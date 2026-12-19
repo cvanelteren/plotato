@@ -33,8 +33,9 @@ MegaPlot is a clean-slate scientific plotting engine written in **Rust** with Py
    - **No global mutable `pyplot` state machine** inside the core engine.
    - **No renderer-dependent layout loops**: layout is solved deterministically from measured text/glyph metrics before draw.
    - **No CPU depth-sorting for 3D**: real GPU depth buffer and perspective/orthographic camera matrices.
-4. **One Rust core → Three first-class outputs**:
-   - **Interactive Desktop / Notebook** (`PyO3` + `wgpu` window / Jupyter widget).
+4. **One Rust core → Multi-language frontends & three rendering outputs**:
+   - **Frontends**: **Python (`PyO3`) first** as the primary user-facing API, with clean **Rust** and **Julia** (`megaplot-ffi` C ABI / `jlrs`) interfaces planned later on top of the exact same `megaplot-core` spec & engine.
+   - **Interactive Desktop / Notebook** (`wgpu` window / Jupyter widget).
    - **Interactive Web** (`wasm32` + WebGPU / WebGL2 / SVG — standalone HTML or web component with hover, pan/zoom, legend toggle, 3D orbit, zero JS/D3 required).
    - **Publication Vector** (`SVG` and `PDF`, leveraging Rust-native `krilla` and `typst` for exact physical units, font shaping, and math typesetting).
 
@@ -61,22 +62,24 @@ MegaPlot/
 │   ├── megaplot-export-svg/   # Clean vector SVG exporter
 │   ├── megaplot-export-pdf/   # Publication PDF + math exporter (krilla / typst)
 │   ├── megaplot-wasm/         # WebAssembly + standalone interactive HTML bundle
-│   └── megaplot-py/           # PyO3 Python bindings (Matplotlib-familiar API)
+│   ├── megaplot-py/           # PyO3 Python bindings (primary frontend, Matplotlib-familiar API)
+│   └── megaplot-ffi/          # (Future) Stable C ABI for Julia & other language bindings
 └── python/                    # Thin Python wrapper & DataFrame/xarray/NumPy adapters
 ```
 
 ## 5. Suggested Phased Roadmap
 
-1. **Phase 1 — Core Spec, Style & Layout**:
+1. **Phase 1 — Core Spec, Style, Layout & Python Bindings (`PyO3`)**:
    - Define `FigureSpec`, `GridSpec`, `AxesSpec`, `Series`, `Guide`, and `Theme` (UltraPlot defaults).
    - Implement tick locators/formatters (linear, log, symlog, categorical, datetime) and deterministic grid + outer guide layout solver.
-   - Implement clean SVG export for rapid visual verification & snapshot testing.
-2. **Phase 2 — 2D Plot Suite & Python Bindings (`PyO3`)**:
+   - Expose Python bindings (`megaplot-py` via `maturin`/`PyO3`) from day one with clean SVG export for rapid visual verification & snapshot testing.
+2. **Phase 2 — 2D Plot Suite**:
    - `plot`, `scatter`, `bar`/`barh`, `hist`, `boxplot`/`violinplot` (including dodged `hue`), `fill_between`, `errorbar`, `imshow`, `pcolormesh`, `contour`/`contourf`.
-   - Zero-copy NumPy/pandas/polars ingestion.
+   - Zero-copy NumPy/pandas/polars/xarray ingestion.
 3. **Phase 3 — GPU 2D & 3D Renderer (`wgpu`)**:
    - Real hardware Z-buffer 3D axes (`surface`, `scatter3d`, `line3d`, `mesh`, 3D box/ticks/grid).
    - Retained GPU display lists for 60–120 FPS pan, zoom, and orbit.
-4. **Phase 4 — Web (`wasm32`) & Publication PDF**:
+4. **Phase 4 — Web (`wasm32`), Publication PDF & Additional Frontends**:
    - Compile core + `wgpu`/SVG renderer to WASM for single-file interactive HTML exports (tooltips, zoom, orbit, legend toggle).
    - Add PDF + math typesetting export (`krilla` / `typst`) with visual parity tests against UltraPlot.
+   - Add idiomatic **Rust** public crate API and **Julia** bindings (via `megaplot-ffi` C ABI / `jlrs`) over the same core.
