@@ -1,0 +1,420 @@
+//! System font discovery via `fontdb`, OpenType advance metrics, and text positioning for `krilla`.
+
+use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
+
+use krilla::color::rgb;
+use krilla::geom::{Point, Transform};
+use krilla::num::NormalizedF32;
+use krilla::paint::{Fill, FillRule};
+use krilla::surface::Surface;
+use krilla::text::{Font, TextDirection};
+use megaplot_layout::PositionedText;
+use megaplot_style::{Color, FontWeight, TextAlign, estimate_text_size, format_mathtext};
+
+use crate::PdfError;
+
+const SANS_CANDIDATES: &[&str] = &[
+    "Helvetica",
+    "Nimbus Sans",
+    "Liberation Sans",
+    "DejaVu Sans",
+    "Arial",
+    "Noto Sans",
+];
+
+#[derive(Clone)]
+pub(crate) struct LoadedFont {
+    pub font: Font,
+    metrics: Option<Arc<OpenTypeAdvance>>,
+}
+
+#[derive(Clone)]
+pub(crate) struct FontPack {
+    pub regular: LoadedFont,
+    pub bold: LoadedFont,
+}
+
+static FONT_DB: OnceLock<fontdb::Database> = OnceLock::new();
+static DEFAULT_FONTS: OnceLock<Result<FontPack, String>> = OnceLock::new();
+
+fn system_font_db() -> &'static fontdb::Database {
+    FONT_DB.get_or_init(|| {
+        let mut db = fontdb::Database::new();
+        db.load_system_fonts();
+        db
+    })
+}
+
+pub(crate) fn load_default_fonts() -> Result<&'static FontPack, PdfError> {
+    let res = DEFAULT_FONTS.get_or_init(|| {
+        let db = system_font_db();
+        let regular = load_best_font(db, fontdb::Weight::NORMAL)
+            .ok_or_else(|| "no usable TrueType/OpenType font found in system font database".to_string())?;
+        let bold = load_best_font(db, fontdb::Weight::BOLD).unwrap_or_else(|| regular.clone());
+        Ok(FontPack { regular, bold })
+    });
+    match res {
+        Ok(pack) => Ok(pack),
+        Err(msg) => Err(PdfError::Generation(msg.clone())),
+    }
+}
+
+fn try_load_face(db: &fontdb::Database, id: fontdb::ID) -> Option<LoadedFont> {
+    db.with_face_data(id, |bytes, index| {
+        let owned = Arc::new(bytes.to_vec());
+        let font = Font::new(owned.clone().into(), index)?;
+        let metrics = OpenTypeAdvance::parse(&owned, index).map(Arc::new);
+        Some(LoadedFont { font, metrics })
+    })
+    .flatten()
+}
+
+fn load_best_font(db: &fontdb::Database, weight: fontdb::Weight) -> Option<LoadedFont> {
+    for &family in SANS_CANDIDATES {
+        let query = fontdb::Query {
+            families: &[fontdb::Family::Name(family)],
+            weight,
+            stretch: fontdb::Stretch::Normal,
+            style: fontdb::Style::Normal,
+        };
+        if let Some(id) = db.query(&query)
+            && let Some(loaded) = try_load_face(db, id)
+        {
+            return Some(loaded);
+        }
+    }
+
+    let generic_sans = fontdb::Query {
+        families: &[fontdb::Family::SansSerif],
+        weight,
+        stretch: fontdb::Stretch::Normal,
+        style: fontdb::Style::Normal,
+    };
+    if let Some(id) = db.query(&generic_sans)
+        && let Some(loaded) = try_load_face(db, id)
+    {
+        return Some(loaded);
+    }
+
+    // Fallback: prefer matching weight + normal style, then any usable face in the DB.
+    let mut best_fallback: Option<fontdb::ID> = None;
+    for face in db.faces() {
+        if face.style == fontdb::Style::Normal && face.weight == weight {
+            if let Some(loaded) = try_load_face(db, face.id) {
+                return Some(loaded);
+            }
+        }
+        if best_fallback.is_none() && face.style == fontdb::Style::Normal {
+            best_fallback = Some(face.id);
+        }
+    }
+    if let Some(id) = best_fallback
+        && let Some(loaded) = try_load_face(db, id)
+    {
+        return Some(loaded);
+    }
+    for face in db.faces() {
+        if let Some(loaded) = try_load_face(db, face.id) {
+            return Some(loaded);
+        }
+    }
+    None
+}
+
+impl FontPack {
+    #[inline]
+    pub fn select(&self, weight: FontWeight) -> &LoadedFont {
+        match weight {
+            FontWeight::Bold => &self.bold,
+            FontWeight::Normal | FontWeight::Medium => &self.regular,
+        }
+    }
+
+    pub fn measure_line_width(&self, text: &str, font_size: f64, weight: FontWeight) -> f64 {
+        let loaded = self.select(weight);
+        if let Some(metrics) = &loaded.metrics {
+            metrics.measure_width(text, font_size)
+        } else {
+            estimate_text_size(text, font_size, weight == FontWeight::Bold).0
+        }
+    }
+}
+
+/// Draw a `PositionedText` honoring the `megaplot-layout` anchor contract.
+pub(crate) fn draw_positioned_text(
+    surface: &mut Surface<'_>,
+    fonts: &FontPack,
+    pt: &PositionedText,
+) {
+    draw_text_anchored(
+        surface,
+        fonts,
+        &pt.text,
+        pt.x,
+        pt.y,
+        pt.font_size,
+        pt.weight,
+        pt.color,
+        pt.align,
+        pt.rotation_deg,
+    );
+}
+
+/// Draw text anchored at `(x, y)` where `x` respects `align` and `y` is the vertical center,
+/// matching SVG `dominant-baseline="central"` via `y + 0.34 * font_size` baseline offset,
+/// rotated by `rotation_deg` around `(x, y)`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_text_anchored(
+    surface: &mut Surface<'_>,
+    fonts: &FontPack,
+    text: &str,
+    x: f64,
+    y: f64,
+    font_size: f64,
+    weight: FontWeight,
+    color: Color,
+    align: TextAlign,
+    rotation_deg: f64,
+) {
+    let formatted = format_mathtext(text);
+    if formatted.is_empty()
+        || !x.is_finite()
+        || !y.is_finite()
+        || !font_size.is_finite()
+        || font_size <= 0.0
+        || color.a <= 0.0
+    {
+        return;
+    }
+
+    let loaded = fonts.select(weight);
+    let [r8, g8, b8, _] = color.to_rgba8();
+    let opacity = NormalizedF32::new(color.a.clamp(0.0, 1.0)).unwrap_or(NormalizedF32::ONE);
+
+    let rotated = rotation_deg.is_finite() && rotation_deg.abs() > 1e-4;
+    if rotated {
+        surface.push_transform(&Transform::from_rotate_at(
+            rotation_deg as f32,
+            x as f32,
+            y as f32,
+        ));
+    }
+
+    surface.set_stroke(None);
+    surface.set_fill(Some(Fill {
+        paint: rgb::Color::new(r8, g8, b8).into(),
+        opacity,
+        rule: FillRule::NonZero,
+    }));
+
+    let lines: Vec<&str> = formatted.lines().collect();
+    let n_lines = lines.len().max(1);
+    let line_height = font_size * 1.22;
+    let total_offset = (n_lines.saturating_sub(1) as f64) * 0.5 * line_height;
+
+    for (idx, line) in lines.into_iter().enumerate() {
+        if line.is_empty() {
+            continue;
+        }
+        let w = fonts.measure_line_width(line, font_size, weight);
+        let start_x = match align {
+            TextAlign::Left => x,
+            TextAlign::Center => x - 0.5 * w,
+            TextAlign::Right => x - w,
+        };
+        let line_center_y = y - total_offset + idx as f64 * line_height;
+        let baseline_y = line_center_y + 0.34 * font_size;
+
+        surface.draw_text(
+            Point::from_xy(start_x as f32, baseline_y as f32),
+            loaded.font.clone(),
+            font_size as f32,
+            line,
+            false,
+            TextDirection::Auto,
+        );
+    }
+
+    if rotated {
+        surface.pop();
+    }
+}
+
+/// Lightweight OpenType `head` + `hhea` + `hmtx` + `cmap` parser for exact advance widths.
+struct OpenTypeAdvance {
+    units_per_em: f64,
+    advances: Vec<u16>,
+    cmap: HashMap<u32, u16>,
+}
+
+impl OpenTypeAdvance {
+    fn parse(data: &[u8], face_index: u32) -> Option<Self> {
+        let sfnt_offset = if data.get(0..4) == Some(b"ttcf") {
+            let num_fonts = read_u32(data, 8)?;
+            if face_index >= num_fonts {
+                return None;
+            }
+            read_u32(data, 12 + (face_index as usize) * 4)? as usize
+        } else {
+            0
+        };
+
+        let num_tables = read_u16(data, sfnt_offset + 4)? as usize;
+        let mut head_off = None;
+        let mut hhea_off = None;
+        let mut hmtx_off = None;
+        let mut cmap_off = None;
+
+        for i in 0..num_tables {
+            let rec = sfnt_offset + 12 + i * 16;
+            let tag = data.get(rec..rec + 4)?;
+            let off = read_u32(data, rec + 8)? as usize;
+            match tag {
+                b"head" => head_off = Some(off),
+                b"hhea" => hhea_off = Some(off),
+                b"hmtx" => hmtx_off = Some(off),
+                b"cmap" => cmap_off = Some(off),
+                _ => {}
+            }
+        }
+
+        let units_per_em = read_u16(data, head_off? + 18)? as f64;
+        if units_per_em <= 0.0 {
+            return None;
+        }
+        let num_hmetrics = read_u16(data, hhea_off? + 34)? as usize;
+        if num_hmetrics == 0 {
+            return None;
+        }
+        let hmtx = hmtx_off?;
+        let mut advances = Vec::with_capacity(num_hmetrics);
+        for i in 0..num_hmetrics {
+            advances.push(read_u16(data, hmtx + i * 4)?);
+        }
+
+        let cmap = parse_cmap(data, cmap_off?)?;
+        Some(Self {
+            units_per_em,
+            advances,
+            cmap,
+        })
+    }
+
+    fn measure_width(&self, text: &str, font_size: f64) -> f64 {
+        let last_adv = *self.advances.last().unwrap_or(&0);
+        let mut total_units = 0_u64;
+        for ch in text.chars() {
+            let gid = self.cmap.get(&(ch as u32)).copied().unwrap_or(0) as usize;
+            let adv = self.advances.get(gid).copied().unwrap_or(last_adv);
+            total_units += adv as u64;
+        }
+        (total_units as f64 / self.units_per_em) * font_size
+    }
+}
+
+fn parse_cmap(data: &[u8], cmap_off: usize) -> Option<HashMap<u32, u16>> {
+    let num_subtables = read_u16(data, cmap_off + 2)? as usize;
+    let mut best_f12: Option<usize> = None;
+    let mut best_f4: Option<usize> = None;
+
+    for i in 0..num_subtables {
+        let rec = cmap_off + 4 + i * 8;
+        let platform = read_u16(data, rec)?;
+        let encoding = read_u16(data, rec + 2)?;
+        let sub_off = cmap_off + read_u32(data, rec + 4)? as usize;
+        let format = read_u16(data, sub_off)?;
+        let is_unicode = platform == 0 || (platform == 3 && (encoding == 1 || encoding == 10));
+        if !is_unicode {
+            continue;
+        }
+        if format == 12 && best_f12.is_none() {
+            best_f12 = Some(sub_off);
+        } else if format == 4 && best_f4.is_none() {
+            best_f4 = Some(sub_off);
+        }
+    }
+
+    if let Some(sub) = best_f12 {
+        return parse_cmap_format12(data, sub);
+    }
+    if let Some(sub) = best_f4 {
+        return parse_cmap_format4(data, sub);
+    }
+    None
+}
+
+fn parse_cmap_format12(data: &[u8], sub: usize) -> Option<HashMap<u32, u16>> {
+    let num_groups = read_u32(data, sub + 12)? as usize;
+    let mut map = HashMap::new();
+    for g in 0..num_groups {
+        let off = sub + 16 + g * 12;
+        let start = read_u32(data, off)?;
+        let end = read_u32(data, off + 4)?;
+        let start_gid = read_u32(data, off + 8)?;
+        if end < start {
+            continue;
+        }
+        // Guard against malformed huge ranges.
+        let count = end - start;
+        if count > 65536 {
+            continue;
+        }
+        for k in 0..=count {
+            map.insert(start + k, (start_gid + k) as u16);
+        }
+    }
+    Some(map)
+}
+
+fn parse_cmap_format4(data: &[u8], sub: usize) -> Option<HashMap<u32, u16>> {
+    let seg_count_x2 = read_u16(data, sub + 6)? as usize;
+    let seg_count = seg_count_x2 / 2;
+    let end_codes_off = sub + 14;
+    let start_codes_off = end_codes_off + seg_count_x2 + 2;
+    let id_delta_off = start_codes_off + seg_count_x2;
+    let id_range_off = id_delta_off + seg_count_x2;
+
+    let mut map = HashMap::new();
+    for i in 0..seg_count {
+        let end_code = read_u16(data, end_codes_off + i * 2)?;
+        let start_code = read_u16(data, start_codes_off + i * 2)?;
+        if start_code == 0xFFFF && end_code == 0xFFFF {
+            break;
+        }
+        let id_delta = read_u16(data, id_delta_off + i * 2)? as i16;
+        let range_offset_pos = id_range_off + i * 2;
+        let range_offset = read_u16(data, range_offset_pos)?;
+
+        for code in start_code..=end_code {
+            let gid = if range_offset == 0 {
+                (code as i32 + id_delta as i32) as u16
+            } else {
+                let glyph_idx_off =
+                    range_offset_pos + range_offset as usize + (code - start_code) as usize * 2;
+                let g = read_u16(data, glyph_idx_off)?;
+                if g == 0 {
+                    0
+                } else {
+                    (g as i32 + id_delta as i32) as u16
+                }
+            };
+            if gid != 0 {
+                map.insert(code as u32, gid);
+            }
+        }
+    }
+    Some(map)
+}
+
+#[inline]
+fn read_u16(data: &[u8], offset: usize) -> Option<u16> {
+    let bytes = data.get(offset..offset + 2)?;
+    Some(u16::from_be_bytes([bytes[0], bytes[1]]))
+}
+
+#[inline]
+fn read_u32(data: &[u8], offset: usize) -> Option<u32> {
+    let bytes = data.get(offset..offset + 4)?;
+    Some(u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+}

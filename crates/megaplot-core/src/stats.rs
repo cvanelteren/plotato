@@ -1,0 +1,1304 @@
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HistogramResult {
+    pub edges: Vec<f64>,
+    pub counts: Vec<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct BoxStats {
+    pub min_whisker: f64,
+    pub q1: f64,
+    pub median: f64,
+    pub q3: f64,
+    pub max_whisker: f64,
+    pub mean: f64,
+    pub fliers: Vec<f64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ViolinStats {
+    pub grid: Vec<f64>,
+    pub density: Vec<f64>,
+    pub box_stats: BoxStats,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ContourLevel {
+    pub level: f64,
+    pub polylines: Vec<Vec<[f64; 2]>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HexCell {
+    pub cx: f64,
+    pub cy: f64,
+    pub count: usize,
+    pub vertices: [[f64; 2]; 6],
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Streamline {
+    pub points: Vec<[f64; 2]>,
+    pub speeds: Vec<f64>,
+}
+
+fn clean_sorted(values: &[f64]) -> Vec<f64> {
+    let mut clean: Vec<f64> = values.iter().copied().filter(|v| v.is_finite()).collect();
+    clean.sort_by(|a, b| a.total_cmp(b));
+    clean
+}
+
+fn percentile_sorted(sorted: &[f64], p: f64) -> f64 {
+    if sorted.is_empty() {
+        return 0.0;
+    }
+    if sorted.len() == 1 {
+        return sorted[0];
+    }
+    let pos = p.clamp(0.0, 1.0) * (sorted.len() - 1) as f64;
+    let lo = pos.floor() as usize;
+    let hi = pos.ceil() as usize;
+    let frac = pos - lo as f64;
+    sorted[lo] * (1.0 - frac) + sorted[hi] * frac
+}
+
+pub fn compute_histogram(
+    values: &[f64],
+    bins: usize,
+    range: Option<(f64, f64)>,
+    density: bool,
+    cumulative: bool,
+) -> HistogramResult {
+    let sorted = clean_sorted(values);
+
+    let explicit_range = range.and_then(|(a, b)| {
+        if a.is_finite() && b.is_finite() {
+            Some(if a <= b { (a, b) } else { (b, a) })
+        } else {
+            None
+        }
+    });
+
+    if sorted.is_empty() {
+        if let Some((r0, r1)) = explicit_range {
+            let nbins = if bins == 0 { 10 } else { bins };
+            let (lo, hi) = if (r1 - r0).abs() < 1e-15 {
+                (r0 - 0.5, r1 + 0.5)
+            } else {
+                (r0, r1)
+            };
+            let w = (hi - lo) / nbins as f64;
+            let mut edges: Vec<f64> = (0..=nbins).map(|i| lo + i as f64 * w).collect();
+            edges[nbins] = hi;
+            return HistogramResult {
+                edges,
+                counts: vec![0.0; nbins],
+            };
+        }
+        return HistogramResult {
+            edges: Vec::new(),
+            counts: Vec::new(),
+        };
+    }
+
+    let (mut min_v, mut max_v) = explicit_range.unwrap_or_else(|| (sorted[0], *sorted.last().unwrap()));
+    if (max_v - min_v).abs() <= 1e-15 * min_v.abs().max(1.0) {
+        min_v -= 0.5;
+        max_v += 0.5;
+    }
+
+    let nbins = if bins > 0 {
+        bins
+    } else {
+        let n = sorted.len() as f64;
+        let sturges = (1.0 + n.log2()).ceil() as usize;
+        let q1 = percentile_sorted(&sorted, 0.25);
+        let q3 = percentile_sorted(&sorted, 0.75);
+        let iqr = q3 - q1;
+        let fd = if iqr > 0.0 && sorted.len() >= 2 {
+            let bw = 2.0 * iqr * n.powf(-1.0 / 3.0);
+            if bw > 0.0 {
+                ((max_v - min_v) / bw).ceil() as usize
+            } else {
+                sturges
+            }
+        } else {
+            sturges
+        };
+        fd.max(sturges).clamp(1, 512)
+    };
+
+    let width = (max_v - min_v) / nbins as f64;
+    let mut edges: Vec<f64> = (0..=nbins).map(|i| min_v + i as f64 * width).collect();
+    edges[nbins] = max_v;
+
+    let mut counts = vec![0.0_f64; nbins];
+    let mut total_in_range = 0.0_f64;
+
+    for &v in &sorted {
+        if v < min_v || v > max_v {
+            continue;
+        }
+        let mut idx = if v == max_v {
+            nbins - 1
+        } else {
+            (((v - min_v) / width).floor() as isize).clamp(0, (nbins - 1) as isize) as usize
+        };
+        while idx + 1 < nbins && v >= edges[idx + 1] {
+            idx += 1;
+        }
+        while idx > 0 && v < edges[idx] {
+            idx -= 1;
+        }
+        counts[idx] += 1.0;
+        total_in_range += 1.0;
+    }
+
+    if density && total_in_range > 0.0 {
+        for i in 0..nbins {
+            let bin_w = edges[i + 1] - edges[i];
+            if bin_w > 0.0 {
+                counts[i] /= total_in_range * bin_w;
+            }
+        }
+    }
+
+    if cumulative {
+        let mut acc = 0.0_f64;
+        for i in 0..nbins {
+            if density {
+                let bin_w = edges[i + 1] - edges[i];
+                acc += counts[i] * bin_w;
+            } else {
+                acc += counts[i];
+            }
+            counts[i] = acc;
+        }
+    }
+
+    HistogramResult { edges, counts }
+}
+
+pub fn compute_box_stats(values: &[f64]) -> BoxStats {
+    let sorted = clean_sorted(values);
+    if sorted.is_empty() {
+        return BoxStats {
+            min_whisker: 0.0,
+            q1: 0.0,
+            median: 0.0,
+            q3: 0.0,
+            max_whisker: 0.0,
+            mean: 0.0,
+            fliers: Vec::new(),
+        };
+    }
+
+    let q1 = percentile_sorted(&sorted, 0.25);
+    let median = percentile_sorted(&sorted, 0.50);
+    let q3 = percentile_sorted(&sorted, 0.75);
+    let iqr = q3 - q1;
+    let lo_fence = q1 - 1.5 * iqr;
+    let hi_fence = q3 + 1.5 * iqr;
+
+    let min_whisker = sorted
+        .iter()
+        .copied()
+        .find(|&v| v >= lo_fence)
+        .unwrap_or(sorted[0]);
+    let max_whisker = sorted
+        .iter()
+        .copied()
+        .rev()
+        .find(|&v| v <= hi_fence)
+        .unwrap_or(*sorted.last().unwrap());
+
+    let fliers: Vec<f64> = sorted
+        .iter()
+        .copied()
+        .filter(|&v| v < lo_fence || v > hi_fence)
+        .collect();
+    let mean = sorted.iter().sum::<f64>() / sorted.len() as f64;
+
+    BoxStats {
+        min_whisker,
+        q1,
+        median,
+        q3,
+        max_whisker,
+        mean,
+        fliers,
+    }
+}
+
+pub fn compute_kde(values: &[f64], n_points: usize) -> (Vec<f64>, Vec<f64>) {
+    let sorted = clean_sorted(values);
+    if sorted.is_empty() || n_points == 0 {
+        return (Vec::new(), Vec::new());
+    }
+
+    let n = sorted.len() as f64;
+    let min_v = sorted[0];
+    let max_v = *sorted.last().unwrap();
+    let mean = sorted.iter().sum::<f64>() / n;
+    let std = if sorted.len() > 1 {
+        let var = sorted
+            .iter()
+            .map(|&v| {
+                let d = v - mean;
+                d * d
+            })
+            .sum::<f64>()
+            / (sorted.len() - 1) as f64;
+        var.sqrt()
+    } else {
+        0.0
+    };
+
+    let q1 = percentile_sorted(&sorted, 0.25);
+    let q3 = percentile_sorted(&sorted, 0.75);
+    let iqr = q3 - q1;
+
+    let scale = if iqr > 0.0 && std > 0.0 {
+        std.min(iqr / 1.34)
+    } else if std > 0.0 {
+        std
+    } else {
+        0.0
+    };
+
+    let raw_h = 0.9 * scale * n.powf(-0.2);
+    let span = max_v - min_v;
+    let h = if raw_h.is_finite() && raw_h > 1e-12 {
+        raw_h
+    } else if span > 1e-12 {
+        (span * 0.1).max(1e-6)
+    } else {
+        0.5 * min_v.abs().max(1.0)
+    };
+
+    let lo = min_v - 2.5 * h;
+    let hi = max_v + 2.5 * h;
+
+    let mut grid = Vec::with_capacity(n_points);
+    if n_points == 1 {
+        grid.push(0.5 * (lo + hi));
+    } else {
+        let step = (hi - lo) / (n_points - 1) as f64;
+        for i in 0..n_points {
+            grid.push(lo + i as f64 * step);
+        }
+        grid[n_points - 1] = hi;
+    }
+
+    let norm = 1.0 / (n * h * (2.0 * std::f64::consts::PI).sqrt());
+    let inv_h = 1.0 / h;
+    let mut density = Vec::with_capacity(n_points);
+    for &gx in &grid {
+        let mut sum = 0.0;
+        for &v in &sorted {
+            let u = (gx - v) * inv_h;
+            sum += (-0.5 * u * u).exp();
+        }
+        density.push((sum * norm).max(0.0));
+    }
+
+    (grid, density)
+}
+
+pub fn compute_violin_stats(values: &[f64], n_points: usize) -> ViolinStats {
+    let (grid, density) = compute_kde(values, n_points);
+    let box_stats = compute_box_stats(values);
+    ViolinStats {
+        grid,
+        density,
+        box_stats,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum EdgeKey {
+    Horiz(usize, usize),
+    Vert(usize, usize),
+}
+
+pub fn compute_contours(
+    x: &[f64],
+    y: &[f64],
+    z: &[f64],
+    nrows: usize,
+    ncols: usize,
+    levels: &[f64],
+) -> Vec<ContourLevel> {
+    if nrows < 2 || ncols < 2 || z.len() != nrows * ncols || levels.is_empty() {
+        return Vec::new();
+    }
+
+    let is_1d = x.len() == ncols && y.len() == nrows;
+    let is_2d = x.len() == nrows * ncols && y.len() == nrows * ncols;
+    if !is_1d && !is_2d {
+        return Vec::new();
+    }
+
+    let pt = |r: usize, c: usize| -> [f64; 2] {
+        if is_1d {
+            [x[c], y[r]]
+        } else {
+            let idx = r * ncols + c;
+            [x[idx], y[idx]]
+        }
+    };
+
+    let mut out = Vec::with_capacity(levels.len());
+
+    for &level in levels {
+        if !level.is_finite() {
+            continue;
+        }
+        let mut segments: Vec<(EdgeKey, EdgeKey, [f64; 2], [f64; 2])> = Vec::new();
+
+        for r in 0..(nrows - 1) {
+            for c in 0..(ncols - 1) {
+                let v0 = z[r * ncols + c];
+                let v1 = z[r * ncols + (c + 1)];
+                let v2 = z[(r + 1) * ncols + (c + 1)];
+                let v3 = z[(r + 1) * ncols + c];
+                if !v0.is_finite() || !v1.is_finite() || !v2.is_finite() || !v3.is_finite() {
+                    continue;
+                }
+
+                let p0 = pt(r, c);
+                let p1 = pt(r, c + 1);
+                let p2 = pt(r + 1, c + 1);
+                let p3 = pt(r + 1, c);
+                if !p0[0].is_finite()
+                    || !p0[1].is_finite()
+                    || !p1[0].is_finite()
+                    || !p1[1].is_finite()
+                    || !p2[0].is_finite()
+                    || !p2[1].is_finite()
+                    || !p3[0].is_finite()
+                    || !p3[1].is_finite()
+                {
+                    continue;
+                }
+
+                let b0 = (v0 >= level) as u8;
+                let b1 = (v1 >= level) as u8;
+                let b2 = (v2 >= level) as u8;
+                let b3 = (v3 >= level) as u8;
+                let mask = b0 | (b1 << 1) | (b2 << 2) | (b3 << 3);
+
+                if mask == 0 || mask == 15 {
+                    continue;
+                }
+
+                let edge_info = |edge_id: u8| -> (EdgeKey, [f64; 2]) {
+                    let (key, pa, pb, va, vb) = match edge_id {
+                        0 => (EdgeKey::Horiz(r, c), p0, p1, v0, v1),
+                        1 => (EdgeKey::Vert(r, c + 1), p1, p2, v1, v2),
+                        2 => (EdgeKey::Horiz(r + 1, c), p3, p2, v3, v2),
+                        _ => (EdgeKey::Vert(r, c), p0, p3, v0, v3),
+                    };
+                    let denom = vb - va;
+                    let t = if denom.abs() < 1e-15 {
+                        0.5
+                    } else {
+                        ((level - va) / denom).clamp(0.0, 1.0)
+                    };
+                    (
+                        key,
+                        [pa[0] + t * (pb[0] - pa[0]), pa[1] + t * (pb[1] - pa[1])],
+                    )
+                };
+
+                let mut push_pair = |e_a: u8, e_b: u8| {
+                    let (ka, pa) = edge_info(e_a);
+                    let (kb, pb) = edge_info(e_b);
+                    segments.push((ka, kb, pa, pb));
+                };
+
+                match mask {
+                    1 | 14 => push_pair(3, 0),
+                    2 | 13 => push_pair(0, 1),
+                    3 | 12 => push_pair(3, 1),
+                    4 | 11 => push_pair(1, 2),
+                    6 | 9 => push_pair(0, 2),
+                    7 | 8 => push_pair(2, 3),
+                    5 => {
+                        let vc = 0.25 * (v0 + v1 + v2 + v3);
+                        if vc >= level {
+                            push_pair(3, 2);
+                            push_pair(0, 1);
+                        } else {
+                            push_pair(3, 0);
+                            push_pair(1, 2);
+                        }
+                    }
+                    10 => {
+                        let vc = 0.25 * (v0 + v1 + v2 + v3);
+                        if vc >= level {
+                            push_pair(0, 3);
+                            push_pair(2, 1);
+                        } else {
+                            push_pair(0, 1);
+                            push_pair(2, 3);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        let polylines = stitch_segments(&segments);
+        out.push(ContourLevel { level, polylines });
+    }
+
+    out
+}
+
+fn pts_close(a: [f64; 2], b: [f64; 2], tol_sq: f64) -> bool {
+    let dx = a[0] - b[0];
+    let dy = a[1] - b[1];
+    dx * dx + dy * dy <= tol_sq
+}
+
+fn stitch_segments(segments: &[(EdgeKey, EdgeKey, [f64; 2], [f64; 2])]) -> Vec<Vec<[f64; 2]>> {
+    if segments.is_empty() {
+        return Vec::new();
+    }
+
+    let mut adj: HashMap<EdgeKey, Vec<usize>> = HashMap::with_capacity(segments.len() * 2);
+    for (idx, &(ka, kb, _, _)) in segments.iter().enumerate() {
+        adj.entry(ka).or_default().push(idx);
+        adj.entry(kb).or_default().push(idx);
+    }
+
+    let mut used = vec![false; segments.len()];
+    let mut polylines: Vec<Vec<[f64; 2]>> = Vec::new();
+
+    let trace_from = |start_seg: usize,
+                      start_key: EdgeKey,
+                      used: &mut [bool],
+                      adj: &HashMap<EdgeKey, Vec<usize>>|
+     -> (Vec<[f64; 2]>, bool) {
+        used[start_seg] = true;
+        let (ka, kb, pa, pb) = segments[start_seg];
+        let (first_pt, mut cur_key, mut cur_pt) = if start_key == ka {
+            (pa, kb, pb)
+        } else {
+            (pb, ka, pa)
+        };
+        let mut poly = vec![first_pt, cur_pt];
+        let mut closed = false;
+
+        while let Some(neighbors) = adj.get(&cur_key) {
+            let next_seg = neighbors.iter().copied().find(|&s| !used[s]);
+            let Some(seg_idx) = next_seg else {
+                if cur_key == start_key && poly.len() >= 3 {
+                    closed = true;
+                }
+                break;
+            };
+            used[seg_idx] = true;
+            let (na, nb, npa, npb) = segments[seg_idx];
+            if cur_key == na {
+                cur_key = nb;
+                cur_pt = npb;
+            } else {
+                cur_key = na;
+                cur_pt = npa;
+            }
+            poly.push(cur_pt);
+            if cur_key == start_key {
+                closed = true;
+                break;
+            }
+        }
+
+        (poly, closed)
+    };
+
+    // Pass 1: trace open chains starting at degree-1 boundary endpoints.
+    for (&key, segs) in &adj {
+        if segs.len() == 1 {
+            let s = segs[0];
+            if !used[s] {
+                let (poly, _) = trace_from(s, key, &mut used, &adj);
+                polylines.push(poly);
+            }
+        }
+    }
+
+    // Pass 2: trace remaining closed loops (or any remaining segments).
+    for i in 0..segments.len() {
+        if !used[i] {
+            let start_key = segments[i].0;
+            let (mut poly, closed) = trace_from(i, start_key, &mut used, &adj);
+            if closed && let (Some(&first), Some(&last)) = (poly.first(), poly.last())
+                && !pts_close(first, last, 1e-24)
+            {
+                poly.push(first);
+            }
+            polylines.push(poly);
+        }
+    }
+
+    // Clean consecutive duplicate points from vertex hits.
+    for poly in &mut polylines {
+        poly.dedup_by(|a, b| pts_close(*a, *b, 1e-24));
+    }
+    polylines.retain(|p| p.len() >= 2);
+
+    // Coordinate-level stitching for open polylines meeting at grid vertices.
+    merge_touching_open_polylines(&mut polylines);
+    polylines
+}
+
+fn merge_touching_open_polylines(polylines: &mut Vec<Vec<[f64; 2]>>) {
+    let tol_sq = 1e-20;
+    let is_closed = |p: &[[f64; 2]]| p.len() >= 3 && pts_close(p[0], *p.last().unwrap(), tol_sq);
+
+    let mut changed = true;
+    while changed {
+        changed = false;
+        'outer: for i in 0..polylines.len() {
+            if is_closed(&polylines[i]) {
+                continue;
+            }
+            for j in (i + 1)..polylines.len() {
+                if is_closed(&polylines[j]) {
+                    continue;
+                }
+                let a_start = polylines[i][0];
+                let a_end = *polylines[i].last().unwrap();
+                let b_start = polylines[j][0];
+                let b_end = *polylines[j].last().unwrap();
+
+                if pts_close(a_end, b_start, tol_sq) {
+                    let mut b = polylines.remove(j);
+                    polylines[i].extend(b.drain(1..));
+                    changed = true;
+                    break 'outer;
+                } else if pts_close(a_end, b_end, tol_sq) {
+                    let mut b = polylines.remove(j);
+                    b.reverse();
+                    polylines[i].extend(b.drain(1..));
+                    changed = true;
+                    break 'outer;
+                } else if pts_close(a_start, b_end, tol_sq) {
+                    let mut b = polylines.remove(j);
+                    b.extend(polylines[i].drain(1..));
+                    polylines[i] = b;
+                    changed = true;
+                    break 'outer;
+                } else if pts_close(a_start, b_start, tol_sq) {
+                    let mut b = polylines.remove(j);
+                    b.reverse();
+                    b.extend(polylines[i].drain(1..));
+                    polylines[i] = b;
+                    changed = true;
+                    break 'outer;
+                }
+            }
+        }
+    }
+}
+
+/// Compute horizontal offsets and per-group bar/box width for `n_groups` dodged series.
+pub fn compute_dodged_offsets(n_groups: usize, total_width: f64) -> (Vec<f64>, f64) {
+    let n = n_groups.max(1);
+    let w = total_width / n as f64;
+    let offsets = (0..n)
+        .map(|i| -0.5 * total_width + (i as f64 + 0.5) * w)
+        .collect();
+    (offsets, w * 0.9)
+}
+
+/// Exact pointy-top hexagonal lattice binning scaled to finite `(x, y)` data bounds.
+///
+/// Returns only non-empty hex cells (`count > 0`) sorted deterministically, with exact 6
+/// corner vertices in data coordinates.
+pub fn compute_hexbin(x: &[f64], y: &[f64], gridsize: usize) -> Vec<HexCell> {
+    let n = x.len().min(y.len());
+    let mut xmin = f64::INFINITY;
+    let mut xmax = f64::NEG_INFINITY;
+    let mut ymin = f64::INFINITY;
+    let mut ymax = f64::NEG_INFINITY;
+    let mut finite_count = 0usize;
+
+    for i in 0..n {
+        let xi = x[i];
+        let yi = y[i];
+        if xi.is_finite() && yi.is_finite() {
+            xmin = xmin.min(xi);
+            xmax = xmax.max(xi);
+            ymin = ymin.min(yi);
+            ymax = ymax.max(yi);
+            finite_count += 1;
+        }
+    }
+
+    if finite_count == 0 {
+        return Vec::new();
+    }
+
+    if (xmax - xmin).abs() <= 1e-15 * xmin.abs().max(1.0) {
+        xmin -= 0.5;
+        xmax += 0.5;
+    }
+    if (ymax - ymin).abs() <= 1e-15 * ymin.abs().max(1.0) {
+        ymin -= 0.5;
+        ymax += 0.5;
+    }
+
+    let nx = gridsize.max(1) as f64;
+    let dx = xmax - xmin;
+    let dy = ymax - ymin;
+    let sx = dx / nx;
+    let ry = dy / (nx * 3.0_f64.sqrt());
+
+    let mut counts: HashMap<(i64, i64), usize> = HashMap::new();
+    for i in 0..n {
+        let xi = x[i];
+        let yi = y[i];
+        if !xi.is_finite() || !yi.is_finite() {
+            continue;
+        }
+        let u = (xi - xmin) / sx;
+        let v = (yi - ymin) / ry;
+
+        // Fractional axial coordinates (q, r) for pointy-top hexes.
+        let q_f = u - v / 3.0;
+        let r_f = (2.0 / 3.0) * v;
+        let s_f = -q_f - r_f;
+
+        let mut rq = q_f.round();
+        let mut rr = r_f.round();
+        let rs = s_f.round();
+
+        let dq = (rq - q_f).abs();
+        let dr = (rr - r_f).abs();
+        let ds = (rs - s_f).abs();
+
+        if dq > dr && dq > ds {
+            rq = -rr - rs;
+        } else if dr > ds {
+            rr = -rq - rs;
+        }
+
+        let key = (rq as i64, rr as i64);
+        *counts.entry(key).or_insert(0) += 1;
+    }
+
+    let mut entries: Vec<((i64, i64), usize)> = counts.into_iter().collect();
+    entries.sort_by_key(|&((q, r), _)| (r, q));
+
+    let hx = 0.5 * sx;
+    let hy = 0.5 * ry;
+    entries
+        .into_iter()
+        .map(|((q, r), count)| {
+            let cx = xmin + (q as f64 + 0.5 * r as f64) * sx;
+            let cy = ymin + (1.5 * r as f64) * ry;
+            let vertices = [
+                [cx + hx, cy + hy],
+                [cx, cy + ry],
+                [cx - hx, cy + hy],
+                [cx - hx, cy - hy],
+                [cx, cy - ry],
+                [cx + hx, cy - hy],
+            ];
+            HexCell {
+                cx,
+                cy,
+                count,
+                vertices,
+            }
+        })
+        .collect()
+}
+
+/// RK2 bidirectional streamline integration on a bilinearly interpolated `(u, v)` vector field
+/// with an occupancy mask grid of `(30 * density) x (30 * density)`.
+pub fn compute_streamlines(
+    x: &[f64],
+    y: &[f64],
+    u: &[f64],
+    v: &[f64],
+    nrows: usize,
+    ncols: usize,
+    density: f64,
+) -> Vec<Streamline> {
+    if nrows < 2 || ncols < 2 || u.len() != nrows * ncols || v.len() != nrows * ncols {
+        return Vec::new();
+    }
+
+    let (xg, yg): (Vec<f64>, Vec<f64>) = if x.len() == ncols && y.len() == nrows {
+        (x.to_vec(), y.to_vec())
+    } else if x.len() == nrows * ncols && y.len() == nrows * ncols {
+        (
+            (0..ncols).map(|c| x[c]).collect(),
+            (0..nrows).map(|r| y[r * ncols]).collect(),
+        )
+    } else {
+        return Vec::new();
+    };
+
+    if xg.iter().any(|v| !v.is_finite()) || yg.iter().any(|v| !v.is_finite()) {
+        return Vec::new();
+    }
+    let x_asc = xg.windows(2).all(|w| w[1] > w[0]);
+    let x_desc = xg.windows(2).all(|w| w[1] < w[0]);
+    let y_asc = yg.windows(2).all(|w| w[1] > w[0]);
+    let y_desc = yg.windows(2).all(|w| w[1] < w[0]);
+    if (!x_asc && !x_desc) || (!y_asc && !y_desc) {
+        return Vec::new();
+    }
+
+    let xmin = xg[0].min(xg[ncols - 1]);
+    let xmax = xg[0].max(xg[ncols - 1]);
+    let ymin = yg[0].min(yg[nrows - 1]);
+    let ymax = yg[0].max(yg[nrows - 1]);
+    let dx = xmax - xmin;
+    let dy = ymax - ymin;
+    if dx <= 0.0 || dy <= 0.0 {
+        return Vec::new();
+    }
+
+    let mut max_speed = 0.0_f64;
+    for (&ui, &vi) in u.iter().zip(v.iter()) {
+        if ui.is_finite() && vi.is_finite() {
+            max_speed = max_speed.max(ui.hypot(vi));
+        }
+    }
+    if max_speed <= 0.0 || !max_speed.is_finite() {
+        return Vec::new();
+    }
+    let stagnation = max_speed * 1e-6;
+
+    let find_cell = |coords: &[f64], asc: bool, val: f64| -> (usize, f64) {
+        let len = coords.len();
+        if asc {
+            if val <= coords[0] {
+                return (0, 0.0);
+            }
+            if val >= coords[len - 1] {
+                return (len - 2, 1.0);
+            }
+            let idx = coords
+                .partition_point(|&c| c <= val)
+                .saturating_sub(1)
+                .min(len - 2);
+            let t = ((val - coords[idx]) / (coords[idx + 1] - coords[idx])).clamp(0.0, 1.0);
+            (idx, t)
+        } else {
+            if val >= coords[0] {
+                return (0, 0.0);
+            }
+            if val <= coords[len - 1] {
+                return (len - 2, 1.0);
+            }
+            let idx = coords
+                .partition_point(|&c| c >= val)
+                .saturating_sub(1)
+                .min(len - 2);
+            let t = ((val - coords[idx]) / (coords[idx + 1] - coords[idx])).clamp(0.0, 1.0);
+            (idx, t)
+        }
+    };
+
+    let sample_uv = |px: f64, py: f64| -> Option<(f64, f64)> {
+        if !px.is_finite() || !py.is_finite() || px < xmin || px > xmax || py < ymin || py > ymax
+        {
+            return None;
+        }
+        let (c, tx) = find_cell(&xg, x_asc, px);
+        let (r, ty) = find_cell(&yg, y_asc, py);
+        let i00 = r * ncols + c;
+        let i10 = r * ncols + c + 1;
+        let i01 = (r + 1) * ncols + c;
+        let i11 = (r + 1) * ncols + c + 1;
+
+        let u00 = u[i00];
+        let u10 = u[i10];
+        let u01 = u[i01];
+        let u11 = u[i11];
+        let v00 = v[i00];
+        let v10 = v[i10];
+        let v01 = v[i01];
+        let v11 = v[i11];
+        if !u00.is_finite()
+            || !u10.is_finite()
+            || !u01.is_finite()
+            || !u11.is_finite()
+            || !v00.is_finite()
+            || !v10.is_finite()
+            || !v01.is_finite()
+            || !v11.is_finite()
+        {
+            return None;
+        }
+
+        let wx0 = 1.0 - tx;
+        let wy0 = 1.0 - ty;
+        let uu = wy0 * (wx0 * u00 + tx * u10) + ty * (wx0 * u01 + tx * u11);
+        let vv = wy0 * (wx0 * v00 + tx * v10) + ty * (wx0 * v01 + tx * v11);
+        Some((uu, vv))
+    };
+
+    let d = if density.is_finite() && density > 0.0 {
+        density.clamp(0.1, 10.0)
+    } else {
+        1.0
+    };
+    let mask_n = ((30.0 * d).round() as usize).clamp(3, 300);
+    let mut mask = vec![false; mask_n * mask_n];
+
+    let to_mask_cell = |px: f64, py: f64| -> Option<(usize, usize)> {
+        if px < xmin || px > xmax || py < ymin || py > ymax {
+            return None;
+        }
+        let mx = (((px - xmin) / dx) * mask_n as f64)
+            .floor()
+            .clamp(0.0, (mask_n - 1) as f64) as usize;
+        let my = (((py - ymin) / dy) * mask_n as f64)
+            .floor()
+            .clamp(0.0, (mask_n - 1) as f64) as usize;
+        Some((mx, my))
+    };
+
+    let clip_to_domain = |x0: f64, y0: f64, x1: f64, y1: f64| -> [f64; 2] {
+        let mut t = 1.0_f64;
+        let sdx = x1 - x0;
+        let sdy = y1 - y0;
+        if x1 < xmin && sdx.abs() > 1e-30 {
+            t = t.min((xmin - x0) / sdx);
+        } else if x1 > xmax && sdx.abs() > 1e-30 {
+            t = t.min((xmax - x0) / sdx);
+        }
+        if y1 < ymin && sdy.abs() > 1e-30 {
+            t = t.min((ymin - y0) / sdy);
+        } else if y1 > ymax && sdy.abs() > 1e-30 {
+            t = t.min((ymax - y0) / sdy);
+        }
+        t = t.clamp(0.0, 1.0);
+        [
+            (x0 + t * sdx).clamp(xmin, xmax),
+            (y0 + t * sdy).clamp(ymin, ymax),
+        ]
+    };
+
+    let ds_n = 0.25 / mask_n as f64;
+    let max_steps = (mask_n * 8).max(500);
+
+    type TraceResult = (Vec<[f64; 2]>, Vec<f64>, Vec<(usize, usize)>);
+    let trace_dir = |start_x: f64,
+                     start_y: f64,
+                     dir: f64,
+                     mask: &[bool],
+                     other_trail: &[(usize, usize)]|
+     -> TraceResult {
+        let mut pts = Vec::new();
+        let mut spds = Vec::new();
+        let Some(start_cell) = to_mask_cell(start_x, start_y) else {
+            return (pts, spds, Vec::new());
+        };
+        let mut trail = vec![start_cell];
+        let mut cur_x = start_x;
+        let mut cur_y = start_y;
+        let mut cur_cell = start_cell;
+
+        for _ in 0..max_steps {
+            let Some((u1, v1)) = sample_uv(cur_x, cur_y) else {
+                break;
+            };
+            let sp1 = u1.hypot(v1);
+            let spn1 = (u1 / dx).hypot(v1 / dy);
+            if sp1 <= stagnation || spn1 <= 1e-30 {
+                break;
+            }
+            let dt1 = dir * ds_n / spn1;
+            let xm = cur_x + 0.5 * dt1 * u1;
+            let ym = cur_y + 0.5 * dt1 * v1;
+            let Some((u2, v2)) = sample_uv(xm, ym) else {
+                // Midpoint crossed domain boundary: step to boundary along (u1, v1) and stop.
+                let next_x = cur_x + dt1 * u1;
+                let next_y = cur_y + dt1 * v1;
+                let clipped = clip_to_domain(cur_x, cur_y, next_x, next_y);
+                if (clipped[0] - cur_x).hypot(clipped[1] - cur_y) > 1e-15 {
+                    let end_sp = sample_uv(clipped[0], clipped[1])
+                        .map(|(uu, vv)| uu.hypot(vv))
+                        .unwrap_or(sp1);
+                    pts.push(clipped);
+                    spds.push(end_sp);
+                }
+                break;
+            };
+            let sp2 = u2.hypot(v2);
+            let spn2 = (u2 / dx).hypot(v2 / dy);
+            if sp2 <= stagnation || spn2 <= 1e-30 {
+                break;
+            }
+            let dt2 = dir * ds_n / spn2;
+            let next_x = cur_x + dt2 * u2;
+            let next_y = cur_y + dt2 * v2;
+
+            if next_x < xmin || next_x > xmax || next_y < ymin || next_y > ymax {
+                let clipped = clip_to_domain(cur_x, cur_y, next_x, next_y);
+                if (clipped[0] - cur_x).hypot(clipped[1] - cur_y) > 1e-15 {
+                    let end_sp = sample_uv(clipped[0], clipped[1])
+                        .map(|(uu, vv)| uu.hypot(vv))
+                        .unwrap_or(sp2);
+                    pts.push(clipped);
+                    spds.push(end_sp);
+                }
+                break;
+            }
+
+            let Some(next_cell) = to_mask_cell(next_x, next_y) else {
+                break;
+            };
+
+            if next_cell != cur_cell {
+                if mask[next_cell.1 * mask_n + next_cell.0] {
+                    break;
+                }
+                let self_prefix = trail.len().saturating_sub(3);
+                if trail[..self_prefix].contains(&next_cell) {
+                    break;
+                }
+                if other_trail.len() > 3 && other_trail[3..].contains(&next_cell) {
+                    break;
+                }
+                trail.push(next_cell);
+                cur_cell = next_cell;
+            }
+
+            let next_sp = sample_uv(next_x, next_y)
+                .map(|(uu, vv)| uu.hypot(vv))
+                .unwrap_or(sp2);
+            pts.push([next_x, next_y]);
+            spds.push(next_sp);
+            cur_x = next_x;
+            cur_y = next_y;
+        }
+
+        (pts, spds, trail)
+    };
+
+    // Spiral seed order from boundary inward so streamlines fill the domain evenly.
+    let mut seeds = Vec::with_capacity(mask_n * mask_n);
+    let mut top = 0usize;
+    let mut bottom = mask_n;
+    let mut left = 0usize;
+    let mut right = mask_n;
+    while left < right && top < bottom {
+        for c in left..right {
+            seeds.push((c, top));
+        }
+        top += 1;
+        for r in top..bottom {
+            seeds.push((right - 1, r));
+        }
+        right -= 1;
+        if top < bottom {
+            for c in (left..right).rev() {
+                seeds.push((c, bottom - 1));
+            }
+            bottom -= 1;
+        }
+        if left < right {
+            for r in (top..bottom).rev() {
+                seeds.push((left, r));
+            }
+            left += 1;
+        }
+    }
+
+    let mut out = Vec::new();
+    for (mx, my) in seeds {
+        if mask[my * mask_n + mx] {
+            continue;
+        }
+        let seed_x = xmin + (mx as f64 + 0.5) * dx / mask_n as f64;
+        let seed_y = ymin + (my as f64 + 0.5) * dy / mask_n as f64;
+        let Some((su, sv)) = sample_uv(seed_x, seed_y) else {
+            continue;
+        };
+        let seed_sp = su.hypot(sv);
+        if seed_sp <= stagnation {
+            continue;
+        }
+
+        let (fwd_pts, fwd_spds, fwd_trail) = trace_dir(seed_x, seed_y, 1.0, &mask, &[]);
+        let (mut back_pts, mut back_spds, back_trail) =
+            trace_dir(seed_x, seed_y, -1.0, &mask, &fwd_trail);
+
+        back_pts.reverse();
+        back_spds.reverse();
+        back_pts.push([seed_x, seed_y]);
+        back_spds.push(seed_sp);
+        back_pts.extend(fwd_pts);
+        back_spds.extend(fwd_spds);
+
+        if back_pts.len() < 2 {
+            continue;
+        }
+
+        for &(cx, cy) in fwd_trail.iter().chain(back_trail.iter()) {
+            mask[cy * mask_n + cx] = true;
+        }
+
+        out.push(Streamline {
+            points: back_pts,
+            speeds: back_spds,
+        });
+    }
+
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn histogram_counts_density_cumulative_and_edge_cases() {
+        let vals = [0.1, 0.4, 0.6, 0.9, f64::NAN, f64::INFINITY];
+        let h = compute_histogram(&vals, 2, Some((0.0, 1.0)), false, false);
+        assert_eq!(h.edges, vec![0.0, 0.5, 1.0]);
+        assert_eq!(h.counts, vec![2.0, 2.0]);
+
+        // Density sums (count * width) to 1.0
+        let hd = compute_histogram(&vals, 2, Some((0.0, 1.0)), true, false);
+        let area: f64 = hd
+            .counts
+            .iter()
+            .zip(hd.edges.windows(2))
+            .map(|(&c, w)| c * (w[1] - w[0]))
+            .sum();
+        assert!((area - 1.0).abs() < 1e-12);
+
+        // Cumulative counts
+        let hc = compute_histogram(&vals, 2, Some((0.0, 1.0)), false, true);
+        assert_eq!(hc.counts, vec![2.0, 4.0]);
+
+        // Density + cumulative reaches 1.0
+        let hdc = compute_histogram(&vals, 2, Some((0.0, 1.0)), true, true);
+        assert!((hdc.counts.last().unwrap() - 1.0).abs() < 1e-12);
+
+        // Auto bins (bins == 0)
+        let data: Vec<f64> = (0..100).map(|i| i as f64 * 0.1).collect();
+        let ha = compute_histogram(&data, 0, None, false, false);
+        assert!(ha.counts.len() >= 5);
+        assert_eq!(ha.edges.len(), ha.counts.len() + 1);
+        assert!((ha.counts.iter().sum::<f64>() - 100.0).abs() < 1e-12);
+
+        // Empty and constant
+        let he = compute_histogram(&[f64::NAN], 0, None, false, false);
+        assert!(he.edges.is_empty());
+
+        let hconst = compute_histogram(&[5.0, 5.0, 5.0], 4, None, false, false);
+        assert_eq!(hconst.counts.iter().sum::<f64>(), 3.0);
+        assert_eq!(hconst.edges[0], 4.5);
+        assert_eq!(hconst.edges[4], 5.5);
+    }
+
+    #[test]
+    fn box_stats_quartiles_whiskers_and_fliers() {
+        let vals = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 20.0, f64::NAN];
+        let b = compute_box_stats(&vals);
+        assert!((b.q1 - 2.75).abs() < 1e-12);
+        assert!((b.median - 4.5).abs() < 1e-12);
+        assert!((b.q3 - 6.25).abs() < 1e-12);
+        assert!((b.min_whisker - 1.0).abs() < 1e-12);
+        assert!((b.max_whisker - 7.0).abs() < 1e-12);
+        assert_eq!(b.fliers, vec![20.0]);
+        assert!((b.mean - 6.0).abs() < 1e-12);
+
+        let empty = compute_box_stats(&[]);
+        assert_eq!(empty.median, 0.0);
+        assert!(empty.fliers.is_empty());
+    }
+
+    #[test]
+    fn kde_and_violin_stats_smooth_and_normalized() {
+        let vals = [0.0, 1.0, 2.0, 2.5, 3.0, 4.0, 5.0, f64::INFINITY];
+        let v = compute_violin_stats(&vals, 64);
+        assert_eq!(v.grid.len(), 64);
+        assert_eq!(v.density.len(), 64);
+        assert!(v.density.iter().all(|&d| d >= 0.0 && d.is_finite()));
+        // Trapezoidal integral should be close to 1.0
+        let integral: f64 = v
+            .grid
+            .windows(2)
+            .zip(v.density.windows(2))
+            .map(|(x, y)| 0.5 * (y[0] + y[1]) * (x[1] - x[0]))
+            .sum();
+        assert!(integral > 0.95 && integral <= 1.01, "integral={integral}");
+
+        // Constant array fallback
+        let (cg, cd) = compute_kde(&[3.0, 3.0, 3.0], 32);
+        assert_eq!(cg.len(), 32);
+        assert!(cd.iter().all(|&d| d >= 0.0 && d.is_finite()));
+        let mid = cd[16];
+        assert!(mid > cd[0]);
+    }
+
+    #[test]
+    fn contours_marching_squares_1d_and_2d_closed_loop() {
+        // f(x, y) = x^2 + y^2 on [-2, 2]^2; level 1.0 should form a closed circle of radius 1!
+        let n = 21;
+        let coords: Vec<f64> = (0..n).map(|i| -2.0 + 4.0 * i as f64 / (n - 1) as f64).collect();
+        let mut z = Vec::with_capacity(n * n);
+        let mut x2d = Vec::with_capacity(n * n);
+        let mut y2d = Vec::with_capacity(n * n);
+        for &yv in &coords {
+            for &xv in &coords {
+                x2d.push(xv);
+                y2d.push(yv);
+                z.push(xv * xv + yv * yv);
+            }
+        }
+
+        let res_1d = compute_contours(&coords, &coords, &z, n, n, &[1.0]);
+        assert_eq!(res_1d.len(), 1);
+        assert_eq!(res_1d[0].polylines.len(), 1);
+        let loop_poly = &res_1d[0].polylines[0];
+        assert!(loop_poly.len() > 16);
+        assert!(pts_close(loop_poly[0], *loop_poly.last().unwrap(), 1e-18));
+        for &[px, py] in loop_poly {
+            let r = (px * px + py * py).sqrt();
+            assert!((r - 1.0).abs() < 0.06, "radius={r}");
+        }
+
+        let res_2d = compute_contours(&x2d, &y2d, &z, n, n, &[1.0]);
+        assert_eq!(res_1d, res_2d);
+    }
+
+    #[test]
+    fn contours_open_line_and_dodged_offsets() {
+        // Linear ramp z = x + y: level 1.0 on [0, 2]^2 should be a single open diagonal polyline
+        let x = [0.0, 1.0, 2.0];
+        let y = [0.0, 1.0, 2.0];
+        let z = [
+            0.0, 1.0, 2.0, // y=0
+            1.0, 2.0, 3.0, // y=1
+            2.0, 3.0, 4.0, // y=2
+        ];
+        let c = compute_contours(&x, &y, &z, 3, 3, &[1.5]);
+        assert_eq!(c.len(), 1);
+        assert_eq!(c[0].polylines.len(), 1);
+        for &[px, py] in &c[0].polylines[0] {
+            assert!((px + py - 1.5).abs() < 1e-12);
+        }
+
+        let (offs, w) = compute_dodged_offsets(2, 0.8);
+        assert_eq!(offs.len(), 2);
+        assert!((offs[0] + 0.2).abs() < 1e-12);
+        assert!((offs[1] - 0.2).abs() < 1e-12);
+        assert!((w - 0.36).abs() < 1e-12);
+    }
+
+    #[test]
+    fn hexbin_conserves_count_and_produces_regular_pointy_top_hexes() {
+        let mut x = Vec::new();
+        let mut y = Vec::new();
+        for i in 0..50 {
+            for j in 0..50 {
+                x.push(i as f64 / 49.0 * 10.0);
+                y.push(j as f64 / 49.0 * 5.0);
+            }
+        }
+        // Include non-finite values that must be ignored.
+        x.push(f64::NAN);
+        y.push(1.0);
+        x.push(2.0);
+        y.push(f64::INFINITY);
+
+        let cells = compute_hexbin(&x, &y, 10);
+        assert!(!cells.is_empty());
+        assert!(cells.iter().all(|c| c.count > 0));
+        let total: usize = cells.iter().map(|c| c.count).sum();
+        assert_eq!(total, 2500);
+
+        for cell in &cells {
+            assert!(cell.cx.is_finite() && cell.cy.is_finite());
+            // Pointy-top symmetry around (cx, cy): vertices 1 and 4 are top/bottom peaks.
+            assert!((cell.vertices[1][0] - cell.cx).abs() < 1e-12);
+            assert!((cell.vertices[4][0] - cell.cx).abs() < 1e-12);
+            assert!((cell.vertices[1][1] - cell.cy - (cell.cy - cell.vertices[4][1])).abs() < 1e-12);
+            // Opposite pairs sum to 2 * center.
+            for k in 0..3 {
+                assert!((cell.vertices[k][0] + cell.vertices[k + 3][0] - 2.0 * cell.cx).abs() < 1e-11);
+                assert!((cell.vertices[k][1] + cell.vertices[k + 3][1] - 2.0 * cell.cy).abs() < 1e-11);
+            }
+        }
+
+        // Empty / all-NaN / single-point edge cases
+        assert!(compute_hexbin(&[], &[], 10).is_empty());
+        assert!(compute_hexbin(&[f64::NAN], &[1.0], 10).is_empty());
+        let single = compute_hexbin(&[3.0], &[4.0], 5);
+        assert_eq!(single.len(), 1);
+        assert_eq!(single[0].count, 1);
+    }
+
+    #[test]
+    fn streamlines_uniform_and_vortex_fields() {
+        // 1. Uniform horizontal flow u = 2, v = 0 on [0, 10] x [0, 5]
+        let nx = 11;
+        let ny = 11;
+        let x: Vec<f64> = (0..nx).map(|i| i as f64).collect();
+        let y: Vec<f64> = (0..ny).map(|j| j as f64 * 0.5).collect();
+        let u = vec![2.0; nx * ny];
+        let v = vec![0.0; nx * ny];
+
+        let lines = compute_streamlines(&x, &y, &u, &v, ny, nx, 0.5);
+        assert!(!lines.is_empty());
+        for sl in &lines {
+            assert_eq!(sl.points.len(), sl.speeds.len());
+            assert!(sl.points.len() >= 2);
+            let y0 = sl.points[0][1];
+            for (pt, &spd) in sl.points.iter().zip(sl.speeds.iter()) {
+                assert!((pt[1] - y0).abs() < 1e-10, "y drifted from {y0} to {}", pt[1]);
+                assert!((spd - 2.0).abs() < 1e-10);
+                assert!(pt[0] >= 0.0 && pt[0] <= 10.0);
+            }
+            // Should span from left boundary to right boundary
+            assert!((sl.points[0][0] - 0.0).abs() < 1e-9);
+            assert!((sl.points.last().unwrap()[0] - 10.0).abs() < 1e-9);
+        }
+
+        // 2. Circular vortex u = -y, v = x on [-2, 2]^2 (using 2D meshgrid coords)
+        let n = 21;
+        let coords: Vec<f64> = (0..n).map(|i| -2.0 + 4.0 * i as f64 / (n - 1) as f64).collect();
+        let mut x2 = Vec::with_capacity(n * n);
+        let mut y2 = Vec::with_capacity(n * n);
+        let mut u2 = Vec::with_capacity(n * n);
+        let mut v2 = Vec::with_capacity(n * n);
+        for &yv in &coords {
+            for &xv in &coords {
+                x2.push(xv);
+                y2.push(yv);
+                u2.push(-yv);
+                v2.push(xv);
+            }
+        }
+        let vortex = compute_streamlines(&x2, &y2, &u2, &v2, n, n, 0.8);
+        assert!(!vortex.is_empty());
+        for sl in &vortex {
+            assert_eq!(sl.points.len(), sl.speeds.len());
+            assert!(sl.points.len() >= 2);
+            for &[px, py] in &sl.points {
+                assert!((-2.0..=2.0).contains(&px) && (-2.0..=2.0).contains(&py));
+            }
+        }
+
+        // 3. Zero field returns empty
+        let zero = vec![0.0; nx * ny];
+        assert!(compute_streamlines(&x, &y, &zero, &zero, ny, nx, 1.0).is_empty());
+    }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "megaplot-export-svg"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+megaplot-style.workspace = true
+megaplot-geo.workspace = true
+megaplot-core.workspace = true
+megaplot-layout.workspace = true
+base64.workspace = true
+glam.workspace = true
+png.workspace = true
+thiserror.workspace = true

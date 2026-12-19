@@ -1,0 +1,5925 @@
+//! Vector and raster PDF drawing primitives for MegaPlot via `krilla`.
+
+use std::f64::consts::TAU;
+
+use glam::Vec3;
+use krilla::color::rgb;
+use krilla::geom::{Path, PathBuilder, Rect as KRect, Size, Transform};
+use krilla::image::Image;
+use krilla::num::NormalizedF32;
+use krilla::paint::{Fill, FillRule, LineCap, LineJoin, Stroke, StrokeDash};
+use krilla::surface::Surface;
+use megaplot_core::{
+    AxesProjection, AxesSpec, Camera3D, ColorNorm, FigureSpec, Interpolation, LegendSwatchKind,
+    PatchSpec, ScaleKind, SeriesSpec, Side, StepMode, compute_box_stats, compute_contours,
+    compute_hexbin, compute_histogram, compute_streamlines, compute_violin_stats, scale_normalize,
+};
+use megaplot_geo::{
+    GeoProjection, graticule_lines, lonlat_to_sphere3d, point_in_land, project_lonlat,
+    project_polyline_lonlat, projection_boundary, projection_bounds, world_coastlines,
+};
+use megaplot_layout::{AxesLayout, ColorbarLayout, LayoutResult, LegendLayout, Rect};
+use megaplot_style::{
+    Color, Colormap, FontWeight, LineStyle, MarkerShape, TextAlign, Theme, TickDirection,
+};
+
+use crate::PdfError;
+use crate::font::{FontPack, draw_positioned_text, draw_text_anchored};
+
+pub(crate) fn render_page(
+    surface: &mut Surface<'_>,
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+    fonts: &FontPack,
+) -> Result<(), PdfError> {
+    let theme = &spec.theme;
+
+    // 1. Figure background
+    if theme.figure_facecolor.a > 0.0 {
+        fill_rect(
+            surface,
+            Rect::new(0.0, 0.0, layout.figure_width_pt, layout.figure_height_pt),
+            theme.figure_facecolor,
+        );
+    }
+
+    // 2. Render each axes (and recursively attached panels)
+    for ax_layout in &layout.axes {
+        let Some(ax_spec) = spec.axes_ref(ax_layout.axes_id) else {
+            continue;
+        };
+        render_axes(surface, ax_spec, ax_layout, theme, fonts)?;
+    }
+
+    // 3. Suptitle & spanning labels
+    if let Some(ref sup) = layout.suptitle {
+        draw_positioned_text(surface, fonts, sup);
+    }
+    for span in &layout.span_labels {
+        draw_positioned_text(surface, fonts, span);
+    }
+
+    // 4. Colorbars
+    for cb in &layout.colorbars {
+        render_colorbar(surface, cb, theme, fonts);
+    }
+
+    // 5. Legends
+    for leg in &layout.legends {
+        render_legend(surface, leg, theme, fonts);
+    }
+
+    Ok(())
+}
+
+fn render_axes(
+    surface: &mut Surface<'_>,
+    ax_spec: &AxesSpec,
+    ax_layout: &AxesLayout,
+    theme: &Theme,
+    fonts: &FontPack,
+) -> Result<(), PdfError> {
+    match &ax_spec.projection {
+        AxesProjection::Cartesian2D => {
+            render_axes_2d(surface, ax_spec, ax_layout, theme, fonts)?;
+        }
+        AxesProjection::ThreeD(cam) => {
+            render_axes_3d(surface, ax_spec, ax_layout, cam, theme, fonts)?;
+        }
+        AxesProjection::Polar => {
+            render_axes_polar(surface, ax_spec, ax_layout, theme, fonts)?;
+        }
+        AxesProjection::Geo {
+            projection,
+            show_coastlines,
+            show_graticules,
+            ocean_color,
+            land_color,
+        } => {
+            render_axes_geo(
+                surface,
+                ax_spec,
+                ax_layout,
+                *projection,
+                *show_coastlines,
+                *show_graticules,
+                *ocean_color,
+                *land_color,
+                theme,
+                fonts,
+            )?;
+        }
+        AxesProjection::Globe3D {
+            camera,
+            show_coastlines,
+            show_graticules,
+            ocean_color,
+            land_color,
+        } => {
+            render_axes_globe3d(
+                surface,
+                ax_spec,
+                ax_layout,
+                camera,
+                *show_coastlines,
+                *show_graticules,
+                *ocean_color,
+                *land_color,
+                theme,
+                fonts,
+            )?;
+        }
+    }
+
+    for (panel_spec, panel_layout) in ax_spec.panels.iter().zip(ax_layout.panels.iter()) {
+        render_axes(surface, &panel_spec.axes, &panel_layout.axes, theme, fonts)?;
+    }
+
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// Paint, Path & Balanced Clip Helpers
+// ---------------------------------------------------------------------------
+
+#[inline]
+fn to_rgb_opacity(c: Color) -> (rgb::Color, NormalizedF32) {
+    let [r, g, b, _] = c.to_rgba8();
+    let op = NormalizedF32::new(c.a.clamp(0.0, 1.0)).unwrap_or(NormalizedF32::ONE);
+    (rgb::Color::new(r, g, b), op)
+}
+
+#[inline]
+fn make_fill(c: Color) -> Fill {
+    let (rgb_c, opacity) = to_rgb_opacity(c);
+    Fill {
+        paint: rgb_c.into(),
+        opacity,
+        rule: FillRule::NonZero,
+    }
+}
+
+fn make_stroke(
+    c: Color,
+    width: f64,
+    dash: &[f64],
+    cap: LineCap,
+    join: LineJoin,
+) -> Option<Stroke> {
+    if c.a <= 0.0 || !width.is_finite() || width <= 0.0 {
+        return None;
+    }
+    let (rgb_c, opacity) = to_rgb_opacity(c);
+    let dash_arr: Vec<f32> = dash
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .map(|v| v as f32)
+        .collect();
+    let stroke_dash = if dash_arr.is_empty() {
+        None
+    } else {
+        Some(StrokeDash {
+            array: dash_arr,
+            offset: 0.0,
+        })
+    };
+    Some(Stroke {
+        paint: rgb_c.into(),
+        width: width as f32,
+        miter_limit: 10.0,
+        line_cap: cap,
+        line_join: join,
+        opacity,
+        dash: stroke_dash,
+    })
+}
+
+fn krect(r: Rect) -> Option<KRect> {
+    if !r.x.is_finite()
+        || !r.y.is_finite()
+        || !r.width.is_finite()
+        || !r.height.is_finite()
+        || r.width <= 0.0
+        || r.height <= 0.0
+    {
+        return None;
+    }
+    KRect::from_xywh(r.x as f32, r.y as f32, r.width as f32, r.height as f32)
+}
+
+fn fill_rect(surface: &mut Surface<'_>, r: Rect, color: Color) {
+    if color.a <= 0.0 {
+        return;
+    }
+    let Some(kr) = krect(r) else {
+        return;
+    };
+    let mut pb = PathBuilder::new();
+    pb.push_rect(kr);
+    if let Some(path) = pb.finish() {
+        surface.set_fill(Some(make_fill(color)));
+        surface.set_stroke(None);
+        surface.draw_path(&path);
+    }
+}
+
+fn fill_stroke_rect(
+    surface: &mut Surface<'_>,
+    r: Rect,
+    fill: Option<Color>,
+    stroke: Option<(Color, f64)>,
+) {
+    let Some(kr) = krect(r) else {
+        return;
+    };
+    let mut pb = PathBuilder::new();
+    pb.push_rect(kr);
+    let Some(path) = pb.finish() else {
+        return;
+    };
+    let f = fill.filter(|c| c.a > 0.0).map(make_fill);
+    let s = stroke.and_then(|(c, w)| make_stroke(c, w, &[], LineCap::Butt, LineJoin::Miter));
+    if f.is_none() && s.is_none() {
+        return;
+    }
+    surface.set_fill(f);
+    surface.set_stroke(s);
+    surface.draw_path(&path);
+}
+
+fn stroke_line(
+    surface: &mut Surface<'_>,
+    x0: f64,
+    y0: f64,
+    x1: f64,
+    y1: f64,
+    color: Color,
+    width: f64,
+    dash: &[f64],
+    cap: LineCap,
+) {
+    if !x0.is_finite() || !y0.is_finite() || !x1.is_finite() || !y1.is_finite() {
+        return;
+    }
+    let Some(stroke) = make_stroke(color, width, dash, cap, LineJoin::Miter) else {
+        return;
+    };
+    let mut pb = PathBuilder::new();
+    pb.move_to(x0 as f32, y0 as f32);
+    pb.line_to(x1 as f32, y1 as f32);
+    if let Some(path) = pb.finish() {
+        surface.set_fill(None);
+        surface.set_stroke(Some(stroke));
+        surface.draw_path(&path);
+    }
+}
+
+fn stroke_polyline(
+    surface: &mut Surface<'_>,
+    pts: &[[f64; 2]],
+    color: Color,
+    width: f64,
+    dash: &[f64],
+    closed: bool,
+) {
+    if pts.len() < 2 {
+        return;
+    }
+    let cap = if dash.is_empty() {
+        LineCap::Round
+    } else {
+        LineCap::Butt
+    };
+    let Some(stroke) = make_stroke(color, width, dash, cap, LineJoin::Round) else {
+        return;
+    };
+    let mut pb = PathBuilder::new();
+    let mut started = false;
+    for p in pts {
+        if !p[0].is_finite() || !p[1].is_finite() {
+            continue;
+        }
+        if !started {
+            pb.move_to(p[0] as f32, p[1] as f32);
+            started = true;
+        } else {
+            pb.line_to(p[0] as f32, p[1] as f32);
+        }
+    }
+    if !started {
+        return;
+    }
+    if closed {
+        pb.close();
+    }
+    if let Some(path) = pb.finish() {
+        surface.set_fill(None);
+        surface.set_stroke(Some(stroke));
+        surface.draw_path(&path);
+    }
+}
+
+fn build_polygon_path(pts: &[[f64; 2]]) -> Option<Path> {
+    if pts.len() < 3 {
+        return None;
+    }
+    let mut pb = PathBuilder::new();
+    let mut count = 0usize;
+    for p in pts {
+        if !p[0].is_finite() || !p[1].is_finite() {
+            continue;
+        }
+        if count == 0 {
+            pb.move_to(p[0] as f32, p[1] as f32);
+        } else {
+            pb.line_to(p[0] as f32, p[1] as f32);
+        }
+        count += 1;
+    }
+    if count < 3 {
+        return None;
+    }
+    pb.close();
+    pb.finish()
+}
+
+fn fill_stroke_polygon(
+    surface: &mut Surface<'_>,
+    pts: &[[f64; 2]],
+    fill: Option<Color>,
+    stroke: Option<(Color, f64)>,
+) {
+    let f = fill.filter(|c| c.a > 0.0).map(make_fill);
+    let s = stroke.and_then(|(c, w)| make_stroke(c, w, &[], LineCap::Round, LineJoin::Round));
+    if f.is_none() && s.is_none() {
+        return;
+    }
+    let Some(path) = build_polygon_path(pts) else {
+        return;
+    };
+    surface.set_fill(f);
+    surface.set_stroke(s);
+    surface.draw_path(&path);
+}
+
+fn push_ellipse_path(pb: &mut PathBuilder, cx: f32, cy: f32, rx: f32, ry: f32) {
+    const K: f32 = 0.552_284_8;
+    let krx = K * rx;
+    let kry = K * ry;
+    pb.move_to(cx + rx, cy);
+    pb.cubic_to(cx + rx, cy + kry, cx + krx, cy + ry, cx, cy + ry);
+    pb.cubic_to(cx - krx, cy + ry, cx - rx, cy + kry, cx - rx, cy);
+    pb.cubic_to(cx - rx, cy - kry, cx - krx, cy - ry, cx, cy - ry);
+    pb.cubic_to(cx + krx, cy - ry, cx + rx, cy - kry, cx + rx, cy);
+    pb.close();
+}
+
+#[inline]
+fn push_circle_path(pb: &mut PathBuilder, cx: f32, cy: f32, r: f32) {
+    push_ellipse_path(pb, cx, cy, r, r);
+}
+
+fn build_circle_path(cx: f64, cy: f64, r: f64) -> Option<Path> {
+    if !cx.is_finite() || !cy.is_finite() || !r.is_finite() || r <= 0.0 {
+        return None;
+    }
+    let mut pb = PathBuilder::new();
+    push_circle_path(&mut pb, cx as f32, cy as f32, r as f32);
+    pb.finish()
+}
+
+fn fill_stroke_ellipse(
+    surface: &mut Surface<'_>,
+    cx: f64,
+    cy: f64,
+    rx: f64,
+    ry: f64,
+    fill: Option<Color>,
+    stroke: Option<(Color, f64)>,
+) {
+    if !cx.is_finite()
+        || !cy.is_finite()
+        || !rx.is_finite()
+        || !ry.is_finite()
+        || rx <= 0.0
+        || ry <= 0.0
+    {
+        return;
+    }
+    let f = fill.filter(|c| c.a > 0.0).map(make_fill);
+    let s = stroke.and_then(|(c, w)| make_stroke(c, w, &[], LineCap::Round, LineJoin::Round));
+    if f.is_none() && s.is_none() {
+        return;
+    }
+    let mut pb = PathBuilder::new();
+    push_ellipse_path(&mut pb, cx as f32, cy as f32, rx as f32, ry as f32);
+    if let Some(path) = pb.finish() {
+        surface.set_fill(f);
+        surface.set_stroke(s);
+        surface.draw_path(&path);
+    }
+}
+
+fn draw_marker(
+    surface: &mut Surface<'_>,
+    cx: f64,
+    cy: f64,
+    radius: f64,
+    shape: MarkerShape,
+    fill: Color,
+    edge: Option<(Color, f64)>,
+) {
+    if shape == MarkerShape::None
+        || !cx.is_finite()
+        || !cy.is_finite()
+        || !radius.is_finite()
+        || radius <= 0.0
+    {
+        return;
+    }
+    let x = cx as f32;
+    let y = cy as f32;
+    let r = radius as f32;
+
+    match shape {
+        MarkerShape::None => {}
+        MarkerShape::Plus => {
+            let sw = edge.map(|(_, w)| w).unwrap_or(1.1).max(0.8);
+            stroke_line(surface, cx - radius, cy, cx + radius, cy, fill, sw, &[], LineCap::Round);
+            stroke_line(surface, cx, cy - radius, cx, cy + radius, fill, sw, &[], LineCap::Round);
+        }
+        MarkerShape::Cross => {
+            let d = radius * 0.72;
+            let sw = edge.map(|(_, w)| w).unwrap_or(1.1).max(0.8);
+            stroke_line(surface, cx - d, cy - d, cx + d, cy + d, fill, sw, &[], LineCap::Round);
+            stroke_line(surface, cx - d, cy + d, cx + d, cy - d, fill, sw, &[], LineCap::Round);
+        }
+        _ => {
+            let mut pb = PathBuilder::new();
+            match shape {
+                MarkerShape::Circle => push_circle_path(&mut pb, x, y, r),
+                MarkerShape::Square => {
+                    if let Some(kr) = KRect::from_xywh(x - r, y - r, 2.0 * r, 2.0 * r) {
+                        pb.push_rect(kr);
+                    }
+                }
+                MarkerShape::TriangleUp => {
+                    let dx = r * 0.866_025_4;
+                    let dy = r * 0.5;
+                    pb.move_to(x, y - r);
+                    pb.line_to(x + dx, y + dy);
+                    pb.line_to(x - dx, y + dy);
+                    pb.close();
+                }
+                MarkerShape::TriangleDown => {
+                    let dx = r * 0.866_025_4;
+                    let dy = r * 0.5;
+                    pb.move_to(x, y + r);
+                    pb.line_to(x + dx, y - dy);
+                    pb.line_to(x - dx, y - dy);
+                    pb.close();
+                }
+                MarkerShape::Diamond => {
+                    pb.move_to(x, y - r);
+                    pb.line_to(x + r, y);
+                    pb.line_to(x, y + r);
+                    pb.line_to(x - r, y);
+                    pb.close();
+                }
+                MarkerShape::Star => {
+                    let outer = r * 1.15;
+                    let inner = outer * 0.42;
+                    for k in 0..10 {
+                        let rad = if k % 2 == 0 { outer } else { inner };
+                        let ang = -std::f32::consts::FRAC_PI_2
+                            + (k as f32) * std::f32::consts::PI / 5.0;
+                        let px = x + rad * ang.cos();
+                        let py = y + rad * ang.sin();
+                        if k == 0 {
+                            pb.move_to(px, py);
+                        } else {
+                            pb.line_to(px, py);
+                        }
+                    }
+                    pb.close();
+                }
+                MarkerShape::Hexagon => {
+                    for k in 0..6 {
+                        let ang = (k as f32) * std::f32::consts::FRAC_PI_3;
+                        let px = x + r * ang.cos();
+                        let py = y + r * ang.sin();
+                        if k == 0 {
+                            pb.move_to(px, py);
+                        } else {
+                            pb.line_to(px, py);
+                        }
+                    }
+                    pb.close();
+                }
+                MarkerShape::None | MarkerShape::Plus | MarkerShape::Cross => unreachable!(),
+            }
+            if let Some(path) = pb.finish() {
+                let f = (fill.a > 0.0).then(|| make_fill(fill));
+                let s = edge.and_then(|(ec, ew)| {
+                    make_stroke(ec, ew, &[], LineCap::Round, LineJoin::Round)
+                });
+                if f.is_some() || s.is_some() {
+                    surface.set_fill(f);
+                    surface.set_stroke(s);
+                    surface.draw_path(&path);
+                }
+            }
+        }
+    }
+}
+
+fn with_path_clip<F>(surface: &mut Surface<'_>, path: Option<&Path>, f: F) -> Result<(), PdfError>
+where
+    F: FnOnce(&mut Surface<'_>) -> Result<(), PdfError>,
+{
+    if let Some(p) = path {
+        surface.push_clip_path(p, &FillRule::NonZero);
+        let res = f(surface);
+        surface.pop();
+        res
+    } else {
+        f(surface)
+    }
+}
+
+fn with_rect_clip<F>(surface: &mut Surface<'_>, rect: Rect, f: F) -> Result<(), PdfError>
+where
+    F: FnOnce(&mut Surface<'_>) -> Result<(), PdfError>,
+{
+    let path = krect(rect).and_then(|kr| {
+        let mut pb = PathBuilder::new();
+        pb.push_rect(kr);
+        pb.finish()
+    });
+    with_path_clip(surface, path.as_ref(), f)
+}
+
+fn resolve_colormap(name: &str, fallback: &str) -> Colormap {
+    Colormap::by_name(name)
+        .or_else(|_| Colormap::by_name(fallback))
+        .unwrap_or_else(|_| Colormap::by_name("Fire").expect("built-in Fire colormap"))
+}
+
+fn finite_minmax(vals: &[f64]) -> (f64, f64) {
+    let mut lo = f64::INFINITY;
+    let mut hi = f64::NEG_INFINITY;
+    for &v in vals {
+        if v.is_finite() {
+            if v < lo {
+                lo = v;
+            }
+            if v > hi {
+                hi = v;
+            }
+        }
+    }
+    if !lo.is_finite() || !hi.is_finite() {
+        (0.0, 1.0)
+    } else if (hi - lo).abs() < 1e-15 {
+        (lo - 0.5, hi + 0.5)
+    } else {
+        (lo, hi)
+    }
+}
+
+fn draw_arrowhead(
+    surface: &mut Surface<'_>,
+    p_tail: [f64; 2],
+    p_tip: [f64; 2],
+    color: Color,
+    head_length: f64,
+    head_width: f64,
+    max_len_frac: f64,
+) -> Option<[f64; 2]> {
+    let dx = p_tip[0] - p_tail[0];
+    let dy = p_tip[1] - p_tail[1];
+    let len = dx.hypot(dy);
+    if !len.is_finite() || len < 1e-3 {
+        return None;
+    }
+    let ux = dx / len;
+    let uy = dy / len;
+    let nx = -uy;
+    let ny = ux;
+    let hl = head_length.min(len * max_len_frac);
+    let base = [p_tip[0] - ux * hl, p_tip[1] - uy * hl];
+    let head_poly = [
+        p_tip,
+        [base[0] + nx * 0.5 * head_width, base[1] + ny * 0.5 * head_width],
+        [base[0] - nx * 0.5 * head_width, base[1] - ny * 0.5 * head_width],
+    ];
+    fill_stroke_polygon(surface, &head_poly, Some(color), None);
+    Some(base)
+}
+
+// ---------------------------------------------------------------------------
+// 2D Coordinate Mapping & Rendering
+// ---------------------------------------------------------------------------
+
+struct DataMapper2D<'a> {
+    plot_box: Rect,
+    x_bounds: (f64, f64),
+    y_bounds: (f64, f64),
+    xscale: &'a ScaleKind,
+    yscale: &'a ScaleKind,
+    invert_x: bool,
+    invert_y: bool,
+}
+
+impl<'a> DataMapper2D<'a> {
+    fn from_axes(ax: &'a AxesSpec, layout: &AxesLayout) -> Self {
+        Self {
+            plot_box: layout.plot_box,
+            x_bounds: layout.x_bounds,
+            y_bounds: layout.y_bounds,
+            xscale: &ax.config.xscale,
+            yscale: &ax.config.yscale,
+            invert_x: ax.config.invert_x,
+            invert_y: ax.config.invert_y,
+        }
+    }
+
+    #[inline]
+    fn map_x(&self, x: f64) -> Option<f64> {
+        let t = scale_normalize(x, self.x_bounds.0, self.x_bounds.1, self.xscale);
+        if !t.is_finite() {
+            return None;
+        }
+        let tx = if self.invert_x { 1.0 - t } else { t };
+        Some(self.plot_box.x + tx * self.plot_box.width)
+    }
+
+    #[inline]
+    fn map_y(&self, y: f64) -> Option<f64> {
+        let t = scale_normalize(y, self.y_bounds.0, self.y_bounds.1, self.yscale);
+        if !t.is_finite() {
+            return None;
+        }
+        let ty = if self.invert_y { 1.0 - t } else { t };
+        Some(self.plot_box.y + (1.0 - ty) * self.plot_box.height)
+    }
+
+    #[inline]
+    fn map_point(&self, x: f64, y: f64) -> Option<[f64; 2]> {
+        Some([self.map_x(x)?, self.map_y(y)?])
+    }
+}
+
+fn series_zorder(s: &SeriesSpec) -> i32 {
+    match s {
+        SeriesSpec::Line { zorder, .. }
+        | SeriesSpec::Scatter { zorder, .. }
+        | SeriesSpec::Bar { zorder, .. }
+        | SeriesSpec::Histogram { zorder, .. }
+        | SeriesSpec::BoxPlot { zorder, .. }
+        | SeriesSpec::ViolinPlot { zorder, .. }
+        | SeriesSpec::FillBetween { zorder, .. }
+        | SeriesSpec::ErrorBar { zorder, .. }
+        | SeriesSpec::Image { zorder, .. }
+        | SeriesSpec::QuadMesh { zorder, .. }
+        | SeriesSpec::Contour { zorder, .. }
+        | SeriesSpec::Quiver { zorder, .. }
+        | SeriesSpec::HexBin { zorder, .. }
+        | SeriesSpec::Stem { zorder, .. }
+        | SeriesSpec::Pie { zorder, .. }
+        | SeriesSpec::StreamPlot { zorder, .. } => *zorder,
+        SeriesSpec::Surface3D { .. }
+        | SeriesSpec::Scatter3D { .. }
+        | SeriesSpec::Line3D { .. }
+        | SeriesSpec::Mesh3D { .. } => 0,
+    }
+}
+
+fn is_pie_only(ax: &AxesSpec) -> bool {
+    !ax.series.is_empty() && ax.series.iter().all(|s| matches!(s, SeriesSpec::Pie { .. }))
+}
+
+fn render_axes_2d(
+    surface: &mut Surface<'_>,
+    ax: &AxesSpec,
+    ax_layout: &AxesLayout,
+    theme: &Theme,
+    fonts: &FontPack,
+) -> Result<(), PdfError> {
+    let pb = ax_layout.plot_box;
+    let mapper = DataMapper2D::from_axes(ax, ax_layout);
+    let pie_only = is_pie_only(ax);
+
+    // 1. Axes facecolor
+    let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
+    fill_rect(surface, pb, bg);
+
+    // 2. Grid lines (inside plot_box, under series)
+    let default_grid = if pie_only { false } else { theme.axes_grid };
+    let grid_x = ax.config.grid_x.unwrap_or(default_grid);
+    let grid_y = ax.config.grid_y.unwrap_or(default_grid);
+    if grid_x || grid_y {
+        let gcolor = theme.grid_color.with_alpha(theme.grid_color.a * theme.grid_alpha);
+        let gdash = theme.grid_linestyle.dash_array(theme.grid_linewidth);
+        if grid_x {
+            for t in &ax_layout.x_ticks.major {
+                if let Some(cx) = mapper.map_x(t.value)
+                    && cx >= pb.x - 0.5
+                    && cx <= pb.right() + 0.5
+                {
+                    stroke_line(
+                        surface,
+                        cx,
+                        pb.y,
+                        cx,
+                        pb.bottom(),
+                        gcolor,
+                        theme.grid_linewidth,
+                        &gdash,
+                        LineCap::Butt,
+                    );
+                }
+            }
+        }
+        if grid_y {
+            for t in &ax_layout.y_ticks.major {
+                if let Some(cy) = mapper.map_y(t.value)
+                    && cy >= pb.y - 0.5
+                    && cy <= pb.bottom() + 0.5
+                {
+                    stroke_line(
+                        surface,
+                        pb.x,
+                        cy,
+                        pb.right(),
+                        cy,
+                        gcolor,
+                        theme.grid_linewidth,
+                        &gdash,
+                        LineCap::Butt,
+                    );
+                }
+            }
+        }
+    }
+
+    // 3. Series, patches, annotations & twin series clipped to plot_box
+    with_rect_clip(surface, pb, |surface| {
+        let mut order: Vec<usize> = (0..ax.series.len()).collect();
+        order.sort_by_key(|&i| series_zorder(&ax.series[i]));
+        for idx in order {
+            render_series_2d(
+                surface,
+                &ax.series[idx],
+                &mapper,
+                &ax.config.color_norm,
+                theme,
+                fonts,
+            )?;
+        }
+
+        render_patches_2d(surface, &ax.patches, &mapper, theme, fonts);
+        render_annotations_2d(surface, &ax.annotations, &mapper, pb, theme, fonts);
+
+        // Twin X (right Y-axis) series
+        if let (Some(tx), Some(tx_layout)) = (ax.twin_x.as_deref(), ax_layout.twin_x.as_deref()) {
+            let twin_mapper = DataMapper2D {
+                plot_box: pb,
+                x_bounds: ax_layout.x_bounds,
+                y_bounds: tx_layout.bounds,
+                xscale: &ax.config.xscale,
+                yscale: &tx.config.yscale,
+                invert_x: ax.config.invert_x,
+                invert_y: tx.config.invert_y,
+            };
+            let mut t_order: Vec<usize> = (0..tx.series.len()).collect();
+            t_order.sort_by_key(|&i| series_zorder(&tx.series[i]));
+            for idx in t_order {
+                render_series_2d(
+                    surface,
+                    &tx.series[idx],
+                    &twin_mapper,
+                    &tx.config.color_norm,
+                    theme,
+                    fonts,
+                )?;
+            }
+            render_patches_2d(surface, &tx.patches, &twin_mapper, theme, fonts);
+            render_annotations_2d(surface, &tx.annotations, &twin_mapper, pb, theme, fonts);
+        }
+
+        // Twin Y (top X-axis) series
+        if let (Some(ty), Some(ty_layout)) = (ax.twin_y.as_deref(), ax_layout.twin_y.as_deref()) {
+            let twin_mapper = DataMapper2D {
+                plot_box: pb,
+                x_bounds: ty_layout.bounds,
+                y_bounds: ax_layout.y_bounds,
+                xscale: &ty.config.xscale,
+                yscale: &ax.config.yscale,
+                invert_x: ty.config.invert_x,
+                invert_y: ax.config.invert_y,
+            };
+            let mut t_order: Vec<usize> = (0..ty.series.len()).collect();
+            t_order.sort_by_key(|&i| series_zorder(&ty.series[i]));
+            for idx in t_order {
+                render_series_2d(
+                    surface,
+                    &ty.series[idx],
+                    &twin_mapper,
+                    &ty.config.color_norm,
+                    theme,
+                    fonts,
+                )?;
+            }
+            render_patches_2d(surface, &ty.patches, &twin_mapper, theme, fonts);
+            render_annotations_2d(surface, &ty.annotations, &twin_mapper, pb, theme, fonts);
+        }
+
+        Ok(())
+    })?;
+
+    // 4. Spines, ticks & tick labels
+    if !pie_only || ax.config.spines.is_some() {
+        let mut spines = ax.config.spines.unwrap_or(theme.axes_spines);
+        if ax.twin_x.is_some() && ax.config.spines.is_none() {
+            spines.right = true;
+        }
+        if ax.twin_y.is_some() && ax.config.spines.is_none() {
+            spines.top = true;
+        }
+        let lw = theme.axes_linewidth;
+        let ec = theme.axes_edgecolor;
+        if spines.left {
+            stroke_line(surface, pb.x, pb.y, pb.x, pb.bottom(), ec, lw, &[], LineCap::Square);
+        }
+        if spines.right {
+            stroke_line(
+                surface,
+                pb.right(),
+                pb.y,
+                pb.right(),
+                pb.bottom(),
+                ec,
+                lw,
+                &[],
+                LineCap::Square,
+            );
+        }
+        if spines.bottom {
+            stroke_line(
+                surface,
+                pb.x,
+                pb.bottom(),
+                pb.right(),
+                pb.bottom(),
+                ec,
+                lw,
+                &[],
+                LineCap::Square,
+            );
+        }
+        if spines.top {
+            stroke_line(surface, pb.x, pb.y, pb.right(), pb.y, ec, lw, &[], LineCap::Square);
+        }
+
+        let (tick_in, tick_out) = match theme.tick_direction {
+            TickDirection::Out => (0.0, theme.tick_major_size),
+            TickDirection::In => (theme.tick_major_size, 0.0),
+            TickDirection::InOut => (0.5 * theme.tick_major_size, 0.5 * theme.tick_major_size),
+        };
+        let (minor_in, minor_out) = match theme.tick_direction {
+            TickDirection::Out => (0.0, theme.tick_minor_size),
+            TickDirection::In => (theme.tick_minor_size, 0.0),
+            TickDirection::InOut => (0.5 * theme.tick_minor_size, 0.5 * theme.tick_minor_size),
+        };
+        let out_reserve = match theme.tick_direction {
+            TickDirection::Out | TickDirection::InOut => theme.tick_major_size,
+            TickDirection::In => 0.0,
+        };
+
+        // Host X ticks (bottom)
+        if spines.bottom {
+            for tick in &ax_layout.x_ticks.major {
+                if let Some(cx) = mapper.map_x(tick.value)
+                    && cx >= pb.x - 0.5
+                    && cx <= pb.right() + 0.5
+                {
+                    stroke_line(
+                        surface,
+                        cx,
+                        pb.bottom() - tick_in,
+                        cx,
+                        pb.bottom() + tick_out,
+                        theme.tick_color,
+                        theme.tick_major_width,
+                        &[],
+                        LineCap::Butt,
+                    );
+                }
+            }
+            if ax.config.minor_ticks_x.unwrap_or(theme.tick_minor_visible) {
+                for &v in &ax_layout.x_ticks.minor {
+                    if let Some(cx) = mapper.map_x(v)
+                        && cx >= pb.x - 0.5
+                        && cx <= pb.right() + 0.5
+                    {
+                        stroke_line(
+                            surface,
+                            cx,
+                            pb.bottom() - minor_in,
+                            cx,
+                            pb.bottom() + minor_out,
+                            theme.tick_color,
+                            theme.tick_minor_width,
+                            &[],
+                            LineCap::Butt,
+                        );
+                    }
+                }
+            }
+        }
+        if ax_layout.show_x_ticklabels {
+            let rot = ax.config.tick_rotation_x;
+            let theta = rot.to_radians().abs();
+            let sin_t = theta.sin();
+            let cos_t = theta.cos();
+            for tick in &ax_layout.x_ticks.major {
+                if tick.label.is_empty() {
+                    continue;
+                }
+                if let Some(cx) = mapper.map_x(tick.value)
+                    && cx >= pb.x - 1.0
+                    && cx <= pb.right() + 1.0
+                {
+                    let tw = fonts.measure_line_width(
+                        &tick.label,
+                        theme.tick_label_size,
+                        FontWeight::Normal,
+                    );
+                    let th = theme.tick_label_size * 1.22;
+                    let proj_h = tw * sin_t + th * cos_t;
+                    let ty = pb.bottom() + out_reserve + theme.tick_major_pad + 0.5 * proj_h;
+                    draw_text_anchored(
+                        surface,
+                        fonts,
+                        &tick.label,
+                        cx,
+                        ty,
+                        theme.tick_label_size,
+                        FontWeight::Normal,
+                        theme.tick_color,
+                        TextAlign::Center,
+                        -rot,
+                    );
+                }
+            }
+        }
+
+        // Host Y ticks (left)
+        if spines.left {
+            for tick in &ax_layout.y_ticks.major {
+                if let Some(cy) = mapper.map_y(tick.value)
+                    && cy >= pb.y - 0.5
+                    && cy <= pb.bottom() + 0.5
+                {
+                    stroke_line(
+                        surface,
+                        pb.x - tick_out,
+                        cy,
+                        pb.x + tick_in,
+                        cy,
+                        theme.tick_color,
+                        theme.tick_major_width,
+                        &[],
+                        LineCap::Butt,
+                    );
+                }
+            }
+            if ax.config.minor_ticks_y.unwrap_or(theme.tick_minor_visible) {
+                for &v in &ax_layout.y_ticks.minor {
+                    if let Some(cy) = mapper.map_y(v)
+                        && cy >= pb.y - 0.5
+                        && cy <= pb.bottom() + 0.5
+                    {
+                        stroke_line(
+                            surface,
+                            pb.x - minor_out,
+                            cy,
+                            pb.x + minor_in,
+                            cy,
+                            theme.tick_color,
+                            theme.tick_minor_width,
+                            &[],
+                            LineCap::Butt,
+                        );
+                    }
+                }
+            }
+        }
+        if ax_layout.show_y_ticklabels {
+            let label_x = pb.x - out_reserve - theme.tick_major_pad;
+            for tick in &ax_layout.y_ticks.major {
+                if tick.label.is_empty() {
+                    continue;
+                }
+                if let Some(cy) = mapper.map_y(tick.value)
+                    && cy >= pb.y - 1.0
+                    && cy <= pb.bottom() + 1.0
+                {
+                    draw_text_anchored(
+                        surface,
+                        fonts,
+                        &tick.label,
+                        label_x,
+                        cy,
+                        theme.tick_label_size,
+                        FontWeight::Normal,
+                        theme.tick_color,
+                        TextAlign::Right,
+                        0.0,
+                    );
+                }
+            }
+        }
+
+        // Twin X ticks, tick labels & right ylabel
+        if let (Some(tx), Some(tx_layout)) = (ax.twin_x.as_deref(), ax_layout.twin_x.as_deref()) {
+            let twin_mapper = DataMapper2D {
+                plot_box: pb,
+                x_bounds: ax_layout.x_bounds,
+                y_bounds: tx_layout.bounds,
+                xscale: &ax.config.xscale,
+                yscale: &tx.config.yscale,
+                invert_x: ax.config.invert_x,
+                invert_y: tx.config.invert_y,
+            };
+            let label_x = pb.right() + out_reserve + theme.tick_major_pad;
+            for tick in &tx_layout.ticks.major {
+                if let Some(cy) = twin_mapper.map_y(tick.value)
+                    && cy >= pb.y - 0.5
+                    && cy <= pb.bottom() + 0.5
+                {
+                    stroke_line(
+                        surface,
+                        pb.right() - tick_in,
+                        cy,
+                        pb.right() + tick_out,
+                        cy,
+                        theme.tick_color,
+                        theme.tick_major_width,
+                        &[],
+                        LineCap::Butt,
+                    );
+                    if !tick.label.is_empty() {
+                        draw_text_anchored(
+                            surface,
+                            fonts,
+                            &tick.label,
+                            label_x,
+                            cy,
+                            theme.tick_label_size,
+                            FontWeight::Normal,
+                            theme.tick_color,
+                            TextAlign::Left,
+                            0.0,
+                        );
+                    }
+                }
+            }
+            if tx.config.minor_ticks_y.unwrap_or(theme.tick_minor_visible) {
+                for &v in &tx_layout.ticks.minor {
+                    if let Some(cy) = twin_mapper.map_y(v)
+                        && cy >= pb.y - 0.5
+                        && cy <= pb.bottom() + 0.5
+                    {
+                        stroke_line(
+                            surface,
+                            pb.right() - minor_in,
+                            cy,
+                            pb.right() + minor_out,
+                            cy,
+                            theme.tick_color,
+                            theme.tick_minor_width,
+                            &[],
+                            LineCap::Butt,
+                        );
+                    }
+                }
+            }
+            if let Some(ref lbl) = tx_layout.label {
+                draw_positioned_text(surface, fonts, lbl);
+            }
+        }
+
+        // Twin Y ticks, tick labels & top xlabel
+        if let (Some(ty), Some(ty_layout)) = (ax.twin_y.as_deref(), ax_layout.twin_y.as_deref()) {
+            let twin_mapper = DataMapper2D {
+                plot_box: pb,
+                x_bounds: ty_layout.bounds,
+                y_bounds: ax_layout.y_bounds,
+                xscale: &ty.config.xscale,
+                yscale: &ax.config.yscale,
+                invert_x: ty.config.invert_x,
+                invert_y: ax.config.invert_y,
+            };
+            let th = theme.tick_label_size * 1.22;
+            let label_y = pb.y - out_reserve - theme.tick_major_pad - 0.5 * th;
+            for tick in &ty_layout.ticks.major {
+                if let Some(cx) = twin_mapper.map_x(tick.value)
+                    && cx >= pb.x - 0.5
+                    && cx <= pb.right() + 0.5
+                {
+                    stroke_line(
+                        surface,
+                        cx,
+                        pb.y - tick_out,
+                        cx,
+                        pb.y + tick_in,
+                        theme.tick_color,
+                        theme.tick_major_width,
+                        &[],
+                        LineCap::Butt,
+                    );
+                    if !tick.label.is_empty() {
+                        draw_text_anchored(
+                            surface,
+                            fonts,
+                            &tick.label,
+                            cx,
+                            label_y,
+                            theme.tick_label_size,
+                            FontWeight::Normal,
+                            theme.tick_color,
+                            TextAlign::Center,
+                            0.0,
+                        );
+                    }
+                }
+            }
+            if ty.config.minor_ticks_x.unwrap_or(theme.tick_minor_visible) {
+                for &v in &ty_layout.ticks.minor {
+                    if let Some(cx) = twin_mapper.map_x(v)
+                        && cx >= pb.x - 0.5
+                        && cx <= pb.right() + 0.5
+                    {
+                        stroke_line(
+                            surface,
+                            cx,
+                            pb.y - minor_out,
+                            cx,
+                            pb.y + minor_in,
+                            theme.tick_color,
+                            theme.tick_minor_width,
+                            &[],
+                            LineCap::Butt,
+                        );
+                    }
+                }
+            }
+            if let Some(ref lbl) = ty_layout.label {
+                draw_positioned_text(surface, fonts, lbl);
+            }
+        }
+    }
+
+    // 5. Labels & titles
+    draw_axes_texts(surface, ax_layout, fonts);
+
+    Ok(())
+}
+
+fn draw_axes_texts(surface: &mut Surface<'_>, ax_layout: &AxesLayout, fonts: &FontPack) {
+    if let Some(ref t) = ax_layout.title {
+        draw_positioned_text(surface, fonts, t);
+    }
+    if let Some(ref abc) = ax_layout.abc_label {
+        draw_positioned_text(surface, fonts, abc);
+    }
+    if let Some(ref xl) = ax_layout.xlabel {
+        draw_positioned_text(surface, fonts, xl);
+    }
+    if let Some(ref yl) = ax_layout.ylabel {
+        draw_positioned_text(surface, fonts, yl);
+    }
+}
+
+fn render_annotations_2d(
+    surface: &mut Surface<'_>,
+    annotations: &[megaplot_core::AnnotationSpec],
+    mapper: &DataMapper2D<'_>,
+    pb: Rect,
+    theme: &Theme,
+    fonts: &FontPack,
+) {
+    for ann in annotations {
+        let pos = if ann.in_axes_fraction {
+            Some([pb.x + ann.x * pb.width, pb.y + (1.0 - ann.y) * pb.height])
+        } else {
+            mapper.map_point(ann.x, ann.y)
+        };
+        if let Some([ax_x, ax_y]) = pos {
+            draw_text_anchored(
+                surface,
+                fonts,
+                &ann.text,
+                ax_x,
+                ax_y,
+                ann.font_size.unwrap_or(theme.font_size),
+                FontWeight::Normal,
+                ann.color.unwrap_or(theme.label_color),
+                ann.align,
+                0.0,
+            );
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// PatchSpec Rendering (all 8 variants)
+// ---------------------------------------------------------------------------
+
+fn render_patches_2d(
+    surface: &mut Surface<'_>,
+    patches: &[PatchSpec],
+    mapper: &DataMapper2D<'_>,
+    theme: &Theme,
+    fonts: &FontPack,
+) {
+    let pb = mapper.plot_box;
+    for patch in patches {
+        match patch {
+            PatchSpec::HLine {
+                y,
+                xmin_frac,
+                xmax_frac,
+                color,
+                linewidth,
+                linestyle,
+                alpha,
+                ..
+            } => {
+                if let Some(cy) = mapper.map_y(*y)
+                    && *linestyle != LineStyle::None
+                    && *linewidth > 0.0
+                {
+                    let x0 = pb.x + xmin_frac * pb.width;
+                    let x1 = pb.x + xmax_frac * pb.width;
+                    let dash = linestyle.dash_array(*linewidth);
+                    stroke_line(
+                        surface,
+                        x0,
+                        cy,
+                        x1,
+                        cy,
+                        color.with_alpha(color.a * *alpha),
+                        *linewidth,
+                        &dash,
+                        LineCap::Butt,
+                    );
+                }
+            }
+            PatchSpec::VLine {
+                x,
+                ymin_frac,
+                ymax_frac,
+                color,
+                linewidth,
+                linestyle,
+                alpha,
+                ..
+            } => {
+                if let Some(cx) = mapper.map_x(*x)
+                    && *linestyle != LineStyle::None
+                    && *linewidth > 0.0
+                {
+                    let y0 = pb.bottom() - ymin_frac * pb.height;
+                    let y1 = pb.bottom() - ymax_frac * pb.height;
+                    let dash = linestyle.dash_array(*linewidth);
+                    stroke_line(
+                        surface,
+                        cx,
+                        y0,
+                        cx,
+                        y1,
+                        color.with_alpha(color.a * *alpha),
+                        *linewidth,
+                        &dash,
+                        LineCap::Butt,
+                    );
+                }
+            }
+            PatchSpec::HSpan {
+                ymin,
+                ymax,
+                xmin_frac,
+                xmax_frac,
+                color,
+                alpha,
+                edgecolor,
+                ..
+            } => {
+                if let (Some(y0), Some(y1)) = (mapper.map_y(*ymin), mapper.map_y(*ymax)) {
+                    let x0 = pb.x + xmin_frac * pb.width;
+                    let x1 = pb.x + xmax_frac * pb.width;
+                    let rect = Rect::new(
+                        x0.min(x1),
+                        y0.min(y1),
+                        (x1 - x0).abs(),
+                        (y1 - y0).abs(),
+                    );
+                    let fill = Some(color.with_alpha(color.a * *alpha));
+                    let stroke = edgecolor
+                        .filter(|c| c.a > 0.0 && theme.patch_linewidth > 0.0)
+                        .map(|c| (c.with_alpha(c.a * *alpha), theme.patch_linewidth));
+                    fill_stroke_rect(surface, rect, fill, stroke);
+                }
+            }
+            PatchSpec::VSpan {
+                xmin,
+                xmax,
+                ymin_frac,
+                ymax_frac,
+                color,
+                alpha,
+                edgecolor,
+                ..
+            } => {
+                if let (Some(x0), Some(x1)) = (mapper.map_x(*xmin), mapper.map_x(*xmax)) {
+                    let y0 = pb.bottom() - ymin_frac * pb.height;
+                    let y1 = pb.bottom() - ymax_frac * pb.height;
+                    let rect = Rect::new(
+                        x0.min(x1),
+                        y0.min(y1),
+                        (x1 - x0).abs(),
+                        (y1 - y0).abs(),
+                    );
+                    let fill = Some(color.with_alpha(color.a * *alpha));
+                    let stroke = edgecolor
+                        .filter(|c| c.a > 0.0 && theme.patch_linewidth > 0.0)
+                        .map(|c| (c.with_alpha(c.a * *alpha), theme.patch_linewidth));
+                    fill_stroke_rect(surface, rect, fill, stroke);
+                }
+            }
+            PatchSpec::Rect {
+                x,
+                y,
+                width,
+                height,
+                facecolor,
+                edgecolor,
+                edgewidth,
+                alpha,
+            } => {
+                if let (Some(p0), Some(p1)) = (
+                    mapper.map_point(*x, *y),
+                    mapper.map_point(*x + *width, *y + *height),
+                ) {
+                    let rect = Rect::new(
+                        p0[0].min(p1[0]),
+                        p0[1].min(p1[1]),
+                        (p1[0] - p0[0]).abs(),
+                        (p1[1] - p0[1]).abs(),
+                    );
+                    let fill = Some(facecolor.with_alpha(facecolor.a * *alpha));
+                    let stroke = edgecolor
+                        .filter(|c| c.a > 0.0 && *edgewidth > 0.0)
+                        .map(|c| (c.with_alpha(c.a * *alpha), *edgewidth));
+                    fill_stroke_rect(surface, rect, fill, stroke);
+                }
+            }
+            PatchSpec::Circle {
+                cx,
+                cy,
+                radius,
+                facecolor,
+                edgecolor,
+                edgewidth,
+                alpha,
+            } => {
+                if let (Some(pc), Some(px), Some(py)) = (
+                    mapper.map_point(*cx, *cy),
+                    mapper.map_point(*cx + *radius, *cy),
+                    mapper.map_point(*cx, *cy + *radius),
+                ) {
+                    let rx = (px[0] - pc[0]).abs();
+                    let ry = (py[1] - pc[1]).abs();
+                    let fill = Some(facecolor.with_alpha(facecolor.a * *alpha));
+                    let stroke = edgecolor
+                        .filter(|c| c.a > 0.0 && *edgewidth > 0.0)
+                        .map(|c| (c.with_alpha(c.a * *alpha), *edgewidth));
+                    fill_stroke_ellipse(surface, pc[0], pc[1], rx, ry, fill, stroke);
+                }
+            }
+            PatchSpec::Polygon {
+                points,
+                facecolor,
+                edgecolor,
+                edgewidth,
+                alpha,
+            } => {
+                let mut mapped = Vec::with_capacity(points.len());
+                for p in points {
+                    if let Some(mp) = mapper.map_point(p[0], p[1]) {
+                        mapped.push(mp);
+                    }
+                }
+                let fill = Some(facecolor.with_alpha(facecolor.a * *alpha));
+                let stroke = edgecolor
+                    .filter(|c| c.a > 0.0 && *edgewidth > 0.0)
+                    .map(|c| (c.with_alpha(c.a * *alpha), *edgewidth));
+                fill_stroke_polygon(surface, &mapped, fill, stroke);
+            }
+            PatchSpec::Arrow {
+                x,
+                y,
+                xytext,
+                text,
+                color,
+                linewidth,
+                head_length,
+                head_width,
+                font_size,
+            } => {
+                if let (Some(p_tail), Some(p_tip)) = (
+                    mapper.map_point(xytext[0], xytext[1]),
+                    mapper.map_point(*x, *y),
+                ) {
+                    let lw = linewidth.max(0.5);
+                    if let Some(base) = draw_arrowhead(
+                        surface,
+                        p_tail,
+                        p_tip,
+                        *color,
+                        head_length.max(1.5),
+                        head_width.max(1.5),
+                        0.65,
+                    ) {
+                        stroke_line(
+                            surface,
+                            p_tail[0],
+                            p_tail[1],
+                            base[0],
+                            base[1],
+                            *color,
+                            lw,
+                            &[],
+                            LineCap::Butt,
+                        );
+                    }
+                    if let Some(txt) = text.as_deref().filter(|s| !s.is_empty()) {
+                        let dx = p_tip[0] - p_tail[0];
+                        let dy = p_tip[1] - p_tail[1];
+                        let len = dx.hypot(dy).max(1.0);
+                        let ux = dx / len;
+                        let uy = dy / len;
+                        let align = if ux > 0.25 {
+                            TextAlign::Right
+                        } else if ux < -0.25 {
+                            TextAlign::Left
+                        } else {
+                            TextAlign::Center
+                        };
+                        draw_text_anchored(
+                            surface,
+                            fonts,
+                            txt,
+                            p_tail[0] - ux * 3.0,
+                            p_tail[1] - uy * 3.0,
+                            font_size.unwrap_or(theme.font_size),
+                            FontWeight::Normal,
+                            *color,
+                            align,
+                            0.0,
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 2D Series Rendering
+// ---------------------------------------------------------------------------
+
+fn render_series_2d(
+    surface: &mut Surface<'_>,
+    series: &SeriesSpec,
+    mapper: &DataMapper2D<'_>,
+    color_norm: &ColorNorm,
+    theme: &Theme,
+    fonts: &FontPack,
+) -> Result<(), PdfError> {
+    match series {
+        SeriesSpec::Line {
+            x,
+            y,
+            color,
+            linewidth,
+            linestyle,
+            marker,
+            markersize,
+            alpha,
+            step,
+            ..
+        } => {
+            let c = color.with_alpha(color.a * alpha);
+            let n = x.len().min(y.len());
+            let mut mapped_pts: Vec<[f64; 2]> = Vec::new();
+            let mut segments: Vec<Vec<[f64; 2]>> = Vec::new();
+            let mut cur: Vec<[f64; 2]> = Vec::new();
+
+            for i in 0..n {
+                if let Some(pt) = mapper.map_point(x[i], y[i]) {
+                    mapped_pts.push(pt);
+                    cur.push(pt);
+                } else if !cur.is_empty() {
+                    segments.push(std::mem::take(&mut cur));
+                }
+            }
+            if !cur.is_empty() {
+                segments.push(cur);
+            }
+
+            if *linestyle != LineStyle::None && *linewidth > 0.0 {
+                let dash = linestyle.dash_array(*linewidth);
+                for seg in segments {
+                    let expanded = expand_step(&seg, *step);
+                    stroke_polyline(surface, &expanded, c, *linewidth, &dash, false);
+                }
+            }
+            if *marker != MarkerShape::None && *markersize > 0.0 {
+                let r = 0.5 * *markersize;
+                for pt in mapped_pts {
+                    draw_marker(surface, pt[0], pt[1], r, *marker, c, None);
+                }
+            }
+        }
+
+        SeriesSpec::Scatter {
+            x,
+            y,
+            sizes,
+            color,
+            c_values,
+            colormap,
+            vmin,
+            vmax,
+            marker,
+            edgecolor,
+            edgewidth,
+            alpha,
+            ..
+        } => {
+            let n = x.len().min(y.len());
+            let cmap = c_values.as_ref().map(|_| {
+                let name = colormap.as_deref().unwrap_or(&theme.cmap_sequential);
+                resolve_colormap(name, &theme.cmap_sequential)
+            });
+            let (cmin, cmax) = if let Some(cv) = c_values {
+                let (dmin, dmax) = finite_minmax(cv);
+                (vmin.unwrap_or(dmin), vmax.unwrap_or(dmax))
+            } else {
+                (0.0, 1.0)
+            };
+            let default_area = theme.marker_size * theme.marker_size;
+            let edge = edgecolor
+                .filter(|ec| ec.a > 0.0 && *edgewidth > 0.0)
+                .map(|ec| (ec.with_alpha(ec.a * alpha), *edgewidth));
+
+            for i in 0..n {
+                let Some([cx, cy]) = mapper.map_point(x[i], y[i]) else {
+                    continue;
+                };
+                let area = if sizes.is_empty() {
+                    default_area
+                } else if sizes.len() == 1 {
+                    sizes[0]
+                } else {
+                    sizes.get(i).copied().unwrap_or(default_area)
+                };
+                if !area.is_finite() || area <= 0.0 {
+                    continue;
+                }
+                let r = 0.5 * area.sqrt();
+                let fill = if let (Some(cv), Some(cm)) = (c_values, &cmap) {
+                    let val = cv.get(i).copied().unwrap_or(f64::NAN);
+                    if !val.is_finite() {
+                        continue;
+                    }
+                    let base = cm.sample(color_norm.normalize(val, cmin, cmax));
+                    base.with_alpha(base.a * alpha)
+                } else {
+                    color.with_alpha(color.a * alpha)
+                };
+                draw_marker(surface, cx, cy, r, *marker, fill, edge);
+            }
+        }
+
+        SeriesSpec::Bar {
+            positions,
+            heights,
+            bottoms,
+            width,
+            horizontal,
+            color,
+            edgecolor,
+            edgewidth,
+            alpha,
+            ..
+        } => {
+            let n = positions.len().min(heights.len());
+            let half_w = 0.5 * width.abs();
+            let fill = color.with_alpha(color.a * alpha);
+            let stroke = edgecolor
+                .filter(|ec| ec.a > 0.0 && *edgewidth > 0.0)
+                .map(|ec| (ec.with_alpha(ec.a * alpha), *edgewidth));
+
+            for i in 0..n {
+                let pos = positions[i];
+                let h = heights[i];
+                let b = bottoms.as_ref().and_then(|bs| bs.get(i).copied()).unwrap_or(0.0);
+                if !pos.is_finite() || !h.is_finite() || !b.is_finite() {
+                    continue;
+                }
+                let (x0, x1, y0, y1) = if *horizontal {
+                    (b, b + h, pos - half_w, pos + half_w)
+                } else {
+                    (pos - half_w, pos + half_w, b, b + h)
+                };
+                let (Some(p0), Some(p1)) = (mapper.map_point(x0, y0), mapper.map_point(x1, y1)) else {
+                    continue;
+                };
+                let rx = p0[0].min(p1[0]);
+                let ry = p0[1].min(p1[1]);
+                let rw = (p0[0] - p1[0]).abs();
+                let rh = (p0[1] - p1[1]).abs();
+                fill_stroke_rect(surface, Rect::new(rx, ry, rw, rh), Some(fill), stroke);
+            }
+        }
+
+        SeriesSpec::Histogram {
+            values,
+            bins,
+            range,
+            density,
+            cumulative,
+            horizontal,
+            color,
+            edgecolor,
+            alpha,
+            ..
+        } => {
+            let hist = compute_histogram(values, *bins, *range, *density, *cumulative);
+            let fill = color.with_alpha(color.a * alpha);
+            let stroke = edgecolor
+                .filter(|ec| ec.a > 0.0 && theme.patch_linewidth > 0.0)
+                .map(|ec| (ec.with_alpha(ec.a * alpha), theme.patch_linewidth));
+
+            for (i, &count) in hist.counts.iter().enumerate() {
+                if !count.is_finite() || count == 0.0 {
+                    continue;
+                }
+                let e0 = hist.edges[i];
+                let e1 = hist.edges[i + 1];
+                let (x0, x1, y0, y1) = if *horizontal {
+                    (0.0, count, e0, e1)
+                } else {
+                    (e0, e1, 0.0, count)
+                };
+                let (Some(p0), Some(p1)) = (mapper.map_point(x0, y0), mapper.map_point(x1, y1)) else {
+                    continue;
+                };
+                let rx = p0[0].min(p1[0]);
+                let ry = p0[1].min(p1[1]);
+                let rw = (p0[0] - p1[0]).abs();
+                let rh = (p0[1] - p1[1]).abs();
+                fill_stroke_rect(surface, Rect::new(rx, ry, rw, rh), Some(fill), stroke);
+            }
+        }
+
+        SeriesSpec::BoxPlot {
+            groups,
+            positions,
+            width,
+            horizontal,
+            show_fliers,
+            show_means,
+            color,
+            edgecolor,
+            alpha,
+            ..
+        } => {
+            let fill = color.with_alpha(color.a * alpha);
+            let edge = edgecolor.with_alpha(edgecolor.a * alpha);
+            let lw = theme.patch_linewidth.max(0.7);
+            let half_w = 0.5 * width.abs();
+            let cap_hw = 0.25 * width.abs();
+
+            for (i, g) in groups.iter().enumerate() {
+                if !g.values.iter().any(|v| v.is_finite()) {
+                    continue;
+                }
+                let pos = positions.get(i).copied().unwrap_or(i as f64);
+                let stats = compute_box_stats(&g.values);
+
+                let map_cv = |c: f64, v: f64| -> Option<[f64; 2]> {
+                    if *horizontal {
+                        mapper.map_point(v, c)
+                    } else {
+                        mapper.map_point(c, v)
+                    }
+                };
+
+                if let (Some(a), Some(b)) = (map_cv(pos, stats.min_whisker), map_cv(pos, stats.q1)) {
+                    stroke_line(surface, a[0], a[1], b[0], b[1], edge, lw, &[], LineCap::Butt);
+                }
+                if let (Some(a), Some(b)) = (map_cv(pos, stats.q3), map_cv(pos, stats.max_whisker)) {
+                    stroke_line(surface, a[0], a[1], b[0], b[1], edge, lw, &[], LineCap::Butt);
+                }
+                for wval in [stats.min_whisker, stats.max_whisker] {
+                    if let (Some(a), Some(b)) = (map_cv(pos - cap_hw, wval), map_cv(pos + cap_hw, wval))
+                    {
+                        stroke_line(surface, a[0], a[1], b[0], b[1], edge, lw, &[], LineCap::Butt);
+                    }
+                }
+                if let (Some(p0), Some(p1)) =
+                    (map_cv(pos - half_w, stats.q1), map_cv(pos + half_w, stats.q3))
+                {
+                    let rx = p0[0].min(p1[0]);
+                    let ry = p0[1].min(p1[1]);
+                    let rw = (p0[0] - p1[0]).abs().max(0.5);
+                    let rh = (p0[1] - p1[1]).abs().max(0.5);
+                    fill_stroke_rect(
+                        surface,
+                        Rect::new(rx, ry, rw, rh),
+                        Some(fill),
+                        Some((edge, lw)),
+                    );
+                }
+                if let (Some(a), Some(b)) =
+                    (map_cv(pos - half_w, stats.median), map_cv(pos + half_w, stats.median))
+                {
+                    stroke_line(
+                        surface,
+                        a[0],
+                        a[1],
+                        b[0],
+                        b[1],
+                        edge,
+                        (lw * 1.6).max(1.2),
+                        &[],
+                        LineCap::Butt,
+                    );
+                }
+                if *show_means && let Some(m) = map_cv(pos, stats.mean) {
+                    draw_marker(
+                        surface,
+                        m[0],
+                        m[1],
+                        0.45 * theme.marker_size,
+                        MarkerShape::Diamond,
+                        Color::WHITE,
+                        Some((edge, lw)),
+                    );
+                }
+                if *show_fliers {
+                    for &fv in &stats.fliers {
+                        if let Some(fp) = map_cv(pos, fv) {
+                            draw_marker(
+                                surface,
+                                fp[0],
+                                fp[1],
+                                0.38 * theme.marker_size,
+                                MarkerShape::Circle,
+                                Color::TRANSPARENT,
+                                Some((edge, lw)),
+                            );
+                        }
+                    }
+                }
+            }
+        }
+
+        SeriesSpec::ViolinPlot {
+            groups,
+            positions,
+            width,
+            horizontal,
+            show_box,
+            show_median,
+            color,
+            edgecolor,
+            alpha,
+            ..
+        } => {
+            let fill = color.with_alpha(color.a * alpha);
+            let edge = edgecolor.with_alpha(edgecolor.a * alpha);
+            let lw = theme.patch_linewidth.max(0.7);
+            let half_w = 0.5 * width.abs();
+
+            for (i, g) in groups.iter().enumerate() {
+                if !g.values.iter().any(|v| v.is_finite()) {
+                    continue;
+                }
+                let pos = positions.get(i).copied().unwrap_or(i as f64);
+                let vstats = compute_violin_stats(&g.values, 64);
+                let max_d = vstats
+                    .density
+                    .iter()
+                    .copied()
+                    .fold(0.0_f64, f64::max)
+                    .max(1e-12);
+
+                let map_cv = |c: f64, v: f64| -> Option<[f64; 2]> {
+                    if *horizontal {
+                        mapper.map_point(v, c)
+                    } else {
+                        mapper.map_point(c, v)
+                    }
+                };
+
+                let mut poly: Vec<[f64; 2]> = Vec::with_capacity(vstats.grid.len() * 2);
+                for (&val, &dens) in vstats.grid.iter().zip(&vstats.density) {
+                    let offset = (dens / max_d) * half_w;
+                    if let Some(p) = map_cv(pos - offset, val) {
+                        poly.push(p);
+                    }
+                }
+                for (&val, &dens) in vstats.grid.iter().zip(&vstats.density).rev() {
+                    let offset = (dens / max_d) * half_w;
+                    if let Some(p) = map_cv(pos + offset, val) {
+                        poly.push(p);
+                    }
+                }
+                fill_stroke_polygon(surface, &poly, Some(fill), Some((edge, lw)));
+
+                if *show_box {
+                    let bs = &vstats.box_stats;
+                    if let (Some(a), Some(b)) =
+                        (map_cv(pos, bs.min_whisker), map_cv(pos, bs.max_whisker))
+                    {
+                        stroke_line(surface, a[0], a[1], b[0], b[1], edge, lw, &[], LineCap::Round);
+                    }
+                    let box_hw = 0.08 * width.abs();
+                    if let (Some(p0), Some(p1)) =
+                        (map_cv(pos - box_hw, bs.q1), map_cv(pos + box_hw, bs.q3))
+                    {
+                        let rx = p0[0].min(p1[0]);
+                        let ry = p0[1].min(p1[1]);
+                        let rw = (p0[0] - p1[0]).abs().max(1.2);
+                        let rh = (p0[1] - p1[1]).abs().max(1.2);
+                        fill_stroke_rect(surface, Rect::new(rx, ry, rw, rh), Some(edge), None);
+                    }
+                }
+                if *show_median
+                    && let Some(mp) = map_cv(pos, vstats.box_stats.median)
+                {
+                    draw_marker(
+                        surface,
+                        mp[0],
+                        mp[1],
+                        0.42 * theme.marker_size,
+                        MarkerShape::Circle,
+                        Color::WHITE,
+                        Some((edge, lw)),
+                    );
+                }
+            }
+        }
+
+        SeriesSpec::FillBetween {
+            x,
+            y1,
+            y2,
+            color,
+            alpha,
+            edgecolor,
+            edgewidth,
+            ..
+        } => {
+            let n = x.len().min(y1.len()).min(y2.len());
+            let fill = color.with_alpha(color.a * alpha);
+            let stroke = edgecolor
+                .filter(|ec| ec.a > 0.0 && *edgewidth > 0.0)
+                .map(|ec| (ec.with_alpha(ec.a * alpha), *edgewidth));
+
+            let mut top: Vec<[f64; 2]> = Vec::new();
+            let mut bot: Vec<[f64; 2]> = Vec::new();
+
+            let flush = |surface: &mut Surface<'_>,
+                         top: &mut Vec<[f64; 2]>,
+                         bot: &mut Vec<[f64; 2]>| {
+                if top.len() >= 2 {
+                    let mut poly = std::mem::take(top);
+                    poly.extend(bot.drain(..).rev());
+                    fill_stroke_polygon(surface, &poly, Some(fill), stroke);
+                } else {
+                    top.clear();
+                    bot.clear();
+                }
+            };
+
+            for i in 0..n {
+                if let (Some(pt1), Some(pt2)) =
+                    (mapper.map_point(x[i], y1[i]), mapper.map_point(x[i], y2[i]))
+                {
+                    top.push(pt1);
+                    bot.push(pt2);
+                } else {
+                    flush(surface, &mut top, &mut bot);
+                }
+            }
+            flush(surface, &mut top, &mut bot);
+        }
+
+        SeriesSpec::ErrorBar {
+            x,
+            y,
+            xerr,
+            yerr,
+            color,
+            linewidth,
+            capsize,
+            marker,
+            markersize,
+            alpha,
+            ..
+        } => {
+            let n = x.len().min(y.len());
+            let c = color.with_alpha(color.a * alpha);
+            let lw = linewidth.max(0.5);
+            let cap = capsize.max(0.0);
+
+            for i in 0..n {
+                let Some(center) = mapper.map_point(x[i], y[i]) else {
+                    continue;
+                };
+                if let Some(xe) = xerr
+                    .as_ref()
+                    .and_then(|v| v.get(i).copied())
+                    .filter(|v| v.is_finite())
+                    && let (Some(p0), Some(p1)) = (
+                        mapper.map_point(x[i] - xe.abs(), y[i]),
+                        mapper.map_point(x[i] + xe.abs(), y[i]),
+                    )
+                {
+                    stroke_line(surface, p0[0], p0[1], p1[0], p1[1], c, lw, &[], LineCap::Butt);
+                    if cap > 0.0 {
+                        stroke_line(surface, p0[0], p0[1] - cap, p0[0], p0[1] + cap, c, lw, &[], LineCap::Butt);
+                        stroke_line(surface, p1[0], p1[1] - cap, p1[0], p1[1] + cap, c, lw, &[], LineCap::Butt);
+                    }
+                }
+                if let Some(ye) = yerr
+                    .as_ref()
+                    .and_then(|v| v.get(i).copied())
+                    .filter(|v| v.is_finite())
+                    && let (Some(p0), Some(p1)) = (
+                        mapper.map_point(x[i], y[i] - ye.abs()),
+                        mapper.map_point(x[i], y[i] + ye.abs()),
+                    )
+                {
+                    stroke_line(surface, p0[0], p0[1], p1[0], p1[1], c, lw, &[], LineCap::Butt);
+                    if cap > 0.0 {
+                        stroke_line(surface, p0[0] - cap, p0[1], p0[0] + cap, p0[1], c, lw, &[], LineCap::Butt);
+                        stroke_line(surface, p1[0] - cap, p1[1], p1[0] + cap, p1[1], c, lw, &[], LineCap::Butt);
+                    }
+                }
+                if *marker != MarkerShape::None && *markersize > 0.0 {
+                    draw_marker(surface, center[0], center[1], 0.5 * *markersize, *marker, c, None);
+                }
+            }
+        }
+
+        SeriesSpec::Image {
+            data,
+            nrows,
+            ncols,
+            extent,
+            colormap,
+            vmin,
+            vmax,
+            origin_lower,
+            interpolation,
+            alpha,
+            ..
+        } => {
+            if *nrows == 0 || *ncols == 0 || data.len() != nrows * ncols {
+                return Ok(());
+            }
+            let [xmin, xmax, ymin, ymax] = extent.unwrap_or([
+                -0.5,
+                *ncols as f64 - 0.5,
+                -0.5,
+                *nrows as f64 - 0.5,
+            ]);
+            let (Some(x0), Some(x1), Some(y0), Some(y1)) = (
+                mapper.map_x(xmin),
+                mapper.map_x(xmax),
+                mapper.map_y(ymin),
+                mapper.map_y(ymax),
+            ) else {
+                return Ok(());
+            };
+            let dest_x = x0.min(x1);
+            let dest_y = y0.min(y1);
+            let dest_w = (x1 - x0).abs();
+            let dest_h = (y1 - y0).abs();
+            let Some(dest_size) = Size::from_wh(dest_w as f32, dest_h as f32) else {
+                return Ok(());
+            };
+
+            let x_flipped = x1 < x0;
+            let y_flipped = y0 < y1;
+            let read_from_bottom = *origin_lower ^ y_flipped;
+
+            let cmap = resolve_colormap(colormap, &theme.cmap_sequential);
+            let (dmin, dmax) = finite_minmax(data);
+            let lo = vmin.unwrap_or(dmin);
+            let hi = vmax.unwrap_or(dmax);
+            let a_mul = alpha.clamp(0.0, 1.0);
+
+            let mut rgba = vec![0_u8; nrows * ncols * 4];
+            for py in 0..*nrows {
+                let src_r = if read_from_bottom {
+                    *nrows - 1 - py
+                } else {
+                    py
+                };
+                for px in 0..*ncols {
+                    let src_c = if x_flipped { *ncols - 1 - px } else { px };
+                    let val = data[src_r * *ncols + src_c];
+                    let out_idx = (py * *ncols + px) * 4;
+                    if !val.is_finite() {
+                        rgba[out_idx..out_idx + 4].copy_from_slice(&[0, 0, 0, 0]);
+                    } else {
+                        let c = cmap.sample(color_norm.normalize(val, lo, hi));
+                        let [r8, g8, b8, a8] = c.with_alpha(c.a * a_mul).to_rgba8();
+                        rgba[out_idx] = r8;
+                        rgba[out_idx + 1] = g8;
+                        rgba[out_idx + 2] = b8;
+                        rgba[out_idx + 3] = a8;
+                    }
+                }
+            }
+
+            let mut png_bytes = Vec::new();
+            {
+                let mut encoder = png::Encoder::new(&mut png_bytes, *ncols as u32, *nrows as u32);
+                encoder.set_color(png::ColorType::Rgba);
+                encoder.set_depth(png::BitDepth::Eight);
+                let mut writer = encoder
+                    .write_header()
+                    .map_err(|e| PdfError::Generation(format!("png header error: {e}")))?;
+                writer
+                    .write_image_data(&rgba)
+                    .map_err(|e| PdfError::Generation(format!("png encode error: {e}")))?;
+            }
+
+            let krilla_img = Image::from_png(
+                png_bytes.into(),
+                matches!(interpolation, Interpolation::Bilinear),
+            )
+            .map_err(|e| PdfError::Generation(format!("krilla image error: {e}")))?;
+
+            surface.push_transform(&Transform::from_translate(dest_x as f32, dest_y as f32));
+            surface.draw_image(krilla_img, dest_size);
+            surface.pop();
+        }
+
+        SeriesSpec::QuadMesh {
+            x_edges,
+            y_edges,
+            z,
+            nrows,
+            ncols,
+            colormap,
+            vmin,
+            vmax,
+            alpha,
+            ..
+        } => {
+            if *nrows == 0
+                || *ncols == 0
+                || x_edges.len() != *ncols + 1
+                || y_edges.len() != *nrows + 1
+                || z.len() != *nrows * *ncols
+            {
+                return Ok(());
+            }
+            let cmap = resolve_colormap(colormap, &theme.cmap_sequential);
+            let (dmin, dmax) = finite_minmax(z);
+            let lo = vmin.unwrap_or(dmin);
+            let hi = vmax.unwrap_or(dmax);
+            let a_mul = alpha.clamp(0.0, 1.0);
+
+            for r in 0..*nrows {
+                let Some(cy0) = mapper.map_y(y_edges[r]) else {
+                    continue;
+                };
+                let Some(cy1) = mapper.map_y(y_edges[r + 1]) else {
+                    continue;
+                };
+                let ry = cy0.min(cy1);
+                let rh = (cy1 - cy0).abs();
+                if rh <= 0.0 {
+                    continue;
+                }
+                for c in 0..*ncols {
+                    let val = z[r * *ncols + c];
+                    if !val.is_finite() {
+                        continue;
+                    }
+                    let (Some(cx0), Some(cx1)) =
+                        (mapper.map_x(x_edges[c]), mapper.map_x(x_edges[c + 1]))
+                    else {
+                        continue;
+                    };
+                    let rx = cx0.min(cx1);
+                    let rw = (cx1 - cx0).abs();
+                    if rw <= 0.0 {
+                        continue;
+                    }
+                    let col = cmap.sample(color_norm.normalize(val, lo, hi));
+                    fill_rect(
+                        surface,
+                        Rect::new(rx, ry, rw + 0.12, rh + 0.12),
+                        col.with_alpha(col.a * a_mul),
+                    );
+                }
+            }
+        }
+
+        SeriesSpec::Contour {
+            x,
+            y,
+            z,
+            nrows,
+            ncols,
+            levels,
+            filled,
+            colormap,
+            vmin,
+            vmax,
+            linewidth,
+            alpha,
+            ..
+        } => {
+            if *nrows < 2 || *ncols < 2 || z.len() != *nrows * *ncols {
+                return Ok(());
+            }
+            let cmap = resolve_colormap(colormap, &theme.cmap_sequential);
+            let (dmin, dmax) = finite_minmax(z);
+            let lo = vmin.unwrap_or(dmin);
+            let hi = vmax.unwrap_or(dmax);
+            let resolved_levels: Vec<f64> = if levels.is_empty() {
+                let n = 8usize;
+                (0..n)
+                    .map(|i| lo + (i as f64 + 0.5) / n as f64 * (hi - lo))
+                    .collect()
+            } else {
+                levels.iter().copied().filter(|v| v.is_finite()).collect()
+            };
+            if resolved_levels.is_empty() {
+                return Ok(());
+            }
+
+            let is_1d = x.len() == *ncols && y.len() == *nrows;
+            let is_2d = x.len() == *nrows * *ncols && y.len() == *nrows * *ncols;
+            if !is_1d && !is_2d {
+                return Ok(());
+            }
+
+            if *filled {
+                let mut sorted_levels = resolved_levels.clone();
+                sorted_levels.sort_by(|a, b| a.total_cmp(b));
+                sorted_levels.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
+                if sorted_levels.len() < 2 {
+                    return Ok(());
+                }
+
+                let grid_pt = |r: usize, c: usize| -> Option<([f64; 2], f64)> {
+                    let v = z[r * *ncols + c];
+                    if !v.is_finite() {
+                        return None;
+                    }
+                    let (dx, dy) = if is_1d {
+                        (x[c], y[r])
+                    } else {
+                        let idx = r * *ncols + c;
+                        (x[idx], y[idx])
+                    };
+                    let pt = mapper.map_point(dx, dy)?;
+                    Some((pt, v))
+                };
+
+                for band in 0..(sorted_levels.len() - 1) {
+                    let b_lo = sorted_levels[band];
+                    let b_hi = sorted_levels[band + 1];
+                    let mid = 0.5 * (b_lo + b_hi);
+                    let col = cmap.sample(color_norm.normalize(mid, lo, hi));
+                    let fill_col = col.with_alpha(col.a * *alpha);
+
+                    for r in 0..(*nrows - 1) {
+                        for c in 0..(*ncols - 1) {
+                            let (Some(p0), Some(p1), Some(p2), Some(p3)) = (
+                                grid_pt(r, c),
+                                grid_pt(r, c + 1),
+                                grid_pt(r + 1, c + 1),
+                                grid_pt(r + 1, c),
+                            ) else {
+                                continue;
+                            };
+                            for tri in [[p0, p1, p2], [p0, p2, p3]] {
+                                let clipped = clip_tri_scalar_band(&tri, b_lo, b_hi);
+                                if clipped.len() >= 3 {
+                                    fill_stroke_polygon(surface, &clipped, Some(fill_col), None);
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                let contours = compute_contours(x, y, z, *nrows, *ncols, &resolved_levels);
+                let lw = linewidth.max(0.4);
+                for cl in contours {
+                    let col = cmap.sample(color_norm.normalize(cl.level, lo, hi));
+                    let stroke_col = col.with_alpha(col.a * *alpha);
+                    for poly in cl.polylines {
+                        let mut mapped: Vec<[f64; 2]> = Vec::with_capacity(poly.len());
+                        for [dx, dy] in poly {
+                            if let Some(p) = mapper.map_point(dx, dy) {
+                                mapped.push(p);
+                            }
+                        }
+                        stroke_polyline(surface, &mapped, stroke_col, lw, &[], false);
+                    }
+                }
+            }
+        }
+
+        SeriesSpec::Quiver {
+            x,
+            y,
+            u,
+            v,
+            color,
+            scale,
+            linewidth,
+            head_length,
+            head_width,
+            alpha,
+            ..
+        } => {
+            let n = x.len().min(y.len()).min(u.len()).min(v.len());
+            if n == 0 {
+                return Ok(());
+            }
+            let c = color.with_alpha(color.a * alpha);
+            let lw = linewidth.max(0.5);
+
+            let data_scale = if let Some(s) = scale.filter(|s| s.is_finite() && *s > 0.0) {
+                s
+            } else {
+                let max_mag = (0..n)
+                    .filter_map(|i| {
+                        let m = (u[i] * u[i] + v[i] * v[i]).sqrt();
+                        m.is_finite().then_some(m)
+                    })
+                    .fold(0.0_f64, f64::max)
+                    .max(1e-12);
+                let span_x = (mapper.x_bounds.1 - mapper.x_bounds.0).abs().max(1e-12);
+                let span_y = (mapper.y_bounds.1 - mapper.y_bounds.0).abs().max(1e-12);
+                0.08 * span_x.min(span_y) / max_mag
+            };
+
+            let hl = (head_length * lw).clamp(2.5, 14.0);
+            let hw = (head_width * lw).clamp(1.8, 10.0);
+
+            for i in 0..n {
+                if !u[i].is_finite() || !v[i].is_finite() {
+                    continue;
+                }
+                let (Some(p0), Some(p1)) = (
+                    mapper.map_point(x[i], y[i]),
+                    mapper.map_point(x[i] + u[i] * data_scale, y[i] + v[i] * data_scale),
+                ) else {
+                    continue;
+                };
+                if let Some(base) = draw_arrowhead(surface, p0, p1, c, hl, hw, 0.65) {
+                    stroke_line(surface, p0[0], p0[1], base[0], base[1], c, lw, &[], LineCap::Butt);
+                }
+            }
+        }
+
+        SeriesSpec::HexBin {
+            x,
+            y,
+            gridsize,
+            colormap,
+            vmin,
+            vmax,
+            norm,
+            alpha,
+            ..
+        } => {
+            let cells = compute_hexbin(x, y, *gridsize);
+            if cells.is_empty() {
+                return Ok(());
+            }
+            let mut dmin = f64::INFINITY;
+            let mut dmax = f64::NEG_INFINITY;
+            for cell in &cells {
+                let c = cell.count as f64;
+                dmin = dmin.min(c);
+                dmax = dmax.max(c);
+            }
+            let lo = vmin.unwrap_or(dmin);
+            let hi = vmax.unwrap_or(dmax);
+            let cmap = resolve_colormap(colormap, &theme.cmap_sequential);
+            let a_mul = alpha.clamp(0.0, 1.0);
+
+            for cell in &cells {
+                let t = norm.normalize(cell.count as f64, lo, hi);
+                let col = cmap.sample(t);
+                let fill = col.with_alpha(col.a * a_mul);
+                let mut pts = [[0.0_f64; 2]; 6];
+                let mut valid = true;
+                for (k, v) in cell.vertices.iter().enumerate() {
+                    if let Some(p) = mapper.map_point(v[0], v[1]) {
+                        pts[k] = p;
+                    } else {
+                        valid = false;
+                        break;
+                    }
+                }
+                if valid {
+                    fill_stroke_polygon(surface, &pts, Some(fill), Some((fill, 0.2)));
+                }
+            }
+        }
+
+        SeriesSpec::Stem {
+            x,
+            y,
+            baseline,
+            line_color,
+            marker_color,
+            linewidth,
+            markersize,
+            alpha,
+            ..
+        } => {
+            let n = x.len().min(y.len());
+            if n == 0 {
+                return Ok(());
+            }
+            let lc = line_color.with_alpha(line_color.a * *alpha);
+            let mc = marker_color.with_alpha(marker_color.a * *alpha);
+            let lw = linewidth.max(0.4);
+
+            if baseline.is_finite() {
+                let mut xmin = f64::INFINITY;
+                let mut xmax = f64::NEG_INFINITY;
+                for &xi in &x[..n] {
+                    if xi.is_finite() {
+                        xmin = xmin.min(xi);
+                        xmax = xmax.max(xi);
+                    }
+                }
+                if xmin.is_finite() && xmax.is_finite() {
+                    if (xmax - xmin).abs() < 1e-12 {
+                        if let Some(by) = mapper.map_y(*baseline) {
+                            let pb = mapper.plot_box;
+                            stroke_line(
+                                surface,
+                                pb.x,
+                                by,
+                                pb.right(),
+                                by,
+                                theme.axes_edgecolor.with_alpha(0.65 * *alpha),
+                                (lw * 0.85).max(0.5),
+                                &[],
+                                LineCap::Butt,
+                            );
+                        }
+                    } else if let (Some(b0), Some(b1)) = (
+                        mapper.map_point(xmin, *baseline),
+                        mapper.map_point(xmax, *baseline),
+                    ) {
+                        stroke_line(
+                            surface,
+                            b0[0],
+                            b0[1],
+                            b1[0],
+                            b1[1],
+                            theme.axes_edgecolor.with_alpha(0.65 * *alpha),
+                            (lw * 0.85).max(0.5),
+                            &[],
+                            LineCap::Butt,
+                        );
+                    }
+                }
+            }
+
+            let base_val = if baseline.is_finite() { *baseline } else { 0.0 };
+            for i in 0..n {
+                let (Some(p0), Some(p1)) =
+                    (mapper.map_point(x[i], base_val), mapper.map_point(x[i], y[i]))
+                else {
+                    continue;
+                };
+                stroke_line(surface, p0[0], p0[1], p1[0], p1[1], lc, lw, &[], LineCap::Round);
+                if *markersize > 0.0 {
+                    draw_marker(
+                        surface,
+                        p1[0],
+                        p1[1],
+                        0.5 * *markersize,
+                        MarkerShape::Circle,
+                        mc,
+                        None,
+                    );
+                }
+            }
+        }
+
+        SeriesSpec::Pie {
+            values,
+            labels,
+            colors,
+            explode,
+            start_angle_deg,
+            show_pct,
+            alpha,
+            ..
+        } => {
+            render_pie_series(
+                surface,
+                mapper.plot_box,
+                values,
+                labels,
+                colors,
+                explode,
+                *start_angle_deg,
+                *show_pct,
+                *alpha,
+                theme,
+                fonts,
+            );
+        }
+
+        SeriesSpec::StreamPlot {
+            x,
+            y,
+            u,
+            v,
+            nrows,
+            ncols,
+            density,
+            color,
+            colormap,
+            linewidth,
+            arrow_size,
+            alpha,
+            ..
+        } => {
+            let streamlines = compute_streamlines(x, y, u, v, *nrows, *ncols, *density);
+            if streamlines.is_empty() {
+                return Ok(());
+            }
+            let lw = linewidth.max(0.4);
+            let a_mul = alpha.clamp(0.0, 1.0);
+            let hl = (5.0 * arrow_size.max(0.4)).clamp(2.5, 14.0);
+            let hw = (3.6 * arrow_size.max(0.4)).clamp(1.8, 10.0);
+
+            let cmap = if color.is_none() {
+                let name = colormap.as_deref().unwrap_or(&theme.cmap_sequential);
+                Some(resolve_colormap(name, &theme.cmap_sequential))
+            } else {
+                None
+            };
+            let (smin, smax) = if cmap.is_some() {
+                let mut lo = f64::INFINITY;
+                let mut hi = f64::NEG_INFINITY;
+                for sl in &streamlines {
+                    for &sp in &sl.speeds {
+                        if sp.is_finite() {
+                            lo = lo.min(sp);
+                            hi = hi.max(sp);
+                        }
+                    }
+                }
+                if !lo.is_finite() || !hi.is_finite() {
+                    (0.0, 1.0)
+                } else if (hi - lo).abs() < 1e-15 {
+                    (lo - 0.5, hi + 0.5)
+                } else {
+                    (lo, hi)
+                }
+            } else {
+                (0.0, 1.0)
+            };
+
+            for sl in &streamlines {
+                let mut pts: Vec<[f64; 2]> = Vec::with_capacity(sl.points.len());
+                let mut spds: Vec<f64> = Vec::with_capacity(sl.speeds.len());
+                for (pt, &sp) in sl.points.iter().zip(sl.speeds.iter()) {
+                    if let Some(mp) = mapper.map_point(pt[0], pt[1]) {
+                        pts.push(mp);
+                        spds.push(sp);
+                    }
+                }
+                if pts.len() < 2 {
+                    continue;
+                }
+
+                if let Some(ref cm) = cmap {
+                    for i in 0..(pts.len() - 1) {
+                        let s_avg = 0.5 * (spds[i] + spds[i + 1]);
+                        let c = cm.sample(color_norm.normalize(s_avg, smin, smax));
+                        let seg_c = c.with_alpha(c.a * a_mul);
+                        stroke_line(
+                            surface,
+                            pts[i][0],
+                            pts[i][1],
+                            pts[i + 1][0],
+                            pts[i + 1][1],
+                            seg_c,
+                            lw,
+                            &[],
+                            LineCap::Round,
+                        );
+                    }
+                } else if let Some(c) = color {
+                    let line_c = c.with_alpha(c.a * a_mul);
+                    stroke_polyline(surface, &pts, line_c, lw, &[], false);
+                }
+
+                // Midpoint arrowhead along streamline direction
+                let mid_idx = (pts.len() / 2).clamp(1, pts.len() - 1);
+                let p_prev = pts[mid_idx - 1];
+                let p_curr = pts[mid_idx];
+                let arrow_col = if let Some(ref cm) = cmap {
+                    let s_mid = 0.5 * (spds[mid_idx - 1] + spds[mid_idx]);
+                    let c = cm.sample(color_norm.normalize(s_mid, smin, smax));
+                    c.with_alpha(c.a * a_mul)
+                } else {
+                    color.unwrap_or(Color::BLACK).with_alpha(a_mul)
+                };
+                let dx = p_curr[0] - p_prev[0];
+                let dy = p_curr[1] - p_prev[1];
+                let seg_len = dx.hypot(dy);
+                if seg_len > 1e-3 {
+                    let ux = dx / seg_len;
+                    let uy = dy / seg_len;
+                    let tip = [p_curr[0] + ux * 0.5 * hl, p_curr[1] + uy * 0.5 * hl];
+                    draw_arrowhead(surface, p_prev, tip, arrow_col, hl, hw, 0.95);
+                }
+            }
+        }
+
+        SeriesSpec::Surface3D { .. }
+        | SeriesSpec::Scatter3D { .. }
+        | SeriesSpec::Line3D { .. }
+        | SeriesSpec::Mesh3D { .. } => {}
+    }
+
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_pie_series(
+    surface: &mut Surface<'_>,
+    pb: Rect,
+    values: &[f64],
+    labels: &[String],
+    colors: &[Color],
+    explode: &[f64],
+    start_angle_deg: f64,
+    show_pct: bool,
+    alpha: f32,
+    theme: &Theme,
+    fonts: &FontPack,
+) {
+    let total: f64 = values
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .sum();
+    if !total.is_finite() || total <= 0.0 {
+        return;
+    }
+
+    let cx = pb.center_x();
+    let cy = pb.center_y();
+    let max_explode = explode
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .fold(0.0_f64, f64::max);
+    let has_labels = labels.iter().any(|l| !l.trim().is_empty());
+    let base_scale = if has_labels { 0.31 } else { 0.42 };
+    let radius = pb.width.min(pb.height) * base_scale / (1.0 + max_explode).max(1.0);
+    if radius <= 1.0 {
+        return;
+    }
+
+    let a_mul = alpha.clamp(0.0, 1.0);
+    let edge_col = Color::WHITE.with_alpha(a_mul);
+    let edge_w = theme.patch_linewidth.max(0.8);
+    let mut angle = start_angle_deg.to_radians();
+
+    for (i, &val) in values.iter().enumerate() {
+        if !val.is_finite() || val <= 0.0 {
+            continue;
+        }
+        let frac = val / total;
+        let sweep = frac * TAU;
+        let theta0 = angle;
+        let theta1 = angle + sweep;
+        angle = theta1;
+        let mid = 0.5 * (theta0 + theta1);
+
+        let exp_dist = explode
+            .get(i)
+            .copied()
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .unwrap_or(0.0)
+            * radius;
+        let wcx = cx + exp_dist * mid.cos();
+        let wcy = cy - exp_dist * mid.sin();
+
+        let base_col = colors
+            .get(i)
+            .copied()
+            .unwrap_or_else(|| theme.cycle.color_at(i));
+        let fill = base_col.with_alpha(base_col.a * a_mul);
+
+        if frac >= 0.999_999 {
+            fill_stroke_ellipse(
+                surface,
+                wcx,
+                wcy,
+                radius,
+                radius,
+                Some(fill),
+                Some((edge_col, edge_w)),
+            );
+        } else {
+            let n_arc = ((sweep.to_degrees() / 3.0).ceil() as usize).clamp(4, 120);
+            let mut wedge = Vec::with_capacity(n_arc + 2);
+            wedge.push([wcx, wcy]);
+            for k in 0..=n_arc {
+                let th = theta0 + sweep * (k as f64) / (n_arc as f64);
+                wedge.push([wcx + radius * th.cos(), wcy - radius * th.sin()]);
+            }
+            fill_stroke_polygon(surface, &wedge, Some(fill), Some((edge_col, edge_w)));
+        }
+
+        if show_pct && frac >= 0.02 {
+            let pct_str = format!("{:.1}%", frac * 100.0);
+            let r_pct = if frac >= 0.999_999 { 0.0 } else { 0.62 * radius };
+            let px = wcx + r_pct * mid.cos();
+            let py = wcy - r_pct * mid.sin();
+            let lum = 0.299 * base_col.r + 0.587 * base_col.g + 0.114 * base_col.b;
+            let pct_col = if lum < 0.55 {
+                Color::WHITE.with_alpha(a_mul)
+            } else {
+                theme.label_color.with_alpha(a_mul)
+            };
+            draw_text_anchored(
+                surface,
+                fonts,
+                &pct_str,
+                px,
+                py,
+                (theme.font_size * 0.88).max(6.0),
+                FontWeight::Medium,
+                pct_col,
+                TextAlign::Center,
+                0.0,
+            );
+        }
+
+        if let Some(lbl) = labels.get(i).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            let r_lbl = 1.14 * radius;
+            let lx = wcx + r_lbl * mid.cos();
+            let ly = wcy - r_lbl * mid.sin();
+            let align = if mid.cos() > 0.15 {
+                TextAlign::Left
+            } else if mid.cos() < -0.15 {
+                TextAlign::Right
+            } else {
+                TextAlign::Center
+            };
+            draw_text_anchored(
+                surface,
+                fonts,
+                lbl,
+                lx,
+                ly,
+                theme.font_size,
+                FontWeight::Normal,
+                theme.label_color,
+                align,
+                0.0,
+            );
+        }
+    }
+}
+
+fn expand_step(pts: &[[f64; 2]], mode: StepMode) -> Vec<[f64; 2]> {
+    if pts.len() < 2 || mode == StepMode::None {
+        return pts.to_vec();
+    }
+    let mut out = Vec::with_capacity(pts.len() * 3);
+    out.push(pts[0]);
+    for w in pts.windows(2) {
+        let a = w[0];
+        let b = w[1];
+        match mode {
+            StepMode::None => {}
+            StepMode::Pre => {
+                out.push([a[0], b[1]]);
+            }
+            StepMode::Post => {
+                out.push([b[0], a[1]]);
+            }
+            StepMode::Mid => {
+                let mx = 0.5 * (a[0] + b[0]);
+                out.push([mx, a[1]]);
+                out.push([mx, b[1]]);
+            }
+        }
+        out.push(b);
+    }
+    out
+}
+
+/// Clip a triangle `[(pt, scalar); 3]` against `lo <= scalar <= hi` via Sutherland-Hodgman.
+fn clip_tri_scalar_band(tri: &[([f64; 2], f64); 3], lo: f64, hi: f64) -> Vec<[f64; 2]> {
+    fn clip_halfplane(
+        poly: &[([f64; 2], f64)],
+        threshold: f64,
+        keep_ge: bool,
+    ) -> Vec<([f64; 2], f64)> {
+        if poly.is_empty() {
+            return Vec::new();
+        }
+        let inside = |v: f64| if keep_ge { v >= threshold } else { v <= threshold };
+        let mut out = Vec::with_capacity(poly.len() + 2);
+        let n = poly.len();
+        for i in 0..n {
+            let (pa, va) = poly[i];
+            let (pb, vb) = poly[(i + 1) % n];
+            let ina = inside(va);
+            let inb = inside(vb);
+            let interp = || -> ([f64; 2], f64) {
+                let denom = vb - va;
+                let t = if denom.abs() < 1e-15 {
+                    0.5
+                } else {
+                    ((threshold - va) / denom).clamp(0.0, 1.0)
+                };
+                (
+                    [pa[0] + t * (pb[0] - pa[0]), pa[1] + t * (pb[1] - pa[1])],
+                    threshold,
+                )
+            };
+            match (ina, inb) {
+                (true, true) => out.push((pb, vb)),
+                (true, false) => out.push(interp()),
+                (false, true) => {
+                    out.push(interp());
+                    out.push((pb, vb));
+                }
+                (false, false) => {}
+            }
+        }
+        out
+    }
+
+    let step1 = clip_halfplane(tri, lo, true);
+    let step2 = clip_halfplane(&step1, hi, false);
+    step2.into_iter().map(|(p, _)| p).collect()
+}
+
+// ---------------------------------------------------------------------------
+// Polar Projection Rendering
+// ---------------------------------------------------------------------------
+
+fn render_axes_polar(
+    surface: &mut Surface<'_>,
+    ax: &AxesSpec,
+    ax_layout: &AxesLayout,
+    theme: &Theme,
+    fonts: &FontPack,
+) -> Result<(), PdfError> {
+    let pb = ax_layout.plot_box;
+    let cx = pb.center_x();
+    let cy = pb.center_y();
+    let min_dim = pb.width.min(pb.height);
+    let inset = (theme.tick_label_size * 2.5).min(0.18 * min_dim);
+    let r_outer = (0.5 * min_dim - inset).max(8.0);
+
+    let r_min = ax_layout.y_bounds.0;
+    let r_max = ax_layout.y_bounds.1;
+    let r_span = (r_max - r_min).abs().max(1e-12);
+
+    let map_polar = |theta: f64, r: f64| -> Option<[f64; 2]> {
+        if !theta.is_finite() || !r.is_finite() {
+            return None;
+        }
+        let frac = ((r - r_min) / r_span).max(0.0);
+        let rad = frac * r_outer;
+        Some([cx + rad * theta.cos(), cy - rad * theta.sin()])
+    };
+
+    // 1. Background circle fill
+    let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
+    if bg.a > 0.0 {
+        fill_stroke_ellipse(surface, cx, cy, r_outer, r_outer, Some(bg), None);
+    }
+
+    // 2. Circular rings & radial spokes
+    let grid_col = theme.grid_color.with_alpha((theme.grid_color.a * theme.grid_alpha).max(0.12));
+    let ring_vals: Vec<(f64, String)> = if !ax_layout.y_ticks.major.is_empty() {
+        ax_layout
+            .y_ticks
+            .major
+            .iter()
+            .filter(|t| t.value > r_min + 1e-12 && t.value <= r_max + 1e-9)
+            .map(|t| (t.value, t.label.clone()))
+            .collect()
+    } else {
+        (1..=4)
+            .map(|k| {
+                let v = r_min + (k as f64 / 4.0) * r_span;
+                (v, format!("{v:.2}"))
+            })
+            .collect()
+    };
+
+    for (val, _) in &ring_vals {
+        let frac = (val - r_min) / r_span;
+        if frac > 0.01 && frac < 0.995 {
+            let rad = frac * r_outer;
+            fill_stroke_ellipse(
+                surface,
+                cx,
+                cy,
+                rad,
+                rad,
+                None,
+                Some((grid_col, theme.grid_linewidth)),
+            );
+        }
+    }
+
+    // 8 radial spokes (0, 45, ..., 315 deg) + degree labels outside circle
+    let deg_pad = theme.tick_major_pad + 3.0;
+    for k in 0..8 {
+        let deg = k * 45;
+        let ang = (deg as f64).to_radians();
+        let cos_a = ang.cos();
+        let sin_a = ang.sin();
+        stroke_line(
+            surface,
+            cx,
+            cy,
+            cx + r_outer * cos_a,
+            cy - r_outer * sin_a,
+            grid_col,
+            theme.grid_linewidth,
+            &[],
+            LineCap::Butt,
+        );
+
+        let r_lbl = r_outer + deg_pad;
+        let lx = cx + r_lbl * cos_a;
+        let ly = cy - r_lbl * sin_a - 0.32 * theme.tick_label_size * sin_a;
+        let align = if cos_a > 0.35 {
+            TextAlign::Left
+        } else if cos_a < -0.35 {
+            TextAlign::Right
+        } else {
+            TextAlign::Center
+        };
+        let label = format!("{deg}°");
+        draw_text_anchored(
+            surface,
+            fonts,
+            &label,
+            lx,
+            ly,
+            theme.tick_label_size,
+            FontWeight::Normal,
+            theme.tick_color,
+            align,
+            0.0,
+        );
+    }
+
+    // Radial tick labels along 22.5 deg
+    let r_lbl_ang = 22.5_f64.to_radians();
+    for (val, lbl) in &ring_vals {
+        let frac = (val - r_min) / r_span;
+        if frac > 0.05 && frac <= 1.0 && !lbl.is_empty() {
+            let rad = frac * r_outer;
+            draw_text_anchored(
+                surface,
+                fonts,
+                lbl,
+                cx + rad * r_lbl_ang.cos(),
+                cy - rad * r_lbl_ang.sin() - 2.0,
+                theme.tick_label_size * 0.85,
+                FontWeight::Normal,
+                theme.tick_color,
+                TextAlign::Center,
+                0.0,
+            );
+        }
+    }
+
+    // 3. Polar data series, patches & annotations clipped to outer circle
+    let clip_circle = build_circle_path(cx, cy, r_outer);
+    with_path_clip(surface, clip_circle.as_ref(), |surface| {
+        let mut order: Vec<usize> = (0..ax.series.len()).collect();
+        order.sort_by_key(|&i| series_zorder(&ax.series[i]));
+        for idx in order {
+            render_polar_series(
+                surface,
+                &ax.series[idx],
+                &map_polar,
+                &ax.config.color_norm,
+                theme,
+            );
+        }
+
+        // Patches mapped to polar coordinates
+        for patch in &ax.patches {
+            match patch {
+                PatchSpec::HLine {
+                    y,
+                    color,
+                    linewidth,
+                    linestyle,
+                    alpha,
+                    ..
+                } => {
+                    let frac = (y - r_min) / r_span;
+                    if frac > 0.0 && *linestyle != LineStyle::None && *linewidth > 0.0 {
+                        let rad = frac * r_outer;
+                        let n_seg = 96usize;
+                        let pts: Vec<[f64; 2]> = (0..=n_seg)
+                            .map(|k| {
+                                let a = TAU * k as f64 / n_seg as f64;
+                                [cx + rad * a.cos(), cy - rad * a.sin()]
+                            })
+                            .collect();
+                        let dash = linestyle.dash_array(*linewidth);
+                        stroke_polyline(
+                            surface,
+                            &pts,
+                            color.with_alpha(color.a * *alpha),
+                            *linewidth,
+                            &dash,
+                            true,
+                        );
+                    }
+                }
+                PatchSpec::VLine {
+                    x,
+                    ymin_frac,
+                    ymax_frac,
+                    color,
+                    linewidth,
+                    linestyle,
+                    alpha,
+                    ..
+                } => {
+                    let r0 = ymin_frac * r_outer;
+                    let r1 = ymax_frac * r_outer;
+                    let dash = linestyle.dash_array(*linewidth);
+                    stroke_line(
+                        surface,
+                        cx + r0 * x.cos(),
+                        cy - r0 * x.sin(),
+                        cx + r1 * x.cos(),
+                        cy - r1 * x.sin(),
+                        color.with_alpha(color.a * *alpha),
+                        *linewidth,
+                        &dash,
+                        LineCap::Butt,
+                    );
+                }
+                PatchSpec::Polygon {
+                    points,
+                    facecolor,
+                    edgecolor,
+                    edgewidth,
+                    alpha,
+                } => {
+                    let pts: Vec<[f64; 2]> = points
+                        .iter()
+                        .filter_map(|p| map_polar(p[0], p[1]))
+                        .collect();
+                    let fill = Some(facecolor.with_alpha(facecolor.a * *alpha));
+                    let stroke = edgecolor
+                        .filter(|c| c.a > 0.0 && *edgewidth > 0.0)
+                        .map(|c| (c.with_alpha(c.a * *alpha), *edgewidth));
+                    fill_stroke_polygon(surface, &pts, fill, stroke);
+                }
+                PatchSpec::Arrow {
+                    x,
+                    y,
+                    xytext,
+                    text,
+                    color,
+                    linewidth,
+                    head_length,
+                    head_width,
+                    font_size,
+                } => {
+                    if let (Some(p_tail), Some(p_tip)) =
+                        (map_polar(xytext[0], xytext[1]), map_polar(*x, *y))
+                    {
+                        if let Some(base) = draw_arrowhead(
+                            surface,
+                            p_tail,
+                            p_tip,
+                            *color,
+                            head_length.max(1.5),
+                            head_width.max(1.5),
+                            0.65,
+                        ) {
+                            stroke_line(
+                                surface,
+                                p_tail[0],
+                                p_tail[1],
+                                base[0],
+                                base[1],
+                                *color,
+                                linewidth.max(0.5),
+                                &[],
+                                LineCap::Butt,
+                            );
+                        }
+                        if let Some(txt) = text.as_deref().filter(|s| !s.is_empty()) {
+                            draw_text_anchored(
+                                surface,
+                                fonts,
+                                txt,
+                                p_tail[0],
+                                p_tail[1],
+                                font_size.unwrap_or(theme.font_size),
+                                FontWeight::Normal,
+                                *color,
+                                TextAlign::Center,
+                                0.0,
+                            );
+                        }
+                    }
+                }
+                PatchSpec::HSpan {
+                    ymin,
+                    ymax,
+                    color,
+                    alpha,
+                    edgecolor,
+                    ..
+                } => {
+                    let r0 = (((*ymin - r_min) / r_span) * r_outer).max(0.0);
+                    let r1 = (((*ymax - r_min) / r_span) * r_outer).max(0.0);
+                    let (ri, ro) = (r0.min(r1), r0.max(r1));
+                    let n_seg = 96usize;
+                    let mut poly = Vec::with_capacity((n_seg + 1) * 2);
+                    for k in 0..=n_seg {
+                        let a = TAU * k as f64 / n_seg as f64;
+                        poly.push([cx + ro * a.cos(), cy - ro * a.sin()]);
+                    }
+                    for k in (0..=n_seg).rev() {
+                        let a = TAU * k as f64 / n_seg as f64;
+                        poly.push([cx + ri * a.cos(), cy - ri * a.sin()]);
+                    }
+                    let fill = Some(color.with_alpha(color.a * *alpha));
+                    let stroke = edgecolor
+                        .filter(|c| c.a > 0.0 && theme.patch_linewidth > 0.0)
+                        .map(|c| (c.with_alpha(c.a * *alpha), theme.patch_linewidth));
+                    fill_stroke_polygon(surface, &poly, fill, stroke);
+                }
+                PatchSpec::VSpan {
+                    xmin,
+                    xmax,
+                    ymin_frac,
+                    ymax_frac,
+                    color,
+                    alpha,
+                    edgecolor,
+                    ..
+                } => {
+                    let r0 = ymin_frac * r_outer;
+                    let r1 = ymax_frac * r_outer;
+                    let n_arc = 24usize;
+                    let mut poly = Vec::with_capacity((n_arc + 1) * 2);
+                    for k in 0..=n_arc {
+                        let a = xmin + (xmax - xmin) * k as f64 / n_arc as f64;
+                        poly.push([cx + r1 * a.cos(), cy - r1 * a.sin()]);
+                    }
+                    for k in (0..=n_arc).rev() {
+                        let a = xmin + (xmax - xmin) * k as f64 / n_arc as f64;
+                        poly.push([cx + r0 * a.cos(), cy - r0 * a.sin()]);
+                    }
+                    let fill = Some(color.with_alpha(color.a * *alpha));
+                    let stroke = edgecolor
+                        .filter(|c| c.a > 0.0 && theme.patch_linewidth > 0.0)
+                        .map(|c| (c.with_alpha(c.a * *alpha), theme.patch_linewidth));
+                    fill_stroke_polygon(surface, &poly, fill, stroke);
+                }
+                PatchSpec::Rect {
+                    x,
+                    y,
+                    width,
+                    height,
+                    facecolor,
+                    edgecolor,
+                    edgewidth,
+                    alpha,
+                } => {
+                    let corners = [
+                        [*x, *y],
+                        [*x + *width, *y],
+                        [*x + *width, *y + *height],
+                        [*x, *y + *height],
+                    ];
+                    let pts: Vec<[f64; 2]> = corners
+                        .iter()
+                        .filter_map(|p| map_polar(p[0], p[1]))
+                        .collect();
+                    let fill = Some(facecolor.with_alpha(facecolor.a * *alpha));
+                    let stroke = edgecolor
+                        .filter(|c| c.a > 0.0 && *edgewidth > 0.0)
+                        .map(|c| (c.with_alpha(c.a * *alpha), *edgewidth));
+                    fill_stroke_polygon(surface, &pts, fill, stroke);
+                }
+                PatchSpec::Circle {
+                    cx: pcx,
+                    cy: pcy,
+                    radius,
+                    facecolor,
+                    edgecolor,
+                    edgewidth,
+                    alpha,
+                } => {
+                    if let Some(center) = map_polar(*pcx, *pcy) {
+                        let rad = (radius / r_span) * r_outer;
+                        let fill = Some(facecolor.with_alpha(facecolor.a * *alpha));
+                        let stroke = edgecolor
+                            .filter(|c| c.a > 0.0 && *edgewidth > 0.0)
+                            .map(|c| (c.with_alpha(c.a * *alpha), *edgewidth));
+                        fill_stroke_ellipse(surface, center[0], center[1], rad, rad, fill, stroke);
+                    }
+                }
+            }
+        }
+
+        // Annotations
+        for ann in &ax.annotations {
+            let pos = if ann.in_axes_fraction {
+                Some([pb.x + ann.x * pb.width, pb.y + (1.0 - ann.y) * pb.height])
+            } else {
+                map_polar(ann.x, ann.y)
+            };
+            if let Some([ax_x, ax_y]) = pos {
+                draw_text_anchored(
+                    surface,
+                    fonts,
+                    &ann.text,
+                    ax_x,
+                    ax_y,
+                    ann.font_size.unwrap_or(theme.font_size),
+                    FontWeight::Normal,
+                    ann.color.unwrap_or(theme.label_color),
+                    ann.align,
+                    0.0,
+                );
+            }
+        }
+
+        Ok(())
+    })?;
+
+    // 4. Outer circle border
+    fill_stroke_ellipse(
+        surface,
+        cx,
+        cy,
+        r_outer,
+        r_outer,
+        None,
+        Some((theme.axes_edgecolor, theme.axes_linewidth)),
+    );
+
+    // 5. Titles / labels
+    draw_axes_texts(surface, ax_layout, fonts);
+
+    Ok(())
+}
+
+fn render_polar_series(
+    surface: &mut Surface<'_>,
+    series: &SeriesSpec,
+    map_polar: &impl Fn(f64, f64) -> Option<[f64; 2]>,
+    color_norm: &ColorNorm,
+    theme: &Theme,
+) {
+    match series {
+        SeriesSpec::Line {
+            x,
+            y,
+            color,
+            linewidth,
+            linestyle,
+            marker,
+            markersize,
+            alpha,
+            ..
+        } => {
+            let c = color.with_alpha(color.a * *alpha);
+            let n = x.len().min(y.len());
+            let mut mapped_pts = Vec::new();
+            let mut segments: Vec<Vec<[f64; 2]>> = Vec::new();
+            let mut cur: Vec<[f64; 2]> = Vec::new();
+
+            for i in 0..n {
+                if let Some(pt) = map_polar(x[i], y[i]) {
+                    mapped_pts.push(pt);
+                    cur.push(pt);
+                } else if !cur.is_empty() {
+                    segments.push(std::mem::take(&mut cur));
+                }
+            }
+            if !cur.is_empty() {
+                segments.push(cur);
+            }
+
+            if *linestyle != LineStyle::None && *linewidth > 0.0 {
+                let dash = linestyle.dash_array(*linewidth);
+                for seg in segments {
+                    stroke_polyline(surface, &seg, c, *linewidth, &dash, false);
+                }
+            }
+            if *marker != MarkerShape::None && *markersize > 0.0 {
+                let r = 0.5 * *markersize;
+                for pt in mapped_pts {
+                    draw_marker(surface, pt[0], pt[1], r, *marker, c, None);
+                }
+            }
+        }
+
+        SeriesSpec::Scatter {
+            x,
+            y,
+            sizes,
+            color,
+            c_values,
+            colormap,
+            vmin,
+            vmax,
+            marker,
+            edgecolor,
+            edgewidth,
+            alpha,
+            ..
+        } => {
+            let n = x.len().min(y.len());
+            let cmap = c_values.as_ref().map(|_| {
+                let name = colormap.as_deref().unwrap_or(&theme.cmap_sequential);
+                resolve_colormap(name, &theme.cmap_sequential)
+            });
+            let (cmin, cmax) = if let Some(cv) = c_values {
+                let (dmin, dmax) = finite_minmax(cv);
+                (vmin.unwrap_or(dmin), vmax.unwrap_or(dmax))
+            } else {
+                (0.0, 1.0)
+            };
+            let default_area = theme.marker_size * theme.marker_size;
+            let edge = edgecolor
+                .filter(|ec| ec.a > 0.0 && *edgewidth > 0.0)
+                .map(|ec| (ec.with_alpha(ec.a * *alpha), *edgewidth));
+
+            for i in 0..n {
+                let Some([px, py]) = map_polar(x[i], y[i]) else {
+                    continue;
+                };
+                let area = if sizes.is_empty() {
+                    default_area
+                } else if sizes.len() == 1 {
+                    sizes[0]
+                } else {
+                    sizes.get(i).copied().unwrap_or(default_area)
+                };
+                if !area.is_finite() || area <= 0.0 {
+                    continue;
+                }
+                let r = 0.5 * area.sqrt();
+                let fill = if let (Some(cv), Some(cm)) = (c_values, &cmap) {
+                    let val = cv.get(i).copied().unwrap_or(f64::NAN);
+                    if !val.is_finite() {
+                        continue;
+                    }
+                    let base = cm.sample(color_norm.normalize(val, cmin, cmax));
+                    base.with_alpha(base.a * *alpha)
+                } else {
+                    color.with_alpha(color.a * *alpha)
+                };
+                draw_marker(surface, px, py, r, *marker, fill, edge);
+            }
+        }
+
+        SeriesSpec::Bar {
+            positions,
+            heights,
+            bottoms,
+            width,
+            color,
+            edgecolor,
+            edgewidth,
+            alpha,
+            ..
+        } => {
+            let n = positions.len().min(heights.len());
+            let half_w = 0.5 * width.abs();
+            let fill = color.with_alpha(color.a * *alpha);
+            let stroke = edgecolor
+                .filter(|ec| ec.a > 0.0 && *edgewidth > 0.0)
+                .map(|ec| (ec.with_alpha(ec.a * *alpha), *edgewidth));
+
+            for i in 0..n {
+                let th = positions[i];
+                let h = heights[i];
+                let b = bottoms.as_ref().and_then(|bs| bs.get(i).copied()).unwrap_or(0.0);
+                if !th.is_finite() || !h.is_finite() || !b.is_finite() {
+                    continue;
+                }
+                let r0 = b.min(b + h);
+                let r1 = b.max(b + h);
+                let th0 = th - half_w;
+                let th1 = th + half_w;
+                let n_arc = ((width.abs().to_degrees() / 4.0).ceil() as usize).clamp(3, 32);
+                let mut poly = Vec::with_capacity((n_arc + 1) * 2);
+                for k in 0..=n_arc {
+                    let a = th0 + (th1 - th0) * k as f64 / n_arc as f64;
+                    if let Some(p) = map_polar(a, r1) {
+                        poly.push(p);
+                    }
+                }
+                if r0.abs() > 1e-12 {
+                    for k in (0..=n_arc).rev() {
+                        let a = th0 + (th1 - th0) * k as f64 / n_arc as f64;
+                        if let Some(p) = map_polar(a, r0) {
+                            poly.push(p);
+                        }
+                    }
+                } else if let Some(origin) = map_polar(th, 0.0) {
+                    poly.push(origin);
+                }
+                fill_stroke_polygon(surface, &poly, Some(fill), stroke);
+            }
+        }
+
+        SeriesSpec::FillBetween {
+            x,
+            y1,
+            y2,
+            color,
+            alpha,
+            edgecolor,
+            edgewidth,
+            ..
+        } => {
+            let n = x.len().min(y1.len()).min(y2.len());
+            let fill = color.with_alpha(color.a * *alpha);
+            let stroke = edgecolor
+                .filter(|ec| ec.a > 0.0 && *edgewidth > 0.0)
+                .map(|ec| (ec.with_alpha(ec.a * *alpha), *edgewidth));
+
+            let mut top: Vec<[f64; 2]> = Vec::new();
+            let mut bot: Vec<[f64; 2]> = Vec::new();
+
+            let flush = |surface: &mut Surface<'_>,
+                         top: &mut Vec<[f64; 2]>,
+                         bot: &mut Vec<[f64; 2]>| {
+                if top.len() >= 2 {
+                    let mut poly = std::mem::take(top);
+                    poly.extend(bot.drain(..).rev());
+                    fill_stroke_polygon(surface, &poly, Some(fill), stroke);
+                } else {
+                    top.clear();
+                    bot.clear();
+                }
+            };
+
+            for i in 0..n {
+                if let (Some(p1), Some(p2)) = (map_polar(x[i], y1[i]), map_polar(x[i], y2[i])) {
+                    top.push(p1);
+                    bot.push(p2);
+                } else {
+                    flush(surface, &mut top, &mut bot);
+                }
+            }
+            flush(surface, &mut top, &mut bot);
+        }
+
+        SeriesSpec::Stem {
+            x,
+            y,
+            baseline,
+            line_color,
+            marker_color,
+            linewidth,
+            markersize,
+            alpha,
+            ..
+        } => {
+            let n = x.len().min(y.len());
+            let lc = line_color.with_alpha(line_color.a * *alpha);
+            let mc = marker_color.with_alpha(marker_color.a * *alpha);
+            let b = if baseline.is_finite() { *baseline } else { 0.0 };
+            for i in 0..n {
+                if let (Some(p0), Some(p1)) = (map_polar(x[i], b), map_polar(x[i], y[i])) {
+                    stroke_line(
+                        surface,
+                        p0[0],
+                        p0[1],
+                        p1[0],
+                        p1[1],
+                        lc,
+                        linewidth.max(0.4),
+                        &[],
+                        LineCap::Round,
+                    );
+                    if *markersize > 0.0 {
+                        draw_marker(
+                            surface,
+                            p1[0],
+                            p1[1],
+                            0.5 * *markersize,
+                            MarkerShape::Circle,
+                            mc,
+                            None,
+                        );
+                    }
+                }
+            }
+        }
+
+        _ => {}
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Geo Projection Rendering
+// ---------------------------------------------------------------------------
+
+#[allow(clippy::too_many_arguments)]
+fn render_axes_geo(
+    surface: &mut Surface<'_>,
+    ax: &AxesSpec,
+    ax_layout: &AxesLayout,
+    projection: GeoProjection,
+    show_coastlines: bool,
+    show_graticules: bool,
+    ocean_color: Option<Color>,
+    land_color: Option<Color>,
+    theme: &Theme,
+    fonts: &FontPack,
+) -> Result<(), PdfError> {
+    let mapper = DataMapper2D::from_axes(ax, ax_layout);
+    let boundary_proj = projection_boundary(projection);
+    let boundary_pts: Vec<[f64; 2]> = boundary_proj
+        .iter()
+        .filter_map(|p| mapper.map_point(p[0], p[1]))
+        .collect();
+    let boundary_path = build_polygon_path(&boundary_pts);
+
+    // 1. Ocean background fill inside projection boundary
+    let ocean = ocean_color.or(ax.config.facecolor).unwrap_or(theme.axes_facecolor);
+    if ocean.a > 0.0 {
+        fill_stroke_polygon(surface, &boundary_pts, Some(ocean), None);
+    }
+
+    // 2. Clipped map layers & lon/lat data overlays
+    with_path_clip(surface, boundary_path.as_ref(), |surface| {
+        // Optional land polygon fill
+        if let Some(lc) = land_color.filter(|c| c.a > 0.0) {
+            render_geo_land_fill(surface, projection, lc, &mapper);
+        }
+
+        // Graticule grid
+        if show_graticules {
+            let grat_col = theme.grid_color.with_alpha(0.18);
+            for line in graticule_lines(projection, 30.0, 30.0) {
+                let mapped: Vec<[f64; 2]> = line
+                    .iter()
+                    .filter_map(|p| mapper.map_point(p[0], p[1]))
+                    .collect();
+                stroke_polyline(surface, &mapped, grat_col, 0.5, &[], false);
+            }
+        }
+
+        // World coastlines
+        if show_coastlines {
+            let coast_col = theme.axes_edgecolor.with_alpha(0.7);
+            if let GeoProjection::Orthographic {
+                center_lon,
+                center_lat,
+            } = projection
+            {
+                for poly in world_coastlines() {
+                    let clipped = orthographic_clip_polygon(poly, center_lon, center_lat);
+                    for seg in &clipped.arcs {
+                        let mapped: Vec<[f64; 2]> = seg
+                            .iter()
+                            .filter_map(|p| mapper.map_point(p[0], p[1]))
+                            .collect();
+                        stroke_polyline(surface, &mapped, coast_col, 0.65, &[], false);
+                    }
+                }
+            } else {
+                for poly in world_coastlines() {
+                    for seg in project_polyline_lonlat(poly, projection) {
+                        let mapped: Vec<[f64; 2]> = seg
+                            .iter()
+                            .filter_map(|p| mapper.map_point(p[0], p[1]))
+                            .collect();
+                        stroke_polyline(surface, &mapped, coast_col, 0.65, &[], false);
+                    }
+                }
+            }
+        }
+
+        // Lon/lat-projected data series
+        let mut order: Vec<usize> = (0..ax.series.len()).collect();
+        order.sort_by_key(|&i| series_zorder(&ax.series[i]));
+        for idx in order {
+            render_geo_series(
+                surface,
+                &ax.series[idx],
+                projection,
+                &mapper,
+                &ax.config.color_norm,
+                theme,
+                fonts,
+            )?;
+        }
+
+        // Annotations (axes fraction or lon/lat)
+        for ann in &ax.annotations {
+            let pos = if ann.in_axes_fraction {
+                let pb = mapper.plot_box;
+                Some([pb.x + ann.x * pb.width, pb.y + (1.0 - ann.y) * pb.height])
+            } else {
+                project_lonlat(ann.x, ann.y, projection)
+                    .and_then(|p| mapper.map_point(p[0], p[1]))
+            };
+            if let Some([ax_x, ax_y]) = pos {
+                draw_text_anchored(
+                    surface,
+                    fonts,
+                    &ann.text,
+                    ax_x,
+                    ax_y,
+                    ann.font_size.unwrap_or(theme.font_size),
+                    FontWeight::Normal,
+                    ann.color.unwrap_or(theme.label_color),
+                    ann.align,
+                    0.0,
+                );
+            }
+        }
+
+        // Patches in lon/lat
+        for patch in &ax.patches {
+            render_geo_patch(surface, patch, projection, &mapper, theme, fonts);
+        }
+
+        Ok(())
+    })?;
+
+    // 3. Projection boundary border
+    if boundary_pts.len() >= 3 {
+        stroke_polyline(
+            surface,
+            &boundary_pts,
+            theme.axes_edgecolor,
+            theme.axes_linewidth,
+            &[],
+            true,
+        );
+    }
+
+    // 4. Titles / labels
+    draw_axes_texts(surface, ax_layout, fonts);
+
+    Ok(())
+}
+
+fn render_geo_land_fill(
+    surface: &mut Surface<'_>,
+    projection: GeoProjection,
+    land_color: Color,
+    mapper: &DataMapper2D<'_>,
+) {
+    match projection {
+        GeoProjection::Orthographic {
+            center_lon,
+            center_lat,
+        } => {
+            for poly in world_coastlines() {
+                let clipped = orthographic_clip_polygon(poly, center_lon, center_lat);
+                for ring in &clipped.fills {
+                    let mapped: Vec<[f64; 2]> = ring
+                        .iter()
+                        .filter_map(|p| mapper.map_point(p[0], p[1]))
+                        .collect();
+                    fill_stroke_polygon(surface, &mapped, Some(land_color), None);
+                }
+            }
+        }
+        _ => {
+            for poly in world_coastlines() {
+                let mapped: Vec<[f64; 2]> = poly
+                    .iter()
+                    .filter_map(|&(lon, lat)| {
+                        project_lonlat(lon, lat, projection)
+                            .and_then(|p| mapper.map_point(p[0], p[1]))
+                    })
+                    .collect();
+                fill_stroke_polygon(surface, &mapped, Some(land_color), None);
+            }
+        }
+    }
+}
+
+struct OrthoBasis {
+    view_dir: [f64; 3],
+    east: [f64; 3],
+    north: [f64; 3],
+}
+
+impl OrthoBasis {
+    fn new(center_lon: f64, center_lat: f64) -> Option<Self> {
+        if !center_lon.is_finite() || !center_lat.is_finite() {
+            return None;
+        }
+        let lon0 = center_lon.to_radians();
+        let lat0 = center_lat.clamp(-90.0, 90.0).to_radians();
+        Some(Self {
+            view_dir: [
+                lat0.cos() * lon0.cos(),
+                lat0.cos() * lon0.sin(),
+                lat0.sin(),
+            ],
+            east: [-lon0.sin(), lon0.cos(), 0.0],
+            north: [
+                -lat0.sin() * lon0.cos(),
+                -lat0.sin() * lon0.sin(),
+                lat0.cos(),
+            ],
+        })
+    }
+
+    #[inline]
+    fn dot3(a: [f64; 3], b: [f64; 3]) -> f64 {
+        a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+    }
+
+    #[inline]
+    fn project(&self, p: [f64; 3]) -> [f64; 2] {
+        [Self::dot3(p, self.east), Self::dot3(p, self.north)]
+    }
+
+    #[inline]
+    fn horizon_intersection(&self, a: [f64; 3], da: f64, b: [f64; 3], db: f64) -> [f64; 2] {
+        let denom = da - db;
+        let t = if denom.abs() < 1e-15 {
+            0.5
+        } else {
+            (da / denom).clamp(0.0, 1.0)
+        };
+        let p = [
+            a[0] + t * (b[0] - a[0]),
+            a[1] + t * (b[1] - a[1]),
+            a[2] + t * (b[2] - a[2]),
+        ];
+        let q = self.project(p);
+        let len = q[0].hypot(q[1]).max(1e-12);
+        [q[0] / len, q[1] / len]
+    }
+
+    #[inline]
+    fn inverse_horizon_lonlat(&self, x: f64, y: f64) -> (f64, f64) {
+        let p3 = [
+            x * self.east[0] + y * self.north[0],
+            x * self.east[1] + y * self.north[1],
+            x * self.east[2] + y * self.north[2],
+        ];
+        let lat_deg = p3[2].clamp(-1.0, 1.0).asin().to_degrees();
+        let lon_deg = p3[1].atan2(p3[0]).to_degrees();
+        (lon_deg, lat_deg)
+    }
+}
+
+struct ClippedOrthoPoly {
+    fills: Vec<Vec<[f64; 2]>>,
+    arcs: Vec<Vec<[f64; 2]>>,
+}
+
+fn orthographic_clip_polygon(
+    poly: &[(f64, f64)],
+    center_lon: f64,
+    center_lat: f64,
+) -> ClippedOrthoPoly {
+    let Some(basis) = OrthoBasis::new(center_lon, center_lat) else {
+        return ClippedOrthoPoly {
+            fills: Vec::new(),
+            arcs: Vec::new(),
+        };
+    };
+
+    let mut n = poly.len();
+    if n >= 2
+        && (poly[0].0 - poly[n - 1].0).abs() < 1e-9
+        && (poly[0].1 - poly[n - 1].1).abs() < 1e-9
+    {
+        n -= 1;
+    }
+    if n < 3 {
+        return ClippedOrthoPoly {
+            fills: Vec::new(),
+            arcs: Vec::new(),
+        };
+    }
+
+    let pts3: Vec<[f64; 3]> = poly[..n]
+        .iter()
+        .map(|&(lon, lat)| lonlat_to_sphere3d(lon, lat, 1.0))
+        .collect();
+    let dots: Vec<f64> = pts3
+        .iter()
+        .map(|&p| OrthoBasis::dot3(p, basis.view_dir))
+        .collect();
+
+    if dots.iter().all(|&d| d < 0.0) {
+        return ClippedOrthoPoly {
+            fills: Vec::new(),
+            arcs: Vec::new(),
+        };
+    }
+
+    if dots.iter().all(|&d| d >= 0.0) {
+        let mut ring: Vec<[f64; 2]> = pts3.iter().map(|&p| basis.project(p)).collect();
+        ring.push(ring[0]);
+
+        let mut arcs = Vec::new();
+        let mut cur_arc: Vec<[f64; 2]> = Vec::new();
+        for i in 0..n {
+            let j = (i + 1) % n;
+            if poly[i].1 <= -89.9 || poly[j].1 <= -89.9 {
+                if cur_arc.len() >= 2 {
+                    arcs.push(std::mem::take(&mut cur_arc));
+                } else {
+                    cur_arc.clear();
+                }
+                continue;
+            }
+            if cur_arc.is_empty() {
+                cur_arc.push(ring[i]);
+            }
+            cur_arc.push(ring[j]);
+        }
+        if cur_arc.len() >= 2 {
+            arcs.push(cur_arc);
+        }
+
+        return ClippedOrthoPoly {
+            fills: vec![ring],
+            arcs,
+        };
+    }
+
+    let start = dots.iter().position(|&d| d < 0.0).unwrap_or(0);
+    let mut front_arcs: Vec<Vec<[f64; 2]>> = Vec::new();
+    let mut stroke_arcs: Vec<Vec<[f64; 2]>> = Vec::new();
+    let mut cur_arc: Vec<[f64; 2]> = Vec::new();
+    let mut cur_stroke: Vec<[f64; 2]> = Vec::new();
+
+    for k in 0..n {
+        let i = (start + k) % n;
+        let j = (start + k + 1) % n;
+        let da = dots[i];
+        let db = dots[j];
+        let pa = pts3[i];
+        let pb = pts3[j];
+        let is_pole_cut = poly[i].1 <= -89.9 || poly[j].1 <= -89.9;
+
+        if da < 0.0 && db >= 0.0 {
+            let q_int = basis.horizon_intersection(pa, da, pb, db);
+            let q_b = basis.project(pb);
+            cur_arc = vec![q_int];
+            if (q_b[0] - q_int[0]).hypot(q_b[1] - q_int[1]) > 1e-9 {
+                cur_arc.push(q_b);
+            }
+            if !is_pole_cut {
+                cur_stroke = vec![q_int];
+                if (q_b[0] - q_int[0]).hypot(q_b[1] - q_int[1]) > 1e-9 {
+                    cur_stroke.push(q_b);
+                }
+            } else {
+                cur_stroke.clear();
+            }
+        } else if da >= 0.0 && db >= 0.0 {
+            let q_b = basis.project(pb);
+            if cur_arc
+                .last()
+                .is_none_or(|p| (q_b[0] - p[0]).hypot(q_b[1] - p[1]) > 1e-9)
+            {
+                cur_arc.push(q_b);
+            }
+            if is_pole_cut {
+                if cur_stroke.len() >= 2 {
+                    stroke_arcs.push(std::mem::take(&mut cur_stroke));
+                } else {
+                    cur_stroke.clear();
+                }
+            } else {
+                if cur_stroke.is_empty() {
+                    cur_stroke.push(basis.project(pa));
+                }
+                if cur_stroke
+                    .last()
+                    .is_none_or(|p| (q_b[0] - p[0]).hypot(q_b[1] - p[1]) > 1e-9)
+                {
+                    cur_stroke.push(q_b);
+                }
+            }
+        } else if da >= 0.0 && db < 0.0 {
+            let q_int = basis.horizon_intersection(pa, da, pb, db);
+            if cur_arc
+                .last()
+                .is_none_or(|p| (q_int[0] - p[0]).hypot(q_int[1] - p[1]) > 1e-9)
+            {
+                cur_arc.push(q_int);
+            }
+            if cur_arc.len() >= 2 {
+                front_arcs.push(std::mem::take(&mut cur_arc));
+            } else {
+                cur_arc.clear();
+            }
+            if !is_pole_cut {
+                if cur_stroke.is_empty() {
+                    cur_stroke.push(basis.project(pa));
+                }
+                if cur_stroke
+                    .last()
+                    .is_none_or(|p| (q_int[0] - p[0]).hypot(q_int[1] - p[1]) > 1e-9)
+                {
+                    cur_stroke.push(q_int);
+                }
+            }
+            if cur_stroke.len() >= 2 {
+                stroke_arcs.push(std::mem::take(&mut cur_stroke));
+            } else {
+                cur_stroke.clear();
+            }
+        }
+    }
+
+    let m = front_arcs.len();
+    if m == 0 {
+        return ClippedOrthoPoly {
+            fills: Vec::new(),
+            arcs: stroke_arcs,
+        };
+    }
+
+    let k2 = 2 * m;
+    let mut angles = Vec::with_capacity(k2);
+    for arc in &front_arcs {
+        let p0 = arc[0];
+        let p1 = *arc.last().unwrap();
+        angles.push(p0[1].atan2(p0[0]).rem_euclid(TAU));
+        angles.push(p1[1].atan2(p1[0]).rem_euclid(TAU));
+    }
+
+    let mut sorted: Vec<usize> = (0..k2).collect();
+    sorted.sort_by(|&a, &b| angles[a].total_cmp(&angles[b]));
+
+    let mut even_score = 0.0_f64;
+    let mut odd_score = 0.0_f64;
+    for idx in 0..k2 {
+        let u = sorted[idx];
+        let v = sorted[(idx + 1) % k2];
+        let mut d_ccw = (angles[v] - angles[u]).rem_euclid(TAU);
+        if d_ccw < 1e-9 && k2 == 2 {
+            d_ccw = TAU;
+        }
+        let mid = angles[u] + 0.5 * d_ccw;
+        let (mlon, mlat) = basis.inverse_horizon_lonlat(mid.cos(), mid.sin());
+        if point_in_land(mlon, mlat) {
+            if idx % 2 == 0 {
+                even_score += d_ccw;
+            } else {
+                odd_score += d_ccw;
+            }
+        }
+    }
+
+    let start_parity = if m == 1 && (even_score - odd_score).abs() < 1e-12 {
+        let d0 = (angles[sorted[1]] - angles[sorted[0]]).rem_euclid(TAU);
+        let d1 = TAU - d0;
+        if d0 <= d1 { 0 } else { 1 }
+    } else if even_score >= odd_score {
+        0
+    } else {
+        1
+    };
+
+    let mut partner = vec![(0usize, 0.0_f64); k2];
+    for idx in (start_parity..k2).step_by(2) {
+        let u = sorted[idx];
+        let v = sorted[(idx + 1) % k2];
+        let mut d_ccw = (angles[v] - angles[u]).rem_euclid(TAU);
+        if d_ccw < 1e-9 && k2 == 2 {
+            d_ccw = TAU;
+        }
+        partner[u] = (v, d_ccw);
+        partner[v] = (u, -d_ccw);
+    }
+
+    let mut visited = vec![false; m];
+    let mut fills = Vec::new();
+    for start_arc in 0..m {
+        if visited[start_arc] {
+            continue;
+        }
+        let mut ring = Vec::new();
+        let mut cur_ep = 2 * start_arc;
+        loop {
+            let cur_arc = cur_ep / 2;
+            if visited[cur_arc] {
+                break;
+            }
+            visited[cur_arc] = true;
+            if cur_ep.is_multiple_of(2) {
+                ring.extend_from_slice(&front_arcs[cur_arc]);
+            } else {
+                ring.extend(front_arcs[cur_arc].iter().rev().copied());
+            }
+            let exit_ep = cur_ep ^ 1;
+            let (next_ep, sweep) = partner[exit_ep];
+            let a0 = angles[exit_ep];
+            let n_steps = ((sweep.abs().to_degrees() / 3.0).ceil() as usize).clamp(1, 64);
+            for step in 1..n_steps {
+                let a = a0 + sweep * (step as f64) / (n_steps as f64);
+                ring.push([a.cos(), a.sin()]);
+            }
+            cur_ep = next_ep;
+        }
+        if ring.len() >= 3 {
+            fills.push(ring);
+        }
+    }
+
+    ClippedOrthoPoly {
+        fills,
+        arcs: stroke_arcs,
+    }
+}
+
+fn orthographic_clip_polyline(
+    pts: &[(f64, f64)],
+    center_lon: f64,
+    center_lat: f64,
+) -> Vec<Vec<[f64; 2]>> {
+    let Some(basis) = OrthoBasis::new(center_lon, center_lat) else {
+        return Vec::new();
+    };
+    let mut segs: Vec<Vec<[f64; 2]>> = Vec::new();
+    let mut cur: Vec<[f64; 2]> = Vec::new();
+
+    for pair in pts.windows(2) {
+        let (lon0, lat0) = pair[0];
+        let (lon1, lat1) = pair[1];
+        if !lon0.is_finite() || !lat0.is_finite() || !lon1.is_finite() || !lat1.is_finite() {
+            if cur.len() >= 2 {
+                segs.push(std::mem::take(&mut cur));
+            } else {
+                cur.clear();
+            }
+            continue;
+        }
+        let pa = lonlat_to_sphere3d(lon0, lat0, 1.0);
+        let pb = lonlat_to_sphere3d(lon1, lat1, 1.0);
+        let da = OrthoBasis::dot3(pa, basis.view_dir);
+        let db = OrthoBasis::dot3(pb, basis.view_dir);
+
+        if da >= 0.0 && db >= 0.0 {
+            if cur.is_empty() {
+                cur.push(basis.project(pa));
+            }
+            cur.push(basis.project(pb));
+        } else if da >= 0.0 && db < 0.0 {
+            if cur.is_empty() {
+                cur.push(basis.project(pa));
+            }
+            cur.push(basis.horizon_intersection(pa, da, pb, db));
+            if cur.len() >= 2 {
+                segs.push(std::mem::take(&mut cur));
+            } else {
+                cur.clear();
+            }
+        } else if da < 0.0 && db >= 0.0 {
+            cur.clear();
+            cur.push(basis.horizon_intersection(pa, da, pb, db));
+            cur.push(basis.project(pb));
+        } else if cur.len() >= 2 {
+            segs.push(std::mem::take(&mut cur));
+        } else {
+            cur.clear();
+        }
+    }
+    if cur.len() >= 2 {
+        segs.push(cur);
+    }
+    segs
+}
+
+fn render_geo_series(
+    surface: &mut Surface<'_>,
+    series: &SeriesSpec,
+    projection: GeoProjection,
+    mapper: &DataMapper2D<'_>,
+    color_norm: &ColorNorm,
+    theme: &Theme,
+    fonts: &FontPack,
+) -> Result<(), PdfError> {
+    let (px_min, px_max, _, _) = projection_bounds(projection);
+    let jump_thresh = 0.45 * (px_max - px_min).abs().max(1e-6);
+
+    match series {
+        SeriesSpec::Line {
+            x,
+            y,
+            color,
+            linewidth,
+            linestyle,
+            marker,
+            markersize,
+            alpha,
+            ..
+        } => {
+            let n = x.len().min(y.len());
+            let c = color.with_alpha(color.a * *alpha);
+            let pairs: Vec<(f64, f64)> = (0..n).map(|i| (x[i], y[i])).collect();
+            if *linestyle != LineStyle::None && *linewidth > 0.0 {
+                let dash = linestyle.dash_array(*linewidth);
+                let segs = if let GeoProjection::Orthographic {
+                    center_lon,
+                    center_lat,
+                } = projection
+                {
+                    orthographic_clip_polyline(&pairs, center_lon, center_lat)
+                } else {
+                    project_polyline_lonlat(&pairs, projection)
+                };
+                for seg in segs {
+                    let mapped: Vec<[f64; 2]> = seg
+                        .iter()
+                        .filter_map(|p| mapper.map_point(p[0], p[1]))
+                        .collect();
+                    stroke_polyline(surface, &mapped, c, *linewidth, &dash, false);
+                }
+            }
+            if *marker != MarkerShape::None && *markersize > 0.0 {
+                let r = 0.5 * *markersize;
+                for &(lon, lat) in &pairs {
+                    if let Some(p) = project_lonlat(lon, lat, projection)
+                        && let Some(mp) = mapper.map_point(p[0], p[1])
+                    {
+                        draw_marker(surface, mp[0], mp[1], r, *marker, c, None);
+                    }
+                }
+            }
+        }
+
+        SeriesSpec::Scatter {
+            x,
+            y,
+            sizes,
+            color,
+            c_values,
+            colormap,
+            vmin,
+            vmax,
+            marker,
+            edgecolor,
+            edgewidth,
+            alpha,
+            ..
+        } => {
+            let n = x.len().min(y.len());
+            let cmap = c_values.as_ref().map(|_| {
+                let name = colormap.as_deref().unwrap_or(&theme.cmap_sequential);
+                resolve_colormap(name, &theme.cmap_sequential)
+            });
+            let (cmin, cmax) = if let Some(cv) = c_values {
+                let (dmin, dmax) = finite_minmax(cv);
+                (vmin.unwrap_or(dmin), vmax.unwrap_or(dmax))
+            } else {
+                (0.0, 1.0)
+            };
+            let default_area = theme.marker_size * theme.marker_size;
+            let edge = edgecolor
+                .filter(|ec| ec.a > 0.0 && *edgewidth > 0.0)
+                .map(|ec| (ec.with_alpha(ec.a * *alpha), *edgewidth));
+
+            for i in 0..n {
+                let Some(proj_pt) = project_lonlat(x[i], y[i], projection) else {
+                    continue;
+                };
+                let Some([cx, cy]) = mapper.map_point(proj_pt[0], proj_pt[1]) else {
+                    continue;
+                };
+                let area = if sizes.is_empty() {
+                    default_area
+                } else if sizes.len() == 1 {
+                    sizes[0]
+                } else {
+                    sizes.get(i).copied().unwrap_or(default_area)
+                };
+                if !area.is_finite() || area <= 0.0 {
+                    continue;
+                }
+                let r = 0.5 * area.sqrt();
+                let fill = if let (Some(cv), Some(cm)) = (c_values, &cmap) {
+                    let val = cv.get(i).copied().unwrap_or(f64::NAN);
+                    if !val.is_finite() {
+                        continue;
+                    }
+                    let base = cm.sample(color_norm.normalize(val, cmin, cmax));
+                    base.with_alpha(base.a * *alpha)
+                } else {
+                    color.with_alpha(color.a * *alpha)
+                };
+                draw_marker(surface, cx, cy, r, *marker, fill, edge);
+            }
+        }
+
+        SeriesSpec::QuadMesh {
+            x_edges,
+            y_edges,
+            z,
+            nrows,
+            ncols,
+            colormap,
+            vmin,
+            vmax,
+            alpha,
+            ..
+        } => {
+            if *nrows == 0
+                || *ncols == 0
+                || x_edges.len() != *ncols + 1
+                || y_edges.len() != *nrows + 1
+                || z.len() != *nrows * *ncols
+            {
+                return Ok(());
+            }
+            let cmap = resolve_colormap(colormap, &theme.cmap_sequential);
+            let (dmin, dmax) = finite_minmax(z);
+            let lo = vmin.unwrap_or(dmin);
+            let hi = vmax.unwrap_or(dmax);
+            let a_mul = alpha.clamp(0.0, 1.0);
+
+            for r in 0..*nrows {
+                for c in 0..*ncols {
+                    let val = z[r * *ncols + c];
+                    if !val.is_finite() {
+                        continue;
+                    }
+                    let (Some(p0), Some(p1), Some(p2), Some(p3)) = (
+                        project_lonlat(x_edges[c], y_edges[r], projection),
+                        project_lonlat(x_edges[c + 1], y_edges[r], projection),
+                        project_lonlat(x_edges[c + 1], y_edges[r + 1], projection),
+                        project_lonlat(x_edges[c], y_edges[r + 1], projection),
+                    ) else {
+                        continue;
+                    };
+                    if (p1[0] - p0[0]).abs() > jump_thresh
+                        || (p2[0] - p3[0]).abs() > jump_thresh
+                    {
+                        continue;
+                    }
+                    let (Some(m0), Some(m1), Some(m2), Some(m3)) = (
+                        mapper.map_point(p0[0], p0[1]),
+                        mapper.map_point(p1[0], p1[1]),
+                        mapper.map_point(p2[0], p2[1]),
+                        mapper.map_point(p3[0], p3[1]),
+                    ) else {
+                        continue;
+                    };
+                    let col = cmap.sample(color_norm.normalize(val, lo, hi));
+                    let fill = col.with_alpha(col.a * a_mul);
+                    fill_stroke_polygon(surface, &[m0, m1, m2, m3], Some(fill), Some((fill, 0.2)));
+                }
+            }
+        }
+
+        SeriesSpec::Contour {
+            x,
+            y,
+            z,
+            nrows,
+            ncols,
+            levels,
+            filled,
+            colormap,
+            vmin,
+            vmax,
+            linewidth,
+            alpha,
+            ..
+        } => {
+            if *nrows < 2 || *ncols < 2 || z.len() != *nrows * *ncols {
+                return Ok(());
+            }
+            let cmap = resolve_colormap(colormap, &theme.cmap_sequential);
+            let (dmin, dmax) = finite_minmax(z);
+            let lo = vmin.unwrap_or(dmin);
+            let hi = vmax.unwrap_or(dmax);
+            let resolved_levels: Vec<f64> = if levels.is_empty() {
+                (0..8)
+                    .map(|i| lo + (i as f64 + 0.5) / 8.0 * (hi - lo))
+                    .collect()
+            } else {
+                levels.iter().copied().filter(|v| v.is_finite()).collect()
+            };
+            if resolved_levels.is_empty() {
+                return Ok(());
+            }
+            let is_1d = x.len() == *ncols && y.len() == *nrows;
+            let is_2d = x.len() == *nrows * *ncols && y.len() == *nrows * *ncols;
+            if !is_1d && !is_2d {
+                return Ok(());
+            }
+
+            if *filled {
+                let mut sorted_levels = resolved_levels.clone();
+                sorted_levels.sort_by(|a, b| a.total_cmp(b));
+                sorted_levels.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
+                if sorted_levels.len() < 2 {
+                    return Ok(());
+                }
+                let grid_pt = |r: usize, c: usize| -> Option<([f64; 2], [f64; 2], f64)> {
+                    let v = z[r * *ncols + c];
+                    if !v.is_finite() {
+                        return None;
+                    }
+                    let (lon, lat) = if is_1d {
+                        (x[c], y[r])
+                    } else {
+                        let idx = r * *ncols + c;
+                        (x[idx], y[idx])
+                    };
+                    let proj_p = project_lonlat(lon, lat, projection)?;
+                    let canvas_p = mapper.map_point(proj_p[0], proj_p[1])?;
+                    Some((proj_p, canvas_p, v))
+                };
+                for band in 0..(sorted_levels.len() - 1) {
+                    let b_lo = sorted_levels[band];
+                    let b_hi = sorted_levels[band + 1];
+                    let mid = 0.5 * (b_lo + b_hi);
+                    let col = cmap.sample(color_norm.normalize(mid, lo, hi));
+                    let fill_col = col.with_alpha(col.a * *alpha);
+                    for r in 0..(*nrows - 1) {
+                        for c in 0..(*ncols - 1) {
+                            let (Some((pr0, m0, v0)), Some((pr1, m1, v1)), Some((pr2, m2, v2)), Some((pr3, m3, v3))) =
+                                (grid_pt(r, c), grid_pt(r, c + 1), grid_pt(r + 1, c + 1), grid_pt(r + 1, c))
+                            else {
+                                continue;
+                            };
+                            if (pr1[0] - pr0[0]).abs() > jump_thresh
+                                || (pr2[0] - pr3[0]).abs() > jump_thresh
+                            {
+                                continue;
+                            }
+                            for tri in [[(m0, v0), (m1, v1), (m2, v2)], [(m0, v0), (m2, v2), (m3, v3)]] {
+                                let clipped = clip_tri_scalar_band(&tri, b_lo, b_hi);
+                                if clipped.len() >= 3 {
+                                    fill_stroke_polygon(surface, &clipped, Some(fill_col), None);
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                let contours = compute_contours(x, y, z, *nrows, *ncols, &resolved_levels);
+                let lw = linewidth.max(0.4);
+                for cl in contours {
+                    let col = cmap.sample(color_norm.normalize(cl.level, lo, hi));
+                    let stroke_col = col.with_alpha(col.a * *alpha);
+                    for poly in cl.polylines {
+                        let pairs: Vec<(f64, f64)> = poly.into_iter().map(|p| (p[0], p[1])).collect();
+                        for seg in project_polyline_lonlat(&pairs, projection) {
+                            let mapped: Vec<[f64; 2]> = seg
+                                .iter()
+                                .filter_map(|p| mapper.map_point(p[0], p[1]))
+                                .collect();
+                            stroke_polyline(surface, &mapped, stroke_col, lw, &[], false);
+                        }
+                    }
+                }
+            }
+        }
+
+        SeriesSpec::Quiver {
+            x,
+            y,
+            u,
+            v,
+            color,
+            scale,
+            linewidth,
+            head_length,
+            head_width,
+            alpha,
+            ..
+        } => {
+            let n = x.len().min(y.len()).min(u.len()).min(v.len());
+            if n == 0 {
+                return Ok(());
+            }
+            let c = color.with_alpha(color.a * *alpha);
+            let lw = linewidth.max(0.5);
+            let data_scale = scale
+                .filter(|s| s.is_finite() && *s > 0.0)
+                .unwrap_or(1.0);
+            let hl = (head_length * lw).clamp(2.5, 14.0);
+            let hw = (head_width * lw).clamp(1.8, 10.0);
+
+            for i in 0..n {
+                if !u[i].is_finite() || !v[i].is_finite() {
+                    continue;
+                }
+                let (Some(p0), Some(p1)) = (
+                    project_lonlat(x[i], y[i], projection),
+                    project_lonlat(x[i] + u[i] * data_scale, y[i] + v[i] * data_scale, projection),
+                ) else {
+                    continue;
+                };
+                if (p1[0] - p0[0]).abs() > jump_thresh {
+                    continue;
+                }
+                let (Some(m0), Some(m1)) =
+                    (mapper.map_point(p0[0], p0[1]), mapper.map_point(p1[0], p1[1]))
+                else {
+                    continue;
+                };
+                if let Some(base) = draw_arrowhead(surface, m0, m1, c, hl, hw, 0.65) {
+                    stroke_line(surface, m0[0], m0[1], base[0], base[1], c, lw, &[], LineCap::Butt);
+                }
+            }
+        }
+
+        SeriesSpec::HexBin {
+            x,
+            y,
+            gridsize,
+            colormap,
+            vmin,
+            vmax,
+            norm,
+            alpha,
+            ..
+        } => {
+            let cells = compute_hexbin(x, y, *gridsize);
+            if cells.is_empty() {
+                return Ok(());
+            }
+            let mut dmin = f64::INFINITY;
+            let mut dmax = f64::NEG_INFINITY;
+            for cell in &cells {
+                let c = cell.count as f64;
+                dmin = dmin.min(c);
+                dmax = dmax.max(c);
+            }
+            let lo = vmin.unwrap_or(dmin);
+            let hi = vmax.unwrap_or(dmax);
+            let cmap = resolve_colormap(colormap, &theme.cmap_sequential);
+            let a_mul = alpha.clamp(0.0, 1.0);
+            for cell in &cells {
+                let t = norm.normalize(cell.count as f64, lo, hi);
+                let col = cmap.sample(t);
+                let fill = col.with_alpha(col.a * a_mul);
+                let mut pts = [[0.0_f64; 2]; 6];
+                let mut valid = true;
+                for (k, v) in cell.vertices.iter().enumerate() {
+                    if let Some(pr) = project_lonlat(v[0], v[1], projection)
+                        && let Some(mp) = mapper.map_point(pr[0], pr[1])
+                    {
+                        pts[k] = mp;
+                    } else {
+                        valid = false;
+                        break;
+                    }
+                }
+                if valid {
+                    fill_stroke_polygon(surface, &pts, Some(fill), Some((fill, 0.2)));
+                }
+            }
+        }
+
+        SeriesSpec::StreamPlot {
+            x,
+            y,
+            u,
+            v,
+            nrows,
+            ncols,
+            density,
+            color,
+            colormap,
+            linewidth,
+            arrow_size,
+            alpha,
+            ..
+        } => {
+            let streamlines = compute_streamlines(x, y, u, v, *nrows, *ncols, *density);
+            if streamlines.is_empty() {
+                return Ok(());
+            }
+            let lw = linewidth.max(0.4);
+            let a_mul = alpha.clamp(0.0, 1.0);
+            let hl = (5.0 * arrow_size.max(0.4)).clamp(2.5, 14.0);
+            let hw = (3.6 * arrow_size.max(0.4)).clamp(1.8, 10.0);
+            let col = color.unwrap_or_else(|| {
+                colormap
+                    .as_deref()
+                    .map(|n| resolve_colormap(n, &theme.cmap_sequential).sample(0.5))
+                    .unwrap_or(Color::BLACK)
+            });
+            let line_c = col.with_alpha(col.a * a_mul);
+            for sl in &streamlines {
+                let pairs: Vec<(f64, f64)> = sl.points.iter().map(|p| (p[0], p[1])).collect();
+                for seg in project_polyline_lonlat(&pairs, projection) {
+                    let mapped: Vec<[f64; 2]> = seg
+                        .iter()
+                        .filter_map(|p| mapper.map_point(p[0], p[1]))
+                        .collect();
+                    if mapped.len() < 2 {
+                        continue;
+                    }
+                    stroke_polyline(surface, &mapped, line_c, lw, &[], false);
+                    let mid = (mapped.len() / 2).clamp(1, mapped.len() - 1);
+                    let p_prev = mapped[mid - 1];
+                    let p_curr = mapped[mid];
+                    let dx = p_curr[0] - p_prev[0];
+                    let dy = p_curr[1] - p_prev[1];
+                    let seg_len = dx.hypot(dy);
+                    if seg_len > 1e-3 {
+                        let tip = [
+                            p_curr[0] + (dx / seg_len) * 0.5 * hl,
+                            p_curr[1] + (dy / seg_len) * 0.5 * hl,
+                        ];
+                        draw_arrowhead(surface, p_prev, tip, line_c, hl, hw, 0.95);
+                    }
+                }
+            }
+        }
+
+        SeriesSpec::Image { .. } => {
+            if matches!(projection, GeoProjection::PlateCarree) {
+                render_series_2d(surface, series, mapper, color_norm, theme, fonts)?;
+            }
+        }
+
+        _ => {}
+    }
+
+    Ok(())
+}
+
+fn render_geo_patch(
+    surface: &mut Surface<'_>,
+    patch: &PatchSpec,
+    projection: GeoProjection,
+    mapper: &DataMapper2D<'_>,
+    theme: &Theme,
+    fonts: &FontPack,
+) {
+    let map_lonlat = |lon: f64, lat: f64| -> Option<[f64; 2]> {
+        project_lonlat(lon, lat, projection).and_then(|p| mapper.map_point(p[0], p[1]))
+    };
+
+    match patch {
+        PatchSpec::HLine {
+            y,
+            color,
+            linewidth,
+            linestyle,
+            alpha,
+            ..
+        } => {
+            let pts: Vec<(f64, f64)> = (-180..=180).step_by(4).map(|lon| (lon as f64, *y)).collect();
+            let dash = linestyle.dash_array(*linewidth);
+            for seg in project_polyline_lonlat(&pts, projection) {
+                let mapped: Vec<[f64; 2]> = seg
+                    .iter()
+                    .filter_map(|p| mapper.map_point(p[0], p[1]))
+                    .collect();
+                stroke_polyline(
+                    surface,
+                    &mapped,
+                    color.with_alpha(color.a * *alpha),
+                    *linewidth,
+                    &dash,
+                    false,
+                );
+            }
+        }
+        PatchSpec::VLine {
+            x,
+            color,
+            linewidth,
+            linestyle,
+            alpha,
+            ..
+        } => {
+            let pts: Vec<(f64, f64)> = (-85..=85).step_by(3).map(|lat| (*x, lat as f64)).collect();
+            let dash = linestyle.dash_array(*linewidth);
+            for seg in project_polyline_lonlat(&pts, projection) {
+                let mapped: Vec<[f64; 2]> = seg
+                    .iter()
+                    .filter_map(|p| mapper.map_point(p[0], p[1]))
+                    .collect();
+                stroke_polyline(
+                    surface,
+                    &mapped,
+                    color.with_alpha(color.a * *alpha),
+                    *linewidth,
+                    &dash,
+                    false,
+                );
+            }
+        }
+        PatchSpec::Polygon {
+            points,
+            facecolor,
+            edgecolor,
+            edgewidth,
+            alpha,
+        } => {
+            let mapped: Vec<[f64; 2]> = points
+                .iter()
+                .filter_map(|p| map_lonlat(p[0], p[1]))
+                .collect();
+            let fill = Some(facecolor.with_alpha(facecolor.a * *alpha));
+            let stroke = edgecolor
+                .filter(|c| c.a > 0.0 && *edgewidth > 0.0)
+                .map(|c| (c.with_alpha(c.a * *alpha), *edgewidth));
+            fill_stroke_polygon(surface, &mapped, fill, stroke);
+        }
+        PatchSpec::Circle {
+            cx,
+            cy,
+            radius,
+            facecolor,
+            edgecolor,
+            edgewidth,
+            alpha,
+        } => {
+            let n_seg = 48usize;
+            let mapped: Vec<[f64; 2]> = (0..n_seg)
+                .filter_map(|k| {
+                    let a = TAU * k as f64 / n_seg as f64;
+                    map_lonlat(cx + radius * a.cos(), (cy + radius * a.sin()).clamp(-89.9, 89.9))
+                })
+                .collect();
+            let fill = Some(facecolor.with_alpha(facecolor.a * *alpha));
+            let stroke = edgecolor
+                .filter(|c| c.a > 0.0 && *edgewidth > 0.0)
+                .map(|c| (c.with_alpha(c.a * *alpha), *edgewidth));
+            fill_stroke_polygon(surface, &mapped, fill, stroke);
+        }
+        PatchSpec::Arrow {
+            x,
+            y,
+            xytext,
+            text,
+            color,
+            linewidth,
+            head_length,
+            head_width,
+            font_size,
+        } => {
+            if let (Some(p_tail), Some(p_tip)) = (map_lonlat(xytext[0], xytext[1]), map_lonlat(*x, *y))
+            {
+                if let Some(base) = draw_arrowhead(
+                    surface,
+                    p_tail,
+                    p_tip,
+                    *color,
+                    head_length.max(1.5),
+                    head_width.max(1.5),
+                    0.65,
+                ) {
+                    stroke_line(
+                        surface,
+                        p_tail[0],
+                        p_tail[1],
+                        base[0],
+                        base[1],
+                        *color,
+                        linewidth.max(0.5),
+                        &[],
+                        LineCap::Butt,
+                    );
+                }
+                if let Some(txt) = text.as_deref().filter(|s| !s.is_empty()) {
+                    draw_text_anchored(
+                        surface,
+                        fonts,
+                        txt,
+                        p_tail[0],
+                        p_tail[1],
+                        font_size.unwrap_or(theme.font_size),
+                        FontWeight::Normal,
+                        *color,
+                        TextAlign::Center,
+                        0.0,
+                    );
+                }
+            }
+        }
+        PatchSpec::Rect {
+            x,
+            y,
+            width,
+            height,
+            facecolor,
+            edgecolor,
+            edgewidth,
+            alpha,
+        } => {
+            let corners = [
+                [*x, *y],
+                [*x + *width, *y],
+                [*x + *width, *y + *height],
+                [*x, *y + *height],
+            ];
+            let mapped: Vec<[f64; 2]> = corners
+                .iter()
+                .filter_map(|p| map_lonlat(p[0], p[1]))
+                .collect();
+            let fill = Some(facecolor.with_alpha(facecolor.a * *alpha));
+            let stroke = edgecolor
+                .filter(|c| c.a > 0.0 && *edgewidth > 0.0)
+                .map(|c| (c.with_alpha(c.a * *alpha), *edgewidth));
+            fill_stroke_polygon(surface, &mapped, fill, stroke);
+        }
+        PatchSpec::HSpan { .. } | PatchSpec::VSpan { .. } => {}
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Globe3D Rendering (Crisp Vector Orthographic Projection)
+// ---------------------------------------------------------------------------
+
+fn globe_disc_rect(plot_box: Rect) -> Rect {
+    let size = plot_box.width.min(plot_box.height).max(0.0);
+    let radius_pt = 0.44 * size; // ~88% diameter inside square plot_box
+    let cx = plot_box.center_x();
+    let cy = plot_box.center_y();
+    Rect::new(
+        cx - radius_pt,
+        cy - radius_pt,
+        2.0 * radius_pt,
+        2.0 * radius_pt,
+    )
+}
+
+fn map_globe_3d_unit(x: f64, y: f64, z: f64) -> Option<[f64; 3]> {
+    if !x.is_finite() || !y.is_finite() || !z.is_finite() {
+        return None;
+    }
+    let norm = (x * x + y * y + z * z).sqrt();
+    if norm <= 1.5 {
+        if norm < 1e-12 {
+            None
+        } else {
+            Some([x / norm, y / norm, z / norm])
+        }
+    } else {
+        Some(lonlat_to_sphere3d(x, y, 1.0))
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_axes_globe3d(
+    surface: &mut Surface<'_>,
+    ax: &AxesSpec,
+    ax_layout: &AxesLayout,
+    cam: &Camera3D,
+    show_coastlines: bool,
+    show_graticules: bool,
+    ocean_color: Color,
+    land_color: Color,
+    theme: &Theme,
+    fonts: &FontPack,
+) -> Result<(), PdfError> {
+    let pb = ax_layout.plot_box;
+    let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
+    fill_rect(surface, pb, bg);
+
+    let disc_box = globe_disc_rect(pb);
+    let radius_pt = 0.5 * disc_box.width;
+    if !radius_pt.is_finite() || radius_pt <= 0.0 {
+        draw_axes_texts(surface, ax_layout, fonts);
+        return Ok(());
+    }
+    let cx = disc_box.center_x();
+    let cy = disc_box.center_y();
+    let circle_path = build_circle_path(cx, cy, radius_pt);
+
+    let projection = GeoProjection::Orthographic {
+        center_lon: cam.azim_deg,
+        center_lat: cam.elev_deg,
+    };
+    let mapper = DataMapper2D {
+        plot_box: disc_box,
+        x_bounds: (-1.0, 1.0),
+        y_bounds: (-1.0, 1.0),
+        xscale: &ScaleKind::Linear,
+        yscale: &ScaleKind::Linear,
+        invert_x: false,
+        invert_y: false,
+    };
+
+    // 1. Clean circular ocean disc
+    if ocean_color.a > 0.0
+        && let Some(ref cp) = circle_path
+    {
+        surface.set_fill(Some(make_fill(ocean_color)));
+        surface.set_stroke(None);
+        surface.draw_path(cp);
+    }
+
+    // 2. Clipped globe interior: graticules, land polygons, coastlines, data overlays
+    with_path_clip(surface, circle_path.as_ref(), |surface| {
+        if show_graticules {
+            let grat_col = theme.grid_color.with_alpha(0.22);
+            for line in graticule_lines(projection, 30.0, 30.0) {
+                let mapped: Vec<[f64; 2]> = line
+                    .iter()
+                    .filter_map(|p| mapper.map_point(p[0], p[1]))
+                    .collect();
+                stroke_polyline(surface, &mapped, grat_col, 0.45, &[], false);
+            }
+        }
+
+        if show_coastlines {
+            let coast_col = Color::from_rgba8(0x4A, 0x55, 0x68, 255);
+            for poly in world_coastlines() {
+                let clipped = orthographic_clip_polygon(poly, cam.azim_deg, cam.elev_deg);
+                if land_color.a > 0.0 {
+                    for ring in &clipped.fills {
+                        let mapped: Vec<[f64; 2]> = ring
+                            .iter()
+                            .filter_map(|p| mapper.map_point(p[0], p[1]))
+                            .collect();
+                        fill_stroke_polygon(surface, &mapped, Some(land_color), None);
+                    }
+                }
+                for seg in &clipped.arcs {
+                    let mapped: Vec<[f64; 2]> = seg
+                        .iter()
+                        .filter_map(|p| mapper.map_point(p[0], p[1]))
+                        .collect();
+                    stroke_polyline(surface, &mapped, coast_col, 0.55, &[], false);
+                }
+            }
+        }
+
+        let mut order: Vec<usize> = (0..ax.series.len()).collect();
+        order.sort_by_key(|&i| series_zorder(&ax.series[i]));
+        let basis = OrthoBasis::new(cam.azim_deg, cam.elev_deg);
+
+        for idx in order {
+            match &ax.series[idx] {
+                SeriesSpec::Line3D {
+                    x,
+                    y,
+                    z,
+                    color,
+                    linewidth,
+                    alpha,
+                    ..
+                } => {
+                    if let Some(ref b) = basis {
+                        let n = x.len().min(y.len()).min(z.len());
+                        let c = color.with_alpha(color.a * *alpha);
+                        let mut seg: Vec<[f64; 2]> = Vec::new();
+                        for i in 0..n {
+                            if let Some(u) = map_globe_3d_unit(x[i], y[i], z[i])
+                                && OrthoBasis::dot3(u, b.view_dir) >= 0.0
+                            {
+                                let p = b.project(u);
+                                if let Some(mp) = mapper.map_point(p[0], p[1]) {
+                                    seg.push(mp);
+                                    continue;
+                                }
+                            }
+                            if seg.len() >= 2 {
+                                stroke_polyline(surface, &seg, c, *linewidth, &[], false);
+                            }
+                            seg.clear();
+                        }
+                        if seg.len() >= 2 {
+                            stroke_polyline(surface, &seg, c, *linewidth, &[], false);
+                        }
+                    }
+                }
+                SeriesSpec::Scatter3D {
+                    x,
+                    y,
+                    z,
+                    sizes,
+                    color,
+                    c_values,
+                    colormap,
+                    vmin,
+                    vmax,
+                    alpha,
+                    ..
+                } => {
+                    if let Some(ref b) = basis {
+                        let n = x.len().min(y.len()).min(z.len());
+                        let cmap = c_values.as_ref().map(|_| {
+                            let name = colormap.as_deref().unwrap_or(&theme.cmap_sequential);
+                            resolve_colormap(name, &theme.cmap_sequential)
+                        });
+                        let (cmin, cmax) = if let Some(cv) = c_values {
+                            let (dmin, dmax) = finite_minmax(cv);
+                            (vmin.unwrap_or(dmin), vmax.unwrap_or(dmax))
+                        } else {
+                            (0.0, 1.0)
+                        };
+                        let default_area = theme.marker_size * theme.marker_size;
+                        for i in 0..n {
+                            let Some(u) = map_globe_3d_unit(x[i], y[i], z[i]) else {
+                                continue;
+                            };
+                            if OrthoBasis::dot3(u, b.view_dir) < 0.0 {
+                                continue;
+                            }
+                            let p = b.project(u);
+                            let Some([sx, sy]) = mapper.map_point(p[0], p[1]) else {
+                                continue;
+                            };
+                            let area = if sizes.is_empty() {
+                                default_area
+                            } else if sizes.len() == 1 {
+                                sizes[0]
+                            } else {
+                                sizes.get(i).copied().unwrap_or(default_area)
+                            };
+                            if !area.is_finite() || area <= 0.0 {
+                                continue;
+                            }
+                            let fill = if let (Some(cv), Some(cm)) = (c_values, &cmap) {
+                                let val = cv.get(i).copied().unwrap_or(f64::NAN);
+                                if !val.is_finite() {
+                                    continue;
+                                }
+                                let base = cm.sample(ax.config.color_norm.normalize(val, cmin, cmax));
+                                base.with_alpha(base.a * *alpha)
+                            } else {
+                                color.with_alpha(color.a * *alpha)
+                            };
+                            draw_marker(
+                                surface,
+                                sx,
+                                sy,
+                                0.5 * area.sqrt(),
+                                MarkerShape::Circle,
+                                fill,
+                                Some((theme.axes_edgecolor.with_alpha(0.3 * *alpha), 0.3)),
+                            );
+                        }
+                    }
+                }
+                series => {
+                    render_geo_series(
+                        surface,
+                        series,
+                        projection,
+                        &mapper,
+                        &ax.config.color_norm,
+                        theme,
+                        fonts,
+                    )?;
+                }
+            }
+        }
+
+        for ann in &ax.annotations {
+            let pos = if ann.in_axes_fraction {
+                Some([pb.x + ann.x * pb.width, pb.y + (1.0 - ann.y) * pb.height])
+            } else {
+                project_lonlat(ann.x, ann.y, projection)
+                    .and_then(|p| mapper.map_point(p[0], p[1]))
+            };
+            if let Some([ax_x, ax_y]) = pos {
+                draw_text_anchored(
+                    surface,
+                    fonts,
+                    &ann.text,
+                    ax_x,
+                    ax_y,
+                    ann.font_size.unwrap_or(theme.font_size),
+                    FontWeight::Normal,
+                    ann.color.unwrap_or(theme.label_color),
+                    ann.align,
+                    0.0,
+                );
+            }
+        }
+
+        for patch in &ax.patches {
+            render_geo_patch(surface, patch, projection, &mapper, theme, fonts);
+        }
+
+        Ok(())
+    })?;
+
+    // 3. Sharp outer circular horizon border
+    if let Some(ref cp) = circle_path
+        && let Some(stroke) = make_stroke(
+            Color::from_rgba8(0x22, 0x25, 0x2A, 255),
+            0.85,
+            &[],
+            LineCap::Round,
+            LineJoin::Round,
+        )
+    {
+        surface.set_fill(None);
+        surface.set_stroke(Some(stroke));
+        surface.draw_path(cp);
+    }
+
+    draw_axes_texts(surface, ax_layout, fonts);
+
+    Ok(())
+}
+
+// ---------------------------------------------------------------------------
+// 3D Axes Rendering (Camera3D + Wireframe Box + Painter's Sort)
+// ---------------------------------------------------------------------------
+
+enum Primitive3D {
+    Quad {
+        pts: [[f64; 2]; 4],
+        fill: Color,
+        stroke: Option<(Color, f64)>,
+        depth: f64,
+    },
+    Tri {
+        pts: [[f64; 2]; 3],
+        fill: Color,
+        stroke: Option<(Color, f64)>,
+        depth: f64,
+    },
+    Segment {
+        a: [f64; 2],
+        b: [f64; 2],
+        color: Color,
+        width: f64,
+        depth: f64,
+    },
+    Circle {
+        c: [f64; 2],
+        r: f64,
+        fill: Color,
+        stroke: Option<(Color, f64)>,
+        depth: f64,
+    },
+}
+
+impl Primitive3D {
+    fn depth(&self) -> f64 {
+        match self {
+            Self::Quad { depth, .. }
+            | Self::Tri { depth, .. }
+            | Self::Segment { depth, .. }
+            | Self::Circle { depth, .. } => *depth,
+        }
+    }
+}
+
+fn render_axes_3d(
+    surface: &mut Surface<'_>,
+    ax: &AxesSpec,
+    ax_layout: &AxesLayout,
+    cam: &Camera3D,
+    theme: &Theme,
+    fonts: &FontPack,
+) -> Result<(), PdfError> {
+    let pb = ax_layout.plot_box;
+    let z_bounds = ax_layout.z_bounds.unwrap_or((-1.0, 1.0));
+
+    let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
+    fill_rect(surface, pb, bg);
+
+    let proj = |nx: f32, ny: f32, nz: f32| -> [f64; 3] {
+        cam.project_normalized(Vec3::new(nx, ny, nz), pb.x, pb.y, pb.width, pb.height)
+    };
+    let map_norm = |x: f64, y: f64, z: f64| -> Option<Vec3> {
+        let tx = scale_normalize(x, ax_layout.x_bounds.0, ax_layout.x_bounds.1, &ax.config.xscale);
+        let ty = scale_normalize(y, ax_layout.y_bounds.0, ax_layout.y_bounds.1, &ax.config.yscale);
+        let tz = scale_normalize(z, z_bounds.0, z_bounds.1, &ax.config.zscale);
+        if !tx.is_finite() || !ty.is_finite() || !tz.is_finite() {
+            return None;
+        }
+        let nx = if ax.config.invert_x { 1.0 - tx } else { tx } - 0.5;
+        let ny = if ax.config.invert_y { 1.0 - ty } else { ty } - 0.5;
+        let nz = tz - 0.5;
+        Some(Vec3::new(nx as f32, ny as f32, nz as f32))
+    };
+
+    // 1. Back panes and grid on the 3 cube faces facing away from the camera
+    let eye = cam.eye_position();
+    let faces: [([f32; 3], Vec3, [[f32; 3]; 4]); 6] = [
+        (
+            [-0.5, 0.0, 0.0],
+            Vec3::NEG_X,
+            [[-0.5, -0.5, -0.5], [-0.5, 0.5, -0.5], [-0.5, 0.5, 0.5], [-0.5, -0.5, 0.5]],
+        ),
+        (
+            [0.5, 0.0, 0.0],
+            Vec3::X,
+            [[0.5, -0.5, -0.5], [0.5, 0.5, -0.5], [0.5, 0.5, 0.5], [0.5, -0.5, 0.5]],
+        ),
+        (
+            [0.0, -0.5, 0.0],
+            Vec3::NEG_Y,
+            [[-0.5, -0.5, -0.5], [0.5, -0.5, -0.5], [0.5, -0.5, 0.5], [-0.5, -0.5, 0.5]],
+        ),
+        (
+            [0.0, 0.5, 0.0],
+            Vec3::Y,
+            [[-0.5, 0.5, -0.5], [0.5, 0.5, -0.5], [0.5, 0.5, 0.5], [-0.5, 0.5, 0.5]],
+        ),
+        (
+            [0.0, 0.0, -0.5],
+            Vec3::NEG_Z,
+            [[-0.5, -0.5, -0.5], [0.5, -0.5, -0.5], [0.5, 0.5, -0.5], [-0.5, 0.5, -0.5]],
+        ),
+        (
+            [0.0, 0.0, 0.5],
+            Vec3::Z,
+            [[-0.5, -0.5, 0.5], [0.5, -0.5, 0.5], [0.5, 0.5, 0.5], [-0.5, 0.5, 0.5]],
+        ),
+    ];
+
+    let pane_fill = Color::rgba(0.0, 0.0, 0.0, 0.03);
+    let grid_col = theme.grid_color.with_alpha(0.10);
+
+    let mut is_back = [false; 6];
+    for (fi, (center, normal, corners)) in faces.iter().enumerate() {
+        let to_eye = eye - Vec3::from_array(*center);
+        if normal.dot(to_eye) < 0.0 {
+            is_back[fi] = true;
+            let pts: [[f64; 2]; 4] = [
+                {
+                    let p = proj(corners[0][0], corners[0][1], corners[0][2]);
+                    [p[0], p[1]]
+                },
+                {
+                    let p = proj(corners[1][0], corners[1][1], corners[1][2]);
+                    [p[0], p[1]]
+                },
+                {
+                    let p = proj(corners[2][0], corners[2][1], corners[2][2]);
+                    [p[0], p[1]]
+                },
+                {
+                    let p = proj(corners[3][0], corners[3][1], corners[3][2]);
+                    [p[0], p[1]]
+                },
+            ];
+            fill_stroke_polygon(surface, &pts, Some(pane_fill), None);
+        }
+    }
+
+    if is_back[4] || is_back[5] {
+        let z_plane = if is_back[4] { -0.5 } else { 0.5 };
+        for t in &ax_layout.x_ticks.major {
+            if let Some(n) = map_norm(t.value, ax_layout.y_bounds.0, z_bounds.0) {
+                let a = proj(n.x, -0.5, z_plane);
+                let b = proj(n.x, 0.5, z_plane);
+                stroke_line(surface, a[0], a[1], b[0], b[1], grid_col, 0.5, &[], LineCap::Butt);
+            }
+        }
+        for t in &ax_layout.y_ticks.major {
+            if let Some(n) = map_norm(ax_layout.x_bounds.0, t.value, z_bounds.0) {
+                let a = proj(-0.5, n.y, z_plane);
+                let b = proj(0.5, n.y, z_plane);
+                stroke_line(surface, a[0], a[1], b[0], b[1], grid_col, 0.5, &[], LineCap::Butt);
+            }
+        }
+    }
+    if is_back[0] || is_back[1] {
+        let x_plane = if is_back[0] { -0.5 } else { 0.5 };
+        for t in &ax_layout.y_ticks.major {
+            if let Some(n) = map_norm(ax_layout.x_bounds.0, t.value, z_bounds.0) {
+                let a = proj(x_plane, n.y, -0.5);
+                let b = proj(x_plane, n.y, 0.5);
+                stroke_line(surface, a[0], a[1], b[0], b[1], grid_col, 0.5, &[], LineCap::Butt);
+            }
+        }
+        if let Some(ref zt) = ax_layout.z_ticks {
+            for t in &zt.major {
+                if let Some(n) = map_norm(ax_layout.x_bounds.0, ax_layout.y_bounds.0, t.value) {
+                    let a = proj(x_plane, -0.5, n.z);
+                    let b = proj(x_plane, 0.5, n.z);
+                    stroke_line(surface, a[0], a[1], b[0], b[1], grid_col, 0.5, &[], LineCap::Butt);
+                }
+            }
+        }
+    }
+    if is_back[2] || is_back[3] {
+        let y_plane = if is_back[2] { -0.5 } else { 0.5 };
+        for t in &ax_layout.x_ticks.major {
+            if let Some(n) = map_norm(t.value, ax_layout.y_bounds.0, z_bounds.0) {
+                let a = proj(n.x, y_plane, -0.5);
+                let b = proj(n.x, y_plane, 0.5);
+                stroke_line(surface, a[0], a[1], b[0], b[1], grid_col, 0.5, &[], LineCap::Butt);
+            }
+        }
+        if let Some(ref zt) = ax_layout.z_ticks {
+            for t in &zt.major {
+                if let Some(n) = map_norm(ax_layout.x_bounds.0, ax_layout.y_bounds.0, t.value) {
+                    let a = proj(-0.5, y_plane, n.z);
+                    let b = proj(0.5, y_plane, n.z);
+                    stroke_line(surface, a[0], a[1], b[0], b[1], grid_col, 0.5, &[], LineCap::Butt);
+                }
+            }
+        }
+    }
+
+    // 2. Wireframe bounding cube edges
+    let cube_verts = [
+        [-0.5_f32, -0.5, -0.5],
+        [0.5, -0.5, -0.5],
+        [0.5, 0.5, -0.5],
+        [-0.5, 0.5, -0.5],
+        [-0.5, -0.5, 0.5],
+        [0.5, -0.5, 0.5],
+        [0.5, 0.5, 0.5],
+        [-0.5, 0.5, 0.5],
+    ];
+    let proj_verts: Vec<[f64; 3]> = cube_verts.iter().map(|v| proj(v[0], v[1], v[2])).collect();
+    let cube_edges = [
+        (0, 1), (1, 2), (2, 3), (3, 0),
+        (4, 5), (5, 6), (6, 7), (7, 4),
+        (0, 4), (1, 5), (2, 6), (3, 7),
+    ];
+    for (i, j) in cube_edges {
+        stroke_line(
+            surface,
+            proj_verts[i][0],
+            proj_verts[i][1],
+            proj_verts[j][0],
+            proj_verts[j][1],
+            theme.axes_edgecolor.with_alpha(0.65),
+            theme.axes_linewidth,
+            &[],
+            LineCap::Round,
+        );
+    }
+
+    // 3. Collect 3D primitives and painter's sort back-to-front
+    let mut prims: Vec<Primitive3D> = Vec::new();
+    let light_dir = Vec3::new(0.4, 0.3, 0.85).normalize();
+
+    for series in &ax.series {
+        match series {
+            SeriesSpec::Surface3D {
+                x,
+                y,
+                z,
+                nrows,
+                ncols,
+                colormap,
+                vmin,
+                vmax,
+                wireframe,
+                alpha,
+                ..
+            } => {
+                if *nrows < 2 || *ncols < 2 || z.len() != *nrows * *ncols {
+                    continue;
+                }
+                let is_1d = x.len() == *ncols && y.len() == *nrows;
+                let is_2d = x.len() == *nrows * *ncols && y.len() == *nrows * *ncols;
+                if !is_1d && !is_2d {
+                    continue;
+                }
+                let cmap = resolve_colormap(colormap, &theme.cmap_sequential);
+                let (dmin, dmax) = finite_minmax(z);
+                let lo = vmin.unwrap_or(dmin);
+                let hi = vmax.unwrap_or(dmax);
+                let a_mul = alpha.clamp(0.0, 1.0);
+
+                let get_pt = |r: usize, c: usize| -> Option<(Vec3, [f64; 3], f64)> {
+                    let zv = z[r * *ncols + c];
+                    let (xv, yv) = if is_1d {
+                        (x[c], y[r])
+                    } else {
+                        let idx = r * *ncols + c;
+                        (x[idx], y[idx])
+                    };
+                    let n = map_norm(xv, yv, zv)?;
+                    let p = proj(n.x, n.y, n.z);
+                    Some((n, p, zv))
+                };
+
+                for r in 0..(*nrows - 1) {
+                    for c in 0..(*ncols - 1) {
+                        let (Some((n0, p0, z0)), Some((n1, p1, z1)), Some((n2, p2, z2)), Some((n3, p3, z3))) =
+                            (get_pt(r, c), get_pt(r, c + 1), get_pt(r + 1, c + 1), get_pt(r + 1, c))
+                        else {
+                            continue;
+                        };
+                        let z_avg = 0.25 * (z0 + z1 + z2 + z3);
+                        let base = cmap.sample(ax.config.color_norm.normalize(z_avg, lo, hi));
+                        let normal = (n2 - n0).cross(n3 - n1).normalize_or_zero();
+                        let shade = (0.84 + 0.16 * normal.dot(light_dir).abs()).clamp(0.0, 1.0);
+                        let shaded = Color::rgba(
+                            base.r * shade,
+                            base.g * shade,
+                            base.b * shade,
+                            base.a * a_mul,
+                        );
+                        let depth = 0.25 * (p0[2] + p1[2] + p2[2] + p3[2]);
+                        let stroke = if *wireframe {
+                            Some((theme.axes_edgecolor.with_alpha(0.45 * a_mul), 0.4))
+                        } else {
+                            Some((shaded, 0.2))
+                        };
+                        prims.push(Primitive3D::Quad {
+                            pts: [[p0[0], p0[1]], [p1[0], p1[1]], [p2[0], p2[1]], [p3[0], p3[1]]],
+                            fill: shaded,
+                            stroke,
+                            depth,
+                        });
+                    }
+                }
+            }
+
+            SeriesSpec::Scatter3D {
+                x,
+                y,
+                z,
+                sizes,
+                color,
+                c_values,
+                colormap,
+                vmin,
+                vmax,
+                alpha,
+                ..
+            } => {
+                let n = x.len().min(y.len()).min(z.len());
+                let cmap = c_values.as_ref().map(|_| {
+                    let name = colormap.as_deref().unwrap_or(&theme.cmap_sequential);
+                    resolve_colormap(name, &theme.cmap_sequential)
+                });
+                let (cmin, cmax) = if let Some(cv) = c_values {
+                    let (dmin, dmax) = finite_minmax(cv);
+                    (vmin.unwrap_or(dmin), vmax.unwrap_or(dmax))
+                } else {
+                    (0.0, 1.0)
+                };
+                let default_area = theme.marker_size * theme.marker_size;
+
+                for i in 0..n {
+                    let Some(norm_p) = map_norm(x[i], y[i], z[i]) else {
+                        continue;
+                    };
+                    let p = proj(norm_p.x, norm_p.y, norm_p.z);
+                    let area = if sizes.is_empty() {
+                        default_area
+                    } else if sizes.len() == 1 {
+                        sizes[0]
+                    } else {
+                        sizes.get(i).copied().unwrap_or(default_area)
+                    };
+                    if !area.is_finite() || area <= 0.0 {
+                        continue;
+                    }
+                    let r = 0.5 * area.sqrt();
+                    let fill = if let (Some(cv), Some(cm)) = (c_values, &cmap) {
+                        let val = cv.get(i).copied().unwrap_or(f64::NAN);
+                        if !val.is_finite() {
+                            continue;
+                        }
+                        let base = cm.sample(ax.config.color_norm.normalize(val, cmin, cmax));
+                        base.with_alpha(base.a * alpha)
+                    } else {
+                        color.with_alpha(color.a * alpha)
+                    };
+                    prims.push(Primitive3D::Circle {
+                        c: [p[0], p[1]],
+                        r,
+                        fill,
+                        stroke: Some((theme.axes_edgecolor.with_alpha(0.3 * alpha), 0.3)),
+                        depth: p[2],
+                    });
+                }
+            }
+
+            SeriesSpec::Line3D {
+                x,
+                y,
+                z,
+                color,
+                linewidth,
+                alpha,
+                ..
+            } => {
+                let n = x.len().min(y.len()).min(z.len());
+                let c = color.with_alpha(color.a * alpha);
+                let mut prev: Option<[f64; 3]> = None;
+                for i in 0..n {
+                    if let Some(norm_p) = map_norm(x[i], y[i], z[i]) {
+                        let cur = proj(norm_p.x, norm_p.y, norm_p.z);
+                        if let Some(p0) = prev {
+                            prims.push(Primitive3D::Segment {
+                                a: [p0[0], p0[1]],
+                                b: [cur[0], cur[1]],
+                                color: c,
+                                width: *linewidth,
+                                depth: 0.5 * (p0[2] + cur[2]),
+                            });
+                        }
+                        prev = Some(cur);
+                    } else {
+                        prev = None;
+                    }
+                }
+            }
+
+            SeriesSpec::Mesh3D {
+                vertices,
+                indices,
+                vertex_colors,
+                face_color,
+                alpha,
+                ..
+            } => {
+                let a_mul = alpha.clamp(0.0, 1.0);
+                for tri in indices {
+                    let (i0, i1, i2) = (tri[0] as usize, tri[1] as usize, tri[2] as usize);
+                    let (Some(v0), Some(v1), Some(v2)) =
+                        (vertices.get(i0), vertices.get(i1), vertices.get(i2))
+                    else {
+                        continue;
+                    };
+                    let (Some(n0), Some(n1), Some(n2)) = (
+                        map_norm(v0[0], v0[1], v0[2]),
+                        map_norm(v1[0], v1[1], v1[2]),
+                        map_norm(v2[0], v2[1], v2[2]),
+                    ) else {
+                        continue;
+                    };
+                    let p0 = proj(n0.x, n0.y, n0.z);
+                    let p1 = proj(n1.x, n1.y, n1.z);
+                    let p2 = proj(n2.x, n2.y, n2.z);
+                    let base = if let Some(vc) = vertex_colors {
+                        let c0 = vc[i0];
+                        let c1 = vc[i1];
+                        let c2 = vc[i2];
+                        Color::rgba(
+                            (c0.r + c1.r + c2.r) / 3.0,
+                            (c0.g + c1.g + c2.g) / 3.0,
+                            (c0.b + c1.b + c2.b) / 3.0,
+                            (c0.a + c1.a + c2.a) / 3.0,
+                        )
+                    } else {
+                        *face_color
+                    };
+                    let normal = (n1 - n0).cross(n2 - n0).normalize_or_zero();
+                    let shade = (0.82 + 0.18 * normal.dot(light_dir).abs()).clamp(0.0, 1.0);
+                    let shaded = Color::rgba(
+                        base.r * shade,
+                        base.g * shade,
+                        base.b * shade,
+                        base.a * a_mul,
+                    );
+                    prims.push(Primitive3D::Tri {
+                        pts: [[p0[0], p0[1]], [p1[0], p1[1]], [p2[0], p2[1]]],
+                        fill: shaded,
+                        stroke: Some((shaded, 0.2)),
+                        depth: (p0[2] + p1[2] + p2[2]) / 3.0,
+                    });
+                }
+            }
+
+            _ => {}
+        }
+    }
+
+    prims.sort_by(|a, b| b.depth().total_cmp(&a.depth()));
+
+    with_rect_clip(surface, pb, |surface| {
+        for prim in prims {
+            match prim {
+                Primitive3D::Quad { pts, fill, stroke, .. } => {
+                    fill_stroke_polygon(surface, &pts, Some(fill), stroke);
+                }
+                Primitive3D::Tri { pts, fill, stroke, .. } => {
+                    fill_stroke_polygon(surface, &pts, Some(fill), stroke);
+                }
+                Primitive3D::Segment { a, b, color, width, .. } => {
+                    stroke_line(surface, a[0], a[1], b[0], b[1], color, width, &[], LineCap::Round);
+                }
+                Primitive3D::Circle { c, r, fill, stroke, .. } => {
+                    draw_marker(surface, c[0], c[1], r, MarkerShape::Circle, fill, stroke);
+                }
+            }
+        }
+        Ok(())
+    })?;
+
+    render_3d_axis_labels(surface, ax, ax_layout, cam, theme, fonts);
+
+    if let Some(ref t) = ax_layout.title {
+        draw_positioned_text(surface, fonts, t);
+    }
+    if let Some(ref abc) = ax_layout.abc_label {
+        draw_positioned_text(surface, fonts, abc);
+    }
+
+    Ok(())
+}
+
+fn render_3d_axis_labels(
+    surface: &mut Surface<'_>,
+    ax: &AxesSpec,
+    ax_layout: &AxesLayout,
+    cam: &Camera3D,
+    theme: &Theme,
+    fonts: &FontPack,
+) {
+    let pb = ax_layout.plot_box;
+    let z_bounds = ax_layout.z_bounds.unwrap_or((-1.0, 1.0));
+    let center = cam.project_normalized(Vec3::ZERO, pb.x, pb.y, pb.width, pb.height);
+    let proj = |v: Vec3| cam.project_normalized(v, pb.x, pb.y, pb.width, pb.height);
+
+    let x_y = {
+        let p_neg = proj(Vec3::new(0.0, -0.5, -0.5));
+        let p_pos = proj(Vec3::new(0.0, 0.5, -0.5));
+        if p_neg[1] >= p_pos[1] { -0.5_f32 } else { 0.5_f32 }
+    };
+    let x_dir = {
+        let m = proj(Vec3::new(0.0, x_y, -0.5));
+        let dx = m[0] - center[0];
+        let dy = m[1] - center[1];
+        let len = (dx * dx + dy * dy).sqrt().max(1.0);
+        [dx / len, dy / len]
+    };
+    for t in &ax_layout.x_ticks.major {
+        let tx = scale_normalize(t.value, ax_layout.x_bounds.0, ax_layout.x_bounds.1, &ax.config.xscale);
+        if !tx.is_finite() {
+            continue;
+        }
+        let nx = (if ax.config.invert_x { 1.0 - tx } else { tx } - 0.5) as f32;
+        let p = proj(Vec3::new(nx, x_y, -0.5));
+        draw_text_anchored(
+            surface,
+            fonts,
+            &t.label,
+            p[0] + x_dir[0] * 8.0,
+            p[1] + x_dir[1] * 8.0,
+            theme.tick_label_size * 0.9,
+            FontWeight::Normal,
+            theme.tick_color,
+            TextAlign::Center,
+            0.0,
+        );
+    }
+    if let Some(ref lbl) = ax.config.xlabel {
+        let m = proj(Vec3::new(0.0, x_y, -0.5));
+        draw_text_anchored(
+            surface,
+            fonts,
+            lbl,
+            m[0] + x_dir[0] * 20.0,
+            m[1] + x_dir[1] * 20.0,
+            theme.label_size * 0.95,
+            FontWeight::Normal,
+            theme.label_color,
+            TextAlign::Center,
+            0.0,
+        );
+    }
+
+    let y_x = {
+        let p_neg = proj(Vec3::new(-0.5, 0.0, -0.5));
+        let p_pos = proj(Vec3::new(0.5, 0.0, -0.5));
+        if p_neg[1] >= p_pos[1] { -0.5_f32 } else { 0.5_f32 }
+    };
+    let y_dir = {
+        let m = proj(Vec3::new(y_x, 0.0, -0.5));
+        let dx = m[0] - center[0];
+        let dy = m[1] - center[1];
+        let len = (dx * dx + dy * dy).sqrt().max(1.0);
+        [dx / len, dy / len]
+    };
+    for t in &ax_layout.y_ticks.major {
+        let ty = scale_normalize(t.value, ax_layout.y_bounds.0, ax_layout.y_bounds.1, &ax.config.yscale);
+        if !ty.is_finite() {
+            continue;
+        }
+        let ny = (if ax.config.invert_y { 1.0 - ty } else { ty } - 0.5) as f32;
+        let p = proj(Vec3::new(y_x, ny, -0.5));
+        draw_text_anchored(
+            surface,
+            fonts,
+            &t.label,
+            p[0] + y_dir[0] * 8.0,
+            p[1] + y_dir[1] * 8.0,
+            theme.tick_label_size * 0.9,
+            FontWeight::Normal,
+            theme.tick_color,
+            TextAlign::Center,
+            0.0,
+        );
+    }
+    if let Some(ref lbl) = ax.config.ylabel {
+        let m = proj(Vec3::new(y_x, 0.0, -0.5));
+        draw_text_anchored(
+            surface,
+            fonts,
+            lbl,
+            m[0] + y_dir[0] * 20.0,
+            m[1] + y_dir[1] * 20.0,
+            theme.label_size * 0.95,
+            FontWeight::Normal,
+            theme.label_color,
+            TextAlign::Center,
+            0.0,
+        );
+    }
+
+    let z_corners = [[-0.5_f32, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
+    let z_corner = *z_corners
+        .iter()
+        .max_by(|a, b| {
+            let pa = proj(Vec3::new(a[0], a[1], 0.0))[0];
+            let pb_x = proj(Vec3::new(b[0], b[1], 0.0))[0];
+            pa.total_cmp(&pb_x)
+        })
+        .unwrap();
+    if let Some(ref zt) = ax_layout.z_ticks {
+        for t in &zt.major {
+            let tz = scale_normalize(t.value, z_bounds.0, z_bounds.1, &ax.config.zscale);
+            if !tz.is_finite() {
+                continue;
+            }
+            let nz = (tz - 0.5) as f32;
+            let p = proj(Vec3::new(z_corner[0], z_corner[1], nz));
+            draw_text_anchored(
+                surface,
+                fonts,
+                &t.label,
+                p[0] + 6.0,
+                p[1],
+                theme.tick_label_size * 0.9,
+                FontWeight::Normal,
+                theme.tick_color,
+                TextAlign::Left,
+                0.0,
+            );
+        }
+    }
+    if let Some(ref lbl) = ax.config.zlabel {
+        let m = proj(Vec3::new(z_corner[0], z_corner[1], 0.0));
+        draw_text_anchored(
+            surface,
+            fonts,
+            lbl,
+            m[0] + 24.0,
+            m[1],
+            theme.label_size * 0.95,
+            FontWeight::Normal,
+            theme.label_color,
+            TextAlign::Center,
+            -90.0,
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Colorbars & Legends
+// ---------------------------------------------------------------------------
+
+fn render_colorbar(
+    surface: &mut Surface<'_>,
+    cb: &ColorbarLayout,
+    theme: &Theme,
+    fonts: &FontPack,
+) {
+    let rect = cb.bar_rect;
+    if rect.width <= 0.0 || rect.height <= 0.0 {
+        return;
+    }
+    let cmap = resolve_colormap(&cb.colormap, &theme.cmap_sequential);
+    let is_log = matches!(cb.norm, ColorNorm::Log) && cb.vmin > 0.0 && cb.vmax > 0.0;
+    const SLICES: usize = 128;
+
+    let sample_at_pos = |pos_frac: f64| -> Color {
+        let val = if is_log {
+            cb.vmin * (cb.vmax / cb.vmin).powf(pos_frac)
+        } else {
+            cb.vmin + pos_frac * (cb.vmax - cb.vmin)
+        };
+        cmap.sample(cb.norm.normalize(val, cb.vmin, cb.vmax))
+    };
+
+    let _ = with_rect_clip(surface, rect, |surface| {
+        if cb.horizontal {
+            let sw = rect.width / SLICES as f64;
+            for i in 0..SLICES {
+                let p = (i as f64 + 0.5) / SLICES as f64;
+                let x = rect.x + i as f64 * sw;
+                fill_rect(
+                    surface,
+                    Rect::new(x, rect.y, sw + 0.35, rect.height),
+                    sample_at_pos(p),
+                );
+            }
+        } else {
+            let sh = rect.height / SLICES as f64;
+            for i in 0..SLICES {
+                // Top of vertical bar is vmax (p -> 1), bottom is vmin (p -> 0)
+                let p = 1.0 - (i as f64 + 0.5) / SLICES as f64;
+                let y = rect.y + i as f64 * sh;
+                fill_rect(
+                    surface,
+                    Rect::new(rect.x, y, rect.width, sh + 0.35),
+                    sample_at_pos(p),
+                );
+            }
+        }
+        Ok(())
+    });
+
+    if theme.colorbar_frameon {
+        fill_stroke_rect(
+            surface,
+            rect,
+            None,
+            Some((theme.axes_edgecolor, theme.axes_linewidth)),
+        );
+    }
+
+    let span = cb.vmax - cb.vmin;
+    let tick_len = theme.tick_major_size;
+    let pad = theme.tick_major_pad;
+
+    for tick in &cb.ticks.major {
+        if !tick.value.is_finite() || !span.is_finite() || span.abs() < 1e-30 {
+            continue;
+        }
+        let raw_frac = if is_log {
+            if tick.value <= 0.0 {
+                continue;
+            }
+            let lmin = cb.vmin.ln();
+            let lmax = cb.vmax.ln();
+            let lspan = lmax - lmin;
+            if lspan.abs() < 1e-30 {
+                0.5
+            } else {
+                (tick.value.ln() - lmin) / lspan
+            }
+        } else {
+            (tick.value - cb.vmin) / span
+        };
+        if !(-1e-6..=1.0 + 1e-6).contains(&raw_frac) {
+            continue;
+        }
+        let frac = raw_frac.clamp(0.0, 1.0);
+
+        match cb.side {
+            Side::Right => {
+                let ty = rect.bottom() - frac * rect.height;
+                stroke_line(
+                    surface,
+                    rect.right(),
+                    ty,
+                    rect.right() + tick_len,
+                    ty,
+                    theme.tick_color,
+                    theme.tick_major_width,
+                    &[],
+                    LineCap::Butt,
+                );
+                draw_text_anchored(
+                    surface,
+                    fonts,
+                    &tick.label,
+                    rect.right() + tick_len + pad,
+                    ty,
+                    theme.tick_label_size,
+                    FontWeight::Normal,
+                    theme.tick_color,
+                    TextAlign::Left,
+                    0.0,
+                );
+            }
+            Side::Left => {
+                let ty = rect.bottom() - frac * rect.height;
+                stroke_line(
+                    surface,
+                    rect.x - tick_len,
+                    ty,
+                    rect.x,
+                    ty,
+                    theme.tick_color,
+                    theme.tick_major_width,
+                    &[],
+                    LineCap::Butt,
+                );
+                draw_text_anchored(
+                    surface,
+                    fonts,
+                    &tick.label,
+                    rect.x - tick_len - pad,
+                    ty,
+                    theme.tick_label_size,
+                    FontWeight::Normal,
+                    theme.tick_color,
+                    TextAlign::Right,
+                    0.0,
+                );
+            }
+            Side::Bottom => {
+                let tx = rect.x + frac * rect.width;
+                stroke_line(
+                    surface,
+                    tx,
+                    rect.bottom(),
+                    tx,
+                    rect.bottom() + tick_len,
+                    theme.tick_color,
+                    theme.tick_major_width,
+                    &[],
+                    LineCap::Butt,
+                );
+                let th = theme.tick_label_size * 1.22;
+                draw_text_anchored(
+                    surface,
+                    fonts,
+                    &tick.label,
+                    tx,
+                    rect.bottom() + tick_len + pad + 0.5 * th,
+                    theme.tick_label_size,
+                    FontWeight::Normal,
+                    theme.tick_color,
+                    TextAlign::Center,
+                    0.0,
+                );
+            }
+            Side::Top => {
+                let tx = rect.x + frac * rect.width;
+                stroke_line(
+                    surface,
+                    tx,
+                    rect.y - tick_len,
+                    tx,
+                    rect.y,
+                    theme.tick_color,
+                    theme.tick_major_width,
+                    &[],
+                    LineCap::Butt,
+                );
+                let th = theme.tick_label_size * 1.22;
+                draw_text_anchored(
+                    surface,
+                    fonts,
+                    &tick.label,
+                    tx,
+                    rect.y - tick_len - pad - 0.5 * th,
+                    theme.tick_label_size,
+                    FontWeight::Normal,
+                    theme.tick_color,
+                    TextAlign::Center,
+                    0.0,
+                );
+            }
+        }
+    }
+
+    if let Some(ref lbl) = cb.label {
+        draw_positioned_text(surface, fonts, lbl);
+    }
+}
+
+fn render_legend(
+    surface: &mut Surface<'_>,
+    leg: &LegendLayout,
+    theme: &Theme,
+    fonts: &FontPack,
+) {
+    if leg.frameon {
+        let fill = leg.facecolor.with_alpha(leg.facecolor.a * leg.framealpha);
+        fill_stroke_rect(
+            surface,
+            leg.box_rect,
+            Some(fill),
+            Some((leg.edgecolor, theme.axes_linewidth)),
+        );
+    }
+
+    if let Some(ref title) = leg.title {
+        draw_positioned_text(surface, fonts, title);
+    }
+
+    for item in &leg.items {
+        let sr = item.swatch_rect;
+        let col = item.entry.color;
+        match item.entry.kind {
+            LegendSwatchKind::Line {
+                linewidth,
+                linestyle,
+                marker,
+            } => {
+                if linestyle != LineStyle::None && linewidth > 0.0 {
+                    let dash = linestyle.dash_array(linewidth);
+                    stroke_line(
+                        surface,
+                        sr.x,
+                        sr.center_y(),
+                        sr.right(),
+                        sr.center_y(),
+                        col,
+                        linewidth,
+                        &dash,
+                        LineCap::Butt,
+                    );
+                }
+                if marker != MarkerShape::None {
+                    let r = (0.38 * sr.height).min(3.0);
+                    draw_marker(surface, sr.center_x(), sr.center_y(), r, marker, col, None);
+                }
+            }
+            LegendSwatchKind::Marker { marker } => {
+                let shape = if marker == MarkerShape::None {
+                    MarkerShape::Circle
+                } else {
+                    marker
+                };
+                let r = (0.42 * sr.height).min(3.4);
+                draw_marker(surface, sr.center_x(), sr.center_y(), r, shape, col, None);
+            }
+            LegendSwatchKind::Patch => {
+                fill_stroke_rect(
+                    surface,
+                    sr,
+                    Some(col),
+                    Some((theme.patch_edgecolor, theme.patch_linewidth)),
+                );
+            }
+        }
+
+        draw_text_anchored(
+            surface,
+            fonts,
+            &item.entry.label,
+            item.label_x,
+            item.label_y,
+            leg.fontsize,
+            FontWeight::Normal,
+            theme.label_color,
+            TextAlign::Left,
+            0.0,
+        );
+    }
+}

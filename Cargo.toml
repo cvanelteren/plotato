@@ -1,0 +1,63 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/megaplot-style",
+    "crates/megaplot-geo",
+    "crates/megaplot-core",
+    "crates/megaplot-layout",
+    "crates/megaplot-export-svg",
+    "crates/megaplot-export-pdf",
+    "crates/megaplot-export-typst",
+    "crates/megaplot-render-wgpu",
+    "crates/megaplot-wasm",
+    "crates/megaplot-py",
+]
+default-members = [
+    "crates/megaplot-style",
+    "crates/megaplot-geo",
+    "crates/megaplot-core",
+    "crates/megaplot-layout",
+    "crates/megaplot-export-svg",
+    "crates/megaplot-export-pdf",
+    "crates/megaplot-export-typst",
+    "crates/megaplot-render-wgpu",
+    "crates/megaplot-wasm",
+]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+megaplot-style = { path = "crates/megaplot-style" }
+megaplot-geo = { path = "crates/megaplot-geo" }
+megaplot-core = { path = "crates/megaplot-core" }
+megaplot-layout = { path = "crates/megaplot-layout" }
+megaplot-export-svg = { path = "crates/megaplot-export-svg" }
+megaplot-export-pdf = { path = "crates/megaplot-export-pdf" }
+megaplot-export-typst = { path = "crates/megaplot-export-typst" }
+megaplot-render-wgpu = { path = "crates/megaplot-render-wgpu" }
+megaplot-wasm = { path = "crates/megaplot-wasm" }
+
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+base64 = "0.23"
+png = "0.18"
+krilla = "0.8"
+fontdb = "0.24"
+fontdue = "0.9"
+wgpu = "31"
+bytemuck = { version = "1.25", features = ["derive"] }
+glam = "0.34"
+pollster = "1.0"
+wasm-bindgen = "0.2"
+pyo3 = "0.30"
+numpy = "0.30"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

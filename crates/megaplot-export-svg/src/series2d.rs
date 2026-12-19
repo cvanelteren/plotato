@@ -1,0 +1,2181 @@
+use crate::SvgError;
+use crate::markers::push_marker;
+use crate::util::{
+    DataMapper2D, push_dash_attr, push_opacity_attr, push_text, resolve_vmin_vmax,
+};
+use base64::Engine as _;
+use megaplot_core::{
+    ColorNorm, Interpolation, SeriesSpec, StepMode, compute_box_stats, compute_contours,
+    compute_hexbin, compute_histogram, compute_streamlines, compute_violin_stats,
+};
+use megaplot_style::{Color, Colormap, FontWeight, LineStyle, MarkerShape, TextAlign, Theme};
+use std::fmt::Write as _;
+
+pub fn render_series_2d(
+    out: &mut String,
+    series: &SeriesSpec,
+    mapper: &DataMapper2D<'_>,
+    theme: &Theme,
+) -> Result<(), SvgError> {
+    match series {
+        SeriesSpec::Line {
+            x,
+            y,
+            color,
+            linewidth,
+            linestyle,
+            marker,
+            markersize,
+            alpha,
+            step,
+            ..
+        } => {
+            render_line(
+                out,
+                x,
+                y,
+                *color,
+                *linewidth,
+                *linestyle,
+                *marker,
+                *markersize,
+                *alpha,
+                *step,
+                mapper,
+            );
+        }
+        SeriesSpec::Scatter {
+            x,
+            y,
+            sizes,
+            color,
+            c_values,
+            colormap,
+            vmin,
+            vmax,
+            marker,
+            edgecolor,
+            edgewidth,
+            alpha,
+            ..
+        } => {
+            render_scatter(
+                out,
+                x,
+                y,
+                sizes,
+                *color,
+                c_values.as_deref(),
+                colormap.as_deref(),
+                *vmin,
+                *vmax,
+                *marker,
+                *edgecolor,
+                *edgewidth,
+                *alpha,
+                mapper,
+                theme,
+            )?;
+        }
+        SeriesSpec::Bar {
+            positions,
+            heights,
+            bottoms,
+            width,
+            horizontal,
+            color,
+            edgecolor,
+            edgewidth,
+            alpha,
+            ..
+        } => {
+            render_bar(
+                out,
+                positions,
+                heights,
+                bottoms.as_deref(),
+                *width,
+                *horizontal,
+                *color,
+                *edgecolor,
+                *edgewidth,
+                *alpha,
+                mapper,
+            );
+        }
+        SeriesSpec::Histogram {
+            values,
+            bins,
+            range,
+            density,
+            cumulative,
+            horizontal,
+            color,
+            edgecolor,
+            alpha,
+            ..
+        } => {
+            render_histogram(
+                out,
+                values,
+                *bins,
+                *range,
+                *density,
+                *cumulative,
+                *horizontal,
+                *color,
+                *edgecolor,
+                *alpha,
+                mapper,
+                theme,
+            );
+        }
+        SeriesSpec::BoxPlot {
+            groups,
+            positions,
+            width,
+            horizontal,
+            show_fliers,
+            show_means,
+            color,
+            edgecolor,
+            alpha,
+            ..
+        } => {
+            render_boxplot(
+                out,
+                groups,
+                positions,
+                *width,
+                *horizontal,
+                *show_fliers,
+                *show_means,
+                *color,
+                *edgecolor,
+                *alpha,
+                mapper,
+                theme,
+            );
+        }
+        SeriesSpec::ViolinPlot {
+            groups,
+            positions,
+            width,
+            horizontal,
+            show_box,
+            show_median,
+            color,
+            edgecolor,
+            alpha,
+            ..
+        } => {
+            render_violinplot(
+                out,
+                groups,
+                positions,
+                *width,
+                *horizontal,
+                *show_box,
+                *show_median,
+                *color,
+                *edgecolor,
+                *alpha,
+                mapper,
+                theme,
+            );
+        }
+        SeriesSpec::FillBetween {
+            x,
+            y1,
+            y2,
+            color,
+            alpha,
+            edgecolor,
+            edgewidth,
+            ..
+        } => {
+            render_fill_between(
+                out,
+                x,
+                y1,
+                y2,
+                *color,
+                *alpha,
+                *edgecolor,
+                *edgewidth,
+                mapper,
+            );
+        }
+        SeriesSpec::ErrorBar {
+            x,
+            y,
+            xerr,
+            yerr,
+            color,
+            linewidth,
+            capsize,
+            marker,
+            markersize,
+            alpha,
+            ..
+        } => {
+            render_errorbar(
+                out,
+                x,
+                y,
+                xerr.as_deref(),
+                yerr.as_deref(),
+                *color,
+                *linewidth,
+                *capsize,
+                *marker,
+                *markersize,
+                *alpha,
+                mapper,
+            );
+        }
+        SeriesSpec::Image {
+            data,
+            nrows,
+            ncols,
+            extent,
+            colormap,
+            vmin,
+            vmax,
+            origin_lower,
+            interpolation,
+            alpha,
+            ..
+        } => {
+            render_image(
+                out,
+                data,
+                *nrows,
+                *ncols,
+                *extent,
+                colormap,
+                *vmin,
+                *vmax,
+                *origin_lower,
+                *interpolation,
+                *alpha,
+                mapper,
+            )?;
+        }
+        SeriesSpec::QuadMesh {
+            x_edges,
+            y_edges,
+            z,
+            nrows,
+            ncols,
+            colormap,
+            vmin,
+            vmax,
+            alpha,
+            ..
+        } => {
+            render_quadmesh(
+                out,
+                x_edges,
+                y_edges,
+                z,
+                *nrows,
+                *ncols,
+                colormap,
+                *vmin,
+                *vmax,
+                *alpha,
+                mapper,
+            )?;
+        }
+        SeriesSpec::Contour {
+            x,
+            y,
+            z,
+            nrows,
+            ncols,
+            levels,
+            filled,
+            colormap,
+            vmin,
+            vmax,
+            linewidth,
+            alpha,
+            ..
+        } => {
+            render_contour(
+                out,
+                x,
+                y,
+                z,
+                *nrows,
+                *ncols,
+                levels,
+                *filled,
+                colormap,
+                *vmin,
+                *vmax,
+                *linewidth,
+                *alpha,
+                mapper,
+            )?;
+        }
+        SeriesSpec::Quiver {
+            x,
+            y,
+            u,
+            v,
+            color,
+            scale,
+            linewidth,
+            head_length,
+            head_width,
+            alpha,
+            ..
+        } => {
+            render_quiver(
+                out,
+                x,
+                y,
+                u,
+                v,
+                *color,
+                *scale,
+                *linewidth,
+                *head_length,
+                *head_width,
+                *alpha,
+                mapper,
+            );
+        }
+        SeriesSpec::HexBin {
+            x,
+            y,
+            gridsize,
+            colormap,
+            vmin,
+            vmax,
+            norm,
+            alpha,
+            ..
+        } => {
+            render_hexbin(
+                out,
+                x,
+                y,
+                *gridsize,
+                colormap,
+                *vmin,
+                *vmax,
+                norm,
+                *alpha,
+                mapper,
+            )?;
+        }
+        SeriesSpec::Stem {
+            x,
+            y,
+            baseline,
+            line_color,
+            marker_color,
+            linewidth,
+            markersize,
+            alpha,
+            ..
+        } => {
+            render_stem(
+                out,
+                x,
+                y,
+                *baseline,
+                *line_color,
+                *marker_color,
+                *linewidth,
+                *markersize,
+                *alpha,
+                mapper,
+            );
+        }
+        SeriesSpec::Pie {
+            values,
+            labels,
+            colors,
+            explode,
+            start_angle_deg,
+            show_pct,
+            alpha,
+            ..
+        } => {
+            render_pie(
+                out,
+                values,
+                labels,
+                colors,
+                explode,
+                *start_angle_deg,
+                *show_pct,
+                *alpha,
+                mapper,
+                theme,
+            );
+        }
+        SeriesSpec::StreamPlot {
+            x,
+            y,
+            u,
+            v,
+            nrows,
+            ncols,
+            density,
+            color,
+            colormap,
+            linewidth,
+            arrow_size,
+            alpha,
+            ..
+        } => {
+            render_streamplot(
+                out,
+                x,
+                y,
+                u,
+                v,
+                *nrows,
+                *ncols,
+                *density,
+                *color,
+                colormap.as_deref(),
+                *linewidth,
+                *arrow_size,
+                *alpha,
+                mapper,
+                theme,
+            )?;
+        }
+        SeriesSpec::Surface3D { .. }
+        | SeriesSpec::Scatter3D { .. }
+        | SeriesSpec::Line3D { .. }
+        | SeriesSpec::Mesh3D { .. } => {
+            // 3D series are handled by the 3D scene renderer when projection is ThreeD.
+        }
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_line(
+    out: &mut String,
+    x: &[f64],
+    y: &[f64],
+    color: Color,
+    linewidth: f64,
+    linestyle: LineStyle,
+    marker: MarkerShape,
+    markersize: f64,
+    alpha: f32,
+    step: StepMode,
+    mapper: &DataMapper2D<'_>,
+) {
+    let n = x.len().min(y.len());
+    if n == 0 {
+        return;
+    }
+    let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
+
+    if linestyle != LineStyle::None && linewidth > 0.0 && eff_alpha > 0.0 {
+        let mut path_d = String::new();
+        let mut prev_pt: Option<(f64, f64)> = None;
+        let mut seg_len = 0usize;
+        let mut seg_start_pt: Option<(f64, f64)> = None;
+
+        for i in 0..n {
+            if let Some((px, py)) = mapper.map_point(x[i], y[i]) {
+                if let Some((ax, ay)) = prev_pt {
+                    if seg_len == 1
+                        && let Some((sx, sy)) = seg_start_pt
+                    {
+                        let _ = write!(path_d, "M {sx:.2} {sy:.2}");
+                    }
+                    match step {
+                        StepMode::None => {
+                            let _ = write!(path_d, " L {px:.2} {py:.2}");
+                        }
+                        StepMode::Pre => {
+                            let _ = write!(path_d, " L {ax:.2} {py:.2} L {px:.2} {py:.2}");
+                        }
+                        StepMode::Post => {
+                            let _ = write!(path_d, " L {px:.2} {ay:.2} L {px:.2} {py:.2}");
+                        }
+                        StepMode::Mid => {
+                            let mx = 0.5 * (ax + px);
+                            let _ = write!(
+                                path_d,
+                                " L {mx:.2} {ay:.2} L {mx:.2} {py:.2} L {px:.2} {py:.2}"
+                            );
+                        }
+                    }
+                    seg_len += 1;
+                } else {
+                    if !path_d.is_empty() {
+                        path_d.push(' ');
+                    }
+                    seg_start_pt = Some((px, py));
+                    seg_len = 1;
+                }
+                prev_pt = Some((px, py));
+            } else {
+                prev_pt = None;
+                seg_start_pt = None;
+                seg_len = 0;
+            }
+        }
+
+        if !path_d.is_empty() {
+            let _ = write!(
+                out,
+                "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{linewidth:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
+                color.to_svg_rgb()
+            );
+            push_opacity_attr(out, "stroke-opacity", eff_alpha);
+            push_dash_attr(out, linestyle, linewidth);
+            out.push_str("/>\n");
+        }
+    }
+
+    if marker != MarkerShape::None && markersize > 0.0 {
+        for i in 0..n {
+            if let Some((px, py)) = mapper.map_point(x[i], y[i]) {
+                push_marker(out, marker, px, py, markersize, color, None, 0.0, alpha);
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_scatter(
+    out: &mut String,
+    x: &[f64],
+    y: &[f64],
+    sizes: &[f64],
+    color: Color,
+    c_values: Option<&[f64]>,
+    colormap: Option<&str>,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    marker: MarkerShape,
+    edgecolor: Option<Color>,
+    edgewidth: f64,
+    alpha: f32,
+    mapper: &DataMapper2D<'_>,
+    theme: &Theme,
+) -> Result<(), SvgError> {
+    if marker == MarkerShape::None {
+        return Ok(());
+    }
+    let n = x.len().min(y.len());
+    if n == 0 {
+        return Ok(());
+    }
+
+    let cmap_ctx = if let Some(cv) = c_values {
+        let cmap_name = colormap.unwrap_or(&theme.cmap_sequential);
+        let cmap = Colormap::by_name(cmap_name)?;
+        let (lo, hi) = resolve_vmin_vmax(cv, vmin, vmax);
+        Some((cv, cmap, lo, hi))
+    } else {
+        None
+    };
+
+    let default_area = theme.marker_size * theme.marker_size;
+    for i in 0..n {
+        let Some((px, py)) = mapper.map_point(x[i], y[i]) else {
+            continue;
+        };
+        let area = if sizes.is_empty() {
+            default_area
+        } else if sizes.len() == 1 {
+            sizes[0]
+        } else {
+            sizes.get(i).copied().unwrap_or(default_area)
+        };
+        if !area.is_finite() || area <= 0.0 {
+            continue;
+        }
+        let diam = area.sqrt();
+        let pt_color = if let Some((cv, ref cmap, lo, hi)) = cmap_ctx {
+            let v = cv.get(i).copied().unwrap_or(f64::NAN);
+            if !v.is_finite() {
+                continue;
+            }
+            cmap.sample(mapper.color_norm.normalize(v, lo, hi))
+        } else {
+            color
+        };
+        push_marker(
+            out, marker, px, py, diam, pt_color, edgecolor, edgewidth, alpha,
+        );
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_bar(
+    out: &mut String,
+    positions: &[f64],
+    heights: &[f64],
+    bottoms: Option<&[f64]>,
+    width: f64,
+    horizontal: bool,
+    color: Color,
+    edgecolor: Option<Color>,
+    edgewidth: f64,
+    alpha: f32,
+    mapper: &DataMapper2D<'_>,
+) {
+    let n = positions.len().min(heights.len());
+    let half_w = 0.5 * width.abs();
+    let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
+
+    for i in 0..n {
+        let pos = positions[i];
+        let h = heights[i];
+        let b = bottoms.and_then(|bs| bs.get(i).copied()).unwrap_or(0.0);
+        if !pos.is_finite() || !h.is_finite() || !b.is_finite() {
+            continue;
+        }
+
+        let rect = if !horizontal {
+            let x0 = mapper.map_x(pos - half_w);
+            let x1 = mapper.map_x(pos + half_w);
+            let y0 = map_val_with_log_base_fallback(b, mapper, false);
+            let y1 = mapper.map_y(b + h);
+            (x0, y0, x1, y1)
+        } else {
+            let x0 = map_val_with_log_base_fallback(b, mapper, true);
+            let x1 = mapper.map_x(b + h);
+            let y0 = mapper.map_y(pos - half_w);
+            let y1 = mapper.map_y(pos + half_w);
+            (x0, y0, x1, y1)
+        };
+
+        let (cx0, cy0, cx1, cy1) = rect;
+        if !cx0.is_finite() || !cy0.is_finite() || !cx1.is_finite() || !cy1.is_finite() {
+            continue;
+        }
+        let rx = cx0.min(cx1);
+        let ry = cy0.min(cy1);
+        let rw = (cx1 - cx0).abs();
+        let rh = (cy1 - cy0).abs();
+
+        emit_rect(
+            out, rx, ry, rw, rh, color, fill_alpha, edgecolor, edgewidth, alpha,
+        );
+    }
+}
+
+fn map_val_with_log_base_fallback(v: f64, mapper: &DataMapper2D<'_>, is_x: bool) -> f64 {
+    let mapped = if is_x {
+        mapper.map_x(v)
+    } else {
+        mapper.map_y(v)
+    };
+    if mapped.is_finite() {
+        return mapped;
+    }
+    if v == 0.0 {
+        if is_x {
+            if mapper.invert_x {
+                mapper.plot_box.right()
+            } else {
+                mapper.plot_box.x
+            }
+        } else if mapper.invert_y {
+            mapper.plot_box.y
+        } else {
+            mapper.plot_box.bottom()
+        }
+    } else {
+        f64::NAN
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_rect(
+    out: &mut String,
+    rx: f64,
+    ry: f64,
+    rw: f64,
+    rh: f64,
+    color: Color,
+    fill_alpha: f32,
+    edgecolor: Option<Color>,
+    edgewidth: f64,
+    alpha: f32,
+) {
+    let _ = write!(
+        out,
+        "<rect x=\"{rx:.2}\" y=\"{ry:.2}\" width=\"{rw:.2}\" height=\"{rh:.2}\""
+    );
+    if fill_alpha > 0.0 {
+        let _ = write!(out, " fill=\"{}\"", color.to_svg_rgb());
+        push_opacity_attr(out, "fill-opacity", fill_alpha);
+    } else {
+        out.push_str(" fill=\"none\"");
+    }
+    if let Some(ec) = edgecolor
+        && edgewidth > 0.0
+    {
+        let stroke_alpha = (ec.a * alpha).clamp(0.0, 1.0);
+        if stroke_alpha > 0.0 {
+            let _ = write!(
+                out,
+                " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
+                ec.to_svg_rgb()
+            );
+            push_opacity_attr(out, "stroke-opacity", stroke_alpha);
+        }
+    }
+    out.push_str("/>\n");
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_histogram(
+    out: &mut String,
+    values: &[f64],
+    bins: usize,
+    range: Option<(f64, f64)>,
+    density: bool,
+    cumulative: bool,
+    horizontal: bool,
+    color: Color,
+    edgecolor: Option<Color>,
+    alpha: f32,
+    mapper: &DataMapper2D<'_>,
+    theme: &Theme,
+) {
+    let hist = compute_histogram(values, bins, range, density, cumulative);
+    if hist.counts.is_empty() || hist.edges.len() != hist.counts.len() + 1 {
+        return;
+    }
+    let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
+    let edgewidth = theme.patch_linewidth;
+
+    for (i, &c) in hist.counts.iter().enumerate() {
+        let e0 = hist.edges[i];
+        let e1 = hist.edges[i + 1];
+        if !e0.is_finite() || !e1.is_finite() || !c.is_finite() {
+            continue;
+        }
+        let (cx0, cy0, cx1, cy1) = if !horizontal {
+            (
+                mapper.map_x(e0),
+                map_val_with_log_base_fallback(0.0, mapper, false),
+                mapper.map_x(e1),
+                mapper.map_y(c),
+            )
+        } else {
+            (
+                map_val_with_log_base_fallback(0.0, mapper, true),
+                mapper.map_y(e0),
+                mapper.map_x(c),
+                mapper.map_y(e1),
+            )
+        };
+        if !cx0.is_finite() || !cy0.is_finite() || !cx1.is_finite() || !cy1.is_finite() {
+            continue;
+        }
+        let rx = cx0.min(cx1);
+        let ry = cy0.min(cy1);
+        let rw = (cx1 - cx0).abs();
+        let rh = (cy1 - cy0).abs();
+        emit_rect(
+            out, rx, ry, rw, rh, color, fill_alpha, edgecolor, edgewidth, alpha,
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_boxplot(
+    out: &mut String,
+    groups: &[megaplot_core::BoxGroupData],
+    positions: &[f64],
+    width: f64,
+    horizontal: bool,
+    show_fliers: bool,
+    show_means: bool,
+    color: Color,
+    edgecolor: Color,
+    alpha: f32,
+    mapper: &DataMapper2D<'_>,
+    theme: &Theme,
+) {
+    let hw = 0.5 * width.abs();
+    let cw = 0.25 * width.abs();
+    let stroke_w = theme.patch_linewidth.max(0.8);
+    let median_w = (stroke_w * 1.8).max(1.3);
+    let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
+    let edge_alpha = (edgecolor.a * alpha).clamp(0.0, 1.0);
+
+    for (i, group) in groups.iter().enumerate() {
+        if !group.values.iter().any(|v| v.is_finite()) {
+            continue;
+        }
+        let pos = positions.get(i).copied().unwrap_or(i as f64);
+        if !pos.is_finite() {
+            continue;
+        }
+        let stats = compute_box_stats(&group.values);
+
+        let map_pv = |p: f64, v: f64| -> Option<(f64, f64)> {
+            if horizontal {
+                mapper.map_point(v, p)
+            } else {
+                mapper.map_point(p, v)
+            }
+        };
+
+        // Whiskers
+        if let (Some((x0, y0)), Some((x1, y1))) =
+            (map_pv(pos, stats.min_whisker), map_pv(pos, stats.q1))
+        {
+            push_simple_line(out, x0, y0, x1, y1, edgecolor, stroke_w, edge_alpha);
+        }
+        if let (Some((x0, y0)), Some((x1, y1))) =
+            (map_pv(pos, stats.q3), map_pv(pos, stats.max_whisker))
+        {
+            push_simple_line(out, x0, y0, x1, y1, edgecolor, stroke_w, edge_alpha);
+        }
+
+        // End caps
+        for &wval in &[stats.min_whisker, stats.max_whisker] {
+            if let (Some((x0, y0)), Some((x1, y1))) =
+                (map_pv(pos - cw, wval), map_pv(pos + cw, wval))
+            {
+                push_simple_line(out, x0, y0, x1, y1, edgecolor, stroke_w, edge_alpha);
+            }
+        }
+
+        // IQR Box
+        if let (Some((x0, y0)), Some((x1, y1))) =
+            (map_pv(pos - hw, stats.q1), map_pv(pos + hw, stats.q3))
+        {
+            let rx = x0.min(x1);
+            let ry = y0.min(y1);
+            let rw = (x1 - x0).abs();
+            let rh = (y1 - y0).abs();
+            emit_rect(
+                out,
+                rx,
+                ry,
+                rw,
+                rh,
+                color,
+                fill_alpha,
+                Some(edgecolor),
+                stroke_w,
+                alpha,
+            );
+        }
+
+        // Median line
+        if let (Some((x0, y0)), Some((x1, y1))) =
+            (map_pv(pos - hw, stats.median), map_pv(pos + hw, stats.median))
+        {
+            push_simple_line(out, x0, y0, x1, y1, edgecolor, median_w, edge_alpha);
+        }
+
+        // Mean diamond
+        if show_means && let Some((mx, my)) = map_pv(pos, stats.mean) {
+            push_marker(
+                out,
+                MarkerShape::Diamond,
+                mx,
+                my,
+                (theme.marker_size * 1.15).max(4.5),
+                Color::WHITE,
+                Some(edgecolor),
+                stroke_w,
+                alpha,
+            );
+        }
+
+        // Fliers
+        if show_fliers {
+            for &flier in &stats.fliers {
+                if let Some((fx, fy)) = map_pv(pos, flier) {
+                    push_marker(
+                        out,
+                        MarkerShape::Circle,
+                        fx,
+                        fy,
+                        3.5,
+                        Color::TRANSPARENT,
+                        Some(edgecolor),
+                        stroke_w,
+                        alpha,
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_violinplot(
+    out: &mut String,
+    groups: &[megaplot_core::ViolinGroupData],
+    positions: &[f64],
+    width: f64,
+    horizontal: bool,
+    show_box: bool,
+    show_median: bool,
+    color: Color,
+    edgecolor: Color,
+    alpha: f32,
+    mapper: &DataMapper2D<'_>,
+    theme: &Theme,
+) {
+    let hw = 0.5 * width.abs();
+    let stroke_w = theme.patch_linewidth.max(0.8);
+    let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
+    let edge_alpha = (edgecolor.a * alpha).clamp(0.0, 1.0);
+
+    for (i, group) in groups.iter().enumerate() {
+        if !group.values.iter().any(|v| v.is_finite()) {
+            continue;
+        }
+        let pos = positions.get(i).copied().unwrap_or(i as f64);
+        if !pos.is_finite() {
+            continue;
+        }
+        let stats = compute_violin_stats(&group.values, 64);
+        if stats.grid.is_empty() || stats.grid.len() != stats.density.len() {
+            continue;
+        }
+        let max_d = stats.density.iter().copied().fold(0.0_f64, f64::max);
+        if max_d <= 0.0 || !max_d.is_finite() {
+            continue;
+        }
+
+        let map_pv = |p: f64, v: f64| -> Option<(f64, f64)> {
+            if horizontal {
+                mapper.map_point(v, p)
+            } else {
+                mapper.map_point(p, v)
+            }
+        };
+
+        let mut pts = Vec::with_capacity(stats.grid.len() * 2);
+        for (&g, &d) in stats.grid.iter().zip(stats.density.iter()) {
+            let off = (d / max_d) * hw;
+            if let Some(pt) = map_pv(pos + off, g) {
+                pts.push(pt);
+            }
+        }
+        for (&g, &d) in stats.grid.iter().zip(stats.density.iter()).rev() {
+            let off = (d / max_d) * hw;
+            if let Some(pt) = map_pv(pos - off, g) {
+                pts.push(pt);
+            }
+        }
+
+        if pts.len() >= 3 {
+            out.push_str("<polygon points=\"");
+            for (idx, &(px, py)) in pts.iter().enumerate() {
+                if idx > 0 {
+                    out.push(' ');
+                }
+                let _ = write!(out, "{px:.2},{py:.2}");
+            }
+            out.push('"');
+            if fill_alpha > 0.0 {
+                let _ = write!(out, " fill=\"{}\"", color.to_svg_rgb());
+                push_opacity_attr(out, "fill-opacity", fill_alpha);
+            } else {
+                out.push_str(" fill=\"none\"");
+            }
+            if edge_alpha > 0.0 && stroke_w > 0.0 {
+                let _ = write!(
+                    out,
+                    " stroke=\"{}\" stroke-width=\"{stroke_w:.2}\"",
+                    edgecolor.to_svg_rgb()
+                );
+                push_opacity_attr(out, "stroke-opacity", edge_alpha);
+            }
+            out.push_str("/>\n");
+        }
+
+        let bs = &stats.box_stats;
+        if show_box {
+            if let (Some((x0, y0)), Some((x1, y1))) =
+                (map_pv(pos, bs.min_whisker), map_pv(pos, bs.max_whisker))
+            {
+                push_simple_line(out, x0, y0, x1, y1, edgecolor, stroke_w, edge_alpha);
+            }
+            let inner_hw = hw * 0.14;
+            if let (Some((x0, y0)), Some((x1, y1))) =
+                (map_pv(pos - inner_hw, bs.q1), map_pv(pos + inner_hw, bs.q3))
+            {
+                let (rx, ry, mut rw, mut rh) = (
+                    x0.min(x1),
+                    y0.min(y1),
+                    (x1 - x0).abs(),
+                    (y1 - y0).abs(),
+                );
+                // Ensure miniature IQR bar remains clearly visible even at narrow widths.
+                let min_bar_px = 2.6;
+                let (adj_rx, adj_ry) = if !horizontal && rw < min_bar_px {
+                    let cx = rx + 0.5 * rw;
+                    rw = min_bar_px;
+                    (cx - 0.5 * rw, ry)
+                } else if horizontal && rh < min_bar_px {
+                    let cy = ry + 0.5 * rh;
+                    rh = min_bar_px;
+                    (rx, cy - 0.5 * rh)
+                } else {
+                    (rx, ry)
+                };
+                emit_rect(
+                    out, adj_rx, adj_ry, rw, rh, edgecolor, edge_alpha, None, 0.0, alpha,
+                );
+            }
+        }
+
+        if show_median && let Some((mx, my)) = map_pv(pos, bs.median) {
+            push_marker(
+                out,
+                MarkerShape::Circle,
+                mx,
+                my,
+                3.6,
+                Color::WHITE,
+                Some(edgecolor),
+                stroke_w,
+                alpha,
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_fill_between(
+    out: &mut String,
+    x: &[f64],
+    y1: &[f64],
+    y2: &[f64],
+    color: Color,
+    alpha: f32,
+    edgecolor: Option<Color>,
+    edgewidth: f64,
+    mapper: &DataMapper2D<'_>,
+) {
+    let n = x.len().min(y1.len()).min(y2.len());
+    if n < 2 {
+        return;
+    }
+
+    let mut run_top: Vec<(f64, f64)> = Vec::new();
+    let mut run_bot: Vec<(f64, f64)> = Vec::new();
+
+    let flush_run = |out: &mut String, top: &mut Vec<(f64, f64)>, bot: &mut Vec<(f64, f64)>| {
+        if top.len() >= 2 {
+            let mut path_d = String::new();
+            let _ = write!(path_d, "M {:.2} {:.2}", top[0].0, top[0].1);
+            for &(px, py) in &top[1..] {
+                let _ = write!(path_d, " L {px:.2} {py:.2}");
+            }
+            for &(px, py) in bot.iter().rev() {
+                let _ = write!(path_d, " L {px:.2} {py:.2}");
+            }
+            path_d.push_str(" Z");
+
+            let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
+            let _ = write!(out, "<path d=\"{path_d}\"");
+            if fill_alpha > 0.0 {
+                let _ = write!(out, " fill=\"{}\"", color.to_svg_rgb());
+                push_opacity_attr(out, "fill-opacity", fill_alpha);
+            } else {
+                out.push_str(" fill=\"none\"");
+            }
+            if let Some(ec) = edgecolor
+                && edgewidth > 0.0
+            {
+                let stroke_alpha = (ec.a * alpha).clamp(0.0, 1.0);
+                let _ = write!(
+                    out,
+                    " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
+                    ec.to_svg_rgb()
+                );
+                push_opacity_attr(out, "stroke-opacity", stroke_alpha);
+            } else {
+                out.push_str(" stroke=\"none\"");
+            }
+            out.push_str("/>\n");
+        }
+        top.clear();
+        bot.clear();
+    };
+
+    for i in 0..n {
+        if let (Some(p1), Some(p2)) = (mapper.map_point(x[i], y1[i]), mapper.map_point(x[i], y2[i]))
+        {
+            run_top.push(p1);
+            run_bot.push(p2);
+        } else {
+            flush_run(out, &mut run_top, &mut run_bot);
+        }
+    }
+    flush_run(out, &mut run_top, &mut run_bot);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_errorbar(
+    out: &mut String,
+    x: &[f64],
+    y: &[f64],
+    xerr: Option<&[f64]>,
+    yerr: Option<&[f64]>,
+    color: Color,
+    linewidth: f64,
+    capsize: f64,
+    marker: MarkerShape,
+    markersize: f64,
+    alpha: f32,
+    mapper: &DataMapper2D<'_>,
+) {
+    let n = x.len().min(y.len());
+    if n == 0 {
+        return;
+    }
+    let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
+    let lw = linewidth.max(0.8);
+
+    // Connecting data line (split on NaN/Inf)
+    if linewidth > 0.0 && eff_alpha > 0.0 {
+        render_line(
+            out,
+            x,
+            y,
+            color,
+            linewidth,
+            LineStyle::Solid,
+            MarkerShape::None,
+            0.0,
+            alpha,
+            StepMode::None,
+            mapper,
+        );
+    }
+
+    // Error bars + perpendicular end caps
+    for i in 0..n {
+        let Some((px, py)) = mapper.map_point(x[i], y[i]) else {
+            continue;
+        };
+
+        if let Some(xe) = xerr
+            && let Some(&err) = xe.get(i)
+            && err.is_finite()
+            && err >= 0.0
+            && let (Some((x_lo, _)), Some((x_hi, _))) = (
+                mapper.map_point(x[i] - err, y[i]),
+                mapper.map_point(x[i] + err, y[i]),
+            )
+        {
+            push_simple_line(out, x_lo, py, x_hi, py, color, lw, eff_alpha);
+            if capsize > 0.0 {
+                push_simple_line(
+                    out,
+                    x_lo,
+                    py - capsize,
+                    x_lo,
+                    py + capsize,
+                    color,
+                    lw,
+                    eff_alpha,
+                );
+                push_simple_line(
+                    out,
+                    x_hi,
+                    py - capsize,
+                    x_hi,
+                    py + capsize,
+                    color,
+                    lw,
+                    eff_alpha,
+                );
+            }
+        }
+
+        if let Some(ye) = yerr
+            && let Some(&err) = ye.get(i)
+            && err.is_finite()
+            && err >= 0.0
+            && let (Some((_, y_lo)), Some((_, y_hi))) = (
+                mapper.map_point(x[i], y[i] - err),
+                mapper.map_point(x[i], y[i] + err),
+            )
+        {
+            push_simple_line(out, px, y_lo, px, y_hi, color, lw, eff_alpha);
+            if capsize > 0.0 {
+                push_simple_line(
+                    out,
+                    px - capsize,
+                    y_lo,
+                    px + capsize,
+                    y_lo,
+                    color,
+                    lw,
+                    eff_alpha,
+                );
+                push_simple_line(
+                    out,
+                    px - capsize,
+                    y_hi,
+                    px + capsize,
+                    y_hi,
+                    color,
+                    lw,
+                    eff_alpha,
+                );
+            }
+        }
+    }
+
+    if marker != MarkerShape::None && markersize > 0.0 {
+        for i in 0..n {
+            if let Some((px, py)) = mapper.map_point(x[i], y[i]) {
+                push_marker(out, marker, px, py, markersize, color, None, 0.0, alpha);
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_image(
+    out: &mut String,
+    data: &[f64],
+    nrows: usize,
+    ncols: usize,
+    extent: Option<[f64; 4]>,
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    origin_lower: bool,
+    interpolation: Interpolation,
+    alpha: f32,
+    mapper: &DataMapper2D<'_>,
+) -> Result<(), SvgError> {
+    if nrows == 0 || ncols == 0 || data.len() != nrows * ncols {
+        return Ok(());
+    }
+    let cmap = Colormap::by_name(colormap)?;
+    let (lo, hi) = resolve_vmin_vmax(data, vmin, vmax);
+    let [xmin, xmax, ymin, ymax] =
+        extent.unwrap_or([-0.5, ncols as f64 - 0.5, -0.5, nrows as f64 - 0.5]);
+
+    let Some((cx0, cy0)) = mapper.map_point(xmin, ymin) else {
+        return Ok(());
+    };
+    let Some((cx1, cy1)) = mapper.map_point(xmax, ymax) else {
+        return Ok(());
+    };
+
+    let rx = cx0.min(cx1);
+    let ry = cy0.min(cy1);
+    let rw = (cx1 - cx0).abs();
+    let rh = (cy1 - cy0).abs();
+    if rw <= 0.0 || rh <= 0.0 {
+        return Ok(());
+    }
+
+    let flip_x = cx0 > cx1;
+    let flip_y = origin_lower ^ (cy0 < cy1);
+    let eff_alpha = alpha.clamp(0.0, 1.0);
+
+    let mut rgba = Vec::with_capacity(nrows * ncols * 4);
+    for py_r in 0..nrows {
+        let src_r = if flip_y { nrows - 1 - py_r } else { py_r };
+        for px_c in 0..ncols {
+            let src_c = if flip_x { ncols - 1 - px_c } else { px_c };
+            let val = data[src_r * ncols + src_c];
+            if !val.is_finite() {
+                rgba.extend_from_slice(&[0, 0, 0, 0]);
+            } else {
+                let t = mapper.color_norm.normalize(val, lo, hi);
+                let mut px = cmap.sample(t).to_rgba8();
+                px[3] = ((px[3] as f32) * eff_alpha).round() as u8;
+                rgba.extend_from_slice(&px);
+            }
+        }
+    }
+
+    let mut png_bytes = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut png_bytes, ncols as u32, nrows as u32);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder
+            .write_header()
+            .map_err(|e| SvgError::Encoding(e.to_string()))?;
+        writer
+            .write_image_data(&rgba)
+            .map_err(|e| SvgError::Encoding(e.to_string()))?;
+    }
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
+
+    let _ = write!(
+        out,
+        "<image href=\"data:image/png;base64,{b64}\" x=\"{rx:.2}\" y=\"{ry:.2}\" width=\"{rw:.2}\" height=\"{rh:.2}\" preserveAspectRatio=\"none\""
+    );
+    if interpolation == Interpolation::Nearest {
+        out.push_str(" image-rendering=\"pixelated\"");
+    }
+    out.push_str("/>\n");
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_quadmesh(
+    out: &mut String,
+    x_edges: &[f64],
+    y_edges: &[f64],
+    z: &[f64],
+    nrows: usize,
+    ncols: usize,
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    alpha: f32,
+    mapper: &DataMapper2D<'_>,
+) -> Result<(), SvgError> {
+    if nrows == 0
+        || ncols == 0
+        || x_edges.len() != ncols + 1
+        || y_edges.len() != nrows + 1
+        || z.len() != nrows * ncols
+    {
+        return Ok(());
+    }
+    let cmap = Colormap::by_name(colormap)?;
+    let (lo, hi) = resolve_vmin_vmax(z, vmin, vmax);
+    let eff_alpha = alpha.clamp(0.0, 1.0);
+
+    out.push_str("<g shape-rendering=\"crispEdges\">\n");
+    for r in 0..nrows {
+        for c in 0..ncols {
+            let val = z[r * ncols + c];
+            if !val.is_finite() {
+                continue;
+            }
+            let Some((cx0, cy0)) = mapper.map_point(x_edges[c], y_edges[r]) else {
+                continue;
+            };
+            let Some((cx1, cy1)) = mapper.map_point(x_edges[c + 1], y_edges[r + 1]) else {
+                continue;
+            };
+            let rx = cx0.min(cx1);
+            let ry = cy0.min(cy1);
+            let rw = (cx1 - cx0).abs();
+            let rh = (cy1 - cy0).abs();
+            let col = cmap.sample(mapper.color_norm.normalize(val, lo, hi));
+            let fill_alpha = (col.a * eff_alpha).clamp(0.0, 1.0);
+            if fill_alpha > 0.0 {
+                emit_rect(out, rx, ry, rw, rh, col, fill_alpha, None, 0.0, eff_alpha);
+            }
+        }
+    }
+    out.push_str("</g>\n");
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_contour(
+    out: &mut String,
+    x: &[f64],
+    y: &[f64],
+    z: &[f64],
+    nrows: usize,
+    ncols: usize,
+    levels: &[f64],
+    filled: bool,
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    linewidth: f64,
+    alpha: f32,
+    mapper: &DataMapper2D<'_>,
+) -> Result<(), SvgError> {
+    if nrows < 2 || ncols < 2 || z.len() != nrows * ncols {
+        return Ok(());
+    }
+    let is_1d = x.len() == ncols && y.len() == nrows;
+    let is_2d = x.len() == nrows * ncols && y.len() == nrows * ncols;
+    if !is_1d && !is_2d {
+        return Ok(());
+    }
+
+    let cmap = Colormap::by_name(colormap)?;
+    let (zmin, zmax) = resolve_vmin_vmax(z, None, None);
+
+    let mut resolved_levels: Vec<f64> = levels.iter().copied().filter(|v| v.is_finite()).collect();
+    resolved_levels.sort_by(|a, b| a.total_cmp(b));
+    resolved_levels.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
+
+    if resolved_levels.is_empty() || (filled && resolved_levels.len() < 2) {
+        let n_auto = 8usize;
+        let span = if (zmax - zmin).abs() < 1e-15 {
+            1.0
+        } else {
+            zmax - zmin
+        };
+        resolved_levels = (0..=n_auto)
+            .map(|i| zmin + span * (i as f64 / n_auto as f64))
+            .collect();
+    }
+
+    let default_vmin = resolved_levels.first().copied().unwrap_or(zmin);
+    let default_vmax = resolved_levels.last().copied().unwrap_or(zmax);
+    let lo = vmin.filter(|v| v.is_finite()).unwrap_or(default_vmin);
+    let hi = vmax.filter(|v| v.is_finite()).unwrap_or(default_vmax);
+
+    if filled {
+        let n_bands = resolved_levels.len().saturating_sub(1);
+        if n_bands == 0 {
+            return Ok(());
+        }
+        let mut band_paths = vec![String::new(); n_bands];
+
+        let get_pt = |r: usize, c: usize| -> ([f64; 2], f64) {
+            let v = z[r * ncols + c];
+            if is_1d {
+                ([x[c], y[r]], v)
+            } else {
+                let idx = r * ncols + c;
+                ([x[idx], y[idx]], v)
+            }
+        };
+
+        for r in 0..(nrows - 1) {
+            for c in 0..(ncols - 1) {
+                let (p0, v0) = get_pt(r, c);
+                let (p1, v1) = get_pt(r, c + 1);
+                let (p2, v2) = get_pt(r + 1, c + 1);
+                let (p3, v3) = get_pt(r + 1, c);
+                if !v0.is_finite()
+                    || !v1.is_finite()
+                    || !v2.is_finite()
+                    || !v3.is_finite()
+                    || !p0[0].is_finite()
+                    || !p0[1].is_finite()
+                    || !p1[0].is_finite()
+                    || !p1[1].is_finite()
+                    || !p2[0].is_finite()
+                    || !p2[1].is_finite()
+                    || !p3[0].is_finite()
+                    || !p3[1].is_finite()
+                {
+                    continue;
+                }
+
+                let tris = [
+                    [(p0, v0), (p1, v1), (p2, v2)],
+                    [(p0, v0), (p2, v2), (p3, v3)],
+                ];
+                for tri in &tris {
+                    let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
+                    let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
+                    for b in 0..n_bands {
+                        let blo = resolved_levels[b];
+                        let bhi = resolved_levels[b + 1];
+                        if tmax < blo || tmin > bhi {
+                            continue;
+                        }
+                        let poly = clip_tri_to_band(tri, blo, bhi);
+                        if poly.len() < 3 {
+                            continue;
+                        }
+                        let mut mapped = Vec::with_capacity(poly.len());
+                        let mut all_ok = true;
+                        for &(px, py) in &poly {
+                            if let Some(mp) = mapper.map_point(px, py) {
+                                mapped.push(mp);
+                            } else {
+                                all_ok = false;
+                                break;
+                            }
+                        }
+                        if !all_ok || mapped.len() < 3 {
+                            continue;
+                        }
+                        let path = &mut band_paths[b];
+                        if !path.is_empty() {
+                            path.push(' ');
+                        }
+                        let _ = write!(path, "M {:.2} {:.2}", mapped[0].0, mapped[0].1);
+                        for &(mx, my) in &mapped[1..] {
+                            let _ = write!(path, " L {mx:.2} {my:.2}");
+                        }
+                        path.push_str(" Z");
+                    }
+                }
+            }
+        }
+
+        for (b, path_d) in band_paths.into_iter().enumerate() {
+            if path_d.is_empty() {
+                continue;
+            }
+            let mid = 0.5 * (resolved_levels[b] + resolved_levels[b + 1]);
+            let col = cmap.sample(mapper.color_norm.normalize(mid, lo, hi));
+            let fill_alpha = (col.a * alpha).clamp(0.0, 1.0);
+            if fill_alpha <= 0.0 {
+                continue;
+            }
+            let _ = write!(
+                out,
+                "<path d=\"{path_d}\" fill=\"{}\" stroke=\"none\" shape-rendering=\"crispEdges\"",
+                col.to_svg_rgb()
+            );
+            push_opacity_attr(out, "fill-opacity", fill_alpha);
+            out.push_str("/>\n");
+        }
+    } else {
+        let contour_levels = compute_contours(x, y, z, nrows, ncols, &resolved_levels);
+        let lw = linewidth.max(0.5);
+        for cl in contour_levels {
+            let col = cmap.sample(mapper.color_norm.normalize(cl.level, lo, hi));
+            let stroke_alpha = (col.a * alpha).clamp(0.0, 1.0);
+            if stroke_alpha <= 0.0 {
+                continue;
+            }
+            let mut path_d = String::new();
+            for poly in &cl.polylines {
+                let mut started = false;
+                for &[px, py] in poly {
+                    if let Some((mx, my)) = mapper.map_point(px, py) {
+                        if !started {
+                            if !path_d.is_empty() {
+                                path_d.push(' ');
+                            }
+                            let _ = write!(path_d, "M {mx:.2} {my:.2}");
+                            started = true;
+                        } else {
+                            let _ = write!(path_d, " L {mx:.2} {my:.2}");
+                        }
+                    } else {
+                        started = false;
+                    }
+                }
+            }
+            if !path_d.is_empty() {
+                let _ = write!(
+                    out,
+                    "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{lw:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
+                    col.to_svg_rgb()
+                );
+                push_opacity_attr(out, "stroke-opacity", stroke_alpha);
+                out.push_str("/>\n");
+            }
+        }
+    }
+
+    Ok(())
+}
+
+/// Clip a triangle of `(point, value)` pairs to the scalar interval `[blo, bhi]`.
+fn clip_tri_to_band(tri: &[([f64; 2], f64); 3], blo: f64, bhi: f64) -> Vec<(f64, f64)> {
+    let mut poly: Vec<([f64; 2], f64)> = tri.to_vec();
+    poly = clip_poly_halfplane(&poly, blo, true);
+    if poly.len() < 3 {
+        return Vec::new();
+    }
+    poly = clip_poly_halfplane(&poly, bhi, false);
+    if poly.len() < 3 {
+        return Vec::new();
+    }
+    poly.into_iter().map(|(p, _)| (p[0], p[1])).collect()
+}
+
+fn clip_poly_halfplane(
+    poly: &[([f64; 2], f64)],
+    thresh: f64,
+    keep_ge: bool,
+) -> Vec<([f64; 2], f64)> {
+    let inside = |v: f64| if keep_ge { v >= thresh } else { v <= thresh };
+    let intersect = |a: ([f64; 2], f64), b: ([f64; 2], f64)| -> ([f64; 2], f64) {
+        let dv = b.1 - a.1;
+        let t = if dv.abs() < 1e-18 {
+            0.5
+        } else {
+            ((thresh - a.1) / dv).clamp(0.0, 1.0)
+        };
+        (
+            [
+                a.0[0] + t * (b.0[0] - a.0[0]),
+                a.0[1] + t * (b.0[1] - a.0[1]),
+            ],
+            thresh,
+        )
+    };
+
+    let mut out = Vec::with_capacity(poly.len() + 2);
+    if poly.is_empty() {
+        return out;
+    }
+    let mut prev = poly[poly.len() - 1];
+    let mut prev_in = inside(prev.1);
+    for &curr in poly {
+        let curr_in = inside(curr.1);
+        if curr_in {
+            if !prev_in {
+                out.push(intersect(prev, curr));
+            }
+            out.push(curr);
+        } else if prev_in {
+            out.push(intersect(prev, curr));
+        }
+        prev = curr;
+        prev_in = curr_in;
+    }
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_quiver(
+    out: &mut String,
+    x: &[f64],
+    y: &[f64],
+    u: &[f64],
+    v: &[f64],
+    color: Color,
+    scale: Option<f64>,
+    linewidth: f64,
+    head_length: f64,
+    head_width: f64,
+    alpha: f32,
+    mapper: &DataMapper2D<'_>,
+) {
+    let n = x.len().min(y.len()).min(u.len()).min(v.len());
+    if n == 0 {
+        return;
+    }
+    let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
+    if eff_alpha <= 0.0 {
+        return;
+    }
+
+    let mut max_mag = 0.0_f64;
+    for i in 0..n {
+        if u[i].is_finite() && v[i].is_finite() {
+            let m = u[i].hypot(v[i]);
+            if m > max_mag {
+                max_mag = m;
+            }
+        }
+    }
+    if max_mag <= 0.0 {
+        return;
+    }
+
+    let target_max_pt =
+        (mapper.plot_box.width.min(mapper.plot_box.height) / ((n as f64).sqrt().max(2.0) * 1.4))
+            .clamp(10.0, 26.0);
+    let sx_dir = if mapper.invert_x { -1.0 } else { 1.0 };
+    let sy_dir = if mapper.invert_y { 1.0 } else { -1.0 };
+    let lw = linewidth.max(0.6);
+
+    for i in 0..n {
+        if !u[i].is_finite() || !v[i].is_finite() {
+            continue;
+        }
+        let Some((px, py)) = mapper.map_point(x[i], y[i]) else {
+            continue;
+        };
+        let (tx, ty) = if let Some(s) = scale.filter(|s| s.is_finite() && *s > 0.0) {
+            if let Some((ex, ey)) = mapper.map_point(x[i] + u[i] * s, y[i] + v[i] * s) {
+                (ex, ey)
+            } else {
+                continue;
+            }
+        } else {
+            let factor = target_max_pt / max_mag;
+            (px + u[i] * factor * sx_dir, py + v[i] * factor * sy_dir)
+        };
+
+        let dx = tx - px;
+        let dy = ty - py;
+        let len = dx.hypot(dy);
+        if len < 1e-3 || !len.is_finite() {
+            continue;
+        }
+        let ux = dx / len;
+        let uy = dy / len;
+        let perp_x = -uy;
+        let perp_y = ux;
+
+        let hl = head_length.max(1.5).min(len * 0.65);
+        let hw = 0.5 * head_width.max(1.0);
+        let sx_end = tx - ux * hl;
+        let sy_end = ty - uy * hl;
+
+        push_simple_line(out, px, py, sx_end, sy_end, color, lw, eff_alpha);
+
+        let bx1 = sx_end + perp_x * hw;
+        let by1 = sy_end + perp_y * hw;
+        let bx2 = sx_end - perp_x * hw;
+        let by2 = sy_end - perp_y * hw;
+        let _ = write!(
+            out,
+            "<polygon points=\"{tx:.2},{ty:.2} {bx1:.2},{by1:.2} {bx2:.2},{by2:.2}\" fill=\"{}\"",
+            color.to_svg_rgb()
+        );
+        push_opacity_attr(out, "fill-opacity", eff_alpha);
+        out.push_str("/>\n");
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_hexbin(
+    out: &mut String,
+    x: &[f64],
+    y: &[f64],
+    gridsize: usize,
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    norm: &ColorNorm,
+    alpha: f32,
+    mapper: &DataMapper2D<'_>,
+) -> Result<(), SvgError> {
+    let cells = compute_hexbin(x, y, gridsize);
+    if cells.is_empty() {
+        return Ok(());
+    }
+    let cmap = Colormap::by_name(colormap)?;
+    let counts: Vec<f64> = cells.iter().map(|c| c.count as f64).collect();
+    let (lo, hi) = resolve_vmin_vmax(&counts, vmin, vmax);
+    let eff_alpha = alpha.clamp(0.0, 1.0);
+
+    out.push_str("<g shape-rendering=\"crispEdges\">\n");
+    for cell in &cells {
+        let t = norm.normalize(cell.count as f64, lo, hi);
+        let col = cmap.sample(t);
+        let fill_alpha = (col.a * eff_alpha).clamp(0.0, 1.0);
+        if fill_alpha <= 0.0 {
+            continue;
+        }
+        let mut pts = [(0.0, 0.0); 6];
+        let mut ok = true;
+        for (idx, &[vx, vy]) in cell.vertices.iter().enumerate() {
+            if let Some(mp) = mapper.map_point(vx, vy) {
+                pts[idx] = mp;
+            } else {
+                ok = false;
+                break;
+            }
+        }
+        if !ok {
+            continue;
+        }
+        let rgb = col.to_svg_rgb();
+        let _ = write!(
+            out,
+            "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{rgb}\"",
+            pts[0].0, pts[0].1, pts[1].0, pts[1].1, pts[2].0, pts[2].1,
+            pts[3].0, pts[3].1, pts[4].0, pts[4].1, pts[5].0, pts[5].1,
+        );
+        push_opacity_attr(out, "fill-opacity", fill_alpha);
+        let _ = write!(out, " stroke=\"{rgb}\" stroke-width=\"0.35\"");
+        push_opacity_attr(out, "stroke-opacity", fill_alpha);
+        out.push_str("/>\n");
+    }
+    out.push_str("</g>\n");
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_stem(
+    out: &mut String,
+    x: &[f64],
+    y: &[f64],
+    baseline: f64,
+    line_color: Color,
+    marker_color: Color,
+    linewidth: f64,
+    markersize: f64,
+    alpha: f32,
+    mapper: &DataMapper2D<'_>,
+) {
+    let n = x.len().min(y.len());
+    if n == 0 {
+        return;
+    }
+    let lw = linewidth.max(0.5);
+    let line_alpha = (line_color.a * alpha).clamp(0.0, 1.0);
+
+    // Horizontal baseline across the stem data x-span
+    let mut min_x = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    for i in 0..n {
+        if x[i].is_finite() && y[i].is_finite() {
+            min_x = min_x.min(x[i]);
+            max_x = max_x.max(x[i]);
+        }
+    }
+    if min_x.is_finite()
+        && max_x.is_finite()
+        && baseline.is_finite()
+        && let (Some((bx0, by0)), Some((bx1, _))) = (
+            mapper.map_point(min_x, baseline),
+            mapper.map_point(max_x, baseline),
+        )
+    {
+        let (x_start, x_end) = if (bx1 - bx0).abs() < 1.0 {
+            (mapper.plot_box.x, mapper.plot_box.right())
+        } else {
+            (bx0, bx1)
+        };
+        push_simple_line(
+            out,
+            x_start,
+            by0,
+            x_end,
+            by0,
+            line_color,
+            (lw * 0.85).max(0.5),
+            (line_alpha * 0.75).clamp(0.0, 1.0),
+        );
+    }
+
+    // Stems & head markers
+    for i in 0..n {
+        let Some((px, py)) = mapper.map_point(x[i], y[i]) else {
+            continue;
+        };
+        let Some((bx, by)) = mapper.map_point(x[i], baseline) else {
+            continue;
+        };
+        push_simple_line(out, bx, by, px, py, line_color, lw, line_alpha);
+        if markersize > 0.0 {
+            push_marker(
+                out,
+                MarkerShape::Circle,
+                px,
+                py,
+                markersize,
+                marker_color,
+                None,
+                0.0,
+                alpha,
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_pie(
+    out: &mut String,
+    values: &[f64],
+    labels: &[String],
+    colors: &[Color],
+    explode: &[f64],
+    start_angle_deg: f64,
+    show_pct: bool,
+    alpha: f32,
+    mapper: &DataMapper2D<'_>,
+    theme: &Theme,
+) {
+    let total: f64 = values
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .sum();
+    if total <= 0.0 || !total.is_finite() {
+        return;
+    }
+
+    let pb = mapper.plot_box;
+    let cx = pb.center_x();
+    let cy = pb.center_y();
+    let min_dim = pb.width.min(pb.height);
+    if min_dim <= 2.0 {
+        return;
+    }
+
+    let has_labels = labels.iter().any(|l| !l.trim().is_empty());
+    let max_explode = explode
+        .iter()
+        .copied()
+        .filter(|e| e.is_finite() && *e > 0.0)
+        .fold(0.0_f64, f64::max);
+    let base_r = (if has_labels {
+        min_dim * 0.34
+    } else {
+        min_dim * 0.42
+    }) / (1.0 + max_explode * 0.5).max(1.0);
+
+    let sep_col = theme.axes_facecolor;
+    let mut cur_deg = if start_angle_deg.is_finite() {
+        start_angle_deg
+    } else {
+        0.0
+    };
+
+    for (i, &val) in values.iter().enumerate() {
+        if !val.is_finite() || val <= 0.0 {
+            continue;
+        }
+        let frac = val / total;
+        let sweep_deg = frac * 360.0;
+        let a0 = cur_deg.to_radians();
+        let a1 = (cur_deg + sweep_deg).to_radians();
+        let amid = (cur_deg + 0.5 * sweep_deg).to_radians();
+        let exp_dist = explode
+            .get(i)
+            .copied()
+            .filter(|e| e.is_finite() && *e > 0.0)
+            .unwrap_or(0.0)
+            * base_r;
+        let wcx = cx + exp_dist * amid.cos();
+        let wcy = cy - exp_dist * amid.sin();
+
+        let col = colors
+            .get(i)
+            .copied()
+            .unwrap_or_else(|| theme.cycle.color_at(i));
+        let fill_alpha = (col.a * alpha).clamp(0.0, 1.0);
+
+        if sweep_deg >= 359.999 {
+            let _ = write!(
+                out,
+                "<circle cx=\"{wcx:.2}\" cy=\"{wcy:.2}\" r=\"{base_r:.2}\" fill=\"{}\"",
+                col.to_svg_rgb()
+            );
+            push_opacity_attr(out, "fill-opacity", fill_alpha);
+            let _ = write!(
+                out,
+                " stroke=\"{}\" stroke-width=\"0.80\"/>\n",
+                sep_col.to_svg_rgb()
+            );
+        } else {
+            let x0 = wcx + base_r * a0.cos();
+            let y0 = wcy - base_r * a0.sin();
+            let x1 = wcx + base_r * a1.cos();
+            let y1 = wcy - base_r * a1.sin();
+            let large_arc = if sweep_deg > 180.0 { 1 } else { 0 };
+            let _ = write!(
+                out,
+                "<path d=\"M {wcx:.2} {wcy:.2} L {x0:.2} {y0:.2} A {base_r:.2} {base_r:.2} 0 {large_arc} 0 {x1:.2} {y1:.2} Z\" fill=\"{}\"",
+                col.to_svg_rgb()
+            );
+            push_opacity_attr(out, "fill-opacity", fill_alpha);
+            let _ = write!(
+                out,
+                " stroke=\"{}\" stroke-width=\"0.80\" stroke-linejoin=\"round\"/>\n",
+                sep_col.to_svg_rgb()
+            );
+        }
+
+        if show_pct && frac >= 0.02 {
+            let pct_str = format!("{:.1}%", frac * 100.0);
+            let px = wcx + 0.62 * base_r * amid.cos();
+            let py = wcy - 0.62 * base_r * amid.sin();
+            push_text(
+                out,
+                &pct_str,
+                px,
+                py,
+                theme.tick_label_size,
+                FontWeight::Medium,
+                col.contrasting_text_color(),
+                TextAlign::Center,
+                0.0,
+            );
+        }
+
+        if let Some(lbl) = labels.get(i).map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            let lx = wcx + 1.14 * base_r * amid.cos();
+            let ly = wcy - 1.14 * base_r * amid.sin();
+            let cos_m = amid.cos();
+            let align = if cos_m > 0.2 {
+                TextAlign::Left
+            } else if cos_m < -0.2 {
+                TextAlign::Right
+            } else {
+                TextAlign::Center
+            };
+            push_text(
+                out,
+                lbl,
+                lx,
+                ly,
+                theme.tick_label_size,
+                FontWeight::Normal,
+                theme.label_color,
+                align,
+                0.0,
+            );
+        }
+
+        cur_deg += sweep_deg;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_streamplot(
+    out: &mut String,
+    x: &[f64],
+    y: &[f64],
+    u: &[f64],
+    v: &[f64],
+    nrows: usize,
+    ncols: usize,
+    density: f64,
+    color: Option<Color>,
+    colormap: Option<&str>,
+    linewidth: f64,
+    arrow_size: f64,
+    alpha: f32,
+    mapper: &DataMapper2D<'_>,
+    theme: &Theme,
+) -> Result<(), SvgError> {
+    let streams = compute_streamlines(x, y, u, v, nrows, ncols, density);
+    if streams.is_empty() {
+        return Ok(());
+    }
+    let cmap = match colormap {
+        Some(name) => Some(Colormap::by_name(name)?),
+        None => None,
+    };
+    let (smin, smax) = if cmap.is_some() {
+        let mut lo = f64::INFINITY;
+        let mut hi = f64::NEG_INFINITY;
+        for st in &streams {
+            for &sp in &st.speeds {
+                if sp.is_finite() {
+                    lo = lo.min(sp);
+                    hi = hi.max(sp);
+                }
+            }
+        }
+        if !lo.is_finite() || !hi.is_finite() {
+            (0.0, 1.0)
+        } else {
+            (lo, hi)
+        }
+    } else {
+        (0.0, 1.0)
+    };
+
+    let base_col = color.unwrap_or_else(|| theme.cycle.color_at(0));
+    let lw = linewidth.max(0.5);
+    let head_len = arrow_size.max(3.5);
+    let head_hw = 0.42 * head_len;
+
+    for st in &streams {
+        if st.points.len() < 2 {
+            continue;
+        }
+        let mut mapped: Vec<(f64, f64, f64)> = Vec::with_capacity(st.points.len());
+        for (idx, &[px, py]) in st.points.iter().enumerate() {
+            if let Some((mx, my)) = mapper.map_point(px, py) {
+                let sp = st.speeds.get(idx).copied().unwrap_or(0.0);
+                mapped.push((mx, my, sp));
+            }
+        }
+        if mapped.len() < 2 {
+            continue;
+        }
+
+        if let Some(ref cm) = cmap {
+            for seg in mapped.windows(2) {
+                let sp = 0.5 * (seg[0].2 + seg[1].2);
+                let col = cm.sample(mapper.color_norm.normalize(sp, smin, smax));
+                let sa = (col.a * alpha).clamp(0.0, 1.0);
+                push_simple_line(out, seg[0].0, seg[0].1, seg[1].0, seg[1].1, col, lw, sa);
+            }
+        } else {
+            let sa = (base_col.a * alpha).clamp(0.0, 1.0);
+            if sa > 0.0 {
+                let mut path_d = String::new();
+                let _ = write!(path_d, "M {:.2} {:.2}", mapped[0].0, mapped[0].1);
+                for &(mx, my, _) in &mapped[1..] {
+                    let _ = write!(path_d, " L {mx:.2} {my:.2}");
+                }
+                let _ = write!(
+                    out,
+                    "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{lw:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
+                    base_col.to_svg_rgb()
+                );
+                push_opacity_attr(out, "stroke-opacity", sa);
+                out.push_str("/>\n");
+            }
+        }
+
+        if arrow_size > 0.0 {
+            let mid = mapped.len() / 2;
+            let (ax, ay, sp) = mapped[mid];
+            let prev = mapped[mid.saturating_sub(1)];
+            let next = mapped[(mid + 1).min(mapped.len() - 1)];
+            let dx = next.0 - prev.0;
+            let dy = next.1 - prev.1;
+            let len = dx.hypot(dy);
+            if len > 1e-3 && len.is_finite() {
+                let ux = dx / len;
+                let uy = dy / len;
+                let perp_x = -uy;
+                let perp_y = ux;
+                let tip_x = ax + 0.5 * head_len * ux;
+                let tip_y = ay + 0.5 * head_len * uy;
+                let base_x = ax - 0.5 * head_len * ux;
+                let base_y = ay - 0.5 * head_len * uy;
+                let bx1 = base_x + perp_x * head_hw;
+                let by1 = base_y + perp_y * head_hw;
+                let bx2 = base_x - perp_x * head_hw;
+                let by2 = base_y - perp_y * head_hw;
+
+                let acol = if let Some(ref cm) = cmap {
+                    cm.sample(mapper.color_norm.normalize(sp, smin, smax))
+                } else {
+                    base_col
+                };
+                let fa = (acol.a * alpha).clamp(0.0, 1.0);
+                if fa > 0.0 {
+                    let _ = write!(
+                        out,
+                        "<polygon points=\"{tip_x:.2},{tip_y:.2} {bx1:.2},{by1:.2} {bx2:.2},{by2:.2}\" fill=\"{}\"",
+                        acol.to_svg_rgb()
+                    );
+                    push_opacity_attr(out, "fill-opacity", fa);
+                    out.push_str("/>\n");
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_simple_line(
+    out: &mut String,
+    x1: f64,
+    y1: f64,
+    x2: f64,
+    y2: f64,
+    color: Color,
+    width: f64,
+    alpha: f32,
+) {
+    if alpha <= 0.0 || !x1.is_finite() || !y1.is_finite() || !x2.is_finite() || !y2.is_finite() {
+        return;
+    }
+    let _ = write!(
+        out,
+        "<line x1=\"{x1:.2}\" y1=\"{y1:.2}\" x2=\"{x2:.2}\" y2=\"{y2:.2}\" stroke=\"{}\" stroke-width=\"{width:.2}\" stroke-linecap=\"round\"",
+        color.to_svg_rgb()
+    );
+    push_opacity_attr(out, "stroke-opacity", alpha);
+    out.push_str("/>\n");
+}

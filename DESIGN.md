@@ -1,6 +1,6 @@
 # MegaPlot — Architecture & Design Notes
 
-> Initial design notes distilled from architecture discussions (2026-12-19).
+> Living architecture document — updated for v0.2.0 (Feature Parity + Swappable Fast GPU Backend + Geo/Globe).
 
 ## 1. Vision & Motivation
 
@@ -8,78 +8,95 @@ MegaPlot is a clean-slate scientific plotting engine written in **Rust** with Py
 
 ### Why build from scratch instead of wrapping Matplotlib?
 1. **Matplotlib's core bottlenecks cannot be patched away**:
-   - **3D (`mplot3d`)**: CPU-only 2D projection (`proj3d`) with no hardware Z-buffer; re-projects and sorts every polygon back-to-front in Python/NumPy on every frame (1–5 FPS on moderate surfaces, plus intersecting-surface depth bugs).
-   - **Per-primitive Python overhead**: Creating thousands of Python `Artist` / `Patch` / `Collection` objects makes moderate-to-large plots slow to build and slow to redraw.
-   - **Fragile layout engine**: Renderer-dependent tight-layout passes, `twinx`/colorbar/legend collisions, and private API churn across Matplotlib 3.8–3.11+.
+   - **3D (`mplot3d`)**: CPU-only 2D projection (`proj3d`) with no hardware Z-buffer; re-projects and sorts every polygon back-to-front in Python/NumPy on every frame, with intersecting-surface depth bugs.
+   - **Per-primitive Python overhead**: Creating thousands of Python `Artist` / `Patch` / `Collection` objects makes moderate-to-large plots slow to build and slow to redraw. (Even wrappers like UltraPlot that improve ergonomics still inherit Matplotlib's Python setup cost.)
+   - **Fragile layout engine**: Renderer-dependent tight-layout passes, `twinx`/colorbar/legend collisions, and private API churn across Matplotlib versions.
    - **No native interactive web export**: Exporting interactive figures to the web requires switching to D3/JavaScript or Plotly (sacrificing UltraPlot's publication aesthetics and layout).
 2. **AI-centric workflow**:
-   - Hand-writing terse shorthand matters less when AI writes plotting code; what matters is **visual quality, sensible defaults, deterministic layout, fast feedback, and seamless web + paper export**.
-   - A strongly typed, serializable scene graph / plot spec prevents imperative state bugs and lets AI agents generate, validate, and iterate on figures reliably.
+   - What matters is **visual quality, sensible defaults, deterministic layout, fast feedback, and seamless web + paper export**.
+   - A strongly typed, serializable scene graph / plot spec (`FigureSpec`) prevents imperative state bugs and lets AI agents and frontends generate, validate, and iterate on figures reliably.
 
-## 2. Core Design Principles
+## 2. Core Design Structure (5-Layer Strict Acyclic DAG)
 
-1. **Fastest plotter in the world (for real-world scientific workloads)**:
-   - Zero-copy NumPy/Arrow buffer ingestion via `PyO3`.
-   - GPU-native 2D & 3D rendering via `wgpu` (true hardware Z-buffer for 3D, instanced bars/markers/lines, retained GPU display lists).
-   - Instant startup and minimal memory footprint.
-2. **Visually identical to UltraPlot by default**:
-   - Perceptual colormaps and color cycles.
-   - Clean spines, subtle grids, balanced margins, crisp typography.
-   - Automatic shared-axis tick/label deduplication.
-   - First-class outer and spanning colorbars and legends (attached cleanly to subplots or figure edges without overlapping labels).
-   - Data-aware grouping & dodged distributions (`hue` / `groupby` / `by` for `bar`, `boxplot`, `violinplot`, `hist`, `plot`, `scatter`).
-3. **Matplotlib feature parity, without Matplotlib's internal weaknesses**:
-   - Familiar function flow (`subplots`, `plot`, `scatter`, `bar`/`barh`, `boxplot`/`violinplot`, `hist`, `fill_between`, `errorbar`, `imshow`, `pcolormesh`, `contour`/`contourf`, `quiver`, `plot_surface`, `scatter3d`, `line3d`, `mesh3d`, …).
-   - **No global mutable `pyplot` state machine** inside the core engine.
-   - **No renderer-dependent layout loops**: layout is solved deterministically from measured text/glyph metrics before draw.
-   - **No CPU depth-sorting for 3D**: real GPU depth buffer and perspective/orthographic camera matrices.
-4. **One Rust core → Multi-language frontends & three rendering outputs**:
-   - **Frontends**: **Python (`PyO3`) first** as the primary user-facing API, with clean **Rust** and **Julia** (`megaplot-ffi` C ABI / `jlrs`) interfaces planned later on top of the exact same `megaplot-core` spec & engine.
-   - **Interactive Desktop / Notebook** (`wgpu` window / Jupyter widget).
-   - **Interactive Web** (`wasm32` + WebGPU / WebGL2 / SVG — standalone HTML or web component with hover, pan/zoom, legend toggle, 3D orbit, zero JS/D3 required).
-   - **Publication Vector** (`SVG` and `PDF`, leveraging Rust-native `krilla` and `typst` for exact physical units, font shaping, and math typesetting).
+```text
+Frontends (L4)       megaplot-py (PyO3 + NumPy)  │  [Future: Rust API, Julia FFI]
+                                                 ▼
+Renderers (L3)       Swappable RenderBackend trait:
+                     render-wgpu (Fast/Quality GPU) │ export-svg │ export-pdf (krilla) │ wasm (Web/HTML)
+                     [Future drop-ins: winit live window, vello, tiny-skia CPU fallback]
+                                                 ▲
+Layout    (L2)                           megaplot-layout
+                     (pure single-pass solver: pt coords, shared ticks, spanning guides, panels, twinx)
+                                                 ▲
+Core+Geo  (L1)                 megaplot-core  ◀──  megaplot-geo (maps, projections, 3D globe)
+                     (FigureSpec JSON, 2D/3D/Polar/Geo series, Norms, Scales, Ticks, Stats, Camera3D)
+                                                 ▲
+Style     (L0)                            megaplot-style
+                     (UltraPlot 2.7 Theme, 17 perceptual colormaps, 9 cycles, mathtext, text metrics)
+```
 
-## 3. Open Design Questions
+### Key Architectural Invariants
+1. **Pure-data Scene Graph (`FigureSpec`)**: Frontends mutate a typed, JSON-serializable spec with zero per-primitive Python objects and zero global mutable `pyplot` state.
+2. **Deterministic Single-Pass Layout (`megaplot-layout`)**: Computes data bounds, shared-axis tick deduplication, spanning axis labels, marginal `panel()` axes, `twinx`/`twiny`, and outer/spanning colorbars & legends in typographic points (`pt`, `1 in = 72 pt`) with zero renderer callbacks.
+3. **Swappable Rendering Backends (`RenderBackend`)**:
+   - Every backend implements a uniform contract consuming `(&FigureSpec, &LayoutResult)`.
+   - Users can swap backends globally (`mp.set_backend("wgpu-fast")` / `"wgpu-quality"` / `"svg"` / `"pdf"` / `"html"`) or per call (`fig.render(backend=...)`, `fig.to_rgba()`, `fig.save(...)`).
+   - **Fast GPU Path (`megaplot-render-wgpu`)**:
+     - Cached `wgpu` device, pipelines, and DPI-independent `SceneCache`.
+     - **GPU Instanced Scatter & Marker Shaders** with analytical fragment SDF anti-aliasing (zero CPU polygon tessellation for 10k–1M points).
+     - **Exact Screen-Space Min/Max Line Decimation** (preserves every vertical peak/trough per pixel column with zero visual loss while accelerating 100k–10M-point line plots by ~5–10×).
+     - **True `Depth32Float` Hardware Z-Buffer** for 3D surfaces, meshes, scatter3d, and 3D globes (with automatic multi-subplot depth isolation).
+     - **Zero-copy `to_rgba()`** NumPy buffer return for sub-2ms interactive/animation frames bypassing PNG encoding.
 
-- **`ax.format(...)` vs. Matplotlib setters vs. typed config**:
-  - UltraPlot's visual look and defaults are fixed goals; whether to keep `ax.format(...)`, support Matplotlib-style setters (`set_xlabel`, `set_xlim`, …), or offer both as thin sugar over a typed `AxesConfig` struct is still open to decide.
-- **Math & text rendering stack**:
-  - Interactive GPU: `cosmic-text` + `glyphon` (or `vello` / `parley`).
-  - Vector PDF/SVG + TeX/math: evaluate `krilla` + `typst` (Rust-native math layout!) vs. custom mathtext parser.
-- **External ecosystem interop (optional future phase)**:
-  - Keep v1 focused on the pure Rust engine; optionally explore a `RendererBase` / texture-embed bridge only if Cartopy/WCS/Seaborn interop is needed later.
+## 3. Feature Parity Scope
 
-## 4. Proposed Crate Architecture
+### Delivered in v0.1.0
+- Exact UltraPlot 2.7 visual defaults, 17 perceptual colormaps (`Fire`, `BuRd`, `Ice`, `IceFire`, `Viridis`, … + `_r`), 9 color cycles (`nature_minimal`, `colorblind10`, …).
+- 12 2D plot types (`plot`, `scatter`, `bar`/`barh`, `hist`, `boxplot`, `violinplot`, `fill_between`, `errorbar`, `imshow`, `pcolormesh`, `contour`/`contourf`, `quiver`) + 4 3D plot types (`plot_surface`, `scatter3d`, `plot3d`, `mesh3d`).
+- Data-aware `data=` + `hue=` dodged grouping (pandas/polars/xarray/dict/NumPy).
+- Both UltraPlot `ax.format(...)` / `axs.format(...)` AND Matplotlib setters (`set_title`, `set_xlim`, …).
+- 4 outputs: vector SVG, `krilla` PDF, `wgpu` GPU PNG, and `wasm32` + standalone interactive HTML.
+- Version-tracked benchmark harness (`benchmarks/run_benchmarks.py` + `benchmarks/history.json`).
+
+### Target in v0.2.0 (Feature Parity + Swappable Turbo GPU + Geo/Globe)
+1. **Swappable Backend Architecture & Turbo GPU**:
+   - `RenderBackend` trait + `BackendKind` (`WgpuFast`, `WgpuQuality`, `Svg`, `Pdf`, `Html`) + Python `mp.set_backend(...)` / `fig.to_rgba(...)`.
+   - GPU-instanced SDF scatter shader + exact screen-space min/max line decimation in `megaplot-render-wgpu`.
+2. **Color Normalization (`Norm`)**: `Linear`, `LogNorm`, `TwoSlopeNorm(vcenter)`, `BoundaryNorm(boundaries)`.
+3. **Polar Axes (`projection="polar"`)**: circular grid, angular/radial ticks, polar `plot`, `scatter`, `bar`, `fill_between`.
+4. **Geographic Maps & 3D Globes (`megaplot-geo`)**:
+   - Pure-Rust map projections (`PlateCarree`, `Mercator`, `Robinson`, `Mollweide`, `Orthographic`, `EqualEarth`) with graticules, lon/lat degree ticks, and bundled world continent coastlines (zero Cartopy/GEOS/PROJ dependencies).
+   - Hardware-Z-buffered 3D Globe (`projection="globe"`) with coastlines + data overlay in GPU PNG, SVG, PDF, and interactive 3D orbit HTML.
+5. **Secondary Axes & Marginal Panels**: `ax.twinx()`, `ax.twiny()`, and UltraPlot `ax.panel("r"|"t"|"l"|"b")` wired cleanly through `megaplot-layout`.
+6. **Missing Scientific 2D Artists & Math Text**:
+   - `hexbin`, `streamplot`, `stem`, `pie`, `stackplot`.
+   - `axhline`, `axvline`, `axhspan`, `axvspan`, arrowed `annotate(xy=..., xytext=..., arrowprops=...)`, and vector patches (`Rectangle`, `Circle`, `Polygon`).
+   - Built-in `$...$` scientific mathtext formatter (Greek symbols, operators, superscripts/subscripts) shared across SVG, PDF, and GPU.
+
+## 4. Crate Layout
 
 ```text
 MegaPlot/
-├── Cargo.toml                 # Rust workspace
+├── Cargo.toml
+├── pyproject.toml
+├── ARCHITECTURE.md
+├── benchmarks/                 # Version-tracked benchmarks & MegaPlot-rendered charts
 ├── crates/
-│   ├── megaplot-core/         # Typed Scene Graph / Plot Spec, data buffers, scales, ticks, stats
-│   ├── megaplot-style/        # UltraPlot theme, perceptual colormaps, cycles, defaults
-│   ├── megaplot-layout/       # Deterministic grid, panel, outer colorbar/legend layout solver
-│   ├── megaplot-render-wgpu/  # 2D & 3D GPU renderer (wgpu, hardware Z-buffer, instancing, text)
-│   ├── megaplot-export-svg/   # Clean vector SVG exporter
-│   ├── megaplot-export-pdf/   # Publication PDF + math exporter (krilla / typst)
-│   ├── megaplot-wasm/         # WebAssembly + standalone interactive HTML bundle
-│   ├── megaplot-py/           # PyO3 Python bindings (primary frontend, Matplotlib-familiar API)
-│   └── megaplot-ffi/          # (Future) Stable C ABI for Julia & other language bindings
-└── python/                    # Thin Python wrapper & DataFrame/xarray/NumPy adapters
+│   ├── megaplot-style/         # L0: UltraPlot theme, colormaps, cycles, mathtext, text metrics
+│   ├── megaplot-geo/           # L0.5: Pure-Rust map projections, Natural Earth coastlines, 3D globe math
+│   ├── megaplot-core/          # L1: Scene Graph, Norms, Scales, Ticks, Stats (hexbin/streamplot/KDE/contours), Camera3D
+│   ├── megaplot-layout/        # L2: Deterministic grid, panels, twinx/twiny, polar, geo, spanning guides
+│   ├── megaplot-render-wgpu/   # L3: Swappable turbo GPU 2D/3D/Globe renderer (instanced SDF, decimation, HW Z-buffer)
+│   ├── megaplot-export-svg/    # L3: Publication vector SVG exporter
+│   ├── megaplot-export-pdf/    # L3: Publication vector PDF exporter (krilla)
+│   ├── megaplot-wasm/          # L3: WebAssembly + standalone interactive HTML exporter
+│   └── megaplot-py/            # L4: PyO3 + rust-numpy Python bindings
+├── python/megaplot/            # Ergonomic Matplotlib + UltraPlot Python frontend
+└── tests/python/               # End-to-end pytest & visual verification suite
 ```
 
-## 5. Suggested Phased Roadmap
-
-1. **Phase 1 — Core Spec, Style, Layout & Python Bindings (`PyO3`)**:
-   - Define `FigureSpec`, `GridSpec`, `AxesSpec`, `Series`, `Guide`, and `Theme` (UltraPlot defaults).
-   - Implement tick locators/formatters (linear, log, symlog, categorical, datetime) and deterministic grid + outer guide layout solver.
-   - Expose Python bindings (`megaplot-py` via `maturin`/`PyO3`) from day one with clean SVG export for rapid visual verification & snapshot testing.
-2. **Phase 2 — 2D Plot Suite**:
-   - `plot`, `scatter`, `bar`/`barh`, `hist`, `boxplot`/`violinplot` (including dodged `hue`), `fill_between`, `errorbar`, `imshow`, `pcolormesh`, `contour`/`contourf`.
-   - Zero-copy NumPy/pandas/polars/xarray ingestion.
-3. **Phase 3 — GPU 2D & 3D Renderer (`wgpu`)**:
-   - Real hardware Z-buffer 3D axes (`surface`, `scatter3d`, `line3d`, `mesh`, 3D box/ticks/grid).
-   - Retained GPU display lists for 60–120 FPS pan, zoom, and orbit.
-4. **Phase 4 — Web (`wasm32`), Publication PDF & Additional Frontends**:
-   - Compile core + `wgpu`/SVG renderer to WASM for single-file interactive HTML exports (tooltips, zoom, orbit, legend toggle).
-   - Add PDF + math typesetting export (`krilla` / `typst`) with visual parity tests against UltraPlot.
-   - Add idiomatic **Rust** public crate API and **Julia** bindings (via `megaplot-ffi` C ABI / `jlrs`) over the same core.
+## 5. Future Roadmap (v0.3.0+)
+- **Interactive Desktop Window (`megaplot-window` via Zed's standalone `gpui`)**: GPU-accelerated 120 FPS native desktop viewer (`fig.show()`) with live pan/zoom/3D/globe orbit, crisp native toolbars, legend/layer inspector, and one-click SVG/PDF/Typst/HTML export backed by `SceneCache`.
+- **Full Typst Math Backend (`megaplot-export-typst`)**: Publication `.typ` export + direct Typst compilation (`backend="typst"`) translating `$...$` LaTeX equations into native Typst stacked fractions, integrals, roots, and document-matched typography.
+- **Multi-Language Frontends**: Idiomatic public Rust crate (`megaplot`) and Julia bindings (`megaplot-ffi` C ABI / `MegaPlot.jl`).
+- **Live WASM WebGPU Canvas**: Compiling `megaplot-render-wgpu` directly to browser WebGPU/WebGL2.

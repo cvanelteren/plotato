@@ -1,0 +1,14 @@
+/target
+**/*.rs.bk
+*.pdb
+__pycache__/
+*.py[cod]
+*.so
+*.pyd
+.pytest_cache/
+dist/
+build/
+*.egg-info/
+.venv/
+pkg/
+/tmp_out/

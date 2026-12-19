@@ -1,0 +1,19 @@
+[package]
+name = "megaplot-render-wgpu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+megaplot-style.workspace = true
+megaplot-geo.workspace = true
+megaplot-core.workspace = true
+megaplot-layout.workspace = true
+wgpu.workspace = true
+bytemuck.workspace = true
+glam.workspace = true
+pollster.workspace = true
+png.workspace = true
+fontdb.workspace = true
+fontdue.workspace = true
+thiserror.workspace = true
