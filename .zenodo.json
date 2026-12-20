@@ -1,0 +1,39 @@
+{
+  "title": "Plotato: High-speed pure-Rust scientific plotting engine with Matplotlib and UltraPlot compatibility",
+  "upload_type": "software",
+  "access_right": "open",
+  "description": "Plotato is a high-speed, pure-Rust scientific plotting engine providing drop-in UltraPlot and Matplotlib compatibility across Rust, Python, and Julia, with SVG, PDF, Typst, wgpu, and WCS/cartographic rendering support.",
+  "creators": [
+    {
+      "name": "van Elteren, Casper"
+    }
+  ],
+  "license": "Apache-2.0",
+  "keywords": [
+    "scientific-plotting",
+    "rust",
+    "python",
+    "julia",
+    "ultraplot",
+    "matplotlib",
+    "wgpu",
+    "svg",
+    "pdf",
+    "typst",
+    "wcs"
+  ],
+  "related_identifiers": [
+    {
+      "scheme": "url",
+      "identifier": "https://plotato.readthedocs.io",
+      "relation": "isDocumentedBy",
+      "resource_type": "publication-softwaredocumentation"
+    },
+    {
+      "scheme": "url",
+      "identifier": "https://github.com/cvanelteren/plotato",
+      "relation": "isSupplementTo",
+      "resource_type": "software"
+    }
+  ]
+}
