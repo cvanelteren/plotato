@@ -124,19 +124,14 @@ impl Colormap {
         }
 
         let lower = base.to_ascii_lowercase();
-        let (stops, mirror_rev) = if let Ok(idx) =
-            catalog::COLORMAPS.binary_search_by_key(&lower.as_str(), |(k, _)| *k)
-        {
-            (catalog::COLORMAPS[idx].1, false)
+        let (stops, mirror_rev) = if let Some(stops) = catalog::lookup_colormap(&lower) {
+            (stops, false)
         } else if let Some(mirrored) = catalog::CMAPS_DIVERGING_PAIRS
             .binary_search_by_key(&lower.as_str(), |(k, _)| *k)
             .ok()
             .and_then(|i| {
                 let target = catalog::CMAPS_DIVERGING_PAIRS[i].1;
-                catalog::COLORMAPS
-                    .binary_search_by_key(&target, |(k, _)| *k)
-                    .ok()
-                    .map(|j| catalog::COLORMAPS[j].1)
+                catalog::lookup_colormap(target)
             })
         {
             (mirrored, true)
@@ -146,10 +141,7 @@ impl Colormap {
             && let Some(mirrored) = {
                 let (a, b) = lower.split_at(lower.len() / 2);
                 let swapped = format!("{b}{a}");
-                catalog::COLORMAPS
-                    .binary_search_by_key(&swapped.as_str(), |(k, _)| *k)
-                    .ok()
-                    .map(|j| catalog::COLORMAPS[j].1)
+                catalog::lookup_colormap(&swapped)
             }
         {
             (mirrored, true)
