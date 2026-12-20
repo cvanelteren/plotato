@@ -33,7 +33,7 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
     title: "Guide",
     tone: "guide",
     items: [
-      { label: "Plot catalog (38)", href: "/plot-types" },
+      { label: "Plot catalog (39)", href: "/plot-types" },
       { label: "Integrations (Seaborn, Cartopy, Astropy)", href: "/how-about" },
     ],
   },

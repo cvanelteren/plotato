@@ -1,5 +1,5 @@
 {
-  "total": 38,
+  "total": 39,
   "groups": [
     {
       "id": "relational",
@@ -68,6 +68,13 @@
           "api_slug": "ax-pie",
           "snippet": "ax.pie(values, labels=labels)",
           "icon": "/generated/plot_types/pie.svg"
+        },
+        {
+          "name": "card",
+          "display": "ax.card()",
+          "api_slug": "ax-card",
+          "snippet": "ax.card(0.55, 0.52, 0.4, 0.36, title=\"14 ms\", body=\"5 native backends\", coords=\"axes\")",
+          "icon": "/generated/plot_types/card.svg"
         }
       ]
     },

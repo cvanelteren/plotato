@@ -174,6 +174,7 @@ ICON_MAP: dict[str, str] = {
     "hawkeye": "/generated/plot_types/inset_axes.svg",
     "panel": "/generated/plot_types/panel.svg",
     "panel_axes": "/generated/plot_types/panel.svg",
+    "card": "/generated/plot_types/card.svg",
     # Text & patches
     "annotate": "/generated/plot_types/annotate.svg",
     "arrow": "/generated/plot_types/annotate.svg",
