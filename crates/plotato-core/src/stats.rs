@@ -1,5 +1,5 @@
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, VecDeque};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HistogramResult {
@@ -319,7 +319,7 @@ pub fn compute_violin_stats(values: &[f64], n_points: usize) -> ViolinStats {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum EdgeKey {
     Horiz(usize, usize),
     Vert(usize, usize),
@@ -342,6 +342,35 @@ pub fn compute_contours(
     if !is_1d && !is_2d {
         return Vec::new();
     }
+
+    let mut xmin = f64::INFINITY;
+    let mut xmax = f64::NEG_INFINITY;
+    for &xv in x {
+        if xv.is_finite() {
+            xmin = xmin.min(xv);
+            xmax = xmax.max(xv);
+        }
+    }
+    let mut ymin = f64::INFINITY;
+    let mut ymax = f64::NEG_INFINITY;
+    for &yv in y {
+        if yv.is_finite() {
+            ymin = ymin.min(yv);
+            ymax = ymax.max(yv);
+        }
+    }
+    let grid_span = if xmin.is_finite() && xmax.is_finite() && ymin.is_finite() && ymax.is_finite()
+    {
+        (xmax - xmin).max(ymax - ymin)
+    } else {
+        0.0
+    };
+    let seg_tol = if grid_span.is_finite() && grid_span > 0.0 {
+        (grid_span * 1e-12).max(1e-150)
+    } else {
+        1e-12
+    };
+    let seg_tol_sq = seg_tol * seg_tol;
 
     let pt = |r: usize, c: usize| -> [f64; 2] {
         if is_1d {
@@ -418,7 +447,9 @@ pub fn compute_contours(
                 let mut push_pair = |e_a: u8, e_b: u8| {
                     let (ka, pa) = edge_info(e_a);
                     let (kb, pb) = edge_info(e_b);
-                    segments.push((ka, kb, pa, pb));
+                    if !pts_close(pa, pb, seg_tol_sq) {
+                        segments.push((ka, kb, pa, pb));
+                    }
                 };
 
                 match mask {
@@ -466,14 +497,12 @@ fn pts_close(a: [f64; 2], b: [f64; 2], tol_sq: f64) -> bool {
     dx * dx + dy * dy <= tol_sq
 }
 
-fn stitch_segments<K: Copy + Eq + std::hash::Hash>(
-    segments: &[(K, K, [f64; 2], [f64; 2])],
-) -> Vec<Vec<[f64; 2]>> {
+fn stitch_segments<K: Copy + Ord>(segments: &[(K, K, [f64; 2], [f64; 2])]) -> Vec<Vec<[f64; 2]>> {
     if segments.is_empty() {
         return Vec::new();
     }
 
-    let mut adj: HashMap<K, Vec<usize>> = HashMap::with_capacity(segments.len() * 2);
+    let mut adj: BTreeMap<K, Vec<usize>> = BTreeMap::new();
     for (idx, &(ka, kb, _, _)) in segments.iter().enumerate() {
         adj.entry(ka).or_default().push(idx);
         adj.entry(kb).or_default().push(idx);
@@ -485,7 +514,7 @@ fn stitch_segments<K: Copy + Eq + std::hash::Hash>(
     let trace_from = |start_seg: usize,
                       start_key: K,
                       used: &mut [bool],
-                      adj: &HashMap<K, Vec<usize>>|
+                      adj: &BTreeMap<K, Vec<usize>>|
      -> (Vec<[f64; 2]>, bool) {
         used[start_seg] = true;
         let (ka, kb, pa, pb) = segments[start_seg];
@@ -524,7 +553,7 @@ fn stitch_segments<K: Copy + Eq + std::hash::Hash>(
         (poly, closed)
     };
 
-    // Pass 1: trace open chains starting at degree-1 boundary endpoints.
+    // Pass 1: trace open chains starting at degree-1 boundary endpoints in deterministic key order.
     for (&key, segs) in &adj {
         if segs.len() == 1 {
             let s = segs[0];
@@ -562,53 +591,194 @@ fn stitch_segments<K: Copy + Eq + std::hash::Hash>(
 }
 
 fn merge_touching_open_polylines(polylines: &mut Vec<Vec<[f64; 2]>>) {
-    let tol_sq = 1e-20;
-    let is_closed = |p: &[[f64; 2]]| p.len() >= 3 && pts_close(p[0], *p.last().unwrap(), tol_sq);
+    let n = polylines.len();
+    if n <= 1 {
+        return;
+    }
 
-    let mut changed = true;
-    while changed {
-        changed = false;
-        'outer: for i in 0..polylines.len() {
-            if is_closed(&polylines[i]) {
-                continue;
-            }
-            for j in (i + 1)..polylines.len() {
-                if is_closed(&polylines[j]) {
-                    continue;
-                }
-                let a_start = polylines[i][0];
-                let a_end = *polylines[i].last().unwrap();
-                let b_start = polylines[j][0];
-                let b_end = *polylines[j].last().unwrap();
-
-                if pts_close(a_end, b_start, tol_sq) {
-                    let mut b = polylines.remove(j);
-                    polylines[i].extend(b.drain(1..));
-                    changed = true;
-                    break 'outer;
-                } else if pts_close(a_end, b_end, tol_sq) {
-                    let mut b = polylines.remove(j);
-                    b.reverse();
-                    polylines[i].extend(b.drain(1..));
-                    changed = true;
-                    break 'outer;
-                } else if pts_close(a_start, b_end, tol_sq) {
-                    let mut b = polylines.remove(j);
-                    b.extend(polylines[i].drain(1..));
-                    polylines[i] = b;
-                    changed = true;
-                    break 'outer;
-                } else if pts_close(a_start, b_start, tol_sq) {
-                    let mut b = polylines.remove(j);
-                    b.reverse();
-                    b.extend(polylines[i].drain(1..));
-                    polylines[i] = b;
-                    changed = true;
-                    break 'outer;
-                }
+    let mut xmin = f64::INFINITY;
+    let mut xmax = f64::NEG_INFINITY;
+    let mut ymin = f64::INFINITY;
+    let mut ymax = f64::NEG_INFINITY;
+    for poly in polylines.iter() {
+        for &[px, py] in poly {
+            if px.is_finite() && py.is_finite() {
+                xmin = xmin.min(px);
+                xmax = xmax.max(px);
+                ymin = ymin.min(py);
+                ymax = ymax.max(py);
             }
         }
     }
+    let span = if xmin.is_finite() && xmax.is_finite() && ymin.is_finite() && ymax.is_finite() {
+        (xmax - xmin).max(ymax - ymin)
+    } else {
+        0.0
+    };
+    let tol = if span.is_finite() && span > 0.0 {
+        (span * 1e-10).max(1e-150)
+    } else {
+        1e-10
+    };
+    let tol_sq = tol * tol;
+    let origin_x = if xmin.is_finite() { xmin } else { 0.0 };
+    let origin_y = if ymin.is_finite() { ymin } else { 0.0 };
+
+    let bucket_of = |p: [f64; 2]| -> (i64, i64) {
+        (
+            ((p[0] - origin_x) / tol).floor() as i64,
+            ((p[1] - origin_y) / tol).floor() as i64,
+        )
+    };
+
+    let is_open: Vec<bool> = polylines
+        .iter()
+        .map(|p| p.len() >= 2 && !(p.len() >= 3 && pts_close(p[0], *p.last().unwrap(), tol_sq)))
+        .collect();
+
+    // Spatial hash bucket index over endpoints of open polylines: (poly_idx, is_end).
+    // Queries only inspect the 3x3 bucket neighborhood and select the smallest (poly_idx, is_end)
+    // so output is strictly O(P) and 100% deterministic.
+    let mut buckets: HashMap<(i64, i64), Vec<(usize, bool)>> = HashMap::with_capacity(n * 2);
+    for (i, poly) in polylines.iter().enumerate() {
+        if !is_open[i] {
+            continue;
+        }
+        let start = poly[0];
+        let end = *poly.last().unwrap();
+        if start[0].is_finite() && start[1].is_finite() {
+            buckets
+                .entry(bucket_of(start))
+                .or_default()
+                .push((i, false));
+        }
+        if end[0].is_finite() && end[1].is_finite() {
+            buckets.entry(bucket_of(end)).or_default().push((i, true));
+        }
+    }
+
+    let endpoint_of = |polys: &[Vec<[f64; 2]>], idx: usize, is_end: bool| -> [f64; 2] {
+        if is_end {
+            *polys[idx].last().unwrap()
+        } else {
+            polys[idx][0]
+        }
+    };
+
+    let find_match = |pt: [f64; 2],
+                      consumed: &[bool],
+                      buckets: &HashMap<(i64, i64), Vec<(usize, bool)>>,
+                      polys: &[Vec<[f64; 2]>]|
+     -> Option<(usize, bool)> {
+        if !pt[0].is_finite() || !pt[1].is_finite() {
+            return None;
+        }
+        let (bx, by) = bucket_of(pt);
+        let mut best: Option<(usize, bool)> = None;
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                if let Some(entries) = buckets.get(&(bx + dx, by + dy)) {
+                    for &(j, j_is_end) in entries {
+                        if consumed[j] {
+                            continue;
+                        }
+                        if let Some(cur_best) = best
+                            && (j, j_is_end) >= cur_best
+                        {
+                            continue;
+                        }
+                        let cand = endpoint_of(polys, j, j_is_end);
+                        if pts_close(pt, cand, tol_sq) {
+                            best = Some((j, j_is_end));
+                        }
+                    }
+                }
+            }
+        }
+        best
+    };
+
+    let mut consumed = vec![false; n];
+    let mut result: Vec<Vec<[f64; 2]>> = Vec::with_capacity(n);
+    let mut chain: VecDeque<(usize, bool)> = VecDeque::new();
+
+    for i in 0..n {
+        if consumed[i] {
+            continue;
+        }
+        consumed[i] = true;
+        if !is_open[i] {
+            result.push(std::mem::take(&mut polylines[i]));
+            continue;
+        }
+
+        chain.clear();
+        chain.push_back((i, false));
+        let mut cur_head = polylines[i][0];
+        let mut cur_tail = *polylines[i].last().unwrap();
+        let mut closed = false;
+
+        // Extend forward from cur_tail.
+        while let Some((j, j_is_end)) = find_match(cur_tail, &consumed, &buckets, polylines) {
+            consumed[j] = true;
+            if !j_is_end {
+                chain.push_back((j, false));
+                cur_tail = *polylines[j].last().unwrap();
+            } else {
+                chain.push_back((j, true));
+                cur_tail = polylines[j][0];
+            }
+            if pts_close(cur_tail, cur_head, tol_sq) {
+                closed = true;
+                break;
+            }
+        }
+
+        // Extend backward from cur_head unless already closed into a loop.
+        if !closed {
+            while let Some((j, j_is_end)) = find_match(cur_head, &consumed, &buckets, polylines) {
+                consumed[j] = true;
+                if j_is_end {
+                    chain.push_front((j, false));
+                    cur_head = polylines[j][0];
+                } else {
+                    chain.push_front((j, true));
+                    cur_head = *polylines[j].last().unwrap();
+                }
+                if pts_close(cur_tail, cur_head, tol_sq) {
+                    break;
+                }
+            }
+        }
+
+        if chain.len() == 1 {
+            result.push(std::mem::take(&mut polylines[i]));
+        } else {
+            let total_pts: usize = chain
+                .iter()
+                .map(|&(idx, _)| polylines[idx].len())
+                .sum::<usize>()
+                .saturating_sub(chain.len() - 1);
+            let mut merged = Vec::with_capacity(total_pts);
+            for (k, &(idx, rev)) in chain.iter().enumerate() {
+                let piece = std::mem::take(&mut polylines[idx]);
+                if k == 0 {
+                    if rev {
+                        merged.extend(piece.into_iter().rev());
+                    } else {
+                        merged.extend(piece);
+                    }
+                } else if rev {
+                    merged.extend(piece.into_iter().rev().skip(1));
+                } else {
+                    merged.extend(piece.into_iter().skip(1));
+                }
+            }
+            result.push(merged);
+        }
+    }
+
+    *polylines = result;
 }
 
 /// Compute horizontal offsets and per-group bar/box width for `n_groups` dodged series.
@@ -1471,7 +1641,7 @@ pub fn delaunay_triangulate(x: &[f64], y: &[f64]) -> Vec<[u32; 3]> {
     out
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 struct TriEdgeKey(u32, u32);
 
 impl TriEdgeKey {
@@ -2148,5 +2318,125 @@ mod tests {
         assert!((band_area(0) - 0.5).abs() < 1e-12);
         // Band 1 ([0.5, 1.0]) gets both the z == 0.5 plateau and top z == 1.0 plateau (area 1.0)
         assert!((band_area(1) - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn contours_deterministic_across_repeated_runs() {
+        let nx = 25;
+        let ny = 21;
+        let x: Vec<f64> = (0..nx)
+            .map(|i| -3.0 + 6.0 * i as f64 / (nx - 1) as f64)
+            .collect();
+        let y: Vec<f64> = (0..ny)
+            .map(|j| -2.5 + 5.0 * j as f64 / (ny - 1) as f64)
+            .collect();
+        let mut z = Vec::with_capacity(nx * ny);
+        for &yv in &y {
+            for &xv in &x {
+                z.push((xv * 1.3).sin() * (yv * 1.1).cos() + 0.15 * (xv - yv));
+            }
+        }
+        let levels = [-0.6, -0.2, 0.0, 0.25, 0.6];
+        let baseline = compute_contours(&x, &y, &z, ny, nx, &levels);
+        assert_eq!(baseline.len(), levels.len());
+        assert!(baseline.iter().all(|cl| !cl.polylines.is_empty()));
+
+        for _ in 0..8 {
+            let run = compute_contours(&x, &y, &z, ny, nx, &levels);
+            assert_eq!(run, baseline, "contour output must be 100% deterministic");
+        }
+    }
+
+    #[test]
+    fn contours_skip_zero_length_segments_on_exact_level_hits() {
+        // Regular grid where contour levels hit grid vertices exactly: z = x + y.
+        let x = [0.0, 1.0, 2.0, 3.0, 4.0];
+        let y = [0.0, 1.0, 2.0, 3.0, 4.0];
+        let mut z = Vec::with_capacity(25);
+        for &yv in &y {
+            for &xv in &x {
+                z.push(xv + yv);
+            }
+        }
+        // Levels 1.0, 2.0, 3.0, 4.0 hit grid vertices on every diagonal cell.
+        let res = compute_contours(&x, &y, &z, 5, 5, &[1.0, 2.0, 3.0, 4.0]);
+        assert_eq!(res.len(), 4);
+        for cl in &res {
+            assert_eq!(
+                cl.polylines.len(),
+                1,
+                "level {} should stitch cleanly into 1 polyline",
+                cl.level
+            );
+            let poly = &cl.polylines[0];
+            assert!(poly.len() >= 2);
+            for &[px, py] in poly {
+                assert!((px + py - cl.level).abs() < 1e-12);
+            }
+            for seg in poly.windows(2) {
+                let d2 = (seg[1][0] - seg[0][0]).powi(2) + (seg[1][1] - seg[0][1]).powi(2);
+                assert!(
+                    d2 > 1e-20,
+                    "zero-length segment found at level {}",
+                    cl.level
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn merge_touching_open_polylines_multi_cell_and_scaled_grid() {
+        // 1. Multi-piece chain with mixed orientations + closed loop from open pieces + disjoint line
+        let mut polys = vec![
+            vec![[2.0, 0.0], [3.0, 0.0]],                // middle forward
+            vec![[1.0, 0.0], [0.0, 0.0]],                // head reversed
+            vec![[4.0, 0.0], [3.0, 0.0]],                // tail reversed
+            vec![[1.0, 0.0], [2.0, 0.0]],                // bridges head to middle
+            vec![[10.0, 0.0], [11.0, 0.0], [11.0, 1.0]], // loop half A
+            vec![[11.0, 1.0], [10.0, 1.0], [10.0, 0.0]], // loop half B
+            vec![[20.0, 5.0], [21.0, 6.0]],              // isolated open polyline
+        ];
+        merge_touching_open_polylines(&mut polys);
+        assert_eq!(polys.len(), 3);
+        assert_eq!(
+            polys[0],
+            vec![[0.0, 0.0], [1.0, 0.0], [2.0, 0.0], [3.0, 0.0], [4.0, 0.0]]
+        );
+        assert!(pts_close(polys[1][0], *polys[1].last().unwrap(), 1e-20));
+        assert_eq!(polys[1].len(), 5);
+        assert_eq!(polys[2], vec![[20.0, 5.0], [21.0, 6.0]]);
+
+        // 2. Large-coordinate (span ~ 1e6) multi-cell grid with span-relative tolerance merging
+        let base = 1.0e6;
+        let mut scaled = Vec::new();
+        for k in 0..40 {
+            let x0 = base + k as f64 * 2.5e4;
+            let x1 = base + (k + 1) as f64 * 2.5e4;
+            // Tiny float noise ~ 1e-6 (far below span * 1e-10 = 1e-4, above old fixed 1e-10)
+            let jitter = if k % 2 == 0 { 1e-6 } else { -1e-6 };
+            scaled.push(vec![[x0 + jitter, base], [x1, base]]);
+        }
+        merge_touching_open_polylines(&mut scaled);
+        assert_eq!(scaled.len(), 1);
+        assert_eq!(scaled[0].len(), 41);
+
+        // 3. Multi-cell contour grid with exact interior level hits merges open fragments cleanly
+        let n = 15;
+        let xs: Vec<f64> = (0..n).map(|i| i as f64 * 1000.0).collect();
+        let ys: Vec<f64> = (0..n).map(|j| j as f64 * 1000.0).collect();
+        let mut zs = Vec::with_capacity(n * n);
+        for &yv in &ys {
+            for &xv in &xs {
+                let dx = xv - 7000.0;
+                let dy = yv - 7000.0;
+                zs.push((dx * dx + dy * dy).sqrt());
+            }
+        }
+        // Level 3000.0 hits exact grid points (4000,7000), (10000,7000), (7000,4000), (7000,10000)
+        let res = compute_contours(&xs, &ys, &zs, n, n, &[3000.0]);
+        assert_eq!(res.len(), 1);
+        assert_eq!(res[0].polylines.len(), 1);
+        let poly = &res[0].polylines[0];
+        assert!(pts_close(poly[0], *poly.last().unwrap(), 1e-12));
     }
 }

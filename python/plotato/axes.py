@@ -12384,7 +12384,6 @@ class Axes:
             self._maybe_add_guides(None, legend=legend, legend_kw=legend_kw)
         return self
 
-
     def ridgeline(
         self,
         data: Any,
