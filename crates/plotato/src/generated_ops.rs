@@ -49,4 +49,16 @@ pub const GENERATED_OPS: &[GeneratedOpMeta] = &[
         c_symbol: "plotato_axes_curved_quiver",
         doc: "Draw RK4 streamline-integrated curved vector arrows.",
     },
+    GeneratedOpMeta {
+        name: "ternary_scatter",
+        julia_name: "ternary_scatter!",
+        c_symbol: "plotato_axes_ternary_scatter",
+        doc: "Project barycentric (t, l, r) points onto an equilateral ternary simplex and plot as scatter markers.",
+    },
+    GeneratedOpMeta {
+        name: "card",
+        julia_name: "card!",
+        c_symbol: "plotato_axes_card",
+        doc: "Draw a rounded callout card with optional shadow, accent bar, title, and wrapped body.",
+    },
 ];

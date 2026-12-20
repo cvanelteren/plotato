@@ -374,6 +374,64 @@ def draw_card(
     pt_per_dx = pb_w / max(eff_span_x, 1e-12)
     pt_per_dy = pb_h / max(eff_span_y, 1e-12)
 
+    # Delegate standard data-space cards directly to native Rust plotato-core when available
+    native_add_card = getattr(ax._handle, "add_card", None)
+    aspect_ratio = pt_per_dx / max(pt_per_dy, 1e-12)
+    if (
+        native_add_card is not None
+        and coord_mode == "data"
+        and x_span > 0.0
+        and y_span > 0.0
+        and 0.5 <= aspect_ratio <= 2.0
+        and title_color is None
+        and body_color is None
+        and subtitle_color is None
+        and wrap_chars is None
+        and math.isclose(float(pad), 0.09, abs_tol=1e-9)
+        and math.isclose(float(linewidth), 0.95, abs_tol=1e-9)
+        and math.isclose(float(subtitle_size), 7.6, abs_tol=1e-9)
+    ):
+        raw_r = max(0.0, float(radius))
+        r_data = min(raw_r * max(wf, hf), 0.45 * min(wf, hf)) if raw_r > 0.0 else 0.0
+        native_add_card(
+            ax._id,
+            xf,
+            yf,
+            wf,
+            hf,
+            title=str(title) if title is not None else None,
+            body=str(body) if body is not None else None,
+            subtitle=str(subtitle) if subtitle is not None else None,
+            footer=str(footer) if footer is not None else None,
+            radius=float(r_data),
+            facecolor=str(facecolor) if facecolor is not None else None,
+            edgecolor=str(edgecolor) if edgecolor is not None else None,
+            accent=(
+                str(accent)
+                if accent is not None and str(accent).strip().lower() != "none"
+                else None
+            ),
+            accent_left=(side_mode == "left"),
+            divider=bool(divider),
+            shadow=bool(shadow),
+            alpha=float(alpha_clamped),
+            title_size=float(title_size),
+            body_size=float(body_size),
+        )
+        return CardHandle(
+            x=xf,
+            y=yf,
+            width=wf,
+            height=hf,
+            coords=coord_mode,
+            data_bounds=(min(dx0, dx1), min(dy0, dy1), max(dx0, dx1), max(dy0, dy1)),
+            title=title,
+            subtitle=subtitle,
+            body=body,
+            footer=footer,
+            zorder=int(zorder),
+        )
+
     card_w_pt = max(1.0, abs(dx1 - dx0) * pt_per_dx)
     card_h_pt = max(1.0, abs(dy1 - dy0) * pt_per_dy)
     minor_pt = min(card_w_pt, card_h_pt)

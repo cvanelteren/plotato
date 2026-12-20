@@ -29,6 +29,7 @@ BANNER_SLASH = "// AUTO-GENERATED from schema/api_ops.json by tools/gen_bindings
 
 PY_TYPES = {
     "f64_slice": "Sequence[float]",
+    "f64": "float",
     "usize": "int",
     "str": "str",
     "opt_str": "str | None",
@@ -37,6 +38,7 @@ PY_TYPES = {
 
 RS_TYPES = {
     "f64_slice": "&[f64]",
+    "f64": "f64",
     "usize": "usize",
     "str": "&str",
     "opt_str": "Option<&str>",
@@ -45,6 +47,7 @@ RS_TYPES = {
 
 JL_TYPES = {
     "f64_slice": "AbstractVector{<:Real}",
+    "f64": "Real",
     "usize": "Integer",
     "str": "AbstractString",
     "opt_str": "Union{AbstractString, Nothing}",
@@ -152,7 +155,7 @@ def gen_c_header(schema: dict[str, Any]) -> str:
                 c_params.append(f"size_t {n}")
             elif t in ("str", "opt_str"):
                 c_params.append(f"const char *{n}")
-            elif t == "opt_f64":
+            elif t in ("f64", "opt_f64"):
                 c_params.append(f"double {n}")
         lines.append(f"int32_t {op['c_name']}(")
         lines.append("    " + ",\n    ".join(c_params))

@@ -15,6 +15,8 @@ GENERATED_OPS: tuple[str, ...] = (
     'heatmap',
     'histogram',
     'curved_quiver',
+    'ternary_scatter',
+    'card',
 )
 
 def plot(ax: Any, x: Sequence[float], y: Sequence[float], *, label: str | None = None, color: str | None = None, linewidth: float | None = None) -> Any:
@@ -40,4 +42,12 @@ def histogram(ax: Any, values: Sequence[float], *, bins: int = 20, label: str | 
 def curved_quiver(ax: Any, x: Sequence[float], y: Sequence[float], u: Sequence[float], v: Sequence[float], *, density: float | None = 1.2, color: str | None = None) -> Any:
     """Draw RK4 streamline-integrated curved vector arrows."""
     return getattr(ax, 'curved_quiver')(x, y, u, v, density=density, color=color)
+
+def ternary_scatter(ax: Any, t: Sequence[float], l: Sequence[float], r: Sequence[float], *, color: str | None = None, size: float | None = None) -> Any:
+    """Project barycentric (t, l, r) points onto an equilateral ternary simplex and plot as scatter markers."""
+    return getattr(ax, 'ternary_scatter')(t, l, r, color=color, size=size)
+
+def card(ax: Any, x: float, y: float, width: float, height: float, *, title: str | None = None, body: str | None = None, accent: str | None = None) -> Any:
+    """Draw a rounded callout card with optional shadow, accent bar, title, and wrapped body."""
+    return getattr(ax, 'card')(x, y, width, height, title=title, body=body, accent=accent)
 
