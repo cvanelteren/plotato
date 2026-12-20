@@ -11681,9 +11681,168 @@ class Axes:
     # UltraPlot Specialized Scientific Plot Types
     # ------------------------------------------------------------------
 
-    def raincloud(self, data: Any, **kwargs: Any) -> Axes:
-        """Draw a raincloud plot (half-violin + slim boxplot + jittered points)."""
-        return _plot_types.raincloud(self, data, **kwargs)
+    @staticmethod
+    def _normalize_distribution_groups(
+        data: Any,
+    ) -> tuple[list[np.ndarray], list[str] | None]:
+        """Normalize dict, DataFrame, 2D array, or sequence-of-arrays into `(groups, labels)`."""
+        if hasattr(data, "columns") and hasattr(data, "iloc"):
+            cols = [str(c) for c in data.columns]
+            groups = [
+                np.asarray(data[c], dtype=np.float64).ravel() for c in data.columns
+            ]
+            return groups, cols
+        if isinstance(data, Mapping):
+            labels = [str(k) for k in data.keys()]
+            groups = [np.asarray(v, dtype=np.float64).ravel() for v in data.values()]
+            return groups, labels
+        if isinstance(data, np.ndarray) and data.ndim == 2:
+            return [
+                np.asarray(data[:, i], dtype=np.float64).ravel()
+                for i in range(data.shape[1])
+            ], None
+        if is_sequence_of_sequences(data):
+            return [np.asarray(g, dtype=np.float64).ravel() for g in data], None
+        return [np.asarray(data, dtype=np.float64).ravel()], None
+
+    @staticmethod
+    def _normalize_color_list(colors: Any) -> list[str] | None:
+        if colors is None:
+            return None
+        if isinstance(colors, str):
+            return [colors]
+        if isinstance(colors, Cycle):
+            return list(colors.colors)
+        if isinstance(colors, Sequence):
+            return [str(c) for c in colors]
+        return [str(colors)]
+
+    def raincloud(
+        self,
+        data: Any,
+        labels: Sequence[str] | None = None,
+        horizontal: bool | None = None,
+        *,
+        orientation: str | None = None,
+        positions: Sequence[float] | None = None,
+        colors: Any = None,
+        width: float = 0.38,
+        box_width: float = 0.10,
+        cloud_offset: float = 0.07,
+        rain_offset: float = 0.24,
+        jitter: float = 0.10,
+        cloud_alpha: float | None = None,
+        rain_alpha: float = 0.72,
+        box_alpha: float = 0.92,
+        alpha: float | None = None,
+        marker_size: float | None = None,
+        point_size: float | None = None,
+        show_cloud: bool = True,
+        show_box: bool = True,
+        show_rain: bool | None = None,
+        show_points: bool | None = None,
+        show_means: bool = False,
+        kde_points: int | None = None,
+        gridsize: int | None = None,
+        seed: int = 0,
+        edgecolor: str | None = None,
+        edgewidth: float = 1.0,
+    ) -> Axes:
+        """Draw a publication-grade raincloud plot (half-KDE cloud + compact boxplot + beeswarm rain) in pure Rust."""
+        groups, auto_labels = self._normalize_distribution_groups(data)
+        n_groups = len(groups)
+        eff_labels = (
+            [str(lbl) for lbl in labels]
+            if labels is not None
+            else (auto_labels if auto_labels is not None else None)
+        )
+        if eff_labels is not None and len(eff_labels) != n_groups:
+            raise ValueError(
+                f"labels length ({len(eff_labels)}) != number of groups ({n_groups})"
+            )
+        pos_arr: np.ndarray | None = None
+        if positions is not None:
+            pos_arr = np.asarray(positions, dtype=np.float64).ravel()
+            if pos_arr.size != n_groups:
+                raise ValueError(
+                    f"positions length ({pos_arr.size}) != number of groups ({n_groups})"
+                )
+
+        if orientation is not None:
+            eff_horizontal = str(orientation).strip().lower().startswith("h")
+        elif horizontal is not None:
+            eff_horizontal = bool(horizontal)
+        else:
+            eff_horizontal = True
+
+        eff_cloud_alpha = (
+            float(cloud_alpha)
+            if cloud_alpha is not None
+            else (float(alpha) if alpha is not None else 0.68)
+        )
+        eff_marker_size = (
+            float(marker_size)
+            if marker_size is not None
+            else (float(point_size) if point_size is not None else 14.0)
+        )
+        eff_show_rain = (
+            bool(show_rain)
+            if show_rain is not None
+            else (bool(show_points) if show_points is not None else True)
+        )
+        eff_kde_points = (
+            int(kde_points)
+            if kde_points is not None
+            else (int(gridsize) if gridsize is not None else 128)
+        )
+        color_list = self._normalize_color_list(colors)
+
+        native_fn = getattr(self._handle, "add_raincloud", None)
+        if native_fn is not None:
+            native_fn(
+                self._id,
+                groups,
+                labels=eff_labels,
+                horizontal=eff_horizontal,
+                width=float(width),
+                box_width=float(box_width),
+                cloud_offset=float(cloud_offset),
+                rain_offset=float(rain_offset),
+                jitter=float(jitter),
+                cloud_alpha=eff_cloud_alpha,
+                rain_alpha=float(rain_alpha),
+                box_alpha=float(box_alpha),
+                marker_size=eff_marker_size,
+                show_cloud=bool(show_cloud),
+                show_box=bool(show_box),
+                show_rain=eff_show_rain,
+                show_means=bool(show_means),
+                kde_points=eff_kde_points,
+                seed=int(seed),
+                positions=pos_arr,
+                colors=color_list,
+                edgecolor=str(edgecolor) if edgecolor is not None else None,
+                edgewidth=float(edgewidth),
+            )
+            return self
+
+        return _plot_types.raincloud(
+            self,
+            data,
+            positions=positions,
+            labels=eff_labels,
+            colors=colors,
+            orientation="h" if eff_horizontal else "v",
+            jitter=jitter,
+            width=width,
+            alpha=eff_cloud_alpha,
+            seed=seed,
+            show_box=show_box,
+            show_points=eff_show_rain,
+            point_size=eff_marker_size,
+            edgecolor=edgecolor or "#22252A",
+            gridsize=eff_kde_points,
+        )
 
     def sankey(self, flows: Any = None, **kwargs: Any) -> Any:
         """Draw a Sankey diagram with cubic-Bezier ribbons and labeled node bars."""
@@ -12018,11 +12177,162 @@ class Axes:
 
         return _extra_plots.beeswarm(self, *args, **kwargs)
 
-    def ridgeline(self, dataset: Any, **kwargs: Any) -> Axes:
-        """Draw an overlapping KDE ridgeline (joy) plot."""
+    def ridgeline(
+        self,
+        data: Any,
+        labels: Sequence[str] | None = None,
+        overlap: float = 1.5,
+        *,
+        bandwidth: float | None = None,
+        bw: float | None = None,
+        show_medians: bool = False,
+        cmap: Any = None,
+        colors: Any = None,
+        facecolor: Any = None,
+        fc: Any = None,
+        color: Any = None,
+        alpha: float = 0.85,
+        edgecolor: Any = None,
+        ec: Any = None,
+        linewidth: float = 1.1,
+        lw: float | None = None,
+        kde_points: int = 160,
+        points: int | None = None,
+        normalize_each: bool = True,
+        baseline_step: float = 1.0,
+        positions: Sequence[float] | None = None,
+        **kwargs: Any,
+    ) -> list[Any]:
+        """Draw a stacked overlapping KDE ridgeline (joy) plot in pure Rust."""
+        legacy_keys = (
+            "hist",
+            "bins",
+            "histtype",
+            "horizontal",
+            "height",
+            "fill",
+            "linestyle",
+            "ls",
+            "bw_method",
+            "kde_kw",
+            "hist_kw",
+            "norm",
+            "vmin",
+            "vmax",
+            "colorbar",
+            "colorbar_kw",
+        )
+        if any(kwargs.get(k) is not None for k in legacy_keys):
+            from . import extra_plots as _extra_plots
+
+            return _extra_plots.ridgeline(
+                self,
+                data,
+                labels=labels,
+                overlap=overlap,
+                colors=colors,
+                alpha=alpha,
+                edgecolor=edgecolor if edgecolor is not None else "#22252A",
+                linewidth=linewidth,
+                bw=bandwidth if bandwidth is not None else bw,
+                cmap=cmap,
+                facecolor=facecolor,
+                fc=fc,
+                ec=ec,
+                lw=lw,
+                color=color,
+                positions=positions,
+                points=points if points is not None else kde_points,
+                **kwargs,
+            )
+
+        groups, auto_labels = self._normalize_distribution_groups(data)
+        n_groups = len(groups)
+        eff_labels = (
+            [str(lbl) for lbl in labels]
+            if labels is not None
+            else (auto_labels if auto_labels is not None else None)
+        )
+        if eff_labels is not None and len(eff_labels) != n_groups:
+            raise ValueError(
+                f"Number of labels ({len(eff_labels)}) must match number of distributions ({n_groups})"
+            )
+        if n_groups == 0 or not any(np.any(np.isfinite(g)) for g in groups):
+            raise ValueError("No valid distributions to plot")
+
+        pos_arr: np.ndarray | None = None
+        if positions is not None:
+            pos_arr = np.asarray(positions, dtype=np.float64).ravel()
+            if pos_arr.size != n_groups:
+                raise ValueError(
+                    f"Number of positions ({pos_arr.size}) must match number of distributions ({n_groups})"
+                )
+
+        eff_bw = bandwidth if bandwidth is not None else bw
+        eff_ec = edgecolor if ec is None else ec
+        eff_lw = float(lw) if lw is not None else float(linewidth)
+        eff_pts = int(points) if points is not None else int(kde_points)
+
+        eff_colors_raw = (
+            facecolor
+            if facecolor is not None
+            else (fc if fc is not None else (colors if colors is not None else color))
+        )
+        color_list = self._normalize_color_list(eff_colors_raw)
+
+        cmap_name: str | None = None
+        if cmap is not None:
+            if isinstance(cmap, Colormap):
+                cmap_name = cmap.to_plotato_name()
+            else:
+                cmap_name = resolve_cmap_name(str(cmap))
+
+        native_fn = getattr(self._handle, "add_ridgeline", None)
+        if native_fn is not None:
+            native_fn(
+                self._id,
+                groups,
+                labels=eff_labels,
+                overlap=float(overlap),
+                bandwidth=float(eff_bw) if eff_bw is not None else None,
+                show_medians=bool(show_medians),
+                cmap=cmap_name,
+                colors=color_list,
+                alpha=float(alpha),
+                edgecolor=str(eff_ec) if eff_ec is not None else None,
+                linewidth=eff_lw,
+                kde_points=eff_pts,
+                normalize_each=bool(normalize_each),
+                baseline_step=float(baseline_step),
+                positions=pos_arr,
+            )
+            return [
+                {
+                    "axes": self,
+                    "index": i,
+                    "label": eff_labels[i] if eff_labels is not None else "",
+                }
+                for i in range(n_groups)
+            ]
+
         from . import extra_plots as _extra_plots
 
-        return _extra_plots.ridgeline(self, dataset, **kwargs)
+        return _extra_plots.ridgeline(
+            self,
+            data,
+            labels=eff_labels,
+            overlap=overlap,
+            colors=color_list,
+            alpha=alpha,
+            edgecolor=eff_ec if eff_ec is not None else "#22252A",
+            linewidth=eff_lw,
+            bw=eff_bw,
+            cmap=cmap,
+            positions=positions,
+            points=eff_pts,
+        )
+
+    joyplot = ridgeline
 
     def ridgelineh(self, dataset: Any, **kwargs: Any) -> Axes:
         """Draw a horizontal overlapping KDE ridgeline plot."""

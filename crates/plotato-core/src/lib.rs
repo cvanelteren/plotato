@@ -4,6 +4,7 @@ pub mod backend;
 pub mod camera;
 pub mod card;
 pub mod categorical;
+pub mod distributions;
 pub mod flow;
 pub mod norm;
 pub mod scale;
@@ -20,6 +21,7 @@ pub use categorical::{
     apply_beeswarm_with_theme, apply_grouped_boxplot, apply_grouped_violin,
     compute_beeswarm_offsets, compute_beeswarm_offsets_elliptical, compute_dodged_positions,
 };
+pub use distributions::{RaincloudConfig, RidgelineConfig, apply_raincloud, apply_ridgeline};
 pub use flow::{
     CurvedQuiverConfig, CurvedQuiverResult, CurvedQuiverTrajectory, IntegratorKind, SankeyAlign,
     SankeyConfig, SankeyFlow, SankeyLayout, SankeyNodeLayout, SankeyRibbonLayout, TreemapConfig,
