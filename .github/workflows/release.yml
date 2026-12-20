@@ -1,0 +1,241 @@
+name: Release (PyPI, crates.io, Julia)
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.3.0)"
+        required: true
+
+permissions:
+  contents: write
+  id-token: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. Python wheels & sdist -> PyPI (Trusted Publishing via OIDC)
+  # ---------------------------------------------------------------------------
+  python-wheels:
+    name: Build Python wheel (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64
+            manylinux: auto
+          - os: ubuntu-24.04-arm
+            target: aarch64
+            manylinux: auto
+          - os: macos-14
+            target: aarch64
+            manylinux: ""
+          - os: macos-15-intel
+            target: x86_64
+            manylinux: ""
+          - os: windows-latest
+            target: x64
+            manylinux: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          args: --release --out dist --find-interpreter
+          manylinux: ${{ matrix.manylinux }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-${{ matrix.os }}-${{ matrix.target }}
+          path: dist
+
+  python-sdist:
+    name: Build Python sdist
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: PyO3/maturin-action@v1
+        with:
+          command: sdist
+          args: --out dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-sdist
+          path: dist
+
+  pypi-publish:
+    name: Publish to PyPI
+    needs: [python-wheels, python-sdist]
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/plotato
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: wheels-*
+          merge-multiple: true
+          path: dist
+      - uses: pypa/gh-action-pypi-publish@release/v1
+
+  # ---------------------------------------------------------------------------
+  # 2. Rust crates -> crates.io (in strict L0 -> L4 DAG order)
+  # ---------------------------------------------------------------------------
+  crates-io-publish:
+    name: Publish Rust crates to crates.io
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Publish workspace crates in dependency order
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          if [ -z "$CARGO_REGISTRY_TOKEN" ]; then
+            echo "CARGO_REGISTRY_TOKEN not configured; skipping crates.io publish."
+            exit 0
+          fi
+          CRATES=(
+            plotato-style
+            plotato-geo
+            plotato-core
+            plotato-layout
+            plotato-export-svg
+            plotato-export-pdf
+            plotato-export-typst
+            plotato-render-wgpu
+            plotato-wasm
+            plotato-window
+            plotato-ffi
+            plotato
+          )
+          for crate in "${CRATES[@]}"; do
+            echo "=== Publishing $crate ==="
+            cargo publish -p "$crate" --no-verify || echo "Note: $crate may already be published at this version"
+            sleep 25
+          done
+
+  # ---------------------------------------------------------------------------
+  # 3. Julia FFI native artifacts + Artifacts.toml + @JuliaRegistrator
+  # ---------------------------------------------------------------------------
+  julia-ffi-build:
+    name: Build libplotato_ffi (${{ matrix.triplet }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            triplet: x86_64-linux-gnu
+            libfile: libplotato_ffi.so
+          - os: macos-14
+            triplet: aarch64-apple-darwin
+            libfile: libplotato_ffi.dylib
+          - os: macos-15-intel
+            triplet: x86_64-apple-darwin
+            libfile: libplotato_ffi.dylib
+          - os: windows-latest
+            triplet: x86_64-w64-mingw32
+            libfile: plotato_ffi.dll
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build plotato-ffi
+        run: cargo build --release -p plotato-ffi
+      - name: Package tarball
+        shell: bash
+        run: |
+          mkdir -p pkg/lib
+          cp "target/release/${{ matrix.libfile }}" pkg/lib/
+          tar -czf "plotato_ffi-${{ matrix.triplet }}.tar.gz" -C pkg .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: julia-ffi-${{ matrix.triplet }}
+          path: plotato_ffi-*.tar.gz
+
+  julia-release-and-register:
+    name: Upload Julia artifacts & trigger JuliaRegistrator
+    needs: [julia-ffi-build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: "1.10"
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: julia-ffi-*
+          merge-multiple: true
+          path: julia-tarballs
+      - name: Resolve release tag
+        id: tag
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ -n "${{ inputs.tag }}" ]; then TAG="${{ inputs.tag }}"; fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Upload libplotato_ffi tarballs to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ steps.tag.outputs.tag }}" julia-tarballs/plotato_ffi-*.tar.gz --clobber
+      - name: Generate julia/Artifacts.toml from release tarballs
+        env:
+          RELEASE_TAG: ${{ steps.tag.outputs.tag }}
+          REPO_SLUG: ${{ github.repository }}
+        run: |
+          julia -e '
+          using Pkg.Artifacts, SHA, Tar, Inflate
+
+          tag = ENV["RELEASE_TAG"]
+          repo = ENV["REPO_SLUG"]
+          toml_path = joinpath("julia", "Artifacts.toml")
+          rm(toml_path; force=true)
+
+          platforms = [
+              ("x86_64-linux-gnu",    Base.BinaryPlatforms.Platform("x86_64", "linux"; libc="glibc")),
+              ("aarch64-apple-darwin", Base.BinaryPlatforms.Platform("aarch64", "macos")),
+              ("x86_64-apple-darwin",  Base.BinaryPlatforms.Platform("x86_64", "macos")),
+              ("x86_64-w64-mingw32",   Base.BinaryPlatforms.Platform("x86_64", "windows")),
+          ]
+
+          for (triplet, plat) in platforms
+              tb = joinpath("julia-tarballs", "plotato_ffi-$(triplet).tar.gz")
+              isfile(tb) || continue
+              sha256_hex = bytes2hex(open(sha256, tb))
+              tree_hash = Base.SHA1(Tar.tree_hash(IOBuffer(inflate_gzip(tb))))
+              url = "https://github.com/$(repo)/releases/download/$(tag)/plotato_ffi-$(triplet).tar.gz"
+              bind_artifact!(
+                  toml_path,
+                  "plotato_ffi",
+                  tree_hash;
+                  platform=plat,
+                  download_info=[(url, sha256_hex)],
+                  lazy=false,
+                  force=true,
+              )
+          end
+          '
+      - name: Commit updated julia/Artifacts.toml and trigger @JuliaRegistrator
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet julia/Artifacts.toml; then
+            git add julia/Artifacts.toml
+            git commit -m "julia: update Artifacts.toml for ${{ steps.tag.outputs.tag }}"
+            git push origin HEAD:main
+          fi
+          SHA=$(git rev-parse HEAD)
+          gh api "repos/${{ github.repository }}/commits/${SHA}/comments" \
+            -f body="@JuliaRegistrator register subdir=julia" || true
