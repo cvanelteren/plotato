@@ -620,6 +620,9 @@ def entrylegend(
     facecolor: Any = None,
     edgecolor: Any = None,
     frame_alpha: float | None = None,
+    fancybox: bool | None = None,
+    shadow: bool | None = None,
+    align: str | None = None,
     add: bool = True,
     **kwargs: Any,
 ) -> Any:
@@ -627,7 +630,7 @@ def entrylegend(
     span_kwargs: dict[str, Any] = {}
     extra_frame = kwargs.pop("frame", None)
     extra_frame_alpha = kwargs.pop("framealpha", None)
-    for k in ("fancybox", "shadow", "align", "queue", "handlelength", "handleheight"):
+    for k in ("queue", "handlelength", "handleheight"):
         kwargs.pop(k, None)
     for k in list(kwargs):
         if k in _TARGET_SPAN_KEYS:
@@ -662,6 +665,9 @@ def entrylegend(
         "facecolor": eff_facecolor,
         "edgecolor": eff_edgecolor,
         "frame_alpha": float(eff_frame_alpha) if eff_frame_alpha is not None else None,
+        "fancybox": bool(fancybox) if fancybox is not None else None,
+        "shadow": bool(shadow) if shadow is not None else None,
+        "align": str(align) if align is not None else None,
     }
     for ek, ev in candidate_extra.items():
         if ev is not None and (not add_leg_params or ek in add_leg_params):

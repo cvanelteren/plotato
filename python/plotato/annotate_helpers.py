@@ -110,10 +110,21 @@ def _get_axes_bounds(ax: Any) -> tuple[tuple[float, float], tuple[float, float]]
     return xlim, ylim
 
 
-def _get_axes_metrics_pt(ax: Any) -> tuple[float, float, float]:
-    """Return ``(axes_width_pt, axes_height_pt, dpi)`` for point/pixel conversions."""
+def _get_layout_metrics_pt(
+    ax: Any,
+) -> tuple[float, float, float, float, float, float, float]:
+    """Return ``(box_left_pt, box_bottom_pt, box_w_pt, box_h_pt, fig_w_pt, fig_h_pt, dpi)``.
+
+    All origin coordinates are bottom-left in typographic points (matching Matplotlib's
+    figure/axes coordinate convention) even though Plotato's `layout_json()` uses
+    top-left SVG coordinates.
+    """
+    box_left_pt: float | None = None
+    box_bottom_pt: float | None = None
     width_pt: float | None = None
     height_pt: float | None = None
+    fig_w_pt: float | None = None
+    fig_h_pt: float | None = None
     dpi: float | None = None
 
     handle = getattr(ax, "_handle", None)
@@ -126,24 +137,32 @@ def _get_axes_metrics_pt(ax: Any) -> tuple[float, float, float]:
             raw_dpi = layout.get("dpi")
             if raw_dpi is not None and float(raw_dpi) > 0.0:
                 dpi = float(raw_dpi)
+            fw = layout.get("figure_width_pt")
+            if fw is not None and math.isfinite(float(fw)) and float(fw) > 0.0:
+                fig_w_pt = float(fw)
+            fh = layout.get("figure_height_pt")
+            if fh is not None and math.isfinite(float(fh)) and float(fh) > 0.0:
+                fig_h_pt = float(fh)
             if axes_id is not None:
                 ax_lay = _find_axes_layout(layout, int(axes_id))
                 if ax_lay is not None and isinstance(ax_lay.get("plot_box"), Mapping):
                     pb = ax_lay["plot_box"]
                     w = float(pb.get("width", 0.0))
                     h = float(pb.get("height", 0.0))
+                    px = float(pb.get("x", 0.0))
+                    py = float(pb.get("y", 0.0))
                     if math.isfinite(w) and w > 0.0:
                         width_pt = w
                     if math.isfinite(h) and h > 0.0:
                         height_pt = h
-            if width_pt is None:
-                fw = layout.get("figure_width_pt")
-                if fw is not None and math.isfinite(float(fw)) and float(fw) > 0.0:
-                    width_pt = float(fw)
-            if height_pt is None:
-                fh = layout.get("figure_height_pt")
-                if fh is not None and math.isfinite(float(fh)) and float(fh) > 0.0:
-                    height_pt = float(fh)
+                    if math.isfinite(px):
+                        box_left_pt = px
+                    if (
+                        fig_h_pt is not None
+                        and height_pt is not None
+                        and math.isfinite(py)
+                    ):
+                        box_bottom_pt = fig_h_pt - (py + height_pt)
 
     fig = getattr(ax, "_figure", None) or getattr(ax, "figure", None)
     if dpi is None and fig is not None:
@@ -154,20 +173,20 @@ def _get_axes_metrics_pt(ax: Any) -> tuple[float, float, float]:
                 if math.isfinite(val) and val > 0.0:
                     dpi = val
 
-    if (width_pt is None or height_pt is None) and fig is not None:
+    if (fig_w_pt is None or fig_h_pt is None) and fig is not None:
         get_size = getattr(fig, "get_size_inches", None)
         if callable(get_size):
             with contextlib.suppress(TypeError, ValueError, AttributeError):
                 sz = get_size()
                 if sz is not None and len(sz) == 2:
                     w_in, h_in = float(sz[0]), float(sz[1])
-                    if width_pt is None and math.isfinite(w_in) and w_in > 0.0:
-                        width_pt = w_in * 72.0
-                    if height_pt is None and math.isfinite(h_in) and h_in > 0.0:
-                        height_pt = h_in * 72.0
+                    if fig_w_pt is None and math.isfinite(w_in) and w_in > 0.0:
+                        fig_w_pt = w_in * 72.0
+                    if fig_h_pt is None and math.isfinite(h_in) and h_in > 0.0:
+                        fig_h_pt = h_in * 72.0
 
     if (
-        (width_pt is None or height_pt is None)
+        (fig_w_pt is None or fig_h_pt is None)
         and handle is not None
         and hasattr(handle, "to_json")
     ):
@@ -178,22 +197,36 @@ def _get_axes_metrics_pt(ax: Any) -> tuple[float, float, float]:
             sz = spec.get("size_in")
             if isinstance(sz, (list, tuple)) and len(sz) == 2:
                 w_in, h_in = float(sz[0]), float(sz[1])
-                if width_pt is None and math.isfinite(w_in) and w_in > 0.0:
-                    width_pt = w_in * 72.0
-                if height_pt is None and math.isfinite(h_in) and h_in > 0.0:
-                    height_pt = h_in * 72.0
+                if fig_w_pt is None and math.isfinite(w_in) and w_in > 0.0:
+                    fig_w_pt = w_in * 72.0
+                if fig_h_pt is None and math.isfinite(h_in) and h_in > 0.0:
+                    fig_h_pt = h_in * 72.0
             if dpi is None and spec.get("dpi") is not None:
                 d_val = float(spec["dpi"])
                 if math.isfinite(d_val) and d_val > 0.0:
                     dpi = d_val
 
+    if fig_w_pt is None:
+        fig_w_pt = _DEFAULT_FIGSIZE_IN[0] * 72.0
+    if fig_h_pt is None:
+        fig_h_pt = _DEFAULT_FIGSIZE_IN[1] * 72.0
     if width_pt is None:
-        width_pt = _DEFAULT_FIGSIZE_IN[0] * 72.0
+        width_pt = fig_w_pt
     if height_pt is None:
-        height_pt = _DEFAULT_FIGSIZE_IN[1] * 72.0
+        height_pt = fig_h_pt
+    if box_left_pt is None:
+        box_left_pt = 0.0
+    if box_bottom_pt is None:
+        box_bottom_pt = 0.0
     if dpi is None:
         dpi = _DEFAULT_DPI
 
+    return (box_left_pt, box_bottom_pt, width_pt, height_pt, fig_w_pt, fig_h_pt, dpi)
+
+
+def _get_axes_metrics_pt(ax: Any) -> tuple[float, float, float]:
+    """Return ``(axes_width_pt, axes_height_pt, dpi)`` for point/pixel conversions."""
+    _, _, width_pt, height_pt, _, _, dpi = _get_layout_metrics_pt(ax)
     return (width_pt, height_pt, dpi)
 
 
@@ -209,21 +242,34 @@ def _resolve_axis_coord(
     span_pt: float,
     dpi: float,
     ref_val: float,
+    *,
+    box_origin_pt: float = 0.0,
+    fig_span_pt: float | None = None,
 ) -> float:
     key = _normalize_coord_name(coord)
     span = hi - lo
+    eff_fig_span = span_pt if fig_span_pt is None else fig_span_pt
     if key == "data":
         return val
-    if key in ("axes fraction", "axes", "figure fraction", "figure"):
+    if key in ("axes fraction", "axes"):
         return lo + val * span
+    if key in ("figure fraction", "figure"):
+        ax_frac = (val * eff_fig_span - box_origin_pt) / span_pt
+        return lo + ax_frac * span
     if key == "offset points":
         return ref_val + val * (span / span_pt)
     if key == "offset pixels":
         return ref_val + (val * 72.0 / dpi) * (span / span_pt)
-    if key in ("axes points", "figure points"):
+    if key == "axes points":
         return lo + val * (span / span_pt)
-    if key in ("axes pixels", "figure pixels"):
+    if key == "figure points":
+        ax_frac = (val - box_origin_pt) / span_pt
+        return lo + ax_frac * span
+    if key == "axes pixels":
         return lo + (val * 72.0 / dpi) * (span / span_pt)
+    if key == "figure pixels":
+        ax_frac = (val * 72.0 / dpi - box_origin_pt) / span_pt
+        return lo + ax_frac * span
     raise ValueError(f"Unsupported coordinate system: {coord!r}")
 
 
@@ -269,14 +315,36 @@ def resolve_coord(
         return (px, py)
 
     (x0, x1), (y0, y1) = _get_axes_bounds(ax)
-    width_pt, height_pt, dpi = _get_axes_metrics_pt(ax)
+    box_left_pt, box_bottom_pt, width_pt, height_pt, fig_w_pt, fig_h_pt, dpi = (
+        _get_layout_metrics_pt(ax)
+    )
     if ref_xy is not None:
         ref_x, ref_y = float(ref_xy[0]), float(ref_xy[1])
     else:
         ref_x, ref_y = 0.0, 0.0
 
-    rx = _resolve_axis_coord(px, x_coord, x0, x1, width_pt, dpi, ref_x)
-    ry = _resolve_axis_coord(py, y_coord, y0, y1, height_pt, dpi, ref_y)
+    rx = _resolve_axis_coord(
+        px,
+        x_coord,
+        x0,
+        x1,
+        width_pt,
+        dpi,
+        ref_x,
+        box_origin_pt=box_left_pt,
+        fig_span_pt=fig_w_pt,
+    )
+    ry = _resolve_axis_coord(
+        py,
+        y_coord,
+        y0,
+        y1,
+        height_pt,
+        dpi,
+        ref_y,
+        box_origin_pt=box_bottom_pt,
+        fig_span_pt=fig_h_pt,
+    )
     return (float(rx), float(ry))
 
 

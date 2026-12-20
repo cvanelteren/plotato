@@ -39,8 +39,17 @@ class TestResolveCoord:
             (20.0, -1.5)
         )
         assert resolve_coord(ax, (1.0, 1.0), "axes") == pytest.approx((30.0, 6.0))
+
+        lay = json.loads(ax._handle.layout_json())
+        pb = lay["axes"][0]["plot_box"]
+        fig_w = float(lay["figure_width_pt"])
+        fig_h = float(lay["figure_height_pt"])
+        pb_x, pb_y = float(pb["x"]), float(pb["y"])
+        pb_w, pb_h = float(pb["width"]), float(pb["height"])
+        expected_fx = 10.0 + ((0.5 * fig_w - pb_x) / pb_w) * 20.0
+        expected_fy = -4.0 + ((0.5 * fig_h - (fig_h - (pb_y + pb_h))) / pb_h) * 10.0
         assert resolve_coord(ax, (0.5, 0.5), "figure fraction") == pytest.approx(
-            (20.0, 1.0)
+            (expected_fx, expected_fy)
         )
 
     def test_offset_points_and_pixels(self) -> None:
