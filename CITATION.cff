@@ -3,14 +3,21 @@ type: software
 title: "Plotato: High-speed pure-Rust scientific plotting engine with Matplotlib and UltraPlot compatibility"
 message: >-
   If you use Plotato in your research or software, please cite it using the
-  metadata in this file. A versioned and concept Zenodo DOI will be minted
-  automatically on the first GitHub Release and recorded here under
-  `identifiers` (and on the Zenodo archive linked from the repository).
+  metadata in this file.
 authors:
   - family-names: van Elteren
     given-names: Casper
     email: caspervanelteren@gmail.com
 version: "0.3.0"
+date-released: "2026-12-20"
+doi: 10.5281/zenodo.25457745
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25457745
+    description: Concept DOI representing all versions of Plotato on Zenodo
+  - type: doi
+    value: 10.5281/zenodo.25457746
+    description: Version 0.3.0 archive on Zenodo
 license: Apache-2.0
 repository-code: https://github.com/cvanelteren/plotato
 url: https://plotato.readthedocs.io

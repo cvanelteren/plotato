@@ -377,6 +377,8 @@ jobs:
               with open(summary_path, "a", encoding="utf-8") as fh:
                   fh.write("\n".join(summary_lines) + "\n")
           PY
+      - name: Verify README.md BibTeX matches CITATION.cff
+        run: python3 website/scripts/sync_citation.py --check
       - name: Optional Zenodo REST API sync
         env:
           ZENODO_TOKEN: ${{ secrets.ZENODO_TOKEN }}

@@ -11,7 +11,9 @@
     "build": "ASTRO_TELEMETRY_DISABLED=1 astro build",
     "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",
     "check": "ASTRO_TELEMETRY_DISABLED=1 astro check",
-    "check:links": "python3 scripts/check_links.py"
+    "check:links": "python3 scripts/check_links.py",
+    "check:citation": "python3 scripts/sync_citation.py --check",
+    "sync:citation": "python3 scripts/sync_citation.py --write"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.5",
