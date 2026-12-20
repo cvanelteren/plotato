@@ -18,16 +18,9 @@ Usage inside a Zed ``# %%`` Jupytext cell or Jupyter notebook::
 
 from __future__ import annotations
 
+import sys
 from typing import Any
 
-from .figure import (
-    get_backend,
-    get_notebook_format,
-    get_show_mode,
-    set_backend,
-    set_notebook_format,
-    set_show_mode,
-)
 from .rc import rc
 
 _BACKEND_TOKENS = frozenset(
@@ -47,6 +40,8 @@ _BACKEND_TOKENS = frozenset(
 
 
 def _format_status(prefix: str) -> str:
+    from .figure import get_backend, get_notebook_format, get_show_mode
+
     inline_fmt = rc.get("inlineformat") or get_notebook_format()
     return (
         f"{prefix}: show_mode={get_show_mode()!r}, "
@@ -56,6 +51,8 @@ def _format_status(prefix: str) -> str:
 
 def handle_plotato_magic(line: str = "") -> str:
     """Parse and apply a ``%plotato <mode>`` magic command string."""
+    from .figure import set_backend, set_notebook_format, set_show_mode
+
     tokens = [tok.strip().lower() for tok in line.split() if tok.strip()]
     if not tokens or tokens == ["status"]:
         msg = _format_status("Plotato display")
@@ -110,10 +107,12 @@ def load_ipython_extension(ipython: Any) -> None:
 
 def try_auto_register_magic() -> bool:
     """Silently register ``%plotato`` when Plotato is imported inside an active IPython shell."""
+    ip_mod = sys.modules.get("IPython")
+    if ip_mod is None:
+        return False
     try:
-        from IPython import get_ipython
-
-        ip = get_ipython()
+        get_ipython = getattr(ip_mod, "get_ipython", None)
+        ip = get_ipython() if callable(get_ipython) else None
         if ip is not None and hasattr(ip, "register_magic_function"):
             load_ipython_extension(ip)
             return True
