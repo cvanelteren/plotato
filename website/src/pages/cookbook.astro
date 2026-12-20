@@ -1,0 +1,319 @@
+---
+import DocsLayout from "../layouts/DocsLayout.astro";
+import { Code } from "astro:components";
+import { withBase } from "../lib/url";
+
+const headings = [
+  { slug: "typst-papers", text: "Typst scientific papers" },
+  { slug: "jupyter", text: "Jupyter notebooks" },
+  { slug: "marimo", text: "Marimo reactive notebooks" },
+  { slug: "batch-reports", text: "Batch report generation" },
+  { slug: "citation", text: "Citation and reproducibility" },
+];
+
+const typstPyCode = `import numpy as np
+import plotato as plt
+
+x = np.linspace(0.0, 5.0, 300)
+y = 0.5 * np.exp(-x)
+
+fig, ax = plt.subplots(refwidth=3.6)
+ax.plot(x, y, color="#e87d4b", label=r"$\\frac{1}{2} e^{-x}$")
+ax.fill_between(x, 0.0, y, color="#5ec2b0", alpha=0.22)
+ax.format(
+    xlabel=r"Decay coordinate $x$",
+    ylabel=r"Density $f(x)$",
+    title=r"$\\alpha = \\frac{1}{2}\\int_0^\\infty e^{-x} dx$",
+)
+ax.legend(loc="ur")
+
+# Save editable Typst source with native Typst math markup
+fig.save("fig1.typ")
+
+# Or compile straight to vector PDF through the system typst CLI
+fig.save("fig1.pdf", backend="typst")`;
+
+const typstRustCode = `use plotato::{LegendLocation, PlotatoError, subplots};
+
+fn main() -> Result<(), PlotatoError> {
+    let x: Vec<f64> = (0..200).map(|i| i as f64 * 0.025).collect();
+    let y: Vec<f64> = x.iter().map(|v| 0.5 * (-v).exp()).collect();
+
+    let mut fig = subplots(1, 1);
+    fig.axes(0)
+        .plot(&x, &y, Some(r"$\\frac{1}{2} e^{-x}$"))
+        .title(r"$\\alpha = \\frac{1}{2}\\int_0^\\infty e^{-x} dx$")
+        .xlabel("Decay coordinate $x$")
+        .ylabel("Density $f(x)$")
+        .legend(LegendLocation::UpperRight);
+
+    fig.save("fig1.typ")?;
+    Ok(())
+}`;
+
+const typstDocCode = `#set text(font: "Libertinus Serif", size: 10pt)
+
+= Exponential decay model
+
+#figure(
+  image("fig1.pdf", width: 85%),
+  caption: [Decay curve and integral generated with Plotato.],
+) <fig-decay>
+
+See @fig-decay for the normalized exponential density.`;
+
+const jupyterCode = `import numpy as np
+import plotato as plt
+
+# Set inline DPI for PNG and retina notebook previews
+plt.rc["dpi"] = 180
+
+# Switch the global backend if you want Typst, SVG, or fast GPU mode
+plt.set_backend("wgpu-quality")
+
+x = np.linspace(0, 4 * np.pi, 400)
+fig, ax = plt.subplots(refwidth=4.2)
+ax.plot(x, np.sin(x) * np.exp(-0.1 * x), label="signal")
+ax.format(title="Damped wave", xlabel="t (s)", ylabel="amplitude")
+ax.legend(loc="ur")
+
+# Returning fig invokes _repr_mimebundle_(), _repr_svg_(), _repr_png_(), or _repr_html_()
+fig`;
+
+const jupyterMagicCode = `# Show crisp vector SVGs inline
+%plotato svg
+
+# Show 2x PNG previews at double the configured DPI
+%plotato retina
+
+# Embed a self-contained HTML/WASM canvas with pan, zoom, and tooltips
+%plotato html
+
+# Print the active backend, show mode, and inline format
+%plotato status`;
+
+const marimoCode = `import marimo as mo
+
+@app.cell
+def _(mo):
+    freq = mo.ui.slider(1.0, 12.0, step=0.5, value=4.0, label="Frequency (Hz)")
+    damping = mo.ui.slider(0.05, 0.8, step=0.05, value=0.15, label="Damping")
+    mo.hstack([freq, damping])
+    return damping, freq
+
+@app.cell
+def _(damping, freq):
+    import numpy as np
+    import plotato as plt
+
+    t = np.linspace(0.0, 4.0, 600)
+    y = np.sin(2.0 * np.pi * freq.value * t) * np.exp(-damping.value * t)
+
+    fig, ax = plt.subplots(refwidth=4.4)
+    ax.plot(t, y, color="#ebb04d", linewidth=1.8)
+    ax.format(
+        xlim=(0.0, 4.0),
+        ylim=(-1.0, 1.0),
+        xlabel="time (s)",
+        ylabel="amplitude",
+        title=f"f = {freq.value:.1f} Hz, damping = {damping.value:.2f}",
+    )
+    # Warm cache hit renders in 6 to 19 ms (PNG) or 2 to 22 ms (SVG)
+    return (fig,)`;
+
+const batchCode = `from pathlib import Path
+import numpy as np
+import plotato as plt
+
+out_dir = Path("report_figures")
+out_dir.mkdir(exist_ok=True)
+
+# Option A: Vector SVG or PDF needs no GPU initialization (3 to 10 ms per figure)
+plt.set_backend("svg")
+
+x = np.linspace(0.0, 10.0, 400)
+for idx in range(500):
+    phase = 0.05 * idx
+    fig, ax = plt.subplots(refwidth=3.2)
+    ax.plot(x, np.sin(x + phase) * np.exp(-0.08 * x), color="#28b7b4")
+    ax.format(title=f"Run {idx + 1:03d}", xlabel="t", ylabel="response")
+    fig.save(out_dir / f"run_{idx + 1:03d}.svg")
+
+# Option B: Raster PNG initializes wgpu once (~470 ms), then renders #2-#500 in 7 to 19 ms
+# fig.save(out_dir / f"run_{idx + 1:03d}.png")`;
+
+const bibtexCode = `@software{van_elteren_plotato,
+  author  = {van Elteren, Casper},
+  title   = {Plotato: High-speed pure-Rust scientific plotting engine with Matplotlib and UltraPlot compatibility},
+  year    = {2026},
+  version = {0.3.1},
+  doi     = {10.5281/zenodo.25457745},
+  url     = {https://doi.org/10.5281/zenodo.25457745}
+}`;
+
+const pinCode = `# Python (requirements.txt or pyproject.toml)
+plotato==0.3.1
+
+# Rust (Cargo.toml)
+plotato = "=0.3.1"
+
+# Julia (REPL or Project.toml [compat])
+Pkg.add(name="Plotato", version="0.3.1")
+Pkg.pin("Plotato")
+
+# CI environment: ignore ~/.plotatorc and ./plotatorc overrides
+PLOTATO_NO_RC=1 python build_figures.py`;
+---
+
+<DocsLayout
+  title="Cookbook"
+  description="Practical recipes for Typst papers, Jupyter and Marimo notebooks, batch reports, and reproducible citations."
+  section="Guide"
+  tone="guide"
+  headings={headings}
+>
+  <h2 id="typst-papers">Typst scientific papers</h2>
+  <p>
+    Plotato exports native Typst 0.15 documents with <code>fig.save("fig1.typ")</code>.
+    The <code>plotato-export-typst</code> crate strips <code>&lt;text&gt;</code> elements from
+    the SVG geometry and writes every title, tick label, legend, and equation as Typst markup
+    through <code>#mp_label(...)</code>.
+  </p>
+  <p>
+    The translator converts <code>$...$</code> and <code>$$...$$</code> LaTeX expressions into
+    Typst math syntax. Because labels remain live Typst content rather than outlined glyph paths,
+    Typst typesets the equations and follows your document's <code>#set text(...)</code> rules when
+    you adjust or compile the <code>.typ</code> source.
+  </p>
+
+  <Code code={typstPyCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    The Rust crate exposes the same <code>fig.save("fig1.typ")</code> and
+    <code>fig.to_typst()</code> methods without Python.
+  </p>
+
+  <Code code={typstRustCode} lang="rust" theme="github-dark-dimmed" />
+
+  <p>
+    Compile <code>fig1.typ</code> directly with <code>fig.save("fig1.pdf", backend="typst")</code>
+    and place the PDF inside your paper's <code>#figure(...)</code> block.
+  </p>
+
+  <Code code={typstDocCode} lang="typst" theme="github-dark-dimmed" />
+
+  <figure class="plt-cb-plate">
+    <img
+      src={withBase("/generated/plot_types/colorbar.svg")}
+      alt="Plotato-rendered scalar field with an outer right colorbar exported as vector SVG"
+      width="460"
+      height="345"
+      loading="lazy"
+      class="plt-cb-svg"
+    />
+    <figcaption class="plt-cb-caption">
+      Real vector SVG preview rendered by Plotato's Rust layout and export pipeline.
+      Browse all <a href={withBase("/plot-types")}>plot types</a> or inspect the{" "}
+      <a href={withBase("/api#backends")}>export backends</a>.
+    </figcaption>
+  </figure>
+
+  <h2 id="jupyter">Jupyter notebooks</h2>
+  <p>
+    Every <code>Figure</code> implements Jupyter's display protocol: <code>_repr_svg_()</code>,
+    <code>_repr_png_()</code>, <code>_repr_html_()</code>, and <code>_repr_mimebundle_()</code>.
+    Set <code>plt.rc["dpi"]</code> to control raster resolution and call
+    <code>plt.set_backend(...)</code> to choose the default renderer.
+  </p>
+
+  <Code code={jupyterCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    Interactive zooming works inside the notebook without an external JavaScript server.
+    When you run <code>%plotato html</code> or call <code>fig.to_html()</code>,
+    <code>_repr_html_()</code> embeds a self-contained HTML5 and WebAssembly viewer with pan,
+    zoom, data tooltips, legend toggles, and 3D orbit controls.
+  </p>
+
+  <Code code={jupyterMagicCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="marimo">Marimo reactive notebooks</h2>
+  <p>
+    Marimo re-executes downstream cells every time a user drags a slider.
+    Plotato keeps warm re-renders at 6 to 19 ms for <code>wgpu</code> PNGs and 2 to 22 ms for SVGs
+    on typical workloads. A human blink takes about 150 ms, so the plot updates without visible lag.
+  </p>
+
+  <Code code={marimoCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    You can also switch the Marimo cell to interactive HTML output by returning
+    <code>mo.Html(fig.to_html())</code> when you want browser-side pan and zoom alongside sliders.
+  </p>
+
+  <h2 id="batch-reports">Batch report generation</h2>
+  <p>
+    The first PNG render in a process initializes <code>GpuContext::shared()</code>, which creates
+    the <code>wgpu</code> adapter, device, queue, WGSL shaders, and render pipelines once in about
+    470 ms. Figures #2 through #500 reuse that cached GPU context, system font pack, and glyph
+    cache, finishing in about 7 to 19 ms per PNG.
+  </p>
+  <p>
+    For vector reports, SVG and PDF export skips GPU initialization completely. Typical multi-panel
+    figures write in about 3 to 10 ms each (2.5 ms for SVG and 9.6 ms for PDF on the 2x2 subplot
+    benchmark).
+  </p>
+
+  <Code code={batchCode} lang="python" theme="github-dark-dimmed" />
+
+  <div class="plt-callout">
+    <p class="plt-callout-title">Cold vs warm cache timing</p>
+    <p>
+      If a script generates a single PNG and exits, the 470 ms GPU setup dominates wall time. Use
+      SVG or PDF for single-figure CLI scripts, or keep one Python process alive when rendering a
+      full batch of PNGs.
+    </p>
+  </div>
+
+  <h2 id="citation">Citation and reproducibility</h2>
+  <p>
+    The repository ships a <a href="https://github.com/cvanelteren/plotato/blob/main/CITATION.cff" target="_blank" rel="noopener noreferrer"><code>CITATION.cff</code></a>
+    file kept in sync with <code>README.md</code>. Use the Zenodo Concept DOI
+    <code>10.5281/zenodo.25457745</code> to cite Plotato across releases, or use the BibTeX entry
+    below.
+  </p>
+
+  <Code code={bibtexCode} lang="bibtex" theme="github-dark-dimmed" />
+
+  <p>
+    Pin exact package versions across Python, Rust, and Julia, and set <code>PLOTATO_NO_RC=1</code>
+    in CI so local <code>~/.plotatorc</code> files cannot alter figure styles.
+  </p>
+
+  <Code code={pinCode} lang="bash" theme="github-dark-dimmed" />
+</DocsLayout>
+
+<style>
+  .plt-cb-plate {
+    margin: 1.5rem 0 2rem;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+  }
+
+  .plt-cb-svg {
+    display: block;
+    width: 100%;
+    max-width: 30rem;
+    height: auto;
+    margin: 0 auto;
+    padding: 1.25rem;
+  }
+
+  .plt-cb-caption {
+    padding: 0.7rem 1rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.86rem;
+    line-height: 1.55;
+    color: var(--ink-muted);
+  }
+</style>
