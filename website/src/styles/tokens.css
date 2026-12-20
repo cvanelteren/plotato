@@ -1,7 +1,8 @@
 /* ==========================================================================
-   Plotato Design Tokens — Rust-Native Sister Palette to UltraPlot
+   Plotato Design Tokens — Harmonized with the Plotato Mascot Palette
    Typography: Newsreader (display/headings/leads) + Inter (body/UI) + JetBrains Mono
-   Palette: Deep Obsidian-Ember stage, Deep Mineral Charcoal canvas, Roasted Copper accent.
+   Palette: Roasted Espresso stage, Golden Potato amber primary, Teal data-trail secondary,
+            Sprout sage & Terracotta sneaker highlights (mirror twin of UltraPlot).
    ========================================================================== */
 
 :root {
@@ -33,58 +34,59 @@
   --radius-lg: 22px;
   --radius-pill: 999px;
 
-  /* Deep Obsidian-Ember Hero Stage & Closing Band */
-  --stage: #130f10;
-  --stage-2: #2b1a15;
-  --stage-ink: #f6f2ef;
-  --stage-mist: #cfc0b8;
-  --stage-dim: #96837a;
-  --stage-accent: #e87d4b;
-  --stage-line: rgba(246, 242, 239, 0.14);
+  /* Warm Roasted Espresso Hero Stage & Closing Band (from mascot outline #36241d) */
+  --stage: #14100d;
+  --stage-2: #2c1e13;
+  --stage-ink: #faf4ec;
+  --stage-mist: #d8c8b8;
+  --stage-dim: #9e8a78;
+  --stage-accent: #ebb04d;
+  --stage-teal: #28b7b4;
+  --stage-line: rgba(250, 244, 236, 0.14);
 
-  /* Deep Mineral Charcoal Canvas */
-  --bg: #100d0e;
-  --bg-elevated: #181314;
-  --bg-subtle: #221a1c;
-  --bg-code: #181314;
-  --bg-hover: #2c2123;
-  --bg-glass: rgba(16, 13, 14, 0.9);
+  /* Deep Espresso Charcoal Canvas */
+  --bg: #110e0c;
+  --bg-elevated: #191411;
+  --bg-subtle: #241c17;
+  --bg-code: #191411;
+  --bg-hover: #30251e;
+  --bg-glass: rgba(17, 14, 12, 0.9);
 
-  --ink: #f6f2ef;
-  --ink-secondary: #d8cbc4;
-  --ink-muted: #a6958d;
-  --ink-subtle: #827169;
+  --ink: #faf4ec;
+  --ink-secondary: #ddd0c3;
+  --ink-muted: #ac9988;
+  --ink-subtle: #877565;
 
-  --rule: #f6f2ef;
-  --hair: #2f2426;
-  --border: #2f2426;
-  --border-strong: #463538;
-  --border-subtle: #20181a;
+  --rule: #faf4ec;
+  --hair: #332720;
+  --border: #332720;
+  --border-strong: #4b3a30;
+  --border-subtle: #221a15;
 
-  /* Rust Copper Accent */
-  --accent: #e87d4b;
-  --accent-hover: #f4a278;
-  --accent-ink: #160c08;
-  --accent-soft: rgba(232, 125, 75, 0.12);
-  --accent-soft-hover: rgba(232, 125, 75, 0.2);
-  --accent-border: rgba(232, 125, 75, 0.42);
+  /* Golden Potato Amber Accent (from mascot body #e5a44d / iris #f3a11e) */
+  --accent: #ebb04d;
+  --accent-hover: #f7c971;
+  --accent-ink: #1a1108;
+  --accent-soft: rgba(235, 176, 77, 0.13);
+  --accent-soft-hover: rgba(235, 176, 77, 0.22);
+  --accent-border: rgba(235, 176, 77, 0.44);
 
-  /* Editorial Section Palette */
-  --sec-start: #e87d4b;
-  --sec-start-soft: rgba(232, 125, 75, 0.12);
-  --sec-start-border: rgba(232, 125, 75, 0.42);
+  /* Editorial Section Palette (derived directly from mascot elements) */
+  --sec-start: #ebb04d;      /* Golden potato */
+  --sec-start-soft: rgba(235, 176, 77, 0.13);
+  --sec-start-border: rgba(235, 176, 77, 0.44);
 
-  --sec-guide: #ebb35a;
-  --sec-guide-soft: rgba(235, 179, 90, 0.12);
-  --sec-guide-border: rgba(235, 179, 90, 0.42);
+  --sec-guide: #d95840;      /* Terracotta running sneakers */
+  --sec-guide-soft: rgba(217, 88, 64, 0.13);
+  --sec-guide-border: rgba(217, 88, 64, 0.44);
 
-  --sec-advanced: #5ec2b0;
-  --sec-advanced-soft: rgba(94, 194, 176, 0.12);
-  --sec-advanced-border: rgba(94, 194, 176, 0.42);
+  --sec-advanced: #28b7b4;   /* Teal spline data-trail (bridges to UltraPlot) */
+  --sec-advanced-soft: rgba(40, 183, 180, 0.13);
+  --sec-advanced-border: rgba(40, 183, 180, 0.44);
 
-  --sec-ref: #8ab4f8;
-  --sec-ref-soft: rgba(138, 180, 248, 0.12);
-  --sec-ref-border: rgba(138, 180, 248, 0.42);
+  --sec-ref: #9ec165;        /* Sprout leaf sage */
+  --sec-ref-soft: rgba(158, 193, 101, 0.13);
+  --sec-ref-border: rgba(158, 193, 101, 0.44);
 
   /* Active section color defaults (overridden by [data-tone]) */
   --page-accent: var(--sec-start);

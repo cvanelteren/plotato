@@ -290,10 +290,10 @@ const references = [
     <nav class="plt-topnav" aria-label="Primary navigation">
       <a href={withBase("/")} class="plt-topnav-brand">
         <img
-          src={withBase("/images/plotato_logo.svg")}
+          src={withBase("/images/plotato_logo_sm.png")}
           alt=""
-          width="24"
-          height="24"
+          width="28"
+          height="28"
           class="plt-topnav-logo"
         />
         <span>plotato</span>
@@ -330,16 +330,25 @@ const references = [
       </div>
     </nav>
 
-    <!-- RIGHT-ANCHORED Hero Copy (framed cleanly against dark obsidian-ember stage) -->
+    <!-- RIGHT-ANCHORED Hero Copy (framed cleanly against warm espresso stage) -->
     <div class="plt-hero-copy">
       <div class="plt-hero-lockup">
-        <img
-          src={withBase("/images/plotato_logo.svg")}
-          alt="plotato mascot — a potato with a Gaussian distribution curve smile"
-          width="60"
-          height="60"
-          class="plt-hero-mascot"
-        />
+        <div class="plt-hero-mascot-wrap">
+          <img
+            src={withBase("/images/plotato_jump.gif")}
+            alt="Plotato mascot sprinting and leaping over a teal data curve"
+            width="104"
+            height="104"
+            class="plt-hero-mascot plt-mascot-animated"
+          />
+          <img
+            src={withBase("/images/plotato_logo.png")}
+            alt="Plotato mascot sprinting with a teal data curve trail"
+            width="92"
+            height="92"
+            class="plt-hero-mascot plt-mascot-static"
+          />
+        </div>
         <h1>plotato</h1>
       </div>
       <p class="plt-hero-slogan">Serious plots. Silly name.</p>
@@ -461,13 +470,23 @@ const references = [
     <section class="plt-sec" id="benchmarks">
       <div class="plt-wrap plt-split">
         <h2>Benchmarks</h2>
-        <div class="plt-cap-intro">
-          <p>
-            <strong>Runs on a potato — every backend under 100 ms.</strong> Measured end-to-end
-            figure creation and export on identical workloads at 150 DPI across wgpu, SVG, krilla PDF,
-            Typst, and interactive HTML.
-          </p>
-          <a href={withBase("/benchmarks")} class="plt-inline-link">Full 5-backend benchmark suite →</a>
+        <div class="plt-cap-intro plt-bench-intro">
+          <div class="plt-bench-intro-copy">
+            <p>
+              <strong>Runs on a potato — every backend under 100 ms.</strong> Measured end-to-end
+              figure creation and export on identical workloads at 150 DPI across wgpu, SVG, krilla PDF,
+              Typst, and interactive HTML.
+            </p>
+            <a href={withBase("/benchmarks")} class="plt-inline-link">Full 5-backend benchmark suite →</a>
+          </div>
+          <img
+            src={withBase("/images/plotato_jump.gif")}
+            alt="Plotato mascot leaping over a data peak"
+            width="84"
+            height="84"
+            loading="lazy"
+            class="plt-bench-mascot"
+          />
         </div>
 
         <div class="plt-bench-block">
@@ -797,9 +816,11 @@ const references = [
   }
 
   .plt-topnav-logo {
-    width: 24px;
-    height: 24px;
+    width: 28px;
+    height: 28px;
     display: block;
+    object-fit: contain;
+    filter: drop-shadow(0 2px 8px rgba(235, 176, 77, 0.25));
   }
 
   .plt-topnav-links {
@@ -871,15 +892,73 @@ const references = [
   .plt-hero-lockup {
     display: inline-flex;
     align-items: center;
-    gap: 18px;
+    gap: 16px;
+  }
+
+  .plt-hero-mascot-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: clamp(78px, 7.6vw, 108px);
+    height: clamp(78px, 7.6vw, 108px);
+    border-radius: 50%;
+    background: radial-gradient(
+      circle at 50% 54%,
+      rgba(250, 240, 224, 0.22) 0%,
+      rgba(235, 176, 77, 0.14) 48%,
+      rgba(40, 183, 180, 0.04) 72%,
+      transparent 78%
+    );
+    flex-shrink: 0;
   }
 
   .plt-hero-mascot {
-    width: clamp(48px, 5vw, 66px);
-    height: clamp(48px, 5vw, 66px);
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
     display: block;
+    filter: drop-shadow(0 6px 18px rgba(235, 176, 77, 0.28));
+  }
+
+  .plt-mascot-static {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .plt-mascot-animated {
+      display: none;
+    }
+    .plt-mascot-static {
+      display: block;
+    }
+  }
+
+  .plt-bench-intro {
+    align-items: center;
+    flex-wrap: nowrap;
+  }
+
+  .plt-bench-intro-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .plt-bench-mascot {
+    width: 84px;
+    height: 84px;
+    object-fit: contain;
     flex-shrink: 0;
-    filter: drop-shadow(0 8px 24px rgba(232, 125, 75, 0.22));
+    border-radius: 18px;
+    padding: 4px;
+    background: radial-gradient(
+      circle at 50% 55%,
+      rgba(250, 240, 224, 0.18) 0%,
+      rgba(235, 176, 77, 0.08) 65%,
+      transparent 100%
+    );
+    filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.35));
   }
 
   .plt-hero-copy h1 {
