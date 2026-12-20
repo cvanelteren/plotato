@@ -7,9 +7,9 @@ build:
   tools:
     nodejs: "22"
   commands:
-    - corepack enable
-    - corepack prepare pnpm@10.32.1 --activate
+    - npm install -g pnpm@10.32.1
     - |
+      export PATH="$(npm prefix -g)/bin:$PATH"
       export ASTRO_SITE="${READTHEDOCS_CANONICAL_URL:-https://plotato.readthedocs.io/en/latest/}"
       export ASTRO_BASE="$(node -e 'const u = new URL(process.env.ASTRO_SITE); console.log(u.pathname || "/")')"
       echo "Building Astro docs for RTD: ASTRO_SITE=$ASTRO_SITE ASTRO_BASE=$ASTRO_BASE"
