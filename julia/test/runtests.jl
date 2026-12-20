@@ -139,3 +139,63 @@ end
 
     free!(fig)
 end
+
+@testset "Plotato.jl chord, parallel_coords, and radar" begin
+    fig, axs = subplots(1, 3; figsize=(12.0, 4.0), dpi=120.0)
+
+    cmat = [
+        0.0 5.0 2.0
+        3.0 0.0 4.0
+        1.0 6.0 0.0
+    ]
+    chord!(axs[1], cmat; labels=["North", "East", "West"], gap_deg=1.5, alpha=0.55)
+    format!(axs[1]; title="Julia Chord")
+
+    cols = ["Sepal L", "Sepal W", "Petal L", "Petal W"]
+    rows = [
+        5.1 3.5 1.4 0.2
+        4.9 3.0 1.4 0.2
+        7.0 3.2 4.7 1.4
+        6.3 3.3 6.0 2.5
+    ]
+    parallel_coords!(
+        axs[2],
+        cols,
+        rows;
+        group_ids=[1, 1, 2, 3],
+        group_labels=["Setosa", "Versicolor", "Virginica"],
+        normalize=true,
+        curved=true,
+    )
+    format!(axs[2]; title="Julia Parallel")
+    legend!(axs[2]; loc="upper right")
+
+    rmat = [
+        0.90 0.70 0.85 0.65 0.80
+        0.60 0.95 0.70 0.90 0.72
+    ]
+    radar!(
+        axs[3],
+        ["Acc", "Speed", "Mem", "Robust", "Scale"],
+        rmat;
+        series_labels=["Model A", "Model B"],
+        n_rings=4,
+        circular=false,
+        fill_alpha=0.24,
+    )
+    format!(axs[3]; title="Julia Radar")
+    legend!(axs[3]; loc="upper right")
+
+    svg = to_svg(fig)
+    @test occursin("North", svg)
+    @test occursin("Sepal L", svg)
+    @test occursin("Setosa", svg)
+    @test occursin("Speed", svg)
+    @test occursin("Model A", svg)
+
+    pdf = to_pdf(fig)
+    @test length(pdf) > 500
+    @test String(pdf[1:4]) == "%PDF"
+
+    free!(fig)
+end

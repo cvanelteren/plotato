@@ -11833,10 +11833,23 @@ class Axes:
     def radar(
         self, values: Any, labels: Sequence[str] | None = None, **kwargs: Any
     ) -> Axes:
-        """Draw a multi-variable radar (spider) chart."""
-        return _plot_types.radar(self, values, labels=labels, **kwargs)
+        """Draw a native multi-variable radar (spider) chart."""
+        from . import extra_plots as _extra_plots
+
+        return _extra_plots.radar(self, values, labels=labels, **kwargs)
 
     radar_chart = radar
+    spider = radar
+
+    def parallel_coords(
+        self, data: Any, columns: Sequence[str] | None = None, **kwargs: Any
+    ) -> Axes:
+        """Draw a native parallel coordinates plot across multidimensional features."""
+        from . import extra_plots as _extra_plots
+
+        return _extra_plots.parallel_coords(self, data, columns=columns, **kwargs)
+
+    parallel_coordinates = parallel_coords
 
     # ------------------------------------------------------------------
     # Extended UltraPlot 2.7, Statistical, Network, Bio & Geo Plots
