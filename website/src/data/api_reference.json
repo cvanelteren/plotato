@@ -2,13 +2,13 @@
   "counts": {
     "python_top": 200,
     "python_figure": 42,
-    "python_axes": 219,
+    "python_axes": 220,
     "projections": 6,
-    "python_total": 467,
+    "python_total": 468,
     "rust": 41,
     "julia": 20,
     "c_abi": 17,
-    "all": 545
+    "all": 546
   },
   "python": {
     "top_level": [
@@ -14469,6 +14469,186 @@
         "returns": "Axes",
         "example": "import plotato as plt\n\nstats = [\n    {\"label\": \"A\", \"med\": 5.2, \"q1\": 3.8, \"q3\": 6.7, \"whislo\": 2.1, \"whishi\": 8.4},\n    {\"label\": \"B\", \"med\": 6.1, \"q1\": 4.9, \"q3\": 7.4, \"whislo\": 3.2, \"whishi\": 9.1},\n]\nfig, ax = plt.subplots()\nax.bxp(stats)\nax.set_ylabel(\"Value\")",
         "icon": "/generated/plot_types/box.svg"
+      },
+      {
+        "slug": "ax-card",
+        "symbol": "ax.card",
+        "name": "card",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Guides, panels & twins",
+        "kind": "method",
+        "signature": "ax.card(x, y, width, height, *, title=None, body=None, subtitle=None, footer=None, ...)",
+        "full_signature": "ax.card(x, y, width, height, *, title=None, body=None, subtitle=None, footer=None, radius=0.06, facecolor=None, edgecolor=None, accent=None, accent_side='left', title_color=None, body_color=None, subtitle_color=None, title_size=10.0, body_size=8.6, subtitle_size=7.6, pad=0.09, divider=True, shadow=False, alpha=0.96, linewidth=0.95, coords='data', wrap_chars=None, zorder=20)",
+        "desc": "Draw a rounded-rectangle callout card with a title, optional divider, and wrapped body text.",
+        "full_desc": "Draw a rounded-rectangle callout card on the axes. Position the card in data coordinates or in normalized [0, 1] axes coordinates.\n\nEach card uses native polygon and text primitives, so it renders identically across wgpu, SVG, PDF, Typst, and HTML. Colors adapt to the active light or dark theme when you omit them.",
+        "params": [
+          {
+            "name": "x",
+            "type": "float",
+            "default": "",
+            "desc": "Horizontal position of the card's bottom-left corner in the selected coordinate space."
+          },
+          {
+            "name": "y",
+            "type": "float",
+            "default": "",
+            "desc": "Vertical position of the card's bottom-left corner in the selected coordinate space."
+          },
+          {
+            "name": "width",
+            "type": "float",
+            "default": "",
+            "desc": "Positive card width in data units or axes fraction."
+          },
+          {
+            "name": "height",
+            "type": "float",
+            "default": "",
+            "desc": "Positive card height in data units or axes fraction."
+          },
+          {
+            "name": "title",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Primary heading text shown at the top of the card."
+          },
+          {
+            "name": "body",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Body copy below the header. Supports explicit newlines and automatic word wrapping."
+          },
+          {
+            "name": "subtitle",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Secondary label shown under the title."
+          },
+          {
+            "name": "footer",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Short note or source line shown at the bottom of the card."
+          },
+          {
+            "name": "radius",
+            "type": "float",
+            "default": "0.06",
+            "desc": "Corner rounding fraction relative to the card size, aspect-compensated so corners stay circular."
+          },
+          {
+            "name": "facecolor",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Card background fill color. Defaults to a warm surface matching the active theme."
+          },
+          {
+            "name": "edgecolor",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Card border stroke color. Defaults to a subtle border matching the active theme."
+          },
+          {
+            "name": "accent",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Optional highlight stripe color drawn inside one edge of the card."
+          },
+          {
+            "name": "accent_side",
+            "type": "str | None",
+            "default": "'left'",
+            "desc": "Edge for the accent stripe: 'left' or 'top'."
+          },
+          {
+            "name": "title_color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Text color for the title. Defaults to the active theme ink."
+          },
+          {
+            "name": "body_color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Text color for the body copy. Defaults to the active theme ink."
+          },
+          {
+            "name": "subtitle_color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Text color for the subtitle and footer."
+          },
+          {
+            "name": "title_size",
+            "type": "float",
+            "default": "10.0",
+            "desc": "Title font size in typographic points."
+          },
+          {
+            "name": "body_size",
+            "type": "float",
+            "default": "8.6",
+            "desc": "Body font size in typographic points."
+          },
+          {
+            "name": "subtitle_size",
+            "type": "float",
+            "default": "7.6",
+            "desc": "Subtitle and footer font size in typographic points."
+          },
+          {
+            "name": "pad",
+            "type": "float",
+            "default": "0.09",
+            "desc": "Inner padding fraction relative to the card's smaller dimension."
+          },
+          {
+            "name": "divider",
+            "type": "bool",
+            "default": "True",
+            "desc": "Draw a hairline rule between the header and the body when True."
+          },
+          {
+            "name": "shadow",
+            "type": "bool",
+            "default": "False",
+            "desc": "Draw a subtle offset drop shadow behind the card when True."
+          },
+          {
+            "name": "alpha",
+            "type": "float",
+            "default": "0.96",
+            "desc": "Card surface opacity between 0.0 (transparent) and 1.0 (opaque)."
+          },
+          {
+            "name": "linewidth",
+            "type": "float",
+            "default": "0.95",
+            "desc": "Card border stroke width in typographic points."
+          },
+          {
+            "name": "coords",
+            "type": "str",
+            "default": "'data'",
+            "desc": "Coordinate space for x, y, width, and height: 'data' or 'axes' ([0, 1] fraction)."
+          },
+          {
+            "name": "wrap_chars",
+            "type": "int | None",
+            "default": "None",
+            "desc": "Maximum characters per line for wrapped body text. Inferred from card width when None."
+          },
+          {
+            "name": "zorder",
+            "type": "int",
+            "default": "20",
+            "desc": "Drawing order hint stored on the returned CardHandle."
+          }
+        ],
+        "returns": "CardHandle",
+        "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 6, 120)\ny = 0.8 + 0.5 * np.sin(x) * np.exp(-0.18 * x)\n\nfig, ax = plt.subplots(refwidth=3.6)\nax.plot(x, y, color=\"#5ec2b0\", lw=2.0)\nax.card(\n    0.55,\n    0.52,\n    0.40,\n    0.36,\n    title=\"14 ms\",\n    body=\"5 native backends\\n< 100 ms per frame\",\n    accent=\"#ebb04d\",\n    shadow=True,\n    coords=\"axes\",\n)\nax.format(xlabel=\"x\", ylabel=\"signal\", title=\"Callout card\")\nfig.save(\"card.svg\")",
+        "icon": "/generated/plot_types/card.svg"
       },
       {
         "slug": "ax-catlegend",

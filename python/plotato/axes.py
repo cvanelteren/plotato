@@ -2646,11 +2646,10 @@ class Axes:
         return self
 
     def add_artist(self, artist: Any) -> Any:
-        get_lbl = getattr(artist, "get_label", None)
-        if callable(get_lbl):
-            lbl = get_lbl()
-            if isinstance(lbl, str) and lbl and not lbl.startswith("_"):
-                self._labeled_handles.append(artist)
+        """Render a Plotato or duck-typed Matplotlib artist onto this axes."""
+        from .patches import draw_artist as _draw_artist
+
+        _draw_artist(self, artist)
         return artist
 
     def add_collection(self, collection: Any, autolim: bool = True) -> Any:
@@ -2658,11 +2657,19 @@ class Axes:
         return collection
 
     def add_patch(self, patch: Any) -> Any:
+        """Render a Plotato `Patch` (or duck-typed `matplotlib.patches.Patch`) onto this axes."""
+        from .patches import draw_patch as _draw_patch
+
         self.patches.append(patch)
+        _draw_patch(self, patch)
         return patch
 
     def add_line(self, line: Any) -> Any:
+        """Render a `Line2D` artist onto this axes."""
+        from .patches import draw_artist as _draw_artist
+
         self.lines.append(line)
+        _draw_artist(self, line)
         return line
 
     def get_legend_handles_labels(self) -> tuple[list[Any], list[str]]:
@@ -10783,6 +10790,71 @@ class Axes:
         self.texts.append(txt_proxy)
         return self
 
+    def card(
+        self,
+        x: float,
+        y: float,
+        width: float,
+        height: float,
+        *,
+        title: str | None = None,
+        body: str | None = None,
+        subtitle: str | None = None,
+        footer: str | None = None,
+        radius: float = 0.06,
+        facecolor: str | None = None,
+        edgecolor: str | None = None,
+        accent: str | None = None,
+        accent_side: str | None = "left",
+        title_color: str | None = None,
+        body_color: str | None = None,
+        subtitle_color: str | None = None,
+        title_size: float = 10.0,
+        body_size: float = 8.6,
+        subtitle_size: float = 7.6,
+        pad: float = 0.09,
+        divider: bool = True,
+        shadow: bool = False,
+        alpha: float = 0.96,
+        linewidth: float = 0.95,
+        coords: str = "data",
+        wrap_chars: int | None = None,
+        zorder: int = 20,
+    ) -> Any:
+        """Draw a rounded-rectangle callout card with title, optional divider, and wrapped body text."""
+        from .card import draw_card as _draw_card
+
+        return _draw_card(
+            self,
+            x,
+            y,
+            width,
+            height,
+            title=title,
+            body=body,
+            subtitle=subtitle,
+            footer=footer,
+            radius=radius,
+            facecolor=facecolor,
+            edgecolor=edgecolor,
+            accent=accent,
+            accent_side=accent_side,
+            title_color=title_color,
+            body_color=body_color,
+            subtitle_color=subtitle_color,
+            title_size=title_size,
+            body_size=body_size,
+            subtitle_size=subtitle_size,
+            pad=pad,
+            divider=divider,
+            shadow=shadow,
+            alpha=alpha,
+            linewidth=linewidth,
+            coords=coords,
+            wrap_chars=wrap_chars,
+            zorder=zorder,
+        )
+
     def annotate(
         self,
         text: str,
@@ -10790,6 +10862,8 @@ class Axes:
         xytext: Any = None,
         arrowprops: dict[str, Any] | None = None,
         *,
+        xycoords: Any = "data",
+        textcoords: Any = None,
         color: str | None = None,
         fontsize: float | None = None,
         font_size: float | None = None,
@@ -10811,8 +10885,14 @@ class Axes:
         bboxalpha: float | None = None,
         bboxpad: float | None = None,
     ) -> Axes:
-        """Annotate a point `xy` with `text`, emitting an arrow patch if `xytext` or `arrowprops` is provided."""
+        """Annotate a point `xy` with `text`, supporting `xycoords`/`textcoords` and curved/styled `arrowprops`."""
+        from .annotate_helpers import (
+            draw_styled_arrow as _draw_styled_arrow,
+            resolve_coord as _resolve_coord,
+        )
+
         fs = font_size if font_size is not None else fontsize
+        eff_in_axes_frac = bool(in_axes_fraction)
         if _is_wcs_transform(transform):
             if _is_skycoord(xy):
                 px_arr, py_arr = transform_xy_for_wcs(self, xy, None, transform)
@@ -10833,39 +10913,23 @@ class Axes:
             else:
                 xytext_resolved = None
         else:
-            xy_resolved = (float(xy[0]), float(xy[1]))
-            xytext_resolved = (
-                (float(xytext[0]), float(xytext[1])) if xytext is not None else None
-            )
-
-        if xytext_resolved is not None or arrowprops is not None:
-            props = dict(arrowprops) if arrowprops is not None else {}
-            tx, ty = xytext_resolved if xytext_resolved is not None else xy_resolved
-            arrow_color = (
-                color
-                if color is not None
-                else props.get("color", props.get("edgecolor", props.get("facecolor")))
-            )
-            arrow_lw = (
-                linewidth
-                if linewidth is not None
-                else (lw if lw is not None else props.get("lw", props.get("linewidth")))
-            )
-            hl = float(props.get("head_length", props.get("headlength", head_length)))
-            hw = float(props.get("head_width", props.get("headwidth", head_width)))
-            self._handle.add_arrow(
-                self._id,
-                xy_resolved[0],
-                xy_resolved[1],
-                [tx, ty],
-                text=str(text) if text else None,
-                color=arrow_color,
-                linewidth=float(arrow_lw) if arrow_lw is not None else None,
-                head_length=hl,
-                head_width=hw,
-                font_size=float(fs) if fs is not None else None,
-            )
-            return self
+            if xycoords == "data" and not eff_in_axes_frac:
+                xy_resolved = (float(xy[0]), float(xy[1]))
+            elif xycoords == "data" and eff_in_axes_frac:
+                xy_resolved = (float(xy[0]), float(xy[1]))
+            else:
+                xy_resolved = _resolve_coord(self, xy, xycoords)
+                eff_in_axes_frac = False
+            if xytext is not None:
+                eff_textcoords = textcoords if textcoords is not None else xycoords
+                if eff_textcoords == "data":
+                    xytext_resolved = (float(xytext[0]), float(xytext[1]))
+                else:
+                    xytext_resolved = _resolve_coord(
+                        self, xytext, eff_textcoords, ref_xy=xy_resolved
+                    )
+            else:
+                xytext_resolved = None
 
         style_kw = _resolve_text_style(
             rotation=rotation,
@@ -10878,6 +10942,31 @@ class Axes:
             bboxalpha=bboxalpha,
             bboxpad=bboxpad,
         )
+
+        if xytext_resolved is not None or arrowprops is not None:
+            props = dict(arrowprops) if arrowprops is not None else {}
+            tx, ty = xytext_resolved if xytext_resolved is not None else xy_resolved
+            arrow_lw = (
+                linewidth
+                if linewidth is not None
+                else (lw if lw is not None else props.get("lw", props.get("linewidth")))
+            )
+            props.setdefault("head_length", props.get("headlength", head_length))
+            props.setdefault("head_width", props.get("headwidth", head_width))
+            _draw_styled_arrow(
+                self,
+                xy_resolved,
+                (tx, ty),
+                props,
+                text=str(text) if text else None,
+                color=color,
+                fontsize=float(fs) if fs is not None else None,
+                linewidth=float(arrow_lw) if arrow_lw is not None else None,
+                ha=align if align is not None else ha,
+                bbox_kw=style_kw if style_kw else None,
+            )
+            return self
+
         self._handle.add_annotation(
             self._id,
             str(text),
@@ -10886,7 +10975,7 @@ class Axes:
             color=color,
             font_size=fs,
             align=align if align is not None else ha,
-            in_axes_fraction=bool(in_axes_fraction),
+            in_axes_fraction=eff_in_axes_frac,
             **style_kw,
         )
         return self
