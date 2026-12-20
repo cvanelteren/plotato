@@ -20,6 +20,7 @@
 //! fig.save("output.svg").unwrap();
 //! ```
 
+use std::ops::{Bound, Index, IndexMut, RangeBounds};
 use std::path::Path;
 use thiserror::Error;
 
@@ -69,8 +70,48 @@ pub enum PlotatoError {
     Io(#[from] std::io::Error),
     #[error("unknown axes index {0}")]
     InvalidAxes(usize),
+    #[error("unknown axes cell ({row}, {col})")]
+    InvalidAxesCell { row: usize, col: usize },
     #[error("unsupported output format: {0}")]
     UnsupportedFormat(String),
+}
+
+/// Subplot selector accepted by [`Figure::axes`] and [`Figure::try_axes`].
+///
+/// Supports both 0-based flat row-major indexing (`usize`) and 0-based 2D
+/// `(row, col)` indexing (`(usize, usize)`), including spanning mosaic cells,
+/// mirroring Plotato's Python `axs[i]` / `axs[row, col]` interface.
+pub trait AxesIndex: Copy + std::fmt::Debug {
+    /// Resolve this selector to a concrete axes id within `spec`.
+    fn resolve(self, spec: &FigureSpec) -> Result<usize, PlotatoError>;
+}
+
+impl AxesIndex for usize {
+    fn resolve(self, spec: &FigureSpec) -> Result<usize, PlotatoError> {
+        if spec.axes_ref(self).is_some() {
+            Ok(self)
+        } else {
+            Err(PlotatoError::InvalidAxes(self))
+        }
+    }
+}
+
+impl AxesIndex for (usize, usize) {
+    fn resolve(self, spec: &FigureSpec) -> Result<usize, PlotatoError> {
+        let (row, col) = self;
+        if row >= spec.grid.nrows || col >= spec.grid.ncols {
+            return Err(PlotatoError::InvalidAxesCell { row, col });
+        }
+        if let Some(ax) = spec.axes.iter().find(|ax| {
+            row >= ax.cell.row
+                && row < ax.cell.row.saturating_add(ax.cell.rowspan)
+                && col >= ax.cell.col
+                && col < ax.cell.col.saturating_add(ax.cell.colspan)
+        }) {
+            return Ok(ax.id);
+        }
+        Err(PlotatoError::InvalidAxesCell { row, col })
+    }
 }
 
 /// High-level ergonomic Plotato figure builder and exporter.
@@ -177,32 +218,110 @@ impl Figure {
         self
     }
 
-    /// Obtain a chainable [`AxesHandle`] for subplot `idx`.
+    /// Obtain a chainable [`AxesHandle`] for subplot `idx` (0-based flat `usize` or 2D `(row, col)`).
+    ///
+    /// # Example
+    /// ```no_run
+    /// let mut fig = plotato::subplots(2, 2);
+    /// fig.axes(0).title("Top-left");
+    /// fig.axes((1, 1)).title("Bottom-right");
+    /// ```
     ///
     /// # Panics
-    /// Panics if `idx` does not match an axes id in this figure. Use [`Figure::try_axes`]
-    /// for fallible access.
-    pub fn axes(&mut self, idx: usize) -> AxesHandle<'_> {
-        assert!(
-            self.spec.axes_ref(idx).is_some(),
-            "axes index {idx} out of bounds (figure has {} axes)",
-            self.spec.axes.len()
-        );
+    /// Panics if `idx` does not match an axes id or grid cell in this figure.
+    /// Use [`Figure::try_axes`] for fallible access.
+    pub fn axes<I: AxesIndex>(&mut self, idx: I) -> AxesHandle<'_> {
+        let axes_id = idx.resolve(&self.spec).unwrap_or_else(|err| {
+            panic!(
+                "{err} (figure grid is {}x{} with {} axes)",
+                self.spec.grid.nrows,
+                self.spec.grid.ncols,
+                self.spec.axes.len()
+            )
+        });
         AxesHandle {
             spec: &mut self.spec,
-            axes_id: idx,
+            axes_id,
         }
     }
 
-    /// Fallibly obtain a chainable [`AxesHandle`] for subplot `idx`.
-    pub fn try_axes(&mut self, idx: usize) -> Result<AxesHandle<'_>, PlotatoError> {
-        if self.spec.axes_ref(idx).is_none() {
-            return Err(PlotatoError::InvalidAxes(idx));
-        }
+    /// Fallibly obtain a chainable [`AxesHandle`] for subplot `idx` (`usize` or `(row, col)`).
+    pub fn try_axes<I: AxesIndex>(&mut self, idx: I) -> Result<AxesHandle<'_>, PlotatoError> {
+        let axes_id = idx.resolve(&self.spec)?;
         Ok(AxesHandle {
             spec: &mut self.spec,
-            axes_id: idx,
+            axes_id,
         })
+    }
+
+    /// Broadcast formatting or plotting operations across every subplot in the figure.
+    pub fn all_axes(&mut self) -> AxesGroup<'_> {
+        let ids = self.spec.axes.iter().map(|ax| ax.id).collect();
+        AxesGroup {
+            spec: &mut self.spec,
+            axes_ids: ids,
+        }
+    }
+
+    /// Broadcast operations across all unique subplots intersecting `row` (0-based),
+    /// matching Python's `axs[row, :]`.
+    pub fn row(&mut self, row: usize) -> AxesGroup<'_> {
+        let mut ids = Vec::new();
+        for ax in &self.spec.axes {
+            if row >= ax.cell.row
+                && row < ax.cell.row.saturating_add(ax.cell.rowspan)
+                && !ids.contains(&ax.id)
+            {
+                ids.push(ax.id);
+            }
+        }
+        AxesGroup {
+            spec: &mut self.spec,
+            axes_ids: ids,
+        }
+    }
+
+    /// Broadcast operations across all unique subplots intersecting `col` (0-based),
+    /// matching Python's `axs[:, col]`.
+    pub fn col(&mut self, col: usize) -> AxesGroup<'_> {
+        let mut ids = Vec::new();
+        for ax in &self.spec.axes {
+            if col >= ax.cell.col
+                && col < ax.cell.col.saturating_add(ax.cell.colspan)
+                && !ids.contains(&ax.id)
+            {
+                ids.push(ax.id);
+            }
+        }
+        AxesGroup {
+            spec: &mut self.spec,
+            axes_ids: ids,
+        }
+    }
+
+    /// Broadcast operations across a 0-based flat slice of subplots (e.g. `fig.axes_slice(0..2)`),
+    /// matching Python's `axs[start:stop]`.
+    pub fn axes_slice<R: RangeBounds<usize>>(&mut self, range: R) -> AxesGroup<'_> {
+        let len = self.spec.axes.len();
+        let start = match range.start_bound() {
+            Bound::Included(&s) => s.min(len),
+            Bound::Excluded(&s) => s.saturating_add(1).min(len),
+            Bound::Unbounded => 0,
+        };
+        let end = match range.end_bound() {
+            Bound::Included(&e) => e.saturating_add(1).min(len),
+            Bound::Excluded(&e) => e.min(len),
+            Bound::Unbounded => len,
+        };
+        let ids = if start < end {
+            self.spec.axes[start..end].iter().map(|ax| ax.id).collect()
+        } else {
+            Vec::new()
+        };
+        AxesGroup {
+            spec: &mut self.spec,
+            axes_ids: ids,
+        }
     }
 
     /// Render this figure to publication vector SVG.
@@ -589,6 +708,148 @@ impl<'a> AxesHandle<'a> {
     }
 }
 
+impl Index<usize> for Figure {
+    type Output = AxesSpec;
+
+    fn index(&self, idx: usize) -> &Self::Output {
+        let id = idx
+            .resolve(&self.spec)
+            .unwrap_or_else(|err| panic!("{err} (figure has {} axes)", self.spec.axes.len()));
+        self.spec.axes_ref(id).expect("resolved axes id exists")
+    }
+}
+
+impl IndexMut<usize> for Figure {
+    fn index_mut(&mut self, idx: usize) -> &mut Self::Output {
+        let id = idx
+            .resolve(&self.spec)
+            .unwrap_or_else(|err| panic!("{err} (figure has {} axes)", self.spec.axes.len()));
+        self.spec.axes_mut(id).expect("resolved axes id exists")
+    }
+}
+
+impl Index<(usize, usize)> for Figure {
+    type Output = AxesSpec;
+
+    fn index(&self, idx: (usize, usize)) -> &Self::Output {
+        let id = idx.resolve(&self.spec).unwrap_or_else(|err| {
+            panic!(
+                "{err} (figure grid is {}x{})",
+                self.spec.grid.nrows, self.spec.grid.ncols
+            )
+        });
+        self.spec.axes_ref(id).expect("resolved axes id exists")
+    }
+}
+
+impl IndexMut<(usize, usize)> for Figure {
+    fn index_mut(&mut self, idx: (usize, usize)) -> &mut Self::Output {
+        let id = idx.resolve(&self.spec).unwrap_or_else(|err| {
+            panic!(
+                "{err} (figure grid is {}x{})",
+                self.spec.grid.nrows, self.spec.grid.ncols
+            )
+        });
+        self.spec.axes_mut(id).expect("resolved axes id exists")
+    }
+}
+
+/// Chainable broadcasting handle across a group of subplots (all axes, a row, a column, or a slice).
+pub struct AxesGroup<'a> {
+    spec: &'a mut FigureSpec,
+    axes_ids: Vec<usize>,
+}
+
+impl<'a> AxesGroup<'a> {
+    /// Number of subplots targeted by this group.
+    pub fn len(&self) -> usize {
+        self.axes_ids.len()
+    }
+
+    /// Returns `true` if no subplots matched the selector.
+    pub fn is_empty(&self) -> bool {
+        self.axes_ids.is_empty()
+    }
+
+    /// Apply a custom closure to each subplot handle in this group.
+    pub fn each(&mut self, mut f: impl FnMut(&mut AxesHandle<'_>)) -> &mut Self {
+        for &axes_id in &self.axes_ids {
+            let mut handle = AxesHandle {
+                spec: self.spec,
+                axes_id,
+            };
+            f(&mut handle);
+        }
+        self
+    }
+
+    /// Broadcast a subplot title across all subplots in this group.
+    pub fn title(&mut self, title: impl Into<String>) -> &mut Self {
+        let title = title.into();
+        self.each(|ax| {
+            ax.title(title.clone());
+        })
+    }
+
+    /// Broadcast an x-axis label across all subplots in this group.
+    pub fn xlabel(&mut self, xlabel: impl Into<String>) -> &mut Self {
+        let xlabel = xlabel.into();
+        self.each(|ax| {
+            ax.xlabel(xlabel.clone());
+        })
+    }
+
+    /// Broadcast a y-axis label across all subplots in this group.
+    pub fn ylabel(&mut self, ylabel: impl Into<String>) -> &mut Self {
+        let ylabel = ylabel.into();
+        self.each(|ax| {
+            ax.ylabel(ylabel.clone());
+        })
+    }
+
+    /// Broadcast explicit x-axis limits across all subplots in this group.
+    pub fn xlim(&mut self, lo: f64, hi: f64) -> &mut Self {
+        self.each(|ax| {
+            ax.xlim(lo, hi);
+        })
+    }
+
+    /// Broadcast explicit y-axis limits across all subplots in this group.
+    pub fn ylim(&mut self, lo: f64, hi: f64) -> &mut Self {
+        self.each(|ax| {
+            ax.ylim(lo, hi);
+        })
+    }
+
+    /// Broadcast an x-axis scale across all subplots in this group.
+    pub fn xscale(&mut self, scale: ScaleKind) -> &mut Self {
+        self.each(|ax| {
+            ax.xscale(scale.clone());
+        })
+    }
+
+    /// Broadcast a y-axis scale across all subplots in this group.
+    pub fn yscale(&mut self, scale: ScaleKind) -> &mut Self {
+        self.each(|ax| {
+            ax.yscale(scale.clone());
+        })
+    }
+
+    /// Broadcast major grid visibility across all subplots in this group.
+    pub fn grid(&mut self, visible: bool) -> &mut Self {
+        self.each(|ax| {
+            ax.grid(visible);
+        })
+    }
+
+    /// Broadcast an automatic legend across all subplots in this group.
+    pub fn legend(&mut self, loc: LegendLocation) -> &mut Self {
+        self.each(|ax| {
+            ax.legend(loc);
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -818,5 +1079,69 @@ mod tests {
         let html = fig.to_html().expect("to_html");
         assert!(html.starts_with("<!doctype html>"));
         assert!(html.contains("Telemetry"));
+    }
+
+    #[test]
+    fn unified_1d_2d_indexing_bracket_access_and_group_broadcasting() {
+        let mut fig = subplots(2, 3);
+
+        // 1D flat and 2D (row, col) selectors resolve to the exact same axes
+        fig.axes(0).title("TL");
+        fig.axes((0, 2)).title("TR");
+        fig.axes((1, 0)).title("BL");
+        fig.try_axes((1, 2)).expect("valid (1, 2)").title("BR");
+
+        assert_eq!(fig[0].config.title.as_deref(), Some("TL"));
+        assert_eq!(fig[(0, 2)].config.title.as_deref(), Some("TR"));
+        assert_eq!(fig[3].config.title.as_deref(), Some("BL"));
+        assert_eq!(fig[(1, 2)].config.title.as_deref(), Some("BR"));
+
+        // Mutable bracket access updates AxesSpec directly
+        fig[(0, 1)].set_title("TM");
+        assert_eq!(fig[1].config.title.as_deref(), Some("TM"));
+
+        // Out-of-bounds returns typed errors
+        assert!(matches!(
+            fig.try_axes((2, 0)),
+            Err(PlotatoError::InvalidAxesCell { row: 2, col: 0 })
+        ));
+        assert!(matches!(
+            fig.try_axes((0, 3)),
+            Err(PlotatoError::InvalidAxesCell { row: 0, col: 3 })
+        ));
+
+        // Row, column, slice, and all_axes broadcasting
+        assert_eq!(fig.row(1).len(), 3);
+        fig.row(1).xlabel("Time (s)");
+        assert_eq!(fig[(0, 0)].config.xlabel, None);
+        assert_eq!(fig[(1, 0)].config.xlabel.as_deref(), Some("Time (s)"));
+        assert_eq!(fig[(1, 2)].config.xlabel.as_deref(), Some("Time (s)"));
+
+        assert_eq!(fig.col(0).len(), 2);
+        fig.col(0).ylabel("Amplitude");
+        assert_eq!(fig[(0, 0)].config.ylabel.as_deref(), Some("Amplitude"));
+        assert_eq!(fig[(1, 0)].config.ylabel.as_deref(), Some("Amplitude"));
+        assert_eq!(fig[(0, 1)].config.ylabel, None);
+
+        fig.axes_slice(0..2).xlim(-1.0, 1.0);
+        assert_eq!(fig[0].config.xlim, Some((-1.0, 1.0)));
+        assert_eq!(fig[1].config.xlim, Some((-1.0, 1.0)));
+        assert_eq!(fig[2].config.xlim, None);
+
+        fig.all_axes().grid(true);
+        for i in 0..6 {
+            assert_eq!(fig[i].config.grid_x, Some(true));
+            assert_eq!(fig[i].config.grid_y, Some(true));
+        }
+
+        // Spanning mosaic cell resolves from every covered (row, col)
+        let mut mosaic_spec = FigureSpec::subplots(2, 2);
+        mosaic_spec.axes.remove(1);
+        mosaic_spec.axes[0].cell.colspan = 2;
+        let mut mosaic = Figure::from_spec(mosaic_spec);
+        mosaic.axes((0, 1)).title("Top Span");
+        assert_eq!(mosaic[(0, 0)].config.title.as_deref(), Some("Top Span"));
+        assert_eq!(mosaic[(0, 1)].config.title.as_deref(), Some("Top Span"));
+        assert_eq!(mosaic.row(0).len(), 1);
     }
 }
