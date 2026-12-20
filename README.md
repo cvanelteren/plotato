@@ -3,6 +3,7 @@
   <p>
     <a href="https://pypi.org/project/plotato/"><img src="https://img.shields.io/pypi/v/plotato?color=ebb04d&label=PyPI" alt="PyPI" /></a>
     <a href="https://crates.io/crates/plotato"><img src="https://img.shields.io/crates/v/plotato?color=d95840&label=crates.io" alt="crates.io" /></a>
+    <a href="https://github.com/cvanelteren/plotato/tree/main/julia"><img src="https://img.shields.io/badge/Julia-Plotato.jl-9558B2" alt="Julia" /></a>
     <a href="https://plotato.readthedocs.io"><img src="https://readthedocs.org/projects/plotato/badge/?version=latest" alt="Docs" /></a>
     <a href="https://github.com/cvanelteren/plotato/actions/workflows/ci.yml"><img src="https://github.com/cvanelteren/plotato/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="https://codecov.io/gh/cvanelteren/plotato"><img src="https://img.shields.io/codecov/c/github/cvanelteren/plotato?color=28b7b4&label=coverage" alt="Coverage" /></a>
@@ -42,10 +43,10 @@ fig.save("figure.svg")  # also .pdf, .png, .typ, .html
 | --- | --- |
 | Python | `pip install plotato` |
 | Rust | `cargo add plotato` |
-| Julia | `Pkg.add(url="https://github.com/cvanelteren/plotato", subdir="julia")` |
+| Julia | `Pkg.add("Plotato")` |
 
 <p align="center">
-  <img src="website/assets/plotato_logo.png" width="48" alt="Rösti icon" /><br />
+  <img src="website/assets/plotato_logo.png" width="136" alt="Rösti icon" /><br />
   <strong>Meet Rösti</strong>: typo-aware hints like <code>Rösti couldn't find colormap 'virids'. Did you mean 'viridis'?</code> (disable via <code>rosti_messages: false</code> in <code>plotatorc</code>).
 </p>
 
