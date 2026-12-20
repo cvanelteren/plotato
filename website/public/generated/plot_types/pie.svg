@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172.80pt" height="129.60pt" viewBox="0 0 172.80 129.60">
+<defs>
+<clipPath id="clip-ax-0"><rect x="26.10" y="4.50" width="120.60" height="120.60"/></clipPath>
+</defs>
+<g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
+
+<rect x="26.10" y="4.50" width="120.60" height="120.60" fill="#e6d8cc" fill-opacity="0.000"/>
+<path d="M 86.40 64.80 L 137.05 64.80 A 50.65 50.65 0 0 0 64.83 18.97 Z" fill="#e87d4b" stroke="#181b20" stroke-width="0.80" stroke-linejoin="round"/>
+<path d="M 86.40 64.80 L 64.83 18.97 A 50.65 50.65 0 0 0 39.30 83.45 Z" fill="#28b7b4" stroke="#181b20" stroke-width="0.80" stroke-linejoin="round"/>
+<path d="M 86.40 64.80 L 39.30 83.45 A 50.65 50.65 0 0 0 83.22 115.35 Z" fill="#ebb04d" stroke="#181b20" stroke-width="0.80" stroke-linejoin="round"/>
+<path d="M 86.40 64.80 L 83.22 115.35 A 50.65 50.65 0 0 0 123.32 99.47 Z" fill="#8ab4f8" stroke="#181b20" stroke-width="0.80" stroke-linejoin="round"/>
+<path d="M 86.40 64.80 L 123.32 99.47 A 50.65 50.65 0 0 0 137.05 64.80 Z" fill="#9ec165" stroke="#181b20" stroke-width="0.80" stroke-linejoin="round"/>
+</g>
+</svg>

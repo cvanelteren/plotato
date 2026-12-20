@@ -14,6 +14,7 @@ export interface SidebarSection {
 export const TOP_NAV: NavItem[] = [
   { label: "Get started", href: "/getting-started" },
   { label: "Plot catalog", href: "/plot-types" },
+  { label: "API", href: "/api" },
   { label: "Benchmarks", href: "/benchmarks" },
   { label: "Architecture", href: "/architecture" },
 ];
@@ -31,7 +32,7 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
     title: "Guide",
     tone: "guide",
     items: [
-      { label: "Plot catalog (32)", href: "/plot-types" },
+      { label: "Plot catalog (36)", href: "/plot-types" },
     ],
   },
   {
@@ -45,6 +46,7 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
     title: "Reference",
     tone: "ref",
     items: [
+      { label: "Unified API (Py · Rs · Jl · C)", href: "/api" },
       { label: "Architecture & 13 crates", href: "/architecture" },
     ],
   },
@@ -53,6 +55,7 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
 export const PAGE_ORDER: NavItem[] = [
   { label: "Getting started", href: "/getting-started" },
   { label: "Plot catalog", href: "/plot-types" },
+  { label: "API reference", href: "/api" },
   { label: "Multi-backend benchmarks", href: "/benchmarks" },
   { label: "Architecture & 13 crates", href: "/architecture" },
 ];
@@ -60,7 +63,7 @@ export const PAGE_ORDER: NavItem[] = [
 export function getSectionTone(currentPath: string): SectionTone {
   if (currentPath.startsWith("/plot-types")) return "guide";
   if (currentPath.startsWith("/benchmarks")) return "advanced";
-  if (currentPath.startsWith("/architecture")) return "ref";
+  if (currentPath.startsWith("/architecture") || currentPath.startsWith("/api")) return "ref";
   return "start";
 }
 

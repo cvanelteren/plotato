@@ -55,11 +55,18 @@ def clean_dark_stage_svg(svg: str) -> str:
         svg,
         count=1,
     )
-    # Soften dark-theme spines/strokes so they whisper on obsidian-ember
-    svg = svg.replace('stroke="#d0d5dd"', 'stroke="#7a6860" stroke-opacity="0.52"')
-    svg = svg.replace('stroke="#000000"', 'stroke="#7a6860" stroke-opacity="0.52"')
-    svg = svg.replace('fill="#d0d5dd"', 'fill="#cfc0b8"')
-    svg = svg.replace('fill="#000000"', 'fill="#cfc0b8"')
+    # Soften dark-theme spines/strokes without duplicating stroke-opacity
+    def _soften_tag(m: re.Match[str]) -> str:
+        tag = m.group(0)
+        has_so = "stroke-opacity=" in tag
+        repl = 'stroke="#7a6860"' if has_so else 'stroke="#7a6860" stroke-opacity="0.52"'
+        tag = tag.replace('stroke="#d0d5dd"', repl)
+        tag = tag.replace('stroke="#000000"', repl)
+        tag = tag.replace('fill="#d0d5dd"', 'fill="#cfc0b8"')
+        tag = tag.replace('fill="#000000"', 'fill="#cfc0b8"')
+        return tag
+
+    svg = re.sub(r"<[^>]+>", _soften_tag, svg)
     return svg
 
 

@@ -20,6 +20,11 @@ export function plotatoDevCmsPlugin(rootDir) {
       "components/Header.astro",
       "components/Footer.astro",
     ],
+    "/api": [
+      "pages/api.astro",
+      "components/Header.astro",
+      "components/Footer.astro",
+    ],
     "/benchmarks": [
       "pages/benchmarks.astro",
       "components/Header.astro",

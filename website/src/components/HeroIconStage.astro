@@ -31,12 +31,12 @@ for (const group of plotTypes.groups) {
   }
 }
 
-// 4 balanced vertical lanes spanning all 32 Plotato-rendered icons
+// 4 balanced vertical lanes spanning all 36 Plotato-rendered icons (4 x 9)
 const LANE_SPECS: string[][] = [
-  ["raincloud", "contourf", "curved_quiver", "proj_robin", "plot", "hexbin", "violin", "treemap"],
-  ["ridgeline", "chord_diagram", "pcolormesh", "polar", "scatter", "beeswarm", "streamplot", "bar"],
-  ["proj_ortho", "sankey", "tricontourf", "parametric", "box", "quiver", "area", "ecdf"],
-  ["taylor", "phylogeny", "heatmap", "lollipop", "imshow", "hist", "step", "errorbar"],
+  ["raincloud", "contourf", "curved_quiver", "proj_robin", "plot", "hexbin", "violin", "treemap", "radar"],
+  ["ridgeline", "graph", "chord_diagram", "pcolormesh", "polar", "scatter", "beeswarm", "streamplot", "bar"],
+  ["proj_ortho", "sankey", "tricontourf", "parametric", "box", "quiver", "area", "ecdf", "pie"],
+  ["taylor", "phylogeny", "heatmap", "lollipop", "imshow", "hist", "hist2d", "step", "errorbar"],
 ];
 
 const lanes: StageTile[][] = LANE_SPECS.map((names) =>
@@ -45,6 +45,7 @@ const lanes: StageTile[][] = LANE_SPECS.map((names) =>
 
 const mobilePreview: StageTile[] = [
   "contourf",
+  "graph",
   "raincloud",
   "proj_robin",
   "curved_quiver",
@@ -53,8 +54,7 @@ const mobilePreview: StageTile[] = [
   "streamplot",
   "proj_ortho",
   "sankey",
-  "parametric",
-  "polar",
+  "radar",
   "taylor",
 ]
   .map((n) => byName.get(n))

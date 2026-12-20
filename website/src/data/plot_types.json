@@ -1,5 +1,5 @@
 {
-  "total": 32,
+  "total": 36,
   "groups": [
     {
       "id": "relational",
@@ -53,6 +53,12 @@
           "display": "ax.errorbar()",
           "snippet": "ax.errorbar(x, y, yerr=sigma)",
           "icon": "/generated/plot_types/errorbar.svg"
+        },
+        {
+          "name": "pie",
+          "display": "ax.pie()",
+          "snippet": "ax.pie(values, labels=labels)",
+          "icon": "/generated/plot_types/pie.svg"
         }
       ]
     },
@@ -145,14 +151,26 @@
           "display": "ax.tricontourf()",
           "snippet": "ax.tricontourf(x, y, z, levels=9, cmap=\"Viridis\")",
           "icon": "/generated/plot_types/tricontourf.svg"
+        },
+        {
+          "name": "hist2d",
+          "display": "ax.hist2d()",
+          "snippet": "ax.hist2d(x, y, bins=16, cmap=\"Magma\")",
+          "icon": "/generated/plot_types/hist2d.svg"
         }
       ]
     },
     {
       "id": "vector",
       "title": "Vectors & networks",
-      "description": "Show flow fields, curved streamlines, chord diagrams, Sankey diagrams, treemaps, and trees.",
+      "description": "Show network graphs, flow fields, curved streamlines, chord diagrams, Sankey diagrams, treemaps, and trees.",
       "items": [
+        {
+          "name": "graph",
+          "display": "ax.graph()",
+          "snippet": "ax.graph(edges, layout=\"spring\")",
+          "icon": "/generated/plot_types/graph.svg"
+        },
         {
           "name": "curved_quiver",
           "display": "ax.curved_quiver()",
@@ -225,6 +243,12 @@
           "display": "proj=\"taylor\"",
           "snippet": "fig, ax = plt.subplots(proj=\"taylor\")",
           "icon": "/generated/plot_types/taylor.svg"
+        },
+        {
+          "name": "radar",
+          "display": "ax.radar()",
+          "snippet": "ax.radar(values, labels=axes_labels)",
+          "icon": "/generated/plot_types/radar.svg"
         }
       ]
     }

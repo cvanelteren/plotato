@@ -22,7 +22,7 @@
   --text-4xl: clamp(3.4rem, 7vw, 6.8rem);
 
   /* Layout metrics */
-  --header-height: 4.35rem;
+  --header-height: 5.15rem;
   --sidebar-width: 16rem;
   --measure: 44rem;
   --container-max: 84rem;
@@ -31,7 +31,7 @@
   /* Mascot sizing tokens (live-adjustable in local dev CMS) */
   --hero-mascot-size: clamp(200px, 21vw, 300px);
   --bench-mascot-size: clamp(140px, 14vw, 190px);
-  --nav-mascot-size: 48px;
+  --nav-mascot-size: 76px;
   --footer-mascot-size: 84px;
 
   /* Calm editorial radii */

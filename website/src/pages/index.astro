@@ -43,10 +43,10 @@ const capabilities = [
   },
   {
     tag: "Scientific catalog",
-    title: "32+ built-in plot types",
-    desc: "Plotato draws rainclouds, ridgelines, beeswarms, violins, curved quivers, chord diagrams, Sankey flows, treemaps, and phylogenies natively.",
+    title: "36+ built-in plot types",
+    desc: "Plotato draws network graphs, rainclouds, ridgelines, beeswarms, violins, curved quivers, chord diagrams, Sankey flows, treemaps, and phylogenies natively.",
     href: "/plot-types",
-    icon: getCapIcon("raincloud"),
+    icon: getCapIcon("graph"),
   },
   {
     tag: "No Cartopy or GEOS",
@@ -276,6 +276,12 @@ const references = [
     href: "/benchmarks",
   },
   {
+    meta: "Unified reference · Python (plt) · Rust · Julia · C ABI · 8 backends",
+    title: "API reference",
+    desc: "Compare and search the unified Python, Rust, Julia, C99, and export backend APIs on one page.",
+    href: "/api",
+  },
+  {
     meta: "5-layer DAG · 13 plotato-* Rust crates",
     title: "Architecture & crate map",
     desc: "Trace the dependency graph from plotato-style and plotato-layout up to the GPU, vector, and desktop backends.",
@@ -290,10 +296,11 @@ const references = [
     <nav class="plt-topnav" aria-label="Primary navigation">
       <a href={withBase("/")} class="plt-topnav-brand">
         <img
-          src={withBase("/images/plotato_logo_sm.png")}
-          alt=""
-          width="48"
-          height="48"
+          src={withBase("/images/plotato_logo.png")}
+          alt="Rösti, the plotato mascot"
+          title="Rösti"
+          width="76"
+          height="76"
           class="plt-topnav-logo"
         />
         <span>plotato</span>
@@ -344,46 +351,65 @@ const references = [
             fill="none"
             aria-hidden="true"
           >
-            <!-- Parabolic jump-path gusts arching underneath Rösti over the data peak -->
+            <!-- Crisp white cartoon wind swirls sweeping bottom-left -> top-right -->
             <path
-              class="plt-swoosh-path is-arc-main"
-              d="M 318 338 C 266 260, 176 238, 42 328"
-              stroke="#28b7b4"
-              stroke-width="5"
+              class="plt-gust-line is-gust-main"
+              d="M 16 372 C 106 322, 224 224, 358 106 C 378 88, 398 100, 386 118 C 378 130, 362 126, 364 114"
+              stroke="#faf6f0"
+              stroke-width="6"
               stroke-linecap="round"
             />
             <path
-              class="plt-swoosh-path is-arc-warm"
-              d="M 302 356 C 246 286, 160 270, 56 348"
-              stroke="#ebb04d"
-              stroke-width="3.8"
+              class="plt-gust-line is-gust-lower"
+              d="M 52 396 C 148 348, 260 256, 384 152 C 400 138, 412 148, 402 162"
+              stroke="#ffffff"
+              stroke-width="4.5"
               stroke-linecap="round"
             />
-            <!-- Under-sneaker slipstream group that lifts and drops with Rösti's exact jump height -->
-            <g class="plt-swoosh-follow">
-              <!-- Primary cream gust right beneath the sneakers streaming back-left -->
+            <path
+              class="plt-gust-line is-gust-upper"
+              d="M 6 322 C 88 268, 190 176, 306 78"
+              stroke="#faf6f0"
+              stroke-width="3.6"
+              stroke-linecap="round"
+            />
+
+            <!-- White cartoony puff cloud #1 (main takeoff puff, drifts bottom-left -> top-right) -->
+            <g class="plt-cloud-puff is-cloud-a">
               <path
-                class="plt-swoosh-under is-under-a"
-                d="M 288 336 C 232 346, 166 344, 72 326 C 50 322, 34 310, 44 298"
-                stroke="#faf4ec"
-                stroke-width="3.6"
+                d="M 56 356 C 40 356, 32 342, 40 330 C 36 314, 52 302, 68 308 C 76 294, 98 294, 108 308 C 124 304, 138 318, 132 334 C 142 344, 134 358, 118 358 Z"
+                fill="#faf6f0"
+                stroke="#36241d"
+                stroke-width="5"
+                stroke-linejoin="round"
+              />
+              <path
+                d="M 56 348 C 74 352, 102 352, 120 348"
+                stroke="#e3d6c6"
+                stroke-width="3.5"
                 stroke-linecap="round"
               />
-              <!-- Teal slipstream ribbon hugging the lower jump path -->
+            </g>
+
+            <!-- White cartoony puff cloud #2 (sleek trailing cloud rising along the gust) -->
+            <g class="plt-cloud-puff is-cloud-b">
               <path
-                class="plt-swoosh-under is-under-b"
-                d="M 268 352 C 212 362, 144 358, 56 340"
-                stroke="#28b7b4"
-                stroke-width="4.2"
-                stroke-linecap="round"
+                d="M 104 374 C 92 374, 86 364, 92 356 C 90 344, 104 336, 116 342 C 124 332, 142 334, 148 346 C 160 346, 166 358, 158 368 C 160 374, 152 376, 144 374 Z"
+                fill="#ffffff"
+                stroke="#36241d"
+                stroke-width="4.5"
+                stroke-linejoin="round"
               />
-              <!-- Golden takeoff curl whipping off the back sneaker -->
+            </g>
+
+            <!-- White cartoony mini puff #3 (high airy wisp chasing top-right) -->
+            <g class="plt-cloud-puff is-cloud-c">
               <path
-                class="plt-swoosh-under is-under-c"
-                d="M 232 366 C 178 372, 124 366, 84 350 C 68 344, 64 330, 78 326"
-                stroke="#ebb04d"
-                stroke-width="3"
-                stroke-linecap="round"
+                d="M 46 310 C 36 310, 32 300, 38 294 C 38 284, 50 278, 60 284 C 68 278, 82 284, 82 296 C 90 300, 86 310, 76 310 Z"
+                fill="#faf6f0"
+                stroke="#36241d"
+                stroke-width="4"
+                stroke-linejoin="round"
               />
             </g>
           </svg>
@@ -448,14 +474,14 @@ const references = [
         <a href={withBase("/getting-started")} class="plt-stage-btn plt-stage-btn-primary">
           Get started
         </a>
-        <a href={withBase("/architecture")} class="plt-stage-btn">
-          Architecture
+        <a href={withBase("/plot-types")} class="plt-stage-btn">
+          Plot catalog
+        </a>
+        <a href={withBase("/api")} class="plt-stage-btn">
+          API
         </a>
         <a href={withBase("/benchmarks")} class="plt-stage-btn">
           Benchmarks
-        </a>
-        <a href={withBase("/plot-types")} class="plt-stage-btn">
-          Plot catalog
         </a>
       </div>
     </div>
@@ -465,10 +491,111 @@ const references = [
   </header>
 
   <main class="plt-landing-main">
-    <!-- 1. Overview (LEFT-CENTERED content, 230px RIGHT rail h2) -->
+    <!-- 1. Overview (LEFT-CENTERED content, 230px RIGHT rail h2 + Rösti ♥ targets) -->
     <section class="plt-sec" id="overview">
-      <div class="plt-wrap plt-split">
-        <h2>Overview</h2>
+      <div class="plt-wrap plt-split plt-overview-split">
+        <div class="plt-overview-rail">
+          <h2>Overview</h2>
+          <aside class="plt-rosti-loves" aria-label="Formats and interfaces Rösti loves">
+            <div class="plt-rosti-loves-head">
+              <img
+                src={withBase("/images/plotato_logo.png")}
+                alt="Rösti"
+                title="Rösti"
+                width="54"
+                height="54"
+                loading="lazy"
+                class="plt-rosti-loves-icon"
+              />
+              <svg
+                class="plt-rosti-heart"
+                viewBox="0 0 24 24"
+                width="22"
+                height="22"
+                aria-label="loves"
+              >
+                <path
+                  d="M12 20.6C11.7 20.4 4.2 15.2 2.5 10.6C1.4 7.7 2.8 4.4 5.9 3.6C8.1 3 10.4 4.1 12 6C13.6 4.1 15.9 3 18.1 3.6C21.2 4.4 22.6 7.7 21.5 10.6C19.8 15.2 12.3 20.4 12 20.6Z"
+                  fill="#d95840"
+                />
+              </svg>
+            </div>
+            <div class="plt-rosti-loves-tags">
+              <a href={withBase("/api#python")} title="Python (import plotato as plt)">
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                  <path d="M11.9 2C7.4 2 7.7 4 7.7 4v2.1h4.4v.6H5.9S3 6.4 3 11.1c0 4.7 2.5 4.5 2.5 4.5h1.5v-2.2s-.1-2.5 2.5-2.5h4.3s2.4 0 2.4-2.3V4.4S16.6 2 11.9 2zm-2.4 1.4a.8.8 0 1 1 0 1.6.8.8 0 0 1 0-1.6z" fill="#5a9fd4"/>
+                  <path d="M12.1 22c4.5 0 4.2-2 4.2-2v-2.1h-4.4v-.6h6.2s2.9.3 2.9-4.4c0-4.7-2.5-4.5-2.5-4.5H17v2.2s.1 2.5-2.5 2.5h-4.3s-2.4 0-2.4 2.3v4.2S7.4 22 12.1 22zm2.4-1.4a.8.8 0 1 1 0-1.6.8.8 0 0 1 0 1.6z" fill="#ebb04d"/>
+                </svg>
+                <span>Python</span>
+              </a>
+              <a href={withBase("/api#rust")} title="Native Rust crate">
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                  <circle cx="12" cy="12" r="7.2" fill="none" stroke="#d95840" stroke-width="2.2" stroke-dasharray="3.2 1.8"/>
+                  <circle cx="12" cy="12" r="3.4" fill="none" stroke="#ebb04d" stroke-width="1.8"/>
+                </svg>
+                <span>Rust</span>
+              </a>
+              <a href={withBase("/api#julia")} title="Julia (Plotato.jl)">
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                  <circle cx="12" cy="6.8" r="3.5" fill="#9ec165"/>
+                  <circle cx="7.4" cy="15.2" r="3.5" fill="#d95840"/>
+                  <circle cx="16.6" cy="15.2" r="3.5" fill="#9b72cf"/>
+                </svg>
+                <span>Julia</span>
+              </a>
+              <a href={withBase("/api#backends")} title="LaTeX math support">
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                  <text x="1" y="16.5" font-family="Georgia, serif" font-size="11.5" font-weight="700" fill="#faf4ec">T</text>
+                  <text x="7.8" y="19.5" font-family="Georgia, serif" font-size="11.5" font-weight="700" fill="#ebb04d">E</text>
+                  <text x="14.5" y="16.5" font-family="Georgia, serif" font-size="11.5" font-weight="700" fill="#faf4ec">X</text>
+                </svg>
+                <span>LaTeX</span>
+              </a>
+              <a href={withBase("/api#backends")} title="Typst native vector backend">
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                  <path d="M7 6.5h10M12 6.5v10.2c0 1.4.8 2.1 2.2 2.1.8 0 1.5-.2 2-.5" fill="none" stroke="#28b7b4" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span>Typst</span>
+              </a>
+              <a href={withBase("/api#backends")} title="Zero-JS interactive HTML/WASM">
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                  <path d="M4 3l1.5 16.5L12 21.5l6.5-2L20 3H4z" fill="none" stroke="#e87d4b" stroke-width="2" stroke-linejoin="round"/>
+                  <path d="M8.5 8.5h7l-.4 3.8H9.2l.2 2.4 2.6.8 2.6-.8.2-1.7" fill="none" stroke="#faf4ec" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span>HTML</span>
+              </a>
+              <a href={withBase("/api#backends")} title="Clean SVG & FigureSpec JSON for D3">
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                  <path d="M3.5 6.5h4.2c3.2 0 5.3 2.2 5.3 5.5s-2.1 5.5-5.3 5.5H3.5" fill="none" stroke="#f68e56" stroke-width="2.3" stroke-linecap="round"/>
+                  <path d="M13.8 6.8h3.7c1.6 0 2.7 1 2.7 2.4 0 1.2-.8 2.1-2 2.4 1.4.3 2.3 1.3 2.3 2.7 0 1.7-1.3 2.9-3.1 2.9h-3.6" fill="none" stroke="#d95840" stroke-width="2.2" stroke-linecap="round"/>
+                </svg>
+                <span>D3</span>
+              </a>
+              <a href={withBase("/api#backends")} title="Pure vector SVG">
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                  <path d="M5 17C8 7 16 17 19 7" fill="none" stroke="#ebb04d" stroke-width="2.1" stroke-linecap="round"/>
+                  <circle cx="5" cy="17" r="2.2" fill="#faf4ec"/>
+                  <circle cx="19" cy="7" r="2.2" fill="#28b7b4"/>
+                </svg>
+                <span>SVG</span>
+              </a>
+              <a href={withBase("/api#backends")} title="Press-ready krilla PDF">
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                  <path d="M6 3.5h8.2L18.5 8v12.5H6z" fill="none" stroke="#d95840" stroke-width="1.9" stroke-linejoin="round"/>
+                  <path d="M14 3.5V8h4.5M9 14.5c1.5-2.8 4.5-2.8 6 0" fill="none" stroke="#faf4ec" stroke-width="1.6" stroke-linecap="round"/>
+                </svg>
+                <span>PDF</span>
+              </a>
+              <a href={withBase("/api#backends")} title="WebAssembly interactive target">
+                <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
+                  <path d="M4 4h5.3a2.7 2.7 0 0 0 5.4 0H20v16H4V4z" fill="none" stroke="#8ab4f8" stroke-width="1.9" stroke-linejoin="round"/>
+                  <path d="M7.2 12.2l1.2 4.3 1.4-3.3 1.4 3.3 1.2-4.3M14.3 16.5l1.3-4.3 1.3 4.3m-2.1-1.3h1.6" fill="none" stroke="#faf4ec" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span>WASM</span>
+              </a>
+            </div>
+          </aside>
+        </div>
         <div class="plt-lead-prose">
           <p class="plt-lead-serif">
             Most Python plotting libraries spend their time in Python artist loops and
@@ -542,26 +669,28 @@ const references = [
               aria-hidden="true"
             >
               <path
-                class="plt-swoosh-path is-arc-main"
-                d="M 318 338 C 266 260, 176 238, 42 328"
-                stroke="#28b7b4"
-                stroke-width="5"
+                class="plt-gust-line is-gust-main"
+                d="M 16 372 C 106 322, 224 224, 358 106 C 378 88, 398 100, 386 118"
+                stroke="#faf6f0"
+                stroke-width="6"
                 stroke-linecap="round"
               />
-              <g class="plt-swoosh-follow">
+              <g class="plt-cloud-puff is-cloud-a">
                 <path
-                  class="plt-swoosh-under is-under-a"
-                  d="M 288 336 C 232 346, 166 344, 72 326 C 50 322, 34 310, 44 298"
-                  stroke="#d95840"
-                  stroke-width="3.6"
-                  stroke-linecap="round"
+                  d="M 56 356 C 40 356, 32 342, 40 330 C 36 314, 52 302, 68 308 C 76 294, 98 294, 108 308 C 124 304, 138 318, 132 334 C 142 344, 134 358, 118 358 Z"
+                  fill="#faf6f0"
+                  stroke="#36241d"
+                  stroke-width="5"
+                  stroke-linejoin="round"
                 />
+              </g>
+              <g class="plt-cloud-puff is-cloud-b">
                 <path
-                  class="plt-swoosh-under is-under-b"
-                  d="M 268 352 C 212 362, 144 358, 56 340"
-                  stroke="#ebb04d"
-                  stroke-width="4.2"
-                  stroke-linecap="round"
+                  d="M 104 374 C 92 374, 86 364, 92 356 C 90 344, 104 336, 116 342 C 124 332, 142 334, 148 346 C 160 346, 166 358, 158 368 C 160 374, 152 376, 144 374 Z"
+                  fill="#ffffff"
+                  stroke="#36241d"
+                  stroke-width="4.5"
+                  stroke-linejoin="round"
                 />
               </g>
             </svg>
@@ -777,6 +906,7 @@ const references = [
         <div class="plt-closing-links">
           <a href={withBase("/getting-started")}>Getting started</a>
           <a href={withBase("/plot-types")}>Plot catalog</a>
+          <a href={withBase("/api")}>API</a>
           <a href={withBase("/benchmarks")}>Benchmarks</a>
           <a href={withBase("/architecture")}>Architecture</a>
           <a href="https://pypi.org/project/plotato/" target="_blank" rel="noopener noreferrer">
@@ -1081,152 +1211,165 @@ const references = [
     filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.45));
   }
 
-  /* Animated wind swoosh locked 1:1 to Plotato-Jump.gif (108 frames = 3000ms exact).
-     Sits behind Rösti (z-index: 1) so gusts sweep cleanly from underneath his sneakers. */
+  /* Animated white cartoony clouds & gusts sweeping bottom-left -> top-right,
+     locked 1:1 to Plotato-Jump.gif (108 frames = 3000ms exact). */
   .plt-wind-swoosh {
     position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
+    inset: -10% -14% -6% -12%;
+    width: 126%;
+    height: 116%;
     pointer-events: none;
     z-index: 1;
     overflow: visible;
-    filter: drop-shadow(0 0 8px rgba(40, 183, 180, 0.34));
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35));
   }
 
   .plt-wind-swoosh.is-compact {
-    inset: 6px;
-    width: calc(100% - 12px);
-    height: calc(100% - 12px);
-    filter: drop-shadow(0 0 6px rgba(235, 176, 77, 0.28));
+    inset: -8% -10% -4% -8%;
+    width: 118%;
+    height: 112%;
   }
 
-  /* Tracks Rösti's measured vertical jump trajectory: takeoff 27%, apex 52% (-117/416), land 73% */
-  .plt-swoosh-follow {
-    animation: plt-rosti-follow 3s linear infinite;
-    will-change: transform;
-  }
-
-  @keyframes plt-rosti-follow {
-    0%,
-    27% {
-      transform: translateY(0%);
-    }
-    31% {
-      transform: translateY(-7.5%);
-    }
-    36% {
-      transform: translateY(-18.5%);
-    }
-    44% {
-      transform: translateY(-26%);
-    }
-    52% {
-      transform: translateY(-28%);
-    }
-    60% {
-      transform: translateY(-22.5%);
-    }
-    66% {
-      transform: translateY(-14%);
-    }
-    70% {
-      transform: translateY(-7.5%);
-    }
-    74%,
-    100% {
-      transform: translateY(0%);
-    }
-  }
-
-  /* Parabolic path gusts arching beneath Rösti over the data peak (right -> left airflow) */
-  .plt-swoosh-path {
-    stroke-dasharray: 170 460;
-    stroke-dashoffset: 210;
+  /* White cartoon gust swirls shooting diagonally from bottom-left -> top-right */
+  .plt-gust-line {
+    stroke-dasharray: 185 560;
+    stroke-dashoffset: 220;
     opacity: 0;
-    animation: plt-swoosh-arc-rush 3s linear infinite;
+    animation: plt-gust-diag 3s linear infinite;
     will-change: stroke-dashoffset, opacity;
   }
 
-  .plt-swoosh-path.is-arc-warm {
-    stroke-dasharray: 145 440;
-    animation-delay: 0.06s;
-  }
-
-  @keyframes plt-swoosh-arc-rush {
-    0%,
-    25% {
-      stroke-dashoffset: 210;
-      opacity: 0;
-    }
-    30% {
-      stroke-dashoffset: 90;
-      opacity: 0.85;
-    }
-    48% {
-      stroke-dashoffset: -120;
-      opacity: 0.92;
-    }
-    64% {
-      stroke-dashoffset: -310;
-      opacity: 0.35;
-    }
-    72%,
-    100% {
-      stroke-dashoffset: -410;
-      opacity: 0;
-    }
-  }
-
-  /* Under-sneaker slipstream ribbons streaming back-left throughout the leap */
-  .plt-swoosh-under {
-    stroke-dasharray: 135 420;
-    stroke-dashoffset: 180;
-    opacity: 0;
-    animation: plt-swoosh-under-rush 3s linear infinite;
-    will-change: stroke-dashoffset, opacity;
-  }
-
-  .plt-swoosh-under.is-under-a {
-    stroke-dasharray: 155 440;
+  .plt-gust-line.is-gust-main {
+    stroke-dasharray: 210 600;
     animation-delay: 0s;
   }
 
-  .plt-swoosh-under.is-under-b {
-    stroke-dasharray: 135 420;
-    animation-delay: 0.07s;
+  .plt-gust-line.is-gust-lower {
+    stroke-dasharray: 175 560;
+    animation-delay: 0.06s;
   }
 
-  .plt-swoosh-under.is-under-c {
-    stroke-dasharray: 105 380;
-    animation-delay: 0.13s;
+  .plt-gust-line.is-gust-upper {
+    stroke-dasharray: 145 520;
+    animation-delay: 0.1s;
   }
 
-  @keyframes plt-swoosh-under-rush {
+  @keyframes plt-gust-diag {
     0%,
-    26% {
-      stroke-dashoffset: 185;
+    25% {
+      stroke-dashoffset: 225;
       opacity: 0;
     }
     31% {
       stroke-dashoffset: 75;
-      opacity: 0.9;
+      opacity: 0.92;
     }
-    44% {
-      stroke-dashoffset: -65;
+    48% {
+      stroke-dashoffset: -175;
+      opacity: 0.95;
+    }
+    64% {
+      stroke-dashoffset: -410;
+      opacity: 0.34;
+    }
+    72%,
+    100% {
+      stroke-dashoffset: -520;
+      opacity: 0;
+    }
+  }
+
+  /* Puffy white cartoony clouds billowing from bottom-left up toward top-right */
+  .plt-cloud-puff {
+    transform-box: fill-box;
+    transform-origin: center;
+    opacity: 0;
+    will-change: transform, opacity;
+  }
+
+  .plt-cloud-puff.is-cloud-a {
+    animation: plt-cloud-drift-a 3s linear infinite;
+  }
+
+  .plt-cloud-puff.is-cloud-b {
+    animation: plt-cloud-drift-b 3s linear infinite;
+  }
+
+  .plt-cloud-puff.is-cloud-c {
+    animation: plt-cloud-drift-c 3s linear infinite;
+  }
+
+  @keyframes plt-cloud-drift-a {
+    0%,
+    25% {
+      transform: translate(-14px, 14px) scale(0.45);
+      opacity: 0;
+    }
+    31% {
+      transform: translate(18px, -14px) scale(0.95);
       opacity: 0.96;
     }
-    58% {
-      stroke-dashoffset: -195;
-      opacity: 0.78;
+    46% {
+      transform: translate(118px, -96px) scale(1.12);
+      opacity: 0.92;
     }
-    69% {
-      stroke-dashoffset: -310;
-      opacity: 0.25;
+    61% {
+      transform: translate(212px, -172px) scale(1.02);
+      opacity: 0.42;
     }
-    75%,
+    70%,
     100% {
-      stroke-dashoffset: -370;
+      transform: translate(252px, -206px) scale(0.72);
+      opacity: 0;
+    }
+  }
+
+  @keyframes plt-cloud-drift-b {
+    0%,
+    28% {
+      transform: translate(-10px, 12px) scale(0.4);
+      opacity: 0;
+    }
+    35% {
+      transform: translate(28px, -22px) scale(0.92);
+      opacity: 0.9;
+    }
+    52% {
+      transform: translate(148px, -120px) scale(1.06);
+      opacity: 0.84;
+    }
+    66% {
+      transform: translate(224px, -182px) scale(0.88);
+      opacity: 0.28;
+    }
+    74%,
+    100% {
+      transform: translate(256px, -208px) scale(0.65);
+      opacity: 0;
+    }
+  }
+
+  @keyframes plt-cloud-drift-c {
+    0%,
+    27% {
+      transform: translate(-8px, 10px) scale(0.38);
+      opacity: 0;
+    }
+    34% {
+      transform: translate(42px, -34px) scale(0.9);
+      opacity: 0.88;
+    }
+    51% {
+      transform: translate(168px, -138px) scale(1.04);
+      opacity: 0.82;
+    }
+    65% {
+      transform: translate(244px, -198px) scale(0.76);
+      opacity: 0.24;
+    }
+    73%,
+    100% {
+      transform: translate(274px, -222px) scale(0.55);
       opacity: 0;
     }
   }
@@ -1481,6 +1624,88 @@ const references = [
 
   .plt-split > :not(h2) {
     grid-column: 1;
+  }
+
+  .plt-overview-split > .plt-overview-rail {
+    grid-column: 2;
+    grid-row: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 22px;
+  }
+
+  .plt-overview-rail > h2 {
+    margin: 0;
+    text-align: right;
+    font-family: var(--font-serif);
+    font-weight: 400;
+    font-size: clamp(2rem, 3vw, 2.5rem);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+
+  .plt-rosti-loves {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 10px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    width: 100%;
+  }
+
+  .plt-rosti-loves-head {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .plt-rosti-loves-icon {
+    width: 54px;
+    height: 54px;
+    object-fit: contain;
+    display: block;
+    filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.35));
+  }
+
+  .plt-rosti-heart {
+    display: block;
+    flex-shrink: 0;
+    filter: drop-shadow(0 2px 6px rgba(217, 88, 64, 0.35));
+  }
+
+  .plt-rosti-loves-tags {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .plt-rosti-loves-tags a {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--ink-muted);
+    padding: 4px 9px 4px 7px;
+    border-radius: var(--radius-pill);
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    transition: border-color 140ms ease, color 140ms ease, transform 140ms ease;
+  }
+
+  .plt-rosti-loves-tags a svg {
+    display: block;
+    flex-shrink: 0;
+  }
+
+  .plt-rosti-loves-tags a:hover {
+    border-color: var(--accent);
+    color: var(--ink);
+    transform: translateY(-1px);
   }
 
   /* Overview prose */
@@ -2169,10 +2394,24 @@ const references = [
       row-gap: 22px;
     }
 
-    .plt-split > h2 {
+    .plt-split > h2,
+    .plt-overview-split > .plt-overview-rail {
       grid-column: 1;
       grid-row: auto;
       text-align: left;
+      align-items: flex-start;
+    }
+
+    .plt-overview-rail > h2 {
+      text-align: left;
+    }
+
+    .plt-rosti-loves {
+      align-items: flex-start;
+    }
+
+    .plt-rosti-loves-tags {
+      justify-content: flex-start;
     }
 
     .plt-compare-tabs {
