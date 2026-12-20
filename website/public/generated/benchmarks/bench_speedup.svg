@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="619.20pt" height="291.60pt" viewBox="0 0 619.20 291.60">
+<defs>
+<clipPath id="clip-ax-0"><rect x="39.93" y="46.69" width="551.72" height="223.92"/></clipPath>
+</defs>
+<g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
+<rect x="0.00" y="0.00" width="100%" height="100%" fill="#191411" rx="12"/>
+<rect x="39.93" y="46.69" width="551.72" height="223.92" fill="#14100d"/>
+<g clip-path="url(#clip-ax-0)">
+<line x1="39.93" y1="270.61" x2="591.65" y2="270.61" stroke="#ffffff" stroke-width="0.60" stroke-opacity="0.120"/>
+<line x1="39.93" y1="191.01" x2="591.65" y2="191.01" stroke="#ffffff" stroke-width="0.60" stroke-opacity="0.120"/>
+<line x1="39.93" y1="111.40" x2="591.65" y2="111.40" stroke="#ffffff" stroke-width="0.60" stroke-opacity="0.120"/>
+</g>
+<g clip-path="url(#clip-ax-0)">
+<rect x="61.78" y="159.35" width="23.37" height="111.26" fill="#ebb04d" stroke="#000000" stroke-width="0.60"/>
+<rect x="169.96" y="169.48" width="23.37" height="101.13" fill="#ebb04d" stroke="#000000" stroke-width="0.60"/>
+<rect x="278.14" y="131.45" width="23.37" height="139.16" fill="#ebb04d" stroke="#000000" stroke-width="0.60"/>
+<rect x="386.32" y="152.56" width="23.37" height="118.05" fill="#ebb04d" stroke="#000000" stroke-width="0.60"/>
+<rect x="494.51" y="132.32" width="23.37" height="138.29" fill="#ebb04d" stroke="#000000" stroke-width="0.60"/>
+<rect x="87.74" y="154.44" width="23.37" height="116.17" fill="#28b7b4" stroke="#000000" stroke-width="0.60"/>
+<rect x="195.93" y="189.30" width="23.37" height="81.31" fill="#28b7b4" stroke="#000000" stroke-width="0.60"/>
+<rect x="304.11" y="74.57" width="23.37" height="196.03" fill="#28b7b4" stroke="#000000" stroke-width="0.60"/>
+<rect x="412.29" y="162.49" width="23.37" height="108.12" fill="#28b7b4" stroke="#000000" stroke-width="0.60"/>
+<rect x="520.47" y="111.69" width="23.37" height="158.92" fill="#28b7b4" stroke="#000000" stroke-width="0.60"/>
+<rect x="113.71" y="200.01" width="23.37" height="70.60" fill="#d95840" stroke="#000000" stroke-width="0.60"/>
+<rect x="221.89" y="220.15" width="23.37" height="50.46" fill="#d95840" stroke="#000000" stroke-width="0.60"/>
+<rect x="330.07" y="135.46" width="23.37" height="135.15" fill="#d95840" stroke="#000000" stroke-width="0.60"/>
+<rect x="438.25" y="200.69" width="23.37" height="69.92" fill="#d95840" stroke="#000000" stroke-width="0.60"/>
+<rect x="546.43" y="124.89" width="23.37" height="145.72" fill="#d95840" stroke="#000000" stroke-width="0.60"/>
+</g>
+<line x1="39.93" y1="46.69" x2="39.93" y2="270.61" stroke="#57463c" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="39.93" y1="270.61" x2="591.65" y2="270.61" stroke="#57463c" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="39.93" y1="46.69" x2="591.65" y2="46.69" stroke="#57463c" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="591.65" y1="46.69" x2="591.65" y2="270.61" stroke="#57463c" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="99.43" y1="270.61" x2="99.43" y2="274.61" stroke="#57463c" stroke-width="0.60"/>
+<text x="99.43" y="281.85" font-size="8.60" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">3D Surface</text>
+<line x1="207.61" y1="270.61" x2="207.61" y2="274.61" stroke="#57463c" stroke-width="0.60"/>
+<text x="207.61" y="281.85" font-size="8.60" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">Contourf</text>
+<line x1="315.79" y1="270.61" x2="315.79" y2="274.61" stroke="#57463c" stroke-width="0.60"/>
+<text x="315.79" y="281.85" font-size="8.60" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">Subplots 2×2</text>
+<line x1="423.97" y1="270.61" x2="423.97" y2="274.61" stroke="#57463c" stroke-width="0.60"/>
+<text x="423.97" y="281.85" font-size="8.60" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">Global Geo</text>
+<line x1="532.15" y1="270.61" x2="532.15" y2="274.61" stroke="#57463c" stroke-width="0.60"/>
+<text x="532.15" y="281.85" font-size="8.60" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">Scatter 50k</text>
+<line x1="39.93" y1="270.61" x2="35.93" y2="270.61" stroke="#57463c" stroke-width="0.60"/>
+<text x="33.93" y="270.61" font-size="8.60" fill="#faf4ec" text-anchor="end" dominant-baseline="central">1</text>
+<line x1="39.93" y1="191.01" x2="35.93" y2="191.01" stroke="#57463c" stroke-width="0.60"/>
+<text x="33.93" y="191.01" font-size="8.60" fill="#faf4ec" text-anchor="end" dominant-baseline="central">10</text>
+<line x1="39.93" y1="111.40" x2="35.93" y2="111.40" stroke="#57463c" stroke-width="0.60"/>
+<text x="33.93" y="111.40" font-size="8.60" fill="#faf4ec" text-anchor="end" dominant-baseline="central">100</text>
+<line x1="39.93" y1="246.65" x2="37.93" y2="246.65" stroke="#57463c" stroke-width="0.48"/>
+<line x1="39.93" y1="232.63" x2="37.93" y2="232.63" stroke="#57463c" stroke-width="0.48"/>
+<line x1="39.93" y1="222.68" x2="37.93" y2="222.68" stroke="#57463c" stroke-width="0.48"/>
+<line x1="39.93" y1="214.97" x2="37.93" y2="214.97" stroke="#57463c" stroke-width="0.48"/>
+<line x1="39.93" y1="208.66" x2="37.93" y2="208.66" stroke="#57463c" stroke-width="0.48"/>
+<line x1="39.93" y1="203.34" x2="37.93" y2="203.34" stroke="#57463c" stroke-width="0.48"/>
+<line x1="39.93" y1="198.72" x2="37.93" y2="198.72" stroke="#57463c" stroke-width="0.48"/>
+<line x1="39.93" y1="194.65" x2="37.93" y2="194.65" stroke="#57463c" stroke-width="0.48"/>
+<line x1="39.93" y1="167.04" x2="37.93" y2="167.04" stroke="#57463c" stroke-width="0.48"/>
+<line x1="39.93" y1="153.02" x2="37.93" y2="153.02" stroke="#57463c" stroke-width="0.48"/>
+<line x1="39.93" y1="143.08" x2="37.93" y2="143.08" stroke="#57463c" stroke-width="0.48"/>
+<line x1="39.93" y1="135.37" x2="37.93" y2="135.37" stroke="#57463c" stroke-width="0.48"/>
+<line x1="39.93" y1="129.06" x2="37.93" y2="129.06" stroke="#57463c" stroke-width="0.48"/>
+<line x1="39.93" y1="123.73" x2="37.93" y2="123.73" stroke="#57463c" stroke-width="0.48"/>
+<line x1="39.93" y1="119.12" x2="37.93" y2="119.12" stroke="#57463c" stroke-width="0.48"/>
+<line x1="39.93" y1="115.04" x2="37.93" y2="115.04" stroke="#57463c" stroke-width="0.48"/>
+<line x1="39.93" y1="87.44" x2="37.93" y2="87.44" stroke="#57463c" stroke-width="0.48"/>
+<line x1="39.93" y1="73.42" x2="37.93" y2="73.42" stroke="#57463c" stroke-width="0.48"/>
+<line x1="39.93" y1="63.48" x2="37.93" y2="63.48" stroke="#57463c" stroke-width="0.48"/>
+<line x1="39.93" y1="55.76" x2="37.93" y2="55.76" stroke="#57463c" stroke-width="0.48"/>
+<line x1="39.93" y1="49.46" x2="37.93" y2="49.46" stroke="#57463c" stroke-width="0.48"/>
+<text x="73.46" y="155.43" font-size="7.30" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">25×</text>
+<text x="181.65" y="165.56" font-size="7.30" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">19×</text>
+<text x="289.83" y="127.53" font-size="7.30" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">56×</text>
+<text x="398.01" y="148.64" font-size="7.30" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">30×</text>
+<text x="506.19" y="128.40" font-size="7.30" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">55×</text>
+<text x="99.43" y="150.52" font-size="7.30" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">29×</text>
+<text x="207.61" y="185.38" font-size="7.30" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">11×</text>
+<text x="315.79" y="70.66" font-size="7.30" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">290×</text>
+<text x="423.97" y="158.57" font-size="7.30" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">23×</text>
+<text x="532.15" y="107.77" font-size="7.30" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">99×</text>
+<text x="125.39" y="196.09" font-size="7.30" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">8×</text>
+<text x="233.57" y="216.23" font-size="7.30" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">4×</text>
+<text x="341.75" y="131.54" font-size="7.30" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">50×</text>
+<text x="449.93" y="196.77" font-size="7.30" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">8×</text>
+<text x="558.12" y="120.97" font-size="7.30" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">68×</text>
+<text x="9.99" y="158.65" font-size="9.00" fill="#faf4ec" text-anchor="middle" dominant-baseline="central" transform="rotate(-90.00, 9.99, 158.65)">Speedup factor (×)</text>
+<text x="315.79" y="10.60" font-size="10.00" fill="#f2f4f7" text-anchor="middle" dominant-baseline="central">Plotato speedup vs UltraPlot (× faster, log scale — higher is better)</text>
+<rect x="204.92" y="28.29" width="14.00" height="7.31" fill="#ebb04d" stroke="#000000" stroke-width="0.60"/>
+<text x="223.92" y="31.95" font-size="8.60" fill="#faf4ec" text-anchor="start" dominant-baseline="central">PNG (wgpu)</text>
+<rect x="281.48" y="28.29" width="14.00" height="7.31" fill="#28b7b4" stroke="#000000" stroke-width="0.60"/>
+<text x="300.48" y="31.95" font-size="8.60" fill="#faf4ec" text-anchor="start" dominant-baseline="central">SVG (vector)</text>
+<rect x="361.73" y="28.29" width="14.00" height="7.31" fill="#d95840" stroke="#000000" stroke-width="0.60"/>
+<text x="380.73" y="31.95" font-size="8.60" fill="#faf4ec" text-anchor="start" dominant-baseline="central">PDF (krilla)</text>
+</g>
+</svg>

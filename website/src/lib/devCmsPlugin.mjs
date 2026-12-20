@@ -35,6 +35,11 @@ export function plotatoDevCmsPlugin(rootDir) {
       "components/Header.astro",
       "components/Footer.astro",
     ],
+    "/how-about": [
+      "pages/how-about.astro",
+      "components/Header.astro",
+      "components/Footer.astro",
+    ],
     "/plot-types": [
       "pages/plot-types.astro",
       "data/plot_types.json",

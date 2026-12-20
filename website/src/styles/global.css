@@ -315,38 +315,41 @@ pre:hover .plt-code-copy,
   border-color: var(--accent);
 }
 
-/* Callouts */
+/* Editorial notes (plain typographic aside — no tinted rounded box or neon left stripe) */
 .plt-callout {
-  margin: 1.5rem 0;
-  padding: 1.05rem 1.25rem;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--note-border);
-  background: var(--note-bg);
+  margin: 2rem 0;
+  padding: 1.05rem 0 1.05rem 1.2rem;
+  border: 0;
+  border-left: 1px solid var(--border-strong);
+  border-radius: 0;
+  background: transparent;
 }
 
 .plt-callout-tip {
-  border-left-color: var(--tip-border);
-  background: var(--tip-bg);
+  border-left-color: rgba(235, 176, 77, 0.55);
 }
 
 .plt-callout-important {
-  border-left-color: var(--important-border);
-  background: var(--important-bg);
+  border-left-color: rgba(40, 183, 180, 0.55);
 }
 
 .plt-callout-warning {
-  border-left-color: var(--warning-border);
-  background: var(--warning-bg);
+  border-left-color: rgba(217, 88, 64, 0.65);
 }
 
 .plt-callout-title {
-  margin: 0 0 0.4rem !important;
-  font-size: 0.76rem;
-  font-weight: 600;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
+  margin: 0 0 0.35rem !important;
+  font-family: var(--font-serif);
+  font-size: 1.06rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  text-transform: none;
   color: var(--ink);
+}
+
+.plt-callout > p {
+  font-size: 0.93rem;
+  color: var(--ink-muted);
 }
 
 .plt-callout > p:last-child {
