@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172.80pt" height="129.60pt" viewBox="0 0 172.80 129.60">
+<defs>
+<clipPath id="clip-ax-0"><rect x="4.50" y="4.50" width="163.80" height="120.60"/></clipPath>
+</defs>
+<g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
+
+<rect x="4.50" y="4.50" width="163.80" height="120.60" fill="#cfc0b8" fill-opacity="0.000"/>
+<g clip-path="url(#clip-ax-0)">
+<rect x="59.10" y="4.50" width="54.60" height="30.15" fill="#e5e7eb" stroke="#9ca3af" stroke-width="0.60"/>
+<rect x="113.70" y="4.50" width="54.60" height="30.15" fill="#e5e7eb" stroke="#9ca3af" stroke-width="0.60"/>
+<rect x="4.50" y="34.65" width="54.60" height="30.15" fill="#f3f4f6" stroke="#9ca3af" stroke-width="0.60"/>
+<rect x="59.10" y="34.65" width="54.60" height="30.15" fill="none" stroke="#9ca3af" stroke-width="0.60"/>
+<rect x="113.70" y="34.65" width="54.60" height="30.15" fill="none" stroke="#9ca3af" stroke-width="0.60"/>
+<rect x="4.50" y="64.80" width="54.60" height="30.15" fill="#f3f4f6" stroke="#9ca3af" stroke-width="0.60"/>
+<rect x="59.10" y="64.80" width="54.60" height="30.15" fill="none" stroke="#9ca3af" stroke-width="0.60"/>
+<rect x="113.70" y="64.80" width="54.60" height="30.15" fill="none" stroke="#9ca3af" stroke-width="0.60"/>
+<rect x="4.50" y="94.95" width="54.60" height="30.15" fill="#f3f4f6" stroke="#9ca3af" stroke-width="0.60"/>
+<rect x="59.10" y="94.95" width="54.60" height="30.15" fill="none" stroke="#9ca3af" stroke-width="0.60"/>
+<rect x="113.70" y="94.95" width="54.60" height="30.15" fill="none" stroke="#9ca3af" stroke-width="0.60"/>
+</g>
+<text x="86.40" y="19.57" font-size="8.00" fill="#111827" text-anchor="middle" dominant-baseline="central">r</text>
+<text x="141.00" y="19.57" font-size="8.00" fill="#111827" text-anchor="middle" dominant-baseline="central">std</text>
+<text x="31.80" y="49.72" font-size="8.00" fill="#111827" text-anchor="middle" dominant-baseline="central">M1</text>
+<text x="86.40" y="49.72" font-size="8.00" fill="#cfc0b8" text-anchor="middle" dominant-baseline="central">0.94</text>
+<text x="141.00" y="49.72" font-size="8.00" fill="#cfc0b8" text-anchor="middle" dominant-baseline="central">1.12</text>
+<text x="31.80" y="79.88" font-size="8.00" fill="#111827" text-anchor="middle" dominant-baseline="central">M2</text>
+<text x="86.40" y="79.88" font-size="8.00" fill="#cfc0b8" text-anchor="middle" dominant-baseline="central">0.88</text>
+<text x="141.00" y="79.88" font-size="8.00" fill="#cfc0b8" text-anchor="middle" dominant-baseline="central">0.97</text>
+<text x="31.80" y="110.02" font-size="8.00" fill="#111827" text-anchor="middle" dominant-baseline="central">M3</text>
+<text x="86.40" y="110.02" font-size="8.00" fill="#cfc0b8" text-anchor="middle" dominant-baseline="central">0.91</text>
+<text x="141.00" y="110.02" font-size="8.00" fill="#cfc0b8" text-anchor="middle" dominant-baseline="central">1.05</text>
+</g>
+</svg>

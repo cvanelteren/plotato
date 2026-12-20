@@ -474,6 +474,7 @@ const clusterById = new Map(hydratedClusters.map((c) => [c.id, c]));
     const shell = document.querySelector("[data-non-explorer]");
     if (!shell) return;
 
+    const STORAGE_KEY = "plotato_api_net_state_v1";
     const layers = Array.from(shell.querySelectorAll("[data-non-level]"));
     const homeBtns = Array.from(shell.querySelectorAll("[data-non-home]"));
     const backBtn = shell.querySelector("[data-non-back]");
@@ -497,18 +498,61 @@ const clusterById = new Map(hydratedClusters.map((c) => [c.id, c]));
       titlesById.set(btn.dataset.openCluster, btn.dataset.infoTitle || btn.dataset.openCluster);
     });
 
+    let currentLevel = "meta";
+
+    function saveState(level, nodeId) {
+      try {
+        sessionStorage.setItem(
+          STORAGE_KEY,
+          JSON.stringify({
+            level: level || currentLevel,
+            nodeId: nodeId || "",
+            scrollY: window.scrollY,
+          })
+        );
+      } catch {}
+    }
+
+    function readState() {
+      try {
+        const raw = sessionStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    }
+
     function setStatus(title, desc, meta) {
       if (stTitle) stTitle.textContent = title;
       if (stDesc) stDesc.textContent = desc;
       if (stMeta) stMeta.textContent = meta;
     }
 
-    function openLevel(levelId, pushUrl = true) {
+    function markRemembered(layer, nodeId) {
+      shell.querySelectorAll(".is-remembered").forEach((el) => el.classList.remove("is-remembered"));
+      if (!layer || !nodeId) return;
+      const el = layer.querySelector(`[data-node-id="${CSS.escape(nodeId)}"]`);
+      if (!el) return;
+      el.classList.add("is-remembered");
+      try {
+        el.focus({ preventScroll: true });
+      } catch {}
+      setStatus(
+        el.dataset.infoTitle || "",
+        el.dataset.infoDesc || "",
+        el.dataset.infoMeta || ""
+      );
+    }
+
+    function openLevel(levelId, pushUrl = true, rememberedNodeId = "") {
       const target = layers.find((l) => l.dataset.nonLevel === levelId) ? levelId : "meta";
+      currentLevel = target;
+      let activeLayer = null;
       for (const layer of layers) {
         const show = layer.dataset.nonLevel === target;
         layer.hidden = !show;
         layer.classList.toggle("is-visible", show);
+        if (show) activeLayer = layer;
       }
 
       const isMeta = target === "meta";
@@ -528,7 +572,6 @@ const clusterById = new Map(hydratedClusters.map((c) => [c.id, c]));
       if (isMeta) {
         setStatus(defaultStatus.title, defaultStatus.desc, defaultStatus.meta);
       } else {
-        const activeLayer = layers.find((l) => l.dataset.nonLevel === target);
         const count = activeLayer?.querySelectorAll(".plt-non-leaf").length || 0;
         setStatus(
           titlesById.get(target) || target,
@@ -537,28 +580,47 @@ const clusterById = new Map(hydratedClusters.map((c) => [c.id, c]));
         );
       }
 
+      if (rememberedNodeId) {
+        markRemembered(activeLayer, rememberedNodeId);
+      }
+
       if (pushUrl) {
         const url = new URL(window.location.href);
         if (isMeta) url.searchParams.delete("net");
         else url.searchParams.set("net", target);
-        window.history.replaceState({}, "", url.toString());
+        window.history.replaceState({ net: target }, "", url.toString());
+        saveState(target, rememberedNodeId);
       }
     }
 
     // Bind cluster openers
     shell.querySelectorAll("[data-open-cluster]").forEach((btn) => {
-      btn.addEventListener("click", () => openLevel(btn.dataset.openCluster || "meta"));
+      btn.addEventListener("click", () => {
+        const clusterId = btn.dataset.openCluster || "meta";
+        saveState(clusterId, clusterId);
+        openLevel(clusterId, true);
+      });
     });
 
-    // Bind back/home buttons
-    homeBtns.forEach((btn) => btn.addEventListener("click", () => openLevel("meta")));
-    backBtn?.addEventListener("click", () => openLevel("meta"));
+    // Remember exact leaf node & scrollY right before navigating to /api/[slug]
+    shell.querySelectorAll(".plt-non-leaf").forEach((link) => {
+      link.addEventListener("click", () => {
+        saveState(currentLevel, link.dataset.nodeId || "");
+      });
+    });
+
+    // Bind back/home buttons (keep user's place & highlight cluster they came from)
+    function goHome() {
+      const prevCluster = currentLevel !== "meta" ? currentLevel : "";
+      openLevel("meta", true, prevCluster);
+    }
+    homeBtns.forEach((btn) => btn.addEventListener("click", goHome));
+    backBtn?.addEventListener("click", goHome);
 
     // Escape returns to meta network
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        const meta = layers.find((l) => l.dataset.nonLevel === "meta");
-        if (meta && meta.hidden) openLevel("meta");
+      if (e.key === "Escape" && currentLevel !== "meta") {
+        goHome();
       }
     });
 
@@ -601,11 +663,38 @@ const clusterById = new Map(hydratedClusters.map((c) => [c.id, c]));
       });
     });
 
-    // Support deep link ?net=<clusterId>
-    const initial = new URLSearchParams(window.location.search).get("net");
-    if (initial && titlesById.has(initial)) {
-      openLevel(initial, false);
+    // Prevent browser back-button scroll jump; restore exact clicked node & scroll position
+    if ("scrollRestoration" in window.history) {
+      window.history.scrollRestoration = "manual";
     }
+
+    function restoreView() {
+      const urlNet = new URLSearchParams(window.location.search).get("net");
+      const saved = readState();
+      const targetNet =
+        urlNet && titlesById.has(urlNet)
+          ? urlNet
+          : saved && saved.level && titlesById.has(saved.level) && !window.location.hash
+            ? saved.level
+            : "meta";
+
+      const rememberedNode =
+        saved && saved.level === targetNet ? saved.nodeId || "" : "";
+      openLevel(targetNet, false, rememberedNode);
+
+      if (!window.location.hash) {
+        const targetY =
+          saved && typeof saved.scrollY === "number" && saved.scrollY <= 360
+            ? saved.scrollY
+            : 0;
+        window.scrollTo({ top: targetY, behavior: "instant" });
+      }
+    }
+
+    restoreView();
+    window.addEventListener("pageshow", (ev) => {
+      if (ev.persisted) restoreView();
+    });
   })();
 </script>
 
@@ -922,11 +1011,18 @@ const clusterById = new Map(hydratedClusters.map((c) => [c.id, c]));
   }
 
   .plt-non-leaf:hover,
-  .plt-non-leaf:focus-visible {
+  .plt-non-leaf:focus-visible,
+  .plt-non-leaf.is-remembered,
+  .plt-non-cluster.is-remembered {
     border-color: var(--cluster-accent, #ebb04d);
     background: #251c16;
     outline: none;
     z-index: 5;
+  }
+
+  .plt-non-leaf.is-remembered,
+  .plt-non-cluster.is-remembered {
+    box-shadow: 0 0 0 2px rgba(235, 176, 77, 0.32);
   }
 
   .plt-non-leaf.is-dim {

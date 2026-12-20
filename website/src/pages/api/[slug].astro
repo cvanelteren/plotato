@@ -98,6 +98,39 @@ const codeLang =
         ? ("c" as const)
         : ("python" as const);
 
+function formatWrappedSig(rawSig: string, params: ParamInfo[], symbol: string): string {
+  const sig = (rawSig || symbol).trim();
+  if (sig.length <= 76) return sig;
+  if (params.length > 0 && sig.includes("(") && sig.endsWith(")")) {
+    const head = sig.slice(0, sig.indexOf("("));
+    const lines = params.map((p) => {
+      const ty = p.type ? `: ${p.type}` : "";
+      const def = p.default ? ` = ${p.default}` : "";
+      return `    ${p.name}${ty}${def},`;
+    });
+    return `${head}(\n${lines.join("\n")}\n)`;
+  }
+  // Fallback for Rust / Julia / C signatures with comma-separated args inside (...)
+  const open = sig.indexOf("(");
+  const close = sig.lastIndexOf(")");
+  if (open !== -1 && close > open + 1) {
+    const head = sig.slice(0, open);
+    const tail = sig.slice(close + 1);
+    const inner = sig.slice(open + 1, close);
+    const parts = inner.split(/,\s*/).filter(Boolean);
+    if (parts.length > 2) {
+      return `${head}(\n    ${parts.join(",\n    ")},\n)${tail}`;
+    }
+  }
+  return sig;
+}
+
+const displaySignature = formatWrappedSig(
+  entry.full_signature || entry.signature,
+  entry.params,
+  entry.symbol
+);
+
 const paragraphs = (entry.full_desc || entry.desc || "")
   .split(/\n\s*\n/)
   .map((p) => p.trim())
@@ -137,7 +170,7 @@ const headings = [
   <section class="plt-sym-section plt-wide">
     <h2 id="signature">Signature</h2>
     <div class="plt-sym-sig-wrap">
-      <Code code={entry.full_signature || entry.signature} lang={codeLang} theme="github-dark-dimmed" />
+      <Code code={displaySignature} lang={codeLang} theme="github-dark-dimmed" />
     </div>
 
     <div class:list={["plt-sym-overview", { "has-icon": Boolean(entry.icon) }]}>
@@ -250,6 +283,13 @@ const headings = [
 
   .plt-sym-sig-wrap {
     margin-bottom: 1.4rem;
+  }
+
+  .plt-sym-sig-wrap :global(pre.astro-code),
+  .plt-sym-sig-wrap :global(pre.astro-code code) {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 
   .plt-sym-overview {

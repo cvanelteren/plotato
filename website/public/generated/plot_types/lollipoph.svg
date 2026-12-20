@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172.80pt" height="129.60pt" viewBox="0 0 172.80 129.60">
+<defs>
+<clipPath id="clip-ax-0"><rect x="4.50" y="4.50" width="163.80" height="120.60"/></clipPath>
+</defs>
+<g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
+
+<rect x="4.50" y="4.50" width="163.80" height="120.60" fill="#cfc0b8" fill-opacity="0.000"/>
+<g clip-path="url(#clip-ax-0)">
+<path d="M 4.50 113.43 L 60.07 113.43" fill="none" stroke="#22252a" stroke-width="1.00" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 4.50 93.98 L 103.95 93.98" fill="none" stroke="#22252a" stroke-width="1.00" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 4.50 74.53 L 83.48 74.53" fill="none" stroke="#22252a" stroke-width="1.00" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 4.50 55.07 L 147.83 55.07" fill="none" stroke="#22252a" stroke-width="1.00" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 4.50 35.62 L 115.65 35.62" fill="none" stroke="#22252a" stroke-width="1.00" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 4.50 16.17 L 130.27 16.17" fill="none" stroke="#22252a" stroke-width="1.00" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="60.07" cy="113.43" r="2.80" fill="#ebb35a"/>
+<circle cx="103.95" cy="93.98" r="2.80" fill="#ebb35a"/>
+<circle cx="83.48" cy="74.53" r="2.80" fill="#ebb35a"/>
+<circle cx="147.83" cy="55.07" r="2.80" fill="#ebb35a"/>
+<circle cx="115.65" cy="35.62" r="2.80" fill="#ebb35a"/>
+<circle cx="130.27" cy="16.17" r="2.80" fill="#ebb35a"/>
+</g>
+<line x1="4.50" y1="4.50" x2="4.50" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="4.50" y1="125.10" x2="168.30" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="4.50" y1="4.50" x2="168.30" y2="4.50" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="168.30" y1="4.50" x2="168.30" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+</g>
+</svg>

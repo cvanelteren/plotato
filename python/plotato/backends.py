@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .rc import rc
+from .rosti import rosti_error as _rosti_error
 
 
 @dataclass(frozen=True)
@@ -151,7 +152,12 @@ def _resolve_backend_name(name: str) -> str:
     if aliased is not None and aliased in _REGISTRY:
         return aliased
     raise ValueError(
-        f"Unknown backend {name!r}; expected one of {list_backends()}"
+        _rosti_error(
+            "backend",
+            f"Unknown backend {name!r}; expected one of {list_backends()}",
+            value=name,
+            candidates=list_backends(),
+        )
     )
 
 

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172.80pt" height="129.60pt" viewBox="0 0 172.80 129.60">
+<defs>
+<clipPath id="clip-ax-0"><rect x="4.50" y="4.50" width="163.80" height="120.60"/></clipPath>
+</defs>
+<g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
+
+<rect x="4.50" y="4.50" width="163.80" height="120.60" fill="#cfc0b8" fill-opacity="0.000"/>
+<g clip-path="url(#clip-ax-0)">
+<path d="M 4.50 72.84 L 7.28 68.57 L 10.05 64.34 L 12.83 60.21 L 15.61 56.23 L 18.38 52.43 L 21.16 48.87 L 23.93 45.57 L 26.71 42.59 L 29.49 39.94 L 32.26 37.67 L 35.04 35.80 L 37.82 34.35 L 40.59 33.34 L 43.37 32.77 L 46.14 32.65 L 48.92 33.00 L 51.70 33.79 L 54.47 35.02 L 57.25 36.69 L 60.03 38.76 L 62.80 41.22 L 65.58 44.04 L 68.35 47.18 L 71.13 50.62 L 73.91 54.30 L 76.68 58.20 L 79.46 62.26 L 82.24 66.45 L 85.01 70.70 L 87.79 74.98 L 90.56 79.23 L 93.34 83.42 L 96.12 87.48 L 98.89 91.38 L 101.67 95.06 L 104.45 98.50 L 107.22 101.64 L 110.00 104.46 L 112.77 106.92 L 115.55 108.99 L 118.33 110.66 L 121.10 111.89 L 123.88 112.68 L 126.66 113.03 L 129.43 112.91 L 132.21 112.34 L 134.98 111.33 L 137.76 109.88 L 140.54 108.01 L 143.31 105.74 L 146.09 103.09 L 148.87 100.11 L 151.64 96.81 L 154.42 93.25 L 157.19 89.45 L 159.97 85.47 L 162.75 81.34 L 165.52 77.11 L 168.30 72.84" fill="none" stroke="#e87d4b" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 4.50 32.64 L 7.28 32.87 L 10.05 33.55 L 12.83 34.67 L 15.61 36.23 L 18.38 38.21 L 21.16 40.57 L 23.93 43.30 L 26.71 46.37 L 29.49 49.73 L 32.26 53.36 L 35.04 57.21 L 37.82 61.23 L 40.59 65.39 L 43.37 69.63 L 46.14 73.91 L 48.92 78.18 L 51.70 82.38 L 54.47 86.48 L 57.25 90.42 L 60.03 94.16 L 62.80 97.66 L 65.58 100.88 L 68.35 103.79 L 71.13 106.34 L 73.91 108.51 L 76.68 110.28 L 79.46 111.62 L 82.24 112.53 L 85.01 112.98 L 87.79 112.98 L 90.56 112.53 L 93.34 111.62 L 96.12 110.28 L 98.89 108.51 L 101.67 106.34 L 104.45 103.79 L 107.22 100.88 L 110.00 97.66 L 112.77 94.16 L 115.55 90.42 L 118.33 86.48 L 121.10 82.38 L 123.88 78.18 L 126.66 73.91 L 129.43 69.63 L 132.21 65.39 L 134.98 61.23 L 137.76 57.21 L 140.54 53.36 L 143.31 49.73 L 146.09 46.37 L 148.87 43.30 L 151.64 40.57 L 154.42 38.21 L 157.19 36.23 L 159.97 34.67 L 162.75 33.55 L 165.52 32.87 L 168.30 32.64" fill="none" stroke="#5ec2b0" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<line x1="4.50" y1="4.50" x2="4.50" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="4.50" y1="125.10" x2="168.30" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="4.50" y1="4.50" x2="168.30" y2="4.50" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="168.30" y1="4.50" x2="168.30" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<rect x="118.11" y="9.50" width="45.19" height="33.48" fill="none" fill-opacity="0.800" stroke="#475467" stroke-width="0.60"/>
+<line x1="124.11" y1="19.75" x2="138.11" y2="19.75" stroke="#e87d4b" stroke-width="2.00" stroke-linecap="round"/>
+<text x="143.11" y="19.75" font-size="8.60" fill="#cfc0b8" text-anchor="start" dominant-baseline="central">sin</text>
+<line x1="124.11" y1="32.74" x2="138.11" y2="32.74" stroke="#5ec2b0" stroke-width="2.00" stroke-linecap="round"/>
+<text x="143.11" y="32.74" font-size="8.60" fill="#cfc0b8" text-anchor="start" dominant-baseline="central">cos</text>
+</g>
+</svg>

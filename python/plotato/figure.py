@@ -554,8 +554,15 @@ def _normalize_backend(name: str) -> str:
         raise TypeError(f"backend name must be a str, got {type(name).__name__}")
     key = name.strip().lower()
     if key not in _BACKEND_ALIASES:
+        from .rosti import rosti_error as _rosti_error
+
         raise ValueError(
-            f"Unknown backend {name!r}; expected one of {available_backends()}"
+            _rosti_error(
+                "backend",
+                f"Unknown backend {name!r}; expected one of {available_backends()}",
+                value=name,
+                candidates=available_backends(),
+            )
         )
     return _BACKEND_ALIASES[key]
 
@@ -4783,8 +4790,15 @@ def _apply_axes_projection(
             **geo_extra,
         )
         return
+    from .rosti import rosti_error as _rosti_error
+
     raise ValueError(
-        f"Unknown projection {proj!r}; expected '2d', '3d', 'polar', 'taylor', 'wcs'/'astro', or one of {available_geo_projections()}"
+        _rosti_error(
+            "projection",
+            f"Unknown projection {proj!r}; expected '2d', '3d', 'polar', 'taylor', 'wcs'/'astro', or one of {available_geo_projections()}",
+            value=proj,
+            candidates=["2d", "3d", "polar", "taylor", "wcs", "astro", *available_geo_projections()],
+        )
     )
 
 
