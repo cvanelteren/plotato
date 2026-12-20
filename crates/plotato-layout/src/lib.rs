@@ -3554,4 +3554,140 @@ mod tests {
             assert_layout_strictly_inside_canvas(&layout);
         }
     }
+
+    #[test]
+    fn wcs_primary_ticklabel_position_and_explicit_tick_values() {
+        use plotato_geo::{WcsProjection, WcsSpec, WcsTickFormat, compute_wcs_grid};
+
+        // Slightly rotated TAN WCS so top != bottom and right != left spine intersections
+        let angle = 15.0_f64.to_radians();
+        let scale = 0.02;
+        let base_wcs = WcsSpec {
+            projection: WcsProjection::Tan,
+            crpix: [50.5, 50.5],
+            crval: [180.0, 0.0],
+            cd: [
+                [-scale * angle.cos(), scale * angle.sin()],
+                [scale * angle.sin(), scale * angle.cos()],
+            ],
+            ..WcsSpec::default()
+        };
+
+        let make_wcs_fig = |wcs: WcsSpec| -> FigureSpec {
+            let mut fig = FigureSpec::subplots(1, 1);
+            fig.axes[0].projection = AxesProjection::Wcs(wcs);
+            fig.axes[0].config.xlim = Some((0.0, 100.0));
+            fig.axes[0].config.ylim = Some((0.0, 100.0));
+            fig
+        };
+
+        let expected_grid =
+            compute_wcs_grid(&base_wcs, (0.0, 100.0), (0.0, 100.0), false, false, 5);
+        assert!(!expected_grid.top_ticks.is_empty());
+        assert!(!expected_grid.bottom_ticks.is_empty());
+        assert!(!expected_grid.left_ticks.is_empty());
+        assert!(!expected_grid.right_ticks.is_empty());
+
+        // 1. Top + Right primary ticklabel positions
+        let mut wcs_tr = base_wcs.clone();
+        wcs_tr.ticklabel_position_lon = Some("t".to_string());
+        wcs_tr.ticklabel_position_lat = Some("r".to_string());
+        let l_tr = solve_layout(&make_wcs_fig(wcs_tr)).unwrap();
+        let al_tr = &l_tr.axes[0];
+        assert_eq!(al_tr.x_tick_loc, Some(Side::Top));
+        assert_eq!(al_tr.y_tick_loc, Some(Side::Right));
+        assert!(al_tr.show_x_ticklabels);
+        assert!(al_tr.show_y_ticklabels);
+        let tr_x_vals: Vec<f64> = al_tr.x_ticks.major.iter().map(|t| t.value).collect();
+        let exp_top_vals: Vec<f64> = expected_grid
+            .top_ticks
+            .iter()
+            .map(|t| t.pixel_pos)
+            .collect();
+        assert_eq!(tr_x_vals, exp_top_vals);
+        let tr_y_vals: Vec<f64> = al_tr.y_ticks.major.iter().map(|t| t.value).collect();
+        let exp_right_vals: Vec<f64> = expected_grid
+            .right_ticks
+            .iter()
+            .map(|t| t.pixel_pos)
+            .collect();
+        assert_eq!(tr_y_vals, exp_right_vals);
+
+        // 2. Both ("bt" / "lr"): primary on bottom/left + top/right secondary axes
+        let mut wcs_both = base_wcs.clone();
+        wcs_both.ticklabel_position_lon = Some("bt".to_string());
+        wcs_both.ticklabel_position_lat = Some("lr".to_string());
+        let l_both = solve_layout(&make_wcs_fig(wcs_both)).unwrap();
+        let al_both = &l_both.axes[0];
+        assert_eq!(al_both.x_tick_loc, Some(Side::Bottom));
+        assert_eq!(al_both.y_tick_loc, Some(Side::Left));
+        assert!(al_both.show_x_ticklabels);
+        assert!(al_both.show_y_ticklabels);
+        let both_x_vals: Vec<f64> = al_both.x_ticks.major.iter().map(|t| t.value).collect();
+        let exp_bot_vals: Vec<f64> = expected_grid
+            .bottom_ticks
+            .iter()
+            .map(|t| t.pixel_pos)
+            .collect();
+        assert_eq!(both_x_vals, exp_bot_vals);
+        assert!(
+            al_both
+                .secondary_axes
+                .iter()
+                .any(|s| s.side == Side::Top && s.ticks.len() == expected_grid.top_ticks.len()),
+            "bt must synthesize top secondary ticks"
+        );
+        assert!(
+            al_both
+                .secondary_axes
+                .iter()
+                .any(|s| s.side == Side::Right && s.ticks.len() == expected_grid.right_ticks.len()),
+            "lr must synthesize right secondary ticks"
+        );
+
+        // 3. Empty string hides tick labels
+        let mut wcs_hidden = base_wcs.clone();
+        wcs_hidden.ticklabel_position_lon = Some(String::new());
+        wcs_hidden.ticklabel_position_lat = Some(String::new());
+        let l_hidden = solve_layout(&make_wcs_fig(wcs_hidden)).unwrap();
+        assert!(!l_hidden.axes[0].show_x_ticklabels);
+        assert!(!l_hidden.axes[0].show_y_ticklabels);
+
+        // 4. Explicit tick_values_lon_deg / tick_values_lat_deg flow through solve() into AxesLayout
+        let wcs_explicit = WcsSpec {
+            projection: WcsProjection::Tan,
+            crpix: [50.5, 50.5],
+            crval: [180.0, 0.0],
+            cd: [[-0.02, 0.0], [0.0, 0.02]],
+            formatter_lon: WcsTickFormat::DecimalDeg,
+            formatter_lat: WcsTickFormat::DecimalDeg,
+            tick_values_lon_deg: Some(vec![179.5, 180.0, 180.5]),
+            tick_values_lat_deg: Some(vec![-0.5, 0.0, 0.5]),
+            ..WcsSpec::default()
+        };
+        let l_exp = solve_layout(&make_wcs_fig(wcs_explicit)).unwrap();
+        let al_exp = &l_exp.axes[0];
+        assert_eq!(
+            al_exp.x_ticks.major.len(),
+            3,
+            "expected 3 explicit lon ticks, got {:?}",
+            al_exp.x_ticks.major
+        );
+        assert_eq!(
+            al_exp.y_ticks.major.len(),
+            3,
+            "expected 3 explicit lat ticks, got {:?}",
+            al_exp.y_ticks.major
+        );
+        let x_labels: Vec<&str> = al_exp
+            .x_ticks
+            .major
+            .iter()
+            .map(|t| t.label.as_str())
+            .collect();
+        assert!(
+            x_labels.iter().any(|l| l.contains("180")),
+            "expected 180° label in {x_labels:?}"
+        );
+    }
 }
