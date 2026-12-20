@@ -110,28 +110,66 @@ impl PlotatoBuffer {
     }
 }
 
-fn cstr_optional<'a>(ptr: *const c_char, name: &str) -> Result<Option<&'a str>, String> {
+/// Upper bound on total subplots (`nrows * ncols`) accepted by [`plotato_figure_new`].
+const MAX_SUBPLOTS: usize = 10_000;
+
+/// Maximum number of `f64` elements whose total byte size fits within `isize::MAX`.
+const MAX_F64_SLICE_LEN: usize = (isize::MAX as usize) / std::mem::size_of::<f64>();
+
+/// Convert an optional NUL-terminated C string pointer into an owned UTF-8 `String`.
+///
+/// # Safety
+/// If `ptr` is non-null, it must point to a valid NUL-terminated C string readable
+/// for the duration of this call.
+unsafe fn cstr_optional(ptr: *const c_char, name: &str) -> Result<Option<String>, String> {
     if ptr.is_null() {
         return Ok(None);
     }
     let s = unsafe { CStr::from_ptr(ptr) }
         .to_str()
         .map_err(|e| format!("invalid UTF-8 in `{name}`: {e}"))?;
-    Ok(Some(s))
+    Ok(Some(s.to_owned()))
 }
 
-fn cstr_nonempty<'a>(ptr: *const c_char, name: &str) -> Result<Option<&'a str>, String> {
-    Ok(cstr_optional(ptr, name)?.filter(|s| !s.is_empty()))
+/// Convert an optional NUL-terminated C string pointer into an owned non-empty UTF-8 `String`.
+///
+/// # Safety
+/// If `ptr` is non-null, it must point to a valid NUL-terminated C string readable
+/// for the duration of this call.
+unsafe fn cstr_nonempty(ptr: *const c_char, name: &str) -> Result<Option<String>, String> {
+    Ok(unsafe { cstr_optional(ptr, name) }?.filter(|s| !s.is_empty()))
 }
 
-fn copy_f64_slice(ptr: *const f64, n: usize, name: &str) -> Result<Vec<f64>, String> {
+/// Copy `n` `f64` values from a foreign pointer into an owned `Vec<f64>`.
+///
+/// Unaligned pointers are read safely via `ptr::read_unaligned`.
+///
+/// # Safety
+/// When `n > 0`, `ptr` must be valid for reads of `n * std::mem::size_of::<f64>()` bytes
+/// for the duration of this call.
+unsafe fn copy_f64_slice(ptr: *const f64, n: usize, name: &str) -> Result<Vec<f64>, String> {
     if n == 0 {
         return Ok(Vec::new());
     }
     if ptr.is_null() {
         return Err(format!("null pointer for `{name}` with length {n}"));
     }
-    Ok(unsafe { slice::from_raw_parts(ptr, n) }.to_vec())
+    if n > MAX_F64_SLICE_LEN {
+        return Err(format!(
+            "length {n} for `{name}` exceeds maximum addressable f64 slice length ({MAX_F64_SLICE_LEN})"
+        ));
+    }
+    let mut out = Vec::new();
+    out.try_reserve_exact(n)
+        .map_err(|_| format!("failed to allocate {n} f64 values for `{name}`"))?;
+    if ptr.is_aligned() {
+        out.extend_from_slice(unsafe { slice::from_raw_parts(ptr, n) });
+    } else {
+        for i in 0..n {
+            out.push(unsafe { ptr.add(i).read_unaligned() });
+        }
+    }
+    Ok(out)
 }
 
 fn parse_side(s: &str) -> Result<Side, String> {
@@ -246,6 +284,15 @@ pub extern "C" fn plotato_figure_new(
         if nrows == 0 || ncols == 0 {
             return Err(format!("nrows ({nrows}) and ncols ({ncols}) must be >= 1"));
         }
+        let total_subplots = nrows
+            .checked_mul(ncols)
+            .and_then(|n| usize::try_from(n).ok())
+            .ok_or_else(|| format!("subplot count overflow: {nrows}x{ncols}"))?;
+        if total_subplots > MAX_SUBPLOTS {
+            return Err(format!(
+                "subplot count {nrows}x{ncols} ({total_subplots}) exceeds maximum allowed ({MAX_SUBPLOTS})"
+            ));
+        }
         if !width_in.is_finite() || !height_in.is_finite() {
             return Err(format!(
                 "width_in ({width_in}) and height_in ({height_in}) must be finite"
@@ -337,17 +384,17 @@ pub unsafe extern "C" fn plotato_add_line(
         if !linewidth.is_finite() {
             return Err(format!("linewidth must be finite, got {linewidth}"));
         }
-        let xs = copy_f64_slice(x, n, "x")?;
-        let ys = copy_f64_slice(y, n, "y")?;
-        let lbl = cstr_nonempty(label, "label")?.map(ToString::to_string);
-        let col_str = cstr_nonempty(color, "color")?;
+        let xs = unsafe { copy_f64_slice(x, n, "x") }?;
+        let ys = unsafe { copy_f64_slice(y, n, "y") }?;
+        let lbl = unsafe { cstr_nonempty(label, "label") }?;
+        let col_str = unsafe { cstr_nonempty(color, "color") }?;
 
         let theme = fig.spec.effective_theme();
         let ax = fig
             .spec
             .axes_mut(ax_idx as usize)
             .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
-        let resolved_color = match col_str {
+        let resolved_color = match col_str.as_deref() {
             Some(c) => {
                 let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
                 parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?
@@ -397,17 +444,17 @@ pub unsafe extern "C" fn plotato_add_scatter(
         if !size.is_finite() {
             return Err(format!("scatter size must be finite, got {size}"));
         }
-        let xs = copy_f64_slice(x, n, "x")?;
-        let ys = copy_f64_slice(y, n, "y")?;
-        let lbl = cstr_nonempty(label, "label")?.map(ToString::to_string);
-        let col_str = cstr_nonempty(color, "color")?;
+        let xs = unsafe { copy_f64_slice(x, n, "x") }?;
+        let ys = unsafe { copy_f64_slice(y, n, "y") }?;
+        let lbl = unsafe { cstr_nonempty(label, "label") }?;
+        let col_str = unsafe { cstr_nonempty(color, "color") }?;
 
         let theme = fig.spec.effective_theme();
         let ax = fig
             .spec
             .axes_mut(ax_idx as usize)
             .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
-        let resolved_color = match col_str {
+        let resolved_color = match col_str.as_deref() {
             Some(c) => {
                 let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
                 parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?
@@ -460,17 +507,17 @@ pub unsafe extern "C" fn plotato_add_bar(
         if !width.is_finite() {
             return Err(format!("bar width must be finite, got {width}"));
         }
-        let positions = copy_f64_slice(x, n, "x")?;
-        let heights = copy_f64_slice(h, n, "h")?;
-        let lbl = cstr_nonempty(label, "label")?.map(ToString::to_string);
-        let col_str = cstr_nonempty(color, "color")?;
+        let positions = unsafe { copy_f64_slice(x, n, "x") }?;
+        let heights = unsafe { copy_f64_slice(h, n, "h") }?;
+        let lbl = unsafe { cstr_nonempty(label, "label") }?;
+        let col_str = unsafe { cstr_nonempty(color, "color") }?;
 
         let theme = fig.spec.effective_theme();
         let ax = fig
             .spec
             .axes_mut(ax_idx as usize)
             .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
-        let resolved_color = match col_str {
+        let resolved_color = match col_str.as_deref() {
             Some(c) => {
                 let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
                 parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?
@@ -521,11 +568,11 @@ pub unsafe extern "C" fn plotato_add_heatmap(
         let total = nrows
             .checked_mul(ncols)
             .ok_or_else(|| format!("heatmap dimensions overflow: {nrows}x{ncols}"))?;
-        let data = copy_f64_slice(z, total, "z")?;
+        let data = unsafe { copy_f64_slice(z, total, "z") }?;
 
         let theme = fig.spec.effective_theme();
-        let cmap_name = match cstr_nonempty(cmap, "cmap")? {
-            Some(name) => name.to_string(),
+        let cmap_name = match unsafe { cstr_nonempty(cmap, "cmap") }? {
+            Some(name) => name,
             None => theme.cmap_sequential.clone(),
         };
         fig.spec
@@ -569,34 +616,22 @@ pub unsafe extern "C" fn plotato_format_axes(
 ) -> i32 {
     run_status(|| {
         let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
-        let title_opt = cstr_optional(title, "title")?;
-        let xlabel_opt = cstr_optional(xlabel, "xlabel")?;
-        let ylabel_opt = cstr_optional(ylabel, "ylabel")?;
+        let title_opt = unsafe { cstr_optional(title, "title") }?;
+        let xlabel_opt = unsafe { cstr_optional(xlabel, "xlabel") }?;
+        let ylabel_opt = unsafe { cstr_optional(ylabel, "ylabel") }?;
 
         let ax = fig
             .spec
             .axes_mut(ax_idx as usize)
             .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
         if let Some(t) = title_opt {
-            ax.config.title = if t.is_empty() {
-                None
-            } else {
-                Some(t.to_string())
-            };
+            ax.config.title = if t.is_empty() { None } else { Some(t) };
         }
         if let Some(xl) = xlabel_opt {
-            ax.config.xlabel = if xl.is_empty() {
-                None
-            } else {
-                Some(xl.to_string())
-            };
+            ax.config.xlabel = if xl.is_empty() { None } else { Some(xl) };
         }
         if let Some(yl) = ylabel_opt {
-            ax.config.ylabel = if yl.is_empty() {
-                None
-            } else {
-                Some(yl.to_string())
-            };
+            ax.config.ylabel = if yl.is_empty() { None } else { Some(yl) };
         }
         Ok(())
     })
@@ -616,8 +651,8 @@ pub unsafe extern "C" fn plotato_add_legend(
         if fig.spec.axes_ref(ax_idx as usize).is_none() {
             return Err(format!("unknown axes index {ax_idx}"));
         }
-        let parsed_loc = match cstr_nonempty(loc, "loc")? {
-            Some(s) => parse_legend_location(s)?,
+        let parsed_loc = match unsafe { cstr_nonempty(loc, "loc") }? {
+            Some(s) => parse_legend_location(&s)?,
             None => LegendLocation::UpperRight,
         };
         fig.spec
@@ -651,19 +686,19 @@ pub unsafe extern "C" fn plotato_add_colorbar(
                 "colorbar vmin ({vmin}) and vmax ({vmax}) must be finite"
             ));
         }
-        let parsed_side = match cstr_nonempty(side, "side")? {
-            Some(s) => parse_side(s)?,
+        let parsed_side = match unsafe { cstr_nonempty(side, "side") }? {
+            Some(s) => parse_side(&s)?,
             None => Side::Right,
         };
         let theme = fig.spec.effective_theme();
-        let cmap_name = match cstr_nonempty(cmap, "cmap")? {
-            Some(s) => s.to_string(),
+        let cmap_name = match unsafe { cstr_nonempty(cmap, "cmap") }? {
+            Some(s) => s,
             None => theme.cmap_sequential.clone(),
         };
         fig.spec
             .validate_colormap(&cmap_name)
             .map_err(|e| e.to_string())?;
-        let lbl = cstr_nonempty(label, "label")?;
+        let lbl = unsafe { cstr_nonempty(label, "label") }?;
 
         fig.spec.add_colorbar(
             GuideTarget::Axes(ax_idx as usize),
@@ -671,7 +706,7 @@ pub unsafe extern "C" fn plotato_add_colorbar(
             cmap_name,
             vmin,
             vmax,
-            lbl,
+            lbl.as_deref(),
         );
         Ok(())
     })
@@ -697,9 +732,9 @@ pub unsafe extern "C" fn plotato_set_ternary(
         if !scale.is_finite() {
             return Err(format!("ternary scale must be finite, got {scale}"));
         }
-        let tl = cstr_nonempty(tlabel, "tlabel")?.map(ToString::to_string);
-        let ll = cstr_nonempty(llabel, "llabel")?.map(ToString::to_string);
-        let rl = cstr_nonempty(rlabel, "rlabel")?.map(ToString::to_string);
+        let tl = unsafe { cstr_nonempty(tlabel, "tlabel") }?;
+        let ll = unsafe { cstr_nonempty(llabel, "llabel") }?;
+        let rl = unsafe { cstr_nonempty(rlabel, "rlabel") }?;
 
         let dark = is_dark_theme(&fig.spec.effective_theme());
         let ax = fig
@@ -740,10 +775,10 @@ pub unsafe extern "C" fn plotato_add_ternary_scatter(
         if !size.is_finite() {
             return Err(format!("ternary scatter size must be finite, got {size}"));
         }
-        let ts = copy_f64_slice(t, len, "t")?;
-        let ls = copy_f64_slice(l, len, "l")?;
-        let rs = copy_f64_slice(r, len, "r")?;
-        let col_str = cstr_nonempty(color, "color")?;
+        let ts = unsafe { copy_f64_slice(t, len, "t") }?;
+        let ls = unsafe { copy_f64_slice(l, len, "l") }?;
+        let rs = unsafe { copy_f64_slice(r, len, "r") }?;
+        let col_str = unsafe { cstr_nonempty(color, "color") }?;
 
         let (xs, ys) = barycentric_to_cartesian_slice(&ts, &ls, &rs, None);
 
@@ -752,7 +787,7 @@ pub unsafe extern "C" fn plotato_add_ternary_scatter(
             .spec
             .axes_mut(axes_id as usize)
             .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
-        let resolved_color = match col_str {
+        let resolved_color = match col_str.as_deref() {
             Some(c) => {
                 let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
                 parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?
@@ -806,9 +841,9 @@ pub unsafe extern "C" fn plotato_add_card(
         if !x.is_finite() || !y.is_finite() || !w.is_finite() || !h.is_finite() {
             return Err("card coordinates and dimensions must be finite".to_string());
         }
-        let title_str = cstr_nonempty(title, "title")?.map(ToString::to_string);
-        let body_str = cstr_nonempty(body, "body")?.map(ToString::to_string);
-        let accent_str = cstr_nonempty(accent, "accent")?;
+        let title_str = unsafe { cstr_nonempty(title, "title") }?;
+        let body_str = unsafe { cstr_nonempty(body, "body") }?;
+        let accent_str = unsafe { cstr_nonempty(accent, "accent") }?;
 
         let theme = fig.spec.effective_theme();
         let dark = is_dark_theme(&theme);
@@ -816,7 +851,7 @@ pub unsafe extern "C" fn plotato_add_card(
             .spec
             .axes_mut(axes_id as usize)
             .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
-        let accent_color = match accent_str {
+        let accent_color = match accent_str.as_deref() {
             Some(c) => {
                 let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
                 Some(parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?)
@@ -892,10 +927,13 @@ pub unsafe extern "C" fn plotato_render_html(fig: *const PlotatoFigure) -> Plota
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_free_buffer(buf: PlotatoBuffer) {
     let _ = catch_unwind(AssertUnwindSafe(|| {
-        if !buf.ptr.is_null() && buf.cap > 0 {
-            unsafe {
-                let _ = Vec::from_raw_parts(buf.ptr, buf.len, buf.cap);
-            }
+        if buf.ptr.is_null() || buf.cap == 0 {
+            return;
+        }
+        unsafe {
+            // Reclaim capacity with len = 0 so `Vec::drop` frees the allocation without
+            // assuming any bytes in the buffer remain initialized.
+            let _ = Vec::from_raw_parts(buf.ptr, 0, buf.cap);
         }
     }));
 }
@@ -1290,5 +1328,89 @@ mod tests {
         assert!(pdf.starts_with(b"%PDF-"));
 
         unsafe { plotato_figure_free(fig) };
+    }
+
+    #[test]
+    fn figure_new_rejects_huge_and_overflowing_grids() {
+        // u32 multiplication overflow
+        assert!(plotato_figure_new(u32::MAX, 2, 0.0, 0.0, 0.0).is_null());
+        let err = last_error_string().expect("overflow error");
+        assert!(err.contains("overflow"), "unexpected error: {err}");
+
+        // Exceeds MAX_SUBPLOTS without overflowing u32
+        assert!(plotato_figure_new(200, 200, 0.0, 0.0, 0.0).is_null());
+        let err = last_error_string().expect("cap error");
+        assert!(err.contains("exceeds maximum"), "unexpected error: {err}");
+    }
+
+    #[test]
+    fn copy_f64_slice_handles_zero_len_null_huge_and_unaligned() {
+        // Zero-length slice with null pointer is valid and returns empty Vec
+        let empty = unsafe { copy_f64_slice(ptr::null(), 0, "empty") }.unwrap();
+        assert!(empty.is_empty());
+
+        // Non-zero length with null pointer is rejected
+        let null_err = unsafe { copy_f64_slice(ptr::null(), 4, "null_data") }.unwrap_err();
+        assert!(null_err.contains("null pointer"));
+
+        // Length above MAX_F64_SLICE_LEN is rejected before dereferencing
+        let dummy = 1.0_f64;
+        let huge_err =
+            unsafe { copy_f64_slice(&dummy as *const f64, MAX_F64_SLICE_LEN + 1, "huge") }
+                .unwrap_err();
+        assert!(huge_err.contains("exceeds maximum"));
+
+        // Unaligned pointer is safely copied via ptr::read_unaligned
+        let expected = [1.25_f64, -2.5_f64, 3.75_f64, std::f64::consts::PI];
+        let mut raw = vec![0u8; 1 + expected.len() * std::mem::size_of::<f64>()];
+        for (i, &v) in expected.iter().enumerate() {
+            let offset = 1 + i * std::mem::size_of::<f64>();
+            raw[offset..offset + 8].copy_from_slice(&v.to_ne_bytes());
+        }
+        let unaligned_ptr = unsafe { raw.as_ptr().add(1) } as *const f64;
+        assert!(
+            !unaligned_ptr.is_aligned(),
+            "test setup must use an unaligned f64 pointer"
+        );
+        let copied = unsafe { copy_f64_slice(unaligned_ptr, expected.len(), "unaligned") }.unwrap();
+        assert_eq!(copied, expected);
+    }
+
+    #[test]
+    fn zero_length_series_and_buffer_free_guards() {
+        // Zero-length slices with NULL data pointers succeed via C ABI
+        let fig = plotato_figure_new(1, 1, 0.0, 0.0, 0.0);
+        assert!(!fig.is_null());
+        assert_eq!(
+            unsafe {
+                plotato_add_line(
+                    fig,
+                    0,
+                    ptr::null(),
+                    ptr::null(),
+                    0,
+                    ptr::null(),
+                    ptr::null(),
+                    0.0,
+                )
+            },
+            0
+        );
+        unsafe { plotato_figure_free(fig) };
+
+        // plotato_free_buffer ignores null ptr or zero capacity safely
+        unsafe {
+            plotato_free_buffer(PlotatoBuffer::empty());
+            plotato_free_buffer(PlotatoBuffer {
+                ptr: ptr::NonNull::<u8>::dangling().as_ptr(),
+                len: 0,
+                cap: 0,
+            });
+        }
+
+        // plotato_free_buffer safely frees a real allocation using len = 0 even if buf.len differs
+        let mut buf = PlotatoBuffer::from_vec(vec![1u8, 2, 3, 4]);
+        buf.len = usize::MAX;
+        unsafe { plotato_free_buffer(buf) };
     }
 }

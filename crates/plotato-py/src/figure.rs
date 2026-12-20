@@ -5884,34 +5884,40 @@ impl FigureHandle {
         Ok(())
     }
 
-    pub fn to_svg(&self) -> PyResult<String> {
-        plotato_export_svg::render_svg(&self.spec)
-            .map_err(|e| PyRuntimeError::new_err(e.to_string()))
+    pub fn to_svg(&self, py: Python<'_>) -> PyResult<String> {
+        let spec = &self.spec;
+        py.detach(|| plotato_export_svg::render_svg(spec).map_err(|e| e.to_string()))
+            .map_err(PyRuntimeError::new_err)
     }
 
     #[pyo3(signature = (backend = None))]
-    pub fn to_svg_with_backend(&self, backend: Option<&str>) -> PyResult<String> {
+    pub fn to_svg_with_backend(&self, py: Python<'_>, backend: Option<&str>) -> PyResult<String> {
         let use_typst = match backend {
             Some(b) => matches!(parse_backend_kind(b)?, BackendKind::Typst),
             None => false,
         };
-        if use_typst {
-            plotato_export_typst::compile_typst_svg(&self.spec)
-                .map_err(|e| PyRuntimeError::new_err(e.to_string()))
-        } else {
-            plotato_export_svg::render_svg(&self.spec)
-                .map_err(|e| PyRuntimeError::new_err(e.to_string()))
-        }
+        let spec = &self.spec;
+        py.detach(|| {
+            if use_typst {
+                plotato_export_typst::compile_typst_svg(spec).map_err(|e| e.to_string())
+            } else {
+                plotato_export_svg::render_svg(spec).map_err(|e| e.to_string())
+            }
+        })
+        .map_err(PyRuntimeError::new_err)
     }
 
-    pub fn to_typst(&self) -> PyResult<String> {
-        plotato_export_typst::render_typst(&self.spec)
-            .map_err(|e| PyRuntimeError::new_err(e.to_string()))
+    pub fn to_typst(&self, py: Python<'_>) -> PyResult<String> {
+        let spec = &self.spec;
+        py.detach(|| plotato_export_typst::render_typst(spec).map_err(|e| e.to_string()))
+            .map_err(PyRuntimeError::new_err)
     }
 
     pub fn to_pdf<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyBytes>> {
-        let bytes = plotato_export_pdf::render_pdf(&self.spec)
-            .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        let spec = &self.spec;
+        let bytes = py
+            .detach(|| plotato_export_pdf::render_pdf(spec).map_err(|e| e.to_string()))
+            .map_err(PyRuntimeError::new_err)?;
         Ok(PyBytes::new(py, &bytes))
     }
 
@@ -5925,13 +5931,16 @@ impl FigureHandle {
             Some(b) => matches!(parse_backend_kind(b)?, BackendKind::Typst),
             None => false,
         };
-        let bytes = if use_typst {
-            plotato_export_typst::compile_typst_pdf(&self.spec)
-                .map_err(|e| PyRuntimeError::new_err(e.to_string()))?
-        } else {
-            plotato_export_pdf::render_pdf(&self.spec)
-                .map_err(|e| PyRuntimeError::new_err(e.to_string()))?
-        };
+        let spec = &self.spec;
+        let bytes = py
+            .detach(|| {
+                if use_typst {
+                    plotato_export_typst::compile_typst_pdf(spec).map_err(|e| e.to_string())
+                } else {
+                    plotato_export_pdf::render_pdf(spec).map_err(|e| e.to_string())
+                }
+            })
+            .map_err(PyRuntimeError::new_err)?;
         Ok(PyBytes::new(py, &bytes).unbind())
     }
 
@@ -5941,8 +5950,10 @@ impl FigureHandle {
         if !eff_dpi.is_finite() || eff_dpi <= 0.0 {
             return Err(PyValueError::new_err("dpi must be positive and finite"));
         }
-        let bytes = plotato_render_wgpu::render_png(&self.spec, eff_dpi)
-            .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        let spec = &self.spec;
+        let bytes = py
+            .detach(|| plotato_render_wgpu::render_png(spec, eff_dpi).map_err(|e| e.to_string()))
+            .map_err(PyRuntimeError::new_err)?;
         Ok(PyBytes::new(py, &bytes))
     }
 
@@ -5960,8 +5971,13 @@ impl FigureHandle {
         if let Some(b) = backend
             && matches!(parse_backend_kind(b)?, BackendKind::Typst)
         {
-            let bytes = plotato_export_typst::compile_typst_png(&self.spec, eff_dpi)
-                .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+            let spec = &self.spec;
+            let bytes = py
+                .detach(|| {
+                    plotato_export_typst::compile_typst_png(spec, eff_dpi)
+                        .map_err(|e| e.to_string())
+                })
+                .map_err(PyRuntimeError::new_err)?;
             return Ok(PyBytes::new(py, &bytes).unbind());
         }
         let opts = match backend {
@@ -5976,8 +5992,12 @@ impl FigureHandle {
                 }
             },
         };
-        let bytes = plotato_render_wgpu::render_png_with_options(&self.spec, &opts)
-            .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        let spec = &self.spec;
+        let bytes = py
+            .detach(|| {
+                plotato_render_wgpu::render_png_with_options(spec, &opts).map_err(|e| e.to_string())
+            })
+            .map_err(PyRuntimeError::new_err)?;
         Ok(PyBytes::new(py, &bytes).unbind())
     }
 
@@ -5997,36 +6017,49 @@ impl FigureHandle {
         } else {
             RenderOptions::quality(eff_dpi)
         };
-        let img = plotato_render_wgpu::render_rgba_with_options(&self.spec, &opts)
-            .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
+        let spec = &self.spec;
+        let img = py
+            .detach(|| {
+                plotato_render_wgpu::render_rgba_with_options(spec, &opts)
+                    .map_err(|e| e.to_string())
+            })
+            .map_err(PyRuntimeError::new_err)?;
         let arr1 = PyArray1::from_vec(py, img.pixels);
         arr1.reshape([img.height as usize, img.width as usize, 4])
             .map_err(|e| PyRuntimeError::new_err(e.to_string()))
     }
 
-    pub fn to_html(&self) -> PyResult<String> {
-        plotato_wasm::render_interactive_html(&self.spec)
-            .map_err(|e| PyRuntimeError::new_err(e.to_string()))
+    pub fn to_html(&self, py: Python<'_>) -> PyResult<String> {
+        let spec = &self.spec;
+        py.detach(|| plotato_wasm::render_interactive_html(spec).map_err(|e| e.to_string()))
+            .map_err(PyRuntimeError::new_err)
     }
 
-    pub fn to_json(&self) -> PyResult<String> {
-        self.spec
-            .to_json()
-            .map_err(|e| PyRuntimeError::new_err(e.to_string()))
+    pub fn to_json(&self, py: Python<'_>) -> PyResult<String> {
+        let spec = &self.spec;
+        py.detach(|| spec.to_json().map_err(|e| e.to_string()))
+            .map_err(PyRuntimeError::new_err)
     }
 
     #[staticmethod]
-    pub fn from_json(json: &str) -> PyResult<Self> {
-        let spec = FigureSpec::from_json(json).map_err(|e| PyValueError::new_err(e.to_string()))?;
-        spec.validate()
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    pub fn from_json(py: Python<'_>, json: &str) -> PyResult<Self> {
+        let spec = py
+            .detach(|| {
+                let spec = FigureSpec::from_json(json).map_err(|e| e.to_string())?;
+                spec.validate().map_err(|e| e.to_string())?;
+                Ok::<FigureSpec, String>(spec)
+            })
+            .map_err(PyValueError::new_err)?;
         Ok(Self { spec })
     }
 
-    pub fn layout_json(&self) -> PyResult<String> {
-        let layout = plotato_layout::solve_layout(&self.spec)
-            .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
-        serde_json::to_string_pretty(&layout).map_err(|e| PyRuntimeError::new_err(e.to_string()))
+    pub fn layout_json(&self, py: Python<'_>) -> PyResult<String> {
+        let spec = &self.spec;
+        py.detach(|| {
+            let layout = plotato_layout::solve_layout(spec).map_err(|e| e.to_string())?;
+            serde_json::to_string_pretty(&layout).map_err(|e| e.to_string())
+        })
+        .map_err(PyRuntimeError::new_err)
     }
 
     #[pyo3(signature = (title = None))]
