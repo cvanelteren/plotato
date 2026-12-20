@@ -15,23 +15,6 @@ interface StageTile {
 const allTiles: StageTile[] = [];
 const byName = new Map<string, StageTile>();
 
-const TILE_TO_API_SLUG: Record<string, string> = {
-  violin: "ax-violinplot",
-  box: "ax-boxplot",
-  chord_diagram: "ax-chord",
-  proj_robin: "proj-robin",
-  proj_ortho: "proj-ortho",
-  polar: "proj-polar",
-  taylor: "proj-taylor",
-  wcs: "proj-wcs",
-  ternary: "proj-ternary",
-};
-
-function apiHrefFor(name: string): string {
-  const slug = TILE_TO_API_SLUG[name] || `ax-${name}`;
-  return withBase(`/api/${slug}`);
-}
-
 for (const group of plotTypes.groups) {
   for (const item of group.items) {
     const tile: StageTile = {
@@ -41,7 +24,7 @@ for (const group of plotTypes.groups) {
       groupTitle: group.title,
       icon: withBase(item.icon),
       snippet: item.snippet,
-      href: apiHrefFor(item.name),
+      href: withBase(`/api/${item.api_slug}`),
     };
     allTiles.push(tile);
     byName.set(item.name, tile);

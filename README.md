@@ -1,6 +1,5 @@
 <div align="center">
-  <img src="website/assets/Plotato-Jump.gif" width="210" alt="Rösti, the Plotato mascot" />
-  <h1>plotato</h1>
+  <h1><img src="website/assets/Plotato-Jump.gif" width="112" align="center" alt="Rösti, the Plotato mascot" />&nbsp; plotato</h1>
   <p><strong>Serious plots. Silly name. Runs on a potato.</strong></p>
   <p>Pure-Rust scientific plotting with a drop-in Matplotlib and <a href="https://ultraplot.readthedocs.io">UltraPlot</a> API, by the maker of UltraPlot.</p>
   <p>

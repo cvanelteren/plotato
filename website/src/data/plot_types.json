@@ -9,54 +9,63 @@
         {
           "name": "plot",
           "display": "ax.plot()",
+          "api_slug": "ax-plot",
           "snippet": "ax.plot(x, y, color=\"#e87d4b\", lw=2.2)",
           "icon": "/generated/plot_types/plot.svg"
         },
         {
           "name": "scatter",
           "display": "ax.scatter()",
+          "api_slug": "ax-scatter",
           "snippet": "ax.scatter(x, y, c=z, cmap=\"Fire\")",
           "icon": "/generated/plot_types/scatter.svg"
         },
         {
           "name": "step",
           "display": "ax.step()",
+          "api_slug": "ax-step",
           "snippet": "ax.step(x, y, where=\"mid\")",
           "icon": "/generated/plot_types/step.svg"
         },
         {
           "name": "bar",
           "display": "ax.bar()",
+          "api_slug": "ax-bar",
           "snippet": "ax.bar(x, heights, bottom=base)",
           "icon": "/generated/plot_types/bar.svg"
         },
         {
           "name": "area",
           "display": "ax.area()",
+          "api_slug": "ax-area",
           "snippet": "ax.area(x, y, negpos=True)",
           "icon": "/generated/plot_types/area.svg"
         },
         {
           "name": "parametric",
           "display": "ax.parametric()",
+          "api_slug": "ax-parametric",
           "snippet": "ax.parametric(x, y, c=t, cmap=\"Fire\")",
           "icon": "/generated/plot_types/parametric.svg"
         },
         {
           "name": "lollipop",
           "display": "ax.lollipop()",
+          "api_slug": "ax-lollipop",
           "snippet": "ax.lollipop(categories, values)",
           "icon": "/generated/plot_types/lollipop.svg"
         },
         {
           "name": "errorbar",
           "display": "ax.errorbar()",
+          "api_slug": "ax-errorbar",
           "snippet": "ax.errorbar(x, y, yerr=sigma)",
           "icon": "/generated/plot_types/errorbar.svg"
         },
         {
           "name": "pie",
           "display": "ax.pie()",
+          "api_slug": "ax-pie",
           "snippet": "ax.pie(values, labels=labels)",
           "icon": "/generated/plot_types/pie.svg"
         }
@@ -70,42 +79,49 @@
         {
           "name": "raincloud",
           "display": "ax.raincloud()",
+          "api_slug": "ax-raincloud",
           "snippet": "ax.raincloud(groups)",
           "icon": "/generated/plot_types/raincloud.svg"
         },
         {
           "name": "ridgeline",
           "display": "ax.ridgeline()",
+          "api_slug": "ax-ridgeline",
           "snippet": "ax.ridgeline(samples, overlap=0.65)",
           "icon": "/generated/plot_types/ridgeline.svg"
         },
         {
           "name": "violin",
           "display": "ax.violin()",
+          "api_slug": "ax-violinplot",
           "snippet": "ax.violin(groups)",
           "icon": "/generated/plot_types/violin.svg"
         },
         {
           "name": "box",
           "display": "ax.box()",
+          "api_slug": "ax-boxplot",
           "snippet": "ax.box(groups)",
           "icon": "/generated/plot_types/box.svg"
         },
         {
           "name": "beeswarm",
           "display": "ax.beeswarm()",
+          "api_slug": "ax-beeswarm",
           "snippet": "ax.beeswarm(groups)",
           "icon": "/generated/plot_types/beeswarm.svg"
         },
         {
           "name": "hist",
           "display": "ax.hist()",
+          "api_slug": "ax-hist",
           "snippet": "ax.hist(sample, bins=24)",
           "icon": "/generated/plot_types/hist.svg"
         },
         {
           "name": "ecdf",
           "display": "ax.ecdf()",
+          "api_slug": "ax-ecdf",
           "snippet": "ax.ecdf(sample)",
           "icon": "/generated/plot_types/ecdf.svg"
         }
@@ -119,42 +135,49 @@
         {
           "name": "contourf",
           "display": "ax.contourf()",
+          "api_slug": "ax-contourf",
           "snippet": "ax.contourf(X, Y, Z, levels=10, cmap=\"IceFire\")",
           "icon": "/generated/plot_types/contourf.svg"
         },
         {
           "name": "pcolormesh",
           "display": "ax.pcolormesh()",
+          "api_slug": "ax-pcolormesh",
           "snippet": "ax.pcolormesh(X, Y, Z, cmap=\"Fire\")",
           "icon": "/generated/plot_types/pcolormesh.svg"
         },
         {
           "name": "heatmap",
           "display": "ax.heatmap()",
+          "api_slug": "ax-heatmap",
           "snippet": "ax.heatmap(corr, cmap=\"IceFire\", vmin=-1, vmax=1)",
           "icon": "/generated/plot_types/heatmap.svg"
         },
         {
           "name": "imshow",
           "display": "ax.imshow()",
+          "api_slug": "ax-imshow",
           "snippet": "ax.imshow(grid, cmap=\"Magma\")",
           "icon": "/generated/plot_types/imshow.svg"
         },
         {
           "name": "hexbin",
           "display": "ax.hexbin()",
+          "api_slug": "ax-hexbin",
           "snippet": "ax.hexbin(x, y, gridsize=14, cmap=\"Fire\")",
           "icon": "/generated/plot_types/hexbin.svg"
         },
         {
           "name": "tricontourf",
           "display": "ax.tricontourf()",
+          "api_slug": "ax-tricontourf",
           "snippet": "ax.tricontourf(x, y, z, levels=9, cmap=\"Viridis\")",
           "icon": "/generated/plot_types/tricontourf.svg"
         },
         {
           "name": "hist2d",
           "display": "ax.hist2d()",
+          "api_slug": "ax-hist2d",
           "snippet": "ax.hist2d(x, y, bins=16, cmap=\"Magma\")",
           "icon": "/generated/plot_types/hist2d.svg"
         }
@@ -168,48 +191,56 @@
         {
           "name": "graph",
           "display": "ax.graph()",
+          "api_slug": "ax-graph",
           "snippet": "ax.graph(edges, layout=\"spring\")",
           "icon": "/generated/plot_types/graph.svg"
         },
         {
           "name": "curved_quiver",
           "display": "ax.curved_quiver()",
+          "api_slug": "ax-curved_quiver",
           "snippet": "ax.curved_quiver(X, Y, U, V)",
           "icon": "/generated/plot_types/curved_quiver.svg"
         },
         {
           "name": "streamplot",
           "display": "ax.streamplot()",
+          "api_slug": "ax-streamplot",
           "snippet": "ax.streamplot(X, Y, U, V)",
           "icon": "/generated/plot_types/streamplot.svg"
         },
         {
           "name": "quiver",
           "display": "ax.quiver()",
+          "api_slug": "ax-quiver",
           "snippet": "ax.quiver(X, Y, U, V)",
           "icon": "/generated/plot_types/quiver.svg"
         },
         {
           "name": "chord_diagram",
           "display": "ax.chord_diagram()",
+          "api_slug": "ax-chord",
           "snippet": "ax.chord_diagram(matrix)",
           "icon": "/generated/plot_types/chord_diagram.svg"
         },
         {
           "name": "sankey",
           "display": "ax.sankey()",
+          "api_slug": "ax-sankey",
           "snippet": "ax.sankey(flows)",
           "icon": "/generated/plot_types/sankey.svg"
         },
         {
           "name": "treemap",
           "display": "ax.treemap()",
+          "api_slug": "ax-treemap",
           "snippet": "ax.treemap(values)",
           "icon": "/generated/plot_types/treemap.svg"
         },
         {
           "name": "phylogeny",
           "display": "ax.phylogeny()",
+          "api_slug": "ax-phylogeny",
           "snippet": "ax.phylogeny(newick_tree)",
           "icon": "/generated/plot_types/phylogeny.svg"
         }
@@ -223,42 +254,49 @@
         {
           "name": "proj_robin",
           "display": "proj=\"robin\"",
+          "api_slug": "proj-robin",
           "snippet": "fig, ax = plt.subplots(proj=\"robin\")",
           "icon": "/generated/plot_types/proj_robin.svg"
         },
         {
           "name": "proj_ortho",
           "display": "proj=\"ortho\"",
+          "api_slug": "proj-ortho",
           "snippet": "fig, ax = plt.subplots(proj=\"ortho\")",
           "icon": "/generated/plot_types/proj_ortho.svg"
         },
         {
           "name": "polar",
           "display": "proj=\"polar\"",
+          "api_slug": "proj-polar",
           "snippet": "fig, ax = plt.subplots(proj=\"polar\")",
           "icon": "/generated/plot_types/polar.svg"
         },
         {
           "name": "taylor",
           "display": "proj=\"taylor\"",
+          "api_slug": "proj-taylor",
           "snippet": "fig, ax = plt.subplots(proj=\"taylor\")",
           "icon": "/generated/plot_types/taylor.svg"
         },
         {
           "name": "radar",
           "display": "ax.radar()",
+          "api_slug": "ax-radar",
           "snippet": "ax.radar(values, labels=axes_labels)",
           "icon": "/generated/plot_types/radar.svg"
         },
         {
           "name": "wcs",
           "display": "projection=wcs",
+          "api_slug": "proj-wcs",
           "snippet": "fig, ax = plt.subplots(projection=wcs)",
           "icon": "/generated/plot_types/wcs.svg"
         },
         {
           "name": "ternary",
           "display": "proj=\"ternary\"",
+          "api_slug": "proj-ternary",
           "snippet": "fig, ax = plt.subplots(proj=\"ternary\")",
           "icon": "/generated/plot_types/ternary.svg"
         }

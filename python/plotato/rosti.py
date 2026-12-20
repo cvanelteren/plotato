@@ -28,7 +28,9 @@ def _closest_match(value: Any, candidates: Iterable[str] | None) -> str | None:
     if matches:
         return matches[0]
     lower_map = {c.lower(): c for c in pool}
-    matches_ci = difflib.get_close_matches(target.lower(), list(lower_map.keys()), n=1, cutoff=0.5)
+    matches_ci = difflib.get_close_matches(
+        target.lower(), list(lower_map.keys()), n=1, cutoff=0.5
+    )
     return lower_map[matches_ci[0]] if matches_ci else None
 
 
@@ -62,14 +64,29 @@ def rosti_error(
     return f"Rösti ran into a snag:{did_you_mean} {technical}"
 
 
+def rosti_warning(kind: str, technical: str) -> str:
+    """Format a warning message with optional Rösti personality.
+
+    Always preserves ``technical`` so programmatic warning checks and CI assertions remain intact.
+    Set ``rosti_messages: false`` in ``plotatorc`` (or ``plt.rc['rosti_messages'] = False``)
+    for dry output.
+    """
+    if not _rosti_enabled():
+        return technical
+
+    if kind == "deprecation":
+        return f"Rösti heads-up: {technical}"
+    return f"Rösti noticed: {technical}"
+
+
 def rosti_warn(
     message: str,
     category: type[Warning] = UserWarning,
     stacklevel: int = 2,
 ) -> None:
     """Emit a warning with an optional Rösti prefix controlled by `rc['rosti_messages']`."""
-    text = f"Rösti noticed: {message}" if _rosti_enabled() else message
+    text = rosti_warning("general", message)
     warnings.warn(text, category=category, stacklevel=stacklevel + 1)
 
 
-__all__ = ["rosti_error", "rosti_warn"]
+__all__ = ["rosti_error", "rosti_warn", "rosti_warning"]

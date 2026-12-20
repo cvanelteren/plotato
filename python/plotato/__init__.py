@@ -66,6 +66,11 @@ from .demos import (
     show_cycles,
     show_fonts,
 )
+from .deprecations import (
+    PlotatoDeprecationWarning,
+    deprecated,
+    warn_deprecated,
+)
 from .external import from_matplotlib
 from .extra_plots import (
     acorr,
@@ -149,7 +154,14 @@ from .legends import (
 
 legend._resolve_country_geometry = _legend_resolve_country_geometry  # type: ignore[attr-defined]
 from .magic import load_ipython_extension, try_auto_register_magic
-from .rc import load_plotatorc, load_ultraplotrc, load_user_rc, rc, rc_matplotlib, rc_ultraplot
+from .rc import (
+    load_plotatorc,
+    load_ultraplotrc,
+    load_user_rc,
+    rc,
+    rc_matplotlib,
+    rc_ultraplot,
+)
 
 # Auto-load user/project plotatorc (and ultraplotrc fallback) unless PLOTATO_NO_RC=1
 load_user_rc()
@@ -224,6 +236,7 @@ class _WarningsProxy:
     """Wrapper around stdlib `warnings` exposing `UltraPlotWarning` for drop-in parity."""
 
     UltraPlotWarning = UserWarning
+    PlotatoDeprecationWarning = PlotatoDeprecationWarning
 
     def __getattr__(self, name: str) -> Any:
         return getattr(_stdlib_warnings, name)
@@ -413,6 +426,9 @@ __all__ = [
     "resolve_cycle_spec",
     "colormaps",
     "warnings",
+    "PlotatoDeprecationWarning",
+    "warn_deprecated",
+    "deprecated",
     # Units & grid helpers
     "units",
     "arange",
