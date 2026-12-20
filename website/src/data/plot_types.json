@@ -1,10 +1,10 @@
 {
-  "total": 36,
+  "total": 37,
   "groups": [
     {
       "id": "relational",
-      "title": "1D & relational",
-      "description": "Draw lines, scatter plots, stacked bars, area plots, parametric spirals, and error bars.",
+      "title": "Lines, points and bars",
+      "description": "Use lines to follow a series or bars to compare categories. Error bars show uncertainty.",
       "items": [
         {
           "name": "plot",
@@ -65,7 +65,7 @@
     {
       "id": "distribution",
       "title": "Distributions",
-      "description": "Plotato computes statistical summaries natively in Rust with deterministic KDE and jitter.",
+      "description": "A violin plot shows the shape of a distribution. A beeswarm shows each observation.",
       "items": [
         {
           "name": "raincloud",
@@ -113,8 +113,8 @@
     },
     {
       "id": "field",
-      "title": "2D & fields",
-      "description": "Render filled contours, meshes, correlation matrices, hexbins, and unstructured grids.",
+      "title": "Grids and fields",
+      "description": "Use a heatmap for a correlation matrix or filled contours for a field on an irregular grid.",
       "items": [
         {
           "name": "contourf",
@@ -162,8 +162,8 @@
     },
     {
       "id": "vector",
-      "title": "Vectors & networks",
-      "description": "Show network graphs, flow fields, curved streamlines, chord diagrams, Sankey diagrams, treemaps, and trees.",
+      "title": "Vectors and networks",
+      "description": "Arrows and streamlines show the direction of a flow. A Sankey diagram shows how much flows between nodes.",
       "items": [
         {
           "name": "graph",
@@ -217,8 +217,8 @@
     },
     {
       "id": "maps",
-      "title": "Maps & projections",
-      "description": "Plotato includes pure-Rust map projections, bundled Natural Earth coastlines, polar plots, and Taylor diagrams.",
+      "title": "Maps and projections",
+      "description": "Choose a projection when you create the axes. Plotato includes coastlines from Natural Earth.",
       "items": [
         {
           "name": "proj_robin",
@@ -249,6 +249,12 @@
           "display": "ax.radar()",
           "snippet": "ax.radar(values, labels=axes_labels)",
           "icon": "/generated/plot_types/radar.svg"
+        },
+        {
+          "name": "wcs",
+          "display": "projection=wcs",
+          "snippet": "fig, ax = plt.subplots(projection=wcs)",
+          "icon": "/generated/plot_types/wcs.svg"
         }
       ]
     }

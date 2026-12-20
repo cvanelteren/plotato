@@ -3,9 +3,9 @@ import DocsLayout from "../layouts/DocsLayout.astro";
 import { withBase } from "../lib/url";
 
 const headings = [
-  { slug: "architecture-map", text: "Interactive architecture map" },
-  { slug: "workspace-crates", text: "13-crate workspace breakdown" },
-  { slug: "backend-pipeline", text: "RenderBackend pipeline" },
+  { slug: "architecture-map", text: "Overview" },
+  { slug: "workspace-crates", text: "Crates" },
+  { slug: "backend-pipeline", text: "Render pipeline" },
 ];
 
 const crates = [
@@ -14,151 +14,144 @@ const crates = [
     name: "plotato-style",
     path: "crates/plotato-style",
     deps: "none",
-    role: "UltraPlot 2.7 visual defaults (ultraplot, dark, publication), 17 perceptual colormaps, 9 color cycles, $...$ Unicode mathtext, pt/in/em/px conversions, and deterministic text metrics.",
+    role: "UltraPlot 2.7 visual defaults (ultraplot, dark, publication). Also 17 perceptual colormaps, 9 color cycles, $...$ Unicode mathtext, unit conversion (pt, in, em, px) and deterministic text metrics.",
   },
   {
     layer: "L0.5",
     name: "plotato-geo",
     path: "crates/plotato-geo",
     deps: "none",
-    role: "Pure-Rust map projections (PlateCarree, Mercator, Robinson, Mollweide, Orthographic, EqualEarth), bundled Natural Earth coastlines, graticules, and 3D globe geometry without GEOS, PROJ, or Cartopy.",
+    role: "Map projections in Rust (PlateCarree, Mercator, Robinson, Mollweide, Orthographic, EqualEarth). Includes Natural Earth coastlines, graticules and 3D globe geometry. Needs no GEOS, PROJ or Cartopy.",
   },
   {
     layer: "L1",
     name: "plotato-core",
     path: "crates/plotato-core",
     deps: "style, geo",
-    role: "Typed JSON scene graph (FigureSpec), 20+ SeriesSpec variants (2D/3D/Polar/Geo/Globe/WCS), ColorNorm (Linear, Log, TwoSlope, Boundary), scales/ticks, KDE/contours/hexbin/streamlines, Camera3D, and the RenderBackend trait.",
+    role: "Typed JSON scene graph (FigureSpec) with more than 20 SeriesSpec variants (2D, 3D, Polar, Geo, Globe, WCS). Also ColorNorm (Linear, Log, TwoSlope, Boundary), scales and ticks, KDE, contours, hexbin, streamlines, Camera3D and the RenderBackend trait.",
   },
   {
     layer: "L2",
     name: "plotato-layout",
     path: "crates/plotato-layout",
     deps: "style, geo, core",
-    role: "Deterministic single-pass layout solver in typographic points (1 in = 72 pt, top-left origin): refwidth panel sizing, shared ticks and auto-hiding, spanning guides/labels, twinx/twiny, marginal panels, and Polar/Geo/3D bounds.",
+    role: "Single-pass layout solver in typographic points (1 in = 72 pt, origin at top left). Handles refwidth panel sizing, shared and hidden tick labels, spanning guides and labels, twinx and twiny, marginal panels, and Polar, Geo and 3D bounds.",
   },
   {
     layer: "L3",
     name: "plotato-render-wgpu",
     path: "crates/plotato-render-wgpu",
-    deps: "L0–L2",
-    role: "Swappable WgpuFastBackend (screen-space min/max decimation + 1× SDF markers) and WgpuQualityBackend (4× MSAA), Depth32Float hardware Z-buffer for 3D/Globe, zero-copy to_rgba() and PNG export.",
+    deps: "L0-L2",
+    role: "GPU raster backends. WgpuFastBackend uses min/max decimation per screen column and 1× SDF markers. WgpuQualityBackend uses 4× MSAA. Both use a Depth32Float Z-buffer for 3D and globes, and give zero-copy to_rgba() and PNG export.",
   },
   {
     layer: "L3",
     name: "plotato-export-svg",
     path: "crates/plotato-export-svg",
-    deps: "L0–L2",
-    role: "Pure vector SvgBackend that writes exact geometry in typographic points (~2.3 ms for a 2×2 multi-panel figure).",
+    deps: "L0-L2",
+    role: "SvgBackend. Writes vector geometry in typographic points. A 2×2 subplot figure takes about 2.3 ms.",
   },
   {
     layer: "L3",
     name: "plotato-export-pdf",
     path: "crates/plotato-export-pdf",
-    deps: "L0–L2",
-    role: "Press-ready vector PdfBackend built on krilla and fontdb with embedded subset fonts (67.7× faster than UltraPlot on 50k scatter PDFs).",
+    deps: "L0-L2",
+    role: "PdfBackend, built on krilla and fontdb. Embeds subset fonts. A 50k-point scatter PDF takes 62.1 ms, against 4,204 ms in UltraPlot.",
   },
   {
     layer: "L3",
     name: "plotato-export-typst",
     path: "crates/plotato-export-typst",
-    deps: "L0–L2, svg",
-    role: "TypstBackend converts LaTeX math (\\frac, \\int, \\sum) to native stacked Typst math with document-matched fonts and .typ/.pdf/.svg/.png output.",
+    deps: "L0-L2, svg",
+    role: "TypstBackend. Converts LaTeX math (\\frac, \\int, \\sum) to native Typst math and uses the fonts of the host document. Writes .typ, .pdf, .svg and .png.",
   },
   {
     layer: "L3",
     name: "plotato-wasm",
     path: "crates/plotato-wasm",
-    deps: "L0–L2, svg",
-    role: "HtmlBackend and wasm-bindgen target. Emits self-contained single-file HTML5 figures with hover tooltips, pan/zoom, legend toggles, and 3D/Globe orbit (zero external JS).",
+    deps: "L0-L2, svg",
+    role: "HtmlBackend and wasm-bindgen target. Writes each figure as one self-contained HTML5 file with tooltips, pan and zoom, legend toggles and 3D orbit. Loads no external JavaScript.",
   },
   {
     layer: "L3",
     name: "plotato-window",
     path: "crates/plotato-window",
-    deps: "L0–L2, render-wgpu",
-    role: "Native 120 FPS desktop viewer built on Zed's gpui 0.3 (Metal/Vulkan/DX12) for non-blocking fig.show(window=True) sessions.",
+    deps: "L0-L2, render-wgpu",
+    role: "Desktop viewer at 120 FPS, built on Zed's gpui 0.3 (Metal, Vulkan, DX12). fig.show(window=True) opens it without blocking Python.",
   },
   {
     layer: "L4",
     name: "plotato-py",
     path: "crates/plotato-py",
-    deps: "L0–L3",
-    role: "PyO3 0.30 native Python extension (_plotato) with zero-copy NumPy (PyReadonlyArray1/2), UltraPlot/Matplotlib Python API, %plotato notebook magic, and Jupyter _repr_*_.",
+    deps: "L0-L3",
+    role: "Python extension (_plotato) built with PyO3 0.30. Reads NumPy arrays without a copy (PyReadonlyArray1/2). Gives the UltraPlot and Matplotlib API, the %plotato notebook magic and Jupyter _repr_*_ methods.",
   },
   {
     layer: "L4",
     name: "plotato",
     path: "crates/plotato",
-    deps: "L0–L3",
-    role: "Native Rust plotting facade (subplots(), Figure, Axes builder, fig.save()) that exposes every backend without Python.",
+    deps: "L0-L3",
+    role: "Rust plotting API (subplots(), Figure, Axes builder, fig.save()). Gives access to every backend without Python.",
   },
   {
     layer: "L4",
     name: "plotato-ffi",
     path: "crates/plotato-ffi",
-    deps: "L0–L3",
-    role: "Stable C ABI shared library (libplotato_ffi) for Julia bindings (julia/Plotato.jl) and other native languages.",
+    deps: "L0-L3",
+    role: "Shared library with a stable C ABI (libplotato_ffi). Used by the Julia bindings (julia/Plotato.jl) and available to other languages.",
   },
 ];
 
 const stages = [
   {
-    step: "01",
-    title: "Typed scene graph (FigureSpec)",
-    desc: "Python, Rust, and Julia frontends build a compact, serializable FigureSpec with raw zero-copy array buffers, theme overrides, projection specs, and guide declarations. They never touch renderer state.",
+    title: "Scene graph",
+    desc: "The Python, Rust and Julia frontends build a FigureSpec. A FigureSpec is a small, serializable description of the figure. It holds the array buffers (without a copy), theme overrides, projections and guide declarations. The frontends never touch renderer state.",
   },
   {
-    step: "02",
-    title: "Single-pass deterministic layout (pt)",
-    desc: "plotato-layout computes physical panel widths (refwidth), tick extents, hidden shared-axis labels, outer colorbars, legends, and a-b-c panel labels in typographic points (1 in = 72 pt). It never makes circular callbacks to a renderer.",
+    title: "Layout",
+    desc: "plotato-layout computes panel widths (refwidth), tick extents, hidden shared-axis labels, outer colorbars, legends and a-b-c panel labels. It works in typographic points (1 in = 72 pt) and makes one pass. It never calls back into a renderer.",
   },
   {
-    step: "03",
-    title: "Swappable RenderBackend trait",
-    desc: "Any RenderBackend implementation consumes the FigureSpec and LayoutResult directly. Plotato ships six targets: wgpu GPU (fast or 4× MSAA), vector SVG, krilla PDF, Typst LaTeX math, interactive HTML/WASM, and GPUI 0.3 desktop windows.",
+    title: "Render",
+    desc: "A RenderBackend reads the FigureSpec and the LayoutResult and draws the figure. Plotato has six backends: wgpu GPU (fast or 4× MSAA), SVG, PDF through krilla, Typst, interactive HTML through WASM, and a GPUI 0.3 desktop window.",
   },
 ];
 ---
 
 <DocsLayout
-  title="Architecture & 13-crate map"
-  description="Plotato splits plotting into a strict 5-layer acyclic DAG. A pure-Rust scene graph and a deterministic point-layout engine feed six swappable rendering targets."
+  title="Architecture"
+  description="Plotato is a Cargo workspace of 13 crates in 5 layers with no dependency cycles. A Rust scene graph and a layout engine in typographic points feed six render backends."
   section="Reference"
   tone="ref"
   headings={headings}
   wide={true}
 >
-  <h2 id="architecture-map">Design &amp; architecture map</h2>
+  <h2 id="architecture-map">Overview</h2>
   <p>
-    Python through PyO3, native Rust through the
+    Plotato has three frontends. Python uses PyO3, Rust uses the
     <a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer"><code>plotato</code></a>
-    crate, and Julia through <code>plotato-ffi</code> all produce the same scene graph. From there, every figure
-    passes through one deterministic layout solver and one swappable <code>RenderBackend</code> trait.
+    crate, and Julia uses <code>plotato-ffi</code>. All three build the same scene graph. Every figure then
+    goes through one layout solver and one <code>RenderBackend</code> trait.
   </p>
 
-  <figure class="plt-diagram-plate">
-    <div class="plt-diagram-bar">
-      <span class="plt-diagram-caption">5-layer strict acyclic crate DAG - 13 plotato-* crates - Vector SVG</span>
-      <a href={withBase("/generated/architecture_map.svg")} target="_blank" rel="noopener noreferrer" class="plt-btn">
-        Open full SVG ↗
-      </a>
-    </div>
-    <div class="plt-diagram-canvas">
-      <img
-        src={withBase("/generated/architecture_map.svg")}
-        alt="Plotato 5-layer architecture and 13-crate dependency DAG"
-        width="1120"
-        height="680"
-      />
-    </div>
+  <figure class="plt-diagram-plate plt-wide">
+    <img
+      src={withBase("/generated/architecture_map.svg")}
+      alt="Plotato 5-layer architecture and 13-crate dependency DAG"
+      width="1120"
+      height="680"
+    />
+    <figcaption>
+      The 13 <code>plotato-*</code> crates in 5 layers. Arrows show dependencies. There are no cycles.{" "}
+      <a href={withBase("/generated/architecture_map.svg")} target="_blank" rel="noopener noreferrer">Open SVG</a>
+    </figcaption>
   </figure>
 
-  <h2 id="workspace-crates">13-crate workspace breakdown</h2>
+  <h2 id="workspace-crates">Crates</h2>
   <p>
-    The Cargo workspace layers crates strictly from <code>L0</code> (style and typography) through
-    <code>L4</code> (language frontends) with no cycles. That structure lets Cargo compile crates in parallel
-    and keeps backends decoupled.
+    The layers go from <code>L0</code> (style and typography) to <code>L4</code> (language frontends). A
+    crate depends only on crates in lower layers. Because of this, Cargo can compile crates in parallel, and
+    the backends do not depend on each other.
   </p>
 
   <div class="plt-table-wrap">
@@ -175,9 +168,9 @@ const stages = [
         {
           crates.map((c) => (
             <tr>
-              <td><span class="plt-layer-tag">{c.layer}</span></td>
+              <td class="font-mono plt-layer">{c.layer}</td>
               <td>
-                <code class="plt-crate-name">{c.name}</code>
+                <code>{c.name}</code>
                 <div class="plt-crate-path">{c.path}</div>
               </td>
               <td><code>{c.deps}</code></td>
@@ -189,79 +182,56 @@ const stages = [
     </table>
   </div>
 
-  <h2 id="backend-pipeline">RenderBackend pipeline</h2>
+  <h2 id="backend-pipeline">Render pipeline</h2>
   <p>
-    Traditional Python plotting stacks interleave layout measurement, artist mutation, and backend
-    rasterization, which creates quadratic overhead on multi-panel figures. Plotato splits that pipeline
-    into three immutable passes.
+    Matplotlib measures layout, changes artists and rasterizes in one interleaved loop. On figures with
+    many panels this adds cost. Plotato splits the work into three passes. No pass changes the output of
+    an earlier pass.
   </p>
 
-  <div class="plt-pipeline-grid plt-wide">
+  <ol class="plt-stages plt-wide">
     {
       stages.map((st) => (
-        <div class="plt-stage-card">
-          <span class="plt-stage-step font-mono">{st.step}</span>
+        <li>
           <h3>{st.title}</h3>
           <p>{st.desc}</p>
-        </div>
+        </li>
       ))
     }
-  </div>
+  </ol>
 </DocsLayout>
 
 <style>
   .plt-diagram-plate {
     margin: 1.5rem 0 2.5rem;
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--border-strong);
-    background: var(--bg-elevated);
-    overflow: hidden;
   }
 
-  .plt-diagram-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-    padding: 0.85rem 1.25rem;
-    border-bottom: 1px solid var(--border);
-    background: var(--bg-subtle);
-  }
-
-  .plt-diagram-caption {
-    font-family: var(--font-mono);
-    font-size: 0.78rem;
-    color: var(--ink-muted);
-  }
-
-  .plt-diagram-canvas {
-    padding: 1.25rem;
-    background: var(--diagram-plate-bg);
-  }
-
-  .plt-diagram-canvas img {
+  .plt-diagram-plate img {
     display: block;
     width: 100%;
     height: auto;
-    border-radius: 10px;
+    padding: 1.25rem;
+    border: 1px solid var(--border);
+    background: var(--diagram-plate-bg);
   }
 
-  .plt-layer-tag {
-    display: inline-block;
-    padding: 0.14rem 0.5rem;
-    border-radius: var(--radius-pill);
-    background: var(--sec-ref-soft);
-    border: 1px solid var(--sec-ref-border);
-    color: var(--sec-ref);
-    font-family: var(--font-mono);
-    font-size: 0.74rem;
-    font-weight: 600;
+  .plt-diagram-plate figcaption {
+    margin-top: 0.6rem;
+    font-size: 0.84rem;
+    line-height: 1.55;
+    color: var(--ink-muted);
   }
 
-  .plt-crate-name {
-    font-weight: 600;
-    color: var(--ink) !important;
+  .plt-diagram-plate figcaption a {
+    color: var(--ink-muted);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  .plt-layer {
+    font-size: 0.8rem;
+    color: var(--ink-muted);
+    white-space: nowrap;
   }
 
   .plt-crate-path {
@@ -271,36 +241,35 @@ const stages = [
     color: var(--ink-subtle);
   }
 
-  .plt-pipeline-grid {
+  .plt-stages {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1.15rem;
-    margin-top: 1.25rem;
+    gap: 2rem;
+    margin: 1.25rem 0 0;
+    padding: 0;
+    list-style: none;
+    counter-reset: stage;
   }
 
-  .plt-stage-card {
-    padding: 1.4rem 1.5rem;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border);
-    background: var(--bg-elevated);
+  .plt-stages li {
+    counter-increment: stage;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border-strong);
   }
 
-  .plt-stage-step {
-    display: inline-block;
-    font-size: 0.78rem;
-    font-weight: 600;
-    color: var(--sec-ref);
-    margin-bottom: 0.5rem;
-  }
-
-  .plt-stage-card h3 {
-    margin: 0 0 0.55rem !important;
+  .plt-stages h3 {
+    margin: 0 0 0.5rem !important;
     font-family: var(--font-serif) !important;
     font-weight: 400 !important;
-    font-size: 1.28rem !important;
+    font-size: 1.2rem !important;
   }
 
-  .plt-stage-card p {
+  .plt-stages h3::before {
+    content: counter(stage) ". ";
+    color: var(--ink-subtle);
+  }
+
+  .plt-stages p {
     margin: 0 !important;
     font-size: 0.91rem;
     line-height: 1.6;
@@ -308,7 +277,7 @@ const stages = [
   }
 
   @media (max-width: 820px) {
-    .plt-pipeline-grid {
+    .plt-stages {
       grid-template-columns: 1fr;
     }
   }

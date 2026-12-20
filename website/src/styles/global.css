@@ -1,8 +1,3 @@
-/* ==========================================================================
-   Plotato Global & Documentation Prose Styles
-   Editorial rhythm: Newsreader display headings + Inter body + JetBrains Mono
-   ========================================================================== */
-
 *,
 *::before,
 *::after {
@@ -87,14 +82,14 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
-/* Pill Controls */
+/* Controls */
 .plt-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
   padding: 0.56rem 1.15rem;
-  border-radius: var(--radius-pill);
+  border-radius: 4px;
   font-family: var(--font-sans);
   font-size: 0.9rem;
   font-weight: 500;
@@ -125,21 +120,12 @@ select {
 }
 
 .plt-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.16rem 0.58rem;
-  border-radius: var(--radius-pill);
   font-family: var(--font-mono);
-  font-size: 0.74rem;
-  font-weight: 500;
-  background: var(--bg-subtle);
-  color: var(--ink-secondary);
-  border: 1px solid var(--border);
+  font-size: 0.8rem;
+  color: var(--ink-muted);
 }
 
-/* ==========================================================================
-   Documentation Prose
-   ========================================================================== */
+/* Documentation */
 
 .plt-prose {
   font-family: var(--font-sans);
@@ -204,7 +190,7 @@ select {
   margin: 0 0 1.15rem;
 }
 
-.plt-prose a {
+.plt-prose a:not(.plt-btn) {
   color: var(--ink);
   text-decoration: underline;
   text-decoration-color: var(--accent-border);
@@ -212,14 +198,9 @@ select {
   text-underline-offset: 4px;
 }
 
-.plt-prose a:hover {
+.plt-prose a:not(.plt-btn):hover {
   color: var(--accent);
   text-decoration-color: var(--accent);
-}
-
-.plt-prose a.plt-btn,
-.plt-prose a.plt-badge {
-  text-decoration: none;
 }
 
 .plt-prose strong {
@@ -231,6 +212,10 @@ select {
 .plt-prose ol {
   margin: 0 0 1.2rem;
   padding-left: 1.4rem;
+}
+
+.plt-prose ul {
+  list-style-type: "-  ";
 }
 
 .plt-prose li {
@@ -248,15 +233,12 @@ select {
 }
 
 /* Inline code */
-.plt-prose :not(pre) > code,
+:where(.plt-prose :not(pre)) > code,
 code.plt-inline {
   font-family: var(--font-mono);
-  font-size: 0.83em;
-  padding: 0.12em 0.38em;
-  border-radius: 5px;
-  background: var(--bg-subtle);
+  font-size: 0.88em;
   color: var(--ink);
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 /* Code blocks */
@@ -265,9 +247,8 @@ pre.astro-code {
   position: relative;
   margin: 1.15rem 0 1.5rem;
   padding: 1.05rem 1.25rem;
-  border-radius: var(--radius-md);
+  border-radius: 4px;
   background: var(--bg-code) !important;
-  border: 1px solid var(--border);
   overflow-x: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
@@ -291,7 +272,7 @@ pre.astro-code code {
   top: 0.6rem;
   right: 0.6rem;
   padding: 0.22rem 0.62rem;
-  border-radius: var(--radius-pill);
+  border-radius: 3px;
   border: 1px solid var(--border);
   background: var(--bg-elevated);
   color: var(--ink-muted);
@@ -315,41 +296,43 @@ pre:hover .plt-code-copy,
   border-color: var(--accent);
 }
 
-/* Editorial notes (plain typographic aside — no tinted rounded box or neon left stripe) */
+@media (hover: none) {
+  pre:has(.plt-code-copy) {
+    padding-top: 2.85rem;
+  }
+
+  .plt-code-copy {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* Editorial notes */
 .plt-callout {
   margin: 2rem 0;
-  padding: 1.05rem 0 1.05rem 1.2rem;
-  border: 0;
+  padding: 0.25rem 0 0.25rem 1.2rem;
   border-left: 1px solid var(--border-strong);
-  border-radius: 0;
   background: transparent;
 }
 
-.plt-callout-tip {
-  border-left-color: rgba(235, 176, 77, 0.55);
+.plt-callout > p {
+  font-size: 0.95rem;
+  color: var(--ink-muted);
 }
 
-.plt-callout-important {
-  border-left-color: rgba(40, 183, 180, 0.55);
-}
-
-.plt-callout-warning {
-  border-left-color: rgba(217, 88, 64, 0.65);
-}
-
-.plt-callout-title {
-  margin: 0 0 0.35rem !important;
+.plt-callout > .plt-callout-title {
+  margin: 0 0 0.35rem;
   font-family: var(--font-serif);
-  font-size: 1.06rem;
+  font-size: 1.16rem;
   font-weight: 500;
   letter-spacing: -0.01em;
   text-transform: none;
   color: var(--ink);
-}
-
-.plt-callout > p {
-  font-size: 0.93rem;
-  color: var(--ink-muted);
 }
 
 .plt-callout > p:last-child {
@@ -363,9 +346,7 @@ pre:hover .plt-code-copy,
   scrollbar-width: thin;
   scrollbar-color: var(--border-strong) transparent;
   margin: 1.5rem 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg-elevated);
+  border-block: 1px solid var(--border);
 }
 
 .plt-prose table {
@@ -390,11 +371,9 @@ pre:hover .plt-code-copy,
 }
 
 .plt-prose th {
-  font-size: 0.76rem;
+  font-size: 0.82rem;
   font-weight: 600;
-  letter-spacing: 0.03em;
-  color: var(--ink-muted);
-  background: var(--bg-subtle);
+  color: var(--ink);
   white-space: nowrap;
 }
 
@@ -403,5 +382,5 @@ pre:hover .plt-code-copy,
 }
 
 .plt-prose tbody tr:hover td {
-  background: var(--accent-soft);
+  background: var(--bg-subtle);
 }

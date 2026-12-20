@@ -31,9 +31,9 @@ for (const group of plotTypes.groups) {
   }
 }
 
-// 4 balanced vertical lanes spanning all 36 Plotato-rendered icons (4 x 9)
+// 4 vertical lanes spanning all 37 Plotato-rendered icons (including WCS astronomy)
 const LANE_SPECS: string[][] = [
-  ["raincloud", "contourf", "curved_quiver", "proj_robin", "plot", "hexbin", "violin", "treemap", "radar"],
+  ["wcs", "raincloud", "contourf", "curved_quiver", "proj_robin", "plot", "hexbin", "violin", "treemap", "radar"],
   ["ridgeline", "graph", "chord_diagram", "pcolormesh", "polar", "scatter", "beeswarm", "streamplot", "bar"],
   ["proj_ortho", "sankey", "tricontourf", "parametric", "box", "quiver", "area", "ecdf", "pie"],
   ["taylor", "phylogeny", "heatmap", "lollipop", "imshow", "hist", "hist2d", "step", "errorbar"],
@@ -44,6 +44,7 @@ const lanes: StageTile[][] = LANE_SPECS.map((names) =>
 );
 
 const mobilePreview: StageTile[] = [
+  "wcs",
   "contourf",
   "graph",
   "raincloud",
@@ -55,7 +56,6 @@ const mobilePreview: StageTile[] = [
   "proj_ortho",
   "sankey",
   "radar",
-  "taylor",
 ]
   .map((n) => byName.get(n))
   .filter((t): t is StageTile => Boolean(t));
@@ -74,11 +74,11 @@ const categories = [
 
 <div class="plt-stage-root" data-hero-stage>
   <p id="plt-stage-hint" class="sr-only">
-    Hover or click any plot tile to view its code snippet. Double-click to open the plot catalog.
+    Hover over or click a plot tile to see its code. Double-click a tile to open the plot catalog.
   </p>
 
-  <!-- LEFT-ANCHORED 4-lane living SVG plot stream -->
-  <div class="plt-stage-field" data-stage-field aria-label="Interactive gallery of Plotato plot types">
+  <!-- Four scrolling lanes of plot icons -->
+  <div class="plt-stage-field" data-stage-field aria-label="Plotato plot types">
     <div class="plt-stage-lanes" data-stage-lanes>
       {
         lanes.map((lane, laneIdx) => (
@@ -92,7 +92,7 @@ const categories = [
                   href={tile.href}
                   class="plt-stage-tile"
                   aria-describedby="plt-stage-hint"
-                  title={`${tile.label}: click to pin snippet. Double-click to open the catalog.`}
+                  title={`${tile.label}: click to show the code. Double-click to open the catalog.`}
                   data-stage-tile
                   data-name={tile.label}
                   data-group={tile.groupTitle}
@@ -130,14 +130,14 @@ const categories = [
       }
     </div>
 
-    <!-- Filtered category grid -->
+    <!-- Grid for one category -->
     <div class="plt-stage-filtered" data-stage-filtered hidden></div>
   </div>
 
-  <!-- Mirrored studio readability mask: fades from #130f10 on RIGHT to transparent on LEFT -->
+  <!-- Fade mask: dark on the right, clear on the left, so the hero copy stays readable -->
   <div class="plt-stage-mask" aria-hidden="true"></div>
 
-  <!-- Mobile icon showcase (<= 900px) -->
+  <!-- Static icon grid for narrow screens (<= 900px) -->
   <div class="plt-stage-mobile" data-stage-mobile>
     {
       mobilePreview.map((tile) => (
@@ -158,7 +158,7 @@ const categories = [
     }
   </div>
 
-  <!-- Left-aligned Bottom HUD: Pinned Snippet Bar + Category Pills -->
+  <!-- Bottom bar: selected plot code and category filter -->
   <div class="plt-stage-hud">
     <div class="plt-stage-legend" data-stage-legend aria-live="polite" aria-hidden="true">
       <span class="plt-stage-dash" aria-hidden="true"></span>
@@ -402,15 +402,15 @@ const categories = [
     pointer-events: none;
   }
 
-  /* LEFT-ANCHORED 4-column animated SVG icon wall with breathing strip on the left */
+  /* Four animated icon lanes, with an empty strip on the left */
   .plt-stage-field {
     position: absolute;
     top: 0;
     bottom: 0;
-    left: 4.5vw;
-    width: 56vw;
-    min-width: 500px;
-    max-width: 880px;
+    left: 3.5vw;
+    width: 64vw;
+    min-width: 540px;
+    max-width: 1120px;
     pointer-events: auto;
     z-index: 1;
   }
@@ -418,9 +418,9 @@ const categories = [
   .plt-stage-lanes {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 14px;
+    gap: 16px;
     height: 100%;
-    padding: 0 36px 0 24px;
+    padding: 0 28px 0 18px;
   }
 
   .plt-stage-lanes[hidden] {
@@ -472,7 +472,7 @@ const categories = [
     }
   }
 
-  /* Filtered static grid mode centered on the left stage */
+  /* Static grid for one category */
   .plt-stage-filtered {
     height: 100%;
     display: grid;
@@ -493,7 +493,7 @@ const categories = [
     justify-content: center;
   }
 
-  /* Transparent plot tile floating directly on obsidian-ember stage */
+  /* Plot tile, no background until hover */
   :global(.plt-stage-tile) {
     display: flex;
     flex-direction: column;
@@ -544,12 +544,6 @@ const categories = [
     color: var(--stage-ink);
     background: rgba(232, 125, 75, 0.09);
     border-color: rgba(232, 125, 75, 0.42);
-    transform: translateY(-2px);
-  }
-
-  :global(.plt-stage-tile:hover img),
-  :global(.plt-stage-tile.is-active img) {
-    transform: scale(1.045);
   }
 
   :global(.plt-stage-tile:hover .plt-stage-tile-name),
@@ -558,7 +552,7 @@ const categories = [
     color: var(--stage-accent);
   }
 
-  /* Mirrored studio readability mask: fades from #130f10 on RIGHT to transparent on LEFT */
+  /* Fade mask: dark on the right, clear on the left */
   .plt-stage-mask {
     position: absolute;
     inset: 0;
@@ -568,10 +562,10 @@ const categories = [
       linear-gradient(
         270deg,
         #14100d 0%,
-        rgba(20, 16, 13, 0.96) 31%,
-        rgba(20, 16, 13, 0.74) 42%,
-        rgba(20, 16, 13, 0.14) 55%,
-        rgba(20, 16, 13, 0) 66%
+        rgba(20, 16, 13, 0.95) 26%,
+        rgba(20, 16, 13, 0.65) 36%,
+        rgba(20, 16, 13, 0.1) 47%,
+        rgba(20, 16, 13, 0) 56%
       ),
       linear-gradient(
         180deg,
@@ -586,7 +580,7 @@ const categories = [
     display: none;
   }
 
-  /* Left-aligned Bottom HUD: Pinned snippet bar stacked cleanly above Category pills */
+  /* Bottom bar: code line above the category filter */
   .plt-stage-hud {
     position: absolute;
     left: 0;

@@ -3,21 +3,23 @@ import DocsLayout from "../layouts/DocsLayout.astro";
 import { Code } from "astro:components";
 
 const headings = [
-  { slug: "python-drop-in", text: "Drop-in Python API" },
-  { slug: "plotatorc", text: "Automatic plotatorc config" },
-  { slug: "gpui-viewer", text: "GPUI 0.3 desktop viewer" },
-  { slug: "notebook-magic", text: "Jupyter & Zed %plotato magic" },
-  { slug: "native-rust", text: "Native Rust crate" },
-  { slug: "julia-ffi", text: "Julia C ABI (Plotato.jl)" },
+  { slug: "python-drop-in", text: "Python" },
+  { slug: "plotatorc", text: "Defaults in plotatorc" },
+  { slug: "gpui-viewer", text: "Desktop viewer" },
+  { slug: "notebook-magic", text: "Notebook commands" },
+  { slug: "native-rust", text: "Rust" },
+  { slug: "julia-ffi", text: "Julia" },
 ];
 
-const pyQuickstart = `# Install from PyPI: pip install plotato
-import numpy as np
-import plotato as plt  # drop-in Matplotlib replacement with UltraPlot conveniences
+const pyQuickstart = `import numpy as np
+import plotato as plt
 
 x = np.linspace(0, 4 * np.pi, 300)
 X, Y = np.meshgrid(np.linspace(-2.5, 2.5, 64), np.linspace(-2, 2, 56))
-Z = np.exp(-((X - 0.8) ** 2 + (Y - 0.4) ** 2)) - 0.85 * np.exp(-((X + 0.9) ** 2 + (Y + 0.5) ** 2))
+Z = (
+    np.exp(-((X - 0.8) ** 2 + (Y - 0.4) ** 2))
+    - 0.85 * np.exp(-((X + 0.9) ** 2 + (Y + 0.5) ** 2))
+)
 
 fig, axs = plt.subplots(ncols=2, refwidth=2.6, share=False)
 axs[0].plot(x, np.sin(x) * np.exp(-0.1 * x), color="#e87d4b", label="damped wave")
@@ -28,19 +30,15 @@ m = axs[1].contourf(X, Y, Z, levels=11, cmap="IceFire")
 axs[1].colorbar(m, loc="r", label="potential")
 axs[1].format(xlabel="x", ylabel="y", title="Scalar field")
 
-fig.format(abc="A.", suptitle="Two-panel figure rendered in Rust")
+fig.format(abc="A.", suptitle="Damped wave and potential")
 
-# Export to any of Plotato's 5 native backends:
-fig.save("figure.png")   # wgpu GPU raster (4x MSAA)
-fig.save("figure.svg")   # Pure vector SVG in pt
-fig.save("figure.pdf")   # Press-ready krilla PDF
-fig.save("figure.typ")   # Typst with native LaTeX math
-fig.save("figure.html")  # Zero-JS interactive HTML/WASM`;
+fig.save("figure.png")   # wgpu with 4x MSAA
+fig.save("figure.svg")   # Vector graphics in points
+fig.save("figure.pdf")   # PDF with krilla
+fig.save("figure.typ")   # Typst with LaTeX math
+fig.save("figure.html")  # Self-contained interactive HTML`;
 
-const plotatorcExample = `# Save as ~/.plotatorc, ~/.config/plotato/plotatorc, or ./plotatorc
-# Loaded automatically on "import plotato as plt" (disable with PLOTATO_NO_RC=1)
-
-backend: wgpu-quality      # wgpu-quality | wgpu-fast | svg | pdf | typst | html
+const plotatorcExample = `backend: wgpu-quality
 font.size: 9.5
 font.family: sans-serif
 subplots.refwidth: 2.8
@@ -56,28 +54,39 @@ import numpy as np
 x = np.linspace(0, 10, 100_000)
 fig, ax = plt.subplots(refwidth=4.5)
 ax.plot(x, np.sin(x * 8) * np.exp(-0.15 * x), color="#e87d4b")
-ax.format(title="100k points — live GPUI 0.3 window", xlabel="t", ylabel="signal")
-
-# Opens a non-blocking 120 FPS Zed GPUI 0.3 window (Metal / Vulkan / DX12)
+ax.format(title="Damped wave (100,000 points)", xlabel="t", ylabel="signal")
 fig.show(window=True)`;
 
-const magicExample = `# Inside Jupyter, Jupytext, Marimo, or a Zed # %% REPL cell:
-import plotato as plt     # auto-registers %plotato magic!
+const magicExample = `import plotato as plt
 
-%plotato gpui             # fig.show() opens non-blocking native GPUI 0.3 windows
-%plotato svg              # inline crisp vector SVG output
-%plotato retina           # inline 2x DPI retina GPU PNG output
-%plotato html             # inline zero-JS interactive HTML/WASM output
-%plotato wgpu-fast        # switch active GPU renderer to screen-space decimation
-%plotato typst            # switch active vector exporter to Typst math
-%plotato status           # inspect active backend, show_mode, and inlineformat`;
+# Open a GPUI window when you call fig.show()
+%plotato gpui
 
-const rustExample = `// Install from crates.io: cargo add plotato
-use plotato::prelude::*;
+# Show an SVG in the notebook
+%plotato svg
+
+# Show a PNG at twice the resolution
+%plotato retina
+
+# Embed interactive HTML
+%plotato html
+
+# Reduce the number of points the GPU draws at screen resolution
+%plotato wgpu-fast
+
+# Use the Typst backend
+%plotato typst
+
+# Check the backend, show_mode and inlineformat
+%plotato status`;
+
+const rustExample = `use plotato::{
+    subplots, LegendLocation, PlotatoError, Side,
+};
 
 fn main() -> Result<(), PlotatoError> {
     let mut fig = subplots(1, 2);
-    fig.suptitle("Native Rust Plotato");
+    fig.suptitle("Signal and intensity");
 
     fig.axes(0)
         .plot(&[0.0, 1.0, 2.0, 3.0], &[0.5, 1.8, 1.2, 2.9], Some("Signal"))
@@ -96,9 +105,7 @@ fn main() -> Result<(), PlotatoError> {
     Ok(())
 }`;
 
-const juliaExample = `# Install: Pkg.add("Plotato")
-# Or from source: cargo build --release -p plotato-ffi && include("julia/Plotato.jl")
-using Plotato
+const juliaExample = `using Plotato
 
 fig, ax = subplots(1, 1; figsize=(5.0, 3.5), dpi=150.0)
 x = range(0, 2π, length=100)
@@ -114,82 +121,128 @@ savefig(fig, "signals.pdf")`;
 
 <DocsLayout
   title="Getting started"
-  description="Use Plotato as a drop-in replacement for UltraPlot in Python, or call the pure-Rust engine directly from Rust and Julia. Plotato also opens native 120 FPS windows in GPUI 0.3 and registers %plotato notebook magics."
+  description="Create a figure in Python, Rust or Julia. The file extension sets the output format."
   section="Start"
   tone="start"
   headings={headings}
 >
-  <h2 id="python-drop-in">Drop-in Python API</h2>
+  <h2 id="python-drop-in">Python</h2>
   <p>
     Install Plotato from <a href="https://pypi.org/project/plotato/" target="_blank" rel="noopener noreferrer">PyPI</a>
-    with <code>pip install plotato</code>. Replace <code>import matplotlib.pyplot as plt</code> with
-    <code>import plotato as plt</code> to get the pure-Rust engine plus UltraPlot conveniences:
-    <code>subplots()</code>, <code>ax.format()</code>, outer <code>colorbar()</code> and
-    <code>legend()</code>, and physical <code>refwidth</code> sizing. PyO3 passes NumPy arrays to
-    Rust without copying. Existing UltraPlot scripts also work directly with
-    <code>import plotato as uplt</code>.
+    with <code>pip install plotato</code>.
+    In a Matplotlib script, replace <code>import matplotlib.pyplot as plt</code> with
+    <code>import plotato as plt</code>. For an UltraPlot script, use <code>import plotato as uplt</code>.
+  </p>
+  <p>
+    This example plots a damped wave next to a contour map. In <code>plt.subplots()</code>,
+    <code>refwidth</code> sets the width of the reference panel in inches.
+    Use <code>ax.format()</code> to label each panel.
   </p>
 
   <Code code={pyQuickstart} lang="python" theme="github-dark-dimmed" />
 
-  <div class="plt-callout">
-    <p class="plt-callout-title">Zero-copy NumPy bridge</p>
-    <p>
-      <code>plot()</code>, <code>scatter()</code>, <code>contourf()</code>, and <code>imshow()</code>
-      read NumPy arrays across the PyO3 boundary through <code>PyReadonlyArray1/2</code>. The
-      bridge skips Python per-point loops and does not allocate intermediate lists.
-    </p>
-  </div>
-
-  <h2 id="plotatorc">Automatic <code>plotatorc</code> config</h2>
   <p>
-    Drop a <code>plotatorc</code> file in your home directory or project root to set your default
-    <code>backend</code>, typography, colormaps, cycles, and grid rules automatically on
-    <code>import plotato as plt</code>. Plotato loads files in increasing precedence:
-    <code>~/.ultraplotrc</code> → <code>~/.config/plotato/plotatorc</code> →
-    <code>~/.plotatorc</code> → <code>./plotatorc</code> → <code>$PLOTATORC</code>.
-    Call <code>plt.rc.save("~/.plotatorc")</code> to write out your current defaults, or set
-    <code>PLOTATO_NO_RC=1</code> in CI for clean built-in defaults.
+    As in UltraPlot, you can place a legend or colorbar outside a panel.
+    Here, <code>loc="r"</code> puts the colorbar to the right of the contour map.
+  </p>
+  <p>
+    You can pass NumPy arrays directly to <code>plot()</code>, <code>scatter()</code>,
+    <code>contourf()</code> and <code>imshow()</code>. PyO3 lets Rust read the arrays without
+    copying the data into Python lists or looping over points in Python.
+  </p>
+
+  <h2 id="plotatorc">Defaults in plotatorc</h2>
+  <p>
+    Save your settings in <code>./plotatorc</code> for one project or in
+    <code>~/.plotatorc</code> for all projects. Plotato reads these files when you import the
+    package.
   </p>
 
   <Code code={plotatorcExample} lang="yaml" theme="github-dark-dimmed" />
 
-  <h2 id="gpui-viewer">GPUI 0.3 desktop viewer</h2>
   <p>
-    Call <code>fig.show(window=True)</code> to open an interactive native window built on Zed's
-    <code>gpui 0.3</code>. The viewer accelerates rendering with Metal on macOS, Vulkan on Linux,
-    and DX12 on Windows. Each window runs without blocking at up to 120 FPS and reuses the
-    compiled GPU scene cache.
+    To save your current settings, call <code>plt.rc.save("~/.plotatorc")</code>.
+    To use the built-in defaults in CI, set <code>PLOTATO_NO_RC=1</code> before you import Plotato.
+  </p>
+  <details>
+    <summary>Configuration file order</summary>
+    <p>Plotato reads these files in order. If a key appears more than once, Plotato uses the last value.</p>
+    <ol>
+      <li><code>~/.ultraplot/ultraplotrc</code></li>
+      <li><code>~/.ultraplotrc</code></li>
+      <li><code>~/.config/plotato/plotatorc</code></li>
+      <li><code>~/.plotato/plotatorc</code></li>
+      <li><code>~/.plotatorc</code></li>
+      <li><code>./ultraplotrc</code></li>
+      <li><code>./.ultraplotrc</code></li>
+      <li><code>./plotatorc</code></li>
+      <li><code>./.plotatorc</code></li>
+      <li>The file you specify in <code>$PLOTATORC</code></li>
+    </ol>
+  </details>
+
+  <h2 id="gpui-viewer">Desktop viewer</h2>
+  <p>
+    Call <code>fig.show(window=True)</code> to open an interactive window.
+    A Python script waits until you close the window. To keep the script running, pass
+    <code>block=False</code>.
   </p>
 
   <Code code={gpuiExample} lang="python" theme="github-dark-dimmed" />
 
-  <h2 id="notebook-magic">Jupyter &amp; Zed <code>%plotato</code> magic</h2>
   <p>
-    When you import <code>plotato</code> in IPython, JupyterLab, Jupytext, Marimo, or a Zed
-    <code># %%</code> REPL, Plotato registers the <code>%plotato</code> line magic automatically.
-    Use it to switch between inline vector SVG, retina GPU PNG, interactive HTML/WASM, and
-    floating GPUI windows.
+    The viewer uses Zed's GPUI 0.3 and caches the scene on the GPU as you pan and zoom.
+    It uses Metal on macOS, Vulkan on Linux and DX12 on Windows.
+  </p>
+
+  <h2 id="notebook-magic">Notebook commands</h2>
+  <p>
+    In IPython, Plotato registers the <code>%plotato</code> line magic on import.
+    You can use it in JupyterLab, Jupytext, Marimo and Zed's <code># %%</code> cells.
+    Run the command for the display mode or backend you want.
   </p>
 
   <Code code={magicExample} lang="python" theme="github-dark-dimmed" />
 
-  <h2 id="native-rust">Native Rust crate</h2>
+  <h2 id="native-rust">Rust</h2>
   <p>
-    Add <a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer"><code>plotato</code></a>
-    to any Rust binary or simulation pipeline with <code>cargo add plotato</code>. The crate has
-    no Python dependency. Its builder API emits the same <code>FigureSpec</code>, and
-    <code>fig.save()</code> exports SVG, PDF, PNG, Typst, and HTML.
+    Run <code>cargo add plotato</code> to add the
+    <a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer">Rust crate</a>
+    to your project. The crate works without Python. Its builder creates the same
+    <code>FigureSpec</code> as the Python API. Use <code>fig.save()</code> to write SVG, PDF,
+    PNG, Typst or HTML files.
   </p>
 
   <Code code={rustExample} lang="rust" theme="github-dark-dimmed" />
 
-  <h2 id="julia-ffi">Julia C ABI (<code>Plotato.jl</code>)</h2>
+  <h2 id="julia-ffi">Julia</h2>
   <p>
-    <code>Plotato.jl</code> connects Julia directly to <code>libplotato_ffi</code> with zero
-    warmup latency from Plots.jl/GR. Install it with <code>Pkg.add("Plotato")</code> to export
-    SVG, PDF, PNG, and interactive HTML in under 10 ms.
+    Install <code>Plotato.jl</code> with <code>Pkg.add("Plotato")</code>.
+    The package calls <code>libplotato_ffi</code> through its C interface and runs without
+    Plots.jl or GR. Use <code>savefig</code> to write SVG, PDF, PNG or interactive HTML files.
   </p>
 
   <Code code={juliaExample} lang="julia" theme="github-dark-dimmed" />
+
+  <p>
+    If you build from source, run <code>cargo build --release -p plotato-ffi</code> in the
+    repository root. In Julia, run <code>include("julia/Plotato.jl")</code> and
+    <code>using .Plotato</code> to load the local module.
+  </p>
 </DocsLayout>
+
+<style>
+  p code {
+    display: inline-block;
+    max-width: 100%;
+  }
+
+  summary {
+    cursor: pointer;
+    color: var(--ink);
+  }
+
+  details[open] summary {
+    margin-bottom: 0.75rem;
+  }
+</style>

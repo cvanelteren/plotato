@@ -2,20 +2,12 @@
 import DocsLayout from "../layouts/DocsLayout.astro";
 import { Code } from "astro:components";
 import { withBase } from "../lib/url";
-
-const headings = [
-  { slug: "rosetta", text: "One scene graph, four languages" },
-  { slug: "python", text: "Python API (import plotato as plt)" },
-  { slug: "rust", text: "Rust API (plotato crate)" },
-  { slug: "julia", text: "Julia API (Plotato.jl)" },
-  { slug: "c-abi", text: "C ABI (include/plotato.h)" },
-  { slug: "backends", text: "Backends, LaTeX, Typst, HTML & GPUI" },
-];
+import apiRef from "../data/api_reference.json";
 
 const rosettaTabs = [
   {
     id: "python",
-    label: "Python (plt)",
+    label: "Python",
     lang: "python" as const,
     code: `import numpy as np
 import plotato as plt
@@ -34,7 +26,7 @@ fig.save("figure.pdf")   # also .png, .svg, .typ, .html, .json`,
   },
   {
     id: "rust",
-    label: "Rust (crate)",
+    label: "Rust",
     lang: "rust" as const,
     code: `use plotato::{LegendLocation, Side, subplots};
 
@@ -57,7 +49,7 @@ fig.save("figure.pdf")?; // also to_svg(), to_png(150.0), to_typst(), to_html()`
   },
   {
     id: "julia",
-    label: "Julia (FFI)",
+    label: "Julia",
     lang: "julia" as const,
     code: `using Plotato
 
@@ -72,7 +64,7 @@ savefig(fig, "figure.pdf")  # also to_svg(fig), to_png(fig), to_html(fig)`,
   },
   {
     id: "c",
-    label: "C99 (plotato.h)",
+    label: "C99",
     lang: "c" as const,
     code: `#include "plotato.h"
 
@@ -89,327 +81,198 @@ plotato_figure_free(fig);`,
   },
 ];
 
-interface ApiRow {
+interface ApiEntry {
   symbol: string;
+  name: string;
   signature: string;
-  desc: string;
   group: string;
+  kind: string;
+  desc: string;
 }
 
-const pythonRows: ApiRow[] = [
-  {
-    symbol: "plt.subplots",
-    signature: "subplots(array=None, *, nrows=1, ncols=1, refwidth=None, share=True, proj=None, theme=None)",
-    desc: "Create a figure and axes grid with deterministic physical sizing, automatic sharing, and optional map/polar/Taylor projections.",
-    group: "Figure & grid",
-  },
-  {
-    symbol: "plt.figure",
-    signature: "figure(*, figsize=None, dpi=150, theme=None)",
-    desc: "Create an empty figure and add subplots, mosaics, or inset axes explicitly.",
-    group: "Figure & grid",
-  },
-  {
-    symbol: "fig.format / ax.format",
-    signature: "format(title=None, xlabel=None, ylabel=None, xlim=None, ylim=None, xlocator=None, xscale=None, abc=None, coast=None, ...)",
-    desc: "Set limits, ticks, scales, spines, labels, panel lettering, and geographic overlays in one call across one or many axes.",
-    group: "Formatting",
-  },
-  {
-    symbol: "ax.plot / scatter / bar / step / area",
-    signature: "plot(x, y, ...), scatter(x, y, c=None, s=None), bar(x, h), step(x, y), area(x, y, negpos=False)",
-    desc: "Core 1D and relational plots accepting NumPy arrays across the zero-copy PyO3 bridge.",
-    group: "1D & relational",
-  },
-  {
-    symbol: "ax.parametric / lollipop / errorbar / pie",
-    signature: "parametric(x, y, c=t, cmap=...), lollipop(x, y), errorbar(x, y, yerr=...), pie(values)",
-    desc: "Color-mapped curves, stem/lollipop charts, error bars, and circular proportion plots.",
-    group: "1D & relational",
-  },
-  {
-    symbol: "ax.raincloud / ridgeline / violin / box / beeswarm",
-    signature: "raincloud(groups), ridgeline(samples, overlap=0.65), violin(groups), box(groups), beeswarm(groups)",
-    desc: "Statistical distributions with native Rust KDE, quartile intervals, and deterministic swarm jitter.",
-    group: "Distributions",
-  },
-  {
-    symbol: "ax.hist / hist2d / kde / ecdf",
-    signature: "hist(x, bins=24), hist2d(x, y, bins=25), kde(x), ecdf(x)",
-    desc: "1D/2D histograms, smooth density curves, and empirical cumulative distributions.",
-    group: "Distributions",
-  },
-  {
-    symbol: "ax.contourf / pcolormesh / heatmap / imshow / hexbin / tricontourf",
-    signature: "contourf(X, Y, Z, levels=...), pcolormesh(X, Y, Z), heatmap(M), imshow(img), hexbin(x, y), tricontourf(x, y, z)",
-    desc: "2D scalar fields, correlation matrices, rasters, hexagonal binning, and Delaunay triangular contours.",
-    group: "2D & fields",
-  },
-  {
-    symbol: "ax.graph / chord / sankey / treemap / phylogeny",
-    signature: "graph(edges, layout='spring'), chord(matrix), sankey(flows), treemap(values), phylogeny(tree)",
-    desc: "Network graphs (spring/circular/spectral layouts), chord diagrams, Sankey flows, squarified treemaps, and trees.",
-    group: "Vectors & networks",
-  },
-  {
-    symbol: "ax.quiver / curved_quiver / streamplot / radar",
-    signature: "quiver(X, Y, U, V), curved_quiver(X, Y, U, V), streamplot(X, Y, U, V), radar(values, labels=...)",
-    desc: "Vector fields, streamline-following curved arrows, integrated streamlines, and radar charts.",
-    group: "Vectors & networks",
-  },
-  {
-    symbol: "ax.colorbar / ax.legend / ax.panel / ax.twinx / ax.inset_axes",
-    signature: "colorbar(m, loc='r'), legend(loc='ur'), panel('r'), twinx(), inset_axes(bounds)",
-    desc: "Outer, aligned, and inset guides packed without overlap by the Rust layout solver.",
-    group: "Guides & layout",
-  },
-  {
-    symbol: "fig.save / fig.to_* / fig.show",
-    signature: "save(path), to_svg(), to_png(dpi=150), to_pdf(), to_typst(), to_html(), to_json(), show(window=False)",
-    desc: "Render to any backend or open the non-blocking 120 FPS GPUI 0.3 desktop window.",
-    group: "Export & viewer",
-  },
-  {
-    symbol: "plt.set_backend / backend_context / register_backend",
-    signature: "set_backend(name), backend_context(name), register_backend(spec), list_backends()",
-    desc: "Switch active renderers globally, inside a with-block, or register custom Python/Rust export plugins.",
-    group: "Backends",
-  },
-  {
-    symbol: "plt.rc / rc.save / load_plotatorc / $PLOTATORC",
-    signature: "rc['font.size'] = 9, rc.save('~/.plotatorc'), load_plotatorc(path), PLOTATO_NO_RC=1",
-    desc: "Auto-loaded plotatorc/ultraplotrc configuration for default backend, fonts, colormaps, cycles, and layout rules.",
-    group: "Config & rc",
-  },
-  {
-    symbol: "Colormap / Cycle / from_matplotlib",
-    signature: "Colormap(...), Cycle(...), from_matplotlib(mpl_fig)",
-    desc: "Perceptual colormaps, color cycles, and Matplotlib figure conversion.",
-    group: "Styling & interop",
-  },
-];
+function groupBy(items: ApiEntry[], order?: string[]) {
+  const map = new Map<string, ApiEntry[]>();
+  for (const item of items) {
+    const list = map.get(item.group) || [];
+    list.push(item);
+    map.set(item.group, list);
+  }
+  const keys = order
+    ? [
+        ...order.filter((k) => map.has(k)),
+        ...Array.from(map.keys()).filter((k) => !order.includes(k)),
+      ]
+    : Array.from(map.keys());
+  return keys.map((title) => ({ title, items: map.get(title) || [] }));
+}
 
-const rustRows: ApiRow[] = [
-  {
-    symbol: "plotato::subplots",
-    signature: "pub fn subplots(nrows: usize, ncols: usize) -> Figure",
-    desc: "Construct a typed Figure builder backed by FigureSpec with default UltraPlot styling.",
-    group: "Figure",
-  },
-  {
-    symbol: "Figure::from_spec / from_json / to_json",
-    signature: "Figure::from_spec(FigureSpec), Figure::from_json(&str) -> Result<Figure>, fig.to_json() -> Result<String>",
-    desc: "Build directly from a scene graph or interchange FigureSpec JSON across processes and languages.",
-    group: "Figure",
-  },
-  {
-    symbol: "Figure::theme / size_in / dpi / suptitle / abc",
-    signature: "theme(Theme), size_in(w, h), dpi(f64), suptitle(impl Into<String>), abc(impl Into<String>)",
-    desc: "Fluent figure configuration in inches, DPI, themes, and automatic panel lettering.",
-    group: "Figure",
-  },
-  {
-    symbol: "Figure::axes / try_axes",
-    signature: "pub fn axes(&mut self, idx: usize) -> AxesHandle<'_>",
-    desc: "Borrow a mutable handle to any panel in row-major order to add series and formatting.",
-    group: "Axes",
-  },
-  {
-    symbol: "AxesHandle series builders",
-    signature: "plot(&x, &y, label), scatter(&x, &y, label), bar(&x, &h, label), heatmap(&z, nr, nc, cmap), histogram(&x, bins), fill_between(...), add_series(SeriesSpec)",
-    desc: "Add typed series directly from Rust slices with zero Python runtime or serialization overhead.",
-    group: "Axes",
-  },
-  {
-    symbol: "AxesHandle formatting & guides",
-    signature: "title(s), xlabel(s), ylabel(s), xlim(lo, hi), ylim(lo, hi), xscale(ScaleKind), grid(bool), legend(LegendLocation), colorbar(Side, cmap, vmin, vmax, label)",
-    desc: "Configure limits, log/symlog scales, grids, legends, and outer colorbars.",
-    group: "Axes",
-  },
-  {
-    symbol: "Figure::save / to_svg / to_png / to_pdf / to_typst / to_html",
-    signature: "save(path), to_svg(), to_png(dpi), to_pdf(), to_typst(), to_html()",
-    desc: "Invoke any compiled backend directly from one immutable FigureSpec.",
-    group: "Export",
-  },
-  {
-    symbol: "plotato::solve_layout",
-    signature: "pub fn solve_layout(spec: &FigureSpec) -> Result<LayoutResult, LayoutError>",
-    desc: "Run the deterministic point-space layout solver directly to inspect panel and guide rectangles.",
-    group: "Low-level",
-  },
-];
+const axesGroups = groupBy(apiRef.python.axes as ApiEntry[], [
+  "1D & relational",
+  "Distributions & stats",
+  "2D & scalar fields",
+  "Vectors, networks & trees",
+  "3D plotting",
+  "Geo & astronomy (WCS)",
+  "Guides, panels & twins",
+  "Text & patches",
+  "Formatting & axes state",
+]);
 
-const juliaRows: ApiRow[] = [
-  {
-    symbol: "subplots / from_json / to_json / free!",
-    signature: "subplots(nrows=1, ncols=1; figsize=(5.0, 3.5), dpi=150.0) -> (Figure, Axes)",
-    desc: "Allocate a native Rust Figure over libplotato_ffi and return Julia Figure and Axes handles.",
-    group: "Figure",
-  },
-  {
-    symbol: "plot! / scatter! / bar! / heatmap!",
-    signature: "plot!(ax, x, y; label, color, linewidth), scatter!(ax, x, y; size, label), bar!(ax, x, h), heatmap!(ax, Z; cmap)",
-    desc: "Mutating Julia plotting verbs passing contiguous Float64 arrays straight across the C ABI.",
-    group: "Plotting",
-  },
-  {
-    symbol: "format! / legend! / colorbar!",
-    signature: "format!(ax; title, xlabel, ylabel, xlim, ylim), legend!(ax; loc), colorbar!(ax; side, cmap, label)",
-    desc: "Set labels, limits, legends, and colorbars on the underlying FigureSpec.",
-    group: "Formatting",
-  },
-  {
-    symbol: "to_svg / to_png / to_pdf / to_html / savefig",
-    signature: "to_svg(fig)::String, to_png(fig)::Vector{UInt8}, to_pdf(fig)::Vector{UInt8}, to_html(fig)::String, savefig(fig, path)",
-    desc: "Export directly from Julia to vector SVG, GPU PNG, krilla PDF, or standalone HTML/WASM.",
-    group: "Export",
-  },
-  {
-    symbol: "set_library! / library_path",
-    signature: "set_library!(path::AbstractString), library_path()::String",
-    desc: "Point Plotato.jl at a custom libplotato_ffi shared library or inspect the resolved path.",
-    group: "Runtime",
-  },
-];
+const figureGroups = groupBy(apiRef.python.figure as ApiEntry[], [
+  "Export & viewer",
+  "Figure method",
+  "Figure property",
+]);
 
-const cAbiRows: ApiRow[] = [
-  {
-    symbol: "plotato_figure_new / from_json / to_json / free",
-    signature: "PlotatoFigure *plotato_figure_new(uint32_t nrows, uint32_t ncols, double w_in, double h_in, double dpi)",
-    desc: "Opaque figure lifecycle and FigureSpec JSON round-tripping for C, C++, R, Go, or Zig hosts.",
-    group: "Lifecycle",
-  },
-  {
-    symbol: "plotato_render_svg / png / pdf / html",
-    signature: "PlotatoBuffer plotato_render_svg(const PlotatoFigure *fig)",
-    desc: "Render any figure into an owned PlotatoBuffer { ptr, len, cap } with trailing NUL for UTF-8 outputs.",
-    group: "Rendering",
-  },
-  {
-    symbol: "plotato_free_buffer / plotato_last_error",
-    signature: "void plotato_free_buffer(PlotatoBuffer buf); const char *plotato_last_error(void);",
-    desc: "Release rendered byte buffers and read thread-local UTF-8 diagnostics on error.",
-    group: "Memory & errors",
-  },
-];
+const topGroups = groupBy(apiRef.python.top_level as ApiEntry[], [
+  "Figure & layout",
+  "Config & rc",
+  "Backends & runtime",
+  "Top-level plotting",
+  "Colors & colormaps",
+  "Scales & norms",
+  "Ticks & formatters",
+  "Legends & annotations",
+  "Animation",
+  "Utilities & interop",
+]);
+
+const rustGroups = groupBy(apiRef.rust as ApiEntry[], ["plotato", "Figure", "AxesHandle"]);
+const juliaGroups = groupBy(apiRef.julia as ApiEntry[], ["Figure & runtime", "Plotting", "Export"]);
+const cAbiGroups = groupBy(apiRef.c_abi as ApiEntry[], ["Figure & series", "Rendering", "Memory & errors"]);
 
 const backendRows = [
   {
     name: "wgpu-quality",
     ext: ".png / RGBA",
     crate: "plotato-render-wgpu",
-    desc: "4× MSAA GPU rasterizer with analytical anti-aliased strokes and Depth32Float Z-buffer for 3D surfaces and globes.",
+    desc: "The GPU smooths strokes with analytical antialiasing and 4× MSAA. A Depth32Float buffer handles depth for 3D surfaces and globes.",
   },
   {
     name: "wgpu-fast",
     ext: ".png / live GPU",
     crate: "plotato-render-wgpu",
-    desc: "Screen-space decimated GPU path built for 120 FPS interactive pan/zoom on 100k+ point series.",
+    desc: "Plotato reduces the number of line segments the GPU draws at screen resolution. This mode targets 120 FPS when you pan or zoom through 100,000 or more points.",
   },
   {
     name: "svg",
     ext: ".svg",
     crate: "plotato-export-svg",
-    desc: "Pure vector SVG in typographic points with clean groups — ready for browsers, Inkscape, Illustrator, or D3 overlays.",
+    desc: "Plotato groups vector elements and measures positions in points. You can edit the SVG in Inkscape or Illustrator, or add D3 overlays in a browser.",
   },
   {
     name: "pdf (krilla)",
     ext: ".pdf",
     crate: "plotato-export-pdf",
-    desc: "Press-ready vector PDF via krilla with embedded font subsets, exact pt layout, and ~68× faster 50k scatter export.",
+    desc: "Plotato uses krilla to write vector PDFs in typographic points and embed font subsets. For a scatter plot with 50,000 points, PDF export took 62.1 ms in Plotato and 4,204 ms in UltraPlot.",
   },
   {
     name: "typst / LaTeX math",
     ext: ".typ",
     crate: "plotato-export-typst",
-    desc: "Native Typst vector output with LaTeX math equation translation for academic papers and reproducible builds.",
+    desc: "Plotato writes vector graphics and converts LaTeX equations to Typst math.",
   },
   {
     name: "html / WASM",
     ext: ".html",
     crate: "plotato-wasm",
-    desc: "Zero-JavaScript interactive HTML/WASM bundles for docs, notebooks, and static reports.",
+    desc: "Save a self-contained HTML file for a notebook, documentation, or a report. An embedded script handles the interactive controls.",
   },
   {
     name: "json (FigureSpec)",
     ext: ".json",
     crate: "plotato-core",
-    desc: "Canonical typed scene-graph JSON for piping figures between Python, Rust, Julia, C, or custom web/D3 frontends.",
+    desc: "Pass a FigureSpec between Python, Rust, Julia, and C as JSON. Web apps can also use the JSON with D3.",
   },
   {
-    name: "gpui 0.3 viewer",
+    name: "GPUI 0.3 viewer",
     ext: "fig.show(window=True)",
     crate: "plotato-window",
-    desc: "Non-blocking native desktop window (Metal / Vulkan / DX12) with 120 FPS pan, zoom, and live cursor readouts.",
+    desc: "Open a desktop window with Metal, Vulkan, or DX12. The viewer shows cursor coordinates and targets 120 FPS during pan and zoom. Set block=False to keep your script running.",
   },
+];
+
+const totalSymbols =
+  apiRef.counts.python_total +
+  apiRef.counts.rust +
+  apiRef.counts.julia +
+  apiRef.counts.c_abi +
+  backendRows.length;
+
+const headings = [
+  { slug: "rosetta", text: "Code examples" },
+  { slug: "python", text: `Python Axes (${apiRef.counts.python_axes})` },
+  { slug: "python-figure", text: `Python Figure (${apiRef.counts.python_figure})` },
+  { slug: "python-top", text: `Python top-level (${apiRef.counts.python_top})` },
+  { slug: "rust", text: `Rust (${apiRef.counts.rust})` },
+  { slug: "julia", text: `Julia (${apiRef.counts.julia})` },
+  { slug: "c-abi", text: `C ABI (${apiRef.counts.c_abi})` },
+  { slug: "backends", text: `Backends (${backendRows.length})` },
+];
+
+const filters = [
+  { id: "all", label: `All (${totalSymbols})` },
+  { id: "python", label: `Python (${apiRef.counts.python_total})` },
+  { id: "rust", label: `Rust (${apiRef.counts.rust})` },
+  { id: "julia", label: `Julia (${apiRef.counts.julia})` },
+  { id: "c-abi", label: `C ABI (${apiRef.counts.c_abi})` },
+  { id: "backends", label: `Backends (${backendRows.length})` },
 ];
 ---
 
 <DocsLayout
   title="API reference"
-  description="Unified API reference for Plotato across Python (import plotato as plt), native Rust, Julia (Plotato.jl), the C99 ABI, and all native export backends."
-  section="Reference"
+  description={`Complete reference of all ${totalSymbols} public Plotato functions, methods, classes, and export backends across Python, Rust, Julia, and C.`}
   tone="ref"
   headings={headings}
   wide={true}
 >
   <div class="plt-api-toolbar plt-wide" data-api-toolbar>
     <div class="plt-api-search-row">
-      <svg class="plt-api-search-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-        <circle cx="11" cy="11" r="7" />
-        <path d="m20 20-3.5-3.5" />
-      </svg>
       <input
         type="search"
         class="plt-api-search"
-        placeholder="Filter symbols across Python, Rust, Julia, C ABI, and backends: subplots, graph, to_pdf, typst…"
-        aria-label="Filter API symbols"
+        placeholder="Search all 547 symbols: curved_quiver, graph, raincloud, add_beam, plotatorc, to_pdf..."
+        aria-label="Search API symbols, signatures, descriptions, and backends"
         data-api-search
       />
-      <span class="plt-api-count font-mono" data-api-count>All sections</span>
+      <span class="plt-api-count" role="status" data-api-count></span>
     </div>
 
-    <div class="plt-api-pills" role="tablist" aria-label="Filter API by interface">
-      <button type="button" role="tab" aria-selected="true" class="plt-pill is-active" data-api-lang="all">
-        All interfaces
-      </button>
-      <button type="button" role="tab" aria-selected="false" class="plt-pill" data-api-lang="python">
-        Python (plt)
-      </button>
-      <button type="button" role="tab" aria-selected="false" class="plt-pill" data-api-lang="rust">
-        Rust (crate)
-      </button>
-      <button type="button" role="tab" aria-selected="false" class="plt-pill" data-api-lang="julia">
-        Julia (Plotato.jl)
-      </button>
-      <button type="button" role="tab" aria-selected="false" class="plt-pill" data-api-lang="c-abi">
-        C ABI (plotato.h)
-      </button>
-      <button type="button" role="tab" aria-selected="false" class="plt-pill" data-api-lang="backends">
-        Backends &amp; export
-      </button>
+    <div class="plt-api-pills" role="group" aria-label="Filter by interface">
+      {
+        filters.map(({ id, label }) => (
+          <button type="button" class="plt-pill" aria-pressed={id === "all"} data-api-lang={id}>
+            {label}
+          </button>
+        ))
+      }
     </div>
+    <p data-api-empty hidden>
+      No entries match these filters.
+      <button type="button" class="plt-api-reset" data-api-reset>Clear filters</button>
+    </p>
   </div>
 
-  <!-- 1. Rosetta Stone -->
   <section class="plt-api-section plt-wide" data-api-block="rosetta">
-    <h2 id="rosetta">One scene graph, four languages</h2>
+    <h2 id="rosetta">Code examples</h2>
     <p class="plt-api-blurb">
-      Python, Rust, Julia, and C all build the same typed <code>FigureSpec</code> and call the same
-      deterministic layout solver and render backends. Switch tabs to compare the same figure across
-      each interface.
+      Every interface builds the same <code>FigureSpec</code> scene graph.
+      You can pass that specification between languages as JSON.
     </p>
 
     <div class="plt-rosetta" data-rosetta>
-      <div class="plt-rosetta-tabs" role="tablist" aria-label="Language examples">
+      <div class="plt-rosetta-tabs" role="tablist" aria-label="Example language">
         {
           rosettaTabs.map((tab, i) => (
             <button
               type="button"
               role="tab"
-              aria-selected={i === 0 ? "true" : "false"}
-              class:list={["plt-rosetta-tab", { "is-active": i === 0 }]}
+              id={`tab-${tab.id}`}
+              aria-controls={`example-${tab.id}`}
+              aria-selected={i === 0}
+              tabindex={i === 0 ? 0 : -1}
+              class="plt-rosetta-tab"
               data-rosetta-tab={tab.id}
             >
               {tab.label}
@@ -419,7 +282,14 @@ const backendRows = [
       </div>
       {
         rosettaTabs.map((tab, i) => (
-          <div class="plt-rosetta-panel" data-rosetta-panel={tab.id} hidden={i !== 0}>
+          <div
+            class="plt-rosetta-panel"
+            id={`example-${tab.id}`}
+            role="tabpanel"
+            aria-labelledby={`tab-${tab.id}`}
+            data-rosetta-panel={tab.id}
+            hidden={i !== 0}
+          >
             <Code code={tab.code} lang={tab.lang} theme="github-dark-dimmed" />
           </div>
         ))
@@ -427,549 +297,686 @@ const backendRows = [
     </div>
   </section>
 
-  <!-- 2. Python API -->
+  <!-- Python Axes -->
   <section class="plt-api-section plt-wide" data-api-block="python">
     <div class="plt-api-sec-head">
-      <h2 id="python">Python API (<code>import plotato as plt</code>)</h2>
-      <span class="plt-lang-tag is-py">pip install plotato</span>
+      <h2 id="python">Python Axes ({apiRef.counts.python_axes})</h2>
+      <code class="plt-api-command">pip install plotato</code>
     </div>
     <p class="plt-api-blurb">
-      Drop-in Matplotlib replacement with UltraPlot layout and formatting conveniences. Existing
-      UltraPlot scripts also work directly with <code>import plotato as uplt</code>. Browse live
-      rendered examples in the <a href={withBase("/plot-types")}>plot catalog</a>.
+      Every public method and property on <code>Axes</code>, generated directly from
+      <code>plotato.axes.Axes</code>. Use <code>import plotato as plt</code> (or
+      <code>import plotato as uplt</code> for UltraPlot scripts). See live examples in the
+      <a href={withBase("/plot-types")}>plot catalog</a>.
     </p>
 
-    <div class="plt-api-table">
-      {
-        pythonRows.map((row) => (
-          <div
-            class="plt-api-row"
-            data-api-row
-            data-lang="python"
-            data-search={`${row.symbol} ${row.signature} ${row.desc} ${row.group} python plt`.toLowerCase()}
-          >
-            <div class="plt-api-row-main">
-              <span class="plt-api-group">{row.group}</span>
-              <code class="plt-api-sym">{row.symbol}</code>
-              <code class="plt-api-sig">{row.signature}</code>
-            </div>
-            <p class="plt-api-desc">{row.desc}</p>
-          </div>
-        ))
-      }
-    </div>
+    {
+      axesGroups.map(({ title, items }) => (
+        <details
+          class="plt-api-group-box"
+          data-api-group
+          open={title !== "Formatting & axes state"}
+        >
+          <summary>
+            <span>{title}</span>
+            <span class="plt-api-group-count">{items.length}</span>
+          </summary>
+          <dl class="plt-api-list">
+            {items.map((item) => (
+              <div
+                class="plt-api-row"
+                data-api-row
+                data-lang="python"
+                data-search={`${item.symbol} ${item.name} ${item.signature} ${item.desc} ${item.group} python plt axes`.toLowerCase()}
+              >
+                <dt>
+                  <code class="plt-api-sym">{item.symbol}</code>
+                  <span class="plt-api-kind">{item.kind}</span>
+                </dt>
+                <dd>
+                  <code class="plt-api-sig">{item.signature}</code>
+                  {item.desc && <p>{item.desc}</p>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      ))
+    }
   </section>
 
-  <!-- 3. Rust API -->
+  <!-- Python Figure -->
+  <section class="plt-api-section plt-wide" data-api-block="python">
+    <div class="plt-api-sec-head">
+      <h2 id="python-figure">Python Figure ({apiRef.counts.python_figure})</h2>
+      <code class="plt-api-command">fig, axs = plt.subplots(...)</code>
+    </div>
+    <p class="plt-api-blurb">
+      Methods and properties on <code>plotato.figure.Figure</code> for layout, figure-level guides,
+      and multi-backend export.
+    </p>
+
+    {
+      figureGroups.map(({ title, items }) => (
+        <details class="plt-api-group-box" data-api-group open={title === "Export & viewer"}>
+          <summary>
+            <span>{title}</span>
+            <span class="plt-api-group-count">{items.length}</span>
+          </summary>
+          <dl class="plt-api-list">
+            {items.map((item) => (
+              <div
+                class="plt-api-row"
+                data-api-row
+                data-lang="python"
+                data-search={`${item.symbol} ${item.name} ${item.signature} ${item.desc} ${item.group} python plt figure`.toLowerCase()}
+              >
+                <dt>
+                  <code class="plt-api-sym">{item.symbol}</code>
+                  <span class="plt-api-kind">{item.kind}</span>
+                </dt>
+                <dd>
+                  <code class="plt-api-sig">{item.signature}</code>
+                  {item.desc && <p>{item.desc}</p>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      ))
+    }
+  </section>
+
+  <!-- Python Top-Level -->
+  <section class="plt-api-section plt-wide" data-api-block="python">
+    <div class="plt-api-sec-head">
+      <h2 id="python-top">Python top-level module ({apiRef.counts.python_top})</h2>
+      <code class="plt-api-command">import plotato as plt</code>
+    </div>
+    <p class="plt-api-blurb">
+      All symbols exported in <code>plotato.__all__</code>: figure constructors, <code>plotatorc</code>
+      configuration, backend controls, colormaps, scales, ticks, and animation helpers.
+    </p>
+
+    {
+      topGroups.map(({ title, items }) => (
+        <details
+          class="plt-api-group-box"
+          data-api-group
+          open={title === "Figure & layout" || title === "Config & rc" || title === "Backends & runtime"}
+        >
+          <summary>
+            <span>{title}</span>
+            <span class="plt-api-group-count">{items.length}</span>
+          </summary>
+          <dl class="plt-api-list">
+            {items.map((item) => (
+              <div
+                class="plt-api-row"
+                data-api-row
+                data-lang="python"
+                data-search={`${item.symbol} ${item.name} ${item.signature} ${item.desc} ${item.group} python plt plotatorc`.toLowerCase()}
+              >
+                <dt>
+                  <code class="plt-api-sym">{item.symbol}</code>
+                  <span class="plt-api-kind">{item.kind}</span>
+                </dt>
+                <dd>
+                  <code class="plt-api-sig">{item.signature}</code>
+                  {item.desc && <p>{item.desc}</p>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      ))
+    }
+  </section>
+
+  <!-- Rust -->
   <section class="plt-api-section plt-wide" data-api-block="rust">
     <div class="plt-api-sec-head">
-      <h2 id="rust">Rust API (<code>plotato</code> crate)</h2>
-      <span class="plt-lang-tag is-rs">cargo add plotato</span>
+      <h2 id="rust">Rust ({apiRef.counts.rust})</h2>
+      <code class="plt-api-command">cargo add plotato</code>
     </div>
     <p class="plt-api-blurb">
-      Zero-Python ergonomic facade in <code>crates/plotato</code> re-exporting <code>plotato-core</code>,
-      <code>plotato-style</code>, <code>plotato-layout</code>, and all five render/export backends.
+      Every public function and method in <code>crates/plotato/src/lib.rs</code>. The crate works
+      without Python and re-exports <code>plotato-core</code>, <code>plotato-style</code>,
+      <code>plotato-layout</code>, and all render/export crates.
     </p>
 
-    <div class="plt-api-table">
-      {
-        rustRows.map((row) => (
-          <div
-            class="plt-api-row"
-            data-api-row
-            data-lang="rust"
-            data-search={`${row.symbol} ${row.signature} ${row.desc} ${row.group} rust cargo`.toLowerCase()}
-          >
-            <div class="plt-api-row-main">
-              <span class="plt-api-group">{row.group}</span>
-              <code class="plt-api-sym">{row.symbol}</code>
-              <code class="plt-api-sig">{row.signature}</code>
-            </div>
-            <p class="plt-api-desc">{row.desc}</p>
-          </div>
-        ))
-      }
-    </div>
+    {
+      rustGroups.map(({ title, items }) => (
+        <details class="plt-api-group-box" data-api-group open>
+          <summary>
+            <span>{title}</span>
+            <span class="plt-api-group-count">{items.length}</span>
+          </summary>
+          <dl class="plt-api-list">
+            {items.map((item) => (
+              <div
+                class="plt-api-row"
+                data-api-row
+                data-lang="rust"
+                data-search={`${item.symbol} ${item.name} ${item.signature} ${item.desc} ${item.group} rust cargo crate`.toLowerCase()}
+              >
+                <dt>
+                  <code class="plt-api-sym">{item.symbol}</code>
+                  <span class="plt-api-kind">{item.kind}</span>
+                </dt>
+                <dd>
+                  <code class="plt-api-sig">{item.signature}</code>
+                  {item.desc && <p>{item.desc}</p>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      ))
+    }
   </section>
 
-  <!-- 4. Julia API -->
+  <!-- Julia -->
   <section class="plt-api-section plt-wide" data-api-block="julia">
     <div class="plt-api-sec-head">
-      <h2 id="julia">Julia API (<code>Plotato.jl</code>)</h2>
-      <span class="plt-lang-tag is-jl">Pkg.add("Plotato")</span>
+      <h2 id="julia">Julia ({apiRef.counts.julia})</h2>
+      <code class="plt-api-command">Pkg.add("Plotato")</code>
     </div>
     <p class="plt-api-blurb">
-      Idiomatic Julia mutating verbs (<code>plot!</code>, <code>scatter!</code>, <code>format!</code>)
-      calling <code>libplotato_ffi</code> directly over <code>Libdl</code> with zero Python dependency.
+      All exported types and functions in <code>julia/src/Plotato.jl</code>, calling
+      <code>libplotato_ffi</code> directly through <code>Libdl</code> without Python.
     </p>
 
-    <div class="plt-api-table">
-      {
-        juliaRows.map((row) => (
-          <div
-            class="plt-api-row"
-            data-api-row
-            data-lang="julia"
-            data-search={`${row.symbol} ${row.signature} ${row.desc} ${row.group} julia`.toLowerCase()}
-          >
-            <div class="plt-api-row-main">
-              <span class="plt-api-group">{row.group}</span>
-              <code class="plt-api-sym">{row.symbol}</code>
-              <code class="plt-api-sig">{row.signature}</code>
-            </div>
-            <p class="plt-api-desc">{row.desc}</p>
-          </div>
-        ))
-      }
-    </div>
+    {
+      juliaGroups.map(({ title, items }) => (
+        <details class="plt-api-group-box" data-api-group open>
+          <summary>
+            <span>{title}</span>
+            <span class="plt-api-group-count">{items.length}</span>
+          </summary>
+          <dl class="plt-api-list">
+            {items.map((item) => (
+              <div
+                class="plt-api-row"
+                data-api-row
+                data-lang="julia"
+                data-search={`${item.symbol} ${item.name} ${item.signature} ${item.desc} ${item.group} julia plotato.jl`.toLowerCase()}
+              >
+                <dt>
+                  <code class="plt-api-sym">{item.symbol}</code>
+                  <span class="plt-api-kind">{item.kind}</span>
+                </dt>
+                <dd>
+                  <code class="plt-api-sig">{item.signature}</code>
+                  {item.desc && <p>{item.desc}</p>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      ))
+    }
   </section>
 
-  <!-- 5. C ABI -->
+  <!-- C ABI -->
   <section class="plt-api-section plt-wide" data-api-block="c-abi">
     <div class="plt-api-sec-head">
-      <h2 id="c-abi">C ABI (<code>include/plotato.h</code>)</h2>
-      <span class="plt-lang-tag is-c">-lplotato_ffi</span>
+      <h2 id="c-abi">C ABI ({apiRef.counts.c_abi})</h2>
+      <code class="plt-api-command">-lplotato_ffi</code>
     </div>
     <p class="plt-api-blurb">
-      Stable C99 header in <code>include/plotato.h</code> linking against <code>libplotato_ffi</code>
-      for embedding Plotato in C, C++, R, Go, Swift, or Zig.
+      All C99 functions declared in <code>include/plotato.h</code> for C, C++, R, Go, Swift, or Zig.
     </p>
 
-    <div class="plt-api-table">
-      {
-        cAbiRows.map((row) => (
-          <div
-            class="plt-api-row"
-            data-api-row
-            data-lang="c-abi"
-            data-search={`${row.symbol} ${row.signature} ${row.desc} ${row.group} c ffi abi`.toLowerCase()}
-          >
-            <div class="plt-api-row-main">
-              <span class="plt-api-group">{row.group}</span>
-              <code class="plt-api-sym">{row.symbol}</code>
-              <code class="plt-api-sig">{row.signature}</code>
-            </div>
-            <p class="plt-api-desc">{row.desc}</p>
-          </div>
-        ))
-      }
-    </div>
+    {
+      cAbiGroups.map(({ title, items }) => (
+        <details class="plt-api-group-box" data-api-group open>
+          <summary>
+            <span>{title}</span>
+            <span class="plt-api-group-count">{items.length}</span>
+          </summary>
+          <dl class="plt-api-list">
+            {items.map((item) => (
+              <div
+                class="plt-api-row"
+                data-api-row
+                data-lang="c-abi"
+                data-search={`${item.symbol} ${item.name} ${item.signature} ${item.desc} ${item.group} c c99 abi ffi plotato.h`.toLowerCase()}
+              >
+                <dt>
+                  <code class="plt-api-sym">{item.symbol}</code>
+                  <span class="plt-api-kind">{item.kind}</span>
+                </dt>
+                <dd>
+                  <code class="plt-api-sig">{item.signature}</code>
+                  {item.desc && <p>{item.desc}</p>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      ))
+    }
   </section>
 
-  <!-- 6. Backends & Export Targets -->
+  <!-- Backends -->
   <section class="plt-api-section plt-wide" data-api-block="backends">
-    <div class="plt-api-sec-head">
-      <h2 id="backends">Backends, LaTeX, Typst, HTML &amp; GPUI</h2>
-      <span class="plt-lang-tag is-be">8 native targets</span>
-    </div>
+    <h2 id="backends">Export backends and viewer ({backendRows.length})</h2>
     <p class="plt-api-blurb">
-      Every frontend shares the same rendering and export pipeline. Export one figure to GPU PNG,
-      vector SVG, krilla PDF, Typst with LaTeX math, zero-JS HTML/WASM, or JSON scene graphs for
-      D3 and web apps without rebuilding data.
+      You can export the same figure in several formats without rebuilding the data.
+      The <a href={withBase("/benchmarks")}>benchmarks</a> compare export times.
     </p>
 
-    <div class="plt-be-grid">
+    <dl class="plt-api-list">
       {
-        backendRows.map((be) => (
+        backendRows.map(({ name, ext, crate, desc }) => (
           <div
-            class="plt-be-card"
+            class="plt-be-row"
             data-api-row
             data-lang="backends"
-            data-search={`${be.name} ${be.ext} ${be.crate} ${be.desc} backend latex typst html d3 wasm pdf svg gpu`.toLowerCase()}
+            data-search={`${name} ${ext} ${crate} ${desc} backends export`.toLowerCase()}
           >
-            <div class="plt-be-head">
-              <strong>{be.name}</strong>
-              <code class="plt-be-ext">{be.ext}</code>
-            </div>
-            <p>{be.desc}</p>
-            <span class="plt-be-crate font-mono">{be.crate}</span>
+            <dt>
+              <strong>{name}</strong>
+              <code>{ext}</code>
+            </dt>
+            <dd>
+              <p>{desc}</p>
+              <code>{crate}</code>
+            </dd>
           </div>
         ))
       }
-    </div>
+    </dl>
   </section>
 </DocsLayout>
 
 <script is:inline>
   (() => {
-    const rosetta = document.querySelector("[data-rosetta]");
-    if (rosetta) {
-      const tabs = Array.from(rosetta.querySelectorAll("[data-rosetta-tab]"));
-      const panels = Array.from(rosetta.querySelectorAll("[data-rosetta-panel]"));
-      tabs.forEach((tab) => {
-        tab.addEventListener("click", () => {
-          const target = tab.dataset.rosettaTab;
-          tabs.forEach((t) => {
-            const on = t === tab;
-            t.classList.toggle("is-active", on);
-            t.setAttribute("aria-selected", on ? "true" : "false");
-          });
-          panels.forEach((p) => {
-            p.hidden = p.dataset.rosettaPanel !== target;
-          });
-        });
-      });
-    }
+    const tabs = Array.from(document.querySelectorAll("[data-rosetta-tab]"));
+    const panels = document.querySelectorAll("[data-rosetta-panel]");
 
-    const toolbar = document.querySelector("[data-api-toolbar]");
-    if (!toolbar) return;
-    const input = toolbar.querySelector("[data-api-search]");
-    const countEl = toolbar.querySelector("[data-api-count]");
-    const pills = Array.from(toolbar.querySelectorAll("[data-api-lang]"));
-    const rows = Array.from(document.querySelectorAll("[data-api-row]"));
-    const blocks = Array.from(document.querySelectorAll("[data-api-block]"));
-    let activeLang = "all";
-
-    function update() {
-      const q = (input?.value || "").trim().toLowerCase();
-      let shown = 0;
-      for (const row of rows) {
-        const okLang = activeLang === "all" || row.dataset.lang === activeLang;
-        const okQ = !q || (row.dataset.search || "").includes(q);
-        const show = okLang && okQ;
-        row.hidden = !show;
-        if (show) shown++;
+    function selectTab(tab) {
+      for (const other of tabs) {
+        const selected = other === tab;
+        other.setAttribute("aria-selected", String(selected));
+        other.tabIndex = selected ? 0 : -1;
       }
-      for (const block of blocks) {
-        const id = block.dataset.apiBlock;
-        if (id === "rosetta") {
-          block.hidden = Boolean(q);
-          continue;
-        }
-        const okLang = activeLang === "all" || id === activeLang;
-        const hasVisible = block.querySelector("[data-api-row]:not([hidden])") !== null;
-        block.hidden = !(okLang && hasVisible);
-      }
-      if (countEl) {
-        countEl.textContent =
-          activeLang === "all" && !q
-            ? `${rows.length} entries`
-            : `${shown} ${shown === 1 ? "match" : "matches"}`;
+      for (const panel of panels) {
+        panel.hidden = panel.dataset.rosettaPanel !== tab.dataset.rosettaTab;
       }
     }
 
-    pills.forEach((pill) => {
-      pill.addEventListener("click", () => {
-        activeLang = pill.dataset.apiLang || "all";
-        pills.forEach((p) => {
-          const on = p === pill;
-          p.classList.toggle("is-active", on);
-          p.setAttribute("aria-selected", on ? "true" : "false");
-        });
-        // Sync rosetta tab when clicking a language pill
-        if (rosetta && ["python", "rust", "julia"].includes(activeLang)) {
-          const matchTab = rosetta.querySelector(`[data-rosetta-tab="${activeLang}"]`);
-          matchTab?.click();
-        } else if (rosetta && activeLang === "c-abi") {
-          rosetta.querySelector('[data-rosetta-tab="c"]')?.click();
-        }
-        update();
+    tabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => selectTab(tab));
+      tab.addEventListener("keydown", (event) => {
+        const next = {
+          ArrowLeft: (index + tabs.length - 1) % tabs.length,
+          ArrowRight: (index + 1) % tabs.length,
+          Home: 0,
+          End: tabs.length - 1,
+        }[event.key];
+        if (next === undefined) return;
+        event.preventDefault();
+        selectTab(tabs[next]);
+        tabs[next].focus();
       });
     });
 
-    input?.addEventListener("input", update);
+    const toolbar = document.querySelector("[data-api-toolbar]");
+    const input = toolbar.querySelector("[data-api-search]");
+    const count = toolbar.querySelector("[data-api-count]");
+    const empty = toolbar.querySelector("[data-api-empty]");
+    const pills = toolbar.querySelectorAll("[data-api-lang]");
+    const rows = document.querySelectorAll("[data-api-row]");
+    const groups = document.querySelectorAll("[data-api-group]");
+    const blocks = document.querySelectorAll("[data-api-block]");
+    let activeLang = "all";
+
+    function update() {
+      const query = input.value.trim().toLowerCase();
+      let shown = 0;
+      for (const row of rows) {
+        const matches = activeLang === "all" || row.dataset.lang === activeLang;
+        row.hidden = !matches || !row.dataset.search.includes(query);
+        if (!row.hidden) shown++;
+      }
+      for (const group of groups) {
+        const hasVisible = Boolean(group.querySelector("[data-api-row]:not([hidden])"));
+        group.hidden = !hasVisible;
+        if (query && hasVisible) group.open = true;
+      }
+      for (const block of blocks) {
+        block.hidden = block.dataset.apiBlock === "rosetta"
+          ? Boolean(query) || activeLang === "backends"
+          : !block.querySelector("[data-api-row]:not([hidden])");
+      }
+      empty.hidden = shown !== 0;
+      count.textContent = activeLang === "all" && !query
+        ? `${shown} symbols`
+        : `${shown} ${shown === 1 ? "match" : "matches"}`;
+    }
+
+    function filterBy(lang) {
+      activeLang = lang;
+      for (const pill of pills) {
+        pill.setAttribute("aria-pressed", String(pill.dataset.apiLang === lang));
+      }
+      const example = lang === "c-abi" ? "c" : lang;
+      const tab = tabs.find((item) => item.dataset.rosettaTab === example);
+      if (tab) selectTab(tab);
+      update();
+    }
+
+    for (const pill of pills) {
+      pill.addEventListener("click", () => filterBy(pill.dataset.apiLang));
+    }
+    input.addEventListener("input", update);
+    toolbar.querySelector("[data-api-reset]").addEventListener("click", () => {
+      input.value = "";
+      filterBy("all");
+      input.focus();
+    });
+
+    for (const link of document.querySelectorAll('a[href*="#"]')) {
+      if (link.pathname !== location.pathname || !link.hash) continue;
+      const block = document.getElementById(link.hash.slice(1))?.closest("[data-api-block]");
+      if (!block) continue;
+      link.addEventListener("click", () => {
+        if (!block.hidden) return;
+        input.value = "";
+        filterBy("all");
+      });
+    }
     update();
   })();
 </script>
 
 <style>
   .plt-api-toolbar {
-    display: flex;
-    flex-direction: column;
-    gap: 0.9rem;
-    margin: 0 0 2.2rem;
+    margin-bottom: 2rem;
   }
 
   .plt-api-search-row {
-    position: relative;
     display: flex;
     align-items: center;
-  }
-
-  .plt-api-search-ico {
-    position: absolute;
-    left: 0.95rem;
-    color: var(--ink-subtle);
-    pointer-events: none;
+    gap: 1rem;
+    margin-bottom: 0.8rem;
   }
 
   .plt-api-search {
-    width: 100%;
-    padding: 0.68rem 6.8rem 0.68rem 2.5rem;
-    border-radius: var(--radius-pill);
+    flex: 1;
+    min-width: 0;
+    padding: 0.55rem 0.8rem;
     border: 1px solid var(--border-strong);
-    background: var(--bg-elevated);
+    border-radius: 4px;
+    background: var(--bg-code);
     color: var(--ink);
-    font-size: 0.92rem;
   }
 
-  .plt-api-search:focus {
-    outline: none;
-    border-color: var(--sec-ref);
+  .plt-api-search::placeholder,
+  .plt-api-count {
+    color: var(--ink-muted);
+  }
+
+  .plt-api-search:focus-visible {
+    outline-color: var(--page-accent);
   }
 
   .plt-api-count {
-    position: absolute;
-    right: 1rem;
-    font-size: 0.76rem;
-    color: var(--ink-subtle);
-    pointer-events: none;
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    min-width: 6.2rem;
+    text-align: right;
   }
 
-  .plt-api-pills {
+  .plt-api-pills,
+  .plt-rosetta-tabs {
     display: flex;
     flex-wrap: wrap;
     gap: 0.45rem;
   }
 
-  .plt-pill {
-    padding: 0.36rem 0.85rem;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--border);
-    background: var(--bg-elevated);
+  .plt-pill,
+  .plt-rosetta-tab {
+    background: transparent;
     color: var(--ink-muted);
-    font-size: 0.82rem;
+    font-size: var(--text-sm);
     font-weight: 500;
     cursor: pointer;
-    transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+  }
+
+  .plt-pill {
+    padding: 0.3rem 0.85rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-pill);
   }
 
   .plt-pill:hover {
     color: var(--ink);
-    border-color: var(--border-strong);
+    border-color: var(--ink-muted);
   }
 
-  .plt-pill.is-active {
-    background: var(--sec-ref-soft);
-    border-color: var(--sec-ref-border);
-    color: var(--sec-ref);
+  .plt-pill[aria-pressed="true"] {
+    background: var(--page-accent-soft);
+    border-color: var(--page-accent);
+    color: var(--page-accent);
+  }
+
+  .plt-api-toolbar [data-api-empty] {
+    margin: 1.5rem 0 0;
+  }
+
+  .plt-api-reset {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: var(--page-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+    cursor: pointer;
   }
 
   .plt-api-section {
     margin-bottom: 2.75rem;
   }
 
-  .plt-api-section[hidden],
-  .plt-api-row[hidden],
-  .plt-be-card[hidden] {
-    display: none;
-  }
-
   .plt-api-sec-head {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
-    gap: 1rem;
     flex-wrap: wrap;
+    gap: 0.4rem 1rem;
+    margin-bottom: 0.65rem;
   }
 
-  .plt-lang-tag {
-    font-family: var(--font-mono);
-    font-size: 0.76rem;
-    padding: 0.2rem 0.65rem;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--border-strong);
-    background: var(--bg-elevated);
-    color: var(--ink-muted);
+  .plt-api-sec-head h2:first-child {
+    margin-bottom: 0;
   }
 
-  .plt-lang-tag.is-py {
-    color: #ebb04d;
-    border-color: rgba(235, 176, 77, 0.34);
-  }
-
-  .plt-lang-tag.is-rs {
-    color: #d95840;
-    border-color: rgba(217, 88, 64, 0.34);
-  }
-
-  .plt-lang-tag.is-jl {
-    color: #9ec165;
-    border-color: rgba(158, 193, 101, 0.34);
-  }
-
-  .plt-lang-tag.is-c,
-  .plt-lang-tag.is-be {
-    color: #28b7b4;
-    border-color: rgba(40, 183, 180, 0.34);
+  .plt-api-command {
+    color: var(--ink-secondary);
+    font-size: 0.88rem;
   }
 
   .plt-api-blurb {
-    margin: -0.25rem 0 1.25rem !important;
+    max-width: var(--measure);
     color: var(--ink-muted);
-    font-size: 0.95rem;
+    font-size: 0.96rem;
   }
 
-  /* Rosetta switcher */
   .plt-rosetta {
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--bg-elevated);
-    overflow: hidden;
+    position: relative;
   }
 
   .plt-rosetta-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    padding: 0.6rem 0.85rem;
-    border-bottom: 1px solid var(--border);
-    background: var(--bg-subtle);
+    gap: 1.5rem;
+    padding-right: 4rem;
+    border-bottom: 1px solid var(--border-strong);
   }
 
   .plt-rosetta-tab {
-    padding: 0.34rem 0.8rem;
-    border-radius: var(--radius-pill);
-    border: 1px solid transparent;
-    background: transparent;
-    color: var(--ink-muted);
-    font-size: 0.8rem;
-    font-weight: 500;
-    cursor: pointer;
-    transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+    padding: 0.4rem 0.1rem;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
   }
 
   .plt-rosetta-tab:hover {
     color: var(--ink);
   }
 
-  .plt-rosetta-tab.is-active {
-    background: var(--bg-elevated);
-    border-color: var(--border-strong);
-    color: var(--accent);
+  .plt-rosetta-tab[aria-selected="true"] {
+    color: var(--page-accent);
+    border-color: currentColor;
   }
 
-  .plt-rosetta-panel :global(pre) {
-    margin: 0 !important;
-    border: 0 !important;
-    border-radius: 0 !important;
+  .plt-rosetta-panel :global(pre.astro-code) {
+    position: static;
+    margin: 0;
+    padding-top: 1.05rem;
+    border-radius: 0;
   }
 
-  /* API rows */
-  .plt-api-table {
+  .plt-rosetta-panel :global(.plt-code-copy) {
+    top: 0;
+    right: 0;
+    padding: 0.4rem 0.1rem;
+    opacity: 1;
+    background: transparent;
+    border: 0;
+    font-size: var(--text-sm);
+  }
+
+  .plt-api-group-box {
+    margin: 0 0 1.1rem;
+    border-top: 1px solid var(--border-strong);
+  }
+
+  .plt-api-group-box > summary {
     display: flex;
-    flex-direction: column;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    overflow: hidden;
-    background: var(--bg-elevated);
-  }
-
-  .plt-api-row {
-    padding: 0.95rem 1.15rem;
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    flex-direction: column;
-    gap: 0.38rem;
-  }
-
-  .plt-api-row:last-child {
-    border-bottom: 0;
-  }
-
-  .plt-api-row-main {
-    display: flex;
-    flex-wrap: wrap;
     align-items: baseline;
-    gap: 0.45rem 0.75rem;
+    justify-content: space-between;
+    padding: 0.72rem 0;
+    font-family: var(--font-serif);
+    font-size: 1.12rem;
+    font-weight: 500;
+    color: var(--ink);
+    cursor: pointer;
+    list-style: none;
   }
 
-  .plt-api-group {
+  .plt-api-group-box > summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .plt-api-group-box > summary::before {
+    content: "+ ";
     font-family: var(--font-mono);
-    font-size: 0.69rem;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--ink-subtle);
-    padding: 0.12rem 0.48rem;
-    border-radius: 4px;
-    background: var(--bg-subtle);
-    flex-shrink: 0;
+    font-size: 0.85rem;
+    color: var(--ink-muted);
+    margin-right: 0.45rem;
+  }
+
+  .plt-api-group-box[open] > summary::before {
+    content: "- ";
+  }
+
+  .plt-api-group-box > summary > span:first-child {
+    margin-right: auto;
+  }
+
+  .plt-api-group-count {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--ink-muted);
+  }
+
+  .plt-api-list,
+  .plt-api-list dd {
+    margin: 0;
+  }
+
+  .plt-api-list > div {
+    border-top: 1px solid var(--border);
+    padding-block: 0.72rem;
+  }
+
+  .plt-api-row dt {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.15rem 1rem;
   }
 
   .plt-api-sym {
-    font-family: var(--font-mono);
-    font-size: 0.88rem !important;
+    font-size: 0.92rem;
     font-weight: 600;
-    color: var(--ink) !important;
-    background: transparent !important;
-    padding: 0 !important;
   }
 
-  .plt-api-sig {
+  .plt-api-kind {
+    color: var(--ink-muted);
     font-family: var(--font-mono);
-    font-size: 0.75rem !important;
-    color: var(--ink-muted) !important;
-    background: var(--bg) !important;
-    border: 1px solid var(--border-subtle);
-    padding: 0.14rem 0.45rem !important;
-    border-radius: 5px !important;
+    font-size: 0.76rem;
+  }
+
+  .plt-api-sig,
+  .plt-be-row code {
+    display: block;
+    margin-top: 0.24rem;
+    color: var(--ink-muted);
+    font-size: 0.8rem;
+    line-height: 1.5;
     overflow-x: auto;
-    max-width: 100%;
   }
 
-  .plt-api-desc {
-    margin: 0 !important;
-    font-size: 0.88rem;
-    color: var(--ink-muted);
+  .plt-api-list p {
+    margin: 0.35rem 0 0;
+    font-size: 0.9rem;
     line-height: 1.5;
   }
 
-  /* Backends grid */
-  .plt-be-grid {
+  .plt-be-row:not([hidden]) {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
+    grid-template-columns: minmax(12rem, 27%) minmax(0, 1fr);
+    gap: 1.5rem;
+    align-items: baseline;
   }
 
-  .plt-be-card {
-    padding: 1rem 1.15rem;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border);
-    background: var(--bg-elevated);
-    display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
+  .plt-be-row p {
+    margin: 0;
   }
 
-  .plt-be-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-  }
+  @media (max-width: 640px) {
+    .plt-api-pills {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
 
-  .plt-be-head strong {
-    font-size: 0.96rem;
-    color: var(--ink);
-  }
+    .plt-pill {
+      padding: 0.45rem 0.2rem;
+    }
 
-  .plt-be-ext {
-    font-family: var(--font-mono);
-    font-size: 0.74rem !important;
-    color: var(--accent) !important;
-    background: var(--bg) !important;
-    border: 1px solid var(--border-subtle);
-    padding: 0.12rem 0.48rem !important;
-    border-radius: var(--radius-pill) !important;
-  }
+    .plt-rosetta-tabs {
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
 
-  .plt-be-card p {
-    margin: 0 !important;
-    font-size: 0.86rem;
-    color: var(--ink-muted);
-    line-height: 1.5;
-  }
+    .plt-api-row dt {
+      flex-direction: column-reverse;
+    }
 
-  .plt-be-crate {
-    margin-top: auto;
-    padding-top: 0.25rem;
-    font-size: 0.74rem;
-    color: var(--ink-subtle);
-  }
+    .plt-be-row:not([hidden]) {
+      display: block;
+    }
 
-  @media (max-width: 720px) {
-    .plt-be-grid {
-      grid-template-columns: 1fr;
+    .plt-be-row dt {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 0 0.75rem;
+      margin-bottom: 0.4rem;
     }
   }
 </style>

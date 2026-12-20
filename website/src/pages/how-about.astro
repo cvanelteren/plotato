@@ -4,11 +4,11 @@ import { Code } from "astro:components";
 import { withBase } from "../lib/url";
 
 const headings = [
-  { slug: "seaborn", text: "How about Seaborn?" },
-  { slug: "cartopy", text: "How about Cartopy?" },
-  { slug: "astropy", text: "How about Astropy & WCS?" },
-  { slug: "matplotlib-ultraplot", text: "How about Matplotlib & UltraPlot?" },
-  { slug: "latex-typst-web", text: "How about LaTeX, Typst & Web?" },
+  { slug: "seaborn", text: "Seaborn" },
+  { slug: "cartopy", text: "Cartopy" },
+  { slug: "astropy", text: "Astropy & WCS" },
+  { slug: "matplotlib-ultraplot", text: "Matplotlib & UltraPlot" },
+  { slug: "latex-typst-web", text: "LaTeX, Typst & Web" },
 ];
 
 const seabornNativeCode = `import numpy as np
@@ -34,17 +34,22 @@ import plotato as plt
 df = sns.load_dataset("penguins").dropna()
 
 fig, axs = plt.subplots(ncols=2, refwidth=2.6, share=False)
-sns.scatterplot(data=df, x="bill_length_mm", y="flipper_length_mm", hue="species", ax=axs[0])
-sns.violinplot(data=df, x="species", y="body_mass_g", ax=axs[1])
+sns.scatterplot(
+    data=df, x="bill_length_mm", y="flipper_length_mm",
+    hue="species", ax=axs[0],
+)
+sns.violinplot(
+    data=df, x="species", y="body_mass_g",
+    color="#e87d4b", fill=False, inner="quart", ax=axs[1],
+)
 
-axs[0].format(title="Seaborn scatter on Plotato")
-axs[1].format(title="Seaborn violin on Plotato")
+axs[0].format(title="Bill and flipper length")
+axs[1].format(title="Body mass by species")
 fig.save("seaborn_compat.svg")`;
 
 const cartopyCode = `import numpy as np
 import plotato as plt
 
-# No Cartopy, GEOS, or PROJ install required — pure Rust plotato-geo
 lon = np.linspace(-180, 180, 120)
 lat = np.linspace(-90, 90, 60)
 LON, LAT = np.meshgrid(lon, lat)
@@ -57,9 +62,13 @@ fig, axs = plt.subplots(
     refwidth=3.2,
 )
 axs[0].contourf(lon, lat, Z, levels=11, cmap="IceFire")
-axs[0].format(coast=True, borders=True, lonlines=60, latlines=30, title="Robinson (24.7 ms)")
+axs[0].format(
+    coast=True, borders=True, lonlines=60, latlines=30, title="Robinson",
+)
 
-axs[1].format(coast=True, land=True, ocean=True, grid=True, title="Orthographic globe")
+axs[1].format(
+    coast=True, land=True, ocean=True, grid=True, title="Orthographic globe",
+)
 fig.save("maps.png")`;
 
 const astropyCode = `import numpy as np
@@ -76,27 +85,22 @@ wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
 yy, xx = np.mgrid[:256, :256]
 sky = np.exp(-((xx - 128) ** 2 + (yy - 128) ** 2) / (2 * 26.0 ** 2))
 
-# Pass astropy.wcs.WCS directly — Rust evaluates FITS WCS + SIP to < 1e-6 deg
 fig, ax = plt.subplots(projection=wcs, refwidth=3.8)
 ax.imshow(sky, origin="lower", cmap="Magma")
 ax.add_beam(major=12 * u.arcmin, minor=8 * u.arcmin, pa=35.0)
 ax.add_scalebar(length=30 * u.arcmin, label="30'")
 ax.get_coords_overlay("galactic")
-ax.format(title="Native Rust TAN WCS + Galactic overlay")
+ax.format(title="TAN projection with Galactic coordinates")
 fig.save("sky_wcs.pdf")`;
 
-const mplDropinCode = `# 1. Direct drop-in for scripts:
-import plotato as plt          # Matplotlib replacement + UltraPlot conveniences
-# import plotato as uplt       # Direct drop-in for existing UltraPlot scripts
-
-# 2. Or convert an existing Matplotlib figure into Plotato's fast exporters:
+const mplDropinCode = `import plotato as plt
 import matplotlib.pyplot as mpl_plt
 
 mfig, max_ = mpl_plt.subplots()
 max_.plot([0, 1, 2, 3], [0.2, 1.4, 0.9, 2.1])
 
 pfig = plt.from_matplotlib(mfig)
-pfig.save("converted.pdf")     # exports through krilla PDF / wgpu / SVG / Typst`;
+pfig.save("converted.pdf")`;
 
 const typstWebCode = `import plotato as plt
 
@@ -105,167 +109,114 @@ ax.plot([0, 1, 2, 3], [0, 1, 0.4, 1.8], label=r"$\\sin(\\omega t) e^{-\\gamma t}
 ax.format(xlabel=r"Time $t$ (s)", ylabel=r"Amplitude $A(t)$")
 ax.legend(loc="ur")
 
-fig.save("paper_figure.typ")   # Native Typst vector file with LaTeX math
-fig.save("paper_figure.pdf")   # Press-ready krilla PDF
-fig.save("report.html")        # Standalone interactive HTML/WASM (zero JS)
-spec_json = fig.to_json()      # Canonical FigureSpec JSON for D3 or custom web apps`;
+fig.save("paper_figure.typ")
+fig.save("paper_figure.pdf")
+fig.save("report.html")
+spec_json = fig.to_json()`;
 ---
 
 <DocsLayout
   title="How about X?"
-  description="Short practical tutorials showing how Plotato works with Seaborn, Cartopy, Astropy WCS, Matplotlib, UltraPlot, LaTeX, Typst, and web pipelines."
+  description="Plotato reads figures from Matplotlib and sky coordinates from Astropy. Seaborn can draw on Plotato axes."
   section="Guide"
   tone="guide"
   headings={headings}
-  wide={true}
 >
+  <h2 id="seaborn">Seaborn</h2>
   <p>
-    Switching plotting engines usually breaks when you hit statistics, maps, or astronomy
-    coordinates. Here are short, runnable answers for the tools people ask about most.
+    If you use Seaborn with a pandas DataFrame, pass each Plotato panel to Seaborn with
+    <code>ax</code>. Here the scatter plot compares bill and flipper lengths.
+    The lines inside each violin mark the quartiles of body mass for one species.
   </p>
 
-  <nav class="plt-x-jump plt-wide" aria-label="Jump to integration">
-    <a href="#seaborn">Seaborn</a>
-    <a href="#cartopy">Cartopy</a>
-    <a href="#astropy">Astropy &amp; WCS</a>
-    <a href="#matplotlib-ultraplot">Matplotlib &amp; UltraPlot</a>
-    <a href="#latex-typst-web">LaTeX, Typst &amp; Web</a>
-  </nav>
+  <Code code={seabornAxCode} lang="python" theme="github-dark-dimmed" />
 
-  <!-- 1. Seaborn -->
-  <section class="plt-x-sec plt-wide">
-    <div class="plt-x-head">
-      <h2 id="seaborn">How about Seaborn?</h2>
-      <span class="plt-x-verdict">Native Rust stats + <code>ax=</code> compatibility</span>
-    </div>
-    <p>
-      You have two choices. For maximum speed, Plotato implements statistical plots natively in Rust
-      with deterministic KDE, quartile geometry, and swarm jitter — including
-      <code>raincloud()</code>, <code>ridgeline()</code>, <code>violinplot()</code>,
-      <code>boxplot()</code>, <code>beeswarm()</code>, <code>heatmap()</code>, <code>kde()</code>,
-      and <code>ecdf()</code>.
-    </p>
-    <Code code={seabornNativeCode} lang="python" theme="github-dark-dimmed" />
+  <p>
+    To compare groups directly in Plotato, pass the same samples to <code>raincloud()</code>,
+    <code>ridgeline()</code> and <code>beeswarm()</code>.
+  </p>
 
-    <p>
-      If your script already calls Seaborn directly on a Pandas DataFrame, pass Plotato's axes to
-      Seaborn's <code>ax=</code> parameter. Plotato's compatibility layer captures the artists into
-      the Rust scene graph and exports them through any backend.
-    </p>
-    <Code code={seabornAxCode} lang="python" theme="github-dark-dimmed" />
-  </section>
+  <Code code={seabornNativeCode} lang="python" theme="github-dark-dimmed" />
 
-  <!-- 2. Cartopy -->
-  <section class="plt-x-sec plt-wide">
-    <div class="plt-x-head">
-      <h2 id="cartopy">How about Cartopy?</h2>
-      <span class="plt-x-verdict">Replaced by pure-Rust <code>plotato-geo</code> (30–50× faster)</span>
-    </div>
-    <p>
-      Plotato does not need Cartopy, GEOS, PROJ, or Shapely. The <code>plotato-geo</code> crate
-      bundles Natural Earth coastlines, land, oceans, borders, lakes, and rivers alongside 42
-      projections (<code>robin</code>, <code>ortho</code>, <code>moll</code>, <code>eqearth</code>,
-      <code>merc</code>, <code>pcarree</code>, polar stereographic, and more). A global Robinson
-      contour map renders in <strong>24.7 ms</strong> vs 1,225 ms in Matplotlib + Cartopy.
-    </p>
-    <Code code={cartopyCode} lang="python" theme="github-dark-dimmed" />
-    <div class="plt-callout plt-callout-tip">
-      <p class="plt-callout-title">Antimeridian &amp; globe clipping handled in Rust</p>
-      <p>
-        Polygon rings crossing ±180° longitude or the horizon of an orthographic globe are split and
-        clipped natively inside <code>plotato-geo</code> before rendering to wgpu, SVG, PDF, or Typst.
-      </p>
-    </div>
-  </section>
+  <p>
+    For a given sample, the density estimates, quartiles and point offsets stay the same
+    across runs. Other methods include <code>violinplot()</code>, <code>boxplot()</code>,
+    <code>heatmap()</code>, <code>kde()</code> and <code>ecdf()</code>.
+  </p>
 
-  <!-- 3. Astropy -->
-  <section class="plt-x-sec plt-wide">
-    <div class="plt-x-head">
-      <h2 id="astropy">How about Astropy &amp; WCS?</h2>
-      <span class="plt-x-verdict">Native Rust FITS WCS + SIP (&lt; 10⁻⁶ deg vs wcslib)</span>
-    </div>
-    <p>
-      Pass an <code>astropy.wcs.WCS</code> object straight to <code>plt.subplots(projection=wcs)</code>.
-      Plotato reads the FITS WCS and SIP polynomial distortion headers, runs the sky projection and
-      sexagesimal RA/Dec graticules in Rust, and supports 3D/4D spectral cubes
-      (<code>slices=("x", "y", k)</code>), frame overlays (<code>galactic</code>, <code>fk5</code>,
-      <code>icrs</code>, <code>ecliptic</code>), synthesized radio beams (<code>add_beam</code>),
-      and angular scalebars (<code>add_scalebar</code>) accepting <code>astropy.units.Quantity</code>.
-    </p>
-    <Code code={astropyCode} lang="python" theme="github-dark-dimmed" />
-  </section>
+  <h2 id="cartopy">Cartopy</h2>
+  <p>
+    Plotato draws maps without Cartopy, GEOS, PROJ or Shapely. Set <code>proj</code> to
+    <code>"robin"</code> for a Robinson map or <code>"ortho"</code> for an orthographic globe.
+    Use <code>proj_kw</code> to center the globe at a given longitude and latitude.
+  </p>
 
-  <!-- 4. Matplotlib & UltraPlot -->
-  <section class="plt-x-sec plt-wide">
-    <div class="plt-x-head">
-      <h2 id="matplotlib-ultraplot">How about Matplotlib &amp; UltraPlot?</h2>
-      <span class="plt-x-verdict">1-line swap + <code>from_matplotlib()</code></span>
-    </div>
-    <p>
-      Use <code>import plotato as plt</code> for Matplotlib-style scripts with UltraPlot's
-      <code>refwidth</code> sizing, <code>ax.format()</code>, and automatic outer colorbars.
-      Existing UltraPlot scripts switch with <code>import plotato as uplt</code> (all 199/199
-      official UltraPlot visual tests pass). If a third-party library only returns a Matplotlib
-      <code>Figure</code>, pass it to <code>plt.from_matplotlib(fig)</code>.
-    </p>
-    <Code code={mplDropinCode} lang="python" theme="github-dark-dimmed" />
-  </section>
+  <Code code={cartopyCode} lang="python" theme="github-dark-dimmed" />
 
-  <!-- 5. LaTeX, Typst & Web -->
-  <section class="plt-x-sec plt-wide">
-    <div class="plt-x-head">
-      <h2 id="latex-typst-web">How about LaTeX, Typst &amp; Web (HTML / D3)?</h2>
-      <span class="plt-x-verdict">Built-in exporters, zero rebuild</span>
-    </div>
-    <p>
-      Write LaTeX math strings (<code>r"$\sin(\omega t)$"</code>) once and export the same figure to
-      native Typst (<code>.typ</code>), press-ready <code>krilla</code> PDF, pure vector SVG,
-      zero-JS interactive HTML/WASM, or canonical <code>FigureSpec</code> JSON for custom D3 and web
-      dashboards. See all targets in the <a href={withBase("/api#backends")}>API reference</a>.
-    </p>
-    <Code code={typstWebCode} lang="python" theme="github-dark-dimmed" />
-  </section>
+  <p>
+    The Rust crate <code>plotato-geo</code> includes 42 projections and Natural Earth data
+    for coastlines, land, oceans, borders, lakes and rivers. It splits polygons at ±180°
+    longitude and clips them at the horizon on a globe.
+  </p>
+  <p>
+    In the <a href={withBase("/benchmarks#full-matrix")}>Robinson map benchmark</a>,
+    Plotato took 24.7 ms to save a PNG. Matplotlib with Cartopy took 1,225 ms.
+  </p>
+
+  <h2 id="astropy">Astropy &amp; WCS</h2>
+  <p>
+    Pass an <code>astropy.wcs.WCS</code> object to <code>plt.subplots(projection=wcs)</code>.
+    Plotato reads the FITS projection and any SIP distortion coefficients.
+    It draws a grid of right ascension and declination with sexagesimal labels.
+  </p>
+
+  <Code code={astropyCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    For a 3D spectral cube, pass <code>slices=("x", "y", k)</code> to
+    <code>imshow()</code> to display plane <code>k</code>. For a 4D cube, specify a second index.
+    Both <code>add_beam()</code> and <code>add_scalebar()</code> accept angles as
+    <code>astropy.units.Quantity</code> objects.
+  </p>
+  <p>
+    Use <code>get_coords_overlay()</code> to add a grid in another coordinate frame.
+    Plotato supports <code>galactic</code>, <code>fk5</code>, <code>icrs</code> and
+    <code>ecliptic</code> overlays.
+  </p>
+  <p>
+    In tests of the TAN projection, Plotato's sky coordinates differed from Astropy's
+    wcslib results by less than 10⁻⁶ degrees.
+  </p>
+
+  <h2 id="matplotlib-ultraplot">Matplotlib &amp; UltraPlot</h2>
+  <p>
+    In a Matplotlib script, use <code>import plotato as plt</code>. For an UltraPlot script,
+    <code>import plotato as uplt</code> works too.
+    Plotato tracks UltraPlot's visual test suite.
+  </p>
+  <p>
+    Use <code>refwidth</code> to set the panel width and <code>ax.format()</code> to label the axes.
+    Plotato makes room for colorbars outside the axes.
+  </p>
+  <p>
+    If another library returns a Matplotlib <code>Figure</code>, pass it to
+    <code>plt.from_matplotlib()</code> before you save the figure.
+  </p>
+
+  <Code code={mplDropinCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="latex-typst-web">LaTeX, Typst &amp; Web</h2>
+  <p>
+    Write LaTeX expressions in raw Python strings such as <code>r"$\sin(\omega t)$"</code>.
+    You can save the same figure as Typst, PDF or SVG.
+  </p>
+
+  <Code code={typstWebCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    For an interactive plot, save the figure as <code>.html</code>.
+    The file includes the plot and its controls. For a D3 application, use
+    <code>fig.to_json()</code> to get the <code>FigureSpec</code> data.
+    The <a href={withBase("/api#backends")}>API reference</a> lists the available export formats.
+  </p>
 </DocsLayout>
-
-<style>
-  .plt-x-jump {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.45rem;
-    margin: 1.2rem 0 2.2rem;
-  }
-
-  .plt-x-jump a {
-    padding: 0.36rem 0.85rem;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--border);
-    background: var(--bg-elevated);
-    color: var(--ink-muted);
-    font-size: 0.82rem;
-    font-weight: 500;
-    transition: border-color 140ms ease, color 140ms ease;
-  }
-
-  .plt-x-jump a:hover {
-    border-color: var(--sec-guide);
-    color: var(--ink);
-  }
-
-  .plt-x-sec {
-    margin-bottom: 2.8rem;
-  }
-
-  .plt-x-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 1rem;
-    flex-wrap: wrap;
-  }
-
-  .plt-x-verdict {
-    font-family: var(--font-mono);
-    font-size: 0.76rem;
-    color: var(--accent);
-  }
-</style>

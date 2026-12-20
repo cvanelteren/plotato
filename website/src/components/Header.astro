@@ -48,7 +48,7 @@ const currentPath = Astro.url.pathname;
         href="https://pypi.org/project/plotato/"
         target="_blank"
         rel="noopener noreferrer"
-        class="plt-pkg-pill"
+        class="plt-pkg-link"
         title="plotato on PyPI"
       >
         PyPI
@@ -57,23 +57,23 @@ const currentPath = Astro.url.pathname;
         href="https://crates.io/crates/plotato"
         target="_blank"
         rel="noopener noreferrer"
-        class="plt-pkg-pill"
+        class="plt-pkg-link"
         title="plotato on crates.io"
       >
         crates.io
       </a>
-      <span class="plt-version-pill">v0.3.0 - Rust</span>
+      <span class="plt-version">v0.3.0</span>
 
       {
         showSidebarToggle && (
           <button
             type="button"
-            class="plt-icon-btn plt-mobile-menu-btn"
+            class="plt-mobile-menu-btn"
             aria-label="Toggle documentation navigation"
             aria-expanded="false"
             data-sidebar-toggle
           >
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
               <path d="M4 7h16M4 12h16M4 17h16" />
             </svg>
           </button>
@@ -89,9 +89,7 @@ const currentPath = Astro.url.pathname;
     top: 0;
     z-index: 60;
     height: var(--header-height);
-    background: var(--bg-glass);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: var(--bg);
     border-bottom: 1px solid var(--border);
   }
 
@@ -126,7 +124,6 @@ const currentPath = Astro.url.pathname;
     height: var(--nav-mascot-size);
     object-fit: contain;
     display: block;
-    filter: drop-shadow(0 2px 10px rgba(235, 176, 77, 0.28));
   }
 
   .plt-brand-word {
@@ -140,88 +137,67 @@ const currentPath = Astro.url.pathname;
   .plt-top-nav {
     display: flex;
     align-items: center;
-    gap: 0.35rem;
+    gap: clamp(0.9rem, 1.8vw, 1.65rem);
   }
 
   .plt-nav-link {
-    padding: 0.34rem 0.68rem;
-    border-radius: var(--radius-pill);
-    font-family: var(--font-sans);
+    padding-block: 0.5rem;
     font-size: var(--text-sm);
     font-weight: 450;
     color: var(--ink-muted);
     white-space: nowrap;
   }
 
-  .plt-nav-link:hover {
+  .plt-nav-link:hover,
+  .plt-pkg-link:hover {
     color: var(--ink);
-    background: var(--bg-subtle);
+    text-decoration: underline;
+    text-underline-offset: 0.35em;
   }
 
   .plt-nav-link.is-active {
     color: var(--page-accent);
-    background: var(--page-accent-soft);
+    text-decoration: underline;
+    text-underline-offset: 0.35em;
     font-weight: 500;
   }
 
   .plt-header-right {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: 1.1rem;
     flex-shrink: 0;
   }
 
-  .plt-pkg-pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.24rem 0.65rem;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--border);
-    background: transparent;
-    font-family: var(--font-mono);
-    font-size: 0.73rem;
+  .plt-pkg-link {
+    padding-block: 0.5rem;
+    font-size: var(--text-sm);
     color: var(--ink-muted);
   }
 
-  .plt-pkg-pill:hover {
-    color: var(--ink);
-    border-color: var(--accent-border);
-    background: var(--bg-subtle);
-  }
-
-  .plt-version-pill {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.24rem 0.68rem;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--border);
-    background: var(--bg-elevated);
+  .plt-version {
+    padding-left: 1.1rem;
+    border-left: 1px solid var(--border-strong);
     font-family: var(--font-mono);
-    font-size: 0.74rem;
+    font-size: 0.8rem;
     color: var(--ink-muted);
   }
 
-  .plt-icon-btn {
-    display: inline-flex;
+  .plt-mobile-menu-btn {
+    display: none;
     align-items: center;
     justify-content: center;
-    width: 2.1rem;
-    height: 2.1rem;
-    border-radius: var(--radius-pill);
-    border: 1px solid transparent;
+    width: 2.75rem;
+    height: 2.75rem;
+    border: 0;
     background: transparent;
     color: var(--ink-muted);
     cursor: pointer;
   }
 
-  .plt-icon-btn:hover {
+  .plt-mobile-menu-btn:hover,
+  .plt-mobile-menu-btn[aria-expanded="true"] {
     color: var(--ink);
-    background: var(--bg-subtle);
-    border-color: var(--border);
-  }
-
-  .plt-mobile-menu-btn {
-    display: none;
   }
 
   @media (max-width: 1024px) {
@@ -234,8 +210,8 @@ const currentPath = Astro.url.pathname;
   }
 
   @media (max-width: 640px) {
-    .plt-version-pill,
-    .plt-pkg-pill {
+    .plt-version,
+    .plt-pkg-link {
       display: none;
     }
     .plt-header-inner {
