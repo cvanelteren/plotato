@@ -29,7 +29,7 @@ pub fn show_figure(spec: FigureSpec, title: Option<&str>) -> Result<(), WindowEr
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::app::rgba_to_render_image;
+    use crate::app::bgra_to_render_image;
     use plotato_core::{AxesProjection, Camera3D, ScaleKind, SeriesSpec};
     use plotato_style::Color;
 
@@ -194,13 +194,13 @@ mod tests {
         assert!(img.width > 0 && img.height > 0);
         assert!(state.last_render_ms >= 0.0);
 
-        // Verify RGBA -> BGRA swizzle into gpui::RenderImage
-        let red_rgba = plotato_render_wgpu::RgbaImage {
+        // Verify BGRA framebuffer wrapping into gpui::RenderImage
+        let red_bgra = plotato_render_wgpu::RgbaImage {
             width: 1,
             height: 1,
-            pixels: vec![220, 40, 15, 255],
+            pixels: vec![15, 40, 220, 255],
         };
-        let render_img = rgba_to_render_image(red_rgba).unwrap();
+        let render_img = bgra_to_render_image(red_bgra).unwrap();
         assert_eq!(render_img.as_bytes(0).unwrap(), &[15, 40, 220, 255]);
 
         // Export to all 6 supported formats in temp_dir

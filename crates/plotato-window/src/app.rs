@@ -131,15 +131,6 @@ pub(crate) fn bgra_to_render_image(src: RgbaImage) -> Result<Arc<RenderImage>, W
     Ok(Arc::new(RenderImage::new(SmallVec::from_elem(frame, 1))))
 }
 
-/// Convert a Plotato RGBA8 framebuffer into a `gpui::RenderImage` (BGRA8 format) in-place.
-#[cfg_attr(not(test), allow(dead_code))]
-pub(crate) fn rgba_to_render_image(mut src: RgbaImage) -> Result<Arc<RenderImage>, WindowError> {
-    for px_bytes in src.pixels.chunks_exact_mut(4) {
-        px_bytes.swap(0, 2);
-    }
-    bgra_to_render_image(src)
-}
-
 #[derive(Clone)]
 struct AxesViewState {
     axes_id: usize,
