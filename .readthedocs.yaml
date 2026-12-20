@@ -1,5 +1,3 @@
-# Read the Docs configuration for plotato (Astro + pnpm static docs)
-# Claim at https://readthedocs.org -> Import a Project -> plotato -> plotato.readthedocs.io
 version: 2
 
 build:
@@ -8,11 +6,4 @@ build:
     nodejs: "22"
   commands:
     - npm install -g pnpm@10.32.1
-    - |
-      export PATH="$(npm prefix -g)/bin:$PATH"
-      export ASTRO_SITE="${READTHEDOCS_CANONICAL_URL:-https://plotato.readthedocs.io/en/latest/}"
-      export ASTRO_BASE="$(node -e 'const u = new URL(process.env.ASTRO_SITE); console.log(u.pathname || "/")')"
-      echo "Building Astro docs for RTD: ASTRO_SITE=$ASTRO_SITE ASTRO_BASE=$ASTRO_BASE"
-      cd website && pnpm install --frozen-lockfile && pnpm build
-    - mkdir -p "$READTHEDOCS_OUTPUT/html"
-    - cp -r website/dist/* "$READTHEDOCS_OUTPUT/html/"
+    - node website/scripts/rtd_build.mjs
