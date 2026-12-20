@@ -5149,4 +5149,105 @@ fmt_obj = CustomFmt()
             assert!(svg.contains("Cat A"));
         });
     }
+
+    #[test]
+    fn pyo3_stat_publication_plots_roundtrip() {
+        Python::initialize();
+        Python::attach(|py| {
+            let mut h = FigureHandle {
+                spec: plotato_core::FigureSpec::subplots(2, 2),
+            };
+            h.spec.grid.share_x = ShareMode::None;
+            h.spec.grid.share_y = ShareMode::None;
+            let fc = PyList::new(py, [-2.5_f64, -1.4, 0.1, 1.8, 3.0])
+                .unwrap()
+                .into_any();
+            let pv = PyList::new(py, [1e-6_f64, 0.01, 0.5, 0.005, 1e-8])
+                .unwrap()
+                .into_any();
+            h.add_volcano(
+                0,
+                &fc,
+                &pv,
+                Some(vec![
+                    "TP53".into(),
+                    "BRCA1".into(),
+                    "ACTB".into(),
+                    "EGFR".into(),
+                    "HER2".into(),
+                ]),
+                1.0,
+                0.05,
+                3,
+                None,
+                None,
+                None,
+                22.0,
+                14.0,
+                0.88,
+                0.50,
+                true,
+                7.5,
+                "Up",
+                "Down",
+                "NS",
+            )
+            .unwrap();
+
+            let ests = PyList::new(py, [1.42_f64, 1.18, 1.65]).unwrap().into_any();
+            let lows = PyList::new(py, [1.10_f64, 0.92, 1.20]).unwrap().into_any();
+            let highs = PyList::new(py, [1.74_f64, 1.51, 2.25]).unwrap().into_any();
+            let wts = PyList::new(py, [12.0_f64, 28.0, 8.0]).unwrap().into_any();
+            h.add_forest(
+                1,
+                vec!["Alpha".into(), "Beta".into(), "Gamma".into()],
+                &ests,
+                &lows,
+                &highs,
+                Some(&wts),
+                None,
+                1.0,
+                true,
+                true,
+                2,
+                true,
+                "Overall",
+                None,
+                None,
+                None,
+                24.0,
+                120.0,
+                1.3,
+                3.0,
+                8.0,
+                None,
+            )
+            .unwrap();
+
+            let samples = PyList::new(py, [-1.9_f64, -1.2, -0.7, -0.2, 0.1, 0.5, 0.9, 1.4, 2.0])
+                .unwrap()
+                .into_any();
+            h.add_qqplot(
+                2, &samples, true, true, 0.95, None, None, None, 20.0, 1.4, 0.82, 0.18,
+            )
+            .unwrap();
+
+            let m1 = PyList::new(py, [10.0_f64, 12.2, 14.5, 16.8, 19.0, 21.4])
+                .unwrap()
+                .into_any();
+            let m2 = PyList::new(py, [9.7_f64, 11.9, 14.2, 16.2, 18.6, 20.9])
+                .unwrap()
+                .into_any();
+            h.add_bland_altman(
+                3, &m1, &m2, 1.96, true, true, 2, None, None, None, None, 24.0, 0.80, 0.10, 7.8,
+            )
+            .unwrap();
+
+            let svg = h.to_svg(py).unwrap();
+            assert!(svg.contains("HER2"));
+            assert!(svg.contains("Alpha"));
+            assert!(svg.contains("Theoretical Quantiles"));
+            assert!(svg.contains("Mean:"));
+        });
+    }
 }

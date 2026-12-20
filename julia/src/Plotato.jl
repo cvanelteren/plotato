@@ -46,6 +46,10 @@ export Figure,
     treemap!,
     sankey!,
     curved_quiver!,
+    volcano!,
+    forest!,
+    qqplot!,
+    bland_altman!,
     to_svg,
     to_png,
     to_pdf,
@@ -1292,6 +1296,189 @@ function curved_quiver!(
         v_rm,
         Float64(density),
         _opt_cstr(cmap),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    volcano!(ax::Axes, log2fc, pvalues; labels=nothing, fc_thresh=1.0, p_thresh=0.05, top_n_labels=10) -> Axes
+
+Add a differential-expression volcano plot (`log2fc` vs `-log10(pvalues)`) to `ax`.
+"""
+function volcano!(
+    ax::Axes,
+    log2fc::AbstractVector{<:Real},
+    pvalues::AbstractVector{<:Real};
+    labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+    fc_thresh::Real = 1.0,
+    p_thresh::Real = 0.05,
+    top_n_labels::Integer = 10,
+)::Axes
+    length(log2fc) == length(pvalues) ||
+        throw(DimensionMismatch("log2fc length ($(length(log2fc))) != pvalues length ($(length(pvalues)))"))
+    if labels !== nothing && length(labels) != length(log2fc)
+        throw(DimensionMismatch("labels length ($(length(labels))) != log2fc length ($(length(log2fc)))"))
+    end
+    top_n_labels >= 0 || throw(ArgumentError("top_n_labels must be >= 0, got $top_n_labels"))
+    fcv = collect(Float64, log2fc)
+    pv = collect(Float64, pvalues)
+    fig = ax.fig
+    rc = if labels === nothing
+        GC.@preserve fig fcv pv ccall(
+            _sym(:plotato_add_volcano),
+            Int32,
+            (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Ptr{Cstring}, Csize_t, Cdouble, Cdouble, Csize_t),
+            fig,
+            ax.index,
+            isempty(fcv) ? C_NULL : fcv,
+            isempty(pv) ? C_NULL : pv,
+            Ptr{Cstring}(C_NULL),
+            Csize_t(length(fcv)),
+            Float64(fc_thresh),
+            Float64(p_thresh),
+            Csize_t(top_n_labels),
+        )
+    else
+        lbls = String[String(s) for s in labels]
+        GC.@preserve fig fcv pv lbls begin
+            ptrs = Cstring[Base.unsafe_convert(Cstring, s) for s in lbls]
+            GC.@preserve ptrs ccall(
+                _sym(:plotato_add_volcano),
+                Int32,
+                (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Ptr{Cstring}, Csize_t, Cdouble, Cdouble, Csize_t),
+                fig,
+                ax.index,
+                isempty(fcv) ? C_NULL : fcv,
+                isempty(pv) ? C_NULL : pv,
+                isempty(ptrs) ? Ptr{Cstring}(C_NULL) : ptrs,
+                Csize_t(length(fcv)),
+                Float64(fc_thresh),
+                Float64(p_thresh),
+                Csize_t(top_n_labels),
+            )
+        end
+    end
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    forest!(ax::Axes, labels, estimates, ci_low, ci_high; weights=nothing, null_value=0.0, show_pooled=false) -> Axes
+
+Add a meta-analysis / effect-size forest plot to `ax`.
+"""
+function forest!(
+    ax::Axes,
+    labels::AbstractVector{<:AbstractString},
+    estimates::AbstractVector{<:Real},
+    ci_low::AbstractVector{<:Real},
+    ci_high::AbstractVector{<:Real};
+    weights::Union{Nothing, AbstractVector{<:Real}} = nothing,
+    null_value::Real = 0.0,
+    show_pooled::Bool = false,
+)::Axes
+    n = length(estimates)
+    (length(labels) == n && length(ci_low) == n && length(ci_high) == n) ||
+        throw(DimensionMismatch("labels, estimates, ci_low, and ci_high must have equal lengths"))
+    if weights !== nothing && length(weights) != n
+        throw(DimensionMismatch("weights length ($(length(weights))) != estimates length ($n)"))
+    end
+    lbls = String[String(s) for s in labels]
+    estv = collect(Float64, estimates)
+    lov = collect(Float64, ci_low)
+    hiv = collect(Float64, ci_high)
+    wtv = weights === nothing ? Float64[] : collect(Float64, weights)
+    fig = ax.fig
+    rc = GC.@preserve fig lbls estv lov hiv wtv begin
+        ptrs = Cstring[Base.unsafe_convert(Cstring, s) for s in lbls]
+        GC.@preserve ptrs ccall(
+            _sym(:plotato_add_forest),
+            Int32,
+            (
+                Ptr{Cvoid},
+                UInt32,
+                Ptr{Cstring},
+                Ptr{Cdouble},
+                Ptr{Cdouble},
+                Ptr{Cdouble},
+                Ptr{Cdouble},
+                Csize_t,
+                Cdouble,
+                Int32,
+            ),
+            fig,
+            ax.index,
+            isempty(ptrs) ? Ptr{Cstring}(C_NULL) : ptrs,
+            isempty(estv) ? C_NULL : estv,
+            isempty(lov) ? C_NULL : lov,
+            isempty(hiv) ? C_NULL : hiv,
+            weights === nothing ? C_NULL : wtv,
+            Csize_t(n),
+            Float64(null_value),
+            Int32(show_pooled ? 1 : 0),
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    qqplot!(ax::Axes, samples; show_ci=true, ci_level=0.95) -> Axes
+
+Add a Normal Q-Q plot with reference line and optional pointwise confidence band to `ax`.
+"""
+function qqplot!(
+    ax::Axes,
+    samples::AbstractVector{<:Real};
+    show_ci::Bool = true,
+    ci_level::Real = 0.95,
+)::Axes
+    sv = collect(Float64, samples)
+    fig = ax.fig
+    rc = GC.@preserve fig sv ccall(
+        _sym(:plotato_add_qqplot),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Csize_t, Int32, Cdouble),
+        fig,
+        ax.index,
+        isempty(sv) ? C_NULL : sv,
+        Csize_t(length(sv)),
+        Int32(show_ci ? 1 : 0),
+        Float64(ci_level),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    bland_altman!(ax::Axes, m1, m2; loa_sd=1.96, show_band=true) -> Axes
+
+Add a Bland-Altman method-comparison plot (`(m1 + m2) / 2` vs `m1 - m2`) to `ax`.
+"""
+function bland_altman!(
+    ax::Axes,
+    m1::AbstractVector{<:Real},
+    m2::AbstractVector{<:Real};
+    loa_sd::Real = 1.96,
+    show_band::Bool = true,
+)::Axes
+    length(m1) == length(m2) ||
+        throw(DimensionMismatch("m1 length ($(length(m1))) != m2 length ($(length(m2)))"))
+    v1 = collect(Float64, m1)
+    v2 = collect(Float64, m2)
+    fig = ax.fig
+    rc = GC.@preserve fig v1 v2 ccall(
+        _sym(:plotato_add_bland_altman),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Cdouble, Int32),
+        fig,
+        ax.index,
+        isempty(v1) ? C_NULL : v1,
+        isempty(v2) ? C_NULL : v2,
+        Csize_t(length(v1)),
+        Float64(loa_sd),
+        Int32(show_band ? 1 : 0),
     )
     _check_rc(rc)
     return ax

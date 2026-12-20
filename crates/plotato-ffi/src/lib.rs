@@ -4,12 +4,45 @@
 //! Errors are stored in a thread-local buffer retrievable via [`plotato_last_error`].
 
 use plotato_core::{
-    BeeswarmConfig, CardSpec, CurvedQuiverConfig, FigureSpec, GroupedBoxConfig,
-    GroupedViolinConfig, GuideTarget, Interpolation, LegendLocation, RaincloudConfig,
-    RidgelineConfig, SankeyConfig, SankeyFlow, SeriesSpec, Side, StepMode, TernaryConfig,
-    TreemapConfig, apply_beeswarm_with_theme, apply_card, apply_curved_quiver,
-    apply_grouped_boxplot, apply_grouped_violin, apply_raincloud, apply_ridgeline, apply_sankey,
-    apply_ternary_frame, apply_treemap, barycentric_to_cartesian_slice, is_dark_theme,
+    BeeswarmConfig,
+    BlandAltmanConfig,
+    CardSpec,
+    CurvedQuiverConfig,
+    FigureSpec,
+    ForestConfig,
+    ForestEntry,
+    GroupedBoxConfig,
+    GroupedViolinConfig,
+    GuideTarget,
+    Interpolation,
+    LegendLocation,
+    QqPlotConfig,
+    RaincloudConfig,
+    RidgelineConfig,
+    SankeyConfig,
+    SankeyFlow,
+    SeriesSpec,
+    Side,
+    StepMode,
+    TernaryConfig,
+    TreemapConfig,
+    VolcanoConfig,
+    apply_beeswarm_with_theme,
+    apply_bland_altman,
+    apply_card,
+    apply_curved_quiver,
+    apply_forest,
+    apply_grouped_boxplot,
+    apply_grouped_violin,
+    apply_qqplot,
+    apply_raincloud,
+    apply_ridgeline,
+    apply_sankey,
+    apply_ternary_frame,
+    apply_treemap,
+    apply_volcano,
+    barycentric_to_cartesian_slice,
+    is_dark_theme,
 };
 use plotato_style::{HatchPattern, LineStyle, MarkerShape, parse_color_with_cycle};
 use std::cell::RefCell;
@@ -1561,6 +1594,199 @@ pub unsafe extern "C" fn plotato_add_curved_quiver(
     })
 }
 
+
+/// Add a differential-expression volcano plot (`log2fc` vs `-log10(pvalues)`) to subplot `axes_id`.
+///
+/// `labels` may be `NULL` to omit gene/feature callouts, or an array of `len` optional UTF-8 strings.
+/// Pass `fc_thresh < 0.0` for default (`1.0`); pass `p_thresh <= 0.0` for default (`0.05`).
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_volcano(
+    fig: *mut PlotatoFigure,
+    axes_id: u32,
+    log2fc: *const f64,
+    pvalues: *const f64,
+    labels: *const *const c_char,
+    len: usize,
+    fc_thresh: f64,
+    p_thresh: f64,
+    top_n_labels: usize,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !fc_thresh.is_finite() || !p_thresh.is_finite() {
+            return Err("volcano thresholds must be finite".to_string());
+        }
+        let fcs = unsafe { copy_f64_slice(log2fc, len, "log2fc") }?;
+        let pvals = unsafe { copy_f64_slice(pvalues, len, "pvalues") }?;
+        let lbl_owned = if labels.is_null() {
+            None
+        } else {
+            Some(unsafe { copy_cstr_array(labels, len, "labels") }?)
+        };
+        let lbl_refs: Option<Vec<&str>> = lbl_owned
+            .as_ref()
+            .map(|v| v.iter().map(String::as_str).collect());
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(axes_id as usize)
+            .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
+        let cfg = VolcanoConfig {
+            fc_thresh: if fc_thresh >= 0.0 { fc_thresh } else { 1.0 },
+            p_thresh: if p_thresh > 0.0 { p_thresh } else { 0.05 },
+            top_n_labels,
+            ..VolcanoConfig::default()
+        };
+        apply_volcano(ax, &fcs, &pvals, lbl_refs.as_deref(), &cfg, &theme)
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+/// Add a meta-analysis / effect-size forest plot with `len` entries to subplot `axes_id`.
+///
+/// `labels` may be `NULL` for automatic `"Study 1"`, ... labels. `weights` may be `NULL`
+/// for automatic inverse-variance marker scaling. Pass non-zero `show_pooled` to append an
+/// automatic fixed-effect pooled summary diamond at the bottom.
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_forest(
+    fig: *mut PlotatoFigure,
+    axes_id: u32,
+    labels: *const *const c_char,
+    estimates: *const f64,
+    ci_low: *const f64,
+    ci_high: *const f64,
+    weights: *const f64,
+    len: usize,
+    null_value: f64,
+    show_pooled: i32,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !null_value.is_finite() {
+            return Err(format!(
+                "forest null_value must be finite, got {null_value}"
+            ));
+        }
+        let ests = unsafe { copy_f64_slice(estimates, len, "estimates") }?;
+        let lows = unsafe { copy_f64_slice(ci_low, len, "ci_low") }?;
+        let highs = unsafe { copy_f64_slice(ci_high, len, "ci_high") }?;
+        let wts = if weights.is_null() {
+            None
+        } else {
+            Some(unsafe { copy_f64_slice(weights, len, "weights") }?)
+        };
+        let lbls = if labels.is_null() {
+            (0..len).map(|i| format!("Study {}", i + 1)).collect()
+        } else {
+            unsafe { copy_cstr_array(labels, len, "labels") }?
+        };
+
+        let entries: Vec<ForestEntry> = (0..len)
+            .map(|i| {
+                let mut e = ForestEntry::new(lbls[i].clone(), ests[i], lows[i], highs[i]);
+                if let Some(ref wv) = wts
+                    && wv[i].is_finite()
+                    && wv[i] > 0.0
+                {
+                    e.weight = Some(wv[i]);
+                }
+                e
+            })
+            .collect();
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(axes_id as usize)
+            .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
+        let cfg = ForestConfig {
+            null_value,
+            show_pooled: show_pooled != 0,
+            ..ForestConfig::default()
+        };
+        apply_forest(ax, &entries, &cfg, &theme).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+/// Add a Normal Q-Q plot for `len` samples to subplot `axes_id`.
+///
+/// Pass non-zero `show_ci` to draw the pointwise normal confidence envelope.
+/// Pass `ci_level <= 0.0` for default (`0.95`).
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_qqplot(
+    fig: *mut PlotatoFigure,
+    axes_id: u32,
+    samples: *const f64,
+    len: usize,
+    show_ci: i32,
+    ci_level: f64,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !ci_level.is_finite() {
+            return Err(format!("qqplot ci_level must be finite, got {ci_level}"));
+        }
+        let vals = unsafe { copy_f64_slice(samples, len, "samples") }?;
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(axes_id as usize)
+            .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
+        let cfg = QqPlotConfig {
+            show_ci: show_ci != 0,
+            ci_level: if ci_level > 0.0 { ci_level } else { 0.95 },
+            ..QqPlotConfig::default()
+        };
+        apply_qqplot(ax, &vals, &cfg, &theme).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+/// Add a Bland-Altman method-comparison plot for paired arrays `m1` and `m2` of length `len`
+/// to subplot `axes_id`.
+///
+/// Pass `loa_sd <= 0.0` for default (`1.96`). Pass non-zero `show_band` to shade the LOA region.
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_bland_altman(
+    fig: *mut PlotatoFigure,
+    axes_id: u32,
+    m1: *const f64,
+    m2: *const f64,
+    len: usize,
+    loa_sd: f64,
+    show_band: i32,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !loa_sd.is_finite() {
+            return Err(format!("bland_altman loa_sd must be finite, got {loa_sd}"));
+        }
+        let v1 = unsafe { copy_f64_slice(m1, len, "m1") }?;
+        let v2 = unsafe { copy_f64_slice(m2, len, "m2") }?;
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(axes_id as usize)
+            .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
+        let cfg = BlandAltmanConfig {
+            loa_sd: if loa_sd > 0.0 { loa_sd } else { 1.96 },
+            show_band: show_band != 0,
+            ..BlandAltmanConfig::default()
+        };
+        apply_bland_altman(ax, &v1, &v2, &cfg, &theme).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2420,6 +2646,110 @@ mod tests {
             0
         );
         assert!(last_error_string().unwrap().contains("overflow"));
+
+        unsafe { plotato_figure_free(fig) };
+    }
+
+    #[test]
+    fn stat_pub_plots_c_abi_roundtrip() {
+        let fig = plotato_figure_new(2, 2, 10.0, 8.0, 120.0);
+        assert!(!fig.is_null());
+
+        // 0: Volcano
+        let fc = [-2.4, -1.3, 0.2, 1.5, 2.9];
+        let pvals = [1e-5, 0.01, 0.4, 0.02, 1e-7];
+        let g0 = cstr("GENE_A");
+        let g1 = cstr("GENE_B");
+        let g2 = cstr("GENE_C");
+        let g3 = cstr("GENE_D");
+        let g4 = cstr("GENE_E");
+        let gene_ptrs = [
+            g0.as_ptr(),
+            g1.as_ptr(),
+            g2.as_ptr(),
+            g3.as_ptr(),
+            g4.as_ptr(),
+        ];
+        assert_eq!(
+            unsafe {
+                plotato_add_volcano(
+                    fig,
+                    0,
+                    fc.as_ptr(),
+                    pvals.as_ptr(),
+                    gene_ptrs.as_ptr(),
+                    fc.len(),
+                    1.0,
+                    0.05,
+                    3,
+                )
+            },
+            0
+        );
+        let loc = cstr("upper left");
+        assert_eq!(unsafe { plotato_add_legend(fig, 0, loc.as_ptr()) }, 0);
+
+        // 1: Bland-Altman (top-right)
+        let m1 = [10.0, 12.2, 14.5, 16.8, 19.0, 21.4];
+        let m2 = [9.7, 11.9, 14.2, 16.2, 18.6, 20.9];
+        assert_eq!(
+            unsafe {
+                plotato_add_bland_altman(fig, 1, m1.as_ptr(), m2.as_ptr(), m1.len(), 1.96, 1)
+            },
+            0
+        );
+
+        // 2: Forest (bottom-left so study yticklabels sit on the outer left edge)
+        let s0 = cstr("Trial 1");
+        let s1 = cstr("Trial 2");
+        let s2 = cstr("Trial 3");
+        let study_ptrs = [s0.as_ptr(), s1.as_ptr(), s2.as_ptr()];
+        let ests = [1.42, 1.15, 1.60];
+        let lows = [1.10, 0.90, 1.22];
+        let highs = [1.74, 1.45, 2.08];
+        let wts = [15.0, 25.0, 10.0];
+        assert_eq!(
+            unsafe {
+                plotato_add_forest(
+                    fig,
+                    2,
+                    study_ptrs.as_ptr(),
+                    ests.as_ptr(),
+                    lows.as_ptr(),
+                    highs.as_ptr(),
+                    wts.as_ptr(),
+                    ests.len(),
+                    1.0,
+                    1,
+                )
+            },
+            0
+        );
+
+        // 3: Q-Q Plot (bottom-right)
+        let samples = [-1.9, -1.2, -0.7, -0.3, 0.0, 0.4, 0.8, 1.3, 1.8, 2.2];
+        assert_eq!(
+            unsafe { plotato_add_qqplot(fig, 3, samples.as_ptr(), samples.len(), 1, 0.95) },
+            0
+        );
+
+        let svg = take_buffer_string(unsafe { plotato_render_svg(fig) });
+        assert!(svg.contains("<svg"));
+        assert!(svg.contains("GENE_E"));
+        assert!(svg.contains("Trial 1"));
+        assert!(svg.contains("Theoretical Quantiles"));
+        assert!(svg.contains("Mean:"));
+
+        let pdf = take_buffer_bytes(unsafe { plotato_render_pdf(fig) });
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        // Error case: qqplot with < 2 samples sets last error cleanly
+        let one = [1.0];
+        assert_ne!(
+            unsafe { plotato_add_qqplot(fig, 2, one.as_ptr(), 1, 1, 0.95) },
+            0
+        );
+        assert!(last_error_string().unwrap().contains("at least 2"));
 
         unsafe { plotato_figure_free(fig) };
     }
