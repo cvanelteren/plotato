@@ -316,6 +316,8 @@ jobs:
       - run: pnpm build
       - name: Check dead links
         run: python3 scripts/check_links.py
+      - name: Check README citation sync with CITATION.cff
+        run: python3 scripts/sync_citation.py --check
       - name: Verify zero dev-CMS traces in production dist & valid SVG XML
         run: |
           if grep -rn "__plotato_cms\|plt-cms-root" dist/; then
