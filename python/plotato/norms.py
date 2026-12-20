@@ -141,7 +141,12 @@ class BoundaryNorm:
         def _eval(arr: np.ndarray) -> np.ndarray:
             idx = np.searchsorted(edges, arr, side="right") - 1
             idx = np.clip(idx, 0, nbins - 1)
-            return idx / float(max(1, nbins - 1)) if nbins > 1 else np.zeros_like(arr)
+            res = (
+                idx / float(max(1, nbins - 1))
+                if nbins > 1
+                else np.zeros_like(arr, dtype=np.float64)
+            )
+            return np.where(np.isnan(arr), np.nan, res)
 
         return _apply_norm_scalar_or_array(value, _eval)
 
@@ -175,13 +180,28 @@ class PowerNorm:
 
     def __call__(self, value: Any) -> Any:
         def _eval(arr: np.ndarray) -> np.ndarray:
-            lo = self.vmin if self.vmin is not None else float(np.nanmin(arr))
-            hi = self.vmax if self.vmax is not None else float(np.nanmax(arr))
-            span = hi - lo
-            u = np.zeros_like(arr) if span == 0.0 else (arr - lo) / span
-            if self.clip:
-                u = np.clip(u, 0.0, 1.0)
-            return np.where(u >= 0.0, np.power(np.maximum(u, 0.0), self.gamma), 0.0)
+            nan_mask = np.isnan(arr)
+            with np.errstate(invalid="ignore"):
+                if self.vmin is not None:
+                    lo = self.vmin
+                else:
+                    lo = float(np.nanmin(arr)) if not np.all(nan_mask) else np.nan
+                if self.vmax is not None:
+                    hi = self.vmax
+                else:
+                    hi = float(np.nanmax(arr)) if not np.all(nan_mask) else np.nan
+                span = hi - lo
+                u = (
+                    np.zeros_like(arr, dtype=np.float64)
+                    if span == 0.0
+                    else (arr - lo) / span
+                )
+                if self.clip:
+                    u = np.clip(u, 0.0, 1.0)
+                powered = np.where(
+                    u >= 0.0, np.power(np.maximum(u, 0.0), self.gamma), 0.0
+                )
+            return np.where(nan_mask | np.isnan(u), np.nan, powered)
 
         return _apply_norm_scalar_or_array(value, _eval)
 

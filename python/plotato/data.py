@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as _dt
+import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -432,21 +433,26 @@ def extract_grouped_hue(
             f"y length ({len(y_arr)}) does not match hue length ({len(hue_arr)})"
         )
 
-    # Preserve order of first appearance
-    hue_list = hue_arr.tolist()
-    levels = list(dict.fromkeys(hue_list))
+    # Preserve order of first appearance in single-pass O(N) while collapsing all NaNs into one group
+    nan_key = object()
+    buckets: dict[Any, tuple[Any, list[int]]] = {}
+    for idx, val in enumerate(hue_arr.tolist()):
+        key = (
+            nan_key
+            if isinstance(val, (float, np.floating)) and math.isnan(val)
+            else val
+        )
+        entry = buckets.get(key)
+        if entry is None:
+            buckets[key] = (val, [idx])
+        else:
+            entry[1].append(idx)
 
     groups: list[tuple[Any, dict[str, np.ndarray | None]]] = []
-    for level in levels:
-        if isinstance(level, float) and np.isnan(level):
-            mask = np.array(
-                [isinstance(v, float) and np.isnan(v) for v in hue_list],
-                dtype=bool,
-            )
-        else:
-            mask = np.array([v == level for v in hue_list], dtype=bool)
-        grp_x = x_arr[mask] if x_arr is not None else None
-        grp_y = y_arr[mask] if y_arr is not None else None
+    for level, indices in buckets.values():
+        idx_arr = np.asarray(indices, dtype=np.intp)
+        grp_x = x_arr[idx_arr] if x_arr is not None else None
+        grp_y = y_arr[idx_arr] if y_arr is not None else None
         groups.append((level, {"x": grp_x, "y": grp_y}))
     return groups
 

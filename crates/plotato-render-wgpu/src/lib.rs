@@ -112,6 +112,15 @@ pub fn render_png_with_options(
     encode_png(&img)
 }
 
+fn normalize_render_options(spec: &FigureSpec, options: &RenderOptions) -> RenderOptions {
+    let dpi = if options.dpi.is_finite() && options.dpi > 0.0 {
+        options.dpi
+    } else {
+        spec.dpi
+    };
+    RenderOptions { dpi, ..*options }
+}
+
 /// Fast swappable GPU [`RenderBackend`] (1x analytical SDF anti-aliasing, instanced markers, line decimation).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct WgpuFastBackend;
@@ -126,12 +135,7 @@ impl RenderBackend for WgpuFastBackend {
     }
 
     fn render(&self, spec: &FigureSpec, options: &RenderOptions) -> Result<RenderOutput, String> {
-        let dpi = if options.dpi.is_finite() && options.dpi > 0.0 {
-            options.dpi
-        } else {
-            spec.dpi
-        };
-        let effective = RenderOptions::fast(dpi);
+        let effective = normalize_render_options(spec, options);
         render_png_with_options(spec, &effective)
             .map(RenderOutput::Png)
             .map_err(|e| e.to_string())
@@ -152,12 +156,7 @@ impl RenderBackend for WgpuQualityBackend {
     }
 
     fn render(&self, spec: &FigureSpec, options: &RenderOptions) -> Result<RenderOutput, String> {
-        let dpi = if options.dpi.is_finite() && options.dpi > 0.0 {
-            options.dpi
-        } else {
-            spec.dpi
-        };
-        let effective = RenderOptions::quality(dpi);
+        let effective = normalize_render_options(spec, options);
         render_png_with_options(spec, &effective)
             .map(RenderOutput::Png)
             .map_err(|e| e.to_string())
@@ -1175,6 +1174,39 @@ mod tests {
         assert_eq!(rgba_fast.height, rgba_quality.height);
         assert!(count_non_bg_pixels(&rgba_fast, [255, 255, 255, 255]) > 300);
         assert!(count_non_bg_pixels(&rgba_quality, [255, 255, 255, 255]) > 300);
+
+        // Caller-supplied RenderOptions fields are preserved by both backends
+        let custom_opts = RenderOptions {
+            dpi: 120.0,
+            msaa: false,
+            decimate_lines: false,
+            instanced_markers: false,
+        };
+        assert_eq!(normalize_render_options(&fig, &custom_opts), custom_opts);
+
+        let fallback_dpi_opts = RenderOptions {
+            dpi: f64::NAN,
+            msaa: true,
+            decimate_lines: false,
+            instanced_markers: false,
+        };
+        assert_eq!(
+            normalize_render_options(&fig, &fallback_dpi_opts),
+            RenderOptions {
+                dpi: fig.dpi,
+                msaa: true,
+                decimate_lines: false,
+                instanced_markers: false,
+            }
+        );
+
+        let RenderOutput::Png(custom_fast) = fast.render(&fig, &custom_opts).unwrap() else {
+            panic!("expected RenderOutput::Png");
+        };
+        let RenderOutput::Png(custom_quality) = quality.render(&fig, &custom_opts).unwrap() else {
+            panic!("expected RenderOutput::Png");
+        };
+        assert_eq!(custom_fast, custom_quality);
     }
 
     #[test]
