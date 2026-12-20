@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from typing import Any
 
 import numpy as np
@@ -283,8 +283,8 @@ class GridSpec:
             sub_kw["hspace"] = self._hspace
         return GridSpec(nrows, ncols, **sub_kw)
 
-    def copy(self) -> GridSpec:
-        """Return an independent copy of this `GridSpec`."""
+    def copy(self, **kwargs: Any) -> GridSpec:
+        """Return an independent copy of this `GridSpec`, optionally applying overrides."""
         cloned = GridSpec(
             self._nrows,
             self._ncols,
@@ -298,6 +298,8 @@ class GridSpec:
             bottom=self._bottom,
         )
         cloned._parent_subplotspec = self._parent_subplotspec
+        if kwargs:
+            cloned.update(**kwargs)
         return cloned
 
     def update(self, **kwargs: Any) -> None:
@@ -374,6 +376,14 @@ class GridSpec:
         if self._bottom is not None:
             out["bottom"] = self._bottom
         return out
+
+    def __len__(self) -> int:
+        return self._nrows * self._ncols
+
+    def __iter__(self) -> Iterator[SubplotSpec]:
+        for r in range(self._nrows):
+            for c in range(self._ncols):
+                yield SubplotSpec(self, slice(r, r + 1), slice(c, c + 1))
 
     def __getitem__(self, key: Any) -> SubplotSpec:
         if isinstance(key, tuple):

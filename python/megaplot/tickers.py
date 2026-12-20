@@ -360,14 +360,50 @@ class LatitudeLocator(DegreeLocator):
     _max_bound = 90.0
 
 
+class CFDatetimeLocator(MaxNLocator):
+    """CF-convention datetime tick locator compatible with numeric time coordinates."""
+
+    def __init__(
+        self,
+        nbins: int | str = 7,
+        units: str = "days since 1970-01-01",
+        calendar: str = "standard",
+        **kwargs: Any,
+    ) -> None:
+        if isinstance(nbins, str):
+            units = nbins
+            eff_nbins = int(kwargs.pop("nbins", 7))
+        else:
+            eff_nbins = int(nbins)
+        super().__init__(nbins=eff_nbins)
+        self.units = str(units)
+        self.calendar = str(calendar)
+
+    def to_megaplot_spec(self) -> dict[str, Any] | str | None:
+        return {"kind": "auto"}
+
+    def __repr__(self) -> str:
+        return (
+            f"CFDatetimeLocator(nbins={self.nbins!r}, units={self.units!r}, "
+            f"calendar={self.calendar!r})"
+        )
+
+
+AutoCFDatetimeLocator = CFDatetimeLocator
+
+
 def Locator(spec: Any, *args: Any, **kwargs: Any) -> BaseLocator:
-    """Factory returning a MegaPlot `BaseLocator` from a string, number, sequence, or instance."""
+    """Factory returning a MegaPlot `BaseLocator` from a string, number, tuple, sequence, or instance."""
     if isinstance(spec, BaseLocator):
         return spec
-    if spec is None:
+    if spec is None or spec is True:
         return AutoLocator(*args, **kwargs)
     if spec is False:
         return NullLocator()
+    if isinstance(spec, (tuple, list)) and len(spec) >= 1 and (
+        isinstance(spec[0], (str, BaseLocator, bool)) or spec[0] is None
+    ):
+        return Locator(spec[0], *spec[1:], *args, **kwargs)
     if isinstance(spec, (int, float, np.number)) and not isinstance(spec, bool):
         return MultipleLocator(float(spec), *args, **kwargs)
     if isinstance(spec, (Sequence, np.ndarray)) and not isinstance(spec, (str, bytes)):
@@ -393,8 +429,13 @@ def Locator(spec: Any, *args: Any, **kwargs: Any) -> BaseLocator:
             return LinearLocator(*args, **kwargs)
         if key == "log":
             return LogLocator(*args, **kwargs)
+        if key == "logminor":
+            kwargs.setdefault("subs", tuple(range(1, 10)))
+            return LogLocator(*args, **kwargs)
         if key == "index":
             return IndexLocator(*args, **kwargs)
+        if key in ("date", "datetime", "cf", "cfdatetime"):
+            return CFDatetimeLocator(*args, **kwargs)
         if key in ("deg", "degree", "degrees"):
             return DegreeLocator(*args, **kwargs)
         if key == "dms":
@@ -582,6 +623,53 @@ class SciFormatter(BaseFormatter):
 
     def __repr__(self) -> str:
         return f"SciFormatter(precision={self.precision!r})"
+
+
+class LogFormatter(SciFormatter):
+    """Logarithmic tick formatter rendering powers of `base` cleanly."""
+
+    def __init__(
+        self,
+        base: float = 10.0,
+        labelOnlyBase: bool = False,
+        minor_thresholds: tuple[float, float] | None = None,
+        linthresh: float | None = None,
+        precision: int = 1,
+        tickrange: tuple[float, float] | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(precision=precision)
+        b = float(base)
+        if not math.isfinite(b) or b <= 1.0:
+            raise ValueError(f"LogFormatter base must be > 1, got {base!r}")
+        self.base = b
+        self.labelOnlyBase = bool(labelOnlyBase)
+        self.minor_thresholds = minor_thresholds
+        self.linthresh = linthresh
+        self.tickrange = tickrange
+
+    def format_data(self, val: float, pos: int | None = None) -> str:
+        v = float(val)
+        if not math.isfinite(v):
+            return ""
+        if self.base == 10.0:
+            return super().format_data(v, pos=pos)
+        if abs(v) < 1e-15:
+            return "0"
+        sign = "-" if v < 0.0 else ""
+        av = abs(v)
+        exp = math.log(av, self.base)
+        nearest = round(exp)
+        if abs(exp - nearest) < 1e-6:
+            if nearest == 0:
+                return f"{sign}1"
+            base_str = _trim_decimal_str(f"{self.base:g}")
+            exp_sup = str(int(nearest)).translate(_SUPERSCRIPTS)
+            return f"{sign}{base_str}{exp_sup}"
+        return super().format_data(v, pos=pos)
+
+    def __repr__(self) -> str:
+        return f"LogFormatter(base={self.base!r}, precision={self.precision!r})"
 
 
 class SigFigFormatter(BaseFormatter):
@@ -825,9 +913,15 @@ class CFDatetimeFormatter(BaseFormatter):
         self,
         fmt: str = "%Y-%m-%d",
         units: str = "days since 1970-01-01",
+        calendar: str = "standard",
+        **kwargs: Any,
     ) -> None:
+        if isinstance(fmt, str) and " since " in fmt.lower() and units == "days since 1970-01-01":
+            units = fmt
+            fmt = "%Y-%m-%d"
         self.fmt = str(fmt)
         self.units = str(units)
+        self.calendar = str(calendar)
         self._sec_per_unit, self._ref_dt = _parse_cf_units(self.units)
 
     def format_data(self, val: Any, pos: int | None = None) -> str:
@@ -843,7 +937,10 @@ class CFDatetimeFormatter(BaseFormatter):
         return dt.strftime(self.fmt)
 
     def __repr__(self) -> str:
-        return f"CFDatetimeFormatter(fmt={self.fmt!r}, units={self.units!r})"
+        return (
+            f"CFDatetimeFormatter(fmt={self.fmt!r}, units={self.units!r}, "
+            f"calendar={self.calendar!r})"
+        )
 
 
 class NullFormatter(BaseFormatter):
@@ -910,14 +1007,76 @@ class _TemplateFormatter(BaseFormatter):
         return self.template.format(val, pos=pos)
 
 
+_FORMATTER_KEYS = frozenset(
+    {
+        "auto",
+        "",
+        "null",
+        "none",
+        "simple",
+        "sci",
+        "scientific",
+        "log",
+        "logformatter",
+        "logformatterscinotation",
+        "logit",
+        "sigfig",
+        "frac",
+        "pi",
+        "e",
+        "tau",
+        "deg",
+        "degree",
+        "degrees",
+        "dms",
+        "lon",
+        "longitude",
+        "deglon",
+        "dmslon",
+        "lat",
+        "latitude",
+        "deglat",
+        "dmslat",
+        "discreteminor",
+        "index",
+        "date",
+        "datetime",
+        "cf",
+        "cfdatetime",
+        "%",
+        "percent",
+        "pct",
+    }
+)
+
+
+def _construct_formatter(cls: type[BaseFormatter], *f_args: Any, **f_kwargs: Any) -> BaseFormatter:
+    try:
+        return cls(*f_args, **f_kwargs)
+    except TypeError:
+        if "tickrange" in f_kwargs:
+            trimmed = dict(f_kwargs)
+            trimmed.pop("tickrange", None)
+            return cls(*f_args, **trimmed)
+        raise
+
+
 def Formatter(spec: Any, *args: Any, **kwargs: Any) -> BaseFormatter:
-    """Factory returning a MegaPlot `BaseFormatter` from a name, format string, sequence, or callable."""
+    """Factory returning a MegaPlot `BaseFormatter` from a name, tuple, format string, sequence, or callable."""
     if isinstance(spec, BaseFormatter):
         return spec
-    if spec is None:
-        return AutoFormatter(*args, **kwargs)
+    if spec is None or spec is True:
+        return _construct_formatter(AutoFormatter, *args, **kwargs)
     if spec is False:
         return NullFormatter()
+    if isinstance(spec, (tuple, list)) and len(spec) >= 1 and (
+        (isinstance(spec[0], str) and spec[0].strip().lower() in _FORMATTER_KEYS)
+        or not all(isinstance(item, str) for item in spec)
+        or isinstance(spec[0], (BaseFormatter, bool))
+        or callable(spec[0])
+        or spec[0] is None
+    ):
+        return Formatter(spec[0], *spec[1:], *args, **kwargs)
     if isinstance(spec, (Sequence, np.ndarray)) and not isinstance(spec, (str, bytes)):
         return IndexFormatter(spec)
     if callable(spec):
@@ -925,48 +1084,52 @@ def Formatter(spec: Any, *args: Any, **kwargs: Any) -> BaseFormatter:
     if isinstance(spec, str):
         key = spec.strip().lower()
         if key in ("auto", ""):
-            return AutoFormatter(*args, **kwargs)
+            return _construct_formatter(AutoFormatter, *args, **kwargs)
         if key in ("null", "none"):
             return NullFormatter()
         if key == "simple":
-            return SimpleFormatter(*args, **kwargs)
-        if key == "sci":
-            return SciFormatter(*args, **kwargs)
+            return _construct_formatter(SimpleFormatter, *args, **kwargs)
+        if key in ("sci", "scientific"):
+            return _construct_formatter(SciFormatter, *args, **kwargs)
+        if key in ("log", "logformatter", "logformatterscinotation"):
+            return _construct_formatter(LogFormatter, *args, **kwargs)
+        if key == "logit":
+            return _construct_formatter(AutoFormatter, *args, **kwargs)
         if key == "sigfig":
-            return SigFigFormatter(*args, **kwargs)
+            return _construct_formatter(SigFigFormatter, *args, **kwargs)
         if key in ("frac", "pi"):
-            return FracFormatter(*args, **kwargs)
+            return _construct_formatter(FracFormatter, *args, **kwargs)
         if key == "e":
             kwargs.setdefault("symbol", "e")
             kwargs.setdefault("number", math.e)
-            return FracFormatter(*args, **kwargs)
+            return _construct_formatter(FracFormatter, *args, **kwargs)
         if key == "tau":
             kwargs.setdefault("symbol", "τ")
             kwargs.setdefault("number", math.tau)
-            return FracFormatter(*args, **kwargs)
+            return _construct_formatter(FracFormatter, *args, **kwargs)
         if key in ("deg", "degree", "degrees"):
-            return DegreeFormatter(*args, **kwargs)
+            return _construct_formatter(DegreeFormatter, *args, **kwargs)
         if key == "dms":
             kwargs.setdefault("dms", True)
-            return DegreeFormatter(*args, **kwargs)
+            return _construct_formatter(DegreeFormatter, *args, **kwargs)
         if key in ("lon", "longitude", "deglon"):
-            return LongitudeFormatter(*args, **kwargs)
+            return _construct_formatter(LongitudeFormatter, *args, **kwargs)
         if key == "dmslon":
             kwargs.setdefault("dms", True)
-            return LongitudeFormatter(*args, **kwargs)
+            return _construct_formatter(LongitudeFormatter, *args, **kwargs)
         if key in ("lat", "latitude", "deglat"):
-            return LatitudeFormatter(*args, **kwargs)
+            return _construct_formatter(LatitudeFormatter, *args, **kwargs)
         if key == "dmslat":
             kwargs.setdefault("dms", True)
-            return LatitudeFormatter(*args, **kwargs)
+            return _construct_formatter(LatitudeFormatter, *args, **kwargs)
         if key == "discreteminor":
-            return AutoFormatter(*args, **kwargs)
+            return _construct_formatter(AutoFormatter, *args, **kwargs)
         if key == "index":
-            return IndexFormatter(*args, **kwargs)
+            return _construct_formatter(IndexFormatter, *args, **kwargs)
         if key in ("date", "datetime", "cf", "cfdatetime"):
-            return CFDatetimeFormatter(*args, **kwargs)
-        if key in ("%", "percent"):
-            return PercentFormatter(*args, **kwargs)
+            return _construct_formatter(CFDatetimeFormatter, *args, **kwargs)
+        if key in ("%", "percent", "pct"):
+            return _construct_formatter(PercentFormatter, *args, **kwargs)
         if "%" in spec or "{" in spec:
             return _TemplateFormatter(spec)
         raise ValueError(f"Unknown formatter specification: {spec!r}")
@@ -987,11 +1150,14 @@ __all__ = [
     "DegreeLocator",
     "LongitudeLocator",
     "LatitudeLocator",
+    "CFDatetimeLocator",
+    "AutoCFDatetimeLocator",
     "Locator",
     "BaseFormatter",
     "AutoFormatter",
     "SimpleFormatter",
     "SciFormatter",
+    "LogFormatter",
     "SigFigFormatter",
     "FracFormatter",
     "DegreeFormatter",

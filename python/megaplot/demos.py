@@ -530,12 +530,31 @@ def show_cmaps(
     if not entries:
         raise ValueError("No colormaps matched the specified filter")
 
-    refwidth = kwargs.pop("refwidth", 4.5)
-    ref_aspect = kwargs.pop("ref_aspect", 11.0)
+    ncols_arg = kwargs.pop("ncols", None)
+    n_entries = len(entries)
+    if ncols_arg is not None:
+        ncols = max(1, int(ncols_arg))
+    elif n_entries <= 18:
+        ncols = 1
+    else:
+        ncols = min(5, max(3, int(math.ceil(n_entries / 36.0))))
+    nrows = max(1, int(math.ceil(n_entries / float(ncols))))
+
+    default_refwidth = 4.5 if ncols == 1 else max(1.8, min(2.4, 10.5 / float(ncols)))
+    refwidth = float(kwargs.pop("refwidth", default_refwidth))
+    ref_aspect = float(kwargs.pop("ref_aspect", 11.0 if ncols == 1 else 8.5))
+    # Cap height well below the 8192px WGPU max_texture_dimension_2d limit (< 3800px).
+    dpi = float(kwargs.get("dpi", 100.0))
+    est_row_in = refwidth / max(0.5, ref_aspect) + 0.24
+    est_px = (nrows * est_row_in + 1.0) * dpi
+    if est_px > 3600.0:
+        max_row_in = max(0.14, (3600.0 / max(1.0, dpi) - 1.0) / float(nrows) - 0.16)
+        ref_aspect = max(ref_aspect, refwidth / max_row_in)
+
     suptitle = kwargs.pop("suptitle", "MegaPlot Colormaps")
     fig, raw_axs = subplots(
-        len(entries),
-        1,
+        nrows,
+        ncols,
         refwidth=refwidth,
         ref_aspect=ref_aspect,
         share=False,
@@ -549,7 +568,18 @@ def show_cmaps(
     grad = np.linspace(0.0, 1.0, n_samples)[None, :]
     seen_cats: set[str] = set()
 
-    for ax, (cat, disp_name, cmap_arg) in zip(axs, entries):
+    for idx_ax, ax in enumerate(axs):
+        if idx_ax >= n_entries:
+            ax.format(
+                xticks=[],
+                yticks=[],
+                spines=False,
+                grid=False,
+                facecolor="none",
+            )
+            continue
+
+        cat, disp_name, cmap_arg = entries[idx_ax]
         rtitle = None
         if cat is not None and cat not in seen_cats:
             seen_cats.add(cat)
@@ -703,6 +733,24 @@ def show_cycles(
     return fig, axs
 
 
+def _filter_colors(
+    hcl: tuple[float, float, float] | Sequence[float],
+    ihue: int,
+    nhues: int,
+    minsat: float,
+) -> bool:
+    """Return True if an `(hue, sat, lum)` color belongs to hue bucket `ihue`."""
+    hue, sat, _ = float(hcl[0]), float(hcl[1]), float(hcl[2])
+    if int(ihue) == 0:
+        return sat <= float(minsat)
+    if sat <= float(minsat):
+        return False
+    breakpoints = np.linspace(0.0, 360.0, max(2, int(nhues)))
+    low = float(breakpoints[int(ihue) - 1])
+    high = float(breakpoints[int(ihue)])
+    return low <= hue < high
+
+
 def _sort_colors_by_hcl(
     entries: Sequence[tuple[str, str]],
     nhues: int,
@@ -729,74 +777,15 @@ def _sort_colors_by_hcl(
     return ordered
 
 
-def show_colors(
-    colors: Mapping[str, Any] | Sequence[Any] | None = None,
+def _render_color_swatches(
+    ax: Axes,
+    entries: Sequence[tuple[str, str]],
     *,
-    nhues: int = 17,
-    minsat: float = 10.0,
-    include: str | Iterable[str] | None = None,
-    ignore: str | Iterable[str] | None = None,
-    **kwargs: Any,
-) -> tuple[Figure, Axes]:
-    """Display named, Open Color, CSS4, base, or custom colors sorted by HCL hue & luminance."""
-    include_terms = _normalize_filter_terms(include)
-    ignore_terms = _normalize_filter_terms(ignore)
-
-    entries: list[tuple[str, str]] = []
-    if colors is not None:
-        raw_entries = (
-            [(str(k), to_hex(v)) for k, v in colors.items()]
-            if isinstance(colors, Mapping)
-            else [(str(c), to_hex(c)) for c in colors]
-        )
-        entries = _sort_colors_by_hcl(raw_entries, nhues=nhues, minsat=minsat)
-    else:
-        subsets: dict[str, dict[str, str]] = {
-            "base": dict(_BASE_COLORS),
-            "opencolor": dict(_OPEN_COLORS),
-            "css4": {
-                k: v
-                for k, v in _NAMED_COLORS.items()
-                if len(k) > 1 and not k.startswith("tab:")
-            },
-        }
-        if _CUSTOM_COLORS:
-            subsets["custom"] = {k: to_hex(v) for k, v in _CUSTOM_COLORS.items()}
-
-        # Default subsets: base + css4 + custom (or opencolor when included)
-        if include_terms is None and ignore_terms is None:
-            active_cats = [c for c in ("base", "css4", "opencolor", "custom") if c in subsets]
-        else:
-            active_cats = [
-                c
-                for c in subsets
-                if (include_terms is None or c in include_terms)
-                and (ignore_terms is None or c not in ignore_terms)
-            ]
-
-        seen: set[str] = set()
-        raw_entries = []
-        for cat in active_cats:
-            for cname, chex in subsets[cat].items():
-                if cname not in seen:
-                    seen.add(cname)
-                    raw_entries.append((cname, chex))
-
-        entries = _sort_colors_by_hcl(raw_entries, nhues=nhues, minsat=minsat)
-
-    if not entries:
-        raise ValueError("No colors matched the specified filter")
-
-    ncols = max(1, int(kwargs.pop("ncols", 8 if len(entries) > 48 else 6)))
+    ncols: int,
+    title: str,
+) -> None:
     nrows = max(1, int(math.ceil(len(entries) / float(ncols))))
-    refwidth = kwargs.pop("refwidth", 7.5)
-    ref_aspect = kwargs.pop("ref_aspect", max(0.45, float(ncols) / max(1.0, nrows * 0.42)))
-    title = kwargs.pop("title", "MegaPlot Colors (Sorted by HCL Hue & Luminance)")
-
-    fig, ax = subplots(1, 1, refwidth=refwidth, ref_aspect=ref_aspect, **kwargs)
-    assert isinstance(ax, Axes)
-
-    fsize = 5.8 if len(entries) > 80 else 6.5
+    fsize = 5.4 if len(entries) > 80 else 6.4
     for idx, (name, hex_col) in enumerate(entries):
         col_i = idx % ncols
         row_i = idx // ncols
@@ -818,7 +807,6 @@ def show_colors(
             fontsize=fsize,
             ha="center",
         )
-
     ax.format(
         xlim=(0.0, float(ncols)),
         ylim=(0.0, float(nrows)),
@@ -828,7 +816,98 @@ def show_colors(
         title=title,
         margin=0.01,
     )
-    return fig, ax
+
+
+def show_colors(
+    colors: Mapping[str, Any] | Sequence[Any] | None = None,
+    *,
+    nhues: int = 17,
+    minsat: float = 10.0,
+    include: str | Iterable[str] | None = None,
+    ignore: str | Iterable[str] | None = None,
+    **kwargs: Any,
+) -> tuple[Figure, AxesGrid]:
+    """Display named, Open Color, CSS4, base, or custom colors sorted by HCL hue & luminance."""
+    include_terms = _normalize_filter_terms(include)
+    ignore_terms = _normalize_filter_terms(ignore)
+    ncols_kw = kwargs.pop("ncols", None)
+
+    if colors is not None:
+        raw_entries = (
+            [(str(k), to_hex(v)) for k, v in colors.items()]
+            if isinstance(colors, Mapping)
+            else [(str(c), to_hex(c)) for c in colors]
+        )
+        entries = _sort_colors_by_hcl(raw_entries, nhues=nhues, minsat=minsat)
+        if not entries:
+            raise ValueError("No colors matched the specified filter")
+        ncols = max(1, int(ncols_kw)) if ncols_kw is not None else (8 if len(entries) > 48 else 6)
+        nrows = max(1, int(math.ceil(len(entries) / float(ncols))))
+        refwidth = kwargs.pop("refwidth", 7.5)
+        ref_aspect = kwargs.pop("ref_aspect", max(0.45, float(ncols) / max(1.0, nrows * 0.42)))
+        title = kwargs.pop("title", "Custom colors")
+        fig, ax = subplots(1, 1, refwidth=refwidth, ref_aspect=ref_aspect, **kwargs)
+        assert isinstance(ax, Axes)
+        _render_color_swatches(ax, entries, ncols=ncols, title=title)
+        return fig, _ensure_grid(ax)
+
+    subsets: dict[str, tuple[str, dict[str, str]]] = {
+        "base": ("Base colors", dict(_BASE_COLORS)),
+        "opencolor": ("Open Color", dict(_OPEN_COLORS)),
+        "css4": (
+            "CSS4 colors",
+            {
+                k: v
+                for k, v in _NAMED_COLORS.items()
+                if len(k) > 1 and not k.startswith("tab:")
+            },
+        ),
+    }
+    if _CUSTOM_COLORS:
+        subsets["custom"] = ("Custom colors", {k: to_hex(v) for k, v in _CUSTOM_COLORS.items()})
+
+    if include_terms is None and ignore_terms is None:
+        active_cats = [c for c in ("base", "opencolor", "css4", "custom") if c in subsets]
+    else:
+        active_cats = [
+            c
+            for c in subsets
+            if (include_terms is None or c in include_terms)
+            and (ignore_terms is None or c not in ignore_terms)
+        ]
+
+    panels: list[tuple[str, list[tuple[str, str]]]] = []
+    for cat in active_cats:
+        cat_title, cat_map = subsets[cat]
+        sorted_cat = _sort_colors_by_hcl(list(cat_map.items()), nhues=nhues, minsat=minsat)
+        if sorted_cat:
+            panels.append((cat_title, sorted_cat))
+
+    if not panels:
+        raise ValueError("No colors matched the specified filter")
+
+    ncols = max(1, int(ncols_kw)) if ncols_kw is not None else 12
+    hratios = [max(0.8, float(math.ceil(len(p_entries) / float(ncols))) * 0.28) for _, p_entries in panels]
+    refwidth = float(kwargs.pop("refwidth", 8.5))
+    ref_aspect = float(kwargs.pop("ref_aspect", 3.6))
+    suptitle = kwargs.pop("suptitle", "MegaPlot Colors (Sorted by HCL Hue & Luminance)")
+    kwargs.pop("title", None)
+
+    fig, raw_axs = subplots(
+        len(panels),
+        1,
+        refwidth=refwidth,
+        ref_aspect=ref_aspect,
+        height_ratios=hratios,
+        share=False,
+        span=False,
+        suptitle=suptitle,
+        **kwargs,
+    )
+    axs = _ensure_grid(raw_axs)
+    for ax, (cat_title, p_entries) in zip(axs, panels):
+        _render_color_swatches(ax, p_entries, ncols=ncols, title=cat_title)
+    return fig, axs
 
 
 def show_channels(
@@ -840,8 +919,10 @@ def show_channels(
     **kwargs: Any,
 ) -> tuple[Figure, AxesGrid]:
     """Plot Hue, Chroma, Luminance, HSLuv saturation, HPLuv saturation (and optional R/G/B) plus colorbar strip."""
+    if not cmaps:
+        raise ValueError("show_channels() requires at least one positional colormap argument")
     n_pts = max(2, int(N))
-    targets = cmaps if cmaps else ("Fire", "Viridis", "BuRd", "twilight")
+    targets = cmaps
     resolved = [_resolve_cmap_for_channels(item, n_pts) for item in targets]
 
     # Build panel layout matching requested channels
@@ -1158,7 +1239,7 @@ def show_fonts(
     *fonts: str,
     family: str | None = None,
     **kwargs: Any,
-) -> tuple[Figure, Axes]:
+) -> tuple[Figure, AxesGrid]:
     """Inspect installed system fonts (via `fc-list` or fallback) and showcase text & mathtext."""
     installed = _discover_system_fonts()
     installed_low = {f.lower(): f for f in installed}
@@ -1230,7 +1311,7 @@ def show_fonts(
         title=title,
         margin=0.0,
     )
-    return fig, ax
+    return fig, _ensure_grid(ax)
 
 
 __all__ = [

@@ -137,6 +137,48 @@ def _coerce_colorbar_length(value: Any, *, is_inset: bool = False) -> float | No
     return float(value)
 
 
+def _normalize_hatch(hatch: Any) -> str | None:
+    """Normalize Matplotlib hatch specs (e.g. `'xxx'`, `'**'`, `'...'`) to Rust-supported hatch tokens."""
+    if hatch is None:
+        return None
+    s = str(hatch).strip()
+    if not s or s.lower() == "none":
+        return None
+    low = s.lower()
+    if low in ("/", "//", "\\", "\\\\", "x", "xx", "+", "++", "-", "--", "|", "||", ".", "o"):
+        return low
+    for ch in low:
+        if ch in ("/", "\\", "x", "+", "-", "|", ".", "o"):
+            return ch
+        if ch == "*":
+            return "+"
+    return "/"
+
+
+def _coerce_fontsize_pt(value: Any) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        tok = value.strip().lower()
+        named = {
+            "xx-small": 6.0,
+            "x-small": 7.5,
+            "small": 9.0,
+            "med-small": 9.5,
+            "medium": 10.5,
+            "med": 10.5,
+            "med-large": 12.0,
+            "large": 13.0,
+            "x-large": 15.0,
+            "xx-large": 18.0,
+            "smaller": 9.0,
+            "larger": 13.0,
+        }
+        if tok in named:
+            return named[tok]
+    return _coerce_unit_pt(value)
+
+
 def _unwrap_megaplot_spec(obj: Any) -> Any:
     if obj is not None and hasattr(obj, "to_megaplot_spec"):
         return obj.to_megaplot_spec()
@@ -604,7 +646,19 @@ def _extract_locator_spec(obj: Any) -> tuple[Any, Any]:
         spec = obj.to_megaplot_spec()
         if spec is not None:
             return spec, obj
-    loc = _resolve_locator(obj)
+    if isinstance(obj, tuple) and len(obj) >= 1 and isinstance(obj[0], str):
+        try:
+            loc = _resolve_locator(*obj)
+        except Exception:
+            try:
+                loc = _resolve_locator(obj[0])
+            except Exception:
+                return None, None
+    else:
+        try:
+            loc = _resolve_locator(obj)
+        except Exception:
+            return None, None
     if hasattr(loc, "to_megaplot_spec"):
         spec = loc.to_megaplot_spec()
         if spec is not None:
@@ -622,7 +676,19 @@ def _extract_formatter_spec(obj: Any) -> tuple[Any, Any]:
         spec = obj.to_megaplot_spec()
         if spec is not None:
             return spec, obj
-    fmt = _resolve_formatter(obj)
+    if isinstance(obj, tuple) and len(obj) >= 1 and isinstance(obj[0], str):
+        try:
+            fmt = _resolve_formatter(*obj)
+        except Exception:
+            try:
+                fmt = _resolve_formatter(obj[0])
+            except Exception:
+                return None, None
+    else:
+        try:
+            fmt = _resolve_formatter(obj)
+        except Exception:
+            return None, None
     if hasattr(fmt, "to_megaplot_spec"):
         spec = fmt.to_megaplot_spec()
         if spec is not None:
@@ -943,13 +1009,14 @@ def _build_legend_entries(
     if handles is not None and labels is not None:
         for h, lbl in zip(handles, labels):
             d = _handle_to_entry_dict(h, figure_spec_cache=cache)
-            d["label"] = str(lbl)
+            if lbl is not None:
+                d["label"] = str(lbl)
             entries.append(d)
     elif handles is not None:
         for idx, h in enumerate(handles):
             d = _handle_to_entry_dict(h, figure_spec_cache=cache)
             if "label" not in d or not d["label"]:
-                d["label"] = f"Series {idx + 1}" if isinstance(h, (tuple, dict, Axes, Mappable)) else str(h)
+                d["label"] = f"Series {idx + 1}" if isinstance(h, (tuple, dict, Axes, Mappable, _ArtistHandle)) else str(h)
             entries.append(d)
     elif labels is not None:
         for lbl in labels:
@@ -1015,6 +1082,368 @@ def _format_pint_label(obj: Any) -> str | None:
     return f"[{u_str}]" if u_str else None
 
 
+class _ArtistHandle:
+    """Lightweight Matplotlib-compatible artist handle for lines, bars, violins, boxes, and patches."""
+
+    def __init__(
+        self,
+        ax: Axes,
+        *,
+        kind: str = "line",
+        label: str | None = None,
+        color: Any = None,
+        edgecolor: Any = None,
+        linewidth: float | None = None,
+        linestyle: str | None = None,
+        marker: str | None = None,
+        markersize: float | None = None,
+        alpha: float | None = None,
+        hatch: str | None = None,
+        sizes: Any = None,
+        edgecolors: Any = None,
+        patches: list[Any] | None = None,
+    ) -> None:
+        self._ax = ax
+        self.kind = kind
+        self.label = label
+        self.color = color
+        self.edgecolor = edgecolor
+        self.linewidth = linewidth
+        self.linestyle = linestyle
+        self.marker = marker
+        self.markersize = markersize
+        self.alpha = alpha
+        self.hatch = hatch
+        self._sizes = sizes
+        self._edgecolors = edgecolors
+        self._path_effects: list[Any] = []
+        self._paths: list[Any] = [np.zeros((2, 2), dtype=np.float64)]
+        self.patches: list[Any] = list(patches) if patches is not None else []
+
+    def get_label(self) -> str:
+        return "" if self.label is None else str(self.label)
+
+    def set_label(self, s: Any) -> None:
+        self.label = None if s is None else str(s)
+
+    def get_color(self) -> Any:
+        return self.color
+
+    def get_facecolor(self) -> Any:
+        return self.color
+
+    def get_edgecolor(self) -> Any:
+        return self.edgecolor
+
+    def get_edgecolors(self) -> np.ndarray:
+        if self._edgecolors is not None:
+            return np.asarray(self._edgecolors)
+        if self.edgecolor is None or str(self.edgecolor).strip().lower() == "none":
+            return np.empty((0, 4), dtype=np.float64)
+        try:
+            rgba = parse_color_rgba(str(self.edgecolor))
+            return np.asarray([rgba], dtype=np.float64)
+        except Exception:
+            return np.empty((0, 4), dtype=np.float64)
+
+    def get_sizes(self) -> np.ndarray:
+        if self._sizes is None:
+            return np.asarray([36.0], dtype=np.float64)
+        arr = np.asarray(self._sizes, dtype=np.float64).ravel()
+        return arr if arr.size > 0 else np.asarray([36.0], dtype=np.float64)
+
+    def get_linewidth(self) -> float | None:
+        return self.linewidth
+
+    def get_linestyle(self) -> str | None:
+        return self.linestyle
+
+    def get_marker(self) -> str | None:
+        return self.marker
+
+    def get_markersize(self) -> float | None:
+        return self.markersize
+
+    def get_alpha(self) -> float | None:
+        return self.alpha
+
+    def get_hatch(self) -> str | None:
+        return self.hatch
+
+    def get_paths(self) -> list[Any]:
+        return list(self._paths)
+
+    def set_path_effects(self, path_effects: Any) -> _ArtistHandle:
+        self._path_effects = list(path_effects) if path_effects is not None else []
+        return self
+
+    def get_path_effects(self) -> list[Any]:
+        return list(self._path_effects)
+
+    def format(self, **kwargs: Any) -> Axes:
+        return self._ax.format(**kwargs)
+
+
+class _ArtistList(list):
+    """List of `_ArtistHandle` objects that supports unpacking, indexing, len(), and `.format(...)` chaining."""
+
+    def __init__(self, ax: Axes, items: Sequence[_ArtistHandle] = ()) -> None:
+        super().__init__(items)
+        self._ax = ax
+
+    def format(self, **kwargs: Any) -> Axes:
+        return self._ax.format(**kwargs)
+
+    def set_path_effects(self, path_effects: Any) -> _ArtistList:
+        for item in self:
+            if hasattr(item, "set_path_effects"):
+                item.set_path_effects(path_effects)
+        return self
+
+
+class _SpineProxy:
+    """Matplotlib-compatible spine proxy (`ax.spines['top']`, `'bottom'`, `'left'`, `'right'`)."""
+
+    def __init__(self, ax: Axes, side: str) -> None:
+        self._ax = ax
+        self._side = side
+        self._visible = True
+        self._color: str | None = None
+        self._linewidth: float | None = None
+        self._position: Any = None
+        self._bounds: tuple[float, float] | None = None
+        self._alpha: float | None = None
+        self._linestyle: str | None = None
+        self._zorder: float | None = None
+
+    def set_visible(self, b: bool) -> None:
+        self._visible = bool(b)
+        self._ax._sync_spines_from_proxies()
+
+    def get_visible(self) -> bool:
+        return self._visible
+
+    def set_color(self, c: Any) -> None:
+        self._color = None if c is None else str(c)
+        if self._side in ("bottom", "top"):
+            self._ax._handle.format_axes(self._ax._id, x_color=self._color)
+        else:
+            self._ax._handle.format_axes(self._ax._id, y_color=self._color)
+
+    set_edgecolor = set_color
+
+    def set_linewidth(self, w: Any) -> None:
+        self._linewidth = None if w is None else float(w)
+
+    set_lw = set_linewidth
+
+    def set_position(self, position: Any) -> None:
+        self._position = position
+        if self._side in ("bottom", "top"):
+            loc_str = _normalize_spine_loc_for_rust(position)
+            if loc_str is not None:
+                self._ax._handle.format_axes(self._ax._id, x_spine_loc=loc_str)
+        else:
+            loc_str = _normalize_spine_loc_for_rust(position)
+            if loc_str is not None:
+                self._ax._handle.format_axes(self._ax._id, y_spine_loc=loc_str)
+
+    def set_bounds(self, low: Any = None, high: Any = None) -> None:
+        if low is None:
+            self._bounds = None
+            return
+        if high is None and isinstance(low, (tuple, list, np.ndarray)) and len(low) == 2:
+            lo, hi = float(low[0]), float(low[1])
+        else:
+            lo, hi = float(low), float(high)
+        self._bounds = (lo, hi)
+        if self._side in ("bottom", "top"):
+            self._ax._handle.format_axes(self._ax._id, x_bounds=(lo, hi))
+        else:
+            self._ax._handle.format_axes(self._ax._id, y_bounds=(lo, hi))
+
+    def get_bounds(self) -> tuple[float, float] | None:
+        return self._bounds
+
+    def set_alpha(self, alpha: Any) -> None:
+        self._alpha = None if alpha is None else float(alpha)
+
+    def set_linestyle(self, ls: Any) -> None:
+        self._linestyle = None if ls is None else str(ls)
+
+    def set_zorder(self, z: Any) -> None:
+        self._zorder = None if z is None else float(z)
+
+
+class _TickLabelProxy:
+    """Lightweight tick label text proxy returned by `get_xticklabels()` / `get_yticklabels()`."""
+
+    def __init__(self, text: str, visible: bool = True) -> None:
+        self._text = str(text)
+        self._visible = bool(visible)
+
+    def get_text(self) -> str:
+        return self._text
+
+    def set_text(self, s: Any) -> None:
+        self._text = str(s)
+
+    def get_visible(self) -> bool:
+        return self._visible
+
+    def set_visible(self, b: bool) -> None:
+        self._visible = bool(b)
+
+    def __str__(self) -> str:
+        return self._text
+
+    def __repr__(self) -> str:
+        return f"Text({self._text!r})"
+
+    def __eq__(self, other: Any) -> bool:
+        if isinstance(other, _TickLabelProxy):
+            return self._text == other._text
+        if isinstance(other, str):
+            return self._text == other
+        return NotImplemented
+
+
+class _AxisProxy:
+    """Lightweight Matplotlib-compatible `ax.xaxis` / `ax.yaxis` proxy."""
+
+    def __init__(self, ax: Axes, which: str) -> None:
+        self._ax = ax
+        self._which = which  # "x" or "y"
+        self._ticks_position = "bottom" if which == "x" else "left"
+        self._label_position = "bottom" if which == "x" else "left"
+        self._major_locator: Any = None
+        self._minor_locator: Any = None
+        self._major_formatter: Any = None
+        self._minor_formatter: Any = None
+
+    def set_major_locator(self, locator: Any) -> None:
+        self._major_locator = locator
+        if self._which == "x":
+            self._ax.format(xlocator=locator)
+        else:
+            self._ax.format(ylocator=locator)
+
+    def set_minor_locator(self, locator: Any) -> None:
+        self._minor_locator = locator
+        if self._which == "x":
+            self._ax.format(xminorlocator=locator)
+        else:
+            self._ax.format(yminorlocator=locator)
+
+    def set_major_formatter(self, formatter: Any) -> None:
+        self._major_formatter = formatter
+        if self._which == "x":
+            self._ax.format(xformatter=formatter)
+        else:
+            self._ax.format(yformatter=formatter)
+
+    def set_minor_formatter(self, formatter: Any) -> None:
+        self._minor_formatter = formatter
+
+    def get_label_text(self) -> str:
+        return self._ax.get_xlabel() if self._which == "x" else self._ax.get_ylabel()
+
+    def set_label_text(self, label: str, **kwargs: Any) -> None:
+        if self._which == "x":
+            self._ax.set_xlabel(label)
+        else:
+            self._ax.set_ylabel(label)
+
+    def get_ticklocs(self, minor: bool = False) -> np.ndarray:
+        return (
+            self._ax.get_xticks(minor=minor)
+            if self._which == "x"
+            else self._ax.get_yticks(minor=minor)
+        )
+
+    def get_major_ticks(self) -> list[_TickLabelProxy]:
+        return (
+            self._ax.get_xticklabels()
+            if self._which == "x"
+            else self._ax.get_yticklabels()
+        )
+
+    def get_minor_ticks(self) -> list[_TickLabelProxy]:
+        return []
+
+    def get_ticklabels(self, minor: bool = False) -> list[_TickLabelProxy]:
+        return (
+            self._ax.get_xticklabels(minor=minor)
+            if self._which == "x"
+            else self._ax.get_yticklabels(minor=minor)
+        )
+
+    def set_ticks_position(self, position: str) -> None:
+        self._ticks_position = str(position)
+        if self._which == "x":
+            self._ax.format(xtickloc=position)
+        else:
+            self._ax.format(ytickloc=position)
+
+    def ticks_position(self, position: str | None = None) -> str:
+        if position is not None:
+            self.set_ticks_position(position)
+        return self._ticks_position
+
+    def get_ticks_position(self) -> str:
+        return self._ticks_position
+
+    def set_label_position(self, position: str) -> None:
+        self._label_position = str(position)
+
+    def get_label_position(self) -> str:
+        return self._label_position
+
+
+def _normalize_spine_loc_for_rust(loc: Any) -> str | None:
+    """Normalize UltraPlot spine/axis location (string or tuple) to a Rust-compatible string."""
+    if loc is None:
+        return None
+    if isinstance(loc, tuple) and len(loc) == 2:
+        kind = str(loc[0]).strip().lower()
+        val = loc[1]
+        if kind == "data" and float(val) == 0.0:
+            return "zero"
+        if kind == "axes" and abs(float(val) - 0.5) < 1e-6:
+            return "center"
+        return None
+    s = str(loc).strip().lower()
+    aliases = {
+        "b": "bottom",
+        "t": "top",
+        "l": "left",
+        "r": "right",
+        "none": "neither",
+        "off": "neither",
+        "false": "neither",
+    }
+    return aliases.get(s, s)
+
+
+def _normalize_tick_side_for_rust(loc: Any, axis: str) -> str | None:
+    """Return a valid Rust `Side` string for `x_tick_loc` / `y_tick_loc`, or None if unsupported by Rust Side."""
+    if loc is None or isinstance(loc, (bool, tuple)):
+        return None
+    s = str(loc).strip().lower()
+    if axis == "x":
+        if s in ("t", "top"):
+            return "top"
+        if s in ("b", "bottom"):
+            return "bottom"
+        return None
+    else:
+        if s in ("l", "left"):
+            return "left"
+        if s in ("r", "right"):
+            return "right"
+        return None
+
+
 class Mappable:
     """Color-mapped artist handle returned by `imshow`, `pcolormesh`, `contour`, `contourf`, `scatter`, and `plot_surface`."""
 
@@ -1027,6 +1456,9 @@ class Mappable:
         *,
         levels: list[float] | None = None,
         norm: Any = None,
+        array: Any = None,
+        edgecolors: Any = None,
+        sizes: Any = None,
     ) -> None:
         self.colormap = str(colormap)
         self.vmin = float(vmin)
@@ -1034,6 +1466,41 @@ class Mappable:
         self.axes_id = int(axes_id)
         self.levels: list[float] | None = list(levels) if levels is not None else None
         self.norm: Any = norm
+        self._array = None if array is None else np.asarray(array)
+        self._edgecolors = edgecolors
+        self._sizes = sizes
+        self._path_effects: list[Any] = []
+
+    @property
+    def lines(self) -> list[Any]:
+        return []
+
+    def set_path_effects(self, path_effects: Any) -> Mappable:
+        self._path_effects = list(path_effects) if path_effects is not None else []
+        return self
+
+    def get_path_effects(self) -> list[Any]:
+        return list(self._path_effects)
+
+    def get_cmap(self) -> Colormap:
+        return Colormap(self.colormap)
+
+    def get_clim(self) -> tuple[float, float]:
+        return (self.vmin, self.vmax)
+
+    def get_array(self) -> np.ndarray | None:
+        return self._array
+
+    def get_edgecolors(self) -> np.ndarray:
+        if self._edgecolors is not None:
+            return np.asarray(self._edgecolors)
+        return np.empty((0, 4), dtype=np.float64)
+
+    def get_sizes(self) -> np.ndarray:
+        if self._sizes is None:
+            return np.asarray([36.0], dtype=np.float64)
+        arr = np.asarray(self._sizes, dtype=np.float64).ravel()
+        return arr if arr.size > 0 else np.asarray([36.0], dtype=np.float64)
 
     def __repr__(self) -> str:
         return (
@@ -1051,10 +1518,12 @@ def _finite_minmax(arr: Any) -> tuple[float, float]:
 
 
 def _parse_mpl_fmt(fmt: str) -> tuple[str | None, str | None, str | None]:
-    """Parse a Matplotlib shorthand format string like `'ro--'` into `(color, marker, linestyle)`."""
+    """Parse a Matplotlib shorthand format string like `'ro--'` or `'C0'` into `(color, marker, linestyle)`."""
     if not fmt:
         return None, None, None
     s = fmt.strip()
+    if not s or s.lower() == "none":
+        return None, None, "none"
     linestyle = None
     for ls in ("-.", "--", ":", "-"):
         if ls in s:
@@ -1063,21 +1532,38 @@ def _parse_mpl_fmt(fmt: str) -> tuple[str | None, str | None, str | None]:
             break
     color = None
     marker = None
+    # Handle Matplotlib cycle shorthand like 'C0', 'C1', ...
+    import re as _re
+    m_cn = _re.search(r"C(\d+)", s)
+    if m_cn:
+        try:
+            idx = int(m_cn.group(1))
+            color = Cycle(rc["cycle"]).color_at(idx)
+        except Exception:
+            color = f"C{m_cn.group(1)}"
+        s = s[: m_cn.start()] + s[m_cn.end() :]
     color_chars = set("rgbcmykw")
     marker_map = {
         "o": "o",
         ".": "o",
+        ",": ".",
         "s": "s",
         "^": "^",
         "v": "v",
+        "<": "<",
+        ">": ">",
         "D": "D",
         "d": "d",
         "+": "+",
         "x": "x",
         "X": "X",
         "*": "*",
+        "p": "p",
+        "P": "P",
         "h": "h",
         "H": "H",
+        "|": "|",
+        "_": "_",
     }
     for ch in s:
         if color is None and ch in color_chars:
@@ -1199,6 +1685,107 @@ class Axes:
         self._last_pie_data: dict[str, Any] | None = None
         self._last_legend_entries: list[dict[str, Any]] | None = None
         self._cmap_counter: int = 0
+        self._spines_proxy: dict[str, _SpineProxy] | None = None
+        self._xaxis_proxy: _AxisProxy | None = None
+        self._yaxis_proxy: _AxisProxy | None = None
+        self._external: bool = False
+        self._minorlocator: Any = None
+        self._xticklen_pt: float = 4.0
+        self._yticklen_pt: float = 4.0
+        self._xtickwidth_pt: float = 0.8
+        self._ytickwidth_pt: float = 0.8
+
+    @property
+    def spines(self) -> dict[str, _SpineProxy]:
+        if self._spines_proxy is None:
+            self._spines_proxy = {
+                side: _SpineProxy(self, side)
+                for side in ("top", "bottom", "left", "right")
+            }
+        return self._spines_proxy
+
+    def _sync_spines_from_proxies(self) -> None:
+        if self._spines_proxy is None:
+            return
+        vis = {k: v.get_visible() for k, v in self._spines_proxy.items()}
+        if all(vis.values()):
+            self._handle.format_axes(self._id, spines="all")
+        elif not any(vis.values()):
+            self._handle.format_axes(self._id, spines="none")
+        elif vis["bottom"] and vis["left"] and not vis["top"] and not vis["right"]:
+            self._handle.format_axes(self._id, spines="bl")
+
+    def _toggle_spines(
+        self,
+        visible: bool | None = None,
+        spines: Any = None,
+    ) -> Axes:
+        sp = self.spines
+        if spines is not None:
+            if isinstance(spines, str):
+                targets = [spines.strip().lower()]
+            elif isinstance(spines, (list, tuple, set)):
+                targets = [str(s).strip().lower() for s in spines]
+            else:
+                raise ValueError(f"spines must be a string or sequence of spine names, got {spines!r}")
+            for side in ("top", "bottom", "left", "right"):
+                sp[side]._visible = (side in targets) if visible is None else (
+                    bool(visible) if side in targets else sp[side]._visible
+                )
+        elif visible is not None:
+            for side in ("top", "bottom", "left", "right"):
+                sp[side]._visible = bool(visible)
+        self._sync_spines_from_proxies()
+        return self
+
+    @property
+    def xaxis(self) -> _AxisProxy:
+        if self._xaxis_proxy is None:
+            self._xaxis_proxy = _AxisProxy(self, "x")
+        return self._xaxis_proxy
+
+    @property
+    def yaxis(self) -> _AxisProxy:
+        if self._yaxis_proxy is None:
+            self._yaxis_proxy = _AxisProxy(self, "y")
+        return self._yaxis_proxy
+
+    @property
+    def projection(self) -> str:
+        try:
+            spec_doc = json.loads(self._handle.to_json())
+            for ax_item in spec_doc.get("axes", ()):
+                if int(ax_item.get("id", -1)) == self._id:
+                    proj = ax_item.get("projection")
+                    if isinstance(proj, str):
+                        return proj.lower()
+                    if isinstance(proj, dict) and proj:
+                        return next(iter(proj.keys())).lower()
+        except Exception:
+            pass
+        return "3d" if self._is_3d else "2d"
+
+    @property
+    def minorlocator(self) -> Any:
+        return self._minorlocator
+
+    @minorlocator.setter
+    def minorlocator(self, value: Any) -> None:
+        self._minorlocator = value
+
+    @property
+    def external(self) -> bool:
+        return self._external
+
+    def set_external(self, value: bool = True) -> Axes:
+        self._external = bool(value)
+        return self
+
+    def _toggle_gridliner_labels(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+    def draw(self, renderer: Any = None) -> None:
+        return None
 
     def __repr__(self) -> str:
         kind = "3D" if self._is_3d else "2D"
@@ -1300,7 +1887,12 @@ class Axes:
         *,
         cmap: Any = None,
         colormap: Any = None,
+        colors: Any = None,
         cmap_kw: dict[str, Any] | None = None,
+        sequential: bool = False,
+        cyclic: bool = False,
+        diverging: bool = False,
+        qualitative: bool = False,
         norm: Any = None,
         norm_kw: dict[str, Any] | None = None,
         levels: Any = None,
@@ -1322,6 +1914,20 @@ class Axes:
             raise ValueError(f"extend must be one of {sorted(_VALID_EXTEND)}, got {extend!r}")
 
         raw_cmap = cmap if cmap is not None else colormap
+        if raw_cmap is None and colors is not None:
+            if isinstance(colors, str):
+                raw_cmap = Colormap([colors, colors])
+            elif isinstance(colors, (list, tuple, np.ndarray)):
+                raw_cmap = Colormap(list(colors))
+        if raw_cmap is None:
+            if cyclic:
+                raw_cmap = "twilight"
+            elif diverging:
+                raw_cmap = "RdBu"
+            elif qualitative:
+                raw_cmap = "tab10"
+            elif sequential:
+                raw_cmap = self._default_cmap()
         resolved_cmap = self._register_cmap(raw_cmap, cmap_kw=cmap_kw)
 
         eff_norm: Any = norm
@@ -1784,6 +2390,7 @@ class Axes:
         hue: Any = None,
         by: Any = None,
         label: Any = None,
+        labels: Any = None,
         color: str | None = None,
         c: str | None = None,
         linewidth: float | None = None,
@@ -1793,6 +2400,12 @@ class Axes:
         marker: str | None = None,
         markersize: float | None = None,
         ms: float | None = None,
+        mec: str | None = None,
+        markeredgecolor: str | None = None,
+        mfc: str | None = None,
+        markerfacecolor: str | None = None,
+        mew: float | None = None,
+        markeredgewidth: float | None = None,
         alpha: float = 1.0,
         step: str | None = None,
         drawstyle: str | None = None,
@@ -1804,6 +2417,8 @@ class Axes:
         autoformat: bool = True,
         means: bool = False,
         medians: bool = False,
+        mean: bool = False,
+        median: bool = False,
         barstds: Any = None,
         boxstds: Any = None,
         shadestds: Any = None,
@@ -1818,8 +2433,81 @@ class Axes:
         colorbar_kw: dict[str, Any] | None = None,
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
-    ) -> Axes:
-        """Plot lines and/or markers (`plot(y)`, `plot(x, y)`, `plot(x, y, fmt)`, or `data=df, x=..., y=..., hue=...`)."""
+        **extra_kwargs: Any,
+    ) -> _ArtistList:
+        """Plot lines and/or markers (`plot(y)`, `plot(x, y)`, `plot(x, y, fmt)`, multi-group `(x1, y1, fmt1, ...)`, or `data=df, x=..., y=..., hue=...`)."""
+        eff_label = labels if labels is not None else label
+        eff_means = bool(means or mean)
+        eff_medians = bool(medians or median)
+
+        # Support multi-group positional args: plot(x1, y1, fmt1, x2, y2, fmt2, ...)
+        if len(args) > 3 and data is None and x is None and y is None:
+            multi_handles: list[_ArtistHandle] = []
+            i = 0
+            n_args = len(args)
+            while i < n_args:
+                if i + 2 < n_args and isinstance(args[i + 2], str):
+                    grp_args = args[i : i + 3]
+                    i += 3
+                elif i + 1 < n_args and isinstance(args[i + 1], str):
+                    grp_args = args[i : i + 2]
+                    i += 2
+                elif i + 1 < n_args:
+                    grp_args = args[i : i + 2]
+                    i += 2
+                else:
+                    grp_args = args[i : i + 1]
+                    i += 1
+                sub_res = self.plot(
+                    *grp_args,
+                    label=eff_label,
+                    color=color,
+                    c=c,
+                    linewidth=linewidth,
+                    lw=lw,
+                    linestyle=linestyle,
+                    ls=ls,
+                    marker=marker,
+                    markersize=markersize,
+                    ms=ms,
+                    mec=mec,
+                    markeredgecolor=markeredgecolor,
+                    mfc=mfc,
+                    markerfacecolor=markerfacecolor,
+                    mew=mew,
+                    markeredgewidth=markeredgewidth,
+                    alpha=alpha,
+                    step=step,
+                    drawstyle=drawstyle,
+                    transform=transform,
+                    zorder=zorder,
+                    negpos=negpos,
+                    negcolor=negcolor,
+                    poscolor=poscolor,
+                    autoformat=autoformat,
+                    means=eff_means,
+                    medians=eff_medians,
+                    barstds=barstds,
+                    boxstds=boxstds,
+                    shadestds=shadestds,
+                    fadestds=fadestds,
+                    barpctiles=barpctiles,
+                    boxpctiles=boxpctiles,
+                    shadepctiles=shadepctiles,
+                    fadepctiles=fadepctiles,
+                    cycle=cycle,
+                    cycle_kw=cycle_kw,
+                )
+                multi_handles.extend(sub_res)
+            self._maybe_add_guides(
+                None,
+                colorbar=colorbar,
+                colorbar_kw=colorbar_kw,
+                legend=legend,
+                legend_kw=legend_kw,
+            )
+            return _ArtistList(self, multi_handles)
+
         fmt = None
         if len(args) == 1:
             if _is_skycoord(args[0]):
@@ -1867,6 +2555,16 @@ class Axes:
                     auto_ylabel = _format_xarray_label(y)
                 y = y.values
 
+        # Convert cftime object arrays to float days since epoch safely
+        if x is not None and not isinstance(x, str):
+            x_probe = np.asarray(x)
+            if x_probe.dtype == object and x_probe.size > 0 and hasattr(x_probe.flat[0], "year") and hasattr(x_probe.flat[0], "month"):
+                t0 = x_probe.flat[0]
+                try:
+                    x = np.asarray([(t - t0).days + (t - t0).seconds / 86400.0 for t in x_probe.ravel()], dtype=np.float64)
+                except Exception:
+                    x = np.arange(x_probe.size, dtype=np.float64)
+
         if _is_duck_pint_quantity(x):
             if autoformat:
                 pint_x = _format_pint_label(x)
@@ -1905,6 +2603,7 @@ class Axes:
         resolved_mk = marker if marker is not None else fmt_mk
         resolved_ms = markersize if markersize is not None else ms
         resolved_step = step if step is not None else drawstyle
+        created_handles: list[_ArtistHandle] = []
 
         if _is_wcs_transform(transform) or _is_skycoord(x):
             tx = transform if transform is not None else (self._wcs_frame or "world")
@@ -1914,11 +2613,12 @@ class Axes:
                 if resolved_color is not None
                 else (call_colors[0] if call_colors else self._handle.next_cycle_color(self._id))
             )
+            lbl_str = eff_label if isinstance(eff_label, str) or eff_label is None else str(eff_label)
             self._handle.add_line(
                 self._id,
                 gx_pix,
                 gy_pix,
-                label=label if isinstance(label, str) or label is None else str(label),
+                label=lbl_str,
                 color=use_col,
                 linewidth=resolved_lw,
                 linestyle=resolved_ls,
@@ -1928,6 +2628,19 @@ class Axes:
                 step=resolved_step,
                 zorder=zorder,
             )
+            created_handles.append(
+                _ArtistHandle(
+                    self,
+                    kind="line",
+                    label=lbl_str,
+                    color=use_col,
+                    linewidth=resolved_lw,
+                    linestyle=resolved_ls,
+                    marker=resolved_mk,
+                    markersize=resolved_ms,
+                    alpha=float(alpha),
+                )
+            )
             self._maybe_add_guides(
                 None,
                 colorbar=colorbar,
@@ -1935,9 +2648,9 @@ class Axes:
                 legend=legend,
                 legend_kw=legend_kw,
             )
-            return self
+            return _ArtistList(self, created_handles)
 
-        has_stat_reduction = bool(means or medians) or any(
+        has_stat_reduction = bool(eff_means or eff_medians) or any(
             v is not None and v is not False
             for v in (
                 barstds,
@@ -1956,11 +2669,18 @@ class Axes:
             y_arr = np.asarray(y)
             if y_arr.ndim == 2:
                 y_2d = np.asarray(y_arr, dtype=np.float64)
+                x_2d: np.ndarray | None = None
                 if x is None:
                     x_num = np.arange(y_2d.shape[0], dtype=np.float64)
                     x_cats, x_dt = None, False
                 else:
-                    x_num, x_cats, x_dt = to_numeric_or_categorical(x)
+                    x_probe = np.asarray(x)
+                    if x_probe.ndim == 2:
+                        x_2d = np.asarray(x_probe, dtype=np.float64)
+                        x_num = x_2d[:, 0]
+                        x_cats, x_dt = None, False
+                    else:
+                        x_num, x_cats, x_dt = to_numeric_or_categorical(x)
                 self._apply_auto_axis_types(x_cats, None, x_dt, False)
 
                 if has_stat_reduction:
@@ -1972,8 +2692,8 @@ class Axes:
                     center = self._draw_2d_stat_reduction(
                         x_num,
                         y_2d,
-                        means=means,
-                        medians=medians,
+                        means=eff_means,
+                        medians=eff_medians,
                         barstds=barstds,
                         boxstds=boxstds,
                         shadestds=shadestds,
@@ -1986,11 +2706,12 @@ class Axes:
                         alpha=float(alpha),
                         zorder=zorder,
                     )
+                    lbl_str = eff_label if isinstance(eff_label, str) or eff_label is None else str(eff_label)
                     self._handle.add_line(
                         self._id,
                         x_num,
                         center,
-                        label=label if isinstance(label, str) or label is None else str(label),
+                        label=lbl_str,
                         color=use_col,
                         linewidth=resolved_lw,
                         linestyle=resolved_ls,
@@ -2000,15 +2721,33 @@ class Axes:
                         step=resolved_step,
                         zorder=zorder,
                     )
-                else:
-                    # Iterate columns of 2D y matching x length
-                    mat = y_2d if y_2d.shape[0] == x_num.size else (y_2d.T if y_2d.shape[1] == x_num.size else y_2d)
-                    ncols = mat.shape[1]
-                    lbls = (
-                        list(label)
-                        if isinstance(label, (list, tuple))
-                        else [label if i == 0 else None for i in range(ncols)]
+                    created_handles.append(
+                        _ArtistHandle(
+                            self,
+                            kind="line",
+                            label=lbl_str,
+                            color=use_col,
+                            linewidth=resolved_lw,
+                            linestyle=resolved_ls,
+                            marker=resolved_mk,
+                            markersize=resolved_ms,
+                            alpha=float(alpha),
+                        )
                     )
+                else:
+                    # Iterate columns of 2D y (and 2D x if provided)
+                    if x_2d is not None:
+                        mat = y_2d if y_2d.shape[0] == x_2d.shape[0] else y_2d.T
+                        ncols = min(x_2d.shape[1], mat.shape[1])
+                    else:
+                        mat = y_2d if y_2d.shape[0] == x_num.size else (y_2d.T if y_2d.shape[1] == x_num.size else y_2d)
+                        ncols = mat.shape[1]
+                    if isinstance(eff_label, (list, tuple)):
+                        lbls = list(eff_label)
+                    elif eff_label is None and hasattr(y, "columns"):
+                        lbls = [str(col_n) for col_n in y.columns]
+                    else:
+                        lbls = [eff_label if i == 0 else None for i in range(ncols)]
                     for col_idx in range(ncols):
                         col_color = (
                             resolved_color
@@ -2016,10 +2755,12 @@ class Axes:
                             else (call_colors[col_idx % len(call_colors)] if call_colors else None)
                         )
                         col_lbl = lbls[col_idx] if col_idx < len(lbls) else None
+                        col_lbl_str = str(col_lbl) if col_lbl is not None else None
+                        col_x = x_2d[:, col_idx] if x_2d is not None else x_num
                         self._emit_line_or_negpos(
-                            x_num,
+                            col_x,
                             mat[:, col_idx],
-                            label=str(col_lbl) if col_lbl is not None else None,
+                            label=col_lbl_str,
                             color=col_color,
                             linewidth=resolved_lw,
                             linestyle=resolved_ls,
@@ -2032,6 +2773,19 @@ class Axes:
                             negcolor=negcolor,
                             poscolor=poscolor,
                         )
+                        created_handles.append(
+                            _ArtistHandle(
+                                self,
+                                kind="line",
+                                label=col_lbl_str,
+                                color=col_color,
+                                linewidth=resolved_lw,
+                                linestyle=resolved_ls,
+                                marker=resolved_mk,
+                                markersize=resolved_ms,
+                                alpha=float(alpha),
+                            )
+                        )
                 self._maybe_add_guides(
                     None,
                     colorbar=colorbar,
@@ -2039,7 +2793,7 @@ class Axes:
                     legend=legend,
                     legend_kw=legend_kw,
                 )
-                return self
+                return _ArtistList(self, created_handles)
 
         groups = extract_grouped_hue(data=data, x=x, y=y, hue=hue, by=by)
         for idx, (hue_label, grp) in enumerate(groups):
@@ -2054,7 +2808,7 @@ class Axes:
             self._apply_auto_axis_types(x_cats, y_cats, x_dt, y_dt)
 
             grp_label = str(hue_label) if hue_label is not None else (
-                label if isinstance(label, str) or label is None else str(label)
+                eff_label if isinstance(eff_label, str) or eff_label is None else str(eff_label)
             )
             grp_color = (
                 resolved_color
@@ -2077,6 +2831,19 @@ class Axes:
                 negcolor=negcolor,
                 poscolor=poscolor,
             )
+            created_handles.append(
+                _ArtistHandle(
+                    self,
+                    kind="line",
+                    label=grp_label,
+                    color=grp_color,
+                    linewidth=resolved_lw,
+                    linestyle=resolved_ls,
+                    marker=resolved_mk,
+                    markersize=resolved_ms,
+                    alpha=float(alpha),
+                )
+            )
         self._maybe_add_guides(
             None,
             colorbar=colorbar,
@@ -2084,7 +2851,7 @@ class Axes:
             legend=legend,
             legend_kw=legend_kw,
         )
-        return self
+        return _ArtistList(self, created_handles)
 
     line = plot
 
@@ -2134,7 +2901,10 @@ class Axes:
         data: Any = None,
         hue: Any = None,
         by: Any = None,
-        color: str | None = None,
+        color: Any = None,
+        fc: Any = None,
+        facecolor: Any = None,
+        facecolors: Any = None,
         cmap: Any = None,
         colormap: Any = None,
         cmap_kw: dict[str, Any] | None = None,
@@ -2153,49 +2923,145 @@ class Axes:
         nozero: bool = False,
         extend: str | None = None,
         marker: str | None = None,
-        edgecolor: str | None = None,
-        edgecolors: str | None = None,
+        ec: Any = None,
+        edgecolor: Any = None,
+        edgecolors: Any = None,
         edgewidth: float | None = None,
         linewidths: float | None = None,
-        alpha: float = 1.0,
-        label: str | None = None,
+        linewidth: float | None = None,
+        lw: float | None = None,
+        size: Any = None,
+        sizes: Any = None,
+        ms: Any = None,
+        markersize: Any = None,
+        area_size: bool | None = None,
+        absolute_size: bool | None = None,
+        smin: float | None = None,
+        smax: float | None = None,
+        inbounds: bool | None = None,
+        alpha: Any = 1.0,
+        label: Any = None,
+        labels: Any = None,
         transform: Any = None,
         zorder: int | None = None,
         means: bool = False,
         medians: bool = False,
+        mean: bool = False,
+        median: bool = False,
         barstds: Any = None,
         boxstds: Any = None,
         shadestds: Any = None,
         fadestds: Any = None,
+        barstd: Any = None,
+        boxstd: Any = None,
+        shadestd: Any = None,
+        fadestd: Any = None,
         barpctiles: Any = None,
         boxpctiles: Any = None,
         shadepctiles: Any = None,
         fadepctiles: Any = None,
+        barpctile: Any = None,
+        boxpctile: Any = None,
+        shadepctile: Any = None,
+        fadepctile: Any = None,
         cycle: Any = None,
         cycle_kw: dict[str, Any] | None = None,
         colorbar: Any = None,
         colorbar_kw: dict[str, Any] | None = None,
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
-    ) -> Mappable | Axes:
+        **extra_kwargs: Any,
+    ) -> Mappable | _ArtistHandle:
         """Plot a 2D scatter plot, returning a `Mappable` if `c` maps numeric values to a colormap."""
+        # Support 1-arg scatter(y)
+        if y is None and x is not None and data is None and not _is_skycoord(x):
+            y = x
+            y_probe = np.asarray(y)
+            n_pts = y_probe.shape[0] if y_probe.ndim >= 1 else 1
+            x = np.arange(n_pts, dtype=np.float64)
+
         raw_cmap = cmap if cmap is not None else colormap
-        resolved_ec = edgecolor if edgecolor is not None else edgecolors
-        resolved_ew = edgewidth if edgewidth is not None else linewidths
+        eff_ec = (
+            edgecolor
+            if edgecolor is not None
+            else (edgecolors if edgecolors is not None else ec)
+        )
+        resolved_ec = None if (eff_ec is None or str(eff_ec).strip().lower() == "none") else str(eff_ec)
+        resolved_ew = (
+            edgewidth
+            if edgewidth is not None
+            else (
+                linewidths
+                if linewidths is not None
+                else (linewidth if linewidth is not None else lw)
+            )
+        )
+        eff_fc = fc if fc is not None else (facecolor if facecolor is not None else facecolors)
+        eff_label = labels if labels is not None else label
         call_colors = self._resolve_call_cycle(cycle, cycle_kw)
 
+        # Resolve size aliases
+        eff_s = s
+        for cand_s in (size, sizes, ms, markersize):
+            if eff_s is None and cand_s is not None:
+                eff_s = cand_s
+        if data is not None and isinstance(eff_s, str):
+            eff_s = extract_1d_values(data=data, key_or_values=eff_s)
+        if eff_s is not None:
+            s_arr_probe = np.asarray(eff_s, dtype=np.float64)
+            if area_size is False:
+                eff_s = np.square(s_arr_probe)
+            elif smin is not None or smax is not None:
+                lo_s = float(smin) if smin is not None else 1.0
+                hi_s = float(smax) if smax is not None else 100.0
+                s_min_d = float(np.nanmin(s_arr_probe)) if s_arr_probe.size else 0.0
+                s_max_d = float(np.nanmax(s_arr_probe)) if s_arr_probe.size else 1.0
+                if s_max_d > s_min_d:
+                    eff_s = lo_s + (s_arr_probe - s_min_d) / (s_max_d - s_min_d) * (hi_s - lo_s)
+                else:
+                    eff_s = np.full_like(s_arr_probe, hi_s)
+
+        # Coerce scalar/vector alpha safely
+        if isinstance(alpha, (list, tuple, np.ndarray)):
+            a_arr = np.asarray(alpha, dtype=np.float64).ravel()
+            eff_alpha = float(np.nanmean(a_arr)) if a_arr.size > 0 else 1.0
+        else:
+            eff_alpha = float(alpha)
+
+        # Resolve color / facecolor / c
         c_values = None
-        resolved_color = color
+        resolved_color: Any = color if color is not None else eff_fc
+        if isinstance(resolved_color, (list, tuple)) and len(resolved_color) > 0 and isinstance(resolved_color[0], str):
+            resolved_color = str(resolved_color[0])
+        elif isinstance(resolved_color, str) and resolved_color.strip().lower() == "none":
+            resolved_color = "#00000000"
+
         if c is not None:
             if data is not None and isinstance(c, str):
                 c_values = extract_1d_values(data=data, key_or_values=c)
             elif isinstance(c, str):
                 resolved_color = c
             else:
-                c_values = np.asarray(c, dtype=np.float64)
+                c_probe = np.asarray(c)
+                if c_probe.dtype.kind in ("U", "S", "O"):
+                    if c_probe.size > 0 and isinstance(c_probe.flat[0], str):
+                        resolved_color = str(c_probe.flat[0])
+                else:
+                    c_values = np.asarray(c_probe, dtype=np.float64)
+
+        eff_means = bool(means or mean)
+        eff_medians = bool(medians or median)
+        eff_barstds = barstds if barstds is not None else barstd
+        eff_boxstds = boxstds if boxstds is not None else boxstd
+        eff_shadestds = shadestds if shadestds is not None else shadestd
+        eff_fadestds = fadestds if fadestds is not None else fadestd
+        eff_barpctiles = barpctiles if barpctiles is not None else barpctile
+        eff_boxpctiles = boxpctiles if boxpctiles is not None else boxpctile
+        eff_shadepctiles = shadepctiles if shadepctiles is not None else shadepctile
+        eff_fadepctiles = fadepctiles if fadepctiles is not None else fadepctile
 
         def _scatter_mappable(vals: Any) -> Mappable:
-            return self._resolve_2d_style(
+            m_obj = self._resolve_2d_style(
                 vals,
                 cmap=raw_cmap,
                 cmap_kw=cmap_kw,
@@ -2215,6 +3081,10 @@ class Axes:
                 extend=extend,
                 default_discrete=False,
             )
+            m_obj._array = np.asarray(vals, dtype=np.float64)
+            m_obj._sizes = eff_s
+            m_obj._edgecolors = np.empty((0, 4), dtype=np.float64) if resolved_ec is None else None
+            return m_obj
 
         if _is_wcs_transform(transform) or _is_skycoord(x):
             tx = transform if transform is not None else (self._wcs_frame or "world")
@@ -2229,15 +3099,16 @@ class Axes:
                 use_cmap = self._register_cmap(raw_cmap, cmap_kw=cmap_kw) if (raw_cmap is not None or cmap_kw) else None
                 use_vmin, use_vmax = self._apply_norm_and_bounds(norm, vmin, vmax)
             use_col = (
-                    resolved_color
-                    if resolved_color is not None
-                    else (call_colors[0] if call_colors else self._handle.next_cycle_color(self._id))
-                )
+                resolved_color
+                if resolved_color is not None
+                else (call_colors[0] if call_colors else self._handle.next_cycle_color(self._id))
+            )
+            lbl_str = eff_label if isinstance(eff_label, str) or eff_label is None else str(eff_label)
             self._handle.add_scatter(
                 self._id,
                 gx_pix,
                 gy_pix,
-                sizes=s,
+                sizes=eff_s,
                 color=use_col,
                 c_values=c_values,
                 colormap=use_cmap,
@@ -2246,8 +3117,8 @@ class Axes:
                 marker=marker,
                 edgecolor=resolved_ec,
                 edgewidth=resolved_ew,
-                alpha=float(alpha),
-                label=label,
+                alpha=eff_alpha,
+                label=lbl_str,
                 zorder=zorder,
             )
             self._maybe_add_guides(
@@ -2257,78 +3128,138 @@ class Axes:
                 legend=legend,
                 legend_kw=legend_kw,
             )
-            return mappable if mappable is not None else self
+            return mappable if mappable is not None else _ArtistHandle(
+                self, kind="marker", label=lbl_str, color=use_col, edgecolor=resolved_ec, sizes=eff_s, alpha=eff_alpha
+            )
 
-        has_stat_reduction = bool(means or medians) or any(
+        has_stat_reduction = bool(eff_means or eff_medians) or any(
             v is not None and v is not False
             for v in (
-                barstds,
-                boxstds,
-                shadestds,
-                fadestds,
-                barpctiles,
-                boxpctiles,
-                shadepctiles,
-                fadepctiles,
+                eff_barstds,
+                eff_boxstds,
+                eff_shadestds,
+                eff_fadestds,
+                eff_barpctiles,
+                eff_boxpctiles,
+                eff_shadepctiles,
+                eff_fadepctiles,
             )
         )
-        if has_stat_reduction and data is None and hue is None and by is None and y is not None:
+        if data is None and hue is None and by is None and y is not None:
             y_arr = np.asarray(y)
             if y_arr.ndim == 2:
                 y_2d = np.asarray(y_arr, dtype=np.float64)
-                if x is None:
-                    x_num = np.arange(y_2d.shape[0], dtype=np.float64)
-                    x_cats, x_dt = None, False
+                x_probe = np.asarray(x) if x is not None else None
+                if has_stat_reduction:
+                    if x_probe is None or x_probe.ndim != 1 or x_probe.size != y_2d.shape[1]:
+                        x_num = np.arange(y_2d.shape[0], dtype=np.float64)
+                        x_cats, x_dt = None, False
+                    else:
+                        x_num, x_cats, x_dt = to_numeric_or_categorical(x)
+                    self._apply_auto_axis_types(x_cats, None, x_dt, False)
+                    use_col = (
+                        resolved_color
+                        if resolved_color is not None
+                        else (call_colors[0] if call_colors else self._handle.next_cycle_color(self._id))
+                    )
+                    center = self._draw_2d_stat_reduction(
+                        x_num,
+                        y_2d,
+                        means=eff_means,
+                        medians=eff_medians,
+                        barstds=eff_barstds,
+                        boxstds=eff_boxstds,
+                        shadestds=eff_shadestds,
+                        fadestds=eff_fadestds,
+                        barpctiles=eff_barpctiles,
+                        boxpctiles=eff_boxpctiles,
+                        shadepctiles=eff_shadepctiles,
+                        fadepctiles=eff_fadepctiles,
+                        color=use_col,
+                        alpha=eff_alpha,
+                        zorder=zorder,
+                    )
+                    lbl_str = eff_label if isinstance(eff_label, str) or eff_label is None else str(eff_label)
+                    self._handle.add_scatter(
+                        self._id,
+                        x_num,
+                        center,
+                        sizes=eff_s,
+                        color=use_col,
+                        c_values=None,
+                        colormap=None,
+                        vmin=None,
+                        vmax=None,
+                        marker=marker,
+                        edgecolor=resolved_ec,
+                        edgewidth=resolved_ew,
+                        alpha=eff_alpha,
+                        label=lbl_str,
+                        zorder=zorder,
+                    )
+                    self._maybe_add_guides(
+                        None,
+                        colorbar=colorbar,
+                        colorbar_kw=colorbar_kw,
+                        legend=legend,
+                        legend_kw=legend_kw,
+                    )
+                    return _ArtistHandle(
+                        self, kind="marker", label=lbl_str, color=use_col, edgecolor=resolved_ec, sizes=eff_s, alpha=eff_alpha
+                    )
                 else:
-                    x_num, x_cats, x_dt = to_numeric_or_categorical(x)
-                self._apply_auto_axis_types(x_cats, None, x_dt, False)
-                use_col = (
-                    resolved_color
-                    if resolved_color is not None
-                    else (call_colors[0] if call_colors else self._handle.next_cycle_color(self._id))
-                )
-                center = self._draw_2d_stat_reduction(
-                    x_num,
-                    y_2d,
-                    means=means,
-                    medians=medians,
-                    barstds=barstds,
-                    boxstds=boxstds,
-                    shadestds=shadestds,
-                    fadestds=fadestds,
-                    barpctiles=barpctiles,
-                    boxpctiles=boxpctiles,
-                    shadepctiles=shadepctiles,
-                    fadepctiles=fadepctiles,
-                    color=use_col,
-                    alpha=float(alpha),
-                    zorder=zorder,
-                )
-                self._handle.add_scatter(
-                    self._id,
-                    x_num,
-                    center,
-                    sizes=s,
-                    color=use_col,
-                    c_values=None,
-                    colormap=None,
-                    vmin=None,
-                    vmax=None,
-                    marker=marker,
-                    edgecolor=resolved_ec,
-                    edgewidth=resolved_ew,
-                    alpha=float(alpha),
-                    label=label,
-                    zorder=zorder,
-                )
-                self._maybe_add_guides(
-                    None,
-                    colorbar=colorbar,
-                    colorbar_kw=colorbar_kw,
-                    legend=legend,
-                    legend_kw=legend_kw,
-                )
-                return self
+                    # 2D column iteration: scatter(X_2d, Y_2d, S_2d, C_2d) or scatter(Y_2d)
+                    x_2d = np.asarray(x_probe, dtype=np.float64) if (x_probe is not None and x_probe.ndim == 2) else None
+                    x_1d = np.arange(y_2d.shape[0], dtype=np.float64) if (x_probe is None or x_2d is not None) else np.asarray(x_probe, dtype=np.float64).ravel()
+                    ncols = min(x_2d.shape[1], y_2d.shape[1]) if x_2d is not None else y_2d.shape[1]
+                    s_2d = np.asarray(eff_s, dtype=np.float64) if (eff_s is not None and np.asarray(eff_s).ndim == 2) else None
+                    c_2d = c_values if (c_values is not None and c_values.ndim == 2 and c_values.shape == y_2d.shape) else None
+                    mappable = None
+                    for col_idx in range(ncols):
+                        cx = x_2d[:, col_idx] if x_2d is not None else x_1d
+                        cy = y_2d[:, col_idx]
+                        cs = s_2d[:, col_idx] if s_2d is not None else eff_s
+                        cc = c_2d[:, col_idx] if c_2d is not None else None
+                        col_color = (
+                            resolved_color
+                            if resolved_color is not None
+                            else (call_colors[col_idx % len(call_colors)] if call_colors else None)
+                        )
+                        if cc is not None:
+                            mappable = _scatter_mappable(cc)
+                            use_cmap = mappable.colormap
+                            use_vmin = mappable.vmin
+                            use_vmax = mappable.vmax
+                        else:
+                            use_cmap = self._register_cmap(raw_cmap, cmap_kw=cmap_kw) if (raw_cmap is not None or cmap_kw) else None
+                            use_vmin, use_vmax = self._apply_norm_and_bounds(norm, vmin, vmax)
+                        self._handle.add_scatter(
+                            self._id,
+                            cx,
+                            cy,
+                            sizes=cs,
+                            color=col_color,
+                            c_values=cc,
+                            colormap=use_cmap,
+                            vmin=use_vmin,
+                            vmax=use_vmax,
+                            marker=marker,
+                            edgecolor=resolved_ec,
+                            edgewidth=resolved_ew,
+                            alpha=eff_alpha,
+                            label=eff_label if (col_idx == 0 and isinstance(eff_label, str)) else None,
+                            zorder=zorder,
+                        )
+                    self._maybe_add_guides(
+                        mappable,
+                        colorbar=colorbar,
+                        colorbar_kw=colorbar_kw,
+                        legend=legend,
+                        legend_kw=legend_kw,
+                    )
+                    return mappable if mappable is not None else _ArtistHandle(
+                        self, kind="marker", color=resolved_color, edgecolor=resolved_ec, sizes=eff_s, alpha=eff_alpha
+                    )
 
         groups = extract_grouped_hue(data=data, x=x, y=y, hue=hue, by=by)
         mappable = None
@@ -2345,6 +3276,7 @@ class Axes:
         else:
             c_slices = [c_values] * len(groups)
 
+        last_color = resolved_color
         for idx, ((hue_label, grp), grp_c) in enumerate(zip(groups, c_slices)):
             gx = grp["x"]
             gy = grp["y"]
@@ -2354,14 +3286,32 @@ class Axes:
             y_num, y_cats, y_dt = to_numeric_or_categorical(gy)
             self._apply_auto_axis_types(x_cats, y_cats, x_dt, y_dt)
 
-            grp_label = str(hue_label) if hue_label is not None else label
+            grp_label = str(hue_label) if hue_label is not None else (
+                eff_label if isinstance(eff_label, str) or eff_label is None else str(eff_label)
+            )
             grp_color = (
                 resolved_color
                 if resolved_color is not None
                 else (call_colors[idx % len(call_colors)] if call_colors else None)
             )
-            if grp_c is not None:
-                mappable = _scatter_mappable(grp_c)
+            last_color = grp_color
+            # Handle 2D (N, 3|4) RGB/RGBA color array passed via c=
+            eff_grp_c = grp_c
+            if grp_c is not None and grp_c.ndim == 2 and grp_c.shape[0] == x_num.size and grp_c.shape[1] in (3, 4):
+                eff_grp_c = None
+                try:
+                    grp_color = rgba_to_hex(tuple(float(v) for v in grp_c[0]), include_alpha=(grp_c.shape[1] == 4))
+                except Exception:
+                    pass
+                import warnings as _warnings
+                _warnings.warn(
+                    "scatter() received RGB(A) color array for c=; ignoring cmap.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+
+            if eff_grp_c is not None:
+                mappable = _scatter_mappable(eff_grp_c)
                 use_cmap = mappable.colormap
                 use_vmin = mappable.vmin
                 use_vmax = mappable.vmax
@@ -2373,16 +3323,16 @@ class Axes:
                 self._id,
                 x_num,
                 y_num,
-                sizes=s,
+                sizes=eff_s,
                 color=grp_color,
-                c_values=grp_c,
+                c_values=eff_grp_c,
                 colormap=use_cmap,
                 vmin=use_vmin,
                 vmax=use_vmax,
                 marker=marker,
                 edgecolor=resolved_ec,
                 edgewidth=resolved_ew,
-                alpha=float(alpha),
+                alpha=eff_alpha,
                 label=grp_label,
                 zorder=zorder,
             )
@@ -2394,7 +3344,15 @@ class Axes:
             legend=legend,
             legend_kw=legend_kw,
         )
-        return mappable if mappable is not None else self
+        return mappable if mappable is not None else _ArtistHandle(
+            self,
+            kind="marker",
+            label=eff_label if isinstance(eff_label, str) or eff_label is None else str(eff_label),
+            color=last_color,
+            edgecolor=resolved_ec,
+            sizes=eff_s,
+            alpha=eff_alpha,
+        )
 
     def scatterx(self, y: Any, x: Any = None, **kwargs: Any) -> Mappable | Axes:
         """Plot a 2D scatter plot with swapped positional order `(y, x)` (or `(y,)` with `x = arange(len(y))`)."""
@@ -2408,28 +3366,73 @@ class Axes:
         self,
         pos_arg: Any,
         val_arg: Any,
-        width: float,
+        width: Any,
         bottom: Any,
         horizontal: bool,
         data: Any,
         hue: Any,
         by: Any,
-        color: str | None,
-        edgecolor: str | None,
+        color: Any,
+        edgecolor: Any,
         edgewidth: float | None,
-        alpha: float,
+        alpha: Any,
         label: Any,
         tick_label: list[str] | None,
         zorder: int | None,
-        hatch: str | None = None,
+        hatch: Any = None,
         stacked: bool = False,
         negpos: bool = False,
         negcolor: str | None = None,
         poscolor: str | None = None,
         call_colors: list[str] | None = None,
-    ) -> Axes:
+        absolute_width: bool | None = None,
+        bar_labels: Any = None,
+        bar_labels_kw: Mapping[str, Any] | None = None,
+    ) -> _ArtistList:
+        # Support 1-arg bar(values) when height/width omitted
+        if val_arg is None and pos_arg is not None:
+            if data is None:
+                val_arg = pos_arg
+                pos_arg = None
+            elif isinstance(pos_arg, str) and hasattr(data, "__getitem__"):
+                try:
+                    col_series = data[pos_arg]
+                    val_arg = np.asarray(col_series, dtype=np.float64)
+                    if hasattr(data, "index"):
+                        pos_arg = list(data.index)
+                    else:
+                        pos_arg = None
+                    data = None
+                except Exception:
+                    pass
+
+        # Extract DataFrame index as category labels when passing a DataFrame directly
+        df_index_cats: list[str] | None = None
+        if data is None and pos_arg is None and val_arg is not None and hasattr(val_arg, "index"):
+            try:
+                idx_vals = list(val_arg.index)
+                if idx_vals and any(isinstance(v, str) for v in idx_vals):
+                    df_index_cats = [str(v) for v in idx_vals]
+            except Exception:
+                pass
+
+        def _eff_bar_width(base_w: float, pos_arr: np.ndarray) -> float:
+            if absolute_width is False and pos_arr.size >= 2:
+                diffs = np.abs(np.diff(np.sort(pos_arr)))
+                pos_diffs = diffs[diffs > 1e-12]
+                if pos_diffs.size > 0:
+                    return float(base_w) * float(np.median(pos_diffs))
+            return float(base_w)
+
+        scalar_width = float(width) if np.isscalar(width) else float(np.nanmean(np.asarray(width, dtype=np.float64)))
+        scalar_alpha = float(alpha) if np.isscalar(alpha) else float(np.nanmean(np.asarray(alpha, dtype=np.float64)))
+        scalar_color = color if (color is None or isinstance(color, str)) else None
+        scalar_ec = edgecolor if (edgecolor is None or isinstance(edgecolor, str)) else None
+        scalar_hatch = _normalize_hatch(hatch) if (hatch is None or isinstance(hatch, str)) else None
+
         groups = extract_grouped_hue(data=data, x=pos_arg, y=val_arg, hue=hue, by=by)
         has_hue = (hue is not None) or (by is not None)
+        bar_handles: list[_ArtistHandle] = []
 
         if has_hue and len(groups) > 0:
             raw_pos, _ = extract_xy(data=data, x=pos_arg, y=val_arg)
@@ -2485,31 +3488,33 @@ class Axes:
                             grp_bottoms[i] = cur
                             neg_accum[pk] = cur + vi
                     grp_col = (
-                        color
-                        if color is not None
+                        scalar_color
+                        if scalar_color is not None
                         else (call_colors[idx % len(call_colors)] if call_colors else None)
+                    )
+                    grp_lbl = str(hue_label) if hue_label is not None else (
+                        label if isinstance(label, str) or label is None else str(label)
                     )
                     self._handle.add_bar(
                         self._id,
                         pos_arr,
                         val_num,
-                        width=float(width),
+                        width=_eff_bar_width(scalar_width, pos_arr),
                         bottoms=grp_bottoms,
                         horizontal=horizontal,
                         color=grp_col,
-                        edgecolor=edgecolor,
+                        edgecolor=scalar_ec,
                         edgewidth=edgewidth,
-                        alpha=float(alpha),
-                        label=str(hue_label) if hue_label is not None else (
-                            label if isinstance(label, str) or label is None else str(label)
-                        ),
+                        alpha=scalar_alpha,
+                        label=grp_lbl,
                         category_labels=None,
                         zorder=zorder,
-                        hatch=hatch,
+                        hatch=scalar_hatch,
                     )
-                return self
+                    bar_handles.append(_ArtistHandle(self, kind="patch", label=grp_lbl, color=grp_col, alpha=scalar_alpha))
+                return _ArtistList(self, bar_handles)
 
-            offsets, dodged_w = compute_dodged_offsets(len(groups), float(width))
+            offsets, dodged_w = compute_dodged_offsets(len(groups), scalar_width)
             for idx, (hue_label, grp) in enumerate(groups):
                 gx = grp["x"]
                 gy = grp["y"]
@@ -2522,9 +3527,12 @@ class Axes:
                 pos_dodged = np.asarray(pos_num, dtype=np.float64) + offsets[idx]
                 val_num, _, _ = to_numeric_or_categorical(gy)
                 grp_col = (
-                    color
-                    if color is not None
+                    scalar_color
+                    if scalar_color is not None
                     else (call_colors[idx % len(call_colors)] if call_colors else None)
+                )
+                grp_lbl = str(hue_label) if hue_label is not None else (
+                    label if isinstance(label, str) or label is None else str(label)
                 )
                 self._handle.add_bar(
                     self._id,
@@ -2534,17 +3542,16 @@ class Axes:
                     bottoms=bottom,
                     horizontal=horizontal,
                     color=grp_col,
-                    edgecolor=edgecolor,
+                    edgecolor=scalar_ec,
                     edgewidth=edgewidth,
-                    alpha=float(alpha),
-                    label=str(hue_label) if hue_label is not None else (
-                        label if isinstance(label, str) or label is None else str(label)
-                    ),
+                    alpha=scalar_alpha,
+                    label=grp_lbl,
                     category_labels=None,
                     zorder=zorder,
-                    hatch=hatch,
+                    hatch=scalar_hatch,
                 )
-            return self
+                bar_handles.append(_ArtistHandle(self, kind="patch", label=grp_lbl, color=grp_col, alpha=scalar_alpha))
+            return _ArtistList(self, bar_handles)
 
         # Handle 2D val_arg directly (no data/hue)
         if data is None and val_arg is not None:
@@ -2554,7 +3561,7 @@ class Axes:
                 nrows, ncols = mat.shape
                 if pos_arg is None:
                     pos_num = np.arange(nrows, dtype=np.float64)
-                    cats, pos_dt = None, False
+                    cats, pos_dt = df_index_cats, False
                 else:
                     pos_num, cats, pos_dt = to_numeric_or_categorical(pos_arg)
                 final_cats = tick_label if tick_label is not None else cats
@@ -2567,6 +3574,7 @@ class Axes:
                     if isinstance(label, (list, tuple))
                     else [label if i == 0 else None for i in range(ncols)]
                 )
+                eff_w_2d = _eff_bar_width(scalar_width, np.asarray(pos_num, dtype=np.float64))
                 if stacked:
                     base_init = (
                         np.zeros(nrows, dtype=np.float64)
@@ -2581,8 +3589,8 @@ class Axes:
                         pos_cum = np.where(col_vals >= 0.0, pos_cum + col_vals, pos_cum)
                         neg_cum = np.where(col_vals < 0.0, neg_cum + col_vals, neg_cum)
                         col_col = (
-                            color
-                            if color is not None
+                            scalar_color
+                            if scalar_color is not None
                             else (call_colors[j % len(call_colors)] if call_colors else None)
                         )
                         col_lbl = lbls[j] if j < len(lbls) else None
@@ -2590,24 +3598,25 @@ class Axes:
                             self._id,
                             pos_num,
                             col_vals,
-                            width=float(width),
+                            width=eff_w_2d,
                             bottoms=col_bottoms,
                             horizontal=horizontal,
                             color=col_col,
-                            edgecolor=edgecolor,
+                            edgecolor=scalar_ec,
                             edgewidth=edgewidth,
-                            alpha=float(alpha),
+                            alpha=scalar_alpha,
                             label=str(col_lbl) if col_lbl is not None else None,
                             category_labels=final_cats if j == 0 else None,
                             zorder=zorder,
-                            hatch=hatch,
+                            hatch=scalar_hatch,
                         )
+                        bar_handles.append(_ArtistHandle(self, kind="patch", label=str(col_lbl) if col_lbl is not None else None, color=col_col, alpha=scalar_alpha))
                 else:
-                    offsets, dodged_w = compute_dodged_offsets(ncols, float(width))
+                    offsets, dodged_w = compute_dodged_offsets(ncols, eff_w_2d)
                     for j in range(ncols):
                         col_col = (
-                            color
-                            if color is not None
+                            scalar_color
+                            if scalar_color is not None
                             else (call_colors[j % len(call_colors)] if call_colors else None)
                         )
                         col_lbl = lbls[j] if j < len(lbls) else None
@@ -2619,15 +3628,16 @@ class Axes:
                             bottoms=bottom,
                             horizontal=horizontal,
                             color=col_col,
-                            edgecolor=edgecolor,
+                            edgecolor=scalar_ec,
                             edgewidth=edgewidth,
-                            alpha=float(alpha),
+                            alpha=scalar_alpha,
                             label=str(col_lbl) if col_lbl is not None else None,
-                            category_labels=None,
+                            category_labels=final_cats if j == 0 else None,
                             zorder=zorder,
-                            hatch=hatch,
+                            hatch=scalar_hatch,
                         )
-                return self
+                        bar_handles.append(_ArtistHandle(self, kind="patch", label=str(col_lbl) if col_lbl is not None else None, color=col_col, alpha=scalar_alpha))
+                return _ArtistList(self, bar_handles)
 
         gx, gy = extract_xy(data=data, x=pos_arg, y=val_arg)
         if gy is None:
@@ -2636,17 +3646,73 @@ class Axes:
             gx = np.arange(len(gy), dtype=np.float64)
         pos_num, cats, pos_dt = to_numeric_or_categorical(gx)
         val_num, _, val_dt = to_numeric_or_categorical(gy)
-        final_cats = tick_label if tick_label is not None else cats
+        final_cats = tick_label if tick_label is not None else (cats if cats is not None else df_index_cats)
         if horizontal:
             self._apply_auto_axis_types(None, final_cats, val_dt, pos_dt)
         else:
             self._apply_auto_axis_types(final_cats, None, pos_dt, val_dt)
 
+        pos_arr = np.asarray(pos_num, dtype=np.float64)
+        val_arr = np.asarray(val_num, dtype=np.float64)
+        eff_w = _eff_bar_width(scalar_width, pos_arr)
+
+        # Support vector per-bar properties (width, color, edgecolor, alpha, hatch)
+        has_vec_prop = any(
+            isinstance(v, (list, tuple, np.ndarray))
+            for v in (width, color, edgecolor, alpha, hatch)
+        )
+        if has_vec_prop and not negpos and pos_arr.size > 0:
+            n_bars = pos_arr.size
+            w_seq = np.broadcast_to(np.asarray(width, dtype=np.float64), (n_bars,)) if isinstance(width, (list, tuple, np.ndarray)) else np.full(n_bars, eff_w, dtype=np.float64)
+            a_seq = np.broadcast_to(np.asarray(alpha, dtype=np.float64), (n_bars,)) if isinstance(alpha, (list, tuple, np.ndarray)) else np.full(n_bars, scalar_alpha, dtype=np.float64)
+            c_seq = list(color) if isinstance(color, (list, tuple, np.ndarray)) else [scalar_color] * n_bars
+            ec_seq = list(edgecolor) if isinstance(edgecolor, (list, tuple, np.ndarray)) else [scalar_ec] * n_bars
+            h_seq = list(hatch) if isinstance(hatch, (list, tuple, np.ndarray)) else [scalar_hatch] * n_bars
+            bot_arr = (
+                None
+                if bottom is None
+                else np.broadcast_to(np.asarray(bottom, dtype=np.float64), (n_bars,))
+            )
+            default_col = call_colors[0] if call_colors else self._handle.next_cycle_color(self._id)
+            for i in range(n_bars):
+                ci = c_seq[i % len(c_seq)]
+                if isinstance(ci, (list, tuple, np.ndarray)) and len(ci) in (3, 4):
+                    ci = rgba_to_hex(tuple(float(v) for v in ci), include_alpha=(len(ci) == 4))
+                elif ci is None:
+                    ci = default_col
+                else:
+                    ci = str(ci)
+                eci = ec_seq[i % len(ec_seq)]
+                eci_str = None if eci is None else str(eci)
+                hi = h_seq[i % len(h_seq)]
+                hi_str = _normalize_hatch(hi)
+                self._handle.add_bar(
+                    self._id,
+                    pos_arr[i : i + 1],
+                    val_arr[i : i + 1],
+                    width=float(w_seq[i]),
+                    bottoms=bot_arr[i : i + 1] if bot_arr is not None else None,
+                    horizontal=horizontal,
+                    color=ci,
+                    edgecolor=eci_str,
+                    edgewidth=edgewidth,
+                    alpha=float(a_seq[i]),
+                    label=(label if isinstance(label, str) or label is None else str(label)) if i == 0 else None,
+                    category_labels=final_cats if i == 0 else None,
+                    zorder=zorder,
+                    hatch=hi_str,
+                )
+            if bar_labels:
+                bl_kw = dict(bar_labels_kw) if bar_labels_kw is not None else {}
+                if isinstance(bar_labels, str):
+                    bl_kw.setdefault("fmt", bar_labels)
+                self.bar_label(pos_arr, val_arr, **bl_kw)
+            bar_handles.append(_ArtistHandle(self, kind="patch", label=label if isinstance(label, str) or label is None else str(label), color=default_col, alpha=scalar_alpha))
+            return _ArtistList(self, bar_handles)
+
         if negpos:
             pos_col = poscolor if poscolor is not None else "#d62728"
             neg_col = negcolor if negcolor is not None else "#1f77b4"
-            pos_arr = np.asarray(pos_num, dtype=np.float64)
-            val_arr = np.asarray(val_num, dtype=np.float64)
             bot_arr = (
                 None
                 if bottom is None
@@ -2659,57 +3725,69 @@ class Axes:
                     self._id,
                     pos_arr[pos_mask],
                     val_arr[pos_mask],
-                    width=float(width),
+                    width=eff_w,
                     bottoms=bot_arr[pos_mask] if bot_arr is not None else None,
                     horizontal=horizontal,
                     color=pos_col,
-                    edgecolor=edgecolor,
+                    edgecolor=scalar_ec,
                     edgewidth=edgewidth,
-                    alpha=float(alpha),
+                    alpha=scalar_alpha,
                     label=label if isinstance(label, str) or label is None else str(label),
                     category_labels=None,
                     zorder=zorder,
-                    hatch=hatch,
+                    hatch=scalar_hatch,
                 )
             if np.any(neg_mask):
                 self._handle.add_bar(
                     self._id,
                     pos_arr[neg_mask],
                     val_arr[neg_mask],
-                    width=float(width),
+                    width=eff_w,
                     bottoms=bot_arr[neg_mask] if bot_arr is not None else None,
                     horizontal=horizontal,
                     color=neg_col,
-                    edgecolor=edgecolor,
+                    edgecolor=scalar_ec,
                     edgewidth=edgewidth,
-                    alpha=float(alpha),
+                    alpha=scalar_alpha,
                     label=None if np.any(pos_mask) else (
                         label if isinstance(label, str) or label is None else str(label)
                     ),
                     category_labels=None,
                     zorder=zorder,
-                    hatch=hatch,
+                    hatch=scalar_hatch,
                 )
-            return self
+            if bar_labels:
+                bl_kw = dict(bar_labels_kw) if bar_labels_kw is not None else {}
+                if isinstance(bar_labels, str):
+                    bl_kw.setdefault("fmt", bar_labels)
+                self.bar_label(pos_arr, val_arr, **bl_kw)
+            bar_handles.append(_ArtistHandle(self, kind="patch", label=label if isinstance(label, str) or label is None else str(label), color=pos_col, alpha=scalar_alpha))
+            return _ArtistList(self, bar_handles)
 
-        use_col = color if color is not None else (call_colors[0] if call_colors else None)
+        use_col = scalar_color if scalar_color is not None else (call_colors[0] if call_colors else None)
         self._handle.add_bar(
             self._id,
-            pos_num,
-            val_num,
-            width=float(width),
+            pos_arr,
+            val_arr,
+            width=eff_w,
             bottoms=bottom,
             horizontal=horizontal,
             color=use_col,
-            edgecolor=edgecolor,
+            edgecolor=scalar_ec,
             edgewidth=edgewidth,
-            alpha=float(alpha),
+            alpha=scalar_alpha,
             label=label if isinstance(label, str) or label is None else str(label),
             category_labels=final_cats,
             zorder=zorder,
-            hatch=hatch,
+            hatch=scalar_hatch,
         )
-        return self
+        if bar_labels:
+            bl_kw = dict(bar_labels_kw) if bar_labels_kw is not None else {}
+            if isinstance(bar_labels, str):
+                bl_kw.setdefault("fmt", bar_labels)
+            self.bar_label(pos_arr, val_arr, **bl_kw)
+        bar_handles.append(_ArtistHandle(self, kind="patch", label=label if isinstance(label, str) or label is None else str(label), color=use_col, alpha=scalar_alpha))
+        return _ArtistList(self, bar_handles)
 
     def _draw_bar_errorbars(
         self,
@@ -2775,7 +3853,7 @@ class Axes:
         self,
         x: Any = None,
         height: Any = None,
-        width: float = 0.8,
+        width: Any = 0.8,
         bottom: Any = None,
         *,
         y: Any = None,
@@ -2785,31 +3863,51 @@ class Axes:
         data: Any = None,
         hue: Any = None,
         by: Any = None,
-        color: str | None = None,
-        edgecolor: str | None = None,
+        color: Any = None,
+        fc: Any = None,
+        facecolor: Any = None,
+        edgecolor: Any = None,
+        ec: Any = None,
         edgewidth: float | None = None,
         linewidth: float | None = None,
-        alpha: float = 1.0,
+        lw: float | None = None,
+        alpha: Any = 1.0,
         label: Any = None,
+        labels: Any = None,
         tick_label: list[str] | None = None,
         zorder: int | None = None,
-        hatch: str | None = None,
+        hatch: Any = None,
+        hatches: Any = None,
         stacked: bool = False,
+        stack: bool = False,
         negpos: bool = False,
         negcolor: str | None = None,
         poscolor: str | None = None,
+        absolute_width: bool | None = None,
+        bar_labels: Any = None,
+        bar_labels_kw: Mapping[str, Any] | None = None,
+        autoformat: bool = True,
+        mean: bool = False,
+        median: bool = False,
+        means: bool = False,
+        medians: bool = False,
         cycle: Any = None,
         cycle_kw: dict[str, Any] | None = None,
         colorbar: Any = None,
         colorbar_kw: dict[str, Any] | None = None,
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
-    ) -> Axes:
-        """Draw vertical bars, optionally dodged/stacked by `hue`/`by` or 2D columns, with `negpos` and `yerr`."""
+        **extra_kwargs: Any,
+    ) -> _ArtistList:
+        """Draw vertical bars, optionally dodged/stacked by `hue`/`by` or 2D columns, with `negpos`, `absolute_width`, `bar_labels`, and `yerr`."""
         val_arg = height if height is not None else y
-        ew = edgewidth if edgewidth is not None else linewidth
+        ew = edgewidth if edgewidth is not None else (linewidth if linewidth is not None else lw)
+        eff_col = color if color is not None else (facecolor if facecolor is not None else fc)
+        eff_ec = edgecolor if edgecolor is not None else ec
+        eff_lbl = labels if labels is not None else label
+        eff_hatch = hatch if hatch is not None else hatches
         call_colors = self._resolve_call_cycle(cycle, cycle_kw)
-        self._bar_impl(
+        res = self._bar_impl(
             pos_arg=x,
             val_arg=val_arg,
             width=width,
@@ -2818,19 +3916,22 @@ class Axes:
             data=data,
             hue=hue,
             by=by,
-            color=color,
-            edgecolor=edgecolor,
+            color=eff_col,
+            edgecolor=eff_ec,
             edgewidth=ew,
             alpha=alpha,
-            label=label,
+            label=eff_lbl,
             tick_label=tick_label,
             zorder=zorder,
-            hatch=hatch,
-            stacked=bool(stacked),
+            hatch=eff_hatch,
+            stacked=bool(stacked or stack),
             negpos=bool(negpos),
             negcolor=negcolor,
             poscolor=poscolor,
             call_colors=call_colors,
+            absolute_width=absolute_width,
+            bar_labels=bar_labels,
+            bar_labels_kw=bar_labels_kw,
         )
         if yerr is not None and hue is None and by is None and data is None:
             self._draw_bar_errorbars(x, val_arg, bottom, yerr, horizontal=False, ecolor=ecolor, elinewidth=elinewidth)
@@ -2841,13 +3942,13 @@ class Axes:
             legend=legend,
             legend_kw=legend_kw,
         )
-        return self
+        return res
 
     def barh(
         self,
         y: Any = None,
         width: Any = None,
-        height: float = 0.8,
+        height: Any = 0.8,
         left: Any = None,
         *,
         x: Any = None,
@@ -2857,31 +3958,51 @@ class Axes:
         data: Any = None,
         hue: Any = None,
         by: Any = None,
-        color: str | None = None,
-        edgecolor: str | None = None,
+        color: Any = None,
+        fc: Any = None,
+        facecolor: Any = None,
+        edgecolor: Any = None,
+        ec: Any = None,
         edgewidth: float | None = None,
         linewidth: float | None = None,
-        alpha: float = 1.0,
+        lw: float | None = None,
+        alpha: Any = 1.0,
         label: Any = None,
+        labels: Any = None,
         tick_label: list[str] | None = None,
         zorder: int | None = None,
-        hatch: str | None = None,
+        hatch: Any = None,
+        hatches: Any = None,
         stacked: bool = False,
+        stack: bool = False,
         negpos: bool = False,
         negcolor: str | None = None,
         poscolor: str | None = None,
+        absolute_width: bool | None = None,
+        bar_labels: Any = None,
+        bar_labels_kw: Mapping[str, Any] | None = None,
+        autoformat: bool = True,
+        mean: bool = False,
+        median: bool = False,
+        means: bool = False,
+        medians: bool = False,
         cycle: Any = None,
         cycle_kw: dict[str, Any] | None = None,
         colorbar: Any = None,
         colorbar_kw: dict[str, Any] | None = None,
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
-    ) -> Axes:
-        """Draw horizontal bars, optionally dodged/stacked by `hue`/`by` or 2D columns, with `negpos` and `xerr`."""
+        **extra_kwargs: Any,
+    ) -> _ArtistList:
+        """Draw horizontal bars, optionally dodged/stacked by `hue`/`by` or 2D columns, with `negpos`, `absolute_width`, `bar_labels`, and `xerr`."""
         val_arg = width if width is not None else x
-        ew = edgewidth if edgewidth is not None else linewidth
+        ew = edgewidth if edgewidth is not None else (linewidth if linewidth is not None else lw)
+        eff_col = color if color is not None else (facecolor if facecolor is not None else fc)
+        eff_ec = edgecolor if edgecolor is not None else ec
+        eff_lbl = labels if labels is not None else label
+        eff_hatch = hatch if hatch is not None else hatches
         call_colors = self._resolve_call_cycle(cycle, cycle_kw)
-        self._bar_impl(
+        res = self._bar_impl(
             pos_arg=y,
             val_arg=val_arg,
             width=height,
@@ -2890,19 +4011,22 @@ class Axes:
             data=data,
             hue=hue,
             by=by,
-            color=color,
-            edgecolor=edgecolor,
+            color=eff_col,
+            edgecolor=eff_ec,
             edgewidth=ew,
             alpha=alpha,
-            label=label,
+            label=eff_lbl,
             tick_label=tick_label,
             zorder=zorder,
-            hatch=hatch,
-            stacked=bool(stacked),
+            hatch=eff_hatch,
+            stacked=bool(stacked or stack),
             negpos=bool(negpos),
             negcolor=negcolor,
             poscolor=poscolor,
             call_colors=call_colors,
+            absolute_width=absolute_width,
+            bar_labels=bar_labels,
+            bar_labels_kw=bar_labels_kw,
         )
         if xerr is not None and hue is None and by is None and data is None:
             self._draw_bar_errorbars(y, val_arg, left, xerr, horizontal=True, ecolor=ecolor, elinewidth=elinewidth)
@@ -2913,7 +4037,7 @@ class Axes:
             legend=legend,
             legend_kw=legend_kw,
         )
-        return self
+        return res
 
     def hist(
         self,
@@ -2928,26 +4052,37 @@ class Axes:
         data: Any = None,
         hue: Any = None,
         by: Any = None,
-        color: str | None = None,
+        color: Any = None,
+        fc: Any = None,
+        facecolor: Any = None,
         edgecolor: str | None = None,
         ec: str | None = None,
         alpha: float = 0.85,
         label: Any = None,
+        labels: Any = None,
         zorder: int | None = None,
         hatch: str | None = None,
         stacked: bool = False,
         stack: bool | None = None,
         fill: bool = True,
         histtype: str | None = None,
+        linewidth: float | None = None,
+        lw: float | None = None,
         cycle: Any = None,
         cycle_kw: dict[str, Any] | None = None,
         colorbar: Any = None,
         colorbar_kw: dict[str, Any] | None = None,
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
+        **extra_kwargs: Any,
     ) -> Axes:
         """Draw a histogram, supporting `data=` + `hue=`/`by=`, multiple sequences, `stacked=True`, `fill=False`, `histtype=`, and `cycle=`."""
         import builtins as _builtins
+
+        if label is None and labels is not None:
+            label = labels
+        if color is None:
+            color = facecolor if facecolor is not None else fc
 
         eff_ht = str(histtype).strip().lower() if histtype is not None else None
         eff_stacked = (bool(stack) if stack is not None else bool(stacked)) or (eff_ht == "barstacked")
@@ -3420,13 +4555,15 @@ class Axes:
             raise ValueError("dataset or data= must be provided")
         if isinstance(dataset, np.ndarray) and dataset.ndim == 2:
             raw_groups = [dataset[:, i] for i in range(dataset.shape[1])]
+        elif isinstance(dataset, np.ndarray) and dataset.dtype == object:
+            raw_groups = [np.asarray(g, dtype=np.float64) for g in dataset]
         elif is_sequence_of_sequences(dataset):
             raw_groups = [np.asarray(g, dtype=np.float64) for g in dataset]
         else:
             raw_groups = [np.asarray(dataset, dtype=np.float64)]
 
         pos_list = (
-            list(positions)
+            [float(p) for p in positions]
             if positions is not None
             else [float(i + 1) for i in range(len(raw_groups))]
         )
@@ -3441,14 +4578,27 @@ class Axes:
         ):
             cycle_each_item = True
 
-        if per_item_colors is not None or cycle_each_item:
+        vec_alphas = alpha if isinstance(alpha, (list, tuple, np.ndarray)) else None
+        raw_hatch = clean_extra.get("hatch")
+        vec_hatches = raw_hatch if isinstance(raw_hatch, (list, tuple, np.ndarray)) else None
+        if vec_hatches is not None:
+            clean_extra = {k: v for k, v in clean_extra.items() if k != "hatch"}
+        dist_handles: list[_ArtistHandle] = []
+
+        if per_item_colors is not None or cycle_each_item or vec_alphas is not None or vec_hatches is not None:
             for idx, (arr, p_i) in enumerate(zip(raw_groups, pos_list)):
                 glbl = labels[idx] if (labels and idx < len(labels)) else (label if idx == 0 else None)
                 item_col = (
                     per_item_colors[idx % len(per_item_colors)]
                     if per_item_colors is not None
-                    else None
+                    else (color if isinstance(color, str) else None)
                 )
+                item_alpha = float(vec_alphas[idx % len(vec_alphas)]) if vec_alphas is not None else float(alpha)
+                item_extra = dict(clean_extra)
+                if vec_hatches is not None and kind == "box":
+                    item_extra["hatch"] = _normalize_hatch(vec_hatches[idx % len(vec_hatches)])
+                elif "hatch" in item_extra:
+                    item_extra["hatch"] = _normalize_hatch(item_extra["hatch"])
                 add_fn(
                     self._id,
                     [arr],
@@ -3457,11 +4607,12 @@ class Axes:
                     horizontal=horizontal,
                     color=item_col,
                     edgecolor=edgecolor,
-                    alpha=float(alpha),
+                    alpha=item_alpha,
                     label=glbl,
                     zorder=zorder,
-                    **clean_extra,
+                    **item_extra,
                 )
+                dist_handles.append(_ArtistHandle(self, kind="patch", label=glbl, color=item_col, alpha=item_alpha))
         else:
             add_fn(
                 self._id,
@@ -3477,12 +4628,15 @@ class Axes:
                 zorder=zorder,
                 **clean_extra,
             )
+            for idx in range(len(raw_groups)):
+                glbl = labels[idx] if (labels and idx < len(labels)) else (label if idx == 0 else None)
+                dist_handles.append(_ArtistHandle(self, kind="patch", label=glbl, color=color, alpha=float(alpha)))
         if labels:
             if horizontal:
                 self._handle.format_axes(self._id, yticks=pos_list, yticklabels=list(labels))
             else:
                 self._handle.format_axes(self._id, xticks=pos_list, xticklabels=list(labels))
-        return self
+        return _ArtistList(self, dist_handles)
 
     def boxplot(
         self,
@@ -3497,7 +4651,12 @@ class Axes:
         show_fliers: bool | None = None,
         showmeans: bool = False,
         show_means: bool | None = None,
+        means: bool = False,
+        mean: bool = False,
+        medians: bool = False,
+        median: bool = False,
         fill: bool | None = None,
+        fillalpha: Any = None,
         data: Any = None,
         y: Any = None,
         hue: Any = None,
@@ -3507,20 +4666,48 @@ class Axes:
         facecolor: Any = None,
         fc: Any = None,
         edgecolor: str | None = None,
-        alpha: float = 0.8,
+        alpha: Any = 0.8,
         label: str | None = None,
         labels: list[str] | None = None,
         zorder: int | None = None,
-        hatch: str | None = None,
+        hatch: Any = None,
+        hatches: Any = None,
+        lw: float | None = None,
+        linewidth: float | None = None,
+        boxlw: Any = None,
+        notch: bool = False,
+        whis: Any = None,
+        barstds: Any = None,
+        boxstds: Any = None,
+        shadestds: Any = None,
+        whiskerprops: Mapping[str, Any] | None = None,
+        boxprops: Mapping[str, Any] | None = None,
+        medianprops: Mapping[str, Any] | None = None,
+        meanprops: Mapping[str, Any] | None = None,
         cycle: Any = None,
         cycle_kw: dict[str, Any] | None = None,
-    ) -> Axes:
+        **extra_kwargs: Any,
+    ) -> _ArtistList:
         """Draw a box-and-whisker plot, supporting `data=` + `hue=`/`by=` dodged grouping, `fill=`, `fillcolor=`, and per-box color cycling."""
+        # Detect UltraPlot (coords, datas) positional order
+        if (
+            data is None
+            and y is None
+            and x is not None
+            and positions is not None
+            and (
+                (isinstance(positions, np.ndarray) and (positions.dtype == object or positions.ndim == 2))
+                or is_sequence_of_sequences(positions)
+            )
+        ):
+            x, positions = positions, x
+
         w = width if width is not None else (widths if widths is not None else 0.5)
         horiz = bool(horizontal) if horizontal is not None else (not bool(vert))
         sf = show_fliers if show_fliers is not None else showfliers
-        sm = show_means if show_means is not None else showmeans
+        sm = bool(show_means if show_means is not None else (showmeans or means or mean))
         call_colors = self._resolve_call_cycle(cycle, cycle_kw)
+        eff_hatch = hatch if hatch is not None else hatches
         eff_color = (
             color
             if color is not None
@@ -3530,8 +4717,6 @@ class Axes:
                 else (facecolor if facecolor is not None else fc)
             )
         )
-        # Match UltraPlot: default `fill=None` fills white/unfilled boxes unless
-        # `fill=True`, `color`/`fillcolor`/`facecolor`, `cycle`, or `hue`/`by` is passed.
         eff_fill = (
             bool(fill)
             if fill is not None
@@ -3544,9 +4729,9 @@ class Axes:
         )
         if not eff_fill and eff_color is None:
             eff_color = "#FFFFFF"
-            eff_alpha = 1.0
+            eff_alpha: Any = 1.0
         else:
-            eff_alpha = float(alpha)
+            eff_alpha = fillalpha if fillalpha is not None else alpha
 
         if y is not None:
             dataset = None
@@ -3581,7 +4766,7 @@ class Axes:
             extra_kwargs={
                 "show_fliers": bool(sf),
                 "show_means": bool(sm),
-                "hatch": hatch,
+                "hatch": eff_hatch,
                 "_cycle_items": bool(eff_fill),
             },
             call_colors=call_colors,
@@ -3589,7 +4774,7 @@ class Axes:
 
     box = boxplot
 
-    def boxh(self, data: Any = None, *args: Any, **kwargs: Any) -> Axes:
+    def boxh(self, data: Any = None, *args: Any, **kwargs: Any) -> _ArtistList:
         """Draw a horizontal box-and-whisker plot."""
         kwargs.pop("vert", None)
         kwargs.pop("horizontal", None)
@@ -3611,6 +4796,22 @@ class Axes:
         showmedians: bool = True,
         show_median: bool | None = None,
         show_box: bool = True,
+        means: bool = False,
+        mean: bool = False,
+        medians: bool | None = None,
+        median: bool | None = None,
+        barstds: Any = None,
+        boxstds: Any = None,
+        shadestds: Any = None,
+        whiskerprops: Mapping[str, Any] | None = None,
+        boxprops: Mapping[str, Any] | None = None,
+        medianprops: Mapping[str, Any] | None = None,
+        meanprops: Mapping[str, Any] | None = None,
+        hatch: Any = None,
+        hatches: Any = None,
+        fillalpha: Any = None,
+        lw: float | None = None,
+        linewidth: float | None = None,
         data: Any = None,
         x: Any = None,
         y: Any = None,
@@ -3621,17 +4822,37 @@ class Axes:
         facecolor: Any = None,
         fc: Any = None,
         edgecolor: str | None = None,
-        alpha: float = 0.75,
+        alpha: Any = 0.75,
         label: str | None = None,
         labels: list[str] | None = None,
         zorder: int | None = None,
         cycle: Any = None,
         cycle_kw: dict[str, Any] | None = None,
-    ) -> Axes:
+        **extra_kwargs: Any,
+    ) -> _ArtistList:
         """Draw a KDE violin plot, supporting `data=` + `hue=`/`by=` dodged grouping and per-violin color cycling."""
+        if (
+            data is None
+            and y is None
+            and dataset is not None
+            and positions is not None
+            and (
+                (isinstance(positions, np.ndarray) and (positions.dtype == object or positions.ndim == 2))
+                or is_sequence_of_sequences(positions)
+            )
+        ):
+            dataset, positions = positions, dataset
+
         w = width if width is not None else (widths if widths is not None else 0.7)
         horiz = bool(horizontal) if horizontal is not None else (not bool(vert))
-        smed = show_median if show_median is not None else showmedians
+        if medians is not None:
+            smed = bool(medians)
+        elif median is not None:
+            smed = bool(median)
+        elif show_median is not None:
+            smed = bool(show_median)
+        else:
+            smed = bool(showmedians)
         call_colors = self._resolve_call_cycle(cycle, cycle_kw)
         eff_color = (
             color
@@ -3642,6 +4863,7 @@ class Axes:
                 else (facecolor if facecolor is not None else fc)
             )
         )
+        eff_alpha = fillalpha if fillalpha is not None else alpha
 
         return self._dist_plot_impl(
             kind="violin",
@@ -3656,7 +4878,7 @@ class Axes:
             by=by,
             color=eff_color,
             edgecolor=edgecolor,
-            alpha=alpha,
+            alpha=eff_alpha,
             label=label,
             labels=labels,
             zorder=zorder,
@@ -3666,7 +4888,7 @@ class Axes:
 
     violin = violinplot
 
-    def violinh(self, data: Any = None, *args: Any, **kwargs: Any) -> Axes:
+    def violinh(self, data: Any = None, *args: Any, **kwargs: Any) -> _ArtistList:
         """Draw a horizontal KDE violin plot."""
         kwargs.pop("vert", None)
         kwargs.pop("horizontal", None)
@@ -3758,6 +4980,7 @@ class Axes:
 
                 cum = base.copy()
                 single_color = color if isinstance(color, str) else None
+                fb_handles: list[_ArtistHandle] = []
                 for col_idx in range(n_cols):
                     col_vals = mat[:, col_idx]
                     if is_stacked:
@@ -3790,6 +5013,7 @@ class Axes:
                         zorder=zorder,
                         hatch=hatch,
                     )
+                    fb_handles.append(_ArtistHandle(self, kind="patch", label=col_lbl, color=col_color, alpha=float(alpha)))
                 self._maybe_add_guides(
                     None,
                     colorbar=colorbar,
@@ -3797,7 +5021,7 @@ class Axes:
                     legend=legend,
                     legend_kw=legend_kw,
                 )
-                return self
+                return _ArtistList(self, fb_handles)
 
         gx, gy1 = extract_xy(data=data, x=x, y=raw_y1)
         if gx is None or gy1 is None:
@@ -3935,11 +5159,18 @@ class Axes:
 
     def imshow(
         self,
-        X: Any,
+        X: Any = None,
         *,
+        z: Any = None,
+        data: Any = None,
         cmap: Any = None,
         colormap: Any = None,
+        colors: Any = None,
         cmap_kw: dict[str, Any] | None = None,
+        sequential: bool = False,
+        cyclic: bool = False,
+        diverging: bool = False,
+        qualitative: bool = False,
         vmin: float | None = None,
         vmax: float | None = None,
         vcenter: float | None = None,
@@ -3960,16 +5191,25 @@ class Axes:
         interpolation: str = "nearest",
         slices: Sequence[str | int] | None = None,
         transform: Any = None,
+        inbounds: bool | None = None,
+        autoformat: bool = True,
         alpha: float = 1.0,
         label: str | None = None,
+        labels: Any = None,
         zorder: int | None = None,
         colorbar: Any = None,
         colorbar_kw: dict[str, Any] | None = None,
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
+        **extra_kwargs: Any,
     ) -> Mappable:
         """Display a 2D raster image (or sliced ND cube) and return a `Mappable`."""
-        arr = np.asarray(X, dtype=np.float64)
+        src_obj = X if X is not None else z
+        if data is not None and isinstance(src_obj, str):
+            src_obj = data[src_obj]
+        if _is_duck_xarray_dataarray(src_obj):
+            src_obj = src_obj.values
+        arr = np.asarray(src_obj, dtype=np.float64)
         if slices is not None:
             arr = _slice_nd_plane(arr, slices)
         if arr.ndim != 2:
@@ -3995,7 +5235,12 @@ class Axes:
             arr,
             cmap=cmap,
             colormap=colormap,
+            colors=colors,
             cmap_kw=cmap_kw,
+            sequential=sequential,
+            cyclic=cyclic,
+            diverging=diverging,
+            qualitative=qualitative,
             norm=norm,
             norm_kw=norm_kw,
             levels=levels,
@@ -4037,9 +5282,19 @@ class Axes:
     def pcolormesh(
         self,
         *args: Any,
+        x: Any = None,
+        y: Any = None,
+        z: Any = None,
+        data: Any = None,
+        transpose: bool = False,
         cmap: Any = None,
         colormap: Any = None,
+        colors: Any = None,
         cmap_kw: dict[str, Any] | None = None,
+        sequential: bool = False,
+        cyclic: bool = False,
+        diverging: bool = False,
+        qualitative: bool = False,
         vmin: float | None = None,
         vmax: float | None = None,
         vcenter: float | None = None,
@@ -4057,31 +5312,76 @@ class Axes:
         globe: bool = False,
         slices: Sequence[str | int] | None = None,
         transform: Any = None,
+        inbounds: bool | None = None,
+        autoformat: bool = True,
         alpha: float = 1.0,
         label: str | None = None,
+        labels: Any = None,
         zorder: int | None = None,
         colorbar: Any = None,
         colorbar_kw: dict[str, Any] | None = None,
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
+        **extra_kwargs: Any,
     ) -> Mappable:
-        """Plot a 2D pseudocolor grid (`pcolormesh(Z)` or `pcolormesh(X, Y, Z)`) and return a `Mappable`."""
-        if len(args) == 1:
-            z = np.asarray(args[0], dtype=np.float64)
+        """Plot a 2D pseudocolor grid (`pcolormesh(Z)`, `pcolormesh(X, Y, Z)`, or `pcolormesh(z='z', data=ds)`) and return a `Mappable`."""
+        eff_args = list(args)
+        if not eff_args and z is not None:
+            if x is not None and y is not None:
+                eff_args = [x, y, z]
+            else:
+                eff_args = [z]
+        if data is not None:
+            eff_args = [data[a] if isinstance(a, str) else a for a in eff_args]
+
+        if len(eff_args) == 1:
+            z_src = eff_args[0]
+            x_coord_arr = None
+            y_coord_arr = None
+            if _is_duck_xarray_dataarray(z_src):
+                da = z_src
+                dims = tuple(getattr(da, "dims", ()))
+                coords = getattr(da, "coords", {})
+                z_arr = np.asarray(da.values, dtype=np.float64)
+                if transpose:
+                    z_arr = z_arr.T
+                    dims = tuple(reversed(dims))
+                if len(dims) >= 2:
+                    if dims[1] in coords:
+                        x_coord_arr = np.asarray(getattr(coords[dims[1]], "values", coords[dims[1]]), dtype=np.float64).ravel()
+                    if dims[0] in coords:
+                        y_coord_arr = np.asarray(getattr(coords[dims[0]], "values", coords[dims[0]]), dtype=np.float64).ravel()
+                    if autoformat:
+                        xl = _format_xarray_label(coords[dims[1]], fallback=str(dims[1])) if dims[1] in coords else str(dims[1])
+                        yl = _format_xarray_label(coords[dims[0]], fallback=str(dims[0])) if dims[0] in coords else str(dims[0])
+                        self._apply_autoformat_labels(xl, yl)
+                z = z_arr
+            else:
+                z = np.asarray(z_src, dtype=np.float64)
+                if transpose:
+                    z = z.T
             if slices is not None:
                 z = _slice_nd_plane(z, slices)
             if _is_wcs_transform(transform):
-                px_1d, py_1d, z = _reproject_wcs_2d_grid(self, None, None, z, transform)
+                px_1d, py_1d, z = _reproject_wcs_2d_grid(self, x_coord_arr, y_coord_arr, z, transform)
                 x_edges = _centers_to_edges(px_1d)
                 y_edges = _centers_to_edges(py_1d)
             else:
                 nrows, ncols = z.shape
-                x_edges = np.arange(ncols + 1, dtype=np.float64)
-                y_edges = np.arange(nrows + 1, dtype=np.float64)
-        elif len(args) == 3:
-            x_raw = np.asarray(args[0], dtype=np.float64)
-            y_raw = np.asarray(args[1], dtype=np.float64)
-            z = np.asarray(args[2], dtype=np.float64)
+                if x_coord_arr is not None and x_coord_arr.size in (ncols, ncols + 1):
+                    x_edges = _centers_to_edges(x_coord_arr) if x_coord_arr.size == ncols else x_coord_arr
+                else:
+                    x_edges = np.arange(ncols + 1, dtype=np.float64)
+                if y_coord_arr is not None and y_coord_arr.size in (nrows, nrows + 1):
+                    y_edges = _centers_to_edges(y_coord_arr) if y_coord_arr.size == nrows else y_coord_arr
+                else:
+                    y_edges = np.arange(nrows + 1, dtype=np.float64)
+        elif len(eff_args) == 3:
+            x_raw = np.asarray(eff_args[0].values if _is_duck_xarray_dataarray(eff_args[0]) else eff_args[0], dtype=np.float64)
+            y_raw = np.asarray(eff_args[1].values if _is_duck_xarray_dataarray(eff_args[1]) else eff_args[1], dtype=np.float64)
+            z = np.asarray(eff_args[2].values if _is_duck_xarray_dataarray(eff_args[2]) else eff_args[2], dtype=np.float64)
+            if transpose:
+                z = z.T
             if slices is not None:
                 z = _slice_nd_plane(z, slices)
             nrows, ncols = z.shape
@@ -4107,7 +5407,12 @@ class Axes:
             z,
             cmap=cmap,
             colormap=colormap,
+            colors=colors,
             cmap_kw=cmap_kw,
+            sequential=sequential,
+            cyclic=cyclic,
+            diverging=diverging,
+            qualitative=qualitative,
             norm=norm,
             norm_kw=norm_kw,
             levels=levels,
@@ -4306,6 +5611,8 @@ class Axes:
     def contour(
         self,
         *args: Any,
+        z: Any = None,
+        data: Any = None,
         levels: Any = None,
         values: Any = None,
         discrete: bool | None = None,
@@ -4314,6 +5621,10 @@ class Axes:
         cmap_kw: dict[str, Any] | None = None,
         color: str | None = None,
         colors: Any = None,
+        sequential: bool = False,
+        cyclic: bool = False,
+        diverging: bool = False,
+        qualitative: bool = False,
         linestyles: Any = None,
         vmin: float | None = None,
         vmax: float | None = None,
@@ -4329,6 +5640,10 @@ class Axes:
         linewidths: float = 1.3,
         linewidth: float | None = None,
         lw: float | None = None,
+        labels: bool = False,
+        labels_kw: dict[str, Any] | None = None,
+        inbounds: bool | None = None,
+        autoformat: bool = True,
         slices: Sequence[str | int] | None = None,
         transform: Any = None,
         alpha: float = 1.0,
@@ -4338,14 +5653,29 @@ class Axes:
         colorbar_kw: dict[str, Any] | None = None,
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
+        **extra_kwargs: Any,
     ) -> Mappable:
         """Draw contour lines (`contour(Z)` or `contour(X, Y, Z)`), returning a `Mappable`."""
+        eff_args = list(args)
+        if not eff_args and z is not None:
+            eff_args = [z]
+        if data is not None:
+            eff_args = [data[a] if isinstance(a, str) else a for a in eff_args]
+        eff_args = [a.values if _is_duck_xarray_dataarray(a) else a for a in eff_args]
+
         eff_lw = linewidth if linewidth is not None else (lw if lw is not None else linewidths)
         eff_cmap = cmap if cmap is not None else colormap
         if eff_cmap is None and (color is not None or colors is not None):
             eff_cmap = self._resolve_monochrome_contour_cmap(color, colors, linestyles)
-        return self._contour_impl(
-            args=args,
+        if eff_cmap is None:
+            if cyclic:
+                eff_cmap = "twilight"
+            elif diverging:
+                eff_cmap = "RdBu"
+            elif qualitative:
+                eff_cmap = "tab10"
+        mappable = self._contour_impl(
+            args=tuple(eff_args),
             filled=False,
             levels=levels,
             cmap=eff_cmap,
@@ -4375,16 +5705,26 @@ class Axes:
             slices=slices,
             transform=transform,
         )
+        if labels:
+            self.clabel(mappable, **(dict(labels_kw) if labels_kw is not None else {}))
+        return mappable
 
     def contourf(
         self,
         *args: Any,
+        z: Any = None,
+        data: Any = None,
         levels: Any = None,
         values: Any = None,
         discrete: bool | None = None,
         cmap: Any = None,
         colormap: Any = None,
+        colors: Any = None,
         cmap_kw: dict[str, Any] | None = None,
+        sequential: bool = False,
+        cyclic: bool = False,
+        diverging: bool = False,
+        qualitative: bool = False,
         vmin: float | None = None,
         vmax: float | None = None,
         vcenter: float | None = None,
@@ -4403,6 +5743,8 @@ class Axes:
         lw: float | None = None,
         labels: bool = False,
         labels_kw: dict[str, Any] | None = None,
+        inbounds: bool | None = None,
+        autoformat: bool = True,
         slices: Sequence[str | int] | None = None,
         transform: Any = None,
         alpha: float = 1.0,
@@ -4412,22 +5754,39 @@ class Axes:
         colorbar_kw: dict[str, Any] | None = None,
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
+        **extra_kwargs: Any,
     ) -> Mappable:
         """Draw filled contours (`contourf(Z)` or `contourf(X, Y, Z)`), returning a `Mappable`."""
-        eff_args = args
-        if globe and len(args) == 3:
+        raw_args = list(args)
+        if not raw_args and z is not None:
+            raw_args = [z]
+        if data is not None:
+            raw_args = [data[a] if isinstance(a, str) else a for a in raw_args]
+        raw_args = [a.values if _is_duck_xarray_dataarray(a) else a for a in raw_args]
+        eff_args: tuple[Any, ...] = tuple(raw_args)
+        if globe and len(eff_args) == 3:
             gx, gy, gz = _wrap_globe_grid(
-                np.asarray(args[0], dtype=np.float64),
-                np.asarray(args[1], dtype=np.float64),
-                np.asarray(args[2], dtype=np.float64),
+                np.asarray(eff_args[0], dtype=np.float64),
+                np.asarray(eff_args[1], dtype=np.float64),
+                np.asarray(eff_args[2], dtype=np.float64),
             )
             eff_args = (gx, gy, gz)
+        eff_cmap = cmap if cmap is not None else colormap
+        if eff_cmap is None and colors is not None:
+            eff_cmap = Colormap([colors, colors] if isinstance(colors, str) else list(colors))
+        if eff_cmap is None:
+            if cyclic:
+                eff_cmap = "twilight"
+            elif diverging:
+                eff_cmap = "RdBu"
+            elif qualitative:
+                eff_cmap = "tab10"
         mappable = self._contour_impl(
             args=eff_args,
             filled=True,
             levels=levels,
-            cmap=cmap,
-            colormap=colormap,
+            cmap=eff_cmap,
+            colormap=None,
             cmap_kw=cmap_kw,
             vmin=vmin,
             vmax=vmax,
@@ -4459,7 +5818,7 @@ class Axes:
             saved_contour_data = self._last_contour_data
             edge_zorder = (int(zorder) + 1) if zorder is not None else None
             self.contour(
-                *args,
+                *eff_args,
                 levels=mappable.levels,
                 color=eff_ec,
                 linewidth=float(eff_lw) if eff_lw is not None else 0.8,
@@ -5477,9 +6836,15 @@ class Axes:
         s: str,
         *,
         color: str | None = None,
-        fontsize: float | None = None,
-        font_size: float | None = None,
+        fontsize: float | str | None = None,
+        font_size: float | str | None = None,
+        size: float | str | None = None,
         ha: str | None = None,
+        horizontalalignment: str | None = None,
+        va: str | None = None,
+        verticalalignment: str | None = None,
+        weight: str | None = None,
+        fontweight: str | None = None,
         align: str | None = None,
         transform: Any = None,
         in_axes_fraction: bool | None = None,
@@ -5492,6 +6857,7 @@ class Axes:
         bboxcolor: str | None = None,
         bboxalpha: float | None = None,
         bboxpad: float | None = None,
+        **extra_kwargs: Any,
     ) -> Axes:
         """Add text annotation at `(x, y)` in data, axes-fraction (`'axes'`), or WCS world coordinates."""
         if _is_wcs_transform(transform):
@@ -5505,6 +6871,9 @@ class Axes:
                 if in_axes_fraction is not None
                 else (transform == "axes")
             )
+        eff_fs_raw = font_size if font_size is not None else (fontsize if fontsize is not None else size)
+        eff_fs = _coerce_fontsize_pt(eff_fs_raw)
+        eff_align = align if align is not None else (ha if ha is not None else horizontalalignment)
         style_kw = _resolve_text_style(
             rotation=rotation,
             rotation_deg=rotation_deg,
@@ -5522,8 +6891,8 @@ class Axes:
             tx,
             ty,
             color=color,
-            font_size=font_size if font_size is not None else fontsize,
-            align=align if align is not None else ha,
+            font_size=eff_fs,
+            align=eff_align,
             in_axes_fraction=frac,
             **style_kw,
         )
@@ -5687,8 +7056,9 @@ class Axes:
 
     def inset_axes(
         self,
-        bounds: Sequence[float],
+        bounds: Any,
         *,
+        transform: Any = None,
         indicate_zoom: bool | None = None,
         zoom: bool | None = None,
         indicator_color: str = "#22252A",
@@ -5696,10 +7066,36 @@ class Axes:
         indicator_facecolor: str | None = None,
         indicator_dashed: bool = False,
         zoom_kw: Mapping[str, Any] | None = None,
+        **extra_kwargs: Any,
     ) -> Axes:
-        """Create an inset axes at `[x, y, width, height]` in host axes fraction coordinates."""
+        """Create an inset axes at `[x, y, width, height]` in host axes fraction (or `transform='data'|'figure'|'axes'`) coordinates."""
+        # Support packaged ((x, y, w, h), transform) anchor tuple
+        if (
+            isinstance(bounds, (tuple, list))
+            and len(bounds) == 2
+            and isinstance(bounds[0], (tuple, list, np.ndarray))
+            and len(bounds[0]) == 4
+        ):
+            bounds, transform = bounds[0], (bounds[1] if transform is None else transform)
+
         if len(bounds) != 4:
             raise ValueError(f"inset_axes bounds must have 4 elements [x, y, w, h], got {len(bounds)}")
+
+        bx, by, bw, bh = (float(b) for b in bounds)
+        if transform is not None and isinstance(transform, str) and transform.strip().lower() == "data":
+            xlo, xhi = self.get_xlim()
+            ylo, yhi = self.get_ylim()
+            xspan = xhi - xlo if abs(xhi - xlo) > 1e-12 else 1.0
+            yspan = yhi - ylo if abs(yhi - ylo) > 1e-12 else 1.0
+            bx = (bx - xlo) / xspan
+            by = (by - ylo) / yspan
+            bw = bw / abs(xspan)
+            bh = bh / abs(yspan)
+            bx = max(0.0, min(0.95, bx))
+            by = max(0.0, min(0.95, by))
+            bw = max(0.05, min(1.0 - bx, bw))
+            bh = max(0.05, min(1.0 - by, bh))
+
         eff_zoom = True if (indicate_zoom is None and zoom is None) else bool(indicate_zoom if indicate_zoom is not None else zoom)
         zk = dict(zoom_kw) if zoom_kw is not None else {}
 
@@ -5732,7 +7128,7 @@ class Axes:
 
         inset_id = self._handle.create_inset(
             self._id,
-            [float(b) for b in bounds],
+            [bx, by, bw, bh],
             indicate_zoom=eff_zoom,
             indicator_color=eff_ind_color,
             indicator_linewidth=eff_ind_lw,
@@ -5873,9 +7269,52 @@ class Axes:
         """Draw ranked smooth category ribbons."""
         return _plot_types.ribbon(self, matrix_or_dict, **kwargs)
 
-    def parametric(self, x: Any, y: Any = None, c: Any = None, **kwargs: Any) -> Mappable:
-        """Plot a color-graded polyline colored by scalar values `c`."""
-        return _plot_types.parametric(self, x, y, c=c, **kwargs)
+    def parametric(
+        self,
+        x: Any,
+        y: Any = None,
+        c: Any = None,
+        *,
+        color: Any = None,
+        values: Any = None,
+        labels: Any = None,
+        legend: Any = None,
+        legend_kw: dict[str, Any] | None = None,
+        **kwargs: Any,
+    ) -> Mappable:
+        """Plot a color-graded polyline colored by scalar values `c`, `values`, or explicit `color`."""
+        if labels is not None and "label" not in kwargs:
+            kwargs["label"] = labels if isinstance(labels, str) else str(labels)
+        eff_c = c if c is not None else values
+        if color is not None:
+            # Handle single color string, single RGB(A) tuple, or list of colors
+            if isinstance(color, str):
+                kwargs.setdefault("cmap", Colormap([color, color]))
+            elif (
+                isinstance(color, (tuple, list))
+                and len(color) in (3, 4)
+                and all(isinstance(v, (int, float, np.number)) for v in color)
+            ):
+                hx = rgba_to_hex(tuple(float(v) for v in color), include_alpha=(len(color) == 4))
+                kwargs.setdefault("cmap", Colormap([hx, hx]))
+            elif isinstance(color, (list, tuple, np.ndarray)) and len(color) > 0:
+                col_list: list[str] = []
+                for item in color:
+                    if isinstance(item, str):
+                        col_list.append(item)
+                    elif isinstance(item, (tuple, list, np.ndarray)) and len(item) in (3, 4):
+                        col_list.append(
+                            rgba_to_hex(tuple(float(v) for v in item), include_alpha=(len(item) == 4))
+                        )
+                if col_list:
+                    kwargs.setdefault("cmap", Colormap(col_list))
+                    if eff_c is None:
+                        n_pts = len(np.asarray(x).ravel())
+                        eff_c = np.linspace(0.0, 1.0, n_pts)
+        mappable = _plot_types.parametric(self, x, y, c=eff_c, **kwargs)
+        if legend is not None and legend is not False:
+            self._maybe_add_guides(mappable, legend=legend, legend_kw=legend_kw)
+        return mappable
 
     def heatmap(self, data: Any, **kwargs: Any) -> Mappable:
         """Draw an annotated 2D matrix heatmap."""
@@ -5885,12 +7324,24 @@ class Axes:
         """Draw curved streamline vector arrows."""
         return _plot_types.curved_quiver(self, x, y, u, v, **kwargs)
 
-    def area(self, x: Any, y: Any, y2: Any = 0.0, **kwargs: Any) -> Axes:
+    def area(self, x: Any, y: Any = None, y2: Any = 0.0, **kwargs: Any) -> Any:
         """Draw a vertical filled area plot."""
+        if "stack" in kwargs and "stacked" not in kwargs:
+            kwargs["stacked"] = kwargs.pop("stack")
+        if y is None:
+            y = x
+            y_probe = np.asarray(y)
+            x = np.arange(y_probe.shape[0] if y_probe.ndim >= 1 else 1, dtype=np.float64)
         return _plot_types.area(self, x, y, y2=y2, **kwargs)
 
-    def areax(self, y: Any, x: Any, x2: Any = 0.0, **kwargs: Any) -> Axes:
+    def areax(self, y: Any, x: Any = None, x2: Any = 0.0, **kwargs: Any) -> Any:
         """Draw a horizontal filled area plot."""
+        if "stack" in kwargs and "stacked" not in kwargs:
+            kwargs["stacked"] = kwargs.pop("stack")
+        if x is None:
+            x = y
+            x_probe = np.asarray(x)
+            y = np.arange(x_probe.shape[0] if x_probe.ndim >= 1 else 1, dtype=np.float64)
         return _plot_types.areax(self, y, x, x2=x2, **kwargs)
 
     def hist2d(self, x: Any, y: Any, bins: Any = 25, **kwargs: Any) -> Mappable:
@@ -6060,11 +7511,11 @@ class Axes:
 
         return _extra_plots.lollipoph(self, y, x=x, **kwargs)
 
-    def beeswarm(self, dataset: Any, **kwargs: Any) -> Axes:
+    def beeswarm(self, *args: Any, **kwargs: Any) -> Axes:
         """Draw a non-overlapping beeswarm categorical scatter plot."""
         from . import extra_plots as _extra_plots
 
-        return _extra_plots.beeswarm(self, dataset, **kwargs)
+        return _extra_plots.beeswarm(self, *args, **kwargs)
 
     def ridgeline(self, dataset: Any, **kwargs: Any) -> Axes:
         """Draw an overlapping KDE ridgeline (joy) plot."""
@@ -6170,9 +7621,47 @@ class Axes:
 
         return _extra_plots.ecdf(self, data, **kwargs)
 
-    def triplot(self, x: Any, y: Any, triangles: Any = None, **kwargs: Any) -> Axes:
-        """Draw an unstructured triangular mesh wireframe."""
+    def triplot(self, *args: Any, data: Any = None, **kwargs: Any) -> Axes:
+        """Draw an unstructured triangular mesh wireframe (`triplot(x, y, [triangles], [fmt])` or `triplot(triangulation, [fmt])`)."""
         from . import extra_plots as _extra_plots
+
+        eff_args = list(args)
+        if data is not None:
+            eff_args = [data[a] if (isinstance(a, str) and a in data) else a for a in eff_args]
+
+        x: Any = None
+        y: Any = None
+        triangles: Any = kwargs.pop("triangles", None)
+        fmt: str | None = None
+
+        if len(eff_args) >= 1 and hasattr(eff_args[0], "x") and hasattr(eff_args[0], "y") and hasattr(eff_args[0], "triangles"):
+            tri_obj = eff_args[0]
+            x, y, triangles = tri_obj.x, tri_obj.y, tri_obj.triangles
+            if len(eff_args) >= 2 and isinstance(eff_args[1], str):
+                fmt = eff_args[1]
+        elif len(eff_args) == 2:
+            x, y = eff_args[0], eff_args[1]
+        elif len(eff_args) == 3:
+            x, y = eff_args[0], eff_args[1]
+            if isinstance(eff_args[2], str):
+                fmt = eff_args[2]
+            else:
+                triangles = eff_args[2]
+        elif len(eff_args) >= 4:
+            x, y, triangles = eff_args[0], eff_args[1], eff_args[2]
+            if isinstance(eff_args[3], str):
+                fmt = eff_args[3]
+        else:
+            raise TypeError(f"triplot() expected (x, y, ...) or (triangulation, ...), got {len(eff_args)} args")
+
+        if fmt is not None:
+            f_col, f_mk, f_ls = _parse_mpl_fmt(fmt)
+            if f_col is not None and "color" not in kwargs and "c" not in kwargs:
+                kwargs["color"] = f_col
+            if f_mk is not None and "marker" not in kwargs:
+                kwargs["marker"] = f_mk
+            if f_ls is not None and "linestyle" not in kwargs and "ls" not in kwargs:
+                kwargs["linestyle"] = f_ls
 
         return _extra_plots.triplot(self, x, y, triangles, **kwargs)
 
@@ -6187,7 +7676,16 @@ class Axes:
         from . import extra_plots as _extra_plots
 
         target = cs if cs is not None else self._last_contour_data
-        return _extra_plots.clabel(self, target, **kwargs)
+        kw = dict(kwargs)
+        kw.pop("weight", None)
+        kw.pop("fontweight", None)
+        if "size" in kw and "fontsize" not in kw:
+            kw["fontsize"] = kw.pop("size")
+        else:
+            kw.pop("size", None)
+        if "fontsize" in kw and isinstance(kw["fontsize"], str):
+            kw["fontsize"] = _coerce_fontsize_pt(kw["fontsize"])
+        return _extra_plots.clabel(self, target, **kw)
 
     def quiverkey(self, *args: Any, **kwargs: Any) -> Axes:
         """Draw a reference quiver arrow and label key on the axes."""
@@ -6371,16 +7869,77 @@ class Axes:
         )
         return self
 
+    def _parse_tri_args(
+        self,
+        args: tuple[Any, ...],
+        *,
+        z: Any = None,
+        triangles: Any = None,
+        data: Any = None,
+        facecolors: Any = None,
+        allow_levels_pos: bool = False,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, Any, Any]:
+        """Parse Matplotlib/UltraPlot triangular plot positional arguments."""
+        eff = list(args)
+        if data is not None:
+            eff = [data[a] if (isinstance(a, str) and a in data) else a for a in eff]
+        if z is not None and isinstance(z, str) and data is not None and z in data:
+            z = data[z]
+
+        pos_levels: Any = None
+        if len(eff) >= 1 and hasattr(eff[0], "x") and hasattr(eff[0], "y") and hasattr(eff[0], "triangles"):
+            tri_obj = eff[0]
+            x_val, y_val = tri_obj.x, tri_obj.y
+            triangles = tri_obj.triangles if triangles is None else triangles
+            if len(eff) >= 2:
+                z_val = eff[1]
+                if allow_levels_pos and len(eff) >= 3:
+                    pos_levels = eff[2]
+            elif z is not None:
+                z_val = z
+            elif facecolors is not None:
+                z_val = facecolors
+            else:
+                raise TypeError("Triangular plot requires z values or facecolors")
+        elif len(eff) >= 3:
+            x_val, y_val, z_val = eff[0], eff[1], eff[2]
+            if len(eff) >= 4:
+                if allow_levels_pos:
+                    pos_levels = eff[3]
+                elif triangles is None:
+                    triangles = eff[3]
+        else:
+            raise TypeError(f"Expected (triangulation, z, ...) or (x, y, z, ...), got {len(eff)} positional args")
+
+        if _is_duck_xarray_dataarray(x_val):
+            x_val = x_val.values
+        if _is_duck_xarray_dataarray(y_val):
+            y_val = y_val.values
+        if _is_duck_xarray_dataarray(z_val):
+            z_val = z_val.values
+        return (
+            np.asarray(x_val, dtype=np.float64),
+            np.asarray(y_val, dtype=np.float64),
+            np.asarray(z_val, dtype=np.float64),
+            triangles,
+            pos_levels,
+        )
+
     def tripcolor(
         self,
-        x: Any,
-        y: Any,
-        z: Any,
+        *args: Any,
+        z: Any = None,
         triangles: Any = None,
-        *,
+        data: Any = None,
+        facecolors: Any = None,
         cmap: Any = None,
         colormap: Any = None,
+        colors: Any = None,
         cmap_kw: dict[str, Any] | None = None,
+        sequential: bool = False,
+        cyclic: bool = False,
+        diverging: bool = False,
+        qualitative: bool = False,
         vmin: float | None = None,
         vmax: float | None = None,
         vcenter: float | None = None,
@@ -6399,21 +7958,33 @@ class Axes:
         edgecolors: str | None = None,
         edgewidth: float | None = None,
         linewidths: float | None = None,
+        inbounds: bool | None = None,
+        autoformat: bool = True,
+        transform: Any = None,
         alpha: float = 1.0,
         label: str | None = None,
+        labels: Any = None,
         zorder: int | None = None,
         colorbar: Any = None,
         colorbar_kw: dict[str, Any] | None = None,
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
+        **extra_kwargs: Any,
     ) -> Mappable:
-        """Plot a pseudocolor plot of an unstructured triangular grid `(x, y, z, triangles=None)`."""
-        z_arr = np.asarray(z, dtype=np.float64)
+        """Plot a pseudocolor plot of an unstructured triangular grid `(x, y, z, triangles=None)` or `(triangulation, z)`."""
+        x_arr, y_arr, z_arr, tri_val, _ = self._parse_tri_args(
+            args, z=z, triangles=triangles, data=data, facecolors=facecolors, allow_levels_pos=False
+        )
         mappable = self._resolve_2d_style(
             z_arr,
             cmap=cmap,
             colormap=colormap,
+            colors=colors,
             cmap_kw=cmap_kw,
+            sequential=sequential,
+            cyclic=cyclic,
+            diverging=diverging,
+            qualitative=qualitative,
             norm=norm,
             norm_kw=norm_kw,
             levels=levels,
@@ -6430,12 +8001,13 @@ class Axes:
             extend=extend,
             default_discrete=False,
         )
+        mappable._array = z_arr
         self._handle.add_tripcolor(
             self._id,
-            np.asarray(x, dtype=np.float64),
-            np.asarray(y, dtype=np.float64),
+            x_arr,
+            y_arr,
             z_arr,
-            triangles=triangles,
+            triangles=tri_val,
             colormap=mappable.colormap,
             vmin=mappable.vmin,
             vmax=mappable.vmax,
@@ -6456,17 +8028,20 @@ class Axes:
 
     def tricontour(
         self,
-        x: Any,
-        y: Any,
-        z: Any,
+        *args: Any,
+        z: Any = None,
         levels: Any = None,
-        *,
         triangles: Any = None,
+        data: Any = None,
         cmap: Any = None,
         colormap: Any = None,
         cmap_kw: dict[str, Any] | None = None,
         color: str | None = None,
         colors: Any = None,
+        sequential: bool = False,
+        cyclic: bool = False,
+        diverging: bool = False,
+        qualitative: bool = False,
         linestyles: Any = None,
         vmin: float | None = None,
         vmax: float | None = None,
@@ -6484,6 +8059,11 @@ class Axes:
         linewidths: float = 1.3,
         linewidth: float | None = None,
         lw: float | None = None,
+        labels: bool = False,
+        labels_kw: dict[str, Any] | None = None,
+        inbounds: bool | None = None,
+        autoformat: bool = True,
+        transform: Any = None,
         alpha: float = 1.0,
         label: str | None = None,
         zorder: int | None = None,
@@ -6491,9 +8071,14 @@ class Axes:
         colorbar_kw: dict[str, Any] | None = None,
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
+        **extra_kwargs: Any,
     ) -> Mappable:
         """Draw contour lines on an unstructured triangular grid."""
-        z_arr = np.asarray(z, dtype=np.float64)
+        x_arr, y_arr, z_arr, tri_val, pos_levels = self._parse_tri_args(
+            args, z=z, triangles=triangles, data=data, allow_levels_pos=True
+        )
+        if levels is None and pos_levels is not None:
+            levels = pos_levels
         eff_cmap = cmap if cmap is not None else colormap
         if eff_cmap is None and (color is not None or colors is not None):
             eff_cmap = self._resolve_monochrome_contour_cmap(color, colors, linestyles)
@@ -6502,6 +8087,10 @@ class Axes:
             cmap=eff_cmap,
             colormap=None,
             cmap_kw=cmap_kw,
+            sequential=sequential,
+            cyclic=cyclic,
+            diverging=diverging,
+            qualitative=qualitative,
             norm=norm,
             norm_kw=norm_kw,
             levels=levels,
@@ -6522,10 +8111,10 @@ class Axes:
         eff_lw = linewidth if linewidth is not None else (lw if lw is not None else linewidths)
         self._handle.add_tricontour(
             self._id,
-            np.asarray(x, dtype=np.float64),
-            np.asarray(y, dtype=np.float64),
+            x_arr,
+            y_arr,
             z_arr,
-            triangles=triangles,
+            triangles=tri_val,
             levels=eff_levels,
             filled=False,
             colormap=mappable.colormap,
@@ -6547,15 +8136,19 @@ class Axes:
 
     def tricontourf(
         self,
-        x: Any,
-        y: Any,
-        z: Any,
+        *args: Any,
+        z: Any = None,
         levels: Any = None,
-        *,
         triangles: Any = None,
+        data: Any = None,
         cmap: Any = None,
         colormap: Any = None,
+        colors: Any = None,
         cmap_kw: dict[str, Any] | None = None,
+        sequential: bool = False,
+        cyclic: bool = False,
+        diverging: bool = False,
+        qualitative: bool = False,
         vmin: float | None = None,
         vmax: float | None = None,
         vcenter: float | None = None,
@@ -6569,6 +8162,11 @@ class Axes:
         negative: bool = False,
         nozero: bool = False,
         extend: str | None = None,
+        labels: bool = False,
+        labels_kw: dict[str, Any] | None = None,
+        inbounds: bool | None = None,
+        autoformat: bool = True,
+        transform: Any = None,
         alpha: float = 1.0,
         label: str | None = None,
         zorder: int | None = None,
@@ -6576,14 +8174,24 @@ class Axes:
         colorbar_kw: dict[str, Any] | None = None,
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
+        **extra_kwargs: Any,
     ) -> Mappable:
         """Draw filled contours on an unstructured triangular grid."""
-        z_arr = np.asarray(z, dtype=np.float64)
+        x_arr, y_arr, z_arr, tri_val, pos_levels = self._parse_tri_args(
+            args, z=z, triangles=triangles, data=data, allow_levels_pos=True
+        )
+        if levels is None and pos_levels is not None:
+            levels = pos_levels
         mappable = self._resolve_2d_style(
             z_arr,
             cmap=cmap,
             colormap=colormap,
+            colors=colors,
             cmap_kw=cmap_kw,
+            sequential=sequential,
+            cyclic=cyclic,
+            diverging=diverging,
+            qualitative=qualitative,
             norm=norm,
             norm_kw=norm_kw,
             levels=levels,
@@ -6603,10 +8211,10 @@ class Axes:
         eff_levels = mappable.levels if mappable.levels is not None else levels
         self._handle.add_tricontour(
             self._id,
-            np.asarray(x, dtype=np.float64),
-            np.asarray(y, dtype=np.float64),
+            x_arr,
+            y_arr,
             z_arr,
-            triangles=triangles,
+            triangles=tri_val,
             levels=eff_levels,
             filled=True,
             colormap=mappable.colormap,
@@ -6929,6 +8537,8 @@ class Axes:
         title: str | None = None,
         centertitle: str | None = None,
         title_align: str | None = None,
+        titleloc: str | None = None,
+        titleabove: bool | None = None,
         ltitle: str | None = None,
         lefttitle: str | None = None,
         rtitle: str | None = None,
@@ -6976,27 +8586,42 @@ class Axes:
         yrotation: float | None = None,
         tick_rotation_x: float | None = None,
         tick_rotation_y: float | None = None,
-        xtickloc: str | None = None,
-        ytickloc: str | None = None,
+        xloc: Any = None,
+        yloc: Any = None,
+        xtickloc: Any = None,
+        ytickloc: Any = None,
+        xticklabelloc: Any = None,
+        yticklabelloc: Any = None,
+        ticklabelloc: Any = None,
         tickdir: str | None = None,
         xtickdir: str | None = None,
         ytickdir: str | None = None,
+        tickdirection: str | None = None,
+        xtickdirection: str | None = None,
+        ytickdirection: str | None = None,
         ticklen: float | str | None = None,
         xticklen: float | str | None = None,
         yticklen: float | str | None = None,
+        ticklenratio: float | None = None,
+        xticklenratio: float | None = None,
+        yticklenratio: float | None = None,
         tickwidth: float | str | None = None,
         xtickwidth: float | str | None = None,
         ytickwidth: float | str | None = None,
+        linewidth: float | str | None = None,
         titlepad: float | str | None = None,
+        abcpad: float | str | None = None,
         titleborder: bool | None = None,
         titlebbox: bool | None = None,
         abcborder: bool | None = None,
         abcbbox: bool | None = None,
         xspineloc: Any = None,
         yspineloc: Any = None,
+        fontsize: float | str | None = None,
         labelsize: float | str | None = None,
         xlabelsize: float | str | None = None,
         ylabelsize: float | str | None = None,
+        labelweight: str | None = None,
         labelcolor: str | None = None,
         xlabelcolor: str | None = None,
         ylabelcolor: str | None = None,
@@ -7015,6 +8640,8 @@ class Axes:
         yticklabels: Sequence[str] | None = None,
         xlocator: Any = None,
         ylocator: Any = None,
+        xminorlocator: Any = None,
+        yminorlocator: Any = None,
         xformatter: Any = None,
         yformatter: Any = None,
         facecolor: str | None = None,
@@ -7068,6 +8695,15 @@ class Axes:
         lon_step: float | None = None,
         latlines: Any = None,
         lat_step: float | None = None,
+        lonlocator: Any = None,
+        latlocator: Any = None,
+        lonminorlocator: Any = None,
+        latminorlocator: Any = None,
+        lonformatter: Any = None,
+        latformatter: Any = None,
+        lonticklen: float | str | None = None,
+        latticklen: float | str | None = None,
+        inlinelabels: bool | None = None,
         coast: bool | None = None,
         borders: bool | None = None,
         innerborders: bool | str | None = None,
@@ -7091,9 +8727,48 @@ class Axes:
         dms: bool | None = None,
         round: bool | None = None,
         round_boundary: bool | None = None,
+        **extra_format_kwargs: Any,
     ) -> Axes:
         """Configure axes formatting using UltraPlot-style keyword arguments."""
+        # Validate unit-bearing extra kwargs (e.g., xticklabelpad, xlabelpad) so invalid objects raise TypeError
+        for _pad_key in ("xticklabelpad", "yticklabelpad", "xlabelpad", "ylabelpad"):
+            if _pad_key in extra_format_kwargs and extra_format_kwargs[_pad_key] is not None:
+                self._format_meta[_pad_key] = _coerce_unit_pt(extra_format_kwargs[_pad_key])
+
+        # Record style metadata for UltraPlot aliases
+        if titleabove is not None:
+            self._format_meta["titleabove"] = bool(titleabove)
+        if abcpad is not None:
+            self._format_meta["abcpad"] = _coerce_unit_pt(abcpad)
+        if labelweight is not None:
+            self._format_meta["labelweight"] = str(labelweight)
+        if inlinelabels is not None:
+            self._format_meta["inlinelabels"] = bool(inlinelabels)
+        if lonticklen is not None:
+            self._format_meta["lonticklen"] = _coerce_unit_pt(lonticklen)
+        if latticklen is not None:
+            self._format_meta["latticklen"] = _coerce_unit_pt(latticklen)
+        if lonminorlocator is not None:
+            self._format_meta["lonminorlocator"] = lonminorlocator
+        if latminorlocator is not None:
+            self._format_meta["latminorlocator"] = latminorlocator
+        if lonformatter is not None:
+            self._format_meta["lonformatter"] = lonformatter
+        if latformatter is not None:
+            self._format_meta["latformatter"] = latformatter
+        if xminorlocator is not None:
+            self._format_meta["xminorlocator"] = xminorlocator
+            self._minorlocator = xminorlocator
+        if yminorlocator is not None:
+            self._format_meta["yminorlocator"] = yminorlocator
+            self._minorlocator = yminorlocator
+        if extra_format_kwargs:
+            for ek, ev in extra_format_kwargs.items():
+                self._format_meta[ek] = ev
+
+        # Resolve title and titleloc
         eff_title = title if title is not None else centertitle
+        eff_title_align = title_align
         eff_ltitle = ltitle if ltitle is not None else lefttitle
         eff_rtitle = rtitle if rtitle is not None else righttitle
         eff_ultitle = ultitle if ultitle is not None else upperlefttitle
@@ -7102,6 +8777,110 @@ class Axes:
         eff_lltitle = lltitle if lltitle is not None else lowerlefttitle
         eff_lctitle = lctitle if lctitle is not None else lowercentertitle
         eff_lrtitle = lrtitle if lrtitle is not None else lowerrighttitle
+
+        if titleloc is not None:
+            tloc = str(titleloc).strip().lower()
+            self._format_meta["titleloc"] = tloc
+            if tloc in ("l", "left"):
+                eff_title_align = "left"
+            elif tloc in ("r", "right"):
+                eff_title_align = "right"
+            elif tloc in ("c", "center"):
+                eff_title_align = "center"
+            elif eff_title is not None:
+                if tloc in ("ul", "upper left", "upper_left"):
+                    eff_ultitle = eff_title
+                    eff_title = None
+                elif tloc in ("uc", "upper center", "upper_center"):
+                    eff_uctitle = eff_title
+                    eff_title = None
+                elif tloc in ("ur", "upper right", "upper_right"):
+                    eff_urtitle = eff_title
+                    eff_title = None
+                elif tloc in ("ll", "lower left", "lower_left"):
+                    eff_lltitle = eff_title
+                    eff_title = None
+                elif tloc in ("lc", "lower center", "lower_center"):
+                    eff_lctitle = eff_title
+                    eff_title = None
+                elif tloc in ("lr", "lower right", "lower_right"):
+                    eff_lrtitle = eff_title
+                    eff_title = None
+
+        # Resolve xloc / yloc / xticklabelloc / yticklabelloc / ticklabelloc
+        eff_xspineloc = xspineloc if xspineloc is not None else xloc
+        eff_yspineloc = yspineloc if yspineloc is not None else yloc
+        eff_xticklabelloc = xticklabelloc if xticklabelloc is not None else ticklabelloc
+        eff_yticklabelloc = yticklabelloc if yticklabelloc is not None else ticklabelloc
+        if eff_xticklabelloc is not None:
+            self._format_meta["xticklabelloc"] = eff_xticklabelloc
+        if eff_yticklabelloc is not None:
+            self._format_meta["yticklabelloc"] = eff_yticklabelloc
+
+        raw_xtickloc = (
+            xtickloc
+            if xtickloc is not None
+            else (xloc if xloc is not None else eff_xticklabelloc)
+        )
+        raw_ytickloc = (
+            ytickloc
+            if ytickloc is not None
+            else (yloc if yloc is not None else eff_yticklabelloc)
+        )
+        rust_x_tick_loc = _normalize_tick_side_for_rust(raw_xtickloc, "x")
+        rust_y_tick_loc = _normalize_tick_side_for_rust(raw_ytickloc, "y")
+        rust_x_spine_loc = _normalize_spine_loc_for_rust(eff_xspineloc)
+        rust_y_spine_loc = _normalize_spine_loc_for_rust(eff_yspineloc)
+
+        # Resolve tick directions, lengths/ratios, widths/ratios, and fontsize/linewidth
+        eff_tickdir = tickdir if tickdir is not None else tickdirection
+        eff_xtickdir = xtickdir if xtickdir is not None else (xtickdirection if xtickdirection is not None else eff_tickdir)
+        eff_ytickdir = ytickdir if ytickdir is not None else (ytickdirection if ytickdirection is not None else eff_tickdir)
+
+        eff_xticklen = _coerce_unit_pt(xticklen if xticklen is not None else ticklen)
+        eff_yticklen = _coerce_unit_pt(yticklen if yticklen is not None else ticklen)
+        if eff_xticklen is not None:
+            self._xticklen_pt = eff_xticklen
+        if eff_yticklen is not None:
+            self._yticklen_pt = eff_yticklen
+        eff_xlen_ratio = xticklenratio if xticklenratio is not None else ticklenratio
+        eff_ylen_ratio = yticklenratio if yticklenratio is not None else ticklenratio
+        if eff_xlen_ratio is not None:
+            self._xticklen_pt = float(self._xticklen_pt) * float(eff_xlen_ratio)
+            eff_xticklen = self._xticklen_pt
+        if eff_ylen_ratio is not None:
+            self._yticklen_pt = float(self._yticklen_pt) * float(eff_ylen_ratio)
+            eff_yticklen = self._yticklen_pt
+
+        eff_lw_pt = _coerce_unit_pt(linewidth)
+        eff_xtickwidth = _coerce_unit_pt(xtickwidth if xtickwidth is not None else tickwidth)
+        eff_ytickwidth = _coerce_unit_pt(ytickwidth if ytickwidth is not None else tickwidth)
+        if eff_xtickwidth is None and eff_lw_pt is not None:
+            eff_xtickwidth = eff_lw_pt
+        if eff_ytickwidth is None and eff_lw_pt is not None:
+            eff_ytickwidth = eff_lw_pt
+        if eff_xtickwidth is not None:
+            self._xtickwidth_pt = eff_xtickwidth
+        if eff_ytickwidth is not None:
+            self._ytickwidth_pt = eff_ytickwidth
+        xwr = extra_format_kwargs.get("xtickwidthratio", extra_format_kwargs.get("tickwidthratio"))
+        ywr = extra_format_kwargs.get("ytickwidthratio", extra_format_kwargs.get("tickwidthratio"))
+        if xwr is not None:
+            self._xtickwidth_pt = float(self._xtickwidth_pt) * float(xwr)
+            eff_xtickwidth = self._xtickwidth_pt
+        if ywr is not None:
+            self._ytickwidth_pt = float(self._ytickwidth_pt) * float(ywr)
+            eff_ytickwidth = self._ytickwidth_pt
+
+        eff_fontsize = _coerce_unit_pt(fontsize)
+        eff_labelsize = labelsize if labelsize is not None else eff_fontsize
+        eff_ticklabelsize = ticklabelsize if ticklabelsize is not None else eff_fontsize
+
+        # Support geo lonlocator/latlocator as aliases for lonlines/latlines
+        if lonlines is None and lonlocator is not None:
+            lonlines = lonlocator
+        if latlines is None and latlocator is not None:
+            latlines = latlocator
 
         gx = xgrid if xgrid is not None else (grid if grid is not None else thetagrid)
         gy = ygrid if ygrid is not None else (grid if grid is not None else rgrid)
@@ -7130,9 +8909,22 @@ class Axes:
         marg_x = xmargin if xmargin is not None else margin
         marg_y = ymargin if ymargin is not None else margin
         resolved_norm = _unwrap_megaplot_spec(color_norm if color_norm is not None else norm)
-        resolved_xscale = _unwrap_megaplot_spec(xscale)
-        resolved_yscale = _unwrap_megaplot_spec(yscale)
-        resolved_zscale = _unwrap_megaplot_spec(zscale)
+
+        def _resolve_scale_arg(sc: Any) -> Any:
+            if sc is None:
+                return None
+            if isinstance(sc, tuple) and len(sc) >= 1 and isinstance(sc[0], str):
+                try:
+                    from .scales import Scale as _resolve_scale
+
+                    return _unwrap_megaplot_spec(_resolve_scale(*sc))
+                except Exception:
+                    return str(sc[0])
+            return _unwrap_megaplot_spec(sc)
+
+        resolved_xscale = _resolve_scale_arg(xscale)
+        resolved_yscale = _resolve_scale_arg(yscale)
+        resolved_zscale = _resolve_scale_arg(zscale)
         resolved_cycle = resolve_cycle_spec(cycle)
 
         # Merge xmin/xmax and ymin/ymax (keep xbounds/ybounds routed to Rust x_bounds/y_bounds!)
@@ -7538,10 +9330,60 @@ class Axes:
         elif abc is not None:
             eff_abc = str(abc)
 
+        # Cache formatted metadata for Matplotlib-compatible getters
+        if eff_title is not None:
+            self._format_meta["title"] = str(eff_title)
+        if eff_ltitle is not None:
+            self._format_meta["ltitle"] = str(eff_ltitle)
+        if eff_rtitle is not None:
+            self._format_meta["rtitle"] = str(eff_rtitle)
+        if xlabel is not None:
+            self._format_meta["xlabel"] = str(xlabel)
+        if ylabel is not None:
+            self._format_meta["ylabel"] = str(ylabel)
+        if eff_xlim is not None:
+            self._format_meta["xlim"] = eff_xlim
+        if eff_ylim is not None:
+            self._format_meta["ylim"] = eff_ylim
+        if eff_xticks is not None and not isinstance(eff_xticks, (int, float, np.number)):
+            try:
+                self._format_meta["xticks"] = [float(v) for v in eff_xticks]
+            except Exception:
+                pass
+        if eff_yticks is not None and not isinstance(eff_yticks, (int, float, np.number)):
+            try:
+                self._format_meta["yticks"] = [float(v) for v in eff_yticks]
+            except Exception:
+                pass
+        if eff_xticklabels is not None:
+            self._format_meta["xticklabels"] = list(eff_xticklabels)
+        if eff_yticklabels is not None:
+            self._format_meta["yticklabels"] = list(eff_yticklabels)
+
+        # Handle scalar xticks/yticks (UltraPlot step shorthand like xticks=0.1)
+        if isinstance(eff_xticks, (int, float, np.number)) and not isinstance(eff_xticks, bool):
+            step_x = float(eff_xticks)
+            if step_x > 0.0 and eff_x_locator is None:
+                eff_x_locator = {"kind": "multiple", "base": step_x}
+            eff_xticks = None
+        if isinstance(eff_yticks, (int, float, np.number)) and not isinstance(eff_yticks, bool):
+            step_y = float(eff_yticks)
+            if step_y > 0.0 and eff_y_locator is None:
+                eff_y_locator = {"kind": "multiple", "base": step_y}
+            eff_yticks = None
+
+        # Guard non-positive tick widths (Rust requires positive finite tick_width_pt)
+        if eff_xtickwidth is not None and eff_xtickwidth <= 0.0:
+            eff_xticklen = 0.0
+            eff_xtickwidth = None
+        if eff_ytickwidth is not None and eff_ytickwidth <= 0.0:
+            eff_yticklen = 0.0
+            eff_ytickwidth = None
+
         self._handle.format_axes(
             self._id,
             title=eff_title,
-            title_align=title_align,
+            title_align=eff_title_align,
             xlabel=xlabel,
             ylabel=ylabel,
             zlabel=zlabel,
@@ -7569,24 +9411,24 @@ class Axes:
             margin_y=float(marg_y) if marg_y is not None else None,
             cycle=resolved_cycle,
             color_norm=resolved_norm,
-            hatch=hatch,
+            hatch=_normalize_hatch(hatch),
             grid_minor_x=gmx,
             grid_minor_y=gmy,
             tick_rotation_y=float(rot_y) if rot_y is not None else None,
-            x_tick_loc=xtickloc,
-            y_tick_loc=ytickloc,
-            tick_dir_x=xtickdir if xtickdir is not None else tickdir,
-            tick_dir_y=ytickdir if ytickdir is not None else tickdir,
+            x_tick_loc=rust_x_tick_loc,
+            y_tick_loc=rust_y_tick_loc,
+            tick_dir_x=eff_xtickdir,
+            tick_dir_y=eff_ytickdir,
             x_bounds=eff_xbounds,
             y_bounds=eff_ybounds,
-            x_spine_loc=str(xspineloc) if xspineloc is not None else None,
-            y_spine_loc=str(yspineloc) if yspineloc is not None else None,
-            xlabel_size=_coerce_unit_pt(xlabelsize if xlabelsize is not None else labelsize),
-            ylabel_size=_coerce_unit_pt(ylabelsize if ylabelsize is not None else labelsize),
+            x_spine_loc=rust_x_spine_loc,
+            y_spine_loc=rust_y_spine_loc,
+            xlabel_size=_coerce_unit_pt(xlabelsize if xlabelsize is not None else eff_labelsize),
+            ylabel_size=_coerce_unit_pt(ylabelsize if ylabelsize is not None else eff_labelsize),
             xlabel_color=xlabelcolor if xlabelcolor is not None else labelcolor,
             ylabel_color=ylabelcolor if ylabelcolor is not None else labelcolor,
-            tick_label_size_x=_coerce_unit_pt(xticklabelsize if xticklabelsize is not None else ticklabelsize),
-            tick_label_size_y=_coerce_unit_pt(yticklabelsize if yticklabelsize is not None else ticklabelsize),
+            tick_label_size_x=_coerce_unit_pt(xticklabelsize if xticklabelsize is not None else eff_ticklabelsize),
+            tick_label_size_y=_coerce_unit_pt(yticklabelsize if yticklabelsize is not None else eff_ticklabelsize),
             abc=eff_abc,
             abcloc=abcloc,
             x_locator=eff_x_locator,
@@ -7595,10 +9437,10 @@ class Axes:
             y_formatter=eff_y_formatter,
             x_color=xcolor if xcolor is not None else color,
             y_color=ycolor if ycolor is not None else color,
-            xtick_len_pt=_coerce_unit_pt(xticklen if xticklen is not None else ticklen),
-            ytick_len_pt=_coerce_unit_pt(yticklen if yticklen is not None else ticklen),
-            xtick_width_pt=_coerce_unit_pt(xtickwidth if xtickwidth is not None else tickwidth),
-            ytick_width_pt=_coerce_unit_pt(ytickwidth if ytickwidth is not None else tickwidth),
+            xtick_len_pt=eff_xticklen,
+            ytick_len_pt=eff_yticklen,
+            xtick_width_pt=eff_xtickwidth,
+            ytick_width_pt=eff_ytickwidth,
             title_pad_pt=_coerce_unit_pt(titlepad),
             title_border=bool(titleborder) if titleborder is not None else None,
             title_bbox=bool(titlebbox) if titlebbox is not None else None,
@@ -7633,18 +9475,37 @@ class Axes:
         return self
 
     def set_title(self, label: str, loc: str | None = None, align: str | None = None) -> Axes:
+        self._format_meta["title"] = str(label)
         self._handle.format_axes(self._id, title=label, title_align=align or loc)
         return self
 
+    def get_title(self, loc: str | None = None) -> str:
+        if loc is not None:
+            lk = str(loc).strip().lower()
+            if lk in ("l", "left"):
+                return str(self._format_meta.get("ltitle", ""))
+            if lk in ("r", "right"):
+                return str(self._format_meta.get("rtitle", ""))
+        return str(self._format_meta.get("title", ""))
+
     def set_xlabel(self, xlabel: str) -> Axes:
+        self._format_meta["xlabel"] = str(xlabel)
         self._handle.format_axes(self._id, xlabel=xlabel)
         return self
 
+    def get_xlabel(self) -> str:
+        return str(self._format_meta.get("xlabel", ""))
+
     def set_ylabel(self, ylabel: str) -> Axes:
+        self._format_meta["ylabel"] = str(ylabel)
         self._handle.format_axes(self._id, ylabel=ylabel)
         return self
 
+    def get_ylabel(self) -> str:
+        return str(self._format_meta.get("ylabel", ""))
+
     def set_zlabel(self, zlabel: str) -> Axes:
+        self._format_meta["zlabel"] = str(zlabel)
         self._handle.format_axes(self._id, zlabel=zlabel)
         return self
 
@@ -7653,16 +9514,104 @@ class Axes:
             lo, hi = float(left[0]), float(left[1])
         else:
             lo, hi = float(left), float(right)  # type: ignore[arg-type]
+        self._format_meta["xlim"] = (lo, hi)
         self._handle.format_axes(self._id, xlim=(lo, hi))
         return self
+
+    def get_xlim(self) -> tuple[float, float]:
+        if "xlim" in self._format_meta:
+            lo, hi = self._format_meta["xlim"]
+            return (float(lo), float(hi))
+        try:
+            layout = json.loads(self._handle.layout_json())
+            ax_lay = _find_axes_layout_entry(layout, self._id)
+            if ax_lay is not None and "x_bounds" in ax_lay:
+                bx = ax_lay["x_bounds"]
+                return (float(bx[0]), float(bx[1]))
+        except Exception:
+            pass
+        return (0.0, 1.0)
 
     def set_ylim(self, bottom: Any = None, top: float | None = None) -> Axes:
         if top is None and isinstance(bottom, (tuple, list, np.ndarray)):
             lo, hi = float(bottom[0]), float(bottom[1])
         else:
             lo, hi = float(bottom), float(top)  # type: ignore[arg-type]
+        self._format_meta["ylim"] = (lo, hi)
         self._handle.format_axes(self._id, ylim=(lo, hi))
         return self
+
+    def get_ylim(self) -> tuple[float, float]:
+        if "ylim" in self._format_meta:
+            lo, hi = self._format_meta["ylim"]
+            return (float(lo), float(hi))
+        try:
+            layout = json.loads(self._handle.layout_json())
+            ax_lay = _find_axes_layout_entry(layout, self._id)
+            if ax_lay is not None and "y_bounds" in ax_lay:
+                by = ax_lay["y_bounds"]
+                return (float(by[0]), float(by[1]))
+        except Exception:
+            pass
+        return (0.0, 1.0)
+
+    def get_xticks(self, *, minor: bool = False) -> np.ndarray:
+        if not minor and "xticks" in self._format_meta:
+            return np.asarray(self._format_meta["xticks"], dtype=np.float64)
+        try:
+            layout = json.loads(self._handle.layout_json())
+            ax_lay = _find_axes_layout_entry(layout, self._id)
+            if ax_lay is not None:
+                key = "minor" if minor else "major"
+                ticks = ((ax_lay.get("x_ticks") or {}).get(key)) or []
+                return np.asarray([float(t["value"]) for t in ticks], dtype=np.float64)
+        except Exception:
+            pass
+        return np.asarray([], dtype=np.float64)
+
+    def get_yticks(self, *, minor: bool = False) -> np.ndarray:
+        if not minor and "yticks" in self._format_meta:
+            return np.asarray(self._format_meta["yticks"], dtype=np.float64)
+        try:
+            layout = json.loads(self._handle.layout_json())
+            ax_lay = _find_axes_layout_entry(layout, self._id)
+            if ax_lay is not None:
+                key = "minor" if minor else "major"
+                ticks = ((ax_lay.get("y_ticks") or {}).get(key)) or []
+                return np.asarray([float(t["value"]) for t in ticks], dtype=np.float64)
+        except Exception:
+            pass
+        return np.asarray([], dtype=np.float64)
+
+    def get_xticklabels(self, *, minor: bool = False) -> list[_TickLabelProxy]:
+        vis = self._format_meta.get("xticklabelloc") not in (False, "none", "neither")
+        if not minor and "xticklabels" in self._format_meta:
+            return [_TickLabelProxy(str(s), visible=vis) for s in self._format_meta["xticklabels"]]
+        try:
+            layout = json.loads(self._handle.layout_json())
+            ax_lay = _find_axes_layout_entry(layout, self._id)
+            if ax_lay is not None:
+                key = "minor" if minor else "major"
+                ticks = ((ax_lay.get("x_ticks") or {}).get(key)) or []
+                return [_TickLabelProxy(str(t.get("label", "")), visible=vis) for t in ticks]
+        except Exception:
+            pass
+        return []
+
+    def get_yticklabels(self, *, minor: bool = False) -> list[_TickLabelProxy]:
+        vis = self._format_meta.get("yticklabelloc") not in (False, "none", "neither")
+        if not minor and "yticklabels" in self._format_meta:
+            return [_TickLabelProxy(str(s), visible=vis) for s in self._format_meta["yticklabels"]]
+        try:
+            layout = json.loads(self._handle.layout_json())
+            ax_lay = _find_axes_layout_entry(layout, self._id)
+            if ax_lay is not None:
+                key = "minor" if minor else "major"
+                ticks = ((ax_lay.get("y_ticks") or {}).get(key)) or []
+                return [_TickLabelProxy(str(t.get("label", "")), visible=vis) for t in ticks]
+        except Exception:
+            pass
+        return []
 
     def set_zlim(self, bottom: Any = None, top: float | None = None) -> Axes:
         if top is None and isinstance(bottom, (tuple, list, np.ndarray)):
@@ -7707,7 +9656,13 @@ class Axes:
         self._handle.format_axes(self._id, invert_y=self._invert_y)
         return self
 
-    def set_aspect(self, aspect: Any) -> Axes:
+    def set_aspect(
+        self,
+        aspect: Any,
+        adjustable: str | None = None,
+        anchor: str | None = None,
+        share: bool = False,
+    ) -> Axes:
         self._handle.format_axes(self._id, aspect=aspect)
         return self
 
@@ -7737,6 +9692,33 @@ class Axes:
 
     def set_facecolor(self, color: str) -> Axes:
         self._handle.format_axes(self._id, facecolor=color)
+        return self
+
+    def margins(
+        self,
+        *margins: float,
+        x: float | None = None,
+        y: float | None = None,
+        tight: bool | None = True,
+    ) -> Axes | tuple[float, float]:
+        if not margins and x is None and y is None:
+            return (
+                float(self._format_meta.get("xmargin", 0.05)),
+                float(self._format_meta.get("ymargin", 0.05)),
+            )
+        if len(margins) == 1:
+            x = y = float(margins[0])
+        elif len(margins) >= 2:
+            x, y = float(margins[0]), float(margins[1])
+        if x is not None:
+            self._format_meta["xmargin"] = float(x)
+        if y is not None:
+            self._format_meta["ymargin"] = float(y)
+        self._handle.format_axes(
+            self._id,
+            margin_x=float(x) if x is not None else None,
+            margin_y=float(y) if y is not None else None,
+        )
         return self
 
     def tick_params(
@@ -7887,12 +9869,27 @@ class Axes:
         shadow: bool | None = None,
         align: str | None = None,
         queue: bool = False,
+        lw: float | None = None,
+        linewidth: float | None = None,
+        columnspacing: float | None = None,
+        handlelength: float | None = None,
+        handleheight: float | None = None,
+        handletextpad: float | None = None,
+        borderpad: float | None = None,
+        labelspacing: float | None = None,
+        pad: float | str | None = None,
+        handler_map: Mapping[Any, Any] | None = None,
+        **extra_kwargs: Any,
     ) -> Axes:
-        """Add an axes-level legend, optionally accepting `(labels,)`, `(handles, labels)`, tuple handles, and `queue=True`."""
+        """Add an axes-level legend, optionally accepting `(labels,)`, `(handles,)`, `(handles, labels)`, tuple handles, and `queue=True`."""
         if len(args) == 1:
             if isinstance(args[0], str):
                 if loc is None:
                     loc = args[0]
+            elif isinstance(args[0], (_ArtistHandle, Mappable, Axes)):
+                handles = [args[0]]
+            elif isinstance(args[0], (list, tuple)) and len(args[0]) > 0 and not all(isinstance(v, str) for v in args[0]):
+                handles = args[0]
             else:
                 labels = args[0]
         elif len(args) == 2:
@@ -7989,6 +9986,7 @@ class Axes:
         vmin: float | None = None,
         vmax: float | None = None,
         label: str | None = None,
+        labels: Sequence[str] | None = None,
         ticks: Any = None,
         ticklabels: Sequence[str] | None = None,
         width: float | str | None = None,
@@ -8002,6 +10000,9 @@ class Axes:
         ticklen: float | str | None = None,
         tickdir: str | None = None,
         minorticks: bool | None = None,
+        tickminor: bool | None = None,
+        linewidth: float | str | None = None,
+        lw: float | str | None = None,
         labelloc: str | None = None,
         labelweight: str | None = None,
         labelrotation: float | None = None,
@@ -8021,12 +10022,21 @@ class Axes:
         format: Any = None,
         align: str | None = None,
         queue: bool = False,
+        **extra_kwargs: Any,
     ) -> Axes:
         """Add an axes-level outer or inset (`loc='ul'|'ur'|'ll'|'lr'`) colorbar.
 
         Automatically draws discrete stepped color bands when given a `contourf` mappable,
         explicit `levels`, `values`, or `discrete=True` (matching UltraPlot).
         """
+        if ticklabels is None and labels is not None:
+            ticklabels = labels
+        if minorticks is None and tickminor is not None:
+            minorticks = tickminor
+        while isinstance(mappable, (list, tuple)) and len(mappable) > 0:
+            mappable = mappable[0]
+        if isinstance(mappable, (list, tuple)):
+            mappable = None
         if extend is not None and str(extend).strip().lower() not in _VALID_EXTEND:
             raise ValueError(
                 f"colorbar extend must be one of {sorted(_VALID_EXTEND)}, got {extend!r}"

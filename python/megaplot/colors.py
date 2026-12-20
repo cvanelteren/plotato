@@ -192,10 +192,44 @@ _BUILTIN_CYCLES: dict[str, tuple[str, list[str]]] = {
         ],
     ),
     "tab10": (
-        "default",
+        "tab10",
         [
             "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
             "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf",
+        ],
+    ),
+    "tab20": (
+        "tab20",
+        [
+            "#1f77b4", "#aec7e8", "#ff7f0e", "#ffbb78", "#2ca02c",
+            "#98df8a", "#d62728", "#ff9896", "#9467bd", "#c5b0d5",
+            "#8c564b", "#c49c94", "#e377c2", "#f7b6d2", "#7f7f7f",
+            "#c7c7c7", "#bcbd22", "#dbdb8d", "#17becf", "#9edae5",
+        ],
+    ),
+    "tab20b": (
+        "tab20b",
+        [
+            "#393b79", "#5254a3", "#6b6ecf", "#9c9ede", "#637939",
+            "#8ca252", "#b5cf6b", "#cedb9c", "#8c6d31", "#bd9e39",
+            "#e7ba52", "#e7cb94", "#843c39", "#ad494a", "#d6616b",
+            "#e7969c", "#7b4173", "#a55194", "#ce6dbd", "#de9ed6",
+        ],
+    ),
+    "tab20c": (
+        "tab20c",
+        [
+            "#3182bd", "#6baed6", "#9ecae1", "#c6dbef", "#e6550d",
+            "#fd8d3c", "#fdae6b", "#fdd0a2", "#31a354", "#74c476",
+            "#a1d99b", "#c7e9c0", "#756bb1", "#9e9ac8", "#bcbddc",
+            "#dadaeb", "#636363", "#969696", "#bdbdbd", "#d9d9d9",
+        ],
+    ),
+    "tableau": (
+        "tableau",
+        [
+            "#006ba4", "#ff800e", "#ababab", "#595959", "#5f9ed1",
+            "#c85200", "#898989", "#a2c8ec", "#ffbc79", "#cfcfcf",
         ],
     ),
     "538": (
@@ -217,11 +251,79 @@ _BUILTIN_CYCLES: dict[str, tuple[str, list[str]]] = {
             "#cc79a7", "#56b4e9", "#009e73", "#f0e442", "#0072b2",
         ],
     ),
+    "classic": (
+        "classic",
+        ["#0000ff", "#008000", "#ff0000", "#00bfbf", "#bf00bf", "#bfbf00", "#000000"],
+    ),
+    "flatui": (
+        "FlatUI",
+        ["#3498db", "#e74c3c", "#95a5a6", "#34495e", "#2ecc71", "#9b59b6"],
+    ),
+    "seaborn": (
+        "seaborn",
+        ["#4c72b0", "#55a868", "#c44e52", "#8172b2", "#ccb974", "#64b5cd"],
+    ),
+    "accent": (
+        "Accent",
+        [
+            "#7fc97f", "#beaed4", "#fdc086", "#ffff99",
+            "#386cb0", "#f0027f", "#bf5b17", "#666666",
+        ],
+    ),
+    "paired": (
+        "Paired",
+        [
+            "#a6cee3", "#1f78b4", "#b2df8a", "#33a02c",
+            "#fb9a99", "#e31a1c", "#fdbf6f", "#ff7f00",
+            "#cab2d6", "#6a3d9a", "#ffff99", "#b15928",
+        ],
+    ),
+    "pastel1": (
+        "Pastel1",
+        [
+            "#fbb4ae", "#b3cde3", "#ccebc5", "#decbe4", "#fed9a6",
+            "#ffffcc", "#e5d8bd", "#fddaec", "#f2f2f2",
+        ],
+    ),
+    "pastel2": (
+        "Pastel2",
+        [
+            "#b3e2cd", "#fdcdac", "#cbd5e8", "#f4cae4",
+            "#e6f5c9", "#fff2ae", "#f1e2cc", "#cccccc",
+        ],
+    ),
+    "qual1": (
+        "Qual1",
+        ["#5bbe94", "#91be64", "#e5cf6c", "#e87b70", "#cc6686", "#5884b3"],
+    ),
+    "qual2": (
+        "Qual2",
+        [
+            "#5bbe94", "#b6e3d1", "#91be64", "#cce5b5",
+            "#e5cf6c", "#f9ebaa", "#e87b70", "#f2cec1",
+            "#cc6686", "#e5b5c5", "#5884b3", "#b6cee5",
+        ],
+    ),
+    "set1": (
+        "Set1",
+        [
+            "#e41a1c", "#377eb8", "#4daf4a", "#984ea3", "#ff7f00",
+            "#ffff33", "#a65628", "#f781bf", "#999999",
+        ],
+    ),
     "set2": (
         "Set2",
         [
             "#66c2a5", "#fc8d62", "#8da0cb", "#e78ac3",
             "#a6d854", "#ffd92f", "#e5c494", "#b3b3b3",
+        ],
+    ),
+    "set3": (
+        "Set3",
+        [
+            "#8dd3c7", "#ffffb3", "#bebada", "#fb8072",
+            "#80b1d3", "#fdb462", "#b3de69", "#fccde5",
+            "#d9d9d9", "#bc80bd", "#ccebc5", "#ffed6f",
         ],
     ),
     "dark2": (
@@ -840,6 +942,15 @@ def _lookup_custom_cmap(name: str) -> Colormap | None:
     for key, cmap in _CUSTOM_CMAPS.items():
         if key.lower() == low:
             return cmap
+    raw_base, rev = _split_cmap_suffix(name)
+    if rev:
+        base_low = raw_base.lower()
+        for key, cmap in _CUSTOM_CMAPS.items():
+            if key.lower() == base_low:
+                return cmap.reversed()
+    if _lookup_builtin_stops(raw_base) is None and (resolved_cyc := _resolve_cycle_colors(raw_base)) is not None:
+        canon, hexes = resolved_cyc
+        return DiscreteColormap(hexes, name=canon, reverse=rev)
     return None
 
 
@@ -930,6 +1041,9 @@ def _make_colormap_from_stops(
     cm.shift = float(shift) % 360.0
     cm.cut_val = float(cut_val) if cut_val is not None else None
     cm._alpha = alpha
+    cm._under = None
+    cm._over = None
+    cm._bad = None
     cm.cyclic = bool(cyclic)
     cm._cyclic = cm.cyclic
     cm.name = f"{cm.base_name}_r" if cm.reverse else cm.base_name
@@ -938,6 +1052,14 @@ def _make_colormap_from_stops(
 
 def _is_scalar_num(val: Any) -> bool:
     return isinstance(val, (int, float, np.number)) and not isinstance(val, bool)
+
+
+def _scalar_cmap_opt(val: Any, default: Any) -> Any:
+    if isinstance(val, Sequence) and not isinstance(val, (str, bytes)):
+        if len(val) == 1:
+            return val[0]
+        raise ValueError(f"Expected scalar or length-1 sequence for single colormap, got length {len(val)}")
+    return default if val is None else val
 
 
 class Colormap:
@@ -956,7 +1078,7 @@ class Colormap:
         listmode: str | None = None,
         alpha: float | Sequence[float] | None = None,
         gamma: float = 1.0,
-        samples: int | None = None,
+        samples: int | Sequence[int | float] | None = None,
         cyclic: bool = False,
     ) -> None:
         self.listmode: str | None = str(listmode).strip().lower() if listmode is not None else None
@@ -974,10 +1096,11 @@ class Colormap:
         if not math.isfinite(gamma_f) or gamma_f <= 0.0:
             raise ValueError(f"gamma must be finite and > 0, got {gamma!r}")
 
+        is_seq_samples = isinstance(samples, Sequence) and not isinstance(samples, (str, bytes))
         if discrete is True:
-            disc_n: int | None = int(samples) if samples is not None else 10
+            disc_n: int | None = int(samples) if (samples is not None and not is_seq_samples) else 10
         elif discrete is False or discrete is None:
-            disc_n = int(samples) if samples is not None else None
+            disc_n = int(samples) if (samples is not None and not is_seq_samples) else None
         else:
             disc_n = int(discrete)
         if disc_n is not None and disc_n < 1:
@@ -987,6 +1110,9 @@ class Colormap:
         self.shift = 0.0
         self.cut_val: float | None = None
         self._alpha: float | Sequence[float] | None = None
+        self._under: tuple[float, float, float, float] | None = None
+        self._over: tuple[float, float, float, float] | None = None
+        self._bad: tuple[float, float, float, float] | None = None
         self.cyclic = bool(cyclic)
         self._cyclic = self.cyclic
 
@@ -1008,6 +1134,7 @@ class Colormap:
             cuts = _per_arg(cut, None)
             revs = _per_arg(reverse, False)
             shifts = _per_arg(shift, 0.0)
+            sampless = _per_arg(samples, None) if is_seq_samples else [None] * n_args
             parts = [
                 Colormap(
                     a,
@@ -1016,8 +1143,12 @@ class Colormap:
                     cut=c_i,
                     reverse=rv_i,
                     shift=sh_i,
+                    samples=sp_i,
+                    listmode=self.listmode,
                 )
-                for a, l_i, r_i, c_i, rv_i, sh_i in zip(args, lefts, rights, cuts, revs, shifts)
+                for a, l_i, r_i, c_i, rv_i, sh_i, sp_i in zip(
+                    args, lefts, rights, cuts, revs, shifts, sampless
+                )
             ]
             merged = parts[0].append(*parts[1:], name=name)
             self.base_name = merged.base_name
@@ -1057,15 +1188,16 @@ class Colormap:
             return
 
         src = args[0]
-        left_f = float(left)
-        right_f = float(right)
+        left_f = float(_scalar_cmap_opt(left, 0.0))
+        right_f = float(_scalar_cmap_opt(right, 1.0))
         if not (0.0 <= left_f < right_f <= 1.0):
             raise ValueError(
                 f"Colormap slice requires 0.0 <= left < right <= 1.0, got left={left_f}, right={right_f}"
             )
-        rev = bool(reverse)
-        cut_f = float(cut) if cut is not None else None
-        shift_f = float(shift) % 360.0
+        rev = bool(_scalar_cmap_opt(reverse, False))
+        cut_raw = _scalar_cmap_opt(cut, None)
+        cut_f = float(cut_raw) if cut_raw is not None else None
+        shift_f = float(_scalar_cmap_opt(shift, 0.0)) % 360.0
 
         if isinstance(src, Colormap):
             self.base_name = src.base_name
@@ -1081,6 +1213,9 @@ class Colormap:
             self.shift = src.shift
             self.cut_val = src.cut_val
             self._alpha = src._alpha
+            self._under = getattr(src, "_under", None)
+            self._over = getattr(src, "_over", None)
+            self._bad = getattr(src, "_bad", None)
             self.cyclic = src.cyclic or bool(cyclic)
             self._cyclic = self.cyclic
         elif isinstance(src, str):
@@ -1095,10 +1230,15 @@ class Colormap:
                 self.right = custom.left + (custom.right - custom.left) * right_f
                 self.reverse = custom.reverse ^ suffix_rev ^ rev
                 self.discrete = disc_n if disc_n is not None else custom.discrete
+                if isinstance(custom, DiscreteColormap) and self.listmode is None:
+                    self.listmode = "discrete"
                 self.gamma = custom.gamma * gamma_f
                 self.shift = custom.shift
                 self.cut_val = custom.cut_val
                 self._alpha = custom._alpha
+                self._under = getattr(custom, "_under", None)
+                self._over = getattr(custom, "_over", None)
+                self._bad = getattr(custom, "_bad", None)
                 self.cyclic = custom.cyclic or bool(cyclic)
                 self._cyclic = self.cyclic
             elif (builtin := _lookup_builtin_stops(raw_base)) is not None:
@@ -1179,6 +1319,8 @@ class Colormap:
                 self.base_name = "custom"
                 self._stops = [parse_color_rgba(c) for c in src]
                 self._is_builtin = False
+                if self.listmode == "discrete" and disc_n is None:
+                    disc_n = len(self._stops)
             self.left = left_f
             self.right = right_f
             self.reverse = rev
@@ -1186,6 +1328,19 @@ class Colormap:
             self.gamma = gamma_f
         else:
             raise TypeError(f"Colormap name must be str, Colormap, or sequence, got {type(src).__name__}")
+
+        if is_seq_samples and isinstance(samples, Sequence):
+            sample_vals = [float(t) for t in samples]
+            if len(sample_vals) == 1 and isinstance(samples[0], (int, np.integer)) and int(samples[0]) > 1:
+                self.discrete = int(samples[0])
+            elif len(sample_vals) > 0:
+                self._stops = [self.sample_rgba(t) for t in sample_vals]
+                self._is_builtin = False
+                self.left = 0.0
+                self.right = 1.0
+                self.reverse = False
+                self.discrete = len(self._stops)
+                self.listmode = "discrete"
 
         if cut_f is not None and cut_f != 0.0:
             cut_cm = self.cut(cut=cut_f, left=self.left, right=self.right)
@@ -1230,7 +1385,56 @@ class Colormap:
 
     def sample_rgba(self, t: float) -> tuple[float, float, float, float]:
         """Sample an `[0, 1]` RGBA tuple at normalized position `t`."""
+        if (
+            self.listmode == "discrete"
+            and self.discrete is not None
+            and self.discrete == len(self._stops)
+            and self.gamma == 1.0
+            and len(self._stops) > 0
+        ):
+            u = 0.0 if not np.isfinite(t) else min(1.0, max(0.0, float(t)))
+            if self.reverse:
+                u = 1.0 - u
+            u = self.left + (self.right - self.left) * u
+            idx = min(len(self._stops) - 1, int(u * len(self._stops)))
+            return self._stops[idx]
         return _interpolate_stops(self._stops, self._map_t(t))
+
+    def set_under(self, color: Any = "k", alpha: float | None = None) -> Colormap:
+        """Set the color for out-of-range low values."""
+        r, g, b, a = parse_color_rgba(color)
+        if alpha is not None:
+            a = _clamp01(float(alpha))
+        self._under = (r, g, b, a)
+        return self
+
+    def set_over(self, color: Any = "k", alpha: float | None = None) -> Colormap:
+        """Set the color for out-of-range high values."""
+        r, g, b, a = parse_color_rgba(color)
+        if alpha is not None:
+            a = _clamp01(float(alpha))
+        self._over = (r, g, b, a)
+        return self
+
+    def set_bad(self, color: Any = (0.0, 0.0, 0.0, 0.0), alpha: float | None = None) -> Colormap:
+        """Set the color for masked/NaN values."""
+        r, g, b, a = parse_color_rgba(color)
+        if alpha is not None:
+            a = _clamp01(float(alpha))
+        self._bad = (r, g, b, a)
+        return self
+
+    def get_under(self) -> tuple[float, float, float, float]:
+        """Return the RGBA tuple used for under-range values."""
+        return self._under if self._under is not None else self.sample_rgba(0.0)
+
+    def get_over(self) -> tuple[float, float, float, float]:
+        """Return the RGBA tuple used for over-range values."""
+        return self._over if self._over is not None else self.sample_rgba(1.0)
+
+    def get_bad(self) -> tuple[float, float, float, float]:
+        """Return the RGBA tuple used for masked/NaN values."""
+        return self._bad if self._bad is not None else (0.0, 0.0, 0.0, 0.0)
 
     def sample(self, t: float) -> str:
         """Sample a `#rrggbb` hex color at normalized position `t` in `[0, 1]`."""
@@ -1322,6 +1526,10 @@ class Colormap:
         )
         if name is not None:
             cm.name = str(name)
+        cm.listmode = getattr(self, "listmode", None)
+        cm._under = self._under
+        cm._over = self._over
+        cm._bad = self._bad
         return cm
 
     def truncate(
@@ -1396,6 +1604,10 @@ class Colormap:
         )
         if name is not None:
             cm.name = str(name)
+        cm.listmode = getattr(self, "listmode", None)
+        cm._under = self._under
+        cm._over = self._over
+        cm._bad = self._bad
         return cm
 
     def shifted(self, shift: float = 180.0, name: str | None = None) -> Colormap:
@@ -1417,6 +1629,10 @@ class Colormap:
         )
         if name is not None:
             cm.name = str(name)
+        cm.listmode = getattr(self, "listmode", None)
+        cm._under = self._under
+        cm._over = self._over
+        cm._bad = self._bad
         return cm
 
     def set_alpha(self, alpha: float | Sequence[float]) -> Colormap:
@@ -1665,6 +1881,10 @@ class ContinuousColormap(Colormap):
         self.shift = 0.0
         self.cut_val = None
         self._alpha = alpha
+        self.listmode = None
+        self._under = None
+        self._over = None
+        self._bad = None
         self.name = f"{self.base_name}_r" if self.reverse else self.base_name
 
     @classmethod
@@ -1747,6 +1967,10 @@ class DiscreteColormap(Colormap):
         self._alpha = alpha
         self.cyclic = False
         self._cyclic = False
+        self.listmode = "discrete"
+        self._under = None
+        self._over = None
+        self._bad = None
         self.name = f"{self.base_name}_r" if self.reverse else self.base_name
         self.monochrome = all(s == stops[0] for s in stops)
 
@@ -1958,6 +2182,10 @@ class PerceptualColormap(Colormap):
         self.cut_val = None
         self._alpha = alpha
         self._cyclic = self.cyclic
+        self.listmode = None
+        self._under = None
+        self._over = None
+        self._bad = None
         self.name = f"{self.base_name}_r" if self.reverse else self.base_name
 
     @classmethod
@@ -2101,11 +2329,11 @@ class Cycle:
         samples: int | Sequence[float] | None = None,
         N: int | Sequence[float] | None = None,
         name: str | None = None,
-        left: float = 0.0,
-        right: float = 1.0,
-        reverse: bool = False,
-        shift: float = 0.0,
-        cut: float | None = None,
+        left: float | Sequence[float] = 0.0,
+        right: float | Sequence[float] = 1.0,
+        reverse: bool | Sequence[bool] = False,
+        shift: float | Sequence[float] = 0.0,
+        cut: float | Sequence[float | None] | None = None,
         **kwargs: Any,
     ) -> None:
         if samples is None and N is not None:
@@ -2134,6 +2362,33 @@ class Cycle:
         derived_name: str | None = None
         sampled_directly = False
 
+        n_args = len(raw_args)
+
+        def _expand_cycle_opt(opt: Any, default: Any) -> list[Any]:
+            if n_args == 0:
+                return []
+            if isinstance(opt, Sequence) and not isinstance(opt, (str, bytes)):
+                if len(opt) == n_args:
+                    return list(opt)
+                raise ValueError(f"Got {n_args} cycle arguments but {len(opt)} values")
+            return [default if opt is None else opt] * n_args
+
+        is_seq_samples = isinstance(samples, Sequence) and not isinstance(samples, (str, bytes))
+        if n_args > 1 and is_seq_samples:
+            if len(samples) != n_args:  # type: ignore[arg-type]
+                raise ValueError(f"Got {n_args} cycle arguments but {len(samples)} samples")  # type: ignore[arg-type]
+            per_samples: list[int | None] = [int(s) if s is not None else None for s in samples]  # type: ignore[union-attr]
+            global_samples: int | Sequence[float] | None = None
+        else:
+            per_samples = [None] * n_args
+            global_samples = samples
+
+        lefts = _expand_cycle_opt(left, 0.0)
+        rights = _expand_cycle_opt(right, 1.0)
+        revs = _expand_cycle_opt(reverse, False)
+        shifts = _expand_cycle_opt(shift, 0.0)
+        cuts = _expand_cycle_opt(cut, None)
+
         if not raw_args:
             if kw_colors is not None:
                 base_colors = list(kw_colors)
@@ -2142,12 +2397,31 @@ class Cycle:
                 base_colors = ["#000000"]
                 derived_name = "black"
         else:
-            for item in raw_args:
+            for item, l_i, r_i, rv_i, sh_i, ct_i, samp_i in zip(
+                raw_args, lefts, rights, revs, shifts, cuts, per_samples
+            ):
+                l_val = float(l_i)
+                r_val = float(r_i)
+                rv_val = bool(rv_i)
+                sh_val = float(sh_i)
+                ct_val = float(ct_i) if ct_i is not None else None
+
                 if isinstance(item, Cycle):
                     derived_name = derived_name or item.name
                     item_colors = list(item.colors)
-                    if reverse:
+                    if rv_val:
                         item_colors = list(reversed(item_colors))
+                    if samp_i is not None:
+                        sn = int(samp_i)
+                        if sn <= len(item_colors):
+                            item_colors = item_colors[:sn]
+                        else:
+                            stops = [parse_color_rgba(c) for c in item_colors]
+                            item_colors = [
+                                rgba_to_hex(_interpolate_stops(stops, i / float(max(1, sn - 1))))
+                                for i in range(sn)
+                            ]
+                        sampled_directly = True
                     base_colors.extend(item_colors)
                     for pk, pv in item._props.items():
                         if pk != "color":
@@ -2155,33 +2429,42 @@ class Cycle:
                 elif isinstance(item, Colormap):
                     cm = Colormap(
                         item,
-                        left=left,
-                        right=right,
-                        reverse=reverse,
-                        shift=shift,
-                        cut=cut,
+                        left=l_val,
+                        right=r_val,
+                        reverse=rv_val,
+                        shift=sh_val,
+                        cut=ct_val,
                     )
                     derived_name = derived_name or cm.name
-                    if isinstance(samples, Sequence) and not isinstance(samples, (str, bytes)):
-                        item_colors = [cm.sample(float(t)) for t in samples]
+                    if samp_i is not None:
+                        item_colors = cm.colors(int(samp_i))
+                        sampled_directly = True
+                    elif isinstance(global_samples, Sequence) and not isinstance(global_samples, (str, bytes)):
+                        item_colors = [cm.sample(float(t)) for t in global_samples]
                         sampled_directly = True
                     elif len(raw_args) == 1:
-                        n = int(samples) if samples is not None else (cm.discrete or 6)
+                        n = int(global_samples) if global_samples is not None else (cm.discrete or 6)
                         item_colors = cm.colors(n)
                         sampled_directly = True
                     else:
-                        n = 16 if samples is not None else (cm.discrete or 6)
+                        n = 16 if global_samples is not None else (cm.discrete or 6)
                         item_colors = cm.colors(n)
                     base_colors.extend(item_colors)
                 elif isinstance(item, str):
                     raw_name = item.strip()
                     custom_cyc = _lookup_custom_cycle(raw_name)
-                    key = raw_name.lower()
                     if custom_cyc is not None:
                         derived_name = derived_name or custom_cyc.name
                         item_colors = list(custom_cyc.colors)
-                        if reverse:
+                        if rv_val:
                             item_colors = list(reversed(item_colors))
+                        if samp_i is not None:
+                            sn = int(samp_i)
+                            item_colors = item_colors[:sn] if sn <= len(item_colors) else [
+                                rgba_to_hex(_interpolate_stops([parse_color_rgba(c) for c in item_colors], i / float(max(1, sn - 1))))
+                                for i in range(sn)
+                            ]
+                            sampled_directly = True
                         base_colors.extend(item_colors)
                         for pk, pv in custom_cyc._props.items():
                             if pk != "color":
@@ -2190,32 +2473,42 @@ class Cycle:
                         canon, hexes = resolved_cyc
                         derived_name = derived_name or canon
                         item_colors = list(hexes)
-                        if left != 0.0 or right != 1.0:
-                            lo = int(math.floor(float(left) * len(item_colors)))
-                            hi = max(lo + 1, int(math.ceil(float(right) * len(item_colors))))
+                        if l_val != 0.0 or r_val != 1.0:
+                            lo = int(math.floor(l_val * len(item_colors)))
+                            hi = max(lo + 1, int(math.ceil(r_val * len(item_colors))))
                             item_colors = item_colors[lo:hi]
-                        if reverse:
+                        if rv_val:
                             item_colors = list(reversed(item_colors))
+                        if samp_i is not None:
+                            sn = int(samp_i)
+                            item_colors = item_colors[:sn] if sn <= len(item_colors) else [
+                                rgba_to_hex(_interpolate_stops([parse_color_rgba(c) for c in item_colors], i / float(max(1, sn - 1))))
+                                for i in range(sn)
+                            ]
+                            sampled_directly = True
                         base_colors.extend(item_colors)
                     else:
                         cm = Colormap(
                             item,
-                            left=left,
-                            right=right,
-                            reverse=reverse,
-                            shift=shift,
-                            cut=cut,
+                            left=l_val,
+                            right=r_val,
+                            reverse=rv_val,
+                            shift=sh_val,
+                            cut=ct_val,
                         )
                         derived_name = derived_name or cm.name
-                        if isinstance(samples, Sequence) and not isinstance(samples, (str, bytes)):
-                            item_colors = [cm.sample(float(t)) for t in samples]
+                        if samp_i is not None:
+                            item_colors = cm.colors(int(samp_i))
+                            sampled_directly = True
+                        elif isinstance(global_samples, Sequence) and not isinstance(global_samples, (str, bytes)):
+                            item_colors = [cm.sample(float(t)) for t in global_samples]
                             sampled_directly = True
                         elif len(raw_args) == 1:
-                            n = int(samples) if samples is not None else (cm.discrete or 6)
+                            n = int(global_samples) if global_samples is not None else (cm.discrete or 6)
                             item_colors = cm.colors(n)
                             sampled_directly = True
                         else:
-                            n = 16 if samples is not None else (cm.discrete or 6)
+                            n = 16 if global_samples is not None else (cm.discrete or 6)
                             item_colors = cm.colors(n)
                         base_colors.extend(item_colors)
                 elif isinstance(item, Sequence):
@@ -2223,8 +2516,15 @@ class Cycle:
                         raise ValueError("Cycle colors sequence must not be empty")
                     derived_name = derived_name or "custom"
                     item_colors = [rgba_to_hex(parse_color_rgba(c)) for c in item]
-                    if reverse:
+                    if rv_val:
                         item_colors = list(reversed(item_colors))
+                    if samp_i is not None:
+                        sn = int(samp_i)
+                        item_colors = item_colors[:sn] if sn <= len(item_colors) else [
+                            rgba_to_hex(_interpolate_stops([parse_color_rgba(c) for c in item_colors], i / float(max(1, sn - 1))))
+                            for i in range(sn)
+                        ]
+                        sampled_directly = True
                     base_colors.extend(item_colors)
                 else:
                     raise TypeError(
@@ -2237,8 +2537,8 @@ class Cycle:
         for pk, pv in extra_props.items():
             merged_props[pk] = pv
 
-        if samples is not None and not sampled_directly and not isinstance(samples, Sequence):
-            n = int(samples)
+        if global_samples is not None and not sampled_directly and not isinstance(global_samples, Sequence):
+            n = int(global_samples)
             if len(raw_args) <= 1:
                 if n <= len(base_colors):
                     base_colors = base_colors[:n]

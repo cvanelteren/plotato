@@ -30,6 +30,7 @@ from .rc import rc
 from .units import units
 
 _INTERACTIVE: bool = False
+_CURRENT_FIGURE: Figure | None = None
 
 _VALID_EXTEND = frozenset({"neither", "min", "max", "both"})
 
@@ -100,6 +101,12 @@ def _coerce_label_list(value: Any) -> list[str] | None:
     return [str(v) for v in value]
 
 
+def _opt_bool(val: Any) -> bool | None:
+    if val is None:
+        return None
+    return bool(val)
+
+
 def _coerce_color_arg(color: Any) -> str | None:
     if color is None:
         return None
@@ -128,9 +135,11 @@ def _parse_share_arg(val: Any) -> tuple[Any, int | None]:
             "0": ("none", 0),
             "labels": ("none", 1),
             "label": ("none", 1),
+            "labs": ("none", 1),
             "1": ("none", 1),
             "limits": ("auto", 2),
             "limit": ("auto", 2),
+            "lims": ("auto", 2),
             "2": ("auto", 2),
             "auto": ("auto", 3),
             "true": ("auto", 3),
@@ -499,6 +508,13 @@ class AxesGrid:
     def __len__(self) -> int:
         return len(self._axes)
 
+    def __eq__(self, other: object) -> bool:
+        if isinstance(other, AxesGrid):
+            return self._axes == other._axes
+        if isinstance(other, list):
+            return self._axes == other
+        return NotImplemented
+
     def __iter__(self) -> Iterator[Axes]:
         return iter(self._axes)
 
@@ -537,24 +553,14 @@ class AxesGrid:
             return AxesGrid(sub, len(rows), len(cols), figure=self._figure)
 
         if isinstance(key, (int, np.integer)) and not isinstance(key, bool):
-            if self._is_mosaic or self._nrows == 1 or self._ncols == 1:
-                idx = _norm_index(int(key), len(self._axes))
-                return self._axes[idx]
-            r = _norm_index(int(key), self._nrows)
-            return AxesGrid(self._grid[r], 1, self._ncols, figure=self._figure)
+            idx = _norm_index(int(key), len(self._axes))
+            return self._axes[idx]
 
         if isinstance(key, slice):
-            if self._is_mosaic:
-                sub = self._axes[key]
-                return AxesGrid(sub, 1, len(sub), figure=self._figure)
-            if self._nrows == 1 or self._ncols == 1:
-                sub = self._axes[key]
-                if self._nrows == 1:
-                    return AxesGrid(sub, 1, len(sub), figure=self._figure)
+            sub = self._axes[key]
+            if not self._is_mosaic and self._ncols == 1 and self._nrows > 1:
                 return AxesGrid(sub, len(sub), 1, figure=self._figure)
-            rows = list(range(*key.indices(self._nrows)))
-            sub = [self._grid[r][c] for r in rows for c in range(self._ncols)]
-            return AxesGrid(sub, len(rows), self._ncols, figure=self._figure)
+            return AxesGrid(sub, 1, len(sub), figure=self._figure)
 
         if isinstance(key, (Sequence, np.ndarray)) and not isinstance(key, (str, bytes, tuple)):
             idxs = _slice_indices(key, len(self._axes))
@@ -609,13 +615,34 @@ class AxesGrid:
         kw = dict(kwargs)
         fig_keys = (
             "suptitle",
+            "figtitle",
+            "suptitlesize",
+            "suptitleweight",
+            "suptitlepad",
+            "suptitlecolor",
             "abc",
             "abcloc",
             "abc_loc",
+            "abcborder",
+            "abcbbox",
+            "abcsize",
+            "abcweight",
+            "abccolor",
+            "abcpad",
             "leftlabels",
             "rightlabels",
             "toplabels",
             "bottomlabels",
+            "collabels",
+            "rowlabels",
+            "toplabelweight",
+            "leftlabelweight",
+            "rightlabelweight",
+            "bottomlabelweight",
+            "toplabelsize",
+            "leftlabelsize",
+            "rightlabelsize",
+            "bottomlabelsize",
             "wspace",
             "hspace",
             "space",
@@ -623,6 +650,10 @@ class AxesGrid:
             "right",
             "top",
             "bottom",
+            "outerpad",
+            "innerpad",
+            "panelpad",
+            "includepanels",
             "align_row_titles",
             "theme",
             "dpi",
@@ -733,9 +764,36 @@ class AxesGrid:
 
     inset_axes = inset
 
-    def share_labels(self) -> AxesGrid:
+    def share_labels(self, *args: Any, axis: str = "both", **kwargs: Any) -> AxesGrid:
         """No-op compatibility helper (MegaPlot's layout engine shares labels automatically)."""
+        if str(axis).strip().lower() not in ("x", "y", "both"):
+            raise ValueError(f"axis must be 'x', 'y', or 'both', got {axis!r}")
         return self
+
+
+class _FigureRenderer:
+    """Lightweight renderer proxy for Matplotlib/UltraPlot compatibility."""
+
+    def __init__(self, figure: Figure) -> None:
+        self.figure = figure
+
+
+class _FigureCanvas:
+    """Lightweight canvas proxy (`fig.canvas`) for Matplotlib/UltraPlot compatibility."""
+
+    def __init__(self, figure: Figure) -> None:
+        self.figure = figure
+        self._renderer = _FigureRenderer(figure)
+
+    def draw(self) -> None:
+        self.figure._flush_guide_queue()
+        self.figure._handle.layout_json()
+
+    def draw_idle(self) -> None:
+        self.draw()
+
+    def get_renderer(self) -> _FigureRenderer:
+        return self._renderer
 
 
 class Figure:
@@ -750,6 +808,7 @@ class Figure:
         backend: str | None = None,
         cells: Sequence[tuple[int, int, int, int]] | None = None,
     ) -> None:
+        global _CURRENT_FIGURE
         self._handle = handle
         self._nrows = int(nrows)
         self._ncols = int(ncols)
@@ -769,7 +828,12 @@ class Figure:
         self._external_slots: dict[int, Any] = {}
         self._guide_queue: dict[tuple[str, tuple[Any, ...], str], dict[str, Any]] = {}
         self._layout_options: dict[str, Any] = {}
+        self._figure_defaults: dict[str, Any] = {}
+        self._is_fresh_figure: bool = False
+        self._refnum: int = 1
         self._last_legend_entries: list[dict[str, Any]] | None = None
+        self._canvas = _FigureCanvas(self)
+        _CURRENT_FIGURE = self
 
     def __repr__(self) -> str:
         return f"Figure(grid=({self._nrows}, {self._ncols}), axes={len(self._axes)})"
@@ -777,6 +841,28 @@ class Figure:
     @property
     def axes(self) -> list[Axes]:
         return list(self._axes)
+
+    @property
+    def subplotgrid(self) -> AxesGrid:
+        """Return the figure's `AxesGrid` (`SubplotGrid`)."""
+        if self._grid is not None:
+            return self._grid
+        return AxesGrid(self._axes, 1, len(self._axes), figure=self)
+
+    @property
+    def canvas(self) -> _FigureCanvas:
+        """Return the lightweight canvas proxy for Matplotlib/UltraPlot compatibility."""
+        return self._canvas
+
+    def auto_layout(self) -> Figure:
+        """Flush queued guides and solve figure layout."""
+        self._flush_guide_queue()
+        self._handle.layout_json()
+        return self
+
+    def subplots_adjust(self, *args: Any, **kwargs: Any) -> Figure:
+        """No-op compatibility method (MegaPlot's layout solver handles spacing automatically)."""
+        return self
 
     @property
     def handle(self) -> FigureHandle:
@@ -929,25 +1015,50 @@ class Figure:
             args = (1,)
         return self.add_subplot(*args, **kwargs)
 
-    def subplots(self, *args: Any, **kwargs: Any) -> list[Axes] | Axes | AxesGrid:
-        """Return `self.axes` if already populated with no grid args, or create subplots on this figure."""
+    def subplots(self, *args: Any, **kwargs: Any) -> AxesGrid:
+        """Return `self.subplotgrid` if already populated with no grid args, or create subplots on this figure."""
         has_grid_args = bool(args) or any(
-            k in kwargs for k in ("nrows", "ncols", "mosaic")
+            k in kwargs
+            for k in (
+                "nrows",
+                "ncols",
+                "mosaic",
+                "array",
+                "wratios",
+                "hratios",
+                "width_ratios",
+                "height_ratios",
+                "proj",
+                "projection",
+            )
         )
-        if not has_grid_args and not kwargs and self._axes:
-            return self.axes
         if not has_grid_args and self._axes:
-            return self.axes
+            self._is_fresh_figure = False
+            if kwargs:
+                self.format(**kwargs)
+            return self.subplotgrid
 
-        sp_kw = dict(kwargs)
+        sp_kw: dict[str, Any] = dict(self._figure_defaults)
+        sp_kw.update(kwargs)
         spec_doc = json.loads(self._handle.to_json())
         if "dpi" not in sp_kw and "dpi" in spec_doc:
             sp_kw["dpi"] = spec_doc["dpi"]
         if "backend" not in sp_kw and self._backend is not None:
             sp_kw["backend"] = self._backend
-        if "size_in" not in sp_kw and "figsize" not in sp_kw and spec_doc.get("size_in"):
+        if (
+            "size_in" not in sp_kw
+            and "figsize" not in sp_kw
+            and "figwidth" not in sp_kw
+            and "figheight" not in sp_kw
+            and "refwidth" not in sp_kw
+            and "refheight" not in sp_kw
+            and "axwidth" not in sp_kw
+            and "axheight" not in sp_kw
+            and "journal" not in sp_kw
+            and spec_doc.get("size_in")
+        ):
             sp_kw["size_in"] = tuple(spec_doc["size_in"])
-        if "suptitle" not in sp_kw and spec_doc.get("suptitle"):
+        if "suptitle" not in sp_kw and "figtitle" not in sp_kw and spec_doc.get("suptitle"):
             sp_kw["suptitle"] = spec_doc["suptitle"]
 
         new_fig, _ = subplots(*args, **sp_kw)
@@ -957,18 +1068,17 @@ class Figure:
         self._axes = new_fig._axes
         self._grid = new_fig._grid
         self._layout_options = dict(new_fig._layout_options)
+        self._refnum = new_fig._refnum
+        self._is_fresh_figure = False
         self._guide_queue.clear()
         for a in self._axes:
             a._figure = self
         if self._grid is not None:
             self._grid._figure = self
 
-        if not has_grid_args:
-            return self.axes
-        if len(self._axes) == 1:
-            return self._axes[0]
-        assert self._grid is not None
-        return self._grid
+        return self.subplotgrid
+
+    add_subplots = subplots
 
     def show(
         self,
@@ -1048,9 +1158,20 @@ class Figure:
         *,
         axs: Any = None,
         suptitle: str | None = None,
-        abc: bool | str | None = None,
+        figtitle: str | None = None,
+        suptitlesize: Any = None,
+        suptitleweight: Any = None,
+        suptitlepad: Any = None,
+        suptitlecolor: Any = None,
+        abc: bool | int | str | None = None,
         abcloc: str | None = None,
         abc_loc: str | None = None,
+        abcborder: Any = None,
+        abcbbox: Any = None,
+        abcsize: Any = None,
+        abcweight: Any = None,
+        abccolor: Any = None,
+        abcpad: Any = None,
         align_row_titles: bool | None = None,
         theme: str | None = None,
         dpi: float | None = None,
@@ -1060,6 +1181,16 @@ class Figure:
         rightlabels: Any = None,
         toplabels: Any = None,
         bottomlabels: Any = None,
+        collabels: Any = None,
+        rowlabels: Any = None,
+        toplabelweight: Any = None,
+        leftlabelweight: Any = None,
+        rightlabelweight: Any = None,
+        bottomlabelweight: Any = None,
+        toplabelsize: Any = None,
+        leftlabelsize: Any = None,
+        rightlabelsize: Any = None,
+        bottomlabelsize: Any = None,
         wspace: Any = None,
         hspace: Any = None,
         space: Any = None,
@@ -1067,16 +1198,21 @@ class Figure:
         right: Any = None,
         top: Any = None,
         bottom: Any = None,
+        outerpad: Any = None,
+        innerpad: Any = None,
+        panelpad: Any = None,
+        includepanels: Any = None,
         **axes_kwargs: Any,
     ) -> Figure:
         """Configure figure-level settings and broadcast any axes-level kwargs to all or targeted subplots."""
-        if suptitle is not None:
-            self._handle.set_suptitle(suptitle)
+        eff_suptitle = suptitle if suptitle is not None else figtitle
+        if eff_suptitle is not None:
+            self._handle.set_suptitle(str(eff_suptitle))
         eff_abcloc = abcloc if abcloc is not None else abc_loc
         if abc is not None:
-            if abc is False:
+            if abc is False or (isinstance(abc, (int, np.integer)) and int(abc) == 0):
                 self._handle.set_abc(None, None)
-            elif abc is True:
+            elif abc is True or (isinstance(abc, (int, np.integer)) and int(abc) == 1):
                 self._handle.set_abc(
                     "a",
                     str(eff_abcloc)
@@ -1108,23 +1244,37 @@ class Figure:
             assert w_in is not None and h_in is not None
             self._handle.set_size_in(w_in, h_in)
 
-        if any(v is not None for v in (leftlabels, rightlabels, toplabels, bottomlabels)):
+        eff_leftlabels = leftlabels if leftlabels is not None else rowlabels
+        eff_toplabels = toplabels if toplabels is not None else collabels
+        if any(v is not None for v in (eff_leftlabels, rightlabels, eff_toplabels, bottomlabels)):
             self._handle.set_grid_super_labels(
-                left=_coerce_label_list(leftlabels),
+                left=_coerce_label_list(eff_leftlabels),
                 right=_coerce_label_list(rightlabels),
-                top=_coerce_label_list(toplabels),
+                top=_coerce_label_list(eff_toplabels),
                 bottom=_coerce_label_list(bottomlabels),
             )
 
-        eff_wspace = wspace if wspace is not None else space
-        eff_hspace = hspace if hspace is not None else space
+        if includepanels is not None:
+            self._layout_options["includepanels"] = bool(includepanels)
+        if outerpad is not None:
+            self._layout_options["outerpad"] = outerpad
+        if innerpad is not None:
+            self._layout_options["innerpad"] = innerpad
+        if panelpad is not None:
+            self._layout_options["panelpad"] = panelpad
+
+        eff_wspace = wspace if wspace is not None else (space if space is not None else innerpad)
+        eff_hspace = hspace if hspace is not None else (space if space is not None else innerpad)
         ws_pt = _coerce_spacing_pt(eff_wspace)
         hs_pt = _coerce_spacing_pt(eff_hspace)
-        l_pt = _coerce_spacing_pt(left)
-        r_pt = _coerce_spacing_pt(right)
-        t_pt = _coerce_spacing_pt(top)
-        b_pt = _coerce_spacing_pt(bottom)
-        if any(v is not None for v in (ws_pt, hs_pt, l_pt, r_pt, t_pt, b_pt)):
+        op_pt = _coerce_spacing_pt(outerpad)
+        ip_pt = _coerce_spacing_pt(innerpad)
+        pp_pt = _coerce_spacing_pt(panelpad)
+        l_pt = _coerce_spacing_pt(left) if left is not None else op_pt
+        r_pt = _coerce_spacing_pt(right) if right is not None else op_pt
+        t_pt = _coerce_spacing_pt(top) if top is not None else op_pt
+        b_pt = _coerce_spacing_pt(bottom) if bottom is not None else op_pt
+        if any(v is not None for v in (ws_pt, hs_pt, l_pt, r_pt, t_pt, b_pt, op_pt, ip_pt, pp_pt)):
             self._handle.set_grid_spacing(
                 wspace_pt=ws_pt,
                 hspace_pt=hs_pt,
@@ -1132,6 +1282,9 @@ class Figure:
                 right_pad_pt=r_pt,
                 top_pad_pt=t_pt,
                 bottom_pad_pt=b_pt,
+                outer_pad_pt=op_pt,
+                inner_pad_pt=ip_pt,
+                panel_pad_pt=pp_pt,
             )
 
         if axes_kwargs:
@@ -1888,43 +2041,80 @@ class Figure:
         return self
 
     def add_subplot(self, *args: Any, **kwargs: Any) -> Axes:
-        """Retrieve or create a subplot `Axes` using Matplotlib-style `(nrows, ncols, index)` or 3-digit shorthand."""
-        if not args:
-            nrows, ncols, index = 1, 1, 1
-        elif len(args) == 1:
-            pos = int(args[0])
-            if 100 <= pos <= 999:
-                nrows = pos // 100
-                ncols = (pos // 10) % 10
-                index = pos % 10
-            else:
-                nrows, ncols, index = self._nrows, self._ncols, pos
-        elif len(args) == 3:
-            nrows, ncols, index = int(args[0]), int(args[1]), int(args[2])
-        else:
-            raise TypeError(f"add_subplot() expected 0, 1, or 3 positional args, got {len(args)}")
-
-        if nrows < 1 or ncols < 1 or not (1 <= index <= nrows * ncols):
-            raise ValueError(f"Invalid subplot specification ({nrows}, {ncols}, {index})")
+        """Retrieve or create a subplot `Axes` using `SubplotSpec`, `(nrows, ncols, index)`, or 3-digit shorthand."""
+        from .gridspec import SubplotSpec
 
         proj = kwargs.pop("projection", kwargs.pop("proj", None))
         proj_kw = kwargs.pop("proj_kw", None)
+        map_projection = kwargs.pop("map_projection", None)
+        kwargs.pop("basemap", None)
+        extent = kwargs.pop("extent", None)
+        if map_projection is not None and (
+            proj is None or (isinstance(proj, str) and proj.strip().lower() == "geo")
+        ):
+            proj = map_projection
 
-        if not self._axes:
-            self.subplots(nrows, ncols)
-            ax = self._axes[index - 1]
-        elif nrows == self._nrows and ncols == self._ncols and index <= len(self._axes):
-            ax = self._axes[index - 1]
-        elif index == 1 and nrows == 1 and ncols == 1:
-            ax = self._axes[0]
+        fig_only_keys = ("abc", "abcloc", "abc_loc", "suptitle", "figtitle")
+        fig_fmt_kw = {k: kwargs.pop(k) for k in fig_only_keys if k in kwargs}
+
+        if len(args) == 1 and isinstance(args[0], SubplotSpec):
+            ss = args[0]
+            gs = ss.get_gridspec()
+            r0, _r1, c0, _c1 = ss.to_grid_span()
+            if not self._axes or self._is_fresh_figure:
+                self.subplots(gs)
+            if self._grid is not None and 0 <= r0 < self._nrows and 0 <= c0 < self._ncols:
+                ax = self._grid[r0, c0]
+            else:
+                ax = self._axes[0]
         else:
-            r = (index - 1) // ncols
-            c = (index - 1) % ncols
-            bounds = [c / ncols, (nrows - 1 - r) / nrows, 1.0 / ncols, 1.0 / nrows]
-            ax = self._axes[0].inset_axes(bounds, indicate_zoom=False)
+            if not args:
+                nrows, ncols, index = 1, 1, 1
+            elif len(args) == 1:
+                pos = int(args[0])
+                if 100 <= pos <= 999:
+                    nrows = pos // 100
+                    ncols = (pos // 10) % 10
+                    index = pos % 10
+                else:
+                    nrows, ncols, index = self._nrows, self._ncols, pos
+            elif len(args) == 3:
+                nrows, ncols, index = int(args[0]), int(args[1]), int(args[2])
+            else:
+                raise TypeError(
+                    f"add_subplot() expected 0, 1, or 3 positional args, got {len(args)}"
+                )
+
+            if nrows < 1 or ncols < 1 or not (1 <= index <= nrows * ncols):
+                raise ValueError(f"Invalid subplot specification ({nrows}, {ncols}, {index})")
+
+            if (not self._axes) or (
+                self._is_fresh_figure and (nrows, ncols) != (self._nrows, self._ncols)
+            ):
+                self.subplots(nrows, ncols)
+                ax = self._axes[index - 1]
+            elif nrows == self._nrows and ncols == self._ncols and index <= len(self._axes):
+                self._is_fresh_figure = False
+                ax = self._axes[index - 1]
+            elif index == 1 and nrows == 1 and ncols == 1:
+                self._is_fresh_figure = False
+                ax = self._axes[0]
+            else:
+                r = (index - 1) // ncols
+                c = (index - 1) % ncols
+                bounds = [c / ncols, (nrows - 1 - r) / nrows, 1.0 / ncols, 1.0 / nrows]
+                ax = self._axes[0].inset_axes(bounds, indicate_zoom=False)
 
         if proj is not None:
             _apply_axes_projection(ax, self._handle, proj, proj_kw, None, None, None, None, None)
+        if fig_fmt_kw:
+            self.format(**fig_fmt_kw)
+        if extent is not None and not isinstance(extent, str):
+            try:
+                if len(extent) == 4:
+                    ax.format(lonlim=(extent[0], extent[1]), latlim=(extent[2], extent[3]))
+            except Exception:
+                pass
         if kwargs:
             ax.format(**kwargs)
         return ax
@@ -2283,6 +2473,9 @@ class Figure:
 
 
 _GEO_PROJECTION_ALIASES: dict[str, str] = {
+    "geo": "platecarree",
+    "eqc": "platecarree",
+    "longlat": "platecarree",
     "pcarree": "platecarree",
     "cyl": "platecarree",
     "platecarree": "platecarree",
@@ -2531,17 +2724,91 @@ def _extract_astropy_wcs_params(obj: Any) -> dict[str, Any] | None:
     }
 
 
+def _extract_cartopy_crs_params(obj: Any) -> tuple[str, dict[str, Any]] | None:
+    """Detect a `cartopy.crs.Projection` / `CRS` instance and extract `(proj_name, proj_kw)`."""
+    if obj is None or isinstance(obj, (str, Proj, dict)):
+        return None
+    mod = getattr(type(obj), "__module__", "") or ""
+    p4 = getattr(obj, "proj4_params", None)
+    if not (mod.startswith("cartopy.crs") or isinstance(p4, dict)):
+        return None
+    cls_key = type(obj).__name__.strip().lower()
+    proj_name = _GEO_PROJECTION_ALIASES.get(cls_key)
+    if proj_name is None and isinstance(p4, dict):
+        p4_proj = str(p4.get("proj", "")).strip().lower()
+        proj_name = _GEO_PROJECTION_ALIASES.get(p4_proj)
+    if proj_name is None:
+        proj_name = "platecarree"
+    kw: dict[str, Any] = {}
+    if isinstance(p4, dict):
+        if p4.get("lon_0") is not None:
+            kw["center_lon"] = float(p4["lon_0"])
+        if p4.get("lat_0") is not None:
+            kw["center_lat"] = float(p4["lat_0"])
+        if p4.get("lat_1") is not None and p4.get("lat_2") is not None:
+            kw["std_parallels"] = (float(p4["lat_1"]), float(p4["lat_2"]))
+        if p4.get("lat_ts") is not None:
+            kw["std_parallel"] = float(p4["lat_ts"])
+        if p4.get("h") is not None:
+            kw["satellite_height"] = float(p4["h"])
+        if p4.get("zone") is not None:
+            kw["zone"] = int(p4["zone"])
+        if "south" in p4:
+            kw["southern"] = True
+        if p4.get("o_lon_p") is not None:
+            kw["pole_lon"] = float(p4["o_lon_p"])
+        if p4.get("o_lat_p") is not None:
+            kw["pole_lat"] = float(p4["o_lat_p"])
+    return proj_name, kw
+
+
 def _parse_mosaic_array(
     arr: Any,
 ) -> tuple[int, int, list[tuple[int, int, int, int]], list[int]]:
-    """Convert a 2D integer mosaic array into `(nrows, ncols, cells, sorted_ids)`.
+    """Convert a 1D/2D integer or string mosaic array into `(nrows, ncols, cells, sorted_ids)`.
 
-    Zero denotes an empty cell; positive integers denote spanning subplots in ascending order.
+    Zero (or `""` / `"."` / `None` in string mosaics) denotes an empty cell;
+    positive integers (or non-empty string labels) denote spanning subplots.
     """
     np_arr = np.asarray(arr)
+    if np_arr.ndim == 1:
+        if np_arr.shape[0] == 0:
+            raise ValueError("mosaic array must be a non-empty 1D or 2D grid")
+        np_arr = np_arr.reshape(1, -1)
     if np_arr.ndim != 2 or np_arr.shape[0] == 0 or np_arr.shape[1] == 0:
         raise ValueError("mosaic array must be a non-empty 2D integer grid")
-    if not np.issubdtype(np_arr.dtype, np.integer):
+
+    if np_arr.dtype.kind in ("U", "S", "O"):
+        label_to_id: dict[Any, int] = {}
+        next_id = 1
+        int_grid = np.zeros(np_arr.shape, dtype=np.int64)
+        for r in range(np_arr.shape[0]):
+            for c in range(np_arr.shape[1]):
+                val = np_arr[r, c]
+                if isinstance(val, bytes):
+                    val = val.decode("utf-8")
+                if val is None:
+                    int_grid[r, c] = 0
+                elif isinstance(val, str):
+                    s = val.strip()
+                    if s in ("", "."):
+                        int_grid[r, c] = 0
+                    else:
+                        if s not in label_to_id:
+                            label_to_id[s] = next_id
+                            next_id += 1
+                        int_grid[r, c] = label_to_id[s]
+                elif isinstance(val, (int, np.integer)) and not isinstance(val, bool):
+                    iv = int(val)
+                    if iv < 0:
+                        raise ValueError("mosaic array entries must be >= 0 (0 = empty cell)")
+                    int_grid[r, c] = iv
+                else:
+                    raise TypeError(
+                        f"mosaic array must contain integers or strings, got {type(val).__name__}"
+                    )
+        np_arr = int_grid
+    elif not np.issubdtype(np_arr.dtype, np.integer):
         raise TypeError(f"mosaic array must contain integers, got dtype {np_arr.dtype}")
 
     nrows, ncols = int(np_arr.shape[0]), int(np_arr.shape[1])
@@ -2706,6 +2973,24 @@ def _apply_axes_projection(
         return
     kw = dict(proj_kw) if proj_kw is not None else {}
 
+    # Cartopy CRS instance -> native MegaPlot geo projection!
+    crs_params = _extract_cartopy_crs_params(proj)
+    if crs_params is not None:
+        crs_name, crs_kw = crs_params
+        merged_kw = {**crs_kw, **kw}
+        _apply_axes_projection(
+            ax,
+            handle,
+            crs_name,
+            merged_kw,
+            elev,
+            azim,
+            distance,
+            fov,
+            orthographic,
+        )
+        return
+
     # Duck-typed Astropy WCS object -> native pure-Rust FITS WCS projection (including SIP)!
     wcs_params = _extract_astropy_wcs_params(proj)
     if wcs_params is not None:
@@ -2824,7 +3109,13 @@ def _apply_axes_projection(
             **taylor_extra,
         )
         return
-    if p in ("2d", "cartesian", "cartesian2d"):
+    if p in ("2d", "cart", "cartesian", "cartesian2d", "rectilinear"):
+        return
+    if p == "geo" and kw.get("map_projection") is not None:
+        mp_proj = kw.pop("map_projection")
+        _apply_axes_projection(
+            ax, handle, mp_proj, kw, elev, azim, distance, fov, orthographic
+        )
         return
     if p in ("3d", "threed", "three"):
         ax._is_3d = True
@@ -2834,7 +3125,7 @@ def _apply_axes_projection(
             azim=kw.get("azim", azim),
             distance=kw.get("distance", distance),
             fov=kw.get("fov", fov),
-            orthographic=kw.get("orthographic", orthographic),
+            orthographic=_opt_bool(kw.get("orthographic", orthographic)),
         )
         return
     if p == "polar":
@@ -2878,18 +3169,20 @@ def _apply_axes_projection(
             elev=kw.get("elev", elev),
             azim=kw.get("azim", azim),
             distance=kw.get("distance", distance),
-            show_coastlines=kw.get("show_coastlines", kw.get("coastlines")),
-            show_graticules=kw.get("show_graticules", kw.get("graticules")),
+            show_coastlines=_opt_bool(kw.get("show_coastlines", kw.get("coastlines"))),
+            show_graticules=_opt_bool(kw.get("show_graticules", kw.get("graticules"))),
             ocean_color=_coerce_color_arg(kw.get("ocean_color", kw.get("ocean"))),
             land_color=_coerce_color_arg(kw.get("land_color", kw.get("land"))),
-            show_borders=kw.get("show_borders", kw.get("borders")),
-            show_rivers=kw.get("show_rivers", kw.get("rivers")),
+            show_borders=_opt_bool(kw.get("show_borders", kw.get("borders"))),
+            show_rivers=_opt_bool(kw.get("show_rivers", kw.get("rivers"))),
         )
         return
     if p in _GEO_PROJECTION_ALIASES:
         geo_extra: dict[str, Any] = {}
         if kw.get("std_parallels") is not None:
             geo_extra["std_parallels"] = _coerce_f64_pair(kw["std_parallels"], "std_parallels")
+        elif kw.get("standard_parallels") is not None:
+            geo_extra["std_parallels"] = _coerce_f64_pair(kw["standard_parallels"], "standard_parallels")
         elif kw.get("lat_1") is not None and kw.get("lat_2") is not None:
             geo_extra["std_parallels"] = (float(kw["lat_1"]), float(kw["lat_2"]))
         if kw.get("satellite_height") is not None:
@@ -2957,17 +3250,19 @@ def _apply_axes_projection(
         if kw.get("std_parallel") is not None:
             geo_extra["std_parallel"] = float(kw["std_parallel"])
 
+        center_lon_val = kw.get("center_lon", kw.get("lon_0", kw.get("central_longitude")))
+        center_lat_val = kw.get("center_lat", kw.get("lat_0", kw.get("central_latitude")))
         handle.set_axes_projection_geo(
             ax._id,
             projection=_GEO_PROJECTION_ALIASES[p],
-            center_lon=kw.get("center_lon", kw.get("lon_0")),
-            center_lat=kw.get("center_lat", kw.get("lat_0")),
-            show_coastlines=kw.get("show_coastlines", kw.get("coastlines")),
-            show_graticules=kw.get("show_graticules", kw.get("graticules")),
+            center_lon=float(center_lon_val) if center_lon_val is not None else None,
+            center_lat=float(center_lat_val) if center_lat_val is not None else None,
+            show_coastlines=_opt_bool(kw.get("show_coastlines", kw.get("coastlines"))),
+            show_graticules=_opt_bool(kw.get("show_graticules", kw.get("graticules"))),
             ocean_color=_coerce_color_arg(kw.get("ocean_color", kw.get("ocean"))),
             land_color=_coerce_color_arg(kw.get("land_color", kw.get("land"))),
-            show_borders=kw.get("show_borders", kw.get("borders")),
-            show_rivers=kw.get("show_rivers", kw.get("rivers")),
+            show_borders=_opt_bool(kw.get("show_borders", kw.get("borders"))),
+            show_rivers=_opt_bool(kw.get("show_rivers", kw.get("rivers"))),
             **geo_extra,
         )
         return
@@ -2980,15 +3275,21 @@ def subplots(
     nrows: Any = 1,
     ncols: int = 1,
     *,
+    array: Any = None,
     width_ratios: Sequence[float] | None = None,
+    wratios: Sequence[float] | None = None,
     height_ratios: Sequence[float] | None = None,
+    hratios: Sequence[float] | None = None,
     refwidth: float | str | None = None,
     ref_width_in: float | str | None = None,
+    axwidth: float | str | None = None,
     refheight: float | str | None = None,
+    axheight: float | str | None = None,
     refaspect: float | None = None,
     ref_aspect: float | None = None,
     aspect: float | None = None,
     refnum: int | None = None,
+    ref: int | None = None,
     journal: str | None = None,
     figwidth: float | str | None = None,
     figheight: float | str | None = None,
@@ -3003,16 +3304,24 @@ def subplots(
     rightlabels: Any = None,
     toplabels: Any = None,
     bottomlabels: Any = None,
+    collabels: Any = None,
+    rowlabels: Any = None,
     share: bool | int | str | None = None,
     sharex: bool | int | str | None = None,
     sharey: bool | int | str | None = None,
     share_x: bool | int | str | None = None,
     share_y: bool | int | str | None = None,
-    span: bool | None = None,
-    spanx: bool = True,
-    spany: bool = True,
-    span_x: bool | None = None,
-    span_y: bool | None = None,
+    sharexlimits: Any = None,
+    sharexlabels: Any = None,
+    sharexticklabels: Any = None,
+    shareylimits: Any = None,
+    shareylabels: Any = None,
+    shareyticklabels: Any = None,
+    span: bool | int | None = None,
+    spanx: bool | int = True,
+    spany: bool | int = True,
+    span_x: bool | int | None = None,
+    span_y: bool | int | None = None,
     figsize: tuple[Any, Any] | None = None,
     size_in: tuple[Any, Any] | None = None,
     dpi: float | None = None,
@@ -3022,29 +3331,82 @@ def subplots(
     projection: Any = None,
     proj_kw: dict[Any, Any] | Sequence[dict[str, Any] | None] | None = None,
     subplot_kw: dict[str, Any] | None = None,
+    gridspec_kw: dict[str, Any] | None = None,
+    subplotpars: Any = None,
+    basemap: Any = None,
     elev: float | None = None,
     azim: float | None = None,
     distance: float | None = None,
     fov: float | None = None,
     orthographic: bool | None = None,
     suptitle: str | None = None,
-    abc: bool | str | None = None,
+    figtitle: str | None = None,
+    suptitlesize: Any = None,
+    abc: bool | int | str | None = None,
     abcloc: str | None = None,
     abc_loc: str | None = None,
     align_row_titles: bool = False,
     outerpad: Any = None,
     innerpad: Any = None,
     panelpad: Any = None,
+    pad: Any = None,
     wequal: bool | None = None,
     hequal: bool | None = None,
     tight: bool | None = None,
-    align: bool | None = None,
+    align: bool | int | None = None,
+    alignx: bool | int | None = None,
+    aligny: bool | int | None = None,
+    includepanels: bool | None = None,
+    order: str | None = None,
+    **kwargs: Any,
 ) -> tuple[Figure, Axes | AxesGrid]:
-    """Create a figure and a grid (or integer mosaic array) of subplots with UltraPlot defaults.
+    """Create a figure and a grid (or integer/string mosaic array) of subplots with UltraPlot defaults.
 
     Returns `(fig, ax)` for a single subplot, or `(fig, axs)` (`AxesGrid`) otherwise.
     """
     from .gridspec import GridSpec
+
+    if array is not None:
+        nrows = array
+
+    if width_ratios is None and wratios is not None:
+        width_ratios = wratios
+    if height_ratios is None and hratios is not None:
+        height_ratios = hratios
+    if refwidth is None and axwidth is not None:
+        refwidth = axwidth
+    if refheight is None and axheight is not None:
+        refheight = axheight
+    if refnum is None and ref is not None:
+        refnum = ref
+    if suptitle is None and figtitle is not None:
+        suptitle = figtitle
+    if toplabels is None and collabels is not None:
+        toplabels = collabels
+    if leftlabels is None and rowlabels is not None:
+        leftlabels = rowlabels
+    if innerpad is None and pad is not None:
+        innerpad = pad
+    if align is None and (alignx is not None or aligny is not None):
+        align = bool(alignx) if alignx is not None else bool(aligny)
+
+    if isinstance(gridspec_kw, dict):
+        if width_ratios is None and "width_ratios" in gridspec_kw:
+            width_ratios = gridspec_kw["width_ratios"]
+        if height_ratios is None and "height_ratios" in gridspec_kw:
+            height_ratios = gridspec_kw["height_ratios"]
+        if wspace is None and "wspace" in gridspec_kw:
+            wspace = gridspec_kw["wspace"]
+        if hspace is None and "hspace" in gridspec_kw:
+            hspace = gridspec_kw["hspace"]
+        if left is None and "left" in gridspec_kw:
+            left = gridspec_kw["left"]
+        if right is None and "right" in gridspec_kw:
+            right = gridspec_kw["right"]
+        if top is None and "top" in gridspec_kw:
+            top = gridspec_kw["top"]
+        if bottom is None and "bottom" in gridspec_kw:
+            bottom = gridspec_kw["bottom"]
 
     if isinstance(nrows, GridSpec):
         gs_kw = nrows.to_subplots_kwargs()
@@ -3175,7 +3537,7 @@ def subplots(
 
     final_size_in = (float(sz_w), float(sz_h)) if (sz_w is not None and sz_h is not None) else None
 
-    eff_align_row_titles = bool(align_row_titles) or (align is True)
+    eff_align_row_titles = bool(align_row_titles) or bool(align)
 
     if is_mosaic:
         assert mosaic_cells is not None
@@ -3222,14 +3584,18 @@ def subplots(
         )
         fig = Figure(handle, nrows=grid_rows, ncols=grid_cols, backend=backend)
 
+    fig._refnum = ref_num_val
     fig._layout_options = {
         "outerpad": outerpad,
         "innerpad": innerpad,
         "panelpad": panelpad,
+        "pad": pad,
         "wequal": wequal,
         "hequal": hequal,
         "tight": tight,
-        "align": align,
+        "align": bool(align) if align is not None else None,
+        "includepanels": bool(includepanels) if includepanels is not None else None,
+        "order": order,
     }
 
     # Wire explicit `rc` overrides, 5-level share levels, grid spacing, and super-labels.
@@ -3335,7 +3701,11 @@ def subplots(
                 return eff_proj_kw[idx]
             return None
 
-        if isinstance(eff_proj, (str, Proj)) or _extract_astropy_wcs_params(eff_proj) is not None:
+        if (
+            isinstance(eff_proj, (str, Proj))
+            or _extract_astropy_wcs_params(eff_proj) is not None
+            or _extract_cartopy_crs_params(eff_proj) is not None
+        ):
             for idx, (ax, num) in enumerate(zip(fig._axes, subplot_nums)):
                 _apply_axes_projection(
                     ax, handle, eff_proj, _kw_for(idx, num), elev, azim, distance, fov, orthographic
@@ -3370,12 +3740,17 @@ def subplots(
                 )
 
     if suptitle is not None:
-        handle.set_suptitle(suptitle)
-    if eff_abc is not None and eff_abc is not False:
-        if eff_abc is True:
+        handle.set_suptitle(str(suptitle))
+    if eff_abc is not None and eff_abc is not False and not (
+        isinstance(eff_abc, (int, np.integer)) and int(eff_abc) == 0
+    ):
+        if eff_abc is True or (isinstance(eff_abc, (int, np.integer)) and int(eff_abc) == 1):
             handle.set_abc("a", eff_abcloc)
         else:
             handle.set_abc(str(eff_abc), eff_abcloc)
+
+    if kwargs:
+        fig.format(**kwargs)
 
     if len(fig._axes) == 1:
         return fig, fig._axes[0]
@@ -3391,15 +3766,25 @@ def figure(
     theme: str | None = None,
     backend: str | None = None,
     suptitle: str | None = None,
+    figtitle: str | None = None,
+    suptitlesize: Any = None,
     journal: str | None = None,
     figwidth: float | str | None = None,
     figheight: float | str | None = None,
     refwidth: float | str | None = None,
     ref_width_in: float | str | None = None,
+    axwidth: float | str | None = None,
     refheight: float | str | None = None,
+    axheight: float | str | None = None,
     refaspect: float | None = None,
     ref_aspect: float | None = None,
     aspect: float | None = None,
+    ref: int | None = None,
+    refnum: int | None = None,
+    wratios: Sequence[float] | None = None,
+    hratios: Sequence[float] | None = None,
+    width_ratios: Sequence[float] | None = None,
+    height_ratios: Sequence[float] | None = None,
     wspace: Any = None,
     hspace: Any = None,
     space: Any = None,
@@ -3411,12 +3796,107 @@ def figure(
     rightlabels: Any = None,
     toplabels: Any = None,
     bottomlabels: Any = None,
-    abc: bool | str | None = None,
+    collabels: Any = None,
+    rowlabels: Any = None,
+    share: bool | int | str | None = None,
+    sharex: bool | int | str | None = None,
+    sharey: bool | int | str | None = None,
+    share_x: bool | int | str | None = None,
+    share_y: bool | int | str | None = None,
+    span: bool | int | None = None,
+    spanx: bool | int | None = None,
+    spany: bool | int | None = None,
+    span_x: bool | int | None = None,
+    span_y: bool | int | None = None,
+    align: bool | int | None = None,
+    alignx: bool | int | None = None,
+    aligny: bool | int | None = None,
+    includepanels: bool | None = None,
+    tight: bool | None = None,
+    outerpad: Any = None,
+    innerpad: Any = None,
+    panelpad: Any = None,
+    pad: Any = None,
+    wequal: bool | None = None,
+    hequal: bool | None = None,
+    abc: bool | int | str | None = None,
     abcloc: str | None = None,
     abc_loc: str | None = None,
     align_row_titles: bool = False,
+    **kwargs: Any,
 ) -> Figure:
-    """Create a standalone `Figure` (with a 1x1 default canvas)."""
+    """Create a standalone `Figure` storing UltraPlot layout defaults for subsequent `fig.subplots(...)` calls."""
+    eff_refnum = refnum if refnum is not None else ref
+    eff_refwidth = refwidth if refwidth is not None else axwidth
+    eff_refheight = refheight if refheight is not None else axheight
+    eff_suptitle = suptitle if suptitle is not None else figtitle
+    eff_toplabels = toplabels if toplabels is not None else collabels
+    eff_leftlabels = leftlabels if leftlabels is not None else rowlabels
+
+    stored_defaults: dict[str, Any] = {}
+    candidate_defaults: dict[str, Any] = {
+        "figsize": figsize,
+        "size_in": size_in,
+        "dpi": dpi,
+        "theme": theme,
+        "backend": backend,
+        "suptitle": eff_suptitle,
+        "suptitlesize": suptitlesize,
+        "journal": journal,
+        "figwidth": figwidth,
+        "figheight": figheight,
+        "refwidth": eff_refwidth,
+        "ref_width_in": ref_width_in,
+        "refheight": eff_refheight,
+        "refaspect": refaspect,
+        "ref_aspect": ref_aspect,
+        "aspect": aspect,
+        "refnum": eff_refnum,
+        "width_ratios": width_ratios if width_ratios is not None else wratios,
+        "height_ratios": height_ratios if height_ratios is not None else hratios,
+        "wspace": wspace,
+        "hspace": hspace,
+        "space": space,
+        "left": left,
+        "right": right,
+        "top": top,
+        "bottom": bottom,
+        "leftlabels": eff_leftlabels,
+        "rightlabels": rightlabels,
+        "toplabels": eff_toplabels,
+        "bottomlabels": bottomlabels,
+        "share": share,
+        "sharex": sharex,
+        "sharey": sharey,
+        "share_x": share_x,
+        "share_y": share_y,
+        "span": span,
+        "spanx": spanx,
+        "spany": spany,
+        "span_x": span_x,
+        "span_y": span_y,
+        "align": align,
+        "alignx": alignx,
+        "aligny": aligny,
+        "includepanels": includepanels,
+        "tight": tight,
+        "outerpad": outerpad,
+        "innerpad": innerpad,
+        "panelpad": panelpad,
+        "pad": pad,
+        "wequal": wequal,
+        "hequal": hequal,
+        "abc": abc,
+        "abcloc": abcloc,
+        "abc_loc": abc_loc,
+        "align_row_titles": align_row_titles if align_row_titles else None,
+    }
+    for k, v in candidate_defaults.items():
+        if v is not None:
+            stored_defaults[k] = v
+
+    # Create the initial 1x1 canvas using only 1x1-safe kwargs (deferring multi-cell
+    # refnum / width_ratios / height_ratios to fig.subplots() / fig.add_subplot()).
     fig, _ = subplots(
         nrows=1,
         ncols=1,
@@ -3425,13 +3905,14 @@ def figure(
         dpi=dpi,
         theme=theme,
         backend=backend,
-        suptitle=suptitle,
+        suptitle=eff_suptitle,
+        suptitlesize=suptitlesize,
         journal=journal,
         figwidth=figwidth,
         figheight=figheight,
-        refwidth=refwidth,
+        refwidth=eff_refwidth,
         ref_width_in=ref_width_in,
-        refheight=refheight,
+        refheight=eff_refheight,
         refaspect=refaspect,
         ref_aspect=ref_aspect,
         aspect=aspect,
@@ -3442,23 +3923,52 @@ def figure(
         right=right,
         top=top,
         bottom=bottom,
-        leftlabels=leftlabels,
+        leftlabels=eff_leftlabels,
         rightlabels=rightlabels,
-        toplabels=toplabels,
+        toplabels=eff_toplabels,
         bottomlabels=bottomlabels,
+        share=share,
+        sharex=sharex,
+        sharey=sharey,
+        share_x=share_x,
+        share_y=share_y,
+        span=span,
+        spanx=True if spanx is None else spanx,
+        spany=True if spany is None else spany,
+        span_x=span_x,
+        span_y=span_y,
+        align=align,
+        alignx=alignx,
+        aligny=aligny,
+        includepanels=includepanels,
+        tight=tight,
+        outerpad=outerpad,
+        innerpad=innerpad,
+        panelpad=panelpad,
+        pad=pad,
+        wequal=wequal,
+        hequal=hequal,
         abc=abc,
         abcloc=abcloc,
         abc_loc=abc_loc,
         align_row_titles=align_row_titles,
     )
+    fig._figure_defaults = stored_defaults
+    fig._is_fresh_figure = True
+    if eff_refnum is not None:
+        fig._refnum = int(eff_refnum)
+    if kwargs:
+        fig._figure_defaults.update(kwargs)
     return fig
 
 
-def subplot(*args: Any, **kwargs: Any) -> Axes:
-    """Create a figure/grid and return the requested `Axes` (supports `subplot(221)` or `subplot(2, 2, 1)`)."""
+def subplot(*args: Any, **kwargs: Any) -> Axes | tuple[Figure, Axes]:
+    """Create a figure/grid and return `(fig, ax)` when called with no positional args, or the requested `Axes` for `subplot(221)` / `subplot(2, 2, 1)`."""
     if not args:
-        nrows, ncols, index = 1, 1, 1
-    elif len(args) == 1:
+        fig, ax = subplots(nrows=1, ncols=1, **kwargs)
+        assert isinstance(ax, Axes)
+        return fig, ax
+    if len(args) == 1:
         pos = int(args[0])
         if 100 <= pos <= 999:
             nrows = pos // 100
@@ -3482,7 +3992,59 @@ def subplot(*args: Any, **kwargs: Any) -> Axes:
 
 def close(fig: Any = None) -> None:
     """Close/release figure handle compatibility helper (no-op for pure in-memory specs)."""
+    global _CURRENT_FIGURE
+    if fig is None or fig is _CURRENT_FIGURE:
+        _CURRENT_FIGURE = None
     return None
+
+
+def legend(*args: Any, **kwargs: Any) -> Any:
+    """Top-level legend helper forwarding to the passed or most recently created `Figure` / `Axes`."""
+    if args and isinstance(args[0], (Figure, Axes)):
+        return args[0].legend(*args[1:], **kwargs)
+    if _CURRENT_FIGURE is None:
+        fig = figure()
+        return fig.legend(*args, **kwargs)
+    return _CURRENT_FIGURE.legend(*args, **kwargs)
+
+
+def _make_proj_constructor(canonical_name: str, display_name: str):
+    def _ctor(*args: Any, **kwargs: Any) -> Proj:
+        if args:
+            if len(args) == 1 and "central_longitude" not in kwargs and "lon_0" not in kwargs:
+                kwargs["central_longitude"] = args[0]
+            else:
+                raise TypeError(
+                    f"{display_name}() accepts at most 1 positional argument (central_longitude), got {len(args)}"
+                )
+        return Proj(canonical_name, **kwargs)
+
+    _ctor.__name__ = display_name
+    _ctor.__qualname__ = display_name
+    _ctor.__doc__ = f"Return a `Proj({canonical_name!r}, **kwargs)` specification ({display_name})."
+    return _ctor
+
+
+PlateCarree = _make_proj_constructor("platecarree", "PlateCarree")
+Mercator = _make_proj_constructor("mercator", "Mercator")
+Robinson = _make_proj_constructor("robinson", "Robinson")
+Mollweide = _make_proj_constructor("mollweide", "Mollweide")
+Orthographic = _make_proj_constructor("orthographic", "Orthographic")
+EqualEarth = _make_proj_constructor("equal_earth", "EqualEarth")
+NorthPolarStereo = _make_proj_constructor("npstere", "NorthPolarStereo")
+SouthPolarStereo = _make_proj_constructor("spstere", "SouthPolarStereo")
+LambertConformal = _make_proj_constructor("lcc", "LambertConformal")
+AlbersEqualArea = _make_proj_constructor("aea", "AlbersEqualArea")
+Stereographic = _make_proj_constructor("stere", "Stereographic")
+KavrayskiyVII = _make_proj_constructor("kav7", "KavrayskiyVII")
+WinkelTripel = _make_proj_constructor("wintri", "WinkelTripel")
+AzimuthalEquidistant = _make_proj_constructor("aeqd", "AzimuthalEquidistant")
+LambertAzimuthalEqualArea = _make_proj_constructor("laea", "LambertAzimuthalEqualArea")
+TransverseMercator = _make_proj_constructor("tmerc", "TransverseMercator")
+Miller = _make_proj_constructor("mill", "Miller")
+Geostationary = _make_proj_constructor("geos", "Geostationary")
+RotatedPole = _make_proj_constructor("rotpole", "RotatedPole")
+EckertIV = _make_proj_constructor("eck4", "EckertIV")
 
 
 def show(*args: Any, **kwargs: Any) -> None:

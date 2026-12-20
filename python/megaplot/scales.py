@@ -725,17 +725,22 @@ class DiscreteNorm:
         self.vmax = float(vmax) if vmax is not None else self.levels[-1]
 
         resolved_norm = Norm(norm) if norm is not None else None
-        if isinstance(resolved_norm, LinearNorm) and norm is None:
-            resolved_norm = None
-        if resolved_norm is not None and not isinstance(resolved_norm, LinearNorm):
+        if resolved_norm is not None:
             self.norm: Any = resolved_norm
             self.kind = "discrete"
-            if getattr(self.norm, "vmin", None) is None:
-                self.norm.vmin = self.levels[0]
-            if getattr(self.norm, "vmax", None) is None:
-                self.norm.vmax = self.levels[-1]
+            try:
+                if getattr(self.norm, "vmin", None) is None:
+                    self.norm.vmin = self.levels[0]
+            except AttributeError:
+                pass
+            try:
+                if getattr(self.norm, "vmax", None) is None:
+                    self.norm.vmax = self.levels[-1]
+            except AttributeError:
+                pass
             levels_arr = np.asarray(self.levels, dtype=np.float64)
-            self._bins = np.sort(np.asarray(self.norm(levels_arr), dtype=np.float64))
+            binned_levels = np.asarray(np.ma.filled(self.norm(levels_arr), np.nan), dtype=np.float64)
+            self._bins = np.sort(binned_levels)
             mids = np.zeros(levels_arr.size + 1, dtype=np.float64)
             mids[1:-1] = 0.5 * (levels_arr[1:] + levels_arr[:-1])
             mids[0], mids[-1] = mids[1], mids[-2]
@@ -746,7 +751,7 @@ class DiscreteNorm:
             mmin, mmax = float(np.min(mids)), float(np.max(mids))
             if mmax > mmin:
                 mids = self.vmin + (mids - mmin) / (mmax - mmin) * (self.vmax - self.vmin)
-            self._dest = np.asarray(self.norm(mids), dtype=np.float64)
+            self._dest = np.asarray(np.ma.filled(self.norm(mids), np.nan), dtype=np.float64)
         else:
             self.norm = None
             self.kind = "boundary"
@@ -757,7 +762,7 @@ class DiscreteNorm:
         is_scalar = np.isscalar(value)
         arr = np.asarray(value, dtype=np.float64)
         if self.norm is not None:
-            xq = np.asarray(self.norm(arr), dtype=np.float64)
+            xq = np.asarray(np.ma.filled(self.norm(arr), np.nan), dtype=np.float64)
             idx = np.clip(np.searchsorted(self._bins, xq, side="right"), 0, len(self._dest) - 1)
             res = self._dest[idx]
         else:
@@ -876,33 +881,122 @@ class SegmentedNorm:
         vmin: float | None = None,
         vmax: float | None = None,
         clip: bool = False,
+        vcenter: float | None = None,
+        fair: bool = False,
     ) -> None:
         self.kind = "segmented"
-        self.levels = [float(v) for v in levels]
-        if len(self.levels) < 2:
+        raw_levels = [float(v) for v in levels]
+        if len(raw_levels) < 2:
             raise ValueError("SegmentedNorm requires at least 2 level values")
-        if any(self.levels[i] >= self.levels[i + 1] for i in range(len(self.levels) - 1)):
-            raise ValueError("SegmentedNorm levels must be strictly increasing")
+        self.descending = raw_levels[0] > raw_levels[-1]
+        ordered = list(reversed(raw_levels)) if self.descending else raw_levels
+        if any(ordered[i] >= ordered[i + 1] for i in range(len(ordered) - 1)):
+            raise ValueError("SegmentedNorm levels must be strictly monotonic")
+        self.levels = ordered
         self.boundaries = list(self.levels)
         self.vmin = float(vmin) if vmin is not None else self.levels[0]
         self.vmax = float(vmax) if vmax is not None else self.levels[-1]
         self.clip = bool(clip)
+        self.fair = bool(fair)
+
+        xp_arr = np.asarray(self.levels, dtype=np.float64)
+        n = len(self.levels)
+        if vcenter is not None:
+            vc = float(vcenter)
+            if not math.isfinite(vc):
+                raise ValueError(f"vcenter must be finite, got {vcenter!r}")
+            self.vcenter: float | None = vc
+            if vc <= self.levels[0]:
+                self._xp = xp_arr
+                self._fp = 0.5 + 0.5 * np.linspace(0.0, 1.0, n)
+            elif vc >= self.levels[-1]:
+                self._xp = xp_arr
+                self._fp = 0.5 * np.linspace(0.0, 1.0, n)
+            else:
+                idx_arr = np.arange(n, dtype=np.float64)
+                idx_c = float(np.interp(vc, xp_arr, idx_arr))
+                if self.fair:
+                    offset = max(idx_c, float(n - 1) - idx_c)
+                    fp_arr = 0.5 + (idx_arr - idx_c) / (2.0 * offset)
+                else:
+                    fp_arr = np.where(
+                        idx_arr <= idx_c,
+                        0.5 * idx_arr / idx_c,
+                        0.5 + 0.5 * (idx_arr - idx_c) / (float(n - 1) - idx_c),
+                    )
+                if not np.any(np.isclose(xp_arr, vc, rtol=0.0, atol=1e-12)):
+                    ins = int(np.searchsorted(xp_arr, vc))
+                    self._xp = np.insert(xp_arr, ins, vc)
+                    self._fp = np.insert(fp_arr, ins, 0.5)
+                else:
+                    self._xp = xp_arr
+                    self._fp = fp_arr
+        else:
+            self.vcenter = None
+            self._xp = xp_arr
+            self._fp = np.linspace(0.0, 1.0, n)
 
     def __call__(self, value: Any) -> Any:
         is_scalar = np.isscalar(value)
         arr = np.asarray(value, dtype=np.float64)
-        xp = np.asarray(self.levels, dtype=np.float64)
-        fp = np.linspace(0.0, 1.0, len(xp))
-        res = np.interp(arr, xp, fp)
+        res = np.interp(arr, self._xp, self._fp)
         if self.clip:
             res = np.clip(res, 0.0, 1.0)
+        return float(res.item()) if is_scalar else res
+
+    def inverse(self, value: Any) -> Any:
+        is_scalar = np.isscalar(value)
+        arr = np.asarray(value, dtype=np.float64)
+        res = np.interp(arr, self._fp, self._xp)
         return float(res.item()) if is_scalar else res
 
     def to_megaplot_spec(self) -> dict[str, Any]:
         return {"kind": "segmented", "levels": list(self.levels)}
 
     def __repr__(self) -> str:
-        return f"SegmentedNorm(levels={self.levels!r}, vmin={self.vmin!r}, vmax={self.vmax!r})"
+        return (
+            f"SegmentedNorm(levels={self.levels!r}, vmin={self.vmin!r}, "
+            f"vmax={self.vmax!r}, vcenter={self.vcenter!r})"
+        )
+
+
+def _coerce_mpl_norm(norm: Any) -> Any | None:
+    """Convert a `matplotlib.colors.Normalize` instance to a MegaPlot norm when applicable."""
+    try:
+        import matplotlib.colors as mcolors
+    except ImportError:
+        return None
+    if not isinstance(norm, mcolors.Normalize):
+        return None
+    clip = bool(getattr(norm, "clip", False))
+    if isinstance(norm, mcolors.NoNorm):
+        return NoNorm()
+    if isinstance(norm, mcolors.LogNorm):
+        return LogNorm(vmin=norm.vmin, vmax=norm.vmax, clip=clip)
+    if isinstance(norm, mcolors.PowerNorm):
+        return PowerNorm(gamma=norm.gamma, vmin=norm.vmin, vmax=norm.vmax, clip=clip)
+    if isinstance(norm, mcolors.SymLogNorm):
+        return SymLogNorm(
+            linthresh=norm.linthresh,
+            linscale=getattr(norm, "linscale", 1.0),
+            vmin=norm.vmin,
+            vmax=norm.vmax,
+            base=getattr(norm, "base", 10.0),
+            clip=clip,
+        )
+    if isinstance(norm, mcolors.TwoSlopeNorm):
+        return TwoSlopeNorm(vcenter=norm.vcenter, vmin=norm.vmin, vmax=norm.vmax)
+    if isinstance(norm, mcolors.CenteredNorm):
+        return CenteredNorm(
+            vcenter=norm.vcenter,
+            halfrange=getattr(norm, "halfrange", None),
+            clip=clip,
+        )
+    if isinstance(norm, mcolors.BoundaryNorm):
+        return BoundaryNorm(norm.boundaries, ncolors=getattr(norm, "Ncmap", None))
+    if type(norm) is mcolors.Normalize:
+        return LinearNorm(vmin=norm.vmin, vmax=norm.vmax, clip=clip)
+    return norm
 
 
 _NORM_TYPES = (
@@ -924,6 +1018,9 @@ def Norm(norm: Any, *args: Any, **kwargs: Any) -> Any:
     """Factory returning a color normalization descriptor from a name, tuple, levels, or instance."""
     if isinstance(norm, _NORM_TYPES):
         return norm
+    mpl_norm = _coerce_mpl_norm(norm)
+    if mpl_norm is not None:
+        return mpl_norm
     if norm is None:
         return LinearNorm(*args, **kwargs)
     if isinstance(norm, tuple) and len(norm) >= 1 and isinstance(norm[0], str):
