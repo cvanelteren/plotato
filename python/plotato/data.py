@@ -8,6 +8,11 @@ from typing import Any
 
 import numpy as np
 
+try:
+    from . import _plotato as _native
+except Exception:  # pragma: no cover - fallback when native extension is unavailable
+    _native = None
+
 
 def _is_pandas_dataframe(obj: Any) -> bool:
     mod = getattr(type(obj), "__module__", "")
@@ -452,11 +457,16 @@ def compute_dodged_offsets(
 ) -> tuple[list[float], float]:
     """Compute center offsets and per-group width for `n_groups` dodged bars/boxes/violins.
 
-    Matches `plotato_core::compute_dodged_offsets`.
+    Delegates to `plotato_core::compute_dodged_offsets` when the native extension is loaded.
     """
     n = max(1, int(n_groups))
-    w = float(total_width) / n
-    offsets = [-0.5 * float(total_width) + (i + 0.5) * w for i in range(n)]
+    w_tot = float(total_width)
+    native_fn = getattr(_native, "compute_dodged_offsets", None)
+    if native_fn is not None:
+        offsets, item_w = native_fn(n, w_tot)
+        return [float(v) for v in offsets], float(item_w)
+    w = w_tot / n
+    offsets = [-0.5 * w_tot + (i + 0.5) * w for i in range(n)]
     return offsets, w * 0.9
 
 

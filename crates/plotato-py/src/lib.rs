@@ -116,6 +116,42 @@ fn cartesian_to_barycentric(
     figure::py_cartesian_to_barycentric(py, x, y, scale)
 }
 
+#[pyfunction]
+#[pyo3(signature = (values, max_width = 0.72, point_radius = 0.04))]
+fn compute_beeswarm_offsets(
+    py: Python<'_>,
+    values: &Bound<'_, PyAny>,
+    max_width: f64,
+    point_radius: f64,
+) -> PyResult<Py<PyAny>> {
+    figure::py_compute_beeswarm_offsets(py, values, max_width, point_radius)
+}
+
+#[pyfunction]
+#[pyo3(signature = (values, half_width, rx, ry, seed = 0))]
+fn compute_beeswarm_offsets_elliptical(
+    py: Python<'_>,
+    values: &Bound<'_, PyAny>,
+    half_width: f64,
+    rx: f64,
+    ry: f64,
+    seed: u64,
+) -> PyResult<Py<PyAny>> {
+    figure::py_compute_beeswarm_offsets_elliptical(py, values, half_width, rx, ry, seed)
+}
+
+#[pyfunction]
+#[pyo3(signature = (n_groups, total_width = 0.8))]
+fn compute_dodged_offsets(n_groups: usize, total_width: f64) -> (Vec<f64>, f64) {
+    figure::py_compute_dodged_offsets(n_groups, total_width)
+}
+
+#[pyfunction]
+#[pyo3(signature = (n_categories, n_hues, group_width = 0.8))]
+fn compute_dodged_positions(n_categories: usize, n_hues: usize, group_width: f64) -> Vec<Vec<f64>> {
+    figure::py_compute_dodged_positions(n_categories, n_hues, group_width)
+}
+
 #[pymodule]
 fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<FigureHandle>()?;
@@ -130,6 +166,10 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(named_color_rgba8, m)?)?;
     m.add_function(wrap_pyfunction!(barycentric_to_cartesian, m)?)?;
     m.add_function(wrap_pyfunction!(cartesian_to_barycentric, m)?)?;
+    m.add_function(wrap_pyfunction!(compute_beeswarm_offsets, m)?)?;
+    m.add_function(wrap_pyfunction!(compute_beeswarm_offsets_elliptical, m)?)?;
+    m.add_function(wrap_pyfunction!(compute_dodged_offsets, m)?)?;
+    m.add_function(wrap_pyfunction!(compute_dodged_positions, m)?)?;
     Ok(())
 }
 
@@ -4813,6 +4853,100 @@ fmt_obj = CustomFmt()
                 err.to_string().contains("maximum depth"),
                 "unexpected error: {err}"
             );
+        });
+    }
+
+    #[test]
+    fn categorical_beeswarm_and_grouped_py_bindings() {
+        Python::initialize();
+        Python::attach(|py| {
+            let vals = PyList::new(py, [1.0_f64, 1.0, 1.0, 1.0, 5.0])
+                .unwrap()
+                .into_any();
+            let offs_py = compute_beeswarm_offsets(py, &vals, 0.8, 0.04).unwrap();
+            let offs: Vec<f64> = offs_py
+                .bind(py)
+                .call_method0("tolist")
+                .unwrap()
+                .extract()
+                .unwrap();
+            assert_eq!(offs.len(), 5);
+            assert!(offs.iter().all(|o| o.abs() <= 0.4 + 1e-12));
+            assert_eq!(offs[4], 0.0);
+
+            let (dodged, w) = compute_dodged_offsets(2, 0.8);
+            assert_eq!(dodged.len(), 2);
+            assert!((dodged[0] + 0.2).abs() < 1e-12);
+            assert!((dodged[1] - 0.2).abs() < 1e-12);
+            assert!((w - 0.36).abs() < 1e-12);
+
+            let pos = compute_dodged_positions(3, 2, 0.8);
+            assert_eq!(pos.len(), 2);
+            assert_eq!(pos[0].len(), 3);
+
+            let mut h = FigureHandle {
+                spec: plotato_core::FigureSpec::subplots(1, 3),
+            };
+            let g0 = PyList::new(py, [1.0_f64, 1.05, 1.1, 1.4]).unwrap();
+            let g1 = PyList::new(py, [2.0_f64, 2.04, 2.1, 2.5]).unwrap();
+            let swarm_groups = PyList::new(py, [&g0, &g1]).unwrap().into_any();
+            h.add_beeswarm(
+                0,
+                &swarm_groups,
+                Some(vec!["Ctrl".to_string(), "Drug".to_string()]),
+                None,
+                0.72,
+                22.0,
+                0.85,
+                false,
+                0,
+                None,
+                None,
+                0.0,
+                None,
+            )
+            .unwrap();
+
+            let h0 = PyList::new(py, [&g0, &g1]).unwrap();
+            let h1 = PyList::new(py, [&g1, &g0]).unwrap();
+            let hue_groups = PyList::new(py, [&h0, &h1]).unwrap().into_any();
+            h.add_grouped_boxplot(
+                1,
+                vec!["Cat A".to_string(), "Cat B".to_string()],
+                vec!["Hue 1".to_string(), "Hue 2".to_string()],
+                &hue_groups,
+                0.78,
+                false,
+                true,
+                false,
+                0.8,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            h.add_grouped_violin(
+                2,
+                vec!["Cat A".to_string(), "Cat B".to_string()],
+                vec!["Hue 1".to_string(), "Hue 2".to_string()],
+                &hue_groups,
+                0.80,
+                true,
+                true,
+                true,
+                0.75,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+
+            let svg = h.to_svg(py).unwrap();
+            assert!(svg.contains("Ctrl"));
+            assert!(svg.contains("Cat A"));
         });
     }
 }

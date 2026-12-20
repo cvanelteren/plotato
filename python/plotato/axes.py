@@ -7833,6 +7833,66 @@ class Axes:
                     raise ValueError("x categories required when grouping with hue")
                 _, ordered_cats = encode_categories_with_order(raw_x)
                 base_positions = [float(i + 1) for i in range(len(ordered_cats))]
+
+                native_grouped = getattr(
+                    self._handle,
+                    "add_grouped_boxplot" if kind == "box" else "add_grouped_violin",
+                    None,
+                )
+                if native_grouped is not None:
+                    hue_labels_list: list[str] = []
+                    hue_matrix: list[list[np.ndarray]] = []
+                    hue_colors: list[str] | None = None
+                    if isinstance(color, (list, tuple)) and len(color) > 0:
+                        hue_colors = [str(c) for c in color]
+                    elif color is not None:
+                        hue_colors = [str(color)]
+                    elif call_colors:
+                        hue_colors = [str(c) for c in call_colors]
+
+                    for hue_label, grp in groups:
+                        gx = grp["x"]
+                        gy = grp["y"]
+                        if gx is None or gy is None:
+                            continue
+                        gx_str = [str(v) for v in gx.tolist()]
+                        row_cells: list[np.ndarray] = []
+                        for cat_name in ordered_cats:
+                            mask = np.array([v == cat_name for v in gx_str], dtype=bool)
+                            vals = gy[mask]
+                            if vals.size > 0:
+                                v_num, _, _ = to_numeric_or_categorical(vals)
+                                row_cells.append(v_num)
+                            else:
+                                row_cells.append(np.empty(0, dtype=np.float64))
+                        hue_labels_list.append(
+                            str(hue_label)
+                            if hue_label is not None
+                            else (str(label) if label is not None else "")
+                        )
+                        hue_matrix.append(row_cells)
+
+                    grouped_extra = dict(clean_extra)
+                    if "hatch" in grouped_extra:
+                        grouped_extra["hatch"] = _normalize_hatch(
+                            grouped_extra["hatch"]
+                        )
+                    native_grouped(
+                        self._id,
+                        ordered_cats,
+                        hue_labels_list,
+                        hue_matrix,
+                        group_width=float(width),
+                        horizontal=horizontal,
+                        alpha=float(alpha),
+                        category_centers=base_positions,
+                        colors=hue_colors,
+                        edgecolor=edgecolor,
+                        zorder=zorder,
+                        **grouped_extra,
+                    )
+                    return self
+
                 offsets, dodged_w = compute_dodged_offsets(len(groups), float(width))
 
                 for h_idx, (hue_label, grp) in enumerate(groups):

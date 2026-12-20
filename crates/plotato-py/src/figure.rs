@@ -14,15 +14,20 @@ use crate::parse::{
 };
 use numpy::{PyArray1, PyArray3, PyArrayMethods, PyReadonlyArray1};
 use plotato_core::{
-    AbcConfig, AbcLocation, AnnotationSpec, AxesProjection, AxesSpec, BackendKind, BoxGroupData,
-    Camera3D, CardSpec, CelestialFrame, ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc,
-    FigureSpec, GeoProjection, GridCell, GridSpec, GuideAlign, GuideSpec, GuideTarget, InsetSpec,
-    PanelSpec, PatchSpec, RenderOptions, SecondaryAxisSpec, SeriesSpec, ShareMode, Side,
-    SpineOffset, StepMode, TernaryConfig, TwinKind, ViolinGroupData, WcsBeamSpec, WcsOverlaySpec,
-    WcsScalebarSpec, WcsSip, WcsSpec, WcsTickFormat, add_curved_arrow, add_rounded_rect,
-    apply_card, apply_ternary_frame, barycentric_to_cartesian as core_barycentric_to_cartesian,
-    barycentric_to_cartesian_slice, cartesian_to_barycentric as core_cartesian_to_barycentric,
-    cartesian_to_barycentric_slice, compute_hexbin, is_dark_theme,
+    AbcConfig, AbcLocation, AnnotationSpec, AxesProjection, AxesSpec, BackendKind, BeeswarmConfig,
+    BoxGroupData, Camera3D, CardSpec, CelestialFrame, ColorNorm, ColorbarExtend, ColorbarInset,
+    ColorbarInsetLoc, FigureSpec, GeoProjection, GridCell, GridSpec, GroupedBoxConfig,
+    GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, InsetSpec, PanelSpec, PatchSpec,
+    RenderOptions, SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpineOffset, StepMode,
+    TernaryConfig, TwinKind, ViolinGroupData, WcsBeamSpec, WcsOverlaySpec, WcsScalebarSpec, WcsSip,
+    WcsSpec, WcsTickFormat, add_curved_arrow, add_rounded_rect, apply_beeswarm_with_theme,
+    apply_card, apply_grouped_boxplot, apply_grouped_violin, apply_ternary_frame,
+    barycentric_to_cartesian as core_barycentric_to_cartesian, barycentric_to_cartesian_slice,
+    cartesian_to_barycentric as core_cartesian_to_barycentric, cartesian_to_barycentric_slice,
+    compute_beeswarm_offsets as core_compute_beeswarm_offsets,
+    compute_beeswarm_offsets_elliptical as core_compute_beeswarm_offsets_elliptical,
+    compute_dodged_offsets as core_compute_dodged_offsets,
+    compute_dodged_positions as core_compute_dodged_positions, compute_hexbin, is_dark_theme,
 };
 use plotato_style::{Color, ColorCycle, HatchPattern, LineStyle, MarkerShape, Theme, inches_to_pt};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
@@ -468,6 +473,19 @@ fn extract_grouped_1d(groups_obj: &Bound<'_, PyAny>) -> PyResult<Vec<Vec<f64>>> 
     for i in 0..len {
         let item = seq.get_item(i)?;
         out.push(extract_1d_f64(&item)?);
+    }
+    Ok(out)
+}
+
+fn extract_grouped_2d(hue_groups_obj: &Bound<'_, PyAny>) -> PyResult<Vec<Vec<Vec<f64>>>> {
+    let seq = hue_groups_obj.cast::<PySequence>().map_err(|_| {
+        PyValueError::new_err("hue_groups must be a sequence of per-hue category sample lists")
+    })?;
+    let len = seq.len()?;
+    let mut out = Vec::with_capacity(len);
+    for i in 0..len {
+        let item = seq.get_item(i)?;
+        out.push(extract_grouped_1d(&item)?);
     }
     Ok(out)
 }
@@ -3587,6 +3605,298 @@ impl FigureHandle {
 
     #[pyo3(signature = (
         axes_id,
+        groups,
+        labels = None,
+        positions = None,
+        max_width = 0.72,
+        marker_size = 22.0,
+        alpha = 0.85,
+        horizontal = false,
+        seed = 0,
+        colors = None,
+        edgecolor = None,
+        edgewidth = 0.0,
+        point_radius = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_beeswarm(
+        &mut self,
+        axes_id: usize,
+        groups: &Bound<'_, PyAny>,
+        labels: Option<Vec<String>>,
+        positions: Option<&Bound<'_, PyAny>>,
+        max_width: f64,
+        marker_size: f64,
+        alpha: f32,
+        horizontal: bool,
+        seed: u64,
+        colors: Option<Vec<String>>,
+        edgecolor: Option<&str>,
+        edgewidth: f64,
+        point_radius: Option<f64>,
+    ) -> PyResult<()> {
+        let raw_groups = extract_grouped_1d(groups)?;
+        let n = raw_groups.len();
+        let pos = match positions {
+            Some(p) => {
+                let v = extract_1d_f64(p)?;
+                if v.len() != n {
+                    return Err(PyValueError::new_err(format!(
+                        "Beeswarm: positions length ({}) != groups count ({n})",
+                        v.len()
+                    )));
+                }
+                Some(v)
+            }
+            None => None,
+        };
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let parsed_colors = match colors {
+            Some(cols) => {
+                let mut out = Vec::with_capacity(cols.len());
+                for c in &cols {
+                    out.push(parse_color_spec(c, Some(&cycle))?);
+                }
+                Some(out)
+            }
+            None => None,
+        };
+        let ec = edgecolor
+            .map(|c| parse_color_spec(c, Some(&cycle)))
+            .transpose()?;
+        let owned_labels: Vec<String> = match labels {
+            Some(ls) => ls,
+            None => vec![String::new(); n],
+        };
+        let group_refs: Vec<(&str, &[f64])> = raw_groups
+            .iter()
+            .enumerate()
+            .map(|(i, vals)| {
+                let lbl = owned_labels.get(i).map(String::as_str).unwrap_or("");
+                (lbl, vals.as_slice())
+            })
+            .collect();
+
+        let cfg = BeeswarmConfig {
+            max_width,
+            marker_size,
+            alpha,
+            point_radius,
+            horizontal,
+            seed,
+            positions: pos,
+            colors: parsed_colors,
+            edgecolor: ec,
+            edgewidth,
+            ..BeeswarmConfig::default()
+        };
+
+        let ax = self.axes_mut(axes_id)?;
+        apply_beeswarm_with_theme(ax, &group_refs, &cfg, &theme);
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        categories,
+        hue_labels,
+        hue_groups,
+        group_width = 0.78,
+        horizontal = false,
+        show_fliers = true,
+        show_means = false,
+        alpha = 0.8,
+        category_centers = None,
+        colors = None,
+        edgecolor = None,
+        hatch = None,
+        zorder = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_grouped_boxplot(
+        &mut self,
+        axes_id: usize,
+        categories: Vec<String>,
+        hue_labels: Vec<String>,
+        hue_groups: &Bound<'_, PyAny>,
+        group_width: f64,
+        horizontal: bool,
+        show_fliers: bool,
+        show_means: bool,
+        alpha: f32,
+        category_centers: Option<&Bound<'_, PyAny>>,
+        colors: Option<Vec<String>>,
+        edgecolor: Option<&str>,
+        hatch: Option<&str>,
+        zorder: Option<i32>,
+    ) -> PyResult<()> {
+        let raw_hues = extract_grouped_2d(hue_groups)?;
+        if raw_hues.len() != hue_labels.len() {
+            return Err(PyValueError::new_err(format!(
+                "GroupedBoxPlot: hue_labels length ({}) != hue_groups count ({})",
+                hue_labels.len(),
+                raw_hues.len()
+            )));
+        }
+        let centers = match category_centers {
+            Some(c) => Some(extract_1d_f64(c)?),
+            None => None,
+        };
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let parsed_colors = match colors {
+            Some(cols) => {
+                let mut out = Vec::with_capacity(cols.len());
+                for c in &cols {
+                    out.push(parse_color_spec(c, Some(&cycle))?);
+                }
+                Some(out)
+            }
+            None => None,
+        };
+        let ec = edgecolor
+            .map(|c| parse_color_spec(c, Some(&cycle)))
+            .transpose()?;
+        let ht = hatch
+            .map(parse_hatch)
+            .transpose()?
+            .unwrap_or(HatchPattern::None);
+
+        let cat_refs: Vec<&str> = categories.iter().map(String::as_str).collect();
+        let per_hue_slices: Vec<Vec<&[f64]>> = raw_hues
+            .iter()
+            .map(|cat_list| cat_list.iter().map(Vec::as_slice).collect())
+            .collect();
+        let hue_refs: Vec<(&str, &[&[f64]])> = hue_labels
+            .iter()
+            .zip(per_hue_slices.iter())
+            .map(|(lbl, slices)| (lbl.as_str(), slices.as_slice()))
+            .collect();
+
+        let cfg = GroupedBoxConfig {
+            group_width,
+            horizontal,
+            show_fliers,
+            show_means,
+            alpha,
+            category_centers: centers,
+            colors: parsed_colors,
+            edgecolor: ec,
+            hatch: ht,
+            zorder,
+        };
+
+        let ax = self.axes_mut(axes_id)?;
+        apply_grouped_boxplot(ax, &cat_refs, &hue_refs, &cfg, &theme);
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        categories,
+        hue_labels,
+        hue_groups,
+        group_width = 0.80,
+        horizontal = false,
+        show_box = true,
+        show_median = true,
+        alpha = 0.75,
+        category_centers = None,
+        colors = None,
+        edgecolor = None,
+        zorder = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_grouped_violin(
+        &mut self,
+        axes_id: usize,
+        categories: Vec<String>,
+        hue_labels: Vec<String>,
+        hue_groups: &Bound<'_, PyAny>,
+        group_width: f64,
+        horizontal: bool,
+        show_box: bool,
+        show_median: bool,
+        alpha: f32,
+        category_centers: Option<&Bound<'_, PyAny>>,
+        colors: Option<Vec<String>>,
+        edgecolor: Option<&str>,
+        zorder: Option<i32>,
+    ) -> PyResult<()> {
+        let raw_hues = extract_grouped_2d(hue_groups)?;
+        if raw_hues.len() != hue_labels.len() {
+            return Err(PyValueError::new_err(format!(
+                "GroupedViolinPlot: hue_labels length ({}) != hue_groups count ({})",
+                hue_labels.len(),
+                raw_hues.len()
+            )));
+        }
+        let centers = match category_centers {
+            Some(c) => Some(extract_1d_f64(c)?),
+            None => None,
+        };
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let parsed_colors = match colors {
+            Some(cols) => {
+                let mut out = Vec::with_capacity(cols.len());
+                for c in &cols {
+                    out.push(parse_color_spec(c, Some(&cycle))?);
+                }
+                Some(out)
+            }
+            None => None,
+        };
+        let ec = edgecolor
+            .map(|c| parse_color_spec(c, Some(&cycle)))
+            .transpose()?;
+
+        let cat_refs: Vec<&str> = categories.iter().map(String::as_str).collect();
+        let per_hue_slices: Vec<Vec<&[f64]>> = raw_hues
+            .iter()
+            .map(|cat_list| cat_list.iter().map(Vec::as_slice).collect())
+            .collect();
+        let hue_refs: Vec<(&str, &[&[f64]])> = hue_labels
+            .iter()
+            .zip(per_hue_slices.iter())
+            .map(|(lbl, slices)| (lbl.as_str(), slices.as_slice()))
+            .collect();
+
+        let cfg = GroupedViolinConfig {
+            group_width,
+            horizontal,
+            show_box,
+            show_median,
+            alpha,
+            category_centers: centers,
+            colors: parsed_colors,
+            edgecolor: ec,
+            zorder,
+        };
+
+        let ax = self.axes_mut(axes_id)?;
+        apply_grouped_violin(ax, &cat_refs, &hue_refs, &cfg, &theme);
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
         x,
         y1,
         y2 = None,
@@ -6403,4 +6713,44 @@ pub fn py_cartesian_to_barycentric(
         PyArray1::from_vec(py, ls).into_any().unbind(),
         PyArray1::from_vec(py, rs).into_any().unbind(),
     ))
+}
+
+/// Compute deterministic beeswarm offsets via `plotato-core` and return a 1D NumPy `float64` array.
+pub fn py_compute_beeswarm_offsets(
+    py: Python<'_>,
+    values: &Bound<'_, PyAny>,
+    max_width: f64,
+    point_radius: f64,
+) -> PyResult<Py<PyAny>> {
+    let vals = extract_1d_f64(values)?;
+    let offsets = core_compute_beeswarm_offsets(&vals, max_width, point_radius);
+    Ok(PyArray1::from_vec(py, offsets).into_any().unbind())
+}
+
+/// Compute deterministic elliptical beeswarm offsets via `plotato-core` and return a 1D NumPy `float64` array.
+pub fn py_compute_beeswarm_offsets_elliptical(
+    py: Python<'_>,
+    values: &Bound<'_, PyAny>,
+    half_width: f64,
+    rx: f64,
+    ry: f64,
+    seed: u64,
+) -> PyResult<Py<PyAny>> {
+    let vals = extract_1d_f64(values)?;
+    let offsets = core_compute_beeswarm_offsets_elliptical(&vals, half_width, rx, ry, seed);
+    Ok(PyArray1::from_vec(py, offsets).into_any().unbind())
+}
+
+/// Compute dodged center offsets and per-group width via `plotato-core`.
+pub fn py_compute_dodged_offsets(n_groups: usize, total_width: f64) -> (Vec<f64>, f64) {
+    core_compute_dodged_offsets(n_groups, total_width)
+}
+
+/// Compute dodged `[hue_idx][cat_idx]` positions via `plotato-core`.
+pub fn py_compute_dodged_positions(
+    n_categories: usize,
+    n_hues: usize,
+    group_width: f64,
+) -> Vec<Vec<f64>> {
+    core_compute_dodged_positions(n_categories, n_hues, group_width)
 }
