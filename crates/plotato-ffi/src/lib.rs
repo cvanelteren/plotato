@@ -882,7 +882,9 @@ pub unsafe extern "C" fn plotato_render_svg(fig: *const PlotatoFigure) -> Plotat
 /// Render `fig` to RGBA8 PNG bytes at `dpi` via the `wgpu` GPU renderer.
 ///
 /// Pass `dpi == 0.0` to use `fig`'s configured DPI. Free the returned buffer with
-/// [`plotato_free_buffer`].
+/// Render `fig` to RGBA8 PNG bytes via `wgpu` at `dpi` (or `fig.spec.dpi` when `dpi == 0.0`).
+///
+/// Free the returned buffer with [`plotato_free_buffer`].
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn plotato_render_png(fig: *const PlotatoFigure, dpi: f64) -> PlotatoBuffer {
     run_buffer(|| {
@@ -893,6 +895,27 @@ pub unsafe extern "C" fn plotato_render_png(fig: *const PlotatoFigure, dpi: f64)
         let effective_dpi = if dpi > 0.0 { dpi } else { fig.spec.dpi };
         let png =
             plotato_render_wgpu::render_png(&fig.spec, effective_dpi).map_err(|e| e.to_string())?;
+        Ok(PlotatoBuffer::from_vec(png))
+    })
+}
+
+/// Render `fig` to RGBA8 PNG bytes via the pure-Rust CPU rasterizer at `dpi`
+/// (or `fig.spec.dpi` when `dpi == 0.0`), without initializing a GPU context.
+///
+/// Free the returned buffer with [`plotato_free_buffer`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_render_png_cpu(
+    fig: *const PlotatoFigure,
+    dpi: f64,
+) -> PlotatoBuffer {
+    run_buffer(|| {
+        let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !dpi.is_finite() || dpi < 0.0 {
+            return Err(format!("invalid dpi: {dpi}"));
+        }
+        let effective_dpi = if dpi > 0.0 { dpi } else { fig.spec.dpi };
+        let png = plotato_render_wgpu::render_png_cpu(&fig.spec, effective_dpi)
+            .map_err(|e| e.to_string())?;
         Ok(PlotatoBuffer::from_vec(png))
     })
 }

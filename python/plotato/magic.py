@@ -31,6 +31,12 @@ _BACKEND_TOKENS = frozenset(
         "wgpu-quality",
         "wgpu_quality",
         "quality",
+        "cpu",
+        "cpu-raster",
+        "cpu_raster",
+        "tiny-skia",
+        "tiny_skia",
+        "skia",
         "typst",
         "typ",
         "latex",
@@ -90,7 +96,7 @@ def handle_plotato_magic(line: str = "") -> str:
             raise ValueError(
                 f"Unknown %plotato option {tok!r}; expected one of "
                 "gpui, window, inline, svg, png, retina, html, interactive, "
-                "auto, status, wgpu-fast, wgpu-quality, typst"
+                "auto, status, wgpu-fast, wgpu-quality, cpu, typst"
             )
 
     msg = _format_status("Plotato display updated")

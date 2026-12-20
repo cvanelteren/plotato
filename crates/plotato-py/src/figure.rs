@@ -6010,21 +6010,28 @@ impl FigureHandle {
         if !eff_dpi.is_finite() || eff_dpi <= 0.0 {
             return Err(PyValueError::new_err("dpi must be positive and finite"));
         }
-        if let Some(b) = backend
-            && matches!(parse_backend_kind(b)?, BackendKind::Typst)
-        {
-            let spec = &self.spec;
-            let bytes = py
-                .detach(|| {
-                    plotato_export_typst::compile_typst_png(spec, eff_dpi)
-                        .map_err(|e| e.to_string())
-                })
-                .map_err(PyRuntimeError::new_err)?;
-            return Ok(PyBytes::new(py, &bytes).unbind());
-        }
+        let spec = &self.spec;
         let opts = match backend {
             None => RenderOptions::quality(eff_dpi),
             Some(b) => match parse_backend_kind(b)? {
+                BackendKind::Typst => {
+                    let bytes = py
+                        .detach(|| {
+                            plotato_export_typst::compile_typst_png(spec, eff_dpi)
+                                .map_err(|e| e.to_string())
+                        })
+                        .map_err(PyRuntimeError::new_err)?;
+                    return Ok(PyBytes::new(py, &bytes).unbind());
+                }
+                BackendKind::Cpu => {
+                    let bytes = py
+                        .detach(|| {
+                            plotato_render_wgpu::render_png_cpu(spec, eff_dpi)
+                                .map_err(|e| e.to_string())
+                        })
+                        .map_err(PyRuntimeError::new_err)?;
+                    return Ok(PyBytes::new(py, &bytes).unbind());
+                }
                 BackendKind::WgpuFast => RenderOptions::fast(eff_dpi),
                 BackendKind::WgpuQuality | BackendKind::Auto => RenderOptions::quality(eff_dpi),
                 other => {
@@ -6034,7 +6041,6 @@ impl FigureHandle {
                 }
             },
         };
-        let spec = &self.spec;
         let bytes = py
             .detach(|| {
                 plotato_render_wgpu::render_png_with_options(spec, &opts).map_err(|e| e.to_string())
@@ -6043,29 +6049,40 @@ impl FigureHandle {
         Ok(PyBytes::new(py, &bytes).unbind())
     }
 
-    #[pyo3(signature = (dpi = None, fast = None))]
+    #[pyo3(signature = (dpi = None, fast = None, backend = None))]
     pub fn to_rgba<'py>(
         &self,
         py: Python<'py>,
         dpi: Option<f64>,
         fast: Option<bool>,
+        backend: Option<&str>,
     ) -> PyResult<Bound<'py, PyArray3<u8>>> {
         let eff_dpi = dpi.unwrap_or(self.spec.dpi);
         if !eff_dpi.is_finite() || eff_dpi <= 0.0 {
             return Err(PyValueError::new_err("dpi must be positive and finite"));
         }
-        let opts = if fast.unwrap_or(true) {
-            RenderOptions::fast(eff_dpi)
-        } else {
-            RenderOptions::quality(eff_dpi)
-        };
         let spec = &self.spec;
-        let img = py
-            .detach(|| {
+        let use_cpu = match backend {
+            Some(b) => matches!(parse_backend_kind(b)?, BackendKind::Cpu),
+            None => false,
+        };
+        let img = if use_cpu {
+            py.detach(|| {
+                plotato_render_wgpu::render_rgba_cpu(spec, eff_dpi).map_err(|e| e.to_string())
+            })
+            .map_err(PyRuntimeError::new_err)?
+        } else {
+            let opts = if fast.unwrap_or(true) {
+                RenderOptions::fast(eff_dpi)
+            } else {
+                RenderOptions::quality(eff_dpi)
+            };
+            py.detach(|| {
                 plotato_render_wgpu::render_rgba_with_options(spec, &opts)
                     .map_err(|e| e.to_string())
             })
-            .map_err(PyRuntimeError::new_err)?;
+            .map_err(PyRuntimeError::new_err)?
+        };
         let arr1 = PyArray1::from_vec(py, img.pixels);
         arr1.reshape([img.height as usize, img.width as usize, 4])
             .map_err(|e| PyRuntimeError::new_err(e.to_string()))
