@@ -7,7 +7,10 @@ use plotato_core::FigureSpec;
 use thiserror::Error;
 
 pub use app::FigureView;
-pub use state::ViewerState;
+pub use state::{
+    AxesViewSnapshot, DEFAULT_HOVER_SNAP_TOLERANCE, DEFAULT_VIEW_HISTORY_CAP, ExportFormat,
+    HoveredPoint, ViewSnapshot, ViewerState,
+};
 
 #[derive(Debug, Error)]
 pub enum WindowError {
