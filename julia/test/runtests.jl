@@ -1,3 +1,4 @@
+using Dates
 using Test
 using Plotato
 
@@ -308,6 +309,269 @@ end
     pdf = to_pdf(fig)
     @test length(pdf) > 500
     @test String(pdf[1:4]) == "%PDF"
+
+    free!(fig)
+end
+
+@testset "Plotato.jl figure/axes configuration and CPU PNG" begin
+    fig, axs = subplots(2, 2; figsize=(9.0, 6.5), dpi=120.0)
+    set_theme!(fig, "paper")
+    set_theme!(fig, "presentation")
+    set_theme!(fig, "light")
+    set_theme!(fig, "dark")
+    suptitle!(fig, "Wave 4B Julia Config")
+    spacing!(fig; wspace=14.0, hspace=18.0)
+
+    x = collect(range(1.0, 100.0; length=40))
+    plot!(axs[1, 1], x, x .^ 1.5; label="Power", linestyle="--", marker="o", alpha=0.85)
+    xscale!(axs[1, 1], "log")
+    yscale!(axs[1, 1], "log")
+    xlim!(axs[1, 1], 1.0, 100.0)
+    ylim!(axs[1, 1], 1.0, 1200.0)
+    grid!(axs[1, 1], true)
+    format!(axs[1, 1]; title="Log-Log")
+
+    plot!(axs[1, 2], [-10.0, -1.0, 0.0, 1.0, 10.0], [-5.0, -0.5, 0.0, 0.5, 5.0]; step="post")
+    xscale!(axs[1, 2], "symlog")
+    grid!(axs[1, 2], false)
+    format!(axs[1, 2]; title="Symlog Step")
+
+    # Place horizontal bars in bottom-left so category yticklabels sit on the outer left edge
+    bx = [0.0, 1.0, 2.0]
+    bh = [3.0, 5.0, 4.0]
+    bar!(
+        axs[2, 1],
+        bx,
+        bh;
+        width=0.6,
+        horizontal=true,
+        bottoms=[0.5, 1.0, 0.2],
+        hatch="/",
+        category_labels=["Alpha", "Beta", "Gamma"],
+        label="Stacked",
+    )
+
+    hist!(axs[2, 2], [-1.2, -0.5, 0.0, 0.2, 0.4, 0.7, 1.0, 1.4, 1.9, 0.3]; bins=0, density=true, label="PDF")
+    annotate!(axs[2, 2], "Mode Peak", 0.3, 0.4; fontsize=9.0, color="#f59e0b")
+    legend!(axs[2, 2]; loc="upper right")
+
+    json = to_json(fig)
+    @test occursin("Wave 4B Julia Config", json)
+    @test occursin("\"wspace_pt\": 14.0", json)
+    @test occursin("\"hspace_pt\": 18.0", json)
+
+    svg = to_svg(fig)
+    @test occursin("Wave 4B Julia Config", svg)
+    @test occursin("Mode Peak", svg)
+    @test occursin("Alpha", svg)
+    @test occursin("hatch-slash", svg)
+
+    png_cpu = to_png_cpu(fig; dpi=96.0)
+    @test length(png_cpu) > 500
+    @test png_cpu[1:4] == UInt8[0x89, 0x50, 0x4e, 0x47]
+
+    @test_throws ErrorException set_theme!(fig, "unknown_theme_xyz")
+    @test_throws ErrorException xscale!(axs[1, 1], "bogus_scale")
+
+    free!(fig)
+end
+
+@testset "Plotato.jl core series, styled options, contours, and series_colorbar!" begin
+    fig, axs = subplots(2, 2; figsize=(10.0, 8.0), dpi=110.0)
+
+    # Errorbar + fill_between
+    x = [0.0, 1.0, 2.0, 3.0, 4.0]
+    y = [1.0, 2.1, 1.9, 3.2, 2.8]
+    yerr = [0.2, 0.3, 0.25, 0.3, 0.2]
+    fill_between!(axs[1, 1], x, y .- yerr, y .+ yerr; label="Band", color="#3b82f6", alpha=0.28)
+    errorbar!(axs[1, 1], x, y, yerr; label="Obs", color="#1e3a8a", linewidth=1.4)
+    legend!(axs[1, 1]; loc="upper left")
+
+    # Styled scatter with c + cmap + series_colorbar!
+    scatter!(
+        axs[1, 2],
+        x,
+        y;
+        size=40.0,
+        marker="D",
+        alpha=0.9,
+        c=[10.0, 20.0, 30.0, 45.0, 60.0],
+        cmap="Viridis",
+    )
+    series_colorbar!(axs[1, 2]; label="Scatter C")
+
+    # Styled heatmap + series_colorbar!
+    z = [
+        0.0 1.0 2.0
+        3.0 4.0 5.0
+        6.0 7.0 8.0
+    ]
+    heatmap!(
+        axs[2, 1],
+        z;
+        cmap="Plasma",
+        vmin=-1.0,
+        vmax=9.0,
+        extent=(0.0, 10.0, 0.0, 20.0),
+        origin_lower=true,
+        interpolation="bilinear",
+    )
+    series_colorbar!(axs[2, 1]; series_idx=0, side="right", label="Heat Val")
+
+    # Filled contour + line contour + series_colorbar!
+    cx = collect(range(-2.0, 2.0; length=8))
+    cy = collect(range(-1.5, 1.5; length=6))
+    cz = [exp(-(xv^2 + yv^2)) for yv in cy, xv in cx]
+    contourf!(axs[2, 2], cx, cy, cz; levels=[0.1, 0.3, 0.5, 0.7, 0.9], extend="both", cmap="Viridis", alpha=0.9)
+    contour!(axs[2, 2], cx, cy, cz; levels=4, cmap="Inferno", alpha=0.8)
+    series_colorbar!(axs[2, 2]; series_idx=0, label="Gaussian")
+
+    json = to_json(fig)
+    @test occursin("\"vmin\": 10.0", json)
+    @test occursin("\"vmax\": 60.0", json)
+    @test occursin("\"vmin\": -1.0", json)
+    @test occursin("\"vmax\": 9.0", json)
+    @test occursin("\"extend\": \"Both\"", json)
+
+    svg = to_svg(fig)
+    @test occursin("Scatter C", svg)
+    @test occursin("Heat Val", svg)
+    @test occursin("Gaussian", svg)
+
+    # Error when no colormapped series on axes
+    @test_throws ErrorException series_colorbar!(axs[1, 1])
+
+    free!(fig)
+end
+
+@testset "Plotato.jl native Dates.Date and Dates.DateTime support" begin
+    fig, axs = subplots(1, 2; figsize=(10.0, 4.0), dpi=110.0)
+
+    dates = [Date(2024, 1, 1), Date(2024, 2, 1), Date(2024, 3, 1), Date(2024, 4, 1)]
+    vals = Union{Missing, Float64}[10.0, 14.5, missing, 18.2]
+    plot!(axs[1], dates, vals; label="Monthly", color="#2563eb")
+    scatter!(axs[1], dates, [10.5, 14.0, 16.0, 18.0]; size=24.0)
+    xlim!(axs[1], Date(2023, 12, 15), Date(2024, 4, 15))
+    date_format!(axs[1], "%Y-%m"; axis=:x, tz_offset_secs=0)
+    annotate!(axs[1], "Q1 Spike", Date(2024, 2, 1), 15.5)
+
+    dts = [
+        DateTime(2024, 6, 1, 0, 0),
+        DateTime(2024, 6, 1, 6, 0),
+        DateTime(2024, 6, 1, 12, 0),
+        DateTime(2024, 6, 1, 18, 0),
+    ]
+    lo = [1.0, 1.5, 2.0, 1.8]
+    hi = [2.0, 2.8, 3.4, 2.9]
+    fill_between!(axs[2], dts, lo, hi; alpha=0.3)
+    errorbar!(axs[2], dts, [1.5, 2.1, 2.7, 2.3], [0.2, 0.25, 0.3, 0.2])
+    date_format!(axs[2]; axis=:x, fmt="%H:%M", tz_offset_secs=3600)
+
+    json = to_json(fig)
+    @test occursin("\"xscale\": \"DateTime\"", json)
+    @test occursin("%Y-%m", json)
+    @test occursin("\"tz_offset_secs\": 3600", json)
+
+    svg = to_svg(fig)
+    @test occursin("2024-01", svg) || occursin("2024-02", svg)
+    @test occursin("Q1 Spike", svg)
+
+    # Also test Dates on Y-axis
+    fig_y, ax_y = subplots(1, 1; figsize=(4.0, 3.0), dpi=100.0)
+    plot!(ax_y, [1.0, 2.0, 3.0, 4.0], dates)
+    ylim!(ax_y, Date(2024, 1, 1), Date(2024, 5, 1))
+    date_format!(ax_y, "%b %Y"; axis=:y)
+    @test occursin("\"yscale\": \"DateTime\"", to_json(fig_y))
+
+    free!(fig_y)
+    free!(fig)
+end
+
+struct MockDataFrame
+    cols::Dict{Symbol, AbstractVector}
+end
+
+Base.propertynames(df::MockDataFrame) = collect(keys(getfield(df, :cols)))
+function Base.getproperty(df::MockDataFrame, name::Symbol)
+    cols = getfield(df, :cols)
+    haskey(cols, name) && return cols[name]
+    return getfield(df, name)
+end
+Base.getindex(df::MockDataFrame, ::Colon, key::Symbol) = getfield(df, :cols)[key]
+Base.getindex(df::MockDataFrame, ::Colon, key::AbstractString) = getfield(df, :cols)[Symbol(key)]
+
+struct MockBracketTable
+    cols::Dict{String, AbstractVector}
+end
+Base.getindex(t::MockBracketTable, ::Colon, key::AbstractString) = t.cols[String(key)]
+Base.getindex(t::MockBracketTable, ::Colon, key::Symbol) = t.cols[String(key)]
+
+@testset "Plotato.jl duck-typed Tables.jl / DataFrames.jl support" begin
+    fig, axs = subplots(2, 3; figsize=(12.0, 7.5), dpi=100.0)
+
+    # 1. NamedTuple column table (positional & data= kwarg)
+    nt = (
+        t = [Date(2024, 1, 1), Date(2024, 1, 2), Date(2024, 1, 3), Date(2024, 1, 4)],
+        y = Union{Missing, Float64}[1.0, 2.5, missing, 4.0],
+        lo = [0.5, 2.0, 2.5, 3.5],
+        hi = [1.5, 3.0, 3.5, 4.5],
+    )
+    plot!(axs[1, 1], nt, :t, :y; label="NT Line")
+    fill_between!(axs[1, 1], :t, :lo, :hi; data=nt, alpha=0.25)
+
+    # 2. Dict with String & Symbol keys
+    dict_tbl = Dict{String, Any}(
+        "x" => [1.0, 2.0, 3.0, 4.0],
+        "y" => [2.0, 3.5, 2.8, 5.1],
+        "c" => [0.1, 0.4, 0.7, 1.0],
+    )
+    scatter!(axs[1, 2], dict_tbl, :x, "y"; c=:c, cmap="Viridis", size=32.0)
+    scatter!(axs[1, 2], :x, :y; data=dict_tbl, color="#ef4444", size=14.0)
+    series_colorbar!(axs[1, 2]; series_idx=0, label="Dict C")
+
+    # 3. Row table (Vector{NamedTuple}) with Missing values
+    row_tbl = [
+        (x = 1.0, h = 2.0, err = 0.2),
+        (x = 2.0, h = 3.5, err = 0.3),
+        (x = 3.0, h = missing, err = 0.1),
+        (x = 4.0, h = 4.2, err = 0.25),
+    ]
+    bar!(axs[1, 3], row_tbl, :x, :h; width=0.6, label="Row Bar")
+    bar!(axs[1, 3], :x, :h; data=row_tbl, width=0.3, color="#f59e0b")
+
+    # 4. Custom DataFrame-like column table (getproperty + getindex) with Missing
+    df = MockDataFrame(
+        Dict{Symbol, AbstractVector}(
+            :x => [0.0, 1.0, 2.0, 3.0, 4.0],
+            :y => Union{Missing, Float64}[1.2, 2.4, missing, 3.8, 4.5],
+            :e => [0.15, 0.2, 0.1, 0.25, 0.2],
+            :samples => Union{Missing, Float64}[-1.0, -0.3, 0.1, missing, 0.4, 0.9, 1.5, 2.1],
+        ),
+    )
+    errorbar!(axs[2, 1], df, :x, :y; yerr=:e, label="DF Err")
+    errorbar!(axs[2, 1], :x, :y, :e; data=df, color="#10b981")
+
+    # 5. Histogram from table (both positional & data= kwarg)
+    hist!(axs[2, 2], df, :samples; bins=5, label="DF Hist")
+    hist!(axs[2, 2], :samples; data=df, bins=5, density=false, color="#8b5cf6")
+
+    # 6. Bracket-indexed table (`t[:, key]`)
+    bt = MockBracketTable(
+        Dict{String, AbstractVector}(
+            "x" => [1.0, 2.0, 3.0, 4.0],
+            "y1" => [0.5, 1.0, 1.5, 2.0],
+            "y2" => [1.5, 2.2, 2.8, 3.4],
+        ),
+    )
+    fill_between!(axs[2, 3], bt, :x, :y1, :y2; label="Bracket Band")
+    plot!(axs[2, 3], :x, :y2; data=bt, label="Bracket Top")
+
+    svg = to_svg(fig)
+    @test occursin("<svg", svg)
+    @test occursin("Dict C", svg)
+
+    # Zero method ambiguities across the entire Plotato module
+    @test isempty(Test.detect_ambiguities(Plotato))
 
     free!(fig)
 end
