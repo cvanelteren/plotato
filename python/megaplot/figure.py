@@ -831,9 +831,29 @@ class Figure:
         self._figure_defaults: dict[str, Any] = {}
         self._is_fresh_figure: bool = False
         self._refnum: int = 1
+        self._refwidth_target: float | None = None
+        self._dpi: float = float(rc["dpi"])
+        self.stale: bool = False
         self._last_legend_entries: list[dict[str, Any]] | None = None
         self._canvas = _FigureCanvas(self)
         _CURRENT_FIGURE = self
+
+    @property
+    def dpi(self) -> float:
+        """Figure resolution in dots per inch (Matplotlib compatibility)."""
+        return float(self._dpi)
+
+    @dpi.setter
+    def dpi(self, value: float) -> None:
+        self._dpi = float(value)
+        self._handle.set_dpi(self._dpi)
+
+    @property
+    def dpi_scale_trans(self) -> Any:
+        """Inches-to-pixels scale transform for Matplotlib/Seaborn compatibility."""
+        from matplotlib.transforms import Affine2D
+
+        return Affine2D().scale(float(self._dpi))
 
     def __repr__(self) -> str:
         return f"Figure(grid=({self._nrows}, {self._ncols}), axes={len(self._axes)})"
@@ -855,8 +875,53 @@ class Figure:
         return self._canvas
 
     def auto_layout(self) -> Figure:
-        """Flush queued guides and solve figure layout."""
+        """Flush queued guides and solve figure layout, preserving explicit `refwidth`."""
         self._flush_guide_queue()
+        if (
+            self._refwidth_target is not None
+            and self._refwidth_target > 0.0
+            and 1 <= self._refnum <= len(self._axes)
+        ):
+            ref_id = self._axes[self._refnum - 1]._id
+
+            def _measure() -> tuple[float, float, float] | None:
+                layout = json.loads(self._handle.layout_json())
+                fw = float(layout.get("figure_width_pt", 0.0)) / 72.0
+                fh = float(layout.get("figure_height_pt", 0.0)) / 72.0
+                for ax_item in layout.get("axes", ()):
+                    if ax_item.get("axes_id") == ref_id:
+                        pb = ax_item.get("plot_box")
+                        if isinstance(pb, dict) and fw > 0.0 and fh > 0.0:
+                            return (fw, fh, float(pb.get("width", 0.0)) / 72.0)
+                return None
+
+            m0 = _measure()
+            if m0 is not None:
+                fw0, fh0, rw0 = m0
+                if rw0 > 1e-6 and abs(self._refwidth_target - rw0) > 1e-4 * self._refwidth_target:
+                    # Scale both width and height together so fixed-aspect & panel layouts converge cleanly
+                    ratio = self._refwidth_target / rw0
+                    fw1 = max(0.5, fw0 * ratio)
+                    fh1 = max(0.5, fh0 * ratio)
+                    self._handle.set_size_in(fw1, fh1)
+                    aspect_hw = fh0 / max(fw0, 1e-6)
+                    for _ in range(10):
+                        m1 = _measure()
+                        if m1 is None:
+                            break
+                        cur_fw, cur_fh, rw1 = m1
+                        if abs(self._refwidth_target - rw1) <= 1e-4 * self._refwidth_target:
+                            break
+                        denom = rw1 - rw0
+                        if abs(denom) > 1e-7:
+                            slope = (cur_fw - fw0) / denom
+                            next_fw = cur_fw + (self._refwidth_target - rw1) * slope
+                        else:
+                            next_fw = cur_fw * (self._refwidth_target / max(rw1, 1e-6))
+                        next_fw = max(0.5, min(200.0, next_fw))
+                        next_fh = max(0.5, min(200.0, next_fw * aspect_hw))
+                        fw0, rw0 = cur_fw, rw1
+                        self._handle.set_size_in(next_fw, next_fh)
         self._handle.layout_json()
         return self
 
@@ -1148,10 +1213,104 @@ class Figure:
             launch_detached_window(spec_json, title=title, detached=True)
         return self
 
-    def suptitle(self, title: str | None) -> Figure:
+    def suptitle(
+        self,
+        title: str | None,
+        *,
+        va: str | None = None,
+        verticalalignment: str | None = None,
+        ha: str | None = None,
+        horizontalalignment: str | None = None,
+        fontsize: Any = None,
+        size: Any = None,
+        weight: Any = None,
+        fontweight: Any = None,
+        color: Any = None,
+        x: float | None = None,
+        y: float | None = None,
+        pad: Any = None,
+        **kwargs: Any,
+    ) -> Figure:
         """Set or clear the figure suptitle."""
-        self._handle.set_suptitle(title)
+        self._handle.set_suptitle(None if title is None else str(title))
         return self
+
+    def _get_border_axes(
+        self,
+        *,
+        same_type: bool = False,
+        force_recalculate: bool = False,
+    ) -> dict[str, list[Axes]]:
+        """Return axes lying on the outer `'left'`, `'right'`, `'top'`, and `'bottom'` borders."""
+        border_axes: dict[str, list[Axes]] = {
+            "left": [],
+            "right": [],
+            "top": [],
+            "bottom": [],
+        }
+        if not self._axes:
+            return border_axes
+
+        cell_by_id = self._cell_map_by_id()
+        nrows = max(1, int(self._nrows))
+        ncols = max(1, int(self._ncols))
+        grid: list[list[Axes | None]] = [[None for _ in range(ncols)] for _ in range(nrows)]
+        grid_type: list[list[str | None]] = [[None for _ in range(ncols)] for _ in range(nrows)]
+        ax_type: dict[int, str] = {}
+
+        for ax in self._axes:
+            r, c, rs, cs = cell_by_id.get(ax._id, (0, 0, 1, 1))
+            proj_type = ax.projection
+            ax_type[ax._id] = proj_type
+            is_vis = ax.get_visible() if hasattr(ax, "get_visible") else True
+            for rr in range(r, min(nrows, r + rs)):
+                for cc in range(c, min(ncols, c + cs)):
+                    if is_vis:
+                        grid[rr][cc] = ax
+                    grid_type[rr][cc] = proj_type
+
+        dirs = {
+            "left": (0, -1),
+            "right": (0, 1),
+            "top": (-1, 0),
+            "bottom": (1, 0),
+        }
+
+        def _is_border(ax: Axes, dr: int, dc: int) -> bool:
+            r, c, rs, cs = cell_by_id.get(ax._id, (0, 0, 1, 1))
+            my_type = ax_type[ax._id]
+            for rr in range(r, r + rs):
+                for cc in range(c, c + cs):
+                    nr, nc = rr + dr, cc + dc
+                    while True:
+                        if not (0 <= nr < nrows and 0 <= nc < ncols):
+                            return True
+                        other = grid[nr][nc]
+                        if other is ax:
+                            nr += dr
+                            nc += dc
+                            continue
+                        if other is None:
+                            nr += dr
+                            nc += dc
+                            continue
+                        if not same_type and grid_type[nr][nc] != my_type:
+                            return True
+                        o_r, o_c, o_rs, o_cs = cell_by_id.get(other._id, (0, 0, 1, 1))
+                        if dr == 0:
+                            if not (r == o_r and rs == o_rs):
+                                return True
+                        else:
+                            if not (c == o_c and cs == o_cs):
+                                return True
+                        break
+            return False
+
+        for ax in self._axes:
+            for side, (dr, dc) in dirs.items():
+                if _is_border(ax, dr, dc) and ax not in border_axes[side]:
+                    border_axes[side].append(ax)
+        return border_axes
 
     def format(
         self,
@@ -1657,6 +1816,8 @@ class Figure:
     def colorbar(
         self,
         mappable: Mappable | str | Any | None = None,
+        cax: Any = None,
+        ax: Axes | int | Sequence[Axes | int] | AxesGrid | None = None,
         *,
         loc: str = "r",
         side: str | None = None,
@@ -1665,7 +1826,6 @@ class Figure:
         col: Any = None,
         rows: Any = None,
         cols: Any = None,
-        ax: Axes | int | Sequence[Axes | int] | AxesGrid | None = None,
         cmap: Any = None,
         vmin: float | None = None,
         vmax: float | None = None,
@@ -1703,15 +1863,47 @@ class Figure:
         format: Any = None,
         align: str | None = None,
         queue: bool = False,
-    ) -> Figure:
+        **extra_cb_kw: Any,
+    ) -> Any:
         """Add a figure-level, spanning, or inset colorbar (auto-discrete for `contourf` mappables)."""
+        if "orientation" in extra_cb_kw and side is None and loc == "r":
+            ori = str(extra_cb_kw.pop("orientation")).strip().lower()
+            if ori.startswith("h"):
+                loc = "b"
         if extend is not None and str(extend).strip().lower() not in _VALID_EXTEND:
             raise ValueError(
                 f"colorbar extend must be one of {sorted(_VALID_EXTEND)}, got {extend!r}"
             )
-        if isinstance(mappable, str) or hasattr(mappable, "to_megaplot_name"):
+        if (
+            isinstance(mappable, str)
+            or hasattr(mappable, "to_megaplot_name")
+            or (
+                isinstance(mappable, (list, tuple))
+                and len(mappable) > 0
+                and all(isinstance(v, str) for v in mappable)
+            )
+        ):
             if cmap is None:
                 cmap = mappable
+            mappable = None
+        was_mpl_mappable = False
+        if mappable is not None and not isinstance(mappable, Mappable):
+            was_mpl_mappable = True
+            # Matplotlib ScalarMappable (e.g., from Seaborn `sns.heatmap`)
+            if cmap is None and hasattr(mappable, "get_cmap"):
+                try:
+                    cmap = mappable.get_cmap()
+                except Exception:
+                    pass
+            if (vmin is None or vmax is None) and hasattr(mappable, "get_clim"):
+                try:
+                    c0_v, c1_v = mappable.get_clim()
+                    if vmin is None and c0_v is not None:
+                        vmin = float(c0_v)
+                    if vmax is None and c1_v is not None:
+                        vmax = float(c1_v)
+                except Exception:
+                    pass
             mappable = None
         if mappable is None:
             for a in self._axes:
@@ -1721,14 +1913,27 @@ class Figure:
         target_kind, axes_id, r0, r1, c0, c1 = self._resolve_guide_target(
             span=span, row=row, col=col, rows=rows, cols=cols, ax=ax
         )
-        resolved_cmap = (
-            resolve_cmap_name(cmap)
-            if cmap is not None
-            else (mappable.colormap if mappable is not None else (resolve_cmap_name(rc["cmap"]) or "Fire"))
-        )
-        if isinstance(cmap, Colormap) and cmap.is_custom_or_sliced() and resolved_cmap is not None:
-            lut = [tuple(entry) for entry in cmap.to_lut(256)]
-            self._handle.register_colormap(resolved_cmap, lut)
+        cmap_obj: Colormap | None = None
+        if isinstance(cmap, Colormap):
+            cmap_obj = cmap
+        elif isinstance(cmap, (list, tuple)):
+            cmap_obj = Colormap(cmap)
+        elif isinstance(cmap, str):
+            from .colors import _lookup_custom_cmap
+
+            cmap_obj = _lookup_custom_cmap(cmap.strip())
+
+        if cmap_obj is not None:
+            resolved_cmap = cmap_obj.to_megaplot_name()
+            if cmap_obj.is_custom_or_sliced() and resolved_cmap is not None:
+                lut = [tuple(entry) for entry in cmap_obj.to_lut(256)]
+                self._handle.register_colormap(resolved_cmap, lut)
+        else:
+            resolved_cmap = (
+                resolve_cmap_name(cmap)
+                if cmap is not None
+                else (mappable.colormap if mappable is not None else (resolve_cmap_name(rc["cmap"]) or "Fire"))
+            )
 
         resolved_vmin = float(vmin) if vmin is not None else (mappable.vmin if mappable is not None else 0.0)
         resolved_vmax = float(vmax) if vmax is not None else (mappable.vmax if mappable is not None else 1.0)
@@ -1905,6 +2110,47 @@ class Figure:
             explicit_vmin=(vmin is not None),
             explicit_vmax=(vmax is not None),
         )
+        if cax is not None or extra_cb_kw or was_mpl_mappable or ax is not None:
+            fig_ref = self
+            cb_ax = self._axes[axes_id] if (axes_id is not None and 0 <= axes_id < len(self._axes)) else (self._axes[0] if self._axes else None)
+
+            class _ColorbarOutlineProxy:
+                def set_linewidth(self, lw: float) -> None:
+                    pass
+
+                def set_edgecolor(self, color: Any) -> None:
+                    pass
+
+                def set_visible(self, v: bool) -> None:
+                    pass
+
+            class _ColorbarProxy:
+                def __init__(self) -> None:
+                    self.ax = cb_ax
+                    self.outline = _ColorbarOutlineProxy()
+
+                def set_label(self, text: str, **kw: Any) -> None:
+                    pass
+
+                def set_ticks(self, vals: Any, **kw: Any) -> None:
+                    pass
+
+                def set_ticklabels(self, labels: Any, **kw: Any) -> None:
+                    pass
+
+                def minorticks_off(self) -> None:
+                    pass
+
+                def minorticks_on(self) -> None:
+                    pass
+
+                def update_normal(self, m: Any) -> None:
+                    pass
+
+                def __getattr__(self, name: str) -> Any:
+                    return getattr(fig_ref, name)
+
+            return _ColorbarProxy()
         return self
 
     def legend(
@@ -2002,13 +2248,13 @@ class Figure:
 
         return _legends.catlegend(self, labels, colors=colors, **kwargs)  # type: ignore[return-value]
 
-    def numlegend(self, values: Any, **kwargs: Any) -> Figure:
+    def numlegend(self, values: Any = None, **kwargs: Any) -> Figure:
         """Add a figure-level or spanning numeric-level legend."""
         from . import legends as _legends
 
         return _legends.numlegend(self, values, **kwargs)  # type: ignore[return-value]
 
-    def sizelegend(self, sizes: Any, **kwargs: Any) -> Figure:
+    def sizelegend(self, sizes: Any = None, **kwargs: Any) -> Figure:
         """Add a figure-level or spanning marker-size legend."""
         from . import legends as _legends
 
@@ -3585,6 +3831,11 @@ def subplots(
         fig = Figure(handle, nrows=grid_rows, ncols=grid_cols, backend=backend)
 
     fig._refnum = ref_num_val
+    fig._dpi = float(eff_dpi)
+    if rw_explicit is not None and size_in is None and figsize is None and figwidth is None:
+        rw_in_val = _coerce_unit_in(rw_explicit)
+        if rw_in_val is not None and rw_in_val > 0.0:
+            fig._refwidth_target = float(rw_in_val)
     fig._layout_options = {
         "outerpad": outerpad,
         "innerpad": innerpad,

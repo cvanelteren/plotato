@@ -684,7 +684,8 @@ def treemap(
         if cm_obj is not None:
             from .axes import Mappable
 
-            ax._last_mappable = Mappable(cm_obj.to_megaplot_name(), eff_vmin, eff_vmax, ax._id, norm=eff_norm)
+            reg_cmap = ax._register_cmap(cm_obj) if hasattr(ax, "_register_cmap") else cm_obj.to_megaplot_name()
+            ax._last_mappable = Mappable(reg_cmap, eff_vmin, eff_vmax, ax._id, norm=eff_norm)
         ax.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False, spines=False, xticks=[], yticks=[])
         return ax
 
@@ -708,7 +709,8 @@ def treemap(
         palette = [cm_obj.sample(float(tv)) for tv in t_vals]
         from .axes import Mappable
 
-        ax._last_mappable = Mappable(cm_obj.to_megaplot_name(), eff_vmin, eff_vmax, ax._id, norm=eff_norm)
+        reg_cmap = ax._register_cmap(cm_obj) if hasattr(ax, "_register_cmap") else cm_obj.to_megaplot_name()
+        ax._last_mappable = Mappable(reg_cmap, eff_vmin, eff_vmax, ax._id, norm=eff_norm)
     else:
         palette = _pick_colors(len(vals), colors=colors)
 
@@ -1566,7 +1568,7 @@ def heatmap(
     )
     mappable = ax.imshow(
         arr,
-        cmap=cm.to_megaplot_name(),
+        cmap=cm,
         vmin=eff_vmin,
         vmax=eff_vmax,
         norm=ax_norm,
@@ -1847,8 +1849,9 @@ def curved_quiver(
         traj_colors = [cm.sample(float(tv)) for tv in t_vals]
         from .axes import Mappable
 
+        reg_cmap = ax._register_cmap(cm) if hasattr(ax, "_register_cmap") else cm.to_megaplot_name()
         mappable = Mappable(
-            cm.to_megaplot_name(),
+            reg_cmap,
             eff_vmin,
             eff_vmax,
             ax._id,
@@ -1905,8 +1908,25 @@ def _unpack_area_series(
     vals: Any,
     label: Any,
 ) -> tuple[list[np.ndarray], list[str | None]]:
+    if hasattr(vals, "columns") and hasattr(vals, "to_numpy"):
+        cols = list(vals.columns)
+        s_list = [np.asarray(vals[c].to_numpy(), dtype=np.float64).ravel() for c in cols]
+        if isinstance(label, Sequence) and not isinstance(label, (str, bytes)):
+            s_labels: list[str | None] = [str(label[i]) if i < len(label) else None for i in range(len(s_list))]
+        else:
+            s_labels = [str(c) for c in cols]
+        return s_list, s_labels
+    if hasattr(vals, "to_numpy") and not isinstance(vals, np.ndarray):
+        s_list = [np.asarray(vals.to_numpy(), dtype=np.float64).ravel()]
+        if label is not None:
+            s_labels = [str(label) if not isinstance(label, Sequence) or isinstance(label, (str, bytes)) else (str(label[0]) if label else None)]
+        elif getattr(vals, "name", None) is not None:
+            s_labels = [str(vals.name)]
+        else:
+            s_labels = [None]
+        return s_list, s_labels
     if isinstance(vals, Mapping):
-        s_labels: list[str | None] = [str(k) for k in vals.keys()]
+        s_labels = [str(k) for k in vals.keys()]
         s_list = [np.asarray(v, dtype=np.float64).ravel() for v in vals.values()]
         return s_list, s_labels
     if isinstance(vals, np.ndarray) and vals.ndim == 2:
@@ -1928,6 +1948,53 @@ def _unpack_area_series(
     return s_list, lbls
 
 
+def _is_multi_area_data(vals: Any) -> bool:
+    if hasattr(vals, "columns") and hasattr(vals, "to_numpy"):
+        return True
+    if isinstance(vals, np.ndarray) and vals.ndim == 2:
+        return True
+    return isinstance(vals, Mapping) or is_sequence_of_sequences(vals)
+
+
+def _apply_area_df_ticks(ax: Any, vals: Any, coord_len: int, *, horizontal: bool) -> None:
+    if not (hasattr(vals, "index") and hasattr(vals, "to_numpy")):
+        return
+    idx_vals = list(vals.index)
+    if len(idx_vals) != coord_len or coord_len == 0:
+        return
+    if all(isinstance(v, str) for v in idx_vals) and hasattr(ax, "format"):
+        pos = list(range(coord_len))
+        lbls = [str(v) for v in idx_vals]
+        if horizontal:
+            ax.format(yticks=pos, yticklabels=lbls)
+        else:
+            ax.format(xticks=pos, xticklabels=lbls)
+
+
+def _apply_area_guides(
+    ax: Any,
+    *,
+    legend: Any = None,
+    legend_kw: Mapping[str, Any] | None = None,
+    colorbar: Any = None,
+    colorbar_kw: Mapping[str, Any] | None = None,
+) -> None:
+    if hasattr(ax, "_maybe_add_guides"):
+        ax._maybe_add_guides(
+            None,
+            colorbar=colorbar,
+            colorbar_kw=dict(colorbar_kw) if colorbar_kw is not None else None,
+            legend=legend,
+            legend_kw=dict(legend_kw) if legend_kw is not None else None,
+        )
+        return
+    if legend is not None and legend is not False:
+        lkw = dict(legend_kw) if legend_kw is not None else {}
+        if isinstance(legend, str) and "loc" not in lkw:
+            lkw["loc"] = legend
+        ax.legend(**lkw)
+
+
 def area(
     ax: Any,
     x: Any,
@@ -1940,23 +2007,37 @@ def area(
     edgecolor: str | None = None,
     edgewidth: float | None = None,
     line: bool = True,
-    linewidth: float = 1.4,
+    linewidth: float | None = None,
+    lw: float | None = None,
     label: Any = None,
     labels: Sequence[str] | None = None,
     hatch: str | None = None,
     stacked: bool = False,
+    stack: bool | None = None,
     where: Any = None,
     negpos: bool = False,
     negcolor: str | None = None,
     poscolor: str | None = None,
+    cycle: Any = None,
+    cycle_kw: Mapping[str, Any] | None = None,
+    zorder: int | None = None,
+    legend: Any = None,
+    legend_kw: Mapping[str, Any] | None = None,
+    colorbar: Any = None,
+    colorbar_kw: Mapping[str, Any] | None = None,
 ) -> Any:
     """Fill area between `(x, y)` and `(x, y2)` with optional stacking, `where` mask, and `negpos` split."""
     x_arr = np.asarray(x, dtype=np.float64).ravel()
     if x_arr.size == 0:
         return ax
 
+    eff_lw = float(linewidth) if linewidth is not None else (float(lw) if lw is not None else 1.4)
+    eff_stacked = bool(stack) if stack is not None else bool(stacked)
     eff_label = labels if labels is not None else label
-    is_multi = isinstance(y, Mapping) or is_sequence_of_sequences(y)
+    is_multi = _is_multi_area_data(y)
+    _apply_area_df_ticks(ax, y, x_arr.size, horizontal=False)
+
+    created_handles: list[Any] = []
 
     def _draw_single_area(
         xa: np.ndarray,
@@ -1965,6 +2046,8 @@ def area(
         col: str | None,
         lbl: str | None,
     ) -> None:
+        from .legends import LegendEntry
+
         if where is None and not negpos:
             ax.fill_between(
                 xa,
@@ -1976,14 +2059,26 @@ def area(
                 edgewidth=edgewidth,
                 label=lbl,
                 hatch=hatch,
+                zorder=zorder,
             )
             if line:
                 ax.plot(
                     xa,
                     ya,
                     color=edgecolor if edgecolor is not None else col,
-                    linewidth=float(linewidth),
+                    linewidth=eff_lw,
+                    zorder=zorder,
                 )
+            created_handles.append(
+                LegendEntry(
+                    label=lbl or "",
+                    color=col or "#1f77b4",
+                    kind="patch",
+                    alpha=float(alpha),
+                    edgecolor=edgecolor,
+                    hatch=hatch,
+                )
+            )
             return
 
         xb, y1b, y2b = np.broadcast_arrays(
@@ -2010,13 +2105,15 @@ def area(
                 edgewidth=edgewidth,
                 label=lbl if not labeled else None,
                 hatch=hatch,
+                zorder=zorder,
             )
             if line:
                 ax.plot(
                     xr,
                     y1r,
                     color=edgecolor if edgecolor is not None else c_fill,
-                    linewidth=float(linewidth),
+                    linewidth=eff_lw,
+                    zorder=zorder,
                 )
             labeled = True
 
@@ -2034,9 +2131,21 @@ def area(
             else:
                 _emit(xf[s_idx:e_idx], y1f[s_idx:e_idx], y2f[s_idx:e_idx], col)
 
-    if stacked:
+        created_handles.append(
+            LegendEntry(
+                label=lbl or "",
+                color=col or pos_c,
+                kind="patch",
+                alpha=float(alpha),
+                edgecolor=edgecolor,
+                hatch=hatch,
+            )
+        )
+
+    eff_colors = colors if colors is not None else (color if cycle is None else cycle)
+    if eff_stacked:
         ys_list, s_labels = _unpack_area_series(x_arr.size, y, eff_label)
-        palette = _pick_colors(len(ys_list), colors=colors if colors is not None else color)
+        palette = _pick_colors(len(ys_list), colors=eff_colors)
         if not is_multi and len(ys_list) == 1:
             prev = getattr(ax, "_megaplot_area_stack", None)
             if (
@@ -2050,6 +2159,7 @@ def area(
             top = base + ys_list[0]
             _draw_single_area(x_arr, top, base, color if isinstance(color, str) else None, s_labels[0])
             ax._megaplot_area_stack = (x_arr.copy(), top)
+            _apply_area_guides(ax, legend=legend, legend_kw=legend_kw, colorbar=colorbar, colorbar_kw=colorbar_kw)
             return ax
 
         cum = np.broadcast_to(np.asarray(y2, dtype=np.float64), x_arr.shape).astype(np.float64, copy=True)
@@ -2057,14 +2167,16 @@ def area(
             next_cum = cum + layer
             _draw_single_area(x_arr, next_cum, cum, palette[idx], lbl)
             cum = next_cum
-        return ax
+        _apply_area_guides(ax, legend=legend, legend_kw=legend_kw, colorbar=colorbar, colorbar_kw=colorbar_kw)
+        return created_handles
 
     if is_multi:
         ys_list, s_labels = _unpack_area_series(x_arr.size, y, eff_label)
-        palette = _pick_colors(len(ys_list), colors=colors if colors is not None else color)
+        palette = _pick_colors(len(ys_list), colors=eff_colors)
         for idx, (layer, lbl) in enumerate(zip(ys_list, s_labels)):
             _draw_single_area(x_arr, layer, y2, palette[idx], lbl)
-        return ax
+        _apply_area_guides(ax, legend=legend, legend_kw=legend_kw, colorbar=colorbar, colorbar_kw=colorbar_kw)
+        return created_handles
 
     _draw_single_area(
         x_arr,
@@ -2073,6 +2185,7 @@ def area(
         color if isinstance(color, str) or color is None else str(color),
         str(eff_label) if eff_label is not None else None,
     )
+    _apply_area_guides(ax, legend=legend, legend_kw=legend_kw, colorbar=colorbar, colorbar_kw=colorbar_kw)
     return ax
 
 
@@ -2088,23 +2201,37 @@ def areax(
     edgecolor: str | None = None,
     edgewidth: float | None = None,
     line: bool = True,
-    linewidth: float = 1.4,
+    linewidth: float | None = None,
+    lw: float | None = None,
     label: Any = None,
     labels: Sequence[str] | None = None,
     hatch: str | None = None,
     stacked: bool = False,
+    stack: bool | None = None,
     where: Any = None,
     negpos: bool = False,
     negcolor: str | None = None,
     poscolor: str | None = None,
+    cycle: Any = None,
+    cycle_kw: Mapping[str, Any] | None = None,
+    zorder: int | None = None,
+    legend: Any = None,
+    legend_kw: Mapping[str, Any] | None = None,
+    colorbar: Any = None,
+    colorbar_kw: Mapping[str, Any] | None = None,
 ) -> Any:
     """Fill horizontal area between `(x, y)` and `(x2, y)` along `y`."""
     y_arr = np.asarray(y, dtype=np.float64).ravel()
     if y_arr.size == 0:
         return ax
 
+    eff_lw = float(linewidth) if linewidth is not None else (float(lw) if lw is not None else 1.4)
+    eff_stacked = bool(stack) if stack is not None else bool(stacked)
     eff_label = labels if labels is not None else label
-    is_multi = isinstance(x, Mapping) or is_sequence_of_sequences(x)
+    is_multi = _is_multi_area_data(x)
+    _apply_area_df_ticks(ax, x, y_arr.size, horizontal=True)
+
+    created_handles: list[Any] = []
 
     def _draw_single_areax(
         ya: np.ndarray,
@@ -2113,6 +2240,8 @@ def areax(
         col: str | None,
         lbl: str | None,
     ) -> None:
+        from .legends import LegendEntry
+
         fill_col = col if col is not None else Cycle(rc["cycle"]).color_at(0)
         xb, x2b, yb = np.broadcast_arrays(
             xa, np.asarray(x2a, dtype=np.float64), ya
@@ -2147,12 +2276,13 @@ def areax(
                     x1r,
                     yr,
                     color=edgecolor if edgecolor is not None else c_fill,
-                    linewidth=float(linewidth),
+                    linewidth=eff_lw,
                     label=lbl if not labeled else None,
+                    zorder=zorder,
                 )
                 labeled = True
             elif lbl is not None and not labeled:
-                ax.plot(x1r[:1], yr[:1], color=c_fill, linewidth=0.0, alpha=0.0, label=lbl)
+                ax.plot(x1r[:1], yr[:1], color=c_fill, linewidth=0.0, alpha=0.0, label=lbl, zorder=zorder)
                 labeled = True
 
         for s_idx, e_idx in finite_runs(valid):
@@ -2169,9 +2299,21 @@ def areax(
             else:
                 _emit(yf[s_idx:e_idx], xf[s_idx:e_idx], x2f[s_idx:e_idx], fill_col)
 
-    if stacked:
+        created_handles.append(
+            LegendEntry(
+                label=lbl or "",
+                color=fill_col,
+                kind="patch",
+                alpha=float(alpha),
+                edgecolor=edgecolor,
+                hatch=hatch,
+            )
+        )
+
+    eff_colors = colors if colors is not None else (color if cycle is None else cycle)
+    if eff_stacked:
         xs_list, s_labels = _unpack_area_series(y_arr.size, x, eff_label)
-        palette = _pick_colors(len(xs_list), colors=colors if colors is not None else color)
+        palette = _pick_colors(len(xs_list), colors=eff_colors)
         if not is_multi and len(xs_list) == 1:
             prev = getattr(ax, "_megaplot_areax_stack", None)
             if (
@@ -2185,6 +2327,7 @@ def areax(
             top = base + xs_list[0]
             _draw_single_areax(y_arr, top, base, color if isinstance(color, str) else None, s_labels[0])
             ax._megaplot_areax_stack = (y_arr.copy(), top)
+            _apply_area_guides(ax, legend=legend, legend_kw=legend_kw, colorbar=colorbar, colorbar_kw=colorbar_kw)
             return ax
 
         cum = np.broadcast_to(np.asarray(x2, dtype=np.float64), y_arr.shape).astype(np.float64, copy=True)
@@ -2192,14 +2335,16 @@ def areax(
             next_cum = cum + layer
             _draw_single_areax(y_arr, next_cum, cum, palette[idx], lbl)
             cum = next_cum
-        return ax
+        _apply_area_guides(ax, legend=legend, legend_kw=legend_kw, colorbar=colorbar, colorbar_kw=colorbar_kw)
+        return created_handles
 
     if is_multi:
         xs_list, s_labels = _unpack_area_series(y_arr.size, x, eff_label)
-        palette = _pick_colors(len(xs_list), colors=colors if colors is not None else color)
+        palette = _pick_colors(len(xs_list), colors=eff_colors)
         for idx, (layer, lbl) in enumerate(zip(xs_list, s_labels)):
             _draw_single_areax(y_arr, layer, x2, palette[idx], lbl)
-        return ax
+        _apply_area_guides(ax, legend=legend, legend_kw=legend_kw, colorbar=colorbar, colorbar_kw=colorbar_kw)
+        return created_handles
 
     _draw_single_areax(
         y_arr,
@@ -2208,6 +2353,7 @@ def areax(
         color if isinstance(color, str) or color is None else str(color),
         str(eff_label) if eff_label is not None else None,
     )
+    _apply_area_guides(ax, legend=legend, legend_kw=legend_kw, colorbar=colorbar, colorbar_kw=colorbar_kw)
     return ax
 
 
@@ -2223,7 +2369,7 @@ def hist2d(
     vmax: float | None = None,
     density: bool = False,
     cbar: bool = False,
-    colorbar: bool | None = None,
+    colorbar: bool | str | None = None,
     alpha: float = 1.0,
     norm: Any = None,
     levels: Any = None,
@@ -2256,7 +2402,7 @@ def hist2d(
         xedges,
         yedges,
         counts.T,
-        cmap=cm.to_megaplot_name(),
+        cmap=cm,
         vmin=eff_vmin,
         vmax=eff_vmax,
         norm=ax_norm,
@@ -2272,6 +2418,8 @@ def hist2d(
             discrete=discrete,
             norm=ax_norm,
         )
+        if isinstance(colorbar, str) and "loc" not in cb_kw and "side" not in cb_kw:
+            cb_kw["loc"] = colorbar
         ax.colorbar(mappable, **cb_kw)
     return mappable
 
@@ -2520,7 +2668,7 @@ def scatter_corr(
         s=s,
         c=c,
         color=color,
-        cmap=resolve_cmap_name(cmap),
+        cmap=cmap,
         vmin=vmin,
         vmax=vmax,
         marker=marker,

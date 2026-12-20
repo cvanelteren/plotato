@@ -948,9 +948,28 @@ def _lookup_custom_cmap(name: str) -> Colormap | None:
         for key, cmap in _CUSTOM_CMAPS.items():
             if key.lower() == base_low:
                 return cmap.reversed()
-    if _lookup_builtin_stops(raw_base) is None and (resolved_cyc := _resolve_cycle_colors(raw_base)) is not None:
-        canon, hexes = resolved_cyc
-        return DiscreteColormap(hexes, name=canon, reverse=rev)
+    if _lookup_builtin_stops(raw_base) is None:
+        if (resolved_cyc := _resolve_cycle_colors(raw_base)) is not None:
+            canon, hexes = resolved_cyc
+            return DiscreteColormap(hexes, name=canon, reverse=rev)
+        try:
+            from matplotlib import colormaps as mpl_cmaps
+
+            mpl_cm = mpl_cmaps[raw_base]
+            stops = [
+                tuple(float(v) for v in mpl_cm(u))  # type: ignore[misc]
+                for u in np.linspace(0.0, 1.0, 256)
+            ]
+            return _make_colormap_from_stops(stops, raw_base, reverse=rev, is_builtin=False)
+        except Exception:
+            pass
+        if raw_base.strip().lower() not in ("none", "transparent"):
+            try:
+                mono_rgba = parse_color_rgba(raw_base)
+                mono = PerceptualColormap.from_color(raw_base, mono_rgba)
+                return mono.reversed() if rev else mono
+            except (ValueError, TypeError):
+                pass
     return None
 
 
@@ -1321,6 +1340,19 @@ class Colormap:
                 self._is_builtin = False
                 if self.listmode == "discrete" and disc_n is None:
                     disc_n = len(self._stops)
+            self.left = left_f
+            self.right = right_f
+            self.reverse = rev
+            self.discrete = disc_n
+            self.gamma = gamma_f
+        elif callable(src) and hasattr(src, "name"):
+            raw_name = str(getattr(src, "name", "custom"))
+            self.base_name = raw_name
+            self._stops = [
+                tuple(float(v) for v in src(float(u)))  # type: ignore[misc]
+                for u in np.linspace(0.0, 1.0, 256)
+            ]
+            self._is_builtin = False
             self.left = left_f
             self.right = right_f
             self.reverse = rev
@@ -2258,6 +2290,8 @@ def resolve_cmap_name(cmap: str | Colormap | None) -> str | None:
         return None
     if isinstance(cmap, Colormap):
         return cmap.to_megaplot_name()
+    if not isinstance(cmap, str) and hasattr(cmap, "name") and isinstance(getattr(cmap, "name", None), str):
+        return resolve_cmap_name(cmap.name)
     raw_base, rev = _split_cmap_suffix(str(cmap))
     custom = _lookup_custom_cmap(raw_base)
     if custom is not None:

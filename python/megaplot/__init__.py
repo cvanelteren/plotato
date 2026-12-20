@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import warnings as _stdlib_warnings
+from collections.abc import Iterator
+from typing import Any
+
 from ._megaplot import (
     available_backends,
     available_colormaps,
@@ -133,12 +137,15 @@ from .figure import (
 SubplotGrid = AxesGrid
 from .legends import (
     LegendEntry,
+    _resolve_country_geometry as _legend_resolve_country_geometry,
     catlegend,
     entrylegend,
     geolegend,
     numlegend,
     sizelegend,
 )
+
+legend._resolve_country_geometry = _legend_resolve_country_geometry  # type: ignore[attr-defined]
 from .magic import load_ipython_extension, try_auto_register_magic
 from .rc import load_ultraplotrc, load_user_rc, rc, rc_matplotlib, rc_ultraplot
 from .scales import (
@@ -204,6 +211,81 @@ from .tickers import (
 from .units import arange, edges, edges2d, units
 
 __version__: str = version()
+
+
+class _WarningsProxy:
+    """Wrapper around stdlib `warnings` exposing `UltraPlotWarning` for drop-in parity."""
+
+    UltraPlotWarning = UserWarning
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(_stdlib_warnings, name)
+
+    def __repr__(self) -> str:
+        return "<megaplot.warnings proxy>"
+
+
+warnings = _WarningsProxy()
+
+
+class _ColormapsProxy:
+    """Dictionary-like registry proxy returning `Colormap` instances by name."""
+
+    def keys(self) -> list[str]:
+        from .colors import _BUILTIN_COLORMAPS, _CUSTOM_CMAPS
+
+        seen: set[str] = set()
+        out: list[str] = []
+        for candidate in (
+            list(available_colormaps()),
+            [canon for canon, _ in _BUILTIN_COLORMAPS.values()],
+            list(_CUSTOM_CMAPS.keys()),
+        ):
+            for name in candidate:
+                if name not in seen:
+                    seen.add(name)
+                    out.append(name)
+        return out
+
+    def get_cmap(self, name: str | Colormap | None = None) -> Colormap:
+        if name is None:
+            name = str(rc["cmap"])
+        if isinstance(name, Colormap):
+            return name
+        return Colormap(name)
+
+    def get(self, name: str, default: Any = None) -> Colormap | Any:
+        try:
+            return self[name]
+        except KeyError:
+            return default
+
+    def __getitem__(self, name: str) -> Colormap:
+        try:
+            return Colormap(name)
+        except (ValueError, TypeError) as exc:
+            raise KeyError(name) from exc
+
+    def __contains__(self, name: object) -> bool:
+        if not isinstance(name, str):
+            return False
+        try:
+            Colormap(name)
+            return True
+        except (ValueError, TypeError):
+            return False
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.keys())
+
+    def __len__(self) -> int:
+        return len(self.keys())
+
+    def __repr__(self) -> str:
+        return f"_ColormapsProxy({len(self)} colormaps)"
+
+
+colormaps = _ColormapsProxy()
 
 # Automatically register `%megaplot` when imported inside IPython / Jupyter / Zed REPL.
 try_auto_register_magic()
@@ -321,6 +403,8 @@ __all__ = [
     "contrasting_text_color",
     "resolve_cmap_name",
     "resolve_cycle_spec",
+    "colormaps",
+    "warnings",
     # Units & grid helpers
     "units",
     "arange",

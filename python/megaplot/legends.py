@@ -5,6 +5,7 @@ from __future__ import annotations
 import inspect
 import json
 import math
+import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -39,12 +40,187 @@ _ENTRY_STYLE_KEYS = frozenset(
         "linewidth",
         "lw",
         "marker",
+        "markers",
         "markersize",
         "ms",
         "hatch",
+        "markeredgecolor",
+        "mec",
+        "markeredgewidth",
+        "mew",
+        "markerfacecolor",
+        "mfc",
+        "fill",
+        "joinstyle",
     }
 )
 _TARGET_SPAN_KEYS = frozenset({"span", "row", "col", "rows", "cols", "ax"})
+
+_GEO_SHORTHANDS = frozenset(
+    {
+        "triangle",
+        "hexagon",
+        "square",
+        "circle",
+        "diamond",
+        "pentagon",
+        "octagon",
+        "star",
+        "rectangle",
+        "polygon",
+        "line",
+        "point",
+    }
+)
+
+
+def _normalize_loc(loc: str | None, default: str = "ur") -> str:
+    if loc is None:
+        return default
+    key = str(loc).strip().lower()
+    aliases = {
+        "upper right": "ur",
+        "upper_right": "ur",
+        "best": "ur",
+        "upper left": "ul",
+        "upper_left": "ul",
+        "lower left": "ll",
+        "lower_left": "ll",
+        "lower right": "lr",
+        "lower_right": "lr",
+        "upper center": "uc",
+        "upper_center": "uc",
+        "lower center": "lc",
+        "lower_center": "lc",
+        "top": "t",
+        "outer top": "t",
+        "outer_top": "t",
+        "bottom": "b",
+        "outer bottom": "b",
+        "outer_bottom": "b",
+        "left": "l",
+        "outer left": "l",
+        "outer_left": "l",
+        "right": "r",
+        "outer right": "r",
+        "outer_right": "r",
+    }
+    return aliases.get(key, key)
+
+
+def _resolve_country_geometry(code: str) -> Any:
+    """Resolve an ISO country code (e.g. `'AU'`) via Cartopy's local Natural Earth cache."""
+    norm_code = str(code).strip().upper()
+    try:
+        import cartopy.io.shapereader as shpreader  # type: ignore[import-not-found]
+    except Exception as exc:
+        raise ValueError(f"Unknown country shorthand: {code!r}") from exc
+    try:
+        shp_path = shpreader.natural_earth(
+            resolution="110m", category="cultural", name="admin_0_countries"
+        )
+        reader = shpreader.Reader(shp_path)
+        for rec in reader.records():
+            attrs = rec.attributes
+            for field in ("ISO_A2", "ISO_A2_EH", "ADM0_A3", "ISO_A3", "NAME", "ADMIN"):
+                val = str(attrs.get(field, "")).strip().upper()
+                if val == norm_code:
+                    return rec.geometry
+    except Exception as exc:
+        raise ValueError(f"Unknown country shorthand: {code!r}") from exc
+    raise ValueError(f"Unknown country shorthand: {code!r}")
+
+
+def _active_country_resolver() -> Callable[[str], Any]:
+    mp_mod = sys.modules.get("megaplot")
+    leg_obj = getattr(mp_mod, "legend", None) if mp_mod is not None else None
+    custom_fn = getattr(leg_obj, "_resolve_country_geometry", None) if leg_obj is not None else None
+    if callable(custom_fn):
+        return custom_fn
+    return _resolve_country_geometry
+
+
+def _is_geometry_spec(val: Any) -> bool:
+    if isinstance(val, str):
+        low = val.strip().lower()
+        return low in _GEO_SHORTHANDS or low.startswith("country:")
+    if hasattr(val, "geom_type") or hasattr(val, "vertices"):
+        return True
+    return False
+
+
+class _LegendTextProxy:
+    """Lightweight Matplotlib Text stand-in exposing `.get_text()`."""
+
+    def __init__(self, text: str) -> None:
+        self._text = str(text)
+
+    def get_text(self) -> str:
+        return self._text
+
+    def __repr__(self) -> str:
+        return f"_LegendTextProxy({self._text!r})"
+
+
+def _entry_to_mpl_handle(entry: LegendEntry) -> Any:
+    try:
+        import matplotlib.lines as mlines
+        import matplotlib.patches as mpatches
+    except Exception:
+        return entry
+    try:
+        fc_rgba = parse_color_rgba(entry.color) if entry.color else (0.0, 0.0, 0.0, 0.0)
+    except Exception:
+        fc_rgba = (0.12, 0.47, 0.71, 1.0)
+    ec_rgba: Any = "none"
+    if entry.edgecolor is not None:
+        try:
+            ec_rgba = parse_color_rgba(entry.edgecolor)
+        except Exception:
+            ec_rgba = entry.edgecolor
+    if entry.kind in ("patch", "bar"):
+        return mpatches.Patch(
+            facecolor=fc_rgba,
+            edgecolor=ec_rgba,
+            linewidth=entry.linewidth if entry.linewidth is not None else 1.0,
+            linestyle=entry.linestyle or "-",
+            hatch=entry.hatch,
+            alpha=entry.alpha,
+            label=entry.label,
+        )
+    return mlines.Line2D(
+        [],
+        [],
+        color=fc_rgba,
+        marker=entry.marker,
+        markersize=entry.markersize if entry.markersize is not None else 6.0,
+        linestyle=entry.linestyle if entry.linestyle is not None else ("None" if entry.kind == "marker" else "-"),
+        linewidth=entry.linewidth if entry.linewidth is not None else 1.5,
+        alpha=entry.alpha,
+        label=entry.label,
+    )
+
+
+class _LegendProxy:
+    """Matplotlib-compatible Legend wrapper returned by semantic legend helpers."""
+
+    def __init__(self, target: Any, entries: Sequence[LegendEntry]) -> None:
+        self._target = target
+        self._entries = list(entries)
+        self._texts = [_LegendTextProxy(e.label) for e in self._entries]
+        self.legend_handles = [_entry_to_mpl_handle(e) for e in self._entries]
+
+    def get_texts(self) -> list[_LegendTextProxy]:
+        return list(self._texts)
+
+    def get_lines(self) -> list[Any]:
+        return [h for h in self.legend_handles if not hasattr(h, "get_facecolor")]
+
+    def get_patches(self) -> list[Any]:
+        return [h for h in self.legend_handles if hasattr(h, "get_facecolor")]
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._target, name)
 
 
 @dataclass
@@ -414,6 +590,12 @@ _LEGEND_STYLE_KEYS = frozenset(
         "frame_alpha",
         "framealpha",
         "frame_edgecolor",
+        "fancybox",
+        "shadow",
+        "align",
+        "queue",
+        "handlelength",
+        "handleheight",
     }
 )
 
@@ -450,6 +632,18 @@ def _split_entry_and_legend_kwargs(kwargs: dict[str, Any]) -> tuple[dict[str, An
     return span_kwargs, entry_kwargs, legend_kwargs
 
 
+def _resolve_per_label_style(spec: Any, label: str, idx: int, default: Any = None) -> Any:
+    if spec is None:
+        return default
+    if isinstance(spec, Mapping):
+        return spec.get(label, default)
+    if isinstance(spec, str):
+        return spec
+    if isinstance(spec, Sequence):
+        return spec[idx % len(spec)] if len(spec) > 0 else default
+    return spec
+
+
 def entrylegend(
     target: Axes | Figure,
     entries: Sequence[LegendEntry | Mapping[str, Any] | tuple[str, Any]] | Mapping[str, Any],
@@ -467,12 +661,15 @@ def entrylegend(
     facecolor: Any = None,
     edgecolor: Any = None,
     frame_alpha: float | None = None,
+    add: bool = True,
     **kwargs: Any,
-) -> Axes | Figure:
+) -> Any:
     """Add a legend constructed from explicit `LegendEntry` items to an `Axes` or `Figure`."""
     span_kwargs: dict[str, Any] = {}
     extra_frame = kwargs.pop("frame", None)
     extra_frame_alpha = kwargs.pop("framealpha", None)
+    for k in ("fancybox", "shadow", "align", "queue", "handlelength", "handleheight"):
+        kwargs.pop(k, None)
     for k in list(kwargs):
         if k in _TARGET_SPAN_KEYS:
             span_kwargs[k] = kwargs.pop(k)
@@ -480,6 +677,11 @@ def entrylegend(
         unknown = ", ".join(sorted(kwargs))
         raise TypeError(f"entrylegend() got unexpected keyword argument(s): {unknown}")
 
+    entry_list = _normalize_entries(entries)
+    if not add:
+        return entry_list, [e.label for e in entry_list]
+
+    eff_loc = _normalize_loc(loc, "ur")
     eff_frameon = frameon if frameon is not None else extra_frame
     eff_frame_alpha = frame_alpha if frame_alpha is not None else extra_frame_alpha
     cols = ncols if ncols is not None else ncol
@@ -487,7 +689,6 @@ def entrylegend(
     eff_edgecolor = _color_to_hex(edgecolor) if edgecolor is not None else None
 
     handle, target_kind, axes_id, r0, r1, c0, c1 = _resolve_target(target, span_kwargs)
-    entry_list = _normalize_entries(entries)
 
     extra_legend_kw: dict[str, Any] = {}
     try:
@@ -516,7 +717,7 @@ def entrylegend(
                 row_end=r1,
                 col_start=c0,
                 col_end=c1,
-                loc=loc,
+                loc=eff_loc,
                 title=title,
                 ncols=cols,
                 frameon=eff_frameon,
@@ -524,7 +725,7 @@ def entrylegend(
                 entries=[e.to_dict() for e in entry_list],
                 **extra_legend_kw,
             )
-            return target
+            return _LegendProxy(target, entry_list)
         except TypeError:
             pass
 
@@ -540,7 +741,7 @@ def entrylegend(
         row_end=r1,
         col_start=c0,
         col_end=c1,
-        loc=loc,
+        loc=eff_loc,
         title=title,
         ncols=cols,
         frameon=eff_frameon,
@@ -548,13 +749,13 @@ def entrylegend(
         auto_entries_from_axes_ids=auto_ids,
         **extra_legend_kw,
     )
-    return target
+    return _LegendProxy(target, entry_list)
 
 
 def catlegend(
     target: Axes | Figure,
     labels: Sequence[str] | Mapping[str, Any],
-    colors: Sequence[Any] | str | Cycle | Colormap | None = None,
+    colors: Sequence[Any] | Mapping[str, Any] | str | Cycle | Colormap | None = None,
     *,
     kind: str = "marker",
     loc: str = "ur",
@@ -562,31 +763,65 @@ def catlegend(
     ncols: int | None = None,
     frameon: bool | None = None,
     fontsize: float | None = None,
+    color: Any = None,
+    line: bool | None = None,
+    handle_kw: Mapping[str, Any] | None = None,
+    add: bool = True,
     **kwargs: Any,
-) -> Axes | Figure:
+) -> Any:
     """Add a categorical legend mapping `labels` (or a `dict[label, color]`) to swatches."""
-    span_kwargs, entry_kwargs, legend_kwargs = _split_entry_and_legend_kwargs(kwargs)
+    merged_kw = dict(handle_kw) if handle_kw is not None else {}
+    merged_kw.update(kwargs)
+    span_kwargs, entry_kwargs, legend_kwargs = _split_entry_and_legend_kwargs(merged_kw)
     _, _, axes_id, _, _, _, _ = _resolve_target(target, span_kwargs)
     if frameon is None:
         frameon = False
+    if line is True and kind == "marker":
+        kind = "line"
+
+    eff_colors = colors if colors is not None else color
+    markers_spec = entry_kwargs.pop("markers", entry_kwargs.pop("marker", None))
 
     if isinstance(labels, Mapping):
         label_list = [str(k) for k in labels.keys()]
-        resolved_colors = (
-            _resolve_colors_for_count(colors, len(label_list), target, axes_id=axes_id)
-            if colors is not None
-            else [_color_to_hex(v) for v in labels.values()]
-        )
+        if isinstance(eff_colors, Mapping):
+            resolved_colors = [
+                _color_to_hex(eff_colors.get(lbl, v))
+                for lbl, v in zip(label_list, labels.values())
+            ]
+        elif eff_colors is not None:
+            resolved_colors = _resolve_colors_for_count(eff_colors, len(label_list), target, axes_id=axes_id)
+        else:
+            resolved_colors = [_color_to_hex(v) for v in labels.values()]
     else:
         label_list = [str(lbl) for lbl in labels]
-        resolved_colors = _resolve_colors_for_count(
-            colors, len(label_list), target, axes_id=axes_id
-        )
+        if isinstance(eff_colors, Mapping):
+            fallback = _resolve_colors_for_count(None, len(label_list), target, axes_id=axes_id)
+            resolved_colors = [
+                _color_to_hex(eff_colors[lbl]) if lbl in eff_colors else fallback[i]
+                for i, lbl in enumerate(label_list)
+            ]
+        else:
+            resolved_colors = _resolve_colors_for_count(
+                eff_colors, len(label_list), target, axes_id=axes_id
+            )
 
-    entries = [
-        LegendEntry(label=lbl, color=col, kind=kind, **entry_kwargs)
-        for lbl, col in zip(label_list, resolved_colors)
-    ]
+    entries: list[LegendEntry] = []
+    for i, (lbl, col) in enumerate(zip(label_list, resolved_colors)):
+        per_kw = dict(entry_kwargs)
+        per_kw.pop("fill", None)
+        per_kw.pop("joinstyle", None)
+        per_kw.pop("markeredgecolor", None)
+        per_kw.pop("mec", None)
+        per_kw.pop("markeredgewidth", None)
+        per_kw.pop("mew", None)
+        per_kw.pop("markerfacecolor", None)
+        per_kw.pop("mfc", None)
+        mk = _resolve_per_label_style(markers_spec, lbl, i, default=None)
+        if mk is not None:
+            per_kw["marker"] = mk
+        entries.append(LegendEntry(label=lbl, color=col, kind=kind, **per_kw))
+
     return entrylegend(
         target,
         entries,
@@ -595,6 +830,7 @@ def catlegend(
         ncols=ncols,
         frameon=frameon,
         fontsize=fontsize,
+        add=add,
         **span_kwargs,
         **legend_kwargs,
     )
@@ -663,12 +899,18 @@ def numlegend(
     ncols: int | None = None,
     frameon: bool | None = None,
     fontsize: float | None = None,
+    handle_kw: Mapping[str, Any] | None = None,
+    add: bool = True,
     **kwargs: Any,
-) -> Axes | Figure:
+) -> Any:
     """Add a discrete numeric-level legend sampling `Colormap(cmap)` across `values` or `[vmin, vmax]`."""
     norm = kwargs.pop("norm", None)
     explicit_labels = kwargs.pop("labels", None)
-    span_kwargs, entry_kwargs, legend_kwargs = _split_entry_and_legend_kwargs(kwargs)
+    merged_kw = dict(handle_kw) if handle_kw is not None else {}
+    merged_kw.update(kwargs)
+    span_kwargs, entry_kwargs, legend_kwargs = _split_entry_and_legend_kwargs(merged_kw)
+    for drop_k in ("markers", "fill", "joinstyle", "markeredgecolor", "mec", "markeredgewidth", "mew", "markerfacecolor", "mfc"):
+        entry_kwargs.pop(drop_k, None)
 
     last_mappable = getattr(target, "_last_mappable", None)
     if cmap is None:
@@ -763,6 +1005,7 @@ def numlegend(
         ncols=ncols,
         frameon=frameon,
         fontsize=fontsize,
+        add=add,
         **span_kwargs,
         **legend_kwargs,
     )
@@ -780,21 +1023,31 @@ def sizelegend(
     smax: float | None = None,
     scale: float | None = None,
     area: bool = True,
+    area_size: bool | None = None,
+    absolute_size: bool | None = None,
+    minsize: float | None = None,
     n: int = 4,
     color: Any = "#1f77b4",
     marker: str = "o",
-    fmt: str | Callable[[float], str] = "{:.2g}",
+    fmt: str | Callable[[float], str] = "{:g}",
     loc: str = "ur",
     title: str | None = None,
     ncols: int | None = None,
     frameon: bool | None = None,
     fontsize: float | None = None,
+    handle_kw: Mapping[str, Any] | None = None,
+    add: bool = True,
     **kwargs: Any,
-) -> Axes | Figure:
+) -> Any:
     """Add a marker-size legend showing scaled markers for each size/value."""
-    span_kwargs, entry_kwargs, legend_kwargs = _split_entry_and_legend_kwargs(kwargs)
+    merged_kw = dict(handle_kw) if handle_kw is not None else {}
+    merged_kw.update(kwargs)
+    span_kwargs, entry_kwargs, legend_kwargs = _split_entry_and_legend_kwargs(merged_kw)
     entry_kwargs.pop("marker", None)
+    entry_kwargs.pop("markers", None)
     entry_kwargs.pop("markersize", None)
+    for drop_k in ("fill", "joinstyle", "markeredgecolor", "mec", "markeredgewidth", "mew", "markerfacecolor", "mfc"):
+        entry_kwargs.pop(drop_k, None)
 
     src = values if values is not None else sizes
     if src is None:
@@ -871,6 +1124,7 @@ def sizelegend(
         ncols=ncols,
         frameon=frameon,
         fontsize=fontsize,
+        add=add,
         **span_kwargs,
         **legend_kwargs,
     )
@@ -881,17 +1135,33 @@ def geolegend(
     entries_or_labels: Sequence[LegendEntry | Mapping[str, Any] | tuple[str, Any] | str] | Mapping[str, Any],
     colors: Sequence[Any] | str | Cycle | Colormap | None = None,
     *,
+    labels: Sequence[str] | None = None,
     hatches: Sequence[str | None] | str | None = None,
+    facecolor: Any = None,
+    country_reso: str = "110m",
+    country_territories: bool = False,
+    country_proj: Any = None,
+    handlesize: float | None = None,
+    handle_kw: Mapping[str, Any] | None = None,
+    add: bool = True,
     loc: str = "ur",
     title: str | None = None,
     ncols: int | None = None,
     frameon: bool | None = None,
     fontsize: float | None = None,
     **kwargs: Any,
-) -> Axes | Figure:
-    """Add a geographic / choropleth patch legend supporting facecolors and optional hatches."""
-    span_kwargs, entry_kwargs, legend_kwargs = _split_entry_and_legend_kwargs(kwargs)
+) -> Any:
+    """Add a geographic / choropleth patch legend supporting facecolors, hatches, and geometry shorthands."""
+    merged_kw = dict(handle_kw) if handle_kw is not None else {}
+    merged_kw.update(kwargs)
+    span_kwargs, entry_kwargs, legend_kwargs = _split_entry_and_legend_kwargs(merged_kw)
+    for drop_k in ("markers", "fill", "joinstyle", "markeredgecolor", "mec", "markeredgewidth", "mew", "markerfacecolor", "mfc"):
+        entry_kwargs.pop(drop_k, None)
     _, _, axes_id, _, _, _, _ = _resolve_target(target, span_kwargs)
+
+    # Note: legend_kwargs["facecolor"] is for the legend box only when not passed for patches;
+    # in geolegend, `facecolor=` is a patch entry style (e.g. `facecolor="none"`).
+    eff_patch_fc = _color_to_hex(facecolor) if facecolor is not None else None
 
     def _resolve_hatch(idx: int) -> str | None:
         if hatches is None:
@@ -902,6 +1172,11 @@ def geolegend(
         if not hatch_seq:
             return entry_kwargs.get("hatch")
         return hatch_seq[idx % len(hatch_seq)]
+
+    def _resolve_geo_spec(spec_val: Any) -> None:
+        if isinstance(spec_val, str) and spec_val.strip().lower().startswith("country:"):
+            code = spec_val.split(":", 1)[1].strip()
+            _active_country_resolver()(code)
 
     if isinstance(entries_or_labels, Mapping):
         items = list(entries_or_labels.items())
@@ -922,6 +1197,12 @@ def geolegend(
                 if spec.get("hatch") is None:
                     spec["hatch"] = _resolve_hatch(i)
                 entries.append(LegendEntry(**spec))
+            elif _is_geometry_spec(val):
+                _resolve_geo_spec(val)
+                col = override_colors[i] if override_colors is not None else (eff_patch_fc or "none")
+                spec = dict(entry_kwargs)
+                spec.setdefault("hatch", _resolve_hatch(i))
+                entries.append(LegendEntry(label=str(label), color=col, kind="patch", **spec))
             else:
                 col = override_colors[i] if override_colors is not None else _color_to_hex(val)
                 spec = dict(entry_kwargs)
@@ -933,14 +1214,22 @@ def geolegend(
             isinstance(x, (LegendEntry, Mapping, tuple)) for x in raw_items
         )
         if are_structured:
-            base_entries = [_coerce_entry(x, default_kind="patch") for x in raw_items]
             override_colors = (
-                _resolve_colors_for_count(colors, len(base_entries), target, axes_id=axes_id)
+                _resolve_colors_for_count(colors, len(raw_items), target, axes_id=axes_id)
                 if colors is not None
                 else None
             )
             entries = []
-            for i, e in enumerate(base_entries):
+            for i, raw_item in enumerate(raw_items):
+                if isinstance(raw_item, tuple) and len(raw_item) in (2, 3) and _is_geometry_spec(raw_item[1]):
+                    lbl = str(raw_item[0])
+                    _resolve_geo_spec(raw_item[1])
+                    col = override_colors[i] if override_colors is not None else (eff_patch_fc or "none")
+                    spec = dict(entry_kwargs)
+                    spec.setdefault("hatch", _resolve_hatch(i))
+                    entries.append(LegendEntry(label=lbl, color=col, kind="patch", **spec))
+                    continue
+                e = _coerce_entry(raw_item, default_kind="patch")
                 entries.append(
                     LegendEntry(
                         label=e.label,
@@ -955,6 +1244,25 @@ def geolegend(
                         hatch=e.hatch if e.hatch is not None else _resolve_hatch(i),
                     )
                 )
+        elif raw_items and all(_is_geometry_spec(x) for x in raw_items):
+            for x in raw_items:
+                _resolve_geo_spec(x)
+            lbls = (
+                [str(l) for l in labels]
+                if labels is not None
+                else [str(x) for x in raw_items]
+            )
+            resolved_colors = (
+                _resolve_colors_for_count(colors, len(lbls), target, axes_id=axes_id)
+                if colors is not None
+                else [eff_patch_fc or "none"] * len(lbls)
+            )
+            entries = []
+            for i, (lbl, col) in enumerate(zip(lbls, resolved_colors)):
+                spec = dict(entry_kwargs)
+                if spec.get("hatch") is None:
+                    spec["hatch"] = _resolve_hatch(i)
+                entries.append(LegendEntry(label=lbl, color=col, kind="patch", **spec))
         else:
             label_list = [str(lbl) for lbl in raw_items]
             resolved_colors = _resolve_colors_for_count(
@@ -975,6 +1283,7 @@ def geolegend(
         ncols=ncols,
         frameon=frameon,
         fontsize=fontsize,
+        add=add,
         **span_kwargs,
         **legend_kwargs,
     )
