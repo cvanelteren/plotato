@@ -6,7 +6,7 @@ use crate::scene3d::render_axes_3d;
 use crate::series2d::render_series_2d;
 use crate::util::{
     DataMapper2D, push_dash_attr, push_opacity_attr, push_positioned_text,
-    push_positioned_text_halo, push_text, text_anchor_str, write_escaped_xml,
+    push_positioned_text_halo, push_text, text_anchor_str, write_svg_text_body,
 };
 use plotato_core::{
     AxesProjection, AxesSpec, FigureSpec, PatchSpec, ScaleKind, SeriesSpec, Side, TwinKind,
@@ -541,7 +541,7 @@ fn render_axes_annotations_with_bounds(
                 }
                 out.push('>');
                 let formatted = format_mathtext(&ann.text);
-                write_escaped_xml(out, &formatted);
+                write_svg_text_body(out, &formatted, px);
                 out.push_str("</text>\n");
             } else {
                 push_text(

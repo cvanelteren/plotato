@@ -72,7 +72,10 @@ def _rgba_key(color_obj: dict | str) -> tuple[float, ...]:
 
 
 def _svg_texts(svg: str) -> list[str]:
-    return re.findall(r"<text[^>]*>([^<]+)</text>", svg)
+    return [
+        re.sub(r"<[^>]+>", " ", m).strip()
+        for m in re.findall(r"<text[^>]*>(.*?)</text>", svg, flags=re.DOTALL)
+    ]
 
 
 # ---------------------------------------------------------------------------

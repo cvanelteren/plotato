@@ -79,6 +79,35 @@ pub fn push_positioned_text(out: &mut String, pt: &PositionedText) {
     );
 }
 
+/// Emit text content inside an open `<text ...>` element.
+///
+/// Single-line text without `\n` is written verbatim (XML-escaped) so single-line SVG output
+/// remains byte-identical. Multi-line text splits on `\n` into stacked `<tspan>` elements
+/// vertically centered around `y` with `1.2em` line spacing.
+pub fn write_svg_text_body(out: &mut String, formatted: &str, x: f64) {
+    if !formatted.contains('\n') {
+        write_escaped_xml(out, formatted);
+        return;
+    }
+    let lines: Vec<&str> = formatted.split('\n').collect();
+    let n = lines.len();
+    let first_dy = -0.6 * (n.saturating_sub(1) as f64);
+    for (idx, line) in lines.iter().enumerate() {
+        let line = line.trim_end_matches('\r');
+        if idx == 0 {
+            if first_dy.abs() > 1e-6 {
+                let _ = write!(out, "<tspan x=\"{x:.2}\" dy=\"{first_dy:.2}em\">");
+            } else {
+                let _ = write!(out, "<tspan x=\"{x:.2}\">");
+            }
+        } else {
+            let _ = write!(out, "<tspan x=\"{x:.2}\" dy=\"1.2em\">");
+        }
+        write_escaped_xml(out, line);
+        out.push_str("</tspan>");
+    }
+}
+
 pub fn push_positioned_text_halo(
     out: &mut String,
     pt: &PositionedText,
@@ -120,7 +149,7 @@ pub fn push_positioned_text_halo(
     }
     out.push('>');
     let formatted = format_mathtext(&pt.text);
-    write_escaped_xml(out, &formatted);
+    write_svg_text_body(out, &formatted, pt.x);
     out.push_str("</text>\n");
 }
 
@@ -161,7 +190,7 @@ pub fn push_text(
     }
     out.push('>');
     let formatted = format_mathtext(text);
-    write_escaped_xml(out, &formatted);
+    write_svg_text_body(out, &formatted, x);
     out.push_str("</text>\n");
 }
 

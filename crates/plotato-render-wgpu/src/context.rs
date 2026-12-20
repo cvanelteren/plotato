@@ -1,7 +1,7 @@
 //! Cached `wgpu` device, queue, WGSL shaders, and 1x / 4x-MSAA render pipelines.
 
 use std::collections::VecDeque;
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 
 use bytemuck::{Pod, Zeroable};
 use plotato_style::MarkerShape;
@@ -698,22 +698,95 @@ pub struct GpuContext {
     pub render_targets: Mutex<Option<CachedRenderTargets>>,
 }
 
-static SHARED_CONTEXT: OnceLock<Result<GpuContext, String>> = OnceLock::new();
+static SHARED_CONTEXT: Mutex<Option<Arc<GpuContext>>> = Mutex::new(None);
+
+/// Compute aligned row stride, unpadded row bytes, staging buffer byte size, and packed RGBA8
+/// pixel buffer size using checked 64-bit / `usize` arithmetic to prevent `u32` overflow on
+/// high-resolution canvases.
+pub(crate) fn compute_readback_layout(
+    width_px: u32,
+    height_px: u32,
+) -> Result<(u32, usize, u64, usize), WgpuError> {
+    let unpadded_bpr_u64 = u64::from(width_px) * 4;
+    let align = u64::from(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+    let padded_bpr_u64 = unpadded_bpr_u64
+        .div_ceil(align)
+        .checked_mul(align)
+        .ok_or_else(|| {
+            WgpuError::Device(format!(
+                "padded bytes-per-row overflow for width {width_px}"
+            ))
+        })?;
+    let padded_bpr = u32::try_from(padded_bpr_u64).map_err(|_| {
+        WgpuError::Device(format!(
+            "padded bytes-per-row ({padded_bpr_u64}) exceeds u32::MAX for width {width_px}"
+        ))
+    })?;
+    let unpadded_bpr = usize::try_from(unpadded_bpr_u64).map_err(|_| {
+        WgpuError::Device(format!(
+            "unpadded bytes-per-row ({unpadded_bpr_u64}) exceeds usize::MAX"
+        ))
+    })?;
+    let readback_size = padded_bpr_u64
+        .checked_mul(u64::from(height_px))
+        .ok_or_else(|| {
+            WgpuError::Device(format!(
+                "staging readback buffer size overflow for {width_px}x{height_px}"
+            ))
+        })?;
+    let pixel_bytes_u64 = unpadded_bpr_u64
+        .checked_mul(u64::from(height_px))
+        .ok_or_else(|| {
+            WgpuError::Device(format!(
+                "pixel buffer size overflow for {width_px}x{height_px}"
+            ))
+        })?;
+    let pixel_bytes = usize::try_from(pixel_bytes_u64).map_err(|_| {
+        WgpuError::Device(format!(
+            "pixel buffer size ({pixel_bytes_u64}) exceeds usize::MAX for {width_px}x{height_px}"
+        ))
+    })?;
+    Ok((padded_bpr, unpadded_bpr, readback_size, pixel_bytes))
+}
+
+/// RAII guard that guarantees `staging_buf.unmap()` runs on every exit path (including early
+/// error returns or panics) so cached [`CachedRenderTargets`] are never left mapped and poisoned.
+pub(crate) struct BufferUnmapGuard<'a> {
+    buffer: &'a wgpu::Buffer,
+}
+
+impl<'a> BufferUnmapGuard<'a> {
+    #[inline]
+    pub(crate) fn new(buffer: &'a wgpu::Buffer) -> Self {
+        Self { buffer }
+    }
+}
+
+impl Drop for BufferUnmapGuard<'_> {
+    fn drop(&mut self) {
+        self.buffer.unmap();
+    }
+}
+
+fn get_or_init_retryable<T, E>(
+    slot: &Mutex<Option<Arc<T>>>,
+    init: impl FnOnce() -> Result<T, E>,
+) -> Result<Arc<T>, E> {
+    let mut guard = slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    if let Some(existing) = guard.as_ref() {
+        return Ok(Arc::clone(existing));
+    }
+    let created = Arc::new(init()?);
+    *guard = Some(Arc::clone(&created));
+    Ok(created)
+}
 
 impl GpuContext {
     /// Return the shared lazily initialized GPU context.
-    pub fn shared() -> Result<&'static GpuContext, WgpuError> {
-        let res = SHARED_CONTEXT.get_or_init(|| Self::init().map_err(|e| e.to_string()));
-        match res {
-            Ok(ctx) => Ok(ctx),
-            Err(msg) => {
-                if msg.contains("no suitable GPU adapter") {
-                    Err(WgpuError::NoAdapter)
-                } else {
-                    Err(WgpuError::Device(msg.clone()))
-                }
-            }
-        }
+    ///
+    /// Transient initialization failures are not cached so subsequent calls can retry.
+    pub fn shared() -> Result<Arc<GpuContext>, WgpuError> {
+        get_or_init_retryable(&SHARED_CONTEXT, Self::init)
     }
 
     #[inline]
@@ -813,7 +886,9 @@ impl GpuContext {
         width_px: u32,
         height_px: u32,
         msaa: bool,
-    ) -> CachedRenderTargets {
+    ) -> Result<CachedRenderTargets, WgpuError> {
+        let (padded_bpr, _unpadded_bpr, readback_size, _pixel_bytes) =
+            compute_readback_layout(width_px, height_px)?;
         let tex_extent = wgpu::Extent3d {
             width: width_px,
             height: height_px,
@@ -870,17 +945,13 @@ impl GpuContext {
             texture_binding_view_dimension: None,
         });
         let depth_view = depth_tex.create_view(&wgpu::TextureViewDescriptor::default());
-        let unpadded_bpr = width_px * 4;
-        let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-        let padded_bpr = unpadded_bpr.div_ceil(align) * align;
-        let readback_size = padded_bpr as u64 * height_px as u64;
         let staging_buf = self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("plotato-readback"),
             size: readback_size,
             usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
             mapped_at_creation: false,
         });
-        CachedRenderTargets {
+        Ok(CachedRenderTargets {
             width_px,
             height_px,
             msaa,
@@ -892,7 +963,7 @@ impl GpuContext {
             depth_tex,
             depth_view,
             staging_buf,
-        }
+        })
     }
 
     fn init() -> Result<Self, WgpuError> {
@@ -1473,4 +1544,81 @@ fn create_3d_pipeline(
         multiview_mask: None,
         cache: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn readback_layout_avoids_u32_overflow_on_high_res_canvases() {
+        // 32768 * 4 * 32768 = 4_294_967_296 == 2^32 (would overflow u32)
+        let (padded_bpr, unpadded_bpr, readback_size, pixel_bytes) =
+            compute_readback_layout(32_768, 32_768)
+                .expect("32768x32768 layout should not overflow");
+        assert_eq!(padded_bpr, 131_072);
+        assert_eq!(unpadded_bpr, 131_072);
+        assert_eq!(readback_size, 4_294_967_296_u64);
+        assert_eq!(pixel_bytes, 4_294_967_296_usize);
+
+        // Widths whose padded row stride exceeds u32::MAX must return an error cleanly.
+        assert!(compute_readback_layout(u32::MAX, 1).is_err());
+    }
+
+    #[test]
+    fn retryable_context_cache_does_not_pin_transient_failures() {
+        let slot: Mutex<Option<Arc<u32>>> = Mutex::new(None);
+        let first: Result<Arc<u32>, &str> = get_or_init_retryable(&slot, || Err("transient error"));
+        assert_eq!(first.unwrap_err(), "transient error");
+
+        let second: Result<Arc<u32>, &str> = get_or_init_retryable(&slot, || Ok(42));
+        let arc1 = second.expect("retry after transient failure should succeed");
+        assert_eq!(*arc1, 42);
+
+        let third: Result<Arc<u32>, &str> =
+            get_or_init_retryable(&slot, || Err("should not re-run init"));
+        let arc2 = third.expect("cached value should be reused");
+        assert!(Arc::ptr_eq(&arc1, &arc2));
+    }
+
+    #[test]
+    fn buffer_unmap_guard_unmaps_on_early_return() {
+        let Ok(ctx) = GpuContext::shared() else {
+            return;
+        };
+        let buf = ctx.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("plotato-unmap-guard-test"),
+            size: 256,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+
+        let early_err = || -> Result<(), &'static str> {
+            let slice = buf.slice(..);
+            let (tx, rx) = std::sync::mpsc::channel();
+            slice.map_async(wgpu::MapMode::Read, move |res| {
+                let _ = tx.send(res);
+            });
+            let _guard = BufferUnmapGuard::new(&buf);
+            let _ = ctx.device.poll(wgpu::PollType::wait_indefinitely());
+            let _ = rx.recv();
+            Err("simulated early return while mapped")
+        };
+        assert!(early_err().is_err());
+
+        // Because the guard unmapped `buf` on the error path, mapping it again must succeed.
+        let slice = buf.slice(..);
+        let (tx, rx) = std::sync::mpsc::channel();
+        slice.map_async(wgpu::MapMode::Read, move |res| {
+            let _ = tx.send(res);
+        });
+        let guard = BufferUnmapGuard::new(&buf);
+        ctx.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .expect("poll should succeed");
+        rx.recv()
+            .expect("channel recv")
+            .expect("second map_async must succeed after RAII unmap");
+        drop(guard);
+    }
 }
