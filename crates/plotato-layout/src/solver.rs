@@ -784,7 +784,7 @@ fn compute_panel_gap_pt(
             let mut c = tick_mark.max(host_overhang + panel_overhang);
             if !panel.share
                 && host_m.ytick_space > 0.0
-                && host_ax.config.y_tick_loc != Some(Side::Right)
+                && resolve_wcs_tick_placement(host_ax).y_tick_loc != Some(Side::Right)
             {
                 c = c.max(host_m.ytick_space);
             }
@@ -805,7 +805,7 @@ fn compute_panel_gap_pt(
             let mut c = tick_mark.max(host_overhang + panel_overhang);
             if !panel.share
                 && host_m.xtick_space > 0.0
-                && host_ax.config.x_tick_loc != Some(Side::Top)
+                && resolve_wcs_tick_placement(host_ax).x_tick_loc != Some(Side::Top)
             {
                 c = c.max(host_m.xtick_space);
             }
@@ -1135,12 +1135,109 @@ struct AxesMetrics {
     extra_pad: SideReservation,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct WcsTickPlacement {
+    x_tick_loc: Option<Side>,
+    y_tick_loc: Option<Side>,
+    show_x_ticklabels: bool,
+    show_y_ticklabels: bool,
+    x_use_top_ticks: bool,
+    y_use_right_ticks: bool,
+    x_extra_top_ticks: bool,
+    y_extra_right_ticks: bool,
+}
+
+fn resolve_wcs_tick_placement(ax: &AxesSpec) -> WcsTickPlacement {
+    let AxesProjection::Wcs(wcs) = &ax.projection else {
+        return WcsTickPlacement {
+            x_tick_loc: ax.config.x_tick_loc,
+            y_tick_loc: ax.config.y_tick_loc,
+            show_x_ticklabels: true,
+            show_y_ticklabels: true,
+            x_use_top_ticks: false,
+            y_use_right_ticks: false,
+            x_extra_top_ticks: false,
+            y_extra_right_ticks: false,
+        };
+    };
+
+    let (x_tick_loc, show_x_ticklabels, x_use_top_ticks, x_extra_top_ticks) =
+        match wcs.ticklabel_position_lon.as_deref() {
+            Some(pos) => {
+                let s = pos.trim().to_ascii_lowercase();
+                let has_b = s.contains('b');
+                let has_t = s.contains('t');
+                if !has_b && !has_t {
+                    (ax.config.x_tick_loc, false, false, false)
+                } else if has_t && !has_b {
+                    (Some(Side::Top), wcs.ticklabel_visible_lon, true, false)
+                } else if has_b && has_t {
+                    (
+                        Some(Side::Bottom),
+                        wcs.ticklabel_visible_lon,
+                        false,
+                        wcs.ticklabel_visible_lon,
+                    )
+                } else {
+                    (Some(Side::Bottom), wcs.ticklabel_visible_lon, false, false)
+                }
+            }
+            None => (
+                ax.config.x_tick_loc,
+                wcs.ticklabel_visible_lon,
+                ax.config.x_tick_loc == Some(Side::Top),
+                false,
+            ),
+        };
+
+    let (y_tick_loc, show_y_ticklabels, y_use_right_ticks, y_extra_right_ticks) =
+        match wcs.ticklabel_position_lat.as_deref() {
+            Some(pos) => {
+                let s = pos.trim().to_ascii_lowercase();
+                let has_l = s.contains('l');
+                let has_r = s.contains('r');
+                if !has_l && !has_r {
+                    (ax.config.y_tick_loc, false, false, false)
+                } else if has_r && !has_l {
+                    (Some(Side::Right), wcs.ticklabel_visible_lat, true, false)
+                } else if has_l && has_r {
+                    (
+                        Some(Side::Left),
+                        wcs.ticklabel_visible_lat,
+                        false,
+                        wcs.ticklabel_visible_lat,
+                    )
+                } else {
+                    (Some(Side::Left), wcs.ticklabel_visible_lat, false, false)
+                }
+            }
+            None => (
+                ax.config.y_tick_loc,
+                wcs.ticklabel_visible_lat,
+                ax.config.y_tick_loc == Some(Side::Right),
+                false,
+            ),
+        };
+
+    WcsTickPlacement {
+        x_tick_loc,
+        y_tick_loc,
+        show_x_ticklabels,
+        show_y_ticklabels,
+        x_use_top_ticks,
+        y_use_right_ticks,
+        x_extra_top_ticks,
+        y_extra_right_ticks,
+    }
+}
+
 impl AxesMetrics {
     /// Per-side chrome outside the main plot box (outward spines, tick marks/labels,
     /// projection extra_pad such as Geo/Taylor labels, and primary/twin axis labels).
     fn side_chrome(&self, ax: &AxesSpec) -> SideReservation {
-        let x_ticks_on_top = ax.config.x_tick_loc == Some(Side::Top);
-        let y_ticks_on_right = ax.config.y_tick_loc == Some(Side::Right);
+        let wp = resolve_wcs_tick_placement(ax);
+        let x_ticks_on_top = wp.x_tick_loc == Some(Side::Top);
+        let y_ticks_on_right = wp.y_tick_loc == Some(Side::Right);
         let xtick_bottom = if x_ticks_on_top {
             0.0
         } else {
@@ -1466,46 +1563,82 @@ fn compute_axes_metrics(
         m.sec_axis_metrics.push(sm);
     }
 
-    // Synthesize top/right secondary axes for native WCS secondary frame overlays (`get_coords_overlay`)
-    if let AxesProjection::Wcs(wcs) = &ax.projection
-        && !wcs.overlays.is_empty()
-    {
-        for overlay in &wcs.overlays {
-            let og = plotato_geo::compute_wcs_overlay_grid(
+    // Synthesize top/right secondary axes for WCS primary "bt"/"lr" ticklabel positions
+    // and native WCS secondary frame overlays (`get_coords_overlay`)
+    if let AxesProjection::Wcs(wcs) = &ax.projection {
+        let wp = resolve_wcs_tick_placement(ax);
+        let need_top = wp.x_extra_top_ticks && show_x_ticklabels;
+        let need_right = wp.y_extra_right_ticks && show_y_ticklabels;
+        if need_top || need_right {
+            let grid = plotato_geo::compute_wcs_grid(
                 wcs,
-                overlay,
                 x_bounds,
                 y_bounds,
                 ax.config.invert_x,
                 ax.config.invert_y,
-                4,
+                5,
             );
-            let (top_label, right_label) = if og.swapped_top_right {
-                (overlay.label_lat.clone(), overlay.label_lon.clone())
-            } else {
-                (overlay.label_lon.clone(), overlay.label_lat.clone())
-            };
-            if overlay.show_top_ticks && !og.top_ticks.is_empty() {
+            if need_top && !grid.top_ticks.is_empty() {
                 let sec = SecondaryAxisSpec {
                     side: Side::Top,
-                    tick_values: og.top_ticks.iter().map(|t| t.pixel_pos).collect(),
-                    tick_labels: og.top_ticks.iter().map(|t| t.label.clone()).collect(),
-                    label: top_label,
+                    tick_values: grid.top_ticks.iter().map(|t| t.pixel_pos).collect(),
+                    tick_labels: grid.top_ticks.iter().map(|t| t.label.clone()).collect(),
+                    label: None,
                 };
                 let sm = measure_secondary_axis(&sec, ax, tick_mark, theme, &mut m);
                 m.sec_axes.add(sm.side, sm.tick_space + sm.label_space);
                 m.sec_axis_metrics.push(sm);
             }
-            if overlay.show_right_ticks && !og.right_ticks.is_empty() {
+            if need_right && !grid.right_ticks.is_empty() {
                 let sec = SecondaryAxisSpec {
                     side: Side::Right,
-                    tick_values: og.right_ticks.iter().map(|t| t.pixel_pos).collect(),
-                    tick_labels: og.right_ticks.iter().map(|t| t.label.clone()).collect(),
-                    label: right_label,
+                    tick_values: grid.right_ticks.iter().map(|t| t.pixel_pos).collect(),
+                    tick_labels: grid.right_ticks.iter().map(|t| t.label.clone()).collect(),
+                    label: None,
                 };
                 let sm = measure_secondary_axis(&sec, ax, tick_mark, theme, &mut m);
                 m.sec_axes.add(sm.side, sm.tick_space + sm.label_space);
                 m.sec_axis_metrics.push(sm);
+            }
+        }
+        if !wcs.overlays.is_empty() {
+            for overlay in &wcs.overlays {
+                let og = plotato_geo::compute_wcs_overlay_grid(
+                    wcs,
+                    overlay,
+                    x_bounds,
+                    y_bounds,
+                    ax.config.invert_x,
+                    ax.config.invert_y,
+                    4,
+                );
+                let (top_label, right_label) = if og.swapped_top_right {
+                    (overlay.label_lat.clone(), overlay.label_lon.clone())
+                } else {
+                    (overlay.label_lon.clone(), overlay.label_lat.clone())
+                };
+                if overlay.show_top_ticks && !og.top_ticks.is_empty() {
+                    let sec = SecondaryAxisSpec {
+                        side: Side::Top,
+                        tick_values: og.top_ticks.iter().map(|t| t.pixel_pos).collect(),
+                        tick_labels: og.top_ticks.iter().map(|t| t.label.clone()).collect(),
+                        label: top_label,
+                    };
+                    let sm = measure_secondary_axis(&sec, ax, tick_mark, theme, &mut m);
+                    m.sec_axes.add(sm.side, sm.tick_space + sm.label_space);
+                    m.sec_axis_metrics.push(sm);
+                }
+                if overlay.show_right_ticks && !og.right_ticks.is_empty() {
+                    let sec = SecondaryAxisSpec {
+                        side: Side::Right,
+                        tick_values: og.right_ticks.iter().map(|t| t.pixel_pos).collect(),
+                        tick_labels: og.right_ticks.iter().map(|t| t.label.clone()).collect(),
+                        label: right_label,
+                    };
+                    let sm = measure_secondary_axis(&sec, ax, tick_mark, theme, &mut m);
+                    m.sec_axes.add(sm.side, sm.tick_space + sm.label_space);
+                    m.sec_axis_metrics.push(sm);
+                }
             }
         }
     }
@@ -2530,6 +2663,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         let x_target = auto_tick_target(est_w, x_tick_fs, true);
         let y_target = auto_tick_target(est_h, y_tick_fs, false);
         let (xt, yt) = if let AxesProjection::Wcs(wcs) = &ax.projection {
+            let wp = resolve_wcs_tick_placement(ax);
             let grid = plotato_geo::compute_wcs_grid(
                 wcs,
                 rb.x_bounds,
@@ -2538,10 +2672,19 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 ax.config.invert_y,
                 5,
             );
+            let x_spine_ticks = if wp.x_use_top_ticks {
+                grid.top_ticks
+            } else {
+                grid.bottom_ticks
+            };
+            let y_spine_ticks = if wp.y_use_right_ticks {
+                grid.right_ticks
+            } else {
+                grid.left_ticks
+            };
             (
                 TickResult {
-                    major: grid
-                        .bottom_ticks
+                    major: x_spine_ticks
                         .into_iter()
                         .map(|t| Tick {
                             value: t.pixel_pos,
@@ -2553,8 +2696,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     step: 1.0,
                 },
                 TickResult {
-                    major: grid
-                        .left_ticks
+                    major: y_spine_ticks
                         .into_iter()
                         .map(|t| Tick {
                             value: t.pixel_pos,
@@ -2710,15 +2852,9 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 twin_y_ticks_all[i].as_ref(),
                 &extra_twin_ticks_all[i],
                 resolved_bounds[i].show_x_ticklabels
-                    && match &spec.axes[i].projection {
-                        AxesProjection::Wcs(w) => w.ticklabel_visible_lon,
-                        _ => true,
-                    },
+                    && resolve_wcs_tick_placement(&spec.axes[i]).show_x_ticklabels,
                 resolved_bounds[i].show_y_ticklabels
-                    && match &spec.axes[i].projection {
-                        AxesProjection::Wcs(w) => w.ticklabel_visible_lat,
-                        _ => true,
-                    },
+                    && resolve_wcs_tick_placement(&spec.axes[i]).show_y_ticklabels,
                 keep_xlabel[i],
                 keep_ylabel[i],
                 abc_texts[i].as_deref(),
@@ -3036,7 +3172,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         let r_end = ax.cell.row + ax.cell.rowspan - 1;
         let ax_abc_loc = abc_locs[i];
 
-        let y_ticks_on_right = ax.config.y_tick_loc == Some(Side::Right);
+        let y_ticks_on_right = resolve_wcs_tick_placement(ax).y_tick_loc == Some(Side::Right);
         let ytick_left = if y_ticks_on_right { 0.0 } else { m.ytick_space };
         let ytick_right = if y_ticks_on_right { m.ytick_space } else { 0.0 };
 
@@ -3482,8 +3618,9 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         let m = &metrics[i];
         let ax_abc_loc = abc_locs[i];
 
-        let x_ticks_on_top = ax.config.x_tick_loc == Some(Side::Top);
-        let y_ticks_on_right = ax.config.y_tick_loc == Some(Side::Right);
+        let wp = resolve_wcs_tick_placement(ax);
+        let x_ticks_on_top = wp.x_tick_loc == Some(Side::Top);
+        let y_ticks_on_right = wp.y_tick_loc == Some(Side::Right);
         let xtick_bottom = if x_ticks_on_top { 0.0 } else { m.xtick_space };
         let xtick_top = if x_ticks_on_top { m.xtick_space } else { 0.0 };
         let ytick_left = if y_ticks_on_right { 0.0 } else { m.ytick_space };
@@ -3888,12 +4025,14 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             xl.y = by + m.xtick_space + theme.label_pad + 0.5 * m.xlabel_h;
         }
         let eff_show_y_ticklabels = rb.show_y_ticklabels
+            && wp.show_y_ticklabels
             && !(if y_ticks_on_right {
                 has_shared_right_panels
             } else {
                 has_shared_left_panels
             });
         let eff_show_x_ticklabels = rb.show_x_ticklabels
+            && wp.show_x_ticklabels
             && !(if x_ticks_on_top {
                 has_shared_top_panels
             } else {
@@ -4046,8 +4185,8 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             spine_y_bounds: ax.config.y_bounds,
             x_spine_loc: ax.config.x_spine_loc.clone(),
             y_spine_loc: ax.config.y_spine_loc.clone(),
-            x_tick_loc: ax.config.x_tick_loc,
-            y_tick_loc: ax.config.y_tick_loc,
+            x_tick_loc: wp.x_tick_loc,
+            y_tick_loc: wp.y_tick_loc,
             tick_dir_x: ax.config.tick_dir_x,
             tick_dir_y: ax.config.tick_dir_y,
             tick_label_size_x: ax.config.tick_label_size_x,
@@ -4075,7 +4214,8 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 if ax.cell.row == r && !title_deflected_below {
                     row_indices.push(i);
                     let m = &metrics[i];
-                    let xtick_top = if ax.config.x_tick_loc == Some(Side::Top) {
+                    let xtick_top = if resolve_wcs_tick_placement(ax).x_tick_loc == Some(Side::Top)
+                    {
                         m.xtick_space
                     } else {
                         0.0

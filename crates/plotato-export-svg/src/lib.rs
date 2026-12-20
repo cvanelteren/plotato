@@ -2853,7 +2853,7 @@ mod tests {
                 ncols: 4,
                 levels: vec![0.25, 0.5, 0.75],
                 filled: true,
-                extend: plotato_core::ColorbarExtend::Neither,
+                extend: plotato_core::ColorbarExtend::Both,
                 colormap: "Viridis".into(),
                 vmin: Some(0.25),
                 vmax: Some(0.75),
@@ -3651,5 +3651,160 @@ mod tests {
         assert_eq!(svg_q.matches("<polygon ").count(), 7);
         assert!(svg_q.contains("stroke=\"#6a4c93\""));
         assert!(svg_q.contains("stroke=\"#1982c4\""));
+    }
+
+    #[test]
+    fn contourf_extend_modes_cartesian_geo_and_polar_svg() {
+        use plotato_core::ColorbarExtend;
+        use plotato_geo::GeoProjection;
+        use std::f64::consts::TAU;
+
+        let make_z = |nr: usize, nc: usize| -> Vec<f64> {
+            let mut z = Vec::with_capacity(nr * nc);
+            let denom = (nr * nc - 1) as f64;
+            for r in 0..nr {
+                for c in 0..nc {
+                    z.push(-1.0 + (r * nc + c) as f64 * (3.0 / denom));
+                }
+            }
+            z
+        };
+        let levels = vec![0.25, 0.5, 0.75];
+
+        let check_extend =
+            |svg: &str, cmap: &plotato_style::Colormap, extend: ColorbarExtend, tag: &str| {
+                let under_hex = format!("fill=\"{}\"", cmap.sample(0.0).to_svg_rgb());
+                let over_hex = format!("fill=\"{}\"", cmap.sample(1.0).to_svg_rgb());
+                let inner_lo_hex = format!("fill=\"{}\"", cmap.sample(0.25).to_svg_rgb());
+                let inner_hi_hex = format!("fill=\"{}\"", cmap.sample(0.75).to_svg_rgb());
+                assert!(
+                    svg.contains(&inner_lo_hex) && svg.contains(&inner_hi_hex),
+                    "{tag} ({extend:?}): expected inner contour bands"
+                );
+                let expect_under = matches!(extend, ColorbarExtend::Min | ColorbarExtend::Both);
+                let expect_over = matches!(extend, ColorbarExtend::Max | ColorbarExtend::Both);
+                assert_eq!(
+                    svg.contains(&under_hex),
+                    expect_under,
+                    "{tag} ({extend:?}): under-range band mismatch"
+                );
+                assert_eq!(
+                    svg.contains(&over_hex),
+                    expect_over,
+                    "{tag} ({extend:?}): over-range band mismatch"
+                );
+            };
+
+        for extend in [
+            ColorbarExtend::Neither,
+            ColorbarExtend::Min,
+            ColorbarExtend::Max,
+            ColorbarExtend::Both,
+        ] {
+            // 1. Cartesian
+            let mut fig_cart = FigureSpec::subplots(1, 1);
+            fig_cart.axes[0].add_series(SeriesSpec::Contour {
+                x: vec![0.0, 1.0, 2.0, 3.0],
+                y: vec![0.0, 1.0, 2.0, 3.0],
+                z: make_z(4, 4),
+                nrows: 4,
+                ncols: 4,
+                levels: levels.clone(),
+                filled: true,
+                extend,
+                colormap: "Viridis".into(),
+                vmin: Some(0.25),
+                vmax: Some(0.75),
+                linewidth: 0.8,
+                alpha: 1.0,
+                label: None,
+                zorder: 1,
+            });
+            let cmap = fig_cart.resolve_colormap("Viridis").unwrap();
+            let svg_cart = render_svg(&fig_cart).unwrap();
+            assert_valid_svg_xml(&svg_cart);
+            check_extend(&svg_cart, &cmap, extend, "cartesian");
+
+            // 2. Geo
+            let mut fig_geo = FigureSpec::subplots(1, 1);
+            fig_geo.axes[0].projection = AxesProjection::Geo {
+                projection: GeoProjection::PlateCarree,
+                show_coastlines: false,
+                show_graticules: false,
+                ocean_color: None,
+                land_color: None,
+                show_borders: false,
+                show_rivers: false,
+                center_lon: 0.0,
+                lonlim: None,
+                latlim: None,
+                boundinglat: None,
+                lon_step: None,
+                lat_step: None,
+                show_labels: false,
+                show_lon_labels: None,
+                show_lat_labels: None,
+                dms: false,
+                show_lakes: false,
+                round_boundary: false,
+                show_minor_graticules: Some(false),
+                coast_color: None,
+                border_color: None,
+                river_color: None,
+                lake_color: None,
+                show_innerborders: false,
+                innerborders_color: None,
+            };
+            fig_geo.axes[0].add_series(SeriesSpec::Contour {
+                x: vec![-90.0, -30.0, 30.0, 90.0],
+                y: vec![-45.0, -15.0, 15.0, 45.0],
+                z: make_z(4, 4),
+                nrows: 4,
+                ncols: 4,
+                levels: levels.clone(),
+                filled: true,
+                extend,
+                colormap: "Viridis".into(),
+                vmin: Some(0.25),
+                vmax: Some(0.75),
+                linewidth: 0.8,
+                alpha: 1.0,
+                label: None,
+                zorder: 1,
+            });
+            let svg_geo = render_svg(&fig_geo).unwrap();
+            assert_valid_svg_xml(&svg_geo);
+            check_extend(&svg_geo, &cmap, extend, "geo");
+
+            // 3. Polar
+            let n_th = 8usize;
+            let n_r = 4usize;
+            let thetas: Vec<f64> = (0..n_th)
+                .map(|i| TAU * i as f64 / (n_th - 1) as f64)
+                .collect();
+            let rs: Vec<f64> = (0..n_r).map(|j| 0.5 + j as f64 * 0.5).collect();
+            let mut fig_polar = FigureSpec::subplots(1, 1);
+            fig_polar.axes[0].projection = AxesProjection::Polar;
+            fig_polar.axes[0].add_series(SeriesSpec::Contour {
+                x: thetas,
+                y: rs,
+                z: make_z(n_r, n_th),
+                nrows: n_r,
+                ncols: n_th,
+                levels: levels.clone(),
+                filled: true,
+                extend,
+                colormap: "Viridis".into(),
+                vmin: Some(0.25),
+                vmax: Some(0.75),
+                linewidth: 0.8,
+                alpha: 1.0,
+                label: None,
+                zorder: 1,
+            });
+            let svg_polar = render_svg(&fig_polar).unwrap();
+            assert_valid_svg_xml(&svg_polar);
+            check_extend(&svg_polar, &cmap, extend, "polar");
+        }
     }
 }

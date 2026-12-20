@@ -2795,7 +2795,7 @@ mod tests {
                 ncols: 4,
                 levels: vec![0.25, 0.5, 0.75],
                 filled: true,
-                extend: plotato_core::ColorbarExtend::Neither,
+                extend: plotato_core::ColorbarExtend::Both,
                 colormap: "Viridis".into(),
                 vmin: Some(0.25),
                 vmax: Some(0.75),
@@ -2900,5 +2900,129 @@ mod tests {
         });
         let pdf = render_pdf(&fig).expect("rotated annotation PDF should render");
         assert_valid_pdf(&pdf);
+    }
+
+    #[test]
+    fn contourf_extend_modes_cartesian_and_geo_pdf() {
+        use plotato_core::ColorbarExtend;
+        use plotato_geo::GeoProjection;
+
+        let make_fig = |geo: bool, z: Vec<f64>, extend: ColorbarExtend| -> FigureSpec {
+            let mut fig = FigureSpec::subplots(1, 1);
+            let (x, y) = if geo {
+                fig.axes[0].projection = AxesProjection::Geo {
+                    projection: GeoProjection::PlateCarree,
+                    show_coastlines: false,
+                    show_graticules: false,
+                    ocean_color: None,
+                    land_color: None,
+                    show_borders: false,
+                    show_rivers: false,
+                    center_lon: 0.0,
+                    lonlim: None,
+                    latlim: None,
+                    boundinglat: None,
+                    lon_step: None,
+                    lat_step: None,
+                    show_labels: false,
+                    show_lon_labels: None,
+                    show_lat_labels: None,
+                    dms: false,
+                    show_lakes: false,
+                    round_boundary: false,
+                    show_minor_graticules: Some(false),
+                    coast_color: None,
+                    border_color: None,
+                    river_color: None,
+                    lake_color: None,
+                    show_innerborders: false,
+                    innerborders_color: None,
+                };
+                (
+                    vec![-90.0, -30.0, 30.0, 90.0],
+                    vec![-45.0, -15.0, 15.0, 45.0],
+                )
+            } else {
+                (vec![0.0, 1.0, 2.0, 3.0], vec![0.0, 1.0, 2.0, 3.0])
+            };
+            fig.axes[0].add_series(SeriesSpec::Contour {
+                x,
+                y,
+                z,
+                nrows: 4,
+                ncols: 4,
+                levels: vec![0.25, 0.5, 0.75],
+                filled: true,
+                extend,
+                colormap: "Viridis".into(),
+                vmin: Some(0.25),
+                vmax: Some(0.75),
+                linewidth: 0.8,
+                alpha: 1.0,
+                label: None,
+                zorder: 1,
+            });
+            fig
+        };
+
+        let mixed_z: Vec<f64> = (0..16).map(|i| -1.0 + i as f64 * (3.0 / 15.0)).collect();
+        let all_under_z = vec![-2.0; 16];
+        let all_over_z = vec![2.0; 16];
+
+        for geo in [false, true] {
+            let tag = if geo { "geo" } else { "cartesian" };
+
+            // Mixed data spanning below, inside, and above levels: all 4 modes render distinct PDFs
+            let p_neither =
+                render_pdf(&make_fig(geo, mixed_z.clone(), ColorbarExtend::Neither)).unwrap();
+            let p_min = render_pdf(&make_fig(geo, mixed_z.clone(), ColorbarExtend::Min)).unwrap();
+            let p_max = render_pdf(&make_fig(geo, mixed_z.clone(), ColorbarExtend::Max)).unwrap();
+            let p_both = render_pdf(&make_fig(geo, mixed_z.clone(), ColorbarExtend::Both)).unwrap();
+            for p in [&p_neither, &p_min, &p_max, &p_both] {
+                assert_valid_pdf(p);
+            }
+            assert_ne!(p_neither, p_min, "{tag}: Min must differ from Neither");
+            assert_ne!(p_neither, p_max, "{tag}: Max must differ from Neither");
+            assert_ne!(p_min, p_both, "{tag}: Both must differ from Min");
+            assert_ne!(p_max, p_both, "{tag}: Both must differ from Max");
+
+            // All values strictly under levels[0]: Neither == Max (unfilled), Min == Both (filled)
+            let u_neither =
+                render_pdf(&make_fig(geo, all_under_z.clone(), ColorbarExtend::Neither)).unwrap();
+            let u_min =
+                render_pdf(&make_fig(geo, all_under_z.clone(), ColorbarExtend::Min)).unwrap();
+            let u_max =
+                render_pdf(&make_fig(geo, all_under_z.clone(), ColorbarExtend::Max)).unwrap();
+            let u_both =
+                render_pdf(&make_fig(geo, all_under_z.clone(), ColorbarExtend::Both)).unwrap();
+            assert_eq!(
+                u_neither, u_max,
+                "{tag}: under-only Neither and Max must both leave region unfilled"
+            );
+            assert_eq!(u_min, u_both, "{tag}: under-only Min and Both must match");
+            assert_ne!(
+                u_neither, u_min,
+                "{tag}: under-only Min must paint under-range region"
+            );
+
+            // All values strictly over levels[last]: Neither == Min (unfilled), Max == Both (filled)
+            let o_neither =
+                render_pdf(&make_fig(geo, all_over_z.clone(), ColorbarExtend::Neither)).unwrap();
+            let o_min =
+                render_pdf(&make_fig(geo, all_over_z.clone(), ColorbarExtend::Min)).unwrap();
+            let o_max =
+                render_pdf(&make_fig(geo, all_over_z.clone(), ColorbarExtend::Max)).unwrap();
+            let o_both =
+                render_pdf(&make_fig(geo, all_over_z.clone(), ColorbarExtend::Both)).unwrap();
+            assert_eq!(
+                o_neither, o_min,
+                "{tag}: over-only Neither and Min must both leave region unfilled"
+            );
+            assert_eq!(o_max, o_both, "{tag}: over-only Max and Both must match");
+            assert_ne!(
+                o_neither, o_max,
+                "{tag}: over-only Max must paint over-range region"
+            );
+        }
     }
 }

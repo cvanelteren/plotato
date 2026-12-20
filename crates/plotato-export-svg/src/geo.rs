@@ -4,8 +4,9 @@ use crate::markers::push_marker;
 use crate::series2d::clip_tri_to_band;
 use crate::util::{DataMapper2D, push_dash_attr, push_opacity_attr, push_text, resolve_vmin_vmax};
 use plotato_core::{
-    AxesSpec, Camera3D, ColorNorm, FigureSpec, ScaleKind, SeriesSpec, compute_contours,
-    compute_hexbin, compute_streamlines, compute_tricontours, delaunay_triangulate,
+    AxesSpec, Camera3D, ColorNorm, ColorbarExtend, FigureSpec, ScaleKind, SeriesSpec,
+    compute_contours, compute_hexbin, compute_streamlines, compute_tricontours,
+    delaunay_triangulate,
 };
 use plotato_geo::{
     GeoProjection, geo_tick_labels, graticule_lines, graticule_lines_shifted, lonlat_to_sphere3d,
@@ -1383,6 +1384,7 @@ fn render_geo_series(
             ncols,
             levels,
             filled,
+            extend,
             colormap,
             vmin,
             vmax,
@@ -1391,8 +1393,8 @@ fn render_geo_series(
             ..
         } => {
             render_geo_contour(
-                out, spec, x, y, z, *nrows, *ncols, levels, *filled, colormap, *vmin, *vmax,
-                *linewidth, *alpha, projection, center_lon, mapper,
+                out, spec, x, y, z, *nrows, *ncols, levels, *filled, *extend, colormap, *vmin,
+                *vmax, *linewidth, *alpha, projection, center_lon, mapper,
             )?;
         }
         SeriesSpec::Barbs {
@@ -1727,6 +1729,7 @@ fn render_geo_contour(
     ncols: usize,
     levels: &[f64],
     filled: bool,
+    extend: ColorbarExtend,
     colormap: &str,
     vmin: Option<f64>,
     vmax: Option<f64>,
@@ -1772,12 +1775,17 @@ fn render_geo_contour(
         if n_inner == 0 {
             return Ok(());
         }
+        let extend_min = matches!(extend, ColorbarExtend::Min | ColorbarExtend::Both);
+        let extend_max = matches!(extend, ColorbarExtend::Max | ColorbarExtend::Both);
         let first = resolved_levels[0];
         let last = resolved_levels[n_inner];
         let lo_sentinel = zmin.min(first) - 1e6;
         let hi_sentinel = zmax.max(last) + 1e6;
-        let mut bands: Vec<(f64, f64, Color)> = Vec::with_capacity(n_inner + 2);
-        bands.push((lo_sentinel, first, cmap.sample(0.0)));
+        let mut bands: Vec<(f64, f64, Color)> =
+            Vec::with_capacity(n_inner + usize::from(extend_min) + usize::from(extend_max));
+        if extend_min {
+            bands.push((lo_sentinel, first, cmap.sample(0.0)));
+        }
         for b in 0..n_inner {
             let blo = resolved_levels[b];
             let bhi = resolved_levels[b + 1];
@@ -1785,7 +1793,9 @@ fn render_geo_contour(
             let col = cmap.sample(mapper.color_norm.normalize(mid, lo, hi));
             bands.push((blo, bhi, col));
         }
-        bands.push((last, hi_sentinel, cmap.sample(1.0)));
+        if extend_max {
+            bands.push((last, hi_sentinel, cmap.sample(1.0)));
+        }
 
         let (xmin_p, xmax_p, ymin_p, ymax_p) = projection_bounds(projection);
         let jump_x = 0.45 * (xmax_p - xmin_p);
@@ -1833,11 +1843,11 @@ fn render_geo_contour(
                     let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
                     let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
                     for (b, &(blo, bhi, _)) in bands.iter().enumerate() {
-                        if b == 0 {
+                        if extend_min && b == 0 {
                             if tmin >= first {
                                 continue;
                             }
-                        } else if b == last_band_idx {
+                        } else if extend_max && b == last_band_idx {
                             if tmax <= last {
                                 continue;
                             }
