@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate all benchmark visualizations for /benchmarks natively using Plotato.
+"""Generate publication-grade benchmark visualizations for /benchmarks natively using Plotato.
 
 Outputs crisp dark-stage vector SVGs to:
   website/public/generated/benchmarks/
@@ -28,24 +28,27 @@ import plotato as plt  # noqa: E402
 OUT_DIR = REPO_ROOT / "website" / "public" / "generated" / "benchmarks"
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
-# Brand-aligned dark espresso palette
-BG_FIG = "#191411"
-BG_AX = "#14100d"
-GRID_COL = "#3a2e27"
-SPINE_COL = "#57463c"
+# Seamless roasted-espresso editorial canvas (matches website --bg-elevated)
+BG_CANVAS = "#191411"
+GRID_COL = "#2f2620"
+SPINE_COL = "#4b3d34"
 INK = "#faf4ec"
-INK_MUTED = "#c8b8aa"
+INK_SOFT = "#cbbba9"
+INK_DIM = "#9c8b7c"
 
-COL_PLOTATO = "#ebb04d"  # Golden potato amber
-COL_MPL = "#8ab4f8"      # Cool blue
-COL_UPLT = "#7f8c9a"     # Muted slate
+# Visual hierarchy: luminous golden Plotato hero vs calm recessive baselines
+COL_PLOTATO = "#f0b44c"
+COL_PLOTATO_TEAL = "#28b7b4"
+COL_PLOTATO_EMBER = "#e56c4e"
+COL_MPL = "#7b6f67"
+COL_UPLT = "#4e443e"
 
 BACKEND_COLS = {
-    "wgpu PNG": "#ebb04d",
+    "wgpu PNG": "#f0b44c",
     "SVG": "#28b7b4",
-    "krilla PDF": "#d95840",
+    "krilla PDF": "#e56c4e",
     "Typst": "#9ec165",
-    "HTML/WASM": "#8ab4f8",
+    "HTML/WASM": "#7da7eb",
 }
 
 WORKLOADS = [
@@ -57,7 +60,7 @@ WORKLOADS = [
         "mpl_png": 150.1, "mpl_svg": 176.5, "mpl_pdf": 203.9,
     },
     {
-        "name": "Contourf + Cbar",
+        "name": "Contourf + Colorbar",
         "short": "Contourf",
         "pt_png": 13.9, "pt_svg": 23.7, "pt_pdf": 62.1, "pt_typst": 26.9, "pt_html": 32.5,
         "uplt_png": 259.1, "uplt_svg": 249.0, "uplt_pdf": 267.3,
@@ -94,79 +97,105 @@ def fmt_ms(v: float) -> str:
 
 
 def polish_svg(svg: str) -> str:
-    """Ensure dark-stage transparent outer frame and valid XML."""
+    """Harmonize SVG canvas with the warm roasted-espresso card and guarantee valid XML."""
     svg = re.sub(
         r'<rect\s+x="0\.00"\s+y="0\.00"\s+width="[^"]+"\s+height="[^"]+"\s+fill="[^"]+"\s*/>',
-        f'<rect x="0.00" y="0.00" width="100%" height="100%" fill="{BG_FIG}" rx="12"/>',
+        f'<rect x="0.00" y="0.00" width="100%" height="100%" fill="{BG_CANVAS}"/>',
         svg,
         count=1,
     )
-    # Harmonize dark-theme default canvas bg to warm espresso
-    svg = svg.replace('fill="#181b20"', f'fill="{BG_AX}"')
-    svg = svg.replace('fill="#121418"', f'fill="{BG_FIG}"')
+    svg = svg.replace('fill="#181b20"', f'fill="{BG_CANVAS}"')
+    svg = svg.replace('fill="#121418"', f'fill="{BG_CANVAS}"')
     svg = svg.replace('stroke="#d0d5dd"', f'stroke="{SPINE_COL}"')
     svg = svg.replace('fill="#d0d5dd"', f'fill="{INK}"')
     ET.fromstring(svg)
     return svg
 
 
-def make_format_comparison(fmt: str, title: str, pt_label: str) -> str:
-    """Horizontal grouped bar chart on log-ms scale comparing Plotato vs Matplotlib vs UltraPlot."""
-    fig, ax = plt.subplots(figsize=(8.6, 4.35), theme="dark")
+def make_format_comparison(
+    fmt: str,
+    title: str,
+    pt_label: str,
+    hero_col: str,
+    hero_text: str,
+) -> str:
+    """Tufte-clean horizontal grouped bar chart on human-labeled log scale with <100 ms band."""
+    fig, ax = plt.subplots(figsize=(9.2, 4.65), theme="dark")
 
     y = np.arange(len(WORKLOADS), dtype=float)
-    bar_h = 0.24
+    bar_h = 0.255
 
     pt_vals = np.array([w[f"pt_{fmt}"] for w in WORKLOADS])
     mpl_vals = np.array([w[f"mpl_{fmt}"] for w in WORKLOADS])
     uplt_vals = np.array([w[f"uplt_{fmt}"] for w in WORKLOADS])
 
-    ax.barh(y + bar_h, pt_vals, height=bar_h * 0.9, color=COL_PLOTATO, label=pt_label)
-    ax.barh(y, mpl_vals, height=bar_h * 0.9, color=COL_MPL, label="Matplotlib 3.11")
-    ax.barh(y - bar_h, uplt_vals, height=bar_h * 0.9, color=COL_UPLT, label="UltraPlot 2.7")
+    # Subtle shaded <100 ms "potato zone" + crisp vertical reference rule
+    ax.axvspan(1.0, 100.0, color="#28b7b4", alpha=0.055)
+    ax.axvline(100.0, color="#28b7b4", linestyle=":", linewidth=1.0, alpha=0.45)
+    ax.text(
+        92.0, len(WORKLOADS) - 0.50, "< 100 ms zone",
+        color="#6fd2cf", fontsize=7.0, ha="right", va="top",
+    )
 
-    # Direct value labels + speedup callout on Plotato bar
-    for i, w in enumerate(WORKLOADS):
+    ax.barh(y + bar_h, pt_vals, height=bar_h * 0.84, color=hero_col, label=pt_label)
+    ax.barh(y, mpl_vals, height=bar_h * 0.84, color=COL_MPL, label="Matplotlib 3.11")
+    ax.barh(y - bar_h, uplt_vals, height=bar_h * 0.84, color=COL_UPLT, label="UltraPlot 2.7")
+
+    for i in range(len(WORKLOADS)):
         pv, mv, uv = pt_vals[i], mpl_vals[i], uplt_vals[i]
         sp_u = uv / pv
         ax.text(
-            pv * 1.14, y[i] + bar_h,
-            f"{fmt_ms(pv)}  ({sp_u:.0f}× faster)",
-            color="#f7d083", fontsize=7.8, fontweight="bold", va="center", ha="left",
+            pv * 1.15, y[i] + bar_h,
+            f"{fmt_ms(pv)}   ·   {sp_u:.0f}× faster",
+            color=hero_text, fontsize=8.0, fontweight="bold", va="center", ha="left",
         )
         ax.text(
-            mv * 1.12, y[i],
+            mv * 1.13, y[i],
             fmt_ms(mv),
-            color="#b7d2fc", fontsize=7.2, va="center", ha="left",
+            color=INK_SOFT, fontsize=7.3, va="center", ha="left",
         )
         ax.text(
-            uv * 1.12, y[i] - bar_h,
+            uv * 1.13, y[i] - bar_h,
             fmt_ms(uv),
-            color="#b9c3ce", fontsize=7.2, va="center", ha="left",
+            color=INK_DIM, fontsize=7.3, va="center", ha="left",
         )
 
     max_v = float(max(uplt_vals.max(), mpl_vals.max()))
+    if max_v > 2000:
+        xticks = [1, 10, 100, 1000, 10000]
+        xticklabels = ["1 ms", "10 ms", "100 ms", "1 s", "10 s"]
+        x_hi = 14000.0
+    else:
+        xticks = [1, 10, 100, 1000]
+        xticklabels = ["1 ms", "10 ms", "100 ms", "1 s"]
+        x_hi = 4200.0
+
     ax.format(
         title=title,
-        xlabel="End-to-end render time (ms, log scale — lower is better)",
+        xlabel="End-to-end render time (log scale — shorter is faster)",
         xscale="log",
-        xlim=(1.0, max_v * 3.6),
-        ylim=(-0.55, len(WORKLOADS) - 0.45),
+        xlim=(1.0, x_hi),
+        ylim=(-0.55, len(WORKLOADS) - 0.36),
+        xticks=xticks,
+        xticklabels=xticklabels,
         yticks=y,
         yticklabels=[w["name"] for w in WORKLOADS],
         xgrid=True,
         ygrid=False,
         gridcolor=GRID_COL,
-        gridalpha=0.65,
-        facecolor=BG_AX,
+        gridlinestyle="--",
+        gridalpha=0.85,
+        top=False,
+        right=False,
+        facecolor=BG_CANVAS,
     )
     ax.legend(loc="t", ncols=3, frameon=False)
     return polish_svg(fig.to_svg())
 
 
 def make_all_backends_potato() -> str:
-    """Compare all 5 Plotato backends under the 100 ms 'Runs on a potato' ceiling."""
-    fig, ax = plt.subplots(figsize=(8.6, 4.15), theme="dark")
+    """Compare all 5 Plotato backends with direct ms labels under the 100 ms ceiling."""
+    fig, ax = plt.subplots(figsize=(9.2, 4.4), theme="dark")
 
     x = np.arange(len(WORKLOADS), dtype=float)
     keys = [
@@ -180,69 +209,98 @@ def make_all_backends_potato() -> str:
     w_bar = 0.155
     offsets = (np.arange(n_k) - (n_k - 1) / 2.0) * w_bar
 
+    # Subtle warm cap band above 100 ms
+    ax.axhspan(100.0, 118.0, color="#d95840", alpha=0.065)
+    ax.axhline(100.0, color="#e56c4e", linestyle="--", linewidth=1.25, alpha=0.85)
+    ax.text(
+        -0.46, 103.5, "100 ms ceiling — all five Plotato backends stay below 100 ms",
+        color="#f3a695", fontsize=7.6, fontweight="bold", ha="left", va="bottom",
+    )
+
     for (label, key), off in zip(keys, offsets):
         vals = np.array([row[key] for row in WORKLOADS])
-        ax.bar(x + off, vals, width=w_bar * 0.9, color=BACKEND_COLS[label], label=label)
-
-    # 100 ms "Runs on a potato" threshold line
-    ax.axhline(100.0, color="#d95840", linestyle="--", linewidth=1.35, alpha=0.9)
-    ax.text(
-        0.04, 104.0, "100 ms ceiling — every Plotato backend finishes under 100 ms",
-        color="#f09a89", fontsize=7.8, fontweight="bold", ha="left", va="bottom",
-    )
+        ax.bar(x + off, vals, width=w_bar * 0.86, color=BACKEND_COLS[label], label=label)
+        for i, v in enumerate(vals):
+            if v > 90.0:
+                ax.text(
+                    x[i] + off, v - 3.5, f"{v:.1f}",
+                    color=BG_CANVAS, fontsize=6.6, fontweight="bold", ha="center", va="top",
+                )
+            else:
+                ax.text(
+                    x[i] + off, v + 2.0, f"{v:.0f}" if v >= 10 else f"{v:.1f}",
+                    color=INK_SOFT, fontsize=6.5, ha="center", va="bottom",
+                )
 
     ax.format(
         title="All 5 Plotato backends finish under 100 ms (linear scale)",
-        ylabel="Render time (ms — lower is better)",
+        ylabel="Render time (ms)",
         xlim=(-0.55, len(WORKLOADS) - 0.45),
         ylim=(0, 118),
         xticks=x,
         xticklabels=[w["short"] for w in WORKLOADS],
+        yticks=[0, 25, 50, 75, 100],
+        yticklabels=["0 ms", "25 ms", "50 ms", "75 ms", "100 ms"],
         xgrid=False,
         ygrid=True,
         gridcolor=GRID_COL,
-        gridalpha=0.65,
-        facecolor=BG_AX,
+        gridlinestyle="--",
+        gridalpha=0.85,
+        top=False,
+        right=False,
+        facecolor=BG_CANVAS,
     )
     ax.legend(loc="t", ncols=5, frameon=False)
     return polish_svg(fig.to_svg())
 
 
 def make_speedup_summary() -> str:
-    """Grouped bar chart of Plotato speedup (x faster vs UltraPlot) across PNG, SVG, PDF."""
-    fig, ax = plt.subplots(figsize=(8.6, 4.05), theme="dark")
+    """Grouped bar chart of Plotato speedup (× faster vs UltraPlot) across PNG, SVG, PDF."""
+    fig, ax = plt.subplots(figsize=(9.2, 4.3), theme="dark")
 
     x = np.arange(len(WORKLOADS), dtype=float)
     series = [
-        ("PNG (wgpu)", "png", "#ebb04d"),
+        ("PNG (wgpu)", "png", "#f0b44c"),
         ("SVG (vector)", "svg", "#28b7b4"),
-        ("PDF (krilla)", "pdf", "#d95840"),
+        ("PDF (krilla)", "pdf", "#e56c4e"),
     ]
     w_bar = 0.24
     offsets = [-w_bar, 0.0, w_bar]
 
+    ax.axhline(10.0, color=SPINE_COL, linestyle=":", linewidth=0.95, alpha=0.65)
+    ax.axhline(100.0, color=SPINE_COL, linestyle=":", linewidth=0.95, alpha=0.65)
+    ax.text(
+        -0.48, 108.0, "100× faster",
+        color=INK_DIM, fontsize=7.0, ha="left", va="bottom",
+    )
+
     for (label, fmt, col), off in zip(series, offsets):
         sp = np.array([w[f"uplt_{fmt}"] / w[f"pt_{fmt}"] for w in WORKLOADS])
-        ax.bar(x + off, sp, width=w_bar * 0.9, color=col, label=label)
+        ax.bar(x + off, sp, width=w_bar * 0.84, color=col, label=label)
         for i, v in enumerate(sp):
             ax.text(
-                x[i] + off, v * 1.12, f"{v:.0f}×",
-                color=INK, fontsize=7.3, fontweight="bold", ha="center", va="bottom",
+                x[i] + off, v * 1.13, f"{v:.0f}×",
+                color=INK, fontsize=7.5, fontweight="bold", ha="center", va="bottom",
             )
 
     ax.format(
-        title="Plotato speedup vs UltraPlot (× faster, log scale — higher is better)",
-        ylabel="Speedup factor (×)",
+        title="Plotato speedup over UltraPlot (log scale — taller is faster)",
+        ylabel="Speedup factor",
         yscale="log",
         xlim=(-0.55, len(WORKLOADS) - 0.45),
-        ylim=(1.0, 650),
+        ylim=(1.0, 620),
         xticks=x,
         xticklabels=[w["short"] for w in WORKLOADS],
+        yticks=[1, 10, 100, 300],
+        yticklabels=["1×", "10×", "100×", "300×"],
         xgrid=False,
         ygrid=True,
         gridcolor=GRID_COL,
-        gridalpha=0.65,
-        facecolor=BG_AX,
+        gridlinestyle="--",
+        gridalpha=0.7,
+        top=False,
+        right=False,
+        facecolor=BG_CANVAS,
     )
     ax.legend(loc="t", ncols=3, frameon=False)
     return polish_svg(fig.to_svg())
@@ -250,9 +308,27 @@ def make_speedup_summary() -> str:
 
 def main() -> None:
     outputs = {
-        "bench_png.svg": make_format_comparison("png", "PNG (wgpu GPU) — Plotato vs Matplotlib vs UltraPlot", "Plotato (wgpu PNG)"),
-        "bench_svg.svg": make_format_comparison("svg", "SVG (pure vector) — Plotato vs Matplotlib vs UltraPlot", "Plotato (SVG)"),
-        "bench_pdf.svg": make_format_comparison("pdf", "PDF (krilla vector) — Plotato vs Matplotlib vs UltraPlot", "Plotato (krilla PDF)"),
+        "bench_png.svg": make_format_comparison(
+            "png",
+            "PNG (wgpu GPU) — Plotato vs Matplotlib & UltraPlot",
+            "Plotato (wgpu PNG)",
+            COL_PLOTATO,
+            "#f8d182",
+        ),
+        "bench_svg.svg": make_format_comparison(
+            "svg",
+            "SVG (pure vector) — Plotato vs Matplotlib & UltraPlot",
+            "Plotato (SVG)",
+            COL_PLOTATO_TEAL,
+            "#6fdad6",
+        ),
+        "bench_pdf.svg": make_format_comparison(
+            "pdf",
+            "PDF (krilla vector) — Plotato vs Matplotlib & UltraPlot",
+            "Plotato (krilla PDF)",
+            COL_PLOTATO_EMBER,
+            "#f5a591",
+        ),
         "bench_backends.svg": make_all_backends_potato(),
         "bench_speedup.svg": make_speedup_summary(),
     }
