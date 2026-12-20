@@ -801,6 +801,7 @@ mod tests {
                 0.9,
                 None,
                 None,
+                None,
             )
             .unwrap();
 
@@ -2355,6 +2356,10 @@ mod tests {
                 None,
                 Some(false),
                 Some(true),
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             let ov_idx = h
