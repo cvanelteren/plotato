@@ -1,0 +1,205 @@
+---
+import BaseLayout from "./BaseLayout.astro";
+import Sidebar from "../components/Sidebar.astro";
+import { getPrevNext, getSectionTone, type SectionTone } from "../lib/navigation";
+import { stripBase, withBase } from "../lib/url";
+
+export interface TocHeading {
+  slug: string;
+  text: string;
+}
+
+interface Props {
+  title: string;
+  description?: string;
+  section?: string;
+  tone?: SectionTone;
+  headings?: TocHeading[];
+  wide?: boolean;
+}
+
+const {
+  title,
+  description,
+  section,
+  tone: toneProp,
+  headings = [],
+  wide = false,
+} = Astro.props;
+
+const current = stripBase(Astro.url.pathname);
+const tone = toneProp ?? getSectionTone(current);
+const { prev, next } = getPrevNext(current);
+---
+
+<BaseLayout title={title} description={description} showSidebarToggle={true} tone={tone}>
+  <!-- Mirrored Docs Shell: Left-centered main prose + Right-anchored navigation rail -->
+  <div class="plt-docs-shell">
+    <div class:list={["plt-docs-body", { "is-wide": wide }]}>
+      <main class="plt-docs-main">
+        <header class="plt-doc-header">
+          {section && <span class="plt-doc-crumb">{section}</span>}
+          <h1 class="plt-doc-title">{title}</h1>
+          {description && <p class="plt-doc-lead">{description}</p>}
+        </header>
+
+        <article class="plt-prose">
+          <slot />
+        </article>
+
+        {
+          (prev || next) && (
+            <nav class="plt-pager" aria-label="Page pagination">
+              {prev ? (
+                <a href={withBase(prev.href)} class="plt-pager-card plt-pager-prev">
+                  <span class="plt-pager-dir">← Previous</span>
+                  <span class="plt-pager-label">{prev.label}</span>
+                </a>
+              ) : (
+                <span />
+              )}
+              {next && (
+                <a href={withBase(next.href)} class="plt-pager-card plt-pager-next">
+                  <span class="plt-pager-dir">Next →</span>
+                  <span class="plt-pager-label">{next.label}</span>
+                </a>
+              )}
+            </nav>
+          )
+        }
+      </main>
+    </div>
+
+    <Sidebar headings={headings} />
+  </div>
+</BaseLayout>
+
+<style>
+  .plt-docs-shell {
+    max-width: var(--container-max);
+    width: 100%;
+    margin: 0 auto;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+
+  /* Left-centered content flow */
+  .plt-docs-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    justify-content: flex-start;
+    padding: 2.75rem 3rem 4.5rem 2.25rem;
+  }
+
+  .plt-docs-main {
+    width: 100%;
+    min-width: 0;
+    max-width: 50rem;
+  }
+
+  .plt-docs-body.is-wide .plt-docs-main {
+    max-width: 64rem;
+  }
+
+  .plt-doc-header {
+    margin-bottom: 2.25rem;
+  }
+
+  .plt-doc-crumb {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    margin-bottom: 0.7rem;
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--page-accent);
+  }
+
+  .plt-doc-crumb::before {
+    content: "";
+    width: 10px;
+    height: 1.5px;
+    border-radius: 1px;
+    background: var(--page-accent);
+    flex-shrink: 0;
+  }
+
+  .plt-doc-title {
+    font-family: var(--font-serif);
+    font-size: clamp(2.15rem, 3.6vw, 2.95rem);
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    line-height: 1.06;
+    color: var(--ink);
+    margin: 0;
+  }
+
+  .plt-doc-lead {
+    margin: 0.9rem 0 0;
+    max-width: 46rem;
+    font-size: 1.07rem;
+    line-height: 1.62;
+    color: var(--ink-muted);
+  }
+
+  .plt-pager {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    margin-top: 3.75rem;
+    padding-top: 2rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .plt-pager-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 1rem 1.2rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    color: var(--ink);
+    transition: border-color 140ms ease;
+  }
+
+  .plt-pager-card:hover {
+    border-color: var(--accent-border);
+  }
+
+  .plt-pager-next {
+    text-align: right;
+  }
+
+  .plt-pager-dir {
+    font-size: 0.76rem;
+    font-weight: 500;
+    color: var(--ink-subtle);
+  }
+
+  .plt-pager-label {
+    font-family: var(--font-serif);
+    font-size: 1.12rem;
+    color: var(--ink);
+  }
+
+  .plt-pager-card:hover .plt-pager-label {
+    color: var(--accent);
+  }
+
+  @media (max-width: 1024px) {
+    .plt-docs-body {
+      padding: 1.85rem 1.25rem 3.5rem;
+    }
+  }
+
+  @media (max-width: 600px) {
+    .plt-pager {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

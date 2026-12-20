@@ -1,6 +1,6 @@
 """Comprehensive UltraPlot-in-Rust benchmark & publication visual showcase.
 
-1. Benchmarks UltraPlot 2.7 (Matplotlib backend) vs MegaPlot Native Rust across:
+1. Benchmarks UltraPlot 2.7 (Matplotlib backend) vs Plotato Native Rust across:
    - Integer Mosaic Dashboard (4 panels + spanning colorbar)
    - Raincloud Distribution Plot (4 groups x 400 samples)
    - Sankey Flow Diagram
@@ -8,9 +8,9 @@
    - 6-Projection Native Earth Map Gallery (Hammer, Aitoff, Sinu, Eck4, NPstere, SPstere)
    - Publication Astropy WCS FITS Figure (1000x1000 rotated SIP + ICRS grid + Galactic overlay + 5k stars transform="world" + radio beam + scalebar)
 
-2. Renders two publication figures using MegaPlot itself:
+2. Renders two publication figures using Plotato itself:
    - `benchmarks/ultraplot_rust_showcase.png` (and `.svg`): 6-panel mosaic showcasing Raincloud, Sankey, Treemap, Taylor Diagram, Hammer/NPstere Earth Map, and Native SIP+Galactic+Beam+Scalebar WCS FITS Sky Map.
-   - `benchmarks/ultraplot_vs_megaplot_parity_bench.png`: Horizontal speedup & timing chart.
+   - `benchmarks/ultraplot_vs_plotato_parity_bench.png`: Horizontal speedup & timing chart.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import ultraplot as uplt
-import megaplot as mp
+import plotato as mp
 
 OUT_DIR = Path(__file__).resolve().parent
 SCRATCH_DIR = Path("/home/casper/.config/orca/chat-scratch/383195a0f8c7a1fec6437062416b1d84")
@@ -241,11 +241,11 @@ def run_benchmarks() -> dict[str, dict[str, float]]:
         t_up = _bench(fn_up, warmup=1, repeats=3)
         speedup = t_up / t_mp
         results[name] = {
-            "megaplot_ms": round(t_mp, 2),
+            "plotato_ms": round(t_mp, 2),
             "ultraplot_ms": round(t_up, 2),
             "speedup": round(speedup, 1),
         }
-        print(f"{name:28s} | MegaPlot: {t_mp:6.2f} ms | UltraPlot/MPL: {t_up:7.1f} ms | Speedup: {speedup:5.1f}x")
+        print(f"{name:28s} | Plotato: {t_mp:6.2f} ms | UltraPlot/MPL: {t_up:7.1f} ms | Speedup: {speedup:5.1f}x")
     return results
 
 
@@ -277,7 +277,7 @@ def render_showcase() -> None:
             refwidth=3.2,
             ref_aspect=1.12,
             share=False,
-            suptitle="MegaPlot v0.3 — UltraPlot-in-Rust Native Parity Showcase",
+            suptitle="Plotato v0.3 — UltraPlot-in-Rust Native Parity Showcase",
         )
 
         # (a) Raincloud distribution
@@ -362,7 +362,7 @@ def render_showcase() -> None:
 def render_benchmark_chart(results: dict[str, dict[str, float]]) -> None:
     labels = list(results.keys())
     y = np.arange(len(labels), dtype=float)
-    mp_ms = np.array([results[k]["megaplot_ms"] for k in labels])
+    mp_ms = np.array([results[k]["plotato_ms"] for k in labels])
     up_ms = np.array([results[k]["ultraplot_ms"] for k in labels])
     speedups = [results[k]["speedup"] for k in labels]
 
@@ -373,12 +373,12 @@ def render_benchmark_chart(results: dict[str, dict[str, float]]) -> None:
         ref_aspect=1.35,
         share=False,
         dpi=180,
-        suptitle="UltraPlot 2.7 (Python/MPL) vs MegaPlot v0.3 (Native Rust) — Render Time & Speedup",
+        suptitle="UltraPlot 2.7 (Python/MPL) vs Plotato v0.3 (Native Rust) — Render Time & Speedup",
     )
 
     h = 0.36
     axs[0].barh(y - h / 2, up_ms, height=h, color="#9aa4b2", label="UltraPlot / MPL")
-    axs[0].barh(y + h / 2, mp_ms, height=h, color="#1f77b4", label="MegaPlot Native Rust")
+    axs[0].barh(y + h / 2, mp_ms, height=h, color="#1f77b4", label="Plotato Native Rust")
     axs[0].format(
         title="Median PNG Render Time (log ms, lower = better)",
         xscale="log",
@@ -403,10 +403,10 @@ def render_benchmark_chart(results: dict[str, dict[str, float]]) -> None:
         grid=True,
     )
 
-    out_png = OUT_DIR / "ultraplot_vs_megaplot_parity_bench.png"
+    out_png = OUT_DIR / "ultraplot_vs_plotato_parity_bench.png"
     fig.save(out_png, dpi=180)
     if SCRATCH_DIR.exists():
-        (SCRATCH_DIR / "ultraplot_vs_megaplot_parity_bench.png").write_bytes(out_png.read_bytes())
+        (SCRATCH_DIR / "ultraplot_vs_plotato_parity_bench.png").write_bytes(out_png.read_bytes())
     (OUT_DIR / "ultraplot_parity_bench_results.json").write_text(json.dumps(results, indent=2))
     print(f"Saved benchmark chart to {out_png}")
 

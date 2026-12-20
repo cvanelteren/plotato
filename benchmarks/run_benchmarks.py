@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Reproducible, version-tracked benchmark suite for MegaPlot vs Matplotlib & UltraPlot.
+"""Reproducible, version-tracked benchmark suite for Plotato vs Matplotlib & UltraPlot.
 
 Usage:
     micromamba run -n ultraplot-dev python benchmarks/run_benchmarks.py
@@ -31,7 +31,7 @@ try:
 except ImportError:
     uplt = None
 
-import megaplot as mp
+import plotato as mp
 
 ROOT = Path(__file__).resolve().parent
 HISTORY_PATH = ROOT / "history.json"
@@ -254,42 +254,42 @@ def build_workloads() -> list[dict]:
         {
             "id": "grid_2x2_svg",
             "label": "2x2 Grid (SVG)",
-            "megaplot": mp_grid_svg,
+            "plotato": mp_grid_svg,
             "matplotlib": mpl_grid_svg,
             "ultraplot": uplt_grid_svg if uplt else None,
         },
         {
             "id": "grid_2x2_pdf",
             "label": "2x2 Grid (PDF)",
-            "megaplot": mp_grid_pdf,
+            "plotato": mp_grid_pdf,
             "matplotlib": mpl_grid_pdf,
             "ultraplot": uplt_grid_pdf if uplt else None,
         },
         {
             "id": "scatter_10k_png",
             "label": "10k Scatter (PNG)",
-            "megaplot": mp_scat_png,
+            "plotato": mp_scat_png,
             "matplotlib": mpl_scat_png,
             "ultraplot": uplt_scat_png if uplt else None,
         },
         {
             "id": "line_100k_png",
             "label": "100k Line (PNG)",
-            "megaplot": mp_line_png,
+            "plotato": mp_line_png,
             "matplotlib": mpl_line_png,
             "ultraplot": uplt_line_png if uplt else None,
         },
         {
             "id": "surface_60x60_png",
             "label": "3D 60x60 (PNG)",
-            "megaplot": mp_3d60_png,
+            "plotato": mp_3d60_png,
             "matplotlib": mpl_3d60_png,
             "ultraplot": None,
         },
         {
             "id": "surface_180x180_png",
             "label": "3D 180x180 (PNG)",
-            "megaplot": mp_3d180_png,
+            "plotato": mp_3d180_png,
             "matplotlib": mpl_3d180_png,
             "ultraplot": None,
         },
@@ -297,11 +297,11 @@ def build_workloads() -> list[dict]:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Run MegaPlot version-tracked benchmarks.")
+    parser = argparse.ArgumentParser(description="Run Plotato version-tracked benchmarks.")
     parser.add_argument(
         "--label",
         default=None,
-        help="Version label for history.json (defaults to v<megaplot.__version__>)",
+        help="Version label for history.json (defaults to v<plotato.__version__>)",
     )
     parser.add_argument("--reps", type=int, default=5, help="Timed repetitions per benchmark")
     parser.add_argument("--warmup", type=int, default=1, help="Warmup runs per benchmark")
@@ -313,13 +313,13 @@ def main() -> None:
     workloads = build_workloads()
 
     results = {}
-    print(f"Running MegaPlot benchmark suite [{version_label}] (reps={args.reps}, warmup={args.warmup})")
+    print(f"Running Plotato benchmark suite [{version_label}] (reps={args.reps}, warmup={args.warmup})")
     print("-" * 92)
-    print(f"{'Workload':22s} | {'MegaPlot':>10s} | {'Matplotlib':>18s} | {'UltraPlot':>18s}")
+    print(f"{'Workload':22s} | {'Plotato':>10s} | {'Matplotlib':>18s} | {'UltraPlot':>18s}")
     print("-" * 92)
 
     for w in workloads:
-        mp_stats = _bench_ms(w["megaplot"], warmup=args.warmup, reps=args.reps)
+        mp_stats = _bench_ms(w["plotato"], warmup=args.warmup, reps=args.reps)
         mpl_stats = _bench_ms(w["matplotlib"], warmup=args.warmup, reps=args.reps)
         uplt_stats = (
             _bench_ms(w["ultraplot"], warmup=args.warmup, reps=args.reps)
@@ -334,7 +334,7 @@ def main() -> None:
         )
         results[w["id"]] = {
             "label": w["label"],
-            "megaplot": mp_stats,
+            "plotato": mp_stats,
             "matplotlib": mpl_stats,
             "ultraplot": uplt_stats,
             "speedup_vs_matplotlib": speedup_mpl,
@@ -352,7 +352,7 @@ def main() -> None:
 
     entry = {
         "label": version_label,
-        "megaplot_version": mp.__version__,
+        "plotato_version": mp.__version__,
         "timestamp_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "git": git,
         "environment": {

@@ -1,0 +1,12 @@
+[package]
+name = "plotato-layout"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+plotato-style.workspace = true
+plotato-geo.workspace = true
+plotato-core.workspace = true
+serde.workspace = true
+thiserror.workspace = true

@@ -1,0 +1,648 @@
+"""Data-aware extraction helpers for NumPy, pandas, polars, xarray, and dicts."""
+
+from __future__ import annotations
+
+import datetime as _dt
+from collections.abc import Mapping, Sequence
+from typing import Any
+
+import numpy as np
+
+
+def _is_pandas_dataframe(obj: Any) -> bool:
+    mod = getattr(type(obj), "__module__", "")
+    return mod.startswith("pandas") and hasattr(obj, "columns") and hasattr(obj, "iloc")
+
+
+def _is_polars_dataframe(obj: Any) -> bool:
+    mod = getattr(type(obj), "__module__", "")
+    return mod.startswith("polars") and hasattr(obj, "columns") and hasattr(obj, "get_column")
+
+
+def _is_xarray_dataset(obj: Any) -> bool:
+    mod = getattr(type(obj), "__module__", "")
+    return mod.startswith("xarray") and hasattr(obj, "data_vars")
+
+
+def _is_xarray_dataarray(obj: Any) -> bool:
+    mod = getattr(type(obj), "__module__", "")
+    return (
+        mod.startswith("xarray")
+        and hasattr(obj, "coords")
+        and hasattr(obj, "values")
+        and not hasattr(obj, "data_vars")
+    )
+
+
+def _is_pint_quantity(obj: Any) -> bool:
+    return (
+        not isinstance(obj, Mapping)
+        and hasattr(obj, "magnitude")
+        and hasattr(obj, "units")
+    )
+
+
+def _to_numpy_1d(val: Any) -> np.ndarray:
+    """Convert a Series/DataArray/sequence/ndarray to a 1D NumPy array without unnecessary copies."""
+    if _is_pint_quantity(val):
+        val = val.magnitude
+    if isinstance(val, np.ndarray):
+        return val if val.ndim == 1 else np.ravel(val)
+    if hasattr(val, "to_numpy") and callable(val.to_numpy):
+        arr = val.to_numpy()
+        return arr if arr.ndim == 1 else np.ravel(arr)
+    if hasattr(val, "values") and not isinstance(val, Mapping):
+        raw_vals = val.values
+        if _is_pint_quantity(raw_vals):
+            raw_vals = raw_vals.magnitude
+        arr = np.asarray(raw_vals)
+        return arr if arr.ndim == 1 else np.ravel(arr)
+    arr = np.asarray(val)
+    return arr if arr.ndim == 1 else np.ravel(arr)
+
+
+def _get_column(data: Any, key: Any) -> Any:
+    """Extract a column/variable from pandas, polars, xarray, or dict-like data."""
+    if key is None:
+        return None
+    if not isinstance(key, str):
+        return key
+    if isinstance(data, Mapping):
+        return data[key]
+    if _is_polars_dataframe(data):
+        return data.get_column(key)
+    if _is_pandas_dataframe(data):
+        if key in data.columns:
+            return data[key]
+        if getattr(data.index, "name", None) == key:
+            return data.index
+        raise KeyError(f"Column {key!r} not found in pandas DataFrame")
+    if _is_xarray_dataset(data):
+        if key in data.data_vars:
+            return data.data_vars[key].values
+        if key in data.coords:
+            return data.coords[key].values
+        raise KeyError(f"Variable or coordinate {key!r} not found in xarray Dataset")
+    if _is_xarray_dataarray(data):
+        if key in data.coords:
+            return data.coords[key].values
+        if getattr(data, "name", None) == key:
+            return data.values
+        raise KeyError(f"Coordinate {key!r} not found in xarray DataArray")
+    return data[key]
+
+
+def _is_cftime_scalar(obj: Any) -> bool:
+    """Return True if `obj` is a `cftime.datetime`-compatible scalar."""
+    if obj is None or isinstance(
+        obj, (bool, int, float, str, bytes, _dt.date, _dt.datetime, np.datetime64)
+    ):
+        return False
+    if obj is np.ma.masked:
+        return False
+    mod = getattr(type(obj), "__module__", "")
+    if mod.startswith("cftime"):
+        return hasattr(obj, "year") and hasattr(obj, "month") and hasattr(obj, "day")
+    return (
+        hasattr(obj, "calendar")
+        and hasattr(obj, "year")
+        and hasattr(obj, "month")
+        and hasattr(obj, "day")
+        and hasattr(obj, "strftime")
+    )
+
+
+def _is_stdlib_datetime_scalar(obj: Any) -> bool:
+    """Return True if `obj` is a Python `datetime.datetime`, `datetime.date`, or `np.datetime64`."""
+    if obj is None or isinstance(obj, bool):
+        return False
+    return isinstance(obj, (_dt.date, _dt.datetime, np.datetime64))
+
+
+def _first_non_null_object(arr: np.ndarray) -> Any:
+    for item in arr.ravel():
+        if item is None or item is np.ma.masked:
+            continue
+        if isinstance(item, float) and np.isnan(item):
+            continue
+        if isinstance(item, np.datetime64) and np.isnat(item):
+            continue
+        return item
+    return None
+
+
+def is_cftime_array(arr: Any) -> bool:
+    """Return True if `arr` holds `cftime.datetime` objects (including `xarray.CFTimeIndex`).
+
+    Returns False for `pandas.DatetimeIndex`, `numpy.datetime64`, Python `datetime`/`date`,
+    numeric arrays, and string/categorical arrays.
+    """
+    if arr is None or isinstance(arr, (str, bytes, Mapping)):
+        return False
+    cls_name = type(arr).__name__
+    mod = getattr(type(arr), "__module__", "")
+    if cls_name == "CFTimeIndex":
+        return True
+    if cls_name == "DatetimeIndex" and mod.startswith("pandas"):
+        return False
+    if isinstance(arr, np.ndarray):
+        if arr.dtype != object or arr.size == 0:
+            return False
+        first = _first_non_null_object(arr)
+        return _is_cftime_scalar(first)
+    if _is_xarray_dataarray(arr):
+        raw_vals = arr.values
+        if isinstance(raw_vals, np.ndarray):
+            return is_cftime_array(raw_vals)
+    if hasattr(arr, "to_numpy") and callable(arr.to_numpy):
+        try:
+            np_arr = np.asarray(arr.to_numpy())
+        except Exception:
+            return False
+        return is_cftime_array(np_arr)
+    if hasattr(arr, "values") and not isinstance(arr, Mapping):
+        try:
+            np_arr = np.asarray(arr.values)
+        except Exception:
+            return False
+        return is_cftime_array(np_arr)
+    if isinstance(arr, Sequence):
+        for item in arr:
+            if item is None or item is np.ma.masked:
+                continue
+            if isinstance(item, float) and np.isnan(item):
+                continue
+            return _is_cftime_scalar(item)
+        return False
+    return False
+
+
+def is_datetime_array(arr: Any) -> bool:
+    """Return True if `arr` holds `datetime64`, `pandas.DatetimeIndex`, or Python `datetime`/`date` values."""
+    if arr is None or isinstance(arr, (str, bytes, Mapping)):
+        return False
+    cls_name = type(arr).__name__
+    mod = getattr(type(arr), "__module__", "")
+    if cls_name == "CFTimeIndex":
+        return False
+    if cls_name == "DatetimeIndex" and mod.startswith("pandas"):
+        return True
+    if isinstance(arr, np.ndarray):
+        if np.issubdtype(arr.dtype, np.datetime64):
+            return True
+        if arr.dtype == object and arr.size > 0:
+            first = _first_non_null_object(arr)
+            return _is_stdlib_datetime_scalar(first)
+        return False
+    if _is_xarray_dataarray(arr):
+        return is_datetime_array(np.asarray(arr.values))
+    if hasattr(arr, "to_numpy") and callable(arr.to_numpy):
+        try:
+            return is_datetime_array(np.asarray(arr.to_numpy()))
+        except Exception:
+            return False
+    if hasattr(arr, "values") and not isinstance(arr, Mapping):
+        try:
+            return is_datetime_array(np.asarray(arr.values))
+        except Exception:
+            return False
+    if isinstance(arr, Sequence):
+        for item in arr:
+            if item is None or item is np.ma.masked:
+                continue
+            if isinstance(item, float) and np.isnan(item):
+                continue
+            return _is_stdlib_datetime_scalar(item)
+        return False
+    return False
+
+
+def is_categorical_array(arr: np.ndarray) -> bool:
+    """Return True if the NumPy array holds strings, bytes, or non-numeric objects."""
+    if arr.dtype.kind in ("U", "S", "T"):
+        return True
+    if arr.dtype == object:
+        for item in arr:
+            if isinstance(item, (str, bytes)):
+                return True
+        return False
+    return False
+
+
+def _datetime_array_to_unix_seconds(arr: np.ndarray) -> np.ndarray:
+    """Convert a `datetime64` or Python `datetime`/`date` 1D array to Unix seconds (float64)."""
+    if np.issubdtype(arr.dtype, np.datetime64):
+        nat_mask = np.isnat(arr)
+        if arr.dtype == np.dtype("datetime64[ns]"):
+            ns = arr.astype(np.int64)
+            secs = ns.astype(np.float64) / 1e9
+        else:
+            us = arr.astype("datetime64[us]").astype(np.int64)
+            secs = us.astype(np.float64) / 1e6
+        if np.any(nat_mask):
+            secs = np.where(nat_mask, np.nan, secs)
+        return secs
+    epoch = _dt.datetime(1970, 1, 1)
+    out = np.empty(arr.size, dtype=np.float64)
+    for i, item in enumerate(arr.ravel()):
+        if item is None or item is np.ma.masked:
+            out[i] = np.nan
+        elif isinstance(item, np.datetime64):
+            if np.isnat(item):
+                out[i] = np.nan
+            else:
+                out[i] = float(item.astype("datetime64[us]").astype(np.int64)) / 1e6
+        elif isinstance(item, _dt.datetime):
+            if item.tzinfo is not None:
+                out[i] = float(item.timestamp())
+            else:
+                out[i] = (item - epoch).total_seconds()
+        elif isinstance(item, _dt.date):
+            out[i] = (_dt.datetime(item.year, item.month, item.day) - epoch).total_seconds()
+        else:
+            out[i] = float(item)
+    return out
+
+
+def _cftime_array_to_day_offsets(arr: np.ndarray) -> np.ndarray:
+    """Convert a 1D `cftime.datetime` object array to float64 day offsets from the first valid date."""
+    flat = arr.ravel()
+    t0 = _first_non_null_object(flat)
+    if t0 is None:
+        return np.full(flat.size, np.nan, dtype=np.float64)
+    out = np.empty(flat.size, dtype=np.float64)
+    for i, item in enumerate(flat):
+        if item is None or item is np.ma.masked:
+            out[i] = np.nan
+        else:
+            delta = item - t0
+            out[i] = delta.days + (delta.seconds + delta.microseconds / 1e6) / 86400.0
+    return out
+
+
+def to_numeric_or_categorical(
+    val: Any,
+) -> tuple[np.ndarray, list[str] | None, bool]:
+    """Normalize a 1D input into `(numeric_array, category_labels_or_None, is_datetime)`.
+
+    Preserves zero-copy `float64`, `float32`, `int64`, `int32` NumPy arrays when possible.
+    """
+    arr = _to_numpy_1d(val)
+    if is_cftime_array(arr):
+        return _cftime_array_to_day_offsets(arr), None, False
+    if is_datetime_array(arr):
+        return _datetime_array_to_unix_seconds(arr), None, True
+    if is_categorical_array(arr):
+        labels = list(dict.fromkeys(str(v) for v in arr))
+        index_map = {lbl: float(idx) for idx, lbl in enumerate(labels)}
+        positions = np.array([index_map[str(v)] for v in arr], dtype=np.float64)
+        return positions, labels, False
+    if arr.dtype in (np.float64, np.float32, np.int64, np.int32):
+        return arr, None, False
+    return np.asarray(arr, dtype=np.float64), None, False
+
+
+def encode_categories_with_order(
+    val: Any,
+    ordered_categories: list[str] | None = None,
+) -> tuple[np.ndarray, list[str]]:
+    """Encode a categorical or discrete 1D array to float positions using a shared category order."""
+    arr = _to_numpy_1d(val)
+    str_vals = [str(v) for v in arr]
+    if ordered_categories is None:
+        categories = list(dict.fromkeys(str_vals))
+    else:
+        categories = list(ordered_categories)
+        known = set(categories)
+        for s in str_vals:
+            if s not in known:
+                categories.append(s)
+                known.add(s)
+    index_map = {lbl: float(i) for i, lbl in enumerate(categories)}
+    positions = np.array([index_map[s] for s in str_vals], dtype=np.float64)
+    return positions, categories
+
+
+def extract_xy(
+    data: Any = None,
+    x: Any = None,
+    y: Any = None,
+) -> tuple[np.ndarray | None, np.ndarray | None]:
+    """Extract `(x_array, y_array)` from NumPy arrays, dicts, pandas, polars, or xarray objects."""
+    if data is not None:
+        if _is_xarray_dataarray(data) and x is None and y is None:
+            y_arr = _to_numpy_1d(data.values)
+            if data.ndim == 1 and data.dims and data.dims[0] in data.coords:
+                x_arr = _to_numpy_1d(data.coords[data.dims[0]].values)
+            else:
+                x_arr = np.arange(len(y_arr), dtype=np.float64)
+            return x_arr, y_arr
+
+        x_raw = _get_column(data, x)
+        y_raw = _get_column(data, y)
+        x_arr = _to_numpy_1d(x_raw) if x_raw is not None else None
+        y_arr = _to_numpy_1d(y_raw) if y_raw is not None else None
+        if x_arr is None and y_arr is not None:
+            if _is_pandas_dataframe(data):
+                x_arr = _to_numpy_1d(data.index)
+            else:
+                x_arr = np.arange(len(y_arr), dtype=np.float64)
+        return x_arr, y_arr
+
+    x_arr = _to_numpy_1d(x) if x is not None else None
+    y_arr = _to_numpy_1d(y) if y is not None else None
+    if x_arr is None and y_arr is not None:
+        x_arr = np.arange(len(y_arr), dtype=np.float64)
+    return x_arr, y_arr
+
+
+def extract_grouped_hue(
+    data: Any = None,
+    x: Any = None,
+    y: Any = None,
+    hue: Any = None,
+    by: Any = None,
+) -> list[tuple[Any, dict[str, np.ndarray | None]]]:
+    """Split `(x, y)` into ordered `(hue_label, group_data)` slices grouped by `hue` or `by`.
+
+    Preserves order of first appearance of each hue level.
+    """
+    hue_key = hue if hue is not None else by
+
+    # Handle xarray DataArray / Dataset slicing along a dimension named `hue` / `by`
+    if data is not None and hue_key is not None and isinstance(hue_key, str):
+        xr_target: Any = None
+        if _is_xarray_dataarray(data) and hue_key in getattr(data, "dims", ()):
+            xr_target = data
+        elif (
+            _is_xarray_dataset(data)
+            and isinstance(y, str)
+            and y in data.data_vars
+            and hue_key in getattr(data[y], "dims", ())
+        ):
+            xr_target = data[y]
+        if xr_target is not None:
+            if hue_key in xr_target.coords:
+                coord_vals = xr_target.coords[hue_key].values.tolist()
+            else:
+                coord_vals = list(range(int(xr_target.sizes[hue_key])))
+            xr_groups: list[tuple[Any, dict[str, np.ndarray | None]]] = []
+            for idx, lvl in enumerate(coord_vals):
+                sub = xr_target.isel({hue_key: idx})
+                sub_y = _to_numpy_1d(sub.values)
+                if isinstance(x, str) and x in sub.coords:
+                    sub_x = _to_numpy_1d(sub.coords[x].values)
+                elif x is not None and not isinstance(x, str):
+                    sub_x = _to_numpy_1d(x)
+                elif sub.ndim == 1 and sub.dims and sub.dims[0] in sub.coords:
+                    sub_x = _to_numpy_1d(sub.coords[sub.dims[0]].values)
+                else:
+                    sub_x = np.arange(len(sub_y), dtype=np.float64)
+                xr_groups.append((lvl, {"x": sub_x, "y": sub_y}))
+            return xr_groups
+
+    x_arr, y_arr = extract_xy(data=data, x=x, y=y)
+
+    if hue_key is None:
+        return [(None, {"x": x_arr, "y": y_arr})]
+
+    if data is not None and isinstance(hue_key, str):
+        hue_raw = _get_column(data, hue_key)
+    else:
+        hue_raw = hue_key
+    hue_arr = _to_numpy_1d(hue_raw)
+
+    if x_arr is not None and len(x_arr) != len(hue_arr):
+        raise ValueError(
+            f"x length ({len(x_arr)}) does not match hue length ({len(hue_arr)})"
+        )
+    if y_arr is not None and len(y_arr) != len(hue_arr):
+        raise ValueError(
+            f"y length ({len(y_arr)}) does not match hue length ({len(hue_arr)})"
+        )
+
+    # Preserve order of first appearance
+    hue_list = hue_arr.tolist()
+    levels = list(dict.fromkeys(hue_list))
+
+    groups: list[tuple[Any, dict[str, np.ndarray | None]]] = []
+    for level in levels:
+        if isinstance(level, float) and np.isnan(level):
+            mask = np.array(
+                [isinstance(v, float) and np.isnan(v) for v in hue_list],
+                dtype=bool,
+            )
+        else:
+            mask = np.array([v == level for v in hue_list], dtype=bool)
+        grp_x = x_arr[mask] if x_arr is not None else None
+        grp_y = y_arr[mask] if y_arr is not None else None
+        groups.append((level, {"x": grp_x, "y": grp_y}))
+    return groups
+
+
+def compute_dodged_offsets(
+    n_groups: int,
+    total_width: float = 0.8,
+) -> tuple[list[float], float]:
+    """Compute center offsets and per-group width for `n_groups` dodged bars/boxes/violins.
+
+    Matches `plotato_core::compute_dodged_offsets`.
+    """
+    n = max(1, int(n_groups))
+    w = float(total_width) / n
+    offsets = [-0.5 * float(total_width) + (i + 0.5) * w for i in range(n)]
+    return offsets, w * 0.9
+
+
+def extract_1d_values(data: Any = None, key_or_values: Any = None) -> np.ndarray:
+    """Extract a single 1D array from either a column name in `data` or direct array/sequence."""
+    if data is not None and isinstance(key_or_values, str):
+        return _to_numpy_1d(_get_column(data, key_or_values))
+    return _to_numpy_1d(key_or_values)
+
+
+def extract_axis_metadata(obj: Any) -> dict[str, Any]:
+    """Extract `{'label', 'descending', 'magnitude'}` metadata from xarray, pandas, pint, or array-like inputs."""
+    if obj is None:
+        return {"label": None, "descending": False, "magnitude": None}
+
+    is_pint = _is_pint_quantity(obj)
+    magnitude: Any = obj.magnitude if is_pint else obj
+    is_da = _is_xarray_dataarray(obj) or (
+        hasattr(obj, "dims")
+        and hasattr(obj, "coords")
+        and hasattr(obj, "attrs")
+        and not hasattr(obj, "data_vars")
+    )
+    if is_da and _is_pint_quantity(getattr(obj, "data", None)):
+        magnitude = obj.data.magnitude
+
+    label: str | None = None
+    if is_da:
+        attrs = getattr(obj, "attrs", None)
+        raw_name: Any = None
+        units: Any = None
+        if isinstance(attrs, Mapping):
+            raw_name = attrs.get("long_name") or attrs.get("standard_name")
+            units = attrs.get("units")
+        if not raw_name:
+            raw_name = getattr(obj, "name", None)
+        if not units and _is_pint_quantity(getattr(obj, "data", None)):
+            units = obj.data.units
+        name_str = str(raw_name).strip() if raw_name is not None else ""
+        unit_str = str(units).strip() if units is not None else ""
+        if name_str and unit_str:
+            label = f"{name_str} ({unit_str})"
+        elif name_str:
+            label = name_str
+        elif unit_str:
+            label = f"({unit_str})"
+    elif is_pint:
+        units = getattr(obj, "units", None)
+        unit_str = str(units).strip() if units is not None else ""
+        if unit_str:
+            label = f"({unit_str})"
+    else:
+        mod = getattr(type(obj), "__module__", "")
+        if mod.startswith("pandas") or hasattr(obj, "name"):
+            name = getattr(obj, "name", None)
+            if name is not None and str(name) != "":
+                label = str(name)
+
+    descending = False
+    if (
+        not isinstance(obj, (str, bytes, Mapping))
+        and not _is_xarray_dataset(obj)
+        and not _is_pandas_dataframe(obj)
+        and not _is_polars_dataframe(obj)
+    ):
+        try:
+            raw_vals = magnitude
+            if hasattr(raw_vals, "to_numpy") and callable(raw_vals.to_numpy):
+                arr = np.asarray(raw_vals.to_numpy())
+            elif hasattr(raw_vals, "values") and not isinstance(raw_vals, Mapping):
+                inner_vals = raw_vals.values
+                if _is_pint_quantity(inner_vals):
+                    inner_vals = inner_vals.magnitude
+                arr = np.asarray(inner_vals)
+            else:
+                arr = np.asarray(raw_vals)
+
+            if arr.ndim == 1 and arr.size >= 2:
+                if is_cftime_array(arr):
+                    num = _cftime_array_to_day_offsets(arr)
+                    descending = bool(
+                        np.all(np.isfinite(num)) and np.all(np.diff(num) < 0.0)
+                    )
+                elif is_datetime_array(arr):
+                    num = _datetime_array_to_unix_seconds(arr)
+                    descending = bool(
+                        np.all(np.isfinite(num)) and np.all(np.diff(num) < 0.0)
+                    )
+                elif np.issubdtype(arr.dtype, np.number) or (
+                    arr.dtype == object and not is_categorical_array(arr)
+                ):
+                    num = np.asarray(arr, dtype=np.float64)
+                    descending = bool(
+                        np.all(np.isfinite(num)) and np.all(np.diff(num) < 0.0)
+                    )
+        except (TypeError, ValueError):
+            descending = False
+
+    return {
+        "label": label,
+        "descending": descending,
+        "magnitude": magnitude,
+    }
+
+
+def finite_runs(mask: np.ndarray) -> list[tuple[int, int]]:
+    """Return contiguous `[start, end)` index slices where `mask` is True."""
+    runs: list[tuple[int, int]] = []
+    n = int(mask.size)
+    i = 0
+    while i < n:
+        if not mask[i]:
+            i += 1
+            continue
+        j = i + 1
+        while j < n and mask[j]:
+            j += 1
+        runs.append((i, j))
+        i = j
+    return runs
+
+
+def split_negpos_runs(
+    t_arr: np.ndarray,
+    a_arr: np.ndarray,
+    b_arr: np.ndarray,
+) -> tuple[list[tuple[np.ndarray, np.ndarray, np.ndarray]], list[tuple[np.ndarray, np.ndarray, np.ndarray]]]:
+    """Split a finite run `(t, a, b)` into positive (`a >= b`) and negative (`a < b`) sub-runs with crossing interpolation."""
+    n = int(t_arr.size)
+    if n < 2:
+        return [], []
+
+    d = a_arr - b_arr
+    intervals: list[tuple[float, float, float, float, float, float, bool]] = []
+    for i in range(n - 1):
+        t0, t1 = float(t_arr[i]), float(t_arr[i + 1])
+        a0, a1 = float(a_arr[i]), float(a_arr[i + 1])
+        b0, b1 = float(b_arr[i]), float(b_arr[i + 1])
+        d0, d1 = float(d[i]), float(d[i + 1])
+        if (d0 > 0.0 and d1 < 0.0) or (d0 < 0.0 and d1 > 0.0):
+            frac = abs(d0) / (abs(d0) + abs(d1))
+            tc = t0 + frac * (t1 - t0)
+            ac = a0 + frac * (a1 - a0)
+            bc = b0 + frac * (b1 - b0)
+            intervals.append((t0, a0, b0, tc, ac, bc, d0 > 0.0))
+            intervals.append((tc, ac, bc, t1, a1, b1, d1 > 0.0))
+        else:
+            is_pos = (d0 >= 0.0) if (d0 != 0.0 or d1 == 0.0) else (d1 > 0.0)
+            intervals.append((t0, a0, b0, t1, a1, b1, is_pos))
+
+    pos_runs: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
+    neg_runs: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
+    if not intervals:
+        return pos_runs, neg_runs
+
+    cur_pos = intervals[0][6]
+    ts = [intervals[0][0], intervals[0][3]]
+    as_ = [intervals[0][1], intervals[0][4]]
+    bs_ = [intervals[0][2], intervals[0][5]]
+    for t0, a0, b0, t1, a1, b1, is_pos in intervals[1:]:
+        if is_pos == cur_pos and t0 == ts[-1] and a0 == as_[-1] and b0 == bs_[-1]:
+            ts.append(t1)
+            as_.append(a1)
+            bs_.append(b1)
+        else:
+            seg = (
+                np.asarray(ts, dtype=np.float64),
+                np.asarray(as_, dtype=np.float64),
+                np.asarray(bs_, dtype=np.float64),
+            )
+            (pos_runs if cur_pos else neg_runs).append(seg)
+            cur_pos = is_pos
+            ts = [t0, t1]
+            as_ = [a0, a1]
+            bs_ = [b0, b1]
+
+    seg = (
+        np.asarray(ts, dtype=np.float64),
+        np.asarray(as_, dtype=np.float64),
+        np.asarray(bs_, dtype=np.float64),
+    )
+    (pos_runs if cur_pos else neg_runs).append(seg)
+    return pos_runs, neg_runs
+
+
+def is_sequence_of_sequences(obj: Any) -> bool:
+    """Check if `obj` is a 2D array or list/tuple of 1D sequences (not a string/bytes)."""
+    if isinstance(obj, np.ndarray):
+        return obj.ndim == 2
+    if isinstance(obj, (str, bytes)):
+        return False
+    if isinstance(obj, Sequence) and len(obj) > 0:
+        first = obj[0]
+        return isinstance(first, (Sequence, np.ndarray)) and not isinstance(first, (str, bytes))
+    return False

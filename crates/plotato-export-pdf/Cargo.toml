@@ -1,0 +1,16 @@
+[package]
+name = "plotato-export-pdf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+plotato-style.workspace = true
+plotato-geo.workspace = true
+plotato-core.workspace = true
+plotato-layout.workspace = true
+krilla.workspace = true
+fontdb.workspace = true
+png.workspace = true
+glam.workspace = true
+thiserror.workspace = true

@@ -1,4 +1,4 @@
-"""Public-facing UltraPlot behavioral compatibility tests for MegaPlot."""
+"""Public-facing UltraPlot behavioral compatibility tests for Plotato."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ import pytest
 import xarray as xr
 from PIL import Image
 
-import megaplot as uplt
+import plotato as uplt
 
 
 # ---------------------------------------------------------------------------

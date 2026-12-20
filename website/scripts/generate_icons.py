@@ -1,0 +1,588 @@
+#!/usr/bin/env python3
+"""Generate 32 dark-stage SVG plot icons rendered natively by Plotato.
+
+Outputs:
+  - website/public/generated/plot_types/<name>.svg
+  - website/src/data/plot_types.json
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sys
+from pathlib import Path
+
+import numpy as np
+
+# Ensure workspace python/ is importable if run from repo root or website/
+REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT / "python") not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT / "python"))
+
+import plotato as pt  # noqa: E402
+
+WEBSITE_DIR = REPO_ROOT / "website"
+OUT_SVG_DIR = WEBSITE_DIR / "public" / "generated" / "plot_types"
+OUT_JSON = WEBSITE_DIR / "src" / "data" / "plot_types.json"
+
+# Sister Rust-native palette accents for luminous dark-stage plots
+COPPER = "#e87d4b"
+COPPER_HI = "#f4a278"
+AMBER = "#ebb35a"
+TEAL = "#5ec2b0"
+BLUE = "#8ab4f8"
+ROSE = "#e0829d"
+SLATE = "#9e8c84"
+INK = "#f6f2ef"
+
+PALETTE = [COPPER, TEAL, AMBER, BLUE, ROSE]
+
+
+def clean_dark_stage_svg(svg: str) -> str:
+    """Make outer figure & axes background transparent and soften frame strokes for dark stage."""
+    # Remove the outer figure background rect (#121418 or #ffffff)
+    svg = re.sub(
+        r'<rect\s+x="0\.00"\s+y="0\.00"\s+width="[^"]+"\s+height="[^"]+"\s+fill="(?:#121418|#ffffff|#100d0e)"\s*/>',
+        "",
+        svg,
+        count=1,
+    )
+    # Make axes panel background rect transparent as well
+    svg = re.sub(
+        r'(<rect\s+x="[0-9.]+"\s+y="[0-9.]+"\s+width="[^"]+"\s+height="[^"]+"\s+)fill="(?:#181b20|#ffffff)"',
+        r'\1fill="none"',
+        svg,
+        count=1,
+    )
+    # Soften dark-theme spines/strokes so they whisper on obsidian-ember
+    svg = svg.replace('stroke="#d0d5dd"', 'stroke="#7a6860" stroke-opacity="0.52"')
+    svg = svg.replace('stroke="#000000"', 'stroke="#7a6860" stroke-opacity="0.52"')
+    svg = svg.replace('fill="#d0d5dd"', 'fill="#cfc0b8"')
+    svg = svg.replace('fill="#000000"', 'fill="#cfc0b8"')
+    return svg
+
+
+def new_fig(proj=None, figsize=(2.4, 1.8)):
+    kw = {"figsize": figsize, "theme": "dark"}
+    if proj is not None:
+        kw["proj"] = proj
+    fig, ax = pt.subplots(**kw)
+    try:
+        ax.format(facecolor="none", xticks=[], yticks=[], grid=False)
+    except Exception:
+        pass
+    return fig, ax
+
+
+# ---------------------------------------------------------------------------
+# 1D / Relational (8)
+# ---------------------------------------------------------------------------
+def make_plot():
+    fig, ax = new_fig()
+    x = np.linspace(0, 2 * np.pi, 80)
+    y1 = np.sin(x) + 0.15 * np.cos(3 * x)
+    y2 = 0.65 * np.cos(x - 0.5)
+    ax.plot(x, y1, color=COPPER, lw=2.3)
+    ax.plot(x, y2, color=TEAL, lw=2.0)
+    ax.format(xlim=(0, 2 * np.pi), ylim=(-1.35, 1.35), xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_scatter():
+    rng = np.random.default_rng(7)
+    fig, ax = new_fig()
+    n = 70
+    x = rng.normal(0, 1, n)
+    y = 0.72 * x + rng.normal(0, 0.55, n)
+    c = x + y
+    ax.scatter(x, y, c=c, s=26, cmap="Fire", alpha=0.92)
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_step():
+    fig, ax = new_fig()
+    x = np.arange(10, dtype=float)
+    y1 = np.array([1.2, 2.5, 2.1, 3.8, 3.2, 4.5, 4.0, 5.1, 4.4, 5.6])
+    y2 = np.array([0.8, 1.4, 1.9, 1.7, 2.6, 2.9, 2.4, 3.3, 3.8, 3.5])
+    ax.step(x, y1, color=COPPER, lw=2.2)
+    ax.step(x, y2, color=AMBER, lw=1.9)
+    ax.format(xlim=(0, 9), ylim=(0, 6.3), xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_bar():
+    fig, ax = new_fig()
+    x = np.arange(6, dtype=float)
+    h1 = np.array([2.4, 3.8, 3.1, 4.9, 4.2, 3.5])
+    h2 = np.array([1.2, 1.5, 2.0, 1.3, 1.8, 2.2])
+    ax.bar(x, h1, color=COPPER, width=0.62)
+    ax.bar(x, h2, bottom=h1, color=TEAL, width=0.62)
+    ax.format(xlim=(-0.7, 5.7), ylim=(0, 7.2), xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_area():
+    fig, ax = new_fig()
+    x = np.linspace(0, 10, 70)
+    y = np.sin(x * 0.85) * np.exp(-0.08 * x) + 0.3 * np.cos(x * 1.7)
+    ax.area(x, y, negpos=True, poscolor=COPPER, negcolor=TEAL, alpha=0.82)
+    ax.format(xlim=(0, 10), ylim=(-1.35, 1.35), xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_parametric():
+    fig, ax = new_fig()
+    t = np.linspace(0, 4 * np.pi, 180)
+    r = 0.25 + 0.08 * t
+    x = r * np.cos(t)
+    y = r * np.sin(t)
+    ax.parametric(x, y, c=t, cmap="Fire", lw=2.6)
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_lollipop():
+    fig, ax = new_fig()
+    x = np.arange(7, dtype=float)
+    y = np.array([1.8, 3.4, 2.6, 4.8, 3.9, 5.2, 3.1])
+    ax.lollipop(x, y, color=AMBER)
+    ax.format(xlim=(-0.6, 6.6), ylim=(0, 6.0), xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_errorbar():
+    fig, ax = new_fig()
+    x = np.linspace(1, 7, 7)
+    y = np.array([1.8, 2.9, 2.5, 4.1, 3.7, 4.9, 4.5])
+    yerr = np.array([0.4, 0.55, 0.35, 0.65, 0.45, 0.5, 0.6])
+    ax.errorbar(x, y, yerr=yerr, color=COPPER_HI, lw=2.0, capsize=3.5)
+    ax.format(xlim=(0.4, 7.6), ylim=(0.8, 6.0), xticks=[], yticks=[], grid=False)
+    return fig
+
+
+# ---------------------------------------------------------------------------
+# Distributions (7)
+# ---------------------------------------------------------------------------
+def make_raincloud():
+    rng = np.random.default_rng(11)
+    fig, ax = new_fig()
+    data = [
+        rng.normal(2.0, 0.65, 55),
+        rng.normal(3.6, 0.85, 55),
+        rng.normal(2.9, 0.55, 55),
+    ]
+    ax.raincloud(data, colors=[COPPER, TEAL, AMBER])
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_ridgeline():
+    rng = np.random.default_rng(13)
+    fig, ax = new_fig()
+    data = [
+        rng.normal(0.0, 0.8, 120),
+        rng.normal(0.9, 0.7, 120),
+        rng.normal(1.8, 0.9, 120),
+        rng.normal(2.5, 0.65, 120),
+    ]
+    ax.ridgeline(data, overlap=0.65, colors=[COPPER, AMBER, TEAL, BLUE])
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_violin():
+    rng = np.random.default_rng(17)
+    fig, ax = new_fig()
+    data = [
+        rng.normal(1.5, 0.7, 80),
+        np.concatenate([rng.normal(2.2, 0.4, 40), rng.normal(3.8, 0.45, 40)]),
+        rng.normal(2.8, 0.9, 80),
+        rng.normal(3.4, 0.55, 80),
+    ]
+    ax.violin(data, colors=[COPPER, TEAL, AMBER, BLUE])
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_box():
+    rng = np.random.default_rng(19)
+    fig, ax = new_fig()
+    data = [
+        rng.normal(2.0, 0.6, 60),
+        rng.normal(3.1, 0.8, 60),
+        rng.normal(2.6, 0.5, 60),
+        rng.normal(3.9, 0.75, 60),
+    ]
+    ax.box(data, fillcolor=[COPPER, AMBER, TEAL, BLUE], edgecolor=INK, lw=0.9)
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_beeswarm():
+    rng = np.random.default_rng(23)
+    fig, ax = new_fig()
+    data = [
+        rng.normal(1.8, 0.5, 28),
+        rng.normal(3.1, 0.65, 28),
+        rng.normal(2.5, 0.45, 28),
+    ]
+    ax.beeswarm(data, colors=[COPPER, TEAL, AMBER])
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_hist():
+    rng = np.random.default_rng(29)
+    fig, ax = new_fig()
+    s1 = rng.normal(-0.7, 0.9, 300)
+    s2 = rng.normal(1.1, 0.75, 300)
+    ax.hist(s1, bins=16, color=COPPER, alpha=0.8)
+    ax.hist(s2, bins=16, color=TEAL, alpha=0.72)
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_ecdf():
+    rng = np.random.default_rng(31)
+    fig, ax = new_fig()
+    s1 = rng.normal(0.0, 1.0, 120)
+    s2 = rng.normal(1.2, 0.75, 120)
+    ax.ecdf(s1, color=COPPER, lw=2.2)
+    ax.ecdf(s2, color=TEAL, lw=2.2)
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+# ---------------------------------------------------------------------------
+# 2D / Fields (6)
+# ---------------------------------------------------------------------------
+def make_contourf():
+    fig, ax = new_fig()
+    x = np.linspace(-2.5, 2.5, 28)
+    y = np.linspace(-2.0, 2.0, 22)
+    X, Y = np.meshgrid(x, y)
+    Z = np.exp(-((X - 0.8) ** 2 + (Y - 0.4) ** 2)) - 0.85 * np.exp(
+        -((X + 0.9) ** 2 + (Y + 0.5) ** 2)
+    )
+    ax.contourf(X, Y, Z, levels=9, cmap="IceFire")
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_pcolormesh():
+    fig, ax = new_fig()
+    x = np.linspace(0, 4, 22)
+    y = np.linspace(0, 3, 16)
+    X, Y = np.meshgrid(x, y)
+    Z = np.sin(X * 1.4) * np.cos(Y * 1.6) + 0.35 * X
+    ax.pcolormesh(X, Y, Z, cmap="Fire")
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_heatmap():
+    rng = np.random.default_rng(37)
+    fig, ax = new_fig()
+    A = rng.normal(0, 1, (7, 7))
+    M = np.corrcoef(A)
+    ax.heatmap(M, cmap="IceFire", vmin=-1, vmax=1)
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_imshow():
+    fig, ax = new_fig()
+    x = np.linspace(-3, 3, 40)
+    y = np.linspace(-2.4, 2.4, 32)
+    X, Y = np.meshgrid(x, y)
+    R = np.sqrt(X**2 + Y**2)
+    Z = np.cos(R * 2.4) * np.exp(-0.22 * R)
+    ax.imshow(Z, cmap="Magma")
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_hexbin():
+    rng = np.random.default_rng(41)
+    fig, ax = new_fig()
+    x = np.concatenate([rng.normal(-0.8, 0.7, 350), rng.normal(1.0, 0.8, 350)])
+    y = np.concatenate([rng.normal(-0.5, 0.7, 350), rng.normal(0.8, 0.7, 350)])
+    ax.hexbin(x, y, gridsize=11, cmap="Fire")
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_tricontourf():
+    rng = np.random.default_rng(43)
+    fig, ax = new_fig()
+    x = rng.uniform(-2, 2, 90)
+    y = rng.uniform(-1.5, 1.5, 90)
+    z = np.sin(x * 1.3) * np.cos(y * 1.4) + 0.3 * np.exp(-(x**2 + y**2))
+    ax.tricontourf(x, y, z, levels=9, cmap="Viridis")
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+# ---------------------------------------------------------------------------
+# Vectors & Networks (7)
+# ---------------------------------------------------------------------------
+def make_curved_quiver():
+    fig, ax = new_fig()
+    x = np.linspace(-2, 2, 11)
+    y = np.linspace(-1.5, 1.5, 9)
+    X, Y = np.meshgrid(x, y)
+    U = -Y - 0.25 * X
+    V = X - 0.25 * Y
+    ax.curved_quiver(X, Y, U, V, color=COPPER_HI)
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_streamplot():
+    fig, ax = new_fig()
+    x = np.linspace(-2.2, 2.2, 18)
+    y = np.linspace(-1.7, 1.7, 14)
+    X, Y = np.meshgrid(x, y)
+    U = -1.0 - X**2 + Y
+    V = 1.0 + X - Y**2
+    ax.streamplot(X, Y, U, V, color=TEAL, lw=1.4)
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_quiver():
+    fig, ax = new_fig()
+    x = np.linspace(-2, 2, 8)
+    y = np.linspace(-1.5, 1.5, 6)
+    X, Y = np.meshgrid(x, y)
+    U = np.cos(X * 0.9) - 0.3 * Y
+    V = np.sin(Y * 1.1) + 0.3 * X
+    ax.quiver(X, Y, U, V, color=AMBER)
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_chord_diagram():
+    fig, ax = new_fig()
+    mat = np.array(
+        [
+            [0, 5, 2, 3, 1],
+            [4, 0, 6, 1, 2],
+            [2, 3, 0, 5, 4],
+            [3, 1, 4, 0, 3],
+            [1, 2, 3, 4, 0],
+        ],
+        dtype=float,
+    )
+    ax.chord_diagram(mat, colors=PALETTE)
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_sankey():
+    fig, ax = new_fig()
+    flows = [
+        ("A", "X", 4.5),
+        ("A", "Y", 2.0),
+        ("B", "X", 2.5),
+        ("B", "Z", 3.5),
+        ("C", "Y", 3.0),
+        ("C", "Z", 1.8),
+    ]
+    try:
+        ax.sankey(flows, colors=PALETTE)
+    except Exception:
+        ax.sankey([4.5, 2.0, -2.5, -3.0, -1.0])
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_treemap():
+    fig, ax = new_fig()
+    vals = [34, 24, 18, 12, 8, 5]
+    ax.treemap(vals, colors=[COPPER, TEAL, AMBER, BLUE, ROSE, COPPER_HI])
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_phylogeny():
+    fig, ax = new_fig()
+    newick = "(((A:1.2,B:1.0):0.8,(C:0.9,D:1.1):0.7):0.9,((E:1.3,F:0.8):0.6,G:1.5):0.8);"
+    try:
+        ax.phylogeny(newick, color=TEAL)
+    except Exception:
+        ax.phylogeny(newick)
+    ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+# ---------------------------------------------------------------------------
+# Maps & Projections (4)
+# ---------------------------------------------------------------------------
+def make_proj_robin():
+    fig, ax = new_fig(proj="robin")
+    lon = np.linspace(-180, 180, 24)
+    lat = np.linspace(-80, 80, 12)
+    LON, LAT = np.meshgrid(lon, lat)
+    Z = np.cos(np.deg2rad(LAT) * 2.2) * np.sin(np.deg2rad(LON) * 1.5)
+    try:
+        ax.contourf(LON, LAT, Z, levels=6, cmap="IceFire")
+    except Exception:
+        pass
+    ax.format(coast=True, land=False, grid=True, labels=False)
+    return fig
+
+
+def make_proj_ortho():
+    fig, ax = new_fig(proj="ortho")
+    try:
+        ax.format(coast=True, land=True, ocean=True, grid=True, labels=False)
+    except Exception:
+        ax.format(coast=True)
+    return fig
+
+
+def make_polar():
+    fig, ax = new_fig(proj="polar")
+    theta = np.linspace(0, 2 * np.pi, 120)
+    r1 = 1.0 + 0.45 * np.cos(3 * theta)
+    r2 = 0.75 + 0.35 * np.sin(2 * theta + 0.7)
+    ax.plot(theta, r1, color=COPPER, lw=2.2)
+    ax.plot(theta, r2, color=TEAL, lw=2.0)
+    return fig
+
+
+def make_taylor():
+    fig, ax = new_fig(proj="taylor")
+    stds = np.array([0.85, 1.08, 1.25, 0.94, 1.15])
+    corrs = np.array([0.92, 0.84, 0.71, 0.62, 0.95])
+    try:
+        ax.scatter(stds, corrs, c=np.arange(len(stds)), cmap="Fire", s=40)
+    except Exception:
+        ax.plot(stds, corrs, color=COPPER)
+    return fig
+
+
+GROUPS = [
+    {
+        "id": "relational",
+        "title": "1D & Relational",
+        "description": "High-speed lines, scatters, stacked bars, areas, parametric spirals, and error bars.",
+        "items": [
+            ("plot", "ax.plot()", 'ax.plot(x, y, color="#e87d4b", lw=2.2)', make_plot),
+            ("scatter", "ax.scatter()", 'ax.scatter(x, y, c=z, cmap="Fire")', make_scatter),
+            ("step", "ax.step()", 'ax.step(x, y, where="mid")', make_step),
+            ("bar", "ax.bar()", "ax.bar(x, heights, bottom=base)", make_bar),
+            ("area", "ax.area()", "ax.area(x, y, negpos=True)", make_area),
+            ("parametric", "ax.parametric()", 'ax.parametric(x, y, c=t, cmap="Fire")', make_parametric),
+            ("lollipop", "ax.lollipop()", "ax.lollipop(categories, values)", make_lollipop),
+            ("errorbar", "ax.errorbar()", "ax.errorbar(x, y, yerr=sigma)", make_errorbar),
+        ],
+    },
+    {
+        "id": "distribution",
+        "title": "Distributions",
+        "description": "Statistical summaries computed natively in Rust with deterministic KDE and jitter.",
+        "items": [
+            ("raincloud", "ax.raincloud()", "ax.raincloud(groups)", make_raincloud),
+            ("ridgeline", "ax.ridgeline()", "ax.ridgeline(samples, overlap=0.65)", make_ridgeline),
+            ("violin", "ax.violin()", "ax.violin(groups)", make_violin),
+            ("box", "ax.box()", "ax.box(groups)", make_box),
+            ("beeswarm", "ax.beeswarm()", "ax.beeswarm(groups)", make_beeswarm),
+            ("hist", "ax.hist()", "ax.hist(sample, bins=24)", make_hist),
+            ("ecdf", "ax.ecdf()", "ax.ecdf(sample)", make_ecdf),
+        ],
+    },
+    {
+        "id": "field",
+        "title": "2D & Fields",
+        "description": "Filled contours, meshes, correlation matrices, hexbinning, and unstructured grids.",
+        "items": [
+            ("contourf", "ax.contourf()", 'ax.contourf(X, Y, Z, levels=10, cmap="IceFire")', make_contourf),
+            ("pcolormesh", "ax.pcolormesh()", 'ax.pcolormesh(X, Y, Z, cmap="Fire")', make_pcolormesh),
+            ("heatmap", "ax.heatmap()", 'ax.heatmap(corr, cmap="IceFire", vmin=-1, vmax=1)', make_heatmap),
+            ("imshow", "ax.imshow()", 'ax.imshow(grid, cmap="Magma")', make_imshow),
+            ("hexbin", "ax.hexbin()", 'ax.hexbin(x, y, gridsize=14, cmap="Fire")', make_hexbin),
+            ("tricontourf", "ax.tricontourf()", 'ax.tricontourf(x, y, z, levels=9, cmap="Viridis")', make_tricontourf),
+        ],
+    },
+    {
+        "id": "vector",
+        "title": "Vectors & Networks",
+        "description": "Flow fields, curved streamlines, relational chords, Sankey flows, treemaps, and trees.",
+        "items": [
+            ("curved_quiver", "ax.curved_quiver()", "ax.curved_quiver(X, Y, U, V)", make_curved_quiver),
+            ("streamplot", "ax.streamplot()", "ax.streamplot(X, Y, U, V)", make_streamplot),
+            ("quiver", "ax.quiver()", "ax.quiver(X, Y, U, V)", make_quiver),
+            ("chord_diagram", "ax.chord_diagram()", "ax.chord_diagram(matrix)", make_chord_diagram),
+            ("sankey", "ax.sankey()", "ax.sankey(flows)", make_sankey),
+            ("treemap", "ax.treemap()", "ax.treemap(values)", make_treemap),
+            ("phylogeny", "ax.phylogeny()", "ax.phylogeny(newick_tree)", make_phylogeny),
+        ],
+    },
+    {
+        "id": "maps",
+        "title": "Maps & Projections",
+        "description": "Pure-Rust map projections, bundled Natural Earth coastlines, polar, and Taylor diagrams.",
+        "items": [
+            ("proj_robin", 'proj="robin"', 'fig, ax = uplt.subplots(proj="robin")', make_proj_robin),
+            ("proj_ortho", 'proj="ortho"', 'fig, ax = uplt.subplots(proj="ortho")', make_proj_ortho),
+            ("polar", 'proj="polar"', 'fig, ax = uplt.subplots(proj="polar")', make_polar),
+            ("taylor", 'proj="taylor"', 'fig, ax = uplt.subplots(proj="taylor")', make_taylor),
+        ],
+    },
+]
+
+
+def main() -> int:
+    OUT_SVG_DIR.mkdir(parents=True, exist_ok=True)
+    OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
+
+    catalog_groups = []
+    total = 0
+    failures = []
+
+    for group in GROUPS:
+        out_items = []
+        for name, display, snippet, fn in group["items"]:
+            try:
+                fig = fn()
+                svg = clean_dark_stage_svg(fig.to_svg())
+                out_path = OUT_SVG_DIR / f"{name}.svg"
+                out_path.write_text(svg, encoding="utf-8")
+                total += 1
+                out_items.append(
+                    {
+                        "name": name,
+                        "display": display,
+                        "snippet": snippet,
+                        "icon": f"/generated/plot_types/{name}.svg",
+                    }
+                )
+                print(f"  [ok] {name}.svg ({len(svg):,} bytes)")
+            except Exception as exc:
+                failures.append((name, repr(exc)))
+                print(f"  [FAIL] {name}: {exc!r}", file=sys.stderr)
+
+        catalog_groups.append(
+            {
+                "id": group["id"],
+                "title": group["title"],
+                "description": group["description"],
+                "items": out_items,
+            }
+        )
+
+    payload = {"total": total, "groups": catalog_groups}
+    OUT_JSON.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    print(f"\nGenerated {total} Plotato SVG icons -> {OUT_SVG_DIR}")
+    if failures:
+        print(f"Failures ({len(failures)}):", failures, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

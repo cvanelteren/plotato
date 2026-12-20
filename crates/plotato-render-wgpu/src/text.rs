@@ -1,0 +1,917 @@
+//! Crisp TrueType text rasterizer using `fontdb` and `fontdue`.
+
+use std::collections::HashMap;
+use std::sync::{Mutex, OnceLock};
+
+use fontdue::{Font, FontSettings, Metrics};
+use plotato_style::{Color, FontWeight, TextAlign, estimate_text_size, format_mathtext};
+
+use crate::WgpuError;
+
+const SANS_CANDIDATES: &[&str] = &[
+    "TeX Gyre Heros",
+    "DejaVu Sans",
+    "Helvetica",
+    "Arial",
+    "Liberation Sans",
+    "Noto Sans",
+    "Nimbus Sans",
+];
+
+const FALLBACK_CANDIDATES: &[&str] = &[
+    "DejaVu Sans",
+    "Noto Sans",
+    "FreeSans",
+    "Liberation Sans",
+];
+
+#[derive(Debug, Clone, Copy)]
+pub struct TextBbox {
+    pub facecolor: Color,
+    pub edgecolor: Color,
+    pub linewidth_pt: f64,
+    pub pad_x_pt: f64,
+    pub pad_y_pt: f64,
+    pub radius_pt: f64,
+}
+
+#[derive(Debug, Clone)]
+pub struct TextLabel {
+    pub text: String,
+    pub x_pt: f64,
+    pub y_pt: f64,
+    pub font_size_pt: f64,
+    pub weight: FontWeight,
+    pub color: Color,
+    pub align: TextAlign,
+    pub rotation_deg: f64,
+    pub border_color: Option<Color>,
+    pub border_width_pt: f64,
+    pub bbox: Option<TextBbox>,
+}
+
+/// Measure formatted text width and height in typographic points (`pt`).
+pub(crate) fn measure_text_box_pt(text: &str, font_size_pt: f64, weight: FontWeight) -> (f64, f64) {
+    let formatted = format_mathtext(text);
+    if formatted.is_empty() || !font_size_pt.is_finite() || font_size_pt <= 0.0 {
+        return (0.0, 0.0);
+    }
+    let Some(fonts) = load_fonts() else {
+        return estimate_text_size(&formatted, font_size_pt, matches!(weight, FontWeight::Bold));
+    };
+    let px_size = font_size_pt.clamp(1.0, 512.0) as f32;
+    let lines: Vec<&str> = formatted.lines().collect();
+    let n_lines = lines.len().max(1);
+    let mut max_w = 0.0_f64;
+    for line in lines {
+        if !line.is_empty() {
+            max_w = max_w.max(measure_line_width_px(fonts, weight, line, px_size) as f64);
+        }
+    }
+    let h = font_size_pt * (1.0 + 1.22 * (n_lines.saturating_sub(1) as f64));
+    (max_w, h)
+}
+
+struct FontPack {
+    regular: Font,
+    bold: Font,
+    fallback: Option<Font>,
+}
+
+impl FontPack {
+    fn select(&self, weight: FontWeight) -> &Font {
+        match weight {
+            FontWeight::Bold => &self.bold,
+            FontWeight::Normal | FontWeight::Medium => &self.regular,
+        }
+    }
+
+    fn font_for_char(&self, weight: FontWeight, ch: char) -> (u8, &Font) {
+        let primary = self.select(weight);
+        if primary.lookup_glyph_index(ch) != 0 {
+            return (if matches!(weight, FontWeight::Bold) { 1 } else { 0 }, primary);
+        }
+        if let Some(fb) = &self.fallback
+            && fb.lookup_glyph_index(ch) != 0
+        {
+            return (2, fb);
+        }
+        (if matches!(weight, FontWeight::Bold) { 1 } else { 0 }, primary)
+    }
+}
+
+static FONT_PACK: OnceLock<Option<FontPack>> = OnceLock::new();
+
+fn load_fonts() -> Option<&'static FontPack> {
+    FONT_PACK
+        .get_or_init(|| {
+            let mut db = fontdb::Database::new();
+            db.load_system_fonts();
+
+            let regular = load_best_font(&db, fontdb::Weight::NORMAL)?;
+            let bold = load_best_font(&db, fontdb::Weight::BOLD).unwrap_or_else(|| regular.clone());
+            let fallback = load_fallback_font(&db);
+            Some(FontPack {
+                regular,
+                bold,
+                fallback,
+            })
+        })
+        .as_ref()
+}
+
+fn load_fallback_font(db: &fontdb::Database) -> Option<Font> {
+    for &family in FALLBACK_CANDIDATES {
+        let query = fontdb::Query {
+            families: &[fontdb::Family::Name(family)],
+            weight: fontdb::Weight::NORMAL,
+            stretch: fontdb::Stretch::Normal,
+            style: fontdb::Style::Normal,
+        };
+        if let Some(id) = db.query(&query)
+            && let Some(font) = try_load_font(db, id)
+        {
+            return Some(font);
+        }
+    }
+    None
+}
+
+fn try_load_font(db: &fontdb::Database, id: fontdb::ID) -> Option<Font> {
+    db.with_face_data(id, |bytes, index| {
+        let settings = FontSettings {
+            collection_index: index,
+            scale: 40.0,
+            load_substitutions: true,
+        };
+        Font::from_bytes(bytes, settings).ok()
+    })
+    .flatten()
+}
+
+fn load_best_font(db: &fontdb::Database, weight: fontdb::Weight) -> Option<Font> {
+    for &family in SANS_CANDIDATES {
+        let query = fontdb::Query {
+            families: &[fontdb::Family::Name(family)],
+            weight,
+            stretch: fontdb::Stretch::Normal,
+            style: fontdb::Style::Normal,
+        };
+        if let Some(id) = db.query(&query)
+            && let Some(font) = try_load_font(db, id)
+        {
+            return Some(font);
+        }
+    }
+
+    let generic_sans = fontdb::Query {
+        families: &[fontdb::Family::SansSerif],
+        weight,
+        stretch: fontdb::Stretch::Normal,
+        style: fontdb::Style::Normal,
+    };
+    if let Some(id) = db.query(&generic_sans)
+        && let Some(font) = try_load_font(db, id)
+    {
+        return Some(font);
+    }
+
+    let mut fallback: Option<fontdb::ID> = None;
+    for face in db.faces() {
+        if face.style == fontdb::Style::Normal && face.weight == weight {
+            if let Some(font) = try_load_font(db, face.id) {
+                return Some(font);
+            }
+        }
+        if fallback.is_none() && face.style == fontdb::Style::Normal {
+            fallback = Some(face.id);
+        }
+    }
+    if let Some(id) = fallback
+        && let Some(font) = try_load_font(db, id)
+    {
+        return Some(font);
+    }
+    for face in db.faces() {
+        if let Some(font) = try_load_font(db, face.id) {
+            return Some(font);
+        }
+    }
+    None
+}
+
+type GlyphKey = (u8, char, u32);
+type GlyphEntry = (Metrics, Vec<u8>);
+
+const MAX_GLYPH_CACHE_ENTRIES: usize = 4096;
+static GLOBAL_GLYPH_CACHE: OnceLock<Mutex<HashMap<GlyphKey, GlyphEntry>>> = OnceLock::new();
+
+fn global_glyph_cache() -> &'static Mutex<HashMap<GlyphKey, GlyphEntry>> {
+    GLOBAL_GLYPH_CACHE.get_or_init(|| Mutex::new(HashMap::with_capacity(512)))
+}
+
+struct PlacedGlyph {
+    lx: i32,
+    ly: i32,
+    width: usize,
+    height: usize,
+    key: GlyphKey,
+}
+
+/// Composite all positioned TrueType labels onto an RGBA8 pixel buffer.
+pub fn composite_labels(
+    pixels: &mut [u8],
+    width: u32,
+    height: u32,
+    labels: &[TextLabel],
+    dpi: f64,
+) -> Result<(), WgpuError> {
+    composite_labels_with_order(pixels, width, height, labels, dpi, false)
+}
+
+/// Composite all positioned TrueType labels onto a BGRA8 pixel buffer (zero-swap GPUI fast path).
+pub fn composite_labels_bgra(
+    pixels: &mut [u8],
+    width: u32,
+    height: u32,
+    labels: &[TextLabel],
+    dpi: f64,
+) -> Result<(), WgpuError> {
+    composite_labels_with_order(pixels, width, height, labels, dpi, true)
+}
+
+fn composite_labels_with_order(
+    pixels: &mut [u8],
+    width: u32,
+    height: u32,
+    labels: &[TextLabel],
+    dpi: f64,
+    bgra: bool,
+) -> Result<(), WgpuError> {
+    if labels.is_empty() || width == 0 || height == 0 || !dpi.is_finite() || dpi <= 0.0 {
+        return Ok(());
+    }
+    let Some(fonts) = load_fonts() else {
+        // Graceful fallback in completely fontless environments: preserve rendered graphics without panicking.
+        return Ok(());
+    };
+    let scale = (dpi / 72.0) as f32;
+    let max_coord_x = (width as f32) * 2.0 + 4096.0;
+    let max_coord_y = (height as f32) * 2.0 + 4096.0;
+    let mut glyph_cache = global_glyph_cache()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if glyph_cache.len() > MAX_GLYPH_CACHE_ENTRIES {
+        glyph_cache.clear();
+    }
+
+    for label in labels {
+        if label.text.is_empty()
+            || !label.x_pt.is_finite()
+            || !label.y_pt.is_finite()
+            || !label.font_size_pt.is_finite()
+            || label.font_size_pt <= 0.0
+            || !label.color.a.is_finite()
+            || label.color.a <= 0.0
+        {
+            continue;
+        }
+
+        let formatted = format_mathtext(&label.text);
+        if formatted.is_empty() {
+            continue;
+        }
+
+        let px_size = (label.font_size_pt as f32 * scale).clamp(1.0, 512.0);
+        let size_key = (px_size * 16.0).round() as u32;
+        let anchor_x = label.x_pt as f32 * scale;
+        let anchor_y = label.y_pt as f32 * scale;
+        if !anchor_x.is_finite()
+            || !anchor_y.is_finite()
+            || anchor_x < -max_coord_x
+            || anchor_x > max_coord_x
+            || anchor_y < -max_coord_y
+            || anchor_y > max_coord_y
+        {
+            continue;
+        }
+
+        let lines: Vec<&str> = formatted.lines().collect();
+        let n_lines = lines.len().max(1);
+        let line_height = px_size * 1.22;
+        let total_offset = (n_lines.saturating_sub(1) as f32) * 0.5 * line_height;
+
+        let mut placed = Vec::with_capacity(formatted.len());
+        let mut min_lx = i32::MAX;
+        let mut min_ly = i32::MAX;
+        let mut max_lx = i32::MIN;
+        let mut max_ly = i32::MIN;
+
+        for (line_idx, line) in lines.into_iter().enumerate() {
+            if line.is_empty() {
+                continue;
+            }
+            let line_w = measure_line_width_px(fonts, label.weight, line, px_size);
+            let start_x = match label.align {
+                TextAlign::Left => 0.0,
+                TextAlign::Center => -0.5 * line_w,
+                TextAlign::Right => -line_w,
+            };
+            let line_center_y = -total_offset + (line_idx as f32) * line_height;
+            let baseline_y = line_center_y + 0.34 * px_size;
+
+            let mut pen_x = start_x;
+            let mut prev_ch: Option<(u8, char)> = None;
+            for ch in line.chars() {
+                let (font_slot, font) = fonts.font_for_char(label.weight, ch);
+                if let Some((prev_slot, prev)) = prev_ch
+                    && prev_slot == font_slot
+                    && let Some(kern) = font.horizontal_kern(prev, ch, px_size)
+                {
+                    pen_x += kern;
+                }
+                let key = (font_slot, ch, size_key);
+                let (metrics, _) = glyph_cache
+                    .entry(key)
+                    .or_insert_with(|| font.rasterize(ch, px_size));
+
+                if metrics.width > 0 && metrics.height > 0 {
+                    let gx = (pen_x + metrics.xmin as f32).round() as i32;
+                    let gy = (baseline_y - (metrics.ymin + metrics.height as i32) as f32).round()
+                        as i32;
+                    min_lx = min_lx.min(gx);
+                    min_ly = min_ly.min(gy);
+                    max_lx = max_lx.max(gx + metrics.width as i32);
+                    max_ly = max_ly.max(gy + metrics.height as i32);
+                    placed.push(PlacedGlyph {
+                        lx: gx,
+                        ly: gy,
+                        width: metrics.width,
+                        height: metrics.height,
+                        key,
+                    });
+                }
+
+                pen_x += metrics.advance_width;
+                prev_ch = Some((font_slot, ch));
+            }
+        }
+
+        if placed.is_empty() || min_lx >= max_lx || min_ly >= max_ly {
+            continue;
+        }
+
+        let [raw_r, g8, raw_b, a8] = label.color.to_rgba8();
+        let (r8, b8) = if bgra { (raw_b, raw_r) } else { (raw_r, raw_b) };
+        let label_alpha = a8 as f32 / 255.0;
+        let rot = if label.rotation_deg.is_finite() {
+            label.rotation_deg
+        } else {
+            0.0
+        };
+        if let Some(bbox) = label.bbox {
+            let pad_x_px = (bbox.pad_x_pt as f32 * scale).max(0.0);
+            let pad_y_px = (bbox.pad_y_pt as f32 * scale).max(0.0);
+            let rx0 = anchor_x + min_lx as f32 - pad_x_px;
+            let ry0 = anchor_y + min_ly as f32 - pad_y_px;
+            let rx1 = anchor_x + max_lx as f32 + pad_x_px;
+            let ry1 = anchor_y + max_ly as f32 + pad_y_px;
+            let rad_px = (bbox.radius_pt as f32 * scale).max(0.0);
+            let lw_px = (bbox.linewidth_pt as f32 * scale).max(0.0);
+            blit_rounded_bbox(
+                pixels,
+                width,
+                height,
+                rx0,
+                ry0,
+                rx1,
+                ry1,
+                rad_px,
+                lw_px,
+                bbox.facecolor,
+                bbox.edgecolor,
+                bgra,
+            );
+        }
+        let halo_info = label.border_color.and_then(|bc| {
+            if bc.a.is_finite()
+                && bc.a > 0.0
+                && label.border_width_pt.is_finite()
+                && label.border_width_pt > 0.0
+            {
+                let [hr_raw, hg8, hb_raw, ha8] = bc.to_rgba8();
+                let (hr8, hb8) = if bgra {
+                    (hb_raw, hr_raw)
+                } else {
+                    (hr_raw, hb_raw)
+                };
+                let bw_px = (label.border_width_pt as f32 * scale).clamp(0.5, 24.0);
+                Some((hr8, hg8, hb8, ha8 as f32 / 255.0, bw_px))
+            } else {
+                None
+            }
+        });
+
+        if halo_info.is_none() && rot.abs() < 1e-4 {
+            let ax = anchor_x.round() as i32;
+            let ay = anchor_y.round() as i32;
+            for g in &placed {
+                let (_, bitmap) = &glyph_cache[&g.key];
+                blit_glyph_unrotated(
+                    pixels,
+                    width,
+                    height,
+                    bitmap,
+                    g.width,
+                    g.height,
+                    ax + g.lx,
+                    ay + g.ly,
+                    r8,
+                    g8,
+                    b8,
+                    label_alpha,
+                );
+            }
+        } else {
+            // Render local mask with padding (expanded for halo stroke or 1px for rotated sampling).
+            let pad = halo_info
+                .map(|(_, _, _, _, bw_px)| (bw_px.ceil() as i32) + 2)
+                .unwrap_or(1);
+            let ox = min_lx.saturating_sub(pad);
+            let oy = min_ly.saturating_sub(pad);
+            let raw_w = max_lx.saturating_sub(min_lx).saturating_add(2 * pad);
+            let raw_h = max_ly.saturating_sub(min_ly).saturating_add(2 * pad);
+            if raw_w <= 0 || raw_h <= 0 || raw_w > 16384 || raw_h > 16384 {
+                continue;
+            }
+            let mask_w = raw_w as usize;
+            let mask_h = raw_h as usize;
+            let Some(mask_len) = mask_w.checked_mul(mask_h) else {
+                continue;
+            };
+            let mut mask = vec![0u8; mask_len];
+
+            for g in &placed {
+                let (_, bitmap) = &glyph_cache[&g.key];
+                let bx0 = (g.lx - ox) as usize;
+                let by0 = (g.ly - oy) as usize;
+                for row in 0..g.height {
+                    let dst_row = (by0 + row) * mask_w;
+                    let src_row = row * g.width;
+                    for col in 0..g.width {
+                        let cov = bitmap[src_row + col];
+                        if cov > mask[dst_row + bx0 + col] {
+                            mask[dst_row + bx0 + col] = cov;
+                        }
+                    }
+                }
+            }
+
+            let halo_mask = halo_info.map(|(_, _, _, _, bw_px)| {
+                dilate_mask(&mask, mask_w, mask_h, bw_px)
+            });
+
+            if rot.abs() < 1e-4 {
+                let ax = anchor_x.round() as i32;
+                let ay = anchor_y.round() as i32;
+                if let (Some((hr, hg, hb, ha, _)), Some(hm)) = (halo_info, &halo_mask) {
+                    blit_glyph_unrotated(
+                        pixels,
+                        width,
+                        height,
+                        hm,
+                        mask_w,
+                        mask_h,
+                        ax + ox,
+                        ay + oy,
+                        hr,
+                        hg,
+                        hb,
+                        ha,
+                    );
+                }
+                for g in &placed {
+                    let (_, bitmap) = &glyph_cache[&g.key];
+                    blit_glyph_unrotated(
+                        pixels,
+                        width,
+                        height,
+                        bitmap,
+                        g.width,
+                        g.height,
+                        ax + g.lx,
+                        ay + g.ly,
+                        r8,
+                        g8,
+                        b8,
+                        label_alpha,
+                    );
+                }
+            } else if (rot + 90.0).abs() < 1e-4 {
+                let ax = anchor_x.round() as i32;
+                let ay = anchor_y.round() as i32;
+                if let (Some((hr, hg, hb, ha, _)), Some(hm)) = (halo_info, &halo_mask) {
+                    blit_mask_rot_neg90(
+                        pixels, width, height, hm, mask_w, mask_h, ox, oy, ax, ay, hr, hg, hb, ha,
+                    );
+                }
+                blit_mask_rot_neg90(
+                    pixels,
+                    width,
+                    height,
+                    &mask,
+                    mask_w,
+                    mask_h,
+                    ox,
+                    oy,
+                    ax,
+                    ay,
+                    r8,
+                    g8,
+                    b8,
+                    label_alpha,
+                );
+            } else {
+                let theta = rot.to_radians() as f32;
+                if let (Some((hr, hg, hb, ha, _)), Some(hm)) = (halo_info, &halo_mask) {
+                    blit_rotated_mask(
+                        pixels, width, height, hm, mask_w, mask_h, ox as f32, oy as f32, anchor_x,
+                        anchor_y, theta, hr, hg, hb, ha,
+                    );
+                }
+                blit_rotated_mask(
+                    pixels,
+                    width,
+                    height,
+                    &mask,
+                    mask_w,
+                    mask_h,
+                    ox as f32,
+                    oy as f32,
+                    anchor_x,
+                    anchor_y,
+                    theta,
+                    r8,
+                    g8,
+                    b8,
+                    label_alpha,
+                );
+            }
+        }
+    }
+
+    Ok(())
+}
+
+fn dilate_mask(src: &[u8], w: usize, h: usize, radius_px: f32) -> Vec<u8> {
+    let mut dst = vec![0u8; w * h];
+    let r_ceil = radius_px.ceil() as i32;
+    let r_edge = radius_px + 0.5;
+    let mut offsets: Vec<(i32, i32, f32)> = Vec::new();
+    for dy in -r_ceil..=r_ceil {
+        for dx in -r_ceil..=r_ceil {
+            let d = ((dx * dx + dy * dy) as f32).sqrt();
+            if d <= r_edge {
+                let weight = (r_edge - d).clamp(0.0, 1.0);
+                offsets.push((dx, dy, weight));
+            }
+        }
+    }
+    for y in 0..h {
+        for x in 0..w {
+            let sc = src[y * w + x];
+            if sc == 0 {
+                continue;
+            }
+            let sc_f = sc as f32;
+            for &(dx, dy, weight) in &offsets {
+                let nx = x as i32 + dx;
+                let ny = y as i32 + dy;
+                if nx >= 0 && ny >= 0 && (nx as usize) < w && (ny as usize) < h {
+                    let val = (sc_f * weight).round().clamp(0.0, 255.0) as u8;
+                    let idx = (ny as usize) * w + (nx as usize);
+                    if val > dst[idx] {
+                        dst[idx] = val;
+                    }
+                }
+            }
+        }
+    }
+    dst
+}
+
+#[allow(clippy::too_many_arguments)]
+fn blit_mask_rot_neg90(
+    pixels: &mut [u8],
+    width: u32,
+    height: u32,
+    mask: &[u8],
+    mask_w: usize,
+    mask_h: usize,
+    ox: i32,
+    oy: i32,
+    ax: i32,
+    ay: i32,
+    r8: u8,
+    g8: u8,
+    b8: u8,
+    label_alpha: f32,
+) {
+    for my in 0..mask_h {
+        let ly = oy + my as i32;
+        let px = ax + ly;
+        if px < 0 || px >= width as i32 {
+            continue;
+        }
+        for mx in 0..mask_w {
+            let cov = mask[my * mask_w + mx];
+            if cov == 0 {
+                continue;
+            }
+            let lx = ox + mx as i32;
+            let py = ay - lx;
+            if py < 0 || py >= height as i32 {
+                continue;
+            }
+            blend_pixel(
+                pixels,
+                width,
+                px as u32,
+                py as u32,
+                r8,
+                g8,
+                b8,
+                (cov as f32 / 255.0) * label_alpha,
+            );
+        }
+    }
+}
+
+fn measure_line_width_px(fonts: &FontPack, weight: FontWeight, line: &str, px_size: f32) -> f32 {
+    let mut w = 0.0_f32;
+    let mut prev: Option<(u8, char)> = None;
+    for ch in line.chars() {
+        let (slot, font) = fonts.font_for_char(weight, ch);
+        if let Some((ps, p)) = prev
+            && ps == slot
+            && let Some(kern) = font.horizontal_kern(p, ch, px_size)
+        {
+            w += kern;
+        }
+        w += font.metrics(ch, px_size).advance_width;
+        prev = Some((slot, ch));
+    }
+    w
+}
+
+#[allow(clippy::too_many_arguments)]
+fn blit_glyph_unrotated(
+    pixels: &mut [u8],
+    buf_w: u32,
+    buf_h: u32,
+    bitmap: &[u8],
+    gw: usize,
+    gh: usize,
+    dst_x: i32,
+    dst_y: i32,
+    r: u8,
+    g: u8,
+    b: u8,
+    label_alpha: f32,
+) {
+    let x_start = (-dst_x).max(0) as usize;
+    let y_start = (-dst_y).max(0) as usize;
+    let x_end = ((buf_w as i32 - dst_x).max(0) as usize).min(gw);
+    let y_end = ((buf_h as i32 - dst_y).max(0) as usize).min(gh);
+    if x_start >= x_end || y_start >= y_end {
+        return;
+    }
+    for row in y_start..y_end {
+        let py = (dst_y + row as i32) as u32;
+        let src_off = row * gw;
+        for col in x_start..x_end {
+            let cov = bitmap[src_off + col];
+            if cov == 0 {
+                continue;
+            }
+            let px = (dst_x + col as i32) as u32;
+            blend_pixel(
+                pixels,
+                buf_w,
+                px,
+                py,
+                r,
+                g,
+                b,
+                (cov as f32 / 255.0) * label_alpha,
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn blit_rotated_mask(
+    pixels: &mut [u8],
+    buf_w: u32,
+    buf_h: u32,
+    mask: &[u8],
+    mask_w: usize,
+    mask_h: usize,
+    ox: f32,
+    oy: f32,
+    anchor_x: f32,
+    anchor_y: f32,
+    theta: f32,
+    r: u8,
+    g: u8,
+    b: u8,
+    label_alpha: f32,
+) {
+    let (sin_t, cos_t) = theta.sin_cos();
+    let corners = [
+        (ox, oy),
+        (ox + mask_w as f32, oy),
+        (ox, oy + mask_h as f32),
+        (ox + mask_w as f32, oy + mask_h as f32),
+    ];
+    let mut dmin_x = f32::INFINITY;
+    let mut dmin_y = f32::INFINITY;
+    let mut dmax_x = f32::NEG_INFINITY;
+    let mut dmax_y = f32::NEG_INFINITY;
+    for (lx, ly) in corners {
+        let px = anchor_x + lx * cos_t - ly * sin_t;
+        let py = anchor_y + lx * sin_t + ly * cos_t;
+        dmin_x = dmin_x.min(px);
+        dmin_y = dmin_y.min(py);
+        dmax_x = dmax_x.max(px);
+        dmax_y = dmax_y.max(py);
+    }
+
+    let x0 = (dmin_x.floor() as i32).max(0);
+    let y0 = (dmin_y.floor() as i32).max(0);
+    let x1 = (dmax_x.ceil() as i32).min(buf_w as i32 - 1);
+    let y1 = (dmax_y.ceil() as i32).min(buf_h as i32 - 1);
+    if x0 > x1 || y0 > y1 {
+        return;
+    }
+
+    for py in y0..=y1 {
+        let vy = py as f32 - anchor_y;
+        for px in x0..=x1 {
+            let vx = px as f32 - anchor_x;
+            let lx = vx * cos_t + vy * sin_t - ox;
+            let ly = -vx * sin_t + vy * cos_t - oy;
+            if lx < -0.5 || ly < -0.5 || lx > mask_w as f32 - 0.5 || ly > mask_h as f32 - 0.5 {
+                continue;
+            }
+            let cov = sample_mask_bilinear(mask, mask_w, mask_h, lx, ly);
+            if cov > 0.002 {
+                blend_pixel(
+                    pixels,
+                    buf_w,
+                    px as u32,
+                    py as u32,
+                    r,
+                    g,
+                    b,
+                    cov * label_alpha,
+                );
+            }
+        }
+    }
+}
+
+#[inline]
+fn sample_mask_bilinear(mask: &[u8], w: usize, h: usize, x: f32, y: f32) -> f32 {
+    let x0 = x.floor() as i32;
+    let y0 = y.floor() as i32;
+    let fx = x - x0 as f32;
+    let fy = y - y0 as f32;
+
+    let get = |ix: i32, iy: i32| -> f32 {
+        if ix < 0 || iy < 0 || ix >= w as i32 || iy >= h as i32 {
+            0.0
+        } else {
+            mask[iy as usize * w + ix as usize] as f32 / 255.0
+        }
+    };
+
+    let v00 = get(x0, y0);
+    let v10 = get(x0 + 1, y0);
+    let v01 = get(x0, y0 + 1);
+    let v11 = get(x0 + 1, y0 + 1);
+
+    let top = v00 + fx * (v10 - v00);
+    let bot = v01 + fx * (v11 - v01);
+    top + fy * (bot - top)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn blit_rounded_bbox(
+    pixels: &mut [u8],
+    buf_w: u32,
+    buf_h: u32,
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+    radius: f32,
+    linewidth: f32,
+    facecolor: Color,
+    edgecolor: Color,
+    bgra: bool,
+) {
+    let w = x1 - x0;
+    let h = y1 - y0;
+    if w <= 0.0 || h <= 0.0 || buf_w == 0 || buf_h == 0 {
+        return;
+    }
+    let cx = 0.5 * (x0 + x1);
+    let cy = 0.5 * (y0 + y1);
+    let hx = 0.5 * w;
+    let hy = 0.5 * h;
+    let rad = radius.min(hx).min(hy).max(0.0);
+    let half_lw = 0.5 * linewidth.max(0.0);
+    let margin = half_lw + 1.5;
+
+    let px_min = ((x0 - margin).floor() as i32).max(0) as u32;
+    let py_min = ((y0 - margin).floor() as i32).max(0) as u32;
+    let px_max = ((x1 + margin).ceil() as i32).min(buf_w as i32 - 1);
+    let py_max = ((y1 + margin).ceil() as i32).min(buf_h as i32 - 1);
+    if px_max < px_min as i32 || py_max < py_min as i32 {
+        return;
+    }
+
+    let [fr_raw, fg8, fb_raw, fa8] = facecolor.to_rgba8();
+    let (fr8, fb8) = if bgra { (fb_raw, fr_raw) } else { (fr_raw, fb_raw) };
+    let fa = fa8 as f32 / 255.0;
+
+    let [er_raw, eg8, eb_raw, ea8] = edgecolor.to_rgba8();
+    let (er8, eb8) = if bgra { (eb_raw, er_raw) } else { (er_raw, eb_raw) };
+    let ea = if linewidth > 0.0 {
+        ea8 as f32 / 255.0
+    } else {
+        0.0
+    };
+
+    for py in py_min..=(py_max as u32) {
+        let dy = (py as f32 + 0.5 - cy).abs() - (hy - rad);
+        for px in px_min..=(px_max as u32) {
+            let dx = (px as f32 + 0.5 - cx).abs() - (hx - rad);
+            let ox = dx.max(0.0);
+            let oy = dy.max(0.0);
+            let sd = ox.hypot(oy) + dx.max(dy).min(0.0) - rad;
+
+            if fa > 0.0 {
+                let fill_cov = (0.5 - sd).clamp(0.0, 1.0);
+                if fill_cov > 0.0 {
+                    blend_pixel(pixels, buf_w, px, py, fr8, fg8, fb8, fill_cov * fa);
+                }
+            }
+            if ea > 0.0 {
+                let edge_dist = sd.abs() - half_lw;
+                let edge_cov = (0.5 - edge_dist).clamp(0.0, 1.0);
+                if edge_cov > 0.0 {
+                    blend_pixel(pixels, buf_w, px, py, er8, eg8, eb8, edge_cov * ea);
+                }
+            }
+        }
+    }
+}
+
+#[inline]
+#[allow(clippy::too_many_arguments)]
+fn blend_pixel(
+    pixels: &mut [u8],
+    buf_w: u32,
+    px: u32,
+    py: u32,
+    sr: u8,
+    sg: u8,
+    sb: u8,
+    sa: f32,
+) {
+    let sa = sa.clamp(0.0, 1.0);
+    if sa <= 0.0 {
+        return;
+    }
+    let idx = ((py * buf_w + px) * 4) as usize;
+    let dr = pixels[idx] as f32;
+    let dg = pixels[idx + 1] as f32;
+    let db = pixels[idx + 2] as f32;
+    let da = pixels[idx + 3] as f32 / 255.0;
+
+    let inv = 1.0 - sa;
+    let out_a = sa + da * inv;
+    if out_a <= 1e-6 {
+        return;
+    }
+    let out_r = ((sr as f32 * sa) + (dr * da * inv)) / out_a;
+    let out_g = ((sg as f32 * sa) + (dg * da * inv)) / out_a;
+    let out_b = ((sb as f32 * sa) + (db * da * inv)) / out_a;
+
+    pixels[idx] = out_r.round().clamp(0.0, 255.0) as u8;
+    pixels[idx + 1] = out_g.round().clamp(0.0, 255.0) as u8;
+    pixels[idx + 2] = out_b.round().clamp(0.0, 255.0) as u8;
+    pixels[idx + 3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
+}

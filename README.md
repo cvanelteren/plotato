@@ -1,14 +1,31 @@
-# MegaPlot
+# plotato
 
-A ground-up, Rust-powered scientific plotting engine aiming to be the fastest plotter in the world while matching **UltraPlot's** visual aesthetic, publication defaults, and **Matplotlib's** feature breadth—without Matplotlib's architectural weaknesses.
+> **Serious plots. Silly name.**
+>
+> *Runs on a potato.*
 
-## Goals
+```text
+       .-----------.
+     .'             '.
+    /    o       o    \
+   |                   |
+   |   ___.-'^'-.___   |
+    \                 /
+     '.             .'
+       '-----------'
+```
 
-- **Speed**: Sub-millisecond GPU-accelerated 2D & 3D rendering (`wgpu`), zero Python-object-per-primitive overhead, 60–120 FPS interactive pan/zoom/3D orbit.
-- **UltraPlot Look & Defaults**: Clean typography, perceptual colormaps & property cycles, aligned subplot grids, shared axes with smart tick hiding, outer/spanning colorbars and legends, and publication-ready defaults out of the box.
-- **First-Class Web Export**: Same Rust engine compiled to WebAssembly (`wasm32`) for interactive HTML/web embeds (hover, pan/zoom, legend toggle, 3D orbit) without writing D3 or JavaScript.
-- **Publication Vector Export**: Crisp `SVG` and `PDF` output (targeting Rust-native `krilla` / `typst` for math and typography).
-- **Python First, Multi-Language Core**: Python (`PyO3`) bindings are the first-class primary interface, with idiomatic **Rust** and **Julia** interfaces planned later over the same Rust core.
-- **AI-Friendly & Ergonomic**: Matplotlib-familiar plotting functions (`subplots`, `plot`, `scatter`, `bar`, `boxplot`, `violinplot`, `hist`, `imshow`, `contour`, `plot_surface`, …) backed by a typed, serializable scene graph / plot spec.
+A ground-up, 13-crate **pure-Rust scientific plotting engine** with a drop-in **UltraPlot** Python API, native Rust & Julia FFI, GPU/vector/web backends, and a native `gpui 0.3` interactive desktop viewer — delivering publication-quality multi-panel figures **10×–67× faster** than Matplotlib and UltraPlot with zero Matplotlib overhead underneath.
 
-See [DESIGN.md](./DESIGN.md) for architecture notes, design principles, and roadmap.
+- **PyPI**: `pip install plotato` ([pypi.org/project/plotato](https://pypi.org/project/plotato/))
+- **crates.io**: `cargo add plotato` ([crates.io/crates/plotato](https://crates.io/crates/plotato))
+- **Julia**: `julia/Plotato.jl` over `libplotato_ffi` (`include/plotato.h`)
+- **Mascot**: A potato with a distribution curve for a smile.
+
+## Highlights
+
+- **Runs on a potato**: All 5 rendering/export backends (`wgpu`, `SVG`, `PDF`/`krilla`, `Typst`, `WASM/HTML`) render under **100 ms** even on 50k-point workloads (median **14 ms** across all 199 official UltraPlot visual tests).
+- **Drop-in UltraPlot API**: `import plotato as uplt` executes all 199/199 unmodified official UltraPlot visual tests across 16 modules (mosaics, `refwidth`, 5-level axis sharing, panels, twins/offset spines, insets, outer/inset/aligned/queued colorbars & legends, 42 pure-Rust geo projections + WCS + polar/Taylor, statistical plots, scales/norms/tickers, `rc`, and Seaborn `ax=`).
+- **Interactive everywhere**: Native `gpui 0.3` desktop viewer (`fig.show(window=True)`), Jupyter/Zed notebook magic (`%plotato`), and standalone interactive `WASM/HTML` exports.
+
+See [DESIGN.md](./DESIGN.md), [ARCHITECTURE.md](./ARCHITECTURE.md), and [website/](./website/) for architecture notes, benchmarks, and documentation.

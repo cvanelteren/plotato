@@ -1,0 +1,868 @@
+---
+import plotTypes from "../data/plot_types.json";
+import { withBase } from "../lib/url";
+
+interface StageTile {
+  name: string;
+  label: string;
+  group: string;
+  groupTitle: string;
+  icon: string;
+  snippet: string;
+  href: string;
+}
+
+const allTiles: StageTile[] = [];
+const byName = new Map<string, StageTile>();
+
+for (const group of plotTypes.groups) {
+  for (const item of group.items) {
+    const tile: StageTile = {
+      name: item.name,
+      label: item.display,
+      group: group.id,
+      groupTitle: group.title,
+      icon: withBase(item.icon),
+      snippet: item.snippet,
+      href: withBase(`/plot-types#${group.id}`),
+    };
+    allTiles.push(tile);
+    byName.set(item.name, tile);
+  }
+}
+
+// 4 balanced vertical lanes spanning all 32 Plotato-rendered icons
+const LANE_SPECS: string[][] = [
+  ["raincloud", "contourf", "curved_quiver", "proj_robin", "plot", "hexbin", "violin", "treemap"],
+  ["ridgeline", "chord_diagram", "pcolormesh", "polar", "scatter", "beeswarm", "streamplot", "bar"],
+  ["proj_ortho", "sankey", "tricontourf", "parametric", "box", "quiver", "area", "ecdf"],
+  ["taylor", "phylogeny", "heatmap", "lollipop", "imshow", "hist", "step", "errorbar"],
+];
+
+const lanes: StageTile[][] = LANE_SPECS.map((names) =>
+  names.map((n) => byName.get(n)).filter((t): t is StageTile => Boolean(t))
+);
+
+const mobilePreview: StageTile[] = [
+  "contourf",
+  "raincloud",
+  "proj_robin",
+  "curved_quiver",
+  "ridgeline",
+  "chord_diagram",
+  "streamplot",
+  "proj_ortho",
+  "sankey",
+  "parametric",
+  "polar",
+  "taylor",
+]
+  .map((n) => byName.get(n))
+  .filter((t): t is StageTile => Boolean(t));
+
+const initialTile = byName.get("contourf") || lanes[0]?.[0] || allTiles[0];
+
+const categories = [
+  { id: "all", label: "All" },
+  { id: "relational", label: "1D" },
+  { id: "distribution", label: "Distributions" },
+  { id: "field", label: "Fields" },
+  { id: "vector", label: "Vectors & Networks" },
+  { id: "maps", label: "Maps" },
+];
+---
+
+<div class="plt-stage-root" data-hero-stage>
+  <p id="plt-stage-hint" class="sr-only">
+    Hover or click any Plotato-rendered tile to inspect its one-liner snippet. Double-click to open the Plot Catalog.
+  </p>
+
+  <!-- LEFT-ANCHORED 4-lane living SVG plot stream -->
+  <div class="plt-stage-field" data-stage-field aria-label="Interactive gallery of Plotato plot types">
+    <div class="plt-stage-lanes" data-stage-lanes>
+      {
+        lanes.map((lane, laneIdx) => (
+          <div
+            class:list={["plt-stage-lane", laneIdx % 2 === 0 ? "dir-up" : "dir-down"]}
+            style={`--lane-dur: ${60 + laneIdx * 7}s; --lane-delay: ${-14 - laneIdx * 10}s;`}
+          >
+            <div class="plt-stage-track">
+              {lane.map((tile, tIdx) => (
+                <a
+                  href={tile.href}
+                  class="plt-stage-tile"
+                  aria-describedby="plt-stage-hint"
+                  title={`${tile.label} — click to pin snippet, double-click for catalog`}
+                  data-stage-tile
+                  data-name={tile.label}
+                  data-group={tile.groupTitle}
+                  data-snippet={tile.snippet}
+                  data-href={tile.href}
+                >
+                  <img
+                    src={tile.icon}
+                    alt={tile.label}
+                    loading={laneIdx < 2 && tIdx < 4 ? "eager" : "lazy"}
+                    decoding="async"
+                  />
+                  <span class="plt-stage-tile-name">{tile.name}</span>
+                </a>
+              ))}
+              {lane.map((tile) => (
+                <a
+                  href={tile.href}
+                  class="plt-stage-tile"
+                  tabindex="-1"
+                  aria-hidden="true"
+                  data-stage-tile
+                  data-name={tile.label}
+                  data-group={tile.groupTitle}
+                  data-snippet={tile.snippet}
+                  data-href={tile.href}
+                >
+                  <img src={tile.icon} alt="" loading="lazy" decoding="async" />
+                  <span class="plt-stage-tile-name">{tile.name}</span>
+                </a>
+              ))}
+            </div>
+          </div>
+        ))
+      }
+    </div>
+
+    <!-- Filtered category grid -->
+    <div class="plt-stage-filtered" data-stage-filtered hidden></div>
+  </div>
+
+  <!-- Mirrored studio readability mask: fades from #130f10 on RIGHT to transparent on LEFT -->
+  <div class="plt-stage-mask" aria-hidden="true"></div>
+
+  <!-- Mobile icon showcase (<= 900px) -->
+  <div class="plt-stage-mobile" data-stage-mobile>
+    {
+      mobilePreview.map((tile) => (
+        <a
+          href={tile.href}
+          class="plt-stage-tile"
+          aria-describedby="plt-stage-hint"
+          data-stage-tile
+          data-name={tile.label}
+          data-group={tile.groupTitle}
+          data-snippet={tile.snippet}
+          data-href={tile.href}
+        >
+          <img src={tile.icon} alt={tile.label} loading="lazy" decoding="async" />
+          <span class="plt-stage-tile-name">{tile.name}</span>
+        </a>
+      ))
+    }
+  </div>
+
+  <!-- Left-aligned Bottom HUD: Pinned Snippet Bar + Category Pills -->
+  <div class="plt-stage-hud">
+    <div class="plt-stage-legend" data-stage-legend aria-live="polite" aria-hidden="true">
+      <span class="plt-stage-dash" aria-hidden="true"></span>
+      <span class="plt-stage-legend-name" data-stage-name>{initialTile.label}</span>
+      <code class="plt-stage-legend-cmd" data-stage-cmd>{initialTile.snippet}</code>
+      <span class="plt-stage-legend-actions">
+        <button type="button" class="plt-stage-legend-btn" data-stage-copy>Copy</button>
+        <a href={initialTile.href} class="plt-stage-legend-link" data-stage-catalog>Catalog</a>
+        <button
+          type="button"
+          class="plt-stage-legend-close"
+          data-stage-close
+          aria-label="Clear selected plot"
+          title="Clear selection"
+        >
+          ×
+        </button>
+      </span>
+    </div>
+
+    <div class="plt-stage-controls" data-stage-controls>
+      <div class="plt-stage-pills" role="tablist" aria-label="Filter plot icons by category">
+        {
+          categories.map((cat, idx) => (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={idx === 0 ? "true" : "false"}
+              class:list={["plt-stage-pill", { "is-active": idx === 0 }]}
+              data-stage-cat={cat.id}
+            >
+              {cat.label}
+            </button>
+          ))
+        }
+      </div>
+
+      <button type="button" class="plt-stage-toggle" aria-pressed="false" data-stage-pause>
+        Pause
+      </button>
+    </div>
+  </div>
+</div>
+
+<script is:inline define:vars={{ allTiles, mobilePreview }}>
+  (() => {
+    const root = document.querySelector("[data-hero-stage]");
+    if (!root) return;
+
+    const lanesEl = root.querySelector("[data-stage-lanes]");
+    const filteredEl = root.querySelector("[data-stage-filtered]");
+    const mobileEl = root.querySelector("[data-stage-mobile]");
+    const catButtons = Array.from(root.querySelectorAll("[data-stage-cat]"));
+    const pauseBtn = root.querySelector("[data-stage-pause]");
+
+    const legendEl = root.querySelector("[data-stage-legend]");
+    const nameEl = root.querySelector("[data-stage-name]");
+    const cmdEl = root.querySelector("[data-stage-cmd]");
+    const catLinkEl = root.querySelector("[data-stage-catalog]");
+    const copyBtn = root.querySelector("[data-stage-copy]");
+    const closeBtn = root.querySelector("[data-stage-close]");
+
+    let isPaused =
+      window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let pinnedTile = null;
+    let shownName = "";
+
+    function syncPauseState() {
+      root.classList.toggle("is-paused", isPaused);
+      if (pauseBtn) {
+        pauseBtn.setAttribute("aria-pressed", isPaused ? "true" : "false");
+        pauseBtn.textContent = isPaused ? "Resume" : "Pause";
+      }
+    }
+
+    function clearSelection() {
+      root.querySelectorAll("[data-stage-tile].is-active").forEach((n) => {
+        n.classList.remove("is-active");
+        n.removeAttribute("aria-current");
+      });
+      pinnedTile = null;
+      shownName = "";
+      root.classList.remove("has-selection");
+      legendEl?.setAttribute("aria-hidden", "true");
+    }
+
+    function showLegend(el) {
+      if (!el) return;
+      const alreadyOpen = root.classList.contains("has-selection");
+      const nextName = el.dataset.name || "";
+
+      if (nameEl) nameEl.textContent = nextName;
+      if (cmdEl) cmdEl.textContent = el.dataset.snippet || "";
+      if (catLinkEl) catLinkEl.href = el.dataset.href || "#";
+
+      root.classList.add("has-selection");
+      legendEl?.setAttribute("aria-hidden", "false");
+
+      if (alreadyOpen && nextName !== shownName && legendEl) {
+        legendEl.classList.remove("is-swapping");
+        void legendEl.offsetWidth;
+        legendEl.classList.add("is-swapping");
+      }
+      shownName = nextName;
+    }
+
+    function selectTile(el, { keepPinned = false } = {}) {
+      if (!el) return;
+      if (!keepPinned && pinnedTile === el && root.classList.contains("has-selection")) {
+        clearSelection();
+        return;
+      }
+
+      root.querySelectorAll("[data-stage-tile].is-active").forEach((n) => {
+        n.classList.remove("is-active");
+        n.removeAttribute("aria-current");
+      });
+      el.classList.add("is-active");
+      el.setAttribute("aria-current", "true");
+      pinnedTile = el;
+      showLegend(el);
+    }
+
+    function bindTiles(container) {
+      container.querySelectorAll("[data-stage-tile]").forEach((tile) => {
+        tile.addEventListener("pointerenter", () => {
+          if (pinnedTile && pinnedTile !== tile) return;
+          showLegend(tile);
+        });
+        tile.addEventListener("focus", () => {
+          if (pinnedTile && pinnedTile !== tile) return;
+          showLegend(tile);
+        });
+        tile.addEventListener("click", (e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+          e.preventDefault();
+          selectTile(tile, { keepPinned: e.detail >= 2 });
+        });
+        tile.addEventListener("dblclick", (e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          e.preventDefault();
+          const href = tile.dataset.href;
+          if (href) window.location.assign(href);
+        });
+      });
+    }
+
+    function buildTileHtml(list) {
+      return list
+        .map((tile) => {
+          const safeLabel = tile.label.replace(/"/g, "&quot;");
+          const safeSnip = tile.snippet.replace(/"/g, "&quot;");
+          const safeGroup = tile.groupTitle.replace(/"/g, "&quot;");
+          return `<a
+            href="${tile.href}"
+            class="plt-stage-tile"
+            data-stage-tile
+            data-name="${safeLabel}"
+            data-group="${safeGroup}"
+            data-snippet="${safeSnip}"
+            data-href="${tile.href}"
+          >
+            <img src="${tile.icon}" alt="${safeLabel}" loading="eager" decoding="async" />
+            <span class="plt-stage-tile-name">${tile.name}</span>
+          </a>`;
+        })
+        .join("");
+    }
+
+    catButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const cat = btn.dataset.stageCat;
+        catButtons.forEach((b) => {
+          const on = b === btn;
+          b.classList.toggle("is-active", on);
+          b.setAttribute("aria-selected", on ? "true" : "false");
+        });
+
+        clearSelection();
+
+        if (cat === "all") {
+          if (filteredEl) filteredEl.hidden = true;
+          if (lanesEl) lanesEl.hidden = false;
+          if (pauseBtn) pauseBtn.hidden = false;
+          if (mobileEl) {
+            mobileEl.innerHTML = buildTileHtml(mobilePreview);
+            bindTiles(mobileEl);
+          }
+        } else {
+          const items = allTiles.filter((t) => t.group === cat);
+          if (lanesEl) lanesEl.hidden = true;
+          if (pauseBtn) pauseBtn.hidden = true;
+          if (filteredEl) {
+            filteredEl.hidden = false;
+            filteredEl.dataset.count = String(items.length);
+            filteredEl.innerHTML = buildTileHtml(items);
+            bindTiles(filteredEl);
+          }
+          if (mobileEl) {
+            mobileEl.innerHTML = buildTileHtml(items);
+            bindTiles(mobileEl);
+          }
+        }
+      });
+    });
+
+    closeBtn?.addEventListener("click", clearSelection);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && root.classList.contains("has-selection")) {
+        clearSelection();
+      }
+    });
+
+    pauseBtn?.addEventListener("click", () => {
+      isPaused = !isPaused;
+      syncPauseState();
+    });
+
+    copyBtn?.addEventListener("click", async () => {
+      const text = cmdEl?.textContent || "";
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        copyBtn.textContent = "Copied";
+        setTimeout(() => {
+          copyBtn.textContent = "Copy";
+        }, 1400);
+      } catch {}
+    });
+
+    bindTiles(root);
+    syncPauseState();
+  })();
+</script>
+
+<style>
+  .plt-stage-root {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  /* LEFT-ANCHORED 4-column animated SVG icon wall (62% width) */
+  .plt-stage-field {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -1.5vw;
+    width: 62vw;
+    min-width: 540px;
+    max-width: 960px;
+    pointer-events: auto;
+    z-index: 1;
+  }
+
+  .plt-stage-lanes {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    height: 100%;
+    padding: 0 36px 0 24px;
+  }
+
+  .plt-stage-lanes[hidden] {
+    display: none;
+  }
+
+  .plt-stage-lane {
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .plt-stage-track {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    will-change: transform;
+  }
+
+  .plt-stage-lane.dir-up .plt-stage-track {
+    animation: plt-drift-up var(--lane-dur, 64s) linear var(--lane-delay, 0s) infinite;
+  }
+
+  .plt-stage-lane.dir-down .plt-stage-track {
+    animation: plt-drift-down var(--lane-dur, 68s) linear var(--lane-delay, 0s) infinite;
+  }
+
+  .plt-stage-lane:hover .plt-stage-track,
+  .plt-stage-lane:focus-within .plt-stage-track,
+  .plt-stage-lane:has(.plt-stage-tile.is-active) .plt-stage-track,
+  .plt-stage-root.is-paused .plt-stage-track {
+    animation-play-state: paused;
+  }
+
+  @keyframes plt-drift-up {
+    from {
+      transform: translate3d(0, 0, 0);
+    }
+    to {
+      transform: translate3d(0, -50%, 0);
+    }
+  }
+
+  @keyframes plt-drift-down {
+    from {
+      transform: translate3d(0, -50%, 0);
+    }
+    to {
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  /* Filtered static grid mode centered on the left stage */
+  .plt-stage-filtered {
+    height: 100%;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    align-content: center;
+    padding: 84px 88px 116px 5vw;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .plt-stage-filtered[hidden] {
+    display: none;
+  }
+
+  .plt-stage-filtered[data-count="4"] {
+    grid-template-columns: repeat(2, minmax(0, 220px));
+    justify-content: center;
+  }
+
+  /* Transparent plot tile floating directly on obsidian-ember stage */
+  :global(.plt-stage-tile) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 12px 10px 10px;
+    border-radius: 16px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--stage-dim);
+    text-decoration: none;
+    opacity: 0.86;
+    transition:
+      opacity 180ms ease,
+      transform 180ms ease,
+      border-color 180ms ease,
+      background-color 180ms ease,
+      color 180ms ease;
+  }
+
+  :global(.plt-stage-tile img) {
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: contain;
+    pointer-events: none;
+    transition: transform 200ms ease;
+  }
+
+  :global(.plt-stage-tile-name) {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    letter-spacing: 0.01em;
+    color: inherit;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0.74;
+    transition: opacity 180ms ease, color 180ms ease;
+  }
+
+  :global(.plt-stage-tile:hover),
+  :global(.plt-stage-tile:focus-visible),
+  :global(.plt-stage-tile.is-active) {
+    opacity: 1;
+    color: var(--stage-ink);
+    background: rgba(232, 125, 75, 0.09);
+    border-color: rgba(232, 125, 75, 0.42);
+    transform: translateY(-2px);
+  }
+
+  :global(.plt-stage-tile:hover img),
+  :global(.plt-stage-tile.is-active img) {
+    transform: scale(1.045);
+  }
+
+  :global(.plt-stage-tile:hover .plt-stage-tile-name),
+  :global(.plt-stage-tile.is-active .plt-stage-tile-name) {
+    opacity: 1;
+    color: var(--stage-accent);
+  }
+
+  /* Mirrored studio readability mask: fades from #130f10 on RIGHT to transparent on LEFT */
+  .plt-stage-mask {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    pointer-events: none;
+    background:
+      linear-gradient(
+        270deg,
+        #130f10 0%,
+        rgba(19, 15, 16, 0.96) 31%,
+        rgba(19, 15, 16, 0.74) 42%,
+        rgba(19, 15, 16, 0.14) 55%,
+        rgba(19, 15, 16, 0) 66%
+      ),
+      linear-gradient(
+        180deg,
+        rgba(19, 15, 16, 0.86) 0%,
+        rgba(19, 15, 16, 0) 15%,
+        rgba(19, 15, 16, 0) 78%,
+        rgba(19, 15, 16, 0.95) 100%
+      );
+  }
+
+  .plt-stage-mobile {
+    display: none;
+  }
+
+  /* Left-aligned Bottom HUD: Pinned snippet bar stacked cleanly above Category pills */
+  .plt-stage-hud {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 22px;
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 0 5vw;
+    pointer-events: none;
+  }
+
+  .plt-stage-legend {
+    pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    min-width: 0;
+    max-width: min(640px, 56vw);
+    padding: 7px 12px 7px 14px;
+    border-radius: var(--radius-pill);
+    background: rgba(19, 15, 16, 0.86);
+    border: 1px solid rgba(246, 242, 239, 0.16);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    font-size: 0.78rem;
+    color: var(--stage-mist);
+    opacity: 0;
+    visibility: hidden;
+    transform: translate3d(0, 8px, 0) scale(0.985);
+    transition:
+      opacity 260ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 320ms cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0ms linear 320ms;
+  }
+
+  .plt-stage-root.has-selection .plt-stage-legend {
+    pointer-events: auto;
+    opacity: 1;
+    visibility: visible;
+    transform: translate3d(0, 0, 0) scale(1);
+    transition:
+      opacity 280ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0ms linear 0ms;
+  }
+
+  .plt-stage-legend.is-swapping .plt-stage-legend-name,
+  .plt-stage-legend.is-swapping .plt-stage-legend-cmd {
+    animation: plt-legend-swap 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes plt-legend-swap {
+    from {
+      opacity: 0.35;
+      transform: translate3d(0, 3px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+  }
+
+  .plt-stage-dash {
+    width: 12px;
+    height: 1.5px;
+    border-radius: 1px;
+    background: var(--stage-accent);
+    flex-shrink: 0;
+  }
+
+  .plt-stage-legend-name {
+    font-weight: 500;
+    color: var(--stage-ink);
+    white-space: nowrap;
+  }
+
+  .plt-stage-legend-cmd {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--stage-mist);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 38ch;
+  }
+
+  .plt-stage-legend-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: 4px;
+  }
+
+  .plt-stage-legend-btn,
+  .plt-stage-legend-link {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-family: var(--font-sans);
+    font-size: 0.76rem;
+    font-weight: 500;
+    color: var(--stage-accent);
+    cursor: pointer;
+    white-space: nowrap;
+    text-decoration: none;
+  }
+
+  .plt-stage-legend-btn:hover,
+  .plt-stage-legend-link:hover {
+    color: var(--stage-ink);
+  }
+
+  .plt-stage-legend-close {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--stage-dim);
+    font-size: 0.95rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .plt-stage-legend-close:hover {
+    color: var(--stage-ink);
+    background: rgba(246, 242, 239, 0.1);
+  }
+
+  .plt-stage-controls {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .plt-stage-pills {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: var(--radius-pill);
+    background: rgba(19, 15, 16, 0.8);
+    border: 1px solid rgba(246, 242, 239, 0.15);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+
+  .plt-stage-pill {
+    padding: 5px 11px;
+    border-radius: var(--radius-pill);
+    border: 0;
+    background: transparent;
+    color: var(--stage-dim);
+    font-size: 0.75rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background-color 140ms ease, color 140ms ease;
+    white-space: nowrap;
+  }
+
+  .plt-stage-pill:hover {
+    color: var(--stage-ink);
+  }
+
+  .plt-stage-pill.is-active {
+    background: rgba(232, 125, 75, 0.22);
+    color: var(--stage-ink);
+  }
+
+  .plt-stage-toggle {
+    padding: 7px 14px;
+    border-radius: var(--radius-pill);
+    border: 1px solid rgba(246, 242, 239, 0.22);
+    background: rgba(19, 15, 16, 0.8);
+    color: var(--stage-mist);
+    font-size: 0.75rem;
+    font-weight: 500;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: color 140ms ease, border-color 140ms ease;
+  }
+
+  .plt-stage-toggle:hover {
+    color: var(--stage-ink);
+    border-color: rgba(232, 125, 75, 0.55);
+  }
+
+  .plt-stage-toggle[hidden] {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .plt-stage-track {
+      animation: none !important;
+    }
+  }
+
+  @media (max-width: 1180px) {
+    .plt-stage-field {
+      width: 58vw;
+      min-width: 0;
+    }
+    .plt-stage-lanes {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .plt-stage-lane:nth-child(4) {
+      display: none;
+    }
+    .plt-stage-legend-cmd {
+      display: none;
+    }
+  }
+
+  @media (max-width: 900px) {
+    .plt-stage-root {
+      position: relative;
+      inset: auto;
+      overflow: visible;
+      pointer-events: auto;
+      padding: 0 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .plt-stage-field,
+    .plt-stage-mask {
+      display: none;
+    }
+
+    .plt-stage-mobile {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .plt-stage-hud {
+      position: static;
+      padding: 0;
+      order: -1;
+    }
+
+    .plt-stage-legend {
+      display: none;
+      max-width: none;
+      border-radius: 14px;
+    }
+
+    .plt-stage-root.has-selection .plt-stage-legend {
+      display: inline-flex;
+    }
+
+    .plt-stage-legend-cmd {
+      display: inline;
+      max-width: 100%;
+    }
+
+    .plt-stage-toggle {
+      display: none;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .plt-stage-mobile {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>

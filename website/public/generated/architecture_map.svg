@@ -1,0 +1,477 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 680" width="1120" height="680" role="img" aria-labelledby="map-title map-desc">
+  <title id="map-title">Plotato v0.2.0 Architecture and Crate DAG</title>
+  <desc id="map-desc">Five-layer strict acyclic dependency graph and runtime data-flow pipeline for Plotato v0.2.0: L4 Frontends, L3 Swappable RenderBackend, L2 Deterministic Layout, L1 Core and Geo, and L0 Style.</desc>
+
+  <defs>
+    <!-- Subtle card shadow -->
+    <filter id="card-shadow" x="-3%" y="-6%" width="106%" height="116%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="2.0" flood-color="#22252A" flood-opacity="0.06"/>
+    </filter>
+
+    <!-- Arrowheads -->
+    <marker id="arrow-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#22252A"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#2b5b84"/>
+    </marker>
+    <marker id="arrow-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#2a7b76"/>
+    </marker>
+    <marker id="arrow-terra" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#c85a32"/>
+    </marker>
+    <marker id="arrow-plum" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#7e5a82"/>
+    </marker>
+    <marker id="arrow-slate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="#7a8288"/>
+    </marker>
+  </defs>
+
+  <!-- Canvas Background (UltraPlot #FFFFFF) -->
+  <rect x="0" y="0" width="1120" height="680" fill="#FFFFFF"/>
+
+  <!-- Subtle UltraPlot outer hairline frame -->
+  <rect x="10" y="10" width="1100" height="660" rx="6" fill="none" stroke="#E5E8EC" stroke-width="1"/>
+
+  <!-- ===================================================================== -->
+  <!-- HEADER: Title, Subtitle, Performance Callouts & Legend                -->
+  <!-- ===================================================================== -->
+  <g id="header">
+    <!-- Title accent bar -->
+    <rect x="24" y="23" width="4" height="36" rx="2" fill="#2b5b84"/>
+
+    <text x="36" y="38" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="18" font-weight="700" fill="#22252A" letter-spacing="-0.2">
+      Plotato v0.2.0 — Architecture &amp; Crate DAG
+    </text>
+    <text x="36" y="56" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10.5" fill="#555C65">
+      5-Layer Strict Acyclic Dependency Graph · Pure-Rust Core · Swappable RenderBackend · Deterministic pt Layout
+    </text>
+
+    <!-- v0.2.0 Performance Callout Pills (top-right) -->
+    <g id="perf-pills" transform="translate(570, 22)">
+      <!-- Pill 1: 0.73 ms 100k line -->
+      <rect x="0" y="0" width="124" height="22" rx="11" fill="#EFF5FA" stroke="#2b5b84" stroke-width="0.9"/>
+      <circle cx="12" cy="11" r="3.2" fill="#2b5b84"/>
+      <text x="20" y="14.5" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#2b5b84">0.73 ms 100k line</text>
+
+      <!-- Pill 2: 1.63 ms 2x2 SVG -->
+      <rect x="132" y="0" width="118" height="22" rx="11" fill="#EEF7F6" stroke="#2a7b76" stroke-width="0.9"/>
+      <circle cx="144" cy="11" r="3.2" fill="#2a7b76"/>
+      <text x="152" y="14.5" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#2a7b76">1.63 ms 2×2 SVG</text>
+
+      <!-- Pill 3: 3.11 ms 10k scatter -->
+      <rect x="258" y="0" width="136" height="22" rx="11" fill="#FDF2EE" stroke="#c85a32" stroke-width="0.9"/>
+      <circle cx="270" cy="11" r="3.2" fill="#c85a32"/>
+      <text x="278" y="14.5" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#c85a32">3.11 ms 10k scatter</text>
+
+      <!-- Pill 4: Typst LaTeX Math -->
+      <rect x="402" y="0" width="124" height="22" rx="11" fill="#F6F1F7" stroke="#7e5a82" stroke-width="0.9"/>
+      <circle cx="414" cy="11" r="3.2" fill="#7e5a82"/>
+      <text x="422" y="14.5" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#7e5a82">Typst LaTeX Math</text>
+    </g>
+
+    <!-- Compact key row under pills -->
+    <g id="legend-key" transform="translate(570, 52)">
+      <rect x="0" y="2" width="14" height="10" rx="2" fill="#FFFFFF" stroke="#22252A" stroke-width="1"/>
+      <text x="19" y="10.5" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.5" fill="#555C65">Implemented Crate</text>
+
+      <rect x="122" y="2" width="14" height="10" rx="2" fill="#F8FAFC" stroke="#7a8288" stroke-width="1" stroke-dasharray="3,2"/>
+      <text x="141" y="10.5" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.5" fill="#555C65">Planned (v0.3+)</text>
+
+      <line x1="234" y1="7" x2="256" y2="7" stroke="#22252A" stroke-width="1.2" marker-end="url(#arrow-dark)"/>
+      <text x="262" y="10.5" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.5" fill="#555C65">Data Flow</text>
+
+      <line x1="322" y1="7" x2="344" y2="7" stroke="#7a8288" stroke-width="1.1" stroke-dasharray="3,2" marker-end="url(#arrow-slate)"/>
+      <text x="350" y="10.5" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.5" fill="#555C65">Crate Dependency (Strict DAG)</text>
+    </g>
+
+    <!-- Header separator line -->
+    <line x1="24" y1="73" x2="1096" y2="73" stroke="#E5E8EC" stroke-width="1"/>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- LEFT LAYER LABELS COLUMN (x = 24..118)                                -->
+  <!-- ===================================================================== -->
+  <g id="layer-labels" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif">
+    <!-- L4 -->
+    <g transform="translate(24, 86)">
+      <rect x="0" y="0" width="94" height="84" rx="5" fill="#F4F8FB" stroke="#2b5b84" stroke-width="0.9" stroke-opacity="0.35"/>
+      <rect x="10" y="12" width="28" height="17" rx="3" fill="#2b5b84"/>
+      <text x="24" y="24" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">L4</text>
+      <text x="10" y="45" font-size="10.5" font-weight="700" fill="#22252A">Frontends</text>
+      <text x="10" y="59" font-size="8.8" fill="#555C65">User APIs &amp;</text>
+      <text x="10" y="70" font-size="8.8" fill="#555C65">FFI Bindings</text>
+    </g>
+
+    <!-- L3 -->
+    <g transform="translate(24, 204)">
+      <rect x="0" y="0" width="94" height="128" rx="5" fill="#FDF6F3" stroke="#c85a32" stroke-width="0.9" stroke-opacity="0.35"/>
+      <rect x="10" y="14" width="28" height="17" rx="3" fill="#c85a32"/>
+      <text x="24" y="26" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">L3</text>
+      <text x="10" y="48" font-size="10.5" font-weight="700" fill="#22252A">Renderers</text>
+      <text x="10" y="63" font-size="8.8" fill="#555C65">Swappable</text>
+      <text x="10" y="74" font-size="8.8" fill="#555C65">RenderBackend</text>
+      <text x="10" y="85" font-size="8.8" fill="#555C65">GPU / Vector /</text>
+      <text x="10" y="96" font-size="8.8" fill="#555C65">WASM Targets</text>
+    </g>
+
+    <!-- L2 -->
+    <g transform="translate(24, 366)">
+      <rect x="0" y="0" width="94" height="78" rx="5" fill="#F2F9F8" stroke="#2a7b76" stroke-width="0.9" stroke-opacity="0.35"/>
+      <rect x="10" y="11" width="28" height="17" rx="3" fill="#2a7b76"/>
+      <text x="24" y="23" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">L2</text>
+      <text x="10" y="43" font-size="10.5" font-weight="700" fill="#22252A">Layout</text>
+      <text x="10" y="57" font-size="8.8" fill="#555C65">Deterministic</text>
+      <text x="10" y="68" font-size="8.8" fill="#555C65">pt Solver</text>
+    </g>
+
+    <!-- L1 -->
+    <g transform="translate(24, 476)">
+      <rect x="0" y="0" width="94" height="80" rx="5" fill="#FCF8EE" stroke="#d4a03c" stroke-width="0.9" stroke-opacity="0.45"/>
+      <rect x="10" y="11" width="28" height="17" rx="3" fill="#d4a03c"/>
+      <text x="24" y="23" text-anchor="middle" font-size="10" font-weight="700" fill="#22252A">L1</text>
+      <text x="10" y="43" font-size="10.5" font-weight="700" fill="#22252A">Core + Geo</text>
+      <text x="10" y="57" font-size="8.8" fill="#555C65">Scene Graph,</text>
+      <text x="10" y="68" font-size="8.8" fill="#555C65">Stats &amp; Maps</text>
+    </g>
+
+    <!-- L0 -->
+    <g transform="translate(24, 584)">
+      <rect x="0" y="0" width="94" height="72" rx="5" fill="#F6F7F9" stroke="#7a8288" stroke-width="0.9" stroke-opacity="0.45"/>
+      <rect x="10" y="10" width="28" height="17" rx="3" fill="#7a8288"/>
+      <text x="24" y="22" text-anchor="middle" font-size="10" font-weight="700" fill="#FFFFFF">L0</text>
+      <text x="10" y="41" font-size="10.5" font-weight="700" fill="#22252A">Style</text>
+      <text x="10" y="54" font-size="8.8" fill="#555C65">Theme, Cmaps,</text>
+      <text x="10" y="65" font-size="8.8" fill="#555C65">Mathtext &amp; pt</text>
+    </g>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- INTER-LAYER DATA-FLOW & DEPENDENCY CONNECTORS                         -->
+  <!-- ===================================================================== -->
+  <g id="connectors">
+    <!-- L4 -> L3 (FigureSpec dispatch down to RenderBackend) -->
+    <path d="M 358 170 L 358 202" fill="none" stroke="#2b5b84" stroke-width="1.5" marker-end="url(#arrow-blue)"/>
+    <rect x="292" y="177" width="132" height="17" rx="8.5" fill="#FFFFFF" stroke="#2b5b84" stroke-width="0.8"/>
+    <text x="358" y="188.5" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="8.8" font-weight="700" fill="#2b5b84">FigureSpec → Backend</text>
+
+    <!-- Dashed dependency hints from future frontends -->
+    <path d="M 684 170 L 684 202" fill="none" stroke="#7a8288" stroke-width="1.1" stroke-dasharray="3,2.5" marker-end="url(#arrow-slate)"/>
+    <path d="M 862 170 L 862 202" fill="none" stroke="#7a8288" stroke-width="1.1" stroke-dasharray="3,2.5" marker-end="url(#arrow-slate)"/>
+
+    <!-- L2 -> L3 (LayoutResult feeds all RenderBackend crates) -->
+    <path d="M 538 366 L 538 334" fill="none" stroke="#2a7b76" stroke-width="1.5" marker-end="url(#arrow-teal)"/>
+    <rect x="466" y="340" width="144" height="17" rx="8.5" fill="#FFFFFF" stroke="#2a7b76" stroke-width="0.8"/>
+    <text x="538" y="351.5" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="8.8" font-weight="700" fill="#2a7b76">LayoutResult (pt)</text>
+
+    <!-- Individual L3 -> L2 dependency ticks (DAG upward/downward dependencies) -->
+    <path d="M 218 332 L 218 364" fill="none" stroke="#7a8288" stroke-width="1" stroke-dasharray="3,2.5" marker-end="url(#arrow-slate)"/>
+    <path d="M 364 332 L 364 364" fill="none" stroke="#7a8288" stroke-width="1" stroke-dasharray="3,2.5" marker-end="url(#arrow-slate)"/>
+    <path d="M 626 332 L 626 364" fill="none" stroke="#7a8288" stroke-width="1" stroke-dasharray="3,2.5" marker-end="url(#arrow-slate)"/>
+    <path d="M 756 332 L 756 364" fill="none" stroke="#7a8288" stroke-width="1" stroke-dasharray="3,2.5" marker-end="url(#arrow-slate)"/>
+    <!-- export-svg <- export-typst & wasm dependencies inside L3 routed cleanly along bottom gutter -->
+    <path d="M 606 322 L 606 327 L 382 327 L 382 323" fill="none" stroke="#c85a32" stroke-width="1" stroke-dasharray="2.5,2" marker-end="url(#arrow-terra)"/>
+    <path d="M 736 322 L 736 327 L 606 327" fill="none" stroke="#c85a32" stroke-width="1" stroke-dasharray="2.5,2"/>
+
+    <!-- L2 -> L1 (plotato-layout depends on plotato-core & plotato-geo) -->
+    <path d="M 412 444 L 412 474" fill="none" stroke="#7a8288" stroke-width="1.2" stroke-dasharray="3,2.5" marker-end="url(#arrow-slate)"/>
+    <path d="M 811 444 L 811 474" fill="none" stroke="#7a8288" stroke-width="1.2" stroke-dasharray="3,2.5" marker-end="url(#arrow-slate)"/>
+    <rect x="334" y="451" width="156" height="16" rx="8" fill="#FFFFFF" stroke="#D5DCE4" stroke-width="0.8"/>
+    <text x="412" y="462" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.5" fill="#555C65">bounds · ticks · series</text>
+
+    <!-- L1 Geo -> Core dependency -->
+    <path d="M 678 516 L 662 516" fill="none" stroke="#7e5a82" stroke-width="1.4" marker-end="url(#arrow-plum)"/>
+
+    <!-- L1 -> L0 (Core depends on Style) -->
+    <path d="M 412 556 L 412 582" fill="none" stroke="#7a8288" stroke-width="1.2" stroke-dasharray="3,2.5" marker-end="url(#arrow-slate)"/>
+    <rect x="336" y="561" width="152" height="16" rx="8" fill="#FFFFFF" stroke="#D5DCE4" stroke-width="0.8"/>
+    <text x="412" y="572" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.5" fill="#555C65">Theme · Colors · Text Metrics</text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- L4: FRONTENDS (y = 86..170)                                           -->
+  <!-- ===================================================================== -->
+  <g id="layer-l4">
+    <!-- plotato-py -->
+    <g filter="url(#card-shadow)">
+      <rect x="132" y="86" width="458" height="84" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
+      <rect x="132" y="86" width="5" height="84" rx="2.5" fill="#2b5b84"/>
+      <text x="148" y="108" font-family="'DejaVu Sans Mono', monospace" font-size="13" font-weight="700" fill="#22252A">plotato-py</text>
+      <rect x="252" y="95" width="112" height="17" rx="3" fill="#EFF5FA" stroke="#2b5b84" stroke-width="0.6"/>
+      <text x="308" y="106.5" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="8.5" font-weight="700" fill="#2b5b84">python/plotato</text>
+      <text x="576" y="106.5" text-anchor="end" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="700" fill="#2b5b84">Python Native Extension</text>
+
+      <text x="148" y="129" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10.2" fill="#22252A">
+        PyO3 + Zero-Copy NumPy (<tspan font-family="'DejaVu Sans Mono', monospace" font-size="9.5" fill="#2b5b84">PyReadonlyArray1/2</tspan>) · Data-aware <tspan font-family="'DejaVu Sans Mono', monospace" font-size="9.5">data=/hue=</tspan>
+      </text>
+      <text x="148" y="147" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10.2" fill="#555C65">
+        Matplotlib &amp; UltraPlot Python API (<tspan font-family="'DejaVu Sans Mono', monospace" font-size="9.5">mp.subplots</tspan>, <tspan font-family="'DejaVu Sans Mono', monospace" font-size="9.5">ax.format</tspan>, <tspan font-family="'DejaVu Sans Mono', monospace" font-size="9.5">fig.save</tspan>, Jupyter repr)
+      </text>
+      <text x="148" y="162" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" fill="#7a8288">
+        Zero per-primitive Python Artists · Single FigureSpec handoff into Rust
+      </text>
+    </g>
+
+    <!-- Future: plotato (Rust) -->
+    <g>
+      <rect x="604" y="86" width="164" height="84" rx="5" fill="#F8FAFC" stroke="#2b5b84" stroke-width="1.1" stroke-dasharray="5,3"/>
+      <text x="616" y="107" font-family="'DejaVu Sans Mono', monospace" font-size="12" font-weight="700" fill="#2b5b84">plotato</text>
+      <rect x="714" y="95" width="42" height="16" rx="3" fill="#EFF5FA"/>
+      <text x="735" y="106" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.5" font-weight="700" fill="#2b5b84">v0.3+</text>
+      <text x="616" y="128" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10" fill="#22252A">Native Rust API</text>
+      <text x="616" y="144" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.2" fill="#555C65">Idiomatic builder &amp; traits</text>
+      <text x="616" y="158" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" fill="#7a8288">Planned · Zero Python</text>
+    </g>
+
+    <!-- Future: plotato-ffi (Julia C ABI) -->
+    <g>
+      <rect x="780" y="86" width="164" height="84" rx="5" fill="#F8FAFC" stroke="#2b5b84" stroke-width="1.1" stroke-dasharray="5,3"/>
+      <text x="792" y="107" font-family="'DejaVu Sans Mono', monospace" font-size="12" font-weight="700" fill="#2b5b84">plotato-ffi</text>
+      <rect x="890" y="95" width="42" height="16" rx="3" fill="#EFF5FA"/>
+      <text x="911" y="106" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.5" font-weight="700" fill="#2b5b84">v0.3+</text>
+      <text x="792" y="128" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10" fill="#22252A">Julia C ABI Bridge</text>
+      <text x="792" y="144" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.2" fill="#555C65">Plotato.jl wrapper</text>
+      <text x="792" y="158" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" fill="#7a8288">Planned · Shared Engine</text>
+    </g>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- L3: SWAPPABLE RENDERBACKEND LAYER (y = 204..332)                      -->
+  <!-- ===================================================================== -->
+  <g id="layer-l3">
+    <!-- Trait boundary container -->
+    <rect x="132" y="204" width="812" height="128" rx="6" fill="#FDF9F7" stroke="#c85a32" stroke-width="1.1" stroke-dasharray="6,3"/>
+    <text x="144" y="221" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#c85a32">
+      Swappable <tspan font-family="'DejaVu Sans Mono', monospace" font-size="9.8">RenderBackend</tspan> Trait
+    </text>
+    <text x="330" y="221" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.5" fill="#555C65">
+      · Uniform contract: <tspan font-family="'DejaVu Sans Mono', monospace" font-size="9">render(&amp;FigureSpec, &amp;RenderOptions) → RenderOutput</tspan> · Hot-swappable via <tspan font-family="'DejaVu Sans Mono', monospace" font-size="9">mp.set_backend()</tspan>
+    </text>
+
+    <!-- 1. plotato-render-wgpu -->
+    <g filter="url(#card-shadow)">
+      <rect x="140" y="232" width="156" height="90" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
+      <rect x="140" y="232" width="4.5" height="90" rx="2.2" fill="#c85a32"/>
+      <text x="150" y="250" font-family="'DejaVu Sans Mono', monospace" font-size="9.6" font-weight="700" fill="#22252A">plotato-render-wgpu</text>
+      <text x="150" y="268" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.6" fill="#22252A">
+        <tspan font-family="'DejaVu Sans Mono', monospace" font-weight="700" fill="#c85a32">wgpu-fast</tspan> (0.73ms · 1× SDF)
+      </text>
+      <text x="150" y="283" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.6" fill="#22252A">
+        <tspan font-family="'DejaVu Sans Mono', monospace" font-weight="700" fill="#2b5b84">wgpu-quality</tspan> (4× MSAA)
+      </text>
+      <text x="150" y="299" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.4" fill="#555C65">
+        3.11ms 10k scatter · HW Z
+      </text>
+      <text x="150" y="313" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.1" fill="#7a8288">
+        Zero-copy RGBA + PNG export
+      </text>
+    </g>
+
+    <!-- 2. plotato-export-svg -->
+    <g filter="url(#card-shadow)">
+      <rect x="304" y="232" width="120" height="90" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
+      <rect x="304" y="232" width="4.5" height="90" rx="2.2" fill="#c85a32"/>
+      <text x="313" y="250" font-family="'DejaVu Sans Mono', monospace" font-size="8.6" font-weight="700" fill="#22252A">plotato-export-svg</text>
+      <text x="313" y="269" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="700" fill="#2a7b76">1.63 ms 2×2 SVG</text>
+      <text x="313" y="285" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.6" fill="#555C65">Pure vector SVG</text>
+      <text x="313" y="300" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.6" fill="#555C65">Exact pt geometry</text>
+      <text x="313" y="313" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.1" fill="#7a8288">167× vs Matplotlib</text>
+    </g>
+
+    <!-- 3. plotato-export-pdf -->
+    <g filter="url(#card-shadow)">
+      <rect x="432" y="232" width="120" height="90" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
+      <rect x="432" y="232" width="4.5" height="90" rx="2.2" fill="#c85a32"/>
+      <text x="441" y="250" font-family="'DejaVu Sans Mono', monospace" font-size="8.6" font-weight="700" fill="#22252A">plotato-export-pdf</text>
+      <text x="441" y="269" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="700" fill="#c85a32">krilla Vector PDF</text>
+      <text x="441" y="285" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.6" fill="#555C65">4.05 ms 2×2 PDF</text>
+      <text x="441" y="300" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.6" fill="#555C65">fontdb + embedded</text>
+      <text x="441" y="313" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.1" fill="#7a8288">Press-ready output</text>
+    </g>
+
+    <!-- 4. plotato-export-typst -->
+    <g filter="url(#card-shadow)">
+      <rect x="560" y="232" width="132" height="90" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
+      <rect x="560" y="232" width="4.5" height="90" rx="2.2" fill="#c85a32"/>
+      <text x="569" y="250" font-family="'DejaVu Sans Mono', monospace" font-size="8.5" font-weight="700" fill="#22252A">plotato-export-typst</text>
+      <text x="569" y="269" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" font-weight="700" fill="#7e5a82">LaTeX-to-Typst Math</text>
+      <text x="569" y="285" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.4" fill="#555C65">Stacked \frac, \int, \sum</text>
+      <text x="569" y="300" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.4" fill="#555C65">Document-matched fonts</text>
+      <text x="569" y="313" font-family="'DejaVu Sans Mono', monospace" font-size="7.7" fill="#7a8288">.typ / .pdf / .svg / .png</text>
+    </g>
+
+    <!-- 5. plotato-wasm -->
+    <g filter="url(#card-shadow)">
+      <rect x="700" y="232" width="112" height="90" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
+      <rect x="700" y="232" width="4.5" height="90" rx="2.2" fill="#c85a32"/>
+      <text x="709" y="250" font-family="'DejaVu Sans Mono', monospace" font-size="9.2" font-weight="700" fill="#22252A">plotato-wasm</text>
+      <text x="709" y="269" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" font-weight="700" fill="#7e5a82">WASM32 + Zero-JS</text>
+      <text x="709" y="285" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.4" fill="#555C65">Single-file HTML5</text>
+      <text x="709" y="300" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.4" fill="#555C65">Tooltips, Pan/Zoom</text>
+      <text x="709" y="313" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.1" fill="#7a8288">Live 3D/Globe Orbit</text>
+    </g>
+
+    <!-- 6. Future: plotato-window (Zed gpui) -->
+    <g>
+      <rect x="820" y="232" width="116" height="90" rx="5" fill="#F8FAFC" stroke="#c85a32" stroke-width="1.1" stroke-dasharray="5,3"/>
+      <text x="829" y="250" font-family="'DejaVu Sans Mono', monospace" font-size="8.9" font-weight="700" fill="#c85a32">plotato-window</text>
+      <rect x="829" y="256" width="38" height="14" rx="3" fill="#FDF2EE"/>
+      <text x="848" y="266" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8" font-weight="700" fill="#c85a32">v0.3+</text>
+      <text x="829" y="284" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" font-weight="700" fill="#22252A">Zed gpui 120 FPS</text>
+      <text x="829" y="299" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.3" fill="#555C65">Metal / Vulkan / DX12</text>
+      <text x="829" y="313" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8" fill="#7a8288">Toolbars &amp; inspectors</text>
+    </g>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- L2: DETERMINISTIC LAYOUT (y = 366..444)                               -->
+  <!-- ===================================================================== -->
+  <g id="layer-l2" filter="url(#card-shadow)">
+    <rect x="132" y="366" width="812" height="78" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
+    <rect x="132" y="366" width="5" height="78" rx="2.5" fill="#2a7b76"/>
+
+    <text x="148" y="387" font-family="'DejaVu Sans Mono', monospace" font-size="13" font-weight="700" fill="#22252A">plotato-layout</text>
+    <rect x="282" y="374" width="174" height="17" rx="3" fill="#EEF7F6" stroke="#2a7b76" stroke-width="0.6"/>
+    <text x="369" y="385.5" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" font-weight="700" fill="#2a7b76">Pure Rust · 0 GPU / 0 Python / 0 JS</text>
+    <text x="930" y="385.5" text-anchor="end" font-family="'DejaVu Sans Mono', monospace" font-size="9" fill="#2a7b76">solve_layout(&amp;FigureSpec) → LayoutResult</text>
+
+    <text x="148" y="408" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10.2" fill="#22252A">
+      Single-pass deterministic <tspan font-family="'DejaVu Sans Mono', monospace" font-size="9.5" fill="#2a7b76">pt</tspan> solver (1 in = 72 pt, top-left origin, zero renderer callbacks, zero overlap)
+    </text>
+    <text x="148" y="427" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10" fill="#555C65">
+      Shared ticks &amp; auto-hiding · Spanning labels &amp; outer guides · <tspan font-family="'DejaVu Sans Mono', monospace" font-size="9.3">twinx</tspan>/<tspan font-family="'DejaVu Sans Mono', monospace" font-size="9.3">twiny</tspan> · <tspan font-family="'DejaVu Sans Mono', monospace" font-size="9.3">panel()</tspan> · Polar / Geo / 3D Globe bounds
+    </text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- L1: CORE + GEO (y = 476..556)                                         -->
+  <!-- ===================================================================== -->
+  <g id="layer-l1">
+    <!-- plotato-core -->
+    <g filter="url(#card-shadow)">
+      <rect x="132" y="476" width="528" height="80" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
+      <rect x="132" y="476" width="5" height="80" rx="2.5" fill="#d4a03c"/>
+
+      <text x="148" y="497" font-family="'DejaVu Sans Mono', monospace" font-size="13" font-weight="700" fill="#22252A">plotato-core</text>
+      <rect x="266" y="484" width="136" height="17" rx="3" fill="#FCF6E6" stroke="#d4a03c" stroke-width="0.7"/>
+      <text x="334" y="495.5" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" font-weight="700" fill="#8A6112">Scene Graph &amp; Engine</text>
+      <text x="646" y="495.5" text-anchor="end" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9" fill="#7a8288">100% Pure Rust</text>
+
+      <text x="148" y="518" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10.1" fill="#22252A">
+        <tspan font-family="'DejaVu Sans Mono', monospace" font-size="9.5" font-weight="700">FigureSpec</tspan> JSON · <tspan font-weight="700">20 Series</tspan> (Line, Scatter, Bar, Box, Violin, Contour, HexBin, Stream, 3D)
+      </text>
+      <text x="148" y="537" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.9" fill="#555C65">
+        <tspan font-family="'DejaVu Sans Mono', monospace" font-size="9.3">ColorNorm</tspan> (Log, TwoSlope, Boundary) · Scales &amp; Ticks · Stats (KDE, Contours) · <tspan font-family="'DejaVu Sans Mono', monospace" font-size="9.3">Camera3D</tspan>
+      </text>
+    </g>
+
+    <!-- plotato-geo -->
+    <g filter="url(#card-shadow)">
+      <rect x="678" y="476" width="266" height="80" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
+      <rect x="678" y="476" width="5" height="80" rx="2.5" fill="#7e5a82"/>
+
+      <text x="694" y="497" font-family="'DejaVu Sans Mono', monospace" font-size="12.5" font-weight="700" fill="#22252A">plotato-geo</text>
+      <rect x="802" y="484" width="66" height="17" rx="3" fill="#F6F1F7" stroke="#7e5a82" stroke-width="0.6"/>
+      <text x="835" y="495.5" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.6" font-weight="700" fill="#7e5a82">L0.5 Maps</text>
+
+      <text x="694" y="518" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10" fill="#22252A">
+        6 Map Projections (PlateCarrée,
+      </text>
+      <text x="694" y="532" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.6" fill="#555C65">
+        Mercator, Robinson, Mollweide, Ortho, EqualEarth)
+      </text>
+      <text x="694" y="546" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.2" fill="#7e5a82" font-weight="700">
+        Bundled Coastlines · Graticules · 3D Globe
+      </text>
+    </g>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- L0: STYLE (y = 584..656)                                              -->
+  <!-- ===================================================================== -->
+  <g id="layer-l0" filter="url(#card-shadow)">
+    <rect x="132" y="584" width="812" height="72" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
+    <rect x="132" y="584" width="5" height="72" rx="2.5" fill="#7a8288"/>
+
+    <text x="148" y="604" font-family="'DejaVu Sans Mono', monospace" font-size="13" font-weight="700" fill="#22252A">plotato-style</text>
+    <rect x="274" y="591" width="144" height="17" rx="3" fill="#F2F4F6" stroke="#7a8288" stroke-width="0.6"/>
+    <text x="346" y="602.5" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" font-weight="700" fill="#4A5259">Leaf Crate · 0 Internal Deps</text>
+    <text x="930" y="602.5" text-anchor="end" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9" fill="#7a8288">Shared visual contract across all backends</text>
+
+    <text x="148" y="624" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10.1" fill="#22252A">
+      UltraPlot 2.7 Theme (<tspan font-family="'DejaVu Sans Mono', monospace" font-size="9.3">ultraplot</tspan>, <tspan font-family="'DejaVu Sans Mono', monospace" font-size="9.3">dark</tspan>, <tspan font-family="'DejaVu Sans Mono', monospace" font-size="9.3">publication</tspan>) · <tspan font-weight="700">17 Perceptual Colormaps</tspan> (Fire, BuRd, Viridis…) · <tspan font-weight="700">9 Cycles</tspan>
+    </text>
+    <text x="148" y="642" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.9" fill="#555C65">
+      <tspan font-family="'DejaVu Sans Mono', monospace" font-size="9.3">$...$</tspan> Scientific Mathtext Unicode Formatter · Deterministic Text Metrics · <tspan font-family="'DejaVu Sans Mono', monospace" font-size="9.3">pt / in / em / px</tspan> Unit Helpers
+    </text>
+  </g>
+
+  <!-- ===================================================================== -->
+  <!-- RIGHT RAIL: RUNTIME DATA-FLOW PIPELINE (x = 964..1096)                -->
+  <!-- ===================================================================== -->
+  <g id="pipeline-rail">
+    <rect x="962" y="86" width="134" height="570" rx="6" fill="#F9FAFB" stroke="#E2E6EC" stroke-width="1"/>
+    <text x="1029" y="106" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10" font-weight="700" fill="#22252A" letter-spacing="0.4">
+      RUNTIME FLOW
+    </text>
+    <line x1="976" y1="114" x2="1082" y2="114" stroke="#E2E6EC" stroke-width="1"/>
+
+    <!-- Stage 1: FigureSpec -->
+    <g transform="translate(972, 130)">
+      <rect x="0" y="0" width="114" height="72" rx="5" fill="#FFFFFF" stroke="#2b5b84" stroke-width="1.2"/>
+      <rect x="0" y="0" width="114" height="19" rx="4" fill="#2b5b84"/>
+      <text x="57" y="13" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="700" fill="#FFFFFF">1. BUILD SPEC</text>
+      <text x="57" y="34" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="10.2" font-weight="700" fill="#22252A">FigureSpec</text>
+      <text x="57" y="49" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.6" fill="#555C65">Typed JSON Scene</text>
+      <text x="57" y="61" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.6" fill="#555C65">Zero Python Artists</text>
+    </g>
+
+    <!-- Connector line to L4 -->
+    <line x1="944" y1="128" x2="972" y2="164" stroke="#2b5b84" stroke-width="1" stroke-dasharray="3,2.5"/>
+
+    <!-- Arrow 1 -> 2 -->
+    <line x1="1029" y1="202" x2="1029" y2="352" stroke="#22252A" stroke-width="1.5" marker-end="url(#arrow-dark)"/>
+    <rect x="979" y="266" width="100" height="18" rx="9" fill="#FFFFFF" stroke="#2a7b76" stroke-width="0.9"/>
+    <text x="1029" y="278" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="8.5" font-weight="700" fill="#2a7b76">solve_layout()</text>
+
+    <!-- Stage 2: LayoutResult -->
+    <g transform="translate(972, 354)">
+      <rect x="0" y="0" width="114" height="78" rx="5" fill="#FFFFFF" stroke="#2a7b76" stroke-width="1.2"/>
+      <rect x="0" y="0" width="114" height="19" rx="4" fill="#2a7b76"/>
+      <text x="57" y="13" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="700" fill="#FFFFFF">2. SOLVE GEOMETRY</text>
+      <text x="57" y="34" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="10.2" font-weight="700" fill="#22252A">LayoutResult</text>
+      <text x="57" y="49" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.6" fill="#555C65">Exact pt Plot Boxes</text>
+      <text x="57" y="61" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.6" fill="#555C65">Ticks &amp; Span Guides</text>
+      <text x="57" y="72" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.2" fill="#2a7b76">Single-Pass · Pure</text>
+    </g>
+
+    <!-- Connector line to L2 -->
+    <line x1="944" y1="405" x2="972" y2="393" stroke="#2a7b76" stroke-width="1" stroke-dasharray="3,2.5"/>
+
+    <!-- Arrow 2 -> 3 -->
+    <line x1="1029" y1="432" x2="1029" y2="516" stroke="#22252A" stroke-width="1.5" marker-end="url(#arrow-dark)"/>
+    <rect x="974" y="465" width="110" height="18" rx="9" fill="#FFFFFF" stroke="#c85a32" stroke-width="0.9"/>
+    <text x="1029" y="477" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="8.4" font-weight="700" fill="#c85a32">Backend::render()</text>
+
+    <!-- Stage 3: RenderOutput -->
+    <g transform="translate(972, 518)">
+      <rect x="0" y="0" width="114" height="96" rx="5" fill="#FFFFFF" stroke="#c85a32" stroke-width="1.2"/>
+      <rect x="0" y="0" width="114" height="19" rx="4" fill="#c85a32"/>
+      <text x="57" y="13" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="700" fill="#FFFFFF">3. EMIT OUTPUT</text>
+      <text x="57" y="34" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="10.2" font-weight="700" fill="#22252A">RenderOutput</text>
+      <text x="57" y="50" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.6" fill="#555C65">RGBA Frame / PNG</text>
+      <text x="57" y="63" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.6" fill="#555C65">SVG / PDF / Typst</text>
+      <text x="57" y="76" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.6" fill="#555C65">Zero-JS HTML5</text>
+      <text x="57" y="89" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.2" fill="#c85a32">WASM32 Ready</text>
+    </g>
+
+    <!-- Connector line from L3 to Stage 3 -->
+    <path d="M 944 268 L 955 268 L 955 566 L 972 566" fill="none" stroke="#c85a32" stroke-width="1" stroke-dasharray="3,2.5"/>
+
+    <!-- Canonical coordinate note at bottom of rail -->
+    <text x="1029" y="632" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.3" font-weight="700" fill="#555C65">Canonical Coordinates</text>
+    <text x="1029" y="644" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="8" fill="#7a8288">1 in = 72 pt · +y down</text>
+  </g>
+</svg>

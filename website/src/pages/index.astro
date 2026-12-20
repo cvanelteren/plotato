@@ -1,0 +1,1783 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import HeroIconStage from "../components/HeroIconStage.astro";
+import { Code } from "astro:components";
+import { TOP_NAV } from "../lib/navigation";
+import { withBase } from "../lib/url";
+import plotTypes from "../data/plot_types.json";
+
+const year = new Date().getFullYear();
+
+const iconLookup = new Map<string, string>();
+for (const group of plotTypes.groups) {
+  for (const item of group.items) {
+    iconLookup.set(item.name, item.icon);
+  }
+}
+
+function getCapIcon(name: string) {
+  return iconLookup.get(name) || "/generated/plot_types/plot.svg";
+}
+
+const capabilities = [
+  {
+    tag: "Pure-Rust Core",
+    title: "Deterministic pt layout",
+    desc: "Single-pass typographic point solver computes physical panel sizing (refwidth), shared ticks, outer guides, and a–b–c labels with zero renderer callbacks.",
+    href: "/architecture",
+    icon: getCapIcon("bar"),
+  },
+  {
+    tag: "Swappable Backends",
+    title: "Five native targets",
+    desc: "Render the same FigureSpec through wgpu GPU (fast & 4× MSAA), vector SVG, krilla PDF, Typst LaTeX math, or zero-JS interactive HTML/WASM.",
+    href: "/benchmarks",
+    icon: getCapIcon("contourf"),
+  },
+  {
+    tag: "Drop-In Ergonomics",
+    title: "UltraPlot Python API",
+    desc: "Swap import ultraplot as uplt for import plotato as uplt — keeping subplots(), ax.format(), outer colorbars, and zero-copy NumPy arrays.",
+    href: "/getting-started",
+    icon: getCapIcon("plot"),
+  },
+  {
+    tag: "Scientific Catalog",
+    title: "32+ built-in plot types",
+    desc: "Native rainclouds, ridgelines, beeswarms, violins, curved quivers, chord diagrams, Sankey flows, treemaps, and phylogenies.",
+    href: "/plot-types",
+    icon: getCapIcon("raincloud"),
+  },
+  {
+    tag: "Zero Cartopy/GEOS",
+    title: "Pure-Rust map projections",
+    desc: "Bundled Natural Earth coastlines and six projections (Robinson, Orthographic, Mollweide, EqualEarth, Mercator, PlateCarree) plus polar & Taylor.",
+    href: "/plot-types#maps",
+    icon: getCapIcon("proj_robin"),
+  },
+  {
+    tag: "Multi-Language",
+    title: "Python, Rust, Julia & GPUI",
+    desc: "Call the same 13-crate engine from Python (PyO3), native Rust (plotato crate), Julia (Plotato.jl C ABI), or Zed's 120 FPS GPUI 0.3 viewer.",
+    href: "/getting-started#native-rust",
+    icon: getCapIcon("curved_quiver"),
+  },
+];
+
+const heroBenchmarks = [
+  {
+    title: "Dense Scatter 50k (PDF)",
+    subtitle: "50,000 points · krilla PDF vs UltraPlot & Matplotlib",
+    speedup: "67.7×",
+    speedupLabel: "vs UltraPlot · 59.9× vs Matplotlib",
+    bars: [
+      { label: "Plotato (krilla PDF)", ms: 62.1, pct: 3.5, accent: "plotato" },
+      { label: "Matplotlib", ms: 3721, pct: 88.5, accent: "mpl" },
+      { label: "UltraPlot", ms: 4204, pct: 100, accent: "uplt" },
+    ],
+  },
+  {
+    title: "Multi-Subplot 2×2 (PNG)",
+    subtitle: "4 panels · 3 lines × 500 pts · legend & suptitle",
+    speedup: "56.0×",
+    speedupLabel: "vs UltraPlot · 36.1× vs Matplotlib",
+    bars: [
+      { label: "Plotato (wgpu PNG)", ms: 8.8, pct: 2.5, accent: "plotato" },
+      { label: "Matplotlib", ms: 317.8, pct: 64.5, accent: "mpl" },
+      { label: "UltraPlot", ms: 492.8, pct: 100, accent: "uplt" },
+    ],
+  },
+  {
+    title: "Global Geo Map (PNG)",
+    subtitle: "Robinson projection · coastlines · 60×120 field",
+    speedup: "49.7×",
+    speedupLabel: "vs Matplotlib · 30.5× vs UltraPlot",
+    bars: [
+      { label: "Plotato (pure Rust)", ms: 24.7, pct: 3.0, accent: "plotato" },
+      { label: "UltraPlot + Cartopy", ms: 751.0, pct: 61.3, accent: "uplt" },
+      { label: "Matplotlib + Cartopy", ms: 1225.0, pct: 100, accent: "mpl" },
+    ],
+  },
+];
+
+const comparisons = [
+  {
+    id: "layout",
+    label: "Subplots & sizing",
+    leftTitle: "Matplotlib",
+    leftLang: "python" as const,
+    leftLines: 12,
+    rightTitle: "Plotato (Python)",
+    rightLang: "python" as const,
+    rightLines: 8,
+    summary: "Physical reference panel sizing (refwidth), outer edge colorbar, and automatic A–B panel labels — solved in Rust in 8.8 ms.",
+    leftCode: `import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
+
+fig, axs = plt.subplots(1, 2, figsize=(7, 3), constrained_layout=True)
+axs[0].plot(x, signal, label="signal", color="#e87d4b")
+axs[0].set(xlabel="x", ylabel="value", title="Line")
+axs[0].xaxis.set_major_locator(mticker.MultipleLocator(2))
+axs[0].legend(loc="upper right")
+mesh = axs[1].imshow(image, origin="lower", aspect="auto")
+axs[1].set(xlabel="column", ylabel="row", title="Image")
+fig.colorbar(mesh, ax=axs[1], label="intensity")
+fig.suptitle("Two-panel figure")`,
+    rightCode: `import plotato as pt
+
+fig, axs = pt.subplots(ncols=2, share=False, refwidth=2.5)
+axs[0].plot(x, signal, label="signal")
+axs[0].legend(loc="ur")
+m = axs[1].imshow(image, origin="lower", cmap="Fire")
+axs[1].colorbar(m, loc="r", label="intensity")
+axs[0].format(xlabel="x", ylabel="value", xlocator=2, title="Line")
+axs[1].format(xlabel="column", ylabel="row", title="Image")
+fig.format(abc="A.", suptitle="Two-panel figure")`,
+  },
+  {
+    id: "format",
+    label: "Formatting & ticks",
+    leftTitle: "Matplotlib",
+    leftLang: "python" as const,
+    leftLines: 12,
+    rightTitle: "Plotato (Drop-in UltraPlot)",
+    rightLang: "python" as const,
+    rightLines: 7,
+    summary: "Drop-in UltraPlot migration (import plotato as uplt): batch-apply limits, major/minor tick locators, spines, and labels in one format() call.",
+    leftCode: `import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
+import matplotlib as mpl
+
+with mpl.rc_context({"axes.linewidth": 1, "axes.edgecolor": "gray"}):
+    fig, axs = plt.subplots(ncols=2, sharey=True)
+    axs[0].set_ylabel("amplitude", color="gray")
+    for ax in axs:
+        ax.set_xlim(0, 100)
+        ax.xaxis.set_major_locator(mticker.MultipleLocator(10))
+        ax.tick_params(width=1, color="gray", labelcolor="gray")
+        ax.set_xlabel("time (ms)", color="gray")`,
+    rightCode: `import plotato as uplt
+
+fig, axs = uplt.subplots(ncols=2)
+axs.format(
+    color="gray", linewidth=1,
+    xlim=(0, 100), xlocator=10, xminorlocator=2,
+    xlabel="time (ms)", ylabel="amplitude",
+)`,
+  },
+  {
+    id: "guides",
+    label: "Colorbars & legends",
+    leftTitle: "Matplotlib",
+    leftLang: "python" as const,
+    leftLines: 10,
+    rightTitle: "Plotato (Python)",
+    rightLang: "python" as const,
+    rightLines: 6,
+    summary: "Attach spanning outer colorbars along figure edges with discrete levels and zero manual fraction/pad tuning.",
+    leftCode: `import matplotlib.pyplot as plt
+
+fig, axs = plt.subplots(1, 2, figsize=(7, 3), constrained_layout=True)
+for ax, Z in zip(axs, [Z1, Z2]):
+    mesh = ax.contourf(Z, levels=11, cmap="RdBu_r")
+cbar = fig.colorbar(
+    mesh, ax=axs, orientation="horizontal",
+    fraction=0.06, pad=0.14, aspect=35,
+)
+cbar.set_label("Temperature anomaly (K)")`,
+    rightCode: `import plotato as pt
+
+fig, axs = pt.subplots(ncols=2, refwidth=2.4)
+for ax, Z in zip(axs, [Z1, Z2]):
+    m = ax.contourf(Z, levels=11, cmap="IceFire")
+fig.colorbar(m, loc="b", label="Temperature anomaly (K)")`,
+  },
+  {
+    id: "maps",
+    label: "Map projections",
+    leftTitle: "Matplotlib + Cartopy",
+    leftLang: "python" as const,
+    leftLines: 12,
+    rightTitle: "Plotato (Pure Rust)",
+    rightLang: "python" as const,
+    rightLines: 7,
+    summary: "Pure-Rust plotato-geo ships bundled Natural Earth coastlines and six projections — 49.7× faster PNG with zero GEOS/PROJ/Cartopy.",
+    leftCode: `import matplotlib.pyplot as plt
+import cartopy.crs as ccrs
+import cartopy.feature as cfeature
+
+fig = plt.figure(figsize=(6, 3.4))
+ax = fig.add_subplot(1, 1, 1, projection=ccrs.Robinson())
+ax.set_global()
+ax.coastlines()
+ax.add_feature(cfeature.LAND, facecolor="#e5e7eb")
+ax.add_feature(cfeature.OCEAN, facecolor="#eef6fb")
+gl = ax.gridlines(draw_labels=True, linestyle=":")`,
+    rightCode: `import plotato as pt
+
+fig, ax = pt.subplots(proj="robin", refwidth=4.8)
+ax.format(
+    coast=True, land=True, ocean=True,
+    lonlines=60, latlines=30, labels=True,
+)`,
+  },
+  {
+    id: "native",
+    label: "Native Rust & Julia",
+    leftTitle: "Rust (plotato crate)",
+    leftLang: "rust" as const,
+    leftLines: 14,
+    rightTitle: "Julia (Plotato.jl FFI)",
+    rightLang: "julia" as const,
+    rightLines: 10,
+    summary: "One engine, zero translation: native Rust builder and Julia C ABI bindings emit the exact same FigureSpec and backends.",
+    leftCode: `use plotato::prelude::*;
+
+let mut fig = subplots(1, 2);
+fig.suptitle("Native Rust Plotato");
+fig.axes(0)
+    .plot(&x, &y, Some("Signal"))
+    .title("Wave")
+    .xlabel("Time (s)")
+    .legend(LegendLocation::UpperLeft);
+fig.axes(1)
+    .heatmap(&field, 32, 32, "Fire")
+    .colorbar(Side::Right, "Fire", 0.0, 1.0, Some("Intensity"));
+fig.save("figure.pdf")?;`,
+    rightCode: `using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.0, 3.5), dpi=150.0)
+x = range(0, 2π, length=100)
+plot!(ax, x, sin.(x); label="sin(x)", color="#e87d4b", linewidth=1.8)
+scatter!(ax, x[1:10:end], cos.(x[1:10:end]); label="cos(x)")
+format!(ax; title="Trigonometric Signals", xlabel="x (rad)")
+legend!(ax; loc="upper right")
+savefig(fig, "signals.svg")`,
+  },
+];
+
+const references = [
+  {
+    meta: "Quickstart — Python · GPUI 0.3 · Jupyter · Rust · Julia",
+    title: "Getting started",
+    desc: "Drop-in UltraPlot Python guide, 120 FPS GPUI desktop viewer, %plotato notebook magic, native Rust crate, and Julia C ABI.",
+    href: "/getting-started",
+  },
+  {
+    meta: `Visual catalog — ${plotTypes.total} live Plotato SVGs`,
+    title: "Plot-type catalog",
+    desc: "Every plotting method and map projection rendered natively by Plotato, filterable by category with one-click copyable snippets.",
+    href: "/plot-types",
+  },
+  {
+    meta: "Runs on a potato — 5 workloads × 5 backends",
+    title: "Performance benchmarks",
+    desc: "Full wgpu, vector SVG, krilla PDF, Typst, and interactive HTML timings compared head-to-head against UltraPlot and Matplotlib.",
+    href: "/benchmarks",
+  },
+  {
+    meta: "5-layer strict acyclic DAG — 13 plotato-* Rust crates",
+    title: "Architecture & crate map",
+    desc: "Explore the complete dependency graph from plotato-style through plotato-layout to swappable GPU, vector, and desktop backends.",
+    href: "/architecture",
+  },
+];
+---
+
+<BaseLayout title="plotato" hideHeader={true} hideFooter={true}>
+  <!-- Full-viewport Deep Obsidian-Ember Hero Stage (LEFT-CENTERED MIRROR of UltraPlot) -->
+  <header class="plt-hero">
+    <nav class="plt-topnav" aria-label="Primary navigation">
+      <a href={withBase("/")} class="plt-topnav-brand">
+        <img
+          src={withBase("/images/plotato_logo.svg")}
+          alt=""
+          width="24"
+          height="24"
+          class="plt-topnav-logo"
+        />
+        <span>plotato</span>
+      </a>
+
+      <div class="plt-topnav-links">
+        {
+          TOP_NAV.map((item) => (
+            <a href={withBase(item.href)}>{item.label}</a>
+          ))
+        }
+      </div>
+
+      <div class="plt-topnav-actions">
+        <a
+          href="https://pypi.org/project/plotato/"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="plt-topnav-pill"
+          title="plotato on PyPI"
+        >
+          PyPI
+        </a>
+        <a
+          href="https://crates.io/crates/plotato"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="plt-topnav-pill"
+          title="plotato on crates.io"
+        >
+          crates.io
+        </a>
+        <span class="plt-topnav-badge">v0.3.0 · Rust</span>
+      </div>
+    </nav>
+
+    <!-- RIGHT-ANCHORED Hero Copy (framed cleanly against dark obsidian-ember stage) -->
+    <div class="plt-hero-copy">
+      <div class="plt-hero-lockup">
+        <img
+          src={withBase("/images/plotato_logo.svg")}
+          alt="plotato mascot — a potato with a Gaussian distribution curve smile"
+          width="60"
+          height="60"
+          class="plt-hero-mascot"
+        />
+        <h1>plotato</h1>
+      </div>
+      <p class="plt-hero-slogan">Serious plots. Silly name.</p>
+      <p class="plt-hero-tagline">
+        Runs on a potato — a pure-Rust, GPU-accelerated scientific plotting engine with drop-in UltraPlot ergonomics.
+      </p>
+
+      <div class="plt-hero-who" data-install-box>
+        <div class="plt-hero-install-row">
+          <code class="plt-hero-install-code" data-install-code>pip install plotato</code>
+          <span class="plt-hero-install-controls">
+            <button
+              type="button"
+              class="plt-hero-install-mode is-active"
+              data-install-cmd="pip install plotato"
+            >
+              pip
+            </button>
+            <button
+              type="button"
+              class="plt-hero-install-mode"
+              data-install-cmd="cargo add plotato"
+            >
+              cargo
+            </button>
+            <button
+              type="button"
+              class="plt-hero-install-mode"
+              data-install-cmd='Pkg.add("Plotato")'
+            >
+              julia
+            </button>
+            <button type="button" class="plt-hero-install-copy" data-install-copy>Copy</button>
+          </span>
+        </div>
+        <span class="plt-hero-meta">
+          13 pure-Rust crates · wgpu · SVG · krilla PDF · Typst · WASM · GPUI 0.3
+        </span>
+      </div>
+
+      <div class="plt-hero-actions">
+        <a href={withBase("/getting-started")} class="plt-stage-btn plt-stage-btn-primary">
+          Get started
+        </a>
+        <a href={withBase("/architecture")} class="plt-stage-btn">
+          Architecture
+        </a>
+        <a href={withBase("/benchmarks")} class="plt-stage-btn">
+          Benchmarks
+        </a>
+        <a href={withBase("/plot-types")} class="plt-stage-btn">
+          Plot catalog
+        </a>
+      </div>
+    </div>
+
+    <!-- LEFT-ANCHORED 4-Lane Animated SVG Plot Stage -->
+    <HeroIconStage />
+  </header>
+
+  <main class="plt-landing-main">
+    <!-- 1. Overview (LEFT-CENTERED content, 230px RIGHT rail h2) -->
+    <section class="plt-sec" id="overview">
+      <div class="plt-wrap plt-split">
+        <h2>Overview</h2>
+        <div class="plt-lead-prose">
+          <p class="plt-lead-serif">
+            Serious plots. Silly name. Plotato brings UltraPlot's publication-grade layout
+            ergonomics to a pure-Rust, zero-copy rendering engine — running 10–68× faster across
+            five native backends.
+          </p>
+          <p>
+            Instead of funneling scientific figures through Python artist loops and single-threaded
+            Agg rasterization, Plotato compiles every call into a typed <code>FigureSpec</code> scene
+            graph, solves margins, outer colorbars, and shared ticks in a single deterministic
+            typographic pass, and dispatches directly to <code>wgpu</code>, pure vector <code>SVG</code>,
+            <code>krilla</code> PDF, <code>Typst</code> LaTeX math, or zero-JS interactive <code>HTML/WASM</code>.
+          </p>
+          <p>
+            Existing Python scripts switch with a single import (<code>import plotato as uplt</code>
+            or <code>import plotato as pt</code>), while Rust and Julia pipelines call the exact same
+            <a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer"><code>plotato</code></a>
+            crate and C ABI without a Python runtime.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Capabilities (6 cards) -->
+    <section class="plt-sec" id="capabilities">
+      <div class="plt-wrap plt-split">
+        <h2>Capabilities</h2>
+        <div class="plt-cap-intro">
+          <p>
+            Six engineered layers spanning deterministic layout, multi-backend rendering,
+            drop-in Python compatibility, statistical plotting, pure-Rust cartography, and native FFI.
+          </p>
+          <a href={withBase("/getting-started")} class="plt-inline-link">Read getting started →</a>
+        </div>
+
+        <div class="plt-cap-grid">
+          {
+            capabilities.map((cap) => (
+              <a href={withBase(cap.href)} class="plt-cap-card">
+                <div class="plt-cap-icon-well" aria-hidden="true">
+                  <img src={withBase(cap.icon)} alt="" loading="lazy" />
+                </div>
+                <span class="plt-cap-tag">{cap.tag}</span>
+                <h3>{cap.title}</h3>
+                <p>{cap.desc}</p>
+              </a>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Performance Benchmarks -->
+    <section class="plt-sec" id="benchmarks">
+      <div class="plt-wrap plt-split">
+        <h2>Benchmarks</h2>
+        <div class="plt-cap-intro">
+          <p>
+            <strong>Runs on a potato — every backend under 100 ms.</strong> Measured end-to-end
+            figure creation and export on identical workloads at 150 DPI across wgpu, SVG, krilla PDF,
+            Typst, and interactive HTML.
+          </p>
+          <a href={withBase("/benchmarks")} class="plt-inline-link">Full 5-backend benchmark suite →</a>
+        </div>
+
+        <div class="plt-bench-block">
+          <!-- Headline KPI Strip -->
+          <div class="plt-kpi-strip">
+            <div class="plt-kpi-card">
+              <span class="plt-kpi-val">67.7×</span>
+              <span class="plt-kpi-label">Faster 50k Scatter PDF</span>
+              <span class="plt-kpi-sub">62.1 ms vs 4,204 ms UltraPlot · 3,721 ms Matplotlib</span>
+            </div>
+            <div class="plt-kpi-card">
+              <span class="plt-kpi-val">14.06 ms</span>
+              <span class="plt-kpi-label">199/199 UltraPlot visual tests</span>
+              <span class="plt-kpi-sub">Median render time across the official test suite</span>
+            </div>
+            <div class="plt-kpi-card">
+              <span class="plt-kpi-val">&lt;100 ms</span>
+              <span class="plt-kpi-label">Runs on a potato</span>
+              <span class="plt-kpi-sub">Every backend: wgpu · SVG · krilla PDF · Typst · HTML/WASM</span>
+            </div>
+          </div>
+
+          <!-- Comparison Bars -->
+          <div class="plt-bench-cards">
+            {
+              heroBenchmarks.map((bench) => (
+                <div class="plt-bench-card">
+                  <div class="plt-bench-head">
+                    <div>
+                      <h3>{bench.title}</h3>
+                      <p class="plt-bench-sub">{bench.subtitle}</p>
+                    </div>
+                    <div class="plt-bench-badge">
+                      <strong>{bench.speedup}</strong>
+                      <span>{bench.speedupLabel}</span>
+                    </div>
+                  </div>
+                  <div class="plt-bench-bars">
+                    {bench.bars.map((bar) => (
+                      <div class="plt-bar-row">
+                        <div class="plt-bar-meta">
+                          <span class:list={["plt-bar-name", `is-${bar.accent}`]}>{bar.label}</span>
+                          <span class="plt-bar-ms font-mono">
+                            {bar.ms >= 1000
+                              ? `${bar.ms.toLocaleString("en-US", { maximumFractionDigits: 0 })} ms`
+                              : `${bar.ms.toFixed(1)} ms`}
+                          </span>
+                        </div>
+                        <div class="plt-bar-track">
+                          <div
+                            class:list={["plt-bar-fill", `is-${bar.accent}`]}
+                            style={`width: ${bar.pct}%;`}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Compare Workbench -->
+    <section class="plt-sec" id="compare">
+      <div class="plt-wrap plt-split">
+        <h2>Compare</h2>
+        <div class="plt-cap-intro">
+          <p>
+            Side-by-side figures in stock Matplotlib and Plotato — plus native Rust and Julia
+            frontends targeting the same scene graph.
+          </p>
+          <a href={withBase("/getting-started")} class="plt-inline-link">Explore all frontends →</a>
+        </div>
+
+        <div class="plt-compare-shell">
+          <div class="plt-compare-tabs" role="tablist" aria-label="Code comparison examples" data-workbench-tabs>
+            {
+              comparisons.map((c, idx) => (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={idx === 0 ? "true" : "false"}
+                  class:list={["plt-compare-tab", { "is-active": idx === 0 }]}
+                  data-wb-tab={c.id}
+                >
+                  {c.label}
+                </button>
+              ))
+            }
+          </div>
+
+          <div class="plt-compare-stage" data-workbench-panels>
+            {
+              comparisons.map((c, idx) => (
+                <div class="plt-wb-panel" data-wb-panel={c.id} hidden={idx !== 0}>
+                  <div class="plt-wb-frame">
+                    <div class="plt-wb-pane is-left">
+                      <div class="plt-wb-bar">
+                        <span class="plt-wb-lang">{c.leftTitle}</span>
+                        <span class="plt-wb-lines">{c.leftLines} lines</span>
+                      </div>
+                      <Code code={c.leftCode} lang={c.leftLang} theme="github-dark-dimmed" />
+                    </div>
+                    <div class="plt-wb-pane is-right">
+                      <div class="plt-wb-bar">
+                        <span class="plt-wb-lang">{c.rightTitle}</span>
+                        <span class="plt-wb-lines">{c.rightLines} lines</span>
+                      </div>
+                      <Code code={c.rightCode} lang={c.rightLang} theme="github-dark-dimmed" />
+                    </div>
+                  </div>
+                  <div class="plt-wb-foot">
+                    <span>{c.summary}</span>
+                  </div>
+                </div>
+              ))
+            }
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. Architecture Map -->
+    <section class="plt-sec" id="architecture">
+      <div class="plt-wrap plt-split">
+        <h2>Architecture</h2>
+        <div class="plt-cap-intro">
+          <p>
+            A strict 5-layer acyclic dependency DAG spanning 13 <code>plotato-*</code> crates — zero
+            circular imports, deterministic layout in points, and cleanly swappable backends.
+          </p>
+          <a href={withBase("/architecture")} class="plt-inline-link">Inspect all 13 crates →</a>
+        </div>
+
+        <div class="plt-arch-frame">
+          <div class="plt-arch-layers">
+            <span class="plt-layer-pill is-l4">L4 · Python · Rust · Julia FFI</span>
+            <span class="plt-layer-pill is-l3">L3 · wgpu · SVG · PDF · Typst · WASM · GPUI</span>
+            <span class="plt-layer-pill is-l2">L2 · Deterministic pt Layout</span>
+            <span class="plt-layer-pill is-l1">L1 · Core + Geo</span>
+            <span class="plt-layer-pill is-l0">L0 · Style &amp; Metrics</span>
+          </div>
+          <a href={withBase("/architecture")} class="plt-arch-plate" aria-label="Open full Architecture & Crate Map">
+            <img
+              src={withBase("/generated/architecture_map.svg")}
+              alt="Plotato 5-layer architecture and 13-crate dependency DAG"
+              width="1120"
+              height="680"
+              loading="lazy"
+            />
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. References -->
+    <section class="plt-sec" id="references">
+      <div class="plt-wrap plt-split">
+        <h2>References</h2>
+        <ol class="plt-ref-list">
+          {
+            references.map((item) => (
+              <li class="plt-ref-item">
+                <a href={withBase(item.href)} class="plt-ref-link">
+                  <span class="plt-ref-meta">{item.meta}</span>
+                  <h3>{item.title}</h3>
+                  <p>{item.desc}</p>
+                </a>
+              </li>
+            ))
+          }
+        </ol>
+      </div>
+    </section>
+  </main>
+
+  <!-- Closing Obsidian-Ember Stage Band (left-glow mirror bookend) -->
+  <footer class="plt-closing">
+    <div class="plt-wrap plt-split plt-closing-main">
+      <h2>Get started</h2>
+      <div class="plt-closing-body">
+        <div class="plt-closing-mark">
+          <img
+            src={withBase("/images/plotato_logo.svg")}
+            alt=""
+            width="44"
+            height="44"
+          />
+          <span>Serious plots. Silly name.</span>
+        </div>
+        <p class="plt-closing-lead">
+          Render your first multi-panel figure in milliseconds, browse all {plotTypes.total} live
+          SVG plot types, or explore the 13-crate Rust architecture.
+        </p>
+        <div class="plt-closing-links">
+          <a href={withBase("/getting-started")}>Getting started</a>
+          <a href={withBase("/plot-types")}>Plot catalog</a>
+          <a href={withBase("/benchmarks")}>Benchmarks</a>
+          <a href={withBase("/architecture")}>Architecture</a>
+          <a href="https://pypi.org/project/plotato/" target="_blank" rel="noopener noreferrer">
+            PyPI
+          </a>
+          <a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer">
+            crates.io
+          </a>
+          <a href="https://ultraplot.readthedocs.io" target="_blank" rel="noopener noreferrer">
+            UltraPlot
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <div class="plt-wrap plt-closing-foot">
+      <span>plotato v0.3.0 — © {year} Plotato Contributors — Apache-2.0 License</span>
+      <div class="plt-closing-foot-links">
+        <a href={withBase("/architecture")}>13 Crates</a>
+        <a href={withBase("/benchmarks")}>5 Backends</a>
+        <a href="https://pypi.org/project/plotato/" target="_blank" rel="noopener noreferrer">
+          PyPI
+        </a>
+        <a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer">
+          crates.io
+        </a>
+      </div>
+    </div>
+  </footer>
+</BaseLayout>
+
+<script is:inline>
+  (() => {
+    const installBox = document.querySelector("[data-install-box]");
+    if (installBox) {
+      const modes = Array.from(installBox.querySelectorAll("[data-install-cmd]"));
+      const codeEl = installBox.querySelector("[data-install-code]");
+      const copyBtn = installBox.querySelector("[data-install-copy]");
+
+      modes.forEach((btn) => {
+        btn.addEventListener("click", () => {
+          modes.forEach((m) => m.classList.toggle("is-active", m === btn));
+          if (codeEl) codeEl.textContent = btn.dataset.installCmd || "";
+        });
+      });
+
+      copyBtn?.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(codeEl?.textContent || "");
+          copyBtn.textContent = "Copied";
+          setTimeout(() => {
+            copyBtn.textContent = "Copy";
+          }, 1400);
+        } catch {}
+      });
+    }
+
+    const tabsWrap = document.querySelector("[data-workbench-tabs]");
+    const panelsWrap = document.querySelector("[data-workbench-panels]");
+    if (tabsWrap && panelsWrap) {
+      const tabs = Array.from(tabsWrap.querySelectorAll("[data-wb-tab]"));
+      const panels = Array.from(panelsWrap.querySelectorAll("[data-wb-panel]"));
+
+      tabs.forEach((tab) => {
+        tab.addEventListener("click", () => {
+          const target = tab.dataset.wbTab;
+          tabs.forEach((t) => {
+            const active = t === tab;
+            t.classList.toggle("is-active", active);
+            t.setAttribute("aria-selected", active ? "true" : "false");
+          });
+          panels.forEach((p) => {
+            p.hidden = p.dataset.wbPanel !== target;
+          });
+        });
+      });
+    }
+  })();
+</script>
+
+<style>
+  /* ========================================================================
+     Full-viewport Deep Obsidian-Ember Hero Stage (LEFT-ANCHORED GLOW & STAGE)
+     ======================================================================== */
+  .plt-hero {
+    position: relative;
+    width: 100%;
+    height: 100svh;
+    min-height: 620px;
+    max-height: 980px;
+    overflow: hidden;
+    display: grid;
+    grid-template-rows: auto 1fr;
+    color: var(--stage-ink);
+    background: radial-gradient(
+      78vmax 78vmax at 26% 52%,
+      var(--stage-2) 0%,
+      var(--stage) 62%
+    );
+  }
+
+  /* Floating Top Navigation inside Hero Stage */
+  .plt-topnav {
+    position: relative;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    padding: 24px 5vw 0;
+  }
+
+  .plt-topnav-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--stage-ink);
+    font-family: var(--font-serif);
+    font-size: 1.28rem;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    flex-shrink: 0;
+  }
+
+  .plt-topnav-brand:hover {
+    color: #ffffff;
+  }
+
+  .plt-topnav-logo {
+    width: 24px;
+    height: 24px;
+    display: block;
+  }
+
+  .plt-topnav-links {
+    display: flex;
+    align-items: center;
+    gap: 26px;
+  }
+
+  .plt-topnav-links a {
+    font-size: 0.92rem;
+    color: var(--stage-mist);
+    white-space: nowrap;
+  }
+
+  .plt-topnav-links a:hover {
+    color: var(--stage-ink);
+  }
+
+  .plt-topnav-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .plt-topnav-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 11px;
+    border-radius: var(--radius-pill);
+    border: 1px solid rgba(246, 242, 239, 0.18);
+    background: rgba(19, 15, 16, 0.42);
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--stage-mist);
+    backdrop-filter: blur(6px);
+    transition: border-color 140ms ease, color 140ms ease;
+  }
+
+  .plt-topnav-pill:hover {
+    border-color: rgba(232, 125, 75, 0.65);
+    color: var(--stage-ink);
+  }
+
+  .plt-topnav-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 5px 12px;
+    border-radius: var(--radius-pill);
+    border: 1px solid rgba(246, 242, 239, 0.18);
+    background: rgba(19, 15, 16, 0.52);
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    color: var(--stage-mist);
+    backdrop-filter: blur(6px);
+  }
+
+  /* RIGHT-ANCHORED Hero Copy Column (mirrors UltraPlot's left hero copy) */
+  .plt-hero-copy {
+    position: relative;
+    z-index: 4;
+    align-self: center;
+    justify-self: end;
+    padding: 0 7vw 6vh 0;
+    max-width: min(600px, 46vw);
+    pointer-events: auto;
+  }
+
+  .plt-hero-lockup {
+    display: inline-flex;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .plt-hero-mascot {
+    width: clamp(48px, 5vw, 66px);
+    height: clamp(48px, 5vw, 66px);
+    display: block;
+    flex-shrink: 0;
+    filter: drop-shadow(0 8px 24px rgba(232, 125, 75, 0.22));
+  }
+
+  .plt-hero-copy h1 {
+    font-family: var(--font-serif);
+    font-weight: 300;
+    font-size: var(--text-4xl);
+    line-height: 0.92;
+    letter-spacing: -0.03em;
+    color: var(--stage-ink);
+    margin: 0;
+  }
+
+  .plt-hero-slogan {
+    margin: 22px 0 0;
+    font-family: var(--font-serif);
+    font-size: clamp(1.38rem, 2.1vw, 1.85rem);
+    line-height: 1.2;
+    letter-spacing: -0.015em;
+    font-weight: 400;
+    color: var(--stage-accent);
+  }
+
+  .plt-hero-tagline {
+    margin: 12px 0 0;
+    max-width: 34ch;
+    font-size: clamp(1.04rem, 1.3vw, 1.22rem);
+    line-height: 1.5;
+    font-weight: 400;
+    color: var(--stage-mist);
+  }
+
+  .plt-hero-who {
+    margin-top: 26px;
+    padding-left: 16px;
+    border-left: 2px solid var(--stage-accent);
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+
+  .plt-hero-install-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 14px;
+  }
+
+  .plt-hero-install-code {
+    font-family: var(--font-mono);
+    font-size: 0.86rem;
+    color: var(--stage-ink);
+  }
+
+  .plt-hero-install-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+  }
+
+  .plt-hero-install-mode,
+  .plt-hero-install-copy {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font-family: var(--font-sans);
+    font-size: 0.78rem;
+    cursor: pointer;
+    transition: color 140ms ease;
+  }
+
+  .plt-hero-install-mode {
+    color: var(--stage-dim);
+  }
+
+  .plt-hero-install-mode:hover {
+    color: var(--stage-mist);
+  }
+
+  .plt-hero-install-mode.is-active {
+    color: var(--stage-ink);
+    text-decoration: underline;
+    text-decoration-color: var(--stage-accent);
+    text-underline-offset: 4px;
+  }
+
+  .plt-hero-install-copy {
+    padding-left: 9px;
+    border-left: 1px solid rgba(246, 242, 239, 0.18);
+    color: var(--stage-accent);
+    font-weight: 500;
+  }
+
+  .plt-hero-install-copy:hover {
+    color: var(--stage-ink);
+  }
+
+  .plt-hero-meta {
+    font-size: 0.84rem;
+    color: var(--stage-dim);
+  }
+
+  .plt-hero-actions {
+    margin-top: 30px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .plt-stage-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 20px;
+    border-radius: var(--radius-pill);
+    border: 1px solid rgba(246, 242, 239, 0.28);
+    background: rgba(19, 15, 16, 0.48);
+    color: var(--stage-ink);
+    font-size: 0.92rem;
+    font-weight: 500;
+    line-height: 1;
+    backdrop-filter: blur(6px);
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  }
+
+  .plt-stage-btn:hover {
+    background: rgba(246, 242, 239, 0.12);
+    border-color: rgba(246, 242, 239, 0.58);
+    color: #ffffff;
+  }
+
+  .plt-stage-btn-primary {
+    background: var(--stage-ink);
+    border-color: var(--stage-ink);
+    color: var(--stage);
+  }
+
+  .plt-stage-btn-primary:hover {
+    background: var(--stage-accent);
+    border-color: var(--stage-accent);
+    color: var(--accent-ink);
+  }
+
+  /* ========================================================================
+     LEFT-CENTERED MIRRORED EDITORIAL BODY (minmax(0, 1fr) 230px)
+     Primary content anchors LEFT; serif <h2> labels anchor on the 230px RIGHT rail.
+     ======================================================================== */
+  .plt-landing-main {
+    background: var(--bg);
+    border-top: 1px solid var(--border);
+  }
+
+  .plt-wrap {
+    width: min(var(--wrap-max), calc(100% - 80px));
+    margin-inline: auto;
+  }
+
+  .plt-sec {
+    padding-block: 96px;
+  }
+
+  .plt-sec + .plt-sec {
+    border-top: 1px solid var(--border);
+  }
+
+  .plt-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 230px;
+    column-gap: 56px;
+    row-gap: 32px;
+    align-items: start;
+  }
+
+  .plt-split > h2 {
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0;
+    text-align: right;
+    font-family: var(--font-serif);
+    font-weight: 400;
+    font-size: clamp(2rem, 3vw, 2.5rem);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+
+  .plt-split > :not(h2) {
+    grid-column: 1;
+  }
+
+  /* Overview prose */
+  .plt-lead-prose {
+    max-width: 60ch;
+  }
+
+  .plt-lead-serif {
+    margin: 0 0 1.45rem;
+    font-family: var(--font-serif);
+    font-size: clamp(1.36rem, 2vw, 1.62rem);
+    line-height: 1.44;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+
+  .plt-lead-prose p:not(.plt-lead-serif) {
+    margin: 0 0 1.15rem;
+    font-size: 1.05rem;
+    line-height: 1.72;
+    color: var(--ink-secondary);
+  }
+
+  .plt-lead-prose p:last-child {
+    margin-bottom: 0;
+  }
+
+  .plt-lead-prose code {
+    font-family: var(--font-mono);
+    font-size: 0.84em;
+    padding: 0.1em 0.36em;
+    border-radius: 5px;
+    background: var(--bg-subtle);
+    color: var(--ink);
+  }
+
+  /* Section intro row */
+  .plt-cap-intro {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px 24px;
+    padding-top: 8px;
+  }
+
+  .plt-cap-intro p {
+    margin: 0;
+    max-width: 54ch;
+    font-size: 1.04rem;
+    color: var(--ink-muted);
+    line-height: 1.6;
+  }
+
+  .plt-cap-intro p strong {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .plt-cap-intro code {
+    font-family: var(--font-mono);
+    font-size: 0.84em;
+    padding: 0.1em 0.36em;
+    border-radius: 5px;
+    background: var(--bg-subtle);
+    color: var(--ink);
+  }
+
+  .plt-inline-link {
+    font-size: 0.94rem;
+    font-weight: 500;
+    color: var(--accent);
+    text-decoration: underline;
+    text-decoration-color: var(--accent-border);
+    text-underline-offset: 4px;
+    white-space: nowrap;
+  }
+
+  .plt-inline-link:hover {
+    color: var(--accent-hover);
+    text-decoration-color: var(--accent-hover);
+  }
+
+  /* Capabilities 6-card grid */
+  .plt-cap-grid {
+    grid-column: 1 / -1 !important;
+    margin-top: 12px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  .plt-cap-card {
+    display: flex;
+    flex-direction: column;
+    padding: 26px 28px 30px;
+    border-radius: var(--radius-lg);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    color: inherit;
+    transition: border-color 160ms ease, transform 160ms ease;
+  }
+
+  .plt-cap-card:hover {
+    border-color: var(--accent-border);
+    transform: translateY(-2px);
+  }
+
+  .plt-cap-icon-well {
+    width: 136px;
+    height: 102px;
+    padding: 4px;
+    border-radius: 16px;
+    background: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 16px;
+  }
+
+  .plt-cap-icon-well img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+
+  .plt-cap-tag {
+    font-size: 0.74rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+
+  .plt-cap-card h3 {
+    margin: 0 0 10px;
+    font-family: var(--font-serif);
+    font-weight: 400;
+    font-size: 1.46rem;
+    line-height: 1.18;
+    letter-spacing: -0.012em;
+    color: var(--ink);
+  }
+
+  .plt-cap-card p {
+    margin: 0;
+    font-size: 0.93rem;
+    line-height: 1.62;
+    color: var(--ink-muted);
+  }
+
+  /* Performance Benchmarks section */
+  .plt-bench-block {
+    grid-column: 1 / -1 !important;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    margin-top: 8px;
+  }
+
+  .plt-kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .plt-kpi-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 22px 24px;
+    border-radius: var(--radius-lg);
+    background: linear-gradient(155deg, var(--bg-elevated) 0%, #1c1415 100%);
+    border: 1px solid var(--border);
+  }
+
+  .plt-kpi-val {
+    font-family: var(--font-serif);
+    font-size: clamp(2rem, 3.2vw, 2.75rem);
+    line-height: 1;
+    color: var(--accent);
+    letter-spacing: -0.02em;
+  }
+
+  .plt-kpi-label {
+    font-size: 0.96rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .plt-kpi-sub {
+    font-size: 0.82rem;
+    color: var(--ink-muted);
+    line-height: 1.45;
+  }
+
+  .plt-bench-cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 18px;
+  }
+
+  .plt-bench-card {
+    padding: 22px 24px 24px;
+    border-radius: var(--radius-lg);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .plt-bench-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .plt-bench-head h3 {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-weight: 400;
+    font-size: 1.24rem;
+    line-height: 1.2;
+    color: var(--ink);
+  }
+
+  .plt-bench-sub {
+    margin: 4px 0 0;
+    font-size: 0.78rem;
+    color: var(--ink-subtle);
+    line-height: 1.4;
+  }
+
+  .plt-bench-badge {
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  .plt-bench-badge strong {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 1.05rem;
+    color: var(--sec-advanced);
+  }
+
+  .plt-bench-badge span {
+    display: block;
+    font-size: 0.68rem;
+    color: var(--ink-subtle);
+    max-width: 12ch;
+    line-height: 1.25;
+  }
+
+  .plt-bench-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+
+  .plt-bar-row {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .plt-bar-meta {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    font-size: 0.8rem;
+  }
+
+  .plt-bar-name {
+    color: var(--ink-muted);
+  }
+
+  .plt-bar-name.is-plotato {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .plt-bar-ms {
+    font-size: 0.78rem;
+    color: var(--ink-secondary);
+  }
+
+  .plt-bar-track {
+    width: 100%;
+    height: 8px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-subtle);
+    overflow: hidden;
+  }
+
+  .plt-bar-fill {
+    height: 100%;
+    border-radius: var(--radius-pill);
+    min-width: 6px;
+  }
+
+  .plt-bar-fill.is-plotato {
+    background: linear-gradient(90deg, var(--accent) 0%, var(--sec-guide) 100%);
+  }
+
+  .plt-bar-fill.is-uplt {
+    background: rgba(94, 194, 176, 0.55);
+  }
+
+  .plt-bar-fill.is-mpl {
+    background: rgba(138, 180, 248, 0.45);
+  }
+
+  /* Compare Workbench */
+  .plt-compare-shell {
+    grid-column: 1 / -1 !important;
+    margin-top: 12px;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    overflow: hidden;
+  }
+
+  .plt-compare-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 26px;
+    padding: 0 26px;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-subtle);
+  }
+
+  .plt-compare-tab {
+    position: relative;
+    padding: 15px 0 14px;
+    border: 0;
+    background: transparent;
+    color: var(--ink-muted);
+    font-size: 0.89rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: color 140ms ease;
+    white-space: nowrap;
+  }
+
+  .plt-compare-tab:hover,
+  .plt-compare-tab.is-active {
+    color: var(--ink);
+  }
+
+  .plt-compare-tab.is-active::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    background: var(--accent);
+  }
+
+  .plt-wb-panel[hidden] {
+    display: none;
+  }
+
+  .plt-wb-frame {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .plt-wb-pane {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .plt-wb-pane.is-left {
+    background: var(--bg);
+    border-right: 1px solid var(--border);
+  }
+
+  .plt-wb-pane.is-right {
+    background: var(--bg-elevated);
+  }
+
+  .plt-wb-bar {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 14px 24px 6px;
+  }
+
+  .plt-wb-lang {
+    font-family: var(--font-serif);
+    font-size: 1.05rem;
+    font-weight: 400;
+    color: var(--ink-muted);
+  }
+
+  .plt-wb-pane.is-right .plt-wb-lang {
+    color: var(--accent);
+  }
+
+  .plt-wb-lines {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--ink-subtle);
+  }
+
+  .plt-wb-pane :global(pre.astro-code) {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent !important;
+    font-size: 0.77rem;
+    line-height: 1.66;
+    padding: 8px 20px 22px;
+    flex: 1;
+  }
+
+  .plt-wb-foot {
+    padding: 13px 24px;
+    border-top: 1px solid var(--border);
+    background: var(--bg-subtle);
+    font-size: 0.86rem;
+    color: var(--ink-muted);
+    line-height: 1.5;
+  }
+
+  /* Architecture Map Preview */
+  .plt-arch-frame {
+    grid-column: 1 / -1 !important;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin-top: 8px;
+  }
+
+  .plt-arch-layers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .plt-layer-pill {
+    padding: 5px 12px;
+    border-radius: var(--radius-pill);
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-elevated);
+    color: var(--ink-secondary);
+  }
+
+  .plt-layer-pill.is-l4 { border-color: var(--sec-start-border); color: var(--sec-start); }
+  .plt-layer-pill.is-l3 { border-color: var(--sec-guide-border); color: var(--sec-guide); }
+  .plt-layer-pill.is-l2 { border-color: var(--sec-advanced-border); color: var(--sec-advanced); }
+  .plt-layer-pill.is-l1 { border-color: var(--sec-ref-border); color: var(--sec-ref); }
+
+  .plt-arch-plate {
+    display: block;
+    padding: 18px;
+    border-radius: var(--radius-lg);
+    background: var(--diagram-plate-bg);
+    border: 1px solid var(--border-strong);
+    transition: transform 160ms ease, border-color 160ms ease;
+  }
+
+  .plt-arch-plate:hover {
+    transform: translateY(-2px);
+    border-color: var(--accent);
+  }
+
+  .plt-arch-plate img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 10px;
+  }
+
+  /* References list */
+  .plt-ref-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .plt-ref-item {
+    padding-top: 34px;
+    margin-top: 34px;
+    border-top: 1px solid var(--border);
+  }
+
+  .plt-ref-item:first-child {
+    padding-top: 6px;
+    margin-top: 0;
+    border-top: 0;
+  }
+
+  .plt-ref-link {
+    display: flex;
+    flex-direction: column;
+    color: inherit;
+  }
+
+  .plt-ref-meta {
+    font-size: 0.76rem;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+    margin-bottom: 10px;
+  }
+
+  .plt-ref-link h3 {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-weight: 400;
+    font-size: clamp(1.38rem, 2.1vw, 1.65rem);
+    line-height: 1.24;
+    letter-spacing: -0.012em;
+    color: var(--ink);
+    transition: color 140ms ease;
+  }
+
+  .plt-ref-link:hover h3 {
+    color: var(--accent);
+  }
+
+  .plt-ref-link p {
+    margin: 10px 0 0;
+    max-width: 58ch;
+    font-size: 0.98rem;
+    line-height: 1.65;
+    color: var(--ink-muted);
+  }
+
+  /* Closing Obsidian-Ember Stage Band */
+  .plt-closing {
+    background: radial-gradient(
+      68vmax 68vmax at 18% 20%,
+      var(--stage-2) 0%,
+      var(--stage) 66%
+    );
+    border-top: 1px solid var(--border);
+    color: var(--stage-ink);
+    padding-top: 96px;
+  }
+
+  .plt-closing-main h2 {
+    color: var(--stage-ink);
+  }
+
+  .plt-closing-mark {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 16px;
+    font-family: var(--font-serif);
+    font-size: 1.08rem;
+    color: var(--stage-accent);
+  }
+
+  .plt-closing-mark img {
+    width: 44px;
+    height: 44px;
+    display: block;
+  }
+
+  .plt-closing-lead {
+    margin: 0;
+    max-width: 44ch;
+    font-family: var(--font-serif);
+    font-size: clamp(1.35rem, 2.2vw, 1.72rem);
+    line-height: 1.42;
+    font-weight: 300;
+    color: var(--stage-ink);
+  }
+
+  .plt-closing-links {
+    margin-top: 28px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 26px;
+  }
+
+  .plt-closing-links a {
+    font-size: 0.96rem;
+    color: var(--stage-mist);
+    text-decoration: underline;
+    text-decoration-color: rgba(232, 125, 75, 0.45);
+    text-underline-offset: 5px;
+  }
+
+  .plt-closing-links a:hover {
+    color: var(--stage-accent);
+    text-decoration-color: var(--stage-accent);
+  }
+
+  .plt-closing-foot {
+    margin-top: 76px;
+    padding: 24px 0 36px;
+    border-top: 1px solid var(--stage-line);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 24px;
+    font-size: 0.84rem;
+    color: var(--stage-dim);
+  }
+
+  .plt-closing-foot-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 20px;
+  }
+
+  .plt-closing-foot a {
+    color: var(--stage-dim);
+  }
+
+  .plt-closing-foot a:hover {
+    color: var(--stage-ink);
+  }
+
+  /* Responsive Breakpoints */
+  @media (max-width: 1024px) {
+    .plt-cap-grid,
+    .plt-kpi-strip,
+    .plt-bench-cards {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .plt-wb-frame {
+      grid-template-columns: 1fr;
+    }
+
+    .plt-wb-pane.is-left {
+      border-right: 0;
+      border-bottom: 1px solid var(--border);
+    }
+  }
+
+  @media (max-width: 900px) {
+    .plt-hero {
+      height: auto;
+      max-height: none;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .plt-topnav {
+      flex-wrap: wrap;
+      padding: 18px 24px 0;
+      gap: 14px;
+    }
+
+    .plt-topnav-links {
+      order: 3;
+      width: 100%;
+      overflow-x: auto;
+      padding-bottom: 4px;
+      gap: 18px;
+    }
+
+    .plt-hero-copy {
+      max-width: none;
+      justify-self: stretch;
+      padding: 40px 24px 28px;
+    }
+
+    .plt-wrap {
+      width: calc(100% - 48px);
+    }
+
+    .plt-sec {
+      padding-block: 68px;
+    }
+
+    .plt-split {
+      grid-template-columns: 1fr;
+      row-gap: 22px;
+    }
+
+    .plt-split > h2 {
+      grid-column: 1;
+      grid-row: auto;
+      text-align: left;
+    }
+
+    .plt-compare-tabs {
+      gap: 18px;
+      padding: 0 18px;
+      overflow-x: auto;
+      flex-wrap: nowrap;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .plt-topnav-pill {
+      display: none;
+    }
+
+    .plt-cap-grid,
+    .plt-kpi-strip,
+    .plt-bench-cards {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

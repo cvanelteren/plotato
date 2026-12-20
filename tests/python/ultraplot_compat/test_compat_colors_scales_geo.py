@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-import megaplot as uplt
+import plotato as uplt
 
 
 # ---------------------------------------------------------------------------

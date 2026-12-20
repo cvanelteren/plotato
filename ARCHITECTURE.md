@@ -1,27 +1,27 @@
-# MegaPlot Architecture & Crate Contracts
+# Plotato Architecture & Crate Contracts
 
-This document is the authoritative contract for all crates in the MegaPlot workspace. Every crate and subagent must strictly conform to the coordinate systems, units, UltraPlot defaults, and public API boundaries defined here.
+This document is the authoritative contract for all crates in the Plotato workspace. Every crate and subagent must strictly conform to the coordinate systems, units, UltraPlot defaults, and public API boundaries defined here.
 
 ## 1. Crate Hierarchy (Strict Acyclic DAG)
 
 ```text
-L0: megaplot-style          (no internal deps)
-L1: megaplot-core           (depends on: megaplot-style)
-L2: megaplot-layout         (depends on: megaplot-style, megaplot-core)
-L3: megaplot-export-svg     (depends on: megaplot-style, megaplot-core, megaplot-layout)
-    megaplot-export-pdf     (depends on: megaplot-style, megaplot-core, megaplot-layout)
-    megaplot-render-wgpu    (depends on: megaplot-style, megaplot-core, megaplot-layout)
-    megaplot-wasm           (depends on: megaplot-style, megaplot-core, megaplot-layout, megaplot-export-svg)
-L4: megaplot-py             (depends on: style, core, layout, export-svg, export-pdf, render-wgpu, wasm)
-    python/megaplot         (thin ergonomic Python package wrapping `_megaplot`)
+L0: plotato-style          (no internal deps)
+L1: plotato-core           (depends on: plotato-style)
+L2: plotato-layout         (depends on: plotato-style, plotato-core)
+L3: plotato-export-svg     (depends on: plotato-style, plotato-core, plotato-layout)
+    plotato-export-pdf     (depends on: plotato-style, plotato-core, plotato-layout)
+    plotato-render-wgpu    (depends on: plotato-style, plotato-core, plotato-layout)
+    plotato-wasm           (depends on: plotato-style, plotato-core, plotato-layout, plotato-export-svg)
+L4: plotato-py             (depends on: style, core, layout, export-svg, export-pdf, render-wgpu, wasm)
+    python/plotato         (thin ergonomic Python package wrapping `_plotato`)
 ```
 
-`megaplot-style`, `megaplot-core`, and `megaplot-layout` are 100% pure Rust with no Python, GPU, or JS dependencies so native Rust and future Julia (`megaplot-ffi`) frontends share the exact same engine.
+`plotato-style`, `plotato-core`, and `plotato-layout` are 100% pure Rust with no Python, GPU, or JS dependencies so native Rust and future Julia (`plotato-ffi`) frontends share the exact same engine.
 
 ## 2. Units & Coordinate Conventions
 
 - **Canonical Layout Unit**: Typographic **points (`pt`)**, where `1 inch = 72.0 pt`.
-  - Conversion helpers in `megaplot-style`: `inches_to_pt(v) = v * 72.0`, `pt_to_inches(v) = v / 72.0`, `em_to_pt(em, fontsize_pt) = em * fontsize_pt`, `pt_to_px(pt, dpi) = pt * dpi / 72.0`.
+  - Conversion helpers in `plotato-style`: `inches_to_pt(v) = v * 72.0`, `pt_to_inches(v) = v / 72.0`, `em_to_pt(em, fontsize_pt) = em * fontsize_pt`, `pt_to_px(pt, dpi) = pt * dpi / 72.0`.
 - **Canvas Coordinate System** (`LayoutResult`, SVG, PDF, GPU viewport):
   - Origin `(0.0, 0.0)` is **top-left** of the figure.
   - `+x` goes right, `+y` goes **down**.
@@ -75,7 +75,7 @@ Captured directly from UltraPlot 2.7:
 
 ## 4. Public API Contracts by Crate
 
-### L0: `megaplot-style`
+### L0: `plotato-style`
 - `Color { r: f32, g: f32, b: f32, a: f32 }` (sRGB `[0.0, 1.0]`), `from_hex`, `from_rgba8`, `to_hex`, `to_svg_rgb`, `to_rgba8`, `with_alpha`, `lerp`, named color parser (`parse_color`).
 - `Colormap`: 256-entry perceptual LUT + linear interpolation `sample(t: f64) -> Color`, `reversed()`, built-in lookup `Colormap::by_name(name)` supporting case-insensitive names and `_r` suffix:
   - Sequential: `Fire`, `Ice`, `Dusk`, `Glacial`, `Viridis`, `Plasma`, `Inferno`, `Magma`, `Cividis`, `Blues`, `Reds`, `Greys`
@@ -88,7 +88,7 @@ Captured directly from UltraPlot 2.7:
 - `Theme`: full struct matching UltraPlot 2.7 defaults (`Theme::ultraplot()`, `Theme::dark()`, `Theme::publication()`).
 - Text width/height estimator `estimate_text_size(text: &str, font_size_pt: f64, bold: bool) -> (f64, f64)` calibrated for Helvetica/DejaVu Sans so layout is deterministic without requiring a GPU/window.
 
-### L1: `megaplot-core`
+### L1: `plotato-core`
 - `FigureSpec`: `theme: Theme`, `size_in: Option<(f64, f64)>`, `dpi: f64`, `grid: GridSpec`, `axes: Vec<AxesSpec>`, `guides: Vec<GuideSpec>`, `suptitle: Option<String>`, `abc: Option<AbcConfig>`.
 - `GridSpec`: `nrows: usize`, `ncols: usize`, `width_ratios: Vec<f64>`, `height_ratios: Vec<f64>`, `ref_width_in: f64`, `ref_aspect: f64`, `share_x: ShareMode`, `share_y: ShareMode`, `span_x: bool`, `span_y: bool`, `inner_pad_pt: f64`, `outer_pad_pt: f64`.
 - `AxesSpec`: `id: usize`, `cell: GridCell { row, col, rowspan, colspan }`, `projection: AxesProjection` (`Cartesian2D` | `ThreeD(Camera3D)`), `config: AxesConfig`, `series: Vec<SeriesSpec>`, `annotations: Vec<AnnotationSpec>`, `panels: Vec<PanelSpec>`.
@@ -119,7 +119,7 @@ Captured directly from UltraPlot 2.7:
 - `stats` module: `compute_histogram`, `compute_box_stats`, `compute_kde`, `compute_contours` (marching squares returning polylines / filled polygons), `compute_dodged_offsets(n_groups, total_width)`.
 - `camera` module: `Camera3D` with `view_matrix()`, `proj_matrix(aspect)`, `view_proj(aspect)`, `project_point(p, bounds, viewport)`.
 
-### L2: `megaplot-layout`
+### L2: `plotato-layout`
 - Entry point: `solve_layout(spec: &FigureSpec) -> Result<LayoutResult, LayoutError>`.
 - Pure, deterministic, single-pass geometric solver (no renderer callbacks):
   1. Resolves effective data limits `(xlim, ylim, zlim)` for each axes (auto-computed from series + 5% UltraPlot margins, then synchronized across shared x/y groups).
@@ -135,14 +135,14 @@ Captured directly from UltraPlot 2.7:
      - `legends: Vec<LegendLayout>` (exact box rect, columns, positioned entries with swatch + label).
 
 ### L3: Renderers & Exporters
-- `megaplot-export-svg`: `render_svg(spec: &FigureSpec) -> Result<String, SvgError>` and `render_svg_with_layout(spec: &FigureSpec, layout: &LayoutResult) -> Result<String, SvgError>`.
-- `megaplot-export-pdf`: `render_pdf(spec: &FigureSpec) -> Result<Vec<u8>, PdfError>` using `krilla`.
-- `megaplot-render-wgpu`: `render_rgba(spec: &FigureSpec, dpi: f64) -> Result<RgbaImage, WgpuError>` and `render_png(spec: &FigureSpec, dpi: f64) -> Result<Vec<u8>, WgpuError>` using `wgpu` with hardware depth buffer for 3D and instanced GPU rendering for 2D.
-- `megaplot-wasm`: `render_interactive_html(spec: &FigureSpec) -> Result<String, WasmError>` (self-contained single-file HTML with interactive hover tooltips, zoom/pan, legend toggle, and 3D orbit canvas with ZERO external JS/D3 dependencies) plus `wasm_bindgen` entrypoints when compiled for `wasm32`.
+- `plotato-export-svg`: `render_svg(spec: &FigureSpec) -> Result<String, SvgError>` and `render_svg_with_layout(spec: &FigureSpec, layout: &LayoutResult) -> Result<String, SvgError>`.
+- `plotato-export-pdf`: `render_pdf(spec: &FigureSpec) -> Result<Vec<u8>, PdfError>` using `krilla`.
+- `plotato-render-wgpu`: `render_rgba(spec: &FigureSpec, dpi: f64) -> Result<RgbaImage, WgpuError>` and `render_png(spec: &FigureSpec, dpi: f64) -> Result<Vec<u8>, WgpuError>` using `wgpu` with hardware depth buffer for 3D and instanced GPU rendering for 2D.
+- `plotato-wasm`: `render_interactive_html(spec: &FigureSpec) -> Result<String, WasmError>` (self-contained single-file HTML with interactive hover tooltips, zoom/pan, legend toggle, and 3D orbit canvas with ZERO external JS/D3 dependencies) plus `wasm_bindgen` entrypoints when compiled for `wasm32`.
 
-### L4: `megaplot-py` & `python/megaplot`
-- Native PyO3 module `megaplot._megaplot` with zero-copy NumPy slice extraction (`numpy::PyReadonlyArray1`, `PyReadonlyArray2`) for `f64`/`f32`/`i64` arrays.
-- Ergonomic Python API in `python/megaplot/`:
+### L4: `plotato-py` & `python/plotato`
+- Native PyO3 module `plotato._plotato` with zero-copy NumPy slice extraction (`numpy::PyReadonlyArray1`, `PyReadonlyArray2`) for `f64`/`f32`/`i64` arrays.
+- Ergonomic Python API in `python/plotato/`:
   - `mp.subplots(nrows=1, ncols=1, ...)` -> `(Figure, Axes | AxesGrid)`
   - `ax.plot`, `scatter`, `bar`, `barh`, `hist`, `boxplot`, `violinplot`, `fill_between`, `errorbar`, `imshow`, `pcolormesh`, `contour`, `contourf`, `quiver`
   - 3D (`projection="3d"`): `ax.plot_surface`, `scatter3d`, `line3d`, `mesh3d`, `view_init`
@@ -155,10 +155,10 @@ Captured directly from UltraPlot 2.7:
 
 ## 5. v0.2.0 Contract Extensions (Parity, Geo/Globe & Swappable GPU Backend)
 
-### L0: `megaplot-style::mathtext`
+### L0: `plotato-style::mathtext`
 - `pub fn format_mathtext(input: &str) -> String`: converts `$...$` scientific TeX expressions (Greek letters `\alpha`..`\Omega`, operators `\pm`, `\times`, `\cdot`, `\le`, `\ge`, `\neq`, `\approx`, `\infty`, `\degree`, `\rightarrow`, superscripts `^2`, `^{-3}`, subscripts `_0`, `_{max}`) into crisp Unicode runs rendered identically across SVG, PDF, and GPU.
 
-### L0.5: `megaplot-geo` (Pure-Rust Maps & 3D Globes)
+### L0.5: `plotato-geo` (Pure-Rust Maps & 3D Globes)
 - `GeoProjection`: `PlateCarree`, `Mercator`, `Robinson`, `Mollweide`, `Orthographic { center_lon: f64, center_lat: f64 }`, `EqualEarth`.
 - `project_lonlat(lon_deg: f64, lat_deg: f64, proj: GeoProjection) -> Option<[f64; 2]>`.
 - `projection_bounds(proj: GeoProjection) -> (f64, f64, f64, f64)` (`(xmin, xmax, ymin, ymax)`).
@@ -167,7 +167,7 @@ Captured directly from UltraPlot 2.7:
 - `world_coastlines() -> &'static [&'static [(f64, f64)]]` (bundled simplified Natural Earth polygons in `(lon_deg, lat_deg)`).
 - `lonlat_to_sphere3d(lon_deg: f64, lat_deg: f64, radius: f64) -> [f64; 3]`.
 
-### L1: `megaplot-core` v0.2.0 Additions
+### L1: `plotato-core` v0.2.0 Additions
 - `ColorNorm`: `Linear` (default), `Log`, `TwoSlope { vcenter: f64 }`, `Boundary(Vec<f64>)` with `normalize(v, vmin, vmax) -> f64`.
 - `AxesProjection` additions:
   - `Polar`
@@ -185,31 +185,31 @@ Captured directly from UltraPlot 2.7:
 - `stats`: `HexCell`, `compute_hexbin`, `Streamline`, `compute_streamlines`.
 - `backend`: `BackendKind`, `RenderOptions`, `RenderOutput`, `RenderBackend` trait for pluggable/swappable rendering backends.
 
-### L2: `megaplot-layout` v0.2.0 Additions
+### L2: `plotato-layout` v0.2.0 Additions
 - `AxesLayout` additions (`#[serde(default)]`):
   - `twin_x: Option<Box<TwinAxisLayout>>` (right Y bounds, ticks, label)
   - `twin_y: Option<Box<TwinAxisLayout>>` (top X bounds, ticks, label)
   - `panels: Vec<PanelLayout>` (exact `AxesLayout` for each attached `PanelSpec` carved cleanly from/beside its host axes with `panel_pad_pt`)
 - `Polar` axes solve radial `r_max` (`y_bounds = (0.0, r_max)`) and square `plot_box`.
-- `Geo` axes solve projection bounds from `megaplot_geo::projection_bounds` and enforce natural map aspect ratio.
+- `Geo` axes solve projection bounds from `plotato_geo::projection_bounds` and enforce natural map aspect ratio.
 - `Globe3D` axes solve `z_bounds = Some((-1.0, 1.0))` and square `plot_box`.
 
-### L3: Swappable Turbo GPU Backend (`megaplot-render-wgpu`)
-- Implements `megaplot_core::RenderBackend` for both `WgpuFastBackend` (`BackendKind::WgpuFast`: 1x analytical SDF anti-aliasing + GPU-instanced markers + screen-space min/max line decimation) and `WgpuQualityBackend` (`BackendKind::WgpuQuality`: 4x MSAA + GPU-instanced SDF markers + optional decimation).
+### L3: Swappable Turbo GPU Backend (`plotato-render-wgpu`)
+- Implements `plotato_core::RenderBackend` for both `WgpuFastBackend` (`BackendKind::WgpuFast`: 1x analytical SDF anti-aliasing + GPU-instanced markers + screen-space min/max line decimation) and `WgpuQualityBackend` (`BackendKind::WgpuQuality`: 4x MSAA + GPU-instanced SDF markers + optional decimation).
 - Exposes `render_rgba_with_options(spec, &RenderOptions)` and `render_png_with_options(spec, &RenderOptions)` alongside existing `render_rgba`/`render_png`.
 
 ---
 
 ## 6. v0.3.0 Contract Extensions (Zed `gpui` Desktop Window + Full Parity)
 
-### L0: `megaplot-style`
+### L0: `plotato-style`
 - `HatchPattern`: `None` (default), `Slash` (`/`), `BackSlash` (`\`), `Cross` (`x`), `Plus` (`+`), `Horizontal` (`-`), `Vertical` (`|`), `Dots` (`.`) with `from_str_spec(&str)`.
 
-### L0.5: `megaplot-geo`
+### L0.5: `plotato-geo`
 - `world_borders() -> &'static [&'static [(f64, f64)]]` (simplified major country borders).
 - `world_rivers() -> &'static [&'static [(f64, f64)]]` (major world rivers).
 
-### L1: `megaplot-core`
+### L1: `plotato-core`
 - `AbcLocation::OuterLeft` (shifts `abc` horizontally left of y-tick labels).
 - `GridSpec`: `#[serde(default)] pub align_row_titles: bool`.
 - `AxesProjection::Geo` & `Globe3D`: `#[serde(default)] show_borders: bool`, `#[serde(default)] show_rivers: bool`.
@@ -222,12 +222,12 @@ Captured directly from UltraPlot 2.7:
   - `TriContour { x, y, z, triangles: Option<Vec<[u32; 3]>>, levels, filled, colormap, vmin, vmax, linewidth, alpha, label, zorder }`
 - `stats`: `delaunay_triangulate(x, y) -> Vec<[u32; 3]>`, `compute_tricontours(x, y, z, triangles, levels) -> Vec<ContourLevel>`, `compute_tricontour_filled_bands(x, y, z, triangles, levels) -> Vec<(usize, Vec<[[f64; 2]; 3]>)>`.
 
-### L2: `megaplot-layout`
+### L2: `plotato-layout`
 - `InsetLayout { axes: Box<AxesLayout>, indicator_rect: Option<Rect>, connectors: Vec<([f64; 2], [f64; 2])> }` + `#[serde(default)] pub insets: Vec<InsetLayout>` on `AxesLayout`.
 - `SecondaryAxisLayout { side: Side, ticks: Vec<(f64, String)>, label: Option<PositionedText> }` + `#[serde(default)] pub secondary_axes: Vec<SecondaryAxisLayout>` on `AxesLayout`.
 - Support `AbcLocation::OuterLeft`, `grid.align_row_titles`, and bounds for `Barbs`, `TriColor`, `TriContour`.
 
-### L3: `megaplot-window` (Zed Standalone `gpui 0.3`)
+### L3: `plotato-window` (Zed Standalone `gpui 0.3`)
 - Pure-Rust testable `ViewerState` (2D zoom/pan, 3D & Globe orbit, Fast/Quality GPU toggle, cursor data readout, save to SVG/PDF/Typst/HTML/PNG).
 - `show_figure(spec: FigureSpec, title: Option<&str>) -> Result<(), WindowError>` launching a native `gpui::Application` window displaying live `wgpu-fast` `RenderImage` frames with crisp toolbar & status bar.
-- Standalone CLI `megaplot-view <figure.json>`.
+- Standalone CLI `plotato-view <figure.json>`.

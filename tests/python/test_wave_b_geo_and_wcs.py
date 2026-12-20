@@ -6,7 +6,7 @@ import json
 import numpy as np
 import pytest
 
-import megaplot as mp
+import plotato as mp
 
 
 def _axes_proj_dict(fig: mp.Figure, axes_id: int = 0) -> dict:

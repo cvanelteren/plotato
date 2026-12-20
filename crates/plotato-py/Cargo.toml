@@ -1,0 +1,29 @@
+[package]
+name = "plotato-py"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "_plotato"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+extension-module = ["pyo3/extension-module"]
+in-process-window = ["dep:plotato-window"]
+
+[dependencies]
+plotato-style.workspace = true
+plotato-geo.workspace = true
+plotato-core.workspace = true
+plotato-layout.workspace = true
+plotato-export-svg.workspace = true
+plotato-export-pdf.workspace = true
+plotato-export-typst.workspace = true
+plotato-render-wgpu.workspace = true
+plotato-wasm.workspace = true
+plotato-window = { workspace = true, optional = true }
+pyo3.workspace = true
+numpy.workspace = true
+serde_json.workspace = true

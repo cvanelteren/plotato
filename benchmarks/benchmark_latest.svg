@@ -165,12 +165,12 @@
 <text x="590.37" y="129.11" font-size="8.00" fill="#22252a" text-anchor="end" dominant-baseline="central">5</text>
 <line x1="595.37" y1="70.12" x2="592.37" y2="70.12" stroke="#22252a" stroke-width="0.70"/>
 <text x="590.37" y="70.12" font-size="8.00" fill="#22252a" text-anchor="end" dominant-baseline="central">10</text>
-<text x="707.50" y="28.38" font-size="9.20" fill="#000000" text-anchor="middle" dominant-baseline="central">MegaPlot Latency Across Versions</text>
+<text x="707.50" y="28.38" font-size="9.20" fill="#000000" text-anchor="middle" dominant-baseline="central">Plotato Latency Across Versions</text>
 <text x="595.37" y="28.38" font-size="10.00" font-weight="bold" fill="#000000" text-anchor="start" dominant-baseline="central">(c)</text>
 <text x="707.50" y="258.17" font-size="9.20" fill="#22252a" text-anchor="middle" dominant-baseline="central">Version</text>
 <text x="571.80" y="136.64" font-size="9.20" fill="#22252a" text-anchor="middle" dominant-baseline="central" transform="rotate(-90.00, 571.80, 136.64)">Median Latency (ms)</text>
 <rect x="87.61" y="274.57" width="14.00" height="6.38" fill="#2b5b84" stroke="#22252a" stroke-width="0.60"/>
-<text x="106.61" y="277.75" font-size="7.50" fill="#22252a" text-anchor="start" dominant-baseline="central">MegaPlot (v0.3.0)</text>
+<text x="106.61" y="277.75" font-size="7.50" fill="#22252a" text-anchor="start" dominant-baseline="central">Plotato (v0.3.0)</text>
 <rect x="177.73" y="274.57" width="14.00" height="6.38" fill="#c85a32" stroke="#22252a" stroke-width="0.60"/>
 <text x="196.73" y="277.75" font-size="7.50" fill="#22252a" text-anchor="start" dominant-baseline="central">Matplotlib</text>
 <rect x="241.23" y="274.57" width="14.00" height="6.38" fill="#d4a03c" stroke="#22252a" stroke-width="0.60"/>
@@ -197,6 +197,6 @@
 <line x1="712.26" y1="299.53" x2="726.26" y2="299.53" stroke="#7a8288" stroke-width="1.45" stroke-linecap="round"/>
 <circle cx="719.26" cy="299.53" r="2.00" fill="#7a8288"/>
 <text x="731.26" y="299.53" font-size="7.00" fill="#22252a" text-anchor="start" dominant-baseline="central">3D 180x180 (PNG)</text>
-<text x="448.40" y="10.84" font-size="10.56" font-weight="bold" fill="#000000" text-anchor="middle" dominant-baseline="central">MegaPlot Performance Benchmark — v0.3.0 (Python 3.13.0 · wgpu + Rust Core)</text>
+<text x="448.40" y="10.84" font-size="10.56" font-weight="bold" fill="#000000" text-anchor="middle" dominant-baseline="central">Plotato Performance Benchmark — v0.3.0 (Python 3.13.0 · wgpu + Rust Core)</text>
 </g>
 </svg>

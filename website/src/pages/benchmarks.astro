@@ -1,0 +1,532 @@
+---
+import DocsLayout from "../layouts/DocsLayout.astro";
+
+const headings = [
+  { slug: "headline-results", text: "Runs on a potato" },
+  { slug: "visual-comparison", text: "Visual workload comparison" },
+  { slug: "full-matrix", text: "Complete multi-backend timing matrix" },
+  { slug: "gpu-modes", text: "wgpu-fast vs wgpu-quality & methodology" },
+];
+
+interface WorkloadRow {
+  id: string;
+  name: string;
+  note: string;
+  ptPng: number;
+  ptSvg: number;
+  ptPdf: number;
+  ptTypst: number;
+  ptHtml: number;
+  upltPng: number;
+  upltSvg: number;
+  upltPdf: number;
+  mplPng: number;
+  mplSvg: number;
+  mplPdf: number;
+}
+
+const workloads: WorkloadRow[] = [
+  {
+    id: "dense-scatter",
+    name: "Dense Scatter 50k",
+    note: "50,000 colormapped points with full layout",
+    ptPng: 18.8,
+    ptSvg: 32.1,
+    ptPdf: 62.1,
+    ptTypst: 46.1,
+    ptHtml: 54.6,
+    upltPng: 1026.6,
+    upltSvg: 3183.6,
+    upltPdf: 4204.3,
+    mplPng: 548.9,
+    mplSvg: 2580.9,
+    mplPdf: 3720.8,
+  },
+  {
+    id: "subplots-2x2",
+    name: "Multi-Subplot 2×2",
+    note: "4 subplots, 3 lines × 500 pts, legend, suptitle",
+    ptPng: 8.8,
+    ptSvg: 2.3,
+    ptPdf: 9.4,
+    ptTypst: 2.8,
+    ptHtml: 5.9,
+    upltPng: 492.8,
+    upltSvg: 667.4,
+    upltPdf: 468.7,
+    mplPng: 317.8,
+    mplSvg: 303.5,
+    mplPdf: 297.0,
+  },
+  {
+    id: "geo-map",
+    name: "Global Geo Map",
+    note: "Robinson projection, coastlines, graticule, 60×120 field",
+    ptPng: 24.7,
+    ptSvg: 34.4,
+    ptPdf: 99.2,
+    ptTypst: 38.2,
+    ptHtml: 43.3,
+    upltPng: 751.0,
+    upltSvg: 784.9,
+    upltPdf: 749.7,
+    mplPng: 1225.0,
+    mplSvg: 1271.2,
+    mplPdf: 1212.1,
+  },
+  {
+    id: "contourf-cbar",
+    name: "Contourf + Colorbar",
+    note: "100×100 grid, 12 levels, discrete outer colorbar",
+    ptPng: 13.9,
+    ptSvg: 23.7,
+    ptPdf: 62.1,
+    ptTypst: 26.9,
+    ptHtml: 32.5,
+    upltPng: 259.1,
+    upltSvg: 249.0,
+    upltPdf: 267.3,
+    mplPng: 159.7,
+    mplSvg: 129.0,
+    mplPdf: 179.6,
+  },
+  {
+    id: "surface-3d",
+    name: "3D Surface 60×60",
+    note: "60×60 shaded Z surface mesh with depth sorting",
+    ptPng: 6.4,
+    ptSvg: 6.9,
+    ptPdf: 29.1,
+    ptTypst: 8.2,
+    ptHtml: 11.0,
+    upltPng: 159.9,
+    upltSvg: 198.7,
+    upltPdf: 224.3,
+    mplPng: 150.1,
+    mplSvg: 176.5,
+    mplPdf: 203.9,
+  },
+];
+
+function fmtMs(v: number): string {
+  return v >= 1000
+    ? `${v.toLocaleString("en-US", { maximumFractionDigits: 0 })} ms`
+    : `${v.toFixed(1)} ms`;
+}
+
+function ratio(base: number, pt: number): string {
+  return `${(base / pt).toFixed(1)}×`;
+}
+---
+
+<DocsLayout
+  title="Multi-backend benchmarks"
+  description="Runs on a potato — every backend under 100 ms. End-to-end figure construction and export timings across wgpu GPU, pure vector SVG, krilla PDF, Typst, and zero-JS interactive HTML compared head-to-head against UltraPlot and Matplotlib."
+  section="Performance"
+  tone="advanced"
+  headings={headings}
+  wide={true}
+>
+  <h2 id="headline-results">Runs on a potato</h2>
+  <p>
+    Every benchmark times complete end-to-end figure construction, layout solving, and serialization
+    to disk/bytes (median of 5 repetitions after 1 warmup at 150 DPI, Linux x86_64, Python 3.13).
+    All five Plotato backends finish under 100 ms on every workload.
+  </p>
+
+  <div class="plt-kpi-grid plt-wide">
+    <div class="plt-kpi">
+      <span class="plt-kpi-num">67.7×</span>
+      <strong>Dense Scatter 50k PDF</strong>
+      <span>62.1 ms vs 4,204 ms UltraPlot · 59.9× vs Matplotlib (3,721 ms)</span>
+    </div>
+    <div class="plt-kpi">
+      <span class="plt-kpi-num">56.0×</span>
+      <strong>Multi-Subplot 2×2 PNG</strong>
+      <span>8.8 ms vs 492.8 ms UltraPlot · 290× faster SVG (2.3 ms vs 667.4 ms)</span>
+    </div>
+    <div class="plt-kpi">
+      <span class="plt-kpi-num">14.06 ms</span>
+      <strong>199 / 199 Visual Test Suite</strong>
+      <span>Median render time across the complete official UltraPlot visual test suite</span>
+    </div>
+    <div class="plt-kpi">
+      <span class="plt-kpi-num">&lt;100 ms</span>
+      <strong>Runs on a potato</strong>
+      <span>wgpu, SVG, krilla PDF, Typst, and HTML all finish under 100 ms on every workload</span>
+    </div>
+  </div>
+
+  <h2 id="visual-comparison">Visual workload comparison</h2>
+  <p>
+    Switch between PNG (GPU raster), SVG (vector), and PDF (press-ready vector) to inspect how
+    Plotato compares to UltraPlot and Matplotlib across all five scientific workloads.
+  </p>
+
+  <div class="plt-bm-panel plt-wide" data-bm-root>
+    <div class="plt-bm-tabs" role="tablist" aria-label="Select output format">
+      <button type="button" role="tab" aria-selected="true" class="plt-bm-tab is-active" data-bm-fmt="png">
+        PNG (wgpu GPU)
+      </button>
+      <button type="button" role="tab" aria-selected="false" class="plt-bm-tab" data-bm-fmt="svg">
+        SVG (Vector)
+      </button>
+      <button type="button" role="tab" aria-selected="false" class="plt-bm-tab" data-bm-fmt="pdf">
+        PDF (krilla)
+      </button>
+    </div>
+
+    {
+      (["png", "svg", "pdf"] as const).map((fmt, idx) => (
+        <div class="plt-bm-view" data-bm-view={fmt} hidden={idx !== 0}>
+          {workloads.map((w) => {
+            const ptVal = fmt === "png" ? w.ptPng : fmt === "svg" ? w.ptSvg : w.ptPdf;
+            const upltVal = fmt === "png" ? w.upltPng : fmt === "svg" ? w.upltSvg : w.upltPdf;
+            const mplVal = fmt === "png" ? w.mplPng : fmt === "svg" ? w.mplSvg : w.mplPdf;
+            const maxVal = Math.max(ptVal, upltVal, mplVal);
+            return (
+              <div class="plt-bm-row">
+                <div class="plt-bm-row-head">
+                  <div>
+                    <strong>{w.name}</strong>
+                    <span class="plt-bm-note">{w.note}</span>
+                  </div>
+                  <div class="plt-bm-speedups font-mono">
+                    <span class="plt-chip-teal">{ratio(upltVal, ptVal)} vs UltraPlot</span>
+                    <span class="plt-chip-blue">{ratio(mplVal, ptVal)} vs Matplotlib</span>
+                  </div>
+                </div>
+                <div class="plt-bm-bars">
+                  <div class="plt-bbar">
+                    <span class="plt-bbar-lbl is-pt">Plotato</span>
+                    <div class="plt-bbar-track">
+                      <div class="plt-bbar-fill is-pt" style={`width: ${Math.max(1.8, (ptVal / maxVal) * 100)}%;`} />
+                    </div>
+                    <span class="plt-bbar-val font-mono">{fmtMs(ptVal)}</span>
+                  </div>
+                  <div class="plt-bbar">
+                    <span class="plt-bbar-lbl">Matplotlib</span>
+                    <div class="plt-bbar-track">
+                      <div class="plt-bbar-fill is-mpl" style={`width: ${(mplVal / maxVal) * 100}%;`} />
+                    </div>
+                    <span class="plt-bbar-val font-mono">{fmtMs(mplVal)}</span>
+                  </div>
+                  <div class="plt-bbar">
+                    <span class="plt-bbar-lbl">UltraPlot</span>
+                    <div class="plt-bbar-track">
+                      <div class="plt-bbar-fill is-uplt" style={`width: ${(upltVal / maxVal) * 100}%;`} />
+                    </div>
+                    <span class="plt-bbar-val font-mono">{fmtMs(upltVal)}</span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ))
+    }
+  </div>
+
+  <h2 id="full-matrix">Complete multi-backend timing matrix</h2>
+  <p>
+    All five Plotato backends alongside UltraPlot 2.7 and Matplotlib 3.11 (median milliseconds, lower is better).
+    UltraPlot and Matplotlib do not ship native Typst or zero-JS interactive HTML backends.
+  </p>
+
+  <div class="plt-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Workload</th>
+          <th>Plotato PNG (wgpu)</th>
+          <th>Plotato SVG</th>
+          <th>Plotato PDF (krilla)</th>
+          <th>Plotato Typst</th>
+          <th>Plotato HTML</th>
+          <th>UltraPlot PNG / PDF</th>
+          <th>Matplotlib PNG / PDF</th>
+          <th>Speedup (PNG)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          workloads.map((w) => (
+            <tr>
+              <td><strong>{w.name}</strong></td>
+              <td class="font-mono is-hi">{fmtMs(w.ptPng)}</td>
+              <td class="font-mono">{fmtMs(w.ptSvg)}</td>
+              <td class="font-mono">{fmtMs(w.ptPdf)}</td>
+              <td class="font-mono">{fmtMs(w.ptTypst)}</td>
+              <td class="font-mono">{fmtMs(w.ptHtml)}</td>
+              <td class="font-mono">{fmtMs(w.upltPng)} / {fmtMs(w.upltPdf)}</td>
+              <td class="font-mono">{fmtMs(w.mplPng)} / {fmtMs(w.mplPdf)}</td>
+              <td class="font-mono is-speedup">{ratio(w.upltPng, w.ptPng)}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="gpu-modes">wgpu-fast vs wgpu-quality &amp; methodology</h2>
+  <p>
+    Plotato ships two GPU rasterization modes inside <code>plotato-render-wgpu</code> sharing the
+    same compiled scene geometry:
+  </p>
+  <ul>
+    <li>
+      <strong><code>wgpu-fast</code></strong> — Screen-space min/max decimation for ultra-dense time
+      series (100k line render in <code>0.73 ms</code>), 1× SDF markers, and 10k scatter PNG in
+      <code>3.11 ms</code>. Ideal for interactive exploration and GPUI 0.3 120 FPS panning.
+    </li>
+    <li>
+      <strong><code>wgpu-quality</code></strong> — Full 4× MSAA multisampling with analytical
+      anti-aliased strokes and <code>Depth32Float</code> hardware Z-buffer for 3D surfaces and globes.
+      Default for publication raster export.
+    </li>
+  </ul>
+  <div class="plt-callout plt-callout-tip">
+    <p class="plt-callout-title">Switch backends anytime</p>
+    <p>
+      Use <code>pt.set_backend("wgpu-fast")</code>, <code>pt.set_backend("wgpu-quality")</code>,
+      or <code>pt.set_backend("typst")</code> in Python — or call <code>fig.to_svg()</code>,
+      <code>fig.to_pdf()</code>, <code>fig.to_png()</code>, <code>fig.to_html()</code>, and
+      <code>fig.to_typst()</code> directly on any figure without rebuilding it.
+    </p>
+  </div>
+</DocsLayout>
+
+<script is:inline>
+  (() => {
+    const root = document.querySelector("[data-bm-root]");
+    if (!root) return;
+    const tabs = Array.from(root.querySelectorAll("[data-bm-fmt]"));
+    const views = Array.from(root.querySelectorAll("[data-bm-view]"));
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const fmt = tab.dataset.bmFmt;
+        tabs.forEach((t) => {
+          const on = t === tab;
+          t.classList.toggle("is-active", on);
+          t.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        views.forEach((v) => {
+          v.hidden = v.dataset.bmView !== fmt;
+        });
+      });
+    });
+  })();
+</script>
+
+<style>
+  .plt-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 1rem;
+    margin: 1.5rem 0 2.25rem;
+  }
+
+  .plt-kpi {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 1.25rem 1.35rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+  }
+
+  .plt-kpi-num {
+    font-family: var(--font-serif);
+    font-size: 2.1rem;
+    line-height: 1.02;
+    color: var(--sec-advanced);
+  }
+
+  .plt-kpi strong {
+    font-size: 0.92rem;
+    color: var(--ink);
+  }
+
+  .plt-kpi span:last-child {
+    font-size: 0.8rem;
+    color: var(--ink-muted);
+    line-height: 1.45;
+  }
+
+  .plt-bm-panel {
+    margin: 1.25rem 0 2.5rem;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    overflow: hidden;
+  }
+
+  .plt-bm-tabs {
+    display: flex;
+    gap: 1.75rem;
+    padding: 0 1.5rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-subtle);
+  }
+
+  .plt-bm-tab {
+    position: relative;
+    padding: 0.9rem 0;
+    border: 0;
+    background: transparent;
+    color: var(--ink-muted);
+    font-size: 0.88rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .plt-bm-tab:hover,
+  .plt-bm-tab.is-active {
+    color: var(--ink);
+  }
+
+  .plt-bm-tab.is-active::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    background: var(--sec-advanced);
+  }
+
+  .plt-bm-view[hidden] {
+    display: none;
+  }
+
+  .plt-bm-row {
+    padding: 1.25rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .plt-bm-row:last-child {
+    border-bottom: 0;
+  }
+
+  .plt-bm-row-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    margin-bottom: 0.85rem;
+  }
+
+  .plt-bm-row-head strong {
+    font-family: var(--font-serif);
+    font-weight: 400;
+    font-size: 1.2rem;
+    color: var(--ink);
+    margin-right: 0.65rem;
+  }
+
+  .plt-bm-note {
+    font-size: 0.82rem;
+    color: var(--ink-subtle);
+  }
+
+  .plt-bm-speedups {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    font-size: 0.74rem;
+  }
+
+  .plt-chip-teal {
+    padding: 0.16rem 0.55rem;
+    border-radius: var(--radius-pill);
+    background: var(--sec-advanced-soft);
+    border: 1px solid var(--sec-advanced-border);
+    color: var(--sec-advanced);
+  }
+
+  .plt-chip-blue {
+    padding: 0.16rem 0.55rem;
+    border-radius: var(--radius-pill);
+    background: var(--sec-ref-soft);
+    border: 1px solid var(--sec-ref-border);
+    color: var(--sec-ref);
+  }
+
+  .plt-bm-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+
+  .plt-bbar {
+    display: grid;
+    grid-template-columns: 5.75rem minmax(0, 1fr) 5.25rem;
+    align-items: center;
+    gap: 0.85rem;
+    font-size: 0.82rem;
+  }
+
+  .plt-bbar-lbl {
+    color: var(--ink-muted);
+  }
+
+  .plt-bbar-lbl.is-pt {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .plt-bbar-track {
+    height: 9px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-subtle);
+    overflow: hidden;
+  }
+
+  .plt-bbar-fill {
+    height: 100%;
+    border-radius: var(--radius-pill);
+    min-width: 6px;
+  }
+
+  .plt-bbar-fill.is-pt {
+    background: linear-gradient(90deg, var(--accent) 0%, var(--sec-guide) 100%);
+  }
+
+  .plt-bbar-fill.is-mpl {
+    background: rgba(138, 180, 248, 0.45);
+  }
+
+  .plt-bbar-fill.is-uplt {
+    background: rgba(94, 194, 176, 0.55);
+  }
+
+  .plt-bbar-val {
+    text-align: right;
+    color: var(--ink-secondary);
+    font-size: 0.78rem;
+  }
+
+  td.is-hi {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  td.is-speedup {
+    color: var(--sec-advanced);
+    font-weight: 600;
+  }
+
+  @media (max-width: 960px) {
+    .plt-kpi-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (max-width: 560px) {
+    .plt-kpi-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

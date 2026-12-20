@@ -3,11 +3,11 @@
   "runs": [
     {
       "label": "v0.1.0",
-      "megaplot_version": "0.1.0",
+      "plotato_version": "0.1.0",
       "timestamp_utc": "2026-12-19T14:45:54Z",
       "git": {
         "commit": "a9b77b5",
-        "branch": "cvanelteren/implement-megaplot-rust-engine"
+        "branch": "cvanelteren/implement-plotato-rust-engine"
       },
       "environment": {
         "python": "3.13.0",
@@ -21,7 +21,7 @@
       "workloads": {
         "grid_2x2_svg": {
           "label": "2x2 Grid (SVG)",
-          "megaplot": {
+          "plotato": {
             "median_ms": 1.621,
             "min_ms": 1.578,
             "max_ms": 1.676
@@ -41,7 +41,7 @@
         },
         "grid_2x2_pdf": {
           "label": "2x2 Grid (PDF)",
-          "megaplot": {
+          "plotato": {
             "median_ms": 3.476,
             "min_ms": 3.379,
             "max_ms": 3.697
@@ -61,7 +61,7 @@
         },
         "scatter_10k_png": {
           "label": "10k Scatter (PNG)",
-          "megaplot": {
+          "plotato": {
             "median_ms": 7.618,
             "min_ms": 7.111,
             "max_ms": 7.919
@@ -81,7 +81,7 @@
         },
         "line_100k_png": {
           "label": "100k Line (PNG)",
-          "megaplot": {
+          "plotato": {
             "median_ms": 12.92,
             "min_ms": 12.64,
             "max_ms": 13.157
@@ -101,7 +101,7 @@
         },
         "surface_60x60_png": {
           "label": "3D 60x60 (PNG)",
-          "megaplot": {
+          "plotato": {
             "median_ms": 4.156,
             "min_ms": 3.55,
             "max_ms": 5.299
@@ -117,7 +117,7 @@
         },
         "surface_180x180_png": {
           "label": "3D 180x180 (PNG)",
-          "megaplot": {
+          "plotato": {
             "median_ms": 11.851,
             "min_ms": 10.926,
             "max_ms": 12.345
@@ -135,11 +135,11 @@
     },
     {
       "label": "v0.2.0",
-      "megaplot_version": "0.2.0",
+      "plotato_version": "0.2.0",
       "timestamp_utc": "2026-12-19T15:29:30Z",
       "git": {
         "commit": "a9b77b5",
-        "branch": "cvanelteren/implement-megaplot-rust-engine"
+        "branch": "cvanelteren/implement-plotato-rust-engine"
       },
       "environment": {
         "python": "3.13.0",
@@ -153,7 +153,7 @@
       "workloads": {
         "grid_2x2_svg": {
           "label": "2x2 Grid (SVG)",
-          "megaplot": {
+          "plotato": {
             "median_ms": 1.63,
             "min_ms": 1.595,
             "max_ms": 1.781
@@ -173,7 +173,7 @@
         },
         "grid_2x2_pdf": {
           "label": "2x2 Grid (PDF)",
-          "megaplot": {
+          "plotato": {
             "median_ms": 4.049,
             "min_ms": 3.972,
             "max_ms": 4.106
@@ -193,7 +193,7 @@
         },
         "scatter_10k_png": {
           "label": "10k Scatter (PNG)",
-          "megaplot": {
+          "plotato": {
             "median_ms": 3.107,
             "min_ms": 2.968,
             "max_ms": 3.469
@@ -213,7 +213,7 @@
         },
         "line_100k_png": {
           "label": "100k Line (PNG)",
-          "megaplot": {
+          "plotato": {
             "median_ms": 6.27,
             "min_ms": 5.687,
             "max_ms": 6.4
@@ -233,7 +233,7 @@
         },
         "surface_60x60_png": {
           "label": "3D 60x60 (PNG)",
-          "megaplot": {
+          "plotato": {
             "median_ms": 6.013,
             "min_ms": 5.344,
             "max_ms": 6.337
@@ -249,7 +249,7 @@
         },
         "surface_180x180_png": {
           "label": "3D 180x180 (PNG)",
-          "megaplot": {
+          "plotato": {
             "median_ms": 10.827,
             "min_ms": 10.7,
             "max_ms": 11.882
@@ -267,11 +267,11 @@
     },
     {
       "label": "v0.3.0",
-      "megaplot_version": "0.3.0",
+      "plotato_version": "0.3.0",
       "timestamp_utc": "2026-12-19T16:27:54Z",
       "git": {
         "commit": "479afe5",
-        "branch": "cvanelteren/implement-megaplot-rust-engine"
+        "branch": "cvanelteren/implement-plotato-rust-engine"
       },
       "environment": {
         "python": "3.13.0",
@@ -285,7 +285,7 @@
       "workloads": {
         "grid_2x2_svg": {
           "label": "2x2 Grid (SVG)",
-          "megaplot": {
+          "plotato": {
             "median_ms": 1.683,
             "min_ms": 1.625,
             "max_ms": 1.914
@@ -305,7 +305,7 @@
         },
         "grid_2x2_pdf": {
           "label": "2x2 Grid (PDF)",
-          "megaplot": {
+          "plotato": {
             "median_ms": 4.049,
             "min_ms": 3.922,
             "max_ms": 5.644
@@ -325,7 +325,7 @@
         },
         "scatter_10k_png": {
           "label": "10k Scatter (PNG)",
-          "megaplot": {
+          "plotato": {
             "median_ms": 3.25,
             "min_ms": 2.946,
             "max_ms": 5.03
@@ -345,7 +345,7 @@
         },
         "line_100k_png": {
           "label": "100k Line (PNG)",
-          "megaplot": {
+          "plotato": {
             "median_ms": 4.577,
             "min_ms": 4.503,
             "max_ms": 5.116
@@ -365,7 +365,7 @@
         },
         "surface_60x60_png": {
           "label": "3D 60x60 (PNG)",
-          "megaplot": {
+          "plotato": {
             "median_ms": 5.403,
             "min_ms": 4.988,
             "max_ms": 5.56
@@ -381,7 +381,7 @@
         },
         "surface_180x180_png": {
           "label": "3D 180x180 (PNG)",
-          "megaplot": {
+          "plotato": {
             "median_ms": 12.161,
             "min_ms": 10.974,
             "max_ms": 12.513

@@ -6,10 +6,10 @@ import json
 
 import numpy as np
 
-import megaplot as mp
-from megaplot import extra_plots, plot3d
-from megaplot.axes import Mappable
-from megaplot.scales import TwoSlopeNorm
+import plotato as mp
+from plotato import extra_plots, plot3d
+from plotato.axes import Mappable
+from plotato.scales import TwoSlopeNorm
 
 
 def _assert_svg_and_png(fig: mp.Figure) -> tuple[str, bytes]:

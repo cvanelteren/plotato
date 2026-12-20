@@ -3,20 +3,29 @@ requires = ["maturin>=1.7,<2.0"]
 build-backend = "maturin"
 
 [project]
-name = "megaplot"
+name = "plotato"
 version = "0.3.0"
-description = "A ground-up Rust scientific plotting engine with UltraPlot visual defaults and Matplotlib feature breadth"
+description = "Serious plots. Silly name. Runs on a potato. Pure-Rust scientific plotting engine with drop-in UltraPlot API."
 readme = "README.md"
+license = "Apache-2.0"
+authors = [
+    { name = "cvanelteren", email = "caspervanelteren@gmail.com" },
+]
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.24",
 ]
+keywords = ["plotting", "visualization", "charts", "graphics", "statistics", "rust", "ultraplot"]
+
+[project.urls]
+Homepage = "https://pypi.org/project/plotato/"
+Crates = "https://crates.io/crates/plotato"
 
 [tool.maturin]
-manifest-path = "crates/megaplot-py/Cargo.toml"
+manifest-path = "crates/plotato-py/Cargo.toml"
 features = ["extension-module"]
 python-source = "python"
-module-name = "megaplot._megaplot"
+module-name = "plotato._plotato"
 
 [tool.pytest.ini_options]
 testpaths = ["tests/python"]

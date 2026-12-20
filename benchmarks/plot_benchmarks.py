@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render MegaPlot's version-tracked benchmark charts using MegaPlot itself.
+"""Render Plotato's version-tracked benchmark charts using Plotato itself.
 
 Outputs:
     benchmarks/benchmark_latest.png   (200 DPI GPU PNG)
@@ -15,7 +15,7 @@ import math
 from pathlib import Path
 
 import numpy as np
-import megaplot as mp
+import plotato as mp
 
 ROOT = Path(__file__).resolve().parent
 DEFAULT_HISTORY = ROOT / "history.json"
@@ -26,24 +26,24 @@ def _write_markdown(history: dict, out_path: Path) -> None:
     latest = runs[-1]
     env = latest["environment"]
     lines = [
-        "# MegaPlot Benchmarks",
+        "# Plotato Benchmarks",
         "",
-        f"Latest snapshot: **`{latest['label']}`** (`megaplot {latest['megaplot_version']}`, "
+        f"Latest snapshot: **`{latest['label']}`** (`plotato {latest['plotato_version']}`, "
         f"commit `{latest['git']['commit']}`, {latest['timestamp_utc']})",
         "",
         f"Environment: Python {env['python']} · NumPy {env['numpy']} · "
         f"Matplotlib {env['matplotlib']} · UltraPlot {env.get('ultraplot', 'N/A')} · "
         f"{env['cpu_count']} CPUs (`{env['platform']}`)",
         "",
-        "![MegaPlot Benchmarks](./benchmark_latest.svg)",
+        "![Plotato Benchmarks](./benchmark_latest.svg)",
         "",
         "## Latest Results (median ms, lower is better)",
         "",
-        "| Workload | MegaPlot | Matplotlib | Speedup vs MPL | UltraPlot | Speedup vs UltraPlot |",
+        "| Workload | Plotato | Matplotlib | Speedup vs MPL | UltraPlot | Speedup vs UltraPlot |",
         "|---|---:|---:|---:|---:|---:|",
     ]
     for w in latest["workloads"].values():
-        mp_ms = w["megaplot"]["median_ms"]
+        mp_ms = w["plotato"]["median_ms"]
         mpl_ms = w["matplotlib"]["median_ms"]
         sp_mpl = w["speedup_vs_matplotlib"]
         if w["ultraplot"] is not None:
@@ -58,7 +58,7 @@ def _write_markdown(history: dict, out_path: Path) -> None:
 
     if len(runs) >= 2:
         workload_ids = list(latest["workloads"].keys())
-        lines.extend(["", "## Version History (MegaPlot median ms)", ""])
+        lines.extend(["", "## Version History (Plotato median ms)", ""])
         header = "| Version | Date | " + " | ".join(
             latest["workloads"][wid]["label"] for wid in workload_ids
         ) + " |"
@@ -66,7 +66,7 @@ def _write_markdown(history: dict, out_path: Path) -> None:
         lines.extend([header, sep])
         for run in runs:
             vals = [
-                f"{run['workloads'][wid]['megaplot']['median_ms']:.2f} ms"
+                f"{run['workloads'][wid]['plotato']['median_ms']:.2f} ms"
                 if wid in run["workloads"]
                 else "—"
                 for wid in workload_ids
@@ -99,7 +99,7 @@ def render_all(history_path: Path = DEFAULT_HISTORY) -> None:
     labels = [w["label"] for w in workloads]
     y_pos = np.arange(n, dtype=float)
 
-    mp_ms = np.array([w["megaplot"]["median_ms"] for w in workloads], dtype=float)
+    mp_ms = np.array([w["plotato"]["median_ms"] for w in workloads], dtype=float)
     mpl_ms = np.array([w["matplotlib"]["median_ms"] for w in workloads], dtype=float)
     uplt_ms = np.array(
         [w["ultraplot"]["median_ms"] if w["ultraplot"] is not None else np.nan for w in workloads],
@@ -136,7 +136,7 @@ def render_all(history_path: Path = DEFAULT_HISTORY) -> None:
     ax0 = axs[0]
     bar_h = 0.25
     x_min_ms = 0.5
-    # MegaPlot bars (bottom visually after invert_yaxis -> top visually when y_pos - bar_h)
+    # Plotato bars (bottom visually after invert_yaxis -> top visually when y_pos - bar_h)
     ax0.barh(
         y_pos - bar_h,
         mp_ms - x_min_ms,
@@ -145,7 +145,7 @@ def render_all(history_path: Path = DEFAULT_HISTORY) -> None:
         color=c_mp,
         edgecolor="#22252A",
         edgewidth=0.45,
-        label=f"MegaPlot ({latest['label']})",
+        label=f"Plotato ({latest['label']})",
     )
     # Matplotlib bars (middle)
     ax0.barh(
@@ -261,7 +261,7 @@ def render_all(history_path: Path = DEFAULT_HISTORY) -> None:
     ax1.legend(loc="b", ncols=2, frameon=False, fontsize=7.5)
 
     # ------------------------------------------------------------------
-    # Panel (c): Version-over-version MegaPlot latency tracker (when >=2 versions)
+    # Panel (c): Version-over-version Plotato latency tracker (when >=2 versions)
     # ------------------------------------------------------------------
     if has_history:
         ax2 = axs[2]
@@ -270,7 +270,7 @@ def render_all(history_path: Path = DEFAULT_HISTORY) -> None:
         for wid in workload_ids:
             ys = np.array(
                 [
-                    r["workloads"][wid]["megaplot"]["median_ms"]
+                    r["workloads"][wid]["plotato"]["median_ms"]
                     if wid in r["workloads"]
                     else np.nan
                     for r in runs
@@ -279,7 +279,7 @@ def render_all(history_path: Path = DEFAULT_HISTORY) -> None:
             )
             ax2.plot(vx, ys, marker="o", markersize=4.5, label=latest["workloads"][wid]["label"])
         ax2.format(
-            title="MegaPlot Latency Across Versions",
+            title="Plotato Latency Across Versions",
             xlabel="Version",
             ylabel="Median Latency (ms)",
             yscale="log",
@@ -290,7 +290,7 @@ def render_all(history_path: Path = DEFAULT_HISTORY) -> None:
         ax2.legend(loc="b", ncols=2, frameon=False, fontsize=7.0)
 
     fig.suptitle(
-        f"MegaPlot Performance Benchmark — {latest['label']} "
+        f"Plotato Performance Benchmark — {latest['label']} "
         f"(Python {latest['environment']['python']} · wgpu + Rust Core)"
     )
 

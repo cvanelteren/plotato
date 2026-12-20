@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import megaplot as mp
+import plotato as mp
 
 
 def _assert_all_backends(fig: mp.Figure) -> None:

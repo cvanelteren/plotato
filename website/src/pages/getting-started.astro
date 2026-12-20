@@ -1,0 +1,166 @@
+---
+import DocsLayout from "../layouts/DocsLayout.astro";
+import { Code } from "astro:components";
+
+const headings = [
+  { slug: "python-drop-in", text: "Drop-in Python API" },
+  { slug: "gpui-viewer", text: "GPUI 0.3 desktop viewer" },
+  { slug: "notebook-magic", text: "Jupyter & Zed %plotato magic" },
+  { slug: "native-rust", text: "Native Rust crate" },
+  { slug: "julia-ffi", text: "Julia C ABI (Plotato.jl)" },
+];
+
+const pyQuickstart = `# Install from PyPI: pip install plotato
+import numpy as np
+import plotato as pt  # or: import plotato as uplt (drop-in UltraPlot migration)
+
+x = np.linspace(0, 4 * np.pi, 300)
+X, Y = np.meshgrid(np.linspace(-2.5, 2.5, 64), np.linspace(-2, 2, 56))
+Z = np.exp(-((X - 0.8) ** 2 + (Y - 0.4) ** 2)) - 0.85 * np.exp(-((X + 0.9) ** 2 + (Y + 0.5) ** 2))
+
+fig, axs = pt.subplots(ncols=2, refwidth=2.6, share=False)
+axs[0].plot(x, np.sin(x) * np.exp(-0.1 * x), color="#e87d4b", label="damped wave")
+axs[0].legend(loc="ur")
+axs[0].format(xlabel="time (s)", ylabel="amplitude", title="Signal")
+
+m = axs[1].contourf(X, Y, Z, levels=11, cmap="IceFire")
+axs[1].colorbar(m, loc="r", label="potential")
+axs[1].format(xlabel="x", ylabel="y", title="Scalar field")
+
+fig.format(abc="A.", suptitle="Two-panel figure rendered in Rust")
+
+# Export to any of Plotato's 5 native backends:
+fig.save("figure.png")   # wgpu GPU raster (4x MSAA)
+fig.save("figure.svg")   # Pure vector SVG in pt
+fig.save("figure.pdf")   # Press-ready krilla PDF
+fig.save("figure.typ")   # Typst with native LaTeX math
+fig.save("figure.html")  # Zero-JS interactive HTML/WASM`;
+
+const gpuiExample = `import plotato as pt
+import numpy as np
+
+x = np.linspace(0, 10, 100_000)
+fig, ax = pt.subplots(refwidth=4.5)
+ax.plot(x, np.sin(x * 8) * np.exp(-0.15 * x), color="#e87d4b")
+ax.format(title="100k points — live GPUI 0.3 window", xlabel="t", ylabel="signal")
+
+# Opens a non-blocking 120 FPS Zed GPUI 0.3 window (Metal / Vulkan / DX12)
+fig.show(window=True)`;
+
+const magicExample = `# Inside Jupyter, Jupytext, Marimo, or a Zed # %% REPL cell:
+import plotato as pt      # auto-registers %plotato magic!
+
+%plotato gpui             # fig.show() opens non-blocking native GPUI 0.3 windows
+%plotato svg              # inline crisp vector SVG output
+%plotato retina           # inline 2x DPI retina GPU PNG output
+%plotato html             # inline zero-JS interactive HTML/WASM output
+%plotato wgpu-fast        # switch active GPU renderer to screen-space decimation
+%plotato typst            # switch active vector exporter to Typst math
+%plotato status           # inspect active backend, show_mode, and inlineformat`;
+
+const rustExample = `// Install from crates.io: cargo add plotato
+use plotato::prelude::*;
+
+fn main() -> Result<(), PlotatoError> {
+    let mut fig = subplots(1, 2);
+    fig.suptitle("Native Rust Plotato");
+
+    fig.axes(0)
+        .plot(&[0.0, 1.0, 2.0, 3.0], &[0.5, 1.8, 1.2, 2.9], Some("Signal"))
+        .scatter(&[0.5, 1.5, 2.5], &[1.1, 1.5, 2.1], Some("Samples"))
+        .title("Wave")
+        .xlabel("Time (s)")
+        .ylabel("Amplitude")
+        .legend(LegendLocation::UpperLeft);
+
+    fig.axes(1)
+        .heatmap(&[0.0, 1.0, 2.0, 3.0], 2, 2, "Fire")
+        .title("Field")
+        .colorbar(Side::Right, "Fire", 0.0, 3.0, Some("Intensity"));
+
+    fig.save("output.pdf")?;
+    Ok(())
+}`;
+
+const juliaExample = `# Install: Pkg.add("Plotato")
+# Or from source: cargo build --release -p plotato-ffi && include("julia/Plotato.jl")
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.0, 3.5), dpi=150.0)
+x = range(0, 2π, length=100)
+
+plot!(ax, x, sin.(x); label="sin(x)", color="#e87d4b", linewidth=1.8)
+scatter!(ax, x[1:10:end], cos.(x[1:10:end]); size=24.0, label="cos(x)")
+format!(ax; title="Trigonometric Signals", xlabel="x (rad)", ylabel="Amplitude")
+legend!(ax; loc="upper right")
+
+savefig(fig, "signals.svg")
+savefig(fig, "signals.pdf")`;
+---
+
+<DocsLayout
+  title="Getting started"
+  description="Serious plots. Silly name. Use Plotato as a drop-in replacement for UltraPlot in Python, drive native 120 FPS GPUI 0.3 windows and %plotato notebook magics, or call the pure-Rust engine directly from Rust and Julia."
+  section="Start"
+  tone="start"
+  headings={headings}
+>
+  <h2 id="python-drop-in">Drop-in Python API</h2>
+  <p>
+    Install from <a href="https://pypi.org/project/plotato/" target="_blank" rel="noopener noreferrer">PyPI</a>
+    with <code>pip install plotato</code>. Plotato exposes the familiar <code>subplots()</code>,
+    <code>ax.format()</code>, outer <code>colorbar()</code>/<code>legend()</code>, and physical
+    <code>refwidth</code> sizing from UltraPlot — backed by zero-copy PyO3 NumPy arrays and
+    pure-Rust rendering. Migrating an existing UltraPlot script takes one line:
+    <code>import plotato as uplt</code>.
+  </p>
+
+  <Code code={pyQuickstart} lang="python" theme="github-dark-dimmed" />
+
+  <div class="plt-callout">
+    <p class="plt-callout-title">Zero-copy NumPy bridge</p>
+    <p>
+      Arrays passed to <code>plot()</code>, <code>scatter()</code>, <code>contourf()</code>, and
+      <code>imshow()</code> cross the PyO3 boundary via <code>PyReadonlyArray1/2</code> without
+      Python per-point loops or intermediate list allocations.
+    </p>
+  </div>
+
+  <h2 id="gpui-viewer">GPUI 0.3 desktop viewer</h2>
+  <p>
+    Call <code>fig.show(window=True)</code> to open an interactive, hardware-accelerated native
+    window built on Zed's <code>gpui 0.3</code> (Metal on macOS, Vulkan on Linux, DX12 on Windows).
+    Windows run non-blocking at up to 120 FPS and reuse the compiled GPU scene cache.
+  </p>
+
+  <Code code={gpuiExample} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="notebook-magic">Jupyter &amp; Zed <code>%plotato</code> magic</h2>
+  <p>
+    Importing <code>plotato</code> inside IPython, JupyterLab, Jupytext, Marimo, or a Zed
+    <code># %%</code> REPL automatically registers the <code>%plotato</code> line magic so you can
+    switch between inline vector SVG, retina GPU PNG, interactive HTML/WASM, or floating GPUI
+    windows on the fly.
+  </p>
+
+  <Code code={magicExample} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="native-rust">Native Rust crate</h2>
+  <p>
+    Add <a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer"><code>plotato</code></a>
+    directly to any Rust binary or simulation pipeline via <code>cargo add plotato</code> with zero
+    Python dependency. The ergonomic builder API emits the exact same <code>FigureSpec</code> and
+    supports SVG, PDF, PNG, Typst, and HTML export via <code>fig.save()</code>.
+  </p>
+
+  <Code code={rustExample} lang="rust" theme="github-dark-dimmed" />
+
+  <h2 id="julia-ffi">Julia C ABI (<code>Plotato.jl</code>)</h2>
+  <p>
+    Julia scientific workflows connect directly to <code>libplotato_ffi</code> via
+    <code>Plotato.jl</code> (<code>Pkg.add("Plotato")</code>) — delivering sub-10 ms SVG, PDF,
+    PNG, and interactive HTML output with zero Plots.jl/GR warmup latency.
+  </p>
+
+  <Code code={juliaExample} lang="julia" theme="github-dark-dimmed" />
+</DocsLayout>

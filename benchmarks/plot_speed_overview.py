@@ -1,8 +1,8 @@
-"""Generate the MegaPlot v0.3.0 speed overview figure using MegaPlot itself."""
+"""Generate the Plotato v0.3.0 speed overview figure using Plotato itself."""
 
 from pathlib import Path
 import numpy as np
-import megaplot as mplt
+import plotato as mplt
 
 
 def main() -> None:
@@ -14,7 +14,7 @@ def main() -> None:
         dpi=200,
     )
     fig.format(
-        suptitle="MegaPlot v0.3.0 Performance Overview — Static Export, Embedded Ecosystems & Retained-GPU Interactivity",
+        suptitle="Plotato v0.3.0 Performance Overview — Static Export, Embedded Ecosystems & Retained-GPU Interactivity",
         abc="(a)",
         abcloc="ul",
     )
@@ -22,8 +22,8 @@ def main() -> None:
     # Colorblind-safe scientific palette
     c_uplt = "#C44E52"     # muted crimson
     c_mpl = "#DD8452"      # warm amber
-    c_emb = "#4C72B0"      # steel blue (MegaPlot + Embedded MPL)
-    c_native = "#2A9D8F"   # crisp teal (MegaPlot Native Rust/GPU)
+    c_emb = "#4C72B0"      # steel blue (Plotato + Embedded MPL)
+    c_native = "#2A9D8F"   # crisp teal (Plotato Native Rust/GPU)
     c_inter = "#1D7874"    # deep teal (RetainedGpuScene)
 
     # ------------------------------------------------------------------
@@ -40,7 +40,7 @@ def main() -> None:
 
     ax0.bar(x_a - w, vals_uplt, width=w, color=c_uplt, label="UltraPlot (MPL)")
     ax0.bar(x_a, vals_mpl, width=w, color=c_mpl, label="Matplotlib")
-    ax0.bar(x_a + w, vals_mplt, width=w, color=c_native, label="MegaPlot (Rust/GPU)")
+    ax0.bar(x_a + w, vals_mplt, width=w, color=c_native, label="Plotato (Rust/GPU)")
 
     for i in range(len(cats_a)):
         ax0.annotate(f"{vals_uplt[i]:.0f}", xy=(x_a[i] - w, vals_uplt[i] * 1.18), ha="center", fontsize=7.0, color=c_uplt)
@@ -75,7 +75,7 @@ def main() -> None:
     cols_b = [c_uplt, c_mpl, c_emb, c_native, c_mpl, c_emb, c_native, c_native]
     x_b = np.arange(len(labels_b), dtype=float)
 
-    ax1.bar([x_b[2]], [vals_b[2]], width=0.62, color=c_emb, label="MegaPlot + Embedded MPL")
+    ax1.bar([x_b[2]], [vals_b[2]], width=0.62, color=c_emb, label="Plotato + Embedded MPL")
     for i, (xv, yv, col) in enumerate(zip(x_b, vals_b, cols_b)):
         if i == 2:
             continue

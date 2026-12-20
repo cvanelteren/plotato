@@ -1,4 +1,4 @@
-"""Tests for MegaPlot v0.4.0 notebook MIME display and `%megaplot` IPython magic."""
+"""Tests for Plotato v0.4.0 notebook MIME display and `%plotato` IPython magic."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ from collections.abc import Iterator
 import numpy as np
 import pytest
 
-import megaplot as mp
-from megaplot.magic import handle_megaplot_magic, load_ipython_extension, try_auto_register_magic
+import plotato as mp
+from plotato.magic import handle_plotato_magic, load_ipython_extension, try_auto_register_magic
 
 
 def _png_dimensions(png_bytes: bytes) -> tuple[int, int]:
@@ -207,49 +207,49 @@ def test_magic_mode_switching_and_status(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     # Status with no args or "status" does not mutate state
-    out_empty = handle_megaplot_magic("")
+    out_empty = handle_plotato_magic("")
     assert "backend='auto'" in out_empty
     assert "inlineformat=" in out_empty
     assert mp.get_show_mode() == "auto"
 
-    out_status = handle_megaplot_magic("status")
+    out_status = handle_plotato_magic("status")
     assert out_status == out_empty
     captured = capsys.readouterr().out
-    assert "MegaPlot display:" in captured
+    assert "Plotato display:" in captured
 
-    # %megaplot inline / svg -> rc['inlineformat'] = 'svg', disables auto-window
+    # %plotato inline / svg -> rc['inlineformat'] = 'svg', disables auto-window
     for cmd in ("inline", "svg"):
         mp.set_show_mode("auto")
-        handle_megaplot_magic(cmd)
+        handle_plotato_magic(cmd)
         assert mp.rc["inlineformat"] == "svg"
         assert mp.get_show_mode() == "inline"
 
-    # %megaplot png -> rc['inlineformat'] = 'png', disables auto-window
-    handle_megaplot_magic("png")
+    # %plotato png -> rc['inlineformat'] = 'png', disables auto-window
+    handle_plotato_magic("png")
     assert mp.rc["inlineformat"] == "png"
     assert mp.get_show_mode() == "inline"
 
-    # %megaplot retina -> rc['inlineformat'] = 'retina', disables auto-window
-    handle_megaplot_magic("retina")
+    # %plotato retina -> rc['inlineformat'] = 'retina', disables auto-window
+    handle_plotato_magic("retina")
     assert mp.rc["inlineformat"] == "retina"
     assert mp.get_show_mode() == "inline"
 
-    # %megaplot html / interactive -> rc['inlineformat'] = 'html', disables auto-window
+    # %plotato html / interactive -> rc['inlineformat'] = 'html', disables auto-window
     for cmd in ("html", "interactive"):
-        handle_megaplot_magic(cmd)
+        handle_plotato_magic(cmd)
         assert mp.rc["inlineformat"] == "html"
         assert mp.get_show_mode() == "inline"
 
     # Status reflects current inlineformat and backend
-    handle_megaplot_magic("wgpu-fast")
-    status_after = handle_megaplot_magic("status")
+    handle_plotato_magic("wgpu-fast")
+    status_after = handle_plotato_magic("status")
     assert "inlineformat='html'" in status_after
     assert "backend='wgpu-fast'" in status_after
     assert "show_mode='inline'" in status_after
 
     # Verify auto-window is disabled in inline modes even outside a ZMQ kernel
     launched: list[tuple[str, str | None]] = []
-    import megaplot.viewer as viewer_mod
+    import plotato.viewer as viewer_mod
 
     monkeypatch.setattr(
         viewer_mod,
@@ -264,10 +264,10 @@ def test_magic_mode_switching_and_status(
     fig.show()
     assert launched == []
 
-    # %megaplot gpui / window re-enables GPUI interactive window mode
+    # %plotato gpui / window re-enables GPUI interactive window mode
     for cmd in ("gpui", "window"):
-        handle_megaplot_magic("inline")
-        handle_megaplot_magic(cmd)
+        handle_plotato_magic("inline")
+        handle_plotato_magic(cmd)
         assert mp.get_show_mode() == "gpui"
 
     fig.show(title="Window Mode", block=False)
@@ -275,8 +275,8 @@ def test_magic_mode_switching_and_status(
     assert launched[0][1] == "Window Mode"
 
     # Unknown magic token raises ValueError
-    with pytest.raises(ValueError, match="Unknown %megaplot option"):
-        handle_megaplot_magic("unknown_display_option")
+    with pytest.raises(ValueError, match="Unknown %plotato option"):
+        handle_plotato_magic("unknown_display_option")
 
 
 def test_magic_extension_registration(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -288,11 +288,11 @@ def test_magic_extension_registration(monkeypatch: pytest.MonkeyPatch) -> None:
 
     shell = _FakeShell()
     load_ipython_extension(shell)
-    assert registered["line:megaplot"] is handle_megaplot_magic
+    assert registered["line:plotato"] is handle_plotato_magic
 
     registered.clear()
     fake_ipython = types.ModuleType("IPython")
     fake_ipython.get_ipython = lambda: shell  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "IPython", fake_ipython)
     assert try_auto_register_magic() is True
-    assert registered["line:megaplot"] is handle_megaplot_magic
+    assert registered["line:plotato"] is handle_plotato_magic

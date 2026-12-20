@@ -1,4 +1,4 @@
-"""Generate a 14-pair side-by-side HTML visual parity gallery: UltraPlot 2.7 vs MegaPlot v0.3."""
+"""Generate a 14-pair side-by-side HTML visual parity gallery: UltraPlot 2.7 vs Plotato v0.3."""
 
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import ultraplot as uplt
-import megaplot as mp
+import plotato as mp
 
 # Reset UltraPlot to its TRUE shipped stock defaults (independent of any user ~/.ultraplot/ultraplotrc)
 uplt.rc.update({
@@ -960,7 +960,7 @@ def build_html(records: list[dict], img_prefix: str) -> str:
     for r in records:
         slug = r["slug"]
         u_img = f"{img_prefix}{slug}_ultraplot.png"
-        m_img = f"{img_prefix}{slug}_megaplot.png"
+        m_img = f"{img_prefix}{slug}_plotato.png"
         cards_html.append(f"""
     <article class="card" data-cat="{html.escape(r['category'])}">
       <div class="card-head">
@@ -973,7 +973,7 @@ def build_html(records: list[dict], img_prefix: str) -> str:
         </div>
         <div class="metrics">
           <span class="badge up">UltraPlot: {r['uplt_ms']:.1f} ms</span>
-          <span class="badge mp">MegaPlot: {r['mp_ms']:.1f} ms</span>
+          <span class="badge mp">Plotato: {r['mp_ms']:.1f} ms</span>
           <span class="badge fast">{r['speedup']:.1f}× faster</span>
         </div>
       </div>
@@ -983,8 +983,8 @@ def build_html(records: list[dict], img_prefix: str) -> str:
           <img src="{u_img}" alt="UltraPlot — {html.escape(r['title'])}" loading="lazy" onclick="openLightbox(this.src, this.alt)" />
         </figure>
         <figure class="pane">
-          <figcaption><span>MegaPlot v0.3</span><span class="dim accent">Native Rust ({r['mp_ms']:.1f} ms)</span></figcaption>
-          <img src="{m_img}" alt="MegaPlot — {html.escape(r['title'])}" loading="lazy" onclick="openLightbox(this.src, this.alt)" />
+          <figcaption><span>Plotato v0.3</span><span class="dim accent">Native Rust ({r['mp_ms']:.1f} ms)</span></figcaption>
+          <img src="{m_img}" alt="Plotato — {html.escape(r['title'])}" loading="lazy" onclick="openLightbox(this.src, this.alt)" />
         </figure>
       </div>
     </article>""")
@@ -994,7 +994,7 @@ def build_html(records: list[dict], img_prefix: str) -> str:
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>UltraPlot 2.7 vs MegaPlot v0.3 — Side-by-Side Parity Gallery</title>
+<title>UltraPlot 2.7 vs Plotato v0.3 — Side-by-Side Parity Gallery</title>
 <style>
   :root {{
     --bg: #f6f7f9;
@@ -1177,12 +1177,12 @@ def build_html(records: list[dict], img_prefix: str) -> str:
 <body>
 <div class="wrap">
   <header>
-    <h1>UltraPlot 2.7 vs MegaPlot v0.3 — Side-by-Side Test Figure Gallery</h1>
+    <h1>UltraPlot 2.7 vs Plotato v0.3 — Side-by-Side Test Figure Gallery</h1>
     <p>14 paired test figures rendered at {DPI} DPI on the exact same data. Click any figure to zoom full-screen.</p>
     <div class="kpi-row">
       <div class="kpi"><div class="label">Test Pairs</div><div class="val">{len(records)} / {len(records)}</div></div>
       <div class="kpi"><div class="label">Total UltraPlot Time</div><div class="val">{total_up:.0f} ms</div></div>
-      <div class="kpi"><div class="label">Total MegaPlot Time</div><div class="val">{total_mp:.0f} ms</div></div>
+      <div class="kpi"><div class="label">Total Plotato Time</div><div class="val">{total_mp:.0f} ms</div></div>
       <div class="kpi"><div class="label">Total Suite Speedup</div><div class="val fast">{total_up / total_mp:.1f}×</div></div>
       <div class="kpi"><div class="label">Geomean Speedup</div><div class="val fast">{geomean:.1f}×</div></div>
     </div>
@@ -1237,10 +1237,10 @@ def main() -> None:
         speedup = up_ms / mp_ms
 
         (OUT_DIR / f"{slug}_ultraplot.png").write_bytes(up_bytes)
-        (OUT_DIR / f"{slug}_megaplot.png").write_bytes(mp_bytes)
+        (OUT_DIR / f"{slug}_plotato.png").write_bytes(mp_bytes)
         if SCRATCH_DIR.exists():
             (SCRATCH_IMG_DIR / f"{slug}_ultraplot.png").write_bytes(up_bytes)
-            (SCRATCH_IMG_DIR / f"{slug}_megaplot.png").write_bytes(mp_bytes)
+            (SCRATCH_IMG_DIR / f"{slug}_plotato.png").write_bytes(mp_bytes)
 
         records.append({
             "slug": slug,
@@ -1251,12 +1251,12 @@ def main() -> None:
             "mp_ms": round(mp_ms, 2),
             "speedup": round(speedup, 1),
         })
-        print(f"[{slug}] UltraPlot: {up_ms:7.1f} ms | MegaPlot: {mp_ms:6.2f} ms | Speedup: {speedup:5.1f}x")
+        print(f"[{slug}] UltraPlot: {up_ms:7.1f} ms | Plotato: {mp_ms:6.2f} ms | Speedup: {speedup:5.1f}x")
 
     (OUT_DIR / "metrics.json").write_text(json.dumps(records, indent=2))
     (OUT_DIR / "index.html").write_text(build_html(records, img_prefix=""))
     if SCRATCH_DIR.exists():
-        (SCRATCH_DIR / "ultraplot_vs_megaplot_gallery.html").write_text(
+        (SCRATCH_DIR / "ultraplot_vs_plotato_gallery.html").write_text(
             build_html(records, img_prefix="parity_gallery/")
         )
     print(f"Done! Rendered {len(records)} pairs into {OUT_DIR} and {SCRATCH_DIR}")

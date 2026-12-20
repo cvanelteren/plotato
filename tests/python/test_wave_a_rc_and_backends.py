@@ -10,9 +10,9 @@ from typing import Any
 import numpy as np
 import pytest
 
-import megaplot as mp
-from megaplot import backends
-from megaplot.rc import RcConfigurator, load_user_rc, rc, rc_matplotlib, rc_ultraplot
+import plotato as mp
+from plotato import backends
+from plotato.rc import RcConfigurator, load_user_rc, rc, rc_matplotlib, rc_ultraplot
 
 
 @pytest.fixture(autouse=True)
@@ -140,7 +140,7 @@ def test_rc_catalog_exceeds_450_authentic_keys() -> None:
     assert missing == [], f"Missing expected rc keys: {missing}"
 
 
-def test_rc_preserves_megaplot_shipped_defaults() -> None:
+def test_rc_preserves_plotato_shipped_defaults() -> None:
     assert rc["theme"] == "ultraplot"
     assert rc["dpi"] == 150.0
     assert rc["font.size"] == 9.0
@@ -235,14 +235,14 @@ def test_rc_matplotlib_and_rc_ultraplot_views_live_sync() -> None:
 
 
 # ---------------------------------------------------------------------------
-# 3. load_user_rc() and MEGAPLOT_NO_RC=1
+# 3. load_user_rc() and PLOTATO_NO_RC=1
 # ---------------------------------------------------------------------------
 
 
 def test_load_user_rc_precedence_and_resilience(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.delenv("MEGAPLOT_NO_RC", raising=False)
+    monkeypatch.delenv("PLOTATO_NO_RC", raising=False)
     home = tmp_path / "home"
     cwd = tmp_path / "project"
     home.mkdir()
@@ -257,7 +257,7 @@ def test_load_user_rc_precedence_and_resilience(
         "# home ultraplot\nfont.size: 10.5\ncmap: Viridis\nunknown.home.key: 123\n",
         encoding="utf-8",
     )
-    (home / ".megaplotrc").write_text(
+    (home / ".plotatorc").write_text(
         "font.size: 11.5\ngrid.alpha: 0.25\n",
         encoding="utf-8",
     )
@@ -265,7 +265,7 @@ def test_load_user_rc_precedence_and_resilience(
         "cmap: Plasma\nunknown_local_key: hello\n",
         encoding="utf-8",
     )
-    (cwd / "megaplotrc").write_text(
+    (cwd / "plotatorc").write_text(
         "grid.alpha: 0.42\nmalformed line without colon\n",
         encoding="utf-8",
     )
@@ -273,16 +273,16 @@ def test_load_user_rc_precedence_and_resilience(
     loaded = load_user_rc(cfg, home_dir=home, cwd=cwd)
     assert loaded == [
         home / ".ultraplotrc",
-        home / ".megaplotrc",
+        home / ".plotatorc",
         cwd / "ultraplotrc",
-        cwd / "megaplotrc",
+        cwd / "plotatorc",
     ]
     assert cfg["font.size"] == 11.5
     assert cfg["cmap"] == "Plasma"
     assert cfg["grid.alpha"] == 0.42
 
-    # MEGAPLOT_NO_RC=1 skips loading completely
-    monkeypatch.setenv("MEGAPLOT_NO_RC", "1")
+    # PLOTATO_NO_RC=1 skips loading completely
+    monkeypatch.setenv("PLOTATO_NO_RC", "1")
     cfg_no_rc = RcConfigurator()
     assert load_user_rc(cfg_no_rc, home_dir=home, cwd=cwd) == []
     assert cfg_no_rc["font.size"] == 9.0

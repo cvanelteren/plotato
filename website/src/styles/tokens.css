@@ -1,0 +1,141 @@
+/* ==========================================================================
+   Plotato Design Tokens — Rust-Native Sister Palette to UltraPlot
+   Typography: Newsreader (display/headings/leads) + Inter (body/UI) + JetBrains Mono
+   Palette: Deep Obsidian-Ember stage, Deep Mineral Charcoal canvas, Roasted Copper accent.
+   ========================================================================== */
+
+:root {
+  /* Typography */
+  --font-serif: "Newsreader Variable", "Iowan Old Style", Georgia, serif;
+  --font-sans: "Inter Variable", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Type scale */
+  --text-xs: 0.78rem;
+  --text-sm: 0.88rem;
+  --text-base: 1.02rem;
+  --text-lg: 1.15rem;
+  --text-xl: 1.32rem;
+  --text-2xl: 1.65rem;
+  --text-3xl: clamp(2.1rem, 3.4vw, 2.75rem);
+  --text-4xl: clamp(3.4rem, 7vw, 6.8rem);
+
+  /* Layout metrics */
+  --header-height: 3.75rem;
+  --sidebar-width: 16rem;
+  --measure: 44rem;
+  --container-max: 84rem;
+  --wrap-max: 1120px;
+
+  /* Calm editorial radii */
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+  --radius-pill: 999px;
+
+  /* Deep Obsidian-Ember Hero Stage & Closing Band */
+  --stage: #130f10;
+  --stage-2: #2b1a15;
+  --stage-ink: #f6f2ef;
+  --stage-mist: #cfc0b8;
+  --stage-dim: #96837a;
+  --stage-accent: #e87d4b;
+  --stage-line: rgba(246, 242, 239, 0.14);
+
+  /* Deep Mineral Charcoal Canvas */
+  --bg: #100d0e;
+  --bg-elevated: #181314;
+  --bg-subtle: #221a1c;
+  --bg-code: #181314;
+  --bg-hover: #2c2123;
+  --bg-glass: rgba(16, 13, 14, 0.9);
+
+  --ink: #f6f2ef;
+  --ink-secondary: #d8cbc4;
+  --ink-muted: #a6958d;
+  --ink-subtle: #827169;
+
+  --rule: #f6f2ef;
+  --hair: #2f2426;
+  --border: #2f2426;
+  --border-strong: #463538;
+  --border-subtle: #20181a;
+
+  /* Rust Copper Accent */
+  --accent: #e87d4b;
+  --accent-hover: #f4a278;
+  --accent-ink: #160c08;
+  --accent-soft: rgba(232, 125, 75, 0.12);
+  --accent-soft-hover: rgba(232, 125, 75, 0.2);
+  --accent-border: rgba(232, 125, 75, 0.42);
+
+  /* Editorial Section Palette */
+  --sec-start: #e87d4b;
+  --sec-start-soft: rgba(232, 125, 75, 0.12);
+  --sec-start-border: rgba(232, 125, 75, 0.42);
+
+  --sec-guide: #ebb35a;
+  --sec-guide-soft: rgba(235, 179, 90, 0.12);
+  --sec-guide-border: rgba(235, 179, 90, 0.42);
+
+  --sec-advanced: #5ec2b0;
+  --sec-advanced-soft: rgba(94, 194, 176, 0.12);
+  --sec-advanced-border: rgba(94, 194, 176, 0.42);
+
+  --sec-ref: #8ab4f8;
+  --sec-ref-soft: rgba(138, 180, 248, 0.12);
+  --sec-ref-border: rgba(138, 180, 248, 0.42);
+
+  /* Active section color defaults (overridden by [data-tone]) */
+  --page-accent: var(--sec-start);
+  --page-accent-soft: var(--sec-start-soft);
+  --page-accent-border: var(--sec-start-border);
+
+  /* Callouts */
+  --note-bg: rgba(232, 125, 75, 0.08);
+  --note-border: #e87d4b;
+  --tip-bg: rgba(94, 194, 176, 0.08);
+  --tip-border: #5ec2b0;
+  --important-bg: rgba(138, 180, 248, 0.09);
+  --important-border: #8ab4f8;
+  --warning-bg: rgba(235, 179, 90, 0.09);
+  --warning-border: #ebb35a;
+
+  /* Figures & Diagram Plates */
+  --figure-bg: #181314;
+  --figure-border: #2f2426;
+  --diagram-plate-bg: #f5f2ee;
+
+  color-scheme: dark;
+}
+
+/* Per-section tone overrides */
+[data-tone="start"] {
+  --page-accent: var(--sec-start);
+  --page-accent-soft: var(--sec-start-soft);
+  --page-accent-border: var(--sec-start-border);
+}
+
+[data-tone="guide"] {
+  --page-accent: var(--sec-guide);
+  --page-accent-soft: var(--sec-guide-soft);
+  --page-accent-border: var(--sec-guide-border);
+}
+
+[data-tone="advanced"] {
+  --page-accent: var(--sec-advanced);
+  --page-accent-soft: var(--sec-advanced-soft);
+  --page-accent-border: var(--sec-advanced-border);
+}
+
+[data-tone="ref"] {
+  --page-accent: var(--sec-ref);
+  --page-accent-soft: var(--sec-ref-soft);
+  --page-accent-border: var(--sec-ref-border);
+}
+
+/* Shiki code blocks inherit surface background from --bg-code */
+.astro-code,
+.astro-code span {
+  background-color: transparent !important;
+}

@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""MegaPlot v0.5 Multi-Backend Benchmark Suite vs UltraPlot 2.7 & Matplotlib.
+"""Plotato v0.5 Multi-Backend Benchmark Suite vs UltraPlot 2.7 & Matplotlib.
 
 Benchmarks warm median end-to-end render latency (ms) over 5 timed iterations
 after 1 warmup iteration (figure creation + plotting + layout + render to
-bytes/str) across 5 canonical scientific workloads and all 5 native MegaPlot
+bytes/str) across 5 canonical scientific workloads and all 5 native Plotato
 backends (PNG wgpu, SVG, PDF, Typst, HTML/WASM) alongside UltraPlot and
 Matplotlib (PNG, SVG, PDF).
 
 Outputs:
     - Markdown comparison table printed to stdout
     - ``benchmarks/v05_backend_bench.json``
-    - ``benchmarks/v05_backend_benchmark.png`` (rendered using MegaPlot itself)
+    - ``benchmarks/v05_backend_benchmark.png`` (rendered using Plotato itself)
     - Copy of PNG in the session scratch directory (if present)
 
 Usage:
@@ -50,7 +50,7 @@ try:
 except ImportError:
     uplt = None
 
-import megaplot as mp
+import plotato as mp
 
 ROOT = Path(__file__).resolve().parent
 JSON_PATH = ROOT / "v05_backend_bench.json"
@@ -139,7 +139,7 @@ def _mp_render(fig: Any, fmt: str) -> bytes | str:
         return fig.to_typst()
     if fmt == "html":
         return fig.to_html()
-    raise ValueError(f"Unsupported MegaPlot format: {fmt}")
+    raise ValueError(f"Unsupported Plotato format: {fmt}")
 
 
 def _mpl_savefig(fig: Any, fmt: str) -> bytes:
@@ -251,7 +251,7 @@ def _build_runners(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
     runners["Multi-Subplot 2×2"] = {
         "note": "4 subplots, 3 lines × 500 pts, legend, suptitle",
-        "megaplot": mp_multi,
+        "plotato": mp_multi,
         "ultraplot": uplt_multi if uplt is not None else None,
         "matplotlib": mpl_multi,
     }
@@ -277,7 +277,7 @@ def _build_runners(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
     runners["Dense Scatter 50k"] = {
         "note": "50,000 points with colormap",
-        "megaplot": mp_scatter,
+        "plotato": mp_scatter,
         "ultraplot": uplt_scatter if uplt is not None else None,
         "matplotlib": mpl_scatter,
     }
@@ -306,7 +306,7 @@ def _build_runners(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
     runners["Contourf + Colorbar"] = {
         "note": "100×100 grid, 12 levels, discrete outer colorbar",
-        "megaplot": mp_contourf,
+        "plotato": mp_contourf,
         "ultraplot": uplt_contourf if uplt is not None else None,
         "matplotlib": mpl_contourf,
     }
@@ -362,11 +362,11 @@ def _build_runners(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
             fig.colorbar(m, ax=ax, orientation="horizontal", label="Field", shrink=0.8)
             return _mpl_savefig(fig, fmt)
 
-        geo_note = "MegaPlot native Robinson vs Cartesian fallback (Cartopy unavailable)"
+        geo_note = "Plotato native Robinson vs Cartesian fallback (Cartopy unavailable)"
 
     runners["Global Geo Map"] = {
         "note": geo_note,
-        "megaplot": mp_geo,
+        "plotato": mp_geo,
         "ultraplot": uplt_geo if uplt is not None else None,
         "matplotlib": mpl_geo,
     }
@@ -396,7 +396,7 @@ def _build_runners(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
     runners["3D Surface 60×60"] = {
         "note": "60×60 Z surface mesh",
-        "megaplot": mp_surface3d,
+        "plotato": mp_surface3d,
         "ultraplot": uplt_surface3d if uplt is not None else None,
         "matplotlib": mpl_surface3d,
     }
@@ -413,15 +413,15 @@ def run_suite(warmup: int = 1, reps: int = 5) -> dict[str, Any]:
         spec = runners[wname]
         entry: dict[str, Any] = {
             "note": spec["note"],
-            "megaplot": {},
+            "plotato": {},
             "ultraplot": {},
             "matplotlib": {},
             "speedup_png": {},
         }
 
         for fmt, _label in MP_BACKENDS:
-            entry["megaplot"][fmt] = _bench_ms(
-                lambda f=spec["megaplot"], m=fmt: f(m),
+            entry["plotato"][fmt] = _bench_ms(
+                lambda f=spec["plotato"], m=fmt: f(m),
                 warmup=warmup,
                 reps=reps,
             )
@@ -441,7 +441,7 @@ def run_suite(warmup: int = 1, reps: int = 5) -> dict[str, Any]:
                 reps=reps,
             )
 
-        mp_png = entry["megaplot"]["png"]["median_ms"]
+        mp_png = entry["plotato"]["png"]["median_ms"]
         mpl_png = entry["matplotlib"]["png"]["median_ms"]
         entry["speedup_png"]["vs_matplotlib"] = round(mpl_png / mp_png, 2) if mp_png > 0 else None
         if "png" in entry["ultraplot"]:
@@ -457,7 +457,7 @@ def run_suite(warmup: int = 1, reps: int = 5) -> dict[str, Any]:
     return {
         "schema_version": 1,
         "timestamp_utc": datetime.now(timezone.utc).isoformat(),
-        "megaplot_version": getattr(mp, "__version__", "unknown"),
+        "plotato_version": getattr(mp, "__version__", "unknown"),
         "ultraplot_version": getattr(uplt, "__version__", "unavailable") if uplt is not None else "unavailable",
         "matplotlib_version": matplotlib.__version__,
         "cartopy_version": getattr(cartopy, "__version__", None)
@@ -491,15 +491,15 @@ def _fmt_x(val: float | None) -> str:
 def print_markdown_tables(payload: dict[str, Any]) -> None:
     workloads = payload["workloads"]
     print()
-    print("### MegaPlot v0.5 vs UltraPlot 2.7 vs Matplotlib (Median Render Time, ms @ 150 DPI)")
+    print("### Plotato v0.5 vs UltraPlot 2.7 vs Matplotlib (Median Render Time, ms @ 150 DPI)")
     print()
     print(
-        "| Workload | MegaPlot PNG (wgpu) | UltraPlot PNG | Matplotlib PNG | MegaPlot vs UltraPlot | MegaPlot vs Matplotlib |"
+        "| Workload | Plotato PNG (wgpu) | UltraPlot PNG | Matplotlib PNG | Plotato vs UltraPlot | Plotato vs Matplotlib |"
     )
     print("|---|---:|---:|---:|---:|---:|")
     for wname in WORKLOAD_ORDER:
         w = workloads[wname]
-        mp_png = w["megaplot"]["png"]["median_ms"]
+        mp_png = w["plotato"]["png"]["median_ms"]
         up_png = w["ultraplot"].get("png", {}).get("median_ms")
         mpl_png = w["matplotlib"]["png"]["median_ms"]
         sp_up = w["speedup_png"]["vs_ultraplot"]
@@ -517,7 +517,7 @@ def print_markdown_tables(payload: dict[str, Any]) -> None:
     print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|")
     for wname in WORKLOAD_ORDER:
         w = workloads[wname]
-        mp_b = w["megaplot"]
+        mp_b = w["plotato"]
         up_b = w["ultraplot"]
         mpl_b = w["matplotlib"]
         print(
@@ -538,11 +538,11 @@ def print_markdown_tables(payload: dict[str, Any]) -> None:
 
 
 def render_summary_figure(payload: dict[str, Any], png_path: Path) -> None:
-    """Render a 2-panel publication-quality summary figure using MegaPlot itself."""
+    """Render a 2-panel publication-quality summary figure using Plotato itself."""
     workloads = payload["workloads"]
     x = np.arange(len(WORKLOAD_ORDER), dtype=float)
 
-    mp_png = [workloads[w]["megaplot"]["png"]["median_ms"] for w in WORKLOAD_ORDER]
+    mp_png = [workloads[w]["plotato"]["png"]["median_ms"] for w in WORKLOAD_ORDER]
     mpl_png = [workloads[w]["matplotlib"]["png"]["median_ms"] for w in WORKLOAD_ORDER]
     uplt_png = [
         workloads[w]["ultraplot"].get("png", {}).get("median_ms", np.nan)
@@ -557,21 +557,21 @@ def render_summary_figure(payload: dict[str, Any], png_path: Path) -> None:
     )
     fig.format(
         suptitle=(
-            "MegaPlot v0.5.1 Multi-Backend Benchmark — "
+            "Plotato v0.5.1 Multi-Backend Benchmark — "
             "End-to-End Median Render Time (150 DPI, lower is better)"
         ),
         abc="(a)",
         abcloc="ul",
     )
 
-    # Panel A: Raster PNG Comparison (MegaPlot wgpu vs Matplotlib vs UltraPlot)
+    # Panel A: Raster PNG Comparison (Plotato wgpu vs Matplotlib vs UltraPlot)
     ax0 = axs[0, 0]
     w_a = 0.24
     c_mp = "#1D7874"
     c_mpl = "#E07A5F"
     c_uplt = "#3D5A80"
 
-    ax0.bar(x - w_a, mp_png, width=w_a, color=c_mp, label="MegaPlot (wgpu)")
+    ax0.bar(x - w_a, mp_png, width=w_a, color=c_mp, label="Plotato (wgpu)")
     ax0.bar(x, mpl_png, width=w_a, color=c_mpl, label="Matplotlib (Agg)")
     ax0.bar(x + w_a, uplt_png, width=w_a, color=c_uplt, label="UltraPlot 2.7")
 
@@ -602,13 +602,13 @@ def render_summary_figure(payload: dict[str, Any], png_path: Path) -> None:
                 color=c_uplt,
             )
 
-    # Panel B: Vector & Interactive Backends — MegaPlot vs Matplotlib & UltraPlot
+    # Panel B: Vector & Interactive Backends — Plotato vs Matplotlib & UltraPlot
     ax1 = axs[0, 1]
     mp_vec_styles = [
-        ("megaplot", "svg", "MP SVG", "#2A9D8F"),
-        ("megaplot", "pdf", "MP PDF (krilla)", "#457B9D"),
-        ("megaplot", "typst", "MP Typst", "#E9C46A"),
-        ("megaplot", "html", "MP HTML/WASM", "#F4A261"),
+        ("plotato", "svg", "MP SVG", "#2A9D8F"),
+        ("plotato", "pdf", "MP PDF (krilla)", "#457B9D"),
+        ("plotato", "typst", "MP Typst", "#E9C46A"),
+        ("plotato", "html", "MP HTML/WASM", "#F4A261"),
     ]
     py_vec_styles = [
         ("matplotlib", "svg", "MPL SVG", "#F2A68D"),
@@ -619,7 +619,7 @@ def render_summary_figure(payload: dict[str, Any], png_path: Path) -> None:
     all_styles = mp_vec_styles + py_vec_styles
     w_b = 0.092
     group_gap = 0.045
-    # 4 MegaPlot bars on the left, small visual gap, 4 Matplotlib/UltraPlot bars on the right
+    # 4 Plotato bars on the left, small visual gap, 4 Matplotlib/UltraPlot bars on the right
     offsets = np.array([
         -3.5 * w_b - 0.5 * group_gap,
         -2.5 * w_b - 0.5 * group_gap,
@@ -640,10 +640,10 @@ def render_summary_figure(payload: dict[str, Any], png_path: Path) -> None:
         all_vals.extend(v for v in vals if not np.isnan(v))
         ax1.bar(x + offsets[idx], vals, width=w_b, color=bcol, label=blabel)
 
-    # Annotate MegaPlot SVG (fastest vector) and UltraPlot PDF (slowest vector) per workload
+    # Annotate Plotato SVG (fastest vector) and UltraPlot PDF (slowest vector) per workload
     for j, wname in enumerate(WORKLOAD_ORDER):
-        mp_svg = workloads[wname]["megaplot"]["svg"]["median_ms"]
-        mp_pdf = workloads[wname]["megaplot"]["pdf"]["median_ms"]
+        mp_svg = workloads[wname]["plotato"]["svg"]["median_ms"]
+        mp_pdf = workloads[wname]["plotato"]["pdf"]["median_ms"]
         up_pdf = workloads[wname].get("ultraplot", {}).get("pdf", {}).get("median_ms")
         mpl_pdf = workloads[wname]["matplotlib"]["pdf"]["median_ms"]
         ax1.annotate(
@@ -696,7 +696,7 @@ def render_summary_figure(payload: dict[str, Any], png_path: Path) -> None:
 
     ax1.legend(loc="ur", ncols=2, fontsize=6.5)
     ax1.format(
-        title="Vector & Web Backends (MegaPlot vs Matplotlib & UltraPlot)",
+        title="Vector & Web Backends (Plotato vs Matplotlib & UltraPlot)",
         ylabel="Median render time (ms, log scale)",
         yscale="log",
         ylim=(y_lo, y_hi),
@@ -711,7 +711,7 @@ def render_summary_figure(payload: dict[str, Any], png_path: Path) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="MegaPlot v0.5 multi-backend benchmark suite")
+    parser = argparse.ArgumentParser(description="Plotato v0.5 multi-backend benchmark suite")
     parser.add_argument("--warmup", type=int, default=1, help="Warmup iterations (default: 1)")
     parser.add_argument("--reps", type=int, default=5, help="Timed iterations (default: 5)")
     parser.add_argument(

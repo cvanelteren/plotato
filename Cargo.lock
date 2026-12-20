@@ -2962,189 +2962,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "megaplot"
-version = "0.3.0"
-dependencies = [
- "megaplot-core",
- "megaplot-export-pdf",
- "megaplot-export-svg",
- "megaplot-export-typst",
- "megaplot-layout",
- "megaplot-render-wgpu",
- "megaplot-style",
- "megaplot-wasm",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "megaplot-core"
-version = "0.3.0"
-dependencies = [
- "chrono",
- "glam",
- "megaplot-geo",
- "megaplot-style",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "megaplot-export-pdf"
-version = "0.3.0"
-dependencies = [
- "fontdb 0.24.0",
- "glam",
- "krilla",
- "megaplot-core",
- "megaplot-geo",
- "megaplot-layout",
- "megaplot-style",
- "png",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "megaplot-export-svg"
-version = "0.3.0"
-dependencies = [
- "base64 0.23.1",
- "glam",
- "megaplot-core",
- "megaplot-geo",
- "megaplot-layout",
- "megaplot-style",
- "png",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "megaplot-export-typst"
-version = "0.3.0"
-dependencies = [
- "glam",
- "megaplot-core",
- "megaplot-export-svg",
- "megaplot-geo",
- "megaplot-layout",
- "megaplot-style",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "megaplot-ffi"
-version = "0.3.0"
-dependencies = [
- "megaplot-core",
- "megaplot-export-pdf",
- "megaplot-export-svg",
- "megaplot-render-wgpu",
- "megaplot-style",
- "megaplot-wasm",
-]
-
-[[package]]
-name = "megaplot-geo"
-version = "0.3.0"
-dependencies = [
- "serde",
-]
-
-[[package]]
-name = "megaplot-layout"
-version = "0.3.0"
-dependencies = [
- "megaplot-core",
- "megaplot-geo",
- "megaplot-style",
- "serde",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "megaplot-py"
-version = "0.3.0"
-dependencies = [
- "megaplot-core",
- "megaplot-export-pdf",
- "megaplot-export-svg",
- "megaplot-export-typst",
- "megaplot-geo",
- "megaplot-layout",
- "megaplot-render-wgpu",
- "megaplot-style",
- "megaplot-wasm",
- "megaplot-window",
- "numpy",
- "pyo3",
- "serde_json",
-]
-
-[[package]]
-name = "megaplot-render-wgpu"
-version = "0.3.0"
-dependencies = [
- "bytemuck",
- "fontdb 0.24.0",
- "fontdue",
- "glam",
- "megaplot-core",
- "megaplot-geo",
- "megaplot-layout",
- "megaplot-style",
- "png",
- "pollster 1.0.3",
- "thiserror 2.0.21",
- "wgpu",
-]
-
-[[package]]
-name = "megaplot-style"
-version = "0.3.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "megaplot-wasm"
-version = "0.3.0"
-dependencies = [
- "megaplot-core",
- "megaplot-export-svg",
- "megaplot-geo",
- "megaplot-layout",
- "megaplot-style",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "wasm-bindgen",
-]
-
-[[package]]
-name = "megaplot-window"
-version = "0.3.0"
-dependencies = [
- "async-channel",
- "gpui",
- "gpui_platform",
- "image",
- "megaplot-core",
- "megaplot-export-pdf",
- "megaplot-export-svg",
- "megaplot-export-typst",
- "megaplot-geo",
- "megaplot-layout",
- "megaplot-render-wgpu",
- "megaplot-style",
- "megaplot-wasm",
- "serde_json",
- "smallvec",
- "thiserror 2.0.21",
-]
-
-[[package]]
 name = "memchr"
 version = "2.8.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4022,6 +3839,189 @@ name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
+
+[[package]]
+name = "plotato"
+version = "0.3.0"
+dependencies = [
+ "plotato-core",
+ "plotato-export-pdf",
+ "plotato-export-svg",
+ "plotato-export-typst",
+ "plotato-layout",
+ "plotato-render-wgpu",
+ "plotato-style",
+ "plotato-wasm",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "plotato-core"
+version = "0.3.0"
+dependencies = [
+ "chrono",
+ "glam",
+ "plotato-geo",
+ "plotato-style",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "plotato-export-pdf"
+version = "0.3.0"
+dependencies = [
+ "fontdb 0.24.0",
+ "glam",
+ "krilla",
+ "plotato-core",
+ "plotato-geo",
+ "plotato-layout",
+ "plotato-style",
+ "png",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "plotato-export-svg"
+version = "0.3.0"
+dependencies = [
+ "base64 0.23.1",
+ "glam",
+ "plotato-core",
+ "plotato-geo",
+ "plotato-layout",
+ "plotato-style",
+ "png",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "plotato-export-typst"
+version = "0.3.0"
+dependencies = [
+ "glam",
+ "plotato-core",
+ "plotato-export-svg",
+ "plotato-geo",
+ "plotato-layout",
+ "plotato-style",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "plotato-ffi"
+version = "0.3.0"
+dependencies = [
+ "plotato-core",
+ "plotato-export-pdf",
+ "plotato-export-svg",
+ "plotato-render-wgpu",
+ "plotato-style",
+ "plotato-wasm",
+]
+
+[[package]]
+name = "plotato-geo"
+version = "0.3.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "plotato-layout"
+version = "0.3.0"
+dependencies = [
+ "plotato-core",
+ "plotato-geo",
+ "plotato-style",
+ "serde",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "plotato-py"
+version = "0.3.0"
+dependencies = [
+ "numpy",
+ "plotato-core",
+ "plotato-export-pdf",
+ "plotato-export-svg",
+ "plotato-export-typst",
+ "plotato-geo",
+ "plotato-layout",
+ "plotato-render-wgpu",
+ "plotato-style",
+ "plotato-wasm",
+ "plotato-window",
+ "pyo3",
+ "serde_json",
+]
+
+[[package]]
+name = "plotato-render-wgpu"
+version = "0.3.0"
+dependencies = [
+ "bytemuck",
+ "fontdb 0.24.0",
+ "fontdue",
+ "glam",
+ "plotato-core",
+ "plotato-geo",
+ "plotato-layout",
+ "plotato-style",
+ "png",
+ "pollster 1.0.3",
+ "thiserror 2.0.21",
+ "wgpu",
+]
+
+[[package]]
+name = "plotato-style"
+version = "0.3.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "plotato-wasm"
+version = "0.3.0"
+dependencies = [
+ "plotato-core",
+ "plotato-export-svg",
+ "plotato-geo",
+ "plotato-layout",
+ "plotato-style",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "wasm-bindgen",
+]
+
+[[package]]
+name = "plotato-window"
+version = "0.3.0"
+dependencies = [
+ "async-channel",
+ "gpui",
+ "gpui_platform",
+ "image",
+ "plotato-core",
+ "plotato-export-pdf",
+ "plotato-export-svg",
+ "plotato-export-typst",
+ "plotato-geo",
+ "plotato-layout",
+ "plotato-render-wgpu",
+ "plotato-style",
+ "plotato-wasm",
+ "serde_json",
+ "smallvec",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "png"

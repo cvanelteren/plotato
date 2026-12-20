@@ -81,8 +81,8 @@ def main() -> int:
           <div class="img-wrap"><img loading="lazy" src="thumbs/{html.escape(up_thumb.name)}" alt="UltraPlot {html.escape(item)}"></div>
         </figure>
         <figure>
-          <figcaption>MegaPlot v0.6 Direct Run ({mp_sz[0]}×{mp_sz[1]})</figcaption>
-          <div class="img-wrap"><img loading="lazy" src="thumbs/{html.escape(mp_thumb.name)}" alt="MegaPlot {html.escape(item)}"></div>
+          <figcaption>Plotato v0.6 Direct Run ({mp_sz[0]}×{mp_sz[1]})</figcaption>
+          <div class="img-wrap"><img loading="lazy" src="thumbs/{html.escape(mp_thumb.name)}" alt="Plotato {html.escape(item)}"></div>
         </figure>
       </div>
     </article>"""
@@ -97,7 +97,7 @@ def main() -> int:
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>MegaPlot v0.6 vs UltraPlot — Complete {len(records)}-Pair Side-by-Side Comparison</title>
+<title>Plotato v0.6 vs UltraPlot — Complete {len(records)}-Pair Side-by-Side Comparison</title>
 <style>
   :root {{
     --bg: #f6f8fa; --card: #ffffff; --text: #1f2328; --muted: #57606a;
@@ -158,15 +158,15 @@ def main() -> int:
 </head>
 <body>
 <header>
-  <h1>MegaPlot v0.6 vs. UltraPlot Official Test Suite — Full Side-by-Side Comparison</h1>
+  <h1>Plotato v0.6 vs. UltraPlot Official Test Suite — Full Side-by-Side Comparison</h1>
   <div class="meta">
-    All {len(records)} non-basemap official UltraPlot <code>@pytest.mark.mpl_image_compare</code> tests run directly against <code>megaplot</code>
+    All {len(records)} non-basemap official UltraPlot <code>@pytest.mark.mpl_image_compare</code> tests run directly against <code>plotato</code>
     (plus {len(skips)} optional <code>basemap</code> skips = {len(records) + len(skips)}/186 baselines accounted for).
   </div>
   <div class="stats">
     <div class="stat">Direct Tests Passing: <b>{data['ok']}/{data['ok'] + data['fail']} (100%)</b></div>
     <div class="stat">Baseline Pairs Shown: <b>{len(records)}</b></div>
-    <div class="stat">Median MegaPlot Render: <b>{data.get('median_ms_ok', 0):.1f} ms</b></div>
+    <div class="stat">Median Plotato Render: <b>{data.get('median_ms_ok', 0):.1f} ms</b></div>
     <div class="stat">Mean SSIM: <b>{data.get('mean_ssim_ok', 0):.3f}</b></div>
     <div class="stat">Visible: <b id="vis-count">{len(records)}</b></div>
   </div>

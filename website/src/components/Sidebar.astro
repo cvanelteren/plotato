@@ -1,0 +1,179 @@
+---
+import { SIDEBAR_SECTIONS } from "../lib/navigation";
+import { stripBase, withBase } from "../lib/url";
+import type { TocHeading } from "../layouts/DocsLayout.astro";
+
+interface Props {
+  headings?: TocHeading[];
+}
+
+const { headings = [] } = Astro.props;
+const current = stripBase(Astro.url.pathname);
+---
+
+<aside class="plt-sidebar" aria-label="Documentation navigation" data-sidebar>
+  <div class="plt-sidebar-scroll">
+    {
+      headings.length > 0 && (
+        <div class="plt-sidebar-group plt-toc-group">
+          <div class="plt-sidebar-heading">
+            <span>On this page</span>
+          </div>
+          <ul class="plt-sidebar-list">
+            {headings.map((h) => (
+              <li>
+                <a href={`#${h.slug}`} class="plt-sidebar-link plt-toc-link">
+                  <span>{h.text}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )
+    }
+
+    {
+      SIDEBAR_SECTIONS.map((section) => (
+        <div class="plt-sidebar-group" data-tone={section.tone}>
+          <div class="plt-sidebar-heading">
+            <span>{section.title}</span>
+          </div>
+          <ul class="plt-sidebar-list">
+            {section.items.map((item) => {
+              const active =
+                current === item.href ||
+                (item.href !== "/" && current.startsWith(`${item.href}/`));
+              return (
+                <li>
+                  <a
+                    href={withBase(item.href)}
+                    class:list={["plt-sidebar-link", { "is-active": active }]}
+                    aria-current={active ? "page" : undefined}
+                  >
+                    <span>{item.label}</span>
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))
+    }
+  </div>
+</aside>
+
+<div class="plt-sidebar-backdrop" data-sidebar-backdrop hidden></div>
+
+<style>
+  /* Right-anchored navigation rail mirroring UltraPlot's left sidebar */
+  .plt-sidebar {
+    position: sticky;
+    top: var(--header-height);
+    height: calc(100vh - var(--header-height));
+    width: var(--sidebar-width);
+    flex-shrink: 0;
+    background: var(--bg);
+    border-left: 1px solid var(--border);
+  }
+
+  .plt-sidebar-scroll {
+    height: 100%;
+    overflow-y: auto;
+    padding: 1.75rem 1.25rem 3rem 1.15rem;
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+
+  .plt-sidebar-scroll:hover {
+    scrollbar-color: var(--border-strong) transparent;
+  }
+
+  .plt-sidebar-group {
+    margin-bottom: 1.75rem;
+  }
+
+  .plt-sidebar-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0 0.65rem 0.45rem;
+    margin-bottom: 0.45rem;
+    border-bottom: 1px solid var(--page-accent-border);
+    font-size: 0.71rem;
+    font-weight: 600;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--page-accent);
+  }
+
+  .plt-toc-group .plt-sidebar-heading {
+    border-bottom-color: var(--border-strong);
+    color: var(--ink-subtle);
+  }
+
+  .plt-sidebar-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .plt-sidebar-link {
+    display: block;
+    padding: 0.36rem 0.65rem;
+    border-radius: var(--radius-sm);
+    font-size: 0.87rem;
+    font-weight: 450;
+    color: var(--ink-muted);
+    line-height: 1.38;
+  }
+
+  .plt-toc-link {
+    font-size: 0.82rem;
+    color: var(--ink-subtle);
+  }
+
+  .plt-sidebar-link:hover {
+    color: var(--ink);
+    background: var(--bg-subtle);
+  }
+
+  .plt-sidebar-link.is-active {
+    color: var(--page-accent);
+    background: var(--page-accent-soft);
+    font-weight: 550;
+  }
+
+  .plt-sidebar-backdrop {
+    display: none;
+  }
+
+  @media (max-width: 1024px) {
+    .plt-sidebar {
+      position: fixed;
+      right: 0;
+      top: var(--header-height);
+      z-index: 55;
+      width: min(18.5rem, 84vw);
+      transform: translateX(100%);
+      transition: transform 180ms ease;
+      border-left: 1px solid var(--border-strong);
+    }
+
+    .plt-sidebar[data-open="true"] {
+      transform: translateX(0);
+    }
+
+    .plt-sidebar-backdrop:not([hidden]) {
+      display: block;
+      position: fixed;
+      inset: var(--header-height) 0 0 0;
+      z-index: 50;
+      background: rgba(19, 15, 16, 0.58);
+      backdrop-filter: blur(2px);
+    }
+  }
+</style>

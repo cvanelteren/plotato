@@ -1,33 +1,33 @@
 [workspace]
 resolver = "2"
 members = [
-    "crates/megaplot-style",
-    "crates/megaplot-geo",
-    "crates/megaplot-core",
-    "crates/megaplot-layout",
-    "crates/megaplot-export-svg",
-    "crates/megaplot-export-pdf",
-    "crates/megaplot-export-typst",
-    "crates/megaplot-render-wgpu",
-    "crates/megaplot-wasm",
-    "crates/megaplot-window",
-    "crates/megaplot-ffi",
-    "crates/megaplot",
-    "crates/megaplot-py",
+    "crates/plotato-style",
+    "crates/plotato-geo",
+    "crates/plotato-core",
+    "crates/plotato-layout",
+    "crates/plotato-export-svg",
+    "crates/plotato-export-pdf",
+    "crates/plotato-export-typst",
+    "crates/plotato-render-wgpu",
+    "crates/plotato-wasm",
+    "crates/plotato-window",
+    "crates/plotato-ffi",
+    "crates/plotato",
+    "crates/plotato-py",
 ]
 default-members = [
-    "crates/megaplot-style",
-    "crates/megaplot-geo",
-    "crates/megaplot-core",
-    "crates/megaplot-layout",
-    "crates/megaplot-export-svg",
-    "crates/megaplot-export-pdf",
-    "crates/megaplot-export-typst",
-    "crates/megaplot-render-wgpu",
-    "crates/megaplot-wasm",
-    "crates/megaplot-window",
-    "crates/megaplot-ffi",
-    "crates/megaplot",
+    "crates/plotato-style",
+    "crates/plotato-geo",
+    "crates/plotato-core",
+    "crates/plotato-layout",
+    "crates/plotato-export-svg",
+    "crates/plotato-export-pdf",
+    "crates/plotato-export-typst",
+    "crates/plotato-render-wgpu",
+    "crates/plotato-wasm",
+    "crates/plotato-window",
+    "crates/plotato-ffi",
+    "crates/plotato",
 ]
 
 [workspace.package]
@@ -36,16 +36,16 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
-megaplot-style = { path = "crates/megaplot-style" }
-megaplot-geo = { path = "crates/megaplot-geo" }
-megaplot-core = { path = "crates/megaplot-core" }
-megaplot-layout = { path = "crates/megaplot-layout" }
-megaplot-export-svg = { path = "crates/megaplot-export-svg" }
-megaplot-export-pdf = { path = "crates/megaplot-export-pdf" }
-megaplot-export-typst = { path = "crates/megaplot-export-typst" }
-megaplot-render-wgpu = { path = "crates/megaplot-render-wgpu" }
-megaplot-wasm = { path = "crates/megaplot-wasm" }
-megaplot-window = { path = "crates/megaplot-window" }
+plotato-style = { path = "crates/plotato-style" }
+plotato-geo = { path = "crates/plotato-geo" }
+plotato-core = { path = "crates/plotato-core" }
+plotato-layout = { path = "crates/plotato-layout" }
+plotato-export-svg = { path = "crates/plotato-export-svg" }
+plotato-export-pdf = { path = "crates/plotato-export-pdf" }
+plotato-export-typst = { path = "crates/plotato-export-typst" }
+plotato-render-wgpu = { path = "crates/plotato-render-wgpu" }
+plotato-wasm = { path = "crates/plotato-wasm" }
+plotato-window = { path = "crates/plotato-window" }
 
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

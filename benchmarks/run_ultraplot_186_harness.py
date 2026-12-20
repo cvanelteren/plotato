@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Direct drop-in pytest harness running all 186 official UltraPlot visual tests against MegaPlot.
+"""Direct drop-in pytest harness running all 186 official UltraPlot visual tests against Plotato.
 
 Usage:
     micromamba run -n ultraplot-dev python benchmarks/run_ultraplot_186_harness.py
@@ -21,7 +21,7 @@ import types
 from typing import Any
 
 # Ensure clean deterministic rc without user ~/.ultraplotrc side effects
-os.environ["MEGAPLOT_NO_RC"] = "1"
+os.environ["PLOTATO_NO_RC"] = "1"
 
 import numpy as np
 from PIL import Image
@@ -29,14 +29,14 @@ import pytest
 
 Image.MAX_IMAGE_PIXELS = None
 
-import megaplot as mp
-import megaplot.axes as _mp_axes
-import megaplot.colors as _mp_colors
-import megaplot.demos as _mp_demos
-import megaplot.figure as _mp_figure
-import megaplot.gridspec as _mp_gridspec
-import megaplot.scales as _mp_scales
-import megaplot.tickers as _mp_tickers
+import plotato as mp
+import plotato.axes as _mp_axes
+import plotato.colors as _mp_colors
+import plotato.demos as _mp_demos
+import plotato.figure as _mp_figure
+import plotato.gridspec as _mp_gridspec
+import plotato.scales as _mp_scales
+import plotato.tickers as _mp_tickers
 
 ULTRAPLOT_TESTS_DIR = pathlib.Path("/home/casper/projects/ultraplot/ultraplot/tests")
 ULTRAPLOT_RESULTS_DIR = pathlib.Path("/home/casper/projects/ultraplot/results")
@@ -64,7 +64,7 @@ TEST_FILES = [
 
 
 def _install_ultraplot_alias() -> None:
-    """Register `megaplot` as `ultraplot` in sys.modules for drop-in test execution."""
+    """Register `plotato` as `ultraplot` in sys.modules for drop-in test execution."""
     sys.modules["ultraplot"] = mp
     sys.modules["ultraplot.axes"] = _mp_axes
     sys.modules["ultraplot.colors"] = _mp_colors
@@ -199,7 +199,7 @@ def _compute_image_metrics(
     return out
 
 
-class MegaPlot186Plugin:
+class Plotato186Plugin:
     def __init__(self, baseline_index: dict[str, pathlib.Path], out_dir: pathlib.Path):
         self.baseline_index = baseline_index
         self.out_dir = out_dir
@@ -285,7 +285,7 @@ class MegaPlot186Plugin:
                 fig = res[0]
             if fig is None or not hasattr(fig, "to_png"):
                 raise TypeError(
-                    f"Test returned {type(res).__name__} (expected MegaPlot Figure with to_png())"
+                    f"Test returned {type(res).__name__} (expected Plotato Figure with to_png())"
                 )
             png_bytes = fig.to_png()
             elapsed_ms = (time.perf_counter() - t0) * 1000.0
@@ -336,7 +336,7 @@ def main(argv: list[str] | None = None) -> int:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     baseline_index = _build_baseline_index()
 
-    plugin = MegaPlot186Plugin(baseline_index, OUT_DIR)
+    plugin = Plotato186Plugin(baseline_index, OUT_DIR)
     test_paths = [str(ULTRAPLOT_TESTS_DIR / f) for f in TEST_FILES]
     extra_args = list(argv) if argv is not None else sys.argv[1:]
     pytest_args = ["--noconftest", "-q", "--tb=no", "-p", "no:mpl", *extra_args, *test_paths]

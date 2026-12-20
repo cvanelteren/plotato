@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "timestamp_utc": "2026-12-20T07:48:10.762212+00:00",
-  "megaplot_version": "0.3.0",
+  "plotato_version": "0.3.0",
   "ultraplot_version": "2.7.1.dev5+g722a872d4",
   "matplotlib_version": "3.11.2",
   "cartopy_version": "0.25.0",
@@ -13,12 +13,12 @@
   "reps": 5,
   "git": {
     "commit": "618820d",
-    "branch": "cvanelteren/implement-megaplot-rust-engine"
+    "branch": "cvanelteren/implement-plotato-rust-engine"
   },
   "workloads": {
     "Multi-Subplot 2\u00d72": {
       "note": "4 subplots, 3 lines \u00d7 500 pts, legend, suptitle",
-      "megaplot": {
+      "plotato": {
         "png": {
           "median_ms": 8.795,
           "min_ms": 6.746,
@@ -174,7 +174,7 @@
     },
     "Dense Scatter 50k": {
       "note": "50,000 points with colormap",
-      "megaplot": {
+      "plotato": {
         "png": {
           "median_ms": 18.808,
           "min_ms": 18.43,
@@ -330,7 +330,7 @@
     },
     "Contourf + Colorbar": {
       "note": "100\u00d7100 grid, 12 levels, discrete outer colorbar",
-      "megaplot": {
+      "plotato": {
         "png": {
           "median_ms": 13.929,
           "min_ms": 13.284,
@@ -486,7 +486,7 @@
     },
     "Global Geo Map": {
       "note": "Robinson projection, coastlines, graticule, 60\u00d7120 field (Cartopy)",
-      "megaplot": {
+      "plotato": {
         "png": {
           "median_ms": 24.656,
           "min_ms": 23.903,
@@ -642,7 +642,7 @@
     },
     "3D Surface 60\u00d760": {
       "note": "60\u00d760 Z surface mesh",
-      "megaplot": {
+      "plotato": {
         "png": {
           "median_ms": 6.398,
           "min_ms": 5.417,

@@ -1,0 +1,15 @@
+[package]
+name = "plotato-export-svg"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+plotato-style.workspace = true
+plotato-geo.workspace = true
+plotato-core.workspace = true
+plotato-layout.workspace = true
+base64.workspace = true
+glam.workspace = true
+png.workspace = true
+thiserror.workspace = true

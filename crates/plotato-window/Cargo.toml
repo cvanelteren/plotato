@@ -1,0 +1,23 @@
+[package]
+name = "plotato-window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+plotato-style.workspace = true
+plotato-geo.workspace = true
+plotato-core.workspace = true
+plotato-layout.workspace = true
+plotato-render-wgpu.workspace = true
+plotato-export-svg.workspace = true
+plotato-export-pdf.workspace = true
+plotato-export-typst.workspace = true
+plotato-wasm.workspace = true
+gpui.workspace = true
+gpui_platform = { version = "0.3", features = ["wayland", "x11"] }
+async-channel = "2"
+image = { version = "0.25", default-features = false }
+smallvec = "1.6"
+serde_json.workspace = true
+thiserror.workspace = true

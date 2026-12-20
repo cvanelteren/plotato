@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 680" width="1120" height="680" role="img" aria-labelledby="map-title map-desc">
-  <title id="map-title">MegaPlot v0.2.0 Architecture and Crate DAG</title>
-  <desc id="map-desc">Five-layer strict acyclic dependency graph and runtime data-flow pipeline for MegaPlot v0.2.0: L4 Frontends, L3 Swappable RenderBackend, L2 Deterministic Layout, L1 Core and Geo, and L0 Style.</desc>
+  <title id="map-title">Plotato v0.2.0 Architecture and Crate DAG</title>
+  <desc id="map-desc">Five-layer strict acyclic dependency graph and runtime data-flow pipeline for Plotato v0.2.0: L4 Frontends, L3 Swappable RenderBackend, L2 Deterministic Layout, L1 Core and Geo, and L0 Style.</desc>
 
   <defs>
     <!-- Subtle card shadow -->
@@ -43,7 +43,7 @@
     <rect x="24" y="23" width="4" height="36" rx="2" fill="#2b5b84"/>
 
     <text x="36" y="38" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="18" font-weight="700" fill="#22252A" letter-spacing="-0.2">
-      MegaPlot v0.2.0 — Architecture &amp; Crate DAG
+      Plotato v0.2.0 — Architecture &amp; Crate DAG
     </text>
     <text x="36" y="56" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10.5" fill="#555C65">
       5-Layer Strict Acyclic Dependency Graph · Pure-Rust Core · Swappable RenderBackend · Deterministic pt Layout
@@ -175,7 +175,7 @@
     <path d="M 606 322 L 606 327 L 382 327 L 382 323" fill="none" stroke="#c85a32" stroke-width="1" stroke-dasharray="2.5,2" marker-end="url(#arrow-terra)"/>
     <path d="M 736 322 L 736 327 L 606 327" fill="none" stroke="#c85a32" stroke-width="1" stroke-dasharray="2.5,2"/>
 
-    <!-- L2 -> L1 (megaplot-layout depends on megaplot-core & megaplot-geo) -->
+    <!-- L2 -> L1 (plotato-layout depends on plotato-core & plotato-geo) -->
     <path d="M 412 444 L 412 474" fill="none" stroke="#7a8288" stroke-width="1.2" stroke-dasharray="3,2.5" marker-end="url(#arrow-slate)"/>
     <path d="M 811 444 L 811 474" fill="none" stroke="#7a8288" stroke-width="1.2" stroke-dasharray="3,2.5" marker-end="url(#arrow-slate)"/>
     <rect x="334" y="451" width="156" height="16" rx="8" fill="#FFFFFF" stroke="#D5DCE4" stroke-width="0.8"/>
@@ -194,13 +194,13 @@
   <!-- L4: FRONTENDS (y = 86..170)                                           -->
   <!-- ===================================================================== -->
   <g id="layer-l4">
-    <!-- megaplot-py -->
+    <!-- plotato-py -->
     <g filter="url(#card-shadow)">
       <rect x="132" y="86" width="458" height="84" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
       <rect x="132" y="86" width="5" height="84" rx="2.5" fill="#2b5b84"/>
-      <text x="148" y="108" font-family="'DejaVu Sans Mono', monospace" font-size="13" font-weight="700" fill="#22252A">megaplot-py</text>
+      <text x="148" y="108" font-family="'DejaVu Sans Mono', monospace" font-size="13" font-weight="700" fill="#22252A">plotato-py</text>
       <rect x="252" y="95" width="112" height="17" rx="3" fill="#EFF5FA" stroke="#2b5b84" stroke-width="0.6"/>
-      <text x="308" y="106.5" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="8.5" font-weight="700" fill="#2b5b84">python/megaplot</text>
+      <text x="308" y="106.5" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="8.5" font-weight="700" fill="#2b5b84">python/plotato</text>
       <text x="576" y="106.5" text-anchor="end" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="700" fill="#2b5b84">Python Native Extension</text>
 
       <text x="148" y="129" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10.2" fill="#22252A">
@@ -214,10 +214,10 @@
       </text>
     </g>
 
-    <!-- Future: megaplot (Rust) -->
+    <!-- Future: plotato (Rust) -->
     <g>
       <rect x="604" y="86" width="164" height="84" rx="5" fill="#F8FAFC" stroke="#2b5b84" stroke-width="1.1" stroke-dasharray="5,3"/>
-      <text x="616" y="107" font-family="'DejaVu Sans Mono', monospace" font-size="12" font-weight="700" fill="#2b5b84">megaplot</text>
+      <text x="616" y="107" font-family="'DejaVu Sans Mono', monospace" font-size="12" font-weight="700" fill="#2b5b84">plotato</text>
       <rect x="714" y="95" width="42" height="16" rx="3" fill="#EFF5FA"/>
       <text x="735" y="106" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.5" font-weight="700" fill="#2b5b84">v0.3+</text>
       <text x="616" y="128" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10" fill="#22252A">Native Rust API</text>
@@ -225,14 +225,14 @@
       <text x="616" y="158" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" fill="#7a8288">Planned · Zero Python</text>
     </g>
 
-    <!-- Future: megaplot-ffi (Julia C ABI) -->
+    <!-- Future: plotato-ffi (Julia C ABI) -->
     <g>
       <rect x="780" y="86" width="164" height="84" rx="5" fill="#F8FAFC" stroke="#2b5b84" stroke-width="1.1" stroke-dasharray="5,3"/>
-      <text x="792" y="107" font-family="'DejaVu Sans Mono', monospace" font-size="12" font-weight="700" fill="#2b5b84">megaplot-ffi</text>
+      <text x="792" y="107" font-family="'DejaVu Sans Mono', monospace" font-size="12" font-weight="700" fill="#2b5b84">plotato-ffi</text>
       <rect x="890" y="95" width="42" height="16" rx="3" fill="#EFF5FA"/>
       <text x="911" y="106" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.5" font-weight="700" fill="#2b5b84">v0.3+</text>
       <text x="792" y="128" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10" fill="#22252A">Julia C ABI Bridge</text>
-      <text x="792" y="144" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.2" fill="#555C65">MegaPlot.jl wrapper</text>
+      <text x="792" y="144" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.2" fill="#555C65">Plotato.jl wrapper</text>
       <text x="792" y="158" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" fill="#7a8288">Planned · Shared Engine</text>
     </g>
   </g>
@@ -250,11 +250,11 @@
       · Uniform contract: <tspan font-family="'DejaVu Sans Mono', monospace" font-size="9">render(&amp;FigureSpec, &amp;RenderOptions) → RenderOutput</tspan> · Hot-swappable via <tspan font-family="'DejaVu Sans Mono', monospace" font-size="9">mp.set_backend()</tspan>
     </text>
 
-    <!-- 1. megaplot-render-wgpu -->
+    <!-- 1. plotato-render-wgpu -->
     <g filter="url(#card-shadow)">
       <rect x="140" y="232" width="156" height="90" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
       <rect x="140" y="232" width="4.5" height="90" rx="2.2" fill="#c85a32"/>
-      <text x="150" y="250" font-family="'DejaVu Sans Mono', monospace" font-size="9.6" font-weight="700" fill="#22252A">megaplot-render-wgpu</text>
+      <text x="150" y="250" font-family="'DejaVu Sans Mono', monospace" font-size="9.6" font-weight="700" fill="#22252A">plotato-render-wgpu</text>
       <text x="150" y="268" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.6" fill="#22252A">
         <tspan font-family="'DejaVu Sans Mono', monospace" font-weight="700" fill="#c85a32">wgpu-fast</tspan> (0.73ms · 1× SDF)
       </text>
@@ -269,54 +269,54 @@
       </text>
     </g>
 
-    <!-- 2. megaplot-export-svg -->
+    <!-- 2. plotato-export-svg -->
     <g filter="url(#card-shadow)">
       <rect x="304" y="232" width="120" height="90" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
       <rect x="304" y="232" width="4.5" height="90" rx="2.2" fill="#c85a32"/>
-      <text x="313" y="250" font-family="'DejaVu Sans Mono', monospace" font-size="8.6" font-weight="700" fill="#22252A">megaplot-export-svg</text>
+      <text x="313" y="250" font-family="'DejaVu Sans Mono', monospace" font-size="8.6" font-weight="700" fill="#22252A">plotato-export-svg</text>
       <text x="313" y="269" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="700" fill="#2a7b76">1.63 ms 2×2 SVG</text>
       <text x="313" y="285" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.6" fill="#555C65">Pure vector SVG</text>
       <text x="313" y="300" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.6" fill="#555C65">Exact pt geometry</text>
       <text x="313" y="313" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.1" fill="#7a8288">167× vs Matplotlib</text>
     </g>
 
-    <!-- 3. megaplot-export-pdf -->
+    <!-- 3. plotato-export-pdf -->
     <g filter="url(#card-shadow)">
       <rect x="432" y="232" width="120" height="90" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
       <rect x="432" y="232" width="4.5" height="90" rx="2.2" fill="#c85a32"/>
-      <text x="441" y="250" font-family="'DejaVu Sans Mono', monospace" font-size="8.6" font-weight="700" fill="#22252A">megaplot-export-pdf</text>
+      <text x="441" y="250" font-family="'DejaVu Sans Mono', monospace" font-size="8.6" font-weight="700" fill="#22252A">plotato-export-pdf</text>
       <text x="441" y="269" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9" font-weight="700" fill="#c85a32">krilla Vector PDF</text>
       <text x="441" y="285" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.6" fill="#555C65">4.05 ms 2×2 PDF</text>
       <text x="441" y="300" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.6" fill="#555C65">fontdb + embedded</text>
       <text x="441" y="313" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.1" fill="#7a8288">Press-ready output</text>
     </g>
 
-    <!-- 4. megaplot-export-typst -->
+    <!-- 4. plotato-export-typst -->
     <g filter="url(#card-shadow)">
       <rect x="560" y="232" width="132" height="90" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
       <rect x="560" y="232" width="4.5" height="90" rx="2.2" fill="#c85a32"/>
-      <text x="569" y="250" font-family="'DejaVu Sans Mono', monospace" font-size="8.5" font-weight="700" fill="#22252A">megaplot-export-typst</text>
+      <text x="569" y="250" font-family="'DejaVu Sans Mono', monospace" font-size="8.5" font-weight="700" fill="#22252A">plotato-export-typst</text>
       <text x="569" y="269" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" font-weight="700" fill="#7e5a82">LaTeX-to-Typst Math</text>
       <text x="569" y="285" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.4" fill="#555C65">Stacked \frac, \int, \sum</text>
       <text x="569" y="300" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.4" fill="#555C65">Document-matched fonts</text>
       <text x="569" y="313" font-family="'DejaVu Sans Mono', monospace" font-size="7.7" fill="#7a8288">.typ / .pdf / .svg / .png</text>
     </g>
 
-    <!-- 5. megaplot-wasm -->
+    <!-- 5. plotato-wasm -->
     <g filter="url(#card-shadow)">
       <rect x="700" y="232" width="112" height="90" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
       <rect x="700" y="232" width="4.5" height="90" rx="2.2" fill="#c85a32"/>
-      <text x="709" y="250" font-family="'DejaVu Sans Mono', monospace" font-size="9.2" font-weight="700" fill="#22252A">megaplot-wasm</text>
+      <text x="709" y="250" font-family="'DejaVu Sans Mono', monospace" font-size="9.2" font-weight="700" fill="#22252A">plotato-wasm</text>
       <text x="709" y="269" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" font-weight="700" fill="#7e5a82">WASM32 + Zero-JS</text>
       <text x="709" y="285" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.4" fill="#555C65">Single-file HTML5</text>
       <text x="709" y="300" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.4" fill="#555C65">Tooltips, Pan/Zoom</text>
       <text x="709" y="313" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.1" fill="#7a8288">Live 3D/Globe Orbit</text>
     </g>
 
-    <!-- 6. Future: megaplot-window (Zed gpui) -->
+    <!-- 6. Future: plotato-window (Zed gpui) -->
     <g>
       <rect x="820" y="232" width="116" height="90" rx="5" fill="#F8FAFC" stroke="#c85a32" stroke-width="1.1" stroke-dasharray="5,3"/>
-      <text x="829" y="250" font-family="'DejaVu Sans Mono', monospace" font-size="8.9" font-weight="700" fill="#c85a32">megaplot-window</text>
+      <text x="829" y="250" font-family="'DejaVu Sans Mono', monospace" font-size="8.9" font-weight="700" fill="#c85a32">plotato-window</text>
       <rect x="829" y="256" width="38" height="14" rx="3" fill="#FDF2EE"/>
       <text x="848" y="266" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8" font-weight="700" fill="#c85a32">v0.3+</text>
       <text x="829" y="284" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" font-weight="700" fill="#22252A">Zed gpui 120 FPS</text>
@@ -332,7 +332,7 @@
     <rect x="132" y="366" width="812" height="78" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
     <rect x="132" y="366" width="5" height="78" rx="2.5" fill="#2a7b76"/>
 
-    <text x="148" y="387" font-family="'DejaVu Sans Mono', monospace" font-size="13" font-weight="700" fill="#22252A">megaplot-layout</text>
+    <text x="148" y="387" font-family="'DejaVu Sans Mono', monospace" font-size="13" font-weight="700" fill="#22252A">plotato-layout</text>
     <rect x="282" y="374" width="174" height="17" rx="3" fill="#EEF7F6" stroke="#2a7b76" stroke-width="0.6"/>
     <text x="369" y="385.5" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" font-weight="700" fill="#2a7b76">Pure Rust · 0 GPU / 0 Python / 0 JS</text>
     <text x="930" y="385.5" text-anchor="end" font-family="'DejaVu Sans Mono', monospace" font-size="9" fill="#2a7b76">solve_layout(&amp;FigureSpec) → LayoutResult</text>
@@ -349,12 +349,12 @@
   <!-- L1: CORE + GEO (y = 476..556)                                         -->
   <!-- ===================================================================== -->
   <g id="layer-l1">
-    <!-- megaplot-core -->
+    <!-- plotato-core -->
     <g filter="url(#card-shadow)">
       <rect x="132" y="476" width="528" height="80" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
       <rect x="132" y="476" width="5" height="80" rx="2.5" fill="#d4a03c"/>
 
-      <text x="148" y="497" font-family="'DejaVu Sans Mono', monospace" font-size="13" font-weight="700" fill="#22252A">megaplot-core</text>
+      <text x="148" y="497" font-family="'DejaVu Sans Mono', monospace" font-size="13" font-weight="700" fill="#22252A">plotato-core</text>
       <rect x="266" y="484" width="136" height="17" rx="3" fill="#FCF6E6" stroke="#d4a03c" stroke-width="0.7"/>
       <text x="334" y="495.5" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" font-weight="700" fill="#8A6112">Scene Graph &amp; Engine</text>
       <text x="646" y="495.5" text-anchor="end" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9" fill="#7a8288">100% Pure Rust</text>
@@ -367,12 +367,12 @@
       </text>
     </g>
 
-    <!-- megaplot-geo -->
+    <!-- plotato-geo -->
     <g filter="url(#card-shadow)">
       <rect x="678" y="476" width="266" height="80" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
       <rect x="678" y="476" width="5" height="80" rx="2.5" fill="#7e5a82"/>
 
-      <text x="694" y="497" font-family="'DejaVu Sans Mono', monospace" font-size="12.5" font-weight="700" fill="#22252A">megaplot-geo</text>
+      <text x="694" y="497" font-family="'DejaVu Sans Mono', monospace" font-size="12.5" font-weight="700" fill="#22252A">plotato-geo</text>
       <rect x="802" y="484" width="66" height="17" rx="3" fill="#F6F1F7" stroke="#7e5a82" stroke-width="0.6"/>
       <text x="835" y="495.5" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.6" font-weight="700" fill="#7e5a82">L0.5 Maps</text>
 
@@ -395,7 +395,7 @@
     <rect x="132" y="584" width="812" height="72" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
     <rect x="132" y="584" width="5" height="72" rx="2.5" fill="#7a8288"/>
 
-    <text x="148" y="604" font-family="'DejaVu Sans Mono', monospace" font-size="13" font-weight="700" fill="#22252A">megaplot-style</text>
+    <text x="148" y="604" font-family="'DejaVu Sans Mono', monospace" font-size="13" font-weight="700" fill="#22252A">plotato-style</text>
     <rect x="274" y="591" width="144" height="17" rx="3" fill="#F2F4F6" stroke="#7a8288" stroke-width="0.6"/>
     <text x="346" y="602.5" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" font-weight="700" fill="#4A5259">Leaf Crate · 0 Internal Deps</text>
     <text x="930" y="602.5" text-anchor="end" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9" fill="#7a8288">Shared visual contract across all backends</text>

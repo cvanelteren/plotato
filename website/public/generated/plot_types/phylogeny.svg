@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172.80pt" height="129.60pt" viewBox="0 0 172.80 129.60">
+<defs>
+<clipPath id="clip-ax-0"><rect x="4.50" y="4.50" width="163.80" height="120.60"/></clipPath>
+</defs>
+<g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
+
+<rect x="4.50" y="4.50" width="163.80" height="120.60" fill="#cfc0b8" fill-opacity="0.000"/>
+<g clip-path="url(#clip-ax-0)">
+<path d="M 10.66 58.52 L 10.66 89.92 L 48.88 89.92" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 48.88 89.92 L 48.88 106.67 L 82.85 106.67" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 82.85 106.67 L 82.85 115.05 L 133.82 115.05" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 82.85 106.67 L 82.85 98.30 L 125.32 98.30" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 48.88 89.92 L 48.88 73.17 L 78.61 73.17" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 78.61 73.17 L 78.61 81.55 L 116.83 81.55" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 78.61 73.17 L 78.61 64.80 L 125.32 64.80" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 10.66 58.52 L 10.66 27.11 L 44.63 27.11" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 44.63 27.11 L 44.63 39.67 L 70.11 39.67" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 70.11 39.67 L 70.11 48.05 L 125.32 48.05" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 70.11 39.67 L 70.11 31.30 L 104.09 31.30" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 44.63 27.11 L 44.63 14.55 L 108.33 14.55" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text x="137.51" y="115.05" font-size="8.00" fill="#22252a" text-anchor="start" dominant-baseline="central">A</text>
+<text x="129.02" y="98.30" font-size="8.00" fill="#22252a" text-anchor="start" dominant-baseline="central">B</text>
+<text x="120.52" y="81.55" font-size="8.00" fill="#22252a" text-anchor="start" dominant-baseline="central">C</text>
+<text x="129.02" y="64.80" font-size="8.00" fill="#22252a" text-anchor="start" dominant-baseline="central">D</text>
+<text x="129.02" y="48.05" font-size="8.00" fill="#22252a" text-anchor="start" dominant-baseline="central">E</text>
+<text x="107.78" y="31.30" font-size="8.00" fill="#22252a" text-anchor="start" dominant-baseline="central">F</text>
+<text x="112.03" y="14.55" font-size="8.00" fill="#22252a" text-anchor="start" dominant-baseline="central">G</text>
+</g>
+</svg>

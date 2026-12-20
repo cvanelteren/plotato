@@ -5,8 +5,8 @@
   aspect geometry, and color/palette fidelity for key regressions such as `parametric`,
   `beeswarm`, and `Axes.format(fc=...)`).
 - Also includes `test_official_ultraplot_186_visual_baselines`, an opt-in full-suite
-  check (`MEGAPLOT_RUN_FULL_186=1`) that executes UltraPlot's unmodified 186-baseline
-  `mpl_image_compare` tests directly against MegaPlot via `benchmarks/run_ultraplot_186_harness.py`.
+  check (`PLOTATO_RUN_FULL_186=1`) that executes UltraPlot's unmodified 186-baseline
+  `mpl_image_compare` tests directly against Plotato via `benchmarks/run_ultraplot_186_harness.py`.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ import numpy as np
 import pytest
 from PIL import Image
 
-import megaplot as mp
+import plotato as mp
 
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
@@ -330,16 +330,16 @@ def test_visual_16_tickers_and_formatters() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Full Official 186-Baseline Regression Gate (Opt-In via MEGAPLOT_RUN_FULL_186=1)
+# Full Official 186-Baseline Regression Gate (Opt-In via PLOTATO_RUN_FULL_186=1)
 # ---------------------------------------------------------------------------
 
 
 @pytest.mark.skipif(
-    os.environ.get("MEGAPLOT_RUN_FULL_186") != "1",
-    reason="Set MEGAPLOT_RUN_FULL_186=1 to execute all 186 official UltraPlot visual baselines",
+    os.environ.get("PLOTATO_RUN_FULL_186") != "1",
+    reason="Set PLOTATO_RUN_FULL_186=1 to execute all 186 official UltraPlot visual baselines",
 )
 def test_official_ultraplot_186_visual_baselines() -> None:
-    """Run UltraPlot's unmodified 186-baseline visual suite directly against MegaPlot."""
+    """Run UltraPlot's unmodified 186-baseline visual suite directly against Plotato."""
     if not ULTRAPLOT_TESTS_DIR.exists():
         pytest.skip(f"UltraPlot reference checkout not found at {ULTRAPLOT_TESTS_DIR}")
     if not HARNESS_SCRIPT.exists():

@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 import pytest
 
-import megaplot as mp
+import plotato as mp
 
 
 @dataclass

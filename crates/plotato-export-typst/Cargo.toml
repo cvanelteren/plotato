@@ -1,0 +1,14 @@
+[package]
+name = "plotato-export-typst"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+plotato-style.workspace = true
+plotato-geo.workspace = true
+plotato-core.workspace = true
+plotato-layout.workspace = true
+plotato-export-svg.workspace = true
+glam.workspace = true
+thiserror.workspace = true

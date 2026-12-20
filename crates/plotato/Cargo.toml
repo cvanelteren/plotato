@@ -1,0 +1,17 @@
+[package]
+name = "plotato"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Ergonomic native Rust plotting facade for Plotato"
+
+[dependencies]
+plotato-style.workspace = true
+plotato-core.workspace = true
+plotato-layout.workspace = true
+plotato-export-svg.workspace = true
+plotato-export-pdf.workspace = true
+plotato-export-typst.workspace = true
+plotato-render-wgpu.workspace = true
+plotato-wasm.workspace = true
+thiserror.workspace = true

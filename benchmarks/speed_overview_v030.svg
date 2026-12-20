@@ -175,11 +175,11 @@ orbit</text>
 <rect x="306.56" y="320.93" width="14.00" height="6.63" fill="#dd8452" stroke="#22252a" stroke-width="0.60"/>
 <text x="325.56" y="324.24" font-size="7.80" fill="#22252a" text-anchor="start" dominant-baseline="central">Matplotlib</text>
 <rect x="371.44" y="320.93" width="14.00" height="6.63" fill="#2a9d8f" stroke="#22252a" stroke-width="0.60"/>
-<text x="390.44" y="324.24" font-size="7.80" fill="#22252a" text-anchor="start" dominant-baseline="central">MegaPlot (Rust/GPU)</text>
+<text x="390.44" y="324.24" font-size="7.80" fill="#22252a" text-anchor="start" dominant-baseline="central">Plotato (Rust/GPU)</text>
 <rect x="479.14" y="320.93" width="14.00" height="6.63" fill="#4c72b0" stroke="#22252a" stroke-width="0.60"/>
-<text x="498.14" y="324.24" font-size="7.80" fill="#22252a" text-anchor="start" dominant-baseline="central">MegaPlot + Embedded MPL</text>
+<text x="498.14" y="324.24" font-size="7.80" fill="#22252a" text-anchor="start" dominant-baseline="central">Plotato + Embedded MPL</text>
 <rect x="607.75" y="320.93" width="14.00" height="6.63" fill="#1d7874" stroke="#22252a" stroke-width="0.60"/>
 <text x="626.75" y="324.24" font-size="7.80" fill="#22252a" text-anchor="start" dominant-baseline="central">RetainedGpuScene (110 DPI BGRA)</text>
-<text x="487.37" y="10.84" font-size="10.56" font-weight="bold" fill="#000000" text-anchor="middle" dominant-baseline="central">MegaPlot v0.3.0 Performance Overview — Static Export, Embedded Ecosystems &amp; Retained-GPU Interactivity</text>
+<text x="487.37" y="10.84" font-size="10.56" font-weight="bold" fill="#000000" text-anchor="middle" dominant-baseline="central">Plotato v0.3.0 Performance Overview — Static Export, Embedded Ecosystems &amp; Retained-GPU Interactivity</text>
 </g>
 </svg>

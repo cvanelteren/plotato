@@ -1,4 +1,4 @@
-"""UltraPlot-compatible figure, layout, axes, format, colorbar, legend, and text tests for MegaPlot."""
+"""UltraPlot-compatible figure, layout, axes, format, colorbar, legend, and text tests for Plotato."""
 
 from __future__ import annotations
 
@@ -9,8 +9,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import megaplot as uplt
-from megaplot import GridSpec, LegendEntry, SubplotGrid
+import plotato as uplt
+from plotato import GridSpec, LegendEntry, SubplotGrid
 
 
 def _assert_nonblank_png(fig: uplt.Figure, dpi: float = 72.0) -> bytes:

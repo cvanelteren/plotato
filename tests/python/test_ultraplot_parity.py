@@ -1,4 +1,4 @@
-"""Comprehensive UltraPlot-in-Rust parity test suite for MegaPlot."""
+"""Comprehensive UltraPlot-in-Rust parity test suite for Plotato."""
 
 from __future__ import annotations
 
@@ -8,9 +8,9 @@ import xml.etree.ElementTree as ET
 import numpy as np
 import pytest
 
-import megaplot as mp
-from megaplot import Axes, AxesGrid, Colormap, Cycle, Figure, rc, scale_luminance
-from megaplot.wcs import WcsCoordsProxy, WcsOverlayProxy, WcsTransform, _to_deg
+import plotato as mp
+from plotato import Axes, AxesGrid, Colormap, Cycle, Figure, rc, scale_luminance
+from plotato.wcs import WcsCoordsProxy, WcsOverlayProxy, WcsTransform, _to_deg
 
 
 def _assert_valid_svg(svg: str) -> ET.Element:
@@ -114,13 +114,13 @@ def test_rc_defaults_do_not_override_dark_theme_facecolor() -> None:
 
 def test_colormap_cycle_and_scale_luminance() -> None:
     cm = Colormap("viridis")
-    assert cm.to_megaplot_name() == "Viridis"
+    assert cm.to_plotato_name() == "Viridis"
     assert cm.sample(0.0).lower() == "#440154"
     assert cm.sample(1.0).lower() == "#fde725"
 
     cm_r = Colormap("viridis_r")
     assert cm_r.reverse is True
-    assert cm_r.to_megaplot_name() == "Viridis_r"
+    assert cm_r.to_plotato_name() == "Viridis_r"
     assert cm_r.sample(0.0).lower() == "#fde725"
     assert cm_r.sample(1.0).lower() == "#440154"
 
@@ -135,7 +135,7 @@ def test_colormap_cycle_and_scale_luminance() -> None:
 
     cm_dbl_rev = cm_r.reversed()
     assert cm_dbl_rev.reverse is False
-    assert cm_dbl_rev.to_megaplot_name() == "Viridis"
+    assert cm_dbl_rev.to_plotato_name() == "Viridis"
 
     cyc_named = Cycle("colorblind10")
     assert len(cyc_named) == 10
@@ -159,7 +159,7 @@ def test_colormap_cycle_and_scale_luminance() -> None:
         return int(h[1:3], 16) + int(h[3:5], 16) + int(h[5:7], 16)
     assert _sum_rgb(darker) < _sum_rgb("#4682b4") < _sum_rgb(lighter)
 
-    # Wire Colormap and Cycle directly into MegaPlot plotting calls
+    # Wire Colormap and Cycle directly into Plotato plotting calls
     fig, ax = mp.subplots()
     ax.format(cycle=cyc_cmap)
     ax.plot([0, 1, 2], [0, 1, 4], label="A")

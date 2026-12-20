@@ -1,4 +1,4 @@
-"""Comprehensive Full UltraPlot 2.7 API parity test suite for MegaPlot."""
+"""Comprehensive Full UltraPlot 2.7 API parity test suite for Plotato."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-import megaplot as mp
-from megaplot.figure import _GEO_PROJECTION_ALIASES
+import plotato as mp
+from plotato.figure import _GEO_PROJECTION_ALIASES
 
 
 def _assert_valid_svg(svg: str) -> ET.Element:
@@ -442,14 +442,14 @@ def test_colors_units_scales_tickers_and_demos() -> None:
     assert mp.edges2d(np.zeros((3, 4))).shape == (4, 5)
 
     # Scale & Norm constructors
-    assert mp.Scale("linear").to_megaplot_spec() == "linear"
-    assert mp.Scale("logit").to_megaplot_spec() == {"kind": "logit"}
-    assert mp.PowerScale(2.0).to_megaplot_spec() == {"kind": "power", "gamma": 2.0}
-    assert mp.InverseScale().to_megaplot_spec() == {"kind": "inverse"}
-    assert mp.SineLatitudeScale().to_megaplot_spec()["kind"] == "sine"
-    assert mp.MercatorLatitudeScale().to_megaplot_spec()["kind"] == "mercator"
-    assert mp.Norm("linear").to_megaplot_spec() == "linear"
-    assert mp.DiscreteNorm([0, 1, 2]).to_megaplot_spec()["kind"] == "boundary"
+    assert mp.Scale("linear").to_plotato_spec() == "linear"
+    assert mp.Scale("logit").to_plotato_spec() == {"kind": "logit"}
+    assert mp.PowerScale(2.0).to_plotato_spec() == {"kind": "power", "gamma": 2.0}
+    assert mp.InverseScale().to_plotato_spec() == {"kind": "inverse"}
+    assert mp.SineLatitudeScale().to_plotato_spec()["kind"] == "sine"
+    assert mp.MercatorLatitudeScale().to_plotato_spec()["kind"] == "mercator"
+    assert mp.Norm("linear").to_plotato_spec() == "linear"
+    assert mp.DiscreteNorm([0, 1, 2]).to_plotato_spec()["kind"] == "boundary"
 
     # Locator & Formatter
     assert len(mp.Locator("multiple", base=0.5).tick_values(0.0, 2.0)) >= 4
@@ -488,9 +488,9 @@ def test_new_native_scales(
     x_vals: np.ndarray,
     y_vals: np.ndarray,
 ) -> None:
-    assert scale_obj.to_megaplot_spec()["kind"] == scale_name
+    assert scale_obj.to_plotato_spec()["kind"] == scale_name
     if not _has_native_scale(scale_name):
-        pytest.skip(f"native scale {scale_name!r} pending Wave B _megaplot.so rebuild")
+        pytest.skip(f"native scale {scale_name!r} pending Wave B _plotato.so rebuild")
     fig, ax = mp.subplots()
     ax.plot(x_vals, y_vals)
     ax.format(xscale=scale_obj)

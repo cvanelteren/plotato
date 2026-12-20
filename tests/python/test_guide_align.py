@@ -4,7 +4,7 @@ import json
 import numpy as np
 import pytest
 
-import megaplot as mp
+import plotato as mp
 
 
 def test_axes_and_figure_colorbar_align_variants():

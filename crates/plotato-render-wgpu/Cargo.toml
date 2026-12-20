@@ -1,0 +1,19 @@
+[package]
+name = "plotato-render-wgpu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+plotato-style.workspace = true
+plotato-geo.workspace = true
+plotato-core.workspace = true
+plotato-layout.workspace = true
+wgpu.workspace = true
+bytemuck.workspace = true
+glam.workspace = true
+pollster.workspace = true
+png.workspace = true
+fontdb.workspace = true
+fontdue.workspace = true
+thiserror.workspace = true

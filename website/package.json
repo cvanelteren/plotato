@@ -1,0 +1,26 @@
+{
+  "name": "plotato-website",
+  "type": "module",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Scientific-editorial Astro documentation & showcase website for plotato \u2014 Serious plots. Silly name.",
+  "scripts": {
+    "generate:icons": "python3 scripts/generate_icons.py",
+    "dev": "ASTRO_TELEMETRY_DISABLED=1 astro dev",
+    "start": "ASTRO_TELEMETRY_DISABLED=1 astro dev",
+    "build": "ASTRO_TELEMETRY_DISABLED=1 astro build",
+    "preview": "ASTRO_TELEMETRY_DISABLED=1 astro preview",
+    "check": "ASTRO_TELEMETRY_DISABLED=1 astro check"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.2.5",
+    "@fontsource-variable/jetbrains-mono": "^5.2.5",
+    "@fontsource-variable/newsreader": "^5.2.5",
+    "astro": "^5.16.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.4",
+    "typescript": "^5.8.0"
+  },
+  "packageManager": "pnpm@10.32.1"
+}

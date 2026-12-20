@@ -1,7 +1,7 @@
-"""Compare MegaPlot directly against UltraPlot's official pytest-mpl baseline PNGs.
+"""Compare Plotato directly against UltraPlot's official pytest-mpl baseline PNGs.
 
 Reads the real golden `baseline.png` files from `/home/casper/projects/ultraplot/results/`
-and renders the equivalent MegaPlot figures side-by-side in an HTML comparison gallery
+and renders the equivalent Plotato figures side-by-side in an HTML comparison gallery
 (also copied to the Orca inline-visual scratch folder for interactive inspection).
 
 Usage:
@@ -23,8 +23,8 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
-import megaplot as mp
-import megaplot.demos as mp_demos
+import plotato as mp
+import plotato.demos as mp_demos
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 ULTRAPLOT_RESULTS = Path("/home/casper/projects/ultraplot/results")
@@ -32,7 +32,7 @@ OUT_DIR = REPO_ROOT / "benchmarks" / "baseline_parity"
 SCRATCH_DIR = Path(
     "/home/casper/.config/orca/chat-scratch/383195a0f8c7a1fec6437062416b1d84"
 )
-SCRATCH_HTML = SCRATCH_DIR / "ultraplot_official_baselines_vs_megaplot.html"
+SCRATCH_HTML = SCRATCH_DIR / "ultraplot_official_baselines_vs_plotato.html"
 DPI = 120.0
 
 
@@ -1430,7 +1430,7 @@ def _b64(png_bytes: bytes) -> str:
 
 def main() -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    # Warm up MegaPlot GPU/font pipeline once before timing
+    # Warm up Plotato GPU/font pipeline once before timing
     _setup_rc()
     f0, a0 = mp.subplots(refwidth=2.0, dpi=DPI)
     a0.plot([0, 1], [0, 1])
@@ -1462,7 +1462,7 @@ def main() -> None:
             print(f"[FAIL] {case.slug}: {err_msg}")
 
         if err_msg is None:
-            print(f"[OK]   {case.slug:28s} | MegaPlot {dt_ms:6.1f} ms")
+            print(f"[OK]   {case.slug:28s} | Plotato {dt_ms:6.1f} ms")
         rows.append(
             {
                 "slug": case.slug,
@@ -1477,7 +1477,7 @@ def main() -> None:
         right_panel = (
             f'<div class="err-box">{html.escape(err_msg)}</div>'
             if err_msg
-            else f'<img src="{_b64(mp_png)}" alt="{html.escape(case.title)} (MegaPlot)" />'
+            else f'<img src="{_b64(mp_png)}" alt="{html.escape(case.title)} (Plotato)" />'
         )
         cards_html.append(
             f"""
@@ -1488,7 +1488,7 @@ def main() -> None:
                   <h2>{html.escape(case.slug.split('_')[0])}. {html.escape(case.title)}</h2>
                   <div class="sub">{html.escape(case.uplt_test)}</div>
                 </div>
-                <div class="timing">MegaPlot: <strong>{dt_ms:.1f} ms</strong></div>
+                <div class="timing">Plotato: <strong>{dt_ms:.1f} ms</strong></div>
               </div>
               <div class="pair">
                 <figure>
@@ -1496,7 +1496,7 @@ def main() -> None:
                   <div class="img-wrap"><img src="{_b64(uplt_png)}" alt="{html.escape(case.title)} (UltraPlot baseline)" /></div>
                 </figure>
                 <figure>
-                  <figcaption>MegaPlot v0.5 Native Rust ({dt_ms:.1f} ms)</figcaption>
+                  <figcaption>Plotato v0.5 Native Rust ({dt_ms:.1f} ms)</figcaption>
                   <div class="img-wrap">{right_panel}</div>
                 </figure>
               </div>
@@ -1520,7 +1520,7 @@ def main() -> None:
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>UltraPlot Official Baselines vs MegaPlot v0.5</title>
+<title>UltraPlot Official Baselines vs Plotato v0.5</title>
 <style>
   :root {{
     --bg: #f6f7f9; --card: #ffffff; --border: #e2e6ec;
@@ -1576,14 +1576,14 @@ def main() -> None:
 </head>
 <body>
 <header>
-  <h1>UltraPlot Official Test Baselines vs. MegaPlot v0.5</h1>
+  <h1>UltraPlot Official Test Baselines vs. Plotato v0.5</h1>
   <div class="meta">
     Left: actual golden <code>baseline.png</code> images from UltraPlot's official pytest-mpl test suite (<code>ultraplot/results/</code>).
-    Right: MegaPlot v0.5 native Rust renders using matching parameters and <code>cycle="seaborn"</code>.
+    Right: Plotato v0.5 native Rust renders using matching parameters and <code>cycle="seaborn"</code>.
   </div>
   <div class="stats">
     <div class="stat">Baselines Compared: <b>{len(ok_rows)}/{len(CASES)}</b></div>
-    <div class="stat">Median MegaPlot Render: <b>{median_ms:.1f} ms</b></div>
+    <div class="stat">Median Plotato Render: <b>{median_ms:.1f} ms</b></div>
     <div class="stat">All {len(ok_rows)} Figures Total: <b>{total_ms:.0f} ms</b></div>
   </div>
   <div class="filters">{''.join(filter_btns)}</div>
