@@ -6559,8 +6559,13 @@ def treemap(
 
         _render_subtree(values, 0.0, 0.0, 1.0, 1.0, None, 0)
         if cm_obj is not None:
+            reg_cmap = (
+                ax._register_cmap(cm_obj)
+                if hasattr(ax, "_register_cmap")
+                else cm_obj.to_plotato_name()
+            )
             ax._last_mappable = Mappable(
-                cm_obj.to_plotato_name(), eff_vmin, eff_vmax, ax._id, norm=eff_norm
+                reg_cmap, eff_vmin, eff_vmax, ax._id, norm=eff_norm
             )
         ax.format(
             xlim=(0.0, 1.0),
@@ -6579,6 +6584,8 @@ def treemap(
     else:
         vals = np.asarray(values, dtype=np.float64).ravel()
 
+    if np.any(np.isfinite(vals) & (vals < 0.0)):
+        raise ValueError("treemap() values must be non-negative")
     pos_items = [
         (i, float(v)) for i, v in enumerate(vals) if np.isfinite(v) and v > 0.0
     ]
@@ -6592,8 +6599,13 @@ def treemap(
         )
         t_vals = _eval_norm_array(vals, eff_vmin, eff_vmax, eff_norm)
         palette = [cm_obj.sample(float(tv)) for tv in t_vals]
+        reg_cmap = (
+            ax._register_cmap(cm_obj)
+            if hasattr(ax, "_register_cmap")
+            else cm_obj.to_plotato_name()
+        )
         ax._last_mappable = Mappable(
-            cm_obj.to_plotato_name(), eff_vmin, eff_vmax, ax._id, norm=eff_norm
+            reg_cmap, eff_vmin, eff_vmax, ax._id, norm=eff_norm
         )
     else:
         palette = _pick_colors(len(vals), colors=colors)
