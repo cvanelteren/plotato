@@ -1,0 +1,50 @@
+name: Update unified downloads badge
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: downloads-badge
+  cancel-in-progress: true
+
+jobs:
+  update-badges:
+    name: Fetch unified downloads & update badges branch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Fetch previous snapshot from badges branch (if present)
+        run: |
+          if git fetch origin badges:refs/remotes/origin/badges 2>/dev/null; then
+            git show origin/badges:downloads.json > prev_downloads.json 2>/dev/null || rm -f prev_downloads.json
+          fi
+      - name: Compute unified download stats and Shields.io badge JSONs
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PREV_ARG=""
+          if [ -f prev_downloads.json ]; then
+            PREV_ARG="--previous prev_downloads.json"
+          fi
+          python3 website/scripts/fetch_downloads.py --out-dir _badges $PREV_ARG --print
+      - name: Publish clean orphan badges branch
+        run: |
+          set -euo pipefail
+          WORK=$(mktemp -d)
+          cp -r _badges/. "$WORK/"
+          cd "$WORK"
+          git init -b badges
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add .
+          git commit -m "chore: update unified download badges"
+          git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          git push --force origin badges
