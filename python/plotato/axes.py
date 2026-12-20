@@ -3149,14 +3149,9 @@ class Axes:
     @property
     def projection(self) -> str:
         try:
-            spec_doc = json.loads(self._handle.to_json())
-            for ax_item in spec_doc.get("axes", ()):
-                if int(ax_item.get("id", -1)) == self._id:
-                    proj = ax_item.get("projection")
-                    if isinstance(proj, str):
-                        return proj.lower()
-                    if isinstance(proj, dict) and proj:
-                        return next(iter(proj.keys())).lower()
+            proj = self._handle.axes_projection(self._id)
+            if isinstance(proj, str):
+                return proj
         except Exception:
             pass
         return "3d" if self._is_3d else "2d"
@@ -3655,13 +3650,9 @@ class Axes:
 
     def _current_series_count(self) -> int:
         try:
-            spec_doc = json.loads(self._handle.to_json())
-            ax_d = self._find_ax_spec_in_doc(spec_doc, self._id)
-            if ax_d is not None:
-                return len(ax_d.get("series") or [])
+            return int(self._handle.axes_series_count(self._id))
         except Exception:
-            pass
-        return 0
+            return 0
 
     @staticmethod
     def _color_to_spec_rgba(
@@ -4804,13 +4795,7 @@ class Axes:
         cur_xlabel: str | None = None
         cur_ylabel: str | None = None
         try:
-            doc = json.loads(self._handle.to_json())
-            for ax_spec in doc.get("axes", ()):
-                if int(ax_spec.get("id", -1)) == self._id:
-                    cfg = ax_spec.get("config") or {}
-                    cur_xlabel = cfg.get("xlabel")
-                    cur_ylabel = cfg.get("ylabel")
-                    break
+            cur_xlabel, cur_ylabel = self._handle.axes_labels(self._id)
         except Exception:
             pass
         fmt_kw: dict[str, Any] = {}
@@ -13783,21 +13768,9 @@ class Axes:
         )
 
         if has_geo_kwargs or has_taylor_kwargs:
-            spec_axes = None
-            try:
-                spec_doc = json.loads(self._handle.to_json())
-                spec_axes = self._find_ax_spec_in_doc(spec_doc, self._id)
-            except Exception:
-                spec_axes = None
-            proj_obj = (
-                spec_axes.get("projection") if isinstance(spec_axes, dict) else None
-            )
+            proj_name = self.projection
 
-            if (
-                isinstance(proj_obj, dict)
-                and "Taylor" in proj_obj
-                and has_taylor_kwargs
-            ):
+            if proj_name == "taylor" and has_taylor_kwargs:
                 new_std_max: float | None = None
                 if rlim is not None:
                     new_std_max = float(rlim[1])
@@ -13822,7 +13795,7 @@ class Axes:
                         r_hi = float(rmax) if rmax is not None else 1.0
                         eff_ylim = (r_lo, r_hi)
 
-            if isinstance(proj_obj, dict) and "Geo" in proj_obj and has_geo_kwargs:
+            if proj_name == "geo" and has_geo_kwargs:
                 show_grat = (
                     bool(longrid or latgrid)
                     if (longrid is not None or latgrid is not None)
@@ -13935,25 +13908,34 @@ class Axes:
                         eff_xlim = eff_lonlim
                     if eff_latlim is not None and eff_ylim is None:
                         eff_ylim = eff_latlim
-            elif (
-                isinstance(proj_obj, dict)
-                and "Globe3D" in proj_obj
-                and any(
-                    v is not None
-                    for v in (
-                        coast,
-                        borders,
-                        rivers,
-                        land,
-                        landcolor,
-                        ocean,
-                        oceancolor,
-                        longrid,
-                        latgrid,
-                    )
+            elif proj_name == "globe3d" and any(
+                v is not None
+                for v in (
+                    coast,
+                    borders,
+                    rivers,
+                    land,
+                    landcolor,
+                    ocean,
+                    oceancolor,
+                    longrid,
+                    latgrid,
                 )
             ):
-                g_cfg = proj_obj["Globe3D"]
+                spec_axes = None
+                try:
+                    spec_doc = json.loads(self._handle.to_json())
+                    spec_axes = self._find_ax_spec_in_doc(spec_doc, self._id)
+                except Exception:
+                    spec_axes = None
+                proj_obj = (
+                    spec_axes.get("projection") if isinstance(spec_axes, dict) else None
+                )
+                g_cfg = (
+                    proj_obj["Globe3D"]
+                    if isinstance(proj_obj, dict) and "Globe3D" in proj_obj
+                    else {}
+                )
                 cam = g_cfg.get("camera") or {}
                 show_grat = (
                     bool(longrid or latgrid)
@@ -15042,43 +15024,7 @@ class Axes:
         # updates cleanly instead of stacking duplicate boxes.
         if not queue:
             try:
-                _CoreFigureHandle = type(self._handle)
-
-                _loc_enum_map = {
-                    "ur": "UpperRight",
-                    "ul": "UpperLeft",
-                    "ll": "LowerLeft",
-                    "lr": "LowerRight",
-                    "uc": "UpperCenter",
-                    "lc": "LowerCenter",
-                    "cl": "CenterLeft",
-                    "cr": "CenterRight",
-                    "c": "Center",
-                    "best": "UpperRight",
-                    "r": "Right",
-                    "l": "Left",
-                    "t": "Top",
-                    "b": "Bottom",
-                }
-                want_loc_enum = _loc_enum_map.get(norm_loc)
-                if want_loc_enum is not None:
-                    spec_doc = json.loads(self._handle.to_json())
-                    guides = spec_doc.get("guides") or []
-                    kept = [
-                        g
-                        for g in guides
-                        if not (
-                            isinstance(g, dict)
-                            and "Legend" in g
-                            and g["Legend"].get("target") == {"Axes": self._id}
-                            and g["Legend"].get("loc") == want_loc_enum
-                        )
-                    ]
-                    if len(kept) != len(guides):
-                        spec_doc["guides"] = kept
-                        self._rebind_figure_handle(
-                            _CoreFigureHandle.from_json(json.dumps(spec_doc))
-                        )
+                self._handle.remove_axes_legend_at(self._id, norm_loc)
             except Exception:
                 pass
         if self._figure is not None and hasattr(self._figure, "_handle_legend_queue"):
