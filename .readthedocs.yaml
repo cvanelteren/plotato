@@ -1,0 +1,14 @@
+# Read the Docs configuration for plotato (Astro + pnpm static docs)
+# Claim at https://readthedocs.org -> Import a Project -> plotato -> plotato.readthedocs.io
+version: 2
+
+build:
+  os: ubuntu-24.04
+  tools:
+    nodejs: "22"
+  commands:
+    - corepack enable
+    - corepack prepare pnpm@10.32.1 --activate
+    - cd website && pnpm install --frozen-lockfile && pnpm build
+    - mkdir -p "$READTHEDOCS_OUTPUT/html"
+    - cp -r website/dist/* "$READTHEDOCS_OUTPUT/html/"
