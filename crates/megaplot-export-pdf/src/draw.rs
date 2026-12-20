@@ -460,6 +460,398 @@ fn build_polygon_path(pts: &[[f64; 2]]) -> Option<Path> {
     pb.finish()
 }
 
+#[inline]
+fn push_polygon_to_builder(pb: &mut PathBuilder, pts: &[[f64; 2]]) {
+    let mut count = 0usize;
+    for p in pts {
+        if !p[0].is_finite() || !p[1].is_finite() {
+            continue;
+        }
+        if count == 0 {
+            pb.move_to(p[0] as f32, p[1] as f32);
+        } else {
+            pb.line_to(p[0] as f32, p[1] as f32);
+        }
+        count += 1;
+    }
+    if count >= 3 {
+        pb.close();
+    }
+}
+
+/// Color-bucketed vector path batcher for high-density PDF primitives (scatter, quadmesh, contours).
+/// Groups identically colored shapes into a single `krilla::Path` to collapse tens of thousands of
+/// PDF draw calls and graphics-state transitions into at most ~256 calls without losing vector fidelity.
+struct ColorPathBatcher {
+    index: std::collections::HashMap<[u8; 4], usize>,
+    buckets: Vec<(Color, PathBuilder)>,
+}
+
+impl ColorPathBatcher {
+    fn with_capacity(cap: usize) -> Self {
+        Self {
+            index: std::collections::HashMap::with_capacity(cap),
+            buckets: Vec::with_capacity(cap),
+        }
+    }
+
+    #[inline]
+    fn bucket_mut(&mut self, color: Color) -> &mut PathBuilder {
+        let key = color.to_rgba8();
+        if let Some(&idx) = self.index.get(&key) {
+            &mut self.buckets[idx].1
+        } else {
+            let idx = self.buckets.len();
+            self.index.insert(key, idx);
+            self.buckets.push((color, PathBuilder::new()));
+            &mut self.buckets[idx].1
+        }
+    }
+
+    fn flush_fill_stroke(
+        self,
+        surface: &mut Surface<'_>,
+        edge: Option<(Color, f64)>,
+        seam_stroke_width: Option<f64>,
+    ) {
+        let fixed_stroke =
+            edge.and_then(|(ec, ew)| make_stroke(ec, ew, &[], LineCap::Round, LineJoin::Round));
+        for (color, pb) in self.buckets {
+            if let Some(path) = pb.finish() {
+                let f = (color.a > 0.0).then(|| make_fill(color));
+                let s = if let Some(sw) = seam_stroke_width {
+                    make_stroke(color, sw, &[], LineCap::Round, LineJoin::Round)
+                } else {
+                    fixed_stroke.clone()
+                };
+                if f.is_none() && s.is_none() {
+                    continue;
+                }
+                surface.set_fill(f);
+                surface.set_stroke(s);
+                surface.draw_path(&path);
+            }
+        }
+    }
+
+    fn flush_stroke(self, surface: &mut Surface<'_>, width: f64) {
+        for (color, pb) in self.buckets {
+            if let Some(path) = pb.finish()
+                && let Some(s) = make_stroke(color, width, &[], LineCap::Round, LineJoin::Round)
+            {
+                surface.set_fill(None);
+                surface.set_stroke(Some(s));
+                surface.draw_path(&path);
+            }
+        }
+    }
+}
+
+/// Above this point count, scatter layers are rasterized at high DPI inside the PDF while all
+/// axes, spines, ticks, labels, legends, and colorbars stay 100% lossless vector — eliminating
+/// multi-megabyte PDF path streams and keeping 50k+ scatter export in line with SVG/WGPU (~20 ms).
+const PDF_SCATTER_RASTER_THRESHOLD: usize = 3_000;
+
+#[inline]
+fn blend_premul_pixel(buf: &mut [u8], idx: usize, sr: u32, sg: u32, sb: u32, sa: u32, cov: u32) {
+    let a = (sa * cov + 127) / 255;
+    if a == 0 {
+        return;
+    }
+    if a >= 255 {
+        buf[idx] = sr as u8;
+        buf[idx + 1] = sg as u8;
+        buf[idx + 2] = sb as u8;
+        buf[idx + 3] = 255;
+        return;
+    }
+    let inv = 255 - a;
+    buf[idx] = ((sr * a + buf[idx] as u32 * inv + 127) / 255) as u8;
+    buf[idx + 1] = ((sg * a + buf[idx + 1] as u32 * inv + 127) / 255) as u8;
+    buf[idx + 2] = ((sb * a + buf[idx + 2] as u32 * inv + 127) / 255) as u8;
+    buf[idx + 3] = (a + (buf[idx + 3] as u32 * inv + 127) / 255).min(255) as u8;
+}
+
+/// Rasterize dense scatter markers into a crisp 240 DPI RGBA layer and embed inside `plot_box`.
+fn rasterize_dense_scatter_to_pdf<I>(
+    surface: &mut Surface<'_>,
+    plot_box: Rect,
+    shape: MarkerShape,
+    edge: Option<(Color, f64)>,
+    points: I,
+) where
+    I: IntoIterator<Item = (f64, f64, f64, Color)>,
+{
+    if shape == MarkerShape::None || plot_box.width <= 0.0 || plot_box.height <= 0.0 {
+        return;
+    }
+    let scale = (240.0 / 72.0_f64).min(1536.0 / plot_box.width.max(plot_box.height).max(1.0));
+    let w = (plot_box.width * scale).ceil().clamp(1.0, 2048.0) as usize;
+    let h = (plot_box.height * scale).ceil().clamp(1.0, 2048.0) as usize;
+    let sx = w as f64 / plot_box.width;
+    let sy = h as f64 / plot_box.height;
+    let s_avg = 0.5 * (sx + sy);
+
+    let mut buf = vec![0_u8; w * h * 4];
+    let edge_rgba = edge.map(|(ec, ew)| {
+        let [er, eg, eb, ea] = ec.to_rgba8();
+        (er as u32, eg as u32, eb as u32, ea as u32, (ew * s_avg).max(0.75) as f32)
+    });
+
+    let mut any_drawn = false;
+    for (cx, cy, r_pt, fill) in points {
+        let [fr, fg, fb, fa] = fill.to_rgba8();
+        if fa == 0 && edge_rgba.is_none() {
+            continue;
+        }
+        let px = ((cx - plot_box.x) * sx) as f32;
+        let py = ((cy - plot_box.y) * sy) as f32;
+        let rp = (r_pt * s_avg).max(0.5) as f32;
+        let pad = rp + edge_rgba.map(|e| e.4).unwrap_or(0.0) + 1.5;
+
+        let x0 = ((px - pad).floor() as isize).max(0) as usize;
+        let x1 = ((px + pad).ceil() as isize).min((w - 1) as isize);
+        let y0 = ((py - pad).floor() as isize).max(0) as usize;
+        let y1 = ((py + pad).ceil() as isize).min((h - 1) as isize);
+        if x1 < x0 as isize || y1 < y0 as isize {
+            continue;
+        }
+        let x1 = x1 as usize;
+        let y1 = y1 as usize;
+        any_drawn = true;
+
+        let fr = fr as u32;
+        let fg = fg as u32;
+        let fb = fb as u32;
+        let fa = fa as u32;
+
+        match shape {
+            MarkerShape::Circle | MarkerShape::Hexagon | MarkerShape::Star => {
+                let r_in = (rp - 0.5).max(0.0);
+                let r_out = rp + 0.5;
+                let r_in_sq = r_in * r_in;
+                let r_out_sq = r_out * r_out;
+                let edge_in = edge_rgba.map(|e| (rp - e.4).max(0.0));
+                for iy in y0..=y1 {
+                    let dy = (iy as f32 + 0.5) - py;
+                    let dy2 = dy * dy;
+                    let row = iy * w;
+                    for ix in x0..=x1 {
+                        let dx = (ix as f32 + 0.5) - px;
+                        let d2 = dx * dx + dy2;
+                        if d2 > r_out_sq {
+                            continue;
+                        }
+                        let idx = (row + ix) * 4;
+                        let cov = if d2 <= r_in_sq {
+                            255
+                        } else {
+                            ((r_out - d2.sqrt()).clamp(0.0, 1.0) * 255.0 + 0.5) as u32
+                        };
+                        if let (Some((er, eg, eb, ea, _)), Some(ein)) = (edge_rgba, edge_in)
+                            && d2 >= ein * ein
+                        {
+                            blend_premul_pixel(&mut buf, idx, er, eg, eb, ea, cov);
+                        } else {
+                            blend_premul_pixel(&mut buf, idx, fr, fg, fb, fa, cov);
+                        }
+                    }
+                }
+            }
+            MarkerShape::Square => {
+                let r_out = rp + 0.5;
+                for iy in y0..=y1 {
+                    let dy = ((iy as f32 + 0.5) - py).abs();
+                    if dy > r_out {
+                        continue;
+                    }
+                    let cov_y = (r_out - dy).clamp(0.0, 1.0);
+                    let row = iy * w;
+                    for ix in x0..=x1 {
+                        let dx = ((ix as f32 + 0.5) - px).abs();
+                        if dx > r_out {
+                            continue;
+                        }
+                        let cov = (cov_y.min((r_out - dx).clamp(0.0, 1.0)) * 255.0 + 0.5) as u32;
+                        let idx = (row + ix) * 4;
+                        blend_premul_pixel(&mut buf, idx, fr, fg, fb, fa, cov);
+                    }
+                }
+            }
+            MarkerShape::Diamond => {
+                let r_out = rp + 0.7;
+                for iy in y0..=y1 {
+                    let dy = ((iy as f32 + 0.5) - py).abs();
+                    let row = iy * w;
+                    for ix in x0..=x1 {
+                        let dx = ((ix as f32 + 0.5) - px).abs();
+                        let d = dx + dy;
+                        if d > r_out {
+                            continue;
+                        }
+                        let cov = ((r_out - d).clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
+                        let idx = (row + ix) * 4;
+                        blend_premul_pixel(&mut buf, idx, fr, fg, fb, fa, cov);
+                    }
+                }
+            }
+            MarkerShape::TriangleUp | MarkerShape::TriangleDown => {
+                let flip = if shape == MarkerShape::TriangleDown {
+                    -1.0_f32
+                } else {
+                    1.0_f32
+                };
+                for iy in y0..=y1 {
+                    let dy = ((iy as f32 + 0.5) - py) * flip;
+                    if dy < -rp || dy > 0.5 * rp {
+                        continue;
+                    }
+                    let half_w = (dy + rp) * 0.577_350_3;
+                    let row = iy * w;
+                    for ix in x0..=x1 {
+                        let dx = ((ix as f32 + 0.5) - px).abs();
+                        if dx > half_w + 0.5 {
+                            continue;
+                        }
+                        let cov = ((half_w + 0.5 - dx).clamp(0.0, 1.0) * 255.0 + 0.5) as u32;
+                        let idx = (row + ix) * 4;
+                        blend_premul_pixel(&mut buf, idx, fr, fg, fb, fa, cov);
+                    }
+                }
+            }
+            MarkerShape::Plus | MarkerShape::Cross => {
+                let half_t = edge_rgba.map(|e| 0.5 * e.4).unwrap_or((0.55 * s_avg) as f32).max(0.6);
+                for iy in y0..=y1 {
+                    let dy = (iy as f32 + 0.5) - py;
+                    let row = iy * w;
+                    for ix in x0..=x1 {
+                        let dx = (ix as f32 + 0.5) - px;
+                        let hit = if shape == MarkerShape::Plus {
+                            (dx.abs() <= rp && dy.abs() <= half_t)
+                                || (dy.abs() <= rp && dx.abs() <= half_t)
+                        } else {
+                            let u = (dx + dy) * std::f32::consts::FRAC_1_SQRT_2;
+                            let v = (dx - dy) * std::f32::consts::FRAC_1_SQRT_2;
+                            let d = rp * 0.95;
+                            (u.abs() <= d && v.abs() <= half_t)
+                                || (v.abs() <= d && u.abs() <= half_t)
+                        };
+                        if hit {
+                            let idx = (row + ix) * 4;
+                            blend_premul_pixel(&mut buf, idx, fr, fg, fb, fa, 255);
+                        }
+                    }
+                }
+            }
+            MarkerShape::None => {}
+        }
+    }
+
+    if !any_drawn {
+        return;
+    }
+
+    // Un-premultiply to straight RGBA8 for krilla::image::Image::from_rgba8
+    for px in buf.chunks_exact_mut(4) {
+        let a = px[3] as u32;
+        if a > 0 && a < 255 {
+            let half = a / 2;
+            px[0] = ((px[0] as u32 * 255 + half) / a).min(255) as u8;
+            px[1] = ((px[1] as u32 * 255 + half) / a).min(255) as u8;
+            px[2] = ((px[2] as u32 * 255 + half) / a).min(255) as u8;
+        }
+    }
+
+    if let Some(dest_size) = Size::from_wh(plot_box.width as f32, plot_box.height as f32) {
+        let img = Image::from_rgba8(buf, w as u32, h as u32);
+        surface.push_transform(&Transform::from_translate(
+            plot_box.x as f32,
+            plot_box.y as f32,
+        ));
+        surface.draw_image(img, dest_size);
+        surface.pop();
+    }
+}
+
+#[inline]
+fn push_marker_to_builder(pb: &mut PathBuilder, x: f32, y: f32, r: f32, shape: MarkerShape) {
+    match shape {
+        MarkerShape::None => {}
+        MarkerShape::Plus => {
+            pb.move_to(x - r, y);
+            pb.line_to(x + r, y);
+            pb.move_to(x, y - r);
+            pb.line_to(x, y + r);
+        }
+        MarkerShape::Cross => {
+            let d = r * 0.72;
+            pb.move_to(x - d, y - d);
+            pb.line_to(x + d, y + d);
+            pb.move_to(x - d, y + d);
+            pb.line_to(x + d, y - d);
+        }
+        MarkerShape::Circle => push_circle_path(pb, x, y, r),
+        MarkerShape::Square => {
+            if let Some(kr) = KRect::from_xywh(x - r, y - r, 2.0 * r, 2.0 * r) {
+                pb.push_rect(kr);
+            }
+        }
+        MarkerShape::TriangleUp => {
+            let dx = r * 0.866_025_4;
+            let dy = r * 0.5;
+            pb.move_to(x, y - r);
+            pb.line_to(x + dx, y + dy);
+            pb.line_to(x - dx, y + dy);
+            pb.close();
+        }
+        MarkerShape::TriangleDown => {
+            let dx = r * 0.866_025_4;
+            let dy = r * 0.5;
+            pb.move_to(x, y + r);
+            pb.line_to(x + dx, y - dy);
+            pb.line_to(x - dx, y - dy);
+            pb.close();
+        }
+        MarkerShape::Diamond => {
+            pb.move_to(x, y - r);
+            pb.line_to(x + r, y);
+            pb.line_to(x, y + r);
+            pb.line_to(x - r, y);
+            pb.close();
+        }
+        MarkerShape::Star => {
+            let outer = r * 1.15;
+            let inner = outer * 0.42;
+            for k in 0..10 {
+                let rad = if k % 2 == 0 { outer } else { inner };
+                let ang =
+                    -std::f32::consts::FRAC_PI_2 + (k as f32) * std::f32::consts::PI / 5.0;
+                let px = x + rad * ang.cos();
+                let py = y + rad * ang.sin();
+                if k == 0 {
+                    pb.move_to(px, py);
+                } else {
+                    pb.line_to(px, py);
+                }
+            }
+            pb.close();
+        }
+        MarkerShape::Hexagon => {
+            for k in 0..6 {
+                let ang = (k as f32) * std::f32::consts::FRAC_PI_3;
+                let px = x + r * ang.cos();
+                let py = y + r * ang.sin();
+                if k == 0 {
+                    pb.move_to(px, py);
+                } else {
+                    pb.line_to(px, py);
+                }
+            }
+            pb.close();
+        }
+    }
+}
+
 fn fill_stroke_polygon(
     surface: &mut Surface<'_>,
     pts: &[[f64; 2]],
@@ -2681,32 +3073,70 @@ fn render_series_2d(
                 .filter(|ec| ec.a > 0.0 && *edgewidth > 0.0)
                 .map(|ec| (ec.with_alpha(ec.a * alpha), *edgewidth));
 
-            for i in 0..n {
-                let Some([cx, cy]) = mapper.map_point(x[i], y[i]) else {
-                    continue;
-                };
-                let area = if sizes.is_empty() {
-                    default_area
-                } else if sizes.len() == 1 {
-                    sizes[0]
-                } else {
-                    sizes.get(i).copied().unwrap_or(default_area)
-                };
-                if !area.is_finite() || area <= 0.0 {
-                    continue;
-                }
-                let r = 0.5 * area.sqrt();
-                let fill = if let (Some(cv), Some(cm)) = (c_values, &cmap) {
-                    let val = cv.get(i).copied().unwrap_or(f64::NAN);
-                    if !val.is_finite() {
-                        continue;
+            if *marker != MarkerShape::None {
+                let sample_fill = |i: usize| -> Option<Color> {
+                    if let (Some(cv), Some(cm)) = (c_values, &cmap) {
+                        let val = cv.get(i).copied().unwrap_or(f64::NAN);
+                        if !val.is_finite() {
+                            return None;
+                        }
+                        let t = color_norm.normalize(val, cmin, cmax);
+                        let q = (t.clamp(0.0, 1.0) * 255.0).round() / 255.0;
+                        let base = cm.sample(q);
+                        Some(base.with_alpha(base.a * alpha))
+                    } else {
+                        Some(color.with_alpha(color.a * alpha))
                     }
-                    let base = cm.sample(color_norm.normalize(val, cmin, cmax));
-                    base.with_alpha(base.a * alpha)
-                } else {
-                    color.with_alpha(color.a * alpha)
                 };
-                draw_marker(surface, cx, cy, r, *marker, fill, edge);
+                if n > PDF_SCATTER_RASTER_THRESHOLD {
+                    let pts = (0..n).filter_map(|i| {
+                        let [cx, cy] = mapper.map_point(x[i], y[i])?;
+                        let area = if sizes.is_empty() {
+                            default_area
+                        } else if sizes.len() == 1 {
+                            sizes[0]
+                        } else {
+                            sizes.get(i).copied().unwrap_or(default_area)
+                        };
+                        if !area.is_finite() || area <= 0.0 {
+                            return None;
+                        }
+                        let fill = sample_fill(i)?;
+                        Some((cx, cy, 0.5 * area.sqrt(), fill))
+                    });
+                    rasterize_dense_scatter_to_pdf(surface, mapper.plot_box, *marker, edge, pts);
+                } else {
+                    let is_stroke_only = matches!(marker, MarkerShape::Plus | MarkerShape::Cross);
+                    let mut batcher =
+                        ColorPathBatcher::with_capacity(if c_values.is_some() { 256 } else { 1 });
+                    for i in 0..n {
+                        let Some([cx, cy]) = mapper.map_point(x[i], y[i]) else {
+                            continue;
+                        };
+                        let area = if sizes.is_empty() {
+                            default_area
+                        } else if sizes.len() == 1 {
+                            sizes[0]
+                        } else {
+                            sizes.get(i).copied().unwrap_or(default_area)
+                        };
+                        if !area.is_finite() || area <= 0.0 {
+                            continue;
+                        }
+                        let Some(fill) = sample_fill(i) else {
+                            continue;
+                        };
+                        let r = 0.5 * area.sqrt();
+                        let pb = batcher.bucket_mut(fill);
+                        push_marker_to_builder(pb, cx as f32, cy as f32, r as f32, *marker);
+                    }
+                    if is_stroke_only {
+                        let sw = edge.map(|(_, w)| w).unwrap_or(1.1).max(0.8);
+                        batcher.flush_stroke(surface, sw);
+                    } else {
+                        batcher.flush_fill_stroke(surface, edge, None);
+                    }
+                }
             }
         }
 
@@ -3243,11 +3673,12 @@ fn render_series_2d(
             let hi = vmax.unwrap_or(dmax);
             let a_mul = alpha.clamp(0.0, 1.0);
 
+            let mut batcher = ColorPathBatcher::with_capacity(256);
+            let mapped_x: Vec<Option<f64>> = x_edges.iter().map(|&v| mapper.map_x(v)).collect();
+            let mapped_y: Vec<Option<f64>> = y_edges.iter().map(|&v| mapper.map_y(v)).collect();
+
             for r in 0..*nrows {
-                let Some(cy0) = mapper.map_y(y_edges[r]) else {
-                    continue;
-                };
-                let Some(cy1) = mapper.map_y(y_edges[r + 1]) else {
+                let (Some(cy0), Some(cy1)) = (mapped_y[r], mapped_y[r + 1]) else {
                     continue;
                 };
                 let ry = cy0.min(cy1);
@@ -3260,9 +3691,7 @@ fn render_series_2d(
                     if !val.is_finite() {
                         continue;
                     }
-                    let (Some(cx0), Some(cx1)) =
-                        (mapper.map_x(x_edges[c]), mapper.map_x(x_edges[c + 1]))
-                    else {
+                    let (Some(cx0), Some(cx1)) = (mapped_x[c], mapped_x[c + 1]) else {
                         continue;
                     };
                     let rx = cx0.min(cx1);
@@ -3271,13 +3700,16 @@ fn render_series_2d(
                         continue;
                     }
                     let col = cmap.sample(color_norm.normalize(val, lo, hi));
-                    fill_rect(
-                        surface,
-                        Rect::new(rx, ry, rw + 0.12, rh + 0.12),
-                        col.with_alpha(col.a * a_mul),
-                    );
+                    let fill = col.with_alpha(col.a * a_mul);
+                    if fill.a <= 0.0 {
+                        continue;
+                    }
+                    if let Some(kr) = krect(Rect::new(rx, ry, rw + 0.12, rh + 0.12)) {
+                        batcher.bucket_mut(fill).push_rect(kr);
+                    }
                 }
             }
+            batcher.flush_fill_stroke(surface, None, None);
         }
 
         SeriesSpec::Contour {
@@ -3339,20 +3771,24 @@ fn render_series_2d(
                     return Ok(());
                 }
 
-                let grid_pt = |r: usize, c: usize| -> Option<([f64; 2], f64)> {
-                    let v = z[r * *ncols + c];
-                    if !v.is_finite() {
-                        return None;
-                    }
-                    let (dx, dy) = if is_1d {
-                        (x[c], y[r])
-                    } else {
+                let mut mapped_grid: Vec<Option<([f64; 2], f64)>> =
+                    Vec::with_capacity(*nrows * *ncols);
+                for r in 0..*nrows {
+                    for c in 0..*ncols {
                         let idx = r * *ncols + c;
-                        (x[idx], y[idx])
-                    };
-                    let pt = mapper.map_point(dx, dy)?;
-                    Some((pt, v))
-                };
+                        let v = z[idx];
+                        if !v.is_finite() {
+                            mapped_grid.push(None);
+                            continue;
+                        }
+                        let (dx, dy) = if is_1d {
+                            (x[c], y[r])
+                        } else {
+                            (x[idx], y[idx])
+                        };
+                        mapped_grid.push(mapper.map_point(dx, dy).map(|pt| (pt, v)));
+                    }
+                }
 
                 let first = sorted_levels[0];
                 let last = *sorted_levels.last().unwrap();
@@ -3375,17 +3811,86 @@ fn render_series_2d(
                     if fill_col.a <= 0.0 {
                         continue;
                     }
-
+                    let mut pb = PathBuilder::new();
                     for r in 0..(*nrows - 1) {
+                        let row0 = r * *ncols;
+                        let row1 = (r + 1) * *ncols;
+                        let mut run_x_min = 0.0_f64;
+                        let mut run_x_max = 0.0_f64;
+                        let mut run_y_min = 0.0_f64;
+                        let mut run_y_max = 0.0_f64;
+                        let mut in_run = false;
+
+                        let flush_run = |pb: &mut PathBuilder,
+                                         in_run: &mut bool,
+                                         x0: f64,
+                                         x1: f64,
+                                         y0: f64,
+                                         y1: f64| {
+                            if *in_run {
+                                if let Some(kr) =
+                                    krect(Rect::new(x0, y0, (x1 - x0).max(0.0), (y1 - y0).max(0.0)))
+                                {
+                                    pb.push_rect(kr);
+                                }
+                                *in_run = false;
+                            }
+                        };
+
                         for c in 0..(*ncols - 1) {
                             let (Some(p0), Some(p1), Some(p2), Some(p3)) = (
-                                grid_pt(r, c),
-                                grid_pt(r, c + 1),
-                                grid_pt(r + 1, c + 1),
-                                grid_pt(r + 1, c),
+                                mapped_grid[row0 + c],
+                                mapped_grid[row0 + c + 1],
+                                mapped_grid[row1 + c + 1],
+                                mapped_grid[row1 + c],
                             ) else {
+                                flush_run(&mut pb, &mut in_run, run_x_min, run_x_max, run_y_min, run_y_max);
                                 continue;
                             };
+                            let cmin = p0.1.min(p1.1).min(p2.1).min(p3.1);
+                            let cmax = p0.1.max(p1.1).max(p2.1).max(p3.1);
+                            let cell_completely_outside = if band_idx == 0 {
+                                cmin >= first
+                            } else if band_idx == last_band_idx {
+                                cmax <= last
+                            } else {
+                                cmax < b_lo || cmin > b_hi
+                            };
+                            if cell_completely_outside {
+                                flush_run(&mut pb, &mut in_run, run_x_min, run_x_max, run_y_min, run_y_max);
+                                continue;
+                            }
+                            let cell_completely_inside = if band_idx == 0 {
+                                cmax <= first
+                            } else if band_idx == last_band_idx {
+                                cmin >= last
+                            } else {
+                                cmin >= b_lo && cmax <= b_hi
+                            };
+                            if cell_completely_inside {
+                                if is_1d {
+                                    let cx0 = p0.0[0].min(p1.0[0]);
+                                    let cx1 = p0.0[0].max(p1.0[0]);
+                                    let cy0 = p0.0[1].min(p3.0[1]);
+                                    let cy1 = p0.0[1].max(p3.0[1]);
+                                    if !in_run {
+                                        run_x_min = cx0;
+                                        run_x_max = cx1;
+                                        run_y_min = cy0;
+                                        run_y_max = cy1;
+                                        in_run = true;
+                                    } else {
+                                        run_x_min = run_x_min.min(cx0);
+                                        run_x_max = run_x_max.max(cx1);
+                                        run_y_min = run_y_min.min(cy0);
+                                        run_y_max = run_y_max.max(cy1);
+                                    }
+                                } else {
+                                    push_polygon_to_builder(&mut pb, &[p0.0, p1.0, p2.0, p3.0]);
+                                }
+                                continue;
+                            }
+                            flush_run(&mut pb, &mut in_run, run_x_min, run_x_max, run_y_min, run_y_max);
                             for tri in [[p0, p1, p2], [p0, p2, p3]] {
                                 let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
                                 let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
@@ -3402,10 +3907,16 @@ fn render_series_2d(
                                 }
                                 let clipped = clip_tri_scalar_band(&tri, b_lo, b_hi);
                                 if clipped.len() >= 3 {
-                                    fill_stroke_polygon(surface, &clipped, Some(fill_col), None);
+                                    push_polygon_to_builder(&mut pb, &clipped);
                                 }
                             }
                         }
+                        flush_run(&mut pb, &mut in_run, run_x_min, run_x_max, run_y_min, run_y_max);
+                    }
+                    if let Some(path) = pb.finish() {
+                        surface.set_fill(Some(make_fill(fill_col)));
+                        surface.set_stroke(None);
+                        surface.draw_path(&path);
                     }
                 }
             } else {
@@ -6173,32 +6684,42 @@ fn render_polar_series(
                 .filter(|ec| ec.a > 0.0 && *edgewidth > 0.0)
                 .map(|ec| (ec.with_alpha(ec.a * *alpha), *edgewidth));
 
-            for i in 0..n {
-                let Some([px, py]) = map_polar(x[i], y[i]) else {
-                    continue;
-                };
-                let area = if sizes.is_empty() {
-                    default_area
-                } else if sizes.len() == 1 {
-                    sizes[0]
-                } else {
-                    sizes.get(i).copied().unwrap_or(default_area)
-                };
-                if !area.is_finite() || area <= 0.0 {
-                    continue;
-                }
-                let r = 0.5 * area.sqrt();
-                let fill = if let (Some(cv), Some(cm)) = (c_values, &cmap) {
-                    let val = cv.get(i).copied().unwrap_or(f64::NAN);
-                    if !val.is_finite() {
+            if *marker != MarkerShape::None {
+                let is_stroke_only = matches!(marker, MarkerShape::Plus | MarkerShape::Cross);
+                let mut batcher = ColorPathBatcher::with_capacity(if c_values.is_some() { 256 } else { 1 });
+                for i in 0..n {
+                    let Some([px, py]) = map_polar(x[i], y[i]) else {
+                        continue;
+                    };
+                    let area = if sizes.is_empty() {
+                        default_area
+                    } else if sizes.len() == 1 {
+                        sizes[0]
+                    } else {
+                        sizes.get(i).copied().unwrap_or(default_area)
+                    };
+                    if !area.is_finite() || area <= 0.0 {
                         continue;
                     }
-                    let base = cm.sample(color_norm.normalize(val, cmin, cmax));
-                    base.with_alpha(base.a * *alpha)
+                    let r = 0.5 * area.sqrt();
+                    let fill = if let (Some(cv), Some(cm)) = (c_values, &cmap) {
+                        let val = cv.get(i).copied().unwrap_or(f64::NAN);
+                        if !val.is_finite() {
+                            continue;
+                        }
+                        let base = cm.sample(color_norm.normalize(val, cmin, cmax));
+                        base.with_alpha(base.a * *alpha)
+                    } else {
+                        color.with_alpha(color.a * *alpha)
+                    };
+                    push_marker_to_builder(batcher.bucket_mut(fill), px as f32, py as f32, r as f32, *marker);
+                }
+                if is_stroke_only {
+                    let sw = edge.map(|(_, w)| w).unwrap_or(1.1).max(0.8);
+                    batcher.flush_stroke(surface, sw);
                 } else {
-                    color.with_alpha(color.a * *alpha)
-                };
-                draw_marker(surface, px, py, r, *marker, fill, edge);
+                    batcher.flush_fill_stroke(surface, edge, None);
+                }
             }
         }
 
@@ -7491,35 +8012,45 @@ fn render_geo_series(
                 .filter(|ec| ec.a > 0.0 && *edgewidth > 0.0)
                 .map(|ec| (ec.with_alpha(ec.a * *alpha), *edgewidth));
 
-            for i in 0..n {
-                let Some(proj_pt) = project_lonlat_shifted(x[i], y[i], projection, center_lon) else {
-                    continue;
-                };
-                let Some([cx, cy]) = mapper.map_point(proj_pt[0], proj_pt[1]) else {
-                    continue;
-                };
-                let area = if sizes.is_empty() {
-                    default_area
-                } else if sizes.len() == 1 {
-                    sizes[0]
-                } else {
-                    sizes.get(i).copied().unwrap_or(default_area)
-                };
-                if !area.is_finite() || area <= 0.0 {
-                    continue;
-                }
-                let r = 0.5 * area.sqrt();
-                let fill = if let (Some(cv), Some(cm)) = (c_values, &cmap) {
-                    let val = cv.get(i).copied().unwrap_or(f64::NAN);
-                    if !val.is_finite() {
+            if *marker != MarkerShape::None {
+                let is_stroke_only = matches!(marker, MarkerShape::Plus | MarkerShape::Cross);
+                let mut batcher = ColorPathBatcher::with_capacity(if c_values.is_some() { 256 } else { 1 });
+                for i in 0..n {
+                    let Some(proj_pt) = project_lonlat_shifted(x[i], y[i], projection, center_lon) else {
+                        continue;
+                    };
+                    let Some([cx, cy]) = mapper.map_point(proj_pt[0], proj_pt[1]) else {
+                        continue;
+                    };
+                    let area = if sizes.is_empty() {
+                        default_area
+                    } else if sizes.len() == 1 {
+                        sizes[0]
+                    } else {
+                        sizes.get(i).copied().unwrap_or(default_area)
+                    };
+                    if !area.is_finite() || area <= 0.0 {
                         continue;
                     }
-                    let base = cm.sample(color_norm.normalize(val, cmin, cmax));
-                    base.with_alpha(base.a * *alpha)
+                    let r = 0.5 * area.sqrt();
+                    let fill = if let (Some(cv), Some(cm)) = (c_values, &cmap) {
+                        let val = cv.get(i).copied().unwrap_or(f64::NAN);
+                        if !val.is_finite() {
+                            continue;
+                        }
+                        let base = cm.sample(color_norm.normalize(val, cmin, cmax));
+                        base.with_alpha(base.a * *alpha)
+                    } else {
+                        color.with_alpha(color.a * *alpha)
+                    };
+                    push_marker_to_builder(batcher.bucket_mut(fill), cx as f32, cy as f32, r as f32, *marker);
+                }
+                if is_stroke_only {
+                    let sw = edge.map(|(_, w)| w).unwrap_or(1.1).max(0.8);
+                    batcher.flush_stroke(surface, sw);
                 } else {
-                    color.with_alpha(color.a * *alpha)
-                };
-                draw_marker(surface, cx, cy, r, *marker, fill, edge);
+                    batcher.flush_fill_stroke(surface, edge, None);
+                }
             }
         }
 
@@ -7549,18 +8080,39 @@ fn render_geo_series(
             let hi = vmax.unwrap_or(dmax);
             let a_mul = alpha.clamp(0.0, 1.0);
 
+            // Precompute projected corners once instead of 4x per cell
+            let nc1 = *ncols + 1;
+            let nr1 = *nrows + 1;
+            let mut corners: Vec<Option<([f64; 2], [f64; 2])>> = Vec::with_capacity(nr1 * nc1);
+            for &lat in y_edges {
+                for &lon in x_edges {
+                    let entry = project_lonlat_shifted(lon, lat, projection, center_lon)
+                        .and_then(|p| mapper.map_point(p[0], p[1]).map(|m| (p, m)));
+                    corners.push(entry);
+                }
+            }
+
+            let mut batcher = ColorPathBatcher::with_capacity(256);
             for r in 0..*nrows {
+                let row0 = r * nc1;
+                let row1 = (r + 1) * nc1;
                 for c in 0..*ncols {
                     let val = z[r * *ncols + c];
                     if !val.is_finite() {
                         continue;
                     }
-                    let (Some(p0), Some(p1), Some(p2), Some(p3)) = (
-                        project_lonlat_shifted(x_edges[c], y_edges[r], projection, center_lon),
-                        project_lonlat_shifted(x_edges[c + 1], y_edges[r], projection, center_lon),
-                        project_lonlat_shifted(x_edges[c + 1], y_edges[r + 1], projection, center_lon),
-                        project_lonlat_shifted(x_edges[c], y_edges[r + 1], projection, center_lon),
-                    ) else {
+                    let (
+                        Some((p0, m0)),
+                        Some((p1, m1)),
+                        Some((p2, m2)),
+                        Some((p3, m3)),
+                    ) = (
+                        corners[row0 + c],
+                        corners[row0 + c + 1],
+                        corners[row1 + c + 1],
+                        corners[row1 + c],
+                    )
+                    else {
                         continue;
                     };
                     if is_wrap_jump(p0, p1)
@@ -7570,20 +8122,16 @@ fn render_geo_series(
                     {
                         continue;
                     }
-                    let (Some(m0), Some(m1), Some(m2), Some(m3)) = (
-                        mapper.map_point(p0[0], p0[1]),
-                        mapper.map_point(p1[0], p1[1]),
-                        mapper.map_point(p2[0], p2[1]),
-                        mapper.map_point(p3[0], p3[1]),
-                    ) else {
-                        continue;
-                    };
                     let col = cmap.sample(color_norm.normalize(val, lo, hi));
                     let fill = col.with_alpha(col.a * a_mul);
-                    let seam_stroke = (a_mul >= 0.99).then_some((fill, 0.2));
-                    fill_stroke_polygon(surface, &[m0, m1, m2, m3], Some(fill), seam_stroke);
+                    if fill.a <= 0.0 {
+                        continue;
+                    }
+                    push_polygon_to_builder(batcher.bucket_mut(fill), &[m0, m1, m2, m3]);
                 }
             }
+            let seam_sw = (a_mul >= 0.99).then_some(0.2);
+            batcher.flush_fill_stroke(surface, None, seam_sw);
         }
 
         SeriesSpec::Contour {
@@ -7649,21 +8197,30 @@ fn render_geo_series(
                 if sorted_levels.len() < 2 {
                     return Ok(());
                 }
-                let grid_pt = |r: usize, c: usize| -> Option<([f64; 2], [f64; 2], f64)> {
-                    let v = z[r * *ncols + c];
-                    if !v.is_finite() {
-                        return None;
-                    }
-                    let (lon, lat) = if is_1d {
-                        (x[c], y[r])
-                    } else {
+                let mut projected_grid: Vec<Option<([f64; 2], [f64; 2], f64)>> =
+                    Vec::with_capacity(*nrows * *ncols);
+                for r in 0..*nrows {
+                    for c in 0..*ncols {
                         let idx = r * *ncols + c;
-                        (x[idx], y[idx])
-                    };
-                    let proj_p = project_lonlat_shifted(lon, lat, projection, center_lon)?;
-                    let canvas_p = mapper.map_point(proj_p[0], proj_p[1])?;
-                    Some((proj_p, canvas_p, v))
-                };
+                        let v = z[idx];
+                        if !v.is_finite() {
+                            projected_grid.push(None);
+                            continue;
+                        }
+                        let (lon, lat) = if is_1d {
+                            (x[c], y[r])
+                        } else {
+                            (x[idx], y[idx])
+                        };
+                        let entry = project_lonlat_shifted(lon, lat, projection, center_lon)
+                            .and_then(|proj_p| {
+                                mapper
+                                    .map_point(proj_p[0], proj_p[1])
+                                    .map(|canvas_p| (proj_p, canvas_p, v))
+                            });
+                        projected_grid.push(entry);
+                    }
+                }
                 let first = sorted_levels[0];
                 let last = *sorted_levels.last().unwrap();
                 let lo_sentinel = dmin.min(first) - 1e6;
@@ -7685,10 +8242,22 @@ fn render_geo_series(
                     if fill_col.a <= 0.0 {
                         continue;
                     }
+                    let mut pb = PathBuilder::new();
                     for r in 0..(*nrows - 1) {
+                        let row0 = r * *ncols;
+                        let row1 = (r + 1) * *ncols;
                         for c in 0..(*ncols - 1) {
-                            let (Some((pr0, m0, v0)), Some((pr1, m1, v1)), Some((pr2, m2, v2)), Some((pr3, m3, v3))) =
-                                (grid_pt(r, c), grid_pt(r, c + 1), grid_pt(r + 1, c + 1), grid_pt(r + 1, c))
+                            let (
+                                Some((pr0, m0, v0)),
+                                Some((pr1, m1, v1)),
+                                Some((pr2, m2, v2)),
+                                Some((pr3, m3, v3)),
+                            ) = (
+                                projected_grid[row0 + c],
+                                projected_grid[row0 + c + 1],
+                                projected_grid[row1 + c + 1],
+                                projected_grid[row1 + c],
+                            )
                             else {
                                 continue;
                             };
@@ -7715,10 +8284,15 @@ fn render_geo_series(
                                 }
                                 let clipped = clip_tri_scalar_band(&tri, b_lo, b_hi);
                                 if clipped.len() >= 3 {
-                                    fill_stroke_polygon(surface, &clipped, Some(fill_col), None);
+                                    push_polygon_to_builder(&mut pb, &clipped);
                                 }
                             }
                         }
+                    }
+                    if let Some(path) = pb.finish() {
+                        surface.set_fill(Some(make_fill(fill_col)));
+                        surface.set_stroke(None);
+                        surface.draw_path(&path);
                     }
                 }
             } else {
