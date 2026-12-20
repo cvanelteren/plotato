@@ -1,31 +1,52 @@
-# plotato
+<div align="center">
+  <img src="website/assets/Plotato-Jump.gif" width="210" alt="Rösti, the Plotato mascot" />
+  <h1>plotato</h1>
+  <p><strong>Serious plots. Silly name. Runs on a potato.</strong></p>
+  <p>Pure-Rust scientific plotting with a drop-in Matplotlib and <a href="https://ultraplot.readthedocs.io">UltraPlot</a> API, by the maker of UltraPlot.</p>
+  <p>
+    <a href="https://pypi.org/project/plotato/"><img src="https://img.shields.io/pypi/v/plotato?color=ebb04d&label=PyPI" alt="PyPI" /></a>
+    <a href="https://crates.io/crates/plotato"><img src="https://img.shields.io/crates/v/plotato?color=d95840&label=crates.io" alt="crates.io" /></a>
+    <a href="https://plotato.readthedocs.io"><img src="https://readthedocs.org/projects/plotato/badge/?version=latest" alt="Docs" /></a>
+    <a href="https://github.com/cvanelteren/plotato/actions/workflows/ci.yml"><img src="https://github.com/cvanelteren/plotato/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="https://codecov.io/gh/cvanelteren/plotato"><img src="https://img.shields.io/codecov/c/github/cvanelteren/plotato?color=28b7b4&label=coverage" alt="Coverage" /></a>
+    <a href="https://github.com/cvanelteren/plotato/pulls"><img src="https://img.shields.io/badge/PRs-welcome-9ec165" alt="PRs Welcome" /></a>
+    <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-8b7b70" alt="License" /></a>
+  </p>
+</div>
 
-> **Serious plots. Silly name.**
->
-> *Runs on a potato.*
+<p align="center">
+  <img src="website/assets/readme_showcase.svg" width="900" alt="Plotato native vector showcase: WCS sky map, curved quiver, network graph, Robinson projection, filled contours, and ternary simplex" />
+</p>
 
-```text
-       .-----------.
-     .'             '.
-    /    o       o    \
-   |                   |
-   |   ___.-'^'-.___   |
-    \                 /
-     '.             .'
-       '-----------'
+<p align="center">
+  <img src="website/public/generated/benchmarks/bench_speedup.svg" width="760" alt="Plotato speedup over UltraPlot across PNG, SVG, and PDF backends" />
+  <br />
+  <sub>&lt; 100 ms across all 5 native backends (wgpu, SVG, PDF, Typst, WASM/HTML), faster than a human blink.</sub>
+</p>
+
+```python
+import numpy as np
+import plotato as plt
+
+x = np.linspace(0, 4 * np.pi, 300)
+fig, axs = plt.subplots(ncols=2, refwidth=3.2, share=False)
+axs[0].plot(x, np.sin(x), label="sin")
+axs[0].format(title="Signals", xlabel="x", legend="ur")
+axs[1].contourf(np.outer(np.sin(x[:40]), np.cos(x[:40])), colorbar="r")
+fig.save("figure.svg")  # also .pdf, .png, .typ, .html
 ```
 
-A ground-up, 13-crate **pure-Rust scientific plotting engine** with a drop-in **UltraPlot** Python API, native Rust & Julia FFI, GPU/vector/web backends, and a native `gpui 0.3` interactive desktop viewer — delivering publication-quality multi-panel figures **10×–67× faster** than Matplotlib and UltraPlot with zero Matplotlib overhead underneath.
+| Language | Install |
+| --- | --- |
+| Python | `pip install plotato` |
+| Rust | `cargo add plotato` |
+| Julia | `Pkg.add(url="https://github.com/cvanelteren/plotato", subdir="julia")` |
 
-- **PyPI**: `pip install plotato` ([pypi.org/project/plotato](https://pypi.org/project/plotato/))
-- **crates.io**: `cargo add plotato` ([crates.io/crates/plotato](https://crates.io/crates/plotato))
-- **Julia**: `julia/Plotato.jl` over `libplotato_ffi` (`include/plotato.h`)
-- **Mascot**: **Rösti** — a sprinting golden potato with sprout leaves, terracotta sneakers, and a data-curve trail.
+<p align="center">
+  <img src="website/assets/plotato_logo.png" width="48" alt="Rösti icon" /><br />
+  <strong>Meet Rösti</strong>: typo-aware hints like <code>Rösti couldn't find colormap 'virids'. Did you mean 'viridis'?</code> (disable via <code>rosti_messages: false</code> in <code>plotatorc</code>).
+</p>
 
-## Highlights
-
-- **Runs on a potato**: All 5 rendering/export backends (`wgpu`, `SVG`, `PDF`/`krilla`, `Typst`, `WASM/HTML`) render under **100 ms** even on 50k-point workloads (median **14 ms** across all 199 official UltraPlot visual tests).
-- **Drop-in Matplotlib + UltraPlot API**: `import plotato as plt` (or `import plotato as uplt`) executes all 199/199 unmodified official UltraPlot visual tests across 16 modules (mosaics, `refwidth`, 5-level axis sharing, panels, twins/offset spines, insets, outer/inset/aligned/queued colorbars & legends, 42 pure-Rust geo projections + WCS + polar/Taylor, statistical plots, scales/norms/tickers, `rc`, and Seaborn `ax=`).
-- **Interactive everywhere**: Native `gpui 0.3` desktop viewer (`fig.show(window=True)`), Jupyter/Zed notebook magic (`%plotato`), and standalone interactive `WASM/HTML` exports.
-
-See [DESIGN.md](./DESIGN.md), [ARCHITECTURE.md](./ARCHITECTURE.md), and [website/](./website/) for architecture notes, benchmarks, and documentation.
+<p align="center">
+  <a href="https://plotato.readthedocs.io">Docs</a> | <a href="./DESIGN.md">Design</a> | <a href="./ARCHITECTURE.md">Architecture</a> | <a href="./AI_POLICY.md">AI Policy</a>
+</p>
