@@ -40,8 +40,7 @@ def _assert_nonblank_svg(fig: uplt.Figure) -> str:
         "image",
     )
     has_geom = any(
-        any(elem.tag.endswith(tag) for tag in primitives)
-        for elem in root.iter()
+        any(elem.tag.endswith(tag) for tag in primitives) for elem in root.iter()
     )
     assert has_geom, "Rendered SVG has no visible geometric or text elements"
     return svg
@@ -187,7 +186,9 @@ def test_colormap_slicing_cut_and_shift() -> None:
 
     z = np.outer(np.linspace(-1.0, 1.0, 16), np.linspace(0.0, 1.0, 16))
     fig, axs = uplt.subplots(ncols=3, share=False)
-    for ax, cm, title in zip(axs, (sliced, cut_cm, shifted), ("Sliced", "Cut", "Shifted")):
+    for ax, cm, title in zip(
+        axs, (sliced, cut_cm, shifted), ("Sliced", "Cut", "Shifted")
+    ):
         ax.imshow(z, cmap=cm, colorbar="b")
         ax.format(title=title)
     _assert_all_outputs(fig)
@@ -207,7 +208,9 @@ def test_colormap_merging_listmode_cycle_and_single_color_ramp() -> None:
     assert len(s3_cmap.colors()) >= 8
 
     ramp = uplt.Colormap("indigo9")
-    assert uplt.relative_luminance(ramp.sample(0.0)) > uplt.relative_luminance(ramp.sample(1.0))
+    assert uplt.relative_luminance(ramp.sample(0.0)) > uplt.relative_luminance(
+        ramp.sample(1.0)
+    )
 
     dc = uplt.DiscreteColormap(["#ff0000", "#0000ff"], N=3, alpha=0.5)
     assert dc.N == 3
@@ -391,7 +394,9 @@ def test_segmented_and_discrete_norms_including_mpl_and_reversed() -> None:
     assert dn_rev.levels == [0.0, 2.0, 5.0, 10.0]
     assert dn_rev(1.0) > dn_rev(8.0)
 
-    dn_log = uplt.DiscreteNorm([1.0, 10.0, 100.0, 1000.0], norm=mcolors.LogNorm(1.0, 1000.0))
+    dn_log = uplt.DiscreteNorm(
+        [1.0, 10.0, 100.0, 1000.0], norm=mcolors.LogNorm(1.0, 1000.0)
+    )
     assert dn_log.kind == "discrete"
 
     z = np.geomspace(1.0, 500.0, 36).reshape(6, 6)
@@ -432,7 +437,11 @@ def test_scales_all_named_and_tuple_specs_render(spec, x_vals: np.ndarray) -> No
 def test_scale_transforms_positive_latitude_and_cutoff() -> None:
     for scale_obj, vals, expected in (
         (uplt.PowerScale(2.0), np.array([1.0, 2.0, 3.0]), np.array([1.0, 4.0, 9.0])),
-        (uplt.ExpScale(a=2.0, b=2.0, c=3.0), np.array([0.0, 1.0]), np.array([3.0, 12.0])),
+        (
+            uplt.ExpScale(a=2.0, b=2.0, c=3.0),
+            np.array([0.0, 1.0]),
+            np.array([3.0, 12.0]),
+        ),
         (uplt.InverseScale(), np.array([2.0, 4.0]), np.array([0.5, 0.25])),
     ):
         fwd = scale_obj.forward(vals)
@@ -446,7 +455,9 @@ def test_scale_transforms_positive_latitude_and_cutoff() -> None:
     assert np.allclose(merc.inverse(merc.forward(lats)), lats)
 
     sine = uplt.SineLatitudeScale()
-    assert np.allclose(sine.inverse(sine.forward(np.array([-60.0, 30.0]))), [-60.0, 30.0])
+    assert np.allclose(
+        sine.inverse(sine.forward(np.array([-60.0, 30.0]))), [-60.0, 30.0]
+    )
 
     cutoff = uplt.CutoffScale(10.0, 2.0, 20.0)
     cvals = np.array([0.0, 10.0, 15.0, 25.0])
@@ -692,7 +703,9 @@ def test_top_level_get_backend_sync() -> None:
     )
     try:
         assert "compat_echo" in uplt.backends.list_backends()
-        assert uplt.backends.render_figure(fig, backend="compat_echo").startswith("compat:")
+        assert uplt.backends.render_figure(fig, backend="compat_echo").startswith(
+            "compat:"
+        )
     finally:
         uplt.backends.unregister_backend("compat_echo")
 
@@ -706,7 +719,12 @@ def test_proj_constructors_and_cart_geo_aliases() -> None:
     p_lcc = uplt.Proj("lcc", lon_0=-95, lat_0=40)
     assert p_lcc.name == "lcc"
 
-    for ctor in (uplt.Mollweide, uplt.Robinson, uplt.PlateCarree, uplt.NorthPolarStereo):
+    for ctor in (
+        uplt.Mollweide,
+        uplt.Robinson,
+        uplt.PlateCarree,
+        uplt.NorthPolarStereo,
+    ):
         fig, ax = uplt.subplots(proj=ctor(), size_in=(3.2, 2.0))
         ax.format(coast=True)
         _assert_all_outputs(fig)
@@ -892,7 +910,9 @@ def test_3d_bar3d_quiver3d_contour3d_and_voxels() -> None:
     # quiver3d
     xs = np.linspace(-1.0, 1.0, 3)
     QX, QY, QZ = np.meshgrid(xs, xs, xs)
-    axs[0, 1].quiver3d(QX, QY, QZ, -QY, QX, 0.3 * np.ones_like(QZ), length=0.35, normalize=True)
+    axs[0, 1].quiver3d(
+        QX, QY, QZ, -QY, QX, 0.3 * np.ones_like(QZ), length=0.35, normalize=True
+    )
     axs[0, 1].format(title="Quiver3D")
 
     # contour3d with wall projection
@@ -997,8 +1017,12 @@ def test_wcs_frame_reprojection_galactic_fk5_ecliptic() -> None:
     dec_1d = np.linspace(-29.5, -28.3, 14)
     RA, DEC = np.meshgrid(ra_1d, dec_1d)
     z2 = np.sin((RA - 266.4) * 3.0) * np.cos((DEC + 28.9) * 3.0)
-    axs[1].pcolormesh(RA, DEC, z2, transform=axs[1].get_transform("fk5"), cmap="Viridis")
-    axs[1].contourf(field, transform=axs[1].get_transform("ecliptic"), levels=4, alpha=0.4)
+    axs[1].pcolormesh(
+        RA, DEC, z2, transform=axs[1].get_transform("fk5"), cmap="Viridis"
+    )
+    axs[1].contourf(
+        field, transform=axs[1].get_transform("ecliptic"), levels=4, alpha=0.4
+    )
     _assert_all_outputs(fig)
 
 

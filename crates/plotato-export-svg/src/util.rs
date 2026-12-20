@@ -5,7 +5,10 @@ use std::fmt::Write as _;
 
 /// Escape XML special characters (`&`, `<`, `>`, `"`, `'`) into `out`.
 pub fn write_escaped_xml(out: &mut String, s: &str) {
-    if !s.bytes().any(|b| matches!(b, b'&' | b'<' | b'>' | b'"' | b'\'')) {
+    if !s
+        .bytes()
+        .any(|b| matches!(b, b'&' | b'<' | b'>' | b'"' | b'\''))
+    {
         out.push_str(s);
         return;
     }
@@ -151,7 +154,10 @@ pub fn push_text(
         " text-anchor=\"{anchor}\" dominant-baseline=\"central\""
     );
     if rotation_deg.abs() > 1e-6 && rotation_deg.is_finite() {
-        let _ = write!(out, " transform=\"rotate({rotation_deg:.2}, {x:.2}, {y:.2})\"");
+        let _ = write!(
+            out,
+            " transform=\"rotate({rotation_deg:.2}, {x:.2}, {y:.2})\""
+        );
     }
     out.push('>');
     let formatted = format_mathtext(text);

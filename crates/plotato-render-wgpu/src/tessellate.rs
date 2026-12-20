@@ -42,9 +42,21 @@ pub(crate) fn resolve_cmap(spec: &FigureSpec, name: &str) -> Colormap {
 
 #[inline]
 pub(crate) fn color_to_arr(c: Color, extra_alpha: f32) -> [f32; 4] {
-    let r = if c.r.is_finite() { c.r.clamp(0.0, 1.0) } else { 0.0 };
-    let g = if c.g.is_finite() { c.g.clamp(0.0, 1.0) } else { 0.0 };
-    let b = if c.b.is_finite() { c.b.clamp(0.0, 1.0) } else { 0.0 };
+    let r = if c.r.is_finite() {
+        c.r.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let g = if c.g.is_finite() {
+        c.g.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    let b = if c.b.is_finite() {
+        c.b.clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
     let a = if c.a.is_finite() && extra_alpha.is_finite() {
         (c.a * extra_alpha).clamp(0.0, 1.0)
     } else {
@@ -101,7 +113,14 @@ impl MeshBuilder2D {
         self.indices.push(c);
     }
 
-    pub(crate) fn push_quad(&mut self, p0: (f64, f64), p1: (f64, f64), p2: (f64, f64), p3: (f64, f64), col: [f32; 4]) {
+    pub(crate) fn push_quad(
+        &mut self,
+        p0: (f64, f64),
+        p1: (f64, f64),
+        p2: (f64, f64),
+        p3: (f64, f64),
+        col: [f32; 4],
+    ) {
         if col[3] <= 0.0
             || !p0.0.is_finite()
             || !p0.1.is_finite()
@@ -136,7 +155,15 @@ impl MeshBuilder2D {
         self.push_quad((x, y), (x + w, y), (x + w, y + h), (x, y + h), col);
     }
 
-    pub(crate) fn push_rect_outline(&mut self, x: f64, y: f64, w: f64, h: f64, lw: f64, col: [f32; 4]) {
+    pub(crate) fn push_rect_outline(
+        &mut self,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        lw: f64,
+        col: [f32; 4],
+    ) {
         if !x.is_finite()
             || !y.is_finite()
             || !w.is_finite()
@@ -162,7 +189,10 @@ impl MeshBuilder2D {
     }
 
     pub(crate) fn push_convex_poly(&mut self, pts: &[(f64, f64)], col: [f32; 4]) {
-        if pts.len() < 3 || col[3] <= 0.0 || pts.iter().any(|&(x, y)| !x.is_finite() || !y.is_finite()) {
+        if pts.len() < 3
+            || col[3] <= 0.0
+            || pts.iter().any(|&(x, y)| !x.is_finite() || !y.is_finite())
+        {
             return;
         }
         let base = self.verts.len() as u32;
@@ -177,7 +207,15 @@ impl MeshBuilder2D {
         }
     }
 
-    pub(crate) fn push_line_segment(&mut self, x0: f64, y0: f64, x1: f64, y1: f64, width: f64, col: [f32; 4]) {
+    pub(crate) fn push_line_segment(
+        &mut self,
+        x0: f64,
+        y0: f64,
+        x1: f64,
+        y1: f64,
+        width: f64,
+        col: [f32; 4],
+    ) {
         if !width.is_finite()
             || width <= 0.0
             || col[3] <= 0.0
@@ -207,7 +245,13 @@ impl MeshBuilder2D {
     }
 
     /// Tessellate a continuous polyline with miter/bevel joins (zero self-overlap) and optional dashes.
-    pub(crate) fn push_polyline(&mut self, pts: &[(f64, f64)], width: f64, linestyle: LineStyle, col: [f32; 4]) {
+    pub(crate) fn push_polyline(
+        &mut self,
+        pts: &[(f64, f64)],
+        width: f64,
+        linestyle: LineStyle,
+        col: [f32; 4],
+    ) {
         if pts.len() < 2
             || !width.is_finite()
             || width <= 0.0
@@ -319,7 +363,13 @@ impl MeshBuilder2D {
         self.push_tri(prev_top, end_bot, prev_bot);
     }
 
-    fn push_dashed_polyline(&mut self, pts: &[(f64, f64)], width: f64, dashes: &[f64], col: [f32; 4]) {
+    fn push_dashed_polyline(
+        &mut self,
+        pts: &[(f64, f64)],
+        width: f64,
+        dashes: &[f64],
+        col: [f32; 4],
+    ) {
         let cycle_len: f64 = dashes
             .iter()
             .map(|&d| if d.is_finite() { d.max(0.1) } else { 0.1 })
@@ -505,7 +555,11 @@ impl MeshBuilder2D {
                 let rt = r * 1.15;
                 let dx = rt * 0.866_025_4;
                 let dy_bot = rt * 0.55;
-                let pts = [(cx, cy - rt), (cx + dx, cy + dy_bot), (cx - dx, cy + dy_bot)];
+                let pts = [
+                    (cx, cy - rt),
+                    (cx + dx, cy + dy_bot),
+                    (cx - dx, cy + dy_bot),
+                ];
                 if has_fill {
                     self.push_convex_poly(&pts, fill_col);
                 }
@@ -518,7 +572,11 @@ impl MeshBuilder2D {
                 let rt = r * 1.15;
                 let dx = rt * 0.866_025_4;
                 let dy_top = rt * 0.55;
-                let pts = [(cx, cy + rt), (cx + dx, cy - dy_top), (cx - dx, cy - dy_top)];
+                let pts = [
+                    (cx, cy + rt),
+                    (cx + dx, cy - dy_top),
+                    (cx - dx, cy - dy_top),
+                ];
                 if has_fill {
                     self.push_convex_poly(&pts, fill_col);
                 }
@@ -540,14 +598,22 @@ impl MeshBuilder2D {
             }
             MarkerShape::Plus => {
                 let sw = (r * 0.45).max(edgewidth).max(0.8);
-                let col = if has_fill { fill_col } else { stroke_col.unwrap_or(fill_col) };
+                let col = if has_fill {
+                    fill_col
+                } else {
+                    stroke_col.unwrap_or(fill_col)
+                };
                 self.push_line_segment(cx - r, cy, cx + r, cy, sw, col);
                 self.push_line_segment(cx, cy - r, cx, cy + r, sw, col);
             }
             MarkerShape::Cross => {
                 let d = r * 0.78;
                 let sw = (r * 0.45).max(edgewidth).max(0.8);
-                let col = if has_fill { fill_col } else { stroke_col.unwrap_or(fill_col) };
+                let col = if has_fill {
+                    fill_col
+                } else {
+                    stroke_col.unwrap_or(fill_col)
+                };
                 self.push_line_segment(cx - d, cy - d, cx + d, cy + d, sw, col);
                 self.push_line_segment(cx - d, cy + d, cx + d, cy - d, sw, col);
             }
@@ -663,16 +729,24 @@ impl MeshBuilder3D {
         self.indices.push(ib);
     }
 
-    pub(crate) fn push_quad(&mut self, p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, normal: Vec3, col: [f32; 4]) {
-        if col[3] <= 0.0
-            || !p0.is_finite()
-            || !p1.is_finite()
-            || !p2.is_finite()
-            || !p3.is_finite()
+    pub(crate) fn push_quad(
+        &mut self,
+        p0: Vec3,
+        p1: Vec3,
+        p2: Vec3,
+        p3: Vec3,
+        normal: Vec3,
+        col: [f32; 4],
+    ) {
+        if col[3] <= 0.0 || !p0.is_finite() || !p1.is_finite() || !p2.is_finite() || !p3.is_finite()
         {
             return;
         }
-        let n = if normal.is_finite() { normal } else { Vec3::ZERO };
+        let n = if normal.is_finite() {
+            normal
+        } else {
+            Vec3::ZERO
+        };
         let i0 = self.push_vert(p0, n, col);
         let i1 = self.push_vert(p1, n, col);
         let i2 = self.push_vert(p2, n, col);
@@ -681,7 +755,13 @@ impl MeshBuilder3D {
         self.push_tri_idx(i0, i2, i3);
     }
 
-    pub(crate) fn push_icosphere(&mut self, center: Vec3, radius: f32, col: [f32; 4], subdivide: bool) {
+    pub(crate) fn push_icosphere(
+        &mut self,
+        center: Vec3,
+        radius: f32,
+        col: [f32; 4],
+        subdivide: bool,
+    ) {
         if col[3] <= 0.0 || !center.is_finite() || !radius.is_finite() || radius <= 0.0 {
             return;
         }
@@ -874,11 +954,7 @@ impl<'a> Mapper3D<'a> {
 
     #[inline]
     fn to_norm(&self, x: f64, y: f64, z: f64) -> Option<Vec3> {
-        Some(Vec3::new(
-            self.norm_x(x)?,
-            self.norm_y(y)?,
-            self.norm_z(z)?,
-        ))
+        Some(Vec3::new(self.norm_x(x)?, self.norm_y(y)?, self.norm_z(z)?))
     }
 
     #[inline]
@@ -888,7 +964,11 @@ impl<'a> Mapper3D<'a> {
     }
 }
 
-pub(crate) fn resolve_vmin_vmax(values: &[f64], vmin: Option<f64>, vmax: Option<f64>) -> (f64, f64) {
+pub(crate) fn resolve_vmin_vmax(
+    values: &[f64],
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+) -> (f64, f64) {
     let mut lo = f64::INFINITY;
     let mut hi = f64::NEG_INFINITY;
     for &v in values {
@@ -951,11 +1031,7 @@ fn clip_segment_to_box(
             }
         }
     }
-    if t0 > t1 {
-        None
-    } else {
-        Some((t0, t1))
-    }
+    if t0 > t1 { None } else { Some((t0, t1)) }
 }
 
 pub(crate) struct SceneBuilder<'a> {
@@ -1318,23 +1394,11 @@ fn tessellate_axes_recursive(
     if let Some(t) = &al.title
         && is_inside_plot(t)
     {
-        push_styled_label(
-            sb,
-            t,
-            al.title_border || !al.title_bbox,
-            2.5,
-            al.title_bbox,
-        );
+        push_styled_label(sb, t, al.title_border || !al.title_bbox, 2.5, al.title_bbox);
     }
     for t in &al.extra_titles {
         if is_inside_plot(t) {
-            push_styled_label(
-                sb,
-                t,
-                al.title_border || !al.title_bbox,
-                2.5,
-                al.title_bbox,
-            );
+            push_styled_label(sb, t, al.title_border || !al.title_bbox, 2.5, al.title_bbox);
         }
     }
     if let Some(a) = &al.abc_label
@@ -1369,24 +1433,15 @@ fn tessellate_axes_recursive(
                 if let Some(fc) = inset_spec.indicator_facecolor
                     && fc.a > 0.0
                 {
-                    sb.b2.push_rect(
-                        ind.x,
-                        ind.y,
-                        ind.width,
-                        ind.height,
-                        color_to_arr(fc, 1.0),
-                    );
+                    sb.b2
+                        .push_rect(ind.x, ind.y, ind.width, ind.height, color_to_arr(fc, 1.0));
                 }
                 sb.b2
                     .push_rect_outline(ind.x, ind.y, ind.width, ind.height, lw, ind_col);
             }
             for &(p0, p1) in &inset_layout.connectors {
-                sb.b2.push_polyline(
-                    &[(p0[0], p0[1]), (p1[0], p1[1])],
-                    lw,
-                    conn_style,
-                    ind_col,
-                );
+                sb.b2
+                    .push_polyline(&[(p0[0], p0[1]), (p1[0], p1[1])], lw, conn_style, ind_col);
             }
             sb.flush_2d();
         }
@@ -1434,7 +1489,9 @@ pub(crate) fn push_positioned_label(labels: &mut Vec<TextLabel>, pt: &Positioned
 
 fn collect_annotations(sb: &mut SceneBuilder<'_>, ax: &AxesSpec, al: &AxesLayout) {
     let theme = sb.theme;
-    let mut collect_for_axes = |target_ax: &AxesSpec, x_bounds: (f64, f64), y_bounds: (f64, f64)| {
+    let mut collect_for_axes = |target_ax: &AxesSpec,
+                                x_bounds: (f64, f64),
+                                y_bounds: (f64, f64)| {
         if target_ax.annotations.is_empty() {
             return;
         }
@@ -1447,7 +1504,8 @@ fn collect_annotations(sb: &mut SceneBuilder<'_>, ax: &AxesSpec, al: &AxesLayout
             invert_x: target_ax.config.invert_x,
             invert_y: target_ax.config.invert_y,
         };
-        let polar_mapper = tessellate_v2::PolarMapper::from_axes(al.plot_box, al.y_bounds, target_ax);
+        let polar_mapper =
+            tessellate_v2::PolarMapper::from_axes(al.plot_box, al.y_bounds, target_ax);
         for ann in &target_ax.annotations {
             if ann.text.is_empty() {
                 continue;
@@ -1467,8 +1525,8 @@ fn collect_annotations(sb: &mut SceneBuilder<'_>, ax: &AxesSpec, al: &AxesLayout
                         projection,
                         center_lon,
                         ..
-                    } => project_lonlat_shifted(ann.x, ann.y, *projection, *center_lon)
-                        .and_then(|[mx, my]| {
+                    } => project_lonlat_shifted(ann.x, ann.y, *projection, *center_lon).and_then(
+                        |[mx, my]| {
                             let geo_mapper = DataMapper2D {
                                 plot_box: al.plot_box,
                                 x_bounds: al.x_bounds,
@@ -1479,15 +1537,13 @@ fn collect_annotations(sb: &mut SceneBuilder<'_>, ax: &AxesSpec, al: &AxesLayout
                                 invert_y: target_ax.config.invert_y,
                             };
                             geo_mapper.map_point(mx, my)
-                        }),
+                        },
+                    ),
                     AxesProjection::Taylor {
                         quadrant, std_max, ..
                     } => {
-                        let mut tm = tessellate_v3::TaylorMapper::new(
-                            al.plot_box,
-                            al.y_bounds,
-                            *quadrant,
-                        );
+                        let mut tm =
+                            tessellate_v3::TaylorMapper::new(al.plot_box, al.y_bounds, *quadrant);
                         if let Some(smax) = std_max.filter(|v| v.is_finite() && *v > 0.0) {
                             tm.smax = smax;
                         }
@@ -1504,7 +1560,8 @@ fn collect_annotations(sb: &mut SceneBuilder<'_>, ax: &AxesSpec, al: &AxesLayout
                     0.0
                 };
                 if ann.bbox_facecolor.is_some() || ann.bbox_edgecolor.is_some() {
-                    let (tw, th) = crate::text::measure_text_box_pt(&ann.text, fs, FontWeight::Normal);
+                    let (tw, th) =
+                        crate::text::measure_text_box_pt(&ann.text, fs, FontWeight::Normal);
                     let pad = if ann.bbox_pad.is_finite() && ann.bbox_pad > 0.0 {
                         ann.bbox_pad
                     } else {
@@ -1540,7 +1597,8 @@ fn collect_annotations(sb: &mut SceneBuilder<'_>, ax: &AxesSpec, al: &AxesLayout
                     if let Some(ec) = ann.bbox_edgecolor {
                         let ec_arr = color_to_arr(ec, 1.0);
                         if ec_arr[3] > 0.0 {
-                            sb.b2.push_solid_polyline(&[c0, c1, c2, c3, c0], 0.75, ec_arr);
+                            sb.b2
+                                .push_solid_polyline(&[c0, c1, c2, c3, c0], 0.75, ec_arr);
                         }
                     }
                     sb.flush_2d();
@@ -1589,8 +1647,11 @@ fn tessellate_axes_2d(
 ) -> Result<(), WgpuError> {
     let pb = al.plot_box;
     let theme = sb.theme;
-    let is_pie_only =
-        !ax.series.is_empty() && ax.series.iter().all(|s| matches!(s, SeriesSpec::Pie { .. }));
+    let is_pie_only = !ax.series.is_empty()
+        && ax
+            .series
+            .iter()
+            .all(|s| matches!(s, SeriesSpec::Pie { .. }));
 
     let mapper = DataMapper2D {
         plot_box: pb,
@@ -1610,7 +1671,11 @@ fn tessellate_axes_2d(
 
     let is_wcs = matches!(ax.projection, AxesProjection::Wcs(_));
     if !is_pie_only && !is_wcs {
-        let minor_alpha_ov = sb.spec.theme_override.as_ref().and_then(|o| o.grid_minor_alpha);
+        let minor_alpha_ov = sb
+            .spec
+            .theme_override
+            .as_ref()
+            .and_then(|o| o.grid_minor_alpha);
         let grid_start = sb.b2.idx_pos();
         sb.begin_2d_kind(Some(pb), Batch2DKind::Grid(ax.id));
         tessellate_cartesian_grid(
@@ -1698,8 +1763,7 @@ fn tessellate_axes_2d(
     }
 
     // Twin X series & patches (shares host X, uses twin Y bounds)
-    let twin_x_mapper = if let (Some(tx), Some(tl)) = (ax.twin_x.as_deref(), al.twin_x.as_deref())
-    {
+    let twin_x_mapper = if let (Some(tx), Some(tl)) = (ax.twin_x.as_deref(), al.twin_x.as_deref()) {
         let tm = DataMapper2D {
             plot_box: pb,
             x_bounds: al.x_bounds,
@@ -1731,8 +1795,7 @@ fn tessellate_axes_2d(
     };
 
     // Twin Y series & patches (shares host Y, uses twin X bounds)
-    let twin_y_mapper = if let (Some(ty), Some(tl)) = (ax.twin_y.as_deref(), al.twin_y.as_deref())
-    {
+    let twin_y_mapper = if let (Some(ty), Some(tl)) = (ax.twin_y.as_deref(), al.twin_y.as_deref()) {
         let tm = DataMapper2D {
             plot_box: pb,
             x_bounds: tl.bounds,
@@ -1885,8 +1948,14 @@ fn tessellate_axes_2d(
                 } else {
                     edge_col
                 };
-                sb.b2
-                    .push_line_segment(right_spine_x, sy_draw0, right_spine_x, sy_draw1, edge_lw, rc);
+                sb.b2.push_line_segment(
+                    right_spine_x,
+                    sy_draw0,
+                    right_spine_x,
+                    sy_draw1,
+                    edge_lw,
+                    rc,
+                );
             }
         }
 
@@ -2028,8 +2097,15 @@ pub(crate) fn resolve_spine_y_span(
 }
 
 #[inline]
-pub(crate) fn resolve_x_spine_y(pb: Rect, x_spine_loc: Option<&str>, mapper: &DataMapper2D<'_>) -> f64 {
-    match x_spine_loc.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+pub(crate) fn resolve_x_spine_y(
+    pb: Rect,
+    x_spine_loc: Option<&str>,
+    mapper: &DataMapper2D<'_>,
+) -> f64 {
+    match x_spine_loc
+        .map(|s| s.trim().to_ascii_lowercase())
+        .as_deref()
+    {
         Some("zero") => {
             let py = mapper.map_y(0.0);
             if py.is_finite() {
@@ -2045,8 +2121,15 @@ pub(crate) fn resolve_x_spine_y(pb: Rect, x_spine_loc: Option<&str>, mapper: &Da
 }
 
 #[inline]
-pub(crate) fn resolve_y_spine_x(pb: Rect, y_spine_loc: Option<&str>, mapper: &DataMapper2D<'_>) -> f64 {
-    match y_spine_loc.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+pub(crate) fn resolve_y_spine_x(
+    pb: Rect,
+    y_spine_loc: Option<&str>,
+    mapper: &DataMapper2D<'_>,
+) -> f64 {
+    match y_spine_loc
+        .map(|s| s.trim().to_ascii_lowercase())
+        .as_deref()
+    {
         Some("zero") => {
             let px = mapper.map_x(0.0);
             if px.is_finite() {
@@ -2454,7 +2537,12 @@ fn clamp_tick_width_pt(raw_w: f64, tick_positions: &[f64], axis_span_pt: f64) ->
     raw_w.min(gap_cap).min(span_cap).min(8.0)
 }
 
-pub(crate) fn tick_endpoints(pos: f64, size: f64, dir: TickDirection, positive_outward: bool) -> (f64, f64) {
+pub(crate) fn tick_endpoints(
+    pos: f64,
+    size: f64,
+    dir: TickDirection,
+    positive_outward: bool,
+) -> (f64, f64) {
     let sign = if positive_outward { 1.0 } else { -1.0 };
     match dir {
         TickDirection::Out => (pos, pos + sign * size),
@@ -2768,18 +2856,8 @@ fn tessellate_series_2d(
             ..
         } => {
             tessellate_quadmesh(
-                sb,
-                x_edges,
-                y_edges,
-                z,
-                *nrows,
-                *ncols,
-                colormap,
-                *vmin,
-                *vmax,
-                color_norm,
-                *alpha,
-                mapper,
+                sb, x_edges, y_edges, z, *nrows, *ncols, colormap, *vmin, *vmax, color_norm,
+                *alpha, mapper,
             )?;
         }
         SeriesSpec::Contour {
@@ -2799,23 +2877,8 @@ fn tessellate_series_2d(
         } => {
             let fast_lod = !sb.options.msaa;
             tessellate_contour(
-                &mut sb.b2,
-                sb.spec,
-                x,
-                y,
-                z,
-                *nrows,
-                *ncols,
-                levels,
-                *filled,
-                colormap,
-                *vmin,
-                *vmax,
-                color_norm,
-                *linewidth,
-                *alpha,
-                fast_lod,
-                mapper,
+                &mut sb.b2, sb.spec, x, y, z, *nrows, *ncols, levels, *filled, colormap, *vmin,
+                *vmax, color_norm, *linewidth, *alpha, fast_lod, mapper,
             )?;
         }
         SeriesSpec::Quiver {
@@ -2858,17 +2921,7 @@ fn tessellate_series_2d(
             ..
         } => {
             tessellate_v2::tessellate_hexbin(
-                &mut sb.b2,
-                sb.spec,
-                x,
-                y,
-                *gridsize,
-                colormap,
-                *vmin,
-                *vmax,
-                norm,
-                *alpha,
-                mapper,
+                &mut sb.b2, sb.spec, x, y, *gridsize, colormap, *vmin, *vmax, norm, *alpha, mapper,
             )?;
         }
         SeriesSpec::Stem {
@@ -2964,16 +3017,7 @@ fn tessellate_series_2d(
             ..
         } => {
             tessellate_v3::tessellate_barbs(
-                &mut sb.b2,
-                x,
-                y,
-                u,
-                v,
-                *color,
-                *length_pt,
-                *linewidth,
-                *alpha,
-                mapper,
+                &mut sb.b2, x, y, u, v, *color, *length_pt, *linewidth, *alpha, mapper,
             );
         }
         SeriesSpec::TriColor {
@@ -3690,18 +3734,26 @@ fn tessellate_boxplot(
             }
         };
 
-        if let (Some((x0, y0)), Some((x1, y1))) = (map_pv(pos, stats.min_whisker), map_pv(pos, stats.q1)) {
+        if let (Some((x0, y0)), Some((x1, y1))) =
+            (map_pv(pos, stats.min_whisker), map_pv(pos, stats.q1))
+        {
             b2.push_line_segment(x0, y0, x1, y1, stroke_w, edge_col);
         }
-        if let (Some((x0, y0)), Some((x1, y1))) = (map_pv(pos, stats.q3), map_pv(pos, stats.max_whisker)) {
+        if let (Some((x0, y0)), Some((x1, y1))) =
+            (map_pv(pos, stats.q3), map_pv(pos, stats.max_whisker))
+        {
             b2.push_line_segment(x0, y0, x1, y1, stroke_w, edge_col);
         }
         for &wval in &[stats.min_whisker, stats.max_whisker] {
-            if let (Some((x0, y0)), Some((x1, y1))) = (map_pv(pos - cw, wval), map_pv(pos + cw, wval)) {
+            if let (Some((x0, y0)), Some((x1, y1))) =
+                (map_pv(pos - cw, wval), map_pv(pos + cw, wval))
+            {
                 b2.push_line_segment(x0, y0, x1, y1, stroke_w, edge_col);
             }
         }
-        if let (Some((x0, y0)), Some((x1, y1))) = (map_pv(pos - hw, stats.q1), map_pv(pos + hw, stats.q3)) {
+        if let (Some((x0, y0)), Some((x1, y1))) =
+            (map_pv(pos - hw, stats.q1), map_pv(pos + hw, stats.q3))
+        {
             let rx = x0.min(x1);
             let ry = y0.min(y1);
             let rw = (x1 - x0).abs();
@@ -3712,7 +3764,10 @@ fn tessellate_boxplot(
             }
             b2.push_rect_outline(rx, ry, rw, rh, stroke_w, edge_col);
         }
-        if let (Some((x0, y0)), Some((x1, y1))) = (map_pv(pos - hw, stats.median), map_pv(pos + hw, stats.median)) {
+        if let (Some((x0, y0)), Some((x1, y1))) = (
+            map_pv(pos - hw, stats.median),
+            map_pv(pos + hw, stats.median),
+        ) {
             b2.push_line_segment(x0, y0, x1, y1, median_w, edge_col);
         }
         if show_means && let Some((mx, my)) = map_pv(pos, stats.mean) {
@@ -3805,7 +3860,13 @@ fn tessellate_violinplot(
         }
         if left_pts.len() >= 2 {
             for k in 0..(left_pts.len() - 1) {
-                b2.push_quad(left_pts[k], right_pts[k], right_pts[k + 1], left_pts[k + 1], fill_col);
+                b2.push_quad(
+                    left_pts[k],
+                    right_pts[k],
+                    right_pts[k + 1],
+                    left_pts[k + 1],
+                    fill_col,
+                );
             }
             if edge_col[3] > 0.0 && stroke_w > 0.0 {
                 let mut outline = Vec::with_capacity(left_pts.len() * 2 + 1);
@@ -3818,12 +3879,17 @@ fn tessellate_violinplot(
 
         let bs = &stats.box_stats;
         if show_box {
-            if let (Some((x0, y0)), Some((x1, y1))) = (map_pv(pos, bs.min_whisker), map_pv(pos, bs.max_whisker)) {
+            if let (Some((x0, y0)), Some((x1, y1))) =
+                (map_pv(pos, bs.min_whisker), map_pv(pos, bs.max_whisker))
+            {
                 b2.push_line_segment(x0, y0, x1, y1, stroke_w, edge_col);
             }
             let inner_hw = hw * 0.14;
-            if let (Some((x0, y0)), Some((x1, y1))) = (map_pv(pos - inner_hw, bs.q1), map_pv(pos + inner_hw, bs.q3)) {
-                let (rx, ry, mut rw, mut rh) = (x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs());
+            if let (Some((x0, y0)), Some((x1, y1))) =
+                (map_pv(pos - inner_hw, bs.q1), map_pv(pos + inner_hw, bs.q3))
+            {
+                let (rx, ry, mut rw, mut rh) =
+                    (x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs());
                 let min_bar_px = 2.6;
                 let (adj_rx, adj_ry) = if !horizontal && rw < min_bar_px {
                     let cx = rx + 0.5 * rw;
@@ -3905,7 +3971,8 @@ fn tessellate_fill_between(
     };
 
     for i in 0..n {
-        if let (Some(p1), Some(p2)) = (mapper.map_point(x[i], y1[i]), mapper.map_point(x[i], y2[i])) {
+        if let (Some(p1), Some(p2)) = (mapper.map_point(x[i], y1[i]), mapper.map_point(x[i], y2[i]))
+        {
             top_run.push(p1);
             bot_run.push(p2);
         } else {
@@ -4244,15 +4311,7 @@ fn emit_gpu_image_quad(
     let tex_h = nrows.min(max_tex_dim).max(1) as u32;
     let cmap = resolve_cmap(sb.spec, colormap);
     let key = image_texture_fingerprint(
-        data,
-        nrows,
-        ncols,
-        colormap,
-        &cmap,
-        vmin,
-        vmax,
-        color_norm,
-        eff_alpha,
+        data, nrows, ncols, colormap, &cmap, vmin, vmax, color_norm, eff_alpha,
     );
     let is_cached = GpuContext::shared()
         .map(|ctx| ctx.has_cached_image(key, tex_w, tex_h))
@@ -4261,20 +4320,19 @@ fn emit_gpu_image_quad(
         None
     } else {
         Some(Arc::new(build_colormapped_rgba(
-            data,
-            nrows,
-            ncols,
-            tex_w,
-            tex_h,
-            &cmap,
-            vmin,
-            vmax,
-            color_norm,
-            eff_alpha,
+            data, nrows, ncols, tex_w, tex_h, &cmap, vmin, vmax, color_norm, eff_alpha,
         )))
     };
-    let (u0, u1) = if flip_x { (1.0_f32, 0.0_f32) } else { (0.0_f32, 1.0_f32) };
-    let (v0, v1) = if flip_y { (1.0_f32, 0.0_f32) } else { (0.0_f32, 1.0_f32) };
+    let (u0, u1) = if flip_x {
+        (1.0_f32, 0.0_f32)
+    } else {
+        (0.0_f32, 1.0_f32)
+    };
+    let (v0, v1) = if flip_y {
+        (1.0_f32, 0.0_f32)
+    } else {
+        (0.0_f32, 1.0_f32)
+    };
     sb.push_image(DrawBatchImage {
         scissor: Some(plot_box),
         data_axes_id: None,
@@ -4435,23 +4493,8 @@ fn tessellate_quadmesh(
             let flip_x = cx0 > cx1;
             let flip_y = cy0 > cy1;
             return emit_gpu_image_quad(
-                sb,
-                z,
-                nrows,
-                ncols,
-                rx,
-                ry,
-                rw,
-                rh,
-                flip_x,
-                flip_y,
-                true,
-                colormap,
-                vmin,
-                vmax,
-                color_norm,
-                eff_alpha,
-                pb,
+                sb, z, nrows, ncols, rx, ry, rw, rh, flip_x, flip_y, true, colormap, vmin, vmax,
+                color_norm, eff_alpha, pb,
             );
         }
         return Ok(());
@@ -4579,7 +4622,11 @@ fn tessellate_contour(
             resolved_levels = nice;
         } else {
             let n_auto = 8usize;
-            let span = if (zmax - zmin).abs() < 1e-15 { 1.0 } else { zmax - zmin };
+            let span = if (zmax - zmin).abs() < 1e-15 {
+                1.0
+            } else {
+                zmax - zmin
+            };
             resolved_levels = (0..=n_auto)
                 .map(|i| zmin + span * (i as f64 / n_auto as f64))
                 .collect();
@@ -4640,7 +4687,11 @@ fn tessellate_contour(
             for &c in &col_idx {
                 let idx = r * ncols + c;
                 let v = z[idx];
-                let (xv, yv) = if is_1d { (x[c], y[r]) } else { (x[idx], y[idx]) };
+                let (xv, yv) = if is_1d {
+                    (x[c], y[r])
+                } else {
+                    (x[idx], y[idx])
+                };
                 if v.is_finite()
                     && let Some((mx, my)) = mapper.map_point(xv, yv)
                 {
@@ -4879,9 +4930,9 @@ fn tessellate_quiver(
         return;
     }
 
-    let target_max_pt =
-        (mapper.plot_box.width.min(mapper.plot_box.height) / ((n as f64).sqrt().max(2.0) * 0.90))
-            .clamp(14.0, 34.0);
+    let target_max_pt = (mapper.plot_box.width.min(mapper.plot_box.height)
+        / ((n as f64).sqrt().max(2.0) * 0.90))
+        .clamp(14.0, 34.0);
     let sx_dir = if mapper.invert_x { -1.0 } else { 1.0 };
     let sy_dir = if mapper.invert_y { 1.0 } else { -1.0 };
     let lw = if linewidth.is_finite() {
@@ -5187,7 +5238,9 @@ fn tessellate_axes_3d(
                 alpha,
                 ..
             } => {
-                tessellate_surface_wireframe_3d(b3, &mapper, x, y, z, *nrows, *ncols, *alpha, eye_dir);
+                tessellate_surface_wireframe_3d(
+                    b3, &mapper, x, y, z, *nrows, *ncols, *alpha, eye_dir,
+                );
             }
             _ => {}
         }
@@ -5235,7 +5288,14 @@ fn tessellate_axes_3d(
                 && (-0.501..=0.501).contains(&nx)
             {
                 let p = mapper.project_norm(Vec3::new(nx, fy, bz));
-                b2.push_line_segment(p[0], p[1], p[0] + ox * tick_len, p[1] + oy * tick_len, tick_lw, tick_col);
+                b2.push_line_segment(
+                    p[0],
+                    p[1],
+                    p[0] + ox * tick_len,
+                    p[1] + oy * tick_len,
+                    tick_lw,
+                    tick_col,
+                );
                 let dist = tick_len + theme.tick_major_pad + 3.0;
                 labels.push(TextLabel {
                     text: t.label.clone(),
@@ -5263,7 +5323,14 @@ fn tessellate_axes_3d(
                 && (-0.501..=0.501).contains(&ny)
             {
                 let p = mapper.project_norm(Vec3::new(fx, ny, bz));
-                b2.push_line_segment(p[0], p[1], p[0] + ox * tick_len, p[1] + oy * tick_len, tick_lw, tick_col);
+                b2.push_line_segment(
+                    p[0],
+                    p[1],
+                    p[0] + ox * tick_len,
+                    p[1] + oy * tick_len,
+                    tick_lw,
+                    tick_col,
+                );
                 let dist = tick_len + theme.tick_major_pad + 3.0;
                 labels.push(TextLabel {
                     text: t.label.clone(),
@@ -5293,7 +5360,11 @@ fn tessellate_axes_3d(
         };
         let edge_pt = mapper.project_norm(Vec3::new(zx, zy, 0.0));
         let ox = if edge_pt[0] >= center[0] { 1.0 } else { -1.0 };
-        let align = if ox > 0.0 { TextAlign::Left } else { TextAlign::Right };
+        let align = if ox > 0.0 {
+            TextAlign::Left
+        } else {
+            TextAlign::Right
+        };
         for t in &zt.major {
             if let Some(nz) = mapper.norm_z(t.value)
                 && (-0.501..=0.501).contains(&nz)
@@ -5316,7 +5387,13 @@ fn tessellate_axes_3d(
                 });
             }
         }
-        if let Some(zlabel) = ax.config.zlabel.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(zlabel) = ax
+            .config
+            .zlabel
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
             let p_mid = mapper.project_norm(Vec3::new(zx, zy, 0.0));
             let label_offset = tick_len + theme.tick_major_pad + 26.0;
             labels.push(TextLabel {
@@ -5343,7 +5420,11 @@ fn unit_dir_2d(from: [f64; 3], to: [f64; 3]) -> (f64, f64) {
     let dx = to[0] - from[0];
     let dy = to[1] - from[1];
     let len = dx.hypot(dy);
-    if len < 1e-6 { (0.0, 1.0) } else { (dx / len, dy / len) }
+    if len < 1e-6 {
+        (0.0, 1.0)
+    } else {
+        (dx / len, dy / len)
+    }
 }
 
 fn align_from_dir(ox: f64) -> TextAlign {
@@ -5405,7 +5486,11 @@ pub(crate) fn tessellate_surface_3d(
     for &r in &row_idx {
         for &c in &col_idx {
             let idx = r * ncols + c;
-            let (xv, yv) = if is_1d { (x[c], y[r]) } else { (x[idx], y[idx]) };
+            let (xv, yv) = if is_1d {
+                (x[c], y[r])
+            } else {
+                (x[idx], y[idx])
+            };
             let zv = z[idx];
             positions.push(mapper.to_norm(xv, yv, zv));
             let col = if zv.is_finite() {
@@ -5425,10 +5510,30 @@ pub(crate) fn tessellate_surface_3d(
             let Some(p) = positions[idx] else {
                 continue;
             };
-            let pl = if c > 0 { positions[r * sc + (c - 1)] } else { None }.unwrap_or(p);
-            let pr = if c + 1 < sc { positions[r * sc + (c + 1)] } else { None }.unwrap_or(p);
-            let pd = if r > 0 { positions[(r - 1) * sc + c] } else { None }.unwrap_or(p);
-            let pu = if r + 1 < sr { positions[(r + 1) * sc + c] } else { None }.unwrap_or(p);
+            let pl = if c > 0 {
+                positions[r * sc + (c - 1)]
+            } else {
+                None
+            }
+            .unwrap_or(p);
+            let pr = if c + 1 < sc {
+                positions[r * sc + (c + 1)]
+            } else {
+                None
+            }
+            .unwrap_or(p);
+            let pd = if r > 0 {
+                positions[(r - 1) * sc + c]
+            } else {
+                None
+            }
+            .unwrap_or(p);
+            let pu = if r + 1 < sr {
+                positions[(r + 1) * sc + c]
+            } else {
+                None
+            }
+            .unwrap_or(p);
             let du = pr - pl;
             let dv = pu - pd;
             let normal = du.cross(dv).normalize_or_zero();
@@ -5489,7 +5594,11 @@ fn tessellate_surface_wireframe_3d(
 
     let get_p = |r: usize, c: usize| -> Option<Vec3> {
         let idx = r * ncols + c;
-        let (xv, yv) = if is_1d { (x[c], y[r]) } else { (x[idx], y[idx]) };
+        let (xv, yv) = if is_1d {
+            (x[c], y[r])
+        } else {
+            (x[idx], y[idx])
+        };
         mapper.to_norm(xv, yv, z[idx]).map(|p| p + nudge)
     };
 
@@ -5619,7 +5728,12 @@ pub(crate) fn tessellate_scatter_3d(
         } else {
             color
         };
-        b3.push_icosphere(center, pt_radius_norm, color_to_arr(pt_col, alpha), subdivide);
+        b3.push_icosphere(
+            center,
+            pt_radius_norm,
+            color_to_arr(pt_col, alpha),
+            subdivide,
+        );
     }
     Ok(())
 }
@@ -5808,8 +5922,16 @@ fn tessellate_colorbar(
     }
     let has_min = matches!(cb.extend, ColorbarExtend::Min | ColorbarExtend::Both);
     let has_max = matches!(cb.extend, ColorbarExtend::Max | ColorbarExtend::Both);
-    let thickness = if cb.horizontal { full.height } else { full.width };
-    let full_len = if cb.horizontal { full.width } else { full.height };
+    let thickness = if cb.horizontal {
+        full.height
+    } else {
+        full.width
+    };
+    let full_len = if cb.horizontal {
+        full.width
+    } else {
+        full.height
+    };
     let cap_len = if has_min || has_max {
         if let Some(custom_cap) = cb.extend_size_pt.filter(|v| v.is_finite() && *v > 0.0) {
             custom_cap.min(0.35 * full_len)
@@ -5890,9 +6012,7 @@ fn tessellate_colorbar(
             }
         }
     } else {
-        let mut ts: Vec<f64> = (0..stops)
-            .map(|s| s as f64 / (stops - 1) as f64)
-            .collect();
+        let mut ts: Vec<f64> = (0..stops).map(|s| s as f64 / (stops - 1) as f64).collect();
         if let ColorNorm::TwoSlope { vcenter } | ColorNorm::Diverging { vcenter, .. } = cb.norm
             && valid_span
             && vcenter.is_finite()
@@ -6255,9 +6375,24 @@ fn rounded_rect_pts_2d(r: Rect, radius: f64) -> Vec<(f64, f64)> {
     let mut pts = Vec::with_capacity(4 * (segs + 1));
     let corners = [
         (r.right() - rx, r.y + rx, -std::f64::consts::FRAC_PI_2, 0.0),
-        (r.right() - rx, r.bottom() - rx, 0.0, std::f64::consts::FRAC_PI_2),
-        (r.x + rx, r.bottom() - rx, std::f64::consts::FRAC_PI_2, std::f64::consts::PI),
-        (r.x + rx, r.y + rx, std::f64::consts::PI, 1.5 * std::f64::consts::PI),
+        (
+            r.right() - rx,
+            r.bottom() - rx,
+            0.0,
+            std::f64::consts::FRAC_PI_2,
+        ),
+        (
+            r.x + rx,
+            r.bottom() - rx,
+            std::f64::consts::FRAC_PI_2,
+            std::f64::consts::PI,
+        ),
+        (
+            r.x + rx,
+            r.y + rx,
+            std::f64::consts::PI,
+            1.5 * std::f64::consts::PI,
+        ),
     ];
     for (cx, cy, a0, a1) in corners {
         for k in 0..=segs {
@@ -6340,7 +6475,10 @@ fn tessellate_legend_swatch(
                 return;
             }
             let first_tag = wgpu_swatch_kind_tag(&sub_entries[0].kind);
-            let homogeneous = n > 1 && sub_entries.iter().all(|s| wgpu_swatch_kind_tag(&s.kind) == first_tag);
+            let homogeneous = n > 1
+                && sub_entries
+                    .iter()
+                    .all(|s| wgpu_swatch_kind_tag(&s.kind) == first_tag);
             for (k, sub) in sub_entries.iter().enumerate() {
                 let sub_rect = if homogeneous {
                     let sub_w = sr.width / (n as f64);
@@ -6582,8 +6720,10 @@ fn tessellate_wcs_beam(
     let cy_px = al.y_bounds.0 + ty_d * (al.y_bounds.1 - al.y_bounds.0);
 
     let (deg_per_px, (nx_px, ny_px)) = wcs.local_scale_and_north(cx_px, cy_px);
-    let a_pt = (0.5 * beam.major_deg / deg_per_px * pt_per_px).clamp(1.5, 0.35 * pb.width.min(pb.height));
-    let b_pt = (0.5 * beam.minor_deg / deg_per_px * pt_per_px).clamp(1.5, 0.35 * pb.width.min(pb.height));
+    let a_pt =
+        (0.5 * beam.major_deg / deg_per_px * pt_per_px).clamp(1.5, 0.35 * pb.width.min(pb.height));
+    let b_pt =
+        (0.5 * beam.minor_deg / deg_per_px * pt_per_px).clamp(1.5, 0.35 * pb.width.min(pb.height));
 
     // North direction in canvas space (+x right, +y down)
     let sx_c = if ax.config.invert_x { -1.0 } else { 1.0 } * pt_per_px_x;
@@ -6627,11 +6767,7 @@ fn tessellate_wcs_beam(
         let fy = min_y - box_pad;
         let fw = (max_x - min_x) + 2.0 * box_pad;
         let fh = (max_y - min_y) + 2.0 * box_pad;
-        let frame_bg = ax
-            .config
-            .facecolor
-            .unwrap_or(Color::WHITE)
-            .with_alpha(0.82);
+        let frame_bg = ax.config.facecolor.unwrap_or(Color::WHITE).with_alpha(0.82);
         b2.push_rect(fx, fy, fw, fh, color_to_arr(frame_bg, 1.0));
         b2.push_rect_outline(
             fx,

@@ -89,7 +89,9 @@ def _render_matplotlib(fig: Any, **kwargs: Any) -> Any:
     dpi = kw.pop("dpi", None)
     return_figure = bool(kw.pop("return_figure", False))
 
-    if isinstance(fig, MplFigure) or (hasattr(fig, "savefig") and not hasattr(fig, "to_rgba")):
+    if isinstance(fig, MplFigure) or (
+        hasattr(fig, "savefig") and not hasattr(fig, "to_rgba")
+    ):
         mpl_fig = fig
         if mpl_fig.canvas is None:
             FigureCanvasAgg(mpl_fig)
@@ -173,7 +175,9 @@ def register_backend(
     """Register (or replace) a rendering backend in the global registry."""
     key = _normalize_key(name)
     if not callable(renderer):
-        raise TypeError(f"Backend renderer must be callable, got {type(renderer).__name__}")
+        raise TypeError(
+            f"Backend renderer must be callable, got {type(renderer).__name__}"
+        )
     spec = BackendSpec(
         name=key,
         renderer=renderer,
@@ -203,7 +207,9 @@ def unregister_backend(name: str) -> None:
 
         _fig_mod = _sys.modules.get("plotato.figure")
         if _fig_mod is not None:
-            _fig_mod._CURRENT_BACKEND = "wgpu-quality" if fallback == "wgpu" else fallback
+            _fig_mod._CURRENT_BACKEND = (
+                "wgpu-quality" if fallback == "wgpu" else fallback
+            )
 
 
 def list_backends() -> list[str]:
@@ -252,7 +258,9 @@ def backend_context(name: str) -> Iterator[str]:
     prev = get_backend()
     prev_explicit = rc.is_explicit("backend")
     _fig_mod = _sys.modules.get("plotato.figure")
-    prev_fig_backend = getattr(_fig_mod, "_CURRENT_BACKEND", None) if _fig_mod is not None else None
+    prev_fig_backend = (
+        getattr(_fig_mod, "_CURRENT_BACKEND", None) if _fig_mod is not None else None
+    )
     canonical = set_backend(name)
     try:
         yield canonical

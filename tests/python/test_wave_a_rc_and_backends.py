@@ -501,5 +501,8 @@ def test_render_figure_across_all_builtin_backends() -> None:
             shown.append(kwargs)
             return "gpui-ok"
 
-    assert backends.render_figure(_DummyGpuiFig(), backend="gpui", title="Preview") == "gpui-ok"
+    assert (
+        backends.render_figure(_DummyGpuiFig(), backend="gpui", title="Preview")
+        == "gpui-ok"
+    )
     assert shown == [{"window": True, "title": "Preview"}]

@@ -39,13 +39,13 @@ fn default_nsper_height() -> f64 {
 
 // Arthur H. Robinson (1974) lookup table for |lat| = 0, 5, ..., 90 deg.
 const ROBINSON_X: [f64; 19] = [
-    1.0000, 0.9986, 0.9954, 0.9900, 0.9822, 0.9730, 0.9600, 0.9427, 0.9216, 0.8962, 0.8679,
-    0.8350, 0.7986, 0.7597, 0.7186, 0.6732, 0.6213, 0.5722, 0.5322,
+    1.0000, 0.9986, 0.9954, 0.9900, 0.9822, 0.9730, 0.9600, 0.9427, 0.9216, 0.8962, 0.8679, 0.8350,
+    0.7986, 0.7597, 0.7186, 0.6732, 0.6213, 0.5722, 0.5322,
 ];
 
 const ROBINSON_Y: [f64; 19] = [
-    0.0000, 0.0620, 0.1240, 0.1860, 0.2480, 0.3100, 0.3720, 0.4340, 0.4958, 0.5571, 0.6176,
-    0.6769, 0.7346, 0.7903, 0.8435, 0.8936, 0.9394, 0.9761, 1.0000,
+    0.0000, 0.0620, 0.1240, 0.1860, 0.2480, 0.3100, 0.3720, 0.4340, 0.4958, 0.5571, 0.6176, 0.6769,
+    0.7346, 0.7903, 0.8435, 0.8936, 0.9394, 0.9761, 1.0000,
 ];
 
 const ROBINSON_FXC: f64 = 0.8487;
@@ -65,22 +65,45 @@ pub enum GeoProjection {
     #[default]
     Robinson,
     Mollweide,
-    Orthographic { center_lon: f64, center_lat: f64 },
+    Orthographic {
+        center_lon: f64,
+        center_lat: f64,
+    },
     EqualEarth,
     Hammer,
     Aitoff,
     Sinusoidal,
     EckertIV,
-    NorthPolarStereo { center_lon: f64 },
-    SouthPolarStereo { center_lon: f64 },
-    KavrayskiyVII { center_lon: f64 },
-    WinkelTripel { center_lon: f64 },
-    NorthPolarAeqd { center_lon: f64 },
-    SouthPolarAeqd { center_lon: f64 },
-    NorthPolarLaea { center_lon: f64 },
-    SouthPolarLaea { center_lon: f64 },
-    NorthPolarGnomonic { center_lon: f64 },
-    SouthPolarGnomonic { center_lon: f64 },
+    NorthPolarStereo {
+        center_lon: f64,
+    },
+    SouthPolarStereo {
+        center_lon: f64,
+    },
+    KavrayskiyVII {
+        center_lon: f64,
+    },
+    WinkelTripel {
+        center_lon: f64,
+    },
+    NorthPolarAeqd {
+        center_lon: f64,
+    },
+    SouthPolarAeqd {
+        center_lon: f64,
+    },
+    NorthPolarLaea {
+        center_lon: f64,
+    },
+    SouthPolarLaea {
+        center_lon: f64,
+    },
+    NorthPolarGnomonic {
+        center_lon: f64,
+    },
+    SouthPolarGnomonic {
+        center_lon: f64,
+    },
     LambertConformal {
         #[serde(default)]
         center_lon: f64,
@@ -267,9 +290,8 @@ impl GeoProjection {
         let clon = center_lon.unwrap_or(0.0);
         let clat = center_lat.unwrap_or(0.0);
         match name.trim().to_ascii_lowercase().as_str() {
-            "platecarree" | "plate_carree" | "plate-carree" | "equirectangular" | "pcarree" | "cyl" => {
-                Some(Self::PlateCarree)
-            }
+            "platecarree" | "plate_carree" | "plate-carree" | "equirectangular" | "pcarree"
+            | "cyl" => Some(Self::PlateCarree),
             "mercator" | "merc" => Some(Self::Mercator),
             "robinson" | "robin" => Some(Self::Robinson),
             "mollweide" | "moll" => Some(Self::Mollweide),
@@ -297,11 +319,15 @@ impl GeoProjection {
             "npaeqd"
             | "north_polar_azimuthal_equidistant"
             | "northpolarazimuthalequidistant"
-            | "north-polar-azimuthal-equidistant" => Some(Self::NorthPolarAeqd { center_lon: clon }),
+            | "north-polar-azimuthal-equidistant" => {
+                Some(Self::NorthPolarAeqd { center_lon: clon })
+            }
             "spaeqd"
             | "south_polar_azimuthal_equidistant"
             | "southpolarazimuthalequidistant"
-            | "south-polar-azimuthal-equidistant" => Some(Self::SouthPolarAeqd { center_lon: clon }),
+            | "south-polar-azimuthal-equidistant" => {
+                Some(Self::SouthPolarAeqd { center_lon: clon })
+            }
             "nplaea"
             | "north_polar_lambert_azimuthal_equal_area"
             | "northpolarlambertazimuthalequalarea"
@@ -314,14 +340,12 @@ impl GeoProjection {
             | "south-polar-lambert-azimuthal-equal-area" => {
                 Some(Self::SouthPolarLaea { center_lon: clon })
             }
-            "npgnom"
-            | "north_polar_gnomonic"
-            | "northpolargnomonic"
-            | "north-polar-gnomonic" => Some(Self::NorthPolarGnomonic { center_lon: clon }),
-            "spgnom"
-            | "south_polar_gnomonic"
-            | "southpolargnomonic"
-            | "south-polar-gnomonic" => Some(Self::SouthPolarGnomonic { center_lon: clon }),
+            "npgnom" | "north_polar_gnomonic" | "northpolargnomonic" | "north-polar-gnomonic" => {
+                Some(Self::NorthPolarGnomonic { center_lon: clon })
+            }
+            "spgnom" | "south_polar_gnomonic" | "southpolargnomonic" | "south-polar-gnomonic" => {
+                Some(Self::SouthPolarGnomonic { center_lon: clon })
+            }
             "lcc"
             | "lambertconformal"
             | "lambert_conformal"
@@ -332,15 +356,13 @@ impl GeoProjection {
                 center_lat: center_lat.unwrap_or_else(default_39),
                 std_parallels: default_lcc_parallels(),
             }),
-            "aea"
-            | "albers"
-            | "albersequalarea"
-            | "albers_equal_area"
-            | "albers-equal-area" => Some(Self::AlbersEqualArea {
-                center_lon: clon,
-                center_lat: center_lat.unwrap_or_else(default_39),
-                std_parallels: default_lcc_parallels(),
-            }),
+            "aea" | "albers" | "albersequalarea" | "albers_equal_area" | "albers-equal-area" => {
+                Some(Self::AlbersEqualArea {
+                    center_lon: clon,
+                    center_lat: center_lat.unwrap_or_else(default_39),
+                    std_parallels: default_lcc_parallels(),
+                })
+            }
             "laea"
             | "lambertazimuthalequalarea"
             | "lambert_azimuthal_equal_area"
@@ -348,13 +370,12 @@ impl GeoProjection {
                 center_lon: clon,
                 center_lat: clat,
             }),
-            "aeqd"
-            | "azimuthalequidistant"
-            | "azimuthal_equidistant"
-            | "azimuthal-equidistant" => Some(Self::AzimuthalEquidistant {
-                center_lon: clon,
-                center_lat: clat,
-            }),
+            "aeqd" | "azimuthalequidistant" | "azimuthal_equidistant" | "azimuthal-equidistant" => {
+                Some(Self::AzimuthalEquidistant {
+                    center_lon: clon,
+                    center_lat: clat,
+                })
+            }
             "stere" | "stereographic" => Some(Self::Stereographic {
                 center_lon: clon,
                 center_lat: clat,
@@ -363,31 +384,31 @@ impl GeoProjection {
                 center_lon: clon,
                 center_lat: clat,
             }),
-            "tmerc"
-            | "transversemercator"
-            | "transverse_mercator"
-            | "transverse-mercator" => Some(Self::TransverseMercator {
-                center_lon: clon,
-                center_lat: clat,
-            }),
+            "tmerc" | "transversemercator" | "transverse_mercator" | "transverse-mercator" => {
+                Some(Self::TransverseMercator {
+                    center_lon: clon,
+                    center_lat: clat,
+                })
+            }
             "mill" | "miller" => Some(Self::Miller { center_lon: clon }),
-            "eqdc"
-            | "equidistantconic"
-            | "equidistant_conic"
-            | "equidistant-conic" => Some(Self::EquidistantConic {
-                center_lon: clon,
-                center_lat: center_lat.unwrap_or_else(default_39),
-                std_parallels: default_lcc_parallels(),
-            }),
+            "eqdc" | "equidistantconic" | "equidistant_conic" | "equidistant-conic" => {
+                Some(Self::EquidistantConic {
+                    center_lon: clon,
+                    center_lat: center_lat.unwrap_or_else(default_39),
+                    std_parallels: default_lcc_parallels(),
+                })
+            }
             "geos" | "geostationary" => Some(Self::Geostationary {
                 center_lon: clon,
                 satellite_height: default_geo_height(),
             }),
-            "rotpole" | "rotatedpole" | "rotated_pole" | "rotated-pole" => Some(Self::RotatedPole {
-                pole_lon: clon,
-                pole_lat: center_lat.unwrap_or_else(default_90),
-                central_rotated_lon: 0.0,
-            }),
+            "rotpole" | "rotatedpole" | "rotated_pole" | "rotated-pole" => {
+                Some(Self::RotatedPole {
+                    pole_lon: clon,
+                    pole_lat: center_lat.unwrap_or_else(default_90),
+                    central_rotated_lon: 0.0,
+                })
+            }
             "igh"
             | "goode"
             | "goodehomolosine"
@@ -409,22 +430,25 @@ impl GeoProjection {
                 let southern = center_lat.is_some_and(|lat| lat.is_finite() && lat < 0.0);
                 Some(Self::UTM { zone, southern })
             }
-            "nsper"
-            | "nearsideperspective"
-            | "nearside_perspective"
-            | "nearside-perspective" => Some(Self::NearsidePerspective {
-                center_lon: clon,
-                center_lat: clat,
-                satellite_height: default_nsper_height(),
-            }),
-            "eck1" | "eckert1" | "eckert_i" | "eckert-i" => Some(Self::EckertI { center_lon: clon }),
+            "nsper" | "nearsideperspective" | "nearside_perspective" | "nearside-perspective" => {
+                Some(Self::NearsidePerspective {
+                    center_lon: clon,
+                    center_lat: clat,
+                    satellite_height: default_nsper_height(),
+                })
+            }
+            "eck1" | "eckert1" | "eckert_i" | "eckert-i" => {
+                Some(Self::EckertI { center_lon: clon })
+            }
             "eck2" | "eckert2" | "eckert_ii" | "eckert-ii" => {
                 Some(Self::EckertII { center_lon: clon })
             }
             "eck3" | "eckert3" | "eckert_iii" | "eckert-iii" => {
                 Some(Self::EckertIII { center_lon: clon })
             }
-            "eck5" | "eckert5" | "eckert_v" | "eckert-v" => Some(Self::EckertV { center_lon: clon }),
+            "eck5" | "eckert5" | "eckert_v" | "eckert-v" => {
+                Some(Self::EckertV { center_lon: clon })
+            }
             "eck6" | "eckert6" | "eckert_vi" | "eckert-vi" => {
                 Some(Self::EckertVI { center_lon: clon })
             }
@@ -661,11 +685,7 @@ fn robinson_interp(table: &[f64; 19], abs_lat_deg: f64, even_symmetry: bool) -> 
     let p1 = table[idx];
     let p2 = table[idx + 1];
     let p0 = if idx == 0 {
-        if even_symmetry {
-            table[1]
-        } else {
-            -table[1]
-        }
+        if even_symmetry { table[1] } else { -table[1] }
     } else {
         table[idx - 1]
     };
@@ -946,7 +966,10 @@ fn newton_2d_inverse(x: f64, y: f64, proj: GeoProjection, center_lon: f64) -> Op
         let rx = fx - x;
         let ry = fy - y;
         if rx.abs() < 1e-11 && ry.abs() < 1e-11 {
-            return Some((normalize_lon_keep_180(lon + center_lon), lat.clamp(-90.0, 90.0)));
+            return Some((
+                normalize_lon_keep_180(lon + center_lon),
+                lat.clamp(-90.0, 90.0),
+            ));
         }
         let lon_p = (lon + eps).min(180.0);
         let lon_m = (lon - eps).max(-180.0);
@@ -975,7 +998,10 @@ fn newton_2d_inverse(x: f64, y: f64, proj: GeoProjection, center_lon: f64) -> Op
     }
     let [fx, fy] = project_lonlat(lon + center_lon, lat, proj)?;
     if (fx - x).hypot(fy - y) < 1e-4 {
-        Some((normalize_lon_keep_180(lon + center_lon), lat.clamp(-90.0, 90.0)))
+        Some((
+            normalize_lon_keep_180(lon + center_lon),
+            lat.clamp(-90.0, 90.0),
+        ))
     } else {
         None
     }
@@ -1165,7 +1191,8 @@ pub fn project_lonlat(lon_deg: f64, lat_deg: f64, proj: GeoProjection) -> Option
             }
             let dlon = normalize_lon_keep_180(lon_deg - center_lon).to_radians();
             let lat_rad = lat_deg.to_radians();
-            let x = (3.0 * dlon / (2.0 * PI)) * ((PI * PI / 3.0) - lat_rad * lat_rad).max(0.0).sqrt();
+            let x =
+                (3.0 * dlon / (2.0 * PI)) * ((PI * PI / 3.0) - lat_rad * lat_rad).max(0.0).sqrt();
             Some([x, lat_rad])
         }
         GeoProjection::WinkelTripel { center_lon } => {
@@ -1324,8 +1351,8 @@ pub fn project_lonlat(lon_deg: f64, lat_deg: f64, proj: GeoProjection) -> Option
             let lat = lat_deg.to_radians();
             let lat0 = center_lat.clamp(-90.0, 90.0).to_radians();
             let dlon = (lon_deg - center_lon).to_radians();
-            let cos_c = (lat0.sin() * lat.sin() + lat0.cos() * lat.cos() * dlon.cos())
-                .clamp(-1.0, 1.0);
+            let cos_c =
+                (lat0.sin() * lat.sin() + lat0.cos() * lat.cos() * dlon.cos()).clamp(-1.0, 1.0);
             let c = cos_c.acos();
             if c > PI - 1e-7 {
                 return None;
@@ -1644,7 +1671,10 @@ pub fn inverse_project_lonlat(x: f64, y: f64, proj: GeoProjection) -> Option<(f6
             }
             let lat = (2.0 * y.exp().atan() - FRAC_PI_2).to_degrees();
             if lat.abs() <= 85.0 + 1e-4 {
-                Some((normalize_lon_keep_180(x.to_degrees()), lat.clamp(-85.0, 85.0)))
+                Some((
+                    normalize_lon_keep_180(x.to_degrees()),
+                    lat.clamp(-85.0, 85.0),
+                ))
             } else {
                 None
             }
@@ -1751,7 +1781,10 @@ pub fn inverse_project_lonlat(x: f64, y: f64, proj: GeoProjection) -> Option<(f6
             if lon_rad.abs() > PI + 1e-6 {
                 return None;
             }
-            let lat = ((2.0 / SQRT_3) * th.sin()).clamp(-1.0, 1.0).asin().to_degrees();
+            let lat = ((2.0 / SQRT_3) * th.sin())
+                .clamp(-1.0, 1.0)
+                .asin()
+                .to_degrees();
             Some((normalize_lon_keep_180(lon_rad.to_degrees()), lat))
         }
         GeoProjection::Hammer => {
@@ -1763,7 +1796,10 @@ pub fn inverse_project_lonlat(x: f64, y: f64, proj: GeoProjection) -> Option<(f6
             let lon_rad = 2.0 * (z * x).atan2(2.0 * (2.0 * z * z - 1.0));
             let lat_rad = (z * y).clamp(-1.0, 1.0).asin();
             if lon_rad.abs() <= PI + 1e-6 {
-                Some((normalize_lon_keep_180(lon_rad.to_degrees()), lat_rad.to_degrees()))
+                Some((
+                    normalize_lon_keep_180(lon_rad.to_degrees()),
+                    lat_rad.to_degrees(),
+                ))
             } else {
                 None
             }
@@ -1784,7 +1820,10 @@ pub fn inverse_project_lonlat(x: f64, y: f64, proj: GeoProjection) -> Option<(f6
                 x / cos_lat
             };
             if lon_rad.abs() <= PI + 1e-6 {
-                Some((normalize_lon_keep_180(lon_rad.to_degrees()), lat_rad.to_degrees()))
+                Some((
+                    normalize_lon_keep_180(lon_rad.to_degrees()),
+                    lat_rad.to_degrees(),
+                ))
             } else {
                 None
             }
@@ -1812,8 +1851,15 @@ pub fn inverse_project_lonlat(x: f64, y: f64, proj: GeoProjection) -> Option<(f6
             let r = x.hypot(y);
             let lat = 90.0 - 2.0 * r.atan().to_degrees();
             if lat >= -1e-6 {
-                let dlon = if r < 1e-12 { 0.0 } else { x.atan2(-y).to_degrees() };
-                Some((normalize_lon_keep_180(center_lon + dlon), lat.clamp(0.0, 90.0)))
+                let dlon = if r < 1e-12 {
+                    0.0
+                } else {
+                    x.atan2(-y).to_degrees()
+                };
+                Some((
+                    normalize_lon_keep_180(center_lon + dlon),
+                    lat.clamp(0.0, 90.0),
+                ))
             } else {
                 None
             }
@@ -1825,8 +1871,15 @@ pub fn inverse_project_lonlat(x: f64, y: f64, proj: GeoProjection) -> Option<(f6
             let r = x.hypot(y);
             let lat = -90.0 + 2.0 * r.atan().to_degrees();
             if lat <= 1e-6 {
-                let dlon = if r < 1e-12 { 0.0 } else { x.atan2(y).to_degrees() };
-                Some((normalize_lon_keep_180(center_lon + dlon), lat.clamp(-90.0, 0.0)))
+                let dlon = if r < 1e-12 {
+                    0.0
+                } else {
+                    x.atan2(y).to_degrees()
+                };
+                Some((
+                    normalize_lon_keep_180(center_lon + dlon),
+                    lat.clamp(-90.0, 0.0),
+                ))
             } else {
                 None
             }
@@ -1841,7 +1894,10 @@ pub fn inverse_project_lonlat(x: f64, y: f64, proj: GeoProjection) -> Option<(f6
             if dlon.abs() > PI + 1e-6 {
                 return None;
             }
-            Some((normalize_lon_keep_180(center_lon + dlon.to_degrees()), lat_rad.to_degrees()))
+            Some((
+                normalize_lon_keep_180(center_lon + dlon.to_degrees()),
+                lat_rad.to_degrees(),
+            ))
         }
         GeoProjection::WinkelTripel { center_lon } => {
             if !center_lon.is_finite() {
@@ -1856,8 +1912,15 @@ pub fn inverse_project_lonlat(x: f64, y: f64, proj: GeoProjection) -> Option<(f6
             let r = x.hypot(y);
             let lat = 90.0 - r.to_degrees();
             if lat >= -1e-6 {
-                let dlon = if r < 1e-12 { 0.0 } else { x.atan2(-y).to_degrees() };
-                Some((normalize_lon_keep_180(center_lon + dlon), lat.clamp(0.0, 90.0)))
+                let dlon = if r < 1e-12 {
+                    0.0
+                } else {
+                    x.atan2(-y).to_degrees()
+                };
+                Some((
+                    normalize_lon_keep_180(center_lon + dlon),
+                    lat.clamp(0.0, 90.0),
+                ))
             } else {
                 None
             }
@@ -1869,8 +1932,15 @@ pub fn inverse_project_lonlat(x: f64, y: f64, proj: GeoProjection) -> Option<(f6
             let r = x.hypot(y);
             let lat = -90.0 + r.to_degrees();
             if lat <= 1e-6 {
-                let dlon = if r < 1e-12 { 0.0 } else { x.atan2(y).to_degrees() };
-                Some((normalize_lon_keep_180(center_lon + dlon), lat.clamp(-90.0, 0.0)))
+                let dlon = if r < 1e-12 {
+                    0.0
+                } else {
+                    x.atan2(y).to_degrees()
+                };
+                Some((
+                    normalize_lon_keep_180(center_lon + dlon),
+                    lat.clamp(-90.0, 0.0),
+                ))
             } else {
                 None
             }
@@ -1884,8 +1954,15 @@ pub fn inverse_project_lonlat(x: f64, y: f64, proj: GeoProjection) -> Option<(f6
                 return None;
             }
             let lat = 90.0 - 2.0 * (0.5 * r).min(1.0).asin().to_degrees();
-            let dlon = if r < 1e-12 { 0.0 } else { x.atan2(-y).to_degrees() };
-            Some((normalize_lon_keep_180(center_lon + dlon), lat.clamp(0.0, 90.0)))
+            let dlon = if r < 1e-12 {
+                0.0
+            } else {
+                x.atan2(-y).to_degrees()
+            };
+            Some((
+                normalize_lon_keep_180(center_lon + dlon),
+                lat.clamp(0.0, 90.0),
+            ))
         }
         GeoProjection::SouthPolarLaea { center_lon } => {
             if !center_lon.is_finite() {
@@ -1896,8 +1973,15 @@ pub fn inverse_project_lonlat(x: f64, y: f64, proj: GeoProjection) -> Option<(f6
                 return None;
             }
             let lat = -90.0 + 2.0 * (0.5 * r).min(1.0).asin().to_degrees();
-            let dlon = if r < 1e-12 { 0.0 } else { x.atan2(y).to_degrees() };
-            Some((normalize_lon_keep_180(center_lon + dlon), lat.clamp(-90.0, 0.0)))
+            let dlon = if r < 1e-12 {
+                0.0
+            } else {
+                x.atan2(y).to_degrees()
+            };
+            Some((
+                normalize_lon_keep_180(center_lon + dlon),
+                lat.clamp(-90.0, 0.0),
+            ))
         }
         GeoProjection::NorthPolarGnomonic { center_lon } => {
             if !center_lon.is_finite() {
@@ -1906,8 +1990,15 @@ pub fn inverse_project_lonlat(x: f64, y: f64, proj: GeoProjection) -> Option<(f6
             let r = x.hypot(y);
             let lat = 90.0 - r.atan().to_degrees();
             if lat >= 30.0 - 1e-6 {
-                let dlon = if r < 1e-12 { 0.0 } else { x.atan2(-y).to_degrees() };
-                Some((normalize_lon_keep_180(center_lon + dlon), lat.clamp(30.0, 90.0)))
+                let dlon = if r < 1e-12 {
+                    0.0
+                } else {
+                    x.atan2(-y).to_degrees()
+                };
+                Some((
+                    normalize_lon_keep_180(center_lon + dlon),
+                    lat.clamp(30.0, 90.0),
+                ))
             } else {
                 None
             }
@@ -1919,8 +2010,15 @@ pub fn inverse_project_lonlat(x: f64, y: f64, proj: GeoProjection) -> Option<(f6
             let r = x.hypot(y);
             let lat = -90.0 + r.atan().to_degrees();
             if lat <= -30.0 + 1e-6 {
-                let dlon = if r < 1e-12 { 0.0 } else { x.atan2(y).to_degrees() };
-                Some((normalize_lon_keep_180(center_lon + dlon), lat.clamp(-90.0, -30.0)))
+                let dlon = if r < 1e-12 {
+                    0.0
+                } else {
+                    x.atan2(y).to_degrees()
+                };
+                Some((
+                    normalize_lon_keep_180(center_lon + dlon),
+                    lat.clamp(-90.0, -30.0),
+                ))
             } else {
                 None
             }
@@ -1941,7 +2039,10 @@ pub fn inverse_project_lonlat(x: f64, y: f64, proj: GeoProjection) -> Option<(f6
                     let y0 = (FRAC_PI_4 + 0.5 * phi0).tan().ln();
                     let lat = (2.0 * (y + y0).exp().atan() - FRAC_PI_2).to_degrees();
                     if lat.abs() <= 85.0 + 1e-4 {
-                        Some((normalize_lon_keep_180(center_lon + x.to_degrees()), lat.clamp(-85.0, 85.0)))
+                        Some((
+                            normalize_lon_keep_180(center_lon + x.to_degrees()),
+                            lat.clamp(-85.0, 85.0),
+                        ))
                     } else {
                         None
                     }
@@ -1970,7 +2071,10 @@ pub fn inverse_project_lonlat(x: f64, y: f64, proj: GeoProjection) -> Option<(f6
                     if (n > 0.0 && lat < -75.0 - 1e-4) || (n < 0.0 && lat > 75.0 + 1e-4) {
                         return None;
                     }
-                    Some((normalize_lon_keep_180(center_lon + dlon.to_degrees()), lat.clamp(-90.0, 90.0)))
+                    Some((
+                        normalize_lon_keep_180(center_lon + dlon.to_degrees()),
+                        lat.clamp(-90.0, 90.0),
+                    ))
                 }
             }
         }
@@ -2283,7 +2387,10 @@ pub fn inverse_project_lonlat(x: f64, y: f64, proj: GeoProjection) -> Option<(f6
             if x_u.abs() > xmax + 1e-6 || y_u.abs() > FRAC_PI_2 + 1e-6 {
                 return None;
             }
-            let lat = (y_u.sin() / x_u.cosh()).clamp(-1.0, 1.0).asin().to_degrees();
+            let lat = (y_u.sin() / x_u.cosh())
+                .clamp(-1.0, 1.0)
+                .asin()
+                .to_degrees();
             let dlon = x_u.sinh().atan2(y_u.cos()).to_degrees();
             Some((normalize_lon_keep_180(lon0 + dlon), lat))
         }
@@ -2306,7 +2413,10 @@ pub fn inverse_project_lonlat(x: f64, y: f64, proj: GeoProjection) -> Option<(f6
             if dlon.abs() > PI + 1e-6 {
                 return None;
             }
-            Some((normalize_lon_keep_180(center_lon + dlon.to_degrees()), lat_c.to_degrees()))
+            Some((
+                normalize_lon_keep_180(center_lon + dlon.to_degrees()),
+                lat_c.to_degrees(),
+            ))
         }
         GeoProjection::EckertII { center_lon } => {
             if !center_lon.is_finite() {
@@ -2346,7 +2456,10 @@ pub fn inverse_project_lonlat(x: f64, y: f64, proj: GeoProjection) -> Option<(f6
             if dlon.abs() > PI + 1e-6 {
                 return None;
             }
-            Some((normalize_lon_keep_180(center_lon + dlon.to_degrees()), lat_c.to_degrees()))
+            Some((
+                normalize_lon_keep_180(center_lon + dlon.to_degrees()),
+                lat_c.to_degrees(),
+            ))
         }
         GeoProjection::EckertV { center_lon } => {
             if !center_lon.is_finite() {
@@ -2362,7 +2475,10 @@ pub fn inverse_project_lonlat(x: f64, y: f64, proj: GeoProjection) -> Option<(f6
             if dlon.abs() > PI + 1e-6 {
                 return None;
             }
-            Some((normalize_lon_keep_180(center_lon + dlon.to_degrees()), lat_c.to_degrees()))
+            Some((
+                normalize_lon_keep_180(center_lon + dlon.to_degrees()),
+                lat_c.to_degrees(),
+            ))
         }
         GeoProjection::EckertVI { center_lon } => {
             if !center_lon.is_finite() {
@@ -2451,7 +2567,10 @@ pub fn inverse_project_lonlat(x: f64, y: f64, proj: GeoProjection) -> Option<(f6
             if dlon.abs() > PI + 1e-6 {
                 return None;
             }
-            Some((normalize_lon_keep_180(center_lon + dlon.to_degrees()), phi.to_degrees()))
+            Some((
+                normalize_lon_keep_180(center_lon + dlon.to_degrees()),
+                phi.to_degrees(),
+            ))
         }
         GeoProjection::CylindricalEqualArea {
             center_lon,
@@ -2978,8 +3097,12 @@ pub fn projection_boundary(proj: GeoProjection) -> Vec<[f64; 2]> {
         | GeoProjection::Polyconic { .. } => {
             // Center at 0 deg so +/-180 deg always traces the exact outer limb.
             let eval_proj = match proj {
-                GeoProjection::KavrayskiyVII { .. } => GeoProjection::KavrayskiyVII { center_lon: 0.0 },
-                GeoProjection::WinkelTripel { .. } => GeoProjection::WinkelTripel { center_lon: 0.0 },
+                GeoProjection::KavrayskiyVII { .. } => {
+                    GeoProjection::KavrayskiyVII { center_lon: 0.0 }
+                }
+                GeoProjection::WinkelTripel { .. } => {
+                    GeoProjection::WinkelTripel { center_lon: 0.0 }
+                }
                 GeoProjection::EckertI { .. } => GeoProjection::EckertI { center_lon: 0.0 },
                 GeoProjection::EckertII { .. } => GeoProjection::EckertII { center_lon: 0.0 },
                 GeoProjection::EckertIII { .. } => GeoProjection::EckertIII { center_lon: 0.0 },
@@ -3123,7 +3246,10 @@ pub fn projection_extent_bounds(
         }
     }
 
-    if xmin.is_finite() && xmax.is_finite() && ymin.is_finite() && ymax.is_finite()
+    if xmin.is_finite()
+        && xmax.is_finite()
+        && ymin.is_finite()
+        && ymax.is_finite()
         && xmin < xmax
         && ymin < ymax
     {
@@ -3168,10 +3294,9 @@ pub fn projection_extent_boundary(
     };
     let (def_lat0, def_lat1) = default_lat_range(proj);
     let (lat0, lat1) = match latlim {
-        Some((a, b)) if a.is_finite() && b.is_finite() => (
-            a.min(b).clamp(-90.0, 90.0),
-            a.max(b).clamp(-90.0, 90.0),
-        ),
+        Some((a, b)) if a.is_finite() && b.is_finite() => {
+            (a.min(b).clamp(-90.0, 90.0), a.max(b).clamp(-90.0, 90.0))
+        }
         _ => (def_lat0, def_lat1),
     };
     let traced = trace_lonlat_box_boundary(proj, center_lon, lon0, lon1, lat0, lat1);
@@ -3425,10 +3550,9 @@ pub fn geo_tick_labels(
     let eff_clon = proj.effective_center_lon(center_lon);
     let (def_lat_min, def_lat_max) = default_lat_range(proj);
     let (mut lat_min, mut lat_max) = match latlim {
-        Some((a, b)) if a.is_finite() && b.is_finite() => (
-            a.min(b).clamp(-90.0, 90.0),
-            a.max(b).clamp(-90.0, 90.0),
-        ),
+        Some((a, b)) if a.is_finite() && b.is_finite() => {
+            (a.min(b).clamp(-90.0, 90.0), a.max(b).clamp(-90.0, 90.0))
+        }
         _ => (def_lat_min, def_lat_max),
     };
     if let Some(blat) = boundinglat
@@ -3499,10 +3623,7 @@ pub fn geo_tick_labels(
     let eps_x = 1e-6 * (xmax - xmin).max(1.0);
     let eps_y = 1e-6 * (ymax - ymin).max(1.0);
     let in_bounds = |p: [f64; 2]| {
-        p[0] >= xmin - eps_x
-            && p[0] <= xmax + eps_x
-            && p[1] >= ymin - eps_y
-            && p[1] <= ymax + eps_y
+        p[0] >= xmin - eps_x && p[0] <= xmax + eps_x && p[1] >= ymin - eps_y && p[1] <= ymax + eps_y
     };
 
     let collapses_poles = matches!(
@@ -4416,7 +4537,10 @@ mod tests {
         ] {
             // Point at center_lon should map to x == 0
             let p = project_lonlat_shifted(180.0, 0.0, proj, 180.0).unwrap();
-            assert!(p[0].abs() < 1e-12 && p[1].abs() < 1e-12, "failed for {proj:?}");
+            assert!(
+                p[0].abs() < 1e-12 && p[1].abs() < 1e-12,
+                "failed for {proj:?}"
+            );
             // Shifted with center_lon = 0 matches unshifted project_lonlat
             let a = project_lonlat_shifted(-45.0, 30.0, proj, 0.0).unwrap();
             let b = project_lonlat(-45.0, 30.0, proj).unwrap();
@@ -4456,8 +4580,7 @@ mod tests {
 
         // Polar boundinglat exact radius
         let np = GeoProjection::NorthPolarStereo { center_lon: 0.0 };
-        let (xmin, xmax, ymin, ymax) =
-            projection_extent_bounds(np, 0.0, None, None, Some(60.0));
+        let (xmin, xmax, ymin, ymax) = projection_extent_bounds(np, 0.0, None, None, Some(60.0));
         let expected_r = (0.5 * 30.0_f64.to_radians()).tan();
         assert!((xmax - expected_r).abs() < 1e-12);
         assert!((xmin + expected_r).abs() < 1e-12);
@@ -4522,10 +4645,26 @@ mod tests {
             None,
             false,
         );
-        assert!(ticks.iter().any(|t| t.is_lon && t.side == 0 && t.label == "90°W"));
-        assert!(ticks.iter().any(|t| t.is_lon && t.side == 1 && t.label == "60°W"));
-        assert!(ticks.iter().any(|t| !t.is_lon && t.side == 2 && t.label == "30°N"));
-        assert!(ticks.iter().any(|t| !t.is_lon && t.side == 3 && t.label == "45°N"));
+        assert!(
+            ticks
+                .iter()
+                .any(|t| t.is_lon && t.side == 0 && t.label == "90°W")
+        );
+        assert!(
+            ticks
+                .iter()
+                .any(|t| t.is_lon && t.side == 1 && t.label == "60°W")
+        );
+        assert!(
+            ticks
+                .iter()
+                .any(|t| !t.is_lon && t.side == 2 && t.label == "30°N")
+        );
+        assert!(
+            ticks
+                .iter()
+                .any(|t| !t.is_lon && t.side == 3 && t.label == "45°N")
+        );
 
         // Polar ticks with boundinglat
         let polar_ticks = geo_tick_labels(
@@ -4760,22 +4899,28 @@ mod tests {
         // Verify is_global() and center_lon()
         assert!(GeoProjection::InterruptedGoodeHomolosine { center_lon: 10.0 }.is_global());
         assert!(GeoProjection::EckertVI { center_lon: 20.0 }.is_global());
-        assert!(GeoProjection::CylindricalEqualArea {
-            center_lon: 0.0,
-            std_parallel: 30.0,
-        }
-        .is_global());
-        assert!(!GeoProjection::NearsidePerspective {
-            center_lon: 0.0,
-            center_lat: 0.0,
-            satellite_height: 35_785_831.0,
-        }
-        .is_global());
-        assert!(!GeoProjection::UTM {
-            zone: 18,
-            southern: false,
-        }
-        .is_global());
+        assert!(
+            GeoProjection::CylindricalEqualArea {
+                center_lon: 0.0,
+                std_parallel: 30.0,
+            }
+            .is_global()
+        );
+        assert!(
+            !GeoProjection::NearsidePerspective {
+                center_lon: 0.0,
+                center_lat: 0.0,
+                satellite_height: 35_785_831.0,
+            }
+            .is_global()
+        );
+        assert!(
+            !GeoProjection::UTM {
+                zone: 18,
+                southern: false,
+            }
+            .is_global()
+        );
         assert!(
             (GeoProjection::UTM {
                 zone: 18,
@@ -4797,13 +4942,21 @@ mod tests {
                 | GeoProjection::NorthPolarAeqd { center_lon }
                 | GeoProjection::NorthPolarLaea { center_lon }
                 | GeoProjection::NorthPolarGnomonic { center_lon } => {
-                    vec![(center_lon, 60.0), (center_lon + 45.0, 75.0), (center_lon - 90.0, 50.0)]
+                    vec![
+                        (center_lon, 60.0),
+                        (center_lon + 45.0, 75.0),
+                        (center_lon - 90.0, 50.0),
+                    ]
                 }
                 GeoProjection::SouthPolarStereo { center_lon }
                 | GeoProjection::SouthPolarAeqd { center_lon }
                 | GeoProjection::SouthPolarLaea { center_lon }
                 | GeoProjection::SouthPolarGnomonic { center_lon } => {
-                    vec![(center_lon, -60.0), (center_lon + 45.0, -75.0), (center_lon - 90.0, -50.0)]
+                    vec![
+                        (center_lon, -60.0),
+                        (center_lon + 45.0, -75.0),
+                        (center_lon - 90.0, -50.0),
+                    ]
                 }
                 GeoProjection::Orthographic {
                     center_lon,
@@ -4823,8 +4976,14 @@ mod tests {
                     ..
                 } => vec![
                     (center_lon, center_lat),
-                    (normalize_lon_keep_180(center_lon + 15.0), (center_lat + 10.0).clamp(-80.0, 80.0)),
-                    (normalize_lon_keep_180(center_lon - 20.0), (center_lat - 12.0).clamp(-80.0, 80.0)),
+                    (
+                        normalize_lon_keep_180(center_lon + 15.0),
+                        (center_lat + 10.0).clamp(-80.0, 80.0),
+                    ),
+                    (
+                        normalize_lon_keep_180(center_lon - 20.0),
+                        (center_lat - 12.0).clamp(-80.0, 80.0),
+                    ),
                 ],
                 GeoProjection::Geostationary { center_lon, .. } => vec![
                     (center_lon, 0.0),
@@ -4857,9 +5016,9 @@ mod tests {
                 let [x, y] = proj
                     .project(lon, lat)
                     .unwrap_or_else(|| panic!("project failed for {proj:?} at ({lon}, {lat})"));
-                let (rlon, rlat) = proj
-                    .inverse(x, y)
-                    .unwrap_or_else(|| panic!("inverse failed for {proj:?} at ({x}, {y}) from ({lon}, {lat})"));
+                let (rlon, rlat) = proj.inverse(x, y).unwrap_or_else(|| {
+                    panic!("inverse failed for {proj:?} at ({x}, {y}) from ({lon}, {lat})")
+                });
                 let dlon = normalize_lon_keep_180(rlon - lon).abs();
                 let dlat = (rlat - lat).abs();
                 assert!(
@@ -4897,7 +5056,10 @@ mod tests {
         // Point inside northern ocean gore between N1 (-100°) and N2 (+30°) at x = -40°_rad, lat = 70°
         let gore_x = (-40.0_f64).to_radians();
         let gore_y = 1.25;
-        assert!(igh.inverse(gore_x, gore_y).is_none(), "expected None inside IGH gore");
+        assert!(
+            igh.inverse(gore_x, gore_y).is_none(),
+            "expected None inside IGH gore"
+        );
 
         // 3. UTM: central meridian, 0.9996 scale, southern false northing, >90° clipping
         let utm_n = GeoProjection::UTM {

@@ -63,14 +63,51 @@ _CMAP_CATEGORIES: dict[str, tuple[str, ...]] = {
         "Vlag",
     ),
     "Sequential": (
-        "blues1", "blues2", "blues3", "blues4", "blues5", "blues6", "blues7", "blues8", "blues9",
-        "greens1", "greens2", "greens3", "greens4", "greens5", "greens6", "greens7", "greens8",
-        "yellows1", "yellows2", "yellows3", "yellows4",
-        "oranges1", "oranges2", "oranges3", "oranges4",
-        "browns1", "browns2", "browns3", "browns4", "browns5", "browns6", "browns7", "browns8", "browns9",
-        "reds1", "reds2", "reds3", "reds4", "reds5",
-        "purples1", "purples2", "purples3",
-        "cubehelix", "turbo", "vivid",
+        "blues1",
+        "blues2",
+        "blues3",
+        "blues4",
+        "blues5",
+        "blues6",
+        "blues7",
+        "blues8",
+        "blues9",
+        "greens1",
+        "greens2",
+        "greens3",
+        "greens4",
+        "greens5",
+        "greens6",
+        "greens7",
+        "greens8",
+        "yellows1",
+        "yellows2",
+        "yellows3",
+        "yellows4",
+        "oranges1",
+        "oranges2",
+        "oranges3",
+        "oranges4",
+        "browns1",
+        "browns2",
+        "browns3",
+        "browns4",
+        "browns5",
+        "browns6",
+        "browns7",
+        "browns8",
+        "browns9",
+        "reds1",
+        "reds2",
+        "reds3",
+        "reds4",
+        "reds5",
+        "purples1",
+        "purples2",
+        "purples3",
+        "cubehelix",
+        "turbo",
+        "vivid",
     ),
     "Diverging": (
         "BuRd",
@@ -94,30 +131,131 @@ _CMAP_CATEGORIES: dict[str, tuple[str, ...]] = {
         "bamo",
     ),
     "Crameri Scientific": (
-        "acton", "bam", "bamako", "batlow", "batlowk", "batloww", "berlin",
-        "bilbao", "broc", "buda", "bukavu", "cork", "davos", "devon", "fes",
-        "hawaii", "imola", "lajolla", "lapaz", "lisbon", "managua", "nuuk",
-        "oleron", "oslo", "roma", "tofino", "tokyo", "turku", "vanimo", "vik",
+        "acton",
+        "bam",
+        "bamako",
+        "batlow",
+        "batlowk",
+        "batloww",
+        "berlin",
+        "bilbao",
+        "broc",
+        "buda",
+        "bukavu",
+        "cork",
+        "davos",
+        "devon",
+        "fes",
+        "hawaii",
+        "imola",
+        "lajolla",
+        "lapaz",
+        "lisbon",
+        "managua",
+        "nuuk",
+        "oleron",
+        "oslo",
+        "roma",
+        "tofino",
+        "tokyo",
+        "turku",
+        "vanimo",
+        "vik",
     ),
     "cmOcean": (
-        "algae", "amp", "balance", "curl", "deep", "delta", "dense",
-        "haline", "matter", "oxy", "solar", "speed", "tempo", "thermal", "turbid",
+        "algae",
+        "amp",
+        "balance",
+        "curl",
+        "deep",
+        "delta",
+        "dense",
+        "haline",
+        "matter",
+        "oxy",
+        "solar",
+        "speed",
+        "tempo",
+        "thermal",
+        "turbid",
     ),
     "ColorBrewer": (
-        "Blues", "BuGn", "BuPu", "GnBu", "Greens", "Greys", "Oranges", "OrRd",
-        "PuBu", "PuBuGn", "PuRd", "Purples", "RdPu", "Reds", "YlGn", "YlGnBu",
-        "YlOrBr", "YlOrRd", "BrBG", "GBBr", "PiYG", "GYPi", "PRGn", "GnRP",
-        "PuOr", "OrPu", "RdGy", "GyRd", "RdYlBu", "BuYlRd", "RdYlGn", "GnYlRd",
+        "Blues",
+        "BuGn",
+        "BuPu",
+        "GnBu",
+        "Greens",
+        "Greys",
+        "Oranges",
+        "OrRd",
+        "PuBu",
+        "PuBuGn",
+        "PuRd",
+        "Purples",
+        "RdPu",
+        "Reds",
+        "YlGn",
+        "YlGnBu",
+        "YlOrBr",
+        "YlOrRd",
+        "BrBG",
+        "GBBr",
+        "PiYG",
+        "GYPi",
+        "PRGn",
+        "GnRP",
+        "PuOr",
+        "OrPu",
+        "RdGy",
+        "GyRd",
+        "RdYlBu",
+        "BuYlRd",
+        "RdYlGn",
+        "GnYlRd",
         "Spectral",
     ),
     "Matplotlib": (
-        "Viridis", "Plasma", "Inferno", "Magma", "Cividis",
-        "afmhot", "autumn", "binary", "bone", "brg", "cmrmap", "cool",
-        "copper", "flag", "gist_earth", "gist_gray", "gist_grey", "gist_heat",
-        "gist_ncar", "gist_rainbow", "gist_stern", "gist_yarg", "gist_yerg",
-        "gnuplot", "gnuplot2", "gray", "grays", "grey", "hot", "hsv", "jet",
-        "nipy_spectral", "ocean", "pink", "prism", "rainbow", "spring",
-        "summer", "terrain", "winter", "wistia",
+        "Viridis",
+        "Plasma",
+        "Inferno",
+        "Magma",
+        "Cividis",
+        "afmhot",
+        "autumn",
+        "binary",
+        "bone",
+        "brg",
+        "cmrmap",
+        "cool",
+        "copper",
+        "flag",
+        "gist_earth",
+        "gist_gray",
+        "gist_grey",
+        "gist_heat",
+        "gist_ncar",
+        "gist_rainbow",
+        "gist_stern",
+        "gist_yarg",
+        "gist_yerg",
+        "gnuplot",
+        "gnuplot2",
+        "gray",
+        "grays",
+        "grey",
+        "hot",
+        "hsv",
+        "jet",
+        "nipy_spectral",
+        "ocean",
+        "pink",
+        "prism",
+        "rainbow",
+        "spring",
+        "summer",
+        "terrain",
+        "winter",
+        "wistia",
     ),
 }
 
@@ -193,8 +331,18 @@ _RUST_ONLY_CYCLES: dict[str, tuple[str, tuple[str, ...]]] = {
     "qual2": (
         "Qual2",
         (
-            "#5bbe94", "#b6e3d1", "#91be64", "#cce5b5", "#e5cf6c", "#f9ebaa",
-            "#e87b70", "#f2cec1", "#cc6686", "#e5b5c5", "#5884b3", "#b6cee5",
+            "#5bbe94",
+            "#b6e3d1",
+            "#91be64",
+            "#cce5b5",
+            "#e5cf6c",
+            "#f9ebaa",
+            "#e87b70",
+            "#f2cec1",
+            "#cc6686",
+            "#e5b5c5",
+            "#5884b3",
+            "#b6cee5",
         ),
     ),
     "seaborn": (
@@ -204,8 +352,16 @@ _RUST_ONLY_CYCLES: dict[str, tuple[str, tuple[str, ...]]] = {
     "tableau": (
         "tableau",
         (
-            "#006ba4", "#ff800e", "#ababab", "#595959", "#5f9ed1",
-            "#c85200", "#898989", "#a2c8ec", "#ffbc79", "#cfcfcf",
+            "#006ba4",
+            "#ff800e",
+            "#ababab",
+            "#595959",
+            "#5f9ed1",
+            "#c85200",
+            "#898989",
+            "#a2c8ec",
+            "#ffbc79",
+            "#cfcfcf",
         ),
     ),
 }
@@ -222,32 +378,136 @@ _BASE_COLORS: dict[str, str] = {
 }
 
 _OPEN_COLORS: dict[str, str] = {
-    "gray0": "#f8f9fa", "gray1": "#f1f3f5", "gray2": "#e9ecef", "gray3": "#dee2e6", "gray4": "#ced4da",
-    "gray5": "#adb5bd", "gray6": "#868e96", "gray7": "#495057", "gray8": "#343a40", "gray9": "#212529",
-    "red0": "#fff5f5", "red1": "#ffe3e3", "red2": "#ffc9c9", "red3": "#ffa8a8", "red4": "#ff8787",
-    "red5": "#ff6b6b", "red6": "#fa5252", "red7": "#f03e3e", "red8": "#e03131", "red9": "#c92a2a",
-    "pink0": "#fff0f6", "pink1": "#ffdeeb", "pink2": "#fcc2d7", "pink3": "#faa2c1", "pink4": "#f783ac",
-    "pink5": "#f06595", "pink6": "#e64980", "pink7": "#d6336c", "pink8": "#c2255c", "pink9": "#a61e4d",
-    "grape0": "#f8f0fc", "grape1": "#f3d9fa", "grape2": "#eebefa", "grape3": "#e599f7", "grape4": "#da77f2",
-    "grape5": "#cc5de8", "grape6": "#be4bdb", "grape7": "#ae3ec9", "grape8": "#9c36b5", "grape9": "#862e9c",
-    "violet0": "#f3f0ff", "violet1": "#e5dbff", "violet2": "#d0bfff", "violet3": "#b197fc", "violet4": "#9775fa",
-    "violet5": "#845ef7", "violet6": "#7950f2", "violet7": "#7048e8", "violet8": "#6741d9", "violet9": "#5f3dc4",
-    "indigo0": "#edf2ff", "indigo1": "#dbe4ff", "indigo2": "#bac8ff", "indigo3": "#91a7ff", "indigo4": "#748ffc",
-    "indigo5": "#5c7cfa", "indigo6": "#4c6ef5", "indigo7": "#4263eb", "indigo8": "#3b5bdb", "indigo9": "#364fc7",
-    "blue0": "#e7f5ff", "blue1": "#d0ebff", "blue2": "#a5d8ff", "blue3": "#74c0fc", "blue4": "#4dabf7",
-    "blue5": "#339af0", "blue6": "#228be6", "blue7": "#1c7ed6", "blue8": "#1971c2", "blue9": "#1864ab",
-    "cyan0": "#e3fafc", "cyan1": "#c5f6fa", "cyan2": "#99e9f2", "cyan3": "#66d9e8", "cyan4": "#3bc9db",
-    "cyan5": "#22b8cf", "cyan6": "#15aabf", "cyan7": "#1098ad", "cyan8": "#0c8599", "cyan9": "#0b7285",
-    "teal0": "#e6fcf5", "teal1": "#c3fae8", "teal2": "#96f2d7", "teal3": "#63e6be", "teal4": "#38d9a9",
-    "teal5": "#20c997", "teal6": "#12b886", "teal7": "#0ca678", "teal8": "#099268", "teal9": "#087f5b",
-    "green0": "#ebfbee", "green1": "#d3f9d8", "green2": "#b2f2bb", "green3": "#8ce99a", "green4": "#69db7c",
-    "green5": "#51cf66", "green6": "#40c057", "green7": "#37b24d", "green8": "#2f9e44", "green9": "#2b8a3e",
-    "lime0": "#f4fce3", "lime1": "#e9fac8", "lime2": "#d8f5a2", "lime3": "#c0eb75", "lime4": "#a9e34b",
-    "lime5": "#94d82d", "lime6": "#82c91e", "lime7": "#74b816", "lime8": "#66a80f", "lime9": "#5c940d",
-    "yellow0": "#fff9db", "yellow1": "#fff3bf", "yellow2": "#ffec99", "yellow3": "#ffe066", "yellow4": "#ffd43b",
-    "yellow5": "#fcc419", "yellow6": "#fab005", "yellow7": "#f59f00", "yellow8": "#f08c00", "yellow9": "#e67700",
-    "orange0": "#fff4e6", "orange1": "#ffe8cc", "orange2": "#ffd8a8", "orange3": "#ffc078", "orange4": "#ffa94d",
-    "orange5": "#ff922b", "orange6": "#fd7e14", "orange7": "#f76707", "orange8": "#e8590c", "orange9": "#d9480f",
+    "gray0": "#f8f9fa",
+    "gray1": "#f1f3f5",
+    "gray2": "#e9ecef",
+    "gray3": "#dee2e6",
+    "gray4": "#ced4da",
+    "gray5": "#adb5bd",
+    "gray6": "#868e96",
+    "gray7": "#495057",
+    "gray8": "#343a40",
+    "gray9": "#212529",
+    "red0": "#fff5f5",
+    "red1": "#ffe3e3",
+    "red2": "#ffc9c9",
+    "red3": "#ffa8a8",
+    "red4": "#ff8787",
+    "red5": "#ff6b6b",
+    "red6": "#fa5252",
+    "red7": "#f03e3e",
+    "red8": "#e03131",
+    "red9": "#c92a2a",
+    "pink0": "#fff0f6",
+    "pink1": "#ffdeeb",
+    "pink2": "#fcc2d7",
+    "pink3": "#faa2c1",
+    "pink4": "#f783ac",
+    "pink5": "#f06595",
+    "pink6": "#e64980",
+    "pink7": "#d6336c",
+    "pink8": "#c2255c",
+    "pink9": "#a61e4d",
+    "grape0": "#f8f0fc",
+    "grape1": "#f3d9fa",
+    "grape2": "#eebefa",
+    "grape3": "#e599f7",
+    "grape4": "#da77f2",
+    "grape5": "#cc5de8",
+    "grape6": "#be4bdb",
+    "grape7": "#ae3ec9",
+    "grape8": "#9c36b5",
+    "grape9": "#862e9c",
+    "violet0": "#f3f0ff",
+    "violet1": "#e5dbff",
+    "violet2": "#d0bfff",
+    "violet3": "#b197fc",
+    "violet4": "#9775fa",
+    "violet5": "#845ef7",
+    "violet6": "#7950f2",
+    "violet7": "#7048e8",
+    "violet8": "#6741d9",
+    "violet9": "#5f3dc4",
+    "indigo0": "#edf2ff",
+    "indigo1": "#dbe4ff",
+    "indigo2": "#bac8ff",
+    "indigo3": "#91a7ff",
+    "indigo4": "#748ffc",
+    "indigo5": "#5c7cfa",
+    "indigo6": "#4c6ef5",
+    "indigo7": "#4263eb",
+    "indigo8": "#3b5bdb",
+    "indigo9": "#364fc7",
+    "blue0": "#e7f5ff",
+    "blue1": "#d0ebff",
+    "blue2": "#a5d8ff",
+    "blue3": "#74c0fc",
+    "blue4": "#4dabf7",
+    "blue5": "#339af0",
+    "blue6": "#228be6",
+    "blue7": "#1c7ed6",
+    "blue8": "#1971c2",
+    "blue9": "#1864ab",
+    "cyan0": "#e3fafc",
+    "cyan1": "#c5f6fa",
+    "cyan2": "#99e9f2",
+    "cyan3": "#66d9e8",
+    "cyan4": "#3bc9db",
+    "cyan5": "#22b8cf",
+    "cyan6": "#15aabf",
+    "cyan7": "#1098ad",
+    "cyan8": "#0c8599",
+    "cyan9": "#0b7285",
+    "teal0": "#e6fcf5",
+    "teal1": "#c3fae8",
+    "teal2": "#96f2d7",
+    "teal3": "#63e6be",
+    "teal4": "#38d9a9",
+    "teal5": "#20c997",
+    "teal6": "#12b886",
+    "teal7": "#0ca678",
+    "teal8": "#099268",
+    "teal9": "#087f5b",
+    "green0": "#ebfbee",
+    "green1": "#d3f9d8",
+    "green2": "#b2f2bb",
+    "green3": "#8ce99a",
+    "green4": "#69db7c",
+    "green5": "#51cf66",
+    "green6": "#40c057",
+    "green7": "#37b24d",
+    "green8": "#2f9e44",
+    "green9": "#2b8a3e",
+    "lime0": "#f4fce3",
+    "lime1": "#e9fac8",
+    "lime2": "#d8f5a2",
+    "lime3": "#c0eb75",
+    "lime4": "#a9e34b",
+    "lime5": "#94d82d",
+    "lime6": "#82c91e",
+    "lime7": "#74b816",
+    "lime8": "#66a80f",
+    "lime9": "#5c940d",
+    "yellow0": "#fff9db",
+    "yellow1": "#fff3bf",
+    "yellow2": "#ffec99",
+    "yellow3": "#ffe066",
+    "yellow4": "#ffd43b",
+    "yellow5": "#fcc419",
+    "yellow6": "#fab005",
+    "yellow7": "#f59f00",
+    "yellow8": "#f08c00",
+    "yellow9": "#e67700",
+    "orange0": "#fff4e6",
+    "orange1": "#ffe8cc",
+    "orange2": "#ffd8a8",
+    "orange3": "#ffc078",
+    "orange4": "#ffa94d",
+    "orange5": "#ff922b",
+    "orange6": "#fd7e14",
+    "orange7": "#f76707",
+    "orange8": "#e8590c",
+    "orange9": "#d9480f",
 }
 
 _FALLBACK_FONTS: tuple[str, ...] = (
@@ -336,7 +596,9 @@ def _sample_rust_colormap_rgb(name: str) -> np.ndarray:
     return arr.copy()
 
 
-def _resolve_cmap_for_channels(item: str | Colormap, n: int) -> tuple[str, str, np.ndarray]:
+def _resolve_cmap_for_channels(
+    item: str | Colormap, n: int
+) -> tuple[str, str, np.ndarray]:
     """Return `(display_name, plotato_cmap_arg, (n, 3) float64 RGB array)`."""
     if isinstance(item, Colormap):
         ts = np.linspace(0.0, 1.0, n)
@@ -409,7 +671,9 @@ def _hcl_to_srgb_clamped(h: float, c: float, lum: float) -> tuple[float, float, 
     )
 
 
-def _hcl_to_srgb_checked(h: float, c: float, lum: float) -> tuple[float, float, float] | None:
+def _hcl_to_srgb_checked(
+    h: float, c: float, lum: float
+) -> tuple[float, float, float] | None:
     """Convert CIELUV `(H, C, L)` to sRGB `[0, 1]^3`, returning `None` when out of gamut."""
     lum_f = float(lum)
     if lum_f < 0.0 or lum_f > 100.0:
@@ -610,7 +874,9 @@ def show_cmaps(
                 )
         else:
             cmap_name = (
-                cmap_arg.to_plotato_name() if isinstance(cmap_arg, Colormap) else str(cmap_arg)
+                cmap_arg.to_plotato_name()
+                if isinstance(cmap_arg, Colormap)
+                else str(cmap_arg)
             )
             ax.imshow(
                 grad,
@@ -841,10 +1107,16 @@ def show_colors(
         entries = _sort_colors_by_hcl(raw_entries, nhues=nhues, minsat=minsat)
         if not entries:
             raise ValueError("No colors matched the specified filter")
-        ncols = max(1, int(ncols_kw)) if ncols_kw is not None else (8 if len(entries) > 48 else 6)
+        ncols = (
+            max(1, int(ncols_kw))
+            if ncols_kw is not None
+            else (8 if len(entries) > 48 else 6)
+        )
         nrows = max(1, int(math.ceil(len(entries) / float(ncols))))
         refwidth = kwargs.pop("refwidth", 7.5)
-        ref_aspect = kwargs.pop("ref_aspect", max(0.45, float(ncols) / max(1.0, nrows * 0.42)))
+        ref_aspect = kwargs.pop(
+            "ref_aspect", max(0.45, float(ncols) / max(1.0, nrows * 0.42))
+        )
         title = kwargs.pop("title", "Custom colors")
         fig, ax = subplots(1, 1, refwidth=refwidth, ref_aspect=ref_aspect, **kwargs)
         assert isinstance(ax, Axes)
@@ -864,10 +1136,15 @@ def show_colors(
         ),
     }
     if _CUSTOM_COLORS:
-        subsets["custom"] = ("Custom colors", {k: to_hex(v) for k, v in _CUSTOM_COLORS.items()})
+        subsets["custom"] = (
+            "Custom colors",
+            {k: to_hex(v) for k, v in _CUSTOM_COLORS.items()},
+        )
 
     if include_terms is None and ignore_terms is None:
-        active_cats = [c for c in ("base", "opencolor", "css4", "custom") if c in subsets]
+        active_cats = [
+            c for c in ("base", "opencolor", "css4", "custom") if c in subsets
+        ]
     else:
         active_cats = [
             c
@@ -879,7 +1156,9 @@ def show_colors(
     panels: list[tuple[str, list[tuple[str, str]]]] = []
     for cat in active_cats:
         cat_title, cat_map = subsets[cat]
-        sorted_cat = _sort_colors_by_hcl(list(cat_map.items()), nhues=nhues, minsat=minsat)
+        sorted_cat = _sort_colors_by_hcl(
+            list(cat_map.items()), nhues=nhues, minsat=minsat
+        )
         if sorted_cat:
             panels.append((cat_title, sorted_cat))
 
@@ -887,7 +1166,10 @@ def show_colors(
         raise ValueError("No colors matched the specified filter")
 
     ncols = max(1, int(ncols_kw)) if ncols_kw is not None else 12
-    hratios = [max(0.8, float(math.ceil(len(p_entries) / float(ncols))) * 0.28) for _, p_entries in panels]
+    hratios = [
+        max(0.8, float(math.ceil(len(p_entries) / float(ncols))) * 0.28)
+        for _, p_entries in panels
+    ]
     refwidth = float(kwargs.pop("refwidth", 8.5))
     ref_aspect = float(kwargs.pop("ref_aspect", 3.6))
     suptitle = kwargs.pop("suptitle", "Plotato Colors (Sorted by HCL Hue & Luminance)")
@@ -920,7 +1202,9 @@ def show_channels(
 ) -> tuple[Figure, AxesGrid]:
     """Plot Hue, Chroma, Luminance, HSLuv saturation, HPLuv saturation (and optional R/G/B) plus colorbar strip."""
     if not cmaps:
-        raise ValueError("show_channels() requires at least one positional colormap argument")
+        raise ValueError(
+            "show_channels() requires at least one positional colormap argument"
+        )
     n_pts = max(2, int(N))
     targets = cmaps
     resolved = [_resolve_cmap_for_channels(item, n_pts) for item in targets]
@@ -1091,16 +1375,22 @@ def show_colorspaces(
 
     if luminance is not None:
         lum_pct = _normalize_pct_arg(luminance, "luminance")
-        suptitle = kwargs.pop("suptitle", f"Hue-saturation cross-section for luminance {lum_pct:g}")
+        suptitle = kwargs.pop(
+            "suptitle", f"Hue-saturation cross-section for luminance {lum_pct:g}"
+        )
         mode = "lum"
     elif saturation is not None:
         sat_pct = _normalize_pct_arg(saturation, "saturation")
-        suptitle = kwargs.pop("suptitle", f"Hue-luminance cross-section for saturation {sat_pct:g}")
+        suptitle = kwargs.pop(
+            "suptitle", f"Hue-luminance cross-section for saturation {sat_pct:g}"
+        )
         mode = "sat"
     else:
         assert hue is not None
         hue_deg = float(hue) % 360.0
-        suptitle = kwargs.pop("suptitle", f"Luminance-saturation cross-section for hue {hue_deg:g}")
+        suptitle = kwargs.pop(
+            "suptitle", f"Luminance-saturation cross-section for hue {hue_deg:g}"
+        )
         mode = "hue"
 
     fig, raw_axs = subplots(
@@ -1156,13 +1446,17 @@ def show_colorspaces(
                 elif space == "hsl":
                     if s_val > 100.0:
                         c_max = _hsluv.max_chroma_for_lh(l_val, h_val)
-                        rgb = _hcl_to_srgb_clamped(h_val, c_max * (s_val / 100.0), l_val)
+                        rgb = _hcl_to_srgb_clamped(
+                            h_val, c_max * (s_val / 100.0), l_val
+                        )
                     else:
                         rgb = _hsluv.hsluv_to_rgb((h_val, s_val, l_val))
                 else:
                     if s_val > 100.0:
                         c_max = _hsluv.max_safe_chroma_for_l(l_val)
-                        rgb = _hcl_to_srgb_clamped(h_val, c_max * (s_val / 100.0), l_val)
+                        rgb = _hcl_to_srgb_clamped(
+                            h_val, c_max * (s_val / 100.0), l_val
+                        )
                     else:
                         rgb = _hsluv.hpluv_to_rgb((h_val, s_val, l_val))
 
@@ -1220,18 +1514,64 @@ def _discover_system_fonts() -> list[str]:
 def _filter_fonts_by_family(installed: Sequence[str], family: str) -> list[str]:
     fam = family.strip().lower()
     keywords_map: dict[str, tuple[str, ...]] = {
-        "sans": ("sans", "helvetica", "arial", "noto sans", "liberation sans", "ubuntu", "inter"),
-        "sans-serif": ("sans", "helvetica", "arial", "noto sans", "liberation sans", "ubuntu", "inter"),
-        "serif": ("serif", "times", "georgia", "garamond", "palatino", "schola", "termes", "pagella", "bonum"),
-        "monospace": ("mono", "courier", "consolas", "fira code", "jetbrains", "hack", "cursor", "source code"),
-        "mono": ("mono", "courier", "consolas", "fira code", "jetbrains", "hack", "cursor", "source code"),
+        "sans": (
+            "sans",
+            "helvetica",
+            "arial",
+            "noto sans",
+            "liberation sans",
+            "ubuntu",
+            "inter",
+        ),
+        "sans-serif": (
+            "sans",
+            "helvetica",
+            "arial",
+            "noto sans",
+            "liberation sans",
+            "ubuntu",
+            "inter",
+        ),
+        "serif": (
+            "serif",
+            "times",
+            "georgia",
+            "garamond",
+            "palatino",
+            "schola",
+            "termes",
+            "pagella",
+            "bonum",
+        ),
+        "monospace": (
+            "mono",
+            "courier",
+            "consolas",
+            "fira code",
+            "jetbrains",
+            "hack",
+            "cursor",
+            "source code",
+        ),
+        "mono": (
+            "mono",
+            "courier",
+            "consolas",
+            "fira code",
+            "jetbrains",
+            "hack",
+            "cursor",
+            "source code",
+        ),
         "cursive": ("cursive", "script", "chorus", "comic"),
         "fantasy": ("fantasy", "display", "adventor", "impact"),
     }
     terms = keywords_map.get(fam, (fam,))
     matched = [f for f in installed if any(t in f.lower() for t in terms)]
     if fam in ("sans", "sans-serif"):
-        matched = [f for f in matched if "mono" not in f.lower() and "serif" not in f.lower()]
+        matched = [
+            f for f in matched if "mono" not in f.lower() and "serif" not in f.lower()
+        ]
     return matched
 
 
@@ -1245,7 +1585,9 @@ def show_fonts(
     installed_low = {f.lower(): f for f in installed}
 
     if fonts:
-        selected = [installed_low.get(str(f).strip().lower(), str(f).strip()) for f in fonts]
+        selected = [
+            installed_low.get(str(f).strip().lower(), str(f).strip()) for f in fonts
+        ]
         source_label = "Requested Fonts"
     elif family is not None:
         selected = _filter_fonts_by_family(installed, family)
@@ -1265,7 +1607,9 @@ def show_fonts(
             "Noto Serif",
             "Ubuntu",
         )
-        picked = [installed_low[p.lower()] for p in preferred if p.lower() in installed_low]
+        picked = [
+            installed_low[p.lower()] for p in preferred if p.lower() in installed_low
+        ]
         for fam_name in installed:
             if len(picked) >= 8:
                 break
@@ -1292,8 +1636,16 @@ def show_fonts(
     rows.extend(
         [
             ("10.6 pt Suptitle: Scientific Publication Typography", 10.6, "#000000"),
-            (r"Mathtext: $E = mc^2$, $\alpha + \beta = \gamma$, $\Delta \lambda \approx 10^{-3}$", 9.2, "#c85a32"),
-            (r"Calculus & Relations: $\int_0^\infty f(x)\,dx \le \sum_{i=1}^n x_i$", 9.2, "#2a7b76"),
+            (
+                r"Mathtext: $E = mc^2$, $\alpha + \beta = \gamma$, $\Delta \lambda \approx 10^{-3}$",
+                9.2,
+                "#c85a32",
+            ),
+            (
+                r"Calculus & Relations: $\int_0^\infty f(x)\,dx \le \sum_{i=1}^n x_i$",
+                9.2,
+                "#2a7b76",
+            ),
         ]
     )
 

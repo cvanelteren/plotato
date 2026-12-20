@@ -82,7 +82,10 @@ pub fn render_svg(spec: &FigureSpec) -> Result<String, SvgError> {
     render_svg_with_layout(spec, &layout)
 }
 
-pub fn render_svg_with_layout(spec: &FigureSpec, layout: &LayoutResult) -> Result<String, SvgError> {
+pub fn render_svg_with_layout(
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+) -> Result<String, SvgError> {
     let w = layout.figure_width_pt;
     let h = layout.figure_height_pt;
     let theme = &layout.theme;
@@ -218,8 +221,13 @@ mod tests {
     #[test]
     fn single_subplot_ultraplot_structure_and_xml_escaping() {
         let mut fig = FigureSpec::subplots(1, 1).with_suptitle("A & B <Test> \"Plot\" '1'");
-        fig.add_line(0, vec![0.0, 1.0, 2.0], vec![1.0, 3.0, 2.0], Some("Signal & <1>"))
-            .unwrap();
+        fig.add_line(
+            0,
+            vec![0.0, 1.0, 2.0],
+            vec![1.0, 3.0, 2.0],
+            Some("Signal & <1>"),
+        )
+        .unwrap();
         let ax = fig.axes_mut(0).unwrap();
         ax.set_title("Title <Main>")
             .set_xlabel("Time (s)")
@@ -253,7 +261,11 @@ mod tests {
         let svg = render_svg(&fig).unwrap();
         assert!(svg.starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\""));
         assert!(svg.contains("clipPath id=\"clip-ax-0\""));
-        assert!(svg.contains("font-family=\"TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif\""));
+        assert!(
+            svg.contains(
+                "font-family=\"TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif\""
+            )
+        );
         assert!(svg.contains("dominant-baseline=\"central\""));
         assert!(svg.contains("transform=\"rotate(-90.00,"));
         assert!(svg.contains("transform=\"rotate(-30.00,"));
@@ -298,7 +310,10 @@ mod tests {
         let svg = render_svg(&fig).unwrap();
         // Two separate M subpaths inside the first line because of NaN/Inf split
         let m_count = svg.matches("M ").count();
-        assert!(m_count >= 2, "expected multiple M commands for NaN split, got {m_count}");
+        assert!(
+            m_count >= 2,
+            "expected multiple M commands for NaN split, got {m_count}"
+        );
         assert!(svg.contains("stroke-dasharray="));
         // Only 3 finite points in first line -> 3 marker circles
         assert_eq!(svg.matches("<circle ").count(), 3);
@@ -594,9 +609,7 @@ mod tests {
         let mut fig = FigureSpec::subplots(1, 1);
         let ax = fig.axes_mut(0).unwrap();
         ax.projection = AxesProjection::ThreeD(Camera3D::default());
-        ax.set_title("3D Scene")
-            .set_xlabel("X")
-            .set_ylabel("Y");
+        ax.set_title("3D Scene").set_xlabel("X").set_ylabel("Y");
         ax.config.zlabel = Some("Z".to_string());
 
         // 3x3 Surface3D
@@ -672,11 +685,15 @@ mod tests {
             right: true,
         };
         for i in 0..4 {
-            fig.add_line(i, vec![1.0, 10.0, 100.0], vec![1.0, 10.0, 100.0], Some("Growth"))
-                .unwrap();
+            fig.add_line(
+                i,
+                vec![1.0, 10.0, 100.0],
+                vec![1.0, 10.0, 100.0],
+                Some("Growth"),
+            )
+            .unwrap();
             let ax = fig.axes_mut(i).unwrap();
-            ax.set_xlabel("Frequency (Hz)")
-                .set_ylabel("Power");
+            ax.set_xlabel("Frequency (Hz)").set_ylabel("Power");
             ax.config.xscale = ScaleKind::Log { base: 10.0 };
             ax.config.yscale = ScaleKind::Log { base: 10.0 };
         }
@@ -1656,8 +1673,14 @@ mod tests {
             "hatch-vert-",
             "hatch-dots-",
         ] {
-            assert!(svg.contains(&format!("<pattern id=\"{slug}")), "missing {slug} pattern");
-            assert!(svg.contains(&format!("fill=\"url(#{slug}")), "missing {slug} usage");
+            assert!(
+                svg.contains(&format!("<pattern id=\"{slug}")),
+                "missing {slug} pattern"
+            );
+            assert!(
+                svg.contains(&format!("fill=\"url(#{slug}")),
+                "missing {slug} usage"
+            );
         }
     }
 
@@ -1866,8 +1889,10 @@ mod tests {
         let mut fig = FigureSpec::subplots(1, 2);
         fig.grid.share_x = plotato_core::ShareMode::None;
         fig.grid.share_y = plotato_core::ShareMode::None;
-        fig.add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], None).unwrap();
-        fig.add_line(1, vec![0.0, 1.0], vec![1.0, 0.0], None).unwrap();
+        fig.add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], None)
+            .unwrap();
+        fig.add_line(1, vec![0.0, 1.0], vec![1.0, 0.0], None)
+            .unwrap();
 
         {
             let ax = fig.axes_mut(0).unwrap();
@@ -2137,34 +2162,73 @@ mod tests {
         fig.grid.share_y = plotato_core::ShareMode::None;
 
         // Logit x & y
-        fig.add_line(0, vec![0.01, 0.25, 0.5, 0.75, 0.99], vec![0.05, 0.3, 0.5, 0.7, 0.95], Some("Logit")).unwrap();
+        fig.add_line(
+            0,
+            vec![0.01, 0.25, 0.5, 0.75, 0.99],
+            vec![0.05, 0.3, 0.5, 0.7, 0.95],
+            Some("Logit"),
+        )
+        .unwrap();
         let ax0 = fig.axes_mut(0).unwrap();
         ax0.config.xscale = ScaleKind::Logit;
         ax0.config.yscale = ScaleKind::Logit;
 
         // Power { gamma: 0.5, inverse: false }
-        fig.add_line(1, vec![-16.0, -4.0, 0.0, 4.0, 16.0], vec![0.0, 4.0, 9.0, 16.0, 25.0], Some("Power")).unwrap();
+        fig.add_line(
+            1,
+            vec![-16.0, -4.0, 0.0, 4.0, 16.0],
+            vec![0.0, 4.0, 9.0, 16.0, 25.0],
+            Some("Power"),
+        )
+        .unwrap();
         let ax1 = fig.axes_mut(1).unwrap();
-        ax1.config.xscale = ScaleKind::Power { gamma: 0.5, inverse: false };
-        ax1.config.yscale = ScaleKind::Power { gamma: 0.5, inverse: false };
+        ax1.config.xscale = ScaleKind::Power {
+            gamma: 0.5,
+            inverse: false,
+        };
+        ax1.config.yscale = ScaleKind::Power {
+            gamma: 0.5,
+            inverse: false,
+        };
 
         // Inverse
-        fig.add_line(2, vec![1.0, 2.0, 5.0, 10.0], vec![0.5, 1.0, 2.0, 5.0], Some("Inverse")).unwrap();
+        fig.add_line(
+            2,
+            vec![1.0, 2.0, 5.0, 10.0],
+            vec![0.5, 1.0, 2.0, 5.0],
+            Some("Inverse"),
+        )
+        .unwrap();
         let ax2 = fig.axes_mut(2).unwrap();
         ax2.config.xscale = ScaleKind::Inverse;
         ax2.config.yscale = ScaleKind::Inverse;
 
         // SineLat
-        fig.add_line(3, vec![0.0, 1.0, 2.0, 3.0], vec![-60.0, -30.0, 30.0, 60.0], Some("SineLat")).unwrap();
+        fig.add_line(
+            3,
+            vec![0.0, 1.0, 2.0, 3.0],
+            vec![-60.0, -30.0, 30.0, 60.0],
+            Some("SineLat"),
+        )
+        .unwrap();
         fig.axes_mut(3).unwrap().config.yscale = ScaleKind::SineLat;
 
         // MercatorLat
-        fig.add_line(4, vec![0.0, 1.0, 2.0, 3.0], vec![-75.0, -30.0, 30.0, 75.0], Some("MercatorLat")).unwrap();
+        fig.add_line(
+            4,
+            vec![0.0, 1.0, 2.0, 3.0],
+            vec![-75.0, -30.0, 30.0, 75.0],
+            Some("MercatorLat"),
+        )
+        .unwrap();
         fig.axes_mut(4).unwrap().config.yscale = ScaleKind::MercatorLat { thresh: 85.0 };
 
         let svg = render_svg(&fig).expect("SVG with all 5 new ScaleKinds should render");
         assert_valid_svg_xml(&svg);
-        assert!(svg.contains("°"), "latitude scale ticks should include degree symbol");
+        assert!(
+            svg.contains("°"),
+            "latitude scale ticks should include degree symbol"
+        );
 
         // 2. All 8 new GeoProjection variants
         for proj in [
@@ -2193,10 +2257,8 @@ mod tests {
         let mut fig = FigureSpec::subplots(1, 2);
         fig.grid.share_x = plotato_core::ShareMode::None;
         fig.grid.share_y = plotato_core::ShareMode::None;
-        fig.custom_colormaps.insert(
-            "duo".to_string(),
-            vec![[255, 0, 0, 255], [0, 0, 255, 255]],
-        );
+        fig.custom_colormaps
+            .insert("duo".to_string(), vec![[255, 0, 0, 255], [0, 0, 255, 255]]);
         fig.theme_override = Some(ThemeOverride {
             figure_facecolor: Some(Color::from_hex("#1a2b3c").unwrap()),
             axes_grid: Some(true),
@@ -2629,7 +2691,12 @@ mod tests {
                 theta_unit: Some("rad".into()),
                 corr_label: Some("Full Correlation".into()),
             };
-            ax3.add_scatter(vec![0.5, -0.5], vec![0.5, -0.5], Some("M4"), &Theme::ultraplot());
+            ax3.add_scatter(
+                vec![0.5, -0.5],
+                vec![0.5, -0.5],
+                Some("M4"),
+                &Theme::ultraplot(),
+            );
             ax3.set_title("Taylor Q4");
         }
 
@@ -2640,8 +2707,14 @@ mod tests {
         assert!(svg.contains("#112233"), "coast_color should be emitted");
         assert!(svg.contains("#445566"), "border_color should be emitted");
         assert!(svg.contains("#2266aa"), "river_color should be emitted");
-        assert!(svg.contains("90°W") || svg.contains("80°W"), "Geo meridian label expected");
-        assert!(svg.contains("40°N") || svg.contains("45°N"), "Geo parallel label expected");
+        assert!(
+            svg.contains("90°W") || svg.contains("80°W"),
+            "Geo meridian label expected"
+        );
+        assert!(
+            svg.contains("40°N") || svg.contains("45°N"),
+            "Geo parallel label expected"
+        );
         // Polar compass/sector labels
         assert!(svg.contains(">Compass Bearing</text>"));
         assert!(svg.contains(">Range (km)</text>"));
@@ -2802,7 +2875,10 @@ mod tests {
                 theme.axes_linewidth
             ))
             .count();
-        assert_eq!(spine_accent_count, 4, "all 4 Cartesian spines should use accent color");
+        assert_eq!(
+            spine_accent_count, 4,
+            "all 4 Cartesian spines should use accent color"
+        );
         assert!(svg.contains("paint-order=\"stroke\" stroke=\"#ffffff\" stroke-width=\"2.5\""));
 
         // 3. Geo border & tick labels honoring x_color/y_color
@@ -2910,7 +2986,13 @@ mod tests {
         let ml_idx = cb_svg.find("My Label").expect("My Label must be rendered");
         let tag_start = cb_svg[..ml_idx].rfind("<text ").unwrap();
         let tag_slice = &cb_svg[tag_start..ml_idx];
-        let x_attr = tag_slice.split("x=\"").nth(1).unwrap().split('"').next().unwrap();
+        let x_attr = tag_slice
+            .split("x=\"")
+            .nth(1)
+            .unwrap()
+            .split('"')
+            .next()
+            .unwrap();
         let x_val: f64 = x_attr.parse().unwrap();
         assert!(
             x_val < cb_layout.figure_width_pt - 2.0,

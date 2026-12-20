@@ -6,16 +6,13 @@ use crate::scene3d::render_axes_3d;
 use crate::series2d::render_series_2d;
 use crate::util::{
     DataMapper2D, push_dash_attr, push_opacity_attr, push_positioned_text,
-    push_positioned_text_halo, push_text,
-    text_anchor_str, write_escaped_xml,
+    push_positioned_text_halo, push_text, text_anchor_str, write_escaped_xml,
 };
 use plotato_core::{
     AxesProjection, AxesSpec, FigureSpec, PatchSpec, ScaleKind, SeriesSpec, Side, TwinKind,
     compute_ticks,
 };
-use plotato_geo::{
-    GeoProjection, WcsGridOverlay, WcsSpec, project_lonlat, project_lonlat_shifted,
-};
+use plotato_geo::{GeoProjection, WcsGridOverlay, WcsSpec, project_lonlat, project_lonlat_shifted};
 use plotato_layout::{AxesLayout, Rect, TwinAxisLayout, resolve_spine_coord};
 use plotato_style::{
     Color, FontWeight, HatchPattern, LineStyle, SpineVisibility, TextAlign, Theme, TickDirection,
@@ -52,7 +49,17 @@ pub fn render_axes_with_clip(
 
     match &ax.projection {
         AxesProjection::Cartesian2D | AxesProjection::Wcs(_) => {
-            render_axes_2d(out, spec, ax, al, theme, clip_id, is_inset, &series_order, hatches)?;
+            render_axes_2d(
+                out,
+                spec,
+                ax,
+                al,
+                theme,
+                clip_id,
+                is_inset,
+                &series_order,
+                hatches,
+            )?;
         }
         AxesProjection::ThreeD(cam) => {
             render_axes_3d(out, spec, ax, al, cam, theme, clip_id)?;
@@ -116,16 +123,7 @@ pub fn render_axes_with_clip(
                 show_innerborders: *show_innerborders,
                 innerborders_color: *innerborders_color,
             };
-            render_axes_geo(
-                out,
-                spec,
-                ax,
-                al,
-                &geo_opts,
-                theme,
-                clip_id,
-                &series_order,
-            )?;
+            render_axes_geo(out, spec, ax, al, &geo_opts, theme, clip_id, &series_order)?;
         }
         AxesProjection::Globe3D {
             camera,
@@ -190,36 +188,37 @@ pub fn render_axes_with_clip(
     let is_inside_plot = |t: &plotato_layout::PositionedText| -> bool {
         t.x >= pb.x && t.x <= pb.right() && t.y >= pb.y && t.y <= pb.bottom()
     };
-    let push_styled_text =
-        |out: &mut String, t: &plotato_layout::PositionedText, border: bool, bbox: bool| {
-            if t.text.is_empty() {
-                return;
-            }
-            if bbox {
-                let (tw, th) =
-                    estimate_text_size(&t.text, t.font_size, t.weight == FontWeight::Bold);
-                let pad_x = 3.0;
-                let pad_y = 1.8;
-                let bx = match t.align {
-                    TextAlign::Left => t.x - pad_x,
-                    TextAlign::Center => t.x - 0.5 * tw - pad_x,
-                    TextAlign::Right => t.x - tw - pad_x,
-                };
-                let by = t.y - 0.5 * th - pad_y;
-                let _ = writeln!(
-                    out,
-                    "<rect x=\"{bx:.2}\" y=\"{by:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"1.5\" fill=\"rgb(255,255,255)\" fill-opacity=\"0.92\" stroke=\"{}\" stroke-width=\"0.5\"/>",
-                    tw + 2.0 * pad_x,
-                    th + 2.0 * pad_y,
-                    theme.axes_edgecolor.to_svg_rgb(),
-                );
-            }
-            if border {
-                push_positioned_text_halo(out, t, Color::WHITE, 2.5);
-            } else {
-                push_positioned_text(out, t);
-            }
-        };
+    let push_styled_text = |out: &mut String,
+                            t: &plotato_layout::PositionedText,
+                            border: bool,
+                            bbox: bool| {
+        if t.text.is_empty() {
+            return;
+        }
+        if bbox {
+            let (tw, th) = estimate_text_size(&t.text, t.font_size, t.weight == FontWeight::Bold);
+            let pad_x = 3.0;
+            let pad_y = 1.8;
+            let bx = match t.align {
+                TextAlign::Left => t.x - pad_x,
+                TextAlign::Center => t.x - 0.5 * tw - pad_x,
+                TextAlign::Right => t.x - tw - pad_x,
+            };
+            let by = t.y - 0.5 * th - pad_y;
+            let _ = writeln!(
+                out,
+                "<rect x=\"{bx:.2}\" y=\"{by:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"1.5\" fill=\"rgb(255,255,255)\" fill-opacity=\"0.92\" stroke=\"{}\" stroke-width=\"0.5\"/>",
+                tw + 2.0 * pad_x,
+                th + 2.0 * pad_y,
+                theme.axes_edgecolor.to_svg_rgb(),
+            );
+        }
+        if border {
+            push_positioned_text_halo(out, t, Color::WHITE, 2.5);
+        } else {
+            push_positioned_text(out, t);
+        }
+    };
     if let Some(xlabel) = &al.xlabel {
         push_positioned_text(out, xlabel);
     }
@@ -351,10 +350,7 @@ fn render_annotations(out: &mut String, ax: &AxesSpec, al: &AxesLayout, theme: &
         render_axes_annotations_with_bounds(out, ty, al, tl.bounds, al.y_bounds, theme);
     }
     for (twin, tl) in ax.extra_twins.iter().zip(al.extra_twins.iter()) {
-        let kind = tl
-            .kind
-            .or(twin.twin_kind)
-            .unwrap_or(TwinKind::TwinX);
+        let kind = tl.kind.or(twin.twin_kind).unwrap_or(TwinKind::TwinX);
         match kind {
             TwinKind::TwinX => {
                 render_axes_annotations_with_bounds(out, twin, al, al.x_bounds, tl.bounds, theme);
@@ -387,8 +383,8 @@ fn render_axes_annotations_with_bounds(
         invert_y: ax.config.invert_y,
         color_norm: &ax.config.color_norm,
     };
-    let polar_mapper = matches!(ax.projection, AxesProjection::Polar)
-        .then(|| PolarMapper::from_axes(ax, al));
+    let polar_mapper =
+        matches!(ax.projection, AxesProjection::Polar).then(|| PolarMapper::from_axes(ax, al));
 
     for ann in &ax.annotations {
         let pos = if ann.in_axes_fraction {
@@ -565,7 +561,11 @@ fn render_axes_annotations_with_bounds(
 }
 
 fn is_pie_only(ax: &AxesSpec) -> bool {
-    !ax.series.is_empty() && ax.series.iter().all(|s| matches!(s, SeriesSpec::Pie { .. }))
+    !ax.series.is_empty()
+        && ax
+            .series
+            .iter()
+            .all(|s| matches!(s, SeriesSpec::Pie { .. }))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -804,21 +804,17 @@ fn render_axes_2d(
     };
     let spines = ax.config.spines.unwrap_or(default_spines);
     let twin_x_on_default_right = has_twin_x
-        && al
-            .twin_x
-            .as_deref()
-            .is_some_and(|tl| {
-                tl.side.unwrap_or(Side::Right) == Side::Right
-                    && tl.spine_pos_pt.is_none_or(|p| (p - pb.right()).abs() <= 1e-6)
-            });
+        && al.twin_x.as_deref().is_some_and(|tl| {
+            tl.side.unwrap_or(Side::Right) == Side::Right
+                && tl
+                    .spine_pos_pt
+                    .is_none_or(|p| (p - pb.right()).abs() <= 1e-6)
+        });
     let twin_y_on_default_top = has_twin_y
-        && al
-            .twin_y
-            .as_deref()
-            .is_some_and(|tl| {
-                tl.side.unwrap_or(Side::Top) == Side::Top
-                    && tl.spine_pos_pt.is_none_or(|p| (p - pb.y).abs() <= 1e-6)
-            });
+        && al.twin_y.as_deref().is_some_and(|tl| {
+            tl.side.unwrap_or(Side::Top) == Side::Top
+                && tl.spine_pos_pt.is_none_or(|p| (p - pb.y).abs() <= 1e-6)
+        });
     let draw_right = spines.right
         || (twin_x_on_default_right
             && ax
@@ -963,13 +959,29 @@ fn render_axes_2d(
                 push_spine_line(out, sx0, x_spine_y, sx1, x_spine_y, x_edge_col, edge_lw);
             }
         } else if spines.bottom && bottom_c.a > 0.0 {
-            push_spine_line(out, sx0, bottom_spine_y, sx1, bottom_spine_y, bottom_c, edge_lw);
+            push_spine_line(
+                out,
+                sx0,
+                bottom_spine_y,
+                sx1,
+                bottom_spine_y,
+                bottom_c,
+                edge_lw,
+            );
         }
         if draw_top && top_c.a > 0.0 {
             push_spine_line(out, sx0, top_spine_y, sx1, top_spine_y, top_c, edge_lw);
         }
         if draw_right && right_c.a > 0.0 {
-            push_spine_line(out, right_spine_x, sy0, right_spine_x, sy1, right_c, edge_lw);
+            push_spine_line(
+                out,
+                right_spine_x,
+                sy0,
+                right_spine_x,
+                sy1,
+                right_c,
+                edge_lw,
+            );
         }
     }
 
@@ -1173,9 +1185,15 @@ fn render_axes_2d(
 
         if al.show_y_ticklabels && !t.label.is_empty() {
             let (label_x, align) = if y_on_right {
-                (y_tick_x + tick_out_y + theme.tick_major_pad, TextAlign::Left)
+                (
+                    y_tick_x + tick_out_y + theme.tick_major_pad,
+                    TextAlign::Left,
+                )
             } else {
-                (y_tick_x - tick_out_y - theme.tick_major_pad, TextAlign::Right)
+                (
+                    y_tick_x - tick_out_y - theme.tick_major_pad,
+                    TextAlign::Right,
+                )
             };
             push_text(
                 out,
@@ -1394,7 +1412,10 @@ fn render_twin_chrome(
                     );
                 }
             }
-            if twin.config.minor_ticks_y.unwrap_or(theme.tick_minor_visible)
+            if twin
+                .config
+                .minor_ticks_y
+                .unwrap_or(theme.tick_minor_visible)
                 && minor_len > 0.0
                 && minor_w > 0.0
             {
@@ -1516,7 +1537,10 @@ fn render_twin_chrome(
                     );
                 }
             }
-            if twin.config.minor_ticks_x.unwrap_or(theme.tick_minor_visible)
+            if twin
+                .config
+                .minor_ticks_x
+                .unwrap_or(theme.tick_minor_visible)
                 && minor_len > 0.0
                 && minor_w > 0.0
             {
@@ -1682,7 +1706,15 @@ fn render_secondary_axes(
                     }
                     let (y1, y2) =
                         tick_endpoints(spine_y, theme.tick_major_size, theme.tick_direction, false);
-                    push_tick_line(out, px, y1, px, y2, theme.tick_color, theme.tick_major_width);
+                    push_tick_line(
+                        out,
+                        px,
+                        y1,
+                        px,
+                        y2,
+                        theme.tick_color,
+                        theme.tick_major_width,
+                    );
                     if !lbl.is_empty() {
                         let (_, th) = estimate_text_size(lbl, theme.tick_label_size, false);
                         let anchor_y = spine_y - tick_out - theme.tick_major_pad - 0.5 * th;
@@ -1713,7 +1745,15 @@ fn render_secondary_axes(
                     }
                     let (y1, y2) =
                         tick_endpoints(spine_y, theme.tick_major_size, theme.tick_direction, true);
-                    push_tick_line(out, px, y1, px, y2, theme.tick_color, theme.tick_major_width);
+                    push_tick_line(
+                        out,
+                        px,
+                        y1,
+                        px,
+                        y2,
+                        theme.tick_color,
+                        theme.tick_major_width,
+                    );
                     if !lbl.is_empty() {
                         let (_, th) = estimate_text_size(lbl, theme.tick_label_size, false);
                         let anchor_y = spine_y + tick_out + theme.tick_major_pad + 0.5 * th;
@@ -1744,7 +1784,15 @@ fn render_secondary_axes(
                     }
                     let (x1, x2) =
                         tick_endpoints(spine_x, theme.tick_major_size, theme.tick_direction, true);
-                    push_tick_line(out, x1, py, x2, py, theme.tick_color, theme.tick_major_width);
+                    push_tick_line(
+                        out,
+                        x1,
+                        py,
+                        x2,
+                        py,
+                        theme.tick_color,
+                        theme.tick_major_width,
+                    );
                     if !lbl.is_empty() {
                         let label_x = spine_x + tick_out + theme.tick_major_pad;
                         push_text(
@@ -1774,7 +1822,15 @@ fn render_secondary_axes(
                     }
                     let (x1, x2) =
                         tick_endpoints(spine_x, theme.tick_major_size, theme.tick_direction, false);
-                    push_tick_line(out, x1, py, x2, py, theme.tick_color, theme.tick_major_width);
+                    push_tick_line(
+                        out,
+                        x1,
+                        py,
+                        x2,
+                        py,
+                        theme.tick_color,
+                        theme.tick_major_width,
+                    );
                     if !lbl.is_empty() {
                         let label_x = spine_x - tick_out - theme.tick_major_pad;
                         push_text(
@@ -2368,15 +2424,7 @@ fn tick_endpoints(pos: f64, size: f64, dir: TickDirection, positive_outward: boo
     }
 }
 
-fn push_spine_line(
-    out: &mut String,
-    x1: f64,
-    y1: f64,
-    x2: f64,
-    y2: f64,
-    color: Color,
-    width: f64,
-) {
+fn push_spine_line(out: &mut String, x1: f64, y1: f64, x2: f64, y2: f64, color: Color, width: f64) {
     let _ = write!(
         out,
         "<line x1=\"{x1:.2}\" y1=\"{y1:.2}\" x2=\"{x2:.2}\" y2=\"{y2:.2}\" stroke=\"{}\" stroke-width=\"{width:.2}\" stroke-linecap=\"square\"",
@@ -2386,15 +2434,7 @@ fn push_spine_line(
     out.push_str("/>\n");
 }
 
-fn push_tick_line(
-    out: &mut String,
-    x1: f64,
-    y1: f64,
-    x2: f64,
-    y2: f64,
-    color: Color,
-    width: f64,
-) {
+fn push_tick_line(out: &mut String, x1: f64, y1: f64, x2: f64, y2: f64, color: Color, width: f64) {
     if width <= 0.0 || color.a <= 0.0 {
         return;
     }
@@ -2590,7 +2630,11 @@ fn render_axes_taylor(
 
     // 1. Arc background fill
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
-    let _ = write!(out, "<path d=\"{arc_closed_d}\" fill=\"{}\"", bg.to_svg_rgb());
+    let _ = write!(
+        out,
+        "<path d=\"{arc_closed_d}\" fill=\"{}\"",
+        bg.to_svg_rgb()
+    );
     push_opacity_attr(out, "fill-opacity", bg.a);
     out.push_str("/>\n");
 
@@ -2600,8 +2644,8 @@ fn render_axes_taylor(
     let has_rmsd = show_rmsd && ref_std.is_some_and(|v| v.is_finite() && v > 0.0);
     const CORR_Q1: &[f64] = &[0.0, 0.2, 0.4, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99];
     const CORR_Q2: &[f64] = &[
-        -0.99, -0.95, -0.9, -0.8, -0.7, -0.6, -0.4, -0.2, 0.0, 0.2, 0.4, 0.6, 0.7, 0.8, 0.9,
-        0.95, 0.99,
+        -0.99, -0.95, -0.9, -0.8, -0.7, -0.6, -0.4, -0.2, 0.0, 0.2, 0.4, 0.6, 0.7, 0.8, 0.9, 0.95,
+        0.99,
     ];
     let is_deg_or_rad = matches!(
         theta_unit.map(|s| s.trim().to_ascii_lowercase()).as_deref(),
@@ -2628,7 +2672,9 @@ fn render_axes_taylor(
         let degs: &[f64] = match q {
             1 => &[0.0, 15.0, 30.0, 45.0, 60.0, 75.0, 90.0],
             2 => &[0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 180.0],
-            3 => &[0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 180.0, 210.0, 240.0, 270.0],
+            3 => &[
+                0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 180.0, 210.0, 240.0, 270.0,
+            ],
             _ => &[
                 0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 180.0, 210.0, 240.0, 270.0, 300.0, 330.0,
             ],
@@ -2650,8 +2696,9 @@ fn render_axes_taylor(
         }
     }
 
-    let grid_visible =
-        theme.grid_linestyle != LineStyle::None && theme.grid_alpha > 0.0 && theme.grid_linewidth > 0.0;
+    let grid_visible = theme.grid_linestyle != LineStyle::None
+        && theme.grid_alpha > 0.0
+        && theme.grid_linewidth > 0.0;
     if (grid_visible && (show_rings || show_spokes)) || has_rmsd {
         let _ = writeln!(
             out,
@@ -2814,7 +2861,15 @@ fn render_axes_taylor(
         let ty1 = oy - radius * sin_t;
         let tx2 = ox + (radius + theme.tick_major_size) * cos_t;
         let ty2 = oy - (radius + theme.tick_major_size) * sin_t;
-        push_tick_line(out, tx1, ty1, tx2, ty2, theme.tick_color, theme.tick_major_width);
+        push_tick_line(
+            out,
+            tx1,
+            ty1,
+            tx2,
+            ty2,
+            theme.tick_color,
+            theme.tick_major_width,
+        );
 
         let lbl = format_taylor_theta_tick(theta, r, theta_unit);
         let (_, th) = estimate_text_size(&lbl, tick_fs, false);
@@ -2886,7 +2941,15 @@ fn render_axes_taylor(
             continue;
         }
         let (y1, y2) = tick_endpoints(oy, theme.tick_major_size, theme.tick_direction, true);
-        push_tick_line(out, px, y1, px, y2, theme.tick_color, theme.tick_major_width);
+        push_tick_line(
+            out,
+            px,
+            y1,
+            px,
+            y2,
+            theme.tick_color,
+            theme.tick_major_width,
+        );
         if !t.label.is_empty() {
             let (_, th) = estimate_text_size(&t.label, theme.tick_label_size, false);
             let tick_out = match theme.tick_direction {
@@ -2919,7 +2982,15 @@ fn render_axes_taylor(
                 continue;
             }
             let (x1, x2) = tick_endpoints(ox, theme.tick_major_size, theme.tick_direction, false);
-            push_tick_line(out, x1, py, x2, py, theme.tick_color, theme.tick_major_width);
+            push_tick_line(
+                out,
+                x1,
+                py,
+                x2,
+                py,
+                theme.tick_color,
+                theme.tick_major_width,
+            );
             if !t.label.is_empty() {
                 let tick_out = match theme.tick_direction {
                     TickDirection::Out | TickDirection::InOut => theme.tick_major_size,
@@ -2996,8 +3067,7 @@ fn render_wcs_overlays(
         .iter()
         .any(|s| matches!(s, SeriesSpec::Image { .. } | SeriesSpec::QuadMesh { .. }));
     let grid_ls = LineStyle::from_str_spec(&wcs.grid_linestyle).unwrap_or(LineStyle::Dashed);
-    let draw_primary =
-        wcs.show_grid && wcs.grid_alpha > 0.0 && grid_ls != LineStyle::None;
+    let draw_primary = wcs.show_grid && wcs.grid_alpha > 0.0 && grid_ls != LineStyle::None;
     let draw_overlays = wcs.overlays.iter().any(|o| {
         o.show_grid
             && o.grid_alpha > 0.0
@@ -3016,7 +3086,13 @@ fn render_wcs_overlays(
             .grid_color_hex
             .as_deref()
             .and_then(|h| Color::from_hex(h).ok())
-            .unwrap_or_else(|| if has_img { Color::WHITE } else { theme.grid_color });
+            .unwrap_or_else(|| {
+                if has_img {
+                    Color::WHITE
+                } else {
+                    theme.grid_color
+                }
+            });
         let grid_col = base_col.to_svg_rgb();
         let grid_alpha = (base_col.a * wcs.grid_alpha).clamp(0.0, 1.0);
         let grid_lw = if wcs.grid_linewidth.is_finite() && wcs.grid_linewidth > 0.0 {
@@ -3032,7 +3108,9 @@ fn render_wcs_overlays(
             ax.config.invert_y,
             5,
         );
-        emit_wcs_grid_polylines(out, &wcs_grid, mapper, &grid_col, grid_lw, grid_alpha, grid_ls);
+        emit_wcs_grid_polylines(
+            out, &wcs_grid, mapper, &grid_col, grid_lw, grid_alpha, grid_ls,
+        );
     }
 
     let default_overlay_col = Color::from_hex("#00D4FF").unwrap_or(Color::WHITE);
@@ -3073,8 +3151,7 @@ fn render_wcs_overlays(
     let x1 = al.x_bounds.0.max(al.x_bounds.1);
     let y0 = al.y_bounds.0.min(al.y_bounds.1);
     let y1 = al.y_bounds.0.max(al.y_bounds.1);
-    let pt_per_px = 0.5
-        * (pb.width / (x1 - x0).max(1e-9) + pb.height / (y1 - y0).max(1e-9));
+    let pt_per_px = 0.5 * (pb.width / (x1 - x0).max(1e-9) + pb.height / (y1 - y0).max(1e-9));
 
     if let Some(beam) = &wcs.beam
         && beam.major_deg.is_finite()
@@ -3084,8 +3161,16 @@ fn render_wcs_overlays(
     {
         let (is_right, is_top) = wcs_corner_flags(&beam.corner);
         let pad = beam.pad_frac.clamp(0.01, 0.25) * pb.width.min(pb.height);
-        let fx = if is_right ^ ax.config.invert_x { 0.9 } else { 0.1 };
-        let fy = if is_top ^ ax.config.invert_y { 0.9 } else { 0.1 };
+        let fx = if is_right ^ ax.config.invert_x {
+            0.9
+        } else {
+            0.1
+        };
+        let fy = if is_top ^ ax.config.invert_y {
+            0.9
+        } else {
+            0.1
+        };
         let px_eval = x0 + fx * (x1 - x0);
         let py_eval = y0 + fy * (y1 - y0);
         let (deg_per_px, (nx_px, ny_px)) = wcs.local_scale_and_north(px_eval, py_eval);
@@ -3116,8 +3201,16 @@ fn render_wcs_overlays(
         let frame_pad = if beam.frame { 3.5 } else { 0.0 };
         let box_w = 2.0 * (half_w + frame_pad);
         let box_h = 2.0 * (half_h + frame_pad);
-        let bx = if is_right { pb.right() - pad - box_w } else { pb.x + pad };
-        let by = if is_top { pb.y + pad } else { pb.bottom() - pad - box_h };
+        let bx = if is_right {
+            pb.right() - pad - box_w
+        } else {
+            pb.x + pad
+        };
+        let by = if is_top {
+            pb.y + pad
+        } else {
+            pb.bottom() - pad - box_h
+        };
         let cx = bx + 0.5 * box_w;
         let cy = by + 0.5 * box_h;
 
@@ -3156,8 +3249,16 @@ fn render_wcs_overlays(
     {
         let (is_right, is_top) = wcs_corner_flags(&sb.corner);
         let pad = sb.pad_frac.clamp(0.01, 0.25) * pb.width.min(pb.height);
-        let fx = if is_right ^ ax.config.invert_x { 0.9 } else { 0.1 };
-        let fy = if is_top ^ ax.config.invert_y { 0.9 } else { 0.1 };
+        let fx = if is_right ^ ax.config.invert_x {
+            0.9
+        } else {
+            0.1
+        };
+        let fy = if is_top ^ ax.config.invert_y {
+            0.9
+        } else {
+            0.1
+        };
         let px_eval = x0 + fx * (x1 - x0);
         let py_eval = y0 + fy * (y1 - y0);
         let (deg_per_px, _) = wcs.local_scale_and_north(px_eval, py_eval);
@@ -3182,8 +3283,16 @@ fn render_wcs_overlays(
         };
         let box_w = bar_len.max(tw) + 2.0 * inner_pad;
         let box_h = th + gap + lw + 2.0 * inner_pad;
-        let bx = if is_right { pb.right() - pad - box_w } else { pb.x + pad };
-        let by = if is_top { pb.y + pad } else { pb.bottom() - pad - box_h };
+        let bx = if is_right {
+            pb.right() - pad - box_w
+        } else {
+            pb.x + pad
+        };
+        let by = if is_top {
+            pb.y + pad
+        } else {
+            pb.bottom() - pad - box_h
+        };
         let col = sb
             .color_hex
             .as_deref()

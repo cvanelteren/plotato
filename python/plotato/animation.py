@@ -48,7 +48,9 @@ def _rgba_to_gif_frame(rgba: np.ndarray) -> Image.Image:
     elif arr.ndim == 3 and arr.shape[2] == 3:
         img = Image.fromarray(arr, mode="RGB")
     else:
-        raise ValueError(f"Expected (H, W, 4) RGBA or (H, W, 3) RGB frame, got shape {arr.shape}")
+        raise ValueError(
+            f"Expected (H, W, 4) RGBA or (H, W, 3) RGB frame, got shape {arr.shape}"
+        )
     return img.quantize(
         colors=256,
         method=Image.Quantize.FASTOCTREE,
@@ -59,7 +61,9 @@ def _rgba_to_gif_frame(rgba: np.ndarray) -> Image.Image:
 def _rgba_to_png_b64(rgba: np.ndarray) -> str:
     arr = np.asarray(rgba, dtype=np.uint8)
     if arr.ndim != 3 or arr.shape[2] not in (3, 4):
-        raise ValueError(f"Expected (H, W, 4) or (H, W, 3) frame, got shape {arr.shape}")
+        raise ValueError(
+            f"Expected (H, W, 4) or (H, W, 3) frame, got shape {arr.shape}"
+        )
     mode = "RGBA" if arr.shape[2] == 4 else "RGB"
     img = Image.fromarray(arr, mode=mode)
     buf = io.BytesIO()
@@ -77,7 +81,9 @@ def _coerce_rgba_frame(frame: Any, dpi: float, fast: bool) -> np.ndarray:
         arr = np.asarray(frame, dtype=np.uint8)
 
     if arr.ndim != 3 or arr.shape[2] not in (3, 4):
-        raise ValueError(f"Expected (H, W, 4) RGBA or (H, W, 3) RGB frame, got shape {arr.shape}")
+        raise ValueError(
+            f"Expected (H, W, 4) RGBA or (H, W, 3) RGB frame, got shape {arr.shape}"
+        )
     if arr.shape[2] == 3:
         alpha = np.full((*arr.shape[:2], 1), 255, dtype=np.uint8)
         arr = np.concatenate((arr, alpha), axis=2)
@@ -174,7 +180,11 @@ class _BaseAnimation:
     ) -> str:
         """Render a self-contained HTML5 frame player with Play/Pause and scrubber slider."""
         eff_fps = self._resolve_fps(fps)
-        eff_dpi = float(dpi) if dpi is not None else float(getattr(self, "_default_html_dpi", 120.0))
+        eff_dpi = (
+            float(dpi)
+            if dpi is not None
+            else float(getattr(self, "_default_html_dpi", 120.0))
+        )
         rgba_frames = self._render_rgba_frames(dpi=eff_dpi, fast=bool(fast))
         return self._html_from_rgba(rgba_frames, fps=eff_fps)
 
@@ -201,7 +211,12 @@ class _BaseAnimation:
         eff_fps = self._resolve_fps(fps)
         eff_dpi = float(dpi) if dpi is not None else float(self.dpi)
         writer_norm = writer.strip().lower() if isinstance(writer, str) else None
-        if writer_norm is not None and writer_norm not in ("ffmpeg", "pillow", "gif", "html"):
+        if writer_norm is not None and writer_norm not in (
+            "ffmpeg",
+            "pillow",
+            "gif",
+            "html",
+        ):
             raise ValueError(
                 f"Unsupported writer {writer!r}; expected None, 'ffmpeg', 'pillow', 'gif', or 'html'"
             )
@@ -339,7 +354,9 @@ class _BaseAnimation:
         if not rgba_frames:
             raise ValueError("Cannot generate HTML animation with 0 frames")
         h, w = rgba_frames[0].shape[:2]
-        data_urls = [f"data:image/png;base64,{_rgba_to_png_b64(f)}" for f in rgba_frames]
+        data_urls = [
+            f"data:image/png;base64,{_rgba_to_png_b64(f)}" for f in rgba_frames
+        ]
         uid = uuid.uuid4().hex[:10]
         interval_ms = max(1, round(1000.0 / float(fps)))
         frames_json = json.dumps(data_urls)
@@ -478,7 +495,9 @@ class FuncAnimation(_BaseAnimation):
         self.fig = fig
         self.func = func
         self.frames: list[Any] = (
-            list(range(int(frames))) if isinstance(frames, (int, np.integer)) else list(frames)
+            list(range(int(frames)))
+            if isinstance(frames, (int, np.integer))
+            else list(frames)
         )
         self.interval = float(interval)
         self.init_func = init_func

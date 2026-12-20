@@ -134,7 +134,11 @@ def _resolve_country_geometry(code: str) -> Any:
 def _active_country_resolver() -> Callable[[str], Any]:
     mp_mod = sys.modules.get("plotato")
     leg_obj = getattr(mp_mod, "legend", None) if mp_mod is not None else None
-    custom_fn = getattr(leg_obj, "_resolve_country_geometry", None) if leg_obj is not None else None
+    custom_fn = (
+        getattr(leg_obj, "_resolve_country_geometry", None)
+        if leg_obj is not None
+        else None
+    )
     if callable(custom_fn):
         return custom_fn
     return _resolve_country_geometry
@@ -194,7 +198,9 @@ def _entry_to_mpl_handle(entry: LegendEntry) -> Any:
         color=fc_rgba,
         marker=entry.marker,
         markersize=entry.markersize if entry.markersize is not None else 6.0,
-        linestyle=entry.linestyle if entry.linestyle is not None else ("None" if entry.kind == "marker" else "-"),
+        linestyle=entry.linestyle
+        if entry.linestyle is not None
+        else ("None" if entry.kind == "marker" else "-"),
         linewidth=entry.linewidth if entry.linewidth is not None else 1.5,
         alpha=entry.alpha,
         label=entry.label,
@@ -249,13 +255,17 @@ class LegendEntry:
 
         alpha_val = float(self.alpha)
         if not math.isfinite(alpha_val) or not (0.0 <= alpha_val <= 1.0):
-            raise ValueError(f"LegendEntry alpha must be in [0.0, 1.0], got {self.alpha!r}")
+            raise ValueError(
+                f"LegendEntry alpha must be in [0.0, 1.0], got {self.alpha!r}"
+            )
         self.alpha = alpha_val
 
         if not isinstance(self.color, str):
             self.color = rgba_to_hex(parse_color_rgba(self.color), include_alpha=True)
         if self.edgecolor is not None and not isinstance(self.edgecolor, str):
-            self.edgecolor = rgba_to_hex(parse_color_rgba(self.edgecolor), include_alpha=True)
+            self.edgecolor = rgba_to_hex(
+                parse_color_rgba(self.edgecolor), include_alpha=True
+            )
         if self.marker is not None:
             self.marker = _MARKER_ALIASES.get(self.marker, self.marker)
         if self.linewidth is not None:
@@ -332,7 +342,10 @@ class LegendEntry:
 
 def _is_single_color_sequence(obj: Any) -> bool:
     if isinstance(obj, (tuple, list)) and len(obj) in (3, 4):
-        return all(isinstance(v, (int, float, np.number)) and not isinstance(v, bool) for v in obj)
+        return all(
+            isinstance(v, (int, float, np.number)) and not isinstance(v, bool)
+            for v in obj
+        )
     return False
 
 
@@ -360,11 +373,23 @@ def _resolve_target_cycle(target: Any, axes_id: int | None = None) -> Cycle:
                     if int(ax.get("id", -1)) == axes_id:
                         ax_cycle = (ax.get("config") or {}).get("cycle")
                         if ax_cycle and ax_cycle.get("colors"):
-                            return Cycle([rgba_to_hex((c["r"], c["g"], c["b"], c.get("a", 1.0))) for c in ax_cycle["colors"]])
+                            return Cycle(
+                                [
+                                    rgba_to_hex(
+                                        (c["r"], c["g"], c["b"], c.get("a", 1.0))
+                                    )
+                                    for c in ax_cycle["colors"]
+                                ]
+                            )
                         break
             theme_cycle = ((spec.get("theme") or {}).get("cycle") or {}).get("colors")
             if theme_cycle:
-                return Cycle([rgba_to_hex((c["r"], c["g"], c["b"], c.get("a", 1.0))) for c in theme_cycle])
+                return Cycle(
+                    [
+                        rgba_to_hex((c["r"], c["g"], c["b"], c.get("a", 1.0)))
+                        for c in theme_cycle
+                    ]
+                )
         except Exception:
             pass
     return Cycle(rc["cycle"])
@@ -434,7 +459,9 @@ def _format_numeric_value(val: float, fmt: str | Callable[[float], str]) -> str:
     return format(clean_val, fmt)
 
 
-def _coerce_entry(item: LegendEntry | Mapping[str, Any] | tuple[str, Any], default_kind: str = "line") -> LegendEntry:
+def _coerce_entry(
+    item: LegendEntry | Mapping[str, Any] | tuple[str, Any], default_kind: str = "line"
+) -> LegendEntry:
     if isinstance(item, LegendEntry):
         return item
     if isinstance(item, Mapping):
@@ -449,7 +476,8 @@ def _coerce_entry(item: LegendEntry | Mapping[str, Any] | tuple[str, Any], defau
 
 
 def _normalize_entries(
-    entries: Sequence[LegendEntry | Mapping[str, Any] | tuple[str, Any]] | Mapping[str, Any],
+    entries: Sequence[LegendEntry | Mapping[str, Any] | tuple[str, Any]]
+    | Mapping[str, Any],
     default_kind: str = "line",
 ) -> list[LegendEntry]:
     if isinstance(entries, Mapping):
@@ -480,7 +508,9 @@ def _resolve_target(
     if hasattr(target, "_id"):
         if span_kwargs:
             unknown = ", ".join(sorted(span_kwargs))
-            raise TypeError(f"Axes target does not accept figure span arguments: {unknown}")
+            raise TypeError(
+                f"Axes target does not accept figure span arguments: {unknown}"
+            )
         return handle, "axes", int(target._id), None, None, None, None
 
     if hasattr(target, "_resolve_guide_target") and span_kwargs:
@@ -651,7 +681,9 @@ _LEGEND_STYLE_KEYS = frozenset(
 )
 
 
-def _split_entry_and_legend_kwargs(kwargs: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+def _split_entry_and_legend_kwargs(
+    kwargs: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
     span_kwargs: dict[str, Any] = {}
     entry_kwargs: dict[str, Any] = {}
     legend_kwargs: dict[str, Any] = {}
@@ -683,7 +715,9 @@ def _split_entry_and_legend_kwargs(kwargs: dict[str, Any]) -> tuple[dict[str, An
     return span_kwargs, entry_kwargs, legend_kwargs
 
 
-def _resolve_per_label_style(spec: Any, label: str, idx: int, default: Any = None) -> Any:
+def _resolve_per_label_style(
+    spec: Any, label: str, idx: int, default: Any = None
+) -> Any:
     if spec is None:
         return default
     if isinstance(spec, Mapping):
@@ -697,7 +731,8 @@ def _resolve_per_label_style(spec: Any, label: str, idx: int, default: Any = Non
 
 def entrylegend(
     target: Axes | Figure,
-    entries: Sequence[LegendEntry | Mapping[str, Any] | tuple[str, Any]] | Mapping[str, Any],
+    entries: Sequence[LegendEntry | Mapping[str, Any] | tuple[str, Any]]
+    | Mapping[str, Any],
     *,
     loc: str = "ur",
     title: str | None = None,
@@ -841,13 +876,17 @@ def catlegend(
                 for lbl, v in zip(label_list, labels.values())
             ]
         elif eff_colors is not None:
-            resolved_colors = _resolve_colors_for_count(eff_colors, len(label_list), target, axes_id=axes_id)
+            resolved_colors = _resolve_colors_for_count(
+                eff_colors, len(label_list), target, axes_id=axes_id
+            )
         else:
             resolved_colors = [_color_to_hex(v) for v in labels.values()]
     else:
         label_list = [str(lbl) for lbl in labels]
         if isinstance(eff_colors, Mapping):
-            fallback = _resolve_colors_for_count(None, len(label_list), target, axes_id=axes_id)
+            fallback = _resolve_colors_for_count(
+                None, len(label_list), target, axes_id=axes_id
+            )
             resolved_colors = [
                 _color_to_hex(eff_colors[lbl]) if lbl in eff_colors else fallback[i]
                 for i, lbl in enumerate(label_list)
@@ -867,16 +906,29 @@ def catlegend(
         per_kw.pop("mew", None)
         mfc_val = per_kw.pop("markerfacecolor", per_kw.pop("mfc", None))
         if mec_val is not None and "edgecolor" not in per_kw:
-            per_kw["edgecolor"] = _resolve_per_label_style(mec_val, lbl, i, default=None)
+            per_kw["edgecolor"] = _resolve_per_label_style(
+                mec_val, lbl, i, default=None
+            )
         if mfc_val is not None:
             resolved_mfc = _resolve_per_label_style(mfc_val, lbl, i, default=None)
             if resolved_mfc is not None:
                 col = _color_to_hex(resolved_mfc)
-        for style_k in ("markersize", "linewidth", "linestyle", "alpha", "edgecolor", "hatch"):
+        for style_k in (
+            "markersize",
+            "linewidth",
+            "linestyle",
+            "alpha",
+            "edgecolor",
+            "hatch",
+        ):
             if style_k in per_kw:
                 raw_v = per_kw[style_k]
-                if isinstance(raw_v, (list, tuple, Mapping)) and not isinstance(raw_v, (str, bytes)):
-                    per_kw[style_k] = _resolve_per_label_style(raw_v, lbl, i, default=None)
+                if isinstance(raw_v, (list, tuple, Mapping)) and not isinstance(
+                    raw_v, (str, bytes)
+                ):
+                    per_kw[style_k] = _resolve_per_label_style(
+                        raw_v, lbl, i, default=None
+                    )
         mk = _resolve_per_label_style(markers_spec, lbl, i, default=None)
         if mk is not None:
             per_kw["marker"] = mk
@@ -917,8 +969,16 @@ def _normalize_scalar(
         if kind == "twoslope":
             vc = float(norm.vcenter)
             if val <= vc:
-                return 0.5 if vc <= lo else min(0.5, max(0.0, 0.5 * (val - lo) / (vc - lo)))
-            return 0.5 if hi <= vc else min(1.0, max(0.5, 0.5 + 0.5 * (val - vc) / (hi - vc)))
+                return (
+                    0.5
+                    if vc <= lo
+                    else min(0.5, max(0.0, 0.5 * (val - lo) / (vc - lo)))
+                )
+            return (
+                0.5
+                if hi <= vc
+                else min(1.0, max(0.5, 0.5 + 0.5 * (val - vc) / (hi - vc)))
+            )
         if kind == "boundary":
             bounds = list(norm.boundaries)
             if len(bounds) < 2:
@@ -969,7 +1029,17 @@ def numlegend(
     merged_kw = dict(handle_kw) if handle_kw is not None else {}
     merged_kw.update(kwargs)
     span_kwargs, entry_kwargs, legend_kwargs = _split_entry_and_legend_kwargs(merged_kw)
-    for drop_k in ("markers", "fill", "joinstyle", "markeredgecolor", "mec", "markeredgewidth", "mew", "markerfacecolor", "mfc"):
+    for drop_k in (
+        "markers",
+        "fill",
+        "joinstyle",
+        "markeredgecolor",
+        "mec",
+        "markeredgewidth",
+        "mew",
+        "markerfacecolor",
+        "mfc",
+    ):
         entry_kwargs.pop(drop_k, None)
 
     last_mappable = getattr(target, "_last_mappable", None)
@@ -993,9 +1063,7 @@ def numlegend(
                     float(norm.vmin)
                     if norm is not None and getattr(norm, "vmin", None) is not None
                     else (
-                        float(last_mappable.vmin)
-                        if last_mappable is not None
-                        else 0.0
+                        float(last_mappable.vmin) if last_mappable is not None else 0.0
                     )
                 )
             )
@@ -1006,9 +1074,7 @@ def numlegend(
                     float(norm.vmax)
                     if norm is not None and getattr(norm, "vmax", None) is not None
                     else (
-                        float(last_mappable.vmax)
-                        if last_mappable is not None
-                        else 1.0
+                        float(last_mappable.vmax) if last_mappable is not None else 1.0
                     )
                 )
             )
@@ -1017,7 +1083,9 @@ def numlegend(
                 sampled = np.geomspace(lo_samp, hi_samp, count)
             else:
                 sampled = np.linspace(lo_samp, hi_samp, count)
-            vals = [0.0 if abs(float(v)) < 1e-12 else round(float(v), 12) for v in sampled]
+            vals = [
+                0.0 if abs(float(v)) < 1e-12 else round(float(v), 12) for v in sampled
+            ]
     else:
         arr = np.asarray(values, dtype=np.float64).ravel()
         vals = [float(v) for v in arr]
@@ -1106,7 +1174,16 @@ def sizelegend(
     entry_kwargs.pop("marker", None)
     entry_kwargs.pop("markers", None)
     entry_kwargs.pop("markersize", None)
-    for drop_k in ("fill", "joinstyle", "markeredgecolor", "mec", "markeredgewidth", "mew", "markerfacecolor", "mfc"):
+    for drop_k in (
+        "fill",
+        "joinstyle",
+        "markeredgecolor",
+        "mec",
+        "markeredgewidth",
+        "mew",
+        "markerfacecolor",
+        "mfc",
+    ):
         entry_kwargs.pop(drop_k, None)
 
     src = values if values is not None else sizes
@@ -1150,7 +1227,11 @@ def sizelegend(
         s_lo = float(smin) if smin is not None else 16.0
         s_hi = float(smax) if smax is not None else 144.0
         eff_sizes = [
-            max(0.0, s_lo + ((v - v_lo) / (v_hi - v_lo) if v_hi > v_lo else 0.5) * (s_hi - s_lo))
+            max(
+                0.0,
+                s_lo
+                + ((v - v_lo) / (v_hi - v_lo) if v_hi > v_lo else 0.5) * (s_hi - s_lo),
+            )
             for v in size_vals
         ]
     else:
@@ -1192,7 +1273,8 @@ def sizelegend(
 
 def geolegend(
     target: Axes | Figure,
-    entries_or_labels: Sequence[LegendEntry | Mapping[str, Any] | tuple[str, Any] | str] | Mapping[str, Any],
+    entries_or_labels: Sequence[LegendEntry | Mapping[str, Any] | tuple[str, Any] | str]
+    | Mapping[str, Any],
     colors: Sequence[Any] | str | Cycle | Colormap | None = None,
     *,
     labels: Sequence[str] | None = None,
@@ -1215,7 +1297,17 @@ def geolegend(
     merged_kw = dict(handle_kw) if handle_kw is not None else {}
     merged_kw.update(kwargs)
     span_kwargs, entry_kwargs, legend_kwargs = _split_entry_and_legend_kwargs(merged_kw)
-    for drop_k in ("markers", "fill", "joinstyle", "markeredgecolor", "mec", "markeredgewidth", "mew", "markerfacecolor", "mfc"):
+    for drop_k in (
+        "markers",
+        "fill",
+        "joinstyle",
+        "markeredgecolor",
+        "mec",
+        "markeredgewidth",
+        "mew",
+        "markerfacecolor",
+        "mfc",
+    ):
         entry_kwargs.pop(drop_k, None)
     _, _, axes_id, _, _, _, _ = _resolve_target(target, span_kwargs)
 
@@ -1234,7 +1326,9 @@ def geolegend(
         return hatch_seq[idx % len(hatch_seq)]
 
     def _resolve_geo_spec(spec_val: Any) -> None:
-        if isinstance(spec_val, str) and spec_val.strip().lower().startswith("country:"):
+        if isinstance(spec_val, str) and spec_val.strip().lower().startswith(
+            "country:"
+        ):
             code = spec_val.split(":", 1)[1].strip()
             _active_country_resolver()(code)
 
@@ -1259,15 +1353,27 @@ def geolegend(
                 entries.append(LegendEntry(**spec))
             elif _is_geometry_spec(val):
                 _resolve_geo_spec(val)
-                col = override_colors[i] if override_colors is not None else (eff_patch_fc or "none")
+                col = (
+                    override_colors[i]
+                    if override_colors is not None
+                    else (eff_patch_fc or "none")
+                )
                 spec = dict(entry_kwargs)
                 spec.setdefault("hatch", _resolve_hatch(i))
-                entries.append(LegendEntry(label=str(label), color=col, kind="patch", **spec))
+                entries.append(
+                    LegendEntry(label=str(label), color=col, kind="patch", **spec)
+                )
             else:
-                col = override_colors[i] if override_colors is not None else _color_to_hex(val)
+                col = (
+                    override_colors[i]
+                    if override_colors is not None
+                    else _color_to_hex(val)
+                )
                 spec = dict(entry_kwargs)
                 spec.setdefault("hatch", _resolve_hatch(i))
-                entries.append(LegendEntry(label=str(label), color=col, kind="patch", **spec))
+                entries.append(
+                    LegendEntry(label=str(label), color=col, kind="patch", **spec)
+                )
     else:
         raw_items = list(entries_or_labels)
         are_structured = any(
@@ -1275,32 +1381,50 @@ def geolegend(
         )
         if are_structured:
             override_colors = (
-                _resolve_colors_for_count(colors, len(raw_items), target, axes_id=axes_id)
+                _resolve_colors_for_count(
+                    colors, len(raw_items), target, axes_id=axes_id
+                )
                 if colors is not None
                 else None
             )
             entries = []
             for i, raw_item in enumerate(raw_items):
-                if isinstance(raw_item, tuple) and len(raw_item) in (2, 3) and _is_geometry_spec(raw_item[1]):
+                if (
+                    isinstance(raw_item, tuple)
+                    and len(raw_item) in (2, 3)
+                    and _is_geometry_spec(raw_item[1])
+                ):
                     lbl = str(raw_item[0])
                     _resolve_geo_spec(raw_item[1])
-                    col = override_colors[i] if override_colors is not None else (eff_patch_fc or "none")
+                    col = (
+                        override_colors[i]
+                        if override_colors is not None
+                        else (eff_patch_fc or "none")
+                    )
                     spec = dict(entry_kwargs)
                     spec.setdefault("hatch", _resolve_hatch(i))
-                    entries.append(LegendEntry(label=lbl, color=col, kind="patch", **spec))
+                    entries.append(
+                        LegendEntry(label=lbl, color=col, kind="patch", **spec)
+                    )
                     continue
                 e = _coerce_entry(raw_item, default_kind="patch")
                 entries.append(
                     LegendEntry(
                         label=e.label,
-                        color=override_colors[i] if override_colors is not None else e.color,
+                        color=override_colors[i]
+                        if override_colors is not None
+                        else e.color,
                         kind=e.kind,
                         linestyle=e.linestyle,
                         linewidth=e.linewidth,
                         marker=e.marker,
                         markersize=e.markersize,
-                        alpha=e.alpha if "alpha" not in entry_kwargs else entry_kwargs["alpha"],
-                        edgecolor=e.edgecolor if e.edgecolor is not None else entry_kwargs.get("edgecolor"),
+                        alpha=e.alpha
+                        if "alpha" not in entry_kwargs
+                        else entry_kwargs["alpha"],
+                        edgecolor=e.edgecolor
+                        if e.edgecolor is not None
+                        else entry_kwargs.get("edgecolor"),
                         hatch=e.hatch if e.hatch is not None else _resolve_hatch(i),
                     )
                 )
@@ -1409,7 +1533,8 @@ def _coerce_handle_color(val: Any) -> str | None:
         return None
     if isinstance(val, (tuple, list)):
         if len(val) in (3, 4) and all(
-            isinstance(v, (int, float, np.number)) and not isinstance(v, bool) for v in val
+            isinstance(v, (int, float, np.number)) and not isinstance(v, bool)
+            for v in val
         ):
             vals = tuple(float(x) for x in val)
             return rgba_to_hex(vals, include_alpha=(len(vals) == 4 and vals[3] < 0.999))
@@ -1424,7 +1549,9 @@ def _extract_mappable_color(
 ) -> str:
     """Extract a representative legend swatch hex color for a colormap or monochrome contour cmap."""
     if isinstance(cmap_name, str) and cmap_name:
-        if cmap_name.startswith("__mono_dash_") or cmap_name.startswith("__mono_solid_"):
+        if cmap_name.startswith("__mono_dash_") or cmap_name.startswith(
+            "__mono_solid_"
+        ):
             raw_hex = cmap_name.rsplit("_", 1)[-1]
             if len(raw_hex) in (6, 8):
                 return f"#{raw_hex}"
@@ -1433,7 +1560,11 @@ def _extract_mappable_color(
             if isinstance(lut, Sequence) and len(lut) > 0:
                 mid = lut[len(lut) // 2]
                 if isinstance(mid, Sequence) and len(mid) >= 3:
-                    r, g, b = float(mid[0]) / 255.0, float(mid[1]) / 255.0, float(mid[2]) / 255.0
+                    r, g, b = (
+                        float(mid[0]) / 255.0,
+                        float(mid[1]) / 255.0,
+                        float(mid[2]) / 255.0,
+                    )
                     a = float(mid[3]) / 255.0 if len(mid) >= 4 else 1.0
                     return rgba_to_hex((r, g, b, a), include_alpha=(a < 0.999))
         try:
@@ -1443,8 +1574,11 @@ def _extract_mappable_color(
     return "#1f77b4"
 
 
-def _find_axes_spec_by_id(spec_doc: Mapping[str, Any], axes_id: int) -> Mapping[str, Any] | None:
+def _find_axes_spec_by_id(
+    spec_doc: Mapping[str, Any], axes_id: int
+) -> Mapping[str, Any] | None:
     """Recursively locate an `AxesSpec` dict by `id` (including twins, panels, and insets)."""
+
     def _walk(ax_d: Any) -> Mapping[str, Any] | None:
         if not isinstance(ax_d, Mapping):
             return None
@@ -1569,7 +1703,9 @@ def _resolve_artist_handle_from_spec(
     series_entries = ax_cache.get(ax_key)
     if series_entries is None:
         ax_spec = _find_axes_spec_by_id(spec_doc, int(ax_id))
-        custom_cmaps = spec_doc.get("custom_colormaps") if isinstance(spec_doc, Mapping) else None
+        custom_cmaps = (
+            spec_doc.get("custom_colormaps") if isinstance(spec_doc, Mapping) else None
+        )
         series_entries = []
         if isinstance(ax_spec, Mapping):
             for ser in ax_spec.get("series", ()):
@@ -1593,8 +1729,10 @@ def _resolve_artist_handle_from_spec(
     if h_lbl is not None:
         # First pass: unused series with exact (label, kind) match
         for idx, ent in enumerate(series_entries):
-            if (ax_key, idx) not in used_series and ent.get("label") == h_lbl and (
-                h_kind is None or ent.get("kind") == h_kind
+            if (
+                (ax_key, idx) not in used_series
+                and ent.get("label") == h_lbl
+                and (h_kind is None or ent.get("kind") == h_kind)
             ):
                 chosen_idx = idx
                 break
@@ -1613,7 +1751,9 @@ def _resolve_artist_handle_from_spec(
     else:
         # Unlabeled handle: match next unused series of same kind (e.g. fill_between / line / bar)
         for idx, ent in enumerate(series_entries):
-            if (ax_key, idx) not in used_series and (h_kind is None or ent.get("kind") == h_kind):
+            if (ax_key, idx) not in used_series and (
+                h_kind is None or ent.get("kind") == h_kind
+            ):
                 chosen_idx = idx
                 break
         if chosen_idx is None:
@@ -1652,7 +1792,9 @@ def _extract_axes_last_series_entry(
     ax_spec = _find_axes_spec_by_id(spec_doc, int(ax_id))
     if isinstance(ax_spec, Mapping):
         series_list = ax_spec.get("series") or []
-        custom_cmaps = spec_doc.get("custom_colormaps") if isinstance(spec_doc, Mapping) else None
+        custom_cmaps = (
+            spec_doc.get("custom_colormaps") if isinstance(spec_doc, Mapping) else None
+        )
         for ser in reversed(series_list):
             ent = _series_variant_to_entry(ser, custom_cmaps=custom_cmaps)
             if ent is not None:
@@ -1676,7 +1818,9 @@ class _LegendEntriesList(list):
     ) -> None:
         super().__init__(items)
         self._auto_center = bool(auto_center)
-        self._multi_row_ncols = int(multi_row_ncols) if multi_row_ncols is not None else None
+        self._multi_row_ncols = (
+            int(multi_row_ncols) if multi_row_ncols is not None else None
+        )
 
 
 def _unwrap_single_handle(item: Any) -> Any:
@@ -1685,7 +1829,9 @@ def _unwrap_single_handle(item: Any) -> Any:
     return item
 
 
-def _flatten_legend_handles(handles: Sequence[Any]) -> tuple[list[Any], bool, int | None]:
+def _flatten_legend_handles(
+    handles: Sequence[Any],
+) -> tuple[list[Any], bool, int | None]:
     """Flatten nested lists / `_ArtistList`s into handles while preserving composite `tuple`s.
 
     Returns `(flat_handles, had_multi_row_sublists, max_row_len)`.
@@ -1716,7 +1862,9 @@ def _flatten_legend_handles(handles: Sequence[Any]) -> tuple[list[Any], bool, in
             return
         out.append(item)
 
-    if isinstance(handles, tuple) and any(isinstance(sub, np.ndarray) for sub in handles):
+    if isinstance(handles, tuple) and any(
+        isinstance(sub, np.ndarray) for sub in handles
+    ):
         _visit(handles)
     else:
         row_lens: list[int] = []
@@ -1800,12 +1948,27 @@ def _handle_to_entry_dict(
     col = _coerce_handle_color(getattr(h, "color", None))
     if col is None and "color" in spec_fallback:
         col = spec_fallback["color"]
-    if col is None and not is_mp_artist and hasattr(h, "get_color") and callable(h.get_color):
+    if (
+        col is None
+        and not is_mp_artist
+        and hasattr(h, "get_color")
+        and callable(h.get_color)
+    ):
         col = _coerce_handle_color(h.get_color())
-    if col is None and not is_mp_artist and hasattr(h, "get_facecolor") and callable(h.get_facecolor):
+    if (
+        col is None
+        and not is_mp_artist
+        and hasattr(h, "get_facecolor")
+        and callable(h.get_facecolor)
+    ):
         col = _coerce_handle_color(h.get_facecolor())
         d.setdefault("kind", "patch")
-    if col is None and is_mp_artist and hasattr(h, "get_color") and callable(h.get_color):
+    if (
+        col is None
+        and is_mp_artist
+        and hasattr(h, "get_color")
+        and callable(h.get_color)
+    ):
         col = _coerce_handle_color(h.get_color())
     if col is not None:
         d["color"] = col
@@ -1867,9 +2030,15 @@ def _handle_to_entry_dict(
         d["alpha"] = float(al)
 
     lbl = getattr(h, "label", None)
-    if (lbl is None or not str(lbl) or str(lbl).startswith("_")) and "label" in spec_fallback:
+    if (
+        lbl is None or not str(lbl) or str(lbl).startswith("_")
+    ) and "label" in spec_fallback:
         lbl = spec_fallback["label"]
-    if (lbl is None or not str(lbl) or str(lbl).startswith("_")) and hasattr(h, "get_label") and callable(h.get_label):
+    if (
+        (lbl is None or not str(lbl) or str(lbl).startswith("_"))
+        and hasattr(h, "get_label")
+        and callable(h.get_label)
+    ):
         lbl = h.get_label()
     if lbl is not None and str(lbl) and not str(lbl).startswith("_"):
         d["label"] = str(lbl)
@@ -1892,9 +2061,12 @@ def _build_legend_entries(
     multi_row_ncols: int | None = None
 
     if handles is not None and labels is not None:
-        raw_handles = list(handles) if not isinstance(handles, tuple) or not any(
-            isinstance(sub, np.ndarray) for sub in handles
-        ) else _flatten_legend_handles(handles)[0]
+        raw_handles = (
+            list(handles)
+            if not isinstance(handles, tuple)
+            or not any(isinstance(sub, np.ndarray) for sub in handles)
+            else _flatten_legend_handles(handles)[0]
+        )
         raw_labels = list(labels)
         if len(raw_handles) == len(raw_labels):
             paired_handles = [_unwrap_single_handle(h) for h in raw_handles]
@@ -1920,7 +2092,9 @@ def _build_legend_entries(
         for idx, h in enumerate(flat_handles):
             d = _handle_to_entry_dict(h, figure_spec_cache=cache)
             if not d.get("label"):
-                if isinstance(h, (str, int, float, np.number)) and not isinstance(h, bool):
+                if isinstance(h, (str, int, float, np.number)) and not isinstance(
+                    h, bool
+                ):
                     d["label"] = str(h)
                 else:
                     d["label"] = f"Series {idx + 1}"
@@ -1933,7 +2107,9 @@ def _build_legend_entries(
                 entries.append(dict(lbl.to_dict()))
             elif isinstance(lbl, Mapping):
                 entries.append(dict(lbl))
-            elif isinstance(lbl, (str, int, float, np.number)) and not isinstance(lbl, bool):
+            elif isinstance(lbl, (str, int, float, np.number)) and not isinstance(
+                lbl, bool
+            ):
                 entries.append({"label": str(lbl)})
             else:
                 # Defensive: if an artist handle or list was accidentally passed in `labels`,

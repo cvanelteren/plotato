@@ -104,7 +104,8 @@ pub fn compute_histogram(
         };
     }
 
-    let (mut min_v, mut max_v) = explicit_range.unwrap_or_else(|| (sorted[0], *sorted.last().unwrap()));
+    let (mut min_v, mut max_v) =
+        explicit_range.unwrap_or_else(|| (sorted[0], *sorted.last().unwrap()));
     if (max_v - min_v).abs() <= 1e-15 * min_v.abs().max(1.0) {
         min_v -= 0.5;
         max_v += 0.5;
@@ -539,7 +540,8 @@ fn stitch_segments<K: Copy + Eq + std::hash::Hash>(
         if !used[i] {
             let start_key = segments[i].0;
             let (mut poly, closed) = trace_from(i, start_key, &mut used, &adj);
-            if closed && let (Some(&first), Some(&last)) = (poly.first(), poly.last())
+            if closed
+                && let (Some(&first), Some(&last)) = (poly.first(), poly.last())
                 && !pts_close(first, last, 1e-24)
             {
                 poly.push(first);
@@ -813,8 +815,7 @@ pub fn compute_streamlines(
     };
 
     let sample_uv = |px: f64, py: f64| -> Option<(f64, f64)> {
-        if !px.is_finite() || !py.is_finite() || px < xmin || px > xmax || py < ymin || py > ymax
-        {
+        if !px.is_finite() || !py.is_finite() || px < xmin || px > xmax || py < ymin || py > ymax {
             return None;
         }
         let (c, tx) = find_cell(&xg, x_asc, px);
@@ -1476,11 +1477,7 @@ struct TriEdgeKey(u32, u32);
 impl TriEdgeKey {
     #[inline]
     fn new(a: u32, b: u32) -> Self {
-        if a <= b {
-            Self(a, b)
-        } else {
-            Self(b, a)
-        }
+        if a <= b { Self(a, b) } else { Self(b, a) }
     }
 }
 
@@ -1528,9 +1525,8 @@ pub fn compute_tricontours(
                 continue;
             }
 
-            let mask = ((v0 >= level) as u8)
-                | (((v1 >= level) as u8) << 1)
-                | (((v2 >= level) as u8) << 2);
+            let mask =
+                ((v0 >= level) as u8) | (((v1 >= level) as u8) << 1) | (((v2 >= level) as u8) << 2);
             if mask == 0 || mask == 7 {
                 continue;
             }
@@ -1814,7 +1810,9 @@ mod tests {
     fn contours_marching_squares_1d_and_2d_closed_loop() {
         // f(x, y) = x^2 + y^2 on [-2, 2]^2; level 1.0 should form a closed circle of radius 1!
         let n = 21;
-        let coords: Vec<f64> = (0..n).map(|i| -2.0 + 4.0 * i as f64 / (n - 1) as f64).collect();
+        let coords: Vec<f64> = (0..n)
+            .map(|i| -2.0 + 4.0 * i as f64 / (n - 1) as f64)
+            .collect();
         let mut z = Vec::with_capacity(n * n);
         let mut x2d = Vec::with_capacity(n * n);
         let mut y2d = Vec::with_capacity(n * n);
@@ -1892,11 +1890,17 @@ mod tests {
             // Pointy-top symmetry around (cx, cy): vertices 1 and 4 are top/bottom peaks.
             assert!((cell.vertices[1][0] - cell.cx).abs() < 1e-12);
             assert!((cell.vertices[4][0] - cell.cx).abs() < 1e-12);
-            assert!((cell.vertices[1][1] - cell.cy - (cell.cy - cell.vertices[4][1])).abs() < 1e-12);
+            assert!(
+                (cell.vertices[1][1] - cell.cy - (cell.cy - cell.vertices[4][1])).abs() < 1e-12
+            );
             // Opposite pairs sum to 2 * center.
             for k in 0..3 {
-                assert!((cell.vertices[k][0] + cell.vertices[k + 3][0] - 2.0 * cell.cx).abs() < 1e-11);
-                assert!((cell.vertices[k][1] + cell.vertices[k + 3][1] - 2.0 * cell.cy).abs() < 1e-11);
+                assert!(
+                    (cell.vertices[k][0] + cell.vertices[k + 3][0] - 2.0 * cell.cx).abs() < 1e-11
+                );
+                assert!(
+                    (cell.vertices[k][1] + cell.vertices[k + 3][1] - 2.0 * cell.cy).abs() < 1e-11
+                );
             }
         }
 
@@ -1925,7 +1929,11 @@ mod tests {
             assert!(sl.points.len() >= 2);
             let y0 = sl.points[0][1];
             for (pt, &spd) in sl.points.iter().zip(sl.speeds.iter()) {
-                assert!((pt[1] - y0).abs() < 1e-10, "y drifted from {y0} to {}", pt[1]);
+                assert!(
+                    (pt[1] - y0).abs() < 1e-10,
+                    "y drifted from {y0} to {}",
+                    pt[1]
+                );
                 assert!((spd - 2.0).abs() < 1e-10);
                 assert!(pt[0] >= 0.0 && pt[0] <= 10.0);
             }
@@ -1936,7 +1944,9 @@ mod tests {
 
         // 2. Circular vortex u = -y, v = x on [-2, 2]^2 (using 2D meshgrid coords)
         let n = 21;
-        let coords: Vec<f64> = (0..n).map(|i| -2.0 + 4.0 * i as f64 / (n - 1) as f64).collect();
+        let coords: Vec<f64> = (0..n)
+            .map(|i| -2.0 + 4.0 * i as f64 / (n - 1) as f64)
+            .collect();
         let mut x2 = Vec::with_capacity(n * n);
         let mut y2 = Vec::with_capacity(n * n);
         let mut u2 = Vec::with_capacity(n * n);
@@ -1979,7 +1989,13 @@ mod tests {
         let td = delaunay_triangulate(&xd, &yd);
         assert_eq!(td.len(), 2);
         for &[a, b, c] in &td {
-            assert!(orient2d([xd[a as usize], yd[a as usize]], [xd[b as usize], yd[b as usize]], [xd[c as usize], yd[c as usize]]) > 0.0);
+            assert!(
+                orient2d(
+                    [xd[a as usize], yd[a as usize]],
+                    [xd[b as usize], yd[b as usize]],
+                    [xd[c as usize], yd[c as usize]]
+                ) > 0.0
+            );
         }
 
         // 3. Regular 5x5 grid: 32 triangles, total area = 16.0, empty circumcircles
@@ -2008,7 +2024,9 @@ mod tests {
         // 4. Deterministic pseudo-random point cloud (60 points) verifying empty circumcircle property
         let mut state: u64 = 0x1234_5678_9abc_def0;
         let mut next_f64 = || {
-            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             ((state >> 11) as f64) / ((1u64 << 53) as f64)
         };
         let mut xr = Vec::with_capacity(60);
@@ -2050,7 +2068,12 @@ mod tests {
         let lines = compute_tricontours(&x, &y, &z, &tris, &[0.5, 1.0, 1.5]);
         assert_eq!(lines.len(), 3);
         for cl in &lines {
-            assert_eq!(cl.polylines.len(), 1, "level {} should stitch into 1 polyline", cl.level);
+            assert_eq!(
+                cl.polylines.len(),
+                1,
+                "level {} should stitch into 1 polyline",
+                cl.level
+            );
             for &[px, py] in &cl.polylines[0] {
                 assert!((px + py - cl.level).abs() < 1e-12);
             }

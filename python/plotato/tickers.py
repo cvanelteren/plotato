@@ -24,7 +24,9 @@ def _normalize_bounds(vmin: float, vmax: float) -> tuple[float, float]:
     lo = float(vmin)
     hi = float(vmax)
     if not (math.isfinite(lo) and math.isfinite(hi)):
-        raise ValueError(f"Locator bounds must be finite, got vmin={vmin!r}, vmax={vmax!r}")
+        raise ValueError(
+            f"Locator bounds must be finite, got vmin={vmin!r}, vmax={vmax!r}"
+        )
     if lo > hi:
         lo, hi = hi, lo
     return lo, hi
@@ -111,7 +113,9 @@ class MultipleLocator(BaseLocator):
     def __init__(self, base: float = 1.0, offset: float = 0.0) -> None:
         b = float(base)
         if not math.isfinite(b) or b <= 0.0:
-            raise ValueError(f"MultipleLocator base must be finite and > 0, got {base!r}")
+            raise ValueError(
+                f"MultipleLocator base must be finite and > 0, got {base!r}"
+            )
         self.base = b
         self.offset = float(offset)
 
@@ -144,7 +148,9 @@ class DiscreteLocator(BaseLocator):
         self.values = [float(v) for v in values]
         self.nbins = int(nbins) if nbins is not None else None
         self.minor = bool(minor)
-        self.steps = tuple(sorted({1, 10, *(int(s) for s in steps if 1 <= int(s) <= 10)}))
+        self.steps = tuple(
+            sorted({1, 10, *(int(s) for s in steps if 1 <= int(s) <= 10)})
+        )
         self.min_n_ticks = max(1, int(min_n_ticks))
 
     def tick_values(self, vmin: float, vmax: float) -> list[float]:
@@ -156,7 +162,7 @@ class DiscreteLocator(BaseLocator):
         nbins = max(1, self.min_n_ticks - 1, self.nbins)
         raw_step = max(1, int(math.ceil(len(locs) / nbins)))
         dec = max(0, int(math.floor(math.log10(raw_step)))) if raw_step >= 10 else 0
-        fact = 10 ** dec
+        fact = 10**dec
         scaled = raw_step / fact
         chosen = self.steps[-1]
         for s in self.steps:
@@ -172,7 +178,11 @@ class DiscreteLocator(BaseLocator):
         if step < len(locs):
             diff = abs(locs[step] - locs[0])
             if diff > 0:
-                matches = [i for i, v in enumerate(locs) if abs(v / diff - round(v / diff)) < 1e-6]
+                matches = [
+                    i
+                    for i, v in enumerate(locs)
+                    if abs(v / diff - round(v / diff)) < 1e-6
+                ]
                 offset = matches[0] if matches else int(np.argmin(np.abs(locs)))
             else:
                 offset = int(np.argmin(np.abs(locs)))
@@ -234,7 +244,7 @@ class LogLocator(BaseLocator):
         ticks: list[float] = []
         tol = 1e-9
         for exp in range(e0, e1 + 1):
-            pow_val = self.base ** exp
+            pow_val = self.base**exp
             for sub in self.subs:
                 val = sub * pow_val
                 if lo * (1.0 - tol) <= val <= hi * (1.0 + tol):
@@ -282,13 +292,50 @@ class IndexLocator(BaseLocator):
 
 
 _DEGREE_STEPS = (
-    0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5,
-    1.0, 2.0, 3.0, 5.0, 10.0, 15.0, 20.0, 30.0, 45.0, 60.0, 90.0,
+    0.01,
+    0.02,
+    0.05,
+    0.1,
+    0.2,
+    0.25,
+    0.5,
+    1.0,
+    2.0,
+    3.0,
+    5.0,
+    10.0,
+    15.0,
+    20.0,
+    30.0,
+    45.0,
+    60.0,
+    90.0,
 )
 _DMS_STEPS = (
-    1.0 / 3600.0, 2.0 / 3600.0, 5.0 / 3600.0, 10.0 / 3600.0, 15.0 / 3600.0, 30.0 / 3600.0,
-    1.0 / 60.0, 2.0 / 60.0, 5.0 / 60.0, 10.0 / 60.0, 15.0 / 60.0, 20.0 / 60.0, 30.0 / 60.0,
-    1.0, 2.0, 3.0, 5.0, 10.0, 15.0, 20.0, 30.0, 45.0, 60.0, 90.0,
+    1.0 / 3600.0,
+    2.0 / 3600.0,
+    5.0 / 3600.0,
+    10.0 / 3600.0,
+    15.0 / 3600.0,
+    30.0 / 3600.0,
+    1.0 / 60.0,
+    2.0 / 60.0,
+    5.0 / 60.0,
+    10.0 / 60.0,
+    15.0 / 60.0,
+    20.0 / 60.0,
+    30.0 / 60.0,
+    1.0,
+    2.0,
+    3.0,
+    5.0,
+    10.0,
+    15.0,
+    20.0,
+    30.0,
+    45.0,
+    60.0,
+    90.0,
 )
 
 
@@ -298,7 +345,9 @@ class DegreeLocator(BaseLocator):
     _min_bound: float | None = None
     _max_bound: float | None = None
 
-    def __init__(self, step: float | None = None, nbins: int = 7, dms: bool = False) -> None:
+    def __init__(
+        self, step: float | None = None, nbins: int = 7, dms: bool = False
+    ) -> None:
         if step is not None:
             st = float(step)
             if not math.isfinite(st) or st <= 0.0:
@@ -400,8 +449,10 @@ def Locator(spec: Any, *args: Any, **kwargs: Any) -> BaseLocator:
         return AutoLocator(*args, **kwargs)
     if spec is False:
         return NullLocator()
-    if isinstance(spec, (tuple, list)) and len(spec) >= 1 and (
-        isinstance(spec[0], (str, BaseLocator, bool)) or spec[0] is None
+    if (
+        isinstance(spec, (tuple, list))
+        and len(spec) >= 1
+        and (isinstance(spec[0], (str, BaseLocator, bool)) or spec[0] is None)
     ):
         return Locator(spec[0], *spec[1:], *args, **kwargs)
     if isinstance(spec, (int, float, np.number)) and not isinstance(spec, bool):
@@ -606,7 +657,7 @@ class SciFormatter(BaseFormatter):
         sign = "-" if v < 0.0 else ""
         av = abs(v)
         exp = int(math.floor(math.log10(av)))
-        mant = av / (10.0 ** exp)
+        mant = av / (10.0**exp)
         if round(mant, self.precision) >= 10.0:
             mant /= 10.0
             exp += 1
@@ -910,6 +961,7 @@ def _import_cftime() -> Any:
     """Lazily import `cftime` if installed, returning None otherwise."""
     try:
         import cftime  # type: ignore[import-not-found]
+
         return cftime
     except Exception:
         return None
@@ -945,7 +997,11 @@ class CFDatetimeFormatter(BaseFormatter):
         calendar: str = "standard",
         **kwargs: Any,
     ) -> None:
-        if isinstance(fmt, str) and " since " in fmt.lower() and units == "days since 1970-01-01":
+        if (
+            isinstance(fmt, str)
+            and " since " in fmt.lower()
+            and units == "days since 1970-01-01"
+        ):
             units = fmt
             fmt = "%Y-%m-%d"
         self.fmt = str(fmt)
@@ -975,7 +1031,12 @@ class CFDatetimeFormatter(BaseFormatter):
             dt = val.astype("datetime64[us]").astype(object)
             if dt is None:
                 return ""
-        elif hasattr(val, "strftime") and hasattr(val, "year") and hasattr(val, "month") and hasattr(val, "day"):
+        elif (
+            hasattr(val, "strftime")
+            and hasattr(val, "year")
+            and hasattr(val, "month")
+            and hasattr(val, "day")
+        ):
             dt = val
         else:
             v = float(val)
@@ -1143,7 +1204,9 @@ def compute_datetime_axis_ticks(
     if np.issubdtype(raw_arr.dtype, np.datetime64):
         try:
             obj_arr = raw_arr.astype("datetime64[us]").astype(object)
-            raw_dts = [item if isinstance(item, _dt.datetime) else None for item in obj_arr]
+            raw_dts = [
+                item if isinstance(item, _dt.datetime) else None for item in obj_arr
+            ]
         except Exception:
             return [], [], 0.0
     elif raw_arr.dtype == object:
@@ -1179,10 +1242,18 @@ def compute_datetime_axis_ticks(
                         raw_dts.append(None)
                     else:
                         dt_obj = item.astype("datetime64[us]").astype(object)
-                        raw_dts.append(dt_obj if isinstance(dt_obj, _dt.datetime) else None)
+                        raw_dts.append(
+                            dt_obj if isinstance(dt_obj, _dt.datetime) else None
+                        )
                 elif isinstance(item, _dt.datetime):
-                    py_dt = item.to_pydatetime() if hasattr(item, "to_pydatetime") else item
-                    raw_dts.append(py_dt.replace(tzinfo=None) if py_dt.tzinfo is not None else py_dt)
+                    py_dt = (
+                        item.to_pydatetime() if hasattr(item, "to_pydatetime") else item
+                    )
+                    raw_dts.append(
+                        py_dt.replace(tzinfo=None)
+                        if py_dt.tzinfo is not None
+                        else py_dt
+                    )
                 elif isinstance(item, _dt.date):
                     raw_dts.append(_dt.datetime(item.year, item.month, item.day))
                 else:
@@ -1258,7 +1329,9 @@ def compute_datetime_axis_ticks(
         )
 
     def _dt_to_num(dt_obj: Any) -> float:
-        return _clean_float(num_at_start + _dt_diff_days(dt_obj, t_start) * units_per_day)
+        return _clean_float(
+            num_at_start + _dt_diff_days(dt_obj, t_start) * units_per_day
+        )
 
     tick_dts: list[Any] = []
     auto_fmt: str
@@ -1540,7 +1613,9 @@ _FORMATTER_KEYS = frozenset(
 )
 
 
-def _construct_formatter(cls: type[BaseFormatter], *f_args: Any, **f_kwargs: Any) -> BaseFormatter:
+def _construct_formatter(
+    cls: type[BaseFormatter], *f_args: Any, **f_kwargs: Any
+) -> BaseFormatter:
     try:
         return cls(*f_args, **f_kwargs)
     except TypeError:
@@ -1559,12 +1634,16 @@ def Formatter(spec: Any, *args: Any, **kwargs: Any) -> BaseFormatter:
         return _construct_formatter(AutoFormatter, *args, **kwargs)
     if spec is False:
         return NullFormatter()
-    if isinstance(spec, (tuple, list)) and len(spec) >= 1 and (
-        (isinstance(spec[0], str) and spec[0].strip().lower() in _FORMATTER_KEYS)
-        or not all(isinstance(item, str) for item in spec)
-        or isinstance(spec[0], (BaseFormatter, bool))
-        or callable(spec[0])
-        or spec[0] is None
+    if (
+        isinstance(spec, (tuple, list))
+        and len(spec) >= 1
+        and (
+            (isinstance(spec[0], str) and spec[0].strip().lower() in _FORMATTER_KEYS)
+            or not all(isinstance(item, str) for item in spec)
+            or isinstance(spec[0], (BaseFormatter, bool))
+            or callable(spec[0])
+            or spec[0] is None
+        )
     ):
         return Formatter(spec[0], *spec[1:], *args, **kwargs)
     if isinstance(spec, (Sequence, np.ndarray)) and not isinstance(spec, (str, bytes)):

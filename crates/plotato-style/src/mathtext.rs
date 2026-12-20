@@ -839,10 +839,7 @@ mod tests {
 
     #[test]
     fn operators_relations_and_special_symbols() {
-        assert_eq!(
-            format_mathtext(r"$\pm \mp \times \cdot \div$"),
-            "± ∓ × · ÷"
-        );
+        assert_eq!(format_mathtext(r"$\pm \mp \times \cdot \div$"), "± ∓ × · ÷");
         assert_eq!(
             format_mathtext(r"$\le \leq \ge \geq \neq \ne \approx \equiv \sim \propto$"),
             "≤ ≤ ≥ ≥ ≠ ≠ ≈ ≡ ∼ ∝"
@@ -893,14 +890,8 @@ mod tests {
             format_mathtext(r"$10^{-3}\text{ m}\cdot\mathrm{s}^{-1}$"),
             "10⁻³ m·s⁻¹"
         );
-        assert_eq!(
-            format_mathtext(r"$\mathbf{F} = m\mathbf{a}$"),
-            "F = ma"
-        );
-        assert_eq!(
-            format_mathtext(r"$  {x}^{2}   +   {y}^{2}  $"),
-            "x² + y²"
-        );
+        assert_eq!(format_mathtext(r"$\mathbf{F} = m\mathbf{a}$"), "F = ma");
+        assert_eq!(format_mathtext(r"$  {x}^{2}   +   {y}^{2}  $"), "x² + y²");
         assert_eq!(format_mathtext(r"$\mathrm{H_2O}$"), "H₂O");
     }
 
@@ -914,9 +905,6 @@ mod tests {
             format_mathtext(r"Concentration ($\Delta[\text{CO}_2]$, $\mu$mol/mol)"),
             "Concentration (Δ[CO₂], μmol/mol)"
         );
-        assert_eq!(
-            format_mathtext(r"$$E = mc^2$$"),
-            "E = mc²"
-        );
+        assert_eq!(format_mathtext(r"$$E = mc^2$$"), "E = mc²");
     }
 }

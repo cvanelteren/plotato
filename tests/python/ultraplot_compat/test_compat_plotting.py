@@ -194,10 +194,16 @@ def test_plot_and_bar_negpos() -> None:
     assert len(bars_h) >= 1
 
     spec, _, _ = _assert_render_ink(fig)
-    line_cols = {_rgba_key(s["Line"]["color"]) for s in _series_of(spec, 0) if "Line" in s}
+    line_cols = {
+        _rgba_key(s["Line"]["color"]) for s in _series_of(spec, 0) if "Line" in s
+    }
     assert len(line_cols) == 2
-    bar_v_cols = {_rgba_key(s["Bar"]["color"]) for s in _series_of(spec, 1) if "Bar" in s}
-    bar_h_cols = {_rgba_key(s["Bar"]["color"]) for s in _series_of(spec, 2) if "Bar" in s}
+    bar_v_cols = {
+        _rgba_key(s["Bar"]["color"]) for s in _series_of(spec, 1) if "Bar" in s
+    }
+    bar_h_cols = {
+        _rgba_key(s["Bar"]["color"]) for s in _series_of(spec, 2) if "Bar" in s
+    }
     assert len(bar_v_cols) == 2
     assert len(bar_h_cols) == 2
     uplt.close(fig)
@@ -259,7 +265,9 @@ def test_bar_stacked_and_bar_labels() -> None:
     fig, axs = uplt.subplots(ncols=3, share=False)
     c_v = axs[0].bar(positions, values, stacked=True)
     c_h = axs[1].barh(positions, values, stacked=True)
-    df = pd.DataFrame({"Pct": [25.3, 42.1, 18.7, 65.2]}, index=["Apple", "Banana", "Orange", "Grape"])
+    df = pd.DataFrame(
+        {"Pct": [25.3, 42.1, 18.7, 65.2]}, index=["Apple", "Banana", "Orange", "Grape"]
+    )
     axs[2].barh(y="Pct", data=df, bar_labels=True)
 
     assert len(c_v) == 3 and len(c_h) == 3
@@ -295,12 +303,22 @@ def test_hist_and_histh_2d_dodged_overlaid_unfilled_labels() -> None:
 
 def test_boxplot_and_violinplot_colors_means_medians_inhomogeneous() -> None:
     rng = np.random.default_rng(22)
-    inhom = [rng.normal(0.0, 1.0, 35), rng.normal(1.5, 0.7, 90), rng.normal(-0.8, 1.2, 55)]
+    inhom = [
+        rng.normal(0.0, 1.0, 35),
+        rng.normal(1.5, 0.7, 90),
+        rng.normal(-0.8, 1.2, 55),
+    ]
 
     fig, axs = uplt.subplots(ncols=4, share=False)
-    b_res = axs[0].boxplot(inhom, labels=["G1", "G2", "G3"], cycle="pastel2", means=True)
-    v_res = axs[1].violinplot(inhom, labels=["G1", "G2", "G3"], fillcolor="gray6", means=True, medians=True)
-    axs[2].boxh(inhom, labels=["G1", "G2", "G3"], cycle=["#e76f51", "#2a9d8f", "#264653"])
+    b_res = axs[0].boxplot(
+        inhom, labels=["G1", "G2", "G3"], cycle="pastel2", means=True
+    )
+    v_res = axs[1].violinplot(
+        inhom, labels=["G1", "G2", "G3"], fillcolor="gray6", means=True, medians=True
+    )
+    axs[2].boxh(
+        inhom, labels=["G1", "G2", "G3"], cycle=["#e76f51", "#2a9d8f", "#264653"]
+    )
     axs[3].violinh(inhom, labels=["G1", "G2", "G3"], cycle="pastel1")
 
     assert len(b_res) == 3
@@ -321,7 +339,9 @@ def test_scatter_fc_ec_sizes_area_size_and_rgba_cmap() -> None:
     x = np.arange(8, dtype=np.float64)
     y = rng.normal(size=8)
     c_vals = np.linspace(0.0, 10.0, 8)
-    rgba = np.column_stack([np.linspace(0.1, 0.9, 8), np.full(8, 0.3), np.full(8, 0.7), np.full(8, 0.9)])
+    rgba = np.column_stack(
+        [np.linspace(0.1, 0.9, 8), np.full(8, 0.3), np.full(8, 0.7), np.full(8, 0.9)]
+    )
 
     fig, axs = uplt.subplots(ncols=4, share=False)
     h0 = axs[0].scatter(x, y, s=60, fc="none", ec="red")
@@ -360,10 +380,20 @@ def test_errorbar_2d_asymmetric_yerr() -> None:
 
 def test_fill_between_and_area_stacked_facecolor_legend() -> None:
     x = np.linspace(0.0, 4.0, 25)
-    y_mat = np.column_stack([1.0 + 0.3 * np.sin(x), 0.8 + 0.2 * np.cos(x), 0.5 + 0.1 * x])
+    y_mat = np.column_stack(
+        [1.0 + 0.3 * np.sin(x), 0.8 + 0.2 * np.cos(x), 0.5 + 0.1 * x]
+    )
 
     fig, axs = uplt.subplots(ncols=3, share=False)
-    axs[0].fill_between(x, np.sin(x) - 0.3, np.sin(x) + 0.3, facecolor="teal", alpha=0.4, label="CI", legend="ur")
+    axs[0].fill_between(
+        x,
+        np.sin(x) - 0.3,
+        np.sin(x) + 0.3,
+        facecolor="teal",
+        alpha=0.4,
+        label="CI",
+        legend="ur",
+    )
     axs[1].area(x, y_mat, stack=True, labels=["S1", "S2", "S3"], legend="ul")
     axs[2].areax(x, y_mat, stack=True, labels=["H1", "H2", "H3"])
 
@@ -483,7 +513,9 @@ def test_pcolormesh_pcolor_imshow_discrete_and_levels() -> None:
     m_pc = axs[0].pcolor(data, cmap="Viridis", colorbar="b")
     m_pm_cont = axs[1].pcolormesh(data, discrete=False, cmap="Viridis", colorbar="b")
     m_im = axs[2].imshow(data, cmap="oslo", colorbar="b")
-    m_lvl = axs[3].pcolormesh(data, levels=[5.0, 10.0, 15.0, 20.0], cmap="Plasma", colorbar="b")
+    m_lvl = axs[3].pcolormesh(
+        data, levels=[5.0, 10.0, 15.0, 20.0], cmap="Plasma", colorbar="b"
+    )
 
     assert m_pc.levels is not None and isinstance(m_pc.norm, uplt.DiscreteNorm)
     assert m_im.levels is None and not isinstance(m_im.norm, uplt.DiscreteNorm)
@@ -549,7 +581,9 @@ def test_2d_extend_both_min_max_neither(extend: str) -> None:
 def test_2d_colorbar_auto_extend_forwarding() -> None:
     data = np.linspace(0.0, 1.0, 25).reshape(5, 5)
     fig, ax = uplt.subplots()
-    ax.contourf(data, levels=[0.2, 0.5, 0.8], extend="both", cmap="Viridis", colorbar="r")
+    ax.contourf(
+        data, levels=[0.2, 0.5, 0.8], extend="both", cmap="Viridis", colorbar="r"
+    )
     spec = json.loads(fig.to_json())
     cb = [g["Colorbar"] for g in spec["guides"] if "Colorbar" in g][0]
     assert cb["extend"].lower() == "both"
@@ -625,7 +659,9 @@ def test_2d_levels_warning_on_conflicting_flags() -> None:
     with pytest.warns(UserWarning):
         axs[1].contourf(data, levels=np.linspace(0, 5, 6), locator=5)
     with pytest.warns(UserWarning):
-        axs[2].hexbin(x_pts, y_pts, levels=np.arange(1, 10), gridsize=8, locator=2, cmap="Blues")
+        axs[2].hexbin(
+            x_pts, y_pts, levels=np.arange(1, 10), gridsize=8, locator=2, cmap="Blues"
+        )
 
     _assert_render_ink(fig)
     uplt.close(fig)
@@ -683,7 +719,17 @@ def test_curved_quiver_rk4_lines_and_nan_handling() -> None:
     V_nan[mask] = np.nan
 
     fig, axs = uplt.subplots(ncols=2, share=False)
-    m0 = axs[0].curved_quiver(X, Y, U, V, color=speed, cmap="Viridis", arrow_at_end=True, grains=8, colorbar="r")
+    m0 = axs[0].curved_quiver(
+        X,
+        Y,
+        U,
+        V,
+        color=speed,
+        cmap="Viridis",
+        arrow_at_end=True,
+        grains=8,
+        colorbar="r",
+    )
     m1 = axs[1].curved_quiver(X, Y, U_nan, V_nan, color=speed, cmap="Plasma", grains=8)
 
     assert hasattr(m0, "lines") and len(m0.lines.get_segments()) > 0
@@ -736,7 +782,9 @@ def test_beeswarm_vertical_categorical() -> None:
     groups = [rng.normal(loc=i * 1.2, scale=0.5, size=25) for i in range(3)]
 
     fig, ax = uplt.subplots()
-    ret = ax.beeswarm(groups, labels=["Ctrl", "Low", "High"], orientation="vertical", ss=26, alpha=0.8)
+    ret = ax.beeswarm(
+        groups, labels=["Ctrl", "Low", "High"], orientation="vertical", ss=26, alpha=0.8
+    )
     assert ret is ax
 
     spec, svg, _ = _assert_render_ink(fig)
@@ -804,7 +852,9 @@ def test_ridgeline_and_ridgelineh_cmap_and_facecolor() -> None:
 
     fig, axs = uplt.subplots(ncols=3, share=False)
     a0 = axs[0].ridgeline(data, labels=labels, overlap=0.6, cmap="Viridis", alpha=0.8)
-    a1 = axs[1].ridgelineh(data, labels=labels, overlap=0.5, facecolor="skyblue", alpha=0.7)
+    a1 = axs[1].ridgelineh(
+        data, labels=labels, overlap=0.5, facecolor="skyblue", alpha=0.7
+    )
     a2 = axs[2].ridgeline(
         data,
         labels=labels,
@@ -827,7 +877,9 @@ def test_ridgeline_hist_true_and_continuous_positions() -> None:
     fig, axs = uplt.subplots(ncols=3, share=False)
     a0 = axs[0].ridgeline(data, hist=True, bins=16, cmap="Plasma")
     a1 = axs[1].ridgeline(data, hist=True, histtype="bar", bins=12)
-    a2 = axs[2].ridgeline(data, labels=["0m", "10m", "25m", "50m"], positions=depths, cmap="CoolWarm")
+    a2 = axs[2].ridgeline(
+        data, labels=["0m", "10m", "25m", "50m"], positions=depths, cmap="CoolWarm"
+    )
 
     assert len(a0) == 4 and len(a1) == 4 and len(a2) == 4
     _assert_render_ink(fig)
@@ -849,7 +901,11 @@ def test_ridgeline_error_validation() -> None:
 
 def test_raincloud_vertical_horizontal_and_components() -> None:
     rng = np.random.default_rng(181)
-    data = [rng.normal(0.0, 1.0, 40), rng.normal(2.0, 0.8, 50), rng.normal(-0.5, 1.1, 45)]
+    data = [
+        rng.normal(0.0, 1.0, 40),
+        rng.normal(2.0, 0.8, 50),
+        rng.normal(-0.5, 1.1, 45),
+    ]
 
     fig, axs = uplt.subplots(ncols=3, share=False)
     axs[0].raincloud(data, labels=["A", "B", "C"], orientation="v", seed=42)
@@ -888,7 +944,11 @@ def test_sankey_classic_flows() -> None:
 
 def test_sankey_layered_nodes_flows_styles_and_errors() -> None:
     nodes = ["Budget", "Ops", "R&D", "Marketing"]
-    flows = [("Budget", "Ops", 5.0), ("Budget", "R&D", 3.0), ("Budget", "Marketing", 2.0)]
+    flows = [
+        ("Budget", "Ops", 5.0),
+        ("Budget", "R&D", 3.0),
+        ("Budget", "Marketing", 2.0),
+    ]
 
     fig, axs = uplt.subplots(ncols=2, share=False)
     d0 = axs[0].sankey(
@@ -921,10 +981,16 @@ def test_sankey_layered_nodes_flows_styles_and_errors() -> None:
 
 def test_treemap_flat_and_hierarchical() -> None:
     values = [3.0, 12.0, 1.0, 7.0, 2.0]
-    nested = {"A": {"a": 4.0, "nested": {"b": 2.0, "c": 1.0}}, "B": {"d": 2.0}, "E": 1.0}
+    nested = {
+        "A": {"a": 4.0, "nested": {"b": 2.0, "c": 1.0}},
+        "B": {"d": 2.0},
+        "E": 1.0,
+    }
 
     fig, axs = uplt.subplots(ncols=2, share=False)
-    axs[0].treemap(values, labels=list("ABCDE"), pad=0.0, show_values=True, fmt="{:.0f}")
+    axs[0].treemap(
+        values, labels=list("ABCDE"), pad=0.0, show_values=True, fmt="{:.0f}"
+    )
     axs[1].treemap(nested, cmap="Viridis", pad=0.01, group_pad=0.02)
 
     with pytest.raises(ValueError):
@@ -936,7 +1002,9 @@ def test_treemap_flat_and_hierarchical() -> None:
     patches0 = spec["axes"][0]["patches"]
     assert len(patches0) == len(values)
     # Verify total area conservation for pad=0 on [0,1]^2
-    total_area = sum(p["Rect"]["width"] * p["Rect"]["height"] for p in patches0 if "Rect" in p)
+    total_area = sum(
+        p["Rect"]["width"] * p["Rect"]["height"] for p in patches0 if "Rect" in p
+    )
     assert total_area == pytest.approx(1.0, rel=1e-4)
     assert "A" in svg and "B" in svg
     uplt.close(fig)
@@ -952,9 +1020,15 @@ def test_treemap_mixed_negative_value_raises() -> None:
 def test_ribbon_matrix_and_longform() -> None:
     mat = {"Alpha": [5, 2, 4], "Beta": [3, 6, 2], "Gamma": [2, 2, 4]}
     records = [
-        ("E1", "P1", "T1"), ("E1", "P2", "T2"), ("E1", "P3", "T2"),
-        ("E2", "P1", "T1"), ("E2", "P2", "T1"), ("E2", "P3", "T3"),
-        ("E3", "P1", "T2"), ("E3", "P2", "T2"), ("E3", "P3", "T3"),
+        ("E1", "P1", "T1"),
+        ("E1", "P2", "T2"),
+        ("E1", "P3", "T2"),
+        ("E2", "P1", "T1"),
+        ("E2", "P2", "T1"),
+        ("E2", "P3", "T3"),
+        ("E3", "P1", "T2"),
+        ("E3", "P2", "T2"),
+        ("E3", "P3", "T3"),
     ]
     df = pd.DataFrame(records, columns=["id", "period", "topic"])
 
@@ -1023,8 +1097,12 @@ def _sample_groupby_df() -> pd.DataFrame:
 def test_groupby_plot_scatter_hue_by_aliases_and_legend(kwarg: str) -> None:
     df = _sample_groupby_df()
     fig, axs = uplt.subplots(ncols=2, share=False)
-    lines = axs[0].plot(data=df, x="x", y="y", legend="ul", cycle="Viridis", **{kwarg: "city"})
-    sc = axs[1].scatter(data=df, x="x", y="y", cycle="Plasma", legend="ul", **{kwarg: "city"})
+    lines = axs[0].plot(
+        data=df, x="x", y="y", legend="ul", cycle="Viridis", **{kwarg: "city"}
+    )
+    sc = axs[1].scatter(
+        data=df, x="x", y="y", cycle="Plasma", legend="ul", **{kwarg: "city"}
+    )
 
     assert len(lines) == 3
     assert [ln.get_label() for ln in lines] == ["AMS", "BER", "PAR"]

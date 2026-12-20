@@ -15,7 +15,9 @@ fn default_85() -> f64 {
 pub enum ScaleKind {
     #[default]
     Linear,
-    Log { base: f64 },
+    Log {
+        base: f64,
+    },
     Symlog {
         linthresh: f64,
         #[serde(default = "default_one")]
@@ -105,8 +107,15 @@ fn exp_inv_direct(t: f64, a: f64, b: f64, c: f64) -> f64 {
     }
 }
 
-fn cutoff_table(thresholds: &[f64], scales: &[f64]) -> Option<(Vec<f64>, f64, Vec<f64>, f64, Vec<f64>)> {
-    let mut ts: Vec<f64> = thresholds.iter().copied().filter(|v| v.is_finite()).collect();
+fn cutoff_table(
+    thresholds: &[f64],
+    scales: &[f64],
+) -> Option<(Vec<f64>, f64, Vec<f64>, f64, Vec<f64>)> {
+    let mut ts: Vec<f64> = thresholds
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite())
+        .collect();
     if ts.is_empty() {
         return None;
     }

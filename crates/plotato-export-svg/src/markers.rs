@@ -27,10 +27,7 @@ pub fn push_marker(
     match shape {
         MarkerShape::None => {}
         MarkerShape::Circle => {
-            let _ = write!(
-                out,
-                "<circle cx=\"{cx:.2}\" cy=\"{cy:.2}\" r=\"{r:.2}\""
-            );
+            let _ = write!(out, "<circle cx=\"{cx:.2}\" cy=\"{cy:.2}\" r=\"{r:.2}\"");
             push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
             out.push_str("/>\n");
         }
@@ -130,8 +127,8 @@ pub fn push_marker(
             out.push_str("<polygon points=\"");
             for i in 0..10 {
                 let rad = if i % 2 == 0 { r_outer } else { r_inner };
-                let angle = -std::f64::consts::FRAC_PI_2
-                    + (i as f64) * (std::f64::consts::PI / 5.0);
+                let angle =
+                    -std::f64::consts::FRAC_PI_2 + (i as f64) * (std::f64::consts::PI / 5.0);
                 let px = cx + rad * angle.cos();
                 let py = cy + rad * angle.sin();
                 if i > 0 {
@@ -147,8 +144,8 @@ pub fn push_marker(
             let r_hex = r * 1.08;
             out.push_str("<polygon points=\"");
             for i in 0..6 {
-                let angle = -std::f64::consts::FRAC_PI_6
-                    + (i as f64) * (std::f64::consts::PI / 3.0);
+                let angle =
+                    -std::f64::consts::FRAC_PI_6 + (i as f64) * (std::f64::consts::PI / 3.0);
                 let px = cx + r_hex * angle.cos();
                 let py = cy + r_hex * angle.sin();
                 if i > 0 {

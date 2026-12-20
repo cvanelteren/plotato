@@ -127,7 +127,10 @@ fn rust_visual_consistency_and_baselines() {
         let svg_a = fig.to_svg().expect("first svg render failed");
         let svg_b = fig.to_svg().expect("second svg render failed");
         assert!(svg_a.starts_with("<svg"), "{name}: invalid svg header");
-        assert!(svg_a.trim_end().ends_with("</svg>"), "{name}: truncated svg");
+        assert!(
+            svg_a.trim_end().ends_with("</svg>"),
+            "{name}: truncated svg"
+        );
         assert_eq!(svg_a, svg_b, "{name}: non-deterministic SVG output");
 
         // 2. Exact visual identity across JSON FigureSpec round-trip
@@ -148,7 +151,10 @@ fn rust_visual_consistency_and_baselines() {
         assert!(typst.len() > 100, "{name}: suspiciously small Typst output");
 
         let html = fig.to_html().expect("html render failed");
-        assert!(html.contains("<html") || html.contains("<svg"), "{name}: invalid HTML output");
+        assert!(
+            html.contains("<html") || html.contains("<svg"),
+            "{name}: invalid HTML output"
+        );
 
         actual.insert((*name).to_string(), fnv1a_hex(svg_a.as_bytes()));
     }

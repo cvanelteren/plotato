@@ -228,7 +228,10 @@ impl ColorNorm {
                 } else {
                     1.0
                 };
-                Self::Linear.normalize(v, vmin, vmax).powf(g).clamp(0.0, 1.0)
+                Self::Linear
+                    .normalize(v, vmin, vmax)
+                    .powf(g)
+                    .clamp(0.0, 1.0)
             }
             Self::SymLog {
                 linthresh,
@@ -464,7 +467,8 @@ mod tests {
         }
 
         // Backward-compat defaults on Diverging.fair and SymLog.linscale/base
-        let div_default: ColorNorm = serde_json::from_str(r#"{"Diverging":{"vcenter":0.0}}"#).unwrap();
+        let div_default: ColorNorm =
+            serde_json::from_str(r#"{"Diverging":{"vcenter":0.0}}"#).unwrap();
         assert_eq!(
             div_default,
             ColorNorm::Diverging {
@@ -472,7 +476,8 @@ mod tests {
                 fair: true
             }
         );
-        let sym_default: ColorNorm = serde_json::from_str(r#"{"SymLog":{"linthresh":1.0}}"#).unwrap();
+        let sym_default: ColorNorm =
+            serde_json::from_str(r#"{"SymLog":{"linthresh":1.0}}"#).unwrap();
         assert_eq!(
             sym_default,
             ColorNorm::SymLog {

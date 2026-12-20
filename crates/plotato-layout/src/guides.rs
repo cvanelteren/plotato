@@ -1,6 +1,4 @@
-use crate::types::{
-    ColorbarLayout, LegendItemLayout, LegendLayout, PositionedText, Rect,
-};
+use crate::types::{ColorbarLayout, LegendItemLayout, LegendLayout, PositionedText, Rect};
 use plotato_core::{
     ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc, FormatterSpec, GuideAlign,
     LegendEntry, LegendLocation, LocatorSpec, ScaleKind, Side, Tick, TickResult,
@@ -325,7 +323,8 @@ pub fn layout_colorbar(
         let bar_w = (anchor_rect.width * frac).clamp(44.0_f64.min(max_bar_w), max_bar_w);
         let bar_h = measured.bar_thickness_pt.clamp(4.0, 24.0);
         let content_w = bar_w.max(measured.label_w);
-        let frame_w = (content_w + 2.0 * frame_pad_x).min((anchor_rect.width - 2.0 * inset_margin).max(36.0));
+        let frame_w =
+            (content_w + 2.0 * frame_pad_x).min((anchor_rect.width - 2.0 * inset_margin).max(36.0));
         let label_gap = theme.label_pad * 0.7;
         let label_extra = if measured.label.is_some() {
             label_gap + measured.label_h
@@ -340,7 +339,9 @@ pub fn layout_colorbar(
             + frame_pad_bot;
 
         let (fx, fy) = match inset.loc {
-            ColorbarInsetLoc::UpperLeft => (anchor_rect.x + inset_margin, anchor_rect.y + inset_margin),
+            ColorbarInsetLoc::UpperLeft => {
+                (anchor_rect.x + inset_margin, anchor_rect.y + inset_margin)
+            }
             ColorbarInsetLoc::UpperRight => (
                 anchor_rect.right() - inset_margin - frame_w,
                 anchor_rect.y + inset_margin,
@@ -361,12 +362,7 @@ pub fn layout_colorbar(
         } else {
             fr.y + frame_pad_top
         };
-        let bar_rect = Rect::new(
-            fr.center_x() - 0.5 * bar_w,
-            bar_y,
-            bar_w,
-            bar_h,
-        );
+        let bar_rect = Rect::new(fr.center_x() - 0.5 * bar_w, bar_y, bar_w, bar_h);
         let label = measured.label.as_ref().map(|text| PositionedText {
             text: text.clone(),
             x: bar_rect.center_x(),
@@ -482,7 +478,11 @@ pub fn layout_colorbar(
                 GuideAlign::Center => anchor_rect.center_y() - 0.5 * h,
                 GuideAlign::End => anchor_rect.bottom() - h,
             };
-            let bx = anchor_rect.x - measured.pad_pt - right_tick - right_lbl - measured.bar_thickness_pt;
+            let bx = anchor_rect.x
+                - measured.pad_pt
+                - right_tick
+                - right_lbl
+                - measured.bar_thickness_pt;
             Rect::new(bx, y, measured.bar_thickness_pt, h)
         }
         Side::Bottom => {
@@ -502,7 +502,8 @@ pub fn layout_colorbar(
                 GuideAlign::Center => anchor_rect.center_x() - 0.5 * w,
                 GuideAlign::End => anchor_rect.right() - w,
             };
-            let by = anchor_rect.y - measured.pad_pt - bot_tick - bot_lbl - measured.bar_thickness_pt;
+            let by =
+                anchor_rect.y - measured.pad_pt - bot_tick - bot_lbl - measured.bar_thickness_pt;
             Rect::new(x, by, w, measured.bar_thickness_pt)
         }
     };
@@ -749,11 +750,7 @@ pub fn measure_legend(
     }
 }
 
-pub fn layout_legend(
-    measured: &MeasuredLegend,
-    anchor_rect: Rect,
-    theme: &Theme,
-) -> LegendLayout {
+pub fn layout_legend(measured: &MeasuredLegend, anchor_rect: Rect, theme: &Theme) -> LegendLayout {
     let w = measured.box_width;
     let h = measured.box_height;
     let inset = LEGEND_INNER_INSET_PT;

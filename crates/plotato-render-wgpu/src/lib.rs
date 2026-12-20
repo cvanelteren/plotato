@@ -203,12 +203,10 @@ mod tests {
 
     use plotato_core::{
         AbcConfig, AbcLocation, AnnotationSpec, AxesProjection, BoxGroupData, Camera3D,
-        GuideTarget, InsetSpec, Interpolation, LegendLocation, SecondaryAxisSpec, SeriesSpec,
-        Side, StepMode, ViolinGroupData,
+        GuideTarget, InsetSpec, Interpolation, LegendLocation, SecondaryAxisSpec, SeriesSpec, Side,
+        StepMode, ViolinGroupData,
     };
-    use plotato_style::{
-        Color, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme, pt_to_px,
-    };
+    use plotato_style::{Color, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme, pt_to_px};
 
     fn count_non_bg_pixels(img: &RgbaImage, bg: [u8; 4]) -> usize {
         img.pixels
@@ -361,7 +359,13 @@ mod tests {
         {
             let ax = fig.axes_mut(2).unwrap();
             ax.set_title("Bar & Hist");
-            ax.add_bar(vec![0.5, 1.5, 2.5], vec![2.0, 3.5, 1.5], 0.5, Some("Bars"), &Theme::ultraplot());
+            ax.add_bar(
+                vec![0.5, 1.5, 2.5],
+                vec![2.0, 3.5, 1.5],
+                0.5,
+                Some("Bars"),
+                &Theme::ultraplot(),
+            );
             ax.add_histogram(
                 vec![0.2, 0.4, 0.7, 1.1, 1.2, 1.3, 1.8, 2.2, 2.7],
                 5,
@@ -495,8 +499,20 @@ mod tests {
             });
         }
 
-        fig.add_colorbar(GuideTarget::Axes(4), Side::Right, "Fire", 0.0, 8.0, Some("Heat"));
-        fig.add_legend(GuideTarget::Axes(0), LegendLocation::UpperLeft, None, Some("Series"));
+        fig.add_colorbar(
+            GuideTarget::Axes(4),
+            Side::Right,
+            "Fire",
+            0.0,
+            8.0,
+            Some("Heat"),
+        );
+        fig.add_legend(
+            GuideTarget::Axes(0),
+            LegendLocation::UpperLeft,
+            None,
+            Some("Series"),
+        );
 
         let img = render_rgba(&fig, 120.0).unwrap();
         assert!(count_non_bg_pixels(&img, [255, 255, 255, 255]) > 5000);
@@ -604,7 +620,9 @@ mod tests {
         ax.config.zlabel = Some("Elevation".into());
 
         let n = 12usize;
-        let xs: Vec<f64> = (0..n).map(|i| -1.0 + 2.0 * (i as f64 / (n - 1) as f64)).collect();
+        let xs: Vec<f64> = (0..n)
+            .map(|i| -1.0 + 2.0 * (i as f64 / (n - 1) as f64))
+            .collect();
         let ys = xs.clone();
         let mut zs = Vec::with_capacity(n * n);
         for &y in &ys {
@@ -717,7 +735,8 @@ mod tests {
         {
             let ax = fig.axes_mut(0).unwrap();
             ax.set_xlim(0.0, 10.0).set_ylim(0.0, 10.0);
-            ax.set_xlabel("Horizontal Axis").set_ylabel("Vertical Label");
+            ax.set_xlabel("Horizontal Axis")
+                .set_ylabel("Vertical Label");
             // Line shoots far beyond xlim/ylim; scissor rect must clip it strictly to plot_box.
             ax.add_series(SeriesSpec::Line {
                 x: vec![-50.0, 5.0, 50.0],
@@ -772,7 +791,10 @@ mod tests {
                 }
             }
         }
-        assert!(dark_text_px > 20, "expected rotated ylabel pixels, found {dark_text_px}");
+        assert!(
+            dark_text_px > 20,
+            "expected rotated ylabel pixels, found {dark_text_px}"
+        );
     }
 
     #[test]
@@ -819,26 +841,94 @@ mod tests {
         use plotato_layout::Rect;
 
         let bad_rects = [
-            Rect { x: 0.0, y: 0.0, width: 0.0, height: 10.0 },
-            Rect { x: 0.0, y: 0.0, width: 10.0, height: 0.0 },
-            Rect { x: -50.0, y: -50.0, width: 10.0, height: 10.0 },
-            Rect { x: 500.0, y: 500.0, width: 10.0, height: 10.0 },
-            Rect { x: f64::NAN, y: 0.0, width: 10.0, height: 10.0 },
-            Rect { x: 0.0, y: f64::INFINITY, width: 10.0, height: 10.0 },
-            Rect { x: 0.0, y: 0.0, width: -5.0, height: 10.0 },
+            Rect {
+                x: 0.0,
+                y: 0.0,
+                width: 0.0,
+                height: 10.0,
+            },
+            Rect {
+                x: 0.0,
+                y: 0.0,
+                width: 10.0,
+                height: 0.0,
+            },
+            Rect {
+                x: -50.0,
+                y: -50.0,
+                width: 10.0,
+                height: 10.0,
+            },
+            Rect {
+                x: 500.0,
+                y: 500.0,
+                width: 10.0,
+                height: 10.0,
+            },
+            Rect {
+                x: f64::NAN,
+                y: 0.0,
+                width: 10.0,
+                height: 10.0,
+            },
+            Rect {
+                x: 0.0,
+                y: f64::INFINITY,
+                width: 10.0,
+                height: 10.0,
+            },
+            Rect {
+                x: 0.0,
+                y: 0.0,
+                width: -5.0,
+                height: 10.0,
+            },
         ];
         for r in bad_rects {
             assert!(rect_to_scissor(r, 150.0, 200, 150).is_none());
             assert!(rect_to_viewport_and_scissor(r, 150.0, 200, 150).is_none());
         }
-        assert!(rect_to_scissor(Rect { x: 0.0, y: 0.0, width: 10.0, height: 10.0 }, 150.0, 0, 100).is_none());
+        assert!(
+            rect_to_scissor(
+                Rect {
+                    x: 0.0,
+                    y: 0.0,
+                    width: 10.0,
+                    height: 10.0
+                },
+                150.0,
+                0,
+                100
+            )
+            .is_none()
+        );
 
         // Partially out-of-bounds and boundary rects must clamp strictly within framebuffer
         let edge_rects = [
-            Rect { x: -10.0, y: -10.0, width: 100.0, height: 80.0 },
-            Rect { x: 80.0, y: 50.0, width: 200.0, height: 200.0 },
-            Rect { x: 95.99, y: 71.99, width: 5.0, height: 5.0 },
-            Rect { x: 0.123456, y: 0.654321, width: 95.876544, height: 71.345679 },
+            Rect {
+                x: -10.0,
+                y: -10.0,
+                width: 100.0,
+                height: 80.0,
+            },
+            Rect {
+                x: 80.0,
+                y: 50.0,
+                width: 200.0,
+                height: 200.0,
+            },
+            Rect {
+                x: 95.99,
+                y: 71.99,
+                width: 5.0,
+                height: 5.0,
+            },
+            Rect {
+                x: 0.123456,
+                y: 0.654321,
+                width: 95.876544,
+                height: 71.345679,
+            },
         ];
         for r in edge_rects {
             let (vx, vy, vw, vh, sx, sy, sw, sh) =
@@ -869,7 +959,12 @@ mod tests {
             ax0.config.ylim = Some((-1.0, 1.0));
             ax0.config.zlim = Some((-1.0, 1.0));
             ax0.add_series(SeriesSpec::Mesh3D {
-                vertices: vec![[-0.8, -0.8, 0.0], [0.8, -0.8, 0.0], [0.8, 0.8, 0.0], [-0.8, 0.8, 0.0]],
+                vertices: vec![
+                    [-0.8, -0.8, 0.0],
+                    [0.8, -0.8, 0.0],
+                    [0.8, 0.8, 0.0],
+                    [-0.8, 0.8, 0.0],
+                ],
                 indices: vec![[0, 1, 2], [0, 2, 3]],
                 vertex_colors: None,
                 face_color: Color::from_rgba8(220, 40, 40, 255),
@@ -877,7 +972,12 @@ mod tests {
                 label: None,
             });
             ax0.add_series(SeriesSpec::Mesh3D {
-                vertices: vec![[-0.8, -0.8, -0.8], [0.8, -0.8, 0.8], [0.8, 0.8, 0.8], [-0.8, 0.8, -0.8]],
+                vertices: vec![
+                    [-0.8, -0.8, -0.8],
+                    [0.8, -0.8, 0.8],
+                    [0.8, 0.8, 0.8],
+                    [-0.8, 0.8, -0.8],
+                ],
                 indices: vec![[0, 1, 2], [0, 2, 3]],
                 vertex_colors: None,
                 face_color: Color::from_rgba8(35, 95, 220, 255),
@@ -897,7 +997,9 @@ mod tests {
             });
             ax1.set_title("Right 3D");
             let n = 8usize;
-            let xs: Vec<f64> = (0..n).map(|i| -1.0 + 2.0 * (i as f64 / (n - 1) as f64)).collect();
+            let xs: Vec<f64> = (0..n)
+                .map(|i| -1.0 + 2.0 * (i as f64 / (n - 1) as f64))
+                .collect();
             let ys = xs.clone();
             let mut zs = Vec::with_capacity(n * n);
             for &y in &ys {
@@ -1026,8 +1128,13 @@ mod tests {
     #[test]
     fn swappable_fast_vs_quality_backends() {
         let mut fig = FigureSpec::subplots(1, 1);
-        fig.add_line(0, vec![0.0, 1.0, 2.0, 3.0], vec![1.0, 3.0, 2.0, 4.0], Some("Line"))
-            .unwrap();
+        fig.add_line(
+            0,
+            vec![0.0, 1.0, 2.0, 3.0],
+            vec![1.0, 3.0, 2.0, 4.0],
+            Some("Line"),
+        )
+        .unwrap();
         fig.add_scatter(0, vec![0.5, 1.5, 2.5], vec![2.0, 2.8, 3.2], Some("Pts"))
             .unwrap();
 
@@ -1064,7 +1171,11 @@ mod tests {
     #[test]
     fn gpu_instanced_10k_scatter_single_draw_call_and_zero_poly_tessellation() {
         let mut fig_empty = FigureSpec::subplots(1, 1);
-        fig_empty.axes_mut(0).unwrap().set_xlim(0.0, 1.0).set_ylim(0.0, 1.0);
+        fig_empty
+            .axes_mut(0)
+            .unwrap()
+            .set_xlim(0.0, 1.0)
+            .set_ylim(0.0, 1.0);
         let layout_empty = solve_layout(&fig_empty).unwrap();
         let cache_empty =
             SceneCache::build_with_options(&fig_empty, &layout_empty, &RenderOptions::fast(120.0))
@@ -1428,7 +1539,10 @@ mod tests {
             for py in y0..y1 {
                 for px in x0..x1 {
                     let idx = ((py * img.width + px) * 4) as usize;
-                    if img.pixels[idx] < 250 || img.pixels[idx + 1] < 250 || img.pixels[idx + 2] < 250 {
+                    if img.pixels[idx] < 250
+                        || img.pixels[idx + 1] < 250
+                        || img.pixels[idx + 2] < 250
+                    {
                         non_white += 1;
                     }
                 }
@@ -1445,27 +1559,72 @@ mod tests {
     fn twin_axes_panels_hexbin_stem_pie_streamplot_patches_and_mathtext() {
         use plotato_core::{AxesSpec, ColorNorm, GridCell, PanelSpec, PatchSpec};
 
-        let mut fig = FigureSpec::subplots(2, 2).with_suptitle(r"Suite: $\alpha^2 + \beta_0 \le \infty$");
+        let mut fig =
+            FigureSpec::subplots(2, 2).with_suptitle(r"Suite: $\alpha^2 + \beta_0 \le \infty$");
 
         // Subplot 0: twin_x + twin_y + panel + mathtext + ColorNorm::Log colorbar
         {
-            let mut tx = AxesSpec::new(100, GridCell { row: 0, col: 0, rowspan: 1, colspan: 1 });
+            let mut tx = AxesSpec::new(
+                100,
+                GridCell {
+                    row: 0,
+                    col: 0,
+                    rowspan: 1,
+                    colspan: 1,
+                },
+            );
             tx.set_ylabel(r"Twin Y ($\mu$m)");
-            tx.add_line(vec![0.0, 1.0, 2.0, 3.0], vec![100.0, 250.0, 180.0, 400.0], Some("TwinX"), &Theme::ultraplot());
+            tx.add_line(
+                vec![0.0, 1.0, 2.0, 3.0],
+                vec![100.0, 250.0, 180.0, 400.0],
+                Some("TwinX"),
+                &Theme::ultraplot(),
+            );
 
-            let mut ty = AxesSpec::new(101, GridCell { row: 0, col: 0, rowspan: 1, colspan: 1 });
+            let mut ty = AxesSpec::new(
+                101,
+                GridCell {
+                    row: 0,
+                    col: 0,
+                    rowspan: 1,
+                    colspan: 1,
+                },
+            );
             ty.set_xlabel("Top X");
-            ty.add_line(vec![10.0, 20.0, 30.0], vec![1.0, 2.0, 1.5], Some("TwinY"), &Theme::ultraplot());
+            ty.add_line(
+                vec![10.0, 20.0, 30.0],
+                vec![1.0, 2.0, 1.5],
+                Some("TwinY"),
+                &Theme::ultraplot(),
+            );
 
-            let mut panel_ax = AxesSpec::new(102, GridCell { row: 0, col: 0, rowspan: 1, colspan: 1 });
+            let mut panel_ax = AxesSpec::new(
+                102,
+                GridCell {
+                    row: 0,
+                    col: 0,
+                    rowspan: 1,
+                    colspan: 1,
+                },
+            );
             panel_ax.set_xlabel("Hist");
-            panel_ax.add_histogram(vec![0.5, 1.0, 1.1, 1.5, 2.0, 2.2, 2.8], 4, None, &Theme::ultraplot());
+            panel_ax.add_histogram(
+                vec![0.5, 1.0, 1.1, 1.5, 2.0, 2.2, 2.8],
+                4,
+                None,
+                &Theme::ultraplot(),
+            );
 
             let ax = fig.axes_mut(0).unwrap();
             ax.set_title(r"$\Delta E$ & Twins")
                 .set_xlabel(r"$x_0$ (m)")
                 .set_ylabel(r"$\gamma$ (s$^{-1}$)");
-            ax.add_line(vec![0.0, 1.0, 2.0, 3.0], vec![1.0, 2.5, 1.8, 3.2], Some("Main"), &Theme::ultraplot());
+            ax.add_line(
+                vec![0.0, 1.0, 2.0, 3.0],
+                vec![1.0, 2.5, 1.8, 3.2],
+                Some("Main"),
+                &Theme::ultraplot(),
+            );
             ax.twin_x = Some(Box::new(tx));
             ax.twin_y = Some(Box::new(ty));
             ax.panels.push(PanelSpec {
@@ -1501,7 +1660,14 @@ mod tests {
                 label: None,
                 zorder: 1,
             });
-            fig.add_colorbar(GuideTarget::Axes(1), Side::Right, "Fire", 1.0, 20.0, Some("Count"));
+            fig.add_colorbar(
+                GuideTarget::Axes(1),
+                Side::Right,
+                "Fire",
+                1.0,
+                20.0,
+                Some("Count"),
+            );
         }
 
         // Subplot 2: Stem + all 8 PatchSpec variants
@@ -1610,7 +1776,9 @@ mod tests {
             let ax = fig.axes_mut(3).unwrap();
             ax.set_title("StreamPlot");
             let g = 10usize;
-            let xs: Vec<f64> = (0..g).map(|i| -1.0 + 2.0 * (i as f64 / (g - 1) as f64)).collect();
+            let xs: Vec<f64> = (0..g)
+                .map(|i| -1.0 + 2.0 * (i as f64 / (g - 1) as f64))
+                .collect();
             let ys = xs.clone();
             let mut u = Vec::with_capacity(g * g);
             let mut v = Vec::with_capacity(g * g);
@@ -1650,7 +1818,12 @@ mod tests {
             ax.set_title("Pie Chart");
             ax.add_series(SeriesSpec::Pie {
                 values: vec![35.0, 25.0, 20.0, 20.0],
-                labels: vec!["Alpha".into(), "Beta".into(), "Gamma".into(), "Delta".into()],
+                labels: vec![
+                    "Alpha".into(),
+                    "Beta".into(),
+                    "Gamma".into(),
+                    "Delta".into(),
+                ],
                 colors: vec![],
                 explode: vec![0.08, 0.0, 0.0, 0.0],
                 start_angle_deg: 90.0,
@@ -1665,9 +1838,9 @@ mod tests {
 
     #[test]
     fn wide_aspect_circle_markers_stay_circular_and_decimation_handles_edge_cases() {
+        use crate::tessellate::{DataMapper2D, decimate_line_minmax};
         use plotato_core::{ColorNorm, ScaleKind};
         use plotato_layout::Rect;
-        use crate::tessellate::{DataMapper2D, decimate_line_minmax};
 
         // 1. Wide 8x2 inch figure: instanced SDF circle must have equal pixel width and height
         let mut fig = FigureSpec::subplots(1, 1).with_size_in(8.0, 2.0);
@@ -1693,7 +1866,14 @@ mod tests {
             // Also verify TwoSlope colorbar renders cleanly on GPU
             ax.config.color_norm = ColorNorm::TwoSlope { vcenter: 0.0 };
         }
-        fig.add_colorbar(GuideTarget::Axes(0), Side::Right, "BuRd", -1.0, 3.0, Some("Delta"));
+        fig.add_colorbar(
+            GuideTarget::Axes(0),
+            Side::Right,
+            "BuRd",
+            -1.0,
+            3.0,
+            Some("Delta"),
+        );
 
         let img = render_rgba_with_options(&fig, &RenderOptions::fast(144.0)).unwrap();
         let mut min_x = u32::MAX;
@@ -1753,7 +1933,11 @@ mod tests {
             y_dup.push(5.0);
         }
         let dec = decimate_line_minmax(&x_dup, &y_dup, &mapper, 72.0).unwrap();
-        assert!((dec[0].1 - pb.y).abs() < 1e-6, "expected entering anchor at y=10.0 (py=10.0), got {:?}", dec[0]);
+        assert!(
+            (dec[0].1 - pb.y).abs() < 1e-6,
+            "expected entering anchor at y=10.0 (py=10.0), got {:?}",
+            dec[0]
+        );
     }
 
     #[test]
@@ -1830,8 +2014,8 @@ mod tests {
         }
 
         let layout = solve_layout(&fig).unwrap();
-        let cache = SceneCache::build_with_options(&fig, &layout, &RenderOptions::quality(110.0))
-            .unwrap();
+        let cache =
+            SceneCache::build_with_options(&fig, &layout, &RenderOptions::quality(110.0)).unwrap();
         let globe_batches = cache
             .items
             .iter()
@@ -1874,10 +2058,10 @@ mod tests {
 
     #[test]
     fn streamplot_arrowhead_proportions_and_short_streamline_threshold() {
-        use plotato_core::{ColorNorm, ScaleKind};
-        use plotato_layout::Rect;
         use crate::tessellate::{DataMapper2D, MeshBuilder2D};
         use crate::tessellate_v2::tessellate_streamplot;
+        use plotato_core::{ColorNorm, ScaleKind};
+        use plotato_layout::Rect;
 
         // Helper: run tessellate_streamplot with given plot_box size and arrow_size,
         // returning (total_triangle_count, body_triangle_count_without_arrows)
@@ -1893,7 +2077,9 @@ mod tests {
                 invert_y: false,
             };
             let g = 8usize;
-            let xs: Vec<f64> = (0..g).map(|i| -1.0 + 2.0 * (i as f64 / (g - 1) as f64)).collect();
+            let xs: Vec<f64> = (0..g)
+                .map(|i| -1.0 + 2.0 * (i as f64 / (g - 1) as f64))
+                .collect();
             let ys = xs.clone();
             let u = vec![1.0; g * g];
             let v = vec![0.0; g * g];
@@ -1948,7 +2134,9 @@ mod tests {
             invert_y: false,
         };
         let g = 8usize;
-        let xs: Vec<f64> = (0..g).map(|i| -1.0 + 2.0 * (i as f64 / (g - 1) as f64)).collect();
+        let xs: Vec<f64> = (0..g)
+            .map(|i| -1.0 + 2.0 * (i as f64 / (g - 1) as f64))
+            .collect();
         let ys = xs.clone();
         let u = vec![1.0; g * g];
         let v = vec![0.0; g * g];
@@ -2017,8 +2205,14 @@ mod tests {
         let base_mid = [0.5 * (b0[0] + b1[0]), 0.5 * (b0[1] + b1[1])];
         let len = (tip[0] - base_mid[0]).hypot(tip[1] - base_mid[1]);
         let width = (b0[0] - b1[0]).hypot(b0[1] - b1[1]);
-        assert!((len - 6.5).abs() < 0.05, "expected clamped head_len=6.5, got {len}");
-        assert!((width - 6.5 * 0.62).abs() < 0.05, "expected head_w=4.03, got {width}");
+        assert!(
+            (len - 6.5).abs() < 0.05,
+            "expected clamped head_len=6.5, got {len}"
+        );
+        assert!(
+            (width - 6.5 * 0.62).abs() < 0.05,
+            "expected head_w=4.03, got {width}"
+        );
     }
 
     #[test]
@@ -2080,10 +2274,7 @@ mod tests {
             );
             for v in &b2.verts {
                 assert!(
-                    v.pos[0] >= 19.4
-                        && v.pos[0] <= 100.6
-                        && v.pos[1] >= 19.4
-                        && v.pos[1] <= 100.6,
+                    v.pos[0] >= 19.4 && v.pos[0] <= 100.6 && v.pos[1] >= 19.4 && v.pos[1] <= 100.6,
                     "poly hatch {hatch:?} leaked outside bbox: {:?}",
                     v.pos
                 );
@@ -2399,7 +2590,15 @@ mod tests {
 
         let cache = SceneCache::build(&fig, &layout).unwrap();
         // Secondary axis labels + ticks must produce TextLabels on all 4 sides
-        for expected in ["Sec Top", "Sec Right", "Sec Bottom", "Sec Left", "A", "B", "C"] {
+        for expected in [
+            "Sec Top",
+            "Sec Right",
+            "Sec Bottom",
+            "Sec Left",
+            "A",
+            "B",
+            "C",
+        ] {
             assert!(
                 cache.labels.iter().any(|l| l.text == expected),
                 "missing secondary axis label `{expected}` in SceneCache::labels"
@@ -2451,8 +2650,10 @@ mod tests {
         };
         let geo_plain = make_ortho_fig(false, false);
         let geo_full = make_ortho_fig(true, true);
-        let geo_plain_cache = SceneCache::build(&geo_plain, &solve_layout(&geo_plain).unwrap()).unwrap();
-        let geo_full_cache = SceneCache::build(&geo_full, &solve_layout(&geo_full).unwrap()).unwrap();
+        let geo_plain_cache =
+            SceneCache::build(&geo_plain, &solve_layout(&geo_plain).unwrap()).unwrap();
+        let geo_full_cache =
+            SceneCache::build(&geo_full, &solve_layout(&geo_full).unwrap()).unwrap();
         assert!(
             geo_full_cache.indices_2d.len() > geo_plain_cache.indices_2d.len(),
             "Geo show_borders + show_rivers should emit additional 2D polyline geometry"
@@ -2521,11 +2722,19 @@ mod tests {
         let g_culled_cache = SceneCache::build(&g_culled, &layout).unwrap();
 
         // Borders + rivers add 3D line geometry
-        let plain_lines = match g_plain_cache.items.iter().find(|it| matches!(it, SceneItem::BatchGlobe(_))) {
+        let plain_lines = match g_plain_cache
+            .items
+            .iter()
+            .find(|it| matches!(it, SceneItem::BatchGlobe(_)))
+        {
             Some(SceneItem::BatchGlobe(bg)) => bg.line_range.len(),
             _ => panic!("expected BatchGlobe"),
         };
-        let full_lines = match g_full_cache.items.iter().find(|it| matches!(it, SceneItem::BatchGlobe(_))) {
+        let full_lines = match g_full_cache
+            .items
+            .iter()
+            .find(|it| matches!(it, SceneItem::BatchGlobe(_)))
+        {
             Some(SceneItem::BatchGlobe(bg)) => bg.line_range.len(),
             _ => panic!("expected BatchGlobe"),
         };
@@ -2535,7 +2744,11 @@ mod tests {
         );
 
         // Near-limb / back-hemisphere red dots must be completely culled (solid_range == 0)
-        let culled_solid = match g_culled_cache.items.iter().find(|it| matches!(it, SceneItem::BatchGlobe(_))) {
+        let culled_solid = match g_culled_cache
+            .items
+            .iter()
+            .find(|it| matches!(it, SceneItem::BatchGlobe(_)))
+        {
             Some(SceneItem::BatchGlobe(bg)) => bg.solid_range.len(),
             _ => panic!("expected BatchGlobe"),
         };
@@ -2606,9 +2819,14 @@ mod tests {
         let layout = solve_layout(&fig).unwrap();
         let retained = RetainedGpuScene::build(&fig, &layout, &RenderOptions::fast(110.0)).unwrap();
 
-        let base_img = retained.render_interactive(&fig, 110.0, false, true).unwrap();
+        let base_img = retained
+            .render_interactive(&fig, 110.0, false, true)
+            .unwrap();
         assert!(base_img.width > 0 && base_img.height > 0);
-        assert_eq!(base_img.pixels.len(), (base_img.width * base_img.height * 4) as usize);
+        assert_eq!(
+            base_img.pixels.len(),
+            (base_img.width * base_img.height * 4) as usize
+        );
 
         // Pan + zoom 2D axes and orbit 3D camera using only uniform updates (zero rebuild)
         fig.axes[0].config.xlim = Some((0.2, 0.7));
@@ -2617,7 +2835,9 @@ mod tests {
             cam.azim_deg += 35.0;
             cam.elev_deg += 12.0;
         }
-        let moved_img = retained.render_interactive(&fig, 110.0, false, true).unwrap();
+        let moved_img = retained
+            .render_interactive(&fig, 110.0, false, true)
+            .unwrap();
         assert_eq!(moved_img.width, base_img.width);
         assert_eq!(moved_img.height, base_img.height);
         assert_ne!(
@@ -2644,7 +2864,8 @@ mod tests {
         cfg.lctitle = Some("LC".to_string());
         cfg.lrtitle = Some("LR".to_string());
 
-        fig.add_line(1, vec![0.0, 1.0], vec![0.0, 1.0], None).unwrap();
+        fig.add_line(1, vec![0.0, 1.0], vec![0.0, 1.0], None)
+            .unwrap();
         fig.guides.push(GuideSpec::Colorbar {
             target: GuideTarget::Axes(0),
             side: Side::Right,
@@ -2706,7 +2927,9 @@ mod tests {
 
         let layout = solve_layout(&fig).unwrap();
         let scene = SceneCache::build(&fig, &layout).unwrap();
-        for expected in ["Center", "Left", "Right", "UL", "UC", "UR", "LL", "LC", "LR"] {
+        for expected in [
+            "Center", "Left", "Right", "UL", "UC", "UR", "LL", "LC", "LR",
+        ] {
             assert!(
                 scene.labels.iter().any(|l| l.text == expected),
                 "missing extra title {expected}"
@@ -2900,7 +3123,9 @@ mod tests {
         let retained = RetainedGpuScene::build(&fig, &layout, &RenderOptions::fast(96.0)).unwrap();
         fig.axes[0].config.xlim = Some((10.0, 54.0));
         fig.axes[0].config.ylim = Some((10.0, 54.0));
-        let panned = retained.render_interactive(&fig, 96.0, false, true).unwrap();
+        let panned = retained
+            .render_interactive(&fig, 96.0, false, true)
+            .unwrap();
         assert!(panned.width > 0 && panned.height > 0);
     }
 
@@ -2913,11 +3138,23 @@ mod tests {
         fig.grid.share_x = plotato_core::ShareMode::None;
         fig.grid.share_y = plotato_core::ShareMode::None;
 
-        fig.add_line(0, vec![0.02, 0.25, 0.5, 0.75, 0.98], vec![0.05, 0.2, 0.5, 0.8, 0.95], None).unwrap();
+        fig.add_line(
+            0,
+            vec![0.02, 0.25, 0.5, 0.75, 0.98],
+            vec![0.05, 0.2, 0.5, 0.8, 0.95],
+            None,
+        )
+        .unwrap();
         fig.axes[0].config.xscale = ScaleKind::Logit;
         fig.axes[0].config.yscale = ScaleKind::Logit;
 
-        fig.add_line(1, vec![-9.0, -4.0, 0.0, 4.0, 9.0], vec![0.0, 1.0, 4.0, 9.0, 16.0], None).unwrap();
+        fig.add_line(
+            1,
+            vec![-9.0, -4.0, 0.0, 4.0, 9.0],
+            vec![0.0, 1.0, 4.0, 9.0, 16.0],
+            None,
+        )
+        .unwrap();
         fig.axes[1].config.xscale = ScaleKind::Power {
             gamma: 0.5,
             inverse: false,
@@ -2927,14 +3164,27 @@ mod tests {
             inverse: false,
         };
 
-        fig.add_line(2, vec![0.0, 1.0, 2.0, 3.0], vec![-60.0, -20.0, 20.0, 60.0], None).unwrap();
+        fig.add_line(
+            2,
+            vec![0.0, 1.0, 2.0, 3.0],
+            vec![-60.0, -20.0, 20.0, 60.0],
+            None,
+        )
+        .unwrap();
         fig.axes[2].config.yscale = ScaleKind::SineLat;
 
-        fig.add_line(3, vec![1.0, 2.0, 5.0, 10.0], vec![1.0, 2.0, 4.0, 8.0], None).unwrap();
+        fig.add_line(3, vec![1.0, 2.0, 5.0, 10.0], vec![1.0, 2.0, 4.0, 8.0], None)
+            .unwrap();
         fig.axes[3].config.xscale = ScaleKind::Inverse;
         fig.axes[3].config.yscale = ScaleKind::Inverse;
 
-        fig.add_line(4, vec![0.0, 1.0, 2.0, 3.0], vec![-70.0, -20.0, 20.0, 70.0], None).unwrap();
+        fig.add_line(
+            4,
+            vec![0.0, 1.0, 2.0, 3.0],
+            vec![-70.0, -20.0, 20.0, 70.0],
+            None,
+        )
+        .unwrap();
         fig.axes[4].config.yscale = ScaleKind::MercatorLat { thresh: 85.0 };
 
         let img = render_rgba_with_options(&fig, &RenderOptions::fast(72.0))
@@ -3089,9 +3339,7 @@ mod tests {
             ax.add_series(SeriesSpec::QuadMesh {
                 x_edges: vec![0.0, 1.0, 2.0, 3.0, 4.0],
                 y_edges: vec![0.0, 1.5, 3.0, 4.5],
-                z: vec![
-                    1.0, 3.0, 6.0, 9.0, 2.0, 4.0, 7.0, 8.0, 1.5, 5.5, 6.5, 9.5,
-                ],
+                z: vec![1.0, 3.0, 6.0, 9.0, 2.0, 4.0, 7.0, 8.0, 1.5, 5.5, 6.5, 9.5],
                 nrows: 3,
                 ncols: 4,
                 colormap: "CustomRamp_r".to_string(),
@@ -3235,7 +3483,10 @@ mod tests {
             let cy: Vec<f64> = (-80..=80).step_by(20).map(|v| v as f64).collect();
             let cz: Vec<f64> = cy
                 .iter()
-                .flat_map(|&lat| cx.iter().map(move |&lon| (lon / 90.0).cos() * (lat / 45.0).cos()))
+                .flat_map(|&lat| {
+                    cx.iter()
+                        .map(move |&lon| (lon / 90.0).cos() * (lat / 45.0).cos())
+                })
                 .collect();
             ax.add_series(SeriesSpec::Contour {
                 x: cx,
@@ -3312,7 +3563,10 @@ mod tests {
             let cy: Vec<f64> = (-60..=60).step_by(20).map(|v| v as f64).collect();
             let cz: Vec<f64> = cy
                 .iter()
-                .flat_map(|&lat| cx.iter().map(move |&lon| (lon / 60.0).sin() + (lat / 45.0).cos()))
+                .flat_map(|&lat| {
+                    cx.iter()
+                        .map(move |&lon| (lon / 60.0).sin() + (lat / 45.0).cos())
+                })
                 .collect();
             ax.add_series(SeriesSpec::Contour {
                 x: cx,
@@ -3345,10 +3599,9 @@ mod tests {
             "annotation rotation & halo must propagate into TextLabel"
         );
         assert!(
-            scene
-                .labels
-                .iter()
-                .any(|l| (l.rotation_deg - 30.0).abs() < 1e-6 && (l.font_size_pt - 8.5).abs() < 1e-6),
+            scene.labels.iter().any(
+                |l| (l.rotation_deg - 30.0).abs() < 1e-6 && (l.font_size_pt - 8.5).abs() < 1e-6
+            ),
             "tick_rotation_y and tick_label_size_y must propagate into TextLabel"
         );
 
@@ -3359,7 +3612,9 @@ mod tests {
         let retained = RetainedGpuScene::build(&fig, &layout, &RenderOptions::fast(96.0)).unwrap();
         fig.axes[0].config.xlim = Some((-5.0, 5.0));
         fig.axes[0].config.ylim = Some((-2.0, 2.0));
-        let panned = retained.render_interactive(&fig, 96.0, false, true).unwrap();
+        let panned = retained
+            .render_interactive(&fig, 96.0, false, true)
+            .unwrap();
         assert!(panned.width > 0 && panned.height > 0);
     }
 
@@ -3506,7 +3761,9 @@ mod tests {
         let retained =
             RetainedGpuScene::build(&live_fig, &live_layout, &RenderOptions::fast(96.0)).unwrap();
         live_fig.axes[0].config.xlim = Some((0.0, 0.5));
-        let panned = retained.render_interactive(&live_fig, 96.0, false, true).unwrap();
+        let panned = retained
+            .render_interactive(&live_fig, 96.0, false, true)
+            .unwrap();
         assert!(panned.width > 0 && panned.height > 0);
     }
 
@@ -3547,9 +3804,12 @@ mod tests {
         });
         let inset_layout = solve_layout(&inset_fig).unwrap();
         let inset_scene = SceneCache::build(&inset_fig, &inset_layout).unwrap();
-        assert!(inset_scene.vertices_2d.iter().any(|v| {
-            (v.color[0] - 0.95).abs() < 0.02 && (v.color[3] - 0.35).abs() < 0.02
-        }));
+        assert!(
+            inset_scene
+                .vertices_2d
+                .iter()
+                .any(|v| { (v.color[0] - 0.95).abs() < 0.02 && (v.color[3] - 0.35).abs() < 0.02 })
+        );
 
         // 2. Cartesian uniform 4-spine color= + inner abc white halo
         let mut cart_fig = FigureSpec::subplots(1, 1).with_abc(AbcConfig {
@@ -3579,7 +3839,10 @@ mod tests {
                 && (v.color[2] - red.b).abs() < 0.02
                 && (v.pos[1] as f64 - pb.y).abs() < 1.5
         });
-        assert!(has_red_top_spine, "uniform x_color==y_color must color top spine");
+        assert!(
+            has_red_top_spine,
+            "uniform x_color==y_color must color top spine"
+        );
 
         // 3. Geo border & degree tick labels honor x_color / y_color
         let mut geo_fig = FigureSpec::subplots(1, 1);
@@ -3655,7 +3918,11 @@ mod tests {
             polar_layout.axes[0].y_bounds,
             &polar_fig.axes[0],
         );
-        assert!(pm.outer_r < 55.0, "expected small polar radius, got {}", pm.outer_r);
+        assert!(
+            pm.outer_r < 55.0,
+            "expected small polar radius, got {}",
+            pm.outer_r
+        );
         assert!(
             (pm.inner_r - 0.5 * pm.outer_r).abs() < 1e-6,
             "expected inner_r == 0.5 * outer_r for r0=0, rlim=(0.5, 1.0)"
@@ -3817,16 +4084,27 @@ mod tests {
         let x0 = cb_scene
             .labels
             .iter()
-            .find(|l| l.text == "0" && l.align == TextAlign::Center && l.y_pt > cb_layout.colorbars[1].bar_rect.y)
+            .find(|l| {
+                l.text == "0"
+                    && l.align == TextAlign::Center
+                    && l.y_pt > cb_layout.colorbars[1].bar_rect.y
+            })
             .expect("reversed cb tick 0")
             .x_pt;
         let x50 = cb_scene
             .labels
             .iter()
-            .find(|l| l.text == "50" && l.align == TextAlign::Center && l.y_pt > cb_layout.colorbars[1].bar_rect.y)
+            .find(|l| {
+                l.text == "50"
+                    && l.align == TextAlign::Center
+                    && l.y_pt > cb_layout.colorbars[1].bar_rect.y
+            })
             .expect("reversed cb tick 50")
             .x_pt;
-        assert!(x0 < x50, "reversed levels colorbar ticks must be ascending left-to-right (x0={x0}, x50={x50})");
+        assert!(
+            x0 < x50,
+            "reversed levels colorbar ticks must be ascending left-to-right (x0={x0}, x50={x50})"
+        );
 
         // Right-side label ("My Label") must stay cleanly inside canvas width
         let my_lbl = cb_scene
@@ -3984,7 +4262,9 @@ mod tests {
         let last_black_land_v = geo_scene
             .vertices_2d
             .iter()
-            .rposition(|v| v.color[0] < 0.01 && v.color[1] < 0.01 && v.color[2] < 0.01 && v.color[3] > 0.99)
+            .rposition(|v| {
+                v.color[0] < 0.01 && v.color[1] < 0.01 && v.color[2] < 0.01 && v.color[3] > 0.99
+            })
             .expect("default black geo land vertices must exist");
         assert!(
             last_black_land_v > first_img_v,

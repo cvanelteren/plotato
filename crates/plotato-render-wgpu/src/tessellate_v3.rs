@@ -75,17 +75,18 @@ fn push_clipped_rect_line(
     let mut t_min = f64::NEG_INFINITY;
     let mut t_max = f64::INFINITY;
 
-    let clip_axis = |p: f64, d: f64, min_v: f64, max_v: f64, t_min: &mut f64, t_max: &mut f64| -> bool {
-        if d.abs() < 1e-12 {
-            return p >= min_v && p <= max_v;
-        }
-        let t0 = (min_v - p) / d;
-        let t1 = (max_v - p) / d;
-        let (lo, hi) = if t0 <= t1 { (t0, t1) } else { (t1, t0) };
-        *t_min = t_min.max(lo);
-        *t_max = t_max.min(hi);
-        *t_min <= *t_max
-    };
+    let clip_axis =
+        |p: f64, d: f64, min_v: f64, max_v: f64, t_min: &mut f64, t_max: &mut f64| -> bool {
+            if d.abs() < 1e-12 {
+                return p >= min_v && p <= max_v;
+            }
+            let t0 = (min_v - p) / d;
+            let t1 = (max_v - p) / d;
+            let (lo, hi) = if t0 <= t1 { (t0, t1) } else { (t1, t0) };
+            *t_min = t_min.max(lo);
+            *t_max = t_max.min(hi);
+            *t_min <= *t_max
+        };
 
     if !clip_axis(p0x, dx, x0, x1, &mut t_min, &mut t_max) {
         return;
@@ -208,7 +209,11 @@ pub(crate) fn push_hatch_rect(
                 let mut emitted = false;
                 for ky in ky0..=ky1 {
                     let y = ky as f64 * step;
-                    let x_off = if ky.rem_euclid(2) != 0 { 0.5 * step } else { 0.0 };
+                    let x_off = if ky.rem_euclid(2) != 0 {
+                        0.5 * step
+                    } else {
+                        0.0
+                    };
                     let kx0 = ((dx0 - x_off) / step).ceil() as i64;
                     let kx1 = ((dx1 - x_off) / step).floor() as i64;
                     for kx in kx0..=kx1 {
@@ -388,7 +393,11 @@ pub(crate) fn push_hatch_polygon(
             let n = poly.len();
             for ky in ky0..=ky1 {
                 let y = ky as f64 * step;
-                let x_off = if ky.rem_euclid(2) != 0 { 0.5 * step } else { 0.0 };
+                let x_off = if ky.rem_euclid(2) != 0 {
+                    0.5 * step
+                } else {
+                    0.0
+                };
                 let kx0 = ((min_x - x_off) / step).ceil() as i64;
                 let kx1 = ((max_x - x_off) / step).floor() as i64;
                 for kx in kx0..=kx1 {
@@ -599,7 +608,9 @@ pub(crate) fn tessellate_tricolor(
     } else {
         HashSet::new()
     };
-    let ecol = edgecolor.map(|ec| color_to_arr(ec, alpha)).unwrap_or([0.0; 4]);
+    let ecol = edgecolor
+        .map(|ec| color_to_arr(ec, alpha))
+        .unwrap_or([0.0; 4]);
 
     for &[i0, i1, i2] in tris {
         let (u0, u1, u2) = (i0 as usize, i1 as usize, i2 as usize);
@@ -679,7 +690,11 @@ pub(crate) fn tessellate_tricontour(
             resolved_levels = nice;
         } else {
             let n_auto = 8usize;
-            let span = if (zmax - zmin).abs() < 1e-15 { 1.0 } else { zmax - zmin };
+            let span = if (zmax - zmin).abs() < 1e-15 {
+                1.0
+            } else {
+                zmax - zmin
+            };
             resolved_levels = (0..=n_auto)
                 .map(|i| zmin + span * (i as f64 / n_auto as f64))
                 .collect();
@@ -717,8 +732,7 @@ pub(crate) fn tessellate_tricontour(
             }
         }
     } else {
-        let contour_levels =
-            compute_tricontours(&x[..n], &y[..n], &z[..n], tris, &resolved_levels);
+        let contour_levels = compute_tricontours(&x[..n], &y[..n], &z[..n], tris, &resolved_levels);
         let lw = if linewidth.is_finite() {
             linewidth.max(0.5)
         } else {
@@ -758,11 +772,7 @@ pub(crate) fn tessellate_tricontour(
 }
 
 /// Render secondary axis spines, outward ticks, tick labels, and positioned axis labels.
-pub(crate) fn tessellate_secondary_axes(
-    sb: &mut SceneBuilder<'_>,
-    ax: &AxesSpec,
-    al: &AxesLayout,
-) {
+pub(crate) fn tessellate_secondary_axes(sb: &mut SceneBuilder<'_>, ax: &AxesSpec, al: &AxesLayout) {
     if al.secondary_axes.is_empty() {
         return;
     }
@@ -987,7 +997,7 @@ pub(crate) fn tessellate_secondary_axes(
                             rotation_deg: 0.0,
                             border_color: None,
                             border_width_pt: 0.0,
-                bbox: None,
+                            bbox: None,
                         });
                     }
                 }
@@ -1011,7 +1021,7 @@ pub(crate) fn tessellate_secondary_axes(
                             rotation_deg: 0.0,
                             border_color: None,
                             border_width_pt: 0.0,
-                bbox: None,
+                            bbox: None,
                         });
                     }
                 }
@@ -1035,7 +1045,7 @@ pub(crate) fn tessellate_secondary_axes(
                             rotation_deg: 0.0,
                             border_color: None,
                             border_width_pt: 0.0,
-                bbox: None,
+                            bbox: None,
                         });
                     }
                 }
@@ -1059,7 +1069,7 @@ pub(crate) fn tessellate_secondary_axes(
                             rotation_deg: 0.0,
                             border_color: None,
                             border_width_pt: 0.0,
-                bbox: None,
+                            bbox: None,
                         });
                     }
                 }
@@ -1100,11 +1110,7 @@ impl OrthoBasis {
         let lon0 = center_lon.to_radians();
         let lat0 = center_lat.clamp(-90.0, 90.0).to_radians();
         Some(Self {
-            view_dir: [
-                lat0.cos() * lon0.cos(),
-                lat0.cos() * lon0.sin(),
-                lat0.sin(),
-            ],
+            view_dir: [lat0.cos() * lon0.cos(), lat0.cos() * lon0.sin(), lat0.sin()],
             east: [-lon0.sin(), lon0.cos(), 0.0],
             north: [
                 -lat0.sin() * lon0.cos(),
@@ -1633,18 +1639,19 @@ fn clip_segment_to_convex_taylor(
     let mut t_hi = 1.0_f64;
     let eps = smax * 1e-9;
 
-    let clip_bound = |v0: f64, dv: f64, bound: f64, keep_ge: bool, t_lo: &mut f64, t_hi: &mut f64| -> bool {
-        if dv.abs() < 1e-18 {
-            return if keep_ge { v0 >= bound } else { v0 <= bound };
-        }
-        let t_hit = (bound - v0) / dv;
-        if (dv > 0.0) == keep_ge {
-            *t_lo = t_lo.max(t_hit);
-        } else {
-            *t_hi = t_hi.min(t_hit);
-        }
-        *t_lo <= *t_hi
-    };
+    let clip_bound =
+        |v0: f64, dv: f64, bound: f64, keep_ge: bool, t_lo: &mut f64, t_hi: &mut f64| -> bool {
+            if dv.abs() < 1e-18 {
+                return if keep_ge { v0 >= bound } else { v0 <= bound };
+            }
+            let t_hit = (bound - v0) / dv;
+            if (dv > 0.0) == keep_ge {
+                *t_lo = t_lo.max(t_hit);
+            } else {
+                *t_hi = t_hi.min(t_hit);
+            }
+            *t_lo <= *t_hi
+        };
 
     if let Some(v) = min_x
         && !clip_bound(p0.0, dx, v, true, &mut t_lo, &mut t_hi)
@@ -1723,15 +1730,7 @@ fn clip_segment_to_taylor_multi(
         ),
         3 => {
             let top = clip_segment_to_convex_taylor(p0, p1, smax, None, None, Some(-eps), None);
-            let q3 = clip_segment_to_convex_taylor(
-                p0,
-                p1,
-                smax,
-                None,
-                Some(eps),
-                None,
-                Some(eps),
-            );
+            let q3 = clip_segment_to_convex_taylor(p0, p1, smax, None, Some(eps), None, Some(eps));
             match (top, q3) {
                 (Some(a), Some(b)) => {
                     if (a.1.0 - b.0.0).hypot(a.1.1 - b.0.1) < smax * 1e-6 {
@@ -1863,8 +1862,13 @@ pub(crate) fn tessellate_axes_taylor(
 
     sb.begin_2d(Some(pb));
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
-    sb.b2
-        .push_rect(pb.x, pb.y, pb.width, pb.height, color_to_arr(theme.figure_facecolor, 1.0));
+    sb.b2.push_rect(
+        pb.x,
+        pb.y,
+        pb.width,
+        pb.height,
+        color_to_arr(theme.figure_facecolor, 1.0),
+    );
 
     // Fill Taylor sector / semicircle / circle background
     let center_v = sb.b2.push_vert(tm.cx, tm.cy, color_to_arr(bg, 1.0));
@@ -1872,8 +1876,11 @@ pub(crate) fn tessellate_axes_taylor(
     for i in 0..=arc_segs {
         let ang = theta_max * (i as f64 / arc_segs as f64);
         let (sa, ca) = ang.sin_cos();
-        sb.b2
-            .push_vert(tm.cx + tm.outer_r * ca, tm.cy - tm.outer_r * sa, color_to_arr(bg, 1.0));
+        sb.b2.push_vert(
+            tm.cx + tm.outer_r * ca,
+            tm.cy - tm.outer_r * sa,
+            color_to_arr(bg, 1.0),
+        );
     }
     for i in 0..arc_segs as u32 {
         sb.b2.push_tri(center_v, first_v + i, first_v + i + 1);
@@ -1883,7 +1890,13 @@ pub(crate) fn tessellate_axes_taylor(
     let raw_std_ticks = if !al.y_ticks.major.is_empty() {
         al.y_ticks.major.clone()
     } else {
-        compute_ticks(0.0, tm.smax, &ScaleKind::Linear, if quadrant >= 2 { 3 } else { 5 }).major
+        compute_ticks(
+            0.0,
+            tm.smax,
+            &ScaleKind::Linear,
+            if quadrant >= 2 { 3 } else { 5 },
+        )
+        .major
     };
     let std_ticks = if quadrant >= 2 && raw_std_ticks.len() > 4 {
         raw_std_ticks.into_iter().step_by(2).collect()
@@ -2046,7 +2059,7 @@ pub(crate) fn tessellate_axes_taylor(
             rotation_deg: 45.0,
             border_color: None,
             border_width_pt: 0.0,
-                bbox: None,
+            bbox: None,
         });
     }
 
@@ -2080,8 +2093,7 @@ pub(crate) fn tessellate_axes_taylor(
                 if i < segs {
                     let (clipped_segs, count) =
                         clip_segment_to_taylor_multi((x0, y0), (x1, y1), tm.smax, quadrant);
-                    if let Some((c0, c1)) = clipped_segs.into_iter().take(count).flatten().next()
-                    {
+                    if let Some((c0, c1)) = clipped_segs.into_iter().take(count).flatten().next() {
                         if let (Some(p0), Some(p1)) = (tm.map_xy(c0.0, c0.1), tm.map_xy(c1.0, c1.1))
                         {
                             if run.is_empty() {
@@ -2090,7 +2102,12 @@ pub(crate) fn tessellate_axes_taylor(
                                 && (last.0 - p0.0).hypot(last.1 - p0.1) > 1e-2
                             {
                                 if run.len() >= 2 {
-                                    sb.b2.push_polyline(&run, 0.85, LineStyle::Dashed, rmsd_col_arr);
+                                    sb.b2.push_polyline(
+                                        &run,
+                                        0.85,
+                                        LineStyle::Dashed,
+                                        rmsd_col_arr,
+                                    );
                                 }
                                 run.clear();
                                 run.push(p0);
@@ -2101,7 +2118,8 @@ pub(crate) fn tessellate_axes_taylor(
                             }
                         }
                     } else if run.len() >= 2 {
-                        sb.b2.push_polyline(&run, 0.85, LineStyle::Dashed, rmsd_col_arr);
+                        sb.b2
+                            .push_polyline(&run, 0.85, LineStyle::Dashed, rmsd_col_arr);
                         run.clear();
                     } else {
                         run.clear();
@@ -2109,7 +2127,8 @@ pub(crate) fn tessellate_axes_taylor(
                 }
             }
             if run.len() >= 2 {
-                sb.b2.push_polyline(&run, 0.85, LineStyle::Dashed, rmsd_col_arr);
+                sb.b2
+                    .push_polyline(&run, 0.85, LineStyle::Dashed, rmsd_col_arr);
             }
             if let Some((lx, ly)) = label_candidate {
                 sb.labels.push(TextLabel {
@@ -2123,7 +2142,7 @@ pub(crate) fn tessellate_axes_taylor(
                     rotation_deg: 0.0,
                     border_color: None,
                     border_width_pt: 0.0,
-                bbox: None,
+                    bbox: None,
                 });
             }
         }
@@ -2299,9 +2318,13 @@ pub(crate) fn tessellate_axes_taylor(
                 if *linewidth > 0.0 && col[3] > 0.0 && n >= 2 {
                     let mut run: Vec<(f64, f64)> = Vec::new();
                     for i in 0..(n - 1) {
-                        if let Some((c0, c1)) =
-                            clip_segment_to_taylor((x[i], y[i]), (x[i + 1], y[i + 1]), tm.smax, quadrant)
-                            && let (Some(p0), Some(p1)) = (tm.map_xy(c0.0, c0.1), tm.map_xy(c1.0, c1.1))
+                        if let Some((c0, c1)) = clip_segment_to_taylor(
+                            (x[i], y[i]),
+                            (x[i + 1], y[i + 1]),
+                            tm.smax,
+                            quadrant,
+                        ) && let (Some(p0), Some(p1)) =
+                            (tm.map_xy(c0.0, c0.1), tm.map_xy(c1.0, c1.1))
                         {
                             if run.is_empty() {
                                 run.push(p0);
@@ -2333,8 +2356,22 @@ pub(crate) fn tessellate_axes_taylor(
                     {
                         sb.b2.push_line_segment(p0.0, p0.1, p1.0, p1.1, lw, col);
                         if *capsize > 0.0 {
-                            sb.b2.push_line_segment(p0.0, p0.1 - capsize, p0.0, p0.1 + capsize, lw, col);
-                            sb.b2.push_line_segment(p1.0, p1.1 - capsize, p1.0, p1.1 + capsize, lw, col);
+                            sb.b2.push_line_segment(
+                                p0.0,
+                                p0.1 - capsize,
+                                p0.0,
+                                p0.1 + capsize,
+                                lw,
+                                col,
+                            );
+                            sb.b2.push_line_segment(
+                                p1.0,
+                                p1.1 - capsize,
+                                p1.0,
+                                p1.1 + capsize,
+                                lw,
+                                col,
+                            );
                         }
                     }
                     if let Some(ye) = yerr
@@ -2351,8 +2388,22 @@ pub(crate) fn tessellate_axes_taylor(
                     {
                         sb.b2.push_line_segment(p0.0, p0.1, p1.0, p1.1, lw, col);
                         if *capsize > 0.0 {
-                            sb.b2.push_line_segment(p0.0 - capsize, p0.1, p0.0 + capsize, p0.1, lw, col);
-                            sb.b2.push_line_segment(p1.0 - capsize, p1.1, p1.0 + capsize, p1.1, lw, col);
+                            sb.b2.push_line_segment(
+                                p0.0 - capsize,
+                                p0.1,
+                                p0.0 + capsize,
+                                p0.1,
+                                lw,
+                                col,
+                            );
+                            sb.b2.push_line_segment(
+                                p1.0 - capsize,
+                                p1.1,
+                                p1.0 + capsize,
+                                p1.1,
+                                lw,
+                                col,
+                            );
                         }
                     }
                     if *marker != MarkerShape::None
@@ -2487,7 +2538,7 @@ pub(crate) fn tessellate_axes_taylor(
             rotation_deg: 0.0,
             border_color: None,
             border_width_pt: 0.0,
-                bbox: None,
+            bbox: None,
         });
 
         if has_neg_x && t.value > 1e-12 {
@@ -2583,9 +2634,8 @@ mod tests {
                         if max_poly_lat < 84.5 {
                             for &[x, y] in ring {
                                 let zc = (1.0 - x * x - y * y).max(0.0).sqrt();
-                                let p3z = x * basis.east[2]
-                                    + y * basis.north[2]
-                                    + zc * basis.view_dir[2];
+                                let p3z =
+                                    x * basis.east[2] + y * basis.north[2] + zc * basis.view_dir[2];
                                 let pt_lat = p3z.clamp(-1.0, 1.0).asin().to_degrees();
                                 assert!(
                                     pt_lat <= 85.0,
@@ -2599,5 +2649,3 @@ mod tests {
         }
     }
 }
-
-

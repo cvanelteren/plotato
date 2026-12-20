@@ -38,9 +38,8 @@ pub use plotato_export_typst::{TypstBackend, TypstError};
 pub use plotato_layout::{LayoutError, LayoutResult, Rect, solve_layout};
 pub use plotato_render_wgpu::{RgbaImage, WgpuError, WgpuFastBackend, WgpuQualityBackend};
 pub use plotato_style::{
-    Color, ColorCycle, Colormap, FontWeight, HatchPattern, LineStyle, MarkerShape,
-    SpineVisibility, StyleError, TextAlign, Theme, TickDirection, parse_color,
-    parse_color_with_cycle,
+    Color, ColorCycle, Colormap, FontWeight, HatchPattern, LineStyle, MarkerShape, SpineVisibility,
+    StyleError, TextAlign, Theme, TickDirection, parse_color, parse_color_with_cycle,
 };
 pub use plotato_wasm::{HtmlBackend, WasmError};
 
@@ -468,8 +467,7 @@ impl<'a> AxesHandle<'a> {
     /// Attach an automatic legend for this subplot at `loc`.
     pub fn legend(&mut self, loc: LegendLocation) -> &mut Self {
         let id = self.axes_id;
-        self.spec
-            .add_legend(GuideTarget::Axes(id), loc, None, None);
+        self.spec.add_legend(GuideTarget::Axes(id), loc, None, None);
         self
     }
 
@@ -502,7 +500,11 @@ mod tests {
 
         // Subplot 0: Line + Scatter + Legend + explicit limits
         fig.axes(0)
-            .plot(&[0.0, 1.0, 2.0, 3.0, 4.0], &[0.4, 1.9, 1.3, 2.8, 2.5], Some("Model"))
+            .plot(
+                &[0.0, 1.0, 2.0, 3.0, 4.0],
+                &[0.4, 1.9, 1.3, 2.8, 2.5],
+                Some("Model"),
+            )
             .scatter(&[0.5, 1.5, 2.5, 3.5], &[1.1, 1.6, 2.2, 2.7], Some("Data"))
             .title("Signal & Samples")
             .xlabel("Time (s)")
@@ -534,7 +536,11 @@ mod tests {
 
         // Subplot 3: Log-scale curve
         fig.axes(3)
-            .plot(&[1.0, 10.0, 100.0, 1000.0], &[1.0, 4.0, 25.0, 120.0], Some("Scaling"))
+            .plot(
+                &[1.0, 10.0, 100.0, 1000.0],
+                &[1.0, 4.0, 25.0, 120.0],
+                Some("Scaling"),
+            )
             .xscale(ScaleKind::Log { base: 10.0 })
             .yscale(ScaleKind::Log { base: 10.0 })
             .title("Log-Log Scaling")

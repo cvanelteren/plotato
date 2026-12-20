@@ -219,7 +219,10 @@ impl RetainedGpuScene {
             let Some(ax) = spec.axes_ref(al.axes_id) else {
                 continue;
             };
-            if !matches!(ax.projection, AxesProjection::Cartesian2D | AxesProjection::Wcs(_)) {
+            if !matches!(
+                ax.projection,
+                AxesProjection::Cartesian2D | AxesProjection::Wcs(_)
+            ) {
                 continue;
             }
             let new_x = ax.config.xlim.unwrap_or(al.x_bounds);
@@ -284,9 +287,10 @@ impl RetainedGpuScene {
 
             let grid_start = dyn_b2.idx_pos();
             let (x_ticks, y_ticks) = if let AxesProjection::Wcs(wcs) = &ax.projection {
-                let has_img = ax.series.iter().any(|s| {
-                    matches!(s, SeriesSpec::Image { .. } | SeriesSpec::QuadMesh { .. })
-                });
+                let has_img = ax
+                    .series
+                    .iter()
+                    .any(|s| matches!(s, SeriesSpec::Image { .. } | SeriesSpec::QuadMesh { .. }));
                 let wcs_grid = tessellate_wcs_graticules(
                     &mut dyn_b2,
                     wcs,
@@ -727,7 +731,8 @@ impl RetainedGpuScene {
                                     rpass.set_pipeline(&pipelines.pipeline_2d);
                                     rpass.set_bind_group(0, &self.bg_2d_identity, &[]);
                                     rpass.set_vertex_buffer(0, dvb.slice(..));
-                                    rpass.set_index_buffer(dib.slice(..), wgpu::IndexFormat::Uint32);
+                                    rpass
+                                        .set_index_buffer(dib.slice(..), wgpu::IndexFormat::Uint32);
                                     rpass.draw_indexed(dr.clone(), 0, 0..1);
                                 }
                                 continue;
@@ -750,7 +755,8 @@ impl RetainedGpuScene {
                                     rpass.set_pipeline(&pipelines.pipeline_2d);
                                     rpass.set_bind_group(0, &self.bg_2d_identity, &[]);
                                     rpass.set_vertex_buffer(0, dvb.slice(..));
-                                    rpass.set_index_buffer(dib.slice(..), wgpu::IndexFormat::Uint32);
+                                    rpass
+                                        .set_index_buffer(dib.slice(..), wgpu::IndexFormat::Uint32);
                                     rpass.draw_indexed(dr.clone(), 0, 0..1);
                                 }
                                 continue;
@@ -881,9 +887,12 @@ impl RetainedGpuScene {
                         ) else {
                             continue;
                         };
-                        let Some((vx, vy, vw, vh, sx, sy, sw, sh)) =
-                            rect_to_viewport_and_scissor(bg_item.plot_box, dpi, width_px, height_px)
-                        else {
+                        let Some((vx, vy, vw, vh, sx, sy, sw, sh)) = rect_to_viewport_and_scissor(
+                            bg_item.plot_box,
+                            dpi,
+                            width_px,
+                            height_px,
+                        ) else {
                             continue;
                         };
                         rpass.set_viewport(vx, vy, vw, vh, 0.0, 1.0);
@@ -910,9 +919,7 @@ impl RetainedGpuScene {
             }
 
             // Emit any dynamic ticks for moved axes that didn't have a static Ticks batch (e.g. initially empty)
-            if is_last
-                && let (Some(dvb), Some(dib)) = (&dyn_vbuf, &dyn_ibuf)
-            {
+            if is_last && let (Some(dvb), Some(dib)) = (&dyn_vbuf, &dyn_ibuf) {
                 for (&aid, dr) in &dyn_ticks_ranges {
                     if !emitted_dyn_ticks.contains(&aid) && dr.start < dr.end {
                         rpass.set_viewport(0.0, 0.0, width_px as f32, height_px as f32, 0.0, 1.0);
@@ -979,7 +986,13 @@ impl RetainedGpuScene {
         // Composite static labels (skipping replaced tick label ranges) + fresh dynamic tick labels.
         if moved_2d_axes.is_empty() {
             if bgra {
-                text::composite_labels_bgra(&mut pixels, width_px, height_px, &self.scene.labels, dpi)?;
+                text::composite_labels_bgra(
+                    &mut pixels,
+                    width_px,
+                    height_px,
+                    &self.scene.labels,
+                    dpi,
+                )?;
             } else {
                 text::composite_labels(&mut pixels, width_px, height_px, &self.scene.labels, dpi)?;
             }

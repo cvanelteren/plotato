@@ -440,7 +440,11 @@ impl CelestialFrame {
 
 /// Hipparcos / IAU / Astropy standard ICRS → Galactic 3×3 orthogonal rotation matrix.
 const R_ICRS_TO_GAL: [[f64; 3]; 3] = [
-    [-0.0548755604162154, -0.8734370902348850, -0.4838350155487132],
+    [
+        -0.0548755604162154,
+        -0.8734370902348850,
+        -0.4838350155487132,
+    ],
     [0.4941094278755837, -0.4448296299600112, 0.7469822444972189],
     [-0.8676661490190047, -0.1980763734312015, 0.4559837761750669],
 ];
@@ -618,10 +622,9 @@ impl WcsSpec {
     /// Compute local angular scale in `deg/pixel` (mean) and local North direction vector
     /// `(nx_px, ny_px)` (unit vector in pixel space pointing toward increasing Dec/Lat).
     pub fn local_scale_and_north(&self, px: f64, py: f64) -> (f64, (f64, f64)) {
-        let fallback_scale = ((self.cd[0][0].hypot(self.cd[1][0])
-            + self.cd[0][1].hypot(self.cd[1][1]))
-            * 0.5)
-            .max(1e-9);
+        let fallback_scale =
+            ((self.cd[0][0].hypot(self.cd[1][0]) + self.cd[0][1].hypot(self.cd[1][1])) * 0.5)
+                .max(1e-9);
         let Some((ra0, dec0)) = self.pixel_to_world(px, py) else {
             return (fallback_scale, (0.0, 1.0));
         };
@@ -689,7 +692,11 @@ fn deproject_native(proj: WcsProjection, xi_deg: f64, eta_deg: f64) -> Option<(f
     match proj {
         WcsProjection::Tan => {
             let r_deg = xi_deg.hypot(eta_deg);
-            let phi = if r_deg < 1e-15 { 0.0 } else { xi_deg.atan2(-eta_deg) };
+            let phi = if r_deg < 1e-15 {
+                0.0
+            } else {
+                xi_deg.atan2(-eta_deg)
+            };
             let theta = if r_deg < 1e-15 {
                 FRAC_PI_2
             } else {
@@ -702,7 +709,11 @@ fn deproject_native(proj: WcsProjection, xi_deg: f64, eta_deg: f64) -> Option<(f
             if r_rad > 1.0 + 1e-12 {
                 return None;
             }
-            let phi = if r_rad < 1e-15 { 0.0 } else { xi_deg.atan2(-eta_deg) };
+            let phi = if r_rad < 1e-15 {
+                0.0
+            } else {
+                xi_deg.atan2(-eta_deg)
+            };
             let theta = r_rad.min(1.0).acos();
             Some((phi, theta))
         }
@@ -711,13 +722,21 @@ fn deproject_native(proj: WcsProjection, xi_deg: f64, eta_deg: f64) -> Option<(f
             if r_rad > PI + 1e-12 {
                 return None;
             }
-            let phi = if r_rad < 1e-15 { 0.0 } else { xi_deg.atan2(-eta_deg) };
+            let phi = if r_rad < 1e-15 {
+                0.0
+            } else {
+                xi_deg.atan2(-eta_deg)
+            };
             let theta = FRAC_PI_2 - r_rad;
             Some((phi, theta))
         }
         WcsProjection::Stg => {
             let r_rad = xi_deg.hypot(eta_deg).to_radians();
-            let phi = if r_rad < 1e-15 { 0.0 } else { xi_deg.atan2(-eta_deg) };
+            let phi = if r_rad < 1e-15 {
+                0.0
+            } else {
+                xi_deg.atan2(-eta_deg)
+            };
             let theta = FRAC_PI_2 - 2.0 * (0.5 * r_rad).atan();
             Some((phi, theta))
         }
@@ -726,7 +745,11 @@ fn deproject_native(proj: WcsProjection, xi_deg: f64, eta_deg: f64) -> Option<(f
             if r_rad > 2.0 + 1e-12 {
                 return None;
             }
-            let phi = if r_rad < 1e-15 { 0.0 } else { xi_deg.atan2(-eta_deg) };
+            let phi = if r_rad < 1e-15 {
+                0.0
+            } else {
+                xi_deg.atan2(-eta_deg)
+            };
             let theta = FRAC_PI_2 - 2.0 * (0.5 * r_rad).min(1.0).asin();
             Some((phi, theta))
         }
@@ -931,12 +954,7 @@ fn project_native(proj: WcsProjection, phi: f64, theta: f64) -> Option<(f64, f64
 }
 
 /// FITS Paper II spherical rotation: native `(phi, theta)` (rad) → celestial `(alpha, delta)` (deg).
-fn native_to_celestial(
-    proj: WcsProjection,
-    phi: f64,
-    theta: f64,
-    crval: [f64; 2],
-) -> (f64, f64) {
+fn native_to_celestial(proj: WcsProjection, phi: f64, theta: f64, crval: [f64; 2]) -> (f64, f64) {
     let a0 = crval[0].to_radians();
     let d0 = crval[1].to_radians();
     if proj.is_zenithal() {
@@ -956,11 +974,7 @@ fn native_to_celestial(
                 theta.to_degrees(),
             );
         }
-        let (phi_p, alpha_p) = if d0 >= 0.0 {
-            (0.0, a0 + PI)
-        } else {
-            (PI, a0)
-        };
+        let (phi_p, alpha_p) = if d0 >= 0.0 { (0.0, a0 + PI) } else { (PI, a0) };
         let delta_p = FRAC_PI_2 - d0.abs();
         let (st, ct) = theta.sin_cos();
         let (sdp, cdp) = delta_p.sin_cos();
@@ -997,11 +1011,7 @@ fn celestial_to_native(
         if d0.abs() < 1e-12 {
             return (a - a0, d);
         }
-        let (phi_p, alpha_p) = if d0 >= 0.0 {
-            (0.0, a0 + PI)
-        } else {
-            (PI, a0)
-        };
+        let (phi_p, alpha_p) = if d0 >= 0.0 { (0.0, a0 + PI) } else { (PI, a0) };
         let delta_p = FRAC_PI_2 - d0.abs();
         let (sd, cd) = d.sin_cos();
         let (sdp, cdp) = delta_p.sin_cos();
@@ -1635,7 +1645,15 @@ mod tests {
             label_lon: Some("Galactic l".to_string()),
             label_lat: Some("Galactic b".to_string()),
         };
-        let og = compute_wcs_overlay_grid(&wcs, &overlay, (-0.5, 255.5), (-0.5, 255.5), false, false, 4);
+        let og = compute_wcs_overlay_grid(
+            &wcs,
+            &overlay,
+            (-0.5, 255.5),
+            (-0.5, 255.5),
+            false,
+            false,
+            4,
+        );
         assert!(!og.grid_polylines.is_empty());
         assert!(!og.top_ticks.is_empty() || !og.right_ticks.is_empty());
 

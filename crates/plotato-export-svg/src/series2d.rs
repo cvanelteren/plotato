@@ -1,9 +1,7 @@
 use crate::SvgError;
 use crate::hatch::{HatchRegistry, resolve_hatch, resolve_hatch_color};
 use crate::markers::push_marker;
-use crate::util::{
-    DataMapper2D, push_dash_attr, push_opacity_attr, push_text, resolve_vmin_vmax,
-};
+use crate::util::{DataMapper2D, push_dash_attr, push_opacity_attr, push_text, resolve_vmin_vmax};
 use base64::Engine as _;
 use plotato_core::{
     ColorNorm, FigureSpec, Interpolation, SeriesSpec, StepMode, compute_box_stats,
@@ -11,9 +9,7 @@ use plotato_core::{
     compute_tricontour_filled_bands, compute_tricontours, compute_violin_stats,
     delaunay_triangulate,
 };
-use plotato_style::{
-    Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme,
-};
+use plotato_style::{Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme};
 use std::fmt::Write as _;
 
 pub fn render_series_2d(
@@ -299,17 +295,7 @@ pub fn render_series_2d(
             ..
         } => {
             render_quadmesh(
-                out,
-                spec,
-                x_edges,
-                y_edges,
-                z,
-                *nrows,
-                *ncols,
-                colormap,
-                *vmin,
-                *vmax,
-                *alpha,
+                out, spec, x_edges, y_edges, z, *nrows, *ncols, colormap, *vmin, *vmax, *alpha,
                 mapper,
             )?;
         }
@@ -329,21 +315,8 @@ pub fn render_series_2d(
             ..
         } => {
             render_contour(
-                out,
-                spec,
-                x,
-                y,
-                z,
-                *nrows,
-                *ncols,
-                levels,
-                *filled,
-                colormap,
-                *vmin,
-                *vmax,
-                *linewidth,
-                *alpha,
-                mapper,
+                out, spec, x, y, z, *nrows, *ncols, levels, *filled, colormap, *vmin, *vmax,
+                *linewidth, *alpha, mapper,
             )?;
         }
         SeriesSpec::Quiver {
@@ -386,17 +359,7 @@ pub fn render_series_2d(
             ..
         } => {
             render_hexbin(
-                out,
-                spec,
-                x,
-                y,
-                *gridsize,
-                colormap,
-                *vmin,
-                *vmax,
-                norm,
-                *alpha,
-                mapper,
+                out, spec, x, y, *gridsize, colormap, *vmin, *vmax, norm, *alpha, mapper,
             )?;
         }
         SeriesSpec::Stem {
@@ -492,16 +455,7 @@ pub fn render_series_2d(
             ..
         } => {
             render_barbs(
-                out,
-                x,
-                y,
-                u,
-                v,
-                *color,
-                *length_pt,
-                *linewidth,
-                *alpha,
-                mapper,
+                out, x, y, u, v, *color, *length_pt, *linewidth, *alpha, mapper,
             );
         }
         SeriesSpec::TriColor {
@@ -1075,9 +1029,10 @@ fn render_boxplot(
         }
 
         // Median line
-        if let (Some((x0, y0)), Some((x1, y1))) =
-            (map_pv(pos - hw, stats.median), map_pv(pos + hw, stats.median))
-        {
+        if let (Some((x0, y0)), Some((x1, y1))) = (
+            map_pv(pos - hw, stats.median),
+            map_pv(pos + hw, stats.median),
+        ) {
             push_simple_line(out, x0, y0, x1, y1, edgecolor, median_w, edge_alpha);
         }
 
@@ -1213,12 +1168,8 @@ fn render_violinplot(
             if let (Some((x0, y0)), Some((x1, y1))) =
                 (map_pv(pos - inner_hw, bs.q1), map_pv(pos + inner_hw, bs.q3))
             {
-                let (rx, ry, mut rw, mut rh) = (
-                    x0.min(x1),
-                    y0.min(y1),
-                    (x1 - x0).abs(),
-                    (y1 - y0).abs(),
-                );
+                let (rx, ry, mut rw, mut rh) =
+                    (x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs());
                 // Ensure miniature IQR bar remains clearly visible even at narrow widths.
                 let min_bar_px = 2.6;
                 let (adj_rx, adj_ry) = if !horizontal && rw < min_bar_px {
@@ -1655,11 +1606,11 @@ fn render_contour(
     if resolved_levels.is_empty() || (filled && resolved_levels.len() < 2) {
         let nice: Vec<f64> =
             plotato_core::compute_ticks(zmin, zmax, &plotato_core::ScaleKind::Linear, 9)
-            .major
-            .into_iter()
-            .map(|t| t.value)
-            .filter(|v| v.is_finite())
-            .collect();
+                .major
+                .into_iter()
+                .map(|t| t.value)
+                .filter(|v| v.is_finite())
+                .collect();
         if nice.len() >= 2 {
             resolved_levels = nice;
         } else {
@@ -1944,9 +1895,9 @@ fn render_quiver(
         return;
     }
 
-    let target_max_pt =
-        (mapper.plot_box.width.min(mapper.plot_box.height) / ((n as f64).sqrt().max(2.0) * 1.4))
-            .clamp(10.0, 26.0);
+    let target_max_pt = (mapper.plot_box.width.min(mapper.plot_box.height)
+        / ((n as f64).sqrt().max(2.0) * 1.4))
+        .clamp(10.0, 26.0);
     let sx_dir = if mapper.invert_x { -1.0 } else { 1.0 };
     let sy_dir = if mapper.invert_y { 1.0 } else { -1.0 };
     let lw = linewidth.max(0.6);
@@ -2049,8 +2000,18 @@ fn render_hexbin(
         let _ = write!(
             out,
             "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{rgb}\"",
-            pts[0].0, pts[0].1, pts[1].0, pts[1].1, pts[2].0, pts[2].1,
-            pts[3].0, pts[3].1, pts[4].0, pts[4].1, pts[5].0, pts[5].1,
+            pts[0].0,
+            pts[0].1,
+            pts[1].0,
+            pts[1].1,
+            pts[2].0,
+            pts[2].1,
+            pts[3].0,
+            pts[3].1,
+            pts[4].0,
+            pts[4].1,
+            pts[5].0,
+            pts[5].1,
         );
         push_opacity_attr(out, "fill-opacity", fill_alpha);
         let _ = write!(out, " stroke=\"{rgb}\" stroke-width=\"0.35\"");
@@ -2680,11 +2641,11 @@ fn render_tricontour(
     if resolved_levels.is_empty() || (filled && resolved_levels.len() < 2) {
         let nice: Vec<f64> =
             plotato_core::compute_ticks(zmin, zmax, &plotato_core::ScaleKind::Linear, 9)
-            .major
-            .into_iter()
-            .map(|t| t.value)
-            .filter(|v| v.is_finite())
-            .collect();
+                .major
+                .into_iter()
+                .map(|t| t.value)
+                .filter(|v| v.is_finite())
+                .collect();
         if nice.len() >= 2 {
             resolved_levels = nice;
         } else {
@@ -2706,13 +2667,8 @@ fn render_tricontour(
     let hi = vmax.filter(|v| v.is_finite()).unwrap_or(default_vmax);
 
     if filled {
-        let bands = compute_tricontour_filled_bands(
-            &x[..n],
-            &y[..n],
-            &z[..n],
-            tris,
-            &resolved_levels,
-        );
+        let bands =
+            compute_tricontour_filled_bands(&x[..n], &y[..n], &z[..n], tris, &resolved_levels);
         for (band_idx, band_tris) in bands {
             if band_idx + 1 >= resolved_levels.len() {
                 continue;
@@ -2751,8 +2707,7 @@ fn render_tricontour(
             }
         }
     } else {
-        let contour_levels =
-            compute_tricontours(&x[..n], &y[..n], &z[..n], tris, &resolved_levels);
+        let contour_levels = compute_tricontours(&x[..n], &y[..n], &z[..n], tris, &resolved_levels);
         let lw = linewidth.max(0.5);
         let neg_dashed = colormap.starts_with("__mono_dash_");
         for cl in contour_levels {

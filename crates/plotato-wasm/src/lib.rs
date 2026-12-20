@@ -188,8 +188,14 @@ mod tests {
             Some("Points B"),
         )
         .unwrap();
-        fig.add_bar(1, vec![0.0, 1.0, 2.0], vec![2.0, 5.0, 3.0], 0.6, Some("Bars"))
-            .unwrap();
+        fig.add_bar(
+            1,
+            vec![0.0, 1.0, 2.0],
+            vec![2.0, 5.0, 3.0],
+            0.6,
+            Some("Bars"),
+        )
+        .unwrap();
 
         let ax0 = fig.axes_mut(0).unwrap();
         ax0.set_title("Sub </script> 1")
@@ -606,18 +612,31 @@ mod tests {
 
         // HexBin hover points extracted
         assert_eq!(axes[0]["series_2d"].as_array().unwrap().len(), 1);
-        assert!(!axes[0]["series_2d"][0]["points"].as_array().unwrap().is_empty());
+        assert!(
+            !axes[0]["series_2d"][0]["points"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
 
         // Stem hover points extracted
         assert_eq!(axes[1]["series_2d"].as_array().unwrap().len(), 1);
-        assert_eq!(axes[1]["series_2d"][0]["points"].as_array().unwrap().len(), 4);
+        assert_eq!(
+            axes[1]["series_2d"][0]["points"].as_array().unwrap().len(),
+            4
+        );
 
         // Pie omits cartesian hover points
         assert_eq!(axes[2]["series_2d"].as_array().unwrap().len(), 0);
 
         // StreamPlot streamlines extracted
         assert_eq!(axes[3]["series_2d"].as_array().unwrap().len(), 1);
-        assert!(!axes[3]["series_2d"][0]["points"].as_array().unwrap().is_empty());
+        assert!(
+            !axes[3]["series_2d"][0]["points"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
@@ -639,7 +658,12 @@ mod tests {
             &Theme::ultraplot(),
         );
         let mut top_panel = AxesSpec::new(200, ax0.cell);
-        top_panel.add_line(vec![0.0, 1.0], vec![1.0, 2.0], Some("TopHist"), &Theme::ultraplot());
+        top_panel.add_line(
+            vec![0.0, 1.0],
+            vec![1.0, 2.0],
+            Some("TopHist"),
+            &Theme::ultraplot(),
+        );
         ax0.panels.push(PanelSpec {
             side: Side::Top,
             width_pt: 28.0,
@@ -685,7 +709,12 @@ mod tests {
             &Theme::ultraplot(),
         );
         let mut twin = AxesSpec::new(201, ax1.cell);
-        twin.add_line(vec![0.0, 1.0], vec![10.0, 20.0], Some("Twin"), &Theme::ultraplot());
+        twin.add_line(
+            vec![0.0, 1.0],
+            vec![10.0, 20.0],
+            Some("Twin"),
+            &Theme::ultraplot(),
+        );
         ax1.twin_x = Some(Box::new(twin));
 
         fig.add_legend(GuideTarget::Axes(1), LegendLocation::LowerLeft, None, None);
@@ -704,7 +733,10 @@ mod tests {
         assert_eq!(axes[1]["is_3d"], false);
         assert!(axes[1]["twin_x"].is_object());
         assert_eq!(axes[1]["twin_x"]["series_2d"].as_array().unwrap().len(), 1);
-        assert_eq!(axes[1]["series_2d"][0]["points"].as_array().unwrap().len(), 3);
+        assert_eq!(
+            axes[1]["series_2d"][0]["points"].as_array().unwrap().len(),
+            3
+        );
         assert!(html.contains("data-mp-legend-item=\"0:0\""));
         assert!(html.contains("data-mp-zoom-layer=\"0\""));
         assert!(html.contains("data-mp-zoom-layer=\"1\""));
@@ -721,8 +753,18 @@ mod tests {
 
         let mut fig = FigureSpec::subplots(1, 1);
         let ax = fig.axes_mut(0).unwrap();
-        ax.add_line(vec![0.0, 1.0, 2.0], vec![1.0, 3.0, 2.0], Some("Primary A"), &Theme::ultraplot());
-        ax.add_line(vec![0.0, 1.0, 2.0], vec![2.0, 1.0, 4.0], Some("Primary B"), &Theme::ultraplot());
+        ax.add_line(
+            vec![0.0, 1.0, 2.0],
+            vec![1.0, 3.0, 2.0],
+            Some("Primary A"),
+            &Theme::ultraplot(),
+        );
+        ax.add_line(
+            vec![0.0, 1.0, 2.0],
+            vec![2.0, 1.0, 4.0],
+            Some("Primary B"),
+            &Theme::ultraplot(),
+        );
         ax.patches.push(PatchSpec::HLine {
             y: 2.5,
             xmin_frac: 0.0,
@@ -735,11 +777,21 @@ mod tests {
         });
 
         let mut tx = AxesSpec::new(101, ax.cell);
-        tx.add_line(vec![0.0, 1.0, 2.0], vec![10.0, 30.0, 20.0], Some("Right Y"), &Theme::ultraplot());
+        tx.add_line(
+            vec![0.0, 1.0, 2.0],
+            vec![10.0, 30.0, 20.0],
+            Some("Right Y"),
+            &Theme::ultraplot(),
+        );
         ax.twin_x = Some(Box::new(tx));
 
         let mut ty = AxesSpec::new(102, ax.cell);
-        ty.add_line(vec![100.0, 200.0, 300.0], vec![1.5, 2.5, 3.5], Some("Top X"), &Theme::ultraplot());
+        ty.add_line(
+            vec![100.0, 200.0, 300.0],
+            vec![1.5, 2.5, 3.5],
+            Some("Top X"),
+            &Theme::ultraplot(),
+        );
         ax.twin_y = Some(Box::new(ty));
 
         fig.add_legend(GuideTarget::Axes(0), LegendLocation::UpperLeft, None, None);
@@ -957,7 +1009,13 @@ mod tests {
         assert_eq!(insets.len(), 1);
         assert_eq!(insets[0]["axes_id"], 300);
         assert_eq!(insets[0]["series_2d"][0]["label"], "InsetLine");
-        assert_eq!(insets[0]["series_2d"][0]["points"].as_array().unwrap().len(), 3);
+        assert_eq!(
+            insets[0]["series_2d"][0]["points"]
+                .as_array()
+                .unwrap()
+                .len(),
+            3
+        );
         assert!(html.contains("data-mp-zoom-layer=\"300\""));
         assert!(html.contains("data-mp-series-ax=\"300\" data-mp-series-idx=\"0\""));
         assert!(html.contains("-clip-ax-0-i0"));
@@ -1019,20 +1077,53 @@ mod tests {
         fig.grid.share_x = plotato_core::ShareMode::None;
         fig.grid.share_y = plotato_core::ShareMode::None;
 
-        fig.add_line(0, vec![0.05, 0.25, 0.5, 0.75, 0.95], vec![0.1, 0.3, 0.5, 0.7, 0.9], Some("Logit")).unwrap();
+        fig.add_line(
+            0,
+            vec![0.05, 0.25, 0.5, 0.75, 0.95],
+            vec![0.1, 0.3, 0.5, 0.7, 0.9],
+            Some("Logit"),
+        )
+        .unwrap();
         fig.axes[0].config.xscale = ScaleKind::Logit;
         fig.axes[0].config.yscale = ScaleKind::Logit;
 
-        fig.add_line(1, vec![-9.0, -4.0, 0.0, 4.0, 9.0], vec![0.0, 1.0, 4.0, 9.0, 16.0], Some("Power")).unwrap();
-        fig.axes[1].config.xscale = ScaleKind::Power { gamma: 0.5, inverse: false };
+        fig.add_line(
+            1,
+            vec![-9.0, -4.0, 0.0, 4.0, 9.0],
+            vec![0.0, 1.0, 4.0, 9.0, 16.0],
+            Some("Power"),
+        )
+        .unwrap();
+        fig.axes[1].config.xscale = ScaleKind::Power {
+            gamma: 0.5,
+            inverse: false,
+        };
 
-        fig.add_line(2, vec![1.0, 2.0, 5.0, 10.0], vec![1.0, 2.0, 4.0, 8.0], Some("Inverse")).unwrap();
+        fig.add_line(
+            2,
+            vec![1.0, 2.0, 5.0, 10.0],
+            vec![1.0, 2.0, 4.0, 8.0],
+            Some("Inverse"),
+        )
+        .unwrap();
         fig.axes[2].config.xscale = ScaleKind::Inverse;
 
-        fig.add_line(3, vec![0.0, 1.0, 2.0], vec![-60.0, 0.0, 60.0], Some("SineLat")).unwrap();
+        fig.add_line(
+            3,
+            vec![0.0, 1.0, 2.0],
+            vec![-60.0, 0.0, 60.0],
+            Some("SineLat"),
+        )
+        .unwrap();
         fig.axes[3].config.yscale = ScaleKind::SineLat;
 
-        fig.add_line(4, vec![0.0, 1.0, 2.0], vec![-70.0, 0.0, 70.0], Some("MercLat")).unwrap();
+        fig.add_line(
+            4,
+            vec![0.0, 1.0, 2.0],
+            vec![-70.0, 0.0, 70.0],
+            Some("MercLat"),
+        )
+        .unwrap();
         fig.axes[4].config.yscale = ScaleKind::MercatorLat { thresh: 85.0 };
 
         fig.axes[5].projection = AxesProjection::Geo {
@@ -1063,7 +1154,12 @@ mod tests {
             show_innerborders: false,
             innerborders_color: None,
         };
-        fig.axes[5].add_scatter(vec![0.0, 10.0], vec![20.0, 45.0], Some("Pts"), &Theme::ultraplot());
+        fig.axes[5].add_scatter(
+            vec![0.0, 10.0],
+            vec![20.0, 45.0],
+            Some("Pts"),
+            &Theme::ultraplot(),
+        );
 
         let html = render_interactive_html(&fig).expect("interactive HTML should render");
         let payload = extract_json_payload(&html);
@@ -1076,7 +1172,10 @@ mod tests {
         assert_eq!(axes[3]["yscale"]["kind"], "sine_lat");
         assert_eq!(axes[4]["yscale"]["kind"], "mercator_lat");
         assert_eq!(axes[5]["projection"], "geo");
-        assert_eq!(axes[5]["series_2d"][0]["points"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            axes[5]["series_2d"][0]["points"].as_array().unwrap().len(),
+            2
+        );
         assert!(html.contains("s.kind === \"logit\""));
         assert!(html.contains("s.kind === \"power\""));
         assert!(html.contains("s.kind === \"inverse\""));
@@ -1150,8 +1249,13 @@ mod tests {
         };
         fig.axes[0].config.yscale = ScaleKind::Asinh { linear_width: 0.5 };
 
-        fig.add_line(1, vec![0.0, 5.0, 15.0], vec![-10.0, 0.0, 10.0], Some("Cutoff"))
-            .unwrap();
+        fig.add_line(
+            1,
+            vec![0.0, 5.0, 15.0],
+            vec![-10.0, 0.0, 10.0],
+            Some("Cutoff"),
+        )
+        .unwrap();
         fig.axes[1].config.xscale = ScaleKind::Cutoff {
             thresholds: vec![1.0, 10.0],
             scales: vec![1.0, f64::INFINITY, 1.0],

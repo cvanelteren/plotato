@@ -49,7 +49,10 @@ def test_mosaic_1d_2d_int_and_string() -> None:
     assert axs1[0, 0] is axs1[0, 1]
     assert axs1[0, 2] is axs1[1]
     lay1 = _layout(fig1)
-    assert lay1["axes"][0]["plot_box"]["width"] > lay1["axes"][1]["plot_box"]["width"] * 1.8
+    assert (
+        lay1["axes"][0]["plot_box"]["width"]
+        > lay1["axes"][1]["plot_box"]["width"] * 1.8
+    )
 
     # 2D int mosaic with empty slot 0
     fig2, axs2 = uplt.subplots(array=[[1, 0, 2], [3, 3, 2]])
@@ -166,12 +169,20 @@ def test_spacing_wspace_hspace_space_and_pads() -> None:
     # outerpad shifts outer left margin
     assert ll[0]["plot_box"]["x"] > lt[0]["plot_box"]["x"] + 15.0
     # innerpad enlarges both column and row gaps
-    gap_x_tight = lt[1]["plot_box"]["x"] - (lt[0]["plot_box"]["x"] + lt[0]["plot_box"]["width"])
-    gap_x_loose = ll[1]["plot_box"]["x"] - (ll[0]["plot_box"]["x"] + ll[0]["plot_box"]["width"])
+    gap_x_tight = lt[1]["plot_box"]["x"] - (
+        lt[0]["plot_box"]["x"] + lt[0]["plot_box"]["width"]
+    )
+    gap_x_loose = ll[1]["plot_box"]["x"] - (
+        ll[0]["plot_box"]["x"] + ll[0]["plot_box"]["width"]
+    )
     assert gap_x_loose > gap_x_tight + 20.0
 
-    gap_y_tight = lt[2]["plot_box"]["y"] - (lt[0]["plot_box"]["y"] + lt[0]["plot_box"]["height"])
-    gap_y_loose = ll[2]["plot_box"]["y"] - (ll[0]["plot_box"]["y"] + ll[0]["plot_box"]["height"])
+    gap_y_tight = lt[2]["plot_box"]["y"] - (
+        lt[0]["plot_box"]["y"] + lt[0]["plot_box"]["height"]
+    )
+    gap_y_loose = ll[2]["plot_box"]["y"] - (
+        ll[0]["plot_box"]["y"] + ll[0]["plot_box"]["height"]
+    )
     assert gap_y_loose > gap_y_tight + 20.0
 
     # panelpad increases panel-to-parent gap (while preserving minimum tick-clearance)
@@ -616,7 +627,12 @@ def test_axes_spines_visibility_proxy() -> None:
 
     ax.format(spines="none")
     cfg = _spec(fig)["axes"][0]["config"]
-    assert cfg["spines"] == {"top": False, "bottom": False, "left": False, "right": False}
+    assert cfg["spines"] == {
+        "top": False,
+        "bottom": False,
+        "left": False,
+        "right": False,
+    }
     ax.format(spines="all")
     assert _spec(fig)["axes"][0]["config"]["spines"] == {
         "top": True,
@@ -728,7 +744,11 @@ def test_dualx_and_dualy_transforms_and_log() -> None:
     ax.format(xscale="log", xlim=(0.1, 10.0), ylim=(0.0, 20.0))
 
     ax.dualx("top", functions=(lambda v: 1.0 / v, lambda v: 1.0 / v), label="1/x")
-    ax.dualy("right", functions=(lambda v: v * 1.8 + 32.0, lambda v: (v - 32.0) / 1.8), label="F")
+    ax.dualy(
+        "right",
+        functions=(lambda v: v * 1.8 + 32.0, lambda v: (v - 32.0) / 1.8),
+        label="F",
+    )
 
     lay = _layout(fig)["axes"][0]
     sec = lay["secondary_axes"]
@@ -767,11 +787,15 @@ def test_inset_axes_zoom_kw_and_transform() -> None:
     parent_pb = lay["plot_box"]
     insets = lay["insets"]
     assert len(insets) == 2
-    assert insets[0]["axes"]["plot_box"]["width"] == pytest.approx(0.35 * parent_pb["width"], rel=0.02)
+    assert insets[0]["axes"]["plot_box"]["width"] == pytest.approx(
+        0.35 * parent_pb["width"], rel=0.02
+    )
     assert insets[0]["indicator_rect"] is not None
     assert len(insets[0]["connectors"]) > 0
     # Data transform: width 3.0 out of xlim span 10.0 -> 0.3 * parent width
-    assert insets[1]["axes"]["plot_box"]["width"] == pytest.approx(0.30 * parent_pb["width"], rel=0.02)
+    assert insets[1]["axes"]["plot_box"]["width"] == pytest.approx(
+        0.30 * parent_pb["width"], rel=0.02
+    )
     assert insets[1]["indicator_rect"] is None
     _assert_nonblank_png(fig)
 
@@ -813,7 +837,9 @@ def test_colorbar_outer_spanning_stacked_and_inset() -> None:
     cbs = lay["colorbars"]
     assert len(cbs) == 4
     # Stacked right colorbars step outward in x
-    assert cbs[1]["bar_rect"]["x"] > cbs[0]["bar_rect"]["x"] + cbs[0]["bar_rect"]["width"]
+    assert (
+        cbs[1]["bar_rect"]["x"] > cbs[0]["bar_rect"]["x"] + cbs[0]["bar_rect"]["width"]
+    )
     # Spanning bottom colorbar spans wider than a single subplot
     single_w = lay["axes"][2]["plot_box"]["width"]
     assert cbs[3]["bar_rect"]["width"] > single_w * 1.8
@@ -838,7 +864,9 @@ def test_colorbar_align_and_shrink_length_equivalence() -> None:
     axs2[1].colorbar(m0, loc="top", shrink=0.5, align="left")
     axs2[1].colorbar(m0, loc="bottom", shrink=0.5, align="right")
 
-    cb_aligns = [g["Colorbar"]["align"] for g in _spec(fig2)["guides"] if "Colorbar" in g]
+    cb_aligns = [
+        g["Colorbar"]["align"] for g in _spec(fig2)["guides"] if "Colorbar" in g
+    ]
     assert cb_aligns == ["Start", "End", "Start", "End"]
 
     with pytest.raises(ValueError, match="horizontal"):
@@ -920,7 +948,9 @@ def test_legend_align_order_center_alphabetize() -> None:
         ax.plot([0, 1], [1, 0], label="Alpha")
         ax.plot([0, 1], [0.5, 0.5], label="Bravo")
 
-    axs[0].legend(loc="bottom", align="right", ncol=2, order="F", center=True, alphabetize=True)
+    axs[0].legend(
+        loc="bottom", align="right", ncol=2, order="F", center=True, alphabetize=True
+    )
     axs[1].legend(loc="left", align="bottom", ncol=1, alphabetize=True, reverse=True)
     fig.legend(loc="top", align="left", ncol=3, alphabetize=True)
 
@@ -1003,8 +1033,12 @@ def test_legend_entry_and_entrylegend() -> None:
     fig, ax = uplt.subplots()
     entries = [
         LegendEntry("Trend", color="red7", kind="line", linestyle="--", linewidth=2.5),
-        LegendEntry("Samples", color="blue7", kind="marker", marker="s", markersize=8.0),
-        LegendEntry("Region", color="green6", kind="patch", alpha=0.6, edgecolor="black"),
+        LegendEntry(
+            "Samples", color="blue7", kind="marker", marker="s", markersize=8.0
+        ),
+        LegendEntry(
+            "Region", color="green6", kind="patch", alpha=0.6, edgecolor="black"
+        ),
     ]
     raw_entries, raw_labels = ax.entrylegend(entries, add=False)
     assert len(raw_entries) == 3
@@ -1099,7 +1133,12 @@ def test_geolegend_hatches_shorthands_and_add_flag() -> None:
     assert all(e.kind == "patch" for e in ents)
     assert [e.hatch for e in ents] == ["/", "."]
 
-    ax.geolegend({"Land": "#a8c69f", "Water": "#9ec5e6"}, hatches=["/", "."], loc="ul", title="Cover")
+    ax.geolegend(
+        {"Land": "#a8c69f", "Water": "#9ec5e6"},
+        hatches=["/", "."],
+        loc="ul",
+        title="Cover",
+    )
     fig.geolegend(["Urban", "Forest"], ["#888888", "#2d6a4f"], loc="b", ncols=2)
     assert len(_layout(fig)["legends"]) == 2
     _assert_nonblank_png(fig)

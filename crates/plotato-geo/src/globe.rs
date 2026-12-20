@@ -264,7 +264,10 @@ mod tests {
                 (va[2] + vb[2] + vc[2]) / 3.0,
             ];
             let dot = cross[0] * centroid[0] + cross[1] * centroid[1] + cross[2] * centroid[2];
-            assert!(dot > 0.0, "triangle [{a},{b},{c}] has inward/zero normal: dot={dot}");
+            assert!(
+                dot > 0.0,
+                "triangle [{a},{b},{c}] has inward/zero normal: dot={dot}"
+            );
         }
 
         let empty = build_globe_mesh(0, 10, 1.0);
@@ -307,7 +310,10 @@ mod tests {
             ("South Pole", 0.0, -90.0),
         ];
         for (name, lon, lat) in land_cities {
-            assert!(point_in_land(lon, lat), "{name} ({lon}, {lat}) should be land");
+            assert!(
+                point_in_land(lon, lat),
+                "{name} ({lon}, {lat}) should be land"
+            );
         }
 
         // Major oceans & seas
@@ -323,7 +329,10 @@ mod tests {
             ("Red Sea", 38.0, 20.0),
         ];
         for (name, lon, lat) in ocean_points {
-            assert!(!point_in_land(lon, lat), "{name} ({lon}, {lat}) should be ocean");
+            assert!(
+                !point_in_land(lon, lat),
+                "{name} ({lon}, {lat}) should be ocean"
+            );
         }
     }
 }

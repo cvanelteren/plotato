@@ -40,7 +40,9 @@ def test_plot3d_bar3d_watertight_and_colormap() -> None:
     y = np.array([0.0, 0.0, 1.0, 1.0])
     z = np.zeros(4)
     dz = np.array([1.2, 2.6, 1.9, 3.4])
-    ret = plot3d.bar3d(axs[0], x, y, z, 0.6, 0.6, dz, color="#2b5b84", shade=True, label="Bars")
+    ret = plot3d.bar3d(
+        axs[0], x, y, z, 0.6, 0.6, dz, color="#2b5b84", shade=True, label="Bars"
+    )
     assert ret is axs[0]
     axs[0].format(title="Bar3D Shaded", xlabel="X", ylabel="Y", zlabel="Z")
 
@@ -51,7 +53,9 @@ def test_plot3d_bar3d_watertight_and_colormap() -> None:
     assert len(mesh0[0]["vertices"]) == 4 * 24
 
     # Right: colormapped heights returning a Mappable
-    m = plot3d.bar3d(axs[1], x, y, z, 0.6, 0.6, dz, cmap="Viridis", alpha=0.92, shade=False)
+    m = plot3d.bar3d(
+        axs[1], x, y, z, 0.6, 0.6, dz, cmap="Viridis", alpha=0.92, shade=False
+    )
     assert isinstance(m, Mappable)
     fig.colorbar(m, loc="r", label="Height")
     axs[1].format(title="Bar3D Colormapped")
@@ -69,7 +73,17 @@ def test_plot3d_quiver3d_and_normalize() -> None:
     U, V, W = -Y, X, 0.4 * np.ones_like(Z)
 
     ret0 = plot3d.quiver3d(
-        axs[0], X, Y, Z, U, V, W, length=0.35, normalize=False, color="#c85a32", label="Swirl"
+        axs[0],
+        X,
+        Y,
+        Z,
+        U,
+        V,
+        W,
+        length=0.35,
+        normalize=False,
+        color="#c85a32",
+        label="Swirl",
     )
     assert ret0 is axs[0]
     axs[0].format(title="Quiver3D Raw")
@@ -110,9 +124,15 @@ def test_plot3d_contour3d_and_wall_projections() -> None:
     m = plot3d.contour3d(ax, X, Y, Z, levels=8, cmap="Viridis", linewidth=1.3)
     assert isinstance(m, Mappable)
     # Wall projection onto z=-0.6 plane, x=-2.2 wall, and y=2.2 wall
-    plot3d.contour3d(ax, X, Y, Z, levels=6, cmap="Plasma", zdir="z", offset=-0.6, alpha=0.8)
-    plot3d.contour3d(ax, X, Y, Z, levels=5, cmap="Ice", zdir="x", offset=-2.2, alpha=0.75)
-    plot3d.contour3d(ax, X, Y, Z, levels=5, cmap="Fire", zdir="y", offset=2.2, alpha=0.75)
+    plot3d.contour3d(
+        ax, X, Y, Z, levels=6, cmap="Plasma", zdir="z", offset=-0.6, alpha=0.8
+    )
+    plot3d.contour3d(
+        ax, X, Y, Z, levels=5, cmap="Ice", zdir="x", offset=-2.2, alpha=0.75
+    )
+    plot3d.contour3d(
+        ax, X, Y, Z, levels=5, cmap="Fire", zdir="y", offset=2.2, alpha=0.75
+    )
 
     fig.colorbar(m, loc="r", label="Elevation")
     ax.format(title="Contour3D", xlabel="X", ylabel="Y", zlabel="Z")
@@ -192,7 +212,9 @@ def test_beeswarm_shap_and_orientations() -> None:
 
     # Classic categorical vertical beeswarm with vertical=True
     groups = [rng.normal(loc=i * 0.8, scale=0.4, size=24) for i in range(3)]
-    ret = extra_plots.beeswarm(axs[1], groups, labels=["Ctrl", "Low", "High"], vertical=True)
+    ret = extra_plots.beeswarm(
+        axs[1], groups, labels=["Ctrl", "Low", "High"], vertical=True
+    )
     assert ret is axs[1]
     axs[1].format(title="Categorical Beeswarm")
 
@@ -320,7 +342,11 @@ def test_ribbon_transition_matrix_and_long_form() -> None:
     # 3. Ranked category dict across x with node bars
     extra_plots.ribbon(
         axs[2],
-        {"Alpha": [10, 25, 18, 30], "Beta": [22, 14, 32, 12], "Gamma": [15, 20, 12, 24]},
+        {
+            "Alpha": [10, 25, 18, 30],
+            "Beta": [22, 14, 32, 12],
+            "Gamma": [15, 20, 12, 24],
+        },
         x=[2021, 2022, 2023, 2024],
     )
     axs[2].format(title="Ribbon Ranked")
@@ -342,7 +368,13 @@ def test_ribbon_transition_matrix_and_long_form() -> None:
     fig2, ax2 = mp.subplots(1, 1)
     extra_plots.ribbon(
         ax2,
-        _MiniDF({"source": ["S1", "S1", "S2"], "target": ["T1", "T2", "T2"], "value": [12.0, 8.0, 15.0]}),
+        _MiniDF(
+            {
+                "source": ["S1", "S1", "S2"],
+                "target": ["T1", "T2", "T2"],
+                "value": [12.0, 8.0, 15.0],
+            }
+        ),
     )
     svg2, _ = _assert_svg_and_png(fig2)
     assert "S1" in svg2 and "T2" in svg2

@@ -47,10 +47,14 @@ def test_ternary_scatter_plot_fill_text_and_labels() -> None:
     assert m is not None
 
     # Path and filled simplex region
-    ax.plot([80, 20, 20, 80], [10, 70, 10, 10], [10, 10, 70, 10], color="#e8a355", lw=1.4)
+    ax.plot(
+        [80, 20, 20, 80], [10, 70, 10, 10], [10, 10, 70, 10], color="#e8a355", lw=1.4
+    )
     ax.fill([60, 20, 20], [20, 60, 20], [20, 20, 60], color="#42b7c2", alpha=0.2)
     ax.text(33.3, 33.3, 33.4, "Center", ha="center", va="center")
-    ax.format(tlabel="Clay (%)", llabel="Silt (%)", rlabel="Sand (%)", title="Soil texture")
+    ax.format(
+        tlabel="Clay (%)", llabel="Silt (%)", rlabel="Sand (%)", title="Soil texture"
+    )
 
     svg = fig.to_svg()
     assert "<svg" in svg
@@ -61,7 +65,9 @@ def test_ternary_scatter_plot_fill_text_and_labels() -> None:
 
 
 def test_ternary_tricontourf_and_all_backends() -> None:
-    fig, ax = plt.subplots(proj="simplex", proj_kw={"tlabel": "A", "llabel": "B", "rlabel": "C"})
+    fig, ax = plt.subplots(
+        proj="simplex", proj_kw={"tlabel": "A", "llabel": "B", "rlabel": "C"}
+    )
     t_list, l_list, r_list, z_list = [], [], [], []
     n = 12
     for i in range(n + 1):
@@ -74,7 +80,9 @@ def test_ternary_tricontourf_and_all_backends() -> None:
             z_list.append(math.sin(3.0 * ti) + math.cos(3.0 * lj) - 0.5 * rk)
 
     m = ax.tricontourf(t_list, l_list, r_list, z_list, levels=8, cmap="magma")
-    ax.tricontour(t_list, l_list, r_list, z_list, levels=6, color="#ffffff", lw=0.6, alpha=0.45)
+    ax.tricontour(
+        t_list, l_list, r_list, z_list, levels=6, color="#ffffff", lw=0.6, alpha=0.45
+    )
     assert m is not None
 
     svg = fig.to_svg()

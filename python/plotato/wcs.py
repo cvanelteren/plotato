@@ -10,7 +10,9 @@ _WORLD_TRANSFORM_FRAMES: frozenset[str] = frozenset(
     {"world", "galactic", "icrs", "fk5", "fk4", "ecliptic", "barycentrictrueecliptic"}
 )
 
-_LON_KEYS: frozenset[str] = frozenset({"0", "ra", "lon", "glon", "l", "elon", "x", "lng"})
+_LON_KEYS: frozenset[str] = frozenset(
+    {"0", "ra", "lon", "glon", "l", "elon", "x", "lng"}
+)
 _LAT_KEYS: frozenset[str] = frozenset({"1", "dec", "lat", "glat", "b", "elat", "y"})
 
 
@@ -41,7 +43,9 @@ def _is_skycoord(obj: Any) -> bool:
     )
 
 
-def _extract_skycoord_lonlat(coord: Any, target_frame: str | None = None) -> tuple[np.ndarray, np.ndarray, str]:
+def _extract_skycoord_lonlat(
+    coord: Any, target_frame: str | None = None
+) -> tuple[np.ndarray, np.ndarray, str]:
     """Extract contiguous `(lon_deg, lat_deg, frame_name)` arrays from a duck-typed `SkyCoord`."""
     active = coord
     frame_name = str(getattr(getattr(coord, "frame", None), "name", "icrs")).lower()
@@ -51,8 +55,12 @@ def _extract_skycoord_lonlat(coord: Any, target_frame: str | None = None) -> tup
             active = coord.transform_to(tf)
             frame_name = tf
     sph = active.spherical
-    lon = np.ascontiguousarray(np.asarray(sph.lon.deg, dtype=np.float64).ravel(), dtype=np.float64)
-    lat = np.ascontiguousarray(np.asarray(sph.lat.deg, dtype=np.float64).ravel(), dtype=np.float64)
+    lon = np.ascontiguousarray(
+        np.asarray(sph.lon.deg, dtype=np.float64).ravel(), dtype=np.float64
+    )
+    lat = np.ascontiguousarray(
+        np.asarray(sph.lat.deg, dtype=np.float64).ravel(), dtype=np.float64
+    )
     return lon, lat, frame_name.upper()
 
 
@@ -100,14 +108,20 @@ class WcsTransform:
             return getattr(self._axes, "_wcs_frame", None)
         return self.frame.upper()
 
-    def world_to_pixel(self, lon: Any, lat: Any = None) -> tuple[np.ndarray, np.ndarray]:
+    def world_to_pixel(
+        self, lon: Any, lat: Any = None
+    ) -> tuple[np.ndarray, np.ndarray]:
         """Batch-transform world `(lon, lat)` degrees (or a `SkyCoord`) into pixel `(px, py)`."""
         if _is_skycoord(lon):
-            lon_arr, lat_arr, resolved_frame = _extract_skycoord_lonlat(lon, self.frame_arg)
+            lon_arr, lat_arr, resolved_frame = _extract_skycoord_lonlat(
+                lon, self.frame_arg
+            )
             frame_arg = resolved_frame
         else:
             if lat is None:
-                raise ValueError("world_to_pixel requires both lon and lat unless given a SkyCoord")
+                raise ValueError(
+                    "world_to_pixel requires both lon and lat unless given a SkyCoord"
+                )
             lon_arr = _to_deg_array(lon)
             lat_arr = _to_deg_array(lat)
             frame_arg = self.frame_arg
@@ -118,8 +132,12 @@ class WcsTransform:
 
     def pixel_to_world(self, px: Any, py: Any) -> tuple[np.ndarray, np.ndarray]:
         """Batch-transform pixel `(px, py)` coordinates into world `(lon, lat)` degrees."""
-        px_arr = np.ascontiguousarray(np.asarray(px, dtype=np.float64).ravel(), dtype=np.float64)
-        py_arr = np.ascontiguousarray(np.asarray(py, dtype=np.float64).ravel(), dtype=np.float64)
+        px_arr = np.ascontiguousarray(
+            np.asarray(px, dtype=np.float64).ravel(), dtype=np.float64
+        )
+        py_arr = np.ascontiguousarray(
+            np.asarray(py, dtype=np.float64).ravel(), dtype=np.float64
+        )
         lon, lat = self._axes._handle.wcs_pixel_to_world_batch(
             self._axes._id, px_arr, py_arr, frame=self.frame_arg
         )
@@ -132,7 +150,9 @@ class WcsTransform:
 class WcsAxisCoord:
     """Proxy for a single WCS axis coordinate (`ax.coords[0]` / `ax.coords['ra']`)."""
 
-    def __init__(self, axes: Any, axis_index: int, overlay_idx: int | None = None) -> None:
+    def __init__(
+        self, axes: Any, axis_index: int, overlay_idx: int | None = None
+    ) -> None:
         self._axes = axes
         self._axis_index = int(axis_index)
         self._overlay_idx = overlay_idx
@@ -232,8 +252,12 @@ class WcsAxisCoord:
             cfg = ax_entry.get("config") or {}
             xlim = cfg.get("xlim")
             ylim = cfg.get("ylim")
-            x0, x1 = (float(xlim[0]), float(xlim[1])) if xlim else (0.0, max(nx - 1.0, 1.0))
-            y0, y1 = (float(ylim[0]), float(ylim[1])) if ylim else (0.0, max(ny - 1.0, 1.0))
+            x0, x1 = (
+                (float(xlim[0]), float(xlim[1])) if xlim else (0.0, max(nx - 1.0, 1.0))
+            )
+            y0, y1 = (
+                (float(ylim[0]), float(ylim[1])) if ylim else (0.0, max(ny - 1.0, 1.0))
+            )
             xs = np.linspace(x0, x1, 9)
             ys = np.linspace(y0, y1, 9)
             gx, gy = np.meshgrid(xs, ys)
@@ -267,7 +291,11 @@ class WcsAxisCoord:
     def set_ticklabel_visible(self, visible: bool = True) -> WcsAxisCoord:
         """Show or hide tick labels along this coordinate axis."""
         if self._overlay_idx is None:
-            key = "ticklabel_visible_lon" if self._axis_index == 0 else "ticklabel_visible_lat"
+            key = (
+                "ticklabel_visible_lon"
+                if self._axis_index == 0
+                else "ticklabel_visible_lat"
+            )
             self._configure(**{key: bool(visible)})
         else:
             key = "show_top_ticks" if self._axis_index == 0 else "show_right_ticks"
@@ -384,7 +412,11 @@ def transform_xy_for_wcs(
     transform: Any,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Transform `(x, y)` (or `SkyCoord`) from a world WCS frame into pixel coordinates."""
-    tok = transform if isinstance(transform, WcsTransform) else WcsTransform(axes, str(transform))
+    tok = (
+        transform
+        if isinstance(transform, WcsTransform)
+        else WcsTransform(axes, str(transform))
+    )
     if _is_skycoord(x):
         return tok.world_to_pixel(x)
     return tok.world_to_pixel(x, y)

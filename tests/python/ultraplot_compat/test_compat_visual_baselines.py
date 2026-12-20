@@ -55,7 +55,9 @@ def _assert_visual_ok(
 ) -> np.ndarray:
     rgb = _render_rgb(fig, dpi=dpi)
     ink = _ink_fraction(rgb)
-    assert min_ink <= ink <= max_ink, f"Unexpected ink fraction {ink:.4f} (expected [{min_ink}, {max_ink}])"
+    assert min_ink <= ink <= max_ink, (
+        f"Unexpected ink fraction {ink:.4f} (expected [{min_ink}, {max_ink}])"
+    )
     if check_svg:
         svg = fig.to_svg()
         assert "<svg" in svg and "</svg>" in svg
@@ -90,7 +92,9 @@ def test_visual_01_1dplots_and_parametric_bands() -> None:
     rgb = _assert_visual_ok(fig)
     # Parametric + Viridis colorbar should produce distinct saturated chromatic pixels
     sat = rgb.max(axis=2).astype(int) - rgb.min(axis=2).astype(int)
-    assert float((sat > 40).mean()) > 0.015, "Expected chromatic Viridis pixels in parametric plot"
+    assert float((sat > 40).mean()) > 0.015, (
+        "Expected chromatic Viridis pixels in parametric plot"
+    )
 
 
 def test_visual_02_2dplots_contour_quiver_stream() -> None:
@@ -131,7 +135,9 @@ def test_visual_03_axes_twins_dual_and_facecolor() -> None:
     # Right half should contain tinted gray3 facecolor pixels (distinct from pure white 255)
     right_half = rgb[:, rgb.shape[1] // 2 :, :]
     gray_tint = np.all((right_half >= 170) & (right_half <= 235), axis=2)
-    assert float(gray_tint.mean()) > 0.15, "Expected gray3 axes facecolor fill in right subplot"
+    assert float(gray_tint.mean()) > 0.15, (
+        "Expected gray3 axes facecolor fill in right subplot"
+    )
 
 
 def test_visual_04_colorbar_outer_inset_extended_aligned() -> None:
@@ -291,16 +297,24 @@ def test_visual_14_statistical_box_violin_beeswarm_burd() -> None:
     # Regression check for Pair 11 beeswarm: horizontal default + BuRd diverging palette
     shap_vals = rng.normal(size=(80, 4))
     feat_vals = rng.uniform(-1, 1, size=(80, 4))
-    axs[2].beeswarm(shap_vals, feature_values=feat_vals, labels=["F1", "F2", "F3", "F4"])
+    axs[2].beeswarm(
+        shap_vals, feature_values=feat_vals, labels=["F1", "F2", "F3", "F4"]
+    )
     axs[2].format(title="Beeswarm (BuRd)")
 
     rgb = _assert_visual_ok(fig, min_ink=0.02)
     # Right third (beeswarm) should contain both blue-ish and red-ish BuRd pixels
     beeswarm_crop = rgb[:, (2 * rgb.shape[1]) // 3 :, :]
-    r_ch, g_ch, b_ch = beeswarm_crop[:, :, 0].astype(int), beeswarm_crop[:, :, 1].astype(int), beeswarm_crop[:, :, 2].astype(int)
+    r_ch, g_ch, b_ch = (
+        beeswarm_crop[:, :, 0].astype(int),
+        beeswarm_crop[:, :, 1].astype(int),
+        beeswarm_crop[:, :, 2].astype(int),
+    )
     has_blue = int(((b_ch - r_ch) > 30).sum()) > 15
     has_red = int(((r_ch - b_ch) > 30).sum()) > 15
-    assert has_blue and has_red, "Expected both blue and red BuRd diverging pixels in beeswarm"
+    assert has_blue and has_red, (
+        "Expected both blue and red BuRd diverging pixels in beeswarm"
+    )
 
 
 def test_visual_15_subplots_uneven_span_and_panels() -> None:
@@ -321,7 +335,9 @@ def test_visual_16_tickers_and_formatters() -> None:
     fig, axs = mp.subplots(ncols=2, figsize=(7, 3.0), share=False)
     x = np.linspace(0, 1, 30)
     axs[0].plot(x, x**2)
-    axs[0].format(xformatter="percent", yformatter=mp.SciFormatter(), title="Percent + Sci")
+    axs[0].format(
+        xformatter="percent", yformatter=mp.SciFormatter(), title="Percent + Sci"
+    )
 
     xl = np.logspace(0, 3, 40)
     axs[1].plot(xl, xl**0.5)
@@ -352,7 +368,9 @@ def test_official_ultraplot_186_visual_baselines() -> None:
         text=True,
         check=False,
     )
-    assert proc.returncode == 0, f"186-baseline harness failed:\n{proc.stdout[-2000:]}\n{proc.stderr[-2000:]}"
+    assert proc.returncode == 0, (
+        f"186-baseline harness failed:\n{proc.stdout[-2000:]}\n{proc.stderr[-2000:]}"
+    )
 
     report_path = REPO_ROOT / "benchmarks" / "ultraplot_186" / "report.json"
     assert report_path.exists(), f"Missing report at {report_path}"

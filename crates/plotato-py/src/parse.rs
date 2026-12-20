@@ -413,9 +413,7 @@ pub fn parse_interpolation(s: &str) -> PyResult<Interpolation> {
     match s.trim().to_ascii_lowercase().as_str() {
         "nearest" | "none" => Ok(Interpolation::Nearest),
         "bilinear" | "linear" => Ok(Interpolation::Bilinear),
-        _ => Err(PyValueError::new_err(format!(
-            "unknown interpolation: {s}"
-        ))),
+        _ => Err(PyValueError::new_err(format!("unknown interpolation: {s}"))),
     }
 }
 
@@ -467,14 +465,14 @@ pub fn parse_abc_location(s: &str) -> PyResult<AbcLocation> {
         | "upper_left_inner" | "upper left inner" => Ok(AbcLocation::UpperLeftInner),
         "uc" | "upper center" | "upper_center" | "upper-center" | "uc_inner"
         | "upper_center_inner" | "upper center inner" => Ok(AbcLocation::UpperCenterInner),
-        "ur" | "upper right" | "upper_right" | "upper-right" | "ur_inner"
-        | "upper_right_inner" | "upper right inner" => Ok(AbcLocation::UpperRightInner),
-        "ll" | "lower left" | "lower_left" | "lower-left" | "ll_inner"
-        | "lower_left_inner" | "lower left inner" => Ok(AbcLocation::LowerLeftInner),
+        "ur" | "upper right" | "upper_right" | "upper-right" | "ur_inner" | "upper_right_inner"
+        | "upper right inner" => Ok(AbcLocation::UpperRightInner),
+        "ll" | "lower left" | "lower_left" | "lower-left" | "ll_inner" | "lower_left_inner"
+        | "lower left inner" => Ok(AbcLocation::LowerLeftInner),
         "lc" | "lower center" | "lower_center" | "lower-center" | "lc_inner"
         | "lower_center_inner" | "lower center inner" => Ok(AbcLocation::LowerCenterInner),
-        "lr" | "lower right" | "lower_right" | "lower-right" | "lr_inner"
-        | "lower_right_inner" | "lower right inner" => Ok(AbcLocation::LowerRightInner),
+        "lr" | "lower right" | "lower_right" | "lower-right" | "lr_inner" | "lower_right_inner"
+        | "lower right inner" => Ok(AbcLocation::LowerRightInner),
         _ => Err(PyValueError::new_err(format!("unknown abc location: {s}"))),
     }
 }
@@ -597,10 +595,7 @@ pub fn parse_guide_target(
     }
 }
 
-pub fn parse_spines(
-    obj: &Bound<'_, PyAny>,
-    current: SpineVisibility,
-) -> PyResult<SpineVisibility> {
+pub fn parse_spines(obj: &Bound<'_, PyAny>, current: SpineVisibility) -> PyResult<SpineVisibility> {
     if obj.is_instance_of::<PyBool>() {
         let b = obj.extract::<bool>()?;
         return Ok(SpineVisibility {
@@ -686,7 +681,9 @@ pub fn parse_aspect(obj: &Bound<'_, PyAny>) -> PyResult<Option<f64>> {
     }
     if let Ok(val) = obj.extract::<f64>() {
         if !val.is_finite() || val <= 0.0 {
-            return Err(PyValueError::new_err("aspect ratio must be positive and finite"));
+            return Err(PyValueError::new_err(
+                "aspect ratio must be positive and finite",
+            ));
         }
         return Ok(Some(val));
     }
@@ -704,8 +701,7 @@ pub fn parse_aspect(obj: &Bound<'_, PyAny>) -> PyResult<Option<f64>> {
 
 pub fn parse_cycle(obj: &Bound<'_, PyAny>) -> PyResult<ColorCycle> {
     if let Ok(name) = obj.extract::<String>() {
-        return ColorCycle::by_name(&name)
-            .map_err(|e| PyValueError::new_err(e.to_string()));
+        return ColorCycle::by_name(&name).map_err(|e| PyValueError::new_err(e.to_string()));
     }
     if let Ok(color_strs) = obj.extract::<Vec<String>>() {
         let mut colors = Vec::with_capacity(color_strs.len());
@@ -1287,7 +1283,9 @@ pub fn parse_geo_projection_with_extra(
     if let Some(plat) = extra.pole_lat
         && (!plat.is_finite() || !(-90.0..=90.0).contains(&plat))
     {
-        return Err(PyValueError::new_err("pole_lat must be finite in [-90, 90]"));
+        return Err(PyValueError::new_err(
+            "pole_lat must be finite in [-90, 90]",
+        ));
     }
     if let Some(crlon) = extra.central_rotated_lon
         && !crlon.is_finite()
@@ -1508,9 +1506,7 @@ fn parse_locator_spec_inner(obj: &Bound<'_, PyAny>, allow_method: bool) -> PyRes
                 if let Some(n) = nbins
                     && n == 0
                 {
-                    return Err(PyValueError::new_err(
-                        "discrete locator nbins must be >= 1",
-                    ));
+                    return Err(PyValueError::new_err("discrete locator nbins must be >= 1"));
                 }
                 Ok(LocatorSpec::Discrete { values, nbins })
             }
@@ -1975,9 +1971,9 @@ fn parse_single_legend_entry(
             let mut sub_entries = Vec::new();
             for (sub_idx, sub_res) in sw_iter.enumerate() {
                 let sub_item = sub_res?;
-                let sub_dict = sub_item.cast::<PyDict>().map_err(|_| {
-                    PyValueError::new_err("each item in 'swatches' must be a dict")
-                })?;
+                let sub_dict = sub_item
+                    .cast::<PyDict>()
+                    .map_err(|_| PyValueError::new_err("each item in 'swatches' must be a dict"))?;
                 sub_entries.push(parse_single_legend_entry(
                     sub_dict,
                     sub_idx,

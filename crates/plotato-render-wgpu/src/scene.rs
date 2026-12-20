@@ -639,9 +639,12 @@ impl SceneCache {
                         ) else {
                             continue;
                         };
-                        let Some((vx, vy, vw, vh, sx, sy, sw, sh)) =
-                            rect_to_viewport_and_scissor(bg_item.plot_box, dpi, width_px, height_px)
-                        else {
+                        let Some((vx, vy, vw, vh, sx, sy, sw, sh)) = rect_to_viewport_and_scissor(
+                            bg_item.plot_box,
+                            dpi,
+                            width_px,
+                            height_px,
+                        ) else {
                             continue;
                         };
 

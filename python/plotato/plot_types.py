@@ -61,7 +61,7 @@ def _gaussian_kde(
         if scale <= 1e-12:
             span = max(1e-3, float(np.ptp(arr)))
             scale = span * 0.25
-        bw = max(1e-6, 0.9 * scale * (n ** -0.2))
+        bw = max(1e-6, 0.9 * scale * (n**-0.2))
 
     density = np.zeros(grid.size, dtype=np.float64)
     norm_factor = 1.0 / (n * bw * np.sqrt(2.0 * np.pi))
@@ -111,7 +111,9 @@ def raincloud(
         else [float(i) for i in range(n_groups)]
     )
     if len(pos_list) != n_groups:
-        raise ValueError(f"positions length ({len(pos_list)}) != number of groups ({n_groups})")
+        raise ValueError(
+            f"positions length ({len(pos_list)}) != number of groups ({n_groups})"
+        )
     palette = _pick_colors(n_groups, colors=colors)
     is_horiz = str(orientation).strip().lower().startswith("h")
     w = float(width)
@@ -142,7 +144,11 @@ def raincloud(
         base = pos + 0.22 * w
         offsets = np.concatenate([[base], base + scaled, [base]])
         coords = np.concatenate([[grid[0]], grid, [grid[-1]]])
-        poly = np.column_stack([coords, offsets]) if is_horiz else np.column_stack([offsets, coords])
+        poly = (
+            np.column_stack([coords, offsets])
+            if is_horiz
+            else np.column_stack([offsets, coords])
+        )
         ax.add_polygon(
             poly,
             facecolor=col,
@@ -164,18 +170,74 @@ def raincloud(
             if is_horiz:
                 ax.plot([w_lo, q1], [pos, pos], color=edgecolor, linewidth=0.9)
                 ax.plot([q3, w_hi], [pos, pos], color=edgecolor, linewidth=0.9)
-                ax.plot([w_lo, w_lo], [pos - cap_half, pos + cap_half], color=edgecolor, linewidth=0.9)
-                ax.plot([w_hi, w_hi], [pos - cap_half, pos + cap_half], color=edgecolor, linewidth=0.9)
-                ax.add_rect(q1, b0, max(1e-9, q3 - q1), box_w, facecolor=col, edgecolor=edgecolor, edgewidth=0.85, alpha=0.96)
+                ax.plot(
+                    [w_lo, w_lo],
+                    [pos - cap_half, pos + cap_half],
+                    color=edgecolor,
+                    linewidth=0.9,
+                )
+                ax.plot(
+                    [w_hi, w_hi],
+                    [pos - cap_half, pos + cap_half],
+                    color=edgecolor,
+                    linewidth=0.9,
+                )
+                ax.add_rect(
+                    q1,
+                    b0,
+                    max(1e-9, q3 - q1),
+                    box_w,
+                    facecolor=col,
+                    edgecolor=edgecolor,
+                    edgewidth=0.85,
+                    alpha=0.96,
+                )
                 # Draw median bar as a patch AFTER box so it renders crisply on top in all backends
-                ax.add_rect(med - 0.5 * med_thick, b0, med_thick, box_w, facecolor=edgecolor, edgecolor=edgecolor, edgewidth=0.0, alpha=1.0)
+                ax.add_rect(
+                    med - 0.5 * med_thick,
+                    b0,
+                    med_thick,
+                    box_w,
+                    facecolor=edgecolor,
+                    edgecolor=edgecolor,
+                    edgewidth=0.0,
+                    alpha=1.0,
+                )
             else:
                 ax.plot([pos, pos], [w_lo, q1], color=edgecolor, linewidth=0.9)
                 ax.plot([pos, pos], [q3, w_hi], color=edgecolor, linewidth=0.9)
-                ax.plot([pos - cap_half, pos + cap_half], [w_lo, w_lo], color=edgecolor, linewidth=0.9)
-                ax.plot([pos - cap_half, pos + cap_half], [w_hi, w_hi], color=edgecolor, linewidth=0.9)
-                ax.add_rect(b0, q1, box_w, max(1e-9, q3 - q1), facecolor=col, edgecolor=edgecolor, edgewidth=0.85, alpha=0.96)
-                ax.add_rect(b0, med - 0.5 * med_thick, box_w, med_thick, facecolor=edgecolor, edgecolor=edgecolor, edgewidth=0.0, alpha=1.0)
+                ax.plot(
+                    [pos - cap_half, pos + cap_half],
+                    [w_lo, w_lo],
+                    color=edgecolor,
+                    linewidth=0.9,
+                )
+                ax.plot(
+                    [pos - cap_half, pos + cap_half],
+                    [w_hi, w_hi],
+                    color=edgecolor,
+                    linewidth=0.9,
+                )
+                ax.add_rect(
+                    b0,
+                    q1,
+                    box_w,
+                    max(1e-9, q3 - q1),
+                    facecolor=col,
+                    edgecolor=edgecolor,
+                    edgewidth=0.85,
+                    alpha=0.96,
+                )
+                ax.add_rect(
+                    b0,
+                    med - 0.5 * med_thick,
+                    box_w,
+                    med_thick,
+                    facecolor=edgecolor,
+                    edgecolor=edgecolor,
+                    edgewidth=0.0,
+                    alpha=1.0,
+                )
 
         if show_points:
             center_pts = pos - 0.44 * w
@@ -209,7 +271,9 @@ def raincloud(
     return ax
 
 
-def _cubic_bezier(p0: float, p1: float, p2: float, p3: float, t: np.ndarray) -> np.ndarray:
+def _cubic_bezier(
+    p0: float, p1: float, p2: float, p3: float, t: np.ndarray
+) -> np.ndarray:
     omt = 1.0 - t
     return (
         omt * omt * omt * p0
@@ -220,8 +284,26 @@ def _cubic_bezier(p0: float, p1: float, p2: float, p3: float, t: np.ndarray) -> 
 
 
 _SANKEY_STYLE_PALETTES: dict[str, list[str]] = {
-    "budget": ["#1f4e79", "#2e7d32", "#d97706", "#b91c1c", "#0f766e", "#475569", "#7c3aed", "#0284c7"],
-    "pastel": ["#8ecae6", "#a8dadc", "#f4a261", "#e9c46a", "#cdb4db", "#b5e48c", "#ffafcc", "#bde0fe"],
+    "budget": [
+        "#1f4e79",
+        "#2e7d32",
+        "#d97706",
+        "#b91c1c",
+        "#0f766e",
+        "#475569",
+        "#7c3aed",
+        "#0284c7",
+    ],
+    "pastel": [
+        "#8ecae6",
+        "#a8dadc",
+        "#f4a261",
+        "#e9c46a",
+        "#cdb4db",
+        "#b5e48c",
+        "#ffafcc",
+        "#bde0fe",
+    ],
     "mono": ["#1e293b", "#334155", "#475569", "#64748b", "#94a3b8", "#cbd5e1"],
 }
 
@@ -249,7 +331,9 @@ def sankey(
     else:
         edges = [(src, dst, float(val)) for src, dst, val in flows if float(val) > 0.0]
     if not edges:
-        raise ValueError("sankey() requires at least one positive flow (source, target, value)")
+        raise ValueError(
+            "sankey() requires at least one positive flow (source, target, value)"
+        )
 
     nodes: list[Any] = []
     node_set: set[Any] = set()
@@ -300,11 +384,15 @@ def sankey(
                 ord_seq = node_order.get(l_idx)
                 if ord_seq is not None:
                     rank = {k: i for i, k in enumerate(ord_seq)}
-                    grp.sort(key=lambda n: (0, rank[n]) if n in rank else (1, nodes.index(n)))
+                    grp.sort(
+                        key=lambda n: (0, rank[n]) if n in rank else (1, nodes.index(n))
+                    )
         else:
             rank = {k: i for i, k in enumerate(node_order)}
             for grp in layers:
-                grp.sort(key=lambda n: (0, rank[n]) if n in rank else (1, nodes.index(n)))
+                grp.sort(
+                    key=lambda n: (0, rank[n]) if n in rank else (1, nodes.index(n))
+                )
 
     node_val = {n: max(in_sum[n], out_sum[n]) for n in nodes}
     tallest = max(sum(node_val[n] for n in grp) for grp in layers)
@@ -385,7 +473,11 @@ def sankey(
         )
         if flow_labels:
             fmt_str = flow_labels if isinstance(flow_labels, str) else "{:.1f}"
-            fl_txt = fmt_str.format(val) if "{" in fmt_str else (fmt_str % val if "%" in fmt_str else format(val, fmt_str))
+            fl_txt = (
+                fmt_str.format(val)
+                if "{" in fmt_str
+                else (fmt_str % val if "%" in fmt_str else format(val, fmt_str))
+            )
             xm = 0.5 * (x_start + x_end)
             ym = 0.25 * (y_s_top + y_s_bot + y_d_top + y_d_bot)
             ax.text(
@@ -428,9 +520,18 @@ def sankey(
         ym = y0 + 0.5 * h
         if node_label_outside:
             if layer[n] == 0:
-                ax.text(x0 - 0.012, ym, lbl, fontsize=fontsize, ha="right", color="#22252A")
+                ax.text(
+                    x0 - 0.012, ym, lbl, fontsize=fontsize, ha="right", color="#22252A"
+                )
             elif layer[n] == max_layer:
-                ax.text(x0 + nw + 0.012, ym, lbl, fontsize=fontsize, ha="left", color="#22252A")
+                ax.text(
+                    x0 + nw + 0.012,
+                    ym,
+                    lbl,
+                    fontsize=fontsize,
+                    ha="left",
+                    color="#22252A",
+                )
             else:
                 ax.text(
                     x0 + 0.5 * nw,
@@ -442,12 +543,23 @@ def sankey(
                 )
         else:
             if layer[n] == max_layer:
-                ax.text(x0 - 0.012, ym, lbl, fontsize=fontsize, ha="right", color="#22252A")
+                ax.text(
+                    x0 - 0.012, ym, lbl, fontsize=fontsize, ha="right", color="#22252A"
+                )
             else:
-                ax.text(x0 + nw + 0.012, ym, lbl, fontsize=fontsize, ha="left", color="#22252A")
+                ax.text(
+                    x0 + nw + 0.012,
+                    ym,
+                    lbl,
+                    fontsize=fontsize,
+                    ha="left",
+                    color="#22252A",
+                )
 
     xlim = (-0.18, 1.18) if node_label_outside else (-0.02, 1.02)
-    ax.format(xlim=xlim, ylim=(-0.02, 1.02), grid=False, spines=False, xticks=[], yticks=[])
+    ax.format(
+        xlim=xlim, ylim=(-0.02, 1.02), grid=False, spines=False, xticks=[], yticks=[]
+    )
     return ax
 
 
@@ -571,13 +683,17 @@ def treemap(
     eff_ha = str(t_kw.pop("ha", "center"))
     explicit_tc = t_kw.pop("color", None)
 
-    is_nested = isinstance(values, Mapping) and any(isinstance(v, Mapping) for v in values.values())
+    is_nested = isinstance(values, Mapping) and any(
+        isinstance(v, Mapping) for v in values.values()
+    )
 
     if is_nested:
         assert isinstance(values, Mapping)
         all_leaves = _collect_nested_leaves(values)
         if not all_leaves:
-            raise ValueError("treemap() requires at least one positive finite leaf value")
+            raise ValueError(
+                "treemap() requires at least one positive finite leaf value"
+            )
 
         cm_obj: Colormap | None = None
         eff_vmin, eff_vmax, eff_norm = 0.0, 1.0, None
@@ -598,16 +714,24 @@ def treemap(
             depth: int,
         ) -> None:
             items_raw = [(str(k), v, _sum_tree_node(v)) for k, v in mapping.items()]
-            pos_list = [(i, tot) for i, (_, _, tot) in enumerate(items_raw) if tot > 0.0]
+            pos_list = [
+                (i, tot) for i, (_, _, tot) in enumerate(items_raw) if tot > 0.0
+            ]
             if not pos_list:
                 return
             pos_list.sort(key=lambda pair: pair[1], reverse=True)
             rects = _squarify_rects(pos_list, bx, by, bw, bh)
-            grp_palette = _pick_colors(len(items_raw), colors=colors) if depth == 0 else None
+            grp_palette = (
+                _pick_colors(len(items_raw), colors=colors) if depth == 0 else None
+            )
 
             for idx, rx, ry, rw, rh in rects:
                 name, subval, tot = items_raw[idx]
-                base_col = grp_palette[idx] if grp_palette is not None else (group_color or "#4c78a8")
+                base_col = (
+                    grp_palette[idx]
+                    if grp_palette is not None
+                    else (group_color or "#4c78a8")
+                )
                 if isinstance(subval, Mapping):
                     gp = min(float(group_pad), rw * 0.18, rh * 0.18)
                     gx0, gy0 = rx + 0.5 * gp, ry + 0.5 * gp
@@ -650,11 +774,19 @@ def treemap(
                     x0, y0 = rx + ip, ry + ip
                     w0, h0 = max(1e-6, rw - 2.0 * ip), max(1e-6, rh - 2.0 * ip)
                     if cm_obj is not None:
-                        t_val = float(_eval_norm_array(np.array([tot]), eff_vmin, eff_vmax, eff_norm)[0])
+                        t_val = float(
+                            _eval_norm_array(
+                                np.array([tot]), eff_vmin, eff_vmax, eff_norm
+                            )[0]
+                        )
                         col = cm_obj.sample(t_val)
                     else:
                         shade = 0.88 + 0.24 * ((idx % 4) / 3.0)
-                        col = scale_luminance(base_col, shade) if group_color is not None else base_col
+                        col = (
+                            scale_luminance(base_col, shade)
+                            if group_color is not None
+                            else base_col
+                        )
                     ax.add_rect(
                         x0,
                         y0,
@@ -669,7 +801,11 @@ def treemap(
                         txt_parts = [name]
                         if show_values:
                             txt_parts.append(fmt.format(tot))
-                        tc = explicit_tc if explicit_tc is not None else contrasting_text_color(col)
+                        tc = (
+                            explicit_tc
+                            if explicit_tc is not None
+                            else contrasting_text_color(col)
+                        )
                         ax.text(
                             x0 + 0.5 * w0,
                             y0 + 0.5 * h0,
@@ -684,9 +820,22 @@ def treemap(
         if cm_obj is not None:
             from .axes import Mappable
 
-            reg_cmap = ax._register_cmap(cm_obj) if hasattr(ax, "_register_cmap") else cm_obj.to_plotato_name()
-            ax._last_mappable = Mappable(reg_cmap, eff_vmin, eff_vmax, ax._id, norm=eff_norm)
-        ax.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False, spines=False, xticks=[], yticks=[])
+            reg_cmap = (
+                ax._register_cmap(cm_obj)
+                if hasattr(ax, "_register_cmap")
+                else cm_obj.to_plotato_name()
+            )
+            ax._last_mappable = Mappable(
+                reg_cmap, eff_vmin, eff_vmax, ax._id, norm=eff_norm
+            )
+        ax.format(
+            xlim=(0.0, 1.0),
+            ylim=(0.0, 1.0),
+            grid=False,
+            spines=False,
+            xticks=[],
+            yticks=[],
+        )
         return ax
 
     if isinstance(values, Mapping):
@@ -698,7 +847,9 @@ def treemap(
 
     if np.any(np.isfinite(vals) & (vals < 0.0)):
         raise ValueError("treemap() values must be non-negative")
-    pos_items = [(i, float(v)) for i, v in enumerate(vals) if np.isfinite(v) and v > 0.0]
+    pos_items = [
+        (i, float(v)) for i, v in enumerate(vals) if np.isfinite(v) and v > 0.0
+    ]
     if not pos_items:
         raise ValueError("treemap() requires at least one positive finite value")
     pos_items.sort(key=lambda pair: pair[1], reverse=True)
@@ -711,8 +862,14 @@ def treemap(
         palette = [cm_obj.sample(float(tv)) for tv in t_vals]
         from .axes import Mappable
 
-        reg_cmap = ax._register_cmap(cm_obj) if hasattr(ax, "_register_cmap") else cm_obj.to_plotato_name()
-        ax._last_mappable = Mappable(reg_cmap, eff_vmin, eff_vmax, ax._id, norm=eff_norm)
+        reg_cmap = (
+            ax._register_cmap(cm_obj)
+            if hasattr(ax, "_register_cmap")
+            else cm_obj.to_plotato_name()
+        )
+        ax._last_mappable = Mappable(
+            reg_cmap, eff_vmin, eff_vmax, ax._id, norm=eff_norm
+        )
     else:
         palette = _pick_colors(len(vals), colors=colors)
 
@@ -753,7 +910,9 @@ def treemap(
                 **t_kw,
             )
 
-    ax.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False, spines=False, xticks=[], yticks=[])
+    ax.format(
+        xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False, spines=False, xticks=[], yticks=[]
+    )
     return ax
 
 
@@ -787,8 +946,14 @@ def _extract_long_form_rows(
     if hasattr(table_obj, "iterrows") and hasattr(table_obj, "__getitem__"):
         p_vals = list(table_obj[period_col])
         t_vals = list(table_obj[topic_col])
-        i_vals = list(table_obj[id_col]) if id_col is not None else [idx for idx in range(len(p_vals))]
-        v_vals = list(table_obj[value_col]) if value_col is not None else [1.0] * len(p_vals)
+        i_vals = (
+            list(table_obj[id_col])
+            if id_col is not None
+            else [idx for idx in range(len(p_vals))]
+        )
+        v_vals = (
+            list(table_obj[value_col]) if value_col is not None else [1.0] * len(p_vals)
+        )
         for ei, pi, ti, vi in zip(i_vals, p_vals, t_vals, v_vals):
             fv = float(vi)
             if np.isfinite(fv) and fv > 0.0:
@@ -797,8 +962,12 @@ def _extract_long_form_rows(
     if isinstance(table_obj, Mapping):
         p_vals = list(table_obj[period_col])
         t_vals = list(table_obj[topic_col])
-        i_vals = list(table_obj[id_col]) if id_col is not None else list(range(len(p_vals)))
-        v_vals = list(table_obj[value_col]) if value_col is not None else [1.0] * len(p_vals)
+        i_vals = (
+            list(table_obj[id_col]) if id_col is not None else list(range(len(p_vals)))
+        )
+        v_vals = (
+            list(table_obj[value_col]) if value_col is not None else [1.0] * len(p_vals)
+        )
         for ei, pi, ti, vi in zip(i_vals, p_vals, t_vals, v_vals):
             fv = float(vi)
             if np.isfinite(fv) and fv > 0.0:
@@ -814,7 +983,9 @@ def _extract_long_form_rows(
                 if np.isfinite(fv) and fv > 0.0:
                     rows.append((ei, pi, ti, fv))
         return rows
-    raise TypeError("Long-form ribbon() requires a DataFrame, dict of columns, or sequence of dicts")
+    raise TypeError(
+        "Long-form ribbon() requires a DataFrame, dict of columns, or sequence of dicts"
+    )
 
 
 def _ribbon_long_form(
@@ -863,7 +1034,9 @@ def _ribbon_long_form(
     if n_topics == 0 or n_periods == 0:
         raise ValueError("ribbon() requires non-empty periods and topics")
 
-    palette = _resolve_topic_colors([str(t) for t in topics], colors, group_map, group_colors)
+    palette = _resolve_topic_colors(
+        [str(t) for t in topics], colors, group_map, group_colors
+    )
 
     if id_col is None:
         mat = np.zeros((n_topics, n_periods), dtype=np.float64)
@@ -900,7 +1073,8 @@ def _ribbon_long_form(
     # Build period-to-period transition matrices trans[p][t_src, t_dst]
     entities = list(dict.fromkeys(r[0] for r in rows))
     transitions: list[np.ndarray] = [
-        np.zeros((n_topics, n_topics), dtype=np.float64) for _ in range(max(0, n_periods - 1))
+        np.zeros((n_topics, n_topics), dtype=np.float64)
+        for _ in range(max(0, n_periods - 1))
     ]
     for p_i in range(n_periods - 1):
         tr = transitions[p_i]
@@ -932,7 +1106,11 @@ def _ribbon_long_form(
         n_act = len(active)
         usable_p = max(0.2, 1.0 - float(gap) * max(0, n_act - 1))
         for t_i in active:
-            h = (float(col[t_i]) / total) * usable_p if total > 0.0 else usable / max(1, n_topics)
+            h = (
+                (float(col[t_i]) / total) * usable_p
+                if total > 0.0
+                else usable / max(1, n_topics)
+            )
             y_top[t_i, p_i] = cur
             y_bot[t_i, p_i] = cur - h
             cur -= h + float(gap)
@@ -977,7 +1155,12 @@ def _ribbon_long_form(
 
                 seg_top = _cubic_bezier(ys_top, ys_top, yd_top, yd_top, t_seg)
                 seg_bot = _cubic_bezier(ys_bot, ys_bot, yd_bot, yd_bot, t_seg)
-                poly = np.vstack([np.column_stack([seg_x, seg_top]), np.column_stack([seg_x[::-1], seg_bot[::-1]])])
+                poly = np.vstack(
+                    [
+                        np.column_stack([seg_x, seg_top]),
+                        np.column_stack([seg_x[::-1], seg_bot[::-1]]),
+                    ]
+                )
                 ax.add_polygon(
                     poly,
                     facecolor=palette[t_s],
@@ -1078,7 +1261,9 @@ def ribbon(
     else:
         mat = np.asarray(matrix_or_dict, dtype=np.float64)
     if mat.ndim != 2:
-        raise ValueError(f"ribbon() expects a 2D matrix or dict of sequences, got {mat.ndim}D")
+        raise ValueError(
+            f"ribbon() expects a 2D matrix or dict of sequences, got {mat.ndim}D"
+        )
     n_cats, n_steps = mat.shape
     if n_cats == 0 or n_steps == 0:
         raise ValueError("ribbon() requires non-empty matrix")
@@ -1095,10 +1280,14 @@ def ribbon(
     usable = max(0.2, 1.0 - float(gap) * max(0, n_cats - 1))
 
     for t_idx in range(n_steps):
-        col = np.maximum(0.0, np.nan_to_num(mat[:, t_idx], nan=0.0, posinf=0.0, neginf=0.0))
+        col = np.maximum(
+            0.0, np.nan_to_num(mat[:, t_idx], nan=0.0, posinf=0.0, neginf=0.0)
+        )
         order = sorted(range(n_cats), key=lambda c: (-col[c], c))
         total = float(np.sum(col))
-        heights = (col / total) * usable if total > 0.0 else np.full(n_cats, usable / n_cats)
+        heights = (
+            (col / total) * usable if total > 0.0 else np.full(n_cats, usable / n_cats)
+        )
         cur = 1.0
         for c_idx in order:
             h = float(heights[c_idx])
@@ -1107,7 +1296,9 @@ def ribbon(
             cur -= h + float(gap)
 
     if group_map is not None and group_colors is not None and labels is not None:
-        palette = _resolve_topic_colors([str(l) for l in labels], colors, group_map, group_colors)
+        palette = _resolve_topic_colors(
+            [str(l) for l in labels], colors, group_map, group_colors
+        )
     else:
         palette = _pick_colors(n_cats, colors=colors)
     t_seg = np.linspace(0.0, 1.0, int(smooth_steps))
@@ -1124,8 +1315,20 @@ def ribbon(
                 x0, x1 = float(xs[s]), float(xs[s + 1])
             cx = curv * (x1 - x0)
             seg_x = _cubic_bezier(x0, x0 + cx, x1 - cx, x1, t_seg)
-            seg_top = _cubic_bezier(y_top[c_idx, s], y_top[c_idx, s], y_top[c_idx, s + 1], y_top[c_idx, s + 1], t_seg)
-            seg_bot = _cubic_bezier(y_bot[c_idx, s], y_bot[c_idx, s], y_bot[c_idx, s + 1], y_bot[c_idx, s + 1], t_seg)
+            seg_top = _cubic_bezier(
+                y_top[c_idx, s],
+                y_top[c_idx, s],
+                y_top[c_idx, s + 1],
+                y_top[c_idx, s + 1],
+                t_seg,
+            )
+            seg_bot = _cubic_bezier(
+                y_bot[c_idx, s],
+                y_bot[c_idx, s],
+                y_bot[c_idx, s + 1],
+                y_bot[c_idx, s + 1],
+                t_seg,
+            )
             x_curve.append(np.array([float(xs[s]), x0]))
             top_curve.append(np.array([y_top[c_idx, s], y_top[c_idx, s]]))
             bot_curve.append(np.array([y_bot[c_idx, s], y_bot[c_idx, s]]))
@@ -1145,7 +1348,9 @@ def ribbon(
             ft = np.concatenate(top_curve)
             fb = np.concatenate(bot_curve)
 
-        poly = np.vstack([np.column_stack([fx, ft]), np.column_stack([fx[::-1], fb[::-1]])])
+        poly = np.vstack(
+            [np.column_stack([fx, ft]), np.column_stack([fx[::-1], fb[::-1]])]
+        )
         ax.add_polygon(
             poly,
             facecolor=palette[c_idx],
@@ -1164,11 +1369,18 @@ def ribbon(
                 color="#22252A",
             )
 
-    ax.format(yticks=[], grid=False, spines={"left": False, "right": False, "top": False, "bottom": True})
+    ax.format(
+        yticks=[],
+        grid=False,
+        spines={"left": False, "right": False, "top": False, "bottom": True},
+    )
     if n_steps > 1:
         span = float(xs[-1] - xs[0])
         right_pad = 0.16 * span if (show_labels and labels is not None) else 0.04 * span
-        ax.format(xlim=(float(xs[0]) - 0.04 * span, float(xs[-1]) + right_pad), ylim=(-0.03, 1.03))
+        ax.format(
+            xlim=(float(xs[0]) - 0.04 * span, float(xs[-1]) + right_pad),
+            ylim=(-0.03, 1.03),
+        )
     return ax
 
 
@@ -1194,7 +1406,11 @@ def _resolve_color_mapping(
     elif robust is not False and robust is not None:
         if robust is True:
             p_lo, p_hi = 2.0, 98.0
-        elif isinstance(robust, Sequence) and not isinstance(robust, (str, bytes)) and len(robust) == 2:
+        elif (
+            isinstance(robust, Sequence)
+            and not isinstance(robust, (str, bytes))
+            and len(robust) == 2
+        ):
             p_lo, p_hi = float(robust[0]), float(robust[1])
         else:
             r = float(robust)
@@ -1204,7 +1420,9 @@ def _resolve_color_mapping(
         dmin, dmax = float(np.min(finite)), float(np.max(finite))
 
     eff_norm = norm
-    if eff_norm is not None and isinstance(eff_norm, (str, tuple, Sequence, np.ndarray)):
+    if eff_norm is not None and isinstance(
+        eff_norm, (str, tuple, Sequence, np.ndarray)
+    ):
         from .scales import Norm as _resolve_norm
 
         eff_norm = _resolve_norm(eff_norm)
@@ -1234,7 +1452,9 @@ def _resolve_color_mapping(
     if levels is not None:
         if isinstance(levels, (int, np.integer)):
             n_lvl = max(2, int(levels))
-            resolved_levels = [float(v) for v in np.linspace(eff_vmin, eff_vmax, n_lvl + 1)]
+            resolved_levels = [
+                float(v) for v in np.linspace(eff_vmin, eff_vmax, n_lvl + 1)
+            ]
         else:
             lvl_arr = np.asarray(levels, dtype=np.float64).ravel()
             lvl_arr = lvl_arr[np.isfinite(lvl_arr)]
@@ -1256,7 +1476,9 @@ def _resolve_color_mapping(
             from .scales import DiscreteNorm
 
             eff_norm = DiscreteNorm(resolved_levels)
-        elif not hasattr(eff_norm, "boundaries") and (discrete is True or levels is not None):
+        elif not hasattr(eff_norm, "boundaries") and (
+            discrete is True or levels is not None
+        ):
             from .scales import DiscreteNorm
 
             eff_norm = DiscreteNorm(resolved_levels, norm=eff_norm)
@@ -1275,7 +1497,11 @@ def _resolve_color_mapping(
                 eff_vmax = vc + half
         ax_norm = TwoSlopeNorm(vcenter=vc, vmin=eff_vmin, vmax=eff_vmax)
 
-    cm = cmap if isinstance(cmap, Colormap) else Colormap(cmap if cmap is not None else rc["cmap"])
+    cm = (
+        cmap
+        if isinstance(cmap, Colormap)
+        else Colormap(cmap if cmap is not None else rc["cmap"])
+    )
     return cm, eff_vmin, eff_vmax, eff_norm, ax_norm, resolved_levels
 
 
@@ -1304,7 +1530,9 @@ def _eval_norm_array(vals: np.ndarray, lo: float, hi: float, norm: Any) -> np.nd
                 return np.full_like(arr, 0.5)
             return np.clip(0.5 + (arr - vc) / (2.0 * half), 0.0, 1.0)
         below = np.full_like(arr, 0.5) if vc <= lo else 0.5 * (arr - lo) / (vc - lo)
-        above = np.full_like(arr, 0.5) if hi <= vc else 0.5 + 0.5 * (arr - vc) / (hi - vc)
+        above = (
+            np.full_like(arr, 0.5) if hi <= vc else 0.5 + 0.5 * (arr - vc) / (hi - vc)
+        )
         return np.clip(np.where(arr <= vc, below, above), 0.0, 1.0)
     if kind in ("boundary", "discrete") and hasattr(norm, "boundaries"):
         if kind == "discrete" and callable(norm):
@@ -1369,7 +1597,11 @@ def parametric(
     colorbar_kw: Mapping[str, Any] | None = None,
 ) -> Any:
     """Plot a color-graded polyline colored by scalar or categorical values `c` and return a `Mappable`."""
-    eff_lw = float(linewidth) if linewidth is not None else (float(lw) if lw is not None else 2.0)
+    eff_lw = (
+        float(linewidth)
+        if linewidth is not None
+        else (float(lw) if lw is not None else 2.0)
+    )
 
     if y is None:
         y_arr = np.asarray(x, dtype=np.float64).ravel()
@@ -1398,7 +1630,9 @@ def parametric(
         if c_arr.size == x_arr.size - 1:
             vertex_colored = False
         elif c_arr.size != x_arr.size:
-            raise ValueError(f"c length ({c_arr.size}) must match x/y length ({x_arr.size})")
+            raise ValueError(
+                f"c length ({c_arr.size}) must match x/y length ({x_arr.size})"
+            )
 
     eff_cmap: Any = cmap
     if cmap_kw:
@@ -1430,7 +1664,11 @@ def parametric(
     def _sample_bin_color(b_idx: int) -> str:
         # Use bin-center sampling for discrete/categorical colorbars so polyline colors match
         # each discrete colorbar band identically (UltraPlot `parametric` parity).
-        if cat_labels is not None or resolved_levels is not None or cm.discrete is not None:
+        if (
+            cat_labels is not None
+            or resolved_levels is not None
+            or cm.discrete is not None
+        ):
             t = (float(b_idx) + 0.5) / float(bins)
         else:
             t = float(b_idx) / float(max(1, bins - 1))
@@ -1537,7 +1775,9 @@ def parametric(
 
     from .axes import Mappable
 
-    cmap_name = ax._register_cmap(cm) if hasattr(ax, "_register_cmap") else cm.to_plotato_name()
+    cmap_name = (
+        ax._register_cmap(cm) if hasattr(ax, "_register_cmap") else cm.to_plotato_name()
+    )
     mappable = Mappable(
         cmap_name,
         rmin,
@@ -1607,7 +1847,11 @@ def heatmap(
     if eff_ylabels is None and hasattr(data, "index"):
         eff_ylabels = [str(v) for v in data.index]
     eff_annot = bool(labels) if labels is not None else bool(annot)
-    eff_cbar = (colorbar is not None and colorbar is not False) if colorbar is not None else bool(cbar)
+    eff_cbar = (
+        (colorbar is not None and colorbar is not False)
+        if colorbar is not None
+        else bool(cbar)
+    )
 
     arr = np.asarray(data, dtype=np.float64)
     if arr.ndim != 2:
@@ -1656,17 +1900,30 @@ def heatmap(
     if eff_annot:
         from .tickers import SimpleFormatter
 
-        default_fmt = SimpleFormatter(precision=2, zerotrim=True) if fmt is None else None
+        default_fmt = (
+            SimpleFormatter(precision=2, zerotrim=True) if fmt is None else None
+        )
         for r in range(nrows):
             py = float(r) if is_lower else float(nrows - 1 - r)
             for c in range(ncols):
                 val = float(arr[r, c])
                 if not np.isfinite(val):
                     continue
-                t = float(_eval_norm_array(np.asarray([val]), mappable.vmin, mappable.vmax, eff_norm)[0])
+                t = float(
+                    _eval_norm_array(
+                        np.asarray([val]), mappable.vmin, mappable.vmax, eff_norm
+                    )[0]
+                )
                 txt_col = contrasting_text_color(cm.sample(t))
                 txt = default_fmt(val) if default_fmt is not None else format(val, fmt)
-                ax.text(float(c), py, txt, color=txt_col, fontsize=annot_fontsize, ha="center")
+                ax.text(
+                    float(c),
+                    py,
+                    txt,
+                    color=txt_col,
+                    fontsize=annot_fontsize,
+                    ha="center",
+                )
 
     if eff_cbar:
         cb_kw = _build_colorbar_kw(
@@ -1724,7 +1981,9 @@ def _bilinear_sample(
     v10 = field[iy, ix + 1]
     v01 = field[iy + 1, ix]
     v11 = field[iy + 1, ix + 1]
-    if not (np.isfinite(v00) and np.isfinite(v10) and np.isfinite(v01) and np.isfinite(v11)):
+    if not (
+        np.isfinite(v00) and np.isfinite(v10) and np.isfinite(v01) and np.isfinite(v11)
+    ):
         return float("nan")
     return float(
         (1.0 - tx) * (1.0 - ty) * v00
@@ -1772,7 +2031,9 @@ def curved_quiver(
         x_arr, y_arr = np.meshgrid(x_arr, y_arr)
 
     if u_arr.ndim != 2 or v_arr.ndim != 2:
-        raise ValueError("curved_quiver() requires 2D vector arrays or 1D scatter vectors")
+        raise ValueError(
+            "curved_quiver() requires 2D vector arrays or 1D scatter vectors"
+        )
 
     xg = np.asarray(x_arr[0, :], dtype=np.float64)
     yg = np.asarray(y_arr[:, 0], dtype=np.float64)
@@ -1833,9 +2094,15 @@ def curved_quiver(
             return (0.0, 0.0, 0.0)
         return (uu / sp, vv / sp, sp)
 
-    color_is_array = color is not None and not isinstance(color, str) and np.asarray(color).ndim >= 2
+    color_is_array = (
+        color is not None and not isinstance(color, str) and np.asarray(color).ndim >= 2
+    )
     color_field = np.asarray(color, dtype=np.float64) if color_is_array else None
-    lw_is_array = linewidth is not None and not isinstance(linewidth, (int, float, np.number)) and np.asarray(linewidth).ndim >= 2
+    lw_is_array = (
+        linewidth is not None
+        and not isinstance(linewidth, (int, float, np.number))
+        and np.asarray(linewidth).ndim >= 2
+    )
     lw_field = np.asarray(linewidth, dtype=np.float64) if lw_is_array else None
     scalar_lw = 1.1 if lw_is_array else float(linewidth)
 
@@ -1879,7 +2146,11 @@ def curved_quiver(
                 px, py = nx, ny
                 pts.append((px, py))
                 s_acc += ds
-                fac = 2.0 if err <= 1e-15 else min(2.0, max(0.4, 0.9 * float(np.sqrt(tol / err))))
+                fac = (
+                    2.0
+                    if err <= 1e-15
+                    else min(2.0, max(0.4, 0.9 * float(np.sqrt(tol / err))))
+                )
                 h = max(h_min, min(h_max, step_h * fac))
             else:
                 h = max(h_min, step_h * max(0.25, 0.9 * float(np.sqrt(tol / err))))
@@ -1905,18 +2176,26 @@ def curved_quiver(
     mappable = None
     use_cmap = cmap is not None or color_field is not None or norm is not None
     if use_cmap:
-        cm, eff_vmin, eff_vmax, eff_norm, ax_norm, resolved_levels = _resolve_color_mapping(
-            np.asarray(traj_cvals, dtype=np.float64),
-            cmap=cmap,
-            vmin=vmin,
-            vmax=vmax,
-            norm=norm,
+        cm, eff_vmin, eff_vmax, eff_norm, ax_norm, resolved_levels = (
+            _resolve_color_mapping(
+                np.asarray(traj_cvals, dtype=np.float64),
+                cmap=cmap,
+                vmin=vmin,
+                vmax=vmax,
+                norm=norm,
+            )
         )
-        t_vals = _eval_norm_array(np.asarray(traj_cvals, dtype=np.float64), eff_vmin, eff_vmax, eff_norm)
+        t_vals = _eval_norm_array(
+            np.asarray(traj_cvals, dtype=np.float64), eff_vmin, eff_vmax, eff_norm
+        )
         traj_colors = [cm.sample(float(tv)) for tv in t_vals]
         from .axes import Mappable
 
-        reg_cmap = ax._register_cmap(cm) if hasattr(ax, "_register_cmap") else cm.to_plotato_name()
+        reg_cmap = (
+            ax._register_cmap(cm)
+            if hasattr(ax, "_register_cmap")
+            else cm.to_plotato_name()
+        )
         mappable = Mappable(
             reg_cmap,
             eff_vmin,
@@ -1933,7 +2212,9 @@ def curved_quiver(
     head_len = 0.24 * cell_len * (float(arrow_size) / 4.5)
     head_half_w = 0.42 * head_len
 
-    for idx, (pts_i, col_i, lw_i) in enumerate(zip(trajectories, traj_colors, traj_lws)):
+    for idx, (pts_i, col_i, lw_i) in enumerate(
+        zip(trajectories, traj_colors, traj_lws)
+    ):
         ax.plot(
             pts_i[:, 0],
             pts_i[:, 1],
@@ -1951,10 +2232,16 @@ def curved_quiver(
             if seg_len > 1e-15:
                 ux, uy = tx / seg_len, ty / seg_len
                 px_n, py_n = -uy, ux
-                tip = np.array([p_end[0] + 0.35 * head_len * ux, p_end[1] + 0.35 * head_len * uy])
+                tip = np.array(
+                    [p_end[0] + 0.35 * head_len * ux, p_end[1] + 0.35 * head_len * uy]
+                )
                 base = np.array([tip[0] - head_len * ux, tip[1] - head_len * uy])
-                p1 = np.array([base[0] + head_half_w * px_n, base[1] + head_half_w * py_n])
-                p2 = np.array([base[0] - head_half_w * px_n, base[1] - head_half_w * py_n])
+                p1 = np.array(
+                    [base[0] + head_half_w * px_n, base[1] + head_half_w * py_n]
+                )
+                p2 = np.array(
+                    [base[0] - head_half_w * px_n, base[1] - head_half_w * py_n]
+                )
                 ax.add_polygon(
                     np.vstack([tip, p1, p2]),
                     facecolor=col_i,
@@ -1977,16 +2264,24 @@ def _unpack_area_series(
 ) -> tuple[list[np.ndarray], list[str | None]]:
     if hasattr(vals, "columns") and hasattr(vals, "to_numpy"):
         cols = list(vals.columns)
-        s_list = [np.asarray(vals[c].to_numpy(), dtype=np.float64).ravel() for c in cols]
+        s_list = [
+            np.asarray(vals[c].to_numpy(), dtype=np.float64).ravel() for c in cols
+        ]
         if isinstance(label, Sequence) and not isinstance(label, (str, bytes)):
-            s_labels: list[str | None] = [str(label[i]) if i < len(label) else None for i in range(len(s_list))]
+            s_labels: list[str | None] = [
+                str(label[i]) if i < len(label) else None for i in range(len(s_list))
+            ]
         else:
             s_labels = [str(c) for c in cols]
         return s_list, s_labels
     if hasattr(vals, "to_numpy") and not isinstance(vals, np.ndarray):
         s_list = [np.asarray(vals.to_numpy(), dtype=np.float64).ravel()]
         if label is not None:
-            s_labels = [str(label) if not isinstance(label, Sequence) or isinstance(label, (str, bytes)) else (str(label[0]) if label else None)]
+            s_labels = [
+                str(label)
+                if not isinstance(label, Sequence) or isinstance(label, (str, bytes))
+                else (str(label[0]) if label else None)
+            ]
         elif getattr(vals, "name", None) is not None:
             s_labels = [str(vals.name)]
         else:
@@ -1998,18 +2293,29 @@ def _unpack_area_series(
         return s_list, s_labels
     if isinstance(vals, np.ndarray) and vals.ndim == 2:
         if vals.shape[1] == coord_len and vals.shape[0] != coord_len:
-            s_list = [np.asarray(vals[i], dtype=np.float64).ravel() for i in range(vals.shape[0])]
+            s_list = [
+                np.asarray(vals[i], dtype=np.float64).ravel()
+                for i in range(vals.shape[0])
+            ]
         elif vals.shape[0] == coord_len and vals.shape[1] != coord_len:
-            s_list = [np.asarray(vals[:, j], dtype=np.float64).ravel() for j in range(vals.shape[1])]
+            s_list = [
+                np.asarray(vals[:, j], dtype=np.float64).ravel()
+                for j in range(vals.shape[1])
+            ]
         else:
-            s_list = [np.asarray(vals[i], dtype=np.float64).ravel() for i in range(vals.shape[0])]
+            s_list = [
+                np.asarray(vals[i], dtype=np.float64).ravel()
+                for i in range(vals.shape[0])
+            ]
     elif is_sequence_of_sequences(vals):
         s_list = [np.asarray(row, dtype=np.float64).ravel() for row in vals]
     else:
         s_list = [np.asarray(vals, dtype=np.float64).ravel()]
 
     if isinstance(label, Sequence) and not isinstance(label, (str, bytes)):
-        lbls: list[str | None] = [str(label[i]) if i < len(label) else None for i in range(len(s_list))]
+        lbls: list[str | None] = [
+            str(label[i]) if i < len(label) else None for i in range(len(s_list))
+        ]
     else:
         lbls = [label if i == 0 else None for i in range(len(s_list))]
     return s_list, lbls
@@ -2023,7 +2329,9 @@ def _is_multi_area_data(vals: Any) -> bool:
     return isinstance(vals, Mapping) or is_sequence_of_sequences(vals)
 
 
-def _apply_area_df_ticks(ax: Any, vals: Any, coord_len: int, *, horizontal: bool) -> None:
+def _apply_area_df_ticks(
+    ax: Any, vals: Any, coord_len: int, *, horizontal: bool
+) -> None:
     if not (hasattr(vals, "index") and hasattr(vals, "to_numpy")):
         return
     idx_vals = list(vals.index)
@@ -2098,7 +2406,11 @@ def area(
     if x_arr.size == 0:
         return ax
 
-    eff_lw = float(linewidth) if linewidth is not None else (float(lw) if lw is not None else 1.4)
+    eff_lw = (
+        float(linewidth)
+        if linewidth is not None
+        else (float(lw) if lw is not None else 1.4)
+    )
     eff_stacked = bool(stack) if stack is not None else bool(stacked)
     eff_label = labels if labels is not None else label
     is_multi = _is_multi_area_data(y)
@@ -2148,19 +2460,21 @@ def area(
             )
             return
 
-        xb, y1b, y2b = np.broadcast_arrays(
-            xa, ya, np.asarray(y2a, dtype=np.float64)
-        )
+        xb, y1b, y2b = np.broadcast_arrays(xa, ya, np.asarray(y2a, dtype=np.float64))
         xf, y1f, y2f = xb.ravel(), y1b.ravel(), y2b.ravel()
         valid = np.isfinite(xf) & np.isfinite(y1f) & np.isfinite(y2f)
         if where is not None:
-            valid = valid & np.broadcast_to(np.asarray(where, dtype=bool), xb.shape).ravel()
+            valid = (
+                valid & np.broadcast_to(np.asarray(where, dtype=bool), xb.shape).ravel()
+            )
 
         labeled = False
         pos_c = str(poscolor) if poscolor is not None else "#d62728"
         neg_c = str(negcolor) if negcolor is not None else "#1f77b4"
 
-        def _emit(xr: np.ndarray, y1r: np.ndarray, y2r: np.ndarray, c_fill: str | None) -> None:
+        def _emit(
+            xr: np.ndarray, y1r: np.ndarray, y2r: np.ndarray, c_fill: str | None
+        ) -> None:
             nonlocal labeled
             ax.fill_between(
                 xr,
@@ -2222,19 +2536,37 @@ def area(
             ):
                 base = prev[1]
             else:
-                base = np.broadcast_to(np.asarray(y2, dtype=np.float64), x_arr.shape).astype(np.float64, copy=True)
+                base = np.broadcast_to(
+                    np.asarray(y2, dtype=np.float64), x_arr.shape
+                ).astype(np.float64, copy=True)
             top = base + ys_list[0]
-            _draw_single_area(x_arr, top, base, color if isinstance(color, str) else None, s_labels[0])
+            _draw_single_area(
+                x_arr, top, base, color if isinstance(color, str) else None, s_labels[0]
+            )
             ax._plotato_area_stack = (x_arr.copy(), top)
-            _apply_area_guides(ax, legend=legend, legend_kw=legend_kw, colorbar=colorbar, colorbar_kw=colorbar_kw)
+            _apply_area_guides(
+                ax,
+                legend=legend,
+                legend_kw=legend_kw,
+                colorbar=colorbar,
+                colorbar_kw=colorbar_kw,
+            )
             return ax
 
-        cum = np.broadcast_to(np.asarray(y2, dtype=np.float64), x_arr.shape).astype(np.float64, copy=True)
+        cum = np.broadcast_to(np.asarray(y2, dtype=np.float64), x_arr.shape).astype(
+            np.float64, copy=True
+        )
         for idx, (layer, lbl) in enumerate(zip(ys_list, s_labels)):
             next_cum = cum + layer
             _draw_single_area(x_arr, next_cum, cum, palette[idx], lbl)
             cum = next_cum
-        _apply_area_guides(ax, legend=legend, legend_kw=legend_kw, colorbar=colorbar, colorbar_kw=colorbar_kw)
+        _apply_area_guides(
+            ax,
+            legend=legend,
+            legend_kw=legend_kw,
+            colorbar=colorbar,
+            colorbar_kw=colorbar_kw,
+        )
         return created_handles
 
     if is_multi:
@@ -2242,7 +2574,13 @@ def area(
         palette = _pick_colors(len(ys_list), colors=eff_colors)
         for idx, (layer, lbl) in enumerate(zip(ys_list, s_labels)):
             _draw_single_area(x_arr, layer, y2, palette[idx], lbl)
-        _apply_area_guides(ax, legend=legend, legend_kw=legend_kw, colorbar=colorbar, colorbar_kw=colorbar_kw)
+        _apply_area_guides(
+            ax,
+            legend=legend,
+            legend_kw=legend_kw,
+            colorbar=colorbar,
+            colorbar_kw=colorbar_kw,
+        )
         return created_handles
 
     _draw_single_area(
@@ -2252,7 +2590,13 @@ def area(
         color if isinstance(color, str) or color is None else str(color),
         str(eff_label) if eff_label is not None else None,
     )
-    _apply_area_guides(ax, legend=legend, legend_kw=legend_kw, colorbar=colorbar, colorbar_kw=colorbar_kw)
+    _apply_area_guides(
+        ax,
+        legend=legend,
+        legend_kw=legend_kw,
+        colorbar=colorbar,
+        colorbar_kw=colorbar_kw,
+    )
     return ax
 
 
@@ -2292,7 +2636,11 @@ def areax(
     if y_arr.size == 0:
         return ax
 
-    eff_lw = float(linewidth) if linewidth is not None else (float(lw) if lw is not None else 1.4)
+    eff_lw = (
+        float(linewidth)
+        if linewidth is not None
+        else (float(lw) if lw is not None else 1.4)
+    )
     eff_stacked = bool(stack) if stack is not None else bool(stacked)
     eff_label = labels if labels is not None else label
     is_multi = _is_multi_area_data(x)
@@ -2310,19 +2658,21 @@ def areax(
         from .legends import LegendEntry
 
         fill_col = col if col is not None else Cycle(rc["cycle"]).color_at(0)
-        xb, x2b, yb = np.broadcast_arrays(
-            xa, np.asarray(x2a, dtype=np.float64), ya
-        )
+        xb, x2b, yb = np.broadcast_arrays(xa, np.asarray(x2a, dtype=np.float64), ya)
         xf, x2f, yf = xb.ravel(), x2b.ravel(), yb.ravel()
         valid = np.isfinite(yf) & np.isfinite(xf) & np.isfinite(x2f)
         if where is not None:
-            valid = valid & np.broadcast_to(np.asarray(where, dtype=bool), yb.shape).ravel()
+            valid = (
+                valid & np.broadcast_to(np.asarray(where, dtype=bool), yb.shape).ravel()
+            )
 
         labeled = False
         pos_c = str(poscolor) if poscolor is not None else "#d62728"
         neg_c = str(negcolor) if negcolor is not None else "#1f77b4"
 
-        def _emit(yr: np.ndarray, x1r: np.ndarray, x2r: np.ndarray, c_fill: str) -> None:
+        def _emit(
+            yr: np.ndarray, x1r: np.ndarray, x2r: np.ndarray, c_fill: str
+        ) -> None:
             nonlocal labeled
             poly = np.vstack(
                 [
@@ -2349,7 +2699,15 @@ def areax(
                 )
                 labeled = True
             elif lbl is not None and not labeled:
-                ax.plot(x1r[:1], yr[:1], color=c_fill, linewidth=0.0, alpha=0.0, label=lbl, zorder=zorder)
+                ax.plot(
+                    x1r[:1],
+                    yr[:1],
+                    color=c_fill,
+                    linewidth=0.0,
+                    alpha=0.0,
+                    label=lbl,
+                    zorder=zorder,
+                )
                 labeled = True
 
         for s_idx, e_idx in finite_runs(valid):
@@ -2390,19 +2748,37 @@ def areax(
             ):
                 base = prev[1]
             else:
-                base = np.broadcast_to(np.asarray(x2, dtype=np.float64), y_arr.shape).astype(np.float64, copy=True)
+                base = np.broadcast_to(
+                    np.asarray(x2, dtype=np.float64), y_arr.shape
+                ).astype(np.float64, copy=True)
             top = base + xs_list[0]
-            _draw_single_areax(y_arr, top, base, color if isinstance(color, str) else None, s_labels[0])
+            _draw_single_areax(
+                y_arr, top, base, color if isinstance(color, str) else None, s_labels[0]
+            )
             ax._plotato_areax_stack = (y_arr.copy(), top)
-            _apply_area_guides(ax, legend=legend, legend_kw=legend_kw, colorbar=colorbar, colorbar_kw=colorbar_kw)
+            _apply_area_guides(
+                ax,
+                legend=legend,
+                legend_kw=legend_kw,
+                colorbar=colorbar,
+                colorbar_kw=colorbar_kw,
+            )
             return ax
 
-        cum = np.broadcast_to(np.asarray(x2, dtype=np.float64), y_arr.shape).astype(np.float64, copy=True)
+        cum = np.broadcast_to(np.asarray(x2, dtype=np.float64), y_arr.shape).astype(
+            np.float64, copy=True
+        )
         for idx, (layer, lbl) in enumerate(zip(xs_list, s_labels)):
             next_cum = cum + layer
             _draw_single_areax(y_arr, next_cum, cum, palette[idx], lbl)
             cum = next_cum
-        _apply_area_guides(ax, legend=legend, legend_kw=legend_kw, colorbar=colorbar, colorbar_kw=colorbar_kw)
+        _apply_area_guides(
+            ax,
+            legend=legend,
+            legend_kw=legend_kw,
+            colorbar=colorbar,
+            colorbar_kw=colorbar_kw,
+        )
         return created_handles
 
     if is_multi:
@@ -2410,7 +2786,13 @@ def areax(
         palette = _pick_colors(len(xs_list), colors=eff_colors)
         for idx, (layer, lbl) in enumerate(zip(xs_list, s_labels)):
             _draw_single_areax(y_arr, layer, x2, palette[idx], lbl)
-        _apply_area_guides(ax, legend=legend, legend_kw=legend_kw, colorbar=colorbar, colorbar_kw=colorbar_kw)
+        _apply_area_guides(
+            ax,
+            legend=legend,
+            legend_kw=legend_kw,
+            colorbar=colorbar,
+            colorbar_kw=colorbar_kw,
+        )
         return created_handles
 
     _draw_single_areax(
@@ -2420,7 +2802,13 @@ def areax(
         color if isinstance(color, str) or color is None else str(color),
         str(eff_label) if eff_label is not None else None,
     )
-    _apply_area_guides(ax, legend=legend, legend_kw=legend_kw, colorbar=colorbar, colorbar_kw=colorbar_kw)
+    _apply_area_guides(
+        ax,
+        legend=legend,
+        legend_kw=legend_kw,
+        colorbar=colorbar,
+        colorbar_kw=colorbar_kw,
+    )
     return ax
 
 
@@ -2522,14 +2910,18 @@ def kde(
         ax.plot(dens, grid, color=col, linewidth=float(linewidth), label=label)
         if rug:
             rug_x = float(np.max(dens)) * 0.04 if dens.size > 0 else 0.01
-            ax.scatter(np.full_like(vals, rug_x * 0.5), vals, s=6.0, color=col, alpha=0.6)
+            ax.scatter(
+                np.full_like(vals, rug_x * 0.5), vals, s=6.0, color=col, alpha=0.6
+            )
     else:
         if fill:
             area(ax, grid, dens, 0.0, color=col, alpha=alpha, line=False)
         ax.plot(grid, dens, color=col, linewidth=float(linewidth), label=label)
         if rug:
             rug_y = float(np.max(dens)) * 0.04 if dens.size > 0 else 0.01
-            ax.scatter(vals, np.full_like(vals, rug_y * 0.5), s=6.0, color=col, alpha=0.6)
+            ax.scatter(
+                vals, np.full_like(vals, rug_y * 0.5), s=6.0, color=col, alpha=0.6
+            )
     return ax
 
 
@@ -2590,7 +2982,9 @@ def radar(
             bg_poly = np.column_stack([circle_cos[:-1], circle_sin[:-1]])
         else:
             bg_poly = np.column_stack([cos_a, sin_a])
-        ax.add_polygon(bg_poly, facecolor=bg_color, edgecolor="none", edgewidth=0.0, alpha=1.0)
+        ax.add_polygon(
+            bg_poly, facecolor=bg_color, edgecolor="none", edgewidth=0.0, alpha=1.0
+        )
 
     if grid_rings is not None:
         n_rings = max(1, int(grid_rings))
@@ -2606,7 +3000,13 @@ def radar(
 
     for r in ring_fracs:
         if circular:
-            ax.plot(r * circle_cos, r * circle_sin, color="#D0D4D9", linewidth=0.7, alpha=0.9)
+            ax.plot(
+                r * circle_cos,
+                r * circle_sin,
+                color="#D0D4D9",
+                linewidth=0.7,
+                alpha=0.9,
+            )
         else:
             rx = np.append(r * cos_a, r * cos_a[0])
             ry = np.append(r * sin_a, r * sin_a[0])
@@ -2625,11 +3025,20 @@ def radar(
 
     # Radial spokes & variable labels
     for j in range(n_vars):
-        ax.plot([0.0, float(cos_a[j])], [0.0, float(sin_a[j])], color="#D0D4D9", linewidth=0.7)
+        ax.plot(
+            [0.0, float(cos_a[j])],
+            [0.0, float(sin_a[j])],
+            color="#D0D4D9",
+            linewidth=0.7,
+        )
         if show_labels and labels is not None and j < len(labels):
             lx = 1.15 * float(cos_a[j])
             ly = 1.15 * float(sin_a[j])
-            ha = "center" if abs(cos_a[j]) < 0.25 else ("left" if cos_a[j] > 0 else "right")
+            ha = (
+                "center"
+                if abs(cos_a[j]) < 0.25
+                else ("left" if cos_a[j] > 0 else "right")
+            )
             ax.text(lx, ly, str(labels[j]), fontsize=8.0, ha=ha, color="#22252A")
 
     palette = _pick_colors(n_series, colors=colors)

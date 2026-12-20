@@ -243,9 +243,7 @@ pub extern "C" fn plotato_figure_new(
 ) -> *mut PlotatoFigure {
     run_ptr(|| {
         if nrows == 0 || ncols == 0 {
-            return Err(format!(
-                "nrows ({nrows}) and ncols ({ncols}) must be >= 1"
-            ));
+            return Err(format!("nrows ({nrows}) and ncols ({ncols}) must be >= 1"));
         }
         if !width_in.is_finite() || !height_in.is_finite() {
             return Err(format!(
@@ -276,9 +274,7 @@ pub extern "C" fn plotato_figure_new(
 ///
 /// Returns `NULL` on error.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn plotato_figure_from_json(
-    json_utf8: *const c_char,
-) -> *mut PlotatoFigure {
+pub unsafe extern "C" fn plotato_figure_from_json(json_utf8: *const c_char) -> *mut PlotatoFigure {
     run_ptr(|| {
         if json_utf8.is_null() {
             return Err("json_utf8 pointer is null".to_string());
@@ -697,18 +693,15 @@ pub unsafe extern "C" fn plotato_render_svg(fig: *const PlotatoFigure) -> Plotat
 /// Pass `dpi == 0.0` to use `fig`'s configured DPI. Free the returned buffer with
 /// [`plotato_free_buffer`].
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn plotato_render_png(
-    fig: *const PlotatoFigure,
-    dpi: f64,
-) -> PlotatoBuffer {
+pub unsafe extern "C" fn plotato_render_png(fig: *const PlotatoFigure, dpi: f64) -> PlotatoBuffer {
     run_buffer(|| {
         let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
         if !dpi.is_finite() || dpi < 0.0 {
             return Err(format!("invalid dpi: {dpi}"));
         }
         let effective_dpi = if dpi > 0.0 { dpi } else { fig.spec.dpi };
-        let png = plotato_render_wgpu::render_png(&fig.spec, effective_dpi)
-            .map_err(|e| e.to_string())?;
+        let png =
+            plotato_render_wgpu::render_png(&fig.spec, effective_dpi).map_err(|e| e.to_string())?;
         Ok(PlotatoBuffer::from_vec(png))
     })
 }
@@ -732,8 +725,7 @@ pub unsafe extern "C" fn plotato_render_pdf(fig: *const PlotatoFigure) -> Plotat
 pub unsafe extern "C" fn plotato_render_html(fig: *const PlotatoFigure) -> PlotatoBuffer {
     run_buffer(|| {
         let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
-        let html =
-            plotato_wasm::render_interactive_html(&fig.spec).map_err(|e| e.to_string())?;
+        let html = plotato_wasm::render_interactive_html(&fig.spec).map_err(|e| e.to_string())?;
         Ok(PlotatoBuffer::from_utf8_string(html))
     })
 }
@@ -885,7 +877,15 @@ mod tests {
         let cb_lbl = cstr("Intensity");
         assert_eq!(
             unsafe {
-                plotato_add_colorbar(fig, 2, side.as_ptr(), cmap.as_ptr(), 0.0, 8.0, cb_lbl.as_ptr())
+                plotato_add_colorbar(
+                    fig,
+                    2,
+                    side.as_ptr(),
+                    cmap.as_ptr(),
+                    0.0,
+                    8.0,
+                    cb_lbl.as_ptr(),
+                )
             },
             0
         );
@@ -1014,7 +1014,16 @@ mod tests {
 
         assert_ne!(
             unsafe {
-                plotato_add_scatter(fig, 0, ptr::null(), y.as_ptr(), 2, 16.0, ptr::null(), ptr::null())
+                plotato_add_scatter(
+                    fig,
+                    0,
+                    ptr::null(),
+                    y.as_ptr(),
+                    2,
+                    16.0,
+                    ptr::null(),
+                    ptr::null(),
+                )
             },
             0
         );
@@ -1029,16 +1038,32 @@ mod tests {
 
         let bad_loc = cstr("somewhere_nowhere");
         assert_ne!(unsafe { plotato_add_legend(fig, 0, bad_loc.as_ptr()) }, 0);
-        assert!(last_error_string().unwrap().contains("unknown legend location"));
+        assert!(
+            last_error_string()
+                .unwrap()
+                .contains("unknown legend location")
+        );
 
         let bad_side = cstr("diagonal");
         assert_ne!(
             unsafe {
-                plotato_add_colorbar(fig, 0, bad_side.as_ptr(), ptr::null(), 0.0, 1.0, ptr::null())
+                plotato_add_colorbar(
+                    fig,
+                    0,
+                    bad_side.as_ptr(),
+                    ptr::null(),
+                    0.0,
+                    1.0,
+                    ptr::null(),
+                )
             },
             0
         );
-        assert!(last_error_string().unwrap().contains("unknown colorbar side"));
+        assert!(
+            last_error_string()
+                .unwrap()
+                .contains("unknown colorbar side")
+        );
 
         let bad_png = unsafe { plotato_render_png(fig, -10.0) };
         assert!(bad_png.ptr.is_null());

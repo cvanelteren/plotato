@@ -758,7 +758,9 @@ impl GpuContext {
             }
         }
         let rgba = pixels?;
-        let expected = (width as usize).checked_mul(height as usize)?.checked_mul(4)?;
+        let expected = (width as usize)
+            .checked_mul(height as usize)?
+            .checked_mul(4)?;
         if rgba.len() != expected {
             return None;
         }
@@ -896,21 +898,24 @@ impl GpuContext {
     fn init() -> Result<Self, WgpuError> {
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
 
-        let adapter = match pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-            power_preference: wgpu::PowerPreference::HighPerformance,
-            force_fallback_adapter: false,
-            compatible_surface: None,
-            apply_limit_buckets: false,
-        })) {
-            Ok(adapter) => adapter,
-            Err(_) => pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
-                power_preference: wgpu::PowerPreference::LowPower,
-                force_fallback_adapter: true,
+        let adapter =
+            match pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+                power_preference: wgpu::PowerPreference::HighPerformance,
+                force_fallback_adapter: false,
                 compatible_surface: None,
                 apply_limit_buckets: false,
-            }))
-            .map_err(|_| WgpuError::NoAdapter)?,
-        };
+            })) {
+                Ok(adapter) => adapter,
+                Err(_) => {
+                    pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+                        power_preference: wgpu::PowerPreference::LowPower,
+                        force_fallback_adapter: true,
+                        compatible_surface: None,
+                        apply_limit_buckets: false,
+                    }))
+                    .map_err(|_| WgpuError::NoAdapter)?
+                }
+            };
 
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("plotato-device"),
@@ -965,9 +970,11 @@ impl GpuContext {
                         ty: wgpu::BindingType::Buffer {
                             ty: wgpu::BufferBindingType::Uniform,
                             has_dynamic_offset: false,
-                            min_binding_size: std::num::NonZeroU64::new(
-                                std::mem::size_of::<UniformsGlobe>() as u64,
-                            ),
+                            min_binding_size: std::num::NonZeroU64::new(std::mem::size_of::<
+                                UniformsGlobe,
+                            >(
+                            )
+                                as u64),
                         },
                         count: None,
                     },
@@ -1014,8 +1021,7 @@ impl GpuContext {
             wgpu::util::TextureDataOrder::LayerMajor,
             &land_mask_bytes,
         );
-        let land_mask_view =
-            land_mask_texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let land_mask_view = land_mask_texture.create_view(&wgpu::TextureViewDescriptor::default());
         let land_mask_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("plotato-globe-land-mask-sampler"),
             address_mode_u: wgpu::AddressMode::Repeat,
@@ -1037,9 +1043,11 @@ impl GpuContext {
                         ty: wgpu::BindingType::Buffer {
                             ty: wgpu::BufferBindingType::Uniform,
                             has_dynamic_offset: false,
-                            min_binding_size: std::num::NonZeroU64::new(
-                                std::mem::size_of::<UniformsImage>() as u64,
-                            ),
+                            min_binding_size: std::num::NonZeroU64::new(std::mem::size_of::<
+                                UniformsImage,
+                            >(
+                            )
+                                as u64),
                         },
                         count: None,
                     },

@@ -1,6 +1,8 @@
 use std::time::Instant;
 
-use plotato_core::{AxesProjection, Camera3D, FigureSpec, Interpolation, RenderOptions, SeriesSpec};
+use plotato_core::{
+    AxesProjection, Camera3D, FigureSpec, Interpolation, RenderOptions, SeriesSpec,
+};
 use plotato_layout::solve_layout;
 use plotato_render_wgpu::RetainedGpuScene;
 use plotato_style::{Color, LineStyle, MarkerShape};
@@ -16,14 +18,18 @@ where
     let build_ms = t_build.elapsed().as_secs_f64() * 1000.0;
 
     // Warmup
-    let _ = retained.render_interactive(&fig, 110.0, false, true).unwrap();
+    let _ = retained
+        .render_interactive(&fig, 110.0, false, true)
+        .unwrap();
 
     let reps = 20usize;
     let mut times = Vec::with_capacity(reps);
     for i in 0..reps {
         mutate(&mut fig, i);
         let t0 = Instant::now();
-        let _ = retained.render_interactive(&fig, 110.0, false, true).unwrap();
+        let _ = retained
+            .render_interactive(&fig, 110.0, false, true)
+            .unwrap();
         times.push(t0.elapsed().as_secs_f64() * 1000.0);
     }
     times.sort_by(|a, b| a.total_cmp(b));
@@ -81,7 +87,9 @@ fn main() {
     {
         let mut fig = FigureSpec::subplots(1, 3);
         let n = 1000usize;
-        let gx: Vec<f64> = (0..n).map(|i| -3.0 + 6.0 * i as f64 / (n - 1) as f64).collect();
+        let gx: Vec<f64> = (0..n)
+            .map(|i| -3.0 + 6.0 * i as f64 / (n - 1) as f64)
+            .collect();
         let gy = gx.clone();
         let mut z = Vec::with_capacity(n * n);
         for &y in &gy {
@@ -186,7 +194,9 @@ fn main() {
         let mut fig = FigureSpec::subplots(1, 1);
         fig.axes[0].projection = AxesProjection::ThreeD(Camera3D::default());
         let n = 1000usize;
-        let gx: Vec<f64> = (0..n).map(|i| -3.0 + 6.0 * i as f64 / (n - 1) as f64).collect();
+        let gx: Vec<f64> = (0..n)
+            .map(|i| -3.0 + 6.0 * i as f64 / (n - 1) as f64)
+            .collect();
         let gy = gx.clone();
         let mut z = Vec::with_capacity(n * n);
         for &y in &gy {

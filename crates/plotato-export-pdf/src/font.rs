@@ -50,8 +50,9 @@ fn system_font_db() -> &'static fontdb::Database {
 pub(crate) fn load_default_fonts() -> Result<&'static FontPack, PdfError> {
     let res = DEFAULT_FONTS.get_or_init(|| {
         let db = system_font_db();
-        let regular = load_best_font(db, fontdb::Weight::NORMAL)
-            .ok_or_else(|| "no usable TrueType/OpenType font found in system font database".to_string())?;
+        let regular = load_best_font(db, fontdb::Weight::NORMAL).ok_or_else(|| {
+            "no usable TrueType/OpenType font found in system font database".to_string()
+        })?;
         let bold = load_best_font(db, fontdb::Weight::BOLD).unwrap_or_else(|| regular.clone());
         Ok(FontPack { regular, bold })
     });
@@ -229,8 +230,7 @@ pub(crate) fn draw_positioned_text_with_halo(
             miter_limit: 10.0,
             line_cap: LineCap::Round,
             line_join: LineJoin::Round,
-            opacity: NormalizedF32::new(halo_color.a.clamp(0.0, 1.0))
-                .unwrap_or(NormalizedF32::ONE),
+            opacity: NormalizedF32::new(halo_color.a.clamp(0.0, 1.0)).unwrap_or(NormalizedF32::ONE),
             dash: None,
         }));
         draw_lines(surface);
@@ -411,21 +411,19 @@ pub(crate) fn draw_annotation_styled(
                         rule: FillRule::NonZero,
                     }
                 });
-                let stroke = bbox_edgecolor
-                    .filter(|c| c.a > 0.0)
-                    .map(|c| {
-                        let [r8, g8, b8, _] = c.to_rgba8();
-                        Stroke {
-                            paint: rgb::Color::new(r8, g8, b8).into(),
-                            width: axes_linewidth.max(0.6) as f32,
-                            miter_limit: 10.0,
-                            line_cap: LineCap::Square,
-                            line_join: LineJoin::Miter,
-                            opacity: NormalizedF32::new(c.a.clamp(0.0, 1.0))
-                                .unwrap_or(NormalizedF32::ONE),
-                            dash: None,
-                        }
-                    });
+                let stroke = bbox_edgecolor.filter(|c| c.a > 0.0).map(|c| {
+                    let [r8, g8, b8, _] = c.to_rgba8();
+                    Stroke {
+                        paint: rgb::Color::new(r8, g8, b8).into(),
+                        width: axes_linewidth.max(0.6) as f32,
+                        miter_limit: 10.0,
+                        line_cap: LineCap::Square,
+                        line_join: LineJoin::Miter,
+                        opacity: NormalizedF32::new(c.a.clamp(0.0, 1.0))
+                            .unwrap_or(NormalizedF32::ONE),
+                        dash: None,
+                    }
+                });
                 if fill.is_some() || stroke.is_some() {
                     surface.set_fill(fill);
                     surface.set_stroke(stroke);

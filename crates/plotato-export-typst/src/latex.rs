@@ -889,7 +889,8 @@ mod tests {
 
     #[test]
     fn translates_fractions_pde_and_nested_braces() {
-        let out = latex_to_typst_content(r"Heat: $\frac{\partial u}{\partial t} = \alpha \nabla^2 u$");
+        let out =
+            latex_to_typst_content(r"Heat: $\frac{\partial u}{\partial t} = \alpha \nabla^2 u$");
         assert_eq!(out, r"Heat: $frac(partial u, partial t) = alpha nabla^2 u$");
 
         let nested = latex_to_typst_content(r"$\frac{1}{1 + \frac{x}{y}}$");
@@ -904,7 +905,9 @@ mod tests {
             r"$integral_0^infinity e^(-x^2) thin d x = frac(sqrt(pi), 2)$"
         );
 
-        let root_sum = latex_to_typst_content(r"$\sum_{i=1}^{N} \sqrt[3]{x_i} + \prod_{k=0}^\infty \lim_{n\to\infty}$");
+        let root_sum = latex_to_typst_content(
+            r"$\sum_{i=1}^{N} \sqrt[3]{x_i} + \prod_{k=0}^\infty \lim_{n\to\infty}$",
+        );
         assert_eq!(
             root_sum,
             r"$sum_(i = 1)^(N) root(3, x_i) + product_(k = 0)^infinity lim_(n->infinity)$"

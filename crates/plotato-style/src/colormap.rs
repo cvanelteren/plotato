@@ -182,7 +182,11 @@ mod tests {
     #[test]
     fn all_builtins_load_with_256_entries() {
         let names = Colormap::builtin_names();
-        assert!(names.len() >= 180, "expected >= 180 colormaps, got {}", names.len());
+        assert!(
+            names.len() >= 180,
+            "expected >= 180 colormaps, got {}",
+            names.len()
+        );
         for name in names {
             let cm = Colormap::by_name(name).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert_eq!(cm.lut.len(), 256);
@@ -230,7 +234,10 @@ mod tests {
         assert_eq!(rdbu.sample(1.0).to_hex(), "#053061");
 
         let twilight = Colormap::by_name("twilight").unwrap();
-        assert_eq!(twilight.sample(0.0).to_rgba8(), twilight.sample(1.0).to_rgba8());
+        assert_eq!(
+            twilight.sample(0.0).to_rgba8(),
+            twilight.sample(1.0).to_rgba8()
+        );
     }
 
     #[test]
@@ -254,14 +261,42 @@ mod tests {
             let m = Colormap::by_name(mirror).unwrap();
             let o = Colormap::by_name(orig).unwrap();
             assert_eq!(m.name, mirror);
-            assert_eq!(m.lut, o.reversed().lut, "mirror mismatch for {mirror} <-> {orig}");
-            assert_eq!(Colormap::by_name(&format!("{mirror}_r")).unwrap().lut, o.lut);
+            assert_eq!(
+                m.lut,
+                o.reversed().lut,
+                "mirror mismatch for {mirror} <-> {orig}"
+            );
+            assert_eq!(
+                Colormap::by_name(&format!("{mirror}_r")).unwrap().lut,
+                o.lut
+            );
         }
 
         for name in [
-            "batlow", "roma", "vik", "bam", "oleron", "haline", "thermal", "rocket", "flare",
-            "mako", "crest", "vlag", "Stellar", "Glacial", "Dusk", "Marine", "Boreal", "Sunrise",
-            "Sunset", "Div", "Blues1", "Reds1", "turbo", "cubehelix",
+            "batlow",
+            "roma",
+            "vik",
+            "bam",
+            "oleron",
+            "haline",
+            "thermal",
+            "rocket",
+            "flare",
+            "mako",
+            "crest",
+            "vlag",
+            "Stellar",
+            "Glacial",
+            "Dusk",
+            "Marine",
+            "Boreal",
+            "Sunrise",
+            "Sunset",
+            "Div",
+            "Blues1",
+            "Reds1",
+            "turbo",
+            "cubehelix",
         ] {
             let cm = Colormap::by_name(name).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert_eq!(cm.lut.len(), 256);

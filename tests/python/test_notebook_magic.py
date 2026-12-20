@@ -11,7 +11,11 @@ import numpy as np
 import pytest
 
 import plotato as mp
-from plotato.magic import handle_plotato_magic, load_ipython_extension, try_auto_register_magic
+from plotato.magic import (
+    handle_plotato_magic,
+    load_ipython_extension,
+    try_auto_register_magic,
+)
 
 
 def _png_dimensions(png_bytes: bytes) -> tuple[int, int]:
@@ -48,7 +52,9 @@ def _restore_display_and_rc_state() -> Iterator[None]:
         mp.set_backend(prev_backend)
 
 
-def _sample_figure(size_in: tuple[float, float] = (4.0, 3.0), dpi: float | None = None) -> mp.Figure:
+def _sample_figure(
+    size_in: tuple[float, float] = (4.0, 3.0), dpi: float | None = None
+) -> mp.Figure:
     kw = {"size_in": size_in}
     if dpi is not None:
         kw["dpi"] = dpi
@@ -157,19 +163,20 @@ def test_repr_mimebundle_include_and_exclude_spec() -> None:
     fig = _sample_figure(size_in=(3.0, 2.0))
     mp.rc["inlineformat"] = "svg"
 
-    assert set(fig._repr_mimebundle_(include={"image/svg+xml"}).keys()) == {"image/svg+xml"}
+    assert set(fig._repr_mimebundle_(include={"image/svg+xml"}).keys()) == {
+        "image/svg+xml"
+    }
     assert set(fig._repr_mimebundle_(include="text/plain").keys()) == {"text/plain"}
-    assert set(fig._repr_mimebundle_(exclude={"text/plain"}).keys()) == {"image/svg+xml"}
+    assert set(fig._repr_mimebundle_(exclude={"text/plain"}).keys()) == {
+        "image/svg+xml"
+    }
     # exclude takes precedence over include per IPython spec
-    assert (
-        set(
-            fig._repr_mimebundle_(
-                include=["image/svg+xml", "text/plain"],
-                exclude=["image/svg+xml"],
-            ).keys()
-        )
-        == {"text/plain"}
-    )
+    assert set(
+        fig._repr_mimebundle_(
+            include=["image/svg+xml", "text/plain"],
+            exclude=["image/svg+xml"],
+        ).keys()
+    ) == {"text/plain"}
 
     # Retina respects include/exclude and keeps metadata keys a subset of bundle keys
     mp.rc["inlineformat"] = "retina"
@@ -283,7 +290,9 @@ def test_magic_extension_registration(monkeypatch: pytest.MonkeyPatch) -> None:
     registered: dict[str, object] = {}
 
     class _FakeShell:
-        def register_magic_function(self, fn: object, magic_kind: str = "line", magic_name: str = "") -> None:
+        def register_magic_function(
+            self, fn: object, magic_kind: str = "line", magic_name: str = ""
+        ) -> None:
             registered[f"{magic_kind}:{magic_name}"] = fn
 
     shell = _FakeShell()

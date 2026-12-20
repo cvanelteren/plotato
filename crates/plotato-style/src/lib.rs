@@ -130,7 +130,8 @@ mod tests {
             estimate_text_size(&formatted, 9.2, false)
         );
         let (w_raw_est, _) = estimate_text_size(raw, 9.2, false);
-        let (w_unformatted, _) = estimate_text_size("Signal (muV) vs Time (10^-3 s) extra", 9.2, false);
+        let (w_unformatted, _) =
+            estimate_text_size("Signal (muV) vs Time (10^-3 s) extra", 9.2, false);
         assert!(w_raw_est < w_unformatted);
     }
 }

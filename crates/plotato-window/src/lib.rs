@@ -66,8 +66,14 @@ mod tests {
         // Cursor readout in center of [0, 10] x [0, 10]
         state.update_cursor(cx, cy);
         let readout = state.cursor_readout.as_deref().expect("cursor readout");
-        assert!(readout.contains("x=5.0000"), "unexpected readout: {readout}");
-        assert!(readout.contains("y=5.0000"), "unexpected readout: {readout}");
+        assert!(
+            readout.contains("x=5.0000"),
+            "unexpected readout: {readout}"
+        );
+        assert!(
+            readout.contains("y=5.0000"),
+            "unexpected readout: {readout}"
+        );
 
         // Zoom in 0.5x around center -> [2.5, 7.5] x [2.5, 7.5]
         assert!(state.zoom_at(cx, cy, 0.5));
@@ -248,7 +254,10 @@ mod tests {
         let py = cy - (0.6 / 2.0) * outer_r;
         state.update_cursor(px, py);
         let readout = state.cursor_readout.as_deref().unwrap();
-        assert!(readout.contains("r (std)=1") && readout.contains("corr=0.800"), "got: {readout}");
+        assert!(
+            readout.contains("r (std)=1") && readout.contains("corr=0.800"),
+            "got: {readout}"
+        );
         assert!(!state.drag(pb.center_x(), pb.center_y(), 10.0, 5.0));
         assert!(!state.zoom_at(pb.center_x(), pb.center_y(), 0.8));
     }
@@ -258,7 +267,8 @@ mod tests {
         // 1. Logit clamped inside (1e-6, 1 - 1e-6)
         {
             let mut fig = FigureSpec::subplots(1, 1);
-            fig.add_line(0, vec![0.1, 0.5, 0.9], vec![0.1, 0.5, 0.9], None).unwrap();
+            fig.add_line(0, vec![0.1, 0.5, 0.9], vec![0.1, 0.5, 0.9], None)
+                .unwrap();
             let ax = fig.axes_mut(0).unwrap();
             ax.config.xscale = ScaleKind::Logit;
             ax.config.yscale = ScaleKind::Logit;
@@ -271,7 +281,12 @@ mod tests {
             let (x0, x1) = state.current_spec.axes[0].config.xlim.unwrap();
             assert!(x0 >= 1e-6 && x1 <= 1.0 - 1e-6 && x1 > x0);
             // Pan keeps bounds strictly inside [1e-6, 1 - 1e-6]
-            assert!(state.drag(pb.center_x(), pb.center_y(), pb.width * 2.0, -pb.height * 2.0));
+            assert!(state.drag(
+                pb.center_x(),
+                pb.center_y(),
+                pb.width * 2.0,
+                -pb.height * 2.0
+            ));
             let (px0, px1) = state.current_spec.axes[0].config.xlim.unwrap();
             assert!(px0 >= 1e-6 && px1 <= 1.0 - 1e-6 && px1 > px0);
         }
@@ -279,7 +294,8 @@ mod tests {
         // 2. Inverse kept > 0
         {
             let mut fig = FigureSpec::subplots(1, 1);
-            fig.add_line(0, vec![1.0, 5.0, 10.0], vec![1.0, 5.0, 10.0], None).unwrap();
+            fig.add_line(0, vec![1.0, 5.0, 10.0], vec![1.0, 5.0, 10.0], None)
+                .unwrap();
             let ax = fig.axes_mut(0).unwrap();
             ax.config.xscale = ScaleKind::Inverse;
             ax.config.yscale = ScaleKind::Inverse;
@@ -298,7 +314,8 @@ mod tests {
         // 3. SineLat clamped to [-90, 90] and MercatorLat clamped to [-85, 85]
         {
             let mut fig = FigureSpec::subplots(1, 1);
-            fig.add_line(0, vec![-60.0, 0.0, 60.0], vec![-60.0, 0.0, 60.0], None).unwrap();
+            fig.add_line(0, vec![-60.0, 0.0, 60.0], vec![-60.0, 0.0, 60.0], None)
+                .unwrap();
             let ax = fig.axes_mut(0).unwrap();
             ax.config.xscale = ScaleKind::SineLat;
             ax.config.yscale = ScaleKind::MercatorLat { thresh: 85.0 };
@@ -311,7 +328,12 @@ mod tests {
             let (y0, y1) = state.current_spec.axes[0].config.ylim.unwrap();
             assert!(x0 >= -90.0 && x1 <= 90.0 && x1 > x0);
             assert!(y0 >= -85.0 && y1 <= 85.0 && y1 > y0);
-            assert!(state.drag(pb.center_x(), pb.center_y(), pb.width * 0.25, pb.height * 0.25));
+            assert!(state.drag(
+                pb.center_x(),
+                pb.center_y(),
+                pb.width * 0.25,
+                pb.height * 0.25
+            ));
             let (px0, px1) = state.current_spec.axes[0].config.xlim.unwrap();
             let (py0, py1) = state.current_spec.axes[0].config.ylim.unwrap();
             assert!(px0 >= -90.0 && px1 <= 90.0 && px1 > px0);
@@ -321,7 +343,8 @@ mod tests {
         // 4. Power uses scale_forward / scale_inverse
         {
             let mut fig = FigureSpec::subplots(1, 1);
-            fig.add_line(0, vec![-16.0, 0.0, 16.0], vec![0.0, 4.0, 16.0], None).unwrap();
+            fig.add_line(0, vec![-16.0, 0.0, 16.0], vec![0.0, 4.0, 16.0], None)
+                .unwrap();
             let ax = fig.axes_mut(0).unwrap();
             ax.config.xscale = ScaleKind::Power {
                 gamma: 0.5,
@@ -338,11 +361,17 @@ mod tests {
             // Center of [-16, 16] in sqrt-power space is 0.0; center of [0, 16] in sqrt space is 4.0
             state.update_cursor(pb.center_x(), pb.center_y());
             let readout = state.cursor_readout.as_deref().unwrap();
-            assert!(readout.contains("x=0.0000") && readout.contains("y=4.0000"), "got: {readout}");
+            assert!(
+                readout.contains("x=0.0000") && readout.contains("y=4.0000"),
+                "got: {readout}"
+            );
 
             assert!(state.zoom_at(pb.center_x(), pb.center_y(), 0.5));
             let (x0, x1) = state.current_spec.axes[0].config.xlim.unwrap();
-            assert!((x0 + 4.0).abs() < 1e-6 && (x1 - 4.0).abs() < 1e-6, "got ({x0}, {x1})");
+            assert!(
+                (x0 + 4.0).abs() < 1e-6 && (x1 - 4.0).abs() < 1e-6,
+                "got ({x0}, {x1})"
+            );
             assert!(state.drag(pb.center_x(), pb.center_y(), -pb.width * 0.25, 0.0));
             let (px0, px1) = state.current_spec.axes[0].config.xlim.unwrap();
             assert!(px0 > x0 && px1 > x1);
@@ -450,7 +479,11 @@ mod tests {
             .export_default_png()
             .expect("export_default_png should succeed");
         assert_eq!(png_path, tmp.join("plotato_export.png"));
-        assert!(std::fs::read(&png_path).unwrap().starts_with(b"\x89PNG\r\n\x1a\n"));
+        assert!(
+            std::fs::read(&png_path)
+                .unwrap()
+                .starts_with(b"\x89PNG\r\n\x1a\n")
+        );
         let msg = state.status_message().expect("status message after PNG");
         assert!(msg.starts_with("Saved plotato_export.png ("), "got: {msg}");
 
@@ -479,41 +512,45 @@ mod tests {
     fn viewer_state_geo_cursor_readout_and_inverse_projection() {
         use plotato_core::GeoProjection;
 
-        let make_geo_axes = |projection: GeoProjection,
-                             lonlim: Option<(f64, f64)>,
-                             latlim: Option<(f64, f64)>| AxesProjection::Geo {
-            projection,
-            show_coastlines: true,
-            show_graticules: true,
-            ocean_color: None,
-            land_color: None,
-            show_borders: false,
-            show_rivers: false,
-            center_lon: 0.0,
-            lonlim,
-            latlim,
-            boundinglat: None,
-            lon_step: None,
-            lat_step: None,
-            show_labels: false,
-            show_lon_labels: None,
-            show_lat_labels: None,
-            dms: false,
-            show_lakes: false,
-            round_boundary: true,
-            show_minor_graticules: None,
-            coast_color: None,
-            border_color: None,
-            river_color: None,
-            lake_color: None,
-            show_innerborders: false,
-            innerborders_color: None,
-        };
+        let make_geo_axes =
+            |projection: GeoProjection, lonlim: Option<(f64, f64)>, latlim: Option<(f64, f64)>| {
+                AxesProjection::Geo {
+                    projection,
+                    show_coastlines: true,
+                    show_graticules: true,
+                    ocean_color: None,
+                    land_color: None,
+                    show_borders: false,
+                    show_rivers: false,
+                    center_lon: 0.0,
+                    lonlim,
+                    latlim,
+                    boundinglat: None,
+                    lon_step: None,
+                    lat_step: None,
+                    show_labels: false,
+                    show_lon_labels: None,
+                    show_lat_labels: None,
+                    dms: false,
+                    show_lakes: false,
+                    round_boundary: true,
+                    show_minor_graticules: None,
+                    coast_color: None,
+                    border_color: None,
+                    river_color: None,
+                    lake_color: None,
+                    show_innerborders: false,
+                    innerborders_color: None,
+                }
+            };
 
         // 1. Regional PlateCarree Europe: center of plot_box -> lon=15.00°, lat=+52.50°
         let mut fig = FigureSpec::subplots(1, 3);
-        fig.axes[0].projection =
-            make_geo_axes(GeoProjection::PlateCarree, Some((-15.0, 45.0)), Some((35.0, 70.0)));
+        fig.axes[0].projection = make_geo_axes(
+            GeoProjection::PlateCarree,
+            Some((-15.0, 45.0)),
+            Some((35.0, 70.0)),
+        );
         // 2. Global Robinson: center -> lon=0.00°, lat=+0.00°; extreme corner -> projected fallback
         fig.axes[1].projection = make_geo_axes(GeoProjection::Robinson, None, None);
         // 3. Orthographic centered at (10°, 45°): center -> lon=10.00°, lat=+45.00°; corner outside disk -> projected fallback
@@ -571,13 +608,16 @@ mod tests {
             (GeoProjection::Mercator, -73.98, 40.75),
             (GeoProjection::Robinson, 139.69, 35.68),
             (GeoProjection::EqualEarth, 2.35, 48.85),
-            (GeoProjection::NorthPolarStereo { center_lon: 0.0 }, 30.0, 72.0),
+            (
+                GeoProjection::NorthPolarStereo { center_lon: 0.0 },
+                30.0,
+                72.0,
+            ),
         ] {
             let [mx, my] = plotato_geo::project_lonlat_shifted(test_lon, test_lat, proj, 0.0)
                 .expect("forward projection should succeed");
-            let (ilon, ilat) =
-                state::inverse_project_geo(mx, my, proj, 0.0, None, None, None)
-                    .expect("inverse projection should succeed");
+            let (ilon, ilat) = state::inverse_project_geo(mx, my, proj, 0.0, None, None, None)
+                .expect("inverse projection should succeed");
             assert!(
                 (ilon - test_lon).abs() < 0.05 && (ilat - test_lat).abs() < 0.05,
                 "round-trip mismatch for {proj:?}: expected ({test_lon}, {test_lat}), got ({ilon}, {ilat})"

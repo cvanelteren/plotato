@@ -34,127 +34,253 @@ _BUILTIN_COLORMAPS: dict[str, tuple[str, list[str]]] = {
     "fire": (
         "Fire",
         [
-            "#ffffff", "#fbdcac", "#f6b66f", "#eb8f4d", "#da6845",
-            "#c73b47", "#933151", "#662444", "#401731",
+            "#ffffff",
+            "#fbdcac",
+            "#f6b66f",
+            "#eb8f4d",
+            "#da6845",
+            "#c73b47",
+            "#933151",
+            "#662444",
+            "#401731",
         ],
     ),
     "ice": (
         "Ice",
         [
-            "#040613", "#212041", "#383975", "#3f57a3", "#427bb7",
-            "#589dc3", "#7bbfd0", "#b1dee2", "#eafdfd",
+            "#040613",
+            "#212041",
+            "#383975",
+            "#3f57a3",
+            "#427bb7",
+            "#589dc3",
+            "#7bbfd0",
+            "#b1dee2",
+            "#eafdfd",
         ],
     ),
     "dusk": (
         "Dusk",
         [
-            "#ffffff", "#cbe1f9", "#97c3fa", "#85a1d8", "#7481b2",
-            "#62648d", "#4c4869", "#362f47", "#201828",
+            "#ffffff",
+            "#cbe1f9",
+            "#97c3fa",
+            "#85a1d8",
+            "#7481b2",
+            "#62648d",
+            "#4c4869",
+            "#362f47",
+            "#201828",
         ],
     ),
     "glacial": (
         "Glacial",
         [
-            "#ffffff", "#d1e9ed", "#a2cde8", "#99a8d7", "#9683b1",
-            "#866186", "#6a455a", "#482d33", "#271814",
+            "#ffffff",
+            "#d1e9ed",
+            "#a2cde8",
+            "#99a8d7",
+            "#9683b1",
+            "#866186",
+            "#6a455a",
+            "#482d33",
+            "#271814",
         ],
     ),
     "viridis": (
         "Viridis",
         [
-            "#440154", "#472d7b", "#3b528b", "#2c728e", "#21918c",
-            "#28ae80", "#5ec962", "#addc30", "#fde725",
+            "#440154",
+            "#472d7b",
+            "#3b528b",
+            "#2c728e",
+            "#21918c",
+            "#28ae80",
+            "#5ec962",
+            "#addc30",
+            "#fde725",
         ],
     ),
     "plasma": (
         "Plasma",
         [
-            "#0d0887", "#4c02a1", "#7e03a8", "#aa2395", "#cc4778",
-            "#e66c5c", "#f89540", "#fdc527", "#f0f921",
+            "#0d0887",
+            "#4c02a1",
+            "#7e03a8",
+            "#aa2395",
+            "#cc4778",
+            "#e66c5c",
+            "#f89540",
+            "#fdc527",
+            "#f0f921",
         ],
     ),
     "inferno": (
         "Inferno",
         [
-            "#000004", "#210c4a", "#57106e", "#8a226a", "#bc3754",
-            "#e45a31", "#f98e09", "#f9cb35", "#fcffa4",
+            "#000004",
+            "#210c4a",
+            "#57106e",
+            "#8a226a",
+            "#bc3754",
+            "#e45a31",
+            "#f98e09",
+            "#f9cb35",
+            "#fcffa4",
         ],
     ),
     "magma": (
         "Magma",
         [
-            "#000004", "#1d1147", "#51127c", "#832681", "#b73779",
-            "#e75263", "#fc8961", "#fec488", "#fcfdbf",
+            "#000004",
+            "#1d1147",
+            "#51127c",
+            "#832681",
+            "#b73779",
+            "#e75263",
+            "#fc8961",
+            "#fec488",
+            "#fcfdbf",
         ],
     ),
     "cividis": (
         "Cividis",
         [
-            "#00224e", "#1a386f", "#434e6c", "#61656f", "#7d7c78",
-            "#9b9476", "#bcae6c", "#dec958", "#fee838",
+            "#00224e",
+            "#1a386f",
+            "#434e6c",
+            "#61656f",
+            "#7d7c78",
+            "#9b9476",
+            "#bcae6c",
+            "#dec958",
+            "#fee838",
         ],
     ),
     "blues": (
         "Blues",
         [
-            "#f7fbff", "#deebf7", "#c6dbef", "#9dcae1", "#6aaed6",
-            "#4191c6", "#2070b4", "#08509b", "#08306b",
+            "#f7fbff",
+            "#deebf7",
+            "#c6dbef",
+            "#9dcae1",
+            "#6aaed6",
+            "#4191c6",
+            "#2070b4",
+            "#08509b",
+            "#08306b",
         ],
     ),
     "reds": (
         "Reds",
         [
-            "#fff5f0", "#fee0d2", "#fcbba1", "#fc9272", "#fb694a",
-            "#ee3a2c", "#ca181d", "#a30f15", "#67000d",
+            "#fff5f0",
+            "#fee0d2",
+            "#fcbba1",
+            "#fc9272",
+            "#fb694a",
+            "#ee3a2c",
+            "#ca181d",
+            "#a30f15",
+            "#67000d",
         ],
     ),
     "greys": (
         "Greys",
         [
-            "#ffffff", "#f0f0f0", "#d9d9d9", "#bdbdbd", "#959595",
-            "#727272", "#515151", "#242424", "#000000",
+            "#ffffff",
+            "#f0f0f0",
+            "#d9d9d9",
+            "#bdbdbd",
+            "#959595",
+            "#727272",
+            "#515151",
+            "#242424",
+            "#000000",
         ],
     ),
     "grays": (
         "Greys",
         [
-            "#ffffff", "#f0f0f0", "#d9d9d9", "#bdbdbd", "#959595",
-            "#727272", "#515151", "#242424", "#000000",
+            "#ffffff",
+            "#f0f0f0",
+            "#d9d9d9",
+            "#bdbdbd",
+            "#959595",
+            "#727272",
+            "#515151",
+            "#242424",
+            "#000000",
         ],
     ),
     "burd": (
         "BuRd",
         [
-            "#053061", "#2a71b2", "#6bacd1", "#c2ddec", "#f7f6f6",
-            "#fbccb4", "#e48066", "#ba2832", "#67001f",
+            "#053061",
+            "#2a71b2",
+            "#6bacd1",
+            "#c2ddec",
+            "#f7f6f6",
+            "#fbccb4",
+            "#e48066",
+            "#ba2832",
+            "#67001f",
         ],
     ),
     "icefire": (
         "IceFire",
         [
-            "#bde7db", "#60abcd", "#4167c7", "#37355c", "#1f1e1e",
-            "#5c2935", "#b93540", "#ed7e40", "#ffd4ac",
+            "#bde7db",
+            "#60abcd",
+            "#4167c7",
+            "#37355c",
+            "#1f1e1e",
+            "#5c2935",
+            "#b93540",
+            "#ed7e40",
+            "#ffd4ac",
         ],
     ),
     "rdbu": (
         "RdBu",
         [
-            "#67001f", "#ba2832", "#e48066", "#fbccb4", "#f7f6f6",
-            "#c2ddec", "#6bacd1", "#2a71b2", "#053061",
+            "#67001f",
+            "#ba2832",
+            "#e48066",
+            "#fbccb4",
+            "#f7f6f6",
+            "#c2ddec",
+            "#6bacd1",
+            "#2a71b2",
+            "#053061",
         ],
     ),
     "coolwarm": (
         "CoolWarm",
         [
-            "#3b4cc0", "#6788ee", "#9abbff", "#c9d7f0", "#ededed",
-            "#f7c2a9", "#ef8a62", "#d65244", "#b40426",
+            "#3b4cc0",
+            "#6788ee",
+            "#9abbff",
+            "#c9d7f0",
+            "#ededed",
+            "#f7c2a9",
+            "#ef8a62",
+            "#d65244",
+            "#b40426",
         ],
     ),
     "twilight": (
         "twilight",
         [
-            "#e2d9e2", "#94b4c6", "#6275ba", "#592a8e", "#301436",
-            "#751e4f", "#b35852", "#cca58b", "#e2d9e2",
+            "#e2d9e2",
+            "#94b4c6",
+            "#6275ba",
+            "#592a8e",
+            "#301436",
+            "#751e4f",
+            "#b35852",
+            "#cca58b",
+            "#e2d9e2",
         ],
     ),
 }
@@ -180,56 +306,136 @@ _BUILTIN_CYCLES: dict[str, tuple[str, list[str]]] = {
     "colorblind10": (
         "colorblind10",
         [
-            "#0173b2", "#de8f05", "#029e73", "#d55e00", "#cc78bc",
-            "#ca9161", "#fbafe4", "#949494", "#ece133", "#56b4e9",
+            "#0173b2",
+            "#de8f05",
+            "#029e73",
+            "#d55e00",
+            "#cc78bc",
+            "#ca9161",
+            "#fbafe4",
+            "#949494",
+            "#ece133",
+            "#56b4e9",
         ],
     ),
     "default": (
         "default",
         [
-            "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
-            "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf",
+            "#1f77b4",
+            "#ff7f0e",
+            "#2ca02c",
+            "#d62728",
+            "#9467bd",
+            "#8c564b",
+            "#e377c2",
+            "#7f7f7f",
+            "#bcbd22",
+            "#17becf",
         ],
     ),
     "tab10": (
         "tab10",
         [
-            "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
-            "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf",
+            "#1f77b4",
+            "#ff7f0e",
+            "#2ca02c",
+            "#d62728",
+            "#9467bd",
+            "#8c564b",
+            "#e377c2",
+            "#7f7f7f",
+            "#bcbd22",
+            "#17becf",
         ],
     ),
     "tab20": (
         "tab20",
         [
-            "#1f77b4", "#aec7e8", "#ff7f0e", "#ffbb78", "#2ca02c",
-            "#98df8a", "#d62728", "#ff9896", "#9467bd", "#c5b0d5",
-            "#8c564b", "#c49c94", "#e377c2", "#f7b6d2", "#7f7f7f",
-            "#c7c7c7", "#bcbd22", "#dbdb8d", "#17becf", "#9edae5",
+            "#1f77b4",
+            "#aec7e8",
+            "#ff7f0e",
+            "#ffbb78",
+            "#2ca02c",
+            "#98df8a",
+            "#d62728",
+            "#ff9896",
+            "#9467bd",
+            "#c5b0d5",
+            "#8c564b",
+            "#c49c94",
+            "#e377c2",
+            "#f7b6d2",
+            "#7f7f7f",
+            "#c7c7c7",
+            "#bcbd22",
+            "#dbdb8d",
+            "#17becf",
+            "#9edae5",
         ],
     ),
     "tab20b": (
         "tab20b",
         [
-            "#393b79", "#5254a3", "#6b6ecf", "#9c9ede", "#637939",
-            "#8ca252", "#b5cf6b", "#cedb9c", "#8c6d31", "#bd9e39",
-            "#e7ba52", "#e7cb94", "#843c39", "#ad494a", "#d6616b",
-            "#e7969c", "#7b4173", "#a55194", "#ce6dbd", "#de9ed6",
+            "#393b79",
+            "#5254a3",
+            "#6b6ecf",
+            "#9c9ede",
+            "#637939",
+            "#8ca252",
+            "#b5cf6b",
+            "#cedb9c",
+            "#8c6d31",
+            "#bd9e39",
+            "#e7ba52",
+            "#e7cb94",
+            "#843c39",
+            "#ad494a",
+            "#d6616b",
+            "#e7969c",
+            "#7b4173",
+            "#a55194",
+            "#ce6dbd",
+            "#de9ed6",
         ],
     ),
     "tab20c": (
         "tab20c",
         [
-            "#3182bd", "#6baed6", "#9ecae1", "#c6dbef", "#e6550d",
-            "#fd8d3c", "#fdae6b", "#fdd0a2", "#31a354", "#74c476",
-            "#a1d99b", "#c7e9c0", "#756bb1", "#9e9ac8", "#bcbddc",
-            "#dadaeb", "#636363", "#969696", "#bdbdbd", "#d9d9d9",
+            "#3182bd",
+            "#6baed6",
+            "#9ecae1",
+            "#c6dbef",
+            "#e6550d",
+            "#fd8d3c",
+            "#fdae6b",
+            "#fdd0a2",
+            "#31a354",
+            "#74c476",
+            "#a1d99b",
+            "#c7e9c0",
+            "#756bb1",
+            "#9e9ac8",
+            "#bcbddc",
+            "#dadaeb",
+            "#636363",
+            "#969696",
+            "#bdbdbd",
+            "#d9d9d9",
         ],
     ),
     "tableau": (
         "tableau",
         [
-            "#006ba4", "#ff800e", "#ababab", "#595959", "#5f9ed1",
-            "#c85200", "#898989", "#a2c8ec", "#ffbc79", "#cfcfcf",
+            "#006ba4",
+            "#ff800e",
+            "#ababab",
+            "#595959",
+            "#5f9ed1",
+            "#c85200",
+            "#898989",
+            "#a2c8ec",
+            "#ffbc79",
+            "#cfcfcf",
         ],
     ),
     "538": (
@@ -247,8 +453,16 @@ _BUILTIN_CYCLES: dict[str, tuple[str, list[str]]] = {
     "bmh": (
         "bmh",
         [
-            "#348abd", "#a60628", "#7a68a6", "#467821", "#d55e00",
-            "#cc79a7", "#56b4e9", "#009e73", "#f0e442", "#0072b2",
+            "#348abd",
+            "#a60628",
+            "#7a68a6",
+            "#467821",
+            "#d55e00",
+            "#cc79a7",
+            "#56b4e9",
+            "#009e73",
+            "#f0e442",
+            "#0072b2",
         ],
     ),
     "classic": (
@@ -266,30 +480,58 @@ _BUILTIN_CYCLES: dict[str, tuple[str, list[str]]] = {
     "accent": (
         "Accent",
         [
-            "#7fc97f", "#beaed4", "#fdc086", "#ffff99",
-            "#386cb0", "#f0027f", "#bf5b17", "#666666",
+            "#7fc97f",
+            "#beaed4",
+            "#fdc086",
+            "#ffff99",
+            "#386cb0",
+            "#f0027f",
+            "#bf5b17",
+            "#666666",
         ],
     ),
     "paired": (
         "Paired",
         [
-            "#a6cee3", "#1f78b4", "#b2df8a", "#33a02c",
-            "#fb9a99", "#e31a1c", "#fdbf6f", "#ff7f00",
-            "#cab2d6", "#6a3d9a", "#ffff99", "#b15928",
+            "#a6cee3",
+            "#1f78b4",
+            "#b2df8a",
+            "#33a02c",
+            "#fb9a99",
+            "#e31a1c",
+            "#fdbf6f",
+            "#ff7f00",
+            "#cab2d6",
+            "#6a3d9a",
+            "#ffff99",
+            "#b15928",
         ],
     ),
     "pastel1": (
         "Pastel1",
         [
-            "#fbb4ae", "#b3cde3", "#ccebc5", "#decbe4", "#fed9a6",
-            "#ffffcc", "#e5d8bd", "#fddaec", "#f2f2f2",
+            "#fbb4ae",
+            "#b3cde3",
+            "#ccebc5",
+            "#decbe4",
+            "#fed9a6",
+            "#ffffcc",
+            "#e5d8bd",
+            "#fddaec",
+            "#f2f2f2",
         ],
     ),
     "pastel2": (
         "Pastel2",
         [
-            "#b3e2cd", "#fdcdac", "#cbd5e8", "#f4cae4",
-            "#e6f5c9", "#fff2ae", "#f1e2cc", "#cccccc",
+            "#b3e2cd",
+            "#fdcdac",
+            "#cbd5e8",
+            "#f4cae4",
+            "#e6f5c9",
+            "#fff2ae",
+            "#f1e2cc",
+            "#cccccc",
         ],
     ),
     "qual1": (
@@ -299,52 +541,101 @@ _BUILTIN_CYCLES: dict[str, tuple[str, list[str]]] = {
     "qual2": (
         "Qual2",
         [
-            "#5bbe94", "#b6e3d1", "#91be64", "#cce5b5",
-            "#e5cf6c", "#f9ebaa", "#e87b70", "#f2cec1",
-            "#cc6686", "#e5b5c5", "#5884b3", "#b6cee5",
+            "#5bbe94",
+            "#b6e3d1",
+            "#91be64",
+            "#cce5b5",
+            "#e5cf6c",
+            "#f9ebaa",
+            "#e87b70",
+            "#f2cec1",
+            "#cc6686",
+            "#e5b5c5",
+            "#5884b3",
+            "#b6cee5",
         ],
     ),
     "set1": (
         "Set1",
         [
-            "#e41a1c", "#377eb8", "#4daf4a", "#984ea3", "#ff7f00",
-            "#ffff33", "#a65628", "#f781bf", "#999999",
+            "#e41a1c",
+            "#377eb8",
+            "#4daf4a",
+            "#984ea3",
+            "#ff7f00",
+            "#ffff33",
+            "#a65628",
+            "#f781bf",
+            "#999999",
         ],
     ),
     "set2": (
         "Set2",
         [
-            "#66c2a5", "#fc8d62", "#8da0cb", "#e78ac3",
-            "#a6d854", "#ffd92f", "#e5c494", "#b3b3b3",
+            "#66c2a5",
+            "#fc8d62",
+            "#8da0cb",
+            "#e78ac3",
+            "#a6d854",
+            "#ffd92f",
+            "#e5c494",
+            "#b3b3b3",
         ],
     ),
     "set3": (
         "Set3",
         [
-            "#8dd3c7", "#ffffb3", "#bebada", "#fb8072",
-            "#80b1d3", "#fdb462", "#b3de69", "#fccde5",
-            "#d9d9d9", "#bc80bd", "#ccebc5", "#ffed6f",
+            "#8dd3c7",
+            "#ffffb3",
+            "#bebada",
+            "#fb8072",
+            "#80b1d3",
+            "#fdb462",
+            "#b3de69",
+            "#fccde5",
+            "#d9d9d9",
+            "#bc80bd",
+            "#ccebc5",
+            "#ffed6f",
         ],
     ),
     "dark2": (
         "Dark2",
         [
-            "#1b9e77", "#d95f02", "#7570b3", "#e7298a",
-            "#66a61e", "#e6ab02", "#a6761d", "#666666",
+            "#1b9e77",
+            "#d95f02",
+            "#7570b3",
+            "#e7298a",
+            "#66a61e",
+            "#e6ab02",
+            "#a6761d",
+            "#666666",
         ],
     ),
     "okabe_ito": (
         "okabe_ito",
         [
-            "#000000", "#e69f00", "#56b4e9", "#009e73",
-            "#f0e442", "#0072b2", "#d55e00", "#cc79a7",
+            "#000000",
+            "#e69f00",
+            "#56b4e9",
+            "#009e73",
+            "#f0e442",
+            "#0072b2",
+            "#d55e00",
+            "#cc79a7",
         ],
     ),
     "okabe-ito": (
         "okabe_ito",
         [
-            "#000000", "#e69f00", "#56b4e9", "#009e73",
-            "#f0e442", "#0072b2", "#d55e00", "#cc79a7",
+            "#000000",
+            "#e69f00",
+            "#56b4e9",
+            "#009e73",
+            "#f0e442",
+            "#0072b2",
+            "#d55e00",
+            "#cc79a7",
         ],
     ),
 }
@@ -590,7 +881,9 @@ def _lookup_rust_named_color(name: str) -> tuple[float, float, float, float] | N
 def _resolve_color_pair(first: Any, second: Any) -> tuple[float, float, float, float]:
     """Resolve a 2-tuple `('cmap', pos)`, `('cycle', idx)`, or `(color, alpha)` into RGBA."""
     if isinstance(second, bool) or not isinstance(second, (int, float, np.number)):
-        raise ValueError(f"Expected numeric position or alpha in 2-tuple color spec, got {second!r}")
+        raise ValueError(
+            f"Expected numeric position or alpha in 2-tuple color spec, got {second!r}"
+        )
     pos = float(second)
     if not math.isfinite(pos):
         raise ValueError(f"Color tuple position/alpha must be finite, got {second!r}")
@@ -615,7 +908,10 @@ def _resolve_color_pair(first: Any, second: Any) -> tuple[float, float, float, f
         return Colormap(list(cyc)).sample_rgba(pos)
 
     raw_base, _ = _split_cmap_suffix(raw)
-    if _lookup_custom_cmap(raw_base) is not None or _lookup_builtin_stops(raw_base) is not None:
+    if (
+        _lookup_custom_cmap(raw_base) is not None
+        or _lookup_builtin_stops(raw_base) is not None
+    ):
         return Colormap(raw).sample_rgba(pos)
 
     # Support Matplotlib `(color, alpha)` pairs when `first` is a single color spec
@@ -648,7 +944,9 @@ def _resolve_color_pair(first: Any, second: Any) -> tuple[float, float, float, f
         r, g, b, _ = parse_color_rgba(raw)
         return (r, g, b, _clamp01(pos))
     except Exception as exc:
-        raise ValueError(f"Unknown color or colormap specification: {(first, second)!r}") from exc
+        raise ValueError(
+            f"Unknown color or colormap specification: {(first, second)!r}"
+        ) from exc
 
 
 def parse_color_rgba(color: Any) -> tuple[float, float, float, float]:
@@ -748,7 +1046,11 @@ def to_rgba(
 ) -> tuple[float, float, float, float]:
     """Translate any color specification into an `(r, g, b, a)` tuple in `[0, 1]`."""
     sp = _normalize_space(space)
-    if sp != "rgb" and isinstance(color, (tuple, list, np.ndarray)) and len(color) in (3, 4):
+    if (
+        sp != "rgb"
+        and isinstance(color, (tuple, list, np.ndarray))
+        and len(color) in (3, 4)
+    ):
         rgba = _space_tuple_to_rgba(color, sp)
     elif cycle is not None and isinstance(color, str):
         s = color.strip()
@@ -870,7 +1172,9 @@ def set_luminance(color: Any, lum: float, space: str = "hcl") -> str:
 def shift_hue(color: Any, shift: float = 0.0, space: str = "hcl") -> str:
     """Offset the hue channel by `shift` degrees (modulo 360)."""
     delta = float(shift)
-    return _transform_color(lambda ch: [(ch[0] + delta) % 360.0, ch[1], ch[2]], color, space=space)
+    return _transform_color(
+        lambda ch: [(ch[0] + delta) % 360.0, ch[1], ch[2]], color, space=space
+    )
 
 
 def scale_saturation(color: Any, scale: float = 1.0, space: str = "hcl") -> str:
@@ -884,7 +1188,11 @@ def scale_saturation(color: Any, scale: float = 1.0, space: str = "hcl") -> str:
 def relative_luminance(color: Any) -> float:
     """Compute WCAG 2.1 relative luminance in `[0, 1]` for an sRGB color."""
     r, g, b, _ = parse_color_rgba(color)
-    return 0.2126 * _srgb_to_linear(r) + 0.7152 * _srgb_to_linear(g) + 0.0722 * _srgb_to_linear(b)
+    return (
+        0.2126 * _srgb_to_linear(r)
+        + 0.7152 * _srgb_to_linear(g)
+        + 0.0722 * _srgb_to_linear(b)
+    )
 
 
 def contrasting_text_color(color: Any) -> str:
@@ -898,7 +1206,9 @@ def scale_luminance(color: Any, scale: float, space: str | None = None) -> str:
     if s < 0.0 or not np.isfinite(s):
         raise ValueError(f"luminance scale must be finite and >= 0, got {scale!r}")
     if space is not None:
-        return _transform_color(lambda ch: [ch[0], ch[1], ch[2] * s], color, space=space)
+        return _transform_color(
+            lambda ch: [ch[0], ch[1], ch[2] * s], color, space=space
+        )
     r, g, b, a = parse_color_rgba(color)
     h, lum, sat = colorsys.rgb_to_hls(_clamp01(r), _clamp01(g), _clamp01(b))
     new_lum = _clamp01(lum * s)
@@ -960,7 +1270,9 @@ def _lookup_custom_cmap(name: str) -> Colormap | None:
                 tuple(float(v) for v in mpl_cm(u))  # type: ignore[misc]
                 for u in np.linspace(0.0, 1.0, 256)
             ]
-            return _make_colormap_from_stops(stops, raw_base, reverse=rev, is_builtin=False)
+            return _make_colormap_from_stops(
+                stops, raw_base, reverse=rev, is_builtin=False
+            )
         except Exception:
             pass
         if raw_base.strip().lower() not in ("none", "transparent"):
@@ -997,10 +1309,7 @@ def _lookup_builtin_stops(
             lut = _rust_colormap_lut(trimmed)
         except Exception:
             return None
-        stops = [
-            (r / 255.0, g / 255.0, b / 255.0, a / 255.0)
-            for r, g, b, a in lut
-        ]
+        stops = [(r / 255.0, g / 255.0, b / 255.0, a / 255.0) for r, g, b, a in lut]
         is_cyclic = key in {
             "twilight",
             "twilight_shifted",
@@ -1077,7 +1386,9 @@ def _scalar_cmap_opt(val: Any, default: Any) -> Any:
     if isinstance(val, Sequence) and not isinstance(val, (str, bytes)):
         if len(val) == 1:
             return val[0]
-        raise ValueError(f"Expected scalar or length-1 sequence for single colormap, got length {len(val)}")
+        raise ValueError(
+            f"Expected scalar or length-1 sequence for single colormap, got length {len(val)}"
+        )
     return default if val is None else val
 
 
@@ -1100,9 +1411,13 @@ class Colormap:
         samples: int | Sequence[int | float] | None = None,
         cyclic: bool = False,
     ) -> None:
-        self.listmode: str | None = str(listmode).strip().lower() if listmode is not None else None
+        self.listmode: str | None = (
+            str(listmode).strip().lower() if listmode is not None else None
+        )
         if len(args) == 0:
-            raise ValueError("Colormap requires at least one colormap or color argument")
+            raise ValueError(
+                "Colormap requires at least one colormap or color argument"
+            )
 
         # Backward compatibility: Colormap(name, left, right) positional form
         if len(args) in (2, 3) and all(_is_scalar_num(a) for a in args[1:]):
@@ -1115,11 +1430,17 @@ class Colormap:
         if not math.isfinite(gamma_f) or gamma_f <= 0.0:
             raise ValueError(f"gamma must be finite and > 0, got {gamma!r}")
 
-        is_seq_samples = isinstance(samples, Sequence) and not isinstance(samples, (str, bytes))
+        is_seq_samples = isinstance(samples, Sequence) and not isinstance(
+            samples, (str, bytes)
+        )
         if discrete is True:
-            disc_n: int | None = int(samples) if (samples is not None and not is_seq_samples) else 10
+            disc_n: int | None = (
+                int(samples) if (samples is not None and not is_seq_samples) else 10
+            )
         elif discrete is False or discrete is None:
-            disc_n = int(samples) if (samples is not None and not is_seq_samples) else None
+            disc_n = (
+                int(samples) if (samples is not None and not is_seq_samples) else None
+            )
         else:
             disc_n = int(discrete)
         if disc_n is not None and disc_n < 1:
@@ -1182,18 +1503,31 @@ class Colormap:
                 l_val = float(left)
                 r_val = float(right)
                 if not (0.0 <= l_val < r_val <= 1.0):
-                    raise ValueError(f"Colormap slice requires 0.0 <= left < right <= 1.0, got left={l_val}, right={r_val}")
+                    raise ValueError(
+                        f"Colormap slice requires 0.0 <= left < right <= 1.0, got left={l_val}, right={r_val}"
+                    )
                 self.left = l_val
                 self.right = r_val
-            if not (isinstance(reverse, Sequence) and not isinstance(reverse, (str, bytes))) and bool(reverse):
+            if not (
+                isinstance(reverse, Sequence) and not isinstance(reverse, (str, bytes))
+            ) and bool(reverse):
                 self.reverse = True
-            if not (isinstance(cut, Sequence) and not isinstance(cut, (str, bytes))) and cut is not None and float(cut) != 0.0:
+            if (
+                not (isinstance(cut, Sequence) and not isinstance(cut, (str, bytes)))
+                and cut is not None
+                and float(cut) != 0.0
+            ):
                 cut_cm = self.cut(cut=float(cut), left=self.left, right=self.right)
                 self._stops = cut_cm._stops
                 self.left = 0.0
                 self.right = 1.0
                 self.cut_val = float(cut)
-            if not (isinstance(shift, Sequence) and not isinstance(shift, (str, bytes))) and float(shift) % 360.0 != 0.0:
+            if (
+                not (
+                    isinstance(shift, Sequence) and not isinstance(shift, (str, bytes))
+                )
+                and float(shift) % 360.0 != 0.0
+            ):
                 sh_cm = self.shifted(float(shift))
                 self._stops = sh_cm._stops
                 self.shift = float(shift) % 360.0
@@ -1315,7 +1649,9 @@ class Colormap:
                 self.discrete = disc_n
                 self.gamma = gamma_f
         elif isinstance(src, Mapping):
-            if any(str(k).lower() in ("r", "red", "g", "green", "b", "blue") for k in src):
+            if any(
+                str(k).lower() in ("r", "red", "g", "green", "b", "blue") for k in src
+            ):
                 built = ContinuousColormap(src, name=name or "custom")
             else:
                 built = PerceptualColormap.from_hsl(name or "custom", **src)
@@ -1369,11 +1705,17 @@ class Colormap:
             self.discrete = disc_n
             self.gamma = gamma_f
         else:
-            raise TypeError(f"Colormap name must be str, Colormap, or sequence, got {type(src).__name__}")
+            raise TypeError(
+                f"Colormap name must be str, Colormap, or sequence, got {type(src).__name__}"
+            )
 
         if is_seq_samples and isinstance(samples, Sequence):
             sample_vals = [float(t) for t in samples]
-            if len(sample_vals) == 1 and isinstance(samples[0], (int, np.integer)) and int(samples[0]) > 1:
+            if (
+                len(sample_vals) == 1
+                and isinstance(samples[0], (int, np.integer))
+                and int(samples[0]) > 1
+            ):
                 self.discrete = int(samples[0])
             elif len(sample_vals) > 0:
                 self._stops = [self.sample_rgba(t) for t in sample_vals]
@@ -1420,7 +1762,7 @@ class Colormap:
                 idx = min(self.discrete - 1, int(u * self.discrete))
                 u = idx / float(self.discrete - 1)
         if self.gamma != 1.0:
-            u = u ** self.gamma
+            u = u**self.gamma
         if self.reverse:
             u = 1.0 - u
         return self.left + (self.right - self.left) * u
@@ -1458,7 +1800,9 @@ class Colormap:
         self._over = (r, g, b, a)
         return self
 
-    def set_bad(self, color: Any = (0.0, 0.0, 0.0, 0.0), alpha: float | None = None) -> Colormap:
+    def set_bad(
+        self, color: Any = (0.0, 0.0, 0.0, 0.0), alpha: float | None = None
+    ) -> Colormap:
         """Set the color for masked/NaN values."""
         r, g, b, a = parse_color_rgba(color)
         if alpha is not None:
@@ -1484,7 +1828,11 @@ class Colormap:
 
     def colors(self, n: int | None = None) -> list[str]:
         """Return `n` evenly sampled hex colors from this colormap."""
-        count = int(n) if n is not None else (self.discrete if self.discrete is not None else 256)
+        count = (
+            int(n)
+            if n is not None
+            else (self.discrete if self.discrete is not None else 256)
+        )
         if count < 1:
             raise ValueError(f"sample count must be >= 1, got {count}")
         if count == 1:
@@ -1584,7 +1932,9 @@ class Colormap:
         l_val = 0.0 if left is None else max(0.0, float(left))
         r_val = 1.0 if right is None else min(1.0, float(right))
         if not (0.0 <= l_val < r_val <= 1.0):
-            raise ValueError(f"truncate requires 0.0 <= left < right <= 1.0, got left={l_val}, right={r_val}")
+            raise ValueError(
+                f"truncate requires 0.0 <= left < right <= 1.0, got left={l_val}, right={r_val}"
+            )
         if l_val == 0.0 and r_val == 1.0:
             return self.copy(name=name)
         cm = self.copy(name=name)
@@ -1604,7 +1954,9 @@ class Colormap:
         l_val = 0.0 if left is None else max(0.0, float(left))
         r_val = 1.0 if right is None else min(1.0, float(right))
         if not (0.0 <= l_val < r_val <= 1.0):
-            raise ValueError(f"cut requires 0.0 <= left < right <= 1.0, got left={l_val}, right={r_val}")
+            raise ValueError(
+                f"cut requires 0.0 <= left < right <= 1.0, got left={l_val}, right={r_val}"
+            )
         c_val = 0.1 if cut is None else float(cut)
         if c_val == 0.0:
             return self.truncate(left=l_val, right=r_val, name=name)
@@ -1613,7 +1965,9 @@ class Colormap:
         if c_val > 0.0:
             offset = 0.5 * c_val
             if 0.5 - offset < l_val or 0.5 + offset > r_val:
-                raise ValueError(f"Invalid cut={c_val} for left={l_val} and right={r_val}")
+                raise ValueError(
+                    f"Invalid cut={c_val} for left={l_val} and right={r_val}"
+                )
             half = n_lut // 2
             ts_left = np.linspace(l_val, 0.5 - offset, half)
             ts_right = np.linspace(0.5 + offset, r_val, n_lut - half)
@@ -1659,7 +2013,9 @@ class Colormap:
             return self.copy(name=name)
         frac = s_deg / 360.0
         n_lut = 256
-        stops = [self.sample_rgba((i / float(n_lut - 1) + frac) % 1.0) for i in range(n_lut)]
+        stops = [
+            self.sample_rgba((i / float(n_lut - 1) + frac) % 1.0) for i in range(n_lut)
+        ]
         new_base = str(name) if name is not None else f"{self.base_name}_s"
         cm = _make_colormap_from_stops(
             stops,
@@ -1723,7 +2079,9 @@ class Colormap:
         else:
             weights = np.asarray([float(w) for w in ratios], dtype=np.float64)
             if weights.size != len(cmaps) or np.any(weights <= 0.0):
-                raise ValueError("ratios must match number of colormaps and be strictly positive")
+                raise ValueError(
+                    "ratios must match number of colormaps and be strictly positive"
+                )
         weights = weights / np.sum(weights)
 
         total_n = max(256, sum(max(16, len(c._stops)) for c in cmaps))
@@ -1736,7 +2094,9 @@ class Colormap:
                 t = i / float(max(1, cnt - 1))
                 stops.append(cm.sample_rgba(t))
 
-        merged_name = str(name) if name is not None else "_" + "_".join(c.name for c in cmaps)
+        merged_name = (
+            str(name) if name is not None else "_" + "_".join(c.name for c in cmaps)
+        )
         cm_out = _make_colormap_from_stops(
             stops,
             merged_name,
@@ -1745,10 +2105,14 @@ class Colormap:
         cm_out.name = merged_name
         return cm_out
 
-    def to_discrete(self, n: int | Sequence[float] = 10, name: str | None = None) -> DiscreteColormap:
+    def to_discrete(
+        self, n: int | Sequence[float] = 10, name: str | None = None
+    ) -> DiscreteColormap:
         """Convert this colormap into a `DiscreteColormap` by sampling `n` colors."""
         if isinstance(n, Sequence) and not isinstance(n, (str, bytes)):
-            cols = [rgba_to_hex(self.sample_rgba(float(t)), include_alpha=True) for t in n]
+            cols = [
+                rgba_to_hex(self.sample_rgba(float(t)), include_alpha=True) for t in n
+            ]
         else:
             count = int(n)
             if count < 1:
@@ -1756,7 +2120,12 @@ class Colormap:
             cols = (
                 [rgba_to_hex(self.sample_rgba(0.5), include_alpha=True)]
                 if count == 1
-                else [rgba_to_hex(self.sample_rgba(i / float(count - 1)), include_alpha=True) for i in range(count)]
+                else [
+                    rgba_to_hex(
+                        self.sample_rgba(i / float(count - 1)), include_alpha=True
+                    )
+                    for i in range(count)
+                ]
             )
         return DiscreteColormap(cols, name=name or self.base_name)
 
@@ -1791,7 +2160,9 @@ def _eval_segment_channel(spec: Any, xs: np.ndarray) -> np.ndarray:
         return np.clip(vals, 0.0, 1.0)
     arr = np.asarray(spec, dtype=np.float64)
     if arr.ndim != 2 or arr.shape[1] not in (2, 3):
-        raise ValueError("segmentdata entries must be callables or (N, 2)/(N, 3) arrays")
+        raise ValueError(
+            "segmentdata entries must be callables or (N, 2)/(N, 3) arrays"
+        )
     xp = arr[:, 0]
     if arr.shape[1] == 2:
         fp = arr[:, 1]
@@ -1875,7 +2246,9 @@ class ContinuousColormap(Colormap):
                 (float(r), float(g), float(b), float(a))
                 for r, g, b, a in zip(reds, greens, blues, alphas)
             ]
-        elif isinstance(segmentdata, Sequence) and not isinstance(segmentdata, (str, bytes)):
+        elif isinstance(segmentdata, Sequence) and not isinstance(
+            segmentdata, (str, bytes)
+        ):
             if len(segmentdata) == 0:
                 raise ValueError("ContinuousColormap color list must not be empty")
             # Support either [c0, c1, ...] or [(pos0, c0), (pos1, c1), ...]
@@ -1905,7 +2278,9 @@ class ContinuousColormap(Colormap):
                 xs = np.linspace(0.0, 1.0, n_lut) ** self.gamma
                 stops = [_interpolate_stops(raw_stops, float(x)) for x in xs]
         else:
-            raise TypeError("ContinuousColormap expects a segmentdata dict or sequence of colors")
+            raise TypeError(
+                "ContinuousColormap expects a segmentdata dict or sequence of colors"
+            )
 
         if alpha is not None:
             a_val = _clamp01(float(alpha))
@@ -2049,7 +2424,9 @@ class DiscreteColormap(Colormap):
         l_val = 0.0 if left is None else max(0.0, float(left))
         r_val = 1.0 if right is None else min(1.0, float(right))
         if not (0.0 <= l_val < r_val <= 1.0):
-            raise ValueError(f"truncate requires 0.0 <= left < right <= 1.0, got left={l_val}, right={r_val}")
+            raise ValueError(
+                f"truncate requires 0.0 <= left < right <= 1.0, got left={l_val}, right={r_val}"
+            )
         seq = list(reversed(self._stops)) if self.reverse else list(self._stops)
         n = len(seq)
         lo_idx = min(n - 1, int(math.floor(l_val * n)))
@@ -2084,7 +2461,9 @@ class DiscreteColormap(Colormap):
             name=name if name is not None else f"{self.base_name}_cut",
         )
 
-    def shifted(self, shift: float = 180.0, name: str | None = None) -> DiscreteColormap:
+    def shifted(
+        self, shift: float = 180.0, name: str | None = None
+    ) -> DiscreteColormap:
         s_deg = float(shift) % 360.0
         if s_deg == 0.0:
             return self.copy(name=name)
@@ -2106,16 +2485,27 @@ class DiscreteColormap(Colormap):
             return self.copy(name=name)
         if ratios is None and all(isinstance(o, DiscreteColormap) for o in others):
             cmaps = [self, *others]
-            cols = [rgba_to_hex(c, include_alpha=True) for cm in cmaps for c in (reversed(cm._stops) if cm.reverse else cm._stops)]
-            merged_name = str(name) if name is not None else "_" + "_".join(c.name for c in cmaps)
+            cols = [
+                rgba_to_hex(c, include_alpha=True)
+                for cm in cmaps
+                for c in (reversed(cm._stops) if cm.reverse else cm._stops)
+            ]
+            merged_name = (
+                str(name) if name is not None else "_" + "_".join(c.name for c in cmaps)
+            )
             return DiscreteColormap(cols, name=merged_name)
         return super().append(*others, ratios=ratios, name=name)
 
-    def to_discrete(self, n: int | Sequence[float] = 10, name: str | None = None) -> DiscreteColormap:
+    def to_discrete(
+        self, n: int | Sequence[float] = 10, name: str | None = None
+    ) -> DiscreteColormap:
         if isinstance(n, Sequence) and not isinstance(n, (str, bytes)):
             return super().to_discrete(n, name=name)
         return DiscreteColormap(
-            [rgba_to_hex(c, include_alpha=True) for c in (reversed(self._stops) if self.reverse else self._stops)],
+            [
+                rgba_to_hex(c, include_alpha=True)
+                for c in (reversed(self._stops) if self.reverse else self._stops)
+            ],
             name=name if name is not None else self.base_name,
             N=int(n),
         )
@@ -2187,7 +2577,9 @@ class PerceptualColormap(Colormap):
         self.cyclic = bool(cyclic)
 
         if isinstance(colors, Mapping):
-            cont = ContinuousColormap(colors, name=name, N=n_lut, gamma=gamma, alpha=alpha, cyclic=cyclic)
+            cont = ContinuousColormap(
+                colors, name=name, N=n_lut, gamma=gamma, alpha=alpha, cyclic=cyclic
+            )
             stops = cont._stops
         elif isinstance(colors, Sequence) and not isinstance(colors, (str, bytes)):
             if len(colors) == 0:
@@ -2203,9 +2595,15 @@ class PerceptualColormap(Colormap):
                     scaled = float(x) * m
                     lo = min(int(math.floor(scaled)), m - 1)
                     frac = scaled - lo
-                    stops.append(_interp_perceptual(xyz_stops[lo], xyz_stops[lo + 1], frac, self.space))
+                    stops.append(
+                        _interp_perceptual(
+                            xyz_stops[lo], xyz_stops[lo + 1], frac, self.space
+                        )
+                    )
         else:
-            raise TypeError("PerceptualColormap expects a sequence of colors or segmentdata mapping")
+            raise TypeError(
+                "PerceptualColormap expects a sequence of colors or segmentdata mapping"
+            )
 
         if alpha is not None:
             a_val = _clamp01(float(alpha))
@@ -2247,7 +2645,15 @@ class PerceptualColormap(Colormap):
             name = "custom"
         elif colors is None:
             raise TypeError("from_list() missing required 'colors' sequence")
-        return cls(colors, name=str(name), N=N, space=space, gamma=gamma, alpha=alpha, cyclic=cyclic)
+        return cls(
+            colors,
+            name=str(name),
+            N=N,
+            space=space,
+            gamma=gamma,
+            alpha=alpha,
+            cyclic=cyclic,
+        )
 
     @classmethod
     def from_color(
@@ -2275,7 +2681,11 @@ class PerceptualColormap(Colormap):
         N: int = 256,
     ) -> PerceptualColormap:
         """Create a perceptual colormap by ramping hue, saturation, and luminance tuples."""
-        h0, h1 = (float(hue[0]), float(hue[1])) if isinstance(hue, (tuple, list)) else (float(hue), float(hue))
+        h0, h1 = (
+            (float(hue[0]), float(hue[1]))
+            if isinstance(hue, (tuple, list))
+            else (float(hue), float(hue))
+        )
         s0, s1 = (
             (float(saturation[0]), float(saturation[1]))
             if isinstance(saturation, (tuple, list))
@@ -2288,7 +2698,10 @@ class PerceptualColormap(Colormap):
         )
         ts = np.linspace(0.0, 1.0, int(N))
         colors = [
-            to_rgba((h0 + t * (h1 - h0), s0 + t * (s1 - s0), l0 + t * (l1 - l0)), space=space)
+            to_rgba(
+                (h0 + t * (h1 - h0), s0 + t * (s1 - s0), l0 + t * (l1 - l0)),
+                space=space,
+            )
             for t in ts
         ]
         return cls(colors, name=name, N=int(N), space=space)
@@ -2300,7 +2713,11 @@ def resolve_cmap_name(cmap: str | Colormap | None) -> str | None:
         return None
     if isinstance(cmap, Colormap):
         return cmap.to_plotato_name()
-    if not isinstance(cmap, str) and hasattr(cmap, "name") and isinstance(getattr(cmap, "name", None), str):
+    if (
+        not isinstance(cmap, str)
+        and hasattr(cmap, "name")
+        and isinstance(getattr(cmap, "name", None), str)
+    ):
         return resolve_cmap_name(cmap.name)
     raw_base, rev = _split_cmap_suffix(str(cmap))
     custom = _lookup_custom_cmap(raw_base)
@@ -2383,7 +2800,12 @@ class Cycle:
         if samples is None and N is not None:
             samples = N
         raw_args = list(args)
-        if raw_args and samples is None and len(raw_args) >= 2 and _is_scalar_num(raw_args[-1]):
+        if (
+            raw_args
+            and samples is None
+            and len(raw_args) >= 2
+            and _is_scalar_num(raw_args[-1])
+        ):
             samples = int(raw_args.pop())
 
         if isinstance(samples, (int, np.integer)) and int(samples) < 1:
@@ -2397,7 +2819,9 @@ class Cycle:
             if len(vals) == 0:
                 raise ValueError(f"Cycle property {k!r} must not be empty")
             if canon == "color":
-                kw_colors = [rgba_to_hex(parse_color_rgba(c), include_alpha=True) for c in vals]
+                kw_colors = [
+                    rgba_to_hex(parse_color_rgba(c), include_alpha=True) for c in vals
+                ]
             else:
                 extra_props[canon] = vals
 
@@ -2417,11 +2841,17 @@ class Cycle:
                 raise ValueError(f"Got {n_args} cycle arguments but {len(opt)} values")
             return [default if opt is None else opt] * n_args
 
-        is_seq_samples = isinstance(samples, Sequence) and not isinstance(samples, (str, bytes))
+        is_seq_samples = isinstance(samples, Sequence) and not isinstance(
+            samples, (str, bytes)
+        )
         if n_args > 1 and is_seq_samples:
             if len(samples) != n_args:  # type: ignore[arg-type]
-                raise ValueError(f"Got {n_args} cycle arguments but {len(samples)} samples")  # type: ignore[arg-type]
-            per_samples: list[int | None] = [int(s) if s is not None else None for s in samples]  # type: ignore[union-attr]
+                raise ValueError(
+                    f"Got {n_args} cycle arguments but {len(samples)} samples"
+                )  # type: ignore[arg-type]
+            per_samples: list[int | None] = [
+                int(s) if s is not None else None for s in samples
+            ]  # type: ignore[union-attr]
             global_samples: int | Sequence[float] | None = None
         else:
             per_samples = [None] * n_args
@@ -2462,7 +2892,9 @@ class Cycle:
                         else:
                             stops = [parse_color_rgba(c) for c in item_colors]
                             item_colors = [
-                                rgba_to_hex(_interpolate_stops(stops, i / float(max(1, sn - 1))))
+                                rgba_to_hex(
+                                    _interpolate_stops(stops, i / float(max(1, sn - 1)))
+                                )
                                 for i in range(sn)
                             ]
                         sampled_directly = True
@@ -2483,11 +2915,17 @@ class Cycle:
                     if samp_i is not None:
                         item_colors = cm.colors(int(samp_i))
                         sampled_directly = True
-                    elif isinstance(global_samples, Sequence) and not isinstance(global_samples, (str, bytes)):
+                    elif isinstance(global_samples, Sequence) and not isinstance(
+                        global_samples, (str, bytes)
+                    ):
                         item_colors = [cm.sample(float(t)) for t in global_samples]
                         sampled_directly = True
                     elif len(raw_args) == 1:
-                        n = int(global_samples) if global_samples is not None else (cm.discrete or 6)
+                        n = (
+                            int(global_samples)
+                            if global_samples is not None
+                            else (cm.discrete or 6)
+                        )
                         item_colors = cm.colors(n)
                         sampled_directly = True
                     else:
@@ -2504,10 +2942,19 @@ class Cycle:
                             item_colors = list(reversed(item_colors))
                         if samp_i is not None:
                             sn = int(samp_i)
-                            item_colors = item_colors[:sn] if sn <= len(item_colors) else [
-                                rgba_to_hex(_interpolate_stops([parse_color_rgba(c) for c in item_colors], i / float(max(1, sn - 1))))
-                                for i in range(sn)
-                            ]
+                            item_colors = (
+                                item_colors[:sn]
+                                if sn <= len(item_colors)
+                                else [
+                                    rgba_to_hex(
+                                        _interpolate_stops(
+                                            [parse_color_rgba(c) for c in item_colors],
+                                            i / float(max(1, sn - 1)),
+                                        )
+                                    )
+                                    for i in range(sn)
+                                ]
+                            )
                             sampled_directly = True
                         base_colors.extend(item_colors)
                         for pk, pv in custom_cyc._props.items():
@@ -2525,10 +2972,19 @@ class Cycle:
                             item_colors = list(reversed(item_colors))
                         if samp_i is not None:
                             sn = int(samp_i)
-                            item_colors = item_colors[:sn] if sn <= len(item_colors) else [
-                                rgba_to_hex(_interpolate_stops([parse_color_rgba(c) for c in item_colors], i / float(max(1, sn - 1))))
-                                for i in range(sn)
-                            ]
+                            item_colors = (
+                                item_colors[:sn]
+                                if sn <= len(item_colors)
+                                else [
+                                    rgba_to_hex(
+                                        _interpolate_stops(
+                                            [parse_color_rgba(c) for c in item_colors],
+                                            i / float(max(1, sn - 1)),
+                                        )
+                                    )
+                                    for i in range(sn)
+                                ]
+                            )
                             sampled_directly = True
                         base_colors.extend(item_colors)
                     else:
@@ -2544,11 +3000,17 @@ class Cycle:
                         if samp_i is not None:
                             item_colors = cm.colors(int(samp_i))
                             sampled_directly = True
-                        elif isinstance(global_samples, Sequence) and not isinstance(global_samples, (str, bytes)):
+                        elif isinstance(global_samples, Sequence) and not isinstance(
+                            global_samples, (str, bytes)
+                        ):
                             item_colors = [cm.sample(float(t)) for t in global_samples]
                             sampled_directly = True
                         elif len(raw_args) == 1:
-                            n = int(global_samples) if global_samples is not None else (cm.discrete or 6)
+                            n = (
+                                int(global_samples)
+                                if global_samples is not None
+                                else (cm.discrete or 6)
+                            )
                             item_colors = cm.colors(n)
                             sampled_directly = True
                         else:
@@ -2564,10 +3026,19 @@ class Cycle:
                         item_colors = list(reversed(item_colors))
                     if samp_i is not None:
                         sn = int(samp_i)
-                        item_colors = item_colors[:sn] if sn <= len(item_colors) else [
-                            rgba_to_hex(_interpolate_stops([parse_color_rgba(c) for c in item_colors], i / float(max(1, sn - 1))))
-                            for i in range(sn)
-                        ]
+                        item_colors = (
+                            item_colors[:sn]
+                            if sn <= len(item_colors)
+                            else [
+                                rgba_to_hex(
+                                    _interpolate_stops(
+                                        [parse_color_rgba(c) for c in item_colors],
+                                        i / float(max(1, sn - 1)),
+                                    )
+                                )
+                                for i in range(sn)
+                            ]
+                        )
                         sampled_directly = True
                     base_colors.extend(item_colors)
                 else:
@@ -2581,7 +3052,11 @@ class Cycle:
         for pk, pv in extra_props.items():
             merged_props[pk] = pv
 
-        if global_samples is not None and not sampled_directly and not isinstance(global_samples, Sequence):
+        if (
+            global_samples is not None
+            and not sampled_directly
+            and not isinstance(global_samples, Sequence)
+        ):
             n = int(global_samples)
             if len(raw_args) <= 1:
                 if n <= len(base_colors):
@@ -2684,7 +3159,9 @@ def get_colors(
     left_f = float(left)
     right_f = float(right)
     if not (0.0 <= left_f < right_f <= 1.0):
-        raise ValueError(f"Expected 0.0 <= left < right <= 1.0, got left={left}, right={right}")
+        raise ValueError(
+            f"Expected 0.0 <= left < right <= 1.0, got left={left}, right={right}"
+        )
 
     if isinstance(cmap_or_cycle, Colormap):
         cm = Colormap(cmap_or_cycle, left=left_f, right=right_f)
@@ -2697,9 +3174,19 @@ def get_colors(
     if isinstance(cmap_or_cycle, str):
         raw = cmap_or_cycle.strip()
         key = raw.lower()
-        if (_lookup_custom_cycle(raw) is not None or _resolve_cycle_colors(raw) is not None) and left_f == 0.0 and right_f == 1.0:
+        if (
+            (
+                _lookup_custom_cycle(raw) is not None
+                or _resolve_cycle_colors(raw) is not None
+            )
+            and left_f == 0.0
+            and right_f == 1.0
+        ):
             return Cycle(raw, samples=samples).to_list()
-        if _lookup_custom_cmap(raw) is not None or _lookup_builtin_stops(_split_cmap_suffix(raw)[0]) is not None:
+        if (
+            _lookup_custom_cmap(raw) is not None
+            or _lookup_builtin_stops(_split_cmap_suffix(raw)[0]) is not None
+        ):
             cm = Colormap(raw, left=left_f, right=right_f)
             n = int(samples) if samples is not None else (cm.discrete or 6)
             return cm.colors(n)
@@ -2712,10 +3199,17 @@ def register_cmaps(cmaps_dict_or_list: Mapping[str, Any] | Sequence[Colormap]) -
     """Register custom colormaps in the global `_CUSTOM_CMAPS` registry."""
     if isinstance(cmaps_dict_or_list, Mapping):
         items = cmaps_dict_or_list.items()
-    elif isinstance(cmaps_dict_or_list, Sequence) and not isinstance(cmaps_dict_or_list, (str, bytes)):
-        items = [(cm.base_name if hasattr(cm, "base_name") else cm.name, cm) for cm in cmaps_dict_or_list]
+    elif isinstance(cmaps_dict_or_list, Sequence) and not isinstance(
+        cmaps_dict_or_list, (str, bytes)
+    ):
+        items = [
+            (cm.base_name if hasattr(cm, "base_name") else cm.name, cm)
+            for cm in cmaps_dict_or_list
+        ]
     else:
-        raise TypeError("register_cmaps expects a dict or sequence of Colormap instances")
+        raise TypeError(
+            "register_cmaps expects a dict or sequence of Colormap instances"
+        )
 
     for name, spec in items:
         cm = spec if isinstance(spec, Colormap) else Colormap(spec)
@@ -2728,7 +3222,9 @@ def register_cycles(cycles_dict_or_list: Mapping[str, Any] | Sequence[Cycle]) ->
     """Register custom color cycles in the global `_CUSTOM_CYCLES` registry."""
     if isinstance(cycles_dict_or_list, Mapping):
         items = cycles_dict_or_list.items()
-    elif isinstance(cycles_dict_or_list, Sequence) and not isinstance(cycles_dict_or_list, (str, bytes)):
+    elif isinstance(cycles_dict_or_list, Sequence) and not isinstance(
+        cycles_dict_or_list, (str, bytes)
+    ):
         items = [(cyc.name, cyc) for cyc in cycles_dict_or_list]
     else:
         raise TypeError("register_cycles expects a dict or sequence of Cycle instances")

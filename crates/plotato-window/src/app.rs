@@ -309,8 +309,8 @@ impl RenderWorker {
                                     let bgra = next_retained
                                         .render_interactive(&worker_spec, dpi, !fast_mode, true)
                                         .map_err(|e| e.to_string())?;
-                                    let img = bgra_to_render_image(bgra)
-                                        .map_err(|e| e.to_string())?;
+                                    let img =
+                                        bgra_to_render_image(bgra).map_err(|e| e.to_string())?;
                                     retained = next_retained;
                                     Ok((img, layout))
                                 });
@@ -353,8 +353,8 @@ impl RenderWorker {
                                     let bgra = next_retained
                                         .render_interactive(&worker_spec, dpi, !fast_mode, true)
                                         .map_err(|e| e.to_string())?;
-                                    let img = bgra_to_render_image(bgra)
-                                        .map_err(|e| e.to_string())?;
+                                    let img =
+                                        bgra_to_render_image(bgra).map_err(|e| e.to_string())?;
                                     retained = next_retained;
                                     Ok((img, layout))
                                 });
@@ -484,9 +484,8 @@ impl FigureView {
         let vp_w: f32 = vp.width.into();
         let vp_h: f32 = vp.height.into();
         let avail_w = (vp_w - 2.0 * VIEWPORT_PAD_PX).max(1.0) as f64;
-        let avail_h =
-            (vp_h - TOP_HUD_HEIGHT_PX - BOTTOM_HUD_HEIGHT_PX - 2.0 * VIEWPORT_PAD_PX).max(1.0)
-                as f64;
+        let avail_h = (vp_h - TOP_HUD_HEIGHT_PX - BOTTOM_HUD_HEIGHT_PX - 2.0 * VIEWPORT_PAD_PX)
+            .max(1.0) as f64;
         let fig_w = self.state.layout.figure_width_pt.max(1.0);
         let fig_h = self.state.layout.figure_height_pt.max(1.0);
         let scale = (avail_w / fig_w).min(avail_h / fig_h);
@@ -782,7 +781,8 @@ impl Render for FigureView {
             .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
                 let pt = this.window_pos_to_canvas_pt(event.position, window);
                 if event.dragging() {
-                    if let (Some((axes_id, pb)), Some(prev)) = (this.drag_target, this.last_mouse_pt)
+                    if let (Some((axes_id, pb)), Some(prev)) =
+                        (this.drag_target, this.last_mouse_pt)
                     {
                         let dx = pt.0 - prev.0;
                         let dy = pt.1 - prev.1;
@@ -871,7 +871,11 @@ impl Render for FigureView {
             .border_color(rgb(palette.bar_border))
             .text_xs()
             .child(div().text_color(rgb(cursor_color)).child(cursor_text))
-            .child(div().text_color(rgb(toast_color)).child(status_toast.to_string()));
+            .child(
+                div()
+                    .text_color(rgb(toast_color))
+                    .child(status_toast.to_string()),
+            );
 
         div()
             .id("plotato-viewer-root")

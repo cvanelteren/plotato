@@ -73,7 +73,11 @@ mod tests {
     #[test]
     fn all_builtin_cycles_load_and_wrap() {
         let names = ColorCycle::builtin_names();
-        assert!(names.len() >= 25, "expected >= 25 cycles, got {}", names.len());
+        assert!(
+            names.len() >= 25,
+            "expected >= 25 cycles, got {}",
+            names.len()
+        );
         for name in names {
             let cycle = ColorCycle::by_name(name).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert!(!cycle.is_empty());

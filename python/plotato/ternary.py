@@ -158,28 +158,52 @@ def init_ternary_axes(
             # Constant t = f: from (l=1-f, r=0) to (l=0, r=1-f)
             x1, y1 = barycentric_to_cartesian([f, f], [1.0 - f, 0.0], [0.0, 1.0 - f])
             ax._handle.add_line(
-                ax._id, x1.tolist(), y1.tolist(),
-                color=grid_col, linewidth=0.65, linestyle="--", alpha=float(gridalpha), zorder=8,
+                ax._id,
+                x1.tolist(),
+                y1.tolist(),
+                color=grid_col,
+                linewidth=0.65,
+                linestyle="--",
+                alpha=float(gridalpha),
+                zorder=8,
             )
             # Constant l = f: from (t=1-f, r=0) to (t=0, r=1-f)
             x2, y2 = barycentric_to_cartesian([1.0 - f, 0.0], [f, f], [0.0, 1.0 - f])
             ax._handle.add_line(
-                ax._id, x2.tolist(), y2.tolist(),
-                color=grid_col, linewidth=0.65, linestyle="--", alpha=float(gridalpha), zorder=8,
+                ax._id,
+                x2.tolist(),
+                y2.tolist(),
+                color=grid_col,
+                linewidth=0.65,
+                linestyle="--",
+                alpha=float(gridalpha),
+                zorder=8,
             )
             # Constant r = f: from (t=1-f, l=0) to (t=0, l=1-f)
             x3, y3 = barycentric_to_cartesian([1.0 - f, 0.0], [0.0, 1.0 - f], [f, f])
             ax._handle.add_line(
-                ax._id, x3.tolist(), y3.tolist(),
-                color=grid_col, linewidth=0.65, linestyle="--", alpha=float(gridalpha), zorder=8,
+                ax._id,
+                x3.tolist(),
+                y3.tolist(),
+                color=grid_col,
+                linewidth=0.65,
+                linestyle="--",
+                alpha=float(gridalpha),
+                zorder=8,
             )
 
     # Outer equilateral triangle border
     tri_x = [0.0, 1.0, 0.5, 0.0]
     tri_y = [0.0, 0.0, SQRT3_OVER_2, 0.0]
     ax._handle.add_line(
-        ax._id, tri_x, tri_y,
-        color=edge_col, linewidth=1.25, linestyle="-", alpha=0.95, zorder=12,
+        ax._id,
+        tri_x,
+        tri_y,
+        color=edge_col,
+        linewidth=1.25,
+        linestyle="-",
+        alpha=0.95,
+        zorder=12,
     )
 
     if show_ticks:
@@ -190,34 +214,61 @@ def init_ternary_axes(
             lx, ly = barycentric_to_cartesian(f, 1.0 - f, 0.0)
             lx_f, ly_f = float(lx), float(ly)
             ax._handle.add_line(
-                ax._id, [lx_f, lx_f - tick_len], [ly_f, ly_f],
-                color=edge_col, linewidth=0.85, zorder=12,
+                ax._id,
+                [lx_f, lx_f - tick_len],
+                [ly_f, ly_f],
+                color=edge_col,
+                linewidth=0.85,
+                zorder=12,
             )
             ax._handle.add_annotation(
-                ax._id, val_str, lx_f - tick_len - 0.022, ly_f - 0.014,
-                color=tick_col, font_size=7.5, align="right",
+                ax._id,
+                val_str,
+                lx_f - tick_len - 0.022,
+                ly_f - 0.014,
+                color=tick_col,
+                font_size=7.5,
+                align="right",
             )
             # Bottom edge (t = 0, l = f, r = 1-f): tick points down-left (-0.5, -sqrt3/2)
             bx, by = barycentric_to_cartesian(0.0, f, 1.0 - f)
             bx_f, by_f = float(bx), float(by)
             ax._handle.add_line(
-                ax._id, [bx_f, bx_f - 0.5 * tick_len], [by_f, by_f - SQRT3_OVER_2 * tick_len],
-                color=edge_col, linewidth=0.85, zorder=12,
+                ax._id,
+                [bx_f, bx_f - 0.5 * tick_len],
+                [by_f, by_f - SQRT3_OVER_2 * tick_len],
+                color=edge_col,
+                linewidth=0.85,
+                zorder=12,
             )
             ax._handle.add_annotation(
-                ax._id, val_str, bx_f - 0.5 * tick_len - 0.008, by_f - SQRT3_OVER_2 * tick_len - 0.055,
-                color=tick_col, font_size=7.5, align="center",
+                ax._id,
+                val_str,
+                bx_f - 0.5 * tick_len - 0.008,
+                by_f - SQRT3_OVER_2 * tick_len - 0.055,
+                color=tick_col,
+                font_size=7.5,
+                align="center",
             )
             # Right edge (l = 0, r = f, t = 1-f): tick points up-right (+0.5, +sqrt3/2)
             rx, ry = barycentric_to_cartesian(1.0 - f, 0.0, f)
             rx_f, ry_f = float(rx), float(ry)
             ax._handle.add_line(
-                ax._id, [rx_f, rx_f + 0.5 * tick_len], [ry_f, ry_f + SQRT3_OVER_2 * tick_len],
-                color=edge_col, linewidth=0.85, zorder=12,
+                ax._id,
+                [rx_f, rx_f + 0.5 * tick_len],
+                [ry_f, ry_f + SQRT3_OVER_2 * tick_len],
+                color=edge_col,
+                linewidth=0.85,
+                zorder=12,
             )
             ax._handle.add_annotation(
-                ax._id, val_str, rx_f + 0.5 * tick_len + 0.02, ry_f + SQRT3_OVER_2 * tick_len - 0.006,
-                color=tick_col, font_size=7.5, align="left",
+                ax._id,
+                val_str,
+                rx_f + 0.5 * tick_len + 0.02,
+                ry_f + SQRT3_OVER_2 * tick_len - 0.006,
+                color=tick_col,
+                font_size=7.5,
+                align="left",
             )
 
     if tlabel:
@@ -229,31 +280,54 @@ def init_ternary_axes(
     return ax
 
 
-def set_ternary_label(ax: Any, side: str, text: str, *, color: str | None = None, fontsize: float = 9.5) -> Any:
+def set_ternary_label(
+    ax: Any, side: str, text: str, *, color: str | None = None, fontsize: float = 9.5
+) -> Any:
     """Draw a vertex label for the top ('t'), bottom-left ('l'), or bottom-right ('r') ternary corner."""
     cfg = getattr(ax, "_ternary_cfg", {})
-    col = color or cfg.get("labelcolor") or ("#faf4ec" if _is_dark_axes(ax) else "#111827")
+    col = (
+        color
+        or cfg.get("labelcolor")
+        or ("#faf4ec" if _is_dark_axes(ax) else "#111827")
+    )
     s = side.strip().lower()
     if s in ("t", "top", "a"):
         ax._handle.add_annotation(
-            ax._id, str(text), 0.5, SQRT3_OVER_2 + 0.06,
-            color=col, font_size=float(fontsize), align="center",
+            ax._id,
+            str(text),
+            0.5,
+            SQRT3_OVER_2 + 0.06,
+            color=col,
+            font_size=float(fontsize),
+            align="center",
         )
         cfg["tlabel"] = str(text)
     elif s in ("l", "left", "b"):
         ax._handle.add_annotation(
-            ax._id, str(text), -0.02, -0.105,
-            color=col, font_size=float(fontsize), align="right",
+            ax._id,
+            str(text),
+            -0.02,
+            -0.105,
+            color=col,
+            font_size=float(fontsize),
+            align="right",
         )
         cfg["llabel"] = str(text)
     elif s in ("r", "right", "c"):
         ax._handle.add_annotation(
-            ax._id, str(text), 1.02, -0.105,
-            color=col, font_size=float(fontsize), align="left",
+            ax._id,
+            str(text),
+            1.02,
+            -0.105,
+            color=col,
+            font_size=float(fontsize),
+            align="left",
         )
         cfg["rlabel"] = str(text)
     else:
-        raise ValueError(f"Unknown ternary label side {side!r}; expected 't', 'l', or 'r'")
+        raise ValueError(
+            f"Unknown ternary label side {side!r}; expected 't', 'l', or 'r'"
+        )
     return ax
 
 

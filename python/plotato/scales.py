@@ -70,7 +70,9 @@ class LogScale(BaseScale):
     def __init__(self, base: float = 10.0, nonpositive: str = "mask") -> None:
         b = float(base)
         if not math.isfinite(b) or b <= 0.0 or b == 1.0:
-            raise ValueError(f"LogScale base must be finite, > 0, and != 1, got {base!r}")
+            raise ValueError(
+                f"LogScale base must be finite, > 0, and != 1, got {base!r}"
+            )
         self.base = b
         self.nonpositive = str(nonpositive)
 
@@ -175,7 +177,9 @@ class AsinhScale(BaseScale):
     def __init__(self, linear_width: float = 1.0) -> None:
         lw = float(linear_width)
         if not math.isfinite(lw) or lw <= 0.0:
-            raise ValueError(f"linear_width must be finite and > 0, got {linear_width!r}")
+            raise ValueError(
+                f"linear_width must be finite and > 0, got {linear_width!r}"
+            )
         self.linear_width = lw
 
     def forward(self, x: Any) -> Any:
@@ -209,7 +213,9 @@ class LogitScale(BaseScale):
         return _apply_array_or_scalar(x, _fwd)
 
     def inverse(self, y: Any) -> Any:
-        return _apply_array_or_scalar(y, lambda a: 1.0 / (1.0 + np.exp(-np.clip(a, -700.0, 700.0))))
+        return _apply_array_or_scalar(
+            y, lambda a: 1.0 / (1.0 + np.exp(-np.clip(a, -700.0, 700.0)))
+        )
 
     def to_plotato_spec(self) -> dict[str, Any]:
         return {"kind": "logit"}
@@ -229,7 +235,9 @@ class PowerScale(BaseScale):
         inverse: bool = False,
     ) -> None:
         if power is not None and gamma is not None and float(power) != float(gamma):
-            raise ValueError(f"Specify either power or gamma, not conflicting values ({power!r}, {gamma!r})")
+            raise ValueError(
+                f"Specify either power or gamma, not conflicting values ({power!r}, {gamma!r})"
+            )
         raw_g = power if power is not None else (gamma if gamma is not None else 1.0)
         g = float(raw_g)
         if not math.isfinite(g) or g <= 0.0:
@@ -241,11 +249,15 @@ class PowerScale(BaseScale):
 
     def forward(self, x: Any) -> Any:
         exp = (1.0 / self.gamma) if self.inverse_mode else self.gamma
-        return _apply_array_or_scalar(x, lambda a: np.sign(a) * np.power(np.abs(a), exp))
+        return _apply_array_or_scalar(
+            x, lambda a: np.sign(a) * np.power(np.abs(a), exp)
+        )
 
     def inverse(self, y: Any) -> Any:
         exp = self.gamma if self.inverse_mode else (1.0 / self.gamma)
-        return _apply_array_or_scalar(y, lambda a: np.sign(a) * np.power(np.abs(a), exp))
+        return _apply_array_or_scalar(
+            y, lambda a: np.sign(a) * np.power(np.abs(a), exp)
+        )
 
     def to_plotato_spec(self) -> dict[str, Any]:
         spec: dict[str, Any] = {"kind": "power", "gamma": self.gamma}
@@ -289,7 +301,9 @@ class ExpScale(BaseScale):
 
     def _fwd_exp(self, x: Any) -> Any:
         base = self._eff_base()
-        return _apply_array_or_scalar(x, lambda arr: self.c * np.power(base, self.b * arr))
+        return _apply_array_or_scalar(
+            x, lambda arr: self.c * np.power(base, self.b * arr)
+        )
 
     def _inv_exp(self, y: Any) -> Any:
         base = self._eff_base()
@@ -366,8 +380,12 @@ class CutoffScale(BaseScale):
             if any(th[i] >= th[i + 1] for i in range(len(th) - 1)):
                 raise ValueError("CutoffScale thresholds must be strictly increasing")
             raw_scales = list(args[1])
-            if len(raw_scales) == len(th) + 1 and any(isinstance(s, (BaseScale, str)) for s in raw_scales):
-                self._legacy_scales: list[BaseScale] | None = [Scale(s) for s in raw_scales]
+            if len(raw_scales) == len(th) + 1 and any(
+                isinstance(s, (BaseScale, str)) for s in raw_scales
+            ):
+                self._legacy_scales: list[BaseScale] | None = [
+                    Scale(s) for s in raw_scales
+                ]
                 self.thresholds = th
                 self.scales: list[Any] = list(self._legacy_scales)
                 self._dists = np.array([], dtype=np.float64)
@@ -384,7 +402,9 @@ class CutoffScale(BaseScale):
         if not math.isfinite(sc_vals[-1]) or sc_vals[-1] == 0.0:
             raise ValueError("Final CutoffScale scale must be finite and > 0")
         if any(th[i] > th[i + 1] for i in range(len(th) - 1)):
-            raise ValueError("CutoffScale thresholds must be monotonically non-decreasing")
+            raise ValueError(
+                "CutoffScale thresholds must be monotonically non-decreasing"
+            )
 
         self.thresholds = th
         self.scales = sc_vals
@@ -395,12 +415,17 @@ class CutoffScale(BaseScale):
 
     def forward(self, x: Any) -> Any:
         if self._legacy_scales is not None:
+
             def _fwd_legacy(arr: np.ndarray) -> np.ndarray:
                 out = np.empty_like(arr, dtype=np.float64)
                 offset = 0.0
                 for idx, sc in enumerate(self._legacy_scales or []):
                     lo = -np.inf if idx == 0 else self.thresholds[idx - 1]
-                    hi = np.inf if idx == len(self._legacy_scales or []) - 1 else self.thresholds[idx]
+                    hi = (
+                        np.inf
+                        if idx == len(self._legacy_scales or []) - 1
+                        else self.thresholds[idx]
+                    )
                     if idx == 0:
                         mask = arr <= hi
                     elif idx == len(self._legacy_scales or []) - 1:
@@ -448,14 +473,20 @@ class CutoffScale(BaseScale):
                 seg_offset = 0.0
                 for idx, sc in enumerate(self._legacy_scales or []):
                     lo_y = -np.inf if idx == 0 else y_thresh[idx - 1]
-                    hi_y = np.inf if idx == len(self._legacy_scales or []) - 1 else y_thresh[idx]
+                    hi_y = (
+                        np.inf
+                        if idx == len(self._legacy_scales or []) - 1
+                        else y_thresh[idx]
+                    )
                     if idx == 0:
                         mask = arr <= hi_y
                     elif idx == len(self._legacy_scales or []) - 1:
                         mask = arr > lo_y
                     else:
                         mask = (arr > lo_y) & (arr <= hi_y)
-                    anchor_x = 0.0 if idx == 0 else float(sc.forward(self.thresholds[idx - 1]))
+                    anchor_x = (
+                        0.0 if idx == 0 else float(sc.forward(self.thresholds[idx - 1]))
+                    )
                     if np.any(mask):
                         local = (arr[mask] - seg_offset) + anchor_x
                         out[mask] = np.asarray(sc.inverse(local), dtype=np.float64)
@@ -474,14 +505,19 @@ class CutoffScale(BaseScale):
         for i, sc_val in enumerate(self.scales[:-1]):
             if not math.isfinite(sc_val):
                 inv_diffs[i] = orig_thresh[i + 1] - orig_thresh[i]
-        inv_dists = np.concatenate((np.asarray([y_thresh[0]], dtype=np.float64), inv_diffs))
+        inv_dists = np.concatenate(
+            (np.asarray([y_thresh[0]], dtype=np.float64), inv_diffs)
+        )
 
         def _inv(arr: np.ndarray) -> np.ndarray:
             out = arr.copy()
             for idx, val in np.ndenumerate(arr):
                 j = int(np.searchsorted(y_thresh, val))
                 if j > 0:
-                    out[idx] = inv_dists[:j].sum() + (val - y_thresh[j - 1]) / inv_scales[j - 1]
+                    out[idx] = (
+                        inv_dists[:j].sum()
+                        + (val - y_thresh[j - 1]) / inv_scales[j - 1]
+                    )
             return out
 
         return _apply_array_or_scalar(y, _inv)
@@ -506,9 +542,13 @@ class FuncScale(BaseScale):
     kind = "function"
     name = "function"
 
-    def __init__(self, functions: tuple[Callable[[Any], Any], Callable[[Any], Any]]) -> None:
+    def __init__(
+        self, functions: tuple[Callable[[Any], Any], Callable[[Any], Any]]
+    ) -> None:
         if not isinstance(functions, (tuple, list)) or len(functions) != 2:
-            raise ValueError("FuncScale expects a 2-tuple (forward, inverse) of callables")
+            raise ValueError(
+                "FuncScale expects a 2-tuple (forward, inverse) of callables"
+            )
         fwd, inv = functions
         if not callable(fwd) or not callable(inv):
             raise TypeError("FuncScale forward and inverse functions must be callable")
@@ -569,10 +609,14 @@ class SineLatitudeScale(BaseScale):
     name = "sine"
 
     def forward(self, x: Any) -> Any:
-        return _apply_array_or_scalar(x, lambda a: np.sin(np.deg2rad(np.clip(a, -90.0, 90.0))))
+        return _apply_array_or_scalar(
+            x, lambda a: np.sin(np.deg2rad(np.clip(a, -90.0, 90.0)))
+        )
 
     def inverse(self, y: Any) -> Any:
-        return _apply_array_or_scalar(y, lambda a: np.rad2deg(np.arcsin(np.clip(a, -1.0, 1.0))))
+        return _apply_array_or_scalar(
+            y, lambda a: np.rad2deg(np.arcsin(np.clip(a, -1.0, 1.0)))
+        )
 
     def to_plotato_spec(self) -> dict[str, Any]:
         return {"kind": "sine"}
@@ -622,7 +666,9 @@ SCALES_PRESETS: dict[str, tuple[Any, ...]] = {
 }
 
 
-def Scale(scale: str | BaseScale | tuple[Any, ...], *args: Any, **kwargs: Any) -> BaseScale:
+def Scale(
+    scale: str | BaseScale | tuple[Any, ...], *args: Any, **kwargs: Any
+) -> BaseScale:
     """Factory returning a Plotato `BaseScale` descriptor from a scale name, preset, tuple, or instance."""
     if isinstance(scale, BaseScale):
         return scale
@@ -637,9 +683,13 @@ def Scale(scale: str | BaseScale | tuple[Any, ...], *args: Any, **kwargs: Any) -
         cls = _SCALE_REGISTRY.get(key)
         if cls is None:
             available = sorted((*_SCALE_REGISTRY.keys(), *SCALES_PRESETS.keys()))
-            raise ValueError(f"Unknown scale name: {scale!r}. Available: {', '.join(available)}")
+            raise ValueError(
+                f"Unknown scale name: {scale!r}. Available: {', '.join(available)}"
+            )
         return cls(*args, **kwargs)
-    raise TypeError(f"Scale expects a string name, tuple, or BaseScale instance, got {type(scale).__name__}")
+    raise TypeError(
+        f"Scale expects a string name, tuple, or BaseScale instance, got {type(scale).__name__}"
+    )
 
 
 # ----------------------------------------------------------------------
@@ -700,7 +750,9 @@ class DiscreteNorm:
         vmax: float | None = None,
     ) -> None:
         if unique is not None and unique not in ("neither", "min", "max", "both"):
-            raise ValueError(f"unique must be None or one of 'neither', 'min', 'max', 'both', got {unique!r}")
+            raise ValueError(
+                f"unique must be None or one of 'neither', 'min', 'max', 'both', got {unique!r}"
+            )
         self.unique = unique
         self.step = float(step) if step is not None else 0.5
         self.clip = bool(clip)
@@ -742,7 +794,9 @@ class DiscreteNorm:
             except AttributeError:
                 pass
             levels_arr = np.asarray(self.levels, dtype=np.float64)
-            binned_levels = np.asarray(np.ma.filled(self.norm(levels_arr), np.nan), dtype=np.float64)
+            binned_levels = np.asarray(
+                np.ma.filled(self.norm(levels_arr), np.nan), dtype=np.float64
+            )
             self._bins = np.sort(binned_levels)
             mids = np.zeros(levels_arr.size + 1, dtype=np.float64)
             mids[1:-1] = 0.5 * (levels_arr[1:] + levels_arr[:-1])
@@ -753,8 +807,12 @@ class DiscreteNorm:
                 mids[-1] += self.step * (mids[-2] - mids[-3])
             mmin, mmax = float(np.min(mids)), float(np.max(mids))
             if mmax > mmin:
-                mids = self.vmin + (mids - mmin) / (mmax - mmin) * (self.vmax - self.vmin)
-            self._dest = np.asarray(np.ma.filled(self.norm(mids), np.nan), dtype=np.float64)
+                mids = self.vmin + (mids - mmin) / (mmax - mmin) * (
+                    self.vmax - self.vmin
+                )
+            self._dest = np.asarray(
+                np.ma.filled(self.norm(mids), np.nan), dtype=np.float64
+            )
         else:
             self.norm = None
             self.kind = "boundary"
@@ -766,7 +824,9 @@ class DiscreteNorm:
         arr = np.asarray(value, dtype=np.float64)
         if self.norm is not None:
             xq = np.asarray(np.ma.filled(self.norm(arr), np.nan), dtype=np.float64)
-            idx = np.clip(np.searchsorted(self._bins, xq, side="right"), 0, len(self._dest) - 1)
+            idx = np.clip(
+                np.searchsorted(self._bins, xq, side="right"), 0, len(self._dest) - 1
+            )
             res = self._dest[idx]
         else:
             edges_arr = np.asarray(self.levels, dtype=np.float64)
@@ -1053,7 +1113,9 @@ def Norm(norm: Any, *args: Any, **kwargs: Any) -> Any:
         raise ValueError(f"Unknown norm name: {norm!r}")
     if isinstance(norm, (Sequence, np.ndarray)):
         return DiscreteNorm(norm, *args, **kwargs)
-    raise TypeError(f"Norm expects a string, tuple, sequence of levels, or norm instance, got {type(norm).__name__}")
+    raise TypeError(
+        f"Norm expects a string, tuple, sequence of levels, or norm instance, got {type(norm).__name__}"
+    )
 
 
 __all__ = [

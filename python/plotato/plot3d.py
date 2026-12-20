@@ -19,7 +19,9 @@ from .rc import rc
 _LIGHT_DIR: tuple[float, float, float] = (0.4242640687, 0.3636549160, 0.8287495787)
 
 # Each entry: (outward_normal, 4 corner offsets in (dx, dy, dz) in CCW order from outside)
-_BOX_FACES: tuple[tuple[tuple[float, float, float], tuple[tuple[int, int, int], ...]], ...] = (
+_BOX_FACES: tuple[
+    tuple[tuple[float, float, float], tuple[tuple[int, int, int], ...]], ...
+] = (
     ((0.0, 0.0, -1.0), ((0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0))),
     ((0.0, 0.0, 1.0), ((0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1))),
     ((0.0, -1.0, 0.0), ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1))),
@@ -48,7 +50,9 @@ def _shade_rgba(
         return rgba
     ndotl = max(
         0.0,
-        normal[0] * _LIGHT_DIR[0] + normal[1] * _LIGHT_DIR[1] + normal[2] * _LIGHT_DIR[2],
+        normal[0] * _LIGHT_DIR[0]
+        + normal[1] * _LIGHT_DIR[1]
+        + normal[2] * _LIGHT_DIR[2],
     )
     fac = 0.58 + 0.42 * ndotl
     return (
@@ -68,9 +72,15 @@ def _record_or_make_mappable(
     *,
     levels: list[float] | None = None,
 ) -> tuple[Mappable, Colormap]:
-    cm = cmap if isinstance(cmap, Colormap) else Colormap(cmap if cmap is not None else rc["cmap"])
+    cm = (
+        cmap
+        if isinstance(cmap, Colormap)
+        else Colormap(cmap if cmap is not None else rc["cmap"])
+    )
     if hasattr(ax, "_record_mappable"):
-        mappable = ax._record_mappable(values, cm.to_plotato_name(), vmin, vmax, levels=levels)
+        mappable = ax._record_mappable(
+            values, cm.to_plotato_name(), vmin, vmax, levels=levels
+        )
     else:
         arr = np.asarray(values, dtype=np.float64)
         fin = arr[np.isfinite(arr)]
@@ -78,7 +88,9 @@ def _record_or_make_mappable(
         dmax = float(np.max(fin)) if fin.size > 0 else 1.0
         rmin = float(vmin) if vmin is not None else dmin
         rmax = float(vmax) if vmax is not None else dmax
-        mappable = Mappable(cm.to_plotato_name(), rmin, rmax, getattr(ax, "_id", 0), levels=levels)
+        mappable = Mappable(
+            cm.to_plotato_name(), rmin, rmax, getattr(ax, "_id", 0), levels=levels
+        )
         ax._last_mappable = mappable
     return mappable, cm
 
@@ -177,13 +189,19 @@ def bar3d(
         bar_rgbas = [single_rgba] * n
     else:
         col_arr = np.asarray(color, dtype=object)
-        if col_arr.ndim == 2 and col_arr.shape[0] == n_raw and col_arr.shape[1] in (3, 4):
+        if (
+            col_arr.ndim == 2
+            and col_arr.shape[0] == n_raw
+            and col_arr.shape[1] in (3, 4)
+        ):
             bar_rgbas = [
                 parse_color_rgba(tuple(float(v) for v in col_arr[idx]))
                 for idx in np.flatnonzero(valid)
             ]
-        elif col_arr.ndim == 1 and col_arr.size == n_raw and isinstance(
-            col_arr[0], (int, float, np.number)
+        elif (
+            col_arr.ndim == 1
+            and col_arr.size == n_raw
+            and isinstance(col_arr[0], (int, float, np.number))
         ):
             c_vals = np.asarray(color, dtype=np.float64).ravel()[valid]
             mappable, cm = _record_or_make_mappable(ax, c_vals, rc["cmap"])
@@ -217,7 +235,9 @@ def bar3d(
         z0, z1 = (float(zv[i]), float(zv[i] + dzv[i]))
         if z0 > z1:
             z0, z1 = z1, z0
-        _append_box(verts_out, tris_out, vcols_out, x0, y0, z0, x1, y1, z1, bar_rgbas[i], shade)
+        _append_box(
+            verts_out, tris_out, vcols_out, x0, y0, z0, x1, y1, z1, bar_rgbas[i], shade
+        )
 
     verts = np.asarray(verts_out, dtype=np.float64)
     tris = np.asarray(tris_out, dtype=np.int64)
@@ -286,7 +306,9 @@ def quiver3d(
     if color is None:
         uniform_color = Cycle(rc["cycle"]).color_at(0)
     elif _is_single_color(color):
-        uniform_color = color if isinstance(color, str) else rgba_to_hex(parse_color_rgba(color))
+        uniform_color = (
+            color if isinstance(color, str) else rgba_to_hex(parse_color_rgba(color))
+        )
     else:
         seq = list(color)
         if not seq:
@@ -516,7 +538,9 @@ def _marching_squares(
             si = seg_list[0]
             if not used[si]:
                 chain = _walk(si)
-                polylines.append(np.asarray([edge_pts[k] for k in chain], dtype=np.float64))
+                polylines.append(
+                    np.asarray([edge_pts[k] for k in chain], dtype=np.float64)
+                )
 
     for si in range(len(segments)):
         if not used[si]:
@@ -545,7 +569,9 @@ def contour3d(
     ax._is_3d = True
     z_arr = np.asarray(Z, dtype=np.float64)
     if z_arr.ndim != 2 or z_arr.shape[0] < 2 or z_arr.shape[1] < 2:
-        raise ValueError(f"contour3d() requires a 2D Z array (>= 2x2), got shape {z_arr.shape}")
+        raise ValueError(
+            f"contour3d() requires a 2D Z array (>= 2x2), got shape {z_arr.shape}"
+        )
     ny, nx = z_arr.shape
 
     x_raw = np.asarray(X, dtype=np.float64)
@@ -649,7 +675,9 @@ def voxels(
     ax._is_3d = True
     filled_arr = np.asarray(filled, dtype=bool)
     if filled_arr.ndim != 3:
-        raise ValueError(f"voxels() requires a 3D boolean array, got {filled_arr.ndim}D")
+        raise ValueError(
+            f"voxels() requires a 3D boolean array, got {filled_arr.ndim}D"
+        )
     nx, ny, nz = filled_arr.shape
     if not np.any(filled_arr):
         return ax
@@ -662,7 +690,11 @@ def voxels(
             voxel_rgba[:, :, :] = parse_color_rgba(facecolors)
         else:
             fc_arr = np.asarray(facecolors, dtype=object)
-            if fc_arr.ndim == 4 and fc_arr.shape[:3] == (nx, ny, nz) and fc_arr.shape[3] in (3, 4):
+            if (
+                fc_arr.ndim == 4
+                and fc_arr.shape[:3] == (nx, ny, nz)
+                and fc_arr.shape[3] in (3, 4)
+            ):
                 num = np.asarray(facecolors, dtype=np.float64)
                 voxel_rgba[:, :, :, :3] = np.clip(num[:, :, :, :3], 0.0, 1.0)
                 voxel_rgba[:, :, :, 3] = (
@@ -677,7 +709,10 @@ def voxels(
                         t = (
                             0.5
                             if span <= 1e-12
-                            else min(1.0, max(0.0, (float(num[i, j, k]) - mappable.vmin) / span))
+                            else min(
+                                1.0,
+                                max(0.0, (float(num[i, j, k]) - mappable.vmin) / span),
+                            )
                         )
                         voxel_rgba[i, j, k] = parse_color_rgba(cm.sample(t))
                 else:
@@ -697,14 +732,20 @@ def voxels(
         mappable, cm = _record_or_make_mappable(ax, kk[filled_arr], cmap)
         span = mappable.vmax - mappable.vmin
         for i, j, k in zip(*np.nonzero(filled_arr)):
-            t = 0.5 if span <= 1e-12 else min(1.0, max(0.0, (float(k) - mappable.vmin) / span))
+            t = (
+                0.5
+                if span <= 1e-12
+                else min(1.0, max(0.0, (float(k) - mappable.vmin) / span))
+            )
             voxel_rgba[i, j, k] = parse_color_rgba(cm.sample(t))
     else:
         base_c = color if color is not None else Cycle(rc["cycle"]).color_at(0)
         voxel_rgba[:, :, :] = parse_color_rgba(base_c)
 
     # Cull shared interior faces between adjacent filled voxels.
-    exposed_masks: list[tuple[np.ndarray, tuple[float, float, float], tuple[tuple[int, int, int], ...]]] = []
+    exposed_masks: list[
+        tuple[np.ndarray, tuple[float, float, float], tuple[tuple[int, int, int], ...]]
+    ] = []
 
     exp_nz = filled_arr.copy()
     exp_nz[:, :, 1:] &= ~filled_arr[:, :, :-1]
@@ -740,7 +781,12 @@ def voxels(
         for idx_f in range(iis.size):
             i, j, k = int(iis[idx_f]), int(jjs[idx_f]), int(kks[idx_f])
             c_raw = tuple(float(v) for v in voxel_rgba[i, j, k])
-            rgba: tuple[float, float, float, float] = (c_raw[0], c_raw[1], c_raw[2], c_raw[3])
+            rgba: tuple[float, float, float, float] = (
+                c_raw[0],
+                c_raw[1],
+                c_raw[2],
+                c_raw[3],
+            )
             if rep_rgba is None:
                 rep_rgba = rgba
             shaded = _shade_rgba(rgba, normal, shade=True)

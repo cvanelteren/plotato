@@ -103,7 +103,9 @@ def handle_plotato_magic(line: str = "") -> str:
 
 def load_ipython_extension(ipython: Any) -> None:
     """Register the ``%plotato`` line magic with an IPython / Jupyter / Zed REPL shell."""
-    ipython.register_magic_function(handle_plotato_magic, magic_kind="line", magic_name="plotato")
+    ipython.register_magic_function(
+        handle_plotato_magic, magic_kind="line", magic_name="plotato"
+    )
 
 
 def try_auto_register_magic() -> bool:

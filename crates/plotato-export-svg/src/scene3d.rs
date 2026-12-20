@@ -1,7 +1,9 @@
 use crate::SvgError;
 use crate::util::{push_opacity_attr, push_text, resolve_vmin_vmax};
 use glam::Vec3;
-use plotato_core::{AxesSpec, Camera3D, ColorNorm, FigureSpec, ScaleKind, SeriesSpec, scale_normalize};
+use plotato_core::{
+    AxesSpec, Camera3D, ColorNorm, FigureSpec, ScaleKind, SeriesSpec, scale_normalize,
+};
 use plotato_layout::AxesLayout;
 use plotato_style::{Color, FontWeight, TextAlign, Theme};
 use std::fmt::Write as _;
@@ -37,7 +39,11 @@ impl<'a> Mapper3D<'a> {
         if self.invert_y {
             ny = 1.0 - ny;
         }
-        Some(Vec3::new((nx - 0.5) as f32, (ny - 0.5) as f32, (nz - 0.5) as f32))
+        Some(Vec3::new(
+            (nx - 0.5) as f32,
+            (ny - 0.5) as f32,
+            (nz - 0.5) as f32,
+        ))
     }
 
     #[inline]
@@ -326,20 +332,8 @@ pub fn render_axes_3d(
                 ..
             } => {
                 collect_surface_3d(
-                    &mut prims,
-                    &mapper,
-                    spec,
-                    x,
-                    y,
-                    z,
-                    *nrows,
-                    *ncols,
-                    colormap,
-                    *vmin,
-                    *vmax,
-                    *wireframe,
-                    *alpha,
-                    light_dir,
+                    &mut prims, &mapper, spec, x, y, z, *nrows, *ncols, colormap, *vmin, *vmax,
+                    *wireframe, *alpha, light_dir,
                 )?;
             }
             SeriesSpec::Mesh3D {
@@ -654,7 +648,12 @@ pub fn render_axes_3d(
                 );
             }
         }
-        if let Some(zlabel) = ax.config.zlabel.as_deref().map(str::trim).filter(|s| !s.is_empty())
+        if let Some(zlabel) = ax
+            .config
+            .zlabel
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
         {
             let p_mid = mapper.project_norm(Vec3::new(zx, zy, 0.0));
             let label_offset = tick_len + theme.tick_major_pad + 26.0;
@@ -810,7 +809,12 @@ fn collect_surface_3d(
             prims.push(Prim3D {
                 depth,
                 kind: PrimKind::Quad {
-                    pts: [[p0[0], p0[1]], [p1[0], p1[1]], [p2[0], p2[1]], [p3[0], p3[1]]],
+                    pts: [
+                        [p0[0], p0[1]],
+                        [p1[0], p1[1]],
+                        [p2[0], p2[1]],
+                        [p3[0], p3[1]],
+                    ],
                     fill: shaded,
                     stroke,
                     alpha,

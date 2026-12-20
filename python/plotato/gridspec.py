@@ -31,7 +31,9 @@ def _normalize_axis_index(key: Any, size: int, axis_name: str) -> slice:
         if idx < 0:
             idx += size
         if idx < 0 or idx >= size:
-            raise IndexError(f"GridSpec {axis_name} index {key} out of range for size {size}")
+            raise IndexError(
+                f"GridSpec {axis_name} index {key} out of range for size {size}"
+            )
         return slice(idx, idx + 1)
     if isinstance(key, slice):
         start, stop, step = key.indices(size)
@@ -40,7 +42,9 @@ def _normalize_axis_index(key: Any, size: int, axis_name: str) -> slice:
                 f"GridSpec {axis_name} slice {key!r} must have step 1 for contiguous spans"
             )
         if start >= stop:
-            raise IndexError(f"GridSpec {axis_name} slice {key!r} produces an empty span")
+            raise IndexError(
+                f"GridSpec {axis_name} slice {key!r} produces an empty span"
+            )
         return slice(start, stop)
     raise TypeError(
         f"GridSpec {axis_name} index must be int or slice, got {type(key).__name__}"
@@ -57,7 +61,9 @@ class SubplotSpec:
         col_slice: slice | int,
     ) -> None:
         if not isinstance(gridspec, GridSpec):
-            raise TypeError(f"gridspec must be a GridSpec, got {type(gridspec).__name__}")
+            raise TypeError(
+                f"gridspec must be a GridSpec, got {type(gridspec).__name__}"
+            )
         self._gridspec = gridspec
         self._row_slice = _normalize_axis_index(row_slice, gridspec.nrows, "row")
         self._col_slice = _normalize_axis_index(col_slice, gridspec.ncols, "col")
@@ -88,7 +94,9 @@ class SubplotSpec:
 
     @property
     def num2(self) -> int:
-        return (self._row_slice.stop - 1) * self._gridspec.ncols + (self._col_slice.stop - 1)
+        return (self._row_slice.stop - 1) * self._gridspec.ncols + (
+            self._col_slice.stop - 1
+        )
 
     def get_gridspec(self) -> GridSpec:
         """Return the parent `GridSpec`."""
@@ -155,8 +163,7 @@ class SubplotSpec:
     def __repr__(self) -> str:
         r0, r1, c0, c1 = self.to_grid_span()
         return (
-            f"SubplotSpec(gridspec={self._gridspec!r}, "
-            f"rows={r0}:{r1}, cols={c0}:{c1})"
+            f"SubplotSpec(gridspec={self._gridspec!r}, rows={r0}:{r1}, cols={c0}:{c1})"
         )
 
 
@@ -183,7 +190,9 @@ class GridSpec:
         nr = int(nrows)
         nc = int(ncols)
         if nr < 1 or nc < 1:
-            raise ValueError(f"GridSpec nrows and ncols must be >= 1, got ({nrows}, {ncols})")
+            raise ValueError(
+                f"GridSpec nrows and ncols must be >= 1, got ({nrows}, {ncols})"
+            )
         self._nrows = nr
         self._ncols = nc
 
@@ -268,18 +277,30 @@ class GridSpec:
 
     def set_width_ratios(self, width_ratios: Sequence[float] | None) -> None:
         """Update the column width ratios."""
-        self._width_ratios = _normalize_ratios(width_ratios, self._ncols, "width_ratios")
+        self._width_ratios = _normalize_ratios(
+            width_ratios, self._ncols, "width_ratios"
+        )
 
     def set_height_ratios(self, height_ratios: Sequence[float] | None) -> None:
         """Update the row height ratios."""
-        self._height_ratios = _normalize_ratios(height_ratios, self._nrows, "height_ratios")
+        self._height_ratios = _normalize_ratios(
+            height_ratios, self._nrows, "height_ratios"
+        )
 
     def subgridspec(self, nrows: int, ncols: int, **kwargs: Any) -> GridSpec:
         """Create a sub-grid specification, defaulting to this GridSpec's spacing if unset."""
         sub_kw = dict(kwargs)
-        if "wspace" not in sub_kw and "space" not in sub_kw and self._wspace is not None:
+        if (
+            "wspace" not in sub_kw
+            and "space" not in sub_kw
+            and self._wspace is not None
+        ):
             sub_kw["wspace"] = self._wspace
-        if "hspace" not in sub_kw and "space" not in sub_kw and self._hspace is not None:
+        if (
+            "hspace" not in sub_kw
+            and "space" not in sub_kw
+            and self._hspace is not None
+        ):
             sub_kw["hspace"] = self._hspace
         return GridSpec(nrows, ncols, **sub_kw)
 
@@ -324,7 +345,9 @@ class GridSpec:
         }
         unknown = set(kwargs) - allowed
         if unknown:
-            raise TypeError(f"Unexpected GridSpec.update() keyword(s): {sorted(unknown)}")
+            raise TypeError(
+                f"Unexpected GridSpec.update() keyword(s): {sorted(unknown)}"
+            )
 
         if "width_ratios" in kwargs:
             self.set_width_ratios(kwargs["width_ratios"])

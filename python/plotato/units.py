@@ -101,7 +101,9 @@ def units(
 
     # Resolve '%' reference size in inches
     if isinstance(width, str):
-        pct_ref_in = float(units(width, numeric=numeric, dest="in", fontsize=fs_pt, dpi=eff_dpi))
+        pct_ref_in = float(
+            units(width, numeric=numeric, dest="in", fontsize=fs_pt, dpi=eff_dpi)
+        )
     elif isinstance(width, Real) and not isinstance(width, bool):
         pct_ref_in = float(width) * unit_dict.get(numeric, 1.0)
     else:
@@ -170,7 +172,10 @@ def arange(
     if step == 0:
         raise ValueError("step must not be zero")
 
-    if all(isinstance(val, Integral) and not isinstance(val, bool) for val in (start, stop, step)):
+    if all(
+        isinstance(val, Integral) and not isinstance(val, bool)
+        for val in (start, stop, step)
+    ):
         i_start = np.int64(start)
         i_stop = np.int64(stop) + np.sign(np.int64(step))
         i_step = np.int64(step)

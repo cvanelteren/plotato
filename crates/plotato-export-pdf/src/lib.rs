@@ -44,7 +44,10 @@ pub fn render_pdf(spec: &FigureSpec) -> Result<Vec<u8>, PdfError> {
     render_pdf_with_layout(spec, &layout)
 }
 
-pub fn render_pdf_with_layout(spec: &FigureSpec, layout: &LayoutResult) -> Result<Vec<u8>, PdfError> {
+pub fn render_pdf_with_layout(
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+) -> Result<Vec<u8>, PdfError> {
     let width = layout.figure_width_pt as f32;
     let height = layout.figure_height_pt as f32;
     if !width.is_finite() || !height.is_finite() || width <= 0.0 || height <= 0.0 {
@@ -96,16 +99,18 @@ mod tests {
         )
         .unwrap();
         if let Some(ax) = fig.axes_mut(0) {
-            ax.set_title("Sub")
-                .set_xlabel("X (s)")
-                .set_ylabel("Y (mV)");
+            ax.set_title("Sub").set_xlabel("X (s)").set_ylabel("Y (mV)");
             ax.config.grid_x = Some(true);
             ax.config.grid_y = Some(true);
         }
         fig.add_legend(GuideTarget::Axes(0), LegendLocation::UpperLeft, None, None);
 
         let pdf = render_pdf(&fig).expect("render_pdf should succeed");
-        assert!(pdf.len() > 200, "PDF output unexpectedly small: {}", pdf.len());
+        assert!(
+            pdf.len() > 200,
+            "PDF output unexpectedly small: {}",
+            pdf.len()
+        );
         assert!(pdf.starts_with(b"%PDF-"), "missing %PDF- header");
         let tail = String::from_utf8_lossy(&pdf[pdf.len().saturating_sub(64)..]);
         assert!(tail.contains("%%EOF"), "missing %%EOF trailer in: {tail:?}");
@@ -295,14 +300,16 @@ mod tests {
         // Subplot 5: 3D Surface + Line3D
         if let Some(ax) = fig.axes_mut(5) {
             ax.projection = AxesProjection::ThreeD(Camera3D::default());
-            ax.set_title("3D Surface")
-                .set_xlabel("X")
-                .set_ylabel("Y");
+            ax.set_title("3D Surface").set_xlabel("X").set_ylabel("Y");
             ax.config.zlabel = Some("Z".to_string());
             let nx = 10usize;
             let ny = 10usize;
-            let xs: Vec<f64> = (0..nx).map(|i| -1.0 + 2.0 * i as f64 / (nx - 1) as f64).collect();
-            let ys: Vec<f64> = (0..ny).map(|j| -1.0 + 2.0 * j as f64 / (ny - 1) as f64).collect();
+            let xs: Vec<f64> = (0..nx)
+                .map(|i| -1.0 + 2.0 * i as f64 / (nx - 1) as f64)
+                .collect();
+            let ys: Vec<f64> = (0..ny)
+                .map(|j| -1.0 + 2.0 * j as f64 / (ny - 1) as f64)
+                .collect();
             let mut zs = Vec::with_capacity(nx * ny);
             for &y in &ys {
                 for &x in &xs {
@@ -534,13 +541,18 @@ mod tests {
         );
 
         let layout = solve_layout(&fig).expect("layout should solve");
-        let pdf = render_pdf_with_layout(&fig, &layout).expect("render_pdf_with_layout should pass");
+        let pdf =
+            render_pdf_with_layout(&fig, &layout).expect("render_pdf_with_layout should pass");
         assert!(pdf.starts_with(b"%PDF-"));
         assert!(pdf.len() > 2000);
     }
 
     fn assert_valid_pdf(pdf: &[u8]) {
-        assert!(pdf.len() > 250, "PDF output unexpectedly small: {}", pdf.len());
+        assert!(
+            pdf.len() > 250,
+            "PDF output unexpectedly small: {}",
+            pdf.len()
+        );
         assert!(pdf.starts_with(b"%PDF-"), "missing %PDF- header");
         let tail = String::from_utf8_lossy(&pdf[pdf.len().saturating_sub(64)..]);
         assert!(tail.contains("%%EOF"), "missing %%EOF trailer in: {tail:?}");
@@ -821,9 +833,22 @@ mod tests {
             ax.set_title("Twins & Panels")
                 .set_xlabel("X")
                 .set_ylabel("Left Y");
-            ax.add_line(vec![0.0, 1.0, 2.0, 3.0], vec![1.0, 4.0, 2.0, 5.0], Some("Primary"), &theme);
+            ax.add_line(
+                vec![0.0, 1.0, 2.0, 3.0],
+                vec![1.0, 4.0, 2.0, 5.0],
+                Some("Primary"),
+                &theme,
+            );
 
-            let mut tx = AxesSpec::new(101, GridCell { row: 0, col: 0, rowspan: 1, colspan: 1 });
+            let mut tx = AxesSpec::new(
+                101,
+                GridCell {
+                    row: 0,
+                    col: 0,
+                    rowspan: 1,
+                    colspan: 1,
+                },
+            );
             tx.set_ylabel("Right Y ($10^{-3}$)");
             tx.add_series(SeriesSpec::Line {
                 x: vec![0.0, 1.0, 2.0, 3.0],
@@ -840,7 +865,15 @@ mod tests {
             });
             ax.twin_x = Some(Box::new(tx));
 
-            let mut ty = AxesSpec::new(102, GridCell { row: 0, col: 0, rowspan: 1, colspan: 1 });
+            let mut ty = AxesSpec::new(
+                102,
+                GridCell {
+                    row: 0,
+                    col: 0,
+                    rowspan: 1,
+                    colspan: 1,
+                },
+            );
             ty.set_xlabel("Top X");
             ty.add_series(SeriesSpec::Line {
                 x: vec![10.0, 20.0, 30.0, 40.0],
@@ -857,7 +890,15 @@ mod tests {
             });
             ax.twin_y = Some(Box::new(ty));
 
-            let mut panel_ax = AxesSpec::new(201, GridCell { row: 0, col: 0, rowspan: 1, colspan: 1 });
+            let mut panel_ax = AxesSpec::new(
+                201,
+                GridCell {
+                    row: 0,
+                    col: 0,
+                    rowspan: 1,
+                    colspan: 1,
+                },
+            );
             panel_ax.set_xlabel("Hist");
             panel_ax.add_histogram(vec![1.2, 1.8, 2.3, 3.1, 3.8, 4.2, 4.6], 4, None, &theme);
             ax.panels.push(PanelSpec {
@@ -868,8 +909,22 @@ mod tests {
                 share: true,
             });
 
-            let mut top_panel = AxesSpec::new(202, GridCell { row: 0, col: 0, rowspan: 1, colspan: 1 });
-            top_panel.add_bar(vec![0.0, 1.0, 2.0, 3.0], vec![1.0, 2.0, 1.5, 2.5], 0.6, None, &theme);
+            let mut top_panel = AxesSpec::new(
+                202,
+                GridCell {
+                    row: 0,
+                    col: 0,
+                    rowspan: 1,
+                    colspan: 1,
+                },
+            );
+            top_panel.add_bar(
+                vec![0.0, 1.0, 2.0, 3.0],
+                vec![1.0, 2.0, 1.5, 2.5],
+                0.6,
+                None,
+                &theme,
+            );
             ax.panels.push(PanelSpec {
                 side: Side::Top,
                 width_pt: 28.0,
@@ -1051,8 +1106,12 @@ mod tests {
             ax.config.color_norm = ColorNorm::Boundary(vec![0.0, 0.5, 1.0, 2.0]);
             let nx = 6usize;
             let ny = 6usize;
-            let xs: Vec<f64> = (0..nx).map(|i| -1.0 + 2.0 * i as f64 / (nx - 1) as f64).collect();
-            let ys: Vec<f64> = (0..ny).map(|j| -1.0 + 2.0 * j as f64 / (ny - 1) as f64).collect();
+            let xs: Vec<f64> = (0..nx)
+                .map(|i| -1.0 + 2.0 * i as f64 / (nx - 1) as f64)
+                .collect();
+            let ys: Vec<f64> = (0..ny)
+                .map(|j| -1.0 + 2.0 * j as f64 / (ny - 1) as f64)
+                .collect();
             let mut u = Vec::with_capacity(nx * ny);
             let mut v = Vec::with_capacity(nx * ny);
             for &y in &ys {
@@ -1516,8 +1575,8 @@ mod tests {
     #[test]
     fn extra_titles_colorbar_extend_taylor_wcs_and_new_geo_projections_render() {
         use plotato_core::{
-            ColorbarExtend, GeoProjection, GuideSpec, WcsBeamSpec, WcsOverlaySpec,
-            WcsScalebarSpec, WcsSpec,
+            ColorbarExtend, GeoProjection, GuideSpec, WcsBeamSpec, WcsOverlaySpec, WcsScalebarSpec,
+            WcsSpec,
         };
         use plotato_style::{Color, LineStyle, MarkerShape, TextAlign};
 
@@ -1820,22 +1879,43 @@ mod tests {
         fig.grid.share_x = plotato_core::ShareMode::None;
         fig.grid.share_y = plotato_core::ShareMode::None;
 
-        fig.add_line(0, vec![0.02, 0.25, 0.5, 0.75, 0.98], vec![0.05, 0.3, 0.5, 0.7, 0.95], None).unwrap();
+        fig.add_line(
+            0,
+            vec![0.02, 0.25, 0.5, 0.75, 0.98],
+            vec![0.05, 0.3, 0.5, 0.7, 0.95],
+            None,
+        )
+        .unwrap();
         fig.axes[0].config.xscale = ScaleKind::Logit;
         fig.axes[0].config.yscale = ScaleKind::Logit;
 
-        fig.add_line(1, vec![-16.0, -4.0, 0.0, 4.0, 16.0], vec![0.0, 4.0, 9.0, 16.0, 25.0], None).unwrap();
-        fig.axes[1].config.xscale = ScaleKind::Power { gamma: 0.5, inverse: false };
-        fig.axes[1].config.yscale = ScaleKind::Power { gamma: 0.5, inverse: false };
+        fig.add_line(
+            1,
+            vec![-16.0, -4.0, 0.0, 4.0, 16.0],
+            vec![0.0, 4.0, 9.0, 16.0, 25.0],
+            None,
+        )
+        .unwrap();
+        fig.axes[1].config.xscale = ScaleKind::Power {
+            gamma: 0.5,
+            inverse: false,
+        };
+        fig.axes[1].config.yscale = ScaleKind::Power {
+            gamma: 0.5,
+            inverse: false,
+        };
 
-        fig.add_line(2, vec![1.0, 2.0, 5.0, 10.0], vec![1.0, 2.0, 4.0, 8.0], None).unwrap();
+        fig.add_line(2, vec![1.0, 2.0, 5.0, 10.0], vec![1.0, 2.0, 4.0, 8.0], None)
+            .unwrap();
         fig.axes[2].config.xscale = ScaleKind::Inverse;
         fig.axes[2].config.yscale = ScaleKind::Inverse;
 
-        fig.add_line(3, vec![0.0, 1.0, 2.0], vec![-60.0, 0.0, 60.0], None).unwrap();
+        fig.add_line(3, vec![0.0, 1.0, 2.0], vec![-60.0, 0.0, 60.0], None)
+            .unwrap();
         fig.axes[3].config.yscale = ScaleKind::SineLat;
 
-        fig.add_line(4, vec![0.0, 1.0, 2.0], vec![-70.0, 0.0, 70.0], None).unwrap();
+        fig.add_line(4, vec![0.0, 1.0, 2.0], vec![-70.0, 0.0, 70.0], None)
+            .unwrap();
         fig.axes[4].config.yscale = ScaleKind::MercatorLat { thresh: 85.0 };
 
         let pdf = render_pdf(&fig).expect("PDF with new ScaleKinds should render");
@@ -2160,9 +2240,7 @@ mod tests {
             };
             ax4.config.color_norm = ColorNorm::Segmented(vec![0.0, 0.2, 0.7, 1.0]);
             ax4.add_series(SeriesSpec::Image {
-                data: (0..18 * 36)
-                    .map(|k| ((k % 36) as f64) / 35.0)
-                    .collect(),
+                data: (0..18 * 36).map(|k| ((k % 36) as f64) / 35.0).collect(),
                 nrows: 18,
                 ncols: 36,
                 extent: Some([0.0, 360.0, -90.0, 90.0]),
@@ -2226,8 +2304,12 @@ mod tests {
             ax5.config.color_norm = ColorNorm::Power { gamma: 0.7 };
             let nx = 12usize;
             let ny = 9usize;
-            let xs: Vec<f64> = (0..nx).map(|i| -180.0 + 360.0 * i as f64 / (nx - 1) as f64).collect();
-            let ys: Vec<f64> = (0..ny).map(|j| -80.0 + 160.0 * j as f64 / (ny - 1) as f64).collect();
+            let xs: Vec<f64> = (0..nx)
+                .map(|i| -180.0 + 360.0 * i as f64 / (nx - 1) as f64)
+                .collect();
+            let ys: Vec<f64> = (0..ny)
+                .map(|j| -80.0 + 160.0 * j as f64 / (ny - 1) as f64)
+                .collect();
             let mut zs = Vec::with_capacity(nx * ny);
             for &lat in &ys {
                 for &lon in &xs {
@@ -2387,7 +2469,9 @@ mod tests {
             ax2.set_title("Polar Compass Sector");
             ax2.add_series(SeriesSpec::Line {
                 x: (0..=18).map(|k| (k as f64 * 10.0).to_radians()).collect(),
-                y: (0..=18).map(|k| -8.0 + 16.0 * (k as f64 * 10.0).to_radians().sin()).collect(),
+                y: (0..=18)
+                    .map(|k| -8.0 + 16.0 * (k as f64 * 10.0).to_radians().sin())
+                    .collect(),
                 label: None,
                 color: Color::from_hex("#2b5b84").unwrap(),
                 linewidth: 1.5,
