@@ -32,6 +32,12 @@ _BACKEND_ALIASES: dict[str, str] = {
     "wgpu-fast": "wgpu",
     "wgpu_fast": "wgpu",
     "fast": "wgpu",
+    "cpu-raster": "cpu",
+    "cpu_raster": "cpu",
+    "tiny-skia": "cpu",
+    "tiny_skia": "cpu",
+    "skia": "cpu",
+    "resvg": "cpu",
     "typ": "typst",
     "latex": "typst",
     "htm": "html",
@@ -45,6 +51,13 @@ _BACKEND_ALIASES: dict[str, str] = {
 def _render_wgpu(fig: Any, **kwargs: Any) -> bytes:
     """Render a figure to PNG bytes using the hardware GPU ``wgpu`` rasterizer."""
     return fig.to_png(**kwargs)
+
+
+def _render_cpu(fig: Any, **kwargs: Any) -> bytes:
+    """Render a figure to PNG bytes using the pure-Rust CPU rasterizer."""
+    kw = dict(kwargs)
+    kw["backend"] = "cpu"
+    return fig.to_png(**kw)
 
 
 def _render_svg(fig: Any, **kwargs: Any) -> str:
@@ -287,6 +300,14 @@ def _register_builtin_backends() -> None:
         file_ext=".png",
         interactive=False,
         description="Hardware GPU 2D/3D raster renderer via wgpu (PNG/RGBA)",
+    )
+    register_backend(
+        "cpu",
+        _render_cpu,
+        mime_type="image/png",
+        file_ext=".png",
+        interactive=False,
+        description="Pure-Rust CPU raster renderer via tiny-skia/resvg (PNG/RGBA)",
     )
     register_backend(
         "svg",

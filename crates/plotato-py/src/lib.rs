@@ -55,6 +55,7 @@ fn available_backends() -> Vec<String> {
         "auto".to_string(),
         "wgpu-fast".to_string(),
         "wgpu-quality".to_string(),
+        "cpu".to_string(),
         "svg".to_string(),
         "pdf".to_string(),
         "html".to_string(),
@@ -155,6 +156,7 @@ mod tests {
                 "auto",
                 "wgpu-fast",
                 "wgpu-quality",
+                "cpu",
                 "svg",
                 "pdf",
                 "html",
@@ -1470,10 +1472,16 @@ mod tests {
                 .to_png_with_backend(py, Some(80.0), Some("wgpu-quality"))
                 .unwrap();
             assert!(!png_qual.as_bytes(py).is_empty());
-            let rgba = h.to_rgba(py, Some(80.0), Some(true)).unwrap();
+            for alias in ["cpu", "cpu-raster", "tiny-skia", "skia"] {
+                let png_cpu = h.to_png_with_backend(py, Some(80.0), Some(alias)).unwrap();
+                assert_eq!(&png_cpu.as_bytes(py)[..8], b"\x89PNG\r\n\x1a\n");
+            }
+            let rgba = h.to_rgba(py, Some(80.0), Some(true), None).unwrap();
             let shape = rgba.shape();
             assert_eq!(shape.len(), 3);
             assert!(shape[0] > 0 && shape[1] > 0 && shape[2] == 4);
+            let rgba_cpu = h.to_rgba(py, Some(80.0), None, Some("cpu")).unwrap();
+            assert_eq!(rgba_cpu.shape(), shape);
         });
     }
 
