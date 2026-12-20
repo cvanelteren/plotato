@@ -53,6 +53,8 @@ export Figure,
 const _LIB_LOCK = ReentrantLock()
 const _LIB_PATH = Ref{String}("")
 const _LIB_HANDLE = Ref{Ptr{Cvoid}}(C_NULL)
+const _RETIRED_LIB_HANDLES = Ptr{Cvoid}[]
+const _HANDLES_CREATED = Ref{Bool}(false)
 const _SYM_CACHE = Dict{Symbol, Ptr{Cvoid}}()
 
 function _artifact_lib_path(libname::String)::Union{String, Nothing}
@@ -83,12 +85,12 @@ function _default_lib_candidates()::Vector{String}
         push!(candidates, joinpath(cargo_target, "release", libname))
         push!(candidates, joinpath(cargo_target, "debug", libname))
     end
+    push!(candidates, joinpath(repo_root, "target", "release", libname))
+    push!(candidates, joinpath(repo_root, "target", "debug", libname))
     art = _artifact_lib_path(libname)
     if art !== nothing
         push!(candidates, art)
     end
-    push!(candidates, joinpath(repo_root, "target", "release", libname))
-    push!(candidates, joinpath(repo_root, "target", "debug", libname))
     push!(candidates, libname)
     return candidates
 end
@@ -121,7 +123,13 @@ Override the shared library path used by `Plotato` before making FFI calls.
 function set_library!(path::AbstractString)
     lock(_LIB_LOCK) do
         if _LIB_HANDLE[] != C_NULL
-            Libdl.dlclose(_LIB_HANDLE[])
+            if _HANDLES_CREATED[]
+                # Keep previously loaded handles mapped so Figure finalizers can never
+                # jump into unmapped memory.
+                push!(_RETIRED_LIB_HANDLES, _LIB_HANDLE[])
+            else
+                Libdl.dlclose(_LIB_HANDLE[])
+            end
             _LIB_HANDLE[] = C_NULL
         end
         empty!(_SYM_CACHE)
@@ -131,10 +139,6 @@ function set_library!(path::AbstractString)
 end
 
 function _ensure_loaded()::Ptr{Cvoid}
-    h = _LIB_HANDLE[]
-    if h != C_NULL
-        return h
-    end
     lock(_LIB_LOCK) do
         if _LIB_HANDLE[] != C_NULL
             return _LIB_HANDLE[]
@@ -153,10 +157,6 @@ function _ensure_loaded()::Ptr{Cvoid}
 end
 
 function _sym(name::Symbol)::Ptr{Cvoid}
-    fptr = get(_SYM_CACHE, name, C_NULL)
-    if fptr != C_NULL
-        return fptr
-    end
     lock(_LIB_LOCK) do
         return get!(_SYM_CACHE, name) do
             Libdl.dlsym(_ensure_loaded(), name)
@@ -236,12 +236,17 @@ mutable struct Figure
     nrows::Int
     ncols::Int
     dpi::Float64
+    free_fn::Ptr{Cvoid}
 
     function Figure(ptr::Ptr{Cvoid}, nrows::Int, ncols::Int, dpi::Float64)
         if ptr == C_NULL
             error("Plotato error: $(_last_error())")
         end
-        fig = new(ptr, nrows, ncols, dpi)
+        free_fn = _sym(:plotato_figure_free)
+        lock(_LIB_LOCK) do
+            _HANDLES_CREATED[] = true
+        end
+        fig = new(ptr, nrows, ncols, dpi, free_fn)
         finalizer(free!, fig)
         return fig
     end
@@ -279,7 +284,7 @@ function free!(fig::Figure)
     p = fig.ptr
     if p != C_NULL
         fig.ptr = C_NULL
-        ccall(_sym(:plotato_figure_free), Cvoid, (Ptr{Cvoid},), p)
+        GC.@preserve fig ccall(fig.free_fn, Cvoid, (Ptr{Cvoid},), p)
     end
     return nothing
 end
@@ -289,6 +294,8 @@ end
     p == C_NULL && error("Plotato Figure has already been freed")
     return p
 end
+
+Base.unsafe_convert(::Type{Ptr{Cvoid}}, fig::Figure) = _check_handle(fig)
 
 """
     Axes
@@ -384,11 +391,11 @@ end
 Serialize `fig` to a pretty-printed `FigureSpec` JSON string.
 """
 function to_json(fig::Figure)::String
-    buf = ccall(
+    buf = GC.@preserve fig ccall(
         _sym(:plotato_figure_to_json),
         PlotatoBuffer,
         (Ptr{Cvoid},),
-        _check_handle(fig),
+        fig,
     )
     return _take_string(buf)
 end
@@ -414,11 +421,12 @@ function plot!(
         throw(DimensionMismatch("x length ($(length(x))) != y length ($(length(y)))"))
     xv = collect(Float64, x)
     yv = collect(Float64, y)
-    rc = ccall(
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
         _sym(:plotato_add_line),
         Int32,
         (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Cstring, Cstring, Cdouble),
-        _check_handle(ax.fig),
+        fig,
         ax.index,
         xv,
         yv,
@@ -448,11 +456,12 @@ function scatter!(
         throw(DimensionMismatch("x length ($(length(x))) != y length ($(length(y)))"))
     xv = collect(Float64, x)
     yv = collect(Float64, y)
-    rc = ccall(
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
         _sym(:plotato_add_scatter),
         Int32,
         (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Cdouble, Cstring, Cstring),
-        _check_handle(ax.fig),
+        fig,
         ax.index,
         xv,
         yv,
@@ -482,11 +491,12 @@ function bar!(
         throw(DimensionMismatch("x length ($(length(x))) != h length ($(length(h)))"))
     xv = collect(Float64, x)
     hv = collect(Float64, h)
-    rc = ccall(
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
         _sym(:plotato_add_bar),
         Int32,
         (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Cdouble, Cstring, Cstring),
-        _check_handle(ax.fig),
+        fig,
         ax.index,
         xv,
         hv,
@@ -514,11 +524,12 @@ function heatmap!(
     (nrows >= 1 && ncols >= 1) ||
         throw(ArgumentError("heatmap matrix must be non-empty, got $(nrows)×$(ncols)"))
     row_major = vec(permutedims(Float64.(z)))
-    rc = ccall(
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
         _sym(:plotato_add_heatmap),
         Int32,
         (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Csize_t, Csize_t, Cstring),
-        _check_handle(ax.fig),
+        fig,
         ax.index,
         row_major,
         Csize_t(nrows),
@@ -540,11 +551,12 @@ function format!(
     xlabel::Union{Nothing, AbstractString} = nothing,
     ylabel::Union{Nothing, AbstractString} = nothing,
 )::Axes
-    rc = ccall(
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
         _sym(:plotato_format_axes),
         Int32,
         (Ptr{Cvoid}, UInt32, Cstring, Cstring, Cstring),
-        _check_handle(ax.fig),
+        fig,
         ax.index,
         _opt_cstr(title),
         _opt_cstr(xlabel),
@@ -564,11 +576,12 @@ function legend!(
     ax::Axes;
     loc::Union{Nothing, AbstractString} = nothing,
 )::Axes
-    rc = ccall(
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
         _sym(:plotato_add_legend),
         Int32,
         (Ptr{Cvoid}, UInt32, Cstring),
-        _check_handle(ax.fig),
+        fig,
         ax.index,
         _opt_cstr(loc),
     )
@@ -591,11 +604,12 @@ function colorbar!(
     vmax::Real = 1.0,
     label::Union{Nothing, AbstractString} = nothing,
 )::Axes
-    rc = ccall(
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
         _sym(:plotato_add_colorbar),
         Int32,
         (Ptr{Cvoid}, UInt32, Cstring, Cstring, Cdouble, Cdouble, Cstring),
-        _check_handle(ax.fig),
+        fig,
         ax.index,
         _opt_cstr(side),
         _opt_cstr(cmap),
@@ -622,11 +636,12 @@ function ternary!(
     rlabel::Union{Nothing, AbstractString} = nothing,
 )::Axes
     nticks >= 0 || throw(ArgumentError("nticks must be >= 0, got $nticks"))
-    rc = ccall(
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
         _sym(:plotato_set_ternary),
         Int32,
         (Ptr{Cvoid}, UInt32, Cdouble, UInt32, Cstring, Cstring, Cstring),
-        _check_handle(ax.fig),
+        fig,
         ax.index,
         Float64(scale),
         UInt32(nticks),
@@ -657,11 +672,12 @@ function ternary_scatter!(
     tv = collect(Float64, t)
     lv = collect(Float64, l)
     rv = collect(Float64, r)
-    rc = ccall(
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
         _sym(:plotato_add_ternary_scatter),
         Int32,
         (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Cstring, Cdouble),
-        _check_handle(ax.fig),
+        fig,
         ax.index,
         tv,
         lv,
@@ -689,11 +705,12 @@ function card!(
     body::Union{Nothing, AbstractString} = nothing,
     accent::Union{Nothing, AbstractString} = nothing,
 )::Axes
-    rc = ccall(
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
         _sym(:plotato_add_card),
         Int32,
         (Ptr{Cvoid}, UInt32, Cdouble, Cdouble, Cdouble, Cdouble, Cstring, Cstring, Cstring),
-        _check_handle(ax.fig),
+        fig,
         ax.index,
         Float64(x),
         Float64(y),
@@ -717,11 +734,11 @@ end
 Render `fig` to publication vector SVG.
 """
 function to_svg(fig::Figure)::String
-    buf = ccall(
+    buf = GC.@preserve fig ccall(
         _sym(:plotato_render_svg),
         PlotatoBuffer,
         (Ptr{Cvoid},),
-        _check_handle(fig),
+        fig,
     )
     return _take_string(buf)
 end
@@ -732,11 +749,11 @@ end
 Render `fig` to RGBA8 PNG bytes at `dpi` (`0.0` uses the figure's configured DPI).
 """
 function to_png(fig::Figure; dpi::Real = 0.0)::Vector{UInt8}
-    buf = ccall(
+    buf = GC.@preserve fig ccall(
         _sym(:plotato_render_png),
         PlotatoBuffer,
         (Ptr{Cvoid}, Cdouble),
-        _check_handle(fig),
+        fig,
         Float64(dpi),
     )
     return _take_bytes(buf)
@@ -748,11 +765,11 @@ end
 Render `fig` to publication vector PDF bytes.
 """
 function to_pdf(fig::Figure)::Vector{UInt8}
-    buf = ccall(
+    buf = GC.@preserve fig ccall(
         _sym(:plotato_render_pdf),
         PlotatoBuffer,
         (Ptr{Cvoid},),
-        _check_handle(fig),
+        fig,
     )
     return _take_bytes(buf)
 end
@@ -763,11 +780,11 @@ end
 Render `fig` to a standalone interactive HTML5 document.
 """
 function to_html(fig::Figure)::String
-    buf = ccall(
+    buf = GC.@preserve fig ccall(
         _sym(:plotato_render_html),
         PlotatoBuffer,
         (Ptr{Cvoid},),
-        _check_handle(fig),
+        fig,
     )
     return _take_string(buf)
 end

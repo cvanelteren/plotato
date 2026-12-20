@@ -8,6 +8,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import uuid
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
@@ -302,52 +303,55 @@ class _BaseAnimation:
         cmd.append(str(out))
         out.parent.mkdir(parents=True, exist_ok=True)
 
-        proc = subprocess.Popen(
-            cmd,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-        )
-        assert proc.stdin is not None and proc.stderr is not None
-
-        pipe_error: BaseException | None = None
-        try:
-            proc.stdin.write(frame0.tobytes())
-            if progress_callback is not None:
-                progress_callback(0, total)
-            for idx in range(1, total):
-                frame_i = self._render_frame_at(idx, eff_dpi, bool(fast))
-                if frame_i.shape[:2] != (h, w):
-                    raise ValueError(
-                        f"Frame {idx} dimensions {frame_i.shape[:2]} do not match frame 0 {(h, w)}"
-                    )
-                proc.stdin.write(frame_i.tobytes())
-                if progress_callback is not None:
-                    progress_callback(idx, total)
-        except BrokenPipeError as exc:
-            pipe_error = exc
-        except BaseException:
-            try:
-                proc.stdin.close()
-            except OSError:
-                pass
-            proc.kill()
-            proc.wait()
-            raise
-        finally:
-            try:
-                proc.stdin.close()
-            except OSError:
-                pass
-
-        stderr_text = proc.stderr.read().decode("utf-8", errors="replace").strip()
-        proc.stderr.close()
-        rc = proc.wait()
-        if pipe_error is not None or rc != 0:
-            raise RuntimeError(
-                f"ffmpeg exited with status {rc}"
-                + (f": {stderr_text}" if stderr_text else "")
+        with tempfile.TemporaryFile() as stderr_file:
+            proc = subprocess.Popen(
+                cmd,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL,
+                stderr=stderr_file,
             )
+            assert proc.stdin is not None
+
+            pipe_error: BaseException | None = None
+            try:
+                proc.stdin.write(frame0.tobytes())
+                if progress_callback is not None:
+                    progress_callback(0, total)
+                for idx in range(1, total):
+                    frame_i = self._render_frame_at(idx, eff_dpi, bool(fast))
+                    if frame_i.shape[:2] != (h, w):
+                        raise ValueError(
+                            f"Frame {idx} dimensions {frame_i.shape[:2]} do not match frame 0 {(h, w)}"
+                        )
+                    proc.stdin.write(frame_i.tobytes())
+                    if progress_callback is not None:
+                        progress_callback(idx, total)
+            except BrokenPipeError as exc:
+                pipe_error = exc
+            except BaseException:
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
+                proc.kill()
+                proc.wait()
+                raise
+            finally:
+                try:
+                    proc.stdin.close()
+                except OSError:
+                    pass
+
+            rc = proc.wait()
+            if pipe_error is not None or rc != 0:
+                stderr_file.seek(0)
+                stderr_text = (
+                    stderr_file.read().decode("utf-8", errors="replace").strip()
+                )
+                raise RuntimeError(
+                    f"ffmpeg exited with status {rc}"
+                    + (f": {stderr_text}" if stderr_text else "")
+                )
         return out
 
     def _html_from_rgba(self, rgba_frames: Sequence[np.ndarray], fps: float) -> str:
