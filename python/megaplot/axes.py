@@ -1429,6 +1429,38 @@ class _TickLabelProxy:
     def get_children(self) -> list[Any]:
         return []
 
+    def set_rotation(self, angle: Any) -> None:
+        self._rotation = angle
+
+    def get_rotation(self) -> Any:
+        return getattr(self, "_rotation", 0.0)
+
+    def set_ha(self, ha: str) -> None:
+        pass
+
+    def set_va(self, va: str) -> None:
+        pass
+
+    def set_horizontalalignment(self, ha: str) -> None:
+        pass
+
+    def set_verticalalignment(self, va: str) -> None:
+        pass
+
+    def update(self, props: Mapping[str, Any]) -> None:
+        for k, v in props.items():
+            setter = getattr(self, f"set_{k}", None)
+            if callable(setter):
+                setter(v)
+
+    def set(self, **kwargs: Any) -> None:
+        self.update(kwargs)
+
+    def get_window_extent(self, renderer: Any = None) -> Any:
+        from matplotlib.transforms import Bbox
+
+        return Bbox.from_bounds(0.0, 0.0, max(6.0, 6.0 * len(self._text)), 10.0)
+
     def set_horizontalalignment(self, ha: str) -> None:
         return None
 
@@ -1493,6 +1525,38 @@ class _TextProxy:
 
     def get_children(self) -> list[Any]:
         return []
+
+    def set_rotation(self, angle: Any) -> None:
+        self._rotation = angle
+
+    def get_rotation(self) -> Any:
+        return getattr(self, "_rotation", 0.0)
+
+    def set_ha(self, ha: str) -> None:
+        pass
+
+    def set_va(self, va: str) -> None:
+        pass
+
+    def set_horizontalalignment(self, ha: str) -> None:
+        pass
+
+    def set_verticalalignment(self, va: str) -> None:
+        pass
+
+    def update(self, props: Mapping[str, Any]) -> None:
+        for k, v in props.items():
+            setter = getattr(self, f"set_{k}", None)
+            if callable(setter):
+                setter(v)
+
+    def set(self, **kwargs: Any) -> None:
+        self.update(kwargs)
+
+    def get_window_extent(self, renderer: Any = None) -> Any:
+        from matplotlib.transforms import Bbox
+
+        return Bbox.from_bounds(0.0, 0.0, max(6.0, 6.0 * len(self._text)), 10.0)
 
     def set_horizontalalignment(self, ha: str) -> None:
         return None
@@ -1662,6 +1726,72 @@ class _AxisProxy:
             self._ax.format(xgrid=flag)
         else:
             self._ax.format(ygrid=flag)
+
+    def set_ticks(self, ticks: Any, labels: Any = None, *, minor: bool = False, **kwargs: Any) -> list[Any]:
+        tick_list = [float(v) for v in ticks] if ticks is not None else []
+        str_labels = [str(s) for s in labels] if labels is not None else None
+        if not minor:
+            if self._which == "x":
+                self._ax.format(xticks=tick_list, xticklabels=str_labels)
+            else:
+                self._ax.format(yticks=tick_list, yticklabels=str_labels)
+        from matplotlib.transforms import Bbox
+
+        class _TickLabelProxy:
+            def __init__(self, txt: str) -> None:
+                self._txt = txt
+
+            def get_text(self) -> str:
+                return self._txt
+
+            def set_text(self, s: str) -> None:
+                self._txt = str(s)
+
+            def get_window_extent(self, renderer: Any = None) -> Any:
+                return Bbox.from_bounds(0.0, 0.0, max(6.0, 6.0 * len(self._txt)), 10.0)
+
+            def get_size(self) -> float:
+                return 8.5
+
+            def get_fontsize(self) -> float:
+                return 8.5
+
+            def get_rotation(self) -> float:
+                return 0.0
+
+            def set_rotation(self, angle: float) -> None:
+                pass
+
+            def get_visible(self) -> bool:
+                return True
+
+        class _TickProxy:
+            def __init__(self, val: Any, lbl: str) -> None:
+                self._val = val
+                self.label1 = _TickLabelProxy(lbl)
+                self.label2 = _TickLabelProxy(lbl)
+
+            def get_loc(self) -> Any:
+                return self._val
+
+        out_labels = (
+            [str(s) for s in labels]
+            if labels is not None
+            else [str(v) for v in tick_list]
+        )
+        return [
+            _TickProxy(v, out_labels[i] if i < len(out_labels) else str(v))
+            for i, v in enumerate(tick_list)
+        ]
+
+    def set_ticklabels(self, labels: Any, *, minor: bool = False, **kwargs: Any) -> list[Any]:
+        lbl_list = [str(s) for s in labels] if labels is not None else []
+        if not minor:
+            if self._which == "x":
+                self._ax.format(xticklabels=lbl_list)
+            else:
+                self._ax.format(yticklabels=lbl_list)
+        return lbl_list
 
     def update_units(self, x: Any) -> bool:
         try:
@@ -10715,7 +10845,9 @@ class Axes:
             xticklabels=eff_xticklabels,
             yticklabels=eff_yticklabels,
             tick_rotation_x=float(rot_x) if rot_x is not None else None,
-            facecolor=facecolor,
+            facecolor=_coerce_single_color(
+                facecolor if facecolor is not None else extra_format_kwargs.get("fc")
+            ),
             margin_x=float(marg_x) if marg_x is not None else None,
             margin_y=float(marg_y) if marg_y is not None else None,
             cycle=resolved_cycle,
@@ -11029,13 +11161,31 @@ class Axes:
         )
         return self
 
-    def set_xticklabels(self, labels: Sequence[str]) -> Axes:
-        self._handle.format_axes(self._id, xticklabels=list(labels))
-        return self
+    def set_xticklabels(self, labels: Sequence[Any], *, rotation: Any = None, **kwargs: Any) -> list[_TextProxy]:
+        str_labels = [str(s) for s in labels]
+        rot_val = (
+            90.0 if str(rotation).lower() == "vertical"
+            else (0.0 if str(rotation).lower() == "horizontal" else float(rotation))
+        ) if rotation is not None else None
+        self._handle.format_axes(
+            self._id,
+            xticklabels=str_labels,
+            tick_rotation_x=rot_val,
+        )
+        return [_TextProxy(s) for s in str_labels]
 
-    def set_yticklabels(self, labels: Sequence[str]) -> Axes:
-        self._handle.format_axes(self._id, yticklabels=list(labels))
-        return self
+    def set_yticklabels(self, labels: Sequence[Any], *, rotation: Any = None, **kwargs: Any) -> list[_TextProxy]:
+        str_labels = [str(s) for s in labels]
+        rot_val = (
+            90.0 if str(rotation).lower() == "vertical"
+            else (0.0 if str(rotation).lower() == "horizontal" else float(rotation))
+        ) if rotation is not None else None
+        self._handle.format_axes(
+            self._id,
+            yticklabels=str_labels,
+            tick_rotation_y=rot_val,
+        )
+        return [_TextProxy(s) for s in str_labels]
 
     def set_facecolor(self, color: str) -> Axes:
         self._handle.format_axes(self._id, facecolor=color)
