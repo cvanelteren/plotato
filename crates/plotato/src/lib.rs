@@ -393,6 +393,13 @@ impl Figure {
         Ok(plotato_wasm::render_interactive_html(&self.spec)?)
     }
 
+    /// Render this figure to a self-contained, collision-free embeddable HTML fragment
+    /// (with no `<!doctype html>`/`<html>`/`<body>` wrapper) suitable for Jupyter,
+    /// Marimo, Quarto, Astro, and multi-figure web pages.
+    pub fn to_embed_html(&self) -> Result<String, PlotatoError> {
+        Ok(plotato_wasm::render_embed_html(&self.spec)?)
+    }
+
     /// Render this figure to a self-contained Typst document with native math typesetting.
     pub fn to_typst(&self) -> Result<String, PlotatoError> {
         Ok(plotato_export_typst::render_typst(&self.spec)?)
@@ -1506,5 +1513,28 @@ mod tests {
         assert!(html.starts_with("<!doctype html>"));
         assert!(html.contains("Compute"));
         assert!(html.contains("Budget"));
+    }
+
+    #[test]
+    fn figure_to_embed_html_and_to_html_roundtrip() {
+        let mut fig = subplots(1, 1);
+        fig.suptitle("Embed Facade Check");
+        fig.axes(0)
+            .plot(&[0.0, 1.0, 2.0], &[1.0, 3.0, 2.0], Some("Signal"))
+            .legend(LegendLocation::UpperLeft);
+
+        let full = fig.to_html().expect("to_html");
+        assert!(full.starts_with("<!doctype html>"));
+        assert!(full.contains("class=\"plotato-embed\""));
+
+        let embed = fig.to_embed_html().expect("to_embed_html");
+        assert!(
+            embed
+                .trim_start()
+                .starts_with("<div class=\"plotato-embed\"")
+        );
+        assert!(!embed.to_ascii_lowercase().contains("<!doctype"));
+        assert!(!embed.to_ascii_lowercase().contains("<html"));
+        assert!(embed.contains("data-mp-action=\"download-png\""));
     }
 }

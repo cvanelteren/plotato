@@ -139,3 +139,37 @@ end
 
     free!(fig)
 end
+
+@testset "Plotato.jl portable embed HTML and text/html show" begin
+    fig, ax = subplots(1, 1; figsize=(4.5, 3.0), dpi=150.0)
+    x = collect(range(0.0, 2π; length=40))
+    plot!(ax, x, sin.(x); label="sin(x)", color="#2b5b84", linewidth=1.6)
+    format!(ax; title="Julia Embed", xlabel="x", ylabel="sin(x)")
+    legend!(ax; loc="upper right")
+
+    full_html = to_html(fig)
+    @test startswith(full_html, "<!doctype html>")
+    @test occursin("class=\"plotato-embed\"", full_html)
+
+    embed1 = to_embed_html(fig)
+    embed2 = to_embed_html(fig)
+    @test startswith(lstrip(embed1), "<div class=\"plotato-embed\"")
+    @test !occursin("<!doctype", lowercase(embed1))
+    @test !occursin("<html", lowercase(embed1))
+    @test !occursin("<body", lowercase(embed1))
+    @test occursin("data-mp-action=\"download-svg\"", embed1)
+    @test occursin("data-mp-action=\"download-png\"", embed1)
+
+    # Base.show(::IO, ::MIME"text/html", fig) emits the portable embed fragment
+    mime_html = sprint(show, MIME("text/html"), fig)
+    @test startswith(lstrip(mime_html), "<div class=\"plotato-embed\"")
+    @test !occursin("<!doctype", lowercase(mime_html))
+
+    # Zero duplicate id="..." collisions when concatenating two embeds on one page
+    combined = embed1 * "\n" * embed2
+    ids = [m.captures[1] for m in eachmatch(r"\bid=\"([^\"]+)\"", combined)]
+    @test length(ids) >= 6
+    @test length(ids) == length(unique(ids))
+
+    free!(fig)
+end

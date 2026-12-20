@@ -15,7 +15,7 @@ use crate::WasmError;
 use plotato_core::{
     AxesProjection, AxesSpec, Camera3D, FigureSpec, GuideSpec, GuideTarget, ScaleKind, SeriesSpec,
     Side, compute_box_stats, compute_hexbin, compute_histogram, compute_streamlines,
-    compute_violin_stats, delaunay_triangulate, scale_normalize,
+    compute_violin_stats, delaunay_triangulate, is_dark_theme, scale_normalize,
 };
 use plotato_export_svg::render_svg_with_layout;
 use plotato_geo::{
@@ -39,6 +39,7 @@ struct InteractionPayload {
     container_id: String,
     figure_width_pt: f64,
     figure_height_pt: f64,
+    figure_facecolor: String,
     axes: Vec<AxesMeta>,
     legends: Vec<LegendMeta>,
 }
@@ -310,6 +311,7 @@ enum ProjectionKindMeta {
 
 #[derive(Debug, Serialize)]
 struct TwinAxisMeta {
+    axes_id: usize,
     bounds: [f64; 2],
     scale: ScaleMeta,
     invert: bool,
@@ -389,14 +391,24 @@ struct LegendMeta {
     items: Vec<LegendItemMeta>,
 }
 
-/// Render a `FigureSpec` into a self-contained zero-dependency interactive HTML5 document.
-pub fn render_interactive_html_impl(spec: &FigureSpec) -> Result<String, WasmError> {
+/// Render a `FigureSpec` into a self-contained, collision-free embeddable HTML fragment
+/// (`<div class="plotato-embed" ...>...</div>`) with no `<!doctype html>`/`<html>`/`<body>`.
+pub fn render_embed_html_impl(spec: &FigureSpec) -> Result<String, WasmError> {
     let layout = solve_layout(spec)?;
-    let raw_svg = render_svg_with_layout(spec, &layout)?;
-    let uid = make_unique_container_id(spec, &layout);
+    render_embed_html_with_layout_impl(spec, &layout)
+}
 
-    let payload = extract_metadata(spec, &layout, &uid)?;
-    let annotated_svg = annotate_and_scope_svg(spec, &layout, &raw_svg, &uid)?;
+/// Render a `FigureSpec` with a pre-solved `LayoutResult` into a self-contained, collision-free
+/// embeddable HTML fragment.
+pub fn render_embed_html_with_layout_impl(
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+) -> Result<String, WasmError> {
+    let raw_svg = render_svg_with_layout(spec, layout)?;
+    let uid = make_unique_container_id(spec, layout);
+
+    let payload = extract_metadata(spec, layout, &uid)?;
+    let annotated_svg = annotate_and_scope_svg(spec, layout, &raw_svg, &uid)?;
 
     let raw_json = serde_json::to_string(&payload)?;
     let safe_json = escape_json_for_html_script(&raw_json);
@@ -404,15 +416,30 @@ pub fn render_interactive_html_impl(spec: &FigureSpec) -> Result<String, WasmErr
     let has_2d = payload.axes.iter().any(|a| !a.is_3d);
     let has_3d = payload.axes.iter().any(|a| a.is_3d);
 
-    Ok(build_html_document(
+    Ok(build_embed_fragment(
         &uid,
         spec,
-        &layout,
+        layout,
         &annotated_svg,
         &safe_json,
         has_2d,
         has_3d,
     ))
+}
+
+/// Render a `FigureSpec` into a self-contained zero-dependency interactive HTML5 document.
+pub fn render_interactive_html_impl(spec: &FigureSpec) -> Result<String, WasmError> {
+    let layout = solve_layout(spec)?;
+    render_interactive_html_with_layout_impl(spec, &layout)
+}
+
+/// Render a `FigureSpec` with a pre-solved `LayoutResult` into a standalone interactive HTML5 document.
+pub fn render_interactive_html_with_layout_impl(
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+) -> Result<String, WasmError> {
+    let fragment = render_embed_html_with_layout_impl(spec, layout)?;
+    Ok(wrap_html_document(spec, layout, &fragment))
 }
 
 fn make_unique_container_id(spec: &FigureSpec, layout: &LayoutResult) -> String {
@@ -509,6 +536,7 @@ fn extract_metadata(
         container_id: uid.to_string(),
         figure_width_pt: layout.figure_width_pt,
         figure_height_pt: layout.figure_height_pt,
+        figure_facecolor: layout.theme.figure_facecolor.to_svg_rgb(),
         axes: axes_meta,
         legends,
     })
@@ -529,6 +557,7 @@ fn extract_axes_meta(
                 }
             }
             Some(TwinAxisMeta {
+                axes_id: tx.id,
                 bounds: [tx_l.bounds.0, tx_l.bounds.1],
                 scale: ScaleMeta::from(&tx.config.yscale),
                 invert: tx.config.invert_y,
@@ -548,6 +577,7 @@ fn extract_axes_meta(
                 }
             }
             Some(TwinAxisMeta {
+                axes_id: ty.id,
                 bounds: [ty_l.bounds.0, ty_l.bounds.1],
                 scale: ScaleMeta::from(&ty.config.xscale),
                 invert: ty.config.invert_x,
@@ -2426,36 +2456,85 @@ fn render_per_series_groups(
     Ok(out)
 }
 
-fn find_clip_open_after(
+struct SvgEdit {
+    start: usize,
+    end: usize,
+    order: usize,
+    replacement: String,
+}
+
+fn push_edit(edits: &mut Vec<SvgEdit>, start: usize, end: usize, replacement: String) {
+    let order = edits.len();
+    edits.push(SvgEdit {
+        start,
+        end,
+        order,
+        replacement,
+    });
+}
+
+fn compute_axes_limit(
+    svg: &str,
+    scan_from: usize,
+    al: &AxesLayout,
+    next_al: Option<&AxesLayout>,
+) -> usize {
+    let mut limit = svg.len();
+    let mut clamp_to_box = |pb: Rect| {
+        let pat = format!(
+            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
+            pb.x, pb.y, pb.width, pb.height
+        );
+        if let Some(r) = svg[scan_from..].find(&pat) {
+            limit = limit.min(scan_from + r);
+        }
+    };
+    if let Some(first_panel) = al.panels.first() {
+        clamp_to_box(first_panel.axes.plot_box);
+    }
+    if let Some(first_inset) = al.insets.first() {
+        clamp_to_box(first_inset.axes.plot_box);
+    }
+    if let Some(nxt) = next_al {
+        clamp_to_box(nxt.plot_box);
+    }
+    if let Some(r) = svg[scan_from..].find("fill=\"url(#cb-grad-") {
+        limit = limit.min(scan_from + r);
+    }
+    limit
+}
+
+fn find_clip_open_in(
     svg: &str,
     start: usize,
+    limit: usize,
     preferred_clip_id: &str,
     ax_id: usize,
 ) -> Option<(usize, usize)> {
+    if start >= limit || limit > svg.len() {
+        return None;
+    }
+    let slice = &svg[start..limit];
     let preferred = format!("<g clip-path=\"url(#{preferred_clip_id})\">\n");
-    if let Some(rel) = svg[start..].find(&preferred) {
+    if let Some(rel) = slice.find(&preferred) {
         let abs = start + rel;
         return Some((abs, abs + preferred.len()));
     }
     let by_id = format!("<g clip-path=\"url(#clip-ax-{ax_id})\">\n");
-    if let Some(rel) = svg[start..].find(&by_id) {
+    if by_id != preferred
+        && let Some(rel) = slice.find(&by_id)
+    {
         let abs = start + rel;
         return Some((abs, abs + by_id.len()));
-    }
-    let generic = "<g clip-path=\"url(#";
-    if let Some(rel) = svg[start..].find(generic) {
-        let abs = start + rel;
-        if let Some(end_rel) = svg[abs..].find("\">\n") {
-            return Some((abs, abs + end_rel + 3));
-        }
     }
     None
 }
 
 #[allow(clippy::too_many_arguments)]
 fn annotate_single_axes_svg(
-    svg: &mut String,
+    raw_svg: &str,
     cursor: &mut usize,
+    edits: &mut Vec<SvgEdit>,
     spec: &FigureSpec,
     layout: &LayoutResult,
     ax: &AxesSpec,
@@ -2468,18 +2547,18 @@ fn annotate_single_axes_svg(
         "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
         pb.x, pb.y, pb.width, pb.height
     );
-    let ax_start = match svg[*cursor..].find(&bg_prefix) {
+    let (ax_start, limit_from) = match raw_svg[*cursor..].find(&bg_prefix) {
         Some(rel_bg) => {
             let pos = *cursor + rel_bg;
             *cursor = pos;
-            pos
+            (pos, pos + bg_prefix.len())
         }
         None => {
             if matches!(
                 ax.projection,
                 AxesProjection::Polar | AxesProjection::Geo { .. } | AxesProjection::Taylor { .. }
             ) {
-                *cursor
+                (*cursor, *cursor)
             } else {
                 return Ok(());
             }
@@ -2497,6 +2576,8 @@ fn annotate_single_axes_svg(
                 return Ok(());
             }
 
+            let limit = compute_axes_limit(raw_svg, limit_from, al, next_al);
+
             let is_wcs = matches!(ax.projection, AxesProjection::Wcs(_));
             let show_grid_x = !is_wcs && ax.config.grid_x.unwrap_or(layout.theme.axes_grid);
             let show_grid_y = !is_wcs && ax.config.grid_y.unwrap_or(layout.theme.axes_grid);
@@ -2507,86 +2588,96 @@ fn annotate_single_axes_svg(
                     && layout.theme.grid_linewidth > 0.0;
 
             if has_grid
-                && let Some((_, g_body)) = find_clip_open_after(svg, *cursor, clip_id, ax.id)
-                && let Some(g_end) = find_matching_g_end(svg, g_body)
+                && let Some((_, g_body)) =
+                    find_clip_open_in(raw_svg, *cursor, limit, clip_id, ax.id)
+                && let Some(g_end) = find_matching_g_end(raw_svg, g_body)
+                && g_end <= limit
             {
                 *cursor = g_end + "</g>\n".len();
             }
 
+            let has_twin_x = ax.twin_x.is_some() && al.twin_x.is_some();
+            let has_twin_y = ax.twin_y.is_some() && al.twin_y.is_some();
+            let has_extra_twins = !ax.extra_twins.is_empty() && !al.extra_twins.is_empty();
             let has_content = !ax.series.is_empty()
                 || !ax.patches.is_empty()
-                || ax.twin_x.is_some()
-                || ax.twin_y.is_some();
+                || has_twin_x
+                || has_twin_y
+                || has_extra_twins;
             if has_content
-                && let Some((_, s_body_start)) = find_clip_open_after(svg, *cursor, clip_id, ax.id)
-                && let Some(s_body_end) = find_matching_g_end(svg, s_body_start)
+                && let Some((_, s_body_start)) =
+                    find_clip_open_in(raw_svg, *cursor, limit, clip_id, ax.id)
+                && let Some(s_body_end) = find_matching_g_end(raw_svg, s_body_start)
+                && s_body_end <= limit
             {
                 let simple_single = ax.series.len() == 1
                     && ax.patches.is_empty()
-                    && ax.twin_x.is_none()
-                    && ax.twin_y.is_none();
-                let replacement = if simple_single {
-                    let mut rep = String::new();
+                    && !has_twin_x
+                    && !has_twin_y
+                    && !has_extra_twins;
+                if simple_single {
+                    let mut open = String::with_capacity(96);
                     let _ = write!(
-                        rep,
+                        open,
                         "<g data-mp-zoom-layer=\"{}\">\n<g data-mp-series-ax=\"{}\" data-mp-series-idx=\"0\"",
                         ax.id, ax.id
                     );
                     if let Some(lbl) = ax.series[0].label() {
-                        rep.push_str(" data-mp-label=\"");
-                        write_escaped_attr(&mut rep, lbl);
-                        rep.push('"');
+                        open.push_str(" data-mp-label=\"");
+                        write_escaped_attr(&mut open, lbl);
+                        open.push('"');
                     }
-                    rep.push_str(">\n");
-                    rep.push_str(&svg[s_body_start..s_body_end]);
-                    rep.push_str("</g>\n</g>\n");
-                    rep
+                    open.push_str(">\n");
+                    push_edit(edits, s_body_start, s_body_start, open);
+                    push_edit(edits, s_body_end, s_body_end, "</g>\n</g>\n".to_string());
+                } else if has_extra_twins {
+                    push_edit(
+                        edits,
+                        s_body_start,
+                        s_body_start,
+                        format!("<g data-mp-zoom-layer=\"{}\">\n", ax.id),
+                    );
+                    push_edit(edits, s_body_end, s_body_end, "</g>\n".to_string());
                 } else {
-                    render_per_series_groups(spec, layout, ax, al)?
-                };
-                svg.replace_range(s_body_start..s_body_end, &replacement);
-                *cursor = s_body_start + replacement.len() + "</g>\n".len();
+                    let replacement = render_per_series_groups(spec, layout, ax, al)?;
+                    push_edit(edits, s_body_start, s_body_end, replacement);
+                }
+                *cursor = s_body_end + "</g>\n".len();
             }
         }
         AxesProjection::Polar | AxesProjection::Geo { .. } | AxesProjection::Taylor { .. } => {
-            let mut limit = svg.len();
-            if let Some(nxt) = next_al {
-                let np = nxt.plot_box;
-                let pat = format!(
-                    "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
-                    np.x, np.y, np.width, np.height
-                );
-                if let Some(r) = svg[*cursor..].find(&pat) {
-                    limit = limit.min(*cursor + r);
-                }
-            }
-            if let Some(r) = svg[*cursor..].find("fill=\"url(#cb-grad-") {
-                limit = limit.min(*cursor + r);
-            }
+            let limit = compute_axes_limit(raw_svg, limit_from, al, next_al);
             let suffix = match &ax.projection {
                 AxesProjection::Polar => "polar",
                 AxesProjection::Taylor { .. } => "taylor",
                 _ => "geo",
             };
             let clip_open = format!("<g clip-path=\"url(#{clip_id}-{suffix})\">\n");
-            if let Some(rel) = svg[*cursor..limit].find(&clip_open) {
+            if let Some(rel) = raw_svg[*cursor..limit].find(&clip_open) {
                 let body_start = *cursor + rel + clip_open.len();
-                if let Some(body_end) = find_matching_g_end(svg, body_start) {
-                    let mut rep = String::new();
-                    let _ = writeln!(rep, "<g data-mp-zoom-layer=\"{}\">", ax.id);
-                    rep.push_str(&svg[body_start..body_end]);
-                    rep.push_str("</g>\n");
-                    svg.replace_range(body_start..body_end, &rep);
-                    *cursor = body_start + rep.len() + "</g>\n".len();
+                if let Some(body_end) = find_matching_g_end(raw_svg, body_start)
+                    && body_end <= limit
+                {
+                    push_edit(
+                        edits,
+                        body_start,
+                        body_start,
+                        format!("<g data-mp-zoom-layer=\"{}\">\n", ax.id),
+                    );
+                    push_edit(edits, body_end, body_end, "</g>\n".to_string());
+                    *cursor = body_end + "</g>\n".len();
                 }
             }
         }
         AxesProjection::ThreeD(_) | AxesProjection::Globe3D { .. } => {
+            let limit = compute_axes_limit(raw_svg, limit_from, al, next_al);
             let clip_open = format!("<g clip-path=\"url(#{clip_id})\">\n");
             let mut scan_from = ax_start;
-            if let Some(rel_c) = svg[ax_start..].find(&clip_open) {
+            if let Some(rel_c) = raw_svg[ax_start..limit].find(&clip_open) {
                 let c_body = ax_start + rel_c + clip_open.len();
-                if let Some(c_end) = find_matching_g_end(svg, c_body) {
+                if let Some(c_end) = find_matching_g_end(raw_svg, c_body)
+                    && c_end <= limit
+                {
                     scan_from = c_end + "</g>\n".len();
                 }
             }
@@ -2599,7 +2690,7 @@ fn annotate_single_axes_svg(
                     continue;
                 };
                 let pat = format!("<text x=\"{px:.2}\" y=\"{py:.2}\"");
-                if let Some(r) = svg[scan_from..].find(&pat) {
+                if let Some(r) = raw_svg[scan_from..].find(&pat) {
                     end_candidates.push(scan_from + r);
                 }
             }
@@ -2621,7 +2712,7 @@ fn annotate_single_axes_svg(
             {
                 if !pt.text.is_empty() {
                     let pat = format!("<text x=\"{:.2}\" y=\"{:.2}\"", pt.x, pt.y);
-                    if let Some(r) = svg[scan_from..].find(&pat) {
+                    if let Some(r) = raw_svg[scan_from..].find(&pat) {
                         end_candidates.push(scan_from + r);
                     }
                 }
@@ -2632,7 +2723,7 @@ fn annotate_single_axes_svg(
                     "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
                     np.x, np.y, np.width, np.height
                 );
-                if let Some(r) = svg[scan_from..].find(&pat) {
+                if let Some(r) = raw_svg[scan_from..].find(&pat) {
                     end_candidates.push(scan_from + r);
                 }
             }
@@ -2642,7 +2733,7 @@ fn annotate_single_axes_svg(
                     "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
                     np.x, np.y, np.width, np.height
                 );
-                if let Some(r) = svg[scan_from..].find(&pat) {
+                if let Some(r) = raw_svg[scan_from..].find(&pat) {
                     end_candidates.push(scan_from + r);
                 }
             }
@@ -2652,12 +2743,12 @@ fn annotate_single_axes_svg(
                     "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
                     np.x, np.y, np.width, np.height
                 );
-                if let Some(r) = svg[scan_from..].find(&pat) {
+                if let Some(r) = raw_svg[scan_from..].find(&pat) {
                     end_candidates.push(scan_from + r);
                 }
             }
-            if let Some(r) = svg[scan_from..].find("fill=\"url(#cb-grad-")
-                && let Some(rect_start) = svg[scan_from..scan_from + r].rfind("<rect ")
+            if let Some(r) = raw_svg[scan_from..].find("fill=\"url(#cb-grad-")
+                && let Some(rect_start) = raw_svg[scan_from..scan_from + r].rfind("<rect ")
             {
                 end_candidates.push(scan_from + rect_start);
             }
@@ -2667,12 +2758,12 @@ fn annotate_single_axes_svg(
                         "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
                         leg0.box_rect.x, leg0.box_rect.y, leg0.box_rect.width, leg0.box_rect.height
                     );
-                    if let Some(r) = svg[scan_from..].find(&pat) {
+                    if let Some(r) = raw_svg[scan_from..].find(&pat) {
                         end_candidates.push(scan_from + r);
                     }
                 } else if let Some(lt) = &leg0.title {
                     let pat = format!("<text x=\"{:.2}\" y=\"{:.2}\"", lt.x, lt.y);
-                    if let Some(r) = svg[scan_from..].find(&pat) {
+                    if let Some(r) = raw_svg[scan_from..].find(&pat) {
                         end_candidates.push(scan_from + r);
                     }
                 } else if let Some(item0) = leg0.items.first() {
@@ -2680,8 +2771,8 @@ fn annotate_single_axes_svg(
                         "<text x=\"{:.2}\" y=\"{:.2}\"",
                         item0.label_x, item0.label_y
                     );
-                    if let Some(r) = svg[scan_from..].find(&pat) {
-                        let swatch_start = svg[scan_from..scan_from + r]
+                    if let Some(r) = raw_svg[scan_from..].find(&pat) {
+                        let swatch_start = raw_svg[scan_from..scan_from + r]
                             .rfind("</text>\n")
                             .map(|p| scan_from + p + "</text>\n".len())
                             .unwrap_or(scan_from + r);
@@ -2692,22 +2783,26 @@ fn annotate_single_axes_svg(
             for pt in layout.span_labels.iter().chain(layout.suptitle.iter()) {
                 if !pt.text.is_empty() {
                     let pat = format!("<text x=\"{:.2}\" y=\"{:.2}\"", pt.x, pt.y);
-                    if let Some(r) = svg[scan_from..].find(&pat) {
+                    if let Some(r) = raw_svg[scan_from..].find(&pat) {
                         end_candidates.push(scan_from + r);
                     }
                 }
             }
-            if let Some(r) = svg[scan_from..].rfind("</g>\n</svg>") {
+            if let Some(r) = raw_svg[scan_from..].rfind("</g>\n</svg>") {
                 end_candidates.push(scan_from + r);
             }
 
             if let Some(&ax_3d_end) = end_candidates.iter().min()
                 && ax_3d_end > ax_start
             {
-                let inner = svg[ax_start..ax_3d_end].to_string();
-                let wrapped = format!("<g data-mp-3d-svg=\"{}\">\n{inner}</g>\n", ax.id);
-                svg.replace_range(ax_start..ax_3d_end, &wrapped);
-                *cursor = ax_start + wrapped.len();
+                push_edit(
+                    edits,
+                    ax_start,
+                    ax_start,
+                    format!("<g data-mp-3d-svg=\"{}\">\n", ax.id),
+                );
+                push_edit(edits, ax_3d_end, ax_3d_end, "</g>\n".to_string());
+                *cursor = ax_3d_end;
             }
         }
     }
@@ -2716,8 +2811,9 @@ fn annotate_single_axes_svg(
 
 #[allow(clippy::too_many_arguments)]
 fn annotate_axes_tree_svg(
-    svg: &mut String,
+    raw_svg: &str,
     cursor: &mut usize,
+    edits: &mut Vec<SvgEdit>,
     spec: &FigureSpec,
     layout: &LayoutResult,
     ax: &AxesSpec,
@@ -2726,19 +2822,28 @@ fn annotate_axes_tree_svg(
     next_al: Option<&AxesLayout>,
 ) -> Result<(), WasmError> {
     let host_start = *cursor;
-    annotate_single_axes_svg(svg, cursor, spec, layout, ax, al, clip_id, next_al)?;
+    annotate_single_axes_svg(
+        raw_svg, cursor, edits, spec, layout, ax, al, clip_id, next_al,
+    )?;
 
     for (p_idx, (p_spec, p_layout)) in ax.panels.iter().zip(al.panels.iter()).enumerate() {
         let panel_clip_id = format!("{clip_id}-p{p_idx}");
+        let panel_next = al
+            .panels
+            .get(p_idx + 1)
+            .map(|p| p.axes.as_ref())
+            .or_else(|| al.insets.first().map(|i| i.axes.as_ref()))
+            .or(next_al);
         annotate_axes_tree_svg(
-            svg,
+            raw_svg,
             cursor,
+            edits,
             spec,
             layout,
             &p_spec.axes,
             &p_layout.axes,
             &panel_clip_id,
-            next_al,
+            panel_next,
         )?;
     }
 
@@ -2749,24 +2854,181 @@ fn annotate_axes_tree_svg(
             "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
             pb.x, pb.y, pb.width, pb.height
         );
-        if svg[*cursor..].find(&bg_prefix).is_none()
-            && let Some(rel) = svg[host_start..].find(&bg_prefix)
+        if raw_svg[*cursor..].find(&bg_prefix).is_none()
+            && let Some(rel) = raw_svg[host_start..].find(&bg_prefix)
         {
             *cursor = host_start + rel;
         }
+        let inset_next = al
+            .insets
+            .get(i_idx + 1)
+            .map(|i| i.axes.as_ref())
+            .or(next_al);
         annotate_axes_tree_svg(
-            svg,
+            raw_svg,
             cursor,
+            edits,
             spec,
             layout,
             &i_spec.axes,
             &i_layout.axes,
             &inset_clip_id,
-            next_al,
+            inset_next,
         )?;
     }
 
     Ok(())
+}
+
+#[inline]
+fn is_already_scoped(val: &str, uid: &str) -> bool {
+    val.starts_with(uid) && val.as_bytes().get(uid.len()) == Some(&b'-')
+}
+
+#[inline]
+fn is_url_ref_attr(name: &str) -> bool {
+    matches!(
+        name,
+        "clip-path"
+            | "fill"
+            | "stroke"
+            | "mask"
+            | "filter"
+            | "marker-start"
+            | "marker-mid"
+            | "marker-end"
+    )
+}
+
+/// Rewrite all SVG `id="..."`, `url(#...)`, and `href="#..."` references in a single
+/// linear forward pass, prefixing each local ID with `{uid}-` without touching text nodes
+/// or unrelated attributes such as `data-mp-label`.
+fn write_scoped_svg_fragment(out: &mut String, s: &str, uid: &str) {
+    let bytes = s.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+    let mut flush_start = 0usize;
+
+    while i < len {
+        if bytes[i] != b'<' {
+            if let Some(rel) = bytes[i..].iter().position(|&b| b == b'<') {
+                i += rel;
+            } else {
+                break;
+            }
+        }
+        if i + 1 >= len || matches!(bytes[i + 1], b'/' | b'!' | b'?') {
+            i += 1;
+            continue;
+        }
+        i += 1;
+        while i < len && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' && bytes[i] != b'/' {
+            i += 1;
+        }
+        while i < len && bytes[i] != b'>' {
+            while i < len && bytes[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            if i >= len || bytes[i] == b'>' || bytes[i] == b'/' {
+                break;
+            }
+            let attr_start = i;
+            while i < len
+                && !bytes[i].is_ascii_whitespace()
+                && bytes[i] != b'='
+                && bytes[i] != b'>'
+                && bytes[i] != b'/'
+            {
+                i += 1;
+            }
+            let attr_name = &s[attr_start..i];
+            while i < len && bytes[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            if i >= len || bytes[i] != b'=' {
+                continue;
+            }
+            i += 1;
+            while i < len && bytes[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            if i >= len || (bytes[i] != b'"' && bytes[i] != b'\'') {
+                continue;
+            }
+            let quote = bytes[i];
+            i += 1;
+            let val_start = i;
+            while i < len && bytes[i] != quote {
+                i += 1;
+            }
+            let val_end = i;
+            if i < len {
+                i += 1;
+            }
+            let val = &s[val_start..val_end];
+
+            if attr_name == "id" && !val.is_empty() && !is_already_scoped(val, uid) {
+                out.push_str(&s[flush_start..val_start]);
+                out.push_str(uid);
+                out.push('-');
+                out.push_str(val);
+                flush_start = val_end;
+            } else if is_url_ref_attr(attr_name)
+                && let Some(inner) = val.strip_prefix("url(#").and_then(|v| v.strip_suffix(')'))
+                && !inner.is_empty()
+                && !is_already_scoped(inner, uid)
+            {
+                let hash_after = val_start + "url(#".len();
+                out.push_str(&s[flush_start..hash_after]);
+                out.push_str(uid);
+                out.push('-');
+                out.push_str(inner);
+                flush_start = val_end - 1;
+            } else if matches!(attr_name, "href" | "xlink:href")
+                && let Some(inner) = val.strip_prefix('#')
+                && !inner.is_empty()
+                && !is_already_scoped(inner, uid)
+            {
+                let hash_after = val_start + 1;
+                out.push_str(&s[flush_start..hash_after]);
+                out.push_str(uid);
+                out.push('-');
+                out.push_str(inner);
+                flush_start = val_end;
+            }
+        }
+        if i < len {
+            i += 1;
+        }
+    }
+    if flush_start < len {
+        out.push_str(&s[flush_start..]);
+    }
+}
+
+fn apply_edits_and_scope_svg(raw_svg: &str, mut edits: Vec<SvgEdit>, uid: &str) -> String {
+    edits.sort_by_key(|e| (e.start, e.end, e.order));
+
+    let extra_bytes: usize = edits.iter().map(|e| e.replacement.len()).sum::<usize>() + 2048;
+    let mut out = String::with_capacity(raw_svg.len() + extra_bytes);
+    let mut pos = 0usize;
+
+    for edit in edits {
+        if edit.start < pos || edit.end < edit.start || edit.end > raw_svg.len() {
+            continue;
+        }
+        if edit.start > pos {
+            write_scoped_svg_fragment(&mut out, &raw_svg[pos..edit.start], uid);
+        }
+        if !edit.replacement.is_empty() {
+            write_scoped_svg_fragment(&mut out, &edit.replacement, uid);
+        }
+        pos = edit.end;
+    }
+    if pos < raw_svg.len() {
+        write_scoped_svg_fragment(&mut out, &raw_svg[pos..], uid);
+    }
+    out
 }
 
 fn annotate_and_scope_svg(
@@ -2775,12 +3037,25 @@ fn annotate_and_scope_svg(
     raw_svg: &str,
     uid: &str,
 ) -> Result<String, WasmError> {
-    let mut svg = raw_svg.to_string();
+    let mut edits: Vec<SvgEdit> = Vec::with_capacity(layout.axes.len() * 4 + 8);
+
+    // 0. Make root <svg> responsive inside the container while preserving aspect ratio
+    if let Some(svg_tag_end) = raw_svg.find('>') {
+        let tag = &raw_svg[..svg_tag_end];
+        if !tag.contains("data-mp-svg=") {
+            push_edit(
+                &mut edits,
+                0,
+                svg_tag_end + 1,
+                format!("{tag} data-mp-svg=\"1\" style=\"width:100%;height:auto;display:block;\">"),
+            );
+        }
+    }
 
     // Advance past figure background rect
-    let mut cursor = svg
+    let mut cursor = raw_svg
         .find("<g font-family=")
-        .and_then(|p| svg[p..].find("/>\n").map(|e| p + e + 3))
+        .and_then(|p| raw_svg[p..].find("/>\n").map(|e| p + e + 3))
         .unwrap_or(0);
 
     // 1. Annotate 2D zoom/series layers and 3D SVG wrappers per axes (panels and insets recursively)
@@ -2790,8 +3065,9 @@ fn annotate_and_scope_svg(
         };
         let host_clip_id = format!("clip-ax-{}", al.axes_id);
         annotate_axes_tree_svg(
-            &mut svg,
+            raw_svg,
             &mut cursor,
+            &mut edits,
             spec,
             layout,
             ax,
@@ -2804,7 +3080,7 @@ fn annotate_and_scope_svg(
     // 2. Advance past colorbars before matching legends
     for idx in 0..layout.colorbars.len() {
         let pat = format!("fill=\"url(#cb-grad-{idx})\"");
-        if let Some(r) = svg[cursor..].find(&pat) {
+        if let Some(r) = raw_svg[cursor..].find(&pat) {
             cursor += r + pat.len();
         }
     }
@@ -2820,8 +3096,8 @@ fn annotate_and_scope_svg(
                 "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
                 r.x, r.y, r.width, r.height
             );
-            if let Some(rel) = svg[cursor..].find(&frame_pat)
-                && let Some(nl) = svg[cursor + rel..].find("/>\n")
+            if let Some(rel) = raw_svg[cursor..].find(&frame_pat)
+                && let Some(nl) = raw_svg[cursor + rel..].find("/>\n")
             {
                 cursor += rel + nl + 3;
             }
@@ -2830,8 +3106,8 @@ fn annotate_and_scope_svg(
             && !title.text.is_empty()
         {
             let t_pat = format!("<text x=\"{:.2}\" y=\"{:.2}\"", title.x, title.y);
-            if let Some(rel) = svg[cursor..].find(&t_pat)
-                && let Some(end) = svg[cursor + rel..].find("</text>\n")
+            if let Some(rel) = raw_svg[cursor..].find(&t_pat)
+                && let Some(end) = raw_svg[cursor + rel..].find("</text>\n")
             {
                 cursor += rel + end + "</text>\n".len();
             }
@@ -2839,53 +3115,55 @@ fn annotate_and_scope_svg(
         for (item_idx, item) in leg.items.iter().enumerate() {
             let item_start = cursor;
             let lbl_pat = format!("<text x=\"{:.2}\" y=\"{:.2}\"", item.label_x, item.label_y);
-            if let Some(rel) = svg[item_start..].find(&lbl_pat)
-                && let Some(end) = svg[item_start + rel..].find("</text>\n")
+            if let Some(rel) = raw_svg[item_start..].find(&lbl_pat)
+                && let Some(end) = raw_svg[item_start + rel..].find("</text>\n")
             {
                 let item_end = item_start + rel + end + "</text>\n".len();
-                let body = svg[item_start..item_end].to_string();
-                let mut wrapped = String::with_capacity(body.len() + 96);
+                let mut open = String::with_capacity(96);
                 let _ = write!(
-                    wrapped,
+                    open,
                     "<g data-mp-legend-item=\"{leg_idx}:{item_idx}\" class=\"mp-leg-item\" data-mp-label=\""
                 );
-                write_escaped_attr(&mut wrapped, &item.entry.label);
-                wrapped.push_str("\">\n");
-                wrapped.push_str(&body);
-                wrapped.push_str("</g>\n");
-                svg.replace_range(item_start..item_end, &wrapped);
-                cursor = item_start + wrapped.len();
+                write_escaped_attr(&mut open, &item.entry.label);
+                open.push_str("\">\n");
+                push_edit(&mut edits, item_start, item_start, open);
+                push_edit(&mut edits, item_end, item_end, "</g>\n".to_string());
+                cursor = item_end;
             }
         }
     }
 
-    // 4. Scope all SVG <defs> IDs with `uid` so multiple figures on one page never collide
-    svg = svg
-        .replace("id=\"clip-ax-", &format!("id=\"{uid}-clip-ax-"))
-        .replace("url(#clip-ax-", &format!("url(#{uid}-clip-ax-"))
-        .replace("id=\"cb-grad-", &format!("id=\"{uid}-cb-grad-"))
-        .replace("url(#cb-grad-", &format!("url(#{uid}-cb-grad-"))
-        .replace("id=\"hatch-", &format!("id=\"{uid}-hatch-"))
-        .replace("url(#hatch-", &format!("url(#{uid}-hatch-"));
-
-    // Make root <svg> responsive inside the container while preserving aspect ratio
-    if let Some(svg_tag_end) = svg.find('>') {
-        let tag = svg[..svg_tag_end].to_string();
-        if !tag.contains("data-mp-svg=") {
-            let updated =
-                format!("{tag} data-mp-svg=\"1\" style=\"width:100%;height:auto;display:block;\"");
-            svg.replace_range(..svg_tag_end, &updated);
-        }
-    }
-
-    Ok(svg)
+    // 4. Apply all edits and scope every SVG <defs> ID & reference in a single forward pass
+    Ok(apply_edits_and_scope_svg(raw_svg, edits, uid))
 }
 
 // ---------------------------------------------------------------------------
-// Standalone Zero-Dependency HTML5 Builder
+// Portable Embed Fragment & Standalone Zero-Dependency HTML5 Builder
 // ---------------------------------------------------------------------------
 
-fn build_html_document(
+fn wrap_html_document(spec: &FigureSpec, layout: &LayoutResult, fragment: &str) -> String {
+    let title = spec
+        .suptitle
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("Plotato Interactive Figure");
+    let escaped_title = escape_html_text(title);
+    let bg_hex = layout.theme.figure_facecolor.to_svg_rgb();
+
+    let mut out = String::with_capacity(fragment.len() + 256);
+    let _ = writeln!(
+        out,
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{escaped_title}</title>\n</head>\n<body style=\"margin:0;padding:12px;background:{bg_hex};\">"
+    );
+    out.push_str(fragment);
+    if !fragment.ends_with('\n') {
+        out.push('\n');
+    }
+    out.push_str("</body>\n</html>\n");
+    out
+}
+
+fn build_embed_fragment(
     uid: &str,
     spec: &FigureSpec,
     layout: &LayoutResult,
@@ -2894,51 +3172,61 @@ fn build_html_document(
     has_2d: bool,
     has_3d: bool,
 ) -> String {
-    let title = spec
-        .suptitle
-        .as_deref()
-        .filter(|s| !s.trim().is_empty())
-        .unwrap_or("Plotato Interactive Figure");
-    let escaped_title = escape_html_text(title);
-
+    let embed_id = format!("plotato-embed-{uid}");
     let fig_w = layout.figure_width_pt;
     let fig_h = layout.figure_height_pt;
     let max_w_px = (fig_w * 96.0 / 72.0).max(320.0);
     let bg_hex = layout.theme.figure_facecolor.to_svg_rgb();
     let edge_hex = layout.theme.axes_edgecolor.to_svg_rgb();
-    let is_dark = layout.theme.figure_facecolor.relative_luminance() < 0.25;
-    let ui_bg = if is_dark { "#1e222a" } else { "#f7f8fa" };
-    let ui_text = if is_dark { "#e6e9ef" } else { "#22252a" };
-    let ui_border = if is_dark { "#3b4252" } else { "#d0d5dd" };
-    let ui_accent = "#2b5b84";
+    let dark = is_dark_theme(&spec.effective_theme());
+    let theme_mode = if dark { "dark" } else { "light" };
+    let ui_bg = if dark { "#1b1f27" } else { "#f7f8fa" };
+    let ui_text = if dark { "#e6edf3" } else { "#1f2328" };
+    let ui_border = if dark { "#343b46" } else { "#d0d7de" };
+    let ui_btn_bg = if dark { "#242a35" } else { "#ffffff" };
+    let ui_btn_hover = if dark { "#2e3644" } else { "#eef2f6" };
+    let ui_accent = if dark { "#58a6ff" } else { "#2b5b84" };
+    let ui_accent_text = if dark { "#0d1117" } else { "#ffffff" };
+    let tooltip_bg = if dark {
+        "rgba(22, 27, 34, 0.95)"
+    } else {
+        "rgba(255, 255, 255, 0.96)"
+    };
+    let tooltip_shadow = if dark {
+        "0 4px 12px rgba(0, 0, 0, 0.45)"
+    } else {
+        "0 2px 8px rgba(0, 0, 0, 0.14)"
+    };
+    let zoom_fill = if dark {
+        "rgba(88, 166, 255, 0.18)"
+    } else {
+        "rgba(43, 91, 132, 0.14)"
+    };
 
-    let mut out = String::with_capacity(annotated_svg.len() + safe_json.len() + 24_576);
+    let mut out = String::with_capacity(annotated_svg.len() + safe_json.len() + 28_672);
+
+    // Self-contained embeddable fragment root (safe for Jupyter, Marimo, Quarto, Astro, dashboards)
     let _ = writeln!(
         out,
-        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>{escaped_title}</title>\n</head>\n<body style=\"margin:0;padding:12px;background:{bg_hex};\">"
+        "<div class=\"plotato-embed\" id=\"{embed_id}\" data-plotato-uid=\"{uid}\" data-plotato-theme=\"{theme_mode}\" data-mp-root=\"1\" tabindex=\"0\" style=\"max-width:{max_w_px:.1}px;\">"
     );
 
-    // Scoped root container (works standalone and when embedded in Jupyter _repr_html_())
-    let _ = writeln!(
-        out,
-        "<div id=\"{uid}\" class=\"mp-root\" data-mp-root=\"1\" style=\"max-width:{max_w_px:.1}px;\">"
-    );
-
-    // Scoped CSS
+    // Strictly scoped CSS — every rule is anchored to #{embed_id} so host pages are never affected
     let _ = write!(
         out,
         r#"<style>
-#{uid} {{
-  font-family: Helvetica, Arial, "DejaVu Sans", sans-serif;
+#{embed_id} {{
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, "DejaVu Sans", sans-serif;
   color: {ui_text};
   position: relative;
   margin: 0 auto;
   box-sizing: border-box;
   user-select: none;
   -webkit-user-select: none;
+  outline: none;
 }}
-#{uid} * {{ box-sizing: border-box; }}
-#{uid} .mp-toolbar {{
+#{embed_id} * {{ box-sizing: border-box; }}
+#{embed_id} .mp-toolbar {{
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2947,90 +3235,117 @@ fn build_html_document(
   margin-bottom: 4px;
   background: {ui_bg};
   border: 1px solid {ui_border};
-  border-radius: 4px;
+  border-radius: 5px;
   font-size: 11px;
+  line-height: 1.3;
 }}
-#{uid} .mp-status {{
+#{embed_id} .mp-status {{
   color: {ui_text};
-  opacity: 0.78;
+  opacity: 0.82;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }}
-#{uid} .mp-actions {{
+#{embed_id} .mp-actions {{
   display: flex;
   align-items: center;
   gap: 4px;
   flex-shrink: 0;
+  flex-wrap: wrap;
 }}
-#{uid} .mp-btn {{
+#{embed_id} .mp-btn {{
   appearance: none;
   border: 1px solid {ui_border};
-  background: {bg_hex};
+  background: {ui_btn_bg};
   color: {ui_text};
-  border-radius: 3px;
-  padding: 2px 8px;
+  border-radius: 4px;
+  padding: 2px 7px;
   font-size: 11px;
+  font-weight: 500;
   line-height: 1.4;
   cursor: pointer;
-  transition: border-color 0.12s, background-color 0.12s;
+  transition: border-color 0.12s, background-color 0.12s, color 0.12s;
 }}
-#{uid} .mp-btn:hover {{
+#{embed_id} .mp-btn:hover {{
+  background: {ui_btn_hover};
   border-color: {ui_accent};
 }}
-#{uid} .mp-btn[aria-pressed="true"] {{
+#{embed_id} .mp-btn[aria-pressed="true"] {{
   background: {ui_accent};
-  color: #ffffff;
+  color: {ui_accent_text};
   border-color: {ui_accent};
 }}
-#{uid} .mp-stage {{
+#{embed_id} .mp-stage {{
   position: relative;
   width: 100%;
   aspect-ratio: {fig_w:.4} / {fig_h:.4};
   background: {bg_hex};
   overflow: hidden;
+  border-radius: 3px;
 }}
-#{uid} svg .mp-leg-item {{
+#{embed_id} svg .mp-leg-item {{
   cursor: pointer;
   transition: opacity 0.15s ease;
 }}
-#{uid} svg .mp-leg-item[data-mp-hidden="true"] {{
+#{embed_id} svg .mp-leg-item[data-mp-hidden="true"] {{
   opacity: 0.35;
 }}
-#{uid} .mp-crosshair-v, #{uid} .mp-crosshair-h {{
+#{embed_id} .mp-crosshair-v, #{embed_id} .mp-crosshair-h {{
   position: absolute;
   pointer-events: none;
   display: none;
   z-index: 5;
 }}
-#{uid} .mp-crosshair-v {{
+#{embed_id} .mp-crosshair-v {{
   top: 0; bottom: 0; width: 0;
   border-left: 1px dashed {edge_hex};
   opacity: 0.42;
 }}
-#{uid} .mp-crosshair-h {{
+#{embed_id} .mp-crosshair-h {{
   left: 0; right: 0; height: 0;
   border-top: 1px dashed {edge_hex};
   opacity: 0.42;
 }}
-#{uid} .mp-tooltip {{
+#{embed_id} .mp-snap-dot {{
+  position: absolute;
+  pointer-events: none;
+  display: none;
+  z-index: 7;
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  border: 2px solid {ui_accent};
+  background: {bg_hex};
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18);
+}}
+#{embed_id} .mp-zoom-box {{
+  position: absolute;
+  pointer-events: none;
+  display: none;
+  z-index: 8;
+  background: {zoom_fill};
+  border: 1px dashed {ui_accent};
+}}
+#{embed_id} .mp-tooltip {{
   position: absolute;
   pointer-events: none;
   display: none;
   z-index: 10;
-  background: rgba(255, 255, 255, 0.94);
-  color: #22252a;
-  border: 1px solid #22252a;
-  border-radius: 3px;
-  padding: 4px 7px;
+  background: {tooltip_bg};
+  color: {ui_text};
+  border: 1px solid {ui_border};
+  border-radius: 4px;
+  padding: 5px 8px;
   font-size: 11px;
-  line-height: 1.35;
+  line-height: 1.38;
   font-variant-numeric: tabular-nums;
-  box-shadow: 0 2px 6px rgba(0,0,0,0.12);
+  box-shadow: {tooltip_shadow};
   white-space: nowrap;
 }}
-#{uid} .mp-swatch-dot {{
+#{embed_id} .mp-swatch-dot {{
   display: inline-block;
   width: 7px;
   height: 7px;
@@ -3038,17 +3353,17 @@ fn build_html_document(
   margin-right: 5px;
   vertical-align: middle;
 }}
-#{uid} .mp-3d-canvas {{
+#{embed_id} .mp-3d-canvas {{
   position: absolute;
   z-index: 4;
   cursor: grab;
   touch-action: none;
 }}
-#{uid} .mp-3d-canvas:active {{
+#{embed_id} .mp-3d-canvas:active {{
   cursor: grabbing;
 }}
-#{uid} [data-mp-zoom-layer] path,
-#{uid} [data-mp-zoom-layer] line {{
+#{embed_id} [data-mp-zoom-layer] path,
+#{embed_id} [data-mp-zoom-layer] line {{
   vector-effect: non-scaling-stroke;
 }}
 </style>
@@ -3057,18 +3372,25 @@ fn build_html_document(
 
     // Toolbar
     let hint = match (has_2d, has_3d) {
-        (true, true) => "Scroll: zoom · Drag: pan (2D) / orbit (3D) · Click legend: toggle",
-        (false, true) => "Drag: orbit 3D · Scroll: zoom · Double-click: reset",
-        _ => "Hover: inspect · Scroll: zoom · Drag: pan · Double-click: reset",
+        (true, true) => "Scroll/Shift+drag: zoom · Drag: pan (2D) / orbit (3D) · R: reset",
+        (false, true) => "Drag: orbit 3D · Scroll: zoom · R / Double-click: reset",
+        _ => "Drag: pan · Scroll/Shift+drag: zoom · Click legend: toggle · R: reset",
+    };
+    let zoom_btn = if has_2d {
+        "<button type=\"button\" class=\"mp-btn\" data-mp-action=\"box-zoom\" aria-pressed=\"false\" title=\"Box zoom (or Shift+drag)\">Box Zoom</button>"
+    } else {
+        ""
     };
     let _ = writeln!(
         out,
         "<div class=\"mp-toolbar\">\
          <span class=\"mp-status\" data-mp-status=\"1\">{hint}</span>\
          <div class=\"mp-actions\">\
-           <button type=\"button\" class=\"mp-btn\" data-mp-action=\"reset\">Reset View</button>\
-           <button type=\"button\" class=\"mp-btn\" data-mp-action=\"crosshair\" aria-pressed=\"true\">Crosshair</button>\
-           <button type=\"button\" class=\"mp-btn\" data-mp-action=\"download-svg\">Download SVG</button>\
+           {zoom_btn}\
+           <button type=\"button\" class=\"mp-btn\" data-mp-action=\"crosshair\" aria-pressed=\"true\" title=\"Toggle hover crosshair\">Crosshair</button>\
+           <button type=\"button\" class=\"mp-btn\" data-mp-action=\"reset\" title=\"Reset view (R)\">Reset</button>\
+           <button type=\"button\" class=\"mp-btn\" data-mp-action=\"download-svg\" title=\"Download vector SVG\">SVG</button>\
+           <button type=\"button\" class=\"mp-btn\" data-mp-action=\"download-png\" title=\"Download PNG image\">PNG</button>\
          </div>\
          </div>"
     );
@@ -3078,22 +3400,24 @@ fn build_html_document(
     out.push_str(annotated_svg);
     out.push_str("<div class=\"mp-crosshair-v\" data-mp-xhair-v=\"1\"></div>");
     out.push_str("<div class=\"mp-crosshair-h\" data-mp-xhair-h=\"1\"></div>");
+    out.push_str("<div class=\"mp-snap-dot\" data-mp-snap-dot=\"1\"></div>");
+    out.push_str("<div class=\"mp-zoom-box\" data-mp-zoom-box=\"1\"></div>");
     out.push_str("<div class=\"mp-tooltip\" data-mp-tooltip=\"1\"></div>");
     out.push_str("</div>\n");
 
     // Safely escaped interaction metadata JSON
     let _ = writeln!(
         out,
-        "<script type=\"application/json\" id=\"{uid}-data\">{safe_json}</script>"
+        "<script type=\"application/json\" id=\"{embed_id}-data\">{safe_json}</script>"
     );
 
     // Self-contained zero-dependency vanilla JS controller
     out.push_str("<script>\n(function() {\n");
-    let _ = writeln!(out, "  const rootId = \"{uid}\";");
+    let _ = writeln!(out, "  const rootId = \"{embed_id}\";");
     out.push_str(INTERACTIVE_JS);
     out.push_str("\n})();\n</script>\n");
 
-    out.push_str("</div>\n</body>\n</html>\n");
+    out.push_str("</div>\n");
     out
 }
 
@@ -3109,6 +3433,8 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
   const tooltip = root.querySelector('[data-mp-tooltip="1"]');
   const xhairV = root.querySelector('[data-mp-xhair-v="1"]');
   const xhairH = root.querySelector('[data-mp-xhair-h="1"]');
+  const snapDot = root.querySelector('[data-mp-snap-dot="1"]');
+  const zoomBox = root.querySelector('[data-mp-zoom-box="1"]');
   if (!stage || !svg) return;
 
   const figW = meta.figure_width_pt || 1;
@@ -3116,6 +3442,8 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
   const defaultHint = statusEl ? statusEl.textContent : "";
 
   let crosshairEnabled = true;
+  let boxZoomMode = false;
+  let pointerInside = false;
   const hiddenSeries = new Set(); // "axId:seriesIdx"
 
   // Collect all 2D/3D axes (main axes + attached panels + nested insets)
@@ -3423,10 +3751,16 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
     if (tooltip) tooltip.style.display = "none";
     if (xhairV) xhairV.style.display = "none";
     if (xhairH) xhairH.style.display = "none";
+    if (snapDot) snapDot.style.display = "none";
   }
 
-  // 2D Hover, Pan, Wheel-Zoom, Double-Click Reset
+  function hideZoomBox() {
+    if (zoomBox) zoomBox.style.display = "none";
+  }
+
+  // 2D Hover, Pan, Box-Zoom, Wheel-Zoom, Double-Click Reset
   let panState = null;
+  let boxState = null;
 
   svg.addEventListener("pointerdown", function(e) {
     if (e.button !== 0) return;
@@ -3434,6 +3768,12 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
     const p = clientToSvg(e.clientX, e.clientY);
     const ax = findAxes2dAt(p.x, p.y);
     if (!ax) return;
+    if (boxZoomMode || e.shiftKey) {
+      boxState = { axesId: ax.axes_id, ax: ax, x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+      hideHover();
+      if (svg.setPointerCapture) { try { svg.setPointerCapture(e.pointerId); } catch (_) {} }
+      return;
+    }
     const v = view2d.get(ax.axes_id);
     panState = { axesId: ax.axes_id, startX: p.x, startY: p.y, origTx: v.tx, origTy: v.ty, ax: ax };
     if (svg.setPointerCapture) { try { svg.setPointerCapture(e.pointerId); } catch (_) {} }
@@ -3441,6 +3781,25 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
 
   svg.addEventListener("pointermove", function(e) {
     const p = clientToSvg(e.clientX, e.clientY);
+    if (boxState) {
+      const pb = boxState.ax.plot_box;
+      boxState.x1 = Math.min(pb.x + pb.width, Math.max(pb.x, p.x));
+      boxState.y1 = Math.min(pb.y + pb.height, Math.max(pb.y, p.y));
+      if (zoomBox) {
+        const sr = stage.getBoundingClientRect();
+        const xMin = Math.min(boxState.x0, boxState.x1);
+        const xMax = Math.max(boxState.x0, boxState.x1);
+        const yMin = Math.min(boxState.y0, boxState.y1);
+        const yMax = Math.max(boxState.y0, boxState.y1);
+        zoomBox.style.display = "block";
+        zoomBox.style.left = ((xMin / figW) * sr.width).toFixed(1) + "px";
+        zoomBox.style.top = ((yMin / figH) * sr.height).toFixed(1) + "px";
+        zoomBox.style.width = Math.max(1, ((xMax - xMin) / figW) * sr.width).toFixed(1) + "px";
+        zoomBox.style.height = Math.max(1, ((yMax - yMin) / figH) * sr.height).toFixed(1) + "px";
+      }
+      hideHover();
+      return;
+    }
     if (panState) {
       const v = view2d.get(panState.axesId);
       v.tx = panState.origTx + (p.x - panState.startX);
@@ -3459,7 +3818,7 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
     const sy0 = (p.y - v.ty) / v.zy;
     const dataPt = svg0ToData(ax, sx0, sy0);
 
-    // Crosshair positioned in stage percentage coords
+    // Crosshair positioned in stage CSS coordinates
     const stageRect = stage.getBoundingClientRect();
     const pxLeft = e.clientX - stageRect.left;
     const pxTop = e.clientY - stageRect.top;
@@ -3473,7 +3832,7 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
       if (xhairH) xhairH.style.display = "none";
     }
 
-    // Nearest series point lookup
+    // Nearest series point lookup (snapped tooltip + highlight ring)
     let best = null;
     let bestDist = 26; // SVG pt radius
     for (const ser of (ax.series_2d || [])) {
@@ -3486,12 +3845,14 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
         const d = Math.hypot(spx - p.x, spy - p.y);
         if (d < bestDist) {
           bestDist = d;
-          best = { series: ser, x: pts[i][0], y: pts[i][1], sx: ax.xscale, sy: ax.yscale };
+          best = { series: ser, x: pts[i][0], y: pts[i][1], sx: ax.xscale, sy: ax.yscale, spx: spx, spy: spy };
         }
       }
     }
     if (ax.twin_x) {
+      const txId = ax.twin_x.axes_id;
       for (const ser of (ax.twin_x.series_2d || [])) {
+        if (txId != null && hiddenSeries.has(txId + ":" + ser.series_idx)) continue;
         const pts = ser.points || [];
         for (let i = 0; i < pts.length; i++) {
           const sp0 = twinToSvg0(ax, ax.twin_x, pts[i][0], pts[i][1], true);
@@ -3500,13 +3861,15 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
           const d = Math.hypot(spx - p.x, spy - p.y);
           if (d < bestDist) {
             bestDist = d;
-            best = { series: ser, x: pts[i][0], y: pts[i][1], sx: ax.xscale, sy: ax.twin_x.scale };
+            best = { series: ser, x: pts[i][0], y: pts[i][1], sx: ax.xscale, sy: ax.twin_x.scale, spx: spx, spy: spy };
           }
         }
       }
     }
     if (ax.twin_y) {
+      const tyId = ax.twin_y.axes_id;
       for (const ser of (ax.twin_y.series_2d || [])) {
+        if (tyId != null && hiddenSeries.has(tyId + ":" + ser.series_idx)) continue;
         const pts = ser.points || [];
         for (let i = 0; i < pts.length; i++) {
           const sp0 = twinToSvg0(ax, ax.twin_y, pts[i][0], pts[i][1], false);
@@ -3515,19 +3878,35 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
           const d = Math.hypot(spx - p.x, spy - p.y);
           if (d < bestDist) {
             bestDist = d;
-            best = { series: ser, x: pts[i][0], y: pts[i][1], sx: ax.twin_y.scale, sy: ax.yscale };
+            best = { series: ser, x: pts[i][0], y: pts[i][1], sx: ax.twin_y.scale, sy: ax.yscale, spx: spx, spy: spy };
           }
         }
       }
     }
 
+    if (snapDot) {
+      if (best) {
+        snapDot.style.display = "block";
+        snapDot.style.left = ((best.spx / figW) * stageRect.width).toFixed(1) + "px";
+        snapDot.style.top = ((best.spy / figH) * stageRect.height).toFixed(1) + "px";
+        snapDot.style.borderColor = best.series.color || "#2b5b84";
+      } else {
+        snapDot.style.display = "none";
+      }
+    }
+
     if (tooltip) {
-      let html;
+      let html = "";
+      if (best) {
+        const lbl = best.series.label ? best.series.label : ("Series " + (best.series.series_idx + 1));
+        html += "<div><span class=\"mp-swatch-dot\" style=\"background:" + escapeHtml(best.series.color) + "\"></span><b>" +
+          escapeHtml(lbl) + "</b>: (" + escapeHtml(fmtVal(best.x, best.sx)) + ", " + escapeHtml(fmtVal(best.y, best.sy)) + ")</div>";
+      }
       if (ax.projection === "polar") {
         const deg = (dataPt.x * 180 / Math.PI).toFixed(1);
-        html = "<div><b>\u03b8:</b> " + escapeHtml(fmtVal(dataPt.x, ax.xscale)) + " rad (" + deg + "\u00b0) &nbsp;<b>r:</b> " + escapeHtml(fmtVal(dataPt.y, ax.yscale)) + "</div>";
+        html += "<div><b>\u03b8:</b> " + escapeHtml(fmtVal(dataPt.x, ax.xscale)) + " rad (" + deg + "\u00b0) &nbsp;<b>r:</b> " + escapeHtml(fmtVal(dataPt.y, ax.yscale)) + "</div>";
       } else {
-        html = "<div><b>x:</b> " + escapeHtml(fmtVal(dataPt.x, ax.xscale)) + " &nbsp;<b>y:</b> " + escapeHtml(fmtVal(dataPt.y, ax.yscale)) + "</div>";
+        html += "<div><b>x:</b> " + escapeHtml(fmtVal(dataPt.x, ax.xscale)) + " &nbsp;<b>y:</b> " + escapeHtml(fmtVal(dataPt.y, ax.yscale)) + "</div>";
       }
       if (ax.twin_x) {
         const y2 = twinValueAt(ax, ax.twin_x, sx0, sy0, true);
@@ -3537,22 +3916,22 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
         const x2 = twinValueAt(ax, ax.twin_y, sx0, sy0, false);
         html += "<div><b>x2:</b> " + escapeHtml(fmtVal(x2, ax.twin_y.scale)) + "</div>";
       }
-      if (best) {
-        const lbl = best.series.label ? best.series.label : ("Series " + (best.series.series_idx + 1));
-        html += "<div><span class=\"mp-swatch-dot\" style=\"background:" + escapeHtml(best.series.color) + "\"></span>" +
-          escapeHtml(lbl) + ": (" + escapeHtml(fmtVal(best.x, best.sx)) + ", " + escapeHtml(fmtVal(best.y, best.sy)) + ")</div>";
-      }
       tooltip.innerHTML = html;
       tooltip.style.display = "block";
       const tw = tooltip.offsetWidth || 130;
       const th = tooltip.offsetHeight || 36;
-      const left = (pxLeft + 12 + tw > stageRect.width) ? Math.max(4, pxLeft - tw - 10) : pxLeft + 12;
-      const top = (pxTop - 12 - th < 4) ? pxTop + 14 : pxTop - th - 8;
+      const anchorX = best ? ((best.spx / figW) * stageRect.width) : pxLeft;
+      const anchorY = best ? ((best.spy / figH) * stageRect.height) : pxTop;
+      const left = (anchorX + 12 + tw > stageRect.width) ? Math.max(4, anchorX - tw - 10) : anchorX + 12;
+      const top = (anchorY - 12 - th < 4) ? anchorY + 14 : anchorY - th - 8;
       tooltip.style.left = left.toFixed(1) + "px";
       tooltip.style.top = top.toFixed(1) + "px";
     }
     if (statusEl) {
-      if (ax.projection === "polar") {
+      if (best) {
+        const lbl = best.series.label ? best.series.label : ("Series " + (best.series.series_idx + 1));
+        statusEl.textContent = lbl + " (" + fmtVal(best.x, best.sx) + ", " + fmtVal(best.y, best.sy) + ")";
+      } else if (ax.projection === "polar") {
         statusEl.textContent = "\u03b8=" + (dataPt.x * 180 / Math.PI).toFixed(1) + "\u00b0, r=" + fmtVal(dataPt.y, ax.yscale);
       } else {
         statusEl.textContent = "x=" + fmtVal(dataPt.x, ax.xscale) + ", y=" + fmtVal(dataPt.y, ax.yscale);
@@ -3561,6 +3940,34 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
   });
 
   svg.addEventListener("pointerup", function(e) {
+    if (boxState) {
+      if (svg.releasePointerCapture) {
+        try { svg.releasePointerCapture(e.pointerId); } catch (_) {}
+      }
+      hideZoomBox();
+      const pb = boxState.ax.plot_box;
+      const xMin = Math.min(boxState.x0, boxState.x1);
+      const xMax = Math.max(boxState.x0, boxState.x1);
+      const yMin = Math.min(boxState.y0, boxState.y1);
+      const yMax = Math.max(boxState.y0, boxState.y1);
+      if ((xMax - xMin) >= 4 && (yMax - yMin) >= 4) {
+        const v = view2d.get(boxState.axesId);
+        const u0 = (xMin - v.tx) / v.zx;
+        const u1 = (xMax - v.tx) / v.zx;
+        const w0 = (yMin - v.ty) / v.zy;
+        const w1 = (yMax - v.ty) / v.zy;
+        const nextZx = Math.min(200, Math.max(0.2, pb.width / Math.max(1e-6, u1 - u0)));
+        const nextZy = Math.min(200, Math.max(0.2, pb.height / Math.max(1e-6, w1 - w0)));
+        v.zx = nextZx;
+        v.zy = nextZy;
+        v.tx = pb.x - nextZx * u0;
+        v.ty = pb.y - nextZy * w0;
+        apply2dTransform(boxState.axesId);
+        update2dStatus(boxState.ax);
+      }
+      boxState = null;
+      return;
+    }
     if (panState && svg.releasePointerCapture) {
       try { svg.releasePointerCapture(e.pointerId); } catch (_) {}
     }
@@ -3568,7 +3975,7 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
   });
 
   svg.addEventListener("pointerleave", function() {
-    if (!panState) {
+    if (!panState && !boxState) {
       hideHover();
       if (statusEl) statusEl.textContent = defaultHint;
     }
@@ -4059,17 +4466,43 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
     });
   }
 
-  // Toolbar Actions
+  // Toolbar Actions & Keyboard Shortcut (R = Reset)
+  function resetAllViews() {
+    for (const [id, v] of view2d.entries()) {
+      v.zx = 1; v.zy = 1; v.tx = 0; v.ty = 0;
+      apply2dTransform(id);
+    }
+    for (const c3 of controllers3d) c3.reset();
+    hideZoomBox();
+    if (statusEl) statusEl.textContent = defaultHint;
+  }
+
+  root.addEventListener("pointerenter", function() { pointerInside = true; });
+  root.addEventListener("pointerleave", function() { pointerInside = false; });
+
+  document.addEventListener("keydown", function(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const active = document.activeElement;
+    if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT" || active.isContentEditable)) {
+      return;
+    }
+    if ((e.key === "r" || e.key === "R") && (pointerInside || root.contains(active))) {
+      resetAllViews();
+    }
+  });
+
+  const boxZoomBtn = root.querySelector('[data-mp-action="box-zoom"]');
+  if (boxZoomBtn) {
+    boxZoomBtn.addEventListener("click", function() {
+      boxZoomMode = !boxZoomMode;
+      boxZoomBtn.setAttribute("aria-pressed", boxZoomMode ? "true" : "false");
+      stage.style.cursor = boxZoomMode ? "crosshair" : "";
+    });
+  }
+
   const resetBtn = root.querySelector('[data-mp-action="reset"]');
   if (resetBtn) {
-    resetBtn.addEventListener("click", function() {
-      for (const [id, v] of view2d.entries()) {
-        v.zx = 1; v.zy = 1; v.tx = 0; v.ty = 0;
-        apply2dTransform(id);
-      }
-      for (const c3 of controllers3d) c3.reset();
-      if (statusEl) statusEl.textContent = defaultHint;
-    });
+    resetBtn.addEventListener("click", resetAllViews);
   }
 
   const xhairBtn = root.querySelector('[data-mp-action="crosshair"]');
@@ -4081,26 +4514,156 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
     });
   }
 
-  const dlBtn = root.querySelector('[data-mp-action="download-svg"]');
-  if (dlBtn) {
-    dlBtn.addEventListener("click", function() {
-      const clone = svg.cloneNode(true);
-      clone.removeAttribute("style");
-      clone.removeAttribute("data-mp-svg");
-      const zoomLayers = clone.querySelectorAll("[data-mp-zoom-layer]");
-      for (let i = 0; i < zoomLayers.length; i++) zoomLayers[i].removeAttribute("transform");
-      const hidden3d = clone.querySelectorAll("[data-mp-3d-svg]");
-      for (let i = 0; i < hidden3d.length; i++) hidden3d[i].style.display = "";
-      const serializer = new XMLSerializer();
-      const svgText = serializer.serializeToString(clone);
+  function buildExportSvgString(include3dStatic) {
+    const clone = svg.cloneNode(true);
+    clone.removeAttribute("style");
+    clone.removeAttribute("data-mp-svg");
+    const zoomLayers = clone.querySelectorAll("[data-mp-zoom-layer]");
+    for (let i = 0; i < zoomLayers.length; i++) zoomLayers[i].removeAttribute("transform");
+    const hidden3d = clone.querySelectorAll("[data-mp-3d-svg]");
+    for (let i = 0; i < hidden3d.length; i++) {
+      hidden3d[i].style.display = include3dStatic ? "" : "none";
+    }
+    const serializer = new XMLSerializer();
+    return serializer.serializeToString(clone);
+  }
+
+  function triggerBlobDownload(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function() { URL.revokeObjectURL(url); }, 1500);
+  }
+
+  const dlSvgBtn = root.querySelector('[data-mp-action="download-svg"]');
+  if (dlSvgBtn) {
+    dlSvgBtn.addEventListener("click", function() {
+      const svgText = buildExportSvgString(true);
       const blob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "plotato.svg";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+      triggerBlobDownload(blob, "plotato.svg");
+    });
+  }
+
+  const dlPngBtn = root.querySelector('[data-mp-action="download-png"]');
+  if (dlPngBtn) {
+    dlPngBtn.addEventListener("click", function() {
+      const scale = Math.max(2, Math.min(3, window.devicePixelRatio || 2));
+      const pxW = Math.max(1, Math.round((figW * 96 / 72) * scale));
+      const pxH = Math.max(1, Math.round((figH * 96 / 72) * scale));
+      const hasLive3d = controllers3d.length > 0;
+      const svgText = buildExportSvgString(!hasLive3d);
+      const svgBlob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
+      const svgUrl = URL.createObjectURL(svgBlob);
+      const img = new Image();
+      img.onload = function() {
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = pxW;
+          canvas.height = pxH;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return;
+          ctx.fillStyle = meta.figure_facecolor || "#ffffff";
+          ctx.fillRect(0, 0, pxW, pxH);
+          ctx.drawImage(img, 0, 0, pxW, pxH);
+          if (hasLive3d) {
+            const canvases3d = stage.querySelectorAll("canvas[data-mp-3d-canvas]");
+            for (let i = 0; i < canvases3d.length; i++) {
+              const c3 = canvases3d[i];
+              const axId = Number(c3.getAttribute("data-mp-3d-canvas"));
+              const ax3 = all3dAxes.find(function(a) { return a.axes_id === axId; });
+              if (ax3 && ax3.plot_box) {
+                const pb = ax3.plot_box;
+                ctx.drawImage(
+                  c3,
+                  (pb.x / figW) * pxW,
+                  (pb.y / figH) * pxH,
+                  (pb.width / figW) * pxW,
+                  (pb.height / figH) * pxH
+                );
+              }
+            }
+          }
+          if (canvas.toBlob) {
+            canvas.toBlob(function(pngBlob) {
+              if (pngBlob) triggerBlobDownload(pngBlob, "plotato.png");
+            }, "image/png");
+          } else {
+            const a = document.createElement("a");
+            a.href = canvas.toDataURL("image/png");
+            a.download = "plotato.png";
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+          }
+        } finally {
+          URL.revokeObjectURL(svgUrl);
+        }
+      };
+      img.onerror = function() { URL.revokeObjectURL(svgUrl); };
+      img.src = svgUrl;
     });
   }"###;
+
+#[cfg(test)]
+mod unit_tests {
+    use super::*;
+
+    #[test]
+    fn write_scoped_svg_fragment_rewrites_ids_and_refs_without_touching_text_or_labels() {
+        let input = concat!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\">",
+            "<defs>",
+            "<clipPath id=\"clip-ax-0\"><rect x=\"0\" y=\"0\" width=\"10\" height=\"10\"/></clipPath>",
+            "<linearGradient id=\"cb-grad-0\"></linearGradient>",
+            "<pattern id=\"hatch-slash-1\"></pattern>",
+            "<radialGradient id=\"clip-ax-0-globe-ocean\"></radialGradient>",
+            "</defs>",
+            "<g clip-path=\"url(#clip-ax-0)\" data-mp-label=\"check url(#clip-ax-0)\">",
+            "<rect fill=\"url(#cb-grad-0)\" stroke=\"url(#hatch-slash-1)\"/>",
+            "<use href=\"#sym-a\" xlink:href=\"#sym-b\"/>",
+            "<text x=\"1\" y=\"2\">id=\"clip-ax-0\" url(#cb-grad-0)</text>",
+            "</g></svg>"
+        );
+        let mut out = String::new();
+        write_scoped_svg_fragment(&mut out, input, "u42");
+
+        assert!(out.contains("id=\"u42-clip-ax-0\""));
+        assert!(out.contains("id=\"u42-cb-grad-0\""));
+        assert!(out.contains("id=\"u42-hatch-slash-1\""));
+        assert!(out.contains("id=\"u42-clip-ax-0-globe-ocean\""));
+        assert!(out.contains("clip-path=\"url(#u42-clip-ax-0)\""));
+        assert!(out.contains("fill=\"url(#u42-cb-grad-0)\""));
+        assert!(out.contains("stroke=\"url(#u42-hatch-slash-1)\""));
+        assert!(out.contains("href=\"#u42-sym-a\""));
+        assert!(out.contains("xlink:href=\"#u42-sym-b\""));
+        // Label attribute and text node must remain untouched
+        assert!(out.contains("data-mp-label=\"check url(#clip-ax-0)\""));
+        assert!(out.contains("<text x=\"1\" y=\"2\">id=\"clip-ax-0\" url(#cb-grad-0)</text>"));
+
+        // Idempotent if already scoped
+        let mut out2 = String::new();
+        write_scoped_svg_fragment(&mut out2, &out, "u42");
+        assert_eq!(out, out2);
+    }
+
+    #[test]
+    fn find_clip_open_in_respects_limit_and_never_bleeds_into_later_axes() {
+        let synthetic = concat!(
+            "<rect x=\"10.00\" y=\"10.00\" width=\"50.00\" height=\"50.00\" fill=\"#fff\"/>\n",
+            "<!-- axes 0 intentionally missing its clip group -->\n",
+            "<rect x=\"80.00\" y=\"10.00\" width=\"50.00\" height=\"50.00\" fill=\"#fff\"/>\n",
+            "<g clip-path=\"url(#clip-ax-1)\">\n<path d=\"M0,0\"/>\n</g>\n",
+        );
+        let ax1_pos = synthetic.find("x=\"80.00\"").unwrap();
+        // Searching axes 0 bounded to `0..ax1_pos` must return None
+        assert!(find_clip_open_in(synthetic, 0, ax1_pos, "clip-ax-0", 0).is_none());
+        // Even with an unbounded limit, clip-ax-1 must never be matched as clip-ax-0
+        assert!(find_clip_open_in(synthetic, 0, synthetic.len(), "clip-ax-0", 0).is_none());
+        // Searching axes 1 finds clip-ax-1 cleanly
+        assert!(find_clip_open_in(synthetic, ax1_pos, synthetic.len(), "clip-ax-1", 1).is_some());
+    }
+}
