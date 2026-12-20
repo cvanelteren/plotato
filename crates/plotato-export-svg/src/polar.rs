@@ -4,8 +4,8 @@ use crate::markers::push_marker;
 use crate::series2d::clip_tri_to_band;
 use crate::util::{push_dash_attr, push_opacity_attr, push_text, resolve_vmin_vmax};
 use plotato_core::{
-    AxesSpec, FigureSpec, FormatterSpec, LocatorSpec, ScaleKind, SeriesSpec, StepMode,
-    compute_contours, compute_ticks, format_tick_with_spec,
+    AxesSpec, ColorbarExtend, FigureSpec, FormatterSpec, LocatorSpec, ScaleKind, SeriesSpec,
+    StepMode, compute_contours, compute_ticks, format_tick_with_spec,
 };
 use plotato_layout::AxesLayout;
 use plotato_style::{
@@ -774,6 +774,7 @@ fn render_polar_series(
             ncols,
             levels,
             filled,
+            extend,
             colormap,
             vmin,
             vmax,
@@ -782,8 +783,8 @@ fn render_polar_series(
             ..
         } => {
             render_polar_contour(
-                out, spec, x, y, z, *nrows, *ncols, levels, *filled, colormap, *vmin, *vmax,
-                *linewidth, *alpha, mapper, ax,
+                out, spec, x, y, z, *nrows, *ncols, levels, *filled, *extend, colormap, *vmin,
+                *vmax, *linewidth, *alpha, mapper, ax,
             )?;
         }
         SeriesSpec::Quiver {
@@ -1553,6 +1554,7 @@ fn render_polar_contour(
     ncols: usize,
     levels: &[f64],
     filled: bool,
+    extend: ColorbarExtend,
     colormap: &str,
     vmin: Option<f64>,
     vmax: Option<f64>,
@@ -1607,13 +1609,18 @@ fn render_polar_contour(
         if n_inner == 0 {
             return Ok(());
         }
+        let extend_min = matches!(extend, ColorbarExtend::Min | ColorbarExtend::Both);
+        let extend_max = matches!(extend, ColorbarExtend::Max | ColorbarExtend::Both);
         let first = resolved_levels[0];
         let last = resolved_levels[n_inner];
         let lo_sentinel = zmin.min(first) - 1e6;
         let hi_sentinel = zmax.max(last) + 1e6;
 
-        let mut bands: Vec<(f64, f64, Color)> = Vec::with_capacity(n_inner + 2);
-        bands.push((lo_sentinel, first, cmap.sample(0.0)));
+        let mut bands: Vec<(f64, f64, Color)> =
+            Vec::with_capacity(n_inner + usize::from(extend_min) + usize::from(extend_max));
+        if extend_min {
+            bands.push((lo_sentinel, first, cmap.sample(0.0)));
+        }
         for b in 0..n_inner {
             let blo = resolved_levels[b];
             let bhi = resolved_levels[b + 1];
@@ -1621,7 +1628,9 @@ fn render_polar_contour(
             let col = cmap.sample(ax.config.color_norm.normalize(mid, lo, hi));
             bands.push((blo, bhi, col));
         }
-        bands.push((last, hi_sentinel, cmap.sample(1.0)));
+        if extend_max {
+            bands.push((last, hi_sentinel, cmap.sample(1.0)));
+        }
 
         let mut band_paths = vec![String::new(); bands.len()];
         let last_band_idx = bands.len() - 1;
@@ -1666,11 +1675,11 @@ fn render_polar_contour(
                     let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
                     let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
                     for (b, &(blo, bhi, _)) in bands.iter().enumerate() {
-                        if b == 0 {
+                        if extend_min && b == 0 {
                             if tmin >= first {
                                 continue;
                             }
-                        } else if b == last_band_idx {
+                        } else if extend_max && b == last_band_idx {
                             if tmax <= last {
                                 continue;
                             }

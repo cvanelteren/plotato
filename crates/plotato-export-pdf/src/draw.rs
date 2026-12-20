@@ -4115,6 +4115,7 @@ fn render_series_2d(
             ncols,
             levels,
             filled,
+            extend,
             colormap,
             vmin,
             vmax,
@@ -4184,20 +4185,27 @@ fn render_series_2d(
                     }
                 }
 
+                let extend_min = matches!(extend, ColorbarExtend::Min | ColorbarExtend::Both);
+                let extend_max = matches!(extend, ColorbarExtend::Max | ColorbarExtend::Both);
                 let first = sorted_levels[0];
                 let last = *sorted_levels.last().unwrap();
                 let lo_sentinel = dmin.min(first) - 1e6;
                 let hi_sentinel = dmax.max(last) + 1e6;
                 let n_inner = sorted_levels.len() - 1;
-                let mut bands: Vec<(f64, f64, Color)> = Vec::with_capacity(n_inner + 2);
-                bands.push((lo_sentinel, first, cmap.sample(0.0)));
+                let mut bands: Vec<(f64, f64, Color)> =
+                    Vec::with_capacity(n_inner + usize::from(extend_min) + usize::from(extend_max));
+                if extend_min {
+                    bands.push((lo_sentinel, first, cmap.sample(0.0)));
+                }
                 for band in 0..n_inner {
                     let b_lo = sorted_levels[band];
                     let b_hi = sorted_levels[band + 1];
                     let mid = 0.5 * (b_lo + b_hi);
                     bands.push((b_lo, b_hi, cmap.sample(color_norm.normalize(mid, lo, hi))));
                 }
-                bands.push((last, hi_sentinel, cmap.sample(1.0)));
+                if extend_max {
+                    bands.push((last, hi_sentinel, cmap.sample(1.0)));
+                }
 
                 let last_band_idx = bands.len() - 1;
                 for (band_idx, &(b_lo, b_hi, col)) in bands.iter().enumerate() {
@@ -4250,9 +4258,9 @@ fn render_series_2d(
                             };
                             let cmin = p0.1.min(p1.1).min(p2.1).min(p3.1);
                             let cmax = p0.1.max(p1.1).max(p2.1).max(p3.1);
-                            let cell_completely_outside = if band_idx == 0 {
+                            let cell_completely_outside = if extend_min && band_idx == 0 {
                                 cmin >= first
-                            } else if band_idx == last_band_idx {
+                            } else if extend_max && band_idx == last_band_idx {
                                 cmax <= last
                             } else {
                                 cmax < b_lo || cmin > b_hi
@@ -4268,9 +4276,9 @@ fn render_series_2d(
                                 );
                                 continue;
                             }
-                            let cell_completely_inside = if band_idx == 0 {
+                            let cell_completely_inside = if extend_min && band_idx == 0 {
                                 cmax <= first
-                            } else if band_idx == last_band_idx {
+                            } else if extend_max && band_idx == last_band_idx {
                                 cmin >= last
                             } else {
                                 cmin >= b_lo && cmax <= b_hi
@@ -4309,11 +4317,11 @@ fn render_series_2d(
                             for tri in [[p0, p1, p2], [p0, p2, p3]] {
                                 let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
                                 let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
-                                if band_idx == 0 {
+                                if extend_min && band_idx == 0 {
                                     if tmin >= first {
                                         continue;
                                     }
-                                } else if band_idx == last_band_idx {
+                                } else if extend_max && band_idx == last_band_idx {
                                     if tmax <= last {
                                         continue;
                                     }
@@ -8705,6 +8713,7 @@ fn render_geo_series(
             ncols,
             levels,
             filled,
+            extend,
             colormap,
             vmin,
             vmax,
@@ -8783,20 +8792,27 @@ fn render_geo_series(
                         projected_grid.push(entry);
                     }
                 }
+                let extend_min = matches!(extend, ColorbarExtend::Min | ColorbarExtend::Both);
+                let extend_max = matches!(extend, ColorbarExtend::Max | ColorbarExtend::Both);
                 let first = sorted_levels[0];
                 let last = *sorted_levels.last().unwrap();
                 let lo_sentinel = dmin.min(first) - 1e6;
                 let hi_sentinel = dmax.max(last) + 1e6;
                 let n_inner = sorted_levels.len() - 1;
-                let mut bands: Vec<(f64, f64, Color)> = Vec::with_capacity(n_inner + 2);
-                bands.push((lo_sentinel, first, cmap.sample(0.0)));
+                let mut bands: Vec<(f64, f64, Color)> =
+                    Vec::with_capacity(n_inner + usize::from(extend_min) + usize::from(extend_max));
+                if extend_min {
+                    bands.push((lo_sentinel, first, cmap.sample(0.0)));
+                }
                 for band in 0..n_inner {
                     let b_lo = sorted_levels[band];
                     let b_hi = sorted_levels[band + 1];
                     let mid = 0.5 * (b_lo + b_hi);
                     bands.push((b_lo, b_hi, cmap.sample(color_norm.normalize(mid, lo, hi))));
                 }
-                bands.push((last, hi_sentinel, cmap.sample(1.0)));
+                if extend_max {
+                    bands.push((last, hi_sentinel, cmap.sample(1.0)));
+                }
 
                 let last_band_idx = bands.len() - 1;
                 for (band_idx, &(b_lo, b_hi, col)) in bands.iter().enumerate() {
@@ -8836,11 +8852,11 @@ fn render_geo_series(
                             ] {
                                 let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
                                 let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
-                                if band_idx == 0 {
+                                if extend_min && band_idx == 0 {
                                     if tmin >= first {
                                         continue;
                                     }
-                                } else if band_idx == last_band_idx {
+                                } else if extend_max && band_idx == last_band_idx {
                                     if tmax <= last {
                                         continue;
                                     }
