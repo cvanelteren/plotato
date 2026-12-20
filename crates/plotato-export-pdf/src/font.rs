@@ -330,7 +330,27 @@ pub(crate) fn draw_text_anchored(
     }
 }
 
-/// Draw an annotation with optional bbox background/border, text halo stroke, and CCW rotation.
+/// Compute the PDF canvas rotation transform for a text annotation at `(x, y)`.
+///
+/// Uses the same sign convention as SVG `transform="rotate(deg, x, y)"`, WGPU text rendering,
+/// and [`draw_text_anchored`].
+pub(crate) fn annotation_rotation_transform(
+    rotation_deg: f64,
+    x: f64,
+    y: f64,
+) -> Option<Transform> {
+    if rotation_deg.is_finite() && rotation_deg.abs() > 1e-4 {
+        Some(Transform::from_rotate_at(
+            rotation_deg as f32,
+            x as f32,
+            y as f32,
+        ))
+    } else {
+        None
+    }
+}
+
+/// Draw an annotation with optional bbox background/border, text halo stroke, and rotation.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_annotation_styled(
     surface: &mut Surface<'_>,
@@ -368,19 +388,12 @@ pub(crate) fn draw_annotation_styled(
         .map(|line| fonts.measure_line_width(line, font_size, FontWeight::Normal))
         .fold(0.0_f64, f64::max);
 
-    let canvas_rot = if rotation_deg.is_finite() {
-        -rotation_deg
+    let rotated = if let Some(tf) = annotation_rotation_transform(rotation_deg, x, y) {
+        surface.push_transform(&tf);
+        true
     } else {
-        0.0
+        false
     };
-    let rotated = canvas_rot.abs() > 1e-4;
-    if rotated {
-        surface.push_transform(&Transform::from_rotate_at(
-            canvas_rot as f32,
-            x as f32,
-            y as f32,
-        ));
-    }
 
     // Optional bounding box around annotation text
     if bbox_facecolor.is_some() || bbox_edgecolor.is_some() {

@@ -1161,15 +1161,53 @@ fn polygon_bounds(pts: &[[f64; 2]]) -> Option<Rect> {
     }
 }
 
+const MAX_HATCH_LINES: usize = 4_096;
+const MAX_HATCH_DOTS: usize = 25_000;
+
+fn intersect_rect(a: Rect, b: Rect) -> Option<Rect> {
+    let x0 = a.x.max(b.x);
+    let y0 = a.y.max(b.y);
+    let x1 = a.right().min(b.right());
+    let y1 = a.bottom().min(b.bottom());
+    if !x0.is_finite()
+        || !y0.is_finite()
+        || !x1.is_finite()
+        || !y1.is_finite()
+        || x1 <= x0
+        || y1 <= y0
+    {
+        return None;
+    }
+    Some(Rect::new(x0, y0, x1 - x0, y1 - y0))
+}
+
 fn draw_hatch_primitives(
     surface: &mut Surface<'_>,
     bounds: Rect,
+    clip_bounds: Option<Rect>,
     hatch: HatchPattern,
     color: Color,
 ) {
     if hatch.is_none() || color.a <= 0.0 || bounds.width <= 0.0 || bounds.height <= 0.0 {
         return;
     }
+    let bounds = match clip_bounds {
+        Some(clip) => match intersect_rect(bounds, clip) {
+            Some(clamped) => clamped,
+            None => return,
+        },
+        None => bounds,
+    };
+    if !bounds.x.is_finite()
+        || !bounds.y.is_finite()
+        || !bounds.width.is_finite()
+        || !bounds.height.is_finite()
+        || bounds.width <= 0.0
+        || bounds.height <= 0.0
+    {
+        return;
+    }
+
     let step = 5.0_f64;
     let x0 = bounds.x;
     let y0 = bounds.y;
@@ -1179,22 +1217,30 @@ fn draw_hatch_primitives(
     let h = bounds.height;
 
     if matches!(hatch, HatchPattern::Dots) {
+        let est_dots = ((w / step) + 2.0) * ((h / step) + 2.0);
+        let eff_step = if est_dots > MAX_HATCH_DOTS as f64 {
+            step * (est_dots / MAX_HATCH_DOTS as f64).sqrt()
+        } else {
+            step
+        };
         let mut pb = PathBuilder::new();
         let r = 0.65_f32;
         let mut row = 0usize;
-        let mut cy = y0 + 0.5 * step;
-        while cy < y1 + step {
+        let mut count = 0usize;
+        let mut cy = y0 + 0.5 * eff_step;
+        while cy < y1 + eff_step && count < MAX_HATCH_DOTS {
             let x_off = if row.is_multiple_of(2) {
                 0.0
             } else {
-                0.5 * step
+                0.5 * eff_step
             };
-            let mut cx = x0 + 0.5 * step + x_off;
-            while cx < x1 + step {
+            let mut cx = x0 + 0.5 * eff_step + x_off;
+            while cx < x1 + eff_step && count < MAX_HATCH_DOTS {
                 push_circle_path(&mut pb, cx as f32, cy as f32, r);
-                cx += step;
+                cx += eff_step;
+                count += 1;
             }
-            cy += step;
+            cy += eff_step;
             row += 1;
         }
         if let Some(path) = pb.finish() {
@@ -1209,39 +1255,53 @@ fn draw_hatch_primitives(
     let mut has_segments = false;
 
     if matches!(hatch, HatchPattern::Slash | HatchPattern::Cross) {
+        let diag_span = w + 2.0 * h;
+        let eff_step = step.max(diag_span / MAX_HATCH_LINES as f64);
         let mut d = -h;
-        while d <= w + h {
+        let mut count = 0usize;
+        while d <= w + h && count < MAX_HATCH_LINES {
             pb.move_to((x0 + d) as f32, y1 as f32);
             pb.line_to((x0 + d + h) as f32, y0 as f32);
             has_segments = true;
-            d += step;
+            d += eff_step;
+            count += 1;
         }
     }
     if matches!(hatch, HatchPattern::BackSlash | HatchPattern::Cross) {
+        let diag_span = w + 2.0 * h;
+        let eff_step = step.max(diag_span / MAX_HATCH_LINES as f64);
         let mut d = -h;
-        while d <= w + h {
+        let mut count = 0usize;
+        while d <= w + h && count < MAX_HATCH_LINES {
             pb.move_to((x0 + d) as f32, y0 as f32);
             pb.line_to((x0 + d + h) as f32, y1 as f32);
             has_segments = true;
-            d += step;
+            d += eff_step;
+            count += 1;
         }
     }
     if matches!(hatch, HatchPattern::Horizontal | HatchPattern::Plus) {
-        let mut y = y0 + 0.5 * step;
-        while y < y1 {
+        let eff_step = step.max(h / MAX_HATCH_LINES as f64);
+        let mut y = y0 + 0.5 * eff_step;
+        let mut count = 0usize;
+        while y < y1 && count < MAX_HATCH_LINES {
             pb.move_to(x0 as f32, y as f32);
             pb.line_to(x1 as f32, y as f32);
             has_segments = true;
-            y += step;
+            y += eff_step;
+            count += 1;
         }
     }
     if matches!(hatch, HatchPattern::Vertical | HatchPattern::Plus) {
-        let mut x = x0 + 0.5 * step;
-        while x < x1 {
+        let eff_step = step.max(w / MAX_HATCH_LINES as f64);
+        let mut x = x0 + 0.5 * eff_step;
+        let mut count = 0usize;
+        while x < x1 && count < MAX_HATCH_LINES {
             pb.move_to(x as f32, y0 as f32);
             pb.line_to(x as f32, y1 as f32);
             has_segments = true;
-            x += step;
+            x += eff_step;
+            count += 1;
         }
     }
 
@@ -1258,14 +1318,18 @@ fn draw_hatch_primitives(
 fn draw_hatch_in_rect(
     surface: &mut Surface<'_>,
     rect: Rect,
+    clip_bounds: Rect,
     hatch: HatchPattern,
     color: Color,
 ) -> Result<(), PdfError> {
     if hatch.is_none() || color.a <= 0.0 || rect.width <= 0.0 || rect.height <= 0.0 {
         return Ok(());
     }
-    with_rect_clip(surface, rect, |surface| {
-        draw_hatch_primitives(surface, rect, hatch, color);
+    let Some(clamped) = intersect_rect(rect, clip_bounds) else {
+        return Ok(());
+    };
+    with_rect_clip(surface, clamped, |surface| {
+        draw_hatch_primitives(surface, clamped, None, hatch, color);
         Ok(())
     })
 }
@@ -1274,6 +1338,7 @@ fn draw_hatch_in_path(
     surface: &mut Surface<'_>,
     path: Option<&Path>,
     bounds: Rect,
+    clip_bounds: Rect,
     hatch: HatchPattern,
     color: Color,
 ) -> Result<(), PdfError> {
@@ -1285,8 +1350,11 @@ fn draw_hatch_in_path(
     {
         return Ok(());
     }
+    let Some(clamped) = intersect_rect(bounds, clip_bounds) else {
+        return Ok(());
+    };
     with_path_clip(surface, path, |surface| {
-        draw_hatch_primitives(surface, bounds, hatch, color);
+        draw_hatch_primitives(surface, clamped, None, hatch, color);
         Ok(())
     })
 }
@@ -2948,6 +3016,7 @@ fn render_patches_2d(
                         draw_hatch_in_rect(
                             surface,
                             rect,
+                            pb,
                             eff_hatch,
                             hatch_stroke_color(*edgecolor, *alpha, theme),
                         )?;
@@ -2982,6 +3051,7 @@ fn render_patches_2d(
                         draw_hatch_in_rect(
                             surface,
                             rect,
+                            pb,
                             eff_hatch,
                             hatch_stroke_color(*edgecolor, *alpha, theme),
                         )?;
@@ -3022,6 +3092,7 @@ fn render_patches_2d(
                         draw_hatch_in_rect(
                             surface,
                             rect,
+                            pb,
                             eff_hatch,
                             hatch_stroke_color(*edgecolor, *alpha, theme),
                         )?;
@@ -3069,6 +3140,7 @@ fn render_patches_2d(
                             surface,
                             ell_path.as_ref(),
                             bounds,
+                            pb,
                             eff_hatch,
                             hatch_stroke_color(*edgecolor, *alpha, theme),
                         )?;
@@ -3106,6 +3178,7 @@ fn render_patches_2d(
                         surface,
                         poly_path.as_ref(),
                         bounds,
+                        pb,
                         eff_hatch,
                         hatch_stroke_color(*edgecolor, *alpha, theme),
                     )?;
@@ -3390,7 +3463,7 @@ fn render_series_2d(
                 let bar_rect = Rect::new(rx, ry, rw, rh);
                 fill_stroke_rect(surface, bar_rect, Some(fill), None);
                 if !eff_hatch.is_none() {
-                    draw_hatch_in_rect(surface, bar_rect, eff_hatch, hcol)?;
+                    draw_hatch_in_rect(surface, bar_rect, mapper.plot_box, eff_hatch, hcol)?;
                 }
                 if stroke.is_some() {
                     fill_stroke_rect(surface, bar_rect, None, stroke);
@@ -3441,7 +3514,7 @@ fn render_series_2d(
                 let bin_rect = Rect::new(rx, ry, rw, rh);
                 fill_stroke_rect(surface, bin_rect, Some(fill), None);
                 if !eff_hatch.is_none() {
-                    draw_hatch_in_rect(surface, bin_rect, eff_hatch, hcol)?;
+                    draw_hatch_in_rect(surface, bin_rect, mapper.plot_box, eff_hatch, hcol)?;
                 }
                 if stroke.is_some() {
                     fill_stroke_rect(surface, bin_rect, None, stroke);
@@ -3541,7 +3614,7 @@ fn render_series_2d(
                     let box_rect = Rect::new(rx, ry, rw, rh);
                     fill_stroke_rect(surface, box_rect, Some(fill), None);
                     if !eff_hatch.is_none() {
-                        draw_hatch_in_rect(surface, box_rect, eff_hatch, hcol)?;
+                        draw_hatch_in_rect(surface, box_rect, mapper.plot_box, eff_hatch, hcol)?;
                     }
                     fill_stroke_rect(surface, box_rect, None, Some((edge, lw)));
                 }
@@ -3719,7 +3792,14 @@ fn render_series_2d(
                         && let Some(bounds) = polygon_bounds(&poly)
                     {
                         let poly_path = build_polygon_path(&poly);
-                        draw_hatch_in_path(surface, poly_path.as_ref(), bounds, eff_hatch, hcol)?;
+                        draw_hatch_in_path(
+                            surface,
+                            poly_path.as_ref(),
+                            bounds,
+                            mapper.plot_box,
+                            eff_hatch,
+                            hcol,
+                        )?;
                     }
                     if stroke.is_some() {
                         fill_stroke_polygon(surface, &poly, None, stroke);
@@ -11313,6 +11393,7 @@ fn render_legend_swatch_pdf(
             {
                 let _ = draw_hatch_in_rect(
                     surface,
+                    sr,
                     sr,
                     h,
                     hatch_stroke_color(Some(edge_col), col.a, theme),

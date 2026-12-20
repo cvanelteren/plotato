@@ -3126,4 +3126,42 @@ mod tests {
             "pathological 45pt tickwidth must be clamped so ticks never form giant black bars"
         );
     }
+
+    #[test]
+    fn svg_multiline_text_emits_stacked_tspans_and_preserves_single_line() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], None)
+            .unwrap();
+        let ax = fig.axes_mut(0).unwrap();
+        ax.set_title("Single Line Title");
+        ax.add_annotation(plotato_core::AnnotationSpec {
+            text: "Line 1\nLine 2 & <3>".to_string(),
+            x: 0.5,
+            y: 0.5,
+            color: Some(Color::BLACK),
+            font_size: Some(10.0),
+            align: TextAlign::Center,
+            in_axes_fraction: true,
+            rotation_deg: 0.0,
+            border_color: None,
+            border_width: 0.0,
+            bbox_facecolor: None,
+            bbox_edgecolor: None,
+            bbox_pad: 0.0,
+        });
+
+        let svg = render_svg(&fig).expect("multiline SVG should render");
+        assert_valid_svg_xml(&svg);
+        // Single-line title must remain plain text without <tspan>
+        assert!(svg.contains(">Single Line Title</text>"));
+        // Multi-line annotation must emit stacked <tspan x="..." dy="..."> lines
+        assert!(
+            svg.contains("dy=\"-0.60em\">Line 1</tspan><tspan x=\""),
+            "expected centered first tspan line in SVG"
+        );
+        assert!(
+            svg.contains("dy=\"1.2em\">Line 2 &amp; &lt;3&gt;</tspan></text>"),
+            "expected stacked second tspan line with dy=1.2em in SVG"
+        );
+    }
 }

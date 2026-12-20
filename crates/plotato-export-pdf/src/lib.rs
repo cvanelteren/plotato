@@ -2804,4 +2804,96 @@ mod tests {
         let pdf = render_pdf(&fig).expect("visual parity 5-fix PDF should render");
         assert_valid_pdf(&pdf);
     }
+
+    #[test]
+    fn pdf_zoomed_huge_hatched_patch_is_clamped_and_fast() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.add_line(0, vec![0.0, 10.0], vec![0.0, 10.0], None)
+            .unwrap();
+        let ax = fig.axes_mut(0).unwrap();
+        ax.set_xlim(0.0, 10.0).set_ylim(0.0, 10.0);
+        // Huge zoomed patches spanning 2e7 in data coords while zoomed into [0, 10]
+        ax.add_patch(plotato_core::PatchSpec::Rect {
+            x: -1.0e7,
+            y: -1.0e7,
+            width: 2.0e7,
+            height: 2.0e7,
+            facecolor: Color::from_hex("#DBEAFE").unwrap(),
+            edgecolor: Some(Color::from_hex("#1D4ED8").unwrap()),
+            edgewidth: 0.8,
+            alpha: 0.6,
+            hatch: HatchPattern::Slash,
+        });
+        ax.add_patch(plotato_core::PatchSpec::Rect {
+            x: -5.0e6,
+            y: -5.0e6,
+            width: 1.0e7,
+            height: 1.0e7,
+            facecolor: Color::from_hex("#DCFCE7").unwrap(),
+            edgecolor: Some(Color::from_hex("#15803D").unwrap()),
+            edgewidth: 0.8,
+            alpha: 0.5,
+            hatch: HatchPattern::Dots,
+        });
+        ax.add_patch(plotato_core::PatchSpec::Polygon {
+            points: vec![
+                [-1.0e7, -1.0e7],
+                [1.0e7, -1.0e7],
+                [1.0e7, 1.0e7],
+                [-1.0e7, 1.0e7],
+            ],
+            facecolor: Color::from_hex("#FEF3C7").unwrap(),
+            edgecolor: Some(Color::from_hex("#B45309").unwrap()),
+            edgewidth: 0.8,
+            alpha: 0.4,
+            hatch: HatchPattern::Cross,
+        });
+
+        let t0 = std::time::Instant::now();
+        let pdf = render_pdf(&fig).expect("zoomed huge hatched patch PDF should render");
+        let elapsed = t0.elapsed();
+        assert_valid_pdf(&pdf);
+        assert!(
+            elapsed.as_secs_f64() < 5.0,
+            "zoomed huge hatched patch took too long: {elapsed:?}"
+        );
+        assert!(
+            pdf.len() < 500_000,
+            "zoomed huge hatched patch PDF unexpectedly bloated: {} bytes",
+            pdf.len()
+        );
+    }
+
+    #[test]
+    fn pdf_rotated_annotation_matches_svg_and_wgpu_orientation() {
+        let tf = font::annotation_rotation_transform(30.0, 120.0, 80.0)
+            .expect("30 deg rotation should produce transform");
+        let expected = krilla::geom::Transform::from_rotate_at(30.0, 120.0, 80.0);
+        assert_eq!(tf, expected);
+        // Verify it is NOT the negated (-30 deg) rotation transform
+        let negated = krilla::geom::Transform::from_rotate_at(-30.0, 120.0, 80.0);
+        assert_ne!(tf, negated);
+
+        // Also verify end-to-end PDF generation with a rotated annotation renders cleanly
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], None)
+            .unwrap();
+        fig.axes_mut(0).unwrap().add_annotation(AnnotationSpec {
+            text: "Rotated 30".to_string(),
+            x: 0.5,
+            y: 0.5,
+            color: Some(Color::BLACK),
+            font_size: Some(10.0),
+            align: TextAlign::Center,
+            in_axes_fraction: true,
+            rotation_deg: 30.0,
+            border_color: None,
+            border_width: 0.0,
+            bbox_facecolor: None,
+            bbox_edgecolor: None,
+            bbox_pad: 0.0,
+        });
+        let pdf = render_pdf(&fig).expect("rotated annotation PDF should render");
+        assert_valid_pdf(&pdf);
+    }
 }

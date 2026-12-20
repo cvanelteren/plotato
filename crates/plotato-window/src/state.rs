@@ -257,7 +257,7 @@ impl ViewerState {
                 let dy = pb.center_y() - y_pt;
                 let radius = (0.5 * pb.width.min(pb.height) * 0.80).max(1.0);
                 let r_frac = (dx.hypot(dy) / radius).clamp(0.0, 2.0);
-                let (r_min, r_max) = al.y_bounds;
+                let (r_min, r_max) = ax.config.ylim.unwrap_or(al.y_bounds);
                 let r = r_min + r_frac * (r_max - r_min);
                 let theta0_rad = ax.config.polar.theta0_deg.to_radians();
                 let theta_dir = if ax.config.polar.theta_dir < 0.0 {
@@ -290,8 +290,10 @@ impl ViewerState {
                     if ax.config.invert_y {
                         ty = 1.0 - ty;
                     }
-                    let mx = al.x_bounds.0 + tx * (al.x_bounds.1 - al.x_bounds.0);
-                    let my = al.y_bounds.0 + ty * (al.y_bounds.1 - al.y_bounds.0);
+                    let x_bounds = ax.config.xlim.unwrap_or(al.x_bounds);
+                    let y_bounds = ax.config.ylim.unwrap_or(al.y_bounds);
+                    let mx = x_bounds.0 + tx * (x_bounds.1 - x_bounds.0);
+                    let my = y_bounds.0 + ty * (y_bounds.1 - y_bounds.0);
                     let proj_name = projection.canonical_name();
                     if let Some((lon, lat)) = inverse_project_geo(
                         mx,
@@ -417,7 +419,7 @@ impl ViewerState {
         let Some(axes_id) = self.hit_test_axes(x_pt, y_pt) else {
             return false;
         };
-        let Some((pb, x_bounds, y_bounds)) = self
+        let Some((pb, fallback_x, fallback_y)) = self
             .layout
             .axes
             .iter()
@@ -441,6 +443,8 @@ impl ViewerState {
                     if pb.width <= 0.0 || pb.height <= 0.0 {
                         return false;
                     }
+                    let x_bounds = ax.config.xlim.unwrap_or(fallback_x);
+                    let y_bounds = ax.config.ylim.unwrap_or(fallback_y);
                     let mut tx = ((x_pt - pb.x) / pb.width).clamp(0.0, 1.0);
                     let mut ty = (1.0 - (y_pt - pb.y) / pb.height).clamp(0.0, 1.0);
                     if ax.config.invert_x {
@@ -461,6 +465,7 @@ impl ViewerState {
                     }
                 }
                 AxesProjection::Polar => {
+                    let y_bounds = ax.config.ylim.unwrap_or(fallback_y);
                     let r_max = (y_bounds.1 * factor).clamp(1e-6, 1e12);
                     ax.config.ylim = Some((y_bounds.0.min(0.0), r_max));
                     true
@@ -489,7 +494,7 @@ impl ViewerState {
         let Some(axes_id) = self.hit_test_axes(start_x_pt, start_y_pt) else {
             return false;
         };
-        let Some((pb, x_bounds, y_bounds)) = self
+        let Some((pb, fallback_x, fallback_y)) = self
             .layout
             .axes
             .iter()
@@ -520,6 +525,8 @@ impl ViewerState {
                     if pb.width <= 0.0 || pb.height <= 0.0 {
                         return false;
                     }
+                    let x_bounds = ax.config.xlim.unwrap_or(fallback_x);
+                    let y_bounds = ax.config.ylim.unwrap_or(fallback_y);
                     let mut dtx = -dx_pt / pb.width;
                     let mut dty = dy_pt / pb.height;
                     if ax.config.invert_x {
@@ -711,8 +718,10 @@ fn canvas_to_data_2d(al: &AxesLayout, ax: &AxesSpec, x_pt: f64, y_pt: f64) -> Op
     if ax.config.invert_y {
         ty = 1.0 - ty;
     }
-    let x = unnormalize_scaled(tx, al.x_bounds.0, al.x_bounds.1, &ax.config.xscale)?;
-    let y = unnormalize_scaled(ty, al.y_bounds.0, al.y_bounds.1, &ax.config.yscale)?;
+    let x_bounds = ax.config.xlim.unwrap_or(al.x_bounds);
+    let y_bounds = ax.config.ylim.unwrap_or(al.y_bounds);
+    let x = unnormalize_scaled(tx, x_bounds.0, x_bounds.1, &ax.config.xscale)?;
+    let y = unnormalize_scaled(ty, y_bounds.0, y_bounds.1, &ax.config.yscale)?;
     Some((x, y))
 }
 

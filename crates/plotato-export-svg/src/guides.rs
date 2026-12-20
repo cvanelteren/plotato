@@ -2,7 +2,7 @@ use crate::SvgError;
 use crate::hatch::HatchRegistry;
 use crate::markers::push_marker;
 use crate::util::{
-    push_dash_attr, push_opacity_attr, push_positioned_text, push_text, write_escaped_xml,
+    push_dash_attr, push_opacity_attr, push_positioned_text, push_text, write_svg_text_body,
 };
 use plotato_core::{ColorNorm, ColorbarExtend, FigureSpec, LegendEntry, LegendSwatchKind, Side};
 use plotato_layout::{ColorbarLayout, LegendLayout, PositionedText, Rect};
@@ -1093,7 +1093,7 @@ pub fn render_legend(
         push_opacity_attr(out, "fill-opacity", theme.label_color.a);
         out.push_str(" text-anchor=\"start\" dominant-baseline=\"central\">");
         let formatted_label = format_mathtext(&item.entry.label);
-        write_escaped_xml(out, &formatted_label);
+        write_svg_text_body(out, &formatted_label, item.label_x);
         out.push_str("</text>\n");
     }
 }
