@@ -25,12 +25,15 @@ use thiserror::Error;
 
 pub use plotato_core::{
     AbcConfig, AbcLocation, AnnotationSpec, AxesConfig, AxesProjection, AxesSpec, BackendKind,
-    BoxGroupData, Camera3D, CelestialFrame, ColorNorm, ColorbarExtend, ColorbarInset,
+    BoxGroupData, Camera3D, CardSpec, CelestialFrame, ColorNorm, ColorbarExtend, ColorbarInset,
     ColorbarInsetLoc, CoreError, FigureSpec, FormatterSpec, GeoProjection, GridCell, GridSpec,
     GuideSpec, GuideTarget, InsetSpec, Interpolation, LegendEntry, LegendLocation,
     LegendSwatchKind, LocatorSpec, PanelSpec, PatchSpec, PolarConfig, RenderBackend, RenderOptions,
-    RenderOutput, ScaleKind, SecondaryAxisSpec, SeriesSpec, ShareMode, Side, StepMode,
-    ThemeOverride, ViolinGroupData, WcsSpec,
+    RenderOutput, SQRT3_OVER_2, ScaleKind, SecondaryAxisSpec, SeriesSpec, ShareMode, Side,
+    StepMode, TernaryConfig, ThemeOverride, ViolinGroupData, WcsSpec, add_curved_arrow,
+    add_rounded_rect, apply_card, apply_ternary_frame, barycentric_to_cartesian,
+    barycentric_to_cartesian_slice, cartesian_to_barycentric, cartesian_to_barycentric_slice,
+    is_dark_theme, rounded_rect_points,
 };
 pub use plotato_export_pdf::{PdfBackend, PdfError};
 pub use plotato_export_svg::{SvgBackend, SvgError};
@@ -485,6 +488,105 @@ impl<'a> AxesHandle<'a> {
             .add_colorbar(GuideTarget::Axes(id), side, cmap, vmin, vmax, label);
         self
     }
+
+    /// Configure this subplot as a native ternary simplex diagram using `cfg`.
+    pub fn ternary(&mut self, cfg: TernaryConfig) -> &mut Self {
+        let dark = is_dark_theme(&self.spec.effective_theme());
+        apply_ternary_frame(self.spec_mut(), &cfg, dark);
+        self
+    }
+
+    /// Project barycentric `(t, l, r)` samples onto the equilateral simplex and plot as scatter points.
+    pub fn ternary_scatter(
+        &mut self,
+        t: impl AsRef<[f64]>,
+        l: impl AsRef<[f64]>,
+        r: impl AsRef<[f64]>,
+    ) -> &mut Self {
+        let (x, y) = barycentric_to_cartesian_slice(t.as_ref(), l.as_ref(), r.as_ref(), None);
+        self.scatter(&x, &y, None)
+    }
+
+    /// Project barycentric `(t, l, r)` coordinates onto the equilateral simplex and plot as a line.
+    pub fn ternary_plot(
+        &mut self,
+        t: impl AsRef<[f64]>,
+        l: impl AsRef<[f64]>,
+        r: impl AsRef<[f64]>,
+    ) -> &mut Self {
+        let (x, y) = barycentric_to_cartesian_slice(t.as_ref(), l.as_ref(), r.as_ref(), None);
+        self.plot(&x, &y, None)
+    }
+
+    /// Draw a structured rounded callout card with `title` and `body` at `(x, y, w, h)`.
+    pub fn card(
+        &mut self,
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+        title: impl Into<String>,
+        body: impl Into<String>,
+    ) -> &mut Self {
+        let mut spec = CardSpec::new(x, y, w, h);
+        let t = title.into();
+        let b = body.into();
+        if !t.is_empty() {
+            spec.title = Some(t);
+        }
+        if !b.is_empty() {
+            spec.body = Some(b);
+        }
+        self.card_spec(spec)
+    }
+
+    /// Draw a fully customized [`CardSpec`] callout card natively on this subplot.
+    pub fn card_spec(&mut self, card: CardSpec) -> &mut Self {
+        let dark = is_dark_theme(&self.spec.effective_theme());
+        apply_card(self.spec_mut(), &card, dark);
+        self
+    }
+
+    /// Draw a rounded rectangle polygon patch using the next color in the active cycle.
+    pub fn rounded_rect(&mut self, x: f64, y: f64, w: f64, h: f64, radius: f64) -> &mut Self {
+        let theme = self.spec.effective_theme();
+        let ax = self.spec_mut();
+        let fc = ax.next_cycle_color(&theme);
+        add_rounded_rect(
+            ax,
+            x,
+            y,
+            w,
+            h,
+            radius,
+            fc,
+            Some(theme.patch_edgecolor),
+            theme.patch_linewidth,
+            0.9,
+            12,
+        );
+        self
+    }
+
+    /// Draw a quadratic-Bezier curved arrow from `start` to `end` with curvature `rad`.
+    pub fn curved_arrow(&mut self, start: (f64, f64), end: (f64, f64), rad: f64) -> &mut Self {
+        let theme = self.spec.effective_theme();
+        let ax = self.spec_mut();
+        let color = ax.next_cycle_color(&theme);
+        add_curved_arrow(
+            ax,
+            start,
+            end,
+            rad,
+            color,
+            theme.line_width,
+            0.0,
+            0.0,
+            0.95,
+            24,
+        );
+        self
+    }
 }
 
 #[cfg(test)]
@@ -653,5 +755,68 @@ mod tests {
         let json = fig.to_json().expect("to_json");
         let restored = Figure::from_json(&json).expect("from_json");
         assert_eq!(fig, restored);
+    }
+
+    #[test]
+    fn ternary_and_card_export_across_all_backends() {
+        let mut fig = subplots(1, 2);
+        fig.size_in(9.0, 4.2);
+
+        fig.axes(0)
+            .ternary(TernaryConfig {
+                scale: 100.0,
+                nticks: 5,
+                tlabel: Some("Clay (%)".to_string()),
+                llabel: Some("Silt (%)".to_string()),
+                rlabel: Some("Sand (%)".to_string()),
+                ..TernaryConfig::default()
+            })
+            .ternary_scatter(
+                &[70.0, 35.0, 20.0, 45.0],
+                &[20.0, 45.0, 60.0, 25.0],
+                &[10.0, 20.0, 20.0, 30.0],
+            )
+            .ternary_plot(
+                &[80.0, 20.0, 20.0, 80.0],
+                &[10.0, 70.0, 10.0, 10.0],
+                &[10.0, 10.0, 70.0, 10.0],
+            )
+            .title("Soil Simplex");
+
+        let mut custom_card = CardSpec::new(0.45, 0.55, 0.48, 0.36);
+        custom_card.title = Some("Telemetry".to_string());
+        custom_card.subtitle = Some("Batch #12".to_string());
+        custom_card.body = Some("All five native renderers draw identical cards.".to_string());
+        custom_card.footer = Some("p < 0.001".to_string());
+        custom_card.accent = Some(Color::from_srgb_u8(0x2b, 0x5b, 0x84));
+
+        fig.axes(1)
+            .xlim(0.0, 1.0)
+            .ylim(0.0, 1.0)
+            .rounded_rect(0.06, 0.12, 0.28, 0.22, 0.04)
+            .curved_arrow((0.34, 0.25), (0.45, 0.65), 0.2)
+            .card(0.06, 0.52, 0.32, 0.32, "Summary", "Simple card callout")
+            .card_spec(custom_card)
+            .title("Cards & Geometry");
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.contains("<svg"));
+        assert!(svg.contains("Clay (%)"));
+        assert!(svg.contains("Silt (%)"));
+        assert!(svg.contains("Sand (%)"));
+        assert!(svg.contains("Telemetry"));
+        assert!(svg.contains("Summary"));
+
+        let pdf = fig.to_pdf().expect("to_pdf");
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        let typst = fig.to_typst().expect("to_typst");
+        assert!(typst.contains("#set page("));
+        assert!(typst.contains("Telemetry"));
+        assert!(typst.contains("Clay (%)"));
+
+        let html = fig.to_html().expect("to_html");
+        assert!(html.starts_with("<!doctype html>"));
+        assert!(html.contains("Telemetry"));
     }
 }

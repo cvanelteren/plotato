@@ -77,6 +77,34 @@
         { "name": "density", "type": "opt_f64", "default": 1.2, "doc": "Arrow seeding density." },
         { "name": "color", "type": "opt_str", "default": null, "doc": "Arrow color." }
       ]
+    },
+    {
+      "name": "ternary_scatter",
+      "julia_name": "ternary_scatter!",
+      "c_name": "plotato_axes_ternary_scatter",
+      "doc": "Project barycentric (t, l, r) points onto an equilateral ternary simplex and plot as scatter markers.",
+      "params": [
+        { "name": "t", "type": "f64_slice", "doc": "Top barycentric component." },
+        { "name": "l", "type": "f64_slice", "doc": "Bottom-left barycentric component." },
+        { "name": "r", "type": "f64_slice", "doc": "Bottom-right barycentric component." },
+        { "name": "color", "type": "opt_str", "default": null, "doc": "Marker color string." },
+        { "name": "size", "type": "opt_f64", "default": null, "doc": "Marker area in pt^2." }
+      ]
+    },
+    {
+      "name": "card",
+      "julia_name": "card!",
+      "c_name": "plotato_axes_card",
+      "doc": "Draw a rounded callout card with optional shadow, accent bar, title, and wrapped body.",
+      "params": [
+        { "name": "x", "type": "f64", "doc": "Bottom-left x coordinate." },
+        { "name": "y", "type": "f64", "doc": "Bottom-left y coordinate." },
+        { "name": "width", "type": "f64", "doc": "Card width in data units." },
+        { "name": "height", "type": "f64", "doc": "Card height in data units." },
+        { "name": "title", "type": "opt_str", "default": null, "doc": "Optional card heading." },
+        { "name": "body", "type": "opt_str", "default": null, "doc": "Optional wrapped card body." },
+        { "name": "accent", "type": "opt_str", "default": null, "doc": "Optional accent pill color." }
+      ]
     }
   ]
 }

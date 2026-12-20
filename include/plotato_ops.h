@@ -87,6 +87,33 @@ int32_t plotato_axes_curved_quiver(
     const char *color
 );
 
+/** Project barycentric (t, l, r) points onto an equilateral ternary simplex and plot as scatter markers. */
+int32_t plotato_axes_ternary_scatter(
+    PlotatoFigure *fig,
+    uint32_t axes_idx,
+    const double *t,
+    size_t t_len,
+    const double *l,
+    size_t l_len,
+    const double *r,
+    size_t r_len,
+    const char *color,
+    double size
+);
+
+/** Draw a rounded callout card with optional shadow, accent bar, title, and wrapped body. */
+int32_t plotato_axes_card(
+    PlotatoFigure *fig,
+    uint32_t axes_idx,
+    double x,
+    double y,
+    double width,
+    double height,
+    const char *title,
+    const char *body,
+    const char *accent
+);
+
 #ifdef __cplusplus
 }
 #endif

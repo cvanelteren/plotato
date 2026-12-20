@@ -23,3 +23,23 @@ using Plotato
 
     free!(fig)
 end
+
+@testset "Plotato.jl ternary and card" begin
+    fig, axs = subplots(1, 2; figsize=(8.0, 4.0), dpi=150.0)
+    ternary!(axs[1]; scale=100.0, nticks=5, tlabel="Clay (%)", llabel="Silt (%)", rlabel="Sand (%)")
+    ternary_scatter!(axs[1], [70.0, 35.0, 20.0], [20.0, 45.0, 60.0], [10.0, 20.0, 20.0]; color="#e8a355", size=28.0)
+
+    card!(axs[2], 0.1, 0.2, 0.8, 0.5; title="Julia Card", body="Native rounded callout via C99 FFI.", accent="#2b5b84")
+
+    svg = to_svg(fig)
+    @test occursin("Clay (%)", svg)
+    @test occursin("Silt (%)", svg)
+    @test occursin("Sand (%)", svg)
+    @test occursin("Julia Card", svg)
+
+    pdf = to_pdf(fig)
+    @test length(pdf) > 500
+    @test String(pdf[1:4]) == "%PDF"
+
+    free!(fig)
+end

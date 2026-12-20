@@ -13,6 +13,11 @@ from typing import Any
 
 import numpy as np
 
+try:
+    from . import _plotato as _native
+except Exception:  # pragma: no cover - fallback when native extension is unavailable
+    _native = None
+
 SQRT3_OVER_2: float = math.sqrt(3.0) / 2.0
 
 
@@ -44,6 +49,24 @@ def barycentric_to_cartesian(
     ra = np.asarray(r, dtype=np.float64)
     ta, la, ra = np.broadcast_arrays(ta, la, ra)
 
+    native_fn = getattr(_native, "barycentric_to_cartesian", None)
+    if native_fn is not None and ta.ndim <= 1:
+        if ta.ndim == 0:
+            rx, ry = native_fn(
+                float(ta),
+                float(la),
+                float(ra),
+                float(scale) if scale is not None else None,
+            )
+            return np.asarray(rx, dtype=np.float64), np.asarray(ry, dtype=np.float64)
+        rx, ry = native_fn(
+            np.ascontiguousarray(ta),
+            np.ascontiguousarray(la),
+            np.ascontiguousarray(ra),
+            float(scale) if scale is not None else None,
+        )
+        return np.asarray(rx, dtype=np.float64), np.asarray(ry, dtype=np.float64)
+
     total = ta + la + ra
     if scale is not None and scale > 0.0:
         # Normalize per-point if sums differ substantially from scale; otherwise divide by scale
@@ -70,6 +93,26 @@ def cartesian_to_barycentric(
     xa = np.asarray(x, dtype=np.float64)
     ya = np.asarray(y, dtype=np.float64)
     xa, ya = np.broadcast_arrays(xa, ya)
+
+    native_fn = getattr(_native, "cartesian_to_barycentric", None)
+    if native_fn is not None and xa.ndim <= 1:
+        if xa.ndim == 0:
+            rt, rl, rr = native_fn(float(xa), float(ya), float(scale))
+            return (
+                np.asarray(rt, dtype=np.float64),
+                np.asarray(rl, dtype=np.float64),
+                np.asarray(rr, dtype=np.float64),
+            )
+        rt, rl, rr = native_fn(
+            np.ascontiguousarray(xa),
+            np.ascontiguousarray(ya),
+            float(scale),
+        )
+        return (
+            np.asarray(rt, dtype=np.float64),
+            np.asarray(rl, dtype=np.float64),
+            np.asarray(rr, dtype=np.float64),
+        )
 
     t = ya / SQRT3_OVER_2
     r = xa - 0.5 * t
@@ -132,6 +175,26 @@ def init_ternary_axes(
         "rlabel": rlabel,
     }
 
+    # Prefer the native Rust core ternary frame builder when available
+    native_set_ternary = getattr(ax._handle, "set_axes_projection_ternary", None)
+    if native_set_ternary is not None:
+        native_set_ternary(
+            ax._id,
+            scale=float(scale),
+            nticks=int(max(2, nticks)),
+            grid=bool(grid),
+            show_ticks=bool(show_ticks),
+            gridcolor=str(gridcolor) if gridcolor is not None else None,
+            gridalpha=float(gridalpha),
+            edgecolor=str(edgecolor) if edgecolor is not None else None,
+            tlabel=str(tlabel) if tlabel is not None else None,
+            llabel=str(llabel) if llabel is not None else None,
+            rlabel=str(rlabel) if rlabel is not None else None,
+            facecolor=str(facecolor) if facecolor is not None else None,
+        )
+        return ax
+
+    # Fallback for older compiled wheels lacking set_axes_projection_ternary
     # Hide standard rectangular box spines and Cartesian ticks
     ax._handle.format_axes(
         ax._id,
