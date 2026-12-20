@@ -26,6 +26,11 @@ from .data import (
 )
 from .rc import rc
 
+try:
+    from . import _plotato as _native
+except Exception:  # pragma: no cover - fallback when native extension is unavailable
+    _native = None
+
 _GEO_PROJECTION_ALIASES: dict[str, str] = {
     "pcarree": "platecarree",
     "cyl": "platecarree",
@@ -6325,10 +6330,20 @@ def _squarify(
     h: float,
 ) -> list[tuple[int, float, float, float, float]]:
     """Bruls-Huizing-van Wijk squarified treemap layout minimizing tile aspect ratios."""
-    from .plot_types import _worst_aspect_ratio
-
     if not items or w <= 0.0 or h <= 0.0:
         return []
+
+    native_fn = getattr(_native, "squarify_treemap", None)
+    if native_fn is not None:
+        raw_vals = np.ascontiguousarray([float(v) for _, v in items], dtype=np.float64)
+        native_rects = native_fn(raw_vals, float(x), float(y), float(w), float(h))
+        return [
+            (items[local_idx][0], rx, ry, rw, rh)
+            for local_idx, rx, ry, rw, rh in native_rects
+        ]
+
+    from .plot_types import _worst_aspect_ratio
+
     total = sum(v for _, v in items)
     if total <= 0.0:
         return []
@@ -7439,75 +7454,115 @@ def curved_quiver(
     traj_cvals: list[float] = []
     traj_lws: list[float] = []
 
-    for x0, y0 in seeds:
-        d0x, d0y, sp0 = _dir(float(x0), float(y0))
-        if sp0 <= 1e-12 * v_ref:
-            continue
-        target_len = (
-            float(scale) * cell_len * 0.9
-            if uniform_length
-            else float(scale) * cell_len * 1.15 * (sp0 / v_ref)
+    native_cq = getattr(_native, "compute_curved_quiver", None)
+    if native_cq is not None:
+        seeds_arg = (
+            np.ascontiguousarray(seeds, dtype=np.float64)
+            if start_points is not None
+            else None
         )
-        if target_len <= 1e-12:
-            continue
-
-        ds = target_len / rk_steps
-        pts: list[tuple[float, float]] = [(float(x0), float(y0))]
-        px, py = float(x0), float(y0)
-
-        for _ in range(rk_steps):
-            k1x, k1y, sp1 = _dir(px, py)
-            if sp1 <= 1e-12 * v_ref:
-                break
-            k2x, k2y, sp2 = _dir(px + 0.5 * ds * k1x, py + 0.5 * ds * k1y)
-            if sp2 <= 1e-12 * v_ref:
-                break
-            k3x, k3y, sp3 = _dir(px + 0.5 * ds * k2x, py + 0.5 * ds * k2y)
-            if sp3 <= 1e-12 * v_ref:
-                break
-            k4x, k4y, sp4 = _dir(px + ds * k3x, py + ds * k3y)
-            if sp4 <= 1e-12 * v_ref:
-                break
-
-            nx = px + (ds / 6.0) * (k1x + 2.0 * k2x + 2.0 * k3x + k4x)
-            ny = py + (ds / 6.0) * (k1y + 2.0 * k2y + 2.0 * k3y + k4y)
-            if nx < xmin or nx > xmax or ny < ymin or ny > ymax:
-                break
-            if math.hypot(nx - px, ny - py) <= 1e-15:
-                break
-            px, py = nx, ny
-            pts.append((px, py))
-
-        if len(pts) < 2:
-            continue
-        arr_pts = np.asarray(pts, dtype=np.float64)
-        trajectories.append(arr_pts)
-
-        tx_f, ty_f, sp_f = _dir(float(arr_pts[-1, 0]), float(arr_pts[-1, 1]))
-        if sp_f > 1e-12 * v_ref:
-            traj_tangents.append((tx_f, ty_f))
-        else:
-            dx_c = float(arr_pts[-1, 0] - arr_pts[-2, 0])
-            dy_c = float(arr_pts[-1, 1] - arr_pts[-2, 1])
-            seg_c = math.hypot(dx_c, dy_c)
-            traj_tangents.append(
-                (dx_c / seg_c, dy_c / seg_c) if seg_c > 1e-15 else (d0x, d0y)
+        res = native_cq(
+            np.ascontiguousarray(xg, dtype=np.float64),
+            np.ascontiguousarray(yg, dtype=np.float64),
+            np.ascontiguousarray(u_arr, dtype=np.float64),
+            np.ascontiguousarray(v_arr, dtype=np.float64),
+            density=float(density),
+            grains=(int(gx_n), int(gy_n)),
+            start_points=seeds_arg,
+            scale=float(scale),
+            uniform_length=bool(uniform_length),
+            n_steps=int(rk_steps),
+            integrator="rk4",
+            arrow_size=float(arrow_size),
+        )
+        for tx_arr, ty_arr, (ux, uy), sp0, _head in res["trajectories"]:
+            arr_pts = np.column_stack([tx_arr, ty_arr])
+            trajectories.append(arr_pts)
+            traj_tangents.append((float(ux), float(uy)))
+            x0_s, y0_s = float(arr_pts[0, 0]), float(arr_pts[0, 1])
+            if color_field is not None:
+                mid = arr_pts[len(arr_pts) // 2]
+                cv = _bilinear_sample(xg, yg, color_field, float(mid[0]), float(mid[1]))
+                if not np.isfinite(cv):
+                    cv = _bilinear_sample(xg, yg, color_field, x0_s, y0_s)
+                traj_cvals.append(cv if np.isfinite(cv) else float(sp0))
+            else:
+                traj_cvals.append(float(sp0))
+            if lw_field is not None:
+                lwv = _bilinear_sample(xg, yg, lw_field, x0_s, y0_s)
+                traj_lws.append(max(0.35, lwv) if np.isfinite(lwv) else 1.1)
+            else:
+                traj_lws.append(scalar_lw)
+    else:
+        for x0, y0 in seeds:
+            d0x, d0y, sp0 = _dir(float(x0), float(y0))
+            if sp0 <= 1e-12 * v_ref:
+                continue
+            target_len = (
+                float(scale) * cell_len * 0.9
+                if uniform_length
+                else float(scale) * cell_len * 1.15 * (sp0 / v_ref)
             )
+            if target_len <= 1e-12:
+                continue
 
-        if color_field is not None:
-            mid = arr_pts[len(arr_pts) // 2]
-            cv = _bilinear_sample(xg, yg, color_field, float(mid[0]), float(mid[1]))
-            if not np.isfinite(cv):
-                cv = _bilinear_sample(xg, yg, color_field, float(x0), float(y0))
-            traj_cvals.append(cv if np.isfinite(cv) else sp0)
-        else:
-            traj_cvals.append(sp0)
+            ds = target_len / rk_steps
+            pts: list[tuple[float, float]] = [(float(x0), float(y0))]
+            px, py = float(x0), float(y0)
 
-        if lw_field is not None:
-            lwv = _bilinear_sample(xg, yg, lw_field, float(x0), float(y0))
-            traj_lws.append(max(0.35, lwv) if np.isfinite(lwv) else 1.1)
-        else:
-            traj_lws.append(scalar_lw)
+            for _ in range(rk_steps):
+                k1x, k1y, sp1 = _dir(px, py)
+                if sp1 <= 1e-12 * v_ref:
+                    break
+                k2x, k2y, sp2 = _dir(px + 0.5 * ds * k1x, py + 0.5 * ds * k1y)
+                if sp2 <= 1e-12 * v_ref:
+                    break
+                k3x, k3y, sp3 = _dir(px + 0.5 * ds * k2x, py + 0.5 * ds * k2y)
+                if sp3 <= 1e-12 * v_ref:
+                    break
+                k4x, k4y, sp4 = _dir(px + ds * k3x, py + ds * k3y)
+                if sp4 <= 1e-12 * v_ref:
+                    break
+
+                nx = px + (ds / 6.0) * (k1x + 2.0 * k2x + 2.0 * k3x + k4x)
+                ny = py + (ds / 6.0) * (k1y + 2.0 * k2y + 2.0 * k3y + k4y)
+                if nx < xmin or nx > xmax or ny < ymin or ny > ymax:
+                    break
+                if math.hypot(nx - px, ny - py) <= 1e-15:
+                    break
+                px, py = nx, ny
+                pts.append((px, py))
+
+            if len(pts) < 2:
+                continue
+            arr_pts = np.asarray(pts, dtype=np.float64)
+            trajectories.append(arr_pts)
+
+            tx_f, ty_f, sp_f = _dir(float(arr_pts[-1, 0]), float(arr_pts[-1, 1]))
+            if sp_f > 1e-12 * v_ref:
+                traj_tangents.append((tx_f, ty_f))
+            else:
+                dx_c = float(arr_pts[-1, 0] - arr_pts[-2, 0])
+                dy_c = float(arr_pts[-1, 1] - arr_pts[-2, 1])
+                seg_c = math.hypot(dx_c, dy_c)
+                traj_tangents.append(
+                    (dx_c / seg_c, dy_c / seg_c) if seg_c > 1e-15 else (d0x, d0y)
+                )
+
+            if color_field is not None:
+                mid = arr_pts[len(arr_pts) // 2]
+                cv = _bilinear_sample(xg, yg, color_field, float(mid[0]), float(mid[1]))
+                if not np.isfinite(cv):
+                    cv = _bilinear_sample(xg, yg, color_field, float(x0), float(y0))
+                traj_cvals.append(cv if np.isfinite(cv) else sp0)
+            else:
+                traj_cvals.append(sp0)
+
+            if lw_field is not None:
+                lwv = _bilinear_sample(xg, yg, lw_field, float(x0), float(y0))
+                traj_lws.append(max(0.35, lwv) if np.isfinite(lwv) else 1.1)
+            else:
+                traj_lws.append(scalar_lw)
 
     if not trajectories:
         return ax
@@ -8172,41 +8227,9 @@ def sankey(
     node_val = {nd: max(in_sum[nd], out_sum[nd]) for nd in node_ids}
 
     eff_pad = float(pad) if pad is not None else float(node_pad)
-    tallest = max(
-        (sum(node_val[nd] for nd in grp) for grp in layer_groups), default=1.0
-    )
-    max_nodes = max((len(grp) for grp in layer_groups), default=1)
-    usable_h = max(0.15, (1.0 - 2.0 * float(margin)) - eff_pad * max(0, max_nodes - 1))
-    scale = usable_h / tallest if tallest > 0.0 else 1.0
-
-    n_layers = len(layer_groups)
     nw = float(node_width)
-    x_positions = (
-        np.linspace(float(margin), 1.0 - float(margin) - nw, n_layers)
-        if n_layers > 1
-        else np.array([0.5 - 0.5 * nw], dtype=np.float64)
-    )
-
-    node_patches: dict[Any, _SankeyNodePatch] = {}
-    for l_idx, grp in enumerate(layer_groups):
-        grp_h = [node_val[nd] * scale for nd in grp]
-        total_h = sum(grp_h) + eff_pad * max(0, len(grp) - 1)
-        if align == "top":
-            y_top = 1.0 - float(margin)
-        elif align == "bottom":
-            y_top = float(margin) + total_h
-        else:
-            y_top = 0.5 + 0.5 * total_h
-        x0 = float(x_positions[l_idx])
-        for nd, h in zip(grp, grp_h):
-            y0 = y_top - h
-            raw_fc = node_meta[nd]["color"] or eff_node_fc
-            try:
-                fc_nd = to_hex(raw_fc)
-            except Exception:
-                fc_nd = str(raw_fc)
-            node_patches[nd] = _SankeyNodePatch(x0, y0, nw, h, fc_nd)
-            y_top = y0 - eff_pad
+    curv = max(0.05, min(0.9, float(flow_curvature)))
+    n_layers = len(layer_groups)
 
     palette = _pick_colors(len(node_ids), colors=eff_cycle)
     node_palette = {nd: palette[i] for i, nd in enumerate(node_ids)}
@@ -8220,75 +8243,193 @@ def sankey(
                 grp_colors[g] = g_pal[g_idx % len(g_pal)]
                 g_idx += 1
 
-    out_cur = {nd: node_patches[nd].y + node_patches[nd].height for nd in node_ids}
-    in_cur = {nd: node_patches[nd].y + node_patches[nd].height for nd in node_ids}
-    t_arr = np.linspace(0.0, 1.0, int(smooth_steps))
-    curv = max(0.05, min(0.9, float(flow_curvature)))
-
+    node_patches: dict[Any, _SankeyNodePatch] = {}
     flow_patches: list[Any] = []
     label_proxies: dict[Any, _SankeyLabelProxy] = {}
 
-    for f_idx, fl in enumerate(norm_flows):
-        src, dst, val = fl["source"], fl["target"], fl["value"]
-        h = val * scale
-        sp = node_patches[src]
-        dp = node_patches[dst]
-        x_start = sp.x + nw
-        x_end = dp.x
-        y_s_top = out_cur[src]
-        y_s_bot = y_s_top - h
-        out_cur[src] = y_s_bot
-        y_d_top = in_cur[dst]
-        y_d_bot = y_d_top - h
-        in_cur[dst] = y_d_bot
-
-        cx = curv * (x_end - x_start)
-        xs = _cubic_bezier(x_start, x_start + cx, x_end - cx, x_end, t_arr)
-        y_top_c = _cubic_bezier(y_s_top, y_s_top, y_d_top, y_d_top, t_arr)
-        y_bot_c = _cubic_bezier(y_s_bot, y_s_bot, y_d_bot, y_d_bot, t_arr)
-        poly = np.vstack(
-            [np.column_stack([xs, y_top_c]), np.column_stack([xs[::-1], y_bot_c[::-1]])]
+    native_sankey = getattr(_native, "compute_sankey_layout", None)
+    if native_sankey is not None:
+        ordered_nodes = [nd for grp in layer_groups for nd in grp]
+        nd_to_key = {nd: str(i) for i, nd in enumerate(ordered_nodes)}
+        key_to_nd = {str(i): nd for i, nd in enumerate(ordered_nodes)}
+        native_res = native_sankey(
+            [nd_to_key[fl["source"]] for fl in norm_flows],
+            [nd_to_key[fl["target"]] for fl in norm_flows],
+            np.ascontiguousarray([fl["value"] for fl in norm_flows], dtype=np.float64),
+            node_width=nw,
+            node_pad=eff_pad,
+            margin=float(margin),
+            align=str(align),
+            flow_curvature=curv,
+            smooth_steps=int(smooth_steps),
+            explicit_nodes=[nd_to_key[nd] for nd in ordered_nodes],
+            explicit_layers={
+                nd_to_key[nd]: int(layer_rank[layer_map[nd]]) for nd in ordered_nodes
+            },
         )
-
-        fl_col = fl["color"] or (
-            grp_colors[fl["group"]]
-            if fl.get("group") in grp_colors
-            else node_palette[src]
-        )
-        fp = ax.add_polygon(
-            poly,
-            facecolor=fl_col,
-            edgecolor="none",
-            edgewidth=0.0,
-            alpha=eff_alpha,
-        )
-        flow_patches.append(fp)
-
-        if flow_labels:
-            if fl["label"] is not None:
-                fl_txt = str(fl["label"])
-            elif callable(value_format):
-                fl_txt = str(value_format(val))
-            else:
-                fmt_s = (
-                    flow_labels if isinstance(flow_labels, str) else str(value_format)
-                )
-                fl_txt = (
-                    fmt_s.format(val)
-                    if "{" in fmt_s
-                    else (fmt_s % val if "%" in fmt_s else format(val, fmt_s))
-                )
-            xm = 0.5 * (x_start + x_end)
-            ym = 0.25 * (y_s_top + y_s_bot + y_d_top + y_d_bot)
-            ax.text(
-                xm,
-                ym,
-                fl_txt,
-                fontsize=max(5.5, float(fontsize) * 0.85),
-                ha="center",
-                color="#1E2025",
+        scale = float(native_res["scale"])
+        for nkey, _nl, x0, y0, n_w, n_h, _nval in native_res["nodes"]:
+            nd = key_to_nd[nkey]
+            raw_fc = node_meta[nd]["color"] or eff_node_fc
+            try:
+                fc_nd = to_hex(raw_fc)
+            except Exception:
+                fc_nd = str(raw_fc)
+            node_patches[nd] = _SankeyNodePatch(
+                float(x0), float(y0), float(n_w), float(n_h), fc_nd
             )
-            label_proxies[(src, dst)] = _SankeyLabelProxy(xm, ym, fl_txt)
+
+        for f_idx, _skey, _tkey, val, poly_pts, (xm, ym) in native_res["ribbons"]:
+            fl = norm_flows[int(f_idx)]
+            src, dst = fl["source"], fl["target"]
+            poly = np.asarray(poly_pts, dtype=np.float64)
+            fl_col = fl["color"] or (
+                grp_colors[fl["group"]]
+                if fl.get("group") in grp_colors
+                else node_palette[src]
+            )
+            fp = ax.add_polygon(
+                poly,
+                facecolor=fl_col,
+                edgecolor="none",
+                edgewidth=0.0,
+                alpha=eff_alpha,
+            )
+            flow_patches.append(fp)
+
+            if flow_labels:
+                if fl["label"] is not None:
+                    fl_txt = str(fl["label"])
+                elif callable(value_format):
+                    fl_txt = str(value_format(val))
+                else:
+                    fmt_s = (
+                        flow_labels
+                        if isinstance(flow_labels, str)
+                        else str(value_format)
+                    )
+                    fl_txt = (
+                        fmt_s.format(val)
+                        if "{" in fmt_s
+                        else (fmt_s % val if "%" in fmt_s else format(val, fmt_s))
+                    )
+                ax.text(
+                    float(xm),
+                    float(ym),
+                    fl_txt,
+                    fontsize=max(5.5, float(fontsize) * 0.85),
+                    ha="center",
+                    color="#1E2025",
+                )
+                label_proxies[(src, dst)] = _SankeyLabelProxy(
+                    float(xm), float(ym), fl_txt
+                )
+    else:
+        tallest = max(
+            (sum(node_val[nd] for nd in grp) for grp in layer_groups), default=1.0
+        )
+        max_nodes = max((len(grp) for grp in layer_groups), default=1)
+        usable_h = max(
+            0.15, (1.0 - 2.0 * float(margin)) - eff_pad * max(0, max_nodes - 1)
+        )
+        scale = usable_h / tallest if tallest > 0.0 else 1.0
+
+        x_positions = (
+            np.linspace(float(margin), 1.0 - float(margin) - nw, n_layers)
+            if n_layers > 1
+            else np.array([0.5 - 0.5 * nw], dtype=np.float64)
+        )
+
+        for l_idx, grp in enumerate(layer_groups):
+            grp_h = [node_val[nd] * scale for nd in grp]
+            total_h = sum(grp_h) + eff_pad * max(0, len(grp) - 1)
+            if align == "top":
+                y_top = 1.0 - float(margin)
+            elif align == "bottom":
+                y_top = float(margin) + total_h
+            else:
+                y_top = 0.5 + 0.5 * total_h
+            x0 = float(x_positions[l_idx])
+            for nd, h in zip(grp, grp_h):
+                y0 = y_top - h
+                raw_fc = node_meta[nd]["color"] or eff_node_fc
+                try:
+                    fc_nd = to_hex(raw_fc)
+                except Exception:
+                    fc_nd = str(raw_fc)
+                node_patches[nd] = _SankeyNodePatch(x0, y0, nw, h, fc_nd)
+                y_top = y0 - eff_pad
+
+        out_cur = {nd: node_patches[nd].y + node_patches[nd].height for nd in node_ids}
+        in_cur = {nd: node_patches[nd].y + node_patches[nd].height for nd in node_ids}
+        t_arr = np.linspace(0.0, 1.0, int(smooth_steps))
+
+        for fl in norm_flows:
+            src, dst, val = fl["source"], fl["target"], fl["value"]
+            h = val * scale
+            sp = node_patches[src]
+            dp = node_patches[dst]
+            x_start = sp.x + nw
+            x_end = dp.x
+            y_s_top = out_cur[src]
+            y_s_bot = y_s_top - h
+            out_cur[src] = y_s_bot
+            y_d_top = in_cur[dst]
+            y_d_bot = y_d_top - h
+            in_cur[dst] = y_d_bot
+
+            cx = curv * (x_end - x_start)
+            xs = _cubic_bezier(x_start, x_start + cx, x_end - cx, x_end, t_arr)
+            y_top_c = _cubic_bezier(y_s_top, y_s_top, y_d_top, y_d_top, t_arr)
+            y_bot_c = _cubic_bezier(y_s_bot, y_s_bot, y_d_bot, y_d_bot, t_arr)
+            poly = np.vstack(
+                [
+                    np.column_stack([xs, y_top_c]),
+                    np.column_stack([xs[::-1], y_bot_c[::-1]]),
+                ]
+            )
+
+            fl_col = fl["color"] or (
+                grp_colors[fl["group"]]
+                if fl.get("group") in grp_colors
+                else node_palette[src]
+            )
+            fp = ax.add_polygon(
+                poly,
+                facecolor=fl_col,
+                edgecolor="none",
+                edgewidth=0.0,
+                alpha=eff_alpha,
+            )
+            flow_patches.append(fp)
+
+            if flow_labels:
+                if fl["label"] is not None:
+                    fl_txt = str(fl["label"])
+                elif callable(value_format):
+                    fl_txt = str(value_format(val))
+                else:
+                    fmt_s = (
+                        flow_labels
+                        if isinstance(flow_labels, str)
+                        else str(value_format)
+                    )
+                    fl_txt = (
+                        fmt_s.format(val)
+                        if "{" in fmt_s
+                        else (fmt_s % val if "%" in fmt_s else format(val, fmt_s))
+                    )
+                xm = 0.5 * (x_start + x_end)
+                ym = 0.25 * (y_s_top + y_s_bot + y_d_top + y_d_bot)
+                ax.text(
+                    xm,
+                    ym,
+                    fl_txt,
+                    fontsize=max(5.5, float(fontsize) * 0.85),
+                    ha="center",
+                    color="#1E2025",
+                )
+                label_proxies[(src, dst)] = _SankeyLabelProxy(xm, ym, fl_txt)
 
     # Render nodes & labels
     box_kw = None

@@ -16,18 +16,23 @@ use numpy::{PyArray1, PyArray3, PyArrayMethods, PyReadonlyArray1};
 use plotato_core::{
     AbcConfig, AbcLocation, AnnotationSpec, AxesProjection, AxesSpec, BackendKind, BoxGroupData,
     Camera3D, CardSpec, CelestialFrame, ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc,
-    FigureSpec, GeoProjection, GridCell, GridSpec, GuideAlign, GuideSpec, GuideTarget, InsetSpec,
-    PanelSpec, PatchSpec, RenderOptions, SecondaryAxisSpec, SeriesSpec, ShareMode, Side,
-    SpineOffset, StepMode, TernaryConfig, TwinKind, ViolinGroupData, WcsBeamSpec, WcsOverlaySpec,
+    CurvedQuiverConfig, FigureSpec, GeoProjection, GridCell, GridSpec, GuideAlign, GuideSpec,
+    GuideTarget, InsetSpec, IntegratorKind, PanelSpec, PatchSpec, RenderOptions, SankeyAlign,
+    SankeyConfig, SankeyFlow, SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpineOffset,
+    StepMode, TernaryConfig, TreemapConfig, TwinKind, ViolinGroupData, WcsBeamSpec, WcsOverlaySpec,
     WcsScalebarSpec, WcsSip, WcsSpec, WcsTickFormat, add_curved_arrow, add_rounded_rect,
-    apply_card, apply_ternary_frame, barycentric_to_cartesian as core_barycentric_to_cartesian,
-    barycentric_to_cartesian_slice, cartesian_to_barycentric as core_cartesian_to_barycentric,
-    cartesian_to_barycentric_slice, compute_hexbin, is_dark_theme,
+    apply_card, apply_curved_quiver, apply_sankey, apply_ternary_frame, apply_treemap,
+    barycentric_to_cartesian as core_barycentric_to_cartesian, barycentric_to_cartesian_slice,
+    cartesian_to_barycentric as core_cartesian_to_barycentric, cartesian_to_barycentric_slice,
+    compute_curved_quiver as core_compute_curved_quiver, compute_hexbin,
+    compute_sankey_layout as core_compute_sankey_layout, is_dark_theme,
+    squarify_treemap as core_squarify_treemap,
 };
 use plotato_style::{Color, ColorCycle, HatchPattern, LineStyle, MarkerShape, Theme, inches_to_pt};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyBool, PyBytes, PySequence};
+use pyo3::types::{PyBool, PyBytes, PyDict, PyList, PySequence};
+use std::collections::HashMap;
 
 #[pyclass(name = "FigureHandle")]
 #[derive(Debug, Clone)]
@@ -5926,6 +5931,225 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        labels,
+        values,
+        pad = 0.015,
+        alpha = 0.9,
+        edgecolor = Some("#ffffff"),
+        edgewidth = 1.2,
+        fontsize = 8.0,
+        show_values = false,
+        colors = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_treemap(
+        &mut self,
+        axes_id: usize,
+        labels: Vec<String>,
+        values: &Bound<'_, PyAny>,
+        pad: f64,
+        alpha: f32,
+        edgecolor: Option<&str>,
+        edgewidth: f64,
+        fontsize: f64,
+        show_values: bool,
+        colors: Option<Vec<String>>,
+    ) -> PyResult<()> {
+        let vals = extract_1d_f64(values)?;
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let ec = match edgecolor {
+            Some(c) if !c.eq_ignore_ascii_case("none") => Some(parse_color_spec(c, Some(&cycle))?),
+            _ => None,
+        };
+        let parsed_colors = match colors {
+            Some(list) => Some(
+                list.iter()
+                    .map(|c| parse_color_spec(c, Some(&cycle)))
+                    .collect::<PyResult<Vec<_>>>()?,
+            ),
+            None => None,
+        };
+        let cfg = TreemapConfig {
+            pad,
+            alpha,
+            edgecolor: ec,
+            edgewidth,
+            fontsize,
+            show_values,
+            colors: parsed_colors,
+            ..TreemapConfig::default()
+        };
+        let lbl_refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+        let ax = self.axes_mut(axes_id)?;
+        apply_treemap(ax, &lbl_refs, &vals, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        sources,
+        targets,
+        values,
+        node_width = 0.035,
+        node_pad = 0.04,
+        margin = 0.06,
+        align = "center",
+        flow_alpha = 0.72,
+        flow_curvature = 0.5,
+        smooth_steps = 32,
+        show_node_labels = true,
+        show_flow_labels = false,
+        show_values = false,
+        fontsize = 8.0
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_sankey(
+        &mut self,
+        axes_id: usize,
+        sources: Vec<String>,
+        targets: Vec<String>,
+        values: &Bound<'_, PyAny>,
+        node_width: f64,
+        node_pad: f64,
+        margin: f64,
+        align: &str,
+        flow_alpha: f32,
+        flow_curvature: f64,
+        smooth_steps: usize,
+        show_node_labels: bool,
+        show_flow_labels: bool,
+        show_values: bool,
+        fontsize: f64,
+    ) -> PyResult<()> {
+        let vals = extract_1d_f64(values)?;
+        if sources.len() != targets.len() || sources.len() != vals.len() {
+            return Err(PyValueError::new_err(format!(
+                "sankey length mismatch: sources={}, targets={}, values={}",
+                sources.len(),
+                targets.len(),
+                vals.len()
+            )));
+        }
+        let flows: Vec<SankeyFlow> = sources
+            .into_iter()
+            .zip(targets)
+            .zip(vals)
+            .map(|((s, t), v)| SankeyFlow::new(s, t, v))
+            .collect();
+        let cfg = SankeyConfig {
+            node_width,
+            node_pad,
+            margin,
+            align: parse_sankey_align(align)?,
+            flow_alpha,
+            flow_curvature,
+            smooth_steps,
+            show_node_labels,
+            show_flow_labels,
+            show_values,
+            fontsize,
+            ..SankeyConfig::default()
+        };
+        let theme = self.spec.effective_theme();
+        let ax = self.axes_mut(axes_id)?;
+        apply_sankey(ax, &flows, &cfg, &theme).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        xg,
+        yg,
+        u,
+        v,
+        density = 1.2,
+        grains = None,
+        scale = 1.0,
+        uniform_length = false,
+        n_steps = 16,
+        integrator = "rk4",
+        arrow_at_end = true,
+        arrow_size = 6.5,
+        linewidth = 1.6,
+        alpha = 1.0,
+        color = None,
+        cmap = None,
+        label = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_curved_quiver(
+        &mut self,
+        axes_id: usize,
+        xg: &Bound<'_, PyAny>,
+        yg: &Bound<'_, PyAny>,
+        u: &Bound<'_, PyAny>,
+        v: &Bound<'_, PyAny>,
+        density: f64,
+        grains: Option<(usize, usize)>,
+        scale: f64,
+        uniform_length: bool,
+        n_steps: usize,
+        integrator: &str,
+        arrow_at_end: bool,
+        arrow_size: f64,
+        linewidth: f64,
+        alpha: f32,
+        color: Option<&str>,
+        cmap: Option<String>,
+        label: Option<String>,
+    ) -> PyResult<()> {
+        let x_vec = extract_1d_f64(xg)?;
+        let y_vec = extract_1d_f64(yg)?;
+        let (u_vec, u_rows, u_cols) = extract_2d_f64(u)?;
+        let (v_vec, v_rows, v_cols) = extract_2d_f64(v)?;
+        if (u_rows, u_cols) != (v_rows, v_cols) || u_rows != y_vec.len() || u_cols != x_vec.len() {
+            return Err(PyValueError::new_err(format!(
+                "curved_quiver shape mismatch: xg={}, yg={}, u=({u_rows},{u_cols}), v=({v_rows},{v_cols})",
+                x_vec.len(),
+                y_vec.len()
+            )));
+        }
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let parsed_color = color
+            .map(|c| parse_color_spec(c, Some(&cycle)))
+            .transpose()?;
+        let cfg = CurvedQuiverConfig {
+            density,
+            grains,
+            scale,
+            uniform_length,
+            n_steps,
+            integrator: parse_integrator_kind(integrator)?,
+            arrow_at_end,
+            arrow_size,
+            linewidth,
+            alpha,
+            color: parsed_color,
+            colormap: cmap,
+            label,
+            ..CurvedQuiverConfig::default()
+        };
+        let ax = self.axes_mut(axes_id)?;
+        apply_curved_quiver(ax, &x_vec, &y_vec, &u_vec, &v_vec, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
     pub fn to_svg(&self, py: Python<'_>) -> PyResult<String> {
         let spec = &self.spec;
         py.detach(|| plotato_export_svg::render_svg(spec).map_err(|e| e.to_string()))
@@ -6403,4 +6627,184 @@ pub fn py_cartesian_to_barycentric(
         PyArray1::from_vec(py, ls).into_any().unbind(),
         PyArray1::from_vec(py, rs).into_any().unbind(),
     ))
+}
+
+fn parse_sankey_align(s: &str) -> PyResult<SankeyAlign> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "center" | "middle" => Ok(SankeyAlign::Center),
+        "top" => Ok(SankeyAlign::Top),
+        "bottom" => Ok(SankeyAlign::Bottom),
+        other => Err(PyValueError::new_err(format!(
+            "unknown sankey align `{other}`; expected 'center', 'top', or 'bottom'"
+        ))),
+    }
+}
+
+fn parse_integrator_kind(s: &str) -> PyResult<IntegratorKind> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "rk2" | "midpoint" => Ok(IntegratorKind::Rk2),
+        "rk4" => Ok(IntegratorKind::Rk4),
+        other => Err(PyValueError::new_err(format!(
+            "unknown curved_quiver integrator `{other}`; expected 'rk2' or 'rk4'"
+        ))),
+    }
+}
+
+/// Compute squarified treemap rectangles `(index, x, y, width, height)` via `plotato-core`.
+pub fn py_squarify_treemap(
+    values: &Bound<'_, PyAny>,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+) -> PyResult<Vec<(usize, f64, f64, f64, f64)>> {
+    let vals = extract_1d_f64(values)?;
+    let rects = core_squarify_treemap(&vals, x, y, w, h);
+    Ok(rects
+        .into_iter()
+        .map(|r| (r.index, r.x, r.y, r.width, r.height))
+        .collect())
+}
+
+/// Compute layered Sankey layout (node boxes and cubic-Bezier ribbon polygons) via `plotato-core`.
+#[allow(clippy::too_many_arguments)]
+pub fn py_compute_sankey_layout(
+    py: Python<'_>,
+    sources: Vec<String>,
+    targets: Vec<String>,
+    values: &Bound<'_, PyAny>,
+    node_width: f64,
+    node_pad: f64,
+    margin: f64,
+    align: &str,
+    flow_curvature: f64,
+    smooth_steps: usize,
+    explicit_nodes: Option<Vec<String>>,
+    explicit_layers: Option<HashMap<String, usize>>,
+) -> PyResult<Py<PyAny>> {
+    let vals = extract_1d_f64(values)?;
+    if sources.len() != targets.len() || sources.len() != vals.len() {
+        return Err(PyValueError::new_err(format!(
+            "compute_sankey_layout length mismatch: sources={}, targets={}, values={}",
+            sources.len(),
+            targets.len(),
+            vals.len()
+        )));
+    }
+    let flows: Vec<SankeyFlow> = sources
+        .into_iter()
+        .zip(targets)
+        .zip(vals)
+        .map(|((s, t), v)| SankeyFlow::new(s, t, v))
+        .collect();
+    let cfg = SankeyConfig {
+        node_width,
+        node_pad,
+        margin,
+        align: parse_sankey_align(align)?,
+        flow_curvature,
+        smooth_steps,
+        ..SankeyConfig::default()
+    };
+    let explicit_node_refs: Option<Vec<&str>> = explicit_nodes
+        .as_ref()
+        .map(|v| v.iter().map(String::as_str).collect());
+    let layout = core_compute_sankey_layout(
+        &flows,
+        &cfg,
+        explicit_node_refs.as_deref(),
+        explicit_layers.as_ref(),
+    )
+    .map_err(|e| PyValueError::new_err(e.to_string()))?;
+
+    let out = PyDict::new(py);
+    let py_nodes = PyList::empty(py);
+    for n in layout.nodes {
+        py_nodes.append((n.id, n.layer, n.x, n.y, n.width, n.height, n.value))?;
+    }
+    let py_ribbons = PyList::empty(py);
+    for r in layout.ribbons {
+        py_ribbons.append((
+            r.flow_index,
+            r.source,
+            r.target,
+            r.value,
+            r.polygon,
+            (r.label_pos[0], r.label_pos[1]),
+        ))?;
+    }
+    out.set_item("nodes", py_nodes)?;
+    out.set_item("ribbons", py_ribbons)?;
+    out.set_item("scale", layout.scale)?;
+    out.set_item("num_layers", layout.num_layers)?;
+    Ok(out.into_any().unbind())
+}
+
+/// Integrate curved quiver streamlines and arrowheads via `plotato-core`.
+#[allow(clippy::too_many_arguments)]
+pub fn py_compute_curved_quiver(
+    py: Python<'_>,
+    xg: &Bound<'_, PyAny>,
+    yg: &Bound<'_, PyAny>,
+    u: &Bound<'_, PyAny>,
+    v: &Bound<'_, PyAny>,
+    density: f64,
+    grains: Option<(usize, usize)>,
+    start_points: Option<&Bound<'_, PyAny>>,
+    scale: f64,
+    uniform_length: bool,
+    n_steps: usize,
+    integrator: &str,
+    arrow_size: f64,
+) -> PyResult<Py<PyAny>> {
+    let x_vec = extract_1d_f64(xg)?;
+    let y_vec = extract_1d_f64(yg)?;
+    let (u_vec, u_rows, u_cols) = extract_2d_f64(u)?;
+    let (v_vec, v_rows, v_cols) = extract_2d_f64(v)?;
+    if (u_rows, u_cols) != (v_rows, v_cols) || u_rows != y_vec.len() || u_cols != x_vec.len() {
+        return Err(PyValueError::new_err(format!(
+            "compute_curved_quiver shape mismatch: xg={}, yg={}, u=({u_rows},{u_cols}), v=({v_rows},{v_cols})",
+            x_vec.len(),
+            y_vec.len()
+        )));
+    }
+    let seeds = match start_points {
+        Some(obj) => Some(extract_points_2d(obj)?),
+        None => None,
+    };
+    let cfg = CurvedQuiverConfig {
+        density,
+        grains,
+        start_points: seeds,
+        scale,
+        uniform_length,
+        n_steps,
+        integrator: parse_integrator_kind(integrator)?,
+        arrow_size,
+        ..CurvedQuiverConfig::default()
+    };
+    let result = core_compute_curved_quiver(&x_vec, &y_vec, &u_vec, &v_vec, &cfg)
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+
+    let out = PyDict::new(py);
+    let py_trajs = PyList::empty(py);
+    for traj in result.trajectories {
+        let x_arr = PyArray1::from_vec(py, traj.x).into_any().unbind();
+        let y_arr = PyArray1::from_vec(py, traj.y).into_any().unbind();
+        let head = vec![traj.arrowhead[0], traj.arrowhead[1], traj.arrowhead[2]];
+        py_trajs.append((
+            x_arr,
+            y_arr,
+            (traj.end_tangent[0], traj.end_tangent[1]),
+            traj.seed_speed,
+            head,
+        ))?;
+    }
+    out.set_item("trajectories", py_trajs)?;
+    out.set_item("cell_len", result.cell_len)?;
+    out.set_item("xmin", result.xmin)?;
+    out.set_item("xmax", result.xmax)?;
+    out.set_item("ymin", result.ymin)?;
+    out.set_item("ymax", result.ymax)?;
+    Ok(out.into_any().unbind())
 }

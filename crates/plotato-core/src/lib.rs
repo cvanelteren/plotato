@@ -3,6 +3,7 @@
 pub mod backend;
 pub mod camera;
 pub mod card;
+pub mod flow;
 pub mod norm;
 pub mod scale;
 pub mod spec;
@@ -13,6 +14,12 @@ pub mod ticks;
 pub use backend::{BackendKind, RenderBackend, RenderOptions, RenderOutput};
 pub use camera::Camera3D;
 pub use card::{CardSpec, add_curved_arrow, add_rounded_rect, apply_card, rounded_rect_points};
+pub use flow::{
+    CurvedQuiverConfig, CurvedQuiverResult, CurvedQuiverTrajectory, IntegratorKind, SankeyAlign,
+    SankeyConfig, SankeyFlow, SankeyLayout, SankeyNodeLayout, SankeyRibbonLayout, TreemapConfig,
+    TreemapRect, apply_curved_quiver, apply_sankey, apply_treemap, bilinear_sample,
+    compute_curved_quiver, compute_sankey_layout, squarify_treemap,
+};
 pub use norm::ColorNorm;
 pub use scale::{ScaleKind, scale_forward, scale_inverse, scale_normalize};
 pub use spec::*;
