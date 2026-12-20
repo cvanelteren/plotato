@@ -18,10 +18,12 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(REPO_ROOT / "python") not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT / "python"))
-
-import plotato as plt  # noqa: E402
+try:
+    import plotato as plt  # noqa: E402
+except ImportError:
+    if str(REPO_ROOT / "python") not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT / "python"))
+    import plotato as plt  # noqa: E402
 from plotato import extra_plots, plot3d, plot_types  # noqa: E402
 from plotato.axes import Axes  # noqa: E402
 from plotato.figure import Figure  # noqa: E402
@@ -101,6 +103,12 @@ ICON_MAP: dict[str, str] = {
     "ecdf": "/generated/plot_types/ecdf.svg",
     "kde": "/generated/plot_types/kde.svg",
     "kdeplot": "/generated/plot_types/kde.svg",
+    "volcano": "/generated/plot_types/volcano.svg",
+    "forest": "/generated/plot_types/forest.svg",
+    "qqplot": "/generated/plot_types/qqplot.svg",
+    "bland_altman": "/generated/plot_types/bland_altman.svg",
+    "parallel_coords": "/generated/plot_types/parallel_coords.svg",
+    "parallel_coordinates": "/generated/plot_types/parallel_coords.svg",
     # 2D & scalar fields
     "contour": "/generated/plot_types/contour.svg",
     "clabel": "/generated/plot_types/contour.svg",
@@ -320,6 +328,27 @@ COMMON_PARAM_DOCS: dict[str, str] = {
     "yscale": "Y-axis scale ('linear', 'log', 'symlog', 'logit', etc.).",
     "grid": "Toggle major gridlines (True or False).",
     "zorder": "Drawing layer order (higher values draw on top).",
+    "log2fc": "Log2 fold-change values for each feature on the x-axis.",
+    "pvalues": "Raw or adjusted p-values plotted as -log10(p) on the y-axis.",
+    "fc_thresh": "Absolute log2 fold-change threshold separating significant points.",
+    "p_thresh": "Significance p-value threshold for the horizontal cutoff line.",
+    "top_n_labels": "Maximum number of top significant points to annotate with labels.",
+    "estimates": "Point estimates (effect sizes, odds ratios, or mean differences) for each study.",
+    "ci_low": "Lower confidence interval bounds matching estimates.",
+    "ci_high": "Upper confidence interval bounds matching estimates.",
+    "weights": "Optional study weights scaling square marker area.",
+    "null_value": "Reference null-effect coordinate for the vertical dashed line (0.0 or 1.0).",
+    "show_pooled": "Compute and append a pooled inverse-variance summary diamond when True.",
+    "samples": "1D sample values compared against theoretical Normal quantiles.",
+    "quartile_line": "Fit the reference line through the 25th and 75th percentiles when True.",
+    "show_ci": "Draw a pointwise normal confidence band around the reference line when True.",
+    "ci_level": "Confidence level for the Q-Q band (default 0.95).",
+    "m1": "First measurement array for Bland-Altman method comparison.",
+    "m2": "Second paired measurement array compared against m1.",
+    "loa_sd": "Standard deviation multiplier for limits of agreement (default 1.96).",
+    "columns": "Ordered axis labels for each column in a parallel coordinates plot.",
+    "curved": "Connect adjacent axes with smooth cubic Bezier curves when True.",
+    "backend": "Target render backend ('auto', 'wgpu-quality', 'wgpu-fast', 'cpu', 'svg', 'pdf', 'typst', 'html').",
     "kwargs": "Additional formatting, styling, or backend keyword arguments.",
     "args": "Positional data or format-string arguments.",
 }
@@ -869,7 +898,7 @@ fig.save("streamplot.svg")""",
         "returns": "StreamplotSet.",
     },
     "ax.radar": {
-        "notes": "Draws circular or polygonal spider/radar charts comparing multiple series across named axes.",
+        "notes": "Draws circular or polygonal spider/radar charts natively in Rust, comparing one or more series across named spokes.",
         "example": """import plotato as plt
 
 vals = [
@@ -877,10 +906,183 @@ vals = [
     [0.55, 0.76, 0.62, 0.80, 0.68, 0.58],
 ]
 fig, ax = plt.subplots(refwidth=3.4)
-ax.radar(vals, labels=["Speed", "GPU", "PDF", "Geo", "Stats", "API"], colors=["#ebb04d", "#28b7b4"])
+ax.radar(
+    vals,
+    labels=["Speed", "CPU", "PDF", "Geo", "Stats", "API"],
+    colors=["#e87d4b", "#5ec2b0"],
+    circular=True,
+)
 ax.format(title="Radar comparison")
 fig.save("radar.svg")""",
-        "returns": "Axes with radar polygons and grid rings.",
+        "returns": "Axes with native Rust radar polygons and grid rings.",
+    },
+    "ax.volcano": {
+        "notes": "Plots log2 fold change against -log10(p-value) in pure Rust. Highlights upregulated, downregulated, and non-significant features with threshold guides and non-overlapping labels for top hits.",
+        "example": """import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(42)
+log2fc = rng.normal(0.0, 1.4, 240)
+pvals = 10.0 ** (-np.clip(0.45 * log2fc**2 + rng.exponential(0.6, 240), 0.05, 6.0))
+genes = [f"GENE{i}" for i in range(240)]
+
+fig, ax = plt.subplots(refwidth=3.8)
+ax.volcano(log2fc, pvals, labels=genes, fc_thresh=1.0, p_thresh=0.05, top_n_labels=8)
+ax.format(title="Differential expression")
+fig.save("volcano.svg")""",
+        "returns": "Axes with threshold lines, grouped scatter points, and hit labels.",
+    },
+    "ax.forest": {
+        "notes": "Draws a publication-grade meta-analysis forest plot in pure Rust with confidence-interval whiskers, weight-scaled squares, a null-effect reference line, and an optional inverse-variance pooled diamond.",
+        "example": """import plotato as plt
+
+studies = ["Trial A", "Trial B", "Trial C", "Trial D", "Trial E"]
+est = [0.42, 0.18, 0.65, -0.08, 0.51]
+lo = [0.18, -0.10, 0.43, -0.34, 0.32]
+hi = [0.66, 0.46, 0.87, 0.18, 0.70]
+
+fig, ax = plt.subplots(refwidth=4.2)
+ax.forest(studies, est, lo, hi, null_value=0.0, show_pooled=True)
+ax.format(title="Treatment effect (95% CI)")
+fig.save("forest.svg")""",
+        "returns": "Axes with study intervals, markers, CI labels, and optional pooled summary.",
+    },
+    "ax.qqplot": {
+        "notes": "Compares sample quantiles against theoretical Normal quantiles in pure Rust with a quartile or OLS reference line and a shaded pointwise confidence band.",
+        "example": """import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(7)
+samples = rng.normal(0.0, 1.0, 120)
+
+fig, ax = plt.subplots(refwidth=3.6)
+ax.qqplot(samples, quartile_line=True, show_ci=True, ci_level=0.95)
+ax.format(title="Normal Q-Q diagnostic")
+fig.save("qqplot.svg")""",
+        "returns": "Axes with Q-Q points, reference line, and confidence envelope.",
+    },
+    "ax.bland_altman": {
+        "notes": "Plots paired method means ((m1 + m2) / 2) against differences (m1 - m2) in pure Rust, adding the mean bias line, ±1.96 SD limits of agreement, and shaded agreement bands.",
+        "example": """import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(19)
+truth = rng.uniform(10.0, 40.0, 80)
+m1 = truth + rng.normal(0.0, 1.1, 80)
+m2 = truth + rng.normal(-0.5, 1.3, 80)
+
+fig, ax = plt.subplots(refwidth=3.8)
+ax.bland_altman(m1, m2, loa_sd=1.96, show_band=True)
+ax.format(title="Method agreement")
+fig.save("bland_altman.svg")""",
+        "returns": "Axes with difference points, bias line, and limits of agreement.",
+    },
+    "ax.parallel_coords": {
+        "notes": "Maps multidimensional tables onto parallel vertical axes natively in Rust. Supports automatic per-column normalization, group coloring, and smooth cubic Bezier bundles (curved=True).",
+        "example": """import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(12)
+data = np.vstack([
+    rng.normal([0.2, 0.8, 0.3, 0.85], 0.12, size=(12, 4)),
+    rng.normal([0.75, 0.35, 0.72, 0.25], 0.12, size=(12, 4)),
+])
+groups = [0] * 12 + [1] * 12
+
+fig, ax = plt.subplots(refwidth=4.2)
+ax.parallel_coords(data, columns=["F1", "F2", "F3", "F4"], groups=groups, curved=True)
+ax.format(title="Parallel coordinates")
+fig.save("parallel_coords.svg")""",
+        "returns": "Axes with normalized parallel trajectories and vertical feature axes.",
+    },
+    "fig.to_embed_html": {
+        "notes": "Renders the figure to a self-contained, collision-free HTML fragment with scoped CSS and DOM/SVG IDs. Drop multiple embeds onto one page, Jupyter/Marimo notebook, or static site without external CDN scripts or ID conflicts.",
+        "example": """import numpy as np
+import plotato as plt
+
+x = np.linspace(0, 6, 120)
+fig, ax = plt.subplots(refwidth=4.0)
+ax.plot(x, np.sin(x), color="#e87d4b", label="sin(x)")
+ax.plot(x, np.cos(x), color="#5ec2b0", label="cos(x)")
+ax.legend(loc="ur")
+ax.format(title="Interactive embed", xlabel="x", ylabel="y")
+
+fragment = fig.to_embed_html()
+with open("embed.html", "w", encoding="utf-8") as f:
+    f.write(fragment)""",
+        "returns": "Self-contained HTML <div> fragment with interactive pan, zoom, tooltips, legend toggles, and SVG/PNG download.",
+    },
+    "fig.to_png": {
+        "notes": "Exports PNG bytes using the active backend or an explicit backend override. Pass backend='cpu' to use the pure-Rust tiny-skia + resvg CPU rasterizer (14.0 ms cold 1x1 PNG with zero GPU setup) for short-lived CLI scripts, CI jobs, or headless containers.",
+        "example": """import plotato as plt
+
+fig, ax = plt.subplots(refwidth=3.6)
+ax.plot([0, 1, 2, 3], [0.4, 1.5, 1.1, 2.2], color="#e87d4b")
+ax.format(title="Fast cold-start PNG")
+
+# Pure-Rust CPU rasterizer (no Vulkan/Metal/DX12 init)
+png_bytes = fig.to_png(dpi=150, backend="cpu")
+with open("plot.png", "wb") as f:
+    f.write(png_bytes)""",
+        "returns": "PNG image bytes.",
+    },
+    "Figure::to_png_cpu": {
+        "notes": "Rasterizes the figure to PNG bytes on the CPU with pure-Rust tiny-skia and resvg. Skips wgpu adapter and shader setup for 14 ms cold-start single-figure exports in CLI tools and headless CI containers.",
+        "example": """use plotato::{PlotatoError, subplots};
+
+fn main() -> Result<(), PlotatoError> {
+    let mut fig = subplots(1, 1);
+    fig.axes(0)
+        .plot(&[0.0, 1.0, 2.0, 3.0], &[0.4, 1.5, 1.1, 2.2], Some("signal"))
+        .title("CPU PNG");
+
+    let png = fig.to_png_cpu(150.0)?;
+    std::fs::write("plot_cpu.png", png)?;
+    Ok(())
+}""",
+        "returns": "Result<Vec<u8>, PlotatoError> containing encoded PNG bytes.",
+    },
+    "Figure::to_embed_html": {
+        "notes": "Writes a self-contained, collision-free HTML fragment suitable for embedding multiple interactive plots on a single web page without external JavaScript.",
+        "example": """use plotato::{PlotatoError, subplots};
+
+fn main() -> Result<(), PlotatoError> {
+    let mut fig = subplots(1, 1);
+    fig.axes(0)
+        .plot(&[0.0, 1.0, 2.0], &[0.5, 1.4, 1.1], Some("series"))
+        .title("Portable embed");
+
+    let fragment = fig.to_embed_html()?;
+    std::fs::write("embed.html", fragment)?;
+    Ok(())
+}""",
+        "returns": "Result<String, PlotatoError> with scoped HTML, CSS, SVG, and inline viewer script.",
+    },
+    "Plotato.to_embed_html": {
+        "notes": "Returns a collision-free interactive HTML fragment. Pluto.jl and IJulia invoke this automatically through Base.show(io, MIME(\"text/html\"), fig).",
+        "example": """using Plotato
+
+fig, ax = subplots(1, 1; figsize=(4.2, 3.0))
+x = range(0, 2π, length=100)
+plot!(ax, x, sin.(x); label="sin(x)", color="#e87d4b")
+format!(ax; title="Interactive Julia embed")
+
+html_fragment = to_embed_html(fig)""",
+        "returns": "String containing a scoped interactive HTML <div> fragment.",
+    },
+    "plotato_render_embed_html": {
+        "notes": "Renders a PlotatoFigure to a UTF-8 HTML fragment with unique per-figure DOM/SVG IDs and zero external requests. Free the returned PlotatoBuffer with plotato_free_buffer().",
+        "example": """#include <stdio.h>
+#include "plotato.h"
+
+PlotatoFigure *fig = plotato_figure_new(1, 1, 4.5, 3.2, 150.0);
+PlotatoBuffer html = plotato_render_embed_html(fig);
+if (html.ptr != NULL) {
+    fwrite(html.ptr, 1, html.len, stdout);
+    plotato_free_buffer(html);
+}
+plotato_figure_free(fig);""",
+        "returns": "PlotatoBuffer holding UTF-8 HTML fragment bytes.",
     },
 }
 
@@ -895,7 +1097,7 @@ def resolve_delegated(name: str, member: Any) -> Any:
     try:
         sig = inspect.signature(member)
         pnames = [p for p in sig.parameters if p != "self"]
-        if set(pnames) <= {"args", "kwargs", "data", "x", "y", "u", "v", "matrix", "edges_or_adj", "tree", "dataset", "flows", "values", "labels"}:
+        if set(pnames) <= {"args", "kwargs", "data", "columns", "x", "y", "u", "v", "matrix", "edges_or_adj", "tree", "dataset", "flows", "values", "labels"}:
             for mod in (extra_plots, plot_types, plot3d):
                 fn = getattr(mod, name, None)
                 if callable(fn):
@@ -1071,6 +1273,7 @@ def classify_axes_method(name: str) -> str:
         "hist", "histh", "hist2d", "boxplot", "box", "boxh", "violinplot",
         "violin", "violinh", "raincloud", "ridgeline", "ridgelineh",
         "beeswarm", "swarmplot", "stripplot", "kde", "kdeplot", "ecdf", "rugplot",
+        "volcano", "forest", "qqplot", "bland_altman", "parallel_coords",
     }:
         return "Distributions & stats"
     if name in {
@@ -1323,7 +1526,7 @@ def extract_julia_api() -> list[dict[str, Any]]:
                         if s and not s.startswith(sym):
                             desc = s
                             break
-        group = "Export" if sym in ("to_svg", "to_png", "to_pdf", "to_html", "savefig") else (
+        group = "Export" if sym in ("to_svg", "to_png", "to_pdf", "to_html", "to_embed_html", "savefig") else (
             "Plotting" if sym.endswith("!") and sym not in ("free!", "set_library!") else "Figure & runtime"
         )
         entries.append(

@@ -42,7 +42,7 @@ const crates = [
     name: "plotato-render-wgpu",
     path: "crates/plotato-render-wgpu",
     deps: "L0-L2",
-    role: "GPU raster backends. WgpuFastBackend uses min/max decimation per screen column and 1× SDF markers. WgpuQualityBackend uses 4× MSAA. Both use a Depth32Float Z-buffer for 3D and globes, and give zero-copy to_rgba() and PNG export.",
+    role: "Raster backends. WgpuFastBackend uses min/max decimation per screen column and 1× SDF markers; WgpuQualityBackend uses 4× MSAA and a Depth32Float Z-buffer. Also includes the pure-Rust CPU rasterizer (tiny-skia + resvg, backend=\"cpu\") for 14.0 ms cold 1×1 PNGs with zero GPU init.",
   },
   {
     layer: "L3",
@@ -70,7 +70,7 @@ const crates = [
     name: "plotato-wasm",
     path: "crates/plotato-wasm",
     deps: "L0-L2, svg",
-    role: "HtmlBackend and wasm-bindgen target. Writes each figure as one self-contained HTML5 file with tooltips, pan and zoom, legend toggles and 3D orbit. Loads no external JavaScript.",
+    role: "HtmlBackend, collision-free embed fragments (to_embed_html), and wasm-bindgen target. Writes standalone HTML5 files or scoped <div> fragments with hover tooltips, pan and zoom, legend toggles, SVG/PNG export, and 3D orbit. Loads no external JavaScript.",
   },
   {
     layer: "L3",
@@ -113,7 +113,7 @@ const stages = [
   },
   {
     title: "Render",
-    desc: "A RenderBackend reads the FigureSpec and the LayoutResult and draws the figure. Plotato has six backends: wgpu GPU (fast or 4× MSAA), SVG, PDF through krilla, Typst, interactive HTML through WASM, and a GPUI 0.3 desktop window.",
+    desc: "A RenderBackend reads the FigureSpec and the LayoutResult and draws the figure. Plotato ships six core export backends plus a desktop viewer: wgpu GPU (fast or 4× MSAA), pure-Rust CPU raster (tiny-skia + resvg), SVG, PDF through krilla, Typst, interactive HTML/WASM (standalone or collision-free embeds), and a GPUI 0.3 window.",
   },
 ];
 ---

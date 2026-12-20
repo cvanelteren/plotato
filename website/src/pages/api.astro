@@ -23,7 +23,8 @@ m = axs[1].heatmap(np.outer(np.sin(x[:12]), np.cos(x[:12])), cmap="IceFire")
 axs[1].colorbar(m, loc="r", label="intensity")
 axs[1].format(title="Field")
 
-fig.save("figure.pdf")   # also .png, .svg, .typ, .html, .json`,
+fig.save("figure.pdf")   # also .png (wgpu or backend="cpu"), .svg, .typ, .html
+html = fig.to_embed_html()  # collision-free interactive embed fragment`,
   },
   {
     id: "rust",
@@ -46,7 +47,7 @@ fig.axes(1)
     .title("Field")
     .colorbar(Side::Right, "IceFire", -1.0, 1.0, Some("intensity"));
 
-fig.save("figure.pdf")?; // also to_svg(), to_png(150.0), to_typst(), to_html()`,
+fig.save("figure.pdf")?; // also to_svg(), to_png(150.0), to_png_cpu(150.0), to_embed_html()`,
   },
   {
     id: "julia",
@@ -61,7 +62,7 @@ scatter!(ax, x[1:12:end], cos.(x[1:12:end]); size=24.0, label="cos(x)")
 format!(ax; title="Wave", xlabel="x (rad)", ylabel="amplitude")
 legend!(ax; loc="upper right")
 
-savefig(fig, "figure.pdf")  # also to_svg(fig), to_png(fig), to_html(fig)`,
+savefig(fig, "figure.pdf")  # also to_svg(fig), to_png(fig), to_embed_html(fig)`,
   },
   {
     id: "c",
@@ -151,6 +152,12 @@ const cAbiGroups = groupBy(apiRef.c_abi as ApiEntry[], ["Figure & series", "Rend
 
 const backendRows = [
   {
+    name: "cpu (tiny-skia + resvg)",
+    ext: ".png / RGBA",
+    crate: "plotato-render-wgpu",
+    desc: "Pure-Rust CPU rasterizer with zero GPU setup. Renders a cold 1×1 PNG in 14.0 ms and a cold 2×2 PNG in 47.1 ms for CLI scripts, CI jobs, and headless containers.",
+  },
+  {
     name: "wgpu-quality",
     ext: ".png / RGBA",
     crate: "plotato-render-wgpu",
@@ -181,10 +188,10 @@ const backendRows = [
     desc: "Plotato writes vector graphics and converts LaTeX equations to Typst math.",
   },
   {
-    name: "html / WASM",
-    ext: ".html",
+    name: "html / WASM (and to_embed_html)",
+    ext: ".html / fragment",
     crate: "plotato-wasm",
-    desc: "Save a self-contained HTML file for a notebook, documentation, or a report. An embedded script handles the interactive controls.",
+    desc: "Save a full standalone HTML file with to_html() or a collision-free scoped <div> fragment with to_embed_html(). Zero external scripts, independent multi-plot state on one page.",
   },
   {
     name: "json (FigureSpec)",
@@ -252,7 +259,7 @@ const filters = [
       <input
         type="search"
         class="plt-api-search"
-        placeholder={`Search all ${totalSymbols} symbols: curved_quiver, graph, raincloud, add_beam, plotatorc, to_pdf...`}
+        placeholder={`Search all ${totalSymbols} symbols: volcano, forest, qqplot, parallel_coords, to_embed_html, to_png_cpu...`}
         aria-label="Search API symbols, signatures, descriptions, and backends"
         data-api-search
       />

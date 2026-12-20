@@ -32,11 +32,13 @@ axs[1].format(xlabel="x", ylabel="y", title="Scalar field")
 
 fig.format(abc="A.", suptitle="Damped wave and potential")
 
-fig.save("figure.png")   # wgpu with 4x MSAA
-fig.save("figure.svg")   # Vector graphics in points
-fig.save("figure.pdf")   # PDF with krilla
-fig.save("figure.typ")   # Typst with LaTeX math
-fig.save("figure.html")  # Self-contained interactive HTML`;
+fig.save("figure.png")                  # wgpu GPU with 4x MSAA
+fig.save("figure_cpu.png", backend="cpu") # 14 ms cold-start pure-Rust CPU PNG
+fig.save("figure.svg")                  # Vector graphics in points
+fig.save("figure.pdf")                  # PDF with krilla
+fig.save("figure.typ")                  # Typst with LaTeX math
+fig.save("figure.html")                 # Standalone interactive HTML
+fragment = fig.to_embed_html()          # Collision-free embeddable HTML <div>`;
 
 const plotatorcExample = `backend: wgpu-quality
 rosti_messages: true
@@ -103,6 +105,10 @@ fn main() -> Result<(), PlotatoError> {
         .colorbar(Side::Right, "Fire", 0.0, 3.0, Some("Intensity"));
 
     fig.save("output.pdf")?;
+    let png_cpu = fig.to_png_cpu(150.0)?;      // 14 ms cold-start CPU rasterizer
+    let embed = fig.to_embed_html()?;          // Scoped offline HTML fragment
+    std::fs::write("output_cpu.png", png_cpu)?;
+    std::fs::write("embed.html", embed)?;
     Ok(())
 }`;
 
@@ -117,7 +123,8 @@ format!(ax; title="Trigonometric Signals", xlabel="x (rad)", ylabel="Amplitude")
 legend!(ax; loc="upper right")
 
 savefig(fig, "signals.svg")
-savefig(fig, "signals.pdf")`;
+savefig(fig, "signals.pdf")
+embed = to_embed_html(fig) # Also auto-rendered via MIME"text/html" in Pluto.jl and IJulia`;
 ---
 
 <DocsLayout
