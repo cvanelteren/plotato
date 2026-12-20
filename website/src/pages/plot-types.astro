@@ -11,7 +11,7 @@ const headings = plotTypes.groups.map((g) => ({
 
 <DocsLayout
   title="Plot catalog"
-  description="Copy a Python call and replace the sample variables with your data. Plotato draws each preview with its Rust SVG backend."
+  description="Select any preview to open its API reference, or copy a Python call and replace the sample variables with your data. Plotato draws each preview with its Rust SVG backend."
   section="Guide"
   tone="guide"
   headings={headings}
@@ -45,9 +45,19 @@ const headings = plotTypes.groups.map((g) => ({
           {group.items.map((item) => (
             <figure
               data-pt-card
-              data-search={`${item.name} ${item.display} ${item.snippet} ${group.title} ${group.id}`.toLowerCase()}
+              data-search={`${item.name} ${item.display} ${item.api_slug} ${item.snippet} ${group.title} ${group.id}`.toLowerCase()}
             >
-              <img src={withBase(item.icon)} alt={item.display} loading="lazy" decoding="async" />
+              <a
+                class="plt-pt-tile"
+                href={withBase(`/api/${item.api_slug}`)}
+                aria-label={`${item.display} API reference`}
+              >
+                <img src={withBase(item.icon)} alt="" loading="lazy" decoding="async" />
+                <span class="plt-pt-head">
+                  <span class="plt-pt-name">{item.display}</span>
+                  <span class="plt-pt-api" aria-hidden="true">API →</span>
+                </span>
+              </a>
               <figcaption>
                 <code>{item.snippet}</code>
                 <button
@@ -181,6 +191,35 @@ const headings = plotTypes.groups.map((g) => ({
     margin: 0;
   }
 
+  .plt-pt-grid a.plt-pt-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+    padding: 0.5rem 0.5rem 0.45rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--ink);
+    text-decoration: none;
+    transition:
+      border-color 150ms ease,
+      background-color 150ms ease,
+      color 150ms ease;
+  }
+
+  .plt-pt-grid a.plt-pt-tile:hover,
+  .plt-pt-grid a.plt-pt-tile:focus-visible {
+    border-color: var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .plt-pt-grid a.plt-pt-tile:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
   .plt-pt-grid img {
     display: block;
     width: 100%;
@@ -188,12 +227,53 @@ const headings = plotTypes.groups.map((g) => ({
     object-fit: contain;
   }
 
+  .plt-pt-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0 0.15rem;
+  }
+
+  .plt-pt-name {
+    font-family: var(--font-mono);
+    font-size: 0.84rem;
+    font-weight: 500;
+    color: var(--ink);
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 0.24em;
+    transition:
+      color 150ms ease,
+      text-decoration-color 150ms ease;
+  }
+
+  .plt-pt-api {
+    flex-shrink: 0;
+    font-size: var(--text-xs);
+    color: var(--ink-subtle);
+    white-space: nowrap;
+    transition: color 150ms ease;
+  }
+
+  .plt-pt-grid a.plt-pt-tile:hover .plt-pt-name,
+  .plt-pt-grid a.plt-pt-tile:focus-visible .plt-pt-name {
+    color: var(--accent);
+    text-decoration-color: var(--accent);
+  }
+
+  .plt-pt-grid a.plt-pt-tile:hover .plt-pt-api,
+  .plt-pt-grid a.plt-pt-tile:focus-visible .plt-pt-api {
+    color: var(--accent);
+  }
+
   .plt-pt-grid figcaption {
     display: flex;
     align-items: baseline;
     justify-content: space-between;
     gap: 0.75rem;
-    margin: 0.35rem 2.5% 0;
+    margin: 0.45rem 0.55rem 0;
   }
 
   .plt-pt-grid code {
