@@ -40,7 +40,9 @@ pub use plotato_export_pdf::{PdfBackend, PdfError};
 pub use plotato_export_svg::{SvgBackend, SvgError};
 pub use plotato_export_typst::{TypstBackend, TypstError};
 pub use plotato_layout::{LayoutError, LayoutResult, Rect, solve_layout};
-pub use plotato_render_wgpu::{RgbaImage, WgpuError, WgpuFastBackend, WgpuQualityBackend};
+pub use plotato_render_wgpu::{
+    CpuRasterBackend, RgbaImage, WgpuError, WgpuFastBackend, WgpuQualityBackend,
+};
 pub use plotato_style::{
     Color, ColorCycle, Colormap, FontWeight, HatchPattern, LineStyle, MarkerShape, SpineVisibility,
     StyleError, TextAlign, Theme, TickDirection, parse_color, parse_color_with_cycle,
@@ -332,6 +334,18 @@ impl Figure {
     /// Render this figure to RGBA8 PNG bytes at `dpi` via the `wgpu` GPU pipeline.
     pub fn to_png(&self, dpi: f64) -> Result<Vec<u8>, PlotatoError> {
         Ok(plotato_render_wgpu::render_png(&self.spec, dpi)?)
+    }
+
+    /// Render this figure to RGBA8 PNG bytes at `dpi` via the pure-Rust CPU rasterizer
+    /// (zero GPU initialization overhead).
+    pub fn to_png_cpu(&self, dpi: f64) -> Result<Vec<u8>, PlotatoError> {
+        Ok(plotato_render_wgpu::render_png_cpu(&self.spec, dpi)?)
+    }
+
+    /// Render this figure to straight RGBA8 pixels at `dpi` via the pure-Rust CPU rasterizer
+    /// (zero GPU initialization overhead).
+    pub fn to_rgba_cpu(&self, dpi: f64) -> Result<RgbaImage, PlotatoError> {
+        Ok(plotato_render_wgpu::render_rgba_cpu(&self.spec, dpi)?)
     }
 
     /// Render this figure to publication vector PDF bytes via `krilla`.
@@ -925,10 +939,21 @@ mod tests {
         assert!(svg.contains("Multi-Subplot Facade Verification"));
         assert!(svg.contains("(a)"));
 
-        // PNG
+        // PNG (GPU + CPU)
         let png = fig.to_png(100.0).expect("to_png should succeed");
         assert!(png.len() > 200);
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+
+        let png_cpu = fig.to_png_cpu(100.0).expect("to_png_cpu should succeed");
+        assert!(png_cpu.len() > 200);
+        assert_eq!(&png_cpu[..8], b"\x89PNG\r\n\x1a\n");
+
+        let rgba_cpu = fig.to_rgba_cpu(100.0).expect("to_rgba_cpu should succeed");
+        assert!(rgba_cpu.width > 0 && rgba_cpu.height > 0);
+        assert_eq!(
+            rgba_cpu.pixels.len(),
+            (rgba_cpu.width * rgba_cpu.height * 4) as usize
+        );
 
         // PDF
         let pdf = fig.to_pdf().expect("to_pdf should succeed");

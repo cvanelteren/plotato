@@ -9,6 +9,7 @@ pub enum BackendKind {
     Auto,
     WgpuFast,
     WgpuQuality,
+    Cpu,
     Svg,
     Pdf,
     Html,
@@ -22,6 +23,9 @@ impl BackendKind {
             "auto" => Some(Self::Auto),
             "gpu" | "wgpu" | "wgpu-fast" | "wgpu_fast" | "fast" => Some(Self::WgpuFast),
             "wgpu-quality" | "wgpu_quality" | "quality" => Some(Self::WgpuQuality),
+            "cpu" | "cpu-raster" | "cpu_raster" | "tiny-skia" | "tiny_skia" | "skia" | "resvg" => {
+                Some(Self::Cpu)
+            }
             "svg" => Some(Self::Svg),
             "pdf" => Some(Self::Pdf),
             "html" => Some(Self::Html),
@@ -130,6 +134,22 @@ mod tests {
             BackendKind::from_str_spec("quality"),
             Some(BackendKind::WgpuQuality)
         );
+        assert_eq!(BackendKind::from_str_spec("cpu"), Some(BackendKind::Cpu));
+        assert_eq!(BackendKind::from_str_spec("CPU"), Some(BackendKind::Cpu));
+        assert_eq!(
+            BackendKind::from_str_spec("cpu-raster"),
+            Some(BackendKind::Cpu)
+        );
+        assert_eq!(
+            BackendKind::from_str_spec("cpu_raster"),
+            Some(BackendKind::Cpu)
+        );
+        assert_eq!(
+            BackendKind::from_str_spec("tiny-skia"),
+            Some(BackendKind::Cpu)
+        );
+        assert_eq!(BackendKind::from_str_spec("skia"), Some(BackendKind::Cpu));
+        assert_eq!(BackendKind::from_str_spec("resvg"), Some(BackendKind::Cpu));
         assert_eq!(BackendKind::from_str_spec("svg"), Some(BackendKind::Svg));
         assert_eq!(BackendKind::from_str_spec("pdf"), Some(BackendKind::Pdf));
         assert_eq!(BackendKind::from_str_spec("html"), Some(BackendKind::Html));

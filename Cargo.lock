@@ -3968,11 +3968,13 @@ dependencies = [
  "fontdue",
  "glam",
  "plotato-core",
+ "plotato-export-svg",
  "plotato-geo",
  "plotato-layout",
  "plotato-style",
  "png",
  "pollster 1.0.3",
+ "resvg",
  "thiserror 2.0.21",
  "wgpu",
 ]
