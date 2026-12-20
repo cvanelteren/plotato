@@ -107,10 +107,92 @@ fn exp_inv_direct(t: f64, a: f64, b: f64, c: f64) -> f64 {
     }
 }
 
-fn cutoff_table(
-    thresholds: &[f64],
-    scales: &[f64],
-) -> Option<(Vec<f64>, f64, Vec<f64>, f64, Vec<f64>)> {
+#[inline]
+fn cutoff_finite_pos(s: f64) -> f64 {
+    if s.is_finite() && s > 0.0 { s } else { 1.0 }
+}
+
+#[inline]
+fn cutoff_seg_slope(s: f64) -> f64 {
+    if s.is_infinite() {
+        0.0
+    } else if s.is_finite() && s > 0.0 {
+        s
+    } else {
+        1.0
+    }
+}
+
+#[inline]
+fn cutoff_slopes_for(scales: &[f64], m: usize) -> (f64, f64) {
+    if scales.len() == m + 1 {
+        (cutoff_finite_pos(scales[0]), cutoff_finite_pos(scales[m]))
+    } else {
+        (
+            1.0,
+            cutoff_finite_pos(scales.get(m.saturating_sub(1)).copied().unwrap_or(1.0)),
+        )
+    }
+}
+
+#[inline]
+fn cutoff_seg_slope_at(scales: &[f64], m: usize, i: usize) -> f64 {
+    let raw = if scales.len() == m + 1 {
+        scales[i + 1]
+    } else {
+        scales.get(i).copied().unwrap_or(1.0)
+    };
+    cutoff_seg_slope(raw)
+}
+
+#[inline]
+fn cutoff_is_sorted_finite(thresholds: &[f64]) -> bool {
+    !thresholds.is_empty()
+        && thresholds.iter().all(|v| v.is_finite())
+        && thresholds.windows(2).all(|w| w[0] <= w[1])
+}
+
+fn cutoff_forward_sorted(v: f64, ts: &[f64], scales: &[f64]) -> f64 {
+    let m = ts.len();
+    let (pre, post) = cutoff_slopes_for(scales, m);
+    if v <= ts[0] {
+        return ts[0] + (v - ts[0]) * pre;
+    }
+    let mut y = ts[0];
+    for i in 0..m - 1 {
+        let s = cutoff_seg_slope_at(scales, m, i);
+        if v <= ts[i + 1] {
+            return y + (v - ts[i]) * s;
+        }
+        y += (ts[i + 1] - ts[i]) * s;
+    }
+    y + (v - ts[m - 1]) * post
+}
+
+fn cutoff_inverse_sorted(t: f64, ts: &[f64], scales: &[f64]) -> f64 {
+    let m = ts.len();
+    let (pre, post) = cutoff_slopes_for(scales, m);
+    let y0 = ts[0];
+    if t <= y0 {
+        return ts[0] + (t - y0) / pre;
+    }
+    let mut y = y0;
+    for i in 0..m - 1 {
+        let s = cutoff_seg_slope_at(scales, m, i);
+        let y_next = y + (ts[i + 1] - ts[i]) * s;
+        if y_next > y && t >= y && t <= y_next {
+            return ts[i] + (t - y) / s;
+        }
+        y = y_next;
+    }
+    if t >= y {
+        ts[m - 1] + (t - y) / post
+    } else {
+        ts[m - 1]
+    }
+}
+
+fn cutoff_clean_thresholds(thresholds: &[f64]) -> Option<Vec<f64>> {
     let mut ts: Vec<f64> = thresholds
         .iter()
         .copied()
@@ -122,41 +204,7 @@ fn cutoff_table(
     if !ts.windows(2).all(|w| w[0] <= w[1]) {
         ts.sort_by(|a, b| a.total_cmp(b));
     }
-    let m = ts.len();
-    let finite_pos = |s: f64| if s.is_finite() && s > 0.0 { s } else { 1.0 };
-    let seg_slope = |s: f64| {
-        if s.is_infinite() {
-            0.0
-        } else if s.is_finite() && s > 0.0 {
-            s
-        } else {
-            1.0
-        }
-    };
-
-    let (pre_slope, seg_slopes, post_slope) = if scales.len() == m + 1 {
-        let pre = finite_pos(scales[0]);
-        let segs: Vec<f64> = (0..m.saturating_sub(1))
-            .map(|i| seg_slope(scales[i + 1]))
-            .collect();
-        let post = finite_pos(scales[m]);
-        (pre, segs, post)
-    } else {
-        let pre = 1.0;
-        let segs: Vec<f64> = (0..m.saturating_sub(1))
-            .map(|i| seg_slope(scales.get(i).copied().unwrap_or(1.0)))
-            .collect();
-        let post = finite_pos(scales.get(m.saturating_sub(1)).copied().unwrap_or(1.0));
-        (pre, segs, post)
-    };
-
-    let mut ys = Vec::with_capacity(m);
-    ys.push(ts[0]);
-    for i in 0..m.saturating_sub(1) {
-        let prev = ys[i];
-        ys.push(prev + (ts[i + 1] - ts[i]) * seg_slopes[i]);
-    }
-    Some((ts, pre_slope, seg_slopes, post_slope, ys))
+    Some(ts)
 }
 
 pub fn scale_forward(v: f64, scale: &ScaleKind) -> f64 {
@@ -256,18 +304,13 @@ pub fn scale_forward(v: f64, scale: &ScaleKind) -> f64 {
             if !v.is_finite() {
                 return f64::NAN;
             }
-            let Some((ts, pre, segs, post, ys)) = cutoff_table(thresholds, scales) else {
+            if cutoff_is_sorted_finite(thresholds) {
+                return cutoff_forward_sorted(v, thresholds, scales);
+            }
+            let Some(ts) = cutoff_clean_thresholds(thresholds) else {
                 return v;
             };
-            let m = ts.len();
-            if v <= ts[0] {
-                return ys[0] + (v - ts[0]) * pre;
-            }
-            if v >= ts[m - 1] {
-                return ys[m - 1] + (v - ts[m - 1]) * post;
-            }
-            let idx = ts.partition_point(|&t| t <= v).saturating_sub(1).min(m - 2);
-            ys[idx] + (v - ts[idx]) * segs[idx]
+            cutoff_forward_sorted(v, &ts, scales)
         }
         ScaleKind::Asinh { linear_width } => {
             if !v.is_finite() {
@@ -368,22 +411,13 @@ pub fn scale_inverse(t: f64, scale: &ScaleKind) -> f64 {
             if !t.is_finite() {
                 return f64::NAN;
             }
-            let Some((ts, pre, segs, post, ys)) = cutoff_table(thresholds, scales) else {
+            if cutoff_is_sorted_finite(thresholds) {
+                return cutoff_inverse_sorted(t, thresholds, scales);
+            }
+            let Some(ts) = cutoff_clean_thresholds(thresholds) else {
                 return t;
             };
-            let m = ts.len();
-            if t <= ys[0] {
-                return ts[0] + (t - ys[0]) / pre;
-            }
-            if t >= ys[m - 1] {
-                return ts[m - 1] + (t - ys[m - 1]) / post;
-            }
-            for i in 0..m - 1 {
-                if ys[i + 1] > ys[i] && t >= ys[i] && t <= ys[i + 1] {
-                    return ts[i] + (t - ys[i]) / segs[i];
-                }
-            }
-            ts[m - 1]
+            cutoff_inverse_sorted(t, &ts, scales)
         }
         ScaleKind::Asinh { linear_width } => {
             if !t.is_finite() {
@@ -652,5 +686,26 @@ mod tests {
         );
         let old_merc: ScaleKind = serde_json::from_str(r#"{"MercatorLat":{}}"#).unwrap();
         assert_eq!(old_merc, ScaleKind::MercatorLat { thresh: 85.0 });
+    }
+
+    #[test]
+    fn cutoff_fast_and_unsorted_paths_agree() {
+        let sorted = ScaleKind::Cutoff {
+            thresholds: vec![0.0, 10.0, 30.0],
+            scales: vec![0.5, 2.0, 0.25, 1.5],
+        };
+        let unsorted = ScaleKind::Cutoff {
+            thresholds: vec![30.0, f64::NAN, 0.0, 10.0],
+            scales: vec![0.5, 2.0, 0.25, 1.5],
+        };
+        for &v in &[-5.0, 0.0, 5.0, 10.0, 20.0, 30.0, 50.0] {
+            let f_s = scale_forward(v, &sorted);
+            let f_u = scale_forward(v, &unsorted);
+            assert!((f_s - f_u).abs() < 1e-12, "v={v}, f_s={f_s}, f_u={f_u}");
+            let inv_s = scale_inverse(f_s, &sorted);
+            let inv_u = scale_inverse(f_u, &unsorted);
+            assert!((inv_s - v).abs() < 1e-12, "v={v}, inv_s={inv_s}");
+            assert!((inv_u - v).abs() < 1e-12, "v={v}, inv_u={inv_u}");
+        }
     }
 }

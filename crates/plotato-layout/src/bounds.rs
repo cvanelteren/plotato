@@ -50,6 +50,7 @@ struct AxisAccumulator {
     has_non_bar_below_zero: bool,
     has_non_bar_above_zero: bool,
     is_log: bool,
+    is_logit: bool,
 }
 
 impl AxisAccumulator {
@@ -65,6 +66,7 @@ impl AxisAccumulator {
                 scale,
                 ScaleKind::Log { .. } | ScaleKind::Inverse | ScaleKind::Exp { inverse: true, .. }
             ),
+            is_logit: matches!(scale, ScaleKind::Logit),
         }
     }
 
@@ -74,6 +76,9 @@ impl AxisAccumulator {
             return;
         }
         if self.is_log && v <= 0.0 {
+            return;
+        }
+        if self.is_logit && !(v > 0.0 && v < 1.0) {
             return;
         }
         if v < self.min {
@@ -86,7 +91,7 @@ impl AxisAccumulator {
     }
 
     fn push_non_bar(&mut self, v: f64) {
-        if !v.is_finite() || (self.is_log && v <= 0.0) {
+        if !v.is_finite() || (self.is_log && v <= 0.0) || (self.is_logit && !(v > 0.0 && v < 1.0)) {
             return;
         }
         if v < 0.0 {
@@ -468,19 +473,23 @@ fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
     let anchor_x_min_zero = x_acc.has_zero_anchored_bar
         && !x_acc.has_non_bar_below_zero
         && !x_acc.is_log
+        && !x_acc.is_logit
         && x_raw.is_some_and(|(lo, _)| lo >= 0.0);
     let anchor_x_max_zero = x_acc.has_zero_anchored_bar
         && !x_acc.has_non_bar_above_zero
         && !x_acc.is_log
+        && !x_acc.is_logit
         && x_raw.is_some_and(|(_, hi)| hi <= 0.0);
 
     let anchor_y_min_zero = y_acc.has_zero_anchored_bar
         && !y_acc.has_non_bar_below_zero
         && !y_acc.is_log
+        && !y_acc.is_logit
         && y_raw.is_some_and(|(lo, _)| lo >= 0.0);
     let anchor_y_max_zero = y_acc.has_zero_anchored_bar
         && !y_acc.has_non_bar_above_zero
         && !y_acc.is_log
+        && !y_acc.is_logit
         && y_raw.is_some_and(|(_, hi)| hi <= 0.0);
 
     RawAxesData {
@@ -1431,5 +1440,38 @@ mod tests {
         let b4 = resolve_single_axes_bounds(&ax_pow_lat, &theme);
         assert!(b4.x_bounds.0 < -16.0 && b4.x_bounds.1 > 16.0);
         assert!(b4.y_bounds.0 >= -85.0 && b4.y_bounds.1 <= 85.0);
+    }
+
+    #[test]
+    fn logit_bounds_ignore_boundary_and_out_of_range_values() {
+        let theme = Theme::ultraplot();
+        let ax = make_line_axes(
+            ScaleKind::Logit,
+            ScaleKind::Linear,
+            vec![-0.2, 0.0, 0.2, 0.5, 0.8, 1.0, 1.5],
+            vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+        );
+        let b = resolve_single_axes_bounds(&ax, &theme);
+        // Should bound around interior (0.2, 0.8) with 5% margin, NOT collapse to (0.01, 0.99) or 1e-7
+        assert!(
+            b.x_bounds.0 > 0.10 && b.x_bounds.0 < 0.20,
+            "lo={}",
+            b.x_bounds.0
+        );
+        assert!(
+            b.x_bounds.1 > 0.80 && b.x_bounds.1 < 0.90,
+            "hi={}",
+            b.x_bounds.1
+        );
+
+        // Only out-of-range / boundary values -> clean fallback to (0.01, 0.99)
+        let ax_only_boundary = make_line_axes(
+            ScaleKind::Logit,
+            ScaleKind::Linear,
+            vec![0.0, 1.0],
+            vec![0.0, 1.0],
+        );
+        let b_empty = resolve_single_axes_bounds(&ax_only_boundary, &theme);
+        assert_eq!(b_empty.x_bounds, (0.01, 0.99));
     }
 }
