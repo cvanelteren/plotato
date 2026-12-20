@@ -22,7 +22,7 @@
   --text-4xl: clamp(3.4rem, 7vw, 6.8rem);
 
   /* Layout metrics */
-  --header-height: 3.75rem;
+  --header-height: 4.35rem;
   --sidebar-width: 16rem;
   --measure: 44rem;
   --container-max: 84rem;

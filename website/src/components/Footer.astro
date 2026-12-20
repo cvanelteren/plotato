@@ -9,10 +9,10 @@ const year = new Date().getFullYear();
     <div class="plt-footer-brand">
       <div class="plt-footer-title">
         <img
-          src={withBase("/images/plotato_logo_sm.png")}
+          src={withBase("/images/plotato_logo.png")}
           alt=""
-          width="38"
-          height="38"
+          width="84"
+          height="84"
           class="plt-footer-logo"
         />
         <strong>plotato</strong>
@@ -77,17 +77,19 @@ const year = new Date().getFullYear();
   .plt-footer-title {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: 0.9rem;
     font-family: var(--font-serif);
-    font-size: 1.28rem;
+    font-size: 1.55rem;
     color: var(--stage-ink);
   }
 
   .plt-footer-logo {
-    width: 32px;
-    height: 32px;
+    width: 84px;
+    height: 84px;
+    object-fit: contain;
     display: block;
     flex-shrink: 0;
+    filter: drop-shadow(0 4px 16px rgba(235, 176, 77, 0.25));
   }
 
   .plt-footer-title strong {

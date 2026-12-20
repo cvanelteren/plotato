@@ -17,8 +17,8 @@ const currentPath = Astro.url.pathname;
         <img
           src={withBase("/images/plotato_logo_sm.png")}
           alt=""
-          width="28"
-          height="28"
+          width="46"
+          height="46"
           class="plt-brand-mark"
         />
         <span class="plt-brand-word">plotato</span>
@@ -121,14 +121,16 @@ const currentPath = Astro.url.pathname;
   }
 
   .plt-brand-mark {
-    width: 24px;
-    height: 24px;
+    width: 46px;
+    height: 46px;
+    object-fit: contain;
     display: block;
+    filter: drop-shadow(0 2px 10px rgba(235, 176, 77, 0.28));
   }
 
   .plt-brand-word {
     font-family: var(--font-serif);
-    font-size: 1.24rem;
+    font-size: 1.4rem;
     font-weight: 500;
     letter-spacing: -0.02em;
     color: var(--ink);

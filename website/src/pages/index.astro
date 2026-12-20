@@ -292,8 +292,8 @@ const references = [
         <img
           src={withBase("/images/plotato_logo_sm.png")}
           alt=""
-          width="28"
-          height="28"
+          width="48"
+          height="48"
           class="plt-topnav-logo"
         />
         <span>plotato</span>
@@ -337,15 +337,15 @@ const references = [
           <img
             src={withBase("/images/plotato_jump.gif")}
             alt="Plotato mascot sprinting and leaping over a teal data curve"
-            width="104"
-            height="104"
+            width="280"
+            height="280"
             class="plt-hero-mascot plt-mascot-animated"
           />
           <img
             src={withBase("/images/plotato_logo.png")}
             alt="Plotato mascot sprinting with a teal data curve trail"
-            width="92"
-            height="92"
+            width="260"
+            height="260"
             class="plt-hero-mascot plt-mascot-static"
           />
         </div>
@@ -482,8 +482,8 @@ const references = [
           <img
             src={withBase("/images/plotato_jump.gif")}
             alt="Plotato mascot leaping over a data peak"
-            width="84"
-            height="84"
+            width="180"
+            height="180"
             loading="lazy"
             class="plt-bench-mascot"
           />
@@ -775,8 +775,8 @@ const references = [
     position: relative;
     width: 100%;
     height: 100svh;
-    min-height: 620px;
-    max-height: 980px;
+    min-height: 700px;
+    max-height: 1080px;
     overflow: hidden;
     display: grid;
     grid-template-rows: auto 1fr;
@@ -802,10 +802,10 @@ const references = [
   .plt-topnav-brand {
     display: inline-flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     color: var(--stage-ink);
     font-family: var(--font-serif);
-    font-size: 1.28rem;
+    font-size: 1.46rem;
     font-weight: 500;
     letter-spacing: -0.02em;
     flex-shrink: 0;
@@ -816,11 +816,11 @@ const references = [
   }
 
   .plt-topnav-logo {
-    width: 28px;
-    height: 28px;
+    width: 48px;
+    height: 48px;
     display: block;
     object-fit: contain;
-    filter: drop-shadow(0 2px 8px rgba(235, 176, 77, 0.25));
+    filter: drop-shadow(0 3px 12px rgba(235, 176, 77, 0.32));
   }
 
   .plt-topnav-links {
@@ -890,9 +890,10 @@ const references = [
   }
 
   .plt-hero-lockup {
-    display: inline-flex;
-    align-items: center;
-    gap: 16px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
   }
 
   .plt-hero-mascot-wrap {
@@ -900,15 +901,16 @@ const references = [
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: clamp(78px, 7.6vw, 108px);
-    height: clamp(78px, 7.6vw, 108px);
+    width: clamp(200px, 21vw, 300px);
+    height: clamp(200px, 21vw, 300px);
+    margin: -18px 0 -22px -14px;
     border-radius: 50%;
     background: radial-gradient(
       circle at 50% 54%,
       rgba(250, 240, 224, 0.22) 0%,
-      rgba(235, 176, 77, 0.14) 48%,
-      rgba(40, 183, 180, 0.04) 72%,
-      transparent 78%
+      rgba(235, 176, 77, 0.16) 44%,
+      rgba(40, 183, 180, 0.06) 66%,
+      transparent 76%
     );
     flex-shrink: 0;
   }
@@ -918,7 +920,7 @@ const references = [
     height: 100%;
     object-fit: contain;
     display: block;
-    filter: drop-shadow(0 6px 18px rgba(235, 176, 77, 0.28));
+    filter: drop-shadow(0 12px 32px rgba(235, 176, 77, 0.32));
   }
 
   .plt-mascot-static {
@@ -946,19 +948,19 @@ const references = [
   }
 
   .plt-bench-mascot {
-    width: 84px;
-    height: 84px;
+    width: clamp(140px, 14vw, 190px);
+    height: clamp(140px, 14vw, 190px);
     object-fit: contain;
     flex-shrink: 0;
-    border-radius: 18px;
-    padding: 4px;
+    border-radius: 26px;
+    padding: 6px;
     background: radial-gradient(
       circle at 50% 55%,
-      rgba(250, 240, 224, 0.18) 0%,
-      rgba(235, 176, 77, 0.08) 65%,
-      transparent 100%
+      rgba(250, 240, 224, 0.2) 0%,
+      rgba(235, 176, 77, 0.1) 60%,
+      transparent 95%
     );
-    filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.35));
+    filter: drop-shadow(0 8px 22px rgba(0, 0, 0, 0.38));
   }
 
   .plt-hero-copy h1 {
