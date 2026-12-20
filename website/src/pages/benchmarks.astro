@@ -3,12 +3,12 @@ import DocsLayout from "../layouts/DocsLayout.astro";
 import { withBase } from "../lib/url";
 
 const headings = [
-  { slug: "headline-results", text: "Runs on a potato" },
-  { slug: "visual-comparison", text: "Format comparison (rendered by Plotato)" },
-  { slug: "all-backends", text: "All 5 Plotato backends under 100 ms" },
-  { slug: "speedup-overview", text: "Speedup overview" },
-  { slug: "full-matrix", text: "Complete multi-backend timing matrix" },
-  { slug: "gpu-modes", text: "wgpu-fast vs wgpu-quality & methodology" },
+  { slug: "headline-results", text: "Summary" },
+  { slug: "visual-comparison", text: "PNG, SVG and PDF timings" },
+  { slug: "all-backends", text: "Plotato backends and the 100 ms threshold" },
+  { slug: "speedup-overview", text: "Speedup over UltraPlot" },
+  { slug: "full-matrix", text: "Timing table" },
+  { slug: "gpu-modes", text: "GPU modes" },
 ];
 
 interface WorkloadRow {
@@ -114,24 +114,24 @@ const workloads: WorkloadRow[] = [
 const formatCharts = [
   {
     id: "png",
-    label: "PNG (wgpu GPU)",
+    label: "PNG",
     src: "/generated/benchmarks/bench_png.svg",
     alt: "Plotato-rendered horizontal log-scale bar chart comparing PNG render times for Plotato wgpu, Matplotlib, and UltraPlot across five workloads",
-    caption: "End-to-end PNG timing at 150 DPI. Plotato renders through wgpu 4× MSAA; Matplotlib and UltraPlot use Agg.",
+    caption: "PNG export at 150 DPI. Plotato uses wgpu with 4× MSAA. Matplotlib and UltraPlot use Agg.",
   },
   {
     id: "svg",
-    label: "SVG (Vector)",
+    label: "SVG",
     src: "/generated/benchmarks/bench_svg.svg",
     alt: "Plotato-rendered horizontal log-scale bar chart comparing SVG export times for Plotato, Matplotlib, and UltraPlot across five workloads",
-    caption: "Pure vector SVG export. Plotato finishes the 2×2 multi-subplot figure in 2.3 ms (290× faster than UltraPlot).",
+    caption: "SVG export. Plotato writes the 2×2 subplot figure in 2.3 ms. UltraPlot takes 667.4 ms.",
   },
   {
     id: "pdf",
-    label: "PDF (krilla)",
+    label: "PDF",
     src: "/generated/benchmarks/bench_pdf.svg",
     alt: "Plotato-rendered horizontal log-scale bar chart comparing PDF export times for Plotato krilla, Matplotlib, and UltraPlot across five workloads",
-    caption: "Press-ready vector PDF export via krilla. Dense 50k scatter drops from 4,204 ms in UltraPlot to 62.1 ms.",
+    caption: "PDF export. Plotato uses krilla. The 50k-point scatter takes 62.1 ms in Plotato and 4,204 ms in UltraPlot.",
   },
 ] as const;
 
@@ -147,68 +147,69 @@ function ratio(base: number, pt: number): string {
 ---
 
 <DocsLayout
-  title="Multi-backend benchmarks"
-  description="Runs on a potato. Every chart on this page is rendered natively by Plotato's Rust SVG backend, comparing wgpu GPU, pure vector SVG, krilla PDF, Typst, and zero-JS interactive HTML against UltraPlot and Matplotlib."
+  title="Benchmarks"
+  description="Render times for the five Plotato backends, compared with UltraPlot 2.7 and Matplotlib 3.11. Plotato draws every chart on this page with its own SVG backend."
   section="Performance"
   tone="advanced"
   headings={headings}
   wide={true}
 >
-  <h2 id="headline-results">Runs on a potato</h2>
+  <h2 id="headline-results">Summary</h2>
   <p>
-    Every benchmark chart below is rendered directly by Plotato's own Rust SVG backend
-    (<code>plotato-export-svg</code>). Timings measure the full Python pipeline — figure creation,
-    deterministic Rust layout, and export to disk or bytes — reporting the median of 5 runs after 1
-    warmup at 150 DPI (Linux x86_64, Python 3.13).
+    Plotato draws every chart on this page with its own Rust SVG backend
+    (<code>plotato-export-svg</code>). Each timing covers the full Python call: figure creation,
+    layout in Rust, and export to a file or to bytes. We report the median of 5 runs after 1 warmup
+    run, at 150 DPI, on Linux x86_64 with Python 3.13.
   </p>
 
-  <div class="plt-kpi-grid plt-wide">
-    <div class="plt-kpi">
-      <span class="plt-kpi-num">67.7×</span>
-      <strong>Dense Scatter 50k PDF</strong>
-      <span>62.1 ms vs 4,204 ms UltraPlot - 59.9× vs Matplotlib (3,721 ms)</span>
-    </div>
-    <div class="plt-kpi">
-      <span class="plt-kpi-num">56.0×</span>
-      <strong>Multi-Subplot 2×2 PNG</strong>
-      <span>8.8 ms vs 492.8 ms UltraPlot - 290× faster SVG (2.3 ms vs 667.4 ms)</span>
-    </div>
-    <div class="plt-kpi">
-      <span class="plt-kpi-num">14.06 ms</span>
-      <strong>199 / 199 Visual Test Suite</strong>
-      <span>Median render time across the official UltraPlot visual test suite</span>
-    </div>
-    <div class="plt-kpi">
-      <span class="plt-kpi-num">&lt;100 ms</span>
-      <strong>Faster than a blink</strong>
-      <span>Feels instantaneous (human blink ~150 ms) across all 5 backends on every workload</span>
-    </div>
-  </div>
+  <table class="plt-bm-summary plt-wide">
+    <tbody>
+      <tr>
+        <th scope="row">67.7×</th>
+        <td>
+          50k-point scatter, PDF export. Plotato takes 62.1 ms. UltraPlot takes 4,204 ms and
+          Matplotlib takes 3,721 ms.
+        </td>
+      </tr>
+      <tr>
+        <th scope="row">56.0×</th>
+        <td>
+          2×2 subplots, PNG export. Plotato takes 8.8 ms and UltraPlot takes 492.8 ms. For SVG the
+          ratio is 290× (2.3 ms against 667.4 ms).
+        </td>
+      </tr>
+      <tr>
+        <th scope="row">14.06 ms</th>
+        <td>Median render time across the UltraPlot visual test suite, which Plotato tracks for compatibility.</td>
+      </tr>
+      <tr>
+        <th scope="row">&lt; 100 ms</th>
+        <td>Every Plotato backend, on every workload. A human blink takes about 150 ms.</td>
+      </tr>
+    </tbody>
+  </table>
 
-  <h2 id="visual-comparison">Format comparison (rendered by Plotato)</h2>
+  <h2 id="visual-comparison">PNG, SVG and PDF timings</h2>
   <p>
-    Switch between PNG (GPU raster), SVG (pure vector), and PDF (krilla) to inspect Plotato against
-    Matplotlib 3.11 and UltraPlot 2.7 on all five workloads.
+    Select a format to compare Plotato with Matplotlib 3.11 and UltraPlot 2.7 on the five workloads.
+    The time axis is logarithmic.
   </p>
 
   <div class="plt-bm-panel plt-wide" data-bm-root>
-    <div class="plt-bm-tabs-bar">
-      <div class="plt-bm-tabs" role="tablist" aria-label="Select output format">
-        {
-          formatCharts.map((c, idx) => (
-            <button
-              type="button"
-              role="tab"
-              aria-selected={idx === 0 ? "true" : "false"}
-              class:list={["plt-bm-tab", { "is-active": idx === 0 }]}
-              data-bm-fmt={c.id}
-            >
-              {c.label}
-            </button>
-          ))
-        }
-      </div>
-      <span class="plt-bm-dogfood font-mono">Rendered by Plotato SVG</span>
+    <div class="plt-bm-tabs" role="tablist" aria-label="Output format">
+      {
+        formatCharts.map((c, idx) => (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={idx === 0 ? "true" : "false"}
+            class:list={["plt-bm-tab", { "is-active": idx === 0 }]}
+            data-bm-fmt={c.id}
+          >
+            {c.label}
+          </button>
+        ))
+      }
     </div>
 
     {
@@ -223,22 +224,20 @@ function ratio(base: number, pt: number): string {
             class="plt-bm-svg"
           />
           <figcaption class="plt-bm-caption">
-            <span>{c.caption}</span>
-            <a href={withBase(c.src)} target="_blank" rel="noopener noreferrer" class="font-mono">
-              Open SVG ↗
-            </a>
+            {c.caption}{" "}
+            <a href={withBase(c.src)} target="_blank" rel="noopener noreferrer">Open SVG</a>
           </figcaption>
         </figure>
       ))
     }
   </div>
 
-  <h2 id="all-backends">All 5 Plotato backends under 100 ms</h2>
+  <h2 id="all-backends">Plotato backends and the 100 ms threshold</h2>
   <p>
-    In human-computer interaction, <strong>100 ms</strong> is the classic threshold where a system
-    feels instantaneous — faster than a human blink (~150 ms). Above 1 second, people lose their
-    train of thought and wait. Every single Plotato backend stays inside the instant zone on all
-    five workloads.
+    In human-computer interaction, 100 ms is the usual threshold for a response that feels
+    instantaneous. That is faster than a human blink, which takes about 150 ms. After about 1 second,
+    people lose their train of thought and start to wait. All five Plotato backends stay below 100 ms
+    on all five workloads.
   </p>
 
   <figure class="plt-bm-plate plt-wide">
@@ -251,16 +250,16 @@ function ratio(base: number, pt: number): string {
       class="plt-bm-svg"
     />
     <figcaption class="plt-bm-caption">
-      <span>Generated by <code>website/scripts/generate_benchmarks.py</code> with <code>import plotato as plt</code>.</span>
-      <a href={withBase("/generated/benchmarks/bench_backends.svg")} target="_blank" rel="noopener noreferrer" class="font-mono">
-        Open SVG ↗
-      </a>
+      Render time per backend and workload. The script <code>website/scripts/generate_benchmarks.py</code>
+      makes this chart with <code>import plotato as plt</code>.{" "}
+      <a href={withBase("/generated/benchmarks/bench_backends.svg")} target="_blank" rel="noopener noreferrer">Open SVG</a>
     </figcaption>
   </figure>
 
-  <h2 id="speedup-overview">Speedup overview</h2>
+  <h2 id="speedup-overview">Speedup over UltraPlot</h2>
   <p>
-    Relative speedup of Plotato over UltraPlot across PNG, SVG, and PDF on each workload (higher is better).
+    The speedup is the UltraPlot time divided by the Plotato time, for PNG, SVG and PDF on each
+    workload. A higher value is better.
   </p>
 
   <figure class="plt-bm-plate plt-wide">
@@ -273,17 +272,15 @@ function ratio(base: number, pt: number): string {
       class="plt-bm-svg"
     />
     <figcaption class="plt-bm-caption">
-      <span>Speedup ratios (<code>UltraPlot ms / Plotato ms</code>) across PNG, SVG, and PDF.</span>
-      <a href={withBase("/generated/benchmarks/bench_speedup.svg")} target="_blank" rel="noopener noreferrer" class="font-mono">
-        Open SVG ↗
-      </a>
+      Speedup factors range from about 4× to 290×. The axis is logarithmic.{" "}
+      <a href={withBase("/generated/benchmarks/bench_speedup.svg")} target="_blank" rel="noopener noreferrer">Open SVG</a>
     </figcaption>
   </figure>
 
-  <h2 id="full-matrix">Complete multi-backend timing matrix</h2>
+  <h2 id="full-matrix">Timing table</h2>
   <p>
-    Values report median milliseconds across all five Plotato backends, UltraPlot 2.7, and Matplotlib 3.11
-    (lower is better). UltraPlot and Matplotlib do not ship native Typst or zero-JS interactive HTML backends.
+    Median time in milliseconds. A lower value is better. UltraPlot and Matplotlib have no native
+    Typst or HTML backend, so the table shows only their PNG and PDF times.
   </p>
 
   <div class="plt-table-wrap">
@@ -298,22 +295,22 @@ function ratio(base: number, pt: number): string {
           <th>Plotato HTML</th>
           <th>UltraPlot PNG / PDF</th>
           <th>Matplotlib PNG / PDF</th>
-          <th>Speedup (PNG)</th>
+          <th>PNG speedup</th>
         </tr>
       </thead>
       <tbody>
         {
           workloads.map((w) => (
             <tr>
-              <td><strong>{w.name}</strong></td>
-              <td class="font-mono is-hi">{fmtMs(w.ptPng)}</td>
+              <td>{w.name}</td>
+              <td class="font-mono">{fmtMs(w.ptPng)}</td>
               <td class="font-mono">{fmtMs(w.ptSvg)}</td>
               <td class="font-mono">{fmtMs(w.ptPdf)}</td>
               <td class="font-mono">{fmtMs(w.ptTypst)}</td>
               <td class="font-mono">{fmtMs(w.ptHtml)}</td>
               <td class="font-mono">{fmtMs(w.upltPng)} / {fmtMs(w.upltPdf)}</td>
               <td class="font-mono">{fmtMs(w.mplPng)} / {fmtMs(w.mplPdf)}</td>
-              <td class="font-mono is-speedup">{ratio(w.upltPng, w.ptPng)}</td>
+              <td class="font-mono">{ratio(w.upltPng, w.ptPng)}</td>
             </tr>
           ))
         }
@@ -321,32 +318,30 @@ function ratio(base: number, pt: number): string {
     </table>
   </div>
 
-  <h2 id="gpu-modes">wgpu-fast vs wgpu-quality &amp; methodology</h2>
+  <h2 id="gpu-modes">GPU modes</h2>
   <p>
-    <code>plotato-render-wgpu</code> includes two GPU rasterization modes that share the same compiled
-    scene geometry:
+    <code>plotato-render-wgpu</code> has two raster modes. Both use the same compiled scene geometry.
   </p>
   <ul>
     <li>
-      <code>wgpu-fast</code> uses screen-space min/max decimation for dense time series (100k lines render
-      in <code>0.73 ms</code>) and 1× SDF markers (10k scatter PNG in <code>3.11 ms</code>). Use it for
-      interactive exploration and 120 FPS panning in GPUI 0.3.
+      <code>wgpu-fast</code> decimates dense time series to the min and max value per screen column.
+      It draws markers as 1× SDF sprites. A 100k-point line renders in <code>0.73 ms</code>, and a
+      10k-point scatter PNG renders in <code>3.11 ms</code>. Use this mode for interactive work, for
+      example 120 FPS panning in the GPUI 0.3 window.
     </li>
     <li>
-      <code>wgpu-quality</code> enables 4× MSAA, analytical anti-aliased strokes, and a
-      <code>Depth32Float</code> hardware Z-buffer for 3D surfaces and globes. Plotato uses it by default
-      for publication raster export.
+      <code>wgpu-quality</code> adds 4× MSAA and analytic anti-aliased strokes. It uses a
+      <code>Depth32Float</code> hardware Z-buffer for 3D surfaces and globes. This is the default mode
+      for raster export.
     </li>
   </ul>
-  <div class="plt-callout plt-callout-tip">
-    <p class="plt-callout-title">Switch backends anytime</p>
-    <p>
-      In Python, call <code>plt.set_backend("wgpu-fast")</code>, <code>plt.set_backend("wgpu-quality")</code>,
-      or <code>plt.set_backend("typst")</code> to change the default backend. You can also call
-      <code>fig.to_svg()</code>, <code>fig.to_pdf()</code>, <code>fig.to_png()</code>,
-      <code>fig.to_html()</code>, and <code>fig.to_typst()</code> directly on any figure without rebuilding it.
-    </p>
-  </div>
+  <p>
+    To change the default backend, call <code>plt.set_backend("wgpu-fast")</code>,
+    <code>plt.set_backend("wgpu-quality")</code> or <code>plt.set_backend("typst")</code>. You can
+    also export one figure to a given format with <code>fig.to_png()</code>, <code>fig.to_svg()</code>,
+    <code>fig.to_pdf()</code>, <code>fig.to_typst()</code> or <code>fig.to_html()</code>. The figure
+    does not need to be rebuilt.
+  </p>
 </DocsLayout>
 
 <script is:inline>
@@ -372,79 +367,64 @@ function ratio(base: number, pt: number): string {
 </script>
 
 <style>
-  .plt-kpi-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 1rem;
-    margin: 1.4rem 0 2.4rem;
+  .plt-bm-summary {
+    width: 100%;
+    margin: 1.25rem 0 2.25rem;
+    border-collapse: collapse;
+    border-top: 1px solid var(--border-strong);
+    border-bottom: 1px solid var(--border-strong);
   }
 
-  .plt-kpi {
-    padding: 1.1rem 1.15rem;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border);
-    background: var(--bg-elevated);
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
+  .plt-bm-summary th,
+  .plt-bm-summary td {
+    padding: 0.7rem 0.75rem 0.7rem 0;
+    border-bottom: 1px solid var(--border);
+    vertical-align: baseline;
+    text-align: left;
   }
 
-  .plt-kpi-num {
+  .plt-bm-summary tr:last-child th,
+  .plt-bm-summary tr:last-child td {
+    border-bottom: none;
+  }
+
+  .plt-bm-summary th {
+    width: 8.5rem;
     font-family: var(--font-serif);
-    font-size: 2.1rem;
+    font-size: 1.35rem;
     font-weight: 400;
-    line-height: 1;
-    letter-spacing: -0.02em;
-    color: var(--accent);
-  }
-
-  .plt-kpi strong {
-    font-size: 0.9rem;
+    white-space: nowrap;
     color: var(--ink);
   }
 
-  .plt-kpi span:last-child {
-    font-size: 0.78rem;
-    color: var(--ink-subtle);
-    line-height: 1.45;
+  .plt-bm-summary td {
+    font-size: 0.92rem;
+    color: var(--ink-muted);
+    line-height: 1.55;
   }
 
   .plt-bm-panel,
   .plt-bm-plate {
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border);
-    background: var(--bg-elevated);
-    overflow: hidden;
     margin: 1.25rem 0 2.5rem;
-  }
-
-  .plt-bm-tabs-bar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    flex-wrap: wrap;
-    padding: 0.65rem 1rem;
-    border-bottom: 1px solid var(--border);
-    background: var(--bg-subtle);
+    border: 1px solid var(--border);
   }
 
   .plt-bm-tabs {
     display: flex;
-    flex-wrap: wrap;
-    gap: 0.45rem;
+    gap: 1.25rem;
+    padding: 0 1rem;
+    border-bottom: 1px solid var(--border);
   }
 
   .plt-bm-tab {
-    padding: 0.38rem 0.95rem;
-    border-radius: var(--radius-pill);
-    border: 1px solid transparent;
+    padding: 0.6rem 0 0.5rem;
+    border: none;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
     background: transparent;
     color: var(--ink-muted);
-    font-size: 0.83rem;
-    font-weight: 500;
+    font-size: 0.88rem;
     cursor: pointer;
-    transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
   }
 
   .plt-bm-tab:hover {
@@ -452,14 +432,8 @@ function ratio(base: number, pt: number): string {
   }
 
   .plt-bm-tab.is-active {
-    background: var(--sec-advanced-soft);
-    border-color: var(--sec-advanced-border);
-    color: var(--sec-advanced);
-  }
-
-  .plt-bm-dogfood {
-    font-size: 0.72rem;
-    color: var(--ink-subtle);
+    border-bottom-color: var(--ink);
+    color: var(--ink);
   }
 
   .plt-bm-figure {
@@ -478,47 +452,20 @@ function ratio(base: number, pt: number): string {
   }
 
   .plt-bm-caption {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    flex-wrap: wrap;
-    padding: 0.7rem 1.05rem;
+    padding: 0.65rem 1rem;
     border-top: 1px solid var(--border);
-    background: var(--bg-subtle);
-    font-size: 0.8rem;
+    font-size: 0.84rem;
+    line-height: 1.55;
     color: var(--ink-muted);
   }
 
   .plt-bm-caption a {
-    font-size: 0.74rem;
-    color: var(--accent);
-    white-space: nowrap;
+    color: var(--ink-muted);
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
 
   .plt-bm-caption a:hover {
-    text-decoration: underline;
-  }
-
-  .is-hi {
-    color: var(--accent);
-    font-weight: 600;
-  }
-
-  .is-speedup {
-    color: var(--sec-advanced);
-    font-weight: 600;
-  }
-
-  @media (max-width: 960px) {
-    .plt-kpi-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-  }
-
-  @media (max-width: 560px) {
-    .plt-kpi-grid {
-      grid-template-columns: 1fr;
-    }
+    color: var(--ink);
   }
 </style>

@@ -11,74 +11,55 @@ const headings = plotTypes.groups.map((g) => ({
 
 <DocsLayout
   title="Plot catalog"
-  description={`Plotato's Rust SVG backend renders all ${plotTypes.total} thumbnails natively. Filter by category or keyword, then copy any one-line snippet.`}
-  section="User guide"
+  description="Copy a Python call and replace the sample variables with your data. Plotato draws each preview with its Rust SVG backend."
+  section="Guide"
   tone="guide"
   headings={headings}
   wide={true}
 >
-  <div class="plt-pt-toolbar plt-wide" data-pt-toolbar>
-    <div class="plt-pt-search-row">
-      <svg class="plt-pt-search-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-        <circle cx="11" cy="11" r="7" />
-        <path d="m20 20-3.5-3.5" />
-      </svg>
-      <input
-        type="search"
-        class="plt-pt-search"
-        placeholder={`Filter ${plotTypes.total} plot types: raincloud, contourf, chord, robin…`}
-        aria-label="Filter plot types"
-        data-pt-search
-      />
-      <span class="plt-pt-count font-mono" data-pt-count>{plotTypes.total} plots</span>
-    </div>
+  <search class="plt-pt-toolbar plt-wide" data-pt-toolbar>
+    <input
+      type="search"
+      placeholder="Search plot names or code"
+      aria-label="Search plot names or code"
+      data-pt-search
+    />
+    <select aria-label="Filter by category" data-pt-cat>
+      <option value="">All categories</option>
+      {plotTypes.groups.map((group) => <option value={group.id}>{group.title}</option>)}
+    </select>
+    <output data-pt-count>{plotTypes.total} plots</output>
+  </search>
 
-    <div class="plt-pt-pills" role="tablist" aria-label="Filter by category">
-      <button type="button" role="tab" aria-selected="true" class="plt-pill is-active" data-pt-cat="">
-        All ({plotTypes.total})
-      </button>
-      {
-        plotTypes.groups.map((g) => (
-          <button type="button" role="tab" aria-selected="false" class="plt-pill" data-pt-cat={g.id}>
-            {g.title} ({g.items.length})
-          </button>
-        ))
-      }
-    </div>
-  </div>
+  <p data-pt-empty hidden>
+    No plots match these filters. <button type="button" class="plt-pt-reset">Clear filters</button>
+  </p>
 
   {
     plotTypes.groups.map((group) => (
       <section class="plt-pt-group plt-wide" data-pt-group={group.id}>
         <h2 id={group.id}>{group.title}</h2>
-        <p class="plt-pt-blurb">{group.description}</p>
+        <p>{group.description}</p>
 
         <div class="plt-pt-grid">
           {group.items.map((item) => (
-            <div
-              class="plt-pt-card"
+            <figure
               data-pt-card
-              data-group={group.id}
-              data-search={`${item.name} ${item.display} ${item.snippet} ${group.title}`.toLowerCase()}
+              data-search={`${item.name} ${item.display} ${item.snippet} ${group.title} ${group.id}`.toLowerCase()}
             >
-              <div class="plt-pt-thumb">
-                <img src={withBase(item.icon)} alt={item.display} loading="lazy" decoding="async" />
-              </div>
-              <div class="plt-pt-meta">
-                <div class="plt-pt-head">
-                  <code class="plt-pt-cmd">{item.display}</code>
-                  <button
-                    type="button"
-                    class="plt-pt-copy"
-                    data-pt-copy={item.snippet}
-                    aria-label={`Copy snippet for ${item.display}`}
-                  >
-                    Copy
-                  </button>
-                </div>
-                <code class="plt-pt-snippet">{item.snippet}</code>
-              </div>
-            </div>
+              <img src={withBase(item.icon)} alt={item.display} loading="lazy" decoding="async" />
+              <figcaption>
+                <code>{item.snippet}</code>
+                <button
+                  type="button"
+                  class="plt-pt-copy"
+                  data-pt-copy={item.snippet}
+                  aria-label={`Copy Python call for ${item.display}`}
+                >
+                  Copy
+                </button>
+              </figcaption>
+            </figure>
           ))}
         </div>
       </section>
@@ -91,57 +72,59 @@ const headings = plotTypes.groups.map((g) => ({
     const toolbar = document.querySelector("[data-pt-toolbar]");
     if (!toolbar) return;
     const input = toolbar.querySelector("[data-pt-search]");
-    const countEl = toolbar.querySelector("[data-pt-count]");
-    const pills = Array.from(toolbar.querySelectorAll("[data-pt-cat]"));
-    const cards = Array.from(document.querySelectorAll("[data-pt-card]"));
-    const groups = Array.from(document.querySelectorAll("[data-pt-group]"));
-    let activeCat = "";
+    const category = toolbar.querySelector("[data-pt-cat]");
+    const count = toolbar.querySelector("[data-pt-count]");
+    const empty = document.querySelector("[data-pt-empty]");
+    const groups = document.querySelectorAll("[data-pt-group]");
 
     function update() {
-      const q = (input?.value || "").trim().toLowerCase();
+      const query = input.value.trim().toLowerCase();
       let visible = 0;
-      for (const card of cards) {
-        const okCat = !activeCat || card.dataset.group === activeCat;
-        const okQ = !q || (card.dataset.search || "").includes(q);
-        const show = okCat && okQ;
-        card.hidden = !show;
-        if (show) visible++;
-      }
       for (const group of groups) {
-        const hasVisible = group.querySelector("[data-pt-card]:not([hidden])") !== null;
-        group.hidden = !hasVisible;
+        const matches = !category.value || group.dataset.ptGroup === category.value;
+        let found = 0;
+        for (const plot of group.querySelectorAll("[data-pt-card]")) {
+          plot.hidden = !matches || !plot.dataset.search.includes(query);
+          if (!plot.hidden) found++;
+        }
+        group.hidden = found === 0;
+        visible += found;
       }
-      if (countEl) {
-        countEl.textContent = `${visible} ${visible === 1 ? "plot" : "plots"}`;
-      }
+      count.textContent = `${visible} ${visible === 1 ? "plot" : "plots"}`;
+      empty.hidden = visible > 0;
     }
 
-    pills.forEach((pill) => {
-      pill.addEventListener("click", () => {
-        activeCat = pill.dataset.ptCat || "";
-        pills.forEach((p) => {
-          const on = p === pill;
-          p.classList.toggle("is-active", on);
-          p.setAttribute("aria-selected", on ? "true" : "false");
-        });
-        update();
-      });
+    function resetFilters() {
+      input.value = "";
+      category.value = "";
+      update();
+    }
+
+    input.addEventListener("input", update);
+    category.addEventListener("change", update);
+    empty.querySelector("button").addEventListener("click", () => {
+      resetFilters();
+      input.focus();
     });
+    update();
 
-    input?.addEventListener("input", update);
+    // Make filtered sections reachable from the table of contents.
+    for (const group of groups) {
+      const link = document.querySelector(`a[href="#${group.dataset.ptGroup}"]`);
+      link?.addEventListener("click", () => {
+        if (group.hidden) resetFilters();
+      });
+    }
 
-    document.querySelectorAll("[data-pt-copy]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const snippet = btn.dataset.ptCopy || "";
+    document.querySelectorAll("[data-pt-copy]").forEach((button) => {
+      button.addEventListener("click", async () => {
         try {
-          await navigator.clipboard.writeText(snippet);
-          btn.textContent = "Copied";
-          btn.dataset.copied = "true";
-          setTimeout(() => {
-            btn.textContent = "Copy";
-            delete btn.dataset.copied;
-          }, 1300);
-        } catch {}
+          await navigator.clipboard.writeText(button.dataset.ptCopy);
+          button.textContent = "Copied";
+        } catch {
+          button.textContent = "Copy failed";
+        }
+        setTimeout(() => { button.textContent = "Copy"; }, 1500);
       });
     });
   })();
@@ -149,194 +132,109 @@ const headings = plotTypes.groups.map((g) => ({
 
 <style>
   .plt-pt-toolbar {
-    display: flex;
-    flex-direction: column;
-    gap: 0.9rem;
-    margin: 0 0 2.25rem;
-  }
-
-  .plt-pt-search-row {
-    position: relative;
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 5.5rem;
     align-items: center;
+    gap: 0.75rem 1.25rem;
+    margin-bottom: 2rem;
   }
 
-  .plt-pt-search-ico {
-    position: absolute;
-    left: 0.95rem;
-    color: var(--ink-subtle);
-    pointer-events: none;
-  }
-
-  .plt-pt-search {
-    width: 100%;
-    padding: 0.68rem 6.5rem 0.68rem 2.5rem;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--border-strong);
-    background: var(--bg-elevated);
+  .plt-pt-toolbar input,
+  .plt-pt-toolbar select {
+    min-width: 0;
+    height: 2.75rem;
+    padding: 0.45rem 0.25rem;
+    border: 0;
+    border-bottom: 1px solid var(--border-strong);
+    border-radius: 0;
+    background: var(--bg);
     color: var(--ink);
-    font-size: 0.92rem;
   }
 
-  .plt-pt-search:focus {
-    outline: none;
-    border-color: var(--sec-guide);
-  }
-
-  .plt-pt-count {
-    position: absolute;
-    right: 1rem;
-    font-size: 0.76rem;
-    color: var(--ink-subtle);
-    pointer-events: none;
-  }
-
-  .plt-pt-pills {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.45rem;
-  }
-
-  .plt-pill {
-    padding: 0.36rem 0.85rem;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--border);
-    background: var(--bg-elevated);
+  .plt-pt-toolbar input::placeholder,
+  .plt-pt-toolbar output {
     color: var(--ink-muted);
-    font-size: 0.82rem;
-    font-weight: 500;
-    cursor: pointer;
-    transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
   }
 
-  .plt-pill:hover {
-    color: var(--ink);
-    border-color: var(--border-strong);
-  }
-
-  .plt-pill.is-active {
-    background: var(--sec-guide-soft);
-    border-color: var(--sec-guide-border);
-    color: var(--sec-guide);
+  .plt-pt-toolbar output {
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
   }
 
   .plt-pt-group {
-    margin-bottom: 2.75rem;
+    margin-bottom: 3rem;
   }
 
-  .plt-pt-group[hidden] {
-    display: none;
-  }
-
-  .plt-pt-blurb {
-    margin: -0.35rem 0 1.35rem !important;
+  .plt-pt-group p {
+    max-width: var(--measure);
     color: var(--ink-muted);
-    font-size: 0.96rem;
   }
 
   .plt-pt-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1.1rem;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+    gap: 2rem 1.5rem;
   }
 
-  .plt-pt-card {
-    display: flex;
-    flex-direction: column;
-    border-radius: var(--radius-md);
-    border: 1px solid var(--border);
-    background: var(--bg-elevated);
-    overflow: hidden;
-    transition: border-color 150ms ease, transform 150ms ease;
+  .plt-pt-grid figure {
+    margin: 0;
   }
 
-  .plt-pt-card[hidden] {
-    display: none;
-  }
-
-  .plt-pt-card:hover {
-    border-color: var(--sec-guide-border);
-    transform: translateY(-2px);
-  }
-
-  .plt-pt-thumb {
-    padding: 1rem 0.9rem 0.75rem;
-    background: radial-gradient(circle at 50% 45%, #231919 0%, #141011 100%);
-    border-bottom: 1px solid var(--border);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .plt-pt-thumb img {
+  .plt-pt-grid img {
+    display: block;
     width: 100%;
     aspect-ratio: 4 / 3;
     object-fit: contain;
-    display: block;
   }
 
-  .plt-pt-meta {
-    padding: 0.8rem 0.95rem 0.95rem;
+  .plt-pt-grid figcaption {
     display: flex;
-    flex-direction: column;
-    gap: 0.45rem;
-  }
-
-  .plt-pt-head {
-    display: flex;
-    align-items: center;
+    align-items: baseline;
     justify-content: space-between;
-    gap: 0.5rem;
+    gap: 0.75rem;
+    margin: 0.35rem 2.5% 0;
   }
 
-  .plt-pt-cmd {
-    font-family: var(--font-mono);
-    font-size: 0.84rem !important;
-    font-weight: 600;
-    color: var(--ink) !important;
-    background: transparent !important;
-    padding: 0 !important;
+  .plt-pt-grid code {
+    padding: 0;
+    background: none;
+    color: var(--ink-secondary);
+    font-size: 0.82rem;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+  }
+
+  .plt-pt-copy,
+  .plt-pt-reset {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    text-decoration: underline;
+    text-underline-offset: 0.22em;
+    text-decoration-color: var(--border-strong);
   }
 
   .plt-pt-copy {
-    padding: 0.16rem 0.55rem;
-    border-radius: var(--radius-pill);
-    border: 1px solid var(--border-strong);
-    background: var(--bg-subtle);
-    color: var(--ink-muted);
-    font-size: 0.72rem;
-    font-weight: 500;
-    cursor: pointer;
     flex-shrink: 0;
+    color: var(--ink-muted);
+    font-size: var(--text-sm);
   }
 
   .plt-pt-copy:hover,
-  .plt-pt-copy[data-copied="true"] {
-    border-color: var(--sec-guide);
-    color: var(--sec-guide);
+  .plt-pt-reset:hover {
+    color: var(--accent);
+    text-decoration-color: currentColor;
   }
 
-  .plt-pt-snippet {
-    font-family: var(--font-mono);
-    font-size: 0.73rem !important;
-    color: var(--ink-muted) !important;
-    background: var(--bg) !important;
-    border: 1px solid var(--border-subtle);
-    padding: 0.35rem 0.5rem !important;
-    border-radius: 6px !important;
-    overflow-x: auto;
-    white-space: nowrap;
-  }
-
-  @media (max-width: 900px) {
-    .plt-pt-grid {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+  @media (max-width: 40rem) {
+    .plt-pt-toolbar {
+      grid-template-columns: minmax(0, 1fr) auto;
     }
-  }
 
-  @media (max-width: 540px) {
-    .plt-pt-grid {
-      grid-template-columns: 1fr;
+    .plt-pt-toolbar input {
+      grid-column: 1 / -1;
     }
   }
 </style>

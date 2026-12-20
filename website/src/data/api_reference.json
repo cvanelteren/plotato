@@ -1,0 +1,4337 @@
+{
+  "counts": {
+    "python_top": 200,
+    "python_figure": 42,
+    "python_axes": 219,
+    "python_total": 461,
+    "rust": 41,
+    "julia": 20,
+    "c_abi": 17
+  },
+  "python": {
+    "top_level": [
+      {
+        "symbol": "plt.AlbersEqualArea",
+        "name": "AlbersEqualArea",
+        "signature": "plt.AlbersEqualArea(*args, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Return a `Proj('aea', **kwargs)` specification (AlbersEqualArea)."
+      },
+      {
+        "symbol": "plt.ArtistAnimation",
+        "name": "ArtistAnimation",
+        "signature": "plt.ArtistAnimation(fig, frames_or_figs, interval= 50, repeat= True, dpi= 120)",
+        "group": "Animation",
+        "kind": "class",
+        "desc": "Animation driver built from a pre-populated sequence of Figures, RGBA arrays, or callables."
+      },
+      {
+        "symbol": "plt.AsinhScale",
+        "name": "AsinhScale",
+        "signature": "plt.AsinhScale(linear_width= 1.0)",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Inverse hyperbolic sine scale `linear_width * arcsinh(x / linear_width)`."
+      },
+      {
+        "symbol": "plt.AutoFormatter",
+        "name": "AutoFormatter",
+        "signature": "plt.AutoFormatter(zerotrim= True, precision= None, prefix= '', suffix= '')",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Clean general numeric formatter matching UltraPlot's `AutoFormatter`."
+      },
+      {
+        "symbol": "plt.AutoLocator",
+        "name": "AutoLocator",
+        "signature": "plt.AutoLocator(nbins= 7)",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Default automatic nice-number tick locator."
+      },
+      {
+        "symbol": "plt.Axes",
+        "name": "Axes",
+        "signature": "plt.Axes(figure, handle, axes_id, is_3d= False)",
+        "group": "Figure & layout",
+        "kind": "class",
+        "desc": "Single 2D or 3D subplot axes wrapping a `FigureHandle` axes slot."
+      },
+      {
+        "symbol": "plt.AxesGrid",
+        "name": "AxesGrid",
+        "signature": "plt.AxesGrid(axes, nrows, ncols, cells= None, figure= None)",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "desc": "1D, 2D, and mosaic indexable container of `Axes` with broadcast `.format(...)` support."
+      },
+      {
+        "symbol": "plt.AzimuthalEquidistant",
+        "name": "AzimuthalEquidistant",
+        "signature": "plt.AzimuthalEquidistant(*args, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Return a `Proj('aeqd', **kwargs)` specification (AzimuthalEquidistant)."
+      },
+      {
+        "symbol": "plt.BackendSpec",
+        "name": "BackendSpec",
+        "signature": "plt.BackendSpec(name, renderer, mime_type= 'application/octet-stream', file_ext= None, interactive= False, ...)",
+        "group": "Backends & runtime",
+        "kind": "class",
+        "desc": "Metadata and renderer entrypoint for a registered Plotato backend."
+      },
+      {
+        "symbol": "plt.BaseFormatter",
+        "name": "BaseFormatter",
+        "signature": "plt.BaseFormatter()",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Base callable tick formatter: `formatter(val, pos=None) -> str`."
+      },
+      {
+        "symbol": "plt.BaseLocator",
+        "name": "BaseLocator",
+        "signature": "plt.BaseLocator()",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Base callable tick locator: `locator(vmin, vmax) -> list[float]`."
+      },
+      {
+        "symbol": "plt.BaseScale",
+        "name": "BaseScale",
+        "signature": "plt.BaseScale()",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Base descriptor for axis coordinate transformations."
+      },
+      {
+        "symbol": "plt.BoundaryNorm",
+        "name": "BoundaryNorm",
+        "signature": "plt.BoundaryNorm(boundaries, ncolors= None)",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Discrete interval color normalization over monotonic `boundaries`."
+      },
+      {
+        "symbol": "plt.CFDatetimeFormatter",
+        "name": "CFDatetimeFormatter",
+        "signature": "plt.CFDatetimeFormatter(fmt= '%Y-%m-%d', units= 'days since 1970-01-01', calendar= 'standard', **kwargs)",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "CF-convention numeric datetime formatter supporting `cftime` calendars and stdlib `datetime`."
+      },
+      {
+        "symbol": "plt.CenteredNorm",
+        "name": "CenteredNorm",
+        "signature": "plt.CenteredNorm(vcenter= 0.0, halfrange= None, clip= False)",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Symmetric color normalization centered on `vcenter` with optional `halfrange`."
+      },
+      {
+        "symbol": "plt.Colormap",
+        "name": "Colormap",
+        "signature": "plt.Colormap(*args, name= None, left= 0.0, right= 1.0, cut= None, reverse= False, shift= 0.0, discrete, ...)",
+        "group": "Colors & colormaps",
+        "kind": "class",
+        "desc": "UltraPlot-style colormap helper with composition, slicing, cut, shift, alpha, and discretization."
+      },
+      {
+        "symbol": "plt.ContinuousColormap",
+        "name": "ContinuousColormap",
+        "signature": "plt.ContinuousColormap(segmentdata, name= 'custom', N= 256, gamma= 1.0, alpha= None, cyclic= False, left= 0.0, r, ...)",
+        "group": "Colors & colormaps",
+        "kind": "class",
+        "desc": "Linearly segmented continuous colormap supporting segment dicts or color lists."
+      },
+      {
+        "symbol": "plt.CutoffScale",
+        "name": "CutoffScale",
+        "signature": "plt.CutoffScale(*args)",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Piecewise cutoff scale supporting UltraPlot `(thresh1, scale1, ...)` or `(thresholds, scales)`."
+      },
+      {
+        "symbol": "plt.Cycle",
+        "name": "Cycle",
+        "signature": "plt.Cycle(*args, samples= None, N= None, name= None, left= 0.0, right= 1.0, reverse= False, shift=, ...)",
+        "group": "Colors & colormaps",
+        "kind": "class",
+        "desc": "UltraPlot-style multi-property cycle helper supporting colors, linestyles, markers, linewidths, etc."
+      },
+      {
+        "symbol": "plt.DatetimeScale",
+        "name": "DatetimeScale",
+        "signature": "plt.DatetimeScale()",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Datetime axis scale descriptor."
+      },
+      {
+        "symbol": "plt.DegreeFormatter",
+        "name": "DegreeFormatter",
+        "signature": "plt.DegreeFormatter(dms= False)",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Geographic degree formatter with optional degrees-minutes-seconds (`dms=True`)."
+      },
+      {
+        "symbol": "plt.DegreeLocator",
+        "name": "DegreeLocator",
+        "signature": "plt.DegreeLocator(step= None, nbins= 7, dms= False)",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Geographic degree tick locator picking clean degree (or DMS) intervals."
+      },
+      {
+        "symbol": "plt.DiscreteColormap",
+        "name": "DiscreteColormap",
+        "signature": "plt.DiscreteColormap(colors, name= 'custom', N= None, alpha= None, left= 0.0, right= 1.0, reverse= False)",
+        "group": "Colors & colormaps",
+        "kind": "class",
+        "desc": "Listed discrete colormap that maps normalized coordinates to discrete bins."
+      },
+      {
+        "symbol": "plt.DiscreteLocator",
+        "name": "DiscreteLocator",
+        "signature": "plt.DiscreteLocator(values= (), nbins= None, minor= False, steps= (1, 2, 3, 4, 5, 6, 8, 10), min_n_ticks= 2)",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "UltraPlot-style discrete tick locator with nice index steps and zero alignment."
+      },
+      {
+        "symbol": "plt.DiscreteNorm",
+        "name": "DiscreteNorm",
+        "signature": "plt.DiscreteNorm(levels, norm= None, unique= None, step= None, clip= False, vmin= None, vmax= None)",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Discrete meta-normalizer binning values across `levels` with optional inner `norm`."
+      },
+      {
+        "symbol": "plt.DivergingNorm",
+        "name": "DivergingNorm",
+        "signature": "plt.DivergingNorm(vcenter= 0.0, vmin= None, vmax= None, fair= True, clip= False)",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Diverging normalization centered around `vcenter` with optional symmetric `fair` scaling."
+      },
+      {
+        "symbol": "plt.EckertIV",
+        "name": "EckertIV",
+        "signature": "plt.EckertIV(*args, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Return a `Proj('eck4', **kwargs)` specification (EckertIV)."
+      },
+      {
+        "symbol": "plt.EqualEarth",
+        "name": "EqualEarth",
+        "signature": "plt.EqualEarth(*args, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Return a `Proj('equal_earth', **kwargs)` specification (EqualEarth)."
+      },
+      {
+        "symbol": "plt.ExpScale",
+        "name": "ExpScale",
+        "signature": "plt.ExpScale(a= 2.718281828459045, b= 1.0, c= 1.0, inverse= False)",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Exponential axis scale `c * a ** (b * x)` (or its inverse when `inverse=True`)."
+      },
+      {
+        "symbol": "plt.Figure",
+        "name": "Figure",
+        "signature": "plt.Figure(handle, nrows= 1, ncols= 1, axes_list= None, backend= None, cells= None)",
+        "group": "Figure & layout",
+        "kind": "class",
+        "desc": "High-level Plotato figure wrapping `FigureHandle`."
+      },
+      {
+        "symbol": "plt.FixedLocator",
+        "name": "FixedLocator",
+        "signature": "plt.FixedLocator(values= (), nbins= None, minor= False, steps= (1, 2, 3, 4, 5, 6, 8, 10), min_n_ticks= 2)",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "UltraPlot-style discrete tick locator with nice index steps and zero alignment."
+      },
+      {
+        "symbol": "plt.Formatter",
+        "name": "Formatter",
+        "signature": "plt.Formatter(spec, *args, **kwargs)",
+        "group": "Ticks & formatters",
+        "kind": "function",
+        "desc": "Factory returning a Plotato `BaseFormatter` from a name, tuple, format string, sequence, or callable."
+      },
+      {
+        "symbol": "plt.FracFormatter",
+        "name": "FracFormatter",
+        "signature": "plt.FracFormatter(symbol= '\\\\pi', number= 3.141592653589793, denom_limit= 12)",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Rational multiple formatter (defaulting to multiples of `\u03c0`)."
+      },
+      {
+        "symbol": "plt.FuncAnimation",
+        "name": "FuncAnimation",
+        "signature": "plt.FuncAnimation(fig, func, frames, interval= 50, init_func= None, fargs= (), repeat= True, dpi= 150)",
+        "group": "Animation",
+        "kind": "class",
+        "desc": "Frame-based animation driver rendering at GPU speed via `fig.to_rgba(...)`."
+      },
+      {
+        "symbol": "plt.FuncScale",
+        "name": "FuncScale",
+        "signature": "plt.FuncScale(functions)",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "User-defined arbitrary forward/inverse function axis scale."
+      },
+      {
+        "symbol": "plt.Geostationary",
+        "name": "Geostationary",
+        "signature": "plt.Geostationary(*args, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Return a `Proj('geos', **kwargs)` specification (Geostationary)."
+      },
+      {
+        "symbol": "plt.GridSpec",
+        "name": "GridSpec",
+        "signature": "plt.GridSpec(nrows= 1, ncols= 1, width_ratios= None, wratios= None, height_ratios= None, hratios= None, ...)",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "desc": "UltraPlot-compatible grid specification with ratios, spacing, and slice indexing."
+      },
+      {
+        "symbol": "plt.IndexFormatter",
+        "name": "IndexFormatter",
+        "signature": "plt.IndexFormatter(labels)",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Lookup formatter mapping integer positions to string `labels`."
+      },
+      {
+        "symbol": "plt.IndexLocator",
+        "name": "IndexLocator",
+        "signature": "plt.IndexLocator(base= 1.0, offset= 0.0)",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Place ticks at `offset + k * base` starting at `offset` (`k >= 0`)."
+      },
+      {
+        "symbol": "plt.InverseScale",
+        "name": "InverseScale",
+        "signature": "plt.InverseScale()",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Reciprocal axis scale `1 / x`."
+      },
+      {
+        "symbol": "plt.KavrayskiyVII",
+        "name": "KavrayskiyVII",
+        "signature": "plt.KavrayskiyVII(*args, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Return a `Proj('kav7', **kwargs)` specification (KavrayskiyVII)."
+      },
+      {
+        "symbol": "plt.LambertAzimuthalEqualArea",
+        "name": "LambertAzimuthalEqualArea",
+        "signature": "plt.LambertAzimuthalEqualArea(*args, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Return a `Proj('laea', **kwargs)` specification (LambertAzimuthalEqualArea)."
+      },
+      {
+        "symbol": "plt.LambertConformal",
+        "name": "LambertConformal",
+        "signature": "plt.LambertConformal(*args, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Return a `Proj('lcc', **kwargs)` specification (LambertConformal)."
+      },
+      {
+        "symbol": "plt.LatitudeFormatter",
+        "name": "LatitudeFormatter",
+        "signature": "plt.LatitudeFormatter(dms= False)",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Geographic latitude formatter appending `N`/`S` hemispheres."
+      },
+      {
+        "symbol": "plt.LatitudeLocator",
+        "name": "LatitudeLocator",
+        "signature": "plt.LatitudeLocator(step= None, nbins= 7, dms= False)",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Geographic latitude locator clamped to `[-90, 90]`."
+      },
+      {
+        "symbol": "plt.LegendEntry",
+        "name": "LegendEntry",
+        "signature": "plt.LegendEntry(label, color= '#1f77b4', kind= 'line', linestyle= None, linewidth= None, marker= None, ma, ...)",
+        "group": "Legends & annotations",
+        "kind": "class",
+        "desc": "Declarative specification for a single semantic legend swatch and label."
+      },
+      {
+        "symbol": "plt.LinearLocator",
+        "name": "LinearLocator",
+        "signature": "plt.LinearLocator(numticks= 5)",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Place exactly `numticks` evenly spaced ticks across `[vmin, vmax]`."
+      },
+      {
+        "symbol": "plt.LinearNorm",
+        "name": "LinearNorm",
+        "signature": "plt.LinearNorm(vmin= None, vmax= None, clip= False)",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Linear scalar normalization mapping `[vmin, vmax]` to `[0, 1]`."
+      },
+      {
+        "symbol": "plt.LinearScale",
+        "name": "LinearScale",
+        "signature": "plt.LinearScale()",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Identity linear axis scale."
+      },
+      {
+        "symbol": "plt.Locator",
+        "name": "Locator",
+        "signature": "plt.Locator(spec, *args, **kwargs)",
+        "group": "Ticks & formatters",
+        "kind": "function",
+        "desc": "Factory returning a Plotato `BaseLocator` from a string, number, tuple, sequence, or instance."
+      },
+      {
+        "symbol": "plt.LogFormatter",
+        "name": "LogFormatter",
+        "signature": "plt.LogFormatter(base= 10.0, labelOnlyBase= False, minor_thresholds= None, linthresh= None, precision= 1, ...)",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Logarithmic tick formatter rendering powers of `base` cleanly."
+      },
+      {
+        "symbol": "plt.LogLocator",
+        "name": "LogLocator",
+        "signature": "plt.LogLocator(base= 10.0, subs= (1.0,))",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Logarithmic tick locator placing ticks at `sub * base**exp`."
+      },
+      {
+        "symbol": "plt.LogNorm",
+        "name": "LogNorm",
+        "signature": "plt.LogNorm(vmin= None, vmax= None, clip= False)",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Logarithmic color normalization mapping positive values to `[0, 1]`."
+      },
+      {
+        "symbol": "plt.LogScale",
+        "name": "LogScale",
+        "signature": "plt.LogScale(base= 10.0, nonpositive= 'mask')",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Logarithmic axis scale with configurable `base`."
+      },
+      {
+        "symbol": "plt.LogitScale",
+        "name": "LogitScale",
+        "signature": "plt.LogitScale()",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Logit axis scale mapping `(0, 1)` probabilities to `(-inf, +inf)`."
+      },
+      {
+        "symbol": "plt.LongitudeFormatter",
+        "name": "LongitudeFormatter",
+        "signature": "plt.LongitudeFormatter(dms= False)",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Geographic longitude formatter appending `E`/`W` hemispheres."
+      },
+      {
+        "symbol": "plt.LongitudeLocator",
+        "name": "LongitudeLocator",
+        "signature": "plt.LongitudeLocator(step= None, nbins= 7, dms= False)",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Geographic longitude locator in `[-180, 180]` (or `[0, 360]` when `vmin >= 0, vmax > 180`)."
+      },
+      {
+        "symbol": "plt.Mappable",
+        "name": "Mappable",
+        "signature": "plt.Mappable(colormap, vmin, vmax, axes_id, levels= None, norm= None, extend= None, array= None, edgec, ...)",
+        "group": "Figure & layout",
+        "kind": "class",
+        "desc": "Color-mapped artist handle returned by `imshow`, `pcolormesh`, `contour`, `contourf`, `scatter`, and `plot_surface`."
+      },
+      {
+        "symbol": "plt.MaxNLocator",
+        "name": "MaxNLocator",
+        "signature": "plt.MaxNLocator(nbins= 7, steps= (1.0, 2.0, 2.5, 5.0, 10.0))",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Wilkinson-style nice-number tick locator targeting at most `nbins` intervals."
+      },
+      {
+        "symbol": "plt.Mercator",
+        "name": "Mercator",
+        "signature": "plt.Mercator(*args, **kwargs)",
+        "group": "Config & rc",
+        "kind": "function",
+        "desc": "Return a `Proj('mercator', **kwargs)` specification (Mercator)."
+      },
+      {
+        "symbol": "plt.MercatorLatitudeScale",
+        "name": "MercatorLatitudeScale",
+        "signature": "plt.MercatorLatitudeScale(thresh= 85.0)",
+        "group": "Config & rc",
+        "kind": "class",
+        "desc": "Mercator latitude scale `ln(tan(pi/4 + lat/2))` for degrees in `(-thresh, thresh)`."
+      },
+      {
+        "symbol": "plt.Miller",
+        "name": "Miller",
+        "signature": "plt.Miller(*args, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Return a `Proj('mill', **kwargs)` specification (Miller)."
+      },
+      {
+        "symbol": "plt.Mollweide",
+        "name": "Mollweide",
+        "signature": "plt.Mollweide(*args, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Return a `Proj('mollweide', **kwargs)` specification (Mollweide)."
+      },
+      {
+        "symbol": "plt.MultipleLocator",
+        "name": "MultipleLocator",
+        "signature": "plt.MultipleLocator(base= 1.0, offset= 0.0)",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Place ticks at integer multiples of `base` (shifted by `offset`)."
+      },
+      {
+        "symbol": "plt.NoNorm",
+        "name": "NoNorm",
+        "signature": "plt.NoNorm(vmin= None, vmax= None, clip= False)",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Identity pass-through normalization."
+      },
+      {
+        "symbol": "plt.Norm",
+        "name": "Norm",
+        "signature": "plt.Norm(norm, *args, **kwargs)",
+        "group": "Scales & norms",
+        "kind": "function",
+        "desc": "Factory returning a color normalization descriptor from a name, tuple, levels, or instance."
+      },
+      {
+        "symbol": "plt.Normalize",
+        "name": "Normalize",
+        "signature": "plt.Normalize(vmin= None, vmax= None, clip= False)",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Linear scalar normalization mapping `[vmin, vmax]` to `[0, 1]`."
+      },
+      {
+        "symbol": "plt.NorthPolarStereo",
+        "name": "NorthPolarStereo",
+        "signature": "plt.NorthPolarStereo(*args, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Return a `Proj('npstere', **kwargs)` specification (NorthPolarStereo)."
+      },
+      {
+        "symbol": "plt.NullFormatter",
+        "name": "NullFormatter",
+        "signature": "plt.NullFormatter()",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Formatter returning empty strings for all ticks."
+      },
+      {
+        "symbol": "plt.NullLocator",
+        "name": "NullLocator",
+        "signature": "plt.NullLocator()",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Locator returning no ticks."
+      },
+      {
+        "symbol": "plt.Orthographic",
+        "name": "Orthographic",
+        "signature": "plt.Orthographic(*args, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Return a `Proj('orthographic', **kwargs)` specification (Orthographic)."
+      },
+      {
+        "symbol": "plt.PercentFormatter",
+        "name": "PercentFormatter",
+        "signature": "plt.PercentFormatter(xmax= 100.0, decimals= None, symbol= '%')",
+        "group": "Config & rc",
+        "kind": "class",
+        "desc": "Percentage tick formatter scaling values by `100 / xmax`."
+      },
+      {
+        "symbol": "plt.PerceptualColormap",
+        "name": "PerceptualColormap",
+        "signature": "plt.PerceptualColormap(colors, name= 'custom', N= 256, space= 'hcl', gamma= 1.0, alpha= None, cyclic= False, lef, ...)",
+        "group": "Config & rc",
+        "kind": "class",
+        "desc": "Perceptually uniform colormap interpolating stops in HCL (or HSLuv/HPLuv/HLS/HSV) space."
+      },
+      {
+        "symbol": "plt.PlateCarree",
+        "name": "PlateCarree",
+        "signature": "plt.PlateCarree(*args, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Return a `Proj('platecarree', **kwargs)` specification (PlateCarree)."
+      },
+      {
+        "symbol": "plt.PowerNorm",
+        "name": "PowerNorm",
+        "signature": "plt.PowerNorm(gamma, vmin= None, vmax= None, clip= False)",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Power-law color normalization `((x - vmin) / (vmax - vmin)) ** gamma`."
+      },
+      {
+        "symbol": "plt.PowerScale",
+        "name": "PowerScale",
+        "signature": "plt.PowerScale(power= None, gamma= None, inverse= False)",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Power-law axis scale `sign(x) * |x| ** power` (or `1/power` when `inverse=True`)."
+      },
+      {
+        "symbol": "plt.Proj",
+        "name": "Proj",
+        "signature": "plt.Proj(name, **kwargs)",
+        "group": "Figure & layout",
+        "kind": "class",
+        "desc": "Projection specification helper accepted by `subplots(proj=...)` and `fig.subplot(..., proj=...)`."
+      },
+      {
+        "symbol": "plt.Robinson",
+        "name": "Robinson",
+        "signature": "plt.Robinson(*args, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Return a `Proj('robinson', **kwargs)` specification (Robinson)."
+      },
+      {
+        "symbol": "plt.RotatedPole",
+        "name": "RotatedPole",
+        "signature": "plt.RotatedPole(*args, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Return a `Proj('rotpole', **kwargs)` specification (RotatedPole)."
+      },
+      {
+        "symbol": "plt.Scale",
+        "name": "Scale",
+        "signature": "plt.Scale(scale, *args, **kwargs)",
+        "group": "Scales & norms",
+        "kind": "function",
+        "desc": "Factory returning a Plotato `BaseScale` descriptor from a scale name, preset, tuple, or instance."
+      },
+      {
+        "symbol": "plt.SciFormatter",
+        "name": "SciFormatter",
+        "signature": "plt.SciFormatter(precision= 1)",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Scientific notation formatter rendering `a\u00d710\u1d47` with Unicode superscripts."
+      },
+      {
+        "symbol": "plt.SegmentedNorm",
+        "name": "SegmentedNorm",
+        "signature": "plt.SegmentedNorm(levels, vmin= None, vmax= None, clip= False, vcenter= None, fair= False)",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Piecewise linear normalization across uneven `levels` into `[0, 1]`."
+      },
+      {
+        "symbol": "plt.SigFigFormatter",
+        "name": "SigFigFormatter",
+        "signature": "plt.SigFigFormatter(sigfig= 3, zerotrim= True, base= 1.0)",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "UltraPlot-style significant-figure numeric formatter with optional rounding `base`."
+      },
+      {
+        "symbol": "plt.SimpleFormatter",
+        "name": "SimpleFormatter",
+        "signature": "plt.SimpleFormatter(precision= None, zerotrim= True, prefix= '', suffix= '')",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "desc": "Plain decimal formatter without automatic scientific notation switching."
+      },
+      {
+        "symbol": "plt.SineLatitudeScale",
+        "name": "SineLatitudeScale",
+        "signature": "plt.SineLatitudeScale()",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Equal-area sine latitude scale `sin(deg2rad(lat))`."
+      },
+      {
+        "symbol": "plt.SouthPolarStereo",
+        "name": "SouthPolarStereo",
+        "signature": "plt.SouthPolarStereo(*args, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Return a `Proj('spstere', **kwargs)` specification (SouthPolarStereo)."
+      },
+      {
+        "symbol": "plt.Stereographic",
+        "name": "Stereographic",
+        "signature": "plt.Stereographic(*args, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Return a `Proj('stere', **kwargs)` specification (Stereographic)."
+      },
+      {
+        "symbol": "plt.SubplotGrid",
+        "name": "SubplotGrid",
+        "signature": "plt.SubplotGrid(axes, nrows, ncols, cells= None, figure= None)",
+        "group": "Figure & layout",
+        "kind": "class",
+        "desc": "1D, 2D, and mosaic indexable container of `Axes` with broadcast `.format(...)` support."
+      },
+      {
+        "symbol": "plt.SubplotSpec",
+        "name": "SubplotSpec",
+        "signature": "plt.SubplotSpec(gridspec, row_slice, col_slice)",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "desc": "Specifies the row/column span of a subplot within a `GridSpec`."
+      },
+      {
+        "symbol": "plt.SymLogNorm",
+        "name": "SymLogNorm",
+        "signature": "plt.SymLogNorm(linthresh, linscale= 1.0, vmin= None, vmax= None, base= 10.0, clip= False)",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Symmetrical logarithmic color normalization linear inside `[-linthresh, linthresh]`."
+      },
+      {
+        "symbol": "plt.SymlogScale",
+        "name": "SymlogScale",
+        "signature": "plt.SymlogScale(linthresh= 1.0, base= 10.0, linscale= 1.0)",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Symmetrical logarithmic scale linear within `[-linthresh, linthresh]`."
+      },
+      {
+        "symbol": "plt.SymmetricalLogScale",
+        "name": "SymmetricalLogScale",
+        "signature": "plt.SymmetricalLogScale(linthresh= 1.0, base= 10.0, linscale= 1.0)",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Symmetrical logarithmic scale linear within `[-linthresh, linthresh]`."
+      },
+      {
+        "symbol": "plt.TransverseMercator",
+        "name": "TransverseMercator",
+        "signature": "plt.TransverseMercator(*args, **kwargs)",
+        "group": "Config & rc",
+        "kind": "function",
+        "desc": "Return a `Proj('tmerc', **kwargs)` specification (TransverseMercator)."
+      },
+      {
+        "symbol": "plt.TwoSlopeNorm",
+        "name": "TwoSlopeNorm",
+        "signature": "plt.TwoSlopeNorm(vcenter= 0.0, vmin= None, vmax= None)",
+        "group": "Scales & norms",
+        "kind": "class",
+        "desc": "Diverging two-slope color normalization centered at `vcenter`."
+      },
+      {
+        "symbol": "plt.WinkelTripel",
+        "name": "WinkelTripel",
+        "signature": "plt.WinkelTripel(*args, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Return a `Proj('wintri', **kwargs)` specification (WinkelTripel)."
+      },
+      {
+        "symbol": "plt.acorr",
+        "name": "acorr",
+        "signature": "plt.acorr(ax, x, normed= True, detrend= None, usevlines= True, maxlags= 10, color= None, linewidth=, ...)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Plot the autocorrelation of `x` across `[-maxlags, +maxlags]`."
+      },
+      {
+        "symbol": "plt.align_text",
+        "name": "align_text",
+        "signature": "plt.align_text(ax, texts_or_points= None, x= None, y= None, labels= None, max_iter= 60, pad= 0.03, arrow, ...)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Iteratively repel overlapping text labels and draw subtle leader arrows to anchor points."
+      },
+      {
+        "symbol": "plt.angle_spectrum",
+        "name": "angle_spectrum",
+        "signature": "plt.angle_spectrum(ax, x, Fs= 2.0, window= None, pad_to= None, sides= 'default', color= None, linewidth= Non, ...)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Plot the wrapped FFT angle spectrum (radians in `[-pi, pi]`) of `x`."
+      },
+      {
+        "symbol": "plt.arange",
+        "name": "arange",
+        "signature": "plt.arange(min_, max_= None, step= 1)",
+        "group": "Utilities & interop",
+        "kind": "function",
+        "desc": "Endpoint-inclusive `np.arange` matching UltraPlot's `arange`."
+      },
+      {
+        "symbol": "plt.arrow",
+        "name": "arrow",
+        "signature": "plt.arrow(ax, x, y, dx, dy, color= None, width= None, head_width= None, head_length= None, alpha= 1, ...)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Draw an arrow from `(x, y)` to `(x + dx, y + dy)`."
+      },
+      {
+        "symbol": "plt.available_backends",
+        "name": "available_backends",
+        "signature": "plt.available_backends()",
+        "group": "Backends & runtime",
+        "kind": "function",
+        "desc": ""
+      },
+      {
+        "symbol": "plt.available_colormaps",
+        "name": "available_colormaps",
+        "signature": "plt.available_colormaps()",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": ""
+      },
+      {
+        "symbol": "plt.available_cycles",
+        "name": "available_cycles",
+        "signature": "plt.available_cycles()",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": ""
+      },
+      {
+        "symbol": "plt.available_geo_projections",
+        "name": "available_geo_projections",
+        "signature": "plt.available_geo_projections()",
+        "group": "Utilities & interop",
+        "kind": "function",
+        "desc": ""
+      },
+      {
+        "symbol": "plt.available_themes",
+        "name": "available_themes",
+        "signature": "plt.available_themes()",
+        "group": "Config & rc",
+        "kind": "function",
+        "desc": ""
+      },
+      {
+        "symbol": "plt.axline",
+        "name": "axline",
+        "signature": "plt.axline(ax, xy1, xy2= None, slope= None, color= None, linewidth= None, linestyle= None, alpha= 1., ...)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Add an infinitely extended straight line passing through `xy1` and `xy2` or with `slope`."
+      },
+      {
+        "symbol": "plt.backend_context",
+        "name": "backend_context",
+        "signature": "plt.backend_context(name)",
+        "group": "Backends & runtime",
+        "kind": "function",
+        "desc": "Temporarily switch the active rendering backend inside a `with` block."
+      },
+      {
+        "symbol": "plt.backends",
+        "name": "backends",
+        "signature": "plt.backends",
+        "group": "Backends & runtime",
+        "kind": "object",
+        "desc": "Pluggable rendering backend registry and dispatcher for Plotato."
+      },
+      {
+        "symbol": "plt.bar3d",
+        "name": "bar3d",
+        "signature": "plt.bar3d(ax, x, y, z, dx, dy, dz, color= None, shade= True, alpha= 1.0, cmap= None, label= None)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Render 3D rectangular bars (12 triangles per watertight prism) via `ax.plot_trisurf`."
+      },
+      {
+        "symbol": "plt.bar_label",
+        "name": "bar_label",
+        "signature": "plt.bar_label(ax, xs, heights, fmt= None, padding= None, fontsize= 7.5, color= None, horizontal= False)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Place formatted value annotations just outside each vertical or horizontal bar."
+      },
+      {
+        "symbol": "plt.broken_barh",
+        "name": "broken_barh",
+        "signature": "plt.broken_barh(ax, xranges, yrange, facecolors= None, color= None, edgecolor= 'none', alpha= 0.9, label=, ...)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Plot a horizontal sequence of rectangles across `(x_start, x_width)` intervals."
+      },
+      {
+        "symbol": "plt.catlegend",
+        "name": "catlegend",
+        "signature": "plt.catlegend(target, labels, colors= None, kind= 'marker', loc= 'ur', title= None, ncols= None, frameo, ...)",
+        "group": "Legends & annotations",
+        "kind": "function",
+        "desc": "Add a categorical legend mapping `labels` (or a `dict[label, color]`) to swatches."
+      },
+      {
+        "symbol": "plt.clabel",
+        "name": "clabel",
+        "signature": "plt.clabel(ax, cs_or_data= None, levels= None, fmt= None, fontsize= 7.5, size= None, colors= None, c, ...)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Place crisp haloed inline contour labels along computed contour isolines."
+      },
+      {
+        "symbol": "plt.close",
+        "name": "close",
+        "signature": "plt.close(fig= None)",
+        "group": "Figure & layout",
+        "kind": "function",
+        "desc": "Close/release figure handle compatibility helper (no-op for pure in-memory specs)."
+      },
+      {
+        "symbol": "plt.cohere",
+        "name": "cohere",
+        "signature": "plt.cohere(ax, x, y, NFFT= 256, Fs= 2.0, noverlap= 0, window= None, color= None, linewidth= None, la, ...)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Plot the magnitude-squared coherence `|Pxy|^2 / (Pxx * Pyy)` between `x` and `y`."
+      },
+      {
+        "symbol": "plt.colormaps",
+        "name": "colormaps",
+        "signature": "plt.colormaps",
+        "group": "Colors & colormaps",
+        "kind": "object",
+        "desc": "Dictionary-like registry proxy returning `Colormap` instances by name."
+      },
+      {
+        "symbol": "plt.contour3d",
+        "name": "contour3d",
+        "signature": "plt.contour3d(ax, X, Y, Z, levels= 10, cmap= None, vmin= None, vmax= None, linewidth= 1.2, alpha= 1.0, ...)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Compute 2D marching-squares contour polylines and render them in 3D via `ax.plot3d`."
+      },
+      {
+        "symbol": "plt.contrasting_text_color",
+        "name": "contrasting_text_color",
+        "signature": "plt.contrasting_text_color(color)",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Return `'#000000'` or `'#ffffff'` for maximum contrast over `color`."
+      },
+      {
+        "symbol": "plt.csd",
+        "name": "csd",
+        "signature": "plt.csd(ax, x, y, NFFT= 256, Fs= 2.0, noverlap= 0, window= None, scale_by_freq= True, color= None, ...)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Plot the Welch cross-spectral density magnitude (dB) between `x` and `y`."
+      },
+      {
+        "symbol": "plt.curvedtext",
+        "name": "curvedtext",
+        "signature": "plt.curvedtext(ax, x, y, text, fontsize= 8.5, color= '#22252A', offset= 0.0, upright= True, border= Fals, ...)",
+        "group": "Legends & annotations",
+        "kind": "function",
+        "desc": "Place tangent-rotated characters spaced by arc length along polyline `(x, y)`."
+      },
+      {
+        "symbol": "plt.ecdf",
+        "name": "ecdf",
+        "signature": "plt.ecdf(ax, data, complementary= False, color= None, linewidth= None, label= None, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Plot an empirical cumulative distribution function (or complementary CCDF)."
+      },
+      {
+        "symbol": "plt.edges",
+        "name": "edges",
+        "signature": "plt.edges(z, axis= -1)",
+        "group": "Utilities & interop",
+        "kind": "function",
+        "desc": "Calculate approximate bin-edge coordinates along `axis` from 1D/N-D center coordinates."
+      },
+      {
+        "symbol": "plt.edges2d",
+        "name": "edges2d",
+        "signature": "plt.edges2d(z)",
+        "group": "Utilities & interop",
+        "kind": "function",
+        "desc": "Calculate `(ny + 1, nx + 1)` grid edge coordinates from a 2D `(ny, nx)` center array."
+      },
+      {
+        "symbol": "plt.entrylegend",
+        "name": "entrylegend",
+        "signature": "plt.entrylegend(target, entries, loc= 'ur', title= None, ncols= None, ncol= None, frameon= None, fontsize, ...)",
+        "group": "Legends & annotations",
+        "kind": "function",
+        "desc": "Add a legend constructed from explicit `LegendEntry` items to an `Axes` or `Figure`."
+      },
+      {
+        "symbol": "plt.eventplot",
+        "name": "eventplot",
+        "signature": "plt.eventplot(ax, positions, orientation= 'horizontal', lineoffsets= 1.0, linelengths= 1.0, linewidths=, ...)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Plot identical parallel event lines at the given positions."
+      },
+      {
+        "symbol": "plt.figure",
+        "name": "figure",
+        "signature": "plt.figure(figsize= None, size_in= None, dpi= None, theme= None, backend= None, suptitle= None, figt, ...)",
+        "group": "Figure & layout",
+        "kind": "function",
+        "desc": "Create a standalone `Figure` storing UltraPlot layout defaults for subsequent `fig.subplots(...)` calls."
+      },
+      {
+        "symbol": "plt.fill",
+        "name": "fill",
+        "signature": "plt.fill(ax, *args, color= None, edgecolor= None, alpha= 0.85, label= None, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Plot filled polygon(s) from `(x, y, [color], ...)` positional groups."
+      },
+      {
+        "symbol": "plt.from_matplotlib",
+        "name": "from_matplotlib",
+        "signature": "plt.from_matplotlib(mpl_fig, dpi= None)",
+        "group": "Utilities & interop",
+        "kind": "function",
+        "desc": "Wrap an existing Matplotlib `Figure` inside a matching 1x1 Plotato `Figure`."
+      },
+      {
+        "symbol": "plt.geolegend",
+        "name": "geolegend",
+        "signature": "plt.geolegend(target, entries_or_labels, colors= None, labels= None, hatches= None, facecolor= None, co, ...)",
+        "group": "Legends & annotations",
+        "kind": "function",
+        "desc": "Add a geographic / choropleth patch legend supporting facecolors, hatches, and geometry shorthands."
+      },
+      {
+        "symbol": "plt.get_backend",
+        "name": "get_backend",
+        "signature": "plt.get_backend()",
+        "group": "Backends & runtime",
+        "kind": "function",
+        "desc": "Return the currently active global Plotato rendering backend."
+      },
+      {
+        "symbol": "plt.get_backend_spec",
+        "name": "get_backend_spec",
+        "signature": "plt.get_backend_spec(name= None)",
+        "group": "Backends & runtime",
+        "kind": "function",
+        "desc": "Return the `BackendSpec` for `name` (or the active backend if `None`)."
+      },
+      {
+        "symbol": "plt.get_colors",
+        "name": "get_colors",
+        "signature": "plt.get_colors(cmap_or_cycle, samples= None, left= 0.0, right= 1.0)",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Return a list of hex color strings sampled from a colormap, cycle, or color list."
+      },
+      {
+        "symbol": "plt.get_notebook_format",
+        "name": "get_notebook_format",
+        "signature": "plt.get_notebook_format()",
+        "group": "Backends & runtime",
+        "kind": "function",
+        "desc": "Return the active inline display format for Zed REPL / Jupytext / Jupyter notebooks."
+      },
+      {
+        "symbol": "plt.get_show_mode",
+        "name": "get_show_mode",
+        "signature": "plt.get_show_mode()",
+        "group": "Backends & runtime",
+        "kind": "function",
+        "desc": "Return the active `fig.show()` mode (`\"auto\"`, `\"inline\"`, or `\"gpui\"`)."
+      },
+      {
+        "symbol": "plt.ioff",
+        "name": "ioff",
+        "signature": "plt.ioff()",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Disable interactive-mode flag compatibility helper."
+      },
+      {
+        "symbol": "plt.ion",
+        "name": "ion",
+        "signature": "plt.ion()",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Enable interactive-mode flag compatibility helper."
+      },
+      {
+        "symbol": "plt.isinteractive",
+        "name": "isinteractive",
+        "signature": "plt.isinteractive()",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Return the current interactive-mode flag."
+      },
+      {
+        "symbol": "plt.legend",
+        "name": "legend",
+        "signature": "plt.legend(*args, **kwargs)",
+        "group": "Legends & annotations",
+        "kind": "function",
+        "desc": "Top-level legend helper forwarding to the passed or most recently created `Figure` / `Axes`."
+      },
+      {
+        "symbol": "plt.list_backends",
+        "name": "list_backends",
+        "signature": "plt.list_backends()",
+        "group": "Backends & runtime",
+        "kind": "function",
+        "desc": "Return the names of all registered rendering backends."
+      },
+      {
+        "symbol": "plt.load_ipython_extension",
+        "name": "load_ipython_extension",
+        "signature": "plt.load_ipython_extension(ipython)",
+        "group": "Backends & runtime",
+        "kind": "function",
+        "desc": "Register the `%plotato` line magic with an IPython / Jupyter / Zed REPL shell."
+      },
+      {
+        "symbol": "plt.load_plotatorc",
+        "name": "load_plotatorc",
+        "signature": "plt.load_plotatorc(path= None)",
+        "group": "Config & rc",
+        "kind": "function",
+        "desc": "Explicitly load a `plotatorc` file into the global `rc` configurator."
+      },
+      {
+        "symbol": "plt.load_ultraplotrc",
+        "name": "load_ultraplotrc",
+        "signature": "plt.load_ultraplotrc(path= None)",
+        "group": "Config & rc",
+        "kind": "function",
+        "desc": "Explicitly load an `ultraplotrc` file into the global `rc` configurator."
+      },
+      {
+        "symbol": "plt.load_user_rc",
+        "name": "load_user_rc",
+        "signature": "plt.load_user_rc(configurator= None, home_dir= None, cwd= None)",
+        "group": "Config & rc",
+        "kind": "function",
+        "desc": "Load user and project `plotatorc` / `ultraplotrc` files into `configurator`."
+      },
+      {
+        "symbol": "plt.magnitude_spectrum",
+        "name": "magnitude_spectrum",
+        "signature": "plt.magnitude_spectrum(ax, x, Fs= 2.0, window= None, pad_to= None, sides= 'default', color= None, linewidth= Non, ...)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Plot the FFT magnitude spectrum of `x`."
+      },
+      {
+        "symbol": "plt.numlegend",
+        "name": "numlegend",
+        "signature": "plt.numlegend(target, values= None, cmap= None, vmin= None, vmax= None, n= 5, fmt= '{, kind= 'patch', l, ...)",
+        "group": "Legends & annotations",
+        "kind": "function",
+        "desc": "Add a discrete numeric-level legend sampling `Colormap(cmap)` across `values` or `[vmin, vmax]`."
+      },
+      {
+        "symbol": "plt.parse_color_rgba",
+        "name": "parse_color_rgba",
+        "signature": "plt.parse_color_rgba(color)",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Parse a hex string, named/custom color, `('cmap', pos)` pair, cycle shorthand (`C0`), or RGB(A) tuple."
+      },
+      {
+        "symbol": "plt.phase_spectrum",
+        "name": "phase_spectrum",
+        "signature": "plt.phase_spectrum(ax, x, Fs= 2.0, window= None, pad_to= None, sides= 'default', color= None, linewidth= Non, ...)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Plot the unwrapped FFT phase spectrum (radians) of `x`."
+      },
+      {
+        "symbol": "plt.psd",
+        "name": "psd",
+        "signature": "plt.psd(ax, x, NFFT= 256, Fs= 2.0, noverlap= 0, window= None, scale_by_freq= True, color= None, l, ...)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Plot the Welch power spectral density (dB) of `x`."
+      },
+      {
+        "symbol": "plt.quiver3d",
+        "name": "quiver3d",
+        "signature": "plt.quiver3d(ax, X, Y, Z, U, V, W, length= 1.0, normalize= False, arrow_length_ratio= 0.3, color= None, ...)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Draw 3D vector shafts and symmetric arrowhead barbs via `ax.plot3d`."
+      },
+      {
+        "symbol": "plt.quiverkey",
+        "name": "quiverkey",
+        "signature": "plt.quiverkey(ax, X, Y, U, label, coordinates= 'axes', color= 'k', angle= 0.0, labelpos= 'E', fontprope, ...)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Draw a reference quiver arrow and label key on the axes."
+      },
+      {
+        "symbol": "plt.rc",
+        "name": "rc",
+        "signature": "plt.rc",
+        "group": "Config & rc",
+        "kind": "object",
+        "desc": "Dict-like global configuration store with dot access, `context(...)`, `fill(...)`, and `reset()`."
+      },
+      {
+        "symbol": "plt.rc_matplotlib",
+        "name": "rc_matplotlib",
+        "signature": "plt.rc_matplotlib",
+        "group": "Config & rc",
+        "kind": "object",
+        "desc": "Live synchronized dict-like sub-view (`rc_ultraplot` / `rc_matplotlib`) over `RcConfigurator`."
+      },
+      {
+        "symbol": "plt.rc_ultraplot",
+        "name": "rc_ultraplot",
+        "signature": "plt.rc_ultraplot",
+        "group": "Config & rc",
+        "kind": "object",
+        "desc": "Live synchronized dict-like sub-view (`rc_ultraplot` / `rc_matplotlib`) over `RcConfigurator`."
+      },
+      {
+        "symbol": "plt.register_backend",
+        "name": "register_backend",
+        "signature": "plt.register_backend(name, renderer, mime_type= 'application/octet-stream', file_ext= None, interactive= False, ...)",
+        "group": "Backends & runtime",
+        "kind": "function",
+        "desc": "Register (or replace) a rendering backend in the global registry."
+      },
+      {
+        "symbol": "plt.register_cmaps",
+        "name": "register_cmaps",
+        "signature": "plt.register_cmaps(cmaps_dict_or_list)",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Register custom colormaps in the global `_CUSTOM_CMAPS` registry."
+      },
+      {
+        "symbol": "plt.register_colors",
+        "name": "register_colors",
+        "signature": "plt.register_colors(colors_dict)",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Register custom named colors in the global `_CUSTOM_COLORS` registry."
+      },
+      {
+        "symbol": "plt.register_cycles",
+        "name": "register_cycles",
+        "signature": "plt.register_cycles(cycles_dict_or_list)",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Register custom color cycles in the global `_CUSTOM_CYCLES` registry."
+      },
+      {
+        "symbol": "plt.register_fonts",
+        "name": "register_fonts",
+        "signature": "plt.register_fonts(path= None)",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Discover `.ttf`/`.otf` font files in `path` (or `~/.ultraplot/fonts/`) and register them."
+      },
+      {
+        "symbol": "plt.relative_luminance",
+        "name": "relative_luminance",
+        "signature": "plt.relative_luminance(color)",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Compute WCAG 2.1 relative luminance in `[0, 1]` for an sRGB color."
+      },
+      {
+        "symbol": "plt.render_figure",
+        "name": "render_figure",
+        "signature": "plt.render_figure(fig, backend= None, **kwargs)",
+        "group": "Backends & runtime",
+        "kind": "function",
+        "desc": "Dispatch rendering of `fig` to `backend` (or the active backend if `None`)."
+      },
+      {
+        "symbol": "plt.resolve_cmap_name",
+        "name": "resolve_cmap_name",
+        "signature": "plt.resolve_cmap_name(cmap)",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Convert a `Colormap` helper or string into a Plotato colormap name."
+      },
+      {
+        "symbol": "plt.resolve_cycle_spec",
+        "name": "resolve_cycle_spec",
+        "signature": "plt.resolve_cycle_spec(cycle)",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Convert a `Cycle` or `Colormap` helper into a list of hex strings acceptable by Rust `parse_cycle`."
+      },
+      {
+        "symbol": "plt.rgba_to_hex",
+        "name": "rgba_to_hex",
+        "signature": "plt.rgba_to_hex(rgba, include_alpha= False)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Format an sRGB `[0, 1]` tuple as a `#rrggbb` (or `#rrggbbaa`) hex string."
+      },
+      {
+        "symbol": "plt.save_gif",
+        "name": "save_gif",
+        "signature": "plt.save_gif(source, path, fps= 20, dpi= 150, fast= True, loop= 0)",
+        "group": "Animation",
+        "kind": "function",
+        "desc": "Save a `FuncAnimation`, `ArtistAnimation`, sequence of `Figure`s, or RGBA frames as an animated GIF."
+      },
+      {
+        "symbol": "plt.scale_luminance",
+        "name": "scale_luminance",
+        "signature": "plt.scale_luminance(color, scale, space= None)",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Scale the luminance of `color` by `scale` (>= 0) and return hex."
+      },
+      {
+        "symbol": "plt.scale_saturation",
+        "name": "scale_saturation",
+        "signature": "plt.scale_saturation(color, scale= 1.0, space= 'hcl')",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Scale the saturation/chroma channel by `scale` (>= 0)."
+      },
+      {
+        "symbol": "plt.set_alpha",
+        "name": "set_alpha",
+        "signature": "plt.set_alpha(color, alpha)",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Return a hex color with opacity replaced by `alpha` in `[0, 1]`."
+      },
+      {
+        "symbol": "plt.set_backend",
+        "name": "set_backend",
+        "signature": "plt.set_backend(name)",
+        "group": "Backends & runtime",
+        "kind": "function",
+        "desc": "Set the global default Plotato rendering backend."
+      },
+      {
+        "symbol": "plt.set_hue",
+        "name": "set_hue",
+        "signature": "plt.set_hue(color, hue, space= 'hcl')",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Return a hex color with hue replaced by `hue` (degrees `[0, 360)`)."
+      },
+      {
+        "symbol": "plt.set_luminance",
+        "name": "set_luminance",
+        "signature": "plt.set_luminance(color, lum, space= 'hcl')",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Return a hex color with luminance/lightness set to `lum`."
+      },
+      {
+        "symbol": "plt.set_notebook_format",
+        "name": "set_notebook_format",
+        "signature": "plt.set_notebook_format(fmt)",
+        "group": "Backends & runtime",
+        "kind": "function",
+        "desc": "Set the default inline display format for Zed REPL / Jupytext / Jupyter notebooks."
+      },
+      {
+        "symbol": "plt.set_saturation",
+        "name": "set_saturation",
+        "signature": "plt.set_saturation(color, sat, space= 'hcl')",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Return a hex color with saturation/chroma set to `sat`."
+      },
+      {
+        "symbol": "plt.set_show_mode",
+        "name": "set_show_mode",
+        "signature": "plt.set_show_mode(mode)",
+        "group": "Backends & runtime",
+        "kind": "function",
+        "desc": "Set how `fig.show()` displays figures (`\"auto\"`, `\"inline\"`, or `\"gpui\"`)."
+      },
+      {
+        "symbol": "plt.shift_hue",
+        "name": "shift_hue",
+        "signature": "plt.shift_hue(color, shift= 0.0, space= 'hcl')",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Offset the hue channel by `shift` degrees (modulo 360)."
+      },
+      {
+        "symbol": "plt.show",
+        "name": "show",
+        "signature": "plt.show(*args, **kwargs)",
+        "group": "Figure & layout",
+        "kind": "function",
+        "desc": "Display helper: if passed a `Figure`, calls `fig.show()`; otherwise returns `None`."
+      },
+      {
+        "symbol": "plt.show_channels",
+        "name": "show_channels",
+        "signature": "plt.show_channels(*cmaps, N= 256, rgb= False, saturation= True, maxsat= 500.0, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Plot Hue, Chroma, Luminance, HSLuv saturation, HPLuv saturation (and optional R/G/B) plus colorbar strip."
+      },
+      {
+        "symbol": "plt.show_cmaps",
+        "name": "show_cmaps",
+        "signature": "plt.show_cmaps(*names, include= None, ignore= None, include_all= False, N= None, **kwargs)",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Display gradient strips for built-in, categorized, or specified colormaps."
+      },
+      {
+        "symbol": "plt.show_colors",
+        "name": "show_colors",
+        "signature": "plt.show_colors(colors= None, nhues= 17, minsat= 10.0, include= None, ignore= None, **kwargs)",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Display named, Open Color, CSS4, base, or custom colors sorted by HCL hue & luminance."
+      },
+      {
+        "symbol": "plt.show_colorspaces",
+        "name": "show_colorspaces",
+        "signature": "plt.show_colorspaces(luminance= None, saturation= None, hue= None, **kwargs)",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Visualize 2D cross-sections of HCL, HSL (HSLuv), and HPL (HPLuv) along `luminance`, `saturation`, or `hue`."
+      },
+      {
+        "symbol": "plt.show_cycles",
+        "name": "show_cycles",
+        "signature": "plt.show_cycles(*names, include= None, ignore= None, **kwargs)",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Display discrete color swatches for built-in (26), custom, or specified color cycles."
+      },
+      {
+        "symbol": "plt.show_fonts",
+        "name": "show_fonts",
+        "signature": "plt.show_fonts(*fonts, family= None, **kwargs)",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Inspect installed system fonts (via `fc-list` or fallback) and showcase text & mathtext."
+      },
+      {
+        "symbol": "plt.sizelegend",
+        "name": "sizelegend",
+        "signature": "plt.sizelegend(target, sizes= None, values= None, labels= None, vmin= None, vmax= None, smin= None, smax, ...)",
+        "group": "Legends & annotations",
+        "kind": "function",
+        "desc": "Add a marker-size legend showing scaled markers for each size/value."
+      },
+      {
+        "symbol": "plt.specgram",
+        "name": "specgram",
+        "signature": "plt.specgram(ax, x, NFFT= 256, Fs= 2.0, noverlap= 128, window= None, cmap= 'Viridis', mode= 'psd', sca, ...)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Compute and plot a pure-NumPy STFT spectrogram."
+      },
+      {
+        "symbol": "plt.stairs",
+        "name": "stairs",
+        "signature": "plt.stairs(ax, values, edges= None, orientation= 'vertical', baseline= 0.0, fill= False, color= None, ...)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Plot a staircase step function defined by `values` of length `N` and `edges` of length `N+1`."
+      },
+      {
+        "symbol": "plt.subplot",
+        "name": "subplot",
+        "signature": "plt.subplot(*args, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Create a figure/grid and return `(fig, ax)` when called with no positional args, or the requested `Axes` for `subplot(221)` / `subplot(2, 2, 1)`."
+      },
+      {
+        "symbol": "plt.subplots",
+        "name": "subplots",
+        "signature": "plt.subplots(nrows= 1, ncols= 1, array= None, width_ratios= None, wratios= None, height_ratios= None, ...)",
+        "group": "Figure & layout",
+        "kind": "function",
+        "desc": "Create a figure and a grid (or integer/string mosaic array) of subplots with UltraPlot defaults."
+      },
+      {
+        "symbol": "plt.switch_backend",
+        "name": "switch_backend",
+        "signature": "plt.switch_backend(name)",
+        "group": "Backends & runtime",
+        "kind": "function",
+        "desc": "Set the global default Plotato rendering backend."
+      },
+      {
+        "symbol": "plt.table",
+        "name": "table",
+        "signature": "plt.table(ax, cellText= None, rowLabels= None, colLabels= None, cellColours= None, loc= 'bottom', f, ...)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Render a clean tabular grid on `ax` or in an attached bottom/top panel."
+      },
+      {
+        "symbol": "plt.to_hex",
+        "name": "to_hex",
+        "signature": "plt.to_hex(color, space= 'rgb', cycle= None, keep_alpha= False)",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Format a color specification as `'#rrggbb'` (or `'#rrggbbaa'` when `keep_alpha=True`)."
+      },
+      {
+        "symbol": "plt.to_rgb",
+        "name": "to_rgb",
+        "signature": "plt.to_rgb(color, space= 'rgb', cycle= None)",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Translate any color specification into an `(r, g, b)` tuple in `[0, 1]`."
+      },
+      {
+        "symbol": "plt.to_rgba",
+        "name": "to_rgba",
+        "signature": "plt.to_rgba(color, alpha= None, space= 'rgb', cycle= None)",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Translate any color specification into an `(r, g, b, a)` tuple in `[0, 1]`."
+      },
+      {
+        "symbol": "plt.to_xyz",
+        "name": "to_xyz",
+        "signature": "plt.to_xyz(color, space= 'hcl')",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Convert a color into `(x, y, z)` channels in `'hcl'`, `'hsl'`/`'hsluv'`, `'hpl'`/`'hpluv'`, `'hls'`, `'hsv'`, or `'rgb'`."
+      },
+      {
+        "symbol": "plt.to_xyza",
+        "name": "to_xyza",
+        "signature": "plt.to_xyza(color, space= 'hcl')",
+        "group": "Colors & colormaps",
+        "kind": "function",
+        "desc": "Convert a color into `(x, y, z, alpha)` channels in `'hcl'`, `'hsl'`/`'hsluv'`, `'hpl'`/`'hpluv'`, `'hls'`, `'hsv'`, or `'rgb'`."
+      },
+      {
+        "symbol": "plt.triplot",
+        "name": "triplot",
+        "signature": "plt.triplot(ax, x, y, triangles= None, color= None, linewidth= 0.6, alpha= 0.8, label= None, **kwargs)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Plot an unstructured triangular mesh wireframe (`triangles` or auto-Delaunay)."
+      },
+      {
+        "symbol": "plt.units",
+        "name": "units",
+        "signature": "plt.units(value, numeric= 'in', dest= 'in', fontsize= 9.0, width= None, dpi= None, axes= None, figu, ...)",
+        "group": "Utilities & interop",
+        "kind": "function",
+        "desc": "Convert numeric values or unit strings between physical and typographic units."
+      },
+      {
+        "symbol": "plt.unregister_backend",
+        "name": "unregister_backend",
+        "signature": "plt.unregister_backend(name)",
+        "group": "Backends & runtime",
+        "kind": "function",
+        "desc": "Remove a backend from the global registry."
+      },
+      {
+        "symbol": "plt.use_style",
+        "name": "use_style",
+        "signature": "plt.use_style(style)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Set the active global Plotato theme (`rc['theme']`)."
+      },
+      {
+        "symbol": "plt.voxels",
+        "name": "voxels",
+        "signature": "plt.voxels(ax, filled, facecolors= None, color= None, alpha= 0.9, cmap= None)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Render exposed exterior faces of a 3D boolean voxel grid via `ax.plot_trisurf`."
+      },
+      {
+        "symbol": "plt.warnings",
+        "name": "warnings",
+        "signature": "plt.warnings",
+        "group": "Top-level plotting",
+        "kind": "object",
+        "desc": "Wrapper around stdlib `warnings` exposing `UltraPlotWarning` for drop-in parity."
+      },
+      {
+        "symbol": "plt.xcorr",
+        "name": "xcorr",
+        "signature": "plt.xcorr(ax, x, y, normed= True, detrend= None, usevlines= True, maxlags= 10, color= None, linewid, ...)",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "desc": "Plot the cross-correlation between `x` and `y` across `[-maxlags, +maxlags]`."
+      }
+    ],
+    "figure": [
+      {
+        "symbol": "fig.add_axes",
+        "name": "add_axes",
+        "signature": "fig.add_axes(rect, **kwargs)",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Create an inset/positioned `Axes` at `rect = [x, y, width, height]` in figure fraction."
+      },
+      {
+        "symbol": "fig.add_subplot",
+        "name": "add_subplot",
+        "signature": "fig.add_subplot(*args, **kwargs)",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Retrieve or create a subplot `Axes` using `SubplotSpec`, `(nrows, ncols, index)`, or 3-digit shorthand."
+      },
+      {
+        "symbol": "fig.add_subplots",
+        "name": "add_subplots",
+        "signature": "fig.add_subplots(*args, **kwargs)",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Return `self.subplotgrid` if already populated with no grid args, or create subplots on this figure."
+      },
+      {
+        "symbol": "fig.auto_layout",
+        "name": "auto_layout",
+        "signature": "fig.auto_layout()",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Flush queued guides and solve figure layout, preserving explicit `refwidth` and `refaspect`."
+      },
+      {
+        "symbol": "fig.axes",
+        "name": "axes",
+        "signature": "fig.axes",
+        "group": "Figure property",
+        "kind": "property",
+        "desc": ""
+      },
+      {
+        "symbol": "fig.canvas",
+        "name": "canvas",
+        "signature": "fig.canvas",
+        "group": "Figure property",
+        "kind": "property",
+        "desc": "Return the lightweight canvas proxy for Matplotlib/UltraPlot compatibility."
+      },
+      {
+        "symbol": "fig.catlegend",
+        "name": "catlegend",
+        "signature": "fig.catlegend(labels, colors= None, **kwargs)",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Add a figure-level or spanning categorical swatch legend."
+      },
+      {
+        "symbol": "fig.clear",
+        "name": "clear",
+        "signature": "fig.clear()",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Clear all axes contents, external overlays, guide queues, and suptitle on this figure."
+      },
+      {
+        "symbol": "fig.colorbar",
+        "name": "colorbar",
+        "signature": "fig.colorbar(mappable= None, cax= None, ax= None, loc= 'r', side= None, span= None, row= None, col= No, ...)",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Add a figure-level, spanning, or inset colorbar (auto-discrete for `contourf` mappables)."
+      },
+      {
+        "symbol": "fig.delaxes",
+        "name": "delaxes",
+        "signature": "fig.delaxes(ax)",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Remove `ax` cleanly from the figure, its grid, and the underlying Rust `FigureSpec`."
+      },
+      {
+        "symbol": "fig.dpi",
+        "name": "dpi",
+        "signature": "fig.dpi",
+        "group": "Figure property",
+        "kind": "property",
+        "desc": "Figure resolution in dots per inch (Matplotlib compatibility)."
+      },
+      {
+        "symbol": "fig.dpi_scale_trans",
+        "name": "dpi_scale_trans",
+        "signature": "fig.dpi_scale_trans",
+        "group": "Figure property",
+        "kind": "property",
+        "desc": "Inches-to-pixels scale transform for Matplotlib/Seaborn compatibility."
+      },
+      {
+        "symbol": "fig.entrylegend",
+        "name": "entrylegend",
+        "signature": "fig.entrylegend(entries, **kwargs)",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Add a figure-level or spanning legend from explicit `LegendEntry` items."
+      },
+      {
+        "symbol": "fig.format",
+        "name": "format",
+        "signature": "fig.format(axs= None, suptitle= None, figtitle= None, suptitlesize= None, suptitleweight= None, supt, ...)",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Configure figure-level settings and broadcast any axes-level kwargs to all or targeted subplots."
+      },
+      {
+        "symbol": "fig.from_json",
+        "name": "from_json",
+        "signature": "fig.from_json(json_str)",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Deserialize a `Figure` from a JSON `FigureSpec` string."
+      },
+      {
+        "symbol": "fig.geolegend",
+        "name": "geolegend",
+        "signature": "fig.geolegend(entries_or_labels, colors= None, **kwargs)",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Add a figure-level or spanning geographic / choropleth patch legend."
+      },
+      {
+        "symbol": "fig.get_axis_sharing",
+        "name": "get_axis_sharing",
+        "signature": "fig.get_axis_sharing()",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Return `(sharex, sharey)` sharing levels (0..4)."
+      },
+      {
+        "symbol": "fig.gridspec",
+        "name": "gridspec",
+        "signature": "fig.gridspec",
+        "group": "Figure property",
+        "kind": "property",
+        "desc": "Return a `GridSpec` representing this figure's grid geometry and spacing."
+      },
+      {
+        "symbol": "fig.handle",
+        "name": "handle",
+        "signature": "fig.handle",
+        "group": "Figure property",
+        "kind": "property",
+        "desc": ""
+      },
+      {
+        "symbol": "fig.layout_json",
+        "name": "layout_json",
+        "signature": "fig.layout_json()",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Solve and serialize the figure layout geometry to JSON."
+      },
+      {
+        "symbol": "fig.legend",
+        "name": "legend",
+        "signature": "fig.legend(*args, loc= 'b', handles= None, labels= None, span= None, row= None, col= None, rows= Non, ...)",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Add a figure-level or spanning legend, supporting `handles`, tuple handles, and `queue=True`."
+      },
+      {
+        "symbol": "fig.numlegend",
+        "name": "numlegend",
+        "signature": "fig.numlegend(values= None, **kwargs)",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Add a figure-level or spanning numeric-level legend."
+      },
+      {
+        "symbol": "fig.render",
+        "name": "render",
+        "signature": "fig.render(backend= None, dpi= None)",
+        "group": "Export & viewer",
+        "kind": "method",
+        "desc": "Render the figure using the specified or active global backend."
+      },
+      {
+        "symbol": "fig.save",
+        "name": "save",
+        "signature": "fig.save(path, dpi= None, backend= None, format= None)",
+        "group": "Export & viewer",
+        "kind": "method",
+        "desc": "Save the figure to a file path or writable file-like object (`io.BytesIO`, `io.StringIO`)."
+      },
+      {
+        "symbol": "fig.savefig",
+        "name": "savefig",
+        "signature": "fig.savefig(path, dpi= None, backend= None, format= None)",
+        "group": "Export & viewer",
+        "kind": "method",
+        "desc": "Save the figure to a file path or writable file-like object (`io.BytesIO`, `io.StringIO`)."
+      },
+      {
+        "symbol": "fig.set_axis_sharing",
+        "name": "set_axis_sharing",
+        "signature": "fig.set_axis_sharing(level, which= 'both')",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Set axis sharing level (`0..4`, `bool`, or str) for `'both'`, `'x'`, or `'y'`."
+      },
+      {
+        "symbol": "fig.set_size_inches",
+        "name": "set_size_inches",
+        "signature": "fig.set_size_inches(w, h= None)",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Set figure size in inches (`set_size_inches(w, h)` or `set_size_inches((w, h))`)."
+      },
+      {
+        "symbol": "fig.show",
+        "name": "show",
+        "signature": "fig.show(title= None, window= None, block= None)",
+        "group": "Export & viewer",
+        "kind": "method",
+        "desc": "Display the figure either inline (Zed REPL / Jupyter ZMQ kernel) or in a native `gpui` window."
+      },
+      {
+        "symbol": "fig.sizelegend",
+        "name": "sizelegend",
+        "signature": "fig.sizelegend(sizes= None, **kwargs)",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Add a figure-level or spanning marker-size legend."
+      },
+      {
+        "symbol": "fig.subplot",
+        "name": "subplot",
+        "signature": "fig.subplot(*args, **kwargs)",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Retrieve or create a 1-based subplot `Axes` (`fig.subplot(1)` / `fig.subplot(2, proj=...)`)."
+      },
+      {
+        "symbol": "fig.subplotgrid",
+        "name": "subplotgrid",
+        "signature": "fig.subplotgrid",
+        "group": "Figure property",
+        "kind": "property",
+        "desc": "Return the figure's `AxesGrid` (`SubplotGrid`)."
+      },
+      {
+        "symbol": "fig.subplots",
+        "name": "subplots",
+        "signature": "fig.subplots(*args, **kwargs)",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Return `self.subplotgrid` if already populated with no grid args, or create subplots on this figure."
+      },
+      {
+        "symbol": "fig.subplots_adjust",
+        "name": "subplots_adjust",
+        "signature": "fig.subplots_adjust(*args, **kwargs)",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "No-op compatibility method (Plotato's layout solver handles spacing automatically)."
+      },
+      {
+        "symbol": "fig.suptitle",
+        "name": "suptitle",
+        "signature": "fig.suptitle(title, va= None, verticalalignment= None, ha= None, horizontalalignment= None, fontsize=, ...)",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "Set or clear the figure suptitle."
+      },
+      {
+        "symbol": "fig.tight_layout",
+        "name": "tight_layout",
+        "signature": "fig.tight_layout(*args, **kwargs)",
+        "group": "Figure method",
+        "kind": "method",
+        "desc": "No-op compatibility method (Plotato's layout solver is already deterministic and overlap-free)."
+      },
+      {
+        "symbol": "fig.to_html",
+        "name": "to_html",
+        "signature": "fig.to_html()",
+        "group": "Export & viewer",
+        "kind": "method",
+        "desc": "Render the figure to a standalone interactive HTML document."
+      },
+      {
+        "symbol": "fig.to_json",
+        "name": "to_json",
+        "signature": "fig.to_json()",
+        "group": "Export & viewer",
+        "kind": "method",
+        "desc": "Serialize the figure specification to JSON."
+      },
+      {
+        "symbol": "fig.to_pdf",
+        "name": "to_pdf",
+        "signature": "fig.to_pdf(backend= None)",
+        "group": "Export & viewer",
+        "kind": "method",
+        "desc": "Render the figure to PDF bytes."
+      },
+      {
+        "symbol": "fig.to_png",
+        "name": "to_png",
+        "signature": "fig.to_png(dpi= None, backend= None)",
+        "group": "Export & viewer",
+        "kind": "method",
+        "desc": "Render the figure to PNG bytes using the active or specified backend."
+      },
+      {
+        "symbol": "fig.to_rgba",
+        "name": "to_rgba",
+        "signature": "fig.to_rgba(dpi= None, fast= None)",
+        "group": "Export & viewer",
+        "kind": "method",
+        "desc": "Render the figure directly to an `(H, W, 4)` `uint8` NumPy RGBA array (bypassing PNG encoding)."
+      },
+      {
+        "symbol": "fig.to_svg",
+        "name": "to_svg",
+        "signature": "fig.to_svg(backend= None)",
+        "group": "Export & viewer",
+        "kind": "method",
+        "desc": "Render the figure to a vector SVG string."
+      },
+      {
+        "symbol": "fig.to_typst",
+        "name": "to_typst",
+        "signature": "fig.to_typst()",
+        "group": "Export & viewer",
+        "kind": "method",
+        "desc": "Render the figure to a self-contained Typst source string."
+      }
+    ],
+    "axes": [
+      {
+        "symbol": "ax.acorr",
+        "name": "acorr",
+        "signature": "ax.acorr(x, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Plot the autocorrelation of a 1D signal."
+      },
+      {
+        "symbol": "ax.add_artist",
+        "name": "add_artist",
+        "signature": "ax.add_artist(artist)",
+        "group": "Text & patches",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.add_beam",
+        "name": "add_beam",
+        "signature": "ax.add_beam(major, minor, pa= 0.0, corner= 'bottom left', facecolor= None, edgecolor= None, frame= Tr, ...)",
+        "group": "Geo & astronomy (WCS)",
+        "kind": "method",
+        "desc": "Draw a synthesized radio/sub-mm beam ellipse (`major`, `minor` in deg or `astropy.units.Quantity`)."
+      },
+      {
+        "symbol": "ax.add_circle",
+        "name": "add_circle",
+        "signature": "ax.add_circle(cx_or_xy, cy_or_radius, radius= None, facecolor= None, color= None, edgecolor= None, edge, ...)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Add a circle patch (`add_circle((cx, cy), radius)` or `add_circle(cx, cy, radius)`)."
+      },
+      {
+        "symbol": "ax.add_collection",
+        "name": "add_collection",
+        "signature": "ax.add_collection(collection, autolim= True)",
+        "group": "Text & patches",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.add_legend",
+        "name": "add_legend",
+        "signature": "ax.add_legend(*args, loc= None, handles= None, labels= None, title= None, ncols= None, ncol= None, fram, ...)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Add an axes-level legend, optionally accepting `(labels,)`, `(handles,)`, `(handles, labels)`, tuple handles, and `queue=True`."
+      },
+      {
+        "symbol": "ax.add_line",
+        "name": "add_line",
+        "signature": "ax.add_line(line)",
+        "group": "Text & patches",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.add_patch",
+        "name": "add_patch",
+        "signature": "ax.add_patch(patch)",
+        "group": "Text & patches",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.add_polygon",
+        "name": "add_polygon",
+        "signature": "ax.add_polygon(points, facecolor= None, color= None, edgecolor= None, edgewidth= None, linewidth= None, ...)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Add a closed polygon patch from `(N, 2)` coordinates."
+      },
+      {
+        "symbol": "ax.add_rect",
+        "name": "add_rect",
+        "signature": "ax.add_rect(x_or_xy, y_or_width, width_or_height, height= None, facecolor= None, color= None, edgecol, ...)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Add a rectangle patch (`add_rect((x, y), width, height)` or `add_rect(x, y, width, height)`)."
+      },
+      {
+        "symbol": "ax.add_scalebar",
+        "name": "add_scalebar",
+        "signature": "ax.add_scalebar(length, label= None, corner= 'bottom right', color= None, linewidth= 1.8, frame= True, pa, ...)",
+        "group": "Geo & astronomy (WCS)",
+        "kind": "method",
+        "desc": "Draw an angular scalebar (`length` in deg or `astropy.units.Quantity`)."
+      },
+      {
+        "symbol": "ax.altx",
+        "name": "altx",
+        "signature": "ax.altx(**kwargs)",
+        "group": "Guides, panels & twins",
+        "kind": "method",
+        "desc": "Create a distinct twin Y axes sharing this axes' Y-axis with an independent X-axis."
+      },
+      {
+        "symbol": "ax.alty",
+        "name": "alty",
+        "signature": "ax.alty(**kwargs)",
+        "group": "Guides, panels & twins",
+        "kind": "method",
+        "desc": "Create a distinct twin X axes sharing this axes' X-axis with an independent Y-axis."
+      },
+      {
+        "symbol": "ax.angle_spectrum",
+        "name": "angle_spectrum",
+        "signature": "ax.angle_spectrum(x, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Plot the wrapped angle spectrum of a 1D signal."
+      },
+      {
+        "symbol": "ax.annotate",
+        "name": "annotate",
+        "signature": "ax.annotate(text, xy, xytext= None, arrowprops= None, color= None, fontsize= None, font_size= None, h, ...)",
+        "group": "Text & patches",
+        "kind": "method",
+        "desc": "Annotate a point `xy` with `text`, emitting an arrow patch if `xytext` or `arrowprops` is provided."
+      },
+      {
+        "symbol": "ax.area",
+        "name": "area",
+        "signature": "ax.area(x, y= None, y2= 0.0, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Draw a vertical filled area plot."
+      },
+      {
+        "symbol": "ax.areax",
+        "name": "areax",
+        "signature": "ax.areax(y, x= None, x2= 0.0, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Draw a horizontal filled area plot."
+      },
+      {
+        "symbol": "ax.arrow",
+        "name": "arrow",
+        "signature": "ax.arrow(x, y, dx, dy, **kwargs)",
+        "group": "Text & patches",
+        "kind": "method",
+        "desc": "Draw an arrow from `(x, y)` to `(x + dx, y + dy)`."
+      },
+      {
+        "symbol": "ax.auto_align_text",
+        "name": "auto_align_text",
+        "signature": "ax.auto_align_text(texts_or_points= None, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Iteratively repel overlapping text labels and optionally draw leader arrows."
+      },
+      {
+        "symbol": "ax.autoscale_view",
+        "name": "autoscale_view",
+        "signature": "ax.autoscale_view(*args, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.axhline",
+        "name": "axhline",
+        "signature": "ax.axhline(y= 0.0, xmin= 0.0, xmax= 1.0, color= None, c= None, linewidth= None, lw= None, linestyle=, ...)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Add a horizontal reference line across the axes."
+      },
+      {
+        "symbol": "ax.axhspan",
+        "name": "axhspan",
+        "signature": "ax.axhspan(ymin, ymax, xmin= 0.0, xmax= 1.0, color= None, facecolor= None, alpha= 0.25, edgecolor= N, ...)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Add a horizontal shaded rectangle across the axes."
+      },
+      {
+        "symbol": "ax.axline",
+        "name": "axline",
+        "signature": "ax.axline(xy1, xy2= None, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Draw an infinitely extended straight line through `xy1` and `xy2` or with `slope`."
+      },
+      {
+        "symbol": "ax.axvline",
+        "name": "axvline",
+        "signature": "ax.axvline(x= 0.0, ymin= 0.0, ymax= 1.0, color= None, c= None, linewidth= None, lw= None, linestyle=, ...)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Add a vertical reference line across the axes."
+      },
+      {
+        "symbol": "ax.axvspan",
+        "name": "axvspan",
+        "signature": "ax.axvspan(xmin, xmax, ymin= 0.0, ymax= 1.0, color= None, facecolor= None, alpha= 0.25, edgecolor= N, ...)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Add a vertical shaded rectangle across the axes."
+      },
+      {
+        "symbol": "ax.bar",
+        "name": "bar",
+        "signature": "ax.bar(x= None, height= None, width= 0.8, bottom= None, y= None, yerr= None, ecolor= '#22252A', ...)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Draw vertical bars, optionally dodged/stacked by `hue`/`by` or 2D columns, with `negpos`, `absolute_width`, `bar_labels`, and `yerr`."
+      },
+      {
+        "symbol": "ax.bar3d",
+        "name": "bar3d",
+        "signature": "ax.bar3d(x, y, z, dx, dy, dz, **kwargs)",
+        "group": "3D plotting",
+        "kind": "method",
+        "desc": "Render 3D rectangular prism bars using the native 3D mesh Z-buffer."
+      },
+      {
+        "symbol": "ax.bar_label",
+        "name": "bar_label",
+        "signature": "ax.bar_label(xs, heights, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Annotate bar heights/values above or beside bars."
+      },
+      {
+        "symbol": "ax.barbs",
+        "name": "barbs",
+        "signature": "ax.barbs(*args, color= None, c= None, length= 14.0, length_pt= None, linewidth= None, lw= None, al, ...)",
+        "group": "Vectors, networks & trees",
+        "kind": "method",
+        "desc": "Plot a 2D field of wind barbs (`barbs(U, V)` or `barbs(X, Y, U, V)`)."
+      },
+      {
+        "symbol": "ax.barh",
+        "name": "barh",
+        "signature": "ax.barh(y= None, width= None, height= 0.8, left= None, x= None, xerr= None, ecolor= '#22252A', el, ...)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Draw horizontal bars, optionally dodged/stacked by `hue`/`by` or 2D columns, with `negpos`, `absolute_width`, `bar_labels`, and `xerr`."
+      },
+      {
+        "symbol": "ax.bed",
+        "name": "bed",
+        "signature": "ax.bed(bed_records, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Draw a linear genomic BED interval track."
+      },
+      {
+        "symbol": "ax.beeswarm",
+        "name": "beeswarm",
+        "signature": "ax.beeswarm(*args, **kwargs)",
+        "group": "Distributions & stats",
+        "kind": "method",
+        "desc": "Draw a non-overlapping beeswarm categorical scatter plot."
+      },
+      {
+        "symbol": "ax.box",
+        "name": "box",
+        "signature": "ax.box(x= None, positions= None, widths= None, vert= True, width= None, horizontal= None, showfl, ...)",
+        "group": "Distributions & stats",
+        "kind": "method",
+        "desc": "Draw a box-and-whisker plot, supporting `data=` + `hue=`/`by=` dodged grouping, `fill=`, `fillcolor=`, and per-box color cycling."
+      },
+      {
+        "symbol": "ax.boxh",
+        "name": "boxh",
+        "signature": "ax.boxh(data= None, *args, **kwargs)",
+        "group": "Distributions & stats",
+        "kind": "method",
+        "desc": "Draw a horizontal box-and-whisker plot."
+      },
+      {
+        "symbol": "ax.boxplot",
+        "name": "boxplot",
+        "signature": "ax.boxplot(x= None, positions= None, widths= None, vert= True, width= None, horizontal= None, showfl, ...)",
+        "group": "Distributions & stats",
+        "kind": "method",
+        "desc": "Draw a box-and-whisker plot, supporting `data=` + `hue=`/`by=` dodged grouping, `fill=`, `fillcolor=`, and per-box color cycling."
+      },
+      {
+        "symbol": "ax.boxploth",
+        "name": "boxploth",
+        "signature": "ax.boxploth(data= None, *args, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Draw a horizontal box-and-whisker plot."
+      },
+      {
+        "symbol": "ax.broken_barh",
+        "name": "broken_barh",
+        "signature": "ax.broken_barh(xranges, yrange, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Draw a horizontal sequence of disjoint rectangular bars."
+      },
+      {
+        "symbol": "ax.bxp",
+        "name": "bxp",
+        "signature": "ax.bxp(bxpstats, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Draw box-and-whisker plots from precomputed summary statistics dicts."
+      },
+      {
+        "symbol": "ax.catlegend",
+        "name": "catlegend",
+        "signature": "ax.catlegend(labels, colors= None, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Add a categorical swatch legend."
+      },
+      {
+        "symbol": "ax.chord",
+        "name": "chord",
+        "signature": "ax.chord(matrix, **kwargs)",
+        "group": "Vectors, networks & trees",
+        "kind": "method",
+        "desc": "Draw a circular chord diagram from a square flow matrix."
+      },
+      {
+        "symbol": "ax.chord_diagram",
+        "name": "chord_diagram",
+        "signature": "ax.chord_diagram(matrix, **kwargs)",
+        "group": "Vectors, networks & trees",
+        "kind": "method",
+        "desc": "Draw a circular chord diagram from a square flow matrix."
+      },
+      {
+        "symbol": "ax.choropleth",
+        "name": "choropleth",
+        "signature": "ax.choropleth(geometries, values, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Draw color-mapped geographic polygons."
+      },
+      {
+        "symbol": "ax.circos",
+        "name": "circos",
+        "signature": "ax.circos(sectors, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Draw a multi-track circular Circos visualization."
+      },
+      {
+        "symbol": "ax.circos_bed",
+        "name": "circos_bed",
+        "signature": "ax.circos_bed(sectors, bed_records, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Draw a Circos plot with genomic BED interval tracks."
+      },
+      {
+        "symbol": "ax.cla",
+        "name": "cla",
+        "signature": "ax.cla()",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Clear all series, patches, annotations, insets, and axes-level guides from this axes."
+      },
+      {
+        "symbol": "ax.clabel",
+        "name": "clabel",
+        "signature": "ax.clabel(cs= None, **kwargs)",
+        "group": "2D & scalar fields",
+        "kind": "method",
+        "desc": "Place inline contour labels along contour isolines (Cartesian or triangular)."
+      },
+      {
+        "symbol": "ax.clear",
+        "name": "clear",
+        "signature": "ax.clear()",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Clear all series, patches, annotations, insets, and axes-level guides from this axes."
+      },
+      {
+        "symbol": "ax.coastlines",
+        "name": "coastlines",
+        "signature": "ax.coastlines(resolution= '110m', **kwargs)",
+        "group": "Geo & astronomy (WCS)",
+        "kind": "method",
+        "desc": "Draw geographic coastlines (Cartopy-compatible alias for `ax.format(coast=True)`)."
+      },
+      {
+        "symbol": "ax.cohere",
+        "name": "cohere",
+        "signature": "ax.cohere(x, y, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Plot the coherence between two 1D signals."
+      },
+      {
+        "symbol": "ax.colorbar",
+        "name": "colorbar",
+        "signature": "ax.colorbar(mappable= None, loc= 'r', side= None, cmap= None, cmap_kw= None, vmin= None, vmax= None, ...)",
+        "group": "Guides, panels & twins",
+        "kind": "method",
+        "desc": "Add an axes-level outer or inset (`loc='ul'|'ur'|'ll'|'lr'`) colorbar."
+      },
+      {
+        "symbol": "ax.contour",
+        "name": "contour",
+        "signature": "ax.contour(*args, z= None, data= None, levels= None, values= None, discrete= None, cmap= None, color, ...)",
+        "group": "2D & scalar fields",
+        "kind": "method",
+        "desc": "Draw contour lines (`contour(Z)` or `contour(X, Y, Z)`), returning a `Mappable`."
+      },
+      {
+        "symbol": "ax.contour3d",
+        "name": "contour3d",
+        "signature": "ax.contour3d(X, Y, Z, **kwargs)",
+        "group": "3D plotting",
+        "kind": "method",
+        "desc": "Render 3D contour isolines (with optional wall projection via `zdir`/`offset`)."
+      },
+      {
+        "symbol": "ax.contourf",
+        "name": "contourf",
+        "signature": "ax.contourf(*args, z= None, data= None, levels= None, values= None, discrete= None, cmap= None, color, ...)",
+        "group": "2D & scalar fields",
+        "kind": "method",
+        "desc": "Draw filled contours (`contourf(Z)` or `contourf(X, Y, Z)`), returning a `Mappable`."
+      },
+      {
+        "symbol": "ax.coords",
+        "name": "coords",
+        "signature": "ax.coords",
+        "group": "Formatting & axes state",
+        "kind": "property",
+        "desc": "Return the drop-in Astropy `WCSAxes.coords` proxy for this axes."
+      },
+      {
+        "symbol": "ax.correlation_to_angle",
+        "name": "correlation_to_angle",
+        "signature": "ax.correlation_to_angle(corr)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Convert correlation coefficient(s) in `[-1, 1]` to angle(s) in radians."
+      },
+      {
+        "symbol": "ax.csd",
+        "name": "csd",
+        "signature": "ax.csd(x, y, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Plot the cross spectral density of two 1D signals."
+      },
+      {
+        "symbol": "ax.curved_quiver",
+        "name": "curved_quiver",
+        "signature": "ax.curved_quiver(x, y, u, v, **kwargs)",
+        "group": "Vectors, networks & trees",
+        "kind": "method",
+        "desc": "Draw curved streamline vector arrows."
+      },
+      {
+        "symbol": "ax.curvedtext",
+        "name": "curvedtext",
+        "signature": "ax.curvedtext(x, y, text, **kwargs)",
+        "group": "Text & patches",
+        "kind": "method",
+        "desc": "Place text characters along a polyline curve `(x, y)`."
+      },
+      {
+        "symbol": "ax.draw",
+        "name": "draw",
+        "signature": "ax.draw(renderer= None)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Apply axis label sharing & geo gridliner synchronization on draw."
+      },
+      {
+        "symbol": "ax.dualx",
+        "name": "dualx",
+        "signature": "ax.dualx(funcscale= 'top', location= None, functions= None, ticks= None, labels= None, label= None, ...)",
+        "group": "Guides, panels & twins",
+        "kind": "method",
+        "desc": "Add a dual X axis (`dualx((fwd, inv))` or `dualx('top', functions=(fwd, inv))`)."
+      },
+      {
+        "symbol": "ax.dualy",
+        "name": "dualy",
+        "signature": "ax.dualy(funcscale= 'right', location= None, functions= None, ticks= None, labels= None, label= No, ...)",
+        "group": "Guides, panels & twins",
+        "kind": "method",
+        "desc": "Add a dual Y axis (`dualy((fwd, inv))` or `dualy('right', functions=(fwd, inv))`)."
+      },
+      {
+        "symbol": "ax.ecdf",
+        "name": "ecdf",
+        "signature": "ax.ecdf(data, **kwargs)",
+        "group": "Distributions & stats",
+        "kind": "method",
+        "desc": "Draw an empirical cumulative distribution function."
+      },
+      {
+        "symbol": "ax.embed_matplotlib",
+        "name": "embed_matplotlib",
+        "signature": "ax.embed_matplotlib(source, dpi= None, box= 'plot', transparent= True, keep_frame= False, alpha= 1.0)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Embed an existing Matplotlib `Figure`, `Axes`, or lazy builder `fn(mpl_fig)` into this slot."
+      },
+      {
+        "symbol": "ax.entrylegend",
+        "name": "entrylegend",
+        "signature": "ax.entrylegend(entries, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Add a legend constructed from explicit `LegendEntry` items."
+      },
+      {
+        "symbol": "ax.errorbar",
+        "name": "errorbar",
+        "signature": "ax.errorbar(x, y, yerr= None, xerr= None, data= None, color= None, c= None, linewidth= None, lw= None, ...)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Plot data points with x and/or y error bars."
+      },
+      {
+        "symbol": "ax.eventplot",
+        "name": "eventplot",
+        "signature": "ax.eventplot(positions, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Draw identical parallel tick lines at the given event positions."
+      },
+      {
+        "symbol": "ax.external",
+        "name": "external",
+        "signature": "ax.external(*args, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Context manager enabling UltraPlot-compatible external plotting mode on this axes."
+      },
+      {
+        "symbol": "ax.figure",
+        "name": "figure",
+        "signature": "ax.figure",
+        "group": "Formatting & axes state",
+        "kind": "property",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.fill",
+        "name": "fill",
+        "signature": "ax.fill(*args, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Plot filled polygons from `(x, y, ...)` coordinate sequences."
+      },
+      {
+        "symbol": "ax.fill_between",
+        "name": "fill_between",
+        "signature": "ax.fill_between(x= None, y1= None, y2= 0.0, where= None, negpos= False, negcolor= None, poscolor= None, s, ...)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Fill the area between curves `(x, y1)` and `(x, y2)`, supporting 2D `stack=True`, `where=`, `negpos=True`, `hue=`/`by=`, and guide kwargs."
+      },
+      {
+        "symbol": "ax.fill_betweenx",
+        "name": "fill_betweenx",
+        "signature": "ax.fill_betweenx(y, x1= None, x2= 0.0, stack= False, stacked= False, cycle= None, cycle_kw= None, colorbar, ...)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Fill the horizontal area between curves `(x1, y)` and `(x2, y)`, supporting 2D `stack=True` and guide kwargs."
+      },
+      {
+        "symbol": "ax.findobj",
+        "name": "findobj",
+        "signature": "ax.findobj(match= None, include_self= True)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.format",
+        "name": "format",
+        "signature": "ax.format(title= None, centertitle= None, title_align= None, titleloc= None, titleabove= None, ltit, ...)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Configure axes formatting using UltraPlot-style keyword arguments."
+      },
+      {
+        "symbol": "ax.geolegend",
+        "name": "geolegend",
+        "signature": "ax.geolegend(entries_or_labels, colors= None, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Add a geographic / choropleth patch legend with optional hatches."
+      },
+      {
+        "symbol": "ax.get_autoscale_on",
+        "name": "get_autoscale_on",
+        "signature": "ax.get_autoscale_on()",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.get_center_of_axes",
+        "name": "get_center_of_axes",
+        "signature": "ax.get_center_of_axes()",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Return the normalized center `(0.5, 0.5)` of the axes."
+      },
+      {
+        "symbol": "ax.get_coords_overlay",
+        "name": "get_coords_overlay",
+        "signature": "ax.get_coords_overlay(frame, show_grid= True, grid_color= None, grid_alpha= 0.65, grid_linestyle= ', grid_linew, ...)",
+        "group": "Geo & astronomy (WCS)",
+        "kind": "method",
+        "desc": "Add and return a `WcsOverlayProxy` for a secondary sky coordinate frame."
+      },
+      {
+        "symbol": "ax.get_external",
+        "name": "get_external",
+        "signature": "ax.get_external()",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.get_legend",
+        "name": "get_legend",
+        "signature": "ax.get_legend()",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.get_legend_handles_labels",
+        "name": "get_legend_handles_labels",
+        "signature": "ax.get_legend_handles_labels()",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.get_texts",
+        "name": "get_texts",
+        "signature": "ax.get_texts()",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Return legend text proxies (compatible with `leg = ax.legend(); leg.get_texts()`)."
+      },
+      {
+        "symbol": "ax.get_title",
+        "name": "get_title",
+        "signature": "ax.get_title(loc= None)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.get_transform",
+        "name": "get_transform",
+        "signature": "ax.get_transform(frame= 'world')",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Return a `WcsTransform` token for `frame` (`'world'`, `'galactic'`, `'icrs'`, `'fk5'`, `'ecliptic'`)."
+      },
+      {
+        "symbol": "ax.get_window_extent",
+        "name": "get_window_extent",
+        "signature": "ax.get_window_extent(renderer= None)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Return this axes' plot box in display pixels as a Matplotlib `Bbox`."
+      },
+      {
+        "symbol": "ax.get_xlabel",
+        "name": "get_xlabel",
+        "signature": "ax.get_xlabel()",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.get_xlim",
+        "name": "get_xlim",
+        "signature": "ax.get_xlim()",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.get_xticklabels",
+        "name": "get_xticklabels",
+        "signature": "ax.get_xticklabels(minor= False)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.get_xticks",
+        "name": "get_xticks",
+        "signature": "ax.get_xticks(minor= False)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.get_ylabel",
+        "name": "get_ylabel",
+        "signature": "ax.get_ylabel()",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.get_ylim",
+        "name": "get_ylim",
+        "signature": "ax.get_ylim()",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.get_yticklabels",
+        "name": "get_yticklabels",
+        "signature": "ax.get_yticklabels(minor= False)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.get_yticks",
+        "name": "get_yticks",
+        "signature": "ax.get_yticks(minor= False)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.graph",
+        "name": "graph",
+        "signature": "ax.graph(edges_or_adj, **kwargs)",
+        "group": "Vectors, networks & trees",
+        "kind": "method",
+        "desc": "Draw a network graph with spring, circular, or spectral layout."
+      },
+      {
+        "symbol": "ax.grid",
+        "name": "grid",
+        "signature": "ax.grid(visible= True, axis= 'both')",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.gridlines_major",
+        "name": "gridlines_major",
+        "signature": "ax.gridlines_major",
+        "group": "Formatting & axes state",
+        "kind": "property",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.gridlines_minor",
+        "name": "gridlines_minor",
+        "signature": "ax.gridlines_minor",
+        "group": "Formatting & axes state",
+        "kind": "property",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.hawkeye",
+        "name": "hawkeye",
+        "signature": "ax.hawkeye(extent, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Add an inset geographic overview map highlighting `extent`."
+      },
+      {
+        "symbol": "ax.heatmap",
+        "name": "heatmap",
+        "signature": "ax.heatmap(data, **kwargs)",
+        "group": "2D & scalar fields",
+        "kind": "method",
+        "desc": "Draw an annotated 2D matrix heatmap."
+      },
+      {
+        "symbol": "ax.hexbin",
+        "name": "hexbin",
+        "signature": "ax.hexbin(x= None, y= None, data= None, gridsize= 20, cmap= None, colormap= None, cmap_kw= None, vm, ...)",
+        "group": "2D & scalar fields",
+        "kind": "method",
+        "desc": "Draw a 2D hexagonal binning density plot and return a `Mappable`."
+      },
+      {
+        "symbol": "ax.hist",
+        "name": "hist",
+        "signature": "ax.hist(x= None, bins= None, range= None, density= False, cumulative= False, orientation= 'vertic, ...)",
+        "group": "Distributions & stats",
+        "kind": "method",
+        "desc": "Draw a histogram, supporting `data=` + `hue=`/`by=`, multiple sequences, `stacked=True`, `fill=False`, `histtype=`, and `cycle=`."
+      },
+      {
+        "symbol": "ax.hist2d",
+        "name": "hist2d",
+        "signature": "ax.hist2d(x, y, bins= 25, **kwargs)",
+        "group": "Distributions & stats",
+        "kind": "method",
+        "desc": "Draw a 2D histogram."
+      },
+      {
+        "symbol": "ax.histh",
+        "name": "histh",
+        "signature": "ax.histh(x= None, bins= None, **kwargs)",
+        "group": "Distributions & stats",
+        "kind": "method",
+        "desc": "Draw a horizontal histogram."
+      },
+      {
+        "symbol": "ax.hlines",
+        "name": "hlines",
+        "signature": "ax.hlines(y, xmin, xmax, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Draw horizontal line segments at `y` from `xmin` to `xmax`."
+      },
+      {
+        "symbol": "ax.imshow",
+        "name": "imshow",
+        "signature": "ax.imshow(X= None, z= None, data= None, cmap= None, colormap= None, colors= None, cmap_kw= None, se, ...)",
+        "group": "2D & scalar fields",
+        "kind": "method",
+        "desc": "Display a 2D raster image (or sliced ND cube) and return a `Mappable`."
+      },
+      {
+        "symbol": "ax.indicate_inset_zoom",
+        "name": "indicate_inset_zoom",
+        "signature": "ax.indicate_inset_zoom(inset_ax= None, **kwargs)",
+        "group": "Guides, panels & twins",
+        "kind": "method",
+        "desc": "Return `self` (zoom indicators are rendered natively by `inset(..., zoom=True)`)."
+      },
+      {
+        "symbol": "ax.inset",
+        "name": "inset",
+        "signature": "ax.inset(bounds, transform= None, indicate_zoom= None, zoom= None, indicator_color= '#22252A', ind, ...)",
+        "group": "Guides, panels & twins",
+        "kind": "method",
+        "desc": "Create an inset axes at `[x, y, width, height]` in host axes fraction (or `transform='data'|'figure'|'axes'`) coordinates."
+      },
+      {
+        "symbol": "ax.inset_axes",
+        "name": "inset_axes",
+        "signature": "ax.inset_axes(bounds, transform= None, indicate_zoom= None, zoom= None, indicator_color= '#22252A', ind, ...)",
+        "group": "Guides, panels & twins",
+        "kind": "method",
+        "desc": "Create an inset axes at `[x, y, width, height]` in host axes fraction (or `transform='data'|'figure'|'axes'`) coordinates."
+      },
+      {
+        "symbol": "ax.invert_xaxis",
+        "name": "invert_xaxis",
+        "signature": "ax.invert_xaxis()",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.invert_yaxis",
+        "name": "invert_yaxis",
+        "signature": "ax.invert_yaxis()",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.kde",
+        "name": "kde",
+        "signature": "ax.kde(data, **kwargs)",
+        "group": "Distributions & stats",
+        "kind": "method",
+        "desc": "Draw a Gaussian kernel density estimate curve."
+      },
+      {
+        "symbol": "ax.legend",
+        "name": "legend",
+        "signature": "ax.legend(*args, loc= None, handles= None, labels= None, title= None, ncols= None, ncol= None, fram, ...)",
+        "group": "Guides, panels & twins",
+        "kind": "method",
+        "desc": "Add an axes-level legend, optionally accepting `(labels,)`, `(handles,)`, `(handles, labels)`, tuple handles, and `queue=True`."
+      },
+      {
+        "symbol": "ax.legend_handles",
+        "name": "legend_handles",
+        "signature": "ax.legend_handles",
+        "group": "Formatting & axes state",
+        "kind": "property",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.line",
+        "name": "line",
+        "signature": "ax.line(*args, data= None, x= None, y= None, hue= None, by= None, label= None, labels= None, colo, ...)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Plot lines and/or markers (`plot(y)`, `plot(x, y)`, `plot(x, y, fmt)`, multi-group `(x1, y1, fmt1, ...)`, or `data=df, x=..., y=..., hue=...`)."
+      },
+      {
+        "symbol": "ax.line3d",
+        "name": "line3d",
+        "signature": "ax.line3d(x, y, z, color= None, c= None, linewidth= None, lw= None, alpha= 1.0, label= None)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Plot a 3D polyline."
+      },
+      {
+        "symbol": "ax.linex",
+        "name": "linex",
+        "signature": "ax.linex(y, x= None, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Plot lines with swapped positional order `(y, x)` (or `(y,)` with `x = arange(len(y))`)."
+      },
+      {
+        "symbol": "ax.loglog",
+        "name": "loglog",
+        "signature": "ax.loglog(*args, basex= None, basey= None, base= 10.0, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Plot lines with logarithmic X and Y axes."
+      },
+      {
+        "symbol": "ax.lollipop",
+        "name": "lollipop",
+        "signature": "ax.lollipop(x, y= None, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Draw a vertical lollipop chart."
+      },
+      {
+        "symbol": "ax.lollipoph",
+        "name": "lollipoph",
+        "signature": "ax.lollipoph(y, x= None, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Draw a horizontal lollipop chart."
+      },
+      {
+        "symbol": "ax.magnitude_spectrum",
+        "name": "magnitude_spectrum",
+        "signature": "ax.magnitude_spectrum(x, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Plot the magnitude spectrum of a 1D signal."
+      },
+      {
+        "symbol": "ax.margins",
+        "name": "margins",
+        "signature": "ax.margins(*margins, x= None, y= None, tight= True)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.matplotlib_axes",
+        "name": "matplotlib_axes",
+        "signature": "ax.matplotlib_axes(projection= None, dpi= None, apply_theme= True, rect= (0.0, 0.0, 1.0, 1.0), box= 'plot', ...)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Context manager yielding a Matplotlib/Cartopy/WCS `Axes` embedded seamlessly into this slot."
+      },
+      {
+        "symbol": "ax.matshow",
+        "name": "matshow",
+        "signature": "ax.matshow(Z, **kwargs)",
+        "group": "2D & scalar fields",
+        "kind": "method",
+        "desc": "Display a 2D matrix as a raster with top-down origin and equal aspect."
+      },
+      {
+        "symbol": "ax.mesh3d",
+        "name": "mesh3d",
+        "signature": "ax.mesh3d(vertices, indices= None, z= None, triangles= None, vertex_colors= None, color= None, face, ...)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Plot a 3D triangle mesh (`plot_trisurf(vertices, indices)` or `(x, y, z=z, triangles=tris)`)."
+      },
+      {
+        "symbol": "ax.minorlocator",
+        "name": "minorlocator",
+        "signature": "ax.minorlocator",
+        "group": "Formatting & axes state",
+        "kind": "property",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.number",
+        "name": "number",
+        "signature": "ax.number",
+        "group": "Formatting & axes state",
+        "kind": "property",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.numlegend",
+        "name": "numlegend",
+        "signature": "ax.numlegend(values= None, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Add a numeric-level legend sampled from a colormap."
+      },
+      {
+        "symbol": "ax.panel",
+        "name": "panel",
+        "signature": "ax.panel(side= 'r', width= 0.5, pad= None, loc= None, share= None, space= None)",
+        "group": "Guides, panels & twins",
+        "kind": "method",
+        "desc": "Attach a marginal panel axes on `side` (`'r'`, `'l'`, `'t'`, `'b'`)."
+      },
+      {
+        "symbol": "ax.panel_axes",
+        "name": "panel_axes",
+        "signature": "ax.panel_axes(side= 'r', width= 0.5, pad= None, loc= None, share= None, space= None)",
+        "group": "Guides, panels & twins",
+        "kind": "method",
+        "desc": "Attach a marginal panel axes on `side` (`'r'`, `'l'`, `'t'`, `'b'`)."
+      },
+      {
+        "symbol": "ax.parametric",
+        "name": "parametric",
+        "signature": "ax.parametric(x, y= None, c= None, color= None, values= None, labels= None, legend= None, legend_kw= No, ...)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Plot a color-graded polyline colored by scalar values `c`, `values`, or explicit `color`."
+      },
+      {
+        "symbol": "ax.pcolor",
+        "name": "pcolor",
+        "signature": "ax.pcolor(*args, x= None, y= None, z= None, data= None, transpose= False, cmap= None, colormap= Non, ...)",
+        "group": "2D & scalar fields",
+        "kind": "method",
+        "desc": "Plot a 2D pseudocolor grid (`pcolormesh(Z)`, `pcolormesh(X, Y, Z)`, or `pcolormesh(z='z', data=ds)`) and return a `Mappable`."
+      },
+      {
+        "symbol": "ax.pcolorfast",
+        "name": "pcolorfast",
+        "signature": "ax.pcolorfast(*args, x= None, y= None, z= None, data= None, transpose= False, cmap= None, colormap= Non, ...)",
+        "group": "2D & scalar fields",
+        "kind": "method",
+        "desc": "Plot a 2D pseudocolor grid (`pcolormesh(Z)`, `pcolormesh(X, Y, Z)`, or `pcolormesh(z='z', data=ds)`) and return a `Mappable`."
+      },
+      {
+        "symbol": "ax.pcolormesh",
+        "name": "pcolormesh",
+        "signature": "ax.pcolormesh(*args, x= None, y= None, z= None, data= None, transpose= False, cmap= None, colormap= Non, ...)",
+        "group": "2D & scalar fields",
+        "kind": "method",
+        "desc": "Plot a 2D pseudocolor grid (`pcolormesh(Z)`, `pcolormesh(X, Y, Z)`, or `pcolormesh(z='z', data=ds)`) and return a `Mappable`."
+      },
+      {
+        "symbol": "ax.phase_spectrum",
+        "name": "phase_spectrum",
+        "signature": "ax.phase_spectrum(x, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Plot the unwrapped phase spectrum of a 1D signal."
+      },
+      {
+        "symbol": "ax.phylogeny",
+        "name": "phylogeny",
+        "signature": "ax.phylogeny(tree, **kwargs)",
+        "group": "Vectors, networks & trees",
+        "kind": "method",
+        "desc": "Draw a phylogenetic tree from a Newick string or nested dict."
+      },
+      {
+        "symbol": "ax.pie",
+        "name": "pie",
+        "signature": "ax.pie(x, explode= None, labels= None, colors= None, cycle= None, cycle_kw= None, edgecolor= Non, ...)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Draw a pie chart from wedge `values` (auto-extracting `labels` from `pandas.Series.index`)."
+      },
+      {
+        "symbol": "ax.pie_label",
+        "name": "pie_label",
+        "signature": "ax.pie_label(labels= None, values= None, fmt= None, autopct= None, distance= 0.62, labeldistance= None, ...)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Annotate pie wedges at their mid-angles using `values`, `labels`, or `fmt`/`autopct`."
+      },
+      {
+        "symbol": "ax.pixel_to_world",
+        "name": "pixel_to_world",
+        "signature": "ax.pixel_to_world(px, py)",
+        "group": "Geo & astronomy (WCS)",
+        "kind": "method",
+        "desc": "Convert 0-indexed pixel `(px, py)` to sky `(ra_deg, dec_deg)` on a native WCS axes."
+      },
+      {
+        "symbol": "ax.plot",
+        "name": "plot",
+        "signature": "ax.plot(*args, data= None, x= None, y= None, hue= None, by= None, label= None, labels= None, colo, ...)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Plot lines and/or markers (`plot(y)`, `plot(x, y)`, `plot(x, y, fmt)`, multi-group `(x1, y1, fmt1, ...)`, or `data=df, x=..., y=..., hue=...`)."
+      },
+      {
+        "symbol": "ax.plot3d",
+        "name": "plot3d",
+        "signature": "ax.plot3d(x, y, z, color= None, c= None, linewidth= None, lw= None, alpha= 1.0, label= None)",
+        "group": "3D plotting",
+        "kind": "method",
+        "desc": "Plot a 3D polyline."
+      },
+      {
+        "symbol": "ax.plot_corr",
+        "name": "plot_corr",
+        "signature": "ax.plot_corr(correlation, stddev, **kwargs)",
+        "group": "2D & scalar fields",
+        "kind": "method",
+        "desc": "Plot `(correlation, stddev)` curve/markers on a Taylor diagram axes."
+      },
+      {
+        "symbol": "ax.plot_surface",
+        "name": "plot_surface",
+        "signature": "ax.plot_surface(X, Y, Z, cmap= None, colormap= None, vmin= None, vmax= None, wireframe= False, alpha= 1.0, ...)",
+        "group": "3D plotting",
+        "kind": "method",
+        "desc": "Plot a 3D surface on `(X, Y, Z)` and return a `Mappable`."
+      },
+      {
+        "symbol": "ax.plot_trisurf",
+        "name": "plot_trisurf",
+        "signature": "ax.plot_trisurf(vertices, indices= None, z= None, triangles= None, vertex_colors= None, color= None, face, ...)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Plot a 3D triangle mesh (`plot_trisurf(vertices, indices)` or `(x, y, z=z, triangles=tris)`)."
+      },
+      {
+        "symbol": "ax.plotx",
+        "name": "plotx",
+        "signature": "ax.plotx(y, x= None, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Plot lines with swapped positional order `(y, x)` (or `(y,)` with `x = arange(len(y))`)."
+      },
+      {
+        "symbol": "ax.projection",
+        "name": "projection",
+        "signature": "ax.projection",
+        "group": "Formatting & axes state",
+        "kind": "property",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.psd",
+        "name": "psd",
+        "signature": "ax.psd(x, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Plot the power spectral density of a 1D signal."
+      },
+      {
+        "symbol": "ax.quiver",
+        "name": "quiver",
+        "signature": "ax.quiver(*args, color= None, c= None, cmap= None, colormap= None, cmap_kw= None, norm= None, norm_, ...)",
+        "group": "Vectors, networks & trees",
+        "kind": "method",
+        "desc": "Plot a 2D field of arrows (`quiver(U, V)`, `quiver(U, V, C)`, `quiver(X, Y, U, V)`, or `quiver(X, Y, U, V, C)`)."
+      },
+      {
+        "symbol": "ax.quiver3d",
+        "name": "quiver3d",
+        "signature": "ax.quiver3d(X, Y, Z, U, V, W, **kwargs)",
+        "group": "3D plotting",
+        "kind": "method",
+        "desc": "Render 3D vector arrows with shafts and arrowheads."
+      },
+      {
+        "symbol": "ax.quiverkey",
+        "name": "quiverkey",
+        "signature": "ax.quiverkey(*args, **kwargs)",
+        "group": "Vectors, networks & trees",
+        "kind": "method",
+        "desc": "Draw a reference quiver arrow and label key on the axes."
+      },
+      {
+        "symbol": "ax.radar",
+        "name": "radar",
+        "signature": "ax.radar(values, labels= None, **kwargs)",
+        "group": "Vectors, networks & trees",
+        "kind": "method",
+        "desc": "Draw a multi-variable radar (spider) chart."
+      },
+      {
+        "symbol": "ax.radar_chart",
+        "name": "radar_chart",
+        "signature": "ax.radar_chart(values, labels= None, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Draw a multi-variable radar (spider) chart."
+      },
+      {
+        "symbol": "ax.raincloud",
+        "name": "raincloud",
+        "signature": "ax.raincloud(data, **kwargs)",
+        "group": "Distributions & stats",
+        "kind": "method",
+        "desc": "Draw a raincloud plot (half-violin + slim boxplot + jittered points)."
+      },
+      {
+        "symbol": "ax.relim",
+        "name": "relim",
+        "signature": "ax.relim(*args, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.ribbon",
+        "name": "ribbon",
+        "signature": "ax.ribbon(matrix_or_dict, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Draw ranked smooth category ribbons."
+      },
+      {
+        "symbol": "ax.ridgeline",
+        "name": "ridgeline",
+        "signature": "ax.ridgeline(dataset, **kwargs)",
+        "group": "Distributions & stats",
+        "kind": "method",
+        "desc": "Draw an overlapping KDE ridgeline (joy) plot."
+      },
+      {
+        "symbol": "ax.ridgelineh",
+        "name": "ridgelineh",
+        "signature": "ax.ridgelineh(dataset, **kwargs)",
+        "group": "Distributions & stats",
+        "kind": "method",
+        "desc": "Draw a horizontal overlapping KDE ridgeline plot."
+      },
+      {
+        "symbol": "ax.sankey",
+        "name": "sankey",
+        "signature": "ax.sankey(flows= None, **kwargs)",
+        "group": "Vectors, networks & trees",
+        "kind": "method",
+        "desc": "Draw a Sankey diagram with cubic-Bezier ribbons and labeled node bars."
+      },
+      {
+        "symbol": "ax.scatter",
+        "name": "scatter",
+        "signature": "ax.scatter(x= None, y= None, s= None, c= None, data= None, hue= None, by= None, color= None, fc= Non, ...)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Plot a 2D scatter plot, returning a `Mappable` if `c` maps numeric values to a colormap."
+      },
+      {
+        "symbol": "ax.scatter3d",
+        "name": "scatter3d",
+        "signature": "ax.scatter3d(x, y, z, s= None, c= None, color= None, cmap= None, colormap= None, vmin= None, vmax= Non, ...)",
+        "group": "3D plotting",
+        "kind": "method",
+        "desc": "Plot 3D scatter markers."
+      },
+      {
+        "symbol": "ax.scatter_corr",
+        "name": "scatter_corr",
+        "signature": "ax.scatter_corr(correlation, stddev, **kwargs)",
+        "group": "2D & scalar fields",
+        "kind": "method",
+        "desc": "Scatter `(correlation, stddev)` markers on a Taylor diagram axes."
+      },
+      {
+        "symbol": "ax.scatterx",
+        "name": "scatterx",
+        "signature": "ax.scatterx(y, x= None, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Plot a 2D scatter plot with swapped positional order `(y, x)` (or `(y,)` with `x = arange(len(y))`)."
+      },
+      {
+        "symbol": "ax.secondary_xaxis",
+        "name": "secondary_xaxis",
+        "signature": "ax.secondary_xaxis(location= 'top', functions= None, ticks= None, labels= None, label= None)",
+        "group": "Guides, panels & twins",
+        "kind": "method",
+        "desc": "Add a secondary X axis on `'top'` or `'bottom'`, optionally mapped via `functions=(fwd, inv)`."
+      },
+      {
+        "symbol": "ax.secondary_yaxis",
+        "name": "secondary_yaxis",
+        "signature": "ax.secondary_yaxis(location= 'right', functions= None, ticks= None, labels= None, label= None)",
+        "group": "Guides, panels & twins",
+        "kind": "method",
+        "desc": "Add a secondary Y axis on `'right'` or `'left'`, optionally mapped via `functions=(fwd, inv)`."
+      },
+      {
+        "symbol": "ax.semilogx",
+        "name": "semilogx",
+        "signature": "ax.semilogx(*args, base= 10.0, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Plot lines with a logarithmic X axis."
+      },
+      {
+        "symbol": "ax.semilogy",
+        "name": "semilogy",
+        "signature": "ax.semilogy(*args, base= 10.0, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Plot lines with a logarithmic Y axis."
+      },
+      {
+        "symbol": "ax.set",
+        "name": "set",
+        "signature": "ax.set(**kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Matplotlib-compatible bulk property setter (`ax.set(xlabel=..., ylabel=..., ...)`)."
+      },
+      {
+        "symbol": "ax.set_aspect",
+        "name": "set_aspect",
+        "signature": "ax.set_aspect(aspect, adjustable= None, anchor= None, share= False)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.set_autoscale_on",
+        "name": "set_autoscale_on",
+        "signature": "ax.set_autoscale_on(b)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.set_external",
+        "name": "set_external",
+        "signature": "ax.set_external(value= True)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.set_facecolor",
+        "name": "set_facecolor",
+        "signature": "ax.set_facecolor(color)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.set_prop_cycle",
+        "name": "set_prop_cycle",
+        "signature": "ax.set_prop_cycle(cycle, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Set the axes color cycle from a cycle name, `Cycle`, or color sequence."
+      },
+      {
+        "symbol": "ax.set_title",
+        "name": "set_title",
+        "signature": "ax.set_title(label, loc= None, align= None)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.set_xlabel",
+        "name": "set_xlabel",
+        "signature": "ax.set_xlabel(xlabel, visible= None, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.set_xlim",
+        "name": "set_xlim",
+        "signature": "ax.set_xlim(left= None, right= None, emit= True, auto= None, xmin= None, xmax= None)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.set_xscale",
+        "name": "set_xscale",
+        "signature": "ax.set_xscale(value, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.set_xticklabels",
+        "name": "set_xticklabels",
+        "signature": "ax.set_xticklabels(labels, rotation= None, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.set_xticks",
+        "name": "set_xticks",
+        "signature": "ax.set_xticks(ticks, labels= None)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.set_ylabel",
+        "name": "set_ylabel",
+        "signature": "ax.set_ylabel(ylabel, visible= None, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.set_ylim",
+        "name": "set_ylim",
+        "signature": "ax.set_ylim(bottom= None, top= None, emit= True, auto= None, ymin= None, ymax= None)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.set_yscale",
+        "name": "set_yscale",
+        "signature": "ax.set_yscale(value, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.set_yticklabels",
+        "name": "set_yticklabels",
+        "signature": "ax.set_yticklabels(labels, rotation= None, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.set_yticks",
+        "name": "set_yticks",
+        "signature": "ax.set_yticks(ticks, labels= None)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.set_zlabel",
+        "name": "set_zlabel",
+        "signature": "ax.set_zlabel(zlabel)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.set_zlim",
+        "name": "set_zlim",
+        "signature": "ax.set_zlim(bottom= None, top= None)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.set_zscale",
+        "name": "set_zscale",
+        "signature": "ax.set_zscale(value, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.sizelegend",
+        "name": "sizelegend",
+        "signature": "ax.sizelegend(sizes= None, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Add a marker-size legend."
+      },
+      {
+        "symbol": "ax.specgram",
+        "name": "specgram",
+        "signature": "ax.specgram(x, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Plot a spectrogram of a 1D signal."
+      },
+      {
+        "symbol": "ax.spines",
+        "name": "spines",
+        "signature": "ax.spines",
+        "group": "Formatting & axes state",
+        "kind": "property",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.spy",
+        "name": "spy",
+        "signature": "ax.spy(Z, **kwargs)",
+        "group": "2D & scalar fields",
+        "kind": "method",
+        "desc": "Plot the sparsity pattern of a 2D matrix."
+      },
+      {
+        "symbol": "ax.stackplot",
+        "name": "stackplot",
+        "signature": "ax.stackplot(x, *args, labels= None, colors= None, baseline= 'zero', alpha= 0.85, edgecolor= None, edg, ...)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Draw a stacked area plot via cumulative `fill_between` layers."
+      },
+      {
+        "symbol": "ax.stairs",
+        "name": "stairs",
+        "signature": "ax.stairs(values, edges= None, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Draw a stepwise-constant stair plot."
+      },
+      {
+        "symbol": "ax.stem",
+        "name": "stem",
+        "signature": "ax.stem(*args, data= None, x= None, y= None, bottom= 0.0, baseline= None, linefmt= None, markerfm, ...)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Draw a discrete stem plot (`stem(y)`, `stem(x, y)`, or `data=df, x=..., y=...`)."
+      },
+      {
+        "symbol": "ax.stemx",
+        "name": "stemx",
+        "signature": "ax.stemx(y, x= None, bottom= 0.0, baseline= None, color= None, line_color= None, linecolor= None, ...)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Draw horizontal discrete stems using `hlines` and `scatter`."
+      },
+      {
+        "symbol": "ax.step",
+        "name": "step",
+        "signature": "ax.step(x, y= None, where= 'pre', **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Plot a step curve (`where` in `'pre'`, `'mid'`, `'post'`)."
+      },
+      {
+        "symbol": "ax.stepx",
+        "name": "stepx",
+        "signature": "ax.stepx(y, x= None, where= 'pre', **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Plot an axis-swapped step curve along `y`."
+      },
+      {
+        "symbol": "ax.sticky_edges",
+        "name": "sticky_edges",
+        "signature": "ax.sticky_edges",
+        "group": "Formatting & axes state",
+        "kind": "property",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.stream",
+        "name": "stream",
+        "signature": "ax.stream(*args, x= None, y= None, u= None, v= None, density= 1.0, linewidth= None, lw= None, color, ...)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Draw streamlines of a 2D vector field `(u, v)` on grid `(x, y)` or `(u, v)`."
+      },
+      {
+        "symbol": "ax.streamplot",
+        "name": "streamplot",
+        "signature": "ax.streamplot(*args, x= None, y= None, u= None, v= None, density= 1.0, linewidth= None, lw= None, color, ...)",
+        "group": "Vectors, networks & trees",
+        "kind": "method",
+        "desc": "Draw streamlines of a 2D vector field `(u, v)` on grid `(x, y)` or `(u, v)`."
+      },
+      {
+        "symbol": "ax.table",
+        "name": "table",
+        "signature": "ax.table(cellText= None, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Render a tabular summary grid attached to the axes."
+      },
+      {
+        "symbol": "ax.text",
+        "name": "text",
+        "signature": "ax.text(x, y, s, color= None, fontsize= None, font_size= None, size= None, ha= None, horizontalal, ...)",
+        "group": "Text & patches",
+        "kind": "method",
+        "desc": "Add text annotation at `(x, y)` in data, axes-fraction (`'axes'`), or WCS world coordinates."
+      },
+      {
+        "symbol": "ax.tick_params",
+        "name": "tick_params",
+        "signature": "ax.tick_params(axis= 'both', which= 'major', **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Configure ticks and tick labels (Matplotlib `tick_params` translated to `self.format(...)`)."
+      },
+      {
+        "symbol": "ax.transData",
+        "name": "transData",
+        "signature": "ax.transData",
+        "group": "Formatting & axes state",
+        "kind": "property",
+        "desc": "Affine data-to-pixel transform proxy for Matplotlib/Seaborn compatibility."
+      },
+      {
+        "symbol": "ax.treemap",
+        "name": "treemap",
+        "signature": "ax.treemap(values, **kwargs)",
+        "group": "Vectors, networks & trees",
+        "kind": "method",
+        "desc": "Draw a squarified treemap layout."
+      },
+      {
+        "symbol": "ax.tricontour",
+        "name": "tricontour",
+        "signature": "ax.tricontour(*args, z= None, levels= None, triangles= None, data= None, cmap= None, colormap= None, cm, ...)",
+        "group": "2D & scalar fields",
+        "kind": "method",
+        "desc": "Draw contour lines on an unstructured triangular grid."
+      },
+      {
+        "symbol": "ax.tricontourf",
+        "name": "tricontourf",
+        "signature": "ax.tricontourf(*args, z= None, levels= None, triangles= None, data= None, cmap= None, colormap= None, co, ...)",
+        "group": "2D & scalar fields",
+        "kind": "method",
+        "desc": "Draw filled contours on an unstructured triangular grid."
+      },
+      {
+        "symbol": "ax.tripcolor",
+        "name": "tripcolor",
+        "signature": "ax.tripcolor(*args, z= None, triangles= None, data= None, facecolors= None, cmap= None, colormap= None, ...)",
+        "group": "2D & scalar fields",
+        "kind": "method",
+        "desc": "Plot a pseudocolor plot of an unstructured triangular grid `(x, y, z, triangles=None)` or `(triangulation, z)`."
+      },
+      {
+        "symbol": "ax.triplot",
+        "name": "triplot",
+        "signature": "ax.triplot(*args, data= None, **kwargs)",
+        "group": "2D & scalar fields",
+        "kind": "method",
+        "desc": "Draw an unstructured triangular mesh wireframe (`triplot(x, y, [triangles], [fmt])` or `triplot(triangulation, [fmt])`)."
+      },
+      {
+        "symbol": "ax.twinx",
+        "name": "twinx",
+        "signature": "ax.twinx(**kwargs)",
+        "group": "Guides, panels & twins",
+        "kind": "method",
+        "desc": "Create a distinct twin X axes sharing this axes' X-axis with an independent Y-axis."
+      },
+      {
+        "symbol": "ax.twiny",
+        "name": "twiny",
+        "signature": "ax.twiny(**kwargs)",
+        "group": "Guides, panels & twins",
+        "kind": "method",
+        "desc": "Create a distinct twin Y axes sharing this axes' Y-axis with an independent X-axis."
+      },
+      {
+        "symbol": "ax.view_init",
+        "name": "view_init",
+        "signature": "ax.view_init(elev= None, azim= None, distance= None, fov= None, orthographic= None)",
+        "group": "3D plotting",
+        "kind": "method",
+        "desc": "Configure the 3D camera elevation, azimuth, distance, FOV, and projection."
+      },
+      {
+        "symbol": "ax.violin",
+        "name": "violin",
+        "signature": "ax.violin(dataset= None, positions= None, widths= None, vert= True, width= None, horizontal= None, ...)",
+        "group": "Distributions & stats",
+        "kind": "method",
+        "desc": "Draw a KDE violin plot, supporting `data=` + `hue=`/`by=` dodged grouping and per-violin color cycling."
+      },
+      {
+        "symbol": "ax.violinh",
+        "name": "violinh",
+        "signature": "ax.violinh(data= None, *args, **kwargs)",
+        "group": "Distributions & stats",
+        "kind": "method",
+        "desc": "Draw a horizontal KDE violin plot."
+      },
+      {
+        "symbol": "ax.violinplot",
+        "name": "violinplot",
+        "signature": "ax.violinplot(dataset= None, positions= None, widths= None, vert= True, width= None, horizontal= None, ...)",
+        "group": "Distributions & stats",
+        "kind": "method",
+        "desc": "Draw a KDE violin plot, supporting `data=` + `hue=`/`by=` dodged grouping and per-violin color cycling."
+      },
+      {
+        "symbol": "ax.violinploth",
+        "name": "violinploth",
+        "signature": "ax.violinploth(data= None, *args, **kwargs)",
+        "group": "Formatting & axes state",
+        "kind": "method",
+        "desc": "Draw a horizontal KDE violin plot."
+      },
+      {
+        "symbol": "ax.vlines",
+        "name": "vlines",
+        "signature": "ax.vlines(x, ymin, ymax, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Draw vertical line segments at `x` from `ymin` to `ymax`."
+      },
+      {
+        "symbol": "ax.voxels",
+        "name": "voxels",
+        "signature": "ax.voxels(filled, **kwargs)",
+        "group": "3D plotting",
+        "kind": "method",
+        "desc": "Render exposed exterior faces of a 3D boolean voxel grid."
+      },
+      {
+        "symbol": "ax.world_to_pixel",
+        "name": "world_to_pixel",
+        "signature": "ax.world_to_pixel(ra_deg, dec_deg)",
+        "group": "Geo & astronomy (WCS)",
+        "kind": "method",
+        "desc": "Convert sky `(ra_deg, dec_deg)` to 0-indexed pixel `(px, py)` on a native WCS axes."
+      },
+      {
+        "symbol": "ax.xaxis",
+        "name": "xaxis",
+        "signature": "ax.xaxis",
+        "group": "Formatting & axes state",
+        "kind": "property",
+        "desc": ""
+      },
+      {
+        "symbol": "ax.xcorr",
+        "name": "xcorr",
+        "signature": "ax.xcorr(x, y, **kwargs)",
+        "group": "1D & relational",
+        "kind": "method",
+        "desc": "Plot the cross-correlation between two 1D signals."
+      },
+      {
+        "symbol": "ax.yaxis",
+        "name": "yaxis",
+        "signature": "ax.yaxis",
+        "group": "Formatting & axes state",
+        "kind": "property",
+        "desc": ""
+      }
+    ]
+  },
+  "rust": [
+    {
+      "symbol": "plotato::subplots",
+      "name": "subplots",
+      "signature": "pub fn subplots(nrows: usize, ncols: usize) -> Figure",
+      "group": "plotato",
+      "kind": "fn",
+      "desc": "Construct a new `nrows x ncols` [`Figure`] with UltraPlot defaults."
+    },
+    {
+      "symbol": "Figure::new",
+      "name": "new",
+      "signature": "pub fn new(nrows: usize, ncols: usize) -> Self",
+      "group": "Figure",
+      "kind": "fn",
+      "desc": "Construct a new `nrows x ncols` figure (alias for [`subplots`])."
+    },
+    {
+      "symbol": "Figure::from_spec",
+      "name": "from_spec",
+      "signature": "pub fn from_spec(spec: FigureSpec) -> Self",
+      "group": "Figure",
+      "kind": "fn",
+      "desc": "Wrap an existing [`FigureSpec`]."
+    },
+    {
+      "symbol": "Figure::from_json",
+      "name": "from_json",
+      "signature": "pub fn from_json(json: &str) -> Result<Self, PlotatoError>",
+      "group": "Figure",
+      "kind": "fn",
+      "desc": "Deserialize a figure from a JSON [`FigureSpec`]."
+    },
+    {
+      "symbol": "Figure::to_json",
+      "name": "to_json",
+      "signature": "pub fn to_json(&self) -> Result<String, PlotatoError>",
+      "group": "Figure",
+      "kind": "fn",
+      "desc": "Serialize this figure to pretty-printed JSON."
+    },
+    {
+      "symbol": "Figure::spec",
+      "name": "spec",
+      "signature": "pub fn spec(&self) -> &FigureSpec",
+      "group": "Figure",
+      "kind": "fn",
+      "desc": "Borrow the underlying [`FigureSpec`]."
+    },
+    {
+      "symbol": "Figure::spec_mut",
+      "name": "spec_mut",
+      "signature": "pub fn spec_mut(&mut self) -> &mut FigureSpec",
+      "group": "Figure",
+      "kind": "fn",
+      "desc": "Mutably borrow the underlying [`FigureSpec`]."
+    },
+    {
+      "symbol": "Figure::into_spec",
+      "name": "into_spec",
+      "signature": "pub fn into_spec(self) -> FigureSpec",
+      "group": "Figure",
+      "kind": "fn",
+      "desc": "Consume this wrapper and return the underlying [`FigureSpec`]."
+    },
+    {
+      "symbol": "Figure::theme",
+      "name": "theme",
+      "signature": "pub fn theme(&mut self, theme: Theme) -> &mut Self",
+      "group": "Figure",
+      "kind": "fn",
+      "desc": "Set the figure theme."
+    },
+    {
+      "symbol": "Figure::size_in",
+      "name": "size_in",
+      "signature": "pub fn size_in(&mut self, width_in: f64, height_in: f64) -> &mut Self",
+      "group": "Figure",
+      "kind": "fn",
+      "desc": "Set an explicit figure size `(width_in, height_in)` in inches."
+    },
+    {
+      "symbol": "Figure::dpi",
+      "name": "dpi",
+      "signature": "pub fn dpi(&mut self, dpi: f64) -> &mut Self",
+      "group": "Figure",
+      "kind": "fn",
+      "desc": "Set the default rasterization DPI used by [`Figure::save`] for `.png` files."
+    },
+    {
+      "symbol": "Figure::suptitle",
+      "name": "suptitle",
+      "signature": "pub fn suptitle(&mut self, s: impl Into<String>) -> &mut Self",
+      "group": "Figure",
+      "kind": "fn",
+      "desc": "Set the figure suptitle."
+    },
+    {
+      "symbol": "Figure::abc",
+      "name": "abc",
+      "signature": "pub fn abc(&mut self, style: impl Into<String>) -> &mut Self",
+      "group": "Figure",
+      "kind": "fn",
+      "desc": "Enable automatic panel lettering (e.g. `\"a\"`, `\"(a)\"`, `\"A.\"`)."
+    },
+    {
+      "symbol": "Figure::axes",
+      "name": "axes",
+      "signature": "pub fn axes(&mut self, idx: usize) -> AxesHandle<'_>",
+      "group": "Figure",
+      "kind": "fn",
+      "desc": "Obtain a chainable [`AxesHandle`] for subplot `idx`."
+    },
+    {
+      "symbol": "Figure::try_axes",
+      "name": "try_axes",
+      "signature": "pub fn try_axes(&mut self, idx: usize) -> Result<AxesHandle<'_>, PlotatoError>",
+      "group": "Figure",
+      "kind": "fn",
+      "desc": "Fallibly obtain a chainable [`AxesHandle`] for subplot `idx`."
+    },
+    {
+      "symbol": "Figure::to_svg",
+      "name": "to_svg",
+      "signature": "pub fn to_svg(&self) -> Result<String, PlotatoError>",
+      "group": "Figure",
+      "kind": "fn",
+      "desc": "Render this figure to publication vector SVG."
+    },
+    {
+      "symbol": "Figure::to_png",
+      "name": "to_png",
+      "signature": "pub fn to_png(&self, dpi: f64) -> Result<Vec<u8>, PlotatoError>",
+      "group": "Figure",
+      "kind": "fn",
+      "desc": "Render this figure to RGBA8 PNG bytes at `dpi` via the `wgpu` GPU pipeline."
+    },
+    {
+      "symbol": "Figure::to_pdf",
+      "name": "to_pdf",
+      "signature": "pub fn to_pdf(&self) -> Result<Vec<u8>, PlotatoError>",
+      "group": "Figure",
+      "kind": "fn",
+      "desc": "Render this figure to publication vector PDF bytes via `krilla`."
+    },
+    {
+      "symbol": "Figure::to_html",
+      "name": "to_html",
+      "signature": "pub fn to_html(&self) -> Result<String, PlotatoError>",
+      "group": "Figure",
+      "kind": "fn",
+      "desc": "Render this figure to a standalone interactive HTML5 document."
+    },
+    {
+      "symbol": "Figure::to_typst",
+      "name": "to_typst",
+      "signature": "pub fn to_typst(&self) -> Result<String, PlotatoError>",
+      "group": "Figure",
+      "kind": "fn",
+      "desc": "Render this figure to a self-contained Typst document with native math typesetting."
+    },
+    {
+      "symbol": "Figure::save",
+      "name": "save",
+      "signature": "pub fn save(&self, path: impl AsRef<Path>) -> Result<(), PlotatoError>",
+      "group": "Figure",
+      "kind": "fn",
+      "desc": "Save this figure to `path`, auto-dispatching on file extension:"
+    },
+    {
+      "symbol": "AxesHandle::spec",
+      "name": "spec",
+      "signature": "pub fn spec(&self) -> &AxesSpec",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "desc": "Borrow the underlying [`AxesSpec`]."
+    },
+    {
+      "symbol": "AxesHandle::spec_mut",
+      "name": "spec_mut",
+      "signature": "pub fn spec_mut(&mut self) -> &mut AxesSpec",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "desc": "Mutably borrow the underlying [`AxesSpec`]."
+    },
+    {
+      "symbol": "AxesHandle::plot",
+      "name": "plot",
+      "signature": "pub fn plot( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, label: Option<&str>, ) -> &mut Self",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "desc": "Add a 2D line series using the next color in the active cycle."
+    },
+    {
+      "symbol": "AxesHandle::scatter",
+      "name": "scatter",
+      "signature": "pub fn scatter( &mut self, x: impl AsRef<[f64]>, y: impl AsRef<[f64]>, label: Option<&str>, ) -> &mut Self",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "desc": "Add a 2D scatter series using the next color in the active cycle."
+    },
+    {
+      "symbol": "AxesHandle::bar",
+      "name": "bar",
+      "signature": "pub fn bar( &mut self, x: impl AsRef<[f64]>, h: impl AsRef<[f64]>, label: Option<&str>, ) -> &mut Self",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "desc": "Add a vertical bar series with default bar width (`0.8`)."
+    },
+    {
+      "symbol": "AxesHandle::bar_with_width",
+      "name": "bar_with_width",
+      "signature": "pub fn bar_with_width( &mut self, x: impl AsRef<[f64]>, h: impl AsRef<[f64]>, width: f64, label: Option<&str>, ) -> &mut Self",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "desc": "Add a vertical bar series with an explicit bar `width`."
+    },
+    {
+      "symbol": "AxesHandle::heatmap",
+      "name": "heatmap",
+      "signature": "pub fn heatmap( &mut self, z: impl AsRef<[f64]>, nrows: usize, ncols: usize, cmap: impl Into<String>, ) -> &mut Self",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "desc": "Add a 2D heatmap (`nrows * ncols` row-major values) rendered with colormap `cmap`."
+    },
+    {
+      "symbol": "AxesHandle::histogram",
+      "name": "histogram",
+      "signature": "pub fn histogram( &mut self, values: impl AsRef<[f64]>, bins: usize, label: Option<&str>, ) -> &mut Self",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "desc": "Add a histogram series with `bins` bins."
+    },
+    {
+      "symbol": "AxesHandle::fill_between",
+      "name": "fill_between",
+      "signature": "pub fn fill_between( &mut self, x: impl AsRef<[f64]>, y1: impl AsRef<[f64]>, y2: impl AsRef<[f64]>, label: Option<&str>, ) -> &mut Self",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "desc": "Add a shaded region between `y1` and `y2`."
+    },
+    {
+      "symbol": "AxesHandle::add_series",
+      "name": "add_series",
+      "signature": "pub fn add_series(&mut self, series: SeriesSpec) -> &mut Self",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "desc": "Append a fully customized [`SeriesSpec`] directly to this axes."
+    },
+    {
+      "symbol": "AxesHandle::title",
+      "name": "title",
+      "signature": "pub fn title(&mut self, title: impl Into<String>) -> &mut Self",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "desc": "Set the subplot title."
+    },
+    {
+      "symbol": "AxesHandle::xlabel",
+      "name": "xlabel",
+      "signature": "pub fn xlabel(&mut self, xlabel: impl Into<String>) -> &mut Self",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "desc": "Set the x-axis label."
+    },
+    {
+      "symbol": "AxesHandle::ylabel",
+      "name": "ylabel",
+      "signature": "pub fn ylabel(&mut self, ylabel: impl Into<String>) -> &mut Self",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "desc": "Set the y-axis label."
+    },
+    {
+      "symbol": "AxesHandle::xlim",
+      "name": "xlim",
+      "signature": "pub fn xlim(&mut self, lo: f64, hi: f64) -> &mut Self",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "desc": "Set explicit x-axis limits `(lo, hi)`."
+    },
+    {
+      "symbol": "AxesHandle::ylim",
+      "name": "ylim",
+      "signature": "pub fn ylim(&mut self, lo: f64, hi: f64) -> &mut Self",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "desc": "Set explicit y-axis limits `(lo, hi)`."
+    },
+    {
+      "symbol": "AxesHandle::xscale",
+      "name": "xscale",
+      "signature": "pub fn xscale(&mut self, scale: ScaleKind) -> &mut Self",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "desc": "Set the x-axis scale (e.g. `ScaleKind::Linear`, `ScaleKind::Log { base: 10.0 }`)."
+    },
+    {
+      "symbol": "AxesHandle::yscale",
+      "name": "yscale",
+      "signature": "pub fn yscale(&mut self, scale: ScaleKind) -> &mut Self",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "desc": "Set the y-axis scale."
+    },
+    {
+      "symbol": "AxesHandle::grid",
+      "name": "grid",
+      "signature": "pub fn grid(&mut self, visible: bool) -> &mut Self",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "desc": "Toggle major grid lines on both x and y axes."
+    },
+    {
+      "symbol": "AxesHandle::legend",
+      "name": "legend",
+      "signature": "pub fn legend(&mut self, loc: LegendLocation) -> &mut Self",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "desc": "Attach an automatic legend for this subplot at `loc`."
+    },
+    {
+      "symbol": "AxesHandle::colorbar",
+      "name": "colorbar",
+      "signature": "pub fn colorbar( &mut self, side: Side, cmap: impl Into<String>, vmin: f64, vmax: f64, label: Option<&str>, ) -> &mut Self",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "desc": "Attach a colorbar to this subplot on `side`."
+    }
+  ],
+  "julia": [
+    {
+      "symbol": "Plotato.Figure",
+      "name": "Figure",
+      "signature": "Figure(ptr::Ptr{Cvoid}, nrows::Int, ncols::Int, dpi::Float64)",
+      "group": "Figure & runtime",
+      "kind": "function",
+      "desc": ""
+    },
+    {
+      "symbol": "Plotato.Axes",
+      "name": "Axes",
+      "signature": "Axes",
+      "group": "Figure & runtime",
+      "kind": "type",
+      "desc": ""
+    },
+    {
+      "symbol": "Plotato.subplots",
+      "name": "subplots",
+      "signature": "subplots(nrows::Integer = 1, ncols::Integer = 1; figsize = nothing, width::Real = 0.0, height::Real = 0.0, dpi::Real = 150.0,)",
+      "group": "Figure & runtime",
+      "kind": "function",
+      "desc": "Create a new Plotato `Figure` and return `(fig, axes)`:"
+    },
+    {
+      "symbol": "Plotato.from_json",
+      "name": "from_json",
+      "signature": "from_json(json::AbstractString; nrows::Integer = 1, ncols::Integer = 1, dpi::Real = 150.0,)",
+      "group": "Figure & runtime",
+      "kind": "function",
+      "desc": "Deserialize a `Figure` from a `FigureSpec` JSON string."
+    },
+    {
+      "symbol": "Plotato.to_json",
+      "name": "to_json",
+      "signature": "to_json(fig::Figure)",
+      "group": "Figure & runtime",
+      "kind": "function",
+      "desc": "Serialize `fig` to a pretty-printed `FigureSpec` JSON string."
+    },
+    {
+      "symbol": "Plotato.free!",
+      "name": "free!",
+      "signature": "free!(fig::Figure)",
+      "group": "Figure & runtime",
+      "kind": "function",
+      "desc": "Eagerly release the native Plotato figure handle. Safe to call multiple times."
+    },
+    {
+      "symbol": "Plotato.plot!",
+      "name": "plot!",
+      "signature": "plot!(ax::Axes, x::AbstractVector{<:Real}, y::AbstractVector{<:Real}; label::Union{Nothing, AbstractString} = nothing, color::Union{Nothing, AbstractString} = nothing, linewidth::Real = 0.0,)",
+      "group": "Plotting",
+      "kind": "function",
+      "desc": "Add a 2D line series to `ax`."
+    },
+    {
+      "symbol": "Plotato.scatter!",
+      "name": "scatter!",
+      "signature": "scatter!(ax::Axes, x::AbstractVector{<:Real}, y::AbstractVector{<:Real}; size::Real = 0.0, label::Union{Nothing, AbstractString} = nothing, color::Union{Nothing, AbstractString} = nothing,)",
+      "group": "Plotting",
+      "kind": "function",
+      "desc": "Add a 2D scatter series to `ax`. `size` is marker area in `pt\u00b2` (`0.0` uses theme default)."
+    },
+    {
+      "symbol": "Plotato.bar!",
+      "name": "bar!",
+      "signature": "bar!(ax::Axes, x::AbstractVector{<:Real}, h::AbstractVector{<:Real}; width::Real = 0.0, label::Union{Nothing, AbstractString} = nothing, color::Union{Nothing, AbstractString} = nothing,)",
+      "group": "Plotting",
+      "kind": "function",
+      "desc": "Add a vertical bar series to `ax`."
+    },
+    {
+      "symbol": "Plotato.heatmap!",
+      "name": "heatmap!",
+      "signature": "heatmap!(ax::Axes, z::AbstractMatrix{<:Real}; cmap::Union{Nothing, AbstractString} = nothing,)",
+      "group": "Plotting",
+      "kind": "function",
+      "desc": "Add a 2D heatmap to `ax`. Julia's column-major matrix `z` is converted to the"
+    },
+    {
+      "symbol": "Plotato.format!",
+      "name": "format!",
+      "signature": "format!(ax::Axes; title::Union{Nothing, AbstractString} = nothing, xlabel::Union{Nothing, AbstractString} = nothing, ylabel::Union{Nothing, AbstractString} = nothing,)",
+      "group": "Plotting",
+      "kind": "function",
+      "desc": "Configure labels and title on `ax`. Keyword arguments left as `nothing` remain unchanged."
+    },
+    {
+      "symbol": "Plotato.legend!",
+      "name": "legend!",
+      "signature": "legend!(ax::Axes; loc::Union{Nothing, AbstractString} = nothing,)",
+      "group": "Plotting",
+      "kind": "function",
+      "desc": "Add an automatic legend to `ax` (e.g. `loc=\"upper right\"`, `\"ul\"`, `\"outer bottom\"`)."
+    },
+    {
+      "symbol": "Plotato.colorbar!",
+      "name": "colorbar!",
+      "signature": "colorbar!(ax::Axes; side::Union{Nothing, AbstractString} = \"right\", cmap::Union{Nothing, AbstractString} = nothing, vmin::Real = 0.0, vmax::Real = 1.0, label::Union{Nothing, AbstractString} = nothing,)",
+      "group": "Plotting",
+      "kind": "function",
+      "desc": "Attach a colorbar to `ax`."
+    },
+    {
+      "symbol": "Plotato.to_svg",
+      "name": "to_svg",
+      "signature": "to_svg(fig::Figure)",
+      "group": "Export",
+      "kind": "function",
+      "desc": "Render `fig` to publication vector SVG."
+    },
+    {
+      "symbol": "Plotato.to_png",
+      "name": "to_png",
+      "signature": "to_png(fig::Figure; dpi::Real = 0.0)",
+      "group": "Export",
+      "kind": "function",
+      "desc": "Render `fig` to RGBA8 PNG bytes at `dpi` (`0.0` uses the figure's configured DPI)."
+    },
+    {
+      "symbol": "Plotato.to_pdf",
+      "name": "to_pdf",
+      "signature": "to_pdf(fig::Figure)",
+      "group": "Export",
+      "kind": "function",
+      "desc": "Render `fig` to publication vector PDF bytes."
+    },
+    {
+      "symbol": "Plotato.to_html",
+      "name": "to_html",
+      "signature": "to_html(fig::Figure)",
+      "group": "Export",
+      "kind": "function",
+      "desc": "Render `fig` to a standalone interactive HTML5 document."
+    },
+    {
+      "symbol": "Plotato.savefig",
+      "name": "savefig",
+      "signature": "savefig(fig::Figure, path::AbstractString; dpi::Real = 0.0)",
+      "group": "Export",
+      "kind": "function",
+      "desc": "Render and write `fig` to `path`, dispatching automatically on extension"
+    },
+    {
+      "symbol": "Plotato.set_library!",
+      "name": "set_library!",
+      "signature": "set_library!(path::AbstractString)",
+      "group": "Figure & runtime",
+      "kind": "function",
+      "desc": "Override the shared library path used by `Plotato` before making FFI calls."
+    },
+    {
+      "symbol": "Plotato.library_path",
+      "name": "library_path",
+      "signature": "library_path()",
+      "group": "Figure & runtime",
+      "kind": "function",
+      "desc": "Return the resolved path to `libplotato_ffi`."
+    }
+  ],
+  "c_abi": [
+    {
+      "symbol": "plotato_last_error",
+      "name": "plotato_last_error",
+      "signature": "const char * plotato_last_error(void)",
+      "group": "Memory & errors",
+      "kind": "c-fn",
+      "desc": "Opaque Plotato figure handle."
+    },
+    {
+      "symbol": "plotato_figure_new",
+      "name": "plotato_figure_new",
+      "signature": "PlotatoFigure * plotato_figure_new(uint32_t nrows, uint32_t ncols, double width_in, double height_in, double dpi)",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "desc": "Create a new `nrows x ncols` figure."
+    },
+    {
+      "symbol": "plotato_figure_from_json",
+      "name": "plotato_figure_from_json",
+      "signature": "PlotatoFigure * plotato_figure_from_json(const char *json_utf8)",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "desc": "Deserialize a figure from a NUL-terminated UTF-8 `FigureSpec` JSON string."
+    },
+    {
+      "symbol": "plotato_figure_to_json",
+      "name": "plotato_figure_to_json",
+      "signature": "PlotatoBuffer plotato_figure_to_json(const PlotatoFigure *fig)",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "desc": "Serialize a figure to pretty-printed UTF-8 JSON."
+    },
+    {
+      "symbol": "plotato_figure_free",
+      "name": "plotato_figure_free",
+      "signature": "void plotato_figure_free(PlotatoFigure *fig)",
+      "group": "Memory & errors",
+      "kind": "c-fn",
+      "desc": "Free a figure handle. Passing `NULL` is a safe no-op."
+    },
+    {
+      "symbol": "plotato_add_line",
+      "name": "plotato_add_line",
+      "signature": "int32_t plotato_add_line(PlotatoFigure *fig, uint32_t ax_idx, const double *x, const double *y, size_t n, const char *label, const char *color, double linewidth)",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "desc": "Add a 2D line series to subplot `ax_idx`."
+    },
+    {
+      "symbol": "plotato_add_scatter",
+      "name": "plotato_add_scatter",
+      "signature": "int32_t plotato_add_scatter(PlotatoFigure *fig, uint32_t ax_idx, const double *x, const double *y, size_t n, double size, const char *label, const char *color)",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "desc": "Add a 2D scatter series to subplot `ax_idx`."
+    },
+    {
+      "symbol": "plotato_add_bar",
+      "name": "plotato_add_bar",
+      "signature": "int32_t plotato_add_bar(PlotatoFigure *fig, uint32_t ax_idx, const double *x, const double *h, size_t n, double width, const char *label, const char *color)",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "desc": "Add a vertical bar series to subplot `ax_idx`."
+    },
+    {
+      "symbol": "plotato_add_heatmap",
+      "name": "plotato_add_heatmap",
+      "signature": "int32_t plotato_add_heatmap(PlotatoFigure *fig, uint32_t ax_idx, const double *z, size_t nrows, size_t ncols, const char *cmap)",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "desc": "Add a 2D heatmap (`nrows * ncols` row-major values) to subplot `ax_idx`."
+    },
+    {
+      "symbol": "plotato_format_axes",
+      "name": "plotato_format_axes",
+      "signature": "int32_t plotato_format_axes(PlotatoFigure *fig, uint32_t ax_idx, const char *title, const char *xlabel, const char *ylabel)",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "desc": "Set optional `title`, `xlabel`, and `ylabel` on subplot `ax_idx`."
+    },
+    {
+      "symbol": "plotato_add_legend",
+      "name": "plotato_add_legend",
+      "signature": "int32_t plotato_add_legend(PlotatoFigure *fig, uint32_t ax_idx, const char *loc)",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "desc": "Add an automatic legend for subplot `ax_idx`."
+    },
+    {
+      "symbol": "plotato_add_colorbar",
+      "name": "plotato_add_colorbar",
+      "signature": "int32_t plotato_add_colorbar(PlotatoFigure *fig, uint32_t ax_idx, const char *side, const char *cmap, double vmin, double vmax, const char *label)",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "desc": "Add a colorbar attached to subplot `ax_idx`."
+    },
+    {
+      "symbol": "plotato_render_svg",
+      "name": "plotato_render_svg",
+      "signature": "PlotatoBuffer plotato_render_svg(const PlotatoFigure *fig)",
+      "group": "Rendering",
+      "kind": "c-fn",
+      "desc": "Render `fig` to publication vector SVG (UTF-8)."
+    },
+    {
+      "symbol": "plotato_render_png",
+      "name": "plotato_render_png",
+      "signature": "PlotatoBuffer plotato_render_png(const PlotatoFigure *fig, double dpi)",
+      "group": "Rendering",
+      "kind": "c-fn",
+      "desc": "Render `fig` to RGBA8 PNG bytes at `dpi` via `wgpu`."
+    },
+    {
+      "symbol": "plotato_render_pdf",
+      "name": "plotato_render_pdf",
+      "signature": "PlotatoBuffer plotato_render_pdf(const PlotatoFigure *fig)",
+      "group": "Rendering",
+      "kind": "c-fn",
+      "desc": "Render `fig` to publication vector PDF bytes."
+    },
+    {
+      "symbol": "plotato_render_html",
+      "name": "plotato_render_html",
+      "signature": "PlotatoBuffer plotato_render_html(const PlotatoFigure *fig)",
+      "group": "Rendering",
+      "kind": "c-fn",
+      "desc": "Render `fig` to a standalone interactive HTML5 document (UTF-8)."
+    },
+    {
+      "symbol": "plotato_free_buffer",
+      "name": "plotato_free_buffer",
+      "signature": "void plotato_free_buffer(PlotatoBuffer buf)",
+      "group": "Memory & errors",
+      "kind": "c-fn",
+      "desc": "Release a `PlotatoBuffer` returned by Plotato. Safe no-op on empty/null buffers."
+    }
+  ]
+}

@@ -17,17 +17,17 @@ const year = new Date().getFullYear();
           class="plt-footer-logo"
         />
         <strong>plotato</strong>
-        <span class="plt-footer-ver">v0.3.0 - Pure Rust</span>
+        <span class="plt-footer-ver">v0.3.0</span>
       </div>
-      <p class="plt-footer-tagline">
-        Serious plots. Silly name. Runs on a potato. Plotato is a pure-Rust scientific plotting
-        engine with GPU acceleration. It has a drop-in UltraPlot API for Python, Rust, and Julia.
+      <p class="plt-footer-description">
+        Plotato is a Rust library for scientific plots. It supports GPU rendering and
+        follows the UltraPlot API in Python.
       </p>
     </div>
 
     <div class="plt-footer-cols">
       <div>
-        <h4>Learn</h4>
+        <h2>Guides</h2>
         <ul>
           <li><a href={withBase("/")}>Home</a></li>
           <li><a href={withBase("/getting-started")}>Getting started</a></li>
@@ -36,27 +36,28 @@ const year = new Date().getFullYear();
         </ul>
       </div>
       <div>
-        <h4>Engineering</h4>
+        <h2>Reference</h2>
         <ul>
           <li><a href={withBase("/api")}>API reference</a></li>
+          <li><a href={withBase("/api#backends")}>Export backends</a></li>
           <li><a href={withBase("/benchmarks")}>Benchmarks</a></li>
-          <li><a href={withBase("/architecture")}>Architecture &amp; crates</a></li>
+          <li><a href={withBase("/architecture")}>Architecture</a></li>
         </ul>
       </div>
       <div>
-        <h4>Packages &amp; ecosystem</h4>
+        <h2>Related links</h2>
         <ul>
-          <li><a href="https://pypi.org/project/plotato/" target="_blank" rel="noopener noreferrer">PyPI (plotato)</a></li>
-          <li><a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer">crates.io (plotato)</a></li>
-          <li><a href="https://ultraplot.readthedocs.io" target="_blank" rel="noopener noreferrer">UltraPlot (sister project)</a></li>
+          <li><a href="https://pypi.org/project/plotato/" target="_blank" rel="noopener noreferrer">Plotato on PyPI</a></li>
+          <li><a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer">Plotato on crates.io</a></li>
+          <li><a href="https://ultraplot.readthedocs.io" target="_blank" rel="noopener noreferrer">UltraPlot docs</a></li>
         </ul>
       </div>
     </div>
   </div>
 
   <div class="plt-footer-bottom">
-    <span>© {year} Plotato Contributors - Mascot: Rösti - Apache-2.0 License</span>
-    <span>wgpu - krilla PDF - SVG - Typst - WASM/HTML - GPUI 0.3</span>
+    <span>© {year} Plotato Contributors - Apache-2.0 License</span>
+    <span>Mascot: Rösti</span>
   </div>
 </footer>
 
@@ -64,14 +65,14 @@ const year = new Date().getFullYear();
   .plt-footer {
     background: var(--stage);
     color: var(--stage-mist);
-    margin-top: 4.5rem;
+    margin-top: 3rem;
     border-top: 1px solid var(--stage-line);
   }
 
   .plt-footer-inner {
     max-width: var(--container-max);
     margin: 0 auto;
-    padding: 3rem 1.5rem 2.25rem;
+    padding: 2rem 1.5rem;
     display: grid;
     grid-template-columns: minmax(220px, 1.2fr) 2fr;
     gap: 2.5rem;
@@ -92,7 +93,6 @@ const year = new Date().getFullYear();
     object-fit: contain;
     display: block;
     flex-shrink: 0;
-    filter: drop-shadow(0 4px 16px rgba(235, 176, 77, 0.25));
   }
 
   .plt-footer-title strong {
@@ -106,11 +106,11 @@ const year = new Date().getFullYear();
     color: var(--stage-dim);
   }
 
-  .plt-footer-tagline {
+  .plt-footer-description {
     margin: 0.65rem 0 0;
     max-width: 24rem;
     font-size: 0.9rem;
-    color: var(--stage-dim);
+    color: var(--stage-mist);
     line-height: 1.6;
   }
 
@@ -120,14 +120,12 @@ const year = new Date().getFullYear();
     gap: 1.5rem;
   }
 
-  .plt-footer-cols h4 {
+  .plt-footer-cols h2 {
     margin: 0 0 0.75rem;
-    font-family: var(--font-sans);
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--stage-accent);
+    font-family: var(--font-serif);
+    font-size: 1.15rem;
+    font-weight: 500;
+    color: var(--stage-ink);
   }
 
   .plt-footer-cols ul {
@@ -147,6 +145,8 @@ const year = new Date().getFullYear();
 
   .plt-footer-cols a:hover {
     color: var(--stage-ink);
+    text-decoration: underline;
+    text-underline-offset: 0.25em;
   }
 
   .plt-footer-bottom {
@@ -165,9 +165,22 @@ const year = new Date().getFullYear();
   @media (max-width: 780px) {
     .plt-footer-inner {
       grid-template-columns: 1fr;
+      gap: 1.75rem;
     }
+  }
+
+  @media (max-width: 540px) {
     .plt-footer-cols {
-      grid-template-columns: repeat(2, 1fr);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .plt-footer-cols > :last-child {
+      grid-column: 1 / -1;
+    }
+
+    .plt-footer-cols > :last-child ul {
+      flex-flow: row wrap;
+      gap: 0.5rem 1.25rem;
     }
   }
 </style>
