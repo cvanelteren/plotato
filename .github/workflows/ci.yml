@@ -29,12 +29,12 @@ jobs:
       - name: Check Rust formatting (cargo fmt)
         run: cargo fmt --all --check
       - name: Check Python formatting (ruff format)
-        uses: astral-sh/ruff-action@v4
+        uses: astral-sh/ruff-action@v4.1.0
         with:
           args: format --check --exclude _generated_ops.py
           src: python/plotato/ tests/python/
       - name: Check Python static errors (ruff check)
-        uses: astral-sh/ruff-action@v4
+        uses: astral-sh/ruff-action@v4.1.0
         with:
           args: check --select E9,F63,F7,F82
           src: python/plotato/ tests/python/
@@ -51,7 +51,7 @@ jobs:
         os: [ubuntu-latest, macos-15, windows-latest]
     steps:
       - uses: actions/checkout@v4
-      - name: Install Linux native dependencies (GPUI windowing & fonts)
+      - name: Install Linux native dependencies (GPUI windowing, Vulkan software GPU & fonts)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
@@ -63,6 +63,8 @@ jobs:
             libxkbcommon-x11-dev \
             libxcb1-dev \
             libwayland-dev \
+            libvulkan1 \
+            mesa-vulkan-drivers \
             fonts-dejavu-core
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -86,10 +88,13 @@ jobs:
         python-version: ["3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4
-      - name: Install Linux system fonts
+      - name: Install Linux system fonts & Vulkan software GPU
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fonts-dejavu-core
+          sudo apt-get install -y --no-install-recommends \
+            libvulkan1 \
+            mesa-vulkan-drivers \
+            fonts-dejavu-core
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - uses: typst-community/setup-typst@v5
@@ -136,11 +141,14 @@ jobs:
         os: [ubuntu-latest, macos-15]
     steps:
       - uses: actions/checkout@v4
-      - name: Install Linux system fonts
+      - name: Install Linux system fonts & Vulkan software GPU
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fonts-dejavu-core
+          sudo apt-get install -y --no-install-recommends \
+            libvulkan1 \
+            mesa-vulkan-drivers \
+            fonts-dejavu-core
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - uses: julia-actions/setup-julia@v2
