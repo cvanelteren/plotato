@@ -31774,11 +31774,11 @@
       "kind": "c-fn",
       "signature": "const char * plotato_last_error(void)",
       "full_signature": "const char * plotato_last_error(void)",
-      "desc": "Opaque Plotato figure handle.",
-      "full_desc": "Opaque Plotato figure handle.\n\nReturns a pointer to a null-terminated error message from the most recent failed Plotato C API call on the current thread. Returns NULL or an empty string when no error has occurred.",
+      "desc": "Return the most recent error message for the calling thread as a borrowed NUL-terminated UTF-8 string, or `NULL` if the previous call succeeded.",
+      "full_desc": "Return the most recent error message for the calling thread as a borrowed NUL-terminated UTF-8 string, or `NULL` if the previous call succeeded.\n\nReturns a pointer to a null-terminated error message from the most recent failed Plotato C API call on the current thread. Returns NULL when no error has occurred.",
       "params": [],
       "returns": "Pointer to a null-terminated C string describing the last error.",
-      "example": "#include \"plotato.h\"\n#include <stdio.h>\n\ndouble xs[3] = {0.0, 1.0, 2.0};\ndouble ys[3] = {1.0, 3.0, 2.0};\nPlotatoFigure *fig = plotato_figure_new(1, 1);\nplotato_axes_plot(fig, 0, xs, ys, 3);\nif (plotato_figure_save_png(fig, \"out.png\") != 0) {\n    fprintf(stderr, \"Error: %s\\n\", plotato_last_error());\n}\nplotato_figure_free(fig);",
+      "example": "#include \"plotato.h\"\n#include <stdio.h>\n\nint main(void) {\n    double xs[3] = {0.0, 1.0, 2.0};\n    double ys[3] = {1.0, 3.0, 2.0};\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 150.0);\n    if (plotato_add_line(fig, 0, xs, ys, 3, \"signal\", \"#2563eb\", 1.5) != 0) {\n        fprintf(stderr, \"Error: %s\\n\", plotato_last_error());\n    }\n    plotato_figure_free(fig);\n    return 0;\n}",
       "icon": ""
     },
     {
@@ -31826,7 +31826,7 @@
         }
       ],
       "returns": "PlotatoFigure * pointing to the newly allocated figure handle.",
-      "example": "#include \"plotato.h\"\n\nint main(void) {\n    double x[4] = {0.0, 1.0, 2.0, 3.0};\n    double y[4] = {0.0, 1.0, 4.0, 9.0};\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 150.0);\n    plotato_axes_plot(fig, 0, x, y, 4);\n    plotato_figure_free(fig);\n    return 0;\n}",
+      "example": "#include \"plotato.h\"\n\nint main(void) {\n    double x[4] = {0.0, 1.0, 2.0, 3.0};\n    double y[4] = {0.0, 1.0, 4.0, 9.0};\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 150.0);\n    plotato_add_line(fig, 0, x, y, 4, NULL, NULL, 0.0);\n    plotato_figure_free(fig);\n    return 0;\n}",
       "icon": ""
     },
     {
@@ -31864,7 +31864,7 @@
       "signature": "PlotatoBuffer plotato_figure_to_json(const PlotatoFigure *fig)",
       "full_signature": "PlotatoBuffer plotato_figure_to_json(const PlotatoFigure *fig)",
       "desc": "Serialize a figure to pretty-printed UTF-8 JSON.",
-      "full_desc": "Serialize a figure to pretty-printed UTF-8 JSON.\n\nSerializes a C99 PlotatoFigure into an owned UTF-8 JSON buffer. Free the returned buffer with plotato_buffer_free when finished.",
+      "full_desc": "Serialize a figure to pretty-printed UTF-8 JSON.\n\nSerializes a C99 PlotatoFigure into an owned UTF-8 JSON buffer. Free the returned buffer with plotato_free_buffer when finished.",
       "params": [
         {
           "name": "fig",
@@ -31874,7 +31874,7 @@
         }
       ],
       "returns": "PlotatoBuffer containing pretty-printed UTF-8 JSON bytes.",
-      "example": "#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new();\n    double x[] = {0.0, 1.0, 2.0};\n    double y[] = {1.0, 3.0, 2.0};\n    plotato_axes_plot(fig, 0, x, y, 3);\n    PlotatoBuffer json = plotato_figure_to_json(fig);\n    plotato_buffer_free(json);\n    plotato_figure_free(fig);\n    return 0;\n}",
+      "example": "#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 150.0);\n    double x[] = {0.0, 1.0, 2.0};\n    double y[] = {1.0, 3.0, 2.0};\n    plotato_add_line(fig, 0, x, y, 3, NULL, NULL, 0.0);\n    PlotatoBuffer json = plotato_figure_to_json(fig);\n    plotato_free_buffer(json);\n    plotato_figure_free(fig);\n    return 0;\n}",
       "icon": ""
     },
     {
@@ -31898,7 +31898,7 @@
         }
       ],
       "returns": "void",
-      "example": "#include \"plotato.h\"\n\nint main(void) {\n    double xs[] = {0.0, 1.0, 2.0, 3.0};\n    double ys[] = {1.0, 2.5, 2.0, 3.5};\n    PlotatoFigure *fig = plotato_figure_new();\n    plotato_plot(fig, xs, ys, 4);\n    plotato_figure_free(fig);\n    return 0;\n}",
+      "example": "#include \"plotato.h\"\n\nint main(void) {\n    double xs[] = {0.0, 1.0, 2.0, 3.0};\n    double ys[] = {1.0, 2.5, 2.0, 3.5};\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 150.0);\n    plotato_add_line(fig, 0, xs, ys, 4, NULL, NULL, 0.0);\n    plotato_figure_free(fig);\n    return 0;\n}",
       "icon": ""
     },
     {
@@ -31964,7 +31964,7 @@
         }
       ],
       "returns": "Status code `int32_t` (`0` on success, non-zero on error).",
-      "example": "#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new();\n    double x[] = {0.0, 1.0, 2.0, 3.0};\n    double y[] = {0.0, 1.2, 0.8, 2.4};\n    plotato_add_line(fig, 0, x, y, 4, \"signal\", \"#1f77b4\", 2.0);\n    plotato_figure_free(fig);\n    return 0;\n}",
+      "example": "#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 150.0);\n    double x[] = {0.0, 1.0, 2.0, 3.0};\n    double y[] = {0.0, 1.2, 0.8, 2.4};\n    plotato_add_line(fig, 0, x, y, 4, \"signal\", \"#1f77b4\", 2.0);\n    plotato_figure_free(fig);\n    return 0;\n}",
       "icon": "/generated/plot_types/plot.svg"
     },
     {
@@ -32030,7 +32030,7 @@
         }
       ],
       "returns": "`0` on success, or a negative non-zero status code on invalid arguments or index out of bounds.",
-      "example": "#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new(1, 1);\n    double x[3] = {1.0, 2.0, 3.0}, y[3] = {2.5, 1.8, 3.4};\n    plotato_add_scatter(fig, 0, x, y, 3, 24.0, \"samples\", \"#1f77b4\");\n    plotato_figure_save_png(fig, \"scatter.png\", 800, 600);\n    plotato_figure_free(fig);\n    return 0;\n}",
+      "example": "#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 150.0);\n    double x[3] = {1.0, 2.0, 3.0}, y[3] = {2.5, 1.8, 3.4};\n    plotato_add_scatter(fig, 0, x, y, 3, 24.0, \"samples\", \"#1f77b4\");\n    PlotatoBuffer png = plotato_render_png(fig, 150.0);\n    plotato_free_buffer(png);\n    plotato_figure_free(fig);\n    return 0;\n}",
       "icon": "/generated/plot_types/scatter.svg"
     },
     {
@@ -32096,7 +32096,7 @@
         }
       ],
       "returns": "int32_t status code (0 on success, non-zero on error).",
-      "example": "#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new(640, 480);\n    double x[4] = {1.0, 2.0, 3.0, 4.0};\n    double h[4] = {3.5, 5.2, 4.1, 6.0};\n    plotato_add_bar(fig, 0, x, h, 4, 0.6, \"Counts\", \"#2563eb\");\n    plotato_figure_save_png(fig, \"bar.png\");\n    plotato_figure_free(fig);\n    return 0;\n}",
+      "example": "#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 150.0);\n    double x[4] = {1.0, 2.0, 3.0, 4.0};\n    double h[4] = {3.5, 5.2, 4.1, 6.0};\n    plotato_add_bar(fig, 0, x, h, 4, 0.6, \"Counts\", \"#2563eb\");\n    PlotatoBuffer svg = plotato_render_svg(fig);\n    plotato_free_buffer(svg);\n    plotato_figure_free(fig);\n    return 0;\n}",
       "icon": "/generated/plot_types/bar.svg"
     },
     {
@@ -32150,7 +32150,7 @@
         }
       ],
       "returns": "int32_t status code (0 on success, non-zero on error).",
-      "example": "#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new();\n    const double z[6] = {1.0, 2.0, 3.0, 4.0, 5.0, 6.0};\n    plotato_add_heatmap(fig, 0, z, 2, 3, \"Viridis\");\n    plotato_figure_save(fig, \"heatmap.png\");\n    plotato_figure_free(fig);\n    return 0;\n}",
+      "example": "#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 150.0);\n    const double z[6] = {1.0, 2.0, 3.0, 4.0, 5.0, 6.0};\n    plotato_add_heatmap(fig, 0, z, 2, 3, \"Viridis\");\n    PlotatoBuffer png = plotato_render_png(fig, 150.0);\n    plotato_free_buffer(png);\n    plotato_figure_free(fig);\n    return 0;\n}",
       "icon": "/generated/plot_types/heatmap.svg"
     },
     {
@@ -32198,7 +32198,7 @@
         }
       ],
       "returns": "Status code (0 on success, non-zero on invalid figure or axes index).",
-      "example": "#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new(6.0, 4.0, 1, 1);\n    double x[4] = {0.0, 1.0, 2.0, 3.0};\n    double y[4] = {0.0, 1.5, 1.0, 2.5};\n    plotato_plot_line(fig, 0, x, y, 4, \"#2563EB\");\n    plotato_format_axes(fig, 0, \"Trend\", \"Time (s)\", \"Value\");\n    plotato_figure_save(fig, \"axes.png\");\n    plotato_figure_free(fig);\n    return 0;\n}",
+      "example": "#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 150.0);\n    double x[4] = {0.0, 1.0, 2.0, 3.0};\n    double y[4] = {0.0, 1.5, 1.0, 2.5};\n    plotato_add_line(fig, 0, x, y, 4, NULL, \"#2563EB\", 1.5);\n    plotato_format_axes(fig, 0, \"Trend\", \"Time (s)\", \"Value\");\n    PlotatoBuffer svg = plotato_render_svg(fig);\n    plotato_free_buffer(svg);\n    plotato_figure_free(fig);\n    return 0;\n}",
       "icon": ""
     },
     {
@@ -32234,7 +32234,7 @@
         }
       ],
       "returns": "int32_t: Zero on success, or a non-zero error code on failure.",
-      "example": "#include \"plotato.h\"\n\ndouble x[] = {0.0, 1.0, 2.0, 3.0};\ndouble y[] = {1.0, 2.5, 1.8, 3.2};\nPlotatoFigure *fig = plotato_figure_new(1, 1, 150.0);\nplotato_plot(fig, 0, x, y, 4, \"Signal\");\nplotato_add_legend(fig, 0, \"upper left\");\nplotato_figure_save(fig, \"legend.png\");\nplotato_figure_free(fig);",
+      "example": "#include \"plotato.h\"\n\nint main(void) {\n    double x[] = {0.0, 1.0, 2.0, 3.0};\n    double y[] = {1.0, 2.5, 1.8, 3.2};\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 150.0);\n    plotato_add_line(fig, 0, x, y, 4, \"Signal\", NULL, 1.5);\n    plotato_add_legend(fig, 0, \"upper left\");\n    PlotatoBuffer svg = plotato_render_svg(fig);\n    plotato_free_buffer(svg);\n    plotato_figure_free(fig);\n    return 0;\n}",
       "icon": "/generated/plot_types/legend.svg"
     },
     {
@@ -32294,7 +32294,7 @@
         }
       ],
       "returns": "int32_t: Status code (0 on success, non-zero on invalid arguments or error).",
-      "example": "#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new(1, 1);\n    double z[4] = {0.0, 0.3, 0.7, 1.0};\n    plotato_add_heatmap(fig, 0, z, 2, 2, \"viridis\", 0.0, 1.0);\n    plotato_add_colorbar(fig, 0, \"right\", \"viridis\", 0.0, 1.0, \"Intensity\");\n    plotato_figure_save(fig, \"colorbar.png\");\n    plotato_figure_free(fig);\n    return 0;\n}",
+      "example": "#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 150.0);\n    double z[4] = {0.0, 0.3, 0.7, 1.0};\n    plotato_add_heatmap(fig, 0, z, 2, 2, \"Viridis\");\n    plotato_add_colorbar(fig, 0, \"right\", \"Viridis\", 0.0, 1.0, \"Intensity\");\n    PlotatoBuffer png = plotato_render_png(fig, 150.0);\n    plotato_free_buffer(png);\n    plotato_figure_free(fig);\n    return 0;\n}",
       "icon": "/generated/plot_types/colorbar.svg"
     },
     {
@@ -32308,7 +32308,7 @@
       "signature": "PlotatoBuffer plotato_render_svg(const PlotatoFigure *fig)",
       "full_signature": "PlotatoBuffer plotato_render_svg(const PlotatoFigure *fig)",
       "desc": "Render `fig` to publication vector SVG (UTF-8).",
-      "full_desc": "Render `fig` to publication vector SVG (UTF-8).\n\nSerializes the figure to a UTF-8 SVG byte buffer owned by the caller. Free the returned buffer with `plotato_buffer_free` and release the figure with `plotato_figure_free` when finished.",
+      "full_desc": "Render `fig` to publication vector SVG (UTF-8).\n\nSerializes the figure to a UTF-8 SVG byte buffer owned by the caller. Free the returned buffer with `plotato_free_buffer` and release the figure with `plotato_figure_free` when finished.",
       "params": [
         {
           "name": "fig",
@@ -32318,7 +32318,7 @@
         }
       ],
       "returns": "`PlotatoBuffer` containing UTF-8 SVG bytes and its byte length.",
-      "example": "#include \"plotato.h\"\n\nPlotatoFigure *fig = plotato_figure_new(6.0, 4.0);\ndouble xs[] = {0.0, 1.0, 2.0, 3.0};\ndouble ys[] = {1.0, 2.5, 1.8, 3.2};\nplotato_axes_plot(fig, 0, xs, ys, 4);\nPlotatoBuffer svg = plotato_render_svg(fig);\nplotato_buffer_free(svg);\nplotato_figure_free(fig);",
+      "example": "#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 150.0);\n    double xs[] = {0.0, 1.0, 2.0, 3.0};\n    double ys[] = {1.0, 2.5, 1.8, 3.2};\n    plotato_add_line(fig, 0, xs, ys, 4, NULL, NULL, 0.0);\n    PlotatoBuffer svg = plotato_render_svg(fig);\n    plotato_free_buffer(svg);\n    plotato_figure_free(fig);\n    return 0;\n}",
       "icon": ""
     },
     {
@@ -32348,7 +32348,7 @@
         }
       ],
       "returns": "`PlotatoBuffer` containing the encoded RGBA8 PNG byte pointer and length.",
-      "example": "#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new(1, 1);\n    double xs[] = {0.0, 1.0, 2.0, 3.0};\n    double ys[] = {1.0, 2.5, 2.0, 3.5};\n    plotato_axes_plot(fig, 0, xs, ys, 4);\n    PlotatoBuffer png = plotato_render_png(fig, 150.0);\n    plotato_figure_free(fig);\n    return png.len > 0 ? 0 : 1;\n}",
+      "example": "#include \"plotato.h\"\n\nint main(void) {\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 150.0);\n    double xs[] = {0.0, 1.0, 2.0, 3.0};\n    double ys[] = {1.0, 2.5, 2.0, 3.5};\n    plotato_add_line(fig, 0, xs, ys, 4, NULL, NULL, 0.0);\n    PlotatoBuffer png = plotato_render_png(fig, 150.0);\n    int status = png.len > 0 ? 0 : 1;\n    plotato_free_buffer(png);\n    plotato_figure_free(fig);\n    return status;\n}",
       "icon": ""
     },
     {
@@ -32372,7 +32372,7 @@
         }
       ],
       "returns": "PlotatoBuffer containing the encoded PDF bytes and byte length.",
-      "example": "#include \"plotato.h\"\n\nint main(void) {\n    double x[4] = {0.0, 1.0, 2.0, 3.0};\n    double y[4] = {0.5, 1.8, 1.1, 2.6};\n    PlotatoFigure *fig = plotato_figure_new(640.0, 400.0);\n    plotato_plot(fig, x, y, 4);\n    PlotatoBuffer pdf = plotato_render_pdf(fig);\n    plotato_buffer_free(pdf);\n    plotato_figure_free(fig);\n    return 0;\n}",
+      "example": "#include \"plotato.h\"\n\nint main(void) {\n    double x[4] = {0.0, 1.0, 2.0, 3.0};\n    double y[4] = {0.5, 1.8, 1.1, 2.6};\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 150.0);\n    plotato_add_line(fig, 0, x, y, 4, NULL, NULL, 0.0);\n    PlotatoBuffer pdf = plotato_render_pdf(fig);\n    plotato_free_buffer(pdf);\n    plotato_figure_free(fig);\n    return 0;\n}",
       "icon": ""
     },
     {
@@ -32396,7 +32396,7 @@
         }
       ],
       "returns": "PlotatoBuffer containing a standalone UTF-8 HTML5 document.",
-      "example": "#include \"plotato.h\"\n\nvoid export_html(void) {\n    double xs[4] = {0.0, 1.0, 2.0, 3.0};\n    double ys[4] = {1.0, 2.4, 1.8, 3.2};\n    PlotatoFigure *fig = plotato_figure_new(640, 480);\n    plotato_plot(fig, xs, ys, 4);\n    PlotatoBuffer html = plotato_render_html(fig);\n    plotato_buffer_free(html);\n    plotato_figure_free(fig);\n}",
+      "example": "#include \"plotato.h\"\n\nvoid export_html(void) {\n    double xs[4] = {0.0, 1.0, 2.0, 3.0};\n    double ys[4] = {1.0, 2.4, 1.8, 3.2};\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 150.0);\n    plotato_add_line(fig, 0, xs, ys, 4, NULL, NULL, 0.0);\n    PlotatoBuffer html = plotato_render_html(fig);\n    plotato_free_buffer(html);\n    plotato_figure_free(fig);\n}",
       "icon": ""
     },
     {
@@ -32420,7 +32420,7 @@
         }
       ],
       "returns": "void (no return value).",
-      "example": "#include \"plotato.h\"\n\nint main(void) {\n    double xs[3] = {0.0, 1.0, 2.0}, ys[3] = {1.0, 3.0, 2.0};\n    PlotatoFigure *fig = plotato_figure_new(640.0, 480.0);\n    plotato_axes_plot(fig, xs, ys, 3);\n    PlotatoBuffer svg = plotato_figure_to_svg(fig);\n    plotato_free_buffer(svg);\n    plotato_figure_free(fig);\n    return 0;\n}",
+      "example": "#include \"plotato.h\"\n\nint main(void) {\n    double xs[3] = {0.0, 1.0, 2.0}, ys[3] = {1.0, 3.0, 2.0};\n    PlotatoFigure *fig = plotato_figure_new(1, 1, 6.0, 4.0, 150.0);\n    plotato_add_line(fig, 0, xs, ys, 3, NULL, NULL, 0.0);\n    PlotatoBuffer svg = plotato_render_svg(fig);\n    plotato_free_buffer(svg);\n    plotato_figure_free(fig);\n    return 0;\n}",
       "icon": ""
     }
   ]

@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 680" width="1120" height="680" role="img" aria-labelledby="map-title map-desc">
-  <title id="map-title">Plotato v0.2.0 Architecture and Crate DAG</title>
-  <desc id="map-desc">Five-layer strict acyclic dependency graph and runtime data-flow pipeline for Plotato v0.2.0: L4 Frontends, L3 Swappable RenderBackend, L2 Deterministic Layout, L1 Core and Geo, and L0 Style.</desc>
+  <title id="map-title">Plotato v0.3.0 Architecture and Crate DAG</title>
+  <desc id="map-desc">Five-layer strict acyclic dependency graph and runtime data-flow pipeline for Plotato v0.3.0: L4 Frontends, L3 Swappable RenderBackend, L2 Deterministic Layout, L1 Core and Geo, and L0 Style.</desc>
 
   <defs>
     <!-- Subtle card shadow -->
@@ -43,13 +43,13 @@
     <rect x="24" y="23" width="4" height="36" rx="2" fill="#2b5b84"/>
 
     <text x="36" y="38" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="18" font-weight="700" fill="#22252A" letter-spacing="-0.2">
-      Plotato v0.2.0 — Architecture &amp; Crate DAG
+      Plotato v0.3.0 — Architecture &amp; Crate DAG
     </text>
     <text x="36" y="56" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10.5" fill="#555C65">
-      5-Layer Strict Acyclic Dependency Graph · Pure-Rust Core · Swappable RenderBackend · Deterministic pt Layout
+      5-Layer Strict Acyclic Dependency Graph · 13 Shipped Crates · Swappable RenderBackend · Deterministic pt Layout
     </text>
 
-    <!-- v0.2.0 Performance Callout Pills (top-right) -->
+    <!-- v0.3.0 Performance Callout Pills (top-right) -->
     <g id="perf-pills" transform="translate(570, 22)">
       <!-- Pill 1: 0.73 ms 100k line -->
       <rect x="0" y="0" width="124" height="22" rx="11" fill="#EFF5FA" stroke="#2b5b84" stroke-width="0.9"/>
@@ -75,16 +75,13 @@
     <!-- Compact key row under pills -->
     <g id="legend-key" transform="translate(570, 52)">
       <rect x="0" y="2" width="14" height="10" rx="2" fill="#FFFFFF" stroke="#22252A" stroke-width="1"/>
-      <text x="19" y="10.5" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.5" fill="#555C65">Implemented Crate</text>
+      <text x="19" y="10.5" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.5" fill="#555C65">Shipped Crate (13)</text>
 
-      <rect x="122" y="2" width="14" height="10" rx="2" fill="#F8FAFC" stroke="#7a8288" stroke-width="1" stroke-dasharray="3,2"/>
-      <text x="141" y="10.5" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.5" fill="#555C65">Planned (v0.3+)</text>
+      <line x1="138" y1="7" x2="160" y2="7" stroke="#22252A" stroke-width="1.2" marker-end="url(#arrow-dark)"/>
+      <text x="166" y="10.5" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.5" fill="#555C65">Data Flow</text>
 
-      <line x1="234" y1="7" x2="256" y2="7" stroke="#22252A" stroke-width="1.2" marker-end="url(#arrow-dark)"/>
-      <text x="262" y="10.5" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.5" fill="#555C65">Data Flow</text>
-
-      <line x1="322" y1="7" x2="344" y2="7" stroke="#7a8288" stroke-width="1.1" stroke-dasharray="3,2" marker-end="url(#arrow-slate)"/>
-      <text x="350" y="10.5" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.5" fill="#555C65">Crate Dependency (Strict DAG)</text>
+      <line x1="236" y1="7" x2="258" y2="7" stroke="#7a8288" stroke-width="1.1" stroke-dasharray="3,2" marker-end="url(#arrow-slate)"/>
+      <text x="264" y="10.5" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.5" fill="#555C65">Crate Dependency (Strict DAG)</text>
     </g>
 
     <!-- Header separator line -->
@@ -157,9 +154,9 @@
     <rect x="292" y="177" width="132" height="17" rx="8.5" fill="#FFFFFF" stroke="#2b5b84" stroke-width="0.8"/>
     <text x="358" y="188.5" text-anchor="middle" font-family="'DejaVu Sans Mono', monospace" font-size="8.8" font-weight="700" fill="#2b5b84">FigureSpec → Backend</text>
 
-    <!-- Dashed dependency hints from future frontends -->
-    <path d="M 684 170 L 684 202" fill="none" stroke="#7a8288" stroke-width="1.1" stroke-dasharray="3,2.5" marker-end="url(#arrow-slate)"/>
-    <path d="M 862 170 L 862 202" fill="none" stroke="#7a8288" stroke-width="1.1" stroke-dasharray="3,2.5" marker-end="url(#arrow-slate)"/>
+    <!-- FigureSpec dispatch from Rust and C ABI / Julia frontends -->
+    <path d="M 684 170 L 684 202" fill="none" stroke="#2b5b84" stroke-width="1.3" marker-end="url(#arrow-blue)"/>
+    <path d="M 862 170 L 862 202" fill="none" stroke="#2b5b84" stroke-width="1.3" marker-end="url(#arrow-blue)"/>
 
     <!-- L2 -> L3 (LayoutResult feeds all RenderBackend crates) -->
     <path d="M 538 366 L 538 334" fill="none" stroke="#2a7b76" stroke-width="1.5" marker-end="url(#arrow-teal)"/>
@@ -171,6 +168,7 @@
     <path d="M 364 332 L 364 364" fill="none" stroke="#7a8288" stroke-width="1" stroke-dasharray="3,2.5" marker-end="url(#arrow-slate)"/>
     <path d="M 626 332 L 626 364" fill="none" stroke="#7a8288" stroke-width="1" stroke-dasharray="3,2.5" marker-end="url(#arrow-slate)"/>
     <path d="M 756 332 L 756 364" fill="none" stroke="#7a8288" stroke-width="1" stroke-dasharray="3,2.5" marker-end="url(#arrow-slate)"/>
+    <path d="M 878 332 L 878 364" fill="none" stroke="#7a8288" stroke-width="1" stroke-dasharray="3,2.5" marker-end="url(#arrow-slate)"/>
     <!-- export-svg <- export-typst & wasm dependencies inside L3 routed cleanly along bottom gutter -->
     <path d="M 606 322 L 606 327 L 382 327 L 382 323" fill="none" stroke="#c85a32" stroke-width="1" stroke-dasharray="2.5,2" marker-end="url(#arrow-terra)"/>
     <path d="M 736 322 L 736 327 L 606 327" fill="none" stroke="#c85a32" stroke-width="1" stroke-dasharray="2.5,2"/>
@@ -214,26 +212,28 @@
       </text>
     </g>
 
-    <!-- Future: plotato (Rust) -->
-    <g>
-      <rect x="604" y="86" width="164" height="84" rx="5" fill="#F8FAFC" stroke="#2b5b84" stroke-width="1.1" stroke-dasharray="5,3"/>
-      <text x="616" y="107" font-family="'DejaVu Sans Mono', monospace" font-size="12" font-weight="700" fill="#2b5b84">plotato</text>
-      <rect x="714" y="95" width="42" height="16" rx="3" fill="#EFF5FA"/>
-      <text x="735" y="106" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.5" font-weight="700" fill="#2b5b84">v0.3+</text>
-      <text x="616" y="128" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10" fill="#22252A">Native Rust API</text>
-      <text x="616" y="144" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.2" fill="#555C65">Idiomatic builder &amp; traits</text>
-      <text x="616" y="158" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" fill="#7a8288">Planned · Zero Python</text>
+    <!-- plotato (Rust) -->
+    <g filter="url(#card-shadow)">
+      <rect x="604" y="86" width="164" height="84" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
+      <rect x="604" y="86" width="5" height="84" rx="2.5" fill="#2b5b84"/>
+      <text x="618" y="108" font-family="'DejaVu Sans Mono', monospace" font-size="12" font-weight="700" fill="#22252A">plotato</text>
+      <rect x="706" y="95" width="50" height="17" rx="3" fill="#EFF5FA" stroke="#2b5b84" stroke-width="0.6"/>
+      <text x="731" y="106.5" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.5" font-weight="700" fill="#2b5b84">Rust API</text>
+      <text x="618" y="129" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10" fill="#22252A">Native Rust API</text>
+      <text x="618" y="145" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.2" fill="#555C65">Idiomatic builder &amp; traits</text>
+      <text x="618" y="160" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" fill="#7a8288">All backends · Zero Python</text>
     </g>
 
-    <!-- Future: plotato-ffi (Julia C ABI) -->
-    <g>
-      <rect x="780" y="86" width="164" height="84" rx="5" fill="#F8FAFC" stroke="#2b5b84" stroke-width="1.1" stroke-dasharray="5,3"/>
-      <text x="792" y="107" font-family="'DejaVu Sans Mono', monospace" font-size="12" font-weight="700" fill="#2b5b84">plotato-ffi</text>
-      <rect x="890" y="95" width="42" height="16" rx="3" fill="#EFF5FA"/>
-      <text x="911" y="106" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.5" font-weight="700" fill="#2b5b84">v0.3+</text>
-      <text x="792" y="128" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10" fill="#22252A">Julia C ABI Bridge</text>
-      <text x="792" y="144" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.2" fill="#555C65">Plotato.jl wrapper</text>
-      <text x="792" y="158" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" fill="#7a8288">Planned · Shared Engine</text>
+    <!-- plotato-ffi (C ABI & Julia) -->
+    <g filter="url(#card-shadow)">
+      <rect x="780" y="86" width="164" height="84" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
+      <rect x="780" y="86" width="5" height="84" rx="2.5" fill="#2b5b84"/>
+      <text x="794" y="108" font-family="'DejaVu Sans Mono', monospace" font-size="12" font-weight="700" fill="#22252A">plotato-ffi</text>
+      <rect x="888" y="95" width="46" height="17" rx="3" fill="#EFF5FA" stroke="#2b5b84" stroke-width="0.6"/>
+      <text x="911" y="106.5" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.5" font-weight="700" fill="#2b5b84">C / Julia</text>
+      <text x="794" y="129" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="10" fill="#22252A">Stable C ABI &amp; Julia</text>
+      <text x="794" y="145" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="9.2" fill="#555C65">libplotato_ffi · Plotato.jl</text>
+      <text x="794" y="160" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" fill="#7a8288">Shared Engine · C99 Header</text>
     </g>
   </g>
 
@@ -313,14 +313,14 @@
       <text x="709" y="313" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.1" fill="#7a8288">Live 3D/Globe Orbit</text>
     </g>
 
-    <!-- 6. Future: plotato-window (Zed gpui) -->
-    <g>
-      <rect x="820" y="232" width="116" height="90" rx="5" fill="#F8FAFC" stroke="#c85a32" stroke-width="1.1" stroke-dasharray="5,3"/>
-      <text x="829" y="250" font-family="'DejaVu Sans Mono', monospace" font-size="8.9" font-weight="700" fill="#c85a32">plotato-window</text>
-      <rect x="829" y="256" width="38" height="14" rx="3" fill="#FDF2EE"/>
-      <text x="848" y="266" text-anchor="middle" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8" font-weight="700" fill="#c85a32">v0.3+</text>
-      <text x="829" y="284" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.8" font-weight="700" fill="#22252A">Zed gpui 120 FPS</text>
-      <text x="829" y="299" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.3" fill="#555C65">Metal / Vulkan / DX12</text>
+    <!-- 6. plotato-window (Zed gpui 0.3) -->
+    <g filter="url(#card-shadow)">
+      <rect x="820" y="232" width="116" height="90" rx="5" fill="#FFFFFF" stroke="#22252A" stroke-width="1.2"/>
+      <rect x="820" y="232" width="4.5" height="90" rx="2.2" fill="#c85a32"/>
+      <text x="829" y="250" font-family="'DejaVu Sans Mono', monospace" font-size="8.9" font-weight="700" fill="#22252A">plotato-window</text>
+      <text x="829" y="269" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.6" font-weight="700" fill="#c85a32">Zed gpui 0.3 · 120 FPS</text>
+      <text x="829" y="285" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.3" fill="#555C65">Metal / Vulkan / DX12</text>
+      <text x="829" y="300" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8.3" fill="#555C65">Non-blocking show()</text>
       <text x="829" y="313" font-family="Helvetica, Arial, 'DejaVu Sans', sans-serif" font-size="8" fill="#7a8288">Toolbars &amp; inspectors</text>
     </g>
   </g>

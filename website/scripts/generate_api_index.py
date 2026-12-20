@@ -1307,7 +1307,11 @@ def extract_julia_api() -> list[dict[str, Any]]:
     entries: list[dict[str, Any]] = []
     for sym in exported:
         m_fn = re.search(rf"function\s+{re.escape(sym)}\s*\(([^)]*)\)", src)
-        sig = f"{sym}({re.sub(r'\s+', ' ', m_fn.group(1)).strip()})" if m_fn else sym
+        if m_fn:
+            clean_args = re.sub(r"\s+", " ", m_fn.group(1)).strip()
+            sig = f"{sym}({clean_args})"
+        else:
+            sig = sym
         desc = ""
         if m_fn:
             prefix = src[: m_fn.start()].rstrip()
@@ -1341,7 +1345,11 @@ def extract_julia_api() -> list[dict[str, Any]]:
 def extract_c_abi() -> list[dict[str, Any]]:
     src = (REPO_ROOT / "include" / "plotato.h").read_text(encoding="utf-8")
     entries: list[dict[str, Any]] = []
-    for m in re.finditer(r"(/\*\*[\s\S]*?\*/)?\s*([A-Za-z_][A-Za-z0-9_*\s]+?)\s*(plotato_[a-z0-9_]+)\s*\(([^;]*)\);", src):
+    pattern = re.compile(
+        r"(/\*\*(?:(?!\*/).)*\*/)?\s*([A-Za-z_][A-Za-z0-9_*\s]+?)\s*(plotato_[a-z0-9_]+)\s*\(([^;]*)\);",
+        re.DOTALL,
+    )
+    for m in pattern.finditer(src):
         raw_doc, ret, name, args = m.group(1) or "", m.group(2).strip(), m.group(3), m.group(4)
         sig = re.sub(r"\s+", " ", f"{ret} {name}({args.strip()})")
         desc = ""
@@ -1572,7 +1580,90 @@ fig.save("ternary.svg")""",
     ]
 
 
+def load_existing_entries(path: Path) -> dict[str, dict[str, Any]]:
+    """Load existing curated entries from api_reference.json keyed by slug."""
+    if not path.exists():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    by_slug: dict[str, dict[str, Any]] = {}
+    py = raw.get("python", {})
+    groups = [
+        py.get("top_level", []),
+        py.get("figure", []),
+        py.get("axes", []),
+        raw.get("projections", []),
+        raw.get("rust", []),
+        raw.get("julia", []),
+        raw.get("c_abi", []),
+    ]
+    for entries in groups:
+        if isinstance(entries, list):
+            for entry in entries:
+                slug = entry.get("slug")
+                if isinstance(slug, str) and slug:
+                    by_slug[slug] = entry
+    return by_slug
+
+
+def preserve_curated_fields(
+    entries: list[dict[str, Any]],
+    existing: dict[str, dict[str, Any]],
+) -> None:
+    """Safeguard curated params, example, icon, returns, and docs across re-runs."""
+    for entry in entries:
+        prev = existing.get(entry["slug"])
+        if not prev:
+            continue
+
+        prev_params = prev.get("params") or []
+        cur_params = entry.get("params") or []
+        if not cur_params and prev_params:
+            entry["params"] = prev_params
+        elif cur_params and prev_params:
+            prev_by_name = {
+                p["name"]: p for p in prev_params if isinstance(p, dict) and p.get("name")
+            }
+            for param in cur_params:
+                prev_p = prev_by_name.get(param["name"])
+                if not prev_p:
+                    continue
+                if prev_p.get("type") and not param.get("type"):
+                    param["type"] = prev_p["type"]
+                prev_desc = prev_p.get("desc", "")
+                raw_name = param["name"].lstrip("*")
+                cur_desc = param.get("desc", "")
+                if prev_desc and (not cur_desc or cur_desc == COMMON_PARAM_DOCS.get(raw_name, "")):
+                    param["desc"] = prev_desc
+
+        prev_example = prev.get("example", "")
+        if prev_example and entry["symbol"] not in CURATED_EXAMPLES:
+            entry["example"] = prev_example
+
+        prev_icon = prev.get("icon", "")
+        if prev_icon and not entry.get("icon"):
+            entry["icon"] = prev_icon
+
+        prev_returns = prev.get("returns", "")
+        if prev_returns and (
+            not entry.get("returns") or len(prev_returns) > len(entry.get("returns", ""))
+        ):
+            entry["returns"] = prev_returns
+
+        prev_desc = prev.get("desc", "")
+        if prev_desc and not entry.get("desc"):
+            entry["desc"] = prev_desc
+
+        prev_full_desc = prev.get("full_desc", "")
+        if prev_full_desc and len(prev_full_desc) > len(entry.get("full_desc", "")):
+            entry["full_desc"] = prev_full_desc
+
+
 def main() -> None:
+    existing = load_existing_entries(OUT_JSON)
+
     py = extract_python_api()
     projs = extract_projections()
     rs = extract_rust_api()
@@ -1591,6 +1682,8 @@ def main() -> None:
             idx += 1
         e["slug"] = s
         seen.add(s)
+
+    preserve_curated_fields(all_entries, existing)
 
     payload = {
         "counts": {

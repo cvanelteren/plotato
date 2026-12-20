@@ -27,7 +27,11 @@ import plotato as mp
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[3]
 HARNESS_SCRIPT = REPO_ROOT / "benchmarks" / "run_ultraplot_186_harness.py"
-ULTRAPLOT_TESTS_DIR = pathlib.Path("/home/casper/projects/ultraplot/ultraplot/tests")
+
+
+def _ultraplot_tests_dir() -> pathlib.Path | None:
+    raw = os.environ.get("ULTRAPLOT_TEST_DIR")
+    return pathlib.Path(raw) if raw else None
 
 
 def _render_rgb(fig: mp.Figure, dpi: int = 100) -> np.ndarray:
@@ -356,8 +360,9 @@ def test_visual_16_tickers_and_formatters() -> None:
 )
 def test_official_ultraplot_186_visual_baselines() -> None:
     """Run UltraPlot's unmodified 186-baseline visual suite directly against Plotato."""
-    if not ULTRAPLOT_TESTS_DIR.exists():
-        pytest.skip(f"UltraPlot reference checkout not found at {ULTRAPLOT_TESTS_DIR}")
+    ultraplot_tests_dir = _ultraplot_tests_dir()
+    if ultraplot_tests_dir is None or not ultraplot_tests_dir.exists():
+        pytest.skip("Set ULTRAPLOT_TEST_DIR to run UltraPlot baseline comparison")
     if not HARNESS_SCRIPT.exists():
         pytest.skip(f"Harness script not found at {HARNESS_SCRIPT}")
 
