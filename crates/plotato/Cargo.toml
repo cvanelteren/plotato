@@ -16,4 +16,5 @@ plotato-export-pdf.workspace = true
 plotato-export-typst.workspace = true
 plotato-render-wgpu.workspace = true
 plotato-wasm.workspace = true
+chrono.workspace = true
 thiserror.workspace = true
