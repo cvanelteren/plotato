@@ -35,6 +35,9 @@ export Figure,
     format!,
     legend!,
     colorbar!,
+    ternary!,
+    ternary_scatter!,
+    card!,
     to_svg,
     to_png,
     to_pdf,
@@ -74,6 +77,11 @@ function _default_lib_candidates()::Vector{String}
     env_path = get(ENV, "PLOTATO_LIB", "")
     if !isempty(env_path)
         push!(candidates, env_path)
+    end
+    cargo_target = get(ENV, "CARGO_TARGET_DIR", "")
+    if !isempty(cargo_target)
+        push!(candidates, joinpath(cargo_target, "release", libname))
+        push!(candidates, joinpath(cargo_target, "debug", libname))
     end
     art = _artifact_lib_path(libname)
     if art !== nothing
@@ -594,6 +602,106 @@ function colorbar!(
         Float64(vmin),
         Float64(vmax),
         _opt_cstr(label),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    ternary!(ax::Axes; scale=1.0, nticks=5, tlabel=nothing, llabel=nothing, rlabel=nothing) -> Axes
+
+Configure `ax` as a native ternary simplex diagram with interior gridlines, ticks,
+and optional vertex labels.
+"""
+function ternary!(
+    ax::Axes;
+    scale::Real = 1.0,
+    nticks::Integer = 5,
+    tlabel::Union{Nothing, AbstractString} = nothing,
+    llabel::Union{Nothing, AbstractString} = nothing,
+    rlabel::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    nticks >= 0 || throw(ArgumentError("nticks must be >= 0, got $nticks"))
+    rc = ccall(
+        _sym(:plotato_set_ternary),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cdouble, UInt32, Cstring, Cstring, Cstring),
+        _check_handle(ax.fig),
+        ax.index,
+        Float64(scale),
+        UInt32(nticks),
+        _opt_cstr(tlabel),
+        _opt_cstr(llabel),
+        _opt_cstr(rlabel),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    ternary_scatter!(ax::Axes, t, l, r; color=nothing, size=0.0) -> Axes
+
+Project barycentric `(t, l, r)` points onto the equilateral ternary simplex and add
+them as a scatter series on `ax`.
+"""
+function ternary_scatter!(
+    ax::Axes,
+    t::AbstractVector{<:Real},
+    l::AbstractVector{<:Real},
+    r::AbstractVector{<:Real};
+    color::Union{Nothing, AbstractString} = nothing,
+    size::Real = 0.0,
+)::Axes
+    (length(t) == length(l) && length(t) == length(r)) ||
+        throw(DimensionMismatch("t, l, and r must have equal lengths"))
+    tv = collect(Float64, t)
+    lv = collect(Float64, l)
+    rv = collect(Float64, r)
+    rc = ccall(
+        _sym(:plotato_add_ternary_scatter),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Cstring, Cdouble),
+        _check_handle(ax.fig),
+        ax.index,
+        tv,
+        lv,
+        rv,
+        Csize_t(length(tv)),
+        _opt_cstr(color),
+        Float64(size),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    card!(ax::Axes, x, y, w, h; title=nothing, body=nothing, accent=nothing) -> Axes
+
+Add a rounded callout card at `(x, y)` with dimensions `(w, h)` on `ax`.
+"""
+function card!(
+    ax::Axes,
+    x::Real,
+    y::Real,
+    w::Real,
+    h::Real;
+    title::Union{Nothing, AbstractString} = nothing,
+    body::Union{Nothing, AbstractString} = nothing,
+    accent::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    rc = ccall(
+        _sym(:plotato_add_card),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cdouble, Cdouble, Cdouble, Cdouble, Cstring, Cstring, Cstring),
+        _check_handle(ax.fig),
+        ax.index,
+        Float64(x),
+        Float64(y),
+        Float64(w),
+        Float64(h),
+        _opt_cstr(title),
+        _opt_cstr(body),
+        _opt_cstr(accent),
     )
     _check_rc(rc)
     return ax

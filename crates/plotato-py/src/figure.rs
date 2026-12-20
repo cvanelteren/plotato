@@ -15,11 +15,14 @@ use crate::parse::{
 use numpy::{PyArray1, PyArray3, PyArrayMethods, PyReadonlyArray1};
 use plotato_core::{
     AbcConfig, AbcLocation, AnnotationSpec, AxesProjection, AxesSpec, BackendKind, BoxGroupData,
-    Camera3D, CelestialFrame, ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc,
+    Camera3D, CardSpec, CelestialFrame, ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc,
     FigureSpec, GeoProjection, GridCell, GridSpec, GuideAlign, GuideSpec, GuideTarget, InsetSpec,
     PanelSpec, PatchSpec, RenderOptions, SecondaryAxisSpec, SeriesSpec, Side, SpineOffset,
-    StepMode, TwinKind, ViolinGroupData, WcsBeamSpec, WcsOverlaySpec, WcsScalebarSpec, WcsSip,
-    WcsSpec, WcsTickFormat, compute_hexbin,
+    StepMode, TernaryConfig, TwinKind, ViolinGroupData, WcsBeamSpec, WcsOverlaySpec,
+    WcsScalebarSpec, WcsSip, WcsSpec, WcsTickFormat, add_curved_arrow, add_rounded_rect,
+    apply_card, apply_ternary_frame, barycentric_to_cartesian as core_barycentric_to_cartesian,
+    barycentric_to_cartesian_slice, cartesian_to_barycentric as core_cartesian_to_barycentric,
+    cartesian_to_barycentric_slice, compute_hexbin, is_dark_theme,
 };
 use plotato_style::{Color, ColorCycle, HatchPattern, LineStyle, MarkerShape, Theme, inches_to_pt};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
@@ -5601,6 +5604,286 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        scale = 1.0,
+        nticks = 5,
+        grid = true,
+        show_ticks = true,
+        gridcolor = None,
+        gridalpha = 0.32,
+        edgecolor = None,
+        tlabel = None,
+        llabel = None,
+        rlabel = None,
+        facecolor = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn set_axes_projection_ternary(
+        &mut self,
+        axes_id: usize,
+        scale: f64,
+        nticks: usize,
+        grid: bool,
+        show_ticks: bool,
+        gridcolor: Option<&str>,
+        gridalpha: f32,
+        edgecolor: Option<&str>,
+        tlabel: Option<String>,
+        llabel: Option<String>,
+        rlabel: Option<String>,
+        facecolor: Option<&str>,
+    ) -> PyResult<()> {
+        if !scale.is_finite() || scale <= 0.0 {
+            return Err(PyValueError::new_err(format!(
+                "ternary scale must be positive and finite, got {scale}"
+            )));
+        }
+        let theme = self.spec.effective_theme();
+        let dark = is_dark_theme(&theme);
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let grid_color = gridcolor
+            .map(|c| parse_color_spec(c, Some(&cycle)))
+            .transpose()?;
+        let edge_color = edgecolor
+            .map(|c| parse_color_spec(c, Some(&cycle)))
+            .transpose()?;
+        let face_color = facecolor
+            .map(|c| parse_color_spec(c, Some(&cycle)))
+            .transpose()?;
+
+        let cfg = TernaryConfig {
+            scale,
+            nticks: nticks.max(2),
+            grid,
+            show_ticks,
+            grid_color,
+            grid_alpha: gridalpha,
+            edge_color,
+            tlabel,
+            llabel,
+            rlabel,
+        };
+        let ax = self.axes_mut(axes_id)?;
+        apply_ternary_frame(ax, &cfg, dark);
+        if let Some(fc) = face_color {
+            ax.config.facecolor = Some(fc);
+        }
+        Ok(())
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (t, l, r, scale = None))]
+    pub fn barycentric_to_cartesian(
+        py: Python<'_>,
+        t: &Bound<'_, PyAny>,
+        l: &Bound<'_, PyAny>,
+        r: &Bound<'_, PyAny>,
+        scale: Option<f64>,
+    ) -> PyResult<(Py<PyAny>, Py<PyAny>)> {
+        py_barycentric_to_cartesian(py, t, l, r, scale)
+    }
+
+    #[staticmethod]
+    #[pyo3(signature = (x, y, scale = 1.0))]
+    pub fn cartesian_to_barycentric(
+        py: Python<'_>,
+        x: &Bound<'_, PyAny>,
+        y: &Bound<'_, PyAny>,
+        scale: f64,
+    ) -> PyResult<(Py<PyAny>, Py<PyAny>, Py<PyAny>)> {
+        py_cartesian_to_barycentric(py, x, y, scale)
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        width,
+        height,
+        title = None,
+        body = None,
+        subtitle = None,
+        footer = None,
+        radius = 0.0,
+        facecolor = None,
+        edgecolor = None,
+        accent = None,
+        accent_left = true,
+        divider = true,
+        shadow = true,
+        alpha = 0.96,
+        title_size = 10.5,
+        body_size = 8.5
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_card(
+        &mut self,
+        axes_id: usize,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        title: Option<String>,
+        body: Option<String>,
+        subtitle: Option<String>,
+        footer: Option<String>,
+        radius: f64,
+        facecolor: Option<&str>,
+        edgecolor: Option<&str>,
+        accent: Option<&str>,
+        accent_left: bool,
+        divider: bool,
+        shadow: bool,
+        alpha: f32,
+        title_size: f32,
+        body_size: f32,
+    ) -> PyResult<()> {
+        let theme = self.spec.effective_theme();
+        let dark = is_dark_theme(&theme);
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let fc = facecolor
+            .map(|c| parse_color_spec(c, Some(&cycle)))
+            .transpose()?;
+        let ec = edgecolor
+            .map(|c| parse_color_spec(c, Some(&cycle)))
+            .transpose()?;
+        let ac = accent
+            .map(|c| parse_color_spec(c, Some(&cycle)))
+            .transpose()?;
+        let card = CardSpec {
+            x,
+            y,
+            width,
+            height,
+            title,
+            body,
+            subtitle,
+            footer,
+            radius,
+            facecolor: fc,
+            edgecolor: ec,
+            accent: ac,
+            accent_left,
+            divider,
+            shadow,
+            alpha,
+            title_size,
+            body_size,
+        };
+        let ax = self.axes_mut(axes_id)?;
+        apply_card(ax, &card, dark);
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        width,
+        height,
+        radius = 0.0,
+        facecolor = None,
+        edgecolor = None,
+        edgewidth = None,
+        alpha = 1.0,
+        n_arc = 12
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_rounded_rect(
+        &mut self,
+        axes_id: usize,
+        x: f64,
+        y: f64,
+        width: f64,
+        height: f64,
+        radius: f64,
+        facecolor: Option<&str>,
+        edgecolor: Option<&str>,
+        edgewidth: Option<f64>,
+        alpha: f32,
+        n_arc: usize,
+    ) -> PyResult<()> {
+        let fc = self.resolve_axes_color(axes_id, facecolor)?;
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .as_ref()
+            .unwrap_or(&self.spec.theme.cycle);
+        let ec = match edgecolor {
+            Some(c) => Some(parse_color_spec(c, Some(cycle))?),
+            None => Some(self.spec.theme.patch_edgecolor),
+        };
+        let ew = edgewidth.unwrap_or(self.spec.theme.patch_linewidth);
+        let ax = self.axes_mut(axes_id)?;
+        add_rounded_rect(ax, x, y, width, height, radius, fc, ec, ew, alpha, n_arc);
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        start,
+        end,
+        rad = 0.2,
+        color = None,
+        linewidth = None,
+        head_length = 0.0,
+        head_width = 0.0,
+        alpha = 1.0,
+        n_steps = 24
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_curved_arrow(
+        &mut self,
+        axes_id: usize,
+        start: [f64; 2],
+        end: [f64; 2],
+        rad: f64,
+        color: Option<&str>,
+        linewidth: Option<f64>,
+        head_length: f64,
+        head_width: f64,
+        alpha: f32,
+        n_steps: usize,
+    ) -> PyResult<()> {
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .as_ref()
+            .unwrap_or(&self.spec.theme.cycle);
+        let col = match color {
+            Some(c) => parse_color_spec(c, Some(cycle))?,
+            None => self.spec.theme.axes_edgecolor,
+        };
+        let lw = linewidth.unwrap_or(self.spec.theme.line_width);
+        let ax = self.axes_mut(axes_id)?;
+        add_curved_arrow(
+            ax,
+            (start[0], start[1]),
+            (end[0], end[1]),
+            rad,
+            col,
+            lw,
+            head_length,
+            head_width,
+            alpha,
+            n_steps,
+        );
+        Ok(())
+    }
+
     pub fn to_svg(&self) -> PyResult<String> {
         plotato_export_svg::render_svg(&self.spec)
             .map_err(|e| PyRuntimeError::new_err(e.to_string()))
@@ -5763,4 +6046,108 @@ impl FigureHandle {
             ))
         }
     }
+}
+
+/// Convert Python scalar or 1D array-like barycentric `(t, l, r)` to Cartesian `(x, y)` via `plotato-core`.
+pub fn py_barycentric_to_cartesian(
+    py: Python<'_>,
+    t: &Bound<'_, PyAny>,
+    l: &Bound<'_, PyAny>,
+    r: &Bound<'_, PyAny>,
+    scale: Option<f64>,
+) -> PyResult<(Py<PyAny>, Py<PyAny>)> {
+    if let (Ok(tf), Ok(lf), Ok(rf)) = (t.extract::<f64>(), l.extract::<f64>(), r.extract::<f64>()) {
+        let (x, y) = core_barycentric_to_cartesian(tf, lf, rf, scale);
+        return Ok((
+            x.into_pyobject(py)?.into_any().unbind(),
+            y.into_pyobject(py)?.into_any().unbind(),
+        ));
+    }
+
+    let t_vec = extract_1d_f64(t).ok();
+    let l_vec = extract_1d_f64(l).ok();
+    let r_vec = extract_1d_f64(r).ok();
+    let len = t_vec
+        .as_ref()
+        .map(Vec::len)
+        .or_else(|| l_vec.as_ref().map(Vec::len))
+        .or_else(|| r_vec.as_ref().map(Vec::len))
+        .ok_or_else(|| {
+            PyValueError::new_err("t, l, r must be scalars or 1D numeric sequences/arrays")
+        })?;
+
+    let tv = match t_vec {
+        Some(v) => v,
+        None => extract_scalar_or_1d_f64(t, len)?,
+    };
+    let lv = match l_vec {
+        Some(v) => v,
+        None => extract_scalar_or_1d_f64(l, len)?,
+    };
+    let rv = match r_vec {
+        Some(v) => v,
+        None => extract_scalar_or_1d_f64(r, len)?,
+    };
+    if tv.len() != len || lv.len() != len || rv.len() != len {
+        return Err(PyValueError::new_err(format!(
+            "barycentric_to_cartesian length mismatch: t={}, l={}, r={}",
+            tv.len(),
+            lv.len(),
+            rv.len()
+        )));
+    }
+    let (xs, ys) = barycentric_to_cartesian_slice(&tv, &lv, &rv, scale);
+    Ok((
+        PyArray1::from_vec(py, xs).into_any().unbind(),
+        PyArray1::from_vec(py, ys).into_any().unbind(),
+    ))
+}
+
+/// Convert Python scalar or 1D array-like Cartesian `(x, y)` back to barycentric `(t, l, r)` via `plotato-core`.
+pub fn py_cartesian_to_barycentric(
+    py: Python<'_>,
+    x: &Bound<'_, PyAny>,
+    y: &Bound<'_, PyAny>,
+    scale: f64,
+) -> PyResult<(Py<PyAny>, Py<PyAny>, Py<PyAny>)> {
+    if let (Ok(xf), Ok(yf)) = (x.extract::<f64>(), y.extract::<f64>()) {
+        let (t, l, r) = core_cartesian_to_barycentric(xf, yf, scale);
+        return Ok((
+            t.into_pyobject(py)?.into_any().unbind(),
+            l.into_pyobject(py)?.into_any().unbind(),
+            r.into_pyobject(py)?.into_any().unbind(),
+        ));
+    }
+
+    let x_vec = extract_1d_f64(x).ok();
+    let y_vec = extract_1d_f64(y).ok();
+    let len = x_vec
+        .as_ref()
+        .map(Vec::len)
+        .or_else(|| y_vec.as_ref().map(Vec::len))
+        .ok_or_else(|| {
+            PyValueError::new_err("x and y must be scalars or 1D numeric sequences/arrays")
+        })?;
+
+    let xv = match x_vec {
+        Some(v) => v,
+        None => extract_scalar_or_1d_f64(x, len)?,
+    };
+    let yv = match y_vec {
+        Some(v) => v,
+        None => extract_scalar_or_1d_f64(y, len)?,
+    };
+    if xv.len() != len || yv.len() != len {
+        return Err(PyValueError::new_err(format!(
+            "cartesian_to_barycentric length mismatch: x={}, y={}",
+            xv.len(),
+            yv.len()
+        )));
+    }
+    let (ts, ls, rs) = cartesian_to_barycentric_slice(&xv, &yv, scale);
+    Ok((
+        PyArray1::from_vec(py, ts).into_any().unbind(),
+        PyArray1::from_vec(py, ls).into_any().unbind(),
+        PyArray1::from_vec(py, rs).into_any().unbind(),
+    ))
 }
