@@ -415,6 +415,7 @@ def embed_matplotlib(
     orig_size = tuple(mpl_fig.get_size_inches())
     orig_dpi = float(mpl_fig.get_dpi())
     orig_fc = mpl_fig.get_facecolor()
+    orig_alpha = mpl_fig.patch.get_alpha()
     try:
         mpl_fig.set_size_inches(w_pt / 72.0, h_pt / 72.0, forward=True)
         mpl_fig.set_dpi(eff_dpi)
@@ -425,11 +426,13 @@ def embed_matplotlib(
         mpl_fig.set_size_inches(orig_size[0], orig_size[1], forward=True)
         mpl_fig.set_dpi(orig_dpi)
         mpl_fig.set_facecolor(orig_fc)
+        mpl_fig.patch.set_alpha(orig_alpha)
 
     def _lazy_svg_from_existing() -> str:
         cur_size = tuple(mpl_fig.get_size_inches())
         cur_dpi = float(mpl_fig.get_dpi())
         cur_fc = mpl_fig.get_facecolor()
+        cur_alpha = mpl_fig.patch.get_alpha()
         try:
             mpl_fig.set_size_inches(w_pt / 72.0, h_pt / 72.0, forward=True)
             mpl_fig.set_dpi(eff_dpi)
@@ -440,6 +443,7 @@ def embed_matplotlib(
             mpl_fig.set_size_inches(cur_size[0], cur_size[1], forward=True)
             mpl_fig.set_dpi(cur_dpi)
             mpl_fig.set_facecolor(cur_fc)
+            mpl_fig.patch.set_alpha(cur_alpha)
 
     fig._external_slots[ax._id] = ExternalSlotPayload(
         axes_id=ax._id,
@@ -488,6 +492,76 @@ def composite_svg(
     )
 
 
+_SVG_TOKEN_RE = re.compile(r"<(/?)svg\b([^>]*)>", re.IGNORECASE)
+_FIGURE_SVG_OPEN_RE = re.compile(r"<svg\b[^>]*\bdata-mp-svg\s*=", re.IGNORECASE)
+_MP_STAGE_RE = re.compile(
+    r"<div\b[^>]*(?:\bdata-mp-stage\s*=|\bclass\s*=\s*['\"][^'\"]*\bmp-stage\b)",
+    re.IGNORECASE,
+)
+
+
+def _find_matching_svg_close(html: str, start_idx: int) -> int:
+    """Return the index of the matching `</svg>` for the `<svg>` starting at `start_idx`."""
+    depth = 0
+    for match in _SVG_TOKEN_RE.finditer(html, start_idx):
+        is_close = bool(match.group(1))
+        attrs = match.group(2)
+        if is_close:
+            depth -= 1
+            if depth == 0:
+                return match.start()
+        else:
+            if not attrs.rstrip().endswith("/"):
+                depth += 1
+    return -1
+
+
+def _find_figure_svg_close_idx(html: str) -> int:
+    """Locate the closing `</svg>` of Plotato's figure SVG rather than preceding icon/badge SVGs."""
+    fig_match = _FIGURE_SVG_OPEN_RE.search(html)
+    if fig_match is not None:
+        idx = _find_matching_svg_close(html, fig_match.start())
+        if idx != -1:
+            return idx
+
+    stage_match = _MP_STAGE_RE.search(html)
+    if stage_match is not None:
+        for tok in _SVG_TOKEN_RE.finditer(html, stage_match.end()):
+            if not tok.group(1) and not tok.group(2).rstrip().endswith("/"):
+                idx = _find_matching_svg_close(html, tok.start())
+                if idx != -1:
+                    return idx
+                break
+
+    # Generic HTML fallback: scan top-level `<svg>...</svg>` blocks and pick the
+    # largest block (with `viewBox` preferred), skipping preceding small icons/badges.
+    top_blocks: list[tuple[bool, int, int]] = []
+    depth = 0
+    cur_start = -1
+    cur_has_viewbox = False
+    for match in _SVG_TOKEN_RE.finditer(html):
+        is_close = bool(match.group(1))
+        attrs = match.group(2)
+        if not is_close:
+            if attrs.rstrip().endswith("/"):
+                continue
+            if depth == 0:
+                cur_start = match.start()
+                cur_has_viewbox = "viewbox" in attrs.lower()
+            depth += 1
+        elif depth > 0:
+            depth -= 1
+            if depth == 0 and cur_start != -1:
+                top_blocks.append(
+                    (cur_has_viewbox, match.start() - cur_start, match.start())
+                )
+                cur_start = -1
+    if top_blocks:
+        top_blocks.sort(key=lambda item: (item[0], item[1], item[2]))
+        return top_blocks[-1][2]
+    return html.rfind("</svg>")
+
+
 def composite_html(
     base_html: str,
     slots: dict[int, ExternalSlotPayload],
@@ -501,7 +575,7 @@ def composite_html(
     for axes_id, payload in slots.items():
         x_pt, y_pt, w_pt, h_pt = _slot_box_pt(layout, axes_id, payload.box_mode)
         snippets.append(payload.to_nested_svg(x_pt, y_pt, w_pt, h_pt))
-    close_idx = base_html.find("</svg>")
+    close_idx = _find_figure_svg_close_idx(base_html)
     if close_idx == -1:
         return base_html
     return (

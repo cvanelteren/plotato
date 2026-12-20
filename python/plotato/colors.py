@@ -646,22 +646,22 @@ _NAMED_COLORS: dict[str, str] = {
     "black": "#000000",
     "w": "#ffffff",
     "white": "#ffffff",
-    "r": "#d62728",
-    "red": "#d62728",
-    "g": "#2ca02c",
-    "green": "#2ca02c",
-    "b": "#1f77b4",
-    "blue": "#1f77b4",
-    "c": "#17becf",
-    "cyan": "#17becf",
-    "m": "#e377c2",
-    "magenta": "#e377c2",
-    "y": "#bcbd22",
-    "yellow": "#bcbd22",
-    "orange": "#ff7f0e",
-    "purple": "#9467bd",
-    "gray": "#7f7f7f",
-    "grey": "#7f7f7f",
+    "r": "#ff0000",
+    "red": "#ff0000",
+    "g": "#008000",
+    "green": "#008000",
+    "b": "#0000ff",
+    "blue": "#0000ff",
+    "c": "#00bfbf",
+    "cyan": "#00ffff",
+    "m": "#bf00bf",
+    "magenta": "#ff00ff",
+    "y": "#bfbf00",
+    "yellow": "#ffff00",
+    "orange": "#f97306",
+    "purple": "#94568c",
+    "gray": "#929591",
+    "grey": "#929591",
     "tab:blue": "#1f77b4",
     "tab:orange": "#ff7f0e",
     "tab:green": "#2ca02c",
@@ -2323,17 +2323,26 @@ class ContinuousColormap(Colormap):
         return cls(colors, name=str(name), N=N, gamma=gamma, alpha=alpha, cyclic=cyclic)
 
     def reversed(self) -> ContinuousColormap:
-        return ContinuousColormap(
-            [rgba_to_hex(c, include_alpha=True) for c in reversed(self._stops)],
-            name=self.base_name,
-            N=self.N,
-            gamma=self.gamma,
-            cyclic=self.cyclic,
-            left=1.0 - self.right,
-            right=1.0 - self.left,
-            reverse=not self.reverse,
-            discrete=self.discrete,
-        )
+        cm = object.__new__(ContinuousColormap)
+        cm.N = self.N
+        cm.gamma = self.gamma
+        cm.cyclic = self.cyclic
+        cm.base_name = self.base_name
+        cm._stops = list(self._stops)
+        cm._is_builtin = False
+        cm.left = self.left
+        cm.right = self.right
+        cm.reverse = not self.reverse
+        cm.discrete = self.discrete
+        cm.shift = self.shift
+        cm.cut_val = self.cut_val
+        cm._alpha = self._alpha
+        cm.listmode = self.listmode
+        cm._under = self._under
+        cm._over = self._over
+        cm._bad = self._bad
+        cm.name = f"{cm.base_name}_r" if cm.reverse else cm.base_name
+        return cm
 
 
 class DiscreteColormap(Colormap):
