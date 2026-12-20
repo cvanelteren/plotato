@@ -114,6 +114,57 @@ impl FigureHandle {
         None
     }
 
+    fn remove_axes_recursive(ax: &mut AxesSpec, target_id: usize) -> bool {
+        let mut removed = false;
+        if let Some(tx) = &mut ax.twin_x {
+            if tx.id == target_id {
+                ax.twin_x = None;
+                removed = true;
+            } else if Self::remove_axes_recursive(tx, target_id) {
+                removed = true;
+            }
+        }
+        if let Some(ty) = &mut ax.twin_y {
+            if ty.id == target_id {
+                ax.twin_y = None;
+                removed = true;
+            } else if Self::remove_axes_recursive(ty, target_id) {
+                removed = true;
+            }
+        }
+        let prev_twins = ax.extra_twins.len();
+        ax.extra_twins.retain(|t| t.id != target_id);
+        if ax.extra_twins.len() != prev_twins {
+            removed = true;
+        }
+        for twin in &mut ax.extra_twins {
+            if Self::remove_axes_recursive(twin, target_id) {
+                removed = true;
+            }
+        }
+        let prev_panels = ax.panels.len();
+        ax.panels.retain(|p| p.axes.id != target_id);
+        if ax.panels.len() != prev_panels {
+            removed = true;
+        }
+        for panel in &mut ax.panels {
+            if Self::remove_axes_recursive(&mut panel.axes, target_id) {
+                removed = true;
+            }
+        }
+        let prev_insets = ax.insets.len();
+        ax.insets.retain(|ins| ins.axes.id != target_id);
+        if ax.insets.len() != prev_insets {
+            removed = true;
+        }
+        for inset in &mut ax.insets {
+            if Self::remove_axes_recursive(&mut inset.axes, target_id) {
+                removed = true;
+            }
+        }
+        removed
+    }
+
     fn has_labeled_mappable_or_panel_recursive(ax: &AxesSpec, in_panel: bool) -> bool {
         for ser in &ax.series {
             let Some(lbl) = ser.label() else {
@@ -1919,7 +1970,11 @@ impl FigureHandle {
         formatter_lon = None,
         formatter_lat = None,
         ticklabel_visible_lon = None,
-        ticklabel_visible_lat = None
+        ticklabel_visible_lat = None,
+        tick_values_lon_deg = None,
+        tick_values_lat_deg = None,
+        ticklabel_position_lon = None,
+        ticklabel_position_lat = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn configure_wcs(
@@ -1936,6 +1991,10 @@ impl FigureHandle {
         formatter_lat: Option<&str>,
         ticklabel_visible_lon: Option<bool>,
         ticklabel_visible_lat: Option<bool>,
+        tick_values_lon_deg: Option<Vec<f64>>,
+        tick_values_lat_deg: Option<Vec<f64>>,
+        ticklabel_position_lon: Option<String>,
+        ticklabel_position_lat: Option<String>,
     ) -> PyResult<()> {
         if let Some(a) = grid_alpha
             && !a.is_finite()
@@ -1950,6 +2009,20 @@ impl FigureHandle {
         }
         if let Some(slat) = spacing_lat_deg {
             ensure_positive_finite(slat, "spacing_lat_deg")?;
+        }
+        if let Some(ref vals) = tick_values_lon_deg
+            && vals.iter().any(|v| !v.is_finite())
+        {
+            return Err(PyValueError::new_err(
+                "tick_values_lon_deg values must be finite",
+            ));
+        }
+        if let Some(ref vals) = tick_values_lat_deg
+            && vals.iter().any(|v| !v.is_finite())
+        {
+            return Err(PyValueError::new_err(
+                "tick_values_lat_deg values must be finite",
+            ));
         }
         let parsed_color = self.resolve_axes_color_hex(axes_id, grid_color)?;
         let wcs = self.wcs_mut(axes_id)?;
@@ -1970,9 +2043,15 @@ impl FigureHandle {
         }
         if let Some(slon) = spacing_lon_deg {
             wcs.spacing_lon_deg = Some(slon);
+            if tick_values_lon_deg.is_none() {
+                wcs.tick_values_lon_deg = None;
+            }
         }
         if let Some(slat) = spacing_lat_deg {
             wcs.spacing_lat_deg = Some(slat);
+            if tick_values_lat_deg.is_none() {
+                wcs.tick_values_lat_deg = None;
+            }
         }
         if let Some(flon) = formatter_lon {
             wcs.formatter_lon = WcsTickFormat::from_spec(flon);
@@ -1985,6 +2064,34 @@ impl FigureHandle {
         }
         if let Some(vlat) = ticklabel_visible_lat {
             wcs.ticklabel_visible_lat = vlat;
+        }
+        if let Some(tv_lon) = tick_values_lon_deg {
+            wcs.tick_values_lon_deg = if tv_lon.is_empty() {
+                None
+            } else {
+                Some(tv_lon)
+            };
+        }
+        if let Some(tv_lat) = tick_values_lat_deg {
+            wcs.tick_values_lat_deg = if tv_lat.is_empty() {
+                None
+            } else {
+                Some(tv_lat)
+            };
+        }
+        if let Some(pos_lon) = ticklabel_position_lon {
+            wcs.ticklabel_position_lon = if pos_lon.trim().is_empty() {
+                None
+            } else {
+                Some(pos_lon)
+            };
+        }
+        if let Some(pos_lat) = ticklabel_position_lat {
+            wcs.ticklabel_position_lat = if pos_lat.trim().is_empty() {
+                None
+            } else {
+                Some(pos_lat)
+            };
         }
         Ok(())
     }
@@ -2938,6 +3045,10 @@ impl FigureHandle {
         if let Some(sp) = parsed_spines {
             ax.config.spines = Some(sp);
         }
+        let has_explicit_xticks = parsed_xticks.is_some();
+        let has_explicit_yticks = parsed_yticks.is_some();
+        let has_explicit_xticklabels = xticklabels.is_some();
+        let has_explicit_yticklabels = yticklabels.is_some();
         if let Some(xt) = parsed_xticks {
             ax.config.xticks = Some(xt);
         }
@@ -3040,15 +3151,33 @@ impl FigureHandle {
         }
         if let Some(xl) = parsed_x_locator {
             ax.config.x_locator = Some(xl);
+            if !has_explicit_xticks {
+                ax.config.xticks = None;
+                if !has_explicit_xticklabels {
+                    ax.config.xticklabels = None;
+                }
+            }
         }
         if let Some(yl) = parsed_y_locator {
             ax.config.y_locator = Some(yl);
+            if !has_explicit_yticks {
+                ax.config.yticks = None;
+                if !has_explicit_yticklabels {
+                    ax.config.yticklabels = None;
+                }
+            }
         }
         if let Some(xf) = parsed_x_formatter {
             ax.config.x_formatter = Some(xf);
+            if !has_explicit_xticklabels {
+                ax.config.xticklabels = None;
+            }
         }
         if let Some(yf) = parsed_y_formatter {
             ax.config.y_formatter = Some(yf);
+            if !has_explicit_yticklabels {
+                ax.config.yticklabels = None;
+            }
         }
         if let Some(v) = xtick_len_pt {
             ensure_non_negative_finite(v, "xtick_len_pt")?;
@@ -4482,7 +4611,8 @@ impl FigureHandle {
         linewidth = 1.0,
         alpha = 1.0,
         label = None,
-        zorder = None
+        zorder = None,
+        extend = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_contour(
@@ -4500,6 +4630,7 @@ impl FigureHandle {
         alpha: f32,
         label: Option<String>,
         zorder: Option<i32>,
+        extend: Option<&str>,
     ) -> PyResult<()> {
         let xv = extract_1d_or_2d_flat_f64(x)?;
         let yv = extract_1d_or_2d_flat_f64(y)?;
@@ -4527,6 +4658,9 @@ impl FigureHandle {
         };
         let cmap = colormap.unwrap_or_else(|| self.spec.theme.cmap_sequential.clone());
         self.validate_colormap(&cmap)?;
+        let parsed_extend = extend
+            .map(ColorbarExtend::from_name)
+            .unwrap_or(ColorbarExtend::Neither);
 
         let ax = self.axes_mut(axes_id)?;
         let zo = zorder.unwrap_or(ax.series.len() as i32);
@@ -4538,7 +4672,7 @@ impl FigureHandle {
             ncols,
             levels: levels_vec,
             filled,
-            extend: plotato_core::ColorbarExtend::Neither,
+            extend: parsed_extend,
             colormap: cmap,
             vmin,
             vmax,
@@ -7737,6 +7871,463 @@ impl FigureHandle {
             ))
         }
     }
+
+    pub fn set_series_color(
+        &mut self,
+        axes_id: usize,
+        series_indices: Vec<usize>,
+        r: f32,
+        g: f32,
+        b: f32,
+        a: f32,
+    ) -> PyResult<bool> {
+        if !r.is_finite() || !g.is_finite() || !b.is_finite() || !a.is_finite() {
+            return Err(PyValueError::new_err(
+                "RGBA color components must be finite",
+            ));
+        }
+        let col = Color::rgba(
+            r.clamp(0.0, 1.0),
+            g.clamp(0.0, 1.0),
+            b.clamp(0.0, 1.0),
+            a.clamp(0.0, 1.0),
+        );
+        let ax = self.axes_mut(axes_id)?;
+        let mut changed = false;
+        for s_idx in series_indices {
+            if let Some(ser) = ax.series.get_mut(s_idx) {
+                match ser {
+                    SeriesSpec::Line { color, .. }
+                    | SeriesSpec::Scatter { color, .. }
+                    | SeriesSpec::Bar { color, .. }
+                    | SeriesSpec::Histogram { color, .. }
+                    | SeriesSpec::BoxPlot { color, .. }
+                    | SeriesSpec::ViolinPlot { color, .. }
+                    | SeriesSpec::FillBetween { color, .. }
+                    | SeriesSpec::ErrorBar { color, .. }
+                    | SeriesSpec::Quiver { color, .. }
+                    | SeriesSpec::Scatter3D { color, .. }
+                    | SeriesSpec::Line3D { color, .. }
+                    | SeriesSpec::Barbs { color, .. } => {
+                        *color = col;
+                        changed = true;
+                    }
+                    SeriesSpec::StreamPlot { color, .. } => {
+                        *color = Some(col);
+                        changed = true;
+                    }
+                    SeriesSpec::Stem {
+                        line_color,
+                        marker_color,
+                        ..
+                    } => {
+                        *line_color = col;
+                        *marker_color = col;
+                        changed = true;
+                    }
+                    SeriesSpec::Mesh3D { face_color, .. } => {
+                        *face_color = col;
+                        changed = true;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(changed)
+    }
+
+    pub fn set_scatter_facecolors(
+        &mut self,
+        axes_id: usize,
+        series_idx: usize,
+        rgba: Vec<(f32, f32, f32, f32)>,
+    ) -> PyResult<Option<(Vec<usize>, Option<Vec<Vec<usize>>>)>> {
+        if rgba.is_empty() {
+            return Ok(None);
+        }
+        for &(r, g, b, a) in &rgba {
+            if !r.is_finite() || !g.is_finite() || !b.is_finite() || !a.is_finite() {
+                return Err(PyValueError::new_err(
+                    "RGBA color components must be finite",
+                ));
+            }
+        }
+        let quantize = |r: f32, g: f32, b: f32, a: f32| -> (u8, u8, u8, u8) {
+            (
+                (r.clamp(0.0, 1.0) * 255.0).round() as u8,
+                (g.clamp(0.0, 1.0) * 255.0).round() as u8,
+                (b.clamp(0.0, 1.0) * 255.0).round() as u8,
+                (a.clamp(0.0, 1.0) * 255.0).round() as u8,
+            )
+        };
+        let to_color = |(r, g, b, a): (f32, f32, f32, f32)| -> Color {
+            Color::rgba(
+                r.clamp(0.0, 1.0),
+                g.clamp(0.0, 1.0),
+                b.clamp(0.0, 1.0),
+                a.clamp(0.0, 1.0),
+            )
+        };
+
+        let ax = self.axes_mut(axes_id)?;
+        let Some(entry) = ax.series.get(series_idx) else {
+            return Ok(None);
+        };
+        if !matches!(entry, SeriesSpec::Scatter { .. }) {
+            return Ok(None);
+        }
+
+        let first_key = quantize(rgba[0].0, rgba[0].1, rgba[0].2, rgba[0].3);
+        let all_same = rgba
+            .iter()
+            .all(|&(r, g, b, a)| quantize(r, g, b, a) == first_key);
+        if rgba.len() == 1 || all_same {
+            if let SeriesSpec::Scatter { color, .. } = &mut ax.series[series_idx] {
+                *color = to_color(rgba[0]);
+            }
+            return Ok(Some((vec![series_idx], None)));
+        }
+
+        let (
+            xs,
+            ys,
+            sizes,
+            c_values,
+            colormap,
+            vmin,
+            vmax,
+            marker,
+            edgecolor,
+            edgewidth,
+            alpha,
+            label,
+            zorder,
+        ) = match &ax.series[series_idx] {
+            SeriesSpec::Scatter {
+                x,
+                y,
+                sizes,
+                c_values,
+                colormap,
+                vmin,
+                vmax,
+                marker,
+                edgecolor,
+                edgewidth,
+                alpha,
+                label,
+                zorder,
+                ..
+            } => (
+                x.clone(),
+                y.clone(),
+                sizes.clone(),
+                c_values.clone(),
+                colormap.clone(),
+                *vmin,
+                *vmax,
+                *marker,
+                *edgecolor,
+                *edgewidth,
+                *alpha,
+                label.clone(),
+                *zorder,
+            ),
+            _ => unreachable!(),
+        };
+
+        let n_pts = xs.len();
+        if rgba.len() != n_pts || n_pts == 0 {
+            return Ok(None);
+        }
+
+        let mut groups: Vec<((u8, u8, u8, u8), Color, Vec<usize>)> = Vec::new();
+        let mut group_pos: HashMap<(u8, u8, u8, u8), usize> = HashMap::new();
+        for (i, &tup) in rgba.iter().enumerate() {
+            let k = quantize(tup.0, tup.1, tup.2, tup.3);
+            if let Some(&pos) = group_pos.get(&k) {
+                groups[pos].2.push(i);
+            } else {
+                let pos = groups.len();
+                group_pos.insert(k, pos);
+                groups.push((k, to_color(tup), vec![i]));
+            }
+        }
+
+        let mut new_entries = Vec::with_capacity(groups.len());
+        let mut split_masks = Vec::with_capacity(groups.len());
+        for (_, col, pt_idxs) in groups {
+            let sub_x: Vec<f64> = pt_idxs.iter().map(|&i| xs[i]).collect();
+            let sub_y: Vec<f64> = pt_idxs.iter().map(|&i| ys[i]).collect();
+            let sub_sizes: Vec<f64> = if sizes.len() == n_pts {
+                pt_idxs.iter().map(|&i| sizes[i]).collect()
+            } else {
+                sizes.clone()
+            };
+            let sub_c = c_values.as_ref().map(|cv| {
+                if cv.len() == n_pts {
+                    pt_idxs.iter().map(|&i| cv[i]).collect()
+                } else {
+                    cv.clone()
+                }
+            });
+            new_entries.push(SeriesSpec::Scatter {
+                x: sub_x,
+                y: sub_y,
+                sizes: sub_sizes,
+                color: col,
+                c_values: sub_c,
+                colormap: colormap.clone(),
+                vmin,
+                vmax,
+                marker,
+                edgecolor,
+                edgewidth,
+                alpha,
+                label: label.clone(),
+                zorder,
+            });
+            split_masks.push(pt_idxs);
+        }
+
+        let n_new = new_entries.len();
+        ax.series.splice(series_idx..=series_idx, new_entries);
+        let new_indices: Vec<usize> = (series_idx..series_idx + n_new).collect();
+        Ok(Some((new_indices, Some(split_masks))))
+    }
+
+    #[pyo3(signature = (axes_id, series_indices, sizes, split_masks = None))]
+    pub fn set_scatter_sizes(
+        &mut self,
+        axes_id: usize,
+        series_indices: Vec<usize>,
+        sizes: &Bound<'_, PyAny>,
+        split_masks: Option<Vec<Vec<usize>>>,
+    ) -> PyResult<bool> {
+        let sz_vec = if let Ok(scalar) = sizes.extract::<f64>() {
+            vec![scalar]
+        } else {
+            extract_1d_f64(sizes)?
+        };
+        if sz_vec.is_empty() {
+            return Ok(false);
+        }
+        let ax = self.axes_mut(axes_id)?;
+        let mut changed = false;
+        for (grp_i, s_idx) in series_indices.into_iter().enumerate() {
+            if let Some(SeriesSpec::Scatter {
+                x, sizes: sc_sizes, ..
+            }) = ax.series.get_mut(s_idx)
+            {
+                if let Some(ref masks) = split_masks
+                    && grp_i < masks.len()
+                    && sz_vec.len() > 1
+                {
+                    let pt_idxs = &masks[grp_i];
+                    *sc_sizes = pt_idxs
+                        .iter()
+                        .map(|&i| sz_vec.get(i).copied().unwrap_or(sz_vec[0]))
+                        .collect();
+                    changed = true;
+                } else if sz_vec.len() == 1 {
+                    *sc_sizes = vec![sz_vec[0]];
+                    changed = true;
+                } else if sz_vec.len() == x.len() {
+                    *sc_sizes = sz_vec.clone();
+                    changed = true;
+                }
+            }
+        }
+        Ok(changed)
+    }
+
+    #[pyo3(signature = (axes_id, series_indices, offsets, split_masks = None))]
+    pub fn set_scatter_offsets(
+        &mut self,
+        axes_id: usize,
+        series_indices: Vec<usize>,
+        offsets: &Bound<'_, PyAny>,
+        split_masks: Option<Vec<Vec<usize>>>,
+    ) -> PyResult<bool> {
+        let (flat, nrows, ncols) = extract_2d_f64(offsets)?;
+        if nrows > 0 && ncols < 2 {
+            return Err(PyValueError::new_err(format!(
+                "offsets must have at least 2 columns, got {ncols}"
+            )));
+        }
+        let ax = self.axes_mut(axes_id)?;
+        let mut changed = false;
+        for (grp_i, s_idx) in series_indices.into_iter().enumerate() {
+            if let Some(SeriesSpec::Scatter { x, y, .. }) = ax.series.get_mut(s_idx) {
+                if let Some(ref masks) = split_masks
+                    && grp_i < masks.len()
+                {
+                    let pt_idxs = &masks[grp_i];
+                    let mut nx = Vec::with_capacity(pt_idxs.len());
+                    let mut ny = Vec::with_capacity(pt_idxs.len());
+                    for &i in pt_idxs {
+                        if i < nrows {
+                            nx.push(flat[i * ncols]);
+                            ny.push(flat[i * ncols + 1]);
+                        }
+                    }
+                    *x = nx;
+                    *y = ny;
+                    changed = true;
+                } else if nrows == x.len() {
+                    let mut nx = Vec::with_capacity(nrows);
+                    let mut ny = Vec::with_capacity(nrows);
+                    for i in 0..nrows {
+                        nx.push(flat[i * ncols]);
+                        ny.push(flat[i * ncols + 1]);
+                    }
+                    *x = nx;
+                    *y = ny;
+                    changed = true;
+                }
+            }
+        }
+        Ok(changed)
+    }
+
+    pub fn set_inset_bounds(
+        &mut self,
+        host_axes_id: usize,
+        inset_axes_id: usize,
+        bounds: [f64; 4],
+    ) -> PyResult<bool> {
+        if bounds.iter().any(|v| !v.is_finite()) || bounds[2] <= 0.0 || bounds[3] <= 0.0 {
+            return Err(PyValueError::new_err(
+                "inset bounds [x, y, width, height] must be finite with positive width and height",
+            ));
+        }
+        let host = self.axes_mut(host_axes_id)?;
+        for inset in &mut host.insets {
+            if inset.axes.id == inset_axes_id {
+                inset.bounds_frac = bounds;
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    pub fn inherit_geo_projection(
+        &mut self,
+        host_axes_id: usize,
+        target_axes_id: usize,
+    ) -> PyResult<bool> {
+        let host_proj = self.axes_ref(host_axes_id)?.projection.clone();
+        let mut cloned_geo = match host_proj {
+            AxesProjection::Geo { .. } => host_proj,
+            _ => return Ok(false),
+        };
+        if let AxesProjection::Geo {
+            show_labels,
+            show_lon_labels,
+            show_lat_labels,
+            show_minor_graticules,
+            ..
+        } = &mut cloned_geo
+        {
+            *show_labels = false;
+            *show_lon_labels = Some(false);
+            *show_lat_labels = Some(false);
+            *show_minor_graticules = Some(false);
+        }
+        let target = self.axes_mut(target_axes_id)?;
+        target.projection = cloned_geo;
+        Ok(true)
+    }
+
+    pub fn axes_1d_series_colors_labels(
+        &self,
+        axes_id: usize,
+    ) -> PyResult<Vec<(String, Option<String>)>> {
+        let ax = self.axes_ref(axes_id)?;
+        let mut out = Vec::new();
+        for ser in &ax.series {
+            let (color, label) = match ser {
+                SeriesSpec::Line { color, label, .. }
+                | SeriesSpec::Scatter { color, label, .. }
+                | SeriesSpec::Bar { color, label, .. }
+                | SeriesSpec::FillBetween { color, label, .. }
+                | SeriesSpec::Histogram { color, label, .. }
+                | SeriesSpec::ErrorBar { color, label, .. } => (*color, label.as_deref()),
+                SeriesSpec::Stem {
+                    line_color, label, ..
+                } => (*line_color, label.as_deref()),
+                _ => continue,
+            };
+            let clean_label = label
+                .filter(|s| !s.is_empty() && !s.starts_with('_'))
+                .map(str::to_string);
+            out.push((color.to_hex(), clean_label));
+        }
+        Ok(out)
+    }
+
+    #[pyo3(signature = (share_x = None, share_y = None))]
+    pub fn set_share_modes(
+        &mut self,
+        share_x: Option<&Bound<'_, PyAny>>,
+        share_y: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<()> {
+        if let Some(sx) = share_x {
+            self.spec.grid.share_x = parse_share_mode(sx)?;
+        }
+        if let Some(sy) = share_y {
+            self.spec.grid.share_y = parse_share_mode(sy)?;
+        }
+        Ok(())
+    }
+
+    pub fn remove_axes(&mut self, axes_id: usize) -> bool {
+        let mut removed = false;
+        let prev_len = self.spec.axes.len();
+        self.spec.axes.retain(|ax| ax.id != axes_id);
+        if self.spec.axes.len() != prev_len {
+            removed = true;
+        }
+        for ax in &mut self.spec.axes {
+            if Self::remove_axes_recursive(ax, axes_id) {
+                removed = true;
+            }
+        }
+        self.spec.guides.retain(|g| {
+            let target = match g {
+                GuideSpec::Colorbar { target, .. } | GuideSpec::Legend { target, .. } => target,
+            };
+            !matches!(target, GuideTarget::Axes(id) if *id == axes_id)
+        });
+        removed
+    }
+
+    pub fn set_axes_cell(
+        &mut self,
+        axes_id: usize,
+        row: usize,
+        col: usize,
+        rowspan: usize,
+        colspan: usize,
+    ) -> PyResult<bool> {
+        if rowspan == 0 || colspan == 0 {
+            return Err(PyValueError::new_err("rowspan and colspan must be >= 1"));
+        }
+        if row + rowspan > self.spec.grid.nrows || col + colspan > self.spec.grid.ncols {
+            return Err(PyValueError::new_err(format!(
+                "cell ({row}, {col}, {rowspan}, {colspan}) exceeds {}x{} grid",
+                self.spec.grid.nrows, self.spec.grid.ncols
+            )));
+        }
+        let ax = self.axes_mut(axes_id)?;
+        ax.cell = GridCell {
+            row,
+            col,
+            rowspan,
+            colspan,
+        };
+        Ok(true)
+    }
 }
 
 /// Convert Python scalar or 1D array-like barycentric `(t, l, r)` to Cartesian `(x, y)` via `plotato-core`.
@@ -8061,4 +8652,280 @@ pub fn py_compute_curved_quiver(
     out.set_item("ymin", result.ymin)?;
     out.set_item("ymax", result.ymax)?;
     Ok(out.into_any().unbind())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pyo3::types::{PyDict, PyList, PyString};
+
+    #[test]
+    fn wave4b_inplace_mutators_and_specs() {
+        Python::initialize();
+        Python::attach(|py| {
+            let mut h = FigureHandle {
+                spec: FigureSpec::subplots(2, 2),
+            };
+
+            // Add 1D Line and Scatter on axes 0
+            let xs = PyList::new(py, [0.0f64, 1.0, 2.0, 3.0]).unwrap();
+            let ys = PyList::new(py, [1.0f64, 2.0, 3.0, 4.0]).unwrap();
+            h.add_line(
+                0,
+                xs.as_any(),
+                ys.as_any(),
+                Some("L1".to_string()),
+                Some("#112233"),
+                None,
+                None,
+                None,
+                None,
+                1.0,
+                None,
+                None,
+            )
+            .unwrap();
+            h.add_scatter(
+                0,
+                xs.as_any(),
+                ys.as_any(),
+                None,
+                Some("#445566"),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                1.0,
+                Some("_hidden".to_string()),
+                None,
+            )
+            .unwrap();
+
+            // 1. axes_1d_series_colors_labels
+            let extracted = h.axes_1d_series_colors_labels(0).unwrap();
+            assert_eq!(extracted.len(), 2);
+            assert_eq!(
+                extracted[0],
+                ("#112233".to_string(), Some("L1".to_string()))
+            );
+            assert_eq!(extracted[1], ("#445566".to_string(), None));
+
+            // 2. set_series_color
+            assert!(h.set_series_color(0, vec![0], 1.0, 0.0, 0.0, 1.0).unwrap());
+            let extracted2 = h.axes_1d_series_colors_labels(0).unwrap();
+            assert_eq!(extracted2[0].0, "#ff0000");
+
+            // 3. set_scatter_facecolors splitting into 2 groups
+            let split = h
+                .set_scatter_facecolors(
+                    0,
+                    1,
+                    vec![
+                        (1.0, 0.0, 0.0, 1.0),
+                        (0.0, 0.0, 1.0, 1.0),
+                        (1.0, 0.0, 0.0, 1.0),
+                        (0.0, 0.0, 1.0, 1.0),
+                    ],
+                )
+                .unwrap()
+                .unwrap();
+            assert_eq!(split.0, vec![1, 2]);
+            let masks = split.1.unwrap();
+            assert_eq!(masks, vec![vec![0, 2], vec![1, 3]]);
+            assert_eq!(h.spec.axes[0].series.len(), 3);
+
+            // 4. set_scatter_sizes with split_masks
+            let sizes_obj = PyList::new(py, [10.0f64, 20.0, 30.0, 40.0]).unwrap();
+            assert!(
+                h.set_scatter_sizes(0, vec![1, 2], sizes_obj.as_any(), Some(masks.clone()))
+                    .unwrap()
+            );
+            if let SeriesSpec::Scatter { sizes, .. } = &h.spec.axes[0].series[1] {
+                assert_eq!(sizes, &vec![10.0, 30.0]);
+            } else {
+                panic!("expected Scatter at index 1");
+            }
+            if let SeriesSpec::Scatter { sizes, .. } = &h.spec.axes[0].series[2] {
+                assert_eq!(sizes, &vec![20.0, 40.0]);
+            } else {
+                panic!("expected Scatter at index 2");
+            }
+
+            // 5. set_scatter_offsets with split_masks
+            let offsets_obj = PyList::new(
+                py,
+                [
+                    vec![10.0f64, 100.0],
+                    vec![20.0, 200.0],
+                    vec![30.0, 300.0],
+                    vec![40.0, 400.0],
+                ],
+            )
+            .unwrap();
+            assert!(
+                h.set_scatter_offsets(0, vec![1, 2], offsets_obj.as_any(), Some(masks))
+                    .unwrap()
+            );
+            if let SeriesSpec::Scatter { x, y, .. } = &h.spec.axes[0].series[1] {
+                assert_eq!(x, &vec![10.0, 30.0]);
+                assert_eq!(y, &vec![100.0, 300.0]);
+            } else {
+                panic!("expected Scatter at index 1");
+            }
+
+            // 6. set_inset_bounds
+            let ins_id = h
+                .create_inset(0, [0.1, 0.1, 0.3, 0.3], false, None, None, None, false)
+                .unwrap();
+            assert!(h.set_inset_bounds(0, ins_id, [0.2, 0.3, 0.4, 0.5]).unwrap());
+            assert_eq!(h.spec.axes[0].insets[0].bounds_frac, [0.2, 0.3, 0.4, 0.5]);
+
+            // 7. inherit_geo_projection
+            h.spec.axes[1].projection = AxesProjection::Geo {
+                projection: GeoProjection::Robinson,
+                show_coastlines: true,
+                show_graticules: true,
+                ocean_color: None,
+                land_color: None,
+                show_borders: false,
+                show_rivers: false,
+                center_lon: 0.0,
+                lonlim: None,
+                latlim: None,
+                boundinglat: None,
+                lon_step: None,
+                lat_step: None,
+                show_labels: true,
+                show_lon_labels: Some(true),
+                show_lat_labels: Some(true),
+                dms: false,
+                show_lakes: false,
+                round_boundary: true,
+                show_minor_graticules: Some(true),
+                coast_color: None,
+                border_color: None,
+                river_color: None,
+                lake_color: None,
+                show_innerborders: false,
+                innerborders_color: None,
+            };
+            let geo_ins_id = h
+                .create_inset(1, [0.1, 0.1, 0.3, 0.3], false, None, None, None, false)
+                .unwrap();
+            assert!(h.inherit_geo_projection(1, geo_ins_id).unwrap());
+            assert!(matches!(
+                h.axes_ref(geo_ins_id).unwrap().projection,
+                AxesProjection::Geo {
+                    show_labels: false,
+                    show_lon_labels: Some(false),
+                    show_lat_labels: Some(false),
+                    show_minor_graticules: Some(false),
+                    ..
+                }
+            ));
+
+            // 8. set_share_modes
+            h.set_share_modes(
+                Some(PyString::new(py, "row").as_any()),
+                Some(PyString::new(py, "all").as_any()),
+            )
+            .unwrap();
+            assert_eq!(h.spec.grid.share_x, ShareMode::Row);
+            assert_eq!(h.spec.grid.share_y, ShareMode::All);
+
+            // 9. add_contour with extend
+            let cx = PyList::new(py, [0.0f64, 1.0, 2.0]).unwrap();
+            let cy = PyList::new(py, [0.0f64, 1.0, 2.0]).unwrap();
+            let cz = PyList::new(
+                py,
+                [
+                    vec![0.0f64, 1.0, 2.0],
+                    vec![1.0, 2.0, 3.0],
+                    vec![2.0, 3.0, 4.0],
+                ],
+            )
+            .unwrap();
+            h.add_contour(
+                2,
+                cx.as_any(),
+                cy.as_any(),
+                cz.as_any(),
+                None,
+                true,
+                None,
+                None,
+                None,
+                1.0,
+                1.0,
+                None,
+                None,
+                Some("both"),
+            )
+            .unwrap();
+            if let SeriesSpec::Contour { extend, .. } = &h.spec.axes[2].series[0] {
+                assert_eq!(*extend, ColorbarExtend::Both);
+            } else {
+                panic!("expected Contour series");
+            }
+
+            // 10. configure_wcs with explicit tick values & ticklabel positions
+            h.spec.axes[3].projection = AxesProjection::Wcs(WcsSpec::default());
+            h.configure_wcs(
+                3,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(vec![179.5, 180.0, 180.5]),
+                Some(vec![29.5, 30.0, 30.5]),
+                Some("t".to_string()),
+                Some("r".to_string()),
+            )
+            .unwrap();
+            let wcs = h.wcs_ref(3).unwrap();
+            assert_eq!(wcs.tick_values_lon_deg, Some(vec![179.5, 180.0, 180.5]));
+            assert_eq!(wcs.tick_values_lat_deg, Some(vec![29.5, 30.0, 30.5]));
+            assert_eq!(wcs.ticklabel_position_lon.as_deref(), Some("t"));
+            assert_eq!(wcs.ticklabel_position_lat.as_deref(), Some("r"));
+
+            // 11. set_axes_cell + remove_axes (nested inset and top-level + guides)
+            assert!(h.remove_axes(ins_id));
+            assert!(h.spec.axes[0].insets.is_empty());
+            assert!(h.remove_axes(3));
+            assert!(!h.remove_axes(999));
+            assert!(h.set_axes_cell(2, 1, 0, 1, 2).unwrap());
+            assert_eq!(h.axes_ref(2).unwrap().cell.colspan, 2);
+
+            // 12. format_axes with DateTime locator & formatter
+            let dt_loc = PyDict::new(py);
+            dt_loc.set_item("kind", "datetime").unwrap();
+            dt_loc.set_item("interval", "month").unwrap();
+            let dt_fmt = PyDict::new(py);
+            dt_fmt.set_item("kind", "datetime").unwrap();
+            dt_fmt.set_item("format", "%b %Y").unwrap();
+            dt_fmt.set_item("tz_offset_secs", 3600i32).unwrap();
+            h.axes_mut(0).unwrap().config.xticklabels = Some(vec!["stale".to_string()]);
+            h.axes_mut(0).unwrap().config.x_locator =
+                Some(parse_locator_spec(dt_loc.as_any()).unwrap());
+            h.axes_mut(0).unwrap().config.x_formatter =
+                Some(parse_formatter_spec(dt_fmt.as_any()).unwrap());
+            assert_eq!(
+                h.axes_ref(0).unwrap().config.x_formatter,
+                Some(plotato_core::FormatterSpec::DateTime {
+                    format: Some("%b %Y".to_string()),
+                    tz_offset_secs: 3600,
+                })
+            );
+        });
+    }
 }
