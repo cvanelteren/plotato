@@ -3011,4 +3011,118 @@ mod tests {
         let panel_title3 = top_panel3.title.as_ref().unwrap();
         assert!(title3.y + 0.5 * title3.font_size < panel_title3.y - 0.5 * panel_title3.font_size);
     }
+
+    #[test]
+    fn multi_row_outward_frac_spines_use_max_not_sum_across_rows() {
+        let make_fig = |nrows: usize| {
+            let mut fig = FigureSpec::subplots(nrows, 1);
+            fig.size_in = Some((4.0, 2.0 * nrows as f64));
+            for ax in &mut fig.axes {
+                ax.config.spine_offsets.push(plotato_core::SpineOffset {
+                    side: Side::Left,
+                    axes_frac: Some(-0.2),
+                    outward_pt: None,
+                });
+                ax.config.yticks = Some(vec![0.0, 5.0, 10.0]);
+                ax.series
+                    .push(line_series(vec![0.0, 100.0], vec![0.0, 10.0], None));
+            }
+            fig
+        };
+        let l1 = solve_layout(&make_fig(1)).unwrap();
+        let l4 = solve_layout(&make_fig(4)).unwrap();
+        // Adding rows with identical outward spine fractions must keep column width & tick count identical
+        assert!(
+            (l4.axes[0].plot_box.width - l1.axes[0].plot_box.width).abs() < 1e-6,
+            "1-row w={}, 4-row w={}",
+            l1.axes[0].plot_box.width,
+            l4.axes[0].plot_box.width
+        );
+        assert_eq!(
+            l4.axes[3].x_ticks.major.len(),
+            l1.axes[0].x_ticks.major.len()
+        );
+    }
+
+    #[test]
+    fn geo_and_taylor_extra_pad_clears_outer_colorbar_guides() {
+        // Geo axes with meridian/parallel labels enabled + right colorbar
+        let mut fig_geo = FigureSpec::subplots(1, 1);
+        fig_geo.axes[0].projection = AxesProjection::Geo {
+            projection: plotato_core::GeoProjection::Robinson,
+            show_coastlines: true,
+            show_graticules: true,
+            ocean_color: None,
+            land_color: None,
+            show_borders: false,
+            show_rivers: false,
+            center_lon: 0.0,
+            lonlim: None,
+            latlim: None,
+            boundinglat: None,
+            lon_step: None,
+            lat_step: None,
+            show_labels: true,
+            show_lon_labels: None,
+            show_lat_labels: None,
+            dms: false,
+            show_lakes: false,
+            round_boundary: true,
+            show_minor_graticules: None,
+            coast_color: None,
+            border_color: None,
+            river_color: None,
+            lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
+        };
+        fig_geo.add_colorbar(
+            GuideTarget::Axes(0),
+            Side::Right,
+            "Fire",
+            0.0,
+            1.0,
+            Some("K"),
+        );
+        let l_geo = solve_layout(&fig_geo).unwrap();
+        let geo_pb = l_geo.axes[0].plot_box;
+        let geo_cb = &l_geo.colorbars[0];
+        // Right colorbar must clear the 22 pt Geo latitude label gutter
+        assert!(
+            geo_cb.bar_rect.x >= geo_pb.right() + 22.0,
+            "geo colorbar x={} overlapped label gutter right of {}",
+            geo_cb.bar_rect.x,
+            geo_pb.right() + 22.0
+        );
+
+        // Taylor axes with correlation label + right colorbar
+        let mut fig_taylor = FigureSpec::subplots(1, 1);
+        fig_taylor.axes[0].projection = AxesProjection::Taylor {
+            quadrant: 1,
+            ref_std: Some(1.0),
+            std_max: Some(1.5),
+            show_rmsd: true,
+            corr_ticks: Vec::new(),
+            theta_unit: None,
+            corr_label: Some("Correlation".to_string()),
+        };
+        fig_taylor.add_colorbar(
+            GuideTarget::Axes(0),
+            Side::Right,
+            "Fire",
+            0.0,
+            1.0,
+            Some("Bias"),
+        );
+        let l_taylor = solve_layout(&fig_taylor).unwrap();
+        let t_pb = l_taylor.axes[0].plot_box;
+        let t_cb = &l_taylor.colorbars[0];
+        // Right colorbar must clear the 16 pt Taylor correlation label gutter
+        assert!(
+            t_cb.bar_rect.x >= t_pb.right() + 16.0,
+            "taylor colorbar x={} overlapped label gutter right of {}",
+            t_cb.bar_rect.x,
+            t_pb.right() + 16.0
+        );
+    }
 }

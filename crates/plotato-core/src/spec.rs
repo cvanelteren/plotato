@@ -177,6 +177,9 @@ impl FigureSpec {
             if let Some(v) = ov.grid_alpha {
                 t.grid_alpha = v;
             }
+            if let Some(v) = ov.grid_minor_alpha {
+                t.grid_minor_alpha = v;
+            }
             if let Some(v) = ov.grid_linewidth {
                 t.grid_linewidth = v;
             }
@@ -223,6 +226,9 @@ impl FigureSpec {
             }
             if let Some(v) = ov.axes_grid {
                 t.axes_grid = v;
+            }
+            if let Some(v) = ov.axes_grid_minor {
+                t.axes_grid_minor = v;
             }
             if let Some(ref cyc_name) = ov.cycle
                 && let Ok(cyc) = ColorCycle::by_name(cyc_name)
@@ -3643,6 +3649,8 @@ mod tests {
             spines_top: Some(false),
             spines_right: Some(false),
             axes_grid: Some(false),
+            axes_grid_minor: Some(true),
+            grid_minor_alpha: Some(0.22),
             colorbar_width_pt: Some(18.0),
             font_family: Some("Inter".to_string()),
             cycle: Some("ggplot".to_string()),
@@ -3655,6 +3663,8 @@ mod tests {
         assert!(!eff.axes_spines.right);
         assert!(eff.axes_spines.left);
         assert!(!eff.axes_grid);
+        assert!(eff.axes_grid_minor);
+        assert!((eff.grid_minor_alpha - 0.22).abs() < 1e-6);
         assert!((eff.colorbar_width_in - 0.25).abs() < 1e-12);
         assert_eq!(eff.font_families[0], "Inter");
         assert_eq!(eff.cycle.name, "ggplot");

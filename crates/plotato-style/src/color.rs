@@ -217,11 +217,11 @@ fn parse_named_or_hex(trimmed: &str, raw_spec: &str) -> Result<Color, StyleError
 }
 
 /// Parse a hex color, CSS/Matplotlib named color, or `C0`..`C9` cycle shorthand
-/// (resolving cycle shorthand against the default `nature_minimal` cycle).
+/// (resolving cycle shorthand against the default `colorblind` cycle matching `Theme::default()`).
 pub fn parse_color(spec: &str) -> Result<Color, StyleError> {
     let trimmed = spec.trim();
     if let Some(idx) = parse_cycle_index(trimmed) {
-        return Ok(ColorCycle::nature_minimal().color_at(idx));
+        return Ok(ColorCycle::default().color_at(idx));
     }
     parse_named_or_hex(trimmed, spec)
 }
@@ -390,7 +390,8 @@ mod tests {
 
     #[test]
     fn cycle_indexing_parsing() {
-        let default_cycle = ColorCycle::nature_minimal();
+        let default_cycle = ColorCycle::default();
+        assert_eq!(default_cycle, crate::Theme::default().cycle);
         assert_eq!(parse_color("C0").unwrap(), default_cycle.color_at(0));
         assert_eq!(parse_color("c3").unwrap(), default_cycle.color_at(3));
         assert_eq!(parse_color("C7").unwrap(), default_cycle.color_at(7));
