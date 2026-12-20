@@ -4,45 +4,15 @@
 //! Errors are stored in a thread-local buffer retrievable via [`plotato_last_error`].
 
 use plotato_core::{
-    BeeswarmConfig,
-    BlandAltmanConfig,
-    CardSpec,
-    CurvedQuiverConfig,
-    FigureSpec,
-    ForestConfig,
-    ForestEntry,
-    GroupedBoxConfig,
-    GroupedViolinConfig,
-    GuideTarget,
-    Interpolation,
-    LegendLocation,
-    QqPlotConfig,
-    RaincloudConfig,
-    RidgelineConfig,
-    SankeyConfig,
-    SankeyFlow,
-    SeriesSpec,
-    Side,
-    StepMode,
-    TernaryConfig,
-    TreemapConfig,
-    VolcanoConfig,
-    apply_beeswarm_with_theme,
-    apply_bland_altman,
-    apply_card,
-    apply_curved_quiver,
-    apply_forest,
-    apply_grouped_boxplot,
-    apply_grouped_violin,
-    apply_qqplot,
-    apply_raincloud,
-    apply_ridgeline,
-    apply_sankey,
-    apply_ternary_frame,
-    apply_treemap,
-    apply_volcano,
-    barycentric_to_cartesian_slice,
-    is_dark_theme,
+    BeeswarmConfig, BlandAltmanConfig, CardSpec, ChordConfig, CurvedQuiverConfig, FigureSpec,
+    ForestConfig, ForestEntry, GroupedBoxConfig, GroupedViolinConfig, GuideTarget, Interpolation,
+    LegendLocation, ParallelCoordsConfig, QqPlotConfig, RadarConfig, RaincloudConfig,
+    RidgelineConfig, SankeyConfig, SankeyFlow, SeriesSpec, Side, StepMode, TernaryConfig,
+    TreemapConfig, VolcanoConfig, apply_beeswarm_with_theme, apply_bland_altman, apply_card,
+    apply_chord, apply_curved_quiver, apply_forest, apply_grouped_boxplot, apply_grouped_violin,
+    apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud, apply_ridgeline,
+    apply_sankey, apply_ternary_frame, apply_treemap, apply_volcano,
+    barycentric_to_cartesian_slice, is_dark_theme,
 };
 use plotato_style::{HatchPattern, LineStyle, MarkerShape, parse_color_with_cycle};
 use std::cell::RefCell;
@@ -1594,7 +1564,6 @@ pub unsafe extern "C" fn plotato_add_curved_quiver(
     })
 }
 
-
 /// Add a differential-expression volcano plot (`log2fc` vs `-log10(pvalues)`) to subplot `axes_id`.
 ///
 /// `labels` may be `NULL` to omit gene/feature callouts, or an array of `len` optional UTF-8 strings.
@@ -1783,6 +1752,210 @@ pub unsafe extern "C" fn plotato_add_bland_altman(
             ..BlandAltmanConfig::default()
         };
         apply_bland_altman(ax, &v1, &v2, &cfg, &theme).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+/// Add a native circular chord diagram for a row-major `n * n` flow `matrix` to subplot `axes_id`.
+///
+/// `labels` may be `NULL` (defaults to `"N0"`, `"N1"`, ...), or an array of `n` optional UTF-8 strings.
+/// Pass `gap_deg < 0.0` for default (`1.2`) and `alpha <= 0.0` for default (`0.52`).
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_chord(
+    fig: *mut PlotatoFigure,
+    axes_id: u32,
+    matrix: *const f64,
+    n: usize,
+    labels: *const *const c_char,
+    gap_deg: f64,
+    alpha: f64,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !gap_deg.is_finite() {
+            return Err(format!("chord gap_deg must be finite, got {gap_deg}"));
+        }
+        if !alpha.is_finite() {
+            return Err(format!("chord alpha must be finite, got {alpha}"));
+        }
+        let total = n
+            .checked_mul(n)
+            .ok_or_else(|| format!("chord matrix dimensions overflow: {n}x{n}"))?;
+        let mat = unsafe { copy_f64_slice(matrix, total, "matrix") }?;
+        let lbl_owned = if labels.is_null() {
+            Vec::new()
+        } else {
+            unsafe { copy_cstr_array(labels, n, "labels") }?
+        };
+        let lbl_refs: Vec<&str> = lbl_owned.iter().map(String::as_str).collect();
+
+        let mut cfg = ChordConfig::default();
+        if gap_deg >= 0.0 {
+            cfg.gap_deg = gap_deg;
+        }
+        if alpha > 0.0 {
+            cfg.alpha = (alpha as f32).clamp(0.0, 1.0);
+        }
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(axes_id as usize)
+            .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
+        apply_chord(ax, &mat, n, &lbl_refs, &cfg, &theme).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+/// Add a native parallel coordinates plot to subplot `axes_id`.
+///
+/// `columns` is an array of `n_cols` UTF-8 column names (`n_cols >= 2`).
+/// `rows_flat` is a row-major `n_rows * n_cols` matrix of observation values.
+/// `group_ids` may be `NULL` (all rows belong to group `0`), or an array of `n_rows` group indices.
+/// `group_labels` may be `NULL` (no legend labels), or an array of `n_groups` UTF-8 strings.
+/// Pass `normalize != 0` to normalize each column to `[0, 1]`; pass `curved != 0` for smooth
+/// cubic Catmull-Rom curves. Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_parallel_coords(
+    fig: *mut PlotatoFigure,
+    axes_id: u32,
+    columns: *const *const c_char,
+    n_cols: usize,
+    rows_flat: *const f64,
+    n_rows: usize,
+    group_ids: *const usize,
+    group_labels: *const *const c_char,
+    n_groups: usize,
+    normalize: i32,
+    curved: i32,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if n_cols < 2 {
+            return Err(format!(
+                "parallel_coords requires at least 2 columns, got {n_cols}"
+            ));
+        }
+        if columns.is_null() {
+            return Err("parallel_coords `columns` pointer is null".to_string());
+        }
+        let col_owned = unsafe { copy_cstr_array(columns, n_cols, "columns") }?;
+        let col_refs: Vec<&str> = col_owned.iter().map(String::as_str).collect();
+
+        let total = n_rows.checked_mul(n_cols).ok_or_else(|| {
+            format!("parallel_coords matrix dimensions overflow: {n_rows}x{n_cols}")
+        })?;
+        let flat = unsafe { copy_f64_slice(rows_flat, total, "rows_flat") }?;
+        let row_slices: Vec<&[f64]> = (0..n_rows)
+            .map(|r| &flat[r * n_cols..(r + 1) * n_cols])
+            .collect();
+
+        let gids = if group_ids.is_null() {
+            Vec::new()
+        } else {
+            unsafe { copy_usize_slice(group_ids, n_rows, MAX_F64_SLICE_LEN, "group_ids") }?
+        };
+        let glbl_owned = if group_labels.is_null() || n_groups == 0 {
+            Vec::new()
+        } else {
+            unsafe { copy_cstr_array(group_labels, n_groups, "group_labels") }?
+        };
+        let glbl_refs: Vec<&str> = glbl_owned.iter().map(String::as_str).collect();
+
+        let cfg = ParallelCoordsConfig {
+            normalize: normalize != 0,
+            curved: curved != 0,
+            ..ParallelCoordsConfig::default()
+        };
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(axes_id as usize)
+            .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
+        apply_parallel_coords(ax, &col_refs, &row_slices, &gids, &glbl_refs, &cfg, &theme)
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+/// Add a native radar / spider chart to subplot `axes_id`.
+///
+/// `axes_labels` may be `NULL` (defaults to `"V0"`, `"V1"`, ...) or an array of `n_axes` (`>= 3`)
+/// UTF-8 labels. `series_labels` may be `NULL` or an array of `n_series` UTF-8 labels.
+/// `series_flat` is a row-major `n_series * n_axes` array of values.
+/// Pass `n_rings == 0` for default (`4`), `circular != 0` for circular grid rings,
+/// `fill_alpha < 0.0` for default (`0.24`), and `fill_alpha == 0.0` for outline-only series.
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_radar(
+    fig: *mut PlotatoFigure,
+    axes_id: u32,
+    axes_labels: *const *const c_char,
+    n_axes: usize,
+    series_labels: *const *const c_char,
+    series_flat: *const f64,
+    n_series: usize,
+    n_rings: u32,
+    circular: i32,
+    fill_alpha: f64,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !fill_alpha.is_finite() {
+            return Err(format!("radar fill_alpha must be finite, got {fill_alpha}"));
+        }
+        if n_axes < 3 {
+            return Err(format!("radar requires at least 3 axes, got {n_axes}"));
+        }
+        let total = n_series
+            .checked_mul(n_axes)
+            .ok_or_else(|| format!("radar matrix dimensions overflow: {n_series}x{n_axes}"))?;
+        let flat = unsafe { copy_f64_slice(series_flat, total, "series_flat") }?;
+
+        let ax_lbl_owned = if axes_labels.is_null() {
+            Vec::new()
+        } else {
+            unsafe { copy_cstr_array(axes_labels, n_axes, "axes_labels") }?
+        };
+        let ax_lbl_refs: Vec<&str> = ax_lbl_owned.iter().map(String::as_str).collect();
+
+        let ser_lbl_owned = if series_labels.is_null() {
+            vec![String::new(); n_series]
+        } else {
+            unsafe { copy_cstr_array(series_labels, n_series, "series_labels") }?
+        };
+        let series_vec: Vec<(&str, &[f64])> = (0..n_series)
+            .map(|s| {
+                (
+                    ser_lbl_owned[s].as_str(),
+                    &flat[s * n_axes..(s + 1) * n_axes],
+                )
+            })
+            .collect();
+
+        let mut cfg = RadarConfig {
+            circular: circular != 0,
+            ..RadarConfig::default()
+        };
+        if n_rings > 0 {
+            cfg.n_rings = n_rings as usize;
+        }
+        if fill_alpha == 0.0 {
+            cfg.fill = false;
+            cfg.fill_alpha = 0.0;
+        } else if fill_alpha > 0.0 {
+            cfg.fill = true;
+            cfg.fill_alpha = (fill_alpha as f32).clamp(0.0, 1.0);
+        }
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(axes_id as usize)
+            .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
+        apply_radar(ax, &ax_lbl_refs, &series_vec, &cfg, &theme).map_err(|e| e.to_string())?;
         Ok(())
     })
 }
@@ -2750,6 +2923,127 @@ mod tests {
             0
         );
         assert!(last_error_string().unwrap().contains("at least 2"));
+
+        unsafe { plotato_figure_free(fig) };
+    }
+
+    #[test]
+    fn chord_parallel_coords_and_radar_c_abi_roundtrip() {
+        let fig = plotato_figure_new(1, 3, 12.0, 4.0, 120.0);
+        assert!(!fig.is_null());
+
+        // 0: Chord diagram
+        let c_mat = [
+            0.0, 5.0, 2.0, //
+            3.0, 0.0, 4.0, //
+            1.0, 6.0, 0.0, //
+        ];
+        let n0 = cstr("Alpha");
+        let n1 = cstr("Beta");
+        let n2 = cstr("Gamma");
+        let node_ptrs = [n0.as_ptr(), n1.as_ptr(), n2.as_ptr()];
+        assert_eq!(
+            unsafe { plotato_add_chord(fig, 0, c_mat.as_ptr(), 3, node_ptrs.as_ptr(), 1.5, 0.5) },
+            0
+        );
+
+        // 1: Parallel coordinates
+        let col0 = cstr("F1");
+        let col1 = cstr("F2");
+        let col2 = cstr("F3");
+        let col_ptrs = [col0.as_ptr(), col1.as_ptr(), col2.as_ptr()];
+        let rows_flat = [
+            1.0, 10.0, 0.2, //
+            2.0, 15.0, 0.4, //
+            5.0, 30.0, 0.9, //
+        ];
+        let gids = [0usize, 0, 1];
+        let g0 = cstr("Class A");
+        let g1 = cstr("Class B");
+        let glbl_ptrs = [g0.as_ptr(), g1.as_ptr()];
+        assert_eq!(
+            unsafe {
+                plotato_add_parallel_coords(
+                    fig,
+                    1,
+                    col_ptrs.as_ptr(),
+                    3,
+                    rows_flat.as_ptr(),
+                    3,
+                    gids.as_ptr(),
+                    glbl_ptrs.as_ptr(),
+                    2,
+                    1,
+                    1,
+                )
+            },
+            0
+        );
+        let loc = cstr("upper right");
+        assert_eq!(unsafe { plotato_add_legend(fig, 1, loc.as_ptr()) }, 0);
+
+        // 2: Radar chart
+        let a0 = cstr("Speed");
+        let a1 = cstr("Power");
+        let a2 = cstr("Range");
+        let a3 = cstr("Cost");
+        let ax_ptrs = [a0.as_ptr(), a1.as_ptr(), a2.as_ptr(), a3.as_ptr()];
+        let s0 = cstr("Run 1");
+        let s1 = cstr("Run 2");
+        let ser_ptrs = [s0.as_ptr(), s1.as_ptr()];
+        let radar_flat = [
+            0.8, 0.6, 0.9, 0.7, //
+            0.5, 0.9, 0.6, 0.85, //
+        ];
+        assert_eq!(
+            unsafe {
+                plotato_add_radar(
+                    fig,
+                    2,
+                    ax_ptrs.as_ptr(),
+                    4,
+                    ser_ptrs.as_ptr(),
+                    radar_flat.as_ptr(),
+                    2,
+                    4,
+                    0,
+                    0.25,
+                )
+            },
+            0
+        );
+        assert_eq!(unsafe { plotato_add_legend(fig, 2, loc.as_ptr()) }, 0);
+
+        let svg = take_buffer_string(unsafe { plotato_render_svg(fig) });
+        assert!(svg.contains("<svg"));
+        assert!(svg.contains("Alpha"));
+        assert!(svg.contains("F1"));
+        assert!(svg.contains("Class A"));
+        assert!(svg.contains("Speed"));
+        assert!(svg.contains("Run 1"));
+
+        let pdf = take_buffer_bytes(unsafe { plotato_render_pdf(fig) });
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        // Validation error check: radar with < 3 axes returns -1 and populates last error
+        assert_ne!(
+            unsafe {
+                plotato_add_radar(
+                    fig,
+                    2,
+                    ax_ptrs.as_ptr(),
+                    2,
+                    ser_ptrs.as_ptr(),
+                    radar_flat.as_ptr(),
+                    1,
+                    4,
+                    0,
+                    0.25,
+                )
+            },
+            0
+        );
+        assert!(last_error_string().unwrap().contains("at least 3 axes"));
 
         unsafe { plotato_figure_free(fig) };
     }

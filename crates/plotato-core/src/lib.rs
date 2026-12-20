@@ -4,6 +4,7 @@ pub mod backend;
 pub mod camera;
 pub mod card;
 pub mod categorical;
+pub mod circular;
 pub mod distributions;
 pub mod flow;
 pub mod norm;
@@ -21,6 +22,10 @@ pub use categorical::{
     BeeswarmConfig, GroupedBoxConfig, GroupedSeriesLayout, GroupedViolinConfig, apply_beeswarm,
     apply_beeswarm_with_theme, apply_grouped_boxplot, apply_grouped_violin,
     compute_beeswarm_offsets, compute_beeswarm_offsets_elliptical, compute_dodged_positions,
+};
+pub use circular::{
+    ChordConfig, ChordLayout, ChordSector, ParallelCoordsConfig, ParallelCoordsLayout, RadarConfig,
+    RadarLayout, apply_chord, apply_parallel_coords, apply_radar,
 };
 pub use distributions::{RaincloudConfig, RidgelineConfig, apply_raincloud, apply_ridgeline};
 pub use flow::{

@@ -296,7 +296,6 @@ int32_t plotato_add_grouped_violin(
 );
 
 /**
-/**
  * Add a publication-grade raincloud plot (half-KDE cloud + compact quartile box
  * + deterministic beeswarm rain) to subplot `axes_id`.
  *
@@ -472,6 +471,71 @@ int32_t plotato_add_bland_altman(
     size_t len,
     double loa_sd,
     int32_t show_band
+);
+
+/**
+ * Add a native circular chord diagram for a row-major `n * n` flow matrix
+ * to subplot `axes_id`.
+ *
+ * `labels` may be `NULL` (defaults to `"N0"`, `"N1"`, ...), or an array of `n`
+ * optional NUL-terminated UTF-8 strings.
+ * Pass `gap_deg < 0.0` for default (`1.2`) and `alpha <= 0.0` for default (`0.52`).
+ */
+int32_t plotato_add_chord(
+    PlotatoFigure *fig,
+    uint32_t axes_id,
+    const double *matrix,
+    size_t n,
+    const char *const *labels,
+    double gap_deg,
+    double alpha
+);
+
+/**
+ * Add a native parallel coordinates plot to subplot `axes_id`.
+ *
+ * `columns` is an array of `n_cols` (`>= 2`) UTF-8 column names.
+ * `rows_flat` is a row-major `n_rows * n_cols` matrix of observation values.
+ * `group_ids` may be `NULL` (all rows in group `0`), or an array of `n_rows` indices.
+ * `group_labels` may be `NULL` (no legend labels), or an array of `n_groups` strings.
+ * Pass `normalize != 0` for per-column `[0, 1]` normalization, and `curved != 0`
+ * for smooth cubic Catmull-Rom curves.
+ */
+int32_t plotato_add_parallel_coords(
+    PlotatoFigure *fig,
+    uint32_t axes_id,
+    const char *const *columns,
+    size_t n_cols,
+    const double *rows_flat,
+    size_t n_rows,
+    const size_t *group_ids,
+    const char *const *group_labels,
+    size_t n_groups,
+    int32_t normalize,
+    int32_t curved
+);
+
+/**
+ * Add a native radar / spider chart to subplot `axes_id`.
+ *
+ * `axes_labels` may be `NULL` (defaults to `"V0"`, `"V1"`, ...) or an array of
+ * `n_axes` (`>= 3`) UTF-8 labels.
+ * `series_labels` may be `NULL` or an array of `n_series` UTF-8 labels.
+ * `series_flat` is a row-major `n_series * n_axes` array of values.
+ * Pass `n_rings == 0` for default (`4`), `circular != 0` for circular rings,
+ * `fill_alpha < 0.0` for default (`0.24`), or `fill_alpha == 0.0` for outline-only.
+ */
+int32_t plotato_add_radar(
+    PlotatoFigure *fig,
+    uint32_t axes_id,
+    const char *const *axes_labels,
+    size_t n_axes,
+    const char *const *series_labels,
+    const double *series_flat,
+    size_t n_series,
+    uint32_t n_rings,
+    int32_t circular,
+    double fill_alpha
 );
 
 /** Render `fig` to publication vector SVG (UTF-8). */
