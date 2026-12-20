@@ -84,9 +84,11 @@ def test_repr_svg_png_html_consistency() -> None:
 
     html = fig._repr_html_()
     assert isinstance(html, str)
-    assert html.startswith("<!doctype html>")
-    assert 'class="mp-root"' in html
-    assert html.rstrip().endswith("</html>")
+    assert html.lstrip().startswith('<div class="plotato-embed"')
+    assert "<!doctype" not in html.lower()
+    assert "<html" not in html.lower()
+    assert 'data-mp-root="1"' in html
+    assert html.rstrip().endswith("</div>")
 
 
 def test_repr_mimebundle_svg_png_html_modes() -> None:
@@ -121,7 +123,8 @@ def test_repr_mimebundle_svg_png_html_modes() -> None:
         b_html = fig._repr_mimebundle_()
         assert isinstance(b_html, dict)
         assert set(b_html.keys()) == {"text/html", "text/plain"}
-        assert b_html["text/html"].startswith("<!doctype html>")
+        assert b_html["text/html"].lstrip().startswith('<div class="plotato-embed"')
+        assert "<!doctype" not in b_html["text/html"].lower()
         assert b_html["text/plain"] == repr(fig)
 
 
@@ -207,7 +210,8 @@ def test_ipython_display_formatter_integration() -> None:
 
     mp.rc["inlineformat"] = "html"
     data_html, _ = formatter.format(fig)
-    assert data_html["text/html"].startswith("<!doctype html>")
+    assert data_html["text/html"].lstrip().startswith('<div class="plotato-embed"')
+    assert "<!doctype" not in data_html["text/html"].lower()
 
 
 def test_magic_mode_switching_and_status(

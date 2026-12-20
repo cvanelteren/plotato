@@ -6,7 +6,7 @@ use plotato_core::{
     AxesProjection, BackendKind, CoreError, FigureSpec, RenderBackend, RenderOptions, RenderOutput,
 };
 use plotato_export_svg::{SvgError, render_svg};
-use plotato_layout::{LayoutError, solve_layout};
+use plotato_layout::{LayoutError, LayoutResult, solve_layout};
 use plotato_style::StyleError;
 use thiserror::Error;
 
@@ -55,6 +55,30 @@ pub fn render_interactive_html(spec: &FigureSpec) -> Result<String, WasmError> {
     html::render_interactive_html_impl(spec)
 }
 
+/// Render a `FigureSpec` with a pre-solved `LayoutResult` to a standalone interactive HTML5 document.
+pub fn render_interactive_html_with_layout(
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+) -> Result<String, WasmError> {
+    html::render_interactive_html_with_layout_impl(spec, layout)
+}
+
+/// Render a `FigureSpec` to a self-contained, collision-free embeddable HTML fragment
+/// (`<div class="plotato-embed" ...>...</div>`, with no `<!doctype html>`/`<html>`/`<body>`
+/// wrapper) suitable for Jupyter, Marimo, Quarto, Astro, and multi-figure web pages.
+pub fn render_embed_html(spec: &FigureSpec) -> Result<String, WasmError> {
+    html::render_embed_html_impl(spec)
+}
+
+/// Render a `FigureSpec` with a pre-solved `LayoutResult` to a self-contained, collision-free
+/// embeddable HTML fragment.
+pub fn render_embed_html_with_layout(
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+) -> Result<String, WasmError> {
+    html::render_embed_html_with_layout_impl(spec, layout)
+}
+
 /// Parse a JSON-serialized `FigureSpec` and render it to crisp publication SVG.
 pub fn render_svg_json(spec_json: &str) -> Result<String, WasmError> {
     let spec = FigureSpec::from_json(spec_json)?;
@@ -67,6 +91,13 @@ pub fn render_interactive_html_json(spec_json: &str) -> Result<String, WasmError
     let spec = FigureSpec::from_json(spec_json)?;
     spec.validate()?;
     render_interactive_html(&spec)
+}
+
+/// Parse a JSON-serialized `FigureSpec` and render a self-contained embeddable HTML fragment.
+pub fn render_embed_html_json(spec_json: &str) -> Result<String, WasmError> {
+    let spec = FigureSpec::from_json(spec_json)?;
+    spec.validate()?;
+    render_embed_html(&spec)
 }
 
 /// Parse a JSON-serialized `FigureSpec`, solve its layout, and return the JSON `LayoutResult`.
@@ -127,6 +158,11 @@ mod wasm_api {
     #[wasm_bindgen]
     pub fn render_interactive_html_from_json(spec_json: &str) -> Result<String, JsValue> {
         render_interactive_html_json(spec_json).map_err(to_js_err)
+    }
+
+    #[wasm_bindgen]
+    pub fn render_embed_html_from_json(spec_json: &str) -> Result<String, JsValue> {
+        render_embed_html_json(spec_json).map_err(to_js_err)
     }
 
     #[wasm_bindgen]
@@ -1344,5 +1380,257 @@ mod tests {
                 "expected figure-scoped hatch url reference for {uid}"
             );
         }
+    }
+
+    fn collect_all_html_ids(html: &str) -> Vec<String> {
+        let mut ids = Vec::new();
+        let bytes = html.as_bytes();
+        let mut i = 0usize;
+        while i < bytes.len() {
+            if bytes[i] == b'<' {
+                // Skip `<style>...</style>` and `<script>...</script>` bodies so we only inspect DOM/SVG elements
+                if html[i..].starts_with("<style") {
+                    if let Some(end) = html[i..].find("</style>") {
+                        i += end + "</style>".len();
+                        continue;
+                    }
+                }
+                if html[i..].starts_with("<script") {
+                    if let Some(gt) = html[i..].find('>') {
+                        // Still inspect attributes on `<script ...>` itself (e.g. id="...-data")
+                        let tag = &html[i..i + gt];
+                        if let Some(id_pos) = tag.find(" id=\"") {
+                            let rest = &tag[id_pos + 5..];
+                            if let Some(q) = rest.find('"') {
+                                ids.push(rest[..q].to_string());
+                            }
+                        }
+                        if let Some(end) = html[i + gt..].find("</script>") {
+                            i += gt + end + "</script>".len();
+                            continue;
+                        }
+                    }
+                }
+                if let Some(gt) = html[i..].find('>') {
+                    let tag = &html[i..i + gt];
+                    let mut search = tag;
+                    while let Some(id_pos) = search.find(" id=\"") {
+                        let rest = &search[id_pos + 5..];
+                        if let Some(q) = rest.find('"') {
+                            ids.push(rest[..q].to_string());
+                            search = &rest[q + 1..];
+                        } else {
+                            break;
+                        }
+                    }
+                    i += gt + 1;
+                    continue;
+                }
+            }
+            i += 1;
+        }
+        ids
+    }
+
+    #[test]
+    fn render_embed_html_is_portable_scoped_collision_free_and_theme_adaptive() {
+        use std::collections::HashSet;
+
+        let build_rich_fig = |dark: bool| {
+            let mut fig = FigureSpec::subplots(1, 2).with_suptitle("Portable Embed Test");
+            if dark {
+                fig.theme = Theme::dark();
+            }
+            fig.add_line(
+                0,
+                vec![0.0, 1.0, 2.0, 3.0],
+                vec![1.0, 2.5, 1.8, 3.6],
+                Some("Trend"),
+            )
+            .unwrap();
+            fig.axes[0].add_series(SeriesSpec::Bar {
+                positions: vec![0.0, 1.0, 2.0],
+                heights: vec![1.0, 2.0, 1.5],
+                bottoms: None,
+                width: 0.5,
+                horizontal: false,
+                category_labels: None,
+                color: Color::from_hex("#3B82F6").unwrap(),
+                edgecolor: Some(Color::from_hex("#1E3A8A").unwrap()),
+                edgewidth: 0.8,
+                alpha: 0.85,
+                hatch: plotato_style::HatchPattern::Slash,
+                label: Some("Hatched Bars".to_string()),
+                zorder: 1,
+            });
+            fig.add_legend(GuideTarget::Axes(0), LegendLocation::UpperLeft, None, None);
+
+            fig.axes[1].add_series(SeriesSpec::Image {
+                data: vec![0.0, 1.0, 2.0, 3.0],
+                nrows: 2,
+                ncols: 2,
+                extent: None,
+                colormap: "Viridis".to_string(),
+                vmin: Some(0.0),
+                vmax: Some(3.0),
+                origin_lower: false,
+                interpolation: plotato_core::Interpolation::Nearest,
+                alpha: 1.0,
+                label: None,
+                zorder: 0,
+            });
+            fig.add_colorbar(
+                GuideTarget::Axes(1),
+                Side::Right,
+                "Viridis",
+                0.0,
+                3.0,
+                Some("Val"),
+            );
+            fig
+        };
+
+        let fig_light = build_rich_fig(false);
+        let fig_dark = build_rich_fig(true);
+
+        let embed1 = render_embed_html(&fig_light).expect("light embed html");
+        let layout_dark = solve_layout(&fig_dark).expect("dark layout");
+        let embed2 = render_embed_html_with_layout(&fig_dark, &layout_dark)
+            .expect("dark embed html with layout");
+
+        for (embed, expected_theme) in [(&embed1, "light"), (&embed2, "dark")] {
+            let trimmed = embed.trim();
+            let lower = embed.to_ascii_lowercase();
+
+            // 1. Self-contained fragment with NO document wrapper
+            assert!(!lower.contains("<!doctype"));
+            assert!(!lower.contains("<html"));
+            assert!(!lower.contains("<body"));
+            assert!(trimmed.starts_with("<div class=\"plotato-embed\" id=\"plotato-embed-"));
+            assert!(trimmed.ends_with("</div>"));
+            assert!(embed.contains(&format!("data-plotato-theme=\"{expected_theme}\"")));
+
+            // 2. Zero external CDN/network references
+            assert!(!lower.contains("<script src="));
+            assert!(!lower.contains("<link "));
+            let without_svg_ns = lower.replace("xmlns=\"http://www.w3.org/2000/svg\"", "");
+            assert!(!without_svg_ns.contains("http://"));
+            assert!(!without_svg_ns.contains("https://"));
+
+            // 3. Strictly scoped CSS: every selector inside <style>...</style> starts with #plotato-embed-{uid}
+            let payload = extract_json_payload(embed);
+            let uid = payload["container_id"].as_str().unwrap();
+            let scope_prefix = format!("#plotato-embed-{uid}");
+            assert!(embed.contains(&format!("id=\"plotato-embed-{uid}\"")));
+            assert!(embed.contains(&format!("data-plotato-uid=\"{uid}\"")));
+
+            let style_start = embed.find("<style>").expect("missing <style>") + "<style>".len();
+            let style_end = embed[style_start..]
+                .find("</style>")
+                .expect("missing </style>")
+                + style_start;
+            let css = &embed[style_start..style_end];
+            let mut rule_count = 0usize;
+            for block in css.split('}') {
+                let Some((selector_list, _body)) = block.split_once('{') else {
+                    continue;
+                };
+                for selector in selector_list.split(',') {
+                    let sel = selector.trim();
+                    if sel.is_empty() {
+                        continue;
+                    }
+                    rule_count += 1;
+                    assert!(
+                        sel.starts_with(&scope_prefix),
+                        "CSS selector `{sel}` leaked outside `{scope_prefix}`"
+                    );
+                }
+            }
+            assert!(rule_count >= 10, "expected scoped CSS rules");
+
+            // 4. Interactive toolbar & runtime controls
+            assert!(embed.contains("data-mp-action=\"box-zoom\""));
+            assert!(embed.contains("data-mp-action=\"crosshair\""));
+            assert!(embed.contains("data-mp-action=\"reset\""));
+            assert!(embed.contains("data-mp-action=\"download-svg\""));
+            assert!(embed.contains("data-mp-action=\"download-png\""));
+            assert!(embed.contains("data-mp-snap-dot=\"1\""));
+            assert!(embed.contains("data-mp-zoom-box=\"1\""));
+            assert!(embed.contains("data-mp-tooltip=\"1\""));
+            assert!(embed.contains("toBlob"));
+            assert!(embed.contains("image/png"));
+            assert!(embed.contains("plotato.svg"));
+            assert!(embed.contains("plotato.png"));
+
+            // 5. No unscoped SVG IDs or url(#...) references
+            assert!(!embed.contains("id=\"clip-ax-"));
+            assert!(!embed.contains("url(#clip-ax-"));
+            assert!(!embed.contains("id=\"cb-grad-"));
+            assert!(!embed.contains("url(#cb-grad-"));
+            assert!(!embed.contains("id=\"hatch-"));
+            assert!(!embed.contains("url(#hatch-"));
+        }
+
+        // 6. Concatenating TWO embed fragments on one page must have ZERO duplicate id="..." collisions!
+        let combined = format!("{embed1}\n{embed2}");
+        let all_ids = collect_all_html_ids(&combined);
+        assert!(
+            all_ids.len() >= 10,
+            "expected >= 10 IDs across two rich figures, got {}",
+            all_ids.len()
+        );
+        let mut seen = HashSet::new();
+        for id in &all_ids {
+            assert!(
+                seen.insert(id.as_str()),
+                "duplicate HTML/SVG id `{id}` collided when embedding two figures on one page!"
+            );
+        }
+    }
+
+    #[test]
+    fn bounded_clip_annotation_does_not_bleed_into_panel_or_next_axes() {
+        use plotato_core::{AxesSpec, PanelSpec};
+
+        let mut fig = FigureSpec::subplots(1, 2);
+        fig.grid.share_x = plotato_core::ShareMode::None;
+        fig.grid.share_y = plotato_core::ShareMode::None;
+
+        // Axes 0: empty Cartesian axes with grid disabled AND an attached panel that HAS data
+        let ax0 = fig.axes_mut(0).unwrap();
+        ax0.config.grid_x = Some(false);
+        ax0.config.grid_y = Some(false);
+        let mut panel = AxesSpec::new(200, ax0.cell);
+        panel.add_line(
+            vec![0.0, 1.0, 2.0],
+            vec![1.0, 2.0, 1.5],
+            Some("PanelSeries"),
+            &Theme::ultraplot(),
+        );
+        ax0.panels.push(PanelSpec {
+            side: Side::Top,
+            width_pt: 28.0,
+            pad_pt: 4.0,
+            axes: Box::new(panel),
+            share: false,
+        });
+
+        // Axes 1: populated Cartesian axes with two series
+        fig.add_line(1, vec![0.0, 1.0, 2.0], vec![2.0, 4.0, 3.0], Some("Ax1A"))
+            .unwrap();
+        fig.add_line(1, vec![0.0, 1.0, 2.0], vec![1.0, 3.0, 2.0], Some("Ax1B"))
+            .unwrap();
+
+        let embed = render_embed_html(&fig).expect("embed html should render cleanly");
+        // Axes 0 has no series/patches so it must NOT wrap axes 1 or panel 200 as axes 0
+        assert!(!embed.contains("data-mp-zoom-layer=\"0\""));
+        assert!(!embed.contains("data-mp-series-ax=\"0\""));
+        // Panel 200 and Axes 1 must each have their own properly annotated zoom & series layers
+        assert!(embed.contains("data-mp-zoom-layer=\"200\""));
+        assert!(embed.contains("data-mp-series-ax=\"200\" data-mp-series-idx=\"0\""));
+        assert!(embed.contains("data-mp-zoom-layer=\"1\""));
+        assert!(embed.contains("data-mp-series-ax=\"1\" data-mp-series-idx=\"0\""));
+        assert!(embed.contains("data-mp-series-ax=\"1\" data-mp-series-idx=\"1\""));
     }
 }

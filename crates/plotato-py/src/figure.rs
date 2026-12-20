@@ -6628,6 +6628,12 @@ impl FigureHandle {
             .map_err(PyRuntimeError::new_err)
     }
 
+    pub fn to_embed_html(&self, py: Python<'_>) -> PyResult<String> {
+        let spec = &self.spec;
+        py.detach(|| plotato_wasm::render_embed_html(spec).map_err(|e| e.to_string()))
+            .map_err(PyRuntimeError::new_err)
+    }
+
     pub fn to_json(&self, py: Python<'_>) -> PyResult<String> {
         let spec = &self.spec;
         py.detach(|| spec.to_json().map_err(|e| e.to_string()))
