@@ -42,6 +42,45 @@ typedef struct PlotatoBuffer {
     size_t cap;
 } PlotatoBuffer;
 
+/** Optional styling overrides for `plotato_add_line_styled()`. All fields are nullable/zero-init safe. */
+typedef struct PlotatoLineOpts {
+    const char *linestyle;
+    const char *marker;
+    double alpha;
+    const char *step;
+} PlotatoLineOpts;
+
+/** Optional styling overrides for `plotato_add_scatter_styled()`. All fields are nullable/zero-init safe. */
+typedef struct PlotatoScatterOpts {
+    const char *marker;
+    double alpha;
+    const double *c_values;
+    const char *cmap;
+} PlotatoScatterOpts;
+
+/** Optional styling overrides for `plotato_add_bar_styled()`. All fields are nullable/zero-init safe. */
+typedef struct PlotatoBarOpts {
+    int32_t horizontal;
+    const double *bottoms;
+    const char *hatch;
+    const char *const *category_labels;
+} PlotatoBarOpts;
+
+/**
+ * Optional styling overrides for `plotato_add_heatmap_styled()`.
+ *
+ * Pass `NaN` for `vmin`/`vmax` to auto-scale from the data range.
+ * Pass `has_extent != 0` to apply `extent = { xmin, xmax, ymin, ymax }`.
+ */
+typedef struct PlotatoHeatmapOpts {
+    double vmin;
+    double vmax;
+    int32_t has_extent;
+    double extent[4];
+    int32_t origin_lower;
+    const char *interpolation;
+} PlotatoHeatmapOpts;
+
 /**
  * Return the most recent error message for the calling thread as a borrowed
  * NUL-terminated UTF-8 string, or `NULL` if the previous call succeeded.
@@ -72,6 +111,81 @@ PlotatoBuffer plotato_figure_to_json(const PlotatoFigure *fig);
 void plotato_figure_free(PlotatoFigure *fig);
 
 /**
+ * Set the active figure theme by name (`"light"`, `"dark"`, `"paper"`,
+ * `"presentation"`, `"ultraplot"`, `"publication"`, `"nature"`,
+ * `"nature_minimal"`, etc.).
+ */
+int32_t plotato_set_theme(PlotatoFigure *fig, const char *theme_name);
+
+/**
+ * Set or clear the figure-level super-title.
+ *
+ * Passing `NULL` or `""` clears the suptitle.
+ */
+int32_t plotato_figure_set_suptitle(PlotatoFigure *fig, const char *suptitle);
+
+/**
+ * Set subplot horizontal (`wspace_pt`) and vertical (`hspace_pt`) spacing in points.
+ *
+ * Negative or `NaN` values leave the corresponding spacing unchanged.
+ */
+int32_t plotato_figure_set_spacing(
+    PlotatoFigure *fig,
+    double wspace_pt,
+    double hspace_pt
+);
+
+/**
+ * Set explicit x and/or y axis data limits on subplot `ax_idx`.
+ *
+ * Pass `NaN` for any bound to leave it unchanged.
+ */
+int32_t plotato_set_axes_limits(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    double xmin,
+    double xmax,
+    double ymin,
+    double ymax
+);
+
+/**
+ * Set the x and/or y axis scale on subplot `ax_idx` (`"linear"`, `"log"`,
+ * `"symlog"`, `"datetime"`, `"logit"`, `"asinh"`, etc.).
+ *
+ * Passing `NULL` or `""` leaves the corresponding axis scale unchanged.
+ */
+int32_t plotato_set_axes_scale(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *xscale,
+    const char *yscale
+);
+
+/** Enable (`visible != 0`) or disable (`visible == 0`) major gridlines on subplot `ax_idx`. */
+int32_t plotato_set_axes_grid(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    int32_t visible
+);
+
+/**
+ * Configure a `DateTime` tick formatter on subplot `ax_idx`.
+ *
+ * `axis`: `0` for x-axis, `1` for y-axis.
+ * `fmt`: optional strftime pattern (e.g. `"%Y-%m-%d"`, `"%b %Y"`); `NULL` or `""`
+ * selects adaptive concise formatting.
+ * `tz_offset_secs`: UTC offset in seconds (e.g. `0` for UTC, `3600` for UTC+1).
+ */
+int32_t plotato_set_axes_date_format(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    int32_t axis,
+    const char *fmt,
+    int32_t tz_offset_secs
+);
+
+/**
  * Add a 2D line series to subplot `ax_idx`.
  *
  * `label` and `color` may be `NULL` or empty for defaults.
@@ -86,6 +200,23 @@ int32_t plotato_add_line(
     const char *label,
     const char *color,
     double linewidth
+);
+
+/**
+ * Add a 2D line series with optional styling (`PlotatoLineOpts`) to subplot `ax_idx`.
+ *
+ * `opts` may be `NULL` for defaults; inside `opts`, `alpha <= 0.0` or `NaN` defaults to `1.0`.
+ */
+int32_t plotato_add_line_styled(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *x,
+    const double *y,
+    size_t n,
+    const char *label,
+    const char *color,
+    double linewidth,
+    const PlotatoLineOpts *opts
 );
 
 /**
@@ -106,6 +237,23 @@ int32_t plotato_add_scatter(
 );
 
 /**
+ * Add a 2D scatter series with optional styling (`PlotatoScatterOpts`) to subplot `ax_idx`.
+ *
+ * `opts` may be `NULL` for defaults; when `opts->c_values` is non-null it must have `n` elements.
+ */
+int32_t plotato_add_scatter_styled(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *x,
+    const double *y,
+    size_t n,
+    double size,
+    const char *label,
+    const char *color,
+    const PlotatoScatterOpts *opts
+);
+
+/**
  * Add a vertical bar series to subplot `ax_idx`.
  *
  * Pass `width <= 0.0` for default bar width (`0.8`).
@@ -123,6 +271,23 @@ int32_t plotato_add_bar(
 );
 
 /**
+ * Add a vertical or horizontal bar series with optional styling (`PlotatoBarOpts`) to subplot `ax_idx`.
+ *
+ * `opts` may be `NULL` for defaults.
+ */
+int32_t plotato_add_bar_styled(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *x,
+    const double *h,
+    size_t n,
+    double width,
+    const char *label,
+    const char *color,
+    const PlotatoBarOpts *opts
+);
+
+/**
  * Add a 2D heatmap (`nrows * ncols` row-major values) to subplot `ax_idx`.
  *
  * `cmap` may be `NULL` or empty for the theme's default sequential colormap.
@@ -134,6 +299,113 @@ int32_t plotato_add_heatmap(
     size_t nrows,
     size_t ncols,
     const char *cmap
+);
+
+/**
+ * Add a 2D heatmap with optional styling (`PlotatoHeatmapOpts`) to subplot `ax_idx`.
+ *
+ * `opts` may be `NULL` for defaults (`vmin`/`vmax` `NaN` = auto).
+ */
+int32_t plotato_add_heatmap_styled(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *z,
+    size_t nrows,
+    size_t ncols,
+    const char *cmap,
+    const PlotatoHeatmapOpts *opts
+);
+
+/**
+ * Add a 1D histogram series to subplot `ax_idx`.
+ *
+ * Pass `bins == 0` for automatic bin selection; pass `density != 0` to normalize to a PDF.
+ * `label` and `color` may be `NULL` or empty for defaults.
+ */
+int32_t plotato_add_hist(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *values,
+    size_t n,
+    size_t bins,
+    int32_t density,
+    const char *label,
+    const char *color
+);
+
+/**
+ * Add a 2D error-bar series to subplot `ax_idx`.
+ *
+ * `yerr` may be `NULL` or an array of length `n`.
+ * `label` and `color` may be `NULL` or empty; pass `linewidth <= 0.0` for theme default.
+ */
+int32_t plotato_add_errorbar(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *x,
+    const double *y,
+    const double *yerr,
+    size_t n,
+    const char *label,
+    const char *color,
+    double linewidth
+);
+
+/**
+ * Add a shaded fill-between band between `y1` and `y2` along `x` to subplot `ax_idx`.
+ *
+ * `y2` may be `NULL` to fill against `0.0`.
+ * Pass `alpha <= 0.0` for default (`0.35`). `label` and `color` may be `NULL` or empty.
+ */
+int32_t plotato_add_fill_between(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *x,
+    const double *y1,
+    const double *y2,
+    size_t n,
+    const char *label,
+    const char *color,
+    double alpha
+);
+
+/**
+ * Add line (`filled == 0`) or filled (`filled != 0`) contours on an `nrows x ncols` grid
+ * (`x` length `ncols`, `y` length `nrows`, row-major `z` length `nrows * ncols`) to subplot `ax_idx`.
+ *
+ * If `levels` is `NULL`, `n_levels` auto-levels are computed (`n_levels == 0` defaults to 8).
+ * `extend` accepts `NULL`/`""`/`"neither"`, `"min"`, `"max"`, or `"both"`.
+ * `cmap` may be `NULL`/empty for default sequential colormap; `alpha <= 0.0` defaults to `1.0`.
+ */
+int32_t plotato_add_contour(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *x,
+    const double *y,
+    const double *z,
+    size_t nrows,
+    size_t ncols,
+    const double *levels,
+    size_t n_levels,
+    int32_t filled,
+    const char *extend,
+    const char *cmap,
+    double alpha
+);
+
+/**
+ * Add a text annotation at data coordinates `(x, y)` on subplot `ax_idx`.
+ *
+ * Pass `fontsize <= 0.0` for theme default font size; `color` may be `NULL` or empty.
+ */
+int32_t plotato_add_annotation(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *text,
+    double x,
+    double y,
+    double fontsize,
+    const char *color
 );
 
 /**
@@ -176,6 +448,22 @@ int32_t plotato_add_colorbar(
     const char *cmap,
     double vmin,
     double vmax,
+    const char *label
+);
+
+/**
+ * Add a mappable-synced colorbar attached to subplot `ax_idx`, automatically
+ * deriving `colormap`, `vmin`, `vmax` (and `extend` for contours) from a plotted series.
+ *
+ * Pass `series_idx < 0` to select the most recent colormapped series on `ax_idx`,
+ * or a 0-based series index on `ax_idx`.
+ * `side` and `label` may be `NULL` or empty (`side` defaults to `"right"`).
+ */
+int32_t plotato_add_series_colorbar(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    int32_t series_idx,
+    const char *side,
     const char *label
 );
 
@@ -547,6 +835,14 @@ PlotatoBuffer plotato_render_svg(const PlotatoFigure *fig);
  * Pass `dpi == 0.0` to use the figure's configured DPI.
  */
 PlotatoBuffer plotato_render_png(const PlotatoFigure *fig, double dpi);
+
+/**
+ * Render `fig` to RGBA8 PNG bytes at `dpi` via the pure-Rust CPU rasterizer,
+ * without initializing a GPU context.
+ *
+ * Pass `dpi == 0.0` to use the figure's configured DPI.
+ */
+PlotatoBuffer plotato_render_png_cpu(const PlotatoFigure *fig, double dpi);
 
 /** Render `fig` to publication vector PDF bytes. */
 PlotatoBuffer plotato_render_pdf(const PlotatoFigure *fig);
