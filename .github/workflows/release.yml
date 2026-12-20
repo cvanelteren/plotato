@@ -43,8 +43,10 @@ jobs:
             target: x64
             manylinux: ""
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - uses: PyO3/maturin-action@v1
@@ -52,7 +54,7 @@ jobs:
           target: ${{ matrix.target }}
           args: --release --out dist --find-interpreter
           manylinux: ${{ matrix.manylinux }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: wheels-${{ matrix.os }}-${{ matrix.target }}
           path: dist
@@ -61,12 +63,14 @@ jobs:
     name: Build Python sdist
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: PyO3/maturin-action@v1
         with:
           command: sdist
           args: --out dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: wheels-sdist
           path: dist
@@ -79,7 +83,7 @@ jobs:
       name: pypi
       url: https://pypi.org/p/plotato
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: wheels-*
           merge-multiple: true
@@ -93,16 +97,34 @@ jobs:
     name: Publish Rust crates to crates.io
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - name: Install Linux native dependencies for crate verification
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libfontconfig1-dev \
+            libfreetype-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libxcb1-dev \
+            libwayland-dev \
+            libvulkan1 \
+            mesa-vulkan-drivers \
+            fonts-dejavu-core
       - uses: dtolnay/rust-toolchain@stable
       - name: Publish workspace crates in dependency order
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
+          set -euo pipefail
           if [ -z "$CARGO_REGISTRY_TOKEN" ]; then
             echo "CARGO_REGISTRY_TOKEN not configured; skipping crates.io publish."
             exit 0
           fi
+          VERSION=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "plotato") | .version')
           CRATES=(
             plotato-style
             plotato-geo
@@ -118,8 +140,23 @@ jobs:
             plotato
           )
           for crate in "${CRATES[@]}"; do
-            echo "=== Publishing $crate ==="
-            cargo publish -p "$crate" --no-verify || echo "Note: $crate may already be published at this version"
+            if curl -sf -A "plotato-release-ci (https://github.com/cvanelteren/plotato)" \
+              "https://crates.io/api/v1/crates/${crate}/${VERSION}" >/dev/null; then
+              echo "=== Skipping $crate $VERSION (already published on crates.io) ==="
+              continue
+            fi
+            echo "=== Publishing $crate $VERSION ==="
+            LOG_FILE=$(mktemp)
+            if ! cargo publish -p "$crate" 2>&1 | tee "$LOG_FILE"; then
+              if grep -qiE "already uploaded|already exists on crates\.io" "$LOG_FILE"; then
+                echo "$crate $VERSION was already uploaded to crates.io; continuing."
+                rm -f "$LOG_FILE"
+                continue
+              fi
+              rm -f "$LOG_FILE"
+              exit 1
+            fi
+            rm -f "$LOG_FILE"
             sleep 25
           done
 
@@ -146,7 +183,9 @@ jobs:
             triplet: x86_64-w64-mingw32
             libfile: plotato_ffi.dll
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: dtolnay/rust-toolchain@stable
       - name: Build plotato-ffi
         run: cargo build --release -p plotato-ffi
@@ -156,7 +195,7 @@ jobs:
           mkdir -p pkg/lib
           cp "target/release/${{ matrix.libfile }}" pkg/lib/
           tar -czf "plotato_ffi-${{ matrix.triplet }}.tar.gz" -C pkg .
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: julia-ffi-${{ matrix.triplet }}
           path: plotato_ffi-*.tar.gz
@@ -166,13 +205,14 @@ jobs:
     needs: [julia-ffi-build]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
+          ref: ${{ inputs.tag || github.ref }}
           fetch-depth: 0
-      - uses: julia-actions/setup-julia@v2
+      - uses: julia-actions/setup-julia@v3
         with:
           version: "1.10"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: julia-ffi-*
           merge-multiple: true
@@ -231,12 +271,20 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          if ! git diff --quiet julia/Artifacts.toml; then
+          TMP_ARTIFACTS=$(mktemp)
+          cp julia/Artifacts.toml "$TMP_ARTIFACTS"
+          git checkout -- julia/Artifacts.toml 2>/dev/null || rm -f julia/Artifacts.toml
+          git fetch origin main
+          git checkout -B main origin/main
+          cp "$TMP_ARTIFACTS" julia/Artifacts.toml
+          rm -f "$TMP_ARTIFACTS"
+          if [ -n "$(git status --porcelain julia/Artifacts.toml)" ]; then
             git add julia/Artifacts.toml
             git commit -m "julia: update Artifacts.toml for ${{ steps.tag.outputs.tag }}"
-            git push origin HEAD:main
+            git push origin main
           fi
           SHA=$(git rev-parse HEAD)
           gh api "repos/${{ github.repository }}/commits/${SHA}/comments" \
@@ -249,8 +297,10 @@ jobs:
     name: Validate citation metadata & sync Zenodo
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install PyYAML
@@ -378,10 +428,18 @@ jobs:
               newver = api_request("POST", f"{api_url}/deposit/depositions/{record_id}/actions/newversion")
               draft_url = newver["links"]["latest_draft"]
               deposition = api_request("GET", draft_url)
+              dep_id = deposition["id"]
+              for existing_file in deposition.get("files", []):
+                  file_id = existing_file.get("id")
+                  if file_id:
+                      api_request(
+                          "DELETE",
+                          f"{api_url}/deposit/depositions/{dep_id}/files/{file_id}",
+                      )
           else:
               deposition = api_request("POST", f"{api_url}/deposit/depositions", data=b"{}")
+              dep_id = deposition["id"]
 
-          dep_id = deposition["id"]
           bucket_url = deposition["links"]["bucket"]
 
           with archive_path.open("rb") as fh:

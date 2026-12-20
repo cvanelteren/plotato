@@ -3,6 +3,9 @@ name = "plotato-export-svg"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+readme.workspace = true
+description = "Publication-grade vector SVG backend for Plotato"
 
 [dependencies]
 plotato-style.workspace = true

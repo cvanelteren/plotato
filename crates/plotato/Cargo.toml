@@ -3,6 +3,8 @@ name = "plotato"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+readme.workspace = true
 description = "Ergonomic native Rust plotting facade for Plotato"
 
 [dependencies]

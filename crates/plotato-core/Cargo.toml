@@ -3,6 +3,9 @@ name = "plotato-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+readme.workspace = true
+description = "Core figure, axes, series, and geometry specifications for Plotato"
 
 [dependencies]
 plotato-style.workspace = true

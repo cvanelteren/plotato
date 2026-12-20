@@ -3,6 +3,9 @@ name = "plotato-window"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+readme.workspace = true
+description = "Interactive GPUI desktop windowing viewer for Plotato"
 
 [dependencies]
 plotato-style.workspace = true

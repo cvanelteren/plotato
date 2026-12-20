@@ -3,6 +3,9 @@ name = "plotato-py"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+publish = false
+description = "PyO3 Python extension module for Plotato"
 
 [lib]
 name = "_plotato"
@@ -24,6 +27,6 @@ plotato-export-typst.workspace = true
 plotato-render-wgpu.workspace = true
 plotato-wasm.workspace = true
 plotato-window = { workspace = true, optional = true }
-pyo3.workspace = true
+pyo3 = { workspace = true, features = ["abi3-py310"] }
 numpy.workspace = true
 serde_json.workspace = true
