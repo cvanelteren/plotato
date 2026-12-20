@@ -1802,6 +1802,16 @@ class RcConfigurator(dict[str, Any]):
 
     def __setitem__(self, key: str, value: Any) -> None:
         canon = _canonical_key(key)
+        if canon == "cycle" and value is not None:
+            if isinstance(value, (int, float, bool)):
+                raise ValueError(f"Invalid cycle specification: {value!r}")
+            if not hasattr(value, "by_key"):
+                from .colors import Cycle
+
+                try:
+                    Cycle(value)
+                except Exception as exc:
+                    raise ValueError(f"Invalid cycle specification: {value!r}") from exc
         super().__setitem__(canon, value)
         self._explicit.add(canon)
         if canon in _TICK_PROPAGATION:

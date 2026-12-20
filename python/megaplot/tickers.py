@@ -929,6 +929,8 @@ class CFDatetimeFormatter(BaseFormatter):
             dt = val
         elif isinstance(val, _dt.date):
             dt = _dt.datetime(val.year, val.month, val.day)
+        elif hasattr(val, "strftime") and hasattr(val, "year") and hasattr(val, "month") and hasattr(val, "day"):
+            dt = val
         else:
             v = float(val)
             if not math.isfinite(v):

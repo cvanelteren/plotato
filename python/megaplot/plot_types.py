@@ -696,6 +696,8 @@ def treemap(
     else:
         vals = np.asarray(values, dtype=np.float64).ravel()
 
+    if np.any(np.isfinite(vals) & (vals < 0.0)):
+        raise ValueError("treemap() values must be non-negative")
     pos_items = [(i, float(v)) for i, v in enumerate(vals) if np.isfinite(v) and v > 0.0]
     if not pos_items:
         raise ValueError("treemap() requires at least one positive finite value")
@@ -1381,6 +1383,7 @@ def parametric(
         raise ValueError("parametric() requires at least 2 points")
 
     cat_labels: list[str] | None = None
+    vertex_colored = True
     if c is None:
         ds = np.hypot(np.diff(x_arr), np.diff(y_arr))
         arc = np.concatenate([[0.0], np.cumsum(ds)])
@@ -1393,8 +1396,7 @@ def parametric(
         else:
             c_arr = np.asarray(c, dtype=np.float64).ravel()
         if c_arr.size == x_arr.size - 1:
-            c_seg = c_arr
-            c_arr = np.concatenate([c_seg, [c_seg[-1]]])
+            vertex_colored = False
         elif c_arr.size != x_arr.size:
             raise ValueError(f"c length ({c_arr.size}) must match x/y length ({x_arr.size})")
 
@@ -1416,66 +1418,122 @@ def parametric(
         vcenter=vcenter,
     )
 
-    mid_c = 0.5 * (c_arr[:-1] + c_arr[1:])
-    valid_seg = (
-        np.isfinite(x_arr[:-1])
-        & np.isfinite(x_arr[1:])
-        & np.isfinite(y_arr[:-1])
-        & np.isfinite(y_arr[1:])
-        & np.isfinite(mid_c)
-    )
-    safe_mid = np.where(valid_seg, mid_c, rmin)
-    norm_vals = _eval_norm_array(safe_mid, rmin, rmax, eff_norm)
-    if resolved_levels is not None and len(resolved_levels) >= 2:
+    if cat_labels is not None:
+        bins = max(2, len(cat_labels))
+        rmin = -0.5
+        rmax = float(len(cat_labels) - 0.5)
+    elif resolved_levels is not None and len(resolved_levels) >= 2:
         bins = max(2, len(resolved_levels) - 1)
     else:
         bins = max(2, int(cm.discrete) if cm.discrete is not None else int(n_bins))
-    seg_bin = np.where(valid_seg, np.minimum(bins - 1, (norm_vals * bins).astype(np.int64)), -1)
 
-    # Group contiguous valid segments sharing the same quantized color bucket to keep series count compact.
-    start = 0
-    first = True
-    while start < seg_bin.size:
-        b = int(seg_bin[start])
-        if b < 0:
-            start += 1
-            continue
-        end = start + 1
-        while end < seg_bin.size and int(seg_bin[end]) == b:
-            end += 1
-        col = cm.sample(b / float(bins - 1))
-        ax.plot(
-            x_arr[start : end + 1],
-            y_arr[start : end + 1],
-            color=col,
-            linewidth=eff_lw,
-            alpha=float(alpha),
-            label=label if first else None,
-        )
-        first = False
-        start = end
+    def _sample_bin_color(b_idx: int) -> str:
+        # Use bin-center sampling for discrete/categorical colorbars so polyline colors match
+        # each discrete colorbar band identically (UltraPlot `parametric` parity).
+        if cat_labels is not None or resolved_levels is not None or cm.discrete is not None:
+            t = (float(b_idx) + 0.5) / float(bins)
+        else:
+            t = float(b_idx) / float(max(1, bins - 1))
+        return cm.sample(t)
 
-    # Smooth circular vertex join caps for thick polylines to avoid notched/stubbed joints.
-    if eff_lw >= 4.0 and x_arr.size >= 3:
-        join_s = (eff_lw * 0.92) ** 2
-        interior_valid = valid_seg[:-1] & valid_seg[1:] & np.isfinite(c_arr[1:-1])
-        safe_v = np.where(interior_valid, c_arr[1:-1], rmin)
-        v_norm = _eval_norm_array(safe_v, rmin, rmax, eff_norm)
-        v_bin = np.where(interior_valid, np.minimum(bins - 1, (v_norm * bins).astype(np.int64)), -1)
-        for b_val in np.unique(v_bin):
-            if b_val < 0:
-                continue
-            mask_b = v_bin == b_val
-            col_b = cm.sample(int(b_val) / float(bins - 1))
-            ax.scatter(
-                x_arr[1:-1][mask_b],
-                y_arr[1:-1][mask_b],
-                s=join_s,
-                color=col_b,
-                marker="o",
-                edgewidth=0.0,
-                alpha=float(alpha),
+    if vertex_colored:
+        # UltraPlot midpoint-split rendering: each vertex `i` owns `[mid(i-1, i), pt_i, mid(i, i+1)]`
+        # so all N vertex colors appear on the curve and thick interior vertices form crisp miter joins.
+        mx = 0.5 * (x_arr[:-1] + x_arr[1:])
+        my = 0.5 * (y_arr[:-1] + y_arr[1:])
+        valid_pt = np.isfinite(x_arr) & np.isfinite(y_arr) & np.isfinite(c_arr)
+        safe_c = np.where(valid_pt, c_arr, rmin)
+        if cat_labels is not None:
+            v_bin = np.where(
+                valid_pt,
+                np.clip(np.rint(safe_c).astype(np.int64), 0, bins - 1),
+                -1,
             )
+        else:
+            v_norm = _eval_norm_array(safe_c, rmin, rmax, eff_norm)
+            v_bin = np.where(
+                valid_pt,
+                np.clip((v_norm * bins).astype(np.int64), 0, bins - 1),
+                -1,
+            )
+
+        # Merge contiguous vertices sharing the same color bucket into one polyline.
+        i = 0
+        first = True
+        n_pts = x_arr.size
+        while i < n_pts:
+            b = int(v_bin[i])
+            if b < 0:
+                i += 1
+                continue
+            j = i + 1
+            while j < n_pts and int(v_bin[j]) == b:
+                j += 1
+            xs_piece: list[float] = []
+            ys_piece: list[float] = []
+            if i > 0 and bool(valid_pt[i - 1]):
+                xs_piece.append(float(mx[i - 1]))
+                ys_piece.append(float(my[i - 1]))
+            for k in range(i, j):
+                xs_piece.append(float(x_arr[k]))
+                ys_piece.append(float(y_arr[k]))
+            if j < n_pts and bool(valid_pt[j]):
+                xs_piece.append(float(mx[j - 1]))
+                ys_piece.append(float(my[j - 1]))
+            if len(xs_piece) >= 2:
+                ax.plot(
+                    xs_piece,
+                    ys_piece,
+                    color=_sample_bin_color(b),
+                    linewidth=eff_lw,
+                    alpha=float(alpha),
+                    label=label if first else None,
+                )
+                first = False
+            i = j
+    else:
+        valid_seg = (
+            np.isfinite(x_arr[:-1])
+            & np.isfinite(x_arr[1:])
+            & np.isfinite(y_arr[:-1])
+            & np.isfinite(y_arr[1:])
+            & np.isfinite(c_arr)
+        )
+        safe_seg = np.where(valid_seg, c_arr, rmin)
+        if cat_labels is not None:
+            seg_bin = np.where(
+                valid_seg,
+                np.clip(np.rint(safe_seg).astype(np.int64), 0, bins - 1),
+                -1,
+            )
+        else:
+            norm_vals = _eval_norm_array(safe_seg, rmin, rmax, eff_norm)
+            seg_bin = np.where(
+                valid_seg,
+                np.clip((norm_vals * bins).astype(np.int64), 0, bins - 1),
+                -1,
+            )
+
+        start = 0
+        first = True
+        while start < seg_bin.size:
+            b = int(seg_bin[start])
+            if b < 0:
+                start += 1
+                continue
+            end = start + 1
+            while end < seg_bin.size and int(seg_bin[end]) == b:
+                end += 1
+            ax.plot(
+                x_arr[start : end + 1],
+                y_arr[start : end + 1],
+                color=_sample_bin_color(b),
+                linewidth=eff_lw,
+                alpha=float(alpha),
+                label=label if first else None,
+            )
+            first = False
+            start = end
 
     from .axes import Mappable
 

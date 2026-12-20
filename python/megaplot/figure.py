@@ -322,6 +322,15 @@ def set_backend(name: str) -> str:
     """Set the global default MegaPlot rendering backend."""
     global _CURRENT_BACKEND
     _CURRENT_BACKEND = _normalize_backend(name)
+    try:
+        from . import backends as _backends_mod
+
+        mapped = "wgpu" if _CURRENT_BACKEND in ("auto", "wgpu-fast", "wgpu-quality") else _CURRENT_BACKEND
+        if mapped in _backends_mod._REGISTRY:
+            _backends_mod._ACTIVE_BACKEND = mapped
+            rc["backend"] = mapped
+    except Exception:
+        pass
     return _CURRENT_BACKEND
 
 
@@ -1389,6 +1398,17 @@ class Figure:
             existing_abc = json.loads(self._handle.to_json()).get("abc")
             if isinstance(existing_abc, dict) and existing_abc.get("style"):
                 self._handle.set_abc(str(existing_abc["style"]), str(eff_abcloc))
+
+        for _abc_k, _abc_v in (
+            ("abcborder", abcborder),
+            ("abcbbox", abcbbox),
+            ("abcsize", abcsize),
+            ("abcweight", abcweight),
+            ("abccolor", abccolor),
+            ("abcpad", abcpad),
+        ):
+            if _abc_v is not None and _abc_k not in axes_kwargs:
+                axes_kwargs[_abc_k] = _abc_v
 
         if align_row_titles is not None:
             self._handle.set_align_row_titles(bool(align_row_titles))
@@ -3851,8 +3871,19 @@ def subplots(
 
     # Wire explicit `rc` overrides, 5-level share levels, grid spacing, and super-labels.
     ov = rc.to_theme_override()
+    custom_cycle_colors: list[str] | None = None
+    if ov and "cycle" in ov and not isinstance(ov["cycle"], str):
+        raw_cyc = ov.pop("cycle")
+        try:
+            custom_cycle_colors = Cycle(raw_cyc).to_megaplot_cycle()
+        except Exception:
+            if isinstance(raw_cyc, (list, tuple)):
+                custom_cycle_colors = [str(c) for c in raw_cyc]
     if ov:
         handle.set_theme_override(ov)
+    if custom_cycle_colors:
+        for _ax in fig._axes:
+            _ax.set_prop_cycle(custom_cycle_colors)
     if sx_lvl is not None or sy_lvl is not None:
         handle.set_share_levels(sx_lvl, sy_lvl)
 

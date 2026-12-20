@@ -193,6 +193,11 @@ def unregister_backend(name: str) -> None:
         fallback = "wgpu" if "wgpu" in _REGISTRY else (next(iter(_REGISTRY), "wgpu"))
         _ACTIVE_BACKEND = fallback
         rc["backend"] = fallback
+        import sys as _sys
+
+        _fig_mod = _sys.modules.get("megaplot.figure")
+        if _fig_mod is not None:
+            _fig_mod._CURRENT_BACKEND = "wgpu-quality" if fallback == "wgpu" else fallback
 
 
 def list_backends() -> list[str]:
@@ -219,6 +224,11 @@ def set_backend(name: str) -> str:
     canonical = _resolve_backend_name(name)
     _ACTIVE_BACKEND = canonical
     rc["backend"] = canonical
+    import sys as _sys
+
+    _fig_mod = _sys.modules.get("megaplot.figure")
+    if _fig_mod is not None:
+        _fig_mod._CURRENT_BACKEND = canonical
     return canonical
 
 
@@ -231,13 +241,20 @@ def get_backend_spec(name: str | None = None) -> BackendSpec:
 @contextmanager
 def backend_context(name: str) -> Iterator[str]:
     """Temporarily switch the active rendering backend inside a ``with`` block."""
+    import sys as _sys
+
     prev = get_backend()
     prev_explicit = rc.is_explicit("backend")
+    _fig_mod = _sys.modules.get("megaplot.figure")
+    prev_fig_backend = getattr(_fig_mod, "_CURRENT_BACKEND", None) if _fig_mod is not None else None
     canonical = set_backend(name)
     try:
         yield canonical
     finally:
         set_backend(prev)
+        _fig_mod_after = _sys.modules.get("megaplot.figure")
+        if prev_fig_backend is not None and _fig_mod_after is not None:
+            _fig_mod_after._CURRENT_BACKEND = prev_fig_backend
         if not prev_explicit:
             rc._explicit.discard("backend")
 

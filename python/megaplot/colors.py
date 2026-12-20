@@ -2652,9 +2652,11 @@ class Cycle:
 
 
 def resolve_cycle_spec(cycle: Any) -> Any:
-    """Convert a `Cycle` helper into a list of hex strings acceptable by Rust `parse_cycle`."""
+    """Convert a `Cycle` or `Colormap` helper into a list of hex strings acceptable by Rust `parse_cycle`."""
     if isinstance(cycle, Cycle):
         return cycle.to_megaplot_cycle()
+    if isinstance(cycle, Colormap):
+        return cycle.colors(cycle.discrete or 6)
     if isinstance(cycle, str):
         custom = _lookup_custom_cycle(cycle.strip())
         if custom is not None:

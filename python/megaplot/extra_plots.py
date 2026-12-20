@@ -925,7 +925,7 @@ def beeswarm(
     colorbar_kw: Mapping[str, Any] | None = None,
     sort: bool | None = None,
     max_display: int | None = None,
-    zero_line: bool = True,
+    zero_line: bool = False,
     edgecolor: Any = None,
     ec: Any = None,
     linewidth: float | None = None,
@@ -1081,7 +1081,7 @@ def beeswarm(
     elif vertical is not None:
         eff_orient = "v" if vertical else "h"
     else:
-        eff_orient = "h" if shap_mode else "v"
+        eff_orient = "h"
     is_horiz = eff_orient.strip().lower().startswith("h")
     half_w = max(0.05, 0.5 * float(width))
 
@@ -1198,17 +1198,26 @@ def beeswarm(
             ax.format(xticks=pos_list, xticklabels=lbl_list)
 
     if shap_mode and all_x:
-        eff_cmap = cmap if cmap is not None else "CoolWarm"
+        eff_cmap = cmap if cmap is not None else "BuRd"
         fx = np.concatenate(all_x)
         fy = np.concatenate(all_y)
         fc = np.concatenate(all_c)
+        eff_norm = norm
+        eff_levels: list[float] | None = None
+        if eff_norm is None and vmin is None and vmax is None and eff_vmin < 0.0 < eff_vmax:
+            # UltraPlot default diverging auto-discretization for feature-value beeswarm (`BuRd`).
+            abs_max = max(abs(eff_vmin), abs(eff_vmax))
+            eff_vmin = -abs_max
+            eff_vmax = abs_max
+            eff_levels = np.linspace(eff_vmin, eff_vmax, 11).tolist()
         mappable = ax.scatter(
             fx,
             fy,
             s=eff_s,
             c=fc,
             cmap=eff_cmap,
-            norm=norm,
+            norm=eff_norm,
+            levels=eff_levels,
             vmin=eff_vmin,
             vmax=eff_vmax,
             alpha=float(alpha),

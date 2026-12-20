@@ -196,6 +196,39 @@ def extract_grouped_hue(
     Preserves order of first appearance of each hue level.
     """
     hue_key = hue if hue is not None else by
+
+    # Handle xarray DataArray / Dataset slicing along a dimension named `hue` / `by`
+    if data is not None and hue_key is not None and isinstance(hue_key, str):
+        xr_target: Any = None
+        if _is_xarray_dataarray(data) and hue_key in getattr(data, "dims", ()):
+            xr_target = data
+        elif (
+            _is_xarray_dataset(data)
+            and isinstance(y, str)
+            and y in data.data_vars
+            and hue_key in getattr(data[y], "dims", ())
+        ):
+            xr_target = data[y]
+        if xr_target is not None:
+            if hue_key in xr_target.coords:
+                coord_vals = xr_target.coords[hue_key].values.tolist()
+            else:
+                coord_vals = list(range(int(xr_target.sizes[hue_key])))
+            xr_groups: list[tuple[Any, dict[str, np.ndarray | None]]] = []
+            for idx, lvl in enumerate(coord_vals):
+                sub = xr_target.isel({hue_key: idx})
+                sub_y = _to_numpy_1d(sub.values)
+                if isinstance(x, str) and x in sub.coords:
+                    sub_x = _to_numpy_1d(sub.coords[x].values)
+                elif x is not None and not isinstance(x, str):
+                    sub_x = _to_numpy_1d(x)
+                elif sub.ndim == 1 and sub.dims and sub.dims[0] in sub.coords:
+                    sub_x = _to_numpy_1d(sub.coords[sub.dims[0]].values)
+                else:
+                    sub_x = np.arange(len(sub_y), dtype=np.float64)
+                xr_groups.append((lvl, {"x": sub_x, "y": sub_y}))
+            return xr_groups
+
     x_arr, y_arr = extract_xy(data=data, x=x, y=y)
 
     if hue_key is None:

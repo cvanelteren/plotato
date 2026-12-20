@@ -57,6 +57,7 @@ _INSET_COLORBAR_LOCS = frozenset(
 _DIVERGING_CMAP_NAMES = frozenset(
     {
         "rdbu",
+        "burd",
         "balance",
         "coolwarm",
         "bwr",
@@ -1081,8 +1082,18 @@ def _format_pint_label(obj: Any) -> str | None:
 
 
 def _coerce_single_color(c: Any) -> Any:
-    """Convert an RGB/RGBA numeric tuple/list/array to a hex string; pass strings/None through."""
-    if c is None or isinstance(c, str):
+    """Convert an RGB/RGBA numeric tuple/list/array or custom registered color name to a hex string."""
+    if c is None:
+        return None
+    if isinstance(c, str):
+        from . import colors as _colors_mod
+
+        low = c.strip().lower()
+        custom = _colors_mod._CUSTOM_COLORS.get(low)
+        if custom is not None:
+            if isinstance(custom, str):
+                return custom
+            return rgba_to_hex(custom, include_alpha=(len(custom) == 4 and custom[3] < 1.0))
         return c
     if isinstance(c, np.ndarray):
         if c.ndim == 2 and c.shape[0] > 0 and c.shape[1] in (3, 4):
@@ -2033,6 +2044,7 @@ class Mappable:
         *,
         levels: list[float] | None = None,
         norm: Any = None,
+        extend: str | None = None,
         array: Any = None,
         edgecolors: Any = None,
         sizes: Any = None,
@@ -2043,6 +2055,7 @@ class Mappable:
         self.axes_id = int(axes_id)
         self.levels: list[float] | None = list(levels) if levels is not None else None
         self.norm: Any = norm
+        self.extend: str | None = extend
         self._array = None if array is None else np.asarray(array)
         self._edgecolors = edgecolors
         self._sizes = sizes
@@ -2974,6 +2987,8 @@ class Axes:
             cb_kw = dict(colorbar_kw) if colorbar_kw is not None else {}
             if isinstance(colorbar, str):
                 cb_kw.setdefault("loc", colorbar)
+            if mappable is not None and getattr(mappable, "extend", None) is not None:
+                cb_kw.setdefault("extend", mappable.extend)
             self.colorbar(mappable, **cb_kw)
         if legend is not None and legend is not False:
             leg_kw = dict(legend_kw) if legend_kw is not None else {}
@@ -3031,6 +3046,8 @@ class Axes:
         """Unified 2D colormap, bounds, norm, and discrete-levels pipeline."""
         if extend is not None and str(extend).strip().lower() not in _VALID_EXTEND:
             raise ValueError(f"extend must be one of {sorted(_VALID_EXTEND)}, got {extend!r}")
+        if norm is not None and vcenter is not None:
+            raise ValueError("Cannot specify both 'norm' and 'vcenter'")
 
         raw_cmap = cmap if cmap is not None else colormap
         if raw_cmap is None and colors is not None:
@@ -3038,16 +3055,6 @@ class Axes:
                 raw_cmap = Colormap([colors, colors])
             elif isinstance(colors, (list, tuple, np.ndarray)):
                 raw_cmap = Colormap(list(colors))
-        if raw_cmap is None:
-            if cyclic:
-                raw_cmap = "twilight"
-            elif diverging:
-                raw_cmap = "RdBu"
-            elif qualitative:
-                raw_cmap = "tab10"
-            elif sequential:
-                raw_cmap = self._default_cmap()
-        resolved_cmap = self._register_cmap(raw_cmap, cmap_kw=cmap_kw)
 
         eff_norm: Any = norm
         if eff_norm is not None and norm_kw:
@@ -3089,6 +3096,19 @@ class Axes:
                 lo = auto_lo
             if hi is None:
                 hi = auto_hi
+
+        if raw_cmap is None:
+            if cyclic:
+                raw_cmap = "twilight"
+            elif diverging:
+                raw_cmap = rc.get("cmap.diverging", "BuRd")
+            elif qualitative:
+                raw_cmap = "tab10"
+            elif sequential:
+                raw_cmap = self._default_cmap()
+            elif not positive and not negative and lo < 0.0 < hi:
+                raw_cmap = rc.get("cmap.diverging", "BuRd")
+        resolved_cmap = self._register_cmap(raw_cmap, cmap_kw=cmap_kw)
 
         if positive and vmin is None:
             lo = 0.0
@@ -3183,6 +3203,7 @@ class Axes:
             self._id,
             levels=resolved_levels,
             norm=eff_norm,
+            extend=extend,
         )
         self._last_mappable = mappable
         return mappable
@@ -3629,7 +3650,17 @@ class Axes:
 
         fmt = None
         if len(args) == 1:
-            if _is_skycoord(args[0]):
+            if (
+                data is None
+                and (x is not None or y is not None or hue is not None or by is not None)
+                and (
+                    _is_duck_xarray_dataarray(args[0])
+                    or hasattr(args[0], "data_vars")
+                    or (hasattr(args[0], "columns") and (hasattr(args[0], "iloc") or hasattr(args[0], "get_column")))
+                )
+            ):
+                data = args[0]
+            elif _is_skycoord(args[0]):
                 x = args[0]
             else:
                 y = args[0]
@@ -3673,16 +3704,12 @@ class Axes:
                 if autoformat:
                     auto_ylabel = _format_xarray_label(y)
                 y = y.values
-
-        # Convert cftime object arrays to float days since epoch safely
-        if x is not None and not isinstance(x, str):
-            x_probe = np.asarray(x)
-            if x_probe.dtype == object and x_probe.size > 0 and hasattr(x_probe.flat[0], "year") and hasattr(x_probe.flat[0], "month"):
-                t0 = x_probe.flat[0]
-                try:
-                    x = np.asarray([(t - t0).days + (t - t0).seconds / 86400.0 for t in x_probe.ravel()], dtype=np.float64)
-                except Exception:
-                    x = np.arange(x_probe.size, dtype=np.float64)
+            elif data is None and x is None and y is not None and hasattr(y, "index") and hasattr(y, "columns"):
+                idx_obj = getattr(y, "index", None)
+                if idx_obj is not None:
+                    if autoformat and getattr(idx_obj, "name", None):
+                        auto_xlabel = str(idx_obj.name)
+                    x = idx_obj
 
         if _is_duck_pint_quantity(x):
             if autoformat:
@@ -3703,11 +3730,21 @@ class Axes:
                         auto_ylabel = f"{auto_ylabel} {pint_y}"
             y = y.magnitude
 
+        # Convert cftime object arrays to float days since epoch safely
+        if x is not None and not isinstance(x, str):
+            x_probe = np.asarray(x)
+            if x_probe.dtype == object and x_probe.size > 0 and hasattr(x_probe.flat[0], "year") and hasattr(x_probe.flat[0], "month"):
+                t0 = x_probe.flat[0]
+                try:
+                    x = np.asarray([(t - t0).days + (t - t0).seconds / 86400.0 for t in x_probe.ravel()], dtype=np.float64)
+                except Exception:
+                    x = np.arange(x_probe.size, dtype=np.float64)
+
         if autoformat:
             self._apply_autoformat_labels(auto_xlabel, auto_ylabel)
 
         fmt_col, fmt_mk, fmt_ls = _parse_mpl_fmt(fmt) if fmt else (None, None, None)
-        resolved_color = color if color is not None else (c if c is not None else fmt_col)
+        resolved_color = _coerce_single_color(color if color is not None else (c if c is not None else fmt_col))
         call_colors = self._resolve_call_cycle(cycle, cycle_kw)
         resolved_lw = (
             linewidth
@@ -4546,7 +4583,7 @@ class Axes:
                 pass
 
         def _eff_bar_width(base_w: float, pos_arr: np.ndarray) -> float:
-            if absolute_width is False and pos_arr.size >= 2:
+            if absolute_width is not True and pos_arr.size >= 2:
                 diffs = np.abs(np.diff(np.sort(pos_arr)))
                 pos_diffs = diffs[diffs > 1e-12]
                 if pos_diffs.size > 0:
@@ -6051,7 +6088,7 @@ class Axes:
 
     def fill_between(
         self,
-        x: Any,
+        x: Any = None,
         y1: Any = None,
         y2: Any = 0.0,
         *,
@@ -6062,6 +6099,8 @@ class Axes:
         stack: bool = False,
         stacked: bool = False,
         data: Any = None,
+        hue: Any = None,
+        by: Any = None,
         color: Any = None,
         colors: Any = None,
         facecolor: Any = None,
@@ -6081,7 +6120,64 @@ class Axes:
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Axes:
-        """Fill the area between curves `(x, y1)` and `(x, y2)`, supporting 2D `stack=True`, `where=`, `negpos=True`, and guide kwargs."""
+        """Fill the area between curves `(x, y1)` and `(x, y2)`, supporting 2D `stack=True`, `where=`, `negpos=True`, `hue=`/`by=`, and guide kwargs."""
+        # Support positional DataFrame/Dataset as first arg when hue/by or column names are used
+        if (
+            data is None
+            and x is not None
+            and (hue is not None or by is not None)
+            and hasattr(x, "columns")
+            and (hasattr(x, "iloc") or hasattr(x, "get_column"))
+        ):
+            data = x
+            x = None
+
+        if hue is not None or by is not None:
+            hue_key = hue if hue is not None else by
+            gx_all, gy1_all = extract_xy(data=data, x=x, y=y1)
+            if isinstance(y2, str) and data is not None:
+                _, gy2_all = extract_xy(data=data, x=x, y=y2)
+            elif np.isscalar(y2):
+                gy2_all = None
+            else:
+                gy2_all = np.asarray(y2, dtype=np.float64).ravel()
+            hue_arr = extract_1d_values(data=data, key_or_values=hue_key)
+            hue_list = hue_arr.tolist()
+            levels_h = list(dict.fromkeys(hue_list))
+            call_cols = self._resolve_call_cycle(cycle, cycle_kw)
+            for idx, lvl in enumerate(levels_h):
+                mask = np.array([v == lvl for v in hue_list], dtype=bool)
+                sub_x = gx_all[mask] if gx_all is not None else np.arange(int(mask.sum()), dtype=np.float64)
+                sub_y1 = gy1_all[mask] if gy1_all is not None else np.zeros(int(mask.sum()), dtype=np.float64)
+                sub_y2: Any = gy2_all[mask] if gy2_all is not None else y2
+                grp_col = color if color is not None else (call_cols[idx % len(call_cols)] if call_cols else None)
+                self.fill_between(
+                    sub_x,
+                    sub_y1,
+                    sub_y2,
+                    where=where,
+                    negpos=negpos,
+                    negcolor=negcolor,
+                    poscolor=poscolor,
+                    color=grp_col,
+                    facecolor=facecolor,
+                    fc=fc,
+                    alpha=alpha,
+                    edgecolor=edgecolor,
+                    edgewidth=edgewidth,
+                    linewidth=linewidth,
+                    label=str(lvl),
+                    zorder=zorder,
+                    hatch=hatch,
+                )
+            self._maybe_add_guides(
+                None,
+                colorbar=colorbar,
+                colorbar_kw=colorbar_kw,
+                legend=legend,
+                legend_kw=legend_kw,
+            )
+            return self
         if color is None:
             eff_fc = facecolor if facecolor is not None else fc
             if eff_fc is not None:
@@ -7691,10 +7787,12 @@ class Axes:
                 pct = frac * 100.0
                 if callable(eff_fmt):
                     text_str = str(eff_fmt(pct))
+                elif "{" in eff_fmt:
+                    text_str = eff_fmt.format(pct)
                 elif "%" in eff_fmt:
                     text_str = eff_fmt % pct
                 else:
-                    text_str = eff_fmt.format(pct)
+                    text_str = format(pct, eff_fmt)
             else:
                 text_str = f"{frac * 100.0:.1f}%"
 
@@ -8558,8 +8656,65 @@ class Axes:
         """Add a secondary Y axis on `'right'` or `'left'`, optionally mapped via `functions=(fwd, inv)`."""
         return self._secondary_axis_impl("y", location, functions, ticks, labels, label)
 
-    dualx = secondary_xaxis
-    dualy = secondary_yaxis
+    def dualx(
+        self,
+        funcscale: Any = "top",
+        *,
+        location: str | None = None,
+        functions: tuple[Callable[[Any], Any], Callable[[Any], Any]] | None = None,
+        ticks: Sequence[float] | None = None,
+        labels: Sequence[str] | None = None,
+        label: str | None = None,
+        **kwargs: Any,
+    ) -> Axes:
+        """Add a dual X axis (`dualx((fwd, inv))` or `dualx('top', functions=(fwd, inv))`)."""
+        if isinstance(funcscale, str):
+            loc = funcscale if location is None else location
+            funcs = functions
+        else:
+            loc = "top" if location is None else location
+            if functions is not None:
+                funcs = functions
+            elif isinstance(funcscale, (tuple, list)) and len(funcscale) == 2:
+                funcs = (funcscale[0], funcscale[1])
+            elif callable(funcscale):
+                funcs = (funcscale, funcscale)
+            else:
+                funcs = None
+        ax2 = self._secondary_axis_impl("x", loc, funcs, ticks, labels, label)
+        if kwargs:
+            ax2.format(**kwargs)
+        return ax2
+
+    def dualy(
+        self,
+        funcscale: Any = "right",
+        *,
+        location: str | None = None,
+        functions: tuple[Callable[[Any], Any], Callable[[Any], Any]] | None = None,
+        ticks: Sequence[float] | None = None,
+        labels: Sequence[str] | None = None,
+        label: str | None = None,
+        **kwargs: Any,
+    ) -> Axes:
+        """Add a dual Y axis (`dualy((fwd, inv))` or `dualy('right', functions=(fwd, inv))`)."""
+        if isinstance(funcscale, str):
+            loc = funcscale if location is None else location
+            funcs = functions
+        else:
+            loc = "right" if location is None else location
+            if functions is not None:
+                funcs = functions
+            elif isinstance(funcscale, (tuple, list)) and len(funcscale) == 2:
+                funcs = (funcscale[0], funcscale[1])
+            elif callable(funcscale):
+                funcs = (funcscale, funcscale)
+            else:
+                funcs = None
+        ax2 = self._secondary_axis_impl("y", loc, funcs, ticks, labels, label)
+        if kwargs:
+            ax2.format(**kwargs)
+        return ax2
 
     # ------------------------------------------------------------------
     # UltraPlot Specialized Scientific Plot Types
@@ -10452,7 +10607,7 @@ class Axes:
                 dms,
                 lakes,
                 eff_round,
-                eff_geo_minor,
+                geogridminor,
                 coastcolor,
                 bordercolor,
                 eff_innerborders_color,
@@ -11473,7 +11628,7 @@ class Axes:
 
         return _legends.numlegend(self, values, **kwargs)  # type: ignore[return-value]
 
-    def sizelegend(self, sizes: Any, **kwargs: Any) -> Axes:
+    def sizelegend(self, sizes: Any = None, **kwargs: Any) -> Axes:
         """Add a marker-size legend."""
         from . import legends as _legends
 

@@ -263,6 +263,57 @@ class LegendEntry:
         if self.markersize is not None:
             self.markersize = float(self.markersize)
 
+    @classmethod
+    def line(
+        cls,
+        label: str,
+        color: str = "#1f77b4",
+        *,
+        linestyle: str | None = None,
+        ls: str | None = None,
+        linewidth: float | None = None,
+        lw: float | None = None,
+        marker: str | None = None,
+        markersize: float | None = None,
+        ms: float | None = None,
+        alpha: float = 1.0,
+    ) -> LegendEntry:
+        """Construct a line-kind `LegendEntry`."""
+        return cls(
+            label=label,
+            color=color,
+            kind="line",
+            linestyle=linestyle if linestyle is not None else ls,
+            linewidth=linewidth if linewidth is not None else lw,
+            marker=marker,
+            markersize=markersize if markersize is not None else ms,
+            alpha=alpha,
+        )
+
+    @classmethod
+    def from_marker(
+        cls,
+        label: str,
+        color: str = "#1f77b4",
+        *,
+        marker: str = "o",
+        markersize: float | None = None,
+        ms: float | None = None,
+        edgecolor: str | None = None,
+        mec: str | None = None,
+        alpha: float = 1.0,
+    ) -> LegendEntry:
+        """Construct a marker-kind `LegendEntry`."""
+        return cls(
+            label=label,
+            color=color,
+            kind="marker",
+            marker=marker,
+            markersize=markersize if markersize is not None else ms,
+            edgecolor=edgecolor if edgecolor is not None else mec,
+            alpha=alpha,
+        )
+
     def to_dict(self) -> dict[str, Any]:
         """Serialize this `LegendEntry` to a schema dict accepted by Rust `parse_legend_entries`."""
         return {
@@ -811,12 +862,21 @@ def catlegend(
         per_kw = dict(entry_kwargs)
         per_kw.pop("fill", None)
         per_kw.pop("joinstyle", None)
-        per_kw.pop("markeredgecolor", None)
-        per_kw.pop("mec", None)
+        mec_val = per_kw.pop("markeredgecolor", per_kw.pop("mec", None))
         per_kw.pop("markeredgewidth", None)
         per_kw.pop("mew", None)
-        per_kw.pop("markerfacecolor", None)
-        per_kw.pop("mfc", None)
+        mfc_val = per_kw.pop("markerfacecolor", per_kw.pop("mfc", None))
+        if mec_val is not None and "edgecolor" not in per_kw:
+            per_kw["edgecolor"] = _resolve_per_label_style(mec_val, lbl, i, default=None)
+        if mfc_val is not None:
+            resolved_mfc = _resolve_per_label_style(mfc_val, lbl, i, default=None)
+            if resolved_mfc is not None:
+                col = _color_to_hex(resolved_mfc)
+        for style_k in ("markersize", "linewidth", "linestyle", "alpha", "edgecolor", "hatch"):
+            if style_k in per_kw:
+                raw_v = per_kw[style_k]
+                if isinstance(raw_v, (list, tuple, Mapping)) and not isinstance(raw_v, (str, bytes)):
+                    per_kw[style_k] = _resolve_per_label_style(raw_v, lbl, i, default=None)
         mk = _resolve_per_label_style(markers_spec, lbl, i, default=None)
         if mk is not None:
             per_kw["marker"] = mk

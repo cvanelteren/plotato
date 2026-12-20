@@ -681,6 +681,9 @@ class LinearNorm:
         return f"LinearNorm(vmin={self.vmin!r}, vmax={self.vmax!r}, clip={self.clip!r})"
 
 
+Normalize = LinearNorm
+
+
 class DiscreteNorm:
     """Discrete meta-normalizer binning values across `levels` with optional inner `norm`."""
 
@@ -1072,6 +1075,7 @@ __all__ = [
     "SCALES_PRESETS",
     "Scale",
     "LinearNorm",
+    "Normalize",
     "DiscreteNorm",
     "DivergingNorm",
     "SegmentedNorm",
