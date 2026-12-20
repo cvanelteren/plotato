@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="430" height="144" viewBox="0 0 430 144" role="img" aria-label="plotato - Serious plots. Silly name. Runs on a potato.">
+  <defs>
+    <linearGradient id="accentBar" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ebb04d"/>
+      <stop offset="55%" stop-color="#e87d4b"/>
+      <stop offset="100%" stop-color="#28b7b4"/>
+    </linearGradient>
+  </defs>
+  <text x="4" y="60" font-family="'Inter', 'SF Pro Display', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="60" font-weight="800" letter-spacing="-2.2" fill="#1c1512">plotato</text>
+  <rect x="6" y="84" width="176" height="3.5" rx="1.75" fill="url(#accentBar)"/>
+  <text x="6" y="111" font-family="'Inter', 'SF Pro Text', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="16.5" font-weight="600" fill="#3a2e28">Serious plots. Silly name. Runs on a potato.</text>
+  <text x="6" y="133" font-family="'Inter', 'SF Pro Text', 'Segoe UI', system-ui, -apple-system, sans-serif" font-size="13" font-weight="400" fill="#6d5c52">Pure-Rust plotting engine - from the maker of UltraPlot</text>
+</svg>

@@ -1,7 +1,11 @@
 <div align="center">
-  <h1><img src="website/assets/Plotato-Jump.gif" width="112" align="center" alt="Rösti, the Plotato mascot" />&nbsp; plotato</h1>
-  <p><strong>Serious plots. Silly name. Runs on a potato.</strong></p>
-  <p>Pure-Rust scientific plotting with a drop-in Matplotlib and <a href="https://ultraplot.readthedocs.io">UltraPlot</a> API, by the maker of UltraPlot.</p>
+  <p>
+    <a href="https://plotato.readthedocs.io"><img src="website/assets/Plotato-Jump.gif" width="156" align="center" alt="Rösti, the Plotato mascot" /></a>&nbsp;&nbsp;&nbsp;<a href="https://plotato.readthedocs.io"><picture>
+      <source media="(prefers-color-scheme: dark)" srcset="website/assets/readme_wordmark_dark.svg" />
+      <source media="(prefers-color-scheme: light)" srcset="website/assets/readme_wordmark_light.svg" />
+      <img src="website/assets/readme_wordmark_dark.svg" width="420" align="center" alt="plotato - Serious plots. Silly name. Runs on a potato." />
+    </picture></a>
+  </p>
   <p>
     <a href="https://pypi.org/project/plotato/"><img src="https://img.shields.io/pypi/v/plotato?color=ebb04d&label=PyPI" alt="PyPI" /></a>
     <a href="https://crates.io/crates/plotato"><img src="https://img.shields.io/crates/v/plotato?color=d95840&label=crates.io" alt="crates.io" /></a>
@@ -14,11 +18,15 @@
 </div>
 
 <p align="center">
-  <img src="website/assets/readme_showcase.svg" width="900" alt="Plotato native vector showcase: WCS sky map, curved quiver, network graph, Robinson projection, filled contours, and ternary simplex" />
+  <a href="https://plotato.readthedocs.io/en/latest/plot-types">
+    <img src="website/assets/readme_showcase.svg" width="900" alt="Plotato native vector showcase: WCS sky map, curved quiver, network graph, Robinson projection, filled contours, and ternary simplex" />
+  </a>
 </p>
 
 <p align="center">
-  <img src="website/public/generated/benchmarks/bench_speedup.svg" width="760" alt="Plotato speedup over UltraPlot across PNG, SVG, and PDF backends" />
+  <a href="https://plotato.readthedocs.io/en/latest/benchmarks">
+    <img src="website/public/generated/benchmarks/bench_speedup.svg" width="760" alt="Plotato speedup over UltraPlot across PNG, SVG, and PDF backends" />
+  </a>
   <br />
   <sub>&lt; 100 ms across all 5 native backends (wgpu, SVG, PDF, Typst, WASM/HTML), faster than a human blink.</sub>
 </p>
@@ -47,5 +55,5 @@ fig.save("figure.svg")  # also .pdf, .png, .typ, .html
 </p>
 
 <p align="center">
-  <a href="https://plotato.readthedocs.io">Docs</a> | <a href="./DESIGN.md">Design</a> | <a href="./ARCHITECTURE.md">Architecture</a> | <a href="./AI_POLICY.md">AI Policy</a>
+  <a href="https://plotato.readthedocs.io">Docs</a> | <a href="./DESIGN.md">Design</a> | <a href="./ARCHITECTURE.md">Architecture</a> | <a href="./AI_POLICY.md">AI Policy</a> | <a href="./CITATION.cff">Cite</a>
 </p>
