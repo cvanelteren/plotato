@@ -28,7 +28,7 @@
   --container-max: 84rem;
   --wrap-max: 1120px;
 
-  /* Mascot sizing tokens (live-adjustable in local dev CMS) */
+  /* Mascot sizing tokens */
   --hero-mascot-size: clamp(200px, 21vw, 300px);
   --bench-mascot-size: clamp(140px, 14vw, 190px);
   --nav-mascot-size: 76px;

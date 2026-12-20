@@ -205,21 +205,6 @@ def _unwrap_plotato_spec(obj: Any) -> Any:
     return obj
 
 
-def _extract_geo_proj_name_and_center(
-    proj_field: Any,
-) -> tuple[str, float | None, float | None]:
-    if isinstance(proj_field, str):
-        key = proj_field.strip().lower()
-        return key, None, None
-    if isinstance(proj_field, dict) and proj_field:
-        variant, inner = next(iter(proj_field.items()))
-        key = str(variant).strip().lower()
-        if isinstance(inner, dict):
-            return key, inner.get("center_lon"), inner.get("center_lat")
-        return key, None, None
-    return "platecarree", None, None
-
-
 def _color_obj_to_hex(obj: Any) -> str | None:
     if obj is None:
         return None
@@ -236,16 +221,6 @@ def _color_obj_to_hex(obj: Any) -> str | None:
             include_alpha=True,
         )
     return None
-
-
-def _resolve_geo_fill(val: Any, default_hex: str, existing: Any) -> str | None:
-    if val is None:
-        return _color_obj_to_hex(existing)
-    if val is True:
-        return default_hex
-    if val is False:
-        return "none"
-    return str(val)
 
 
 def _resolve_geo_color_arg(
@@ -14035,41 +14010,13 @@ class Axes:
             xtick_width_pt=eff_xtickwidth,
             ytick_width_pt=eff_ytickwidth,
             title_pad_pt=_coerce_unit_pt(titlepad),
+            title_above=bool(titleabove) if titleabove is not None else None,
             title_border=bool(titleborder) if titleborder is not None else None,
             title_bbox=bool(titlebbox) if titlebbox is not None else None,
             abc_border=bool(abcborder) if abcborder is not None else None,
             abc_bbox=bool(abcbbox) if abcbbox is not None else None,
         )
-        _opt_rust_kw: dict[str, Any] = {}
-        if titleabove is not None:
-            _opt_rust_kw["title_above"] = bool(titleabove)
-        if eff_xlen_ratio is not None:
-            _opt_rust_kw["xtick_len_ratio"] = float(eff_xlen_ratio)
-        if eff_ylen_ratio is not None:
-            _opt_rust_kw["ytick_len_ratio"] = float(eff_ylen_ratio)
-        if xwr is not None:
-            _opt_rust_kw["xtick_width_ratio"] = float(xwr)
-        if ywr is not None:
-            _opt_rust_kw["ytick_width_ratio"] = float(ywr)
-
-        if _opt_rust_kw:
-            try:
-                self._handle.format_axes(self._id, **_fmt_call_kw, **_opt_rust_kw)
-            except TypeError:
-                # Retry forwarding only accepted optional kwargs (e.g. title_above)
-                if "title_above" in _opt_rust_kw:
-                    try:
-                        self._handle.format_axes(
-                            self._id,
-                            **_fmt_call_kw,
-                            title_above=_opt_rust_kw["title_above"],
-                        )
-                    except TypeError:
-                        self._handle.format_axes(self._id, **_fmt_call_kw)
-                else:
-                    self._handle.format_axes(self._id, **_fmt_call_kw)
-        else:
-            self._handle.format_axes(self._id, **_fmt_call_kw)
+        self._handle.format_axes(self._id, **_fmt_call_kw)
 
         if pending_spine_offsets and hasattr(self._handle, "set_spine_offset"):
             for _oside, _afrac, _opt in pending_spine_offsets:
