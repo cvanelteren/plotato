@@ -281,23 +281,6 @@ const categories = [
       shownName = nextName;
     }
 
-    function selectTile(el, { keepPinned = false } = {}) {
-      if (!el) return;
-      if (!keepPinned && pinnedTile === el && root.classList.contains("has-selection")) {
-        clearSelection();
-        return;
-      }
-
-      root.querySelectorAll("[data-stage-tile].is-active").forEach((n) => {
-        n.classList.remove("is-active");
-        n.removeAttribute("aria-current");
-      });
-      el.classList.add("is-active");
-      el.setAttribute("aria-current", "true");
-      pinnedTile = el;
-      showLegend(el);
-    }
-
     function bindTiles(container) {
       container.querySelectorAll("[data-stage-tile]").forEach((tile) => {
         tile.addEventListener("pointerenter", () => {
