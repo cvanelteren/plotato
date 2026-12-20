@@ -11,6 +11,7 @@ from typing import Any
 import numpy as np
 
 from .colors import parse_color_rgba, rgba_to_hex
+from .data import coerce_coord_scalar
 
 __all__ = ["draw_styled_arrow", "resolve_coord"]
 
@@ -298,7 +299,6 @@ def resolve_coord(
     """
     if len(pt) != 2:
         raise ValueError(f"pt must be a 2-element sequence, got length {len(pt)}")
-    px, py = float(pt[0]), float(pt[1])
 
     if isinstance(coords, (tuple, list)):
         if len(coords) != 2:
@@ -311,6 +311,8 @@ def resolve_coord(
 
     x_key = _normalize_coord_name(x_coord)
     y_key = _normalize_coord_name(y_coord)
+    px = coerce_coord_scalar(pt[0]) if x_key == "data" else float(pt[0])
+    py = coerce_coord_scalar(pt[1]) if y_key == "data" else float(pt[1])
     if x_key == "data" and y_key == "data":
         return (px, py)
 
@@ -319,7 +321,10 @@ def resolve_coord(
         _get_layout_metrics_pt(ax)
     )
     if ref_xy is not None:
-        ref_x, ref_y = float(ref_xy[0]), float(ref_xy[1])
+        ref_x, ref_y = (
+            coerce_coord_scalar(ref_xy[0]),
+            coerce_coord_scalar(ref_xy[1]),
+        )
     else:
         ref_x, ref_y = 0.0, 0.0
 
@@ -601,8 +606,11 @@ def draw_styled_arrow(
     """
     props: dict[str, Any] = dict(arrowprops) if arrowprops is not None else {}
 
-    tx_end, ty_end = float(xy[0]), float(xy[1])
-    tx_start, ty_start = float(xytext[0]), float(xytext[1])
+    tx_end, ty_end = coerce_coord_scalar(xy[0]), coerce_coord_scalar(xy[1])
+    tx_start, ty_start = (
+        coerce_coord_scalar(xytext[0]),
+        coerce_coord_scalar(xytext[1]),
+    )
 
     conn_name, conn_params = _parse_style_spec(props.get("connectionstyle"), "arc3")
     arrow_name, arrow_params = _parse_style_spec(props.get("arrowstyle"), "->")
