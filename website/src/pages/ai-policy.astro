@@ -1,0 +1,81 @@
+---
+import DocsLayout from "../layouts/DocsLayout.astro";
+
+const headings = [
+  { slug: "good-first-issues", text: "Good first issues" },
+  { slug: "ai-assisted-contributions", text: "AI-assisted contributions" },
+  { slug: "no-spam", text: "Bulk generation and spam" },
+  { slug: "spirit", text: "Spirit of this policy" },
+];
+---
+
+<DocsLayout
+  title="AI policy"
+  description="Guidelines for using AI tools when contributing to Plotato."
+  section="Reference"
+  tone="ref"
+  headings={headings}
+>
+  <p>
+    Plotato welcomes contributions from developers at all skill levels, including those who use AI
+    tools as part of their workflow. To keep contributions meaningful and to help new contributors
+    genuinely learn the codebase, we ask that you follow these guidelines.
+  </p>
+
+  <h2 id="good-first-issues">Good first issues</h2>
+  <p>
+    <strong>Good first issues must be written by humans.</strong> Issues labelled
+    <em>good first issue</em> are intentionally kept for people who want to get familiar with the
+    backend. These issues should be scoped, described, and solved by a human — not generated or
+    resolved wholesale by an AI assistant. Working through them yourself is how you build the
+    mental model of the code that makes future contributions easier.
+  </p>
+
+  <h2 id="ai-assisted-contributions">AI-assisted contributions</h2>
+  <p>
+    <strong>AI-assisted contributions are welcome for other issues</strong>, provided that:
+  </p>
+  <ul>
+    <li>
+      You understand and can explain every change you submit. Maintainers may ask questions during
+      review; if you cannot answer them the PR will be closed.
+    </li>
+    <li>
+      You disclose AI assistance in the PR description (a one-line note is fine).
+    </li>
+    <li>
+      The code meets the same quality bar as any other contribution — correct, tested, and
+      consistent with the existing style.
+    </li>
+  </ul>
+
+  <h2 id="no-spam">Bulk generation and spam</h2>
+  <p>
+    <strong>AI must not be used to bulk-generate issues, comments, or spam.</strong> Automated
+    issue creation or low-effort AI-generated content will be removed and may result in being
+    blocked from the repository.
+  </p>
+
+  <h2 id="spirit">Spirit of this policy</h2>
+  <div class="plt-callout">
+    <p>
+      The spirit of this policy is simple: AI is a tool, not a substitute for understanding. We
+      want contributions that improve Plotato <em>and</em> grow the contributor.
+    </p>
+  </div>
+
+  <p>
+    The canonical policy file lives at
+    <a
+      href="https://github.com/cvanelteren/plotato/blob/main/AI_POLICY.md"
+      target="_blank"
+      rel="noopener noreferrer"
+    ><code>AI_POLICY.md</code></a>.
+    Questions can be raised on the
+    <a
+      href="https://github.com/cvanelteren/plotato/issues"
+      target="_blank"
+      rel="noopener noreferrer"
+    >Plotato issue tracker</a>.
+  </p>
+</DocsLayout>

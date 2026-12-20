@@ -51,6 +51,22 @@ interface ApiEntry {
   icon: string;
 }
 
+interface ResolvedParam extends ParamInfo {
+  key: string;
+  anchor: string;
+  resolvedDesc: string;
+}
+
+interface SigInspectorItem {
+  key: string;
+  kind: "param" | "returns";
+  name: string;
+  type: string;
+  defaultVal: string;
+  desc: string;
+  anchor: string;
+}
+
 export function getStaticPaths() {
   const all: ApiEntry[] = [
     ...(apiRef.python.axes as ApiEntry[]),
@@ -98,41 +114,66 @@ const codeLang =
         ? ("c" as const)
         : ("python" as const);
 
-function formatWrappedSig(rawSig: string, params: ParamInfo[], symbol: string): string {
-  const sig = (rawSig || symbol).trim();
-  if (sig.length <= 76) return sig;
-  if (params.length > 0 && sig.includes("(") && sig.endsWith(")")) {
-    const head = sig.slice(0, sig.indexOf("("));
-    const lines = params.map((p) => {
-      const ty = p.type ? `: ${p.type}` : "";
-      const def = p.default ? ` = ${p.default}` : "";
-      return `    ${p.name}${ty}${def},`;
-    });
-    return `${head}(\n${lines.join("\n")}\n)`;
-  }
-  // Fallback for Rust / Julia / C signatures with comma-separated args inside (...)
-  const open = sig.indexOf("(");
-  const close = sig.lastIndexOf(")");
-  if (open !== -1 && close > open + 1) {
-    const head = sig.slice(0, open);
-    const tail = sig.slice(close + 1);
-    const inner = sig.slice(open + 1, close);
-    const parts = inner.split(/,\s*/).filter(Boolean);
-    if (parts.length > 2) {
-      return `${head}(\n    ${parts.join(",\n    ")},\n)${tail}`;
-    }
-  }
-  return sig;
+function paramAnchorBase(name: string): string {
+  return name.replace(/[^a-zA-Z0-9_]+/g, "").toLowerCase() || "arg";
 }
 
-function paramAnchor(name: string): string {
-  return name.replace(/[^a-zA-Z0-9_]+/g, "").toLowerCase() || "arg";
+function extractReturnLabel(raw: string, ret: string): string {
+  const arrowIdx = raw.lastIndexOf("->");
+  if (arrowIdx !== -1) {
+    const after = raw.slice(arrowIdx + 2).trim();
+    if (after) return after;
+  }
+  return ret.length > 44 ? `${ret.slice(0, 41)}...` : ret;
 }
 
 const rawSig = (entry.full_signature || entry.signature || entry.symbol).trim();
 const sigHead = rawSig.includes("(") ? rawSig.slice(0, rawSig.indexOf("(")) : entry.symbol;
+const zeroParamArrowIdx = rawSig.lastIndexOf("->");
+const zeroParamHead =
+  zeroParamArrowIdx !== -1 ? rawSig.slice(0, zeroParamArrowIdx).trimEnd() : rawSig;
+const returnLabel = entry.returns ? extractReturnLabel(rawSig, entry.returns) : "";
 
-const displaySignature = formatWrappedSig(rawSig, entry.params, entry.symbol);
+const anchorCounts = new Map<string, number>();
+const resolvedParams: ResolvedParam[] = entry.params.map((p, idx) => {
+  const base = paramAnchorBase(p.name);
+  const seen = (anchorCounts.get(base) ?? 0) + 1;
+  anchorCounts.set(base, seen);
+  const anchor = seen === 1 ? `param-${base}` : `param-${base}-${seen}`;
+  return {
+    ...p,
+    key: String(idx),
+    anchor,
+    resolvedDesc: p.desc || "Passed directly to the underlying Plotato builder.",
+  };
+});
+
+const inspectorItems: Record<string, SigInspectorItem> = {};
+for (const p of resolvedParams) {
+  inspectorItems[p.key] = {
+    key: p.key,
+    kind: "param",
+    name: p.name,
+    type: p.type,
+    defaultVal: p.default,
+    desc: p.resolvedDesc,
+    anchor: p.anchor,
+  };
+}
+if (entry.returns) {
+  inspectorItems.returns = {
+    key: "returns",
+    kind: "returns",
+    name: returnLabel,
+    type: "",
+    defaultVal: "",
+    desc: entry.returns,
+    anchor: "returns",
+  };
+}
+
+const hasInteractiveSig = resolvedParams.length > 0 || Boolean(entry.returns);
+const sigItemsJson = JSON.stringify(inspectorItems).replace(/</g, "\\u003c");
 
 const paragraphs = (entry.full_desc || entry.desc || "")
   .split(/\n\s*\n/)
@@ -141,9 +182,8 @@ const paragraphs = (entry.full_desc || entry.desc || "")
 
 const headings = [
   { slug: "signature", text: "Signature" },
-  ...(entry.params.length > 0 ? [{ slug: "parameters", text: `Parameters (${entry.params.length})` }] : []),
-  ...(entry.returns ? [{ slug: "returns", text: "Returns" }] : []),
   ...(entry.example ? [{ slug: "example", text: "Example" }] : []),
+  ...(entry.returns ? [{ slug: "returns", text: "Returns" }] : []),
   ...(siblings.length > 0 ? [{ slug: "see-also", text: "See also" }] : []),
 ];
 ---
@@ -174,25 +214,125 @@ const headings = [
     <h2 id="signature">Signature</h2>
     <div class="plt-sym-sig-wrap">
       {
-        entry.params.length > 0 ? (
-          <pre class="plt-sig-pre"><code><span class="plt-sig-head">{sigHead}</span><span class="plt-sig-punct">(</span>{entry.params.map((p, idx) => {
-              const anchor = `#param-${paramAnchor(p.name)}`;
-              const isLast = idx === entry.params.length - 1;
-              return (
-                <>
-                  <a href={anchor} class="plt-sig-param" title={`Jump to parameter ${p.name}`}>{p.name}</a>
-                  {p.default && <span class="plt-sig-def">={p.default}</span>}
-                  {isLast ? "" : ", "}
-                </>
-              );
-            })}<span class="plt-sig-punct">)</span>{entry.returns && (
-              <>
-                <span class="plt-sig-punct"> -&gt; </span>
-                <a href="#returns" class="plt-sig-ret" title="Jump to return value">{entry.returns.length > 48 ? `${entry.returns.slice(0, 45)}...` : entry.returns}</a>
-              </>
-            )}</code></pre>
+        hasInteractiveSig ? (
+          <div class="plt-sig-box" data-sig-box>
+            <div class="plt-sig-code">
+              <code>{
+                resolvedParams.length > 0 ? (
+                  <><span class="plt-sig-head">{sigHead}</span><span class="plt-sig-punct">(</span>{resolvedParams.map((p, idx) => {
+                      const isLast = idx === resolvedParams.length - 1;
+                      return (
+                        <><button type="button" class="plt-sig-param" data-sig-item={p.key} aria-expanded="false" aria-controls="plt-sig-inspector">{p.name}</button>{p.default && <span class="plt-sig-def">={p.default}</span>}{!isLast && <span class="plt-sig-punct">, </span>}</>
+                      );
+                    })}<span class="plt-sig-punct">)</span></>
+                ) : (
+                  <span class="plt-sig-head">{zeroParamHead}</span>
+                )
+              }{
+                entry.returns && (
+                  <><span class="plt-sig-punct"> -&gt; </span><button type="button" class="plt-sig-ret" data-sig-item="returns" aria-expanded="false" aria-controls="plt-sig-inspector">{returnLabel}</button></>
+                )
+              }</code>
+            </div>
+
+            <div class="plt-sig-tooltip" data-sig-tooltip role="tooltip" hidden aria-hidden="true">
+              <div class="plt-tip-head">
+                <code class="plt-tip-name" data-tip-name></code>
+                <span class="plt-tip-type" data-tip-type hidden></span>
+                <span class="plt-tip-default" data-tip-default hidden>
+                  default <code data-tip-default-val></code>
+                </span>
+              </div>
+              <p class="plt-tip-desc" data-tip-desc></p>
+              <span class="plt-tip-hint" data-tip-hint>Click to pin</span>
+            </div>
+
+            <div
+              id="plt-sig-inspector"
+              class="plt-sig-inspector"
+              data-sig-inspector
+              role="region"
+              aria-label="Signature item details"
+              hidden
+            >
+              <div class="plt-insp-head">
+                <div class="plt-insp-meta">
+                  <code class="plt-insp-name" data-insp-name></code>
+                  <span class="plt-insp-type" data-insp-type hidden></span>
+                  <span class="plt-insp-default" data-insp-default hidden>
+                    default <code data-insp-default-val></code>
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  class="plt-insp-close"
+                  data-insp-close
+                  aria-label="Close parameter details"
+                  title="Close (Esc)"
+                >
+                  <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                    <path
+                      d="M3.5 3.5L10.5 10.5M10.5 3.5L3.5 10.5"
+                      stroke="currentColor"
+                      stroke-width="1.4"
+                      stroke-linecap="round"
+                    />
+                  </svg>
+                </button>
+              </div>
+              <p class="plt-insp-desc" data-insp-desc></p>
+            </div>
+
+            {resolvedParams.length > 0 && (
+              <details class="plt-all-params" data-all-params>
+                <summary class="plt-all-params-summary">
+                  <span class="plt-all-params-toggle">
+                    <svg
+                      class="plt-all-params-chevron"
+                      width="12"
+                      height="12"
+                      viewBox="0 0 12 12"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <path
+                        d="M4.25 2.5L7.75 6L4.25 9.5"
+                        stroke="currentColor"
+                        stroke-width="1.4"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"
+                      />
+                    </svg>
+                    <span>All parameters ({resolvedParams.length})</span>
+                  </span>
+                  <span class="plt-sig-hint plt-sig-hint-pointer">Hover or click a parameter to inspect</span>
+                  <span class="plt-sig-hint plt-sig-hint-touch">Tap a parameter to inspect</span>
+                </summary>
+                <dl class="plt-param-list">
+                  {resolvedParams.map((p) => (
+                    <div class="plt-param-row" id={p.anchor}>
+                      <dt>
+                        <a href={`#${p.anchor}`} class="plt-param-anchor">
+                          <code class="plt-param-name">{p.name}</code>
+                        </a>
+                        {p.type && <span class="plt-param-type">{p.type}</span>}
+                        {p.default && (
+                          <span class="plt-param-default">
+                            default <code>{p.default}</code>
+                          </span>
+                        )}
+                      </dt>
+                      <dd>{p.resolvedDesc}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </details>
+            )}
+
+            <script type="application/json" data-sig-data set:html={sigItemsJson} />
+          </div>
         ) : (
-          <Code code={displaySignature} lang={codeLang} theme="github-dark-dimmed" />
+          <Code code={rawSig} lang={codeLang} theme="github-dark-dimmed" />
         )
       }
     </div>
@@ -226,23 +366,10 @@ const headings = [
   </section>
 
   {
-    entry.params.length > 0 && (
+    entry.example && (
       <section class="plt-sym-section plt-wide">
-        <h2 id="parameters">Parameters</h2>
-        <dl class="plt-param-list">
-          {entry.params.map((p) => (
-            <div class="plt-param-row" id={`param-${paramAnchor(p.name)}`}>
-              <dt>
-                <a href={`#param-${paramAnchor(p.name)}`} class="plt-param-anchor">
-                  <code class="plt-param-name">{p.name}</code>
-                </a>
-                {p.type && <span class="plt-param-type">{p.type}</span>}
-                {p.default && <span class="plt-param-default">default: <code>{p.default}</code></span>}
-              </dt>
-              <dd>{p.desc || "Passed directly to the underlying Plotato builder."}</dd>
-            </div>
-          ))}
-        </dl>
+        <h2 id="example">Example</h2>
+        <Code code={entry.example} lang={codeLang} theme="github-dark-dimmed" />
       </section>
     )
   }
@@ -252,15 +379,6 @@ const headings = [
       <section class="plt-sym-section plt-wide">
         <h2 id="returns">Returns</h2>
         <p class="plt-sym-returns"><code>{entry.returns}</code></p>
-      </section>
-    )
-  }
-
-  {
-    entry.example && (
-      <section class="plt-sym-section plt-wide">
-        <h2 id="example">Example</h2>
-        <Code code={entry.example} lang={codeLang} theme="github-dark-dimmed" />
       </section>
     )
   }
@@ -286,6 +404,254 @@ const headings = [
   }
 </DocsLayout>
 
+<script>
+  interface SigInspectorItem {
+    key: string;
+    kind: "param" | "returns";
+    name: string;
+    type: string;
+    defaultVal: string;
+    desc: string;
+    anchor: string;
+  }
+
+  function initSignatureInspector(box: HTMLElement): void {
+    const dataEl = box.querySelector<HTMLScriptElement>("[data-sig-data]");
+    const tooltipMatch = box.querySelector<HTMLElement>("[data-sig-tooltip]");
+    const inspectorMatch = box.querySelector<HTMLElement>("[data-sig-inspector]");
+    const closeBtn = box.querySelector<HTMLButtonElement>("[data-insp-close]");
+    if (!dataEl?.textContent || !tooltipMatch || !inspectorMatch) return;
+
+    const tooltip: HTMLElement = tooltipMatch;
+    const inspector: HTMLElement = inspectorMatch;
+
+    let items: Record<string, SigInspectorItem>;
+    try {
+      items = JSON.parse(dataEl.textContent) as Record<string, SigInspectorItem>;
+    } catch {
+      return;
+    }
+
+    const tipName = tooltip.querySelector<HTMLElement>("[data-tip-name]");
+    const tipType = tooltip.querySelector<HTMLElement>("[data-tip-type]");
+    const tipDefault = tooltip.querySelector<HTMLElement>("[data-tip-default]");
+    const tipDefaultVal = tooltip.querySelector<HTMLElement>("[data-tip-default-val]");
+    const tipDesc = tooltip.querySelector<HTMLElement>("[data-tip-desc]");
+    const tipHint = tooltip.querySelector<HTMLElement>("[data-tip-hint]");
+
+    const inspName = inspector.querySelector<HTMLElement>("[data-insp-name]");
+    const inspType = inspector.querySelector<HTMLElement>("[data-insp-type]");
+    const inspDefault = inspector.querySelector<HTMLElement>("[data-insp-default]");
+    const inspDefaultVal = inspector.querySelector<HTMLElement>("[data-insp-default-val]");
+    const inspDesc = inspector.querySelector<HTMLElement>("[data-insp-desc]");
+
+    const triggers = Array.from(box.querySelectorAll<HTMLButtonElement>("[data-sig-item]"));
+    const byKey = new Map<string, HTMLButtonElement>();
+    for (const btn of triggers) {
+      const key = btn.dataset.sigItem;
+      if (key) byKey.set(key, btn);
+    }
+
+    let pinnedKey: string | null = null;
+    let hoveredKey: string | null = null;
+    let lastTrigger: HTMLButtonElement | null = null;
+
+    function populateHeader(
+      item: SigInspectorItem,
+      nameEl: HTMLElement | null,
+      typeEl: HTMLElement | null,
+      defaultWrap: HTMLElement | null,
+      defaultValEl: HTMLElement | null,
+      descEl: HTMLElement | null,
+    ): void {
+      if (nameEl) {
+        nameEl.textContent = item.kind === "returns" ? "Returns" : item.name;
+      }
+      if (typeEl) {
+        const showType = item.kind === "param" && Boolean(item.type);
+        typeEl.textContent = showType ? item.type : "";
+        typeEl.hidden = !showType;
+      }
+      if (defaultWrap && defaultValEl) {
+        const showDefault = item.kind === "param" && Boolean(item.defaultVal);
+        defaultValEl.textContent = showDefault ? item.defaultVal : "";
+        defaultWrap.hidden = !showDefault;
+      }
+      if (descEl) {
+        descEl.textContent = item.desc;
+      }
+    }
+
+    function hideTooltip(): void {
+      hoveredKey = null;
+      tooltip.hidden = true;
+      tooltip.setAttribute("aria-hidden", "true");
+    }
+
+    function positionTooltip(trigger: HTMLButtonElement): void {
+      const boxRect = box.getBoundingClientRect();
+      const btnRect = trigger.getBoundingClientRect();
+      const tipRect = tooltip.getBoundingClientRect();
+
+      const margin = 8;
+      const desiredLeft =
+        btnRect.left - boxRect.left + btnRect.width / 2 - tipRect.width / 2;
+      const maxLeft = Math.max(margin, box.clientWidth - tipRect.width - margin);
+      const left = Math.min(Math.max(margin, desiredLeft), maxLeft);
+
+      const spaceAbove = btnRect.top - 84;
+      const placeAbove = spaceAbove >= tipRect.height + 12;
+      const top = placeAbove
+        ? btnRect.top - boxRect.top - tipRect.height - 8
+        : btnRect.bottom - boxRect.top + 8;
+
+      tooltip.style.left = `${Math.round(left)}px`;
+      tooltip.style.top = `${Math.round(top)}px`;
+      tooltip.dataset.placement = placeAbove ? "top" : "bottom";
+    }
+
+    function showTooltip(key: string, trigger: HTMLButtonElement): void {
+      if (pinnedKey === key) {
+        hideTooltip();
+        return;
+      }
+      const item = items[key];
+      if (!item) return;
+
+      hoveredKey = key;
+      tooltip.dataset.kind = item.kind;
+      populateHeader(item, tipName, tipType, tipDefault, tipDefaultVal, tipDesc);
+      if (tipHint) {
+        tipHint.textContent = pinnedKey ? "Click to switch" : "Click to pin";
+      }
+
+      tooltip.hidden = false;
+      tooltip.setAttribute("aria-hidden", "false");
+      positionTooltip(trigger);
+    }
+
+    function setPinned(key: string | null, scrollIfHidden = false): void {
+      pinnedKey = key;
+
+      for (const btn of triggers) {
+        const isCurrent = key !== null && btn.dataset.sigItem === key;
+        btn.setAttribute("aria-expanded", isCurrent ? "true" : "false");
+        if (isCurrent) {
+          btn.dataset.pinned = "true";
+        } else {
+          delete btn.dataset.pinned;
+        }
+      }
+
+      if (key === null) {
+        inspector.hidden = true;
+        delete inspector.dataset.kind;
+        return;
+      }
+
+      const item = items[key];
+      if (!item) {
+        inspector.hidden = true;
+        return;
+      }
+
+      inspector.dataset.kind = item.kind;
+      populateHeader(item, inspName, inspType, inspDefault, inspDefaultVal, inspDesc);
+      inspector.hidden = false;
+
+      if (scrollIfHidden) {
+        const rect = inspector.getBoundingClientRect();
+        if (rect.bottom > window.innerHeight || rect.top < 84) {
+          inspector.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
+      }
+    }
+
+    for (const btn of triggers) {
+      const key = btn.dataset.sigItem;
+      if (!key) continue;
+
+      btn.addEventListener("pointerenter", (e: PointerEvent) => {
+        if (e.pointerType === "touch") return;
+        showTooltip(key, btn);
+      });
+
+      btn.addEventListener("pointerleave", (e: PointerEvent) => {
+        if (e.pointerType === "touch") return;
+        if (hoveredKey === key && document.activeElement !== btn) {
+          hideTooltip();
+        }
+      });
+
+      btn.addEventListener("focus", () => {
+        if (btn.matches(":focus-visible")) {
+          showTooltip(key, btn);
+        }
+      });
+
+      btn.addEventListener("blur", () => {
+        if (hoveredKey === key) {
+          hideTooltip();
+        }
+      });
+
+      btn.addEventListener("click", () => {
+        hideTooltip();
+        lastTrigger = btn;
+        if (pinnedKey === key) {
+          setPinned(null);
+        } else {
+          setPinned(key, true);
+        }
+      });
+    }
+
+    closeBtn?.addEventListener("click", () => {
+      setPinned(null);
+      lastTrigger?.focus();
+    });
+
+    document.addEventListener("keydown", (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (hoveredKey !== null) {
+        hideTooltip();
+      }
+      if (pinnedKey !== null) {
+        const focusInsideInspector = inspector.contains(document.activeElement);
+        setPinned(null);
+        if (focusInsideInspector) {
+          lastTrigger?.focus();
+        }
+      }
+    });
+
+    window.addEventListener("resize", () => {
+      if (hoveredKey !== null) {
+        const activeBtn = byKey.get(hoveredKey);
+        if (activeBtn) {
+          positionTooltip(activeBtn);
+        } else {
+          hideTooltip();
+        }
+      }
+    });
+
+    function syncFromHash(): void {
+      const hash = window.location.hash.replace(/^#/, "");
+      if (!hash.startsWith("param-")) return;
+      const match = Object.values(items).find((item) => item.anchor === hash);
+      if (match) {
+        setPinned(match.key);
+      }
+    }
+
+    syncFromHash();
+    window.addEventListener("hashchange", syncFromHash);
+  }
+
+  document.querySelectorAll<HTMLElement>("[data-sig-box]").forEach(initSignatureInspector);
+</script>
+
 <style>
   .plt-crumb {
     display: flex;
@@ -304,11 +670,11 @@ const headings = [
   }
 
   .plt-sym-section {
-    margin-bottom: 2.5rem;
+    margin-bottom: 2.25rem;
   }
 
   .plt-sym-sig-wrap {
-    margin-bottom: 1.4rem;
+    margin-bottom: 1.5rem;
   }
 
   .plt-sym-sig-wrap :global(pre.astro-code),
@@ -318,23 +684,26 @@ const headings = [
     word-break: break-word;
   }
 
-  .plt-sig-pre {
-    margin: 0;
-    padding: 0.78rem 1rem;
+  .plt-sig-box {
+    position: relative;
     border: 1px solid var(--border);
     border-radius: 6px;
     background: var(--bg-code);
+  }
+
+  .plt-sig-code {
+    padding: 0.85rem 1.05rem;
     font-family: var(--font-mono);
     font-size: 0.84rem;
-    line-height: 1.65;
-    white-space: normal;
+    line-height: 1.75;
     overflow-wrap: break-word;
   }
 
-  .plt-sig-pre code {
-    background: transparent !important;
-    padding: 0 !important;
+  .plt-sig-code code {
+    background: transparent;
+    padding: 0;
     font-size: inherit;
+    color: inherit;
   }
 
   .plt-sig-head {
@@ -346,40 +715,373 @@ const headings = [
     color: var(--ink-subtle);
   }
 
+  .plt-sig-param,
+  .plt-sig-ret {
+    display: inline;
+    margin: 0 -0.14rem;
+    padding: 0.06rem 0.2rem;
+    border: 0;
+    border-radius: 3px;
+    background: transparent;
+    font: inherit;
+    line-height: inherit;
+    cursor: pointer;
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    transition:
+      color 130ms ease,
+      background-color 130ms ease,
+      text-decoration-color 130ms ease;
+  }
+
   .plt-sig-param {
     color: #f3c46b;
-    text-decoration: underline;
-    text-decoration-color: rgba(243, 196, 107, 0.35);
-    text-underline-offset: 3px;
-    transition: color 130ms ease, text-decoration-color 130ms ease;
+    text-decoration-color: rgba(243, 196, 107, 0.34);
   }
 
   .plt-sig-param:hover,
   .plt-sig-param:focus-visible {
     color: #ffe2a4;
+    background: rgba(235, 176, 77, 0.14);
     text-decoration-color: #ffe2a4;
   }
 
-  .plt-sig-type {
-    color: #7cc9c5;
+  .plt-sig-param[data-pinned="true"] {
+    color: #ffe6b3;
+    background: rgba(235, 176, 77, 0.22);
+    text-decoration-color: var(--accent);
+    text-decoration-thickness: 1.5px;
   }
 
   .plt-sig-def {
-    color: #c8b8aa;
+    color: #b7a697;
   }
 
   .plt-sig-ret {
     color: #9ec165;
-    text-decoration: underline;
-    text-decoration-color: rgba(158, 193, 101, 0.35);
-    text-underline-offset: 3px;
+    text-decoration-color: rgba(158, 193, 101, 0.36);
   }
 
-  .plt-sig-ret:hover {
+  .plt-sig-ret:hover,
+  .plt-sig-ret:focus-visible {
     color: #c4e48c;
+    background: rgba(158, 193, 101, 0.14);
     text-decoration-color: #c4e48c;
   }
 
+  .plt-sig-ret[data-pinned="true"] {
+    color: #d3efa0;
+    background: rgba(158, 193, 101, 0.22);
+    text-decoration-color: var(--sec-ref);
+    text-decoration-thickness: 1.5px;
+  }
+
+  /* Floating hover / focus preview */
+  .plt-sig-tooltip {
+    position: absolute;
+    z-index: 30;
+    width: min(23rem, calc(100% - 1rem));
+    padding: 0.68rem 0.85rem;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: #201915;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+  }
+
+  .plt-sig-tooltip[data-kind="param"] {
+    border-top: 2px solid var(--accent);
+  }
+
+  .plt-sig-tooltip[data-kind="returns"] {
+    border-top: 2px solid var(--sec-ref);
+  }
+
+  .plt-tip-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.2rem 0.6rem;
+    margin-bottom: 0.32rem;
+  }
+
+  .plt-tip-name {
+    font-family: var(--font-mono);
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .plt-sig-tooltip[data-kind="returns"] .plt-tip-name {
+    font-family: var(--font-sans);
+    font-size: 0.78rem;
+    letter-spacing: 0.02em;
+    color: var(--sec-ref);
+  }
+
+  .plt-tip-type {
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    color: #7cc9c5;
+  }
+
+  .plt-tip-default {
+    font-size: 0.76rem;
+    color: var(--ink-subtle);
+  }
+
+  .plt-tip-default code {
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    color: var(--ink-secondary);
+  }
+
+  .plt-tip-desc {
+    margin: 0;
+    font-size: 0.84rem;
+    line-height: 1.5;
+    color: var(--ink-secondary);
+  }
+
+  .plt-tip-hint {
+    display: block;
+    margin-top: 0.4rem;
+    font-size: 0.72rem;
+    color: var(--ink-subtle);
+  }
+
+  /* Inline pinned inspector panel */
+  .plt-sig-inspector {
+    border-top: 1px solid var(--border);
+    border-left: 2px solid var(--accent);
+    padding: 0.85rem 1.05rem;
+    background: #1d1713;
+  }
+
+  .plt-sig-inspector[data-kind="returns"] {
+    border-left-color: var(--sec-ref);
+  }
+
+  .plt-insp-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 0.35rem;
+  }
+
+  .plt-insp-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+  }
+
+  .plt-insp-name {
+    font-family: var(--font-mono);
+    font-size: 0.92rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .plt-sig-inspector[data-kind="returns"] .plt-insp-name {
+    font-family: var(--font-sans);
+    font-size: 0.84rem;
+    letter-spacing: 0.01em;
+    color: var(--sec-ref);
+  }
+
+  .plt-insp-type {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    color: #7cc9c5;
+  }
+
+  .plt-insp-default {
+    font-size: 0.8rem;
+    color: var(--ink-subtle);
+  }
+
+  .plt-insp-default code {
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    color: var(--ink-secondary);
+  }
+
+  .plt-insp-close {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.65rem;
+    height: 1.65rem;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--ink-muted);
+    cursor: pointer;
+    transition: color 130ms ease, background-color 130ms ease, border-color 130ms ease;
+  }
+
+  .plt-insp-close:hover,
+  .plt-insp-close:focus-visible {
+    color: var(--ink);
+    background: var(--bg-subtle);
+    border-color: var(--border-strong);
+  }
+
+  .plt-insp-desc {
+    margin: 0;
+    max-width: var(--measure);
+    font-size: 0.92rem;
+    line-height: 1.58;
+    color: var(--ink-secondary);
+  }
+
+  /* Collapsible full parameter table at bottom edge of signature */
+  .plt-all-params {
+    border-top: 1px solid var(--border);
+  }
+
+  .plt-all-params-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.52rem 1.05rem;
+    font-size: 0.81rem;
+    color: var(--ink-muted);
+    cursor: pointer;
+    list-style: none;
+    user-select: none;
+    transition: color 130ms ease, background-color 130ms ease;
+  }
+
+  .plt-all-params-summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .plt-all-params-summary:hover {
+    color: var(--ink);
+    background: rgba(250, 244, 236, 0.025);
+  }
+
+  .plt-all-params-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    font-weight: 500;
+  }
+
+  .plt-all-params-chevron {
+    color: var(--ink-subtle);
+    transition: transform 150ms ease, color 130ms ease;
+  }
+
+  .plt-all-params[open] .plt-all-params-chevron {
+    transform: rotate(90deg);
+    color: var(--accent);
+  }
+
+  .plt-sig-hint {
+    font-size: 0.76rem;
+    color: var(--ink-subtle);
+  }
+
+  .plt-sig-hint-touch {
+    display: none;
+  }
+
+  @media (hover: none) {
+    .plt-sig-hint-pointer {
+      display: none;
+    }
+
+    .plt-sig-hint-touch {
+      display: inline;
+    }
+  }
+
+  .plt-param-list,
+  .plt-param-list dd,
+  .plt-see-list,
+  .plt-see-list dd {
+    margin: 0;
+  }
+
+  .plt-all-params .plt-param-list {
+    padding: 0 1.05rem 0.35rem;
+    border-top: 1px solid var(--border);
+    background: var(--bg);
+    border-radius: 0 0 6px 6px;
+  }
+
+  .plt-param-row {
+    border-top: 1px solid var(--border);
+    padding: 0.75rem 0;
+    scroll-margin-top: calc(var(--header-height) + 1.4rem);
+    transition: background-color 220ms ease, padding-left 180ms ease;
+  }
+
+  .plt-param-row:first-child {
+    border-top: 0;
+  }
+
+  .plt-param-row:target {
+    background: rgba(235, 176, 77, 0.08);
+    border-left: 2px solid var(--accent);
+    padding-left: 0.85rem;
+    padding-right: 0.5rem;
+  }
+
+  .plt-param-anchor {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .plt-param-anchor:hover .plt-param-name {
+    color: var(--accent);
+  }
+
+  .plt-param-row dt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    margin-bottom: 0.24rem;
+  }
+
+  .plt-param-name {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .plt-param-type {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: #7cc9c5;
+  }
+
+  .plt-param-default {
+    font-size: 0.78rem;
+    color: var(--ink-subtle);
+  }
+
+  .plt-param-default code {
+    color: var(--ink-secondary);
+  }
+
+  .plt-param-row dd {
+    font-size: 0.9rem;
+    color: var(--ink-muted);
+    line-height: 1.55;
+    max-width: var(--measure);
+  }
+
+  /* Overview prose + SVG preview */
   .plt-sym-overview {
     display: block;
   }
@@ -394,6 +1096,10 @@ const headings = [
   .plt-sym-prose p {
     max-width: var(--measure);
     line-height: 1.65;
+  }
+
+  .plt-sym-prose p:last-child {
+    margin-bottom: 0;
   }
 
   .plt-sym-preview {
@@ -419,70 +1125,9 @@ const headings = [
     color: var(--ink-muted);
   }
 
-  .plt-param-list,
-  .plt-param-list dd,
-  .plt-see-list,
-  .plt-see-list dd {
-    margin: 0;
-  }
-
-  .plt-param-row {
-    border-top: 1px solid var(--border);
-    padding: 0.8rem 0;
-    scroll-margin-top: calc(var(--header-height) + 1.4rem);
-    transition: background-color 220ms ease, padding-left 180ms ease;
-  }
-
-  .plt-param-row:target {
-    background: rgba(235, 176, 77, 0.08);
-    border-left: 2px solid var(--accent);
-    padding-left: 0.85rem;
-    padding-right: 0.5rem;
-  }
-
-  .plt-param-anchor {
-    color: inherit;
-    text-decoration: none;
-  }
-
-  .plt-param-anchor:hover .plt-param-name {
-    color: var(--accent);
-  }
-
-  .plt-param-row dt {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.25rem 0.75rem;
-    margin-bottom: 0.28rem;
-  }
-
-  .plt-param-name {
-    font-size: 0.94rem;
-    font-weight: 600;
-    color: var(--ink);
-  }
-
-  .plt-param-type {
-    font-family: var(--font-mono);
-    font-size: 0.78rem;
-    color: var(--ink-muted);
-  }
-
-  .plt-param-default {
-    font-size: 0.78rem;
-    color: var(--ink-subtle);
-  }
-
-  .plt-param-row dd {
-    font-size: 0.92rem;
-    color: var(--ink-muted);
-    line-height: 1.55;
-    max-width: var(--measure);
-  }
-
   .plt-sym-returns {
     font-size: 0.92rem;
+    margin: 0;
   }
 
   .plt-see-row {
@@ -511,6 +1156,21 @@ const headings = [
     .plt-sym-overview.has-icon,
     .plt-see-row {
       grid-template-columns: 1fr;
+    }
+
+    .plt-sig-hint {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .plt-sig-param,
+    .plt-sig-ret,
+    .plt-insp-close,
+    .plt-all-params-summary,
+    .plt-all-params-chevron,
+    .plt-param-row {
+      transition: none;
     }
   }
 </style>
