@@ -1,0 +1,38 @@
+use plotato_core::CoreError;
+use plotato_export_pdf::PdfError;
+use plotato_export_svg::SvgError;
+use plotato_export_typst::TypstError;
+use plotato_layout::LayoutError;
+use plotato_render_wgpu::WgpuError;
+use plotato_style::StyleError;
+use plotato_wasm::WasmError;
+use thiserror::Error;
+
+/// Unified error type returned by the [`plotato`](crate) facade.
+#[derive(Debug, Error)]
+pub enum PlotatoError {
+    #[error("core error: {0}")]
+    Core(#[from] CoreError),
+    #[error("style error: {0}")]
+    Style(#[from] StyleError),
+    #[error("layout error: {0}")]
+    Layout(#[from] LayoutError),
+    #[error("svg export error: {0}")]
+    Svg(#[from] SvgError),
+    #[error("pdf export error: {0}")]
+    Pdf(#[from] PdfError),
+    #[error("typst export error: {0}")]
+    Typst(#[from] TypstError),
+    #[error("gpu render error: {0}")]
+    Wgpu(#[from] WgpuError),
+    #[error("html export error: {0}")]
+    Html(#[from] WasmError),
+    #[error("I/O error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("unknown axes index {0}")]
+    InvalidAxes(usize),
+    #[error("unknown axes cell ({row}, {col})")]
+    InvalidAxesCell { row: usize, col: usize },
+    #[error("unsupported output format: {0}")]
+    UnsupportedFormat(String),
+}
