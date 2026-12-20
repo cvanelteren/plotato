@@ -64,8 +64,15 @@ class LogNorm:
 
         return _apply_norm_scalar_or_array(value, _eval)
 
-    def to_plotato_spec(self) -> str:
-        return "log"
+    def to_plotato_spec(self) -> str | dict[str, Any]:
+        if self.vmin is None and self.vmax is None and not self.clip:
+            return "log"
+        return {
+            "kind": "log",
+            "vmin": self.vmin,
+            "vmax": self.vmax,
+            "clip": bool(self.clip),
+        }
 
     def __repr__(self) -> str:
         return f"LogNorm(vmin={self.vmin!r}, vmax={self.vmax!r})"
@@ -101,7 +108,12 @@ class TwoSlopeNorm:
         return _apply_norm_scalar_or_array(value, _eval)
 
     def to_plotato_spec(self) -> dict[str, Any]:
-        return {"kind": "twoslope", "vcenter": self.vcenter}
+        spec: dict[str, Any] = {"kind": "twoslope", "vcenter": self.vcenter}
+        if self.vmin is not None:
+            spec["vmin"] = self.vmin
+        if self.vmax is not None:
+            spec["vmax"] = self.vmax
+        return spec
 
     def __repr__(self) -> str:
         return (

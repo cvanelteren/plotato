@@ -145,6 +145,37 @@ class SubplotSpec:
             return self
         return parent.get_topmost_subplotspec()
 
+    def resolve_nested_fraction(self) -> tuple[float, float, float, float]:
+        """Compute normalized `(left, bottom, width, height)` inside the topmost root `GridSpec`.
+
+        Walks `_parent_subplotspec` recursively while respecting `width_ratios` and `height_ratios`
+        at every nesting level (with row 0 at the top and row `nrows - 1` at the bottom).
+        """
+        w_ratios = self._gridspec.width_ratios
+        h_ratios = self._gridspec.height_ratios
+        w_tot = float(sum(w_ratios))
+        h_tot = float(sum(h_ratios))
+
+        c0, c1 = int(self._col_slice.start), int(self._col_slice.stop)
+        r0, r1 = int(self._row_slice.start), int(self._row_slice.stop)
+
+        local_left = float(sum(w_ratios[:c0])) / w_tot
+        local_width = float(sum(w_ratios[c0:c1])) / w_tot
+        local_bottom = float(sum(h_ratios[r1:])) / h_tot
+        local_height = float(sum(h_ratios[r0:r1])) / h_tot
+
+        parent = getattr(self._gridspec, "_parent_subplotspec", None)
+        if parent is None:
+            return (local_left, local_bottom, local_width, local_height)
+
+        p_left, p_bottom, p_width, p_height = parent.resolve_nested_fraction()
+        return (
+            p_left + local_left * p_width,
+            p_bottom + local_bottom * p_height,
+            local_width * p_width,
+            local_height * p_height,
+        )
+
     def subgridspec(self, nrows: int, ncols: int, **kwargs: Any) -> GridSpec:
         """Create a nested `GridSpec` inside this `SubplotSpec`."""
         sub = GridSpec(nrows, ncols, **kwargs)
@@ -302,7 +333,9 @@ class GridSpec:
             and self._hspace is not None
         ):
             sub_kw["hspace"] = self._hspace
-        return GridSpec(nrows, ncols, **sub_kw)
+        sub = GridSpec(nrows, ncols, **sub_kw)
+        sub._parent_subplotspec = self._parent_subplotspec
+        return sub
 
     def copy(self, **kwargs: Any) -> GridSpec:
         """Return an independent copy of this `GridSpec`, optionally applying overrides."""

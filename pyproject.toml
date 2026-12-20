@@ -17,6 +17,9 @@ dependencies = [
 ]
 keywords = ["plotting", "visualization", "charts", "graphics", "statistics", "rust", "ultraplot"]
 
+[project.entry-points."pandas_plotting_backends"]
+plotato = "plotato.pandas_backend"
+
 [project.urls]
 Homepage = "https://pypi.org/project/plotato/"
 Repository = "https://github.com/cvanelteren/plotato"
