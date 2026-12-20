@@ -4,17 +4,20 @@
 //! Errors are stored in a thread-local buffer retrievable via [`plotato_last_error`].
 
 use plotato_core::{
-    BeeswarmConfig, BlandAltmanConfig, CardSpec, ChordConfig, CurvedQuiverConfig, FigureSpec,
-    ForestConfig, ForestEntry, GroupedBoxConfig, GroupedViolinConfig, GuideTarget, Interpolation,
-    LegendLocation, ParallelCoordsConfig, QqPlotConfig, RadarConfig, RaincloudConfig,
-    RidgelineConfig, SankeyConfig, SankeyFlow, SeriesSpec, Side, StepMode, TernaryConfig,
-    TreemapConfig, VolcanoConfig, apply_beeswarm_with_theme, apply_bland_altman, apply_card,
-    apply_chord, apply_curved_quiver, apply_forest, apply_grouped_boxplot, apply_grouped_violin,
+    AnnotationSpec, AxesSpec, BeeswarmConfig, BlandAltmanConfig, CardSpec, ChordConfig,
+    ColorbarExtend, CurvedQuiverConfig, FigureSpec, ForestConfig, ForestEntry, FormatterSpec,
+    GroupedBoxConfig, GroupedViolinConfig, GuideSpec, GuideTarget, Interpolation, LegendLocation,
+    ParallelCoordsConfig, QqPlotConfig, RadarConfig, RaincloudConfig, RidgelineConfig,
+    SankeyConfig, SankeyFlow, ScaleKind, SeriesSpec, Side, StepMode, TernaryConfig, TreemapConfig,
+    VolcanoConfig, apply_beeswarm_with_theme, apply_bland_altman, apply_card, apply_chord,
+    apply_curved_quiver, apply_forest, apply_grouped_boxplot, apply_grouped_violin,
     apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud, apply_ridgeline,
     apply_sankey, apply_ternary_frame, apply_treemap, apply_volcano,
-    barycentric_to_cartesian_slice, is_dark_theme,
+    barycentric_to_cartesian_slice, compute_hexbin, is_dark_theme,
 };
-use plotato_style::{HatchPattern, LineStyle, MarkerShape, parse_color_with_cycle};
+use plotato_style::{
+    HatchPattern, LineStyle, MarkerShape, TextAlign, Theme, parse_color_with_cycle,
+};
 use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char};
 use std::mem::ManuallyDrop;
@@ -115,6 +118,56 @@ impl PlotatoBuffer {
             cap: bytes.capacity(),
         }
     }
+}
+
+/// Optional styling overrides for [`plotato_add_line_styled`].
+///
+/// All pointer fields are nullable; `alpha <= 0.0` or `NaN` defaults to `1.0`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct PlotatoLineOpts {
+    pub linestyle: *const c_char,
+    pub marker: *const c_char,
+    pub alpha: f64,
+    pub step: *const c_char,
+}
+
+/// Optional styling overrides for [`plotato_add_scatter_styled`].
+///
+/// All pointer fields are nullable; `alpha <= 0.0` or `NaN` defaults to `1.0`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct PlotatoScatterOpts {
+    pub marker: *const c_char,
+    pub alpha: f64,
+    pub c_values: *const f64,
+    pub cmap: *const c_char,
+}
+
+/// Optional styling overrides for [`plotato_add_bar_styled`].
+///
+/// All pointer fields are nullable; `horizontal != 0` draws horizontal bars.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct PlotatoBarOpts {
+    pub horizontal: i32,
+    pub bottoms: *const f64,
+    pub hatch: *const c_char,
+    pub category_labels: *const *const c_char,
+}
+
+/// Optional styling overrides for [`plotato_add_heatmap_styled`].
+///
+/// Pass `NaN` for `vmin`/`vmax` to auto-scale; pass `has_extent != 0` to apply `extent`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct PlotatoHeatmapOpts {
+    pub vmin: f64,
+    pub vmax: f64,
+    pub has_extent: i32,
+    pub extent: [f64; 4],
+    pub origin_lower: i32,
+    pub interpolation: *const c_char,
 }
 
 /// Upper bound on total subplots (`nrows * ncols`) accepted by [`plotato_figure_new`].
@@ -238,6 +291,404 @@ fn parse_side(s: &str) -> Result<Side, String> {
         "top" | "t" => Ok(Side::Top),
         "bottom" | "b" => Ok(Side::Bottom),
         _ => Err(format!("unknown colorbar side: {s}")),
+    }
+}
+
+fn parse_theme_name(name: &str) -> Result<Theme, String> {
+    if let Some(theme) = Theme::by_name(name) {
+        return Ok(theme);
+    }
+    match name.trim().to_ascii_lowercase().as_str() {
+        "light" => Ok(Theme::ultraplot()),
+        "paper" => Ok(Theme::publication()),
+        "presentation" | "talk" | "slides" => {
+            let mut t = Theme::ultraplot();
+            t.name = "presentation".to_string();
+            t.font_size = 13.0;
+            t.title_size = 15.0;
+            t.label_size = 13.0;
+            t.tick_label_size = 11.5;
+            t.suptitle_size = 16.0;
+            t.legend_fontsize = 11.5;
+            t.axes_linewidth = 1.0;
+            t.line_width = 2.2;
+            t.marker_size = 8.0;
+            Ok(t)
+        }
+        _ => Err(format!("unknown theme: {name}")),
+    }
+}
+
+fn parse_scale_name(name: &str) -> Result<ScaleKind, String> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "linear" => Ok(ScaleKind::Linear),
+        "log" | "log10" => Ok(ScaleKind::Log { base: 10.0 }),
+        "log2" => Ok(ScaleKind::Log { base: 2.0 }),
+        "ln" | "loge" => Ok(ScaleKind::Log {
+            base: std::f64::consts::E,
+        }),
+        "symlog" => Ok(ScaleKind::Symlog {
+            linthresh: 1.0,
+            linscale: 1.0,
+            base: 10.0,
+        }),
+        "datetime" | "date" => Ok(ScaleKind::DateTime),
+        "logit" => Ok(ScaleKind::Logit),
+        "power" => Ok(ScaleKind::Power {
+            gamma: 1.0,
+            inverse: false,
+        }),
+        "inverse" => Ok(ScaleKind::Inverse),
+        "sine" | "sinelat" | "sine_lat" | "sin" => Ok(ScaleKind::SineLat),
+        "mercator" | "merclat" | "mercator_lat" | "merc" => {
+            Ok(ScaleKind::MercatorLat { thresh: 85.0 })
+        }
+        "exp" => Ok(ScaleKind::Exp {
+            a: std::f64::consts::E,
+            b: 1.0,
+            c: 1.0,
+            inverse: false,
+        }),
+        "asinh" => Ok(ScaleKind::Asinh { linear_width: 1.0 }),
+        _ => Err(format!("unknown scale kind: {name}")),
+    }
+}
+
+fn parse_step_mode(s: &str) -> Result<StepMode, String> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "" | "none" | "false" => Ok(StepMode::None),
+        "pre" | "steps-pre" => Ok(StepMode::Pre),
+        "mid" | "steps-mid" => Ok(StepMode::Mid),
+        "post" | "steps" | "steps-post" => Ok(StepMode::Post),
+        _ => Err(format!("unknown step mode: {s}")),
+    }
+}
+
+fn parse_interpolation(s: &str) -> Result<Interpolation, String> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "nearest" | "none" => Ok(Interpolation::Nearest),
+        "bilinear" | "linear" => Ok(Interpolation::Bilinear),
+        _ => Err(format!("unknown interpolation: {s}")),
+    }
+}
+
+fn parse_contour_extend(s: &str) -> Result<ColorbarExtend, String> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "" | "neither" => Ok(ColorbarExtend::Neither),
+        "min" => Ok(ColorbarExtend::Min),
+        "max" => Ok(ColorbarExtend::Max),
+        "both" => Ok(ColorbarExtend::Both),
+        _ => Err(format!("unknown contour extend: {s}")),
+    }
+}
+
+fn parse_opt_alpha(alpha: f64, default_alpha: f32) -> Result<f32, String> {
+    if alpha.is_infinite() {
+        return Err(format!("alpha must be finite or NaN, got {alpha}"));
+    }
+    if alpha.is_nan() || alpha <= 0.0 {
+        Ok(default_alpha)
+    } else {
+        Ok((alpha as f32).clamp(0.0, 1.0))
+    }
+}
+
+fn finite_minmax(vals: &[f64]) -> Option<(f64, f64)> {
+    let mut lo = f64::INFINITY;
+    let mut hi = f64::NEG_INFINITY;
+    for &v in vals {
+        if v.is_finite() {
+            if v < lo {
+                lo = v;
+            }
+            if v > hi {
+                hi = v;
+            }
+        }
+    }
+    (lo.is_finite() && hi.is_finite()).then_some((lo, hi))
+}
+
+fn auto_contour_levels(z: &[f64], count: usize) -> Vec<f64> {
+    let n = count.max(1);
+    let (zmin, zmax) = finite_minmax(z).unwrap_or((0.0, 1.0));
+    if (zmax - zmin).abs() < 1e-15 {
+        return vec![zmin];
+    }
+    if n == 1 {
+        return vec![0.5 * (zmin + zmax)];
+    }
+    (0..n)
+        .map(|i| zmin + (zmax - zmin) * (i as f64) / ((n - 1) as f64))
+        .collect()
+}
+
+fn axes_data_bounds(ax: &AxesSpec) -> (Option<(f64, f64)>, Option<(f64, f64)>) {
+    let mut xmin = f64::INFINITY;
+    let mut xmax = f64::NEG_INFINITY;
+    let mut ymin = f64::INFINITY;
+    let mut ymax = f64::NEG_INFINITY;
+    let mut push_x = |v: f64| {
+        if v.is_finite() {
+            xmin = xmin.min(v);
+            xmax = xmax.max(v);
+        }
+    };
+    let mut push_y = |v: f64| {
+        if v.is_finite() {
+            ymin = ymin.min(v);
+            ymax = ymax.max(v);
+        }
+    };
+    for s in &ax.series {
+        match s {
+            SeriesSpec::Line { x, y, .. }
+            | SeriesSpec::Scatter { x, y, .. }
+            | SeriesSpec::Quiver { x, y, .. }
+            | SeriesSpec::HexBin { x, y, .. }
+            | SeriesSpec::Stem { x, y, .. }
+            | SeriesSpec::Barbs { x, y, .. }
+            | SeriesSpec::TriColor { x, y, .. }
+            | SeriesSpec::TriContour { x, y, .. }
+            | SeriesSpec::ErrorBar { x, y, .. } => {
+                for &v in x {
+                    push_x(v);
+                }
+                for &v in y {
+                    push_y(v);
+                }
+            }
+            SeriesSpec::FillBetween { x, y1, y2, .. } => {
+                for &v in x {
+                    push_x(v);
+                }
+                for &v in y1 {
+                    push_y(v);
+                }
+                for &v in y2 {
+                    push_y(v);
+                }
+            }
+            SeriesSpec::Bar {
+                positions,
+                heights,
+                horizontal,
+                ..
+            } => {
+                if *horizontal {
+                    for &v in heights {
+                        push_x(v);
+                    }
+                    for &v in positions {
+                        push_y(v);
+                    }
+                } else {
+                    for &v in positions {
+                        push_x(v);
+                    }
+                    for &v in heights {
+                        push_y(v);
+                    }
+                }
+            }
+            SeriesSpec::Histogram {
+                values, horizontal, ..
+            } => {
+                for &v in values {
+                    if *horizontal {
+                        push_y(v);
+                    } else {
+                        push_x(v);
+                    }
+                }
+            }
+            SeriesSpec::Image {
+                nrows,
+                ncols,
+                extent,
+                ..
+            } => {
+                let [x0, x1, y0, y1] = extent.unwrap_or([0.0, *ncols as f64, 0.0, *nrows as f64]);
+                push_x(x0);
+                push_x(x1);
+                push_y(y0);
+                push_y(y1);
+            }
+            SeriesSpec::Contour { x, y, .. } | SeriesSpec::StreamPlot { x, y, .. } => {
+                for &v in x {
+                    push_x(v);
+                }
+                for &v in y {
+                    push_y(v);
+                }
+            }
+            SeriesSpec::QuadMesh {
+                x_edges, y_edges, ..
+            } => {
+                for &v in x_edges {
+                    push_x(v);
+                }
+                for &v in y_edges {
+                    push_y(v);
+                }
+            }
+            _ => {}
+        }
+    }
+    let xb = (xmin.is_finite() && xmax.is_finite()).then_some((xmin, xmax));
+    let yb = (ymin.is_finite() && ymax.is_finite()).then_some((ymin, ymax));
+    (xb, yb)
+}
+
+fn extract_series_mappable(
+    series: &SeriesSpec,
+    default_cmap: &str,
+) -> Option<(String, f64, f64, ColorbarExtend)> {
+    match series {
+        SeriesSpec::Image {
+            data,
+            colormap,
+            vmin,
+            vmax,
+            ..
+        } => {
+            let (dmin, dmax) = finite_minmax(data).unwrap_or((0.0, 1.0));
+            Some((
+                colormap.clone(),
+                vmin.unwrap_or(dmin),
+                vmax.unwrap_or(dmax),
+                ColorbarExtend::Neither,
+            ))
+        }
+        SeriesSpec::QuadMesh {
+            z,
+            colormap,
+            vmin,
+            vmax,
+            ..
+        }
+        | SeriesSpec::Surface3D {
+            z,
+            colormap,
+            vmin,
+            vmax,
+            ..
+        }
+        | SeriesSpec::TriColor {
+            z,
+            colormap,
+            vmin,
+            vmax,
+            ..
+        } => {
+            let (dmin, dmax) = finite_minmax(z).unwrap_or((0.0, 1.0));
+            Some((
+                colormap.clone(),
+                vmin.unwrap_or(dmin),
+                vmax.unwrap_or(dmax),
+                ColorbarExtend::Neither,
+            ))
+        }
+        SeriesSpec::Contour {
+            z,
+            levels,
+            extend,
+            colormap,
+            vmin,
+            vmax,
+            ..
+        } => {
+            let (dmin, dmax) = finite_minmax(levels)
+                .filter(|(a, b)| (b - a).abs() > 0.0)
+                .or_else(|| finite_minmax(z))
+                .unwrap_or((0.0, 1.0));
+            Some((
+                colormap.clone(),
+                vmin.unwrap_or(dmin),
+                vmax.unwrap_or(dmax),
+                *extend,
+            ))
+        }
+        SeriesSpec::TriContour {
+            z,
+            levels,
+            colormap,
+            vmin,
+            vmax,
+            ..
+        } => {
+            let (dmin, dmax) = finite_minmax(levels)
+                .filter(|(a, b)| (b - a).abs() > 0.0)
+                .or_else(|| finite_minmax(z))
+                .unwrap_or((0.0, 1.0));
+            Some((
+                colormap.clone(),
+                vmin.unwrap_or(dmin),
+                vmax.unwrap_or(dmax),
+                ColorbarExtend::Neither,
+            ))
+        }
+        SeriesSpec::Scatter {
+            c_values: Some(cv),
+            colormap,
+            vmin,
+            vmax,
+            ..
+        }
+        | SeriesSpec::Scatter3D {
+            c_values: Some(cv),
+            colormap,
+            vmin,
+            vmax,
+            ..
+        } => {
+            let (dmin, dmax) = finite_minmax(cv).unwrap_or((0.0, 1.0));
+            let cmap = colormap.clone().unwrap_or_else(|| default_cmap.to_string());
+            Some((
+                cmap,
+                vmin.unwrap_or(dmin),
+                vmax.unwrap_or(dmax),
+                ColorbarExtend::Neither,
+            ))
+        }
+        SeriesSpec::HexBin {
+            x,
+            y,
+            gridsize,
+            colormap,
+            vmin,
+            vmax,
+            ..
+        } => {
+            let (dmin, dmax) = if vmin.is_some() && vmax.is_some() {
+                (0.0, 1.0)
+            } else {
+                let cells = compute_hexbin(x, y, *gridsize);
+                let max_count = cells.iter().map(|c| c.count).max().unwrap_or(1) as f64;
+                (0.0, max_count.max(1.0))
+            };
+            Some((
+                colormap.clone(),
+                vmin.unwrap_or(dmin),
+                vmax.unwrap_or(dmax),
+                ColorbarExtend::Neither,
+            ))
+        }
+        SeriesSpec::StreamPlot {
+            u,
+            v,
+            colormap: Some(cm),
+            ..
+        } => {
+            let speeds: Vec<f64> = u
+                .iter()
+                .zip(v.iter())
+                .map(|(ui, vi)| ui.hypot(*vi))
+                .collect();
+            let (dmin, dmax) = finite_minmax(&speeds).unwrap_or((0.0, 1.0));
+            Some((cm.clone(), dmin, dmax, ColorbarExtend::Neither))
+        }
+        _ => None,
     }
 }
 
@@ -423,6 +874,221 @@ pub unsafe extern "C" fn plotato_figure_free(fig: *mut PlotatoFigure) {
     }));
 }
 
+/// Set the figure theme by name (`"light"`, `"dark"`, `"paper"`, `"presentation"`,
+/// `"ultraplot"`, `"publication"`, `"nature"`, `"nature_minimal"`, etc.).
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_set_theme(
+    fig: *mut PlotatoFigure,
+    theme_name: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let name = unsafe { cstr_nonempty(theme_name, "theme_name") }?
+            .ok_or_else(|| "theme_name must be non-empty".to_string())?;
+        let theme = parse_theme_name(&name)?;
+        fig.spec.grid.inner_pad_pt = theme.inner_pad_em * theme.font_size;
+        fig.spec.grid.outer_pad_pt = theme.outer_pad_em * theme.font_size;
+        fig.spec.theme = theme;
+        Ok(())
+    })
+}
+
+/// Set or clear the figure-level super-title (`NULL` or `""` clears it).
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_figure_set_suptitle(
+    fig: *mut PlotatoFigure,
+    suptitle: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let title = unsafe { cstr_nonempty(suptitle, "suptitle") }?;
+        fig.spec.suptitle = title;
+        Ok(())
+    })
+}
+
+/// Set subplot horizontal (`wspace_pt`) and vertical (`hspace_pt`) spacing in points.
+/// Negative or `NaN` leaves the corresponding spacing unchanged.
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_figure_set_spacing(
+    fig: *mut PlotatoFigure,
+    wspace_pt: f64,
+    hspace_pt: f64,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if wspace_pt.is_infinite() || hspace_pt.is_infinite() {
+            return Err(format!(
+                "spacing must be finite or NaN, got wspace_pt={wspace_pt}, hspace_pt={hspace_pt}"
+            ));
+        }
+        if !wspace_pt.is_nan() && wspace_pt >= 0.0 {
+            fig.spec.grid.wspace_pt = Some(wspace_pt);
+        }
+        if !hspace_pt.is_nan() && hspace_pt >= 0.0 {
+            fig.spec.grid.hspace_pt = Some(hspace_pt);
+        }
+        Ok(())
+    })
+}
+
+/// Set explicit x and/or y axis data limits on subplot `ax_idx`.
+/// Passing `NaN` for any bound leaves that bound unchanged.
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_set_axes_limits(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    xmin: f64,
+    xmax: f64,
+    ymin: f64,
+    ymax: f64,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if xmin.is_infinite() || xmax.is_infinite() || ymin.is_infinite() || ymax.is_infinite() {
+            return Err("axes limits must be finite or NaN".to_string());
+        }
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+
+        let resolve_pair = |lo: f64,
+                            hi: f64,
+                            existing: Option<(f64, f64)>,
+                            data_fallback: Option<(f64, f64)>,
+                            axis_name: &str|
+         -> Result<Option<(f64, f64)>, String> {
+            match (lo.is_nan(), hi.is_nan()) {
+                (true, true) => Ok(None),
+                (false, false) => Ok(Some((lo, hi))),
+                _ => {
+                    let (base_lo, base_hi) = existing.or(data_fallback).ok_or_else(|| {
+                        format!(
+                            "cannot set single {axis_name} bound without existing {axis_name}lim or plotted data"
+                        )
+                    })?;
+                    Ok(Some((
+                        if lo.is_nan() { base_lo } else { lo },
+                        if hi.is_nan() { base_hi } else { hi },
+                    )))
+                }
+            }
+        };
+
+        let need_data = (xmin.is_nan() != xmax.is_nan() && ax.config.xlim.is_none())
+            || (ymin.is_nan() != ymax.is_nan() && ax.config.ylim.is_none());
+        let (dx, dy) = if need_data {
+            axes_data_bounds(ax)
+        } else {
+            (None, None)
+        };
+
+        let new_x = resolve_pair(xmin, xmax, ax.config.xlim, dx, "x")?;
+        let new_y = resolve_pair(ymin, ymax, ax.config.ylim, dy, "y")?;
+        if let Some(lim) = new_x {
+            ax.config.xlim = Some(lim);
+        }
+        if let Some(lim) = new_y {
+            ax.config.ylim = Some(lim);
+        }
+        Ok(())
+    })
+}
+
+/// Set the x and/or y axis scale on subplot `ax_idx` (`"linear"`, `"log"`, `"symlog"`,
+/// `"datetime"`, etc.). Passing `NULL` or `""` leaves the corresponding scale unchanged.
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_set_axes_scale(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    xscale: *const c_char,
+    yscale: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let xs = unsafe { cstr_nonempty(xscale, "xscale") }?
+            .map(|s| parse_scale_name(&s))
+            .transpose()?;
+        let ys = unsafe { cstr_nonempty(yscale, "yscale") }?
+            .map(|s| parse_scale_name(&s))
+            .transpose()?;
+
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        if let Some(s) = xs {
+            ax.config.xscale = s;
+        }
+        if let Some(s) = ys {
+            ax.config.yscale = s;
+        }
+        Ok(())
+    })
+}
+
+/// Enable (`visible != 0`) or disable (`visible == 0`) major gridlines on subplot `ax_idx`.
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_set_axes_grid(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    visible: i32,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let vis = visible != 0;
+        ax.config.grid_x = Some(vis);
+        ax.config.grid_y = Some(vis);
+        Ok(())
+    })
+}
+
+/// Configure a `DateTime` tick formatter on subplot `ax_idx` (`axis`: `0` = x, `1` = y).
+///
+/// `fmt` may be `NULL` or `""` for adaptive concise formatting.
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_set_axes_date_format(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    axis: i32,
+    fmt: *const c_char,
+    tz_offset_secs: i32,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if axis != 0 && axis != 1 {
+            return Err(format!("axis must be 0 (x) or 1 (y), got {axis}"));
+        }
+        let fmt_opt = unsafe { cstr_nonempty(fmt, "fmt") }?;
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let spec = FormatterSpec::DateTime {
+            format: fmt_opt,
+            tz_offset_secs,
+        };
+        if axis == 0 {
+            ax.config.x_formatter = Some(spec);
+        } else {
+            ax.config.y_formatter = Some(spec);
+        }
+        Ok(())
+    })
+}
+
 /// Add a 2D line series to subplot `ax_idx`.
 ///
 /// `label` and `color` may be `NULL` or empty for defaults. Pass `linewidth <= 0.0` to use
@@ -477,6 +1143,88 @@ pub unsafe extern "C" fn plotato_add_line(
             markersize: theme.marker_size,
             alpha: 1.0,
             step: StepMode::None,
+            zorder,
+        });
+        Ok(())
+    })
+}
+
+/// Add a 2D line series with optional [`PlotatoLineOpts`] styling to subplot `ax_idx`.
+///
+/// `opts` may be `NULL` for defaults. Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_line_styled(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    x: *const f64,
+    y: *const f64,
+    n: usize,
+    label: *const c_char,
+    color: *const c_char,
+    linewidth: f64,
+    opts: *const PlotatoLineOpts,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !linewidth.is_finite() {
+            return Err(format!("linewidth must be finite, got {linewidth}"));
+        }
+        let xs = unsafe { copy_f64_slice(x, n, "x") }?;
+        let ys = unsafe { copy_f64_slice(y, n, "y") }?;
+        let lbl = unsafe { cstr_nonempty(label, "label") }?;
+        let col_str = unsafe { cstr_nonempty(color, "color") }?;
+
+        let (linestyle, marker, alpha, step) =
+            if let Some(o) = unsafe { opts.as_ref() } {
+                let ls = match unsafe { cstr_nonempty(o.linestyle, "linestyle") }? {
+                    Some(s) => LineStyle::from_str_spec(&s)
+                        .ok_or_else(|| format!("unknown linestyle: {s}"))?,
+                    None => LineStyle::Solid,
+                };
+                let mk = match unsafe { cstr_nonempty(o.marker, "marker") }? {
+                    Some(s) => MarkerShape::from_str_spec(&s)
+                        .ok_or_else(|| format!("unknown marker: {s}"))?,
+                    None => MarkerShape::None,
+                };
+                let a = parse_opt_alpha(o.alpha, 1.0)?;
+                let st = match unsafe { cstr_nonempty(o.step, "step") }? {
+                    Some(s) => parse_step_mode(&s)?,
+                    None => StepMode::None,
+                };
+                (ls, mk, a, st)
+            } else {
+                (LineStyle::Solid, MarkerShape::None, 1.0, StepMode::None)
+            };
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let resolved_color = match col_str.as_deref() {
+            Some(c) => {
+                let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
+                parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?
+            }
+            None => ax.next_cycle_color(&theme),
+        };
+        let lw = if linewidth > 0.0 {
+            linewidth
+        } else {
+            theme.line_width
+        };
+        let zorder = ax.series.len() as i32;
+        ax.series.push(SeriesSpec::Line {
+            x: xs,
+            y: ys,
+            label: lbl,
+            color: resolved_color,
+            linewidth: lw,
+            linestyle,
+            marker,
+            markersize: theme.marker_size,
+            alpha,
+            step,
             zorder,
         });
         Ok(())
@@ -546,6 +1294,96 @@ pub unsafe extern "C" fn plotato_add_scatter(
     })
 }
 
+/// Add a 2D scatter series with optional [`PlotatoScatterOpts`] styling to subplot `ax_idx`.
+///
+/// `opts` may be `NULL` for defaults. Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_scatter_styled(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    x: *const f64,
+    y: *const f64,
+    n: usize,
+    size: f64,
+    label: *const c_char,
+    color: *const c_char,
+    opts: *const PlotatoScatterOpts,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !size.is_finite() {
+            return Err(format!("scatter size must be finite, got {size}"));
+        }
+        let xs = unsafe { copy_f64_slice(x, n, "x") }?;
+        let ys = unsafe { copy_f64_slice(y, n, "y") }?;
+        let lbl = unsafe { cstr_nonempty(label, "label") }?;
+        let col_str = unsafe { cstr_nonempty(color, "color") }?;
+
+        let theme = fig.spec.effective_theme();
+        let (marker, alpha, c_values, colormap) = if let Some(o) = unsafe { opts.as_ref() } {
+            let mk = match unsafe { cstr_nonempty(o.marker, "marker") }? {
+                Some(s) => {
+                    MarkerShape::from_str_spec(&s).ok_or_else(|| format!("unknown marker: {s}"))?
+                }
+                None => MarkerShape::Circle,
+            };
+            let a = parse_opt_alpha(o.alpha, 1.0)?;
+            let cv = if o.c_values.is_null() {
+                None
+            } else {
+                Some(unsafe { copy_f64_slice(o.c_values, n, "c_values") }?)
+            };
+            let cmap_opt = match unsafe { cstr_nonempty(o.cmap, "cmap") }? {
+                Some(name) => {
+                    fig.spec
+                        .validate_colormap(&name)
+                        .map_err(|e| e.to_string())?;
+                    Some(name)
+                }
+                None => cv.as_ref().map(|_| theme.cmap_sequential.clone()),
+            };
+            (mk, a, cv, cmap_opt)
+        } else {
+            (MarkerShape::Circle, 1.0, None, None)
+        };
+
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let resolved_color = match col_str.as_deref() {
+            Some(c) => {
+                let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
+                parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?
+            }
+            None => ax.next_cycle_color(&theme),
+        };
+        let area = if size > 0.0 {
+            size
+        } else {
+            theme.marker_size * theme.marker_size
+        };
+        let zorder = ax.series.len() as i32;
+        ax.series.push(SeriesSpec::Scatter {
+            x: xs,
+            y: ys,
+            sizes: vec![area],
+            color: resolved_color,
+            c_values,
+            colormap,
+            vmin: None,
+            vmax: None,
+            marker,
+            edgecolor: None,
+            edgewidth: theme.patch_linewidth,
+            alpha,
+            label: lbl,
+            zorder,
+        });
+        Ok(())
+    })
+}
+
 /// Add a vertical bar series to subplot `ax_idx`.
 ///
 /// Pass `width <= 0.0` for default width (`0.8`). `label` and `color` may be `NULL` or empty.
@@ -604,6 +1442,87 @@ pub unsafe extern "C" fn plotato_add_bar(
     })
 }
 
+/// Add a vertical or horizontal bar series with optional [`PlotatoBarOpts`] styling to subplot `ax_idx`.
+///
+/// `opts` may be `NULL` for defaults. Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_bar_styled(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    x: *const f64,
+    h: *const f64,
+    n: usize,
+    width: f64,
+    label: *const c_char,
+    color: *const c_char,
+    opts: *const PlotatoBarOpts,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !width.is_finite() {
+            return Err(format!("bar width must be finite, got {width}"));
+        }
+        let positions = unsafe { copy_f64_slice(x, n, "x") }?;
+        let heights = unsafe { copy_f64_slice(h, n, "h") }?;
+        let lbl = unsafe { cstr_nonempty(label, "label") }?;
+        let col_str = unsafe { cstr_nonempty(color, "color") }?;
+
+        let (horizontal, bottoms, hatch, category_labels) =
+            if let Some(o) = unsafe { opts.as_ref() } {
+                let horiz = o.horizontal != 0;
+                let bots = if o.bottoms.is_null() {
+                    None
+                } else {
+                    Some(unsafe { copy_f64_slice(o.bottoms, n, "bottoms") }?)
+                };
+                let ht = match unsafe { cstr_nonempty(o.hatch, "hatch") }? {
+                    Some(s) => HatchPattern::from_str_spec(&s)
+                        .ok_or_else(|| format!("unknown hatch pattern: {s}"))?,
+                    None => HatchPattern::None,
+                };
+                let cats = if o.category_labels.is_null() {
+                    None
+                } else {
+                    Some(unsafe { copy_cstr_array(o.category_labels, n, "category_labels") }?)
+                };
+                (horiz, bots, ht, cats)
+            } else {
+                (false, None, HatchPattern::None, None)
+            };
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let resolved_color = match col_str.as_deref() {
+            Some(c) => {
+                let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
+                parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?
+            }
+            None => ax.next_cycle_color(&theme),
+        };
+        let bar_w = if width > 0.0 { width } else { 0.8 };
+        let zorder = ax.series.len() as i32;
+        ax.series.push(SeriesSpec::Bar {
+            positions,
+            heights,
+            bottoms,
+            width: bar_w,
+            horizontal,
+            color: resolved_color,
+            edgecolor: Some(theme.patch_edgecolor),
+            edgewidth: theme.patch_linewidth,
+            alpha: 1.0,
+            label: lbl,
+            category_labels,
+            hatch,
+            zorder,
+        });
+        Ok(())
+    })
+}
+
 /// Add a 2D heatmap (`nrows * ncols` row-major values) to subplot `ax_idx`.
 ///
 /// `cmap` may be `NULL` or empty to use the theme's default sequential colormap.
@@ -656,6 +1575,413 @@ pub unsafe extern "C" fn plotato_add_heatmap(
             alpha: 1.0,
             label: None,
             zorder,
+        });
+        Ok(())
+    })
+}
+
+/// Add a 2D heatmap with optional [`PlotatoHeatmapOpts`] styling to subplot `ax_idx`.
+///
+/// `opts` may be `NULL` for defaults (`vmin`/`vmax` `NaN` = auto).
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_heatmap_styled(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    z: *const f64,
+    nrows: usize,
+    ncols: usize,
+    cmap: *const c_char,
+    opts: *const PlotatoHeatmapOpts,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if nrows == 0 || ncols == 0 {
+            return Err(format!(
+                "heatmap nrows ({nrows}) and ncols ({ncols}) must be >= 1"
+            ));
+        }
+        let total = nrows
+            .checked_mul(ncols)
+            .ok_or_else(|| format!("heatmap dimensions overflow: {nrows}x{ncols}"))?;
+        let data = unsafe { copy_f64_slice(z, total, "z") }?;
+
+        let (vmin, vmax, extent, origin_lower, interpolation) =
+            if let Some(o) = unsafe { opts.as_ref() } {
+                if o.vmin.is_infinite() || o.vmax.is_infinite() {
+                    return Err(format!(
+                        "heatmap vmin/vmax must be finite or NaN, got ({}, {})",
+                        o.vmin, o.vmax
+                    ));
+                }
+                let vmin_opt = (!o.vmin.is_nan()).then_some(o.vmin);
+                let vmax_opt = (!o.vmax.is_nan()).then_some(o.vmax);
+                let ext = if o.has_extent != 0 {
+                    if o.extent.iter().any(|v| !v.is_finite()) {
+                        return Err("heatmap extent values must all be finite".to_string());
+                    }
+                    Some(o.extent)
+                } else {
+                    None
+                };
+                let interp = match unsafe { cstr_nonempty(o.interpolation, "interpolation") }? {
+                    Some(s) => parse_interpolation(&s)?,
+                    None => Interpolation::Nearest,
+                };
+                (vmin_opt, vmax_opt, ext, o.origin_lower != 0, interp)
+            } else {
+                (None, None, None, false, Interpolation::Nearest)
+            };
+
+        let theme = fig.spec.effective_theme();
+        let cmap_name = match unsafe { cstr_nonempty(cmap, "cmap") }? {
+            Some(name) => name,
+            None => theme.cmap_sequential.clone(),
+        };
+        fig.spec
+            .validate_colormap(&cmap_name)
+            .map_err(|e| e.to_string())?;
+
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let zorder = ax.series.len() as i32;
+        ax.series.push(SeriesSpec::Image {
+            data,
+            nrows,
+            ncols,
+            extent,
+            colormap: cmap_name,
+            vmin,
+            vmax,
+            origin_lower,
+            interpolation,
+            alpha: 1.0,
+            label: None,
+            zorder,
+        });
+        Ok(())
+    })
+}
+
+/// Add a 1D histogram series to subplot `ax_idx`.
+///
+/// Pass `bins == 0` for automatic bin selection; `density != 0` normalizes to a probability density.
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_hist(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    values: *const f64,
+    n: usize,
+    bins: usize,
+    density: i32,
+    label: *const c_char,
+    color: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let vals = unsafe { copy_f64_slice(values, n, "values") }?;
+        let lbl = unsafe { cstr_nonempty(label, "label") }?;
+        let col_str = unsafe { cstr_nonempty(color, "color") }?;
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let resolved_color = match col_str.as_deref() {
+            Some(c) => {
+                let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
+                parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?
+            }
+            None => ax.next_cycle_color(&theme),
+        };
+        let zorder = ax.series.len() as i32;
+        ax.series.push(SeriesSpec::Histogram {
+            values: vals,
+            bins,
+            range: None,
+            density: density != 0,
+            cumulative: false,
+            horizontal: false,
+            color: resolved_color,
+            edgecolor: Some(theme.patch_edgecolor),
+            alpha: 1.0,
+            label: lbl,
+            hatch: HatchPattern::None,
+            zorder,
+        });
+        Ok(())
+    })
+}
+
+/// Add a 2D error-bar series to subplot `ax_idx`.
+///
+/// `yerr` may be `NULL` or an array of length `n`. Pass `linewidth <= 0.0` for theme default.
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_errorbar(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    x: *const f64,
+    y: *const f64,
+    yerr: *const f64,
+    n: usize,
+    label: *const c_char,
+    color: *const c_char,
+    linewidth: f64,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !linewidth.is_finite() {
+            return Err(format!(
+                "errorbar linewidth must be finite, got {linewidth}"
+            ));
+        }
+        let xs = unsafe { copy_f64_slice(x, n, "x") }?;
+        let ys = unsafe { copy_f64_slice(y, n, "y") }?;
+        let yerrs = if yerr.is_null() {
+            None
+        } else {
+            Some(unsafe { copy_f64_slice(yerr, n, "yerr") }?)
+        };
+        let lbl = unsafe { cstr_nonempty(label, "label") }?;
+        let col_str = unsafe { cstr_nonempty(color, "color") }?;
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let resolved_color = match col_str.as_deref() {
+            Some(c) => {
+                let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
+                parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?
+            }
+            None => ax.next_cycle_color(&theme),
+        };
+        let lw = if linewidth > 0.0 {
+            linewidth
+        } else {
+            theme.line_width
+        };
+        let zorder = ax.series.len() as i32;
+        ax.series.push(SeriesSpec::ErrorBar {
+            x: xs,
+            y: ys,
+            xerr: None,
+            yerr: yerrs,
+            color: resolved_color,
+            linewidth: lw,
+            capsize: 3.0,
+            marker: MarkerShape::Circle,
+            markersize: theme.marker_size,
+            alpha: 1.0,
+            label: lbl,
+            zorder,
+        });
+        Ok(())
+    })
+}
+
+/// Add a shaded fill-between band between `y1` and `y2` along `x` to subplot `ax_idx`.
+///
+/// `y2` may be `NULL` to fill against `0.0`. Pass `alpha <= 0.0` or `NaN` for default (`0.35`).
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_fill_between(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    x: *const f64,
+    y1: *const f64,
+    y2: *const f64,
+    n: usize,
+    label: *const c_char,
+    color: *const c_char,
+    alpha: f64,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let resolved_alpha = parse_opt_alpha(alpha, 0.35)?;
+        let xs = unsafe { copy_f64_slice(x, n, "x") }?;
+        let y1s = unsafe { copy_f64_slice(y1, n, "y1") }?;
+        let y2s = if y2.is_null() {
+            vec![0.0; n]
+        } else {
+            unsafe { copy_f64_slice(y2, n, "y2") }?
+        };
+        let lbl = unsafe { cstr_nonempty(label, "label") }?;
+        let col_str = unsafe { cstr_nonempty(color, "color") }?;
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let resolved_color = match col_str.as_deref() {
+            Some(c) => {
+                let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
+                parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?
+            }
+            None => ax.next_cycle_color(&theme),
+        };
+        let zorder = ax.series.len() as i32;
+        ax.series.push(SeriesSpec::FillBetween {
+            x: xs,
+            y1: y1s,
+            y2: y2s,
+            color: resolved_color,
+            alpha: resolved_alpha,
+            edgecolor: None,
+            edgewidth: theme.patch_linewidth,
+            label: lbl,
+            hatch: HatchPattern::None,
+            zorder,
+        });
+        Ok(())
+    })
+}
+
+/// Add line (`filled == 0`) or filled (`filled != 0`) contours to subplot `ax_idx`.
+///
+/// `x` has length `ncols`, `y` has length `nrows`, and row-major `z` has length `nrows * ncols`.
+/// If `levels` is `NULL`, `n_levels` auto-levels are computed (`n_levels == 0` defaults to 8).
+/// `extend` accepts `NULL`/`""`/`"neither"`, `"min"`, `"max"`, or `"both"`.
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_contour(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    x: *const f64,
+    y: *const f64,
+    z: *const f64,
+    nrows: usize,
+    ncols: usize,
+    levels: *const f64,
+    n_levels: usize,
+    filled: i32,
+    extend: *const c_char,
+    cmap: *const c_char,
+    alpha: f64,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if nrows == 0 || ncols == 0 {
+            return Err(format!(
+                "contour nrows ({nrows}) and ncols ({ncols}) must be >= 1"
+            ));
+        }
+        let resolved_alpha = parse_opt_alpha(alpha, 1.0)?;
+        let total = nrows
+            .checked_mul(ncols)
+            .ok_or_else(|| format!("contour dimensions overflow: {nrows}x{ncols}"))?;
+        let xs = unsafe { copy_f64_slice(x, ncols, "x") }?;
+        let ys = unsafe { copy_f64_slice(y, nrows, "y") }?;
+        let zs = unsafe { copy_f64_slice(z, total, "z") }?;
+        let levels_vec = if levels.is_null() {
+            auto_contour_levels(&zs, if n_levels > 0 { n_levels } else { 8 })
+        } else if n_levels == 0 {
+            auto_contour_levels(&zs, 8)
+        } else {
+            unsafe { copy_f64_slice(levels, n_levels, "levels") }?
+        };
+        let parsed_extend = match unsafe { cstr_nonempty(extend, "extend") }? {
+            Some(s) => parse_contour_extend(&s)?,
+            None => ColorbarExtend::Neither,
+        };
+        let theme = fig.spec.effective_theme();
+        let cmap_name = match unsafe { cstr_nonempty(cmap, "cmap") }? {
+            Some(name) => name,
+            None => theme.cmap_sequential.clone(),
+        };
+        fig.spec
+            .validate_colormap(&cmap_name)
+            .map_err(|e| e.to_string())?;
+
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let zorder = ax.series.len() as i32;
+        ax.series.push(SeriesSpec::Contour {
+            x: xs,
+            y: ys,
+            z: zs,
+            nrows,
+            ncols,
+            levels: levels_vec,
+            filled: filled != 0,
+            extend: parsed_extend,
+            colormap: cmap_name,
+            vmin: None,
+            vmax: None,
+            linewidth: 1.0,
+            alpha: resolved_alpha,
+            label: None,
+            zorder,
+        });
+        Ok(())
+    })
+}
+
+/// Add a text annotation at data coordinates `(x, y)` on subplot `ax_idx`.
+///
+/// Pass `fontsize <= 0.0` for theme default font size; `color` may be `NULL` or empty.
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_annotation(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    text: *const c_char,
+    x: f64,
+    y: f64,
+    fontsize: f64,
+    color: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !x.is_finite() || !y.is_finite() {
+            return Err(format!(
+                "annotation coordinates must be finite, got ({x}, {y})"
+            ));
+        }
+        if !fontsize.is_finite() {
+            return Err(format!(
+                "annotation fontsize must be finite, got {fontsize}"
+            ));
+        }
+        let text_str = unsafe { cstr_optional(text, "text") }?
+            .ok_or_else(|| "text pointer is null".to_string())?;
+        let col_str = unsafe { cstr_nonempty(color, "color") }?;
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let resolved_color = match col_str.as_deref() {
+            Some(c) => {
+                let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
+                Some(parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?)
+            }
+            None => None,
+        };
+        ax.annotations.push(AnnotationSpec {
+            text: text_str,
+            x,
+            y,
+            color: resolved_color,
+            font_size: (fontsize > 0.0).then_some(fontsize),
+            align: TextAlign::Left,
+            in_axes_fraction: false,
+            rotation_deg: 0.0,
+            border_color: None,
+            border_width: 0.0,
+            bbox_facecolor: None,
+            bbox_edgecolor: None,
+            bbox_pad: 0.0,
         });
         Ok(())
     })
@@ -767,6 +2093,76 @@ pub unsafe extern "C" fn plotato_add_colorbar(
             vmax,
             lbl.as_deref(),
         );
+        Ok(())
+    })
+}
+
+/// Add a mappable-synced colorbar attached to subplot `ax_idx`.
+///
+/// Pass `series_idx < 0` to pick the last colormapped series on `ax_idx`, or a 0-based
+/// index into `ax.series`. Automatically derives `colormap`, `vmin`, `vmax`, and contour `extend`.
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_series_colorbar(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    series_idx: i32,
+    side: *const c_char,
+    label: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let parsed_side = match unsafe { cstr_nonempty(side, "side") }? {
+            Some(s) => parse_side(&s)?,
+            None => Side::Right,
+        };
+        let lbl = unsafe { cstr_nonempty(label, "label") }?;
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_ref(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+
+        let (cmap_name, vmin, vmax, extend) = if series_idx < 0 {
+            ax.series
+                .iter()
+                .rev()
+                .find_map(|s| extract_series_mappable(s, &theme.cmap_sequential))
+                .ok_or_else(|| format!("no colormapped series found on axes {ax_idx}"))?
+        } else {
+            let idx = series_idx as usize;
+            let series = ax.series.get(idx).ok_or_else(|| {
+                format!(
+                    "series index {idx} out of bounds for axes {ax_idx} (len {})",
+                    ax.series.len()
+                )
+            })?;
+            extract_series_mappable(series, &theme.cmap_sequential)
+                .ok_or_else(|| format!("series {idx} on axes {ax_idx} is not colormapped"))?
+        };
+
+        if !vmin.is_finite() || !vmax.is_finite() {
+            return Err(format!(
+                "derived colorbar vmin ({vmin}) and vmax ({vmax}) must be finite"
+            ));
+        }
+        fig.spec
+            .validate_colormap(&cmap_name)
+            .map_err(|e| e.to_string())?;
+
+        fig.spec.add_colorbar(
+            GuideTarget::Axes(ax_idx as usize),
+            parsed_side,
+            cmap_name,
+            vmin,
+            vmax,
+            lbl.as_deref(),
+        );
+        if extend != ColorbarExtend::Neither
+            && let Some(GuideSpec::Colorbar { extend: cb_ext, .. }) = fig.spec.guides.last_mut()
+        {
+            *cb_ext = extend;
+        }
         Ok(())
     })
 }
@@ -3044,6 +4440,519 @@ mod tests {
             0
         );
         assert!(last_error_string().unwrap().contains("at least 3 axes"));
+
+        unsafe { plotato_figure_free(fig) };
+    }
+
+    #[test]
+    fn figure_and_axes_config_c_abi() {
+        let fig = plotato_figure_new(2, 2, 8.0, 6.0, 120.0);
+        assert!(!fig.is_null());
+
+        // Themes: light, dark, paper, presentation + error on unknown
+        for name in ["light", "paper", "presentation", "dark"] {
+            let t = cstr(name);
+            assert_eq!(unsafe { plotato_set_theme(fig, t.as_ptr()) }, 0);
+        }
+        assert_eq!(unsafe { (*fig).spec().theme.name.as_str() }, "dark");
+        let bad_theme = cstr("cyberpunk_unknown");
+        assert_ne!(unsafe { plotato_set_theme(fig, bad_theme.as_ptr()) }, 0);
+        assert!(last_error_string().unwrap().contains("unknown theme"));
+
+        // Suptitle set & clear
+        let st = cstr("Wave 4B Overview");
+        assert_eq!(unsafe { plotato_figure_set_suptitle(fig, st.as_ptr()) }, 0);
+        assert_eq!(
+            unsafe { (*fig).spec().suptitle.as_deref() },
+            Some("Wave 4B Overview")
+        );
+        assert_eq!(unsafe { plotato_figure_set_suptitle(fig, ptr::null()) }, 0);
+        assert!(unsafe { (*fig).spec().suptitle.is_none() });
+        assert_eq!(unsafe { plotato_figure_set_suptitle(fig, st.as_ptr()) }, 0);
+
+        // Spacing: positive sets, negative/NaN leaves unchanged, inf errors
+        assert_eq!(unsafe { plotato_figure_set_spacing(fig, 12.0, 18.0) }, 0);
+        assert_eq!(unsafe { (*fig).spec().grid.wspace_pt }, Some(12.0));
+        assert_eq!(unsafe { (*fig).spec().grid.hspace_pt }, Some(18.0));
+        assert_eq!(
+            unsafe { plotato_figure_set_spacing(fig, -1.0, f64::NAN) },
+            0
+        );
+        assert_eq!(unsafe { (*fig).spec().grid.wspace_pt }, Some(12.0));
+        assert_eq!(unsafe { (*fig).spec().grid.hspace_pt }, Some(18.0));
+        assert_ne!(
+            unsafe { plotato_figure_set_spacing(fig, f64::INFINITY, 10.0) },
+            0
+        );
+
+        // Limits: full set, NaN unchanged, partial single-bound override
+        assert_eq!(
+            unsafe { plotato_set_axes_limits(fig, 0, 0.0, 10.0, -5.0, 5.0) },
+            0
+        );
+        assert_eq!(
+            unsafe { (*fig).spec().axes_ref(0).unwrap().config.xlim },
+            Some((0.0, 10.0))
+        );
+        assert_eq!(
+            unsafe { (*fig).spec().axes_ref(0).unwrap().config.ylim },
+            Some((-5.0, 5.0))
+        );
+        assert_eq!(
+            unsafe { plotato_set_axes_limits(fig, 0, 2.0, f64::NAN, f64::NAN, 8.0) },
+            0
+        );
+        assert_eq!(
+            unsafe { (*fig).spec().axes_ref(0).unwrap().config.xlim },
+            Some((2.0, 10.0))
+        );
+        assert_eq!(
+            unsafe { (*fig).spec().axes_ref(0).unwrap().config.ylim },
+            Some((-5.0, 8.0))
+        );
+        assert_ne!(
+            unsafe { plotato_set_axes_limits(fig, 0, f64::INFINITY, 10.0, f64::NAN, f64::NAN) },
+            0
+        );
+
+        // Scale: xscale, yscale, NULL/empty unchanged, bad scale error
+        let s_log = cstr("log");
+        let s_symlog = cstr("symlog");
+        let s_dt = cstr("datetime");
+        assert_eq!(
+            unsafe { plotato_set_axes_scale(fig, 0, s_log.as_ptr(), s_symlog.as_ptr()) },
+            0
+        );
+        assert_eq!(
+            unsafe { &(*fig).spec().axes_ref(0).unwrap().config.xscale },
+            &ScaleKind::Log { base: 10.0 }
+        );
+        assert!(matches!(
+            unsafe { &(*fig).spec().axes_ref(0).unwrap().config.yscale },
+            ScaleKind::Symlog { .. }
+        ));
+        assert_eq!(
+            unsafe { plotato_set_axes_scale(fig, 1, s_dt.as_ptr(), ptr::null()) },
+            0
+        );
+        assert_eq!(
+            unsafe { &(*fig).spec().axes_ref(1).unwrap().config.xscale },
+            &ScaleKind::DateTime
+        );
+        assert_eq!(
+            unsafe { &(*fig).spec().axes_ref(1).unwrap().config.yscale },
+            &ScaleKind::Linear
+        );
+        let bad_scale = cstr("warp_drive");
+        assert_ne!(
+            unsafe { plotato_set_axes_scale(fig, 1, bad_scale.as_ptr(), ptr::null()) },
+            0
+        );
+
+        // Grid toggle
+        assert_eq!(unsafe { plotato_set_axes_grid(fig, 0, 0) }, 0);
+        assert_eq!(
+            unsafe { (*fig).spec().axes_ref(0).unwrap().config.grid_x },
+            Some(false)
+        );
+        assert_eq!(
+            unsafe { (*fig).spec().axes_ref(0).unwrap().config.grid_y },
+            Some(false)
+        );
+        assert_eq!(unsafe { plotato_set_axes_grid(fig, 0, 1) }, 0);
+        assert_eq!(
+            unsafe { (*fig).spec().axes_ref(0).unwrap().config.grid_x },
+            Some(true)
+        );
+
+        // Date format (x=0, y=1, custom format + tz_offset, adaptive NULL format, bad axis)
+        let dfmt = cstr("%Y-%m-%d");
+        assert_eq!(
+            unsafe { plotato_set_axes_date_format(fig, 1, 0, dfmt.as_ptr(), 3600) },
+            0
+        );
+        assert_eq!(
+            unsafe { &(*fig).spec().axes_ref(1).unwrap().config.x_formatter },
+            &Some(FormatterSpec::DateTime {
+                format: Some("%Y-%m-%d".to_string()),
+                tz_offset_secs: 3600,
+            })
+        );
+        assert_eq!(
+            unsafe { plotato_set_axes_date_format(fig, 1, 1, ptr::null(), -18000) },
+            0
+        );
+        assert_eq!(
+            unsafe { &(*fig).spec().axes_ref(1).unwrap().config.y_formatter },
+            &Some(FormatterSpec::DateTime {
+                format: None,
+                tz_offset_secs: -18000,
+            })
+        );
+        assert_ne!(
+            unsafe { plotato_set_axes_date_format(fig, 1, 2, dfmt.as_ptr(), 0) },
+            0
+        );
+        assert!(last_error_string().unwrap().contains("axis must be 0"));
+
+        // Render datetime subplot to verify SVG output
+        let t_x = [1_704_067_200.0, 1_704_153_600.0, 1_704_240_000.0];
+        let t_y = [10.0, 14.0, 12.0];
+        assert_eq!(
+            unsafe {
+                plotato_add_line(
+                    fig,
+                    1,
+                    t_x.as_ptr(),
+                    t_y.as_ptr(),
+                    t_x.len(),
+                    ptr::null(),
+                    ptr::null(),
+                    1.5,
+                )
+            },
+            0
+        );
+        let svg = take_buffer_string(unsafe { plotato_render_svg(fig) });
+        assert!(svg.contains("Wave 4B Overview"));
+        assert!(svg.contains("2024-01-"));
+
+        unsafe { plotato_figure_free(fig) };
+    }
+
+    #[test]
+    fn core_series_annotations_styled_opts_and_series_colorbar_c_abi() {
+        let fig = plotato_figure_new(2, 3, 12.0, 7.5, 110.0);
+        assert!(!fig.is_null());
+
+        // Subplot 0: hist + annotation
+        let hvals = [-1.2, -0.4, 0.0, 0.2, 0.5, 0.8, 1.1, 1.5, 2.0, 0.3];
+        let hlbl = cstr("Samples");
+        let hcol = cstr("#3b82f6");
+        assert_eq!(
+            unsafe {
+                plotato_add_hist(
+                    fig,
+                    0,
+                    hvals.as_ptr(),
+                    hvals.len(),
+                    0,
+                    1,
+                    hlbl.as_ptr(),
+                    hcol.as_ptr(),
+                )
+            },
+            0
+        );
+        let note = cstr("Peak Density");
+        assert_eq!(
+            unsafe { plotato_add_annotation(fig, 0, note.as_ptr(), 0.4, 0.35, 9.5, hcol.as_ptr()) },
+            0
+        );
+        // Null text rejected
+        assert_ne!(
+            unsafe { plotato_add_annotation(fig, 0, ptr::null(), 0.0, 0.0, 0.0, ptr::null()) },
+            0
+        );
+
+        // Subplot 1: errorbar + fill_between + styled line
+        let x = [0.0, 1.0, 2.0, 3.0, 4.0];
+        let y = [1.0, 2.2, 1.8, 3.1, 2.7];
+        let yerr = [0.2, 0.3, 0.25, 0.35, 0.2];
+        let ylo = [0.7, 1.8, 1.5, 2.7, 2.3];
+        let yhi = [1.3, 2.6, 2.1, 3.5, 3.1];
+        let fb_lbl = cstr("CI Band");
+        let eb_lbl = cstr("Obs");
+        assert_eq!(
+            unsafe {
+                plotato_add_fill_between(
+                    fig,
+                    1,
+                    x.as_ptr(),
+                    ylo.as_ptr(),
+                    yhi.as_ptr(),
+                    x.len(),
+                    fb_lbl.as_ptr(),
+                    ptr::null(),
+                    0.3,
+                )
+            },
+            0
+        );
+        assert_eq!(
+            unsafe {
+                plotato_add_errorbar(
+                    fig,
+                    1,
+                    x.as_ptr(),
+                    y.as_ptr(),
+                    yerr.as_ptr(),
+                    x.len(),
+                    eb_lbl.as_ptr(),
+                    ptr::null(),
+                    1.4,
+                )
+            },
+            0
+        );
+        let ls = cstr("--");
+        let mk = cstr("^");
+        let step = cstr("post");
+        let line_opts = PlotatoLineOpts {
+            linestyle: ls.as_ptr(),
+            marker: mk.as_ptr(),
+            alpha: 0.85,
+            step: step.as_ptr(),
+        };
+        let sl_lbl = cstr("Step Fit");
+        assert_eq!(
+            unsafe {
+                plotato_add_line_styled(
+                    fig,
+                    1,
+                    x.as_ptr(),
+                    y.as_ptr(),
+                    x.len(),
+                    sl_lbl.as_ptr(),
+                    ptr::null(),
+                    1.5,
+                    &line_opts,
+                )
+            },
+            0
+        );
+
+        // Subplot 2: styled scatter with c_values + series_colorbar (series_idx = -1)
+        let sc_c = [10.0, 25.0, 40.0, 60.0, 80.0];
+        let sc_mk = cstr("D");
+        let sc_cmap = cstr("Viridis");
+        let sc_opts = PlotatoScatterOpts {
+            marker: sc_mk.as_ptr(),
+            alpha: 0.9,
+            c_values: sc_c.as_ptr(),
+            cmap: sc_cmap.as_ptr(),
+        };
+        assert_eq!(
+            unsafe {
+                plotato_add_scatter_styled(
+                    fig,
+                    2,
+                    x.as_ptr(),
+                    y.as_ptr(),
+                    x.len(),
+                    36.0,
+                    ptr::null(),
+                    ptr::null(),
+                    &sc_opts,
+                )
+            },
+            0
+        );
+        let cb_lbl_sc = cstr("Score");
+        assert_eq!(
+            unsafe { plotato_add_series_colorbar(fig, 2, -1, ptr::null(), cb_lbl_sc.as_ptr()) },
+            0
+        );
+
+        // Subplot 3: styled horizontal stacked bar with hatch + category labels
+        let bx = [0.0, 1.0, 2.0];
+        let bh = [3.0, 5.0, 4.0];
+        let bbot = [0.5, 1.0, 0.2];
+        let hatch = cstr("/");
+        let cat0 = cstr("East");
+        let cat1 = cstr("West");
+        let cat2 = cstr("North");
+        let cat_ptrs = [cat0.as_ptr(), cat1.as_ptr(), cat2.as_ptr()];
+        let bar_opts = PlotatoBarOpts {
+            horizontal: 1,
+            bottoms: bbot.as_ptr(),
+            hatch: hatch.as_ptr(),
+            category_labels: cat_ptrs.as_ptr(),
+        };
+        assert_eq!(
+            unsafe {
+                plotato_add_bar_styled(
+                    fig,
+                    3,
+                    bx.as_ptr(),
+                    bh.as_ptr(),
+                    bx.len(),
+                    0.6,
+                    ptr::null(),
+                    ptr::null(),
+                    &bar_opts,
+                )
+            },
+            0
+        );
+
+        // Subplot 4: styled heatmap with explicit vmin/vmax, extent, origin_lower, bilinear + series_colorbar
+        let hm_z = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0];
+        let interp = cstr("bilinear");
+        let hm_opts = PlotatoHeatmapOpts {
+            vmin: -1.0,
+            vmax: 9.0,
+            has_extent: 1,
+            extent: [0.0, 10.0, 0.0, 20.0],
+            origin_lower: 1,
+            interpolation: interp.as_ptr(),
+        };
+        let cmap_pl = cstr("Plasma");
+        assert_eq!(
+            unsafe {
+                plotato_add_heatmap_styled(fig, 4, hm_z.as_ptr(), 3, 3, cmap_pl.as_ptr(), &hm_opts)
+            },
+            0
+        );
+        let hm_cb_lbl = cstr("Heat");
+        assert_eq!(
+            unsafe { plotato_add_series_colorbar(fig, 4, 0, ptr::null(), hm_cb_lbl.as_ptr()) },
+            0
+        );
+
+        // Subplot 5: filled contour with extend="both" + series_colorbar
+        let cx = [0.0, 1.0, 2.0, 3.0];
+        let cy = [0.0, 1.0, 2.0];
+        let cz = [
+            0.0, 1.0, 2.0, 1.0, //
+            1.0, 3.0, 4.0, 2.0, //
+            0.5, 2.0, 3.0, 1.5, //
+        ];
+        let c_levels = [0.5, 1.5, 2.5, 3.5];
+        let ext_both = cstr("both");
+        assert_eq!(
+            unsafe {
+                plotato_add_contour(
+                    fig,
+                    5,
+                    cx.as_ptr(),
+                    cy.as_ptr(),
+                    cz.as_ptr(),
+                    cy.len(),
+                    cx.len(),
+                    c_levels.as_ptr(),
+                    c_levels.len(),
+                    1,
+                    ext_both.as_ptr(),
+                    sc_cmap.as_ptr(),
+                    0.9,
+                )
+            },
+            0
+        );
+        let c_cb_lbl = cstr("Elevation");
+        assert_eq!(
+            unsafe { plotato_add_series_colorbar(fig, 5, -1, ptr::null(), c_cb_lbl.as_ptr()) },
+            0
+        );
+
+        // Verify series_colorbar derived exact ranges and contour extend
+        let guides = unsafe { &(*fig).spec().guides };
+        assert_eq!(guides.len(), 3);
+        match &guides[0] {
+            GuideSpec::Colorbar {
+                colormap,
+                vmin,
+                vmax,
+                ..
+            } => {
+                assert_eq!(colormap, "Viridis");
+                assert_eq!(*vmin, 10.0);
+                assert_eq!(*vmax, 80.0);
+            }
+            other => panic!("expected scatter colorbar, got {other:?}"),
+        }
+        match &guides[1] {
+            GuideSpec::Colorbar {
+                colormap,
+                vmin,
+                vmax,
+                ..
+            } => {
+                assert_eq!(colormap, "Plasma");
+                assert_eq!(*vmin, -1.0);
+                assert_eq!(*vmax, 9.0);
+            }
+            other => panic!("expected heatmap colorbar, got {other:?}"),
+        }
+        match &guides[2] {
+            GuideSpec::Colorbar {
+                colormap,
+                vmin,
+                vmax,
+                extend,
+                ..
+            } => {
+                assert_eq!(colormap, "Viridis");
+                assert_eq!(*vmin, 0.5);
+                assert_eq!(*vmax, 3.5);
+                assert_eq!(*extend, ColorbarExtend::Both);
+            }
+            other => panic!("expected contour colorbar, got {other:?}"),
+        }
+
+        // Error cases for series_colorbar & options
+        assert_ne!(
+            unsafe { plotato_add_series_colorbar(fig, 0, -1, ptr::null(), ptr::null()) },
+            0
+        );
+        assert!(
+            last_error_string()
+                .unwrap()
+                .contains("no colormapped series")
+        );
+        assert_ne!(
+            unsafe { plotato_add_series_colorbar(fig, 0, 0, ptr::null(), ptr::null()) },
+            0
+        );
+        assert!(last_error_string().unwrap().contains("not colormapped"));
+        assert_ne!(
+            unsafe { plotato_add_series_colorbar(fig, 0, 99, ptr::null(), ptr::null()) },
+            0
+        );
+        assert!(last_error_string().unwrap().contains("out of bounds"));
+
+        let bad_ext = cstr("invalid_extend");
+        assert_ne!(
+            unsafe {
+                plotato_add_contour(
+                    fig,
+                    5,
+                    cx.as_ptr(),
+                    cy.as_ptr(),
+                    cz.as_ptr(),
+                    cy.len(),
+                    cx.len(),
+                    ptr::null(),
+                    0,
+                    1,
+                    bad_ext.as_ptr(),
+                    ptr::null(),
+                    1.0,
+                )
+            },
+            0
+        );
+        assert!(
+            last_error_string()
+                .unwrap()
+                .contains("unknown contour extend")
+        );
+
+        // Render full 2x3 figure to SVG, PDF, and CPU PNG
+        let svg = take_buffer_string(unsafe { plotato_render_svg(fig) });
+        assert!(svg.contains("<svg"));
+        assert!(svg.contains("Peak Density"));
+        assert!(svg.contains("Score"));
+        assert!(svg.contains("Heat"));
+        assert!(svg.contains("Elevation"));
+        assert!(svg.contains("East"));
+
+        let pdf = take_buffer_bytes(unsafe { plotato_render_pdf(fig) });
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        let png = take_buffer_bytes(unsafe { plotato_render_png_cpu(fig, 96.0) });
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
 
         unsafe { plotato_figure_free(fig) };
     }
