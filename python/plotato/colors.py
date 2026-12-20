@@ -1294,7 +1294,17 @@ class Colormap:
                     try:
                         mono_rgba = parse_color_rgba(raw_base)
                     except (ValueError, TypeError) as exc:
-                        raise ValueError(f"Unknown colormap: {src!r}") from exc
+                        from ._plotato import available_colormaps as _avail_cmaps
+                        from .rosti import rosti_error as _rosti_error
+
+                        raise ValueError(
+                            _rosti_error(
+                                "colormap",
+                                f"Unknown colormap: {src!r}",
+                                value=src,
+                                candidates=_avail_cmaps(),
+                            )
+                        ) from exc
                     mono = PerceptualColormap.from_color(raw_base, mono_rgba)
                     self.base_name = mono.base_name
                     self._stops = list(mono._stops)

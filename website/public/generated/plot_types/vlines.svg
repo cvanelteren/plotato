@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172.80pt" height="129.60pt" viewBox="0 0 172.80 129.60">
+<defs>
+<clipPath id="clip-ax-0"><rect x="4.50" y="4.50" width="163.80" height="120.60"/></clipPath>
+</defs>
+<g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
+
+<rect x="4.50" y="4.50" width="163.80" height="120.60" fill="#cfc0b8" fill-opacity="0.000"/>
+<g clip-path="url(#clip-ax-0)">
+<path d="M 27.90 115.82 L 27.90 41.61" fill="none" stroke="#e87d4b" stroke-width="2.40" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 66.90 99.59 L 66.90 27.69" fill="none" stroke="#5ec2b0" stroke-width="2.40" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 105.90 108.87 L 105.90 53.20" fill="none" stroke="#ebb35a" stroke-width="2.40" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 144.90 92.63 L 144.90 16.10" fill="none" stroke="#8ab4f8" stroke-width="2.40" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<line x1="4.50" y1="4.50" x2="4.50" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="4.50" y1="125.10" x2="168.30" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="4.50" y1="4.50" x2="168.30" y2="4.50" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="168.30" y1="4.50" x2="168.30" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+</g>
+</svg>

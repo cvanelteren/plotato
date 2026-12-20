@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172.80pt" height="129.60pt" viewBox="0 0 172.80 129.60">
+<defs>
+<clipPath id="clip-ax-0"><rect x="4.50" y="4.50" width="163.80" height="120.60"/></clipPath>
+</defs>
+<g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
+
+<rect x="4.50" y="4.50" width="163.80" height="120.60" fill="#cfc0b8" fill-opacity="0.000"/>
+<g clip-path="url(#clip-ax-0)">
+<line x1="86.40" y1="125.10" x2="86.40" y2="4.50" stroke="#e87d4b" stroke-width="1.80" stroke-dasharray="7.20,3.96"/>
+<path d="M 4.50 123.98 L 6.87 123.66 L 9.25 123.25 L 11.62 122.74 L 14.00 122.12 L 16.37 121.36 L 18.74 120.44 L 21.12 119.34 L 23.49 118.04 L 25.87 116.50 L 28.24 114.71 L 30.61 112.64 L 32.99 110.28 L 35.36 107.59 L 37.73 104.58 L 40.11 101.23 L 42.48 97.54 L 44.86 93.53 L 47.23 89.20 L 49.60 84.58 L 51.98 79.71 L 54.35 74.64 L 56.73 69.43 L 59.10 64.14 L 61.47 58.86 L 63.85 53.65 L 66.22 48.62 L 68.60 43.85 L 70.97 39.44 L 73.34 35.46 L 75.72 32.01 L 78.09 29.15 L 80.47 26.95 L 82.84 25.45 L 85.21 24.69 L 87.59 24.69 L 89.96 25.45 L 92.33 26.95 L 94.71 29.15 L 97.08 32.01 L 99.46 35.46 L 101.83 39.44 L 104.20 43.85 L 106.58 48.62 L 108.95 53.65 L 111.33 58.86 L 113.70 64.14 L 116.07 69.43 L 118.45 74.64 L 120.82 79.71 L 123.20 84.58 L 125.57 89.20 L 127.94 93.53 L 130.32 97.54 L 132.69 101.23 L 135.07 104.58 L 137.44 107.59 L 139.81 110.28 L 142.19 112.64 L 144.56 114.71 L 146.93 116.50 L 149.31 118.04 L 151.68 119.34 L 154.06 120.44 L 156.43 121.36 L 158.80 122.12 L 161.18 122.74 L 163.55 123.25 L 165.93 123.66 L 168.30 123.98" fill="none" stroke="#5ec2b0" stroke-width="2.00" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<line x1="4.50" y1="4.50" x2="4.50" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="4.50" y1="125.10" x2="168.30" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="4.50" y1="4.50" x2="168.30" y2="4.50" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="168.30" y1="4.50" x2="168.30" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+</g>
+</svg>

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172.80pt" height="129.60pt" viewBox="0 0 172.80 129.60">
+<defs>
+<clipPath id="clip-ax-0"><rect x="4.50" y="4.50" width="163.80" height="120.60"/></clipPath>
+</defs>
+<g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
+
+<rect x="4.50" y="4.50" width="163.80" height="120.60" fill="#cfc0b8" fill-opacity="0.000"/>
+<g clip-path="url(#clip-ax-0)">
+<rect x="4.50" y="103.99" width="52.99" height="14.38" fill="#e87d4b" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60"/>
+<rect x="4.50" y="80.80" width="86.72" height="14.38" fill="#e87d4b" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60"/>
+<rect x="4.50" y="57.61" width="69.86" height="14.38" fill="#e87d4b" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60"/>
+<rect x="4.50" y="34.42" width="113.21" height="14.38" fill="#e87d4b" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60"/>
+<rect x="4.50" y="11.23" width="81.90" height="14.38" fill="#e87d4b" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60"/>
+<rect x="57.49" y="103.99" width="26.50" height="14.38" fill="#5ec2b0" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60"/>
+<rect x="91.22" y="80.80" width="33.72" height="14.38" fill="#5ec2b0" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60"/>
+<rect x="74.36" y="57.61" width="43.36" height="14.38" fill="#5ec2b0" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60"/>
+<rect x="117.71" y="34.42" width="28.91" height="14.38" fill="#5ec2b0" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60"/>
+<rect x="86.40" y="11.23" width="38.54" height="14.38" fill="#5ec2b0" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60"/>
+</g>
+<line x1="4.50" y1="4.50" x2="4.50" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="4.50" y1="125.10" x2="168.30" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="4.50" y1="4.50" x2="168.30" y2="4.50" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="168.30" y1="4.50" x2="168.30" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+</g>
+</svg>

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172.80pt" height="129.60pt" viewBox="0 0 172.80 129.60">
+<defs>
+<clipPath id="clip-ax-0"><rect x="4.50" y="4.50" width="163.80" height="120.60"/></clipPath>
+</defs>
+<g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
+
+<rect x="4.50" y="4.50" width="163.80" height="120.60" fill="#cfc0b8" fill-opacity="0.000"/>
+<g clip-path="url(#clip-ax-0)">
+<path d="M 105.67 116.49 L 54.06 116.49" fill="none" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 105.67 103.56 L 22.39 103.56" fill="none" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 105.67 90.64 L 25.07 90.64" fill="none" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 105.67 77.72 L 60.66 77.72" fill="none" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 105.67 64.80 L 110.06 64.80" fill="none" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 105.67 51.88 L 146.76 51.88" fill="none" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 105.67 38.96 L 151.08 38.96" fill="none" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 105.67 26.04 L 120.68 26.04" fill="none" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 105.67 13.11 L 71.89 13.11" fill="none" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="54.06" cy="116.49" r="2.50" fill="#5ec2b0"/>
+<circle cx="22.39" cy="103.56" r="2.50" fill="#5ec2b0"/>
+<circle cx="25.07" cy="90.64" r="2.50" fill="#5ec2b0"/>
+<circle cx="60.66" cy="77.72" r="2.50" fill="#5ec2b0"/>
+<circle cx="110.06" cy="64.80" r="2.50" fill="#5ec2b0"/>
+<circle cx="146.76" cy="51.88" r="2.50" fill="#5ec2b0"/>
+<circle cx="151.08" cy="38.96" r="2.50" fill="#5ec2b0"/>
+<circle cx="120.68" cy="26.04" r="2.50" fill="#5ec2b0"/>
+<circle cx="71.89" cy="13.11" r="2.50" fill="#5ec2b0"/>
+</g>
+<line x1="4.50" y1="4.50" x2="4.50" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="4.50" y1="125.10" x2="168.30" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="4.50" y1="4.50" x2="168.30" y2="4.50" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="168.30" y1="4.50" x2="168.30" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+</g>
+</svg>

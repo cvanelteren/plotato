@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172.80pt" height="129.60pt" viewBox="0 0 172.80 129.60">
+<defs>
+<clipPath id="clip-ax-0"><rect x="5.23" y="4.50" width="162.35" height="120.60"/></clipPath>
+</defs>
+<g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
+
+<rect x="5.23" y="4.50" width="162.35" height="120.60" fill="#cfc0b8" fill-opacity="0.000"/>
+<g clip-path="url(#clip-ax-0)">
+<polygon points="14.50,115.82 65.53,111.18 60.89,60.16 19.14,64.80" fill="#ffffff" fill-opacity="0.900" stroke="#181b20" stroke-width="0.50" stroke-linejoin="round" stroke-opacity="0.900"/>
+<polygon points="65.53,111.18 116.55,115.82 111.91,64.80 60.89,60.16" fill="#e8874b" fill-opacity="0.900" stroke="#181b20" stroke-width="0.50" stroke-linejoin="round" stroke-opacity="0.900"/>
+<polygon points="19.14,64.80 60.89,60.16 70.17,13.78 14.50,23.05" fill="#812c4c" fill-opacity="0.900" stroke="#181b20" stroke-width="0.50" stroke-linejoin="round" stroke-opacity="0.900"/>
+<polygon points="60.89,60.16 111.91,64.80 121.19,18.42 70.17,13.78" fill="#f8c587" fill-opacity="0.900" stroke="#181b20" stroke-width="0.50" stroke-linejoin="round" stroke-opacity="0.900"/>
+<polygon points="116.55,115.82 158.30,106.55 153.66,46.25 111.91,64.80" fill="#401731" fill-opacity="0.900" stroke="#181b20" stroke-width="0.50" stroke-linejoin="round" stroke-opacity="0.900"/>
+<polygon points="111.91,64.80 153.66,46.25 158.30,13.78 121.19,18.42" fill="#d35946" fill-opacity="0.900" stroke="#181b20" stroke-width="0.50" stroke-linejoin="round" stroke-opacity="0.900"/>
+</g>
+<line x1="5.23" y1="4.50" x2="5.23" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="5.23" y1="125.10" x2="167.57" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="5.23" y1="4.50" x2="167.57" y2="4.50" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="167.57" y1="4.50" x2="167.57" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+</g>
+</svg>

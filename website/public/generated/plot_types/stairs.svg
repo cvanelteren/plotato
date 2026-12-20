@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172.80pt" height="129.60pt" viewBox="0 0 172.80 129.60">
+<defs>
+<clipPath id="clip-ax-0"><rect x="4.50" y="4.50" width="163.80" height="120.60"/></clipPath>
+</defs>
+<g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
+
+<rect x="4.50" y="4.50" width="163.80" height="120.60" fill="#cfc0b8" fill-opacity="0.000"/>
+<g clip-path="url(#clip-ax-0)">
+<polygon points="4.50,125.10 4.50,94.40 27.90,94.40 27.90,63.70 51.30,63.70 51.30,79.05 74.70,79.05 74.70,33.01 98.10,33.01 98.10,52.74 121.50,52.74 121.50,17.66 144.90,17.66 144.90,61.51 168.30,61.51 168.30,125.10 168.30,125.10 168.30,125.10 144.90,125.10 144.90,125.10 121.50,125.10 121.50,125.10 98.10,125.10 98.10,125.10 74.70,125.10 74.70,125.10 51.30,125.10 51.30,125.10 27.90,125.10 27.90,125.10 4.50,125.10 4.50,125.10" fill="#ebb35a" fill-opacity="0.350"/>
+</g>
+<line x1="4.50" y1="4.50" x2="4.50" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="4.50" y1="125.10" x2="168.30" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="4.50" y1="4.50" x2="168.30" y2="4.50" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="168.30" y1="4.50" x2="168.30" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+</g>
+</svg>

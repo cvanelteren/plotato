@@ -15,6 +15,22 @@ interface StageTile {
 const allTiles: StageTile[] = [];
 const byName = new Map<string, StageTile>();
 
+const TILE_TO_API_SLUG: Record<string, string> = {
+  violin: "ax-violinplot",
+  box: "ax-boxplot",
+  chord_diagram: "ax-chord",
+  proj_robin: "proj-robin",
+  proj_ortho: "proj-ortho",
+  polar: "proj-polar",
+  taylor: "proj-taylor",
+  wcs: "proj-wcs",
+};
+
+function apiHrefFor(name: string): string {
+  const slug = TILE_TO_API_SLUG[name] || `ax-${name}`;
+  return withBase(`/api/${slug}`);
+}
+
 for (const group of plotTypes.groups) {
   for (const item of group.items) {
     const tile: StageTile = {
@@ -24,7 +40,7 @@ for (const group of plotTypes.groups) {
       groupTitle: group.title,
       icon: withBase(item.icon),
       snippet: item.snippet,
-      href: withBase(`/plot-types#${group.id}`),
+      href: apiHrefFor(item.name),
     };
     allTiles.push(tile);
     byName.set(item.name, tile);
@@ -92,7 +108,7 @@ const categories = [
                   href={tile.href}
                   class="plt-stage-tile"
                   aria-describedby="plt-stage-hint"
-                  title={`${tile.label}: click to show the code. Double-click to open the catalog.`}
+                  title={`${tile.label}: click to open API reference & example.`}
                   data-stage-tile
                   data-name={tile.label}
                   data-group={tile.groupTitle}
@@ -166,7 +182,7 @@ const categories = [
       <code class="plt-stage-legend-cmd" data-stage-cmd>{initialTile.snippet}</code>
       <span class="plt-stage-legend-actions">
         <button type="button" class="plt-stage-legend-btn" data-stage-copy>Copy</button>
-        <a href={initialTile.href} class="plt-stage-legend-link" data-stage-catalog>Catalog</a>
+        <a href={initialTile.href} class="plt-stage-legend-link" data-stage-catalog>API docs</a>
         <button
           type="button"
           class="plt-stage-legend-close"
@@ -291,17 +307,6 @@ const categories = [
         tile.addEventListener("focus", () => {
           if (pinnedTile && pinnedTile !== tile) return;
           showLegend(tile);
-        });
-        tile.addEventListener("click", (e) => {
-          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-          e.preventDefault();
-          selectTile(tile, { keepPinned: e.detail >= 2 });
-        });
-        tile.addEventListener("dblclick", (e) => {
-          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-          e.preventDefault();
-          const href = tile.dataset.href;
-          if (href) window.location.assign(href);
         });
       });
     }
