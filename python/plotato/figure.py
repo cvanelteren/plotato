@@ -4614,6 +4614,18 @@ class Figure:
             )
         return html
 
+    def to_embed_html(self) -> str:
+        """Render the figure to a self-contained, collision-free embeddable HTML fragment."""
+        self._flush_guide_queue()
+        html = self._handle.to_embed_html()
+        if self._external_slots:
+            from .external import composite_html
+
+            return composite_html(
+                html, self._external_slots, self._handle.layout_json()
+            )
+        return html
+
     def to_json(self) -> str:
         """Serialize the figure specification to JSON."""
         self._flush_guide_queue()
@@ -4735,8 +4747,8 @@ class Figure:
         return self.to_svg()
 
     def _repr_html_(self) -> str:
-        """Render a standalone interactive HTML document for notebook frontends."""
-        return self.to_html()
+        """Render a self-contained, collision-free interactive HTML fragment for notebook frontends."""
+        return self.to_embed_html()
 
     def _repr_mimebundle_(
         self,
