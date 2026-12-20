@@ -65,7 +65,7 @@
 <text x="48.29" y="137.47" font-size="8.60" fill="#faf4ec" text-anchor="end" dominant-baseline="central">75 ms</text>
 <line x1="54.29" y1="84.69" x2="50.29" y2="84.69" stroke="#4b3d34" stroke-width="0.60"/>
 <text x="48.29" y="84.69" font-size="8.60" fill="#faf4ec" text-anchor="end" dominant-baseline="central">100 ms</text>
-<text x="64.54" y="77.30" font-size="7.60" fill="#f3a695" text-anchor="start" dominant-baseline="central">100 ms ceiling — all five Plotato backends stay below 100 ms</text>
+<text x="64.54" y="77.30" font-size="7.60" fill="#f3a695" text-anchor="start" dominant-baseline="central">100 ms — faster than a human blink (feels instant)</text>
 <text x="81.61" y="278.07" font-size="6.50" fill="#cbbba9" text-anchor="middle" dominant-baseline="central">6.4</text>
 <text x="195.45" y="262.24" font-size="6.50" fill="#cbbba9" text-anchor="middle" dominant-baseline="central">14</text>
 <text x="309.28" y="273.01" font-size="6.50" fill="#cbbba9" text-anchor="middle" dominant-baseline="central">8.8</text>

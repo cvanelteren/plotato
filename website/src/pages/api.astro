@@ -176,9 +176,15 @@ const pythonRows: ApiRow[] = [
     group: "Backends",
   },
   {
-    symbol: "plt.rc / Colormap / Cycle / from_matplotlib",
-    signature: "rc['font.size'] = 9, Colormap(...), Cycle(...), from_matplotlib(mpl_fig)",
-    desc: "Global styling, perceptual colormaps, color cycles, and Matplotlib figure conversion.",
+    symbol: "plt.rc / rc.save / load_plotatorc / $PLOTATORC",
+    signature: "rc['font.size'] = 9, rc.save('~/.plotatorc'), load_plotatorc(path), PLOTATO_NO_RC=1",
+    desc: "Auto-loaded plotatorc/ultraplotrc configuration for default backend, fonts, colormaps, cycles, and layout rules.",
+    group: "Config & rc",
+  },
+  {
+    symbol: "Colormap / Cycle / from_matplotlib",
+    signature: "Colormap(...), Cycle(...), from_matplotlib(mpl_fig)",
+    desc: "Perceptual colormaps, color cycles, and Matplotlib figure conversion.",
     group: "Styling & interop",
   },
 ];

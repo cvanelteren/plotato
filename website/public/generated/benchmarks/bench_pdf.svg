@@ -55,7 +55,7 @@
 <text x="81.47" y="126.37" font-size="8.60" fill="#faf4ec" text-anchor="end" dominant-baseline="central">Global Geo Map</text>
 <line x1="87.47" y1="77.78" x2="83.47" y2="77.78" stroke="#4b3d34" stroke-width="0.60"/>
 <text x="81.47" y="77.78" font-size="8.60" fill="#faf4ec" text-anchor="end" dominant-baseline="central">Dense Scatter 50k</text>
-<text x="353.68" y="53.49" font-size="7.00" fill="#6fd2cf" text-anchor="end" dominant-baseline="central">&lt; 100 ms zone</text>
+<text x="353.68" y="53.49" font-size="7.00" fill="#6fd2cf" text-anchor="end" dominant-baseline="central">&lt; 100 ms · faster than a blink</text>
 <text x="294.14" y="259.72" font-size="8.00" fill="#f5a591" text-anchor="start" dominant-baseline="central">29.1 ms   ·   8× faster</text>
 <text x="407.73" y="272.11" font-size="7.30" fill="#cbbba9" text-anchor="start" dominant-baseline="central">203.9 ms</text>
 <text x="413.34" y="284.50" font-size="7.30" fill="#9c8b7c" text-anchor="start" dominant-baseline="central">224.3 ms</text>

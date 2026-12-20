@@ -4,6 +4,7 @@ import { Code } from "astro:components";
 
 const headings = [
   { slug: "python-drop-in", text: "Drop-in Python API" },
+  { slug: "plotatorc", text: "Automatic plotatorc config" },
   { slug: "gpui-viewer", text: "GPUI 0.3 desktop viewer" },
   { slug: "notebook-magic", text: "Jupyter & Zed %plotato magic" },
   { slug: "native-rust", text: "Native Rust crate" },
@@ -35,6 +36,19 @@ fig.save("figure.svg")   # Pure vector SVG in pt
 fig.save("figure.pdf")   # Press-ready krilla PDF
 fig.save("figure.typ")   # Typst with native LaTeX math
 fig.save("figure.html")  # Zero-JS interactive HTML/WASM`;
+
+const plotatorcExample = `# Save as ~/.plotatorc, ~/.config/plotato/plotatorc, or ./plotatorc
+# Loaded automatically on "import plotato as plt" (disable with PLOTATO_NO_RC=1)
+
+backend: wgpu-quality      # wgpu-quality | wgpu-fast | svg | pdf | typst | html
+font.size: 9.5
+font.family: sans-serif
+subplots.refwidth: 2.8
+cmap: IceFire
+cycle: colorblind10
+grid: true
+grid.alpha: 0.25
+legend.frameon: false`;
 
 const gpuiExample = `import plotato as plt
 import numpy as np
@@ -126,6 +140,19 @@ savefig(fig, "signals.pdf")`;
       bridge skips Python per-point loops and does not allocate intermediate lists.
     </p>
   </div>
+
+  <h2 id="plotatorc">Automatic <code>plotatorc</code> config</h2>
+  <p>
+    Drop a <code>plotatorc</code> file in your home directory or project root to set your default
+    <code>backend</code>, typography, colormaps, cycles, and grid rules automatically on
+    <code>import plotato as plt</code>. Plotato loads files in increasing precedence:
+    <code>~/.ultraplotrc</code> → <code>~/.config/plotato/plotatorc</code> →
+    <code>~/.plotatorc</code> → <code>./plotatorc</code> → <code>$PLOTATORC</code>.
+    Call <code>plt.rc.save("~/.plotatorc")</code> to write out your current defaults, or set
+    <code>PLOTATO_NO_RC=1</code> in CI for clean built-in defaults.
+  </p>
+
+  <Code code={plotatorcExample} lang="yaml" theme="github-dark-dimmed" />
 
   <h2 id="gpui-viewer">GPUI 0.3 desktop viewer</h2>
   <p>

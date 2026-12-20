@@ -1925,14 +1925,14 @@ class RcConfigurator(dict[str, Any]):
         user: bool = True,
         comment: bool = True,
     ) -> Path:
-        """Save current configuration to an `ultraplotrc` YAML-like `key: value` file."""
-        target = Path("ultraplotrc") if path is None else Path(os.path.expanduser(os.fspath(path)))
+        """Save current configuration to a `plotatorc` YAML-like `key: value` file."""
+        target = Path("plotatorc") if path is None else Path(os.path.expanduser(os.fspath(path)))
         if target.is_dir():
-            target = target / "ultraplotrc"
+            target = target / "plotatorc"
         target.parent.mkdir(parents=True, exist_ok=True)
 
         changed = self.changed if user else {}
-        lines = ["# Plotato / UltraPlot runtime configuration\n"]
+        lines = ["# Plotato runtime configuration (plotatorc)\n"]
         if changed:
             lines.append("# Modified settings\n")
             for k in sorted(changed):
@@ -1958,8 +1958,11 @@ class RcConfigurator(dict[str, Any]):
         else:
             candidates = [
                 Path("plotatorc"),
+                Path(".plotatorc"),
                 Path("ultraplotrc"),
                 Path.home() / ".plotatorc",
+                Path.home() / ".config" / "plotato" / "plotatorc",
+                Path.home() / ".plotato" / "plotatorc",
                 Path.home() / ".ultraplot" / "ultraplotrc",
                 Path.home() / ".ultraplotrc",
             ]
@@ -2128,6 +2131,11 @@ class RcConfigurator(dict[str, Any]):
         return f"rc({super().__repr__()})"
 
 
+def load_plotatorc(path: str | os.PathLike[str] | None = None) -> RcConfigurator:
+    """Explicitly load a `plotatorc` file into the global `rc` configurator."""
+    return rc.load(path)
+
+
 def load_ultraplotrc(path: str | os.PathLike[str] | None = None) -> RcConfigurator:
     """Explicitly load an `ultraplotrc` file into the global `rc` configurator."""
     return rc.load(path)
@@ -2139,15 +2147,17 @@ def load_user_rc(
     home_dir: str | os.PathLike[str] | None = None,
     cwd: str | os.PathLike[str] | None = None,
 ) -> list[Path]:
-    """Optionally load user/local rc files into `configurator` (defaults to `rc`).
+    """Load user and project `plotatorc` / `ultraplotrc` files into `configurator`.
 
     Searches (in increasing precedence):
     ``~/.ultraplot/ultraplotrc``, ``~/.ultraplotrc``,
-    ``~/.plotato/plotatorc``, ``~/.plotatorc``,
+    ``~/.config/plotato/plotatorc``, ``~/.plotato/plotatorc``, ``~/.plotatorc``,
     ``./ultraplotrc``, ``./.ultraplotrc``,
-    ``./plotatorc``, ``./.plotatorc``.
+    ``./plotatorc``, ``./.plotatorc``,
+    and finally the path in ``$PLOTATORC`` if set.
 
     Respects ``PLOTATO_NO_RC=1`` and never fails if files are absent or have unknown keys.
+    If ``backend`` is configured on the global ``rc``, syncs the active rendering backend.
     """
     if os.environ.get("PLOTATO_NO_RC", "").strip().lower() in _TRUTHY_ENV:
         return []
@@ -2159,6 +2169,7 @@ def load_user_rc(
     candidates = [
         home / ".ultraplot" / "ultraplotrc",
         home / ".ultraplotrc",
+        home / ".config" / "plotato" / "plotatorc",
         home / ".plotato" / "plotatorc",
         home / ".plotatorc",
         local / "ultraplotrc",
@@ -2166,6 +2177,10 @@ def load_user_rc(
         local / "plotatorc",
         local / ".plotatorc",
     ]
+    env_rc = os.environ.get("PLOTATORC", "").strip()
+    if env_rc:
+        candidates.append(Path(os.path.expanduser(env_rc)))
+
     loaded: list[Path] = []
     seen: set[Path] = set()
     for candidate in candidates:
@@ -2183,6 +2198,17 @@ def load_user_rc(
             loaded.append(candidate)
         except Exception:
             continue
+
+    # Sync configured backend on global rc if explicitly set in any loaded rcfile
+    if target_rc is rc and loaded and target_rc.is_explicit("backend"):
+        backend_val = target_rc.get("backend")
+        if isinstance(backend_val, str) and backend_val.strip():
+            try:
+                from . import backends as _backends_mod
+
+                _backends_mod.set_backend(backend_val.strip())
+            except Exception:
+                pass
     return loaded
 
 
@@ -2200,6 +2226,7 @@ __all__ = [
     "rc_ultraplot",
     "rc_matplotlib",
     "RcConfigurator",
+    "load_plotatorc",
     "load_ultraplotrc",
     "load_user_rc",
 ]

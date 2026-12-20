@@ -180,8 +180,8 @@ function ratio(base: number, pt: number): string {
     </div>
     <div class="plt-kpi">
       <span class="plt-kpi-num">&lt;100 ms</span>
-      <strong>Runs on a potato</strong>
-      <span>wgpu, SVG, krilla PDF, Typst, and HTML all finish under 100 ms on every workload</span>
+      <strong>Faster than a blink</strong>
+      <span>Feels instantaneous (human blink ~150 ms) across all 5 backends on every workload</span>
     </div>
   </div>
 
@@ -235,8 +235,10 @@ function ratio(base: number, pt: number): string {
 
   <h2 id="all-backends">All 5 Plotato backends under 100 ms</h2>
   <p>
-    Every single Plotato backend — GPU PNG, vector SVG, krilla PDF, Typst, and zero-JS HTML/WASM —
-    completes all five workloads below the 100 ms ceiling on linear scale.
+    In human-computer interaction, <strong>100 ms</strong> is the classic threshold where a system
+    feels instantaneous — faster than a human blink (~150 ms). Above 1 second, people lose their
+    train of thought and wait. Every single Plotato backend stays inside the instant zone on all
+    five workloads.
   </p>
 
   <figure class="plt-bm-plate plt-wide">

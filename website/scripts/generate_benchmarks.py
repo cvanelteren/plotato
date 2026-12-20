@@ -129,11 +129,11 @@ def make_format_comparison(
     mpl_vals = np.array([w[f"mpl_{fmt}"] for w in WORKLOADS])
     uplt_vals = np.array([w[f"uplt_{fmt}"] for w in WORKLOADS])
 
-    # Subtle shaded <100 ms "potato zone" + crisp vertical reference rule
+    # Subtle shaded <100 ms "faster than a blink" perceptual instant zone
     ax.axvspan(1.0, 100.0, color="#28b7b4", alpha=0.055)
     ax.axvline(100.0, color="#28b7b4", linestyle=":", linewidth=1.0, alpha=0.45)
     ax.text(
-        92.0, len(WORKLOADS) - 0.50, "< 100 ms zone",
+        92.0, len(WORKLOADS) - 0.50, "< 100 ms · faster than a blink",
         color="#6fd2cf", fontsize=7.0, ha="right", va="top",
     )
 
@@ -209,11 +209,11 @@ def make_all_backends_potato() -> str:
     w_bar = 0.155
     offsets = (np.arange(n_k) - (n_k - 1) / 2.0) * w_bar
 
-    # Subtle warm cap band above 100 ms
+    # Subtle warm cap band above 100 ms (Nielsen's perceptual instant boundary)
     ax.axhspan(100.0, 118.0, color="#d95840", alpha=0.065)
     ax.axhline(100.0, color="#e56c4e", linestyle="--", linewidth=1.25, alpha=0.85)
     ax.text(
-        -0.46, 103.5, "100 ms ceiling — all five Plotato backends stay below 100 ms",
+        -0.46, 103.5, "100 ms — faster than a human blink (feels instant)",
         color="#f3a695", fontsize=7.6, fontweight="bold", ha="left", va="bottom",
     )
 

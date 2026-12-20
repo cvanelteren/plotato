@@ -148,7 +148,10 @@ from .legends import (
 
 legend._resolve_country_geometry = _legend_resolve_country_geometry  # type: ignore[attr-defined]
 from .magic import load_ipython_extension, try_auto_register_magic
-from .rc import load_ultraplotrc, load_user_rc, rc, rc_matplotlib, rc_ultraplot
+from .rc import load_plotatorc, load_ultraplotrc, load_user_rc, rc, rc_matplotlib, rc_ultraplot
+
+# Auto-load user/project plotatorc (and ultraplotrc fallback) unless PLOTATO_NO_RC=1
+load_user_rc()
 from .scales import (
     AsinhScale,
     BaseScale,
@@ -341,6 +344,7 @@ __all__ = [
     "rc",
     "rc_matplotlib",
     "rc_ultraplot",
+    "load_plotatorc",
     "load_ultraplotrc",
     "load_user_rc",
     "bar3d",
