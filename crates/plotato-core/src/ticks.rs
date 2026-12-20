@@ -181,9 +181,13 @@ fn pow10_scaled(k: i64, mult_int: i64, exp10: i32) -> f64 {
 }
 
 fn nice_linear_step(lo: f64, hi: f64, target_count: usize) -> (f64, i64, i32, usize) {
-    let span = hi - lo;
     let nbins = target_count.saturating_sub(1).max(1) as f64;
-    let raw_step = span / nbins;
+    let span = hi - lo;
+    let raw_step = if span.is_finite() {
+        span / nbins
+    } else {
+        (hi / nbins) - (lo / nbins)
+    };
     let base_exp = raw_step.log10().floor() as i32;
 
     // Candidate nice multipliers and their minor subdivision counts (4 or 5),
@@ -219,10 +223,9 @@ fn nice_linear_step(lo: f64, hi: f64, target_count: usize) -> (f64, i64, i32, us
 
     let eps = 1e-9;
     for &(step, mult_int, exp10, sub_divs) in table[..=start_idx].iter().rev() {
-        let k_start = (lo / step - eps).ceil() as i64;
-        let k_end = (hi / step + eps).floor() as i64;
-        let count = k_end.saturating_sub(k_start).saturating_add(1).max(0) as usize;
-        if count >= 2 {
+        let k_start_f = (lo / step - eps).ceil();
+        let k_end_f = (hi / step + eps).floor();
+        if k_start_f.is_finite() && k_end_f.is_finite() && k_end_f >= k_start_f + 1.0 {
             return (step, mult_int, exp10, sub_divs);
         }
     }
@@ -241,7 +244,7 @@ fn compute_linear_ticks(min: f64, max: f64, target_count: usize, scale: &ScaleKi
 
     let span = hi - lo;
     let scale_mag = lo.abs().max(hi.abs()).max(1.0);
-    if span <= 1e-14 * scale_mag {
+    if span.is_finite() && span <= 1e-14 * scale_mag {
         let v = clean_zero(lo);
         return TickResult {
             major: vec![Tick {
@@ -256,25 +259,45 @@ fn compute_linear_ticks(min: f64, max: f64, target_count: usize, scale: &ScaleKi
 
     let (step, mult_int, exp10, sub_divs) = nice_linear_step(lo, hi, target_count);
     let tol = step * 1e-9;
-    let k_start = ((lo - tol) / step).ceil() as i64;
-    let k_end = ((hi + tol) / step).floor() as i64;
+    let k_start_f = if (lo - tol).is_finite() {
+        ((lo - tol) / step).ceil()
+    } else {
+        (lo / step - 1e-9).ceil()
+    };
+    let k_end_f = if (hi + tol).is_finite() {
+        ((hi + tol) / step).floor()
+    } else {
+        (hi / step + 1e-9).floor()
+    };
 
     let mut major = Vec::new();
-    for k in k_start..=k_end {
-        let v = pow10_scaled(k, mult_int, exp10);
-        if v >= lo - tol && v <= hi + tol {
-            let v_clamped = clean_zero(if v < lo {
-                lo
-            } else if v > hi {
-                hi
-            } else {
-                v
-            });
-            major.push(Tick {
-                value: v_clamped,
-                label: format_tick(v_clamped, scale, step),
-                is_major: true,
-            });
+    if k_start_f.is_finite()
+        && k_end_f.is_finite()
+        && k_end_f >= k_start_f
+        && k_start_f.abs() <= (i64::MAX / 2) as f64
+        && k_end_f.abs() <= (i64::MAX / 2) as f64
+    {
+        let k_start = k_start_f as i64;
+        let k_end = k_end_f as i64;
+        let max_ticks = target_count.saturating_mul(16).max(256) as i128;
+        if (k_end as i128 - k_start as i128) <= max_ticks {
+            for k in k_start..=k_end {
+                let v = pow10_scaled(k, mult_int, exp10);
+                if v.is_finite() && v >= lo - tol && v <= hi + tol {
+                    let v_clamped = clean_zero(if v < lo {
+                        lo
+                    } else if v > hi {
+                        hi
+                    } else {
+                        v
+                    });
+                    major.push(Tick {
+                        value: v_clamped,
+                        label: format_tick(v_clamped, scale, step),
+                        is_major: true,
+                    });
+                }
+            }
         }
     }
 
@@ -1756,6 +1779,9 @@ pub fn format_tick_with_spec(
             let mut best: Option<(i64, u64)> = None;
             for q in 1..=24_u64 {
                 let p_f = ratio * (q as f64);
+                if !p_f.is_finite() || p_f.abs() >= (i64::MAX / 2) as f64 {
+                    break;
+                }
                 let p = p_f.round() as i64;
                 if (ratio - (p as f64) / (q as f64)).abs() < 1e-6 {
                     let g = gcd_u64(p.unsigned_abs(), q);
@@ -1764,6 +1790,9 @@ pub fn format_tick_with_spec(
                 }
             }
             if let Some((p, q)) = best {
+                if p == 0 {
+                    return "0".to_string();
+                }
                 let sign = if p < 0 { "-" } else { "" };
                 let ap = p.unsigned_abs();
                 if q == 1 {
@@ -1783,7 +1812,11 @@ pub fn format_tick_with_spec(
                 }
             } else {
                 let num = format_numeric_tick(ratio, step / unit.abs());
-                format!("{num}{symbol}")
+                if num == "0" || num == "-0" {
+                    "0".to_string()
+                } else {
+                    format!("{num}{symbol}")
+                }
             }
         }
         FormatterSpec::Degree { dms, is_lon } => {
@@ -1820,31 +1853,71 @@ pub fn compute_ticks_with_spec(
             if !base.is_finite() || *base <= 0.0 {
                 compute_ticks(min, max, scale, target_count)
             } else if let Some((lo, hi)) = normalize_range(min, max) {
+                const MAX_MULTIPLE_TICKS: u128 = 1000;
+                const SAFE_I128_BOUND: f64 = 1e30;
                 let off = if offset.is_finite() { *offset } else { 0.0 };
                 let step = *base;
                 let tol = step * 1e-9;
-                let k_start = ((lo - off - tol) / step).ceil() as i64;
-                let k_end = ((hi - off + tol) / step).floor() as i64;
-                let span_k = (k_end - k_start + 1).max(0) as u64;
-                let stride = if span_k > 1000 {
-                    (span_k / 1000).max(1) as i64
-                } else {
-                    1
-                };
-                let eff_step = step * (stride as f64);
+                let raw_start = (lo - off - tol) / step;
+                let raw_end = (hi - off + tol) / step;
                 let mut major = Vec::new();
-                let mut k = k_start;
-                while k <= k_end {
-                    let v = clean_zero(off + (k as f64) * step);
-                    if v >= lo - tol && v <= hi + tol {
-                        major.push(Tick {
-                            value: v,
-                            label: format_tick(v, scale, eff_step),
-                            is_major: true,
-                        });
+                let eff_step = if raw_start.is_finite()
+                    && raw_end.is_finite()
+                    && raw_start.abs() <= SAFE_I128_BOUND
+                    && raw_end.abs() <= SAFE_I128_BOUND
+                {
+                    let k_start = raw_start.ceil() as i128;
+                    let k_end = raw_end.floor() as i128;
+                    if k_end >= k_start {
+                        let span_k = (k_end - k_start) as u128 + 1;
+                        let stride = if span_k > MAX_MULTIPLE_TICKS {
+                            (span_k / MAX_MULTIPLE_TICKS).max(1) as i128
+                        } else {
+                            1
+                        };
+                        let eff = step * (stride as f64);
+                        let mut k = k_start;
+                        while k <= k_end {
+                            let v = clean_zero(off + (k as f64) * step);
+                            if v.is_finite() && v >= lo - tol && v <= hi + tol {
+                                major.push(Tick {
+                                    value: v,
+                                    label: format_tick(v, scale, eff),
+                                    is_major: true,
+                                });
+                            }
+                            k += stride;
+                        }
+                        eff
+                    } else {
+                        step
                     }
-                    k += stride;
-                }
+                } else {
+                    // Span or step exceeds safe integer indexing; clamp cleanly in f64.
+                    let eff = ((hi / MAX_MULTIPLE_TICKS as f64) - (lo / MAX_MULTIPLE_TICKS as f64))
+                        .max(step);
+                    if eff.is_finite() && eff > 0.0 {
+                        let eff_tol = eff * 1e-9;
+                        let k0 = (lo / eff - 1e-9).ceil();
+                        let k1 = (hi / eff + 1e-9).floor();
+                        if k0.is_finite() && k1.is_finite() && k1 >= k0 {
+                            let n = ((k1 - k0).min(MAX_MULTIPLE_TICKS as f64)) as usize;
+                            for i in 0..=n {
+                                let v = clean_zero((k0 + i as f64) * eff);
+                                if v.is_finite() && v >= lo - eff_tol && v <= hi + eff_tol {
+                                    major.push(Tick {
+                                        value: v,
+                                        label: format_tick(v, scale, eff),
+                                        is_major: true,
+                                    });
+                                }
+                            }
+                        }
+                        eff
+                    } else {
+                        step
+                    }
+                };
                 TickResult {
                     major,
                     minor: Vec::new(),
@@ -2531,5 +2604,59 @@ mod tests {
         );
         assert!((r_maxn.step - 0.25).abs() < 1e-12);
         assert_eq!(r_maxn.major.len(), 5);
+    }
+
+    #[test]
+    fn multiple_locator_handles_huge_spans_and_tiny_steps_without_overflow() {
+        let cases = [
+            (-1e25, 1e25, 1.0, 0.0),
+            (-1e308, 1e308, 1.0, 0.0),
+            (0.0, 1e10, 1e-12, 0.0),
+            (0.0, 1.0, 1e-30, 0.0),
+            (1e20, 1e20 + 1e15, 1.0, 0.0),
+        ];
+        for (lo, hi, base, offset) in cases {
+            let res = compute_ticks_with_spec(
+                lo,
+                hi,
+                &ScaleKind::Linear,
+                6,
+                Some(&LocatorSpec::Multiple { base, offset }),
+                None,
+            );
+            assert!(res.step.is_finite() && res.step > 0.0);
+            assert!(res.major.len() <= 1002, "too many ticks for ({lo}, {hi})");
+            assert!(res.major.iter().all(|t| t.value.is_finite()));
+        }
+    }
+
+    #[test]
+    fn frac_formatter_zero_and_tiny_values_do_not_emit_zero_symbol() {
+        let lin = ScaleKind::Linear;
+        let pi_fmt = FormatterSpec::Frac {
+            symbol: "π".into(),
+            number: std::f64::consts::PI,
+        };
+        for &v in &[
+            0.0,
+            -0.0,
+            1e-12,
+            1e-7 * std::f64::consts::PI,
+            -1e-7 * std::f64::consts::PI,
+        ] {
+            assert_eq!(
+                format_tick_with_spec(v, &lin, 1.0, &pi_fmt, 0),
+                "0",
+                "v={v}"
+            );
+        }
+        assert_eq!(
+            format_tick_with_spec(std::f64::consts::PI, &lin, 1.0, &pi_fmt, 0),
+            "π"
+        );
+        assert_eq!(
+            format_tick_with_spec(-1.5 * std::f64::consts::PI, &lin, 1.0, &pi_fmt, 0),
+            "-3π/2"
+        );
     }
 }

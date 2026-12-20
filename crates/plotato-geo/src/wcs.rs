@@ -168,26 +168,53 @@ impl WcsSip {
     }
 
     /// Inverse SIP: undistorted offset `(u_undist, v_undist)` → raw pixel offset `(u, v)`.
-    /// Uses `AP`/`BP` initial guess (if present) refined by 2D Newton-Raphson to `< 1e-12` px.
+    /// Uses `AP`/`BP` initial guess (if present and improving residual) refined by damped
+    /// 2D Newton-Raphson to `< 1e-12` px. Returns `(NaN, NaN)` if the solver fails to converge.
     pub fn inverse(&self, u_target: f64, v_target: f64) -> (f64, f64) {
         if self.is_empty() {
             return (u_target, v_target);
         }
+        if !u_target.is_finite() || !v_target.is_finite() {
+            return (f64::NAN, f64::NAN);
+        }
+        let eval_residual = |u: f64, v: f64| -> f64 {
+            let (da, _, _) = Self::eval_poly_with_derivs(&self.a, u, v);
+            let (db, _, _) = Self::eval_poly_with_derivs(&self.b, u, v);
+            (u + da - u_target).hypot(v + db - v_target)
+        };
+
         let mut u = u_target;
         let mut v = v_target;
+        let mut best_res = eval_residual(u, v);
         if !self.ap.is_empty() || !self.bp.is_empty() {
             let (dap, _, _) = Self::eval_poly_with_derivs(&self.ap, u_target, v_target);
             let (dbp, _, _) = Self::eval_poly_with_derivs(&self.bp, u_target, v_target);
-            u = u_target + dap;
-            v = v_target + dbp;
+            let u_ap = u_target + dap;
+            let v_ap = v_target + dbp;
+            if u_ap.is_finite() && v_ap.is_finite() {
+                let res_ap = eval_residual(u_ap, v_ap);
+                if res_ap.is_finite() && (!best_res.is_finite() || res_ap < best_res) {
+                    u = u_ap;
+                    v = v_ap;
+                    best_res = res_ap;
+                }
+            }
         }
-        for _ in 0..6 {
+        if !best_res.is_finite() {
+            return (f64::NAN, f64::NAN);
+        }
+
+        for _ in 0..12 {
             let (da, a_u, a_v) = Self::eval_poly_with_derivs(&self.a, u, v);
             let (db, b_u, b_v) = Self::eval_poly_with_derivs(&self.b, u, v);
             let fu = u + da - u_target;
             let fv = v + db - v_target;
-            if fu.abs() < 1e-12 && fv.abs() < 1e-12 {
-                break;
+            let res = fu.hypot(fv);
+            if !res.is_finite() {
+                return (f64::NAN, f64::NAN);
+            }
+            if res < 1e-12 {
+                return (u, v);
             }
             let j00 = 1.0 + a_u;
             let j01 = a_v;
@@ -197,10 +224,38 @@ impl WcsSip {
             if !det.is_finite() || det.abs() < 1e-18 {
                 break;
             }
-            u -= (j11 * fu - j01 * fv) / det;
-            v -= (-j10 * fu + j00 * fv) / det;
+            let step_u = (j11 * fu - j01 * fv) / det;
+            let step_v = (-j10 * fu + j00 * fv) / det;
+            if !step_u.is_finite() || !step_v.is_finite() {
+                break;
+            }
+            let mut accepted = false;
+            let mut alpha = 1.0;
+            for _ in 0..5 {
+                let cand_u = u - alpha * step_u;
+                let cand_v = v - alpha * step_v;
+                if cand_u.is_finite() && cand_v.is_finite() {
+                    let cand_res = eval_residual(cand_u, cand_v);
+                    if cand_res.is_finite() && (cand_res < res || cand_res < 1e-12) {
+                        u = cand_u;
+                        v = cand_v;
+                        accepted = true;
+                        break;
+                    }
+                }
+                alpha *= 0.5;
+            }
+            if !accepted {
+                break;
+            }
         }
-        (u, v)
+
+        let final_res = eval_residual(u, v);
+        if u.is_finite() && v.is_finite() && final_res.is_finite() && final_res <= 1e-4 {
+            (u, v)
+        } else {
+            (f64::NAN, f64::NAN)
+        }
     }
 }
 
@@ -660,7 +715,7 @@ fn ncp_pixel_to_world(xi_deg: f64, eta_deg: f64, crval: [f64; 2]) -> Option<(f64
     let y = eta_deg.to_radians();
     let term = cd0 - y * sd0;
     let da = x.atan2(term);
-    let cos_d = (term / da.cos()).abs();
+    let cos_d = x.hypot(term);
     if cos_d > 1.0 + 1e-9 {
         return None;
     }
@@ -1343,8 +1398,29 @@ fn compute_wcs_grid_for_frame(
     let top_y = if invert_y { y0 } else { y1 };
     let left_x = if invert_x { x1 } else { x0 };
     let right_x = if invert_x { x0 } else { x1 };
-    let margin_x = (x1 - x0) * 0.05;
-    let margin_y = (y1 - y0) * 0.05;
+    let span_x = x1 - x0;
+    let span_y = y1 - y0;
+    let margin_x = span_x * 0.05;
+    let margin_y = span_y * 0.05;
+    let jump_x = span_x * 0.35;
+    let jump_y = span_y * 0.35;
+    let is_seam_proj = matches!(
+        wcs.projection,
+        WcsProjection::Car
+            | WcsProjection::Mer
+            | WcsProjection::Cea
+            | WcsProjection::Sfl
+            | WcsProjection::Par
+            | WcsProjection::Cyp
+            | WcsProjection::Ait
+            | WcsProjection::Mol
+    );
+    let native_phi = |lon_deg: f64, lat_deg: f64| -> f64 {
+        let (nlon, nlat) =
+            transform_celestial_frame(lon_deg, lat_deg, target_frame, wcs.celestial_frame());
+        let (phi, _) = celestial_to_native(wcs.projection, nlon, nlat, wcs.crval);
+        wrap_pi(phi)
+    };
 
     let mut out = WcsGridOverlay::default();
     let mut lon_bottom = Vec::new();
@@ -1363,7 +1439,8 @@ fn compute_wcs_grid_for_frame(
     for k in lon_start..=lon_end.min(lon_start + 32) {
         let lon_val = (k as f64) * lon_step;
         let label = format_wcs_axis_tick(lon_val, lon_step, formatter_lon, true, is_eq);
-        let mut pts = Vec::with_capacity(n_samples + 1);
+        let mut pts: Vec<(f64, f64)> = Vec::with_capacity(n_samples + 1);
+        let mut prev_phi: Option<f64> = None;
         for s in 0..=n_samples {
             let lat = lat_trace_lo + (lat_trace_hi - lat_trace_lo) * (s as f64 / n_samples as f64);
             if let Some((px, py)) = wcs.world_to_pixel_in_frame(lon_val, lat, target_frame)
@@ -1372,15 +1449,49 @@ fn compute_wcs_grid_for_frame(
                 && py >= y0 - margin_y
                 && py <= y1 + margin_y
             {
+                let curr_phi = if is_seam_proj {
+                    Some(native_phi(lon_val, lat))
+                } else {
+                    None
+                };
+                let jumped = if let Some(&(prev_x, prev_y)) = pts.last() {
+                    let dx = (px - prev_x).abs();
+                    let dy = (py - prev_y).abs();
+                    let big_px_jump = dx > jump_x || dy > jump_y;
+                    let phi_wrap = match (prev_phi, curr_phi) {
+                        (Some(p0), Some(p1)) => {
+                            (p1 - p0).abs() > PI && (dx > span_x * 0.05 || dy > span_y * 0.05)
+                        }
+                        _ => false,
+                    };
+                    big_px_jump || phi_wrap
+                } else {
+                    false
+                };
+                if jumped {
+                    if pts.len() >= 2 {
+                        find_horizontal_crossing(&pts, bottom_y, x0, x1, &mut lon_bottom, &label);
+                        find_horizontal_crossing(&pts, top_y, x0, x1, &mut lon_top, &label);
+                        find_vertical_crossing(&pts, left_x, y0, y1, &mut lon_left, &label);
+                        find_vertical_crossing(&pts, right_x, y0, y1, &mut lon_right, &label);
+                        out.grid_polylines.push(std::mem::take(&mut pts));
+                    } else {
+                        pts.clear();
+                    }
+                }
                 pts.push((px, py));
-            } else if pts.len() >= 2 {
-                find_horizontal_crossing(&pts, bottom_y, x0, x1, &mut lon_bottom, &label);
-                find_horizontal_crossing(&pts, top_y, x0, x1, &mut lon_top, &label);
-                find_vertical_crossing(&pts, left_x, y0, y1, &mut lon_left, &label);
-                find_vertical_crossing(&pts, right_x, y0, y1, &mut lon_right, &label);
-                out.grid_polylines.push(std::mem::take(&mut pts));
+                prev_phi = curr_phi;
             } else {
-                pts.clear();
+                if pts.len() >= 2 {
+                    find_horizontal_crossing(&pts, bottom_y, x0, x1, &mut lon_bottom, &label);
+                    find_horizontal_crossing(&pts, top_y, x0, x1, &mut lon_top, &label);
+                    find_vertical_crossing(&pts, left_x, y0, y1, &mut lon_left, &label);
+                    find_vertical_crossing(&pts, right_x, y0, y1, &mut lon_right, &label);
+                    out.grid_polylines.push(std::mem::take(&mut pts));
+                } else {
+                    pts.clear();
+                }
+                prev_phi = None;
             }
         }
         if pts.len() >= 2 {
@@ -1401,7 +1512,8 @@ fn compute_wcs_grid_for_frame(
             continue;
         }
         let label = format_wcs_axis_tick(lat_val, lat_step, formatter_lat, false, is_eq);
-        let mut pts = Vec::with_capacity(n_samples + 1);
+        let mut pts: Vec<(f64, f64)> = Vec::with_capacity(n_samples + 1);
+        let mut prev_phi: Option<f64> = None;
         for s in 0..=n_samples {
             let lon = lon_trace_lo + (lon_trace_hi - lon_trace_lo) * (s as f64 / n_samples as f64);
             if let Some((px, py)) = wcs.world_to_pixel_in_frame(lon, lat_val, target_frame)
@@ -1410,15 +1522,49 @@ fn compute_wcs_grid_for_frame(
                 && py >= y0 - margin_y
                 && py <= y1 + margin_y
             {
+                let curr_phi = if is_seam_proj {
+                    Some(native_phi(lon, lat_val))
+                } else {
+                    None
+                };
+                let jumped = if let Some(&(prev_x, prev_y)) = pts.last() {
+                    let dx = (px - prev_x).abs();
+                    let dy = (py - prev_y).abs();
+                    let big_px_jump = dx > jump_x || dy > jump_y;
+                    let phi_wrap = match (prev_phi, curr_phi) {
+                        (Some(p0), Some(p1)) => {
+                            (p1 - p0).abs() > PI && (dx > span_x * 0.05 || dy > span_y * 0.05)
+                        }
+                        _ => false,
+                    };
+                    big_px_jump || phi_wrap
+                } else {
+                    false
+                };
+                if jumped {
+                    if pts.len() >= 2 {
+                        find_horizontal_crossing(&pts, bottom_y, x0, x1, &mut lat_bottom, &label);
+                        find_horizontal_crossing(&pts, top_y, x0, x1, &mut lat_top, &label);
+                        find_vertical_crossing(&pts, left_x, y0, y1, &mut lat_left, &label);
+                        find_vertical_crossing(&pts, right_x, y0, y1, &mut lat_right, &label);
+                        out.grid_polylines.push(std::mem::take(&mut pts));
+                    } else {
+                        pts.clear();
+                    }
+                }
                 pts.push((px, py));
-            } else if pts.len() >= 2 {
-                find_horizontal_crossing(&pts, bottom_y, x0, x1, &mut lat_bottom, &label);
-                find_horizontal_crossing(&pts, top_y, x0, x1, &mut lat_top, &label);
-                find_vertical_crossing(&pts, left_x, y0, y1, &mut lat_left, &label);
-                find_vertical_crossing(&pts, right_x, y0, y1, &mut lat_right, &label);
-                out.grid_polylines.push(std::mem::take(&mut pts));
+                prev_phi = curr_phi;
             } else {
-                pts.clear();
+                if pts.len() >= 2 {
+                    find_horizontal_crossing(&pts, bottom_y, x0, x1, &mut lat_bottom, &label);
+                    find_horizontal_crossing(&pts, top_y, x0, x1, &mut lat_top, &label);
+                    find_vertical_crossing(&pts, left_x, y0, y1, &mut lat_left, &label);
+                    find_vertical_crossing(&pts, right_x, y0, y1, &mut lat_right, &label);
+                    out.grid_polylines.push(std::mem::take(&mut pts));
+                } else {
+                    pts.clear();
+                }
+                prev_phi = None;
             }
         }
         if pts.len() >= 2 {
@@ -1660,5 +1806,73 @@ mod tests {
         assert_eq!(format_angular_length(1.0), "1°");
         assert_eq!(format_angular_length(0.5), "30'");
         assert_eq!(format_angular_length(15.0 / 3600.0), "15\"");
+    }
+
+    #[test]
+    fn ncp_pixel_to_world_handles_delta_alpha_pm90_without_division_by_zero() {
+        for &(crval, target_lon, target_lat) in &[
+            ([100.0, 45.0], 190.0, 30.0),
+            ([100.0, 45.0], 10.0, 30.0),
+            ([200.0, -50.0], 290.0, -25.0),
+            ([200.0, -50.0], 110.0, -25.0),
+        ] {
+            let (xi, eta) = ncp_world_to_plane(target_lon, target_lat, crval).unwrap();
+            let (ra, dec) = ncp_pixel_to_world(xi, eta, crval).unwrap();
+            let dra = ((ra - target_lon + 540.0).rem_euclid(360.0)) - 180.0;
+            assert!(
+                dra.abs() < 1e-9 && (dec - target_lat).abs() < 1e-9,
+                "crval={crval:?} target=({target_lon}, {target_lat}) got=({ra}, {dec})"
+            );
+        }
+    }
+
+    #[test]
+    fn sip_inverse_rejects_uninvertible_divergence_and_damps_steep_distortion() {
+        // u_undist = u + 0.01 * u^2 has global minimum -25 at u = -50 -> target -100 has NO real root
+        let uninvertible = WcsSip {
+            a: vec![vec![0.0], vec![0.0], vec![0.01]],
+            b: vec![vec![0.0]],
+            ap: Vec::new(),
+            bp: Vec::new(),
+        };
+        let (u_bad, v_bad) = uninvertible.inverse(-100.0, 0.0);
+        assert!(u_bad.is_nan() && v_bad.is_nan());
+
+        // Inside the valid domain, inverse converges accurately to < 1e-9 px
+        let (u_fwd, v_fwd) = uninvertible.forward(15.0, -3.0);
+        let (u_inv, v_inv) = uninvertible.inverse(u_fwd, v_fwd);
+        assert!((u_inv - 15.0).abs() < 1e-9 && (v_inv - (-3.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn all_sky_wcs_grid_splits_seam_jumps_without_streaking() {
+        for proj in [
+            WcsProjection::Ait,
+            WcsProjection::Mol,
+            WcsProjection::Car,
+            WcsProjection::Sfl,
+        ] {
+            let wcs = WcsSpec {
+                projection: proj,
+                crpix: [180.5, 90.5],
+                crval: [0.0, 0.0],
+                cd: [[-1.0, 0.0], [0.0, 1.0]],
+                ..WcsSpec::default()
+            };
+            let grid = compute_wcs_grid(&wcs, (0.0, 360.0), (0.0, 180.0), false, false, 6);
+            assert!(!grid.grid_polylines.is_empty(), "{proj:?} had empty grid");
+            for poly in &grid.grid_polylines {
+                for seg in poly.windows(2) {
+                    let dx = (seg[1].0 - seg[0].0).abs();
+                    let dy = (seg[1].1 - seg[0].1).abs();
+                    assert!(
+                        dx <= 360.0 * 0.35 && dy <= 180.0 * 0.35,
+                        "{proj:?} streaked across seam: {:?} -> {:?}",
+                        seg[0],
+                        seg[1]
+                    );
+                }
+            }
+        }
     }
 }

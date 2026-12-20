@@ -9,6 +9,12 @@ pub struct ColorCycle {
     pub colors: Vec<Color>,
 }
 
+impl Default for ColorCycle {
+    fn default() -> Self {
+        Self::colorblind()
+    }
+}
+
 impl ColorCycle {
     pub fn new(name: impl Into<String>, colors: Vec<Color>) -> Self {
         Self {

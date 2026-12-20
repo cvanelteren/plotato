@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 
 fn default_true() -> bool {
     true
@@ -51,7 +52,13 @@ pub enum ColorNorm {
     },
 }
 
-fn clean_sorted_edges(boundaries: &[f64]) -> Option<Vec<f64>> {
+fn clean_sorted_edges(boundaries: &[f64]) -> Option<Cow<'_, [f64]>> {
+    if boundaries.len() >= 2
+        && boundaries.iter().all(|b| b.is_finite())
+        && boundaries.windows(2).all(|w| w[0] <= w[1])
+    {
+        return Some(Cow::Borrowed(boundaries));
+    }
     let mut edges: Vec<f64> = boundaries
         .iter()
         .copied()
@@ -63,7 +70,7 @@ fn clean_sorted_edges(boundaries: &[f64]) -> Option<Vec<f64>> {
     if !edges.windows(2).all(|w| w[0] <= w[1]) {
         edges.sort_by(|a, b| a.total_cmp(b));
     }
-    Some(edges)
+    Some(Cow::Owned(edges))
 }
 
 fn symlog_fwd(x: f64, lt: f64, ls: f64, base: f64) -> f64 {
@@ -486,5 +493,25 @@ mod tests {
                 base: 10.0
             }
         );
+    }
+
+    #[test]
+    fn clean_sorted_edges_borrows_sorted_and_handles_unsorted_nan() {
+        let sorted = [0.0, 10.0, 20.0, 30.0];
+        let borrowed = clean_sorted_edges(&sorted).unwrap();
+        assert!(matches!(borrowed, Cow::Borrowed(_)));
+
+        let messy = [30.0, f64::NAN, 0.0, 20.0, f64::INFINITY, 10.0];
+        let owned = clean_sorted_edges(&messy).unwrap();
+        assert!(matches!(owned, Cow::Owned(_)));
+        assert_eq!(&*owned, &sorted);
+
+        let b_sorted = ColorNorm::Boundary(sorted.to_vec());
+        let b_messy = ColorNorm::Boundary(messy.to_vec());
+        for &v in &[-5.0, 0.0, 5.0, 15.0, 25.0, 40.0] {
+            assert!(
+                (b_sorted.normalize(v, 0.0, 30.0) - b_messy.normalize(v, 0.0, 30.0)).abs() < 1e-12
+            );
+        }
     }
 }

@@ -3325,12 +3325,37 @@ pub fn project_polyline_lonlat_shifted(
 
     let mut segments: Vec<Vec<[f64; 2]>> = Vec::new();
     let mut current: Vec<[f64; 2]> = Vec::new();
+    let mut prev_goode: Option<(bool, f64, f64)> = None;
 
     for &(lon, lat) in pts {
         match project_lonlat_shifted(lon, lat, proj, center_lon) {
             Some(p) => {
+                let goode_lobe_jump = if let GeoProjection::InterruptedGoodeHomolosine {
+                    center_lon: proj_clon,
+                } = proj
+                {
+                    let dlon_deg = normalize_lon_keep_180(lon - proj_clon);
+                    let north = lat >= 0.0;
+                    let (_, _, lon_m) = goode_lobe(dlon_deg, north);
+                    let crossed = prev_goode.is_some_and(|(prev_north, prev_lon_m, prev_lat)| {
+                        let diff_lobe = (lon_m - prev_lon_m).abs() > 1e-6;
+                        if !diff_lobe {
+                            false
+                        } else if prev_north == north {
+                            lat.abs() > 1e-6 || prev_lat.abs() > 1e-6
+                        } else {
+                            prev_lat.abs().min(lat.abs()) > 5.0
+                        }
+                    });
+                    prev_goode = Some((north, lon_m, lat));
+                    crossed
+                } else {
+                    false
+                };
+
                 if let Some(&prev) = current.last()
-                    && ((p[0] - prev[0]).abs() > jump_threshold_x
+                    && (goode_lobe_jump
+                        || (p[0] - prev[0]).abs() > jump_threshold_x
                         || (p[1] - prev[1]).abs() > jump_threshold_y)
                 {
                     if current.len() >= 2 {
@@ -3342,6 +3367,7 @@ pub fn project_polyline_lonlat_shifted(
                 current.push(p);
             }
             None => {
+                prev_goode = None;
                 if current.len() >= 2 {
                     segments.push(std::mem::take(&mut current));
                 } else {
@@ -5139,5 +5165,32 @@ mod tests {
         let p = behr.project(60.0, 30.0).unwrap();
         assert!((p[0] - 60.0_f64.to_radians() * k0).abs() < 1e-12);
         assert!((p[1] - 0.5 / k0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn goode_homolosine_splits_ocean_gore_lobe_transitions_without_streaking() {
+        let igh = GeoProjection::InterruptedGoodeHomolosine { center_lon: 0.0 };
+
+        // Northern parallel at 45°N crosses 1 gore at -40° -> 2 clean segments
+        let north_par: Vec<(f64, f64)> =
+            (-180..=180).step_by(3).map(|l| (l as f64, 45.0)).collect();
+        let north_segs = project_polyline_lonlat(&north_par, igh);
+        assert_eq!(north_segs.len(), 2, "expected 2 northern lobe segments");
+
+        // Southern parallel at 45°S crosses 3 gores at -100°, -20°, +80° -> 4 clean segments
+        let south_par: Vec<(f64, f64)> =
+            (-180..=180).step_by(3).map(|l| (l as f64, -45.0)).collect();
+        let south_segs = project_polyline_lonlat(&south_par, igh);
+        assert_eq!(south_segs.len(), 4, "expected 4 southern lobe segments");
+
+        // Equator is continuous across all lobes -> 1 segment
+        let eq: Vec<(f64, f64)> = (-180..=180).step_by(3).map(|l| (l as f64, 0.0)).collect();
+        let eq_segs = project_polyline_lonlat(&eq, igh);
+        assert_eq!(eq_segs.len(), 1, "equator should remain continuous");
+
+        // Meridian crossing the equator at lon=100° remains 1 continuous segment
+        let mer: Vec<(f64, f64)> = (-84..=84).step_by(3).map(|b| (100.0, b as f64)).collect();
+        let mer_segs = project_polyline_lonlat(&mer, igh);
+        assert_eq!(mer_segs.len(), 1, "meridian should cross equator cleanly");
     }
 }

@@ -1135,6 +1135,51 @@ struct AxesMetrics {
     extra_pad: SideReservation,
 }
 
+impl AxesMetrics {
+    /// Per-side chrome outside the main plot box (outward spines, tick marks/labels,
+    /// projection extra_pad such as Geo/Taylor labels, and primary/twin axis labels).
+    fn side_chrome(&self, ax: &AxesSpec) -> SideReservation {
+        let x_ticks_on_top = ax.config.x_tick_loc == Some(Side::Top);
+        let y_ticks_on_right = ax.config.y_tick_loc == Some(Side::Right);
+        let xtick_bottom = if x_ticks_on_top {
+            0.0
+        } else {
+            self.xtick_space
+        };
+        let xtick_top = if x_ticks_on_top {
+            self.xtick_space
+        } else {
+            0.0
+        };
+        let ytick_left = if y_ticks_on_right {
+            0.0
+        } else {
+            self.ytick_space
+        };
+        let ytick_right = if y_ticks_on_right {
+            self.ytick_space
+        } else {
+            0.0
+        };
+        SideReservation {
+            left: (self.main_spine_out.left + ytick_left + self.extra_pad.left + self.ylabel_space)
+                .max(self.twin_side_space.left),
+            right: (self.main_spine_out.right
+                + ytick_right
+                + self.extra_pad.right
+                + self.twin_x_space)
+                .max(self.twin_side_space.right),
+            top: (self.main_spine_out.top + xtick_top + self.extra_pad.top + self.twin_y_space)
+                .max(self.twin_side_space.top),
+            bottom: (self.main_spine_out.bottom
+                + xtick_bottom
+                + self.extra_pad.bottom
+                + self.xlabel_space)
+                .max(self.twin_side_space.bottom),
+        }
+    }
+}
+
 fn tick_mark_outward_dir_len(dir: TickDirection, len: f64) -> f64 {
     match dir {
         TickDirection::Out | TickDirection::InOut => len,
@@ -2377,11 +2422,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     let (width_ratios, height_ratios) = validate_spec(spec)?;
     let eff_theme = spec.effective_theme();
     let theme = &eff_theme;
-    let default_grid_minor = spec
-        .theme_override
-        .as_ref()
-        .and_then(|o| o.axes_grid_minor)
-        .unwrap_or(false);
+    let default_grid_minor = theme.axes_grid_minor;
     let nrows = spec.grid.nrows;
     let ncols = spec.grid.ncols;
     let n_axes = spec.axes.len();
@@ -2390,19 +2431,27 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     let resolved_bounds = resolve_all_bounds(spec);
 
     // 2. Ticks per axes (plus twin_x / twin_y / extra_twins), sized to estimated axis length
-    let mut col_extra_frac_x = vec![0.0_f64; ncols];
-    let mut row_extra_frac_y = vec![0.0_f64; nrows];
+    let mut col_left_frac = vec![0.0_f64; ncols];
+    let mut col_right_frac = vec![0.0_f64; ncols];
+    let mut row_top_frac = vec![0.0_f64; nrows];
+    let mut row_bottom_frac = vec![0.0_f64; nrows];
     for ax in &spec.axes {
         let (fl, fr, ft, fb) = max_outward_fracs_for_axes(ax);
         let c_start = ax.cell.col;
         let c_end = ax.cell.col + ax.cell.colspan - 1;
         let r_start = ax.cell.row;
         let r_end = ax.cell.row + ax.cell.rowspan - 1;
-        col_extra_frac_x[c_start] += fl;
-        col_extra_frac_x[c_end] += fr;
-        row_extra_frac_y[r_start] += ft;
-        row_extra_frac_y[r_end] += fb;
+        col_left_frac[c_start] = col_left_frac[c_start].max(fl);
+        col_right_frac[c_end] = col_right_frac[c_end].max(fr);
+        row_top_frac[r_start] = row_top_frac[r_start].max(ft);
+        row_bottom_frac[r_end] = row_bottom_frac[r_end].max(fb);
     }
+    let col_extra_frac_x: Vec<f64> = (0..ncols)
+        .map(|c| col_left_frac[c] + col_right_frac[c])
+        .collect();
+    let row_extra_frac_y: Vec<f64> = (0..nrows)
+        .map(|r| row_top_frac[r] + row_bottom_frac[r])
+        .collect();
 
     let (est_col_w, est_row_h): (Vec<f64>, Vec<f64>) = if let Some((w_in, h_in)) = spec.size_in {
         let sum_wr: f64 = width_ratios.iter().sum();
@@ -2987,10 +3036,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         let r_end = ax.cell.row + ax.cell.rowspan - 1;
         let ax_abc_loc = abc_locs[i];
 
-        let x_ticks_on_top = ax.config.x_tick_loc == Some(Side::Top);
         let y_ticks_on_right = ax.config.y_tick_loc == Some(Side::Right);
-        let xtick_bottom = if x_ticks_on_top { 0.0 } else { m.xtick_space };
-        let xtick_top = if x_ticks_on_top { m.xtick_space } else { 0.0 };
         let ytick_left = if y_ticks_on_right { 0.0 } else { m.ytick_space };
         let ytick_right = if y_ticks_on_right { m.ytick_space } else { 0.0 };
 
@@ -3007,29 +3053,18 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 0.0
             };
 
-        let left_axis_chrome =
-            (m.main_spine_out.left + ytick_left + m.extra_pad.left + m.ylabel_space)
-                .max(m.twin_side_space.left);
-        let right_axis_chrome =
-            (m.main_spine_out.right + ytick_right + m.extra_pad.right + m.twin_x_space)
-                .max(m.twin_side_space.right);
-        let top_axis_chrome = (m.main_spine_out.top + xtick_top + m.extra_pad.top + m.twin_y_space)
-            .max(m.twin_side_space.top);
-        let bottom_axis_chrome =
-            (m.main_spine_out.bottom + xtick_bottom + m.extra_pad.bottom + m.xlabel_space)
-                .max(m.twin_side_space.bottom);
+        let chrome = m.side_chrome(ax);
 
-        let left_need = (left_axis_chrome + m.sec_axes.left + m.panels.left + m.guides.left)
+        let left_need = (chrome.left + m.sec_axes.left + m.panels.left + m.guides.left)
             .max(m.first_xtick_half_w)
             .max(outer_left_abc_space);
-        let right_need = (right_axis_chrome + m.sec_axes.right + m.panels.right + m.guides.right)
+        let right_need = (chrome.right + m.sec_axes.right + m.panels.right + m.guides.right)
             .max(m.last_xtick_half_w)
             .max(outer_right_abc_space);
-        let above_plot = top_axis_chrome + m.sec_axes.top + m.panels.top + m.guides.top;
+        let above_plot = chrome.top + m.sec_axes.top + m.panels.top + m.guides.top;
         let top_need = (above_plot + m.top_text_space).max(m.top_ytick_half_h);
-        let bottom_need =
-            (bottom_axis_chrome + m.sec_axes.bottom + m.panels.bottom + m.guides.bottom)
-                .max(m.bot_ytick_half_h);
+        let bottom_need = (chrome.bottom + m.sec_axes.bottom + m.panels.bottom + m.guides.bottom)
+            .max(m.bot_ytick_half_h);
 
         col_left_axes_pad[c_start] = col_left_axes_pad[c_start].max(left_need);
         col_right_axes_pad[c_end] = col_right_axes_pad[c_end].max(right_need);
@@ -3323,33 +3358,22 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             } else {
                 0.0
             };
-        let left_axis_chrome =
-            (m.main_spine_out.left + ytick_left + m.extra_pad.left + m.ylabel_space)
-                .max(m.twin_side_space.left);
-        let right_axis_chrome =
-            (m.main_spine_out.right + ytick_right + m.extra_pad.right + m.twin_x_space)
-                .max(m.twin_side_space.right);
-        let top_axis_chrome = (m.main_spine_out.top + xtick_top + m.extra_pad.top + m.twin_y_space)
-            .max(m.twin_side_space.top);
-        let bottom_axis_chrome =
-            (m.main_spine_out.bottom + xtick_bottom + m.extra_pad.bottom + m.xlabel_space)
-                .max(m.twin_side_space.bottom);
-
-        let above_plot = top_axis_chrome + m.sec_axes.top + m.panels.top + m.guides.top;
+        let chrome = m.side_chrome(ax);
+        let above_plot = chrome.top + m.sec_axes.top + m.panels.top + m.guides.top;
 
         let ox = (plot_box.x
-            - (left_axis_chrome + m.sec_axes.left + m.panels.left + m.guides.left)
+            - (chrome.left + m.sec_axes.left + m.panels.left + m.guides.left)
                 .max(m.first_xtick_half_w)
                 .max(outer_left_abc_space))
         .max(0.0);
         let oy = (plot_box.y - (above_plot + m.top_text_space).max(m.top_ytick_half_h)).max(0.0);
         let oright = (plot_box.right()
-            + (right_axis_chrome + m.sec_axes.right + m.panels.right + m.guides.right)
+            + (chrome.right + m.sec_axes.right + m.panels.right + m.guides.right)
                 .max(m.last_xtick_half_w)
                 .max(outer_right_abc_space))
         .min(figure_width_pt);
         let obottom = (plot_box.bottom()
-            + (bottom_axis_chrome + m.sec_axes.bottom + m.panels.bottom + m.guides.bottom)
+            + (chrome.bottom + m.sec_axes.bottom + m.panels.bottom + m.guides.bottom)
                 .max(m.bot_ytick_half_h))
         .min(figure_height_pt);
         let outer_box = Rect::new(
@@ -4125,12 +4149,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         .map(|i| {
             let m = &metrics[i];
             let ax = &spec.axes[i];
-            let x_ticks_on_top = ax.config.x_tick_loc == Some(Side::Top);
-            let y_ticks_on_right = ax.config.y_tick_loc == Some(Side::Right);
-            let xtick_bottom = if x_ticks_on_top { 0.0 } else { m.xtick_space };
-            let xtick_top = if x_ticks_on_top { m.xtick_space } else { 0.0 };
-            let ytick_left = if y_ticks_on_right { 0.0 } else { m.ytick_space };
-            let ytick_right = if y_ticks_on_right { m.ytick_space } else { 0.0 };
+            let chrome = m.side_chrome(ax);
             let deflected_top =
                 if !ax.config.title_above && ax.panels.iter().any(|p| p.side == Side::Top) {
                     m.top_text_space
@@ -4138,22 +4157,10 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     0.0
                 };
             SideReservation {
-                left: (m.main_spine_out.left + ytick_left + m.ylabel_space)
-                    .max(m.twin_side_space.left)
-                    + m.sec_axes.left
-                    + m.panels.left,
-                right: (m.main_spine_out.right + ytick_right + m.twin_x_space)
-                    .max(m.twin_side_space.right)
-                    + m.sec_axes.right
-                    + m.panels.right,
-                top: (m.main_spine_out.top + xtick_top + m.twin_y_space).max(m.twin_side_space.top)
-                    + m.sec_axes.top
-                    + m.panels.top
-                    + deflected_top,
-                bottom: (m.main_spine_out.bottom + xtick_bottom + m.xlabel_space)
-                    .max(m.twin_side_space.bottom)
-                    + m.sec_axes.bottom
-                    + m.panels.bottom,
+                left: chrome.left + m.sec_axes.left + m.panels.left,
+                right: chrome.right + m.sec_axes.right + m.panels.right,
+                top: chrome.top + m.sec_axes.top + m.panels.top + deflected_top,
+                bottom: chrome.bottom + m.sec_axes.bottom + m.panels.bottom,
             }
         })
         .collect();
