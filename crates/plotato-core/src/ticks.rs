@@ -1,5 +1,5 @@
 use crate::scale::{ScaleKind, scale_normalize};
-use chrono::{DateTime, Datelike, NaiveDate, Timelike};
+use chrono::{DateTime, Datelike, FixedOffset, NaiveDate, Timelike};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -70,6 +70,15 @@ pub enum LocatorSpec {
         #[serde(default = "default_ten")]
         base: f64,
     },
+    /// Calendar-aware date/time locator (Unix seconds).
+    DateTime {
+        /// Optional fixed interval name: "year", "month", "day", "hour", "minute", "second", or None for auto.
+        #[serde(default)]
+        interval: Option<String>,
+        /// Optional target tick count (defaults to caller target_count).
+        #[serde(default)]
+        count: Option<usize>,
+    },
 }
 
 /// Declarative, serializable tick formatter specification (live Rust equivalent of
@@ -126,6 +135,15 @@ pub enum FormatterSpec {
         is_lon: Option<bool>,
     },
     Fixed(Vec<String>),
+    /// Calendar date/time formatter using chrono `strftime` syntax and optional UTC offset.
+    DateTime {
+        /// Optional strftime format string (e.g. `"%Y-%m-%d"`, `"%b %Y"`, `"%H:%M"`). None = adaptive concise format.
+        #[serde(default)]
+        format: Option<String>,
+        /// Optional UTC timezone offset in seconds (e.g. `3600` for UTC+1, `-18000` for UTC-5). Defaults to 0 (UTC).
+        #[serde(default)]
+        tz_offset_secs: i32,
+    },
 }
 
 /// Compute human-friendly major/minor ticks for any `ScaleKind`.
@@ -699,7 +717,29 @@ impl DateInterval {
     }
 }
 
+fn parse_date_interval(name: &str) -> Option<DateInterval> {
+    match name.trim().to_ascii_lowercase().as_str() {
+        "year" | "years" => Some(DateInterval::Years(1)),
+        "month" | "months" => Some(DateInterval::Months(1)),
+        "day" | "days" => Some(DateInterval::Seconds(86400.0)),
+        "hour" | "hours" => Some(DateInterval::Seconds(3600.0)),
+        "minute" | "minutes" => Some(DateInterval::Seconds(60.0)),
+        "second" | "seconds" => Some(DateInterval::Seconds(1.0)),
+        _ => None,
+    }
+}
+
 fn compute_datetime_ticks(min: f64, max: f64, target_count: usize) -> TickResult {
+    compute_datetime_ticks_with_interval(min, max, target_count, None)
+}
+
+fn compute_datetime_ticks_with_interval(
+    min: f64,
+    max: f64,
+    target_count: usize,
+    fixed_interval: Option<DateInterval>,
+) -> TickResult {
+    const MAX_DT_TICKS: usize = 512;
     let scale = ScaleKind::DateTime;
     let Some((lo, hi)) = normalize_range(min, max) else {
         return TickResult {
@@ -761,40 +801,74 @@ fn compute_datetime_ticks(min: f64, max: f64, target_count: usize) -> TickResult
         DateInterval::Years(100),
     ];
 
-    let target_step = span / (target_count.saturating_sub(1).max(1) as f64);
-    let chosen = CANDIDATES
-        .iter()
-        .copied()
-        .min_by(|a, b| {
-            let ea = (a.approx_secs() - target_step).abs();
-            let eb = (b.approx_secs() - target_step).abs();
-            ea.total_cmp(&eb)
-        })
-        .unwrap_or(DateInterval::Seconds(86400.0));
+    let chosen = fixed_interval.unwrap_or_else(|| {
+        let target_step = span / (target_count.saturating_sub(1).max(1) as f64);
+        CANDIDATES
+            .iter()
+            .copied()
+            .min_by(|a, b| {
+                let ea = (a.approx_secs() - target_step).abs();
+                let eb = (b.approx_secs() - target_step).abs();
+                ea.total_cmp(&eb)
+            })
+            .unwrap_or(DateInterval::Seconds(86400.0))
+    });
 
-    let step_secs = chosen.approx_secs();
+    let mut step_secs = chosen.approx_secs();
     let mut values = Vec::new();
 
     match chosen {
         DateInterval::Seconds(s) => {
             let tol = s * 1e-6;
-            let k_start = ((lo - tol) / s).ceil() as i64;
-            let k_end = ((hi + tol) / s).floor() as i64;
-            for k in k_start..=k_end {
-                let ts = (k as f64) * s;
-                if ts >= lo - tol && ts <= hi + tol {
-                    values.push(ts);
+            let raw_start = (lo - tol) / s;
+            let raw_end = (hi + tol) / s;
+            if raw_start.is_finite()
+                && raw_end.is_finite()
+                && raw_start.abs() <= (i64::MAX / 2) as f64
+                && raw_end.abs() <= (i64::MAX / 2) as f64
+            {
+                let k_start = raw_start.ceil() as i64;
+                let k_end = raw_end.floor() as i64;
+                if k_end >= k_start {
+                    let span_k = (k_end as i128 - k_start as i128 + 1) as u128;
+                    let stride = if span_k > MAX_DT_TICKS as u128 {
+                        span_k.div_ceil(MAX_DT_TICKS as u128).max(1) as i64
+                    } else {
+                        1
+                    };
+                    step_secs = s * (stride as f64);
+                    let mut k = k_start;
+                    while k <= k_end {
+                        let ts = (k as f64) * s;
+                        if ts >= lo - tol && ts <= hi + tol {
+                            values.push(ts);
+                        }
+                        match k.checked_add(stride) {
+                            Some(next) => k = next,
+                            None => break,
+                        }
+                    }
                 }
             }
         }
-        DateInterval::Months(m_step) => {
+        DateInterval::Months(mut m_step) => {
             if let (Some(dt_lo), Some(dt_hi)) = (
                 DateTime::from_timestamp(lo.floor() as i64, 0),
                 DateTime::from_timestamp(hi.ceil() as i64, 0),
             ) {
+                let total_months = ((dt_hi.year() - dt_lo.year()) as i64 * 12
+                    + (dt_hi.month0() as i64 - dt_lo.month0() as i64)
+                    + 1)
+                .max(1);
+                let est_ticks = (total_months as u64).div_ceil(m_step.max(1) as u64);
+                if est_ticks > MAX_DT_TICKS as u64 {
+                    let mult = est_ticks.div_ceil(MAX_DT_TICKS as u64) as u32;
+                    m_step = m_step.saturating_mul(mult).max(1);
+                    step_secs = DateInterval::Months(m_step).approx_secs();
+                }
                 let mut y = dt_lo.year();
                 let mut m0 = (dt_lo.month0() / m_step) * m_step; // 0-indexed month
-                for _ in 0..512 {
+                for _ in 0..=MAX_DT_TICKS + 4 {
                     if let Some(d) = NaiveDate::from_ymd_opt(y, m0 + 1, 1)
                         && let Some(dt) = d.and_hms_opt(0, 0, 0)
                     {
@@ -815,13 +889,20 @@ fn compute_datetime_ticks(min: f64, max: f64, target_count: usize) -> TickResult
                 }
             }
         }
-        DateInterval::Years(y_step) => {
+        DateInterval::Years(mut y_step) => {
             if let (Some(dt_lo), Some(dt_hi)) = (
                 DateTime::from_timestamp(lo.floor() as i64, 0),
                 DateTime::from_timestamp(hi.ceil() as i64, 0),
             ) {
+                let total_years = ((dt_hi.year() - dt_lo.year()) as i64 + 1).max(1);
+                let est_ticks = (total_years as u64).div_ceil(y_step.max(1) as u64);
+                if est_ticks > MAX_DT_TICKS as u64 {
+                    let mult = est_ticks.div_ceil(MAX_DT_TICKS as u64) as i32;
+                    y_step = y_step.saturating_mul(mult).max(1);
+                    step_secs = DateInterval::Years(y_step).approx_secs();
+                }
                 let mut y = dt_lo.year() - dt_lo.year().rem_euclid(y_step);
-                for _ in 0..512 {
+                for _ in 0..=MAX_DT_TICKS + 4 {
                     if let Some(d) = NaiveDate::from_ymd_opt(y, 1, 1)
                         && let Some(dt) = d.and_hms_opt(0, 0, 0)
                     {
@@ -1322,20 +1403,25 @@ pub fn format_tick(val: f64, scale: &ScaleKind, step: f64) -> String {
     }
 }
 
-fn format_datetime_tick(val: f64, step: f64) -> String {
+fn timestamp_to_fixed_offset_dt(val: f64, tz_offset_secs: i32) -> Option<DateTime<FixedOffset>> {
     let whole = val.floor();
     let frac = val - whole;
+    if !whole.is_finite() || whole < (i64::MIN as f64) || whole > (i64::MAX as f64) {
+        return None;
+    }
     let mut secs = whole as i64;
     let mut nanos = (frac * 1e9).round() as u32;
     if nanos >= 1_000_000_000 {
-        secs += 1;
+        secs = secs.checked_add(1)?;
         nanos -= 1_000_000_000;
     }
+    let dt_utc = DateTime::from_timestamp(secs, nanos)?;
+    let offset = FixedOffset::east_opt(tz_offset_secs)
+        .unwrap_or_else(|| FixedOffset::east_opt(0).expect("UTC offset 0 is valid"));
+    Some(dt_utc.with_timezone(&offset))
+}
 
-    let Some(dt) = DateTime::from_timestamp(secs, nanos) else {
-        return format_numeric_tick(val, step);
-    };
-
+fn format_datetime_dt_adaptive(dt: &DateTime<FixedOffset>, step: f64) -> String {
     let s = step.abs();
     if s >= 360.0 * 86400.0
         && dt.month() == 1
@@ -1356,6 +1442,17 @@ fn format_datetime_tick(val: f64, step: f64) -> String {
         let ms = dt.nanosecond() / 1_000_000;
         format!("{}.{:03}", dt.format("%H:%M:%S"), ms)
     }
+}
+
+fn format_datetime_tick_offset(val: f64, step: f64, tz_offset_secs: i32) -> String {
+    let Some(dt) = timestamp_to_fixed_offset_dt(val, tz_offset_secs) else {
+        return format_numeric_tick(val, step);
+    };
+    format_datetime_dt_adaptive(&dt, step)
+}
+
+fn format_datetime_tick(val: f64, step: f64) -> String {
+    format_datetime_tick_offset(val, step, 0)
 }
 
 fn format_log_tick(val: f64, base: f64, step: f64) -> String {
@@ -1828,6 +1925,21 @@ pub fn format_tick_with_spec(
                 format!("{}°", format_numeric_tick(val, step))
             }
         }
+        FormatterSpec::DateTime {
+            format,
+            tz_offset_secs,
+        } => {
+            if let Some(fmt) = format.as_deref().filter(|s| !s.is_empty())
+                && let Some(dt) = timestamp_to_fixed_offset_dt(val, *tz_offset_secs)
+            {
+                use std::fmt::Write as _;
+                let mut out = String::new();
+                if write!(&mut out, "{}", dt.format(fmt)).is_ok() {
+                    return out;
+                }
+            }
+            format_datetime_tick_offset(val, step, *tz_offset_secs)
+        }
         FormatterSpec::Null | FormatterSpec::Fixed(_) => unreachable!(),
     }
 }
@@ -2011,6 +2123,11 @@ pub fn compute_ticks_with_spec(
             compute_discrete_ticks(values, nbins.unwrap_or(target_count).max(2), scale)
         }
         Some(LocatorSpec::Log { base }) => compute_log_ticks(min, max, *base, target_count.max(2)),
+        Some(LocatorSpec::DateTime { interval, count }) => {
+            let n = count.unwrap_or(target_count).max(2);
+            let fixed = interval.as_deref().and_then(parse_date_interval);
+            compute_datetime_ticks_with_interval(min, max, n, fixed)
+        }
     };
 
     if let Some(fmt) = formatter {
@@ -2657,6 +2774,251 @@ mod tests {
         assert_eq!(
             format_tick_with_spec(-1.5 * std::f64::consts::PI, &lin, 1.0, &pi_fmt, 0),
             "-3π/2"
+        );
+    }
+
+    #[test]
+    fn datetime_locator_and_formatter_specs_intervals_offsets_and_serde() {
+        let t0 = NaiveDate::from_ymd_opt(2024, 1, 1)
+            .unwrap()
+            .and_hms_opt(0, 0, 0)
+            .unwrap()
+            .and_utc()
+            .timestamp() as f64;
+        let t_year = NaiveDate::from_ymd_opt(2025, 1, 1)
+            .unwrap()
+            .and_hms_opt(0, 0, 0)
+            .unwrap()
+            .and_utc()
+            .timestamp() as f64;
+        let t_3yrs = NaiveDate::from_ymd_opt(2027, 1, 1)
+            .unwrap()
+            .and_hms_opt(0, 0, 0)
+            .unwrap()
+            .and_utc()
+            .timestamp() as f64;
+
+        // Auto DateTime locator with custom count
+        let auto_res = compute_ticks_with_spec(
+            t0,
+            t_year,
+            &ScaleKind::DateTime,
+            5,
+            Some(&LocatorSpec::DateTime {
+                interval: None,
+                count: Some(6),
+            }),
+            None,
+        );
+        assert!(auto_res.major.len() >= 4);
+        assert_eq!(auto_res.major[0].label, "2024-01");
+
+        // Explicit fixed intervals: year, month, day, hour, minute, second
+        let yr_res = compute_ticks_with_spec(
+            t0,
+            t_3yrs,
+            &ScaleKind::DateTime,
+            5,
+            Some(&LocatorSpec::DateTime {
+                interval: Some("year".into()),
+                count: None,
+            }),
+            None,
+        );
+        assert_eq!(
+            yr_res
+                .major
+                .iter()
+                .map(|t| t.label.as_str())
+                .collect::<Vec<_>>(),
+            vec!["2024", "2025", "2026", "2027"]
+        );
+
+        let mo_res = compute_ticks_with_spec(
+            t0,
+            t_year,
+            &ScaleKind::DateTime,
+            4,
+            Some(&LocatorSpec::DateTime {
+                interval: Some("month".into()),
+                count: None,
+            }),
+            Some(&FormatterSpec::DateTime {
+                format: Some("%b %Y".into()),
+                tz_offset_secs: 0,
+            }),
+        );
+        assert_eq!(mo_res.major.len(), 13);
+        assert_eq!(mo_res.major[0].label, "Jan 2024");
+        assert_eq!(mo_res.major[6].label, "Jul 2024");
+        assert_eq!(mo_res.major[12].label, "Jan 2025");
+
+        let day_res = compute_ticks_with_spec(
+            t0,
+            t0 + 4.0 * 86400.0,
+            &ScaleKind::Linear,
+            3,
+            Some(&LocatorSpec::DateTime {
+                interval: Some("day".into()),
+                count: None,
+            }),
+            None,
+        );
+        assert_eq!(day_res.major.len(), 5);
+        assert_eq!(day_res.major[0].label, "2024-01-01");
+        assert_eq!(day_res.major[4].label, "2024-01-05");
+
+        let hr_res = compute_ticks_with_spec(
+            t0,
+            t0 + 3.0 * 3600.0,
+            &ScaleKind::DateTime,
+            2,
+            Some(&LocatorSpec::DateTime {
+                interval: Some("hour".into()),
+                count: None,
+            }),
+            None,
+        );
+        assert_eq!(
+            hr_res
+                .major
+                .iter()
+                .map(|t| t.label.as_str())
+                .collect::<Vec<_>>(),
+            vec!["00:00", "01:00", "02:00", "03:00"]
+        );
+
+        let min_res = compute_ticks_with_spec(
+            t0,
+            t0 + 3.0 * 60.0,
+            &ScaleKind::DateTime,
+            2,
+            Some(&LocatorSpec::DateTime {
+                interval: Some("minute".into()),
+                count: None,
+            }),
+            None,
+        );
+        assert_eq!(
+            min_res
+                .major
+                .iter()
+                .map(|t| t.label.as_str())
+                .collect::<Vec<_>>(),
+            vec!["00:00", "00:01", "00:02", "00:03"]
+        );
+
+        let sec_res = compute_ticks_with_spec(
+            t0,
+            t0 + 3.0,
+            &ScaleKind::DateTime,
+            2,
+            Some(&LocatorSpec::DateTime {
+                interval: Some("second".into()),
+                count: None,
+            }),
+            None,
+        );
+        assert_eq!(
+            sec_res
+                .major
+                .iter()
+                .map(|t| t.label.as_str())
+                .collect::<Vec<_>>(),
+            vec!["00:00:00", "00:00:01", "00:00:02", "00:00:03"]
+        );
+
+        // FormatterSpec::DateTime with UTC+2, UTC-5, adaptive fallback, and out-of-range offset safety
+        assert_eq!(
+            format_tick_with_spec(
+                t0,
+                &ScaleKind::DateTime,
+                3600.0,
+                &FormatterSpec::DateTime {
+                    format: Some("%Y-%m-%d %H:%M".into()),
+                    tz_offset_secs: 7200, // UTC+2
+                },
+                0
+            ),
+            "2024-01-01 02:00"
+        );
+        assert_eq!(
+            format_tick_with_spec(
+                t0,
+                &ScaleKind::DateTime,
+                3600.0,
+                &FormatterSpec::DateTime {
+                    format: Some("%Y-%m-%d %H:%M".into()),
+                    tz_offset_secs: -18000, // UTC-5
+                },
+                0
+            ),
+            "2023-12-31 19:00"
+        );
+        // Adaptive concise fallback with UTC+2
+        assert_eq!(
+            format_tick_with_spec(
+                t0,
+                &ScaleKind::DateTime,
+                3600.0,
+                &FormatterSpec::DateTime {
+                    format: None,
+                    tz_offset_secs: 7200,
+                },
+                0
+            ),
+            "02:00"
+        );
+        // Out-of-range timezone offset must fall back cleanly to UTC without panicking
+        assert_eq!(
+            format_tick_with_spec(
+                t0,
+                &ScaleKind::DateTime,
+                86400.0,
+                &FormatterSpec::DateTime {
+                    format: Some("%Y-%m-%d %H:%M".into()),
+                    tz_offset_secs: 999_999,
+                },
+                0
+            ),
+            "2024-01-01 00:00"
+        );
+
+        // Serde defaults roundtrip for LocatorSpec::DateTime and FormatterSpec::DateTime
+        let loc_default: LocatorSpec = serde_json::from_str(r#"{"DateTime":{}}"#).unwrap();
+        assert_eq!(
+            loc_default,
+            LocatorSpec::DateTime {
+                interval: None,
+                count: None,
+            }
+        );
+        let loc_round = LocatorSpec::DateTime {
+            interval: Some("month".into()),
+            count: Some(8),
+        };
+        assert_eq!(
+            serde_json::from_str::<LocatorSpec>(&serde_json::to_string(&loc_round).unwrap())
+                .unwrap(),
+            loc_round
+        );
+
+        let fmt_default: FormatterSpec = serde_json::from_str(r#"{"DateTime":{}}"#).unwrap();
+        assert_eq!(
+            fmt_default,
+            FormatterSpec::DateTime {
+                format: None,
+                tz_offset_secs: 0,
+            }
+        );
+        let fmt_round = FormatterSpec::DateTime {
+            format: Some("%b %d".into()),
+            tz_offset_secs: -18000,
+        };
+        assert_eq!(
+            serde_json::from_str::<FormatterSpec>(&serde_json::to_string(&fmt_round).unwrap())
+                .unwrap(),
+            fmt_round
         );
     }
 }

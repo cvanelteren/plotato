@@ -13,7 +13,6 @@
 
 use crate::CoreError;
 use crate::spec::{AnnotationSpec, AxesSpec, PatchSpec, SeriesSpec, StepMode};
-use crate::ternary::is_dark_theme;
 use plotato_style::{
     Color, Colormap, HatchPattern, LineStyle, MarkerShape, SpineVisibility, TextAlign, Theme,
 };
@@ -806,11 +805,21 @@ pub fn apply_sankey(
         .cycle
         .clone()
         .unwrap_or_else(|| theme.cycle.clone());
-    let dark = is_dark_theme(theme);
-    let label_color = if dark {
-        Color::from_srgb_u8(0xf6, 0xef, 0xe7)
+    let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
+    let bg_luma = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
+    let dark = bg_luma < 0.45;
+    let label_color = ax.config.facecolor.map(|_| {
+        if dark {
+            Color::from_srgb_u8(0xf6, 0xef, 0xe7)
+        } else {
+            Color::from_srgb_u8(0x1e, 0x20, 0x25)
+        }
+    });
+    let default_node_edge = Color::from_srgb_u8(0x1e, 0x20, 0x25);
+    let node_edgecolor = if dark && cfg.node_edgecolor == default_node_edge {
+        Color::from_srgb_u8(0xd0, 0xd5, 0xdd)
     } else {
-        Color::from_srgb_u8(0x1e, 0x20, 0x25)
+        cfg.node_edgecolor
     };
     let flow_alpha = cfg.flow_alpha.clamp(0.0, 1.0);
     let fontsize = if cfg.fontsize.is_finite() && cfg.fontsize > 0.0 {
@@ -858,7 +867,7 @@ pub fn apply_sankey(
                 text: txt,
                 x: ribbon.label_pos[0],
                 y: ribbon.label_pos[1],
-                color: Some(label_color),
+                color: label_color,
                 font_size: Some((fontsize * 0.85).max(5.5)),
                 align: TextAlign::Center,
                 in_axes_fraction: false,
@@ -896,7 +905,7 @@ pub fn apply_sankey(
             width: node.width,
             height: node.height,
             facecolor: fc,
-            edgecolor: Some(cfg.node_edgecolor),
+            edgecolor: Some(node_edgecolor),
             edgewidth: node_ew,
             alpha: 1.0,
             hatch: HatchPattern::None,
@@ -918,7 +927,7 @@ pub fn apply_sankey(
                 text: txt,
                 x: lx,
                 y: ly,
-                color: Some(label_color),
+                color: label_color,
                 font_size: Some(fontsize),
                 align,
                 in_axes_fraction: false,
@@ -1586,6 +1595,82 @@ mod tests {
             SankeyFlow::new("B", "A", 1.0),
         ];
         assert!(compute_sankey_layout(&cyclic, &cfg, None, None).is_err());
+    }
+
+    #[test]
+    fn sankey_dark_theme_and_explicit_facecolor_label_contrast() {
+        let flows = vec![
+            SankeyFlow::new("Solar", "Grid", 6.0),
+            SankeyFlow::new("Wind", "Grid", 4.0),
+        ];
+        let cfg = SankeyConfig {
+            show_flow_labels: true,
+            show_node_labels: true,
+            ..SankeyConfig::default()
+        };
+        let dark_ink = Color::from_srgb_u8(0x1e, 0x20, 0x25);
+        let light_ink = Color::from_srgb_u8(0xf6, 0xef, 0xe7);
+
+        // 1. Default facecolor (None) on dark theme: annotations leave color=None so backends
+        //    dynamically render using theme.label_color (never hardcoded dark #1e2025), and
+        //    default node_edgecolor switches to a subtle light stroke.
+        let mut ax_dark = test_axes();
+        let dark_theme = Theme::dark();
+        apply_sankey(&mut ax_dark, &flows, &cfg, &dark_theme).expect("dark sankey");
+        assert!(!ax_dark.annotations.is_empty());
+        for ann in &ax_dark.annotations {
+            assert_eq!(ann.color, None);
+            let resolved = ann.color.unwrap_or(dark_theme.label_color);
+            assert_ne!(resolved, dark_ink);
+            let luma = 0.2126 * resolved.r + 0.7152 * resolved.g + 0.0722 * resolved.b;
+            assert!(
+                luma > 0.6,
+                "expected bright label on dark theme, luma={luma}"
+            );
+        }
+        let node_edges: Vec<Color> = ax_dark
+            .patches
+            .iter()
+            .filter_map(|p| match p {
+                PatchSpec::Rect { edgecolor, .. } => *edgecolor,
+                _ => None,
+            })
+            .collect();
+        assert!(!node_edges.is_empty());
+        for ec in node_edges {
+            assert_ne!(ec, dark_ink);
+            let luma = 0.2126 * ec.r + 0.7152 * ec.g + 0.0722 * ec.b;
+            assert!(luma > 0.6, "expected light node stroke on dark theme");
+        }
+
+        // 2. Even if applied with a light theme first and switched to dark later, color=None
+        //    resolves dynamically to dark_theme.label_color.
+        let mut ax_deferred = test_axes();
+        apply_sankey(&mut ax_deferred, &flows, &cfg, &Theme::ultraplot()).expect("light sankey");
+        for ann in &ax_deferred.annotations {
+            assert_eq!(ann.color, None);
+            assert_eq!(
+                ann.color.unwrap_or(dark_theme.label_color),
+                dark_theme.label_color
+            );
+        }
+
+        // 3. Explicit dark axes facecolor overrides theme and emits crisp light ink (#f6efe7).
+        let mut ax_explicit_dark = test_axes();
+        ax_explicit_dark.config.facecolor = Some(Color::from_srgb_u8(0x10, 0x12, 0x18));
+        apply_sankey(&mut ax_explicit_dark, &flows, &cfg, &Theme::ultraplot())
+            .expect("explicit dark bg");
+        for ann in &ax_explicit_dark.annotations {
+            assert_eq!(ann.color, Some(light_ink));
+        }
+
+        // 4. Explicit light axes facecolor on dark theme emits crisp dark ink (#1e2025).
+        let mut ax_explicit_light = test_axes();
+        ax_explicit_light.config.facecolor = Some(Color::WHITE);
+        apply_sankey(&mut ax_explicit_light, &flows, &cfg, &dark_theme).expect("explicit light bg");
+        for ann in &ax_explicit_light.annotations {
+            assert_eq!(ann.color, Some(dark_ink));
+        }
     }
 
     #[test]
