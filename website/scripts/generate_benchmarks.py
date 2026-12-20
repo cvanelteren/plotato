@@ -12,6 +12,7 @@ Outputs crisp dark-stage vector SVGs to:
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -51,43 +52,44 @@ BACKEND_COLS = {
     "HTML/WASM": "#7da7eb",
 }
 
-WORKLOADS = [
-    {
-        "name": "3D Surface 60×60",
-        "short": "3D Surface",
-        "pt_png": 6.4, "pt_svg": 6.9, "pt_pdf": 29.1, "pt_typst": 8.2, "pt_html": 11.0,
-        "uplt_png": 159.9, "uplt_svg": 198.7, "uplt_pdf": 224.3,
-        "mpl_png": 150.1, "mpl_svg": 176.5, "mpl_pdf": 203.9,
-    },
-    {
-        "name": "Contourf + Colorbar",
-        "short": "Contourf",
-        "pt_png": 13.9, "pt_svg": 23.7, "pt_pdf": 62.1, "pt_typst": 26.9, "pt_html": 32.5,
-        "uplt_png": 259.1, "uplt_svg": 249.0, "uplt_pdf": 267.3,
-        "mpl_png": 159.7, "mpl_svg": 129.0, "mpl_pdf": 179.6,
-    },
-    {
-        "name": "Multi-Subplot 2×2",
-        "short": "Subplots 2×2",
-        "pt_png": 8.8, "pt_svg": 2.3, "pt_pdf": 9.4, "pt_typst": 2.8, "pt_html": 5.9,
-        "uplt_png": 492.8, "uplt_svg": 667.4, "uplt_pdf": 468.7,
-        "mpl_png": 317.8, "mpl_svg": 303.5, "mpl_pdf": 297.0,
-    },
-    {
-        "name": "Global Geo Map",
-        "short": "Global Geo",
-        "pt_png": 24.7, "pt_svg": 34.4, "pt_pdf": 99.2, "pt_typst": 38.2, "pt_html": 43.3,
-        "uplt_png": 751.0, "uplt_svg": 784.9, "uplt_pdf": 749.7,
-        "mpl_png": 1225.0, "mpl_svg": 1271.2, "mpl_pdf": 1212.1,
-    },
-    {
-        "name": "Dense Scatter 50k",
-        "short": "Scatter 50k",
-        "pt_png": 18.8, "pt_svg": 32.1, "pt_pdf": 62.1, "pt_typst": 46.1, "pt_html": 54.6,
-        "uplt_png": 1026.6, "uplt_svg": 3183.6, "uplt_pdf": 4204.3,
-        "mpl_png": 548.9, "mpl_svg": 2580.9, "mpl_pdf": 3720.8,
-    },
+BENCH_JSON = REPO_ROOT / "benchmarks" / "v05_backend_bench.json"
+
+WORKLOAD_ORDER = [
+    ("3D Surface 60×60", "3D Surface"),
+    ("Contourf + Colorbar", "Contourf"),
+    ("Multi-Subplot 2×2", "Subplots 2×2"),
+    ("Global Geo Map", "Global Geo"),
+    ("Dense Scatter 50k", "Scatter 50k"),
 ]
+
+
+def load_workloads() -> list[dict[str, object]]:
+    raw = json.loads(BENCH_JSON.read_text(encoding="utf-8"))
+    wmap = raw["workloads"]
+    rows: list[dict[str, object]] = []
+    for name, short in WORKLOAD_ORDER:
+        w = wmap[name]
+        rows.append(
+            {
+                "name": name,
+                "short": short,
+                "pt_png": float(w["plotato"]["png"]["median_ms"]),
+                "pt_svg": float(w["plotato"]["svg"]["median_ms"]),
+                "pt_pdf": float(w["plotato"]["pdf"]["median_ms"]),
+                "pt_typst": float(w["plotato"]["typst"]["median_ms"]),
+                "pt_html": float(w["plotato"]["html"]["median_ms"]),
+                "uplt_png": float(w["ultraplot"]["png"]["median_ms"]),
+                "uplt_svg": float(w["ultraplot"]["svg"]["median_ms"]),
+                "uplt_pdf": float(w["ultraplot"]["pdf"]["median_ms"]),
+                "mpl_png": float(w["matplotlib"]["png"]["median_ms"]),
+                "mpl_svg": float(w["matplotlib"]["svg"]["median_ms"]),
+                "mpl_pdf": float(w["matplotlib"]["pdf"]["median_ms"]),
+            }
+        )
+    return rows
+
+
+WORKLOADS = load_workloads()
 
 
 def fmt_ms(v: float) -> str:
@@ -274,8 +276,10 @@ def make_speedup_summary() -> str:
         color=INK_DIM, fontsize=7.0, ha="left", va="bottom",
     )
 
+    max_sp = 1.0
     for (label, fmt, col), off in zip(series, offsets):
         sp = np.array([w[f"uplt_{fmt}"] / w[f"pt_{fmt}"] for w in WORKLOADS])
+        max_sp = max(max_sp, float(sp.max()))
         ax.bar(x + off, sp, width=w_bar * 0.84, color=col, label=label)
         for i, v in enumerate(sp):
             ax.text(
@@ -283,16 +287,20 @@ def make_speedup_summary() -> str:
                 color=INK, fontsize=7.5, fontweight="bold", ha="center", va="bottom",
             )
 
+    y_hi = max(620.0, max_sp * 2.15)
+    yticks = [1, 10, 100, 300] if y_hi < 900.0 else [1, 10, 100, 1000]
+    yticklabels = [f"{t}×" for t in yticks]
+
     ax.format(
         title="Plotato speedup over UltraPlot (log scale — taller is faster)",
         ylabel="Speedup factor",
         yscale="log",
         xlim=(-0.55, len(WORKLOADS) - 0.45),
-        ylim=(1.0, 620),
+        ylim=(1.0, y_hi),
         xticks=x,
         xticklabels=[w["short"] for w in WORKLOADS],
-        yticks=[1, 10, 100, 300],
-        yticklabels=["1×", "10×", "100×", "300×"],
+        yticks=yticks,
+        yticklabels=yticklabels,
         xgrid=False,
         ygrid=True,
         gridcolor=GRID_COL,

@@ -33,81 +33,81 @@ const workloads: WorkloadRow[] = [
     id: "dense-scatter",
     name: "Dense Scatter 50k",
     note: "50,000 colormapped points with full layout",
-    ptPng: 18.8,
-    ptSvg: 32.1,
-    ptPdf: 62.1,
-    ptTypst: 46.1,
-    ptHtml: 54.6,
-    upltPng: 1026.6,
-    upltSvg: 3183.6,
-    upltPdf: 4204.3,
-    mplPng: 548.9,
-    mplSvg: 2580.9,
-    mplPdf: 3720.8,
+    ptPng: 19.1,
+    ptSvg: 31.9,
+    ptPdf: 61.0,
+    ptTypst: 41.1,
+    ptHtml: 51.7,
+    upltPng: 963.4,
+    upltSvg: 2864.8,
+    upltPdf: 3959.2,
+    mplPng: 531.5,
+    mplSvg: 2407.0,
+    mplPdf: 3519.3,
   },
   {
     id: "subplots-2x2",
     name: "Multi-Subplot 2×2",
     note: "4 subplots, 3 lines × 500 pts, legend, suptitle",
-    ptPng: 8.8,
-    ptSvg: 2.3,
-    ptPdf: 9.4,
-    ptTypst: 2.8,
-    ptHtml: 5.9,
-    upltPng: 492.8,
-    upltSvg: 667.4,
-    upltPdf: 468.7,
-    mplPng: 317.8,
-    mplSvg: 303.5,
-    mplPdf: 297.0,
+    ptPng: 6.8,
+    ptSvg: 2.5,
+    ptPdf: 9.6,
+    ptTypst: 2.9,
+    ptHtml: 6.0,
+    upltPng: 386.9,
+    upltSvg: 339.1,
+    upltPdf: 347.6,
+    mplPng: 247.3,
+    mplSvg: 219.9,
+    mplPdf: 226.9,
   },
   {
     id: "geo-map",
     name: "Global Geo Map",
     note: "Robinson projection, coastlines, graticule, 60×120 field",
-    ptPng: 24.7,
-    ptSvg: 34.4,
-    ptPdf: 99.2,
-    ptTypst: 38.2,
-    ptHtml: 43.3,
-    upltPng: 751.0,
-    upltSvg: 784.9,
-    upltPdf: 749.7,
-    mplPng: 1225.0,
-    mplSvg: 1271.2,
-    mplPdf: 1212.1,
+    ptPng: 14.5,
+    ptSvg: 28.1,
+    ptPdf: 85.0,
+    ptTypst: 31.9,
+    ptHtml: 36.6,
+    upltPng: 654.5,
+    upltSvg: 681.8,
+    upltPdf: 654.6,
+    mplPng: 1069.7,
+    mplSvg: 1106.0,
+    mplPdf: 1071.6,
   },
   {
     id: "contourf-cbar",
     name: "Contourf + Colorbar",
     note: "100×100 grid, 12 levels, discrete outer colorbar",
-    ptPng: 13.9,
-    ptSvg: 23.7,
+    ptPng: 12.1,
+    ptSvg: 21.9,
     ptPdf: 62.1,
-    ptTypst: 26.9,
-    ptHtml: 32.5,
-    upltPng: 259.1,
-    upltSvg: 249.0,
-    upltPdf: 267.3,
-    mplPng: 159.7,
-    mplSvg: 129.0,
-    mplPdf: 179.6,
+    ptTypst: 24.5,
+    ptHtml: 28.2,
+    upltPng: 196.7,
+    upltSvg: 187.8,
+    upltPdf: 245.1,
+    mplPng: 159.4,
+    mplSvg: 115.9,
+    mplPdf: 120.9,
   },
   {
     id: "surface-3d",
     name: "3D Surface 60×60",
     note: "60×60 shaded Z surface mesh with depth sorting",
-    ptPng: 6.4,
-    ptSvg: 6.9,
-    ptPdf: 29.1,
-    ptTypst: 8.2,
-    ptHtml: 11.0,
-    upltPng: 159.9,
-    upltSvg: 198.7,
-    upltPdf: 224.3,
-    mplPng: 150.1,
-    mplSvg: 176.5,
-    mplPdf: 203.9,
+    ptPng: 6.7,
+    ptSvg: 6.5,
+    ptPdf: 27.1,
+    ptTypst: 7.8,
+    ptHtml: 10.5,
+    upltPng: 145.5,
+    upltSvg: 164.5,
+    upltPdf: 187.3,
+    mplPng: 122.7,
+    mplSvg: 146.0,
+    mplPdf: 170.0,
   },
 ];
 
@@ -124,14 +124,14 @@ const formatCharts = [
     label: "SVG",
     src: "/generated/benchmarks/bench_svg.svg",
     alt: "Plotato-rendered horizontal log-scale bar chart comparing SVG export times for Plotato, Matplotlib, and UltraPlot across five workloads",
-    caption: "SVG export. Plotato writes the 2×2 subplot figure in 2.3 ms. UltraPlot takes 667.4 ms.",
+    caption: "SVG export. Plotato writes the 2×2 subplot figure in 2.5 ms. UltraPlot takes 339.1 ms.",
   },
   {
     id: "pdf",
     label: "PDF",
     src: "/generated/benchmarks/bench_pdf.svg",
     alt: "Plotato-rendered horizontal log-scale bar chart comparing PDF export times for Plotato krilla, Matplotlib, and UltraPlot across five workloads",
-    caption: "PDF export. Plotato uses krilla. The 50k-point scatter takes 62.1 ms in Plotato and 4,204 ms in UltraPlot.",
+    caption: "PDF export. Plotato uses krilla. The 50k-point scatter takes 61.0 ms in Plotato and 3,959 ms in UltraPlot.",
   },
 ] as const;
 
@@ -165,25 +165,34 @@ function ratio(base: number, pt: number): string {
   <table class="plt-bm-summary plt-wide">
     <tbody>
       <tr>
-        <th scope="row">67.7×</th>
+        <th scope="row">73.6×</th>
         <td>
-          50k-point scatter, PDF export. Plotato takes 62.1 ms. UltraPlot takes 4,204 ms and
-          Matplotlib takes 3,721 ms.
+          Global Robinson geo map, PNG export. Plotato takes 14.5 ms with pure-Rust coastlines.
+          Matplotlib + Cartopy takes 1,070 ms and UltraPlot + Cartopy takes 654.5 ms.
         </td>
       </tr>
       <tr>
-        <th scope="row">56.0×</th>
+        <th scope="row">64.9×</th>
         <td>
-          2×2 subplots, PNG export. Plotato takes 8.8 ms and UltraPlot takes 492.8 ms. For SVG the
-          ratio is 290× (2.3 ms against 667.4 ms).
+          50k-point scatter, PDF export. Plotato takes 61.0 ms. UltraPlot takes 3,959 ms and
+          Matplotlib takes 3,519 ms.
         </td>
       </tr>
       <tr>
-        <th scope="row">14.06 ms</th>
-        <td>Median render time across the UltraPlot visual test suite, which Plotato tracks for compatibility.</td>
+        <th scope="row">56.8×</th>
+        <td>
+          2×2 subplots, PNG export. Plotato takes 6.8 ms and UltraPlot takes 386.9 ms. For SVG the
+          ratio is 136× (2.5 ms against 339.1 ms).
+        </td>
       </tr>
       <tr>
-        <th scope="row">&lt; 100 ms</th>
+        <th scope="row">7.9 ms</th>
+        <td>
+          In-process Python <code>import plotato</code> startup time (lazy PEP 562 imports loading 88 modules).
+        </td>
+      </tr>
+      <tr>
+        <th scope="row">&lt; 86 ms</th>
         <td>Every Plotato backend, on every workload. A human blink takes about 150 ms.</td>
       </tr>
     </tbody>
@@ -265,14 +274,14 @@ function ratio(base: number, pt: number): string {
   <figure class="plt-bm-plate plt-wide">
     <img
       src={withBase("/generated/benchmarks/bench_speedup.svg")}
-      alt="Plotato-rendered grouped log-scale bar chart showing Plotato speedup factors from 4x up to 290x over UltraPlot across PNG, SVG, and PDF"
+      alt="Plotato-rendered grouped log-scale bar chart showing Plotato speedup factors from 4x up to 136x over UltraPlot across PNG, SVG, and PDF"
       width="860"
       height="405"
       loading="lazy"
       class="plt-bm-svg"
     />
     <figcaption class="plt-bm-caption">
-      Speedup factors range from about 4× to 290×. The axis is logarithmic.{" "}
+      Speedup factors range from about 4× to 136×. The axis is logarithmic.{" "}
       <a href={withBase("/generated/benchmarks/bench_speedup.svg")} target="_blank" rel="noopener noreferrer">Open SVG</a>
     </figcaption>
   </figure>

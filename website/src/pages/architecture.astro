@@ -49,14 +49,14 @@ const crates = [
     name: "plotato-export-svg",
     path: "crates/plotato-export-svg",
     deps: "L0-L2",
-    role: "SvgBackend. Writes vector geometry in typographic points. A 2×2 subplot figure takes about 2.3 ms.",
+    role: "SvgBackend. Writes vector geometry in typographic points. A 2×2 subplot figure takes about 2.5 ms.",
   },
   {
     layer: "L3",
     name: "plotato-export-pdf",
     path: "crates/plotato-export-pdf",
     deps: "L0-L2",
-    role: "PdfBackend, built on krilla and fontdb. Embeds subset fonts. A 50k-point scatter PDF takes 62.1 ms, against 4,204 ms in UltraPlot.",
+    role: "PdfBackend, built on krilla and fontdb. Embeds subset fonts. A 50k-point scatter PDF takes 61.0 ms, against 3,959 ms in UltraPlot.",
   },
   {
     layer: "L3",

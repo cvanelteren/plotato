@@ -60,36 +60,36 @@ const capabilities = [
 
 const heroBenchmarks = [
   {
+    title: "Global geo map (PNG)",
+    subtitle: "Robinson projection - coastlines - 60×120 field",
+    speedup: "73.6×",
+    speedupLabel: "vs Matplotlib - 45.1× vs UltraPlot",
+    bars: [
+      { label: "Plotato (pure Rust)", ms: 14.5, pct: 2.2, accent: "plotato" },
+      { label: "UltraPlot + Cartopy", ms: 654.5, pct: 61.2, accent: "uplt" },
+      { label: "Matplotlib + Cartopy", ms: 1069.7, pct: 100, accent: "mpl" },
+    ],
+  },
+  {
     title: "Dense scatter 50k (PDF)",
     subtitle: "50,000 points - krilla PDF vs UltraPlot & Matplotlib",
-    speedup: "67.7×",
-    speedupLabel: "vs UltraPlot - 59.9× vs Matplotlib",
+    speedup: "64.9×",
+    speedupLabel: "vs UltraPlot - 57.7× vs Matplotlib",
     bars: [
-      { label: "Plotato (krilla PDF)", ms: 62.1, pct: 3.5, accent: "plotato" },
-      { label: "Matplotlib", ms: 3721, pct: 88.5, accent: "mpl" },
-      { label: "UltraPlot", ms: 4204, pct: 100, accent: "uplt" },
+      { label: "Plotato (krilla PDF)", ms: 61.0, pct: 3.2, accent: "plotato" },
+      { label: "Matplotlib", ms: 3519, pct: 88.9, accent: "mpl" },
+      { label: "UltraPlot", ms: 3959, pct: 100, accent: "uplt" },
     ],
   },
   {
     title: "Multi-subplot 2×2 (PNG)",
     subtitle: "4 panels - 3 lines × 500 pts - legend & suptitle",
-    speedup: "56.0×",
-    speedupLabel: "vs UltraPlot - 36.1× vs Matplotlib",
+    speedup: "56.8×",
+    speedupLabel: "vs UltraPlot - 36.3× vs Matplotlib",
     bars: [
-      { label: "Plotato (wgpu PNG)", ms: 8.8, pct: 2.5, accent: "plotato" },
-      { label: "Matplotlib", ms: 317.8, pct: 64.5, accent: "mpl" },
-      { label: "UltraPlot", ms: 492.8, pct: 100, accent: "uplt" },
-    ],
-  },
-  {
-    title: "Global geo map (PNG)",
-    subtitle: "Robinson projection - coastlines - 60×120 field",
-    speedup: "49.7×",
-    speedupLabel: "vs Matplotlib - 30.5× vs UltraPlot",
-    bars: [
-      { label: "Plotato (pure Rust)", ms: 24.7, pct: 3.0, accent: "plotato" },
-      { label: "UltraPlot + Cartopy", ms: 751.0, pct: 61.3, accent: "uplt" },
-      { label: "Matplotlib + Cartopy", ms: 1225.0, pct: 100, accent: "mpl" },
+      { label: "Plotato (wgpu PNG)", ms: 6.8, pct: 2.4, accent: "plotato" },
+      { label: "Matplotlib", ms: 247.3, pct: 63.9, accent: "mpl" },
+      { label: "UltraPlot", ms: 386.9, pct: 100, accent: "uplt" },
     ],
   },
 ];
@@ -104,7 +104,7 @@ const comparisons = [
     rightTitle: "Plotato (Python)",
     rightLang: "python" as const,
     rightLines: 8,
-    summary: "The Rust layout step sets the physical panel size (refwidth), the outer colorbar and the A-B panel labels. The full 2×2 benchmark figure renders in 8.8 ms.",
+    summary: "The Rust layout step sets the physical panel size (refwidth), the outer colorbar and the A-B panel labels. The full 2×2 benchmark figure renders in 6.8 ms.",
     leftCode: `import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 
@@ -195,7 +195,7 @@ fig.colorbar(m, loc="b", label="Temperature anomaly (K)")`,
     rightTitle: "Plotato (Pure Rust)",
     rightLang: "python" as const,
     rightLines: 7,
-    summary: "The plotato-geo crate is pure Rust and includes Natural Earth coastlines. It renders this PNG 49.7× faster than Matplotlib with Cartopy. It does not need GEOS, PROJ or Cartopy.",
+    summary: "The plotato-geo crate is pure Rust and includes Natural Earth coastlines. It renders this PNG 73.6× faster than Matplotlib with Cartopy. It does not need GEOS, PROJ or Cartopy.",
     leftCode: `import matplotlib.pyplot as plt
 import cartopy.crs as ccrs
 import cartopy.feature as cfeature
