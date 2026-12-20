@@ -332,8 +332,64 @@ const references = [
 
     <!-- RIGHT-ANCHORED Hero Copy (framed cleanly against warm espresso stage) -->
     <div class="plt-hero-copy">
+      <a
+        href="https://ultraplot.readthedocs.io"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="plt-hero-origin"
+      >
+        <span class="plt-hero-origin-dot" aria-hidden="true"></span>
+        <span>From the makers of <strong>UltraPlot</strong></span>
+      </a>
       <div class="plt-hero-lockup">
         <div class="plt-hero-mascot-wrap">
+          <svg
+            class="plt-wind-swoosh"
+            viewBox="0 0 320 320"
+            fill="none"
+            aria-hidden="true"
+          >
+            <!-- Upper jump gust sweeping up and curling over the peak -->
+            <path
+              class="plt-swoosh-arc is-upper"
+              d="M 28 214 C 72 152, 134 86, 224 62 C 254 54, 280 60, 294 74"
+              stroke="#faf4ec"
+              stroke-width="3.2"
+              stroke-linecap="round"
+            />
+            <!-- Primary teal slipstream rushing beneath the leaping body -->
+            <path
+              class="plt-swoosh-arc is-mid"
+              d="M 16 248 C 82 224, 152 174, 246 112 C 268 98, 288 94, 304 102"
+              stroke="#28b7b4"
+              stroke-width="4.2"
+              stroke-linecap="round"
+            />
+            <!-- Warm golden takeoff kick arc under the sneakers -->
+            <path
+              class="plt-swoosh-arc is-kick"
+              d="M 42 276 C 108 266, 174 236, 244 184"
+              stroke="#ebb04d"
+              stroke-width="3.6"
+              stroke-linecap="round"
+            />
+            <!-- Secondary speed wisp (sage) trailing mid-air -->
+            <path
+              class="plt-swoosh-arc is-wisp-a"
+              d="M 20 170 C 66 146, 112 114, 168 88"
+              stroke="#9ec165"
+              stroke-width="2.2"
+              stroke-linecap="round"
+            />
+            <!-- Crisp curl gust whipping off the takeoff -->
+            <path
+              class="plt-swoosh-arc is-curl"
+              d="M 64 292 C 118 286, 158 264, 172 242 C 180 230, 172 218, 158 224"
+              stroke="#faf4ec"
+              stroke-width="2.1"
+              stroke-linecap="round"
+            />
+          </svg>
           <img
             src={withBase("/images/plotato_jump.gif")}
             alt="Plotato mascot sprinting and leaping over a teal data curve"
@@ -353,7 +409,7 @@ const references = [
       </div>
       <p class="plt-hero-slogan">Serious plots. Silly name.</p>
       <p class="plt-hero-tagline">
-        Runs on a potato. A pure-Rust, GPU-accelerated plotting engine with a drop-in UltraPlot API.
+        Runs on a potato. A pure-Rust, GPU-accelerated plotting engine with a drop-in Matplotlib API, with UltraPlot conveniences!
       </p>
 
       <div class="plt-hero-who" data-install-box>
@@ -479,14 +535,44 @@ const references = [
             </p>
             <a href={withBase("/benchmarks")} class="plt-inline-link">Full 5-backend benchmark suite →</a>
           </div>
-          <img
-            src={withBase("/images/plotato_jump.gif")}
-            alt="Plotato mascot leaping over a data peak"
-            width="180"
-            height="180"
-            loading="lazy"
-            class="plt-bench-mascot"
-          />
+          <div class="plt-bench-mascot-wrap">
+            <svg
+              class="plt-wind-swoosh is-compact"
+              viewBox="0 0 320 320"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                class="plt-swoosh-arc is-upper"
+                d="M 28 214 C 72 152, 134 86, 224 62 C 254 54, 280 60, 294 74"
+                stroke="#d95840"
+                stroke-width="3.2"
+                stroke-linecap="round"
+              />
+              <path
+                class="plt-swoosh-arc is-mid"
+                d="M 16 248 C 82 224, 152 174, 246 112 C 268 98, 288 94, 304 102"
+                stroke="#28b7b4"
+                stroke-width="4.2"
+                stroke-linecap="round"
+              />
+              <path
+                class="plt-swoosh-arc is-kick"
+                d="M 42 276 C 108 266, 174 236, 244 184"
+                stroke="#ebb04d"
+                stroke-width="3.6"
+                stroke-linecap="round"
+              />
+            </svg>
+            <img
+              src={withBase("/images/plotato_jump.gif")}
+              alt="Plotato mascot leaping over a data peak"
+              width="180"
+              height="180"
+              loading="lazy"
+              class="plt-bench-mascot"
+            />
+          </div>
         </div>
 
         <div class="plt-bench-block">
@@ -674,10 +760,10 @@ const references = [
       <div class="plt-closing-body">
         <div class="plt-closing-mark">
           <img
-            src={withBase("/images/plotato_logo.svg")}
+            src={withBase("/images/plotato_logo_sm.png")}
             alt=""
-            width="44"
-            height="44"
+            width="48"
+            height="48"
           />
           <span>Serious plots. Silly name.</span>
         </div>
@@ -890,6 +976,42 @@ const references = [
     pointer-events: auto;
   }
 
+  .plt-hero-origin {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+    padding: 5px 13px;
+    border-radius: var(--radius-pill);
+    border: 1px solid rgba(235, 176, 77, 0.3);
+    background: rgba(25, 18, 14, 0.58);
+    backdrop-filter: blur(8px);
+    font-size: 0.78rem;
+    letter-spacing: 0.02em;
+    color: var(--stage-mist);
+    transition: border-color 160ms ease, color 160ms ease, transform 160ms ease;
+  }
+
+  .plt-hero-origin strong {
+    color: #f4c872;
+    font-weight: 600;
+  }
+
+  .plt-hero-origin:hover {
+    border-color: rgba(40, 183, 180, 0.65);
+    color: var(--stage-ink);
+    transform: translateY(-1px);
+  }
+
+  .plt-hero-origin-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #28b7b4;
+    box-shadow: 0 0 9px rgba(40, 183, 180, 0.8);
+    flex-shrink: 0;
+  }
+
   .plt-hero-lockup {
     display: flex;
     flex-direction: column;
@@ -914,9 +1036,12 @@ const references = [
       transparent 76%
     );
     flex-shrink: 0;
+    overflow: visible;
   }
 
   .plt-hero-mascot {
+    position: relative;
+    z-index: 2;
     width: 100%;
     height: 100%;
     object-fit: contain;
@@ -924,12 +1049,95 @@ const references = [
     filter: drop-shadow(0 12px 32px rgba(235, 176, 77, 0.32));
   }
 
+  /* Animated wind swoosh synchronized to Plotato-Jump.gif (108 frames @ 30ms = 3.24s) */
+  .plt-wind-swoosh {
+    position: absolute;
+    inset: -14% -20% -10% -18%;
+    width: 138%;
+    height: 124%;
+    pointer-events: none;
+    z-index: 3;
+    overflow: visible;
+    filter: drop-shadow(0 0 8px rgba(40, 183, 180, 0.35));
+  }
+
+  .plt-wind-swoosh.is-compact {
+    inset: -12% -16% -8% -14%;
+    width: 130%;
+    height: 120%;
+    filter: drop-shadow(0 0 6px rgba(235, 176, 77, 0.28));
+  }
+
+  .plt-swoosh-arc {
+    stroke-dasharray: 180 420;
+    stroke-dashoffset: 220;
+    opacity: 0;
+    animation: plt-jump-swoosh 3.24s cubic-bezier(0.22, 0.72, 0.32, 1) infinite;
+    will-change: stroke-dashoffset, opacity, transform;
+  }
+
+  .plt-swoosh-arc.is-kick {
+    stroke-dasharray: 140 360;
+    animation-delay: 0s;
+  }
+
+  .plt-swoosh-arc.is-mid {
+    stroke-dasharray: 195 440;
+    animation-delay: 0.06s;
+  }
+
+  .plt-swoosh-arc.is-upper {
+    stroke-dasharray: 175 420;
+    animation-delay: 0.11s;
+  }
+
+  .plt-swoosh-arc.is-wisp-a {
+    stroke-dasharray: 110 340;
+    animation-delay: 0.15s;
+  }
+
+  .plt-swoosh-arc.is-curl {
+    stroke-dasharray: 105 320;
+    animation-delay: 0.04s;
+  }
+
+  @keyframes plt-jump-swoosh {
+    0%,
+    22% {
+      stroke-dashoffset: 240;
+      opacity: 0;
+      transform: translate(-10px, 8px);
+    }
+    29% {
+      stroke-dashoffset: 90;
+      opacity: 0.92;
+      transform: translate(-2px, 2px);
+    }
+    46% {
+      stroke-dashoffset: -75;
+      opacity: 0.95;
+      transform: translate(8px, -6px);
+    }
+    62% {
+      stroke-dashoffset: -240;
+      opacity: 0.32;
+      transform: translate(16px, -11px);
+    }
+    70%,
+    100% {
+      stroke-dashoffset: -330;
+      opacity: 0;
+      transform: translate(20px, -14px);
+    }
+  }
+
   .plt-mascot-static {
     display: none;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .plt-mascot-animated {
+    .plt-mascot-animated,
+    .plt-wind-swoosh {
       display: none;
     }
     .plt-mascot-static {
@@ -948,11 +1156,23 @@ const references = [
     gap: 10px;
   }
 
-  .plt-bench-mascot {
+  .plt-bench-mascot-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     width: var(--bench-mascot-size);
     height: var(--bench-mascot-size);
-    object-fit: contain;
     flex-shrink: 0;
+    overflow: visible;
+  }
+
+  .plt-bench-mascot {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
     border-radius: 26px;
     padding: 6px;
     background: radial-gradient(
