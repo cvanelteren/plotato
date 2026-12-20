@@ -432,6 +432,309 @@ fig.save("figure.typ")
 fig.save("figure.html")""",
         "returns": "Path written to disk.",
     },
+    "ax.scatter": {
+        "notes": "Plots 2D markers with optional per-point color mapping (c + cmap) and area scaling (s). Passes NumPy arrays across PyO3 without Python loops.",
+        "example": """import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(7)
+x = rng.normal(0, 1, 150)
+y = 0.7 * x + rng.normal(0, 0.55, 150)
+
+fig, ax = plt.subplots(refwidth=3.4)
+m = ax.scatter(x, y, c=x + y, s=28, cmap="Fire", alpha=0.9)
+ax.colorbar(m, loc="r", label="x + y")
+ax.format(xlabel="x", ylabel="y", title="Scatter")
+fig.save("scatter.svg")""",
+        "returns": "Mappable scatter collection.",
+    },
+    "ax.bar": {
+        "notes": "Draws vertical or stacked bars using bottom= for cumulative offsets. Supports width, edgecolor, and automatic color cycling.",
+        "example": """import numpy as np
+import plotato as plt
+
+x = np.arange(5)
+a = np.array([2.4, 3.8, 3.1, 4.9, 4.2])
+b = np.array([1.2, 1.5, 2.0, 1.3, 1.8])
+
+fig, ax = plt.subplots(refwidth=3.4)
+ax.bar(x, a, color="#e87d4b", label="Base")
+ax.bar(x, b, bottom=a, color="#28b7b4", label="Extra")
+ax.legend(loc="ul")
+ax.format(xlabel="group", ylabel="count", title="Stacked bars")
+fig.save("bar.svg")""",
+        "returns": "BarContainer artist.",
+    },
+    "ax.step": {
+        "notes": "Draws piecewise-constant step lines with transition placement controlled by where ('pre', 'mid', or 'post').",
+        "example": """import numpy as np
+import plotato as plt
+
+x = np.arange(10)
+y = [1.2, 2.5, 2.1, 3.8, 3.2, 4.5, 4.0, 5.1, 4.4, 5.6]
+
+fig, ax = plt.subplots(refwidth=3.4)
+ax.step(x, y, where="mid", color="#e87d4b", lw=2.0)
+ax.format(xlabel="step", ylabel="level", title="Step plot")
+fig.save("step.svg")""",
+        "returns": "List of step line artists.",
+    },
+    "ax.area": {
+        "notes": "Fills the region between y and a baseline (default 0). Pass negpos=True to shade positive and negative excursions in separate colors.",
+        "example": """import numpy as np
+import plotato as plt
+
+x = np.linspace(0, 2 * np.pi, 120)
+y = np.sin(x) + 0.35 * np.cos(2 * x)
+
+fig, ax = plt.subplots(refwidth=3.4)
+ax.area(x, y, negpos=True)
+ax.format(xlabel="x", ylabel="anomaly", title="Positive/negative area")
+fig.save("area.svg")""",
+        "returns": "Filled polygon artist(s).",
+    },
+    "ax.parametric": {
+        "notes": "Plots a 1D curve whose color varies continuously along a parameter c using cmap and norm.",
+        "example": """import numpy as np
+import plotato as plt
+
+t = np.linspace(0, 4 * np.pi, 240)
+r = 0.25 + 0.14 * t
+
+fig, ax = plt.subplots(refwidth=3.2)
+m = ax.parametric(r * np.cos(t), r * np.sin(t), c=t, cmap="Fire", lw=2.4)
+ax.colorbar(m, loc="r", label="angle t")
+ax.format(title="Parametric spiral")
+fig.save("parametric.svg")""",
+        "returns": "Mappable LineCollection.",
+    },
+    "ax.lollipop": {
+        "notes": "Draws vertical stems from the baseline capped with circular markers to compare discrete values with minimal ink.",
+        "example": """import plotato as plt
+
+fig, ax = plt.subplots(refwidth=3.4)
+ax.lollipop(["A", "B", "C", "D", "E"], [2.1, 3.8, 2.9, 4.7, 3.4])
+ax.format(ylabel="score", title="Lollipop chart")
+fig.save("lollipop.svg")""",
+        "returns": "Axes with stem lines and marker dots.",
+    },
+    "ax.errorbar": {
+        "notes": "Plots data points with symmetric or asymmetric vertical (yerr) and horizontal (xerr) uncertainty bars and caps.",
+        "example": """import numpy as np
+import plotato as plt
+
+x = np.arange(6)
+y = np.array([1.1, 2.3, 1.9, 3.4, 2.8, 3.9])
+sigma = np.array([0.25, 0.35, 0.3, 0.4, 0.28, 0.32])
+
+fig, ax = plt.subplots(refwidth=3.4)
+ax.errorbar(x, y, yerr=sigma, color="#e87d4b", capsize=3.0)
+ax.format(xlabel="trial", ylabel="measurement", title="Error bars")
+fig.save("errorbar.svg")""",
+        "returns": "ErrorbarContainer.",
+    },
+    "ax.pie": {
+        "notes": "Draws circular wedge proportions with optional slice labels, explode offsets, and custom color sequences.",
+        "example": """import plotato as plt
+
+fig, ax = plt.subplots(refwidth=3.2)
+ax.pie([32, 24, 18, 14, 12], labels=["A", "B", "C", "D", "E"])
+ax.format(title="Share breakdown")
+fig.save("pie.svg")""",
+        "returns": "Pie wedge artists.",
+    },
+    "ax.violinplot": {
+        "notes": "Computes Gaussian KDE envelopes and inner quartile bars natively in Rust for fast multi-group comparisons.",
+        "example": """import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(3)
+groups = [rng.normal(mu, s, 160) for mu, s in [(0.8, 0.5), (1.7, 0.7), (1.3, 0.4)]]
+
+fig, ax = plt.subplots(refwidth=3.4)
+ax.violinplot(groups)
+ax.format(ylabel="value", title="Violin plot")
+fig.save("violin.svg")""",
+        "returns": "Violin artist collection.",
+    },
+    "ax.boxplot": {
+        "notes": "Draws median lines, interquartile boxes, whiskers, and outlier fliers across one or more sample groups.",
+        "example": """import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(5)
+groups = [rng.normal(mu, 0.6, 100) for mu in (1.0, 2.1, 1.6, 2.7)]
+
+fig, ax = plt.subplots(refwidth=3.4)
+ax.boxplot(groups)
+ax.format(ylabel="value", title="Box plot")
+fig.save("box.svg")""",
+        "returns": "Boxplot artist collection.",
+    },
+    "ax.beeswarm": {
+        "notes": "Places every observation without overlapping markers using a deterministic swarm packing pass.",
+        "example": """import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(9)
+groups = [rng.normal(mu, 0.45, 45) for mu in (1.0, 2.2, 1.5)]
+
+fig, ax = plt.subplots(refwidth=3.4)
+ax.beeswarm(groups)
+ax.format(ylabel="response", title="Beeswarm")
+fig.save("beeswarm.svg")""",
+        "returns": "Axes with swarm scatter artists.",
+    },
+    "ax.hist": {
+        "notes": "Bins 1D samples in Rust and renders crisp bar or step histograms with optional density normalization and multiple overlaid series.",
+        "example": """import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(11)
+fig, ax = plt.subplots(refwidth=3.4)
+ax.hist(rng.normal(0, 1, 500), bins=24, alpha=0.8, color="#e87d4b", label="A")
+ax.hist(rng.normal(1.2, 0.8, 500), bins=24, alpha=0.75, color="#28b7b4", label="B")
+ax.legend(loc="ur")
+ax.format(xlabel="value", ylabel="count", title="Histogram")
+fig.save("hist.svg")""",
+        "returns": "Histogram counts, bin edges, and bar artists.",
+    },
+    "ax.hist2d": {
+        "notes": "Bins paired (x, y) samples onto a 2D regular grid and colors each cell with cmap.",
+        "example": """import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(19)
+x = rng.normal(0, 1, 2000)
+y = 0.6 * x + rng.normal(0, 0.7, 2000)
+
+fig, ax = plt.subplots(refwidth=3.4)
+m = ax.hist2d(x, y, bins=24, cmap="Magma")
+ax.colorbar(m, loc="r", label="counts")
+ax.format(xlabel="x", ylabel="y", title="2D histogram")
+fig.save("hist2d.svg")""",
+        "returns": "Mappable mesh.",
+    },
+    "ax.ecdf": {
+        "notes": "Plots the empirical cumulative distribution function directly from raw samples without choosing bin widths.",
+        "example": """import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(4)
+fig, ax = plt.subplots(refwidth=3.4)
+ax.ecdf(rng.normal(0, 1, 200), color="#e87d4b", label="Control")
+ax.ecdf(rng.normal(0.8, 1.1, 200), color="#28b7b4", label="Treatment")
+ax.legend(loc="lr")
+ax.format(xlabel="x", ylabel="F(x)", title="ECDF")
+fig.save("ecdf.svg")""",
+        "returns": "Axes with ECDF step line.",
+    },
+    "ax.pcolormesh": {
+        "notes": "Renders regular or curvilinear quadrilateral meshes directly into Rust vector/GPU primitives.",
+        "example": """import numpy as np
+import plotato as plt
+
+X, Y = np.meshgrid(np.linspace(-2, 2, 24), np.linspace(-2, 2, 20))
+Z = np.sin(X) * np.cos(Y)
+
+fig, ax = plt.subplots(refwidth=3.4)
+m = ax.pcolormesh(X, Y, Z, cmap="Fire")
+ax.colorbar(m, loc="r", label="Z")
+ax.format(title="Quad mesh")
+fig.save("pcolormesh.svg")""",
+        "returns": "Mappable mesh.",
+    },
+    "ax.imshow": {
+        "notes": "Displays a 2D scalar array or RGBA image with configurable origin ('upper'/'lower'), interpolation, and colormap normalization.",
+        "example": """import numpy as np
+import plotato as plt
+
+yy, xx = np.mgrid[-2:2:64j, -2:2:64j]
+img = np.sin(3 * np.hypot(xx, yy)) * np.exp(-(xx**2 + yy**2) / 3)
+
+fig, ax = plt.subplots(refwidth=3.2)
+m = ax.imshow(img, origin="lower", cmap="Magma")
+ax.colorbar(m, loc="r", label="intensity")
+ax.format(title="2D image")
+fig.save("imshow.png")""",
+        "returns": "Mappable image.",
+    },
+    "ax.hexbin": {
+        "notes": "Aggregates dense 2D point clouds into hexagonal density cells for fast overplotting-free summaries.",
+        "example": """import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(12)
+x = rng.normal(0, 1, 3000)
+y = 0.5 * x + rng.normal(0, 0.8, 3000)
+
+fig, ax = plt.subplots(refwidth=3.4)
+m = ax.hexbin(x, y, gridsize=16, cmap="Fire")
+ax.colorbar(m, loc="r", label="count")
+ax.format(xlabel="x", ylabel="y", title="Hexbin")
+fig.save("hexbin.svg")""",
+        "returns": "Mappable hex collection.",
+    },
+    "ax.tricontourf": {
+        "notes": "Triangulates unstructured (x, y) coordinates and draws filled contours across the resulting Delaunay mesh.",
+        "example": """import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(2)
+x = rng.uniform(-2, 2, 120)
+y = rng.uniform(-2, 2, 120)
+z = np.exp(-(x**2 + y**2)) - 0.5 * np.exp(-((x - 1)**2 + (y + 1)**2))
+
+fig, ax = plt.subplots(refwidth=3.4)
+m = ax.tricontourf(x, y, z, levels=9, cmap="Viridis")
+ax.colorbar(m, loc="r", label="z")
+ax.format(title="Unstructured contours")
+fig.save("tricontourf.svg")""",
+        "returns": "Mappable TriContourSet.",
+    },
+    "ax.quiver": {
+        "notes": "Draws straight 2D velocity arrows at grid or scattered (X, Y) coordinates.",
+        "example": """import numpy as np
+import plotato as plt
+
+X, Y = np.meshgrid(np.linspace(-2, 2, 10), np.linspace(-2, 2, 10))
+fig, ax = plt.subplots(refwidth=3.4)
+ax.quiver(X, Y, -Y, X, color="#ebb04d")
+ax.format(title="Vector field")
+fig.save("quiver.svg")""",
+        "returns": "Quiver artist.",
+    },
+    "ax.streamplot": {
+        "notes": "Integrates continuous streamlines across a 2D vector field (U, V) with evenly spaced flow lines and directional arrows.",
+        "example": """import numpy as np
+import plotato as plt
+
+x = np.linspace(-2, 2, 25)
+y = np.linspace(-2, 2, 25)
+X, Y = np.meshgrid(x, y)
+U = -1 - X**2 + Y
+V = 1 + X - Y**2
+
+fig, ax = plt.subplots(refwidth=3.4)
+ax.streamplot(x, y, U, V, color="#28b7b4")
+ax.format(title="Streamlines")
+fig.save("streamplot.svg")""",
+        "returns": "StreamplotSet.",
+    },
+    "ax.radar": {
+        "notes": "Draws circular or polygonal spider/radar charts comparing multiple series across named axes.",
+        "example": """import plotato as plt
+
+vals = [
+    [0.92, 0.85, 0.95, 0.78, 0.88, 0.90],
+    [0.55, 0.76, 0.62, 0.80, 0.68, 0.58],
+]
+fig, ax = plt.subplots(refwidth=3.4)
+ax.radar(vals, labels=["Speed", "GPU", "PDF", "Geo", "Stats", "API"], colors=["#ebb04d", "#28b7b4"])
+ax.format(title="Radar comparison")
+fig.save("radar.svg")""",
+        "returns": "Axes with radar polygons and grid rings.",
+    },
 }
 
 
@@ -918,15 +1221,180 @@ def extract_c_abi() -> list[dict[str, Any]]:
     return entries
 
 
+def extract_projections() -> list[dict[str, Any]]:
+    """Curated projection & WCS entries so every map/astro node has its own detail page."""
+    specs = [
+        {
+            "slug": "proj-robin",
+            "symbol": 'proj="robin"',
+            "name": "proj_robin",
+            "signature": 'plt.subplots(proj="robin", proj_kw={"lon_0": 0.0})',
+            "desc": "Pure-Rust Robinson pseudocylindrical world map projection with bundled Natural Earth coastlines.",
+            "full_desc": "Creates a global Robinson map projection inside plotato-geo without Cartopy, GEOS, or PROJ. Supports filled contours, coastlines, country borders, land/ocean fills, and labeled lat/lon graticules.",
+            "icon": "/generated/plot_types/proj_robin.svg",
+            "params": [
+                {"name": "proj", "type": "str", "default": '"robin"', "desc": "Selects the Robinson world projection."},
+                {"name": "lon_0", "type": "float", "default": "0.0", "desc": "Central meridian longitude in degrees (via proj_kw)."},
+                {"name": "coast", "type": "bool", "default": "False", "desc": "Draw Natural Earth coastlines (via ax.format)."},
+                {"name": "borders", "type": "bool", "default": "False", "desc": "Draw country borders (via ax.format)."},
+                {"name": "lonlines / latlines", "type": "float", "default": "60 / 30", "desc": "Graticule meridian and parallel spacing in degrees."},
+            ],
+            "returns": "(fig, ax) with a GeoAxes backed by plotato-geo.",
+            "example": """import numpy as np
+import plotato as plt
+
+lon = np.linspace(-180, 180, 120)
+lat = np.linspace(-90, 90, 60)
+LON, LAT = np.meshgrid(lon, lat)
+Z = np.cos(np.deg2rad(LAT) * 2) * np.sin(np.deg2rad(LON) * 2)
+
+fig, ax = plt.subplots(proj="robin", refwidth=4.6)
+m = ax.contourf(lon, lat, Z, levels=11, cmap="IceFire")
+ax.colorbar(m, loc="b", label="anomaly")
+ax.format(coast=True, borders=True, lonlines=60, latlines=30, labels=True)
+fig.save("robinson.png")""",
+        },
+        {
+            "slug": "proj-ortho",
+            "symbol": 'proj="ortho"',
+            "name": "proj_ortho",
+            "signature": 'plt.subplots(proj="ortho", proj_kw={"lon_0": 10.0, "lat_0": 45.0})',
+            "desc": "Pure-Rust orthographic hemisphere globe projection with automatic horizon clipping.",
+            "full_desc": "Renders Earth as viewed from space with native horizon clipping of continents, coastlines, and data polygons inside plotato-geo.",
+            "icon": "/generated/plot_types/proj_ortho.svg",
+            "params": [
+                {"name": "proj", "type": "str", "default": '"ortho"', "desc": "Selects the orthographic globe projection."},
+                {"name": "lon_0", "type": "float", "default": "0.0", "desc": "Center longitude facing the viewer in degrees."},
+                {"name": "lat_0", "type": "float", "default": "0.0", "desc": "Center latitude facing the viewer in degrees."},
+                {"name": "land / ocean", "type": "bool", "default": "False", "desc": "Fill Natural Earth land and ocean polygons via ax.format()."},
+            ],
+            "returns": "(fig, ax) with an orthographic GeoAxes.",
+            "example": """import plotato as plt
+
+fig, ax = plt.subplots(proj="ortho", proj_kw={"lon_0": 10, "lat_0": 45}, refwidth=3.6)
+ax.format(coast=True, land=True, ocean=True, grid=True, title="Europe & Africa")
+fig.save("globe.svg")""",
+        },
+        {
+            "slug": "proj-polar",
+            "symbol": 'proj="polar"',
+            "name": "polar",
+            "signature": 'plt.subplots(proj="polar")',
+            "desc": "Polar (theta, r) coordinate axes with configurable angular zero location and direction.",
+            "full_desc": "Plots curves, scatter points, bars, and filled sectors in polar coordinates (radians, radius) with native circular gridlines and degree labels.",
+            "icon": "/generated/plot_types/polar.svg",
+            "params": [
+                {"name": "proj", "type": "str", "default": '"polar"', "desc": "Creates a polar axes."},
+                {"name": "theta0", "type": "str", "default": '"E"', "desc": "Direction of 0 degrees ('E', 'N', 'W', 'S') via ax.format()."},
+                {"name": "thetadir", "type": "int", "default": "1", "desc": "1 for counter-clockwise, -1 for clockwise angles."},
+                {"name": "rlim", "type": "tuple", "default": "auto", "desc": "Radial axis limits (rmin, rmax)."},
+            ],
+            "returns": "(fig, ax) with a PolarAxes.",
+            "example": """import numpy as np
+import plotato as plt
+
+theta = np.linspace(0, 2 * np.pi, 240)
+r = 1.0 + 0.45 * np.cos(3 * theta)
+
+fig, ax = plt.subplots(proj="polar", refwidth=3.4)
+ax.plot(theta, r, color="#e87d4b", lw=2.0)
+ax.format(title="Polar curve")
+fig.save("polar.svg")""",
+        },
+        {
+            "slug": "proj-taylor",
+            "symbol": 'proj="taylor"',
+            "name": "taylor",
+            "signature": 'plt.subplots(proj="taylor")',
+            "desc": "Taylor diagram axes comparing model standard deviation, correlation, and centered RMS error.",
+            "full_desc": "Built-in scientific Taylor diagram displaying standard deviation radially, Pearson correlation azimuthally, and centered RMS contours around a reference observation.",
+            "icon": "/generated/plot_types/taylor.svg",
+            "params": [
+                {"name": "proj", "type": "str", "default": '"taylor"', "desc": "Creates a Taylor diagram quadrant or hemisphere."},
+                {"name": "ref_std", "type": "float", "default": "1.0", "desc": "Reference observation standard deviation."},
+                {"name": "rlim", "type": "tuple", "default": "auto", "desc": "Maximum standard deviation radius."},
+            ],
+            "returns": "(fig, ax) with a TaylorAxes.",
+            "example": """import numpy as np
+import plotato as plt
+
+fig, ax = plt.subplots(proj="taylor", refwidth=3.6)
+stds = [0.95, 1.15, 0.82]
+corrs = [0.94, 0.86, 0.78]
+ax.scatter(np.arccos(corrs), stds, s=48, color=["#ebb04d", "#28b7b4", "#d95840"])
+ax.format(title="Model skill (Taylor)")
+fig.save("taylor.svg")""",
+        },
+        {
+            "slug": "proj-wcs",
+            "symbol": "projection=wcs",
+            "name": "wcs",
+            "signature": "plt.subplots(projection=wcs, slices=None)",
+            "desc": "Native Rust astronomy FITS WCS + SIP projection accepting astropy.wcs.WCS objects directly.",
+            "full_desc": "Evaluates FITS WCS projections and SIP polynomial distortions natively in Rust to < 1e-6 deg agreement with Astropy wcslib. Draws curved sexagesimal RA/Dec graticules, Galactic/FK5/ICRS/Ecliptic overlays, synthesized radio beams (ax.add_beam), and angular scalebars (ax.add_scalebar).",
+            "icon": "/generated/plot_types/wcs.svg",
+            "params": [
+                {"name": "projection", "type": "astropy.wcs.WCS", "default": "", "desc": "An Astropy WCS object (2D, or 3D/4D spectral cube with slices=)."},
+                {"name": "slices", "type": "tuple", "default": "None", "desc": "Slice selector for 3D/4D FITS cubes, e.g. ('x', 'y', 10)."},
+                {"name": "ax.add_beam", "type": "method", "default": "", "desc": "Draw a synthesized radio beam ellipse (accepts astropy.units.Quantity)."},
+                {"name": "ax.add_scalebar", "type": "method", "default": "", "desc": "Draw an angular scalebar (accepts astropy.units.Quantity)."},
+                {"name": "ax.get_coords_overlay", "type": "method", "default": "", "desc": "Overlay 'galactic', 'fk5', 'icrs', or 'ecliptic' coordinates."},
+            ],
+            "returns": "(fig, ax) with a native Rust WCSAxes.",
+            "example": """import numpy as np
+from astropy.wcs import WCS
+import astropy.units as u
+import plotato as plt
+
+wcs = WCS(naxis=2)
+wcs.wcs.crpix = [64.0, 64.0]
+wcs.wcs.cdelt = [-0.01, 0.01]
+wcs.wcs.crval = [202.47, 47.20]
+wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+
+yy, xx = np.mgrid[:128, :128]
+sky = np.exp(-((xx - 64) ** 2 + (yy - 64) ** 2) / (2 * 16.0 ** 2))
+
+fig, ax = plt.subplots(projection=wcs, refwidth=3.6)
+ax.imshow(sky, origin="lower", cmap="Magma")
+ax.add_beam(major=12 * u.arcmin, minor=8 * u.arcmin, pa=32.0)
+ax.add_scalebar(length=20 * u.arcmin, label="20'")
+ax.format(title="Native Rust TAN WCS")
+fig.save("wcs_sky.pdf")""",
+        },
+    ]
+    return [
+        {
+            "slug": s["slug"],
+            "symbol": s["symbol"],
+            "name": s["name"],
+            "lang": "python",
+            "section": "Projections & WCS",
+            "group": "Geo & astronomy (WCS)",
+            "kind": "projection",
+            "signature": s["signature"],
+            "full_signature": s["signature"],
+            "desc": s["desc"],
+            "full_desc": s["full_desc"],
+            "params": s["params"],
+            "returns": s["returns"],
+            "example": s["example"],
+            "icon": s["icon"],
+        }
+        for s in specs
+    ]
+
+
 def main() -> None:
     py = extract_python_api()
+    projs = extract_projections()
     rs = extract_rust_api()
     jl = extract_julia_api()
     c_abi = extract_c_abi()
 
     # Ensure slugs are strictly unique
     seen: set[str] = set()
-    all_entries = py["axes"] + py["figure"] + py["top_level"] + rs + jl + c_abi
+    all_entries = py["axes"] + py["figure"] + py["top_level"] + projs + rs + jl + c_abi
     for e in all_entries:
         base = e["slug"]
         s = base
@@ -942,13 +1410,15 @@ def main() -> None:
             "python_top": len(py["top_level"]),
             "python_figure": len(py["figure"]),
             "python_axes": len(py["axes"]),
-            "python_total": len(py["top_level"]) + len(py["figure"]) + len(py["axes"]),
+            "projections": len(projs),
+            "python_total": len(py["top_level"]) + len(py["figure"]) + len(py["axes"]) + len(projs),
             "rust": len(rs),
             "julia": len(jl),
             "c_abi": len(c_abi),
             "all": len(all_entries),
         },
         "python": py,
+        "projections": projs,
         "rust": rs,
         "julia": jl,
         "c_abi": c_abi,

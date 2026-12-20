@@ -4,6 +4,28 @@ import { Code } from "astro:components";
 import { withBase } from "../../lib/url";
 import apiRef from "../../data/api_reference.json";
 
+const GROUP_TO_NET: Record<string, string> = {
+  "1D & relational": "relational",
+  "Distributions & stats": "distributions",
+  "2D & scalar fields": "fields",
+  "Vectors, networks & trees": "vectors",
+  "Geo & astronomy (WCS)": "maps",
+  "Guides, panels & twins": "layout",
+  "Figure & layout": "layout",
+  "Config & rc": "layout",
+  "Export & viewer": "layout",
+  "Figure method": "layout",
+  "plotato": "languages",
+  "Figure": "languages",
+  "AxesHandle": "languages",
+  "Figure & runtime": "languages",
+  "Plotting": "languages",
+  "Export": "languages",
+  "Figure & series": "languages",
+  "Rendering": "languages",
+  "Memory & errors": "languages",
+};
+
 interface ParamInfo {
   name: string;
   type: string;
@@ -34,6 +56,7 @@ export function getStaticPaths() {
     ...(apiRef.python.axes as ApiEntry[]),
     ...(apiRef.python.figure as ApiEntry[]),
     ...(apiRef.python.top_level as ApiEntry[]),
+    ...(apiRef.projections as ApiEntry[]),
     ...(apiRef.rust as ApiEntry[]),
     ...(apiRef.julia as ApiEntry[]),
     ...(apiRef.c_abi as ApiEntry[]),
@@ -98,11 +121,17 @@ const headings = [
   wide={true}
 >
   <nav class="plt-crumb plt-wide" aria-label="Breadcrumb">
-    <a href={withBase("/api")}>API reference</a>
+    <a href={withBase("/api")}>All networks</a>
     <span aria-hidden="true">/</span>
-    <span>{entry.section}</span>
+    {
+      GROUP_TO_NET[entry.group] ? (
+        <a href={withBase(`/api?net=${GROUP_TO_NET[entry.group]}`)}>{entry.group}</a>
+      ) : (
+        <span>{entry.group}</span>
+      )
+    }
     <span aria-hidden="true">/</span>
-    <span>{entry.group}</span>
+    <span>{entry.symbol}</span>
   </nav>
 
   <section class="plt-sym-section plt-wide">

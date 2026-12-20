@@ -1,0 +1,1035 @@
+---
+import { withBase } from "../lib/url";
+import apiRef from "../data/api_reference.json";
+
+interface RawEntry {
+  slug: string;
+  symbol: string;
+  name: string;
+  signature: string;
+  desc: string;
+  icon: string;
+  params: { name: string }[];
+}
+
+const allEntries: RawEntry[] = [
+  ...(apiRef.python.axes as RawEntry[]),
+  ...(apiRef.python.figure as RawEntry[]),
+  ...(apiRef.python.top_level as RawEntry[]),
+  ...(apiRef.projections as RawEntry[]),
+  ...(apiRef.rust as RawEntry[]),
+  ...(apiRef.julia as RawEntry[]),
+  ...(apiRef.c_abi as RawEntry[]),
+];
+
+const bySlug = new Map(allEntries.map((e) => [e.slug, e]));
+
+interface SubNodeSpec {
+  id: string;
+  slug: string;
+  title: string;
+  icon?: string;
+  badge?: string;
+  x: number; // percent 0..100
+  y: number; // percent 0..100
+}
+
+interface ClusterSpec {
+  id: string;
+  title: string;
+  subtitle: string;
+  accent: string;
+  previewIcon?: string;
+  badge?: string;
+  x: number; // percent on Level 0 canvas
+  y: number;
+  nodes: SubNodeSpec[];
+  edges: [string, string][]; // semantic edges between sub-nodes (in addition to center hub links)
+}
+
+const CLUSTERS: ClusterSpec[] = [
+  {
+    id: "relational",
+    title: "1D & relational",
+    subtitle: "Lines, scatter, bars, steps, area, error bars",
+    accent: "#e87d4b",
+    previewIcon: "/generated/plot_types/plot.svg",
+    x: 18,
+    y: 23,
+    nodes: [
+      { id: "plot", slug: "ax-plot", title: "ax.plot()", icon: "/generated/plot_types/plot.svg", x: 18, y: 24 },
+      { id: "scatter", slug: "ax-scatter", title: "ax.scatter()", icon: "/generated/plot_types/scatter.svg", x: 38, y: 17 },
+      { id: "step", slug: "ax-step", title: "ax.step()", icon: "/generated/plot_types/step.svg", x: 62, y: 17 },
+      { id: "area", slug: "ax-area", title: "ax.area()", icon: "/generated/plot_types/area.svg", x: 82, y: 24 },
+      { id: "parametric", slug: "ax-parametric", title: "ax.parametric()", icon: "/generated/plot_types/parametric.svg", x: 84, y: 66 },
+      { id: "errorbar", slug: "ax-errorbar", title: "ax.errorbar()", icon: "/generated/plot_types/errorbar.svg", x: 64, y: 82 },
+      { id: "lollipop", slug: "ax-lollipop", title: "ax.lollipop()", icon: "/generated/plot_types/lollipop.svg", x: 36, y: 82 },
+      { id: "bar", slug: "ax-bar", title: "ax.bar()", icon: "/generated/plot_types/bar.svg", x: 16, y: 66 },
+      { id: "pie", slug: "ax-pie", title: "ax.pie()", icon: "/generated/plot_types/pie.svg", x: 50, y: 84 },
+    ],
+    edges: [
+      ["plot", "scatter"],
+      ["plot", "step"],
+      ["step", "area"],
+      ["plot", "parametric"],
+      ["scatter", "errorbar"],
+      ["bar", "lollipop"],
+      ["bar", "pie"],
+      ["lollipop", "errorbar"],
+    ],
+  },
+  {
+    id: "distributions",
+    title: "Distributions",
+    subtitle: "Rainclouds, ridgelines, violins, boxes, swarms",
+    accent: "#ebb04d",
+    previewIcon: "/generated/plot_types/raincloud.svg",
+    x: 50,
+    y: 16,
+    nodes: [
+      { id: "raincloud", slug: "ax-raincloud", title: "ax.raincloud()", icon: "/generated/plot_types/raincloud.svg", x: 20, y: 24 },
+      { id: "ridgeline", slug: "ax-ridgeline", title: "ax.ridgeline()", icon: "/generated/plot_types/ridgeline.svg", x: 50, y: 16 },
+      { id: "violin", slug: "ax-violinplot", title: "ax.violinplot()", icon: "/generated/plot_types/violin.svg", x: 80, y: 24 },
+      { id: "box", slug: "ax-boxplot", title: "ax.boxplot()", icon: "/generated/plot_types/box.svg", x: 83, y: 68 },
+      { id: "beeswarm", slug: "ax-beeswarm", title: "ax.beeswarm()", icon: "/generated/plot_types/beeswarm.svg", x: 62, y: 83 },
+      { id: "hist", slug: "ax-hist", title: "ax.hist()", icon: "/generated/plot_types/hist.svg", x: 38, y: 83 },
+      { id: "hist2d", slug: "ax-hist2d", title: "ax.hist2d()", icon: "/generated/plot_types/hist2d.svg", x: 17, y: 68 },
+      { id: "ecdf", slug: "ax-ecdf", title: "ax.ecdf()", icon: "/generated/plot_types/ecdf.svg", x: 50, y: 84 },
+    ],
+    edges: [
+      ["raincloud", "violin"],
+      ["raincloud", "box"],
+      ["raincloud", "beeswarm"],
+      ["violin", "ridgeline"],
+      ["hist", "hist2d"],
+      ["hist", "ecdf"],
+      ["box", "beeswarm"],
+    ],
+  },
+  {
+    id: "fields",
+    title: "2D & fields",
+    subtitle: "Contours, meshes, heatmaps, rasters, hexbins",
+    accent: "#28b7b4",
+    previewIcon: "/generated/plot_types/contourf.svg",
+    x: 82,
+    y: 23,
+    nodes: [
+      { id: "contourf", slug: "ax-contourf", title: "ax.contourf()", icon: "/generated/plot_types/contourf.svg", x: 22, y: 24 },
+      { id: "pcolormesh", slug: "ax-pcolormesh", title: "ax.pcolormesh()", icon: "/generated/plot_types/pcolormesh.svg", x: 78, y: 24 },
+      { id: "heatmap", slug: "ax-heatmap", title: "ax.heatmap()", icon: "/generated/plot_types/heatmap.svg", x: 82, y: 74 },
+      { id: "imshow", slug: "ax-imshow", title: "ax.imshow()", icon: "/generated/plot_types/imshow.svg", x: 50, y: 83 },
+      { id: "hexbin", slug: "ax-hexbin", title: "ax.hexbin()", icon: "/generated/plot_types/hexbin.svg", x: 18, y: 74 },
+      { id: "tricontourf", slug: "ax-tricontourf", title: "ax.tricontourf()", icon: "/generated/plot_types/tricontourf.svg", x: 50, y: 17 },
+    ],
+    edges: [
+      ["contourf", "tricontourf"],
+      ["contourf", "pcolormesh"],
+      ["pcolormesh", "heatmap"],
+      ["heatmap", "imshow"],
+      ["imshow", "hexbin"],
+      ["contourf", "hexbin"],
+    ],
+  },
+  {
+    id: "vectors",
+    title: "Vectors & networks",
+    subtitle: "Graphs, curved quivers, streamlines, chords, Sankey",
+    accent: "#9ec165",
+    previewIcon: "/generated/plot_types/graph.svg",
+    x: 84,
+    y: 66,
+    nodes: [
+      { id: "graph", slug: "ax-graph", title: "ax.graph()", icon: "/generated/plot_types/graph.svg", x: 20, y: 22 },
+      { id: "chord", slug: "ax-chord", title: "ax.chord()", icon: "/generated/plot_types/chord_diagram.svg", x: 50, y: 16 },
+      { id: "sankey", slug: "ax-sankey", title: "ax.sankey()", icon: "/generated/plot_types/sankey.svg", x: 80, y: 22 },
+      { id: "curved_quiver", slug: "ax-curved_quiver", title: "ax.curved_quiver()", icon: "/generated/plot_types/curved_quiver.svg", x: 83, y: 66 },
+      { id: "streamplot", slug: "ax-streamplot", title: "ax.streamplot()", icon: "/generated/plot_types/streamplot.svg", x: 64, y: 83 },
+      { id: "quiver", slug: "ax-quiver", title: "ax.quiver()", icon: "/generated/plot_types/quiver.svg", x: 36, y: 83 },
+      { id: "phylogeny", slug: "ax-phylogeny", title: "ax.phylogeny()", icon: "/generated/plot_types/phylogeny.svg", x: 17, y: 66 },
+      { id: "treemap", slug: "ax-treemap", title: "ax.treemap()", icon: "/generated/plot_types/treemap.svg", x: 50, y: 84 },
+    ],
+    edges: [
+      ["graph", "chord"],
+      ["chord", "sankey"],
+      ["graph", "phylogeny"],
+      ["phylogeny", "treemap"],
+      ["quiver", "curved_quiver"],
+      ["curved_quiver", "streamplot"],
+      ["quiver", "streamplot"],
+    ],
+  },
+  {
+    id: "maps",
+    title: "Maps & WCS",
+    subtitle: "Pure-Rust geo projections, polar, Taylor, Astropy WCS",
+    accent: "#8ab4f8",
+    previewIcon: "/generated/plot_types/wcs.svg",
+    x: 64,
+    y: 84,
+    nodes: [
+      { id: "wcs", slug: "proj-wcs", title: "projection=wcs", icon: "/generated/plot_types/wcs.svg", x: 20, y: 24 },
+      { id: "robin", slug: "proj-robin", title: 'proj="robin"', icon: "/generated/plot_types/proj_robin.svg", x: 50, y: 16 },
+      { id: "ortho", slug: "proj-ortho", title: 'proj="ortho"', icon: "/generated/plot_types/proj_ortho.svg", x: 80, y: 24 },
+      { id: "polar", slug: "proj-polar", title: 'proj="polar"', icon: "/generated/plot_types/polar.svg", x: 82, y: 74 },
+      { id: "radar", slug: "ax-radar", title: "ax.radar()", icon: "/generated/plot_types/radar.svg", x: 50, y: 83 },
+      { id: "taylor", slug: "proj-taylor", title: 'proj="taylor"', icon: "/generated/plot_types/taylor.svg", x: 18, y: 74 },
+      { id: "beam", slug: "ax-add_beam", title: "ax.add_beam()", badge: "WCS", x: 20, y: 50 },
+    ],
+    edges: [
+      ["robin", "ortho"],
+      ["wcs", "beam"],
+      ["wcs", "ortho"],
+      ["polar", "radar"],
+      ["polar", "taylor"],
+      ["radar", "taylor"],
+    ],
+  },
+  {
+    id: "layout",
+    title: "Layout, Guides & rc",
+    subtitle: "Subplots, format(), colorbars, legends, plotatorc",
+    accent: "#f0b44c",
+    badge: "layout",
+    x: 36,
+    y: 84,
+    nodes: [
+      { id: "subplots", slug: "plt-subplots", title: "plt.subplots()", badge: "grid", x: 20, y: 24 },
+      { id: "format", slug: "ax-format", title: "ax.format()", badge: "axes", x: 50, y: 16 },
+      { id: "colorbar", slug: "ax-colorbar", title: "ax.colorbar()", badge: "guide", x: 80, y: 24 },
+      { id: "legend", slug: "ax-legend", title: "ax.legend()", badge: "guide", x: 82, y: 72 },
+      { id: "twinx", slug: "ax-twinx", title: "ax.twinx()", badge: "twin", x: 50, y: 83 },
+      { id: "plotatorc", slug: "plt-load_plotatorc", title: "plotatorc", badge: "rc", x: 18, y: 72 },
+      { id: "save", slug: "fig-save", title: "fig.save()", badge: "export", x: 50, y: 50 },
+    ],
+    edges: [
+      ["subplots", "format"],
+      ["format", "colorbar"],
+      ["colorbar", "legend"],
+      ["subplots", "twinx"],
+      ["plotatorc", "subplots"],
+      ["save", "subplots"],
+    ],
+  },
+  {
+    id: "languages",
+    title: "Rust, Julia & C ABI",
+    subtitle: "Native crate, Plotato.jl FFI, C99 header, backends",
+    accent: "#d95840",
+    badge: "FFI",
+    x: 16,
+    y: 66,
+    nodes: [
+      { id: "rs-sub", slug: "rust-plotato-subplots", title: "plotato::subplots", badge: "Rust", x: 20, y: 22 },
+      { id: "rs-plot", slug: "rust-axeshandle-plot", title: "AxesHandle::plot", badge: "Rust", x: 50, y: 16 },
+      { id: "rs-save", slug: "rust-figure-save", title: "Figure::save", badge: "Rust", x: 80, y: 22 },
+      { id: "jl-sub", slug: "julia-subplots", title: "Plotato.subplots", badge: "Julia", x: 82, y: 70 },
+      { id: "jl-plot", slug: "julia-plot_bang", title: "Plotato.plot!", badge: "Julia", x: 50, y: 83 },
+      { id: "c-new", slug: "c-plotato_figure_new", title: "plotato_figure_new", badge: "C99", x: 18, y: 70 },
+      { id: "c-svg", slug: "c-plotato_render_svg", title: "plotato_render_svg", badge: "C99", x: 18, y: 46 },
+    ],
+    edges: [
+      ["rs-sub", "rs-plot"],
+      ["rs-plot", "rs-save"],
+      ["jl-sub", "jl-plot"],
+      ["jl-sub", "c-new"],
+      ["c-new", "c-svg"],
+      ["c-svg", "rs-save"],
+    ],
+  },
+];
+
+// Level 0 inter-cluster conceptual links (in addition to every cluster connecting to center FigureSpec)
+const META_EDGES: [string, string][] = [
+  ["relational", "distributions"],
+  ["distributions", "fields"],
+  ["fields", "vectors"],
+  ["vectors", "maps"],
+  ["maps", "layout"],
+  ["layout", "languages"],
+  ["languages", "relational"],
+];
+
+// Hydrate every sub-node with live metadata from api_reference.json
+const hydratedClusters = CLUSTERS.map((cluster) => ({
+  ...cluster,
+  previewIcon: cluster.previewIcon ? withBase(cluster.previewIcon) : "",
+  nodes: cluster.nodes.map((n) => {
+    const entry = bySlug.get(n.slug);
+    return {
+      ...n,
+      href: withBase(`/api/${n.slug}`),
+      icon: n.icon ? withBase(n.icon) : "",
+      desc: entry?.desc || "",
+      signature: entry?.signature || n.title,
+      paramCount: entry?.params?.length || 0,
+    };
+  }),
+}));
+
+const clusterById = new Map(hydratedClusters.map((c) => [c.id, c]));
+---
+
+<div class="plt-non-shell" data-non-explorer>
+  <!-- Breadcrumb & Controls -->
+  <div class="plt-non-bar">
+    <nav class="plt-non-crumbs" aria-label="Network navigation">
+      <button type="button" class="plt-non-crumb is-root is-current" data-non-home>
+        All networks
+      </button>
+      <span class="plt-non-sep" data-non-sep hidden>/</span>
+      <span class="plt-non-crumb-active" data-non-active hidden></span>
+    </nav>
+
+    <div class="plt-non-bar-right">
+      <span class="plt-non-hint" data-non-hint>
+        Click a domain node to zoom into its plot network
+      </span>
+      <button type="button" class="plt-non-back" data-non-back hidden>
+        ← Back to all networks
+      </button>
+    </div>
+  </div>
+
+  <!-- Stage Viewport -->
+  <div class="plt-non-stage">
+    <!-- LEVEL 0: Meta-Network of Domain Clusters -->
+    <div class="plt-non-layer is-meta is-visible" data-non-level="meta">
+      <svg class="plt-non-edges" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        {/* Hub edges from center (50, 50) to each cluster */}
+        {
+          hydratedClusters.map((c) => (
+            <line
+              x1="50"
+              y1="50"
+              x2={c.x}
+              y2={c.y}
+              class="plt-non-edge is-hub"
+              data-edge-a="core"
+              data-edge-b={c.id}
+            />
+          ))
+        }
+        {/* Inter-domain conceptual edges */}
+        {
+          META_EDGES.map(([aId, bId]) => {
+            const a = clusterById.get(aId)!;
+            const b = clusterById.get(bId)!;
+            return (
+              <line
+                x1={a.x}
+                y1={a.y}
+                x2={b.x}
+                y2={b.y}
+                class="plt-non-edge"
+                data-edge-a={aId}
+                data-edge-b={bId}
+              />
+            );
+          })
+        }
+      </svg>
+
+      <!-- Center Hub Node -->
+      <div class="plt-non-hub" style="left: 50%; top: 50%;">
+        <img
+          src={withBase("/images/plotato_logo.png")}
+          alt="Rösti"
+          width="40"
+          height="40"
+          class="plt-non-hub-logo"
+        />
+        <strong>plotato</strong>
+        <span>FigureSpec core</span>
+      </div>
+
+      <!-- Domain Cluster Nodes -->
+      {
+        hydratedClusters.map((c) => (
+          <button
+            type="button"
+            class="plt-non-cluster"
+            style={`left: ${c.x}%; top: ${c.y}%; --cluster-accent: ${c.accent};`}
+            data-open-cluster={c.id}
+            data-node-id={c.id}
+            data-info-title={c.title}
+            data-info-desc={c.subtitle}
+            data-info-meta={`${c.nodes.length} nodes in sub-network - click to open`}
+          >
+            {c.previewIcon ? (
+              <img src={c.previewIcon} alt="" class="plt-non-cluster-ico" loading="eager" />
+            ) : (
+              <span class="plt-non-cluster-badge">{c.badge}</span>
+            )}
+            <span class="plt-non-cluster-text">
+              <strong>{c.title}</strong>
+              <span>{c.nodes.length} nodes -&gt;</span>
+            </span>
+          </button>
+        ))
+      }
+    </div>
+
+    <!-- LEVEL 1: Sub-Networks (one per cluster, with small Plotato SVG icons + titles -> /api/[slug]) -->
+    {
+      hydratedClusters.map((c) => {
+        const subById = new Map(c.nodes.map((n) => [n.id, n]));
+        const hasCenterOccupied = c.nodes.some((n) => Math.abs(n.x - 50) < 10 && Math.abs(n.y - 50) < 10);
+        const hubX = 50;
+        const hubY = hasCenterOccupied ? 36 : 50;
+        return (
+          <div
+            class="plt-non-layer is-sub"
+            data-non-level={c.id}
+            style={`--cluster-accent: ${c.accent};`}
+            hidden
+          >
+            <svg class="plt-non-edges" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              {/* Spokes from cluster hub to each plot node */}
+              {c.nodes.map((n) => (
+                <line
+                  x1={hubX}
+                  y1={hubY}
+                  x2={n.x}
+                  y2={n.y}
+                  class="plt-non-edge is-hub"
+                  data-edge-a="hub"
+                  data-edge-b={n.id}
+                />
+              ))}
+              {/* Semantic edges between related plot types */}
+              {c.edges.map(([aId, bId]) => {
+                const a = subById.get(aId);
+                const b = subById.get(bId);
+                if (!a || !b) return null;
+                return (
+                  <line
+                    x1={a.x}
+                    y1={a.y}
+                    x2={b.x}
+                    y2={b.y}
+                    class="plt-non-edge is-semantic"
+                    data-edge-a={aId}
+                    data-edge-b={bId}
+                  />
+                );
+              })}
+            </svg>
+
+            {/* Clickable sub-network center hub (returns to Level 0) */}
+            {!hasCenterOccupied && (
+              <button
+                type="button"
+                class="plt-non-subhub"
+                style={`left: ${hubX}%; top: ${hubY}%;`}
+                data-non-home
+                title="Click to return to all networks"
+              >
+                <strong>{c.title}</strong>
+                <span>← All networks</span>
+              </button>
+            )}
+
+            {/* Plot-type & function leaf nodes -> /api/[slug] */}
+            {c.nodes.map((n) => (
+              <a
+                href={n.href}
+                class:list={["plt-non-leaf", { "has-thumb": Boolean(n.icon) }]}
+                style={`left: ${n.x}%; top: ${n.y}%;`}
+                data-node-id={n.id}
+                data-info-title={n.title}
+                data-info-desc={n.desc || n.signature}
+                data-info-meta={
+                  n.paramCount > 0
+                    ? `${n.paramCount} parameters - click for example & docs`
+                    : "Click for signature & example"
+                }
+              >
+                {n.icon ? (
+                  <img src={n.icon} alt="" class="plt-non-leaf-img" loading="lazy" />
+                ) : (
+                  <span class="plt-non-leaf-badge">{n.badge || "fn"}</span>
+                )}
+                <span class="plt-non-leaf-title">{n.title}</span>
+              </a>
+            ))}
+          </div>
+        );
+      })
+    }
+  </div>
+
+  <!-- Live Hover Inspection Footer -->
+  <div class="plt-non-status" data-non-status aria-live="polite">
+    <strong data-status-title>Plotato API network</strong>
+    <span data-status-desc>
+      Start with any domain cluster, inspect its plot types, then click a plot to view parameters and runnable examples.
+    </span>
+    <span class="plt-non-status-meta" data-status-meta>7 sub-networks</span>
+  </div>
+</div>
+
+<script is:inline>
+  (() => {
+    const shell = document.querySelector("[data-non-explorer]");
+    if (!shell) return;
+
+    const layers = Array.from(shell.querySelectorAll("[data-non-level]"));
+    const homeBtns = Array.from(shell.querySelectorAll("[data-non-home]"));
+    const backBtn = shell.querySelector("[data-non-back]");
+    const sepEl = shell.querySelector("[data-non-sep]");
+    const activeEl = shell.querySelector("[data-non-active]");
+    const hintEl = shell.querySelector("[data-non-hint]");
+    const rootCrumb = shell.querySelector(".plt-non-crumb.is-root");
+
+    const stTitle = shell.querySelector("[data-status-title]");
+    const stDesc = shell.querySelector("[data-status-desc]");
+    const stMeta = shell.querySelector("[data-status-meta]");
+
+    const defaultStatus = {
+      title: stTitle?.textContent || "",
+      desc: stDesc?.textContent || "",
+      meta: stMeta?.textContent || "",
+    };
+
+    const titlesById = new Map();
+    shell.querySelectorAll("[data-open-cluster]").forEach((btn) => {
+      titlesById.set(btn.dataset.openCluster, btn.dataset.infoTitle || btn.dataset.openCluster);
+    });
+
+    function setStatus(title, desc, meta) {
+      if (stTitle) stTitle.textContent = title;
+      if (stDesc) stDesc.textContent = desc;
+      if (stMeta) stMeta.textContent = meta;
+    }
+
+    function openLevel(levelId, pushUrl = true) {
+      const target = layers.find((l) => l.dataset.nonLevel === levelId) ? levelId : "meta";
+      for (const layer of layers) {
+        const show = layer.dataset.nonLevel === target;
+        layer.hidden = !show;
+        layer.classList.toggle("is-visible", show);
+      }
+
+      const isMeta = target === "meta";
+      if (backBtn) backBtn.hidden = isMeta;
+      if (sepEl) sepEl.hidden = isMeta;
+      if (activeEl) {
+        activeEl.hidden = isMeta;
+        activeEl.textContent = isMeta ? "" : titlesById.get(target) || target;
+      }
+      if (rootCrumb) rootCrumb.classList.toggle("is-current", isMeta);
+      if (hintEl) {
+        hintEl.textContent = isMeta
+          ? "Click a domain node to zoom into its plot network"
+          : "Click any plot icon to open its parameters and runnable example";
+      }
+
+      if (isMeta) {
+        setStatus(defaultStatus.title, defaultStatus.desc, defaultStatus.meta);
+      } else {
+        const activeLayer = layers.find((l) => l.dataset.nonLevel === target);
+        const count = activeLayer?.querySelectorAll(".plt-non-leaf").length || 0;
+        setStatus(
+          titlesById.get(target) || target,
+          "Hover a plot icon to see its summary, or click to open its full parameter table and runnable example.",
+          `${count} linked pages`
+        );
+      }
+
+      if (pushUrl) {
+        const url = new URL(window.location.href);
+        if (isMeta) url.searchParams.delete("net");
+        else url.searchParams.set("net", target);
+        window.history.replaceState({}, "", url.toString());
+      }
+    }
+
+    // Bind cluster openers
+    shell.querySelectorAll("[data-open-cluster]").forEach((btn) => {
+      btn.addEventListener("click", () => openLevel(btn.dataset.openCluster || "meta"));
+    });
+
+    // Bind back/home buttons
+    homeBtns.forEach((btn) => btn.addEventListener("click", () => openLevel("meta")));
+    backBtn?.addEventListener("click", () => openLevel("meta"));
+
+    // Escape returns to meta network
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        const meta = layers.find((l) => l.dataset.nonLevel === "meta");
+        if (meta && meta.hidden) openLevel("meta");
+      }
+    });
+
+    // Hover edge highlighting & status bar updates per layer
+    layers.forEach((layer) => {
+      const nodes = Array.from(layer.querySelectorAll("[data-node-id]"));
+      const edges = Array.from(layer.querySelectorAll(".plt-non-edge"));
+
+      function highlight(nodeId) {
+        const neighbors = new Set([nodeId]);
+        for (const e of edges) {
+          const hit = Boolean(nodeId) && (e.dataset.edgeA === nodeId || e.dataset.edgeB === nodeId);
+          e.classList.toggle("is-lit", hit);
+          e.classList.toggle("is-dim", Boolean(nodeId) && !hit);
+          if (hit) {
+            neighbors.add(e.dataset.edgeA);
+            neighbors.add(e.dataset.edgeB);
+          }
+        }
+        for (const n of nodes) {
+          n.classList.toggle("is-dim", Boolean(nodeId) && !neighbors.has(n.dataset.nodeId));
+        }
+      }
+
+      nodes.forEach((node) => {
+        const id = node.dataset.nodeId;
+        const onFocus = () => {
+          highlight(id);
+          setStatus(
+            node.dataset.infoTitle || "",
+            node.dataset.infoDesc || "",
+            node.dataset.infoMeta || ""
+          );
+        };
+        const onLeave = () => highlight("");
+        node.addEventListener("pointerenter", onFocus);
+        node.addEventListener("focus", onFocus);
+        node.addEventListener("pointerleave", onLeave);
+        node.addEventListener("blur", onLeave);
+      });
+    });
+
+    // Support deep link ?net=<clusterId>
+    const initial = new URLSearchParams(window.location.search).get("net");
+    if (initial && titlesById.has(initial)) {
+      openLevel(initial, false);
+    }
+  })();
+</script>
+
+<style>
+  .plt-non-shell {
+    margin: 1rem 0 2.4rem;
+    border: 1px solid var(--border);
+    background: #130f0d;
+    overflow: hidden;
+  }
+
+  .plt-non-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+    padding: 0.65rem 1rem;
+    border-bottom: 1px solid var(--border);
+    background: #181310;
+  }
+
+  .plt-non-crumbs {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.84rem;
+  }
+
+  .plt-non-crumb {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--page-accent);
+    font-weight: 500;
+    cursor: pointer;
+  }
+
+  .plt-non-crumb.is-current {
+    color: var(--ink);
+    cursor: default;
+  }
+
+  .plt-non-crumb:not(.is-current):hover {
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .plt-non-sep {
+    color: var(--ink-subtle);
+  }
+
+  .plt-non-crumb-active {
+    color: var(--ink);
+    font-weight: 600;
+  }
+
+  .plt-non-bar-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.9rem;
+  }
+
+  .plt-non-hint {
+    font-size: 0.78rem;
+    color: var(--ink-muted);
+  }
+
+  .plt-non-back {
+    padding: 0.24rem 0.65rem;
+    border: 1px solid var(--border-strong);
+    background: transparent;
+    color: var(--ink);
+    font-size: 0.78rem;
+    cursor: pointer;
+  }
+
+  .plt-non-back:hover {
+    border-color: var(--page-accent);
+    color: var(--page-accent);
+  }
+
+  /* Interactive network stage */
+  .plt-non-stage {
+    position: relative;
+    width: 100%;
+    height: 520px;
+    background: radial-gradient(circle at 50% 50%, #1d1612 0%, #120e0c 78%);
+    overflow: hidden;
+  }
+
+  .plt-non-layer {
+    position: absolute;
+    inset: 0;
+    animation: plt-non-zoom 220ms ease-out;
+  }
+
+  .plt-non-layer[hidden] {
+    display: none;
+  }
+
+  @keyframes plt-non-zoom {
+    from {
+      opacity: 0;
+      transform: scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  .plt-non-edges {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+
+  .plt-non-edge {
+    stroke: #3b2f28;
+    stroke-width: 0.24;
+    vector-effect: non-scaling-stroke;
+    stroke-width: 1.3;
+    transition: stroke 150ms ease, opacity 150ms ease, stroke-width 150ms ease;
+  }
+
+  .plt-non-edge.is-hub {
+    stroke: #4c3d34;
+    stroke-dasharray: 3 3;
+  }
+
+  .plt-non-edge.is-semantic {
+    stroke: #3c312a;
+  }
+
+  .plt-non-edge.is-lit {
+    stroke: var(--cluster-accent, #ebb04d);
+    stroke-width: 2.2;
+    stroke-dasharray: none;
+  }
+
+  .plt-non-edge.is-dim {
+    opacity: 0.16;
+  }
+
+  /* Center hub (Level 0) */
+  .plt-non-hub {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    width: 118px;
+    height: 118px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(235, 176, 77, 0.55);
+    background: #201813;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  .plt-non-hub-logo {
+    width: 40px;
+    height: 40px;
+    object-fit: contain;
+    display: block;
+  }
+
+  .plt-non-hub strong {
+    font-family: var(--font-serif);
+    font-size: 1.05rem;
+    font-weight: 500;
+    color: var(--ink);
+    line-height: 1;
+  }
+
+  .plt-non-hub span {
+    font-family: var(--font-mono);
+    font-size: 0.64rem;
+    color: var(--ink-muted);
+  }
+
+  /* Domain cluster node (Level 0) */
+  .plt-non-cluster {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px 8px 8px;
+    border: 1px solid #3f322a;
+    border-radius: 10px;
+    background: #1b1511;
+    color: var(--ink);
+    text-align: left;
+    cursor: pointer;
+    z-index: 3;
+    transition: border-color 150ms ease, background-color 150ms ease, opacity 150ms ease;
+  }
+
+  .plt-non-cluster:hover,
+  .plt-non-cluster:focus-visible {
+    border-color: var(--cluster-accent, #ebb04d);
+    background: #241b15;
+    outline: none;
+  }
+
+  .plt-non-cluster.is-dim {
+    opacity: 0.34;
+  }
+
+  .plt-non-cluster-ico {
+    width: 52px;
+    height: 39px;
+    object-fit: contain;
+    background: #120e0c;
+    border: 1px solid #2e241f;
+    border-radius: 6px;
+    padding: 3px;
+    flex-shrink: 0;
+  }
+
+  .plt-non-cluster-badge {
+    width: 52px;
+    height: 39px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--cluster-accent, #ebb04d);
+    background: #120e0c;
+    border: 1px solid #2e241f;
+    border-radius: 6px;
+    flex-shrink: 0;
+  }
+
+  .plt-non-cluster-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    white-space: nowrap;
+  }
+
+  .plt-non-cluster-text strong {
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .plt-non-cluster-text span {
+    font-family: var(--font-mono);
+    font-size: 0.7rem;
+    color: var(--cluster-accent, #ebb04d);
+  }
+
+  /* Sub-network center hub (Level 1) */
+  .plt-non-subhub {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 12px 18px;
+    border-radius: 999px;
+    border: 1.5px solid var(--cluster-accent, #ebb04d);
+    background: #201813;
+    color: var(--ink);
+    cursor: pointer;
+    z-index: 2;
+    transition: background-color 150ms ease;
+  }
+
+  .plt-non-subhub:hover {
+    background: #2a2019;
+  }
+
+  .plt-non-subhub strong {
+    font-family: var(--font-serif);
+    font-size: 1rem;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .plt-non-subhub span {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    color: var(--ink-muted);
+  }
+
+  /* Plot-type & function leaf node (Level 1 -> /api/[slug]) */
+  .plt-non-leaf {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding: 7px 9px;
+    border: 1px solid #3c3029;
+    border-radius: 9px;
+    background: #1a1410;
+    color: var(--ink);
+    text-decoration: none;
+    z-index: 3;
+    transition: border-color 150ms ease, background-color 150ms ease, opacity 150ms ease;
+  }
+
+  .plt-non-leaf:hover,
+  .plt-non-leaf:focus-visible {
+    border-color: var(--cluster-accent, #ebb04d);
+    background: #251c16;
+    outline: none;
+    z-index: 5;
+  }
+
+  .plt-non-leaf.is-dim {
+    opacity: 0.34;
+  }
+
+  .plt-non-leaf-img {
+    width: 82px;
+    height: 62px;
+    object-fit: contain;
+    display: block;
+    background: #120e0c;
+    border-radius: 5px;
+    padding: 3px;
+  }
+
+  .plt-non-leaf-badge {
+    width: 72px;
+    height: 36px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--cluster-accent, #ebb04d);
+    background: #120e0c;
+    border-radius: 5px;
+  }
+
+  .plt-non-leaf-title {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+
+  .plt-non-leaf:hover .plt-non-leaf-title {
+    color: var(--cluster-accent, #ebb04d);
+  }
+
+  /* Live hover status footer */
+  .plt-non-status {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem 1.25rem;
+    flex-wrap: wrap;
+    padding: 0.65rem 1rem;
+    border-top: 1px solid var(--border);
+    background: #181310;
+    font-size: 0.82rem;
+  }
+
+  .plt-non-status strong {
+    font-family: var(--font-mono);
+    color: var(--ink);
+    flex-shrink: 0;
+  }
+
+  .plt-non-status span:nth-child(2) {
+    color: var(--ink-muted);
+    margin-right: auto;
+  }
+
+  .plt-non-status-meta {
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--page-accent);
+    white-space: nowrap;
+  }
+
+  /* Mobile fallback: clean scrollable wrap grid instead of tight absolute coordinates */
+  @media (max-width: 780px) {
+    .plt-non-stage {
+      height: auto;
+      min-height: 0;
+      padding: 1rem;
+    }
+
+    .plt-non-layer {
+      position: static;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.7rem;
+    }
+
+    .plt-non-edges,
+    .plt-non-hub,
+    .plt-non-subhub {
+      display: none;
+    }
+
+    .plt-non-cluster,
+    .plt-non-leaf {
+      position: static;
+      transform: none;
+      width: 100%;
+      box-sizing: border-box;
+    }
+
+    .plt-non-hint {
+      display: none;
+    }
+  }
+</style>

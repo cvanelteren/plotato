@@ -3,11 +3,12 @@
     "python_top": 200,
     "python_figure": 42,
     "python_axes": 219,
-    "python_total": 461,
+    "projections": 5,
+    "python_total": 466,
     "rust": 41,
     "julia": 20,
     "c_abi": 17,
-    "all": 539
+    "all": 544
   },
   "python": {
     "top_level": [
@@ -12206,7 +12207,7 @@
         "signature": "ax.area(x, y=None, y2=0.0, **kwargs)",
         "full_signature": "ax.area(x, y=None, y2=0.0, **kwargs)",
         "desc": "Draw a vertical filled area plot.",
-        "full_desc": "Draw a vertical filled area plot.",
+        "full_desc": "Draw a vertical filled area plot.\n\nFills the region between y and a baseline (default 0). Pass negpos=True to shade positive and negative excursions in separate colors.",
         "params": [
           {
             "name": "x",
@@ -12233,8 +12234,8 @@
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
         ],
-        "returns": "Any",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.area(x)\nfig.save(\"area.svg\")",
+        "returns": "Filled polygon artist(s).",
+        "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0, 2 * np.pi, 120)\ny = np.sin(x) + 0.35 * np.cos(2 * x)\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.area(x, y, negpos=True)\nax.format(xlabel=\"x\", ylabel=\"anomaly\", title=\"Positive/negative area\")\nfig.save(\"area.svg\")",
         "icon": "/generated/plot_types/area.svg"
       },
       {
@@ -12758,7 +12759,7 @@
         "signature": "ax.bar(x=None, height=None, width=0.8, bottom=None, y=None, yerr=None, ecolor='#22252A', elinewi, ...)",
         "full_signature": "ax.bar(x=None, height=None, width=0.8, bottom=None, y=None, yerr=None, ecolor='#22252A', elinewidth=1.25, data=None, hue=None, by=None, color=None, fc=None, facecolor=None, edgecolor=None, ec=None, edgewidth=None, linewidth=None, lw=None, alpha=1.0, label=None, labels=None, tick_label=None, zorder=None, hatch=None, hatches=None, stacked=False, stack=False, negpos=False, negcolor=None, poscolor=None, absolute_width=None, bar_labels=None, bar_labels_kw=None, autoformat=True, mean=False, median=False, means=False, medians=False, cycle=None, cycle_kw=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
         "desc": "Draw vertical bars, optionally dodged/stacked by `hue`/`by` or 2D columns, with `negpos`, `absolute_width`, `bar_labels`, and `yerr`.",
-        "full_desc": "Draw vertical bars, optionally dodged/stacked by `hue`/`by` or 2D columns, with `negpos`, `absolute_width`, `bar_labels`, and `yerr`.",
+        "full_desc": "Draw vertical bars, optionally dodged/stacked by `hue`/`by` or 2D columns, with `negpos`, `absolute_width`, `bar_labels`, and `yerr`.\n\nDraws vertical or stacked bars using bottom= for cumulative offsets. Supports width, edgecolor, and automatic color cycling.",
         "params": [
           {
             "name": "x",
@@ -13037,8 +13038,8 @@
             "desc": ""
           }
         ],
-        "returns": "_ArtistList",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.bar()\nfig.save(\"bar.svg\")",
+        "returns": "BarContainer artist.",
+        "example": "import numpy as np\nimport plotato as plt\n\nx = np.arange(5)\na = np.array([2.4, 3.8, 3.1, 4.9, 4.2])\nb = np.array([1.2, 1.5, 2.0, 1.3, 1.8])\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.bar(x, a, color=\"#e87d4b\", label=\"Base\")\nax.bar(x, b, bottom=a, color=\"#28b7b4\", label=\"Extra\")\nax.legend(loc=\"ul\")\nax.format(xlabel=\"group\", ylabel=\"count\", title=\"Stacked bars\")\nfig.save(\"bar.svg\")",
         "icon": "/generated/plot_types/bar.svg"
       },
       {
@@ -13550,7 +13551,7 @@
         "signature": "ax.beeswarm(dataset, positions=None, labels=None, orientation=None, colors=None, s=22.0, width=0.72, ...)",
         "full_signature": "ax.beeswarm(dataset, positions=None, labels=None, orientation=None, colors=None, s=22.0, width=0.72, alpha=0.85, seed=0, levels=None, orient=None, vertical=None, ss=None, feature_values=None, cmap=None, norm=None, vmin=None, vmax=None, colorbar=None, colorbar_kw=None, sort=None, max_display=None, zero_line=False, edgecolor=None, ec=None, linewidth=None, lw=None, edgewidth=None, facecolor=None, fc=None, color=None)",
         "desc": "Plot a deterministic Clarke-Eklund beeswarm or SHAP-style feature-colored beeswarm.",
-        "full_desc": "Plot a deterministic Clarke-Eklund beeswarm or SHAP-style feature-colored beeswarm.",
+        "full_desc": "Plot a deterministic Clarke-Eklund beeswarm or SHAP-style feature-colored beeswarm.\n\nPlaces every observation without overlapping markers using a deterministic swarm packing pass.",
         "params": [
           {
             "name": "dataset",
@@ -13739,8 +13740,8 @@
             "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
           }
         ],
-        "returns": "Any",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.beeswarm(dataset)\nfig.save(\"beeswarm.svg\")",
+        "returns": "Axes with swarm scatter artists.",
+        "example": "import numpy as np\nimport plotato as plt\n\nrng = np.random.default_rng(9)\ngroups = [rng.normal(mu, 0.45, 45) for mu in (1.0, 2.2, 1.5)]\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.beeswarm(groups)\nax.format(ylabel=\"response\", title=\"Beeswarm\")\nfig.save(\"beeswarm.svg\")",
         "icon": "/generated/plot_types/beeswarm.svg"
       },
       {
@@ -14084,7 +14085,7 @@
         "signature": "ax.boxplot(x=None, positions=None, widths=None, vert=True, width=None, horizontal=None, showfliers=T, ...)",
         "full_signature": "ax.boxplot(x=None, positions=None, widths=None, vert=True, width=None, horizontal=None, showfliers=True, show_fliers=None, showmeans=False, show_means=None, means=False, mean=False, medians=False, median=False, fill=None, fillalpha=None, data=None, y=None, hue=None, by=None, color=None, fillcolor=None, facecolor=None, fc=None, edgecolor=None, alpha=0.8, label=None, labels=None, zorder=None, hatch=None, hatches=None, lw=None, linewidth=None, boxlw=None, notch=False, whis=None, barstds=None, boxstds=None, shadestds=None, whiskerprops=None, boxprops=None, medianprops=None, meanprops=None, cycle=None, cycle_kw=None, **extra_kwargs)",
         "desc": "Draw a box-and-whisker plot, supporting `data=` + `hue=`/`by=` dodged grouping, `fill=`, `fillcolor=`, and per-box color cycling.",
-        "full_desc": "Draw a box-and-whisker plot, supporting `data=` + `hue=`/`by=` dodged grouping, `fill=`, `fillcolor=`, and per-box color cycling.",
+        "full_desc": "Draw a box-and-whisker plot, supporting `data=` + `hue=`/`by=` dodged grouping, `fill=`, `fillcolor=`, and per-box color cycling.\n\nDraws median lines, interquartile boxes, whiskers, and outlier fliers across one or more sample groups.",
         "params": [
           {
             "name": "x",
@@ -14363,8 +14364,8 @@
             "desc": ""
           }
         ],
-        "returns": "_ArtistList",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.boxplot()\nfig.save(\"boxplot.svg\")",
+        "returns": "Boxplot artist collection.",
+        "example": "import numpy as np\nimport plotato as plt\n\nrng = np.random.default_rng(5)\ngroups = [rng.normal(mu, 0.6, 100) for mu in (1.0, 2.1, 1.6, 2.7)]\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.boxplot(groups)\nax.format(ylabel=\"value\", title=\"Box plot\")\nfig.save(\"box.svg\")",
         "icon": "/generated/plot_types/box.svg"
       },
       {
@@ -16307,7 +16308,7 @@
         "signature": "ax.ecdf(data, complementary=False, color=None, linewidth=None, label=None, **kwargs)",
         "full_signature": "ax.ecdf(data, complementary=False, color=None, linewidth=None, label=None, **kwargs)",
         "desc": "Plot an empirical cumulative distribution function (or complementary CCDF).",
-        "full_desc": "Plot an empirical cumulative distribution function (or complementary CCDF).",
+        "full_desc": "Plot an empirical cumulative distribution function (or complementary CCDF).\n\nPlots the empirical cumulative distribution function directly from raw samples without choosing bin widths.",
         "params": [
           {
             "name": "data",
@@ -16346,8 +16347,8 @@
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
         ],
-        "returns": "Any",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.ecdf(data)\nfig.save(\"ecdf.svg\")",
+        "returns": "Axes with ECDF step line.",
+        "example": "import numpy as np\nimport plotato as plt\n\nrng = np.random.default_rng(4)\nfig, ax = plt.subplots(refwidth=3.4)\nax.ecdf(rng.normal(0, 1, 200), color=\"#e87d4b\", label=\"Control\")\nax.ecdf(rng.normal(0.8, 1.1, 200), color=\"#28b7b4\", label=\"Treatment\")\nax.legend(loc=\"lr\")\nax.format(xlabel=\"x\", ylabel=\"F(x)\", title=\"ECDF\")\nfig.save(\"ecdf.svg\")",
         "icon": "/generated/plot_types/ecdf.svg"
       },
       {
@@ -16445,7 +16446,7 @@
         "signature": "ax.errorbar(x, y, yerr=None, xerr=None, data=None, color=None, c=None, linewidth=None, lw=None, capsi, ...)",
         "full_signature": "ax.errorbar(x, y, yerr=None, xerr=None, data=None, color=None, c=None, linewidth=None, lw=None, capsize=3.0, marker='o', markersize=None, ms=None, alpha=1.0, label=None, zorder=None)",
         "desc": "Plot data points with x and/or y error bars.",
-        "full_desc": "Plot data points with x and/or y error bars.",
+        "full_desc": "Plot data points with x and/or y error bars.\n\nPlots data points with symmetric or asymmetric vertical (yerr) and horizontal (xerr) uncertainty bars and caps.",
         "params": [
           {
             "name": "x",
@@ -16544,8 +16545,8 @@
             "desc": "Drawing layer order (higher values draw on top)."
           }
         ],
-        "returns": "Axes",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.errorbar(x, y)\nfig.save(\"errorbar.svg\")",
+        "returns": "ErrorbarContainer.",
+        "example": "import numpy as np\nimport plotato as plt\n\nx = np.arange(6)\ny = np.array([1.1, 2.3, 1.9, 3.4, 2.8, 3.9])\nsigma = np.array([0.25, 0.35, 0.3, 0.4, 0.28, 0.32])\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.errorbar(x, y, yerr=sigma, color=\"#e87d4b\", capsize=3.0)\nax.format(xlabel=\"trial\", ylabel=\"measurement\", title=\"Error bars\")\nfig.save(\"errorbar.svg\")",
         "icon": "/generated/plot_types/errorbar.svg"
       },
       {
@@ -19054,7 +19055,7 @@
         "signature": "ax.hexbin(x=None, y=None, data=None, gridsize=20, cmap=None, colormap=None, cmap_kw=None, vmin=None, ...)",
         "full_signature": "ax.hexbin(x=None, y=None, data=None, gridsize=20, cmap=None, colormap=None, cmap_kw=None, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, alpha=1.0, label=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, locator=None, locator_kw=None, **extra_kwargs)",
         "desc": "Draw a 2D hexagonal binning density plot and return a `Mappable`.",
-        "full_desc": "Draw a 2D hexagonal binning density plot and return a `Mappable`.",
+        "full_desc": "Draw a 2D hexagonal binning density plot and return a `Mappable`.\n\nAggregates dense 2D point clouds into hexagonal density cells for fast overplotting-free summaries.",
         "params": [
           {
             "name": "x",
@@ -19243,8 +19244,8 @@
             "desc": ""
           }
         ],
-        "returns": "Mappable",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.hexbin()\nfig.save(\"hexbin.svg\")",
+        "returns": "Mappable hex collection.",
+        "example": "import numpy as np\nimport plotato as plt\n\nrng = np.random.default_rng(12)\nx = rng.normal(0, 1, 3000)\ny = 0.5 * x + rng.normal(0, 0.8, 3000)\n\nfig, ax = plt.subplots(refwidth=3.4)\nm = ax.hexbin(x, y, gridsize=16, cmap=\"Fire\")\nax.colorbar(m, loc=\"r\", label=\"count\")\nax.format(xlabel=\"x\", ylabel=\"y\", title=\"Hexbin\")\nfig.save(\"hexbin.svg\")",
         "icon": "/generated/plot_types/hexbin.svg"
       },
       {
@@ -19258,7 +19259,7 @@
         "signature": "ax.hist(x=None, bins=None, range=None, density=False, cumulative=False, orientation='vertical', h, ...)",
         "full_signature": "ax.hist(x=None, bins=None, range=None, density=False, cumulative=False, orientation='vertical', horizontal=None, data=None, hue=None, by=None, color=None, fc=None, facecolor=None, edgecolor=None, ec=None, alpha=0.85, label=None, labels=None, zorder=None, hatch=None, stacked=False, stack=None, fill=True, histtype=None, linewidth=None, lw=None, cycle=None, cycle_kw=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
         "desc": "Draw a histogram, supporting `data=` + `hue=`/`by=`, multiple sequences, `stacked=True`, `fill=False`, `histtype=`, and `cycle=`.",
-        "full_desc": "Draw a histogram, supporting `data=` + `hue=`/`by=`, multiple sequences, `stacked=True`, `fill=False`, `histtype=`, and `cycle=`.",
+        "full_desc": "Draw a histogram, supporting `data=` + `hue=`/`by=`, multiple sequences, `stacked=True`, `fill=False`, `histtype=`, and `cycle=`.\n\nBins 1D samples in Rust and renders crisp bar or step histograms with optional density normalization and multiple overlaid series.",
         "params": [
           {
             "name": "x",
@@ -19459,8 +19460,8 @@
             "desc": ""
           }
         ],
-        "returns": "Axes",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.hist()\nfig.save(\"hist.svg\")",
+        "returns": "Histogram counts, bin edges, and bar artists.",
+        "example": "import numpy as np\nimport plotato as plt\n\nrng = np.random.default_rng(11)\nfig, ax = plt.subplots(refwidth=3.4)\nax.hist(rng.normal(0, 1, 500), bins=24, alpha=0.8, color=\"#e87d4b\", label=\"A\")\nax.hist(rng.normal(1.2, 0.8, 500), bins=24, alpha=0.75, color=\"#28b7b4\", label=\"B\")\nax.legend(loc=\"ur\")\nax.format(xlabel=\"value\", ylabel=\"count\", title=\"Histogram\")\nfig.save(\"hist.svg\")",
         "icon": "/generated/plot_types/hist.svg"
       },
       {
@@ -19474,7 +19475,7 @@
         "signature": "ax.hist2d(x, y, bins=25, **kwargs)",
         "full_signature": "ax.hist2d(x, y, bins=25, **kwargs)",
         "desc": "Draw a 2D histogram.",
-        "full_desc": "Draw a 2D histogram.",
+        "full_desc": "Draw a 2D histogram.\n\nBins paired (x, y) samples onto a 2D regular grid and colors each cell with cmap.",
         "params": [
           {
             "name": "x",
@@ -19501,8 +19502,8 @@
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
         ],
-        "returns": "Mappable",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.hist2d(x, y)\nfig.save(\"hist2d.svg\")",
+        "returns": "Mappable mesh.",
+        "example": "import numpy as np\nimport plotato as plt\n\nrng = np.random.default_rng(19)\nx = rng.normal(0, 1, 2000)\ny = 0.6 * x + rng.normal(0, 0.7, 2000)\n\nfig, ax = plt.subplots(refwidth=3.4)\nm = ax.hist2d(x, y, bins=24, cmap=\"Magma\")\nax.colorbar(m, loc=\"r\", label=\"counts\")\nax.format(xlabel=\"x\", ylabel=\"y\", title=\"2D histogram\")\nfig.save(\"hist2d.svg\")",
         "icon": "/generated/plot_types/hist2d.svg"
       },
       {
@@ -19594,7 +19595,7 @@
         "signature": "ax.imshow(X=None, z=None, data=None, cmap=None, colormap=None, colors=None, cmap_kw=None, sequentia, ...)",
         "full_signature": "ax.imshow(X=None, z=None, data=None, cmap=None, colormap=None, colors=None, cmap_kw=None, sequential=False, cyclic=False, diverging=None, qualitative=False, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, extent=None, origin='upper', origin_lower=None, interpolation='nearest', slices=None, transform=None, inbounds=None, autoformat=True, alpha=1.0, label=None, labels=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
         "desc": "Display a 2D raster image (or sliced ND cube) and return a `Mappable`.",
-        "full_desc": "Display a 2D raster image (or sliced ND cube) and return a `Mappable`.",
+        "full_desc": "Display a 2D raster image (or sliced ND cube) and return a `Mappable`.\n\nDisplays a 2D scalar array or RGBA image with configurable origin ('upper'/'lower'), interpolation, and colormap normalization.",
         "params": [
           {
             "name": "X",
@@ -19849,8 +19850,8 @@
             "desc": ""
           }
         ],
-        "returns": "Mappable",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.imshow()\nfig.save(\"imshow.svg\")",
+        "returns": "Mappable image.",
+        "example": "import numpy as np\nimport plotato as plt\n\nyy, xx = np.mgrid[-2:2:64j, -2:2:64j]\nimg = np.sin(3 * np.hypot(xx, yy)) * np.exp(-(xx**2 + yy**2) / 3)\n\nfig, ax = plt.subplots(refwidth=3.2)\nm = ax.imshow(img, origin=\"lower\", cmap=\"Magma\")\nax.colorbar(m, loc=\"r\", label=\"intensity\")\nax.format(title=\"2D image\")\nfig.save(\"imshow.png\")",
         "icon": "/generated/plot_types/imshow.svg"
       },
       {
@@ -20875,7 +20876,7 @@
         "signature": "ax.lollipop(x, y=None, baseline=0.0, color=None, linecolor='#22252A', marker='o', markersize=5.6, lin, ...)",
         "full_signature": "ax.lollipop(x, y=None, baseline=0.0, color=None, linecolor='#22252A', marker='o', markersize=5.6, linewidth=0.95, label=None, horizontal=False, stemcolor=None, stemwidth=None, edgecolor=None, ec=None, edgewidth=None, linestyle='solid', ls=None, width=0.72)",
         "desc": "Plot a lollipop chart (crisp stems from `baseline` + head markers), supporting 1D, 2D, and DataFrames.",
-        "full_desc": "Plot a lollipop chart (crisp stems from `baseline` + head markers), supporting 1D, 2D, and DataFrames.",
+        "full_desc": "Plot a lollipop chart (crisp stems from `baseline` + head markers), supporting 1D, 2D, and DataFrames.\n\nDraws vertical stems from the baseline capped with circular markers to compare discrete values with minimal ink.",
         "params": [
           {
             "name": "x",
@@ -20986,8 +20987,8 @@
             "desc": "Bar, box, or violin width in data units."
           }
         ],
-        "returns": "Any",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.lollipop(x)\nfig.save(\"lollipop.svg\")",
+        "returns": "Axes with stem lines and marker dots.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.lollipop([\"A\", \"B\", \"C\", \"D\", \"E\"], [2.1, 3.8, 2.9, 4.7, 3.4])\nax.format(ylabel=\"score\", title=\"Lollipop chart\")\nfig.save(\"lollipop.svg\")",
         "icon": "/generated/plot_types/lollipop.svg"
       },
       {
@@ -21539,7 +21540,7 @@
         "signature": "ax.parametric(x, y=None, c=None, color=None, values=None, labels=None, legend=None, legend_kw=None, **k, ...)",
         "full_signature": "ax.parametric(x, y=None, c=None, color=None, values=None, labels=None, legend=None, legend_kw=None, **kwargs)",
         "desc": "Plot a color-graded polyline colored by scalar values `c`, `values`, or explicit `color`.",
-        "full_desc": "Plot a color-graded polyline colored by scalar values `c`, `values`, or explicit `color`.",
+        "full_desc": "Plot a color-graded polyline colored by scalar values `c`, `values`, or explicit `color`.\n\nPlots a 1D curve whose color varies continuously along a parameter c using cmap and norm.",
         "params": [
           {
             "name": "x",
@@ -21596,8 +21597,8 @@
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
         ],
-        "returns": "Mappable",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.parametric(x)\nfig.save(\"parametric.svg\")",
+        "returns": "Mappable LineCollection.",
+        "example": "import numpy as np\nimport plotato as plt\n\nt = np.linspace(0, 4 * np.pi, 240)\nr = 0.25 + 0.14 * t\n\nfig, ax = plt.subplots(refwidth=3.2)\nm = ax.parametric(r * np.cos(t), r * np.sin(t), c=t, cmap=\"Fire\", lw=2.4)\nax.colorbar(m, loc=\"r\", label=\"angle t\")\nax.format(title=\"Parametric spiral\")\nfig.save(\"parametric.svg\")",
         "icon": "/generated/plot_types/parametric.svg"
       },
       {
@@ -22151,7 +22152,7 @@
         "signature": "ax.pcolormesh(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colo, ...)",
         "full_signature": "ax.pcolormesh(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colors=None, cmap_kw=None, sequential=False, cyclic=False, diverging=None, qualitative=False, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, globe=False, slices=None, transform=None, inbounds=None, autoformat=True, alpha=1.0, label=None, labels=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
         "desc": "Plot a 2D pseudocolor grid (`pcolormesh(Z)`, `pcolormesh(X, Y, Z)`, or `pcolormesh(z='z', data=ds)`) and return a `Mappable`.",
-        "full_desc": "Plot a 2D pseudocolor grid (`pcolormesh(Z)`, `pcolormesh(X, Y, Z)`, or `pcolormesh(z='z', data=ds)`) and return a `Mappable`.",
+        "full_desc": "Plot a 2D pseudocolor grid (`pcolormesh(Z)`, `pcolormesh(X, Y, Z)`, or `pcolormesh(z='z', data=ds)`) and return a `Mappable`.\n\nRenders regular or curvilinear quadrilateral meshes directly into Rust vector/GPU primitives.",
         "params": [
           {
             "name": "*args",
@@ -22406,8 +22407,8 @@
             "desc": ""
           }
         ],
-        "returns": "Mappable",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.pcolormesh()\nfig.save(\"pcolormesh.svg\")",
+        "returns": "Mappable mesh.",
+        "example": "import numpy as np\nimport plotato as plt\n\nX, Y = np.meshgrid(np.linspace(-2, 2, 24), np.linspace(-2, 2, 20))\nZ = np.sin(X) * np.cos(Y)\n\nfig, ax = plt.subplots(refwidth=3.4)\nm = ax.pcolormesh(X, Y, Z, cmap=\"Fire\")\nax.colorbar(m, loc=\"r\", label=\"Z\")\nax.format(title=\"Quad mesh\")\nfig.save(\"pcolormesh.svg\")",
         "icon": "/generated/plot_types/pcolormesh.svg"
       },
       {
@@ -22601,7 +22602,7 @@
         "signature": "ax.pie(x, explode=None, labels=None, colors=None, cycle=None, cycle_kw=None, edgecolor=None, ec=, ...)",
         "full_signature": "ax.pie(x, explode=None, labels=None, colors=None, cycle=None, cycle_kw=None, edgecolor=None, ec=None, edgefix=None, autopct=None, startangle=0.0, start_angle_deg=None, show_pct=None, alpha=1.0, zorder=None)",
         "desc": "Draw a pie chart from wedge `values` (auto-extracting `labels` from `pandas.Series.index`).",
-        "full_desc": "Draw a pie chart from wedge `values` (auto-extracting `labels` from `pandas.Series.index`).",
+        "full_desc": "Draw a pie chart from wedge `values` (auto-extracting `labels` from `pandas.Series.index`).\n\nDraws circular wedge proportions with optional slice labels, explode offsets, and custom color sequences.",
         "params": [
           {
             "name": "x",
@@ -22694,8 +22695,8 @@
             "desc": "Drawing layer order (higher values draw on top)."
           }
         ],
-        "returns": "Axes",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.pie(x)\nfig.save(\"pie.svg\")",
+        "returns": "Pie wedge artists.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.2)\nax.pie([32, 24, 18, 14, 12], labels=[\"A\", \"B\", \"C\", \"D\", \"E\"])\nax.format(title=\"Share breakdown\")\nfig.save(\"pie.svg\")",
         "icon": "/generated/plot_types/pie.svg"
       },
       {
@@ -23542,7 +23543,7 @@
         "signature": "ax.quiver(*args, color=None, c=None, cmap=None, colormap=None, cmap_kw=None, norm=None, norm_kw=Non, ...)",
         "full_signature": "ax.quiver(*args, color=None, c=None, cmap=None, colormap=None, cmap_kw=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, vmin=None, vmax=None, vcenter=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, scale=None, units=None, scale_units=None, angles=None, pivot=None, width=None, linewidth=None, lw=None, head_length=4.0, headlength=None, head_width=3.0, headwidth=None, alpha=1.0, label=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None)",
         "desc": "Plot a 2D field of arrows (`quiver(U, V)`, `quiver(U, V, C)`, `quiver(X, Y, U, V)`, or `quiver(X, Y, U, V, C)`).",
-        "full_desc": "Plot a 2D field of arrows (`quiver(U, V)`, `quiver(U, V, C)`, `quiver(X, Y, U, V)`, or `quiver(X, Y, U, V, C)`).",
+        "full_desc": "Plot a 2D field of arrows (`quiver(U, V)`, `quiver(U, V, C)`, `quiver(X, Y, U, V)`, or `quiver(X, Y, U, V, C)`).\n\nDraws straight 2D velocity arrows at grid or scattered (X, Y) coordinates.",
         "params": [
           {
             "name": "*args",
@@ -23779,8 +23780,8 @@
             "desc": ""
           }
         ],
-        "returns": "Mappable | Axes",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.quiver()\nfig.save(\"quiver.svg\")",
+        "returns": "Quiver artist.",
+        "example": "import numpy as np\nimport plotato as plt\n\nX, Y = np.meshgrid(np.linspace(-2, 2, 10), np.linspace(-2, 2, 10))\nfig, ax = plt.subplots(refwidth=3.4)\nax.quiver(X, Y, -Y, X, color=\"#ebb04d\")\nax.format(title=\"Vector field\")\nfig.save(\"quiver.svg\")",
         "icon": "/generated/plot_types/quiver.svg"
       },
       {
@@ -23932,7 +23933,7 @@
         "signature": "ax.radar(values, labels=None, colors=None, fill=True, alpha=0.25, linewidth=1.8, series_labels=Non, ...)",
         "full_signature": "ax.radar(values, labels=None, colors=None, fill=True, alpha=0.25, linewidth=1.8, series_labels=None, vmax=None, grid_rings=None, show_labels=True, r_lim=None, circular=True, bg_color=None, show_grid_label=True, grid_interval_ratio=0.25)",
         "desc": "Draw a multi-variable radar (spider) chart using crisp circular or polygonal grids.",
-        "full_desc": "Draw a multi-variable radar (spider) chart using crisp circular or polygonal grids.",
+        "full_desc": "Draw a multi-variable radar (spider) chart using crisp circular or polygonal grids.\n\nDraws circular or polygonal spider/radar charts comparing multiple series across named axes.",
         "params": [
           {
             "name": "values",
@@ -24025,8 +24026,8 @@
             "desc": ""
           }
         ],
-        "returns": "Any",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.radar(values)\nfig.save(\"radar.svg\")",
+        "returns": "Axes with radar polygons and grid rings.",
+        "example": "import plotato as plt\n\nvals = [\n    [0.92, 0.85, 0.95, 0.78, 0.88, 0.90],\n    [0.55, 0.76, 0.62, 0.80, 0.68, 0.58],\n]\nfig, ax = plt.subplots(refwidth=3.4)\nax.radar(vals, labels=[\"Speed\", \"GPU\", \"PDF\", \"Geo\", \"Stats\", \"API\"], colors=[\"#ebb04d\", \"#28b7b4\"])\nax.format(title=\"Radar comparison\")\nfig.save(\"radar.svg\")",
         "icon": "/generated/plot_types/radar.svg"
       },
       {
@@ -24784,7 +24785,7 @@
         "signature": "ax.scatter(x=None, y=None, s=None, c=None, data=None, hue=None, by=None, color=None, fc=None, faceco, ...)",
         "full_signature": "ax.scatter(x=None, y=None, s=None, c=None, data=None, hue=None, by=None, color=None, fc=None, facecolor=None, facecolors=None, cmap=None, colormap=None, cmap_kw=None, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, marker=None, ec=None, edgecolor=None, edgecolors=None, edgewidth=None, linewidths=None, linewidth=None, lw=None, size=None, sizes=None, ms=None, markersize=None, area_size=None, absolute_size=None, smin=None, smax=None, inbounds=None, alpha=1.0, label=None, labels=None, transform=None, zorder=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barstd=None, boxstd=None, shadestd=No, ...)",
         "desc": "Plot a 2D scatter plot, returning a `Mappable` if `c` maps numeric values to a colormap.",
-        "full_desc": "Plot a 2D scatter plot, returning a `Mappable` if `c` maps numeric values to a colormap.",
+        "full_desc": "Plot a 2D scatter plot, returning a `Mappable` if `c` maps numeric values to a colormap.\n\nPlots 2D markers with optional per-point color mapping (c + cmap) and area scaling (s). Passes NumPy arrays across PyO3 without Python loops.",
         "params": [
           {
             "name": "x",
@@ -25249,8 +25250,8 @@
             "desc": ""
           }
         ],
-        "returns": "Mappable | _ArtistHandle",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.scatter()\nfig.save(\"scatter.svg\")",
+        "returns": "Mappable scatter collection.",
+        "example": "import numpy as np\nimport plotato as plt\n\nrng = np.random.default_rng(7)\nx = rng.normal(0, 1, 150)\ny = 0.7 * x + rng.normal(0, 0.55, 150)\n\nfig, ax = plt.subplots(refwidth=3.4)\nm = ax.scatter(x, y, c=x + y, s=28, cmap=\"Fire\", alpha=0.9)\nax.colorbar(m, loc=\"r\", label=\"x + y\")\nax.format(xlabel=\"x\", ylabel=\"y\", title=\"Scatter\")\nfig.save(\"scatter.svg\")",
         "icon": "/generated/plot_types/scatter.svg"
       },
       {
@@ -26763,7 +26764,7 @@
         "signature": "ax.step(x, y=None, where='pre', **kwargs)",
         "full_signature": "ax.step(x, y=None, where='pre', **kwargs)",
         "desc": "Plot a step curve (`where` in `'pre'`, `'mid'`, `'post'`).",
-        "full_desc": "Plot a step curve (`where` in `'pre'`, `'mid'`, `'post'`).",
+        "full_desc": "Plot a step curve (`where` in `'pre'`, `'mid'`, `'post'`).\n\nDraws piecewise-constant step lines with transition placement controlled by where ('pre', 'mid', or 'post').",
         "params": [
           {
             "name": "x",
@@ -26790,8 +26791,8 @@
             "desc": "Additional formatting, styling, or backend keyword arguments."
           }
         ],
-        "returns": "Axes",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.step(x)\nfig.save(\"step.svg\")",
+        "returns": "List of step line artists.",
+        "example": "import numpy as np\nimport plotato as plt\n\nx = np.arange(10)\ny = [1.2, 2.5, 2.1, 3.8, 3.2, 4.5, 4.0, 5.1, 4.4, 5.6]\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.step(x, y, where=\"mid\", color=\"#e87d4b\", lw=2.0)\nax.format(xlabel=\"step\", ylabel=\"level\", title=\"Step plot\")\nfig.save(\"step.svg\")",
         "icon": "/generated/plot_types/step.svg"
       },
       {
@@ -27098,7 +27099,7 @@
         "signature": "ax.streamplot(*args, x=None, y=None, u=None, v=None, density=1.0, linewidth=None, lw=None, color=None, ...)",
         "full_signature": "ax.streamplot(*args, x=None, y=None, u=None, v=None, density=1.0, linewidth=None, lw=None, color=None, c=None, cmap=None, colormap=None, cmap_kw=None, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, arrowsize=None, arrow_size=4.0, alpha=1.0, label=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None)",
         "desc": "Draw streamlines of a 2D vector field `(u, v)` on grid `(x, y)` or `(u, v)`.",
-        "full_desc": "Draw streamlines of a 2D vector field `(u, v)` on grid `(x, y)` or `(u, v)`.",
+        "full_desc": "Draw streamlines of a 2D vector field `(u, v)` on grid `(x, y)` or `(u, v)`.\n\nIntegrates continuous streamlines across a 2D vector field (U, V) with evenly spaced flow lines and directional arrows.",
         "params": [
           {
             "name": "*args",
@@ -27317,8 +27318,8 @@
             "desc": ""
           }
         ],
-        "returns": "Mappable | Axes",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.streamplot()\nfig.save(\"streamplot.svg\")",
+        "returns": "StreamplotSet.",
+        "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(-2, 2, 25)\ny = np.linspace(-2, 2, 25)\nX, Y = np.meshgrid(x, y)\nU = -1 - X**2 + Y\nV = 1 + X - Y**2\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.streamplot(x, y, U, V, color=\"#28b7b4\")\nax.format(title=\"Streamlines\")\nfig.save(\"streamplot.svg\")",
         "icon": "/generated/plot_types/streamplot.svg"
       },
       {
@@ -27991,7 +27992,7 @@
         "signature": "ax.tricontourf(*args, z=None, levels=None, triangles=None, data=None, cmap=None, colormap=None, colors=N, ...)",
         "full_signature": "ax.tricontourf(*args, z=None, levels=None, triangles=None, data=None, cmap=None, colormap=None, colors=None, cmap_kw=None, sequential=False, cyclic=False, diverging=None, qualitative=False, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, labels=False, labels_kw=None, inbounds=None, autoformat=True, transform=None, alpha=1.0, label=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
         "desc": "Draw filled contours on an unstructured triangular grid.",
-        "full_desc": "Draw filled contours on an unstructured triangular grid.",
+        "full_desc": "Draw filled contours on an unstructured triangular grid.\n\nTriangulates unstructured (x, y) coordinates and draws filled contours across the resulting Delaunay mesh.",
         "params": [
           {
             "name": "*args",
@@ -28228,8 +28229,8 @@
             "desc": ""
           }
         ],
-        "returns": "Mappable",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.tricontourf()\nfig.save(\"tricontourf.svg\")",
+        "returns": "Mappable TriContourSet.",
+        "example": "import numpy as np\nimport plotato as plt\n\nrng = np.random.default_rng(2)\nx = rng.uniform(-2, 2, 120)\ny = rng.uniform(-2, 2, 120)\nz = np.exp(-(x**2 + y**2)) - 0.5 * np.exp(-((x - 1)**2 + (y + 1)**2))\n\nfig, ax = plt.subplots(refwidth=3.4)\nm = ax.tricontourf(x, y, z, levels=9, cmap=\"Viridis\")\nax.colorbar(m, loc=\"r\", label=\"z\")\nax.format(title=\"Unstructured contours\")\nfig.save(\"tricontourf.svg\")",
         "icon": "/generated/plot_types/tricontourf.svg"
       },
       {
@@ -28987,7 +28988,7 @@
         "signature": "ax.violinplot(dataset=None, positions=None, widths=None, vert=True, width=None, horizontal=None, showme, ...)",
         "full_signature": "ax.violinplot(dataset=None, positions=None, widths=None, vert=True, width=None, horizontal=None, showmedians=True, show_median=None, show_box=True, means=False, mean=False, medians=None, median=None, barstds=None, boxstds=None, shadestds=None, whiskerprops=None, boxprops=None, medianprops=None, meanprops=None, hatch=None, hatches=None, fillalpha=None, lw=None, linewidth=None, data=None, x=None, y=None, hue=None, by=None, color=None, fillcolor=None, facecolor=None, fc=None, edgecolor=None, alpha=0.75, label=None, labels=None, zorder=None, cycle=None, cycle_kw=None, **extra_kwargs)",
         "desc": "Draw a KDE violin plot, supporting `data=` + `hue=`/`by=` dodged grouping and per-violin color cycling.",
-        "full_desc": "Draw a KDE violin plot, supporting `data=` + `hue=`/`by=` dodged grouping and per-violin color cycling.",
+        "full_desc": "Draw a KDE violin plot, supporting `data=` + `hue=`/`by=` dodged grouping and per-violin color cycling.\n\nComputes Gaussian KDE envelopes and inner quartile bars natively in Rust for fast multi-group comparisons.",
         "params": [
           {
             "name": "dataset",
@@ -29242,8 +29243,8 @@
             "desc": ""
           }
         ],
-        "returns": "_ArtistList",
-        "example": "import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.violinplot()\nfig.save(\"violinplot.svg\")",
+        "returns": "Violin artist collection.",
+        "example": "import numpy as np\nimport plotato as plt\n\nrng = np.random.default_rng(3)\ngroups = [rng.normal(mu, s, 160) for mu, s in [(0.8, 0.5), (1.7, 0.7), (1.3, 0.4)]]\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.violinplot(groups)\nax.format(ylabel=\"value\", title=\"Violin plot\")\nfig.save(\"violin.svg\")",
         "icon": "/generated/plot_types/violin.svg"
       },
       {
@@ -29492,6 +29493,224 @@
       }
     ]
   },
+  "projections": [
+    {
+      "slug": "proj-robin",
+      "symbol": "proj=\"robin\"",
+      "name": "proj_robin",
+      "lang": "python",
+      "section": "Projections & WCS",
+      "group": "Geo & astronomy (WCS)",
+      "kind": "projection",
+      "signature": "plt.subplots(proj=\"robin\", proj_kw={\"lon_0\": 0.0})",
+      "full_signature": "plt.subplots(proj=\"robin\", proj_kw={\"lon_0\": 0.0})",
+      "desc": "Pure-Rust Robinson pseudocylindrical world map projection with bundled Natural Earth coastlines.",
+      "full_desc": "Creates a global Robinson map projection inside plotato-geo without Cartopy, GEOS, or PROJ. Supports filled contours, coastlines, country borders, land/ocean fills, and labeled lat/lon graticules.",
+      "params": [
+        {
+          "name": "proj",
+          "type": "str",
+          "default": "\"robin\"",
+          "desc": "Selects the Robinson world projection."
+        },
+        {
+          "name": "lon_0",
+          "type": "float",
+          "default": "0.0",
+          "desc": "Central meridian longitude in degrees (via proj_kw)."
+        },
+        {
+          "name": "coast",
+          "type": "bool",
+          "default": "False",
+          "desc": "Draw Natural Earth coastlines (via ax.format)."
+        },
+        {
+          "name": "borders",
+          "type": "bool",
+          "default": "False",
+          "desc": "Draw country borders (via ax.format)."
+        },
+        {
+          "name": "lonlines / latlines",
+          "type": "float",
+          "default": "60 / 30",
+          "desc": "Graticule meridian and parallel spacing in degrees."
+        }
+      ],
+      "returns": "(fig, ax) with a GeoAxes backed by plotato-geo.",
+      "example": "import numpy as np\nimport plotato as plt\n\nlon = np.linspace(-180, 180, 120)\nlat = np.linspace(-90, 90, 60)\nLON, LAT = np.meshgrid(lon, lat)\nZ = np.cos(np.deg2rad(LAT) * 2) * np.sin(np.deg2rad(LON) * 2)\n\nfig, ax = plt.subplots(proj=\"robin\", refwidth=4.6)\nm = ax.contourf(lon, lat, Z, levels=11, cmap=\"IceFire\")\nax.colorbar(m, loc=\"b\", label=\"anomaly\")\nax.format(coast=True, borders=True, lonlines=60, latlines=30, labels=True)\nfig.save(\"robinson.png\")",
+      "icon": "/generated/plot_types/proj_robin.svg"
+    },
+    {
+      "slug": "proj-ortho",
+      "symbol": "proj=\"ortho\"",
+      "name": "proj_ortho",
+      "lang": "python",
+      "section": "Projections & WCS",
+      "group": "Geo & astronomy (WCS)",
+      "kind": "projection",
+      "signature": "plt.subplots(proj=\"ortho\", proj_kw={\"lon_0\": 10.0, \"lat_0\": 45.0})",
+      "full_signature": "plt.subplots(proj=\"ortho\", proj_kw={\"lon_0\": 10.0, \"lat_0\": 45.0})",
+      "desc": "Pure-Rust orthographic hemisphere globe projection with automatic horizon clipping.",
+      "full_desc": "Renders Earth as viewed from space with native horizon clipping of continents, coastlines, and data polygons inside plotato-geo.",
+      "params": [
+        {
+          "name": "proj",
+          "type": "str",
+          "default": "\"ortho\"",
+          "desc": "Selects the orthographic globe projection."
+        },
+        {
+          "name": "lon_0",
+          "type": "float",
+          "default": "0.0",
+          "desc": "Center longitude facing the viewer in degrees."
+        },
+        {
+          "name": "lat_0",
+          "type": "float",
+          "default": "0.0",
+          "desc": "Center latitude facing the viewer in degrees."
+        },
+        {
+          "name": "land / ocean",
+          "type": "bool",
+          "default": "False",
+          "desc": "Fill Natural Earth land and ocean polygons via ax.format()."
+        }
+      ],
+      "returns": "(fig, ax) with an orthographic GeoAxes.",
+      "example": "import plotato as plt\n\nfig, ax = plt.subplots(proj=\"ortho\", proj_kw={\"lon_0\": 10, \"lat_0\": 45}, refwidth=3.6)\nax.format(coast=True, land=True, ocean=True, grid=True, title=\"Europe & Africa\")\nfig.save(\"globe.svg\")",
+      "icon": "/generated/plot_types/proj_ortho.svg"
+    },
+    {
+      "slug": "proj-polar",
+      "symbol": "proj=\"polar\"",
+      "name": "polar",
+      "lang": "python",
+      "section": "Projections & WCS",
+      "group": "Geo & astronomy (WCS)",
+      "kind": "projection",
+      "signature": "plt.subplots(proj=\"polar\")",
+      "full_signature": "plt.subplots(proj=\"polar\")",
+      "desc": "Polar (theta, r) coordinate axes with configurable angular zero location and direction.",
+      "full_desc": "Plots curves, scatter points, bars, and filled sectors in polar coordinates (radians, radius) with native circular gridlines and degree labels.",
+      "params": [
+        {
+          "name": "proj",
+          "type": "str",
+          "default": "\"polar\"",
+          "desc": "Creates a polar axes."
+        },
+        {
+          "name": "theta0",
+          "type": "str",
+          "default": "\"E\"",
+          "desc": "Direction of 0 degrees ('E', 'N', 'W', 'S') via ax.format()."
+        },
+        {
+          "name": "thetadir",
+          "type": "int",
+          "default": "1",
+          "desc": "1 for counter-clockwise, -1 for clockwise angles."
+        },
+        {
+          "name": "rlim",
+          "type": "tuple",
+          "default": "auto",
+          "desc": "Radial axis limits (rmin, rmax)."
+        }
+      ],
+      "returns": "(fig, ax) with a PolarAxes.",
+      "example": "import numpy as np\nimport plotato as plt\n\ntheta = np.linspace(0, 2 * np.pi, 240)\nr = 1.0 + 0.45 * np.cos(3 * theta)\n\nfig, ax = plt.subplots(proj=\"polar\", refwidth=3.4)\nax.plot(theta, r, color=\"#e87d4b\", lw=2.0)\nax.format(title=\"Polar curve\")\nfig.save(\"polar.svg\")",
+      "icon": "/generated/plot_types/polar.svg"
+    },
+    {
+      "slug": "proj-taylor",
+      "symbol": "proj=\"taylor\"",
+      "name": "taylor",
+      "lang": "python",
+      "section": "Projections & WCS",
+      "group": "Geo & astronomy (WCS)",
+      "kind": "projection",
+      "signature": "plt.subplots(proj=\"taylor\")",
+      "full_signature": "plt.subplots(proj=\"taylor\")",
+      "desc": "Taylor diagram axes comparing model standard deviation, correlation, and centered RMS error.",
+      "full_desc": "Built-in scientific Taylor diagram displaying standard deviation radially, Pearson correlation azimuthally, and centered RMS contours around a reference observation.",
+      "params": [
+        {
+          "name": "proj",
+          "type": "str",
+          "default": "\"taylor\"",
+          "desc": "Creates a Taylor diagram quadrant or hemisphere."
+        },
+        {
+          "name": "ref_std",
+          "type": "float",
+          "default": "1.0",
+          "desc": "Reference observation standard deviation."
+        },
+        {
+          "name": "rlim",
+          "type": "tuple",
+          "default": "auto",
+          "desc": "Maximum standard deviation radius."
+        }
+      ],
+      "returns": "(fig, ax) with a TaylorAxes.",
+      "example": "import numpy as np\nimport plotato as plt\n\nfig, ax = plt.subplots(proj=\"taylor\", refwidth=3.6)\nstds = [0.95, 1.15, 0.82]\ncorrs = [0.94, 0.86, 0.78]\nax.scatter(np.arccos(corrs), stds, s=48, color=[\"#ebb04d\", \"#28b7b4\", \"#d95840\"])\nax.format(title=\"Model skill (Taylor)\")\nfig.save(\"taylor.svg\")",
+      "icon": "/generated/plot_types/taylor.svg"
+    },
+    {
+      "slug": "proj-wcs",
+      "symbol": "projection=wcs",
+      "name": "wcs",
+      "lang": "python",
+      "section": "Projections & WCS",
+      "group": "Geo & astronomy (WCS)",
+      "kind": "projection",
+      "signature": "plt.subplots(projection=wcs, slices=None)",
+      "full_signature": "plt.subplots(projection=wcs, slices=None)",
+      "desc": "Native Rust astronomy FITS WCS + SIP projection accepting astropy.wcs.WCS objects directly.",
+      "full_desc": "Evaluates FITS WCS projections and SIP polynomial distortions natively in Rust to < 1e-6 deg agreement with Astropy wcslib. Draws curved sexagesimal RA/Dec graticules, Galactic/FK5/ICRS/Ecliptic overlays, synthesized radio beams (ax.add_beam), and angular scalebars (ax.add_scalebar).",
+      "params": [
+        {
+          "name": "projection",
+          "type": "astropy.wcs.WCS",
+          "default": "",
+          "desc": "An Astropy WCS object (2D, or 3D/4D spectral cube with slices=)."
+        },
+        {
+          "name": "slices",
+          "type": "tuple",
+          "default": "None",
+          "desc": "Slice selector for 3D/4D FITS cubes, e.g. ('x', 'y', 10)."
+        },
+        {
+          "name": "ax.add_beam",
+          "type": "method",
+          "default": "",
+          "desc": "Draw a synthesized radio beam ellipse (accepts astropy.units.Quantity)."
+        },
+        {
+          "name": "ax.add_scalebar",
+          "type": "method",
+          "default": "",
+          "desc": "Draw an angular scalebar (accepts astropy.units.Quantity)."
+        },
+        {
+          "name": "ax.get_coords_overlay",
+          "type": "method",
+          "default": "",
+          "desc": "Overlay 'galactic', 'fk5', 'icrs', or 'ecliptic' coordinates."
+        }
+      ],
+      "returns": "(fig, ax) with a native Rust WCSAxes.",
+      "example": "import numpy as np\nfrom astropy.wcs import WCS\nimport astropy.units as u\nimport plotato as plt\n\nwcs = WCS(naxis=2)\nwcs.wcs.crpix = [64.0, 64.0]\nwcs.wcs.cdelt = [-0.01, 0.01]\nwcs.wcs.crval = [202.47, 47.20]\nwcs.wcs.ctype = [\"RA---TAN\", \"DEC--TAN\"]\n\nyy, xx = np.mgrid[:128, :128]\nsky = np.exp(-((xx - 64) ** 2 + (yy - 64) ** 2) / (2 * 16.0 ** 2))\n\nfig, ax = plt.subplots(projection=wcs, refwidth=3.6)\nax.imshow(sky, origin=\"lower\", cmap=\"Magma\")\nax.add_beam(major=12 * u.arcmin, minor=8 * u.arcmin, pa=32.0)\nax.add_scalebar(length=20 * u.arcmin, label=\"20'\")\nax.format(title=\"Native Rust TAN WCS\")\nfig.save(\"wcs_sky.pdf\")",
+      "icon": "/generated/plot_types/wcs.svg"
+    }
+  ],
   "rust": [
     {
       "slug": "rust-plotato-subplots",
