@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import re
+import shutil
 import struct
 import xml.etree.ElementTree as ET
 import zlib
@@ -988,6 +989,13 @@ def test_v02_typst_latex_math_backend(tmp_path: Path) -> None:
     assert "#mp_label(" in typst_src
     assert fig.render(backend="typst") == typst_src
 
+    typ_path = fig.save(tmp_path / "latex_math.typ")
+    assert typ_path.exists()
+    assert typ_path.read_text(encoding="utf-8") == typst_src
+
+    if shutil.which("typst") is None:
+        return
+
     pdf_bytes = fig.to_pdf(backend="typst")
     _assert_valid_pdf(pdf_bytes, min_bytes=2000)
 
@@ -999,10 +1007,6 @@ def test_v02_typst_latex_math_backend(tmp_path: Path) -> None:
     rgba = _decode_png_rgba(png_bytes)
     assert float(np.std(rgba[:, :, :3])) > 8.0
     assert int(np.sum(np.any(rgba[:, :, :3] < 245, axis=2))) > 1500
-
-    typ_path = fig.save(tmp_path / "latex_math.typ")
-    assert typ_path.exists()
-    assert typ_path.read_text(encoding="utf-8") == typst_src
 
     pdf_path = fig.save(tmp_path / "latex_math.pdf", backend="typst")
     _assert_valid_pdf(pdf_path.read_bytes(), min_bytes=2000)
