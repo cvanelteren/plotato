@@ -31,16 +31,17 @@ pub use plotato_core::{
     CurvedQuiverTrajectory, FigureSpec, FormatterSpec, GeoProjection, GridCell, GridSpec,
     GroupedBoxConfig, GroupedSeriesLayout, GroupedViolinConfig, GuideSpec, GuideTarget, InsetSpec,
     IntegratorKind, Interpolation, LegendEntry, LegendLocation, LegendSwatchKind, LocatorSpec,
-    PanelSpec, PatchSpec, PolarConfig, RenderBackend, RenderOptions, RenderOutput, SQRT3_OVER_2,
-    SankeyAlign, SankeyConfig, SankeyFlow, SankeyLayout, SankeyNodeLayout, SankeyRibbonLayout,
-    ScaleKind, SecondaryAxisSpec, SeriesSpec, ShareMode, Side, StepMode, TernaryConfig,
-    ThemeOverride, TreemapConfig, TreemapRect, ViolinGroupData, WcsSpec, add_curved_arrow,
-    add_rounded_rect, apply_beeswarm, apply_beeswarm_with_theme, apply_card, apply_curved_quiver,
-    apply_grouped_boxplot, apply_grouped_violin, apply_sankey, apply_ternary_frame, apply_treemap,
-    barycentric_to_cartesian, barycentric_to_cartesian_slice, bilinear_sample,
-    cartesian_to_barycentric, cartesian_to_barycentric_slice, compute_beeswarm_offsets,
-    compute_beeswarm_offsets_elliptical, compute_curved_quiver, compute_dodged_positions,
-    compute_sankey_layout, is_dark_theme, rounded_rect_points, squarify_treemap,
+    PanelSpec, PatchSpec, PolarConfig, RaincloudConfig, RenderBackend, RenderOptions, RenderOutput,
+    RidgelineConfig, SQRT3_OVER_2, SankeyAlign, SankeyConfig, SankeyFlow, SankeyLayout,
+    SankeyNodeLayout, SankeyRibbonLayout, ScaleKind, SecondaryAxisSpec, SeriesSpec, ShareMode,
+    Side, StepMode, TernaryConfig, ThemeOverride, TreemapConfig, TreemapRect, ViolinGroupData,
+    WcsSpec, add_curved_arrow, add_rounded_rect, apply_beeswarm, apply_beeswarm_with_theme,
+    apply_card, apply_curved_quiver, apply_grouped_boxplot, apply_grouped_violin, apply_raincloud,
+    apply_ridgeline, apply_sankey, apply_ternary_frame, apply_treemap, barycentric_to_cartesian,
+    barycentric_to_cartesian_slice, bilinear_sample, cartesian_to_barycentric,
+    cartesian_to_barycentric_slice, compute_beeswarm_offsets, compute_beeswarm_offsets_elliptical,
+    compute_curved_quiver, compute_dodged_positions, compute_sankey_layout, is_dark_theme,
+    rounded_rect_points, squarify_treemap,
 };
 pub use plotato_export_pdf::{PdfBackend, PdfError};
 pub use plotato_export_svg::{SvgBackend, SvgError};
@@ -794,6 +795,39 @@ impl<'a> AxesHandle<'a> {
         self
     }
 
+    /// Add a publication-grade raincloud plot (half-KDE cloud + compact quartile boxplot + beeswarm rain).
+    pub fn raincloud(&mut self, groups: &[(&str, &[f64])], cfg: &RaincloudConfig) -> &mut Self {
+        let theme = self.spec.effective_theme();
+        apply_raincloud(self.spec_mut(), groups, cfg, &theme);
+        self
+    }
+
+    /// Add a stacked overlapping KDE ridgeline (joy) plot.
+    pub fn ridgeline(&mut self, groups: &[(&str, &[f64])], cfg: &RidgelineConfig) -> &mut Self {
+        let theme = self.spec.effective_theme();
+        let mut resolved_cfg = cfg.clone();
+        if resolved_cfg.colors.is_none()
+            && let Some(ref cmap_name) = resolved_cfg.colormap
+            && let Ok(cm) = self.spec.resolve_colormap(cmap_name)
+            && !groups.is_empty()
+        {
+            let n = groups.len();
+            let cols = (0..n)
+                .map(|i| {
+                    let t = if n == 1 {
+                        0.5
+                    } else {
+                        0.08 + 0.84 * (i as f64 / (n - 1) as f64)
+                    };
+                    cm.sample(t)
+                })
+                .collect();
+            resolved_cfg.colors = Some(cols);
+        }
+        apply_ridgeline(self.spec_mut(), groups, &resolved_cfg, &theme);
+        self
+    }
+
     /// Draw a squarified treemap with default styling on this subplot.
     ///
     /// # Panics
@@ -1536,5 +1570,70 @@ mod tests {
         assert!(!embed.to_ascii_lowercase().contains("<!doctype"));
         assert!(!embed.to_ascii_lowercase().contains("<html"));
         assert!(embed.contains("data-mp-action=\"download-png\""));
+
+    #[test]
+    fn raincloud_and_ridgeline_export_svg_pdf_typst_html_and_cpu_png() {
+        let mut fig = subplots(1, 2);
+        fig.size_in(10.0, 4.2);
+
+        let g0: Vec<f64> = (0..48)
+            .map(|i| -1.2 + 2.4 * (i as f64 / 47.0) + ((i * 5) % 4) as f64 * 0.08)
+            .collect();
+        let g1: Vec<f64> = (0..48)
+            .map(|i| 0.4 + 2.8 * (i as f64 / 47.0) + ((i * 7) % 5) as f64 * 0.07)
+            .collect();
+        let g2: Vec<f64> = (0..48)
+            .map(|i| 1.8 + 2.2 * (i as f64 / 47.0) - ((i * 3) % 4) as f64 * 0.09)
+            .collect();
+        let groups: [(&str, &[f64]); 3] = [("Baseline", &g0), ("Dose A", &g1), ("Dose B", &g2)];
+
+        fig.axes(0)
+            .raincloud(
+                &groups,
+                &RaincloudConfig {
+                    horizontal: true,
+                    show_means: true,
+                    ..RaincloudConfig::default()
+                },
+            )
+            .title("Raincloud Distribution")
+            .xlabel("Response");
+
+        fig.axes(1)
+            .ridgeline(
+                &groups,
+                &RidgelineConfig {
+                    overlap: 1.5,
+                    show_medians: true,
+                    colormap: Some("Viridis".to_string()),
+                    ..RidgelineConfig::default()
+                },
+            )
+            .title("Ridgeline Density")
+            .xlabel("Response");
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.contains("Raincloud Distribution"));
+        assert!(svg.contains("Ridgeline Density"));
+        assert!(svg.contains("Baseline"));
+        assert!(svg.contains("Dose B"));
+
+        let pdf = fig.to_pdf().expect("to_pdf");
+        assert!(pdf.starts_with(b"%PDF-"));
+        assert!(pdf.len() > 500);
+
+        let typst = fig.to_typst().expect("to_typst");
+        assert!(typst.contains("#set page("));
+        assert!(typst.contains("Raincloud Distribution"));
+        assert!(typst.contains("Ridgeline Density"));
+
+        let html = fig.to_html().expect("to_html");
+        assert!(html.starts_with("<!doctype html>"));
+        assert!(html.contains("Raincloud Distribution"));
+
+        let png = fig.to_png_cpu(110.0).expect("to_png_cpu");
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+        assert!(png.len() > 500);
     }
 }
