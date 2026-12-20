@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172.80pt" height="129.60pt" viewBox="0 0 172.80 129.60">
+<defs>
+<clipPath id="clip-ax-0"><rect x="4.50" y="4.50" width="163.80" height="120.60"/></clipPath>
+</defs>
+<g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
+
+<rect x="4.50" y="4.50" width="163.80" height="120.60" fill="#cfc0b8" fill-opacity="0.000"/>
+<g clip-path="url(#clip-ax-0)">
+<line x1="56.51" y1="125.10" x2="56.51" y2="4.50" stroke="#a8b0bc" stroke-width="1.00" stroke-opacity="0.780" stroke-dasharray="4.00,2.20"/>
+<line x1="4.50" y1="99.76" x2="168.30" y2="99.76" stroke="#a8b0bc" stroke-width="0.85" stroke-opacity="0.550"/>
+<line x1="76.81" y1="16.73" x2="130.96" y2="16.73" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-opacity="0.920"/>
+<line x1="76.81" y1="13.73" x2="76.81" y2="19.73" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-opacity="0.920"/>
+<line x1="130.96" y1="13.73" x2="130.96" y2="19.73" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-opacity="0.920"/>
+<line x1="45.22" y1="34.21" x2="108.40" y2="34.21" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-opacity="0.920"/>
+<line x1="45.22" y1="31.21" x2="45.22" y2="37.21" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-opacity="0.920"/>
+<line x1="108.40" y1="31.21" x2="108.40" y2="37.21" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-opacity="0.920"/>
+<line x1="105.01" y1="51.69" x2="154.65" y2="51.69" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-opacity="0.920"/>
+<line x1="105.01" y1="48.69" x2="105.01" y2="54.69" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-opacity="0.920"/>
+<line x1="154.65" y1="48.69" x2="154.65" y2="54.69" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-opacity="0.920"/>
+<line x1="18.15" y1="69.17" x2="76.81" y2="69.17" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-opacity="0.920"/>
+<line x1="18.15" y1="66.17" x2="18.15" y2="72.17" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-opacity="0.920"/>
+<line x1="76.81" y1="66.17" x2="76.81" y2="72.17" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-opacity="0.920"/>
+<line x1="92.60" y1="86.65" x2="135.47" y2="86.65" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-opacity="0.920"/>
+<line x1="92.60" y1="83.65" x2="92.60" y2="89.65" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-opacity="0.920"/>
+<line x1="135.47" y1="83.65" x2="135.47" y2="89.65" stroke="#5ec2b0" stroke-width="1.50" stroke-linecap="round" stroke-opacity="0.920"/>
+<rect x="100.89" y="13.74" width="5.99" height="5.99" fill="#5ec2b0" fill-opacity="0.960" stroke="#181b20" stroke-width="0.60" stroke-opacity="0.960"/>
+<rect x="74.50" y="31.90" width="4.63" height="4.63" fill="#5ec2b0" fill-opacity="0.960" stroke="#181b20" stroke-width="0.60" stroke-opacity="0.960"/>
+<rect x="126.04" y="47.90" width="7.58" height="7.58" fill="#5ec2b0" fill-opacity="0.960" stroke="#181b20" stroke-width="0.60" stroke-opacity="0.960"/>
+<rect x="44.98" y="66.67" width="5.00" height="5.00" fill="#5ec2b0" fill-opacity="0.960" stroke="#181b20" stroke-width="0.60" stroke-opacity="0.960"/>
+<rect x="110.62" y="83.23" width="6.83" height="6.83" fill="#5ec2b0" fill-opacity="0.960" stroke="#181b20" stroke-width="0.60" stroke-opacity="0.960"/>
+<polygon points="88.32,112.87 100.00,107.97 111.68,112.87 100.00,117.76" fill="#e87d4b" fill-opacity="0.920" stroke="#7a6860" stroke-width="0.70" stroke-linejoin="round" stroke-opacity="0.920"/>
+</g>
+<line x1="4.50" y1="4.50" x2="4.50" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="4.50" y1="125.10" x2="168.30" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="4.50" y1="4.50" x2="168.30" y2="4.50" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="168.30" y1="4.50" x2="168.30" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+</g>
+</svg>
