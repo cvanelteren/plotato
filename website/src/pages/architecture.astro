@@ -131,9 +131,9 @@ const stages = [
 >
   <h2 id="architecture-map">Design &amp; architecture map</h2>
   <p>
-    Python via PyO3, native Rust via the
+    Python through PyO3, native Rust through the
     <a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer"><code>plotato</code></a>
-    crate, and Julia via <code>plotato-ffi</code> all produce the same scene graph. From there, every figure
+    crate, and Julia through <code>plotato-ffi</code> all produce the same scene graph. From there, every figure
     passes through one deterministic layout solver and one swappable <code>RenderBackend</code> trait.
   </p>
 
