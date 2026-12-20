@@ -51,6 +51,26 @@ const year = new Date().getFullYear();
           <li><a href="https://pypi.org/project/plotato/" target="_blank" rel="noopener noreferrer">Plotato on PyPI</a></li>
           <li><a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer">Plotato on crates.io</a></li>
           <li><a href="https://ultraplot.readthedocs.io" target="_blank" rel="noopener noreferrer">UltraPlot docs</a></li>
+          <li>
+            <a
+              href="https://github.com/sponsors/cvanelteren"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="plt-footer-sponsor"
+            >
+              <svg
+                class="plt-footer-heart"
+                viewBox="0 0 16 16"
+                width="13"
+                height="13"
+                aria-hidden="true"
+                fill="currentColor"
+              >
+                <path d="M8 14.25a.75.75 0 0 1-.5-.19C3.67 10.67 1.5 8.63 1.5 5.75A3.75 3.75 0 0 1 8 3.21a3.75 3.75 0 0 1 6.5 2.54c0 2.88-2.17 4.92-6 8.31a.75.75 0 0 1-.5.19Z" />
+              </svg>
+              <span>Support the dev</span>
+            </a>
+          </li>
         </ul>
       </div>
     </div>
@@ -148,6 +168,19 @@ const year = new Date().getFullYear();
     color: var(--stage-ink);
     text-decoration: underline;
     text-underline-offset: 0.25em;
+  }
+
+  .plt-footer-sponsor {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+
+  .plt-footer-heart {
+    width: 0.85em;
+    height: 0.85em;
+    color: var(--sec-guide, #d95840);
+    flex-shrink: 0;
   }
 
   .plt-footer-bottom {
