@@ -73,8 +73,11 @@ mod tests {
         ax.config.title = Some("Signal Response".to_string());
         ax.config.xlabel = Some("Time (s)".to_string());
         ax.config.ylabel = Some("Amplitude (V)".to_string());
-        ax.series
-            .push(line_series(vec![0.0, 10.0], vec![0.0, 20.0], Some("Channel A")));
+        ax.series.push(line_series(
+            vec![0.0, 10.0],
+            vec![0.0, 20.0],
+            Some("Channel A"),
+        ));
 
         fig.guides.push(GuideSpec::Colorbar {
             target: GuideTarget::Axes(0),
@@ -863,8 +866,7 @@ mod tests {
         fig_lim.axes[0].config.xlim = Some((2.0, 8.0));
         fig_lim.axes[0].config.ylim = Some((-1.0, 1.0));
         fig_lim.axes[0].config.xticks = Some(vec![2.0, 5.0, 8.0]);
-        fig_lim.axes[0].config.xticklabels =
-            Some(vec!["low".into(), "mid".into(), "high".into()]);
+        fig_lim.axes[0].config.xticklabels = Some(vec!["low".into(), "mid".into(), "high".into()]);
         fig_lim.axes[0].config.title = Some("Aligned".into());
         fig_lim.axes[0].config.title_align = TextAlign::Left;
         fig_lim.axes[0].config.aspect = Some(1.0);
@@ -1056,11 +1058,8 @@ mod tests {
             .series
             .push(line_series(vec![0.0, 1.0], vec![-100.0, 100.0], None));
 
-        fig.axes[1].config.xscale = ScaleKind::Categorical(vec![
-            "Spring".into(),
-            "Summer".into(),
-            "Autumn".into(),
-        ]);
+        fig.axes[1].config.xscale =
+            ScaleKind::Categorical(vec!["Spring".into(), "Summer".into(), "Autumn".into()]);
         fig.axes[2].config.xscale = ScaleKind::DateTime;
         fig.axes[2].series.push(line_series(
             vec![1_700_000_000.0, 1_700_086_400.0],
@@ -1654,16 +1653,18 @@ mod tests {
 
         // Empty axes with only HLine does not collapse
         let mut fig_hline = FigureSpec::subplots(1, 1);
-        fig_hline.axes[0].patches.push(plotato_core::PatchSpec::HLine {
-            y: 5.0,
-            xmin_frac: 0.0,
-            xmax_frac: 1.0,
-            color: Color::BLACK,
-            linewidth: 1.0,
-            linestyle: LineStyle::Solid,
-            alpha: 1.0,
-            label: None,
-        });
+        fig_hline.axes[0]
+            .patches
+            .push(plotato_core::PatchSpec::HLine {
+                y: 5.0,
+                xmin_frac: 0.0,
+                xmax_frac: 1.0,
+                color: Color::BLACK,
+                linewidth: 1.0,
+                linestyle: LineStyle::Solid,
+                alpha: 1.0,
+                label: None,
+            });
         let lh = solve_layout(&fig_hline).unwrap();
         assert_eq!(lh.axes[0].x_bounds, (0.0, 1.0));
         assert_eq!(lh.axes[0].y_bounds, (0.0, 1.0));
@@ -2028,13 +2029,23 @@ mod tests {
         fig.grid.share_x_level = Some(2); // share limits, keep interior ticklabels
         fig.grid.share_y_level = Some(4); // share limits + ticklabels + panels
 
-        fig.axes[0].series.push(line_series(vec![0.0, 5.0], vec![0.0, 10.0], None));
-        fig.axes[1].series.push(line_series(vec![0.0, 5.0], vec![0.0, 20.0], None));
-        fig.axes[2].series.push(line_series(vec![0.0, 15.0], vec![0.0, 5.0], None));
-        fig.axes[3].series.push(line_series(vec![0.0, 5.0], vec![0.0, 5.0], None));
+        fig.axes[0]
+            .series
+            .push(line_series(vec![0.0, 5.0], vec![0.0, 10.0], None));
+        fig.axes[1]
+            .series
+            .push(line_series(vec![0.0, 5.0], vec![0.0, 20.0], None));
+        fig.axes[2]
+            .series
+            .push(line_series(vec![0.0, 15.0], vec![0.0, 5.0], None));
+        fig.axes[3]
+            .series
+            .push(line_series(vec![0.0, 5.0], vec![0.0, 5.0], None));
 
         let mut panel_ax = AxesSpec::new(50, fig.axes[0].cell);
-        panel_ax.series.push(line_series(vec![0.0, 1.0], vec![0.0, 2.0], None));
+        panel_ax
+            .series
+            .push(line_series(vec![0.0, 1.0], vec![0.0, 2.0], None));
         fig.axes[0].panels.push(PanelSpec {
             side: Side::Right,
             width_pt: 24.0,
@@ -2064,24 +2075,35 @@ mod tests {
         assert_eq!(layout.axes[0].y_bounds, layout.axes[1].y_bounds);
         assert!(layout.axes[0].show_y_ticklabels);
         assert!(!layout.axes[1].show_y_ticklabels);
-        assert_eq!(layout.axes[0].panels[0].axes.y_bounds, layout.axes[0].y_bounds);
+        assert_eq!(
+            layout.axes[0].panels[0].axes.y_bounds,
+            layout.axes[0].y_bounds
+        );
 
         // 8 grid super-labels emitted in span_labels
         assert_eq!(layout.span_labels.len(), 8);
 
         // ABC overrides & locations
         assert_eq!(layout.axes[0].abc_label.as_ref().unwrap().text, "(a)");
-        assert_eq!(layout.axes[0].abc_label.as_ref().unwrap().align, TextAlign::Center);
+        assert_eq!(
+            layout.axes[0].abc_label.as_ref().unwrap().align,
+            TextAlign::Center
+        );
         assert_eq!(layout.axes[1].abc_label.as_ref().unwrap().text, "Custom");
         assert!(layout.axes[1].abc_label.as_ref().unwrap().y > layout.axes[1].plot_box.center_y());
         assert!(layout.axes[2].abc_label.as_ref().unwrap().x > layout.axes[2].plot_box.right());
-        assert_eq!(layout.axes[3].abc_label.as_ref().unwrap().align, TextAlign::Right);
+        assert_eq!(
+            layout.axes[3].abc_label.as_ref().unwrap().align,
+            TextAlign::Right
+        );
     }
 
     #[test]
     fn tier1_colorbar_length_frac_discrete_and_legend_order_center() {
         let mut fig = FigureSpec::subplots(1, 1);
-        fig.axes[0].series.push(line_series(vec![0.0, 1.0], vec![0.0, 1.0], None));
+        fig.axes[0]
+            .series
+            .push(line_series(vec![0.0, 1.0], vec![0.0, 1.0], None));
 
         // Outer colorbar with length_frac = 0.5 and Discrete norm
         fig.guides.push(GuideSpec::Colorbar {
@@ -2274,11 +2296,9 @@ mod tests {
     #[test]
     fn tier2_declarative_locators_formatters_on_axes_and_colorbar() {
         let mut fig = FigureSpec::subplots(1, 1);
-        fig.axes[0].series.push(line_series(
-            vec![0.0, 1.0],
-            vec![0.0, 100.0],
-            None,
-        ));
+        fig.axes[0]
+            .series
+            .push(line_series(vec![0.0, 1.0], vec![0.0, 100.0], None));
         fig.axes[0].config.xlim = Some((0.0, 1.0));
         fig.axes[0].config.ylim = Some((0.0, 100.0));
         fig.axes[0].config.x_locator = Some(plotato_core::LocatorSpec::Multiple {
@@ -2336,17 +2356,29 @@ mod tests {
         let layout = solve_layout(&fig).unwrap();
         let ax0 = &layout.axes[0];
         assert_eq!(
-            ax0.x_ticks.major.iter().map(|t| t.label.as_str()).collect::<Vec<_>>(),
+            ax0.x_ticks
+                .major
+                .iter()
+                .map(|t| t.label.as_str())
+                .collect::<Vec<_>>(),
             vec!["0%", "25%", "50%", "75%", "100%"]
         );
         assert_eq!(
-            ax0.y_ticks.major.iter().map(|t| t.label.as_str()).collect::<Vec<_>>(),
+            ax0.y_ticks
+                .major
+                .iter()
+                .map(|t| t.label.as_str())
+                .collect::<Vec<_>>(),
             vec!["0.0 K", "50.0 K", "100.0 K"]
         );
 
         let cb = &layout.colorbars[0];
         assert_eq!(
-            cb.ticks.major.iter().map(|t| t.label.as_str()).collect::<Vec<_>>(),
+            cb.ticks
+                .major
+                .iter()
+                .map(|t| t.label.as_str())
+                .collect::<Vec<_>>(),
             vec!["0%", "50%", "100%"]
         );
     }
@@ -2570,7 +2602,10 @@ mod tests {
         assert_eq!(cb.tick_len_pt, Some(0.0));
         assert_eq!(cb.tick_dir, Some(TickDirection::In));
         assert!(cb.minor_ticks);
-        assert!(!cb.ticks.minor.is_empty(), "minor ticks should be synthesized for custom ticks");
+        assert!(
+            !cb.ticks.minor.is_empty(),
+            "minor ticks should be synthesized for custom ticks"
+        );
         assert_eq!(cb.extend_size_pt, Some(9.0));
         assert!(cb.extend_rect);
         // Label stays inside canvas top bound
@@ -2587,19 +2622,27 @@ mod tests {
         fig.grid.align_labels = true;
 
         // Top-left: short y-tick labels; Bottom-left: wide y-tick labels
-        fig.axes[0].series.push(line_series(vec![0.0, 1.0], vec![0.0, 1.0], None));
+        fig.axes[0]
+            .series
+            .push(line_series(vec![0.0, 1.0], vec![0.0, 1.0], None));
         fig.axes[0].config.ylabel = Some("Y0".to_string());
         fig.axes[0].config.xlabel = Some("X0".to_string());
 
-        fig.axes[1].series.push(line_series(vec![0.0, 1.0], vec![0.0, 1.0], None));
+        fig.axes[1]
+            .series
+            .push(line_series(vec![0.0, 1.0], vec![0.0, 1.0], None));
         fig.axes[1].config.xlabel = Some("X1".to_string());
         fig.axes[1].config.tick_rotation_x = 45.0; // taller x-tick labels on right subplot in row 0
 
-        fig.axes[2].series.push(line_series(vec![0.0, 1.0], vec![0.0, 100000.0], None));
+        fig.axes[2]
+            .series
+            .push(line_series(vec![0.0, 1.0], vec![0.0, 100000.0], None));
         fig.axes[2].config.ylabel = Some("Y2".to_string());
         fig.axes[2].config.xlabel = Some("X2".to_string());
 
-        fig.axes[3].series.push(line_series(vec![0.0, 1.0], vec![0.0, 1.0], None));
+        fig.axes[3]
+            .series
+            .push(line_series(vec![0.0, 1.0], vec![0.0, 1.0], None));
         fig.axes[3].config.xlabel = Some("X3".to_string());
         fig.axes[3].config.tick_rotation_x = 60.0; // taller x-tick labels on right subplot in row 1
 
@@ -2658,7 +2701,10 @@ mod tests {
 
         assert_eq!(p_shared.y_bounds, host.y_bounds);
         assert_ne!(p_unshared.y_bounds, host.y_bounds);
-        assert!(p_unshared.y_bounds.1 < 10.0, "unshared panel keeps its own data range (~0..5)");
+        assert!(
+            p_unshared.y_bounds.1 < 10.0,
+            "unshared panel keeps its own data range (~0..5)"
+        );
     }
 
     #[test]
@@ -2942,7 +2988,12 @@ mod tests {
 
         // "A." and "Title" must NOT overlap horizontally
         assert_eq!(abc.text, "A.");
-        assert!(title.x > abc.x + 4.0, "title.x={} should be right of abc.x={}", title.x, abc.x);
+        assert!(
+            title.x > abc.x + 4.0,
+            "title.x={} should be right of abc.x={}",
+            title.x,
+            abc.x
+        );
         // Host title deflected BELOW top panel, ABOVE host plot_box
         assert!(title.y < host.plot_box.y);
         assert!(title.y > top_panel.plot_box.bottom());

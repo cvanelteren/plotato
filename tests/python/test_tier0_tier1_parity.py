@@ -29,7 +29,13 @@ def test_tier0_colorbar_norm_land_ocean_gridminor_xbounds_yrotation() -> None:
     fig, ax = mp.subplots()
     m = ax.pcolormesh(X, Y, Z, cmap="RdBu_r", norm=mp.DivergingNorm(0.0))
     # Tier 0 #1: colorbar(norm=...) no longer raises NameError
-    ax.colorbar(m, norm=mp.DivergingNorm(0.0, fair=True), length=0.7, drawedges=True, reverse=True)
+    ax.colorbar(
+        m,
+        norm=mp.DivergingNorm(0.0, fair=True),
+        length=0.7,
+        drawedges=True,
+        reverse=True,
+    )
     # Tier 0 #3, #4, #5: real minor gridlines, real spine bounds, yrotation, per-axis abc
     ax.format(
         xlim=(0.0, 1.0),
@@ -69,7 +75,17 @@ def test_tier0_colorbar_norm_land_ocean_gridminor_xbounds_yrotation() -> None:
 def test_tier0_custom_sliced_colormaps_and_190_catalog() -> None:
     cmaps = mp.available_colormaps()
     assert len(cmaps) >= 190
-    for expected in ("Fire", "Viridis", "BuRd", "batlow", "roma", "vik", "thermal", "haline", "rocket"):
+    for expected in (
+        "Fire",
+        "Viridis",
+        "BuRd",
+        "batlow",
+        "roma",
+        "vik",
+        "thermal",
+        "haline",
+        "rocket",
+    ):
         assert expected in cmaps
 
     # Custom sliced, merged, cut, and shifted colormaps render natively in Rust
@@ -80,7 +96,9 @@ def test_tier0_custom_sliced_colormaps_and_190_catalog() -> None:
 
     Z = np.outer(np.linspace(-1.0, 1.0, 16), np.linspace(0.0, 1.0, 16))
     fig, axs = mp.subplots(ncols=4, share=False)
-    for ax, cm, title in zip(axs, [sliced, merged, cut, shifted], ["Sliced", "Merged", "Cut", "Shifted"]):
+    for ax, cm, title in zip(
+        axs, [sliced, merged, cut, shifted], ["Sliced", "Merged", "Cut", "Shifted"]
+    ):
         ax.imshow(Z, cmap=cm, colorbar="b")
         ax.format(title=title)
     spec = json.loads(fig.to_json())
@@ -114,13 +132,19 @@ def test_tier0_new_scales_and_norms_native_rust() -> None:
         mp.DiscreteNorm([0.5, 2.0, 10.0, 40.0], norm=mp.LogNorm()),
     ]:
         fig, ax = mp.subplots()
-        m = ax.imshow(np.abs(Z) + 0.2 if isinstance(nm, mp.DiscreteNorm) else Z, cmap="vik", norm=nm)
+        m = ax.imshow(
+            np.abs(Z) + 0.2 if isinstance(nm, mp.DiscreteNorm) else Z,
+            cmap="vik",
+            norm=nm,
+        )
         ax.colorbar(m, loc="r")
         _assert_all_backends(fig)
 
 
 def test_tier1_rc_theme_override_and_config_helpers(tmp_path: Path) -> None:
-    with mp.rc.context({"font.size": 12.0, "axes.edgecolor": "gray7", "grid.alpha": 0.25}):
+    with mp.rc.context(
+        {"font.size": 12.0, "axes.edgecolor": "gray7", "grid.alpha": 0.25}
+    ):
         assert mp.rc.find("font.size") == 12.0
         assert mp.rc.fill({"fontsize": "font.size"}) == {"fontsize": 12.0}
         assert "font.size" in mp.rc.changed
@@ -159,7 +183,12 @@ def test_tier1_grid_journal_spacing_superlabels_getattr_and_dict_format() -> Non
     assert spec["grid"]["left_labels"] == ["Row 1", "Row 2"]
     assert spec["grid"]["top_labels"] == ["Col A", "Col B"]
     assert spec["grid"]["share_x_level"] == 2
-    assert [a["config"]["title"] for a in spec["axes"]] == ["One", "Two", "Three", "Four"]
+    assert [a["config"]["title"] for a in spec["axes"]] == [
+        "One",
+        "Two",
+        "Three",
+        "Four",
+    ]
     _assert_all_backends(fig)
 
 
@@ -170,7 +199,9 @@ def test_tier1_cross_cutting_plotting_stats_negpos_stacked_legends_and_text() ->
 
     fig, axs = mp.subplots(nrows=2, ncols=2, share=False)
     # 1. 2D statistical reduction + on-the-fly legend
-    axs[0, 0].plot(x, ens, means=True, shadestds=1, fadestds=2, label="Ensemble", legend="ur")
+    axs[0, 0].plot(
+        x, ens, means=True, shadestds=1, fadestds=2, label="Ensemble", legend="ur"
+    )
     axs[0, 0].text(1.5, 0.8, "Peak", rotation=25.0, border=True, bbox=True)
     axs[0, 0].curvedtext(x[:12], np.sin(x[:12]) - 0.5, "CURVED")
 
@@ -182,7 +213,9 @@ def test_tier1_cross_cutting_plotting_stats_negpos_stacked_legends_and_text() ->
     # 3. 2D robust + symmetric + vcenter + on-the-fly colorbar
     Z = rng.normal(0.0, 1.0, size=(16, 16))
     Z[0, 0] = 50.0  # outlier
-    axs[1, 0].pcolormesh(Z, cmap="RdBu_r", robust=True, symmetric=True, vcenter=0.0, colorbar="r")
+    axs[1, 0].pcolormesh(
+        Z, cmap="RdBu_r", robust=True, symmetric=True, vcenter=0.0, colorbar="r"
+    )
 
     # 4. fill_between(where=, negpos=), stairs, ecdf, legend ordering & sizelegend(area=True)
     y = np.sin(x)

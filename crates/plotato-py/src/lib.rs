@@ -126,7 +126,15 @@ mod tests {
         );
         assert_eq!(
             available_backends(),
-            vec!["auto", "wgpu-fast", "wgpu-quality", "svg", "pdf", "html", "typst"]
+            vec![
+                "auto",
+                "wgpu-fast",
+                "wgpu-quality",
+                "svg",
+                "pdf",
+                "html",
+                "typst"
+            ]
         );
         let mut expected_projs: Vec<String> = plotato_geo::GeoProjection::builtin_names()
             .iter()
@@ -154,7 +162,14 @@ mod tests {
         handle.set_suptitle(Some("Test Figure".to_string()));
         handle.set_abc(Some("(a)".to_string()), Some("ul")).unwrap();
         handle
-            .set_axes_projection_3d(1, Some(30.0), Some(-45.0), Some(3.0), Some(40.0), Some(true))
+            .set_axes_projection_3d(
+                1,
+                Some(30.0),
+                Some(-45.0),
+                Some(3.0),
+                Some(40.0),
+                Some(true),
+            )
             .unwrap();
         assert!(matches!(
             handle.spec.axes[1].projection,
@@ -176,12 +191,9 @@ mod tests {
             .spec
             .add_line(0, vec![0.0, 1.0, 2.0], vec![1.0, 3.0, 2.0], Some("Signal"))
             .unwrap();
-        handle.spec.add_legend(
-            GuideTarget::Axes(0),
-            LegendLocation::UpperRight,
-            None,
-            None,
-        );
+        handle
+            .spec
+            .add_legend(GuideTarget::Axes(0), LegendLocation::UpperRight, None, None);
         handle.spec.add_colorbar(
             GuideTarget::Figure,
             Side::Right,
@@ -340,11 +352,62 @@ mod tests {
             // Spines as tuple of names
             let sp_tup = PyTuple::new(py, ["left", "bottom"]).unwrap().into_any();
             h.format_axes(
-                1, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None, None, None, None, Some(&sp_tup), None, None, None, None, None, None,
-                None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None,
+                1,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(&sp_tup),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
                 None,
                 None,
                 None,
@@ -609,8 +672,17 @@ mod tests {
                 Some("S3D".into()),
             )
             .unwrap();
-            h.add_line3d(3, &x1, &y1, &x1, Some("r"), Some(1.5), 1.0, Some("L3D".into()))
-                .unwrap();
+            h.add_line3d(
+                3,
+                &x1,
+                &y1,
+                &x1,
+                Some("r"),
+                Some(1.5),
+                1.0,
+                Some("L3D".into()),
+            )
+            .unwrap();
 
             let v0 = PyList::new(py, [0.0_f64, 0.0, 0.0]).unwrap();
             let v1 = PyList::new(py, [1.0_f64, 0.0, 0.0]).unwrap();
@@ -618,8 +690,16 @@ mod tests {
             let verts = PyList::new(py, [&v0, &v1, &v2]).unwrap().into_any();
             let tri = PyList::new(py, [0_u32, 1, 2]).unwrap();
             let tris = PyList::new(py, [&tri]).unwrap().into_any();
-            h.add_mesh3d(3, &verts, &tris, None, Some("teal"), 0.9, Some("M3D".into()))
-                .unwrap();
+            h.add_mesh3d(
+                3,
+                &verts,
+                &tris,
+                None,
+                Some("teal"),
+                0.9,
+                Some("M3D".into()),
+            )
+            .unwrap();
 
             // Annotation
             h.add_annotation(
@@ -722,17 +802,14 @@ mod tests {
 
     #[test]
     fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
-        use plotato_core::{ColorNorm, GeoProjection, PatchSpec, SeriesSpec};
         use numpy::PyUntypedArrayMethods;
+        use plotato_core::{ColorNorm, GeoProjection, PatchSpec, SeriesSpec};
 
         Python::initialize();
         Python::attach(|py| {
             let mut h = FigureHandle::subplots(
                 2, 2, None, None, None, None, None, None, true, true, None, 100.0, None, None,
-                None,
-                None,
-                None,
-                None,
+                None, None, None, None,
             )
             .unwrap();
 
@@ -811,7 +888,8 @@ mod tests {
                 }
             ));
             // set_camera3d preserves Globe3D
-            h.set_camera3d(2, Some(15.0), None, None, None, None).unwrap();
+            h.set_camera3d(2, Some(15.0), None, None, None, None)
+                .unwrap();
             if let AxesProjection::Globe3D { camera, .. } = &h.spec.axes[2].projection {
                 assert!((camera.elev_deg - 15.0).abs() < 1e-9);
             } else {
@@ -830,18 +908,108 @@ mod tests {
 
             let x = PyList::new(py, [0.0_f64, 1.0, 2.0]).unwrap().into_any();
             let y = PyList::new(py, [10.0_f64, 20.0, 15.0]).unwrap().into_any();
-            h.add_line(tx_id, &x, &y, Some("TwinX".into()), None, None, None, None, None, 1.0, None, None)
-                .unwrap();
-            h.add_line(ty_id, &x, &y, Some("TwinY".into()), None, None, None, None, None, 1.0, None, None)
-                .unwrap();
-            h.add_line(panel_id, &x, &y, Some("Panel".into()), None, None, None, None, None, 1.0, None, None)
-                .unwrap();
+            h.add_line(
+                tx_id,
+                &x,
+                &y,
+                Some("TwinX".into()),
+                None,
+                None,
+                None,
+                None,
+                None,
+                1.0,
+                None,
+                None,
+            )
+            .unwrap();
+            h.add_line(
+                ty_id,
+                &x,
+                &y,
+                Some("TwinY".into()),
+                None,
+                None,
+                None,
+                None,
+                None,
+                1.0,
+                None,
+                None,
+            )
+            .unwrap();
+            h.add_line(
+                panel_id,
+                &x,
+                &y,
+                Some("Panel".into()),
+                None,
+                None,
+                None,
+                None,
+                None,
+                1.0,
+                None,
+                None,
+            )
+            .unwrap();
             h.format_axes(
-                tx_id, None, None, None, Some("Right Y".into()), None, None, None, None, None, None,
-                None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None, Some("C3"),
+                tx_id,
+                None,
+                None,
+                None,
+                Some("Right Y".into()),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some("C3"),
                 None,
                 None,
                 None,
@@ -856,21 +1024,86 @@ mod tests {
             .unwrap();
             assert_eq!(h.spec.axes[3].twin_x.as_ref().unwrap().series.len(), 1);
             assert_eq!(
-                h.spec.axes[3].twin_x.as_ref().unwrap().config.ylabel.as_deref(),
+                h.spec.axes[3]
+                    .twin_x
+                    .as_ref()
+                    .unwrap()
+                    .config
+                    .ylabel
+                    .as_deref(),
                 Some("Right Y")
             );
-            assert!(h.spec.axes[3].twin_x.as_ref().unwrap().config.y_color.is_some());
+            assert!(
+                h.spec.axes[3]
+                    .twin_x
+                    .as_ref()
+                    .unwrap()
+                    .config
+                    .y_color
+                    .is_some()
+            );
             assert_eq!(h.spec.axes[3].twin_y.as_ref().unwrap().series.len(), 1);
             assert_eq!(h.spec.axes[3].panels[0].axes.series.len(), 1);
 
             // ColorNorm parsing (string, tuple, dict)
             let log_norm = "log".into_pyobject(py).unwrap().into_any();
             h.format_axes(
-                0, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, Some(&log_norm), None, None, None, None, None, None, None, None, None, None,
-                None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None,
+                0,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(&log_norm),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
                 None,
                 None,
                 None,
@@ -895,11 +1128,62 @@ mod tests {
             .unwrap()
             .into_any();
             h.format_axes(
-                1, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, Some(&ts_norm), None, None, None, None, None, None, None, None, None, None,
-                None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None,
+                1,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(&ts_norm),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
                 None,
                 None,
                 None,
@@ -922,11 +1206,62 @@ mod tests {
             b_dict.set_item("boundaries", [0.0_f64, 1.0, 5.0]).unwrap();
             let b_norm = b_dict.into_any();
             h.format_axes(
-                2, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, Some(&b_norm), None, None, None, None, None, None, None, None, None, None,
-                None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None,
+                2,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(&b_norm),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
                 None,
                 None,
                 None,
@@ -970,8 +1305,20 @@ mod tests {
                 }
             ));
 
-            h.add_stem(3, &x, &y, 0.0, Some("#2b5b84"), None, Some(1.2), Some(4.0), 1.0, Some("Stem".into()), None)
-                .unwrap();
+            h.add_stem(
+                3,
+                &x,
+                &y,
+                0.0,
+                Some("#2b5b84"),
+                None,
+                Some(1.2),
+                Some(4.0),
+                1.0,
+                Some("Stem".into()),
+                None,
+            )
+            .unwrap();
 
             let pie_vals = PyList::new(py, [30.0_f64, 50.0, 20.0]).unwrap().into_any();
             h.add_pie(
@@ -1009,16 +1356,59 @@ mod tests {
             .unwrap();
 
             // All 8 PatchSpec variants
-            h.add_hline(3, 5.0, 0.0, 1.0, Some("k"), Some(1.0), Some("--"), 0.8, Some("HL".into()))
-                .unwrap();
+            h.add_hline(
+                3,
+                5.0,
+                0.0,
+                1.0,
+                Some("k"),
+                Some(1.0),
+                Some("--"),
+                0.8,
+                Some("HL".into()),
+            )
+            .unwrap();
             h.add_vline(3, 1.0, 0.0, 1.0, Some("k"), Some(1.0), Some(":"), 0.8, None)
                 .unwrap();
-            h.add_hspan(3, 2.0, 4.0, 0.0, 1.0, Some("#2b5b84"), 0.2, None, None, None)
-                .unwrap();
-            h.add_vspan(3, 0.5, 1.5, 0.0, 1.0, Some("#c85a32"), 0.2, None, None, None)
-                .unwrap();
-            h.add_rect(3, 0.1, 0.2, 0.5, 0.6, Some("#ffffff"), Some("k"), Some(0.6), 0.8, None)
-                .unwrap();
+            h.add_hspan(
+                3,
+                2.0,
+                4.0,
+                0.0,
+                1.0,
+                Some("#2b5b84"),
+                0.2,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            h.add_vspan(
+                3,
+                0.5,
+                1.5,
+                0.0,
+                1.0,
+                Some("#c85a32"),
+                0.2,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            h.add_rect(
+                3,
+                0.1,
+                0.2,
+                0.5,
+                0.6,
+                Some("#ffffff"),
+                Some("k"),
+                Some(0.6),
+                0.8,
+                None,
+            )
+            .unwrap();
             h.add_circle(3, 1.0, 1.0, 0.4, Some("#2a7b76"), None, None, 0.7, None)
                 .unwrap();
             let p0 = PyList::new(py, [0.0_f64, 0.0]).unwrap();
@@ -1027,15 +1417,30 @@ mod tests {
             let poly_pts = PyList::new(py, [&p0, &p1, &p2]).unwrap().into_any();
             h.add_polygon(3, &poly_pts, Some("#d4a03c"), None, None, 0.6, None)
                 .unwrap();
-            h.add_arrow(3, 1.0, 2.0, [0.5, 1.5], Some("Peak".into()), Some("k"), Some(1.0), 6.0, 4.0, Some(8.0))
-                .unwrap();
+            h.add_arrow(
+                3,
+                1.0,
+                2.0,
+                [0.5, 1.5],
+                Some("Peak".into()),
+                Some("k"),
+                Some(1.0),
+                6.0,
+                4.0,
+                Some(8.0),
+            )
+            .unwrap();
             assert_eq!(h.spec.axes[3].patches.len(), 8);
             assert!(matches!(h.spec.axes[3].patches[7], PatchSpec::Arrow { .. }));
 
             // Swappable backend PNG + zero-copy RGBA
-            let png_fast = h.to_png_with_backend(py, Some(80.0), Some("wgpu-fast")).unwrap();
+            let png_fast = h
+                .to_png_with_backend(py, Some(80.0), Some("wgpu-fast"))
+                .unwrap();
             assert!(!png_fast.as_bytes(py).is_empty());
-            let png_qual = h.to_png_with_backend(py, Some(80.0), Some("wgpu-quality")).unwrap();
+            let png_qual = h
+                .to_png_with_backend(py, Some(80.0), Some("wgpu-quality"))
+                .unwrap();
             assert!(!png_qual.as_bytes(py).is_empty());
             let rgba = h.to_rgba(py, Some(80.0), Some(true)).unwrap();
             let shape = rgba.shape();
@@ -1078,7 +1483,10 @@ mod tests {
             h.set_abc(Some("(a)".into()), Some("outer_left")).unwrap();
             assert_eq!(h.spec.abc.as_ref().unwrap().loc, AbcLocation::OuterLeft);
             h.set_abc(Some("A".into()), Some("ur")).unwrap();
-            assert_eq!(h.spec.abc.as_ref().unwrap().loc, AbcLocation::UpperRightInner);
+            assert_eq!(
+                h.spec.abc.as_ref().unwrap().loc,
+                AbcLocation::UpperRightInner
+            );
 
             // Inset creation + recursive lookup
             let inset_id = h
@@ -1093,9 +1501,15 @@ mod tests {
                 )
                 .unwrap();
             assert!(inset_id >= 4);
-            let x = PyList::new(py, [0.0_f64, 1.0, 2.0, 0.5]).unwrap().into_any();
-            let y = PyList::new(py, [0.0_f64, 0.0, 1.5, 2.0]).unwrap().into_any();
-            let z = PyList::new(py, [1.0_f64, 2.0, 3.0, 4.0]).unwrap().into_any();
+            let x = PyList::new(py, [0.0_f64, 1.0, 2.0, 0.5])
+                .unwrap()
+                .into_any();
+            let y = PyList::new(py, [0.0_f64, 0.0, 1.5, 2.0])
+                .unwrap()
+                .into_any();
+            let z = PyList::new(py, [1.0_f64, 2.0, 3.0, 4.0])
+                .unwrap()
+                .into_any();
             h.add_line(
                 inset_id,
                 &x,
@@ -1182,7 +1596,10 @@ mod tests {
             .unwrap();
             assert_eq!(h.spec.axes[0].insets.len(), 1);
             assert_eq!(h.spec.axes[0].insets[0].axes.series.len(), 1);
-            assert_eq!(h.spec.axes[0].insets[0].axes.config.hatch, HatchPattern::Slash);
+            assert_eq!(
+                h.spec.axes[0].insets[0].axes.config.hatch,
+                HatchPattern::Slash
+            );
 
             // Secondary axis
             h.add_secondary_axis(
@@ -1325,10 +1742,26 @@ mod tests {
             ));
 
             // Barbs, TriColor, TriContour
-            let u = PyList::new(py, [5.0_f64, -5.0, 10.0, 0.0]).unwrap().into_any();
-            let v = PyList::new(py, [10.0_f64, 5.0, -5.0, 15.0]).unwrap().into_any();
-            h.add_barbs(2, &x, &y, &u, &v, Some("k"), 12.0, Some(0.8), 1.0, Some("Wind".into()), None)
-                .unwrap();
+            let u = PyList::new(py, [5.0_f64, -5.0, 10.0, 0.0])
+                .unwrap()
+                .into_any();
+            let v = PyList::new(py, [10.0_f64, 5.0, -5.0, 15.0])
+                .unwrap()
+                .into_any();
+            h.add_barbs(
+                2,
+                &x,
+                &y,
+                &u,
+                &v,
+                Some("k"),
+                12.0,
+                Some(0.8),
+                1.0,
+                Some("Wind".into()),
+                None,
+            )
+            .unwrap();
 
             let t0 = PyList::new(py, [0_u32, 1, 3]).unwrap();
             let t1 = PyList::new(py, [1_u32, 2, 3]).unwrap();
@@ -1369,7 +1802,10 @@ mod tests {
             .unwrap();
 
             assert!(matches!(h.spec.axes[2].series[0], SeriesSpec::Barbs { .. }));
-            assert!(matches!(h.spec.axes[2].series[1], SeriesSpec::TriColor { .. }));
+            assert!(matches!(
+                h.spec.axes[2].series[1],
+                SeriesSpec::TriColor { .. }
+            ));
             assert!(matches!(
                 h.spec.axes[2].series[2],
                 SeriesSpec::TriContour { filled: true, .. }
@@ -1425,8 +1861,8 @@ mod tests {
 
     #[test]
     fn pyo3_v04_mosaic_extra_titles_taylor_colorbar_extend_and_wcs_parity() {
-        use plotato_core::{ColorbarExtend, GridCell, GuideSpec, WcsTickFormat};
         use numpy::{PyArray1, PyArrayMethods};
+        use plotato_core::{ColorbarExtend, GridCell, GuideSpec, WcsTickFormat};
 
         Python::initialize();
         Python::attach(|py| {
@@ -1472,9 +1908,78 @@ mod tests {
                     colspan: 1
                 }
             );
-            assert!(FigureHandle::from_mosaic(2, 2, vec![], None, None, None, None, None, None, true, true, None, 100.0, None, None, None, None, None, None).is_err());
-            assert!(FigureHandle::from_mosaic(2, 2, vec![(0, 0, 0, 1)], None, None, None, None, None, None, true, true, None, 100.0, None, None, None, None, None, None).is_err());
-            assert!(FigureHandle::from_mosaic(2, 2, vec![(1, 1, 2, 1)], None, None, None, None, None, None, true, true, None, 100.0, None, None, None, None, None, None).is_err());
+            assert!(
+                FigureHandle::from_mosaic(
+                    2,
+                    2,
+                    vec![],
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    true,
+                    true,
+                    None,
+                    100.0,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None
+                )
+                .is_err()
+            );
+            assert!(
+                FigureHandle::from_mosaic(
+                    2,
+                    2,
+                    vec![(0, 0, 0, 1)],
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    true,
+                    true,
+                    None,
+                    100.0,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None
+                )
+                .is_err()
+            );
+            assert!(
+                FigureHandle::from_mosaic(
+                    2,
+                    2,
+                    vec![(1, 1, 2, 1)],
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    true,
+                    true,
+                    None,
+                    100.0,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None
+                )
+                .is_err()
+            );
 
             // 2. Extra titles
             h.set_axes_extra_titles(
@@ -1490,8 +1995,18 @@ mod tests {
             )
             .unwrap();
             // Partial update preserves existing extra titles
-            h.set_axes_extra_titles(0, Some("Left2".into()), None, None, None, None, None, None, None)
-                .unwrap();
+            h.set_axes_extra_titles(
+                0,
+                Some("Left2".into()),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
             let cfg = &h.spec.axes[0].config;
             assert_eq!(cfg.ltitle.as_deref(), Some("Left2"));
             assert_eq!(cfg.rtitle.as_deref(), Some("Right"));
@@ -1517,8 +2032,14 @@ mod tests {
                     corr_label: None,
                 }
             );
-            assert!(h.set_axes_projection_taylor(1, 5, None, None, true, None, None, None).is_err());
-            assert!(h.set_axes_projection_taylor(1, 1, Some(-1.0), None, true, None, None, None).is_err());
+            assert!(
+                h.set_axes_projection_taylor(1, 5, None, None, true, None, None, None)
+                    .is_err()
+            );
+            assert!(
+                h.set_axes_projection_taylor(1, 1, Some(-1.0), None, true, None, None, None)
+                    .is_err()
+            );
 
             // 4. Colorbar extend
             h.add_colorbar(
@@ -1691,10 +2212,29 @@ mod tests {
                 None,
             )
             .unwrap();
-            h.set_wcs_beam(2, 0.05, 0.03, 30.0, "bottom left", Some("yellow"), Some("black"), true, 0.06)
-                .unwrap();
-            h.set_wcs_scalebar(2, 0.2, Some("12'".into()), "bottom right", Some("white"), 2.0, true, 0.04)
-                .unwrap();
+            h.set_wcs_beam(
+                2,
+                0.05,
+                0.03,
+                30.0,
+                "bottom left",
+                Some("yellow"),
+                Some("black"),
+                true,
+                0.06,
+            )
+            .unwrap();
+            h.set_wcs_scalebar(
+                2,
+                0.2,
+                Some("12'".into()),
+                "bottom right",
+                Some("white"),
+                2.0,
+                true,
+                0.04,
+            )
+            .unwrap();
 
             if let AxesProjection::Wcs(wcs) = &h.spec.axes[2].projection {
                 assert!(wcs.sip.is_some());
@@ -1811,7 +2351,10 @@ mod tests {
             // 2. Dict specs matching python/plotato/scales.py .to_plotato_spec()
             let d_logit = PyDict::new(py);
             d_logit.set_item("kind", "logit").unwrap();
-            assert_eq!(parse_scale_kind(&d_logit.into_any()).unwrap(), ScaleKind::Logit);
+            assert_eq!(
+                parse_scale_kind(&d_logit.into_any()).unwrap(),
+                ScaleKind::Logit
+            );
 
             let d_pow_gamma = PyDict::new(py);
             d_pow_gamma.set_item("kind", "power").unwrap();
@@ -1868,10 +2411,13 @@ mod tests {
             );
 
             // 3. Tuple specs
-            let t_pow = PyTuple::new(py, [
-                "power".into_pyobject(py).unwrap().into_any(),
-                0.25_f64.into_pyobject(py).unwrap().into_any(),
-            ])
+            let t_pow = PyTuple::new(
+                py,
+                [
+                    "power".into_pyobject(py).unwrap().into_any(),
+                    0.25_f64.into_pyobject(py).unwrap().into_any(),
+                ],
+            )
             .unwrap();
             assert_eq!(
                 parse_scale_kind(&t_pow.into_any()).unwrap(),
@@ -1888,7 +2434,9 @@ mod tests {
                 d_bad.set_item("gamma", bad_gamma).unwrap();
                 assert!(parse_scale_kind(&d_bad.into_any()).is_err());
             }
-            assert!(parse_scale_kind(&"not_a_scale".into_pyobject(py).unwrap().into_any()).is_err());
+            assert!(
+                parse_scale_kind(&"not_a_scale".into_pyobject(py).unwrap().into_any()).is_err()
+            );
         });
     }
 
@@ -1932,11 +2480,8 @@ mod tests {
         assert!(parse_geo_projection("unknown_proj", None, None, None, None).is_err());
 
         let mut h = FigureHandle::subplots(
-            1, 1, None, None, None, None, None, None, true, true, None, 100.0, None, None,
-            None,
-            None,
-            None,
-            None,
+            1, 1, None, None, None, None, None, None, true, true, None, 100.0, None, None, None,
+            None, None, None,
         )
         .unwrap();
         h.set_axes_projection_geo(
@@ -1996,10 +2541,7 @@ mod tests {
         Python::attach(|py| {
             let mut h = FigureHandle::subplots(
                 1, 1, None, None, None, None, None, None, true, true, None, 100.0, None, None,
-                None,
-                None,
-                None,
-                None,
+                None, None, None, None,
             )
             .unwrap();
 
@@ -2254,10 +2796,7 @@ mod tests {
         Python::attach(|py| {
             let mut h = FigureHandle::subplots(
                 2, 2, None, None, None, None, None, None, true, true, None, 120.0, None, None,
-                None,
-                None,
-                None,
-                None,
+                None, None, None, None,
             )
             .unwrap();
 
@@ -2367,7 +2906,9 @@ mod tests {
 
             let d_cutoff = PyDict::new(py);
             d_cutoff.set_item("kind", "cutoff").unwrap();
-            d_cutoff.set_item("thresholds", [0.0_f64, 10.0, 20.0]).unwrap();
+            d_cutoff
+                .set_item("thresholds", [0.0_f64, 10.0, 20.0])
+                .unwrap();
             d_cutoff.set_item("scales", [1.0_f64, 0.25, 1.0]).unwrap();
             assert_eq!(
                 parse_scale_kind(&d_cutoff.into_any()).unwrap(),
@@ -2478,7 +3019,9 @@ mod tests {
             d_inner.set_item("gamma", 2.0).unwrap();
             let d_disc = PyDict::new(py);
             d_disc.set_item("kind", "discrete").unwrap();
-            d_disc.set_item("boundaries", [0.0_f64, 2.0, 4.0, 6.0]).unwrap();
+            d_disc
+                .set_item("boundaries", [0.0_f64, 2.0, 4.0, 6.0])
+                .unwrap();
             d_disc.set_item("inner", d_inner).unwrap();
             assert_eq!(
                 parse_color_norm(&d_disc.into_any()).unwrap(),
@@ -2539,7 +3082,21 @@ mod tests {
             assert_eq!(h.spec.grid.right_pad_pt, Some(10.0));
             assert_eq!(h.spec.grid.top_pad_pt, Some(18.0));
             assert_eq!(h.spec.grid.bottom_pad_pt, Some(16.0));
-            assert!(h.set_grid_spacing(Some(-1.0), None, None, None, None, None, None, None, None, None).is_err());
+            assert!(
+                h.set_grid_spacing(
+                    Some(-1.0),
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None,
+                    None
+                )
+                .is_err()
+            );
 
             h.set_grid_super_labels(
                 Some(vec!["Row 1".into(), "Row 2".into()]),
@@ -2841,11 +3398,8 @@ mod tests {
         use plotato_core::GeoProjection;
 
         let mut h = FigureHandle::subplots(
-            1, 3, None, None, None, None, None, None, true, true, None, 120.0, None, None,
-            None,
-            None,
-            None,
-            None,
+            1, 3, None, None, None, None, None, None, true, true, None, 120.0, None, None, None,
+            None, None, None,
         )
         .unwrap();
 
@@ -3052,8 +3606,20 @@ mod tests {
         assert_eq!(p.theta_label.as_deref(), Some("Azimuth"));
         assert_eq!(p.r_label.as_deref(), Some("Radius"));
         assert!(
-            h.configure_polar(1, None, Some(0.0), None, None, None, None, None, None, None, None)
-                .is_err()
+            h.configure_polar(
+                1,
+                None,
+                Some(0.0),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None
+            )
+            .is_err()
         );
 
         // 3. Taylor: Q1..Q4 + corr_ticks/theta_unit/corr_label + configure_taylor
@@ -3355,20 +3921,68 @@ fmt_obj = CustomFmt()
             // Wire through format_axes and add_colorbar
             let mut h = FigureHandle::subplots(
                 1, 1, None, None, None, None, None, None, true, true, None, 120.0, None, None,
-                None,
-                None,
-                None,
-                None,
+                None, None, None, None,
             )
             .unwrap();
             let yloc = "log".into_pyobject(py).unwrap().into_any();
             let yfmt = "dmslat".into_pyobject(py).unwrap().into_any();
             h.format_axes(
-                0, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None, None, None, None, None, None, None, Some(&loc_obj), Some(&yloc),
-                Some(&fmt_obj), Some(&yfmt), None, None,
+                0,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(&loc_obj),
+                Some(&yloc),
+                Some(&fmt_obj),
+                Some(&yfmt),
+                None,
+                None,
                 None,
                 None,
                 None,
@@ -3475,10 +4089,10 @@ fmt_obj = CustomFmt()
                 100.0,
                 None,
                 None,
-                Some(true),  // align_labels
-                Some(12.0),  // outer_pad_pt
-                Some(10.0),  // inner_pad_pt
-                Some(5.5),   // panel_pad_pt
+                Some(true), // align_labels
+                Some(12.0), // outer_pad_pt
+                Some(10.0), // inner_pad_pt
+                Some(5.5),  // panel_pad_pt
             )
             .unwrap();
             assert!(h.spec.grid.align_labels);
@@ -3487,7 +4101,9 @@ fmt_obj = CustomFmt()
             assert_eq!(h.spec.grid.panel_pad_pt, Some(5.5));
 
             // Panel with share=False and inherited panel_pad_pt
-            let pid = h.create_panel(0, "r", Some(0.4), None, Some(false)).unwrap();
+            let pid = h
+                .create_panel(0, "r", Some(0.4), None, Some(false))
+                .unwrap();
             assert!(pid >= 4);
             assert!(!h.spec.axes[0].panels[0].share);
             assert!((h.spec.axes[0].panels[0].pad_pt - 5.5).abs() < 1e-9);
@@ -3550,16 +4166,16 @@ fmt_obj = CustomFmt()
                 None,
                 None,
                 None,
-                Some(6.5),   // xtick_len_pt
-                Some(0.0),   // ytick_len_pt
-                Some(1.4),   // xtick_width_pt
-                Some(0.9),   // ytick_width_pt
-                Some(11.0),  // title_pad_pt
-                None,        // title_above
-                Some(true),  // title_border
-                Some(true),  // title_bbox
-                Some(true),  // abc_border
-                Some(true),  // abc_bbox
+                Some(6.5),  // xtick_len_pt
+                Some(0.0),  // ytick_len_pt
+                Some(1.4),  // xtick_width_pt
+                Some(0.9),  // ytick_width_pt
+                Some(11.0), // title_pad_pt
+                None,       // title_above
+                Some(true), // title_border
+                Some(true), // title_bbox
+                Some(true), // abc_border
+                Some(true), // abc_bbox
             )
             .unwrap();
             let cfg = &h.spec.axes[0].config;
@@ -3601,14 +4217,14 @@ fmt_obj = CustomFmt()
                 None,
                 None,
                 None,
-                Some(0.0),      // tick_len_pt
-                Some("in"),     // tick_dir
-                Some(true),     // minor_ticks
-                Some("top"),    // label_loc
-                Some("bold"),   // label_weight
-                Some(0.0),      // label_rotation
-                Some(8.0),      // extend_size_pt
-                Some(true),     // extend_rect
+                Some(0.0),    // tick_len_pt
+                Some("in"),   // tick_dir
+                Some(true),   // minor_ticks
+                Some("top"),  // label_loc
+                Some("bold"), // label_weight
+                Some(0.0),    // label_rotation
+                Some(8.0),    // extend_size_pt
+                Some(true),   // extend_rect
             )
             .unwrap();
             assert!(matches!(
@@ -3879,7 +4495,10 @@ fmt_obj = CustomFmt()
             assert_ne!(t1, t2);
             assert_ne!(t2, t3);
             assert_eq!(h.spec.axes[0].extra_twins.len(), 2);
-            assert_eq!(h.spec.axes[0].extra_twins[0].twin_kind, Some(TwinKind::TwinX));
+            assert_eq!(
+                h.spec.axes[0].extra_twins[0].twin_kind,
+                Some(TwinKind::TwinX)
+            );
 
             // Same for create_twin_y
             let ty1 = h.create_twin_y(0, None).unwrap();
@@ -3887,27 +4506,62 @@ fmt_obj = CustomFmt()
             let ty2 = h.create_twin_y(0, Some(true)).unwrap();
             assert_ne!(ty1, ty2);
             assert_eq!(h.spec.axes[0].extra_twins.len(), 3);
-            assert_eq!(h.spec.axes[0].extra_twins[2].twin_kind, Some(TwinKind::TwinY));
+            assert_eq!(
+                h.spec.axes[0].extra_twins[2].twin_kind,
+                Some(TwinKind::TwinY)
+            );
 
             // Plot data & offset spines on extra twins
             let x = PyList::new(py, [0.0_f64, 1.0, 2.0]).unwrap().into_any();
             let y1 = PyList::new(py, [0.0_f64, 5.0, 10.0]).unwrap().into_any();
             let y2 = PyList::new(py, [0.0_f64, 100.0, 200.0]).unwrap().into_any();
-            h.add_line(t1, &x, &y1, None, Some("green"), None, None, None, None, 1.0, None, None)
-                .unwrap();
-            h.add_line(t2, &x, &y2, None, Some("red"), None, None, None, None, 1.0, None, None)
-                .unwrap();
+            h.add_line(
+                t1,
+                &x,
+                &y1,
+                None,
+                Some("green"),
+                None,
+                None,
+                None,
+                None,
+                1.0,
+                None,
+                None,
+            )
+            .unwrap();
+            h.add_line(
+                t2,
+                &x,
+                &y2,
+                None,
+                Some("red"),
+                None,
+                None,
+                None,
+                None,
+                1.0,
+                None,
+                None,
+            )
+            .unwrap();
             h.set_spine_offset(t2, "left", Some(-0.2), None).unwrap();
             h.set_spine_offset(t3, "right", Some(1.2), None).unwrap();
             h.set_spine_offset(0, "bottom", None, Some(10.0)).unwrap();
 
             assert_eq!(h.spec.axes_ref(t2).unwrap().config.spine_offsets.len(), 1);
-            assert_eq!(h.spec.axes_ref(t2).unwrap().config.spine_offsets[0].side, Side::Left);
+            assert_eq!(
+                h.spec.axes_ref(t2).unwrap().config.spine_offsets[0].side,
+                Side::Left
+            );
             assert_eq!(
                 h.spec.axes_ref(t2).unwrap().config.spine_offsets[0].axes_frac,
                 Some(-0.2)
             );
-            assert_eq!(h.spec.axes[0].config.spine_offsets[0].outward_pt, Some(10.0));
+            assert_eq!(
+                h.spec.axes[0].config.spine_offsets[0].outward_pt,
+                Some(10.0)
+            );
 
             // title_above via format_axes
             h.format_axes(

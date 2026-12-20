@@ -67,7 +67,9 @@ def _get_bounds(l: float) -> list[tuple[float, float]]:
         m1, m2, m3 = _M[c]
         for t in (0.0, 1.0):
             top1 = (284517.0 * m1 - 94839.0 * m3) * sub2
-            top2 = (838422.0 * m3 + 769860.0 * m2 + 731718.0 * m1) * l * sub2 - 769860.0 * t * l
+            top2 = (
+                838422.0 * m3 + 769860.0 * m2 + 731718.0 * m1
+            ) * l * sub2 - 769860.0 * t * l
             bottom = (632260.0 * m3 - 126452.0 * m2) * sub2 + 126452.0 * t
             bounds.append((top1 / bottom, top2 / bottom))
     return bounds
@@ -169,7 +171,9 @@ def _lch_to_luv_scalar(lch: tuple[float, float, float]) -> tuple[float, float, f
     return (l, math.cos(hrad) * c, math.sin(hrad) * c)
 
 
-def _hsluv_to_lch_scalar(hsluv: tuple[float, float, float]) -> tuple[float, float, float]:
+def _hsluv_to_lch_scalar(
+    hsluv: tuple[float, float, float],
+) -> tuple[float, float, float]:
     h, s, l = hsluv
     if l > 99.9999999:
         return (100.0, 0.0, h % 360.0)
@@ -192,7 +196,9 @@ def _lch_to_hsluv_scalar(lch: tuple[float, float, float]) -> tuple[float, float,
     return (h_mod, s, l)
 
 
-def _hpluv_to_lch_scalar(hpluv: tuple[float, float, float]) -> tuple[float, float, float]:
+def _hpluv_to_lch_scalar(
+    hpluv: tuple[float, float, float],
+) -> tuple[float, float, float]:
     h, s, l = hpluv
     if l > 99.9999999:
         return (100.0, 0.0, h % 360.0)
@@ -227,7 +233,9 @@ def _rgb_to_hsluv_scalar(rgb: tuple[float, float, float]) -> tuple[float, float,
     return _lch_to_hsluv_scalar(_rgb_to_lch_scalar(rgb))
 
 
-def _hsluv_to_rgb_scalar(hsluv: tuple[float, float, float]) -> tuple[float, float, float]:
+def _hsluv_to_rgb_scalar(
+    hsluv: tuple[float, float, float],
+) -> tuple[float, float, float]:
     return _lch_to_rgb_scalar(_hsluv_to_lch_scalar(hsluv))
 
 
@@ -235,7 +243,9 @@ def _rgb_to_hpluv_scalar(rgb: tuple[float, float, float]) -> tuple[float, float,
     return _lch_to_hpluv_scalar(_rgb_to_lch_scalar(rgb))
 
 
-def _hpluv_to_rgb_scalar(hpluv: tuple[float, float, float]) -> tuple[float, float, float]:
+def _hpluv_to_rgb_scalar(
+    hpluv: tuple[float, float, float],
+) -> tuple[float, float, float]:
     return _lch_to_rgb_scalar(_hpluv_to_lch_scalar(hpluv))
 
 

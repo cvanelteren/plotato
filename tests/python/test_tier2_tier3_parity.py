@@ -39,7 +39,10 @@ def test_tier2_regional_geo_labels_dms_lakes_and_pacific_center() -> None:
     fig, axs = mp.subplots(
         ncols=3,
         proj={1: "lcc", 2: "npstere", 3: "robin"},
-        proj_kw={1: {"center_lon": -95.0, "center_lat": 40.0}, 3: {"center_lon": 180.0}},
+        proj_kw={
+            1: {"center_lon": -95.0, "center_lat": 40.0},
+            3: {"center_lon": 180.0},
+        },
     )
     axs[0].format(
         lonlim=(-130.0, -60.0),
@@ -74,7 +77,9 @@ def test_tier2_polar_compass_sector_annular_log_and_taylor_q1_q4() -> None:
     theta = np.linspace(0.0, np.pi, 40)
     r = 1.0 + 0.5 * np.sin(2.0 * theta)
 
-    fig, axs = mp.subplots(ncols=2, proj={1: "polar", 2: "taylor"}, proj_kw={2: {"quadrant": 2}})
+    fig, axs = mp.subplots(
+        ncols=2, proj={1: "polar", 2: "taylor"}, proj_kw={2: {"quadrant": 2}}
+    )
     axs[0].plot(theta, r, color="blue6")
     axs[0].format(
         theta0="N",
@@ -116,7 +121,12 @@ def test_tier2_live_declarative_rust_locators_and_formatters() -> None:
         ylocator=mp.LinearLocator(5),
         yformatter=mp.SigFigFormatter(sigfig=2, base=5),
     )
-    ax.colorbar(m, loc="r", locator=mp.MultipleLocator(25.0), formatter=mp.SimpleFormatter(precision=0, suffix=" K"))
+    ax.colorbar(
+        m,
+        loc="r",
+        locator=mp.MultipleLocator(25.0),
+        formatter=mp.SimpleFormatter(precision=0, suffix=" K"),
+    )
 
     spec = json.loads(fig.to_json())
     cfg = spec["axes"][0]["config"]
@@ -129,7 +139,9 @@ def test_tier2_live_declarative_rust_locators_and_formatters() -> None:
     _assert_all_backends(fig)
 
 
-def test_tier2_rust_catalog_in_python_hsluv_gridspec_bytesio_and_animation(tmp_path: Path) -> None:
+def test_tier2_rust_catalog_in_python_hsluv_gridspec_bytesio_and_animation(
+    tmp_path: Path,
+) -> None:
     # Rust-backed 190 cmaps, 26 cycles, 1598 named colors directly in Python
     cm_thermal = mp.Colormap("thermal")
     cm_batlow = mp.Colormap("batlow")
@@ -163,9 +175,11 @@ def test_tier2_rust_catalog_in_python_hsluv_gridspec_bytesio_and_animation(tmp_p
 
     # FuncAnimation & ArtistAnimation (.gif + .mp4 when ffmpeg available)
     afig, aax = mp.subplots()
+
     def update(i: int) -> None:
         aax.clear()
         aax.plot([0, 1, 2], [0, 0.5 + 0.2 * i, 1.0])
+
     anim = mp.FuncAnimation(afig, update, frames=3, interval=60)
     gif_path = tmp_path / "out.gif"
     anim.save(gif_path, dpi=72)
@@ -188,7 +202,9 @@ def test_tier3_deep_plot_types_scientific_and_spectral() -> None:
     gx = np.linspace(-2.0, 2.0, 16)
     X, Y = np.meshgrid(gx, gx)
     U, V = -Y, X
-    axs[0, 0].curved_quiver(gx, gx, U, V, grains=8, color=np.hypot(U, V), cmap="thermal", colorbar="r")
+    axs[0, 0].curved_quiver(
+        gx, gx, U, V, grains=8, color=np.hypot(U, V), cmap="thermal", colorbar="r"
+    )
 
     # 2. Hierarchical nested treemap
     axs[0, 1].treemap({"A": {"a1": 10, "a2": 20}, "B": {"b1": 15, "b2": 25}})
@@ -198,7 +214,9 @@ def test_tier3_deep_plot_types_scientific_and_spectral() -> None:
 
     # 4. SHAP beeswarm with Rust-only Crameri roma_r
     sv = rng.normal(0.0, 1.0, size=(30, 3))
-    axs[1, 0].beeswarm(sv, labels=["F1", "F2", "F3"], feature_values=sv, cmap="roma_r", colorbar="r")
+    axs[1, 0].beeswarm(
+        sv, labels=["F1", "F2", "F3"], feature_values=sv, cmap="roma_r", colorbar="r"
+    )
 
     # 5. Contour + zero-arg clabel + quiverkey + axline + arrow + broken_barh + eventplot
     Z = np.sin(X) * np.cos(Y)

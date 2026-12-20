@@ -66,16 +66,34 @@ impl From<Rect> for RectMeta {
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum ScaleMeta {
     Linear,
-    Log { base: f64 },
-    Symlog { linthresh: f64, linscale: f64, base: f64 },
-    Categorical { labels: Vec<String> },
+    Log {
+        base: f64,
+    },
+    Symlog {
+        linthresh: f64,
+        linscale: f64,
+        base: f64,
+    },
+    Categorical {
+        labels: Vec<String>,
+    },
     DateTime,
     Logit,
-    Power { gamma: f64, inverse: bool },
+    Power {
+        gamma: f64,
+        inverse: bool,
+    },
     Inverse,
     SineLat,
-    MercatorLat { thresh: f64 },
-    Exp { a: f64, b: f64, c: f64, inverse: bool },
+    MercatorLat {
+        thresh: f64,
+    },
+    Exp {
+        a: f64,
+        b: f64,
+        c: f64,
+        inverse: bool,
+    },
     Cutoff {
         ts: Vec<f64>,
         pre: f64,
@@ -83,11 +101,17 @@ enum ScaleMeta {
         post: f64,
         ys: Vec<f64>,
     },
-    Asinh { linear_width: f64 },
+    Asinh {
+        linear_width: f64,
+    },
 }
 
 fn build_cutoff_meta(thresholds: &[f64], scales: &[f64]) -> ScaleMeta {
-    let mut ts: Vec<f64> = thresholds.iter().copied().filter(|v| v.is_finite()).collect();
+    let mut ts: Vec<f64> = thresholds
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite())
+        .collect();
     if ts.is_empty() {
         return ScaleMeta::Cutoff {
             ts: Vec::new(),
@@ -701,7 +725,8 @@ fn extract_axes_meta(
             let ticks_3d = extract_ticks_3d(ax, al, z_bounds, theme);
             let mut series_3d = Vec::new();
             for (series_idx, s) in ax.series.iter().enumerate() {
-                if let Some(meta) = extract_3d_series(spec, series_idx, s, ax, al, z_bounds, theme)? {
+                if let Some(meta) = extract_3d_series(spec, series_idx, s, ax, al, z_bounds, theme)?
+                {
                     series_3d.push(meta);
                 }
             }
@@ -861,7 +886,10 @@ fn extract_2d_hover_series(
             let mut pts = Vec::with_capacity(n.min(MAX_HOVER_POINTS));
             let step = (n / MAX_HOVER_POINTS).max(1);
             for i in (0..n).step_by(step) {
-                let b = bottoms.as_ref().and_then(|bs| bs.get(i).copied()).unwrap_or(0.0);
+                let b = bottoms
+                    .as_ref()
+                    .and_then(|bs| bs.get(i).copied())
+                    .unwrap_or(0.0);
                 let top = b + heights[i];
                 let p = positions[i];
                 if p.is_finite() && top.is_finite() {
@@ -1447,7 +1475,8 @@ fn extract_3d_series(
                 return Ok(None);
             }
             let cmap_ctx = if let Some(cv) = c_values {
-                let cmap = spec.resolve_colormap(colormap.as_deref().unwrap_or(&theme.cmap_sequential))?;
+                let cmap =
+                    spec.resolve_colormap(colormap.as_deref().unwrap_or(&theme.cmap_sequential))?;
                 let (lo, hi) = resolve_vmin_vmax(cv, *vmin, *vmax);
                 Some((cv, cmap, lo, hi))
             } else {
@@ -1728,7 +1757,8 @@ fn extract_globe_3d_scene(
             | SeriesSpec::Scatter3D { .. }
             | SeriesSpec::Line3D { .. }
             | SeriesSpec::Mesh3D { .. } => {
-                if let Some(meta) = extract_3d_series(spec, series_idx, s, ax, al, z_bounds, theme)? {
+                if let Some(meta) = extract_3d_series(spec, series_idx, s, ax, al, z_bounds, theme)?
+                {
                     out.push(meta);
                 }
             }
@@ -1791,9 +1821,8 @@ fn extract_globe_3d_scene(
                     continue;
                 }
                 let cmap_ctx = if let Some(cv) = c_values {
-                    let cmap = spec.resolve_colormap(
-                        colormap.as_deref().unwrap_or(&theme.cmap_sequential),
-                    )?;
+                    let cmap = spec
+                        .resolve_colormap(colormap.as_deref().unwrap_or(&theme.cmap_sequential))?;
                     let (lo, hi) = resolve_vmin_vmax(cv, *vmin, *vmax);
                     Some((cv, cmap, lo, hi))
                 } else {
@@ -2050,7 +2079,8 @@ fn extract_legend_bindings(spec: &FigureSpec, layout: &LayoutResult) -> Vec<Lege
                 .iter()
                 .enumerate()
                 .map(|(item_idx, item)| {
-                    let targets = find_matching_series(spec, target, &item.entry.label, item.entry.color);
+                    let targets =
+                        find_matching_series(spec, target, &item.entry.label, item.entry.color);
                     LegendItemMeta {
                         item_idx,
                         label: item.entry.label.clone(),
@@ -2221,40 +2251,41 @@ fn render_per_series_groups(
     let mut out = String::new();
     let _ = writeln!(out, "<g data-mp-zoom-layer=\"{}\">", ax.id);
 
-    let render_single = |single_ax: AxesSpec, single_al: AxesLayout| -> Result<Option<String>, WasmError> {
-        let temp_spec = FigureSpec {
-            theme: spec.theme.clone(),
-            size_in: spec.size_in,
-            dpi: spec.dpi,
-            grid: spec.grid.clone(),
-            axes: vec![single_ax],
-            guides: Vec::new(),
-            suptitle: None,
-            abc: None,
-            custom_colormaps: spec.custom_colormaps.clone(),
-            theme_override: spec.theme_override.clone(),
-        };
-        let raw_clip = format!("<g clip-path=\"url(#clip-ax-{})\">\n", single_al.axes_id);
-        let temp_layout = LayoutResult {
-            figure_width_pt: layout.figure_width_pt,
-            figure_height_pt: layout.figure_height_pt,
-            dpi: layout.dpi,
-            theme: layout.theme.clone(),
-            suptitle: None,
-            axes: vec![single_al],
-            span_labels: Vec::new(),
-            colorbars: Vec::new(),
-            legends: Vec::new(),
-        };
-        let single_svg = render_svg_with_layout(&temp_spec, &temp_layout)?;
-        if let Some(start) = single_svg.find(&raw_clip) {
-            let body_start = start + raw_clip.len();
-            if let Some(body_end) = find_matching_g_end(&single_svg, body_start) {
-                return Ok(Some(single_svg[body_start..body_end].to_string()));
+    let render_single =
+        |single_ax: AxesSpec, single_al: AxesLayout| -> Result<Option<String>, WasmError> {
+            let temp_spec = FigureSpec {
+                theme: spec.theme.clone(),
+                size_in: spec.size_in,
+                dpi: spec.dpi,
+                grid: spec.grid.clone(),
+                axes: vec![single_ax],
+                guides: Vec::new(),
+                suptitle: None,
+                abc: None,
+                custom_colormaps: spec.custom_colormaps.clone(),
+                theme_override: spec.theme_override.clone(),
+            };
+            let raw_clip = format!("<g clip-path=\"url(#clip-ax-{})\">\n", single_al.axes_id);
+            let temp_layout = LayoutResult {
+                figure_width_pt: layout.figure_width_pt,
+                figure_height_pt: layout.figure_height_pt,
+                dpi: layout.dpi,
+                theme: layout.theme.clone(),
+                suptitle: None,
+                axes: vec![single_al],
+                span_labels: Vec::new(),
+                colorbars: Vec::new(),
+                legends: Vec::new(),
+            };
+            let single_svg = render_svg_with_layout(&temp_spec, &temp_layout)?;
+            if let Some(start) = single_svg.find(&raw_clip) {
+                let body_start = start + raw_clip.len();
+                if let Some(body_end) = find_matching_g_end(&single_svg, body_start) {
+                    return Ok(Some(single_svg[body_start..body_end].to_string()));
+                }
             }
-        }
-        Ok(None)
-    };
+            Ok(None)
+        };
 
     if !ax.patches.is_empty() {
         let mut p_ax = AxesSpec::new(ax.id, ax.cell);
@@ -2446,9 +2477,7 @@ fn annotate_single_axes_svg(
         None => {
             if matches!(
                 ax.projection,
-                AxesProjection::Polar
-                    | AxesProjection::Geo { .. }
-                    | AxesProjection::Taylor { .. }
+                AxesProjection::Polar | AxesProjection::Geo { .. } | AxesProjection::Taylor { .. }
             ) {
                 *cursor
             } else {
@@ -2459,8 +2488,11 @@ fn annotate_single_axes_svg(
 
     match &ax.projection {
         AxesProjection::Cartesian2D | AxesProjection::Wcs(_) => {
-            let pie_only =
-                !ax.series.is_empty() && ax.series.iter().all(|s| matches!(s, SeriesSpec::Pie { .. }));
+            let pie_only = !ax.series.is_empty()
+                && ax
+                    .series
+                    .iter()
+                    .all(|s| matches!(s, SeriesSpec::Pie { .. }));
             if pie_only {
                 return Ok(());
             }
@@ -2468,10 +2500,11 @@ fn annotate_single_axes_svg(
             let is_wcs = matches!(ax.projection, AxesProjection::Wcs(_));
             let show_grid_x = !is_wcs && ax.config.grid_x.unwrap_or(layout.theme.axes_grid);
             let show_grid_y = !is_wcs && ax.config.grid_y.unwrap_or(layout.theme.axes_grid);
-            let has_grid = (show_grid_x || show_grid_y || (!is_wcs && (al.grid_minor_x || al.grid_minor_y)))
-                && layout.theme.grid_linestyle != LineStyle::None
-                && layout.theme.grid_alpha > 0.0
-                && layout.theme.grid_linewidth > 0.0;
+            let has_grid =
+                (show_grid_x || show_grid_y || (!is_wcs && (al.grid_minor_x || al.grid_minor_y)))
+                    && layout.theme.grid_linestyle != LineStyle::None
+                    && layout.theme.grid_alpha > 0.0
+                    && layout.theme.grid_linewidth > 0.0;
 
             if has_grid
                 && let Some((_, g_body)) = find_clip_open_after(svg, *cursor, clip_id, ax.id)
@@ -2488,36 +2521,34 @@ fn annotate_single_axes_svg(
                 && let Some((_, s_body_start)) = find_clip_open_after(svg, *cursor, clip_id, ax.id)
                 && let Some(s_body_end) = find_matching_g_end(svg, s_body_start)
             {
-                    let simple_single = ax.series.len() == 1
-                        && ax.patches.is_empty()
-                        && ax.twin_x.is_none()
-                        && ax.twin_y.is_none();
-                    let replacement = if simple_single {
-                        let mut rep = String::new();
-                        let _ = write!(
-                            rep,
-                            "<g data-mp-zoom-layer=\"{}\">\n<g data-mp-series-ax=\"{}\" data-mp-series-idx=\"0\"",
-                            ax.id, ax.id
-                        );
-                        if let Some(lbl) = ax.series[0].label() {
-                            rep.push_str(" data-mp-label=\"");
-                            write_escaped_attr(&mut rep, lbl);
-                            rep.push('"');
-                        }
-                        rep.push_str(">\n");
-                        rep.push_str(&svg[s_body_start..s_body_end]);
-                        rep.push_str("</g>\n</g>\n");
-                        rep
-                    } else {
-                        render_per_series_groups(spec, layout, ax, al)?
-                    };
+                let simple_single = ax.series.len() == 1
+                    && ax.patches.is_empty()
+                    && ax.twin_x.is_none()
+                    && ax.twin_y.is_none();
+                let replacement = if simple_single {
+                    let mut rep = String::new();
+                    let _ = write!(
+                        rep,
+                        "<g data-mp-zoom-layer=\"{}\">\n<g data-mp-series-ax=\"{}\" data-mp-series-idx=\"0\"",
+                        ax.id, ax.id
+                    );
+                    if let Some(lbl) = ax.series[0].label() {
+                        rep.push_str(" data-mp-label=\"");
+                        write_escaped_attr(&mut rep, lbl);
+                        rep.push('"');
+                    }
+                    rep.push_str(">\n");
+                    rep.push_str(&svg[s_body_start..s_body_end]);
+                    rep.push_str("</g>\n</g>\n");
+                    rep
+                } else {
+                    render_per_series_groups(spec, layout, ax, al)?
+                };
                 svg.replace_range(s_body_start..s_body_end, &replacement);
                 *cursor = s_body_start + replacement.len() + "</g>\n".len();
             }
         }
-        AxesProjection::Polar
-        | AxesProjection::Geo { .. }
-        | AxesProjection::Taylor { .. } => {
+        AxesProjection::Polar | AxesProjection::Geo { .. } | AxesProjection::Taylor { .. } => {
             let mut limit = svg.len();
             if let Some(nxt) = next_al {
                 let np = nxt.plot_box;
@@ -2634,10 +2665,7 @@ fn annotate_single_axes_svg(
                 if leg0.frameon {
                     let pat = format!(
                         "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
-                        leg0.box_rect.x,
-                        leg0.box_rect.y,
-                        leg0.box_rect.width,
-                        leg0.box_rect.height
+                        leg0.box_rect.x, leg0.box_rect.y, leg0.box_rect.width, leg0.box_rect.height
                     );
                     if let Some(r) = svg[scan_from..].find(&pat) {
                         end_candidates.push(scan_from + r);
@@ -2648,8 +2676,10 @@ fn annotate_single_axes_svg(
                         end_candidates.push(scan_from + r);
                     }
                 } else if let Some(item0) = leg0.items.first() {
-                    let pat =
-                        format!("<text x=\"{:.2}\" y=\"{:.2}\"", item0.label_x, item0.label_y);
+                    let pat = format!(
+                        "<text x=\"{:.2}\" y=\"{:.2}\"",
+                        item0.label_x, item0.label_y
+                    );
                     if let Some(r) = svg[scan_from..].find(&pat) {
                         let swatch_start = svg[scan_from..scan_from + r]
                             .rfind("</text>\n")
@@ -2840,7 +2870,8 @@ fn annotate_and_scope_svg(
     if let Some(svg_tag_end) = svg.find('>') {
         let tag = svg[..svg_tag_end].to_string();
         if !tag.contains("data-mp-svg=") {
-            let updated = format!("{tag} data-mp-svg=\"1\" style=\"width:100%;height:auto;display:block;\"");
+            let updated =
+                format!("{tag} data-mp-svg=\"1\" style=\"width:100%;height:auto;display:block;\"");
             svg.replace_range(..svg_tag_end, &updated);
         }
     }

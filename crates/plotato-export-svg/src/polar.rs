@@ -8,8 +8,7 @@ use plotato_core::{
 };
 use plotato_layout::AxesLayout;
 use plotato_style::{
-    Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme,
-    estimate_text_size,
+    Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme, estimate_text_size,
 };
 use std::f64::consts::{PI, TAU};
 use std::fmt::Write as _;
@@ -311,7 +310,9 @@ pub fn render_axes_polar(
     // 2. Polar grid rings & radial spokes
     let show_rings = ax.config.grid_y.unwrap_or(true);
     let show_spokes = ax.config.grid_x.unwrap_or(true);
-    if theme.grid_linestyle != LineStyle::None && theme.grid_alpha > 0.0 && theme.grid_linewidth > 0.0
+    if theme.grid_linestyle != LineStyle::None
+        && theme.grid_alpha > 0.0
+        && theme.grid_linewidth > 0.0
     {
         let grid_alpha = (theme.grid_color.a * theme.grid_alpha).clamp(0.0, 1.0);
         let grid_col = theme.grid_color.to_svg_rgb();
@@ -438,7 +439,11 @@ pub fn render_axes_polar(
     let min_r_sep = (r_fs * 1.45).max(11.5);
     let mut last_r_px: Option<f64> = None;
     let mut placed_r_boxes: Vec<(f64, f64, f64, f64)> = Vec::new();
-    let min_pr = if is_partial && r_inner > 0.5 { r_inner - 0.5 } else { r_inner + 2.0 };
+    let min_pr = if is_partial && r_inner > 0.5 {
+        r_inner - 0.5
+    } else {
+        r_inner + 2.0
+    };
     for t in &r_ticks.major {
         if t.label.is_empty() {
             continue;
@@ -457,10 +462,9 @@ pub fn render_axes_polar(
                 }
                 let (tw, th) = estimate_text_size(&t.label, r_fs, false);
                 let (x0, y0, x1, y1) = (lx - 0.5 * tw, ly - 0.5 * th, lx + 0.5 * tw, ly + 0.5 * th);
-                if placed_r_boxes
-                    .iter()
-                    .any(|&(ox0, oy0, ox1, oy1)| x0 < ox1 + 2.0 && x1 + 2.0 > ox0 && y0 < oy1 + 1.5 && y1 + 1.5 > oy0)
-                {
+                if placed_r_boxes.iter().any(|&(ox0, oy0, ox1, oy1)| {
+                    x0 < ox1 + 2.0 && x1 + 2.0 > ox0 && y0 < oy1 + 1.5 && y1 + 1.5 > oy0
+                }) {
                     continue;
                 }
                 placed_r_boxes.push((x0, y0, x1, y1));

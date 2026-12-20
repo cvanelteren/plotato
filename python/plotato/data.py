@@ -16,7 +16,11 @@ def _is_pandas_dataframe(obj: Any) -> bool:
 
 def _is_polars_dataframe(obj: Any) -> bool:
     mod = getattr(type(obj), "__module__", "")
-    return mod.startswith("polars") and hasattr(obj, "columns") and hasattr(obj, "get_column")
+    return (
+        mod.startswith("polars")
+        and hasattr(obj, "columns")
+        and hasattr(obj, "get_column")
+    )
 
 
 def _is_xarray_dataset(obj: Any) -> bool:
@@ -258,7 +262,9 @@ def _datetime_array_to_unix_seconds(arr: np.ndarray) -> np.ndarray:
             else:
                 out[i] = (item - epoch).total_seconds()
         elif isinstance(item, _dt.date):
-            out[i] = (_dt.datetime(item.year, item.month, item.day) - epoch).total_seconds()
+            out[i] = (
+                _dt.datetime(item.year, item.month, item.day) - epoch
+            ).total_seconds()
         else:
             out[i] = float(item)
     return out
@@ -577,7 +583,10 @@ def split_negpos_runs(
     t_arr: np.ndarray,
     a_arr: np.ndarray,
     b_arr: np.ndarray,
-) -> tuple[list[tuple[np.ndarray, np.ndarray, np.ndarray]], list[tuple[np.ndarray, np.ndarray, np.ndarray]]]:
+) -> tuple[
+    list[tuple[np.ndarray, np.ndarray, np.ndarray]],
+    list[tuple[np.ndarray, np.ndarray, np.ndarray]],
+]:
     """Split a finite run `(t, a, b)` into positive (`a >= b`) and negative (`a < b`) sub-runs with crossing interpolation."""
     n = int(t_arr.size)
     if n < 2:
@@ -644,5 +653,7 @@ def is_sequence_of_sequences(obj: Any) -> bool:
         return False
     if isinstance(obj, Sequence) and len(obj) > 0:
         first = obj[0]
-        return isinstance(first, (Sequence, np.ndarray)) and not isinstance(first, (str, bytes))
+        return isinstance(first, (Sequence, np.ndarray)) and not isinstance(
+            first, (str, bytes)
+        )
     return False

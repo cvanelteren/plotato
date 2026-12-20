@@ -39,13 +39,25 @@ class LogNorm:
         def _eval(arr: np.ndarray) -> np.ndarray:
             with np.errstate(divide="ignore", invalid="ignore"):
                 pos = arr[arr > 0.0]
-                lo = self.vmin if self.vmin is not None else (float(np.nanmin(pos)) if pos.size else 1.0)
-                hi = self.vmax if self.vmax is not None else (float(np.nanmax(pos)) if pos.size else 10.0)
+                lo = (
+                    self.vmin
+                    if self.vmin is not None
+                    else (float(np.nanmin(pos)) if pos.size else 1.0)
+                )
+                hi = (
+                    self.vmax
+                    if self.vmax is not None
+                    else (float(np.nanmax(pos)) if pos.size else 10.0)
+                )
                 log_lo = math.log10(max(lo, 1e-300))
                 log_hi = math.log10(max(hi, 1e-300))
                 span = log_hi - log_lo
                 safe = np.where(arr > 0.0, arr, np.nan)
-                res = np.zeros_like(arr) if span == 0.0 else (np.log10(safe) - log_lo) / span
+                res = (
+                    np.zeros_like(arr)
+                    if span == 0.0
+                    else (np.log10(safe) - log_lo) / span
+                )
                 if self.clip:
                     res = np.clip(res, 0.0, 1.0)
                 return res
@@ -283,7 +295,9 @@ class CenteredNorm:
         if halfrange is not None:
             hr = float(halfrange)
             if not math.isfinite(hr) or hr < 0.0:
-                raise ValueError(f"halfrange must be finite and >= 0, got {halfrange!r}")
+                raise ValueError(
+                    f"halfrange must be finite and >= 0, got {halfrange!r}"
+                )
             self.halfrange: float | None = hr
         else:
             self.halfrange = None
@@ -311,7 +325,11 @@ class CenteredNorm:
 
     def __call__(self, value: Any) -> Any:
         def _eval(arr: np.ndarray) -> np.ndarray:
-            hr = self.halfrange if self.halfrange is not None else float(np.nanmax(np.abs(arr - self.vcenter)))
+            hr = (
+                self.halfrange
+                if self.halfrange is not None
+                else float(np.nanmax(np.abs(arr - self.vcenter)))
+            )
             if hr == 0.0:
                 return np.full_like(arr, 0.5)
             res = 0.5 + (arr - self.vcenter) / (2.0 * hr)

@@ -111,8 +111,24 @@ def test_stemx_lollipop_beeswarm_ridgeline_bxp_spy_matshow_pcolor_stream() -> No
     v = grid_x
 
     bxpstats = [
-        {"med": 1.0, "q1": 0.5, "q3": 1.5, "whislo": 0.0, "whishi": 2.2, "fliers": [2.8], "label": "A"},
-        {"med": 2.0, "q1": 1.4, "q3": 2.5, "whislo": 0.8, "whishi": 3.1, "fliers": [], "label": "B"},
+        {
+            "med": 1.0,
+            "q1": 0.5,
+            "q3": 1.5,
+            "whislo": 0.0,
+            "whishi": 2.2,
+            "fliers": [2.8],
+            "label": "A",
+        },
+        {
+            "med": 2.0,
+            "q1": 1.4,
+            "q3": 2.5,
+            "whislo": 0.8,
+            "whishi": 3.1,
+            "fliers": [],
+            "label": "B",
+        },
     ]
 
     fig, axs = mp.subplots(3, 4, share=False)
@@ -171,13 +187,21 @@ def test_chord_graph_phylogeny_circos_bed_choropleth_hawkeye_text() -> None:
     axs[1, 0].graph(edges, layout="spectral")
     axs[1, 1].phylogeny(newick)
     axs[1, 2].phylogeny(tree_dict, orientation="up")
-    axs[1, 3].circos(sectors, tracks=[{"type": "bar", "data": [("chr1", 10, 30, 0.8)]}], links=links)
+    axs[1, 3].circos(
+        sectors, tracks=[{"type": "bar", "data": [("chr1", 10, 30, 0.8)]}], links=links
+    )
     axs[2, 0].circos_bed(sectors, bed_records, links=links)
     axs[2, 1].bed(bed_records)
-    m_ch = axs[2, 2].choropleth(geoms, [1.5, 4.2], cmap="Viridis", colorbar=True, label="val")
+    m_ch = axs[2, 2].choropleth(
+        geoms, [1.5, 4.2], cmap="Viridis", colorbar=True, label="val"
+    )
     axs[2, 3].plot(np.linspace(0, 2, 10), np.sin(np.linspace(0, 2, 10)))
-    axs[2, 3].curvedtext(np.linspace(0.2, 1.8, 12), np.sin(np.linspace(0.2, 1.8, 12)), "Curve")
-    axs[2, 3].auto_align_text(x=[0.3, 0.32, 0.35], y=[0.5, 0.51, 0.52], labels=["P1", "P2", "P3"])
+    axs[2, 3].curvedtext(
+        np.linspace(0.2, 1.8, 12), np.sin(np.linspace(0.2, 1.8, 12)), "Curve"
+    )
+    axs[2, 3].auto_align_text(
+        x=[0.3, 0.32, 0.35], y=[0.5, 0.51, 0.52], labels=["P1", "P2", "P3"]
+    )
     mp.align_text(axs[2, 3], x=[1.2, 1.22], y=[0.2, 0.21], labels=["Q1", "Q2"])
 
     assert isinstance(m_ch, mp.Mappable)
@@ -202,8 +226,13 @@ def test_semantic_legends_axes_and_figure() -> None:
     axs[0].catlegend(["Alpha", "Beta"], ["#2b5b84", "#c85a32"], title="Cat")
     axs[0].numlegend([0, 5, 10], cmap="Viridis", loc="ll", title="Num")
     axs[0].sizelegend([4, 9, 16], loc="lr", title="Size")
-    axs[0].geolegend({"Land": "#a8c69f", "Water": "#9ec5e6"}, hatches=["/", "."], loc="ul")
-    axs[0].entrylegend([mp.LegendEntry("Custom", color="#7e5a82", kind="line", linestyle="--")], loc="uc")
+    axs[0].geolegend(
+        {"Land": "#a8c69f", "Water": "#9ec5e6"}, hatches=["/", "."], loc="ul"
+    )
+    axs[0].entrylegend(
+        [mp.LegendEntry("Custom", color="#7e5a82", kind="line", linestyle="--")],
+        loc="uc",
+    )
     axs[0].add_legend(loc="lc")
 
     # Figure-level semantic legends
@@ -292,7 +321,9 @@ def test_inset_colorbars_and_unit_strings() -> None:
     fig, axs = mp.subplots(2, 2, share=False)
     for ax, loc in zip(axs.flat, ("ul", "ur", "ll", "lr")):
         m = ax.imshow(arr, cmap="Viridis")
-        ax.colorbar(m, loc=loc, length="8em", width="8pt", pad="4pt", extend="both", frame=True)
+        ax.colorbar(
+            m, loc=loc, length="8em", width="8pt", pad="4pt", extend="both", frame=True
+        )
 
     spec = json.loads(fig.to_json())
     cb_guides = [g["Colorbar"] for g in spec["guides"] if "Colorbar" in g]
@@ -369,7 +400,12 @@ def test_expanded_axes_format() -> None:
 
     # Polar / Taylor / Geo format kwargs must not raise TypeError
     fig_t, ax_t = mp.subplots(proj="taylor")
-    ax_t.format(rlim=(0.0, 2.5), quadrant=2, corrlabel="r", corrlocator=mp.FixedLocator([0.0, 0.5, 1.0]))
+    ax_t.format(
+        rlim=(0.0, 2.5),
+        quadrant=2,
+        corrlabel="r",
+        corrlocator=mp.FixedLocator([0.0, 0.5, 1.0]),
+    )
     t_spec = json.loads(fig_t.to_json())["axes"][0]["projection"]["Taylor"]
     assert t_spec["quadrant"] == 2
     assert math.isclose(t_spec["std_max"], 2.5)
@@ -475,11 +511,36 @@ def test_colors_units_scales_tickers_and_demos() -> None:
 @pytest.mark.parametrize(
     ("scale_obj", "scale_name", "x_vals", "y_vals"),
     [
-        (mp.LogitScale(), "logit", np.linspace(0.05, 0.95, 10), np.linspace(1.0, 10.0, 10)),
-        (mp.PowerScale(2.0), "power", np.linspace(0.0, 4.0, 10), np.linspace(0.0, 16.0, 10)),
-        (mp.InverseScale(), "inverse", np.linspace(1.0, 10.0, 10), np.linspace(0.1, 1.0, 10)),
-        (mp.SineLatitudeScale(), "sine", np.linspace(-70.0, 70.0, 10), np.linspace(0.0, 1.0, 10)),
-        (mp.MercatorLatitudeScale(), "mercator", np.linspace(-60.0, 60.0, 10), np.linspace(0.0, 1.0, 10)),
+        (
+            mp.LogitScale(),
+            "logit",
+            np.linspace(0.05, 0.95, 10),
+            np.linspace(1.0, 10.0, 10),
+        ),
+        (
+            mp.PowerScale(2.0),
+            "power",
+            np.linspace(0.0, 4.0, 10),
+            np.linspace(0.0, 16.0, 10),
+        ),
+        (
+            mp.InverseScale(),
+            "inverse",
+            np.linspace(1.0, 10.0, 10),
+            np.linspace(0.1, 1.0, 10),
+        ),
+        (
+            mp.SineLatitudeScale(),
+            "sine",
+            np.linspace(-70.0, 70.0, 10),
+            np.linspace(0.0, 1.0, 10),
+        ),
+        (
+            mp.MercatorLatitudeScale(),
+            "mercator",
+            np.linspace(-60.0, 60.0, 10),
+            np.linspace(0.0, 1.0, 10),
+        ),
     ],
 )
 def test_new_native_scales(

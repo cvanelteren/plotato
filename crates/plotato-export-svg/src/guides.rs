@@ -456,7 +456,14 @@ pub fn render_colorbar(
             };
             if cb.horizontal {
                 if has_min {
-                    push_rect_cap(out, r.x, body.y, (body.x - r.x).max(0.0), body.height, min_col);
+                    push_rect_cap(
+                        out,
+                        r.x,
+                        body.y,
+                        (body.x - r.x).max(0.0),
+                        body.height,
+                        min_col,
+                    );
                 }
                 if has_max {
                     push_rect_cap(
@@ -480,7 +487,14 @@ pub fn render_colorbar(
                     );
                 }
                 if has_max {
-                    push_rect_cap(out, body.x, r.y, body.width, (body.y - r.y).max(0.0), max_col);
+                    push_rect_cap(
+                        out,
+                        body.x,
+                        r.y,
+                        body.width,
+                        (body.y - r.y).max(0.0),
+                        max_col,
+                    );
                 }
             }
             if theme.colorbar_frameon && theme.axes_linewidth > 0.0 {
@@ -966,7 +980,10 @@ fn render_legend_swatch(
                 return;
             }
             let first_tag = swatch_kind_tag(&sub_entries[0].kind);
-            let homogeneous = n > 1 && sub_entries.iter().all(|s| swatch_kind_tag(&s.kind) == first_tag);
+            let homogeneous = n > 1
+                && sub_entries
+                    .iter()
+                    .all(|s| swatch_kind_tag(&s.kind) == first_tag);
             for (k, sub) in sub_entries.iter().enumerate() {
                 let sub_rect = if homogeneous {
                     let sub_w = sr.width / (n as f64);
@@ -1054,7 +1071,16 @@ pub fn render_legend(
             .filter(|s| s.is_finite() && *s > 0.0);
         let item_hatch = item.hatch.or(item.entry.hatch);
 
-        render_legend_swatch(out, sr, &item.entry, item_edge, item_ms, item_hatch, theme, hatches);
+        render_legend_swatch(
+            out,
+            sr,
+            &item.entry,
+            item_edge,
+            item_ms,
+            item_hatch,
+            theme,
+            hatches,
+        );
 
         let _ = write!(
             out,

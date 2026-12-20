@@ -37,7 +37,9 @@ def _decode_png_rgba(png_bytes: bytes) -> np.ndarray:
     """Validate PNG signature/chunks and decode to an (H, W, 4) uint8 array."""
     assert isinstance(png_bytes, bytes)
     assert len(png_bytes) > 100
-    assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n", "PNG missing standard 8-byte signature"
+    assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n", (
+        "PNG missing standard 8-byte signature"
+    )
     # Verify IHDR chunk header
     ihdr_len = struct.unpack(">I", png_bytes[8:12])[0]
     assert ihdr_len == 13
@@ -221,7 +223,9 @@ def test_all_2d_plot_types() -> None:
     g1 = rng.normal(0.0, 1.0, size=40)
     g2 = rng.normal(1.5, 0.8, size=40)
     axs_b[1, 0].boxplot([g1, g2], labels=["Ctrl", "Treat"], showmeans=True)
-    axs_b[1, 1].violinplot([g1, g2], labels=["Ctrl", "Treat"], show_box=True, showmedians=True)
+    axs_b[1, 1].violinplot(
+        [g1, g2], labels=["Ctrl", "Treat"], show_box=True, showmedians=True
+    )
 
     _assert_valid_svg(fig_b.to_svg())
     _assert_valid_pdf(fig_b.to_pdf())
@@ -254,9 +258,23 @@ def test_data_aware_hue_dodged_pandas_and_dict() -> None:
     # Bar with pandas DataFrame + hue
     df_bar = pd.DataFrame(
         {
-            "metric": ["Latency", "Latency", "Throughput", "Throughput", "Memory", "Memory"],
+            "metric": [
+                "Latency",
+                "Latency",
+                "Throughput",
+                "Throughput",
+                "Memory",
+                "Memory",
+            ],
             "score": [1.2, 0.8, 4.5, 5.8, 2.1, 1.7],
-            "engine": ["Baseline", "Plotato", "Baseline", "Plotato", "Baseline", "Plotato"],
+            "engine": [
+                "Baseline",
+                "Plotato",
+                "Baseline",
+                "Plotato",
+                "Baseline",
+                "Plotato",
+            ],
         }
     )
     fig, axs = mp.subplots(2, 3, sharex="none", sharey="none")
@@ -297,7 +315,9 @@ def test_data_aware_hue_dodged_pandas_and_dict() -> None:
 
     box_series = spec["axes"][1]["series"]
     assert len(box_series) == 2
-    assert box_series[0]["BoxPlot"]["positions"] != box_series[1]["BoxPlot"]["positions"]
+    assert (
+        box_series[0]["BoxPlot"]["positions"] != box_series[1]["BoxPlot"]["positions"]
+    )
 
     _assert_valid_svg(fig.to_svg())
     _assert_valid_pdf(fig.to_pdf())
@@ -317,11 +337,15 @@ def test_3d_plot_types_and_camera() -> None:
 
     # 2. scatter3d
     t = np.linspace(0.0, 4.0 * np.pi, 30)
-    axs[0, 1].scatter3d(np.cos(t), np.sin(t), t, s=24.0, c=t, cmap="Plasma", label="HelixPts")
+    axs[0, 1].scatter3d(
+        np.cos(t), np.sin(t), t, s=24.0, c=t, cmap="Plasma", label="HelixPts"
+    )
     axs[0, 1].set_title("Scatter3D")
 
     # 3. plot3d
-    axs[1, 0].plot3d(np.cos(t), np.sin(t), t, color="#c85a32", linewidth=1.6, label="Helix")
+    axs[1, 0].plot3d(
+        np.cos(t), np.sin(t), t, color="#c85a32", linewidth=1.6, label="Helix"
+    )
     axs[1, 0].set_title("Plot3D")
 
     # 4. mesh3d
@@ -398,7 +422,9 @@ def test_matplotlib_setters_and_ultraplot_format() -> None:
     assert cfg["grid_y"] is True
 
     # UltraPlot-style format() override
-    ax.format(title="UltraPlot Format", xrotation=30.0, spines={"top": True, "right": True})
+    ax.format(
+        title="UltraPlot Format", xrotation=30.0, spines={"top": True, "right": True}
+    )
     spec2 = json.loads(fig.to_json())
     assert spec2["axes"][0]["config"]["title"] == "UltraPlot Format"
     assert spec2["axes"][0]["config"]["tick_rotation_x"] == pytest.approx(30.0)
@@ -477,7 +503,9 @@ def test_gpu_png_2d_multi_subplot_and_3d_intersecting_surface() -> None:
     axs3d[0].mesh3d(red_verts, quad_tris, color="#dc2828", alpha=1.0)
     axs3d[0].mesh3d(blue_verts, quad_tris, color="#235fdc", alpha=1.0)
     axs3d[0].view_init(elev=24.0, azim=-50.0)
-    axs3d[0].format(title="Intersecting Planes", xlim=(-1, 1), ylim=(-1, 1), zlim=(-1, 1))
+    axs3d[0].format(
+        title="Intersecting Planes", xlim=(-1, 1), ylim=(-1, 1), zlim=(-1, 1)
+    )
 
     # Subplot 1: 3D surface
     xs = np.linspace(-2.0, 2.0, 20)
@@ -560,7 +588,9 @@ def test_v02_swappable_backends_and_to_rgba() -> None:
     fig, ax = mp.subplots(1, 1, suptitle="Swappable GPU Backends")
     x = np.linspace(0.0, 20.0, 5000)
     ax.plot(x, np.sin(x) + 0.1 * np.sin(37.0 * x), label="HighFreq")
-    ax.scatter(x[::25], np.cos(x[::25]), s=24.0, c=x[::25], cmap="Viridis", label="Samples")
+    ax.scatter(
+        x[::25], np.cos(x[::25]), s=24.0, c=x[::25], cmap="Viridis", label="Samples"
+    )
     ax.format(xlabel="t", ylabel="y", grid=True)
     ax.legend(loc="ur")
 
@@ -697,7 +727,9 @@ def test_v02_twinx_twiny_and_marginal_panels() -> None:
     ax_rx.text(5.0, 40.0, "TwinNote")
 
     ax_ty = ax.twiny()
-    ax_ty.plot(x * 10.0 + 100.0, y1 * 0.9, color="#2a7b76", linestyle=":", label="Top X")
+    ax_ty.plot(
+        x * 10.0 + 100.0, y1 * 0.9, color="#2a7b76", linestyle=":", label="Top X"
+    )
     ax_ty.set_xlabel("Top Frequency (Hz)")
 
     # Host legend auto-includes twin series, AND twin/panel legends validate cleanly!
@@ -706,7 +738,13 @@ def test_v02_twinx_twiny_and_marginal_panels() -> None:
 
     # UltraPlot marginal panels on right & top
     px = ax.panel("r", width=0.55)
-    px.hist(rng.normal(3.0, 1.0, size=120), bins=10, horizontal=True, color="#7e5a82", label="Y Hist")
+    px.hist(
+        rng.normal(3.0, 1.0, size=120),
+        bins=10,
+        horizontal=True,
+        color="#7e5a82",
+        label="Y Hist",
+    )
     px.set_xlabel("Count")
 
     pt = ax.panel("t", width=0.50)
@@ -733,7 +771,9 @@ def test_v02_twinx_twiny_and_marginal_panels() -> None:
 
 def test_v02_hexbin_stem_pie_streamplot_and_stackplot() -> None:
     rng = np.random.default_rng(99)
-    fig, axs = mp.subplots(2, 3, sharex="none", sharey="none", suptitle="v0.2.0 Plot Types")
+    fig, axs = mp.subplots(
+        2, 3, sharex="none", sharey="none", suptitle="v0.2.0 Plot Types"
+    )
 
     # 1. hexbin
     hx = rng.normal(0.0, 1.0, size=600)
@@ -744,7 +784,14 @@ def test_v02_hexbin_stem_pie_streamplot_and_stackplot() -> None:
 
     # 2. stem
     sx = np.linspace(0.0, 2.0 * np.pi, 14)
-    axs[0, 1].stem(sx, np.sin(sx), bottom=0.0, line_color="#2b5b84", marker_color="#c85a32", label="Impulse")
+    axs[0, 1].stem(
+        sx,
+        np.sin(sx),
+        bottom=0.0,
+        line_color="#2b5b84",
+        marker_color="#c85a32",
+        label="Impulse",
+    )
     axs[0, 1].set_title("Stem")
 
     # 3. pie
@@ -763,7 +810,9 @@ def test_v02_hexbin_stem_pie_streamplot_and_stackplot() -> None:
     X, Y = np.meshgrid(gx, gy)
     U = -Y - 0.2 * X
     V = X - 0.2 * Y
-    m_sp = axs[1, 0].streamplot(gx, gy, U, V, density=0.8, cmap="Viridis", linewidth=1.2)
+    m_sp = axs[1, 0].streamplot(
+        gx, gy, U, V, density=0.8, cmap="Viridis", linewidth=1.2
+    )
     axs[1, 0].colorbar(m_sp, label="Speed")
     axs[1, 0].set_title("StreamPlot")
 
@@ -772,7 +821,9 @@ def test_v02_hexbin_stem_pie_streamplot_and_stackplot() -> None:
     y_a = 1.0 + 0.4 * np.sin(tx)
     y_b = 0.8 + 0.3 * np.cos(tx)
     y_c = 0.6 + 0.2 * np.sin(2.0 * tx)
-    axs[1, 1].stackplot(tx, y_a, y_b, y_c, labels=["Layer A", "Layer B", "Layer C"], alpha=0.8)
+    axs[1, 1].stackplot(
+        tx, y_a, y_b, y_c, labels=["Layer A", "Layer B", "Layer C"], alpha=0.8
+    )
     axs[1, 1].legend(loc="ul")
     axs[1, 1].set_title("StackPlot")
 
@@ -802,7 +853,9 @@ def test_v02_patches_reference_lines_and_arrow_annotations() -> None:
     ax.axhspan(2.0, 4.0, color="#2a7b76", alpha=0.15, label="Target Band")
     ax.axvspan(6.0, 8.0, color="#d4a03c", alpha=0.18, label="Window")
 
-    ax.add_rect((1.0, 0.5), 1.5, 1.0, facecolor="#2b5b84", edgecolor="#22252A", alpha=0.5)
+    ax.add_rect(
+        (1.0, 0.5), 1.5, 1.0, facecolor="#2b5b84", edgecolor="#22252A", alpha=0.5
+    )
     ax.add_circle((4.5, 1.5), 0.6, facecolor="#c85a32", edgecolor="#22252A", alpha=0.6)
     ax.add_polygon(
         [[7.0, 0.5], [8.5, 0.8], [8.2, 2.0], [7.2, 1.6]],
@@ -814,7 +867,12 @@ def test_v02_patches_reference_lines_and_arrow_annotations() -> None:
         "Local Max",
         xy=(np.pi / 2.0, 5.0),
         xytext=(3.2, 5.4),
-        arrowprops={"color": "#22252A", "linewidth": 1.2, "head_length": 5.0, "head_width": 3.5},
+        arrowprops={
+            "color": "#22252A",
+            "linewidth": 1.2,
+            "head_length": 5.0,
+            "head_width": 3.5,
+        },
     )
     ax.legend(loc="lr")
 
@@ -846,10 +904,14 @@ def test_v02_color_norms_and_mathtext() -> None:
     Z_log = 10.0 ** (1.0 + 2.0 * np.exp(-0.5 * (X**2 + Y**2)))
     m1 = axs[0].imshow(Z_log, cmap="Fire", norm=mp.LogNorm(vmin=10.0, vmax=1000.0))
     axs[0].colorbar(m1, label=r"$\Phi$ (W m$^{-2}$)")
-    axs[0].format(title=r"LogNorm ($\log_{10}$)", xlabel=r"$x_0$ ($\mu$m)", ylabel=r"$\gamma$")
+    axs[0].format(
+        title=r"LogNorm ($\log_{10}$)", xlabel=r"$x_0$ ($\mu$m)", ylabel=r"$\gamma$"
+    )
 
     # 2. TwoSlopeNorm
-    Z_div = 3.0 * np.exp(-((X - 0.6) ** 2 + Y**2)) - 1.0 * np.exp(-((X + 0.8) ** 2 + Y**2))
+    Z_div = 3.0 * np.exp(-((X - 0.6) ** 2 + Y**2)) - 1.0 * np.exp(
+        -((X + 0.8) ** 2 + Y**2)
+    )
     m2 = axs[1].pcolormesh(
         gx,
         gy,
@@ -1008,7 +1070,9 @@ def test_v03_inset_axes_and_zoom_indicators() -> None:
 
 def test_v03_hatching_patterns_series_and_patches() -> None:
     patterns = ["/", "\\", "x", "+", "-", "|", "."]
-    fig, axs = mp.subplots(1, 2, sharex="none", sharey="none", suptitle="All 7 Hatching Patterns")
+    fig, axs = mp.subplots(
+        1, 2, sharex="none", sharey="none", suptitle="All 7 Hatching Patterns"
+    )
 
     # Series hatching: Bar + FillBetween + Hist
     for idx, pat in enumerate(patterns):
@@ -1025,10 +1089,35 @@ def test_v03_hatching_patterns_series_and_patches() -> None:
 
     # Patch + FillBetween hatching
     x = np.linspace(0.0, 6.0, 30)
-    axs[1].fill_between(x, 0.2, 0.8 + 0.25 * np.sin(x), alpha=0.5, hatch="/", label="Band /")
-    axs[1].add_rect((0.5, 1.5), 1.4, 0.9, facecolor="#2b5b84", edgecolor="#22252A", alpha=0.65, hatch="\\")
-    axs[1].add_rect((2.3, 1.5), 1.4, 0.9, facecolor="#c85a32", edgecolor="#22252A", alpha=0.65, hatch="x")
-    axs[1].add_circle((4.8, 2.0), 0.55, facecolor="#2a7b76", edgecolor="#22252A", alpha=0.65, hatch="+")
+    axs[1].fill_between(
+        x, 0.2, 0.8 + 0.25 * np.sin(x), alpha=0.5, hatch="/", label="Band /"
+    )
+    axs[1].add_rect(
+        (0.5, 1.5),
+        1.4,
+        0.9,
+        facecolor="#2b5b84",
+        edgecolor="#22252A",
+        alpha=0.65,
+        hatch="\\",
+    )
+    axs[1].add_rect(
+        (2.3, 1.5),
+        1.4,
+        0.9,
+        facecolor="#c85a32",
+        edgecolor="#22252A",
+        alpha=0.65,
+        hatch="x",
+    )
+    axs[1].add_circle(
+        (4.8, 2.0),
+        0.55,
+        facecolor="#2a7b76",
+        edgecolor="#22252A",
+        alpha=0.65,
+        hatch="+",
+    )
     axs[1].add_polygon(
         [[0.6, 2.8], [2.2, 2.7], [1.9, 3.7], [0.8, 3.6]],
         facecolor="#7e5a82",
@@ -1043,7 +1132,9 @@ def test_v03_hatching_patterns_series_and_patches() -> None:
         alpha=0.65,
         hatch="|",
     )
-    axs[1].add_circle((5.0, 3.2), 0.5, facecolor="#4c72b0", edgecolor="#22252A", alpha=0.65, hatch=".")
+    axs[1].add_circle(
+        (5.0, 3.2), 0.5, facecolor="#4c72b0", edgecolor="#22252A", alpha=0.65, hatch="."
+    )
     axs[1].format(title="Hatched Patches", xlim=(0.0, 6.0), ylim=(0.0, 4.1))
 
     svg = fig.to_svg()
@@ -1074,14 +1165,18 @@ def test_v03_barbs_tripcolor_and_tricontour() -> None:
     BX, BY = np.meshgrid(bx, by)
     U = 5.0 + 12.0 * BX
     V = -8.0 + 10.0 * BY
-    axs[0].barbs(BX, BY, U, V, color="#22252A", length=14.0, linewidth=0.9, label="Wind")
+    axs[0].barbs(
+        BX, BY, U, V, color="#22252A", length=14.0, linewidth=0.9, label="Wind"
+    )
     axs[0].format(title="Wind Barbs", xlabel="Lon", ylabel="Lat", grid=True)
 
     # 2. Delaunay auto-triangulated tripcolor
     ux = rng.uniform(-2.0, 2.0, size=60)
     uy = rng.uniform(-2.0, 2.0, size=60)
     uz = np.exp(-0.5 * (ux**2 + uy**2)) * np.cos(ux - uy)
-    m_tc = axs[1].tripcolor(ux, uy, uz, cmap="Viridis", edgecolor="#ffffff", edgewidth=0.35)
+    m_tc = axs[1].tripcolor(
+        ux, uy, uz, cmap="Viridis", edgecolor="#ffffff", edgewidth=0.35
+    )
     axs[1].colorbar(m_tc, label="Field Z")
     axs[1].format(title="TriColor (Delaunay)", xlabel="X", ylabel="Y")
 
@@ -1093,7 +1188,11 @@ def test_v03_barbs_tripcolor_and_tricontour() -> None:
 
     svg = fig.to_svg()
     _assert_valid_svg(svg)
-    assert "Wind Barbs" in svg and "TriColor (Delaunay)" in svg and "TriContourf + Lines" in svg
+    assert (
+        "Wind Barbs" in svg
+        and "TriColor (Delaunay)" in svg
+        and "TriContourf + Lines" in svg
+    )
 
     _assert_valid_pdf(fig.to_pdf(), min_bytes=2000)
 
@@ -1124,7 +1223,9 @@ def test_v03_secondary_axes_outer_left_abc_and_align_row_titles() -> None:
     temp_c = np.linspace(0.0, 100.0, 40)
     pressure_bar = 1.0 + 0.04 * temp_c
     axs[0].plot(temp_c, pressure_bar, color="#2b5b84", label="Curve")
-    axs[0].format(title="Thermodynamics", xlabel="Temp (°C)", ylabel="Pressure (bar)", grid=True)
+    axs[0].format(
+        title="Thermodynamics", xlabel="Temp (°C)", ylabel="Pressure (bar)", grid=True
+    )
     axs[0].secondary_xaxis(
         "top",
         functions=(lambda c: c + 273.15, lambda k: k - 273.15),
@@ -1227,7 +1328,12 @@ def test_v03_animation_gif_and_html_player(tmp_path: Path) -> None:
     def update(phase: float) -> Figure:
         ax.cla()
         ax.plot(x, np.sin(x + phase), color="#2b5b84", linewidth=1.6)
-        ax.format(title=f"Phase = {phase:.2f}", xlim=(0.0, 2.0 * np.pi), ylim=(-1.2, 1.2), grid=True)
+        ax.format(
+            title=f"Phase = {phase:.2f}",
+            xlim=(0.0, 2.0 * np.pi),
+            ylim=(-1.2, 1.2),
+            grid=True,
+        )
         return fig
 
     anim = mp.FuncAnimation(fig, update, frames=[0.0, 0.7, 1.4, 2.1], interval=80)
@@ -1280,7 +1386,9 @@ def test_v03_external_matplotlib_axes_embedding() -> None:
     _assert_valid_html(fig.to_html())
 
 
-def test_v03_zed_repl_and_jupyter_notebook_display(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_v03_zed_repl_and_jupyter_notebook_display(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     fig, ax = mp.subplots(1, 1, size_in=(3.2, 2.4), suptitle="Zed REPL & Jupyter")
     x = np.linspace(0.0, 4.0, 30)
     ax.plot(x, np.sin(x), label="Wave")
@@ -1440,11 +1548,21 @@ def test_v03_native_rust_wcs_astronomy_matches_astropy() -> None:
     axs[0, 1].plot(np.linspace(0, 10, 500), np.sin(np.linspace(0, 10, 500)))
 
     # Verify exact coordinate agreement (< 1e-6 deg) against Astropy wcslib across corners & center
-    for px, py in [(0.0, 0.0), (127.0, 127.0), (255.0, 0.0), (0.0, 255.0), (255.0, 255.0)]:
+    for px, py in [
+        (0.0, 0.0),
+        (127.0, 127.0),
+        (255.0, 0.0),
+        (0.0, 255.0),
+        (255.0, 255.0),
+    ]:
         mp_ra, mp_dec = axs[0, 0].pixel_to_world(px, py)
         ap_ra, ap_dec = wcs.all_pix2world(px, py, 0)
-        assert abs(mp_ra - float(ap_ra)) < 1e-6, f"RA mismatch at ({px},{py}): {mp_ra} vs {ap_ra}"
-        assert abs(mp_dec - float(ap_dec)) < 1e-6, f"Dec mismatch at ({px},{py}): {mp_dec} vs {ap_dec}"
+        assert abs(mp_ra - float(ap_ra)) < 1e-6, (
+            f"RA mismatch at ({px},{py}): {mp_ra} vs {ap_ra}"
+        )
+        assert abs(mp_dec - float(ap_dec)) < 1e-6, (
+            f"Dec mismatch at ({px},{py}): {mp_dec} vs {ap_dec}"
+        )
         rx, ry = axs[0, 0].world_to_pixel(mp_ra, mp_dec)
         assert abs(rx - px) < 1e-5 and abs(ry - py) < 1e-5
 

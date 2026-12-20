@@ -23,7 +23,11 @@ pub struct ResolvedAxesBounds {
 /// Returns `true` when an axes contains only `Pie` series (so cartesian ticks are hidden
 /// and a square plot box is enforced).
 pub fn is_pie_only(ax: &AxesSpec) -> bool {
-    !ax.series.is_empty() && ax.series.iter().all(|s| matches!(s, SeriesSpec::Pie { .. }))
+    !ax.series.is_empty()
+        && ax
+            .series
+            .iter()
+            .all(|s| matches!(s, SeriesSpec::Pie { .. }))
 }
 
 /// Returns `true` when cartesian x/y tick labels should be hidden by default for this axes.
@@ -59,9 +63,7 @@ impl AxisAccumulator {
             has_non_bar_above_zero: false,
             is_log: matches!(
                 scale,
-                ScaleKind::Log { .. }
-                    | ScaleKind::Inverse
-                    | ScaleKind::Exp { inverse: true, .. }
+                ScaleKind::Log { .. } | ScaleKind::Inverse | ScaleKind::Exp { inverse: true, .. }
             ),
         }
     }
@@ -253,13 +255,17 @@ fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
                 y_acc.push_slice_non_bar(y1);
                 y_acc.push_slice_non_bar(y2);
             }
-            SeriesSpec::ErrorBar { x, y, xerr, yerr, .. } => {
+            SeriesSpec::ErrorBar {
+                x, y, xerr, yerr, ..
+            } => {
                 let n = x.len().min(y.len());
                 for i in 0..n {
                     let xv = x[i];
                     if xv.is_finite() {
-                        if let Some(xe) =
-                            xerr.as_ref().and_then(|v| v.get(i).copied()).filter(|v| v.is_finite())
+                        if let Some(xe) = xerr
+                            .as_ref()
+                            .and_then(|v| v.get(i).copied())
+                            .filter(|v| v.is_finite())
                         {
                             x_acc.push_non_bar(xv - xe.abs());
                             x_acc.push_non_bar(xv + xe.abs());
@@ -269,8 +275,10 @@ fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
                     }
                     let yv = y[i];
                     if yv.is_finite() {
-                        if let Some(ye) =
-                            yerr.as_ref().and_then(|v| v.get(i).copied()).filter(|v| v.is_finite())
+                        if let Some(ye) = yerr
+                            .as_ref()
+                            .and_then(|v| v.get(i).copied())
+                            .filter(|v| v.is_finite())
                         {
                             y_acc.push_non_bar(yv - ye.abs());
                             y_acc.push_non_bar(yv + ye.abs());
@@ -386,9 +394,7 @@ fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
                     y_acc.push_non_bar(*y + *height);
                 }
             }
-            PatchSpec::Circle {
-                cx, cy, radius, ..
-            } => {
+            PatchSpec::Circle { cx, cy, radius, .. } => {
                 if cx.is_finite() && cy.is_finite() && radius.is_finite() {
                     let r = radius.abs();
                     x_acc.push_non_bar(*cx - r);
@@ -413,15 +419,17 @@ fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
 
     // Twin axes share one axis with their host: include twin_x's X data and twin_y's Y data
     if let Some(tx) = &ax.twin_x
-        && let Some((lo, hi)) = collect_axes_raw(tx).x_raw {
-            x_acc.push_non_bar(lo);
-            x_acc.push_non_bar(hi);
-        }
+        && let Some((lo, hi)) = collect_axes_raw(tx).x_raw
+    {
+        x_acc.push_non_bar(lo);
+        x_acc.push_non_bar(hi);
+    }
     if let Some(ty) = &ax.twin_y
-        && let Some((lo, hi)) = collect_axes_raw(ty).y_raw {
-            y_acc.push_non_bar(lo);
-            y_acc.push_non_bar(hi);
-        }
+        && let Some((lo, hi)) = collect_axes_raw(ty).y_raw
+    {
+        y_acc.push_non_bar(lo);
+        y_acc.push_non_bar(hi);
+    }
     for twin in &ax.extra_twins {
         let kind = twin.twin_kind.unwrap_or(TwinKind::TwinX);
         let raw = collect_axes_raw(twin);
@@ -445,15 +453,17 @@ fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
     let mut x_raw = x_acc.raw_bounds();
     if x_raw.is_none()
         && let ScaleKind::Categorical(cats) = &ax.config.xscale
-            && !cats.is_empty() {
-                x_raw = Some((-0.5, cats.len() as f64 - 0.5));
-            }
+        && !cats.is_empty()
+    {
+        x_raw = Some((-0.5, cats.len() as f64 - 0.5));
+    }
     let mut y_raw = y_acc.raw_bounds();
     if y_raw.is_none()
         && let ScaleKind::Categorical(cats) = &ax.config.yscale
-            && !cats.is_empty() {
-                y_raw = Some((-0.5, cats.len() as f64 - 0.5));
-            }
+        && !cats.is_empty()
+    {
+        y_raw = Some((-0.5, cats.len() as f64 - 0.5));
+    }
 
     let anchor_x_min_zero = x_acc.has_zero_anchored_bar
         && !x_acc.has_non_bar_below_zero
@@ -622,23 +632,17 @@ struct ShareGroupKey {
     scale: ScaleKind,
 }
 
-fn build_share_groups(
-    axes: &[AxesSpec],
-    mode: ShareMode,
-    is_x: bool,
-) -> Vec<Vec<usize>> {
+fn build_share_groups(axes: &[AxesSpec], mode: ShareMode, is_x: bool) -> Vec<Vec<usize>> {
     if mode == ShareMode::None {
-        return axes
-            .iter()
-            .enumerate()
-            .map(|(idx, _)| vec![idx])
-            .collect();
+        return axes.iter().enumerate().map(|(idx, _)| vec![idx]).collect();
     }
 
     let mut groups: Vec<(ShareGroupKey, Vec<usize>)> = Vec::new();
     for (idx, ax) in axes.iter().enumerate() {
-        if !matches!(ax.projection, AxesProjection::Cartesian2D | AxesProjection::Wcs(_))
-            || is_pie_only(ax)
+        if !matches!(
+            ax.projection,
+            AxesProjection::Cartesian2D | AxesProjection::Wcs(_)
+        ) || is_pie_only(ax)
         {
             groups.push((
                 ShareGroupKey {
@@ -686,7 +690,12 @@ pub(crate) fn cells_overlap_rows(a: &AxesSpec, b: &AxesSpec) -> bool {
     a.cell.row < b.cell.row + b.cell.rowspan && b.cell.row < a.cell.row + a.cell.rowspan
 }
 
-fn effective_margin(cfg: &AxesConfig, explicit: Option<f64>, default_margin: f64, tight: bool) -> f64 {
+fn effective_margin(
+    cfg: &AxesConfig,
+    explicit: Option<f64>,
+    default_margin: f64,
+    tight: bool,
+) -> f64 {
     let _ = cfg;
     match explicit {
         Some(m) => m,
@@ -713,12 +722,7 @@ fn resolve_polar_y_bounds(ax: &AxesSpec, raw: &RawAxesData, theme: &Theme) -> (f
     if let Some(ylim) = ax.config.ylim {
         return sanitize_lim(ylim);
     }
-    let r_min = ax
-        .config
-        .polar
-        .r0
-        .filter(|v| v.is_finite())
-        .unwrap_or(0.0);
+    let r_min = ax.config.polar.r0.filter(|v| v.is_finite()).unwrap_or(0.0);
     let r_max = raw.y_raw.map(|(_, hi)| hi.max(r_min)).unwrap_or(r_min);
     if !r_max.is_finite() || (r_max - r_min).abs() <= 1e-12 {
         (r_min, r_min + 1.0)
@@ -782,12 +786,20 @@ pub fn resolve_single_axes_bounds(ax: &AxesSpec, theme: &Theme) -> ResolvedAxesB
                 .config
                 .xlim
                 .map(sanitize_lim)
-                .unwrap_or(if *quadrant == 1 { (0.0, smax) } else { (-smax, smax) });
+                .unwrap_or(if *quadrant == 1 {
+                    (0.0, smax)
+                } else {
+                    (-smax, smax)
+                });
             let yb = ax
                 .config
                 .ylim
                 .map(sanitize_lim)
-                .unwrap_or(if *quadrant >= 3 { (-smax, smax) } else { (0.0, smax) });
+                .unwrap_or(if *quadrant >= 3 {
+                    (-smax, smax)
+                } else {
+                    (0.0, smax)
+                });
             (xb, yb, None)
         }
         AxesProjection::Cartesian2D | AxesProjection::ThreeD(_) | AxesProjection::Wcs(_) => {
@@ -891,24 +903,20 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
         return Vec::new();
     }
     let eff_theme = spec.effective_theme();
-    let share_x_lvl = spec
-        .grid
-        .share_x_level
-        .map(|l| l.min(4))
-        .unwrap_or(if spec.grid.share_x == ShareMode::None {
+    let share_x_lvl = spec.grid.share_x_level.map(|l| l.min(4)).unwrap_or(
+        if spec.grid.share_x == ShareMode::None {
             0
         } else {
             3
-        });
-    let share_y_lvl = spec
-        .grid
-        .share_y_level
-        .map(|l| l.min(4))
-        .unwrap_or(if spec.grid.share_y == ShareMode::None {
+        },
+    );
+    let share_y_lvl = spec.grid.share_y_level.map(|l| l.min(4)).unwrap_or(
+        if spec.grid.share_y == ShareMode::None {
             0
         } else {
             3
-        });
+        },
+    );
     let eff_share_x_mode = if share_x_lvl < 2 {
         ShareMode::None
     } else if share_x_lvl >= 4 {
@@ -939,9 +947,7 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
                     ax.config.xlim.is_some() && ax.config.ylim.is_some()
                 }
                 AxesProjection::ThreeD(_) => {
-                    ax.config.xlim.is_some()
-                        && ax.config.ylim.is_some()
-                        && ax.config.zlim.is_some()
+                    ax.config.xlim.is_some() && ax.config.ylim.is_some() && ax.config.zlim.is_some()
                 }
                 AxesProjection::Geo { .. } | AxesProjection::Globe3D { .. } => true,
                 AxesProjection::Taylor { std_max, .. } => {
@@ -1053,14 +1059,14 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
             );
             let can_anchor_min = anchor_min
                 && raw_union.is_some_and(|(lo, _)| lo >= 0.0)
-                && group.iter().all(|&idx| {
-                    raw_data[idx].x_raw.is_none_or(|(lo, _)| lo >= 0.0)
-                });
+                && group
+                    .iter()
+                    .all(|&idx| raw_data[idx].x_raw.is_none_or(|(lo, _)| lo >= 0.0));
             let can_anchor_max = anchor_max
                 && raw_union.is_some_and(|(_, hi)| hi <= 0.0)
-                && group.iter().all(|&idx| {
-                    raw_data[idx].x_raw.is_none_or(|(_, hi)| hi <= 0.0)
-                });
+                && group
+                    .iter()
+                    .all(|&idx| raw_data[idx].x_raw.is_none_or(|(_, hi)| hi <= 0.0));
 
             apply_margin(raw_union, scale, margin, can_anchor_min, can_anchor_max)
         };
@@ -1157,14 +1163,14 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
             );
             let can_anchor_min = anchor_min
                 && raw_union.is_some_and(|(lo, _)| lo >= 0.0)
-                && group.iter().all(|&idx| {
-                    raw_data[idx].y_raw.is_none_or(|(lo, _)| lo >= 0.0)
-                });
+                && group
+                    .iter()
+                    .all(|&idx| raw_data[idx].y_raw.is_none_or(|(lo, _)| lo >= 0.0));
             let can_anchor_max = anchor_max
                 && raw_union.is_some_and(|(_, hi)| hi <= 0.0)
-                && group.iter().all(|&idx| {
-                    raw_data[idx].y_raw.is_none_or(|(_, hi)| hi <= 0.0)
-                });
+                && group
+                    .iter()
+                    .all(|&idx| raw_data[idx].y_raw.is_none_or(|(_, hi)| hi <= 0.0));
 
             apply_margin(raw_union, scale, margin, can_anchor_min, can_anchor_max)
         };
@@ -1250,12 +1256,20 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
                     .config
                     .xlim
                     .map(sanitize_lim)
-                    .unwrap_or(if *quadrant == 1 { (0.0, smax) } else { (-smax, smax) });
+                    .unwrap_or(if *quadrant == 1 {
+                        (0.0, smax)
+                    } else {
+                        (-smax, smax)
+                    });
                 y_bounds[i] = ax
                     .config
                     .ylim
                     .map(sanitize_lim)
-                    .unwrap_or(if *quadrant >= 3 { (-smax, smax) } else { (0.0, smax) });
+                    .unwrap_or(if *quadrant >= 3 {
+                        (-smax, smax)
+                    } else {
+                        (0.0, smax)
+                    });
             }
             AxesProjection::Cartesian2D | AxesProjection::ThreeD(_) | AxesProjection::Wcs(_) => {}
         }

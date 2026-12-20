@@ -141,7 +141,17 @@ def test_new_12_projection_kwargs_via_proj():
     assert pet["std_parallel"] == pytest.approx(45.0)
 
     # Remaining new aliases
-    for alias in ("igh", "eck1", "eck2", "eck3", "eck5", "eck6", "cass", "poly", "gall"):
+    for alias in (
+        "igh",
+        "eck1",
+        "eck2",
+        "eck3",
+        "eck5",
+        "eck6",
+        "cass",
+        "poly",
+        "gall",
+    ):
         fig_a, ax_a = mp.subplots(proj=mp.Proj(alias))
         ax_a.format(coast=True)
         assert "<svg" in fig_a.to_svg()
@@ -217,7 +227,14 @@ def test_wcs_2d_frame_reprojection_imshow_pcolormesh_contour():
     assert m_img.vmax > 0.8
 
     # 2. contour in Galactic frame over the ICRS WCS axes
-    ax.contour(L, B, Z, levels=[0.2, 0.5, 0.8], color="white", transform=ax.get_transform("galactic"))
+    ax.contour(
+        L,
+        B,
+        Z,
+        levels=[0.2, 0.5, 0.8],
+        color="white",
+        transform=ax.get_transform("galactic"),
+    )
     assert "<svg" in fig.to_svg()
     assert fig.to_pdf().startswith(b"%PDF-")
 

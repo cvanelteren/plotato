@@ -244,11 +244,25 @@ fn render_axes(
                 );
             }
         }
-        render_axes(surface, spec, &inset_spec.axes, &inset_layout.axes, theme, fonts)?;
+        render_axes(
+            surface,
+            spec,
+            &inset_spec.axes,
+            &inset_layout.axes,
+            theme,
+            fonts,
+        )?;
     }
 
     for (panel_spec, panel_layout) in ax_spec.panels.iter().zip(ax_layout.panels.iter()) {
-        render_axes(surface, spec, &panel_spec.axes, &panel_layout.axes, theme, fonts)?;
+        render_axes(
+            surface,
+            spec,
+            &panel_spec.axes,
+            &panel_layout.axes,
+            theme,
+            fonts,
+        )?;
     }
 
     Ok(())
@@ -275,13 +289,7 @@ fn make_fill(c: Color) -> Fill {
     }
 }
 
-fn make_stroke(
-    c: Color,
-    width: f64,
-    dash: &[f64],
-    cap: LineCap,
-    join: LineJoin,
-) -> Option<Stroke> {
+fn make_stroke(c: Color, width: f64, dash: &[f64], cap: LineCap, join: LineJoin) -> Option<Stroke> {
     if c.a <= 0.0 || !width.is_finite() || width <= 0.0 {
         return None;
     }
@@ -595,7 +603,13 @@ fn rasterize_dense_scatter_to_pdf<I>(
     let mut buf = vec![0_u8; w * h * 4];
     let edge_rgba = edge.map(|(ec, ew)| {
         let [er, eg, eb, ea] = ec.to_rgba8();
-        (er as u32, eg as u32, eb as u32, ea as u32, (ew * s_avg).max(0.75) as f32)
+        (
+            er as u32,
+            eg as u32,
+            eb as u32,
+            ea as u32,
+            (ew * s_avg).max(0.75) as f32,
+        )
     });
 
     let mut any_drawn = false;
@@ -720,7 +734,10 @@ fn rasterize_dense_scatter_to_pdf<I>(
                 }
             }
             MarkerShape::Plus | MarkerShape::Cross => {
-                let half_t = edge_rgba.map(|e| 0.5 * e.4).unwrap_or((0.55 * s_avg) as f32).max(0.6);
+                let half_t = edge_rgba
+                    .map(|e| 0.5 * e.4)
+                    .unwrap_or((0.55 * s_avg) as f32)
+                    .max(0.6);
                 for iy in y0..=y1 {
                     let dy = (iy as f32 + 0.5) - py;
                     let row = iy * w;
@@ -824,8 +841,7 @@ fn push_marker_to_builder(pb: &mut PathBuilder, x: f32, y: f32, r: f32, shape: M
             let inner = outer * 0.42;
             for k in 0..10 {
                 let rad = if k % 2 == 0 { outer } else { inner };
-                let ang =
-                    -std::f32::consts::FRAC_PI_2 + (k as f32) * std::f32::consts::PI / 5.0;
+                let ang = -std::f32::consts::FRAC_PI_2 + (k as f32) * std::f32::consts::PI / 5.0;
                 let px = x + rad * ang.cos();
                 let py = y + rad * ang.sin();
                 if k == 0 {
@@ -954,14 +970,54 @@ fn draw_marker(
         MarkerShape::None => {}
         MarkerShape::Plus => {
             let sw = edge.map(|(_, w)| w).unwrap_or(1.1).max(0.8);
-            stroke_line(surface, cx - radius, cy, cx + radius, cy, fill, sw, &[], LineCap::Round);
-            stroke_line(surface, cx, cy - radius, cx, cy + radius, fill, sw, &[], LineCap::Round);
+            stroke_line(
+                surface,
+                cx - radius,
+                cy,
+                cx + radius,
+                cy,
+                fill,
+                sw,
+                &[],
+                LineCap::Round,
+            );
+            stroke_line(
+                surface,
+                cx,
+                cy - radius,
+                cx,
+                cy + radius,
+                fill,
+                sw,
+                &[],
+                LineCap::Round,
+            );
         }
         MarkerShape::Cross => {
             let d = radius * 0.72;
             let sw = edge.map(|(_, w)| w).unwrap_or(1.1).max(0.8);
-            stroke_line(surface, cx - d, cy - d, cx + d, cy + d, fill, sw, &[], LineCap::Round);
-            stroke_line(surface, cx - d, cy + d, cx + d, cy - d, fill, sw, &[], LineCap::Round);
+            stroke_line(
+                surface,
+                cx - d,
+                cy - d,
+                cx + d,
+                cy + d,
+                fill,
+                sw,
+                &[],
+                LineCap::Round,
+            );
+            stroke_line(
+                surface,
+                cx - d,
+                cy + d,
+                cx + d,
+                cy - d,
+                fill,
+                sw,
+                &[],
+                LineCap::Round,
+            );
         }
         _ => {
             let mut pb = PathBuilder::new();
@@ -1000,8 +1056,8 @@ fn draw_marker(
                     let inner = outer * 0.42;
                     for k in 0..10 {
                         let rad = if k % 2 == 0 { outer } else { inner };
-                        let ang = -std::f32::consts::FRAC_PI_2
-                            + (k as f32) * std::f32::consts::PI / 5.0;
+                        let ang =
+                            -std::f32::consts::FRAC_PI_2 + (k as f32) * std::f32::consts::PI / 5.0;
                         let px = x + rad * ang.cos();
                         let py = y + rad * ang.sin();
                         if k == 0 {
@@ -1029,9 +1085,8 @@ fn draw_marker(
             }
             if let Some(path) = pb.finish() {
                 let f = (fill.a > 0.0).then(|| make_fill(fill));
-                let s = edge.and_then(|(ec, ew)| {
-                    make_stroke(ec, ew, &[], LineCap::Round, LineJoin::Round)
-                });
+                let s = edge
+                    .and_then(|(ec, ew)| make_stroke(ec, ew, &[], LineCap::Round, LineJoin::Round));
                 if f.is_some() || s.is_some() {
                     surface.set_fill(f);
                     surface.set_stroke(s);
@@ -1095,7 +1150,12 @@ fn polygon_bounds(pts: &[[f64; 2]]) -> Option<Rect> {
         }
     }
     if xmin.is_finite() && xmax.is_finite() && ymin.is_finite() && ymax.is_finite() {
-        Some(Rect::new(xmin, ymin, (xmax - xmin).max(0.0), (ymax - ymin).max(0.0)))
+        Some(Rect::new(
+            xmin,
+            ymin,
+            (xmax - xmin).max(0.0),
+            (ymax - ymin).max(0.0),
+        ))
     } else {
         None
     }
@@ -1124,7 +1184,11 @@ fn draw_hatch_primitives(
         let mut row = 0usize;
         let mut cy = y0 + 0.5 * step;
         while cy < y1 + step {
-            let x_off = if row.is_multiple_of(2) { 0.0 } else { 0.5 * step };
+            let x_off = if row.is_multiple_of(2) {
+                0.0
+            } else {
+                0.5 * step
+            };
             let mut cx = x0 + 0.5 * step + x_off;
             while cx < x1 + step {
                 push_circle_path(&mut pb, cx as f32, cy as f32, r);
@@ -1305,8 +1369,14 @@ fn draw_arrowhead(
     let base = [p_tip[0] - ux * hl, p_tip[1] - uy * hl];
     let head_poly = [
         p_tip,
-        [base[0] + nx * 0.5 * head_width, base[1] + ny * 0.5 * head_width],
-        [base[0] - nx * 0.5 * head_width, base[1] - ny * 0.5 * head_width],
+        [
+            base[0] + nx * 0.5 * head_width,
+            base[1] + ny * 0.5 * head_width,
+        ],
+        [
+            base[0] - nx * 0.5 * head_width,
+            base[1] - ny * 0.5 * head_width,
+        ],
     ];
     fill_stroke_polygon(surface, &head_poly, Some(color), None);
     Some(base)
@@ -1394,7 +1464,11 @@ fn series_zorder(s: &SeriesSpec) -> i32 {
 }
 
 fn is_pie_only(ax: &AxesSpec) -> bool {
-    !ax.series.is_empty() && ax.series.iter().all(|s| matches!(s, SeriesSpec::Pie { .. }))
+    !ax.series.is_empty()
+        && ax
+            .series
+            .iter()
+            .all(|s| matches!(s, SeriesSpec::Pie { .. }))
 }
 
 fn render_axes_2d(
@@ -1415,7 +1489,11 @@ fn render_axes_2d(
 
     // 2. Grid lines (inside plot_box, under series; skipped for WCS which draws curved sky grid on top)
     let is_wcs = matches!(ax.projection, AxesProjection::Wcs(_));
-    let default_grid = if pie_only || is_wcs { false } else { theme.axes_grid };
+    let default_grid = if pie_only || is_wcs {
+        false
+    } else {
+        theme.axes_grid
+    };
     let grid_x = !is_wcs && ax.config.grid_x.unwrap_or(default_grid);
     let grid_y = !is_wcs && ax.config.grid_y.unwrap_or(default_grid);
     let grid_minor_x = !is_wcs && !pie_only && ax_layout.grid_minor_x;
@@ -1468,7 +1546,9 @@ fn render_axes_2d(
         }
     }
     if grid_x || grid_y {
-        let gcolor = theme.grid_color.with_alpha(theme.grid_color.a * theme.grid_alpha);
+        let gcolor = theme
+            .grid_color
+            .with_alpha(theme.grid_color.a * theme.grid_alpha);
         let gdash = theme.grid_linestyle.dash_array(theme.grid_linewidth);
         if grid_x {
             for t in &ax_layout.x_ticks.major {
@@ -1560,7 +1640,14 @@ fn render_axes_2d(
                     fonts,
                 )?;
             }
-            render_patches_2d(surface, &tx.patches, &twin_mapper, tx.config.hatch, theme, fonts)?;
+            render_patches_2d(
+                surface,
+                &tx.patches,
+                &twin_mapper,
+                tx.config.hatch,
+                theme,
+                fonts,
+            )?;
             render_annotations_2d(surface, &tx.annotations, &twin_mapper, pb, theme, fonts);
         }
 
@@ -1589,7 +1676,14 @@ fn render_axes_2d(
                     fonts,
                 )?;
             }
-            render_patches_2d(surface, &ty.patches, &twin_mapper, ty.config.hatch, theme, fonts)?;
+            render_patches_2d(
+                surface,
+                &ty.patches,
+                &twin_mapper,
+                ty.config.hatch,
+                theme,
+                fonts,
+            )?;
             render_annotations_2d(surface, &ty.annotations, &twin_mapper, pb, theme, fonts);
         }
 
@@ -1690,7 +1784,17 @@ fn render_axes_2d(
 
         if draw_y_left && sy1 > sy0 {
             let lc = all_spines_col.unwrap_or(if y_tick_on_right { ec } else { y_ec });
-            stroke_line(surface, x_yspine, sy0, x_yspine, sy1, lc, lw, &[], LineCap::Square);
+            stroke_line(
+                surface,
+                x_yspine,
+                sy0,
+                x_yspine,
+                sy1,
+                lc,
+                lw,
+                &[],
+                LineCap::Square,
+            );
         }
         if draw_y_right && sy1 > sy0 {
             let rc = all_spines_col.unwrap_or(if y_tick_on_right { y_ec } else { ec });
@@ -1708,7 +1812,17 @@ fn render_axes_2d(
         }
         if draw_x_bottom && sx1 > sx0 {
             let bc = all_spines_col.unwrap_or(if x_tick_on_top { ec } else { x_ec });
-            stroke_line(surface, sx0, y_xspine, sx1, y_xspine, bc, lw, &[], LineCap::Square);
+            stroke_line(
+                surface,
+                sx0,
+                y_xspine,
+                sx1,
+                y_xspine,
+                bc,
+                lw,
+                &[],
+                LineCap::Square,
+            );
         }
         if draw_x_top && sx1 > sx0 {
             let tc = all_spines_col.unwrap_or(if x_tick_on_top { x_ec } else { ec });
@@ -1886,7 +2000,11 @@ fn render_axes_2d(
             draw_y_left || ax_layout.y_tick_loc == Some(Side::Left)
         };
         if show_y_ticks {
-            let y_tick_x = if y_tick_on_right { pb.right() } else { x_yspine };
+            let y_tick_x = if y_tick_on_right {
+                pb.right()
+            } else {
+                x_yspine
+            };
             let (tx0, tx1) = if y_tick_on_right {
                 (y_tick_x - tick_in_y, y_tick_x + tick_out_y)
             } else {
@@ -1939,7 +2057,11 @@ fn render_axes_2d(
             }
         }
         if ax_layout.show_y_ticklabels {
-            let y_tick_x = if y_tick_on_right { pb.right() } else { x_yspine };
+            let y_tick_x = if y_tick_on_right {
+                pb.right()
+            } else {
+                x_yspine
+            };
             let rot_y = ax_layout.tick_rotation_y;
             let rotated_y = rot_y.is_finite() && rot_y.abs() > 1e-4;
             let theta_y = rot_y.to_radians().abs();
@@ -1954,7 +2076,8 @@ fn render_axes_2d(
                     && cy <= sy1 + 1.0
                 {
                     if rotated_y {
-                        let tw = fonts.measure_line_width(&tick.label, tick_fs_y, FontWeight::Normal);
+                        let tw =
+                            fonts.measure_line_width(&tick.label, tick_fs_y, FontWeight::Normal);
                         let th = tick_fs_y * 1.22;
                         let proj_w = tw * cos_y + th * sin_y;
                         let cx_lbl = if y_tick_on_right {
@@ -2037,7 +2160,8 @@ fn render_axes_2d(
                 .tick_label_size_y
                 .filter(|s| s.is_finite() && *s > 0.0)
                 .unwrap_or(theme.tick_label_size);
-            let (tw_tick_in, tw_tick_out) = tick_in_out(theme.tick_major_size, theme.tick_direction);
+            let (tw_tick_in, tw_tick_out) =
+                tick_in_out(theme.tick_major_size, theme.tick_direction);
             let (tw_min_in, tw_min_out) = tick_in_out(theme.tick_minor_size, theme.tick_direction);
             let tw_out_reserve = out_reserve_dir(theme.tick_major_size, theme.tick_direction);
             let label_x = pb.right() + tw_out_reserve + theme.tick_major_pad;
@@ -2132,7 +2256,8 @@ fn render_axes_2d(
                 .tick_label_size_x
                 .filter(|s| s.is_finite() && *s > 0.0)
                 .unwrap_or(theme.tick_label_size);
-            let (tw_tick_in, tw_tick_out) = tick_in_out(theme.tick_major_size, theme.tick_direction);
+            let (tw_tick_in, tw_tick_out) =
+                tick_in_out(theme.tick_major_size, theme.tick_direction);
             let (tw_min_in, tw_min_out) = tick_in_out(theme.tick_minor_size, theme.tick_direction);
             let tw_out_reserve = out_reserve_dir(theme.tick_major_size, theme.tick_direction);
             let th = ty_tick_fs * 1.22;
@@ -2276,54 +2401,64 @@ fn render_secondary_axes(
         0.0
     };
 
-    let mut top_off = if x_ticks_on_top { host_x_tick_space } else { 0.0 }
-        + if let Some(ref ty) = ax_layout.twin_y {
-            let ts = if ty.ticks.major.is_empty() {
-                0.0
-            } else {
-                let max_h = ty
-                    .ticks
-                    .major
-                    .iter()
-                    .map(|t| estimate_text_size(&t.label, theme.tick_label_size, false).1)
-                    .fold(0.0_f64, f64::max);
-                tick_mark + theme.tick_major_pad + max_h
-            };
-            let ls = ty
-                .label
-                .as_ref()
-                .map(|l| theme.label_pad + estimate_text_size(&l.text, theme.label_size, false).1)
-                .unwrap_or(0.0);
-            ts + ls
-        } else {
+    let mut top_off = if x_ticks_on_top {
+        host_x_tick_space
+    } else {
+        0.0
+    } + if let Some(ref ty) = ax_layout.twin_y {
+        let ts = if ty.ticks.major.is_empty() {
             0.0
+        } else {
+            let max_h = ty
+                .ticks
+                .major
+                .iter()
+                .map(|t| estimate_text_size(&t.label, theme.tick_label_size, false).1)
+                .fold(0.0_f64, f64::max);
+            tick_mark + theme.tick_major_pad + max_h
         };
+        let ls = ty
+            .label
+            .as_ref()
+            .map(|l| theme.label_pad + estimate_text_size(&l.text, theme.label_size, false).1)
+            .unwrap_or(0.0);
+        ts + ls
+    } else {
+        0.0
+    };
 
-    let mut right_off = if y_ticks_on_right { host_y_tick_space } else { 0.0 }
-        + if let Some(ref tx) = ax_layout.twin_x {
-            let ts = if tx.ticks.major.is_empty() {
-                0.0
-            } else {
-                let max_w = tx
-                    .ticks
-                    .major
-                    .iter()
-                    .map(|t| estimate_text_size(&t.label, theme.tick_label_size, false).0)
-                    .fold(0.0_f64, f64::max);
-                tick_mark + theme.tick_major_pad + max_w
-            };
-            let ls = tx
-                .label
-                .as_ref()
-                .map(|l| theme.label_pad + estimate_text_size(&l.text, theme.label_size, false).1)
-                .unwrap_or(0.0);
-            ts + ls
-        } else {
+    let mut right_off = if y_ticks_on_right {
+        host_y_tick_space
+    } else {
+        0.0
+    } + if let Some(ref tx) = ax_layout.twin_x {
+        let ts = if tx.ticks.major.is_empty() {
             0.0
+        } else {
+            let max_w = tx
+                .ticks
+                .major
+                .iter()
+                .map(|t| estimate_text_size(&t.label, theme.tick_label_size, false).0)
+                .fold(0.0_f64, f64::max);
+            tick_mark + theme.tick_major_pad + max_w
         };
+        let ls = tx
+            .label
+            .as_ref()
+            .map(|l| theme.label_pad + estimate_text_size(&l.text, theme.label_size, false).1)
+            .unwrap_or(0.0);
+        ts + ls
+    } else {
+        0.0
+    };
 
     let mut bottom_off = {
-        let ts = if x_ticks_on_top { 0.0 } else { host_x_tick_space };
+        let ts = if x_ticks_on_top {
+            0.0
+        } else {
+            host_x_tick_space
+        };
         let ls = ax_layout
             .xlabel
             .as_ref()
@@ -2333,7 +2468,11 @@ fn render_secondary_axes(
     };
 
     let mut left_off = {
-        let ts = if y_ticks_on_right { 0.0 } else { host_y_tick_space };
+        let ts = if y_ticks_on_right {
+            0.0
+        } else {
+            host_y_tick_space
+        };
         let ls = ax_layout
             .ylabel
             .as_ref()
@@ -2374,7 +2513,17 @@ fn render_secondary_axes(
         match sec.side {
             Side::Top => {
                 let y_spine = pb.y - top_off;
-                stroke_line(surface, pb.x, y_spine, pb.right(), y_spine, ec, lw, &[], LineCap::Square);
+                stroke_line(
+                    surface,
+                    pb.x,
+                    y_spine,
+                    pb.right(),
+                    y_spine,
+                    ec,
+                    lw,
+                    &[],
+                    LineCap::Square,
+                );
                 for (host_val, lbl) in &sec.ticks {
                     if let Some(cx) = mapper.map_x(*host_val)
                         && cx >= pb.x - 0.5
@@ -2413,7 +2562,17 @@ fn render_secondary_axes(
             }
             Side::Bottom => {
                 let y_spine = pb.bottom() + bottom_off;
-                stroke_line(surface, pb.x, y_spine, pb.right(), y_spine, ec, lw, &[], LineCap::Square);
+                stroke_line(
+                    surface,
+                    pb.x,
+                    y_spine,
+                    pb.right(),
+                    y_spine,
+                    ec,
+                    lw,
+                    &[],
+                    LineCap::Square,
+                );
                 for (host_val, lbl) in &sec.ticks {
                     if let Some(cx) = mapper.map_x(*host_val)
                         && cx >= pb.x - 0.5
@@ -2452,7 +2611,17 @@ fn render_secondary_axes(
             }
             Side::Right => {
                 let x_spine = pb.right() + right_off;
-                stroke_line(surface, x_spine, pb.y, x_spine, pb.bottom(), ec, lw, &[], LineCap::Square);
+                stroke_line(
+                    surface,
+                    x_spine,
+                    pb.y,
+                    x_spine,
+                    pb.bottom(),
+                    ec,
+                    lw,
+                    &[],
+                    LineCap::Square,
+                );
                 let lx = x_spine + out_tick + theme.tick_major_pad;
                 for (host_val, lbl) in &sec.ticks {
                     if let Some(cy) = mapper.map_y(*host_val)
@@ -2490,7 +2659,17 @@ fn render_secondary_axes(
             }
             Side::Left => {
                 let x_spine = pb.x - left_off;
-                stroke_line(surface, x_spine, pb.y, x_spine, pb.bottom(), ec, lw, &[], LineCap::Square);
+                stroke_line(
+                    surface,
+                    x_spine,
+                    pb.y,
+                    x_spine,
+                    pb.bottom(),
+                    ec,
+                    lw,
+                    &[],
+                    LineCap::Square,
+                );
                 let lx = x_spine - out_tick - theme.tick_major_pad;
                 for (host_val, lbl) in &sec.ticks {
                     if let Some(cy) = mapper.map_y(*host_val)
@@ -2582,9 +2761,24 @@ fn rounded_rect_points(r: Rect, radius: f64) -> Vec<[f64; 2]> {
     let mut pts = Vec::with_capacity(4 * (segs + 1));
     let corners = [
         (r.right() - rx, r.y + rx, -std::f64::consts::FRAC_PI_2, 0.0),
-        (r.right() - rx, r.bottom() - rx, 0.0, std::f64::consts::FRAC_PI_2),
-        (r.x + rx, r.bottom() - rx, std::f64::consts::FRAC_PI_2, std::f64::consts::PI),
-        (r.x + rx, r.y + rx, std::f64::consts::PI, 1.5 * std::f64::consts::PI),
+        (
+            r.right() - rx,
+            r.bottom() - rx,
+            0.0,
+            std::f64::consts::FRAC_PI_2,
+        ),
+        (
+            r.x + rx,
+            r.bottom() - rx,
+            std::f64::consts::FRAC_PI_2,
+            std::f64::consts::PI,
+        ),
+        (
+            r.x + rx,
+            r.y + rx,
+            std::f64::consts::PI,
+            1.5 * std::f64::consts::PI,
+        ),
     ];
     for (cx, cy, a0, a1) in corners {
         for k in 0..=segs {
@@ -2597,10 +2791,22 @@ fn rounded_rect_points(r: Rect, radius: f64) -> Vec<[f64; 2]> {
 
 fn draw_axes_texts(surface: &mut Surface<'_>, ax_layout: &AxesLayout, fonts: &FontPack) {
     if let Some(ref t) = ax_layout.title {
-        draw_styled_positioned_text(surface, fonts, t, ax_layout.title_border, ax_layout.title_bbox);
+        draw_styled_positioned_text(
+            surface,
+            fonts,
+            t,
+            ax_layout.title_border,
+            ax_layout.title_bbox,
+        );
     }
     for t in &ax_layout.extra_titles {
-        draw_styled_positioned_text(surface, fonts, t, ax_layout.title_border, ax_layout.title_bbox);
+        draw_styled_positioned_text(
+            surface,
+            fonts,
+            t,
+            ax_layout.title_border,
+            ax_layout.title_bbox,
+        );
     }
     if let Some(ref abc) = ax_layout.abc_label {
         let pb = ax_layout.plot_box;
@@ -2731,12 +2937,7 @@ fn render_patches_2d(
                 if let (Some(y0), Some(y1)) = (mapper.map_y(*ymin), mapper.map_y(*ymax)) {
                     let x0 = pb.x + xmin_frac * pb.width;
                     let x1 = pb.x + xmax_frac * pb.width;
-                    let rect = Rect::new(
-                        x0.min(x1),
-                        y0.min(y1),
-                        (x1 - x0).abs(),
-                        (y1 - y0).abs(),
-                    );
+                    let rect = Rect::new(x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs());
                     let fill = Some(color.with_alpha(color.a * *alpha));
                     let stroke = edgecolor
                         .filter(|c| c.a > 0.0 && theme.patch_linewidth > 0.0)
@@ -2770,12 +2971,7 @@ fn render_patches_2d(
                 if let (Some(x0), Some(x1)) = (mapper.map_x(*xmin), mapper.map_x(*xmax)) {
                     let y0 = pb.bottom() - ymin_frac * pb.height;
                     let y1 = pb.bottom() - ymax_frac * pb.height;
-                    let rect = Rect::new(
-                        x0.min(x1),
-                        y0.min(y1),
-                        (x1 - x0).abs(),
-                        (y1 - y0).abs(),
-                    );
+                    let rect = Rect::new(x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs());
                     let fill = Some(color.with_alpha(color.a * *alpha));
                     let stroke = edgecolor
                         .filter(|c| c.a > 0.0 && theme.patch_linewidth > 0.0)
@@ -2860,7 +3056,13 @@ fn render_patches_2d(
                     let eff_hatch = effective_hatch(*hatch, axes_hatch);
                     if !eff_hatch.is_none() && rx > 0.0 && ry > 0.0 {
                         let mut pb_ell = PathBuilder::new();
-                        push_ellipse_path(&mut pb_ell, pc[0] as f32, pc[1] as f32, rx as f32, ry as f32);
+                        push_ellipse_path(
+                            &mut pb_ell,
+                            pc[0] as f32,
+                            pc[1] as f32,
+                            rx as f32,
+                            ry as f32,
+                        );
                         let ell_path = pb_ell.finish();
                         let bounds = Rect::new(pc[0] - rx, pc[1] - ry, 2.0 * rx, 2.0 * ry);
                         draw_hatch_in_path(
@@ -3165,7 +3367,10 @@ fn render_series_2d(
             for i in 0..n {
                 let pos = positions[i];
                 let h = heights[i];
-                let b = bottoms.as_ref().and_then(|bs| bs.get(i).copied()).unwrap_or(0.0);
+                let b = bottoms
+                    .as_ref()
+                    .and_then(|bs| bs.get(i).copied())
+                    .unwrap_or(0.0);
                 if !pos.is_finite() || !h.is_finite() || !b.is_finite() {
                     continue;
                 }
@@ -3174,7 +3379,8 @@ fn render_series_2d(
                 } else {
                     (pos - half_w, pos + half_w, b, b + h)
                 };
-                let (Some(p0), Some(p1)) = (mapper.map_point(x0, y0), mapper.map_point(x1, y1)) else {
+                let (Some(p0), Some(p1)) = (mapper.map_point(x0, y0), mapper.map_point(x1, y1))
+                else {
                     continue;
                 };
                 let rx = p0[0].min(p1[0]);
@@ -3224,7 +3430,8 @@ fn render_series_2d(
                 } else {
                     (e0, e1, 0.0, count)
                 };
-                let (Some(p0), Some(p1)) = (mapper.map_point(x0, y0), mapper.map_point(x1, y1)) else {
+                let (Some(p0), Some(p1)) = (mapper.map_point(x0, y0), mapper.map_point(x1, y1))
+                else {
                     continue;
                 };
                 let rx = p0[0].min(p1[0]);
@@ -3278,21 +3485,55 @@ fn render_series_2d(
                     }
                 };
 
-                if let (Some(a), Some(b)) = (map_cv(pos, stats.min_whisker), map_cv(pos, stats.q1)) {
-                    stroke_line(surface, a[0], a[1], b[0], b[1], edge, lw, &[], LineCap::Butt);
+                if let (Some(a), Some(b)) = (map_cv(pos, stats.min_whisker), map_cv(pos, stats.q1))
+                {
+                    stroke_line(
+                        surface,
+                        a[0],
+                        a[1],
+                        b[0],
+                        b[1],
+                        edge,
+                        lw,
+                        &[],
+                        LineCap::Butt,
+                    );
                 }
-                if let (Some(a), Some(b)) = (map_cv(pos, stats.q3), map_cv(pos, stats.max_whisker)) {
-                    stroke_line(surface, a[0], a[1], b[0], b[1], edge, lw, &[], LineCap::Butt);
+                if let (Some(a), Some(b)) = (map_cv(pos, stats.q3), map_cv(pos, stats.max_whisker))
+                {
+                    stroke_line(
+                        surface,
+                        a[0],
+                        a[1],
+                        b[0],
+                        b[1],
+                        edge,
+                        lw,
+                        &[],
+                        LineCap::Butt,
+                    );
                 }
                 for wval in [stats.min_whisker, stats.max_whisker] {
-                    if let (Some(a), Some(b)) = (map_cv(pos - cap_hw, wval), map_cv(pos + cap_hw, wval))
+                    if let (Some(a), Some(b)) =
+                        (map_cv(pos - cap_hw, wval), map_cv(pos + cap_hw, wval))
                     {
-                        stroke_line(surface, a[0], a[1], b[0], b[1], edge, lw, &[], LineCap::Butt);
+                        stroke_line(
+                            surface,
+                            a[0],
+                            a[1],
+                            b[0],
+                            b[1],
+                            edge,
+                            lw,
+                            &[],
+                            LineCap::Butt,
+                        );
                     }
                 }
-                if let (Some(p0), Some(p1)) =
-                    (map_cv(pos - half_w, stats.q1), map_cv(pos + half_w, stats.q3))
-                {
+                if let (Some(p0), Some(p1)) = (
+                    map_cv(pos - half_w, stats.q1),
+                    map_cv(pos + half_w, stats.q3),
+                ) {
                     let rx = p0[0].min(p1[0]);
                     let ry = p0[1].min(p1[1]);
                     let rw = (p0[0] - p1[0]).abs().max(0.5);
@@ -3304,9 +3545,10 @@ fn render_series_2d(
                     }
                     fill_stroke_rect(surface, box_rect, None, Some((edge, lw)));
                 }
-                if let (Some(a), Some(b)) =
-                    (map_cv(pos - half_w, stats.median), map_cv(pos + half_w, stats.median))
-                {
+                if let (Some(a), Some(b)) = (
+                    map_cv(pos - half_w, stats.median),
+                    map_cv(pos + half_w, stats.median),
+                ) {
                     stroke_line(
                         surface,
                         a[0],
@@ -3406,7 +3648,17 @@ fn render_series_2d(
                     if let (Some(a), Some(b)) =
                         (map_cv(pos, bs.min_whisker), map_cv(pos, bs.max_whisker))
                     {
-                        stroke_line(surface, a[0], a[1], b[0], b[1], edge, lw, &[], LineCap::Round);
+                        stroke_line(
+                            surface,
+                            a[0],
+                            a[1],
+                            b[0],
+                            b[1],
+                            edge,
+                            lw,
+                            &[],
+                            LineCap::Round,
+                        );
                     }
                     let box_hw = 0.08 * width.abs();
                     if let (Some(p0), Some(p1)) =
@@ -3419,9 +3671,7 @@ fn render_series_2d(
                         fill_stroke_rect(surface, Rect::new(rx, ry, rw, rh), Some(edge), None);
                     }
                 }
-                if *show_median
-                    && let Some(mp) = map_cv(pos, vstats.box_stats.median)
-                {
+                if *show_median && let Some(mp) = map_cv(pos, vstats.box_stats.median) {
                     draw_marker(
                         surface,
                         mp[0],
@@ -3459,7 +3709,8 @@ fn render_series_2d(
 
             let flush = |surface: &mut Surface<'_>,
                          top: &mut Vec<[f64; 2]>,
-                         bot: &mut Vec<[f64; 2]>| -> Result<(), PdfError> {
+                         bot: &mut Vec<[f64; 2]>|
+             -> Result<(), PdfError> {
                 if top.len() >= 2 {
                     let mut poly = std::mem::take(top);
                     poly.extend(bot.drain(..).rev());
@@ -3524,10 +3775,40 @@ fn render_series_2d(
                         mapper.map_point(x[i] + xe.abs(), y[i]),
                     )
                 {
-                    stroke_line(surface, p0[0], p0[1], p1[0], p1[1], c, lw, &[], LineCap::Butt);
+                    stroke_line(
+                        surface,
+                        p0[0],
+                        p0[1],
+                        p1[0],
+                        p1[1],
+                        c,
+                        lw,
+                        &[],
+                        LineCap::Butt,
+                    );
                     if cap > 0.0 {
-                        stroke_line(surface, p0[0], p0[1] - cap, p0[0], p0[1] + cap, c, lw, &[], LineCap::Butt);
-                        stroke_line(surface, p1[0], p1[1] - cap, p1[0], p1[1] + cap, c, lw, &[], LineCap::Butt);
+                        stroke_line(
+                            surface,
+                            p0[0],
+                            p0[1] - cap,
+                            p0[0],
+                            p0[1] + cap,
+                            c,
+                            lw,
+                            &[],
+                            LineCap::Butt,
+                        );
+                        stroke_line(
+                            surface,
+                            p1[0],
+                            p1[1] - cap,
+                            p1[0],
+                            p1[1] + cap,
+                            c,
+                            lw,
+                            &[],
+                            LineCap::Butt,
+                        );
                     }
                 }
                 if let Some(ye) = yerr
@@ -3539,14 +3820,52 @@ fn render_series_2d(
                         mapper.map_point(x[i], y[i] + ye.abs()),
                     )
                 {
-                    stroke_line(surface, p0[0], p0[1], p1[0], p1[1], c, lw, &[], LineCap::Butt);
+                    stroke_line(
+                        surface,
+                        p0[0],
+                        p0[1],
+                        p1[0],
+                        p1[1],
+                        c,
+                        lw,
+                        &[],
+                        LineCap::Butt,
+                    );
                     if cap > 0.0 {
-                        stroke_line(surface, p0[0] - cap, p0[1], p0[0] + cap, p0[1], c, lw, &[], LineCap::Butt);
-                        stroke_line(surface, p1[0] - cap, p1[1], p1[0] + cap, p1[1], c, lw, &[], LineCap::Butt);
+                        stroke_line(
+                            surface,
+                            p0[0] - cap,
+                            p0[1],
+                            p0[0] + cap,
+                            p0[1],
+                            c,
+                            lw,
+                            &[],
+                            LineCap::Butt,
+                        );
+                        stroke_line(
+                            surface,
+                            p1[0] - cap,
+                            p1[1],
+                            p1[0] + cap,
+                            p1[1],
+                            c,
+                            lw,
+                            &[],
+                            LineCap::Butt,
+                        );
                     }
                 }
                 if *marker != MarkerShape::None && *markersize > 0.0 {
-                    draw_marker(surface, center[0], center[1], 0.5 * *markersize, *marker, c, None);
+                    draw_marker(
+                        surface,
+                        center[0],
+                        center[1],
+                        0.5 * *markersize,
+                        *marker,
+                        c,
+                        None,
+                    );
                 }
             }
         }
@@ -3567,12 +3886,8 @@ fn render_series_2d(
             if *nrows == 0 || *ncols == 0 || data.len() != nrows * ncols {
                 return Ok(());
             }
-            let [xmin, xmax, ymin, ymax] = extent.unwrap_or([
-                -0.5,
-                *ncols as f64 - 0.5,
-                -0.5,
-                *nrows as f64 - 0.5,
-            ]);
+            let [xmin, xmax, ymin, ymax] =
+                extent.unwrap_or([-0.5, *ncols as f64 - 0.5, -0.5, *nrows as f64 - 0.5]);
             let (Some(x0), Some(x1), Some(y0), Some(y1)) = (
                 mapper.map_x(xmin),
                 mapper.map_x(xmax),
@@ -3735,13 +4050,12 @@ fn render_series_2d(
             let lo = vmin.unwrap_or(dmin);
             let hi = vmax.unwrap_or(dmax);
             let resolved_levels: Vec<f64> = if levels.is_empty() {
-                let nice: Vec<f64> =
-                    plotato_core::compute_ticks(lo, hi, &ScaleKind::Linear, 9)
-                        .major
-                        .into_iter()
-                        .map(|t| t.value)
-                        .filter(|v| v.is_finite())
-                        .collect();
+                let nice: Vec<f64> = plotato_core::compute_ticks(lo, hi, &ScaleKind::Linear, 9)
+                    .major
+                    .into_iter()
+                    .map(|t| t.value)
+                    .filter(|v| v.is_finite())
+                    .collect();
                 if nice.len() >= 2 {
                     nice
                 } else {
@@ -3844,7 +4158,14 @@ fn render_series_2d(
                                 mapped_grid[row1 + c + 1],
                                 mapped_grid[row1 + c],
                             ) else {
-                                flush_run(&mut pb, &mut in_run, run_x_min, run_x_max, run_y_min, run_y_max);
+                                flush_run(
+                                    &mut pb,
+                                    &mut in_run,
+                                    run_x_min,
+                                    run_x_max,
+                                    run_y_min,
+                                    run_y_max,
+                                );
                                 continue;
                             };
                             let cmin = p0.1.min(p1.1).min(p2.1).min(p3.1);
@@ -3857,7 +4178,14 @@ fn render_series_2d(
                                 cmax < b_lo || cmin > b_hi
                             };
                             if cell_completely_outside {
-                                flush_run(&mut pb, &mut in_run, run_x_min, run_x_max, run_y_min, run_y_max);
+                                flush_run(
+                                    &mut pb,
+                                    &mut in_run,
+                                    run_x_min,
+                                    run_x_max,
+                                    run_y_min,
+                                    run_y_max,
+                                );
                                 continue;
                             }
                             let cell_completely_inside = if band_idx == 0 {
@@ -3890,7 +4218,14 @@ fn render_series_2d(
                                 }
                                 continue;
                             }
-                            flush_run(&mut pb, &mut in_run, run_x_min, run_x_max, run_y_min, run_y_max);
+                            flush_run(
+                                &mut pb,
+                                &mut in_run,
+                                run_x_min,
+                                run_x_max,
+                                run_y_min,
+                                run_y_max,
+                            );
                             for tri in [[p0, p1, p2], [p0, p2, p3]] {
                                 let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
                                 let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
@@ -3911,7 +4246,14 @@ fn render_series_2d(
                                 }
                             }
                         }
-                        flush_run(&mut pb, &mut in_run, run_x_min, run_x_max, run_y_min, run_y_max);
+                        flush_run(
+                            &mut pb,
+                            &mut in_run,
+                            run_x_min,
+                            run_x_max,
+                            run_y_min,
+                            run_y_max,
+                        );
                     }
                     if let Some(path) = pb.finish() {
                         surface.set_fill(Some(make_fill(fill_col)));
@@ -3993,7 +4335,17 @@ fn render_series_2d(
                     continue;
                 };
                 if let Some(base) = draw_arrowhead(surface, p0, p1, c, hl, hw, 0.65) {
-                    stroke_line(surface, p0[0], p0[1], base[0], base[1], c, lw, &[], LineCap::Butt);
+                    stroke_line(
+                        surface,
+                        p0[0],
+                        p0[1],
+                        base[0],
+                        base[1],
+                        c,
+                        lw,
+                        &[],
+                        LineCap::Butt,
+                    );
                 }
             }
         }
@@ -4110,12 +4462,23 @@ fn render_series_2d(
 
             let base_val = if baseline.is_finite() { *baseline } else { 0.0 };
             for i in 0..n {
-                let (Some(p0), Some(p1)) =
-                    (mapper.map_point(x[i], base_val), mapper.map_point(x[i], y[i]))
-                else {
+                let (Some(p0), Some(p1)) = (
+                    mapper.map_point(x[i], base_val),
+                    mapper.map_point(x[i], y[i]),
+                ) else {
                     continue;
                 };
-                stroke_line(surface, p0[0], p0[1], p1[0], p1[1], lc, lw, &[], LineCap::Round);
+                stroke_line(
+                    surface,
+                    p0[0],
+                    p0[1],
+                    p1[0],
+                    p1[1],
+                    lc,
+                    lw,
+                    &[],
+                    LineCap::Round,
+                );
                 if *markersize > 0.0 {
                     draw_marker(
                         surface,
@@ -4400,13 +4763,12 @@ fn render_series_2d(
             let lo = vmin.unwrap_or(dmin);
             let hi = vmax.unwrap_or(dmax);
             let resolved_levels: Vec<f64> = if levels.is_empty() {
-                let nice: Vec<f64> =
-                    plotato_core::compute_ticks(lo, hi, &ScaleKind::Linear, 9)
-                        .major
-                        .into_iter()
-                        .map(|t| t.value)
-                        .filter(|v| v.is_finite())
-                        .collect();
+                let nice: Vec<f64> = plotato_core::compute_ticks(lo, hi, &ScaleKind::Linear, 9)
+                    .major
+                    .into_iter()
+                    .map(|t| t.value)
+                    .filter(|v| v.is_finite())
+                    .collect();
                 if nice.len() >= 2 {
                     nice
                 } else {
@@ -4457,13 +4819,8 @@ fn render_series_2d(
                     }
                 }
             } else {
-                let contours = compute_tricontours(
-                    &x[..n],
-                    &y[..n],
-                    &z[..n],
-                    &tris,
-                    &resolved_levels,
-                );
+                let contours =
+                    compute_tricontours(&x[..n], &y[..n], &z[..n], &tris, &resolved_levels);
                 let lw = linewidth.max(0.4);
                 let neg_dashed = colormap.starts_with("__mono_dash_");
                 for cl in contours {
@@ -4522,7 +4879,17 @@ fn draw_wind_barb(
     let ny = -downwind_dir[0];
 
     let p_end = [p0[0] + sx * length_pt, p0[1] + sy * length_pt];
-    stroke_line(surface, p0[0], p0[1], p_end[0], p_end[1], color, lw, &[], LineCap::Round);
+    stroke_line(
+        surface,
+        p0[0],
+        p0[1],
+        p_end[0],
+        p_end[1],
+        color,
+        lw,
+        &[],
+        LineCap::Round,
+    );
 
     let n_pennants = rounded / 50;
     let rem = rounded % 50;
@@ -4535,32 +4902,33 @@ fn draw_wind_barb(
     let mut dist_from_tip = 0.0_f64;
 
     for _ in 0..n_pennants {
-        let base_tip = [
-            p_end[0] - sx * dist_from_tip,
-            p_end[1] - sy * dist_from_tip,
-        ];
+        let base_tip = [p_end[0] - sx * dist_from_tip, p_end[1] - sy * dist_from_tip];
         let base_back = [
             p_end[0] - sx * (dist_from_tip + step),
             p_end[1] - sy * (dist_from_tip + step),
         ];
-        let apex = [
-            base_tip[0] + nx * barb_len,
-            base_tip[1] + ny * barb_len,
-        ];
+        let apex = [base_tip[0] + nx * barb_len, base_tip[1] + ny * barb_len];
         fill_stroke_polygon(surface, &[base_tip, base_back, apex], Some(color), None);
         dist_from_tip += 1.35 * step;
     }
 
     for _ in 0..n_full {
-        let base = [
-            p_end[0] - sx * dist_from_tip,
-            p_end[1] - sy * dist_from_tip,
-        ];
+        let base = [p_end[0] - sx * dist_from_tip, p_end[1] - sy * dist_from_tip];
         let tip = [
             base[0] + sx * slant + nx * barb_len,
             base[1] + sy * slant + ny * barb_len,
         ];
-        stroke_line(surface, base[0], base[1], tip[0], tip[1], color, lw, &[], LineCap::Round);
+        stroke_line(
+            surface,
+            base[0],
+            base[1],
+            tip[0],
+            tip[1],
+            color,
+            lw,
+            &[],
+            LineCap::Round,
+        );
         dist_from_tip += step;
     }
 
@@ -4568,15 +4936,22 @@ fn draw_wind_barb(
         if n_pennants == 0 && n_full == 0 {
             dist_from_tip += 0.85 * step;
         }
-        let base = [
-            p_end[0] - sx * dist_from_tip,
-            p_end[1] - sy * dist_from_tip,
-        ];
+        let base = [p_end[0] - sx * dist_from_tip, p_end[1] - sy * dist_from_tip];
         let tip = [
             base[0] + 0.5 * (sx * slant + nx * barb_len),
             base[1] + 0.5 * (sy * slant + ny * barb_len),
         ];
-        stroke_line(surface, base[0], base[1], tip[0], tip[1], color, lw, &[], LineCap::Round);
+        stroke_line(
+            surface,
+            base[0],
+            base[1],
+            tip[0],
+            tip[1],
+            color,
+            lw,
+            &[],
+            LineCap::Round,
+        );
     }
 }
 
@@ -4671,7 +5046,11 @@ fn render_pie_series(
 
         if show_pct && frac >= 0.02 {
             let pct_str = format!("{:.1}%", frac * 100.0);
-            let r_pct = if frac >= 0.999_999 { 0.0 } else { 0.62 * radius };
+            let r_pct = if frac >= 0.999_999 {
+                0.0
+            } else {
+                0.62 * radius
+            };
             let px = wcx + r_pct * mid.cos();
             let py = wcy - r_pct * mid.sin();
             let lum = 0.299 * base_col.r + 0.587 * base_col.g + 0.114 * base_col.b;
@@ -4759,7 +5138,13 @@ fn clip_tri_scalar_band(tri: &[([f64; 2], f64); 3], lo: f64, hi: f64) -> Vec<[f6
         if poly.is_empty() {
             return Vec::new();
         }
-        let inside = |v: f64| if keep_ge { v >= threshold } else { v <= threshold };
+        let inside = |v: f64| {
+            if keep_ge {
+                v >= threshold
+            } else {
+                v <= threshold
+            }
+        };
         let mut out = Vec::with_capacity(poly.len() + 2);
         let n = poly.len();
         for i in 0..n {
@@ -4824,7 +5209,13 @@ fn render_wcs_overlays(
                 .grid_color_hex
                 .as_deref()
                 .and_then(|h| Color::from_hex(h).ok())
-                .unwrap_or_else(|| if has_img { Color::WHITE } else { theme.grid_color });
+                .unwrap_or_else(|| {
+                    if has_img {
+                        Color::WHITE
+                    } else {
+                        theme.grid_color
+                    }
+                });
             let gcol = base_col.with_alpha((base_col.a * wcs.grid_alpha).clamp(0.0, 1.0));
             let glw = if wcs.grid_linewidth.is_finite() && wcs.grid_linewidth > 0.0 {
                 wcs.grid_linewidth
@@ -4905,8 +5296,12 @@ fn render_wcs_overlays(
 
     let cx_px = 0.5 * (ax_layout.x_bounds.0 + ax_layout.x_bounds.1);
     let cy_px = 0.5 * (ax_layout.y_bounds.0 + ax_layout.y_bounds.1);
-    let x_span_px = (ax_layout.x_bounds.1 - ax_layout.x_bounds.0).abs().max(1e-12);
-    let y_span_px = (ax_layout.y_bounds.1 - ax_layout.y_bounds.0).abs().max(1e-12);
+    let x_span_px = (ax_layout.x_bounds.1 - ax_layout.x_bounds.0)
+        .abs()
+        .max(1e-12);
+    let y_span_px = (ax_layout.y_bounds.1 - ax_layout.y_bounds.0)
+        .abs()
+        .max(1e-12);
     let pt_per_px_x = pb.width / x_span_px;
     let pt_per_px_y = pb.height / y_span_px;
     let pt_per_px = 0.5 * (pt_per_px_x + pt_per_px_y);
@@ -5420,7 +5815,12 @@ fn render_axes_taylor(
 
         // Cardinal crosshairs inside multi-quadrant diagrams
         if q >= 3 {
-            for &card in &[0.0_f64, std::f64::consts::FRAC_PI_2, std::f64::consts::PI, 1.5 * std::f64::consts::PI] {
+            for &card in &[
+                0.0_f64,
+                std::f64::consts::FRAC_PI_2,
+                std::f64::consts::PI,
+                1.5 * std::f64::consts::PI,
+            ] {
                 if card <= max_ang + 1e-6 {
                     stroke_line(
                         surface,
@@ -5437,9 +5837,7 @@ fn render_axes_taylor(
             }
         }
 
-        if show_rmsd
-            && let Some(rs) = ref_std.filter(|v| v.is_finite() && *v > 0.0)
-        {
+        if show_rmsd && let Some(rs) = ref_std.filter(|v| v.is_finite() && *v > 0.0) {
             let rx = ox + (rs / smax) * r_outer;
             let max_rmsd = if q >= 2 { smax + rs } else { smax.hypot(rs) };
             let rmsd_ticks = compute_ticks(0.0, max_rmsd, &ScaleKind::Linear, 5);
@@ -5519,7 +5917,14 @@ fn render_axes_taylor(
                 fonts,
             )?;
         }
-        render_patches_2d(surface, &ax.patches, &taylor_mapper, ax.config.hatch, theme, fonts)?;
+        render_patches_2d(
+            surface,
+            &ax.patches,
+            &taylor_mapper,
+            ax.config.hatch,
+            theme,
+            fonts,
+        )?;
         render_annotations_2d(surface, &ax.annotations, &taylor_mapper, pb, theme, fonts);
         Ok(())
     })?;
@@ -5806,7 +6211,16 @@ fn format_polar_deg_label(deg: f64, formatter: Option<&FormatterSpec>) -> String
     if let Some(fmt) = formatter {
         match fmt {
             FormatterSpec::Degree { dms, is_lon } => {
-                return format_tick_with_spec(norm_deg, &ScaleKind::Linear, 45.0, &FormatterSpec::Degree { dms: *dms, is_lon: *is_lon }, 0);
+                return format_tick_with_spec(
+                    norm_deg,
+                    &ScaleKind::Linear,
+                    45.0,
+                    &FormatterSpec::Degree {
+                        dms: *dms,
+                        is_lon: *is_lon,
+                    },
+                    0,
+                );
             }
             FormatterSpec::Null => return String::new(),
             _ => {}
@@ -5963,7 +6377,11 @@ fn render_axes_polar(
     let sector_pts: Option<Vec<[f64; 2]>> = if is_full_circle {
         None
     } else {
-        let mut pts = Vec::with_capacity(if r_inner_rad > 1e-6 { 2 * n_arc + 2 } else { n_arc + 2 });
+        let mut pts = Vec::with_capacity(if r_inner_rad > 1e-6 {
+            2 * n_arc + 2
+        } else {
+            n_arc + 2
+        });
         if r_inner_rad <= 1e-6 {
             pts.push([cx, cy]);
         }
@@ -6009,7 +6427,9 @@ fn render_axes_polar(
     }
 
     // 2. Concentric rings & radial spokes
-    let grid_col = theme.grid_color.with_alpha((theme.grid_color.a * theme.grid_alpha).max(0.12));
+    let grid_col = theme
+        .grid_color
+        .with_alpha((theme.grid_color.a * theme.grid_alpha).max(0.12));
     let show_rings = ax.config.grid_y.unwrap_or(true);
     let show_spokes = ax.config.grid_x.unwrap_or(true);
 
@@ -6031,7 +6451,11 @@ fn render_axes_polar(
             .major
             .iter()
             .filter(|t| {
-                let lo = if r_inner_frac > 1e-6 { r_bound_min } else { r_origin };
+                let lo = if r_inner_frac > 1e-6 {
+                    r_bound_min
+                } else {
+                    r_origin
+                };
                 t.value > lo + 1e-12 && t.value <= r_max + 1e-9
             })
             .map(|t| (t.value, t.label.clone()))
@@ -6075,7 +6499,14 @@ fn render_axes_polar(
                             [cx + rad * ang.cos(), cy - rad * ang.sin()]
                         })
                         .collect();
-                    stroke_polyline(surface, &arc_pts, grid_col, theme.grid_linewidth, &[], false);
+                    stroke_polyline(
+                        surface,
+                        &arc_pts,
+                        grid_col,
+                        theme.grid_linewidth,
+                        &[],
+                        false,
+                    );
                 }
             }
         }
@@ -6208,7 +6639,8 @@ fn render_axes_polar(
         if frac >= min_frac && frac <= 1.0 + 1e-6 && !lbl.is_empty() {
             let rad = frac * r_outer;
             let lx = cx + rad * r_lbl_ang.cos() + ext_nx * ext_pad;
-            let ly = cy - rad * r_lbl_ang.sin() + ext_ny * ext_pad - if is_full_circle { 2.0 } else { 0.0 };
+            let ly = cy - rad * r_lbl_ang.sin() + ext_ny * ext_pad
+                - if is_full_circle { 2.0 } else { 0.0 };
             if thin_radial {
                 if let Some(prev_r) = last_r_px
                     && (rad - prev_r).abs() < min_r_sep
@@ -6217,10 +6649,9 @@ fn render_axes_polar(
                 }
                 let (tw, th) = estimate_text_size(lbl, r_lbl_fs, false);
                 let (x0, y0, x1, y1) = (lx - 0.5 * tw, ly - 0.5 * th, lx + 0.5 * tw, ly + 0.5 * th);
-                if placed_r_boxes
-                    .iter()
-                    .any(|&(ox0, oy0, ox1, oy1)| x0 < ox1 + 2.0 && x1 + 2.0 > ox0 && y0 < oy1 + 1.5 && y1 + 1.5 > oy0)
-                {
+                if placed_r_boxes.iter().any(|&(ox0, oy0, ox1, oy1)| {
+                    x0 < ox1 + 2.0 && x1 + 2.0 > ox0 && y0 < oy1 + 1.5 && y1 + 1.5 > oy0
+                }) {
                     continue;
                 }
                 placed_r_boxes.push((x0, y0, x1, y1));
@@ -6546,7 +6977,12 @@ fn render_axes_polar(
     }
 
     // 4b. Radial and angular labels from PolarConfig
-    if let Some(rlbl) = polar.r_label.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(rlbl) = polar
+        .r_label
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         let mid_r = 0.5 * (r_inner_rad + r_outer);
         let ux = r_lbl_ang.cos();
         let uy = -r_lbl_ang.sin();
@@ -6577,7 +7013,12 @@ fn render_axes_polar(
         );
     }
 
-    if let Some(tlbl) = polar.theta_label.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(tlbl) = polar
+        .theta_label
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         let ty = (pb.bottom() - 0.45 * theme.label_size)
             .max(avail.bottom() + deg_pad + theme.tick_label_size * 1.0);
         draw_text_anchored(
@@ -6686,7 +7127,8 @@ fn render_polar_series(
 
             if *marker != MarkerShape::None {
                 let is_stroke_only = matches!(marker, MarkerShape::Plus | MarkerShape::Cross);
-                let mut batcher = ColorPathBatcher::with_capacity(if c_values.is_some() { 256 } else { 1 });
+                let mut batcher =
+                    ColorPathBatcher::with_capacity(if c_values.is_some() { 256 } else { 1 });
                 for i in 0..n {
                     let Some([px, py]) = map_polar(x[i], y[i]) else {
                         continue;
@@ -6712,7 +7154,13 @@ fn render_polar_series(
                     } else {
                         color.with_alpha(color.a * *alpha)
                     };
-                    push_marker_to_builder(batcher.bucket_mut(fill), px as f32, py as f32, r as f32, *marker);
+                    push_marker_to_builder(
+                        batcher.bucket_mut(fill),
+                        px as f32,
+                        py as f32,
+                        r as f32,
+                        *marker,
+                    );
                 }
                 if is_stroke_only {
                     let sw = edge.map(|(_, w)| w).unwrap_or(1.1).max(0.8);
@@ -6744,7 +7192,10 @@ fn render_polar_series(
             for i in 0..n {
                 let th = positions[i];
                 let h = heights[i];
-                let b = bottoms.as_ref().and_then(|bs| bs.get(i).copied()).unwrap_or(0.0);
+                let b = bottoms
+                    .as_ref()
+                    .and_then(|bs| bs.get(i).copied())
+                    .unwrap_or(0.0);
                 if !th.is_finite() || !h.is_finite() || !b.is_finite() {
                     continue;
                 }
@@ -6767,7 +7218,8 @@ fn render_polar_series(
                             poly.push(p);
                         }
                     }
-                } else if let Some(origin) = map_polar(th, 0.0).or_else(|| map_polar(th, r_origin)) {
+                } else if let Some(origin) = map_polar(th, 0.0).or_else(|| map_polar(th, r_origin))
+                {
                     poly.push(origin);
                 }
                 fill_stroke_polygon(surface, &poly, Some(fill), stroke);
@@ -6793,18 +7245,17 @@ fn render_polar_series(
             let mut top: Vec<[f64; 2]> = Vec::new();
             let mut bot: Vec<[f64; 2]> = Vec::new();
 
-            let flush = |surface: &mut Surface<'_>,
-                         top: &mut Vec<[f64; 2]>,
-                         bot: &mut Vec<[f64; 2]>| {
-                if top.len() >= 2 {
-                    let mut poly = std::mem::take(top);
-                    poly.extend(bot.drain(..).rev());
-                    fill_stroke_polygon(surface, &poly, Some(fill), stroke);
-                } else {
-                    top.clear();
-                    bot.clear();
-                }
-            };
+            let flush =
+                |surface: &mut Surface<'_>, top: &mut Vec<[f64; 2]>, bot: &mut Vec<[f64; 2]>| {
+                    if top.len() >= 2 {
+                        let mut poly = std::mem::take(top);
+                        poly.extend(bot.drain(..).rev());
+                        fill_stroke_polygon(surface, &poly, Some(fill), stroke);
+                    } else {
+                        top.clear();
+                        bot.clear();
+                    }
+                };
 
             for i in 0..n {
                 if let (Some(p1), Some(p2)) = (map_polar(x[i], y1[i]), map_polar(x[i], y2[i])) {
@@ -7158,13 +7609,7 @@ fn render_axes_geo(
         // Patches in lon/lat
         for patch in &ax.patches {
             render_geo_patch(
-                surface,
-                patch,
-                projection,
-                center_lon,
-                &mapper,
-                theme,
-                fonts,
+                surface, patch, projection, center_lon, &mapper, theme, fonts,
             );
         }
 
@@ -7293,10 +7738,50 @@ fn render_axes_geo(
             if !polar_rim {
                 let tick_len = 2.5;
                 match tick.side {
-                    0 => stroke_line(surface, px, py, px, py + tick_len, geo_tick_col, theme.tick_major_width, &[], LineCap::Butt),
-                    1 => stroke_line(surface, px, py - tick_len, px, py, geo_tick_col, theme.tick_major_width, &[], LineCap::Butt),
-                    2 => stroke_line(surface, px - tick_len, py, px, py, geo_tick_col, theme.tick_major_width, &[], LineCap::Butt),
-                    _ => stroke_line(surface, px, py, px + tick_len, py, geo_tick_col, theme.tick_major_width, &[], LineCap::Butt),
+                    0 => stroke_line(
+                        surface,
+                        px,
+                        py,
+                        px,
+                        py + tick_len,
+                        geo_tick_col,
+                        theme.tick_major_width,
+                        &[],
+                        LineCap::Butt,
+                    ),
+                    1 => stroke_line(
+                        surface,
+                        px,
+                        py - tick_len,
+                        px,
+                        py,
+                        geo_tick_col,
+                        theme.tick_major_width,
+                        &[],
+                        LineCap::Butt,
+                    ),
+                    2 => stroke_line(
+                        surface,
+                        px - tick_len,
+                        py,
+                        px,
+                        py,
+                        geo_tick_col,
+                        theme.tick_major_width,
+                        &[],
+                        LineCap::Butt,
+                    ),
+                    _ => stroke_line(
+                        surface,
+                        px,
+                        py,
+                        px + tick_len,
+                        py,
+                        geo_tick_col,
+                        theme.tick_major_width,
+                        &[],
+                        LineCap::Butt,
+                    ),
                 }
             }
 
@@ -7437,11 +7922,7 @@ impl OrthoBasis {
         let lon0 = center_lon.to_radians();
         let lat0 = center_lat.clamp(-90.0, 90.0).to_radians();
         Some(Self {
-            view_dir: [
-                lat0.cos() * lon0.cos(),
-                lat0.cos() * lon0.sin(),
-                lat0.sin(),
-            ],
+            view_dir: [lat0.cos() * lon0.cos(), lat0.cos() * lon0.sin(), lat0.sin()],
             east: [-lon0.sin(), lon0.cos(), 0.0],
             north: [
                 -lat0.sin() * lon0.cos(),
@@ -8014,9 +8495,11 @@ fn render_geo_series(
 
             if *marker != MarkerShape::None {
                 let is_stroke_only = matches!(marker, MarkerShape::Plus | MarkerShape::Cross);
-                let mut batcher = ColorPathBatcher::with_capacity(if c_values.is_some() { 256 } else { 1 });
+                let mut batcher =
+                    ColorPathBatcher::with_capacity(if c_values.is_some() { 256 } else { 1 });
                 for i in 0..n {
-                    let Some(proj_pt) = project_lonlat_shifted(x[i], y[i], projection, center_lon) else {
+                    let Some(proj_pt) = project_lonlat_shifted(x[i], y[i], projection, center_lon)
+                    else {
                         continue;
                     };
                     let Some([cx, cy]) = mapper.map_point(proj_pt[0], proj_pt[1]) else {
@@ -8043,7 +8526,13 @@ fn render_geo_series(
                     } else {
                         color.with_alpha(color.a * *alpha)
                     };
-                    push_marker_to_builder(batcher.bucket_mut(fill), cx as f32, cy as f32, r as f32, *marker);
+                    push_marker_to_builder(
+                        batcher.bucket_mut(fill),
+                        cx as f32,
+                        cy as f32,
+                        r as f32,
+                        *marker,
+                    );
                 }
                 if is_stroke_only {
                     let sw = edge.map(|(_, w)| w).unwrap_or(1.1).max(0.8);
@@ -8101,18 +8590,12 @@ fn render_geo_series(
                     if !val.is_finite() {
                         continue;
                     }
-                    let (
-                        Some((p0, m0)),
-                        Some((p1, m1)),
-                        Some((p2, m2)),
-                        Some((p3, m3)),
-                    ) = (
+                    let (Some((p0, m0)), Some((p1, m1)), Some((p2, m2)), Some((p3, m3))) = (
                         corners[row0 + c],
                         corners[row0 + c + 1],
                         corners[row1 + c + 1],
                         corners[row1 + c],
-                    )
-                    else {
+                    ) else {
                         continue;
                     };
                     if is_wrap_jump(p0, p1)
@@ -8157,13 +8640,12 @@ fn render_geo_series(
             let lo = vmin.unwrap_or(dmin);
             let hi = vmax.unwrap_or(dmax);
             let resolved_levels: Vec<f64> = if levels.is_empty() {
-                let nice: Vec<f64> =
-                    plotato_core::compute_ticks(lo, hi, &ScaleKind::Linear, 9)
-                        .major
-                        .into_iter()
-                        .map(|t| t.value)
-                        .filter(|v| v.is_finite())
-                        .collect();
+                let nice: Vec<f64> = plotato_core::compute_ticks(lo, hi, &ScaleKind::Linear, 9)
+                    .major
+                    .into_iter()
+                    .map(|t| t.value)
+                    .filter(|v| v.is_finite())
+                    .collect();
                 if nice.len() >= 2 {
                     nice
                 } else {
@@ -8268,7 +8750,10 @@ fn render_geo_series(
                             {
                                 continue;
                             }
-                            for tri in [[(m0, v0), (m1, v1), (m2, v2)], [(m0, v0), (m2, v2), (m3, v3)]] {
+                            for tri in [
+                                [(m0, v0), (m1, v1), (m2, v2)],
+                                [(m0, v0), (m2, v2), (m3, v3)],
+                            ] {
                                 let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
                                 let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
                                 if band_idx == 0 {
@@ -8302,7 +8787,8 @@ fn render_geo_series(
                     let col = cmap.sample(color_norm.normalize(cl.level, lo, hi));
                     let stroke_col = col.with_alpha(col.a * *alpha);
                     for poly in cl.polylines {
-                        let pairs: Vec<(f64, f64)> = poly.into_iter().map(|p| (p[0], p[1])).collect();
+                        let pairs: Vec<(f64, f64)> =
+                            poly.into_iter().map(|p| (p[0], p[1])).collect();
                         let segs = if let GeoProjection::Orthographic {
                             center_lon: ortho_lon,
                             center_lat: ortho_lat,
@@ -8343,9 +8829,7 @@ fn render_geo_series(
             }
             let c = color.with_alpha(color.a * *alpha);
             let lw = linewidth.max(0.5);
-            let data_scale = scale
-                .filter(|s| s.is_finite() && *s > 0.0)
-                .unwrap_or(1.0);
+            let data_scale = scale.filter(|s| s.is_finite() && *s > 0.0).unwrap_or(1.0);
             let hl = (head_length * lw).clamp(2.5, 14.0);
             let hw = (head_width * lw).clamp(1.8, 10.0);
 
@@ -8355,20 +8839,36 @@ fn render_geo_series(
                 }
                 let (Some(p0), Some(p1)) = (
                     project_lonlat_shifted(x[i], y[i], projection, center_lon),
-                    project_lonlat_shifted(x[i] + u[i] * data_scale, y[i] + v[i] * data_scale, projection, center_lon),
+                    project_lonlat_shifted(
+                        x[i] + u[i] * data_scale,
+                        y[i] + v[i] * data_scale,
+                        projection,
+                        center_lon,
+                    ),
                 ) else {
                     continue;
                 };
                 if (p1[0] - p0[0]).abs() > jump_thresh {
                     continue;
                 }
-                let (Some(m0), Some(m1)) =
-                    (mapper.map_point(p0[0], p0[1]), mapper.map_point(p1[0], p1[1]))
-                else {
+                let (Some(m0), Some(m1)) = (
+                    mapper.map_point(p0[0], p0[1]),
+                    mapper.map_point(p1[0], p1[1]),
+                ) else {
                     continue;
                 };
                 if let Some(base) = draw_arrowhead(surface, m0, m1, c, hl, hw, 0.65) {
-                    stroke_line(surface, m0[0], m0[1], base[0], base[1], c, lw, &[], LineCap::Butt);
+                    stroke_line(
+                        surface,
+                        m0[0],
+                        m0[1],
+                        base[0],
+                        base[1],
+                        c,
+                        lw,
+                        &[],
+                        LineCap::Butt,
+                    );
                 }
             }
         }
@@ -8520,15 +9020,20 @@ fn render_geo_series(
                 let spd = ui.hypot(vi);
                 let tangent = if spd > 1e-12 {
                     let eps = 0.05 / spd;
-                    project_lonlat_shifted(xi + ui * eps, (yi + vi * eps).clamp(-89.9, 89.9), projection, center_lon)
-                        .and_then(|pr1| mapper.map_point(pr1[0], pr1[1]))
-                        .and_then(|p1| {
-                            let dx = p1[0] - p0[0];
-                            let dy = p1[1] - p0[1];
-                            let d = dx.hypot(dy);
-                            (d > 1e-9).then_some([dx / d, dy / d])
-                        })
-                        .unwrap_or([ui / spd, -vi / spd])
+                    project_lonlat_shifted(
+                        xi + ui * eps,
+                        (yi + vi * eps).clamp(-89.9, 89.9),
+                        projection,
+                        center_lon,
+                    )
+                    .and_then(|pr1| mapper.map_point(pr1[0], pr1[1]))
+                    .and_then(|p1| {
+                        let dx = p1[0] - p0[0];
+                        let dy = p1[1] - p0[1];
+                        let d = dx.hypot(dy);
+                        (d > 1e-9).then_some([dx / d, dy / d])
+                    })
+                    .unwrap_or([ui / spd, -vi / spd])
                 } else {
                     [1.0, 0.0]
                 };
@@ -8595,7 +9100,12 @@ fn render_geo_series(
                     continue;
                 };
                 let col = cmap.sample(color_norm.normalize((z0 + z1 + z2) / 3.0, lo, hi));
-                fill_stroke_polygon(surface, &[p0, p1, p2], Some(col.with_alpha(col.a * a_mul)), stroke);
+                fill_stroke_polygon(
+                    surface,
+                    &[p0, p1, p2],
+                    Some(col.with_alpha(col.a * a_mul)),
+                    stroke,
+                );
             }
         }
 
@@ -8628,9 +9138,13 @@ fn render_geo_series(
             let resolved_levels: Vec<f64> = if levels.is_empty() {
                 let nb = 8usize;
                 if *filled {
-                    (0..=nb).map(|i| lo + (i as f64 / nb as f64) * (hi - lo)).collect()
+                    (0..=nb)
+                        .map(|i| lo + (i as f64 / nb as f64) * (hi - lo))
+                        .collect()
                 } else {
-                    (0..nb).map(|i| lo + (i as f64 + 0.5) / nb as f64 * (hi - lo)).collect()
+                    (0..nb)
+                        .map(|i| lo + (i as f64 + 0.5) / nb as f64 * (hi - lo))
+                        .collect()
                 }
             } else {
                 levels.iter().copied().filter(|v| v.is_finite()).collect()
@@ -8653,9 +9167,15 @@ fn render_geo_series(
                         let fill_col = col.with_alpha(col.a * *alpha);
                         for tri in band_tris {
                             if let (Some(pr0), Some(pr1), Some(pr2)) = (
-                                project_lonlat_shifted(tri[0][0], tri[0][1], projection, center_lon),
-                                project_lonlat_shifted(tri[1][0], tri[1][1], projection, center_lon),
-                                project_lonlat_shifted(tri[2][0], tri[2][1], projection, center_lon),
+                                project_lonlat_shifted(
+                                    tri[0][0], tri[0][1], projection, center_lon,
+                                ),
+                                project_lonlat_shifted(
+                                    tri[1][0], tri[1][1], projection, center_lon,
+                                ),
+                                project_lonlat_shifted(
+                                    tri[2][0], tri[2][1], projection, center_lon,
+                                ),
                             ) && (pr1[0] - pr0[0]).abs() <= jump_thresh
                                 && (pr2[0] - pr1[0]).abs() <= jump_thresh
                                 && (pr0[0] - pr2[0]).abs() <= jump_thresh
@@ -8671,7 +9191,8 @@ fn render_geo_series(
                     }
                 }
             } else {
-                let contours = compute_tricontours(&x[..n], &y[..n], &z[..n], &tris, &resolved_levels);
+                let contours =
+                    compute_tricontours(&x[..n], &y[..n], &z[..n], &tris, &resolved_levels);
                 let lw = linewidth.max(0.4);
                 for cl in contours {
                     let col = cmap.sample(color_norm.normalize(cl.level, lo, hi));
@@ -8814,7 +9335,10 @@ fn render_geo_patch(
             alpha,
             ..
         } => {
-            let pts: Vec<(f64, f64)> = (-180..=180).step_by(4).map(|lon| (lon as f64, *y)).collect();
+            let pts: Vec<(f64, f64)> = (-180..=180)
+                .step_by(4)
+                .map(|lon| (lon as f64, *y))
+                .collect();
             let dash = linestyle.dash_array(*linewidth);
             for seg in project_polyline_lonlat_shifted(&pts, projection, center_lon) {
                 let mapped: Vec<[f64; 2]> = seg
@@ -8888,7 +9412,10 @@ fn render_geo_patch(
             let mapped: Vec<[f64; 2]> = (0..n_seg)
                 .filter_map(|k| {
                     let a = TAU * k as f64 / n_seg as f64;
-                    map_lonlat(cx + radius * a.cos(), (cy + radius * a.sin()).clamp(-89.9, 89.9))
+                    map_lonlat(
+                        cx + radius * a.cos(),
+                        (cy + radius * a.sin()).clamp(-89.9, 89.9),
+                    )
                 })
                 .collect();
             let fill = Some(facecolor.with_alpha(facecolor.a * *alpha));
@@ -8908,7 +9435,8 @@ fn render_geo_patch(
             head_width,
             font_size,
         } => {
-            if let (Some(p_tail), Some(p_tip)) = (map_lonlat(xytext[0], xytext[1]), map_lonlat(*x, *y))
+            if let (Some(p_tail), Some(p_tip)) =
+                (map_lonlat(xytext[0], xytext[1]), map_lonlat(*x, *y))
             {
                 if let Some(base) = draw_arrowhead(
                     surface,
@@ -9102,12 +9630,28 @@ fn render_axes_globe3d(
 
         if show_borders {
             let border_col = Color::from_rgba8(0x64, 0x74, 0x8B, 255);
-            render_geo_polylines(surface, world_borders(), projection, 0.0, &mapper, border_col, 0.45);
+            render_geo_polylines(
+                surface,
+                world_borders(),
+                projection,
+                0.0,
+                &mapper,
+                border_col,
+                0.45,
+            );
         }
 
         if show_rivers {
             let river_col = Color::from_rgba8(0x4A, 0x90, 0xD9, 255);
-            render_geo_polylines(surface, world_rivers(), projection, 0.0, &mapper, river_col, 0.5);
+            render_geo_polylines(
+                surface,
+                world_rivers(),
+                projection,
+                0.0,
+                &mapper,
+                river_col,
+                0.5,
+            );
         }
 
         let mut order: Vec<usize> = (0..ax.series.len()).collect();
@@ -9201,7 +9745,8 @@ fn render_axes_globe3d(
                                 if !val.is_finite() {
                                     continue;
                                 }
-                                let base = cm.sample(ax.config.color_norm.normalize(val, cmin, cmax));
+                                let base =
+                                    cm.sample(ax.config.color_norm.normalize(val, cmin, cmax));
                                 base.with_alpha(base.a * *alpha)
                             } else {
                                 color.with_alpha(color.a * *alpha)
@@ -9238,8 +9783,7 @@ fn render_axes_globe3d(
             let pos = if ann.in_axes_fraction {
                 Some([pb.x + ann.x * pb.width, pb.y + (1.0 - ann.y) * pb.height])
             } else {
-                project_lonlat(ann.x, ann.y, projection)
-                    .and_then(|p| mapper.map_point(p[0], p[1]))
+                project_lonlat(ann.x, ann.y, projection).and_then(|p| mapper.map_point(p[0], p[1]))
             };
             if let Some([ax_x, ax_y]) = pos {
                 draw_annotation(surface, fonts, ann, ax_x, ax_y, theme);
@@ -9260,13 +9804,8 @@ fn render_axes_globe3d(
         .or(ax.config.y_color)
         .unwrap_or(Color::from_rgba8(0x22, 0x25, 0x2A, 255));
     if let Some(ref cp) = circle_path
-        && let Some(stroke) = make_stroke(
-            globe_border_col,
-            0.85,
-            &[],
-            LineCap::Round,
-            LineJoin::Round,
-        )
+        && let Some(stroke) =
+            make_stroke(globe_border_col, 0.85, &[], LineCap::Round, LineJoin::Round)
     {
         surface.set_fill(None);
         surface.set_stroke(Some(stroke));
@@ -9341,8 +9880,18 @@ fn render_axes_3d(
         cam.project_normalized(Vec3::new(nx, ny, nz), pb.x, pb.y, pb.width, pb.height)
     };
     let map_norm = |x: f64, y: f64, z: f64| -> Option<Vec3> {
-        let tx = scale_normalize(x, ax_layout.x_bounds.0, ax_layout.x_bounds.1, &ax.config.xscale);
-        let ty = scale_normalize(y, ax_layout.y_bounds.0, ax_layout.y_bounds.1, &ax.config.yscale);
+        let tx = scale_normalize(
+            x,
+            ax_layout.x_bounds.0,
+            ax_layout.x_bounds.1,
+            &ax.config.xscale,
+        );
+        let ty = scale_normalize(
+            y,
+            ax_layout.y_bounds.0,
+            ax_layout.y_bounds.1,
+            &ax.config.yscale,
+        );
         let tz = scale_normalize(z, z_bounds.0, z_bounds.1, &ax.config.zscale);
         if !tx.is_finite() || !ty.is_finite() || !tz.is_finite() {
             return None;
@@ -9359,32 +9908,62 @@ fn render_axes_3d(
         (
             [-0.5, 0.0, 0.0],
             Vec3::NEG_X,
-            [[-0.5, -0.5, -0.5], [-0.5, 0.5, -0.5], [-0.5, 0.5, 0.5], [-0.5, -0.5, 0.5]],
+            [
+                [-0.5, -0.5, -0.5],
+                [-0.5, 0.5, -0.5],
+                [-0.5, 0.5, 0.5],
+                [-0.5, -0.5, 0.5],
+            ],
         ),
         (
             [0.5, 0.0, 0.0],
             Vec3::X,
-            [[0.5, -0.5, -0.5], [0.5, 0.5, -0.5], [0.5, 0.5, 0.5], [0.5, -0.5, 0.5]],
+            [
+                [0.5, -0.5, -0.5],
+                [0.5, 0.5, -0.5],
+                [0.5, 0.5, 0.5],
+                [0.5, -0.5, 0.5],
+            ],
         ),
         (
             [0.0, -0.5, 0.0],
             Vec3::NEG_Y,
-            [[-0.5, -0.5, -0.5], [0.5, -0.5, -0.5], [0.5, -0.5, 0.5], [-0.5, -0.5, 0.5]],
+            [
+                [-0.5, -0.5, -0.5],
+                [0.5, -0.5, -0.5],
+                [0.5, -0.5, 0.5],
+                [-0.5, -0.5, 0.5],
+            ],
         ),
         (
             [0.0, 0.5, 0.0],
             Vec3::Y,
-            [[-0.5, 0.5, -0.5], [0.5, 0.5, -0.5], [0.5, 0.5, 0.5], [-0.5, 0.5, 0.5]],
+            [
+                [-0.5, 0.5, -0.5],
+                [0.5, 0.5, -0.5],
+                [0.5, 0.5, 0.5],
+                [-0.5, 0.5, 0.5],
+            ],
         ),
         (
             [0.0, 0.0, -0.5],
             Vec3::NEG_Z,
-            [[-0.5, -0.5, -0.5], [0.5, -0.5, -0.5], [0.5, 0.5, -0.5], [-0.5, 0.5, -0.5]],
+            [
+                [-0.5, -0.5, -0.5],
+                [0.5, -0.5, -0.5],
+                [0.5, 0.5, -0.5],
+                [-0.5, 0.5, -0.5],
+            ],
         ),
         (
             [0.0, 0.0, 0.5],
             Vec3::Z,
-            [[-0.5, -0.5, 0.5], [0.5, -0.5, 0.5], [0.5, 0.5, 0.5], [-0.5, 0.5, 0.5]],
+            [
+                [-0.5, -0.5, 0.5],
+                [0.5, -0.5, 0.5],
+                [0.5, 0.5, 0.5],
+                [-0.5, 0.5, 0.5],
+            ],
         ),
     ];
 
@@ -9424,14 +10003,34 @@ fn render_axes_3d(
             if let Some(n) = map_norm(t.value, ax_layout.y_bounds.0, z_bounds.0) {
                 let a = proj(n.x, -0.5, z_plane);
                 let b = proj(n.x, 0.5, z_plane);
-                stroke_line(surface, a[0], a[1], b[0], b[1], grid_col, 0.5, &[], LineCap::Butt);
+                stroke_line(
+                    surface,
+                    a[0],
+                    a[1],
+                    b[0],
+                    b[1],
+                    grid_col,
+                    0.5,
+                    &[],
+                    LineCap::Butt,
+                );
             }
         }
         for t in &ax_layout.y_ticks.major {
             if let Some(n) = map_norm(ax_layout.x_bounds.0, t.value, z_bounds.0) {
                 let a = proj(-0.5, n.y, z_plane);
                 let b = proj(0.5, n.y, z_plane);
-                stroke_line(surface, a[0], a[1], b[0], b[1], grid_col, 0.5, &[], LineCap::Butt);
+                stroke_line(
+                    surface,
+                    a[0],
+                    a[1],
+                    b[0],
+                    b[1],
+                    grid_col,
+                    0.5,
+                    &[],
+                    LineCap::Butt,
+                );
             }
         }
     }
@@ -9441,7 +10040,17 @@ fn render_axes_3d(
             if let Some(n) = map_norm(ax_layout.x_bounds.0, t.value, z_bounds.0) {
                 let a = proj(x_plane, n.y, -0.5);
                 let b = proj(x_plane, n.y, 0.5);
-                stroke_line(surface, a[0], a[1], b[0], b[1], grid_col, 0.5, &[], LineCap::Butt);
+                stroke_line(
+                    surface,
+                    a[0],
+                    a[1],
+                    b[0],
+                    b[1],
+                    grid_col,
+                    0.5,
+                    &[],
+                    LineCap::Butt,
+                );
             }
         }
         if let Some(ref zt) = ax_layout.z_ticks {
@@ -9449,7 +10058,17 @@ fn render_axes_3d(
                 if let Some(n) = map_norm(ax_layout.x_bounds.0, ax_layout.y_bounds.0, t.value) {
                     let a = proj(x_plane, -0.5, n.z);
                     let b = proj(x_plane, 0.5, n.z);
-                    stroke_line(surface, a[0], a[1], b[0], b[1], grid_col, 0.5, &[], LineCap::Butt);
+                    stroke_line(
+                        surface,
+                        a[0],
+                        a[1],
+                        b[0],
+                        b[1],
+                        grid_col,
+                        0.5,
+                        &[],
+                        LineCap::Butt,
+                    );
                 }
             }
         }
@@ -9460,7 +10079,17 @@ fn render_axes_3d(
             if let Some(n) = map_norm(t.value, ax_layout.y_bounds.0, z_bounds.0) {
                 let a = proj(n.x, y_plane, -0.5);
                 let b = proj(n.x, y_plane, 0.5);
-                stroke_line(surface, a[0], a[1], b[0], b[1], grid_col, 0.5, &[], LineCap::Butt);
+                stroke_line(
+                    surface,
+                    a[0],
+                    a[1],
+                    b[0],
+                    b[1],
+                    grid_col,
+                    0.5,
+                    &[],
+                    LineCap::Butt,
+                );
             }
         }
         if let Some(ref zt) = ax_layout.z_ticks {
@@ -9468,7 +10097,17 @@ fn render_axes_3d(
                 if let Some(n) = map_norm(ax_layout.x_bounds.0, ax_layout.y_bounds.0, t.value) {
                     let a = proj(-0.5, y_plane, n.z);
                     let b = proj(0.5, y_plane, n.z);
-                    stroke_line(surface, a[0], a[1], b[0], b[1], grid_col, 0.5, &[], LineCap::Butt);
+                    stroke_line(
+                        surface,
+                        a[0],
+                        a[1],
+                        b[0],
+                        b[1],
+                        grid_col,
+                        0.5,
+                        &[],
+                        LineCap::Butt,
+                    );
                 }
             }
         }
@@ -9487,9 +10126,18 @@ fn render_axes_3d(
     ];
     let proj_verts: Vec<[f64; 3]> = cube_verts.iter().map(|v| proj(v[0], v[1], v[2])).collect();
     let cube_edges = [
-        (0, 1), (1, 2), (2, 3), (3, 0),
-        (4, 5), (5, 6), (6, 7), (7, 4),
-        (0, 4), (1, 5), (2, 6), (3, 7),
+        (0, 1),
+        (1, 2),
+        (2, 3),
+        (3, 0),
+        (4, 5),
+        (5, 6),
+        (6, 7),
+        (7, 4),
+        (0, 4),
+        (1, 5),
+        (2, 6),
+        (3, 7),
     ];
     for (i, j) in cube_edges {
         stroke_line(
@@ -9553,8 +10201,17 @@ fn render_axes_3d(
 
                 for r in 0..(*nrows - 1) {
                     for c in 0..(*ncols - 1) {
-                        let (Some((n0, p0, z0)), Some((n1, p1, z1)), Some((n2, p2, z2)), Some((n3, p3, z3))) =
-                            (get_pt(r, c), get_pt(r, c + 1), get_pt(r + 1, c + 1), get_pt(r + 1, c))
+                        let (
+                            Some((n0, p0, z0)),
+                            Some((n1, p1, z1)),
+                            Some((n2, p2, z2)),
+                            Some((n3, p3, z3)),
+                        ) = (
+                            get_pt(r, c),
+                            get_pt(r, c + 1),
+                            get_pt(r + 1, c + 1),
+                            get_pt(r + 1, c),
+                        )
                         else {
                             continue;
                         };
@@ -9575,7 +10232,12 @@ fn render_axes_3d(
                             Some((shaded, 0.2))
                         };
                         prims.push(Primitive3D::Quad {
-                            pts: [[p0[0], p0[1]], [p1[0], p1[1]], [p2[0], p2[1]], [p3[0], p3[1]]],
+                            pts: [
+                                [p0[0], p0[1]],
+                                [p1[0], p1[1]],
+                                [p2[0], p2[1]],
+                                [p3[0], p3[1]],
+                            ],
                             fill: shaded,
                             stroke,
                             depth,
@@ -9742,16 +10404,34 @@ fn render_axes_3d(
     with_rect_clip(surface, pb, |surface| {
         for prim in prims {
             match prim {
-                Primitive3D::Quad { pts, fill, stroke, .. } => {
+                Primitive3D::Quad {
+                    pts, fill, stroke, ..
+                } => {
                     fill_stroke_polygon(surface, &pts, Some(fill), stroke);
                 }
-                Primitive3D::Tri { pts, fill, stroke, .. } => {
+                Primitive3D::Tri {
+                    pts, fill, stroke, ..
+                } => {
                     fill_stroke_polygon(surface, &pts, Some(fill), stroke);
                 }
-                Primitive3D::Segment { a, b, color, width, .. } => {
-                    stroke_line(surface, a[0], a[1], b[0], b[1], color, width, &[], LineCap::Round);
+                Primitive3D::Segment {
+                    a, b, color, width, ..
+                } => {
+                    stroke_line(
+                        surface,
+                        a[0],
+                        a[1],
+                        b[0],
+                        b[1],
+                        color,
+                        width,
+                        &[],
+                        LineCap::Round,
+                    );
                 }
-                Primitive3D::Circle { c, r, fill, stroke, .. } => {
+                Primitive3D::Circle {
+                    c, r, fill, stroke, ..
+                } => {
                     draw_marker(surface, c[0], c[1], r, MarkerShape::Circle, fill, stroke);
                 }
             }
@@ -9762,10 +10442,22 @@ fn render_axes_3d(
     render_3d_axis_labels(surface, ax, ax_layout, cam, theme, fonts);
 
     if let Some(ref t) = ax_layout.title {
-        draw_styled_positioned_text(surface, fonts, t, ax_layout.title_border, ax_layout.title_bbox);
+        draw_styled_positioned_text(
+            surface,
+            fonts,
+            t,
+            ax_layout.title_border,
+            ax_layout.title_bbox,
+        );
     }
     for t in &ax_layout.extra_titles {
-        draw_styled_positioned_text(surface, fonts, t, ax_layout.title_border, ax_layout.title_bbox);
+        draw_styled_positioned_text(
+            surface,
+            fonts,
+            t,
+            ax_layout.title_border,
+            ax_layout.title_bbox,
+        );
     }
     if let Some(ref abc) = ax_layout.abc_label {
         let pb = ax_layout.plot_box;
@@ -9799,7 +10491,11 @@ fn render_3d_axis_labels(
     let x_y = {
         let p_neg = proj(Vec3::new(0.0, -0.5, -0.5));
         let p_pos = proj(Vec3::new(0.0, 0.5, -0.5));
-        if p_neg[1] >= p_pos[1] { -0.5_f32 } else { 0.5_f32 }
+        if p_neg[1] >= p_pos[1] {
+            -0.5_f32
+        } else {
+            0.5_f32
+        }
     };
     let x_dir = {
         let m = proj(Vec3::new(0.0, x_y, -0.5));
@@ -9809,7 +10505,12 @@ fn render_3d_axis_labels(
         [dx / len, dy / len]
     };
     for t in &ax_layout.x_ticks.major {
-        let tx = scale_normalize(t.value, ax_layout.x_bounds.0, ax_layout.x_bounds.1, &ax.config.xscale);
+        let tx = scale_normalize(
+            t.value,
+            ax_layout.x_bounds.0,
+            ax_layout.x_bounds.1,
+            &ax.config.xscale,
+        );
         if !tx.is_finite() {
             continue;
         }
@@ -9847,7 +10548,11 @@ fn render_3d_axis_labels(
     let y_x = {
         let p_neg = proj(Vec3::new(-0.5, 0.0, -0.5));
         let p_pos = proj(Vec3::new(0.5, 0.0, -0.5));
-        if p_neg[1] >= p_pos[1] { -0.5_f32 } else { 0.5_f32 }
+        if p_neg[1] >= p_pos[1] {
+            -0.5_f32
+        } else {
+            0.5_f32
+        }
     };
     let y_dir = {
         let m = proj(Vec3::new(y_x, 0.0, -0.5));
@@ -9857,7 +10562,12 @@ fn render_3d_axis_labels(
         [dx / len, dy / len]
     };
     for t in &ax_layout.y_ticks.major {
-        let ty = scale_normalize(t.value, ax_layout.y_bounds.0, ax_layout.y_bounds.1, &ax.config.yscale);
+        let ty = scale_normalize(
+            t.value,
+            ax_layout.y_bounds.0,
+            ax_layout.y_bounds.1,
+            &ax.config.yscale,
+        );
         if !ty.is_finite() {
             continue;
         }
@@ -9967,9 +10677,18 @@ fn render_colorbar(
     }
     let has_min = matches!(cb.extend, ColorbarExtend::Min | ColorbarExtend::Both);
     let has_max = matches!(cb.extend, ColorbarExtend::Max | ColorbarExtend::Both);
-    let thickness = if cb.horizontal { full.height } else { full.width };
-    let full_len = if cb.horizontal { full.width } else { full.height };
-    let cap_len = if let Some(custom_cap) = cb.extend_size_pt.filter(|v| v.is_finite() && *v > 0.0) {
+    let thickness = if cb.horizontal {
+        full.height
+    } else {
+        full.width
+    };
+    let full_len = if cb.horizontal {
+        full.width
+    } else {
+        full.height
+    };
+    let cap_len = if let Some(custom_cap) = cb.extend_size_pt.filter(|v| v.is_finite() && *v > 0.0)
+    {
         custom_cap.min(0.35 * full_len)
     } else {
         (0.65 * thickness).min(0.18 * full_len)
@@ -10170,13 +10889,23 @@ fn render_colorbar(
             let min_rect = if cb.horizontal {
                 Rect::new(full.x, rect.y, (rect.x - full.x).max(0.0), rect.height)
             } else {
-                Rect::new(rect.x, rect.bottom(), rect.width, (full.bottom() - rect.bottom()).max(0.0))
+                Rect::new(
+                    rect.x,
+                    rect.bottom(),
+                    rect.width,
+                    (full.bottom() - rect.bottom()).max(0.0),
+                )
             };
             fill_rect(surface, min_rect, sample_at_pos(0.0));
         }
         if has_max {
             let max_rect = if cb.horizontal {
-                Rect::new(rect.right(), rect.y, (full.right() - rect.right()).max(0.0), rect.height)
+                Rect::new(
+                    rect.right(),
+                    rect.y,
+                    (full.right() - rect.right()).max(0.0),
+                    rect.height,
+                )
             } else {
                 Rect::new(rect.x, full.y, rect.width, (rect.y - full.y).max(0.0))
             };
@@ -10445,22 +11174,62 @@ fn render_colorbar(
                 Side::Right => {
                     let ty = rect.bottom() - frac * rect.height;
                     let (x1, x2) = cb_tick_endpoints(rect.right(), minor_len, true);
-                    stroke_line(surface, x1, ty, x2, ty, theme.tick_color, theme.tick_minor_width, &[], LineCap::Butt);
+                    stroke_line(
+                        surface,
+                        x1,
+                        ty,
+                        x2,
+                        ty,
+                        theme.tick_color,
+                        theme.tick_minor_width,
+                        &[],
+                        LineCap::Butt,
+                    );
                 }
                 Side::Left => {
                     let ty = rect.bottom() - frac * rect.height;
                     let (x1, x2) = cb_tick_endpoints(rect.x, minor_len, false);
-                    stroke_line(surface, x1, ty, x2, ty, theme.tick_color, theme.tick_minor_width, &[], LineCap::Butt);
+                    stroke_line(
+                        surface,
+                        x1,
+                        ty,
+                        x2,
+                        ty,
+                        theme.tick_color,
+                        theme.tick_minor_width,
+                        &[],
+                        LineCap::Butt,
+                    );
                 }
                 Side::Bottom => {
                     let tx = rect.x + frac * rect.width;
                     let (y1, y2) = cb_tick_endpoints(rect.bottom(), minor_len, true);
-                    stroke_line(surface, tx, y1, tx, y2, theme.tick_color, theme.tick_minor_width, &[], LineCap::Butt);
+                    stroke_line(
+                        surface,
+                        tx,
+                        y1,
+                        tx,
+                        y2,
+                        theme.tick_color,
+                        theme.tick_minor_width,
+                        &[],
+                        LineCap::Butt,
+                    );
                 }
                 Side::Top => {
                     let tx = rect.x + frac * rect.width;
                     let (y1, y2) = cb_tick_endpoints(rect.y, minor_len, false);
-                    stroke_line(surface, tx, y1, tx, y2, theme.tick_color, theme.tick_minor_width, &[], LineCap::Butt);
+                    stroke_line(
+                        surface,
+                        tx,
+                        y1,
+                        tx,
+                        y2,
+                        theme.tick_color,
+                        theme.tick_minor_width,
+                        &[],
+                        LineCap::Butt,
+                    );
                 }
             }
         }
@@ -10559,7 +11328,10 @@ fn render_legend_swatch_pdf(
                 return;
             }
             let first_tag = pdf_swatch_kind_tag(&sub_entries[0].kind);
-            let homogeneous = n > 1 && sub_entries.iter().all(|s| pdf_swatch_kind_tag(&s.kind) == first_tag);
+            let homogeneous = n > 1
+                && sub_entries
+                    .iter()
+                    .all(|s| pdf_swatch_kind_tag(&s.kind) == first_tag);
             for (k, sub) in sub_entries.iter().enumerate() {
                 let sub_rect = if homogeneous {
                     let sub_w = sr.width / (n as f64);
@@ -10581,12 +11353,7 @@ fn render_legend_swatch_pdf(
     }
 }
 
-fn render_legend(
-    surface: &mut Surface<'_>,
-    leg: &LegendLayout,
-    theme: &Theme,
-    fonts: &FontPack,
-) {
+fn render_legend(surface: &mut Surface<'_>, leg: &LegendLayout, theme: &Theme, fonts: &FontPack) {
     if leg.frameon {
         let r = leg.box_rect;
         let rx = if leg.fancybox { 3.5 } else { 0.0 };
@@ -10628,7 +11395,15 @@ fn render_legend(
         let item_edge = item.edgecolor.or(item.entry.edgecolor);
         let item_ms = item.markersize.or(item.entry.markersize);
         let item_hatch = item.hatch.or(item.entry.hatch);
-        render_legend_swatch_pdf(surface, sr, &item.entry, item_edge, item_ms, item_hatch, theme);
+        render_legend_swatch_pdf(
+            surface,
+            sr,
+            &item.entry,
+            item_edge,
+            item_ms,
+            item_hatch,
+            theme,
+        );
 
         draw_text_anchored(
             surface,

@@ -463,7 +463,10 @@ mod tests {
         assert_eq!(LineStyle::DashDot.dash_array(1.0).len(), 4);
 
         assert_eq!(MarkerShape::from_str_spec("o"), Some(MarkerShape::Circle));
-        assert_eq!(MarkerShape::from_str_spec("^"), Some(MarkerShape::TriangleUp));
+        assert_eq!(
+            MarkerShape::from_str_spec("^"),
+            Some(MarkerShape::TriangleUp)
+        );
         assert_eq!(MarkerShape::from_str_spec("D"), Some(MarkerShape::Diamond));
         assert_eq!(MarkerShape::from_str_spec("unknown"), None);
     }
@@ -485,8 +488,14 @@ mod tests {
     #[test]
     fn hatch_pattern_from_str_spec() {
         assert_eq!(HatchPattern::from_str_spec(""), Some(HatchPattern::None));
-        assert_eq!(HatchPattern::from_str_spec("none"), Some(HatchPattern::None));
-        assert_eq!(HatchPattern::from_str_spec("None"), Some(HatchPattern::None));
+        assert_eq!(
+            HatchPattern::from_str_spec("none"),
+            Some(HatchPattern::None)
+        );
+        assert_eq!(
+            HatchPattern::from_str_spec("None"),
+            Some(HatchPattern::None)
+        );
         assert_eq!(HatchPattern::from_str_spec("/"), Some(HatchPattern::Slash));
         assert_eq!(HatchPattern::from_str_spec("//"), Some(HatchPattern::Slash));
         assert_eq!(
@@ -521,7 +530,10 @@ mod tests {
         assert_eq!(HatchPattern::from_str_spec("."), Some(HatchPattern::Dots));
         assert_eq!(HatchPattern::from_str_spec("o"), Some(HatchPattern::Dots));
         assert_eq!(HatchPattern::from_str_spec("O"), Some(HatchPattern::Dots));
-        assert_eq!(HatchPattern::from_str_spec("  /  "), Some(HatchPattern::Slash));
+        assert_eq!(
+            HatchPattern::from_str_spec("  /  "),
+            Some(HatchPattern::Slash)
+        );
         assert_eq!(HatchPattern::from_str_spec("unknown"), None);
         assert_eq!(HatchPattern::from_str_spec("*"), None);
     }

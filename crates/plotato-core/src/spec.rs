@@ -389,10 +389,7 @@ impl FigureSpec {
 
     /// Return the next unused axes ID across all top-level and nested axes.
     pub fn next_axes_id(&self) -> usize {
-        self.all_axes_ids()
-            .into_iter()
-            .max()
-            .map_or(0, |m| m + 1)
+        self.all_axes_ids().into_iter().max().map_or(0, |m| m + 1)
     }
 
     pub fn with_theme(mut self, theme: Theme) -> Self {
@@ -1370,7 +1367,11 @@ fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
             }
         }
         SeriesSpec::Scatter {
-            x, y, sizes, c_values, ..
+            x,
+            y,
+            sizes,
+            c_values,
+            ..
         } => {
             if x.len() != y.len() {
                 return Err(CoreError::DataLengthMismatch(format!(
@@ -1477,9 +1478,7 @@ fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
             ncols,
             ..
         } => {
-            if x_edges.len() != ncols + 1
-                || y_edges.len() != nrows + 1
-                || z.len() != nrows * ncols
+            if x_edges.len() != ncols + 1 || y_edges.len() != nrows + 1 || z.len() != nrows * ncols
             {
                 return Err(CoreError::DataLengthMismatch(format!(
                     "QuadMesh: expected x_edges={}, y_edges={}, z={}",
@@ -1658,18 +1657,10 @@ fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
             }
         }
         SeriesSpec::TriColor {
-            x,
-            y,
-            z,
-            triangles,
-            ..
+            x, y, z, triangles, ..
         }
         | SeriesSpec::TriContour {
-            x,
-            y,
-            z,
-            triangles,
-            ..
+            x, y, z, triangles, ..
         } => {
             if x.len() != y.len() || x.len() != z.len() {
                 return Err(CoreError::DataLengthMismatch(
@@ -2507,7 +2498,11 @@ impl SeriesSpec {
                 label,
                 color: *color,
                 kind: LegendSwatchKind::Marker { marker: *marker },
-                markersize: sizes.first().copied().filter(|s| s.is_finite() && *s > 0.0).map(f64::sqrt),
+                markersize: sizes
+                    .first()
+                    .copied()
+                    .filter(|s| s.is_finite() && *s > 0.0)
+                    .map(f64::sqrt),
                 edgecolor: *edgecolor,
                 hatch: None,
             }),
@@ -2624,9 +2619,15 @@ impl SeriesSpec {
                     hatch: None,
                 })
             }
-            Self::Quiver { color, linewidth, .. }
-            | Self::Line3D { color, linewidth, .. }
-            | Self::Barbs { color, linewidth, .. } => Some(LegendEntry {
+            Self::Quiver {
+                color, linewidth, ..
+            }
+            | Self::Line3D {
+                color, linewidth, ..
+            }
+            | Self::Barbs {
+                color, linewidth, ..
+            } => Some(LegendEntry {
                 label,
                 color: *color,
                 kind: LegendSwatchKind::Line {
@@ -2951,8 +2952,13 @@ mod tests {
             .with_dpi(200.0)
             .with_suptitle("Experiment Summary");
 
-        fig.add_line(0, vec![0.0, 1.0, 2.0], vec![1.0, 2.0, 3.0], Some("Signal A"))
-            .unwrap();
+        fig.add_line(
+            0,
+            vec![0.0, 1.0, 2.0],
+            vec![1.0, 2.0, 3.0],
+            Some("Signal A"),
+        )
+        .unwrap();
         fig.add_scatter(0, vec![0.5, 1.5], vec![1.5, 2.5], Some("Points"))
             .unwrap();
         fig.add_bar(1, vec![0.0, 1.0], vec![3.0, 5.0], 0.6, Some("Bars"))
@@ -3225,7 +3231,10 @@ mod tests {
             label: None,
             zorder: 0,
         });
-        assert!(matches!(fig.validate(), Err(CoreError::DataLengthMismatch(_))));
+        assert!(matches!(
+            fig.validate(),
+            Err(CoreError::DataLengthMismatch(_))
+        ));
 
         fig.axes[0].series.clear();
         fig.axes[0].add_series(SeriesSpec::Pie {
@@ -3238,7 +3247,10 @@ mod tests {
             alpha: 1.0,
             zorder: 0,
         });
-        assert!(matches!(fig.validate(), Err(CoreError::DataLengthMismatch(_))));
+        assert!(matches!(
+            fig.validate(),
+            Err(CoreError::DataLengthMismatch(_))
+        ));
 
         fig.axes[0].series.clear();
         fig.axes[0].add_series(SeriesSpec::StreamPlot {
@@ -3257,20 +3269,27 @@ mod tests {
             label: None,
             zorder: 0,
         });
-        assert!(matches!(fig.validate(), Err(CoreError::DataLengthMismatch(_))));
+        assert!(matches!(
+            fig.validate(),
+            Err(CoreError::DataLengthMismatch(_))
+        ));
     }
 
     #[test]
     fn v01_json_backward_compat_deserializes_with_defaults() {
         let mut fig = FigureSpec::subplots(1, 1);
-        fig.add_line(0, vec![0.0, 1.0], vec![1.0, 2.0], Some("S")).unwrap();
+        fig.add_line(0, vec![0.0, 1.0], vec![1.0, 2.0], Some("S"))
+            .unwrap();
         let mut val = serde_json::to_value(&fig).unwrap();
         // Strip v0.2.0 fields to simulate a v0.1.0 JSON payload
         let ax_obj = val["axes"][0].as_object_mut().unwrap();
         ax_obj.remove("twin_x");
         ax_obj.remove("twin_y");
         ax_obj.remove("patches");
-        ax_obj["config"].as_object_mut().unwrap().remove("color_norm");
+        ax_obj["config"]
+            .as_object_mut()
+            .unwrap()
+            .remove("color_norm");
 
         let v01_json = serde_json::to_string(&val).unwrap();
         let decoded = FigureSpec::from_json(&v01_json).unwrap();
@@ -3296,7 +3315,12 @@ mod tests {
             share: true,
         });
 
-        fig.add_legend(GuideTarget::Axes(10), LegendLocation::UpperRight, None, None);
+        fig.add_legend(
+            GuideTarget::Axes(10),
+            LegendLocation::UpperRight,
+            None,
+            None,
+        );
         fig.add_colorbar(GuideTarget::Axes(10), Side::Right, "Fire", 1.0, 100.0, None);
         fig.add_legend(GuideTarget::Axes(11), LegendLocation::UpperLeft, None, None);
 
@@ -3306,17 +3330,21 @@ mod tests {
         assert_eq!(fig.auto_legend_entries(&GuideTarget::Axes(11)).len(), 1);
 
         // Unknown axes id must still fail validation
-        fig.add_legend(GuideTarget::Axes(999), LegendLocation::UpperLeft, None, None);
+        fig.add_legend(
+            GuideTarget::Axes(999),
+            LegendLocation::UpperLeft,
+            None,
+            None,
+        );
         assert!(fig.validate().is_err());
     }
 
     #[test]
     fn v03_insets_secondary_axes_abc_hatch_and_series_round_trip() {
-        let mut fig = FigureSpec::subplots(2, 1)
-            .with_abc(AbcConfig {
-                style: "(a)".to_string(),
-                loc: AbcLocation::OuterLeft,
-            });
+        let mut fig = FigureSpec::subplots(2, 1).with_abc(AbcConfig {
+            style: "(a)".to_string(),
+            loc: AbcLocation::OuterLeft,
+        });
         fig.grid.align_row_titles = true;
         let theme = fig.theme.clone();
 
@@ -3443,7 +3471,12 @@ mod tests {
             innerborders_color: None,
         };
 
-        fig.add_legend(GuideTarget::Axes(200), LegendLocation::UpperRight, None, None);
+        fig.add_legend(
+            GuideTarget::Axes(200),
+            LegendLocation::UpperRight,
+            None,
+            None,
+        );
 
         assert!(fig.validate().is_ok());
         assert!(fig.axes_ref_any(200).is_some());
@@ -3475,7 +3508,10 @@ mod tests {
             label: None,
             zorder: 0,
         });
-        assert!(matches!(fig.validate(), Err(CoreError::DataLengthMismatch(_))));
+        assert!(matches!(
+            fig.validate(),
+            Err(CoreError::DataLengthMismatch(_))
+        ));
 
         fig.axes[0].series.clear();
         fig.axes[0].add_series(SeriesSpec::TriColor {
@@ -3514,7 +3550,10 @@ mod tests {
             tick_labels: vec!["only_one".into()],
             label: None,
         });
-        assert!(matches!(fig.validate(), Err(CoreError::DataLengthMismatch(_))));
+        assert!(matches!(
+            fig.validate(),
+            Err(CoreError::DataLengthMismatch(_))
+        ));
 
         // Backward-compatible JSON deserialization when v0.3.0 fields are absent
         let mut fig_compat = FigureSpec::subplots(1, 1);
@@ -3546,7 +3585,9 @@ mod tests {
             show_innerborders: false,
             innerborders_color: None,
         };
-        fig_compat.add_bar(0, vec![0.0, 1.0], vec![1.0, 2.0], 0.5, Some("B")).unwrap();
+        fig_compat
+            .add_bar(0, vec![0.0, 1.0], vec![1.0, 2.0], 0.5, Some("B"))
+            .unwrap();
         fig_compat.axes[0].add_patch(PatchSpec::Rect {
             x: 0.0,
             y: 0.0,
@@ -3560,15 +3601,33 @@ mod tests {
         });
 
         let mut val = serde_json::to_value(&fig_compat).unwrap();
-        val["grid"].as_object_mut().unwrap().remove("align_row_titles");
+        val["grid"]
+            .as_object_mut()
+            .unwrap()
+            .remove("align_row_titles");
         let ax0 = val["axes"][0].as_object_mut().unwrap();
         ax0.remove("insets");
-        ax0["config"].as_object_mut().unwrap().remove("secondary_axes");
+        ax0["config"]
+            .as_object_mut()
+            .unwrap()
+            .remove("secondary_axes");
         ax0["config"].as_object_mut().unwrap().remove("hatch");
-        ax0["projection"]["Geo"].as_object_mut().unwrap().remove("show_borders");
-        ax0["projection"]["Geo"].as_object_mut().unwrap().remove("show_rivers");
-        ax0["series"][0]["Bar"].as_object_mut().unwrap().remove("hatch");
-        ax0["patches"][0]["Rect"].as_object_mut().unwrap().remove("hatch");
+        ax0["projection"]["Geo"]
+            .as_object_mut()
+            .unwrap()
+            .remove("show_borders");
+        ax0["projection"]["Geo"]
+            .as_object_mut()
+            .unwrap()
+            .remove("show_rivers");
+        ax0["series"][0]["Bar"]
+            .as_object_mut()
+            .unwrap()
+            .remove("hatch");
+        ax0["patches"][0]["Rect"]
+            .as_object_mut()
+            .unwrap()
+            .remove("hatch");
 
         let legacy_json = serde_json::to_string(&val).unwrap();
         let decoded = FigureSpec::from_json(&legacy_json).unwrap();
@@ -3705,7 +3764,10 @@ mod tests {
                 theta_unit: Some("corr".into()),
                 corr_label: Some("Correlation".into()),
             };
-            assert!(fig.validate().is_ok(), "Taylor quadrant {q} should be valid");
+            assert!(
+                fig.validate().is_ok(),
+                "Taylor quadrant {q} should be valid"
+            );
         }
 
         let json = fig.to_json().unwrap();
@@ -3745,7 +3807,9 @@ mod tests {
         cfg.remove("y_locator");
         cfg.remove("x_formatter");
         cfg.remove("y_formatter");
-        let taylor = val["axes"][0]["projection"]["Taylor"].as_object_mut().unwrap();
+        let taylor = val["axes"][0]["projection"]["Taylor"]
+            .as_object_mut()
+            .unwrap();
         taylor.remove("corr_ticks");
         taylor.remove("theta_unit");
         taylor.remove("corr_label");

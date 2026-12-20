@@ -1,9 +1,7 @@
 use crate::SvgError;
 use crate::markers::push_marker;
 use crate::series2d::clip_tri_to_band;
-use crate::util::{
-    DataMapper2D, push_dash_attr, push_opacity_attr, push_text, resolve_vmin_vmax,
-};
+use crate::util::{DataMapper2D, push_dash_attr, push_opacity_attr, push_text, resolve_vmin_vmax};
 use plotato_core::{AxesSpec, Camera3D, FigureSpec, ScaleKind, SeriesSpec, compute_contours};
 use plotato_geo::{
     GeoProjection, geo_tick_labels, graticule_lines, graticule_lines_shifted, lonlat_to_sphere3d,
@@ -445,8 +443,7 @@ pub fn render_axes_geo(
             .unwrap_or_else(|| (al.plot_box.center_x(), al.plot_box.center_y()));
         let fs = (theme.tick_label_size * 0.92).max(6.5);
         let pad = theme.tick_major_pad.max(3.0) + 1.5;
-        let is_polar_rim =
-            projection.is_polar() && opts.lonlim.is_none() && opts.latlim.is_none();
+        let is_polar_rim = projection.is_polar() && opts.lonlim.is_none() && opts.latlim.is_none();
         let collapses_poles = matches!(
             projection,
             GeoProjection::Mollweide
@@ -502,10 +499,9 @@ pub fn render_axes_geo(
                 TextAlign::Center => (lx - 0.5 * tw, lx + 0.5 * tw),
             };
             let (y0, y1) = (ly - 0.55 * th, ly + 0.55 * th);
-            if placed_geo_labels
-                .iter()
-                .any(|&(ox0, oy0, ox1, oy1)| x0 < ox1 + 3.0 && x1 + 3.0 > ox0 && y0 < oy1 + 2.0 && y1 + 2.0 > oy0)
-            {
+            if placed_geo_labels.iter().any(|&(ox0, oy0, ox1, oy1)| {
+                x0 < ox1 + 3.0 && x1 + 3.0 > ox0 && y0 < oy1 + 2.0 && y1 + 2.0 > oy0
+            }) {
                 continue;
             }
             placed_geo_labels.push((x0, y0, x1, y1));
@@ -763,11 +759,7 @@ impl OrthoBasis {
         let lon0 = center_lon.to_radians();
         let lat0 = center_lat.clamp(-90.0, 90.0).to_radians();
         Some(Self {
-            view_dir: [
-                lat0.cos() * lon0.cos(),
-                lat0.cos() * lon0.sin(),
-                lat0.sin(),
-            ],
+            view_dir: [lat0.cos() * lon0.cos(), lat0.cos() * lon0.sin(), lat0.sin()],
             east: [-lon0.sin(), lon0.cos(), 0.0],
             north: [
                 -lat0.sin() * lon0.cos(),
@@ -1246,7 +1238,8 @@ fn render_geo_series(
                 return Ok(());
             }
             let cmap_ctx = if let Some(cv) = c_values.as_deref() {
-                let cmap = spec.resolve_colormap(colormap.as_deref().unwrap_or(&theme.cmap_sequential))?;
+                let cmap =
+                    spec.resolve_colormap(colormap.as_deref().unwrap_or(&theme.cmap_sequential))?;
                 let (lo, hi) = resolve_vmin_vmax(cv, *vmin, *vmax);
                 Some((cv, cmap, lo, hi))
             } else {
@@ -1329,20 +1322,8 @@ fn render_geo_series(
             ..
         } => {
             render_geo_quadmesh(
-                out,
-                spec,
-                x_edges,
-                y_edges,
-                z,
-                *nrows,
-                *ncols,
-                colormap,
-                *vmin,
-                *vmax,
-                *alpha,
-                projection,
-                center_lon,
-                mapper,
+                out, spec, x_edges, y_edges, z, *nrows, *ncols, colormap, *vmin, *vmax, *alpha,
+                projection, center_lon, mapper,
             )?;
         }
         SeriesSpec::Image {
@@ -1390,23 +1371,8 @@ fn render_geo_series(
             ..
         } => {
             render_geo_contour(
-                out,
-                spec,
-                x,
-                y,
-                z,
-                *nrows,
-                *ncols,
-                levels,
-                *filled,
-                colormap,
-                *vmin,
-                *vmax,
-                *linewidth,
-                *alpha,
-                projection,
-                center_lon,
-                mapper,
+                out, spec, x, y, z, *nrows, *ncols, levels, *filled, colormap, *vmin, *vmax,
+                *linewidth, *alpha, projection, center_lon, mapper,
             )?;
         }
         _ => {}
@@ -1842,9 +1808,9 @@ fn render_geo_quiver(
         return;
     }
 
-    let target_max_pt =
-        (mapper.plot_box.width.min(mapper.plot_box.height) / ((n as f64).sqrt().max(2.0) * 1.4))
-            .clamp(10.0, 26.0);
+    let target_max_pt = (mapper.plot_box.width.min(mapper.plot_box.height)
+        / ((n as f64).sqrt().max(2.0) * 1.4))
+        .clamp(10.0, 26.0);
     let lw = linewidth.max(0.6);
     let eps = 0.05;
 
@@ -1852,7 +1818,8 @@ fn render_geo_quiver(
         if !u[i].is_finite() || !v[i].is_finite() {
             continue;
         }
-        let Some([p0x, p0y]) = project_lonlat_shifted(lon[i], lat[i], projection, center_lon) else {
+        let Some([p0x, p0y]) = project_lonlat_shifted(lon[i], lat[i], projection, center_lon)
+        else {
             continue;
         };
         let Some((sx, sy)) = mapper.map_point(p0x, p0y) else {
@@ -1860,12 +1827,9 @@ fn render_geo_quiver(
         };
 
         let (tx, ty) = if let Some(s) = scale.filter(|s| s.is_finite() && *s > 0.0) {
-            if let Some([p1x, p1y]) = project_lonlat_shifted(
-                lon[i] + u[i] * s,
-                lat[i] + v[i] * s,
-                projection,
-                center_lon,
-            ) && let Some((ex, ey)) = mapper.map_point(p1x, p1y)
+            if let Some([p1x, p1y]) =
+                project_lonlat_shifted(lon[i] + u[i] * s, lat[i] + v[i] * s, projection, center_lon)
+                && let Some((ex, ey)) = mapper.map_point(p1x, p1y)
             {
                 (ex, ey)
             } else {
@@ -2371,7 +2335,10 @@ mod tests {
                 let clon = clon as f64;
                 let basis = OrthoBasis::new(clon, clat).unwrap();
                 for (p_idx, poly) in coastlines.iter().enumerate() {
-                    let max_poly_lat = poly.iter().map(|&(_, lat)| lat).fold(f64::NEG_INFINITY, f64::max);
+                    let max_poly_lat = poly
+                        .iter()
+                        .map(|&(_, lat)| lat)
+                        .fold(f64::NEG_INFINITY, f64::max);
                     let clipped = orthographic_clip_polygon(poly, clon, clat);
                     for ring in &clipped.fills {
                         let area = poly_signed_area_2d(ring).abs();
@@ -2382,7 +2349,8 @@ mod tests {
                         if max_poly_lat < 84.5 {
                             for &[x, y] in ring {
                                 let zc = (1.0 - x * x - y * y).max(0.0).sqrt();
-                                let p3z = x * basis.east[2] + y * basis.north[2] + zc * basis.view_dir[2];
+                                let p3z =
+                                    x * basis.east[2] + y * basis.north[2] + zc * basis.view_dir[2];
                                 let pt_lat = p3z.clamp(-1.0, 1.0).asin().to_degrees();
                                 assert!(
                                     pt_lat <= 85.0,

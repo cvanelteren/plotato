@@ -12,18 +12,16 @@ use crate::parse::{
     parse_scale_kind, parse_share_mode, parse_side, parse_spines, parse_step_mode,
     parse_text_align, parse_theme_override, parse_tick_direction,
 };
+use numpy::{PyArray1, PyArray3, PyArrayMethods, PyReadonlyArray1};
 use plotato_core::{
     AbcConfig, AbcLocation, AnnotationSpec, AxesProjection, AxesSpec, BackendKind, BoxGroupData,
     Camera3D, CelestialFrame, ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc,
-    FigureSpec, GeoProjection, GridCell, GridSpec, GuideAlign, GuideSpec,
-    GuideTarget, InsetSpec, PanelSpec, PatchSpec, RenderOptions, SecondaryAxisSpec, SeriesSpec,
-    Side, SpineOffset, StepMode, TwinKind, ViolinGroupData, WcsBeamSpec, WcsOverlaySpec,
-    WcsScalebarSpec, WcsSip, WcsSpec, WcsTickFormat, compute_hexbin,
+    FigureSpec, GeoProjection, GridCell, GridSpec, GuideAlign, GuideSpec, GuideTarget, InsetSpec,
+    PanelSpec, PatchSpec, RenderOptions, SecondaryAxisSpec, SeriesSpec, Side, SpineOffset,
+    StepMode, TwinKind, ViolinGroupData, WcsBeamSpec, WcsOverlaySpec, WcsScalebarSpec, WcsSip,
+    WcsSpec, WcsTickFormat, compute_hexbin,
 };
-use plotato_style::{
-    Color, ColorCycle, HatchPattern, LineStyle, MarkerShape, Theme, inches_to_pt,
-};
-use numpy::{PyArray1, PyArray3, PyArrayMethods, PyReadonlyArray1};
+use plotato_style::{Color, ColorCycle, HatchPattern, LineStyle, MarkerShape, Theme, inches_to_pt};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyBytes, PySequence};
@@ -144,11 +142,7 @@ impl FigureHandle {
             .ok_or_else(|| PyValueError::new_err(format!("unknown axes id: {axes_id}")))
     }
 
-    fn resolve_axes_color(
-        &self,
-        axes_id: usize,
-        color: Option<&str>,
-    ) -> PyResult<Color> {
+    fn resolve_axes_color(&self, axes_id: usize, color: Option<&str>) -> PyResult<Color> {
         let ax = self.axes_ref(axes_id)?;
         let cycle = ax.config.cycle.as_ref().unwrap_or(&self.spec.theme.cycle);
         match color {
@@ -433,10 +427,7 @@ fn extract_grouped_1d(groups_obj: &Bound<'_, PyAny>) -> PyResult<Vec<Vec<f64>>> 
     Ok(out)
 }
 
-fn extract_vertex_colors(
-    obj: &Bound<'_, PyAny>,
-    cycle: &ColorCycle,
-) -> PyResult<Vec<Color>> {
+fn extract_vertex_colors(obj: &Bound<'_, PyAny>, cycle: &ColorCycle) -> PyResult<Vec<Color>> {
     if let Ok(strs) = obj.extract::<Vec<String>>() {
         let mut out = Vec::with_capacity(strs.len());
         for s in &strs {
@@ -754,36 +745,96 @@ impl FigureHandle {
     pub fn set_theme_override(&mut self, overrides: &Bound<'_, PyAny>) -> PyResult<()> {
         let ov = parse_theme_override(overrides)?;
         if let Some(existing) = &mut self.spec.theme_override {
-            if let Some(v) = ov.font_size { existing.font_size = Some(v); }
-            if let Some(v) = ov.title_size { existing.title_size = Some(v); }
-            if let Some(v) = ov.label_size { existing.label_size = Some(v); }
-            if let Some(v) = ov.tick_label_size { existing.tick_label_size = Some(v); }
-            if let Some(v) = ov.axes_linewidth { existing.axes_linewidth = Some(v); }
-            if let Some(v) = ov.axes_edgecolor { existing.axes_edgecolor = Some(v); }
-            if let Some(v) = ov.axes_facecolor { existing.axes_facecolor = Some(v); }
-            if let Some(v) = ov.figure_facecolor { existing.figure_facecolor = Some(v); }
-            if let Some(v) = ov.grid_color { existing.grid_color = Some(v); }
-            if let Some(v) = ov.grid_alpha { existing.grid_alpha = Some(v); }
-            if let Some(v) = ov.grid_linewidth { existing.grid_linewidth = Some(v); }
-            if let Some(v) = ov.grid_minor_alpha { existing.grid_minor_alpha = Some(v); }
-            if let Some(v) = ov.line_width { existing.line_width = Some(v); }
-            if let Some(v) = ov.tick_major_size { existing.tick_major_size = Some(v); }
-            if let Some(v) = ov.tick_minor_visible { existing.tick_minor_visible = Some(v); }
-            if let Some(v) = ov.tick_direction { existing.tick_direction = Some(v); }
-            if let Some(v) = ov.legend_frameon { existing.legend_frameon = Some(v); }
-            if let Some(v) = ov.legend_font_size { existing.legend_font_size = Some(v); }
-            if let Some(v) = ov.colorbar_width_pt { existing.colorbar_width_pt = Some(v); }
-            if let Some(v) = ov.colorbar_pad_em { existing.colorbar_pad_em = Some(v); }
-            if let Some(v) = ov.font_family { existing.font_family = Some(v); }
-            if let Some(v) = ov.spines_top { existing.spines_top = Some(v); }
-            if let Some(v) = ov.spines_right { existing.spines_right = Some(v); }
-            if let Some(v) = ov.spines_bottom { existing.spines_bottom = Some(v); }
-            if let Some(v) = ov.spines_left { existing.spines_left = Some(v); }
-            if let Some(v) = ov.axes_grid { existing.axes_grid = Some(v); }
-            if let Some(v) = ov.axes_grid_minor { existing.axes_grid_minor = Some(v); }
-            if let Some(v) = ov.cycle { existing.cycle = Some(v); }
-            if let Some(v) = ov.cmap_sequential { existing.cmap_sequential = Some(v); }
-            if let Some(v) = ov.cmap_diverging { existing.cmap_diverging = Some(v); }
+            if let Some(v) = ov.font_size {
+                existing.font_size = Some(v);
+            }
+            if let Some(v) = ov.title_size {
+                existing.title_size = Some(v);
+            }
+            if let Some(v) = ov.label_size {
+                existing.label_size = Some(v);
+            }
+            if let Some(v) = ov.tick_label_size {
+                existing.tick_label_size = Some(v);
+            }
+            if let Some(v) = ov.axes_linewidth {
+                existing.axes_linewidth = Some(v);
+            }
+            if let Some(v) = ov.axes_edgecolor {
+                existing.axes_edgecolor = Some(v);
+            }
+            if let Some(v) = ov.axes_facecolor {
+                existing.axes_facecolor = Some(v);
+            }
+            if let Some(v) = ov.figure_facecolor {
+                existing.figure_facecolor = Some(v);
+            }
+            if let Some(v) = ov.grid_color {
+                existing.grid_color = Some(v);
+            }
+            if let Some(v) = ov.grid_alpha {
+                existing.grid_alpha = Some(v);
+            }
+            if let Some(v) = ov.grid_linewidth {
+                existing.grid_linewidth = Some(v);
+            }
+            if let Some(v) = ov.grid_minor_alpha {
+                existing.grid_minor_alpha = Some(v);
+            }
+            if let Some(v) = ov.line_width {
+                existing.line_width = Some(v);
+            }
+            if let Some(v) = ov.tick_major_size {
+                existing.tick_major_size = Some(v);
+            }
+            if let Some(v) = ov.tick_minor_visible {
+                existing.tick_minor_visible = Some(v);
+            }
+            if let Some(v) = ov.tick_direction {
+                existing.tick_direction = Some(v);
+            }
+            if let Some(v) = ov.legend_frameon {
+                existing.legend_frameon = Some(v);
+            }
+            if let Some(v) = ov.legend_font_size {
+                existing.legend_font_size = Some(v);
+            }
+            if let Some(v) = ov.colorbar_width_pt {
+                existing.colorbar_width_pt = Some(v);
+            }
+            if let Some(v) = ov.colorbar_pad_em {
+                existing.colorbar_pad_em = Some(v);
+            }
+            if let Some(v) = ov.font_family {
+                existing.font_family = Some(v);
+            }
+            if let Some(v) = ov.spines_top {
+                existing.spines_top = Some(v);
+            }
+            if let Some(v) = ov.spines_right {
+                existing.spines_right = Some(v);
+            }
+            if let Some(v) = ov.spines_bottom {
+                existing.spines_bottom = Some(v);
+            }
+            if let Some(v) = ov.spines_left {
+                existing.spines_left = Some(v);
+            }
+            if let Some(v) = ov.axes_grid {
+                existing.axes_grid = Some(v);
+            }
+            if let Some(v) = ov.axes_grid_minor {
+                existing.axes_grid_minor = Some(v);
+            }
+            if let Some(v) = ov.cycle {
+                existing.cycle = Some(v);
+            }
+            if let Some(v) = ov.cmap_sequential {
+                existing.cmap_sequential = Some(v);
+            }
+            if let Some(v) = ov.cmap_diverging {
+                existing.cmap_diverging = Some(v);
+            }
         } else {
             self.spec.theme_override = Some(ov);
         }
@@ -881,11 +932,7 @@ impl FigureHandle {
     }
 
     #[pyo3(signature = (share_x_level = None, share_y_level = None))]
-    pub fn set_share_levels(
-        &mut self,
-        share_x_level: Option<u8>,
-        share_y_level: Option<u8>,
-    ) {
+    pub fn set_share_levels(&mut self, share_x_level: Option<u8>, share_y_level: Option<u8>) {
         if let Some(v) = share_x_level {
             self.spec.grid.share_x_level = Some(v);
         }
@@ -1583,7 +1630,9 @@ impl FigureHandle {
             ensure_non_negative_finite(r, "ref_std")?;
         }
         if let Some(ref ticks) = corr_ticks
-            && ticks.iter().any(|&v| !v.is_finite() || !(-1.0..=1.0).contains(&v))
+            && ticks
+                .iter()
+                .any(|&v| !v.is_finite() || !(-1.0..=1.0).contains(&v))
         {
             return Err(PyValueError::new_err(
                 "Taylor corr_ticks values must be finite and in [-1.0, 1.0]",
@@ -1638,7 +1687,9 @@ impl FigureHandle {
             ensure_non_negative_finite(r, "ref_std")?;
         }
         if let Some(ref ticks) = corr_ticks
-            && ticks.iter().any(|&v| !v.is_finite() || !(-1.0..=1.0).contains(&v))
+            && ticks
+                .iter()
+                .any(|&v| !v.is_finite() || !(-1.0..=1.0).contains(&v))
         {
             return Err(PyValueError::new_err(
                 "Taylor corr_ticks values must be finite and in [-1.0, 1.0]",
@@ -2126,7 +2177,12 @@ impl FigureHandle {
     }
 
     /// Convert pixel `(px, py)` to sky `(ra_deg, dec_deg)` using the axes' native Rust WCS.
-    pub fn wcs_pixel_to_world(&self, axes_id: usize, px: f64, py: f64) -> PyResult<Option<(f64, f64)>> {
+    pub fn wcs_pixel_to_world(
+        &self,
+        axes_id: usize,
+        px: f64,
+        py: f64,
+    ) -> PyResult<Option<(f64, f64)>> {
         let ax = self.axes_ref(axes_id)?;
         match &ax.projection {
             AxesProjection::Wcs(wcs) => Ok(wcs.pixel_to_world(px, py)),
@@ -2135,7 +2191,12 @@ impl FigureHandle {
     }
 
     /// Convert sky `(ra_deg, dec_deg)` to pixel `(px, py)` using the axes' native Rust WCS.
-    pub fn wcs_world_to_pixel(&self, axes_id: usize, ra: f64, dec: f64) -> PyResult<Option<(f64, f64)>> {
+    pub fn wcs_world_to_pixel(
+        &self,
+        axes_id: usize,
+        ra: f64,
+        dec: f64,
+    ) -> PyResult<Option<(f64, f64)>> {
         let ax = self.axes_ref(axes_id)?;
         match &ax.projection {
             AxesProjection::Wcs(wcs) => Ok(wcs.world_to_pixel(ra, dec)),
@@ -2725,7 +2786,10 @@ impl FigureHandle {
             .map(|c| parse_color_spec(c, Some(active_cycle)))
             .transpose()?;
         let parsed_spines = match spines {
-            Some(sp) => Some(parse_spines(sp, ax.config.spines.unwrap_or(default_spines))?),
+            Some(sp) => Some(parse_spines(
+                sp,
+                ax.config.spines.unwrap_or(default_spines),
+            )?),
             None => None,
         };
 
@@ -3370,9 +3434,7 @@ impl FigureHandle {
             .into_iter()
             .enumerate()
             .map(|(i, values)| BoxGroupData {
-                label: labels
-                    .as_ref()
-                    .and_then(|ls| ls.get(i).cloned().flatten()),
+                label: labels.as_ref().and_then(|ls| ls.get(i).cloned().flatten()),
                 values,
             })
             .collect();
@@ -3455,9 +3517,7 @@ impl FigureHandle {
             .into_iter()
             .enumerate()
             .map(|(i, values)| ViolinGroupData {
-                label: labels
-                    .as_ref()
-                    .and_then(|ls| ls.get(i).cloned().flatten()),
+                label: labels.as_ref().and_then(|ls| ls.get(i).cloned().flatten()),
                 values,
             })
             .collect();
@@ -4588,16 +4648,12 @@ impl FigureHandle {
         if let Some(v) = label_rotation
             && !v.is_finite()
         {
-            return Err(PyValueError::new_err("colorbar label_rotation must be finite"));
+            return Err(PyValueError::new_err(
+                "colorbar label_rotation must be finite",
+            ));
         }
-        let target = parse_guide_target(
-            target_kind,
-            axes_id,
-            row_start,
-            row_end,
-            col_start,
-            col_end,
-        )?;
+        let target =
+            parse_guide_target(target_kind, axes_id, row_start, row_end, col_start, col_end)?;
         let (side_val, inset) = if let Some(loc) = ColorbarInsetLoc::from_name(side) {
             (
                 Side::Bottom,
@@ -4718,14 +4774,8 @@ impl FigureHandle {
                 "legend frame_alpha must be in [0.0, 1.0], got {fa}"
             )));
         }
-        let target = parse_guide_target(
-            target_kind,
-            axes_id,
-            row_start,
-            row_end,
-            col_start,
-            col_end,
-        )?;
+        let target =
+            parse_guide_target(target_kind, axes_id, row_start, row_end, col_start, col_end)?;
         let loc_val = parse_legend_location(loc)?;
         let active_cycle = match &target {
             GuideTarget::Axes(id) => self
@@ -5684,8 +5734,7 @@ impl FigureHandle {
 
     #[staticmethod]
     pub fn from_json(json: &str) -> PyResult<Self> {
-        let spec = FigureSpec::from_json(json)
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let spec = FigureSpec::from_json(json).map_err(|e| PyValueError::new_err(e.to_string()))?;
         spec.validate()
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
         Ok(Self { spec })
@@ -5694,8 +5743,7 @@ impl FigureHandle {
     pub fn layout_json(&self) -> PyResult<String> {
         let layout = plotato_layout::solve_layout(&self.spec)
             .map_err(|e| PyRuntimeError::new_err(e.to_string()))?;
-        serde_json::to_string_pretty(&layout)
-            .map_err(|e| PyRuntimeError::new_err(e.to_string()))
+        serde_json::to_string_pretty(&layout).map_err(|e| PyRuntimeError::new_err(e.to_string()))
     }
 
     #[pyo3(signature = (title = None))]

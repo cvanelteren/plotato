@@ -144,9 +144,7 @@ pub fn compute_ticks(min: f64, max: f64, scale: &ScaleKind, target_count: usize)
         ScaleKind::Linear | ScaleKind::Power { .. } => compute_linear_ticks(min, max, n, scale),
         ScaleKind::Logit => compute_logit_ticks(min, max, n),
         ScaleKind::Inverse => compute_inverse_ticks(min, max, n),
-        ScaleKind::SineLat | ScaleKind::MercatorLat { .. } => {
-            compute_lat_ticks(min, max, n, scale)
-        }
+        ScaleKind::SineLat | ScaleKind::MercatorLat { .. } => compute_lat_ticks(min, max, n, scale),
         ScaleKind::Exp { a, inverse, .. } => compute_exp_ticks(min, max, *a, *inverse, n, scale),
         ScaleKind::Cutoff { thresholds, scales } => {
             compute_cutoff_ticks(min, max, thresholds, scales, n, scale)
@@ -943,11 +941,7 @@ fn compute_inverse_ticks(min: f64, max: f64, target_count: usize) -> TickResult 
         };
     }
 
-    let lo = if raw_lo > 0.0 {
-        raw_lo
-    } else {
-        raw_hi * 1e-3
-    };
+    let lo = if raw_lo > 0.0 { raw_lo } else { raw_hi * 1e-3 };
     let hi = raw_hi;
 
     if (hi - lo).abs() <= 1e-14 * hi {
@@ -1037,12 +1031,7 @@ fn compute_inverse_ticks(min: f64, max: f64, target_count: usize) -> TickResult 
     }
 }
 
-fn compute_lat_ticks(
-    min: f64,
-    max: f64,
-    target_count: usize,
-    scale: &ScaleKind,
-) -> TickResult {
+fn compute_lat_ticks(min: f64, max: f64, target_count: usize, scale: &ScaleKind) -> TickResult {
     let Some((raw_lo, raw_hi)) = normalize_range(min, max) else {
         return TickResult {
             major: Vec::new(),
@@ -1099,7 +1088,11 @@ fn compute_lat_ticks(
         }
         let err = (vals.len() as f64 - target_count as f64).abs();
         // Slight preference for canonical 30° / 15° steps on wide ranges
-        let penalty = if (step - 20.0).abs() < 1e-9 { 0.25 } else { 0.0 };
+        let penalty = if (step - 20.0).abs() < 1e-9 {
+            0.25
+        } else {
+            0.0
+        };
         let score = err + penalty;
         if score < best_score {
             best_score = score;
@@ -1166,7 +1159,11 @@ fn compute_cutoff_ticks(
             step: 1.0,
         };
     };
-    let mut ts: Vec<f64> = thresholds.iter().copied().filter(|v| v.is_finite()).collect();
+    let mut ts: Vec<f64> = thresholds
+        .iter()
+        .copied()
+        .filter(|v| v.is_finite())
+        .collect();
     if ts.len() < 2 {
         return compute_linear_ticks(lo, hi, target_count, scale);
     }
@@ -1317,7 +1314,12 @@ fn format_datetime_tick(val: f64, step: f64) -> String {
     };
 
     let s = step.abs();
-    if s >= 360.0 * 86400.0 && dt.month() == 1 && dt.day() == 1 && dt.hour() == 0 && dt.minute() == 0 {
+    if s >= 360.0 * 86400.0
+        && dt.month() == 1
+        && dt.day() == 1
+        && dt.hour() == 0
+        && dt.minute() == 0
+    {
         dt.format("%Y").to_string()
     } else if s >= 27.0 * 86400.0 && dt.day() == 1 && dt.hour() == 0 && dt.minute() == 0 {
         dt.format("%Y-%m").to_string()
@@ -1364,11 +1366,7 @@ fn trim_decimal_zeros(mut s: String) -> String {
             s.pop();
         }
     }
-    if s == "-0" {
-        "0".to_string()
-    } else {
-        s
-    }
+    if s == "-0" { "0".to_string() } else { s }
 }
 
 fn format_numeric_tick(val: f64, step: f64) -> String {
@@ -1458,11 +1456,7 @@ pub fn round_sigfig(val: f64, sigfig: usize, base: f64) -> f64 {
 /// UltraPlot `DiscreteLocator` tick selection for discrete/stepped colorbars and axes:
 /// selects a zero-aligned subset of `locs` using nice integer index strides
 /// `[1, 2, 3, 4, 5, 6, 8, 10] * 10^k`, plus matching minor ticks on intermediate boundaries.
-pub fn compute_discrete_ticks(
-    locs: &[f64],
-    target_bins: usize,
-    scale: &ScaleKind,
-) -> TickResult {
+pub fn compute_discrete_ticks(locs: &[f64], target_bins: usize, scale: &ScaleKind) -> TickResult {
     let clean: Vec<f64> = locs.iter().copied().filter(|v| v.is_finite()).collect();
     if clean.is_empty() {
         return TickResult {
@@ -1588,7 +1582,11 @@ fn step_precision(step: f64) -> usize {
 fn format_numeric_untrimmed(val: f64, step: f64) -> String {
     let prec = step_precision(step);
     let tol = 0.5 * 10_f64.powi(-(prec as i32 + 1));
-    let v = if val.abs() < tol { 0.0 } else { clean_zero(val) };
+    let v = if val.abs() < tol {
+        0.0
+    } else {
+        clean_zero(val)
+    };
     format!("{v:.prec$}")
 }
 
@@ -1647,13 +1645,12 @@ pub fn format_tick_with_spec(
             prefix,
             suffix,
         } => {
-            let base = if *zerotrim
-                || matches!(scale, ScaleKind::DateTime | ScaleKind::Categorical(_))
-            {
-                format_tick(val, scale, step)
-            } else {
-                format_numeric_untrimmed(val, step)
-            };
+            let base =
+                if *zerotrim || matches!(scale, ScaleKind::DateTime | ScaleKind::Categorical(_)) {
+                    format_tick(val, scale, step)
+                } else {
+                    format_numeric_untrimmed(val, step)
+                };
             format!("{prefix}{base}{suffix}")
         }
         FormatterSpec::Simple {
@@ -1665,13 +1662,13 @@ pub fn format_tick_with_spec(
             let base = if let Some(prec) = *precision {
                 let p = prec.min(12);
                 let tol = 0.5 * 10_f64.powi(-(p as i32 + 1));
-                let v = if val.abs() < tol { 0.0 } else { clean_zero(val) };
-                let s = format!("{v:.p$}");
-                if *zerotrim {
-                    trim_decimal_zeros(s)
+                let v = if val.abs() < tol {
+                    0.0
                 } else {
-                    s
-                }
+                    clean_zero(val)
+                };
+                let s = format!("{v:.p$}");
+                if *zerotrim { trim_decimal_zeros(s) } else { s }
             } else if *zerotrim {
                 format_numeric_tick(val, step)
             } else {
@@ -1722,11 +1719,7 @@ pub fn format_tick_with_spec(
             let dec_place = -(r.abs().log10().floor() as i32);
             let digits = (dec_place + sf as i32 - 1).clamp(0, 12) as usize;
             let s = format!("{r:.digits$}");
-            if *zerotrim {
-                trim_decimal_zeros(s)
-            } else {
-                s
-            }
+            if *zerotrim { trim_decimal_zeros(s) } else { s }
         }
         FormatterSpec::Percent {
             xmax,
@@ -1920,11 +1913,7 @@ pub fn compute_ticks_with_spec(
                     .map(|w| (w[1] - w[0]).abs())
                     .filter(|d| *d > 1e-12)
                     .fold(f64::INFINITY, f64::min);
-                if min_diff.is_finite() {
-                    min_diff
-                } else {
-                    1.0
-                }
+                if min_diff.is_finite() { min_diff } else { 1.0 }
             } else {
                 1.0
             };
@@ -1948,9 +1937,7 @@ pub fn compute_ticks_with_spec(
         Some(LocatorSpec::Discrete { values, nbins }) => {
             compute_discrete_ticks(values, nbins.unwrap_or(target_count).max(2), scale)
         }
-        Some(LocatorSpec::Log { base }) => {
-            compute_log_ticks(min, max, *base, target_count.max(2))
-        }
+        Some(LocatorSpec::Log { base }) => compute_log_ticks(min, max, *base, target_count.max(2)),
     };
 
     if let Some(fmt) = formatter {
@@ -2058,10 +2045,7 @@ mod tests {
         assert_eq!(res.major[0].label, "Alpha");
         assert_eq!(res.major[2].value, 2.0);
         assert_eq!(res.major[2].label, "Gamma");
-        assert_eq!(
-            format_tick(1.0, &ScaleKind::Categorical(cats), 1.0),
-            "Beta"
-        );
+        assert_eq!(format_tick(1.0, &ScaleKind::Categorical(cats), 1.0), "Beta");
     }
 
     #[test]
@@ -2104,16 +2088,25 @@ mod tests {
     fn format_tick_avoids_artifacts_and_uses_scientific() {
         assert_eq!(format_tick(-0.0, &ScaleKind::Linear, 0.1), "0");
         assert_eq!(format_tick(-1e-16, &ScaleKind::Linear, 0.1), "0");
-        assert_eq!(
-            format_tick(0.1 + 0.2, &ScaleKind::Linear, 0.1),
-            "0.3"
-        );
+        assert_eq!(format_tick(0.1 + 0.2, &ScaleKind::Linear, 0.1), "0.3");
         assert_eq!(format_tick(100_000.0, &ScaleKind::Linear, 25_000.0), "1e5");
-        assert_eq!(format_tick(250_000.0, &ScaleKind::Linear, 50_000.0), "2.5e5");
+        assert_eq!(
+            format_tick(250_000.0, &ScaleKind::Linear, 50_000.0),
+            "2.5e5"
+        );
         assert_eq!(format_tick(0.0005, &ScaleKind::Linear, 0.0001), "5e-4");
-        assert_eq!(format_tick(-0.00025, &ScaleKind::Linear, 0.00005), "-2.5e-4");
-        assert_eq!(format_tick(0.001, &ScaleKind::Log { base: 10.0 }, 1.0), "10^-3");
-        assert_eq!(format_tick(10_000.0, &ScaleKind::Log { base: 10.0 }, 1.0), "10^4");
+        assert_eq!(
+            format_tick(-0.00025, &ScaleKind::Linear, 0.00005),
+            "-2.5e-4"
+        );
+        assert_eq!(
+            format_tick(0.001, &ScaleKind::Log { base: 10.0 }, 1.0),
+            "10^-3"
+        );
+        assert_eq!(
+            format_tick(10_000.0, &ScaleKind::Log { base: 10.0 }, 1.0),
+            "10^4"
+        );
     }
 
     #[test]
@@ -2130,7 +2123,12 @@ mod tests {
             5,
         );
         assert!(sym_sub.major.len() >= 2, "got {:?}", sym_sub.major);
-        assert!(sym_sub.major.iter().all(|t| t.value >= 2.0 && t.value <= 8.0));
+        assert!(
+            sym_sub
+                .major
+                .iter()
+                .all(|t| t.value >= 2.0 && t.value <= 8.0)
+        );
 
         // Log scale with min <= 0
         let log_neg_pos = compute_ticks(-5.0, 100.0, &ScaleKind::Log { base: 10.0 }, 5);
@@ -2211,9 +2209,15 @@ mod tests {
         let sym: Vec<f64> = (-5..=5).map(|i| (i as f64) * 0.15).collect();
         let res = compute_discrete_ticks(&sym, 6, &ScaleKind::Linear);
         let vals: Vec<f64> = res.major.iter().map(|t| t.value).collect();
-        assert!(vals.iter().any(|&v| v.abs() < 1e-12), "zero missing: {vals:?}");
+        assert!(
+            vals.iter().any(|&v| v.abs() < 1e-12),
+            "zero missing: {vals:?}"
+        );
         assert_eq!(
-            res.major.iter().map(|t| t.label.as_str()).collect::<Vec<_>>(),
+            res.major
+                .iter()
+                .map(|t| t.label.as_str())
+                .collect::<Vec<_>>(),
             vec!["-0.6", "-0.3", "0", "0.3", "0.6"]
         );
         assert!(!res.minor.is_empty());
@@ -2267,10 +2271,12 @@ mod tests {
         );
         assert!(cut_ticks.major.len() >= 4);
         // No major ticks strictly inside the infinity jump (10, 20)
-        assert!(cut_ticks
-            .major
-            .iter()
-            .all(|t| t.value <= 10.0 + 1e-9 || t.value >= 20.0 - 1e-9));
+        assert!(
+            cut_ticks
+                .major
+                .iter()
+                .all(|t| t.value <= 10.0 + 1e-9 || t.value >= 20.0 - 1e-9)
+        );
 
         let asinh_ticks = compute_ticks(-100.0, 100.0, &ScaleKind::Asinh { linear_width: 1.0 }, 7);
         assert!(asinh_ticks.major.len() >= 5);
@@ -2326,7 +2332,11 @@ mod tests {
             ])),
         );
         assert_eq!(
-            fixed_res.major.iter().map(|t| t.label.as_str()).collect::<Vec<_>>(),
+            fixed_res
+                .major
+                .iter()
+                .map(|t| t.label.as_str())
+                .collect::<Vec<_>>(),
             vec!["Low", "Mid", "High"]
         );
 
@@ -2373,7 +2383,10 @@ mod tests {
             ),
             "$1.0k"
         );
-        assert_eq!(format_tick_with_spec(5.0, &lin, 1.0, &FormatterSpec::Null, 0), "");
+        assert_eq!(
+            format_tick_with_spec(5.0, &lin, 1.0, &FormatterSpec::Null, 0),
+            ""
+        );
         assert_eq!(
             format_tick_with_spec(
                 3.14159,

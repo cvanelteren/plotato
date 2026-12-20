@@ -48,7 +48,9 @@ def _find_axes_layout(layout: dict[str, Any], axes_id: int) -> dict[str, Any] | 
     return None
 
 
-def _slot_box_pt(layout: dict[str, Any], axes_id: int, box_mode: str) -> tuple[float, float, float, float]:
+def _slot_box_pt(
+    layout: dict[str, Any], axes_id: int, box_mode: str
+) -> tuple[float, float, float, float]:
     ax_layout = _find_axes_layout(layout, axes_id)
     if ax_layout is None:
         raise ValueError(f"Axes id {axes_id} not found in solved layout")
@@ -78,7 +80,9 @@ def _namespace_svg_ids(svg_text: str, prefix: str) -> str:
 def _extract_svg_body_and_viewbox(svg_text: str) -> tuple[str, str | None, str]:
     # Strip XML declaration and DOCTYPE
     cleaned = re.sub(r"<\?xml[^>]*\?>", "", svg_text, count=1).strip()
-    cleaned = re.sub(r"<!DOCTYPE[^>]*>", "", cleaned, count=1, flags=re.IGNORECASE).strip()
+    cleaned = re.sub(
+        r"<!DOCTYPE[^>]*>", "", cleaned, count=1, flags=re.IGNORECASE
+    ).strip()
     open_match = re.search(r"<svg\b([^>]*)>", cleaned, flags=re.DOTALL)
     close_idx = cleaned.rfind("</svg>")
     if open_match is None or close_idx == -1:
@@ -92,7 +96,9 @@ def _extract_svg_body_and_viewbox(svg_text: str) -> tuple[str, str | None, str]:
     ns_str = (" " + " ".join(ns_decls)) if ns_decls else ""
     inner = cleaned[open_match.end() : close_idx]
     # Strip Matplotlib RDF <metadata> boilerplate when nesting inside Plotato's SVG
-    inner = re.sub(r"<metadata\b[^>]*>.*?</metadata>", "", inner, flags=re.DOTALL | re.IGNORECASE)
+    inner = re.sub(
+        r"<metadata\b[^>]*>.*?</metadata>", "", inner, flags=re.DOTALL | re.IGNORECASE
+    )
     return inner, viewbox, ns_str
 
 
@@ -186,7 +192,9 @@ class ExternalSlotPayload:
     lazy_renderer: Callable[[float, float, float], np.ndarray] | None = None
     lazy_svg_renderer: Callable[[], str] | None = None
     _owned_mpl_fig: Any = field(default=None, repr=False, compare=False)
-    _cached_pil_size: tuple[int, int] | None = field(default=None, repr=False, compare=False)
+    _cached_pil_size: tuple[int, int] | None = field(
+        default=None, repr=False, compare=False
+    )
     _cached_pil: Any = field(default=None, repr=False, compare=False)
 
     def __del__(self) -> None:
@@ -200,7 +208,9 @@ class ExternalSlotPayload:
             return self.svg_raw
         if self._owned_mpl_fig is not None:
             try:
-                self.svg_raw = _render_mpl_svg(self._owned_mpl_fig, transparent=self.transparent)
+                self.svg_raw = _render_mpl_svg(
+                    self._owned_mpl_fig, transparent=self.transparent
+                )
             finally:
                 _close_mpl_fig(self._owned_mpl_fig)
                 self._owned_mpl_fig = None
@@ -229,7 +239,10 @@ class ExternalSlotPayload:
         target_w: int,
         target_h: int,
     ) -> Image.Image:
-        if self._cached_pil is not None and self._cached_pil_size == (target_w, target_h):
+        if self._cached_pil is not None and self._cached_pil_size == (
+            target_w,
+            target_h,
+        ):
             return self._cached_pil
         if (
             self.lazy_renderer is not None
@@ -251,7 +264,9 @@ class ExternalSlotPayload:
 
     def to_png_base64(self) -> str:
         buf = io.BytesIO()
-        Image.fromarray(self.rgba, mode="RGBA").save(buf, format="PNG", compress_level=1)
+        Image.fromarray(self.rgba, mode="RGBA").save(
+            buf, format="PNG", compress_level=1
+        )
         return base64.b64encode(buf.getvalue()).decode("ascii")
 
 
@@ -282,7 +297,11 @@ def matplotlib_axes_context(
     fig = ax._figure
     layout = json.loads(fig.layout_json())
     _, _, w_pt, h_pt = _slot_box_pt(layout, ax._id, box_mode)
-    eff_dpi = float(dpi) if dpi is not None else float(json.loads(fig.to_json()).get("dpi", 150.0))
+    eff_dpi = (
+        float(dpi)
+        if dpi is not None
+        else float(json.loads(fig.to_json()).get("dpi", 150.0))
+    )
 
     rc_ctx = (
         mpl.rc_context(_theme_rc_params(fig.to_json()))
@@ -336,9 +355,14 @@ def embed_matplotlib(
     fig = ax._figure
     layout = json.loads(fig.layout_json())
     _, _, w_pt, h_pt = _slot_box_pt(layout, ax._id, box_mode)
-    eff_dpi = float(dpi) if dpi is not None else float(json.loads(fig.to_json()).get("dpi", 150.0))
+    eff_dpi = (
+        float(dpi)
+        if dpi is not None
+        else float(json.loads(fig.to_json()).get("dpi", 150.0))
+    )
 
     if callable(source):
+
         def _build_rgba(w_in: float, h_in: float, render_dpi: float) -> np.ndarray:
             f = MplFigure(
                 figsize=(w_in, h_in),
@@ -437,7 +461,9 @@ def from_matplotlib(mpl_fig: Any, *, dpi: float | None = None) -> Any:
     w_in, h_in = mpl_fig.get_size_inches()
     eff_dpi = float(dpi) if dpi is not None else float(mpl_fig.get_dpi())
     fig, ax = subplots(1, 1, size_in=(float(w_in), float(h_in)), dpi=eff_dpi)
-    embed_matplotlib(ax, mpl_fig, dpi=eff_dpi, box="outer", transparent=True, keep_frame=False)
+    embed_matplotlib(
+        ax, mpl_fig, dpi=eff_dpi, box="outer", transparent=True, keep_frame=False
+    )
     return fig
 
 
@@ -457,7 +483,9 @@ def composite_svg(
     close_idx = base_svg.rfind("</svg>")
     if close_idx == -1:
         return base_svg
-    return base_svg[:close_idx] + "\n" + "\n".join(snippets) + "\n" + base_svg[close_idx:]
+    return (
+        base_svg[:close_idx] + "\n" + "\n".join(snippets) + "\n" + base_svg[close_idx:]
+    )
 
 
 def composite_html(
@@ -476,7 +504,13 @@ def composite_html(
     close_idx = base_html.find("</svg>")
     if close_idx == -1:
         return base_html
-    return base_html[:close_idx] + "\n" + "\n".join(snippets) + "\n" + base_html[close_idx:]
+    return (
+        base_html[:close_idx]
+        + "\n"
+        + "\n".join(snippets)
+        + "\n"
+        + base_html[close_idx:]
+    )
 
 
 def composite_rgba(

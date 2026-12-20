@@ -63,7 +63,9 @@ def launch_detached_window(
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(description="Open a Plotato JSON figure in a native gpui window.")
+    parser = argparse.ArgumentParser(
+        description="Open a Plotato JSON figure in a native gpui window."
+    )
     parser.add_argument("spec_path", help="Path to serialized FigureSpec JSON file")
     parser.add_argument("--title", default=None, help="Optional window title")
     parser.add_argument(

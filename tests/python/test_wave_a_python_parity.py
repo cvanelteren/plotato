@@ -63,7 +63,9 @@ def test_init_exports_subplotgrid_and_proj() -> None:
     assert proj_spec["LambertConformal"]["center_lon"] == -95.0
     assert proj_spec["LambertConformal"]["center_lat"] == 39.0
 
-    fig2, axs2 = mp.subplots(1, 2, proj={1: mp.Proj("polar"), 2: mp.Proj("robin", lon_0=10)})
+    fig2, axs2 = mp.subplots(
+        1, 2, proj={1: mp.Proj("polar"), 2: mp.Proj("robin", lon_0=10)}
+    )
     spec2 = json.loads(fig2.to_json())
     assert spec2["axes"][0]["projection"] == "Polar"
     assert "Geo" in spec2["axes"][1]["projection"]
@@ -71,7 +73,18 @@ def test_init_exports_subplotgrid_and_proj() -> None:
 
 
 def test_figure_subplot_subplots_delaxes_gridspec_and_sharing() -> None:
-    fig, axs = mp.subplots(2, 2, width_ratios=[1.0, 2.0], outerpad="6pt", innerpad="4pt", panelpad="3pt", wequal=True, hequal=False, tight=True, align=True)
+    fig, axs = mp.subplots(
+        2,
+        2,
+        width_ratios=[1.0, 2.0],
+        outerpad="6pt",
+        innerpad="4pt",
+        panelpad="3pt",
+        wequal=True,
+        hequal=False,
+        tight=True,
+        align=True,
+    )
     assert axs.figure is fig
     assert fig._layout_options["panelpad"] == "3pt"
     assert fig._layout_options["wequal"] is True
@@ -205,13 +218,24 @@ def test_fill_between_and_fill_betweenx_stacking_and_guides() -> None:
 
     spec = json.loads(fig.to_json())
     for ax_idx in range(2):
-        fills = [s["FillBetween"] for s in spec["axes"][ax_idx]["series"] if "FillBetween" in s]
+        fills = [
+            s["FillBetween"]
+            for s in spec["axes"][ax_idx]["series"]
+            if "FillBetween" in s
+        ]
         assert len(fills) == 3
         # Cumulative stacking: 2nd layer lower bound equals 1st layer upper bound
         np.testing.assert_allclose(fills[1]["y2"], fills[0]["y1"])
         np.testing.assert_allclose(fills[2]["y2"], fills[1]["y1"])
         # Distinct cycle colors
-        cols = {(round(f["color"]["r"], 3), round(f["color"]["g"], 3), round(f["color"]["b"], 3)) for f in fills}
+        cols = {
+            (
+                round(f["color"]["r"], 3),
+                round(f["color"]["g"], 3),
+                round(f["color"]["b"], 3),
+            )
+            for f in fills
+        }
         assert len(cols) == 3
 
     # 3 legends emitted via on-the-fly legend=
@@ -229,11 +253,17 @@ def test_plot_negpos_and_xarray_pint_autoformat() -> None:
     # 1. negpos=True splits curve into positive (blue) & negative (red)
     axs[0, 0].plot(x, y, negpos=True)
     # 2. xarray DataArray with datetime64 coord & attrs
-    dates = np.array(["2024-01-01", "2024-01-02", "2024-01-03", "2024-01-04"], dtype="datetime64[D]")
+    dates = np.array(
+        ["2024-01-01", "2024-01-02", "2024-01-03", "2024-01-04"], dtype="datetime64[D]"
+    )
     da = _MockDataArray(
         values=np.array([10.0, 12.5, 11.0, 14.0]),
         dims=("time",),
-        coords={"time": _MockCoord(values=dates, attrs={"standard_name": "time"}, name="time")},
+        coords={
+            "time": _MockCoord(
+                values=dates, attrs={"standard_name": "time"}, name="time"
+            )
+        },
         attrs={"long_name": "Temperature", "units": "K"},
         name="temp",
     )
@@ -308,7 +338,9 @@ def test_tick_params_and_pie_label() -> None:
 def test_guide_queueing_and_tuple_handles(tmp_path: Path) -> None:
     # 1. Axes legend queueing + tuple handles + flush on non-queued call
     fig, axs = mp.subplots(1, 2)
-    h_line = _MockArtistHandle(color="#1f77b4", kind="line", linestyle="-", linewidth=1.8)
+    h_line = _MockArtistHandle(
+        color="#1f77b4", kind="line", linestyle="-", linewidth=1.8
+    )
     h_band = _MockArtistHandle(color="#1f77b4", kind="patch", alpha=0.3)
     h_extra = mp.LegendEntry("Obs", color="#d62728", kind="marker", marker="o")
 

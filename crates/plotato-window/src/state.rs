@@ -280,7 +280,11 @@ impl ViewerState {
                 let (r_min, r_max) = al.y_bounds;
                 let r = r_min + r_frac * (r_max - r_min);
                 let theta0_rad = ax.config.polar.theta0_deg.to_radians();
-                let theta_dir = if ax.config.polar.theta_dir < 0.0 { -1.0 } else { 1.0 };
+                let theta_dir = if ax.config.polar.theta_dir < 0.0 {
+                    -1.0
+                } else {
+                    1.0
+                };
                 let theta_deg = ((dy.atan2(dx) - theta0_rad) * theta_dir)
                     .to_degrees()
                     .rem_euclid(360.0);
@@ -347,7 +351,11 @@ impl ViewerState {
                     } else {
                         1.0
                     };
-                    Some(format!("r (std)={}, corr={:.3}", format_coord(r_data), corr))
+                    Some(format!(
+                        "r (std)={}, corr={:.3}",
+                        format_coord(r_data),
+                        corr
+                    ))
                 } else {
                     None
                 }
@@ -551,9 +559,9 @@ impl ViewerState {
                         false
                     }
                 }
-                AxesProjection::Polar | AxesProjection::Geo { .. } | AxesProjection::Taylor { .. } => {
-                    false
-                }
+                AxesProjection::Polar
+                | AxesProjection::Geo { .. }
+                | AxesProjection::Taylor { .. } => false,
             }
         };
 
@@ -1018,10 +1026,7 @@ pub fn inverse_project_geo(
             }
             let lat = (2.5 * ((0.8 * my).exp().atan() - FRAC_PI_4)).to_degrees();
             if lat.abs() <= 90.0 + 1e-4 {
-                Some((
-                    wrap_lon_180(mx.to_degrees() + clon),
-                    lat.clamp(-90.0, 90.0),
-                ))
+                Some((wrap_lon_180(mx.to_degrees() + clon), lat.clamp(-90.0, 90.0)))
             } else {
                 None
             }
@@ -1030,7 +1035,11 @@ pub fn inverse_project_geo(
             let r = mx.hypot(my);
             let lat = 90.0 - 2.0 * r.atan().to_degrees();
             if lat >= -1e-6 {
-                let dlon = if r < 1e-12 { 0.0 } else { mx.atan2(-my).to_degrees() };
+                let dlon = if r < 1e-12 {
+                    0.0
+                } else {
+                    mx.atan2(-my).to_degrees()
+                };
                 Some((wrap_lon_180(clon + dlon), lat.clamp(0.0, 90.0)))
             } else {
                 None
@@ -1040,7 +1049,11 @@ pub fn inverse_project_geo(
             let r = mx.hypot(my);
             let lat = -90.0 + 2.0 * r.atan().to_degrees();
             if lat <= 1e-6 {
-                let dlon = if r < 1e-12 { 0.0 } else { mx.atan2(my).to_degrees() };
+                let dlon = if r < 1e-12 {
+                    0.0
+                } else {
+                    mx.atan2(my).to_degrees()
+                };
                 Some((wrap_lon_180(clon + dlon), lat.clamp(-90.0, 0.0)))
             } else {
                 None
@@ -1050,7 +1063,11 @@ pub fn inverse_project_geo(
             let r = mx.hypot(my);
             let lat = 90.0 - r.to_degrees();
             if lat >= -1e-6 {
-                let dlon = if r < 1e-12 { 0.0 } else { mx.atan2(-my).to_degrees() };
+                let dlon = if r < 1e-12 {
+                    0.0
+                } else {
+                    mx.atan2(-my).to_degrees()
+                };
                 Some((wrap_lon_180(clon + dlon), lat.clamp(0.0, 90.0)))
             } else {
                 None
@@ -1060,7 +1077,11 @@ pub fn inverse_project_geo(
             let r = mx.hypot(my);
             let lat = -90.0 + r.to_degrees();
             if lat <= 1e-6 {
-                let dlon = if r < 1e-12 { 0.0 } else { mx.atan2(my).to_degrees() };
+                let dlon = if r < 1e-12 {
+                    0.0
+                } else {
+                    mx.atan2(my).to_degrees()
+                };
                 Some((wrap_lon_180(clon + dlon), lat.clamp(-90.0, 0.0)))
             } else {
                 None
@@ -1072,7 +1093,11 @@ pub fn inverse_project_geo(
                 return None;
             }
             let lat = 90.0 - 2.0 * (0.5 * r).min(1.0).asin().to_degrees();
-            let dlon = if r < 1e-12 { 0.0 } else { mx.atan2(-my).to_degrees() };
+            let dlon = if r < 1e-12 {
+                0.0
+            } else {
+                mx.atan2(-my).to_degrees()
+            };
             Some((wrap_lon_180(clon + dlon), lat.clamp(0.0, 90.0)))
         }
         GeoProjection::SouthPolarLaea { center_lon: clon } => {
@@ -1081,14 +1106,22 @@ pub fn inverse_project_geo(
                 return None;
             }
             let lat = -90.0 + 2.0 * (0.5 * r).min(1.0).asin().to_degrees();
-            let dlon = if r < 1e-12 { 0.0 } else { mx.atan2(my).to_degrees() };
+            let dlon = if r < 1e-12 {
+                0.0
+            } else {
+                mx.atan2(my).to_degrees()
+            };
             Some((wrap_lon_180(clon + dlon), lat.clamp(-90.0, 0.0)))
         }
         GeoProjection::NorthPolarGnomonic { center_lon: clon } => {
             let r = mx.hypot(my);
             let lat = 90.0 - r.atan().to_degrees();
             if lat >= 30.0 - 1e-6 {
-                let dlon = if r < 1e-12 { 0.0 } else { mx.atan2(-my).to_degrees() };
+                let dlon = if r < 1e-12 {
+                    0.0
+                } else {
+                    mx.atan2(-my).to_degrees()
+                };
                 Some((wrap_lon_180(clon + dlon), lat.clamp(30.0, 90.0)))
             } else {
                 None
@@ -1098,7 +1131,11 @@ pub fn inverse_project_geo(
             let r = mx.hypot(my);
             let lat = -90.0 + r.atan().to_degrees();
             if lat <= -30.0 + 1e-6 {
-                let dlon = if r < 1e-12 { 0.0 } else { mx.atan2(my).to_degrees() };
+                let dlon = if r < 1e-12 {
+                    0.0
+                } else {
+                    mx.atan2(my).to_degrees()
+                };
                 Some((wrap_lon_180(clon + dlon), lat.clamp(-90.0, -30.0)))
             } else {
                 None

@@ -18,12 +18,7 @@ const SANS_CANDIDATES: &[&str] = &[
     "Nimbus Sans",
 ];
 
-const FALLBACK_CANDIDATES: &[&str] = &[
-    "DejaVu Sans",
-    "Noto Sans",
-    "FreeSans",
-    "Liberation Sans",
-];
+const FALLBACK_CANDIDATES: &[&str] = &["DejaVu Sans", "Noto Sans", "FreeSans", "Liberation Sans"];
 
 #[derive(Debug, Clone, Copy)]
 pub struct TextBbox {
@@ -89,14 +84,28 @@ impl FontPack {
     fn font_for_char(&self, weight: FontWeight, ch: char) -> (u8, &Font) {
         let primary = self.select(weight);
         if primary.lookup_glyph_index(ch) != 0 {
-            return (if matches!(weight, FontWeight::Bold) { 1 } else { 0 }, primary);
+            return (
+                if matches!(weight, FontWeight::Bold) {
+                    1
+                } else {
+                    0
+                },
+                primary,
+            );
         }
         if let Some(fb) = &self.fallback
             && fb.lookup_glyph_index(ch) != 0
         {
             return (2, fb);
         }
-        (if matches!(weight, FontWeight::Bold) { 1 } else { 0 }, primary)
+        (
+            if matches!(weight, FontWeight::Bold) {
+                1
+            } else {
+                0
+            },
+            primary,
+        )
     }
 }
 
@@ -337,8 +346,8 @@ fn composite_labels_with_order(
 
                 if metrics.width > 0 && metrics.height > 0 {
                     let gx = (pen_x + metrics.xmin as f32).round() as i32;
-                    let gy = (baseline_y - (metrics.ymin + metrics.height as i32) as f32).round()
-                        as i32;
+                    let gy =
+                        (baseline_y - (metrics.ymin + metrics.height as i32) as f32).round() as i32;
                     min_lx = min_lx.min(gx);
                     min_ly = min_ly.min(gy);
                     max_lx = max_lx.max(gx + metrics.width as i32);
@@ -467,9 +476,8 @@ fn composite_labels_with_order(
                 }
             }
 
-            let halo_mask = halo_info.map(|(_, _, _, _, bw_px)| {
-                dilate_mask(&mask, mask_w, mask_h, bw_px)
-            });
+            let halo_mask =
+                halo_info.map(|(_, _, _, _, bw_px)| dilate_mask(&mask, mask_w, mask_h, bw_px));
 
             if rot.abs() < 1e-4 {
                 let ax = anchor_x.round() as i32;
@@ -843,11 +851,19 @@ fn blit_rounded_bbox(
     }
 
     let [fr_raw, fg8, fb_raw, fa8] = facecolor.to_rgba8();
-    let (fr8, fb8) = if bgra { (fb_raw, fr_raw) } else { (fr_raw, fb_raw) };
+    let (fr8, fb8) = if bgra {
+        (fb_raw, fr_raw)
+    } else {
+        (fr_raw, fb_raw)
+    };
     let fa = fa8 as f32 / 255.0;
 
     let [er_raw, eg8, eb_raw, ea8] = edgecolor.to_rgba8();
-    let (er8, eb8) = if bgra { (eb_raw, er_raw) } else { (er_raw, eb_raw) };
+    let (er8, eb8) = if bgra {
+        (eb_raw, er_raw)
+    } else {
+        (er_raw, eb_raw)
+    };
     let ea = if linewidth > 0.0 {
         ea8 as f32 / 255.0
     } else {
@@ -881,16 +897,7 @@ fn blit_rounded_bbox(
 
 #[inline]
 #[allow(clippy::too_many_arguments)]
-fn blend_pixel(
-    pixels: &mut [u8],
-    buf_w: u32,
-    px: u32,
-    py: u32,
-    sr: u8,
-    sg: u8,
-    sb: u8,
-    sa: f32,
-) {
+fn blend_pixel(pixels: &mut [u8], buf_w: u32, px: u32, py: u32, sr: u8, sg: u8, sb: u8, sa: f32) {
     let sa = sa.clamp(0.0, 1.0);
     if sa <= 0.0 {
         return;

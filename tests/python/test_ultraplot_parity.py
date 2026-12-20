@@ -47,7 +47,15 @@ def test_rc_defaults_dict_context_and_reset() -> None:
         assert rc["abc.loc"] == "l"
         assert rc["axes.grid"] is True
 
-        with rc.context(theme="dark", dpi=200.0, cmap="Viridis", grid=False, abc="(a)", abcloc="ul", custom_key=123):
+        with rc.context(
+            theme="dark",
+            dpi=200.0,
+            cmap="Viridis",
+            grid=False,
+            abc="(a)",
+            abcloc="ul",
+            custom_key=123,
+        ):
             assert rc["theme"] == "dark"
             assert rc["dpi"] == 200.0
             assert rc["cmap"] == "Viridis"
@@ -154,9 +162,11 @@ def test_colormap_cycle_and_scale_luminance() -> None:
     lighter = scale_luminance("#4682b4", 1.3)
     assert darker.startswith("#") and len(darker) == 7
     assert lighter.startswith("#") and len(lighter) == 7
+
     # Darker hex RGB sum should be strictly less than lighter hex RGB sum
     def _sum_rgb(h: str) -> int:
         return int(h[1:3], 16) + int(h[3:5], 16) + int(h[5:7], 16)
+
     assert _sum_rgb(darker) < _sum_rgb("#4682b4") < _sum_rgb(lighter)
 
     # Wire Colormap and Cycle directly into Plotato plotting calls
@@ -337,7 +347,10 @@ def test_proj_dict_one_based_indexing() -> None:
 
 
 def test_taylor_diagram_plot_and_scatter_corr() -> None:
-    fig, ax = mp.subplots(proj="taylor", proj_kw={"quadrant": 1, "std_max": 2.0, "ref_std": 1.0, "show_rmsd": True})
+    fig, ax = mp.subplots(
+        proj="taylor",
+        proj_kw={"quadrant": 1, "std_max": 2.0, "ref_std": 1.0, "show_rmsd": True},
+    )
     corrs = np.array([1.0, 0.92, 0.78, 0.55])
     stds = np.array([1.0, 1.15, 1.4, 0.85])
     ax.plot_corr(corrs, stds, label="Curve")
@@ -363,9 +376,18 @@ def test_specialized_plot_types_render_cleanly() -> None:
 
     # raincloud (vertical & horizontal)
     fig, axs = mp.subplots(1, 2)
-    groups = [rng.normal(0.0, 1.0, 80), rng.normal(1.5, 0.7, 80), rng.normal(-0.5, 1.2, 80)]
+    groups = [
+        rng.normal(0.0, 1.0, 80),
+        rng.normal(1.5, 0.7, 80),
+        rng.normal(-0.5, 1.2, 80),
+    ]
     axs[0].raincloud(groups, labels=["A", "B", "C"])
-    axs[1].raincloud(groups, labels=["A", "B", "C"], orientation="h", colors=["#2b5b84", "#c85a32", "#2a7b76"])
+    axs[1].raincloud(
+        groups,
+        labels=["A", "B", "C"],
+        orientation="h",
+        colors=["#2b5b84", "#c85a32", "#2a7b76"],
+    )
     _assert_valid_svg(fig.to_svg())
 
     # sankey
@@ -383,7 +405,9 @@ def test_specialized_plot_types_render_cleanly() -> None:
 
     # treemap
     fig, ax = mp.subplots()
-    ax.treemap({"Compute": 50, "Storage": 25, "Network": 15, "Other": 10}, show_values=True)
+    ax.treemap(
+        {"Compute": 50, "Storage": 25, "Network": 15, "Other": 10}, show_values=True
+    )
     svg = fig.to_svg()
     _assert_valid_svg(svg)
     assert "Compute" in svg
@@ -391,7 +415,11 @@ def test_specialized_plot_types_render_cleanly() -> None:
     # ribbon
     fig, ax = mp.subplots()
     ax.ribbon(
-        {"Alpha": [10, 25, 15, 30], "Beta": [20, 15, 35, 10], "Gamma": [15, 20, 10, 25]},
+        {
+            "Alpha": [10, 25, 15, 30],
+            "Beta": [20, 15, 35, 10],
+            "Gamma": [15, 20, 10, 25],
+        },
         x=[2020, 2021, 2022, 2023],
     )
     svg = fig.to_svg()
@@ -401,14 +429,23 @@ def test_specialized_plot_types_render_cleanly() -> None:
     # parametric
     fig, ax = mp.subplots()
     t = np.linspace(0, 4 * np.pi, 160)
-    m = ax.parametric(np.cos(t), np.sin(t), c=t, cmap=Colormap("viridis", left=0.1, right=0.9))
+    m = ax.parametric(
+        np.cos(t), np.sin(t), c=t, cmap=Colormap("viridis", left=0.1, right=0.9)
+    )
     ax.colorbar(m, label="t")
     _assert_valid_svg(fig.to_svg())
 
     # heatmap
     fig, ax = mp.subplots()
     mat = np.array([[1.0, 0.4, -0.2], [0.4, 1.0, 0.7], [-0.2, 0.7, 1.0]])
-    ax.heatmap(mat, xlabels=["X", "Y", "Z"], ylabels=["X", "Y", "Z"], cmap="BuRd", annot=True, fmt=".2f")
+    ax.heatmap(
+        mat,
+        xlabels=["X", "Y", "Z"],
+        ylabels=["X", "Y", "Z"],
+        cmap="BuRd",
+        annot=True,
+        fmt=".2f",
+    )
     svg = fig.to_svg()
     _assert_valid_svg(svg)
     assert "0.70" in svg
@@ -428,7 +465,9 @@ def test_specialized_plot_types_render_cleanly() -> None:
 
     # hist2d
     fig, ax = mp.subplots()
-    ax.hist2d(rng.normal(size=500), rng.normal(size=500), bins=20, cmap="Fire", cbar=True)
+    ax.hist2d(
+        rng.normal(size=500), rng.normal(size=500), bins=20, cmap="Fire", cbar=True
+    )
     _assert_valid_svg(fig.to_svg())
 
     # kde (vertical & horizontal + rug)
@@ -515,8 +554,12 @@ def test_wcs_sip_accuracy_galactic_overlay_and_astropy_api() -> None:
     overlay[1].set_axislabel("Galactic b")
 
     # Beam & scalebar using Astropy Quantity
-    ax.add_beam(30.0 * u.arcsec, 15.0 * u.arcsec, pa=45.0, corner="bottom left", frame=True)
-    ax.add_scalebar(5.0 * u.arcmin, label="5'", corner="bottom right", linewidth=1.8, frame=True)
+    ax.add_beam(
+        30.0 * u.arcsec, 15.0 * u.arcsec, pa=45.0, corner="bottom left", frame=True
+    )
+    ax.add_scalebar(
+        5.0 * u.arcmin, label="5'", corner="bottom right", linewidth=1.8, frame=True
+    )
 
     # Batch SIP pixel -> world accuracy (< 1e-6 deg vs Astropy)
     px_pts = np.array([50.0, 127.0, 200.0, 180.0])
@@ -545,7 +588,12 @@ def test_wcs_sip_accuracy_galactic_overlay_and_astropy_api() -> None:
     ax.plot(ra_ap, dec_ap, color="yellow", transform="world")
     ax.scatter(gal_coord, s=25.0, color="cyan", transform="galactic")
     ax.text(ra_ap[1], dec_ap[1], "Center", color="white", transform=tx_world)
-    ax.annotate("Target", xy=(ra_ap[2], dec_ap[2]), xytext=(ra_ap[0], dec_ap[0]), transform="world")
+    ax.annotate(
+        "Target",
+        xy=(ra_ap[2], dec_ap[2]),
+        xytext=(ra_ap[0], dec_ap[0]),
+        transform="world",
+    )
 
     svg = fig.to_svg()
     _assert_valid_svg(svg)
