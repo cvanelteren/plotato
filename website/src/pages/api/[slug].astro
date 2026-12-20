@@ -1,0 +1,341 @@
+---
+import DocsLayout from "../../layouts/DocsLayout.astro";
+import { Code } from "astro:components";
+import { withBase } from "../../lib/url";
+import apiRef from "../../data/api_reference.json";
+
+interface ParamInfo {
+  name: string;
+  type: string;
+  default: string;
+  desc: string;
+}
+
+interface ApiEntry {
+  slug: string;
+  symbol: string;
+  name: string;
+  lang: string;
+  section: string;
+  group: string;
+  kind: string;
+  signature: string;
+  full_signature: string;
+  desc: string;
+  full_desc: string;
+  params: ParamInfo[];
+  returns: string;
+  example: string;
+  icon: string;
+}
+
+export function getStaticPaths() {
+  const all: ApiEntry[] = [
+    ...(apiRef.python.axes as ApiEntry[]),
+    ...(apiRef.python.figure as ApiEntry[]),
+    ...(apiRef.python.top_level as ApiEntry[]),
+    ...(apiRef.rust as ApiEntry[]),
+    ...(apiRef.julia as ApiEntry[]),
+    ...(apiRef.c_abi as ApiEntry[]),
+  ];
+
+  const byGroup = new Map<string, ApiEntry[]>();
+  for (const item of all) {
+    const key = `${item.section}::${item.group}`;
+    const list = byGroup.get(key) || [];
+    list.push(item);
+    byGroup.set(key, list);
+  }
+
+  return all.map((entry) => {
+    const siblings = (byGroup.get(`${entry.section}::${entry.group}`) || [])
+      .filter((s) => s.slug !== entry.slug)
+      .slice(0, 12)
+      .map((s) => ({ slug: s.slug, symbol: s.symbol, desc: s.desc }));
+    return {
+      params: { slug: entry.slug },
+      props: { entry, siblings },
+    };
+  });
+}
+
+interface Props {
+  entry: ApiEntry;
+  siblings: { slug: string; symbol: string; desc: string }[];
+}
+
+const { entry, siblings } = Astro.props;
+
+const codeLang =
+  entry.lang === "rust"
+    ? ("rust" as const)
+    : entry.lang === "julia"
+      ? ("julia" as const)
+      : entry.lang === "c-abi"
+        ? ("c" as const)
+        : ("python" as const);
+
+const paragraphs = (entry.full_desc || entry.desc || "")
+  .split(/\n\s*\n/)
+  .map((p) => p.trim())
+  .filter(Boolean);
+
+const headings = [
+  { slug: "signature", text: "Signature" },
+  ...(entry.params.length > 0 ? [{ slug: "parameters", text: `Parameters (${entry.params.length})` }] : []),
+  ...(entry.returns ? [{ slug: "returns", text: "Returns" }] : []),
+  ...(entry.example ? [{ slug: "example", text: "Example" }] : []),
+  ...(siblings.length > 0 ? [{ slug: "see-also", text: "See also" }] : []),
+];
+---
+
+<DocsLayout
+  title={entry.symbol}
+  description={entry.desc || `${entry.symbol} in Plotato (${entry.section}).`}
+  section={`${entry.section} - ${entry.group}`}
+  tone="ref"
+  headings={headings}
+  wide={true}
+>
+  <nav class="plt-crumb plt-wide" aria-label="Breadcrumb">
+    <a href={withBase("/api")}>API reference</a>
+    <span aria-hidden="true">/</span>
+    <span>{entry.section}</span>
+    <span aria-hidden="true">/</span>
+    <span>{entry.group}</span>
+  </nav>
+
+  <section class="plt-sym-section plt-wide">
+    <h2 id="signature">Signature</h2>
+    <div class="plt-sym-sig-wrap">
+      <Code code={entry.full_signature || entry.signature} lang={codeLang} theme="github-dark-dimmed" />
+    </div>
+
+    <div class:list={["plt-sym-overview", { "has-icon": Boolean(entry.icon) }]}>
+      <div class="plt-sym-prose">
+        {
+          paragraphs.length > 0 ? (
+            paragraphs.map((p) => <p>{p}</p>)
+          ) : (
+            <p>
+              Public {entry.kind} in {entry.section} ({entry.group}).
+            </p>
+          )
+        }
+      </div>
+      {
+        entry.icon && (
+          <figure class="plt-sym-preview">
+            <img
+              src={withBase(entry.icon)}
+              alt={`Plotato SVG output preview for ${entry.symbol}`}
+              width="240"
+              height="180"
+            />
+            <figcaption>Rendered by Plotato SVG</figcaption>
+          </figure>
+        )
+      }
+    </div>
+  </section>
+
+  {
+    entry.params.length > 0 && (
+      <section class="plt-sym-section plt-wide">
+        <h2 id="parameters">Parameters</h2>
+        <dl class="plt-param-list">
+          {entry.params.map((p) => (
+            <div class="plt-param-row">
+              <dt>
+                <code class="plt-param-name">{p.name}</code>
+                {p.type && <span class="plt-param-type">{p.type}</span>}
+                {p.default && <span class="plt-param-default">default: <code>{p.default}</code></span>}
+              </dt>
+              <dd>{p.desc || "Passed directly to the underlying Plotato builder."}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    )
+  }
+
+  {
+    entry.returns && (
+      <section class="plt-sym-section plt-wide">
+        <h2 id="returns">Returns</h2>
+        <p class="plt-sym-returns"><code>{entry.returns}</code></p>
+      </section>
+    )
+  }
+
+  {
+    entry.example && (
+      <section class="plt-sym-section plt-wide">
+        <h2 id="example">Example</h2>
+        <Code code={entry.example} lang={codeLang} theme="github-dark-dimmed" />
+      </section>
+    )
+  }
+
+  {
+    siblings.length > 0 && (
+      <section class="plt-sym-section plt-wide">
+        <h2 id="see-also">See also</h2>
+        <dl class="plt-see-list">
+          {siblings.map((s) => (
+            <div class="plt-see-row">
+              <dt>
+                <a href={withBase(`/api/${s.slug}`)}>
+                  <code>{s.symbol}</code>
+                </a>
+              </dt>
+              <dd>{s.desc || `Open reference for ${s.symbol}.`}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    )
+  }
+</DocsLayout>
+
+<style>
+  .plt-crumb {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.45rem;
+    margin: -0.4rem 0 1.6rem;
+    font-size: 0.84rem;
+    color: var(--ink-muted);
+  }
+
+  .plt-crumb a {
+    color: var(--page-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
+  .plt-sym-section {
+    margin-bottom: 2.5rem;
+  }
+
+  .plt-sym-sig-wrap {
+    margin-bottom: 1.4rem;
+  }
+
+  .plt-sym-overview {
+    display: block;
+  }
+
+  .plt-sym-overview.has-icon {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 240px;
+    gap: 2rem;
+    align-items: start;
+  }
+
+  .plt-sym-prose p {
+    max-width: var(--measure);
+    line-height: 1.65;
+  }
+
+  .plt-sym-preview {
+    margin: 0;
+    padding: 0.85rem;
+    border: 1px solid var(--border);
+    background: #14100d;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .plt-sym-preview img {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  .plt-sym-preview figcaption {
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    color: var(--ink-muted);
+  }
+
+  .plt-param-list,
+  .plt-param-list dd,
+  .plt-see-list,
+  .plt-see-list dd {
+    margin: 0;
+  }
+
+  .plt-param-row {
+    border-top: 1px solid var(--border);
+    padding: 0.8rem 0;
+  }
+
+  .plt-param-row dt {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.75rem;
+    margin-bottom: 0.28rem;
+  }
+
+  .plt-param-name {
+    font-size: 0.94rem;
+    font-weight: 600;
+    color: var(--ink);
+  }
+
+  .plt-param-type {
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--ink-muted);
+  }
+
+  .plt-param-default {
+    font-size: 0.78rem;
+    color: var(--ink-subtle);
+  }
+
+  .plt-param-row dd {
+    font-size: 0.92rem;
+    color: var(--ink-muted);
+    line-height: 1.55;
+    max-width: var(--measure);
+  }
+
+  .plt-sym-returns {
+    font-size: 0.92rem;
+  }
+
+  .plt-see-row {
+    border-top: 1px solid var(--border);
+    padding: 0.65rem 0;
+    display: grid;
+    grid-template-columns: minmax(11rem, 30%) minmax(0, 1fr);
+    gap: 1rem;
+    align-items: baseline;
+  }
+
+  .plt-see-row a {
+    color: var(--page-accent);
+  }
+
+  .plt-see-row a:hover {
+    text-decoration: underline;
+  }
+
+  .plt-see-row dd {
+    font-size: 0.88rem;
+    color: var(--ink-muted);
+  }
+
+  @media (max-width: 760px) {
+    .plt-sym-overview.has-icon,
+    .plt-see-row {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
