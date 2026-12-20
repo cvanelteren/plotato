@@ -3713,4 +3713,302 @@ mod tests {
         // Check a pixel inside the plot area is non-white (filled by under/over bands)
         assert!(count_non_bg_pixels(&cf_img, [255, 255, 255, 255]) > 500);
     }
+
+    #[test]
+    fn alignment_wave1_renderer_fixes_wgpu() {
+        use megaplot_core::{
+            AnnotationSpec, AxesProjection, ColorNorm, ColorbarExtend, GeoProjection, GuideAlign,
+            GuideSpec, GuideTarget, Interpolation, SeriesSpec, Side,
+        };
+        use megaplot_style::{Color, TextAlign};
+
+        // 1 & 2. Uneven discrete colorbar (equal visual bands + ticks at exact bin boundaries),
+        // reversed levels (vmin > vmax), draw_edges=false vs true, extend='both', and right-side label clipping guard
+        let mut cb_fig = FigureSpec::subplots(1, 2);
+        let uneven = vec![0.0, 1.0, 2.0, 5.0, 10.0, 50.0];
+        cb_fig.guides.push(GuideSpec::Colorbar {
+            target: GuideTarget::Axes(0),
+            side: Side::Right,
+            colormap: "Viridis".into(),
+            vmin: 0.0,
+            vmax: 50.0,
+            label: Some("Uneven".into()),
+            ticks: Some(uneven.clone()),
+            width_pt: None,
+            pad_pt: None,
+            extend: ColorbarExtend::Both,
+            inset: None,
+            norm: Some(ColorNorm::Boundary(uneven.clone())),
+            length_frac: None,
+            draw_edges: false,
+            reverse: false,
+            tick_loc: None,
+            locator: None,
+            formatter: None,
+            align: GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
+        });
+        cb_fig.guides.push(GuideSpec::Colorbar {
+            target: GuideTarget::Figure,
+            side: Side::Bottom,
+            colormap: "Plasma".into(),
+            vmin: 50.0,
+            vmax: 0.0,
+            label: Some("My Label".into()),
+            ticks: Some(vec![50.0, 10.0, 5.0, 2.0, 1.0, 0.0]),
+            width_pt: None,
+            pad_pt: None,
+            extend: ColorbarExtend::Both,
+            inset: None,
+            norm: Some(ColorNorm::Boundary(vec![50.0, 10.0, 5.0, 2.0, 1.0, 0.0])),
+            length_frac: None,
+            draw_edges: false,
+            reverse: false,
+            tick_loc: None,
+            locator: None,
+            formatter: None,
+            align: GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: Some(Side::Right),
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
+        });
+        let cb_layout = solve_layout(&cb_fig).unwrap();
+        let cb_scene = SceneCache::build(&cb_fig, &cb_layout).unwrap();
+
+        // Check vertical uneven colorbar tick labels ("0", "1", "2", "5", "10", "50") are equally spaced in y!
+        let tick_y = |txt: &str| -> f64 {
+            cb_scene
+                .labels
+                .iter()
+                .find(|l| l.text == txt && l.align == TextAlign::Left)
+                .unwrap_or_else(|| panic!("missing right-side colorbar tick {txt:?}"))
+                .y_pt
+        };
+        let ys = [
+            tick_y("0"),
+            tick_y("1"),
+            tick_y("2"),
+            tick_y("5"),
+            tick_y("10"),
+            tick_y("50"),
+        ];
+        let step0 = (ys[0] - ys[1]).abs();
+        for w in ys.windows(2) {
+            let d = (w[0] - w[1]).abs();
+            assert!(
+                (d - step0).abs() < 0.5,
+                "discrete uneven colorbar ticks must be equally spaced at bin boundaries: {ys:?}"
+            );
+        }
+
+        // Reversed bottom colorbar ticks ("0", "50") must be ascending left-to-right!
+        let x0 = cb_scene
+            .labels
+            .iter()
+            .find(|l| l.text == "0" && l.align == TextAlign::Center && l.y_pt > cb_layout.colorbars[1].bar_rect.y)
+            .expect("reversed cb tick 0")
+            .x_pt;
+        let x50 = cb_scene
+            .labels
+            .iter()
+            .find(|l| l.text == "50" && l.align == TextAlign::Center && l.y_pt > cb_layout.colorbars[1].bar_rect.y)
+            .expect("reversed cb tick 50")
+            .x_pt;
+        assert!(x0 < x50, "reversed levels colorbar ticks must be ascending left-to-right (x0={x0}, x50={x50})");
+
+        // Right-side label ("My Label") must stay cleanly inside canvas width
+        let my_lbl = cb_scene
+            .labels
+            .iter()
+            .find(|l| l.text == "My Label")
+            .expect("My Label must exist");
+        assert!(
+            my_lbl.x_pt < cb_layout.figure_width_pt - 2.0,
+            "My Label x={} must stay inside canvas width {}",
+            my_lbl.x_pt,
+            cb_layout.figure_width_pt
+        );
+
+        // draw_edges=false emits fewer vertices than draw_edges=true
+        let mut de_false = FigureSpec::subplots(1, 1);
+        let mut de_true = FigureSpec::subplots(1, 1);
+        for (f, de) in [(&mut de_false, false), (&mut de_true, true)] {
+            f.guides.push(GuideSpec::Colorbar {
+                target: GuideTarget::Axes(0),
+                side: Side::Right,
+                colormap: "Viridis".into(),
+                vmin: 0.0,
+                vmax: 10.0,
+                label: None,
+                ticks: None,
+                width_pt: None,
+                pad_pt: None,
+                extend: ColorbarExtend::Neither,
+                inset: None,
+                norm: Some(ColorNorm::Boundary(vec![0.0, 2.0, 4.0, 6.0, 8.0, 10.0])),
+                length_frac: None,
+                draw_edges: de,
+                reverse: false,
+                tick_loc: None,
+                locator: None,
+                formatter: None,
+                align: GuideAlign::Center,
+                tick_len_pt: None,
+                tick_dir: None,
+                minor_ticks: false,
+                label_loc: None,
+                label_weight: None,
+                label_rotation: None,
+                extend_size_pt: None,
+                extend_rect: false,
+            });
+        }
+        let s_no_edges = SceneCache::build(&de_false, &solve_layout(&de_false).unwrap()).unwrap();
+        let s_with_edges = SceneCache::build(&de_true, &solve_layout(&de_true).unwrap()).unwrap();
+        assert!(
+            s_with_edges.indices_2d.len() > s_no_edges.indices_2d.len(),
+            "draw_edges=true must add divider geometry while draw_edges=false omits it"
+        );
+
+        // 3. Inner title z-order & crisp white halo/bbox rendered AFTER annotations
+        let mut title_fig = FigureSpec::subplots(1, 1);
+        title_fig.axes[0].config.uctitle = Some("INNER_TITLE".into());
+        title_fig.axes[0].config.title_bbox = true;
+        title_fig.axes[0].annotations.push(AnnotationSpec {
+            text: "UNDER_ANN".into(),
+            x: 0.5,
+            y: 0.9,
+            in_axes_fraction: true,
+            color: Some(Color::from_hex("#0000ff").unwrap()),
+            font_size: Some(12.0),
+            align: TextAlign::Center,
+            rotation_deg: 0.0,
+            border_color: None,
+            border_width: 0.0,
+            bbox_facecolor: None,
+            bbox_edgecolor: None,
+            bbox_pad: 0.0,
+        });
+        let title_layout = solve_layout(&title_fig).unwrap();
+        let title_scene = SceneCache::build(&title_fig, &title_layout).unwrap();
+        let ann_idx = title_scene
+            .labels
+            .iter()
+            .position(|l| l.text == "UNDER_ANN")
+            .expect("annotation label");
+        let title_idx = title_scene
+            .labels
+            .iter()
+            .position(|l| l.text == "INNER_TITLE")
+            .expect("inner title label");
+        assert!(
+            title_idx > ann_idx,
+            "inner title must be rasterized AFTER annotations"
+        );
+        assert!(
+            title_scene.labels[title_idx].bbox.is_some(),
+            "inner title with title_bbox=true must carry TextBbox for top-layer rasterization"
+        );
+        // Rasterize to verify TextBbox rasterization runs cleanly without error
+        let title_img = render_rgba_with_layout(&title_fig, &title_layout, 72.0).unwrap();
+        assert!(count_non_bg_pixels(&title_img, [255, 255, 255, 255]) > 100);
+
+        // 4. GeoAxes default black land, white ocean, and land ABOVE Image series
+        let mut geo_fig = FigureSpec::subplots(1, 1);
+        geo_fig.axes[0].projection = AxesProjection::Geo {
+            projection: GeoProjection::PlateCarree,
+            show_coastlines: true,
+            show_graticules: false,
+            ocean_color: None,
+            land_color: None,
+            show_borders: false,
+            show_rivers: false,
+            center_lon: 0.0,
+            lonlim: None,
+            latlim: None,
+            boundinglat: None,
+            lon_step: None,
+            lat_step: None,
+            show_labels: false,
+            show_lon_labels: None,
+            show_lat_labels: None,
+            dms: false,
+            show_lakes: false,
+            round_boundary: false,
+            show_minor_graticules: Some(false),
+            coast_color: None,
+            border_color: None,
+            river_color: None,
+            lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
+        };
+        geo_fig.axes[0].add_series(SeriesSpec::Image {
+            data: vec![0.5, 0.5, 0.5, 0.5],
+            nrows: 2,
+            ncols: 2,
+            extent: Some([-120.0, 120.0, -45.0, 45.0]),
+            colormap: "Viridis".into(),
+            vmin: Some(0.0),
+            vmax: Some(1.0),
+            origin_lower: true,
+            interpolation: Interpolation::Nearest,
+            alpha: 1.0,
+            label: None,
+            zorder: 1,
+        });
+        let geo_layout = solve_layout(&geo_fig).unwrap();
+        let geo_scene = SceneCache::build(&geo_fig, &geo_layout).unwrap();
+        let viridis_mid = geo_fig.resolve_colormap("Viridis").unwrap().sample(0.5);
+        let first_img_v = geo_scene
+            .vertices_2d
+            .iter()
+            .position(|v| {
+                (v.color[0] - viridis_mid.r).abs() < 0.03
+                    && (v.color[1] - viridis_mid.g).abs() < 0.03
+                    && (v.color[2] - viridis_mid.b).abs() < 0.03
+            })
+            .expect("geo image vertices must exist");
+        let last_black_land_v = geo_scene
+            .vertices_2d
+            .iter()
+            .rposition(|v| v.color[0] < 0.01 && v.color[1] < 0.01 && v.color[2] < 0.01 && v.color[3] > 0.99)
+            .expect("default black geo land vertices must exist");
+        assert!(
+            last_black_land_v > first_img_v,
+            "black geo land polygons must be tessellated AFTER/ABOVE gridded Image series"
+        );
+
+        // 5. Tick width=0 disables ticks & huge tickwidth=45pt is clamped cleanly
+        let mut tw_fig = FigureSpec::subplots(1, 2);
+        tw_fig.axes[0].config.xtick_width_pt = Some(0.0);
+        tw_fig.axes[0].config.ytick_width_pt = Some(0.0);
+        tw_fig.axes[1].config.xtick_width_pt = Some(45.0);
+        tw_fig.axes[1].config.ytick_width_pt = Some(45.0);
+        let tw_layout = solve_layout(&tw_fig).unwrap();
+        let tw_img = render_rgba_with_layout(&tw_fig, &tw_layout, 72.0).unwrap();
+        // Ensure subplot 1 is NOT covered by a giant black slab (non-white pixels remain a modest fraction)
+        let total_px = (tw_img.width * tw_img.height) as usize;
+        let dark_px = tw_img
+            .pixels
+            .chunks_exact(4)
+            .filter(|px| px[0] < 30 && px[1] < 30 && px[2] < 30)
+            .count();
+        assert!(
+            dark_px < total_px / 6,
+            "clamped tickwidth must not cover subplot with giant black bars (dark_px={dark_px}, total={total_px})"
+        );
+    }
 }

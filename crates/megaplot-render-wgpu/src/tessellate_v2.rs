@@ -588,6 +588,7 @@ pub(crate) fn tessellate_patches_2d(
                             rotation_deg: 0.0,
                             border_color: None,
                             border_width_pt: 0.0,
+                            bbox: None,
                         });
                     }
                 }
@@ -655,6 +656,7 @@ pub(crate) fn tessellate_twin_x_chrome(
                 rotation_deg: 0.0,
                 border_color: None,
                 border_width_pt: 0.0,
+                            bbox: None,
             });
         }
     }
@@ -731,6 +733,7 @@ pub(crate) fn tessellate_twin_y_chrome(
                 rotation_deg: 0.0,
                 border_color: None,
                 border_width_pt: 0.0,
+                            bbox: None,
             });
         }
     }
@@ -991,6 +994,7 @@ pub(crate) fn tessellate_pie(
                 rotation_deg: 0.0,
                 border_color: None,
                 border_width_pt: 0.0,
+                            bbox: None,
             });
         }
 
@@ -1014,6 +1018,7 @@ pub(crate) fn tessellate_pie(
                 rotation_deg: 0.0,
                 border_color: None,
                 border_width_pt: 0.0,
+                            bbox: None,
             });
         }
 
@@ -1956,6 +1961,7 @@ pub(crate) fn tessellate_axes_polar(
             rotation_deg: 0.0,
             border_color: None,
             border_width_pt: 0.0,
+                            bbox: None,
         });
     }
 
@@ -2028,6 +2034,7 @@ pub(crate) fn tessellate_axes_polar(
             rotation_deg: 0.0,
             border_color: None,
             border_width_pt: 0.0,
+                            bbox: None,
         });
     }
 
@@ -2050,6 +2057,7 @@ pub(crate) fn tessellate_axes_polar(
             rotation_deg: 0.0,
             border_color: None,
             border_width_pt: 0.0,
+                            bbox: None,
         });
     }
     if let Some(rl) = polar
@@ -2076,6 +2084,7 @@ pub(crate) fn tessellate_axes_polar(
             rotation_deg: rot,
             border_color: None,
             border_width_pt: 0.0,
+                            bbox: None,
         });
     }
     sb.flush_2d();
@@ -2481,29 +2490,15 @@ pub(crate) fn tessellate_axes_geo(
         .push_rect(pb.x, pb.y, pb.width, pb.height, color_to_arr(bg, 1.0));
 
     let bg_lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
-    let eff_ocean = params.ocean_color.unwrap_or_else(|| {
-        if !params.show_coastlines {
-            bg
-        } else if bg_lum < 0.35 {
-            bg.lerp(Color::from_hex("#2b5b84").unwrap(), 0.35)
-        } else {
-            Color::from_hex("#e4eff7").unwrap()
-        }
-    });
+    let eff_ocean = params.ocean_color.unwrap_or(bg);
     let eff_land = params.land_color.unwrap_or_else(|| {
         if bg_lum < 0.35 {
-            bg.lerp(Color::from_hex("#6a737d").unwrap(), 0.35)
+            bg.lerp(Color::WHITE, 0.35)
         } else {
-            Color::from_hex("#e6e2d8").unwrap()
+            Color::BLACK
         }
     });
-    let eff_lake = params.lake_color.or(params.ocean_color).unwrap_or_else(|| {
-        if bg_lum < 0.35 {
-            bg.lerp(Color::from_hex("#2b5b84").unwrap(), 0.35)
-        } else {
-            Color::from_hex("#d8ecfa").unwrap()
-        }
-    });
+    let eff_lake = params.lake_color.or(params.ocean_color).unwrap_or(eff_ocean);
 
     // 1. Fill projection boundary with ocean color
     let boundary_map = projection_extent_boundary(
@@ -2524,7 +2519,6 @@ pub(crate) fn tessellate_axes_geo(
         push_polygon_ear_clip(&mut sb.b2, &boundary_px, color_to_arr(eff_ocean, 1.0));
     }
 
-    // 2. Graticule lines (20° on Orthographic, 30° on other projections unless overridden)
     let default_step = match projection {
         GeoProjection::Orthographic { .. } => 20.0,
         _ => 30.0,
@@ -2537,117 +2531,6 @@ pub(crate) fn tessellate_axes_geo(
         .lat_step
         .filter(|v| v.is_finite() && *v > 0.0)
         .unwrap_or(default_step);
-    if params.show_graticules {
-        let grat_col = color_to_arr(theme.grid_color, theme.grid_alpha.max(0.24));
-        let grat_lw = theme.grid_linewidth.clamp(0.45, 0.65);
-        let minor_col = color_to_arr(theme.grid_color, 0.14);
-        if params.show_minor_graticules.unwrap_or(true) {
-            for seg in graticule_lines_shifted(
-                projection,
-                center_lon,
-                lon_step * 0.5,
-                lat_step * 0.5,
-                params.lonlim,
-                params.latlim,
-                params.boundinglat,
-            ) {
-                let pts: Vec<(f64, f64)> = seg
-                    .iter()
-                    .filter_map(|&[mx, my]| mapper.map_point(mx, my))
-                    .collect();
-                if pts.len() >= 2 {
-                    sb.b2.push_solid_polyline(&pts, 0.40, minor_col);
-                }
-            }
-        }
-        for seg in graticule_lines_shifted(
-            projection,
-            center_lon,
-            lon_step,
-            lat_step,
-            params.lonlim,
-            params.latlim,
-            params.boundinglat,
-        ) {
-            let pts: Vec<(f64, f64)> = seg
-                .iter()
-                .filter_map(|&[mx, my]| mapper.map_point(mx, my))
-                .collect();
-            if pts.len() >= 2 {
-                sb.b2.push_solid_polyline(&pts, grat_lw, grat_col);
-            }
-        }
-    }
-
-    // 3. World coastlines fill (using exact horizon-arc polygon clipping on Orthographic)
-    let mut ortho_coast_strokes: Vec<Vec<[f64; 2]>> = Vec::new();
-    let fill_geo_polys = |sb: &mut SceneBuilder<'_>,
-                          polys: &[&[(f64, f64)]],
-                          fill_col: [f32; 4],
-                          collect_ortho_arcs: &mut Option<&mut Vec<Vec<[f64; 2]>>>| {
-        for &poly in polys {
-            match projection {
-                GeoProjection::Orthographic {
-                    center_lon: ortho_clon,
-                    center_lat: ortho_clat,
-                } => {
-                    let clipped = orthographic_clip_polygon(poly, ortho_clon, ortho_clat);
-                    for ring in clipped.fills {
-                        let pts: Vec<(f64, f64)> = ring
-                            .iter()
-                            .filter_map(|&[mx, my]| mapper.map_point(mx, my))
-                            .collect();
-                        if pts.len() >= 3 {
-                            push_polygon_ear_clip(&mut sb.b2, &pts, fill_col);
-                        }
-                    }
-                    if let Some(arcs) = collect_ortho_arcs {
-                        arcs.extend(clipped.arcs);
-                    }
-                }
-                _ => {
-                    for ring in prepare_geo_polygons(
-                        poly,
-                        projection,
-                        center_lon,
-                        params.lonlim,
-                        params.latlim,
-                        params.boundinglat,
-                        params.round_boundary,
-                    ) {
-                        let mut pts = Vec::with_capacity(ring.len());
-                        for &(lon, lat) in &ring {
-                            if let Some([mx, my]) =
-                                project_lonlat_shifted(lon, lat, projection, center_lon)
-                                && let Some(p) = mapper.map_point(mx, my)
-                            {
-                                pts.push(p);
-                            }
-                        }
-                        if pts.len() >= 3 {
-                            push_polygon_ear_clip(&mut sb.b2, &pts, fill_col);
-                        }
-                    }
-                }
-            }
-        }
-    };
-    if (params.land_color.is_some() || params.show_coastlines) && eff_land.a > 0.0 {
-        let land_col = color_to_arr(eff_land, 1.0);
-        let mut arcs_ref = if params.show_coastlines {
-            Some(&mut ortho_coast_strokes)
-        } else {
-            None
-        };
-        fill_geo_polys(sb, world_coastlines(), land_col, &mut arcs_ref);
-    }
-
-    // 3a-lakes. Major world lakes right after land polygons
-    if params.show_lakes {
-        let lake_col = color_to_arr(eff_lake, 1.0);
-        let mut no_arcs = None;
-        fill_geo_polys(sb, world_lakes(), lake_col, &mut no_arcs);
-    }
 
     let mut order: Vec<usize> = (0..ax.series.len()).collect();
     order.sort_by_key(|&i| series_zorder(&ax.series[i]));
@@ -2661,7 +2544,7 @@ pub(crate) fn tessellate_axes_geo(
         )
     };
 
-    // 3a-overlay. Draw filled 2D gridded overlays (Contourf, QuadMesh, Image) underneath coastlines/borders
+    // 2. Draw filled 2D gridded overlays (Contourf, QuadMesh, Image) underneath land polygons & coastlines
     for &idx in &order {
         if !is_filled_geo_grid(&ax.series[idx]) {
             continue;
@@ -2777,6 +2660,76 @@ pub(crate) fn tessellate_axes_geo(
             }
             _ => {}
         }
+    }
+
+    // 3. World land polygons drawn ABOVE filled 2D gridded overlays so continents overlay gridded ocean data
+    let mut ortho_coast_strokes: Vec<Vec<[f64; 2]>> = Vec::new();
+    let fill_geo_polys = |sb: &mut SceneBuilder<'_>,
+                          polys: &[&[(f64, f64)]],
+                          fill_col: [f32; 4],
+                          collect_ortho_arcs: &mut Option<&mut Vec<Vec<[f64; 2]>>>| {
+        for &poly in polys {
+            match projection {
+                GeoProjection::Orthographic {
+                    center_lon: ortho_clon,
+                    center_lat: ortho_clat,
+                } => {
+                    let clipped = orthographic_clip_polygon(poly, ortho_clon, ortho_clat);
+                    for ring in clipped.fills {
+                        let pts: Vec<(f64, f64)> = ring
+                            .iter()
+                            .filter_map(|&[mx, my]| mapper.map_point(mx, my))
+                            .collect();
+                        if pts.len() >= 3 {
+                            push_polygon_ear_clip(&mut sb.b2, &pts, fill_col);
+                        }
+                    }
+                    if let Some(arcs) = collect_ortho_arcs {
+                        arcs.extend(clipped.arcs);
+                    }
+                }
+                _ => {
+                    for ring in prepare_geo_polygons(
+                        poly,
+                        projection,
+                        center_lon,
+                        params.lonlim,
+                        params.latlim,
+                        params.boundinglat,
+                        params.round_boundary,
+                    ) {
+                        let mut pts = Vec::with_capacity(ring.len());
+                        for &(lon, lat) in &ring {
+                            if let Some([mx, my]) =
+                                project_lonlat_shifted(lon, lat, projection, center_lon)
+                                && let Some(p) = mapper.map_point(mx, my)
+                            {
+                                pts.push(p);
+                            }
+                        }
+                        if pts.len() >= 3 {
+                            push_polygon_ear_clip(&mut sb.b2, &pts, fill_col);
+                        }
+                    }
+                }
+            }
+        }
+    };
+    if (params.land_color.is_some() || params.show_coastlines) && eff_land.a > 0.0 {
+        let land_col = color_to_arr(eff_land, 1.0);
+        let mut arcs_ref = if params.show_coastlines {
+            Some(&mut ortho_coast_strokes)
+        } else {
+            None
+        };
+        fill_geo_polys(sb, world_coastlines(), land_col, &mut arcs_ref);
+    }
+
+    // 3a-lakes. Major world lakes right after land polygons
+    if params.show_lakes {
+        let lake_col = color_to_arr(eff_lake, 1.0);
+        let mut no_arcs = None;
+        fill_geo_polys(sb, world_lakes(), lake_col, &mut no_arcs);
     }
 
     // 3b. World rivers (default #4A90D9, 0.5 pt)
@@ -2924,7 +2877,16 @@ pub(crate) fn tessellate_axes_geo(
             .map(|c| color_to_arr(c, 1.0))
             .unwrap_or_else(|| color_to_arr(theme.axes_edgecolor, 0.78));
         match projection {
-            GeoProjection::Orthographic { .. } => {
+            GeoProjection::Orthographic {
+                center_lon: ortho_clon,
+                center_lat: ortho_clat,
+            } => {
+                if ortho_coast_strokes.is_empty() {
+                    for &poly in world_coastlines() {
+                        let clipped = orthographic_clip_polygon(poly, ortho_clon, ortho_clat);
+                        ortho_coast_strokes.extend(clipped.arcs);
+                    }
+                }
                 for seg in ortho_coast_strokes {
                     let pts: Vec<(f64, f64)> = seg
                         .iter()
@@ -2956,6 +2918,49 @@ pub(crate) fn tessellate_axes_geo(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // 3e. Graticule lines (20° on Orthographic, 30° on other projections unless overridden)
+    if params.show_graticules {
+        let grat_col = color_to_arr(theme.grid_color, theme.grid_alpha.max(0.24));
+        let grat_lw = theme.grid_linewidth.clamp(0.45, 0.65);
+        let minor_col = color_to_arr(theme.grid_color, 0.14);
+        if params.show_minor_graticules.unwrap_or(true) {
+            for seg in graticule_lines_shifted(
+                projection,
+                center_lon,
+                lon_step * 0.5,
+                lat_step * 0.5,
+                params.lonlim,
+                params.latlim,
+                params.boundinglat,
+            ) {
+                let pts: Vec<(f64, f64)> = seg
+                    .iter()
+                    .filter_map(|&[mx, my]| mapper.map_point(mx, my))
+                    .collect();
+                if pts.len() >= 2 {
+                    sb.b2.push_solid_polyline(&pts, 0.40, minor_col);
+                }
+            }
+        }
+        for seg in graticule_lines_shifted(
+            projection,
+            center_lon,
+            lon_step,
+            lat_step,
+            params.lonlim,
+            params.latlim,
+            params.boundinglat,
+        ) {
+            let pts: Vec<(f64, f64)> = seg
+                .iter()
+                .filter_map(|&[mx, my]| mapper.map_point(mx, my))
+                .collect();
+            if pts.len() >= 2 {
+                sb.b2.push_solid_polyline(&pts, grat_lw, grat_col);
             }
         }
     }
@@ -3441,6 +3446,7 @@ pub(crate) fn tessellate_axes_geo(
                 rotation_deg: 0.0,
                 border_color: None,
                 border_width_pt: 0.0,
+                            bbox: None,
             });
         }
     }

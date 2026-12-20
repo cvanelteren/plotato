@@ -29,7 +29,7 @@ use crate::scene::{
 };
 use crate::tessellate_v2;
 use crate::tessellate_v3;
-use crate::text::TextLabel;
+use crate::text::{TextBbox, TextLabel};
 
 #[inline]
 pub(crate) fn resolve_cmap(spec: &FigureSpec, name: &str) -> Colormap {
@@ -1091,7 +1091,15 @@ pub fn build_scene(
     // Colorbars & Legends (unclipped)
     sb.begin_2d(None);
     for cb in &layout.colorbars {
-        tessellate_colorbar(&mut sb.b2, &mut sb.labels, cb, sb.spec, sb.theme)?;
+        tessellate_colorbar(
+            &mut sb.b2,
+            &mut sb.labels,
+            cb,
+            sb.spec,
+            sb.theme,
+            layout.figure_width_pt,
+            layout.figure_height_pt,
+        )?;
     }
     for leg in &layout.legends {
         tessellate_legend(&mut sb.b2, &mut sb.labels, leg, sb.theme);
@@ -1245,62 +1253,92 @@ fn tessellate_axes_recursive(
     }
 
     collect_annotations(sb, ax, al);
-    let push_styled_label = |sb: &mut SceneBuilder<'_>, t: &PositionedText, border: bool, bbox: bool| {
-        if t.text.is_empty() {
-            return;
-        }
-        if bbox {
-            let (tw, th) = estimate_text_size(&t.text, t.font_size, t.weight == FontWeight::Bold);
-            let pad_x = 2.5;
-            let pad_y = 1.5;
-            let bx = match t.align {
-                TextAlign::Left => t.x - pad_x,
-                TextAlign::Center => t.x - 0.5 * tw - pad_x,
-                TextAlign::Right => t.x - tw - pad_x,
-            };
-            let by = t.y - 0.5 * th - pad_y;
-            let r = Rect::new(bx, by, tw + 2.0 * pad_x, th + 2.0 * pad_y);
-            let pts = rounded_rect_pts_2d(r, 1.5);
-            let fill_col = color_to_arr(Color::WHITE, 0.82);
-            let edge_col = color_to_arr(sb.theme.axes_edgecolor, 0.8);
-            sb.b2.push_convex_poly(&pts, fill_col);
-            let mut closed = pts;
-            if let Some(&first) = closed.first() {
-                closed.push(first);
-            }
-            sb.b2.push_solid_polyline(&closed, 0.5, edge_col);
-        }
-        sb.labels.push(TextLabel {
-            text: t.text.clone(),
-            x_pt: t.x,
-            y_pt: t.y,
-            font_size_pt: t.font_size,
-            weight: t.weight,
-            color: t.color,
-            align: t.align,
-            rotation_deg: t.rotation_deg,
-            border_color: if border { Some(Color::WHITE) } else { None },
-            border_width_pt: if border { 2.0 } else { 0.0 },
-        });
+    let pb = al.plot_box;
+    let is_inside_plot = |t: &PositionedText| -> bool {
+        t.x >= pb.x && t.x <= pb.right() && t.y >= pb.y && t.y <= pb.bottom()
     };
-    if let Some(t) = &al.title {
-        push_styled_label(sb, t, al.title_border, al.title_bbox);
-    }
-    for t in &al.extra_titles {
-        push_styled_label(sb, t, al.title_border, al.title_bbox);
-    }
-    if let Some(a) = &al.abc_label
-        && !a.text.is_empty()
-    {
-        let pb = al.plot_box;
-        let is_inner = a.x >= pb.x && a.x <= pb.right() && a.y >= pb.y && a.y <= pb.bottom();
-        push_styled_label(sb, a, al.abc_border || is_inner, al.abc_bbox);
-    }
+    let push_styled_label =
+        |sb: &mut SceneBuilder<'_>, t: &PositionedText, border: bool, border_w: f64, bbox: bool| {
+            if t.text.is_empty() {
+                return;
+            }
+            let text_bbox = if bbox {
+                Some(TextBbox {
+                    facecolor: Color::WHITE.with_alpha(0.92),
+                    edgecolor: sb.theme.axes_edgecolor.with_alpha(0.85),
+                    linewidth_pt: 0.5,
+                    pad_x_pt: 3.0,
+                    pad_y_pt: 1.8,
+                    radius_pt: 1.5,
+                })
+            } else {
+                None
+            };
+            sb.labels.push(TextLabel {
+                text: t.text.clone(),
+                x_pt: t.x,
+                y_pt: t.y,
+                font_size_pt: t.font_size,
+                weight: t.weight,
+                color: t.color,
+                align: t.align,
+                rotation_deg: t.rotation_deg,
+                border_color: if border { Some(Color::WHITE) } else { None },
+                border_width_pt: if border { border_w } else { 0.0 },
+                bbox: text_bbox,
+            });
+        };
     if let Some(xl) = &al.xlabel {
         push_positioned_label(&mut sb.labels, xl);
     }
     if let Some(yl) = &al.ylabel {
         push_positioned_label(&mut sb.labels, yl);
+    }
+    // Outer titles and outer abc first
+    if let Some(t) = &al.title
+        && !is_inside_plot(t)
+    {
+        push_styled_label(sb, t, al.title_border, 2.0, al.title_bbox);
+    }
+    for t in &al.extra_titles {
+        if !is_inside_plot(t) {
+            push_styled_label(sb, t, al.title_border, 2.0, al.title_bbox);
+        }
+    }
+    if let Some(a) = &al.abc_label
+        && !a.text.is_empty()
+        && !is_inside_plot(a)
+    {
+        push_styled_label(sb, a, al.abc_border, 2.0, al.abc_bbox);
+    }
+    // Inner titles and inner abc drawn LAST so they sit cleanly above all series & annotations
+    if let Some(t) = &al.title
+        && is_inside_plot(t)
+    {
+        push_styled_label(
+            sb,
+            t,
+            al.title_border || !al.title_bbox,
+            2.5,
+            al.title_bbox,
+        );
+    }
+    for t in &al.extra_titles {
+        if is_inside_plot(t) {
+            push_styled_label(
+                sb,
+                t,
+                al.title_border || !al.title_bbox,
+                2.5,
+                al.title_bbox,
+            );
+        }
+    }
+    if let Some(a) = &al.abc_label
+        && !a.text.is_empty()
+        && is_inside_plot(a)
+    {
+        push_styled_label(sb, a, true, 2.0, al.abc_bbox);
     }
 
     for (panel_spec, panel_layout) in ax.panels.iter().zip(al.panels.iter()) {
@@ -1387,6 +1425,7 @@ pub(crate) fn push_positioned_label(labels: &mut Vec<TextLabel>, pt: &Positioned
         rotation_deg: pt.rotation_deg,
         border_color: None,
         border_width_pt: 0.0,
+        bbox: None,
     });
 }
 
@@ -1518,6 +1557,7 @@ fn collect_annotations(sb: &mut SceneBuilder<'_>, ax: &AxesSpec, al: &AxesLayout
                     } else {
                         0.0
                     },
+                    bbox: None,
                 });
             }
         }
@@ -1732,7 +1772,12 @@ fn tessellate_axes_2d(
             && ax.config.x_color == ax.config.y_color;
         let x_on_top_spine = al.x_tick_loc == Some(Side::Top);
         let y_on_right_spine = al.y_tick_loc == Some(Side::Right);
-        let edge_lw = theme.axes_linewidth;
+        let max_spine_lw = (pb.width.min(pb.height) * 0.2).max(1.0);
+        let edge_lw = if theme.axes_linewidth.is_finite() && theme.axes_linewidth > 0.0 {
+            theme.axes_linewidth.min(max_spine_lw)
+        } else {
+            0.0
+        };
         let hw = 0.5 * edge_lw;
         let sx_draw0 = if x_bounded { sx0 } else { sx0 - hw };
         let sx_draw1 = if x_bounded { sx1 } else { sx1 + hw };
@@ -2042,49 +2087,93 @@ pub(crate) fn tessellate_cartesian_ticks(
         .ytick_len_pt
         .filter(|v| v.is_finite() && *v >= 0.0)
         .unwrap_or(theme.tick_major_size);
-    let major_w_x = ax
+    let raw_major_w_x = ax
         .config
         .xtick_width_pt
-        .filter(|v| v.is_finite() && *v > 0.0)
+        .filter(|v| v.is_finite() && *v >= 0.0)
         .unwrap_or(theme.tick_major_width);
-    let major_w_y = ax
+    let raw_major_w_y = ax
         .config
         .ytick_width_pt
-        .filter(|v| v.is_finite() && *v > 0.0)
+        .filter(|v| v.is_finite() && *v >= 0.0)
         .unwrap_or(theme.tick_major_width);
-    let minor_len_x = if ax.config.xtick_len_pt.is_some() {
+    let x_major_px: Vec<f64> = x_ticks
+        .major
+        .iter()
+        .map(|t| mapper.map_x(t.value))
+        .filter(|px| px.is_finite() && *px >= sx_span.0 - 0.5 && *px <= sx_span.1 + 0.5)
+        .collect();
+    let y_major_py: Vec<f64> = y_ticks
+        .major
+        .iter()
+        .map(|t| mapper.map_y(t.value))
+        .filter(|py| py.is_finite() && *py >= sy_span.0 - 0.5 && *py <= sy_span.1 + 0.5)
+        .collect();
+    let major_w_x = clamp_tick_width_pt(raw_major_w_x, &x_major_px, pb.width);
+    let major_w_y = clamp_tick_width_pt(raw_major_w_y, &y_major_py, pb.height);
+    let minor_len_x = if major_w_x <= 0.0 {
+        0.0
+    } else if ax.config.xtick_len_pt.is_some() {
         major_len_x * 0.6
     } else {
         theme.tick_minor_size
     };
-    let minor_len_y = if ax.config.ytick_len_pt.is_some() {
+    let minor_len_y = if major_w_y <= 0.0 {
+        0.0
+    } else if ax.config.ytick_len_pt.is_some() {
         major_len_y * 0.6
     } else {
         theme.tick_minor_size
     };
-    let minor_w_x = if ax.config.xtick_width_pt.is_some() {
+    let raw_minor_w_x = if major_w_x <= 0.0 {
+        0.0
+    } else if ax.config.xtick_width_pt.is_some() {
         (major_w_x * 0.75).max(0.25)
     } else {
         theme.tick_minor_width
     };
-    let minor_w_y = if ax.config.ytick_width_pt.is_some() {
+    let raw_minor_w_y = if major_w_y <= 0.0 {
+        0.0
+    } else if ax.config.ytick_width_pt.is_some() {
         (major_w_y * 0.75).max(0.25)
     } else {
         theme.tick_minor_width
     };
+    let x_minor_px: Vec<f64> = x_ticks
+        .minor
+        .iter()
+        .map(|&v| mapper.map_x(v))
+        .filter(|px| px.is_finite() && *px >= sx_span.0 - 0.5 && *px <= sx_span.1 + 0.5)
+        .collect();
+    let y_minor_py: Vec<f64> = y_ticks
+        .minor
+        .iter()
+        .map(|&v| mapper.map_y(v))
+        .filter(|py| py.is_finite() && *py >= sy_span.0 - 0.5 && *py <= sy_span.1 + 0.5)
+        .collect();
+    let minor_w_x = clamp_tick_width_pt(raw_minor_w_x, &x_minor_px, pb.width);
+    let minor_w_y = clamp_tick_width_pt(raw_minor_w_y, &y_minor_py, pb.height);
     let fs_x = tick_label_size_x
         .filter(|s| s.is_finite() && *s > 0.0)
         .unwrap_or(theme.tick_label_size);
     let fs_y = tick_label_size_y
         .filter(|s| s.is_finite() && *s > 0.0)
         .unwrap_or(theme.tick_label_size);
-    let tick_out_x = match dir_x {
-        TickDirection::Out | TickDirection::InOut => major_len_x,
-        TickDirection::In => 0.0,
+    let tick_out_x = if major_w_x <= 0.0 {
+        0.0
+    } else {
+        match dir_x {
+            TickDirection::Out | TickDirection::InOut => major_len_x,
+            TickDirection::In => 0.0,
+        }
     };
-    let tick_out_y = match dir_y {
-        TickDirection::Out | TickDirection::InOut => major_len_y,
-        TickDirection::In => 0.0,
+    let tick_out_y = if major_w_y <= 0.0 {
+        0.0
+    } else {
+        match dir_y {
+            TickDirection::Out | TickDirection::InOut => major_len_y,
+            TickDirection::In => 0.0,
+        }
     };
     let tick_c_x = ax.config.x_color.unwrap_or(theme.tick_color);
     let tick_c_y = ax.config.y_color.unwrap_or(theme.tick_color);
@@ -2100,7 +2189,7 @@ pub(crate) fn tessellate_cartesian_ticks(
         if !px.is_finite() || px < sx_span.0 - 0.5 || px > sx_span.1 + 0.5 {
             continue;
         }
-        if major_len_x > 0.0 {
+        if major_len_x > 0.0 && major_w_x > 0.0 {
             let (y1, y2) = tick_endpoints(x_base_y, major_len_x, dir_x, x_outward);
             b2.push_line_segment(px, y1, px, y2, major_w_x, tick_col_x);
         }
@@ -2145,11 +2234,15 @@ pub(crate) fn tessellate_cartesian_ticks(
                 rotation_deg: rot,
                 border_color: None,
                 border_width_pt: 0.0,
+                bbox: None,
             });
         }
     }
 
-    if ax.config.minor_ticks_x.unwrap_or(theme.tick_minor_visible) && minor_len_x > 0.0 {
+    if ax.config.minor_ticks_x.unwrap_or(theme.tick_minor_visible)
+        && minor_len_x > 0.0
+        && minor_w_x > 0.0
+    {
         for &mv in &x_ticks.minor {
             let px = mapper.map_x(mv);
             if !px.is_finite() || px < sx_span.0 - 0.5 || px > sx_span.1 + 0.5 {
@@ -2169,7 +2262,7 @@ pub(crate) fn tessellate_cartesian_ticks(
         if !py.is_finite() || py < sy_span.0 - 0.5 || py > sy_span.1 + 0.5 {
             continue;
         }
-        if major_len_y > 0.0 {
+        if major_len_y > 0.0 && major_w_y > 0.0 {
             let (x1, x2) = tick_endpoints(y_base_x, major_len_y, dir_y, y_outward);
             b2.push_line_segment(x1, py, x2, py, major_w_y, tick_col_y);
         }
@@ -2216,11 +2309,15 @@ pub(crate) fn tessellate_cartesian_ticks(
                 rotation_deg: rot,
                 border_color: None,
                 border_width_pt: 0.0,
+                bbox: None,
             });
         }
     }
 
-    if ax.config.minor_ticks_y.unwrap_or(theme.tick_minor_visible) && minor_len_y > 0.0 {
+    if ax.config.minor_ticks_y.unwrap_or(theme.tick_minor_visible)
+        && minor_len_y > 0.0
+        && minor_w_y > 0.0
+    {
         for &mv in &y_ticks.minor {
             let py = mapper.map_y(mv);
             if !py.is_finite() || py < sy_span.0 - 0.5 || py > sy_span.1 + 0.5 {
@@ -2230,6 +2327,30 @@ pub(crate) fn tessellate_cartesian_ticks(
             b2.push_line_segment(x1, py, x2, py, minor_w_y, tick_col_y);
         }
     }
+}
+
+fn clamp_tick_width_pt(raw_w: f64, tick_positions: &[f64], axis_span_pt: f64) -> f64 {
+    if !raw_w.is_finite() || raw_w <= 0.0 {
+        return 0.0;
+    }
+    let mut min_gap = f64::INFINITY;
+    if tick_positions.len() >= 2 {
+        let mut sorted = tick_positions.to_vec();
+        sorted.sort_by(f64::total_cmp);
+        for w in sorted.windows(2) {
+            let g = (w[1] - w[0]).abs();
+            if g > 1e-3 {
+                min_gap = min_gap.min(g);
+            }
+        }
+    }
+    let span_cap = (axis_span_pt * 0.12).max(1.0);
+    let gap_cap = if min_gap.is_finite() {
+        (min_gap * 0.4).max(1.0)
+    } else {
+        span_cap
+    };
+    raw_w.min(gap_cap).min(span_cap).min(8.0)
 }
 
 pub(crate) fn tick_endpoints(pos: f64, size: f64, dir: TickDirection, positive_outward: bool) -> (f64, f64) {
@@ -5026,6 +5147,7 @@ fn tessellate_axes_3d(
                     rotation_deg: 0.0,
                     border_color: None,
                     border_width_pt: 0.0,
+                    bbox: None,
                 });
             }
         }
@@ -5053,6 +5175,7 @@ fn tessellate_axes_3d(
                     rotation_deg: 0.0,
                     border_color: None,
                     border_width_pt: 0.0,
+                    bbox: None,
                 });
             }
         }
@@ -5088,6 +5211,7 @@ fn tessellate_axes_3d(
                     rotation_deg: 0.0,
                     border_color: None,
                     border_width_pt: 0.0,
+                    bbox: None,
                 });
             }
         }
@@ -5105,6 +5229,7 @@ fn tessellate_axes_3d(
                 rotation_deg: -90.0,
                 border_color: None,
                 border_width_pt: 0.0,
+                bbox: None,
             });
         }
     }
@@ -5410,15 +5535,155 @@ fn clean_sorted_boundaries(boundaries: &[f64]) -> Option<Vec<f64>> {
     if !clean.windows(2).all(|w| w[0] <= w[1]) {
         clean.sort_by(|a, b| a.total_cmp(b));
     }
+    clean.dedup_by(|a, b| (*a - *b).abs() <= 1e-12 * a.abs().max(b.abs()).max(1.0));
+    if clean.len() < 2 {
+        return None;
+    }
     Some(clean)
 }
 
+fn colorbar_value_to_frac(v: f64, vmin: f64, vmax: f64, norm: &ColorNorm) -> Option<f64> {
+    if !v.is_finite() {
+        return None;
+    }
+    match norm {
+        ColorNorm::Boundary(edges)
+        | ColorNorm::Discrete {
+            boundaries: edges, ..
+        }
+        | ColorNorm::Segmented(edges) => {
+            if let Some(clean) = clean_sorted_boundaries(edges) {
+                let n_bins = clean.len() - 1;
+                let lo = clean[0];
+                let hi = clean[n_bins];
+                let span = (hi - lo).abs();
+                if span < 1e-30 {
+                    return None;
+                }
+                let tol = 1e-6 * span;
+                if v < lo - tol || v > hi + tol {
+                    return None;
+                }
+                if v <= lo {
+                    return Some(0.0);
+                }
+                if v >= hi {
+                    return Some(1.0);
+                }
+                let idx = clean
+                    .partition_point(|&b| b <= v)
+                    .saturating_sub(1)
+                    .min(n_bins - 1);
+                let e0 = clean[idx];
+                let e1 = clean[idx + 1];
+                let local = if (e1 - e0).abs() < 1e-30 {
+                    0.0
+                } else {
+                    ((v - e0) / (e1 - e0)).clamp(0.0, 1.0)
+                };
+                return Some(((idx as f64 + local) / n_bins as f64).clamp(0.0, 1.0));
+            }
+        }
+        _ => {}
+    }
+
+    if !vmin.is_finite() || !vmax.is_finite() {
+        return None;
+    }
+    let (lo, hi) = if vmin <= vmax {
+        (vmin, vmax)
+    } else {
+        (vmax, vmin)
+    };
+    let span = hi - lo;
+    if span.abs() < 1e-30 {
+        return None;
+    }
+    let raw_u = (v - lo) / span;
+    if !(-1e-6..=1.0 + 1e-6).contains(&raw_u) {
+        return None;
+    }
+    let u = match norm {
+        ColorNorm::Log | ColorNorm::SymLog { .. } => norm.normalize(v, lo, hi),
+        _ => raw_u,
+    };
+    Some(u.clamp(0.0, 1.0))
+}
+
+fn adjust_colorbar_rect_and_label(
+    mut bar_rect: Rect,
+    horizontal: bool,
+    label: Option<&PositionedText>,
+    fig_w: f64,
+    fig_h: f64,
+) -> (Rect, Option<PositionedText>) {
+    let Some(orig_lbl) = label else {
+        return (bar_rect, None);
+    };
+    let mut lbl = orig_lbl.clone();
+    if !fig_w.is_finite() || !fig_h.is_finite() || fig_w <= 8.0 || fig_h <= 8.0 {
+        return (bar_rect, Some(lbl));
+    }
+    let margin = 2.0;
+    let (tw, th) = estimate_text_size(&lbl.text, lbl.font_size, lbl.weight == FontWeight::Bold);
+    let (sin_r, cos_r) = lbl.rotation_deg.to_radians().sin_cos();
+    let box_w = tw * cos_r.abs() + th * sin_r.abs();
+    let box_h = tw * sin_r.abs() + th * cos_r.abs();
+    let (left_ext, right_ext) = match lbl.align {
+        TextAlign::Left => (0.5 * th * sin_r.abs(), box_w - 0.5 * th * sin_r.abs()),
+        TextAlign::Right => (box_w - 0.5 * th * sin_r.abs(), 0.5 * th * sin_r.abs()),
+        TextAlign::Center => (0.5 * box_w, 0.5 * box_w),
+    };
+    let half_h = 0.5 * box_h;
+
+    if horizontal {
+        if lbl.x > bar_rect.right() && lbl.x + right_ext > fig_w - margin {
+            let overflow = (lbl.x + right_ext) - (fig_w - margin);
+            let shrink = overflow.min((bar_rect.width - 12.0).max(0.0));
+            bar_rect.width -= shrink;
+            lbl.x -= shrink;
+        } else if lbl.x < bar_rect.x && lbl.x - left_ext < margin {
+            let overflow = margin - (lbl.x - left_ext);
+            let shrink = overflow.min((bar_rect.width - 12.0).max(0.0));
+            bar_rect.x += shrink;
+            bar_rect.width -= shrink;
+            lbl.x += shrink;
+        }
+    } else if lbl.y < bar_rect.y && lbl.y - half_h < margin {
+        let overflow = margin - (lbl.y - half_h);
+        let shrink = overflow.min((bar_rect.height - 12.0).max(0.0));
+        bar_rect.y += shrink;
+        bar_rect.height -= shrink;
+        lbl.y += shrink;
+    } else if lbl.y > bar_rect.bottom() && lbl.y + half_h > fig_h - margin {
+        let overflow = (lbl.y + half_h) - (fig_h - margin);
+        let shrink = overflow.min((bar_rect.height - 12.0).max(0.0));
+        bar_rect.height -= shrink;
+        lbl.y -= shrink;
+    }
+
+    let min_x = margin + left_ext;
+    let max_x = fig_w - margin - right_ext;
+    if min_x <= max_x {
+        lbl.x = lbl.x.clamp(min_x, max_x);
+    }
+    let min_y = margin + half_h;
+    let max_y = fig_h - margin - half_h;
+    if min_y <= max_y {
+        lbl.y = lbl.y.clamp(min_y, max_y);
+    }
+    (bar_rect, Some(lbl))
+}
+
+#[allow(clippy::too_many_arguments)]
 fn tessellate_colorbar(
     b2: &mut MeshBuilder2D,
     labels: &mut Vec<TextLabel>,
     cb: &ColorbarLayout,
     spec: &FigureSpec,
     theme: &Theme,
+    fig_w: f64,
+    fig_h: f64,
 ) -> Result<(), WgpuError> {
     if let Some(fr) = cb.frame_rect {
         let bg = color_to_arr(theme.axes_facecolor, cb.frame_alpha);
@@ -5426,7 +5691,11 @@ fn tessellate_colorbar(
         b2.push_rect(fr.x, fr.y, fr.width, fr.height, bg);
         b2.push_rect_outline(fr.x, fr.y, fr.width, fr.height, theme.axes_linewidth, edge);
     }
-    let full = cb.bar_rect;
+    let (full, adjusted_label) = if cb.frame_rect.is_some() {
+        (cb.bar_rect, cb.label.clone())
+    } else {
+        adjust_colorbar_rect_and_label(cb.bar_rect, cb.horizontal, cb.label.as_ref(), fig_w, fig_h)
+    };
     if !full.x.is_finite()
         || !full.y.is_finite()
         || !full.width.is_finite()
@@ -5440,10 +5709,14 @@ fn tessellate_colorbar(
     let has_max = matches!(cb.extend, ColorbarExtend::Max | ColorbarExtend::Both);
     let thickness = if cb.horizontal { full.height } else { full.width };
     let full_len = if cb.horizontal { full.width } else { full.height };
-    let cap_len = if let Some(custom_cap) = cb.extend_size_pt.filter(|v| v.is_finite() && *v > 0.0) {
-        custom_cap.min(0.35 * full_len)
+    let cap_len = if has_min || has_max {
+        if let Some(custom_cap) = cb.extend_size_pt.filter(|v| v.is_finite() && *v > 0.0) {
+            custom_cap.min(0.35 * full_len)
+        } else {
+            (0.7 * thickness).min(0.18 * full_len).max(0.0)
+        }
     } else {
-        (0.65 * thickness).min(0.18 * full_len)
+        0.0
     };
     let min_in = if has_min { cap_len } else { 0.0 };
     let max_in = if has_max { cap_len } else { 0.0 };
@@ -5470,8 +5743,13 @@ fn tessellate_colorbar(
     };
     let stops = 64usize;
 
-    let span = cb.vmax - cb.vmin;
-    let valid_span = cb.vmin.is_finite() && cb.vmax.is_finite() && span.abs() >= 1e-30;
+    let (lo_v, hi_v) = if cb.vmin <= cb.vmax {
+        (cb.vmin, cb.vmax)
+    } else {
+        (cb.vmax, cb.vmin)
+    };
+    let span = hi_v - lo_v;
+    let valid_span = lo_v.is_finite() && hi_v.is_finite() && span.abs() >= 1e-30;
 
     let discrete_edges: Option<(Vec<f64>, Option<&ColorNorm>)> = match &cb.norm {
         ColorNorm::Boundary(edges) => clean_sorted_boundaries(edges).map(|c| (c, None)),
@@ -5481,17 +5759,16 @@ fn tessellate_colorbar(
         _ => None,
     };
 
-    if let Some((clean, inner_norm)) = discrete_edges {
+    if let Some((clean, inner_norm)) = &discrete_edges {
         let n_bins = clean.len() - 1;
         let lo_b = clean[0];
         let hi_b = clean[n_bins];
-        let mut edge_fracs = Vec::with_capacity(n_bins.saturating_sub(1));
 
         for b in 0..n_bins {
             let t = if let Some(inner) = inner_norm {
                 let center = 0.5 * (clean[b] + clean[b + 1]);
                 if (hi_b - lo_b).abs() < 1e-30 {
-                    inner.normalize(center, cb.vmin, cb.vmax)
+                    inner.normalize(center, lo_v, hi_v)
                 } else {
                     inner.normalize(center, lo_b, hi_b)
                 }
@@ -5499,42 +5776,16 @@ fn tessellate_colorbar(
                 (b as f64 + 0.5) / n_bins as f64
             };
             let col = sample_col(t);
-            let (f0, f1) = if valid_span {
-                let a = ((clean[b] - cb.vmin) / span).clamp(0.0, 1.0);
-                let c = ((clean[b + 1] - cb.vmin) / span).clamp(0.0, 1.0);
-                if a <= c { (a, c) } else { (c, a) }
-            } else {
-                (b as f64 / n_bins as f64, (b + 1) as f64 / n_bins as f64)
-            };
-            if b > 0 {
-                edge_fracs.push(f0);
-            }
-            if (f1 - f0) <= 1e-9 {
-                continue;
-            }
+            let f0 = b as f64 / n_bins as f64;
+            let f1 = (b + 1) as f64 / n_bins as f64;
             if cb.horizontal {
                 let x0 = r.x + f0 * r.width;
-                let w = (f1 - f0) * r.width;
-                b2.push_rect(x0, r.y, w, r.height, col);
+                let x1 = r.x + f1 * r.width;
+                b2.push_rect(x0, r.y, (x1 - x0).max(0.0), r.height, col);
             } else {
                 let y1 = r.bottom() - f0 * r.height;
                 let y0 = r.bottom() - f1 * r.height;
                 b2.push_rect(r.x, y0, r.width, (y1 - y0).abs(), col);
-            }
-        }
-
-        if cb.draw_edges {
-            let edge_col = color_to_arr(theme.axes_edgecolor, 1.0);
-            for f in edge_fracs {
-                if f > 1e-6 && f < 1.0 - 1e-6 {
-                    if cb.horizontal {
-                        let ex = r.x + f * r.width;
-                        b2.push_line_segment(ex, r.y, ex, r.bottom(), 0.5, edge_col);
-                    } else {
-                        let ey = r.bottom() - f * r.height;
-                        b2.push_line_segment(r.x, ey, r.right(), ey, 0.5, edge_col);
-                    }
-                }
             }
         }
     } else {
@@ -5545,22 +5796,12 @@ fn tessellate_colorbar(
             && valid_span
             && vcenter.is_finite()
         {
-            let tc = ((vcenter - cb.vmin) / span).clamp(0.0, 1.0);
+            let tc = ((vcenter - lo_v) / span).clamp(0.0, 1.0);
             if tc > 0.0 && tc < 1.0 {
                 ts.push(tc);
                 ts.sort_by(f64::total_cmp);
                 ts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
             }
-        } else if let ColorNorm::Segmented(levels) = &cb.norm
-            && valid_span
-        {
-            for &lvl in levels {
-                if lvl.is_finite() {
-                    ts.push(((lvl - cb.vmin) / span).clamp(0.0, 1.0));
-                }
-            }
-            ts.sort_by(f64::total_cmp);
-            ts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
         }
         let n_ts = ts.len();
         let base = b2.verts.len() as u32;
@@ -5568,11 +5809,10 @@ fn tessellate_colorbar(
             let sample_t = match &cb.norm {
                 ColorNorm::TwoSlope { .. }
                 | ColorNorm::Diverging { .. }
-                | ColorNorm::Segmented(_)
                 | ColorNorm::Power { .. }
                     if valid_span =>
                 {
-                    cb.norm.normalize(cb.vmin + t * span, cb.vmin, cb.vmax)
+                    cb.norm.normalize(lo_v + t * span, lo_v, hi_v)
                 }
                 _ => t,
             };
@@ -5603,20 +5843,39 @@ fn tessellate_colorbar(
             if cb.horizontal {
                 b2.push_rect(full.x, r.y, (r.x - full.x).max(0.0), r.height, col);
             } else {
-                b2.push_rect(r.x, r.bottom(), r.width, (full.bottom() - r.bottom()).max(0.0), col);
+                b2.push_rect(
+                    r.x,
+                    r.bottom(),
+                    r.width,
+                    (full.bottom() - r.bottom()).max(0.0),
+                    col,
+                );
             }
         }
         if has_max {
             let col = sample_col(1.0);
             if cb.horizontal {
-                b2.push_rect(r.right(), r.y, (full.right() - r.right()).max(0.0), r.height, col);
+                b2.push_rect(
+                    r.right(),
+                    r.y,
+                    (full.right() - r.right()).max(0.0),
+                    r.height,
+                    col,
+                );
             } else {
                 b2.push_rect(r.x, full.y, r.width, (r.y - full.y).max(0.0), col);
             }
         }
-        if theme.colorbar_frameon {
+        if theme.colorbar_frameon && theme.axes_linewidth > 0.0 {
             let edge_col = color_to_arr(theme.axes_edgecolor, 1.0);
-            b2.push_rect_outline(full.x, full.y, full.width, full.height, theme.axes_linewidth, edge_col);
+            b2.push_rect_outline(
+                full.x,
+                full.y,
+                full.width,
+                full.height,
+                theme.axes_linewidth,
+                edge_col,
+            );
         }
     } else {
         if has_min {
@@ -5647,7 +5906,7 @@ fn tessellate_colorbar(
             b2.push_convex_poly(&pts, col);
         }
 
-        if theme.colorbar_frameon {
+        if theme.colorbar_frameon && theme.axes_linewidth > 0.0 {
             let edge_col = color_to_arr(theme.axes_edgecolor, 1.0);
             let lw = theme.axes_linewidth;
             if !has_min && !has_max {
@@ -5686,6 +5945,32 @@ fn tessellate_colorbar(
         }
     }
 
+    if cb.draw_edges
+        && let Some((clean, _)) = &discrete_edges
+    {
+        let n_bins = clean.len() - 1;
+        let edge_col = color_to_arr(theme.axes_edgecolor, 1.0);
+        let edge_lw = theme.axes_linewidth.max(0.5);
+        let mut draw_divider = |f: f64| {
+            if cb.horizontal {
+                let ex = r.x + f * r.width;
+                b2.push_line_segment(ex, r.y, ex, r.bottom(), edge_lw, edge_col);
+            } else {
+                let ey = r.bottom() - f * r.height;
+                b2.push_line_segment(r.x, ey, r.right(), ey, edge_lw, edge_col);
+            }
+        };
+        for b in 1..n_bins {
+            draw_divider(b as f64 / n_bins as f64);
+        }
+        if has_min {
+            draw_divider(0.0);
+        }
+        if has_max {
+            draw_divider(1.0);
+        }
+    }
+
     let tick_len = cb
         .tick_len_pt
         .filter(|v| v.is_finite() && *v >= 0.0)
@@ -5704,21 +5989,21 @@ fn tessellate_colorbar(
         _ => cb.side,
     };
 
-    for t in &cb.ticks.major {
-        if !t.value.is_finite() || !valid_span {
-            continue;
-        }
-        let raw_u = (t.value - cb.vmin) / span;
-        if !(-1e-6..=1.0 + 1e-6).contains(&raw_u) {
-            continue;
-        }
-        let u = match &cb.norm {
-            ColorNorm::Log | ColorNorm::SymLog { .. } => {
-                cb.norm.normalize(t.value, cb.vmin, cb.vmax)
-            }
-            _ => raw_u.clamp(0.0, 1.0),
-        };
-        let (_, th) = estimate_text_size(&t.label, theme.tick_label_size, false);
+    let mut mapped_ticks: Vec<(f64, &str)> = cb
+        .ticks
+        .major
+        .iter()
+        .filter_map(|t| {
+            colorbar_value_to_frac(t.value, cb.vmin, cb.vmax, &cb.norm)
+                .map(|u| (u, t.label.as_str()))
+        })
+        .collect();
+    mapped_ticks.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+    let mut last_horiz_right = f64::NEG_INFINITY;
+    let mut last_vert_top = f64::INFINITY;
+    for (u, lbl_text) in mapped_ticks {
+        let (tw, th) = estimate_text_size(lbl_text, theme.tick_label_size, false);
 
         match tick_side {
             Side::Right => {
@@ -5727,18 +6012,22 @@ fn tessellate_colorbar(
                     let (x1, x2) = tick_endpoints(r.right(), tick_len, tick_dir, true);
                     b2.push_line_segment(x1, ty, x2, ty, tick_w, tick_col);
                 }
-                labels.push(TextLabel {
-                    text: t.label.clone(),
-                    x_pt: r.right() + outward_len + tick_pad,
-                    y_pt: ty,
-                    font_size_pt: theme.tick_label_size,
-                    weight: FontWeight::Normal,
-                    color: theme.tick_color,
-                    align: TextAlign::Left,
-                    rotation_deg: 0.0,
-                    border_color: None,
-                    border_width_pt: 0.0,
-                });
+                if !lbl_text.is_empty() && ty + 0.5 * th <= last_vert_top - 1.0 {
+                    last_vert_top = ty - 0.5 * th;
+                    labels.push(TextLabel {
+                        text: lbl_text.to_string(),
+                        x_pt: r.right() + outward_len + tick_pad,
+                        y_pt: ty,
+                        font_size_pt: theme.tick_label_size,
+                        weight: FontWeight::Normal,
+                        color: theme.tick_color,
+                        align: TextAlign::Left,
+                        rotation_deg: 0.0,
+                        border_color: None,
+                        border_width_pt: 0.0,
+                        bbox: None,
+                    });
+                }
             }
             Side::Left => {
                 let ty = r.bottom() - u * r.height;
@@ -5746,18 +6035,22 @@ fn tessellate_colorbar(
                     let (x1, x2) = tick_endpoints(r.x, tick_len, tick_dir, false);
                     b2.push_line_segment(x1, ty, x2, ty, tick_w, tick_col);
                 }
-                labels.push(TextLabel {
-                    text: t.label.clone(),
-                    x_pt: r.x - outward_len - tick_pad,
-                    y_pt: ty,
-                    font_size_pt: theme.tick_label_size,
-                    weight: FontWeight::Normal,
-                    color: theme.tick_color,
-                    align: TextAlign::Right,
-                    rotation_deg: 0.0,
-                    border_color: None,
-                    border_width_pt: 0.0,
-                });
+                if !lbl_text.is_empty() && ty + 0.5 * th <= last_vert_top - 1.0 {
+                    last_vert_top = ty - 0.5 * th;
+                    labels.push(TextLabel {
+                        text: lbl_text.to_string(),
+                        x_pt: r.x - outward_len - tick_pad,
+                        y_pt: ty,
+                        font_size_pt: theme.tick_label_size,
+                        weight: FontWeight::Normal,
+                        color: theme.tick_color,
+                        align: TextAlign::Right,
+                        rotation_deg: 0.0,
+                        border_color: None,
+                        border_width_pt: 0.0,
+                        bbox: None,
+                    });
+                }
             }
             Side::Bottom => {
                 let tx = r.x + u * r.width;
@@ -5765,18 +6058,22 @@ fn tessellate_colorbar(
                     let (y1, y2) = tick_endpoints(r.bottom(), tick_len, tick_dir, true);
                     b2.push_line_segment(tx, y1, tx, y2, tick_w, tick_col);
                 }
-                labels.push(TextLabel {
-                    text: t.label.clone(),
-                    x_pt: tx,
-                    y_pt: r.bottom() + outward_len + tick_pad + 0.5 * th,
-                    font_size_pt: theme.tick_label_size,
-                    weight: FontWeight::Normal,
-                    color: theme.tick_color,
-                    align: TextAlign::Center,
-                    rotation_deg: 0.0,
-                    border_color: None,
-                    border_width_pt: 0.0,
-                });
+                if !lbl_text.is_empty() && tx - 0.5 * tw >= last_horiz_right + 1.5 {
+                    last_horiz_right = tx + 0.5 * tw;
+                    labels.push(TextLabel {
+                        text: lbl_text.to_string(),
+                        x_pt: tx,
+                        y_pt: r.bottom() + outward_len + tick_pad + 0.5 * th,
+                        font_size_pt: theme.tick_label_size,
+                        weight: FontWeight::Normal,
+                        color: theme.tick_color,
+                        align: TextAlign::Center,
+                        rotation_deg: 0.0,
+                        border_color: None,
+                        border_width_pt: 0.0,
+                        bbox: None,
+                    });
+                }
             }
             Side::Top => {
                 let tx = r.x + u * r.width;
@@ -5784,38 +6081,32 @@ fn tessellate_colorbar(
                     let (y1, y2) = tick_endpoints(r.y, tick_len, tick_dir, false);
                     b2.push_line_segment(tx, y1, tx, y2, tick_w, tick_col);
                 }
-                labels.push(TextLabel {
-                    text: t.label.clone(),
-                    x_pt: tx,
-                    y_pt: r.y - outward_len - tick_pad - 0.5 * th,
-                    font_size_pt: theme.tick_label_size,
-                    weight: FontWeight::Normal,
-                    color: theme.tick_color,
-                    align: TextAlign::Center,
-                    rotation_deg: 0.0,
-                    border_color: None,
-                    border_width_pt: 0.0,
-                });
+                if !lbl_text.is_empty() && tx - 0.5 * tw >= last_horiz_right + 1.5 {
+                    last_horiz_right = tx + 0.5 * tw;
+                    labels.push(TextLabel {
+                        text: lbl_text.to_string(),
+                        x_pt: tx,
+                        y_pt: r.y - outward_len - tick_pad - 0.5 * th,
+                        font_size_pt: theme.tick_label_size,
+                        weight: FontWeight::Normal,
+                        color: theme.tick_color,
+                        align: TextAlign::Center,
+                        rotation_deg: 0.0,
+                        border_color: None,
+                        border_width_pt: 0.0,
+                        bbox: None,
+                    });
+                }
             }
         }
     }
 
-    if cb.minor_ticks && tick_len > 0.0 && valid_span {
+    if cb.minor_ticks && tick_len > 0.0 {
         let minor_len = (tick_len * 0.6).min(theme.tick_minor_size.max(tick_len * 0.5));
         let minor_w = theme.tick_minor_width;
         for &mv in &cb.ticks.minor {
-            if !mv.is_finite() {
+            let Some(u) = colorbar_value_to_frac(mv, cb.vmin, cb.vmax, &cb.norm) else {
                 continue;
-            }
-            let raw_u = (mv - cb.vmin) / span;
-            if !(-1e-6..=1.0 + 1e-6).contains(&raw_u) {
-                continue;
-            }
-            let u = match &cb.norm {
-                ColorNorm::Log | ColorNorm::SymLog { .. } => {
-                    cb.norm.normalize(mv, cb.vmin, cb.vmax)
-                }
-                _ => raw_u.clamp(0.0, 1.0),
             };
             match tick_side {
                 Side::Right => {
@@ -5842,7 +6133,7 @@ fn tessellate_colorbar(
         }
     }
 
-    if let Some(lbl) = &cb.label {
+    if let Some(lbl) = &adjusted_label {
         push_positioned_label(labels, lbl);
     }
 
@@ -6032,6 +6323,7 @@ fn tessellate_legend(
                 rotation_deg: 0.0,
                 border_color: None,
                 border_width_pt: 0.0,
+                bbox: None,
             });
         }
     }
@@ -6392,5 +6684,6 @@ fn tessellate_wcs_scalebar(
         rotation_deg: 0.0,
         border_color: None,
         border_width_pt: 0.0,
+        bbox: None,
     });
 }

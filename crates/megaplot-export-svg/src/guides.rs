@@ -2,11 +2,10 @@ use crate::SvgError;
 use crate::hatch::HatchRegistry;
 use crate::markers::push_marker;
 use crate::util::{
-    normalize_scalar, push_dash_attr, push_opacity_attr, push_positioned_text, push_text,
-    write_escaped_xml,
+    push_dash_attr, push_opacity_attr, push_positioned_text, push_text, write_escaped_xml,
 };
 use megaplot_core::{ColorNorm, ColorbarExtend, FigureSpec, LegendEntry, LegendSwatchKind, Side};
-use megaplot_layout::{ColorbarLayout, LegendLayout, Rect};
+use megaplot_layout::{ColorbarLayout, LegendLayout, PositionedText, Rect};
 use megaplot_style::{
     Color, Colormap, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme,
     TickDirection, estimate_text_size, format_mathtext,
@@ -33,7 +32,144 @@ fn clean_sorted_boundaries(boundaries: &[f64]) -> Option<Vec<f64>> {
     if !clean.windows(2).all(|w| w[0] <= w[1]) {
         clean.sort_by(|a, b| a.total_cmp(b));
     }
+    clean.dedup_by(|a, b| (*a - *b).abs() <= 1e-12 * a.abs().max(b.abs()).max(1.0));
+    if clean.len() < 2 {
+        return None;
+    }
     Some(clean)
+}
+
+fn colorbar_value_to_frac(v: f64, vmin: f64, vmax: f64, norm: &ColorNorm) -> Option<f64> {
+    if !v.is_finite() {
+        return None;
+    }
+    match norm {
+        ColorNorm::Boundary(edges)
+        | ColorNorm::Discrete {
+            boundaries: edges, ..
+        }
+        | ColorNorm::Segmented(edges) => {
+            if let Some(clean) = clean_sorted_boundaries(edges) {
+                let n_bins = clean.len() - 1;
+                let lo = clean[0];
+                let hi = clean[n_bins];
+                let span = (hi - lo).abs();
+                if span < 1e-30 {
+                    return None;
+                }
+                let tol = 1e-6 * span;
+                if v < lo - tol || v > hi + tol {
+                    return None;
+                }
+                if v <= lo {
+                    return Some(0.0);
+                }
+                if v >= hi {
+                    return Some(1.0);
+                }
+                let idx = clean
+                    .partition_point(|&b| b <= v)
+                    .saturating_sub(1)
+                    .min(n_bins - 1);
+                let e0 = clean[idx];
+                let e1 = clean[idx + 1];
+                let local = if (e1 - e0).abs() < 1e-30 {
+                    0.0
+                } else {
+                    ((v - e0) / (e1 - e0)).clamp(0.0, 1.0)
+                };
+                return Some(((idx as f64 + local) / n_bins as f64).clamp(0.0, 1.0));
+            }
+        }
+        _ => {}
+    }
+
+    if !vmin.is_finite() || !vmax.is_finite() {
+        return None;
+    }
+    let (lo, hi) = if vmin <= vmax {
+        (vmin, vmax)
+    } else {
+        (vmax, vmin)
+    };
+    let span = hi - lo;
+    if span.abs() < 1e-30 {
+        return None;
+    }
+    let raw_u = (v - lo) / span;
+    if !(-1e-6..=1.0 + 1e-6).contains(&raw_u) {
+        return None;
+    }
+    let u = match norm {
+        ColorNorm::Log | ColorNorm::SymLog { .. } => norm.normalize(v, lo, hi),
+        _ => raw_u,
+    };
+    Some(u.clamp(0.0, 1.0))
+}
+
+fn adjust_colorbar_rect_and_label(
+    mut bar_rect: Rect,
+    horizontal: bool,
+    label: Option<&PositionedText>,
+    fig_w: f64,
+    fig_h: f64,
+) -> (Rect, Option<PositionedText>) {
+    let Some(orig_lbl) = label else {
+        return (bar_rect, None);
+    };
+    let mut lbl = orig_lbl.clone();
+    if !fig_w.is_finite() || !fig_h.is_finite() || fig_w <= 8.0 || fig_h <= 8.0 {
+        return (bar_rect, Some(lbl));
+    }
+    let margin = 2.0;
+    let (tw, th) = estimate_text_size(&lbl.text, lbl.font_size, lbl.weight == FontWeight::Bold);
+    let (sin_r, cos_r) = lbl.rotation_deg.to_radians().sin_cos();
+    let box_w = tw * cos_r.abs() + th * sin_r.abs();
+    let box_h = tw * sin_r.abs() + th * cos_r.abs();
+    let (left_ext, right_ext) = match lbl.align {
+        TextAlign::Left => (0.5 * th * sin_r.abs(), box_w - 0.5 * th * sin_r.abs()),
+        TextAlign::Right => (box_w - 0.5 * th * sin_r.abs(), 0.5 * th * sin_r.abs()),
+        TextAlign::Center => (0.5 * box_w, 0.5 * box_w),
+    };
+    let half_h = 0.5 * box_h;
+
+    if horizontal {
+        if lbl.x > bar_rect.right() && lbl.x + right_ext > fig_w - margin {
+            let overflow = (lbl.x + right_ext) - (fig_w - margin);
+            let shrink = overflow.min((bar_rect.width - 12.0).max(0.0));
+            bar_rect.width -= shrink;
+            lbl.x -= shrink;
+        } else if lbl.x < bar_rect.x && lbl.x - left_ext < margin {
+            let overflow = margin - (lbl.x - left_ext);
+            let shrink = overflow.min((bar_rect.width - 12.0).max(0.0));
+            bar_rect.x += shrink;
+            bar_rect.width -= shrink;
+            lbl.x += shrink;
+        }
+    } else if lbl.y < bar_rect.y && lbl.y - half_h < margin {
+        let overflow = margin - (lbl.y - half_h);
+        let shrink = overflow.min((bar_rect.height - 12.0).max(0.0));
+        bar_rect.y += shrink;
+        bar_rect.height -= shrink;
+        lbl.y += shrink;
+    } else if lbl.y > bar_rect.bottom() && lbl.y + half_h > fig_h - margin {
+        let overflow = (lbl.y + half_h) - (fig_h - margin);
+        let shrink = overflow.min((bar_rect.height - 12.0).max(0.0));
+        bar_rect.height -= shrink;
+        lbl.y -= shrink;
+    }
+
+    let min_x = margin + left_ext;
+    let max_x = fig_w - margin - right_ext;
+    if min_x <= max_x {
+        lbl.x = lbl.x.clamp(min_x, max_x);
+    }
+    let min_y = margin + half_h;
+    let max_y = fig_h - margin - half_h;
+    if min_y <= max_y {
+        lbl.y = lbl.y.clamp(min_y, max_y);
+    }
+    (bar_rect, Some(lbl))
 }
 
 fn emit_gradient_stop(out: &mut String, t: f64, col: Color) {
@@ -71,17 +207,21 @@ pub fn write_colorbar_gradient_def(
         "<linearGradient id=\"cb-grad-{idx}\" x1=\"{x1}\" y1=\"{y1}\" x2=\"{x2}\" y2=\"{y2}\">"
     );
 
-    let span = cb.vmax - cb.vmin;
-    let valid_span = cb.vmin.is_finite() && cb.vmax.is_finite() && span.abs() >= 1e-30;
+    let (lo, hi) = if cb.vmin <= cb.vmax {
+        (cb.vmin, cb.vmax)
+    } else {
+        (cb.vmax, cb.vmin)
+    };
+    let span = hi - lo;
+    let valid_span = lo.is_finite() && hi.is_finite() && span.abs() >= 1e-30;
 
     match &cb.norm {
-        ColorNorm::Boundary(boundaries) if valid_span && boundaries.len() >= 2 => {
+        ColorNorm::Boundary(boundaries) if boundaries.len() >= 2 => {
             if let Some(clean) = clean_sorted_boundaries(boundaries) {
                 let n_bins = clean.len() - 1;
                 for i in 0..n_bins {
-                    let t0 = ((clean[i] - cb.vmin) / span).clamp(0.0, 1.0);
-                    let t1 = ((clean[i + 1] - cb.vmin) / span).clamp(0.0, 1.0);
-                    let (lo_t, hi_t) = if t0 <= t1 { (t0, t1) } else { (t1, t0) };
+                    let lo_t = i as f64 / n_bins as f64;
+                    let hi_t = (i + 1) as f64 / n_bins as f64;
                     let col = sample_cmap(&cmap, (i as f64 + 0.5) / n_bins as f64, cb.reverse);
                     emit_gradient_stop(out, lo_t, col);
                     emit_gradient_stop(out, hi_t, col);
@@ -90,18 +230,17 @@ pub fn write_colorbar_gradient_def(
                 emit_uniform_gradient_stops(out, &cmap, cb.reverse);
             }
         }
-        ColorNorm::Discrete { boundaries, inner } if valid_span && boundaries.len() >= 2 => {
+        ColorNorm::Discrete { boundaries, inner } if boundaries.len() >= 2 => {
             if let Some(clean) = clean_sorted_boundaries(boundaries) {
                 let n_bins = clean.len() - 1;
                 let lo_b = clean[0];
                 let hi_b = clean[n_bins];
                 for i in 0..n_bins {
-                    let t0 = ((clean[i] - cb.vmin) / span).clamp(0.0, 1.0);
-                    let t1 = ((clean[i + 1] - cb.vmin) / span).clamp(0.0, 1.0);
-                    let (lo_t, hi_t) = if t0 <= t1 { (t0, t1) } else { (t1, t0) };
+                    let lo_t = i as f64 / n_bins as f64;
+                    let hi_t = (i + 1) as f64 / n_bins as f64;
                     let center = 0.5 * (clean[i] + clean[i + 1]);
                     let raw_t = if (hi_b - lo_b).abs() < 1e-30 {
-                        inner.normalize(center, cb.vmin, cb.vmax)
+                        inner.normalize(center, lo, hi)
                     } else {
                         inner.normalize(center, lo_b, hi_b)
                     };
@@ -119,45 +258,27 @@ pub fn write_colorbar_gradient_def(
             let mut ts: Vec<f64> = (0..COLORBAR_STOPS)
                 .map(|s| s as f64 / (COLORBAR_STOPS - 1) as f64)
                 .collect();
-            let tc = ((vcenter - cb.vmin) / span).clamp(0.0, 1.0);
+            let tc = ((vcenter - lo) / span).clamp(0.0, 1.0);
             if tc > 0.0 && tc < 1.0 {
                 ts.push(tc);
                 ts.sort_by(f64::total_cmp);
                 ts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
             }
             for t in ts {
-                let val = cb.vmin + t * span;
-                let norm_t = cb.norm.normalize(val, cb.vmin, cb.vmax);
-                emit_gradient_stop(out, t, sample_cmap(&cmap, norm_t, cb.reverse));
-            }
-        }
-        ColorNorm::Segmented(levels) if valid_span && levels.len() >= 2 => {
-            let mut ts: Vec<f64> = (0..COLORBAR_STOPS)
-                .map(|s| s as f64 / (COLORBAR_STOPS - 1) as f64)
-                .collect();
-            for &lvl in levels {
-                if lvl.is_finite() {
-                    let tl = ((lvl - cb.vmin) / span).clamp(0.0, 1.0);
-                    ts.push(tl);
-                }
-            }
-            ts.sort_by(f64::total_cmp);
-            ts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
-            for t in ts {
-                let val = cb.vmin + t * span;
-                let norm_t = cb.norm.normalize(val, cb.vmin, cb.vmax);
+                let val = lo + t * span;
+                let norm_t = cb.norm.normalize(val, lo, hi);
                 emit_gradient_stop(out, t, sample_cmap(&cmap, norm_t, cb.reverse));
             }
         }
         ColorNorm::Power { .. } if valid_span => {
             for s in 0..COLORBAR_STOPS {
                 let t = s as f64 / (COLORBAR_STOPS - 1) as f64;
-                let val = cb.vmin + t * span;
-                let norm_t = cb.norm.normalize(val, cb.vmin, cb.vmax);
+                let val = lo + t * span;
+                let norm_t = cb.norm.normalize(val, lo, hi);
                 emit_gradient_stop(out, t, sample_cmap(&cmap, norm_t, cb.reverse));
             }
         }
-        ColorNorm::Linear | ColorNorm::Log | ColorNorm::SymLog { .. } => {
+        ColorNorm::Linear | ColorNorm::Log | ColorNorm::SymLog { .. } | ColorNorm::Segmented(_) => {
             emit_uniform_gradient_stops(out, &cmap, cb.reverse);
         }
         _ => {
@@ -175,6 +296,8 @@ pub fn render_colorbar(
     cb: &ColorbarLayout,
     spec: &FigureSpec,
     theme: &Theme,
+    fig_w: f64,
+    fig_h: f64,
 ) {
     if let Some(fr) = cb.frame_rect {
         let _ = write!(
@@ -190,7 +313,11 @@ pub fn render_colorbar(
             theme.axes_linewidth
         );
     }
-    let r = cb.bar_rect;
+    let (r, adjusted_label) = if cb.frame_rect.is_some() {
+        (cb.bar_rect, cb.label.clone())
+    } else {
+        adjust_colorbar_rect_and_label(cb.bar_rect, cb.horizontal, cb.label.as_ref(), fig_w, fig_h)
+    };
     let has_min = matches!(cb.extend, ColorbarExtend::Min | ColorbarExtend::Both);
     let has_max = matches!(cb.extend, ColorbarExtend::Max | ColorbarExtend::Both);
     let (thickness, length) = if cb.horizontal {
@@ -202,7 +329,7 @@ pub fn render_colorbar(
         if let Some(custom_cap) = cb.extend_size_pt.filter(|v| v.is_finite() && *v > 0.0) {
             custom_cap.min(length * 0.35)
         } else {
-            (thickness * 0.7).min(length * 0.14).max(0.0)
+            (thickness * 0.7).min(length * 0.18).max(0.0)
         }
     } else {
         0.0
@@ -217,15 +344,23 @@ pub fn render_colorbar(
         Rect::new(r.x, by, r.width, (bb - by).max(1.0))
     };
 
+    let (lo_v, hi_v) = if cb.vmin <= cb.vmax {
+        (cb.vmin, cb.vmax)
+    } else {
+        (cb.vmax, cb.vmin)
+    };
     let resolved_cmap = spec.resolve_colormap(&cb.colormap).ok();
-    let discrete_bands = match &cb.norm {
+    let discrete_bands: Option<(Vec<f64>, Option<&ColorNorm>)> = match &cb.norm {
         ColorNorm::Discrete { boundaries, inner } => {
             clean_sorted_boundaries(boundaries).map(|clean| (clean, Some(inner.as_ref())))
+        }
+        ColorNorm::Boundary(boundaries) => {
+            clean_sorted_boundaries(boundaries).map(|clean| (clean, None))
         }
         _ => None,
     };
 
-    if let (Some((clean, Some(inner))), Some(cmap)) = (&discrete_bands, &resolved_cmap) {
+    if let (Some((clean, inner_opt)), Some(cmap)) = (&discrete_bands, &resolved_cmap) {
         let _ = writeln!(
             out,
             "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"url(#cb-grad-{idx})\" stroke=\"none\"/>",
@@ -236,17 +371,17 @@ pub fn render_colorbar(
         let hi_b = clean[n_bins];
         out.push_str("<g shape-rendering=\"crispEdges\">\n");
         for i in 0..n_bins {
-            let u0 = normalize_scalar(clean[i], cb.vmin, cb.vmax);
-            let u1 = normalize_scalar(clean[i + 1], cb.vmin, cb.vmax);
-            let (lo_u, hi_u) = if u0 <= u1 { (u0, u1) } else { (u1, u0) };
-            if hi_u - lo_u <= 1e-6 {
-                continue;
-            }
-            let center = 0.5 * (clean[i] + clean[i + 1]);
-            let raw_t = if (hi_b - lo_b).abs() < 1e-30 {
-                inner.normalize(center, cb.vmin, cb.vmax)
+            let lo_u = i as f64 / n_bins as f64;
+            let hi_u = (i + 1) as f64 / n_bins as f64;
+            let raw_t = if let Some(inner) = inner_opt {
+                let center = 0.5 * (clean[i] + clean[i + 1]);
+                if (hi_b - lo_b).abs() < 1e-30 {
+                    inner.normalize(center, lo_v, hi_v)
+                } else {
+                    inner.normalize(center, lo_b, hi_b)
+                }
             } else {
-                inner.normalize(center, lo_b, hi_b)
+                (i as f64 + 0.5) / n_bins as f64
             };
             let col = sample_cmap(cmap, raw_t, cb.reverse);
             let (bx, by, bw, bh) = if cb.horizontal {
@@ -273,7 +408,7 @@ pub fn render_colorbar(
             out.push_str(" stroke=\"none\"/>\n");
         }
         out.push_str("</g>\n");
-        if theme.colorbar_frameon && !has_min && !has_max {
+        if theme.colorbar_frameon && theme.axes_linewidth > 0.0 && !has_min && !has_max {
             let _ = writeln!(
                 out,
                 "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\"/>",
@@ -291,7 +426,7 @@ pub fn render_colorbar(
             "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"url(#cb-grad-{idx})\"",
             body.x, body.y, body.width, body.height
         );
-        if theme.colorbar_frameon && !has_min && !has_max {
+        if theme.colorbar_frameon && theme.axes_linewidth > 0.0 && !has_min && !has_max {
             let _ = write!(
                 out,
                 " stroke=\"{}\" stroke-width=\"{:.2}\"",
@@ -302,46 +437,6 @@ pub fn render_colorbar(
             out.push_str(" stroke=\"none\"");
         }
         out.push_str("/>\n");
-    }
-
-    if cb.draw_edges {
-        let edge_bounds = match &cb.norm {
-            ColorNorm::Discrete { boundaries, .. } | ColorNorm::Boundary(boundaries) => {
-                clean_sorted_boundaries(boundaries)
-            }
-            _ => None,
-        };
-        if let Some(clean) = edge_bounds {
-            let edge_lw = theme.axes_linewidth.max(0.5);
-            let edge_col = theme.axes_edgecolor;
-            for &b in &clean[1..clean.len() - 1] {
-                let u = normalize_scalar(b, cb.vmin, cb.vmax);
-                if u <= 1e-4 || u >= 1.0 - 1e-4 {
-                    continue;
-                }
-                if cb.horizontal {
-                    let tx = body.x + u * body.width;
-                    let _ = write!(
-                        out,
-                        "<line x1=\"{tx:.2}\" y1=\"{:.2}\" x2=\"{tx:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"{edge_lw:.2}\"",
-                        body.y,
-                        body.bottom(),
-                        edge_col.to_svg_rgb()
-                    );
-                } else {
-                    let ty = body.bottom() - u * body.height;
-                    let _ = write!(
-                        out,
-                        "<line x1=\"{:.2}\" y1=\"{ty:.2}\" x2=\"{:.2}\" y2=\"{ty:.2}\" stroke=\"{}\" stroke-width=\"{edge_lw:.2}\"",
-                        body.x,
-                        body.right(),
-                        edge_col.to_svg_rgb()
-                    );
-                }
-                push_opacity_attr(out, "stroke-opacity", edge_col.a);
-                out.push_str("/>\n");
-            }
-        }
     }
 
     if (has_min || has_max)
@@ -388,7 +483,7 @@ pub fn render_colorbar(
                     push_rect_cap(out, body.x, r.y, body.width, (body.y - r.y).max(0.0), max_col);
                 }
             }
-            if theme.colorbar_frameon {
+            if theme.colorbar_frameon && theme.axes_linewidth > 0.0 {
                 let _ = writeln!(
                     out,
                     "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\"/>",
@@ -463,7 +558,7 @@ pub fn render_colorbar(
                     );
                 }
             }
-            if theme.colorbar_frameon {
+            if theme.colorbar_frameon && theme.axes_linewidth > 0.0 {
                 // Single seamless outer perimeter polygon (no internal seam across cap bases)
                 let mut perim: Vec<(f64, f64)> = Vec::with_capacity(6);
                 if cb.horizontal {
@@ -506,6 +601,46 @@ pub fn render_colorbar(
         }
     }
 
+    if cb.draw_edges
+        && let Some((clean, _)) = &discrete_bands
+    {
+        let n_bins = clean.len() - 1;
+        let edge_lw = theme.axes_linewidth.max(0.5);
+        let edge_col = theme.axes_edgecolor;
+        let mut draw_divider = |u: f64| {
+            if cb.horizontal {
+                let tx = body.x + u * body.width;
+                let _ = write!(
+                    out,
+                    "<line x1=\"{tx:.2}\" y1=\"{:.2}\" x2=\"{tx:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"{edge_lw:.2}\"",
+                    body.y,
+                    body.bottom(),
+                    edge_col.to_svg_rgb()
+                );
+            } else {
+                let ty = body.bottom() - u * body.height;
+                let _ = write!(
+                    out,
+                    "<line x1=\"{:.2}\" y1=\"{ty:.2}\" x2=\"{:.2}\" y2=\"{ty:.2}\" stroke=\"{}\" stroke-width=\"{edge_lw:.2}\"",
+                    body.x,
+                    body.right(),
+                    edge_col.to_svg_rgb()
+                );
+            }
+            push_opacity_attr(out, "stroke-opacity", edge_col.a);
+            out.push_str("/>\n");
+        };
+        for i in 1..n_bins {
+            draw_divider(i as f64 / n_bins as f64);
+        }
+        if has_min {
+            draw_divider(0.0);
+        }
+        if has_max {
+            draw_divider(1.0);
+        }
+    }
+
     let tick_len = cb
         .tick_len_pt
         .filter(|v| v.is_finite() && *v >= 0.0)
@@ -532,20 +667,21 @@ pub fn render_colorbar(
         _ => cb.side,
     };
 
-    for t in &cb.ticks.major {
-        let span = cb.vmax - cb.vmin;
-        if !t.value.is_finite() || !span.is_finite() || span.abs() < 1e-30 {
-            continue;
-        }
-        let raw_u = (t.value - cb.vmin) / span;
-        if !(-1e-6..=1.0 + 1e-6).contains(&raw_u) {
-            continue;
-        }
-        let u = match &cb.norm {
-            ColorNorm::Log | ColorNorm::SymLog { .. } => cb.norm.normalize(t.value, cb.vmin, cb.vmax),
-            _ => normalize_scalar(t.value, cb.vmin, cb.vmax),
-        };
-        let (_, th) = estimate_text_size(&t.label, theme.tick_label_size, false);
+    let mut mapped_ticks: Vec<(f64, &str)> = cb
+        .ticks
+        .major
+        .iter()
+        .filter_map(|t| {
+            colorbar_value_to_frac(t.value, cb.vmin, cb.vmax, &cb.norm)
+                .map(|u| (u, t.label.as_str()))
+        })
+        .collect();
+    mapped_ticks.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+    let mut last_horiz_right = f64::NEG_INFINITY;
+    let mut last_vert_top = f64::INFINITY;
+    for (u, lbl_text) in mapped_ticks {
+        let (tw, th) = estimate_text_size(lbl_text, theme.tick_label_size, false);
 
         match tick_side {
             Side::Right => {
@@ -558,17 +694,20 @@ pub fn render_colorbar(
                         tick_col.to_svg_rgb()
                     );
                 }
-                push_text(
-                    out,
-                    &t.label,
-                    body.right() + outward_len + tick_pad,
-                    ty,
-                    theme.tick_label_size,
-                    FontWeight::Normal,
-                    tick_col,
-                    TextAlign::Left,
-                    0.0,
-                );
+                if !lbl_text.is_empty() && ty + 0.5 * th <= last_vert_top - 1.0 {
+                    last_vert_top = ty - 0.5 * th;
+                    push_text(
+                        out,
+                        lbl_text,
+                        body.right() + outward_len + tick_pad,
+                        ty,
+                        theme.tick_label_size,
+                        FontWeight::Normal,
+                        tick_col,
+                        TextAlign::Left,
+                        0.0,
+                    );
+                }
             }
             Side::Left => {
                 let ty = body.bottom() - u * body.height;
@@ -580,17 +719,20 @@ pub fn render_colorbar(
                         tick_col.to_svg_rgb()
                     );
                 }
-                push_text(
-                    out,
-                    &t.label,
-                    body.x - outward_len - tick_pad,
-                    ty,
-                    theme.tick_label_size,
-                    FontWeight::Normal,
-                    tick_col,
-                    TextAlign::Right,
-                    0.0,
-                );
+                if !lbl_text.is_empty() && ty + 0.5 * th <= last_vert_top - 1.0 {
+                    last_vert_top = ty - 0.5 * th;
+                    push_text(
+                        out,
+                        lbl_text,
+                        body.x - outward_len - tick_pad,
+                        ty,
+                        theme.tick_label_size,
+                        FontWeight::Normal,
+                        tick_col,
+                        TextAlign::Right,
+                        0.0,
+                    );
+                }
             }
             Side::Bottom => {
                 let tx = body.x + u * body.width;
@@ -602,17 +744,20 @@ pub fn render_colorbar(
                         tick_col.to_svg_rgb()
                     );
                 }
-                push_text(
-                    out,
-                    &t.label,
-                    tx,
-                    body.bottom() + outward_len + tick_pad + 0.5 * th,
-                    theme.tick_label_size,
-                    FontWeight::Normal,
-                    tick_col,
-                    TextAlign::Center,
-                    0.0,
-                );
+                if !lbl_text.is_empty() && tx - 0.5 * tw >= last_horiz_right + 1.5 {
+                    last_horiz_right = tx + 0.5 * tw;
+                    push_text(
+                        out,
+                        lbl_text,
+                        tx,
+                        body.bottom() + outward_len + tick_pad + 0.5 * th,
+                        theme.tick_label_size,
+                        FontWeight::Normal,
+                        tick_col,
+                        TextAlign::Center,
+                        0.0,
+                    );
+                }
             }
             Side::Top => {
                 let tx = body.x + u * body.width;
@@ -624,17 +769,20 @@ pub fn render_colorbar(
                         tick_col.to_svg_rgb()
                     );
                 }
-                push_text(
-                    out,
-                    &t.label,
-                    tx,
-                    body.y - outward_len - tick_pad - 0.5 * th,
-                    theme.tick_label_size,
-                    FontWeight::Normal,
-                    tick_col,
-                    TextAlign::Center,
-                    0.0,
-                );
+                if !lbl_text.is_empty() && tx - 0.5 * tw >= last_horiz_right + 1.5 {
+                    last_horiz_right = tx + 0.5 * tw;
+                    push_text(
+                        out,
+                        lbl_text,
+                        tx,
+                        body.y - outward_len - tick_pad - 0.5 * th,
+                        theme.tick_label_size,
+                        FontWeight::Normal,
+                        tick_col,
+                        TextAlign::Center,
+                        0.0,
+                    );
+                }
             }
         }
     }
@@ -642,65 +790,52 @@ pub fn render_colorbar(
     if cb.minor_ticks && tick_len > 0.0 {
         let minor_len = (tick_len * 0.6).min(theme.tick_minor_size.max(tick_len * 0.5));
         let minor_w = theme.tick_minor_width;
-        let span = cb.vmax - cb.vmin;
-        if span.is_finite() && span.abs() >= 1e-30 {
-            for &mv in &cb.ticks.minor {
-                if !mv.is_finite() {
-                    continue;
+        for &mv in &cb.ticks.minor {
+            let Some(u) = colorbar_value_to_frac(mv, cb.vmin, cb.vmax, &cb.norm) else {
+                continue;
+            };
+            match tick_side {
+                Side::Right => {
+                    let ty = body.bottom() - u * body.height;
+                    let (x1, x2) = cb_tick_endpoints(body.right(), minor_len, true);
+                    let _ = writeln!(
+                        out,
+                        "<line x1=\"{x1:.2}\" y1=\"{ty:.2}\" x2=\"{x2:.2}\" y2=\"{ty:.2}\" stroke=\"{}\" stroke-width=\"{minor_w:.2}\"/>",
+                        tick_col.to_svg_rgb()
+                    );
                 }
-                let raw_u = (mv - cb.vmin) / span;
-                if !(-1e-6..=1.0 + 1e-6).contains(&raw_u) {
-                    continue;
+                Side::Left => {
+                    let ty = body.bottom() - u * body.height;
+                    let (x1, x2) = cb_tick_endpoints(body.x, minor_len, false);
+                    let _ = writeln!(
+                        out,
+                        "<line x1=\"{x1:.2}\" y1=\"{ty:.2}\" x2=\"{x2:.2}\" y2=\"{ty:.2}\" stroke=\"{}\" stroke-width=\"{minor_w:.2}\"/>",
+                        tick_col.to_svg_rgb()
+                    );
                 }
-                let u = match &cb.norm {
-                    ColorNorm::Log | ColorNorm::SymLog { .. } => {
-                        cb.norm.normalize(mv, cb.vmin, cb.vmax)
-                    }
-                    _ => normalize_scalar(mv, cb.vmin, cb.vmax),
-                };
-                match tick_side {
-                    Side::Right => {
-                        let ty = body.bottom() - u * body.height;
-                        let (x1, x2) = cb_tick_endpoints(body.right(), minor_len, true);
-                        let _ = writeln!(
-                            out,
-                            "<line x1=\"{x1:.2}\" y1=\"{ty:.2}\" x2=\"{x2:.2}\" y2=\"{ty:.2}\" stroke=\"{}\" stroke-width=\"{minor_w:.2}\"/>",
-                            tick_col.to_svg_rgb()
-                        );
-                    }
-                    Side::Left => {
-                        let ty = body.bottom() - u * body.height;
-                        let (x1, x2) = cb_tick_endpoints(body.x, minor_len, false);
-                        let _ = writeln!(
-                            out,
-                            "<line x1=\"{x1:.2}\" y1=\"{ty:.2}\" x2=\"{x2:.2}\" y2=\"{ty:.2}\" stroke=\"{}\" stroke-width=\"{minor_w:.2}\"/>",
-                            tick_col.to_svg_rgb()
-                        );
-                    }
-                    Side::Bottom => {
-                        let tx = body.x + u * body.width;
-                        let (y1, y2) = cb_tick_endpoints(body.bottom(), minor_len, true);
-                        let _ = writeln!(
-                            out,
-                            "<line x1=\"{tx:.2}\" y1=\"{y1:.2}\" x2=\"{tx:.2}\" y2=\"{y2:.2}\" stroke=\"{}\" stroke-width=\"{minor_w:.2}\"/>",
-                            tick_col.to_svg_rgb()
-                        );
-                    }
-                    Side::Top => {
-                        let tx = body.x + u * body.width;
-                        let (y1, y2) = cb_tick_endpoints(body.y, minor_len, false);
-                        let _ = writeln!(
-                            out,
-                            "<line x1=\"{tx:.2}\" y1=\"{y1:.2}\" x2=\"{tx:.2}\" y2=\"{y2:.2}\" stroke=\"{}\" stroke-width=\"{minor_w:.2}\"/>",
-                            tick_col.to_svg_rgb()
-                        );
-                    }
+                Side::Bottom => {
+                    let tx = body.x + u * body.width;
+                    let (y1, y2) = cb_tick_endpoints(body.bottom(), minor_len, true);
+                    let _ = writeln!(
+                        out,
+                        "<line x1=\"{tx:.2}\" y1=\"{y1:.2}\" x2=\"{tx:.2}\" y2=\"{y2:.2}\" stroke=\"{}\" stroke-width=\"{minor_w:.2}\"/>",
+                        tick_col.to_svg_rgb()
+                    );
+                }
+                Side::Top => {
+                    let tx = body.x + u * body.width;
+                    let (y1, y2) = cb_tick_endpoints(body.y, minor_len, false);
+                    let _ = writeln!(
+                        out,
+                        "<line x1=\"{tx:.2}\" y1=\"{y1:.2}\" x2=\"{tx:.2}\" y2=\"{y2:.2}\" stroke=\"{}\" stroke-width=\"{minor_w:.2}\"/>",
+                        tick_col.to_svg_rgb()
+                    );
                 }
             }
         }
     }
 
-    if let Some(label) = &cb.label {
+    if let Some(label) = &adjusted_label {
         push_positioned_text(out, label);
     }
 }

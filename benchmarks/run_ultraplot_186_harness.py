@@ -231,7 +231,7 @@ class MegaPlot186Plugin:
 
         # Reset rc cleanly before each test
         mp.rc.reset()
-        mp.rc["cycle"] = "seaborn"
+        mp.rc["cycle"] = "default"
 
         # Prepare fixture args (e.g., rng, parametrized values)
         funcargs: dict[str, Any] = {}

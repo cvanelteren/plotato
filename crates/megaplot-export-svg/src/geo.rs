@@ -130,12 +130,10 @@ pub fn render_axes_geo(
         "<defs><clipPath id=\"{geo_clip_id}\"><path d=\"{boundary_d}\"/></clipPath></defs>"
     );
 
-    // 1. Ocean fill inside projection boundary
-    let ocean = opts.ocean_color.unwrap_or_else(|| {
-        ax.config
-            .facecolor
-            .unwrap_or_else(|| Color::from_rgba8(220, 235, 248, 255))
-    });
+    // 1. Ocean fill inside projection boundary (white / axes facecolor unless explicitly colored)
+    let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
+    let bg_lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
+    let ocean = opts.ocean_color.unwrap_or(bg);
     if ocean.a > 0.0 {
         let _ = write!(
             out,
@@ -167,64 +165,43 @@ pub fn render_axes_geo(
     let lon_step = resolve_geo_step(opts.lon_step, lon_span, default_step);
     let lat_step = resolve_geo_step(opts.lat_step, lat_span, default_step);
 
-    // 2. Clipped map content: graticules, land/coastlines, lakes, data overlays
+    // 2. Clipped map content: gridded ocean overlays, land/lakes, rivers/borders/coastlines, graticules, non-filled overlays
     let _ = writeln!(out, "<g clip-path=\"url(#{geo_clip_id})\">");
 
-    if opts.show_graticules {
-        if opts.show_minor_graticules.unwrap_or(true) {
-            let minor_grat = graticule_lines_shifted(
+    let is_filled_geo_grid = |s: &SeriesSpec| {
+        matches!(
+            s,
+            SeriesSpec::QuadMesh { .. }
+                | SeriesSpec::Image { .. }
+                | SeriesSpec::Contour { filled: true, .. }
+        )
+    };
+
+    // Filled 2D gridded overlays underneath land polygons & coastlines so continents overlay gridded ocean data
+    for &idx in series_order {
+        if is_filled_geo_grid(&ax.series[idx]) {
+            render_geo_series(
+                out,
+                spec,
+                &ax.series[idx],
                 projection,
                 center_lon,
-                lon_step * 0.5,
-                lat_step * 0.5,
-                opts.lonlim,
-                opts.latlim,
-                opts.boundinglat,
-            );
-            let mut minor_d = String::new();
-            for seg in &minor_grat {
-                append_mapped_polyline(&mut minor_d, seg, &mapper);
-            }
-            if !minor_d.is_empty() {
-                let _ = writeln!(
-                    out,
-                    "<path d=\"{minor_d}\" fill=\"none\" stroke=\"{}\" stroke-opacity=\"0.14\" stroke-width=\"0.4\"/>",
-                    theme.grid_color.to_svg_rgb(),
-                );
-            }
-        }
-        let grat = graticule_lines_shifted(
-            projection,
-            center_lon,
-            lon_step,
-            lat_step,
-            opts.lonlim,
-            opts.latlim,
-            opts.boundinglat,
-        );
-        let mut grat_d = String::new();
-        for seg in &grat {
-            append_mapped_polyline(&mut grat_d, seg, &mapper);
-        }
-        if !grat_d.is_empty() {
-            let gcol = theme.grid_color;
-            let galpha = (gcol.a * 0.24).clamp(0.05, 0.45);
-            let _ = write!(
-                out,
-                "<path d=\"{grat_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"0.45\" stroke-dasharray=\"2.0,2.0\"",
-                gcol.to_svg_rgb()
-            );
-            push_opacity_attr(out, "stroke-opacity", galpha);
-            out.push_str("/>\n");
+                &mapper,
+                theme,
+            )?;
         }
     }
 
     if opts.land_color.is_some() || opts.show_coastlines {
-        let land = opts
-            .land_color
-            .unwrap_or_else(|| Color::from_rgba8(235, 230, 220, 255));
+        let land = opts.land_color.unwrap_or_else(|| {
+            if bg_lum < 0.35 {
+                bg.lerp(Color::WHITE, 0.35)
+            } else {
+                Color::BLACK
+            }
+        });
 
-        // Filled land polygons (underneath lakes and gridded overlays)
+        // Filled land polygons drawn above gridded overlays
         if land.a > 0.0 {
             let mut land_d = String::new();
             for poly in world_coastlines() {
@@ -258,30 +235,6 @@ pub fn render_axes_geo(
                 push_opacity_attr(out, "fill-opacity", lake_col.a);
                 out.push_str("/>\n");
             }
-        }
-    }
-
-    let is_filled_geo_grid = |s: &SeriesSpec| {
-        matches!(
-            s,
-            SeriesSpec::QuadMesh { .. }
-                | SeriesSpec::Image { .. }
-                | SeriesSpec::Contour { filled: true, .. }
-        )
-    };
-
-    // Filled 2D gridded overlays underneath coastlines/borders so continents remain crisp
-    for &idx in series_order {
-        if is_filled_geo_grid(&ax.series[idx]) {
-            render_geo_series(
-                out,
-                spec,
-                &ax.series[idx],
-                projection,
-                center_lon,
-                &mapper,
-                theme,
-            )?;
         }
     }
 
@@ -384,6 +337,55 @@ pub fn render_axes_geo(
                 push_opacity_attr(out, "stroke-opacity", coast_alpha);
                 out.push_str("/>\n");
             }
+        }
+    }
+
+    if opts.show_graticules {
+        if opts.show_minor_graticules.unwrap_or(true) {
+            let minor_grat = graticule_lines_shifted(
+                projection,
+                center_lon,
+                lon_step * 0.5,
+                lat_step * 0.5,
+                opts.lonlim,
+                opts.latlim,
+                opts.boundinglat,
+            );
+            let mut minor_d = String::new();
+            for seg in &minor_grat {
+                append_mapped_polyline(&mut minor_d, seg, &mapper);
+            }
+            if !minor_d.is_empty() {
+                let _ = writeln!(
+                    out,
+                    "<path d=\"{minor_d}\" fill=\"none\" stroke=\"{}\" stroke-opacity=\"0.14\" stroke-width=\"0.4\"/>",
+                    theme.grid_color.to_svg_rgb(),
+                );
+            }
+        }
+        let grat = graticule_lines_shifted(
+            projection,
+            center_lon,
+            lon_step,
+            lat_step,
+            opts.lonlim,
+            opts.latlim,
+            opts.boundinglat,
+        );
+        let mut grat_d = String::new();
+        for seg in &grat {
+            append_mapped_polyline(&mut grat_d, seg, &mapper);
+        }
+        if !grat_d.is_empty() {
+            let gcol = theme.grid_color;
+            let galpha = (gcol.a * 0.24).clamp(0.05, 0.45);
+            let _ = write!(
+                out,
+                "<path d=\"{grat_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"0.45\" stroke-dasharray=\"2.0,2.0\"",
+                gcol.to_svg_rgb()
+            );
+            push_opacity_attr(out, "stroke-opacity", galpha);
+            out.push_str("/>\n");
         }
     }
 

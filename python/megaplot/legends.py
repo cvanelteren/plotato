@@ -1349,6 +1349,572 @@ def geolegend(
     )
 
 
+# ----------------------------------------------------------------------
+# Handle & Series Extraction Helpers (shared by Figure.legend & Axes.legend)
+# ----------------------------------------------------------------------
+
+_RUST_LINESTYLE_MAP: dict[str, str] = {
+    "solid": "-",
+    "dashed": "--",
+    "dotted": ":",
+    "dashdot": "-.",
+    "dash_dot": "-.",
+}
+
+_RUST_MARKER_MAP: dict[str, str] = {
+    "circle": "o",
+    "square": "s",
+    "triangleup": "^",
+    "triangle_up": "^",
+    "triangledown": "v",
+    "triangle_down": "v",
+    "diamond": "D",
+    "plus": "+",
+    "cross": "x",
+    "star": "*",
+    "pentagon": "p",
+    "hexagon": "h",
+    "point": ".",
+}
+
+
+def _rgba_dict_to_hex(col: Any) -> str | None:
+    """Convert a Rust `Color` JSON dict `{r, g, b, a}` or color string to hex."""
+    if col is None:
+        return None
+    if isinstance(col, str):
+        return col
+    if isinstance(col, Mapping) and {"r", "g", "b"}.issubset(col):
+        a = float(col.get("a", 1.0))
+        return rgba_to_hex(
+            (float(col["r"]), float(col["g"]), float(col["b"]), a),
+            include_alpha=(a < 0.999),
+        )
+    return None
+
+
+def _coerce_handle_color(val: Any) -> str | None:
+    if val is None:
+        return None
+    if isinstance(val, str):
+        return val
+    if isinstance(val, Mapping) and {"r", "g", "b"}.issubset(val):
+        return _rgba_dict_to_hex(val)
+    if isinstance(val, np.ndarray):
+        if val.ndim == 2 and val.shape[0] > 0:
+            val = val[0]
+        if val.ndim == 1 and val.size in (3, 4):
+            vals = tuple(float(x) for x in val)
+            return rgba_to_hex(vals, include_alpha=(len(vals) == 4 and vals[3] < 0.999))
+        return None
+    if isinstance(val, (tuple, list)):
+        if len(val) in (3, 4) and all(
+            isinstance(v, (int, float, np.number)) and not isinstance(v, bool) for v in val
+        ):
+            vals = tuple(float(x) for x in val)
+            return rgba_to_hex(vals, include_alpha=(len(vals) == 4 and vals[3] < 0.999))
+        if len(val) > 0:
+            return _coerce_handle_color(val[0])
+    return None
+
+
+def _extract_mappable_color(
+    cmap_name: Any,
+    custom_cmaps: Mapping[str, Any] | None = None,
+) -> str:
+    """Extract a representative legend swatch hex color for a colormap or monochrome contour cmap."""
+    if isinstance(cmap_name, str) and cmap_name:
+        if cmap_name.startswith("__mono_dash_") or cmap_name.startswith("__mono_solid_"):
+            raw_hex = cmap_name.rsplit("_", 1)[-1]
+            if len(raw_hex) in (6, 8):
+                return f"#{raw_hex}"
+        if custom_cmaps and cmap_name in custom_cmaps:
+            lut = custom_cmaps[cmap_name]
+            if isinstance(lut, Sequence) and len(lut) > 0:
+                mid = lut[len(lut) // 2]
+                if isinstance(mid, Sequence) and len(mid) >= 3:
+                    r, g, b = float(mid[0]) / 255.0, float(mid[1]) / 255.0, float(mid[2]) / 255.0
+                    a = float(mid[3]) / 255.0 if len(mid) >= 4 else 1.0
+                    return rgba_to_hex((r, g, b, a), include_alpha=(a < 0.999))
+        try:
+            return Colormap(cmap_name).sample(0.5)
+        except Exception:
+            pass
+    return "#1f77b4"
+
+
+def _find_axes_spec_by_id(spec_doc: Mapping[str, Any], axes_id: int) -> Mapping[str, Any] | None:
+    """Recursively locate an `AxesSpec` dict by `id` (including twins, panels, and insets)."""
+    def _walk(ax_d: Any) -> Mapping[str, Any] | None:
+        if not isinstance(ax_d, Mapping):
+            return None
+        if int(ax_d.get("id", -1)) == axes_id:
+            return ax_d
+        for twin_k in ("twin_x", "twin_y"):
+            found = _walk(ax_d.get(twin_k))
+            if found is not None:
+                return found
+        for p in ax_d.get("panels", ()):
+            if isinstance(p, Mapping):
+                found = _walk(p.get("axes"))
+                if found is not None:
+                    return found
+        for ins in ax_d.get("insets", ()):
+            if isinstance(ins, Mapping):
+                found = _walk(ins.get("axes"))
+                if found is not None:
+                    return found
+        return None
+
+    for ax_d in spec_doc.get("axes", ()):
+        found = _walk(ax_d)
+        if found is not None:
+            return found
+    return None
+
+
+def _series_variant_to_entry(
+    ser: Any,
+    custom_cmaps: Mapping[str, Any] | None = None,
+) -> dict[str, Any] | None:
+    """Convert a serialized Rust `SeriesSpec` dict into a legend entry dict."""
+    if not isinstance(ser, Mapping) or len(ser) != 1:
+        return None
+    variant, inner = next(iter(ser.items()))
+    if not isinstance(inner, Mapping):
+        return None
+    vlow = str(variant).strip().lower()
+    entry: dict[str, Any] = {}
+
+    if vlow == "contour":
+        is_filled = bool(inner.get("filled", False))
+        entry["kind"] = "patch" if is_filled else "line"
+        entry["color"] = _extract_mappable_color(inner.get("colormap"), custom_cmaps)
+        if not is_filled and inner.get("linewidth") is not None:
+            entry["linewidth"] = float(inner["linewidth"])
+    elif vlow in ("quadmesh", "image", "heatmap"):
+        entry["kind"] = "patch"
+        entry["color"] = _extract_mappable_color(inner.get("colormap"), custom_cmaps)
+    elif vlow in ("fillbetween", "bar", "histogram", "boxplot", "violinplot"):
+        entry["kind"] = "patch"
+        col = _rgba_dict_to_hex(inner.get("color"))
+        if col is not None:
+            entry["color"] = col
+    elif vlow == "scatter":
+        entry["kind"] = "marker"
+        col = _rgba_dict_to_hex(inner.get("color"))
+        if col is not None:
+            entry["color"] = col
+    else:
+        entry["kind"] = "line"
+        col = _rgba_dict_to_hex(inner.get("color"))
+        if col is not None:
+            entry["color"] = col
+
+    lbl = inner.get("label")
+    if lbl is not None and str(lbl) and not str(lbl).startswith("_"):
+        entry["label"] = str(lbl)
+    if inner.get("linewidth") is not None and entry["kind"] == "line":
+        entry["linewidth"] = float(inner["linewidth"])
+    ls = inner.get("linestyle")
+    if isinstance(ls, str):
+        mapped_ls = _RUST_LINESTYLE_MAP.get(ls.strip().lower())
+        if mapped_ls is not None:
+            entry["linestyle"] = mapped_ls
+    mk = inner.get("marker")
+    if isinstance(mk, str) and mk.strip().lower() != "none":
+        entry["marker"] = _RUST_MARKER_MAP.get(mk.strip().lower(), mk)
+    if inner.get("markersize") is not None:
+        entry["markersize"] = float(inner["markersize"])
+    ec = _rgba_dict_to_hex(inner.get("edgecolor"))
+    if ec is not None:
+        entry["edgecolor"] = ec
+    ht = inner.get("hatch")
+    if isinstance(ht, str) and ht and ht.strip().lower() != "none":
+        entry["hatch"] = ht
+    al = inner.get("alpha")
+    if isinstance(al, (int, float, np.number)):
+        entry["alpha"] = float(al)
+    return entry
+
+
+def _resolve_artist_handle_from_spec(
+    h: Any,
+    figure_spec_cache: dict[str, Any],
+) -> dict[str, Any]:
+    """Recover resolved Rust cycle color and style for an `_ArtistHandle` whose `color` is `None`."""
+    by_handle = figure_spec_cache.setdefault("by_handle", {})
+    hid = id(h)
+    if hid in by_handle:
+        return dict(by_handle[hid])
+
+    ax = getattr(h, "_ax", None)
+    handle = getattr(ax, "_handle", None) if ax is not None else None
+    ax_id = getattr(ax, "_id", None) if ax is not None else None
+    if handle is None or ax_id is None or not hasattr(handle, "to_json"):
+        return {}
+
+    docs_cache = figure_spec_cache.setdefault("docs", {})
+    handle_key = id(handle)
+    spec_doc = docs_cache.get(handle_key)
+    if spec_doc is None:
+        try:
+            spec_doc = json.loads(handle.to_json())
+        except Exception:
+            spec_doc = {}
+        docs_cache[handle_key] = spec_doc
+
+    ax_cache = figure_spec_cache.setdefault("ax_series", {})
+    ax_key = (handle_key, int(ax_id))
+    series_entries = ax_cache.get(ax_key)
+    if series_entries is None:
+        ax_spec = _find_axes_spec_by_id(spec_doc, int(ax_id))
+        custom_cmaps = spec_doc.get("custom_colormaps") if isinstance(spec_doc, Mapping) else None
+        series_entries = []
+        if isinstance(ax_spec, Mapping):
+            for ser in ax_spec.get("series", ()):
+                ent = _series_variant_to_entry(ser, custom_cmaps=custom_cmaps)
+                if ent is not None:
+                    series_entries.append(ent)
+        ax_cache[ax_key] = series_entries
+
+    if not series_entries:
+        return {}
+
+    used_series = figure_spec_cache.setdefault("used_series", set())
+    h_kind = getattr(h, "kind", None)
+    h_lbl = getattr(h, "label", None)
+    if h_lbl is not None:
+        h_lbl = str(h_lbl)
+        if not h_lbl or h_lbl.startswith("_"):
+            h_lbl = None
+
+    chosen_idx: int | None = None
+    if h_lbl is not None:
+        # First pass: unused series with exact (label, kind) match
+        for idx, ent in enumerate(series_entries):
+            if (ax_key, idx) not in used_series and ent.get("label") == h_lbl and (
+                h_kind is None or ent.get("kind") == h_kind
+            ):
+                chosen_idx = idx
+                break
+        # Second pass: unused series with matching label
+        if chosen_idx is None:
+            for idx, ent in enumerate(series_entries):
+                if (ax_key, idx) not in used_series and ent.get("label") == h_lbl:
+                    chosen_idx = idx
+                    break
+        # Third pass: any series with matching label (even if previously used)
+        if chosen_idx is None:
+            for idx, ent in enumerate(series_entries):
+                if ent.get("label") == h_lbl:
+                    chosen_idx = idx
+                    break
+    else:
+        # Unlabeled handle: match next unused series of same kind (e.g. fill_between / line / bar)
+        for idx, ent in enumerate(series_entries):
+            if (ax_key, idx) not in used_series and (h_kind is None or ent.get("kind") == h_kind):
+                chosen_idx = idx
+                break
+        if chosen_idx is None:
+            for idx, ent in enumerate(series_entries):
+                if (ax_key, idx) not in used_series:
+                    chosen_idx = idx
+                    break
+
+    if chosen_idx is None:
+        return {}
+
+    used_series.add((ax_key, chosen_idx))
+    resolved = dict(series_entries[chosen_idx])
+    by_handle[hid] = resolved
+    return dict(resolved)
+
+
+def _extract_axes_last_series_entry(
+    ax: Any,
+    figure_spec_cache: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    cache = figure_spec_cache if figure_spec_cache is not None else {}
+    handle = getattr(ax, "_handle", None)
+    ax_id = getattr(ax, "_id", None)
+    if handle is None or ax_id is None:
+        return {"kind": "line"}
+    docs_cache = cache.setdefault("docs", {})
+    hkey = id(handle)
+    spec_doc = docs_cache.get(hkey)
+    if spec_doc is None:
+        try:
+            spec_doc = json.loads(handle.to_json())
+        except Exception:
+            spec_doc = {}
+        docs_cache[hkey] = spec_doc
+    ax_spec = _find_axes_spec_by_id(spec_doc, int(ax_id))
+    if isinstance(ax_spec, Mapping):
+        series_list = ax_spec.get("series") or []
+        custom_cmaps = spec_doc.get("custom_colormaps") if isinstance(spec_doc, Mapping) else None
+        for ser in reversed(series_list):
+            ent = _series_variant_to_entry(ser, custom_cmaps=custom_cmaps)
+            if ent is not None:
+                return ent
+    return {"kind": "line"}
+
+
+def _is_artist_handle_obj(obj: Any) -> bool:
+    return type(obj).__name__ == "_ArtistHandle" and hasattr(obj, "_ax")
+
+
+def _unwrap_single_handle(item: Any) -> Any:
+    while isinstance(item, list) and len(item) == 1:
+        item = item[0]
+    return item
+
+
+def _flatten_legend_handles(handles: Sequence[Any]) -> tuple[list[Any], bool]:
+    """Flatten nested lists / `_ArtistList`s into handles while preserving composite `tuple`s.
+
+    Returns `(flat_handles, had_multi_row_sublists)`.
+    """
+    out: list[Any] = []
+    had_multi_sublist = False
+
+    def _visit(item: Any) -> None:
+        nonlocal had_multi_sublist
+        if item is None or isinstance(item, np.ndarray):
+            return
+        if isinstance(item, list):
+            if len(item) > 1:
+                had_multi_sublist = True
+            for sub in item:
+                _visit(sub)
+            return
+        if isinstance(item, tuple):
+            # A hist() return tuple `(counts_ndarray, bins_ndarray, patches)` contains ndarrays;
+            # extract its non-ndarray artist elements rather than treating it as a composite swatch.
+            if any(isinstance(sub, np.ndarray) for sub in item):
+                for sub in item:
+                    if not isinstance(sub, np.ndarray):
+                        _visit(sub)
+                return
+            out.append(item)
+            return
+        out.append(item)
+
+    if isinstance(handles, tuple) and any(isinstance(sub, np.ndarray) for sub in handles):
+        _visit(handles)
+    else:
+        for item in handles:
+            _visit(item)
+    return out, had_multi_sublist
+
+
+def _handle_to_entry_dict(
+    h: Any,
+    *,
+    figure_spec_cache: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Convert any artist handle, tuple of handles, Mappable, Axes, or LegendEntry to a Rust entry dict."""
+    cache = figure_spec_cache if figure_spec_cache is not None else {}
+    h = _unwrap_single_handle(h)
+
+    if isinstance(h, tuple):
+        flat_subs: list[Any] = []
+        for sub in h:
+            if sub is None or isinstance(sub, np.ndarray):
+                continue
+            if isinstance(sub, list):
+                for inner in sub:
+                    if inner is not None and not isinstance(inner, np.ndarray):
+                        flat_subs.append(inner)
+            else:
+                flat_subs.append(sub)
+        sub_entries = [
+            _handle_to_entry_dict(sub, figure_spec_cache=cache) for sub in flat_subs
+        ]
+        if not sub_entries:
+            return {"kind": "line"}
+        primary = dict(sub_entries[0])
+        if not primary.get("label"):
+            for sub_d in sub_entries[1:]:
+                if sub_d.get("label"):
+                    primary["label"] = sub_d["label"]
+                    break
+        primary["kind"] = "tuple"
+        primary["swatches"] = sub_entries
+        primary["tuple_entries"] = sub_entries
+        return primary
+
+    if hasattr(h, "to_dict") and callable(h.to_dict):
+        return dict(h.to_dict())
+    if isinstance(h, Mapping):
+        return dict(h)
+    if type(h).__name__ == "Mappable" or (
+        hasattr(h, "colormap") and hasattr(h, "vmin") and hasattr(h, "vmax")
+    ):
+        col = _extract_mappable_color(getattr(h, "colormap", None))
+        d: dict[str, Any] = {"color": col, "kind": "patch"}
+        lbl = getattr(h, "label", None)
+        if lbl is not None and str(lbl) and not str(lbl).startswith("_"):
+            d["label"] = str(lbl)
+        return d
+    if hasattr(h, "_handle") and hasattr(h, "_id") and hasattr(h, "plot"):
+        return _extract_axes_last_series_entry(h, figure_spec_cache=cache)
+
+    d = {}
+    is_mp_artist = _is_artist_handle_obj(h)
+    spec_fallback: dict[str, Any] = {}
+    if is_mp_artist:
+        spec_fallback = _resolve_artist_handle_from_spec(h, cache)
+
+    kind_val = getattr(h, "kind", None)
+    if isinstance(kind_val, str):
+        d["kind"] = kind_val
+    elif "kind" in spec_fallback:
+        d["kind"] = spec_fallback["kind"]
+
+    # Prefer explicit h.color; for MegaPlot _ArtistHandle with color=None, recover the real
+    # Rust cycle color from FigureSpec BEFORE falling back to get_color() (which defaults to C0).
+    col = _coerce_handle_color(getattr(h, "color", None))
+    if col is None and "color" in spec_fallback:
+        col = spec_fallback["color"]
+    if col is None and not is_mp_artist and hasattr(h, "get_color") and callable(h.get_color):
+        col = _coerce_handle_color(h.get_color())
+    if col is None and not is_mp_artist and hasattr(h, "get_facecolor") and callable(h.get_facecolor):
+        col = _coerce_handle_color(h.get_facecolor())
+        d.setdefault("kind", "patch")
+    if col is None and is_mp_artist and hasattr(h, "get_color") and callable(h.get_color):
+        col = _coerce_handle_color(h.get_color())
+    if col is not None:
+        d["color"] = col
+
+    ec = _coerce_handle_color(getattr(h, "edgecolor", None))
+    if ec is None and "edgecolor" in spec_fallback:
+        ec = spec_fallback["edgecolor"]
+    if ec is None and hasattr(h, "get_edgecolor") and callable(h.get_edgecolor):
+        ec = _coerce_handle_color(h.get_edgecolor())
+    if ec is not None:
+        d["edgecolor"] = ec
+
+    ls = getattr(h, "linestyle", None)
+    if ls is None and "linestyle" in spec_fallback:
+        ls = spec_fallback["linestyle"]
+    if ls is None and hasattr(h, "get_linestyle") and callable(h.get_linestyle):
+        ls = h.get_linestyle()
+    if isinstance(ls, str) and ls.lower() != "none":
+        d["linestyle"] = ls
+
+    lw = getattr(h, "linewidth", None)
+    if lw is None and "linewidth" in spec_fallback:
+        lw = spec_fallback["linewidth"]
+    if lw is None and hasattr(h, "get_linewidth") and callable(h.get_linewidth):
+        lw = h.get_linewidth()
+    if isinstance(lw, (int, float, np.number)):
+        d["linewidth"] = float(lw)
+
+    mk = getattr(h, "marker", None)
+    if mk is None and "marker" in spec_fallback:
+        mk = spec_fallback["marker"]
+    if mk is None and hasattr(h, "get_marker") and callable(h.get_marker):
+        mk = h.get_marker()
+    if isinstance(mk, str) and mk.lower() != "none":
+        d["marker"] = mk
+
+    ms = getattr(h, "markersize", None)
+    if ms is None and "markersize" in spec_fallback:
+        ms = spec_fallback["markersize"]
+    if ms is None and hasattr(h, "get_markersize") and callable(h.get_markersize):
+        ms = h.get_markersize()
+    if isinstance(ms, (int, float, np.number)):
+        d["markersize"] = float(ms)
+
+    ht = getattr(h, "hatch", None)
+    if ht is None and "hatch" in spec_fallback:
+        ht = spec_fallback["hatch"]
+    if ht is None and hasattr(h, "get_hatch") and callable(h.get_hatch):
+        ht = h.get_hatch()
+    if isinstance(ht, str) and ht:
+        d["hatch"] = ht
+
+    al = getattr(h, "alpha", None)
+    if al is None and "alpha" in spec_fallback:
+        al = spec_fallback["alpha"]
+    if al is None and hasattr(h, "get_alpha") and callable(h.get_alpha):
+        al = h.get_alpha()
+    if isinstance(al, (int, float, np.number)):
+        d["alpha"] = float(al)
+
+    lbl = getattr(h, "label", None)
+    if (lbl is None or not str(lbl) or str(lbl).startswith("_")) and "label" in spec_fallback:
+        lbl = spec_fallback["label"]
+    if (lbl is None or not str(lbl) or str(lbl).startswith("_")) and hasattr(h, "get_label") and callable(h.get_label):
+        lbl = h.get_label()
+    if lbl is not None and str(lbl) and not str(lbl).startswith("_"):
+        d["label"] = str(lbl)
+
+    if "kind" not in d and "marker" in d and "linestyle" not in d:
+        d["kind"] = "marker"
+    return d
+
+
+def _build_legend_entries(
+    handles: Sequence[Any] | None = None,
+    labels: Sequence[Any] | None = None,
+) -> list[dict[str, Any]] | None:
+    """Build Rust-compatible legend entry dicts from handles and/or labels without leaking object reprs."""
+    if handles is None and labels is None:
+        return None
+    cache: dict[str, Any] = {}
+    entries: list[dict[str, Any]] = []
+
+    if handles is not None and labels is not None:
+        raw_handles = list(handles) if not isinstance(handles, tuple) or not any(
+            isinstance(sub, np.ndarray) for sub in handles
+        ) else _flatten_legend_handles(handles)[0]
+        raw_labels = list(labels)
+        if len(raw_handles) == len(raw_labels):
+            paired_handles = [_unwrap_single_handle(h) for h in raw_handles]
+        else:
+            paired_handles, _ = _flatten_legend_handles(raw_handles)
+        for idx, (h, lbl) in enumerate(zip(paired_handles, raw_labels)):
+            if h is None or isinstance(h, np.ndarray):
+                continue
+            d = _handle_to_entry_dict(h, figure_spec_cache=cache)
+            if lbl is not None:
+                d["label"] = str(lbl)
+            elif not d.get("label"):
+                d["label"] = f"Series {idx + 1}"
+            entries.append(d)
+    elif handles is not None:
+        flat_handles, _ = _flatten_legend_handles(handles)
+        for idx, h in enumerate(flat_handles):
+            d = _handle_to_entry_dict(h, figure_spec_cache=cache)
+            if not d.get("label"):
+                if isinstance(h, (str, int, float, np.number)) and not isinstance(h, bool):
+                    d["label"] = str(h)
+                else:
+                    d["label"] = f"Series {idx + 1}"
+            entries.append(d)
+    elif labels is not None:
+        for idx, lbl in enumerate(labels):
+            if lbl is None or isinstance(lbl, np.ndarray):
+                continue
+            if hasattr(lbl, "to_dict") and callable(lbl.to_dict):
+                entries.append(dict(lbl.to_dict()))
+            elif isinstance(lbl, Mapping):
+                entries.append(dict(lbl))
+            elif isinstance(lbl, (str, int, float, np.number)) and not isinstance(lbl, bool):
+                entries.append({"label": str(lbl)})
+            else:
+                # Defensive: if an artist handle or list was accidentally passed in `labels`,
+                # extract its entry cleanly instead of str(lbl) repr.
+                for sub_h in _flatten_legend_handles([lbl])[0]:
+                    d = _handle_to_entry_dict(sub_h, figure_spec_cache=cache)
+                    if not d.get("label"):
+                        d["label"] = f"Series {idx + 1}"
+                    entries.append(d)
+    return entries
+
+
 __all__ = [
     "LegendEntry",
     "entrylegend",

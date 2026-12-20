@@ -548,7 +548,7 @@ fn apply_margin(
         let delta = if f_min.abs() > 1e-12 {
             (0.05 * f_min.abs()).max(1e-6)
         } else {
-            0.5
+            0.05
         };
         let adj_hi = if matches!(scale, ScaleKind::Inverse) && f_max + delta >= 0.0 {
             0.5 * f_max
@@ -659,11 +659,11 @@ fn build_share_groups(
     groups.into_iter().map(|(_, m)| m).collect()
 }
 
-fn cells_overlap_cols(a: &AxesSpec, b: &AxesSpec) -> bool {
+pub(crate) fn cells_overlap_cols(a: &AxesSpec, b: &AxesSpec) -> bool {
     a.cell.col < b.cell.col + b.cell.colspan && b.cell.col < a.cell.col + a.cell.colspan
 }
 
-fn cells_overlap_rows(a: &AxesSpec, b: &AxesSpec) -> bool {
+pub(crate) fn cells_overlap_rows(a: &AxesSpec, b: &AxesSpec) -> bool {
     a.cell.row < b.cell.row + b.cell.rowspan && b.cell.row < a.cell.row + a.cell.rowspan
 }
 
@@ -1040,15 +1040,27 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
         if share_x_lvl >= 3 && group.len() > 1 {
             for &idx in group {
                 let ax = &spec.axes[idx];
-                let has_below_in_group = group.iter().any(|&other_idx| {
-                    if other_idx == idx {
-                        return false;
-                    }
-                    let other = &spec.axes[other_idx];
-                    other.cell.row >= ax.cell.row + ax.cell.rowspan
-                        && cells_overlap_cols(ax, other)
-                });
-                show_x_ticklabels[idx] = !has_below_in_group;
+                if ax.config.x_tick_loc == Some(Side::Top) {
+                    let has_above_in_group = group.iter().any(|&other_idx| {
+                        if other_idx == idx {
+                            return false;
+                        }
+                        let other = &spec.axes[other_idx];
+                        other.cell.row + other.cell.rowspan <= ax.cell.row
+                            && cells_overlap_cols(ax, other)
+                    });
+                    show_x_ticklabels[idx] = !has_above_in_group;
+                } else {
+                    let has_below_in_group = group.iter().any(|&other_idx| {
+                        if other_idx == idx {
+                            return false;
+                        }
+                        let other = &spec.axes[other_idx];
+                        other.cell.row >= ax.cell.row + ax.cell.rowspan
+                            && cells_overlap_cols(ax, other)
+                    });
+                    show_x_ticklabels[idx] = !has_below_in_group;
+                }
             }
         }
     }
@@ -1132,15 +1144,27 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
         if share_y_lvl >= 3 && group.len() > 1 {
             for &idx in group {
                 let ax = &spec.axes[idx];
-                let has_left_in_group = group.iter().any(|&other_idx| {
-                    if other_idx == idx {
-                        return false;
-                    }
-                    let other = &spec.axes[other_idx];
-                    other.cell.col + other.cell.colspan <= ax.cell.col
-                        && cells_overlap_rows(ax, other)
-                });
-                show_y_ticklabels[idx] = !has_left_in_group;
+                if ax.config.y_tick_loc == Some(Side::Right) {
+                    let has_right_in_group = group.iter().any(|&other_idx| {
+                        if other_idx == idx {
+                            return false;
+                        }
+                        let other = &spec.axes[other_idx];
+                        other.cell.col >= ax.cell.col + ax.cell.colspan
+                            && cells_overlap_rows(ax, other)
+                    });
+                    show_y_ticklabels[idx] = !has_right_in_group;
+                } else {
+                    let has_left_in_group = group.iter().any(|&other_idx| {
+                        if other_idx == idx {
+                            return false;
+                        }
+                        let other = &spec.axes[other_idx];
+                        other.cell.col + other.cell.colspan <= ax.cell.col
+                            && cells_overlap_rows(ax, other)
+                    });
+                    show_y_ticklabels[idx] = !has_left_in_group;
+                }
             }
         }
     }

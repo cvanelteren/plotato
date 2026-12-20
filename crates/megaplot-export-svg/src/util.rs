@@ -207,16 +207,6 @@ impl<'a> DataMapper2D<'a> {
     }
 }
 
-#[inline]
-pub fn normalize_scalar(v: f64, vmin: f64, vmax: f64) -> f64 {
-    let span = vmax - vmin;
-    if !v.is_finite() || !span.is_finite() || span.abs() < 1e-30 {
-        0.5
-    } else {
-        ((v - vmin) / span).clamp(0.0, 1.0)
-    }
-}
-
 pub fn resolve_vmin_vmax(values: &[f64], vmin: Option<f64>, vmax: Option<f64>) -> (f64, f64) {
     let mut lo = f64::INFINITY;
     let mut hi = f64::NEG_INFINITY;

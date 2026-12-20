@@ -4270,6 +4270,26 @@ def bar_label(
                 color=txt_col,
                 ha="center",
             )
+
+    # Pad value axis limit so outer bar labels never clip against the spine
+    min_h = float(np.min(finite_h))
+    max_h = float(np.max(finite_h))
+    if horizontal:
+        if not getattr(ax, "_user_xlim", False):
+            cur_lo = min(0.0, min_h)
+            cur_hi = max(0.0, max_h)
+            pad_lo = cur_lo - (0.18 * span if min_h < 0.0 else 0.0)
+            pad_hi = cur_hi + (0.18 * span if max_h > 0.0 else 0.0)
+            if pad_hi > pad_lo:
+                ax._handle.format_axes(ax._id, xlim=(pad_lo, pad_hi))
+    else:
+        if not getattr(ax, "_user_ylim", False):
+            cur_lo = min(0.0, min_h)
+            cur_hi = max(0.0, max_h)
+            pad_lo = cur_lo - (0.15 * span if min_h < 0.0 else 0.0)
+            pad_hi = cur_hi + (0.15 * span if max_h > 0.0 else 0.0)
+            if pad_hi > pad_lo:
+                ax._handle.format_axes(ax._id, ylim=(pad_lo, pad_hi))
     return ax
 
 
@@ -6398,8 +6418,8 @@ def curved_quiver(
     density: float = 1.2,
     color: Any = None,
     cmap: str | Colormap | None = None,
-    linewidth: Any = 1.1,
-    arrow_size: float = 4.5,
+    linewidth: Any = 1.6,
+    arrow_size: float = 6.5,
     alpha: float = 1.0,
     label: str | None = None,
     *,
@@ -6492,7 +6512,7 @@ def curved_quiver(
     dy_dom = max(1e-12, ymax - ymin)
 
     if grains is None:
-        base_g = max(5, int(round(15.0 * np.sqrt(max(0.2, float(density)) / 1.2))))
+        base_g = max(5, int(round(11.0 * np.sqrt(max(0.2, float(density)) / 1.2))))
         gx_n, gy_n = base_g, base_g
     elif isinstance(grains, tuple):
         gx_n, gy_n = max(2, int(grains[0])), max(2, int(grains[1]))
@@ -6502,8 +6522,8 @@ def curved_quiver(
     if start_points is not None:
         seeds = np.asarray(start_points, dtype=np.float64).reshape(-1, 2)
     else:
-        pad_x = 0.5 * dx_dom / gx_n
-        pad_y = 0.5 * dy_dom / gy_n
+        pad_x = 0.25 * dx_dom / gx_n
+        pad_y = 0.25 * dy_dom / gy_n
         sx = np.linspace(xmin + pad_x, xmax - pad_x, gx_n)
         sy = np.linspace(ymin + pad_y, ymax - pad_y, gy_n)
         sxx, syy = np.meshgrid(sx, sy)
@@ -6618,6 +6638,8 @@ def curved_quiver(
     use_cmap = cmap is not None or color_field is not None or norm is not None
     if use_cmap:
         c_arr = np.asarray(traj_cvals, dtype=np.float64)
+        finite_c = c_arr[np.isfinite(c_arr)]
+        c_is_constant = finite_c.size > 0 and float(np.ptp(finite_c)) < 1e-12
         cm, eff_vmin, eff_vmax, eff_norm, ax_norm, resolved_levels = _resolve_color_mapping(
             c_arr,
             cmap=cmap,
@@ -6625,7 +6647,10 @@ def curved_quiver(
             vmax=vmax,
             norm=norm,
         )
-        t_vals = _eval_norm_array(c_arr, eff_vmin, eff_vmax, eff_norm)
+        if c_is_constant and vmin is None and vmax is None:
+            t_vals = np.full_like(c_arr, 0.5, dtype=np.float64)
+        else:
+            t_vals = _eval_norm_array(c_arr, eff_vmin, eff_vmax, eff_norm)
         traj_colors = [cm.sample(float(tv)) for tv in t_vals]
         lc = _make_curved_quiver_line_collection(
             trajectories,
@@ -6663,8 +6688,8 @@ def curved_quiver(
             fixed_col = "#2b5b84"
         traj_colors = [fixed_col] * len(trajectories)
 
-    head_len = 0.24 * cell_len * (float(arrow_size) / 4.5)
-    head_half_w = 0.42 * head_len
+    head_len = 0.30 * cell_len * (float(arrow_size) / 4.5)
+    head_half_w = 0.48 * head_len
 
     for idx, (pts_i, (ux, uy), col_i, lw_i) in enumerate(
         zip(trajectories, traj_tangents, traj_colors, traj_lws)
@@ -6692,6 +6717,11 @@ def curved_quiver(
                 edgewidth=0.0,
                 alpha=float(alpha),
             )
+
+    if not getattr(ax, "_user_xlim", False) and xmax > xmin:
+        ax._handle.format_axes(ax._id, xlim=(xmin, xmax))
+    if not getattr(ax, "_user_ylim", False) and ymax > ymin:
+        ax._handle.format_axes(ax._id, ylim=(ymin, ymax))
 
     if mappable is not None and colorbar:
         cb_kw = _build_colorbar_kw(colorbar_kw, levels=mappable.levels, norm=ax_norm)

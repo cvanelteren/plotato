@@ -1695,6 +1695,8 @@ pub struct AxesConfig {
     pub ytick_width_pt: Option<f64>,
     #[serde(default)]
     pub title_pad_pt: Option<f64>,
+    #[serde(default = "default_true_flag")]
+    pub title_above: bool,
     #[serde(default)]
     pub title_border: bool,
     #[serde(default)]
@@ -1778,6 +1780,7 @@ impl Default for AxesConfig {
             xtick_width_pt: None,
             ytick_width_pt: None,
             title_pad_pt: None,
+            title_above: true,
             title_border: false,
             title_bbox: false,
             abc_border: false,

@@ -1464,7 +1464,8 @@ mod tests {
         assert_eq!(right_p.side, Side::Right);
         assert!((right_p.axes.plot_box.y - host.plot_box.y).abs() < 1e-9);
         assert!((right_p.axes.plot_box.height - host.plot_box.height).abs() < 1e-9);
-        assert!((right_p.axes.plot_box.x - (host.plot_box.right() + 4.4)).abs() < 1e-9);
+        // Includes panel_pad_em + facing tick-label clearance (>= 4.4pt)
+        assert!(right_p.axes.plot_box.x >= host.plot_box.right() + 9.0);
         assert!((right_p.axes.plot_box.width - 36.0).abs() < 1e-9);
         assert!(!rects_overlap(host.plot_box, right_p.axes.plot_box));
         assert!(rect_contains(canvas, right_p.axes.plot_box));
@@ -1473,7 +1474,8 @@ mod tests {
         assert_eq!(top_p.side, Side::Top);
         assert!((top_p.axes.plot_box.x - host.plot_box.x).abs() < 1e-9);
         assert!((top_p.axes.plot_box.width - host.plot_box.width).abs() < 1e-9);
-        assert!((top_p.axes.plot_box.bottom() - (host.plot_box.y - 4.4)).abs() < 1e-9);
+        // Includes panel_pad_em + facing y-tick-label clearance so "0" and "1" never collide
+        assert!(top_p.axes.plot_box.bottom() <= host.plot_box.y - 12.0);
         assert!((top_p.axes.plot_box.height - 36.0).abs() < 1e-9);
         assert!(!rects_overlap(host.plot_box, top_p.axes.plot_box));
         assert!(!rects_overlap(right_p.axes.plot_box, top_p.axes.plot_box));
@@ -2744,5 +2746,218 @@ mod tests {
             LegendSwatchKind::Tuple(subs) => assert_eq!(subs.len(), 2),
             other => panic!("expected Tuple swatch, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn panel_padding_uniform_all_four_sides_and_shared_ticks() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        let ax = &mut fig.axes[0];
+        ax.config.xlim = Some((0.0, 1.0));
+        ax.config.ylim = Some((0.0, 1.0));
+        let default_pad = fig.theme.panel_pad_em * fig.theme.font_size;
+
+        for (id, side) in [
+            (10, Side::Left),
+            (11, Side::Right),
+            (12, Side::Top),
+            (13, Side::Bottom),
+        ] {
+            let mut pax = AxesSpec::new(id, ax.cell);
+            pax.config.xlim = Some((0.0, 1.0));
+            pax.config.ylim = Some((0.0, 1.0));
+            ax.panels.push(PanelSpec {
+                side,
+                width_pt: 36.0,
+                pad_pt: default_pad,
+                axes: Box::new(pax),
+                share: true,
+            });
+        }
+
+        let layout = solve_layout(&fig).unwrap();
+        let host = &layout.axes[0];
+        let left_gap = host.plot_box.x - host.panels[0].axes.plot_box.right();
+        let right_gap = host.panels[1].axes.plot_box.x - host.plot_box.right();
+        let top_gap = host.plot_box.y - host.panels[2].axes.plot_box.bottom();
+        let bottom_gap = host.panels[3].axes.plot_box.y - host.plot_box.bottom();
+
+        // All 4 sides get adequate clearance (>= 9pt) so corner tick labels never collide
+        assert!(left_gap >= 9.0, "left_gap={left_gap}");
+        assert!(right_gap >= 9.0, "right_gap={right_gap}");
+        assert!(top_gap >= 12.0, "top_gap={top_gap}");
+        assert!(bottom_gap >= 12.0, "bottom_gap={bottom_gap}");
+        // Symmetric horizontal and vertical gaps
+        assert!((left_gap - right_gap).abs() < 1e-6);
+        assert!((top_gap - bottom_gap).abs() < 1e-6);
+
+        // Shared axes ticks match host 0.2-step ticks; narrow axes get [0, 0.5, 1]
+        assert_eq!(host.panels[0].axes.y_ticks.major.len(), 6);
+        assert_eq!(host.panels[1].axes.y_ticks.major.len(), 6);
+        assert_eq!(host.panels[2].axes.x_ticks.major.len(), 6);
+        assert_eq!(host.panels[3].axes.x_ticks.major.len(), 6);
+        assert_eq!(host.panels[1].axes.x_ticks.major.len(), 3);
+        assert_eq!(host.panels[2].axes.y_ticks.major.len(), 3);
+    }
+
+    #[test]
+    fn top_right_tick_label_sharing_and_interior_axis_label_suppression() {
+        // 1. Sparse 3x3 grid matching UltraPlot test_label_sharing_top_right[layout1]
+        // [[1, 6, 2], [0, 3, 0], [4, 0, 5]]
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.grid.nrows = 3;
+        fig.grid.ncols = 3;
+        fig.grid.width_ratios = vec![1.0, 1.0, 1.0];
+        fig.grid.height_ratios = vec![1.0, 1.0, 1.0];
+        let cells = [
+            (0, 0), // idx 0 -> subplot 1
+            (0, 1), // idx 1 -> subplot 6
+            (0, 2), // idx 2 -> subplot 2
+            (1, 1), // idx 3 -> subplot 3
+            (2, 0), // idx 4 -> subplot 4
+            (2, 2), // idx 5 -> subplot 5
+        ];
+        fig.axes = cells
+            .iter()
+            .enumerate()
+            .map(|(id, &(r, c))| {
+                let mut ax = AxesSpec::new(
+                    id,
+                    GridCell {
+                        row: r,
+                        col: c,
+                        rowspan: 1,
+                        colspan: 1,
+                    },
+                );
+                ax.config.x_tick_loc = Some(Side::Top);
+                ax.config.y_tick_loc = Some(Side::Right);
+                ax.config.xlabel = Some("xlabel".to_string());
+                ax.config.ylabel = Some("ylabel".to_string());
+                ax
+            })
+            .collect();
+
+        let layout = solve_layout(&fig).unwrap();
+        // Top border subplots (1, 6, 2) show top tick labels; lower ones (3, 4, 5) hide them
+        assert!(layout.axes[0].show_x_ticklabels);
+        assert!(layout.axes[1].show_x_ticklabels);
+        assert!(layout.axes[2].show_x_ticklabels);
+        assert!(!layout.axes[3].show_x_ticklabels);
+        assert!(!layout.axes[4].show_x_ticklabels);
+        assert!(!layout.axes[5].show_x_ticklabels);
+
+        // Right border subplots (2, 3, 5) show right tick labels; left ones (1, 6, 4) hide them
+        assert!(!layout.axes[0].show_y_ticklabels);
+        assert!(!layout.axes[1].show_y_ticklabels);
+        assert!(layout.axes[2].show_y_ticklabels);
+        assert!(layout.axes[3].show_y_ticklabels);
+        assert!(!layout.axes[4].show_y_ticklabels);
+        assert!(layout.axes[5].show_y_ticklabels);
+
+        // 2. share=1 ("labels") and share=2 ("limits") suppress interior xlabel/ylabel
+        // while keeping all tick labels visible (both with span=true and span=false)
+        for (share_lvl, span) in [(1u8, true), (2u8, true), (1u8, false), (2u8, false)] {
+            let mut f = FigureSpec::subplots(2, 2);
+            f.grid.share_x_level = Some(share_lvl);
+            f.grid.share_y_level = Some(share_lvl);
+            f.grid.span_x = span;
+            f.grid.span_y = span;
+            for ax in &mut f.axes {
+                ax.config.xlabel = Some("X".to_string());
+                ax.config.ylabel = Some("Y".to_string());
+                ax.series.push(line_series(vec![0.0], vec![0.0], None));
+            }
+            let l = solve_layout(&f).unwrap();
+            // All tick labels remain visible at share=1 and share=2
+            for ax_l in &l.axes {
+                assert!(ax_l.show_x_ticklabels);
+                assert!(ax_l.show_y_ticklabels);
+            }
+            // Single point at (0, 0) pads to [-0.05, 0.05]
+            assert!((l.axes[0].x_bounds.0 - (-0.05)).abs() < 1e-9);
+            assert!((l.axes[0].x_bounds.1 - 0.05).abs() < 1e-9);
+
+            // Top row xlabels & right column ylabels always suppressed
+            assert!(l.axes[0].xlabel.is_none());
+            assert!(l.axes[1].xlabel.is_none());
+            assert!(l.axes[1].ylabel.is_none());
+            assert!(l.axes[3].ylabel.is_none());
+            if span {
+                assert_eq!(l.span_labels.len(), 2);
+                assert!(l.axes[2].xlabel.is_none());
+                assert!(l.axes[3].xlabel.is_none());
+                assert!(l.axes[0].ylabel.is_none());
+                assert!(l.axes[2].ylabel.is_none());
+            } else {
+                assert!(l.span_labels.is_empty());
+                assert!(l.axes[2].xlabel.is_some());
+                assert!(l.axes[3].xlabel.is_some());
+                assert!(l.axes[0].ylabel.is_some());
+                assert!(l.axes[2].ylabel.is_some());
+            }
+        }
+    }
+
+    #[test]
+    fn abc_per_axes_template_increment_and_title_deflection() {
+        // 1. Per-axes abc_override="a." increments a., b. (test_outer_labels #103)
+        let mut fig = FigureSpec::subplots(1, 2);
+        fig.axes[0].config.abc_override = Some("a.".to_string());
+        fig.axes[0].config.abc_loc_override = Some(AbcLocation::OuterLeft);
+        fig.axes[0].config.title = Some("testing".to_string());
+        fig.axes[1].config.abc_override = Some("a.".to_string());
+        fig.axes[1].config.abc_loc_override = Some(AbcLocation::OuterRight);
+        fig.axes[1].config.title = Some("testing".to_string());
+
+        let layout = solve_layout(&fig).unwrap();
+        assert_eq!(layout.axes[0].abc_label.as_ref().unwrap().text, "a.");
+        assert_eq!(layout.axes[1].abc_label.as_ref().unwrap().text, "b.");
+
+        // 2. Title deflection below top panel + non-overlapping abc/title + panel extra_titles (#162)
+        let mut fig2 = FigureSpec::subplots(1, 1);
+        let ax = &mut fig2.axes[0];
+        ax.config.abc_override = Some("A.".to_string());
+        ax.config.title = Some("Title".to_string());
+        ax.config.title_align = TextAlign::Left;
+        ax.config.title_above = false;
+
+        let mut top_ax = AxesSpec::new(20, ax.cell);
+        top_ax.config.title = Some("Fear Me".to_string());
+        top_ax.config.ultitle = Some("Inner".to_string());
+        top_ax.config.title_bbox = true;
+        ax.panels.push(PanelSpec {
+            side: Side::Top,
+            width_pt: 36.0,
+            pad_pt: 4.5,
+            axes: Box::new(top_ax),
+            share: true,
+        });
+
+        let l2 = solve_layout(&fig2).unwrap();
+        let host = &l2.axes[0];
+        let top_panel = &host.panels[0].axes;
+        let abc = host.abc_label.as_ref().unwrap();
+        let title = host.title.as_ref().unwrap();
+        let panel_title = top_panel.title.as_ref().unwrap();
+
+        // "A." and "Title" must NOT overlap horizontally
+        assert_eq!(abc.text, "A.");
+        assert!(title.x > abc.x + 4.0, "title.x={} should be right of abc.x={}", title.x, abc.x);
+        // Host title deflected BELOW top panel, ABOVE host plot_box
+        assert!(title.y < host.plot_box.y);
+        assert!(title.y > top_panel.plot_box.bottom());
+        // Top panel's own title sits cleanly ABOVE top panel, and ultitle "Inner" is emitted
+        assert!(panel_title.y < top_panel.plot_box.y);
+        assert_eq!(top_panel.extra_titles.len(), 1);
+        assert_eq!(top_panel.extra_titles[0].text, "Inner");
+
+        // 3. With title_above = true (default), host title sits cleanly ABOVE top panel's own title
+        fig2.axes[0].config.title_above = true;
+        let l3 = solve_layout(&fig2).unwrap();
+        let host3 = &l3.axes[0];
+        let top_panel3 = &host3.panels[0].axes;
+        let title3 = host3.title.as_ref().unwrap();
+        let panel_title3 = top_panel3.title.as_ref().unwrap();
+        assert!(title3.y + 0.5 * title3.font_size < panel_title3.y - 0.5 * panel_title3.font_size);
     }
 }

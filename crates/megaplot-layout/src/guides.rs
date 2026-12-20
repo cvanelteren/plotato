@@ -122,7 +122,7 @@ pub fn measure_colorbar(
         },
         _ => ScaleKind::Linear,
     };
-    let target_ticks = if inset.is_some() { 3 } else { 5 };
+    let target_ticks = if inset.is_some() { 3 } else { 6 };
 
     let mut ticks = if let Some(vals) = custom_ticks.filter(|t| !t.is_empty()) {
         let mut sorted: Vec<f64> = vals.iter().copied().filter(|v| v.is_finite()).collect();

@@ -174,15 +174,16 @@ def test_spacing_wspace_hspace_space_and_pads() -> None:
     gap_y_loose = ll[2]["plot_box"]["y"] - (ll[0]["plot_box"]["y"] + ll[0]["plot_box"]["height"])
     assert gap_y_loose > gap_y_tight + 20.0
 
-    # panelpad matches panel-to-parent gap
+    # panelpad increases panel-to-parent gap (while preserving minimum tick-clearance)
     pgap_tight = lt[0]["panels"][0]["axes"]["plot_box"]["x"] - (
         lt[0]["plot_box"]["x"] + lt[0]["plot_box"]["width"]
     )
     pgap_loose = ll[0]["panels"][0]["axes"]["plot_box"]["x"] - (
         ll[0]["plot_box"]["x"] + ll[0]["plot_box"]["width"]
     )
-    assert pgap_tight == pytest.approx(2.0, abs=0.5)
+    assert pgap_tight >= 2.0
     assert pgap_loose == pytest.approx(18.0, abs=0.5)
+    assert pgap_loose > pgap_tight + 6.0
 
     # space= / wspace= / hspace= on figure
     fig_sp, _ = uplt.subplots(nrows=2, ncols=2, wspace="12pt", hspace="24pt")

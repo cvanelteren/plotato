@@ -25,6 +25,16 @@ const FALLBACK_CANDIDATES: &[&str] = &[
     "Liberation Sans",
 ];
 
+#[derive(Debug, Clone, Copy)]
+pub struct TextBbox {
+    pub facecolor: Color,
+    pub edgecolor: Color,
+    pub linewidth_pt: f64,
+    pub pad_x_pt: f64,
+    pub pad_y_pt: f64,
+    pub radius_pt: f64,
+}
+
 #[derive(Debug, Clone)]
 pub struct TextLabel {
     pub text: String,
@@ -37,6 +47,7 @@ pub struct TextLabel {
     pub rotation_deg: f64,
     pub border_color: Option<Color>,
     pub border_width_pt: f64,
+    pub bbox: Option<TextBbox>,
 }
 
 /// Measure formatted text width and height in typographic points (`pt`).
@@ -358,6 +369,30 @@ fn composite_labels_with_order(
         } else {
             0.0
         };
+        if let Some(bbox) = label.bbox {
+            let pad_x_px = (bbox.pad_x_pt as f32 * scale).max(0.0);
+            let pad_y_px = (bbox.pad_y_pt as f32 * scale).max(0.0);
+            let rx0 = anchor_x + min_lx as f32 - pad_x_px;
+            let ry0 = anchor_y + min_ly as f32 - pad_y_px;
+            let rx1 = anchor_x + max_lx as f32 + pad_x_px;
+            let ry1 = anchor_y + max_ly as f32 + pad_y_px;
+            let rad_px = (bbox.radius_pt as f32 * scale).max(0.0);
+            let lw_px = (bbox.linewidth_pt as f32 * scale).max(0.0);
+            blit_rounded_bbox(
+                pixels,
+                width,
+                height,
+                rx0,
+                ry0,
+                rx1,
+                ry1,
+                rad_px,
+                lw_px,
+                bbox.facecolor,
+                bbox.edgecolor,
+                bgra,
+            );
+        }
         let halo_info = label.border_color.and_then(|bc| {
             if bc.a.is_finite()
                 && bc.a > 0.0
@@ -769,6 +804,79 @@ fn sample_mask_bilinear(mask: &[u8], w: usize, h: usize, x: f32, y: f32) -> f32 
     let top = v00 + fx * (v10 - v00);
     let bot = v01 + fx * (v11 - v01);
     top + fy * (bot - top)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn blit_rounded_bbox(
+    pixels: &mut [u8],
+    buf_w: u32,
+    buf_h: u32,
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+    radius: f32,
+    linewidth: f32,
+    facecolor: Color,
+    edgecolor: Color,
+    bgra: bool,
+) {
+    let w = x1 - x0;
+    let h = y1 - y0;
+    if w <= 0.0 || h <= 0.0 || buf_w == 0 || buf_h == 0 {
+        return;
+    }
+    let cx = 0.5 * (x0 + x1);
+    let cy = 0.5 * (y0 + y1);
+    let hx = 0.5 * w;
+    let hy = 0.5 * h;
+    let rad = radius.min(hx).min(hy).max(0.0);
+    let half_lw = 0.5 * linewidth.max(0.0);
+    let margin = half_lw + 1.5;
+
+    let px_min = ((x0 - margin).floor() as i32).max(0) as u32;
+    let py_min = ((y0 - margin).floor() as i32).max(0) as u32;
+    let px_max = ((x1 + margin).ceil() as i32).min(buf_w as i32 - 1);
+    let py_max = ((y1 + margin).ceil() as i32).min(buf_h as i32 - 1);
+    if px_max < px_min as i32 || py_max < py_min as i32 {
+        return;
+    }
+
+    let [fr_raw, fg8, fb_raw, fa8] = facecolor.to_rgba8();
+    let (fr8, fb8) = if bgra { (fb_raw, fr_raw) } else { (fr_raw, fb_raw) };
+    let fa = fa8 as f32 / 255.0;
+
+    let [er_raw, eg8, eb_raw, ea8] = edgecolor.to_rgba8();
+    let (er8, eb8) = if bgra { (eb_raw, er_raw) } else { (er_raw, eb_raw) };
+    let ea = if linewidth > 0.0 {
+        ea8 as f32 / 255.0
+    } else {
+        0.0
+    };
+
+    for py in py_min..=(py_max as u32) {
+        let dy = (py as f32 + 0.5 - cy).abs() - (hy - rad);
+        for px in px_min..=(px_max as u32) {
+            let dx = (px as f32 + 0.5 - cx).abs() - (hx - rad);
+            let ox = dx.max(0.0);
+            let oy = dy.max(0.0);
+            let sd = ox.hypot(oy) + dx.max(dy).min(0.0) - rad;
+
+            if fa > 0.0 {
+                let fill_cov = (0.5 - sd).clamp(0.0, 1.0);
+                if fill_cov > 0.0 {
+                    blend_pixel(pixels, buf_w, px, py, fr8, fg8, fb8, fill_cov * fa);
+                }
+            }
+            if ea > 0.0 {
+                let edge_dist = sd.abs() - half_lw;
+                let edge_cov = (0.5 - edge_dist).clamp(0.0, 1.0);
+                if edge_cov > 0.0 {
+                    blend_pixel(pixels, buf_w, px, py, er8, eg8, eb8, edge_cov * ea);
+                }
+            }
+        }
+    }
 }
 
 #[inline]

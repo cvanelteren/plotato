@@ -277,7 +277,7 @@ impl Theme {
             grid_linestyle: LineStyle::Solid,
 
             line_width: 1.5,
-            marker_size: 4.2,
+            marker_size: 6.0,
             patch_linewidth: 0.6,
             patch_edgecolor: edge,
 
@@ -417,6 +417,7 @@ mod tests {
         assert!((t.tick_major_pad - 2.0).abs() < 1e-9);
         assert_eq!(t.tick_direction, TickDirection::Out);
         assert!(t.tick_minor_visible);
+        assert!((t.marker_size - 6.0).abs() < 1e-9);
         assert!((t.legend_fontsize - 8.6).abs() < 1e-9);
         assert!(t.legend_frameon);
         assert!((t.colorbar_pad_em - 1.22).abs() < 1e-9);

@@ -872,6 +872,7 @@ fn pan_bounds_scaled(bounds: (f64, f64), delta_t: f64, scale: &ScaleKind) -> Opt
 }
 
 fn format_coord(v: f64) -> String {
+    let v = if v.abs() < 1e-12 { 0.0 } else { v };
     let abs = v.abs();
     if abs != 0.0 && !(1e-3..1e5).contains(&abs) {
         format!("{v:.3e}")

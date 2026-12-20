@@ -1579,16 +1579,17 @@ def heatmap(
     vmax: float | None = None,
     annot: bool = True,
     fmt: str | None = None,
-    cbar: bool = True,
+    cbar: bool = False,
     cbar_label: str | None = None,
     annot_fontsize: float = 7.5,
     alpha: float = 1.0,
-    origin: str = "upper",
+    origin: str = "lower",
     *,
     xticklabels: Sequence[str] | None = None,
     yticklabels: Sequence[str] | None = None,
     labels: bool | None = None,
-    colorbar: bool | None = None,
+    colorbar: Any = None,
+    aspect: Any = 1.0,
     extend: str | None = None,
     norm: Any = None,
     levels: Any = None,
@@ -1606,7 +1607,7 @@ def heatmap(
     if eff_ylabels is None and hasattr(data, "index"):
         eff_ylabels = [str(v) for v in data.index]
     eff_annot = bool(labels) if labels is not None else bool(annot)
-    eff_cbar = bool(colorbar) if colorbar is not None else bool(cbar)
+    eff_cbar = (colorbar is not None and colorbar is not False) if colorbar is not None else bool(cbar)
 
     arr = np.asarray(data, dtype=np.float64)
     if arr.ndim != 2:
@@ -1638,13 +1639,19 @@ def heatmap(
     mappable.norm = eff_norm
 
     is_lower = str(origin).strip().lower() == "lower"
+    fmt_kw: dict[str, Any] = {"xgrid": False, "ygrid": False}
+    if aspect is not None:
+        fmt_kw["aspect"] = aspect
     if eff_xlabels is not None:
-        ax.format(xticks=list(range(ncols)), xticklabels=[str(v) for v in eff_xlabels])
+        fmt_kw["xticks"] = list(range(ncols))
+        fmt_kw["xticklabels"] = [str(v) for v in eff_xlabels]
     if eff_ylabels is not None:
         lbls = [str(v) for v in eff_ylabels]
         if not is_lower:
             lbls = list(reversed(lbls))
-        ax.format(yticks=list(range(nrows)), yticklabels=lbls)
+        fmt_kw["yticks"] = list(range(nrows))
+        fmt_kw["yticklabels"] = lbls
+    ax.format(**fmt_kw)
 
     if eff_annot:
         from .tickers import SimpleFormatter
@@ -1670,6 +1677,8 @@ def heatmap(
             discrete=discrete,
             norm=ax_norm,
         )
+        if isinstance(colorbar, str):
+            cb_kw.setdefault("loc", colorbar)
         ax.colorbar(mappable, **cb_kw)
     return mappable
 

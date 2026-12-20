@@ -16,18 +16,118 @@ from ._megaplot import (
     available_backends,
     available_geo_projections,
 )
+from . import axes as _axes_mod
 from .axes import (
     Axes,
     Mappable,
+    _ArtistHandle,
     _INSET_COLORBAR_LOCS,
-    _build_legend_entries,
     _coerce_colorbar_length,
     _coerce_unit_pt,
     _normalize_guide_loc,
 )
-from .colors import Colormap, resolve_cmap_name, resolve_cycle_spec, to_hex
+from .colors import Colormap, Cycle, parse_color_rgba, resolve_cmap_name, resolve_cycle_spec, to_hex
+from .legends import (
+    LegendEntry,
+    _build_legend_entries,
+    _extract_mappable_color,
+    _find_axes_spec_by_id,
+    _handle_to_entry_dict,
+    _rgba_dict_to_hex,
+    _series_variant_to_entry,
+)
 from .rc import rc
 from .units import units
+
+# Route Axes.legend() through the unified, spec-aware legend entry builder.
+_axes_mod._handle_to_entry_dict = _handle_to_entry_dict
+_axes_mod._build_legend_entries = _build_legend_entries
+
+_GEO_2_TO_1_PROJECTIONS = frozenset(
+    {
+        "platecarree",
+        "mercator",
+        "robinson",
+        "mollweide",
+        "equal_earth",
+        "hammer",
+        "aitoff",
+        "sinu",
+        "eck1",
+        "eck2",
+        "eck3",
+        "eck4",
+        "eck5",
+        "eck6",
+        "kav7",
+        "wintri",
+        "mill",
+        "cea",
+        "behrmann",
+        "gall",
+        "peters",
+        "igh",
+    }
+)
+
+_ABC_START_TEMPLATES = frozenset(
+    {
+        "a",
+        "a.",
+        "(a)",
+        "[a]",
+        "a)",
+        "A",
+        "A.",
+        "(A)",
+        "[A]",
+        "A)",
+        "1",
+        "1.",
+        "(1)",
+        "[1]",
+        "1)",
+    }
+)
+
+
+def _index_to_alpha(idx: int, upper: bool) -> str:
+    n = int(idx)
+    base = ord("A") if upper else ord("a")
+    chars: list[str] = []
+    while True:
+        chars.append(chr(base + (n % 26)))
+        if n < 26:
+            break
+        n = n // 26 - 1
+    return "".join(reversed(chars))
+
+
+def _format_abc_style(style: str, idx: int) -> str:
+    if "a" in style:
+        return style.replace("a", _index_to_alpha(idx, False), 1)
+    if "A" in style:
+        return style.replace("A", _index_to_alpha(idx, True), 1)
+    if "1" in style:
+        return style.replace("1", str(idx + 1), 1)
+    return f"{style}{_index_to_alpha(idx, False)}"
+
+
+def _default_proj_aspect(proj_item: Any) -> float:
+    """Return natural width/height aspect ratio for a reference subplot projection."""
+    if proj_item is None:
+        return 1.0
+    if isinstance(proj_item, Proj):
+        return _default_proj_aspect(proj_item.name)
+    crs_params = _extract_cartopy_crs_params(proj_item)
+    if crs_params is not None:
+        return 2.0 if crs_params[0] in _GEO_2_TO_1_PROJECTIONS else 1.0
+    if isinstance(proj_item, str):
+        p = proj_item.strip().lower()
+        canon = _GEO_PROJECTION_ALIASES.get(p)
+        if canon in _GEO_2_TO_1_PROJECTIONS:
+            return 2.0
+    return 1.0
 
 _INTERACTIVE: bool = False
 _CURRENT_FIGURE: Figure | None = None
@@ -836,11 +936,14 @@ class Figure:
             self._grid = None
         self._external_slots: dict[int, Any] = {}
         self._guide_queue: dict[tuple[str, tuple[Any, ...], str], dict[str, Any]] = {}
+        self._pending_1d_colorbars: dict[tuple[tuple[Any, ...], str], dict[str, Any]] = {}
         self._layout_options: dict[str, Any] = {}
         self._figure_defaults: dict[str, Any] = {}
         self._is_fresh_figure: bool = False
         self._refnum: int = 1
         self._refwidth_target: float | None = None
+        self._refheight_target: float | None = None
+        self._refaspect_target: float = 1.0
         self._dpi: float = float(rc["dpi"])
         self.stale: bool = False
         self._last_legend_entries: list[dict[str, Any]] | None = None
@@ -884,7 +987,7 @@ class Figure:
         return self._canvas
 
     def auto_layout(self) -> Figure:
-        """Flush queued guides and solve figure layout, preserving explicit `refwidth`."""
+        """Flush queued guides and solve figure layout, preserving explicit `refwidth` and `refaspect`."""
         self._flush_guide_queue()
         if (
             self._refwidth_target is not None
@@ -892,8 +995,14 @@ class Figure:
             and 1 <= self._refnum <= len(self._axes)
         ):
             ref_id = self._axes[self._refnum - 1]._id
+            target_w = float(self._refwidth_target)
+            target_h = (
+                float(self._refheight_target)
+                if self._refheight_target is not None and self._refheight_target > 0.0
+                else (target_w / max(float(self._refaspect_target), 1e-6))
+            )
 
-            def _measure() -> tuple[float, float, float] | None:
+            def _measure() -> tuple[float, float, float, float] | None:
                 layout = json.loads(self._handle.layout_json())
                 fw = float(layout.get("figure_width_pt", 0.0)) / 72.0
                 fh = float(layout.get("figure_height_pt", 0.0)) / 72.0
@@ -901,35 +1010,55 @@ class Figure:
                     if ax_item.get("axes_id") == ref_id:
                         pb = ax_item.get("plot_box")
                         if isinstance(pb, dict) and fw > 0.0 and fh > 0.0:
-                            return (fw, fh, float(pb.get("width", 0.0)) / 72.0)
+                            return (
+                                fw,
+                                fh,
+                                float(pb.get("width", 0.0)) / 72.0,
+                                float(pb.get("height", 0.0)) / 72.0,
+                            )
                 return None
 
             m0 = _measure()
             if m0 is not None:
-                fw0, fh0, rw0 = m0
-                if rw0 > 1e-6 and abs(self._refwidth_target - rw0) > 1e-4 * self._refwidth_target:
-                    # Scale both width and height together so fixed-aspect & panel layouts converge cleanly
-                    ratio = self._refwidth_target / rw0
-                    fw1 = max(0.5, fw0 * ratio)
-                    fh1 = max(0.5, fh0 * ratio)
+                fw0, fh0, rw0, rh0 = m0
+                need_w = rw0 > 1e-6 and abs(target_w - rw0) > 1e-4 * target_w
+                need_h = rh0 > 1e-6 and abs(target_h - rh0) > 1e-4 * target_h
+                if need_w or need_h:
+                    # Independently solve figure width (for refwidth) and figure height
+                    # (for refheight = refwidth / refaspect) so attached panels never
+                    # squash rows vertically when adjusting width.
+                    fw1 = max(0.5, fw0 * (target_w / rw0)) if need_w else fw0
+                    fh1 = max(0.5, fh0 * (target_h / rh0)) if need_h else fh0
                     self._handle.set_size_in(fw1, fh1)
-                    aspect_hw = fh0 / max(fw0, 1e-6)
-                    for _ in range(10):
+                    prev_fw, prev_fh, prev_rw, prev_rh = fw0, fh0, rw0, rh0
+                    for _ in range(12):
                         m1 = _measure()
                         if m1 is None:
                             break
-                        cur_fw, cur_fh, rw1 = m1
-                        if abs(self._refwidth_target - rw1) <= 1e-4 * self._refwidth_target:
+                        cur_fw, cur_fh, rw1, rh1 = m1
+                        w_ok = abs(target_w - rw1) <= 1e-4 * target_w
+                        h_ok = abs(target_h - rh1) <= 1e-4 * target_h
+                        if w_ok and h_ok:
                             break
-                        denom = rw1 - rw0
-                        if abs(denom) > 1e-7:
-                            slope = (cur_fw - fw0) / denom
-                            next_fw = cur_fw + (self._refwidth_target - rw1) * slope
+                        if w_ok:
+                            next_fw = cur_fw
                         else:
-                            next_fw = cur_fw * (self._refwidth_target / max(rw1, 1e-6))
+                            dw = rw1 - prev_rw
+                            if abs(dw) > 1e-7 and abs(cur_fw - prev_fw) > 1e-7:
+                                next_fw = cur_fw + (target_w - rw1) * ((cur_fw - prev_fw) / dw)
+                            else:
+                                next_fw = cur_fw + (target_w - rw1)
+                        if h_ok:
+                            next_fh = cur_fh
+                        else:
+                            dh = rh1 - prev_rh
+                            if abs(dh) > 1e-7 and abs(cur_fh - prev_fh) > 1e-7:
+                                next_fh = cur_fh + (target_h - rh1) * ((cur_fh - prev_fh) / dh)
+                            else:
+                                next_fh = cur_fh + (target_h - rh1)
                         next_fw = max(0.5, min(200.0, next_fw))
-                        next_fh = max(0.5, min(200.0, next_fw * aspect_hw))
-                        fw0, rw0 = cur_fw, rw1
+                        next_fh = max(0.5, min(200.0, next_fh))
+                        prev_fw, prev_fh, prev_rw, prev_rh = cur_fw, cur_fh, rw1, rh1
                         self._handle.set_size_in(next_fw, next_fh)
         self._handle.layout_json()
         return self
@@ -1011,11 +1140,25 @@ class Figure:
 
     def _rebind_handle(self, new_handle: FigureHandle) -> None:
         self._handle = new_handle
+        seen: set[int] = set()
+
+        def _rebind_ax(ax_obj: Any) -> None:
+            if ax_obj is None or id(ax_obj) in seen:
+                return
+            seen.add(id(ax_obj))
+            if hasattr(ax_obj, "_handle"):
+                ax_obj._handle = new_handle
+            pdict = getattr(ax_obj, "_panel_dict", None)
+            if isinstance(pdict, dict):
+                for plist in pdict.values():
+                    for pax in plist:
+                        _rebind_ax(pax)
+
         for a in self._axes:
-            a._handle = new_handle
+            _rebind_ax(a)
         if self._grid is not None:
             for a in self._grid._axes:
-                a._handle = new_handle
+                _rebind_ax(a)
 
     def delaxes(self, ax: Axes) -> None:
         """Remove `ax` cleanly from the figure, its grid, and the underlying Rust `FigureSpec`."""
@@ -1063,6 +1206,10 @@ class Figure:
             _, tkey, _ = qkey
             if tkey[0] == "axes" and tkey[1] == ax_id:
                 del self._guide_queue[qkey]
+        for pkey in list(self._pending_1d_colorbars.keys()):
+            tkey, _ = pkey
+            if tkey[0] == "axes" and tkey[1] == ax_id:
+                del self._pending_1d_colorbars[pkey]
 
         new_handle = FigureHandle.from_json(json.dumps(spec_doc))
         self._rebind_handle(new_handle)
@@ -1143,8 +1290,12 @@ class Figure:
         self._grid = new_fig._grid
         self._layout_options = dict(new_fig._layout_options)
         self._refnum = new_fig._refnum
+        self._refwidth_target = new_fig._refwidth_target
+        self._refheight_target = new_fig._refheight_target
+        self._refaspect_target = new_fig._refaspect_target
         self._is_fresh_figure = False
         self._guide_queue.clear()
+        self._pending_1d_colorbars.clear()
         for a in self._axes:
             a._figure = self
         if self._grid is not None:
@@ -1577,8 +1728,32 @@ class Figure:
         leg_kw: dict[str, Any],
     ) -> None:
         target_kind, axes_id, r0, r1, c0, c1 = target_key
-        if leg_kw.get("entries") is not None:
-            merged_entries = list(leg_kw["entries"])
+        emit_kw = dict(leg_kw)
+        if emit_kw.get("entries") is None:
+            auto_ids = emit_kw.get("auto_entries_from_axes_ids")
+            if auto_ids is not None:
+                cand_ids = [int(i) for i in auto_ids]
+            elif target_kind == "axes" and axes_id is not None:
+                cand_ids = [int(axes_id)]
+            elif target_kind == "span" and None not in (r0, r1, c0, c1):
+                cell_by_id = self._cell_map_by_id()
+                cand_ids = [
+                    a._id
+                    for a in self._axes
+                    if (
+                        r0 <= cell_by_id.get(a._id, (0, 0, 1, 1))[0] <= r1
+                        and c0 <= cell_by_id.get(a._id, (0, 0, 1, 1))[1] <= c1
+                    )
+                ]
+            else:
+                cand_ids = [a._id for a in self._axes]
+            if cand_ids and self._auto_legend_needs_python_collection(cand_ids):
+                collected = self._collect_auto_entries_for_axes_ids(cand_ids)
+                if collected:
+                    emit_kw["entries"] = collected
+                    emit_kw.pop("auto_entries_from_axes_ids", None)
+        if emit_kw.get("entries") is not None:
+            merged_entries = list(emit_kw["entries"])
             self._last_legend_entries = merged_entries
             if target_kind == "axes" and axes_id is not None:
                 for ax_obj in self._axes:
@@ -1592,7 +1767,7 @@ class Figure:
             row_end=r1,
             col_start=c0,
             col_end=c1,
-            **leg_kw,
+            **emit_kw,
         )
 
     def _emit_colorbar_from_kw(
@@ -1640,6 +1815,45 @@ class Figure:
                 elif k not in merged_kw:
                     merged_kw[k] = v
 
+    def _auto_legend_needs_python_collection(self, axes_ids: Sequence[int]) -> bool:
+        """Return True when target axes contain labeled panel/contour/pcolormesh series missed by Rust auto-collect."""
+        try:
+            spec_doc = json.loads(self._handle.to_json())
+        except Exception:
+            return False
+
+        def _has_labeled_mappable_or_panel(ax_d: dict[str, Any], in_panel: bool = False) -> bool:
+            for ser in ax_d.get("series", ()):
+                if not isinstance(ser, dict) or len(ser) != 1:
+                    continue
+                variant, inner = next(iter(ser.items()))
+                if not isinstance(inner, dict):
+                    continue
+                lbl = inner.get("label")
+                if not lbl or str(lbl).startswith("_"):
+                    continue
+                if in_panel or str(variant).lower() in ("contour", "quadmesh", "image", "heatmap"):
+                    return True
+            for twin_k in ("twin_x", "twin_y"):
+                tw = ax_d.get(twin_k)
+                if isinstance(tw, dict) and _has_labeled_mappable_or_panel(tw, in_panel=in_panel):
+                    return True
+            for p in ax_d.get("panels", ()):
+                if isinstance(p, dict) and isinstance(p.get("axes"), dict):
+                    if _has_labeled_mappable_or_panel(p["axes"], in_panel=True):
+                        return True
+            for ins in ax_d.get("insets", ()):
+                if isinstance(ins, dict) and isinstance(ins.get("axes"), dict):
+                    if _has_labeled_mappable_or_panel(ins["axes"], in_panel=in_panel):
+                        return True
+            return False
+
+        for aid in axes_ids:
+            ax_spec = _find_axes_spec_by_id(spec_doc, int(aid))
+            if isinstance(ax_spec, dict) and _has_labeled_mappable_or_panel(ax_spec):
+                return True
+        return False
+
     def _collect_auto_entries_for_axes_ids(
         self,
         axes_ids: Sequence[int],
@@ -1650,52 +1864,28 @@ class Figure:
             spec_doc = json.loads(self._handle.to_json())
         except Exception:
             return collected
+        custom_cmaps = spec_doc.get("custom_colormaps") if isinstance(spec_doc, dict) else None
 
-        def _scan_ax(ax_dict: dict[str, Any]) -> None:
+        def _scan_ax(ax_dict: dict[str, Any], force_collect: bool = False) -> None:
             aid = int(ax_dict.get("id", -1))
-            if aid in id_set:
+            active = force_collect or (aid in id_set)
+            if active:
                 for ser in ax_dict.get("series", ()):
-                    if not isinstance(ser, dict) or len(ser) != 1:
-                        continue
-                    variant, inner = next(iter(ser.items()))
-                    if not isinstance(inner, dict):
-                        continue
-                    lbl = inner.get("label")
-                    if not lbl:
-                        continue
-                    vlow = str(variant).lower()
-                    kind = (
-                        "patch"
-                        if vlow in ("fillbetween", "bar", "histogram", "boxplot", "violinplot")
-                        else ("marker" if vlow == "scatter" else "line")
-                    )
-                    entry: dict[str, Any] = {"label": str(lbl), "kind": kind}
-                    col = inner.get("color")
-                    if isinstance(col, dict) and {"r", "g", "b"}.issubset(col):
-                        from .colors import rgba_to_hex
-
-                        entry["color"] = rgba_to_hex(
-                            (
-                                float(col["r"]),
-                                float(col["g"]),
-                                float(col["b"]),
-                                float(col.get("a", 1.0)),
-                            ),
-                            include_alpha=True,
-                        )
-                    collected.append(entry)
+                    ent = _series_variant_to_entry(ser, custom_cmaps=custom_cmaps)
+                    if ent is not None and ent.get("label"):
+                        collected.append(ent)
             for twin_k in ("twin_x", "twin_y"):
                 if isinstance(ax_dict.get(twin_k), dict):
-                    _scan_ax(ax_dict[twin_k])
+                    _scan_ax(ax_dict[twin_k], force_collect=active)
             for p in ax_dict.get("panels", ()):
                 if isinstance(p, dict) and isinstance(p.get("axes"), dict):
-                    _scan_ax(p["axes"])
+                    _scan_ax(p["axes"], force_collect=active)
             for ins in ax_dict.get("insets", ()):
                 if isinstance(ins, dict) and isinstance(ins.get("axes"), dict):
-                    _scan_ax(ins["axes"])
+                    _scan_ax(ins["axes"], force_collect=active)
 
         for ax_d in spec_doc.get("axes", ()):
-            _scan_ax(ax_d)
+            _scan_ax(ax_d, force_collect=False)
         return collected
 
     def _flush_legend_slot(
@@ -1783,6 +1973,83 @@ class Figure:
             if v is not None:
                 cur[k] = v
 
+    def _find_axes_obj(self, axes_id: int) -> Axes | None:
+        for ax in self._axes:
+            if ax._id == axes_id:
+                return ax
+            pdict = getattr(ax, "_panel_dict", None)
+            if isinstance(pdict, dict):
+                for plist in pdict.values():
+                    for pax in plist:
+                        if pax._id == axes_id:
+                            return pax
+        return None
+
+    def _extract_1d_series_for_colorbar(
+        self,
+        axes_id: int,
+    ) -> list[tuple[str, str | None]]:
+        """Return `[(hex_color, label_or_None), ...]` for 1D artist series on `axes_id`."""
+        try:
+            spec_doc = json.loads(self._handle.to_json())
+        except Exception:
+            return []
+        ax_spec = _find_axes_spec_by_id(spec_doc, int(axes_id))
+        if not isinstance(ax_spec, dict):
+            return []
+        out: list[tuple[str, str | None]] = []
+        for ser in ax_spec.get("series", ()):
+            if not isinstance(ser, dict) or len(ser) != 1:
+                continue
+            variant, inner = next(iter(ser.items()))
+            if not isinstance(inner, dict):
+                continue
+            vlow = str(variant).lower()
+            if vlow not in (
+                "line",
+                "scatter",
+                "bar",
+                "fillbetween",
+                "histogram",
+                "step",
+                "stem",
+                "errorbar",
+            ):
+                continue
+            col_hex = _rgba_dict_to_hex(inner.get("color"))
+            if col_hex is None:
+                continue
+            lbl_raw = inner.get("label")
+            lbl = (
+                str(lbl_raw)
+                if (lbl_raw is not None and str(lbl_raw) and not str(lbl_raw).startswith("_"))
+                else None
+            )
+            out.append((col_hex, lbl))
+        return out
+
+    def _register_discrete_colors_cmap(self, colors: Sequence[str]) -> str:
+        """Register a crisp 256-entry step LUT colormap for discrete artist colors and return its name."""
+        rgba8: list[tuple[int, int, int, int]] = []
+        for c in colors:
+            r, g, b, a = parse_color_rgba(c)
+            rgba8.append(
+                (
+                    int(round(max(0.0, min(1.0, r)) * 255.0)),
+                    int(round(max(0.0, min(1.0, g)) * 255.0)),
+                    int(round(max(0.0, min(1.0, b)) * 255.0)),
+                    int(round(max(0.0, min(1.0, a)) * 255.0)),
+                )
+            )
+        if not rgba8:
+            return resolve_cmap_name(rc["cmap"]) or "Fire"
+        n = len(rgba8)
+        lut = [rgba8[min(n - 1, (i * n) // 256)] for i in range(256)]
+        sig = "_".join(f"{r:02x}{g:02x}{b:02x}" for r, g, b, _ in rgba8[:12])
+        name = f"__discrete_artists_{n}_{abs(hash(tuple(rgba8))) % 1000000}_{sig[:32]}"
+        self._handle.register_colormap(name, lut)
+        return name
+
     def _handle_colorbar_queue(
         self,
         target_key: tuple[Any, ...],
@@ -1794,6 +2061,47 @@ class Figure:
         explicit_vmin: bool,
         explicit_vmax: bool,
     ) -> None:
+        # On-the-fly 1D artist colorbars (e.g. `ax.plot(..., colorbar='b')` or `ax.colorbar(hs, ...)`)
+        # have no explicit cmap and no 2D mappable on the target axes. Defer & merge repeated calls
+        # on the same `(target_key, norm_loc)` so we build a single discrete colorbar from the real
+        # 1D series colors and labels at flush time.
+        target_kind, axes_id = target_key[0], target_key[1]
+        if (
+            not queue
+            and not explicit_cmap
+            and target_kind == "axes"
+            and axes_id is not None
+        ):
+            ax_obj = self._find_axes_obj(int(axes_id))
+            if ax_obj is not None and getattr(ax_obj, "_last_mappable", None) is None:
+                series_1d = self._extract_1d_series_for_colorbar(int(axes_id))
+                if series_1d:
+                    pkey = (target_key, norm_loc)
+                    slot = self._pending_1d_colorbars.get(pkey)
+                    if slot is None:
+                        self._pending_1d_colorbars[pkey] = {
+                            "kw": dict(cb_kw),
+                            "explicit_vmin": explicit_vmin,
+                            "explicit_vmax": explicit_vmax,
+                            "explicit_norm": cb_kw.get("norm") is not None,
+                        }
+                    else:
+                        cur = slot["kw"]
+                        for k, v in cb_kw.items():
+                            if k in ("colormap", "vmin", "vmax"):
+                                continue
+                            if v is not None:
+                                cur[k] = v
+                        if explicit_vmin:
+                            cur["vmin"] = cb_kw["vmin"]
+                            slot["explicit_vmin"] = True
+                        if explicit_vmax:
+                            cur["vmax"] = cb_kw["vmax"]
+                            slot["explicit_vmax"] = True
+                        if cb_kw.get("norm") is not None:
+                            slot["explicit_norm"] = True
+                    return
+
         qkey = ("colorbar", target_key, norm_loc)
         if queue:
             slot = self._guide_queue.get(qkey)
@@ -1822,16 +2130,307 @@ class Figure:
         else:
             self._emit_colorbar_from_kw(target_key, cb_kw)
 
-    def _flush_guide_queue(self) -> None:
-        if not self._guide_queue:
+    def _flush_1d_colorbar_slot(
+        self,
+        target_key: tuple[Any, ...],
+        slot: dict[str, Any],
+    ) -> None:
+        cb_kw = dict(slot["kw"])
+        axes_id = target_key[1]
+        if axes_id is not None:
+            series_1d = self._extract_1d_series_for_colorbar(int(axes_id))
+            if series_1d:
+                colors = [c for c, _ in series_1d]
+                labels = [lbl for _, lbl in series_1d]
+                n = len(colors)
+                cb_kw["colormap"] = self._register_discrete_colors_cmap(colors)
+                if not slot.get("explicit_norm") and cb_kw.get("norm") is None:
+                    edges = [float(i) - 0.5 for i in range(n + 1)]
+                    cb_kw["norm"] = {"kind": "boundary", "boundaries": edges}
+                    if not slot.get("explicit_vmin"):
+                        cb_kw["vmin"] = float(edges[0])
+                    if not slot.get("explicit_vmax"):
+                        cb_kw["vmax"] = float(edges[-1])
+                if (
+                    cb_kw.get("ticks") is None
+                    and cb_kw.get("formatter") is None
+                    and cb_kw.get("locator") is None
+                ):
+                    if all(lbl is not None for lbl in labels):
+                        lbl_strs = [str(lbl) for lbl in labels]
+                        cb_kw["ticks"] = [float(i) for i in range(n)]
+                        cb_kw["formatter"] = {"kind": "fixed", "labels": lbl_strs}
+                    else:
+                        is_inset = str(cb_kw.get("side", "")).strip().lower() in _INSET_COLORBAR_LOCS
+                        if n <= 6:
+                            cb_kw["ticks"] = [float(i) for i in range(n)]
+                        elif is_inset:
+                            step = max(2, int(round(n / 2.0)))
+                            cb_kw["ticks"] = [float(i) for i in range(0, n, step)]
+                        else:
+                            step = 2 if n <= 12 else max(2, n // 5)
+                            cb_kw["ticks"] = [float(i) for i in range(0, n, step)]
+        self._emit_colorbar_from_kw(target_key, cb_kw)
+
+    def _sync_spec_for_render(self) -> None:
+        """Synchronize Python-side format metadata, ABC templates, and sharing masks into Rust `FigureSpec`."""
+        if not self._axes:
             return
-        pending = list(self._guide_queue.items())
-        self._guide_queue.clear()
-        for (guide_kind, target_key, _), slot in pending:
-            if guide_kind == "legend":
-                self._flush_legend_slot(target_key, slot)
-            elif guide_kind == "colorbar":
-                self._emit_colorbar_from_kw(target_key, slot["kw"])
+        try:
+            spec_doc = json.loads(self._handle.to_json())
+        except Exception:
+            return
+        if not isinstance(spec_doc, dict):
+            return
+        axes_specs = spec_doc.get("axes")
+        if not isinstance(axes_specs, list) or not axes_specs:
+            return
+
+        ax_by_id: dict[int, Axes] = {a._id: a for a in self._axes}
+        dirty = False
+
+        # 1. Propagate suptitle/figtitle set via `ax.format(..., suptitle=...)`
+        if spec_doc.get("suptitle") is None:
+            for a in self._axes:
+                meta = getattr(a, "_format_meta", None)
+                if isinstance(meta, dict):
+                    st = meta.get("suptitle", meta.get("figtitle"))
+                    if st is not None and str(st):
+                        spec_doc["suptitle"] = str(st)
+                        dirty = True
+                        break
+
+        # 2. Propagate per-axes `xticklabelloc` / `yticklabelloc` overrides (e.g. `top` / `neither`)
+        for ax_spec in axes_specs:
+            aid = int(ax_spec.get("id", -1))
+            ax_obj = ax_by_id.get(aid)
+            if ax_obj is None:
+                continue
+            meta = getattr(ax_obj, "_format_meta", None)
+            if not isinstance(meta, dict):
+                continue
+            cfg = ax_spec.setdefault("config", {})
+            xtl = meta.get("xticklabelloc")
+            if xtl is not None:
+                xtl_s = str(xtl).strip().lower() if not isinstance(xtl, bool) else ("bottom" if xtl else "none")
+                if xtl_s in ("t", "top") and cfg.get("x_tick_loc") is None:
+                    cfg["x_tick_loc"] = "Top"
+                    dirty = True
+                elif xtl_s in ("neither", "none", "off", "false", "") and cfg.get("x_formatter") is None:
+                    cfg["x_formatter"] = "Null"
+                    dirty = True
+            ytl = meta.get("yticklabelloc")
+            if ytl is not None:
+                ytl_s = str(ytl).strip().lower() if not isinstance(ytl, bool) else ("left" if ytl else "none")
+                if ytl_s in ("r", "right") and cfg.get("y_tick_loc") is None:
+                    cfg["y_tick_loc"] = "Right"
+                    dirty = True
+                elif ytl_s in ("neither", "none", "off", "false", "") and cfg.get("y_formatter") is None:
+                    cfg["y_formatter"] = "Null"
+                    dirty = True
+
+        # 3. ABC deduplication (per-axes `abc="a."` -> `"a.", "b."`) & mosaic array-order ABC
+        abc_cfg = spec_doc.get("abc")
+        if abc_cfg is None and len(axes_specs) > 1:
+            for idx, ax_spec in enumerate(axes_specs):
+                if idx == 0:
+                    continue
+                cfg = ax_spec.get("config") or {}
+                ov = cfg.get("abc_override")
+                if isinstance(ov, str) and ov.strip() in _ABC_START_TEMPLATES:
+                    formatted = _format_abc_style(ov.strip(), idx)
+                    if formatted != ov:
+                        cfg["abc_override"] = formatted
+                        dirty = True
+        elif isinstance(abc_cfg, dict) and abc_cfg.get("style") and len(axes_specs) > 1:
+            if self._grid is not None and self._grid._is_mosaic:
+                # Rust orders figure-level ABC by `(row, col)`; UltraPlot orders mosaic ABC
+                # by subplot array number (creation order in `axes_specs`).
+                cells_rc = [
+                    (
+                        int((a.get("cell") or {}).get("row", 0)),
+                        int((a.get("cell") or {}).get("col", 0)),
+                        i,
+                    )
+                    for i, a in enumerate(axes_specs)
+                ]
+                sorted_order = [t[2] for t in sorted(cells_rc)]
+                if sorted_order != list(range(len(axes_specs))):
+                    style_str = str(abc_cfg["style"])
+                    for idx, ax_spec in enumerate(axes_specs):
+                        cfg = ax_spec.setdefault("config", {})
+                        if cfg.get("abc_override") is None:
+                            cfg["abc_override"] = _format_abc_style(style_str, idx)
+                            dirty = True
+
+        # 4. Top/right tick-label sharing masks & share=1..4 interior xlabel/ylabel suppression
+        if len(axes_specs) > 1:
+            grid = spec_doc.setdefault("grid", {})
+            raw_sx_lvl = grid.get("share_x_level")
+            raw_sy_lvl = grid.get("share_y_level")
+            sx_lvl = (
+                int(raw_sx_lvl)
+                if raw_sx_lvl is not None
+                else (0 if str(grid.get("share_x", "Auto")) == "None" else 3)
+            )
+            sy_lvl = (
+                int(raw_sy_lvl)
+                if raw_sy_lvl is not None
+                else (0 if str(grid.get("share_y", "Auto")) == "None" else 3)
+            )
+            border_axes = self._get_border_axes()
+            top_ids = {a._id for a in border_axes.get("top", ())}
+            bottom_ids = {a._id for a in border_axes.get("bottom", ())}
+            left_ids = {a._id for a in border_axes.get("left", ())}
+            right_ids = {a._id for a in border_axes.get("right", ())}
+
+            # 4a. Top x-tick-label sharing: keep limits shared (level 2) & mask non-top axes
+            top_tick_axes = [
+                a for a in axes_specs if (a.get("config") or {}).get("x_tick_loc") == "Top"
+            ]
+            if sx_lvl >= 3 and len(top_tick_axes) == len(axes_specs):
+                if grid.get("share_x_level") != 2:
+                    grid["share_x_level"] = 2
+                    dirty = True
+                for ax_spec in axes_specs:
+                    aid = int(ax_spec.get("id", -1))
+                    if aid not in top_ids:
+                        cfg = ax_spec.setdefault("config", {})
+                        if cfg.get("x_formatter") is None:
+                            cfg["x_formatter"] = "Null"
+                            dirty = True
+
+            # 4b. Right y-tick-label sharing: keep limits shared (level 2) & mask non-right axes
+            right_tick_axes = [
+                a for a in axes_specs if (a.get("config") or {}).get("y_tick_loc") == "Right"
+            ]
+            if sy_lvl >= 3 and len(right_tick_axes) == len(axes_specs):
+                if grid.get("share_y_level") != 2:
+                    grid["share_y_level"] = 2
+                    dirty = True
+                for ax_spec in axes_specs:
+                    aid = int(ax_spec.get("id", -1))
+                    if aid not in right_ids:
+                        cfg = ax_spec.setdefault("config", {})
+                        if cfg.get("y_formatter") is None:
+                            cfg["y_formatter"] = "Null"
+                            dirty = True
+
+            # 4c. Interior xlabel / ylabel suppression for share >= 1 (levels 1..4)
+            span_x = bool(grid.get("span_x", True))
+            span_y = bool(grid.get("span_y", True))
+            cell_by_id = self._cell_map_by_id()
+            spec_by_id = {int(a.get("id", -1)): a for a in axes_specs}
+
+            if sx_lvl >= 1:
+                propagated_x_targets: set[int] = set()
+                for ax_spec in axes_specs:
+                    aid = int(ax_spec.get("id", -1))
+                    if aid in bottom_ids:
+                        continue
+                    cfg = ax_spec.get("config") or {}
+                    xl = cfg.get("xlabel")
+                    if xl is not None and str(xl).strip():
+                        r, c, rs, cs = cell_by_id.get(aid, (0, 0, 1, 1))
+                        best_bid: int | None = None
+                        best_row = -1
+                        for bid in bottom_ids:
+                            br, bc, brs, bcs = cell_by_id.get(bid, (0, 0, 1, 1))
+                            if bc < c + cs and bc + bcs > c and br > best_row:
+                                best_row = br
+                                best_bid = bid
+                        bspec = spec_by_id.get(best_bid) if best_bid is not None else None
+                        b_xl = (bspec.get("config") or {}).get("xlabel") if bspec is not None else None
+                        if b_xl is None or not str(b_xl).strip():
+                            continue
+                        if not span_x and best_bid is not None and best_bid not in propagated_x_targets:
+                            propagated_x_targets.add(best_bid)
+                            if bspec is not None:
+                                bcfg = bspec.setdefault("config", {})
+                                if bcfg.get("xlabel") != xl:
+                                    bcfg["xlabel"] = xl
+                                    dirty = True
+                            bobj = ax_by_id.get(best_bid)
+                            if bobj is not None:
+                                bobj._format_meta["xlabel"] = str(xl)
+                                bobj._xlabel_visible = True
+                        cfg["xlabel"] = None
+                        ax_obj = ax_by_id.get(aid)
+                        if ax_obj is not None:
+                            ax_obj._xlabel_visible = False
+                        dirty = True
+
+            if sy_lvl >= 1:
+                propagated_y_targets: set[int] = set()
+                for ax_spec in axes_specs:
+                    aid = int(ax_spec.get("id", -1))
+                    if aid in left_ids:
+                        continue
+                    cfg = ax_spec.get("config") or {}
+                    yl = cfg.get("ylabel")
+                    if yl is not None and str(yl).strip():
+                        r, c, rs, cs = cell_by_id.get(aid, (0, 0, 1, 1))
+                        best_lid: int | None = None
+                        best_col = 10**9
+                        for lid in left_ids:
+                            lr, lc, lrs, lcs = cell_by_id.get(lid, (0, 0, 1, 1))
+                            if lr < r + rs and lr + lrs > r and lc < best_col:
+                                best_col = lc
+                                best_lid = lid
+                        lspec = spec_by_id.get(best_lid) if best_lid is not None else None
+                        l_yl = (lspec.get("config") or {}).get("ylabel") if lspec is not None else None
+                        if l_yl is None or not str(l_yl).strip():
+                            continue
+                        if not span_y and best_lid is not None and best_lid not in propagated_y_targets:
+                            propagated_y_targets.add(best_lid)
+                            if lspec is not None:
+                                lcfg = lspec.setdefault("config", {})
+                                if lcfg.get("ylabel") != yl:
+                                    lcfg["ylabel"] = yl
+                                    dirty = True
+                            lobj = ax_by_id.get(best_lid)
+                            if lobj is not None:
+                                lobj._format_meta["ylabel"] = str(yl)
+                                lobj._ylabel_visible = True
+                        cfg["ylabel"] = None
+                        ax_obj = ax_by_id.get(aid)
+                        if ax_obj is not None:
+                            ax_obj._ylabel_visible = False
+                        dirty = True
+
+        if dirty:
+            # Sanitize any Rust NaN->null values inside numeric arrays before round-tripping
+            def _clean_null_floats(node: Any) -> None:
+                if isinstance(node, dict):
+                    for k, v in node.items():
+                        if k in ("positions", "heights", "bottoms", "x", "y", "z", "xerr", "yerr", "sizes") and isinstance(v, list):
+                            if any(item is None for item in v):
+                                node[k] = [0.0 if item is None else item for item in v]
+                        else:
+                            _clean_null_floats(v)
+                elif isinstance(node, list):
+                    for item in node:
+                        _clean_null_floats(item)
+
+            _clean_null_floats(spec_doc)
+            new_handle = FigureHandle.from_json(json.dumps(spec_doc))
+            self._rebind_handle(new_handle)
+
+    def _flush_guide_queue(self) -> None:
+        if self._guide_queue:
+            pending = list(self._guide_queue.items())
+            self._guide_queue.clear()
+            for (guide_kind, target_key, _), slot in pending:
+                if guide_kind == "legend":
+                    self._flush_legend_slot(target_key, slot)
+                elif guide_kind == "colorbar":
+                    self._emit_colorbar_from_kw(target_key, slot["kw"])
+        if self._pending_1d_colorbars:
+            pending_1d = list(self._pending_1d_colorbars.items())
+            self._pending_1d_colorbars.clear()
+            for (target_key, _), slot in pending_1d:
+                self._flush_1d_colorbar_slot(target_key, slot)
+        self._sync_spec_for_render()
 
     def colorbar(
         self,
@@ -1894,38 +2493,75 @@ class Figure:
             raise ValueError(
                 f"colorbar extend must be one of {sorted(_VALID_EXTEND)}, got {extend!r}"
             )
-        if (
-            isinstance(mappable, str)
-            or hasattr(mappable, "to_megaplot_name")
-            or (
-                isinstance(mappable, (list, tuple))
-                and len(mappable) > 0
-                and all(isinstance(v, str) for v in mappable)
-            )
-        ):
+        artist_discrete_colors: list[str] | None = None
+        artist_discrete_labels: list[str | None] | None = None
+        if isinstance(mappable, str) or hasattr(mappable, "to_megaplot_name"):
             if cmap is None:
                 cmap = mappable
             mappable = None
+        elif isinstance(mappable, (list, tuple)):
+            if len(mappable) == 0:
+                mappable = None
+            elif all(
+                isinstance(v, str)
+                or (
+                    isinstance(v, (tuple, list))
+                    and len(v) in (3, 4)
+                    and all(isinstance(x, (int, float, np.number)) and not isinstance(x, bool) for x in v)
+                )
+                for v in mappable
+            ):
+                if cmap is None:
+                    artist_discrete_colors = [
+                        v if isinstance(v, str) else to_hex(v, keep_alpha=True)
+                        for v in mappable
+                    ]
+                mappable = None
+            else:
+                first_m = next((v for v in mappable if isinstance(v, Mappable)), None)
+                if first_m is not None:
+                    mappable = first_m
+                else:
+                    cache: dict[str, Any] = {}
+                    cols: list[str] = []
+                    lbls: list[str | None] = []
+                    for item in mappable:
+                        ent = _handle_to_entry_dict(item, figure_spec_cache=cache)
+                        c = ent.get("color")
+                        if c is not None:
+                            cols.append(str(c))
+                            lbls.append(ent.get("label"))
+                    if cols and cmap is None:
+                        artist_discrete_colors = cols
+                        artist_discrete_labels = lbls
+                    mappable = None
         was_mpl_mappable = False
         if mappable is not None and not isinstance(mappable, Mappable):
-            was_mpl_mappable = True
-            # Matplotlib ScalarMappable (e.g., from Seaborn `sns.heatmap`)
-            if cmap is None and hasattr(mappable, "get_cmap"):
-                try:
-                    cmap = mappable.get_cmap()
-                except Exception:
-                    pass
-            if (vmin is None or vmax is None) and hasattr(mappable, "get_clim"):
-                try:
-                    c0_v, c1_v = mappable.get_clim()
-                    if vmin is None and c0_v is not None:
-                        vmin = float(c0_v)
-                    if vmax is None and c1_v is not None:
-                        vmax = float(c1_v)
-                except Exception:
-                    pass
-            mappable = None
-        if mappable is None:
+            if isinstance(mappable, _ArtistHandle):
+                ent = _handle_to_entry_dict(mappable)
+                if ent.get("color") is not None and cmap is None:
+                    artist_discrete_colors = [str(ent["color"])]
+                    artist_discrete_labels = [ent.get("label")]
+                mappable = None
+            else:
+                was_mpl_mappable = True
+                # Matplotlib ScalarMappable (e.g., from Seaborn `sns.heatmap`)
+                if cmap is None and hasattr(mappable, "get_cmap"):
+                    try:
+                        cmap = mappable.get_cmap()
+                    except Exception:
+                        pass
+                if (vmin is None or vmax is None) and hasattr(mappable, "get_clim"):
+                    try:
+                        c0_v, c1_v = mappable.get_clim()
+                        if vmin is None and c0_v is not None:
+                            vmin = float(c0_v)
+                        if vmax is None and c1_v is not None:
+                            vmax = float(c1_v)
+                    except Exception:
+                        pass
+                mappable = None
+        if mappable is None and artist_discrete_colors is None:
             for a in self._axes:
                 if a._last_mappable is not None:
                     mappable = a._last_mappable
@@ -1934,7 +2570,26 @@ class Figure:
             span=span, row=row, col=col, rows=rows, cols=cols, ax=ax
         )
         cmap_obj: Colormap | None = None
-        if isinstance(cmap, Colormap):
+        if artist_discrete_colors is not None:
+            resolved_cmap = self._register_discrete_colors_cmap(artist_discrete_colors)
+            n_art = len(artist_discrete_colors)
+            if norm is None and levels is None:
+                norm = {"kind": "boundary", "boundaries": [float(i) - 0.5 for i in range(n_art + 1)]}
+                if vmin is None:
+                    vmin = -0.5
+                if vmax is None:
+                    vmax = float(n_art) - 0.5
+            if (
+                ticks is None
+                and ticklabels is None
+                and formatter is None
+                and format is None
+                and artist_discrete_labels is not None
+                and all(lbl is not None for lbl in artist_discrete_labels)
+            ):
+                ticks = [float(i) for i in range(n_art)]
+                ticklabels = [str(lbl) for lbl in artist_discrete_labels]
+        elif isinstance(cmap, Colormap):
             cmap_obj = cmap
         elif isinstance(cmap, (list, tuple)):
             cmap_obj = Colormap(cmap)
@@ -1943,7 +2598,9 @@ class Figure:
 
             cmap_obj = _lookup_custom_cmap(cmap.strip())
 
-        if cmap_obj is not None:
+        if artist_discrete_colors is not None:
+            pass
+        elif cmap_obj is not None:
             resolved_cmap = cmap_obj.to_megaplot_name()
             if cmap_obj.is_custom_or_sliced() and resolved_cmap is not None:
                 lut = [tuple(entry) for entry in cmap_obj.to_lut(256)]
@@ -2209,6 +2866,14 @@ class Figure:
         if len(args) == 1:
             if isinstance(args[0], str):
                 loc = args[0]
+            elif isinstance(args[0], (_ArtistHandle, Mappable, Axes, LegendEntry)):
+                handles = [args[0]]
+            elif (
+                isinstance(args[0], (list, tuple))
+                and len(args[0]) > 0
+                and not all(isinstance(v, str) for v in args[0])
+            ):
+                handles = args[0]
             else:
                 labels = args[0]
         elif len(args) == 2:
@@ -2303,6 +2968,7 @@ class Figure:
             ax.cla()
         self._external_slots.clear()
         self._guide_queue.clear()
+        self._pending_1d_colorbars.clear()
         self._handle.set_suptitle(None)
         return self
 
@@ -3747,26 +4413,53 @@ def subplots(
         wr_span = wr_list[ref_c] if ref_c < len(wr_list) else 1.0
         hr_span = hr_list[ref_r] if ref_r < len(hr_list) else 1.0
 
+    eff_proj_preview = proj if proj is not None else projection
+    if eff_proj_preview is None and subplot_kw is not None:
+        eff_proj_preview = subplot_kw.get("proj", subplot_kw.get("projection"))
+    ref_proj_item: Any = None
+    if eff_proj_preview is not None:
+        if (
+            isinstance(eff_proj_preview, (str, Proj))
+            or _extract_astropy_wcs_params(eff_proj_preview) is not None
+            or _extract_cartopy_crs_params(eff_proj_preview) is not None
+        ):
+            ref_proj_item = eff_proj_preview
+        elif isinstance(eff_proj_preview, dict):
+            ref_proj_item = eff_proj_preview.get(ref_num_val)
+        elif isinstance(eff_proj_preview, Sequence) and not isinstance(eff_proj_preview, (str, bytes)):
+            r_seq_idx = ref_idx if is_mosaic else (ref_num_val - 1)
+            if 0 <= r_seq_idx < len(eff_proj_preview):
+                ref_proj_item = eff_proj_preview[r_seq_idx]
+
     rw_explicit = ref_width_in if ref_width_in is not None else refwidth
     rw_in = _coerce_unit_in(rw_explicit)
     rh_in = _coerce_unit_in(refheight)
     ra_explicit = refaspect if refaspect is not None else (ref_aspect if ref_aspect is not None else aspect)
     ra_val = float(ra_explicit) if ra_explicit is not None else None
+    default_ref_aspect = _default_proj_aspect(ref_proj_item)
+    target_ref_aspect = ra_val if ra_val is not None else default_ref_aspect
+
+    # Rust computes `col_w[c] = ref_w * wr[c]` and `row_h[r] = (ref_w / ref_aspect) * hr[r]`.
+    # For a reference subplot spanning `(wr_span, hr_span)`, its width/height ratio is
+    # `ref_aspect * (wr_span / hr_span)`, so to achieve `target_ref_aspect` on the reference
+    # subplot we pass `eff_ra = target_ref_aspect * (hr_span / wr_span)`.
+    span_ratio_hw = hr_span / max(wr_span, 1e-12)
 
     if rw_in is not None and rh_in is not None:
         base_ref_w = rw_in / wr_span
         base_ref_h = rh_in / hr_span
         eff_ra: float | None = base_ref_w / base_ref_h
+        target_ref_aspect = rw_in / max(rh_in, 1e-12)
     elif rh_in is not None:
         base_ref_h = rh_in / hr_span
-        eff_ra = ra_val if ra_val is not None else 1.0
+        eff_ra = target_ref_aspect * span_ratio_hw
         base_ref_w = base_ref_h * eff_ra
     elif rw_in is not None:
         base_ref_w = rw_in / wr_span
-        eff_ra = ra_val
+        eff_ra = target_ref_aspect * span_ratio_hw
     else:
         base_ref_w = float(rc["refwidth"]) / wr_span
-        eff_ra = ra_val
+        eff_ra = target_ref_aspect * span_ratio_hw
 
     sz_raw = size_in if size_in is not None else figsize
     sz_w = _coerce_unit_in(sz_raw[0]) if sz_raw is not None else None
@@ -3852,6 +4545,9 @@ def subplots(
 
     fig._refnum = ref_num_val
     fig._dpi = float(eff_dpi)
+    fig._refaspect_target = float(target_ref_aspect)
+    if rh_in is not None and rh_in > 0.0:
+        fig._refheight_target = float(rh_in)
     if rw_explicit is not None and size_in is None and figsize is None and figwidth is None:
         rw_in_val = _coerce_unit_in(rw_explicit)
         if rw_in_val is not None and rw_in_val > 0.0:

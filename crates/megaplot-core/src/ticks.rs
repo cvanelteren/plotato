@@ -184,10 +184,12 @@ fn pow10_scaled(k: i64, mult_int: i64, exp10: i32) -> f64 {
 
 fn nice_linear_step(lo: f64, hi: f64, target_count: usize) -> (f64, i64, i32, usize) {
     let span = hi - lo;
-    let raw_step = span / (target_count.saturating_sub(1).max(1) as f64);
+    let nbins = target_count.saturating_sub(1).max(1) as f64;
+    let raw_step = span / nbins;
     let base_exp = raw_step.log10().floor() as i32;
 
-    // Candidate nice multipliers and their minor subdivision counts (4 or 5).
+    // Candidate nice multipliers and their minor subdivision counts (4 or 5),
+    // matching Matplotlib/UltraPlot AutoLocator (`steps=[1, 2, 2.5, 5, 10]`).
     const CANDIDATES: &[(f64, i64, i32, usize)] = &[
         (1.0, 1, 0, 5),
         (2.0, 2, 0, 4),
@@ -195,36 +197,39 @@ fn nice_linear_step(lo: f64, hi: f64, target_count: usize) -> (f64, i64, i32, us
         (5.0, 5, 0, 5),
     ];
 
-    let mut best_score = f64::INFINITY;
-    let mut best = (10_f64.powi(base_exp), 1_i64, base_exp, 5_usize);
-
-    for exp_offset in -1..=1 {
-        let exp = base_exp + exp_offset;
+    let mut table: Vec<(f64, i64, i32, usize)> = Vec::with_capacity(20);
+    for exp_offset in -2..=2 {
+        let exp = base_exp.saturating_add(exp_offset);
         for &(mult, mult_int, mult_exp_shift, sub_divs) in CANDIDATES {
             let step = mult * 10_f64.powi(exp);
-            if !step.is_finite() || step <= 0.0 {
-                continue;
-            }
-            let eps = 1e-9;
-            let k_start = (lo / step - eps).ceil() as i64;
-            let k_end = (hi / step + eps).floor() as i64;
-            let count = (k_end - k_start + 1).max(0) as usize;
-            if count < 2 {
-                continue;
-            }
-
-            let count_err = (count as f64 - target_count as f64).abs();
-            // Small preference for 1, 2, 5 over 2.5 when tick counts tie.
-            let mult_penalty = if (mult - 2.5).abs() < 1e-9 { 0.15 } else { 0.0 };
-            let score = count_err + mult_penalty;
-            if score < best_score {
-                best_score = score;
-                best = (step, mult_int, exp + mult_exp_shift, sub_divs);
+            if step.is_finite() && step > 0.0 {
+                table.push((step, mult_int, exp + mult_exp_shift, sub_divs));
             }
         }
     }
+    if table.is_empty() {
+        return (10_f64.powi(base_exp), 1_i64, base_exp, 5_usize);
+    }
 
-    best
+    // Pick the smallest nice step >= raw_step (matching Matplotlib MaxNLocator),
+    // then walk downward if needed so at least 2 ticks fall inside [lo, hi].
+    let thresh = raw_step * (1.0 - 1e-9);
+    let start_idx = table
+        .iter()
+        .position(|&(step, _, _, _)| step >= thresh)
+        .unwrap_or(table.len() - 1);
+
+    let eps = 1e-9;
+    for &(step, mult_int, exp10, sub_divs) in table[..=start_idx].iter().rev() {
+        let k_start = (lo / step - eps).ceil() as i64;
+        let k_end = (hi / step + eps).floor() as i64;
+        let count = k_end.saturating_sub(k_start).saturating_add(1).max(0) as usize;
+        if count >= 2 {
+            return (step, mult_int, exp10, sub_divs);
+        }
+    }
+
+    table[start_idx]
 }
 
 fn compute_linear_ticks(min: f64, max: f64, target_count: usize, scale: &ScaleKind) -> TickResult {
@@ -1817,7 +1822,7 @@ pub fn compute_ticks_with_spec(
             minor: Vec::new(),
             step: 1.0,
         },
-        Some(LocatorSpec::MaxN { nbins }) => compute_ticks(min, max, scale, (*nbins).max(2)),
+        Some(LocatorSpec::MaxN { nbins }) => compute_ticks(min, max, scale, (*nbins).max(1) + 1),
         Some(LocatorSpec::Multiple { base, offset }) => {
             if !base.is_finite() || *base <= 0.0 {
                 compute_ticks(min, max, scale, target_count)
@@ -2471,5 +2476,47 @@ mod tests {
                 symbol: "%".into(),
             }
         );
+    }
+
+    #[test]
+    fn maxn_auto_tick_density_matches_ultraplot_steps() {
+        // Standard [0, 1] with 6..10 target ticks picks 0.2 step (6 ticks)
+        let r01 = compute_ticks(0.0, 1.0, &ScaleKind::Linear, 8);
+        assert!((r01.step - 0.2).abs() < 1e-12);
+        assert_eq!(r01.major.len(), 6);
+
+        // [0, 2] and [-1, 1] on standard Y-axis density (nbins=9 -> target=10) pick 0.25 step
+        let r02 = compute_ticks(0.0, 2.0, &ScaleKind::Linear, 10);
+        assert!((r02.step - 0.25).abs() < 1e-12);
+        assert_eq!(r02.major.len(), 9);
+
+        let r_sym = compute_ticks(-1.0, 1.0, &ScaleKind::Linear, 10);
+        assert!((r_sym.step - 0.25).abs() < 1e-12);
+        assert_eq!(r_sym.major.len(), 9);
+
+        // [0, 4] on standard Y-axis density picks 0.5 step
+        let r04 = compute_ticks(0.0, 4.0, &ScaleKind::Linear, 10);
+        assert!((r04.step - 0.5).abs() < 1e-12);
+        assert_eq!(r04.major.len(), 9);
+
+        // Narrow panel (nbins=2 -> target=3) on [0, 1] picks [0, 0.5, 1]
+        let r_narrow = compute_ticks(0.0, 1.0, &ScaleKind::Linear, 3);
+        assert!((r_narrow.step - 0.5).abs() < 1e-12);
+        assert_eq!(
+            r_narrow.major.iter().map(|t| t.value).collect::<Vec<_>>(),
+            vec![0.0, 0.5, 1.0]
+        );
+
+        // Explicit MaxN { nbins: 4 } on [0, 1] picks 0.25 step (5 ticks)
+        let r_maxn = compute_ticks_with_spec(
+            0.0,
+            1.0,
+            &ScaleKind::Linear,
+            6,
+            Some(&LocatorSpec::MaxN { nbins: 4 }),
+            None,
+        );
+        assert!((r_maxn.step - 0.25).abs() < 1e-12);
+        assert_eq!(r_maxn.major.len(), 5);
     }
 }
