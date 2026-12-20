@@ -1,8 +1,12 @@
 use crate::SvgError;
+use crate::hatch::{resolve_hatch, resolve_hatch_color};
 use crate::markers::push_marker;
 use crate::series2d::clip_tri_to_band;
 use crate::util::{DataMapper2D, push_dash_attr, push_opacity_attr, push_text, resolve_vmin_vmax};
-use plotato_core::{AxesSpec, Camera3D, FigureSpec, ScaleKind, SeriesSpec, compute_contours};
+use plotato_core::{
+    AxesSpec, Camera3D, ColorNorm, FigureSpec, ScaleKind, SeriesSpec, compute_contours,
+    compute_hexbin, compute_streamlines, compute_tricontours, delaunay_triangulate,
+};
 use plotato_geo::{
     GeoProjection, geo_tick_labels, graticule_lines, graticule_lines_shifted, lonlat_to_sphere3d,
     project_lonlat_shifted, project_polyline_lonlat_shifted, projection_bounds,
@@ -11,8 +15,9 @@ use plotato_geo::{
 };
 use plotato_layout::{AxesLayout, Rect};
 use plotato_style::{
-    Color, FontWeight, LineStyle, MarkerShape, TextAlign, Theme, estimate_text_size,
+    Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme, estimate_text_size,
 };
+use std::collections::HashSet;
 use std::f64::consts::TAU;
 use std::fmt::Write as _;
 
@@ -172,8 +177,13 @@ pub fn render_axes_geo(
             SeriesSpec::QuadMesh { .. }
                 | SeriesSpec::Image { .. }
                 | SeriesSpec::Contour { filled: true, .. }
+                | SeriesSpec::TriColor { .. }
+                | SeriesSpec::TriContour { filled: true, .. }
+                | SeriesSpec::HexBin { .. }
         )
     };
+
+    let mut geo_hatch_seen: HashSet<String> = HashSet::new();
 
     // Filled 2D gridded overlays underneath land polygons & coastlines so continents overlay gridded ocean data
     for &idx in series_order {
@@ -186,6 +196,9 @@ pub fn render_axes_geo(
                 center_lon,
                 &mapper,
                 theme,
+                ax.config.hatch,
+                clip_id,
+                &mut geo_hatch_seen,
             )?;
         }
     }
@@ -387,7 +400,7 @@ pub fn render_axes_geo(
         }
     }
 
-    // Line / scatter / quiver / line-contour overlays on top of coastlines
+    // Line / scatter / quiver / barbs / streamplot / fill-between / line-contour overlays on top of coastlines
     for &idx in series_order {
         if !is_filled_geo_grid(&ax.series[idx]) {
             render_geo_series(
@@ -398,6 +411,9 @@ pub fn render_axes_geo(
                 center_lon,
                 &mapper,
                 theme,
+                ax.config.hatch,
+                clip_id,
+                &mut geo_hatch_seen,
             )?;
         }
     }
@@ -1151,6 +1167,7 @@ fn orthographic_clip_polyline(
     segs
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_geo_series(
     out: &mut String,
     spec: &FigureSpec,
@@ -1159,6 +1176,9 @@ fn render_geo_series(
     center_lon: f64,
     mapper: &DataMapper2D<'_>,
     theme: &Theme,
+    ax_hatch: HatchPattern,
+    clip_id: &str,
+    geo_hatch_seen: &mut HashSet<String>,
 ) -> Result<(), SvgError> {
     match series {
         SeriesSpec::Line {
@@ -1373,6 +1393,167 @@ fn render_geo_series(
             render_geo_contour(
                 out, spec, x, y, z, *nrows, *ncols, levels, *filled, colormap, *vmin, *vmax,
                 *linewidth, *alpha, projection, center_lon, mapper,
+            )?;
+        }
+        SeriesSpec::Barbs {
+            x,
+            y,
+            u,
+            v,
+            color,
+            length_pt,
+            linewidth,
+            alpha,
+            ..
+        } => {
+            render_geo_barbs(
+                out, x, y, u, v, *color, *length_pt, *linewidth, *alpha, projection, center_lon,
+                mapper,
+            );
+        }
+        SeriesSpec::StreamPlot {
+            x,
+            y,
+            u,
+            v,
+            nrows,
+            ncols,
+            density,
+            color,
+            colormap,
+            linewidth,
+            arrow_size,
+            alpha,
+            ..
+        } => {
+            render_geo_streamplot(
+                out,
+                spec,
+                x,
+                y,
+                u,
+                v,
+                *nrows,
+                *ncols,
+                *density,
+                *color,
+                colormap.as_deref(),
+                *linewidth,
+                *arrow_size,
+                *alpha,
+                projection,
+                center_lon,
+                mapper,
+                theme,
+            )?;
+        }
+        SeriesSpec::FillBetween {
+            x,
+            y1,
+            y2,
+            color,
+            alpha,
+            edgecolor,
+            edgewidth,
+            hatch,
+            ..
+        } => {
+            render_geo_fill_between(
+                out,
+                x,
+                y1,
+                y2,
+                *color,
+                *alpha,
+                *edgecolor,
+                *edgewidth,
+                resolve_hatch(*hatch, ax_hatch),
+                projection,
+                center_lon,
+                mapper,
+                theme,
+                clip_id,
+                geo_hatch_seen,
+            );
+        }
+        SeriesSpec::TriContour {
+            x,
+            y,
+            z,
+            triangles,
+            levels,
+            filled,
+            colormap,
+            vmin,
+            vmax,
+            linewidth,
+            alpha,
+            ..
+        } => {
+            render_geo_tricontour(
+                out,
+                spec,
+                x,
+                y,
+                z,
+                triangles.as_deref(),
+                levels,
+                *filled,
+                colormap,
+                *vmin,
+                *vmax,
+                *linewidth,
+                *alpha,
+                projection,
+                center_lon,
+                mapper,
+            )?;
+        }
+        SeriesSpec::TriColor {
+            x,
+            y,
+            z,
+            triangles,
+            colormap,
+            vmin,
+            vmax,
+            edgecolor,
+            edgewidth,
+            alpha,
+            ..
+        } => {
+            render_geo_tricolor(
+                out,
+                spec,
+                x,
+                y,
+                z,
+                triangles.as_deref(),
+                colormap,
+                *vmin,
+                *vmax,
+                *edgecolor,
+                *edgewidth,
+                *alpha,
+                projection,
+                center_lon,
+                mapper,
+            )?;
+        }
+        SeriesSpec::HexBin {
+            x,
+            y,
+            gridsize,
+            colormap,
+            vmin,
+            vmax,
+            norm,
+            alpha,
+            ..
+        } => {
+            render_geo_hexbin(
+                out, spec, x, y, *gridsize, colormap, *vmin, *vmax, norm, *alpha, projection,
+                center_lon, mapper,
             )?;
         }
         _ => {}
@@ -1716,7 +1897,7 @@ fn render_geo_contour(
             }
         }
 
-        for ((_, _, col), path_d) in bands.into_iter().zip(band_paths.into_iter()) {
+        for ((_, _, col), path_d) in bands.into_iter().zip(band_paths) {
             if path_d.is_empty() {
                 continue;
             }
@@ -1772,6 +1953,42 @@ fn render_geo_contour(
     Ok(())
 }
 
+#[inline]
+fn geo_local_tangent(
+    lon: f64,
+    lat: f64,
+    sx: f64,
+    sy: f64,
+    projection: GeoProjection,
+    center_lon: f64,
+    mapper: &DataMapper2D<'_>,
+) -> ((f64, f64), (f64, f64)) {
+    let eps = 0.05;
+    let dl = if lon + eps > 180.0 { -eps } else { eps };
+    let da = if lat + eps > 89.5 { -eps } else { eps };
+    let ex_dir = project_lonlat_shifted(lon + dl, lat, projection, center_lon)
+        .and_then(|p| mapper.map_point(p[0], p[1]))
+        .map(|(px, py)| {
+            let sign = dl.signum();
+            let dx = (px - sx) * sign;
+            let dy = (py - sy) * sign;
+            let l = dx.hypot(dy).max(1e-9);
+            (dx / l, dy / l)
+        })
+        .unwrap_or((1.0, 0.0));
+    let ny_dir = project_lonlat_shifted(lon, lat + da, projection, center_lon)
+        .and_then(|p| mapper.map_point(p[0], p[1]))
+        .map(|(px, py)| {
+            let sign = da.signum();
+            let dx = (px - sx) * sign;
+            let dy = (py - sy) * sign;
+            let l = dx.hypot(dy).max(1e-9);
+            (dx / l, dy / l)
+        })
+        .unwrap_or((0.0, -1.0));
+    (ex_dir, ny_dir)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn render_geo_quiver(
     out: &mut String,
@@ -1812,7 +2029,6 @@ fn render_geo_quiver(
         / ((n as f64).sqrt().max(2.0) * 1.4))
         .clamp(10.0, 26.0);
     let lw = linewidth.max(0.6);
-    let eps = 0.05;
 
     for i in 0..n {
         if !u[i].is_finite() || !v[i].is_finite() {
@@ -1836,29 +2052,8 @@ fn render_geo_quiver(
                 continue;
             }
         } else {
-            // Local tangent basis from small lon/lat steps
-            let dl = if lon[i] + eps > 180.0 { -eps } else { eps };
-            let da = if lat[i] + eps > 89.5 { -eps } else { eps };
-            let ex_dir = project_lonlat_shifted(lon[i] + dl, lat[i], projection, center_lon)
-                .and_then(|p| mapper.map_point(p[0], p[1]))
-                .map(|(px, py)| {
-                    let sign = dl.signum();
-                    let dx = (px - sx) * sign;
-                    let dy = (py - sy) * sign;
-                    let l = dx.hypot(dy).max(1e-9);
-                    (dx / l, dy / l)
-                })
-                .unwrap_or((1.0, 0.0));
-            let ny_dir = project_lonlat_shifted(lon[i], lat[i] + da, projection, center_lon)
-                .and_then(|p| mapper.map_point(p[0], p[1]))
-                .map(|(px, py)| {
-                    let sign = da.signum();
-                    let dx = (px - sx) * sign;
-                    let dy = (py - sy) * sign;
-                    let l = dx.hypot(dy).max(1e-9);
-                    (dx / l, dy / l)
-                })
-                .unwrap_or((0.0, -1.0));
+            let (ex_dir, ny_dir) =
+                geo_local_tangent(lon[i], lat[i], sx, sy, projection, center_lon, mapper);
 
             let factor = target_max_pt / max_mag;
             let vec_x = (u[i] * ex_dir.0 + v[i] * ny_dir.0) * factor;
@@ -1901,6 +2096,1146 @@ fn render_geo_quiver(
         push_opacity_attr(out, "fill-opacity", eff_alpha);
         out.push_str("/>\n");
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_geo_simple_line(
+    out: &mut String,
+    x1: f64,
+    y1: f64,
+    x2: f64,
+    y2: f64,
+    color: Color,
+    width: f64,
+    alpha: f32,
+) {
+    if alpha <= 0.0 || !x1.is_finite() || !y1.is_finite() || !x2.is_finite() || !y2.is_finite() {
+        return;
+    }
+    let _ = write!(
+        out,
+        "<line x1=\"{x1:.2}\" y1=\"{y1:.2}\" x2=\"{x2:.2}\" y2=\"{y2:.2}\" stroke=\"{}\" stroke-width=\"{width:.2}\" stroke-linecap=\"round\"",
+        color.to_svg_rgb()
+    );
+    push_opacity_attr(out, "stroke-opacity", alpha);
+    out.push_str("/>\n");
+}
+
+fn ensure_geo_hatch_pattern(
+    out: &mut String,
+    clip_id: &str,
+    seen: &mut HashSet<String>,
+    hatch: HatchPattern,
+    color: Color,
+    alpha: f32,
+) -> Option<String> {
+    if hatch.is_none() {
+        return None;
+    }
+    let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
+    if eff_alpha <= 0.0 {
+        return None;
+    }
+    let slug = match hatch {
+        HatchPattern::None => return None,
+        HatchPattern::Slash => "slash",
+        HatchPattern::BackSlash => "backslash",
+        HatchPattern::Cross => "cross",
+        HatchPattern::Plus => "plus",
+        HatchPattern::Horizontal => "horiz",
+        HatchPattern::Vertical => "vert",
+        HatchPattern::Dots => "dots",
+    };
+    let [r8, g8, b8, _] = color.to_rgba8();
+    let a8 = (eff_alpha * 255.0).round() as u8;
+    let id = format!("{clip_id}-gh-{slug}-{r8:02x}{g8:02x}{b8:02x}-{a8:02x}");
+
+    if seen.insert(id.clone()) {
+        let rgb = color.to_svg_rgb();
+        let opacity_attr = if eff_alpha < 0.999 {
+            format!(" stroke-opacity=\"{eff_alpha:.3}\"")
+        } else {
+            String::new()
+        };
+        let fill_opacity_attr = if eff_alpha < 0.999 {
+            format!(" fill-opacity=\"{eff_alpha:.3}\"")
+        } else {
+            String::new()
+        };
+        let _ = writeln!(
+            out,
+            "<defs><pattern id=\"{id}\" width=\"6.00\" height=\"6.00\" patternUnits=\"userSpaceOnUse\">"
+        );
+        match hatch {
+            HatchPattern::None => {}
+            HatchPattern::Slash => {
+                let _ = writeln!(
+                    out,
+                    "  <path d=\"M -1.50,7.50 L 7.50,-1.50 M -1.50,1.50 L 1.50,-1.50 M 4.50,7.50 L 7.50,4.50\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
+                );
+            }
+            HatchPattern::BackSlash => {
+                let _ = writeln!(
+                    out,
+                    "  <path d=\"M -1.50,-1.50 L 7.50,7.50 M -1.50,4.50 L 1.50,7.50 M 4.50,-1.50 L 7.50,1.50\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
+                );
+            }
+            HatchPattern::Cross => {
+                let _ = writeln!(
+                    out,
+                    "  <path d=\"M -1.50,7.50 L 7.50,-1.50 M -1.50,1.50 L 1.50,-1.50 M 4.50,7.50 L 7.50,4.50 M -1.50,-1.50 L 7.50,7.50 M -1.50,4.50 L 1.50,7.50 M 4.50,-1.50 L 7.50,1.50\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
+                );
+            }
+            HatchPattern::Horizontal => {
+                let _ = writeln!(
+                    out,
+                    "  <path d=\"M 0.00,3.00 L 6.00,3.00\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
+                );
+            }
+            HatchPattern::Vertical => {
+                let _ = writeln!(
+                    out,
+                    "  <path d=\"M 3.00,0.00 L 3.00,6.00\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
+                );
+            }
+            HatchPattern::Plus => {
+                let _ = writeln!(
+                    out,
+                    "  <path d=\"M 0.00,3.00 L 6.00,3.00 M 3.00,0.00 L 3.00,6.00\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"0.75\" stroke-linecap=\"square\"{opacity_attr}/>"
+                );
+            }
+            HatchPattern::Dots => {
+                let _ = writeln!(
+                    out,
+                    "  <circle cx=\"1.50\" cy=\"1.50\" r=\"0.85\" fill=\"{rgb}\"{fill_opacity_attr}/><circle cx=\"4.50\" cy=\"4.50\" r=\"0.85\" fill=\"{rgb}\"{fill_opacity_attr}/>"
+                );
+            }
+        }
+        out.push_str("</pattern></defs>\n");
+    }
+
+    Some(id)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_geo_barbs(
+    out: &mut String,
+    lon: &[f64],
+    lat: &[f64],
+    u: &[f64],
+    v: &[f64],
+    color: Color,
+    length_pt: f64,
+    linewidth: f64,
+    alpha: f32,
+    projection: GeoProjection,
+    center_lon: f64,
+    mapper: &DataMapper2D<'_>,
+) {
+    let n = lon.len().min(lat.len()).min(u.len()).min(v.len());
+    if n == 0 {
+        return;
+    }
+    let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
+    if eff_alpha <= 0.0 {
+        return;
+    }
+
+    let len_pt = length_pt.max(6.0);
+    let lw = linewidth.max(0.5);
+    let rgb = color.to_svg_rgb();
+
+    for i in 0..n {
+        if !u[i].is_finite() || !v[i].is_finite() {
+            continue;
+        }
+        let Some([p0x, p0y]) = project_lonlat_shifted(lon[i], lat[i], projection, center_lon)
+        else {
+            continue;
+        };
+        let Some((px, py)) = mapper.map_point(p0x, p0y) else {
+            continue;
+        };
+
+        let speed = u[i].hypot(v[i]);
+        let units = (speed / 5.0).round() as usize;
+
+        if units == 0 {
+            let r = (len_pt * 0.16).clamp(1.8, 3.5);
+            let _ = write!(
+                out,
+                "<circle cx=\"{px:.2}\" cy=\"{py:.2}\" r=\"{r:.2}\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"{lw:.2}\""
+            );
+            push_opacity_attr(out, "stroke-opacity", eff_alpha);
+            out.push_str("/>\n");
+            continue;
+        }
+
+        let (ex_dir, ny_dir) =
+            geo_local_tangent(lon[i], lat[i], px, py, projection, center_lon, mapper);
+        let wx = u[i] * ex_dir.0 + v[i] * ny_dir.0;
+        let wy = u[i] * ex_dir.1 + v[i] * ny_dir.1;
+        let wlen = wx.hypot(wy);
+        if wlen < 1e-12 || !wlen.is_finite() {
+            continue;
+        }
+        let dx = wx / wlen;
+        let dy = wy / wlen;
+        // Shaft extends from station into the wind (-dx, -dy); barbs sit on the left of wind.
+        let sx = -dx;
+        let sy = -dy;
+        let bx_dir = dy;
+        let by_dir = -dx;
+
+        let tip_x = px + sx * len_pt;
+        let tip_y = py + sy * len_pt;
+        push_geo_simple_line(out, px, py, tip_x, tip_y, color, lw, eff_alpha);
+
+        let n50 = units / 10;
+        let rem = units % 10;
+        let n10 = rem / 2;
+        let n5 = rem % 2;
+
+        let barb_len = len_pt * 0.40;
+        let slant = len_pt * 0.14;
+        let total_weight = n50 as f64 * 1.6 + (n10 + n5) as f64;
+        let unit_step = if total_weight > 0.0 {
+            (len_pt * 0.14).min((len_pt * 0.76) / total_weight)
+        } else {
+            len_pt * 0.14
+        };
+
+        let mut cursor = len_pt;
+        for _ in 0..n50 {
+            let pos2 = (cursor - 1.3 * unit_step).max(0.0);
+            let b1x = px + sx * cursor;
+            let b1y = py + sy * cursor;
+            let b2x = px + sx * pos2;
+            let b2y = py + sy * pos2;
+            let apx = b1x + sx * slant + bx_dir * barb_len;
+            let apy = b1y + sy * slant + by_dir * barb_len;
+            let _ = write!(
+                out,
+                "<polygon points=\"{b1x:.2},{b1y:.2} {b2x:.2},{b2y:.2} {apx:.2},{apy:.2}\" fill=\"{rgb}\""
+            );
+            push_opacity_attr(out, "fill-opacity", eff_alpha);
+            out.push_str("/>\n");
+            cursor = (pos2 - 0.3 * unit_step).max(0.0);
+        }
+
+        for _ in 0..n10 {
+            let bx = px + sx * cursor;
+            let by = py + sy * cursor;
+            let fx = bx + sx * slant + bx_dir * barb_len;
+            let fy = by + sy * slant + by_dir * barb_len;
+            push_geo_simple_line(out, bx, by, fx, fy, color, lw, eff_alpha);
+            cursor = (cursor - unit_step).max(0.0);
+        }
+
+        if n5 == 1 {
+            let pos = if n50 == 0 && n10 == 0 {
+                0.82 * len_pt
+            } else {
+                cursor
+            };
+            let bx = px + sx * pos;
+            let by = py + sy * pos;
+            let fx = bx + sx * (0.5 * slant) + bx_dir * (0.5 * barb_len);
+            let fy = by + sy * (0.5 * slant) + by_dir * (0.5 * barb_len);
+            push_geo_simple_line(out, bx, by, fx, fy, color, lw, eff_alpha);
+        }
+    }
+}
+
+fn project_geo_polyline_with_speeds(
+    pts: &[[f64; 2]],
+    speeds: &[f64],
+    projection: GeoProjection,
+    center_lon: f64,
+) -> Vec<Vec<([f64; 2], f64)>> {
+    if let GeoProjection::Orthographic {
+        center_lon: ortho_lon,
+        center_lat: ortho_lat,
+    } = projection
+    {
+        let Some(basis) = OrthoBasis::new(ortho_lon, ortho_lat) else {
+            return Vec::new();
+        };
+        let mut segs: Vec<Vec<([f64; 2], f64)>> = Vec::new();
+        let mut cur: Vec<([f64; 2], f64)> = Vec::new();
+        for idx in 0..pts.len().saturating_sub(1) {
+            let [lon0, lat0] = pts[idx];
+            let [lon1, lat1] = pts[idx + 1];
+            let s0 = speeds.get(idx).copied().unwrap_or(0.0);
+            let s1 = speeds.get(idx + 1).copied().unwrap_or(s0);
+            if !lon0.is_finite() || !lat0.is_finite() || !lon1.is_finite() || !lat1.is_finite() {
+                if cur.len() >= 2 {
+                    segs.push(std::mem::take(&mut cur));
+                } else {
+                    cur.clear();
+                }
+                continue;
+            }
+            let pa = lonlat_to_sphere3d(lon0, lat0, 1.0);
+            let pb = lonlat_to_sphere3d(lon1, lat1, 1.0);
+            let da = OrthoBasis::dot3(pa, basis.view_dir);
+            let db = OrthoBasis::dot3(pb, basis.view_dir);
+            if da >= 0.0 && db >= 0.0 {
+                if cur.is_empty() {
+                    cur.push((basis.project(pa), s0));
+                }
+                cur.push((basis.project(pb), s1));
+            } else if da >= 0.0 && db < 0.0 {
+                if cur.is_empty() {
+                    cur.push((basis.project(pa), s0));
+                }
+                let t = if (da - db).abs() < 1e-15 {
+                    0.5
+                } else {
+                    (da / (da - db)).clamp(0.0, 1.0)
+                };
+                cur.push((
+                    basis.horizon_intersection(pa, da, pb, db),
+                    s0 + t * (s1 - s0),
+                ));
+                if cur.len() >= 2 {
+                    segs.push(std::mem::take(&mut cur));
+                } else {
+                    cur.clear();
+                }
+            } else if da < 0.0 && db >= 0.0 {
+                cur.clear();
+                let t = if (da - db).abs() < 1e-15 {
+                    0.5
+                } else {
+                    (da / (da - db)).clamp(0.0, 1.0)
+                };
+                cur.push((
+                    basis.horizon_intersection(pa, da, pb, db),
+                    s0 + t * (s1 - s0),
+                ));
+                cur.push((basis.project(pb), s1));
+            } else if cur.len() >= 2 {
+                segs.push(std::mem::take(&mut cur));
+            } else {
+                cur.clear();
+            }
+        }
+        if cur.len() >= 2 {
+            segs.push(cur);
+        }
+        return segs;
+    }
+
+    let (xmin_p, xmax_p, ymin_p, ymax_p) = projection_bounds(projection);
+    let jump_x = 0.45 * (xmax_p - xmin_p);
+    let jump_y = 0.45 * (ymax_p - ymin_p);
+    let mut segs: Vec<Vec<([f64; 2], f64)>> = Vec::new();
+    let mut cur: Vec<([f64; 2], f64)> = Vec::new();
+    for (idx, &[lon, lat]) in pts.iter().enumerate() {
+        let sp = speeds.get(idx).copied().unwrap_or(0.0);
+        if let Some(p) = project_lonlat_shifted(lon, lat, projection, center_lon) {
+            if let Some(&(prev, _)) = cur.last()
+                && ((p[0] - prev[0]).abs() > jump_x || (p[1] - prev[1]).abs() > jump_y)
+            {
+                if cur.len() >= 2 {
+                    segs.push(std::mem::take(&mut cur));
+                } else {
+                    cur.clear();
+                }
+            }
+            cur.push((p, sp));
+        } else if cur.len() >= 2 {
+            segs.push(std::mem::take(&mut cur));
+        } else {
+            cur.clear();
+        }
+    }
+    if cur.len() >= 2 {
+        segs.push(cur);
+    }
+    segs
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_geo_stream_arrow(
+    out: &mut String,
+    mapped: &[(f64, f64)],
+    head_len: f64,
+    head_hw: f64,
+    col: Color,
+    alpha: f32,
+) {
+    if mapped.len() < 2 {
+        return;
+    }
+    let mid = mapped.len() / 2;
+    let (ax, ay) = mapped[mid];
+    let prev = mapped[mid.saturating_sub(1)];
+    let next = mapped[(mid + 1).min(mapped.len() - 1)];
+    let dx = next.0 - prev.0;
+    let dy = next.1 - prev.1;
+    let len = dx.hypot(dy);
+    if len <= 1e-3 || !len.is_finite() {
+        return;
+    }
+    let fa = (col.a * alpha).clamp(0.0, 1.0);
+    if fa <= 0.0 {
+        return;
+    }
+    let ux = dx / len;
+    let uy = dy / len;
+    let perp_x = -uy;
+    let perp_y = ux;
+    let tip_x = ax + 0.5 * head_len * ux;
+    let tip_y = ay + 0.5 * head_len * uy;
+    let base_x = ax - 0.5 * head_len * ux;
+    let base_y = ay - 0.5 * head_len * uy;
+    let bx1 = base_x + perp_x * head_hw;
+    let by1 = base_y + perp_y * head_hw;
+    let bx2 = base_x - perp_x * head_hw;
+    let by2 = base_y - perp_y * head_hw;
+    let _ = write!(
+        out,
+        "<polygon points=\"{tip_x:.2},{tip_y:.2} {bx1:.2},{by1:.2} {bx2:.2},{by2:.2}\" fill=\"{}\"",
+        col.to_svg_rgb()
+    );
+    push_opacity_attr(out, "fill-opacity", fa);
+    out.push_str("/>\n");
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_geo_streamplot(
+    out: &mut String,
+    spec: &FigureSpec,
+    x: &[f64],
+    y: &[f64],
+    u: &[f64],
+    v: &[f64],
+    nrows: usize,
+    ncols: usize,
+    density: f64,
+    color: Option<Color>,
+    colormap: Option<&str>,
+    linewidth: f64,
+    arrow_size: f64,
+    alpha: f32,
+    projection: GeoProjection,
+    center_lon: f64,
+    mapper: &DataMapper2D<'_>,
+    theme: &Theme,
+) -> Result<(), SvgError> {
+    let streams = compute_streamlines(x, y, u, v, nrows, ncols, density);
+    if streams.is_empty() {
+        return Ok(());
+    }
+    let cmap = match colormap {
+        Some(name) => Some(spec.resolve_colormap(name)?),
+        None => None,
+    };
+    let (smin, smax) = if cmap.is_some() {
+        let mut lo = f64::INFINITY;
+        let mut hi = f64::NEG_INFINITY;
+        for st in &streams {
+            for &sp in &st.speeds {
+                if sp.is_finite() {
+                    lo = lo.min(sp);
+                    hi = hi.max(sp);
+                }
+            }
+        }
+        if !lo.is_finite() || !hi.is_finite() {
+            (0.0, 1.0)
+        } else {
+            (lo, hi)
+        }
+    } else {
+        (0.0, 1.0)
+    };
+
+    let base_col = color.unwrap_or_else(|| theme.cycle.color_at(0));
+    let lw = linewidth.max(0.5);
+    let head_len = arrow_size.max(3.5);
+    let head_hw = 0.42 * head_len;
+
+    for st in &streams {
+        if st.points.len() < 2 {
+            continue;
+        }
+        if let Some(ref cm) = cmap {
+            let proj_segs =
+                project_geo_polyline_with_speeds(&st.points, &st.speeds, projection, center_lon);
+            for seg in proj_segs {
+                let mut mapped: Vec<(f64, f64, f64)> = Vec::with_capacity(seg.len());
+                for (p, sp) in seg {
+                    if let Some((mx, my)) = mapper.map_point(p[0], p[1]) {
+                        mapped.push((mx, my, sp));
+                    }
+                }
+                if mapped.len() < 2 {
+                    continue;
+                }
+                for w in mapped.windows(2) {
+                    let sp = 0.5 * (w[0].2 + w[1].2);
+                    let col = cm.sample(mapper.color_norm.normalize(sp, smin, smax));
+                    let sa = (col.a * alpha).clamp(0.0, 1.0);
+                    push_geo_simple_line(out, w[0].0, w[0].1, w[1].0, w[1].1, col, lw, sa);
+                }
+                if arrow_size > 0.0 {
+                    let mid = mapped.len() / 2;
+                    let acol = cm.sample(mapper.color_norm.normalize(mapped[mid].2, smin, smax));
+                    let pts_xy: Vec<(f64, f64)> =
+                        mapped.iter().map(|&(mx, my, _)| (mx, my)).collect();
+                    emit_geo_stream_arrow(out, &pts_xy, head_len, head_hw, acol, alpha);
+                }
+            }
+        } else {
+            let pts: Vec<(f64, f64)> = st.points.iter().map(|&[px, py]| (px, py)).collect();
+            let proj_segs = if let GeoProjection::Orthographic {
+                center_lon: ortho_lon,
+                center_lat: ortho_lat,
+            } = projection
+            {
+                orthographic_clip_polyline(&pts, ortho_lon, ortho_lat)
+            } else {
+                project_polyline_lonlat_shifted(&pts, projection, center_lon)
+            };
+            let sa = (base_col.a * alpha).clamp(0.0, 1.0);
+            for seg in proj_segs {
+                let mut mapped: Vec<(f64, f64)> = Vec::with_capacity(seg.len());
+                for &[px, py] in &seg {
+                    if let Some(mp) = mapper.map_point(px, py) {
+                        mapped.push(mp);
+                    }
+                }
+                if mapped.len() < 2 {
+                    continue;
+                }
+                if sa > 0.0 {
+                    let mut path_d = String::new();
+                    let _ = write!(path_d, "M {:.2} {:.2}", mapped[0].0, mapped[0].1);
+                    for &(mx, my) in &mapped[1..] {
+                        let _ = write!(path_d, " L {mx:.2} {my:.2}");
+                    }
+                    let _ = write!(
+                        out,
+                        "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{lw:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
+                        base_col.to_svg_rgb()
+                    );
+                    push_opacity_attr(out, "stroke-opacity", sa);
+                    out.push_str("/>\n");
+                }
+                if arrow_size > 0.0 {
+                    emit_geo_stream_arrow(out, &mapped, head_len, head_hw, base_col, alpha);
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_geo_fill_between(
+    out: &mut String,
+    lon: &[f64],
+    lat1: &[f64],
+    lat2: &[f64],
+    color: Color,
+    alpha: f32,
+    edgecolor: Option<Color>,
+    edgewidth: f64,
+    hatch: HatchPattern,
+    projection: GeoProjection,
+    center_lon: f64,
+    mapper: &DataMapper2D<'_>,
+    theme: &Theme,
+    clip_id: &str,
+    geo_hatch_seen: &mut HashSet<String>,
+) {
+    let n = lon.len().min(lat1.len()).min(lat2.len());
+    if n < 2 {
+        return;
+    }
+
+    let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
+    let hatch_col = resolve_hatch_color(color, fill_alpha, edgecolor, theme);
+    let hatch_id = ensure_geo_hatch_pattern(out, clip_id, geo_hatch_seen, hatch, hatch_col, alpha);
+
+    let (xmin_p, xmax_p, ymin_p, ymax_p) = projection_bounds(projection);
+    let jump_x = 0.45 * (xmax_p - xmin_p);
+    let jump_y = 0.45 * (ymax_p - ymin_p);
+
+    let mut run_top: Vec<(f64, f64)> = Vec::new();
+    let mut run_bot: Vec<(f64, f64)> = Vec::new();
+    let mut prev_proj: Option<([f64; 2], [f64; 2])> = None;
+
+    let flush_run = |out: &mut String, top: &mut Vec<(f64, f64)>, bot: &mut Vec<(f64, f64)>| {
+        if top.len() >= 2 {
+            let mut path_d = String::new();
+            let _ = write!(path_d, "M {:.2} {:.2}", top[0].0, top[0].1);
+            for &(px, py) in &top[1..] {
+                let _ = write!(path_d, " L {px:.2} {py:.2}");
+            }
+            for &(px, py) in bot.iter().rev() {
+                let _ = write!(path_d, " L {px:.2} {py:.2}");
+            }
+            path_d.push_str(" Z");
+
+            if let Some(pat_id) = hatch_id.as_deref() {
+                if fill_alpha > 0.0 {
+                    let _ = write!(out, "<path d=\"{path_d}\" fill=\"{}\"", color.to_svg_rgb());
+                    push_opacity_attr(out, "fill-opacity", fill_alpha);
+                    out.push_str(" stroke=\"none\"/>\n");
+                }
+                let _ = write!(out, "<path d=\"{path_d}\" fill=\"url(#{pat_id})\"");
+                if let Some(ec) = edgecolor
+                    && edgewidth > 0.0
+                {
+                    let sa = (ec.a * alpha).clamp(0.0, 1.0);
+                    let _ = write!(
+                        out,
+                        " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
+                        ec.to_svg_rgb()
+                    );
+                    push_opacity_attr(out, "stroke-opacity", sa);
+                } else {
+                    out.push_str(" stroke=\"none\"");
+                }
+                out.push_str("/>\n");
+            } else {
+                let _ = write!(out, "<path d=\"{path_d}\"");
+                if fill_alpha > 0.0 {
+                    let _ = write!(out, " fill=\"{}\"", color.to_svg_rgb());
+                    push_opacity_attr(out, "fill-opacity", fill_alpha);
+                } else {
+                    out.push_str(" fill=\"none\"");
+                }
+                if let Some(ec) = edgecolor
+                    && edgewidth > 0.0
+                {
+                    let sa = (ec.a * alpha).clamp(0.0, 1.0);
+                    let _ = write!(
+                        out,
+                        " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
+                        ec.to_svg_rgb()
+                    );
+                    push_opacity_attr(out, "stroke-opacity", sa);
+                } else {
+                    out.push_str(" stroke=\"none\"");
+                }
+                out.push_str("/>\n");
+            }
+        }
+        top.clear();
+        bot.clear();
+    };
+
+    for i in 0..n {
+        let Some(p1) = project_lonlat_shifted(lon[i], lat1[i], projection, center_lon) else {
+            flush_run(out, &mut run_top, &mut run_bot);
+            prev_proj = None;
+            continue;
+        };
+        let Some(p2) = project_lonlat_shifted(lon[i], lat2[i], projection, center_lon) else {
+            flush_run(out, &mut run_top, &mut run_bot);
+            prev_proj = None;
+            continue;
+        };
+        if (p1[0] - p2[0]).abs() > jump_x || (p1[1] - p2[1]).abs() > jump_y {
+            flush_run(out, &mut run_top, &mut run_bot);
+            prev_proj = None;
+            continue;
+        }
+        let (Some(s1), Some(s2)) = (
+            mapper.map_point(p1[0], p1[1]),
+            mapper.map_point(p2[0], p2[1]),
+        ) else {
+            flush_run(out, &mut run_top, &mut run_bot);
+            prev_proj = None;
+            continue;
+        };
+        if let Some((prev1, prev2)) = prev_proj
+            && ((p1[0] - prev1[0]).abs() > jump_x
+                || (p1[1] - prev1[1]).abs() > jump_y
+                || (p2[0] - prev2[0]).abs() > jump_x
+                || (p2[1] - prev2[1]).abs() > jump_y)
+        {
+            flush_run(out, &mut run_top, &mut run_bot);
+        }
+        run_top.push(s1);
+        run_bot.push(s2);
+        prev_proj = Some((p1, p2));
+    }
+    flush_run(out, &mut run_top, &mut run_bot);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_geo_tricontour(
+    out: &mut String,
+    spec: &FigureSpec,
+    lon: &[f64],
+    lat: &[f64],
+    z: &[f64],
+    triangles: Option<&[[u32; 3]]>,
+    levels: &[f64],
+    filled: bool,
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    linewidth: f64,
+    alpha: f32,
+    projection: GeoProjection,
+    center_lon: f64,
+    mapper: &DataMapper2D<'_>,
+) -> Result<(), SvgError> {
+    let n = lon.len().min(lat.len()).min(z.len());
+    if n < 3 {
+        return Ok(());
+    }
+    let cmap = spec.resolve_colormap(colormap)?;
+    let owned_tris;
+    let tris: &[[u32; 3]] = match triangles {
+        Some(t) => t,
+        None => {
+            owned_tris = delaunay_triangulate(&lon[..n], &lat[..n]);
+            &owned_tris
+        }
+    };
+    if tris.is_empty() {
+        return Ok(());
+    }
+
+    let (zmin, zmax) = resolve_vmin_vmax(&z[..n], None, None);
+    let mut resolved_levels: Vec<f64> = levels.iter().copied().filter(|v| v.is_finite()).collect();
+    resolved_levels.sort_by(|a, b| a.total_cmp(b));
+    resolved_levels.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
+    if resolved_levels.is_empty() || (filled && resolved_levels.len() < 2) {
+        let n_auto = 8usize;
+        let span = if (zmax - zmin).abs() < 1e-15 {
+            1.0
+        } else {
+            zmax - zmin
+        };
+        resolved_levels = (0..=n_auto)
+            .map(|i| zmin + span * (i as f64 / n_auto as f64))
+            .collect();
+    }
+
+    let default_vmin = resolved_levels.first().copied().unwrap_or(zmin);
+    let default_vmax = resolved_levels.last().copied().unwrap_or(zmax);
+    let lo = vmin.filter(|v| v.is_finite()).unwrap_or(default_vmin);
+    let hi = vmax.filter(|v| v.is_finite()).unwrap_or(default_vmax);
+
+    let (xmin_p, xmax_p, ymin_p, ymax_p) = projection_bounds(projection);
+    let jump_x = 0.45 * (xmax_p - xmin_p);
+    let jump_y = 0.45 * (ymax_p - ymin_p);
+
+    if filled {
+        let n_inner = resolved_levels.len().saturating_sub(1);
+        if n_inner == 0 {
+            return Ok(());
+        }
+        let first = resolved_levels[0];
+        let last = resolved_levels[n_inner];
+        let lo_sentinel = zmin.min(first) - 1e6;
+        let hi_sentinel = zmax.max(last) + 1e6;
+        let mut bands: Vec<(f64, f64, Color)> = Vec::with_capacity(n_inner + 2);
+        bands.push((lo_sentinel, first, cmap.sample(0.0)));
+        for b in 0..n_inner {
+            let blo = resolved_levels[b];
+            let bhi = resolved_levels[b + 1];
+            let mid = 0.5 * (blo + bhi);
+            let col = cmap.sample(mapper.color_norm.normalize(mid, lo, hi));
+            bands.push((blo, bhi, col));
+        }
+        bands.push((last, hi_sentinel, cmap.sample(1.0)));
+
+        let mut band_paths = vec![String::new(); bands.len()];
+        let last_band_idx = bands.len() - 1;
+
+        for &[i0, i1, i2] in tris {
+            let (u0, u1, u2) = (i0 as usize, i1 as usize, i2 as usize);
+            if u0 >= n || u1 >= n || u2 >= n {
+                continue;
+            }
+            let (v0, v1, v2) = (z[u0], z[u1], z[u2]);
+            let (p0, p1, p2) = ([lon[u0], lat[u0]], [lon[u1], lat[u1]], [lon[u2], lat[u2]]);
+            if !v0.is_finite()
+                || !v1.is_finite()
+                || !v2.is_finite()
+                || !p0[0].is_finite()
+                || !p0[1].is_finite()
+                || !p1[0].is_finite()
+                || !p1[1].is_finite()
+                || !p2[0].is_finite()
+                || !p2[1].is_finite()
+            {
+                continue;
+            }
+            let (Some(q0), Some(q1), Some(q2)) = (
+                project_lonlat_shifted(p0[0], p0[1], projection, center_lon),
+                project_lonlat_shifted(p1[0], p1[1], projection, center_lon),
+                project_lonlat_shifted(p2[0], p2[1], projection, center_lon),
+            ) else {
+                continue;
+            };
+            let t_min_px = q0[0].min(q1[0]).min(q2[0]);
+            let t_max_px = q0[0].max(q1[0]).max(q2[0]);
+            let t_min_py = q0[1].min(q1[1]).min(q2[1]);
+            let t_max_py = q0[1].max(q1[1]).max(q2[1]);
+            if t_max_px - t_min_px > jump_x || t_max_py - t_min_py > jump_y {
+                continue;
+            }
+
+            let tri = [(p0, v0), (p1, v1), (p2, v2)];
+            let tmin = v0.min(v1).min(v2);
+            let tmax = v0.max(v1).max(v2);
+            for (b, &(blo, bhi, _)) in bands.iter().enumerate() {
+                if b == 0 {
+                    if tmin >= first {
+                        continue;
+                    }
+                } else if b == last_band_idx {
+                    if tmax <= last {
+                        continue;
+                    }
+                } else if tmax < blo || tmin > bhi {
+                    continue;
+                }
+                let poly = clip_tri_to_band(&tri, blo, bhi);
+                if poly.len() < 3 {
+                    continue;
+                }
+                let mut proj_pts = Vec::with_capacity(poly.len());
+                let mut min_px = f64::INFINITY;
+                let mut max_px = f64::NEG_INFINITY;
+                let mut min_py = f64::INFINITY;
+                let mut max_py = f64::NEG_INFINITY;
+                let mut all_ok = true;
+                for &(plon, plat) in &poly {
+                    if let Some([px, py]) =
+                        project_lonlat_shifted(plon, plat, projection, center_lon)
+                    {
+                        min_px = min_px.min(px);
+                        max_px = max_px.max(px);
+                        min_py = min_py.min(py);
+                        max_py = max_py.max(py);
+                        proj_pts.push((px, py));
+                    } else {
+                        all_ok = false;
+                        break;
+                    }
+                }
+                if !all_ok || max_px - min_px > jump_x || max_py - min_py > jump_y {
+                    continue;
+                }
+                let mut mapped = Vec::with_capacity(proj_pts.len());
+                for &(px, py) in &proj_pts {
+                    if let Some(mp) = mapper.map_point(px, py) {
+                        mapped.push(mp);
+                    } else {
+                        all_ok = false;
+                        break;
+                    }
+                }
+                if !all_ok || mapped.len() < 3 {
+                    continue;
+                }
+                let path = &mut band_paths[b];
+                if !path.is_empty() {
+                    path.push(' ');
+                }
+                let _ = write!(path, "M {:.2} {:.2}", mapped[0].0, mapped[0].1);
+                for &(mx, my) in &mapped[1..] {
+                    let _ = write!(path, " L {mx:.2} {my:.2}");
+                }
+                path.push_str(" Z");
+            }
+        }
+
+        for ((_, _, col), path_d) in bands.into_iter().zip(band_paths) {
+            if path_d.is_empty() {
+                continue;
+            }
+            let fill_alpha = (col.a * alpha).clamp(0.0, 1.0);
+            if fill_alpha <= 0.0 {
+                continue;
+            }
+            let _ = write!(
+                out,
+                "<path d=\"{path_d}\" fill=\"{}\" stroke=\"none\" shape-rendering=\"crispEdges\"",
+                col.to_svg_rgb()
+            );
+            push_opacity_attr(out, "fill-opacity", fill_alpha);
+            out.push_str("/>\n");
+        }
+    } else {
+        let mut valid_tris: Vec<[u32; 3]> = Vec::with_capacity(tris.len());
+        for &[i0, i1, i2] in tris {
+            let (u0, u1, u2) = (i0 as usize, i1 as usize, i2 as usize);
+            if u0 >= n || u1 >= n || u2 >= n {
+                continue;
+            }
+            if !z[u0].is_finite() || !z[u1].is_finite() || !z[u2].is_finite() {
+                continue;
+            }
+            if let (Some(q0), Some(q1), Some(q2)) = (
+                project_lonlat_shifted(lon[u0], lat[u0], projection, center_lon),
+                project_lonlat_shifted(lon[u1], lat[u1], projection, center_lon),
+                project_lonlat_shifted(lon[u2], lat[u2], projection, center_lon),
+            ) {
+                let min_px = q0[0].min(q1[0]).min(q2[0]);
+                let max_px = q0[0].max(q1[0]).max(q2[0]);
+                let min_py = q0[1].min(q1[1]).min(q2[1]);
+                let max_py = q0[1].max(q1[1]).max(q2[1]);
+                if max_px - min_px > jump_x || max_py - min_py > jump_y {
+                    continue;
+                }
+            }
+            valid_tris.push([i0, i1, i2]);
+        }
+
+        let contour_levels =
+            compute_tricontours(&lon[..n], &lat[..n], &z[..n], &valid_tris, &resolved_levels);
+        let lw = linewidth.max(0.5);
+        let neg_dashed = colormap.starts_with("__mono_dash_");
+        for cl in contour_levels {
+            let col = cmap.sample(mapper.color_norm.normalize(cl.level, lo, hi));
+            let stroke_alpha = (col.a * alpha).clamp(0.0, 1.0);
+            if stroke_alpha <= 0.0 {
+                continue;
+            }
+            let mut path_d = String::new();
+            for poly in &cl.polylines {
+                let pts: Vec<(f64, f64)> = poly.iter().map(|&[px, py]| (px, py)).collect();
+                let segs = if let GeoProjection::Orthographic {
+                    center_lon: ortho_lon,
+                    center_lat: ortho_lat,
+                } = projection
+                {
+                    orthographic_clip_polyline(&pts, ortho_lon, ortho_lat)
+                } else {
+                    project_polyline_lonlat_shifted(&pts, projection, center_lon)
+                };
+                for seg in &segs {
+                    append_mapped_polyline(&mut path_d, seg, mapper);
+                }
+            }
+            if !path_d.is_empty() {
+                let _ = write!(
+                    out,
+                    "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{lw:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
+                    col.to_svg_rgb()
+                );
+                if neg_dashed && cl.level < 0.0 {
+                    out.push_str(" stroke-dasharray=\"4.5,3\"");
+                }
+                push_opacity_attr(out, "stroke-opacity", stroke_alpha);
+                out.push_str("/>\n");
+            }
+        }
+    }
+
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_geo_tricolor(
+    out: &mut String,
+    spec: &FigureSpec,
+    lon: &[f64],
+    lat: &[f64],
+    z: &[f64],
+    triangles: Option<&[[u32; 3]]>,
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    edgecolor: Option<Color>,
+    edgewidth: f64,
+    alpha: f32,
+    projection: GeoProjection,
+    center_lon: f64,
+    mapper: &DataMapper2D<'_>,
+) -> Result<(), SvgError> {
+    let n = lon.len().min(lat.len()).min(z.len());
+    if n < 3 {
+        return Ok(());
+    }
+    let cmap = spec.resolve_colormap(colormap)?;
+    let owned_tris;
+    let tris: &[[u32; 3]] = match triangles {
+        Some(t) => t,
+        None => {
+            owned_tris = delaunay_triangulate(&lon[..n], &lat[..n]);
+            &owned_tris
+        }
+    };
+    if tris.is_empty() {
+        return Ok(());
+    }
+
+    let (lo, hi) = resolve_vmin_vmax(&z[..n], vmin, vmax);
+    let eff_alpha = alpha.clamp(0.0, 1.0);
+    if eff_alpha <= 0.0 {
+        return Ok(());
+    }
+    let has_edges = edgecolor.is_some_and(|ec| (ec.a * eff_alpha) > 0.0) && edgewidth > 0.0;
+    let (xmin_p, xmax_p, ymin_p, ymax_p) = projection_bounds(projection);
+    let jump_x = 0.45 * (xmax_p - xmin_p);
+    let jump_y = 0.45 * (ymax_p - ymin_p);
+
+    if !has_edges {
+        out.push_str("<g shape-rendering=\"crispEdges\">\n");
+    }
+    for &[i0, i1, i2] in tris {
+        let (u0, u1, u2) = (i0 as usize, i1 as usize, i2 as usize);
+        if u0 >= n || u1 >= n || u2 >= n {
+            continue;
+        }
+        let (z0, z1, z2) = (z[u0], z[u1], z[u2]);
+        if !z0.is_finite() || !z1.is_finite() || !z2.is_finite() {
+            continue;
+        }
+        let (Some(q0), Some(q1), Some(q2)) = (
+            project_lonlat_shifted(lon[u0], lat[u0], projection, center_lon),
+            project_lonlat_shifted(lon[u1], lat[u1], projection, center_lon),
+            project_lonlat_shifted(lon[u2], lat[u2], projection, center_lon),
+        ) else {
+            continue;
+        };
+        let min_px = q0[0].min(q1[0]).min(q2[0]);
+        let max_px = q0[0].max(q1[0]).max(q2[0]);
+        let min_py = q0[1].min(q1[1]).min(q2[1]);
+        let max_py = q0[1].max(q1[1]).max(q2[1]);
+        if max_px - min_px > jump_x || max_py - min_py > jump_y {
+            continue;
+        }
+        let (Some(s0), Some(s1), Some(s2)) = (
+            mapper.map_point(q0[0], q0[1]),
+            mapper.map_point(q1[0], q1[1]),
+            mapper.map_point(q2[0], q2[1]),
+        ) else {
+            continue;
+        };
+
+        let z_mean = (z0 + z1 + z2) / 3.0;
+        let col = cmap.sample(mapper.color_norm.normalize(z_mean, lo, hi));
+        let fill_alpha = (col.a * eff_alpha).clamp(0.0, 1.0);
+
+        let _ = write!(
+            out,
+            "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\"",
+            s0.0, s0.1, s1.0, s1.1, s2.0, s2.1
+        );
+        if fill_alpha > 0.0 {
+            let _ = write!(out, " fill=\"{}\"", col.to_svg_rgb());
+            push_opacity_attr(out, "fill-opacity", fill_alpha);
+        } else {
+            out.push_str(" fill=\"none\"");
+        }
+        if has_edges && let Some(ec) = edgecolor {
+            let sa = (ec.a * eff_alpha).clamp(0.0, 1.0);
+            let _ = write!(
+                out,
+                " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\" stroke-linejoin=\"round\"",
+                ec.to_svg_rgb()
+            );
+            push_opacity_attr(out, "stroke-opacity", sa);
+        }
+        out.push_str("/>\n");
+    }
+    if !has_edges {
+        out.push_str("</g>\n");
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_geo_hexbin(
+    out: &mut String,
+    spec: &FigureSpec,
+    lon: &[f64],
+    lat: &[f64],
+    gridsize: usize,
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    norm: &ColorNorm,
+    alpha: f32,
+    projection: GeoProjection,
+    center_lon: f64,
+    mapper: &DataMapper2D<'_>,
+) -> Result<(), SvgError> {
+    let n = lon.len().min(lat.len());
+    if n == 0 {
+        return Ok(());
+    }
+    let mut proj_x = Vec::with_capacity(n);
+    let mut proj_y = Vec::with_capacity(n);
+    for i in 0..n {
+        if let Some([px, py]) = project_lonlat_shifted(lon[i], lat[i], projection, center_lon) {
+            proj_x.push(px);
+            proj_y.push(py);
+        }
+    }
+    let cells = compute_hexbin(&proj_x, &proj_y, gridsize);
+    if cells.is_empty() {
+        return Ok(());
+    }
+    let cmap = spec.resolve_colormap(colormap)?;
+    let counts: Vec<f64> = cells.iter().map(|c| c.count as f64).collect();
+    let (lo, hi) = resolve_vmin_vmax(&counts, vmin, vmax);
+    let eff_alpha = alpha.clamp(0.0, 1.0);
+    if eff_alpha <= 0.0 {
+        return Ok(());
+    }
+
+    out.push_str("<g shape-rendering=\"crispEdges\">\n");
+    for cell in &cells {
+        let t = norm.normalize(cell.count as f64, lo, hi);
+        let col = cmap.sample(t);
+        let fill_alpha = (col.a * eff_alpha).clamp(0.0, 1.0);
+        if fill_alpha <= 0.0 {
+            continue;
+        }
+        let mut pts = [(0.0, 0.0); 6];
+        let mut ok = true;
+        for (idx, &[vx, vy]) in cell.vertices.iter().enumerate() {
+            if let Some(mp) = mapper.map_point(vx, vy) {
+                pts[idx] = mp;
+            } else {
+                ok = false;
+                break;
+            }
+        }
+        if !ok {
+            continue;
+        }
+        let rgb = col.to_svg_rgb();
+        let _ = write!(
+            out,
+            "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{rgb}\"",
+            pts[0].0,
+            pts[0].1,
+            pts[1].0,
+            pts[1].1,
+            pts[2].0,
+            pts[2].1,
+            pts[3].0,
+            pts[3].1,
+            pts[4].0,
+            pts[4].1,
+            pts[5].0,
+            pts[5].1,
+        );
+        push_opacity_attr(out, "fill-opacity", fill_alpha);
+        let _ = write!(out, " stroke=\"{rgb}\" stroke-width=\"0.35\"");
+        push_opacity_attr(out, "stroke-opacity", fill_alpha);
+        out.push_str("/>\n");
+    }
+    out.push_str("</g>\n");
+    Ok(())
 }
 
 pub(crate) fn globe_disc_rect(plot_box: Rect) -> Rect {
@@ -2086,6 +3421,7 @@ pub fn render_axes_globe_3d(
 
     // Data overlays projected onto the front hemisphere
     let basis = OrthoBasis::new(camera.azim_deg, camera.elev_deg);
+    let mut globe_hatch_seen: HashSet<String> = HashSet::new();
     for &idx in series_order {
         let s = &ax.series[idx];
         match s {
@@ -2206,7 +3542,18 @@ pub fn render_axes_globe_3d(
                 }
             }
             _ => {
-                render_geo_series(out, spec, s, projection, 0.0, &mapper, theme)?;
+                render_geo_series(
+                    out,
+                    spec,
+                    s,
+                    projection,
+                    0.0,
+                    &mapper,
+                    theme,
+                    ax.config.hatch,
+                    clip_id,
+                    &mut globe_hatch_seen,
+                )?;
             }
         }
     }
