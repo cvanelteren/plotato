@@ -4,6 +4,7 @@ pub mod backend;
 pub mod camera;
 pub mod card;
 pub mod categorical;
+pub mod flow;
 pub mod norm;
 pub mod scale;
 pub mod spec;
@@ -18,6 +19,12 @@ pub use categorical::{
     BeeswarmConfig, GroupedBoxConfig, GroupedSeriesLayout, GroupedViolinConfig, apply_beeswarm,
     apply_beeswarm_with_theme, apply_grouped_boxplot, apply_grouped_violin,
     compute_beeswarm_offsets, compute_beeswarm_offsets_elliptical, compute_dodged_positions,
+};
+pub use flow::{
+    CurvedQuiverConfig, CurvedQuiverResult, CurvedQuiverTrajectory, IntegratorKind, SankeyAlign,
+    SankeyConfig, SankeyFlow, SankeyLayout, SankeyNodeLayout, SankeyRibbonLayout, TreemapConfig,
+    TreemapRect, apply_curved_quiver, apply_sankey, apply_treemap, bilinear_sample,
+    compute_curved_quiver, compute_sankey_layout, squarify_treemap,
 };
 pub use norm::ColorNorm;
 pub use scale::{ScaleKind, scale_forward, scale_inverse, scale_normalize};

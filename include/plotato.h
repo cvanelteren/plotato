@@ -293,6 +293,62 @@ int32_t plotato_add_grouped_violin(
     const size_t *cell_lens,
     double group_width,
     int32_t horizontal
+ * Add a squarified treemap with `len` items to subplot `axes_id`.
+ *
+ * `labels` may be `NULL` to omit text labels, or an array of `len` optional
+ * NUL-terminated UTF-8 strings (`NULL` elements are treated as empty).
+ * Pass `pad < 0.0` for the default inter-tile gap (`0.015`).
+ * Pass non-zero `show_values` to append numeric values beneath labels.
+ */
+int32_t plotato_add_treemap(
+    PlotatoFigure *fig,
+    uint32_t axes_id,
+    const char *const *labels,
+    const double *values,
+    size_t len,
+    double pad,
+    int32_t show_values
+);
+
+/**
+ * Add a layered Sankey flow diagram with `len` directed edges to subplot `axes_id`.
+ *
+ * `sources`, `targets`, and `values` must each have `len` entries.
+ * Pass `node_width <= 0.0`, `node_pad < 0.0`, or `flow_alpha <= 0.0` for defaults
+ * (`0.035`, `0.04`, and `0.72` respectively).
+ * Pass non-zero `show_values` to append node totals to node labels.
+ */
+int32_t plotato_add_sankey(
+    PlotatoFigure *fig,
+    uint32_t axes_id,
+    const char *const *sources,
+    const char *const *targets,
+    const double *values,
+    size_t len,
+    double node_width,
+    double node_pad,
+    double flow_alpha,
+    int32_t show_values
+);
+
+/**
+ * Add a curved quiver vector field (RK4 streamline arrows) to subplot `axes_id`.
+ *
+ * `x` has length `nx`, `y` has length `ny`, and row-major `u` and `v` each have
+ * `ny * nx` entries. Pass `density <= 0.0` for the default seed density (`1.2`).
+ * `cmap` may be `NULL` or empty to use the next cycle color.
+ */
+int32_t plotato_add_curved_quiver(
+    PlotatoFigure *fig,
+    uint32_t axes_id,
+    const double *x,
+    size_t nx,
+    const double *y,
+    size_t ny,
+    const double *u,
+    const double *v,
+    double density,
+    const char *cmap
 );
 
 /** Render `fig` to publication vector SVG (UTF-8). */

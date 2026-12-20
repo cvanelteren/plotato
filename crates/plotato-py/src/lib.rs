@@ -153,6 +153,111 @@ fn compute_dodged_positions(n_categories: usize, n_hues: usize, group_width: f64
     figure::py_compute_dodged_positions(n_categories, n_hues, group_width)
 }
 
+#[pyfunction]
+#[pyo3(signature = (values, x = 0.0, y = 0.0, w = 1.0, h = 1.0))]
+fn squarify_treemap(
+    values: &Bound<'_, PyAny>,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+) -> PyResult<Vec<(usize, f64, f64, f64, f64)>> {
+    figure::py_squarify_treemap(values, x, y, w, h)
+}
+
+#[pyfunction]
+#[pyo3(signature = (
+    sources,
+    targets,
+    values,
+    node_width = 0.035,
+    node_pad = 0.04,
+    margin = 0.06,
+    align = "center",
+    flow_curvature = 0.5,
+    smooth_steps = 32,
+    explicit_nodes = None,
+    explicit_layers = None
+))]
+#[allow(clippy::too_many_arguments)]
+fn compute_sankey_layout(
+    py: Python<'_>,
+    sources: Vec<String>,
+    targets: Vec<String>,
+    values: &Bound<'_, PyAny>,
+    node_width: f64,
+    node_pad: f64,
+    margin: f64,
+    align: &str,
+    flow_curvature: f64,
+    smooth_steps: usize,
+    explicit_nodes: Option<Vec<String>>,
+    explicit_layers: Option<std::collections::HashMap<String, usize>>,
+) -> PyResult<Py<PyAny>> {
+    figure::py_compute_sankey_layout(
+        py,
+        sources,
+        targets,
+        values,
+        node_width,
+        node_pad,
+        margin,
+        align,
+        flow_curvature,
+        smooth_steps,
+        explicit_nodes,
+        explicit_layers,
+    )
+}
+
+#[pyfunction]
+#[pyo3(signature = (
+    xg,
+    yg,
+    u,
+    v,
+    density = 1.2,
+    grains = None,
+    start_points = None,
+    scale = 1.0,
+    uniform_length = false,
+    n_steps = 16,
+    integrator = "rk4",
+    arrow_size = 6.5
+))]
+#[allow(clippy::too_many_arguments)]
+fn compute_curved_quiver(
+    py: Python<'_>,
+    xg: &Bound<'_, PyAny>,
+    yg: &Bound<'_, PyAny>,
+    u: &Bound<'_, PyAny>,
+    v: &Bound<'_, PyAny>,
+    density: f64,
+    grains: Option<(usize, usize)>,
+    start_points: Option<&Bound<'_, PyAny>>,
+    scale: f64,
+    uniform_length: bool,
+    n_steps: usize,
+    integrator: &str,
+    arrow_size: f64,
+) -> PyResult<Py<PyAny>> {
+    figure::py_compute_curved_quiver(
+        py,
+        xg,
+        yg,
+        u,
+        v,
+        density,
+        grains,
+        start_points,
+        scale,
+        uniform_length,
+        n_steps,
+        integrator,
+        arrow_size,
+    )
+}
+
 #[pymodule]
 fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<FigureHandle>()?;
@@ -171,6 +276,9 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(compute_beeswarm_offsets_elliptical, m)?)?;
     m.add_function(wrap_pyfunction!(compute_dodged_offsets, m)?)?;
     m.add_function(wrap_pyfunction!(compute_dodged_positions, m)?)?;
+    m.add_function(wrap_pyfunction!(squarify_treemap, m)?)?;
+    m.add_function(wrap_pyfunction!(compute_sankey_layout, m)?)?;
+    m.add_function(wrap_pyfunction!(compute_curved_quiver, m)?)?;
     Ok(())
 }
 
@@ -4824,6 +4932,90 @@ fmt_obj = CustomFmt()
             let svg = h.to_svg(py).unwrap();
             assert!(svg.contains("Clay"));
             assert!(svg.contains("PyO3 Card"));
+        });
+    }
+
+    #[test]
+    fn flow_and_vector_py_bindings() {
+        Python::initialize();
+        Python::attach(|py| {
+            let vals = PyList::new(py, [60.0_f64, 30.0, 10.0]).unwrap().into_any();
+            let rects = squarify_treemap(&vals, 0.0, 0.0, 1.0, 1.0).unwrap();
+            assert_eq!(rects.len(), 3);
+            let total_area: f64 = rects.iter().map(|r| r.3 * r.4).sum();
+            assert!((total_area - 1.0).abs() < 1e-12);
+
+            let mut h = FigureHandle {
+                spec: plotato_core::FigureSpec::subplots(1, 3),
+            };
+            h.add_treemap(
+                0,
+                vec!["A".into(), "B".into(), "C".into()],
+                &vals,
+                0.015,
+                0.9,
+                Some("#ffffff"),
+                1.2,
+                8.0,
+                true,
+                None,
+            )
+            .unwrap();
+
+            let flow_vals = PyList::new(py, [5.0_f64, 3.0]).unwrap().into_any();
+            h.add_sankey(
+                1,
+                vec!["Src".into(), "Src".into()],
+                vec!["Dst1".into(), "Dst2".into()],
+                &flow_vals,
+                0.035,
+                0.04,
+                0.06,
+                "center",
+                0.72,
+                0.5,
+                24,
+                true,
+                true,
+                true,
+                8.0,
+            )
+            .unwrap();
+
+            let n = 6usize;
+            let xg_vec: Vec<f64> = (0..n).map(|i| -1.0 + 2.0 * (i as f64) / 5.0).collect();
+            let u_rows: Vec<Vec<f64>> = xg_vec.iter().map(|&y| vec![-y; n]).collect();
+            let v_rows: Vec<Vec<f64>> = (0..n).map(|_| xg_vec.clone()).collect();
+            let xg_py = PyList::new(py, &xg_vec).unwrap().into_any();
+            let yg_py = PyList::new(py, &xg_vec).unwrap().into_any();
+            let u_py = PyList::new(py, &u_rows).unwrap().into_any();
+            let v_py = PyList::new(py, &v_rows).unwrap().into_any();
+
+            h.add_curved_quiver(
+                2,
+                &xg_py,
+                &yg_py,
+                &u_py,
+                &v_py,
+                1.0,
+                Some((4, 4)),
+                1.0,
+                false,
+                12,
+                "rk4",
+                true,
+                6.5,
+                1.6,
+                1.0,
+                None,
+                Some("Viridis".to_string()),
+                None,
+            )
+            .unwrap();
+
+            let svg = h.to_svg(py).unwrap();
+            assert!(svg.contains("<svg"));
+            assert!(svg.contains("Src"));
         });
     }
 
