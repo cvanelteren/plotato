@@ -449,10 +449,14 @@ def test_format_ticklen_ratios_and_invalid_type() -> None:
     ax.format(xticklen=20.0, yticklen=40.0, xtickwidth=2.0, ytickwidth="4pt")
     ax.format(xticklenratio=0.5, yticklenratio=0.25, xtickwidthratio=0.5)
     lay = _layout(fig)["axes"][0]
-    assert lay["xtick_len_pt"] == pytest.approx(10.0)
-    assert lay["ytick_len_pt"] == pytest.approx(10.0)
-    assert lay["xtick_width_pt"] == pytest.approx(1.0)
+    # In UltraPlot, ticklenratio / tickwidthratio scale minor-to-major ticks while keeping major values intact
+    assert lay["xtick_len_pt"] == pytest.approx(20.0)
+    assert lay["ytick_len_pt"] == pytest.approx(40.0)
+    assert ax._format_meta["xticklenratio"] == pytest.approx(0.5)
+    assert ax._format_meta["yticklenratio"] == pytest.approx(0.25)
+    assert lay["xtick_width_pt"] == pytest.approx(2.0)
     assert lay["ytick_width_pt"] == pytest.approx(4.0)
+    assert ax._format_meta["xtickwidthratio"] == pytest.approx(0.5)
 
     with pytest.raises((TypeError, ValueError)):
         ax.format(xticklen=object())

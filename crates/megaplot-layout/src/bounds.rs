@@ -1,6 +1,6 @@
 use megaplot_core::{
     AxesConfig, AxesProjection, AxesSpec, FigureSpec, PatchSpec, ScaleKind, SeriesSpec, ShareMode,
-    Side, compute_box_stats, compute_histogram, scale_forward, scale_inverse,
+    Side, TwinKind, compute_box_stats, compute_histogram, scale_forward, scale_inverse,
 };
 use megaplot_style::Theme;
 use std::f64::consts::TAU;
@@ -15,6 +15,7 @@ pub struct ResolvedAxesBounds {
     pub show_y_ticklabels: bool,
     pub twin_x_bounds: Option<(f64, f64)>,
     pub twin_y_bounds: Option<(f64, f64)>,
+    pub extra_twin_bounds: Vec<(TwinKind, (f64, f64))>,
     pub panel_bounds: Vec<ResolvedAxesBounds>,
     pub inset_bounds: Vec<ResolvedAxesBounds>,
 }
@@ -421,6 +422,24 @@ fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
             y_acc.push_non_bar(lo);
             y_acc.push_non_bar(hi);
         }
+    for twin in &ax.extra_twins {
+        let kind = twin.twin_kind.unwrap_or(TwinKind::TwinX);
+        let raw = collect_axes_raw(twin);
+        match kind {
+            TwinKind::TwinX => {
+                if let Some((lo, hi)) = raw.x_raw {
+                    x_acc.push_non_bar(lo);
+                    x_acc.push_non_bar(hi);
+                }
+            }
+            TwinKind::TwinY => {
+                if let Some((lo, hi)) = raw.y_raw {
+                    y_acc.push_non_bar(lo);
+                    y_acc.push_non_bar(hi);
+                }
+            }
+        }
+    }
 
     // If Categorical scale has labels and no series provided bounds, span [-0.5, N - 0.5]
     let mut x_raw = x_acc.raw_bounds();
@@ -826,6 +845,19 @@ pub fn resolve_single_axes_bounds(ax: &AxesSpec, theme: &Theme) -> ResolvedAxesB
         .twin_y
         .as_deref()
         .map(|ty| resolve_single_axes_bounds(ty, theme).x_bounds);
+    let extra_twin_bounds = ax
+        .extra_twins
+        .iter()
+        .map(|twin| {
+            let kind = twin.twin_kind.unwrap_or(TwinKind::TwinX);
+            let tb = resolve_single_axes_bounds(twin, theme);
+            let b = match kind {
+                TwinKind::TwinX => tb.y_bounds,
+                TwinKind::TwinY => tb.x_bounds,
+            };
+            (kind, b)
+        })
+        .collect();
     let panel_bounds = ax
         .panels
         .iter()
@@ -846,6 +878,7 @@ pub fn resolve_single_axes_bounds(ax: &AxesSpec, theme: &Theme) -> ResolvedAxesB
         show_y_ticklabels: !hide_ticks,
         twin_x_bounds,
         twin_y_bounds,
+        extra_twin_bounds,
         panel_bounds,
         inset_bounds,
     }
@@ -1243,6 +1276,19 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
                 .twin_y
                 .as_deref()
                 .map(|ty| resolve_single_axes_bounds(ty, &eff_theme).x_bounds);
+            let extra_twin_bounds = ax
+                .extra_twins
+                .iter()
+                .map(|twin| {
+                    let kind = twin.twin_kind.unwrap_or(TwinKind::TwinX);
+                    let tb = resolve_single_axes_bounds(twin, &eff_theme);
+                    let b = match kind {
+                        TwinKind::TwinX => tb.y_bounds,
+                        TwinKind::TwinY => tb.x_bounds,
+                    };
+                    (kind, b)
+                })
+                .collect();
             let panel_bounds = ax
                 .panels
                 .iter()
@@ -1279,6 +1325,7 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
                 show_y_ticklabels: show_y_ticklabels[i],
                 twin_x_bounds,
                 twin_y_bounds,
+                extra_twin_bounds,
                 panel_bounds,
                 inset_bounds,
             }

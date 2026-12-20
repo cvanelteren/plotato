@@ -175,7 +175,7 @@ def _coerce_spacing_pt(value: Any) -> float | None:
             value = value[0]
         else:
             pts = [
-                float(units(v, numeric="pt", dest="pt", fontsize=float(rc["font.size"])))
+                float(units(v, numeric="em", dest="pt", fontsize=float(rc["font.size"])))
                 for v in value
             ]
             return float(sum(pts) / len(pts))
@@ -186,11 +186,11 @@ def _coerce_spacing_pt(value: Any) -> float | None:
             value = value.item()
         else:
             pts = [
-                float(units(v, numeric="pt", dest="pt", fontsize=float(rc["font.size"])))
+                float(units(v, numeric="em", dest="pt", fontsize=float(rc["font.size"])))
                 for v in value.ravel()
             ]
             return float(sum(pts) / len(pts))
-    return float(units(value, numeric="pt", dest="pt", fontsize=float(rc["font.size"])))
+    return float(units(value, numeric="em", dest="pt", fontsize=float(rc["font.size"])))
 
 
 def _coerce_label_list(value: Any) -> list[str] | None:
@@ -270,6 +270,122 @@ def _is_per_axes_dict(val: Any) -> bool:
     return isinstance(val, dict) and len(val) > 0 and all(_is_ax_index_key(k) for k in val)
 
 
+def _parse_geo_side_flags(
+    labels: Any = None,
+    lonlabels: Any = None,
+    latlabels: Any = None,
+    *,
+    init: tuple[bool, bool, bool, bool] = (False, False, False, False),
+) -> tuple[bool, bool, bool, bool]:
+    """Parse UltraPlot geo `(labels, lonlabels, latlabels)` into `(top, bottom, left, right)` booleans."""
+    top_on, bot_on, left_on, right_on = init
+
+    def _apply_side_str(tok: str, default_sides: tuple[str, ...]) -> tuple[bool | None, bool | None, bool | None, bool | None]:
+        t = tok.strip().lower()
+        if t in ("", "none", "false", "off", "neither"):
+            return (
+                False if "t" in default_sides else None,
+                False if "b" in default_sides else None,
+                False if "l" in default_sides else None,
+                False if "r" in default_sides else None,
+            )
+        if t in ("both", "all"):
+            return (
+                True if "t" in default_sides else None,
+                True if "b" in default_sides else None,
+                True if "l" in default_sides else None,
+                True if "r" in default_sides else None,
+            )
+        if t in ("true", "on"):
+            return (
+                None,
+                True if "b" in default_sides else None,
+                True if "l" in default_sides else None,
+                None,
+            )
+        word_map = {"top": "t", "bottom": "b", "left": "l", "right": "r"}
+        chars = word_map.get(t, t)
+        has_t = "t" in chars
+        has_b = "b" in chars
+        has_l = "l" in chars
+        has_r = "r" in chars
+        return (
+            True if has_t else (False if "t" in default_sides else None),
+            True if has_b else (False if "b" in default_sides else None),
+            True if has_l else (False if "l" in default_sides else None),
+            True if has_r else (False if "r" in default_sides else None),
+        )
+
+    if labels is not None:
+        if isinstance(labels, bool):
+            if labels:
+                bot_on = True
+                left_on = True
+            else:
+                top_on = bot_on = left_on = right_on = False
+        elif isinstance(labels, str):
+            st, sb, sl, sr = _apply_side_str(labels, ("t", "b", "l", "r"))
+            if st is not None:
+                top_on = st
+            if sb is not None:
+                bot_on = sb
+            if sl is not None:
+                left_on = sl
+            if sr is not None:
+                right_on = sr
+        elif isinstance(labels, (tuple, list)) and len(labels) == 4:
+            left_on, right_on, bot_on, top_on = (bool(v) for v in labels)
+        elif bool(labels):
+            bot_on = True
+            left_on = True
+        else:
+            top_on = bot_on = left_on = right_on = False
+
+    if lonlabels is not None:
+        if isinstance(lonlabels, bool):
+            if lonlabels:
+                bot_on = True
+            else:
+                top_on = bot_on = False
+        elif isinstance(lonlabels, str):
+            st, sb, sl, sr = _apply_side_str(lonlabels, ("t", "b"))
+            if st is not None:
+                top_on = st
+            if sb is not None:
+                bot_on = sb
+            if sl is not None:
+                left_on = sl
+            if sr is not None:
+                right_on = sr
+        elif bool(lonlabels):
+            bot_on = True
+        else:
+            top_on = bot_on = False
+
+    if latlabels is not None:
+        if isinstance(latlabels, bool):
+            if latlabels:
+                left_on = True
+            else:
+                left_on = right_on = False
+        elif isinstance(latlabels, str):
+            st, sb, sl, sr = _apply_side_str(latlabels, ("l", "r"))
+            if st is not None:
+                top_on = st
+            if sb is not None:
+                bot_on = sb
+            if sl is not None:
+                left_on = sl
+            if sr is not None:
+                right_on = sr
+        elif bool(latlabels):
+            left_on = True
+        else:
+            left_on = right_on = False
+
+    return top_on, bot_on, left_on, right_on
+
+
 def _format_axes_list(axes_list: Sequence[Axes], kwargs: dict[str, Any]) -> None:
     if not axes_list or not kwargs:
         return
@@ -307,7 +423,33 @@ def _format_axes_list(axes_list: Sequence[Axes], kwargs: dict[str, Any]) -> None
 
     for ax, p_kw in zip(axes_list, per_axes_kw):
         if shared_kw or p_kw:
-            merged = {**shared_kw, **p_kw} if p_kw else shared_kw
+            merged = {**shared_kw, **p_kw} if p_kw else dict(shared_kw)
+            meta = getattr(ax, "_format_meta", None)
+            if isinstance(meta, dict):
+                if "labels" in merged and merged["labels"] is not None:
+                    meta["_raw_geo_labels"] = merged["labels"]
+                if "lonlabels" in merged and merged["lonlabels"] is not None:
+                    meta["_raw_geo_lonlabels"] = merged["lonlabels"]
+                if "latlabels" in merged and merged["latlabels"] is not None:
+                    meta["_raw_geo_latlabels"] = merged["latlabels"]
+                if "ocean" in merged and merged["ocean"] is not None:
+                    meta["_geo_ocean_enabled"] = bool(merged["ocean"])
+                if "land" in merged and merged["land"] is not None:
+                    meta["_geo_land_enabled"] = bool(merged["land"])
+                # In UltraPlot, `oceancolor` / `landcolor` only style the fill when
+                # `ocean=True` / `land=True` is also enabled.
+                if (
+                    "oceancolor" in merged
+                    and merged.get("ocean") is None
+                    and not meta.get("_geo_ocean_enabled", False)
+                ):
+                    merged.pop("oceancolor", None)
+                if (
+                    "landcolor" in merged
+                    and merged.get("land") is None
+                    and not meta.get("_geo_land_enabled", False)
+                ):
+                    merged.pop("landcolor", None)
             ax.format(**merged)
 
 _BACKEND_ALIASES: dict[str, str] = {
@@ -944,6 +1086,7 @@ class Figure:
         self._refwidth_target: float | None = None
         self._refheight_target: float | None = None
         self._refaspect_target: float = 1.0
+        self._refaspect_explicit: bool = False
         self._dpi: float = float(rc["dpi"])
         self.stale: bool = False
         self._last_legend_entries: list[dict[str, Any]] | None = None
@@ -1293,6 +1436,7 @@ class Figure:
         self._refwidth_target = new_fig._refwidth_target
         self._refheight_target = new_fig._refheight_target
         self._refaspect_target = new_fig._refaspect_target
+        self._refaspect_explicit = new_fig._refaspect_explicit
         self._is_fresh_figure = False
         self._guide_queue.clear()
         self._pending_1d_colorbars.clear()
@@ -1573,6 +1717,8 @@ class Figure:
             h_in = _coerce_unit_in(sz[1])
             assert w_in is not None and h_in is not None
             self._handle.set_size_in(w_in, h_in)
+            self._refwidth_target = None
+            self._refheight_target = None
 
         eff_leftlabels = leftlabels if leftlabels is not None else rowlabels
         eff_toplabels = toplabels if toplabels is not None else collabels
@@ -1729,7 +1875,8 @@ class Figure:
     ) -> None:
         target_kind, axes_id, r0, r1, c0, c1 = target_key
         emit_kw = dict(leg_kw)
-        if emit_kw.get("entries") is None:
+        raw_entries = emit_kw.get("entries")
+        if raw_entries is None:
             auto_ids = emit_kw.get("auto_entries_from_axes_ids")
             if auto_ids is not None:
                 cand_ids = [int(i) for i in auto_ids]
@@ -1751,15 +1898,34 @@ class Figure:
                 collected = self._collect_auto_entries_for_axes_ids(cand_ids)
                 if collected:
                     emit_kw["entries"] = collected
+                    raw_entries = collected
                     emit_kw.pop("auto_entries_from_axes_ids", None)
-        if emit_kw.get("entries") is not None:
-            merged_entries = list(emit_kw["entries"])
+
+        if raw_entries is not None:
+            if getattr(raw_entries, "_auto_center", False) and emit_kw.get("center") is None:
+                emit_kw["center"] = True
+            multi_ncols = getattr(raw_entries, "_multi_row_ncols", None)
+            if multi_ncols is not None and emit_kw.get("ncols") is None:
+                emit_kw["ncols"] = int(multi_ncols)
+            merged_entries = list(raw_entries)
+            emit_kw["entries"] = merged_entries
             self._last_legend_entries = merged_entries
             if target_kind == "axes" and axes_id is not None:
                 for ax_obj in self._axes:
                     if ax_obj._id == axes_id:
                         ax_obj._last_legend_entries = merged_entries
                         break
+
+        # UltraPlot outer horizontal legend wrapping: avoid wide single-row overflow
+        # or trailing empty columns under `order="F"` when `ncols` is omitted.
+        norm_loc = _normalize_guide_loc(emit_kw.get("loc"), "ur")
+        if norm_loc in ("t", "b") and emit_kw.get("ncols") is None:
+            n_ent = len(emit_kw["entries"]) if emit_kw.get("entries") is not None else 0
+            if emit_kw.get("center") is True and n_ent >= 4:
+                emit_kw["ncols"] = 3
+            elif n_ent > 6:
+                emit_kw["ncols"] = 3 if n_ent <= 9 else 4
+
         self._handle.add_legend(
             target_kind=target_kind,
             axes_id=axes_id,
@@ -1844,7 +2010,7 @@ class Figure:
                         return True
             for ins in ax_d.get("insets", ()):
                 if isinstance(ins, dict) and isinstance(ins.get("axes"), dict):
-                    if _has_labeled_mappable_or_panel(ins["axes"], in_panel=in_panel):
+                    if _has_labeled_mappable_or_panel(ins["axes"], in_panel=True):
                         return True
             return False
 
@@ -1877,12 +2043,13 @@ class Figure:
             for twin_k in ("twin_x", "twin_y"):
                 if isinstance(ax_dict.get(twin_k), dict):
                     _scan_ax(ax_dict[twin_k], force_collect=active)
-            for p in ax_dict.get("panels", ()):
-                if isinstance(p, dict) and isinstance(p.get("axes"), dict):
-                    _scan_ax(p["axes"], force_collect=active)
+            # Follow UltraPlot `ax._iter_axes()` order: insets precede panels.
             for ins in ax_dict.get("insets", ()):
                 if isinstance(ins, dict) and isinstance(ins.get("axes"), dict):
                     _scan_ax(ins["axes"], force_collect=active)
+            for p in ax_dict.get("panels", ()):
+                if isinstance(p, dict) and isinstance(p.get("axes"), dict):
+                    _scan_ax(p["axes"], force_collect=active)
 
         for ax_d in spec_doc.get("axes", ()):
             _scan_ax(ax_d, force_collect=False)
@@ -2257,33 +2424,205 @@ class Figure:
                 sorted_order = [t[2] for t in sorted(cells_rc)]
                 if sorted_order != list(range(len(axes_specs))):
                     style_str = str(abc_cfg["style"])
+                    abc_loc_name = str(abc_cfg.get("loc", "UpperLeftOuter"))
+                    loc_to_title_key = {
+                        "UpperLeftInner": "ultitle",
+                        "UpperCenterInner": "uctitle",
+                        "UpperRightInner": "urtitle",
+                        "LowerLeftInner": "lltitle",
+                        "LowerCenterInner": "lctitle",
+                        "LowerRightInner": "lrtitle",
+                        "UpperLeftOuter": "ltitle",
+                        "UpperRightOuter": "rtitle",
+                    }
                     for idx, ax_spec in enumerate(axes_specs):
                         cfg = ax_spec.setdefault("config", {})
                         if cfg.get("abc_override") is None:
-                            cfg["abc_override"] = _format_abc_style(style_str, idx)
+                            formatted = _format_abc_style(style_str, idx)
+                            # Rust's `is_abc_style_template` re-formats single-alnum templates
+                            # ('a', 'A', '1') using row-major order, which would turn idx==0
+                            # ("A.") into "B." when subplot 0 is not at (0, 0). Route idx==0
+                            # through the matching title slot so it renders verbatim as "A.".
+                            if idx == 0 and sorted_order[0] != 0 and formatted.strip() in _ABC_START_TEMPLATES:
+                                title_key = loc_to_title_key.get(abc_loc_name)
+                                if title_key is not None and cfg.get(title_key) is None:
+                                    cfg["abc_override"] = ""
+                                    cfg[title_key] = formatted
+                                    dirty = True
+                                else:
+                                    cfg["abc_override"] = formatted
+                                    dirty = True
+                            else:
+                                cfg["abc_override"] = formatted
+                                dirty = True
+
+        grid = spec_doc.setdefault("grid", {})
+        raw_sx_lvl = grid.get("share_x_level")
+        raw_sy_lvl = grid.get("share_y_level")
+        sx_lvl = (
+            int(raw_sx_lvl)
+            if raw_sx_lvl is not None
+            else (0 if str(grid.get("share_x", "Auto")) == "None" else 3)
+        )
+        sy_lvl = (
+            int(raw_sy_lvl)
+            if raw_sy_lvl is not None
+            else (0 if str(grid.get("share_y", "Auto")) == "None" else 3)
+        )
+        border_axes = self._get_border_axes()
+        top_ids = {a._id for a in border_axes.get("top", ())}
+        bottom_ids = {a._id for a in border_axes.get("bottom", ())}
+        left_ids = {a._id for a in border_axes.get("left", ())}
+        right_ids = {a._id for a in border_axes.get("right", ())}
+        cell_by_id = self._cell_map_by_id()
+        spec_by_id = {int(a.get("id", -1)): a for a in axes_specs}
+
+        # 3b. Geo projection polish:
+        #   - Transparent land fill when `coast=True` without `land=True` (avoids solid black fill)
+        #   - Auto-sync `ref_aspect` from zoomed rectilinear `lonlim`/`latlim`
+        #   - Per-side `lonlabels`/`latlabels` propagation, `share="all"` interior culling,
+        #     and right-panel latitude tick handoff (`test_geo_with_panels`).
+        geo_rectilinear_names = {"PlateCarree", "Mercator"}
+        ref_ax_idx = max(0, min(len(axes_specs) - 1, int(self._refnum) - 1))
+        for idx, ax_spec in enumerate(axes_specs):
+            proj_obj = ax_spec.get("projection")
+            if not (isinstance(proj_obj, dict) and isinstance(proj_obj.get("Geo"), dict)):
+                continue
+            geo = proj_obj["Geo"]
+            aid = int(ax_spec.get("id", -1))
+            ax_obj = ax_by_id.get(aid)
+
+            # Coastlines without explicit land fill -> transparent land (outline only)
+            if geo.get("show_coastlines") and geo.get("land_color") is None:
+                geo["land_color"] = {"r": 0.0, "g": 0.0, "b": 0.0, "a": 0.0}
+                dirty = True
+
+            # Determine projection variant name
+            gproj = geo.get("projection")
+            gproj_name = (
+                gproj
+                if isinstance(gproj, str)
+                else (next(iter(gproj.keys()), "") if isinstance(gproj, dict) else "")
+            )
+            is_rectilinear = gproj_name in geo_rectilinear_names
+
+            # Sync grid ref_aspect from zoomed rectilinear lonlim/latlim when not user-fixed
+            if (
+                idx == ref_ax_idx
+                and is_rectilinear
+                and not self._refaspect_explicit
+                and spec_doc.get("size_in") is None
+            ):
+                lonlim = geo.get("lonlim")
+                latlim = geo.get("latlim")
+                if (
+                    isinstance(lonlim, (list, tuple))
+                    and len(lonlim) == 2
+                    and isinstance(latlim, (list, tuple))
+                    and len(latlim) == 2
+                ):
+                    lon_span = abs(float(lonlim[1]) - float(lonlim[0]))
+                    lat_span = abs(float(latlim[1]) - float(latlim[0]))
+                    if lon_span > 1e-6 and lat_span > 1e-6:
+                        geo_ar = max(0.25, min(4.0, lon_span / lat_span))
+                        cell = ax_spec.get("cell") or {}
+                        r0_c = int(cell.get("row", 0))
+                        c0_c = int(cell.get("col", 0))
+                        rs_c = int(cell.get("rowspan", 1))
+                        cs_c = int(cell.get("colspan", 1))
+                        wrs = grid.get("width_ratios") or [1.0] * max(1, self._ncols)
+                        hrs = grid.get("height_ratios") or [1.0] * max(1, self._nrows)
+                        wr_s = sum(float(wrs[c]) for c in range(c0_c, min(len(wrs), c0_c + cs_c))) or 1.0
+                        hr_s = sum(float(hrs[r]) for r in range(r0_c, min(len(hrs), r0_c + rs_c))) or 1.0
+                        target_ra = geo_ar * (hr_s / max(wr_s, 1e-12))
+                        cur_ra = float(grid.get("ref_aspect", 1.0))
+                        if abs(cur_ra - target_ra) > 1e-3:
+                            grid["ref_aspect"] = target_ra
                             dirty = True
+
+            # Per-side lonlabels / latlabels propagation & interior culling
+            meta = getattr(ax_obj, "_format_meta", None) if ax_obj is not None else None
+            has_raw_geo_lbls = isinstance(meta, dict) and any(
+                k in meta for k in ("_raw_geo_labels", "_raw_geo_lonlabels", "_raw_geo_latlabels")
+            )
+            gl = getattr(ax_obj, "gridlines_major", None) if ax_obj is not None else None
+            if has_raw_geo_lbls or gl is not None:
+                if has_raw_geo_lbls and isinstance(meta, dict):
+                    top_on, bot_on, left_on, right_on = _parse_geo_side_flags(
+                        labels=meta.get("_raw_geo_labels"),
+                        lonlabels=meta.get("_raw_geo_lonlabels"),
+                        latlabels=meta.get("_raw_geo_latlabels"),
+                    )
+                else:
+                    top_on = bool(getattr(gl, "top_labels", False))
+                    bot_on = bool(getattr(gl, "bottom_labels", False))
+                    left_on = bool(getattr(gl, "left_labels", False))
+                    right_on = bool(getattr(gl, "right_labels", False))
+
+                if len(axes_specs) > 1 and is_rectilinear:
+                    if sx_lvl >= 3:
+                        if top_on and aid not in top_ids:
+                            top_on = False
+                        if bot_on and aid not in bottom_ids:
+                            bot_on = False
+                    if sy_lvl >= 3:
+                        if left_on and aid not in left_ids:
+                            left_on = False
+                        if right_on and aid not in right_ids:
+                            right_on = False
+
+                if gl is not None:
+                    gl.top_labels = top_on
+                    gl.bottom_labels = bot_on
+                    gl.left_labels = left_on
+                    gl.right_labels = right_on
+
+                # Check if right-side lat labels should hand off to an attached right panel
+                right_panels = [
+                    p for p in (ax_spec.get("panels") or [])
+                    if isinstance(p, dict) and p.get("side") == "Right"
+                ]
+                if right_panels and right_on and not left_on:
+                    rp = right_panels[-1]
+                    rp_ax = rp.get("axes")
+                    if isinstance(rp_ax, dict):
+                        rp_cfg = rp_ax.setdefault("config", {})
+                        if rp_cfg.get("y_tick_loc") != "Right":
+                            rp_cfg["y_tick_loc"] = "Right"
+                            dirty = True
+                        if rp_cfg.get("y_formatter") is None:
+                            rp_cfg["y_formatter"] = {
+                                "Degree": {"dms": bool(geo.get("dms", False)), "is_lon": False}
+                            }
+                            dirty = True
+                        # When a Cartesian panel attached to a GeoAxes has its own series data,
+                        # unshare its y-axis in the render spec so it shows its own lat range
+                        # and right-side latitude tick labels (matching UltraPlot).
+                        if rp_ax.get("series") and rp.get("share", True):
+                            rp["share"] = False
+                            dirty = True
+                        if len(axes_specs) > 1 and sx_lvl >= 3 and aid not in bottom_ids:
+                            if rp_cfg.get("x_formatter") is None:
+                                rp_cfg["x_formatter"] = "Null"
+                                dirty = True
+                    right_on = False
+
+                if has_raw_geo_lbls or (len(axes_specs) > 1 and is_rectilinear and (sx_lvl >= 3 or sy_lvl >= 3)):
+                    want_lon = bool(top_on or bot_on)
+                    want_lat = bool(left_on or right_on)
+                    want_any = bool(want_lon or want_lat)
+                    if geo.get("show_lon_labels") != want_lon:
+                        geo["show_lon_labels"] = want_lon
+                        dirty = True
+                    if geo.get("show_lat_labels") != want_lat:
+                        geo["show_lat_labels"] = want_lat
+                        dirty = True
+                    if geo.get("show_labels") != want_any:
+                        geo["show_labels"] = want_any
+                        dirty = True
 
         # 4. Top/right tick-label sharing masks & share=1..4 interior xlabel/ylabel suppression
         if len(axes_specs) > 1:
-            grid = spec_doc.setdefault("grid", {})
-            raw_sx_lvl = grid.get("share_x_level")
-            raw_sy_lvl = grid.get("share_y_level")
-            sx_lvl = (
-                int(raw_sx_lvl)
-                if raw_sx_lvl is not None
-                else (0 if str(grid.get("share_x", "Auto")) == "None" else 3)
-            )
-            sy_lvl = (
-                int(raw_sy_lvl)
-                if raw_sy_lvl is not None
-                else (0 if str(grid.get("share_y", "Auto")) == "None" else 3)
-            )
-            border_axes = self._get_border_axes()
-            top_ids = {a._id for a in border_axes.get("top", ())}
-            bottom_ids = {a._id for a in border_axes.get("bottom", ())}
-            left_ids = {a._id for a in border_axes.get("left", ())}
-            right_ids = {a._id for a in border_axes.get("right", ())}
-
             # 4a. Top x-tick-label sharing: keep limits shared (level 2) & mask non-top axes
             top_tick_axes = [
                 a for a in axes_specs if (a.get("config") or {}).get("x_tick_loc") == "Top"
@@ -2319,8 +2658,6 @@ class Figure:
             # 4c. Interior xlabel / ylabel suppression for share >= 1 (levels 1..4)
             span_x = bool(grid.get("span_x", True))
             span_y = bool(grid.get("span_y", True))
-            cell_by_id = self._cell_map_by_id()
-            spec_by_id = {int(a.get("id", -1)): a for a in axes_specs}
 
             if sx_lvl >= 1:
                 propagated_x_targets: set[int] = set()
@@ -2398,6 +2735,164 @@ class Figure:
                             ax_obj._ylabel_visible = False
                         dirty = True
 
+            # 4d. Mosaic heterogeneous-rowspan ylabel preservation:
+            # Rust's `detect_span_labels` suppresses `ylabel` whenever ANY overlapping-row
+            # axes exists to the left (even with a different rowspan, e.g. `[[2,1,4],[2,3,5]]`).
+            # When `span_y=False` and `sy_lvl >= 1`, apply exact `(row, rowspan)` y-sharing
+            # in Python and disable Rust's overlapping-row ylabel cull so border axes like
+            # `A.` and `C.` keep their aligned ylabels.
+            if (
+                self._grid is not None
+                and self._grid._is_mosaic
+                and not span_y
+                and sy_lvl >= 1
+            ):
+                needs_rowspan_y_preserve = False
+                for ax_spec in axes_specs:
+                    aid = int(ax_spec.get("id", -1))
+                    if aid not in left_ids:
+                        continue
+                    yl = (ax_spec.get("config") or {}).get("ylabel")
+                    if not (isinstance(yl, str) and yl.strip()):
+                        continue
+                    r, c, rs, _cs = cell_by_id.get(aid, (0, 0, 1, 1))
+                    for other in axes_specs:
+                        oid = int(other.get("id", -1))
+                        if oid == aid:
+                            continue
+                        or_, oc, ors, ocs = cell_by_id.get(oid, (0, 0, 1, 1))
+                        oyl = (other.get("config") or {}).get("ylabel")
+                        if (
+                            isinstance(oyl, str)
+                            and oyl.strip()
+                            and oc + ocs <= c
+                            and or_ < r + rs
+                            and or_ + ors > r
+                            and not (or_ == r and ors == rs)
+                        ):
+                            needs_rowspan_y_preserve = True
+                            break
+                    if needs_rowspan_y_preserve:
+                        break
+
+                if needs_rowspan_y_preserve:
+                    by_row_span: dict[tuple[int, int], list[tuple[int, dict[str, Any]]]] = {}
+                    for ax_spec in axes_specs:
+                        if ax_spec.get("projection") != "Cartesian2D":
+                            continue
+                        aid = int(ax_spec.get("id", -1))
+                        r, c, rs, _cs = cell_by_id.get(aid, (0, 0, 1, 1))
+                        by_row_span.setdefault((r, rs), []).append((c, ax_spec))
+                    for group in by_row_span.values():
+                        if len(group) < 2:
+                            continue
+                        group.sort(key=lambda t: t[0])
+                        shared_ylim = None
+                        for _c, g_ax in group:
+                            glim = (g_ax.get("config") or {}).get("ylim")
+                            if glim is not None:
+                                shared_ylim = glim
+                                break
+                        for g_idx, (_c, g_ax) in enumerate(group):
+                            gcfg = g_ax.setdefault("config", {})
+                            if sy_lvl >= 2 and shared_ylim is not None and gcfg.get("ylim") is None:
+                                gcfg["ylim"] = shared_ylim
+                                dirty = True
+                            if g_idx > 0:
+                                if gcfg.get("ylabel") is not None:
+                                    gcfg["ylabel"] = None
+                                    dirty = True
+                                if sy_lvl >= 3 and gcfg.get("y_formatter") is None:
+                                    gcfg["y_formatter"] = "Null"
+                                    dirty = True
+                    grid["share_y_level"] = 0
+                    grid["share_y"] = "None"
+                    sy_lvl = 0
+                    dirty = True
+
+        # 5. Unshared Left/Bottom panel clearance for host `ylabel` / `xlabel`
+        # Rust's `compute_panel_gap_pt` reserves `ytick_space` / `xtick_space` for unshared
+        # panels but omits `ylabel_space` / `xlabel_space`, causing host axis labels to collide
+        # with unshared left/bottom panels (`test_panels_without_sharing_1`, `test_align_labels`).
+        for ax_spec in axes_specs:
+            panels = ax_spec.get("panels")
+            if not isinstance(panels, list) or not panels:
+                continue
+            aid = int(ax_spec.get("id", -1))
+            cfg = ax_spec.get("config") or {}
+            has_ylabel = isinstance(cfg.get("ylabel"), str) and bool(cfg["ylabel"].strip())
+            keeps_ylabel = has_ylabel and (
+                len(axes_specs) == 1 or sy_lvl == 0 or aid in left_ids
+            )
+            has_xlabel = isinstance(cfg.get("xlabel"), str) and bool(cfg["xlabel"].strip())
+            keeps_xlabel = has_xlabel and (
+                len(axes_specs) == 1 or sx_lvl == 0 or aid in bottom_ids
+            )
+            for panel in panels:
+                if not isinstance(panel, dict) or panel.get("share", True):
+                    continue
+                cur_pad = float(panel.get("pad_pt", 0.0))
+                if cur_pad <= 0.0:
+                    continue
+                if panel.get("side") == "Left" and keeps_ylabel and cfg.get("y_tick_loc") != "Right":
+                    min_gap = 38.0
+                    if cur_pad < min_gap:
+                        panel["pad_pt"] = min_gap
+                        dirty = True
+                elif panel.get("side") == "Bottom" and keeps_xlabel and cfg.get("x_tick_loc") != "Top":
+                    min_gap = 34.0
+                    if cur_pad < min_gap:
+                        panel["pad_pt"] = min_gap
+                        dirty = True
+
+        # 6. Overhanging inset margin expansion (`test_auto_legend` inset at `(-0.2, 0.8, 0.5, 0.5)`)
+        ref_w_pt = float(grid.get("ref_width_in", 2.7)) * 72.0
+        ref_ar = max(1e-3, float(grid.get("ref_aspect", 1.0)))
+        ref_h_pt = ref_w_pt / ref_ar
+        wrs_g = grid.get("width_ratios") or [1.0] * max(1, self._ncols)
+        hrs_g = grid.get("height_ratios") or [1.0] * max(1, self._nrows)
+        req_left = float(grid.get("left_pad_pt") if grid.get("left_pad_pt") is not None else grid.get("outer_pad_pt", 4.5))
+        req_right = float(grid.get("right_pad_pt") if grid.get("right_pad_pt") is not None else grid.get("outer_pad_pt", 4.5))
+        req_top = float(grid.get("top_pad_pt") if grid.get("top_pad_pt") is not None else grid.get("outer_pad_pt", 4.5))
+        req_bottom = float(grid.get("bottom_pad_pt") if grid.get("bottom_pad_pt") is not None else grid.get("outer_pad_pt", 4.5))
+        orig_pads = (req_left, req_right, req_top, req_bottom)
+        for ax_spec in axes_specs:
+            insets = ax_spec.get("insets")
+            if not isinstance(insets, list) or not insets:
+                continue
+            aid = int(ax_spec.get("id", -1))
+            r, c, rs, cs = cell_by_id.get(aid, (0, 0, 1, 1))
+            host_w_pt = ref_w_pt * (sum(float(wrs_g[cc]) for cc in range(c, min(len(wrs_g), c + cs))) or 1.0)
+            host_h_pt = ref_h_pt * (sum(float(hrs_g[rr]) for rr in range(r, min(len(hrs_g), r + rs))) or 1.0)
+            for ins in insets:
+                bf = ins.get("bounds_frac") if isinstance(ins, dict) else None
+                if not (isinstance(bf, (list, tuple)) and len(bf) == 4):
+                    continue
+                bx, by, bw, bh = (float(v) for v in bf)
+                if bx < 0.0 and (aid in left_ids or len(axes_specs) == 1):
+                    # Subtract ~18 pt already reserved by host's left ytick gutter, add ~24 pt for inset's own yticks
+                    need_l = (-bx) * host_w_pt + 14.0
+                    req_left = max(req_left, need_l)
+                if bx + bw > 1.0 and (aid in right_ids or len(axes_specs) == 1):
+                    need_r = (bx + bw - 1.0) * host_w_pt + 8.0
+                    req_right = max(req_right, need_r)
+                if by + bh > 1.0 and (aid in top_ids or len(axes_specs) == 1):
+                    need_t = (by + bh - 1.0) * host_h_pt + 8.0
+                    req_top = max(req_top, need_t)
+                if by < 0.0 and (aid in bottom_ids or len(axes_specs) == 1):
+                    need_b = (-by) * host_h_pt + 14.0
+                    req_bottom = max(req_bottom, need_b)
+        if (req_left, req_right, req_top, req_bottom) != orig_pads:
+            if req_left > orig_pads[0]:
+                grid["left_pad_pt"] = req_left
+            if req_right > orig_pads[1]:
+                grid["right_pad_pt"] = req_right
+            if req_top > orig_pads[2]:
+                grid["top_pad_pt"] = req_top
+            if req_bottom > orig_pads[3]:
+                grid["bottom_pad_pt"] = req_bottom
+            dirty = True
+
         if dirty:
             # Sanitize any Rust NaN->null values inside numeric arrays before round-tripping
             def _clean_null_floats(node: Any) -> None:
@@ -2431,6 +2926,94 @@ class Figure:
             for (target_key, _), slot in pending_1d:
                 self._flush_1d_colorbar_slot(target_key, slot)
         self._sync_spec_for_render()
+        # For spanning mosaic reference subplots with explicit `refwidth`, solve figure
+        # dimensions automatically so the spanning ref subplot preserves exact `refaspect`
+        # (compensating for inter-row/inter-column spacing inside the spanned cell).
+        if (
+            self._refwidth_target is not None
+            and self._refwidth_target > 0.0
+            and self._grid is not None
+            and self._grid._is_mosaic
+            and 1 <= self._refnum <= len(self._axes)
+        ):
+            ref_ax = self._axes[self._refnum - 1]
+            r, c, rs, cs = self._cell_map_by_id().get(ref_ax._id, (0, 0, 1, 1))
+            if rs > 1 or cs > 1:
+                self._solve_ref_target_size()
+
+    def _solve_ref_target_size(self) -> None:
+        """Iteratively solve figure `(w, h)` so the reference subplot hits `(_refwidth_target, _refheight_target)`."""
+        if not (
+            self._refwidth_target is not None
+            and self._refwidth_target > 0.0
+            and 1 <= self._refnum <= len(self._axes)
+        ):
+            return
+        ref_id = self._axes[self._refnum - 1]._id
+        target_w = float(self._refwidth_target)
+        target_h = (
+            float(self._refheight_target)
+            if self._refheight_target is not None and self._refheight_target > 0.0
+            else (target_w / max(float(self._refaspect_target), 1e-6))
+        )
+
+        def _measure() -> tuple[float, float, float, float] | None:
+            layout = json.loads(self._handle.layout_json())
+            fw = float(layout.get("figure_width_pt", 0.0)) / 72.0
+            fh = float(layout.get("figure_height_pt", 0.0)) / 72.0
+            for ax_item in layout.get("axes", ()):
+                if ax_item.get("axes_id") == ref_id:
+                    pb = ax_item.get("plot_box")
+                    if isinstance(pb, dict) and fw > 0.0 and fh > 0.0:
+                        return (
+                            fw,
+                            fh,
+                            float(pb.get("width", 0.0)) / 72.0,
+                            float(pb.get("height", 0.0)) / 72.0,
+                        )
+            return None
+
+        m0 = _measure()
+        if m0 is None:
+            return
+        fw0, fh0, rw0, rh0 = m0
+        need_w = rw0 > 1e-6 and abs(target_w - rw0) > 1e-4 * target_w
+        need_h = rh0 > 1e-6 and abs(target_h - rh0) > 1e-4 * target_h
+        if not (need_w or need_h):
+            return
+        fw1 = max(0.5, fw0 * (target_w / rw0)) if need_w else fw0
+        fh1 = max(0.5, fh0 * (target_h / rh0)) if need_h else fh0
+        self._handle.set_size_in(fw1, fh1)
+        prev_fw, prev_fh, prev_rw, prev_rh = fw0, fh0, rw0, rh0
+        for _ in range(12):
+            m1 = _measure()
+            if m1 is None:
+                break
+            cur_fw, cur_fh, rw1, rh1 = m1
+            w_ok = abs(target_w - rw1) <= 1e-4 * target_w
+            h_ok = abs(target_h - rh1) <= 1e-4 * target_h
+            if w_ok and h_ok:
+                break
+            if w_ok:
+                next_fw = cur_fw
+            else:
+                dw = rw1 - prev_rw
+                if abs(dw) > 1e-7 and abs(cur_fw - prev_fw) > 1e-7:
+                    next_fw = cur_fw + (target_w - rw1) * ((cur_fw - prev_fw) / dw)
+                else:
+                    next_fw = cur_fw + (target_w - rw1)
+            if h_ok:
+                next_fh = cur_fh
+            else:
+                dh = rh1 - prev_rh
+                if abs(dh) > 1e-7 and abs(cur_fh - prev_fh) > 1e-7:
+                    next_fh = cur_fh + (target_h - rh1) * ((cur_fh - prev_fh) / dh)
+                else:
+                    next_fh = cur_fh + (target_h - rh1)
+            next_fw = max(0.5, min(200.0, next_fw))
+            next_fh = max(0.5, min(200.0, next_fh))
+            prev_fw, prev_fh, prev_rw, prev_rh = cur_fw, cur_fh, rw1, rh1
+            self._handle.set_size_in(next_fw, next_fh)
 
     def colorbar(
         self,
@@ -2960,6 +3543,8 @@ class Figure:
         else:
             raise TypeError("set_size_inches() expects (w, h) or a 2-element sequence")
         self._handle.set_size_in(width_in, height_in)
+        self._refwidth_target = None
+        self._refheight_target = None
         return self
 
     def clear(self) -> Figure:
@@ -4546,6 +5131,7 @@ def subplots(
     fig._refnum = ref_num_val
     fig._dpi = float(eff_dpi)
     fig._refaspect_target = float(target_ref_aspect)
+    fig._refaspect_explicit = ra_val is not None
     if rh_in is not None and rh_in > 0.0:
         fig._refheight_target = float(rh_in)
     if rw_explicit is not None and size_in is None and figsize is None and figwidth is None:

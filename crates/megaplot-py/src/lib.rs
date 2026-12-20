@@ -315,6 +315,7 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
             )
             .unwrap();
 
@@ -344,6 +345,7 @@ mod tests {
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None,
+                None,
                 None,
                 None,
                 None,
@@ -817,8 +819,8 @@ mod tests {
             }
 
             // Twin X, Twin Y, Marginal Panel & recursive axes mutation
-            let tx_id = h.create_twin_x(3).unwrap();
-            let ty_id = h.create_twin_y(3).unwrap();
+            let tx_id = h.create_twin_x(3, None).unwrap();
+            let ty_id = h.create_twin_y(3, None).unwrap();
             let panel_id = h.create_panel(3, "r", Some(0.5), Some(4.4), None).unwrap();
             assert_ne!(tx_id, 3);
             assert_ne!(ty_id, 3);
@@ -840,6 +842,7 @@ mod tests {
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None, Some("C3"),
+                None,
                 None,
                 None,
                 None,
@@ -877,6 +880,7 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
             )
             .unwrap();
             assert_eq!(h.spec.axes[0].config.color_norm, ColorNorm::Log);
@@ -905,6 +909,7 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
             )
             .unwrap();
             assert_eq!(
@@ -922,6 +927,7 @@ mod tests {
                 None, Some(&b_norm), None, None, None, None, None, None, None, None, None, None,
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None,
+                None,
                 None,
                 None,
                 None,
@@ -1137,6 +1143,7 @@ mod tests {
                 None,
                 None,
                 Some("/"),
+                None,
                 None,
                 None,
                 None,
@@ -2616,6 +2623,7 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
             )
             .unwrap();
             let cfg = &h.spec.axes[0].config;
@@ -3370,6 +3378,7 @@ fmt_obj = CustomFmt()
                 None,
                 None,
                 None,
+                None,
             )
             .unwrap();
             assert_eq!(
@@ -3546,6 +3555,7 @@ fmt_obj = CustomFmt()
                 Some(1.4),   // xtick_width_pt
                 Some(0.9),   // ytick_width_pt
                 Some(11.0),  // title_pad_pt
+                None,        // title_above
                 Some(true),  // title_border
                 Some(true),  // title_bbox
                 Some(true),  // abc_border
@@ -3846,5 +3856,134 @@ fmt_obj = CustomFmt()
                 "failed to parse built-in projection {name}"
             );
         }
+    }
+
+    #[test]
+    fn pyo3_multi_twin_spine_offsets_and_title_above() {
+        use megaplot_core::{Side, TwinKind};
+        use pyo3::types::PyList;
+
+        Python::attach(|py| {
+            let mut h = FigureHandle::subplots(
+                1, 1, None, None, None, None, None, None, false, false, None, 100.0, None, None,
+                None, None, None, None,
+            )
+            .unwrap();
+
+            // Default create_twin_x is idempotent; allow_multiple=Some(true) appends into extra_twins
+            let t1 = h.create_twin_x(0, None).unwrap();
+            let t1_again = h.create_twin_x(0, None).unwrap();
+            assert_eq!(t1, t1_again);
+            let t2 = h.create_twin_x(0, Some(true)).unwrap();
+            let t3 = h.create_twin_x(0, Some(true)).unwrap();
+            assert_ne!(t1, t2);
+            assert_ne!(t2, t3);
+            assert_eq!(h.spec.axes[0].extra_twins.len(), 2);
+            assert_eq!(h.spec.axes[0].extra_twins[0].twin_kind, Some(TwinKind::TwinX));
+
+            // Same for create_twin_y
+            let ty1 = h.create_twin_y(0, None).unwrap();
+            assert_eq!(ty1, h.create_twin_y(0, Some(false)).unwrap());
+            let ty2 = h.create_twin_y(0, Some(true)).unwrap();
+            assert_ne!(ty1, ty2);
+            assert_eq!(h.spec.axes[0].extra_twins.len(), 3);
+            assert_eq!(h.spec.axes[0].extra_twins[2].twin_kind, Some(TwinKind::TwinY));
+
+            // Plot data & offset spines on extra twins
+            let x = PyList::new(py, [0.0_f64, 1.0, 2.0]).unwrap().into_any();
+            let y1 = PyList::new(py, [0.0_f64, 5.0, 10.0]).unwrap().into_any();
+            let y2 = PyList::new(py, [0.0_f64, 100.0, 200.0]).unwrap().into_any();
+            h.add_line(t1, &x, &y1, None, Some("green"), None, None, None, None, 1.0, None, None)
+                .unwrap();
+            h.add_line(t2, &x, &y2, None, Some("red"), None, None, None, None, 1.0, None, None)
+                .unwrap();
+            h.set_spine_offset(t2, "left", Some(-0.2), None).unwrap();
+            h.set_spine_offset(t3, "right", Some(1.2), None).unwrap();
+            h.set_spine_offset(0, "bottom", None, Some(10.0)).unwrap();
+
+            assert_eq!(h.spec.axes_ref(t2).unwrap().config.spine_offsets.len(), 1);
+            assert_eq!(h.spec.axes_ref(t2).unwrap().config.spine_offsets[0].side, Side::Left);
+            assert_eq!(
+                h.spec.axes_ref(t2).unwrap().config.spine_offsets[0].axes_frac,
+                Some(-0.2)
+            );
+            assert_eq!(h.spec.axes[0].config.spine_offsets[0].outward_pt, Some(10.0));
+
+            // title_above via format_axes
+            h.format_axes(
+                0,
+                Some("Deflected".to_string()),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(false), // title_above
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
+            assert!(!h.spec.axes[0].config.title_above);
+
+            // Render SVG & PNG cleanly
+            let svg = h.to_svg().unwrap();
+            assert!(svg.contains("<svg"));
+        });
     }
 }

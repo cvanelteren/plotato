@@ -4517,6 +4517,30 @@ def clabel(
         series_list = _find_axes_series_in_json(ax)
         contour_dicts = [s["Contour"] for s in series_list if isinstance(s, Mapping) and "Contour" in s]
         if not contour_dicts:
+            tri_data = getattr(cs_or_data, "_tricontour_data", None) or getattr(ax, "_last_tricontour_data", None)
+            if isinstance(tri_data, Mapping):
+                tx = np.asarray(tri_data["x"], dtype=np.float64).ravel()
+                ty = np.asarray(tri_data["y"], dtype=np.float64).ravel()
+                tz = np.asarray(tri_data["z"], dtype=np.float64).ravel()
+                tri_lvls = levels if levels is not None else tri_data.get("levels")
+                if tri_lvls is not None and tx.size > 0:
+                    lvl_seq = [float(v) for v in np.asarray(tri_lvls, dtype=np.float64).ravel()]
+                    lbl_col = colors if isinstance(colors, str) else "#111111"
+                    for lvl in lvl_seq:
+                        idx_near = int(np.argmin(np.abs(tz - lvl)))
+                        if np.isfinite(tx[idx_near]) and np.isfinite(ty[idx_near]):
+                            txt = fmt(lvl) if callable(fmt) else (fmt % lvl if isinstance(fmt, str) and "%" in fmt else (fmt.format(lvl) if isinstance(fmt, str) and "{" in fmt else f"{lvl:g}"))
+                            ax.text(
+                                float(tx[idx_near]),
+                                float(ty[idx_near]),
+                                str(txt),
+                                fontsize=eff_fontsize,
+                                color=lbl_col,
+                                ha="center",
+                                va="center",
+                                border=border,
+                            )
+                return ax
             raise ValueError("clabel() found no contour series on axes; pass cs_or_data=(X, Y, Z) or call contour() first")
         chosen = contour_dicts[-1]
         if isinstance(cs_or_data, Mappable) and cs_or_data.levels is not None:

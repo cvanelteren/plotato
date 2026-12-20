@@ -588,8 +588,11 @@ def _prefix_alt_kwargs(kwargs: dict[str, Any], axis: str) -> dict[str, Any]:
     """Translate UltraPlot `alty(**kw)` / `altx(**kw)` shorthand keys to `Axes.format` kwargs."""
     out: dict[str, Any] = {}
     for k, v in kwargs.items():
-        if k in ("loc", "labelweight", "ticklabeldir", "ticklabelcolor", "linewidth"):
-            # Gracefully ignore optional styling keys not yet distinct on twin format
+        if k == "loc":
+            out[f"{axis}loc"] = v
+            continue
+        if k in ("ticklabeldir", "ticklabelcolor"):
+            out[f"{axis}{k}"] = v
             continue
         if k in _ALT_AXIS_PREFIX_KEYS:
             out[f"{axis}{k}"] = v
@@ -1502,6 +1505,37 @@ class _SpineProxy:
 
     def set_position(self, position: Any) -> None:
         self._position = position
+        self._ax._spine_offsets[self._side] = position
+        if isinstance(position, (tuple, list)) and len(position) == 2:
+            kind = str(position[0]).strip().lower()
+            try:
+                val = float(position[1])
+            except (TypeError, ValueError):
+                val = None
+            if val is not None:
+                if kind == "axes":
+                    if hasattr(self._ax._handle, "set_spine_offset"):
+                        self._ax._handle.set_spine_offset(
+                            self._ax._id,
+                            self._side,
+                            axes_frac=val,
+                            outward_pt=None,
+                        )
+                    elif abs(val - 0.5) < 1e-6:
+                        if self._side in ("bottom", "top"):
+                            self._ax._handle.format_axes(self._ax._id, x_spine_loc="center")
+                        else:
+                            self._ax._handle.format_axes(self._ax._id, y_spine_loc="center")
+                    return
+                if kind == "outward":
+                    if hasattr(self._ax._handle, "set_spine_offset"):
+                        self._ax._handle.set_spine_offset(
+                            self._ax._id,
+                            self._side,
+                            axes_frac=None,
+                            outward_pt=val,
+                        )
+                    return
         if self._side in ("bottom", "top"):
             loc_str = _normalize_spine_loc_for_rust(position)
             if loc_str is not None:
@@ -2419,7 +2453,11 @@ class Axes:
         self._yrotation: float | None = None
         self._format_meta: dict[str, Any] = {}
         self._tick_params_meta: dict[str, Any] = {}
+        self._spine_offsets: dict[str, Any] = {}
+        self._is_twin_x: bool = False
+        self._is_twin_y: bool = False
         self._last_contour_data: tuple[Any, Any, Any, Any] | None = None
+        self._last_tricontour_data: tuple[Any, ...] | None = None
         self._last_pie_data: dict[str, Any] | None = None
         self._last_legend_entries: list[dict[str, Any]] | None = None
         self._cmap_counter: int = 0
@@ -4012,6 +4050,90 @@ class Axes:
         if kwargs:
             self._handle.format_axes(self._id, **kwargs)
 
+    def _apply_temporal_x_ticks(
+        self,
+        raw_x: Any,
+        x_num: np.ndarray,
+        is_std_dt: bool,
+    ) -> None:
+        """Compute clean calendar tick labels & auto-rotation for `cftime` and `datetime` X arrays."""
+        if raw_x is None or isinstance(raw_x, str):
+            return
+        from . import data as _mp_data
+        from . import tickers as _mp_tickers
+
+        is_cf = _mp_data.is_cftime_array(raw_x) if hasattr(_mp_data, "is_cftime_array") else False
+        is_dt = bool(is_std_dt) or (
+            _mp_data.is_datetime_array(raw_x) if hasattr(_mp_data, "is_datetime_array") else False
+        )
+        if not (is_cf or is_dt):
+            return
+
+        explicit_fmt: str | None = None
+        if self._xaxis_proxy is not None:
+            maj_fmt = getattr(self._xaxis_proxy, "_major_formatter", None)
+            if maj_fmt is not None:
+                cand_fmt = getattr(maj_fmt, "fmt", None)
+                if isinstance(cand_fmt, str) and cand_fmt:
+                    explicit_fmt = cand_fmt
+
+        tick_pos: list[float] = []
+        tick_lbls: list[str] = []
+        rec_rot: float = 0.0
+        compute_fn = getattr(_mp_tickers, "compute_datetime_axis_ticks", None)
+        if callable(compute_fn):
+            try:
+                tick_pos, tick_lbls, rec_rot = compute_fn(raw_x, x_num, fmt=explicit_fmt)
+            except Exception:
+                tick_pos, tick_lbls, rec_rot = [], [], 0.0
+
+        if not tick_pos or not tick_lbls:
+            # Self-contained fallback if tickers helper is absent or returned empty
+            x_arr = np.asarray(x_num, dtype=np.float64).ravel()
+            raw_arr = np.asarray(raw_x).ravel()
+            if x_arr.size > 0 and raw_arr.size == x_arr.size:
+                n_pick = min(6, x_arr.size)
+                idxs = np.unique(np.linspace(0, x_arr.size - 1, n_pick, dtype=int))
+                for i in idxs:
+                    val_i = float(x_arr[i])
+                    if not math.isfinite(val_i):
+                        continue
+                    obj = raw_arr[i]
+                    if hasattr(obj, "strftime"):
+                        lbl_i = obj.strftime(explicit_fmt or "%Y-%m-%d")
+                    else:
+                        lbl_i = str(obj)[:10]
+                    tick_pos.append(val_i)
+                    tick_lbls.append(lbl_i)
+                max_len = max((len(s) for s in tick_lbls), default=0)
+                if len(tick_lbls) * max_len >= 28:
+                    rec_rot = 45.0
+
+        if not tick_pos or not tick_lbls:
+            return
+
+        dt_fmt_kw: dict[str, Any] = {
+            "xticks": tick_pos,
+            "xticklabels": tick_lbls,
+        }
+        if is_dt:
+            dt_fmt_kw["xscale"] = "datetime"
+        user_rotated = (
+            "xrotation" in self._format_meta
+            or "tick_rotation_x" in self._format_meta
+        )
+        if not user_rotated:
+            max_len = max((len(s) for s in tick_lbls), default=0)
+            if rec_rot > 0.0:
+                dt_fmt_kw["tick_rotation_x"] = float(rec_rot)
+            elif len(tick_lbls) >= 2 and len(tick_lbls) * max_len >= 28:
+                dt_fmt_kw["tick_rotation_x"] = 45.0
+        if not self._user_xlim and "xmargin" not in self._format_meta and "margin_x" not in self._format_meta:
+            dt_fmt_kw["margin_x"] = 0.0
+
+        self._format_meta["xticklabels"] = list(tick_lbls)
+        self._handle.format_axes(self._id, **dt_fmt_kw)
+
     # ------------------------------------------------------------------
     # 2D Plotting Methods
     # ------------------------------------------------------------------
@@ -4370,8 +4492,10 @@ class Axes:
                 elif "[" not in auto_ylabel:
                     auto_ylabel = f"{auto_ylabel} {pint_y}"
 
-        # Convert cftime object arrays to float days since epoch safely
+        # Preserve raw temporal X (cftime / datetime64 / datetime) before numeric conversion
+        raw_x_temporal: Any = None
         if x is not None and not isinstance(x, str):
+            raw_x_temporal = x
             x_probe = np.asarray(x)
             if x_probe.dtype == object and x_probe.size > 0 and hasattr(x_probe.flat[0], "year") and hasattr(x_probe.flat[0], "month"):
                 t0 = x_probe.flat[0]
@@ -4500,6 +4624,8 @@ class Axes:
                         if x_cats is None and not x_dt:
                             self._maybe_auto_reverse(x_arr=x_num)
                 self._apply_auto_axis_types(x_cats, None, x_dt, False)
+                if raw_x_temporal is not None and x_2d is None:
+                    self._apply_temporal_x_ticks(raw_x_temporal, x_num, x_dt)
 
                 if has_stat_reduction:
                     use_col = (
@@ -4633,6 +4759,10 @@ class Axes:
             x_num, x_cats, x_dt = to_numeric_or_categorical(gx)
             y_num, y_cats, y_dt = to_numeric_or_categorical(gy)
             self._apply_auto_axis_types(x_cats, y_cats, x_dt, y_dt)
+            if raw_x_temporal is not None:
+                self._apply_temporal_x_ticks(raw_x_temporal, x_num, x_dt)
+            elif gx is not None:
+                self._apply_temporal_x_ticks(gx, x_num, x_dt)
             if _auto_rev_axis == "x" and _x_explicit and x_cats is None and not x_dt:
                 self._maybe_auto_reverse(x_arr=x_num)
             elif _auto_rev_axis == "y" and y_cats is None and not y_dt:
@@ -5043,6 +5173,8 @@ class Axes:
                     else:
                         x_num, x_cats, x_dt = to_numeric_or_categorical(x)
                     self._apply_auto_axis_types(x_cats, None, x_dt, False)
+                    if x is not None and (x_probe is None or x_probe.ndim != 2):
+                        self._apply_temporal_x_ticks(x, x_num, x_dt)
                     use_col = (
                         resolved_color
                         if resolved_color is not None
@@ -5186,6 +5318,8 @@ class Axes:
             x_num, x_cats, x_dt = to_numeric_or_categorical(gx)
             y_num, y_cats, y_dt = to_numeric_or_categorical(gy)
             self._apply_auto_axis_types(x_cats, y_cats, x_dt, y_dt)
+            if gx is not None:
+                self._apply_temporal_x_ticks(gx, x_num, x_dt)
 
             x_arr_f = _to_float_array(x_num).ravel()
             y_arr_f = _to_float_array(y_num).ravel()
@@ -5343,11 +5477,16 @@ class Axes:
             last_offsets = np.column_stack([x_emit, y_emit]) if x_emit.size > 0 else np.empty((0, 2))
             eff_ew_f = None if grp_ew is None else float(np.asarray(grp_ew).ravel()[0])
             eff_alpha_f = float(np.asarray(grp_alpha).ravel()[0]) if grp_alpha is not None else 1.0
+            s_arg = (
+                float(np.asarray(s_emit, dtype=np.float64).ravel()[0])
+                if (isinstance(s_emit, np.ndarray) and s_emit.size == 1)
+                else s_emit
+            )
             self._handle.add_scatter(
                 self._id,
                 x_emit,
                 y_emit,
-                sizes=s_emit,
+                sizes=s_arg,
                 color=grp_color,
                 c_values=c_emit,
                 colormap=use_cmap,
@@ -7253,6 +7392,8 @@ class Axes:
                 y_2d = np.asarray(y1_probe, dtype=np.float64)
                 x_num, x_cats, x_dt = to_numeric_or_categorical(x)
                 self._apply_auto_axis_types(x_cats, None, x_dt, False)
+                if x is not None:
+                    self._apply_temporal_x_ticks(x, x_num, x_dt)
                 mat = (
                     y_2d
                     if y_2d.shape[0] == x_num.size
@@ -7470,12 +7611,22 @@ class Axes:
         if eff_eb_ms is not None:
             eff_eb_ms = float(np.asarray(eff_eb_ms).ravel()[0])
         eff_eb_alpha = 1.0 if alpha is None else float(np.asarray(alpha).ravel()[0])
+        xerr_arg = (
+            float(eff_xerr.ravel()[0])
+            if isinstance(eff_xerr, np.ndarray) and eff_xerr.size == 1
+            else eff_xerr
+        )
+        yerr_arg = (
+            float(eff_yerr.ravel()[0])
+            if isinstance(eff_yerr, np.ndarray) and eff_yerr.size == 1
+            else eff_yerr
+        )
         self._handle.add_errorbar(
             self._id,
             x_plot,
             y_plot,
-            xerr=eff_xerr,
-            yerr=eff_yerr,
+            xerr=xerr_arg,
+            yerr=yerr_arg,
             color=color if color is not None else c,
             linewidth=eff_eb_lw,
             capsize=float(np.asarray(capsize).ravel()[0]),
@@ -8107,7 +8258,41 @@ class Axes:
             eff_args = [z]
         if data is not None:
             eff_args = [data[a] if isinstance(a, str) else a for a in eff_args]
+        auto_xlabel: str | None = None
+        auto_ylabel: str | None = None
+        if len(eff_args) in (1, 2) and _is_duck_xarray_dataarray(eff_args[0]):
+            da0 = eff_args[0]
+            dims0 = tuple(getattr(da0, "dims", ()))
+            coords0 = getattr(da0, "coords", {})
+            if len(dims0) == 2:
+                dim_y, dim_x = dims0[0], dims0[1]
+                if autoformat:
+                    auto_xlabel = (
+                        _format_xarray_label(coords0[dim_x], fallback=str(dim_x))
+                        if dim_x in coords0
+                        else str(dim_x)
+                    )
+                    auto_ylabel = (
+                        _format_xarray_label(coords0[dim_y], fallback=str(dim_y))
+                        if dim_y in coords0
+                        else str(dim_y)
+                    )
+                if dim_x in coords0 and dim_y in coords0:
+                    cx = np.asarray(getattr(coords0[dim_x], "values", coords0[dim_x]))
+                    cy = np.asarray(getattr(coords0[dim_y], "values", coords0[dim_y]))
+                    if cx.ndim == 1 and cy.ndim == 1 and cx.dtype.kind in "iuf" and cy.dtype.kind in "iuf":
+                        if len(eff_args) == 1:
+                            eff_args = [cx, cy, da0.values]
+                        else:
+                            eff_args = [cx, cy, da0.values, eff_args[1]]
+        elif len(eff_args) >= 3 and autoformat:
+            if _is_duck_xarray_dataarray(eff_args[0]):
+                auto_xlabel = _format_xarray_label(eff_args[0])
+            if _is_duck_xarray_dataarray(eff_args[1]):
+                auto_ylabel = _format_xarray_label(eff_args[1])
         eff_args = [a.values if _is_duck_xarray_dataarray(a) else a for a in eff_args]
+        if autoformat and (auto_xlabel is not None or auto_ylabel is not None):
+            self._apply_autoformat_labels(auto_xlabel, auto_ylabel)
 
         eff_lw = linewidth if linewidth is not None else (lw if lw is not None else linewidths)
         eff_cmap = cmap if cmap is not None else colormap
@@ -8234,7 +8419,41 @@ class Axes:
             raw_args = [z]
         if data is not None:
             raw_args = [data[a] if isinstance(a, str) else a for a in raw_args]
+        auto_xlabel_f: str | None = None
+        auto_ylabel_f: str | None = None
+        if len(raw_args) in (1, 2) and _is_duck_xarray_dataarray(raw_args[0]):
+            da0 = raw_args[0]
+            dims0 = tuple(getattr(da0, "dims", ()))
+            coords0 = getattr(da0, "coords", {})
+            if len(dims0) == 2:
+                dim_y, dim_x = dims0[0], dims0[1]
+                if autoformat:
+                    auto_xlabel_f = (
+                        _format_xarray_label(coords0[dim_x], fallback=str(dim_x))
+                        if dim_x in coords0
+                        else str(dim_x)
+                    )
+                    auto_ylabel_f = (
+                        _format_xarray_label(coords0[dim_y], fallback=str(dim_y))
+                        if dim_y in coords0
+                        else str(dim_y)
+                    )
+                if dim_x in coords0 and dim_y in coords0:
+                    cx = np.asarray(getattr(coords0[dim_x], "values", coords0[dim_x]))
+                    cy = np.asarray(getattr(coords0[dim_y], "values", coords0[dim_y]))
+                    if cx.ndim == 1 and cy.ndim == 1 and cx.dtype.kind in "iuf" and cy.dtype.kind in "iuf":
+                        if len(raw_args) == 1:
+                            raw_args = [cx, cy, da0.values]
+                        else:
+                            raw_args = [cx, cy, da0.values, raw_args[1]]
+        elif len(raw_args) >= 3 and autoformat:
+            if _is_duck_xarray_dataarray(raw_args[0]):
+                auto_xlabel_f = _format_xarray_label(raw_args[0])
+            if _is_duck_xarray_dataarray(raw_args[1]):
+                auto_ylabel_f = _format_xarray_label(raw_args[1])
         raw_args = [a.values if _is_duck_xarray_dataarray(a) else a for a in raw_args]
+        if autoformat and (auto_xlabel_f is not None or auto_ylabel_f is not None):
+            self._apply_autoformat_labels(auto_xlabel_f, auto_ylabel_f)
         eff_args: tuple[Any, ...] = tuple(raw_args)
         if globe and len(eff_args) == 3:
             gx, gy, gz = _wrap_globe_grid(
@@ -9540,13 +9759,17 @@ class Axes:
     # ------------------------------------------------------------------
 
     def twinx(self, **kwargs: Any) -> Axes:
-        """Create or retrieve a twin X axes sharing this axes' X-axis with an independent right Y-axis.
+        """Create a distinct twin X axes sharing this axes' X-axis with an independent Y-axis.
 
         Accepts UltraPlot `alty(...)` formatting kwargs (e.g., `color=`, `label=`, `ylabel=`,
-        `lim=`, `min=`, `max=`, `scale=`, `locator=`, `formatter=`, `labelcolor=`).
+        `lim=`, `min=`, `max=`, `loc=`, `scale=`, `locator=`, `formatter=`, `labelcolor=`).
         """
-        twin_id = self._handle.create_twin_x(self._id)
+        try:
+            twin_id = self._handle.create_twin_x(self._id, allow_multiple=True)
+        except TypeError:
+            twin_id = self._handle.create_twin_x(self._id)
         twin = Axes(self._figure, self._handle, twin_id)
+        twin._is_twin_x = True
         if kwargs:
             fmt_kw = _prefix_alt_kwargs(kwargs, "y")
             if fmt_kw:
@@ -9554,13 +9777,17 @@ class Axes:
         return twin
 
     def twiny(self, **kwargs: Any) -> Axes:
-        """Create or retrieve a twin Y axes sharing this axes' Y-axis with an independent top X-axis.
+        """Create a distinct twin Y axes sharing this axes' Y-axis with an independent X-axis.
 
         Accepts UltraPlot `altx(...)` formatting kwargs (e.g., `color=`, `label=`, `xlabel=`,
-        `lim=`, `min=`, `max=`, `scale=`, `locator=`, `formatter=`, `labelcolor=`).
+        `lim=`, `min=`, `max=`, `loc=`, `scale=`, `locator=`, `formatter=`, `labelcolor=`).
         """
-        twin_id = self._handle.create_twin_y(self._id)
+        try:
+            twin_id = self._handle.create_twin_y(self._id, allow_multiple=True)
+        except TypeError:
+            twin_id = self._handle.create_twin_y(self._id)
         twin = Axes(self._figure, self._handle, twin_id)
+        twin._is_twin_y = True
         if kwargs:
             fmt_kw = _prefix_alt_kwargs(kwargs, "x")
             if fmt_kw:
@@ -9668,11 +9895,16 @@ class Axes:
         fc_raw = zk.get("fc", zk.get("facecolor"))
         eff_ind_fc = fc_raw if fc_raw is not None else indicator_facecolor
         a_raw = zk.get("a", zk.get("alpha"))
+        # Matplotlib/UltraPlot `indicate_inset` defaults to alpha=0.5 when alpha is omitted in zoom_kw
+        eff_ind_alpha = float(a_raw) if a_raw is not None else (0.5 if zk else None)
+        if eff_ind_alpha is not None and eff_ind_alpha < 1.0 and ec_raw is not None:
+            if str(ec_raw).strip().lower() != "none":
+                eff_ind_color = set_alpha(eff_ind_color, eff_ind_alpha)
         if eff_ind_fc is not None:
             if str(eff_ind_fc).strip().lower() == "none":
                 eff_ind_fc = None
-            elif a_raw is not None and float(a_raw) < 1.0:
-                eff_ind_fc = set_alpha(eff_ind_fc, float(a_raw))
+            elif eff_ind_alpha is not None and eff_ind_alpha < 1.0:
+                eff_ind_fc = set_alpha(eff_ind_fc, eff_ind_alpha)
             else:
                 eff_ind_fc = str(eff_ind_fc)
 
@@ -9709,6 +9941,7 @@ class Axes:
                     ins_geo["show_labels"] = False
                     ins_geo["show_lon_labels"] = False
                     ins_geo["show_lat_labels"] = False
+                    ins_geo["show_minor_graticules"] = False
                     ins_d["projection"] = {"Geo": ins_geo}
                     self._rebind_figure_handle(_CoreFigureHandle.from_json(json.dumps(spec_doc)))
             except Exception:
@@ -10356,10 +10589,12 @@ class Axes:
         return _extra_plots.bar_label(self, xs, heights, **kwargs)
 
     def clabel(self, cs: Any = None, **kwargs: Any) -> Axes:
-        """Place inline contour labels along contour isolines."""
+        """Place inline contour labels along contour isolines (Cartesian or triangular)."""
         from . import extra_plots as _extra_plots
 
-        target = cs if cs is not None else self._last_contour_data
+        target = cs if cs is not None else (
+            self._last_contour_data if self._last_contour_data is not None else self._last_tricontour_data
+        )
         kw = dict(kwargs)
         kw.pop("weight", None)
         kw.pop("fontweight", None)
@@ -10793,6 +11028,19 @@ class Axes:
         )
         eff_levels = mappable.levels if mappable.levels is not None else levels
         eff_lw = linewidth if linewidth is not None else (lw if lw is not None else linewidths)
+        tri_record = {
+            "kind": "tricontour",
+            "x": x_arr,
+            "y": y_arr,
+            "z": z_arr,
+            "triangles": tri_val,
+            "levels": eff_levels,
+            "colormap": mappable.colormap,
+            "vmin": mappable.vmin,
+            "vmax": mappable.vmax,
+        }
+        self._last_tricontour_data = tri_record
+        mappable._tricontour_data = tri_record
         self._handle.add_tricontour(
             self._id,
             x_arr,
@@ -10809,6 +11057,8 @@ class Axes:
             label=label,
             zorder=zorder,
         )
+        if labels:
+            self.clabel(mappable, **(dict(labels_kw) if labels_kw is not None else {}))
         self._maybe_add_guides(
             mappable,
             colorbar=colorbar,
@@ -11516,6 +11766,73 @@ class Axes:
         rust_x_spine_loc = _normalize_spine_loc_for_rust(eff_xspineloc)
         rust_y_spine_loc = _normalize_spine_loc_for_rust(eff_yspineloc)
 
+        # Parse offset spine tuples: ("axes", frac) or ("outward", pt)
+        pending_spine_offsets: list[tuple[str, float | None, float | None]] = []
+        for _ax_k, _raw_sl, _explicit_tl in (
+            ("x", eff_xspineloc, xtickloc),
+            ("y", eff_yspineloc, ytickloc),
+        ):
+            if isinstance(_raw_sl, (tuple, list)) and len(_raw_sl) == 2:
+                _okind = str(_raw_sl[0]).strip().lower()
+                try:
+                    _oval = float(_raw_sl[1])
+                except (TypeError, ValueError):
+                    _oval = None
+                if _oval is not None and _okind in ("axes", "outward"):
+                    if _ax_k == "y":
+                        if _okind == "axes":
+                            _oside = "left" if _oval < 0.5 else "right"
+                        else:
+                            _oside = "right" if self._is_twin_x else "left"
+                        if _explicit_tl is None and rust_y_tick_loc is None:
+                            rust_y_tick_loc = _oside
+                    else:
+                        if _okind == "axes":
+                            _oside = "bottom" if _oval < 0.5 else "top"
+                        else:
+                            _oside = "top" if self._is_twin_y else "bottom"
+                        if _explicit_tl is None and rust_x_tick_loc is None:
+                            rust_x_tick_loc = _oside
+                    self._spine_offsets[_oside] = (_okind, _oval)
+                    if _okind == "axes":
+                        pending_spine_offsets.append((_oside, _oval, None))
+                    else:
+                        pending_spine_offsets.append((_oside, None, _oval))
+
+        # Handle xloc="none"/"neither" and yloc="none"/"neither" by hiding respective spines & ticks
+        _hide_x_ticks_from_loc = False
+        _hide_y_ticks_from_loc = False
+        if rust_x_spine_loc == "neither":
+            if spines is None:
+                cur_sp = self.spines
+                spines = {
+                    "left": cur_sp["left"].get_visible(),
+                    "right": cur_sp["right"].get_visible(),
+                    "top": False,
+                    "bottom": False,
+                }
+            self.spines["top"]._visible = False
+            self.spines["bottom"]._visible = False
+            if xloc is not None and str(xloc).strip().lower() in ("none", "neither", "off", "false"):
+                _hide_x_ticks_from_loc = True
+        if rust_y_spine_loc == "neither":
+            if spines is None:
+                cur_sp = self.spines
+                spines = {
+                    "left": False,
+                    "right": False,
+                    "top": cur_sp["top"].get_visible(),
+                    "bottom": cur_sp["bottom"].get_visible(),
+                }
+            elif isinstance(spines, dict):
+                spines = dict(spines)
+                spines["left"] = False
+                spines["right"] = False
+            self.spines["left"]._visible = False
+            self.spines["right"]._visible = False
+            if yloc is not None and str(yloc).strip().lower() in ("none", "neither", "off", "false"):
+                _hide_y_ticks_from_loc = True
+
         # Resolve tick directions, lengths/ratios, widths/ratios, and fontsize/linewidth
         eff_tickdir = tickdir if tickdir is not None else tickdirection
         eff_xtickdir = xtickdir if xtickdir is not None else (xtickdirection if xtickdirection is not None else eff_tickdir)
@@ -11530,11 +11847,9 @@ class Axes:
         eff_xlen_ratio = xticklenratio if xticklenratio is not None else ticklenratio
         eff_ylen_ratio = yticklenratio if yticklenratio is not None else ticklenratio
         if eff_xlen_ratio is not None:
-            self._xticklen_pt = float(self._xticklen_pt) * float(eff_xlen_ratio)
-            eff_xticklen = self._xticklen_pt
+            self._format_meta["xticklenratio"] = float(eff_xlen_ratio)
         if eff_ylen_ratio is not None:
-            self._yticklen_pt = float(self._yticklen_pt) * float(eff_ylen_ratio)
-            eff_yticklen = self._yticklen_pt
+            self._format_meta["yticklenratio"] = float(eff_ylen_ratio)
 
         def _coerce_tickwidth_pt(val: Any) -> float | None:
             if val is None:
@@ -11567,11 +11882,9 @@ class Axes:
         xwr = extra_format_kwargs.get("xtickwidthratio", extra_format_kwargs.get("tickwidthratio"))
         ywr = extra_format_kwargs.get("ytickwidthratio", extra_format_kwargs.get("tickwidthratio"))
         if xwr is not None:
-            self._xtickwidth_pt = float(self._xtickwidth_pt) * float(xwr)
-            eff_xtickwidth = self._xtickwidth_pt
+            self._format_meta["xtickwidthratio"] = float(xwr)
         if ywr is not None:
-            self._ytickwidth_pt = float(self._ytickwidth_pt) * float(ywr)
-            eff_ytickwidth = self._ytickwidth_pt
+            self._format_meta["ytickwidthratio"] = float(ywr)
 
         eff_fontsize = _coerce_unit_pt(fontsize)
         eff_labelsize = labelsize if labelsize is not None else eff_fontsize
@@ -12161,6 +12474,12 @@ class Axes:
                 eff_y_locator = {"kind": "multiple", "base": step_y}
             eff_yticks = None
 
+        # Hide ticks when xloc="none"/"neither" or yloc="none"/"neither"
+        if _hide_x_ticks_from_loc and eff_xticks is None:
+            eff_xticks = []
+        if _hide_y_ticks_from_loc and eff_yticks is None:
+            eff_yticks = []
+
         # Guard non-positive tick widths (Rust requires positive finite tick_width_pt)
         if eff_xtickwidth is not None and eff_xtickwidth <= 0.0:
             eff_xticklen = 0.0
@@ -12169,8 +12488,7 @@ class Axes:
             eff_yticklen = 0.0
             eff_ytickwidth = None
 
-        self._handle.format_axes(
-            self._id,
+        _fmt_call_kw: dict[str, Any] = dict(
             title=eff_title,
             title_align=eff_title_align,
             xlabel=xlabel,
@@ -12238,6 +12556,43 @@ class Axes:
             abc_border=bool(abcborder) if abcborder is not None else None,
             abc_bbox=bool(abcbbox) if abcbbox is not None else None,
         )
+        _opt_rust_kw: dict[str, Any] = {}
+        if titleabove is not None:
+            _opt_rust_kw["title_above"] = bool(titleabove)
+        if eff_xlen_ratio is not None:
+            _opt_rust_kw["xtick_len_ratio"] = float(eff_xlen_ratio)
+        if eff_ylen_ratio is not None:
+            _opt_rust_kw["ytick_len_ratio"] = float(eff_ylen_ratio)
+        if xwr is not None:
+            _opt_rust_kw["xtick_width_ratio"] = float(xwr)
+        if ywr is not None:
+            _opt_rust_kw["ytick_width_ratio"] = float(ywr)
+
+        if _opt_rust_kw:
+            try:
+                self._handle.format_axes(self._id, **_fmt_call_kw, **_opt_rust_kw)
+            except TypeError:
+                # Retry forwarding only accepted optional kwargs (e.g. title_above)
+                if "title_above" in _opt_rust_kw:
+                    try:
+                        self._handle.format_axes(
+                            self._id, **_fmt_call_kw, title_above=_opt_rust_kw["title_above"]
+                        )
+                    except TypeError:
+                        self._handle.format_axes(self._id, **_fmt_call_kw)
+                else:
+                    self._handle.format_axes(self._id, **_fmt_call_kw)
+        else:
+            self._handle.format_axes(self._id, **_fmt_call_kw)
+
+        if pending_spine_offsets and hasattr(self._handle, "set_spine_offset"):
+            for _oside, _afrac, _opt in pending_spine_offsets:
+                self._handle.set_spine_offset(
+                    self._id,
+                    _oside,
+                    axes_frac=_afrac,
+                    outward_pt=_opt,
+                )
 
         if (eff_xlim is not None or eff_ylim is not None) and self._data_insets:
             self._update_data_insets()
@@ -12755,6 +13110,8 @@ class Axes:
 
         eff_loc = loc if loc is not None else "ur"
         cols = ncols if ncols is not None else ncol
+        if cols is None and str(eff_loc).strip().lower() in ("b", "bottom", "t", "top"):
+            cols = 3
         eff_frameon = frameon if frameon is not None else frame
         eff_frame_alpha = frame_alpha if frame_alpha is not None else framealpha
         eff_fc = facecolor if facecolor is not None else extra_kwargs.pop("fc", None)

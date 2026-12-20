@@ -1664,19 +1664,35 @@ def _is_artist_handle_obj(obj: Any) -> bool:
     return type(obj).__name__ == "_ArtistHandle" and hasattr(obj, "_ax")
 
 
+class _LegendEntriesList(list):
+    """`list` subclass carrying optional centered multi-row metadata for `Figure._emit_legend_from_kw`."""
+
+    def __init__(
+        self,
+        items: Iterable[dict[str, Any]] = (),
+        *,
+        auto_center: bool = False,
+        multi_row_ncols: int | None = None,
+    ) -> None:
+        super().__init__(items)
+        self._auto_center = bool(auto_center)
+        self._multi_row_ncols = int(multi_row_ncols) if multi_row_ncols is not None else None
+
+
 def _unwrap_single_handle(item: Any) -> Any:
     while isinstance(item, list) and len(item) == 1:
         item = item[0]
     return item
 
 
-def _flatten_legend_handles(handles: Sequence[Any]) -> tuple[list[Any], bool]:
+def _flatten_legend_handles(handles: Sequence[Any]) -> tuple[list[Any], bool, int | None]:
     """Flatten nested lists / `_ArtistList`s into handles while preserving composite `tuple`s.
 
-    Returns `(flat_handles, had_multi_row_sublists)`.
+    Returns `(flat_handles, had_multi_row_sublists, max_row_len)`.
     """
     out: list[Any] = []
     had_multi_sublist = False
+    max_row_len: int | None = None
 
     def _visit(item: Any) -> None:
         nonlocal had_multi_sublist
@@ -1703,9 +1719,16 @@ def _flatten_legend_handles(handles: Sequence[Any]) -> tuple[list[Any], bool]:
     if isinstance(handles, tuple) and any(isinstance(sub, np.ndarray) for sub in handles):
         _visit(handles)
     else:
+        row_lens: list[int] = []
         for item in handles:
+            before = len(out)
             _visit(item)
-    return out, had_multi_sublist
+            added = len(out) - before
+            if added > 0:
+                row_lens.append(added)
+        if had_multi_sublist and len(row_lens) >= 2:
+            max_row_len = max(row_lens)
+    return out, had_multi_sublist, max_row_len
 
 
 def _handle_to_entry_dict(
@@ -1865,6 +1888,8 @@ def _build_legend_entries(
         return None
     cache: dict[str, Any] = {}
     entries: list[dict[str, Any]] = []
+    auto_center = False
+    multi_row_ncols: int | None = None
 
     if handles is not None and labels is not None:
         raw_handles = list(handles) if not isinstance(handles, tuple) or not any(
@@ -1874,7 +1899,10 @@ def _build_legend_entries(
         if len(raw_handles) == len(raw_labels):
             paired_handles = [_unwrap_single_handle(h) for h in raw_handles]
         else:
-            paired_handles, _ = _flatten_legend_handles(raw_handles)
+            paired_handles, had_multi, max_row = _flatten_legend_handles(raw_handles)
+            if had_multi and max_row is not None:
+                auto_center = True
+                multi_row_ncols = max_row
         for idx, (h, lbl) in enumerate(zip(paired_handles, raw_labels)):
             if h is None or isinstance(h, np.ndarray):
                 continue
@@ -1885,7 +1913,10 @@ def _build_legend_entries(
                 d["label"] = f"Series {idx + 1}"
             entries.append(d)
     elif handles is not None:
-        flat_handles, _ = _flatten_legend_handles(handles)
+        flat_handles, had_multi, max_row = _flatten_legend_handles(handles)
+        if had_multi and max_row is not None:
+            auto_center = True
+            multi_row_ncols = max_row
         for idx, h in enumerate(flat_handles):
             d = _handle_to_entry_dict(h, figure_spec_cache=cache)
             if not d.get("label"):
@@ -1912,6 +1943,12 @@ def _build_legend_entries(
                     if not d.get("label"):
                         d["label"] = f"Series {idx + 1}"
                     entries.append(d)
+    if auto_center:
+        return _LegendEntriesList(
+            entries,
+            auto_center=True,
+            multi_row_ncols=multi_row_ncols,
+        )
     return entries
 
 

@@ -9,13 +9,13 @@ use crate::guides::{
 };
 use crate::types::{
     AxesLayout, ColorbarLayout, InsetLayout, LayoutResult, LegendLayout, PanelLayout,
-    PositionedText, Rect, SecondaryAxisLayout, TwinAxisLayout,
+    PositionedText, Rect, SecondaryAxisLayout, TwinAxisLayout, resolve_spine_coord,
 };
 use megaplot_core::{
-    AbcLocation, AxesProjection, AxesSpec, FigureSpec, FormatterSpec, GuideSpec, GuideTarget,
-    InsetSpec, LegendLocation, LocatorSpec, PanelSpec, ScaleKind, SecondaryAxisSpec, SeriesSpec,
-    ShareMode, Side, Tick, TickResult, compute_ticks, compute_ticks_with_spec, format_tick,
-    format_tick_with_spec, scale_forward,
+    AbcLocation, AxesProjection, AxesSpec, FigureSpec, FormatterSpec, GuideAlign, GuideSpec,
+    GuideTarget, InsetSpec, LegendLocation, LocatorSpec, PanelSpec, ScaleKind, SecondaryAxisSpec,
+    SeriesSpec, ShareMode, Side, SpineOffset, Tick, TickResult, TwinKind, compute_ticks,
+    compute_ticks_with_spec, format_tick, format_tick_with_spec, scale_forward,
 };
 use megaplot_style::{
     FontWeight, TextAlign, Theme, TickDirection, estimate_text_size, inches_to_pt,
@@ -61,6 +61,354 @@ impl SideReservation {
             Side::Top => self.top += amount,
             Side::Bottom => self.bottom += amount,
         }
+    }
+
+    fn max_side(&mut self, side: Side, amount: f64) {
+        match side {
+            Side::Left => self.left = self.left.max(amount),
+            Side::Right => self.right = self.right.max(amount),
+            Side::Top => self.top = self.top.max(amount),
+            Side::Bottom => self.bottom = self.bottom.max(amount),
+        }
+    }
+}
+
+const GUIDE_TRACK_GAP_PT: f64 = 4.0;
+
+#[derive(Debug, Clone, Default)]
+struct GuideTrack {
+    spans: Vec<(f64, f64)>,
+    max_depth: f64,
+}
+
+#[derive(Debug, Clone, Default)]
+struct GuideTrackPacker {
+    tracks: Vec<GuideTrack>,
+}
+
+impl GuideTrackPacker {
+    fn place(&mut self, span: (f64, f64), depth: f64) -> usize {
+        let (s, e) = (span.0.min(span.1), span.0.max(span.1));
+        for (idx, track) in self.tracks.iter_mut().enumerate() {
+            let fits = track
+                .spans
+                .iter()
+                .all(|&(ts, te)| e + GUIDE_TRACK_GAP_PT <= ts || s >= te + GUIDE_TRACK_GAP_PT);
+            if fits {
+                track.spans.push((s, e));
+                track.max_depth = track.max_depth.max(depth);
+                return idx;
+            }
+        }
+        self.tracks.push(GuideTrack {
+            spans: vec![(s, e)],
+            max_depth: depth,
+        });
+        self.tracks.len() - 1
+    }
+
+    fn track_offset(&self, track_idx: usize) -> f64 {
+        self.tracks[..track_idx].iter().map(|t| t.max_depth).sum()
+    }
+
+    fn total_depth(&self) -> f64 {
+        self.tracks.iter().map(|t| t.max_depth).sum()
+    }
+}
+
+#[derive(Debug, Clone, Default)]
+struct SideTrackPackers {
+    left: GuideTrackPacker,
+    right: GuideTrackPacker,
+    top: GuideTrackPacker,
+    bottom: GuideTrackPacker,
+}
+
+impl SideTrackPackers {
+    fn for_side(&self, side: Side) -> &GuideTrackPacker {
+        match side {
+            Side::Left => &self.left,
+            Side::Right => &self.right,
+            Side::Top => &self.top,
+            Side::Bottom => &self.bottom,
+        }
+    }
+
+    fn for_side_mut(&mut self, side: Side) -> &mut GuideTrackPacker {
+        match side {
+            Side::Left => &mut self.left,
+            Side::Right => &mut self.right,
+            Side::Top => &mut self.top,
+            Side::Bottom => &mut self.bottom,
+        }
+    }
+}
+
+fn aligned_interval(parallel_len: f64, span_len: f64, align: GuideAlign) -> (f64, f64) {
+    let l = parallel_len.max(1.0);
+    let s = span_len.max(0.0);
+    match align {
+        GuideAlign::Start => (0.0, s),
+        GuideAlign::Center => (0.5 * (l - s), 0.5 * (l + s)),
+        GuideAlign::End => (l - s, l),
+    }
+}
+
+fn colorbar_parallel_span(mc: &MeasuredColorbar, parallel_len: f64) -> (f64, f64) {
+    let frac = mc
+        .length_frac
+        .filter(|f| f.is_finite() && *f > 0.0)
+        .map(|f| f.clamp(0.05, 1.0))
+        .unwrap_or(1.0);
+    let len = (parallel_len * frac).max(1.0);
+    aligned_interval(parallel_len, len, mc.align)
+}
+
+fn legend_parallel_span(ml: &MeasuredLegend, side: Side, parallel_len: f64) -> (f64, f64) {
+    let len = match side {
+        Side::Top | Side::Bottom => ml.box_width,
+        Side::Left | Side::Right => ml.box_height,
+    };
+    aligned_interval(parallel_len, len, ml.align)
+}
+
+fn twin_active_side(twin: &AxesSpec, kind: TwinKind) -> Side {
+    match kind {
+        TwinKind::TwinX => {
+            if let Some(s @ (Side::Left | Side::Right)) = twin.config.y_tick_loc {
+                return s;
+            }
+            if let Some(off) = twin
+                .config
+                .spine_offsets
+                .iter()
+                .rev()
+                .find(|o| matches!(o.side, Side::Left | Side::Right))
+            {
+                return off.side;
+            }
+            Side::Right
+        }
+        TwinKind::TwinY => {
+            if let Some(s @ (Side::Top | Side::Bottom)) = twin.config.x_tick_loc {
+                return s;
+            }
+            if let Some(off) = twin
+                .config
+                .spine_offsets
+                .iter()
+                .rev()
+                .find(|o| matches!(o.side, Side::Top | Side::Bottom))
+            {
+                return off.side;
+            }
+            Side::Top
+        }
+    }
+}
+
+/// Outward distance beyond `plot_box` edge on `side`: returns `(fixed_pt, frac_of_plot_dim)`, both >= 0.
+fn spine_outward_pt_and_frac(side: Side, offsets: &[SpineOffset]) -> (f64, f64) {
+    if let Some(off) = offsets.iter().rev().find(|o| o.side == side) {
+        if let Some(f) = off.axes_frac.filter(|v| v.is_finite()) {
+            let frac = match side {
+                Side::Left | Side::Bottom => (-f).max(0.0),
+                Side::Right | Side::Top => (f - 1.0).max(0.0),
+            };
+            return (0.0, frac);
+        }
+        if let Some(pt) = off.outward_pt.filter(|v| v.is_finite()) {
+            return (pt.max(0.0), 0.0);
+        }
+    }
+    (0.0, 0.0)
+}
+
+fn max_outward_fracs_for_axes(ax: &AxesSpec) -> (f64, f64, f64, f64) {
+    let mut left = spine_outward_pt_and_frac(Side::Left, &ax.config.spine_offsets).1;
+    let mut right = spine_outward_pt_and_frac(Side::Right, &ax.config.spine_offsets).1;
+    let mut top = spine_outward_pt_and_frac(Side::Top, &ax.config.spine_offsets).1;
+    let mut bottom = spine_outward_pt_and_frac(Side::Bottom, &ax.config.spine_offsets).1;
+
+    let mut accumulate_twin = |twin: &AxesSpec, kind: TwinKind| {
+        let side = twin_active_side(twin, kind);
+        let (_, f) = spine_outward_pt_and_frac(side, &twin.config.spine_offsets);
+        match side {
+            Side::Left => left = left.max(f),
+            Side::Right => right = right.max(f),
+            Side::Top => top = top.max(f),
+            Side::Bottom => bottom = bottom.max(f),
+        }
+    };
+    if let Some(tx) = ax.twin_x.as_deref() {
+        accumulate_twin(tx, TwinKind::TwinX);
+    }
+    if let Some(ty) = ax.twin_y.as_deref() {
+        accumulate_twin(ty, TwinKind::TwinY);
+    }
+    for twin in &ax.extra_twins {
+        let kind = twin.twin_kind.unwrap_or(TwinKind::TwinX);
+        accumulate_twin(twin, kind);
+    }
+    (left, right, top, bottom)
+}
+
+fn measure_twin_chrome(
+    twin: &AxesSpec,
+    kind: TwinKind,
+    ticks: &TickResult,
+    theme: &Theme,
+) -> (f64, f64, f64) {
+    let (tick_dir, tick_len, tick_fs, label_opt, label_fs) = match kind {
+        TwinKind::TwinX => (
+            twin.config.tick_dir_y.unwrap_or(theme.tick_direction),
+            twin.config
+                .ytick_len_pt
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .unwrap_or(theme.tick_major_size),
+            twin.config
+                .tick_label_size_y
+                .filter(|s| s.is_finite() && *s > 0.0)
+                .unwrap_or(theme.tick_label_size),
+            twin.config
+                .ylabel
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty()),
+            twin.config
+                .ylabel_size
+                .filter(|s| s.is_finite() && *s > 0.0)
+                .unwrap_or(theme.label_size),
+        ),
+        TwinKind::TwinY => (
+            twin.config.tick_dir_x.unwrap_or(theme.tick_direction),
+            twin.config
+                .xtick_len_pt
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .unwrap_or(theme.tick_major_size),
+            twin.config
+                .tick_label_size_x
+                .filter(|s| s.is_finite() && *s > 0.0)
+                .unwrap_or(theme.tick_label_size),
+            twin.config
+                .xlabel
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty()),
+            twin.config
+                .xlabel_size
+                .filter(|s| s.is_finite() && *s > 0.0)
+                .unwrap_or(theme.label_size),
+        ),
+    };
+    let tick_mark = tick_mark_outward_dir_len(tick_dir, tick_len);
+    let tick_space = if !ticks.major.is_empty() {
+        let max_dim = match kind {
+            TwinKind::TwinX => ticks
+                .major
+                .iter()
+                .map(|t| estimate_text_size(&t.label, tick_fs, false).0)
+                .fold(0.0_f64, f64::max),
+            TwinKind::TwinY => ticks
+                .major
+                .iter()
+                .map(|t| estimate_text_size(&t.label, tick_fs, false).1)
+                .fold(0.0_f64, f64::max),
+        };
+        tick_mark + theme.tick_major_pad + max_dim
+    } else {
+        0.0
+    };
+    let (label_space, label_h) = if let Some(lbl) = label_opt {
+        let (_, h) = estimate_text_size(lbl, label_fs, false);
+        (theme.label_pad + h, h)
+    } else {
+        (0.0, 0.0)
+    };
+    (tick_space, label_space, label_h)
+}
+
+fn build_twin_axis_layout(
+    twin: &AxesSpec,
+    kind: TwinKind,
+    bounds: (f64, f64),
+    ticks: &TickResult,
+    plot_box: Rect,
+    theme: &Theme,
+) -> TwinAxisLayout {
+    let side = twin_active_side(twin, kind);
+    let spine_pos = resolve_spine_coord(plot_box, side, &twin.config.spine_offsets);
+    let (tick_space, _, label_h) = measure_twin_chrome(twin, kind, ticks, theme);
+    let label = match kind {
+        TwinKind::TwinX => twin
+            .config
+            .ylabel
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|text| {
+                let x = match side {
+                    Side::Left => spine_pos - tick_space - theme.label_pad - 0.5 * label_h,
+                    _ => spine_pos + tick_space + theme.label_pad + 0.5 * label_h,
+                };
+                PositionedText {
+                    text: text.to_string(),
+                    x,
+                    y: plot_box.center_y(),
+                    font_size: twin
+                        .config
+                        .ylabel_size
+                        .filter(|s| s.is_finite() && *s > 0.0)
+                        .unwrap_or(theme.label_size),
+                    weight: FontWeight::Normal,
+                    color: twin
+                        .config
+                        .ylabel_color
+                        .or(twin.config.y_color)
+                        .unwrap_or(theme.label_color),
+                    align: TextAlign::Center,
+                    rotation_deg: -90.0,
+                }
+            }),
+        TwinKind::TwinY => twin
+            .config
+            .xlabel
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(|text| {
+                let y = match side {
+                    Side::Bottom => spine_pos + tick_space + theme.label_pad + 0.5 * label_h,
+                    _ => spine_pos - tick_space - theme.label_pad - 0.5 * label_h,
+                };
+                PositionedText {
+                    text: text.to_string(),
+                    x: plot_box.center_x(),
+                    y,
+                    font_size: twin
+                        .config
+                        .xlabel_size
+                        .filter(|s| s.is_finite() && *s > 0.0)
+                        .unwrap_or(theme.label_size),
+                    weight: FontWeight::Normal,
+                    color: twin
+                        .config
+                        .xlabel_color
+                        .or(twin.config.x_color)
+                        .unwrap_or(theme.label_color),
+                    align: TextAlign::Center,
+                    rotation_deg: 0.0,
+                }
+            }),
+    };
+    TwinAxisLayout {
+        bounds,
+        ticks: ticks.clone(),
+        label,
+        axes_id: twin.id,
+        kind: Some(kind),
+        side: Some(side),
+        spine_pos_pt: Some(spine_pos),
     }
 }
 
@@ -175,7 +523,8 @@ fn axes_contains_id(ax: &AxesSpec, id: usize) -> bool {
     {
         return true;
     }
-    ax.panels.iter().any(|p| axes_contains_id(&p.axes, id))
+    ax.extra_twins.iter().any(|t| axes_contains_id(t, id))
+        || ax.panels.iter().any(|p| axes_contains_id(&p.axes, id))
         || ax.insets.iter().any(|ins| axes_contains_id(&ins.axes, id))
 }
 
@@ -758,6 +1107,8 @@ struct AxesMetrics {
     twin_y_label_space: f64,
     twin_y_label_h: f64,
     twin_y_space: f64,
+    twin_side_space: SideReservation,
+    main_spine_out: SideReservation,
     sec_axes: SideReservation,
     sec_axis_metrics: Vec<SecondaryAxisMetric>,
     title_h: f64,
@@ -801,10 +1152,13 @@ fn compute_axes_metrics(
     ax: &AxesSpec,
     x_bounds: (f64, f64),
     y_bounds: (f64, f64),
+    est_w: f64,
+    est_h: f64,
     x_ticks: &TickResult,
     y_ticks: &TickResult,
     twin_x_ticks: Option<&TickResult>,
     twin_y_ticks: Option<&TickResult>,
+    extra_twin_ticks: &[(TwinKind, TickResult)],
     show_x_ticklabels: bool,
     show_y_ticklabels: bool,
     keep_xlabel: bool,
@@ -889,64 +1243,89 @@ fn compute_axes_metrics(
         m.ytick_space = tick_mark_y;
     }
 
-    if let Some(tx) = ax.twin_x.as_deref() {
-        if let Some(ticks) = twin_x_ticks
-            && !ticks.major.is_empty() {
-                let mut max_w = 0.0_f64;
-                for (i, t) in ticks.major.iter().enumerate() {
-                    let (tw, th) = estimate_text_size(&t.label, theme.tick_label_size, false);
-                    max_w = max_w.max(tw);
-                    if i == 0 {
-                        m.bot_ytick_half_h = m.bot_ytick_half_h.max(0.5 * th);
-                    }
-                    if i + 1 == ticks.major.len() {
-                        m.top_ytick_half_h = m.top_ytick_half_h.max(0.5 * th);
-                    }
-                }
-                m.twin_x_tick_space = tick_mark + theme.tick_major_pad + max_w;
-            }
-        if let Some(lbl) = tx
-            .config
-            .ylabel
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            let (_, h) = estimate_text_size(lbl, theme.label_size, false);
-            m.twin_x_label_h = h;
-            m.twin_x_label_space = theme.label_pad + h;
-        }
-        m.twin_x_space = m.twin_x_tick_space + m.twin_x_label_space;
+    for side in [Side::Left, Side::Right, Side::Top, Side::Bottom] {
+        let (pt, frac) = spine_outward_pt_and_frac(side, &ax.config.spine_offsets);
+        let dim = match side {
+            Side::Left | Side::Right => est_w,
+            Side::Top | Side::Bottom => est_h,
+        };
+        m.main_spine_out.max_side(side, pt + frac * dim);
     }
 
-    if let Some(ty) = ax.twin_y.as_deref() {
-        if let Some(ticks) = twin_y_ticks
-            && !ticks.major.is_empty() {
-                let mut max_h = 0.0_f64;
-                for (i, t) in ticks.major.iter().enumerate() {
-                    let (tw, th) = estimate_text_size(&t.label, theme.tick_label_size, false);
-                    max_h = max_h.max(th);
-                    if i == 0 {
-                        m.first_xtick_half_w = m.first_xtick_half_w.max(0.5 * tw);
-                    }
-                    if i + 1 == ticks.major.len() {
-                        m.last_xtick_half_w = m.last_xtick_half_w.max(0.5 * tw);
-                    }
+    let mut account_twin = |twin: &AxesSpec, kind: TwinKind, ticks: &TickResult| {
+        let side = twin_active_side(twin, kind);
+        let (pt, frac) = spine_outward_pt_and_frac(side, &twin.config.spine_offsets);
+        let dim = match side {
+            Side::Left | Side::Right => est_w,
+            Side::Top | Side::Bottom => est_h,
+        };
+        let outward = pt + frac * dim;
+        let (tick_space, label_space, label_h) = measure_twin_chrome(twin, kind, ticks, theme);
+        let tick_fs = match kind {
+            TwinKind::TwinX => twin
+                .config
+                .tick_label_size_y
+                .filter(|s| s.is_finite() && *s > 0.0)
+                .unwrap_or(theme.tick_label_size),
+            TwinKind::TwinY => twin
+                .config
+                .tick_label_size_x
+                .filter(|s| s.is_finite() && *s > 0.0)
+                .unwrap_or(theme.tick_label_size),
+        };
+        if !ticks.major.is_empty() {
+            match kind {
+                TwinKind::TwinX => {
+                    let (_, th0) = estimate_text_size(&ticks.major[0].label, tick_fs, false);
+                    let (_, th1) = estimate_text_size(
+                        &ticks.major[ticks.major.len() - 1].label,
+                        tick_fs,
+                        false,
+                    );
+                    m.bot_ytick_half_h = m.bot_ytick_half_h.max(0.5 * th0);
+                    m.top_ytick_half_h = m.top_ytick_half_h.max(0.5 * th1);
                 }
-                m.twin_y_tick_space = tick_mark + theme.tick_major_pad + max_h;
+                TwinKind::TwinY => {
+                    let (tw0, _) = estimate_text_size(&ticks.major[0].label, tick_fs, false);
+                    let (tw1, _) = estimate_text_size(
+                        &ticks.major[ticks.major.len() - 1].label,
+                        tick_fs,
+                        false,
+                    );
+                    m.first_xtick_half_w = m.first_xtick_half_w.max(0.5 * tw0);
+                    m.last_xtick_half_w = m.last_xtick_half_w.max(0.5 * tw1);
+                }
             }
-        if let Some(lbl) = ty
-            .config
-            .xlabel
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-        {
-            let (_, h) = estimate_text_size(lbl, theme.label_size, false);
-            m.twin_y_label_h = h;
-            m.twin_y_label_space = theme.label_pad + h;
         }
-        m.twin_y_space = m.twin_y_tick_space + m.twin_y_label_space;
+        m.twin_side_space
+            .max_side(side, outward + tick_space + label_space);
+        (side, tick_space, label_space, label_h)
+    };
+
+    if let (Some(tx), Some(ticks)) = (ax.twin_x.as_deref(), twin_x_ticks) {
+        let (side, tick_space, label_space, label_h) =
+            account_twin(tx, TwinKind::TwinX, ticks);
+        if side == Side::Right {
+            m.twin_x_tick_space = tick_space;
+            m.twin_x_label_space = label_space;
+            m.twin_x_label_h = label_h;
+            m.twin_x_space = tick_space + label_space;
+        }
+    }
+
+    if let (Some(ty), Some(ticks)) = (ax.twin_y.as_deref(), twin_y_ticks) {
+        let (side, tick_space, label_space, label_h) =
+            account_twin(ty, TwinKind::TwinY, ticks);
+        if side == Side::Top {
+            m.twin_y_tick_space = tick_space;
+            m.twin_y_label_space = label_space;
+            m.twin_y_label_h = label_h;
+            m.twin_y_space = tick_space + label_space;
+        }
+    }
+
+    for (twin, (kind, ticks)) in ax.extra_twins.iter().zip(extra_twin_ticks.iter()) {
+        account_twin(twin, *kind, ticks);
     }
 
     if keep_xlabel
@@ -1481,6 +1860,8 @@ fn build_inset_layout(
         ylabel,
         twin_x: None,
         twin_y: None,
+        extra_twins: Vec::new(),
+        spine_offsets: ax.config.spine_offsets.clone(),
         panels: Vec::new(),
         insets: nested_insets,
         secondary_axes: Vec::new(),
@@ -1881,6 +2262,8 @@ fn build_panel_axes_layout(
         ylabel,
         twin_x: None,
         twin_y: None,
+        extra_twins: Vec::new(),
+        spine_offsets: ax.config.spine_offsets.clone(),
         panels: Vec::new(),
         insets: Vec::new(),
         secondary_axes: Vec::new(),
@@ -1925,7 +2308,21 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     // 1. Bounds & shared axis visibility
     let resolved_bounds = resolve_all_bounds(spec);
 
-    // 2. Ticks per axes (plus twin_x / twin_y), sized to estimated axis length
+    // 2. Ticks per axes (plus twin_x / twin_y / extra_twins), sized to estimated axis length
+    let mut col_extra_frac_x = vec![0.0_f64; ncols];
+    let mut row_extra_frac_y = vec![0.0_f64; nrows];
+    for ax in &spec.axes {
+        let (fl, fr, ft, fb) = max_outward_fracs_for_axes(ax);
+        let c_start = ax.cell.col;
+        let c_end = ax.cell.col + ax.cell.colspan - 1;
+        let r_start = ax.cell.row;
+        let r_end = ax.cell.row + ax.cell.rowspan - 1;
+        col_extra_frac_x[c_start] += fl;
+        col_extra_frac_x[c_end] += fr;
+        row_extra_frac_y[r_start] += ft;
+        row_extra_frac_y[r_end] += fb;
+    }
+
     let (est_col_w, est_row_h): (Vec<f64>, Vec<f64>) = if let Some((w_in, h_in)) = spec.size_in {
         let sum_wr: f64 = width_ratios.iter().sum();
         let sum_hr: f64 = height_ratios.iter().sum();
@@ -1935,9 +2332,21 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             .max(24.0);
         let avail_h = (inches_to_pt(h_in) - 2.0 * outer_p - (nrows.saturating_sub(1) as f64) * inner_p - 36.0)
             .max(24.0);
+        let eff_sum_wr: f64 = width_ratios
+            .iter()
+            .enumerate()
+            .map(|(c, r)| r * (1.0 + col_extra_frac_x[c]))
+            .sum::<f64>()
+            .max(sum_wr);
+        let eff_sum_hr: f64 = height_ratios
+            .iter()
+            .enumerate()
+            .map(|(r, h)| h * (1.0 + row_extra_frac_y[r]))
+            .sum::<f64>()
+            .max(sum_hr);
         (
-            width_ratios.iter().map(|r| avail_w * (r / sum_wr)).collect(),
-            height_ratios.iter().map(|r| avail_h * (r / sum_hr)).collect(),
+            width_ratios.iter().map(|r| avail_w * (r / eff_sum_wr)).collect(),
+            height_ratios.iter().map(|r| avail_h * (r / eff_sum_hr)).collect(),
         )
     } else {
         let ref_w = inches_to_pt(spec.grid.ref_width_in);
@@ -1953,6 +2362,8 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     let mut z_ticks_all = Vec::with_capacity(n_axes);
     let mut twin_x_ticks_all = Vec::with_capacity(n_axes);
     let mut twin_y_ticks_all = Vec::with_capacity(n_axes);
+    let mut extra_twin_ticks_all: Vec<Vec<(TwinKind, TickResult)>> = Vec::with_capacity(n_axes);
+    let mut est_axes_dims: Vec<(f64, f64)> = Vec::with_capacity(n_axes);
     for (i, ax) in spec.axes.iter().enumerate() {
         let rb = &resolved_bounds[i];
         let x_bar_cats = bar_category_ticks_for_axis(ax, false);
@@ -1963,6 +2374,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         let est_h: f64 = (ax.cell.row..ax.cell.row + ax.cell.rowspan)
             .map(|r| est_row_h[r])
             .sum();
+        est_axes_dims.push((est_w, est_h));
         let x_tick_fs = ax
             .config
             .tick_label_size_x
@@ -2064,11 +2476,42 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             )),
             _ => None,
         };
+        let extra_ticks: Vec<(TwinKind, TickResult)> = ax
+            .extra_twins
+            .iter()
+            .zip(rb.extra_twin_bounds.iter())
+            .map(|(twin, &(kind, tb))| {
+                let tr = match kind {
+                    TwinKind::TwinX => build_ticks(
+                        tb,
+                        &twin.config.yscale,
+                        twin.config.yticks.as_ref(),
+                        twin.config.yticklabels.as_ref(),
+                        bar_category_ticks_for_axis(twin, true),
+                        twin.config.y_locator.as_ref(),
+                        twin.config.y_formatter.as_ref(),
+                        y_target,
+                    ),
+                    TwinKind::TwinY => build_ticks(
+                        tb,
+                        &twin.config.xscale,
+                        twin.config.xticks.as_ref(),
+                        twin.config.xticklabels.as_ref(),
+                        bar_category_ticks_for_axis(twin, false),
+                        twin.config.x_locator.as_ref(),
+                        twin.config.x_formatter.as_ref(),
+                        x_target,
+                    ),
+                };
+                (kind, tr)
+            })
+            .collect();
         x_ticks_all.push(xt);
         y_ticks_all.push(yt);
         z_ticks_all.push(zt);
         twin_x_ticks_all.push(txt);
         twin_y_ticks_all.push(tyt);
+        extra_twin_ticks_all.push(extra_ticks);
     }
 
     // 3. ABC labels in row-major grid order (plus per-axes overrides)
@@ -2117,10 +2560,13 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 &spec.axes[i],
                 resolved_bounds[i].x_bounds,
                 resolved_bounds[i].y_bounds,
+                est_axes_dims[i].0,
+                est_axes_dims[i].1,
                 &x_ticks_all[i],
                 &y_ticks_all[i],
                 twin_x_ticks_all[i].as_ref(),
                 twin_y_ticks_all[i].as_ref(),
+                &extra_twin_ticks_all[i],
                 resolved_bounds[i].show_x_ticklabels
                     && match &spec.axes[i].projection {
                         AxesProjection::Wcs(w) => w.ticklabel_visible_lon,
@@ -2140,12 +2586,18 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         })
         .collect();
 
-    // 6. Measure guides and assign to target reservations
+    // 6. Measure guides and assign to target reservations (using 1D interval track packing)
     let mut measured_guides = Vec::new();
     let mut gridspan_col_left = vec![vec![0.0_f64; nrows]; ncols];
     let mut gridspan_col_right = vec![vec![0.0_f64; nrows]; ncols];
     let mut gridspan_row_top = vec![vec![0.0_f64; ncols]; nrows];
     let mut gridspan_row_bottom = vec![vec![0.0_f64; ncols]; nrows];
+    let mut axes_guide_packers: Vec<SideTrackPackers> = vec![SideTrackPackers::default(); n_axes];
+    let mut fig_guide_packers = SideTrackPackers::default();
+    let est_grid_w: f64 = est_col_w.iter().sum::<f64>()
+        + (ncols.saturating_sub(1) as f64) * spec.grid.inner_pad_pt.max(0.0);
+    let est_grid_h: f64 = est_row_h.iter().sum::<f64>()
+        + (nrows.saturating_sub(1) as f64) * spec.grid.inner_pad_pt.max(0.0);
     let mut fig_guides_res = SideReservation::default();
     let mut max_fig_outer_horiz_legend_w = 0.0_f64;
     let mut max_fig_outer_vert_legend_h = 0.0_f64;
@@ -2224,7 +2676,14 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     let amount = mc.pad_pt + mc.total_extent_pt;
                     match rt {
                         ResolvedTarget::Axes(idx) => {
-                            metrics[idx].guides.add(*side, amount);
+                            let par_len = match *side {
+                                Side::Top | Side::Bottom => est_axes_dims[idx].0,
+                                Side::Left | Side::Right => est_axes_dims[idx].1,
+                            };
+                            let span = colorbar_parallel_span(&mc, par_len);
+                            axes_guide_packers[idx]
+                                .for_side_mut(*side)
+                                .place(span, amount);
                         }
                         ResolvedTarget::GridSpan {
                             row_start,
@@ -2266,7 +2725,12 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                             }
                         },
                         ResolvedTarget::Figure => {
-                            fig_guides_res.add(*side, amount);
+                            let par_len = match *side {
+                                Side::Top | Side::Bottom => est_grid_w,
+                                Side::Left | Side::Right => est_grid_h,
+                            };
+                            let span = colorbar_parallel_span(&mc, par_len);
+                            fig_guide_packers.for_side_mut(*side).place(span, amount);
                         }
                     }
                 }
@@ -2325,7 +2789,14 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                             };
                         match rt {
                             ResolvedTarget::Axes(idx) => {
-                                metrics[idx].guides.add(side, amount);
+                                let par_len = match side {
+                                    Side::Top | Side::Bottom => est_axes_dims[idx].0,
+                                    Side::Left | Side::Right => est_axes_dims[idx].1,
+                                };
+                                let span = legend_parallel_span(&ml, side, par_len);
+                                axes_guide_packers[idx]
+                                    .for_side_mut(side)
+                                    .place(span, amount);
                             }
                             ResolvedTarget::GridSpan {
                                 row_start,
@@ -2367,7 +2838,12 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                                 }
                             },
                             ResolvedTarget::Figure => {
-                                fig_guides_res.add(side, amount);
+                                let par_len = match side {
+                                    Side::Top | Side::Bottom => est_grid_w,
+                                    Side::Left | Side::Right => est_grid_h,
+                                };
+                                let span = legend_parallel_span(&ml, side, par_len);
+                                fig_guide_packers.for_side_mut(side).place(span, amount);
                                 match side {
                                     Side::Top | Side::Bottom => {
                                         max_fig_outer_horiz_legend_w =
@@ -2388,6 +2864,17 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             }
         }
     }
+
+    for idx in 0..n_axes {
+        metrics[idx].guides.left = axes_guide_packers[idx].left.total_depth();
+        metrics[idx].guides.right = axes_guide_packers[idx].right.total_depth();
+        metrics[idx].guides.top = axes_guide_packers[idx].top.total_depth();
+        metrics[idx].guides.bottom = axes_guide_packers[idx].bottom.total_depth();
+    }
+    fig_guides_res.left = fig_guide_packers.left.total_depth();
+    fig_guides_res.right = fig_guide_packers.right.total_depth();
+    fig_guides_res.top = fig_guide_packers.top.total_depth();
+    fig_guides_res.bottom = fig_guide_packers.bottom.total_depth();
 
     // 7. Compute per-column and per-row gutter reservations
     let mut col_left_axes_pad = vec![0.0_f64; ncols];
@@ -2425,36 +2912,38 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 0.0
             };
 
-        let left_need = (ytick_left
+        let left_axis_chrome = (m.main_spine_out.left
+            + ytick_left
             + m.extra_pad.left
-            + m.ylabel_space
-            + m.sec_axes.left
-            + m.panels.left
-            + m.guides.left)
+            + m.ylabel_space)
+            .max(m.twin_side_space.left);
+        let right_axis_chrome = (m.main_spine_out.right
+            + ytick_right
+            + m.extra_pad.right
+            + m.twin_x_space)
+            .max(m.twin_side_space.right);
+        let top_axis_chrome = (m.main_spine_out.top
+            + xtick_top
+            + m.extra_pad.top
+            + m.twin_y_space)
+            .max(m.twin_side_space.top);
+        let bottom_axis_chrome = (m.main_spine_out.bottom
+            + xtick_bottom
+            + m.extra_pad.bottom
+            + m.xlabel_space)
+            .max(m.twin_side_space.bottom);
+
+        let left_need = (left_axis_chrome + m.sec_axes.left + m.panels.left + m.guides.left)
             .max(m.first_xtick_half_w)
             .max(outer_left_abc_space);
-        let right_need = (ytick_right
-            + m.extra_pad.right
-            + m.twin_x_space
-            + m.sec_axes.right
-            + m.panels.right
-            + m.guides.right)
+        let right_need = (right_axis_chrome + m.sec_axes.right + m.panels.right + m.guides.right)
             .max(m.last_xtick_half_w)
             .max(outer_right_abc_space);
-        let above_plot = xtick_top
-            + m.extra_pad.top
-            + m.twin_y_space
-            + m.sec_axes.top
-            + m.panels.top
-            + m.guides.top;
+        let above_plot = top_axis_chrome + m.sec_axes.top + m.panels.top + m.guides.top;
         let top_need = (above_plot + m.top_text_space).max(m.top_ytick_half_h);
-        let bottom_need = (xtick_bottom
-            + m.extra_pad.bottom
-            + m.xlabel_space
-            + m.sec_axes.bottom
-            + m.panels.bottom
-            + m.guides.bottom)
-            .max(m.bot_ytick_half_h);
+        let bottom_need =
+            (bottom_axis_chrome + m.sec_axes.bottom + m.panels.bottom + m.guides.bottom)
+                .max(m.bot_ytick_half_h);
 
         col_left_axes_pad[c_start] = col_left_axes_pad[c_start].max(left_need);
         col_right_axes_pad[c_end] = col_right_axes_pad[c_end].max(right_need);
@@ -2729,41 +3218,42 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             } else {
                 0.0
             };
-        let above_plot = xtick_top
+        let left_axis_chrome = (m.main_spine_out.left
+            + ytick_left
+            + m.extra_pad.left
+            + m.ylabel_space)
+            .max(m.twin_side_space.left);
+        let right_axis_chrome = (m.main_spine_out.right
+            + ytick_right
+            + m.extra_pad.right
+            + m.twin_x_space)
+            .max(m.twin_side_space.right);
+        let top_axis_chrome = (m.main_spine_out.top
+            + xtick_top
             + m.extra_pad.top
-            + m.twin_y_space
-            + m.sec_axes.top
-            + m.panels.top
-            + m.guides.top;
+            + m.twin_y_space)
+            .max(m.twin_side_space.top);
+        let bottom_axis_chrome = (m.main_spine_out.bottom
+            + xtick_bottom
+            + m.extra_pad.bottom
+            + m.xlabel_space)
+            .max(m.twin_side_space.bottom);
+
+        let above_plot = top_axis_chrome + m.sec_axes.top + m.panels.top + m.guides.top;
 
         let ox = (plot_box.x
-            - (ytick_left
-                + m.extra_pad.left
-                + m.ylabel_space
-                + m.sec_axes.left
-                + m.panels.left
-                + m.guides.left)
+            - (left_axis_chrome + m.sec_axes.left + m.panels.left + m.guides.left)
                 .max(m.first_xtick_half_w)
                 .max(outer_left_abc_space))
             .max(0.0);
         let oy = (plot_box.y - (above_plot + m.top_text_space).max(m.top_ytick_half_h)).max(0.0);
         let oright = (plot_box.right()
-            + (ytick_right
-                + m.extra_pad.right
-                + m.twin_x_space
-                + m.sec_axes.right
-                + m.panels.right
-                + m.guides.right)
+            + (right_axis_chrome + m.sec_axes.right + m.panels.right + m.guides.right)
                 .max(m.last_xtick_half_w)
                 .max(outer_right_abc_space))
             .min(figure_width_pt);
         let obottom = (plot_box.bottom()
-            + (xtick_bottom
-                + m.extra_pad.bottom
-                + m.xlabel_space
-                + m.sec_axes.bottom
-                + m.panels.bottom
-                + m.guides.bottom)
+            + (bottom_axis_chrome + m.sec_axes.bottom + m.panels.bottom + m.guides.bottom)
                 .max(m.bot_ytick_half_h))
             .min(figure_height_pt);
         let outer_box = Rect::new(
@@ -2876,6 +3366,9 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 }
             });
 
+        let bottom_spine_y = resolve_spine_coord(plot_box, Side::Bottom, &ax.config.spine_offsets);
+        let left_spine_x = resolve_spine_coord(plot_box, Side::Left, &ax.config.spine_offsets);
+
         let xlabel = if keep_xlabel[i] {
             ax.config
                 .xlabel
@@ -2885,7 +3378,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 .map(|text| PositionedText {
                     text: text.to_string(),
                     x: plot_box.center_x(),
-                    y: plot_box.bottom()
+                    y: bottom_spine_y
                         + xtick_bottom
                         + m.extra_pad.bottom
                         + theme.label_pad
@@ -2912,7 +3405,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 .filter(|s| !s.is_empty())
                 .map(|text| PositionedText {
                     text: text.to_string(),
-                    x: plot_box.x
+                    x: left_spine_x
                         - ytick_left
                         - m.extra_pad.left
                         - theme.label_pad
@@ -2937,40 +3430,14 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             rb.twin_x_bounds,
             twin_x_ticks_all[i].as_ref(),
         ) {
-            (Some(tx), Some(tb), Some(ticks)) => {
-                let label = tx
-                    .config
-                    .ylabel
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(|text| PositionedText {
-                        text: text.to_string(),
-                        x: plot_box.right()
-                            + m.twin_x_tick_space
-                            + theme.label_pad
-                            + 0.5 * m.twin_x_label_h,
-                        y: plot_box.center_y(),
-                        font_size: tx
-                            .config
-                            .ylabel_size
-                            .filter(|s| s.is_finite() && *s > 0.0)
-                            .unwrap_or(theme.label_size),
-                        weight: FontWeight::Normal,
-                        color: tx
-                            .config
-                            .ylabel_color
-                            .or(tx.config.y_color)
-                            .unwrap_or(theme.label_color),
-                        align: TextAlign::Center,
-                        rotation_deg: -90.0,
-                    });
-                Some(Box::new(TwinAxisLayout {
-                    bounds: tb,
-                    ticks: ticks.clone(),
-                    label,
-                }))
-            }
+            (Some(tx), Some(tb), Some(ticks)) => Some(Box::new(build_twin_axis_layout(
+                tx,
+                TwinKind::TwinX,
+                tb,
+                ticks,
+                plot_box,
+                theme,
+            ))),
             _ => None,
         };
 
@@ -2979,42 +3446,26 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             rb.twin_y_bounds,
             twin_y_ticks_all[i].as_ref(),
         ) {
-            (Some(ty), Some(tb), Some(ticks)) => {
-                let label = ty
-                    .config
-                    .xlabel
-                    .as_deref()
-                    .map(str::trim)
-                    .filter(|s| !s.is_empty())
-                    .map(|text| PositionedText {
-                        text: text.to_string(),
-                        x: plot_box.center_x(),
-                        y: plot_box.y
-                            - m.twin_y_tick_space
-                            - theme.label_pad
-                            - 0.5 * m.twin_y_label_h,
-                        font_size: ty
-                            .config
-                            .xlabel_size
-                            .filter(|s| s.is_finite() && *s > 0.0)
-                            .unwrap_or(theme.label_size),
-                        weight: FontWeight::Normal,
-                        color: ty
-                            .config
-                            .xlabel_color
-                            .or(ty.config.x_color)
-                            .unwrap_or(theme.label_color),
-                        align: TextAlign::Center,
-                        rotation_deg: 0.0,
-                    });
-                Some(Box::new(TwinAxisLayout {
-                    bounds: tb,
-                    ticks: ticks.clone(),
-                    label,
-                }))
-            }
+            (Some(ty), Some(tb), Some(ticks)) => Some(Box::new(build_twin_axis_layout(
+                ty,
+                TwinKind::TwinY,
+                tb,
+                ticks,
+                plot_box,
+                theme,
+            ))),
             _ => None,
         };
+
+        let extra_twins: Vec<TwinAxisLayout> = ax
+            .extra_twins
+            .iter()
+            .zip(rb.extra_twin_bounds.iter())
+            .zip(extra_twin_ticks_all[i].iter())
+            .map(|((twin, &(kind, tb)), &(_, ref ticks))| {
+                build_twin_axis_layout(twin, kind, tb, ticks, plot_box, theme)
+            })
+            .collect();
 
         let secondary_axes = build_secondary_axes_layouts(plot_box, m, theme);
 
@@ -3268,6 +3719,8 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             ylabel,
             twin_x,
             twin_y,
+            extra_twins,
+            spine_offsets: ax.config.spine_offsets.clone(),
             panels: panel_layouts,
             insets: inset_layouts,
             secondary_axes,
@@ -3512,11 +3965,17 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         }
     }
 
-    // 13. Lay out all colorbars and legends with per-band cursors so multiple guides stack cleanly
-    let mut axes_cursors: Vec<SideReservation> = (0..n_axes)
+    // 13. Lay out all colorbars and legends with 1D interval track packing per (target, side)
+    let axes_base_cursors: Vec<SideReservation> = (0..n_axes)
         .map(|i| {
             let m = &metrics[i];
             let ax = &spec.axes[i];
+            let x_ticks_on_top = ax.config.x_tick_loc == Some(Side::Top);
+            let y_ticks_on_right = ax.config.y_tick_loc == Some(Side::Right);
+            let xtick_bottom = if x_ticks_on_top { 0.0 } else { m.xtick_space };
+            let xtick_top = if x_ticks_on_top { m.xtick_space } else { 0.0 };
+            let ytick_left = if y_ticks_on_right { 0.0 } else { m.ytick_space };
+            let ytick_right = if y_ticks_on_right { m.ytick_space } else { 0.0 };
             let deflected_top = if !ax.config.title_above
                 && ax.panels.iter().any(|p| p.side == Side::Top)
             {
@@ -3525,10 +3984,23 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 0.0
             };
             SideReservation {
-                left: m.ytick_space + m.ylabel_space + m.sec_axes.left + m.panels.left,
-                right: m.twin_x_space + m.sec_axes.right + m.panels.right,
-                top: m.twin_y_space + m.sec_axes.top + m.panels.top + deflected_top,
-                bottom: m.xtick_space + m.xlabel_space + m.sec_axes.bottom + m.panels.bottom,
+                left: (m.main_spine_out.left + ytick_left + m.ylabel_space)
+                    .max(m.twin_side_space.left)
+                    + m.sec_axes.left
+                    + m.panels.left,
+                right: (m.main_spine_out.right + ytick_right + m.twin_x_space)
+                    .max(m.twin_side_space.right)
+                    + m.sec_axes.right
+                    + m.panels.right,
+                top: (m.main_spine_out.top + xtick_top + m.twin_y_space)
+                    .max(m.twin_side_space.top)
+                    + m.sec_axes.top
+                    + m.panels.top
+                    + deflected_top,
+                bottom: (m.main_spine_out.bottom + xtick_bottom + m.xlabel_space)
+                    .max(m.twin_side_space.bottom)
+                    + m.sec_axes.bottom
+                    + m.panels.bottom,
             }
         })
         .collect();
@@ -3546,17 +4018,97 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         .map(|r| vec![row_bottom_axes_pad[r]; ncols])
         .collect();
 
-    let mut fig_cursors = SideReservation {
+    let fig_base_cursors = SideReservation {
         left: col_left_pad[0] + span_y_band + left_labels_band,
         right: col_right_pad[ncols - 1] + right_labels_band,
         top: row_top_pad[0] + top_labels_band,
         bottom: row_bottom_pad[nrows - 1] + span_x_band + bottom_labels_band,
     };
 
+    // Pass 13a: Pack non-overlapping outer guides into tracks per (target, side) using final geometry
+    let mut place_axes_packers: Vec<SideTrackPackers> = vec![SideTrackPackers::default(); n_axes];
+    let mut place_fig_packers = SideTrackPackers::default();
+    let mut guide_track_indices: Vec<Option<usize>> = Vec::with_capacity(measured_guides.len());
+    for mg in &measured_guides {
+        let track_idx = match mg {
+            MeasuredGuide::Colorbar { target, measured } if measured.inset.is_none() => {
+                let amount = measured.pad_pt + measured.total_extent_pt;
+                match *target {
+                    ResolvedTarget::Axes(idx) => {
+                        let pb = axes_layouts[idx].plot_box;
+                        let par_len = match measured.side {
+                            Side::Top | Side::Bottom => pb.width,
+                            Side::Left | Side::Right => pb.height,
+                        };
+                        let span = colorbar_parallel_span(measured, par_len);
+                        Some(
+                            place_axes_packers[idx]
+                                .for_side_mut(measured.side)
+                                .place(span, amount),
+                        )
+                    }
+                    ResolvedTarget::Figure => {
+                        let par_len = match measured.side {
+                            Side::Top | Side::Bottom => grid_rect.width,
+                            Side::Left | Side::Right => grid_rect.height,
+                        };
+                        let span = colorbar_parallel_span(measured, par_len);
+                        Some(
+                            place_fig_packers
+                                .for_side_mut(measured.side)
+                                .place(span, amount),
+                        )
+                    }
+                    ResolvedTarget::GridSpan { .. } => None,
+                }
+            }
+            MeasuredGuide::Legend { target, measured }
+                if (measured.box_width > 0.0 || measured.box_height > 0.0) =>
+            {
+                if let Some(side) = legend_outer_side(measured.loc) {
+                    let ext = match side {
+                        Side::Left | Side::Right => measured.box_width,
+                        Side::Top | Side::Bottom => measured.box_height,
+                    };
+                    let amount = measured.pad_pt + ext;
+                    match *target {
+                        ResolvedTarget::Axes(idx) => {
+                            let pb = axes_layouts[idx].plot_box;
+                            let par_len = match side {
+                                Side::Top | Side::Bottom => pb.width,
+                                Side::Left | Side::Right => pb.height,
+                            };
+                            let span = legend_parallel_span(measured, side, par_len);
+                            Some(
+                                place_axes_packers[idx]
+                                    .for_side_mut(side)
+                                    .place(span, amount),
+                            )
+                        }
+                        ResolvedTarget::Figure => {
+                            let par_len = match side {
+                                Side::Top | Side::Bottom => grid_rect.width,
+                                Side::Left | Side::Right => grid_rect.height,
+                            };
+                            let span = legend_parallel_span(measured, side, par_len);
+                            Some(place_fig_packers.for_side_mut(side).place(span, amount))
+                        }
+                        ResolvedTarget::GridSpan { .. } => None,
+                    }
+                } else {
+                    None
+                }
+            }
+            _ => None,
+        };
+        guide_track_indices.push(track_idx);
+    }
+
     let mut colorbars: Vec<ColorbarLayout> = Vec::new();
     let mut legends: Vec<LegendLayout> = Vec::new();
 
-    for mg in &measured_guides {
+    // Pass 13b: Place guides at each track's resolved outward offset
+    for (mg_idx, mg) in measured_guides.iter().enumerate() {
         match mg {
             MeasuredGuide::Colorbar { target, measured } => {
                 let anchor_rect = if measured.inset.is_some() {
@@ -3580,25 +4132,29 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     match *target {
                         ResolvedTarget::Axes(idx) => {
                             let pb = axes_layouts[idx].plot_box;
-                            let cur = &axes_cursors[idx];
-                            let r = Rect::new(
-                                pb.x - cur.left,
-                                pb.y - cur.top,
-                                pb.width + cur.left + cur.right,
-                                pb.height + cur.top + cur.bottom,
-                            );
-                            // Colorbars match plot_box parallel extent, while offset perpendicularly by cur
-                            let aligned = match measured.side {
-                                Side::Left | Side::Right => {
-                                    Rect::new(r.x, pb.y, r.width, pb.height)
+                            let base = &axes_base_cursors[idx];
+                            let track_idx = guide_track_indices[mg_idx].unwrap_or(0);
+                            let track_off = place_axes_packers[idx]
+                                .for_side(measured.side)
+                                .track_offset(track_idx);
+                            match measured.side {
+                                Side::Left => {
+                                    let off = base.left + track_off;
+                                    Rect::new(pb.x - off, pb.y, pb.width + off, pb.height)
                                 }
-                                Side::Top | Side::Bottom => {
-                                    Rect::new(pb.x, r.y, pb.width, r.height)
+                                Side::Right => {
+                                    let off = base.right + track_off;
+                                    Rect::new(pb.x, pb.y, pb.width + off, pb.height)
                                 }
-                            };
-                            axes_cursors[idx]
-                                .add(measured.side, measured.pad_pt + measured.total_extent_pt);
-                            aligned
+                                Side::Top => {
+                                    let off = base.top + track_off;
+                                    Rect::new(pb.x, pb.y - off, pb.width, pb.height + off)
+                                }
+                                Side::Bottom => {
+                                    let off = base.bottom + track_off;
+                                    Rect::new(pb.x, pb.y, pb.width, pb.height + off)
+                                }
+                            }
                         }
                         ResolvedTarget::GridSpan {
                             row_start,
@@ -3652,12 +4208,13 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                             }
                         }
                         ResolvedTarget::Figure => {
-                            let amount = measured.pad_pt + measured.total_extent_pt;
-
+                            let track_idx = guide_track_indices[mg_idx].unwrap_or(0);
+                            let track_off = place_fig_packers
+                                .for_side(measured.side)
+                                .track_offset(track_idx);
                             match measured.side {
                                 Side::Left => {
-                                    let off = fig_cursors.left;
-                                    fig_cursors.left += amount;
+                                    let off = fig_base_cursors.left + track_off;
                                     Rect::new(
                                         grid_rect.x - off,
                                         grid_rect.y,
@@ -3666,8 +4223,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                                     )
                                 }
                                 Side::Right => {
-                                    let off = fig_cursors.right;
-                                    fig_cursors.right += amount;
+                                    let off = fig_base_cursors.right + track_off;
                                     Rect::new(
                                         grid_rect.x,
                                         grid_rect.y,
@@ -3676,8 +4232,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                                     )
                                 }
                                 Side::Top => {
-                                    let off = fig_cursors.top;
-                                    fig_cursors.top += amount;
+                                    let off = fig_base_cursors.top + track_off;
                                     Rect::new(
                                         grid_rect.x,
                                         grid_rect.y - off,
@@ -3686,8 +4241,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                                     )
                                 }
                                 Side::Bottom => {
-                                    let off = fig_cursors.bottom;
-                                    fig_cursors.bottom += amount;
+                                    let off = fig_base_cursors.bottom + track_off;
                                     Rect::new(
                                         grid_rect.x,
                                         grid_rect.y,
@@ -3731,26 +4285,29 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     // Outer legend
                     (ResolvedTarget::Axes(idx), Some(side)) => {
                         let pb = axes_layouts[idx].plot_box;
-                        let cur = &axes_cursors[idx];
+                        let base = &axes_base_cursors[idx];
+                        let track_idx = guide_track_indices[mg_idx].unwrap_or(0);
+                        let track_off = place_axes_packers[idx]
+                            .for_side(side)
+                            .track_offset(track_idx);
                         let anchor = match side {
-                            Side::Left | Side::Right => Rect::new(
-                                pb.x - cur.left,
-                                pb.y,
-                                pb.width + cur.left + cur.right,
-                                pb.height,
-                            ),
-                            Side::Top | Side::Bottom => Rect::new(
-                                pb.x,
-                                pb.y - cur.top,
-                                pb.width,
-                                pb.height + cur.top + cur.bottom,
-                            ),
+                            Side::Left => {
+                                let off = base.left + track_off;
+                                Rect::new(pb.x - off, pb.y, pb.width + off, pb.height)
+                            }
+                            Side::Right => {
+                                let off = base.right + track_off;
+                                Rect::new(pb.x, pb.y, pb.width + off, pb.height)
+                            }
+                            Side::Top => {
+                                let off = base.top + track_off;
+                                Rect::new(pb.x, pb.y - off, pb.width, pb.height + off)
+                            }
+                            Side::Bottom => {
+                                let off = base.bottom + track_off;
+                                Rect::new(pb.x, pb.y, pb.width, pb.height + off)
+                            }
                         };
-                        let ext = match side {
-                            Side::Left | Side::Right => measured.box_width,
-                            Side::Top | Side::Bottom => measured.box_height,
-                        };
-                        axes_cursors[idx].add(side, measured.pad_pt + ext);
                         layout_legend(measured, anchor, theme)
                     }
                     (
@@ -3812,31 +4369,46 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                         layout_legend(measured, anchor, theme)
                     }
                     (ResolvedTarget::Figure, Some(side)) => {
-                        let ext = match side {
-                            Side::Left | Side::Right => measured.box_width,
-                            Side::Top | Side::Bottom => measured.box_height,
-                        };
-                        let amount = measured.pad_pt + ext;
+                        let track_idx = guide_track_indices[mg_idx].unwrap_or(0);
+                        let track_off = place_fig_packers
+                            .for_side(side)
+                            .track_offset(track_idx);
                         let anchor = match side {
                             Side::Left => {
-                                let off = fig_cursors.left;
-                                fig_cursors.left += amount;
-                                Rect::new(grid_rect.x - off, grid_rect.y, grid_rect.width + off, grid_rect.height)
+                                let off = fig_base_cursors.left + track_off;
+                                Rect::new(
+                                    grid_rect.x - off,
+                                    grid_rect.y,
+                                    grid_rect.width + off,
+                                    grid_rect.height,
+                                )
                             }
                             Side::Right => {
-                                let off = fig_cursors.right;
-                                fig_cursors.right += amount;
-                                Rect::new(grid_rect.x, grid_rect.y, grid_rect.width + off, grid_rect.height)
+                                let off = fig_base_cursors.right + track_off;
+                                Rect::new(
+                                    grid_rect.x,
+                                    grid_rect.y,
+                                    grid_rect.width + off,
+                                    grid_rect.height,
+                                )
                             }
                             Side::Top => {
-                                let off = fig_cursors.top;
-                                fig_cursors.top += amount;
-                                Rect::new(grid_rect.x, grid_rect.y - off, grid_rect.width, grid_rect.height + off)
+                                let off = fig_base_cursors.top + track_off;
+                                Rect::new(
+                                    grid_rect.x,
+                                    grid_rect.y - off,
+                                    grid_rect.width,
+                                    grid_rect.height + off,
+                                )
                             }
                             Side::Bottom => {
-                                let off = fig_cursors.bottom;
-                                fig_cursors.bottom += amount;
-                                Rect::new(grid_rect.x, grid_rect.y, grid_rect.width, grid_rect.height + off)
+                                let off = fig_base_cursors.bottom + track_off;
+                                Rect::new(
+                                    grid_rect.x,
+                                    grid_rect.y,
+                                    grid_rect.width,
+                                    grid_rect.height + off,
+                                )
                             }
                         };
                         layout_legend(measured, anchor, theme)

@@ -1,4 +1,6 @@
-use megaplot_core::{ColorNorm, ColorbarExtend, LegendEntry, Side, TickResult};
+use megaplot_core::{
+    ColorNorm, ColorbarExtend, LegendEntry, Side, SpineOffset, TickResult, TwinKind,
+};
 use megaplot_style::{Color, FontWeight, HatchPattern, TextAlign, Theme, TickDirection};
 use serde::{Deserialize, Serialize};
 
@@ -71,6 +73,41 @@ pub struct TwinAxisLayout {
     pub bounds: (f64, f64),
     pub ticks: TickResult,
     pub label: Option<PositionedText>,
+    #[serde(default)]
+    pub axes_id: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<TwinKind>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<Side>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spine_pos_pt: Option<f64>,
+}
+
+/// Resolve the canvas coordinate (`x` for `Left`/`Right`, `y` for `Top`/`Bottom`)
+/// of a spine on `side`, honoring any matching [`SpineOffset`].
+pub fn resolve_spine_coord(pb: Rect, side: Side, offsets: &[SpineOffset]) -> f64 {
+    if let Some(off) = offsets.iter().rev().find(|o| o.side == side) {
+        if let Some(f) = off.axes_frac.filter(|v| v.is_finite()) {
+            return match side {
+                Side::Left | Side::Right => pb.x + f * pb.width,
+                Side::Top | Side::Bottom => pb.bottom() - f * pb.height,
+            };
+        }
+        if let Some(pt) = off.outward_pt.filter(|v| v.is_finite()) {
+            return match side {
+                Side::Left => pb.x - pt,
+                Side::Right => pb.right() + pt,
+                Side::Top => pb.y - pt,
+                Side::Bottom => pb.bottom() + pt,
+            };
+        }
+    }
+    match side {
+        Side::Left => pb.x,
+        Side::Right => pb.right(),
+        Side::Top => pb.y,
+        Side::Bottom => pb.bottom(),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -119,6 +156,10 @@ pub struct AxesLayout {
     pub twin_x: Option<Box<TwinAxisLayout>>,
     #[serde(default)]
     pub twin_y: Option<Box<TwinAxisLayout>>,
+    #[serde(default)]
+    pub extra_twins: Vec<TwinAxisLayout>,
+    #[serde(default)]
+    pub spine_offsets: Vec<SpineOffset>,
     #[serde(default)]
     pub panels: Vec<PanelLayout>,
     #[serde(default)]

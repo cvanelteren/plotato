@@ -9,14 +9,17 @@ use glam::Vec3;
 use megaplot_core::{
     AxesProjection, AxesSpec, BoxGroupData, Camera3D, ColorNorm, ColorbarExtend, FigureSpec,
     Interpolation, LegendSwatchKind, RenderOptions, ScaleKind, SeriesSpec, Side, StepMode,
-    TickResult, ViolinGroupData, compute_box_stats, compute_contours, compute_histogram,
+    TickResult, TwinKind, ViolinGroupData, compute_box_stats, compute_contours, compute_histogram,
     compute_violin_stats, scale_normalize,
 };
 use megaplot_geo::{
     WcsBeamSpec, WcsGridOverlay, WcsScalebarSpec, WcsSpec, format_angular_length,
     project_lonlat_shifted,
 };
-use megaplot_layout::{AxesLayout, ColorbarLayout, LayoutResult, LegendLayout, PositionedText, Rect};
+use megaplot_layout::{
+    AxesLayout, ColorbarLayout, LayoutResult, LegendLayout, PositionedText, Rect,
+    resolve_spine_coord,
+};
 use megaplot_style::{
     Color, Colormap, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme,
     TickDirection, estimate_text_size, pt_to_px,
@@ -1570,6 +1573,13 @@ fn collect_annotations(sb: &mut SceneBuilder<'_>, ax: &AxesSpec, al: &AxesLayout
     if let (Some(ty), Some(tl)) = (ax.twin_y.as_deref(), al.twin_y.as_deref()) {
         collect_for_axes(ty, tl.bounds, al.y_bounds);
     }
+    for (twin, tl) in ax.extra_twins.iter().zip(al.extra_twins.iter()) {
+        let kind = tl.kind.or(twin.twin_kind).unwrap_or(TwinKind::TwinX);
+        match kind {
+            TwinKind::TwinX => collect_for_axes(twin, al.x_bounds, tl.bounds),
+            TwinKind::TwinY => collect_for_axes(twin, tl.bounds, al.y_bounds),
+        }
+    }
 }
 
 fn tessellate_axes_2d(
@@ -1753,6 +1763,47 @@ fn tessellate_axes_2d(
         None
     };
 
+    // Extra twins series & patches (independent y_bounds for TwinX, independent x_bounds for TwinY)
+    for (twin, tl) in ax.extra_twins.iter().zip(al.extra_twins.iter()) {
+        let kind = tl.kind.or(twin.twin_kind).unwrap_or(TwinKind::TwinX);
+        let tm = match kind {
+            TwinKind::TwinX => DataMapper2D {
+                plot_box: pb,
+                x_bounds: al.x_bounds,
+                y_bounds: tl.bounds,
+                xscale: &ax.config.xscale,
+                yscale: &twin.config.yscale,
+                invert_x: ax.config.invert_x,
+                invert_y: twin.config.invert_y,
+            },
+            TwinKind::TwinY => DataMapper2D {
+                plot_box: pb,
+                x_bounds: tl.bounds,
+                y_bounds: al.y_bounds,
+                xscale: &twin.config.xscale,
+                yscale: &ax.config.yscale,
+                invert_x: twin.config.invert_x,
+                invert_y: ax.config.invert_y,
+            },
+        };
+        if !twin.series.is_empty() {
+            let mut order: Vec<usize> = (0..twin.series.len()).collect();
+            order.sort_by_key(|&i| series_zorder(&twin.series[i]));
+            for idx in order {
+                tessellate_series_2d(
+                    sb,
+                    &twin.series[idx],
+                    &tm,
+                    &twin.config.color_norm,
+                    twin.config.hatch,
+                )?;
+            }
+        }
+        if !twin.patches.is_empty() {
+            tessellate_v2::tessellate_patches_2d(sb, &twin.patches, &tm, twin.config.hatch);
+        }
+    }
+
     sb.flush_2d();
 
     // 2. Spines & ticks (unclipped so outward ticks & spine caps draw cleanly)
@@ -1761,8 +1812,20 @@ fn tessellate_axes_2d(
         let spines = ax.config.spines.unwrap_or(theme.axes_spines);
         let (sx0, sx1, x_bounded) = resolve_spine_x_span(pb, al.spine_x_bounds, &mapper);
         let (sy0, sy1, y_bounded) = resolve_spine_y_span(pb, al.spine_y_bounds, &mapper);
-        let x_spine_y = resolve_x_spine_y(pb, al.x_spine_loc.as_deref(), &mapper);
-        let y_spine_x = resolve_y_spine_x(pb, al.y_spine_loc.as_deref(), &mapper);
+        let has_left_offset = al.spine_offsets.iter().any(|o| o.side == Side::Left);
+        let has_bottom_offset = al.spine_offsets.iter().any(|o| o.side == Side::Bottom);
+        let x_spine_y = if has_bottom_offset {
+            resolve_spine_coord(pb, Side::Bottom, &al.spine_offsets)
+        } else {
+            resolve_x_spine_y(pb, al.x_spine_loc.as_deref(), &mapper)
+        };
+        let y_spine_x = if has_left_offset {
+            resolve_spine_coord(pb, Side::Left, &al.spine_offsets)
+        } else {
+            resolve_y_spine_x(pb, al.y_spine_loc.as_deref(), &mapper)
+        };
+        let top_spine_y = resolve_spine_coord(pb, Side::Top, &al.spine_offsets);
+        let right_spine_x = resolve_spine_coord(pb, Side::Right, &al.spine_offsets);
 
         let edge_col = color_to_arr(theme.axes_edgecolor, 1.0);
         let x_edge_col = color_to_arr(ax.config.x_color.unwrap_or(theme.axes_edgecolor), 1.0);
@@ -1814,7 +1877,7 @@ fn tessellate_axes_2d(
                     edge_col
                 };
                 sb.b2
-                    .push_line_segment(sx_draw0, pb.y, sx_draw1, pb.y, edge_lw, tc);
+                    .push_line_segment(sx_draw0, top_spine_y, sx_draw1, top_spine_y, edge_lw, tc);
             }
             if spines.right && sy_draw1 > sy_draw0 {
                 let rc = if uniform_accent || y_on_right_spine {
@@ -1823,7 +1886,7 @@ fn tessellate_axes_2d(
                     edge_col
                 };
                 sb.b2
-                    .push_line_segment(pb.right(), sy_draw0, pb.right(), sy_draw1, edge_lw, rc);
+                    .push_line_segment(right_spine_x, sy_draw0, right_spine_x, sy_draw1, edge_lw, rc);
             }
         }
 
@@ -1889,6 +1952,36 @@ fn tessellate_axes_2d(
             invert_y: ax.config.invert_y,
         };
         tessellate_v2::tessellate_twin_y_chrome(sb, pb, ty, tl, &tm);
+    }
+
+    for (twin, tl) in ax.extra_twins.iter().zip(al.extra_twins.iter()) {
+        let kind = tl.kind.or(twin.twin_kind).unwrap_or(TwinKind::TwinX);
+        match kind {
+            TwinKind::TwinX => {
+                let tm = DataMapper2D {
+                    plot_box: pb,
+                    x_bounds: al.x_bounds,
+                    y_bounds: tl.bounds,
+                    xscale: &ax.config.xscale,
+                    yscale: &twin.config.yscale,
+                    invert_x: ax.config.invert_x,
+                    invert_y: twin.config.invert_y,
+                };
+                tessellate_v2::tessellate_twin_x_chrome(sb, pb, twin, tl, &tm);
+            }
+            TwinKind::TwinY => {
+                let tm = DataMapper2D {
+                    plot_box: pb,
+                    x_bounds: tl.bounds,
+                    y_bounds: al.y_bounds,
+                    xscale: &twin.config.xscale,
+                    yscale: &ax.config.yscale,
+                    invert_x: twin.config.invert_x,
+                    invert_y: ax.config.invert_y,
+                };
+                tessellate_v2::tessellate_twin_y_chrome(sb, pb, twin, tl, &tm);
+            }
+        }
     }
 
     tessellate_v3::tessellate_secondary_axes(sb, ax, al);
@@ -2181,7 +2274,11 @@ pub(crate) fn tessellate_cartesian_ticks(
     let tick_col_y = color_to_arr(tick_c_y, 1.0);
 
     let x_on_top = x_tick_loc == Some(Side::Top);
-    let x_base_y = if x_on_top { pb.y } else { x_spine_y };
+    let x_base_y = if x_on_top {
+        resolve_spine_coord(pb, Side::Top, &ax.config.spine_offsets)
+    } else {
+        x_spine_y
+    };
     let x_outward = !x_on_top;
 
     for t in &x_ticks.major {
@@ -2254,7 +2351,11 @@ pub(crate) fn tessellate_cartesian_ticks(
     }
 
     let y_on_right = y_tick_loc == Some(Side::Right);
-    let y_base_x = if y_on_right { pb.right() } else { y_spine_x };
+    let y_base_x = if y_on_right {
+        resolve_spine_coord(pb, Side::Right, &ax.config.spine_offsets)
+    } else {
+        y_spine_x
+    };
     let y_outward = y_on_right;
 
     for t in &y_ticks.major {

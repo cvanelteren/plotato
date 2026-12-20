@@ -17,8 +17,8 @@ use megaplot_core::{
     Camera3D, CelestialFrame, ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc,
     FigureSpec, GeoProjection, GridCell, GridSpec, GuideAlign, GuideSpec,
     GuideTarget, InsetSpec, PanelSpec, PatchSpec, RenderOptions, SecondaryAxisSpec, SeriesSpec,
-    Side, StepMode, ViolinGroupData, WcsBeamSpec, WcsOverlaySpec, WcsScalebarSpec, WcsSip, WcsSpec,
-    WcsTickFormat, compute_hexbin,
+    Side, SpineOffset, StepMode, TwinKind, ViolinGroupData, WcsBeamSpec, WcsOverlaySpec,
+    WcsScalebarSpec, WcsSip, WcsSpec, WcsTickFormat, compute_hexbin,
 };
 use megaplot_style::{
     Color, ColorCycle, HatchPattern, LineStyle, MarkerShape, Theme, inches_to_pt,
@@ -49,6 +49,11 @@ impl FigureHandle {
         {
             return Some(found);
         }
+        for twin in &ax.extra_twins {
+            if let Some(found) = Self::axes_ref_recursive(twin, id) {
+                return Some(found);
+            }
+        }
         for panel in &ax.panels {
             if let Some(found) = Self::axes_ref_recursive(&panel.axes, id) {
                 return Some(found);
@@ -76,6 +81,11 @@ impl FigureHandle {
         {
             return Some(found);
         }
+        for twin in &mut ax.extra_twins {
+            if let Some(found) = Self::axes_mut_recursive(twin, id) {
+                return Some(found);
+            }
+        }
         for panel in &mut ax.panels {
             if let Some(found) = Self::axes_mut_recursive(&mut panel.axes, id) {
                 return Some(found);
@@ -96,6 +106,9 @@ impl FigureHandle {
         }
         if let Some(ty) = &ax.twin_y {
             max_id = max_id.max(Self::max_axes_id_in_ax(ty));
+        }
+        for twin in &ax.extra_twins {
+            max_id = max_id.max(Self::max_axes_id_in_ax(twin));
         }
         for panel in &ax.panels {
             max_id = max_id.max(Self::max_axes_id_in_ax(&panel.axes));
@@ -2222,26 +2235,81 @@ impl FigureHandle {
         ))
     }
 
-    pub fn create_twin_x(&mut self, axes_id: usize) -> PyResult<usize> {
+    #[pyo3(signature = (axes_id, allow_multiple = None))]
+    pub fn create_twin_x(
+        &mut self,
+        axes_id: usize,
+        allow_multiple: Option<bool>,
+    ) -> PyResult<usize> {
         let new_id = self.next_axes_id();
         let ax = self.axes_mut(axes_id)?;
         if let Some(existing) = &ax.twin_x {
+            if allow_multiple == Some(true) {
+                let mut twin = AxesSpec::new(new_id, ax.cell);
+                twin.twin_kind = Some(TwinKind::TwinX);
+                ax.extra_twins.push(twin);
+                return Ok(new_id);
+            }
             return Ok(existing.id);
         }
-        let twin = AxesSpec::new(new_id, ax.cell);
+        let mut twin = AxesSpec::new(new_id, ax.cell);
+        twin.twin_kind = Some(TwinKind::TwinX);
         ax.twin_x = Some(Box::new(twin));
         Ok(new_id)
     }
 
-    pub fn create_twin_y(&mut self, axes_id: usize) -> PyResult<usize> {
+    #[pyo3(signature = (axes_id, allow_multiple = None))]
+    pub fn create_twin_y(
+        &mut self,
+        axes_id: usize,
+        allow_multiple: Option<bool>,
+    ) -> PyResult<usize> {
         let new_id = self.next_axes_id();
         let ax = self.axes_mut(axes_id)?;
         if let Some(existing) = &ax.twin_y {
+            if allow_multiple == Some(true) {
+                let mut twin = AxesSpec::new(new_id, ax.cell);
+                twin.twin_kind = Some(TwinKind::TwinY);
+                ax.extra_twins.push(twin);
+                return Ok(new_id);
+            }
             return Ok(existing.id);
         }
-        let twin = AxesSpec::new(new_id, ax.cell);
+        let mut twin = AxesSpec::new(new_id, ax.cell);
+        twin.twin_kind = Some(TwinKind::TwinY);
         ax.twin_y = Some(Box::new(twin));
         Ok(new_id)
+    }
+
+    #[pyo3(signature = (axes_id, side, axes_frac = None, outward_pt = None))]
+    pub fn set_spine_offset(
+        &mut self,
+        axes_id: usize,
+        side: &str,
+        axes_frac: Option<f64>,
+        outward_pt: Option<f64>,
+    ) -> PyResult<()> {
+        let side_val = parse_side(side)?;
+        if let Some(f) = axes_frac
+            && !f.is_finite()
+        {
+            return Err(PyValueError::new_err("axes_frac must be finite"));
+        }
+        if let Some(pt) = outward_pt
+            && !pt.is_finite()
+        {
+            return Err(PyValueError::new_err("outward_pt must be finite"));
+        }
+        let ax = self.axes_mut(axes_id)?;
+        ax.config.spine_offsets.retain(|o| o.side != side_val);
+        if axes_frac.is_some() || outward_pt.is_some() {
+            ax.config.spine_offsets.push(SpineOffset {
+                side: side_val,
+                axes_frac,
+                outward_pt,
+            });
+        }
+        Ok(())
     }
 
     #[pyo3(signature = (axes_id, side = "r", width_in = None, pad_pt = None, share = None))]
@@ -2517,6 +2585,7 @@ impl FigureHandle {
         xtick_width_pt = None,
         ytick_width_pt = None,
         title_pad_pt = None,
+        title_above = None,
         title_border = None,
         title_bbox = None,
         abc_border = None,
@@ -2586,6 +2655,7 @@ impl FigureHandle {
         xtick_width_pt: Option<f64>,
         ytick_width_pt: Option<f64>,
         title_pad_pt: Option<f64>,
+        title_above: Option<bool>,
         title_border: Option<bool>,
         title_bbox: Option<bool>,
         abc_border: Option<bool>,
@@ -2863,6 +2933,9 @@ impl FigureHandle {
         if let Some(v) = title_pad_pt {
             ensure_non_negative_finite(v, "title_pad_pt")?;
             ax.config.title_pad_pt = Some(v);
+        }
+        if let Some(v) = title_above {
+            ax.config.title_above = v;
         }
         if let Some(v) = title_border {
             ax.config.title_border = v;

@@ -6,7 +6,7 @@ use std::f64::consts::TAU;
 use glam::Vec3;
 use megaplot_core::{
     AxesSpec, Camera3D, ColorNorm, FigureSpec, GeoProjection, PatchSpec, ScaleKind, SeriesSpec,
-    compute_contours, compute_hexbin, compute_streamlines, compute_ticks,
+    Side, compute_contours, compute_hexbin, compute_streamlines, compute_ticks,
 };
 use megaplot_geo::{
     build_globe_mesh, geo_tick_labels, graticule_lines_shifted, lonlat_to_sphere3d,
@@ -14,7 +14,7 @@ use megaplot_geo::{
     projection_extent_boundary, projection_extent_bounds, world_borders, world_coastlines,
     world_innerborders, world_lakes, world_rivers,
 };
-use megaplot_layout::{AxesLayout, Rect, TwinAxisLayout};
+use megaplot_layout::{AxesLayout, Rect, TwinAxisLayout, resolve_spine_coord};
 use megaplot_style::{
     Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme, TickDirection,
     estimate_text_size,
@@ -605,26 +605,54 @@ pub(crate) fn tessellate_twin_x_chrome(
     twin_mapper: &DataMapper2D<'_>,
 ) {
     let theme = sb.theme;
+    let side = tl.side.unwrap_or(Side::Right);
+    let is_left = side == Side::Left;
+    let spine_x = tl
+        .spine_pos_pt
+        .unwrap_or_else(|| resolve_spine_coord(pb, side, &tx.config.spine_offsets));
     let spines = tx.config.spines;
-    let draw_right_spine = spines.map(|s| s.right).unwrap_or(true);
+    let draw_spine = spines
+        .map(|s| if is_left { s.left } else { s.right })
+        .unwrap_or(true);
     let y_accent = tx.config.y_color;
     let edge_c = y_accent.unwrap_or(theme.axes_edgecolor);
     let edge_col = color_to_arr(edge_c, 1.0);
     let edge_lw = theme.axes_linewidth;
     let hw = 0.5 * edge_lw;
-    if draw_right_spine && edge_lw > 0.0 && edge_col[3] > 0.0 {
+    if draw_spine && edge_lw > 0.0 && edge_col[3] > 0.0 {
         sb.b2.push_line_segment(
-            pb.right(),
+            spine_x,
             pb.y - hw,
-            pb.right(),
+            spine_x,
             pb.bottom() + hw,
             edge_lw,
             edge_col,
         );
     }
 
-    let tick_out = match theme.tick_direction {
-        TickDirection::Out | TickDirection::InOut => theme.tick_major_size,
+    let tick_dir = tx.config.tick_dir_y.unwrap_or(theme.tick_direction);
+    let major_len = tx
+        .config
+        .ytick_len_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.tick_major_size);
+    let major_w = tx
+        .config
+        .ytick_width_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.tick_major_width);
+    let minor_len = if tx.config.ytick_len_pt.is_some() {
+        major_len * 0.6
+    } else {
+        theme.tick_minor_size
+    };
+    let minor_w = if tx.config.ytick_width_pt.is_some() {
+        (major_w * 0.75).max(0.25)
+    } else {
+        theme.tick_minor_width
+    };
+    let tick_out = match tick_dir {
+        TickDirection::Out | TickDirection::InOut => major_len,
         TickDirection::In => 0.0,
     };
     let tick_c = y_accent.unwrap_or(theme.tick_color);
@@ -634,43 +662,51 @@ pub(crate) fn tessellate_twin_x_chrome(
         .tick_label_size_y
         .filter(|s| s.is_finite() && *s > 0.0)
         .unwrap_or(theme.tick_label_size);
+    let positive_outward = !is_left;
 
     for t in &tl.ticks.major {
         let py = twin_mapper.map_y(t.value);
         if !py.is_finite() || py < pb.y - 0.5 || py > pb.bottom() + 0.5 {
             continue;
         }
-        let (x1, x2) = tick_endpoints(pb.right(), theme.tick_major_size, theme.tick_direction, true);
-        sb.b2
-            .push_line_segment(x1, py, x2, py, theme.tick_major_width, tick_col);
+        if major_len > 0.0 && major_w > 0.0 {
+            let (x1, x2) = tick_endpoints(spine_x, major_len, tick_dir, positive_outward);
+            sb.b2.push_line_segment(x1, py, x2, py, major_w, tick_col);
+        }
 
         if !t.label.is_empty() {
+            let (label_x, align) = if is_left {
+                (spine_x - tick_out - theme.tick_major_pad, TextAlign::Right)
+            } else {
+                (spine_x + tick_out + theme.tick_major_pad, TextAlign::Left)
+            };
             sb.labels.push(TextLabel {
                 text: t.label.clone(),
-                x_pt: pb.right() + tick_out + theme.tick_major_pad,
+                x_pt: label_x,
                 y_pt: py,
                 font_size_pt: tick_fs,
                 weight: FontWeight::Normal,
                 color: tick_c,
-                align: TextAlign::Left,
-                rotation_deg: 0.0,
+                align,
+                rotation_deg: tx.config.tick_rotation_y,
                 border_color: None,
                 border_width_pt: 0.0,
-                            bbox: None,
+                bbox: None,
             });
         }
     }
 
-    if tx.config.minor_ticks_y.unwrap_or(theme.tick_minor_visible) {
+    if tx.config.minor_ticks_y.unwrap_or(theme.tick_minor_visible)
+        && minor_len > 0.0
+        && minor_w > 0.0
+    {
         for &mv in &tl.ticks.minor {
             let py = twin_mapper.map_y(mv);
             if !py.is_finite() || py < pb.y - 0.5 || py > pb.bottom() + 0.5 {
                 continue;
             }
-            let (x1, x2) =
-                tick_endpoints(pb.right(), theme.tick_minor_size, theme.tick_direction, true);
-            sb.b2
-                .push_line_segment(x1, py, x2, py, theme.tick_minor_width, tick_col);
+            let (x1, x2) = tick_endpoints(spine_x, minor_len, tick_dir, positive_outward);
+            sb.b2.push_line_segment(x1, py, x2, py, minor_w, tick_col);
         }
     }
 
@@ -687,20 +723,54 @@ pub(crate) fn tessellate_twin_y_chrome(
     twin_mapper: &DataMapper2D<'_>,
 ) {
     let theme = sb.theme;
+    let side = tl.side.unwrap_or(Side::Top);
+    let is_bottom = side == Side::Bottom;
+    let spine_y = tl
+        .spine_pos_pt
+        .unwrap_or_else(|| resolve_spine_coord(pb, side, &ty.config.spine_offsets));
     let spines = ty.config.spines;
-    let draw_top_spine = spines.map(|s| s.top).unwrap_or(true);
+    let draw_spine = spines
+        .map(|s| if is_bottom { s.bottom } else { s.top })
+        .unwrap_or(true);
     let x_accent = ty.config.x_color;
     let edge_c = x_accent.unwrap_or(theme.axes_edgecolor);
     let edge_col = color_to_arr(edge_c, 1.0);
     let edge_lw = theme.axes_linewidth;
     let hw = 0.5 * edge_lw;
-    if draw_top_spine && edge_lw > 0.0 && edge_col[3] > 0.0 {
-        sb.b2
-            .push_line_segment(pb.x - hw, pb.y, pb.right() + hw, pb.y, edge_lw, edge_col);
+    if draw_spine && edge_lw > 0.0 && edge_col[3] > 0.0 {
+        sb.b2.push_line_segment(
+            pb.x - hw,
+            spine_y,
+            pb.right() + hw,
+            spine_y,
+            edge_lw,
+            edge_col,
+        );
     }
 
-    let tick_out = match theme.tick_direction {
-        TickDirection::Out | TickDirection::InOut => theme.tick_major_size,
+    let tick_dir = ty.config.tick_dir_x.unwrap_or(theme.tick_direction);
+    let major_len = ty
+        .config
+        .xtick_len_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.tick_major_size);
+    let major_w = ty
+        .config
+        .xtick_width_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.tick_major_width);
+    let minor_len = if ty.config.xtick_len_pt.is_some() {
+        major_len * 0.6
+    } else {
+        theme.tick_minor_size
+    };
+    let minor_w = if ty.config.xtick_width_pt.is_some() {
+        (major_w * 0.75).max(0.25)
+    } else {
+        theme.tick_minor_width
+    };
+    let tick_out = match tick_dir {
+        TickDirection::Out | TickDirection::InOut => major_len,
         TickDirection::In => 0.0,
     };
     let tick_c = x_accent.unwrap_or(theme.tick_color);
@@ -710,44 +780,52 @@ pub(crate) fn tessellate_twin_y_chrome(
         .tick_label_size_x
         .filter(|s| s.is_finite() && *s > 0.0)
         .unwrap_or(theme.tick_label_size);
+    let positive_outward = is_bottom;
 
     for t in &tl.ticks.major {
         let px = twin_mapper.map_x(t.value);
         if !px.is_finite() || px < pb.x - 0.5 || px > pb.right() + 0.5 {
             continue;
         }
-        let (y1, y2) = tick_endpoints(pb.y, theme.tick_major_size, theme.tick_direction, false);
-        sb.b2
-            .push_line_segment(px, y1, px, y2, theme.tick_major_width, tick_col);
+        if major_len > 0.0 && major_w > 0.0 {
+            let (y1, y2) = tick_endpoints(spine_y, major_len, tick_dir, positive_outward);
+            sb.b2.push_line_segment(px, y1, px, y2, major_w, tick_col);
+        }
 
         if !t.label.is_empty() {
             let (_, th) = megaplot_style::estimate_text_size(&t.label, tick_fs, false);
+            let y_pt = if is_bottom {
+                spine_y + tick_out + theme.tick_major_pad + 0.5 * th
+            } else {
+                spine_y - tick_out - theme.tick_major_pad - 0.5 * th
+            };
             sb.labels.push(TextLabel {
                 text: t.label.clone(),
                 x_pt: px,
-                y_pt: pb.y - tick_out - theme.tick_major_pad - 0.5 * th,
+                y_pt,
                 font_size_pt: tick_fs,
                 weight: FontWeight::Normal,
                 color: tick_c,
                 align: TextAlign::Center,
-                rotation_deg: 0.0,
+                rotation_deg: ty.config.tick_rotation_x,
                 border_color: None,
                 border_width_pt: 0.0,
-                            bbox: None,
+                bbox: None,
             });
         }
     }
 
-    if ty.config.minor_ticks_x.unwrap_or(theme.tick_minor_visible) {
+    if ty.config.minor_ticks_x.unwrap_or(theme.tick_minor_visible)
+        && minor_len > 0.0
+        && minor_w > 0.0
+    {
         for &mv in &tl.ticks.minor {
             let px = twin_mapper.map_x(mv);
             if !px.is_finite() || px < pb.x - 0.5 || px > pb.right() + 0.5 {
                 continue;
             }
-            let (y1, y2) =
-                tick_endpoints(pb.y, theme.tick_minor_size, theme.tick_direction, false);
-            sb.b2
-                .push_line_segment(px, y1, px, y2, theme.tick_minor_width, tick_col);
+            let (y1, y2) = tick_endpoints(spine_y, minor_len, tick_dir, positive_outward);
+            sb.b2.push_line_segment(px, y1, px, y2, minor_w, tick_col);
         }
     }
 

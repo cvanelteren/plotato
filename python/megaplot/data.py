@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as _dt
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -91,9 +92,129 @@ def _get_column(data: Any, key: Any) -> Any:
     return data[key]
 
 
-def is_datetime_array(arr: np.ndarray) -> bool:
-    """Return True if the NumPy array holds datetime64 values."""
-    return np.issubdtype(arr.dtype, np.datetime64)
+def _is_cftime_scalar(obj: Any) -> bool:
+    """Return True if `obj` is a `cftime.datetime`-compatible scalar."""
+    if obj is None or isinstance(
+        obj, (bool, int, float, str, bytes, _dt.date, _dt.datetime, np.datetime64)
+    ):
+        return False
+    if obj is np.ma.masked:
+        return False
+    mod = getattr(type(obj), "__module__", "")
+    if mod.startswith("cftime"):
+        return hasattr(obj, "year") and hasattr(obj, "month") and hasattr(obj, "day")
+    return (
+        hasattr(obj, "calendar")
+        and hasattr(obj, "year")
+        and hasattr(obj, "month")
+        and hasattr(obj, "day")
+        and hasattr(obj, "strftime")
+    )
+
+
+def _is_stdlib_datetime_scalar(obj: Any) -> bool:
+    """Return True if `obj` is a Python `datetime.datetime`, `datetime.date`, or `np.datetime64`."""
+    if obj is None or isinstance(obj, bool):
+        return False
+    return isinstance(obj, (_dt.date, _dt.datetime, np.datetime64))
+
+
+def _first_non_null_object(arr: np.ndarray) -> Any:
+    for item in arr.ravel():
+        if item is None or item is np.ma.masked:
+            continue
+        if isinstance(item, float) and np.isnan(item):
+            continue
+        if isinstance(item, np.datetime64) and np.isnat(item):
+            continue
+        return item
+    return None
+
+
+def is_cftime_array(arr: Any) -> bool:
+    """Return True if `arr` holds `cftime.datetime` objects (including `xarray.CFTimeIndex`).
+
+    Returns False for `pandas.DatetimeIndex`, `numpy.datetime64`, Python `datetime`/`date`,
+    numeric arrays, and string/categorical arrays.
+    """
+    if arr is None or isinstance(arr, (str, bytes, Mapping)):
+        return False
+    cls_name = type(arr).__name__
+    mod = getattr(type(arr), "__module__", "")
+    if cls_name == "CFTimeIndex":
+        return True
+    if cls_name == "DatetimeIndex" and mod.startswith("pandas"):
+        return False
+    if isinstance(arr, np.ndarray):
+        if arr.dtype != object or arr.size == 0:
+            return False
+        first = _first_non_null_object(arr)
+        return _is_cftime_scalar(first)
+    if _is_xarray_dataarray(arr):
+        raw_vals = arr.values
+        if isinstance(raw_vals, np.ndarray):
+            return is_cftime_array(raw_vals)
+    if hasattr(arr, "to_numpy") and callable(arr.to_numpy):
+        try:
+            np_arr = np.asarray(arr.to_numpy())
+        except Exception:
+            return False
+        return is_cftime_array(np_arr)
+    if hasattr(arr, "values") and not isinstance(arr, Mapping):
+        try:
+            np_arr = np.asarray(arr.values)
+        except Exception:
+            return False
+        return is_cftime_array(np_arr)
+    if isinstance(arr, Sequence):
+        for item in arr:
+            if item is None or item is np.ma.masked:
+                continue
+            if isinstance(item, float) and np.isnan(item):
+                continue
+            return _is_cftime_scalar(item)
+        return False
+    return False
+
+
+def is_datetime_array(arr: Any) -> bool:
+    """Return True if `arr` holds `datetime64`, `pandas.DatetimeIndex`, or Python `datetime`/`date` values."""
+    if arr is None or isinstance(arr, (str, bytes, Mapping)):
+        return False
+    cls_name = type(arr).__name__
+    mod = getattr(type(arr), "__module__", "")
+    if cls_name == "CFTimeIndex":
+        return False
+    if cls_name == "DatetimeIndex" and mod.startswith("pandas"):
+        return True
+    if isinstance(arr, np.ndarray):
+        if np.issubdtype(arr.dtype, np.datetime64):
+            return True
+        if arr.dtype == object and arr.size > 0:
+            first = _first_non_null_object(arr)
+            return _is_stdlib_datetime_scalar(first)
+        return False
+    if _is_xarray_dataarray(arr):
+        return is_datetime_array(np.asarray(arr.values))
+    if hasattr(arr, "to_numpy") and callable(arr.to_numpy):
+        try:
+            return is_datetime_array(np.asarray(arr.to_numpy()))
+        except Exception:
+            return False
+    if hasattr(arr, "values") and not isinstance(arr, Mapping):
+        try:
+            return is_datetime_array(np.asarray(arr.values))
+        except Exception:
+            return False
+    if isinstance(arr, Sequence):
+        for item in arr:
+            if item is None or item is np.ma.masked:
+                continue
+            if isinstance(item, float) and np.isnan(item):
+                continue
+            return _is_stdlib_datetime_scalar(item)
+        return False
+    return False
 
 
 def is_categorical_array(arr: np.ndarray) -> bool:
@@ -108,6 +229,57 @@ def is_categorical_array(arr: np.ndarray) -> bool:
     return False
 
 
+def _datetime_array_to_unix_seconds(arr: np.ndarray) -> np.ndarray:
+    """Convert a `datetime64` or Python `datetime`/`date` 1D array to Unix seconds (float64)."""
+    if np.issubdtype(arr.dtype, np.datetime64):
+        nat_mask = np.isnat(arr)
+        if arr.dtype == np.dtype("datetime64[ns]"):
+            ns = arr.astype(np.int64)
+            secs = ns.astype(np.float64) / 1e9
+        else:
+            us = arr.astype("datetime64[us]").astype(np.int64)
+            secs = us.astype(np.float64) / 1e6
+        if np.any(nat_mask):
+            secs = np.where(nat_mask, np.nan, secs)
+        return secs
+    epoch = _dt.datetime(1970, 1, 1)
+    out = np.empty(arr.size, dtype=np.float64)
+    for i, item in enumerate(arr.ravel()):
+        if item is None or item is np.ma.masked:
+            out[i] = np.nan
+        elif isinstance(item, np.datetime64):
+            if np.isnat(item):
+                out[i] = np.nan
+            else:
+                out[i] = float(item.astype("datetime64[us]").astype(np.int64)) / 1e6
+        elif isinstance(item, _dt.datetime):
+            if item.tzinfo is not None:
+                out[i] = float(item.timestamp())
+            else:
+                out[i] = (item - epoch).total_seconds()
+        elif isinstance(item, _dt.date):
+            out[i] = (_dt.datetime(item.year, item.month, item.day) - epoch).total_seconds()
+        else:
+            out[i] = float(item)
+    return out
+
+
+def _cftime_array_to_day_offsets(arr: np.ndarray) -> np.ndarray:
+    """Convert a 1D `cftime.datetime` object array to float64 day offsets from the first valid date."""
+    flat = arr.ravel()
+    t0 = _first_non_null_object(flat)
+    if t0 is None:
+        return np.full(flat.size, np.nan, dtype=np.float64)
+    out = np.empty(flat.size, dtype=np.float64)
+    for i, item in enumerate(flat):
+        if item is None or item is np.ma.masked:
+            out[i] = np.nan
+        else:
+            delta = item - t0
+            out[i] = delta.days + (delta.seconds + delta.microseconds / 1e6) / 86400.0
+    return out
+
+
 def to_numeric_or_categorical(
     val: Any,
 ) -> tuple[np.ndarray, list[str] | None, bool]:
@@ -116,10 +288,10 @@ def to_numeric_or_categorical(
     Preserves zero-copy `float64`, `float32`, `int64`, `int32` NumPy arrays when possible.
     """
     arr = _to_numpy_1d(val)
+    if is_cftime_array(arr):
+        return _cftime_array_to_day_offsets(arr), None, False
     if is_datetime_array(arr):
-        ns = arr.astype("datetime64[ns]").astype(np.int64)
-        secs = ns.astype(np.float64) / 1e9
-        return secs, None, True
+        return _datetime_array_to_unix_seconds(arr), None, True
     if is_categorical_array(arr):
         labels = list(dict.fromkeys(str(v) for v in arr))
         index_map = {lbl: float(idx) for idx, lbl in enumerate(labels)}
@@ -357,9 +529,16 @@ def extract_axis_metadata(obj: Any) -> dict[str, Any]:
                 arr = np.asarray(raw_vals)
 
             if arr.ndim == 1 and arr.size >= 2:
-                if is_datetime_array(arr):
-                    num = arr.astype("datetime64[ns]").astype(np.int64)
-                    descending = bool(np.all(np.diff(num) < 0))
+                if is_cftime_array(arr):
+                    num = _cftime_array_to_day_offsets(arr)
+                    descending = bool(
+                        np.all(np.isfinite(num)) and np.all(np.diff(num) < 0.0)
+                    )
+                elif is_datetime_array(arr):
+                    num = _datetime_array_to_unix_seconds(arr)
+                    descending = bool(
+                        np.all(np.isfinite(num)) and np.all(np.diff(num) < 0.0)
+                    )
                 elif np.issubdtype(arr.dtype, np.number) or (
                     arr.dtype == object and not is_categorical_array(arr)
                 ):

@@ -286,14 +286,45 @@ impl FigureSpec {
     }
 
     pub fn axes_mut(&mut self, id: usize) -> Option<&mut AxesSpec> {
-        self.axes.iter_mut().find(|a| a.id == id)
+        fn find_mut(ax: &mut AxesSpec, id: usize) -> Option<&mut AxesSpec> {
+            if ax.id == id {
+                return Some(ax);
+            }
+            if let Some(tx) = &mut ax.twin_x
+                && let Some(found) = find_mut(tx, id)
+            {
+                return Some(found);
+            }
+            if let Some(ty) = &mut ax.twin_y
+                && let Some(found) = find_mut(ty, id)
+            {
+                return Some(found);
+            }
+            for twin in &mut ax.extra_twins {
+                if let Some(found) = find_mut(twin, id) {
+                    return Some(found);
+                }
+            }
+            for panel in &mut ax.panels {
+                if let Some(found) = find_mut(&mut panel.axes, id) {
+                    return Some(found);
+                }
+            }
+            for inset in &mut ax.insets {
+                if let Some(found) = find_mut(&mut inset.axes, id) {
+                    return Some(found);
+                }
+            }
+            None
+        }
+        self.axes.iter_mut().find_map(|ax| find_mut(ax, id))
     }
 
     pub fn axes_ref(&self, id: usize) -> Option<&AxesSpec> {
-        self.axes.iter().find(|a| a.id == id)
+        self.axes_ref_any(id)
     }
 
-    /// Recursively search top-level axes, twin axes (`twin_x`/`twin_y`), and marginal panels for `id`.
+    /// Recursively search top-level axes, twin axes (`twin_x`/`twin_y`/`extra_twins`), marginal panels, and insets for `id`.
     pub fn axes_ref_any(&self, id: usize) -> Option<&AxesSpec> {
         fn find_in(ax: &AxesSpec, id: usize) -> Option<&AxesSpec> {
             if ax.id == id {
@@ -309,6 +340,11 @@ impl FigureSpec {
             {
                 return Some(found);
             }
+            for twin in &ax.extra_twins {
+                if let Some(found) = find_in(twin, id) {
+                    return Some(found);
+                }
+            }
             for panel in &ax.panels {
                 if let Some(found) = find_in(&panel.axes, id) {
                     return Some(found);
@@ -322,6 +358,41 @@ impl FigureSpec {
             None
         }
         self.axes.iter().find_map(|ax| find_in(ax, id))
+    }
+
+    /// Collect all axes IDs recursively (top-level axes, `twin_x`, `twin_y`, `extra_twins`, panels, insets).
+    pub fn all_axes_ids(&self) -> Vec<usize> {
+        fn collect(ax: &AxesSpec, out: &mut Vec<usize>) {
+            out.push(ax.id);
+            if let Some(tx) = &ax.twin_x {
+                collect(tx, out);
+            }
+            if let Some(ty) = &ax.twin_y {
+                collect(ty, out);
+            }
+            for twin in &ax.extra_twins {
+                collect(twin, out);
+            }
+            for panel in &ax.panels {
+                collect(&panel.axes, out);
+            }
+            for inset in &ax.insets {
+                collect(&inset.axes, out);
+            }
+        }
+        let mut out = Vec::with_capacity(self.axes.len());
+        for ax in &self.axes {
+            collect(ax, &mut out);
+        }
+        out
+    }
+
+    /// Return the next unused axes ID across all top-level and nested axes.
+    pub fn next_axes_id(&self) -> usize {
+        self.all_axes_ids()
+            .into_iter()
+            .max()
+            .map_or(0, |m| m + 1)
     }
 
     pub fn with_theme(mut self, theme: Theme) -> Self {
@@ -568,6 +639,9 @@ impl FigureSpec {
             }
             if let Some(ty) = &ax.twin_y {
                 collect_nested_ids(ty, ids);
+            }
+            for twin in &ax.extra_twins {
+                collect_nested_ids(twin, ids);
             }
             for panel in &ax.panels {
                 collect_nested_ids(&panel.axes, ids);
@@ -933,6 +1007,24 @@ pub struct ExternalImageOverlay {
     pub alpha: f32,
 }
 
+/// Explicit offset position for a single axes spine (e.g., `('axes', 1.2)` or `('outward', 20.0)`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SpineOffset {
+    pub side: Side,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub axes_frac: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outward_pt: Option<f64>,
+}
+
+/// Distinguishes twin axes sharing host X (`TwinX`, independent Y axis) vs sharing host Y
+/// (`TwinY`, independent X axis).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum TwinKind {
+    TwinX,
+    TwinY,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AxesSpec {
     pub id: usize,
@@ -946,6 +1038,10 @@ pub struct AxesSpec {
     pub twin_x: Option<Box<AxesSpec>>,
     #[serde(default)]
     pub twin_y: Option<Box<AxesSpec>>,
+    #[serde(default)]
+    pub extra_twins: Vec<AxesSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub twin_kind: Option<TwinKind>,
     #[serde(default)]
     pub patches: Vec<PatchSpec>,
     #[serde(default)]
@@ -966,6 +1062,8 @@ impl AxesSpec {
             panels: Vec::new(),
             twin_x: None,
             twin_y: None,
+            extra_twins: Vec::new(),
+            twin_kind: None,
             patches: Vec::new(),
             insets: Vec::new(),
             external_image: None,
@@ -1138,6 +1236,9 @@ impl AxesSpec {
         if let Some(ty) = &self.twin_y {
             out.extend(ty.auto_legend_entries());
         }
+        for twin in &self.extra_twins {
+            out.extend(twin.auto_legend_entries());
+        }
         for inset in &self.insets {
             out.extend(inset.axes.auto_legend_entries());
         }
@@ -1209,6 +1310,27 @@ impl AxesSpec {
         }
         if let Some(ty) = &self.twin_y {
             ty.validate()?;
+        }
+        for twin in &self.extra_twins {
+            twin.validate()?;
+        }
+        for off in &self.config.spine_offsets {
+            if let Some(f) = off.axes_frac
+                && !f.is_finite()
+            {
+                return Err(CoreError::InvalidSpec(format!(
+                    "axes {} spine_offset axes_frac must be finite",
+                    self.id
+                )));
+            }
+            if let Some(pt) = off.outward_pt
+                && !pt.is_finite()
+            {
+                return Err(CoreError::InvalidSpec(format!(
+                    "axes {} spine_offset outward_pt must be finite",
+                    self.id
+                )));
+            }
         }
         for inset in &self.insets {
             if inset.bounds_frac.iter().any(|&v| !v.is_finite())
@@ -1705,6 +1827,8 @@ pub struct AxesConfig {
     pub abc_border: bool,
     #[serde(default)]
     pub abc_bbox: bool,
+    #[serde(default)]
+    pub spine_offsets: Vec<SpineOffset>,
 }
 
 impl Default for AxesConfig {
@@ -1785,6 +1909,7 @@ impl Default for AxesConfig {
             title_bbox: false,
             abc_border: false,
             abc_bbox: false,
+            spine_offsets: Vec::new(),
         }
     }
 }

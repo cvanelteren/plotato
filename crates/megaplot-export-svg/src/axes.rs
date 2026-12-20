@@ -10,12 +10,13 @@ use crate::util::{
     text_anchor_str, write_escaped_xml,
 };
 use megaplot_core::{
-    AxesProjection, AxesSpec, FigureSpec, PatchSpec, ScaleKind, SeriesSpec, Side, compute_ticks,
+    AxesProjection, AxesSpec, FigureSpec, PatchSpec, ScaleKind, SeriesSpec, Side, TwinKind,
+    compute_ticks,
 };
 use megaplot_geo::{
     GeoProjection, WcsGridOverlay, WcsSpec, project_lonlat, project_lonlat_shifted,
 };
-use megaplot_layout::{AxesLayout, Rect};
+use megaplot_layout::{AxesLayout, Rect, TwinAxisLayout, resolve_spine_coord};
 use megaplot_style::{
     Color, FontWeight, HatchPattern, LineStyle, SpineVisibility, TextAlign, Theme, TickDirection,
     estimate_text_size, format_mathtext,
@@ -348,6 +349,20 @@ fn render_annotations(out: &mut String, ax: &AxesSpec, al: &AxesLayout, theme: &
     }
     if let (Some(ty), Some(tl)) = (ax.twin_y.as_deref(), al.twin_y.as_deref()) {
         render_axes_annotations_with_bounds(out, ty, al, tl.bounds, al.y_bounds, theme);
+    }
+    for (twin, tl) in ax.extra_twins.iter().zip(al.extra_twins.iter()) {
+        let kind = tl
+            .kind
+            .or(twin.twin_kind)
+            .unwrap_or(TwinKind::TwinX);
+        match kind {
+            TwinKind::TwinX => {
+                render_axes_annotations_with_bounds(out, twin, al, al.x_bounds, tl.bounds, theme);
+            }
+            TwinKind::TwinY => {
+                render_axes_annotations_with_bounds(out, twin, al, tl.bounds, al.y_bounds, theme);
+            }
+        }
     }
 }
 
@@ -691,10 +706,16 @@ fn render_axes_2d(
         out.push_str("</g>\n");
     }
 
-    // 3. Host series + patches + twin_x/twin_y series inside host plot_box clipPath
+    // 3. Host series + patches + twin_x/twin_y/extra_twins series inside host plot_box clipPath
     let has_twin_x = ax.twin_x.is_some() && al.twin_x.is_some();
     let has_twin_y = ax.twin_y.is_some() && al.twin_y.is_some();
-    if !ax.series.is_empty() || !ax.patches.is_empty() || has_twin_x || has_twin_y {
+    let has_extra_twins = !ax.extra_twins.is_empty() && !al.extra_twins.is_empty();
+    if !ax.series.is_empty()
+        || !ax.patches.is_empty()
+        || has_twin_x
+        || has_twin_y
+        || has_extra_twins
+    {
         let _ = writeln!(out, "<g clip-path=\"url(#{clip_id})\">");
         render_reference_patches(out, &ax.patches, &mapper, theme, ax.config.hatch, hatches);
         for &idx in series_order {
@@ -736,6 +757,32 @@ fn render_axes_2d(
             };
             render_axes_series_and_patches(out, spec, ty, &twin_mapper, theme, hatches)?;
         }
+        for (twin, tl) in ax.extra_twins.iter().zip(al.extra_twins.iter()) {
+            let kind = tl.kind.or(twin.twin_kind).unwrap_or(TwinKind::TwinX);
+            let twin_mapper = match kind {
+                TwinKind::TwinX => DataMapper2D {
+                    plot_box: pb,
+                    x_bounds: al.x_bounds,
+                    y_bounds: tl.bounds,
+                    xscale: &ax.config.xscale,
+                    yscale: &twin.config.yscale,
+                    invert_x: ax.config.invert_x,
+                    invert_y: twin.config.invert_y,
+                    color_norm: &twin.config.color_norm,
+                },
+                TwinKind::TwinY => DataMapper2D {
+                    plot_box: pb,
+                    x_bounds: tl.bounds,
+                    y_bounds: al.y_bounds,
+                    xscale: &twin.config.xscale,
+                    yscale: &ax.config.yscale,
+                    invert_x: twin.config.invert_x,
+                    invert_y: ax.config.invert_y,
+                    color_norm: &twin.config.color_norm,
+                },
+            };
+            render_axes_series_and_patches(out, spec, twin, &twin_mapper, theme, hatches)?;
+        }
         out.push_str("</g>\n");
     }
 
@@ -756,10 +803,38 @@ fn render_axes_2d(
         theme.axes_spines
     };
     let spines = ax.config.spines.unwrap_or(default_spines);
-    let draw_right =
-        spines.right || (has_twin_x && ax.twin_x.as_deref().and_then(|t| t.config.spines).map(|s| s.right).unwrap_or(true));
-    let draw_top =
-        spines.top || (has_twin_y && ax.twin_y.as_deref().and_then(|t| t.config.spines).map(|s| s.top).unwrap_or(true));
+    let twin_x_on_default_right = has_twin_x
+        && al
+            .twin_x
+            .as_deref()
+            .is_some_and(|tl| {
+                tl.side.unwrap_or(Side::Right) == Side::Right
+                    && tl.spine_pos_pt.is_none_or(|p| (p - pb.right()).abs() <= 1e-6)
+            });
+    let twin_y_on_default_top = has_twin_y
+        && al
+            .twin_y
+            .as_deref()
+            .is_some_and(|tl| {
+                tl.side.unwrap_or(Side::Top) == Side::Top
+                    && tl.spine_pos_pt.is_none_or(|p| (p - pb.y).abs() <= 1e-6)
+            });
+    let draw_right = spines.right
+        || (twin_x_on_default_right
+            && ax
+                .twin_x
+                .as_deref()
+                .and_then(|t| t.config.spines)
+                .map(|s| s.right)
+                .unwrap_or(true));
+    let draw_top = spines.top
+        || (twin_y_on_default_top
+            && ax
+                .twin_y
+                .as_deref()
+                .and_then(|t| t.config.spines)
+                .map(|s| s.top)
+                .unwrap_or(true));
 
     let (sx0, sx1) = if let Some((bx0, bx1)) = al.spine_x_bounds {
         let mx0 = mapper.map_x(bx0);
@@ -852,30 +927,49 @@ fn render_axes_2d(
     let x_on_top = al.x_tick_loc == Some(Side::Top);
     let y_on_right = al.y_tick_loc == Some(Side::Right);
 
+    let has_left_offset = al.spine_offsets.iter().any(|o| o.side == Side::Left);
+    let has_bottom_offset = al.spine_offsets.iter().any(|o| o.side == Side::Bottom);
+    let left_spine_x = if has_left_offset {
+        resolve_spine_coord(pb, Side::Left, &al.spine_offsets)
+    } else if y_spine_centered {
+        y_spine_x
+    } else {
+        pb.x
+    };
+    let right_spine_x = resolve_spine_coord(pb, Side::Right, &al.spine_offsets);
+    let bottom_spine_y = if has_bottom_offset {
+        resolve_spine_coord(pb, Side::Bottom, &al.spine_offsets)
+    } else if x_spine_centered {
+        x_spine_y
+    } else {
+        pb.bottom()
+    };
+    let top_spine_y = resolve_spine_coord(pb, Side::Top, &al.spine_offsets);
+
     if edge_lw > 0.0 {
         let left_c = all_spines_col.unwrap_or(if y_on_right { edge_col } else { y_edge_col });
         let right_c = all_spines_col.unwrap_or(if y_on_right { y_edge_col } else { edge_col });
         let bottom_c = all_spines_col.unwrap_or(if x_on_top { edge_col } else { x_edge_col });
         let top_c = all_spines_col.unwrap_or(if x_on_top { x_edge_col } else { edge_col });
-        if y_spine_centered {
+        if y_spine_centered && !has_left_offset {
             if spines.left && y_edge_col.a > 0.0 {
                 push_spine_line(out, y_spine_x, sy0, y_spine_x, sy1, y_edge_col, edge_lw);
             }
         } else if spines.left && left_c.a > 0.0 {
-            push_spine_line(out, pb.x, sy0, pb.x, sy1, left_c, edge_lw);
+            push_spine_line(out, left_spine_x, sy0, left_spine_x, sy1, left_c, edge_lw);
         }
-        if x_spine_centered {
+        if x_spine_centered && !has_bottom_offset {
             if spines.bottom && x_edge_col.a > 0.0 {
                 push_spine_line(out, sx0, x_spine_y, sx1, x_spine_y, x_edge_col, edge_lw);
             }
         } else if spines.bottom && bottom_c.a > 0.0 {
-            push_spine_line(out, sx0, pb.bottom(), sx1, pb.bottom(), bottom_c, edge_lw);
+            push_spine_line(out, sx0, bottom_spine_y, sx1, bottom_spine_y, bottom_c, edge_lw);
         }
         if draw_top && top_c.a > 0.0 {
-            push_spine_line(out, sx0, pb.y, sx1, pb.y, top_c, edge_lw);
+            push_spine_line(out, sx0, top_spine_y, sx1, top_spine_y, top_c, edge_lw);
         }
         if draw_right && right_c.a > 0.0 {
-            push_spine_line(out, pb.right(), sy0, pb.right(), sy1, right_c, edge_lw);
+            push_spine_line(out, right_spine_x, sy0, right_spine_x, sy1, right_c, edge_lw);
         }
     }
 
@@ -983,12 +1077,12 @@ fn render_axes_2d(
         .filter(|s| s.is_finite() && *s > 0.0)
         .unwrap_or(theme.tick_label_size);
 
-    let x_tick_y = if al.x_tick_loc.is_none() && x_spine_centered {
+    let x_tick_y = if al.x_tick_loc.is_none() && x_spine_centered && !has_bottom_offset {
         x_spine_y
     } else if x_on_top {
-        pb.y
+        top_spine_y
     } else {
-        pb.bottom()
+        bottom_spine_y
     };
     let x_tick_pos_outward = !x_on_top;
 
@@ -1057,12 +1151,12 @@ fn render_axes_2d(
         }
     }
 
-    let y_tick_x = if al.y_tick_loc.is_none() && y_spine_centered {
+    let y_tick_x = if al.y_tick_loc.is_none() && y_spine_centered && !has_left_offset {
         y_spine_x
     } else if y_on_right {
-        pb.right()
+        right_spine_x
     } else {
-        pb.x
+        left_spine_x
     };
     let y_tick_pos_outward = y_on_right;
 
@@ -1112,138 +1206,54 @@ fn render_axes_2d(
         }
     }
 
-    let tick_out = match theme.tick_direction {
-        TickDirection::Out | TickDirection::InOut => theme.tick_major_size,
-        TickDirection::In => 0.0,
-    };
-
-    // 6. Twin-X right ticks, labels & axis label
+    // 6. Twin-X, Twin-Y, and extra_twins spines, ticks, tick labels & axis labels
     if let (Some(tx), Some(tx_layout)) = (ax.twin_x.as_deref(), al.twin_x.as_deref()) {
-        let twin_mapper = DataMapper2D {
-            plot_box: pb,
-            x_bounds: al.x_bounds,
-            y_bounds: tx_layout.bounds,
-            xscale: &ax.config.xscale,
-            yscale: &tx.config.yscale,
-            invert_x: ax.config.invert_x,
-            invert_y: tx.config.invert_y,
-            color_norm: &tx.config.color_norm,
-        };
-        let tx_spine_col = tx.config.y_color;
-        if let Some(sc) = tx_spine_col
-            && theme.axes_linewidth > 0.0
-            && sc.a > 0.0
-        {
-            push_spine_line(out, pb.right(), pb.y, pb.right(), pb.bottom(), sc, theme.axes_linewidth);
-        }
-        let tx_tick_col = tx_spine_col.unwrap_or(theme.tick_color);
-        let tx_tick_fs = tx
-            .config
-            .tick_label_size_y
-            .filter(|s| s.is_finite() && *s > 0.0)
-            .unwrap_or(theme.tick_label_size);
-        for t in &tx_layout.ticks.major {
-            let py = twin_mapper.map_y(t.value);
-            if !py.is_finite() || py < pb.y - 0.5 || py > pb.bottom() + 0.5 {
-                continue;
-            }
-            let (x1, x2) =
-                tick_endpoints(pb.right(), theme.tick_major_size, theme.tick_direction, true);
-            push_tick_line(out, x1, py, x2, py, tx_tick_col, theme.tick_major_width);
-            if !t.label.is_empty() {
-                let label_x = pb.right() + tick_out + theme.tick_major_pad;
-                push_text(
-                    out,
-                    &t.label,
-                    label_x,
-                    py,
-                    tx_tick_fs,
-                    FontWeight::Normal,
-                    tx_tick_col,
-                    TextAlign::Left,
-                    0.0,
-                );
-            }
-        }
-        if tx.config.minor_ticks_y.unwrap_or(theme.tick_minor_visible) {
-            for &mv in &tx_layout.ticks.minor {
-                let py = twin_mapper.map_y(mv);
-                if !py.is_finite() || py < pb.y - 0.5 || py > pb.bottom() + 0.5 {
-                    continue;
-                }
-                let (x1, x2) =
-                    tick_endpoints(pb.right(), theme.tick_minor_size, theme.tick_direction, true);
-                push_tick_line(out, x1, py, x2, py, tx_tick_col, theme.tick_minor_width);
-            }
-        }
-        if let Some(lbl) = &tx_layout.label {
-            push_positioned_text(out, lbl);
-        }
+        render_twin_chrome(
+            out,
+            ax,
+            al,
+            tx,
+            tx_layout,
+            TwinKind::TwinX,
+            theme,
+            spines.left,
+            draw_right,
+            draw_top,
+            spines.bottom,
+        );
     }
 
-    // 7. Twin-Y top ticks, labels & axis label
     if let (Some(ty), Some(ty_layout)) = (ax.twin_y.as_deref(), al.twin_y.as_deref()) {
-        let twin_mapper = DataMapper2D {
-            plot_box: pb,
-            x_bounds: ty_layout.bounds,
-            y_bounds: al.y_bounds,
-            xscale: &ty.config.xscale,
-            yscale: &ax.config.yscale,
-            invert_x: ty.config.invert_x,
-            invert_y: ax.config.invert_y,
-            color_norm: &ty.config.color_norm,
-        };
-        let ty_spine_col = ty.config.x_color;
-        if let Some(sc) = ty_spine_col
-            && theme.axes_linewidth > 0.0
-            && sc.a > 0.0
-        {
-            push_spine_line(out, pb.x, pb.y, pb.right(), pb.y, sc, theme.axes_linewidth);
-        }
-        let ty_tick_col = ty_spine_col.unwrap_or(theme.tick_color);
-        let ty_tick_fs = ty
-            .config
-            .tick_label_size_x
-            .filter(|s| s.is_finite() && *s > 0.0)
-            .unwrap_or(theme.tick_label_size);
-        for t in &ty_layout.ticks.major {
-            let px = twin_mapper.map_x(t.value);
-            if !px.is_finite() || px < pb.x - 0.5 || px > pb.right() + 0.5 {
-                continue;
-            }
-            let (y1, y2) =
-                tick_endpoints(pb.y, theme.tick_major_size, theme.tick_direction, false);
-            push_tick_line(out, px, y1, px, y2, ty_tick_col, theme.tick_major_width);
-            if !t.label.is_empty() {
-                let (_, th) = estimate_text_size(&t.label, ty_tick_fs, false);
-                let anchor_y = pb.y - tick_out - theme.tick_major_pad - 0.5 * th;
-                push_text(
-                    out,
-                    &t.label,
-                    px,
-                    anchor_y,
-                    ty_tick_fs,
-                    FontWeight::Normal,
-                    ty_tick_col,
-                    TextAlign::Center,
-                    0.0,
-                );
-            }
-        }
-        if ty.config.minor_ticks_x.unwrap_or(theme.tick_minor_visible) {
-            for &mv in &ty_layout.ticks.minor {
-                let px = twin_mapper.map_x(mv);
-                if !px.is_finite() || px < pb.x - 0.5 || px > pb.right() + 0.5 {
-                    continue;
-                }
-                let (y1, y2) =
-                    tick_endpoints(pb.y, theme.tick_minor_size, theme.tick_direction, false);
-                push_tick_line(out, px, y1, px, y2, ty_tick_col, theme.tick_minor_width);
-            }
-        }
-        if let Some(lbl) = &ty_layout.label {
-            push_positioned_text(out, lbl);
-        }
+        render_twin_chrome(
+            out,
+            ax,
+            al,
+            ty,
+            ty_layout,
+            TwinKind::TwinY,
+            theme,
+            spines.left,
+            draw_right,
+            draw_top,
+            spines.bottom,
+        );
+    }
+
+    for (twin, tl) in ax.extra_twins.iter().zip(al.extra_twins.iter()) {
+        let kind = tl.kind.or(twin.twin_kind).unwrap_or(TwinKind::TwinX);
+        render_twin_chrome(
+            out,
+            ax,
+            al,
+            twin,
+            tl,
+            kind,
+            theme,
+            spines.left,
+            draw_right,
+            draw_top,
+            spines.bottom,
+        );
     }
 
     // 8. Secondary axes (spines if hidden, outward ticks, tick labels, and positioned label)
@@ -1262,6 +1272,268 @@ fn render_axes_2d(
     }
 
     Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_twin_chrome(
+    out: &mut String,
+    host_ax: &AxesSpec,
+    al: &AxesLayout,
+    twin: &AxesSpec,
+    tl: &TwinAxisLayout,
+    kind: TwinKind,
+    theme: &Theme,
+    host_left_drawn: bool,
+    host_right_drawn: bool,
+    host_top_drawn: bool,
+    host_bottom_drawn: bool,
+) {
+    let pb = al.plot_box;
+    match kind {
+        TwinKind::TwinX => {
+            let twin_mapper = DataMapper2D {
+                plot_box: pb,
+                x_bounds: al.x_bounds,
+                y_bounds: tl.bounds,
+                xscale: &host_ax.config.xscale,
+                yscale: &twin.config.yscale,
+                invert_x: host_ax.config.invert_x,
+                invert_y: twin.config.invert_y,
+                color_norm: &twin.config.color_norm,
+            };
+            let side = tl.side.unwrap_or(Side::Right);
+            let is_left = side == Side::Left;
+            let default_x = if is_left { pb.x } else { pb.right() };
+            let spine_x = tl
+                .spine_pos_pt
+                .unwrap_or_else(|| resolve_spine_coord(pb, side, &twin.config.spine_offsets));
+            let is_offset = (spine_x - default_x).abs() > 1e-6;
+            let draw_spine = twin
+                .config
+                .spines
+                .map(|s| if is_left { s.left } else { s.right })
+                .unwrap_or(true);
+            let host_drew_same = if is_left {
+                host_left_drawn
+            } else {
+                host_right_drawn
+            };
+            let spine_col = twin.config.y_color.unwrap_or(theme.axes_edgecolor);
+            if draw_spine
+                && (is_offset || twin.config.y_color.is_some() || !host_drew_same)
+                && theme.axes_linewidth > 0.0
+                && spine_col.a > 0.0
+            {
+                push_spine_line(
+                    out,
+                    spine_x,
+                    pb.y,
+                    spine_x,
+                    pb.bottom(),
+                    spine_col,
+                    theme.axes_linewidth,
+                );
+            }
+            let tick_col = twin.config.y_color.unwrap_or(theme.tick_color);
+            let tick_dir = twin.config.tick_dir_y.unwrap_or(theme.tick_direction);
+            let major_len = twin
+                .config
+                .ytick_len_pt
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .unwrap_or(theme.tick_major_size);
+            let major_w = twin
+                .config
+                .ytick_width_pt
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .unwrap_or(theme.tick_major_width);
+            let minor_len = if twin.config.ytick_len_pt.is_some() {
+                major_len * 0.6
+            } else {
+                theme.tick_minor_size
+            };
+            let minor_w = if twin.config.ytick_width_pt.is_some() {
+                (major_w * 0.75).max(0.25)
+            } else {
+                theme.tick_minor_width
+            };
+            let tick_out = match tick_dir {
+                TickDirection::Out | TickDirection::InOut => major_len,
+                TickDirection::In => 0.0,
+            };
+            let tick_fs = twin
+                .config
+                .tick_label_size_y
+                .filter(|s| s.is_finite() && *s > 0.0)
+                .unwrap_or(theme.tick_label_size);
+            let positive_outward = !is_left;
+            for t in &tl.ticks.major {
+                let py = twin_mapper.map_y(t.value);
+                if !py.is_finite() || py < pb.y - 0.5 || py > pb.bottom() + 0.5 {
+                    continue;
+                }
+                if major_len > 0.0 && major_w > 0.0 {
+                    let (x1, x2) = tick_endpoints(spine_x, major_len, tick_dir, positive_outward);
+                    push_tick_line(out, x1, py, x2, py, tick_col, major_w);
+                }
+                if !t.label.is_empty() {
+                    let (label_x, align) = if is_left {
+                        (spine_x - tick_out - theme.tick_major_pad, TextAlign::Right)
+                    } else {
+                        (spine_x + tick_out + theme.tick_major_pad, TextAlign::Left)
+                    };
+                    push_text(
+                        out,
+                        &t.label,
+                        label_x,
+                        py,
+                        tick_fs,
+                        FontWeight::Normal,
+                        tick_col,
+                        align,
+                        twin.config.tick_rotation_y,
+                    );
+                }
+            }
+            if twin.config.minor_ticks_y.unwrap_or(theme.tick_minor_visible)
+                && minor_len > 0.0
+                && minor_w > 0.0
+            {
+                for &mv in &tl.ticks.minor {
+                    let py = twin_mapper.map_y(mv);
+                    if !py.is_finite() || py < pb.y - 0.5 || py > pb.bottom() + 0.5 {
+                        continue;
+                    }
+                    let (x1, x2) = tick_endpoints(spine_x, minor_len, tick_dir, positive_outward);
+                    push_tick_line(out, x1, py, x2, py, tick_col, minor_w);
+                }
+            }
+            if let Some(lbl) = &tl.label {
+                push_positioned_text(out, lbl);
+            }
+        }
+        TwinKind::TwinY => {
+            let twin_mapper = DataMapper2D {
+                plot_box: pb,
+                x_bounds: tl.bounds,
+                y_bounds: al.y_bounds,
+                xscale: &twin.config.xscale,
+                yscale: &host_ax.config.yscale,
+                invert_x: twin.config.invert_x,
+                invert_y: host_ax.config.invert_y,
+                color_norm: &twin.config.color_norm,
+            };
+            let side = tl.side.unwrap_or(Side::Top);
+            let is_bottom = side == Side::Bottom;
+            let default_y = if is_bottom { pb.bottom() } else { pb.y };
+            let spine_y = tl
+                .spine_pos_pt
+                .unwrap_or_else(|| resolve_spine_coord(pb, side, &twin.config.spine_offsets));
+            let is_offset = (spine_y - default_y).abs() > 1e-6;
+            let draw_spine = twin
+                .config
+                .spines
+                .map(|s| if is_bottom { s.bottom } else { s.top })
+                .unwrap_or(true);
+            let host_drew_same = if is_bottom {
+                host_bottom_drawn
+            } else {
+                host_top_drawn
+            };
+            let spine_col = twin.config.x_color.unwrap_or(theme.axes_edgecolor);
+            if draw_spine
+                && (is_offset || twin.config.x_color.is_some() || !host_drew_same)
+                && theme.axes_linewidth > 0.0
+                && spine_col.a > 0.0
+            {
+                push_spine_line(
+                    out,
+                    pb.x,
+                    spine_y,
+                    pb.right(),
+                    spine_y,
+                    spine_col,
+                    theme.axes_linewidth,
+                );
+            }
+            let tick_col = twin.config.x_color.unwrap_or(theme.tick_color);
+            let tick_dir = twin.config.tick_dir_x.unwrap_or(theme.tick_direction);
+            let major_len = twin
+                .config
+                .xtick_len_pt
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .unwrap_or(theme.tick_major_size);
+            let major_w = twin
+                .config
+                .xtick_width_pt
+                .filter(|v| v.is_finite() && *v >= 0.0)
+                .unwrap_or(theme.tick_major_width);
+            let minor_len = if twin.config.xtick_len_pt.is_some() {
+                major_len * 0.6
+            } else {
+                theme.tick_minor_size
+            };
+            let minor_w = if twin.config.xtick_width_pt.is_some() {
+                (major_w * 0.75).max(0.25)
+            } else {
+                theme.tick_minor_width
+            };
+            let tick_out = match tick_dir {
+                TickDirection::Out | TickDirection::InOut => major_len,
+                TickDirection::In => 0.0,
+            };
+            let tick_fs = twin
+                .config
+                .tick_label_size_x
+                .filter(|s| s.is_finite() && *s > 0.0)
+                .unwrap_or(theme.tick_label_size);
+            let positive_outward = is_bottom;
+            for t in &tl.ticks.major {
+                let px = twin_mapper.map_x(t.value);
+                if !px.is_finite() || px < pb.x - 0.5 || px > pb.right() + 0.5 {
+                    continue;
+                }
+                if major_len > 0.0 && major_w > 0.0 {
+                    let (y1, y2) = tick_endpoints(spine_y, major_len, tick_dir, positive_outward);
+                    push_tick_line(out, px, y1, px, y2, tick_col, major_w);
+                }
+                if !t.label.is_empty() {
+                    let (_, th) = estimate_text_size(&t.label, tick_fs, false);
+                    let anchor_y = if is_bottom {
+                        spine_y + tick_out + theme.tick_major_pad + 0.5 * th
+                    } else {
+                        spine_y - tick_out - theme.tick_major_pad - 0.5 * th
+                    };
+                    push_text(
+                        out,
+                        &t.label,
+                        px,
+                        anchor_y,
+                        tick_fs,
+                        FontWeight::Normal,
+                        tick_col,
+                        TextAlign::Center,
+                        twin.config.tick_rotation_x,
+                    );
+                }
+            }
+            if twin.config.minor_ticks_x.unwrap_or(theme.tick_minor_visible)
+                && minor_len > 0.0
+                && minor_w > 0.0
+            {
+                for &mv in &tl.ticks.minor {
+                    let px = twin_mapper.map_x(mv);
+                    if !px.is_finite() || px < pb.x - 0.5 || px > pb.right() + 0.5 {
+                        continue;
+                    }
+                    let (y1, y2) = tick_endpoints(spine_y, minor_len, tick_dir, positive_outward);
+                    push_tick_line(out, px, y1, px, y2, tick_col, minor_w);
+                }
+            }
+            if let Some(lbl) = &tl.label {
+                push_positioned_text(out, lbl);
+            }
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
