@@ -9,6 +9,7 @@ pub mod flow;
 pub mod norm;
 pub mod scale;
 pub mod spec;
+pub mod stat_plots;
 pub mod stats;
 pub mod ternary;
 pub mod ticks;
@@ -31,6 +32,10 @@ pub use flow::{
 pub use norm::ColorNorm;
 pub use scale::{ScaleKind, scale_forward, scale_inverse, scale_normalize};
 pub use spec::*;
+pub use stat_plots::{
+    BlandAltmanConfig, ForestConfig, ForestEntry, QqPlotConfig, VolcanoConfig, apply_bland_altman,
+    apply_forest, apply_qqplot, apply_volcano, norm_pdf, norm_ppf,
+};
 pub use stats::{
     BoxStats, ContourLevel, HexCell, HistogramResult, Streamline, ViolinStats, compute_box_stats,
     compute_contours, compute_dodged_offsets, compute_hexbin, compute_histogram, compute_kde,

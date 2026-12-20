@@ -192,6 +192,56 @@ end
     @test occursin("Control", svg)
     @test occursin("High Dose", svg)
 
+@testset "Plotato.jl statistical publication plots (volcano, forest, qqplot, bland_altman)" begin
+    fig, axs = subplots(2, 2; figsize=(10.0, 8.0), dpi=120.0)
+
+    volcano!(
+        axs[1, 1],
+        [-2.6, -1.4, -0.3, 0.2, 1.5, 3.1],
+        [1e-6, 0.008, 0.04, 0.6, 0.015, 1e-8];
+        labels=["TP53", "BRCA1", "ACTB", "GAPDH", "EGFR", "HER2"],
+        fc_thresh=1.0,
+        p_thresh=0.05,
+        top_n_labels=3,
+    )
+    legend!(axs[1, 1]; loc="upper left")
+    format!(axs[1, 1]; title="Julia Volcano")
+
+    bland_altman!(
+        axs[1, 2],
+        [10.2, 12.5, 14.1, 16.0, 18.4, 20.1, 22.3, 24.0],
+        [9.8, 12.0, 14.3, 15.2, 17.9, 19.6, 21.5, 23.4];
+        loa_sd=1.96,
+        show_band=true,
+    )
+    format!(axs[1, 2]; title="Julia Bland-Altman")
+
+    forest!(
+        axs[2, 1],
+        ["Alpha 2021", "Beta 2022", "Gamma 2023"],
+        [1.42, 1.18, 1.65],
+        [1.10, 0.92, 1.20],
+        [1.74, 1.51, 2.25];
+        weights=[12.0, 28.0, 8.0],
+        null_value=1.0,
+        show_pooled=true,
+    )
+    format!(axs[2, 1]; title="Julia Forest")
+
+    qqplot!(
+        axs[2, 2],
+        [-2.1, -1.5, -1.0, -0.6, -0.2, 0.1, 0.5, 0.9, 1.4, 2.0];
+        show_ci=true,
+        ci_level=0.95,
+    )
+    format!(axs[2, 2]; title="Julia Q-Q")
+
+    svg = to_svg(fig)
+    @test occursin("HER2", svg)
+    @test occursin("Alpha 2021", svg)
+    @test occursin("Theoretical Quantiles", svg)
+    @test occursin("Mean:", svg)
+
     pdf = to_pdf(fig)
     @test length(pdf) > 500
     @test String(pdf[1:4]) == "%PDF"

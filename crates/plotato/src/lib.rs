@@ -26,22 +26,100 @@ use thiserror::Error;
 
 pub use plotato_core::{
     AbcConfig, AbcLocation, AnnotationSpec, AxesConfig, AxesProjection, AxesSpec, BackendKind,
-    BeeswarmConfig, BoxGroupData, Camera3D, CardSpec, CelestialFrame, ColorNorm, ColorbarExtend,
-    ColorbarInset, ColorbarInsetLoc, CoreError, CurvedQuiverConfig, CurvedQuiverResult,
-    CurvedQuiverTrajectory, FigureSpec, FormatterSpec, GeoProjection, GridCell, GridSpec,
-    GroupedBoxConfig, GroupedSeriesLayout, GroupedViolinConfig, GuideSpec, GuideTarget, InsetSpec,
-    IntegratorKind, Interpolation, LegendEntry, LegendLocation, LegendSwatchKind, LocatorSpec,
-    PanelSpec, PatchSpec, PolarConfig, RaincloudConfig, RenderBackend, RenderOptions, RenderOutput,
-    RidgelineConfig, SQRT3_OVER_2, SankeyAlign, SankeyConfig, SankeyFlow, SankeyLayout,
-    SankeyNodeLayout, SankeyRibbonLayout, ScaleKind, SecondaryAxisSpec, SeriesSpec, ShareMode,
-    Side, StepMode, TernaryConfig, ThemeOverride, TreemapConfig, TreemapRect, ViolinGroupData,
-    WcsSpec, add_curved_arrow, add_rounded_rect, apply_beeswarm, apply_beeswarm_with_theme,
-    apply_card, apply_curved_quiver, apply_grouped_boxplot, apply_grouped_violin, apply_raincloud,
-    apply_ridgeline, apply_sankey, apply_ternary_frame, apply_treemap, barycentric_to_cartesian,
-    barycentric_to_cartesian_slice, bilinear_sample, cartesian_to_barycentric,
-    cartesian_to_barycentric_slice, compute_beeswarm_offsets, compute_beeswarm_offsets_elliptical,
-    compute_curved_quiver, compute_dodged_positions, compute_sankey_layout, is_dark_theme,
-    rounded_rect_points, squarify_treemap,
+    BeeswarmConfig,
+    BlandAltmanConfig,
+    BoxGroupData,
+    Camera3D,
+    CardSpec,
+    CelestialFrame,
+    ColorNorm,
+    ColorbarExtend,
+    ColorbarInset,
+    ColorbarInsetLoc,
+    CoreError,
+    CurvedQuiverConfig,
+    CurvedQuiverResult,
+    CurvedQuiverTrajectory,
+    FigureSpec,
+    ForestConfig,
+    ForestEntry,
+    FormatterSpec,
+    GeoProjection,
+    GridCell,
+    GridSpec,
+    GroupedBoxConfig,
+    GroupedSeriesLayout,
+    GroupedViolinConfig,
+    GuideSpec,
+    GuideTarget,
+    InsetSpec,
+    IntegratorKind,
+    Interpolation,
+    LegendEntry,
+    LegendLocation,
+    LegendSwatchKind,
+    LocatorSpec,
+    PanelSpec,
+    PatchSpec,
+    PolarConfig,
+    QqPlotConfig,
+    RaincloudConfig,
+    RenderBackend,
+    RenderOptions,
+    RenderOutput,
+    RidgelineConfig,
+    SQRT3_OVER_2,
+    SankeyAlign,
+    SankeyConfig,
+    SankeyFlow,
+    SankeyLayout,
+    SankeyNodeLayout,
+    SankeyRibbonLayout,
+    ScaleKind,
+    SecondaryAxisSpec,
+    SeriesSpec,
+    ShareMode,
+    Side,
+    StepMode,
+    TernaryConfig,
+    ThemeOverride,
+    TreemapConfig,
+    TreemapRect,
+    ViolinGroupData,
+    VolcanoConfig,
+    WcsSpec,
+    add_curved_arrow,
+    add_rounded_rect,
+    apply_beeswarm,
+    apply_beeswarm_with_theme,
+    apply_bland_altman,
+    apply_card,
+    apply_curved_quiver,
+    apply_forest,
+    apply_grouped_boxplot,
+    apply_grouped_violin,
+    apply_qqplot,
+    apply_raincloud,
+    apply_ridgeline,
+    apply_sankey,
+    apply_ternary_frame,
+    apply_treemap,
+    apply_volcano,
+    barycentric_to_cartesian,
+    barycentric_to_cartesian_slice,
+    bilinear_sample,
+    cartesian_to_barycentric,
+    cartesian_to_barycentric_slice,
+    compute_beeswarm_offsets,
+    compute_beeswarm_offsets_elliptical,
+    compute_curved_quiver,
+    compute_dodged_positions,
+    compute_sankey_layout,
+    is_dark_theme,
+    norm_pdf,
+    norm_ppf,
+    rounded_rect_points,
+    squarify_treemap,
 };
 pub use plotato_export_pdf::{PdfBackend, PdfError};
 pub use plotato_export_svg::{SvgBackend, SvgError};
@@ -937,6 +1015,111 @@ impl<'a> AxesHandle<'a> {
         )?;
         Ok(self)
     }
+
+    /// Draw a differential-expression volcano plot (`log2fc` vs `-log10(pvalues)`).
+    ///
+    /// # Panics
+    /// Panics if inputs have mismatched lengths or invalid thresholds.
+    /// Use [`AxesHandle::try_volcano`] for fallible error handling.
+    pub fn volcano(
+        &mut self,
+        log2fc: impl AsRef<[f64]>,
+        pvalues: impl AsRef<[f64]>,
+        labels: Option<&[&str]>,
+        cfg: &VolcanoConfig,
+    ) -> &mut Self {
+        self.try_volcano(log2fc, pvalues, labels, cfg)
+            .expect("volcano specification must be valid")
+    }
+
+    /// Fallibly draw a differential-expression volcano plot on this subplot.
+    pub fn try_volcano(
+        &mut self,
+        log2fc: impl AsRef<[f64]>,
+        pvalues: impl AsRef<[f64]>,
+        labels: Option<&[&str]>,
+        cfg: &VolcanoConfig,
+    ) -> Result<&mut Self, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        apply_volcano(
+            self.spec_mut(),
+            log2fc.as_ref(),
+            pvalues.as_ref(),
+            labels,
+            cfg,
+            &theme,
+        )?;
+        Ok(self)
+    }
+
+    /// Draw a meta-analysis / effect-size forest plot for `entries`.
+    ///
+    /// # Panics
+    /// Panics if `entries` is empty or contains non-finite values.
+    /// Use [`AxesHandle::try_forest`] for fallible error handling.
+    pub fn forest(&mut self, entries: &[ForestEntry], cfg: &ForestConfig) -> &mut Self {
+        self.try_forest(entries, cfg)
+            .expect("forest specification must be valid")
+    }
+
+    /// Fallibly draw a meta-analysis forest plot on this subplot.
+    pub fn try_forest(
+        &mut self,
+        entries: &[ForestEntry],
+        cfg: &ForestConfig,
+    ) -> Result<&mut Self, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        apply_forest(self.spec_mut(), entries, cfg, &theme)?;
+        Ok(self)
+    }
+
+    /// Draw a Normal Q-Q plot with quartile/OLS reference line and optional 95% confidence band.
+    ///
+    /// # Panics
+    /// Panics if fewer than 2 finite samples are provided or `ci_level` is out of `(0, 1)`.
+    /// Use [`AxesHandle::try_qqplot`] for fallible error handling.
+    pub fn qqplot(&mut self, samples: impl AsRef<[f64]>, cfg: &QqPlotConfig) -> &mut Self {
+        self.try_qqplot(samples, cfg)
+            .expect("qqplot specification must be valid")
+    }
+
+    /// Fallibly draw a Normal Q-Q plot on this subplot.
+    pub fn try_qqplot(
+        &mut self,
+        samples: impl AsRef<[f64]>,
+        cfg: &QqPlotConfig,
+    ) -> Result<&mut Self, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        apply_qqplot(self.spec_mut(), samples.as_ref(), cfg, &theme)?;
+        Ok(self)
+    }
+
+    /// Draw a Bland-Altman method-comparison plot (`(m1 + m2) / 2` vs `m1 - m2`).
+    ///
+    /// # Panics
+    /// Panics if `m1` and `m2` have mismatched lengths or fewer than 2 finite pairs.
+    /// Use [`AxesHandle::try_bland_altman`] for fallible error handling.
+    pub fn bland_altman(
+        &mut self,
+        m1: impl AsRef<[f64]>,
+        m2: impl AsRef<[f64]>,
+        cfg: &BlandAltmanConfig,
+    ) -> &mut Self {
+        self.try_bland_altman(m1, m2, cfg)
+            .expect("bland_altman specification must be valid")
+    }
+
+    /// Fallibly draw a Bland-Altman method-comparison plot on this subplot.
+    pub fn try_bland_altman(
+        &mut self,
+        m1: impl AsRef<[f64]>,
+        m2: impl AsRef<[f64]>,
+        cfg: &BlandAltmanConfig,
+    ) -> Result<&mut Self, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        apply_bland_altman(self.spec_mut(), m1.as_ref(), m2.as_ref(), cfg, &theme)?;
+        Ok(self)
+    }
 }
 
 impl Index<usize> for Figure {
@@ -1635,5 +1818,78 @@ mod tests {
         let png = fig.to_png_cpu(110.0).expect("to_png_cpu");
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
         assert!(png.len() > 500);
+
+    #[test]
+    fn stat_pub_plots_export_svg_pdf_typst_html_and_png_cpu() {
+        let mut fig = subplots(2, 2);
+        fig.size_in(10.0, 8.0)
+            .suptitle("Statistical Publication Suite");
+        fig.spec_mut().grid.share_x = ShareMode::None;
+        fig.spec_mut().grid.share_y = ShareMode::None;
+
+        // 0: Volcano
+        let fc = [-2.5, -1.6, -0.4, 0.1, 0.7, 1.8, 3.2];
+        let pv = [1e-6, 0.008, 0.02, 0.7, 0.2, 0.003, 1e-8];
+        let genes = ["TP53", "BRCA1", "ACTB", "GAPDH", "MYC", "EGFR", "HER2"];
+        fig.axes(0)
+            .volcano(&fc, &pv, Some(&genes), &VolcanoConfig::default())
+            .title("Volcano Plot")
+            .legend(LegendLocation::UpperLeft);
+
+        // 1: Forest
+        let entries = vec![
+            ForestEntry::new("Alpha 2021", 1.35, 1.05, 1.72).with_weight(14.0),
+            ForestEntry::new("Beta 2022", 1.18, 0.94, 1.48).with_weight(25.0),
+            ForestEntry::new("Gamma 2023", 1.56, 1.15, 2.10).with_weight(10.0),
+        ];
+        fig.axes(1)
+            .forest(
+                &entries,
+                &ForestConfig {
+                    null_value: 1.0,
+                    show_pooled: true,
+                    ..ForestConfig::default()
+                },
+            )
+            .title("Meta-Analysis Forest");
+
+        // 2: Q-Q Plot
+        let samples: Vec<f64> = (0..32)
+            .map(|i| {
+                let p = (i as f64 + 0.5) / 32.0;
+                1.5 * norm_ppf(p) + 0.4
+            })
+            .collect();
+        fig.axes(2)
+            .qqplot(&samples, &QqPlotConfig::default())
+            .title("Normal Q-Q");
+
+        // 3: Bland-Altman
+        let m1 = [10.1, 12.4, 14.8, 17.2, 19.5, 21.8, 24.0, 26.3];
+        let m2 = [9.7, 12.1, 14.3, 16.5, 19.0, 21.4, 23.2, 25.7];
+        fig.axes(3)
+            .bland_altman(&m1, &m2, &BlandAltmanConfig::default())
+            .title("Bland-Altman");
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.contains("HER2"));
+        assert!(svg.contains("Alpha 2021"));
+        assert!(svg.contains("Theoretical Quantiles"));
+        assert!(svg.contains("Mean:"));
+
+        let pdf = fig.to_pdf().expect("to_pdf");
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        let typst = fig.to_typst().expect("to_typst");
+        assert!(typst.contains("#set page("));
+        assert!(typst.contains("Volcano Plot"));
+
+        let html = fig.to_html().expect("to_html");
+        assert!(html.starts_with("<!doctype html>"));
+        assert!(html.contains("Meta-Analysis Forest"));
+
+        let png_cpu = fig.to_png_cpu(100.0).expect("to_png_cpu");
+        assert_eq!(&png_cpu[..8], b"\x89PNG\r\n\x1a\n");
     }
 }
