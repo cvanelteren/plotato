@@ -1,0 +1,458 @@
+---
+import DocsLayout from "../layouts/DocsLayout.astro";
+import { Code } from "astro:components";
+import { withBase } from "../lib/url";
+
+const headings = [
+  { slug: "side-by-side", text: "Side-by-side examples" },
+  { slug: "parity", text: "Feature parity" },
+  { slug: "escape-hatch", text: "Matplotlib escape hatch" },
+  { slug: "indexing", text: "Cross-language indexing" },
+];
+
+const comparisons = [
+  {
+    id: "subplots",
+    title: "Subplots, refwidth, share, and abc",
+    note: "Plotato computes panel dimensions in points from refwidth, manages shared tick labels, and adds A/B panel markers in one call.",
+    leftTitle: "Matplotlib",
+    leftCode: `import matplotlib.pyplot as plt
+
+fig, axs = plt.subplots(
+    1, 2, figsize=(7.0, 2.8), sharex=True, sharey=True,
+    constrained_layout=True,
+)
+for i, ax in enumerate(axs):
+    ax.plot(x, ys[i])
+    ax.text(
+        0.02, 0.94, f"{chr(65 + i)}.",
+        transform=ax.transAxes, fontweight="bold",
+    )`,
+    rightTitle: "Plotato",
+    rightCode: `import plotato as plt
+
+fig, axs = plt.subplots(ncols=2, refwidth=2.8, share=True, abc="A.")
+for i, ax in enumerate(axs):
+    ax.plot(x, ys[i])`,
+  },
+  {
+    id: "format",
+    title: "ax.format()",
+    note: "One format() call sets limits, major and minor tick locators, grid lines, axis labels, and titles across a panel or an entire grid.",
+    leftTitle: "Matplotlib",
+    leftCode: `import matplotlib.ticker as mticker
+
+ax.set_xlim(0, 100)
+ax.set_ylim(-1.5, 1.5)
+ax.xaxis.set_major_locator(mticker.MultipleLocator(20))
+ax.xaxis.set_minor_locator(mticker.MultipleLocator(5))
+ax.grid(True, alpha=0.25)
+ax.set_xlabel("time (ms)")
+ax.set_ylabel("signal")
+ax.set_title("Sensor response")`,
+    rightTitle: "Plotato",
+    rightCode: `ax.format(
+    xlim=(0, 100), ylim=(-1.5, 1.5),
+    xlocator=20, xminorlocator=5,
+    grid=True,
+    xlabel="time (ms)", ylabel="signal",
+    title="Sensor response",
+)`,
+  },
+  {
+    id: "colorbar",
+    title: "Outer fig.colorbar(m, loc=\"r\")",
+    note: "Plotato reserves outer guide space during layout so colorbars never collide with adjacent panels or tick labels.",
+    leftTitle: "Matplotlib",
+    leftCode: `from mpl_toolkits.axes_grid1 import make_axes_locatable
+
+m = ax.contourf(X, Y, Z, levels=11, cmap="coolwarm")
+divider = make_axes_locatable(ax)
+cax = divider.append_axes("right", size="5%", pad=0.08)
+fig.colorbar(m, cax=cax, label="potential")`,
+    rightTitle: "Plotato",
+    rightCode: `m = ax.contourf(X, Y, Z, levels=11, cmap="IceFire")
+fig.colorbar(m, loc="r", label="potential")`,
+  },
+  {
+    id: "geo",
+    title: "proj=\"robin\" without Cartopy",
+    note: "plotato-geo bundles 42 projections and Natural Earth coastlines in Rust, with no GEOS, PROJ, or Shapely install.",
+    leftTitle: "Matplotlib + Cartopy",
+    leftCode: `import cartopy.crs as ccrs
+import cartopy.feature as cfeature
+import matplotlib.pyplot as plt
+
+fig, ax = plt.subplots(
+    subplot_kw={"projection": ccrs.Robinson()},
+)
+ax.add_feature(cfeature.COASTLINE, linewidth=0.6)
+ax.add_feature(cfeature.BORDERS, linewidth=0.4)
+gl = ax.gridlines(draw_labels=False)
+ax.contourf(lon, lat, Z, transform=ccrs.PlateCarree())`,
+    rightTitle: "Plotato",
+    rightCode: `import plotato as plt
+
+fig, ax = plt.subplots(proj="robin", refwidth=3.6)
+ax.contourf(lon, lat, Z, cmap="IceFire")
+ax.format(
+    coast=True, borders=True,
+    lonlines=60, latlines=30,
+)`,
+  },
+  {
+    id: "rccontext",
+    title: "rc.context(...)",
+    note: "Scoped rc overrides work the same way as UltraPlot and restore all prior defaults when exiting the block.",
+    leftTitle: "Matplotlib",
+    leftCode: `import matplotlib as mpl
+import matplotlib.pyplot as plt
+
+with mpl.rc_context({
+    "font.size": 8.5,
+    "axes.linewidth": 0.9,
+    "axes.grid": True,
+}):
+    fig, ax = plt.subplots()`,
+    rightTitle: "Plotato",
+    rightCode: `import plotato as plt
+
+with plt.rc.context({
+    "font.size": 8.5,
+    "axes.linewidth": 0.9,
+    "grid": True,
+}):
+    fig, ax = plt.subplots()`,
+  },
+  {
+    id: "card",
+    title: "ax.card(...)",
+    note: "Plotato includes rounded callout cards with wrapped body text, optional accent bars, and theme-aware surfaces across all five backends.",
+    leftTitle: "Matplotlib",
+    leftCode: `from matplotlib.patches import FancyBboxPatch
+
+box = FancyBboxPatch(
+    (0.06, 0.62), 0.38, 0.28,
+    boxstyle="round,pad=0.02,rounding_size=0.04",
+    transform=ax.transAxes, facecolor="#faf8f5",
+)
+ax.add_patch(box)
+ax.text(0.08, 0.84, "Peak regime", transform=ax.transAxes)
+ax.text(0.08, 0.72, "Tau = 4.2 ms", transform=ax.transAxes)`,
+    rightTitle: "Plotato",
+    rightCode: `ax.card(
+    0.06, 0.62, 0.38, 0.28,
+    title="Peak regime",
+    body="Tau = 4.2 ms",
+    coords="axes",
+    accent="#ebb04d",
+)`,
+  },
+  {
+    id: "ternary",
+    title: "proj=\"ternary\"",
+    note: "Ternary simplex axes project barycentric (t, l, r) data and three-way gridlines directly in Rust without mpltern.",
+    leftTitle: "Matplotlib + mpltern",
+    leftCode: `import matplotlib.pyplot as plt
+import mpltern  # external dependency
+
+fig = plt.figure()
+ax = fig.add_subplot(projection="ternary")
+ax.scatter(t, l, r, c=val, cmap="viridis")
+ax.set_tlabel("Top")
+ax.set_llabel("Left")
+ax.set_rlabel("Right")`,
+    rightTitle: "Plotato",
+    rightCode: `import plotato as plt
+
+fig, ax = plt.subplots(proj="ternary", refwidth=3.0)
+ax.scatter(t, l, r, c=val, cmap="viridis")
+ax.tlabel("Top")
+ax.llabel("Left")
+ax.rlabel("Right")`,
+  },
+];
+
+const escapeHatchCode = `import matplotlib.pyplot as mpl_plt
+import plotato as plt
+
+fig, axs = plt.subplots(ncols=2, refwidth=3.0, share=False)
+
+# Left panel: native Plotato GPU and vector rendering
+axs[0].plot([0, 1, 2, 3], [0.4, 1.3, 0.9, 1.8], color="#ebb04d")
+axs[0].format(title="Native Plotato", xlabel="x", ylabel="y")
+
+# Right panel: lazy Matplotlib builder sized to Plotato's exact plot_box
+def draw_custom(mpl_fig):
+    ax = mpl_fig.add_subplot(111)
+    ax.step([0, 1, 2, 3], [1.0, 0.6, 1.4, 1.1], where="mid", color="#28b7b4")
+    ax.set_title("Embedded Matplotlib")
+
+axs[1].embed_matplotlib(draw_custom)
+fig.save("hybrid.pdf")`;
+
+const indexingCode = `# Python (0-based, AxesGrid)
+fig, axs = plt.subplots(nrows=2, ncols=2)
+axs[0].plot(x, y)       # linear index 0
+axs[1, 1].plot(x, y)    # row 1, col 1
+axs[0, :].format(grid=True)
+
+# Rust (0-based)
+let mut fig = plotato::subplots(2, 2);
+fig.axes(0).plot(&x, &y, None);
+fig.axes((1, 1)).title("Bottom-right");
+fig.row(0).grid(true);
+
+# Julia (1-based)
+fig, axs = subplots(2, 2)
+plot!(axs[1], x, y)
+format!(axs[2, 2]; title="Bottom-right")`;
+
+const parityRows = [
+  {
+    area: "Grid layout and refwidth",
+    status: "Works identically",
+    notes: "plt.subplots(), refwidth, refheight, refaspect, share, span, and abc labels match UltraPlot.",
+  },
+  {
+    area: "Formatting and rc config",
+    status: "Works identically",
+    notes: "ax.format(), axs.format(), fig.format(), plt.rc, plt.rc.context(...), and ~/.plotatorc or ~/.ultraplotrc files.",
+  },
+  {
+    area: "Outer legends and colorbars",
+    status: "Works identically",
+    notes: "loc=\"r\", \"l\", \"t\", \"b\" place legends and colorbars in outer margin tracks with automatic spacing.",
+  },
+  {
+    area: "Statistical and network plots",
+    status: "Works identically",
+    notes: "raincloud, ridgeline, beeswarm, violin, box, graph, chord_diagram, sankey, treemap, and phylogeny are built in.",
+  },
+  {
+    area: "Geo, polar, 3D, Taylor, ternary, WCS",
+    status: "Works identically",
+    notes: "42 map projections in plotato-geo, polar, 3D surfaces, Taylor diagrams, ternary simplexes, and Astropy WCS.",
+  },
+  {
+    area: "Rendering backends",
+    status: "Subtle difference",
+    notes: "Exports via five native Rust backends (wgpu, svg, pdf, typst, html) instead of Matplotlib Agg or Tk/Qt canvases.",
+  },
+  {
+    area: "LaTeX math strings",
+    status: "Subtle difference",
+    notes: "$...$ uses built-in Unicode mathtext in wgpu, SVG, and PDF. Full LaTeX-to-Typst math uses backend=\"typst\" or .typ export.",
+  },
+  {
+    area: "Spec-first figure tree",
+    status: "Subtle difference",
+    notes: "Layout solves in one pass when exporting. Changes to axes apply on the next save() or to_*() call rather than mutating Agg artists.",
+  },
+  {
+    area: "Custom Matplotlib Artist extensions",
+    status: "Different / escape hatch",
+    notes: "Third-party Matplotlib Artist subclasses do not run natively inside Rust. Wrap them with ax.embed_matplotlib(...) or plt.from_matplotlib(...).",
+  },
+  {
+    area: "GUI widget callbacks",
+    status: "Different / escape hatch",
+    notes: "Interactive viewing uses the native gpui 0.3 window or HTML/WASM output rather than Matplotlib toolkit event loops.",
+  },
+];
+---
+
+<DocsLayout
+  title="UltraPlot & Matplotlib migration"
+  description="Side-by-side examples, parity status, escape hatches, and subplot indexing across Python, Rust, and Julia."
+  section="Guide"
+  tone="guide"
+  headings={headings}
+  wide={true}
+>
+  <p>
+    In most Matplotlib and UltraPlot scripts, start by changing the import line to
+    <code>import plotato as plt</code> (or <code>import plotato as uplt</code>). The examples below
+    show where Plotato uses UltraPlot conventions and where Rust-native features replace extra
+    Python dependencies.
+  </p>
+
+  <h2 id="side-by-side">Side-by-side examples</h2>
+
+  <div class="plt-mig-list plt-wide">
+    {
+      comparisons.map((item) => (
+        <section class="plt-mig-item">
+          <h3>{item.title}</h3>
+          <p class="plt-mig-note">{item.note}</p>
+          <div class="plt-mig-grid">
+            <div class="plt-mig-pane">
+              <div class="plt-mig-bar">{item.leftTitle}</div>
+              <Code code={item.leftCode} lang="python" theme="github-dark-dimmed" />
+            </div>
+            <div class="plt-mig-pane is-plotato">
+              <div class="plt-mig-bar">{item.rightTitle}</div>
+              <Code code={item.rightCode} lang="python" theme="github-dark-dimmed" />
+            </div>
+          </div>
+        </section>
+      ))
+    }
+  </div>
+
+  <h2 id="parity">Feature parity</h2>
+  <p>
+    Plotato tracks UltraPlot's visual test suite and implements the core layout, colormap, and
+    axes API in Rust. This table lists what works today and where Plotato takes a different path.
+  </p>
+
+  <div class="plt-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Feature area</th>
+          <th>Status</th>
+          <th>Behavior in Plotato</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          parityRows.map((row) => (
+            <tr>
+              <td>{row.area}</td>
+              <td><code>{row.status}</code></td>
+              <td>{row.notes}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="escape-hatch">Matplotlib escape hatch</h2>
+  <p>
+    When one panel needs a third-party Matplotlib extension, pass a Matplotlib
+    <code>Figure</code>, <code>Axes</code>, or builder callback to
+    <code>ax.embed_matplotlib(...)</code>. Plotato measures the slot's exact <code>plot_box</code>
+    in points, renders the Matplotlib panel transparently at that physical size, and composites it
+    into PNG, SVG, PDF, Typst, and HTML exports.
+  </p>
+
+  <Code code={escapeHatchCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    If an existing function returns a complete Matplotlib figure, convert it with
+    <code>plt.from_matplotlib(mfig)</code> and save through Plotato. See the{" "}
+    <a href={withBase("/how-about")}>integrations guide</a> for Seaborn and Astropy examples.
+  </p>
+
+  <h2 id="indexing">Cross-language indexing</h2>
+  <p>
+    Python and Rust index subplots starting at 0, while Julia follows 1-based indexing.
+  </p>
+
+  <div class="plt-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Language</th>
+          <th>Base</th>
+          <th>Linear subplot</th>
+          <th>Grid cell</th>
+          <th>Row / column / slice</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Python</td>
+          <td class="font-mono">0-based</td>
+          <td><code>axs[0]</code></td>
+          <td><code>axs[r, c]</code></td>
+          <td><code>axs[r, :]</code>, <code>axs[:, c]</code>, <code>axs[0:2]</code></td>
+        </tr>
+        <tr>
+          <td>Rust</td>
+          <td class="font-mono">0-based</td>
+          <td><code>fig.axes(0)</code> or <code>fig[0]</code></td>
+          <td><code>fig.axes((r, c))</code> or <code>fig[(r, c)]</code></td>
+          <td><code>fig.row(r)</code>, <code>fig.col(c)</code>, <code>fig.axes_slice(0..2)</code></td>
+        </tr>
+        <tr>
+          <td>Julia</td>
+          <td class="font-mono">1-based</td>
+          <td><code>axs[1]</code> or <code>fig[1]</code></td>
+          <td><code>axs[r, c]</code> or <code>fig[r, c]</code></td>
+          <td><code>axs[r, :]</code>, <code>axs[:, c]</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <Code code={indexingCode} lang="python" theme="github-dark-dimmed" />
+</DocsLayout>
+
+<style>
+  .plt-mig-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2.25rem;
+    margin: 1.5rem 0 2.5rem;
+  }
+
+  .plt-mig-item h3 {
+    margin: 0 0 0.35rem;
+  }
+
+  .plt-mig-note {
+    margin: 0 0 0.85rem;
+    max-width: var(--measure);
+    color: var(--ink-muted);
+    font-size: 0.94rem;
+  }
+
+  .plt-mig-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    align-items: stretch;
+  }
+
+  .plt-mig-pane {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--bg-code);
+    overflow: hidden;
+  }
+
+  .plt-mig-pane.is-plotato {
+    border-color: var(--page-accent-border);
+  }
+
+  .plt-mig-bar {
+    padding: 0.45rem 0.9rem;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--ink-muted);
+    background: var(--bg-elevated);
+  }
+
+  .plt-mig-pane.is-plotato .plt-mig-bar {
+    color: var(--page-accent);
+  }
+
+  .plt-mig-pane :global(pre.astro-code) {
+    margin: 0;
+    border-radius: 0;
+    flex: 1;
+  }
+
+  @media (max-width: 820px) {
+    .plt-mig-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
