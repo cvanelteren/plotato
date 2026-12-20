@@ -1,4 +1,4 @@
-name: Release (PyPI, crates.io, Julia)
+name: Release (PyPI, crates.io, Julia, Zenodo)
 
 on:
   release:
@@ -239,3 +239,180 @@ jobs:
           SHA=$(git rev-parse HEAD)
           gh api "repos/${{ github.repository }}/commits/${SHA}/comments" \
             -f body="@JuliaRegistrator register subdir=julia" || true
+
+  # ---------------------------------------------------------------------------
+  # 4. Citation validation & Zenodo archive sync
+  # ---------------------------------------------------------------------------
+  zenodo-and-citation:
+    name: Validate citation metadata & sync Zenodo
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PyYAML
+        run: python -m pip install --quiet pyyaml
+      - name: Resolve release tag
+        id: tag
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ -n "${{ inputs.tag }}" ]; then TAG="${{ inputs.tag }}"; fi
+          VERSION="${TAG#v}"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Validate CITATION.cff and .zenodo.json
+        env:
+          RELEASE_TAG: ${{ steps.tag.outputs.tag }}
+          RELEASE_VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+          import yaml
+
+          cff_path = Path("CITATION.cff")
+          zenodo_path = Path(".zenodo.json")
+
+          if not cff_path.is_file():
+              sys.exit("ERROR: CITATION.cff is missing.")
+          if not zenodo_path.is_file():
+              sys.exit("ERROR: .zenodo.json is missing.")
+
+          cff = yaml.safe_load(cff_path.read_text(encoding="utf-8"))
+          if not isinstance(cff, dict):
+              sys.exit("ERROR: CITATION.cff must parse to a YAML mapping.")
+
+          required_cff = ["cff-version", "message", "title", "authors", "license", "repository-code", "version"]
+          missing_cff = [k for k in required_cff if not cff.get(k)]
+          if missing_cff:
+              sys.exit(f"ERROR: CITATION.cff missing required fields: {', '.join(missing_cff)}")
+
+          zenodo = json.loads(zenodo_path.read_text(encoding="utf-8"))
+          if not isinstance(zenodo, dict):
+              sys.exit("ERROR: .zenodo.json must parse to a JSON object.")
+
+          required_zenodo = ["title", "upload_type", "description", "creators", "license"]
+          missing_zenodo = [k for k in required_zenodo if not zenodo.get(k)]
+          if missing_zenodo:
+              sys.exit(f"ERROR: .zenodo.json missing required fields: {', '.join(missing_zenodo)}")
+
+          cff_version = str(cff["version"]).lstrip("v")
+          rel_version = os.environ.get("RELEASE_VERSION", "").lstrip("v")
+          rel_tag = os.environ.get("RELEASE_TAG", "")
+
+          print(f"Validated CITATION.cff (version={cff_version}) and .zenodo.json.")
+          summary_lines = [
+              "### Citation & Zenodo Metadata",
+              f"- `CITATION.cff`: valid (version `{cff_version}`)",
+              "- `.zenodo.json`: valid",
+          ]
+
+          if rel_version and cff_version != rel_version:
+              msg = (
+                  f"CITATION.cff version ({cff_version}) does not match release tag "
+                  f"{rel_tag} ({rel_version}). Please bump CITATION.cff version."
+              )
+              print(f"::warning::{msg}")
+              summary_lines.append(f"- Warning: {msg}")
+          else:
+              summary_lines.append(f"- Version matches release tag `{rel_tag}`.")
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as fh:
+                  fh.write("\n".join(summary_lines) + "\n")
+          PY
+      - name: Optional Zenodo REST API sync
+        env:
+          ZENODO_TOKEN: ${{ secrets.ZENODO_TOKEN }}
+          ZENODO_API_URL: ${{ vars.ZENODO_API_URL || 'https://zenodo.org/api' }}
+          ZENODO_RECORD_ID: ${{ vars.ZENODO_RECORD_ID }}
+          ZENODO_AUTO_PUBLISH: ${{ vars.ZENODO_AUTO_PUBLISH || 'false' }}
+          RELEASE_TAG: ${{ steps.tag.outputs.tag }}
+          RELEASE_VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          if [ -z "$ZENODO_TOKEN" ]; then
+            echo "ZENODO_TOKEN not configured; skipping direct Zenodo REST API sync."
+            echo "Relying on Zenodo's native GitHub-Release webhook (reads .zenodo.json automatically)."
+            exit 0
+          fi
+
+          ARCHIVE_NAME="plotato-${RELEASE_VERSION}.tar.gz"
+          git archive --format=tar.gz --prefix="plotato-${RELEASE_VERSION}/" HEAD -o "$ARCHIVE_NAME"
+
+          python - <<'PY'
+          import datetime
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+          from pathlib import Path
+
+          api_url = os.environ["ZENODO_API_URL"].rstrip("/")
+          token = os.environ["ZENODO_TOKEN"]
+          record_id = os.environ.get("ZENODO_RECORD_ID", "").strip()
+          auto_publish = os.environ.get("ZENODO_AUTO_PUBLISH", "false").lower() == "true"
+          version = os.environ["RELEASE_VERSION"]
+          archive_path = Path(f"plotato-{version}.tar.gz")
+
+          headers = {
+              "Authorization": f"Bearer {token}",
+              "Content-Type": "application/json",
+          }
+
+          def api_request(method: str, url: str, data: bytes | None = None, extra_headers: dict | None = None) -> dict:
+              req_headers = dict(headers)
+              if extra_headers:
+                  req_headers.update(extra_headers)
+              req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
+              with urllib.request.urlopen(req) as resp:
+                  body = resp.read().decode("utf-8")
+                  return json.loads(body) if body else {}
+
+          if record_id:
+              newver = api_request("POST", f"{api_url}/deposit/depositions/{record_id}/actions/newversion")
+              draft_url = newver["links"]["latest_draft"]
+              deposition = api_request("GET", draft_url)
+          else:
+              deposition = api_request("POST", f"{api_url}/deposit/depositions", data=b"{}")
+
+          dep_id = deposition["id"]
+          bucket_url = deposition["links"]["bucket"]
+
+          with archive_path.open("rb") as fh:
+              upload_req = urllib.request.Request(
+                  f"{bucket_url}/{archive_path.name}",
+                  data=fh.read(),
+                  headers={
+                      "Authorization": f"Bearer {token}",
+                      "Content-Type": "application/octet-stream",
+                  },
+                  method="PUT",
+              )
+              with urllib.request.urlopen(upload_req):
+                  pass
+
+          zenodo_meta = json.loads(Path(".zenodo.json").read_text(encoding="utf-8"))
+          zenodo_meta["version"] = version
+          zenodo_meta["publication_date"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+          if isinstance(zenodo_meta.get("license"), str):
+              zenodo_meta["license"] = zenodo_meta["license"].lower()
+
+          api_request(
+              "PUT",
+              f"{api_url}/deposit/depositions/{dep_id}",
+              data=json.dumps({"metadata": zenodo_meta}).encode("utf-8"),
+          )
+
+          if auto_publish:
+              published = api_request("POST", f"{api_url}/deposit/depositions/{dep_id}/actions/publish")
+              doi = published.get("doi", "pending")
+              print(f"Published Zenodo deposition {dep_id} (DOI: {doi}).")
+          else:
+              html_url = deposition.get("links", {}).get("html", f"{api_url}/deposit/depositions/{dep_id}")
+              print(f"Created/updated Zenodo draft deposition {dep_id}: {html_url}")
+              print("Set repository variable ZENODO_AUTO_PUBLISH=true to publish drafts automatically.")
+          PY

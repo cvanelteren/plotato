@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+type: software
+title: "Plotato: High-speed pure-Rust scientific plotting engine with Matplotlib and UltraPlot compatibility"
+message: >-
+  If you use Plotato in your research or software, please cite it using the
+  metadata in this file. A versioned and concept Zenodo DOI will be minted
+  automatically on the first GitHub Release and recorded here under
+  `identifiers` (and on the Zenodo archive linked from the repository).
+authors:
+  - family-names: van Elteren
+    given-names: Casper
+    email: caspervanelteren@gmail.com
+version: "0.3.0"
+license: Apache-2.0
+repository-code: https://github.com/cvanelteren/plotato
+url: https://plotato.readthedocs.io
+abstract: >-
+  Plotato is a high-speed, pure-Rust scientific plotting engine providing
+  Matplotlib and UltraPlot compatibility across Rust, Python, and Julia, with
+  vector (SVG, PDF, Typst), GPU (wgpu), and astronomical/cartographic (WCS)
+  rendering support.
+keywords:
+  - scientific-plotting
+  - rust
+  - python
+  - julia
+  - ultraplot
+  - matplotlib
+  - wgpu
+  - svg
+  - pdf
+  - typst
+  - wcs
