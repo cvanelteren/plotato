@@ -27,6 +27,21 @@ from .backends import (
     unregister_backend,
 )
 from .plot3d import bar3d, contour3d, quiver3d, voxels
+from .card import CardHandle, draw_card
+from . import patches
+from .patches import (
+    Arc,
+    Circle,
+    Ellipse,
+    FancyArrowPatch,
+    FancyBboxPatch,
+    Line2D,
+    Patch,
+    Polygon,
+    Rectangle,
+    RegularPolygon,
+    Wedge,
+)
 from .ternary import barycentric_to_cartesian, cartesian_to_barycentric
 from .colors import (
     Colormap,
@@ -502,7 +517,21 @@ __all__ = [
     "numlegend",
     "sizelegend",
     "geolegend",
-    # Gallery demos
+    # Gallery demos & artists
+    "patches",
+    "Patch",
+    "Rectangle",
+    "Circle",
+    "Ellipse",
+    "Polygon",
+    "RegularPolygon",
+    "Wedge",
+    "Arc",
+    "FancyBboxPatch",
+    "FancyArrowPatch",
+    "Line2D",
+    "CardHandle",
+    "draw_card",
     "barycentric_to_cartesian",
     "cartesian_to_barycentric",
     "show_cmaps",
