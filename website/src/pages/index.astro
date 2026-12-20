@@ -257,6 +257,16 @@ const references = [
     href: "/getting-started",
   },
   {
+    title: "Cookbook",
+    desc: "Recipes for Typst papers, Jupyter and Marimo notebooks, batch figure export, and Zenodo citations.",
+    href: "/cookbook",
+  },
+  {
+    title: "UltraPlot and Matplotlib migration",
+    desc: "Side-by-side code comparisons, parity notes, the embed_matplotlib escape hatch, and cross-language indexing.",
+    href: "/migration",
+  },
+  {
     title: "Plot-type catalog",
     desc: `All ${plotTypes.total} plotting methods and map projections, each rendered by Plotato as an SVG. Filter by category and copy the code for each one.`,
     href: "/plot-types",
@@ -861,6 +871,8 @@ const references = [
         </p>
         <div class="plt-closing-links">
           <a href={withBase("/getting-started")}>Getting started</a>
+          <a href={withBase("/cookbook")}>Cookbook</a>
+          <a href={withBase("/migration")}>Migration</a>
           <a href={withBase("/plot-types")}>Plot catalog</a>
           <a href={withBase("/api")}>API</a>
           <a href={withBase("/benchmarks")}>Benchmarks</a>
@@ -1023,7 +1035,7 @@ const references = [
   .plt-topnav-links {
     display: flex;
     align-items: center;
-    gap: 26px;
+    gap: clamp(14px, 1.4vw, 22px);
   }
 
   .plt-topnav-links a {
