@@ -3,6 +3,9 @@ name = "plotato-wasm"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+readme.workspace = true
+description = "WebAssembly and standalone interactive HTML5 backend for Plotato"
 
 [lib]
 crate-type = ["cdylib", "rlib"]
