@@ -1,0 +1,82 @@
+{
+  "$comment": "Single source of truth for cross-language Plotato API adapters. Run `python3 tools/gen_bindings.py` after adding or updating an operation.",
+  "version": "0.3.0",
+  "ops": [
+    {
+      "name": "plot",
+      "julia_name": "plot!",
+      "c_name": "plotato_axes_plot",
+      "doc": "Draw a 1D line series on an axes.",
+      "params": [
+        { "name": "x", "type": "f64_slice", "doc": "X coordinates." },
+        { "name": "y", "type": "f64_slice", "doc": "Y coordinates." },
+        { "name": "label", "type": "opt_str", "default": null, "doc": "Optional legend label." },
+        { "name": "color", "type": "opt_str", "default": null, "doc": "Stroke color string." },
+        { "name": "linewidth", "type": "opt_f64", "default": null, "doc": "Stroke width in pt." }
+      ]
+    },
+    {
+      "name": "scatter",
+      "julia_name": "scatter!",
+      "c_name": "plotato_axes_scatter",
+      "doc": "Draw a 2D scatter series on an axes.",
+      "params": [
+        { "name": "x", "type": "f64_slice", "doc": "X coordinates." },
+        { "name": "y", "type": "f64_slice", "doc": "Y coordinates." },
+        { "name": "label", "type": "opt_str", "default": null, "doc": "Optional legend label." },
+        { "name": "color", "type": "opt_str", "default": null, "doc": "Marker color string." },
+        { "name": "size", "type": "opt_f64", "default": null, "doc": "Marker area in pt^2." }
+      ]
+    },
+    {
+      "name": "bar",
+      "julia_name": "bar!",
+      "c_name": "plotato_axes_bar",
+      "doc": "Draw vertical bars at x positions with given heights.",
+      "params": [
+        { "name": "x", "type": "f64_slice", "doc": "Bar center coordinates." },
+        { "name": "height", "type": "f64_slice", "doc": "Bar heights." },
+        { "name": "width", "type": "opt_f64", "default": 0.8, "doc": "Bar width in data units." },
+        { "name": "label", "type": "opt_str", "default": null, "doc": "Optional legend label." },
+        { "name": "color", "type": "opt_str", "default": null, "doc": "Bar fill color." }
+      ]
+    },
+    {
+      "name": "heatmap",
+      "julia_name": "heatmap!",
+      "c_name": "plotato_axes_heatmap",
+      "doc": "Draw a 2D colormapped matrix heatmap.",
+      "params": [
+        { "name": "values", "type": "f64_slice", "doc": "Row-major flattened matrix values." },
+        { "name": "nrows", "type": "usize", "doc": "Number of matrix rows." },
+        { "name": "ncols", "type": "usize", "doc": "Number of matrix columns." },
+        { "name": "cmap", "type": "str", "default": "Fire", "doc": "Colormap name." }
+      ]
+    },
+    {
+      "name": "histogram",
+      "julia_name": "histogram!",
+      "c_name": "plotato_axes_histogram",
+      "doc": "Compute and draw a 1D histogram in Rust.",
+      "params": [
+        { "name": "values", "type": "f64_slice", "doc": "1D sample values." },
+        { "name": "bins", "type": "usize", "default": 20, "doc": "Number of bins." },
+        { "name": "label", "type": "opt_str", "default": null, "doc": "Optional legend label." }
+      ]
+    },
+    {
+      "name": "curved_quiver",
+      "julia_name": "curved_quiver!",
+      "c_name": "plotato_axes_curved_quiver",
+      "doc": "Draw RK4 streamline-integrated curved vector arrows.",
+      "params": [
+        { "name": "x", "type": "f64_slice", "doc": "1D x grid coordinates." },
+        { "name": "y", "type": "f64_slice", "doc": "1D y grid coordinates." },
+        { "name": "u", "type": "f64_slice", "doc": "Row-major flattened U velocity component." },
+        { "name": "v", "type": "f64_slice", "doc": "Row-major flattened V velocity component." },
+        { "name": "density", "type": "opt_f64", "default": 1.2, "doc": "Arrow seeding density." },
+        { "name": "color", "type": "opt_str", "default": null, "doc": "Arrow color." }
+      ]
+    }
+  ]
+}

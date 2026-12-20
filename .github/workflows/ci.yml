@@ -31,6 +31,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Run Rust workspace test suite
         run: cargo test --workspace --exclude plotato-py
+      - name: Verify cross-language adapter schema is in sync
+        run: python3 tools/gen_bindings.py --check
       - name: Verify internal Rust visual consistency baselines
         run: cargo test -p plotato --test visual_consistency
 

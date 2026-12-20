@@ -82,12 +82,19 @@ plotato_figure_free(fig);`,
 ];
 
 interface ApiEntry {
+  slug: string;
   symbol: string;
   name: string;
   signature: string;
   group: string;
   kind: string;
   desc: string;
+  params: { name: string }[];
+  icon: string;
+}
+
+function slugId(prefix: string, title: string) {
+  return `${prefix}-${title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`;
 }
 
 function groupBy(items: ApiEntry[], order?: string[]) {
@@ -192,6 +199,51 @@ const backendRows = [
   },
 ];
 
+// Conceptual network nodes & edges for the interactive API map
+const mapNodes = [
+  // Column 1: Language frontends
+  { id: "n-py", label: "Python (plt)", sub: `${apiRef.counts.python_total} symbols`, x: 112, y: 78, target: "#python", lang: "python", accent: "#ebb04d" },
+  { id: "n-rs", label: "Rust crate", sub: `${apiRef.counts.rust} fns`, x: 112, y: 170, target: "#rust", lang: "rust", accent: "#d95840" },
+  { id: "n-jl", label: "Julia (FFI)", sub: `${apiRef.counts.julia} exports`, x: 112, y: 262, target: "#julia", lang: "julia", accent: "#9ec165" },
+  { id: "n-c", label: "C99 ABI", sub: `${apiRef.counts.c_abi} fns`, x: 112, y: 354, target: "#c-abi", lang: "c-abi", accent: "#8ab4f8" },
+
+  // Column 2: Core concepts & plotting domains
+  { id: "n-rc", label: "Config & rc", sub: "plotatorc", x: 358, y: 54, target: "#top-config-rc", lang: "python", accent: "#ebb04d" },
+  { id: "n-fig", label: "Figure & Grid", sub: `${apiRef.counts.python_figure} methods`, x: 358, y: 136, target: "#python-figure", lang: "python", accent: "#ebb04d" },
+  { id: "n-spec", label: "FigureSpec", sub: "Scene graph + pt layout", x: 560, y: 216, target: "#rosetta", lang: "all", accent: "#faf4ec" },
+  { id: "n-1d", label: "1D & Stats", sub: "plot, raincloud, violin", x: 358, y: 218, target: "#ax-1d-relational", lang: "python", accent: "#28b7b4" },
+  { id: "n-vec", label: "Fields & Networks", sub: "curved_quiver, graph, chord", x: 358, y: 298, target: "#ax-vectors-networks-trees", lang: "python", accent: "#28b7b4" },
+  { id: "n-geo", label: "Geo & WCS", sub: "42 proj + Astropy", x: 358, y: 378, target: "#ax-geo-astronomy-wcs", lang: "python", accent: "#28b7b4" },
+
+  // Column 3: Native Backends & Outputs
+  { id: "n-gpu", label: "wgpu GPU", sub: "PNG + 120 FPS", x: 792, y: 78, target: "#backends", lang: "backends", accent: "#ebb04d" },
+  { id: "n-vec-out", label: "SVG & krilla PDF", sub: "Vector in pt", x: 792, y: 170, target: "#backends", lang: "backends", accent: "#28b7b4" },
+  { id: "n-typ", label: "Typst & LaTeX", sub: "Math markup", x: 792, y: 262, target: "#backends", lang: "backends", accent: "#9ec165" },
+  { id: "n-web", label: "HTML / WASM / GPUI", sub: "Interactive", x: 792, y: 354, target: "#backends", lang: "backends", accent: "#d95840" },
+];
+
+const mapEdges: [string, string][] = [
+  ["n-py", "n-rc"],
+  ["n-py", "n-fig"],
+  ["n-py", "n-1d"],
+  ["n-py", "n-vec"],
+  ["n-py", "n-geo"],
+  ["n-rs", "n-spec"],
+  ["n-jl", "n-c"],
+  ["n-c", "n-spec"],
+  ["n-rc", "n-spec"],
+  ["n-fig", "n-spec"],
+  ["n-1d", "n-spec"],
+  ["n-vec", "n-spec"],
+  ["n-geo", "n-spec"],
+  ["n-spec", "n-gpu"],
+  ["n-spec", "n-vec-out"],
+  ["n-spec", "n-typ"],
+  ["n-spec", "n-web"],
+];
+
+const nodeById = new Map(mapNodes.map((n) => [n.id, n]));
+
 const totalSymbols =
   apiRef.counts.python_total +
   apiRef.counts.rust +
@@ -200,6 +252,7 @@ const totalSymbols =
   backendRows.length;
 
 const headings = [
+  { slug: "concept-map", text: "Conceptual API map" },
   { slug: "rosetta", text: "Code examples" },
   { slug: "python", text: `Python Axes (${apiRef.counts.python_axes})` },
   { slug: "python-figure", text: `Python Figure (${apiRef.counts.python_figure})` },
@@ -222,17 +275,90 @@ const filters = [
 
 <DocsLayout
   title="API reference"
-  description={`Complete reference of all ${totalSymbols} public Plotato functions, methods, classes, and export backends across Python, Rust, Julia, and C.`}
+  description={`Explore how Plotato's frontends, plotting domains, FigureSpec core, and export backends connect. Click any of the ${totalSymbols} public symbols for full parameters, defaults, and runnable examples.`}
   tone="ref"
   headings={headings}
   wide={true}
 >
+  <!-- Interactive Conceptual API Network -->
+  <section class="plt-api-section plt-wide" id="concept-map-wrap">
+    <h2 id="concept-map">Conceptual API map</h2>
+    <p class="plt-api-blurb">
+      Click any node to jump straight to that part of the API, or click any symbol below to open its
+      dedicated reference page with parameters, defaults, and runnable examples.
+    </p>
+
+    <div class="plt-net-frame" data-concept-net>
+      <svg viewBox="0 0 920 432" class="plt-net-svg" role="img" aria-label="Interactive conceptual map of Plotato APIs">
+        <!-- Column headers -->
+        <text x="112" y="24" text-anchor="middle" class="plt-net-col">FRONTENDS</text>
+        <text x="358" y="24" text-anchor="middle" class="plt-net-col">PLOTTING DOMAINS</text>
+        <text x="560" y="24" text-anchor="middle" class="plt-net-col">CORE</text>
+        <text x="792" y="24" text-anchor="middle" class="plt-net-col">BACKENDS</text>
+
+        <!-- Curved edges connecting conceptual parts -->
+        <g class="plt-net-edges">
+          {
+            mapEdges.map(([aId, bId]) => {
+              const a = nodeById.get(aId)!;
+              const b = nodeById.get(bId)!;
+              const mx = (a.x + b.x) / 2;
+              return (
+                <path
+                  d={`M ${a.x} ${a.y} C ${mx} ${a.y}, ${mx} ${b.y}, ${b.x} ${b.y}`}
+                  class="plt-net-edge"
+                  data-edge-a={aId}
+                  data-edge-b={bId}
+                />
+              );
+            })
+          }
+        </g>
+
+        <!-- Interactive conceptual nodes -->
+        <g class="plt-net-nodes">
+          {
+            mapNodes.map((n) => (
+              <a
+                href={n.target}
+                class:list={["plt-net-node", { "is-core": n.id === "n-spec" }]}
+                data-net-node={n.id}
+                data-net-target={n.target}
+                data-net-lang={n.lang}
+              >
+                <rect
+                  x={n.x - 86}
+                  y={n.y - 24}
+                  width="172"
+                  height="48"
+                  rx="8"
+                  class="plt-net-box"
+                  style={`--node-accent: ${n.accent};`}
+                />
+                <circle
+                  cx={n.x - 72}
+                  cy={n.y}
+                  r="4"
+                  fill={n.accent}
+                  class="plt-net-pin"
+                />
+                <text x={n.x - 58} y={n.y - 3} class="plt-net-title">{n.label}</text>
+                <text x={n.x - 58} y={n.y + 13} class="plt-net-sub">{n.sub}</text>
+              </a>
+            ))
+          }
+        </g>
+      </svg>
+    </div>
+  </section>
+
+  <!-- Search & Interface Filters -->
   <div class="plt-api-toolbar plt-wide" data-api-toolbar>
     <div class="plt-api-search-row">
       <input
         type="search"
         class="plt-api-search"
-        placeholder="Search all 547 symbols: curved_quiver, graph, raincloud, add_beam, plotatorc, to_pdf..."
+        placeholder={`Search all ${totalSymbols} symbols: curved_quiver, graph, raincloud, add_beam, plotatorc, to_pdf...`}
         aria-label="Search API symbols, signatures, descriptions, and backends"
         data-api-search
       />
@@ -254,6 +380,7 @@ const filters = [
     </p>
   </div>
 
+  <!-- Code Examples -->
   <section class="plt-api-section plt-wide" data-api-block="rosetta">
     <h2 id="rosetta">Code examples</h2>
     <p class="plt-api-blurb">
@@ -304,14 +431,15 @@ const filters = [
       <code class="plt-api-command">pip install plotato</code>
     </div>
     <p class="plt-api-blurb">
-      Every public method and property on <code>Axes</code>, generated directly from
-      <code>plotato.axes.Axes</code>. Use <code>import plotato as plt</code>. See live examples in
-      the <a href={withBase("/plot-types")}>plot catalog</a>.
+      Every public method and property on <code>Axes</code>. Click any symbol for full parameters,
+      defaults, return value, and runnable example. See live thumbnails in the
+      <a href={withBase("/plot-types")}>plot catalog</a>.
     </p>
 
     {
       axesGroups.map(({ title, items }) => (
         <details
+          id={slugId("ax", title)}
           class="plt-api-group-box"
           data-api-group
           open={title !== "Formatting & axes state"}
@@ -329,8 +457,13 @@ const filters = [
                 data-search={`${item.symbol} ${item.name} ${item.signature} ${item.desc} ${item.group} python plt axes`.toLowerCase()}
               >
                 <dt>
-                  <code class="plt-api-sym">{item.symbol}</code>
-                  <span class="plt-api-kind">{item.kind}</span>
+                  <a href={withBase(`/api/${item.slug}`)} class="plt-api-link">
+                    <code class="plt-api-sym">{item.symbol}</code>
+                  </a>
+                  <span class="plt-api-meta">
+                    {item.params.length > 0 ? `${item.params.length} params` : item.kind}
+                    {" ->"}
+                  </span>
                 </dt>
                 <dd>
                   <code class="plt-api-sig">{item.signature}</code>
@@ -357,7 +490,12 @@ const filters = [
 
     {
       figureGroups.map(({ title, items }) => (
-        <details class="plt-api-group-box" data-api-group open={title === "Export & viewer"}>
+        <details
+          id={slugId("fig", title)}
+          class="plt-api-group-box"
+          data-api-group
+          open={title === "Export & viewer"}
+        >
           <summary>
             <span>{title}</span>
             <span class="plt-api-group-count">{items.length}</span>
@@ -371,8 +509,13 @@ const filters = [
                 data-search={`${item.symbol} ${item.name} ${item.signature} ${item.desc} ${item.group} python plt figure`.toLowerCase()}
               >
                 <dt>
-                  <code class="plt-api-sym">{item.symbol}</code>
-                  <span class="plt-api-kind">{item.kind}</span>
+                  <a href={withBase(`/api/${item.slug}`)} class="plt-api-link">
+                    <code class="plt-api-sym">{item.symbol}</code>
+                  </a>
+                  <span class="plt-api-meta">
+                    {item.params.length > 0 ? `${item.params.length} params` : item.kind}
+                    {" ->"}
+                  </span>
                 </dt>
                 <dd>
                   <code class="plt-api-sig">{item.signature}</code>
@@ -400,6 +543,7 @@ const filters = [
     {
       topGroups.map(({ title, items }) => (
         <details
+          id={slugId("top", title)}
           class="plt-api-group-box"
           data-api-group
           open={title === "Figure & layout" || title === "Config & rc" || title === "Backends & runtime"}
@@ -417,8 +561,13 @@ const filters = [
                 data-search={`${item.symbol} ${item.name} ${item.signature} ${item.desc} ${item.group} python plt plotatorc`.toLowerCase()}
               >
                 <dt>
-                  <code class="plt-api-sym">{item.symbol}</code>
-                  <span class="plt-api-kind">{item.kind}</span>
+                  <a href={withBase(`/api/${item.slug}`)} class="plt-api-link">
+                    <code class="plt-api-sym">{item.symbol}</code>
+                  </a>
+                  <span class="plt-api-meta">
+                    {item.params.length > 0 ? `${item.params.length} params` : item.kind}
+                    {" ->"}
+                  </span>
                 </dt>
                 <dd>
                   <code class="plt-api-sig">{item.signature}</code>
@@ -446,7 +595,7 @@ const filters = [
 
     {
       rustGroups.map(({ title, items }) => (
-        <details class="plt-api-group-box" data-api-group open>
+        <details id={slugId("rust", title)} class="plt-api-group-box" data-api-group open>
           <summary>
             <span>{title}</span>
             <span class="plt-api-group-count">{items.length}</span>
@@ -460,8 +609,10 @@ const filters = [
                 data-search={`${item.symbol} ${item.name} ${item.signature} ${item.desc} ${item.group} rust cargo crate`.toLowerCase()}
               >
                 <dt>
-                  <code class="plt-api-sym">{item.symbol}</code>
-                  <span class="plt-api-kind">{item.kind}</span>
+                  <a href={withBase(`/api/${item.slug}`)} class="plt-api-link">
+                    <code class="plt-api-sym">{item.symbol}</code>
+                  </a>
+                  <span class="plt-api-meta">{item.kind}{" ->"}</span>
                 </dt>
                 <dd>
                   <code class="plt-api-sig">{item.signature}</code>
@@ -488,7 +639,7 @@ const filters = [
 
     {
       juliaGroups.map(({ title, items }) => (
-        <details class="plt-api-group-box" data-api-group open>
+        <details id={slugId("julia", title)} class="plt-api-group-box" data-api-group open>
           <summary>
             <span>{title}</span>
             <span class="plt-api-group-count">{items.length}</span>
@@ -502,8 +653,10 @@ const filters = [
                 data-search={`${item.symbol} ${item.name} ${item.signature} ${item.desc} ${item.group} julia plotato.jl`.toLowerCase()}
               >
                 <dt>
-                  <code class="plt-api-sym">{item.symbol}</code>
-                  <span class="plt-api-kind">{item.kind}</span>
+                  <a href={withBase(`/api/${item.slug}`)} class="plt-api-link">
+                    <code class="plt-api-sym">{item.symbol}</code>
+                  </a>
+                  <span class="plt-api-meta">{item.kind}{" ->"}</span>
                 </dt>
                 <dd>
                   <code class="plt-api-sig">{item.signature}</code>
@@ -529,7 +682,7 @@ const filters = [
 
     {
       cAbiGroups.map(({ title, items }) => (
-        <details class="plt-api-group-box" data-api-group open>
+        <details id={slugId("c", title)} class="plt-api-group-box" data-api-group open>
           <summary>
             <span>{title}</span>
             <span class="plt-api-group-count">{items.length}</span>
@@ -543,8 +696,10 @@ const filters = [
                 data-search={`${item.symbol} ${item.name} ${item.signature} ${item.desc} ${item.group} c c99 abi ffi plotato.h`.toLowerCase()}
               >
                 <dt>
-                  <code class="plt-api-sym">{item.symbol}</code>
-                  <span class="plt-api-kind">{item.kind}</span>
+                  <a href={withBase(`/api/${item.slug}`)} class="plt-api-link">
+                    <code class="plt-api-sym">{item.symbol}</code>
+                  </a>
+                  <span class="plt-api-meta">{item.kind}{" ->"}</span>
                 </dt>
                 <dd>
                   <code class="plt-api-sig">{item.signature}</code>
@@ -592,6 +747,8 @@ const filters = [
 
 <script is:inline>
   (() => {
+    // Interactive conceptual network hover & click-to-section navigation
+    const net = document.querySelector("[data-concept-net]");
     const tabs = Array.from(document.querySelectorAll("[data-rosetta-tab]"));
     const panels = document.querySelectorAll("[data-rosetta-panel]");
 
@@ -667,6 +824,48 @@ const filters = [
       update();
     }
 
+    if (net) {
+      const nodes = Array.from(net.querySelectorAll("[data-net-node]"));
+      const edges = Array.from(net.querySelectorAll(".plt-net-edge"));
+
+      function highlight(nodeId) {
+        const connected = new Set([nodeId]);
+        for (const e of edges) {
+          const hit = e.dataset.edgeA === nodeId || e.dataset.edgeB === nodeId;
+          e.classList.toggle("is-lit", hit);
+          e.classList.toggle("is-dim", Boolean(nodeId) && !hit);
+          if (hit) {
+            connected.add(e.dataset.edgeA);
+            connected.add(e.dataset.edgeB);
+          }
+        }
+        for (const n of nodes) {
+          const id = n.dataset.netNode;
+          n.classList.toggle("is-dim", Boolean(nodeId) && !connected.has(id));
+        }
+      }
+
+      for (const n of nodes) {
+        const id = n.dataset.netNode;
+        n.addEventListener("pointerenter", () => highlight(id));
+        n.addEventListener("focus", () => highlight(id));
+        n.addEventListener("pointerleave", () => highlight(""));
+        n.addEventListener("blur", () => highlight(""));
+        n.addEventListener("click", (ev) => {
+          ev.preventDefault();
+          const targetSel = n.dataset.netTarget;
+          const lang = n.dataset.netLang || "all";
+          input.value = "";
+          filterBy(lang === "all" ? "all" : lang);
+          const el = targetSel ? document.querySelector(targetSel) : null;
+          if (el) {
+            if (el.tagName === "DETAILS") el.open = true;
+            el.scrollIntoView({ behavior: "smooth", block: "start" });
+          }
+        });
+      }
+    }
+
     for (const pill of pills) {
       pill.addEventListener("click", () => filterBy(pill.dataset.apiLang));
     }
@@ -679,6 +878,7 @@ const filters = [
 
     for (const link of document.querySelectorAll('a[href*="#"]')) {
       if (link.pathname !== location.pathname || !link.hash) continue;
+      if (link.hasAttribute("data-net-node")) continue;
       const block = document.getElementById(link.hash.slice(1))?.closest("[data-api-block]");
       if (!block) continue;
       link.addEventListener("click", () => {
@@ -692,6 +892,88 @@ const filters = [
 </script>
 
 <style>
+  /* Conceptual API Network */
+  .plt-net-frame {
+    margin: 1rem 0 2.2rem;
+    padding: 0.75rem 0.5rem;
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    background: #14100d;
+    overflow-x: auto;
+  }
+
+  .plt-net-svg {
+    width: 100%;
+    min-width: 720px;
+    height: auto;
+    display: block;
+  }
+
+  .plt-net-col {
+    fill: #9c8b7c;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+  }
+
+  .plt-net-edge {
+    fill: none;
+    stroke: #3f332c;
+    stroke-width: 1.5;
+    transition: stroke 160ms ease, stroke-width 160ms ease, opacity 160ms ease;
+  }
+
+  .plt-net-edge.is-lit {
+    stroke: #ebb04d;
+    stroke-width: 2.3;
+  }
+
+  .plt-net-edge.is-dim {
+    opacity: 0.22;
+  }
+
+  .plt-net-node {
+    cursor: pointer;
+    transition: opacity 160ms ease;
+  }
+
+  .plt-net-node.is-dim {
+    opacity: 0.35;
+  }
+
+  .plt-net-box {
+    fill: #1b1512;
+    stroke: #3f332c;
+    stroke-width: 1.2;
+    transition: stroke 150ms ease, fill 150ms ease;
+  }
+
+  .plt-net-node.is-core .plt-net-box {
+    fill: #241b15;
+    stroke: rgba(235, 176, 77, 0.55);
+    stroke-width: 1.5;
+  }
+
+  .plt-net-node:hover .plt-net-box,
+  .plt-net-node:focus-visible .plt-net-box {
+    fill: #261d17;
+    stroke: var(--node-accent, #ebb04d);
+    stroke-width: 1.8;
+  }
+
+  .plt-net-title {
+    fill: #faf4ec;
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+
+  .plt-net-sub {
+    fill: #9e8d7f;
+    font-family: var(--font-mono);
+    font-size: 10px;
+  }
+
   .plt-api-toolbar {
     margin-bottom: 2rem;
   }
@@ -909,12 +1191,23 @@ const filters = [
     gap: 0.15rem 1rem;
   }
 
+  .plt-api-link {
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .plt-api-link:hover .plt-api-sym {
+    color: var(--page-accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+
   .plt-api-sym {
     font-size: 0.92rem;
     font-weight: 600;
   }
 
-  .plt-api-kind {
+  .plt-api-meta {
     color: var(--ink-muted);
     font-family: var(--font-mono);
     font-size: 0.76rem;
