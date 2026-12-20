@@ -211,11 +211,21 @@ class WcsAxisCoord:
         if values is not None:
             vals = _to_deg_array(values)
             self._tick_values = vals
+            cfg_kw: dict[str, Any] = {}
             if vals.size >= 2:
                 diffs = np.diff(np.sort(vals))
                 diffs = diffs[np.isfinite(diffs) & (diffs > 0.0)]
                 if diffs.size > 0:
-                    self._configure(**{key: float(np.median(diffs))})
+                    cfg_kw[key] = float(np.median(diffs))
+            if self._overlay_idx is None:
+                val_key = (
+                    "tick_values_lon_deg"
+                    if self._axis_index == 0
+                    else "tick_values_lat_deg"
+                )
+                cfg_kw[val_key] = [float(v) for v in vals if np.isfinite(v)]
+            if cfg_kw:
+                self._configure(**cfg_kw)
             return self
 
         if number is not None:
@@ -303,9 +313,16 @@ class WcsAxisCoord:
         return self
 
     def set_ticklabel_position(self, position: str) -> WcsAxisCoord:
-        """Toggle visibility hints for overlay tick label positions."""
+        """Set tick label spine position (e.g. `'b'`, `'t'`, `'l'`, `'r'`, `'bt'`, `'lr'`)."""
         pos = str(position).strip().lower()
-        if self._overlay_idx is not None:
+        if self._overlay_idx is None:
+            key = (
+                "ticklabel_position_lon"
+                if self._axis_index == 0
+                else "ticklabel_position_lat"
+            )
+            self._configure(**{key: pos})
+        else:
             if self._axis_index == 0:
                 self._configure(show_top_ticks=("t" in pos))
             else:

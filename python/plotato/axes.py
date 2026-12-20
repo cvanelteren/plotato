@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 
+from . import data as _mp_data
 from . import plot_types as _plot_types
 from .colors import (
     Colormap,
@@ -2790,6 +2791,8 @@ class Axes:
         self._user_invert_x: bool = False
         self._user_invert_y: bool = False
         self._user_aspect: bool = False
+        self._is_datetime_x: bool = False
+        self._is_datetime_y: bool = False
         self._x_unit: Any = None
         self._y_unit: Any = None
         self._data_insets: list[tuple[Axes, tuple[float, float, float, float]]] = []
@@ -3693,27 +3696,19 @@ class Axes:
         if rgba is None:
             return
         try:
-            _CoreFigureHandle = type(self._handle)
-
-            spec_doc = json.loads(self._handle.to_json())
-            ax_d = self._find_ax_spec_in_doc(spec_doc, self._id)
-            if ax_d is None:
-                return
-            series = ax_d.get("series") or []
             idxs = getattr(artist, "_series_indices", None) or (
                 [artist._series_idx] if artist._series_idx is not None else []
             )
-            changed = False
-            for s_idx in idxs:
-                if 0 <= s_idx < len(series) and isinstance(series[s_idx], dict):
-                    inner = next(iter(series[s_idx].values()))
-                    if isinstance(inner, dict) and "color" in inner:
-                        inner["color"] = dict(rgba)
-                        changed = True
-            if changed:
-                self._rebind_figure_handle(
-                    _CoreFigureHandle.from_json(json.dumps(spec_doc))
-                )
+            if not idxs:
+                return
+            self._handle.set_series_color(
+                self._id,
+                [int(i) for i in idxs],
+                float(rgba["r"]),
+                float(rgba["g"]),
+                float(rgba["b"]),
+                float(rgba["a"]),
+            )
         except Exception:
             pass
 
@@ -3721,100 +3716,78 @@ class Axes:
         if c is None:
             return
         try:
-            _CoreFigureHandle = type(self._handle)
-
-            spec_doc = json.loads(self._handle.to_json())
-            ax_d = self._find_ax_spec_in_doc(spec_doc, self._id)
-            if ax_d is None:
-                return
-            series = ax_d.get("series") or []
             s_idx = artist._series_idx
-            if s_idx is None or not (0 <= s_idx < len(series)):
+            if s_idx is None:
                 return
-            entry = series[s_idx]
-            if not isinstance(entry, dict) or "Scatter" not in entry:
-                self._sync_artist_color(artist, c)
-                return
-
-            sc = entry["Scatter"]
-            n_pts = len(sc.get("x") or [])
-            # Normalize c to list of RGBA dicts
-            rgba_list: list[dict[str, float]] = []
+            rgba_list: list[tuple[float, float, float, float]] = []
             if isinstance(c, str):
                 col_d = self._color_to_spec_rgba(c)
                 if col_d is not None:
-                    rgba_list = [col_d]
+                    rgba_list = [
+                        (
+                            float(col_d["r"]),
+                            float(col_d["g"]),
+                            float(col_d["b"]),
+                            float(col_d["a"]),
+                        )
+                    ]
             else:
                 try:
                     c_arr = np.asarray(c, dtype=np.float64)
                     if c_arr.ndim == 1 and c_arr.size in (3, 4):
                         col_d = self._color_to_spec_rgba(c_arr)
                         if col_d is not None:
-                            rgba_list = [col_d]
+                            rgba_list = [
+                                (
+                                    float(col_d["r"]),
+                                    float(col_d["g"]),
+                                    float(col_d["b"]),
+                                    float(col_d["a"]),
+                                )
+                            ]
                     elif c_arr.ndim == 2 and c_arr.shape[1] in (3, 4):
                         for row in c_arr:
                             col_d = self._color_to_spec_rgba(row)
                             if col_d is not None:
-                                rgba_list.append(col_d)
+                                rgba_list.append(
+                                    (
+                                        float(col_d["r"]),
+                                        float(col_d["g"]),
+                                        float(col_d["b"]),
+                                        float(col_d["a"]),
+                                    )
+                                )
                 except Exception:
                     if isinstance(c, (list, tuple)):
                         for item in c:
                             col_d = self._color_to_spec_rgba(item)
                             if col_d is not None:
-                                rgba_list.append(col_d)
+                                rgba_list.append(
+                                    (
+                                        float(col_d["r"]),
+                                        float(col_d["g"]),
+                                        float(col_d["b"]),
+                                        float(col_d["a"]),
+                                    )
+                                )
             if not rgba_list:
                 return
 
-            # Quantize to hex keys to group identical colors cleanly
-            def _key(d: dict[str, float]) -> tuple[int, int, int, int]:
-                return (
-                    round(d["r"] * 255),
-                    round(d["g"] * 255),
-                    round(d["b"] * 255),
-                    round(d["a"] * 255),
-                )
-
-            if len(rgba_list) == 1 or len({_key(d) for d in rgba_list}) == 1:
-                sc["color"] = dict(rgba_list[0])
-                artist._series_indices = [s_idx]
-                artist._split_masks = None
-                self._rebind_figure_handle(
-                    _CoreFigureHandle.from_json(json.dumps(spec_doc))
+            cur_idxs = getattr(artist, "_series_indices", None)
+            if len(rgba_list) == 1 and cur_idxs and len(cur_idxs) > 1:
+                r, g, b, a = rgba_list[0]
+                self._handle.set_series_color(
+                    self._id, [int(i) for i in cur_idxs], r, g, b, a
                 )
                 return
 
-            if len(rgba_list) == n_pts and n_pts > 0:
-                xs = list(sc["x"])
-                ys = list(sc["y"])
-                sz = list(sc.get("sizes") or [36.0])
-                groups_by_col: dict[
-                    tuple[int, int, int, int], tuple[dict[str, float], list[int]]
-                ] = {}
-                for i, col_d in enumerate(rgba_list):
-                    k = _key(col_d)
-                    if k not in groups_by_col:
-                        groups_by_col[k] = (col_d, [])
-                    groups_by_col[k][1].append(i)
-                new_entries: list[dict[str, Any]] = []
-                split_masks: list[list[int]] = []
-                for col_d, pt_idxs in groups_by_col.values():
-                    sub_sc = dict(sc)
-                    sub_sc["x"] = [xs[i] for i in pt_idxs]
-                    sub_sc["y"] = [ys[i] for i in pt_idxs]
-                    if len(sz) == n_pts:
-                        sub_sc["sizes"] = [sz[i] for i in pt_idxs]
-                    else:
-                        sub_sc["sizes"] = list(sz)
-                    sub_sc["color"] = dict(col_d)
-                    new_entries.append({"Scatter": sub_sc})
-                    split_masks.append(pt_idxs)
-                # Replace original series entry in-place with the grouped entries
-                series[s_idx : s_idx + 1] = new_entries
-                artist._series_indices = list(range(s_idx, s_idx + len(new_entries)))
-                artist._split_masks = split_masks
-                self._rebind_figure_handle(
-                    _CoreFigureHandle.from_json(json.dumps(spec_doc))
-                )
+            res = self._handle.set_scatter_facecolors(self._id, int(s_idx), rgba_list)
+            if res is None:
+                self._sync_artist_color(artist, c)
+                return
+            new_indices, split_masks = res
+            artist._series_indices = list(new_indices)
+            artist._split_masks = split_masks
         except Exception:
             pass
 
@@ -3822,88 +3795,38 @@ class Axes:
         if s is None:
             return
         try:
-            _CoreFigureHandle = type(self._handle)
-
             sz_arr = np.asarray(s, dtype=np.float64).ravel()
             if sz_arr.size == 0:
                 return
-            spec_doc = json.loads(self._handle.to_json())
-            ax_d = self._find_ax_spec_in_doc(spec_doc, self._id)
-            if ax_d is None:
-                return
-            series = ax_d.get("series") or []
             idxs = getattr(artist, "_series_indices", None) or (
                 [artist._series_idx] if artist._series_idx is not None else []
             )
+            if not idxs:
+                return
             masks = getattr(artist, "_split_masks", None)
-            changed = False
-            for grp_i, s_idx in enumerate(idxs):
-                if (
-                    0 <= s_idx < len(series)
-                    and isinstance(series[s_idx], dict)
-                    and "Scatter" in series[s_idx]
-                ):
-                    sc = series[s_idx]["Scatter"]
-                    if masks is not None and grp_i < len(masks) and sz_arr.size > 1:
-                        pt_idxs = masks[grp_i]
-                        sc["sizes"] = [
-                            float(sz_arr[i]) if i < sz_arr.size else float(sz_arr[0])
-                            for i in pt_idxs
-                        ]
-                    elif sz_arr.size == 1:
-                        sc["sizes"] = [float(sz_arr[0])]
-                    elif sz_arr.size == len(sc.get("x") or []):
-                        sc["sizes"] = [float(v) for v in sz_arr]
-                    changed = True
-            if changed:
-                self._rebind_figure_handle(
-                    _CoreFigureHandle.from_json(json.dumps(spec_doc))
-                )
+            self._handle.set_scatter_sizes(
+                self._id,
+                [int(i) for i in idxs],
+                sz_arr,
+                masks,
+            )
         except Exception:
             pass
 
     def _sync_artist_offsets(self, artist: _ArtistHandle, offsets: np.ndarray) -> None:
         try:
-            _CoreFigureHandle = type(self._handle)
-
-            spec_doc = json.loads(self._handle.to_json())
-            ax_d = self._find_ax_spec_in_doc(spec_doc, self._id)
-            if ax_d is None:
-                return
-            series = ax_d.get("series") or []
             idxs = getattr(artist, "_series_indices", None) or (
                 [artist._series_idx] if artist._series_idx is not None else []
             )
+            if not idxs:
+                return
             masks = getattr(artist, "_split_masks", None)
-            changed = False
-            for grp_i, s_idx in enumerate(idxs):
-                if (
-                    0 <= s_idx < len(series)
-                    and isinstance(series[s_idx], dict)
-                    and "Scatter" in series[s_idx]
-                ):
-                    sc = series[s_idx]["Scatter"]
-                    if masks is not None and grp_i < len(masks):
-                        pt_idxs = masks[grp_i]
-                        sc["x"] = [
-                            float(offsets[i, 0])
-                            for i in pt_idxs
-                            if i < offsets.shape[0]
-                        ]
-                        sc["y"] = [
-                            float(offsets[i, 1])
-                            for i in pt_idxs
-                            if i < offsets.shape[0]
-                        ]
-                        changed = True
-                    elif offsets.shape[0] == len(sc.get("x") or []):
-                        sc["x"] = [float(v) for v in offsets[:, 0]]
-                        sc["y"] = [float(v) for v in offsets[:, 1]]
-                        changed = True
-            if changed:
-                self._rebind_figure_handle(
-                    _CoreFigureHandle.from_json(json.dumps(spec_doc))
-                )
+            self._handle.set_scatter_offsets(
+                self._id,
+                [int(i) for i in idxs],
+                np.ascontiguousarray(offsets, dtype=np.float64),
+                masks,
+            )
         except Exception:
             pass
 
@@ -4101,18 +4024,10 @@ class Axes:
         if not self._data_insets:
             return
         try:
-            _CoreFigureHandle = type(self._handle)
-
             xlo, xhi = self.get_xlim()
             ylo, yhi = self.get_ylim()
             xspan = xhi - xlo if abs(xhi - xlo) > 1e-12 else 1.0
             yspan = yhi - ylo if abs(yhi - ylo) > 1e-12 else 1.0
-            spec_doc = json.loads(self._handle.to_json())
-            ax_d = self._find_ax_spec_in_doc(spec_doc, self._id)
-            if ax_d is None:
-                return
-            insets_spec = ax_d.get("insets") or []
-            changed = False
             for ins_ax, (dbx, dby, dbw, dbh) in self._data_insets:
                 bx = (dbx - xlo) / xspan
                 by = (dby - ylo) / yspan
@@ -4122,23 +4037,10 @@ class Axes:
                 by = max(0.0, min(0.98, by))
                 bw = max(0.005, min(1.0 - bx, bw))
                 bh = max(0.005, min(1.0 - by, bh))
-                for ins_entry in insets_spec:
-                    if (
-                        isinstance(ins_entry, dict)
-                        and int((ins_entry.get("axes") or {}).get("id", -1))
-                        == ins_ax._id
-                    ):
-                        ins_entry["bounds_frac"] = [
-                            float(bx),
-                            float(by),
-                            float(bw),
-                            float(bh),
-                        ]
-                        changed = True
-                        break
-            if changed:
-                self._rebind_figure_handle(
-                    _CoreFigureHandle.from_json(json.dumps(spec_doc))
+                self._handle.set_inset_bounds(
+                    self._id,
+                    ins_ax._id,
+                    [float(bx), float(by), float(bw), float(bh)],
                 )
         except Exception:
             pass
@@ -4571,8 +4473,10 @@ class Axes:
             kwargs["yticks"] = list(range(len(y_labels)))
             kwargs["yticklabels"] = y_labels
         if x_dt:
+            self._is_datetime_x = True
             kwargs["xscale"] = "datetime"
         if y_dt:
+            self._is_datetime_y = True
             kwargs["yscale"] = "datetime"
         if kwargs:
             self._handle.format_axes(self._id, **kwargs)
@@ -4586,7 +4490,6 @@ class Axes:
         """Compute clean calendar tick labels & auto-rotation for `cftime` and `datetime` X arrays."""
         if raw_x is None or isinstance(raw_x, str):
             return
-        from . import data as _mp_data
         from . import tickers as _mp_tickers
 
         is_cf = (
@@ -4601,6 +4504,18 @@ class Axes:
         )
         if not (is_cf or is_dt):
             return
+        if is_dt:
+            self._is_datetime_x = True
+            if not is_cf:
+                dt_fmt_kw: dict[str, Any] = {"xscale": "datetime"}
+                if (
+                    not self._user_xlim
+                    and "xmargin" not in self._format_meta
+                    and "margin_x" not in self._format_meta
+                ):
+                    dt_fmt_kw["margin_x"] = 0.0
+                self._handle.format_axes(self._id, **dt_fmt_kw)
+                return
 
         explicit_fmt: str | None = None
         if self._xaxis_proxy is not None:
@@ -4698,17 +4613,45 @@ class Axes:
         y_arr = _to_float_array(y_num).ravel()
         valid = np.isfinite(x_arr) & np.isfinite(y_arr)
         if not negpos:
-            # Strip leading/trailing NaNs so auto x/y limits fit the valid domain tightly
-            # while preserving any interior NaNs for line gaps.
             if x_arr.size > 0 and not np.all(valid):
-                nz = np.flatnonzero(valid)
-                if nz.size == 0:
-                    x_arr = np.empty(0, dtype=np.float64)
-                    y_arr = np.empty(0, dtype=np.float64)
-                else:
-                    i0, i1 = int(nz[0]), int(nz[-1]) + 1
-                    x_arr = x_arr[i0:i1]
-                    y_arr = y_arr[i0:i1]
+                runs = finite_runs(valid)
+                if not runs:
+                    self._handle.add_line(
+                        self._id,
+                        np.empty(0, dtype=np.float64),
+                        np.empty(0, dtype=np.float64),
+                        label=label,
+                        color=color,
+                        linewidth=linewidth,
+                        linestyle=linestyle,
+                        marker=marker,
+                        markersize=markersize,
+                        alpha=alpha,
+                        step=step,
+                        zorder=zorder,
+                    )
+                    return
+                seg_color = (
+                    color
+                    if color is not None
+                    else self._handle.next_cycle_color(self._id)
+                )
+                for idx_r, (s_idx, e_idx) in enumerate(runs):
+                    self._handle.add_line(
+                        self._id,
+                        x_arr[s_idx:e_idx],
+                        y_arr[s_idx:e_idx],
+                        label=label if idx_r == 0 else None,
+                        color=seg_color,
+                        linewidth=linewidth,
+                        linestyle=linestyle,
+                        marker=marker,
+                        markersize=markersize,
+                        alpha=alpha,
+                        step=step,
+                        zorder=zorder,
+                    )
+                return
             self._handle.add_line(
                 self._id,
                 x_arr,
@@ -9474,6 +9417,7 @@ class Axes:
             alpha=1.0 if alpha is None else float(alpha),
             label=label,
             zorder=zorder,
+            extend=mappable.extend,
         )
         self._maybe_add_guides(
             mappable,
@@ -10749,7 +10693,7 @@ class Axes:
 
     def axhline(
         self,
-        y: float = 0.0,
+        y: Any = 0.0,
         xmin: float = 0.0,
         xmax: float = 1.0,
         *,
@@ -10763,9 +10707,11 @@ class Axes:
         label: str | None = None,
     ) -> Axes:
         """Add a horizontal reference line across the axes."""
+        if _mp_data.is_datetime_scalar(y):
+            self._is_datetime_y = True
         self._handle.add_hline(
             self._id,
-            float(y),
+            _mp_data.coerce_coord_scalar(y),
             xmin_frac=float(xmin),
             xmax_frac=float(xmax),
             color=color if color is not None else c,
@@ -10778,7 +10724,7 @@ class Axes:
 
     def axvline(
         self,
-        x: float = 0.0,
+        x: Any = 0.0,
         ymin: float = 0.0,
         ymax: float = 1.0,
         *,
@@ -10792,9 +10738,11 @@ class Axes:
         label: str | None = None,
     ) -> Axes:
         """Add a vertical reference line across the axes."""
+        if _mp_data.is_datetime_scalar(x):
+            self._is_datetime_x = True
         self._handle.add_vline(
             self._id,
-            float(x),
+            _mp_data.coerce_coord_scalar(x),
             ymin_frac=float(ymin),
             ymax_frac=float(ymax),
             color=color if color is not None else c,
@@ -10807,8 +10755,8 @@ class Axes:
 
     def axhspan(
         self,
-        ymin: float,
-        ymax: float,
+        ymin: Any,
+        ymax: Any,
         xmin: float = 0.0,
         xmax: float = 1.0,
         *,
@@ -10820,10 +10768,12 @@ class Axes:
         hatch: str | None = None,
     ) -> Axes:
         """Add a horizontal shaded rectangle across the axes."""
+        if _mp_data.is_datetime_scalar(ymin) or _mp_data.is_datetime_scalar(ymax):
+            self._is_datetime_y = True
         self._handle.add_hspan(
             self._id,
-            float(ymin),
-            float(ymax),
+            _mp_data.coerce_coord_scalar(ymin),
+            _mp_data.coerce_coord_scalar(ymax),
             xmin_frac=float(xmin),
             xmax_frac=float(xmax),
             color=color if color is not None else facecolor,
@@ -10836,8 +10786,8 @@ class Axes:
 
     def axvspan(
         self,
-        xmin: float,
-        xmax: float,
+        xmin: Any,
+        xmax: Any,
         ymin: float = 0.0,
         ymax: float = 1.0,
         *,
@@ -10849,10 +10799,12 @@ class Axes:
         hatch: str | None = None,
     ) -> Axes:
         """Add a vertical shaded rectangle across the axes."""
+        if _mp_data.is_datetime_scalar(xmin) or _mp_data.is_datetime_scalar(xmax):
+            self._is_datetime_x = True
         self._handle.add_vspan(
             self._id,
-            float(xmin),
-            float(xmax),
+            _mp_data.coerce_coord_scalar(xmin),
+            _mp_data.coerce_coord_scalar(xmax),
             ymin_frac=float(ymin),
             ymax_frac=float(ymax),
             color=color if color is not None else facecolor,
@@ -11024,12 +10976,16 @@ class Axes:
             tx, ty = float(px_arr[0]), float(py_arr[0])
             frac = False
         else:
-            tx, ty = float(x), float(y)
             frac = (
                 bool(in_axes_fraction)
                 if in_axes_fraction is not None
                 else (transform == "axes")
             )
+            if frac:
+                tx, ty = float(x), float(y)
+            else:
+                tx = _mp_data.coerce_coord_scalar(x)
+                ty = _mp_data.coerce_coord_scalar(y)
         eff_fs_raw = (
             font_size
             if font_size is not None
@@ -11196,7 +11152,10 @@ class Axes:
                 xytext_resolved = None
         else:
             if xycoords == "data" and not eff_in_axes_frac:
-                xy_resolved = (float(xy[0]), float(xy[1]))
+                xy_resolved = (
+                    _mp_data.coerce_coord_scalar(xy[0]),
+                    _mp_data.coerce_coord_scalar(xy[1]),
+                )
             elif xycoords == "data" and eff_in_axes_frac:
                 xy_resolved = (float(xy[0]), float(xy[1]))
             else:
@@ -11205,7 +11164,10 @@ class Axes:
             if xytext is not None:
                 eff_textcoords = textcoords if textcoords is not None else xycoords
                 if eff_textcoords == "data":
-                    xytext_resolved = (float(xytext[0]), float(xytext[1]))
+                    xytext_resolved = (
+                        _mp_data.coerce_coord_scalar(xytext[0]),
+                        _mp_data.coerce_coord_scalar(xytext[1]),
+                    )
                 else:
                     xytext_resolved = _resolve_coord(
                         self, xytext, eff_textcoords, ref_xy=xy_resolved
@@ -11467,28 +11429,9 @@ class Axes:
         if is_data_tx and not is_geo_host:
             self._data_insets.append((inset_ax, (raw_bx, raw_by, raw_bw, raw_bh)))
         if is_geo_host and extra_kwargs.get("proj") is None:
-            # Inherit host's Geo projection on the inset so lonlim/latlim work and no Cartesian 0..1 ticks appear
+            # Inherit host's Geo projection on the inset in-place so handle identity is preserved
             try:
-                _CoreFigureHandle = type(self._handle)
-
-                spec_doc = json.loads(self._handle.to_json())
-                host_d = self._find_ax_spec_in_doc(spec_doc, self._id)
-                ins_d = self._find_ax_spec_in_doc(spec_doc, inset_id)
-                if (
-                    host_d is not None
-                    and ins_d is not None
-                    and isinstance(host_d.get("projection"), dict)
-                    and "Geo" in host_d["projection"]
-                ):
-                    ins_geo = dict(host_d["projection"]["Geo"])
-                    ins_geo["show_labels"] = False
-                    ins_geo["show_lon_labels"] = False
-                    ins_geo["show_lat_labels"] = False
-                    ins_geo["show_minor_graticules"] = False
-                    ins_d["projection"] = {"Geo": ins_geo}
-                    self._rebind_figure_handle(
-                        _CoreFigureHandle.from_json(json.dumps(spec_doc))
-                    )
+                self._handle.inherit_geo_projection(self._id, inset_id)
             except Exception:
                 pass
         return inset_ax
@@ -14135,18 +14078,95 @@ class Axes:
         resolved_zscale = _resolve_scale_arg(zscale)
         resolved_cycle = resolve_cycle_spec(cycle)
 
+        def _is_datetime_scale_spec(sc: Any) -> bool:
+            if isinstance(sc, str):
+                return sc.strip().lower() in ("datetime", "date")
+            if isinstance(sc, dict):
+                return str(sc.get("kind", "")).strip().lower() in ("datetime", "date")
+            return False
+
+        if _is_datetime_scale_spec(resolved_xscale):
+            self._is_datetime_x = True
+        if _is_datetime_scale_spec(resolved_yscale):
+            self._is_datetime_y = True
+
+        x_has_dt_scalar = (
+            (
+                xlim is not None
+                and (
+                    _mp_data.is_datetime_scalar(xlim[0])
+                    or _mp_data.is_datetime_scalar(xlim[1])
+                )
+            )
+            or _mp_data.is_datetime_scalar(xmin)
+            or _mp_data.is_datetime_scalar(xmax)
+            or (
+                xbounds is not None
+                and (
+                    _mp_data.is_datetime_scalar(xbounds[0])
+                    or _mp_data.is_datetime_scalar(xbounds[1])
+                )
+            )
+        )
+        y_has_dt_scalar = (
+            (
+                ylim is not None
+                and (
+                    _mp_data.is_datetime_scalar(ylim[0])
+                    or _mp_data.is_datetime_scalar(ylim[1])
+                )
+            )
+            or _mp_data.is_datetime_scalar(ymin)
+            or _mp_data.is_datetime_scalar(ymax)
+            or (
+                ybounds is not None
+                and (
+                    _mp_data.is_datetime_scalar(ybounds[0])
+                    or _mp_data.is_datetime_scalar(ybounds[1])
+                )
+            )
+        )
+        if x_has_dt_scalar:
+            self._is_datetime_x = True
+            if resolved_xscale is None:
+                resolved_xscale = "datetime"
+        if y_has_dt_scalar:
+            self._is_datetime_y = True
+            if resolved_yscale is None:
+                resolved_yscale = "datetime"
+
         # Merge xmin/xmax and ymin/ymax (keep xbounds/ybounds routed to Rust x_bounds/y_bounds!)
         eff_xlim: tuple[float, float] | None = (
-            (float(xlim[0]), float(xlim[1])) if xlim is not None else None
+            (
+                _mp_data.coerce_coord_scalar(xlim[0]),
+                _mp_data.coerce_coord_scalar(xlim[1]),
+            )
+            if xlim is not None
+            else None
         )
         eff_ylim: tuple[float, float] | None = (
-            (float(ylim[0]), float(ylim[1])) if ylim is not None else None
+            (
+                _mp_data.coerce_coord_scalar(ylim[0]),
+                _mp_data.coerce_coord_scalar(ylim[1]),
+            )
+            if ylim is not None
+            else None
         )
         eff_xbounds: tuple[float, float] | None = (
-            (float(xbounds[0]), float(xbounds[1])) if xbounds is not None else None
+            (
+                _mp_data.coerce_coord_scalar(xbounds[0]),
+                _mp_data.coerce_coord_scalar(xbounds[1]),
+            )
+            if xbounds is not None
+            else None
         )
         eff_ybounds: tuple[float, float] | None = (
-            (float(ybounds[0]), float(ybounds[1])) if ybounds is not None else None
+            (
+                _mp_data.coerce_coord_scalar(ybounds[0]),
+                _mp_data.coerce_coord_scalar(ybounds[1]),
+            )
+            if ybounds is not None
+            else None
         )
 
         # Lazy layout lookup only when needed for xmin/xmax/ymin/ymax or fallback locator/formatter
@@ -14170,8 +14190,8 @@ class Axes:
             eff_xlim = (float(cur_x[0]), float(cur_x[1]))
         if eff_xlim is not None and (xmin is not None or xmax is not None):
             eff_xlim = (
-                float(xmin) if xmin is not None else eff_xlim[0],
-                float(xmax) if xmax is not None else eff_xlim[1],
+                _mp_data.coerce_coord_scalar(xmin) if xmin is not None else eff_xlim[0],
+                _mp_data.coerce_coord_scalar(xmax) if xmax is not None else eff_xlim[1],
             )
 
         if eff_ylim is None and (ymin is not None or ymax is not None):
@@ -14182,8 +14202,8 @@ class Axes:
             eff_ylim = (float(cur_y[0]), float(cur_y[1]))
         if eff_ylim is not None and (ymin is not None or ymax is not None):
             eff_ylim = (
-                float(ymin) if ymin is not None else eff_ylim[0],
-                float(ymax) if ymax is not None else eff_ylim[1],
+                _mp_data.coerce_coord_scalar(ymin) if ymin is not None else eff_ylim[0],
+                _mp_data.coerce_coord_scalar(ymax) if ymax is not None else eff_ylim[1],
             )
 
         # Route Ternary vertex labels before polar configuration
@@ -14719,14 +14739,18 @@ class Axes:
             eff_xticks, (int, float, np.number)
         ):
             try:
-                self._format_meta["xticks"] = [float(v) for v in eff_xticks]
+                coerced_xt = [_mp_data.coerce_coord_scalar(v) for v in eff_xticks]
+                eff_xticks = coerced_xt
+                self._format_meta["xticks"] = coerced_xt
             except Exception:
                 pass
         if eff_yticks is not None and not isinstance(
             eff_yticks, (int, float, np.number)
         ):
             try:
-                self._format_meta["yticks"] = [float(v) for v in eff_yticks]
+                coerced_yt = [_mp_data.coerce_coord_scalar(v) for v in eff_yticks]
+                eff_yticks = coerced_yt
+                self._format_meta["yticks"] = coerced_yt
             except Exception:
                 pass
         if eff_xticklabels is not None:
@@ -14966,12 +14990,12 @@ class Axes:
     def set_xlim(
         self,
         left: Any = None,
-        right: float | None = None,
+        right: Any = None,
         *,
         emit: bool = True,
         auto: bool | None = None,
-        xmin: float | None = None,
-        xmax: float | None = None,
+        xmin: Any = None,
+        xmax: Any = None,
     ) -> Axes:
         if left is None and xmin is not None:
             left = xmin
@@ -14979,15 +15003,27 @@ class Axes:
             right = xmax
         if left is None and right is None:
             return self
+        has_dt = False
         if right is None and isinstance(left, (tuple, list, np.ndarray)):
-            lo, hi = float(left[0]), float(left[1])
+            has_dt = _mp_data.is_datetime_scalar(
+                left[0]
+            ) or _mp_data.is_datetime_scalar(left[1])
+            lo = _mp_data.coerce_coord_scalar(left[0])
+            hi = _mp_data.coerce_coord_scalar(left[1])
         else:
             cur_lo, cur_hi = self.get_xlim()
-            lo = float(left) if left is not None else cur_lo
-            hi = float(right) if right is not None else cur_hi
+            has_dt = _mp_data.is_datetime_scalar(left) or _mp_data.is_datetime_scalar(
+                right
+            )
+            lo = _mp_data.coerce_coord_scalar(left) if left is not None else cur_lo
+            hi = _mp_data.coerce_coord_scalar(right) if right is not None else cur_hi
+        fmt_kw: dict[str, Any] = {"xlim": (lo, hi)}
+        if has_dt:
+            self._is_datetime_x = True
+            fmt_kw["xscale"] = "datetime"
         self._format_meta["xlim"] = (lo, hi)
         self._user_xlim = True
-        self._handle.format_axes(self._id, xlim=(lo, hi))
+        self._handle.format_axes(self._id, **fmt_kw)
         if self._data_insets:
             self._update_data_insets()
         return self
@@ -15009,12 +15045,12 @@ class Axes:
     def set_ylim(
         self,
         bottom: Any = None,
-        top: float | None = None,
+        top: Any = None,
         *,
         emit: bool = True,
         auto: bool | None = None,
-        ymin: float | None = None,
-        ymax: float | None = None,
+        ymin: Any = None,
+        ymax: Any = None,
     ) -> Axes:
         if bottom is None and ymin is not None:
             bottom = ymin
@@ -15022,15 +15058,27 @@ class Axes:
             top = ymax
         if bottom is None and top is None:
             return self
+        has_dt = False
         if top is None and isinstance(bottom, (tuple, list, np.ndarray)):
-            lo, hi = float(bottom[0]), float(bottom[1])
+            has_dt = _mp_data.is_datetime_scalar(
+                bottom[0]
+            ) or _mp_data.is_datetime_scalar(bottom[1])
+            lo = _mp_data.coerce_coord_scalar(bottom[0])
+            hi = _mp_data.coerce_coord_scalar(bottom[1])
         else:
             cur_lo, cur_hi = self.get_ylim()
-            lo = float(bottom) if bottom is not None else cur_lo
-            hi = float(top) if top is not None else cur_hi
+            has_dt = _mp_data.is_datetime_scalar(bottom) or _mp_data.is_datetime_scalar(
+                top
+            )
+            lo = _mp_data.coerce_coord_scalar(bottom) if bottom is not None else cur_lo
+            hi = _mp_data.coerce_coord_scalar(top) if top is not None else cur_hi
+        fmt_kw: dict[str, Any] = {"ylim": (lo, hi)}
+        if has_dt:
+            self._is_datetime_y = True
+            fmt_kw["yscale"] = "datetime"
         self._format_meta["ylim"] = (lo, hi)
         self._user_ylim = True
-        self._handle.format_axes(self._id, ylim=(lo, hi))
+        self._handle.format_axes(self._id, **fmt_kw)
         if self._data_insets:
             self._update_data_insets()
         return self
