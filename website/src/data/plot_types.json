@@ -205,25 +205,25 @@
         {
           "name": "proj_robin",
           "display": "proj=\"robin\"",
-          "snippet": "fig, ax = uplt.subplots(proj=\"robin\")",
+          "snippet": "fig, ax = plt.subplots(proj=\"robin\")",
           "icon": "/generated/plot_types/proj_robin.svg"
         },
         {
           "name": "proj_ortho",
           "display": "proj=\"ortho\"",
-          "snippet": "fig, ax = uplt.subplots(proj=\"ortho\")",
+          "snippet": "fig, ax = plt.subplots(proj=\"ortho\")",
           "icon": "/generated/plot_types/proj_ortho.svg"
         },
         {
           "name": "polar",
           "display": "proj=\"polar\"",
-          "snippet": "fig, ax = uplt.subplots(proj=\"polar\")",
+          "snippet": "fig, ax = plt.subplots(proj=\"polar\")",
           "icon": "/generated/plot_types/polar.svg"
         },
         {
           "name": "taylor",
           "display": "proj=\"taylor\"",
-          "snippet": "fig, ax = uplt.subplots(proj=\"taylor\")",
+          "snippet": "fig, ax = plt.subplots(proj=\"taylor\")",
           "icon": "/generated/plot_types/taylor.svg"
         }
       ]

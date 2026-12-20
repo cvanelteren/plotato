@@ -36,8 +36,8 @@ const capabilities = [
   },
   {
     tag: "Drop-in Python",
-    title: "UltraPlot Python API",
-    desc: "Change import ultraplot as uplt to import plotato as uplt. Your code keeps subplots(), ax.format(), outer colorbars, and direct NumPy array input.",
+    title: "Matplotlib + UltraPlot API",
+    desc: "Change import matplotlib.pyplot as plt to import plotato as plt. Your code keeps subplots(), ax.format(), outer colorbars, and direct NumPy array input.",
     href: "/getting-started",
     icon: getCapIcon("plot"),
   },
@@ -123,9 +123,9 @@ mesh = axs[1].imshow(image, origin="lower", aspect="auto")
 axs[1].set(xlabel="column", ylabel="row", title="Image")
 fig.colorbar(mesh, ax=axs[1], label="intensity")
 fig.suptitle("Two-panel figure")`,
-    rightCode: `import plotato as pt
+    rightCode: `import plotato as plt
 
-fig, axs = pt.subplots(ncols=2, share=False, refwidth=2.5)
+fig, axs = plt.subplots(ncols=2, share=False, refwidth=2.5)
 axs[0].plot(x, signal, label="signal")
 axs[0].legend(loc="ur")
 m = axs[1].imshow(image, origin="lower", cmap="Fire")
@@ -140,10 +140,10 @@ fig.format(abc="A.", suptitle="Two-panel figure")`,
     leftTitle: "Matplotlib",
     leftLang: "python" as const,
     leftLines: 12,
-    rightTitle: "Plotato (Drop-in UltraPlot)",
+    rightTitle: "Plotato (Python)",
     rightLang: "python" as const,
     rightLines: 7,
-    summary: "With import plotato as uplt, one format() call sets limits, major and minor tick locators, spines, and labels across every panel.",
+    summary: "With import plotato as plt, one format() call sets limits, major and minor tick locators, spines, and labels across every panel.",
     leftCode: `import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 import matplotlib as mpl
@@ -156,9 +156,9 @@ with mpl.rc_context({"axes.linewidth": 1, "axes.edgecolor": "gray"}):
         ax.xaxis.set_major_locator(mticker.MultipleLocator(10))
         ax.tick_params(width=1, color="gray", labelcolor="gray")
         ax.set_xlabel("time (ms)", color="gray")`,
-    rightCode: `import plotato as uplt
+    rightCode: `import plotato as plt
 
-fig, axs = uplt.subplots(ncols=2)
+fig, axs = plt.subplots(ncols=2)
 axs.format(
     color="gray", linewidth=1,
     xlim=(0, 100), xlocator=10, xminorlocator=2,
@@ -185,9 +185,9 @@ cbar = fig.colorbar(
     fraction=0.06, pad=0.14, aspect=35,
 )
 cbar.set_label("Temperature anomaly (K)")`,
-    rightCode: `import plotato as pt
+    rightCode: `import plotato as plt
 
-fig, axs = pt.subplots(ncols=2, refwidth=2.4)
+fig, axs = plt.subplots(ncols=2, refwidth=2.4)
 for ax, Z in zip(axs, [Z1, Z2]):
     m = ax.contourf(Z, levels=11, cmap="IceFire")
 fig.colorbar(m, loc="b", label="Temperature anomaly (K)")`,
@@ -213,9 +213,9 @@ ax.coastlines()
 ax.add_feature(cfeature.LAND, facecolor="#e5e7eb")
 ax.add_feature(cfeature.OCEAN, facecolor="#eef6fb")
 gl = ax.gridlines(draw_labels=True, linestyle=":")`,
-    rightCode: `import plotato as pt
+    rightCode: `import plotato as plt
 
-fig, ax = pt.subplots(proj="robin", refwidth=4.8)
+fig, ax = plt.subplots(proj="robin", refwidth=4.8)
 ax.format(
     coast=True, land=True, ocean=True,
     lonlines=60, latlines=30, labels=True,
@@ -332,63 +332,60 @@ const references = [
 
     <!-- RIGHT-ANCHORED Hero Copy (framed cleanly against warm espresso stage) -->
     <div class="plt-hero-copy">
-      <a
-        href="https://ultraplot.readthedocs.io"
-        target="_blank"
-        rel="noopener noreferrer"
-        class="plt-hero-origin"
-      >
-        <span class="plt-hero-origin-dot" aria-hidden="true"></span>
-        <span>From the maker of <strong>UltraPlot</strong></span>
-      </a>
+      <p class="plt-hero-origin">
+        From the maker of
+        <a href="https://ultraplot.readthedocs.io" target="_blank" rel="noopener noreferrer">UltraPlot</a>
+      </p>
       <div class="plt-hero-lockup">
-        <div class="plt-hero-mascot-wrap">
+        <div class="plt-hero-mascot-wrap" data-rosti-sync>
           <svg
             class="plt-wind-swoosh"
-            viewBox="0 0 320 320"
+            viewBox="0 0 416 416"
             fill="none"
             aria-hidden="true"
           >
-            <!-- Upper jump gust sweeping up and curling over the peak -->
+            <!-- Parabolic jump-path gusts arching underneath Rösti over the data peak -->
             <path
-              class="plt-swoosh-arc is-upper"
-              d="M 28 214 C 72 152, 134 86, 224 62 C 254 54, 280 60, 294 74"
-              stroke="#faf4ec"
-              stroke-width="3.2"
-              stroke-linecap="round"
-            />
-            <!-- Primary teal slipstream rushing beneath the leaping body -->
-            <path
-              class="plt-swoosh-arc is-mid"
-              d="M 16 248 C 82 224, 152 174, 246 112 C 268 98, 288 94, 304 102"
+              class="plt-swoosh-path is-arc-main"
+              d="M 318 338 C 266 260, 176 238, 42 328"
               stroke="#28b7b4"
-              stroke-width="4.2"
+              stroke-width="5"
               stroke-linecap="round"
             />
-            <!-- Warm golden takeoff kick arc under the sneakers -->
             <path
-              class="plt-swoosh-arc is-kick"
-              d="M 42 276 C 108 266, 174 236, 244 184"
+              class="plt-swoosh-path is-arc-warm"
+              d="M 302 356 C 246 286, 160 270, 56 348"
               stroke="#ebb04d"
-              stroke-width="3.6"
+              stroke-width="3.8"
               stroke-linecap="round"
             />
-            <!-- Secondary speed wisp (sage) trailing mid-air -->
-            <path
-              class="plt-swoosh-arc is-wisp-a"
-              d="M 20 170 C 66 146, 112 114, 168 88"
-              stroke="#9ec165"
-              stroke-width="2.2"
-              stroke-linecap="round"
-            />
-            <!-- Crisp curl gust whipping off the takeoff -->
-            <path
-              class="plt-swoosh-arc is-curl"
-              d="M 64 292 C 118 286, 158 264, 172 242 C 180 230, 172 218, 158 224"
-              stroke="#faf4ec"
-              stroke-width="2.1"
-              stroke-linecap="round"
-            />
+            <!-- Under-sneaker slipstream group that lifts and drops with Rösti's exact jump height -->
+            <g class="plt-swoosh-follow">
+              <!-- Primary cream gust right beneath the sneakers streaming back-left -->
+              <path
+                class="plt-swoosh-under is-under-a"
+                d="M 288 336 C 232 346, 166 344, 72 326 C 50 322, 34 310, 44 298"
+                stroke="#faf4ec"
+                stroke-width="3.6"
+                stroke-linecap="round"
+              />
+              <!-- Teal slipstream ribbon hugging the lower jump path -->
+              <path
+                class="plt-swoosh-under is-under-b"
+                d="M 268 352 C 212 362, 144 358, 56 340"
+                stroke="#28b7b4"
+                stroke-width="4.2"
+                stroke-linecap="round"
+              />
+              <!-- Golden takeoff curl whipping off the back sneaker -->
+              <path
+                class="plt-swoosh-under is-under-c"
+                d="M 232 366 C 178 372, 124 366, 84 350 C 68 344, 64 330, 78 326"
+                stroke="#ebb04d"
+                stroke-width="3"
+                stroke-linecap="round"
+              />
+            </g>
           </svg>
           <img
             src={withBase("/images/plotato_jump.gif")}
@@ -409,7 +406,7 @@ const references = [
         </div>
         <h1>plotato</h1>
       </div>
-      <p class="plt-hero-slogan">Serious plots. Silly name.</p>
+      <p class="plt-hero-slogan">Serious plots. Silly name. Super fast.</p>
       <p class="plt-hero-tagline">
         Runs on a potato. A pure-Rust, GPU-accelerated plotting engine with a drop-in Matplotlib API, with UltraPlot conveniences!
       </p>
@@ -486,8 +483,8 @@ const references = [
             interactive <code>HTML/WASM</code> with no JavaScript.
           </p>
           <p>
-            Existing Python scripts switch with one line: <code>import plotato as uplt</code> or
-            <code>import plotato as pt</code>. Rust and Julia pipelines call the same
+            Existing Python scripts switch with one line: <code>import plotato as plt</code> (or
+            <code>import plotato as uplt</code> for UltraPlot code). Rust and Julia pipelines call the same
             <a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer"><code>plotato</code></a>
             crate and C ABI without a Python runtime.
           </p>
@@ -537,34 +534,36 @@ const references = [
             </p>
             <a href={withBase("/benchmarks")} class="plt-inline-link">Full 5-backend benchmark suite →</a>
           </div>
-          <div class="plt-bench-mascot-wrap">
+          <div class="plt-bench-mascot-wrap" data-rosti-sync>
             <svg
               class="plt-wind-swoosh is-compact"
-              viewBox="0 0 320 320"
+              viewBox="0 0 416 416"
               fill="none"
               aria-hidden="true"
             >
               <path
-                class="plt-swoosh-arc is-upper"
-                d="M 28 214 C 72 152, 134 86, 224 62 C 254 54, 280 60, 294 74"
-                stroke="#d95840"
-                stroke-width="3.2"
-                stroke-linecap="round"
-              />
-              <path
-                class="plt-swoosh-arc is-mid"
-                d="M 16 248 C 82 224, 152 174, 246 112 C 268 98, 288 94, 304 102"
+                class="plt-swoosh-path is-arc-main"
+                d="M 318 338 C 266 260, 176 238, 42 328"
                 stroke="#28b7b4"
-                stroke-width="4.2"
+                stroke-width="5"
                 stroke-linecap="round"
               />
-              <path
-                class="plt-swoosh-arc is-kick"
-                d="M 42 276 C 108 266, 174 236, 244 184"
-                stroke="#ebb04d"
-                stroke-width="3.6"
-                stroke-linecap="round"
-              />
+              <g class="plt-swoosh-follow">
+                <path
+                  class="plt-swoosh-under is-under-a"
+                  d="M 288 336 C 232 346, 166 344, 72 326 C 50 322, 34 310, 44 298"
+                  stroke="#d95840"
+                  stroke-width="3.6"
+                  stroke-linecap="round"
+                />
+                <path
+                  class="plt-swoosh-under is-under-b"
+                  d="M 268 352 C 212 362, 144 358, 56 340"
+                  stroke="#ebb04d"
+                  stroke-width="4.2"
+                  stroke-linecap="round"
+                />
+              </g>
             </svg>
             <img
               src={withBase("/images/plotato_jump.gif")}
@@ -855,6 +854,38 @@ const references = [
         });
       });
     }
+
+    // Lock the 3.000s SVG wind-swoosh animations to frame 0 of plotato_jump.gif
+    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const wraps = Array.from(document.querySelectorAll("[data-rosti-sync]"));
+      const firstImg = wraps[0]?.querySelector("img.plt-mascot-animated, img.plt-bench-mascot");
+      const gifUrl = firstImg?.getAttribute("src");
+      if (gifUrl && wraps.length) {
+        fetch(gifUrl)
+          .then((res) => (res.ok ? res.blob() : null))
+          .then((blob) => {
+            if (!blob) return;
+            wraps.forEach((wrap) => {
+              const img = wrap.querySelector("img.plt-mascot-animated, img.plt-bench-mascot");
+              const svg = wrap.querySelector(".plt-wind-swoosh");
+              if (!img || !svg) return;
+              const objUrl = URL.createObjectURL(blob);
+              img.addEventListener(
+                "load",
+                () => {
+                  svg.getAnimations({ subtree: true }).forEach((anim) => {
+                    anim.currentTime = 0;
+                    anim.play();
+                  });
+                },
+                { once: true }
+              );
+              img.src = objUrl;
+            });
+          })
+          .catch(() => {});
+      }
+    }
   })();
 </script>
 
@@ -981,39 +1012,23 @@ const references = [
   }
 
   .plt-hero-origin {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 14px;
-    padding: 5px 13px;
-    border-radius: var(--radius-pill);
-    border: 1px solid rgba(235, 176, 77, 0.3);
-    background: rgba(25, 18, 14, 0.58);
-    backdrop-filter: blur(8px);
-    font-size: 0.78rem;
-    letter-spacing: 0.02em;
+    margin: 0 0 12px;
+    font-size: 0.86rem;
+    letter-spacing: 0.01em;
+    color: var(--stage-dim);
+  }
+
+  .plt-hero-origin a {
     color: var(--stage-mist);
-    transition: border-color 160ms ease, color 160ms ease, transform 160ms ease;
+    text-decoration: underline;
+    text-decoration-color: rgba(235, 176, 77, 0.5);
+    text-underline-offset: 4px;
+    transition: color 140ms ease, text-decoration-color 140ms ease;
   }
 
-  .plt-hero-origin strong {
-    color: #f4c872;
-    font-weight: 600;
-  }
-
-  .plt-hero-origin:hover {
-    border-color: rgba(40, 183, 180, 0.65);
+  .plt-hero-origin a:hover {
     color: var(--stage-ink);
-    transform: translateY(-1px);
-  }
-
-  .plt-hero-origin-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #28b7b4;
-    box-shadow: 0 0 9px rgba(40, 183, 180, 0.8);
-    flex-shrink: 0;
+    text-decoration-color: var(--stage-accent);
   }
 
   .plt-hero-lockup {
@@ -1031,16 +1046,29 @@ const references = [
     width: var(--hero-mascot-size);
     height: var(--hero-mascot-size);
     margin: -18px 0 -22px -14px;
-    border-radius: 50%;
-    background: radial-gradient(
-      circle at 50% 54%,
-      rgba(250, 240, 224, 0.22) 0%,
-      rgba(235, 176, 77, 0.16) 44%,
-      rgba(40, 183, 180, 0.06) 66%,
-      transparent 76%
-    );
+    background: none;
     flex-shrink: 0;
     overflow: visible;
+  }
+
+  /* Soft grounded ambient sheen beneath Rösti's running line — no hard circular edge */
+  .plt-hero-mascot-wrap::after {
+    content: "";
+    position: absolute;
+    left: 10%;
+    right: 10%;
+    bottom: 6%;
+    height: 18%;
+    border-radius: 50%;
+    background: radial-gradient(
+      ellipse at center,
+      rgba(40, 183, 180, 0.24) 0%,
+      rgba(235, 176, 77, 0.14) 55%,
+      transparent 100%
+    );
+    filter: blur(18px);
+    pointer-events: none;
+    z-index: 0;
   }
 
   .plt-hero-mascot {
@@ -1050,88 +1078,156 @@ const references = [
     height: 100%;
     object-fit: contain;
     display: block;
-    filter: drop-shadow(0 12px 32px rgba(235, 176, 77, 0.32));
+    filter: drop-shadow(0 14px 28px rgba(0, 0, 0, 0.45));
   }
 
-  /* Animated wind swoosh synchronized to Plotato-Jump.gif (108 frames @ 30ms = 3.24s) */
+  /* Animated wind swoosh locked 1:1 to Plotato-Jump.gif (108 frames = 3000ms exact).
+     Sits behind Rösti (z-index: 1) so gusts sweep cleanly from underneath his sneakers. */
   .plt-wind-swoosh {
     position: absolute;
-    inset: -14% -20% -10% -18%;
-    width: 138%;
-    height: 124%;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     pointer-events: none;
-    z-index: 3;
+    z-index: 1;
     overflow: visible;
-    filter: drop-shadow(0 0 8px rgba(40, 183, 180, 0.35));
+    filter: drop-shadow(0 0 8px rgba(40, 183, 180, 0.34));
   }
 
   .plt-wind-swoosh.is-compact {
-    inset: -12% -16% -8% -14%;
-    width: 130%;
-    height: 120%;
+    inset: 6px;
+    width: calc(100% - 12px);
+    height: calc(100% - 12px);
     filter: drop-shadow(0 0 6px rgba(235, 176, 77, 0.28));
   }
 
-  .plt-swoosh-arc {
-    stroke-dasharray: 180 420;
-    stroke-dashoffset: 220;
+  /* Tracks Rösti's measured vertical jump trajectory: takeoff 27%, apex 52% (-117/416), land 73% */
+  .plt-swoosh-follow {
+    animation: plt-rosti-follow 3s linear infinite;
+    will-change: transform;
+  }
+
+  @keyframes plt-rosti-follow {
+    0%,
+    27% {
+      transform: translateY(0%);
+    }
+    31% {
+      transform: translateY(-7.5%);
+    }
+    36% {
+      transform: translateY(-18.5%);
+    }
+    44% {
+      transform: translateY(-26%);
+    }
+    52% {
+      transform: translateY(-28%);
+    }
+    60% {
+      transform: translateY(-22.5%);
+    }
+    66% {
+      transform: translateY(-14%);
+    }
+    70% {
+      transform: translateY(-7.5%);
+    }
+    74%,
+    100% {
+      transform: translateY(0%);
+    }
+  }
+
+  /* Parabolic path gusts arching beneath Rösti over the data peak (right -> left airflow) */
+  .plt-swoosh-path {
+    stroke-dasharray: 170 460;
+    stroke-dashoffset: 210;
     opacity: 0;
-    animation: plt-jump-swoosh 3.24s cubic-bezier(0.22, 0.72, 0.32, 1) infinite;
-    will-change: stroke-dashoffset, opacity, transform;
+    animation: plt-swoosh-arc-rush 3s linear infinite;
+    will-change: stroke-dashoffset, opacity;
   }
 
-  .plt-swoosh-arc.is-kick {
-    stroke-dasharray: 140 360;
-    animation-delay: 0s;
-  }
-
-  .plt-swoosh-arc.is-mid {
-    stroke-dasharray: 195 440;
+  .plt-swoosh-path.is-arc-warm {
+    stroke-dasharray: 145 440;
     animation-delay: 0.06s;
   }
 
-  .plt-swoosh-arc.is-upper {
-    stroke-dasharray: 175 420;
-    animation-delay: 0.11s;
-  }
-
-  .plt-swoosh-arc.is-wisp-a {
-    stroke-dasharray: 110 340;
-    animation-delay: 0.15s;
-  }
-
-  .plt-swoosh-arc.is-curl {
-    stroke-dasharray: 105 320;
-    animation-delay: 0.04s;
-  }
-
-  @keyframes plt-jump-swoosh {
+  @keyframes plt-swoosh-arc-rush {
     0%,
-    22% {
-      stroke-dashoffset: 240;
+    25% {
+      stroke-dashoffset: 210;
       opacity: 0;
-      transform: translate(-10px, 8px);
     }
-    29% {
+    30% {
       stroke-dashoffset: 90;
+      opacity: 0.85;
+    }
+    48% {
+      stroke-dashoffset: -120;
       opacity: 0.92;
-      transform: translate(-2px, 2px);
     }
-    46% {
-      stroke-dashoffset: -75;
-      opacity: 0.95;
-      transform: translate(8px, -6px);
+    64% {
+      stroke-dashoffset: -310;
+      opacity: 0.35;
     }
-    62% {
-      stroke-dashoffset: -240;
-      opacity: 0.32;
-      transform: translate(16px, -11px);
-    }
-    70%,
+    72%,
     100% {
-      stroke-dashoffset: -330;
+      stroke-dashoffset: -410;
       opacity: 0;
-      transform: translate(20px, -14px);
+    }
+  }
+
+  /* Under-sneaker slipstream ribbons streaming back-left throughout the leap */
+  .plt-swoosh-under {
+    stroke-dasharray: 135 420;
+    stroke-dashoffset: 180;
+    opacity: 0;
+    animation: plt-swoosh-under-rush 3s linear infinite;
+    will-change: stroke-dashoffset, opacity;
+  }
+
+  .plt-swoosh-under.is-under-a {
+    stroke-dasharray: 155 440;
+    animation-delay: 0s;
+  }
+
+  .plt-swoosh-under.is-under-b {
+    stroke-dasharray: 135 420;
+    animation-delay: 0.07s;
+  }
+
+  .plt-swoosh-under.is-under-c {
+    stroke-dasharray: 105 380;
+    animation-delay: 0.13s;
+  }
+
+  @keyframes plt-swoosh-under-rush {
+    0%,
+    26% {
+      stroke-dashoffset: 185;
+      opacity: 0;
+    }
+    31% {
+      stroke-dashoffset: 75;
+      opacity: 0.9;
+    }
+    44% {
+      stroke-dashoffset: -65;
+      opacity: 0.96;
+    }
+    58% {
+      stroke-dashoffset: -195;
+      opacity: 0.78;
+    }
+    69% {
+      stroke-dashoffset: -310;
+      opacity: 0.25;
+    }
+    75%,
+    100% {
+      stroke-dashoffset: -370;
+      opacity: 0;
     }
   }
 
@@ -1171,21 +1267,33 @@ const references = [
     overflow: visible;
   }
 
+  .plt-bench-mascot-wrap::after {
+    content: "";
+    position: absolute;
+    left: 12%;
+    right: 12%;
+    bottom: 6%;
+    height: 16%;
+    border-radius: 50%;
+    background: radial-gradient(
+      ellipse at center,
+      rgba(40, 183, 180, 0.2) 0%,
+      rgba(235, 176, 77, 0.12) 55%,
+      transparent 100%
+    );
+    filter: blur(14px);
+    pointer-events: none;
+    z-index: 0;
+  }
+
   .plt-bench-mascot {
     position: relative;
     z-index: 2;
     width: 100%;
     height: 100%;
     object-fit: contain;
-    border-radius: 26px;
-    padding: 6px;
-    background: radial-gradient(
-      circle at 50% 55%,
-      rgba(250, 240, 224, 0.2) 0%,
-      rgba(235, 176, 77, 0.1) 60%,
-      transparent 95%
-    );
-    filter: drop-shadow(0 8px 22px rgba(0, 0, 0, 0.38));
+    background: none;
+    filter: drop-shadow(0 10px 20px rgba(0, 0, 0, 0.4));
   }
 
   .plt-hero-copy h1 {
