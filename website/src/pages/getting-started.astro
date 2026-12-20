@@ -100,18 +100,18 @@ savefig(fig, "signals.pdf")`;
 
 <DocsLayout
   title="Getting started"
-  description="Serious plots. Silly name. Use Plotato as a drop-in replacement for UltraPlot in Python, drive native 120 FPS GPUI 0.3 windows and %plotato notebook magics, or call the pure-Rust engine directly from Rust and Julia."
+  description="Use Plotato as a drop-in replacement for UltraPlot in Python, or call the pure-Rust engine directly from Rust and Julia. Plotato also opens native 120 FPS windows in GPUI 0.3 and registers %plotato notebook magics."
   section="Start"
   tone="start"
   headings={headings}
 >
   <h2 id="python-drop-in">Drop-in Python API</h2>
   <p>
-    Install from <a href="https://pypi.org/project/plotato/" target="_blank" rel="noopener noreferrer">PyPI</a>
-    with <code>pip install plotato</code>. Plotato exposes the familiar <code>subplots()</code>,
-    <code>ax.format()</code>, outer <code>colorbar()</code>/<code>legend()</code>, and physical
-    <code>refwidth</code> sizing from UltraPlot — backed by zero-copy PyO3 NumPy arrays and
-    pure-Rust rendering. Migrating an existing UltraPlot script takes one line:
+    Install Plotato from <a href="https://pypi.org/project/plotato/" target="_blank" rel="noopener noreferrer">PyPI</a>
+    with <code>pip install plotato</code>. The Python API provides UltraPlot's <code>subplots()</code>,
+    <code>ax.format()</code>, outer <code>colorbar()</code> and <code>legend()</code>, and physical
+    <code>refwidth</code> sizing. PyO3 passes NumPy arrays to the pure-Rust renderer without
+    copying. To migrate an existing UltraPlot script, change one line to
     <code>import plotato as uplt</code>.
   </p>
 
@@ -120,27 +120,28 @@ savefig(fig, "signals.pdf")`;
   <div class="plt-callout">
     <p class="plt-callout-title">Zero-copy NumPy bridge</p>
     <p>
-      Arrays passed to <code>plot()</code>, <code>scatter()</code>, <code>contourf()</code>, and
-      <code>imshow()</code> cross the PyO3 boundary via <code>PyReadonlyArray1/2</code> without
-      Python per-point loops or intermediate list allocations.
+      <code>plot()</code>, <code>scatter()</code>, <code>contourf()</code>, and <code>imshow()</code>
+      read NumPy arrays across the PyO3 boundary through <code>PyReadonlyArray1/2</code>. The
+      bridge skips Python per-point loops and does not allocate intermediate lists.
     </p>
   </div>
 
   <h2 id="gpui-viewer">GPUI 0.3 desktop viewer</h2>
   <p>
-    Call <code>fig.show(window=True)</code> to open an interactive, hardware-accelerated native
-    window built on Zed's <code>gpui 0.3</code> (Metal on macOS, Vulkan on Linux, DX12 on Windows).
-    Windows run non-blocking at up to 120 FPS and reuse the compiled GPU scene cache.
+    Call <code>fig.show(window=True)</code> to open an interactive native window built on Zed's
+    <code>gpui 0.3</code>. The viewer accelerates rendering with Metal on macOS, Vulkan on Linux,
+    and DX12 on Windows. Each window runs without blocking at up to 120 FPS and reuses the
+    compiled GPU scene cache.
   </p>
 
   <Code code={gpuiExample} lang="python" theme="github-dark-dimmed" />
 
   <h2 id="notebook-magic">Jupyter &amp; Zed <code>%plotato</code> magic</h2>
   <p>
-    Importing <code>plotato</code> inside IPython, JupyterLab, Jupytext, Marimo, or a Zed
-    <code># %%</code> REPL automatically registers the <code>%plotato</code> line magic so you can
-    switch between inline vector SVG, retina GPU PNG, interactive HTML/WASM, or floating GPUI
-    windows on the fly.
+    When you import <code>plotato</code> in IPython, JupyterLab, Jupytext, Marimo, or a Zed
+    <code># %%</code> REPL, Plotato registers the <code>%plotato</code> line magic automatically.
+    Use it to switch between inline vector SVG, retina GPU PNG, interactive HTML/WASM, and
+    floating GPUI windows.
   </p>
 
   <Code code={magicExample} lang="python" theme="github-dark-dimmed" />
@@ -148,18 +149,18 @@ savefig(fig, "signals.pdf")`;
   <h2 id="native-rust">Native Rust crate</h2>
   <p>
     Add <a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer"><code>plotato</code></a>
-    directly to any Rust binary or simulation pipeline via <code>cargo add plotato</code> with zero
-    Python dependency. The ergonomic builder API emits the exact same <code>FigureSpec</code> and
-    supports SVG, PDF, PNG, Typst, and HTML export via <code>fig.save()</code>.
+    to any Rust binary or simulation pipeline with <code>cargo add plotato</code>. The crate has
+    no Python dependency. Its builder API emits the same <code>FigureSpec</code>, and
+    <code>fig.save()</code> exports SVG, PDF, PNG, Typst, and HTML.
   </p>
 
   <Code code={rustExample} lang="rust" theme="github-dark-dimmed" />
 
   <h2 id="julia-ffi">Julia C ABI (<code>Plotato.jl</code>)</h2>
   <p>
-    Julia scientific workflows connect directly to <code>libplotato_ffi</code> via
-    <code>Plotato.jl</code> (<code>Pkg.add("Plotato")</code>) — delivering sub-10 ms SVG, PDF,
-    PNG, and interactive HTML output with zero Plots.jl/GR warmup latency.
+    <code>Plotato.jl</code> connects Julia directly to <code>libplotato_ffi</code> with zero
+    warmup latency from Plots.jl/GR. Install it with <code>Pkg.add("Plotato")</code> to export
+    SVG, PDF, PNG, and interactive HTML in under 10 ms.
   </p>
 
   <Code code={juliaExample} lang="julia" theme="github-dark-dimmed" />

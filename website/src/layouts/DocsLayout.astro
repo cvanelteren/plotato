@@ -49,7 +49,7 @@ const { prev, next } = getPrevNext(current);
 
         {
           (prev || next) && (
-            <nav class="plt-pager" aria-label="Page pagination">
+            <nav class="plt-pager" aria-label="Page navigation">
               {prev ? (
                 <a href={withBase(prev.href)} class="plt-pager-card plt-pager-prev">
                   <span class="plt-pager-dir">← Previous</span>

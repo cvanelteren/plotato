@@ -21,7 +21,7 @@ const crates = [
     name: "plotato-geo",
     path: "crates/plotato-geo",
     deps: "none",
-    role: "Pure-Rust map projections (PlateCarree, Mercator, Robinson, Mollweide, Orthographic, EqualEarth), bundled Natural Earth coastlines, graticules, and 3D globe geometry with zero GEOS/PROJ/Cartopy.",
+    role: "Pure-Rust map projections (PlateCarree, Mercator, Robinson, Mollweide, Orthographic, EqualEarth), bundled Natural Earth coastlines, graticules, and 3D globe geometry without GEOS, PROJ, or Cartopy.",
   },
   {
     layer: "L1",
@@ -35,7 +35,7 @@ const crates = [
     name: "plotato-layout",
     path: "crates/plotato-layout",
     deps: "style, geo, core",
-    role: "Deterministic single-pass typographic point solver (1 in = 72 pt, top-left origin): refwidth panel sizing, shared ticks & auto-hiding, spanning guides/labels, twinx/twiny, marginal panels, and Polar/Geo/3D bounds.",
+    role: "Deterministic single-pass layout solver in typographic points (1 in = 72 pt, top-left origin): refwidth panel sizing, shared ticks and auto-hiding, spanning guides/labels, twinx/twiny, marginal panels, and Polar/Geo/3D bounds.",
   },
   {
     layer: "L3",
@@ -49,35 +49,35 @@ const crates = [
     name: "plotato-export-svg",
     path: "crates/plotato-export-svg",
     deps: "L0–L2",
-    role: "Pure vector SvgBackend writing exact typographic point geometry directly in ~2.3 ms for a 2×2 multi-panel figure.",
+    role: "Pure vector SvgBackend that writes exact geometry in typographic points (~2.3 ms for a 2×2 multi-panel figure).",
   },
   {
     layer: "L3",
     name: "plotato-export-pdf",
     path: "crates/plotato-export-pdf",
     deps: "L0–L2",
-    role: "Press-ready vector PdfBackend built on krilla + fontdb with embedded subset fonts — 67.7× faster than UltraPlot on 50k scatter PDFs.",
+    role: "Press-ready vector PdfBackend built on krilla and fontdb with embedded subset fonts (67.7× faster than UltraPlot on 50k scatter PDFs).",
   },
   {
     layer: "L3",
     name: "plotato-export-typst",
     path: "crates/plotato-export-typst",
     deps: "L0–L2, svg",
-    role: "TypstBackend translating LaTeX math (\\frac, \\int, \\sum) to native stacked Typst math with document-matched fonts and .typ/.pdf/.svg/.png output.",
+    role: "TypstBackend converts LaTeX math (\\frac, \\int, \\sum) to native stacked Typst math with document-matched fonts and .typ/.pdf/.svg/.png output.",
   },
   {
     layer: "L3",
     name: "plotato-wasm",
     path: "crates/plotato-wasm",
     deps: "L0–L2, svg",
-    role: "HtmlBackend + wasm-bindgen target emitting self-contained single-file HTML5 figures with hover tooltips, pan/zoom, legend toggles, and 3D/Globe orbit with zero external JS.",
+    role: "HtmlBackend and wasm-bindgen target. Emits self-contained single-file HTML5 figures with hover tooltips, pan/zoom, legend toggles, and 3D/Globe orbit (zero external JS).",
   },
   {
     layer: "L3",
     name: "plotato-window",
     path: "crates/plotato-window",
     deps: "L0–L2, render-wgpu",
-    role: "Native 120 FPS desktop viewer built on Zed's gpui 0.3 (Metal/Vulkan/DX12) powering non-blocking fig.show(window=True) sessions.",
+    role: "Native 120 FPS desktop viewer built on Zed's gpui 0.3 (Metal/Vulkan/DX12) for non-blocking fig.show(window=True) sessions.",
   },
   {
     layer: "L4",
@@ -91,39 +91,39 @@ const crates = [
     name: "plotato",
     path: "crates/plotato",
     deps: "L0–L3",
-    role: "Ergonomic native Rust plotting facade (subplots(), Figure, Axes builder, fig.save()) exposing every backend without Python.",
+    role: "Native Rust plotting facade (subplots(), Figure, Axes builder, fig.save()) that exposes every backend without Python.",
   },
   {
     layer: "L4",
     name: "plotato-ffi",
     path: "crates/plotato-ffi",
     deps: "L0–L3",
-    role: "Stable C ABI shared library (libplotato_ffi) powering Julia bindings (julia/Plotato.jl) and external native language integrations.",
+    role: "Stable C ABI shared library (libplotato_ffi) for Julia bindings (julia/Plotato.jl) and other native languages.",
   },
 ];
 
 const stages = [
   {
     step: "01",
-    title: "Typed Scene Graph (FigureSpec)",
-    desc: "Frontends (Python, Rust, Julia) build a compact, serializable FigureSpec holding raw zero-copy array buffers, theme overrides, projection specs, and guide declarations — never touching renderer state.",
+    title: "Typed scene graph (FigureSpec)",
+    desc: "Python, Rust, and Julia frontends build a compact, serializable FigureSpec with raw zero-copy array buffers, theme overrides, projection specs, and guide declarations. They never touch renderer state.",
   },
   {
     step: "02",
-    title: "Single-Pass Deterministic Layout (pt)",
-    desc: "plotato-layout resolves physical panel widths (refwidth), tick extents, shared-axis label hiding, outer colorbars, legends, and a–b–c panel labels in typographic points (1 in = 72 pt) with zero circular renderer callbacks.",
+    title: "Single-pass deterministic layout (pt)",
+    desc: "plotato-layout computes physical panel widths (refwidth), tick extents, hidden shared-axis labels, outer colorbars, legends, and a-b-c panel labels in typographic points (1 in = 72 pt). It never makes circular callbacks to a renderer.",
   },
   {
     step: "03",
-    title: "Swappable RenderBackend Trait",
-    desc: "Both the FigureSpec and LayoutResult flow into any RenderBackend implementation: wgpu GPU (fast or 4× MSAA), vector SVG, krilla PDF, Typst LaTeX math, interactive HTML/WASM, or GPUI 0.3 desktop windows.",
+    title: "Swappable RenderBackend trait",
+    desc: "Any RenderBackend implementation consumes the FigureSpec and LayoutResult directly. Plotato ships six targets: wgpu GPU (fast or 4× MSAA), vector SVG, krilla PDF, Typst LaTeX math, interactive HTML/WASM, and GPUI 0.3 desktop windows.",
   },
 ];
 ---
 
 <DocsLayout
   title="Architecture & 13-crate map"
-  description="Plotato is engineered as a 5-layer strict acyclic dependency DAG with a pure-Rust scene graph and deterministic point layout engine feeding six swappable rendering targets."
+  description="Plotato splits plotting into a strict 5-layer acyclic DAG. A pure-Rust scene graph and a deterministic point-layout engine feed six swappable rendering targets."
   section="Reference"
   tone="ref"
   headings={headings}
@@ -131,15 +131,15 @@ const stages = [
 >
   <h2 id="architecture-map">Design &amp; architecture map</h2>
   <p>
-    Every frontend — Python via PyO3, native Rust via the
+    Python via PyO3, native Rust via the
     <a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer"><code>plotato</code></a>
-    crate, and Julia via <code>plotato-ffi</code> — feeds the exact same deterministic layout solver
-    and swappable <code>RenderBackend</code> trait.
+    crate, and Julia via <code>plotato-ffi</code> all produce the same scene graph. From there, every figure
+    passes through one deterministic layout solver and one swappable <code>RenderBackend</code> trait.
   </p>
 
   <figure class="plt-diagram-plate">
     <div class="plt-diagram-bar">
-      <span class="plt-diagram-caption">5-Layer Strict Acyclic Crate DAG · 13 plotato-* Crates · Vector SVG</span>
+      <span class="plt-diagram-caption">5-layer strict acyclic crate DAG · 13 plotato-* crates · Vector SVG</span>
       <a href={withBase("/generated/architecture_map.svg")} target="_blank" rel="noopener noreferrer" class="plt-btn">
         Open full SVG ↗
       </a>
@@ -156,8 +156,9 @@ const stages = [
 
   <h2 id="workspace-crates">13-crate workspace breakdown</h2>
   <p>
-    The Cargo workspace enforces strict upward-only layering from <code>L0</code> (style &amp; typography)
-    through <code>L4</code> (language frontends), keeping compile graphs parallel and backends completely decoupled.
+    The Cargo workspace layers crates strictly from <code>L0</code> (style and typography) through
+    <code>L4</code> (language frontends) with no cycles. That structure lets Cargo compile crates in parallel
+    and keeps backends decoupled.
   </p>
 
   <div class="plt-table-wrap">
@@ -191,8 +192,8 @@ const stages = [
   <h2 id="backend-pipeline">RenderBackend pipeline</h2>
   <p>
     Traditional Python plotting stacks interleave layout measurement, artist mutation, and backend
-    rasterization — causing quadratic overhead on multi-panel figures. Plotato cleanly separates the
-    pipeline into three immutable passes:
+    rasterization, which creates quadratic overhead on multi-panel figures. Plotato splits that pipeline
+    into three immutable passes.
   </p>
 
   <div class="plt-pipeline-grid plt-wide">

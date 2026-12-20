@@ -67,14 +67,14 @@ const categories = [
   { id: "relational", label: "1D" },
   { id: "distribution", label: "Distributions" },
   { id: "field", label: "Fields" },
-  { id: "vector", label: "Vectors & Networks" },
+  { id: "vector", label: "Vectors & networks" },
   { id: "maps", label: "Maps" },
 ];
 ---
 
 <div class="plt-stage-root" data-hero-stage>
   <p id="plt-stage-hint" class="sr-only">
-    Hover or click any Plotato-rendered tile to inspect its one-liner snippet. Double-click to open the Plot Catalog.
+    Hover or click any plot tile to view its code snippet. Double-click to open the plot catalog.
   </p>
 
   <!-- LEFT-ANCHORED 4-lane living SVG plot stream -->
@@ -92,7 +92,7 @@ const categories = [
                   href={tile.href}
                   class="plt-stage-tile"
                   aria-describedby="plt-stage-hint"
-                  title={`${tile.label} — click to pin snippet, double-click for catalog`}
+                  title={`${tile.label}: click to pin snippet. Double-click to open the catalog.`}
                   data-stage-tile
                   data-name={tile.label}
                   data-group={tile.groupTitle}

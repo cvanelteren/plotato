@@ -121,7 +121,7 @@ function ratio(base: number, pt: number): string {
 
 <DocsLayout
   title="Multi-backend benchmarks"
-  description="Runs on a potato — every backend under 100 ms. End-to-end figure construction and export timings across wgpu GPU, pure vector SVG, krilla PDF, Typst, and zero-JS interactive HTML compared head-to-head against UltraPlot and Matplotlib."
+  description="Runs on a potato. Every backend finishes under 100 ms. These end-to-end timings compare wgpu GPU, pure vector SVG, krilla PDF, Typst, and zero-JS interactive HTML against UltraPlot and Matplotlib."
   section="Performance"
   tone="advanced"
   headings={headings}
@@ -129,9 +129,9 @@ function ratio(base: number, pt: number): string {
 >
   <h2 id="headline-results">Runs on a potato</h2>
   <p>
-    Every benchmark times complete end-to-end figure construction, layout solving, and serialization
-    to disk/bytes (median of 5 repetitions after 1 warmup at 150 DPI, Linux x86_64, Python 3.13).
-    All five Plotato backends finish under 100 ms on every workload.
+    Each benchmark times the full Python pipeline as it builds the figure, solves layout, and writes
+    output to disk or bytes. Timings report the median of 5 repetitions after 1 warmup at 150 DPI
+    (Linux x86_64, Python 3.13). All five Plotato backends finish under 100 ms on every workload.
   </p>
 
   <div class="plt-kpi-grid plt-wide">
@@ -148,7 +148,7 @@ function ratio(base: number, pt: number): string {
     <div class="plt-kpi">
       <span class="plt-kpi-num">14.06 ms</span>
       <strong>199 / 199 Visual Test Suite</strong>
-      <span>Median render time across the complete official UltraPlot visual test suite</span>
+      <span>Median render time across the official UltraPlot visual test suite</span>
     </div>
     <div class="plt-kpi">
       <span class="plt-kpi-num">&lt;100 ms</span>
@@ -159,8 +159,8 @@ function ratio(base: number, pt: number): string {
 
   <h2 id="visual-comparison">Visual workload comparison</h2>
   <p>
-    Switch between PNG (GPU raster), SVG (vector), and PDF (press-ready vector) to inspect how
-    Plotato compares to UltraPlot and Matplotlib across all five scientific workloads.
+    Select PNG (GPU raster), SVG (vector), or PDF (press-ready vector) to compare Plotato against
+    UltraPlot and Matplotlib on all five workloads.
   </p>
 
   <div class="plt-bm-panel plt-wide" data-bm-root>
@@ -229,8 +229,8 @@ function ratio(base: number, pt: number): string {
 
   <h2 id="full-matrix">Complete multi-backend timing matrix</h2>
   <p>
-    All five Plotato backends alongside UltraPlot 2.7 and Matplotlib 3.11 (median milliseconds, lower is better).
-    UltraPlot and Matplotlib do not ship native Typst or zero-JS interactive HTML backends.
+    Values report median milliseconds across all five Plotato backends, UltraPlot 2.7, and Matplotlib 3.11
+    (lower is better). UltraPlot and Matplotlib do not ship native Typst or zero-JS interactive HTML backends.
   </p>
 
   <div class="plt-table-wrap">
@@ -270,28 +270,28 @@ function ratio(base: number, pt: number): string {
 
   <h2 id="gpu-modes">wgpu-fast vs wgpu-quality &amp; methodology</h2>
   <p>
-    Plotato ships two GPU rasterization modes inside <code>plotato-render-wgpu</code> sharing the
-    same compiled scene geometry:
+    <code>plotato-render-wgpu</code> includes two GPU rasterization modes that share the same compiled
+    scene geometry:
   </p>
   <ul>
     <li>
-      <strong><code>wgpu-fast</code></strong> — Screen-space min/max decimation for ultra-dense time
-      series (100k line render in <code>0.73 ms</code>), 1× SDF markers, and 10k scatter PNG in
-      <code>3.11 ms</code>. Ideal for interactive exploration and GPUI 0.3 120 FPS panning.
+      <code>wgpu-fast</code> uses screen-space min/max decimation for dense time series (100k lines render
+      in <code>0.73 ms</code>) and 1× SDF markers (10k scatter PNG in <code>3.11 ms</code>). Use it for
+      interactive exploration and 120 FPS panning in GPUI 0.3.
     </li>
     <li>
-      <strong><code>wgpu-quality</code></strong> — Full 4× MSAA multisampling with analytical
-      anti-aliased strokes and <code>Depth32Float</code> hardware Z-buffer for 3D surfaces and globes.
-      Default for publication raster export.
+      <code>wgpu-quality</code> enables 4× MSAA, analytical anti-aliased strokes, and a
+      <code>Depth32Float</code> hardware Z-buffer for 3D surfaces and globes. Plotato uses it by default
+      for publication raster export.
     </li>
   </ul>
   <div class="plt-callout plt-callout-tip">
     <p class="plt-callout-title">Switch backends anytime</p>
     <p>
-      Use <code>pt.set_backend("wgpu-fast")</code>, <code>pt.set_backend("wgpu-quality")</code>,
-      or <code>pt.set_backend("typst")</code> in Python — or call <code>fig.to_svg()</code>,
-      <code>fig.to_pdf()</code>, <code>fig.to_png()</code>, <code>fig.to_html()</code>, and
-      <code>fig.to_typst()</code> directly on any figure without rebuilding it.
+      In Python, call <code>pt.set_backend("wgpu-fast")</code>, <code>pt.set_backend("wgpu-quality")</code>,
+      or <code>pt.set_backend("typst")</code> to change the default backend. You can also call
+      <code>fig.to_svg()</code>, <code>fig.to_pdf()</code>, <code>fig.to_png()</code>,
+      <code>fig.to_html()</code>, and <code>fig.to_typst()</code> directly on any figure without rebuilding it.
     </p>
   </div>
 </DocsLayout>

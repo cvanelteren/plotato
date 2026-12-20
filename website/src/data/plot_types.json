@@ -3,8 +3,8 @@
   "groups": [
     {
       "id": "relational",
-      "title": "1D & Relational",
-      "description": "High-speed lines, scatters, stacked bars, areas, parametric spirals, and error bars.",
+      "title": "1D & relational",
+      "description": "Draw lines, scatter plots, stacked bars, area plots, parametric spirals, and error bars.",
       "items": [
         {
           "name": "plot",
@@ -59,7 +59,7 @@
     {
       "id": "distribution",
       "title": "Distributions",
-      "description": "Statistical summaries computed natively in Rust with deterministic KDE and jitter.",
+      "description": "Plotato computes statistical summaries natively in Rust with deterministic KDE and jitter.",
       "items": [
         {
           "name": "raincloud",
@@ -107,8 +107,8 @@
     },
     {
       "id": "field",
-      "title": "2D & Fields",
-      "description": "Filled contours, meshes, correlation matrices, hexbinning, and unstructured grids.",
+      "title": "2D & fields",
+      "description": "Render filled contours, meshes, correlation matrices, hexbins, and unstructured grids.",
       "items": [
         {
           "name": "contourf",
@@ -150,8 +150,8 @@
     },
     {
       "id": "vector",
-      "title": "Vectors & Networks",
-      "description": "Flow fields, curved streamlines, relational chords, Sankey flows, treemaps, and trees.",
+      "title": "Vectors & networks",
+      "description": "Show flow fields, curved streamlines, chord diagrams, Sankey diagrams, treemaps, and trees.",
       "items": [
         {
           "name": "curved_quiver",
@@ -199,8 +199,8 @@
     },
     {
       "id": "maps",
-      "title": "Maps & Projections",
-      "description": "Pure-Rust map projections, bundled Natural Earth coastlines, polar, and Taylor diagrams.",
+      "title": "Maps & projections",
+      "description": "Plotato includes pure-Rust map projections, bundled Natural Earth coastlines, polar plots, and Taylor diagrams.",
       "items": [
         {
           "name": "proj_robin",

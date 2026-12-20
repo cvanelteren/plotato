@@ -11,7 +11,7 @@ const headings = plotTypes.groups.map((g) => ({
 
 <DocsLayout
   title="Plot catalog"
-  description={`Every one of the ${plotTypes.total} thumbnails below is rendered natively by Plotato's Rust SVG backend. Filter by category or keyword and copy any one-liner directly.`}
+  description={`Plotato's Rust SVG backend renders all ${plotTypes.total} thumbnails natively. Filter by category or keyword, then copy any one-line snippet.`}
   section="User guide"
   tone="guide"
   headings={headings}
@@ -26,7 +26,7 @@ const headings = plotTypes.groups.map((g) => ({
       <input
         type="search"
         class="plt-pt-search"
-        placeholder={`Filter ${plotTypes.total} plot types — raincloud, contourf, chord, robin…`}
+        placeholder={`Filter ${plotTypes.total} plot types: raincloud, contourf, chord, robin…`}
         aria-label="Filter plot types"
         data-pt-search
       />

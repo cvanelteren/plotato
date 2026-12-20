@@ -21,7 +21,7 @@ interface Props {
 
 const {
   title,
-  description = "Plotato — Serious plots. Silly name. Runs on a potato. Pure-Rust, GPU-accelerated scientific plotting engine with drop-in UltraPlot/Matplotlib Python ergonomics, native Rust & Julia APIs, and 5 backends.",
+  description = "Serious plots. Silly name. Runs on a potato. Plotato is a pure-Rust scientific plotting engine with GPU acceleration. It has a drop-in Python API for UltraPlot and Matplotlib, native Rust and Julia APIs, and 5 backends.",
   showSidebarToggle = false,
   hideHeader = false,
   hideFooter = false,
@@ -30,8 +30,8 @@ const {
 
 const fullTitle =
   title === "plotato"
-    ? "plotato — Serious plots. Silly name."
-    : `${title} — plotato`;
+    ? "plotato: Serious plots. Silly name."
+    : `${title} | plotato`;
 ---
 
 <!doctype html>

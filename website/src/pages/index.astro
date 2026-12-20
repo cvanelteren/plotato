@@ -21,44 +21,44 @@ function getCapIcon(name: string) {
 
 const capabilities = [
   {
-    tag: "Pure-Rust Core",
+    tag: "Pure-Rust core",
     title: "Deterministic pt layout",
-    desc: "Single-pass typographic point solver computes physical panel sizing (refwidth), shared ticks, outer guides, and a–b–c labels with zero renderer callbacks.",
+    desc: "A single-pass solver in typographic points sets physical panel sizes (refwidth), shared ticks, outer guides, and a-b-c labels without calling the renderer.",
     href: "/architecture",
     icon: getCapIcon("bar"),
   },
   {
-    tag: "Swappable Backends",
+    tag: "Swappable backends",
     title: "Five native targets",
-    desc: "Render the same FigureSpec through wgpu GPU (fast & 4× MSAA), vector SVG, krilla PDF, Typst LaTeX math, or zero-JS interactive HTML/WASM.",
+    desc: "One FigureSpec renders through wgpu (fast and 4× MSAA), vector SVG, krilla PDF, Typst LaTeX math, or interactive HTML/WASM with no JavaScript.",
     href: "/benchmarks",
     icon: getCapIcon("contourf"),
   },
   {
-    tag: "Drop-In Ergonomics",
+    tag: "Drop-in Python",
     title: "UltraPlot Python API",
-    desc: "Swap import ultraplot as uplt for import plotato as uplt — keeping subplots(), ax.format(), outer colorbars, and zero-copy NumPy arrays.",
+    desc: "Change import ultraplot as uplt to import plotato as uplt. Your code keeps subplots(), ax.format(), outer colorbars, and direct NumPy array input.",
     href: "/getting-started",
     icon: getCapIcon("plot"),
   },
   {
-    tag: "Scientific Catalog",
+    tag: "Scientific catalog",
     title: "32+ built-in plot types",
-    desc: "Native rainclouds, ridgelines, beeswarms, violins, curved quivers, chord diagrams, Sankey flows, treemaps, and phylogenies.",
+    desc: "Plotato draws rainclouds, ridgelines, beeswarms, violins, curved quivers, chord diagrams, Sankey flows, treemaps, and phylogenies natively.",
     href: "/plot-types",
     icon: getCapIcon("raincloud"),
   },
   {
-    tag: "Zero Cartopy/GEOS",
+    tag: "No Cartopy or GEOS",
     title: "Pure-Rust map projections",
-    desc: "Bundled Natural Earth coastlines and six projections (Robinson, Orthographic, Mollweide, EqualEarth, Mercator, PlateCarree) plus polar & Taylor.",
+    desc: "The plotato-geo crate bundles Natural Earth coastlines, six map projections (Robinson, Orthographic, Mollweide, EqualEarth, Mercator, PlateCarree), and polar and Taylor axes.",
     href: "/plot-types#maps",
     icon: getCapIcon("proj_robin"),
   },
   {
-    tag: "Multi-Language",
+    tag: "Multi-language",
     title: "Python, Rust, Julia & GPUI",
-    desc: "Call the same 13-crate engine from Python (PyO3), native Rust (plotato crate), Julia (Plotato.jl C ABI), or Zed's 120 FPS GPUI 0.3 viewer.",
+    desc: "Python (PyO3), native Rust (plotato crate), Julia (Plotato.jl C ABI), and Zed's 120 FPS GPUI 0.3 viewer all drive the same 13-crate engine.",
     href: "/getting-started#native-rust",
     icon: getCapIcon("curved_quiver"),
   },
@@ -66,7 +66,7 @@ const capabilities = [
 
 const heroBenchmarks = [
   {
-    title: "Dense Scatter 50k (PDF)",
+    title: "Dense scatter 50k (PDF)",
     subtitle: "50,000 points · krilla PDF vs UltraPlot & Matplotlib",
     speedup: "67.7×",
     speedupLabel: "vs UltraPlot · 59.9× vs Matplotlib",
@@ -77,7 +77,7 @@ const heroBenchmarks = [
     ],
   },
   {
-    title: "Multi-Subplot 2×2 (PNG)",
+    title: "Multi-subplot 2×2 (PNG)",
     subtitle: "4 panels · 3 lines × 500 pts · legend & suptitle",
     speedup: "56.0×",
     speedupLabel: "vs UltraPlot · 36.1× vs Matplotlib",
@@ -88,7 +88,7 @@ const heroBenchmarks = [
     ],
   },
   {
-    title: "Global Geo Map (PNG)",
+    title: "Global geo map (PNG)",
     subtitle: "Robinson projection · coastlines · 60×120 field",
     speedup: "49.7×",
     speedupLabel: "vs Matplotlib · 30.5× vs UltraPlot",
@@ -110,7 +110,7 @@ const comparisons = [
     rightTitle: "Plotato (Python)",
     rightLang: "python" as const,
     rightLines: 8,
-    summary: "Physical reference panel sizing (refwidth), outer edge colorbar, and automatic A–B panel labels — solved in Rust in 8.8 ms.",
+    summary: "Rust solves the physical panel size (refwidth), outer colorbar, and automatic A-B panel labels in 8.8 ms.",
     leftCode: `import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 
@@ -143,7 +143,7 @@ fig.format(abc="A.", suptitle="Two-panel figure")`,
     rightTitle: "Plotato (Drop-in UltraPlot)",
     rightLang: "python" as const,
     rightLines: 7,
-    summary: "Drop-in UltraPlot migration (import plotato as uplt): batch-apply limits, major/minor tick locators, spines, and labels in one format() call.",
+    summary: "With import plotato as uplt, one format() call sets limits, major and minor tick locators, spines, and labels across every panel.",
     leftCode: `import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 import matplotlib as mpl
@@ -174,7 +174,7 @@ axs.format(
     rightTitle: "Plotato (Python)",
     rightLang: "python" as const,
     rightLines: 6,
-    summary: "Attach spanning outer colorbars along figure edges with discrete levels and zero manual fraction/pad tuning.",
+    summary: "Plotato places a spanning outer colorbar with discrete levels along the figure edge, so you skip manual fraction and pad tuning.",
     leftCode: `import matplotlib.pyplot as plt
 
 fig, axs = plt.subplots(1, 2, figsize=(7, 3), constrained_layout=True)
@@ -201,7 +201,7 @@ fig.colorbar(m, loc="b", label="Temperature anomaly (K)")`,
     rightTitle: "Plotato (Pure Rust)",
     rightLang: "python" as const,
     rightLines: 7,
-    summary: "Pure-Rust plotato-geo ships bundled Natural Earth coastlines and six projections — 49.7× faster PNG with zero GEOS/PROJ/Cartopy.",
+    summary: "The pure-Rust plotato-geo crate bundles Natural Earth coastlines and six projections. It renders the PNG 49.7× faster without GEOS, PROJ, or Cartopy.",
     leftCode: `import matplotlib.pyplot as plt
 import cartopy.crs as ccrs
 import cartopy.feature as cfeature
@@ -230,7 +230,7 @@ ax.format(
     rightTitle: "Julia (Plotato.jl FFI)",
     rightLang: "julia" as const,
     rightLines: 10,
-    summary: "One engine, zero translation: native Rust builder and Julia C ABI bindings emit the exact same FigureSpec and backends.",
+    summary: "The native Rust builder and the Julia C ABI bindings emit the same FigureSpec and run the same backends directly.",
     leftCode: `use plotato::prelude::*;
 
 let mut fig = subplots(1, 2);
@@ -258,27 +258,27 @@ savefig(fig, "signals.svg")`,
 
 const references = [
   {
-    meta: "Quickstart — Python · GPUI 0.3 · Jupyter · Rust · Julia",
+    meta: "Quickstart · Python · GPUI 0.3 · Jupyter · Rust · Julia",
     title: "Getting started",
-    desc: "Drop-in UltraPlot Python guide, 120 FPS GPUI desktop viewer, %plotato notebook magic, native Rust crate, and Julia C ABI.",
+    desc: "Start with the UltraPlot Python API, the 120 FPS GPUI viewer, %plotato Jupyter magic, the native Rust crate, or the Julia C ABI.",
     href: "/getting-started",
   },
   {
-    meta: `Visual catalog — ${plotTypes.total} live Plotato SVGs`,
+    meta: `Visual catalog · ${plotTypes.total} live Plotato SVGs`,
     title: "Plot-type catalog",
-    desc: "Every plotting method and map projection rendered natively by Plotato, filterable by category with one-click copyable snippets.",
+    desc: "Browse every plotting method and map projection rendered by Plotato. Filter by category and copy any snippet in one click.",
     href: "/plot-types",
   },
   {
-    meta: "Runs on a potato — 5 workloads × 5 backends",
+    meta: "Runs on a potato · 5 workloads × 5 backends",
     title: "Performance benchmarks",
-    desc: "Full wgpu, vector SVG, krilla PDF, Typst, and interactive HTML timings compared head-to-head against UltraPlot and Matplotlib.",
+    desc: "Compare wgpu, vector SVG, krilla PDF, Typst, and interactive HTML timings against UltraPlot and Matplotlib on the same workloads.",
     href: "/benchmarks",
   },
   {
-    meta: "5-layer strict acyclic DAG — 13 plotato-* Rust crates",
+    meta: "5-layer DAG · 13 plotato-* Rust crates",
     title: "Architecture & crate map",
-    desc: "Explore the complete dependency graph from plotato-style through plotato-layout to swappable GPU, vector, and desktop backends.",
+    desc: "Trace the dependency graph from plotato-style and plotato-layout up to the GPU, vector, and desktop backends.",
     href: "/architecture",
   },
 ];
@@ -353,7 +353,7 @@ const references = [
       </div>
       <p class="plt-hero-slogan">Serious plots. Silly name.</p>
       <p class="plt-hero-tagline">
-        Runs on a potato — a pure-Rust, GPU-accelerated scientific plotting engine with drop-in UltraPlot ergonomics.
+        Runs on a potato. A pure-Rust, GPU-accelerated plotting engine with a drop-in UltraPlot API.
       </p>
 
       <div class="plt-hero-who" data-install-box>
@@ -416,20 +416,20 @@ const references = [
         <h2>Overview</h2>
         <div class="plt-lead-prose">
           <p class="plt-lead-serif">
-            Serious plots. Silly name. Plotato brings UltraPlot's publication-grade layout
-            ergonomics to a pure-Rust, zero-copy rendering engine — running 10–68× faster across
-            five native backends.
+            Most Python plotting libraries spend their time in Python artist loops and
+            single-threaded Agg rasterization. Plotato moves UltraPlot's layout model into pure
+            Rust and runs 10 to 68× faster across five native backends.
           </p>
           <p>
-            Instead of funneling scientific figures through Python artist loops and single-threaded
-            Agg rasterization, Plotato compiles every call into a typed <code>FigureSpec</code> scene
-            graph, solves margins, outer colorbars, and shared ticks in a single deterministic
-            typographic pass, and dispatches directly to <code>wgpu</code>, pure vector <code>SVG</code>,
-            <code>krilla</code> PDF, <code>Typst</code> LaTeX math, or zero-JS interactive <code>HTML/WASM</code>.
+            Plotato compiles every call into a typed <code>FigureSpec</code> scene graph. A single
+            deterministic pass then solves margins, outer colorbars, and shared ticks in
+            typographic points. From that layout, Plotato writes directly to <code>wgpu</code>,
+            vector <code>SVG</code>, <code>krilla</code> PDF, <code>Typst</code> LaTeX math, or
+            interactive <code>HTML/WASM</code> with no JavaScript.
           </p>
           <p>
-            Existing Python scripts switch with a single import (<code>import plotato as uplt</code>
-            or <code>import plotato as pt</code>), while Rust and Julia pipelines call the exact same
+            Existing Python scripts switch with one line: <code>import plotato as uplt</code> or
+            <code>import plotato as pt</code>. Rust and Julia pipelines call the same
             <a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer"><code>plotato</code></a>
             crate and C ABI without a Python runtime.
           </p>
@@ -443,8 +443,8 @@ const references = [
         <h2>Capabilities</h2>
         <div class="plt-cap-intro">
           <p>
-            Six engineered layers spanning deterministic layout, multi-backend rendering,
-            drop-in Python compatibility, statistical plotting, pure-Rust cartography, and native FFI.
+            Plotato keeps layout, rendering, plot types, map projections, and language bindings in
+            one Rust codebase.
           </p>
           <a href={withBase("/getting-started")} class="plt-inline-link">Read getting started →</a>
         </div>
@@ -473,9 +473,9 @@ const references = [
         <div class="plt-cap-intro plt-bench-intro">
           <div class="plt-bench-intro-copy">
             <p>
-              <strong>Runs on a potato — every backend under 100 ms.</strong> Measured end-to-end
-              figure creation and export on identical workloads at 150 DPI across wgpu, SVG, krilla PDF,
-              Typst, and interactive HTML.
+              <strong>Runs on a potato.</strong> Every backend finishes in less than 100 ms. Each
+              benchmark times full figure creation and export on the same workloads at 150 DPI
+              across wgpu, SVG, krilla PDF, Typst, and interactive HTML.
             </p>
             <a href={withBase("/benchmarks")} class="plt-inline-link">Full 5-backend benchmark suite →</a>
           </div>
@@ -494,7 +494,7 @@ const references = [
           <div class="plt-kpi-strip">
             <div class="plt-kpi-card">
               <span class="plt-kpi-val">67.7×</span>
-              <span class="plt-kpi-label">Faster 50k Scatter PDF</span>
+              <span class="plt-kpi-label">Faster 50k scatter PDF</span>
               <span class="plt-kpi-sub">62.1 ms vs 4,204 ms UltraPlot · 3,721 ms Matplotlib</span>
             </div>
             <div class="plt-kpi-card">
@@ -558,10 +558,10 @@ const references = [
         <h2>Compare</h2>
         <div class="plt-cap-intro">
           <p>
-            Side-by-side figures in stock Matplotlib and Plotato — plus native Rust and Julia
-            frontends targeting the same scene graph.
+            Compare stock Matplotlib scripts with Plotato in Python, or call the same scene graph
+            from native Rust and Julia.
           </p>
-          <a href={withBase("/getting-started")} class="plt-inline-link">Explore all frontends →</a>
+          <a href={withBase("/getting-started")} class="plt-inline-link">See all frontends →</a>
         </div>
 
         <div class="plt-compare-shell">
@@ -618,8 +618,9 @@ const references = [
         <h2>Architecture</h2>
         <div class="plt-cap-intro">
           <p>
-            A strict 5-layer acyclic dependency DAG spanning 13 <code>plotato-*</code> crates — zero
-            circular imports, deterministic layout in points, and cleanly swappable backends.
+            The workspace arranges 13 <code>plotato-*</code> crates in a 5-layer DAG with no
+            circular imports. Layout solves deterministically in points, and you can swap backends
+            independently.
           </p>
           <a href={withBase("/architecture")} class="plt-inline-link">Inspect all 13 crates →</a>
         </div>
@@ -628,7 +629,7 @@ const references = [
           <div class="plt-arch-layers">
             <span class="plt-layer-pill is-l4">L4 · Python · Rust · Julia FFI</span>
             <span class="plt-layer-pill is-l3">L3 · wgpu · SVG · PDF · Typst · WASM · GPUI</span>
-            <span class="plt-layer-pill is-l2">L2 · Deterministic pt Layout</span>
+            <span class="plt-layer-pill is-l2">L2 · Deterministic pt layout</span>
             <span class="plt-layer-pill is-l1">L1 · Core + Geo</span>
             <span class="plt-layer-pill is-l0">L0 · Style &amp; Metrics</span>
           </div>
@@ -682,7 +683,7 @@ const references = [
         </div>
         <p class="plt-closing-lead">
           Render your first multi-panel figure in milliseconds, browse all {plotTypes.total} live
-          SVG plot types, or explore the 13-crate Rust architecture.
+          SVG plot types, or inspect the 13-crate Rust architecture.
         </p>
         <div class="plt-closing-links">
           <a href={withBase("/getting-started")}>Getting started</a>
@@ -703,10 +704,10 @@ const references = [
     </div>
 
     <div class="plt-wrap plt-closing-foot">
-      <span>plotato v0.3.0 — © {year} Plotato Contributors — Apache-2.0 License</span>
+      <span>plotato v0.3.0 · © {year} Plotato Contributors · Apache-2.0 License</span>
       <div class="plt-closing-foot-links">
-        <a href={withBase("/architecture")}>13 Crates</a>
-        <a href={withBase("/benchmarks")}>5 Backends</a>
+        <a href={withBase("/architecture")}>13 crates</a>
+        <a href={withBase("/benchmarks")}>5 backends</a>
         <a href="https://pypi.org/project/plotato/" target="_blank" rel="noopener noreferrer">
           PyPI
         </a>
