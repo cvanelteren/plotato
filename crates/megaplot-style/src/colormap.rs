@@ -1,3 +1,4 @@
+use crate::catalog;
 use crate::color::{Color, StyleError};
 use serde::{Deserialize, Serialize};
 
@@ -9,6 +10,14 @@ pub struct Colormap {
 }
 
 impl Colormap {
+    /// Construct a colormap from a precomputed RGBA lookup table.
+    pub fn from_rgba_lut(name: impl Into<String>, lut: Vec<[u8; 4]>) -> Self {
+        Self {
+            name: name.into(),
+            lut,
+        }
+    }
+
     pub fn from_stops(name: impl Into<String>, stops: &[Color]) -> Self {
         let mut lut = Vec::with_capacity(256);
         if stops.is_empty() {
@@ -27,6 +36,19 @@ impl Colormap {
         Self {
             name: name.into(),
             lut,
+        }
+    }
+
+    fn from_rgb_stops(name: impl Into<String>, stops: &[[u8; 3]]) -> Self {
+        if stops.len() == 256 {
+            let lut = stops.iter().map(|&[r, g, b]| [r, g, b, 255]).collect();
+            Self::from_rgba_lut(name, lut)
+        } else {
+            let colors: Vec<Color> = stops
+                .iter()
+                .map(|&[r, g, b]| Color::from_srgb_u8(r, g, b))
+                .collect();
+            Self::from_stops(name, &colors)
         }
     }
 
@@ -56,118 +78,100 @@ impl Colormap {
         Self { name, lut }
     }
 
+    /// Return a cyclically shifted version of the colormap by `shift` degrees (out of 360).
+    pub fn shifted(&self, shift: f64) -> Self {
+        if self.lut.is_empty() || shift.is_nan() {
+            return self.clone();
+        }
+        let frac = shift.rem_euclid(360.0) / 360.0;
+        if frac == 0.0 {
+            return self.clone();
+        }
+        let n = self.lut.len();
+        let mut lut = Vec::with_capacity(n);
+        if n == 1 {
+            lut.push(self.lut[0]);
+        } else {
+            let denom = (n - 1) as f64;
+            for i in 0..n {
+                let t = (i as f64 / denom + frac).rem_euclid(1.0);
+                lut.push(self.sample(t).to_rgba8());
+            }
+        }
+        let name = if let Some(base) = self.name.strip_suffix("_s") {
+            base.to_string()
+        } else {
+            format!("{}_s", self.name)
+        };
+        Self { name, lut }
+    }
+
     pub fn by_name(name: &str) -> Result<Self, StyleError> {
         let trimmed = name.trim();
-        let (base, rev) = if let Some(b) = trimmed
-            .strip_suffix("_r")
-            .or_else(|| trimmed.strip_suffix("_R"))
+        let mut base = trimmed;
+        let mut rev = false;
+        let mut shift = false;
+        loop {
+            if let Some(b) = base.strip_suffix("_r").or_else(|| base.strip_suffix("_R")) {
+                rev = !rev;
+                base = b;
+            } else if let Some(b) = base.strip_suffix("_s").or_else(|| base.strip_suffix("_S")) {
+                shift = !shift;
+                base = b;
+            } else {
+                break;
+            }
+        }
+
+        let lower = base.to_ascii_lowercase();
+        let (stops, mirror_rev) = if let Ok(idx) =
+            catalog::COLORMAPS.binary_search_by_key(&lower.as_str(), |(k, _)| *k)
         {
-            (b, true)
+            (catalog::COLORMAPS[idx].1, false)
+        } else if let Some(mirrored) = catalog::CMAPS_DIVERGING_PAIRS
+            .binary_search_by_key(&lower.as_str(), |(k, _)| *k)
+            .ok()
+            .and_then(|i| {
+                let target = catalog::CMAPS_DIVERGING_PAIRS[i].1;
+                catalog::COLORMAPS
+                    .binary_search_by_key(&target, |(k, _)| *k)
+                    .ok()
+                    .map(|j| catalog::COLORMAPS[j].1)
+            })
+        {
+            (mirrored, true)
+        } else if lower.is_ascii()
+            && lower.len() >= 4
+            && lower.len() % 2 == 0
+            && let Some(mirrored) = {
+                let (a, b) = lower.split_at(lower.len() / 2);
+                let swapped = format!("{b}{a}");
+                catalog::COLORMAPS
+                    .binary_search_by_key(&swapped.as_str(), |(k, _)| *k)
+                    .ok()
+                    .map(|j| catalog::COLORMAPS[j].1)
+            }
+        {
+            (mirrored, true)
         } else {
-            (trimmed, false)
+            return Err(StyleError::UnknownColormap(name.to_string()));
         };
-        let stops: &[&str] = match base.to_ascii_lowercase().as_str() {
-            // Sequential
-            "fire" => &[
-                "#ffffff", "#fbdcac", "#f6b66f", "#eb8f4d", "#da6845", "#c73b47", "#933151",
-                "#662444", "#401731",
-            ],
-            "ice" => &[
-                "#040613", "#212041", "#383975", "#3f57a3", "#427bb7", "#589dc3", "#7bbfd0",
-                "#b1dee2", "#eafdfd",
-            ],
-            "dusk" => &[
-                "#ffffff", "#cbe1f9", "#97c3fa", "#85a1d8", "#7481b2", "#62648d", "#4c4869",
-                "#362f47", "#201828",
-            ],
-            "glacial" => &[
-                "#ffffff", "#d1e9ed", "#a2cde8", "#99a8d7", "#9683b1", "#866186", "#6a455a",
-                "#482d33", "#271814",
-            ],
-            "viridis" => &[
-                "#440154", "#472d7b", "#3b528b", "#2c728e", "#21918c", "#28ae80", "#5ec962",
-                "#addc30", "#fde725",
-            ],
-            "plasma" => &[
-                "#0d0887", "#4c02a1", "#7e03a8", "#aa2395", "#cc4778", "#e66c5c", "#f89540",
-                "#fdc527", "#f0f921",
-            ],
-            "inferno" => &[
-                "#000004", "#210c4a", "#57106e", "#8a226a", "#bc3754", "#e45a31", "#f98e09",
-                "#f9cb35", "#fcffa4",
-            ],
-            "magma" => &[
-                "#000004", "#1d1147", "#51127c", "#832681", "#b73779", "#e75263", "#fc8961",
-                "#fec488", "#fcfdbf",
-            ],
-            "cividis" => &[
-                "#00224e", "#1a386f", "#434e6c", "#61656f", "#7d7c78", "#9b9476", "#bcae6c",
-                "#dec958", "#fee838",
-            ],
-            "blues" => &[
-                "#f7fbff", "#deebf7", "#c6dbef", "#9dcae1", "#6aaed6", "#4191c6", "#2070b4",
-                "#08509b", "#08306b",
-            ],
-            "reds" => &[
-                "#fff5f0", "#fee0d2", "#fcbba1", "#fc9272", "#fb694a", "#ee3a2c", "#ca181d",
-                "#a30f15", "#67000d",
-            ],
-            "greys" | "grays" => &[
-                "#ffffff", "#f0f0f0", "#d9d9d9", "#bdbdbd", "#959595", "#727272", "#515151",
-                "#242424", "#000000",
-            ],
-            // Diverging
-            "burd" => &[
-                "#053061", "#2a71b2", "#6bacd1", "#c2ddec", "#f7f6f6", "#fbccb4", "#e48066",
-                "#ba2832", "#67001f",
-            ],
-            "icefire" => &[
-                "#bde7db", "#60abcd", "#4167c7", "#37355c", "#1f1e1e", "#5c2935", "#b93540",
-                "#ed7e40", "#ffd4ac",
-            ],
-            "rdbu" => &[
-                "#67001f", "#ba2832", "#e48066", "#fbccb4", "#f7f6f6", "#c2ddec", "#6bacd1",
-                "#2a71b2", "#053061",
-            ],
-            "coolwarm" => &[
-                "#3b4cc0", "#6788ee", "#9abbff", "#c9d7f0", "#ededed", "#f7c2a9", "#ef8a62",
-                "#d65244", "#b40426",
-            ],
-            // Cyclic
-            "twilight" => &[
-                "#e2d9e2", "#94b4c6", "#6275ba", "#592a8e", "#301436", "#751e4f", "#b35852",
-                "#cca58b", "#e2d9e2",
-            ],
-            _ => return Err(StyleError::UnknownColormap(name.to_string())),
-        };
-        let colors: Vec<Color> = stops
-            .iter()
-            .map(|h| Color::from_hex(h).expect("valid hex"))
-            .collect();
-        let cm = Self::from_stops(base, &colors);
-        Ok(if rev { cm.reversed() } else { cm })
+
+        let mut cm = Self::from_rgb_stops(base, stops);
+        if mirror_rev {
+            cm.lut.reverse();
+        }
+        if rev {
+            cm = cm.reversed();
+        }
+        if shift {
+            cm = cm.shifted(180.0);
+        }
+        Ok(cm)
     }
 
     pub fn builtin_names() -> &'static [&'static str] {
-        &[
-            "Fire",
-            "Ice",
-            "Dusk",
-            "Glacial",
-            "Viridis",
-            "Plasma",
-            "Inferno",
-            "Magma",
-            "Cividis",
-            "Blues",
-            "Reds",
-            "Greys",
-            "BuRd",
-            "IceFire",
-            "RdBu",
-            "CoolWarm",
-            "twilight",
-        ]
+        catalog::COLORMAP_NAMES
     }
 }
 
@@ -176,9 +180,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn all_17_builtins_load_with_256_entries() {
+    fn all_builtins_load_with_256_entries() {
         let names = Colormap::builtin_names();
-        assert_eq!(names.len(), 17);
+        assert!(names.len() >= 180, "expected >= 180 colormaps, got {}", names.len());
         for name in names {
             let cm = Colormap::by_name(name).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert_eq!(cm.lut.len(), 256);
@@ -189,6 +193,10 @@ mod tests {
             assert_eq!(rev.lut, rev_upper.lut);
             assert_eq!(rev.lut[0], cm.lut[255]);
             assert_eq!(rev.lut[255], cm.lut[0]);
+            let shifted = Colormap::by_name(&format!("{name}_s")).unwrap();
+            let shifted_upper = Colormap::by_name(&format!("{name}_S")).unwrap();
+            assert_eq!(shifted.lut.len(), 256);
+            assert_eq!(shifted.lut, shifted_upper.lut);
         }
     }
 
@@ -202,14 +210,78 @@ mod tests {
         assert_eq!(viridis.sample(0.0).to_hex(), "#440154");
         assert_eq!(viridis.sample(1.0).to_hex(), "#fde725");
 
+        let inferno = Colormap::by_name("Inferno").unwrap();
+        assert_eq!(inferno.sample(0.0).to_hex(), "#000004");
+        assert_eq!(inferno.sample(1.0).to_hex(), "#fcffa4");
+
+        let plasma = Colormap::by_name("Plasma").unwrap();
+        assert_eq!(plasma.sample(0.0).to_hex(), "#0d0887");
+        assert_eq!(plasma.sample(1.0).to_hex(), "#f0f921");
+
+        let magma = Colormap::by_name("Magma").unwrap();
+        assert_eq!(magma.sample(0.0).to_hex(), "#000004");
+        assert_eq!(magma.sample(1.0).to_hex(), "#fcfdbf");
+
         let burd = Colormap::by_name("BuRd").unwrap();
         let rdbu = Colormap::by_name("RdBu").unwrap();
         assert_eq!(burd.reversed().lut, rdbu.lut);
+        assert_eq!(Colormap::by_name("RdBu_r").unwrap().lut, burd.lut);
         assert_eq!(rdbu.sample(0.0).to_hex(), "#67001f");
         assert_eq!(rdbu.sample(1.0).to_hex(), "#053061");
 
         let twilight = Colormap::by_name("twilight").unwrap();
         assert_eq!(twilight.sample(0.0).to_rgba8(), twilight.sample(1.0).to_rgba8());
+    }
+
+    #[test]
+    fn diverging_mirrors_and_ultraplot_families() {
+        let pairs = [
+            ("BuRd", "RdBu"),
+            ("PosNeg", "NegPos"),
+            ("WetDry", "DryWet"),
+            ("WarmCool", "CoolWarm"),
+            ("HotCold", "ColdHot"),
+            ("RB", "BR"),
+            ("BuYlRd", "RdYlBu"),
+            ("GnYlRd", "RdYlGn"),
+            ("GBBr", "BrBG"),
+            ("OrPu", "PuOr"),
+            ("GYPi", "PiYG"),
+            ("GnRP", "PRGn"),
+            ("GyRd", "RdGy"),
+        ];
+        for (mirror, orig) in pairs {
+            let m = Colormap::by_name(mirror).unwrap();
+            let o = Colormap::by_name(orig).unwrap();
+            assert_eq!(m.name, mirror);
+            assert_eq!(m.lut, o.reversed().lut, "mirror mismatch for {mirror} <-> {orig}");
+            assert_eq!(Colormap::by_name(&format!("{mirror}_r")).unwrap().lut, o.lut);
+        }
+
+        for name in [
+            "batlow", "roma", "vik", "bam", "oleron", "haline", "thermal", "rocket", "flare",
+            "mako", "crest", "vlag", "Stellar", "Glacial", "Dusk", "Marine", "Boreal", "Sunrise",
+            "Sunset", "Div", "Blues1", "Reds1", "turbo", "cubehelix",
+        ] {
+            let cm = Colormap::by_name(name).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(cm.lut.len(), 256);
+        }
+    }
+
+    #[test]
+    fn shifted_and_from_rgba_lut() {
+        let tw = Colormap::by_name("twilight").unwrap();
+        let tw_s = tw.shifted(180.0);
+        assert_eq!(tw_s.name, "twilight_s");
+        assert_eq!(tw_s.sample(0.0).to_rgba8(), tw.sample(0.5).to_rgba8());
+        assert_eq!(tw_s.sample(1.0).to_rgba8(), tw.sample(0.5).to_rgba8());
+        assert_eq!(tw_s.lut, Colormap::by_name("twilight_s").unwrap().lut);
+        assert_eq!(tw.shifted(0.0).lut, tw.lut);
+        assert_eq!(tw.shifted(360.0).lut, tw.lut);
+
+        let custom = Colormap::from_rgba_lut("custom", vec![[10, 20, 30, 255]; 256]);
+        assert_eq!(custom.name, "custom");
+        assert_eq!(custom.sample(0.5).to_rgba8(), [10, 20, 30, 255]);
     }
 
     #[test]

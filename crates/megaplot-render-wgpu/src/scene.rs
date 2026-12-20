@@ -1,6 +1,7 @@
 //! Retained GPU display list (`SceneCache`) and `wgpu` render pass execution.
 
 use std::ops::Range;
+use std::sync::Arc;
 
 use glam::Vec3;
 use megaplot_core::{Camera3D, FigureSpec, RenderOptions};
@@ -9,27 +10,38 @@ use megaplot_style::{Color, pt_to_px};
 use wgpu::util::DeviceExt as _;
 
 use crate::context::{
-    COLOR_FORMAT, DEPTH_FORMAT, GpuContext, MSAA_SAMPLE_COUNT, MarkerInstance, Uniforms2D,
-    Uniforms3D, UniformsGlobe, Vertex2D, Vertex3D,
+    CachedImageTexture, GpuContext, MarkerInstance, Uniforms2D, Uniforms3D, UniformsGlobe,
+    UniformsImage, Vertex2D, Vertex3D,
 };
 use crate::tessellate;
 use crate::text::{self, TextLabel};
 use crate::{RgbaImage, WgpuError, encode_png};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Batch2DKind {
+    Static,
+    Data(usize),
+    Grid(usize),
+    Ticks(usize),
+}
+
 #[derive(Debug, Clone)]
 pub struct DrawBatch2D {
     pub scissor: Option<Rect>,
+    pub kind: Batch2DKind,
     pub index_range: Range<u32>,
 }
 
 #[derive(Debug, Clone)]
 pub struct DrawBatchMarkers {
     pub scissor: Option<Rect>,
+    pub data_axes_id: Option<usize>,
     pub instance_range: Range<u32>,
 }
 
 #[derive(Debug, Clone)]
 pub struct DrawBatch3D {
+    pub axes_id: usize,
     pub plot_box: Rect,
     pub camera: Camera3D,
     pub back_solid_range: Range<u32>,
@@ -41,6 +53,7 @@ pub struct DrawBatch3D {
 
 #[derive(Debug, Clone)]
 pub struct DrawBatchGlobe {
+    pub axes_id: usize,
     pub plot_box: Rect,
     pub camera: Camera3D,
     pub ocean_color: [f32; 4],
@@ -51,9 +64,23 @@ pub struct DrawBatchGlobe {
 }
 
 #[derive(Debug, Clone)]
+pub struct DrawBatchImage {
+    pub scissor: Option<Rect>,
+    pub data_axes_id: Option<usize>,
+    pub rect_pt: Rect,
+    pub uv_rect: [f32; 4],
+    pub nearest: bool,
+    pub texture_key: u64,
+    pub width: u32,
+    pub height: u32,
+    pub rgba_pixels: Option<Arc<Vec<u8>>>,
+}
+
+#[derive(Debug, Clone)]
 pub enum SceneItem {
     Batch2D(DrawBatch2D),
     BatchMarkers(DrawBatchMarkers),
+    BatchImage(DrawBatchImage),
     Batch3D(DrawBatch3D),
     BatchGlobe(DrawBatchGlobe),
 }
@@ -72,6 +99,7 @@ pub struct SceneCache {
     pub indices_3d: Vec<u32>,
     pub items: Vec<SceneItem>,
     pub labels: Vec<TextLabel>,
+    pub tick_label_ranges: Vec<(usize, Range<usize>)>,
 }
 
 impl SceneCache {
@@ -96,6 +124,20 @@ impl SceneCache {
 
     /// Execute the retained display list on the cached GPU device with explicit 1x vs 4x MSAA.
     pub fn render_rgba_with_msaa(&self, dpi: f64, msaa: bool) -> Result<RgbaImage, WgpuError> {
+        self.render_pixels_with_msaa(dpi, msaa, false)
+    }
+
+    /// Execute the retained display list returning BGRA8 pixels directly (zero-swap GPUI fast path).
+    pub fn render_bgra_with_msaa(&self, dpi: f64, msaa: bool) -> Result<RgbaImage, WgpuError> {
+        self.render_pixels_with_msaa(dpi, msaa, true)
+    }
+
+    fn render_pixels_with_msaa(
+        &self,
+        dpi: f64,
+        msaa: bool,
+        bgra: bool,
+    ) -> Result<RgbaImage, WgpuError> {
         if !dpi.is_finite() || dpi <= 0.0 {
             return Err(WgpuError::Device(format!("invalid dpi: {dpi}")));
         }
@@ -132,61 +174,6 @@ impl SceneCache {
             height: height_px,
             depth_or_array_layers: 1,
         };
-
-        let sample_count = if msaa { MSAA_SAMPLE_COUNT } else { 1 };
-
-        let msaa_tex = if msaa {
-            Some(ctx.device.create_texture(&wgpu::TextureDescriptor {
-                label: Some("megaplot-msaa-color"),
-                size: tex_extent,
-                mip_level_count: 1,
-                sample_count: MSAA_SAMPLE_COUNT,
-                dimension: wgpu::TextureDimension::D2,
-                format: COLOR_FORMAT,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                view_formats: &[],
-                texture_binding_view_dimension: None,
-            }))
-        } else {
-            None
-        };
-        let msaa_view = msaa_tex
-            .as_ref()
-            .map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()));
-
-        let output_tex = ctx.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some(if msaa {
-                "megaplot-resolve-color"
-            } else {
-                "megaplot-1x-color"
-            }),
-            size: tex_extent,
-            mip_level_count: 1,
-            sample_count: 1,
-            dimension: wgpu::TextureDimension::D2,
-            format: COLOR_FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
-            view_formats: &[],
-            texture_binding_view_dimension: None,
-        });
-        let output_view = output_tex.create_view(&wgpu::TextureViewDescriptor::default());
-
-        let depth_tex = ctx.device.create_texture(&wgpu::TextureDescriptor {
-            label: Some(if msaa {
-                "megaplot-depth-msaa"
-            } else {
-                "megaplot-depth-1x"
-            }),
-            size: tex_extent,
-            mip_level_count: 1,
-            sample_count,
-            dimension: wgpu::TextureDimension::D2,
-            format: DEPTH_FORMAT,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            view_formats: &[],
-            texture_binding_view_dimension: None,
-        });
-        let depth_view = depth_tex.create_view(&wgpu::TextureViewDescriptor::default());
 
         let vbuf_2d = if !self.vertices_2d.is_empty() && !self.indices_2d.is_empty() {
             Some(
@@ -251,10 +238,7 @@ impl SceneCache {
             None
         };
 
-        let u2d = Uniforms2D {
-            fig_size: [self.fig_width_pt as f32, self.fig_height_pt as f32],
-            _pad: [0.0, 0.0],
-        };
+        let u2d = Uniforms2D::identity(self.fig_width_pt, self.fig_height_pt);
         let ubuf_2d = ctx
             .device
             .create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -272,10 +256,68 @@ impl SceneCache {
         });
 
         let light_dir = Vec3::new(0.38, -0.52, 0.76).normalize().to_array();
+        let mut bg_image_list: Vec<Option<(Arc<CachedImageTexture>, wgpu::BindGroup)>> =
+            Vec::with_capacity(self.items.len());
         let mut bg_3d_list: Vec<Option<wgpu::BindGroup>> = Vec::with_capacity(self.items.len());
         let mut bg_globe_list: Vec<Option<wgpu::BindGroup>> = Vec::with_capacity(self.items.len());
         for item in &self.items {
             match item {
+                SceneItem::BatchImage(bi) => {
+                    let cached = ctx.get_or_upload_image(
+                        bi.texture_key,
+                        bi.width,
+                        bi.height,
+                        bi.rgba_pixels.as_deref().map(Vec::as_slice),
+                    );
+                    if let Some(tex) = cached {
+                        let ui = UniformsImage {
+                            fig_size: [self.fig_width_pt as f32, self.fig_height_pt as f32],
+                            _pad0: [0.0, 0.0],
+                            rect_pt: [
+                                bi.rect_pt.x as f32,
+                                bi.rect_pt.y as f32,
+                                bi.rect_pt.width as f32,
+                                bi.rect_pt.height as f32,
+                            ],
+                            uv_rect: bi.uv_rect,
+                        };
+                        let ubuf_img =
+                            ctx.device
+                                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                                    label: Some("megaplot-image-ubuf"),
+                                    contents: bytemuck::bytes_of(&ui),
+                                    usage: wgpu::BufferUsages::UNIFORM,
+                                });
+                        let sampler = if bi.nearest {
+                            &ctx.sampler_nearest
+                        } else {
+                            &ctx.sampler_linear
+                        };
+                        let bg = ctx.device.create_bind_group(&wgpu::BindGroupDescriptor {
+                            label: Some("megaplot-image-bg"),
+                            layout: &ctx.bind_group_layout_image,
+                            entries: &[
+                                wgpu::BindGroupEntry {
+                                    binding: 0,
+                                    resource: ubuf_img.as_entire_binding(),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 1,
+                                    resource: wgpu::BindingResource::TextureView(&tex.view),
+                                },
+                                wgpu::BindGroupEntry {
+                                    binding: 2,
+                                    resource: wgpu::BindingResource::Sampler(sampler),
+                                },
+                            ],
+                        });
+                        bg_image_list.push(Some((tex, bg)));
+                    } else {
+                        bg_image_list.push(None);
+                    }
+                    bg_3d_list.push(None);
+                    bg_globe_list.push(None);
+                }
                 SceneItem::Batch3D(b3) => {
                     let aspect = if b3.plot_box.width.is_finite()
                         && b3.plot_box.height.is_finite()
@@ -305,6 +347,7 @@ impl SceneCache {
                             resource: ubuf_3d.as_entire_binding(),
                         }],
                     });
+                    bg_image_list.push(None);
                     bg_3d_list.push(Some(bg));
                     bg_globe_list.push(None);
                 }
@@ -369,10 +412,12 @@ impl SceneCache {
                             resource: ubuf_3d.as_entire_binding(),
                         }],
                     });
+                    bg_image_list.push(None);
                     bg_3d_list.push(Some(bg3));
                     bg_globe_list.push(Some(bg_globe));
                 }
                 _ => {
+                    bg_image_list.push(None);
                     bg_3d_list.push(None);
                     bg_globe_list.push(None);
                 }
@@ -380,15 +425,24 @@ impl SceneCache {
         }
 
         let unpadded_bpr = width_px * 4;
-        let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
-        let padded_bpr = unpadded_bpr.div_ceil(align) * align;
-        let readback_size = padded_bpr as u64 * height_px as u64;
-        let staging_buf = ctx.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("megaplot-readback"),
-            size: readback_size,
-            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-            mapped_at_creation: false,
-        });
+        let mut rt_guard = ctx
+            .render_targets
+            .lock()
+            .map_err(|e| WgpuError::Device(format!("render target cache poisoned: {e}")))?;
+        let needs_alloc = match rt_guard.as_ref() {
+            Some(rt) => rt.width_px != width_px || rt.height_px != height_px || rt.msaa != msaa,
+            None => true,
+        };
+        if needs_alloc {
+            *rt_guard = Some(ctx.create_render_targets(width_px, height_px, msaa));
+        }
+        let rt = rt_guard.as_ref().expect("render targets initialized");
+        let padded_bpr = rt.padded_bpr;
+        let msaa_view = rt.msaa_view.as_ref();
+        let output_view = &rt.output_view;
+        let depth_view = &rt.depth_view;
+        let output_tex = &rt.output_tex;
+        let staging_buf = &rt.staging_buf;
 
         let mut encoder = ctx
             .device
@@ -424,10 +478,10 @@ impl SceneCache {
             let is_first = pass_idx == 0;
             let is_last = pass_idx == last_pass;
 
-            let (color_view, resolve_target, store_op) = if let Some(ref mv) = msaa_view {
+            let (color_view, resolve_target, store_op) = if let Some(mv) = msaa_view {
                 (
                     mv,
-                    if is_last { Some(&output_view) } else { None },
+                    if is_last { Some(output_view) } else { None },
                     if is_last {
                         wgpu::StoreOp::Discard
                     } else {
@@ -435,7 +489,7 @@ impl SceneCache {
                     },
                 )
             } else {
-                (&output_view, None, wgpu::StoreOp::Store)
+                (output_view, None, wgpu::StoreOp::Store)
             };
 
             let mut rpass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -454,7 +508,7 @@ impl SceneCache {
                     },
                 })],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &depth_view,
+                    view: depth_view,
                     depth_ops: Some(wgpu::Operations {
                         load: wgpu::LoadOp::Clear(1.0),
                         store: wgpu::StoreOp::Discard,
@@ -515,6 +569,25 @@ impl SceneCache {
                         rpass.set_vertex_buffer(0, ctx.quad_vbuf.slice(..));
                         rpass.set_vertex_buffer(1, ibuf.slice(..));
                         rpass.draw(0..6, bm.instance_range.clone());
+                    }
+                    SceneItem::BatchImage(bi) => {
+                        let Some((_, bg_img)) = bg_image_list[item_idx].as_ref() else {
+                            continue;
+                        };
+                        rpass.set_viewport(0.0, 0.0, width_px as f32, height_px as f32, 0.0, 1.0);
+                        if let Some(scissor_pt) = bi.scissor {
+                            let Some((sx, sy, sw, sh)) =
+                                rect_to_scissor(scissor_pt, dpi, width_px, height_px)
+                            else {
+                                continue;
+                            };
+                            rpass.set_scissor_rect(sx, sy, sw, sh);
+                        } else {
+                            rpass.set_scissor_rect(0, 0, width_px, height_px);
+                        }
+                        rpass.set_pipeline(&pipelines.pipeline_image);
+                        rpass.set_bind_group(0, bg_img, &[]);
+                        rpass.draw(0..6, 0..1);
                     }
                     SceneItem::Batch3D(b3) => {
                         let (Some(vb), Some(ib)) = (&vbuf_3d, &ibuf_3d) else {
@@ -599,13 +672,13 @@ impl SceneCache {
 
         encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
-                texture: &output_tex,
+                texture: output_tex,
                 mip_level: 0,
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
             },
             wgpu::TexelCopyBufferInfo {
-                buffer: &staging_buf,
+                buffer: staging_buf,
                 layout: wgpu::TexelCopyBufferLayout {
                     offset: 0,
                     bytes_per_row: Some(padded_bpr),
@@ -633,16 +706,24 @@ impl SceneCache {
             .get_mapped_range()
             .map_err(|e| WgpuError::Device(format!("get_mapped_range failed: {e}")))?;
         let mut pixels = vec![0u8; (unpadded_bpr * height_px) as usize];
-        for row in 0..height_px as usize {
-            let src_start = row * padded_bpr as usize;
-            let dst_start = row * unpadded_bpr as usize;
-            pixels[dst_start..dst_start + unpadded_bpr as usize]
-                .copy_from_slice(&mapped[src_start..src_start + unpadded_bpr as usize]);
-        }
+        copy_readback_rows(
+            &mapped,
+            &mut pixels,
+            width_px,
+            height_px,
+            padded_bpr,
+            unpadded_bpr,
+            bgra,
+        );
         drop(mapped);
         staging_buf.unmap();
+        drop(rt_guard);
 
-        text::composite_labels(&mut pixels, width_px, height_px, &self.labels, dpi)?;
+        if bgra {
+            text::composite_labels_bgra(&mut pixels, width_px, height_px, &self.labels, dpi)?;
+        } else {
+            text::composite_labels(&mut pixels, width_px, height_px, &self.labels, dpi)?;
+        }
 
         Ok(RgbaImage {
             width: width_px,
@@ -719,4 +800,36 @@ pub(crate) fn rect_to_viewport_and_scissor(
         return None;
     }
     Some((vx, vy, vw, vh, sx, sy, sw, sh))
+}
+
+pub(crate) fn copy_readback_rows(
+    mapped: &[u8],
+    pixels: &mut [u8],
+    _width_px: u32,
+    height_px: u32,
+    padded_bpr: u32,
+    unpadded_bpr: u32,
+    bgra: bool,
+) {
+    let row_bytes = unpadded_bpr as usize;
+    let src_stride = padded_bpr as usize;
+    if !bgra {
+        for row in 0..height_px as usize {
+            let src_start = row * src_stride;
+            let dst_start = row * row_bytes;
+            pixels[dst_start..dst_start + row_bytes]
+                .copy_from_slice(&mapped[src_start..src_start + row_bytes]);
+        }
+    } else {
+        for row in 0..height_px as usize {
+            let src = &mapped[row * src_stride..row * src_stride + row_bytes];
+            let dst = &mut pixels[row * row_bytes..row * row_bytes + row_bytes];
+            for (s, d) in src.chunks_exact(4).zip(dst.chunks_exact_mut(4)) {
+                d[0] = s[2];
+                d[1] = s[1];
+                d[2] = s[0];
+                d[3] = s[3];
+            }
+        }
+    }
 }

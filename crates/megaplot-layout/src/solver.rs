@@ -5,12 +5,14 @@ use crate::guides::{
     layout_legend_in_box, measure_colorbar, measure_legend,
 };
 use crate::types::{
-    AxesLayout, ColorbarLayout, LayoutResult, LegendLayout, PanelLayout, PositionedText, Rect,
-    TwinAxisLayout,
+    AxesLayout, ColorbarLayout, InsetLayout, LayoutResult, LegendLayout, PanelLayout,
+    PositionedText, Rect, SecondaryAxisLayout, TwinAxisLayout,
 };
 use megaplot_core::{
-    AbcLocation, AxesProjection, AxesSpec, FigureSpec, GuideSpec, GuideTarget, LegendLocation,
-    PanelSpec, ScaleKind, SeriesSpec, Side, Tick, TickResult, compute_ticks, format_tick,
+    AbcLocation, AxesProjection, AxesSpec, FigureSpec, FormatterSpec, GuideSpec, GuideTarget,
+    InsetSpec, LegendLocation, LocatorSpec, PanelSpec, ScaleKind, SecondaryAxisSpec, SeriesSpec,
+    Side, Tick, TickResult, compute_ticks, compute_ticks_with_spec, format_tick,
+    format_tick_with_spec, scale_forward,
 };
 use megaplot_style::{
     FontWeight, TextAlign, Theme, TickDirection, estimate_text_size, inches_to_pt,
@@ -171,6 +173,7 @@ fn axes_contains_id(ax: &AxesSpec, id: usize) -> bool {
         return true;
     }
     ax.panels.iter().any(|p| axes_contains_id(&p.axes, id))
+        || ax.insets.iter().any(|ins| axes_contains_id(&ins.axes, id))
 }
 
 fn resolve_guide_target(
@@ -219,12 +222,15 @@ fn resolve_guide_target(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_ticks(
     bounds: (f64, f64),
     scale: &ScaleKind,
     custom_ticks: Option<&Vec<f64>>,
     custom_labels: Option<&Vec<String>>,
     bar_cat_ticks: Option<(&[f64], &[String])>,
+    locator: Option<&LocatorSpec>,
+    formatter: Option<&FormatterSpec>,
     target_count: usize,
 ) -> TickResult {
     if let Some(vals) = custom_ticks {
@@ -241,7 +247,10 @@ fn build_ticks(
                 let label = custom_labels
                     .and_then(|lbls| lbls.get(i))
                     .cloned()
-                    .unwrap_or_else(|| format_tick(v, scale, step));
+                    .unwrap_or_else(|| match formatter {
+                        Some(fmt) => format_tick_with_spec(v, scale, step, fmt, i),
+                        None => format_tick(v, scale, step),
+                    });
                 Tick {
                     value: v,
                     label,
@@ -299,7 +308,14 @@ fn build_ticks(
             };
         }
 
-    let mut result = compute_ticks(bounds.0, bounds.1, scale, target_count.max(2));
+    let mut result = compute_ticks_with_spec(
+        bounds.0,
+        bounds.1,
+        scale,
+        target_count.max(2),
+        locator,
+        formatter,
+    );
     if let Some(lbls) = custom_labels {
         for (i, tick) in result.major.iter_mut().enumerate() {
             if let Some(l) = lbls.get(i) {
@@ -365,7 +381,10 @@ fn detect_span_labels(
     let mut span_x_text: Option<String> = None;
     let mut span_y_text: Option<String> = None;
 
-    if spec.grid.span_x {
+    let allow_span_x = spec.grid.span_x && spec.grid.share_x_level != Some(0);
+    let allow_span_y = spec.grid.span_y && spec.grid.share_y_level != Some(0);
+
+    if allow_span_x {
         let bottom_indices: Vec<usize> = spec
             .axes
             .iter()
@@ -421,7 +440,7 @@ fn detect_span_labels(
         }
     }
 
-    if spec.grid.span_y {
+    if allow_span_y {
         let left_indices: Vec<usize> = spec
             .axes
             .iter()
@@ -479,6 +498,16 @@ fn detect_span_labels(
     (span_x_text, span_y_text, keep_xlabel, keep_ylabel)
 }
 
+#[derive(Debug, Clone)]
+struct SecondaryAxisMetric {
+    side: Side,
+    ticks: Vec<(f64, String)>,
+    tick_space: f64,
+    label: Option<String>,
+    label_h: f64,
+    label_space: f64,
+}
+
 #[derive(Debug, Clone, Default)]
 struct AxesMetrics {
     xtick_space: f64,
@@ -495,6 +524,8 @@ struct AxesMetrics {
     twin_y_label_space: f64,
     twin_y_label_h: f64,
     twin_y_space: f64,
+    sec_axes: SideReservation,
+    sec_axis_metrics: Vec<SecondaryAxisMetric>,
     title_h: f64,
     abc_w: f64,
     abc_h: f64,
@@ -506,18 +537,25 @@ struct AxesMetrics {
     bot_ytick_half_h: f64,
     panels: SideReservation,
     guides: SideReservation,
+    extra_pad: SideReservation,
 }
 
-fn tick_mark_outward(theme: &Theme) -> f64 {
-    match theme.tick_direction {
+fn tick_mark_outward_dir(dir: TickDirection, theme: &Theme) -> f64 {
+    match dir {
         TickDirection::Out | TickDirection::InOut => theme.tick_major_size,
         TickDirection::In => 0.0,
     }
 }
 
+fn tick_mark_outward(theme: &Theme) -> f64 {
+    tick_mark_outward_dir(theme.tick_direction, theme)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn compute_axes_metrics(
     ax: &AxesSpec,
+    x_bounds: (f64, f64),
+    y_bounds: (f64, f64),
     x_ticks: &TickResult,
     y_ticks: &TickResult,
     twin_x_ticks: Option<&TickResult>,
@@ -532,6 +570,24 @@ fn compute_axes_metrics(
 ) -> AxesMetrics {
     let mut m = AxesMetrics::default();
     let tick_mark = tick_mark_outward(theme);
+    let tick_mark_x = tick_mark_outward_dir(
+        ax.config.tick_dir_x.unwrap_or(theme.tick_direction),
+        theme,
+    );
+    let tick_mark_y = tick_mark_outward_dir(
+        ax.config.tick_dir_y.unwrap_or(theme.tick_direction),
+        theme,
+    );
+    let tick_fs_x = ax
+        .config
+        .tick_label_size_x
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .unwrap_or(theme.tick_label_size);
+    let tick_fs_y = ax
+        .config
+        .tick_label_size_y
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .unwrap_or(theme.tick_label_size);
     let hide_cartesian = hides_cartesian_ticks(ax);
 
     if show_x_ticklabels && !x_ticks.major.is_empty() {
@@ -540,7 +596,7 @@ fn compute_axes_metrics(
         let cos_t = theta.cos();
         let mut max_h = 0.0_f64;
         for (i, t) in x_ticks.major.iter().enumerate() {
-            let (tw, th) = estimate_text_size(&t.label, theme.tick_label_size, false);
+            let (tw, th) = estimate_text_size(&t.label, tick_fs_x, false);
             let proj_h = tw * sin_t + th * cos_t;
             let proj_w = tw * cos_t + th * sin_t;
             max_h = max_h.max(proj_h);
@@ -551,26 +607,31 @@ fn compute_axes_metrics(
                 m.last_xtick_half_w = 0.5 * proj_w;
             }
         }
-        m.xtick_space = tick_mark + theme.tick_major_pad + max_h;
+        m.xtick_space = tick_mark_x + theme.tick_major_pad + max_h;
     } else if !hide_cartesian && !x_ticks.major.is_empty() {
-        m.xtick_space = tick_mark;
+        m.xtick_space = tick_mark_x;
     }
 
     if show_y_ticklabels && !y_ticks.major.is_empty() {
+        let theta = ax.config.tick_rotation_y.to_radians().abs();
+        let sin_t = theta.sin();
+        let cos_t = theta.cos();
         let mut max_w = 0.0_f64;
         for (i, t) in y_ticks.major.iter().enumerate() {
-            let (tw, th) = estimate_text_size(&t.label, theme.tick_label_size, false);
-            max_w = max_w.max(tw);
+            let (tw, th) = estimate_text_size(&t.label, tick_fs_y, false);
+            let proj_w = tw * cos_t + th * sin_t;
+            let proj_h = tw * sin_t + th * cos_t;
+            max_w = max_w.max(proj_w);
             if i == 0 {
-                m.bot_ytick_half_h = 0.5 * th;
+                m.bot_ytick_half_h = 0.5 * proj_h;
             }
             if i + 1 == y_ticks.major.len() {
-                m.top_ytick_half_h = 0.5 * th;
+                m.top_ytick_half_h = 0.5 * proj_h;
             }
         }
-        m.ytick_space = tick_mark + theme.tick_major_pad + max_w;
+        m.ytick_space = tick_mark_y + theme.tick_major_pad + max_w;
     } else if !hide_cartesian && !y_ticks.major.is_empty() {
-        m.ytick_space = tick_mark;
+        m.ytick_space = tick_mark_y;
     }
 
     if let Some(tx) = ax.twin_x.as_deref() {
@@ -635,22 +696,38 @@ fn compute_axes_metrics(
 
     if keep_xlabel
         && let Some(lbl) = ax.config.xlabel.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            let (_, h) = estimate_text_size(lbl, theme.label_size, false);
+            let fs = ax
+                .config
+                .xlabel_size
+                .filter(|s| s.is_finite() && *s > 0.0)
+                .unwrap_or(theme.label_size);
+            let (_, h) = estimate_text_size(lbl, fs, false);
             m.xlabel_h = h;
             m.xlabel_space = theme.label_pad + h;
         }
 
     if keep_ylabel
         && let Some(lbl) = ax.config.ylabel.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            let (_, h) = estimate_text_size(lbl, theme.label_size, false);
+            let fs = ax
+                .config
+                .ylabel_size
+                .filter(|s| s.is_finite() && *s > 0.0)
+                .unwrap_or(theme.label_size);
+            let (_, h) = estimate_text_size(lbl, fs, false);
             m.ylabel_h = h;
             m.ylabel_space = theme.label_pad + h;
         }
 
-    if let Some(title) = ax.config.title.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        let is_bold = theme.title_weight == FontWeight::Bold;
-        let (_, h) = estimate_text_size(title, theme.title_size, is_bold);
-        m.title_h = h;
+    let is_bold_title = theme.title_weight == FontWeight::Bold;
+    for opt_t in [
+        ax.config.title.as_deref(),
+        ax.config.ltitle.as_deref(),
+        ax.config.rtitle.as_deref(),
+    ] {
+        if let Some(t) = opt_t.map(str::trim).filter(|s| !s.is_empty()) {
+            let (_, h) = estimate_text_size(t, theme.title_size, is_bold_title);
+            m.title_h = m.title_h.max(h);
+        }
     }
 
     if let Some(abc) = abc_text {
@@ -660,7 +737,14 @@ fn compute_axes_metrics(
         m.abc_h = h;
     }
 
-    let outer_abc_h = if matches!(abc_loc, Some(AbcLocation::UpperLeftOuter)) {
+    let outer_abc_h = if matches!(
+        abc_loc,
+        Some(
+            AbcLocation::UpperLeftOuter
+                | AbcLocation::CenterOuter
+                | AbcLocation::UpperRightOuter
+        )
+    ) {
         m.abc_h
     } else {
         0.0
@@ -684,7 +768,562 @@ fn compute_axes_metrics(
         m.panels.add(panel.side, pad + w);
     }
 
+    for sec in &ax.config.secondary_axes {
+        let sm = measure_secondary_axis(sec, ax, tick_mark, theme, &mut m);
+        m.sec_axes.add(sm.side, sm.tick_space + sm.label_space);
+        m.sec_axis_metrics.push(sm);
+    }
+
+    // Synthesize top/right secondary axes for native WCS secondary frame overlays (`get_coords_overlay`)
+    if let AxesProjection::Wcs(wcs) = &ax.projection
+        && !wcs.overlays.is_empty()
+    {
+        for overlay in &wcs.overlays {
+            let og = megaplot_geo::compute_wcs_overlay_grid(
+                wcs,
+                overlay,
+                x_bounds,
+                y_bounds,
+                ax.config.invert_x,
+                ax.config.invert_y,
+                4,
+            );
+            let (top_label, right_label) = if og.swapped_top_right {
+                (overlay.label_lat.clone(), overlay.label_lon.clone())
+            } else {
+                (overlay.label_lon.clone(), overlay.label_lat.clone())
+            };
+            if overlay.show_top_ticks && !og.top_ticks.is_empty() {
+                let sec = SecondaryAxisSpec {
+                    side: Side::Top,
+                    tick_values: og.top_ticks.iter().map(|t| t.pixel_pos).collect(),
+                    tick_labels: og.top_ticks.iter().map(|t| t.label.clone()).collect(),
+                    label: top_label,
+                };
+                let sm = measure_secondary_axis(&sec, ax, tick_mark, theme, &mut m);
+                m.sec_axes.add(sm.side, sm.tick_space + sm.label_space);
+                m.sec_axis_metrics.push(sm);
+            }
+            if overlay.show_right_ticks && !og.right_ticks.is_empty() {
+                let sec = SecondaryAxisSpec {
+                    side: Side::Right,
+                    tick_values: og.right_ticks.iter().map(|t| t.pixel_pos).collect(),
+                    tick_labels: og.right_ticks.iter().map(|t| t.label.clone()).collect(),
+                    label: right_label,
+                };
+                let sm = measure_secondary_axis(&sec, ax, tick_mark, theme, &mut m);
+                m.sec_axes.add(sm.side, sm.tick_space + sm.label_space);
+                m.sec_axis_metrics.push(sm);
+            }
+        }
+    }
+
+    // Reserve outer tick-label gutter for Geo axes when meridian/parallel labels are enabled
+    if let AxesProjection::Geo {
+        show_labels,
+        show_lon_labels,
+        show_lat_labels,
+        ..
+    } = &ax.projection
+        && (*show_labels || *show_lon_labels == Some(true) || *show_lat_labels == Some(true))
+    {
+        let has_lat = show_lat_labels.unwrap_or(*show_labels);
+        let has_lon = show_lon_labels.unwrap_or(*show_labels);
+        if has_lat {
+            m.extra_pad.left += 22.0;
+            m.extra_pad.right += 22.0;
+        }
+        if has_lon {
+            m.extra_pad.top += 14.0;
+            m.extra_pad.bottom += 14.0;
+        }
+    }
+
+    // Reserve extra top/right breathing room for Taylor correlation arc title
+    if let AxesProjection::Taylor { corr_label, .. } = &ax.projection
+        && corr_label
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|s| !s.is_empty())
+    {
+        m.extra_pad.top += 12.0;
+        m.extra_pad.right += 16.0;
+    }
+
     m
+}
+
+fn measure_secondary_axis(
+    sec: &SecondaryAxisSpec,
+    host_ax: &AxesSpec,
+    tick_mark: f64,
+    theme: &Theme,
+    m: &mut AxesMetrics,
+) -> SecondaryAxisMetric {
+    let horizontal = matches!(sec.side, Side::Top | Side::Bottom);
+    let host_scale = if horizontal {
+        &host_ax.config.xscale
+    } else {
+        &host_ax.config.yscale
+    };
+
+    let finite_vals: Vec<(usize, f64)> = sec
+        .tick_values
+        .iter()
+        .copied()
+        .enumerate()
+        .filter(|(_, v)| v.is_finite())
+        .collect();
+    let step = if finite_vals.len() >= 2 {
+        (finite_vals[finite_vals.len() - 1].1 - finite_vals[0].1).abs()
+            / (finite_vals.len() - 1) as f64
+    } else {
+        1.0
+    };
+
+    let ticks: Vec<(f64, String)> = finite_vals
+        .into_iter()
+        .map(|(idx, v)| {
+            let lbl = sec
+                .tick_labels
+                .get(idx)
+                .cloned()
+                .unwrap_or_else(|| format_tick(v, host_scale, step));
+            (v, lbl)
+        })
+        .collect();
+
+    let tick_space = if !ticks.is_empty() {
+        if horizontal {
+            let mut max_h = 0.0_f64;
+            for (i, (_, lbl)) in ticks.iter().enumerate() {
+                let (tw, th) = estimate_text_size(lbl, theme.tick_label_size, false);
+                max_h = max_h.max(th);
+                if i == 0 {
+                    m.first_xtick_half_w = m.first_xtick_half_w.max(0.5 * tw);
+                }
+                if i + 1 == ticks.len() {
+                    m.last_xtick_half_w = m.last_xtick_half_w.max(0.5 * tw);
+                }
+            }
+            tick_mark + theme.tick_major_pad + max_h
+        } else {
+            let mut max_w = 0.0_f64;
+            for (i, (_, lbl)) in ticks.iter().enumerate() {
+                let (tw, th) = estimate_text_size(lbl, theme.tick_label_size, false);
+                max_w = max_w.max(tw);
+                if i == 0 {
+                    m.bot_ytick_half_h = m.bot_ytick_half_h.max(0.5 * th);
+                }
+                if i + 1 == ticks.len() {
+                    m.top_ytick_half_h = m.top_ytick_half_h.max(0.5 * th);
+                }
+            }
+            tick_mark + theme.tick_major_pad + max_w
+        }
+    } else {
+        0.0
+    };
+
+    let label = sec
+        .label
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned);
+    let (label_h, label_space) = if let Some(lbl) = label.as_deref() {
+        let (_, h) = estimate_text_size(lbl, theme.label_size, false);
+        (h, theme.label_pad + h)
+    } else {
+        (0.0, 0.0)
+    };
+
+    SecondaryAxisMetric {
+        side: sec.side,
+        ticks,
+        tick_space,
+        label,
+        label_h,
+        label_space,
+    }
+}
+
+fn map_data_to_canvas_x(
+    val: f64,
+    bounds: (f64, f64),
+    scale: &ScaleKind,
+    invert: bool,
+    plot_box: Rect,
+) -> f64 {
+    let f0 = scale_forward(bounds.0, scale);
+    let f1 = scale_forward(bounds.1, scale);
+    let fv = scale_forward(val, scale);
+    let mut t = if f0.is_finite() && f1.is_finite() && fv.is_finite() && (f1 - f0).abs() > 1e-12 {
+        (fv - f0) / (f1 - f0)
+    } else {
+        0.5
+    };
+    if invert {
+        t = 1.0 - t;
+    }
+    plot_box.x + t * plot_box.width
+}
+
+fn map_data_to_canvas_y(
+    val: f64,
+    bounds: (f64, f64),
+    scale: &ScaleKind,
+    invert: bool,
+    plot_box: Rect,
+) -> f64 {
+    let f0 = scale_forward(bounds.0, scale);
+    let f1 = scale_forward(bounds.1, scale);
+    let fv = scale_forward(val, scale);
+    let mut t = if f0.is_finite() && f1.is_finite() && fv.is_finite() && (f1 - f0).abs() > 1e-12 {
+        (fv - f0) / (f1 - f0)
+    } else {
+        0.5
+    };
+    if invert {
+        t = 1.0 - t;
+    }
+    plot_box.y + (1.0 - t) * plot_box.height
+}
+
+fn compute_zoom_connectors(ind: Rect, ins: Rect) -> Vec<([f64; 2], [f64; 2])> {
+    let ind_tl = [ind.x, ind.y];
+    let ind_tr = [ind.right(), ind.y];
+    let ind_br = [ind.right(), ind.bottom()];
+    let ind_bl = [ind.x, ind.bottom()];
+
+    let ins_tl = [ins.x, ins.y];
+    let ins_tr = [ins.right(), ins.y];
+    let ins_br = [ins.right(), ins.bottom()];
+    let ins_bl = [ins.x, ins.bottom()];
+
+    if ins.x >= ind.right() {
+        if ins.bottom() <= ind.y {
+            vec![(ind_tl, ins_tl), (ind_br, ins_br)]
+        } else if ins.y >= ind.bottom() {
+            vec![(ind_tr, ins_tr), (ind_bl, ins_bl)]
+        } else {
+            vec![(ind_tr, ins_tl), (ind_br, ins_bl)]
+        }
+    } else if ins.right() <= ind.x {
+        if ins.bottom() <= ind.y {
+            vec![(ind_tr, ins_tr), (ind_bl, ins_bl)]
+        } else if ins.y >= ind.bottom() {
+            vec![(ind_tl, ins_tl), (ind_br, ins_br)]
+        } else {
+            vec![(ind_tl, ins_tr), (ind_bl, ins_br)]
+        }
+    } else if ins.bottom() <= ind.y {
+        vec![(ind_tl, ins_bl), (ind_tr, ins_br)]
+    } else if ins.y >= ind.bottom() {
+        vec![(ind_bl, ins_tl), (ind_br, ins_tr)]
+    } else {
+        let dx = ins.center_x() - ind.center_x();
+        let dy = ins.center_y() - ind.center_y();
+        if (dx >= 0.0) == (dy <= 0.0) {
+            vec![(ind_tl, ins_tl), (ind_br, ins_br)]
+        } else {
+            vec![(ind_tr, ins_tr), (ind_bl, ins_bl)]
+        }
+    }
+}
+
+fn build_inset_layout(
+    host_ax: &AxesSpec,
+    host_box: Rect,
+    host_rb: &ResolvedAxesBounds,
+    inset: &InsetSpec,
+    inset_rb: &ResolvedAxesBounds,
+    theme: &Theme,
+) -> InsetLayout {
+    let [fx, fy, fw, fh] = inset.bounds_frac;
+    let ix = host_box.x + fx * host_box.width;
+    let iy = host_box.y + (1.0 - fy - fh) * host_box.height;
+    let iw = (fw * host_box.width).max(1.0);
+    let ih = (fh * host_box.height).max(1.0);
+    let raw_inset_box = Rect::new(ix, iy, iw, ih);
+    let ax = &inset.axes;
+    let inset_box = adjust_plot_box_for_axes(raw_inset_box, ax, inset_rb.x_bounds, inset_rb.y_bounds);
+
+    let x_bar_cats = bar_category_ticks_for_axis(ax, false);
+    let y_bar_cats = bar_category_ticks_for_axis(ax, true);
+    let x_target = ((inset_box.width / 28.0).floor() as usize).clamp(3, 4);
+    let y_target = ((inset_box.height / 24.0).floor() as usize).clamp(3, 4);
+    let x_ticks = build_ticks(
+        inset_rb.x_bounds,
+        &ax.config.xscale,
+        ax.config.xticks.as_ref(),
+        ax.config.xticklabels.as_ref(),
+        x_bar_cats,
+        ax.config.x_locator.as_ref(),
+        ax.config.x_formatter.as_ref(),
+        x_target,
+    );
+    let y_ticks = build_ticks(
+        inset_rb.y_bounds,
+        &ax.config.yscale,
+        ax.config.yticks.as_ref(),
+        ax.config.yticklabels.as_ref(),
+        y_bar_cats,
+        ax.config.y_locator.as_ref(),
+        ax.config.y_formatter.as_ref(),
+        y_target,
+    );
+    let z_ticks = inset_rb
+        .z_bounds
+        .map(|zb| compute_ticks(zb.0, zb.1, &ax.config.zscale, 4));
+
+    let tick_mark = tick_mark_outward(theme);
+    let xtick_space = if inset_rb.show_x_ticklabels && !x_ticks.major.is_empty() {
+        let max_h = x_ticks
+            .major
+            .iter()
+            .map(|t| estimate_text_size(&t.label, theme.tick_label_size, false).1)
+            .fold(0.0_f64, f64::max);
+        tick_mark + theme.tick_major_pad + max_h
+    } else {
+        0.0
+    };
+    let ytick_space = if inset_rb.show_y_ticklabels && !y_ticks.major.is_empty() {
+        let max_w = y_ticks
+            .major
+            .iter()
+            .map(|t| estimate_text_size(&t.label, theme.tick_label_size, false).0)
+            .fold(0.0_f64, f64::max);
+        tick_mark + theme.tick_major_pad + max_w
+    } else {
+        0.0
+    };
+
+    let title = ax
+        .config
+        .title
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|text| {
+            let is_bold = theme.title_weight == FontWeight::Bold;
+            let (_, th) = estimate_text_size(text, theme.title_size, is_bold);
+            PositionedText {
+                text: text.to_string(),
+                x: inset_box.center_x(),
+                y: inset_box.y - theme.title_pad - 0.5 * th,
+                font_size: theme.title_size,
+                weight: theme.title_weight,
+                color: theme.title_color,
+                align: ax.config.title_align,
+                rotation_deg: 0.0,
+            }
+        });
+
+    let xlabel = ax
+        .config
+        .xlabel
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|text| {
+            let (_, lh) = estimate_text_size(text, theme.label_size, false);
+            PositionedText {
+                text: text.to_string(),
+                x: inset_box.center_x(),
+                y: inset_box.bottom() + xtick_space + theme.label_pad + 0.5 * lh,
+                font_size: theme.label_size,
+                weight: FontWeight::Normal,
+                color: theme.label_color,
+                align: TextAlign::Center,
+                rotation_deg: 0.0,
+            }
+        });
+
+    let ylabel = ax
+        .config
+        .ylabel
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|text| {
+            let (_, lh) = estimate_text_size(text, theme.label_size, false);
+            PositionedText {
+                text: text.to_string(),
+                x: inset_box.x - ytick_space - theme.label_pad - 0.5 * lh,
+                y: inset_box.center_y(),
+                font_size: theme.label_size,
+                weight: FontWeight::Normal,
+                color: theme.label_color,
+                align: TextAlign::Center,
+                rotation_deg: -90.0,
+            }
+        });
+
+    let nested_insets: Vec<InsetLayout> = ax
+        .insets
+        .iter()
+        .enumerate()
+        .map(|(idx, child)| {
+            build_inset_layout(ax, inset_box, inset_rb, child, &inset_rb.inset_bounds[idx], theme)
+        })
+        .collect();
+
+    let (indicator_rect, connectors) = if inset.indicate_zoom {
+        let cx0 = map_data_to_canvas_x(
+            inset_rb.x_bounds.0,
+            host_rb.x_bounds,
+            &host_ax.config.xscale,
+            host_ax.config.invert_x,
+            host_box,
+        );
+        let cx1 = map_data_to_canvas_x(
+            inset_rb.x_bounds.1,
+            host_rb.x_bounds,
+            &host_ax.config.xscale,
+            host_ax.config.invert_x,
+            host_box,
+        );
+        let cy0 = map_data_to_canvas_y(
+            inset_rb.y_bounds.0,
+            host_rb.y_bounds,
+            &host_ax.config.yscale,
+            host_ax.config.invert_y,
+            host_box,
+        );
+        let cy1 = map_data_to_canvas_y(
+            inset_rb.y_bounds.1,
+            host_rb.y_bounds,
+            &host_ax.config.yscale,
+            host_ax.config.invert_y,
+            host_box,
+        );
+        let rx0 = cx0.min(cx1).clamp(host_box.x, host_box.right());
+        let rx1 = cx0.max(cx1).clamp(host_box.x, host_box.right());
+        let ry0 = cy0.min(cy1).clamp(host_box.y, host_box.bottom());
+        let ry1 = cy0.max(cy1).clamp(host_box.y, host_box.bottom());
+        let ind = Rect::new(rx0, ry0, (rx1 - rx0).max(0.0), (ry1 - ry0).max(0.0));
+        let conns = compute_zoom_connectors(ind, inset_box);
+        (Some(ind), conns)
+    } else {
+        (None, Vec::new())
+    };
+
+    let inset_axes_layout = AxesLayout {
+        axes_id: ax.id,
+        plot_box: inset_box,
+        outer_box: inset_box,
+        x_bounds: inset_rb.x_bounds,
+        y_bounds: inset_rb.y_bounds,
+        z_bounds: inset_rb.z_bounds,
+        x_ticks,
+        y_ticks,
+        z_ticks,
+        show_x_ticklabels: inset_rb.show_x_ticklabels,
+        show_y_ticklabels: inset_rb.show_y_ticklabels,
+        title,
+        extra_titles: Vec::new(),
+        abc_label: None,
+        xlabel,
+        ylabel,
+        twin_x: None,
+        twin_y: None,
+        panels: Vec::new(),
+        insets: nested_insets,
+        secondary_axes: Vec::new(),
+        grid_minor_x: ax.config.grid_minor_x.unwrap_or(false),
+        grid_minor_y: ax.config.grid_minor_y.unwrap_or(false),
+        tick_rotation_x: ax.config.tick_rotation_x,
+        tick_rotation_y: ax.config.tick_rotation_y,
+        spine_x_bounds: ax.config.x_bounds,
+        spine_y_bounds: ax.config.y_bounds,
+        x_spine_loc: ax.config.x_spine_loc.clone(),
+        y_spine_loc: ax.config.y_spine_loc.clone(),
+        x_tick_loc: ax.config.x_tick_loc,
+        y_tick_loc: ax.config.y_tick_loc,
+        tick_dir_x: ax.config.tick_dir_x,
+        tick_dir_y: ax.config.tick_dir_y,
+        tick_label_size_x: ax.config.tick_label_size_x,
+        tick_label_size_y: ax.config.tick_label_size_y,
+    };
+
+    InsetLayout {
+        axes: Box::new(inset_axes_layout),
+        indicator_rect,
+        connectors,
+    }
+}
+
+fn build_secondary_axes_layouts(
+    plot_box: Rect,
+    m: &AxesMetrics,
+    theme: &Theme,
+) -> Vec<SecondaryAxisLayout> {
+    let mut top_off = m.twin_y_space;
+    let mut right_off = m.twin_x_space;
+    let mut bottom_off = m.xtick_space + m.xlabel_space;
+    let mut left_off = m.ytick_space + m.ylabel_space;
+
+    let mut out = Vec::with_capacity(m.sec_axis_metrics.len());
+    for sm in &m.sec_axis_metrics {
+        let label = sm.label.as_ref().map(|text| match sm.side {
+            Side::Top => PositionedText {
+                text: text.clone(),
+                x: plot_box.center_x(),
+                y: plot_box.y - top_off - sm.tick_space - theme.label_pad - 0.5 * sm.label_h,
+                font_size: theme.label_size,
+                weight: FontWeight::Normal,
+                color: theme.label_color,
+                align: TextAlign::Center,
+                rotation_deg: 0.0,
+            },
+            Side::Bottom => PositionedText {
+                text: text.clone(),
+                x: plot_box.center_x(),
+                y: plot_box.bottom() + bottom_off + sm.tick_space + theme.label_pad + 0.5 * sm.label_h,
+                font_size: theme.label_size,
+                weight: FontWeight::Normal,
+                color: theme.label_color,
+                align: TextAlign::Center,
+                rotation_deg: 0.0,
+            },
+            Side::Right => PositionedText {
+                text: text.clone(),
+                x: plot_box.right() + right_off + sm.tick_space + theme.label_pad + 0.5 * sm.label_h,
+                y: plot_box.center_y(),
+                font_size: theme.label_size,
+                weight: FontWeight::Normal,
+                color: theme.label_color,
+                align: TextAlign::Center,
+                rotation_deg: -90.0,
+            },
+            Side::Left => PositionedText {
+                text: text.clone(),
+                x: plot_box.x - left_off - sm.tick_space - theme.label_pad - 0.5 * sm.label_h,
+                y: plot_box.center_y(),
+                font_size: theme.label_size,
+                weight: FontWeight::Normal,
+                color: theme.label_color,
+                align: TextAlign::Center,
+                rotation_deg: -90.0,
+            },
+        });
+
+        let total = sm.tick_space + sm.label_space;
+        match sm.side {
+            Side::Top => top_off += total,
+            Side::Right => right_off += total,
+            Side::Bottom => bottom_off += total,
+            Side::Left => left_off += total,
+        }
+
+        out.push(SecondaryAxisLayout {
+            side: sm.side,
+            ticks: sm.ticks.clone(),
+            label,
+        });
+    }
+    out
 }
 
 fn fit_box_to_target_aspect(plot_box: Rect, target_box_aspect: f64) -> Rect {
@@ -735,7 +1374,14 @@ fn adjust_plot_box_for_axes(
     {
         return fit_box_to_target_aspect(cell_rect, 1.0);
     }
-    if matches!(ax.projection, AxesProjection::Geo { .. }) {
+    if let AxesProjection::Taylor { quadrant, .. } = &ax.projection {
+        let target = if *quadrant == 2 { 2.0 } else { 1.0 };
+        return fit_box_to_target_aspect(cell_rect, target);
+    }
+    if matches!(
+        ax.projection,
+        AxesProjection::Geo { .. } | AxesProjection::Wcs(_)
+    ) {
         return adjust_plot_box_aspect(cell_rect, Some(1.0), x_bounds, y_bounds);
     }
     cell_rect
@@ -758,6 +1404,8 @@ fn build_panel_axes_layout(
         ax.config.xticks.as_ref(),
         ax.config.xticklabels.as_ref(),
         x_bar_cats,
+        ax.config.x_locator.as_ref(),
+        ax.config.x_formatter.as_ref(),
         x_target,
     );
     let y_ticks = build_ticks(
@@ -766,6 +1414,8 @@ fn build_panel_axes_layout(
         ax.config.yticks.as_ref(),
         ax.config.yticklabels.as_ref(),
         y_bar_cats,
+        ax.config.y_locator.as_ref(),
+        ax.config.y_formatter.as_ref(),
         y_target,
     );
     let z_ticks = panel_rb
@@ -871,18 +1521,41 @@ fn build_panel_axes_layout(
         show_x_ticklabels,
         show_y_ticklabels,
         title,
+        extra_titles: Vec::new(),
         abc_label: None,
         xlabel,
         ylabel,
         twin_x: None,
         twin_y: None,
         panels: Vec::new(),
+        insets: Vec::new(),
+        secondary_axes: Vec::new(),
+        grid_minor_x: ax.config.grid_minor_x.unwrap_or(false),
+        grid_minor_y: ax.config.grid_minor_y.unwrap_or(false),
+        tick_rotation_x: ax.config.tick_rotation_x,
+        tick_rotation_y: ax.config.tick_rotation_y,
+        spine_x_bounds: ax.config.x_bounds,
+        spine_y_bounds: ax.config.y_bounds,
+        x_spine_loc: ax.config.x_spine_loc.clone(),
+        y_spine_loc: ax.config.y_spine_loc.clone(),
+        x_tick_loc: ax.config.x_tick_loc,
+        y_tick_loc: ax.config.y_tick_loc,
+        tick_dir_x: ax.config.tick_dir_x,
+        tick_dir_y: ax.config.tick_dir_y,
+        tick_label_size_x: ax.config.tick_label_size_x,
+        tick_label_size_y: ax.config.tick_label_size_y,
     }
 }
 
 pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     let (width_ratios, height_ratios) = validate_spec(spec)?;
-    let theme = &spec.theme;
+    let eff_theme = spec.effective_theme();
+    let theme = &eff_theme;
+    let default_grid_minor = spec
+        .theme_override
+        .as_ref()
+        .and_then(|o| o.axes_grid_minor)
+        .unwrap_or(false);
     let nrows = spec.grid.nrows;
     let ncols = spec.grid.ncols;
     let n_axes = spec.axes.len();
@@ -900,22 +1573,66 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         let rb = &resolved_bounds[i];
         let x_bar_cats = bar_category_ticks_for_axis(ax, false);
         let y_bar_cats = bar_category_ticks_for_axis(ax, true);
-        let xt = build_ticks(
-            rb.x_bounds,
-            &ax.config.xscale,
-            ax.config.xticks.as_ref(),
-            ax.config.xticklabels.as_ref(),
-            x_bar_cats,
-            5,
-        );
-        let yt = build_ticks(
-            rb.y_bounds,
-            &ax.config.yscale,
-            ax.config.yticks.as_ref(),
-            ax.config.yticklabels.as_ref(),
-            y_bar_cats,
-            5,
-        );
+        let (xt, yt) = if let AxesProjection::Wcs(wcs) = &ax.projection {
+            let grid = megaplot_geo::compute_wcs_grid(
+                wcs,
+                rb.x_bounds,
+                rb.y_bounds,
+                ax.config.invert_x,
+                ax.config.invert_y,
+                5,
+            );
+            (
+                TickResult {
+                    major: grid
+                        .bottom_ticks
+                        .into_iter()
+                        .map(|t| Tick {
+                            value: t.pixel_pos,
+                            label: t.label,
+                            is_major: true,
+                        })
+                        .collect(),
+                    minor: Vec::new(),
+                    step: 1.0,
+                },
+                TickResult {
+                    major: grid
+                        .left_ticks
+                        .into_iter()
+                        .map(|t| Tick {
+                            value: t.pixel_pos,
+                            label: t.label,
+                            is_major: true,
+                        })
+                        .collect(),
+                    minor: Vec::new(),
+                    step: 1.0,
+                },
+            )
+        } else {
+            let xt = build_ticks(
+                rb.x_bounds,
+                &ax.config.xscale,
+                ax.config.xticks.as_ref(),
+                ax.config.xticklabels.as_ref(),
+                x_bar_cats,
+                ax.config.x_locator.as_ref(),
+                ax.config.x_formatter.as_ref(),
+                6,
+            );
+            let yt = build_ticks(
+                rb.y_bounds,
+                &ax.config.yscale,
+                ax.config.yticks.as_ref(),
+                ax.config.yticklabels.as_ref(),
+                y_bar_cats,
+                ax.config.y_locator.as_ref(),
+                ax.config.y_formatter.as_ref(),
+                6,
+            );
+            (xt, yt)
+        };
         let zt = rb
             .z_bounds
             .map(|zb| compute_ticks(zb.0, zb.1, &ax.config.zscale, 5));
@@ -926,6 +1643,8 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 tx.config.yticks.as_ref(),
                 tx.config.yticklabels.as_ref(),
                 bar_category_ticks_for_axis(tx, true),
+                tx.config.y_locator.as_ref(),
+                tx.config.y_formatter.as_ref(),
                 5,
             )),
             _ => None,
@@ -937,6 +1656,8 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 ty.config.xticks.as_ref(),
                 ty.config.xticklabels.as_ref(),
                 bar_category_ticks_for_axis(ty, false),
+                ty.config.x_locator.as_ref(),
+                ty.config.x_formatter.as_ref(),
                 5,
             )),
             _ => None,
@@ -948,14 +1669,28 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         twin_y_ticks_all.push(tyt);
     }
 
-    // 3. ABC labels in row-major grid order
+    // 3. ABC labels in row-major grid order (plus per-axes overrides)
     let mut abc_texts: Vec<Option<String>> = vec![None; n_axes];
-    let abc_loc = spec.abc.as_ref().map(|a| a.loc);
+    let default_abc_loc = spec.abc.as_ref().map(|a| a.loc);
     if let Some(abc_cfg) = &spec.abc {
         let mut order: Vec<usize> = (0..n_axes).collect();
         order.sort_by_key(|&i| (spec.axes[i].cell.row, spec.axes[i].cell.col, i));
         for (seq_idx, &ax_idx) in order.iter().enumerate() {
             abc_texts[ax_idx] = Some(format_abc_label(&abc_cfg.style, seq_idx));
+        }
+    }
+    let mut abc_locs: Vec<Option<AbcLocation>> = vec![default_abc_loc; n_axes];
+    for (i, ax) in spec.axes.iter().enumerate() {
+        if let Some(ref ov) = ax.config.abc_override {
+            let trimmed = ov.trim();
+            abc_texts[i] = if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.to_string())
+            };
+        }
+        if let Some(loc_ov) = ax.config.abc_loc_override {
+            abc_locs[i] = Some(loc_ov);
         }
     }
 
@@ -968,16 +1703,26 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         .map(|i| {
             compute_axes_metrics(
                 &spec.axes[i],
+                resolved_bounds[i].x_bounds,
+                resolved_bounds[i].y_bounds,
                 &x_ticks_all[i],
                 &y_ticks_all[i],
                 twin_x_ticks_all[i].as_ref(),
                 twin_y_ticks_all[i].as_ref(),
-                resolved_bounds[i].show_x_ticklabels,
-                resolved_bounds[i].show_y_ticklabels,
+                resolved_bounds[i].show_x_ticklabels
+                    && match &spec.axes[i].projection {
+                        AxesProjection::Wcs(w) => w.ticklabel_visible_lon,
+                        _ => true,
+                    },
+                resolved_bounds[i].show_y_ticklabels
+                    && match &spec.axes[i].projection {
+                        AxesProjection::Wcs(w) => w.ticklabel_visible_lat,
+                        _ => true,
+                    },
                 keep_xlabel[i],
                 keep_ylabel[i],
                 abc_texts[i].as_deref(),
-                abc_loc,
+                abc_locs[i],
                 theme,
             )
         })
@@ -1005,40 +1750,66 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 ticks,
                 width_pt,
                 pad_pt,
+                extend,
+                inset,
+                norm,
+                length_frac,
+                draw_edges,
+                reverse,
+                tick_loc,
+                locator,
+                formatter,
             } => {
                 let Some(rt) = resolve_guide_target(target, spec)? else {
                     continue;
+                };
+                let eff_pad = match (pad_pt, inset, rt) {
+                    (None, None, ResolvedTarget::Figure) => Some(megaplot_style::em_to_pt(
+                        theme.colorbar_pad_em + 0.45,
+                        theme.font_size,
+                    )),
+                    _ => *pad_pt,
                 };
                 let mc = measure_colorbar(
                     *side,
                     colormap,
                     *vmin,
                     *vmax,
-                    spec.colorbar_norm(target),
+                    norm.clone().unwrap_or_else(|| spec.colorbar_norm(target)),
+                    *extend,
+                    inset.as_ref(),
+                    *length_frac,
+                    *draw_edges,
+                    *reverse,
+                    *tick_loc,
                     label.as_deref(),
                     ticks.as_deref(),
+                    locator.as_ref(),
+                    formatter.as_ref(),
                     *width_pt,
-                    *pad_pt,
+                    eff_pad,
                     theme,
                 );
-                let amount = mc.pad_pt + mc.total_extent_pt;
-                match rt {
-                    ResolvedTarget::Axes(idx) => {
-                        metrics[idx].guides.add(*side, amount);
-                    }
-                    ResolvedTarget::GridSpan {
-                        row_start,
-                        row_end,
-                        col_start,
-                        col_end,
-                    } => match side {
-                        Side::Left => gridspan_col_left[col_start] += amount,
-                        Side::Right => gridspan_col_right[col_end] += amount,
-                        Side::Top => gridspan_row_top[row_start] += amount,
-                        Side::Bottom => gridspan_row_bottom[row_end] += amount,
-                    },
-                    ResolvedTarget::Figure => {
-                        fig_guides_res.add(*side, amount);
+                if mc.inset.is_none() {
+                    let amount = mc.pad_pt + mc.total_extent_pt;
+                    match rt {
+                        ResolvedTarget::Axes(idx) => {
+                            metrics[idx].guides.add(*side, amount);
+                        }
+                        ResolvedTarget::GridSpan {
+                            row_start,
+                            row_end,
+                            col_start,
+                            col_end,
+                        } => match side {
+                            Side::Left => gridspan_col_left[col_start] += amount,
+                            Side::Right => gridspan_col_right[col_end] += amount,
+                            Side::Top => gridspan_row_top[row_start] += amount,
+                            Side::Bottom => gridspan_row_bottom[row_end] += amount,
+                        },
+                        ResolvedTarget::Figure => {
+                            fig_guides_res.add(*side, amount);
+                        }
                     }
                 }
                 measured_guides.push(MeasuredGuide::Colorbar {
@@ -1054,6 +1825,13 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 ncols: leg_ncols,
                 frameon,
                 fontsize,
+                order,
+                center,
+                alphabetize,
+                reverse,
+                facecolor,
+                edgecolor,
+                frame_alpha,
             } => {
                 let Some(rt) = resolve_guide_target(target, spec)? else {
                     continue;
@@ -1065,6 +1843,13 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     *leg_ncols,
                     *frameon,
                     *fontsize,
+                    order.as_deref(),
+                    *center,
+                    *alphabetize,
+                    *reverse,
+                    *facecolor,
+                    *edgecolor,
+                    *frame_alpha,
                     theme,
                 );
                 if is_outer_legend(*loc) && (ml.box_width > 0.0 || ml.box_height > 0.0)
@@ -1117,6 +1902,8 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     let mut col_right_axes_pad = vec![0.0_f64; ncols];
     let mut row_top_axes_pad = vec![0.0_f64; nrows];
     let mut row_bottom_axes_pad = vec![0.0_f64; nrows];
+    let mut row_max_above_plot = vec![0.0_f64; nrows];
+    let mut row_max_top_text_space = vec![0.0_f64; nrows];
 
     for (i, ax) in spec.axes.iter().enumerate() {
         let m = &metrics[i];
@@ -1124,19 +1911,72 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         let c_end = ax.cell.col + ax.cell.colspan - 1;
         let r_start = ax.cell.row;
         let r_end = ax.cell.row + ax.cell.rowspan - 1;
+        let ax_abc_loc = abc_locs[i];
 
-        let left_need = (m.ytick_space + m.ylabel_space + m.panels.left + m.guides.left)
-            .max(m.first_xtick_half_w);
-        let right_need = (m.twin_x_space + m.panels.right + m.guides.right).max(m.last_xtick_half_w);
-        let top_need = (m.twin_y_space + m.panels.top + m.guides.top + m.top_text_space)
-            .max(m.top_ytick_half_h);
-        let bottom_need = (m.xtick_space + m.xlabel_space + m.panels.bottom + m.guides.bottom)
+        let x_ticks_on_top = ax.config.x_tick_loc == Some(Side::Top);
+        let y_ticks_on_right = ax.config.y_tick_loc == Some(Side::Right);
+        let xtick_bottom = if x_ticks_on_top { 0.0 } else { m.xtick_space };
+        let xtick_top = if x_ticks_on_top { m.xtick_space } else { 0.0 };
+        let ytick_left = if y_ticks_on_right { 0.0 } else { m.ytick_space };
+        let ytick_right = if y_ticks_on_right { m.ytick_space } else { 0.0 };
+
+        let outer_left_abc_space =
+            if matches!(ax_abc_loc, Some(AbcLocation::OuterLeft)) && m.abc_w > 0.0 {
+                ytick_left + 4.0 + m.abc_w
+            } else {
+                0.0
+            };
+        let outer_right_abc_space =
+            if matches!(ax_abc_loc, Some(AbcLocation::OuterRight)) && m.abc_w > 0.0 {
+                ytick_right + m.twin_x_space + 4.0 + m.abc_w
+            } else {
+                0.0
+            };
+
+        let left_need = (ytick_left
+            + m.extra_pad.left
+            + m.ylabel_space
+            + m.sec_axes.left
+            + m.panels.left
+            + m.guides.left)
+            .max(m.first_xtick_half_w)
+            .max(outer_left_abc_space);
+        let right_need = (ytick_right
+            + m.extra_pad.right
+            + m.twin_x_space
+            + m.sec_axes.right
+            + m.panels.right
+            + m.guides.right)
+            .max(m.last_xtick_half_w)
+            .max(outer_right_abc_space);
+        let above_plot = xtick_top
+            + m.extra_pad.top
+            + m.twin_y_space
+            + m.sec_axes.top
+            + m.panels.top
+            + m.guides.top;
+        let top_need = (above_plot + m.top_text_space).max(m.top_ytick_half_h);
+        let bottom_need = (xtick_bottom
+            + m.extra_pad.bottom
+            + m.xlabel_space
+            + m.sec_axes.bottom
+            + m.panels.bottom
+            + m.guides.bottom)
             .max(m.bot_ytick_half_h);
 
         col_left_axes_pad[c_start] = col_left_axes_pad[c_start].max(left_need);
         col_right_axes_pad[c_end] = col_right_axes_pad[c_end].max(right_need);
         row_top_axes_pad[r_start] = row_top_axes_pad[r_start].max(top_need);
         row_bottom_axes_pad[r_end] = row_bottom_axes_pad[r_end].max(bottom_need);
+        row_max_above_plot[r_start] = row_max_above_plot[r_start].max(above_plot);
+        row_max_top_text_space[r_start] = row_max_top_text_space[r_start].max(m.top_text_space);
+    }
+
+    if spec.grid.align_row_titles {
+        for r in 0..nrows {
+            row_top_axes_pad[r] =
+                row_top_axes_pad[r].max(row_max_above_plot[r] + row_max_top_text_space[r]);
+        }
     }
 
     let col_left_pad: Vec<f64> = (0..ncols)
@@ -1152,9 +1992,45 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         .map(|r| row_bottom_axes_pad[r] + gridspan_row_bottom[r])
         .collect();
 
-    // 8. Outer figure margins (suptitle, span labels, figure-level guides, outer_pad_pt)
+    // 8. Outer figure margins (suptitle, span labels, grid super-labels, figure-level guides, outer_pad_pt)
     let outer_pad = spec.grid.outer_pad_pt.max(0.0);
+    let left_pad = spec
+        .grid
+        .left_pad_pt
+        .filter(|v| v.is_finite())
+        .unwrap_or(outer_pad)
+        .max(0.0);
+    let right_pad = spec
+        .grid
+        .right_pad_pt
+        .filter(|v| v.is_finite())
+        .unwrap_or(outer_pad)
+        .max(0.0);
+    let top_pad = spec
+        .grid
+        .top_pad_pt
+        .filter(|v| v.is_finite())
+        .unwrap_or(outer_pad)
+        .max(0.0);
+    let bottom_pad = spec
+        .grid
+        .bottom_pad_pt
+        .filter(|v| v.is_finite())
+        .unwrap_or(outer_pad)
+        .max(0.0);
     let inner_pad = spec.grid.inner_pad_pt.max(0.0);
+    let wspace = spec
+        .grid
+        .wspace_pt
+        .filter(|v| v.is_finite())
+        .unwrap_or(inner_pad)
+        .max(0.0);
+    let hspace = spec
+        .grid
+        .hspace_pt
+        .filter(|v| v.is_finite())
+        .unwrap_or(inner_pad)
+        .max(0.0);
 
     let suptitle_clean = spec
         .suptitle
@@ -1196,17 +2072,62 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         0.0
     };
 
-    let mut fig_left = outer_pad + fig_guides_res.left + span_y_band + col_left_pad[0];
-    let fig_right = col_right_pad[ncols - 1] + fig_guides_res.right + outer_pad;
-    let mut fig_top = outer_pad + suptitle_band + fig_guides_res.top + row_top_pad[0];
-    let fig_bottom =
-        row_bottom_pad[nrows - 1] + span_x_band + fig_guides_res.bottom + outer_pad;
+    let grid_label_h = |labels: &[String]| -> f64 {
+        labels
+            .iter()
+            .filter_map(|s| {
+                let t = s.trim();
+                if t.is_empty() {
+                    None
+                } else {
+                    Some(estimate_text_size(t, theme.label_size, true).1)
+                }
+            })
+            .fold(0.0_f64, f64::max)
+    };
+    let left_labels_h = grid_label_h(&spec.grid.left_labels);
+    let right_labels_h = grid_label_h(&spec.grid.right_labels);
+    let top_labels_h = grid_label_h(&spec.grid.top_labels);
+    let bottom_labels_h = grid_label_h(&spec.grid.bottom_labels);
+
+    let left_labels_band = if left_labels_h > 0.0 {
+        theme.label_pad + left_labels_h
+    } else {
+        0.0
+    };
+    let right_labels_band = if right_labels_h > 0.0 {
+        theme.label_pad + right_labels_h
+    } else {
+        0.0
+    };
+    let top_labels_band = if top_labels_h > 0.0 {
+        theme.label_pad + top_labels_h
+    } else {
+        0.0
+    };
+    let bottom_labels_band = if bottom_labels_h > 0.0 {
+        theme.label_pad + bottom_labels_h
+    } else {
+        0.0
+    };
+
+    let mut fig_left =
+        left_pad + fig_guides_res.left + left_labels_band + span_y_band + col_left_pad[0];
+    let fig_right =
+        col_right_pad[ncols - 1] + right_labels_band + fig_guides_res.right + right_pad;
+    let mut fig_top =
+        top_pad + suptitle_band + fig_guides_res.top + top_labels_band + row_top_pad[0];
+    let fig_bottom = row_bottom_pad[nrows - 1]
+        + span_x_band
+        + bottom_labels_band
+        + fig_guides_res.bottom
+        + bottom_pad;
 
     let inter_col_gaps: f64 = (0..ncols.saturating_sub(1))
-        .map(|c| col_right_pad[c] + inner_pad + col_left_pad[c + 1])
+        .map(|c| col_right_pad[c] + wspace + col_left_pad[c + 1])
         .sum();
     let inter_row_gaps: f64 = (0..nrows.saturating_sub(1))
-        .map(|r| row_bottom_pad[r] + inner_pad + row_top_pad[r + 1])
+        .map(|r| row_bottom_pad[r] + hspace + row_top_pad[r + 1])
         .sum();
 
     // 9. Determine column widths, row heights, and figure size
@@ -1232,13 +2153,13 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             let mut fh = fig_top + total_cells_h + inter_row_gaps + fig_bottom;
 
             // Ensure figure-level outer legends or suptitle don't clip horizontally/vertically
-            let min_fw = max_fig_outer_horiz_legend_w.max(suptitle_w) + 2.0 * outer_pad;
+            let min_fw = max_fig_outer_horiz_legend_w.max(suptitle_w) + left_pad + right_pad;
             if fw < min_fw {
                 let extra = 0.5 * (min_fw - fw);
                 fig_left += extra;
                 fw = min_fw;
             }
-            let min_fh = max_fig_outer_vert_legend_h + 2.0 * outer_pad;
+            let min_fh = max_fig_outer_vert_legend_h + top_pad + bottom_pad;
             if fh < min_fh {
                 let extra = 0.5 * (min_fh - fh);
                 fig_top += extra;
@@ -1254,7 +2175,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         col_x.push(cur_x);
         cur_x += col_w[c];
         if c + 1 < ncols {
-            cur_x += col_right_pad[c] + inner_pad + col_left_pad[c + 1];
+            cur_x += col_right_pad[c] + wspace + col_left_pad[c + 1];
         }
     }
 
@@ -1264,7 +2185,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         row_y.push(cur_y);
         cur_y += row_h[r];
         if r + 1 < nrows {
-            cur_y += row_bottom_pad[r] + inner_pad + row_top_pad[r + 1];
+            cur_y += row_bottom_pad[r] + hspace + row_top_pad[r + 1];
         }
     }
 
@@ -1295,11 +2216,64 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         let rb = &resolved_bounds[i];
         let plot_box = adjust_plot_box_for_axes(cell_rect, ax, rb.x_bounds, rb.y_bounds);
         let m = &metrics[i];
+        let ax_abc_loc = abc_locs[i];
 
-        let ox = (plot_box.x - (m.ytick_space + m.ylabel_space + m.panels.left + m.guides.left).max(m.first_xtick_half_w)).max(0.0);
-        let oy = (plot_box.y - (m.twin_y_space + m.panels.top + m.guides.top + m.top_text_space).max(m.top_ytick_half_h)).max(0.0);
-        let oright = (plot_box.right() + (m.twin_x_space + m.panels.right + m.guides.right).max(m.last_xtick_half_w)).min(figure_width_pt);
-        let obottom = (plot_box.bottom() + (m.xtick_space + m.xlabel_space + m.panels.bottom + m.guides.bottom).max(m.bot_ytick_half_h)).min(figure_height_pt);
+        let x_ticks_on_top = ax.config.x_tick_loc == Some(Side::Top);
+        let y_ticks_on_right = ax.config.y_tick_loc == Some(Side::Right);
+        let xtick_bottom = if x_ticks_on_top { 0.0 } else { m.xtick_space };
+        let xtick_top = if x_ticks_on_top { m.xtick_space } else { 0.0 };
+        let ytick_left = if y_ticks_on_right { 0.0 } else { m.ytick_space };
+        let ytick_right = if y_ticks_on_right { m.ytick_space } else { 0.0 };
+
+        let outer_left_abc_space =
+            if matches!(ax_abc_loc, Some(AbcLocation::OuterLeft)) && m.abc_w > 0.0 {
+                ytick_left + 4.0 + m.abc_w
+            } else {
+                0.0
+            };
+        let outer_right_abc_space =
+            if matches!(ax_abc_loc, Some(AbcLocation::OuterRight)) && m.abc_w > 0.0 {
+                ytick_right + m.twin_x_space + 4.0 + m.abc_w
+            } else {
+                0.0
+            };
+        let above_plot = xtick_top
+            + m.extra_pad.top
+            + m.twin_y_space
+            + m.sec_axes.top
+            + m.panels.top
+            + m.guides.top;
+
+        let ox = (plot_box.x
+            - (ytick_left
+                + m.extra_pad.left
+                + m.ylabel_space
+                + m.sec_axes.left
+                + m.panels.left
+                + m.guides.left)
+                .max(m.first_xtick_half_w)
+                .max(outer_left_abc_space))
+            .max(0.0);
+        let oy = (plot_box.y - (above_plot + m.top_text_space).max(m.top_ytick_half_h)).max(0.0);
+        let oright = (plot_box.right()
+            + (ytick_right
+                + m.extra_pad.right
+                + m.twin_x_space
+                + m.sec_axes.right
+                + m.panels.right
+                + m.guides.right)
+                .max(m.last_xtick_half_w)
+                .max(outer_right_abc_space))
+            .min(figure_width_pt);
+        let obottom = (plot_box.bottom()
+            + (xtick_bottom
+                + m.extra_pad.bottom
+                + m.xlabel_space
+                + m.sec_axes.bottom
+                + m.panels.bottom
+                + m.guides.bottom)
+                .max(m.bot_ytick_half_h))
+            .min(figure_height_pt);
         let outer_box = Rect::new(
             ox,
             oy,
@@ -1308,24 +2282,51 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         );
 
         let abc_label = abc_texts[i].as_ref().map(|text| {
-            let loc = abc_loc.unwrap_or(AbcLocation::UpperLeftOuter);
+            let loc = ax_abc_loc.unwrap_or(AbcLocation::UpperLeftOuter);
+            let outer_y = plot_box.y - above_plot - theme.title_pad - 0.5 * m.top_text_h;
+            let side_y = if m.top_text_h > 0.0 {
+                outer_y
+            } else {
+                plot_box.y + 0.5 * m.abc_h
+            };
             let (x, y, align) = match loc {
-                AbcLocation::UpperLeftOuter => (
-                    plot_box.x,
-                    plot_box.y
-                        - m.twin_y_space
-                        - m.panels.top
-                        - m.guides.top
-                        - theme.title_pad
-                        - 0.5 * m.top_text_h,
+                AbcLocation::UpperLeftOuter => (plot_box.x, outer_y, TextAlign::Left),
+                AbcLocation::CenterOuter => (plot_box.center_x(), outer_y, TextAlign::Center),
+                AbcLocation::UpperRightOuter => (plot_box.right(), outer_y, TextAlign::Right),
+                AbcLocation::OuterLeft => (plot_box.x - ytick_left - 4.0, side_y, TextAlign::Right),
+                AbcLocation::OuterRight => (
+                    plot_box.right() + ytick_right + m.twin_x_space + 4.0,
+                    side_y,
                     TextAlign::Left,
                 ),
-                AbcLocation::UpperLeftInner => {
-                    (plot_box.x + 5.0, plot_box.y + 5.0 + 0.5 * m.abc_h, TextAlign::Left)
-                }
+                AbcLocation::UpperLeftInner => (
+                    plot_box.x + 5.0,
+                    plot_box.y + 5.0 + 0.5 * m.abc_h,
+                    TextAlign::Left,
+                ),
+                AbcLocation::UpperCenterInner => (
+                    plot_box.center_x(),
+                    plot_box.y + 5.0 + 0.5 * m.abc_h,
+                    TextAlign::Center,
+                ),
                 AbcLocation::UpperRightInner => (
                     plot_box.right() - 5.0,
                     plot_box.y + 5.0 + 0.5 * m.abc_h,
+                    TextAlign::Right,
+                ),
+                AbcLocation::LowerLeftInner => (
+                    plot_box.x + 5.0,
+                    plot_box.bottom() - 5.0 - 0.5 * m.abc_h,
+                    TextAlign::Left,
+                ),
+                AbcLocation::LowerCenterInner => (
+                    plot_box.center_x(),
+                    plot_box.bottom() - 5.0 - 0.5 * m.abc_h,
+                    TextAlign::Center,
+                ),
+                AbcLocation::LowerRightInner => (
+                    plot_box.right() - 5.0,
+                    plot_box.bottom() - 5.0 - 0.5 * m.abc_h,
                     TextAlign::Right,
                 ),
             };
@@ -1348,23 +2349,19 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(|text| {
-                let outer_abc_offset =
-                    if abc_label.is_some() && matches!(abc_loc, Some(AbcLocation::UpperLeftOuter)) {
-                        m.abc_w + 4.0
-                    } else {
-                        0.0
-                    };
+                let outer_abc_offset = if abc_label.is_some()
+                    && matches!(ax_abc_loc, Some(AbcLocation::UpperLeftOuter))
+                {
+                    m.abc_w + 4.0
+                } else {
+                    0.0
+                };
                 let tx = match ax.config.title_align {
                     TextAlign::Left => plot_box.x + outer_abc_offset,
                     TextAlign::Center => plot_box.center_x(),
                     TextAlign::Right => plot_box.right(),
                 };
-                let ty = plot_box.y
-                    - m.twin_y_space
-                    - m.panels.top
-                    - m.guides.top
-                    - theme.title_pad
-                    - 0.5 * m.top_text_h;
+                let ty = plot_box.y - above_plot - theme.title_pad - 0.5 * m.top_text_h;
                 PositionedText {
                     text: text.to_string(),
                     x: tx,
@@ -1386,10 +2383,18 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 .map(|text| PositionedText {
                     text: text.to_string(),
                     x: plot_box.center_x(),
-                    y: plot_box.bottom() + m.xtick_space + theme.label_pad + 0.5 * m.xlabel_h,
-                    font_size: theme.label_size,
+                    y: plot_box.bottom()
+                        + xtick_bottom
+                        + m.extra_pad.bottom
+                        + theme.label_pad
+                        + 0.5 * m.xlabel_h,
+                    font_size: ax
+                        .config
+                        .xlabel_size
+                        .filter(|s| s.is_finite() && *s > 0.0)
+                        .unwrap_or(theme.label_size),
                     weight: FontWeight::Normal,
-                    color: theme.label_color,
+                    color: ax.config.xlabel_color.or(ax.config.x_color).unwrap_or(theme.label_color),
                     align: TextAlign::Center,
                     rotation_deg: 0.0,
                 })
@@ -1405,11 +2410,19 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 .filter(|s| !s.is_empty())
                 .map(|text| PositionedText {
                     text: text.to_string(),
-                    x: plot_box.x - m.ytick_space - theme.label_pad - 0.5 * m.ylabel_h,
+                    x: plot_box.x
+                        - ytick_left
+                        - m.extra_pad.left
+                        - theme.label_pad
+                        - 0.5 * m.ylabel_h,
                     y: plot_box.center_y(),
-                    font_size: theme.label_size,
+                    font_size: ax
+                        .config
+                        .ylabel_size
+                        .filter(|s| s.is_finite() && *s > 0.0)
+                        .unwrap_or(theme.label_size),
                     weight: FontWeight::Normal,
-                    color: theme.label_color,
+                    color: ax.config.ylabel_color.or(ax.config.y_color).unwrap_or(theme.label_color),
                     align: TextAlign::Center,
                     rotation_deg: -90.0,
                 })
@@ -1436,9 +2449,17 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                             + theme.label_pad
                             + 0.5 * m.twin_x_label_h,
                         y: plot_box.center_y(),
-                        font_size: theme.label_size,
+                        font_size: tx
+                            .config
+                            .ylabel_size
+                            .filter(|s| s.is_finite() && *s > 0.0)
+                            .unwrap_or(theme.label_size),
                         weight: FontWeight::Normal,
-                        color: theme.label_color,
+                        color: tx
+                            .config
+                            .ylabel_color
+                            .or(tx.config.y_color)
+                            .unwrap_or(theme.label_color),
                         align: TextAlign::Center,
                         rotation_deg: -90.0,
                     });
@@ -1470,9 +2491,17 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                             - m.twin_y_tick_space
                             - theme.label_pad
                             - 0.5 * m.twin_y_label_h,
-                        font_size: theme.label_size,
+                        font_size: ty
+                            .config
+                            .xlabel_size
+                            .filter(|s| s.is_finite() && *s > 0.0)
+                            .unwrap_or(theme.label_size),
                         weight: FontWeight::Normal,
-                        color: theme.label_color,
+                        color: ty
+                            .config
+                            .xlabel_color
+                            .or(ty.config.x_color)
+                            .unwrap_or(theme.label_color),
                         align: TextAlign::Center,
                         rotation_deg: 0.0,
                     });
@@ -1485,11 +2514,32 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             _ => None,
         };
 
+        let secondary_axes = build_secondary_axes_layouts(plot_box, m, theme);
+
         let mut panel_layouts = Vec::with_capacity(ax.panels.len());
-        let mut p_right = plot_box.right() + m.twin_x_space;
-        let mut p_left = plot_box.x - m.ytick_space - m.ylabel_space;
-        let mut p_top = plot_box.y - m.twin_y_space;
-        let mut p_bottom = plot_box.bottom() + m.xtick_space + m.xlabel_space;
+        let last_left_panel = ax
+            .panels
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.side == Side::Left)
+            .map(|(idx, _)| idx)
+            .next_back();
+        let last_bottom_panel = ax
+            .panels
+            .iter()
+            .enumerate()
+            .filter(|(_, p)| p.side == Side::Bottom)
+            .map(|(idx, _)| idx)
+            .next_back();
+        let has_left_panels = last_left_panel.is_some();
+        let has_bottom_panels = last_bottom_panel.is_some();
+
+        let mut p_right = plot_box.right() + m.twin_x_space + m.sec_axes.right;
+        let mut p_left = plot_box.x - m.sec_axes.left;
+        let mut p_top = plot_box.y - m.twin_y_space - m.sec_axes.top;
+        let mut p_bottom = plot_box.bottom() + m.sec_axes.bottom;
+        let mut outermost_left_x: Option<f64> = None;
+        let mut outermost_bottom_y: Option<f64> = None;
         for (p_idx, panel) in ax.panels.iter().enumerate() {
             let pw = if panel.width_pt.is_finite() {
                 panel.width_pt.max(1.0)
@@ -1510,6 +2560,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 Side::Left => {
                     let r = Rect::new(p_left - pad - pw, plot_box.y, pw, plot_box.height);
                     p_left -= pad + pw;
+                    outermost_left_x = Some(r.x);
                     r
                 }
                 Side::Top => {
@@ -1520,14 +2571,124 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 Side::Bottom => {
                     let r = Rect::new(plot_box.x, p_bottom + pad, plot_box.width, pw);
                     p_bottom += pad + pw;
+                    outermost_bottom_y = Some(r.bottom());
                     r
                 }
             };
-            let p_axes = build_panel_axes_layout(panel, &rb.panel_bounds[p_idx], panel_box, theme);
+            let mut p_axes = build_panel_axes_layout(panel, &rb.panel_bounds[p_idx], panel_box, theme);
+            if panel.side == Side::Left {
+                if Some(p_idx) == last_left_panel {
+                    p_axes.show_y_ticklabels = rb.show_y_ticklabels;
+                    if panel.axes.config.yticks.is_none()
+                        && panel.axes.config.y_locator.is_none()
+                        && (rb.panel_bounds[p_idx].y_bounds.0 - rb.y_bounds.0).abs() < 1e-9
+                        && (rb.panel_bounds[p_idx].y_bounds.1 - rb.y_bounds.1).abs() < 1e-9
+                    {
+                        p_axes.y_ticks = y_ticks_all[i].clone();
+                    }
+                } else {
+                    p_axes.show_y_ticklabels = false;
+                }
+            } else if panel.side == Side::Bottom {
+                if Some(p_idx) == last_bottom_panel {
+                    p_axes.show_x_ticklabels = rb.show_x_ticklabels;
+                    if panel.axes.config.xticks.is_none()
+                        && panel.axes.config.x_locator.is_none()
+                        && (rb.panel_bounds[p_idx].x_bounds.0 - rb.x_bounds.0).abs() < 1e-9
+                        && (rb.panel_bounds[p_idx].x_bounds.1 - rb.x_bounds.1).abs() < 1e-9
+                    {
+                        p_axes.x_ticks = x_ticks_all[i].clone();
+                    }
+                } else {
+                    p_axes.show_x_ticklabels = false;
+                }
+            }
             panel_layouts.push(PanelLayout {
                 side: panel.side,
                 axes: Box::new(p_axes),
             });
+        }
+        let mut ylabel = ylabel;
+        if let (Some(lx), Some(yl)) = (outermost_left_x, ylabel.as_mut()) {
+            yl.x = lx - m.ytick_space - theme.label_pad - 0.5 * m.ylabel_h;
+        }
+        let mut xlabel = xlabel;
+        if let (Some(by), Some(xl)) = (outermost_bottom_y, xlabel.as_mut()) {
+            xl.y = by + m.xtick_space + theme.label_pad + 0.5 * m.xlabel_h;
+        }
+        let eff_show_y_ticklabels = rb.show_y_ticklabels && !has_left_panels;
+        let eff_show_x_ticklabels = rb.show_x_ticklabels && !has_bottom_panels;
+
+        let inset_layouts: Vec<InsetLayout> = ax
+            .insets
+            .iter()
+            .enumerate()
+            .map(|(ins_idx, inset)| {
+                build_inset_layout(ax, plot_box, rb, inset, &rb.inset_bounds[ins_idx], theme)
+            })
+            .collect();
+
+        let mut extra_titles = Vec::new();
+        let outer_ty = plot_box.y - above_plot - theme.title_pad - 0.5 * m.top_text_h;
+        let outer_abc_offset =
+            if abc_label.is_some() && matches!(ax_abc_loc, Some(AbcLocation::UpperLeftOuter)) {
+                m.abc_w + 4.0
+            } else {
+                0.0
+            };
+        if let Some(t) = ax.config.ltitle.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            extra_titles.push(PositionedText {
+                text: t.to_string(),
+                x: plot_box.x + outer_abc_offset,
+                y: outer_ty,
+                font_size: theme.title_size,
+                weight: theme.title_weight,
+                color: theme.title_color,
+                align: TextAlign::Left,
+                rotation_deg: 0.0,
+            });
+        }
+        if let Some(t) = ax.config.rtitle.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            extra_titles.push(PositionedText {
+                text: t.to_string(),
+                x: plot_box.right(),
+                y: outer_ty,
+                font_size: theme.title_size,
+                weight: theme.title_weight,
+                color: theme.title_color,
+                align: TextAlign::Right,
+                rotation_deg: 0.0,
+            });
+        }
+        let in_pad = 5.0;
+        let is_bold_t = theme.title_weight == FontWeight::Bold;
+        let inner_specs: [(&Option<String>, f64, bool, TextAlign); 6] = [
+            (&ax.config.ultitle, plot_box.x + in_pad, true, TextAlign::Left),
+            (&ax.config.uctitle, plot_box.center_x(), true, TextAlign::Center),
+            (&ax.config.urtitle, plot_box.right() - in_pad, true, TextAlign::Right),
+            (&ax.config.lltitle, plot_box.x + in_pad, false, TextAlign::Left),
+            (&ax.config.lctitle, plot_box.center_x(), false, TextAlign::Center),
+            (&ax.config.lrtitle, plot_box.right() - in_pad, false, TextAlign::Right),
+        ];
+        for (opt_s, tx, is_top, align) in inner_specs {
+            if let Some(t) = opt_s.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                let (_, th) = estimate_text_size(t, theme.title_size, is_bold_t);
+                let ty = if is_top {
+                    plot_box.y + in_pad + 0.5 * th
+                } else {
+                    plot_box.bottom() - in_pad - 0.5 * th
+                };
+                extra_titles.push(PositionedText {
+                    text: t.to_string(),
+                    x: tx,
+                    y: ty,
+                    font_size: theme.title_size,
+                    weight: theme.title_weight,
+                    color: theme.title_color,
+                    align,
+                    rotation_deg: 0.0,
+                });
+            }
         }
 
         axes_layouts.push(AxesLayout {
@@ -1540,22 +2701,102 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             x_ticks: x_ticks_all[i].clone(),
             y_ticks: y_ticks_all[i].clone(),
             z_ticks: z_ticks_all[i].clone(),
-            show_x_ticklabels: rb.show_x_ticklabels,
-            show_y_ticklabels: rb.show_y_ticklabels,
+            show_x_ticklabels: eff_show_x_ticklabels,
+            show_y_ticklabels: eff_show_y_ticklabels,
             title,
+            extra_titles,
             abc_label,
             xlabel,
             ylabel,
             twin_x,
             twin_y,
             panels: panel_layouts,
+            insets: inset_layouts,
+            secondary_axes,
+            grid_minor_x: ax.config.grid_minor_x.unwrap_or(default_grid_minor),
+            grid_minor_y: ax.config.grid_minor_y.unwrap_or(default_grid_minor),
+            tick_rotation_x: ax.config.tick_rotation_x,
+            tick_rotation_y: ax.config.tick_rotation_y,
+            spine_x_bounds: ax.config.x_bounds,
+            spine_y_bounds: ax.config.y_bounds,
+            x_spine_loc: ax.config.x_spine_loc.clone(),
+            y_spine_loc: ax.config.y_spine_loc.clone(),
+            x_tick_loc: ax.config.x_tick_loc,
+            y_tick_loc: ax.config.y_tick_loc,
+            tick_dir_x: ax.config.tick_dir_x,
+            tick_dir_y: ax.config.tick_dir_y,
+            tick_label_size_x: ax.config.tick_label_size_x,
+            tick_label_size_y: ax.config.tick_label_size_y,
         });
     }
 
-    // 12. Suptitle & spanning labels
+    // Align sibling titles & outer top abc labels per grid row when requested
+    if spec.grid.align_row_titles {
+        for r in 0..nrows {
+            let mut min_top_edge = f64::INFINITY;
+            let mut max_top_text_h = 0.0_f64;
+            let mut row_indices = Vec::new();
+            for (i, ax) in spec.axes.iter().enumerate() {
+                if ax.cell.row == r {
+                    row_indices.push(i);
+                    let m = &metrics[i];
+                    let xtick_top = if ax.config.x_tick_loc == Some(Side::Top) {
+                        m.xtick_space
+                    } else {
+                        0.0
+                    };
+                    let top_edge = axes_layouts[i].plot_box.y
+                        - (xtick_top + m.twin_y_space + m.sec_axes.top + m.panels.top + m.guides.top);
+                    min_top_edge = min_top_edge.min(top_edge);
+                    max_top_text_h = max_top_text_h.max(m.top_text_h);
+                }
+            }
+            if !row_indices.is_empty() && max_top_text_h > 0.0 && min_top_edge.is_finite() {
+                let aligned_y = min_top_edge - theme.title_pad - 0.5 * max_top_text_h;
+                let top_bound = (aligned_y - 0.5 * max_top_text_h).max(0.0);
+                for i in row_indices {
+                    if let Some(t) = axes_layouts[i].title.as_mut() {
+                        t.y = aligned_y;
+                    }
+                    let pb_y = axes_layouts[i].plot_box.y;
+                    for et in &mut axes_layouts[i].extra_titles {
+                        if et.y < pb_y {
+                            et.y = aligned_y;
+                        }
+                    }
+                    if matches!(
+                        abc_locs[i],
+                        Some(
+                            AbcLocation::UpperLeftOuter
+                                | AbcLocation::CenterOuter
+                                | AbcLocation::UpperRightOuter
+                        )
+                    ) && let Some(a) = axes_layouts[i].abc_label.as_mut()
+                    {
+                        a.y = aligned_y;
+                    } else if matches!(
+                        abc_locs[i],
+                        Some(AbcLocation::OuterLeft | AbcLocation::OuterRight)
+                    ) && axes_layouts[i].title.is_some()
+                        && let Some(a) = axes_layouts[i].abc_label.as_mut()
+                    {
+                        a.y = aligned_y;
+                    }
+                    if top_bound < axes_layouts[i].outer_box.y {
+                        let old_bottom = axes_layouts[i].outer_box.bottom();
+                        axes_layouts[i].outer_box.y = top_bound;
+                        axes_layouts[i].outer_box.height =
+                            (old_bottom - top_bound).max(axes_layouts[i].plot_box.height);
+                    }
+                }
+            }
+        }
+    }
+
+    // 12. Suptitle, spanning labels & row/column super-labels
     let suptitle = suptitle_clean.map(|text| {
-        let min_x = outer_pad + 0.5 * suptitle_w;
-        let max_x = figure_width_pt - outer_pad - 0.5 * suptitle_w;
+        let min_x = left_pad + 0.5 * suptitle_w;
+        let max_x = figure_width_pt - right_pad - 0.5 * suptitle_w;
         let sx = if min_x <= max_x {
             grid_rect.center_x().clamp(min_x, max_x)
         } else {
@@ -1564,7 +2805,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         PositionedText {
             text: text.to_string(),
             x: sx,
-            y: outer_pad + 0.5 * suptitle_h,
+            y: top_pad + 0.5 * suptitle_h,
             font_size: theme.suptitle_size,
             weight: theme.suptitle_weight,
             color: theme.title_color,
@@ -1599,15 +2840,77 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         });
     }
 
+    // Grid row/column super-labels (left_labels, right_labels, top_labels, bottom_labels)
+    for (r, raw_lbl) in spec.grid.left_labels.iter().take(nrows).enumerate() {
+        let t = raw_lbl.trim();
+        if !t.is_empty() {
+            span_labels.push(PositionedText {
+                text: t.to_string(),
+                x: grid_x0 - col_left_pad[0] - span_y_band - theme.label_pad - 0.5 * left_labels_h,
+                y: row_y[r] + 0.5 * row_h[r],
+                font_size: theme.label_size,
+                weight: FontWeight::Bold,
+                color: theme.label_color,
+                align: TextAlign::Center,
+                rotation_deg: -90.0,
+            });
+        }
+    }
+    for (r, raw_lbl) in spec.grid.right_labels.iter().take(nrows).enumerate() {
+        let t = raw_lbl.trim();
+        if !t.is_empty() {
+            span_labels.push(PositionedText {
+                text: t.to_string(),
+                x: grid_x1 + col_right_pad[ncols - 1] + theme.label_pad + 0.5 * right_labels_h,
+                y: row_y[r] + 0.5 * row_h[r],
+                font_size: theme.label_size,
+                weight: FontWeight::Bold,
+                color: theme.label_color,
+                align: TextAlign::Center,
+                rotation_deg: -90.0,
+            });
+        }
+    }
+    for (c, raw_lbl) in spec.grid.top_labels.iter().take(ncols).enumerate() {
+        let t = raw_lbl.trim();
+        if !t.is_empty() {
+            span_labels.push(PositionedText {
+                text: t.to_string(),
+                x: col_x[c] + 0.5 * col_w[c],
+                y: grid_y0 - row_top_pad[0] - theme.label_pad - 0.5 * top_labels_h,
+                font_size: theme.label_size,
+                weight: FontWeight::Bold,
+                color: theme.label_color,
+                align: TextAlign::Center,
+                rotation_deg: 0.0,
+            });
+        }
+    }
+    for (c, raw_lbl) in spec.grid.bottom_labels.iter().take(ncols).enumerate() {
+        let t = raw_lbl.trim();
+        if !t.is_empty() {
+            span_labels.push(PositionedText {
+                text: t.to_string(),
+                x: col_x[c] + 0.5 * col_w[c],
+                y: grid_y1 + row_bottom_pad[nrows - 1] + span_x_band + theme.label_pad + 0.5 * bottom_labels_h,
+                font_size: theme.label_size,
+                weight: FontWeight::Bold,
+                color: theme.label_color,
+                align: TextAlign::Center,
+                rotation_deg: 0.0,
+            });
+        }
+    }
+
     // 13. Lay out all colorbars and legends with per-band cursors so multiple guides stack cleanly
     let mut axes_cursors: Vec<SideReservation> = (0..n_axes)
         .map(|i| {
             let m = &metrics[i];
             SideReservation {
-                left: m.ytick_space + m.ylabel_space + m.panels.left,
-                right: m.twin_x_space + m.panels.right,
-                top: m.twin_y_space + m.panels.top,
-                bottom: m.xtick_space + m.xlabel_space + m.panels.bottom,
+                left: m.ytick_space + m.ylabel_space + m.sec_axes.left + m.panels.left,
+                right: m.twin_x_space + m.sec_axes.right + m.panels.right,
+                top: m.twin_y_space + m.sec_axes.top + m.panels.top,
+                bottom: m.xtick_space + m.xlabel_space + m.sec_axes.bottom + m.panels.bottom,
             }
         })
         .collect();
@@ -1618,10 +2921,10 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     let mut gridspan_row_bottom_cursors = row_bottom_axes_pad.clone();
 
     let mut fig_cursors = SideReservation {
-        left: col_left_pad[0] + span_y_band,
-        right: col_right_pad[ncols - 1],
-        top: row_top_pad[0],
-        bottom: row_bottom_pad[nrows - 1] + span_x_band,
+        left: col_left_pad[0] + span_y_band + left_labels_band,
+        right: col_right_pad[ncols - 1] + right_labels_band,
+        top: row_top_pad[0] + top_labels_band,
+        bottom: row_bottom_pad[nrows - 1] + span_x_band + bottom_labels_band,
     };
 
     let mut colorbars: Vec<ColorbarLayout> = Vec::new();
@@ -1630,86 +2933,126 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     for mg in &measured_guides {
         match mg {
             MeasuredGuide::Colorbar { target, measured } => {
-                let anchor_rect = match *target {
-                    ResolvedTarget::Axes(idx) => {
-                        let pb = axes_layouts[idx].plot_box;
-                        let cur = &axes_cursors[idx];
-                        let r = Rect::new(
-                            pb.x - cur.left,
-                            pb.y - cur.top,
-                            pb.width + cur.left + cur.right,
-                            pb.height + cur.top + cur.bottom,
-                        );
-                        // Colorbars match plot_box parallel extent, while offset perpendicularly by cur
-                        let aligned = match measured.side {
-                            Side::Left | Side::Right => {
-                                Rect::new(r.x, pb.y, r.width, pb.height)
-                            }
-                            Side::Top | Side::Bottom => {
-                                Rect::new(pb.x, r.y, pb.width, r.height)
-                            }
-                        };
-                        axes_cursors[idx].add(measured.side, measured.pad_pt + measured.total_extent_pt);
-                        aligned
+                let anchor_rect = if measured.inset.is_some() {
+                    match *target {
+                        ResolvedTarget::Axes(idx) => axes_layouts[idx].plot_box,
+                        ResolvedTarget::GridSpan {
+                            row_start,
+                            row_end,
+                            col_start,
+                            col_end,
+                        } => {
+                            let sx = col_x[col_start];
+                            let sr = col_x[col_end] + col_w[col_end];
+                            let sy = row_y[row_start];
+                            let sb = row_y[row_end] + row_h[row_end];
+                            Rect::new(sx, sy, sr - sx, sb - sy)
+                        }
+                        ResolvedTarget::Figure => grid_rect,
                     }
-                    ResolvedTarget::GridSpan {
-                        row_start,
-                        row_end,
-                        col_start,
-                        col_end,
-                    } => {
-                        let sx = col_x[col_start];
-                        let sr = col_x[col_end] + col_w[col_end];
-                        let sy = row_y[row_start];
-                        let sb = row_y[row_end] + row_h[row_end];
-                        let amount = measured.pad_pt + measured.total_extent_pt;
-                        
-                        match measured.side {
-                            Side::Left => {
-                                let off = gridspan_col_left_cursors[col_start];
-                                gridspan_col_left_cursors[col_start] += amount;
-                                Rect::new(sx - off, sy, sr - sx + off, sb - sy)
-                            }
-                            Side::Right => {
-                                let off = gridspan_col_right_cursors[col_end];
-                                gridspan_col_right_cursors[col_end] += amount;
-                                Rect::new(sx, sy, (sr - sx) + off, sb - sy)
-                            }
-                            Side::Top => {
-                                let off = gridspan_row_top_cursors[row_start];
-                                gridspan_row_top_cursors[row_start] += amount;
-                                Rect::new(sx, sy - off, sr - sx, sb - sy + off)
-                            }
-                            Side::Bottom => {
-                                let off = gridspan_row_bottom_cursors[row_end];
-                                gridspan_row_bottom_cursors[row_end] += amount;
-                                Rect::new(sx, sy, sr - sx, (sb - sy) + off)
+                } else {
+                    match *target {
+                        ResolvedTarget::Axes(idx) => {
+                            let pb = axes_layouts[idx].plot_box;
+                            let cur = &axes_cursors[idx];
+                            let r = Rect::new(
+                                pb.x - cur.left,
+                                pb.y - cur.top,
+                                pb.width + cur.left + cur.right,
+                                pb.height + cur.top + cur.bottom,
+                            );
+                            // Colorbars match plot_box parallel extent, while offset perpendicularly by cur
+                            let aligned = match measured.side {
+                                Side::Left | Side::Right => {
+                                    Rect::new(r.x, pb.y, r.width, pb.height)
+                                }
+                                Side::Top | Side::Bottom => {
+                                    Rect::new(pb.x, r.y, pb.width, r.height)
+                                }
+                            };
+                            axes_cursors[idx]
+                                .add(measured.side, measured.pad_pt + measured.total_extent_pt);
+                            aligned
+                        }
+                        ResolvedTarget::GridSpan {
+                            row_start,
+                            row_end,
+                            col_start,
+                            col_end,
+                        } => {
+                            let sx = col_x[col_start];
+                            let sr = col_x[col_end] + col_w[col_end];
+                            let sy = row_y[row_start];
+                            let sb = row_y[row_end] + row_h[row_end];
+                            let amount = measured.pad_pt + measured.total_extent_pt;
+
+                            match measured.side {
+                                Side::Left => {
+                                    let off = gridspan_col_left_cursors[col_start];
+                                    gridspan_col_left_cursors[col_start] += amount;
+                                    Rect::new(sx - off, sy, sr - sx + off, sb - sy)
+                                }
+                                Side::Right => {
+                                    let off = gridspan_col_right_cursors[col_end];
+                                    gridspan_col_right_cursors[col_end] += amount;
+                                    Rect::new(sx, sy, (sr - sx) + off, sb - sy)
+                                }
+                                Side::Top => {
+                                    let off = gridspan_row_top_cursors[row_start];
+                                    gridspan_row_top_cursors[row_start] += amount;
+                                    Rect::new(sx, sy - off, sr - sx, sb - sy + off)
+                                }
+                                Side::Bottom => {
+                                    let off = gridspan_row_bottom_cursors[row_end];
+                                    gridspan_row_bottom_cursors[row_end] += amount;
+                                    Rect::new(sx, sy, sr - sx, (sb - sy) + off)
+                                }
                             }
                         }
-                    }
-                    ResolvedTarget::Figure => {
-                        let amount = measured.pad_pt + measured.total_extent_pt;
-                        
-                        match measured.side {
-                            Side::Left => {
-                                let off = fig_cursors.left;
-                                fig_cursors.left += amount;
-                                Rect::new(grid_rect.x - off, grid_rect.y, grid_rect.width + off, grid_rect.height)
-                            }
-                            Side::Right => {
-                                let off = fig_cursors.right;
-                                fig_cursors.right += amount;
-                                Rect::new(grid_rect.x, grid_rect.y, grid_rect.width + off, grid_rect.height)
-                            }
-                            Side::Top => {
-                                let off = fig_cursors.top;
-                                fig_cursors.top += amount;
-                                Rect::new(grid_rect.x, grid_rect.y - off, grid_rect.width, grid_rect.height + off)
-                            }
-                            Side::Bottom => {
-                                let off = fig_cursors.bottom;
-                                fig_cursors.bottom += amount;
-                                Rect::new(grid_rect.x, grid_rect.y, grid_rect.width, grid_rect.height + off)
+                        ResolvedTarget::Figure => {
+                            let amount = measured.pad_pt + measured.total_extent_pt;
+
+                            match measured.side {
+                                Side::Left => {
+                                    let off = fig_cursors.left;
+                                    fig_cursors.left += amount;
+                                    Rect::new(
+                                        grid_rect.x - off,
+                                        grid_rect.y,
+                                        grid_rect.width + off,
+                                        grid_rect.height,
+                                    )
+                                }
+                                Side::Right => {
+                                    let off = fig_cursors.right;
+                                    fig_cursors.right += amount;
+                                    Rect::new(
+                                        grid_rect.x,
+                                        grid_rect.y,
+                                        grid_rect.width + off,
+                                        grid_rect.height,
+                                    )
+                                }
+                                Side::Top => {
+                                    let off = fig_cursors.top;
+                                    fig_cursors.top += amount;
+                                    Rect::new(
+                                        grid_rect.x,
+                                        grid_rect.y - off,
+                                        grid_rect.width,
+                                        grid_rect.height + off,
+                                    )
+                                }
+                                Side::Bottom => {
+                                    let off = fig_cursors.bottom;
+                                    fig_cursors.bottom += amount;
+                                    Rect::new(
+                                        grid_rect.x,
+                                        grid_rect.y,
+                                        grid_rect.width,
+                                        grid_rect.height + off,
+                                    )
+                                }
                             }
                         }
                     }
@@ -1870,6 +3213,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         figure_width_pt,
         figure_height_pt,
         dpi: spec.dpi,
+        theme: eff_theme,
         suptitle,
         axes: axes_layouts,
         span_labels,

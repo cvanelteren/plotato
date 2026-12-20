@@ -98,7 +98,11 @@ pub fn orbit_3d_svg_json(
             cam.elev_deg = elev_deg.clamp(-90.0, 90.0);
             cam.azim_deg = azim_deg;
         }
-        AxesProjection::Cartesian2D | AxesProjection::Polar | AxesProjection::Geo { .. } => {
+        AxesProjection::Cartesian2D
+        | AxesProjection::Polar
+        | AxesProjection::Geo { .. }
+        | AxesProjection::Wcs(_)
+        | AxesProjection::Taylor { .. } => {
             return Err(WasmError::NotThreeD(axes_id));
         }
     }
@@ -444,6 +448,7 @@ mod tests {
             edgecolor: Some(Color::BLACK),
             alpha: 0.9,
             label: Some("Hist".to_string()),
+            hatch: megaplot_style::HatchPattern::None,
             zorder: 1,
         });
 
@@ -470,6 +475,7 @@ mod tests {
             edgecolor: Color::BLACK,
             alpha: 0.85,
             label: Some("Boxes".to_string()),
+            hatch: megaplot_style::HatchPattern::None,
             zorder: 1,
         });
 
@@ -649,6 +655,25 @@ mod tests {
             show_graticules: true,
             ocean_color: Some(Color::from_rgba8(210, 230, 245, 255)),
             land_color: Some(Color::from_rgba8(230, 225, 210, 255)),
+            show_borders: false,
+            show_rivers: false,
+            center_lon: 0.0,
+            lonlim: None,
+            latlim: None,
+            boundinglat: None,
+            lon_step: None,
+            lat_step: None,
+            show_labels: false,
+            show_lon_labels: None,
+            show_lat_labels: None,
+            dms: false,
+            show_lakes: false,
+            round_boundary: true,
+            show_minor_graticules: None,
+            coast_color: None,
+            border_color: None,
+            river_color: None,
+            lake_color: None,
         };
         ax1.add_scatter(
             vec![-74.0, 2.35, 139.69],
@@ -748,6 +773,8 @@ mod tests {
                 show_graticules: true,
                 ocean_color: Color::from_rgba8(35, 85, 145, 255),
                 land_color: Color::from_rgba8(95, 145, 85, 255),
+                show_borders: false,
+                show_rivers: false,
             };
             ax.add_series(SeriesSpec::Scatter {
                 x: vec![0.0, -74.0],
@@ -807,5 +834,352 @@ mod tests {
             orbit_3d_svg_json(&fig_polar.to_json().unwrap(), 0, 20.0, 30.0),
             Err(WasmError::NotThreeD(0))
         ));
+    }
+
+    #[test]
+    fn v03_barbs_tricolor_tricontour_insets_secondary_axes_and_globe_borders_rivers() {
+        use megaplot_core::{AxesSpec, GridCell, InsetSpec, SecondaryAxisSpec};
+        use megaplot_style::HatchPattern;
+
+        let mut fig = FigureSpec::subplots(1, 2);
+        fig.grid.share_x = megaplot_core::ShareMode::None;
+        fig.grid.share_y = megaplot_core::ShareMode::None;
+
+        // Axes 0: Barbs + TriColor + TriContour + InsetSpec + SecondaryAxisSpec + HatchPattern
+        let ax0 = fig.axes_mut(0).unwrap();
+        ax0.config.hatch = HatchPattern::Slash;
+        ax0.add_series(SeriesSpec::Barbs {
+            x: vec![0.0, 1.0, 2.0],
+            y: vec![0.0, 1.0, 0.5],
+            u: vec![10.0, -5.0, 15.0],
+            v: vec![5.0, 15.0, -10.0],
+            color: Color::rgb(0.1, 0.3, 0.6),
+            length_pt: 12.0,
+            linewidth: 0.9,
+            alpha: 1.0,
+            label: Some("Barbs".to_string()),
+            zorder: 1,
+        });
+        ax0.add_series(SeriesSpec::TriColor {
+            x: vec![0.0, 2.0, 2.0, 0.0],
+            y: vec![0.0, 0.0, 2.0, 2.0],
+            z: vec![0.0, 1.0, 2.0, 1.0],
+            triangles: None,
+            colormap: "Viridis".to_string(),
+            vmin: Some(0.0),
+            vmax: Some(2.0),
+            edgecolor: None,
+            edgewidth: 0.4,
+            alpha: 0.85,
+            label: Some("TriMesh".to_string()),
+            zorder: 2,
+        });
+        ax0.add_series(SeriesSpec::TriContour {
+            x: vec![0.0, 2.0, 2.0, 0.0, 1.0],
+            y: vec![0.0, 0.0, 2.0, 2.0, 1.0],
+            z: vec![0.0, 0.5, 1.5, 0.5, 2.0],
+            triangles: None,
+            levels: vec![0.5, 1.0, 1.5],
+            filled: false,
+            colormap: "Fire".to_string(),
+            vmin: None,
+            vmax: None,
+            linewidth: 1.0,
+            alpha: 1.0,
+            label: Some("TriCont".to_string()),
+            zorder: 3,
+        });
+        ax0.config.secondary_axes.push(SecondaryAxisSpec {
+            side: Side::Top,
+            tick_values: vec![0.0, 1.0, 2.0],
+            tick_labels: vec!["A".into(), "B".into(), "C".into()],
+            label: Some("Secondary Top".to_string()),
+        });
+        let mut inset_ax = AxesSpec::new(
+            300,
+            GridCell {
+                row: 0,
+                col: 0,
+                rowspan: 1,
+                colspan: 1,
+            },
+        );
+        inset_ax.add_line(
+            vec![0.2, 0.8, 1.4],
+            vec![0.5, 1.2, 0.9],
+            Some("InsetLine"),
+            &Theme::ultraplot(),
+        );
+        ax0.insets.push(InsetSpec {
+            bounds_frac: [0.55, 0.55, 0.35, 0.35],
+            indicate_zoom: true,
+            indicator_color: Color::BLACK,
+            indicator_linewidth: None,
+            indicator_facecolor: None,
+            indicator_dashed: false,
+            axes: Box::new(inset_ax),
+        });
+
+        // Axes 1: Globe3D with show_borders = true and show_rivers = true
+        let ax1 = fig.axes_mut(1).unwrap();
+        ax1.projection = AxesProjection::Globe3D {
+            camera: Camera3D::default(),
+            show_coastlines: true,
+            show_graticules: true,
+            ocean_color: Color::from_rgba8(35, 85, 145, 255),
+            land_color: Color::from_rgba8(95, 145, 85, 255),
+            show_borders: true,
+            show_rivers: true,
+        };
+
+        let html = render_interactive_html(&fig).unwrap();
+        let payload = extract_json_payload(&html);
+        let axes = payload["axes"].as_array().unwrap();
+        assert_eq!(axes.len(), 2);
+
+        // Hover metadata for Barbs, TriColor, TriContour
+        let s2d = axes[0]["series_2d"].as_array().unwrap();
+        assert_eq!(s2d.len(), 3);
+        assert_eq!(s2d[0]["label"], "Barbs");
+        assert_eq!(s2d[0]["points"].as_array().unwrap().len(), 3);
+        assert_eq!(s2d[1]["label"], "TriMesh");
+        assert_eq!(s2d[1]["points"].as_array().unwrap().len(), 4);
+        assert_eq!(s2d[2]["label"], "TriCont");
+        assert_eq!(s2d[2]["points"].as_array().unwrap().len(), 5);
+
+        // Secondary axes & insets extracted
+        assert_eq!(axes[0]["secondary_axes"].as_array().unwrap().len(), 1);
+        assert_eq!(axes[0]["secondary_axes"][0]["label"], "Secondary Top");
+        let insets = axes[0]["insets"].as_array().unwrap();
+        assert_eq!(insets.len(), 1);
+        assert_eq!(insets[0]["axes_id"], 300);
+        assert_eq!(insets[0]["series_2d"][0]["label"], "InsetLine");
+        assert_eq!(insets[0]["series_2d"][0]["points"].as_array().unwrap().len(), 3);
+        assert!(html.contains("data-mp-zoom-layer=\"300\""));
+        assert!(html.contains("data-mp-series-ax=\"300\" data-mp-series-idx=\"0\""));
+        assert!(html.contains("-clip-ax-0-i0"));
+
+        // Globe3D includes sphere + graticules + coastlines + borders + rivers = 5 basemap layers
+        let s3d = axes[1]["series_3d"].as_array().unwrap();
+        assert_eq!(s3d.len(), 5);
+        assert_eq!(s3d[3]["kind"], "line");
+        assert_eq!(s3d[3]["basemap"], true);
+        assert_eq!(s3d[3]["hemisphere_cull"], true);
+        assert!(!s3d[3]["segments"].as_array().unwrap().is_empty());
+        assert_eq!(s3d[4]["kind"], "line");
+        assert_eq!(s3d[4]["basemap"], true);
+        assert_eq!(s3d[4]["hemisphere_cull"], true);
+        assert!(!s3d[4]["segments"].as_array().unwrap().is_empty());
+    }
+
+    #[test]
+    fn taylor_diagram_interactive_html_and_orbit_guard() {
+        let mut fig = FigureSpec::subplots(1, 1).with_suptitle("Taylor Evaluation");
+        {
+            let ax = fig.axes_mut(0).unwrap();
+            ax.projection = AxesProjection::Taylor {
+                quadrant: 1,
+                std_max: Some(1.6),
+                ref_std: Some(1.0),
+                show_rmsd: true,
+                corr_ticks: Vec::new(),
+                theta_unit: None,
+                corr_label: None,
+            };
+            ax.add_scatter(
+                vec![0.7, 0.9],
+                vec![0.5, 0.4],
+                Some("Models"),
+                &Theme::ultraplot(),
+            );
+        }
+
+        let html = render_interactive_html(&fig).unwrap();
+        let payload = extract_json_payload(&html);
+        let axes = payload["axes"].as_array().unwrap();
+        assert_eq!(axes.len(), 1);
+        assert_eq!(axes[0]["projection"], "cartesian");
+        assert_eq!(axes[0]["series_2d"][0]["label"], "Models");
+        assert!(html.contains("data-mp-zoom-layer=\"0\""));
+
+        let json = fig.to_json().unwrap();
+        let err = orbit_3d_svg_json(&json, 0, 20.0, 30.0).unwrap_err();
+        assert!(matches!(err, WasmError::NotThreeD(0)));
+    }
+
+    #[test]
+    fn wave_b_new_scales_and_geo_projections_interactive_html() {
+        use megaplot_core::ScaleKind;
+        use megaplot_geo::GeoProjection;
+
+        let mut fig = FigureSpec::subplots(2, 3);
+        fig.grid.share_x = megaplot_core::ShareMode::None;
+        fig.grid.share_y = megaplot_core::ShareMode::None;
+
+        fig.add_line(0, vec![0.05, 0.25, 0.5, 0.75, 0.95], vec![0.1, 0.3, 0.5, 0.7, 0.9], Some("Logit")).unwrap();
+        fig.axes[0].config.xscale = ScaleKind::Logit;
+        fig.axes[0].config.yscale = ScaleKind::Logit;
+
+        fig.add_line(1, vec![-9.0, -4.0, 0.0, 4.0, 9.0], vec![0.0, 1.0, 4.0, 9.0, 16.0], Some("Power")).unwrap();
+        fig.axes[1].config.xscale = ScaleKind::Power { gamma: 0.5, inverse: false };
+
+        fig.add_line(2, vec![1.0, 2.0, 5.0, 10.0], vec![1.0, 2.0, 4.0, 8.0], Some("Inverse")).unwrap();
+        fig.axes[2].config.xscale = ScaleKind::Inverse;
+
+        fig.add_line(3, vec![0.0, 1.0, 2.0], vec![-60.0, 0.0, 60.0], Some("SineLat")).unwrap();
+        fig.axes[3].config.yscale = ScaleKind::SineLat;
+
+        fig.add_line(4, vec![0.0, 1.0, 2.0], vec![-70.0, 0.0, 70.0], Some("MercLat")).unwrap();
+        fig.axes[4].config.yscale = ScaleKind::MercatorLat { thresh: 85.0 };
+
+        fig.axes[5].projection = AxesProjection::Geo {
+            projection: GeoProjection::KavrayskiyVII { center_lon: 0.0 },
+            show_coastlines: true,
+            show_graticules: true,
+            ocean_color: None,
+            land_color: None,
+            show_borders: false,
+            show_rivers: false,
+            center_lon: 0.0,
+            lonlim: None,
+            latlim: None,
+            boundinglat: None,
+            lon_step: None,
+            lat_step: None,
+            show_labels: false,
+            show_lon_labels: None,
+            show_lat_labels: None,
+            dms: false,
+            show_lakes: false,
+            round_boundary: true,
+            show_minor_graticules: None,
+            coast_color: None,
+            border_color: None,
+            river_color: None,
+            lake_color: None,
+        };
+        fig.axes[5].add_scatter(vec![0.0, 10.0], vec![20.0, 45.0], Some("Pts"), &Theme::ultraplot());
+
+        let html = render_interactive_html(&fig).expect("interactive HTML should render");
+        let payload = extract_json_payload(&html);
+        let axes = payload["axes"].as_array().unwrap();
+        assert_eq!(axes[0]["xscale"]["kind"], "logit");
+        assert_eq!(axes[0]["yscale"]["kind"], "logit");
+        assert_eq!(axes[1]["xscale"]["kind"], "power");
+        assert_eq!(axes[1]["xscale"]["gamma"], 0.5);
+        assert_eq!(axes[2]["xscale"]["kind"], "inverse");
+        assert_eq!(axes[3]["yscale"]["kind"], "sine_lat");
+        assert_eq!(axes[4]["yscale"]["kind"], "mercator_lat");
+        assert_eq!(axes[5]["projection"], "geo");
+        assert_eq!(axes[5]["series_2d"][0]["points"].as_array().unwrap().len(), 2);
+        assert!(html.contains("s.kind === \"logit\""));
+        assert!(html.contains("s.kind === \"power\""));
+        assert!(html.contains("s.kind === \"inverse\""));
+        assert!(html.contains("s.kind === \"sine_lat\""));
+        assert!(html.contains("s.kind === \"mercator_lat\""));
+
+        for proj in [
+            GeoProjection::WinkelTripel { center_lon: 0.0 },
+            GeoProjection::NorthPolarLaea { center_lon: 0.0 },
+            GeoProjection::SouthPolarAeqd { center_lon: 0.0 },
+            GeoProjection::NorthPolarGnomonic { center_lon: 0.0 },
+        ] {
+            let mut gfig = FigureSpec::subplots(1, 1);
+            gfig.axes[0].projection = AxesProjection::Geo {
+                projection: proj,
+                show_coastlines: true,
+                show_graticules: true,
+                ocean_color: None,
+                land_color: None,
+                show_borders: false,
+                show_rivers: false,
+                center_lon: 0.0,
+                lonlim: None,
+                latlim: None,
+                boundinglat: None,
+                lon_step: None,
+                lat_step: None,
+                show_labels: false,
+                show_lon_labels: None,
+                show_lat_labels: None,
+                dms: false,
+                show_lakes: false,
+                round_boundary: true,
+                show_minor_graticules: None,
+                coast_color: None,
+                border_color: None,
+                river_color: None,
+                lake_color: None,
+            };
+            let ghtml = render_interactive_html(&gfig).unwrap();
+            let gpayload = extract_json_payload(&ghtml);
+            assert_eq!(gpayload["axes"][0]["projection"], "geo");
+        }
+    }
+
+    #[test]
+    fn wave_2_custom_cmap_theme_override_and_new_scales_html() {
+        use megaplot_core::{ScaleKind, ThemeOverride};
+
+        let mut fig = FigureSpec::subplots(1, 3);
+        fig.grid.share_x = megaplot_core::ShareMode::None;
+        fig.grid.share_y = megaplot_core::ShareMode::None;
+        fig.custom_colormaps.insert(
+            "custom_cm".to_string(),
+            vec![[10, 20, 30, 255], [200, 100, 50, 255]],
+        );
+        fig.theme_override = Some(ThemeOverride {
+            figure_facecolor: Some(Color::from_hex("#121820").unwrap()),
+            ..Default::default()
+        });
+
+        fig.add_line(0, vec![0.0, 1.0, 2.0], vec![1.0, 2.0, 4.0], Some("Exp"))
+            .unwrap();
+        fig.axes[0].config.xscale = ScaleKind::Exp {
+            a: 2.0,
+            b: 1.0,
+            c: 1.0,
+            inverse: false,
+        };
+        fig.axes[0].config.yscale = ScaleKind::Asinh { linear_width: 0.5 };
+
+        fig.add_line(1, vec![0.0, 5.0, 15.0], vec![-10.0, 0.0, 10.0], Some("Cutoff"))
+            .unwrap();
+        fig.axes[1].config.xscale = ScaleKind::Cutoff {
+            thresholds: vec![1.0, 10.0],
+            scales: vec![1.0, f64::INFINITY, 1.0],
+        };
+        fig.axes[1].config.yscale = ScaleKind::Symlog {
+            linthresh: 1.0,
+            linscale: 2.0,
+            base: 10.0,
+        };
+
+        fig.axes[2].add_series(SeriesSpec::HexBin {
+            x: vec![0.1, 0.2, 0.8, 0.9],
+            y: vec![0.1, 0.3, 0.7, 0.9],
+            gridsize: 3,
+            colormap: "custom_cm_r".to_string(),
+            vmin: None,
+            vmax: None,
+            norm: megaplot_core::ColorNorm::Linear,
+            alpha: 1.0,
+            label: Some("Hex".to_string()),
+            zorder: 1,
+        });
+        fig.axes[2].config.grid_minor_x = Some(true);
+
+        let html = render_interactive_html(&fig).expect("Wave 2 interactive HTML should render");
+        assert!(html.contains("#121820"));
+        assert!(html.contains("s.kind === \"exp\""));
+        assert!(html.contains("s.kind === \"cutoff\""));
+        assert!(html.contains("s.kind === \"asinh\""));
+        let payload = extract_json_payload(&html);
+        let axes = payload["axes"].as_array().unwrap();
+        assert_eq!(axes[0]["xscale"]["kind"], "exp");
+        assert_eq!(axes[0]["yscale"]["kind"], "asinh");
+        assert_eq!(axes[1]["xscale"]["kind"], "cutoff");
+        assert_eq!(axes[1]["yscale"]["kind"], "symlog");
+        assert_eq!(axes[1]["yscale"]["linscale"], 2.0);
     }
 }

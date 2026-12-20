@@ -82,7 +82,9 @@ def _assert_valid_html(html: str) -> dict:
     lower = html.lower()
     assert "<script src=" not in lower
     assert "<link " not in lower
-    without_svg_ns = lower.replace('xmlns="http://www.w3.org/2000/svg"', "")
+    without_svg_ns = lower.replace('xmlns="http://www.w3.org/2000/svg"', "").replace(
+        'xmlns:xlink="http://www.w3.org/1999/xlink"', ""
+    )
     assert "http://" not in without_svg_ns
     assert "https://" not in without_svg_ns
 
@@ -956,3 +958,501 @@ def test_v02_typst_latex_math_backend(tmp_path: Path) -> None:
         assert fig.to_png(dpi=100.0)[:8] == b"\x89PNG\r\n\x1a\n"
     finally:
         mp.set_backend(prev)
+
+
+# ---------------------------------------------------------------------------
+# v0.3.0 End-to-End Integration Suite
+# ---------------------------------------------------------------------------
+
+
+def test_v03_inset_axes_and_zoom_indicators() -> None:
+    fig, ax = mp.subplots(1, 1, suptitle="v0.3.0 Inset Axes & Zoom Indicators")
+    x = np.linspace(0.0, 10.0, 300)
+    y = np.sin(x) + 0.15 * np.sin(18.0 * x) * np.exp(-0.5 * ((x - 4.2) / 0.6) ** 2)
+    ax.plot(x, y, color="#2b5b84", linewidth=1.4, label="Full Signal")
+    ax.format(title="Main Axes", xlabel="Time (s)", ylabel="Amplitude", grid=True)
+
+    inset = ax.inset_axes(
+        [0.54, 0.52, 0.41, 0.41],
+        indicate_zoom=True,
+        indicator_color="#c85a32",
+    )
+    inset.plot(x, y, color="#c85a32", linewidth=1.2)
+    inset.format(xlim=(3.4, 5.0), ylim=(-1.3, 0.2), title="Zoom", grid=True)
+
+    layout = json.loads(fig.layout_json())
+    assert len(layout["axes"][0]["insets"]) == 1
+    inset_layout = layout["axes"][0]["insets"][0]
+    assert inset_layout["indicator_rect"] is not None
+    assert len(inset_layout["connectors"]) >= 2
+    assert inset_layout["axes"]["plot_box"]["width"] > 20.0
+
+    svg = fig.to_svg()
+    _assert_valid_svg(svg)
+    assert "Zoom" in svg and "Main Axes" in svg
+
+    _assert_valid_pdf(fig.to_pdf(), min_bytes=1500)
+
+    png_bytes = fig.to_png(dpi=110.0, backend="wgpu-quality")
+    rgba = _decode_png_rgba(png_bytes)
+    assert float(np.std(rgba[:, :, :3])) > 10.0
+    assert int(np.sum(np.any(rgba[:, :, :3] < 245, axis=2))) > 2000
+
+    typst_src = fig.to_typst()
+    assert "#set page(" in typst_src
+    assert "Zoom" in typst_src
+
+    payload = _assert_valid_html(fig.to_html())
+    assert len(payload["axes"]) == 1
+
+
+def test_v03_hatching_patterns_series_and_patches() -> None:
+    patterns = ["/", "\\", "x", "+", "-", "|", "."]
+    fig, axs = mp.subplots(1, 2, sharex="none", sharey="none", suptitle="All 7 Hatching Patterns")
+
+    # Series hatching: Bar + FillBetween + Hist
+    for idx, pat in enumerate(patterns):
+        axs[0].bar(
+            [float(idx)],
+            [1.5 + 0.35 * idx],
+            width=0.72,
+            hatch=pat,
+            edgecolor="#22252A",
+            label=f"pat:{pat}",
+        )
+    axs[0].format(title="Hatched Bars", xlabel="Pattern Index", ylabel="Height")
+    axs[0].legend(loc="ul", ncols=2)
+
+    # Patch + FillBetween hatching
+    x = np.linspace(0.0, 6.0, 30)
+    axs[1].fill_between(x, 0.2, 0.8 + 0.25 * np.sin(x), alpha=0.5, hatch="/", label="Band /")
+    axs[1].add_rect((0.5, 1.5), 1.4, 0.9, facecolor="#2b5b84", edgecolor="#22252A", alpha=0.65, hatch="\\")
+    axs[1].add_rect((2.3, 1.5), 1.4, 0.9, facecolor="#c85a32", edgecolor="#22252A", alpha=0.65, hatch="x")
+    axs[1].add_circle((4.8, 2.0), 0.55, facecolor="#2a7b76", edgecolor="#22252A", alpha=0.65, hatch="+")
+    axs[1].add_polygon(
+        [[0.6, 2.8], [2.2, 2.7], [1.9, 3.7], [0.8, 3.6]],
+        facecolor="#7e5a82",
+        edgecolor="#22252A",
+        alpha=0.65,
+        hatch="-",
+    )
+    axs[1].add_polygon(
+        [[2.6, 2.8], [4.0, 2.7], [3.8, 3.7], [2.7, 3.6]],
+        facecolor="#d4a03c",
+        edgecolor="#22252A",
+        alpha=0.65,
+        hatch="|",
+    )
+    axs[1].add_circle((5.0, 3.2), 0.5, facecolor="#4c72b0", edgecolor="#22252A", alpha=0.65, hatch=".")
+    axs[1].format(title="Hatched Patches", xlim=(0.0, 6.0), ylim=(0.0, 4.1))
+
+    svg = fig.to_svg()
+    _assert_valid_svg(svg)
+    assert "<pattern " in svg, "Expected SVG <pattern> definitions for hatches"
+
+    _assert_valid_pdf(fig.to_pdf(), min_bytes=2000)
+
+    png_bytes = fig.to_png(dpi=110.0, backend="wgpu-quality")
+    rgba = _decode_png_rgba(png_bytes)
+    assert float(np.std(rgba[:, :, :3])) > 12.0
+    assert int(np.sum(np.any(rgba[:, :, :3] < 245, axis=2))) > 3500
+
+
+def test_v03_barbs_tripcolor_and_tricontour() -> None:
+    rng = np.random.default_rng(2026)
+    fig, axs = mp.subplots(
+        1,
+        3,
+        sharex="none",
+        sharey="none",
+        suptitle="v0.3.0 Barbs, TriColor & TriContour",
+    )
+
+    # 1. Wind Barbs (covering calm, half-barb, full-barb, and 50-knot pennant speeds)
+    bx = np.linspace(0.0, 4.0, 5)
+    by = np.linspace(0.0, 4.0, 5)
+    BX, BY = np.meshgrid(bx, by)
+    U = 5.0 + 12.0 * BX
+    V = -8.0 + 10.0 * BY
+    axs[0].barbs(BX, BY, U, V, color="#22252A", length=14.0, linewidth=0.9, label="Wind")
+    axs[0].format(title="Wind Barbs", xlabel="Lon", ylabel="Lat", grid=True)
+
+    # 2. Delaunay auto-triangulated tripcolor
+    ux = rng.uniform(-2.0, 2.0, size=60)
+    uy = rng.uniform(-2.0, 2.0, size=60)
+    uz = np.exp(-0.5 * (ux**2 + uy**2)) * np.cos(ux - uy)
+    m_tc = axs[1].tripcolor(ux, uy, uz, cmap="Viridis", edgecolor="#ffffff", edgewidth=0.35)
+    axs[1].colorbar(m_tc, label="Field Z")
+    axs[1].format(title="TriColor (Delaunay)", xlabel="X", ylabel="Y")
+
+    # 3. Delaunay tricontourf + tricontour overlay
+    m_cf = axs[2].tricontourf(ux, uy, uz, levels=6, cmap="Fire")
+    axs[2].tricontour(ux, uy, uz, levels=6, cmap="Greys", linewidths=0.75)
+    axs[2].colorbar(m_cf, label="Level")
+    axs[2].format(title="TriContourf + Lines", xlabel="X", ylabel="Y")
+
+    svg = fig.to_svg()
+    _assert_valid_svg(svg)
+    assert "Wind Barbs" in svg and "TriColor (Delaunay)" in svg and "TriContourf + Lines" in svg
+
+    _assert_valid_pdf(fig.to_pdf(), min_bytes=2000)
+
+    png_bytes = fig.to_png(dpi=110.0, backend="wgpu-quality")
+    rgba = _decode_png_rgba(png_bytes)
+    assert float(np.std(rgba[:, :, :3])) > 12.0
+    assert int(np.sum(np.any(rgba[:, :, :3] < 245, axis=2))) > 4000
+
+    typst_src = fig.to_typst()
+    assert "#set page(" in typst_src
+    assert "Wind Barbs" in typst_src
+
+
+def test_v03_secondary_axes_outer_left_abc_and_align_row_titles() -> None:
+    rng = np.random.default_rng(77)
+    fig, axs = mp.subplots(
+        1,
+        2,
+        sharex="none",
+        sharey="none",
+        abc="(a)",
+        abcloc="outer_left",
+        align_row_titles=True,
+        suptitle="Secondary Axes, Outer-Left ABC & Aligned Row Titles",
+    )
+
+    # Panel 0: secondary_xaxis + secondary_yaxis with (fwd, inv)
+    temp_c = np.linspace(0.0, 100.0, 40)
+    pressure_bar = 1.0 + 0.04 * temp_c
+    axs[0].plot(temp_c, pressure_bar, color="#2b5b84", label="Curve")
+    axs[0].format(title="Thermodynamics", xlabel="Temp (°C)", ylabel="Pressure (bar)", grid=True)
+    axs[0].secondary_xaxis(
+        "top",
+        functions=(lambda c: c + 273.15, lambda k: k - 273.15),
+        label="Temp (K)",
+    )
+    axs[0].secondary_yaxis(
+        "right",
+        functions=(lambda b: b * 14.5038, lambda psi: psi / 14.5038),
+        label="Pressure (psi)",
+    )
+
+    # Panel 1: stacked colorbars + top marginal panel (forces different top chrome height)
+    z = np.outer(np.linspace(0.0, 1.0, 10), np.linspace(0.0, 1.0, 10))
+    m1 = axs[1].imshow(z, cmap="Fire", vmin=0.0, vmax=1.0)
+    axs[1].colorbar(m1, loc="r", label="Primary CB")
+    axs[1].colorbar(m1, loc="r", cmap="Ice", vmin=0.0, vmax=10.0, label="Stacked CB")
+    top_panel = axs[1].panel("t", width=0.45)
+    top_panel.hist(rng.normal(5.0, 1.5, size=80), bins=8, color="#2a7b76")
+    axs[1].set_title("Stacked CB + Panel")
+
+    layout = json.loads(fig.layout_json())
+    assert len(layout["axes"][0]["secondary_axes"]) == 2
+    assert len(layout["colorbars"]) == 2
+    assert len(layout["axes"][1]["panels"]) == 1
+
+    # Verify outer_left abc shifts left of the plot box
+    assert layout["axes"][0]["abc_label"]["x"] < layout["axes"][0]["plot_box"]["x"]
+
+    # Verify align_row_titles aligns the title y baseline across the row
+    ty0 = layout["axes"][0]["title"]["y"]
+    ty1 = layout["axes"][1]["title"]["y"]
+    assert ty0 == pytest.approx(ty1, abs=1e-4)
+
+    svg = fig.to_svg()
+    _assert_valid_svg(svg)
+    assert "(a)" in svg and "(b)" in svg
+    assert "Temp (K)" in svg
+    assert "Pressure (psi)" in svg
+    assert "Primary CB" in svg and "Stacked CB" in svg
+
+    _assert_valid_pdf(fig.to_pdf(), min_bytes=2000)
+
+    png_bytes = fig.to_png(dpi=110.0, backend="wgpu-quality")
+    rgba = _decode_png_rgba(png_bytes)
+    assert float(np.std(rgba[:, :, :3])) > 10.0
+    assert int(np.sum(np.any(rgba[:, :, :3] < 245, axis=2))) > 3500
+
+    _assert_valid_html(fig.to_html())
+
+
+def test_v03_natural_earth_110m_borders_rivers_and_globe() -> None:
+    fig, axs = mp.subplots(
+        1,
+        2,
+        projection=["orthographic", "globe"],
+        proj_kw=[
+            {"center_lon": -30.0, "center_lat": 25.0, "borders": True, "rivers": True},
+            {"elev": 25.0, "azim": -35.0, "borders": True, "rivers": True},
+        ],
+        suptitle="Natural Earth 110m Borders & Rivers",
+    )
+
+    lons = np.array([-74.0, -0.1, 2.35, 13.4])
+    lats = np.array([40.7, 51.5, 48.85, 52.5])
+    axs[0].scatter(lons, lats, s=28.0, color="#c85a32", label="Cities")
+    axs[0].set_title("Orthographic NE 110m")
+
+    axs[1].scatter(lons, lats, s=28.0, color="#c85a32", label="Cities")
+    axs[1].set_title("Globe3D NE 110m")
+
+    spec = json.loads(fig.to_json())
+    assert spec["axes"][0]["projection"]["Geo"]["show_borders"] is True
+    assert spec["axes"][0]["projection"]["Geo"]["show_rivers"] is True
+    assert spec["axes"][1]["projection"]["Globe3D"]["show_borders"] is True
+    assert spec["axes"][1]["projection"]["Globe3D"]["show_rivers"] is True
+
+    svg = fig.to_svg()
+    _assert_valid_svg(svg)
+    assert "#4A90D9" in svg or "#4a90d9" in svg  # river strokes
+    assert "#64748B" in svg or "#64748b" in svg  # country borders
+
+    _assert_valid_pdf(fig.to_pdf(), min_bytes=4000)
+
+    png_bytes = fig.to_png(dpi=110.0, backend="wgpu-quality")
+    rgba = _decode_png_rgba(png_bytes)
+    assert float(np.std(rgba[:, :, :3])) > 12.0
+    assert int(np.sum(np.any(rgba[:, :, :3] < 245, axis=2))) > 5000
+
+    html = fig.to_html()
+    payload = _assert_valid_html(html)
+    assert payload["axes"][0]["projection"] == "geo"
+    assert payload["axes"][1]["projection"] == "globe3d"
+    assert payload["axes"][1]["is_globe"] is True
+
+
+def test_v03_animation_gif_and_html_player(tmp_path: Path) -> None:
+    fig, ax = mp.subplots(1, 1, size_in=(3.2, 2.4), dpi=80.0)
+    x = np.linspace(0.0, 2.0 * np.pi, 40)
+
+    def update(phase: float) -> Figure:
+        ax.cla()
+        ax.plot(x, np.sin(x + phase), color="#2b5b84", linewidth=1.6)
+        ax.format(title=f"Phase = {phase:.2f}", xlim=(0.0, 2.0 * np.pi), ylim=(-1.2, 1.2), grid=True)
+        return fig
+
+    anim = mp.FuncAnimation(fig, update, frames=[0.0, 0.7, 1.4, 2.1], interval=80)
+    gif_path = tmp_path / "wave.gif"
+    out_path = anim.save_gif(gif_path, fps=12, dpi=80.0, fast=True)
+    assert out_path == gif_path and gif_path.exists()
+
+    gif_bytes = gif_path.read_bytes()
+    assert gif_bytes.startswith(b"GIF89a"), "Expected GIF89a animated header"
+    assert len(gif_bytes) > 1000
+
+    from PIL import Image
+
+    with Image.open(gif_path) as im:
+        assert getattr(im, "is_animated", False) is True
+        assert getattr(im, "n_frames", 1) == 4
+
+    html_player = anim.to_html(fps=12, dpi=80.0, fast=True)
+    assert html_player.startswith("<!doctype html>")
+    assert "data:image/png;base64," in html_player
+    assert 'type="range"' in html_player
+    assert "Pause" in html_player
+    assert "1 / 4" in html_player
+
+
+def test_v03_external_matplotlib_axes_embedding() -> None:
+    pytest.importorskip("matplotlib")
+
+    fig, axs = mp.subplots(1, 2, suptitle="Hybrid MegaPlot + External Matplotlib")
+    x = np.linspace(0.0, 2.0 * np.pi, 50)
+    axs[0].plot(x, np.sin(x), color="#2b5b84", label="Native Rust")
+    axs[0].format(title="Native Panel", xlabel="x", ylabel="sin(x)", grid=True)
+
+    with axs[1].matplotlib_axes(dpi=120.0) as mpl_ax:
+        mpl_ax.plot(x, np.cos(x), color="#c85a32", linewidth=2.0)
+        mpl_ax.set_title("Embedded MPL")
+        mpl_ax.grid(True, alpha=0.3)
+
+    svg = fig.to_svg()
+    _assert_valid_svg(svg)
+    assert "ext_ax" in svg
+    assert "Native Panel" in svg
+
+    png_bytes = fig.to_png(dpi=120.0, backend="wgpu-quality")
+    rgba = _decode_png_rgba(png_bytes)
+    assert float(np.std(rgba[:, :, :3])) > 10.0
+    assert int(np.sum(np.any(rgba[:, :, :3] < 245, axis=2))) > 3000
+
+    _assert_valid_pdf(fig.to_pdf(), min_bytes=1500)
+    _assert_valid_html(fig.to_html())
+
+
+def test_v03_zed_repl_and_jupyter_notebook_display(monkeypatch: pytest.MonkeyPatch) -> None:
+    fig, ax = mp.subplots(1, 1, size_in=(3.2, 2.4), suptitle="Zed REPL & Jupyter")
+    x = np.linspace(0.0, 4.0, 30)
+    ax.plot(x, np.sin(x), label="Wave")
+    ax.format(xlabel="x", ylabel="y", grid=True)
+
+    # 1. _repr_png_() renders crisp GPU PNG bytes
+    png_bytes = fig._repr_png_()
+    assert isinstance(png_bytes, bytes)
+    assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n"
+    rgba = _decode_png_rgba(png_bytes)
+    assert float(np.std(rgba[:, :, :3])) > 8.0
+
+    # 2. set_notebook_format / get_notebook_format + _repr_mimebundle_ across all 4 modes
+    prev_fmt = mp.get_notebook_format()
+    try:
+        assert prev_fmt == "auto"
+
+        # "png" mode
+        assert mp.set_notebook_format("png") == "png"
+        assert mp.get_notebook_format() == "png"
+        b_png = fig._repr_mimebundle_()
+        assert set(b_png.keys()) == {"image/png"}
+        assert b_png["image/png"][:8] == b"\x89PNG\r\n\x1a\n"
+
+        # "svg" mode
+        assert mp.set_notebook_format("svg") == "svg"
+        b_svg = fig._repr_mimebundle_()
+        assert set(b_svg.keys()) == {"image/svg+xml", "image/png"}
+        assert b_svg["image/svg+xml"].startswith("<svg ")
+        assert b_svg["image/png"][:8] == b"\x89PNG\r\n\x1a\n"
+
+        # "html" mode
+        assert mp.set_notebook_format("html") == "html"
+        b_html = fig._repr_mimebundle_()
+        assert set(b_html.keys()) == {"text/html", "image/png"}
+        assert b_html["text/html"].startswith("<!doctype html>")
+        assert b_html["image/png"][:8] == b"\x89PNG\r\n\x1a\n"
+
+        # "auto" mode (always includes image/png + image/svg+xml, honors include/exclude)
+        assert mp.set_notebook_format("auto") == "auto"
+        b_auto = fig._repr_mimebundle_()
+        assert "image/png" in b_auto
+        assert "image/svg+xml" in b_auto
+
+        b_inc = fig._repr_mimebundle_(include={"image/png"})
+        assert set(b_inc.keys()) == {"image/png"}
+        b_exc = fig._repr_mimebundle_(exclude={"image/svg+xml"})
+        assert "image/svg+xml" not in b_exc and "image/png" in b_exc
+
+        # 3D figure in "auto" mode also offers interactive HTML
+        fig3d, ax3d = mp.subplots(1, 1, projection="3d", size_in=(3.0, 2.4))
+        t = np.linspace(0.0, 6.0, 20)
+        ax3d.plot3d(np.cos(t), np.sin(t), t)
+        b_3d = fig3d._repr_mimebundle_()
+        assert {"image/png", "image/svg+xml", "text/html"}.issubset(b_3d.keys())
+
+        with pytest.raises(ValueError):
+            mp.set_notebook_format("invalid_fmt")
+        with pytest.raises(TypeError):
+            mp.set_notebook_format(123)  # type: ignore[arg-type]
+    finally:
+        mp.set_notebook_format(prev_fmt)
+
+    # 3. Smart Figure.show() API & ZMQ kernel inline dispatch (without opening a native window)
+    assert hasattr(fig, "show") and callable(fig.show)
+
+    displayed: list[Figure] = []
+
+    class _FakeZMQInteractiveShell:
+        pass
+
+    import types
+    import sys
+
+    fake_ipython = types.ModuleType("IPython")
+    fake_ipython.get_ipython = lambda: _FakeZMQInteractiveShell()  # type: ignore[attr-defined]
+    fake_display_mod = types.ModuleType("IPython.display")
+    fake_display_mod.display = lambda obj: displayed.append(obj)  # type: ignore[attr-defined]
+
+    monkeypatch.setitem(sys.modules, "IPython", fake_ipython)
+    monkeypatch.setitem(sys.modules, "IPython.display", fake_display_mod)
+
+    ret = fig.show()
+    assert ret is fig
+    assert displayed == [fig]
+
+
+def test_v03_ipython_magic_gpui_and_inline(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    import types
+    from megaplot.magic import handle_megaplot_magic, load_ipython_extension
+
+    prev_mode = mp.get_show_mode()
+    prev_fmt = mp.get_notebook_format()
+    prev_backend = mp.get_backend()
+    try:
+        registered: dict[str, object] = {}
+
+        class _FakeZMQShell:
+            def register_magic_function(self, fn, magic_kind="line", magic_name=""):
+                registered[f"{magic_kind}:{magic_name}"] = fn
+
+        shell = _FakeZMQShell()
+        load_ipython_extension(shell)
+        assert "line:megaplot" in registered
+
+        handle_megaplot_magic("gpui wgpu-fast")
+        assert mp.get_show_mode() == "gpui"
+        assert mp.get_backend() == "wgpu-fast"
+
+        # Inside a ZMQ kernel with %megaplot gpui, fig.show() launches a non-blocking detached viewer
+        launched: list[tuple[str, str | None]] = []
+        import megaplot.viewer as viewer_mod
+
+        monkeypatch.setattr(
+            viewer_mod,
+            "launch_detached_window",
+            lambda spec_json, title=None, **_kw: launched.append((spec_json, title)),
+        )
+        fake_ipython = types.ModuleType("IPython")
+        fake_ipython.get_ipython = lambda: shell  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "IPython", fake_ipython)
+
+        fig, ax = mp.subplots(1, 1, size_in=(3.0, 2.2))
+        ax.plot([0.0, 1.0, 2.0], [0.0, 1.0, 0.5])
+        fig.show(title="GPUI Test")
+        assert len(launched) == 1
+        assert launched[0][1] == "GPUI Test"
+        assert '"axes"' in launched[0][0]
+
+        handle_megaplot_magic("png")
+        assert mp.get_show_mode() == "inline"
+        assert mp.get_notebook_format() == "png"
+
+        with pytest.raises(ValueError):
+            handle_megaplot_magic("nonexistent_magic_mode")
+    finally:
+        mp.set_show_mode(prev_mode)
+        mp.set_notebook_format(prev_fmt)
+        mp.set_backend(prev_backend)
+
+
+def test_v03_native_rust_wcs_astronomy_matches_astropy() -> None:
+    astropy_wcs = pytest.importorskip("astropy.wcs")
+    wcs = astropy_wcs.WCS(naxis=2)
+    wcs.wcs.crpix = [128.0, 128.0]
+    wcs.wcs.cdelt = [-0.01, 0.01]
+    wcs.wcs.crval = [180.0, 30.0]
+    wcs.wcs.ctype = ["RA---TAN", "DEC--TAN"]
+
+    yy, xx = np.mgrid[:256, :256]
+    sky = np.exp(-((xx - 128) ** 2 + (yy - 128) ** 2) / (2 * 28.0**2))
+
+    fig, axs = mp.subplots(ncols=2, projection=[wcs, None], share=False)
+    axs[0, 0].imshow(sky, origin="lower", cmap="viridis")
+    axs[0, 0].set_title("Native Rust TAN WCS")
+    axs[0, 1].plot(np.linspace(0, 10, 500), np.sin(np.linspace(0, 10, 500)))
+
+    # Verify exact coordinate agreement (< 1e-6 deg) against Astropy wcslib across corners & center
+    for px, py in [(0.0, 0.0), (127.0, 127.0), (255.0, 0.0), (0.0, 255.0), (255.0, 255.0)]:
+        mp_ra, mp_dec = axs[0, 0].pixel_to_world(px, py)
+        ap_ra, ap_dec = wcs.all_pix2world(px, py, 0)
+        assert abs(mp_ra - float(ap_ra)) < 1e-6, f"RA mismatch at ({px},{py}): {mp_ra} vs {ap_ra}"
+        assert abs(mp_dec - float(ap_dec)) < 1e-6, f"Dec mismatch at ({px},{py}): {mp_dec} vs {ap_dec}"
+        rx, ry = axs[0, 0].world_to_pixel(mp_ra, mp_dec)
+        assert abs(rx - px) < 1e-5 and abs(ry - py) < 1e-5
+
+    svg = fig.to_svg()
+    _assert_valid_svg(svg)
+    assert "12h00m" in svg or "12h" in svg
+    assert "+30°" in svg or "30°" in svg
+    _assert_valid_pdf(fig.to_pdf(), min_bytes=2000)
+    png = fig.to_png(dpi=150)
+    assert png.startswith(b"\x89PNG\r\n\x1a\n")
+    _assert_valid_html(fig.to_html())

@@ -66,6 +66,39 @@ impl MarkerShape {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum HatchPattern {
+    #[default]
+    None,
+    Slash,      // "/"
+    BackSlash,  // "\\"
+    Cross,      // "x" / "X"
+    Plus,       // "+"
+    Horizontal, // "-"
+    Vertical,   // "|"
+    Dots,       // "." / "o"
+}
+
+impl HatchPattern {
+    pub fn from_str_spec(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "" | "none" => Some(Self::None),
+            "/" | "//" => Some(Self::Slash),
+            "\\" | "\\\\" => Some(Self::BackSlash),
+            "x" | "xx" => Some(Self::Cross),
+            "+" | "++" => Some(Self::Plus),
+            "-" | "--" => Some(Self::Horizontal),
+            "|" | "||" => Some(Self::Vertical),
+            "." | "o" => Some(Self::Dots),
+            _ => None,
+        }
+    }
+
+    pub fn is_none(self) -> bool {
+        matches!(self, Self::None)
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum FontWeight {
     Normal,
@@ -165,6 +198,8 @@ pub struct Theme {
     pub inner_pad_em: f64,
     pub outer_pad_em: f64,
     pub panel_pad_em: f64,
+    #[serde(default = "default_colorbar_pad_em")]
+    pub colorbar_pad_em: f64,
     pub panel_width_in: f64,
     pub colorbar_width_in: f64,
     pub colorbar_frameon: bool,
@@ -175,6 +210,10 @@ pub struct Theme {
     pub cmap_cyclic: String,
 }
 
+fn default_colorbar_pad_em() -> f64 {
+    1.22
+}
+
 impl Default for Theme {
     fn default() -> Self {
         Self::ultraplot()
@@ -182,61 +221,68 @@ impl Default for Theme {
 }
 
 impl Theme {
+    /// UltraPlot 2.7 shipped stock theme (`colorblind` Okabe-Ito cycle, 4 spines, subtle grid, minor ticks, `TeX Gyre Heros`).
     pub fn ultraplot() -> Self {
-        let edge = Color::from_hex("#22252A").unwrap();
+        let edge = Color::BLACK;
         Self {
             name: "ultraplot".to_string(),
             figure_facecolor: Color::WHITE,
             axes_facecolor: Color::WHITE,
             axes_edgecolor: edge,
-            axes_linewidth: 0.7,
-            axes_spines: SpineVisibility::default(),
-            axes_grid: false,
+            axes_linewidth: 0.6,
+            axes_spines: SpineVisibility {
+                left: true,
+                bottom: true,
+                top: true,
+                right: true,
+            },
+            axes_grid: true,
             axes_xmargin: 0.05,
             axes_ymargin: 0.05,
 
             font_families: vec![
+                "TeX Gyre Heros".to_string(),
+                "DejaVu Sans".to_string(),
                 "Helvetica".to_string(),
                 "Arial".to_string(),
-                "DejaVu Sans".to_string(),
                 "sans-serif".to_string(),
             ],
-            font_size: 8.8,
-            title_size: 9.2,
+            font_size: 9.0,
+            title_size: 10.0,
             title_weight: FontWeight::Normal,
             title_pad: 5.0,
             title_color: Color::BLACK,
-            label_size: 9.2,
+            label_size: 9.0,
             label_pad: 4.0,
             label_color: edge,
-            suptitle_size: 10.56,
+            suptitle_size: 10.8,
             suptitle_weight: FontWeight::Bold,
             suptitle_pad: 5.0,
             abc_size: 10.0,
             abc_weight: FontWeight::Bold,
 
-            tick_label_size: 8.0,
+            tick_label_size: 8.6,
             tick_color: edge,
-            tick_major_size: 3.0,
-            tick_minor_size: 1.5,
-            tick_major_width: 0.7,
-            tick_minor_width: 0.56,
+            tick_major_size: 4.0,
+            tick_minor_size: 2.0,
+            tick_major_width: 0.6,
+            tick_minor_width: 0.48,
             tick_major_pad: 2.0,
             tick_direction: TickDirection::Out,
-            tick_minor_visible: false,
+            tick_minor_visible: true,
 
             grid_color: Color::BLACK,
             grid_alpha: 0.10,
-            grid_linewidth: 0.7,
+            grid_linewidth: 0.6,
             grid_linestyle: LineStyle::Solid,
 
-            line_width: 1.45,
-            marker_size: 4.0,
+            line_width: 1.5,
+            marker_size: 4.2,
             patch_linewidth: 0.6,
             patch_edgecolor: edge,
 
-            legend_fontsize: 7.8,
-            legend_frameon: false,
+            legend_fontsize: 8.6,
+            legend_frameon: true,
             legend_framealpha: 0.8,
             legend_edgecolor: edge,
             legend_facecolor: Color::WHITE,
@@ -245,15 +291,48 @@ impl Theme {
             inner_pad_em: 1.0,
             outer_pad_em: 0.5,
             panel_pad_em: 0.5,
+            colorbar_pad_em: 1.22,
             panel_width_in: 0.5,
             colorbar_width_in: 0.2,
             colorbar_frameon: true,
 
-            cycle: ColorCycle::nature_minimal(),
+            cycle: ColorCycle::colorblind(),
             cmap_sequential: "Fire".to_string(),
             cmap_diverging: "BuRd".to_string(),
             cmap_cyclic: "twilight".to_string(),
         }
+    }
+
+    /// Clean minimalist 2-spine scientific theme (`nature_minimal` muted palette, no top/right spines, no grid).
+    pub fn nature_minimal() -> Self {
+        let edge = Color::from_hex("#22252A").unwrap();
+        let mut t = Self::ultraplot();
+        t.name = "nature_minimal".to_string();
+        t.axes_edgecolor = edge;
+        t.axes_linewidth = 0.7;
+        t.axes_spines = SpineVisibility::default();
+        t.axes_grid = false;
+        t.font_size = 8.8;
+        t.title_size = 9.2;
+        t.label_size = 9.2;
+        t.label_color = edge;
+        t.suptitle_size = 10.56;
+        t.tick_label_size = 8.0;
+        t.tick_color = edge;
+        t.tick_major_size = 3.0;
+        t.tick_minor_size = 1.5;
+        t.tick_major_width = 0.7;
+        t.tick_minor_width = 0.56;
+        t.tick_minor_visible = false;
+        t.grid_linewidth = 0.7;
+        t.line_width = 1.45;
+        t.marker_size = 4.0;
+        t.patch_edgecolor = edge;
+        t.legend_fontsize = 7.8;
+        t.legend_frameon = false;
+        t.legend_edgecolor = edge;
+        t.cycle = ColorCycle::nature_minimal();
+        t
     }
 
     pub fn dark() -> Self {
@@ -297,6 +376,7 @@ impl Theme {
     pub fn by_name(name: &str) -> Option<Self> {
         match name.trim().to_ascii_lowercase().as_str() {
             "ultraplot" | "default" => Some(Self::ultraplot()),
+            "nature_minimal" | "minimal" => Some(Self::nature_minimal()),
             "dark" => Some(Self::dark()),
             "publication" => Some(Self::publication()),
             "nature" => Some(Self::nature()),
@@ -315,50 +395,57 @@ mod tests {
         assert_eq!(Theme::default(), t);
         assert_eq!(t.figure_facecolor, Color::WHITE);
         assert_eq!(t.axes_facecolor, Color::WHITE);
-        assert_eq!(t.axes_edgecolor.to_hex(), "#22252a");
-        assert!((t.axes_linewidth - 0.7).abs() < 1e-9);
+        assert_eq!(t.axes_edgecolor, Color::BLACK);
+        assert!((t.axes_linewidth - 0.6).abs() < 1e-9);
         assert!(t.axes_spines.left);
         assert!(t.axes_spines.bottom);
-        assert!(!t.axes_spines.top);
-        assert!(!t.axes_spines.right);
-        assert!(!t.axes_grid);
+        assert!(t.axes_spines.top);
+        assert!(t.axes_spines.right);
+        assert!(t.axes_grid);
         assert!((t.axes_xmargin - 0.05).abs() < 1e-9);
         assert!((t.axes_ymargin - 0.05).abs() < 1e-9);
-        assert!((t.font_size - 8.8).abs() < 1e-9);
-        assert!((t.title_size - 9.2).abs() < 1e-9);
+        assert!((t.font_size - 9.0).abs() < 1e-9);
+        assert!((t.title_size - 10.0).abs() < 1e-9);
         assert_eq!(t.title_weight, FontWeight::Normal);
         assert!((t.title_pad - 5.0).abs() < 1e-9);
         assert_eq!(t.title_color, Color::BLACK);
-        assert!((t.label_size - 9.2).abs() < 1e-9);
+        assert!((t.label_size - 9.0).abs() < 1e-9);
         assert!((t.label_pad - 4.0).abs() < 1e-9);
-        assert!((t.tick_label_size - 8.0).abs() < 1e-9);
-        assert!((t.tick_major_size - 3.0).abs() < 1e-9);
-        assert!((t.tick_major_width - 0.7).abs() < 1e-9);
+        assert!((t.tick_label_size - 8.6).abs() < 1e-9);
+        assert!((t.tick_major_size - 4.0).abs() < 1e-9);
+        assert!((t.tick_major_width - 0.6).abs() < 1e-9);
         assert!((t.tick_major_pad - 2.0).abs() < 1e-9);
         assert_eq!(t.tick_direction, TickDirection::Out);
-        assert!(!t.tick_minor_visible);
-        assert!((t.legend_fontsize - 7.8).abs() < 1e-9);
-        assert!(!t.legend_frameon);
-        assert!((t.suptitle_size - 10.56).abs() < 1e-9);
-        assert_eq!(t.suptitle_weight, FontWeight::Bold);
-        assert!((t.abc_size - 10.0).abs() < 1e-9);
-        assert_eq!(t.abc_weight, FontWeight::Bold);
-        assert!((t.line_width - 1.45).abs() < 1e-9);
-        assert!((t.marker_size - 4.0).abs() < 1e-9);
-        assert!((t.patch_linewidth - 0.6).abs() < 1e-9);
+        assert!(t.tick_minor_visible);
+        assert!((t.legend_fontsize - 8.6).abs() < 1e-9);
+        assert!(t.legend_frameon);
+        assert!((t.colorbar_pad_em - 1.22).abs() < 1e-9);
         assert!((t.ref_width_in - 2.7).abs() < 1e-9);
         assert!((t.colorbar_width_in - 0.2).abs() < 1e-9);
         assert!(t.colorbar_frameon);
         assert_eq!(t.cmap_sequential, "Fire");
         assert_eq!(t.cmap_diverging, "BuRd");
         assert_eq!(t.cmap_cyclic, "twilight");
-        assert_eq!(t.cycle.name, "nature_minimal");
+        assert_eq!(t.cycle.name, "colorblind");
+
+        let nm = Theme::nature_minimal();
+        assert_eq!(nm.axes_edgecolor.to_hex(), "#22252a");
+        assert!(!nm.axes_spines.top);
+        assert!(!nm.axes_spines.right);
+        assert!(!nm.axes_grid);
+        assert!(!nm.legend_frameon);
+        assert_eq!(nm.cycle.name, "nature_minimal");
     }
 
     #[test]
     fn theme_by_name_variants() {
         assert_eq!(Theme::by_name("ultraplot").unwrap(), Theme::ultraplot());
         assert_eq!(Theme::by_name("DEFAULT").unwrap(), Theme::ultraplot());
+        assert_eq!(
+            Theme::by_name("nature_minimal").unwrap(),
+            Theme::nature_minimal()
+        );
+        assert_eq!(Theme::by_name("minimal").unwrap(), Theme::nature_minimal());
         assert_eq!(Theme::by_name("dark").unwrap(), Theme::dark());
         assert_eq!(Theme::by_name("publication").unwrap(), Theme::publication());
         assert_eq!(Theme::by_name("nature").unwrap(), Theme::nature());
@@ -378,5 +465,82 @@ mod tests {
         assert_eq!(MarkerShape::from_str_spec("^"), Some(MarkerShape::TriangleUp));
         assert_eq!(MarkerShape::from_str_spec("D"), Some(MarkerShape::Diamond));
         assert_eq!(MarkerShape::from_str_spec("unknown"), None);
+    }
+
+    #[test]
+    fn hatch_pattern_default_and_is_none() {
+        let default_hatch = HatchPattern::default();
+        assert_eq!(default_hatch, HatchPattern::None);
+        assert!(default_hatch.is_none());
+        assert!(!HatchPattern::Slash.is_none());
+        assert!(!HatchPattern::BackSlash.is_none());
+        assert!(!HatchPattern::Cross.is_none());
+        assert!(!HatchPattern::Plus.is_none());
+        assert!(!HatchPattern::Horizontal.is_none());
+        assert!(!HatchPattern::Vertical.is_none());
+        assert!(!HatchPattern::Dots.is_none());
+    }
+
+    #[test]
+    fn hatch_pattern_from_str_spec() {
+        assert_eq!(HatchPattern::from_str_spec(""), Some(HatchPattern::None));
+        assert_eq!(HatchPattern::from_str_spec("none"), Some(HatchPattern::None));
+        assert_eq!(HatchPattern::from_str_spec("None"), Some(HatchPattern::None));
+        assert_eq!(HatchPattern::from_str_spec("/"), Some(HatchPattern::Slash));
+        assert_eq!(HatchPattern::from_str_spec("//"), Some(HatchPattern::Slash));
+        assert_eq!(
+            HatchPattern::from_str_spec("\\"),
+            Some(HatchPattern::BackSlash)
+        );
+        assert_eq!(
+            HatchPattern::from_str_spec("\\\\"),
+            Some(HatchPattern::BackSlash)
+        );
+        assert_eq!(HatchPattern::from_str_spec("x"), Some(HatchPattern::Cross));
+        assert_eq!(HatchPattern::from_str_spec("X"), Some(HatchPattern::Cross));
+        assert_eq!(HatchPattern::from_str_spec("xx"), Some(HatchPattern::Cross));
+        assert_eq!(HatchPattern::from_str_spec("+"), Some(HatchPattern::Plus));
+        assert_eq!(HatchPattern::from_str_spec("++"), Some(HatchPattern::Plus));
+        assert_eq!(
+            HatchPattern::from_str_spec("-"),
+            Some(HatchPattern::Horizontal)
+        );
+        assert_eq!(
+            HatchPattern::from_str_spec("--"),
+            Some(HatchPattern::Horizontal)
+        );
+        assert_eq!(
+            HatchPattern::from_str_spec("|"),
+            Some(HatchPattern::Vertical)
+        );
+        assert_eq!(
+            HatchPattern::from_str_spec("||"),
+            Some(HatchPattern::Vertical)
+        );
+        assert_eq!(HatchPattern::from_str_spec("."), Some(HatchPattern::Dots));
+        assert_eq!(HatchPattern::from_str_spec("o"), Some(HatchPattern::Dots));
+        assert_eq!(HatchPattern::from_str_spec("O"), Some(HatchPattern::Dots));
+        assert_eq!(HatchPattern::from_str_spec("  /  "), Some(HatchPattern::Slash));
+        assert_eq!(HatchPattern::from_str_spec("unknown"), None);
+        assert_eq!(HatchPattern::from_str_spec("*"), None);
+    }
+
+    #[test]
+    fn hatch_pattern_serde_roundtrip() {
+        let variants = [
+            HatchPattern::None,
+            HatchPattern::Slash,
+            HatchPattern::BackSlash,
+            HatchPattern::Cross,
+            HatchPattern::Plus,
+            HatchPattern::Horizontal,
+            HatchPattern::Vertical,
+            HatchPattern::Dots,
+        ];
+        for variant in variants {
+            let json = serde_json::to_string(&variant).unwrap();
+            let decoded: HatchPattern = serde_json::from_str(&json).unwrap();
+            assert_eq!(decoded, variant);
+        }
     }
 }

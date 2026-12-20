@@ -1,5 +1,5 @@
-use megaplot_core::{ColorNorm, LegendEntry, Side, TickResult};
-use megaplot_style::{Color, FontWeight, TextAlign};
+use megaplot_core::{ColorNorm, ColorbarExtend, LegendEntry, Side, TickResult};
+use megaplot_style::{Color, FontWeight, HatchPattern, TextAlign, Theme, TickDirection};
 use serde::{Deserialize, Serialize};
 
 /// Axis-aligned rectangle in typographic points (`pt`), top-left origin.
@@ -80,6 +80,23 @@ pub struct PanelLayout {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InsetLayout {
+    pub axes: Box<AxesLayout>,
+    /// Highlighted zoom rectangle inside the host axes' `plot_box` (canvas `pt`), when `indicate_zoom` is true.
+    pub indicator_rect: Option<Rect>,
+    /// Connector line segments `((x0, y0), (x1, y1))` in canvas `pt` linking `indicator_rect` to `axes.plot_box`.
+    pub connectors: Vec<([f64; 2], [f64; 2])>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecondaryAxisLayout {
+    pub side: Side,
+    /// `(host_data_value, label)` pairs already mapped into the host axis's coordinate domain.
+    pub ticks: Vec<(f64, String)>,
+    pub label: Option<PositionedText>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AxesLayout {
     pub axes_id: usize,
     pub plot_box: Rect,
@@ -93,6 +110,8 @@ pub struct AxesLayout {
     pub show_x_ticklabels: bool,
     pub show_y_ticklabels: bool,
     pub title: Option<PositionedText>,
+    #[serde(default)]
+    pub extra_titles: Vec<PositionedText>,
     pub abc_label: Option<PositionedText>,
     pub xlabel: Option<PositionedText>,
     pub ylabel: Option<PositionedText>,
@@ -102,6 +121,38 @@ pub struct AxesLayout {
     pub twin_y: Option<Box<TwinAxisLayout>>,
     #[serde(default)]
     pub panels: Vec<PanelLayout>,
+    #[serde(default)]
+    pub insets: Vec<InsetLayout>,
+    #[serde(default)]
+    pub secondary_axes: Vec<SecondaryAxisLayout>,
+    #[serde(default)]
+    pub grid_minor_x: bool,
+    #[serde(default)]
+    pub grid_minor_y: bool,
+    #[serde(default)]
+    pub tick_rotation_x: f64,
+    #[serde(default)]
+    pub tick_rotation_y: f64,
+    #[serde(default)]
+    pub spine_x_bounds: Option<(f64, f64)>,
+    #[serde(default)]
+    pub spine_y_bounds: Option<(f64, f64)>,
+    #[serde(default)]
+    pub x_spine_loc: Option<String>,
+    #[serde(default)]
+    pub y_spine_loc: Option<String>,
+    #[serde(default)]
+    pub x_tick_loc: Option<Side>,
+    #[serde(default)]
+    pub y_tick_loc: Option<Side>,
+    #[serde(default)]
+    pub tick_dir_x: Option<TickDirection>,
+    #[serde(default)]
+    pub tick_dir_y: Option<TickDirection>,
+    #[serde(default)]
+    pub tick_label_size_x: Option<f64>,
+    #[serde(default)]
+    pub tick_label_size_y: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -114,6 +165,18 @@ pub struct ColorbarLayout {
     pub vmax: f64,
     #[serde(default)]
     pub norm: ColorNorm,
+    #[serde(default)]
+    pub extend: ColorbarExtend,
+    #[serde(default)]
+    pub frame_rect: Option<Rect>,
+    #[serde(default)]
+    pub frame_alpha: f32,
+    #[serde(default)]
+    pub draw_edges: bool,
+    #[serde(default)]
+    pub reverse: bool,
+    #[serde(default)]
+    pub tick_loc: Option<Side>,
     pub ticks: TickResult,
     pub label: Option<PositionedText>,
 }
@@ -128,6 +191,12 @@ pub struct LegendItemLayout {
     pub swatch_rect: Rect,
     pub label_x: f64,
     pub label_y: f64,
+    #[serde(default)]
+    pub markersize: Option<f64>,
+    #[serde(default)]
+    pub edgecolor: Option<Color>,
+    #[serde(default)]
+    pub hatch: Option<HatchPattern>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -147,6 +216,8 @@ pub struct LayoutResult {
     pub figure_width_pt: f64,
     pub figure_height_pt: f64,
     pub dpi: f64,
+    #[serde(default)]
+    pub theme: Theme,
     pub suptitle: Option<PositionedText>,
     pub axes: Vec<AxesLayout>,
     pub span_labels: Vec<PositionedText>,

@@ -10,6 +10,7 @@ members = [
     "crates/megaplot-export-typst",
     "crates/megaplot-render-wgpu",
     "crates/megaplot-wasm",
+    "crates/megaplot-window",
     "crates/megaplot-py",
 ]
 default-members = [
@@ -22,10 +23,11 @@ default-members = [
     "crates/megaplot-export-typst",
     "crates/megaplot-render-wgpu",
     "crates/megaplot-wasm",
+    "crates/megaplot-window",
 ]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 
@@ -39,6 +41,7 @@ megaplot-export-pdf = { path = "crates/megaplot-export-pdf" }
 megaplot-export-typst = { path = "crates/megaplot-export-typst" }
 megaplot-render-wgpu = { path = "crates/megaplot-render-wgpu" }
 megaplot-wasm = { path = "crates/megaplot-wasm" }
+megaplot-window = { path = "crates/megaplot-window" }
 
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
@@ -54,10 +57,22 @@ bytemuck = { version = "1.25", features = ["derive"] }
 glam = "0.34"
 pollster = "1.0"
 wasm-bindgen = "0.2"
+gpui = "0.3"
 pyo3 = "0.30"
 numpy = "0.30"
 
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 2
+
 [profile.release]
 opt-level = 3
+lto = false
+codegen-units = 16
+
+[profile.dist]
+inherits = "release"
 lto = "thin"
 codegen-units = 1

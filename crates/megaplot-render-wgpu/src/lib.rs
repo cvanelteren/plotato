@@ -1,9 +1,11 @@
 //! Native GPU 2D & 3D renderer for MegaPlot powered by `wgpu` with hardware Z-buffer.
 
 mod context;
+mod interactive;
 mod scene;
 mod tessellate;
 mod tessellate_v2;
+mod tessellate_v3;
 mod text;
 
 use megaplot_core::{BackendKind, FigureSpec, RenderBackend, RenderOptions, RenderOutput};
@@ -11,7 +13,12 @@ use megaplot_layout::{LayoutError, LayoutResult, solve_layout};
 use thiserror::Error;
 
 pub use context::{GpuContext, MarkerInstance, Vertex2D, Vertex3D};
-pub use scene::{DrawBatch2D, DrawBatch3D, DrawBatchGlobe, DrawBatchMarkers, SceneCache, SceneItem};
+pub use interactive::RetainedGpuScene;
+pub use scene::{
+    Batch2DKind, DrawBatch2D, DrawBatch3D, DrawBatchGlobe, DrawBatchImage, DrawBatchMarkers,
+    SceneCache, SceneItem,
+};
+pub use tessellate_v3::taylor_circle_geometry;
 pub use text::TextLabel;
 
 #[derive(Debug, Error)]
@@ -64,8 +71,27 @@ pub fn render_rgba_with_options(
     options: &RenderOptions,
 ) -> Result<RgbaImage, WgpuError> {
     let layout = solve_layout(spec)?;
-    let cache = SceneCache::build_with_options(spec, &layout, options)?;
+    render_rgba_with_layout_and_options(spec, &layout, options)
+}
+
+/// Render `spec` with a pre-solved `layout` and explicit `RenderOptions` (avoids redundant layout).
+pub fn render_rgba_with_layout_and_options(
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+    options: &RenderOptions,
+) -> Result<RgbaImage, WgpuError> {
+    let cache = SceneCache::build_with_options(spec, layout, options)?;
     cache.render_rgba_with_msaa(options.dpi, options.msaa)
+}
+
+/// Render `spec` directly to BGRA8 pixels (zero-swap fast path for `gpui::RenderImage`).
+pub fn render_bgra_with_layout_and_options(
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+    options: &RenderOptions,
+) -> Result<RgbaImage, WgpuError> {
+    let cache = SceneCache::build_with_options(spec, layout, options)?;
+    cache.render_bgra_with_msaa(options.dpi, options.msaa)
 }
 
 /// Render `spec` with explicit `RenderOptions` and encode as RGBA8 PNG bytes.
@@ -177,9 +203,12 @@ mod tests {
 
     use megaplot_core::{
         AbcConfig, AbcLocation, AnnotationSpec, AxesProjection, BoxGroupData, Camera3D,
-        GuideTarget, Interpolation, LegendLocation, SeriesSpec, Side, StepMode, ViolinGroupData,
+        GuideTarget, InsetSpec, Interpolation, LegendLocation, SecondaryAxisSpec, SeriesSpec,
+        Side, StepMode, ViolinGroupData,
     };
-    use megaplot_style::{Color, LineStyle, MarkerShape, TextAlign, Theme, pt_to_px};
+    use megaplot_style::{
+        Color, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme, pt_to_px,
+    };
 
     fn count_non_bg_pixels(img: &RgbaImage, bg: [u8; 4]) -> usize {
         img.pixels
@@ -259,6 +288,7 @@ mod tests {
                 edgecolor: Some(Color::from_hex("#2b5b84").unwrap()),
                 edgewidth: 0.6,
                 label: Some("Band".into()),
+                hatch: HatchPattern::None,
                 zorder: 0,
             });
             ax.add_series(SeriesSpec::Line {
@@ -296,6 +326,12 @@ mod tests {
                 font_size: Some(8.0),
                 align: TextAlign::Center,
                 in_axes_fraction: true,
+                rotation_deg: 0.0,
+                border_color: None,
+                border_width: 0.0,
+                bbox_facecolor: None,
+                bbox_edgecolor: None,
+                bbox_pad: 0.0,
             });
         }
 
@@ -353,6 +389,7 @@ mod tests {
                 edgecolor: Color::from_hex("#22252A").unwrap(),
                 alpha: 0.75,
                 label: Some("Box".into()),
+                hatch: HatchPattern::None,
                 zorder: 1,
             });
             ax.add_series(SeriesSpec::ViolinPlot {
@@ -1203,6 +1240,7 @@ mod tests {
                 edgecolor: None,
                 edgewidth: 0.0,
                 label: None,
+                hatch: HatchPattern::None,
                 zorder: 0,
             });
             ax.add_series(SeriesSpec::Line {
@@ -1230,6 +1268,7 @@ mod tests {
                 alpha: 0.6,
                 label: None,
                 category_labels: None,
+                hatch: HatchPattern::None,
                 zorder: 2,
             });
             ax.add_series(SeriesSpec::Scatter {
@@ -1259,6 +1298,25 @@ mod tests {
                 show_graticules: true,
                 ocean_color: Some(Color::from_hex("#cde5f5").unwrap()),
                 land_color: Some(Color::from_hex("#d9d2c5").unwrap()),
+                show_borders: false,
+                show_rivers: false,
+                center_lon: 0.0,
+                lonlim: None,
+                latlim: None,
+                boundinglat: None,
+                lon_step: None,
+                lat_step: None,
+                show_labels: false,
+                show_lon_labels: None,
+                show_lat_labels: None,
+                dms: false,
+                show_lakes: false,
+                round_boundary: true,
+                show_minor_graticules: None,
+                coast_color: None,
+                border_color: None,
+                river_color: None,
+                lake_color: None,
             };
             ax.set_title("Robinson Map");
             ax.add_series(SeriesSpec::Line {
@@ -1321,6 +1379,8 @@ mod tests {
                 show_graticules: true,
                 ocean_color: Color::from_hex("#4a89bd").unwrap(),
                 land_color: Color::from_hex("#87a96b").unwrap(),
+                show_borders: false,
+                show_rivers: false,
             };
             ax.set_title("3D Globe");
             ax.add_series(SeriesSpec::Scatter {
@@ -1487,6 +1547,7 @@ mod tests {
                 alpha: 0.15,
                 edgecolor: None,
                 label: None,
+                hatch: HatchPattern::None,
             });
             ax.add_patch(PatchSpec::VSpan {
                 xmin: 1.0,
@@ -1497,6 +1558,7 @@ mod tests {
                 alpha: 0.15,
                 edgecolor: None,
                 label: None,
+                hatch: HatchPattern::None,
             });
             ax.add_patch(PatchSpec::Rect {
                 x: 3.0,
@@ -1507,6 +1569,7 @@ mod tests {
                 edgecolor: Some(Color::BLACK),
                 edgewidth: 0.6,
                 alpha: 0.5,
+                hatch: HatchPattern::None,
             });
             ax.add_patch(PatchSpec::Circle {
                 cx: 1.0,
@@ -1516,6 +1579,7 @@ mod tests {
                 edgecolor: Some(Color::BLACK),
                 edgewidth: 0.6,
                 alpha: 0.6,
+                hatch: HatchPattern::None,
             });
             ax.add_patch(PatchSpec::Polygon {
                 points: vec![[3.8, 2.8], [4.6, 3.6], [4.2, 3.9], [3.5, 3.4]],
@@ -1523,6 +1587,7 @@ mod tests {
                 edgecolor: Some(Color::BLACK),
                 edgewidth: 0.6,
                 alpha: 0.5,
+                hatch: HatchPattern::None,
             });
             ax.add_patch(PatchSpec::Arrow {
                 x: 3.5,
@@ -1707,6 +1772,8 @@ mod tests {
                 show_graticules: true,
                 ocean_color: Color::TRANSPARENT,
                 land_color: Color::TRANSPARENT,
+                show_borders: false,
+                show_rivers: false,
             };
             ax.add_series(SeriesSpec::Line {
                 x: vec![-74.0, -40.0, 0.0, 20.0],
@@ -1754,6 +1821,8 @@ mod tests {
                 show_graticules: false,
                 ocean_color: Color::from_hex("#DCEBF7").unwrap(),
                 land_color: Color::from_hex("#D5DEC8").unwrap(),
+                show_borders: false,
+                show_rivers: false,
             };
         }
 
@@ -1825,9 +1894,11 @@ mod tests {
             let ys = xs.clone();
             let u = vec![1.0; g * g];
             let v = vec![0.0; g * g];
+            let spec = FigureSpec::default();
             let mut b2 = MeshBuilder2D::new(200.0, 200.0);
             tessellate_streamplot(
                 &mut b2,
+                &spec,
                 &xs,
                 &ys,
                 &u,
@@ -1878,9 +1949,11 @@ mod tests {
         let ys = xs.clone();
         let u = vec![1.0; g * g];
         let v = vec![0.0; g * g];
+        let spec = FigureSpec::default();
         let mut b2_base = MeshBuilder2D::new(200.0, 200.0);
         tessellate_streamplot(
             &mut b2_base,
+            &spec,
             &xs,
             &ys,
             &u,
@@ -1901,6 +1974,7 @@ mod tests {
         let mut b2_arrow = MeshBuilder2D::new(200.0, 200.0);
         tessellate_streamplot(
             &mut b2_arrow,
+            &spec,
             &xs,
             &ys,
             &u,
@@ -1942,5 +2016,1652 @@ mod tests {
         let width = (b0[0] - b1[0]).hypot(b0[1] - b1[1]);
         assert!((len - 6.5).abs() < 0.05, "expected clamped head_len=6.5, got {len}");
         assert!((width - 6.5 * 0.62).abs() < 0.05, "expected head_w=4.03, got {width}");
+    }
+
+    #[test]
+    fn hatch_patterns_all_7_variants_rect_and_polygon_strict_clipping() {
+        use crate::tessellate::MeshBuilder2D;
+        use crate::tessellate_v3::{push_hatch_polygon, push_hatch_rect};
+        use megaplot_core::PatchSpec;
+
+        let all_hatches = [
+            HatchPattern::Slash,
+            HatchPattern::BackSlash,
+            HatchPattern::Cross,
+            HatchPattern::Plus,
+            HatchPattern::Horizontal,
+            HatchPattern::Vertical,
+            HatchPattern::Dots,
+        ];
+
+        // 1. Direct strict geometric clipping check on rect and concave polygon
+        let rx = 20.0;
+        let ry = 30.0;
+        let rw = 60.0;
+        let rh = 40.0;
+        let col = [0.1, 0.1, 0.1, 1.0];
+        for hatch in all_hatches {
+            let mut b2 = MeshBuilder2D::new(200.0, 200.0);
+            push_hatch_rect(&mut b2, rx, ry, rw, rh, hatch, col);
+            assert!(
+                !b2.verts.is_empty() && !b2.indices.is_empty(),
+                "hatch {hatch:?} emitted no rect geometry"
+            );
+            for v in &b2.verts {
+                assert!(
+                    v.pos[0] >= (rx as f32) - 0.5
+                        && v.pos[0] <= (rx + rw) as f32 + 0.5
+                        && v.pos[1] >= (ry as f32) - 0.5
+                        && v.pos[1] <= (ry + rh) as f32 + 0.5,
+                    "rect hatch {hatch:?} leaked outside bounds: {:?}",
+                    v.pos
+                );
+            }
+        }
+
+        // Concave L-shaped polygon
+        let poly = [
+            (20.0, 20.0),
+            (100.0, 20.0),
+            (100.0, 50.0),
+            (55.0, 50.0),
+            (55.0, 100.0),
+            (20.0, 100.0),
+        ];
+        for hatch in all_hatches {
+            let mut b2 = MeshBuilder2D::new(200.0, 200.0);
+            push_hatch_polygon(&mut b2, &poly, hatch, col);
+            assert!(
+                !b2.verts.is_empty() && !b2.indices.is_empty(),
+                "hatch {hatch:?} emitted no polygon geometry"
+            );
+            for v in &b2.verts {
+                assert!(
+                    v.pos[0] >= 19.4
+                        && v.pos[0] <= 100.6
+                        && v.pos[1] >= 19.4
+                        && v.pos[1] <= 100.6,
+                    "poly hatch {hatch:?} leaked outside bbox: {:?}",
+                    v.pos
+                );
+                // Must stay out of the concave cutout [56, 100] x [51, 100]
+                assert!(
+                    !(v.pos[0] > 56.0 && v.pos[1] > 51.0),
+                    "poly hatch {hatch:?} leaked into concave notch: {:?}",
+                    v.pos
+                );
+            }
+        }
+
+        // 2. End-to-end GPU render across Bar, Histogram, BoxPlot, FillBetween, and all hatched PatchSpecs
+        let mut fig = FigureSpec::subplots(1, 2).with_suptitle("Hatching Suite");
+        {
+            let ax = fig.axes_mut(0).unwrap();
+            ax.set_title("Bars, Hist, Box");
+            for (i, &h) in all_hatches.iter().enumerate() {
+                ax.add_series(SeriesSpec::Bar {
+                    positions: vec![i as f64],
+                    heights: vec![2.0 + 0.3 * i as f64],
+                    bottoms: None,
+                    width: 0.7,
+                    horizontal: false,
+                    color: Color::from_hex("#DCEBF7").unwrap(),
+                    edgecolor: Some(Color::from_hex("#22252A").unwrap()),
+                    edgewidth: 0.6,
+                    alpha: 1.0,
+                    label: None,
+                    category_labels: None,
+                    hatch: h,
+                    zorder: 1,
+                });
+            }
+            ax.add_series(SeriesSpec::Histogram {
+                values: vec![0.1, 0.3, 0.5, 0.7, 0.9, 1.2, 1.5, 1.8, 2.0],
+                bins: 4,
+                range: Some((0.0, 2.5)),
+                density: false,
+                cumulative: false,
+                horizontal: false,
+                color: Color::from_hex("#FDE6D8").unwrap(),
+                edgecolor: Some(Color::from_hex("#c85a32").unwrap()),
+                alpha: 0.7,
+                label: None,
+                hatch: HatchPattern::Slash,
+                zorder: 2,
+            });
+            ax.add_series(SeriesSpec::BoxPlot {
+                groups: vec![BoxGroupData {
+                    label: Some("B".into()),
+                    values: vec![0.4, 0.8, 1.1, 1.4, 1.9, 2.3],
+                }],
+                positions: vec![7.5],
+                width: 0.7,
+                horizontal: false,
+                show_fliers: false,
+                show_means: false,
+                color: Color::from_hex("#E0F2F1").unwrap(),
+                edgecolor: Color::from_hex("#2a7b76").unwrap(),
+                alpha: 0.85,
+                label: None,
+                hatch: HatchPattern::Cross,
+                zorder: 3,
+            });
+        }
+        {
+            let ax = fig.axes_mut(1).unwrap();
+            ax.set_title("FillBetween & Patches");
+            ax.add_series(SeriesSpec::FillBetween {
+                x: vec![0.0, 1.0, 2.0, 3.0],
+                y1: vec![0.2, 0.5, 0.4, 0.8],
+                y2: vec![1.2, 1.7, 1.5, 1.9],
+                color: Color::from_hex("#DCEBF7").unwrap(),
+                alpha: 0.8,
+                edgecolor: Some(Color::from_hex("#2b5b84").unwrap()),
+                edgewidth: 0.7,
+                label: None,
+                hatch: HatchPattern::BackSlash,
+                zorder: 1,
+            });
+            ax.add_patch(PatchSpec::HSpan {
+                ymin: 2.1,
+                ymax: 2.6,
+                xmin_frac: 0.05,
+                xmax_frac: 0.45,
+                color: Color::from_hex("#FFF3CD").unwrap(),
+                alpha: 0.85,
+                edgecolor: Some(Color::from_hex("#22252A").unwrap()),
+                label: None,
+                hatch: HatchPattern::Horizontal,
+            });
+            ax.add_patch(PatchSpec::VSpan {
+                xmin: 2.2,
+                xmax: 2.8,
+                ymin_frac: 0.55,
+                ymax_frac: 0.95,
+                color: Color::from_hex("#E2D9F3").unwrap(),
+                alpha: 0.85,
+                edgecolor: Some(Color::from_hex("#7e5a82").unwrap()),
+                label: None,
+                hatch: HatchPattern::Vertical,
+            });
+            ax.add_patch(PatchSpec::Rect {
+                x: 0.2,
+                y: 2.7,
+                width: 1.0,
+                height: 0.9,
+                facecolor: Color::WHITE,
+                edgecolor: Some(Color::BLACK),
+                edgewidth: 0.6,
+                alpha: 1.0,
+                hatch: HatchPattern::Plus,
+            });
+            ax.add_patch(PatchSpec::Circle {
+                cx: 1.7,
+                cy: 3.1,
+                radius: 0.4,
+                facecolor: Color::WHITE,
+                edgecolor: Some(Color::BLACK),
+                edgewidth: 0.6,
+                alpha: 1.0,
+                hatch: HatchPattern::Dots,
+            });
+            ax.add_patch(PatchSpec::Polygon {
+                points: vec![[3.1, 2.0], [3.9, 2.2], [3.7, 3.2], [3.0, 2.9]],
+                facecolor: Color::WHITE,
+                edgecolor: Some(Color::BLACK),
+                edgewidth: 0.6,
+                alpha: 1.0,
+                hatch: HatchPattern::Slash,
+            });
+        }
+
+        let img = render_rgba(&fig, 110.0).unwrap();
+        assert!(count_non_bg_pixels(&img, [255, 255, 255, 255]) > 2500);
+    }
+
+    #[test]
+    fn barbs_tricolor_and_tricontour_render() {
+        let mut fig = FigureSpec::subplots(1, 3).with_suptitle("Barbs, TriColor, TriContour");
+
+        // 0: Wind Barbs covering calm (< 2.5), half (5), full (10), pennant (50)
+        {
+            let ax = fig.axes_mut(0).unwrap();
+            ax.set_title("Wind Barbs");
+            ax.add_series(SeriesSpec::Barbs {
+                x: vec![0.0, 1.0, 2.0, 3.0, 4.0],
+                y: vec![0.0, 1.0, 2.0, 3.0, 4.0],
+                u: vec![1.0, 5.0, 10.0, 25.0, -35.0],
+                v: vec![0.5, 0.0, 10.0, 15.0, 45.0],
+                color: Color::from_hex("#22252A").unwrap(),
+                length_pt: 16.0,
+                linewidth: 0.9,
+                alpha: 1.0,
+                label: Some("Wind".into()),
+                zorder: 1,
+            });
+        }
+
+        // 1: TriColor with auto-Delaunay and optional wireframe edges
+        let x = vec![0.0, 1.0, 2.0, 0.0, 1.0, 2.0, 0.0, 1.0, 2.0];
+        let y = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0];
+        let z = vec![0.0, 0.5, 1.0, 0.5, 1.5, 0.8, 1.0, 0.8, 0.2];
+        {
+            let ax = fig.axes_mut(1).unwrap();
+            ax.set_title("TriColor");
+            ax.add_series(SeriesSpec::TriColor {
+                x: x.clone(),
+                y: y.clone(),
+                z: z.clone(),
+                triangles: None,
+                colormap: "Viridis".into(),
+                vmin: None,
+                vmax: None,
+                edgecolor: Some(Color::from_hex("#22252A").unwrap()),
+                edgewidth: 0.5,
+                alpha: 1.0,
+                label: None,
+                zorder: 1,
+            });
+        }
+
+        // 2: TriContour filled bands + overlaid contour lines
+        {
+            let ax = fig.axes_mut(2).unwrap();
+            ax.set_title("TriContour");
+            ax.add_series(SeriesSpec::TriContour {
+                x: x.clone(),
+                y: y.clone(),
+                z: z.clone(),
+                triangles: None,
+                levels: vec![0.2, 0.5, 0.8, 1.1, 1.4],
+                filled: true,
+                colormap: "Fire".into(),
+                vmin: None,
+                vmax: None,
+                linewidth: 0.8,
+                alpha: 0.9,
+                label: None,
+                zorder: 1,
+            });
+            ax.add_series(SeriesSpec::TriContour {
+                x,
+                y,
+                z,
+                triangles: None,
+                levels: vec![0.5, 0.8, 1.1],
+                filled: false,
+                colormap: "Greys".into(),
+                vmin: Some(0.0),
+                vmax: Some(1.5),
+                linewidth: 1.0,
+                alpha: 1.0,
+                label: None,
+                zorder: 2,
+            });
+        }
+
+        let layout = solve_layout(&fig).unwrap();
+        for opts in [RenderOptions::fast(110.0), RenderOptions::quality(110.0)] {
+            let img = render_rgba_with_options(&fig, &opts).unwrap();
+            for al in &layout.axes {
+                let pb = al.plot_box;
+                let x0 = pt_to_px(pb.x, 110.0).floor() as u32;
+                let y0 = pt_to_px(pb.y, 110.0).floor() as u32;
+                let x1 = (pt_to_px(pb.right(), 110.0).ceil() as u32).min(img.width);
+                let y1 = (pt_to_px(pb.bottom(), 110.0).ceil() as u32).min(img.height);
+                let mut non_white = 0usize;
+                for py in y0..y1 {
+                    for px in x0..x1 {
+                        let idx = ((py * img.width + px) * 4) as usize;
+                        if img.pixels[idx] < 245
+                            || img.pixels[idx + 1] < 245
+                            || img.pixels[idx + 2] < 245
+                        {
+                            non_white += 1;
+                        }
+                    }
+                }
+                assert!(
+                    non_white > 150,
+                    "subplot {} should render visible pixels (non_white={non_white})",
+                    al.axes_id
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn insets_and_secondary_axes_all_four_sides_render() {
+        use megaplot_core::{AxesSpec, GridCell};
+
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.add_line(
+            0,
+            vec![0.0, 1.0, 2.0, 3.0, 4.0, 5.0],
+            vec![0.1, 0.9, 2.4, 2.6, 1.2, 0.4],
+            Some("Host"),
+        )
+        .unwrap();
+
+        let mut inset_ax = AxesSpec::new(
+            100,
+            GridCell {
+                row: 0,
+                col: 0,
+                rowspan: 1,
+                colspan: 1,
+            },
+        );
+        inset_ax.add_line(
+            vec![1.8, 2.0, 2.5, 3.0, 3.2],
+            vec![2.1, 2.4, 2.7, 2.6, 2.3],
+            None,
+            &Theme::ultraplot(),
+        );
+        inset_ax.config.xlim = Some((1.8, 3.2));
+        inset_ax.config.ylim = Some((2.0, 2.8));
+        inset_ax.config.facecolor = Some(Color::from_hex("#F8FAFC").unwrap());
+
+        let ax = fig.axes_mut(0).unwrap();
+        ax.set_xlabel("Primary X").set_ylabel("Primary Y");
+        ax.insets.push(InsetSpec {
+            bounds_frac: [0.55, 0.52, 0.40, 0.42],
+            indicate_zoom: true,
+            indicator_color: Color::from_hex("#c85a32").unwrap(),
+            indicator_linewidth: None,
+            indicator_facecolor: None,
+            indicator_dashed: false,
+            axes: Box::new(inset_ax),
+        });
+
+        for (side, lbl) in [
+            (Side::Top, "Sec Top"),
+            (Side::Right, "Sec Right"),
+            (Side::Bottom, "Sec Bottom"),
+            (Side::Left, "Sec Left"),
+        ] {
+            ax.config.secondary_axes.push(SecondaryAxisSpec {
+                side,
+                tick_values: vec![0.5, 1.5, 2.5],
+                tick_labels: vec!["A".into(), "B".into(), "C".into()],
+                label: Some(lbl.into()),
+            });
+        }
+
+        let layout = solve_layout(&fig).unwrap();
+        assert_eq!(layout.axes[0].insets.len(), 1);
+        assert!(layout.axes[0].insets[0].indicator_rect.is_some());
+        assert_eq!(layout.axes[0].insets[0].connectors.len(), 2);
+        assert_eq!(layout.axes[0].secondary_axes.len(), 4);
+
+        let cache = SceneCache::build(&fig, &layout).unwrap();
+        // Secondary axis labels + ticks must produce TextLabels on all 4 sides
+        for expected in ["Sec Top", "Sec Right", "Sec Bottom", "Sec Left", "A", "B", "C"] {
+            assert!(
+                cache.labels.iter().any(|l| l.text == expected),
+                "missing secondary axis label `{expected}` in SceneCache::labels"
+            );
+        }
+
+        let img = cache.render_rgba(120.0).unwrap();
+        assert!(count_non_bg_pixels(&img, [255, 255, 255, 255]) > 1500);
+    }
+
+    #[test]
+    fn geo_orthographic_and_globe3d_borders_rivers_limb_culling_and_diameter() {
+        use megaplot_core::GeoProjection;
+        // 1. Compare Geo Orthographic without vs with borders+rivers (and check 20 deg graticules)
+        let make_ortho_fig = |borders: bool, rivers: bool| -> FigureSpec {
+            let mut f = FigureSpec::subplots(1, 1);
+            f.axes_mut(0).unwrap().projection = AxesProjection::Geo {
+                projection: GeoProjection::Orthographic {
+                    center_lon: -15.0,
+                    center_lat: 35.0,
+                },
+                show_coastlines: true,
+                show_graticules: true,
+                ocean_color: Some(Color::from_hex("#DCEBF7").unwrap()),
+                land_color: Some(Color::from_hex("#EDEAE2").unwrap()),
+                show_borders: borders,
+                show_rivers: rivers,
+                center_lon: 0.0,
+                lonlim: None,
+                latlim: None,
+                boundinglat: None,
+                lon_step: None,
+                lat_step: None,
+                show_labels: false,
+                show_lon_labels: None,
+                show_lat_labels: None,
+                dms: false,
+                show_lakes: false,
+                round_boundary: true,
+                show_minor_graticules: None,
+                coast_color: None,
+                border_color: None,
+                river_color: None,
+                lake_color: None,
+            };
+            f
+        };
+        let geo_plain = make_ortho_fig(false, false);
+        let geo_full = make_ortho_fig(true, true);
+        let geo_plain_cache = SceneCache::build(&geo_plain, &solve_layout(&geo_plain).unwrap()).unwrap();
+        let geo_full_cache = SceneCache::build(&geo_full, &solve_layout(&geo_full).unwrap()).unwrap();
+        assert!(
+            geo_full_cache.indices_2d.len() > geo_plain_cache.indices_2d.len(),
+            "Geo show_borders + show_rivers should emit additional 2D polyline geometry"
+        );
+        let geo_img = geo_full_cache.render_rgba(110.0).unwrap();
+        assert!(count_non_bg_pixels(&geo_img, [255, 255, 255, 255]) > 2000);
+
+        // 2. Globe3D: default camera (~90% diameter), borders + rivers, and strict limb culling
+        let make_globe_fig = |borders: bool, rivers: bool, cull_test_dots: bool| -> FigureSpec {
+            let mut f = FigureSpec::subplots(1, 1);
+            let ax = f.axes_mut(0).unwrap();
+            ax.projection = AxesProjection::Globe3D {
+                camera: Camera3D::default(), // distance = 2.6, elev = 28, azim = -55
+                show_coastlines: true,
+                show_graticules: true,
+                ocean_color: Color::from_hex("#DCEBF7").unwrap(),
+                land_color: Color::from_hex("#EDEAE2").unwrap(),
+                show_borders: borders,
+                show_rivers: rivers,
+            };
+            if cull_test_dots {
+                // Center of view is (lon=-55, lat=28); antipode is (lon=125, lat=-28),
+                // and near-limb is ~88 deg away (lon=35, lat=0 -> dot ~ 0.0)
+                ax.add_series(SeriesSpec::Scatter {
+                    x: vec![125.0, 35.0],
+                    y: vec![-28.0, 0.0],
+                    sizes: vec![64.0, 64.0],
+                    color: Color::from_hex("#FF0000").unwrap(),
+                    c_values: None,
+                    colormap: None,
+                    vmin: None,
+                    vmax: None,
+                    marker: MarkerShape::Circle,
+                    edgecolor: None,
+                    edgewidth: 0.0,
+                    alpha: 1.0,
+                    label: None,
+                    zorder: 2,
+                });
+                // Trans-limb line crossing from front hemisphere to back hemisphere
+                ax.add_series(SeriesSpec::Line {
+                    x: vec![-55.0, 35.0, 125.0],
+                    y: vec![28.0, 0.0, -28.0],
+                    label: None,
+                    color: Color::from_hex("#c85a32").unwrap(),
+                    linewidth: 1.5,
+                    linestyle: LineStyle::Solid,
+                    marker: MarkerShape::None,
+                    markersize: 0.0,
+                    alpha: 1.0,
+                    step: StepMode::None,
+                    zorder: 3,
+                });
+            }
+            f
+        };
+
+        let g_plain = make_globe_fig(false, false, false);
+        let g_full = make_globe_fig(true, true, false);
+        let g_culled = make_globe_fig(false, false, true);
+
+        let layout = solve_layout(&g_plain).unwrap();
+        let pb = layout.axes[0].plot_box;
+        let g_plain_cache = SceneCache::build(&g_plain, &layout).unwrap();
+        let g_full_cache = SceneCache::build(&g_full, &layout).unwrap();
+        let g_culled_cache = SceneCache::build(&g_culled, &layout).unwrap();
+
+        // Borders + rivers add 3D line geometry
+        let plain_lines = match g_plain_cache.items.iter().find(|it| matches!(it, SceneItem::BatchGlobe(_))) {
+            Some(SceneItem::BatchGlobe(bg)) => bg.line_range.len(),
+            _ => panic!("expected BatchGlobe"),
+        };
+        let full_lines = match g_full_cache.items.iter().find(|it| matches!(it, SceneItem::BatchGlobe(_))) {
+            Some(SceneItem::BatchGlobe(bg)) => bg.line_range.len(),
+            _ => panic!("expected BatchGlobe"),
+        };
+        assert!(
+            full_lines > plain_lines,
+            "Globe3D show_borders + show_rivers must add 3D line geometry ({full_lines} vs {plain_lines})"
+        );
+
+        // Near-limb / back-hemisphere red dots must be completely culled (solid_range == 0)
+        let culled_solid = match g_culled_cache.items.iter().find(|it| matches!(it, SceneItem::BatchGlobe(_))) {
+            Some(SceneItem::BatchGlobe(bg)) => bg.solid_range.len(),
+            _ => panic!("expected BatchGlobe"),
+        };
+        assert_eq!(
+            culled_solid, 0,
+            "near/behind-limb Scatter points must be culled so none poke past horizon"
+        );
+
+        // Verify projected globe diameter fills ~88-92% of plot_box height
+        let img = g_full_cache.render_rgba(120.0).unwrap();
+        let cx_px = pt_to_px(pb.center_x(), 120.0).round() as i32;
+        let cy_px = pt_to_px(pb.center_y(), 120.0).round() as i32;
+        let pb_h_px = pt_to_px(pb.height, 120.0);
+        let y0 = pt_to_px(pb.y, 120.0).floor() as i32;
+        let y1 = (pt_to_px(pb.bottom(), 120.0).ceil() as i32).min(img.height as i32 - 1);
+        let mut min_non_white_y = i32::MAX;
+        let mut max_non_white_y = i32::MIN;
+        for py in y0..=y1 {
+            let idx = ((py as u32 * img.width + cx_px as u32) * 4) as usize;
+            if img.pixels[idx] < 248 || img.pixels[idx + 1] < 248 || img.pixels[idx + 2] < 248 {
+                min_non_white_y = min_non_white_y.min(py);
+                max_non_white_y = max_non_white_y.max(py);
+            }
+        }
+        let diam_px = (max_non_white_y - min_non_white_y) as f64;
+        let fill_ratio = diam_px / pb_h_px;
+        assert!(
+            (0.86..=0.94).contains(&fill_ratio),
+            "Globe3D should fill ~88-90% of plot_box height (got fill_ratio={fill_ratio:.3}, diam={diam_px}, pb_h={pb_h_px}, cy={cy_px})"
+        );
+    }
+
+    #[test]
+    fn retained_gpu_scene_2d_pan_zoom_and_3d_orbit() {
+        let mut fig = FigureSpec::subplots(1, 2);
+        let n = 5000usize;
+        let x: Vec<f64> = (0..n).map(|i| i as f64 / n as f64).collect();
+        let y: Vec<f64> = x.iter().map(|&v| (v * 20.0).sin()).collect();
+        fig.add_line(0, x.clone(), y.clone(), Some("Wave")).unwrap();
+        fig.axes[0].add_series(SeriesSpec::Scatter {
+            x: x[..200].to_vec(),
+            y: y[..200].to_vec(),
+            sizes: vec![20.0],
+            color: Color::from_hex("#d95f02").unwrap(),
+            c_values: None,
+            colormap: None,
+            vmin: None,
+            vmax: None,
+            marker: MarkerShape::Circle,
+            edgecolor: None,
+            edgewidth: 0.0,
+            alpha: 0.9,
+            label: None,
+            zorder: 2,
+        });
+
+        fig.axes[1].projection = AxesProjection::ThreeD(Camera3D::default());
+        fig.axes[1].add_series(SeriesSpec::Line3D {
+            x: vec![0.0, 1.0, 0.5],
+            y: vec![0.0, 0.5, 1.0],
+            z: vec![0.0, 1.0, 0.2],
+            color: Color::from_hex("#2b5b84").unwrap(),
+            linewidth: 2.0,
+            alpha: 1.0,
+            label: None,
+        });
+
+        let layout = solve_layout(&fig).unwrap();
+        let retained = RetainedGpuScene::build(&fig, &layout, &RenderOptions::fast(110.0)).unwrap();
+
+        let base_img = retained.render_interactive(&fig, 110.0, false, true).unwrap();
+        assert!(base_img.width > 0 && base_img.height > 0);
+        assert_eq!(base_img.pixels.len(), (base_img.width * base_img.height * 4) as usize);
+
+        // Pan + zoom 2D axes and orbit 3D camera using only uniform updates (zero rebuild)
+        fig.axes[0].config.xlim = Some((0.2, 0.7));
+        fig.axes[0].config.ylim = Some((-0.8, 0.8));
+        if let AxesProjection::ThreeD(cam) = &mut fig.axes[1].projection {
+            cam.azim_deg += 35.0;
+            cam.elev_deg += 12.0;
+        }
+        let moved_img = retained.render_interactive(&fig, 110.0, false, true).unwrap();
+        assert_eq!(moved_img.width, base_img.width);
+        assert_eq!(moved_img.height, base_img.height);
+        assert_ne!(
+            moved_img.pixels, base_img.pixels,
+            "pan/zoom/orbit uniform update must visibly update framebuffer"
+        );
+    }
+
+    #[test]
+    fn extra_titles_and_colorbar_extend_caps_tessellate_and_render() {
+        use megaplot_core::{ColorbarExtend, GuideSpec, GuideTarget, Side};
+
+        let mut fig = FigureSpec::subplots(1, 2);
+        fig.add_line(0, vec![0.0, 1.0, 2.0], vec![1.0, 3.0, 2.0], None)
+            .unwrap();
+        let cfg = &mut fig.axes[0].config;
+        cfg.title = Some("Center".to_string());
+        cfg.ltitle = Some("Left".to_string());
+        cfg.rtitle = Some("Right".to_string());
+        cfg.ultitle = Some("UL".to_string());
+        cfg.uctitle = Some("UC".to_string());
+        cfg.urtitle = Some("UR".to_string());
+        cfg.lltitle = Some("LL".to_string());
+        cfg.lctitle = Some("LC".to_string());
+        cfg.lrtitle = Some("LR".to_string());
+
+        fig.add_line(1, vec![0.0, 1.0], vec![0.0, 1.0], None).unwrap();
+        fig.guides.push(GuideSpec::Colorbar {
+            target: GuideTarget::Axes(0),
+            side: Side::Right,
+            colormap: "Viridis".to_string(),
+            vmin: 0.0,
+            vmax: 10.0,
+            label: Some("Vert".to_string()),
+            ticks: None,
+            width_pt: None,
+            pad_pt: None,
+            extend: ColorbarExtend::Both,
+            inset: None,
+            norm: None,
+            length_frac: None,
+            draw_edges: false,
+            reverse: false,
+            tick_loc: None,
+            locator: None,
+            formatter: None,
+        });
+        fig.guides.push(GuideSpec::Colorbar {
+            target: GuideTarget::Axes(1),
+            side: Side::Bottom,
+            colormap: "Fire".to_string(),
+            vmin: -1.0,
+            vmax: 1.0,
+            label: Some("Horiz".to_string()),
+            ticks: None,
+            width_pt: None,
+            pad_pt: None,
+            extend: ColorbarExtend::Min,
+            inset: None,
+            norm: None,
+            length_frac: None,
+            draw_edges: false,
+            reverse: false,
+            tick_loc: None,
+            locator: None,
+            formatter: None,
+        });
+
+        let layout = solve_layout(&fig).unwrap();
+        let scene = SceneCache::build(&fig, &layout).unwrap();
+        for expected in ["Center", "Left", "Right", "UL", "UC", "UR", "LL", "LC", "LR"] {
+            assert!(
+                scene.labels.iter().any(|l| l.text == expected),
+                "missing extra title {expected}"
+            );
+        }
+        let img = render_rgba(&fig, 96.0).unwrap();
+        assert!(img.width > 0 && img.height > 0);
+    }
+
+    #[test]
+    fn taylor_diagram_quadrants_rmsd_and_clipping_render() {
+        for &quadrant in &[1_u8, 2_u8] {
+            let mut fig = FigureSpec::subplots(1, 1);
+            fig.axes[0].projection = AxesProjection::Taylor {
+                quadrant,
+                std_max: Some(1.5),
+                ref_std: Some(1.0),
+                show_rmsd: true,
+                corr_ticks: Vec::new(),
+                theta_unit: None,
+                corr_label: None,
+            };
+            // Include points both inside and outside smax=1.5 to verify arc clipping
+            fig.axes[0].add_series(SeriesSpec::Line {
+                x: vec![0.4, 0.8, 1.8],
+                y: vec![0.5, 0.6, 1.2],
+                label: Some("Model A".to_string()),
+                color: Color::from_hex("#2b5b84").unwrap(),
+                linewidth: 1.5,
+                linestyle: LineStyle::Solid,
+                marker: MarkerShape::Circle,
+                markersize: 5.0,
+                alpha: 1.0,
+                step: megaplot_core::StepMode::None,
+                zorder: 2,
+            });
+            fig.axes[0].add_series(SeriesSpec::ErrorBar {
+                x: vec![0.7, 2.0],
+                y: vec![0.4, 0.4],
+                xerr: Some(vec![0.1, 0.1]),
+                yerr: Some(vec![0.1, 0.1]),
+                color: Color::from_hex("#c85a32").unwrap(),
+                linewidth: 1.0,
+                capsize: 3.0,
+                marker: MarkerShape::Square,
+                markersize: 4.0,
+                alpha: 1.0,
+                label: Some("Obs".to_string()),
+                zorder: 3,
+            });
+
+            let layout = solve_layout(&fig).unwrap();
+            let scene = SceneCache::build(&fig, &layout).unwrap();
+            assert!(scene.labels.iter().any(|l| l.text == "0.99"));
+            if quadrant == 2 {
+                assert!(scene.labels.iter().any(|l| l.text == "-0.6"));
+            }
+            let img = render_rgba(&fig, 96.0).unwrap();
+            assert!(img.width > 0 && img.height > 0);
+        }
+    }
+
+    #[test]
+    fn wcs_overlays_beam_scalebar_and_new_geo_projections_render() {
+        use megaplot_core::GeoProjection;
+        use megaplot_geo::{WcsBeamSpec, WcsOverlaySpec, WcsProjection, WcsScalebarSpec, WcsSpec};
+
+        let mut fig = FigureSpec::subplots(1, 3);
+        let mut wcs = WcsSpec {
+            projection: WcsProjection::Tan,
+            crpix: [32.0, 32.0],
+            crval: [180.0, 30.0],
+            cd: [[-0.02, 0.0], [0.0, 0.02]],
+            grid_linestyle: ":".to_string(),
+            grid_linewidth: 0.9,
+            ..Default::default()
+        };
+        wcs.overlays.push(WcsOverlaySpec {
+            frame: "GALACTIC".to_string(),
+            show_grid: true,
+            grid_color_hex: None,
+            grid_alpha: 0.7,
+            grid_linestyle: "-.".to_string(),
+            grid_linewidth: 0.7,
+            spacing_lon_deg: None,
+            spacing_lat_deg: None,
+            formatter_lon: Default::default(),
+            formatter_lat: Default::default(),
+            show_top_ticks: true,
+            show_right_ticks: true,
+            label_lon: Some("l".to_string()),
+            label_lat: Some("b".to_string()),
+        });
+        wcs.beam = Some(WcsBeamSpec {
+            major_deg: 0.25,
+            minor_deg: 0.12,
+            pa_deg: 35.0,
+            corner: "bottom left".to_string(),
+            facecolor_hex: None,
+            edgecolor_hex: None,
+            frame: true,
+            pad_frac: 0.06,
+        });
+        wcs.scalebar = Some(WcsScalebarSpec {
+            length_deg: 0.5,
+            label: None,
+            corner: "bottom right".to_string(),
+            color_hex: None,
+            linewidth: 2.0,
+            frame: true,
+            pad_frac: 0.06,
+        });
+
+        fig.axes[0].projection = AxesProjection::Wcs(wcs);
+        fig.axes[0].add_series(SeriesSpec::Image {
+            data: vec![0.5; 64 * 64],
+            nrows: 64,
+            ncols: 64,
+            extent: Some([0.0, 64.0, 0.0, 64.0]),
+            colormap: "Fire".to_string(),
+            vmin: Some(0.0),
+            vmax: Some(1.0),
+            origin_lower: true,
+            interpolation: megaplot_core::Interpolation::Bilinear,
+            alpha: 1.0,
+            label: None,
+            zorder: 0,
+        });
+
+        fig.axes[1].projection = AxesProjection::Geo {
+            projection: GeoProjection::Hammer,
+            show_coastlines: true,
+            show_graticules: true,
+            ocean_color: None,
+            land_color: None,
+            show_borders: false,
+            show_rivers: false,
+            center_lon: 0.0,
+            lonlim: None,
+            latlim: None,
+            boundinglat: None,
+            lon_step: None,
+            lat_step: None,
+            show_labels: false,
+            show_lon_labels: None,
+            show_lat_labels: None,
+            dms: false,
+            show_lakes: false,
+            round_boundary: true,
+            show_minor_graticules: None,
+            coast_color: None,
+            border_color: None,
+            river_color: None,
+            lake_color: None,
+        };
+        fig.axes[2].projection = AxesProjection::Geo {
+            projection: GeoProjection::NorthPolarStereo { center_lon: 0.0 },
+            show_coastlines: true,
+            show_graticules: true,
+            ocean_color: None,
+            land_color: None,
+            show_borders: false,
+            show_rivers: false,
+            center_lon: 0.0,
+            lonlim: None,
+            latlim: None,
+            boundinglat: None,
+            lon_step: None,
+            lat_step: None,
+            show_labels: false,
+            show_lon_labels: None,
+            show_lat_labels: None,
+            dms: false,
+            show_lakes: false,
+            round_boundary: true,
+            show_minor_graticules: None,
+            coast_color: None,
+            border_color: None,
+            river_color: None,
+            lake_color: None,
+        };
+
+        let layout = solve_layout(&fig).unwrap();
+        let scene = SceneCache::build(&fig, &layout).unwrap();
+        assert!(scene.labels.iter().any(|l| l.text == "30'"));
+
+        let retained = RetainedGpuScene::build(&fig, &layout, &RenderOptions::fast(96.0)).unwrap();
+        fig.axes[0].config.xlim = Some((10.0, 54.0));
+        fig.axes[0].config.ylim = Some((10.0, 54.0));
+        let panned = retained.render_interactive(&fig, 96.0, false, true).unwrap();
+        assert!(panned.width > 0 && panned.height > 0);
+    }
+
+    #[test]
+    fn wave_b_new_scales_and_eight_geo_projections_wgpu() {
+        use megaplot_core::{AxesProjection, GeoProjection, ScaleKind};
+
+        // 1. Figure with Logit, Power, SineLat, Inverse, and MercatorLat scales
+        let mut fig = FigureSpec::subplots(2, 3);
+        fig.grid.share_x = megaplot_core::ShareMode::None;
+        fig.grid.share_y = megaplot_core::ShareMode::None;
+
+        fig.add_line(0, vec![0.02, 0.25, 0.5, 0.75, 0.98], vec![0.05, 0.2, 0.5, 0.8, 0.95], None).unwrap();
+        fig.axes[0].config.xscale = ScaleKind::Logit;
+        fig.axes[0].config.yscale = ScaleKind::Logit;
+
+        fig.add_line(1, vec![-9.0, -4.0, 0.0, 4.0, 9.0], vec![0.0, 1.0, 4.0, 9.0, 16.0], None).unwrap();
+        fig.axes[1].config.xscale = ScaleKind::Power {
+            gamma: 0.5,
+            inverse: false,
+        };
+        fig.axes[1].config.yscale = ScaleKind::Power {
+            gamma: 0.5,
+            inverse: false,
+        };
+
+        fig.add_line(2, vec![0.0, 1.0, 2.0, 3.0], vec![-60.0, -20.0, 20.0, 60.0], None).unwrap();
+        fig.axes[2].config.yscale = ScaleKind::SineLat;
+
+        fig.add_line(3, vec![1.0, 2.0, 5.0, 10.0], vec![1.0, 2.0, 4.0, 8.0], None).unwrap();
+        fig.axes[3].config.xscale = ScaleKind::Inverse;
+        fig.axes[3].config.yscale = ScaleKind::Inverse;
+
+        fig.add_line(4, vec![0.0, 1.0, 2.0, 3.0], vec![-70.0, -20.0, 20.0, 70.0], None).unwrap();
+        fig.axes[4].config.yscale = ScaleKind::MercatorLat { thresh: 85.0 };
+
+        let img = render_rgba_with_options(&fig, &RenderOptions::fast(72.0))
+            .expect("wgpu render with new ScaleKinds should succeed");
+        assert!(img.width > 0 && img.height > 0);
+
+        // 2. All 8 new GeoProjection variants (including KavrayskiyVII, WinkelTripel, NorthPolarLaea)
+        for proj in [
+            GeoProjection::KavrayskiyVII { center_lon: 0.0 },
+            GeoProjection::WinkelTripel { center_lon: 0.0 },
+            GeoProjection::NorthPolarAeqd { center_lon: 0.0 },
+            GeoProjection::SouthPolarAeqd { center_lon: 0.0 },
+            GeoProjection::NorthPolarLaea { center_lon: 0.0 },
+            GeoProjection::SouthPolarLaea { center_lon: 0.0 },
+            GeoProjection::NorthPolarGnomonic { center_lon: 0.0 },
+            GeoProjection::SouthPolarGnomonic { center_lon: 0.0 },
+        ] {
+            let mut gfig = FigureSpec::subplots(1, 1);
+            gfig.axes[0].projection = AxesProjection::Geo {
+                projection: proj,
+                show_coastlines: true,
+                show_graticules: true,
+                ocean_color: None,
+                land_color: None,
+                show_borders: false,
+                show_rivers: false,
+                center_lon: 0.0,
+                lonlim: None,
+                latlim: None,
+                boundinglat: None,
+                lon_step: None,
+                lat_step: None,
+                show_labels: false,
+                show_lon_labels: None,
+                show_lat_labels: None,
+                dms: false,
+                show_lakes: false,
+                round_boundary: true,
+                show_minor_graticules: None,
+                coast_color: None,
+                border_color: None,
+                river_color: None,
+                lake_color: None,
+            };
+            let gimg = render_rgba_with_options(&gfig, &RenderOptions::fast(72.0))
+                .expect("wgpu render with new GeoProjection should succeed");
+            assert!(gimg.width > 0 && gimg.height > 0);
+        }
+    }
+
+    #[test]
+    fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_gridded() {
+        use megaplot_core::{
+            AbcLocation, AnnotationSpec, AxesProjection, ColorNorm, ColorbarExtend, GeoProjection,
+            GuideSpec, GuideTarget, LegendEntry, LegendLocation, LegendSwatchKind, ScaleKind,
+            SeriesSpec, Side, ThemeOverride,
+        };
+        use megaplot_style::{Color, HatchPattern, MarkerShape, TextAlign, TickDirection};
+
+        // 1. Custom colormap, ThemeOverride, per-axis formatting, Discrete colorbar, Legend, Annotation
+        let mut fig = FigureSpec::subplots(2, 2);
+        fig.custom_colormaps.insert(
+            "CustomRamp".to_string(),
+            vec![
+                [10, 20, 80, 255],
+                [60, 140, 190, 255],
+                [240, 210, 80, 255],
+                [200, 40, 30, 255],
+            ],
+        );
+        fig.theme_override = Some(ThemeOverride {
+            font_size: Some(9.5),
+            axes_facecolor: Some(Color::from_hex("#f7f9fc").unwrap()),
+            figure_facecolor: Some(Color::from_hex("#ffffff").unwrap()),
+            axes_grid: Some(true),
+            axes_grid_minor: Some(true),
+            grid_minor_alpha: Some(0.25),
+            ..ThemeOverride::default()
+        });
+
+        // Subplot 0: New ScaleKinds (Symlog, Power inverse, Exp, Cutoff, Asinh) + per-axis formatting + Annotations
+        {
+            let ax = fig.axes_mut(0).unwrap();
+            ax.add_series(SeriesSpec::Line {
+                x: vec![-10.0, -1.0, 0.0, 1.0, 10.0],
+                y: vec![-5.0, -0.5, 0.0, 0.5, 5.0],
+                label: Some("Signal".into()),
+                color: Color::from_hex("#1d4ed8").unwrap(),
+                linewidth: 1.5,
+                linestyle: LineStyle::Solid,
+                marker: MarkerShape::Circle,
+                markersize: 4.0,
+                alpha: 1.0,
+                step: StepMode::None,
+                zorder: 1,
+            });
+            ax.config.xscale = ScaleKind::Asinh { linear_width: 1.0 };
+            ax.config.yscale = ScaleKind::Symlog {
+                linthresh: 1.0,
+                linscale: 1.0,
+                base: 10.0,
+            };
+            ax.config.grid_minor_x = Some(true);
+            ax.config.grid_minor_y = Some(true);
+            ax.config.tick_rotation_y = 30.0;
+            ax.config.tick_label_size_x = Some(7.5);
+            ax.config.tick_label_size_y = Some(8.5);
+            ax.config.tick_dir_x = Some(TickDirection::InOut);
+            ax.config.tick_dir_y = Some(TickDirection::In);
+            ax.config.x_tick_loc = Some(Side::Top);
+            ax.config.y_tick_loc = Some(Side::Right);
+            ax.config.x_bounds = Some((-8.0, 8.0));
+            ax.config.y_bounds = Some((-4.0, 4.0));
+            ax.config.x_spine_loc = Some("zero".to_string());
+            ax.config.y_spine_loc = Some("center".to_string());
+            ax.config.abc_override = Some("i".to_string());
+            ax.config.abc_loc_override = Some(AbcLocation::UpperLeftInner);
+            ax.add_annotation(AnnotationSpec {
+                text: "Rotated Halo".to_string(),
+                x: 0.5,
+                y: 0.5,
+                color: Some(Color::from_hex("#111827").unwrap()),
+                font_size: Some(9.0),
+                align: TextAlign::Center,
+                in_axes_fraction: true,
+                rotation_deg: 25.0,
+                border_color: Some(Color::WHITE),
+                border_width: 1.5,
+                bbox_facecolor: Some(Color::from_hex("#fef3c7").unwrap()),
+                bbox_edgecolor: Some(Color::from_hex("#d97706").unwrap()),
+                bbox_pad: 3.0,
+            });
+        }
+
+        // Subplot 1: QuadMesh with custom reversed colormap + Discrete colorbar (reverse + draw_edges + tick_loc) + Legend upgrades
+        {
+            let ax = fig.axes_mut(1).unwrap();
+            ax.config.xscale = ScaleKind::Power {
+                gamma: 2.0,
+                inverse: true,
+            };
+            ax.config.yscale = ScaleKind::Cutoff {
+                thresholds: vec![1.0, 3.0],
+                scales: vec![1.0, 0.2, 1.0],
+            };
+            ax.config.color_norm = ColorNorm::Discrete {
+                boundaries: vec![0.0, 2.5, 5.0, 7.5, 10.0],
+                inner: Box::new(ColorNorm::Linear),
+            };
+            ax.add_series(SeriesSpec::QuadMesh {
+                x_edges: vec![0.0, 1.0, 2.0, 3.0, 4.0],
+                y_edges: vec![0.0, 1.5, 3.0, 4.5],
+                z: vec![
+                    1.0, 3.0, 6.0, 9.0, 2.0, 4.0, 7.0, 8.0, 1.5, 5.5, 6.5, 9.5,
+                ],
+                nrows: 3,
+                ncols: 4,
+                colormap: "CustomRamp_r".to_string(),
+                vmin: Some(0.0),
+                vmax: Some(10.0),
+                alpha: 1.0,
+                label: Some("Mesh".into()),
+                zorder: 0,
+            });
+            fig.guides.push(GuideSpec::Colorbar {
+                target: GuideTarget::Axes(1),
+                side: Side::Right,
+                colormap: "CustomRamp".to_string(),
+                vmin: 0.0,
+                vmax: 10.0,
+                label: Some("Discrete".into()),
+                ticks: None,
+                width_pt: None,
+                pad_pt: None,
+                extend: ColorbarExtend::Both,
+                inset: None,
+                norm: Some(ColorNorm::Discrete {
+                    boundaries: vec![0.0, 2.5, 5.0, 7.5, 10.0],
+                    inner: Box::new(ColorNorm::Power { gamma: 0.8 }),
+                }),
+                length_frac: Some(0.8),
+                draw_edges: true,
+                reverse: true,
+                tick_loc: Some(Side::Left),
+                locator: None,
+                formatter: None,
+            });
+            fig.guides.push(GuideSpec::Legend {
+                target: GuideTarget::Axes(1),
+                loc: LegendLocation::UpperLeft,
+                entries: vec![
+                    LegendEntry {
+                        label: "Hatched".into(),
+                        color: Color::from_hex("#3b82f6").unwrap(),
+                        kind: LegendSwatchKind::Patch,
+                        markersize: None,
+                        edgecolor: Some(Color::from_hex("#1e3a8a").unwrap()),
+                        hatch: Some(HatchPattern::Slash),
+                    },
+                    LegendEntry {
+                        label: "BigPt".into(),
+                        color: Color::from_hex("#ef4444").unwrap(),
+                        kind: LegendSwatchKind::Marker {
+                            marker: MarkerShape::Star,
+                        },
+                        markersize: Some(7.0),
+                        edgecolor: Some(Color::BLACK),
+                        hatch: None,
+                    },
+                ],
+                title: Some("Items".into()),
+                ncols: Some(1),
+                frameon: Some(true),
+                fontsize: Some(7.5),
+                order: None,
+                center: false,
+                alphabetize: false,
+                reverse: false,
+                facecolor: Some(Color::from_hex("#f3f4f6").unwrap()),
+                edgecolor: Some(Color::from_hex("#111827").unwrap()),
+                frame_alpha: Some(0.85),
+            });
+        }
+
+        // Subplot 2: Geo QuadMesh + Contourf + Contour on Robinson (with antimeridian & NaNs)
+        {
+            let ax = fig.axes_mut(2).unwrap();
+            ax.projection = AxesProjection::Geo {
+                projection: GeoProjection::Robinson,
+                show_coastlines: true,
+                show_graticules: true,
+                ocean_color: None,
+                land_color: None,
+                show_borders: true,
+                show_rivers: false,
+                center_lon: 0.0,
+                lonlim: None,
+                latlim: None,
+                boundinglat: None,
+                lon_step: None,
+                lat_step: None,
+                show_labels: false,
+                show_lon_labels: None,
+                show_lat_labels: None,
+                dms: false,
+                show_lakes: false,
+                round_boundary: true,
+                show_minor_graticules: None,
+                coast_color: None,
+                border_color: None,
+                river_color: None,
+                lake_color: None,
+            };
+            let x_edges: Vec<f64> = (-180..=180).step_by(30).map(|v| v as f64).collect();
+            let y_edges: Vec<f64> = (-90..=90).step_by(30).map(|v| v as f64).collect();
+            let ncols = x_edges.len() - 1;
+            let nrows = y_edges.len() - 1;
+            let mut z = Vec::with_capacity(nrows * ncols);
+            for r in 0..nrows {
+                for c in 0..ncols {
+                    if r == 0 && c == 0 {
+                        z.push(f64::NAN);
+                    } else {
+                        z.push((r as f64) * 1.5 + (c as f64) * 0.5);
+                    }
+                }
+            }
+            ax.add_series(SeriesSpec::QuadMesh {
+                x_edges,
+                y_edges,
+                z,
+                nrows,
+                ncols,
+                colormap: "CustomRamp".to_string(),
+                vmin: Some(0.0),
+                vmax: Some(14.0),
+                alpha: 0.85,
+                label: None,
+                zorder: 0,
+            });
+            let cx: Vec<f64> = (-180..=180).step_by(30).map(|v| v as f64).collect();
+            let cy: Vec<f64> = (-80..=80).step_by(20).map(|v| v as f64).collect();
+            let cz: Vec<f64> = cy
+                .iter()
+                .flat_map(|&lat| cx.iter().map(move |&lon| (lon / 90.0).cos() * (lat / 45.0).cos()))
+                .collect();
+            ax.add_series(SeriesSpec::Contour {
+                x: cx,
+                y: cy,
+                z: cz,
+                nrows: 9,
+                ncols: 13,
+                levels: vec![-0.8, -0.4, 0.0, 0.4, 0.8],
+                filled: false,
+                colormap: "Viridis".to_string(),
+                vmin: Some(-1.0),
+                vmax: Some(1.0),
+                linewidth: 0.9,
+                alpha: 0.9,
+                label: None,
+                zorder: 2,
+            });
+        }
+
+        // Subplot 3: Geo Image + filled Contour on Orthographic
+        {
+            let ax = fig.axes_mut(3).unwrap();
+            ax.projection = AxesProjection::Geo {
+                projection: GeoProjection::Orthographic {
+                    center_lon: 0.0,
+                    center_lat: 20.0,
+                },
+                show_coastlines: true,
+                show_graticules: true,
+                ocean_color: None,
+                land_color: None,
+                show_borders: false,
+                show_rivers: false,
+                center_lon: 0.0,
+                lonlim: None,
+                latlim: None,
+                boundinglat: None,
+                lon_step: None,
+                lat_step: None,
+                show_labels: false,
+                show_lon_labels: None,
+                show_lat_labels: None,
+                dms: false,
+                show_lakes: false,
+                round_boundary: true,
+                show_minor_graticules: None,
+                coast_color: None,
+                border_color: None,
+                river_color: None,
+                lake_color: None,
+            };
+            let nrows = 8;
+            let ncols = 16;
+            let img_data: Vec<f64> = (0..nrows * ncols)
+                .map(|i| (i as f64) / ((nrows * ncols) as f64))
+                .collect();
+            ax.add_series(SeriesSpec::Image {
+                data: img_data,
+                nrows,
+                ncols,
+                extent: Some([-180.0, 180.0, -85.0, 85.0]),
+                colormap: "CustomRamp".to_string(),
+                vmin: Some(0.0),
+                vmax: Some(1.0),
+                origin_lower: true,
+                interpolation: Interpolation::Nearest,
+                alpha: 0.65,
+                label: None,
+                zorder: 0,
+            });
+            let cx: Vec<f64> = (-120..=120).step_by(30).map(|v| v as f64).collect();
+            let cy: Vec<f64> = (-60..=60).step_by(20).map(|v| v as f64).collect();
+            let cz: Vec<f64> = cy
+                .iter()
+                .flat_map(|&lat| cx.iter().map(move |&lon| (lon / 60.0).sin() + (lat / 45.0).cos()))
+                .collect();
+            ax.add_series(SeriesSpec::Contour {
+                x: cx,
+                y: cy,
+                z: cz,
+                nrows: 7,
+                ncols: 9,
+                levels: vec![-1.0, 0.0, 1.0, 2.0],
+                filled: true,
+                colormap: "Fire".to_string(),
+                vmin: Some(-1.5),
+                vmax: Some(2.0),
+                linewidth: 0.8,
+                alpha: 0.7,
+                label: None,
+                zorder: 1,
+            });
+        }
+
+        let layout = solve_layout(&fig).unwrap();
+        let scene = SceneCache::build(&fig, &layout).unwrap();
+        assert_eq!(scene.clear_color, Color::from_hex("#ffffff").unwrap());
+        assert!(
+            scene.labels.iter().any(|l| {
+                l.text == "Rotated Halo"
+                    && (l.rotation_deg - 25.0).abs() < 1e-6
+                    && l.border_color == Some(Color::WHITE)
+                    && (l.border_width_pt - 1.5).abs() < 1e-6
+            }),
+            "annotation rotation & halo must propagate into TextLabel"
+        );
+        assert!(
+            scene
+                .labels
+                .iter()
+                .any(|l| (l.rotation_deg - 30.0).abs() < 1e-6 && (l.font_size_pt - 8.5).abs() < 1e-6),
+            "tick_rotation_y and tick_label_size_y must propagate into TextLabel"
+        );
+
+        let img = render_rgba_with_layout(&fig, &layout, 96.0).unwrap();
+        assert!(img.width > 0 && img.height > 0);
+        assert!(count_non_bg_pixels(&img, [255, 255, 255, 255]) > 1500);
+
+        let retained = RetainedGpuScene::build(&fig, &layout, &RenderOptions::fast(96.0)).unwrap();
+        fig.axes[0].config.xlim = Some((-5.0, 5.0));
+        fig.axes[0].config.ylim = Some((-2.0, 2.0));
+        let panned = retained.render_interactive(&fig, 96.0, false, true).unwrap();
+        assert!(panned.width > 0 && panned.height > 0);
+    }
+
+    #[test]
+    fn regional_geo_polar_config_taylor_units_and_interactive_locator_wgpu() {
+        use megaplot_core::{
+            AxesProjection, FormatterSpec, GeoProjection, LocatorSpec, PolarConfig, SeriesSpec,
+        };
+
+        // 1. Regional Geo (Europe) with lonlim/latlim, boundary labels, lakes, and custom colors
+        let mut geo_fig = FigureSpec::subplots(1, 1);
+        geo_fig.axes[0].projection = AxesProjection::Geo {
+            projection: GeoProjection::PlateCarree,
+            show_coastlines: true,
+            show_graticules: true,
+            ocean_color: Some(Color::from_hex("#cfe7f5").unwrap()),
+            land_color: Some(Color::from_hex("#ebe5d8").unwrap()),
+            show_borders: true,
+            show_rivers: true,
+            center_lon: 0.0,
+            lonlim: Some((-15.0, 45.0)),
+            latlim: Some((35.0, 70.0)),
+            boundinglat: None,
+            lon_step: Some(15.0),
+            lat_step: Some(10.0),
+            show_labels: true,
+            show_lon_labels: Some(true),
+            show_lat_labels: Some(true),
+            dms: false,
+            show_lakes: true,
+            round_boundary: true,
+            show_minor_graticules: Some(true),
+            coast_color: Some(Color::from_hex("#334155").unwrap()),
+            border_color: Some(Color::from_hex("#94a3b8").unwrap()),
+            river_color: Some(Color::from_hex("#2563eb").unwrap()),
+            lake_color: Some(Color::from_hex("#93c5fd").unwrap()),
+        };
+        let geo_layout = solve_layout(&geo_fig).unwrap();
+        let geo_scene = SceneCache::build(&geo_fig, &geo_layout).unwrap();
+        assert!(
+            geo_scene.labels.iter().any(|l| l.text == "15°E")
+                && geo_scene.labels.iter().any(|l| l.text == "50°N"),
+            "Geo regional labels must be emitted: {:?}",
+            geo_scene.labels.iter().map(|l| &l.text).collect::<Vec<_>>()
+        );
+        let geo_img = render_rgba_with_layout(&geo_fig, &geo_layout, 96.0).unwrap();
+        assert!(count_non_bg_pixels(&geo_img, [255, 255, 255, 255]) > 1500);
+
+        // 2. Polar with theta0_deg=90, theta_dir=-1, thetalim, r0, r_label_pos_deg, labels
+        let mut polar_fig = FigureSpec::subplots(1, 1);
+        polar_fig.axes[0].projection = AxesProjection::Polar;
+        polar_fig.axes[0].config.polar = PolarConfig {
+            theta0_deg: 90.0,
+            theta_dir: -1.0,
+            thetalim: Some((0.0, 180.0)),
+            r0: Some(1.0),
+            r_label_pos_deg: 45.0,
+            show_r_border: true,
+            r_scale_log: false,
+            theta_step_deg: Some(45.0),
+            theta_label: Some("Azimuth".into()),
+            r_label: Some("Radius".into()),
+        };
+        polar_fig.axes[0].config.ylim = Some((0.0, 5.0));
+        polar_fig.axes[0].add_series(SeriesSpec::Line {
+            x: vec![0.0, 0.785, 1.57, 2.356, 3.14],
+            y: vec![1.5, 2.5, 3.5, 4.0, 2.0],
+            label: None,
+            color: Color::from_hex("#dc2626").unwrap(),
+            linewidth: 1.8,
+            linestyle: LineStyle::Solid,
+            marker: MarkerShape::Circle,
+            markersize: 4.0,
+            alpha: 1.0,
+            step: StepMode::None,
+            zorder: 1,
+        });
+        let polar_layout = solve_layout(&polar_fig).unwrap();
+        let polar_scene = SceneCache::build(&polar_fig, &polar_layout).unwrap();
+        assert!(polar_scene.labels.iter().any(|l| l.text == "Azimuth"));
+        assert!(polar_scene.labels.iter().any(|l| l.text == "Radius"));
+        assert!(polar_scene.labels.iter().any(|l| l.text == "90°"));
+        assert!(!polar_scene.labels.iter().any(|l| l.text == "270°"));
+        let polar_img = render_rgba_with_layout(&polar_fig, &polar_layout, 96.0).unwrap();
+        assert!(polar_img.width > 0 && polar_img.height > 0);
+
+        // 3. Taylor Q1..=Q4 with corr_label, custom corr_ticks, and theta_unit="deg"
+        for &q in &[1_u8, 2_u8, 3_u8, 4_u8] {
+            let mut t_fig = FigureSpec::subplots(1, 1);
+            t_fig.axes[0].projection = AxesProjection::Taylor {
+                quadrant: q,
+                std_max: Some(2.0),
+                ref_std: Some(1.0),
+                show_rmsd: true,
+                corr_ticks: vec![0.0, 0.5, 0.8660254],
+                theta_unit: Some("deg".into()),
+                corr_label: Some("Angle / Corr".into()),
+            };
+            t_fig.axes[0].add_series(SeriesSpec::Scatter {
+                x: vec![0.8, -0.5],
+                y: vec![0.9, 0.7],
+                sizes: vec![24.0],
+                color: Color::from_hex("#2563eb").unwrap(),
+                c_values: None,
+                colormap: None,
+                vmin: None,
+                vmax: None,
+                marker: MarkerShape::Circle,
+                edgecolor: None,
+                edgewidth: 0.0,
+                alpha: 1.0,
+                label: None,
+                zorder: 2,
+            });
+            let t_layout = solve_layout(&t_fig).unwrap();
+            let t_scene = SceneCache::build(&t_fig, &t_layout).unwrap();
+            assert!(t_scene.labels.iter().any(|l| l.text == "Angle / Corr"));
+            assert!(t_scene.labels.iter().any(|l| l.text == "90°"));
+            assert!(t_scene.labels.iter().any(|l| l.text == "60°"));
+            assert!(t_scene.labels.iter().any(|l| l.text == "30°"));
+            let t_img = render_rgba_with_layout(&t_fig, &t_layout, 96.0).unwrap();
+            assert!(t_img.width > 0 && t_img.height > 0);
+        }
+
+        // 4. Interactive pan/zoom preserves live LocatorSpec & FormatterSpec
+        let mut live_fig = FigureSpec::subplots(1, 1);
+        live_fig
+            .add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], None)
+            .unwrap();
+        live_fig.axes[0].config.xlim = Some((0.0, 1.0));
+        live_fig.axes[0].config.ylim = Some((0.0, 1.0));
+        live_fig.axes[0].config.x_locator = Some(LocatorSpec::Multiple {
+            base: 0.25,
+            offset: 0.0,
+        });
+        live_fig.axes[0].config.x_formatter = Some(FormatterSpec::Percent {
+            xmax: 1.0,
+            decimals: Some(0),
+            symbol: "%".into(),
+        });
+        let live_layout = solve_layout(&live_fig).unwrap();
+        let retained =
+            RetainedGpuScene::build(&live_fig, &live_layout, &RenderOptions::fast(96.0)).unwrap();
+        live_fig.axes[0].config.xlim = Some((0.0, 0.5));
+        let panned = retained.render_interactive(&live_fig, 96.0, false, true).unwrap();
+        assert!(panned.width > 0 && panned.height > 0);
+    }
+
+    #[test]
+    fn visual_parity_fixes_inset_spines_abc_geo_polar_contourf() {
+        use megaplot_core::{AxesSpec, GeoProjection, GridCell, PolarConfig};
+
+        // 1. Inset zoom indicator facecolor, linewidth, solid vs dashed connectors
+        let mut inset_fig = FigureSpec::subplots(1, 1);
+        inset_fig
+            .add_line(0, vec![0.0, 1.0, 2.0, 3.0], vec![0.0, 1.0, 4.0, 9.0], None)
+            .unwrap();
+        let mut sub_ax = AxesSpec::new(
+            100,
+            GridCell {
+                row: 0,
+                col: 0,
+                rowspan: 1,
+                colspan: 1,
+            },
+        );
+        sub_ax.config.xlim = Some((0.5, 1.5));
+        sub_ax.config.ylim = Some((0.5, 2.5));
+        sub_ax.add_line(
+            vec![0.5, 1.0, 1.5],
+            vec![0.25, 1.0, 2.25],
+            None,
+            &Theme::ultraplot(),
+        );
+        inset_fig.axes[0].insets.push(InsetSpec {
+            bounds_frac: [0.55, 0.55, 0.35, 0.35],
+            indicate_zoom: true,
+            indicator_color: Color::from_hex("#dc2626").unwrap(),
+            indicator_linewidth: Some(1.6),
+            indicator_facecolor: Some(Color::rgba(0.95, 0.80, 0.80, 0.35)),
+            indicator_dashed: false,
+            axes: Box::new(sub_ax),
+        });
+        let inset_layout = solve_layout(&inset_fig).unwrap();
+        let inset_scene = SceneCache::build(&inset_fig, &inset_layout).unwrap();
+        assert!(inset_scene.vertices_2d.iter().any(|v| {
+            (v.color[0] - 0.95).abs() < 0.02 && (v.color[3] - 0.35).abs() < 0.02
+        }));
+
+        // 2. Cartesian uniform 4-spine color= + inner abc white halo
+        let mut cart_fig = FigureSpec::subplots(1, 1).with_abc(AbcConfig {
+            style: "a".to_string(),
+            loc: AbcLocation::UpperLeftInner,
+        });
+        cart_fig
+            .add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], None)
+            .unwrap();
+        let red = Color::from_hex("#dc2626").unwrap();
+        cart_fig.axes[0].config.x_color = Some(red);
+        cart_fig.axes[0].config.y_color = Some(red);
+        let cart_layout = solve_layout(&cart_fig).unwrap();
+        let cart_scene = SceneCache::build(&cart_fig, &cart_layout).unwrap();
+        let abc_lbl = cart_scene
+            .labels
+            .iter()
+            .find(|l| l.text == "a")
+            .expect("inner abc label must exist");
+        assert_eq!(abc_lbl.border_color, Some(Color::WHITE));
+        assert!((abc_lbl.border_width_pt - 2.0).abs() < 1e-6);
+        // Top and right spines should carry the red accent color too
+        let pb = cart_layout.axes[0].plot_box;
+        let has_red_top_spine = cart_scene.vertices_2d.iter().any(|v| {
+            (v.color[0] - red.r).abs() < 0.02
+                && (v.color[1] - red.g).abs() < 0.02
+                && (v.color[2] - red.b).abs() < 0.02
+                && (v.pos[1] as f64 - pb.y).abs() < 1.5
+        });
+        assert!(has_red_top_spine, "uniform x_color==y_color must color top spine");
+
+        // 3. Geo border & degree tick labels honor x_color / y_color
+        let mut geo_fig = FigureSpec::subplots(1, 1);
+        let blue = Color::from_hex("#1d4ed8").unwrap();
+        let green = Color::from_hex("#15803d").unwrap();
+        geo_fig.axes[0].config.x_color = Some(blue);
+        geo_fig.axes[0].config.y_color = Some(green);
+        geo_fig.axes[0].projection = AxesProjection::Geo {
+            projection: GeoProjection::PlateCarree,
+            show_coastlines: false,
+            show_graticules: true,
+            ocean_color: None,
+            land_color: None,
+            show_borders: false,
+            show_rivers: false,
+            center_lon: 0.0,
+            lonlim: Some((-20.0, 40.0)),
+            latlim: Some((20.0, 60.0)),
+            boundinglat: None,
+            lon_step: Some(20.0),
+            lat_step: Some(20.0),
+            show_labels: true,
+            show_lon_labels: Some(true),
+            show_lat_labels: Some(true),
+            dms: false,
+            show_lakes: false,
+            round_boundary: false,
+            show_minor_graticules: Some(false),
+            coast_color: None,
+            border_color: None,
+            river_color: None,
+            lake_color: None,
+        };
+        let geo_layout = solve_layout(&geo_fig).unwrap();
+        let geo_scene = SceneCache::build(&geo_fig, &geo_layout).unwrap();
+        let lon_lbl = geo_scene
+            .labels
+            .iter()
+            .find(|l| l.text.contains('E') || l.text.contains('W'))
+            .expect("geo lon tick label");
+        let lat_lbl = geo_scene
+            .labels
+            .iter()
+            .find(|l| l.text.contains('N') || l.text.contains('S'))
+            .expect("geo lat tick label");
+        assert_eq!(lon_lbl.color, blue);
+        assert_eq!(lat_lbl.color, green);
+
+        // 4. Polar annular hole (r0 < r_min), accent color, and small-radius label thinning
+        let mut polar_fig = FigureSpec::subplots(1, 1).with_size_in(1.8, 1.8);
+        polar_fig.axes[0].projection = AxesProjection::Polar;
+        polar_fig.axes[0].config.x_color = Some(red);
+        polar_fig.axes[0].config.y_color = Some(red);
+        polar_fig.axes[0].config.ylim = Some((0.5, 1.0));
+        polar_fig.axes[0].config.yticks = Some(vec![0.5, 0.6, 0.7, 0.8, 0.9, 1.0]);
+        polar_fig.axes[0].config.polar = PolarConfig {
+            theta0_deg: 0.0,
+            theta_dir: 1.0,
+            thetalim: Some((0.0, 180.0)),
+            r0: Some(0.0),
+            r_label_pos_deg: 22.5,
+            show_r_border: true,
+            r_scale_log: false,
+            theta_step_deg: Some(45.0),
+            theta_label: None,
+            r_label: None,
+        };
+        let polar_layout = solve_layout(&polar_fig).unwrap();
+        let pm = crate::tessellate_v2::PolarMapper::from_axes(
+            polar_layout.axes[0].plot_box,
+            polar_layout.axes[0].y_bounds,
+            &polar_fig.axes[0],
+        );
+        assert!(pm.outer_r < 55.0, "expected small polar radius, got {}", pm.outer_r);
+        assert!(
+            (pm.inner_r - 0.5 * pm.outer_r).abs() < 1e-6,
+            "expected inner_r == 0.5 * outer_r for r0=0, rlim=(0.5, 1.0)"
+        );
+        let polar_scene = SceneCache::build(&polar_fig, &polar_layout).unwrap();
+        assert!(polar_scene.labels.iter().all(|l| l.color == red));
+        let radial_labels: Vec<&crate::text::TextLabel> = polar_scene
+            .labels
+            .iter()
+            .filter(|l| !l.text.ends_with('°'))
+            .collect();
+        assert!(
+            radial_labels.iter().any(|l| l.text == "0.5"),
+            "annular radial labels must start at r_min: {:?}",
+            radial_labels.iter().map(|l| &l.text).collect::<Vec<_>>()
+        );
+        assert!(
+            radial_labels.len() < 6,
+            "small-radius polar subplot must thin colliding radial labels, got {}",
+            radial_labels.len()
+        );
+
+        // 5. contourf out-of-range band fill clamping (no white holes outside levels)
+        let mut cf_fig = FigureSpec::subplots(1, 1);
+        let xs = vec![0.0, 1.0, 2.0];
+        let ys = vec![0.0, 1.0, 2.0];
+        // All z values are either strictly below levels[0]=0.0 or strictly above levels[last]=3.0
+        let zs = vec![-2.0, -1.5, 5.0, -1.0, 4.5, 6.0, 4.0, 5.5, 7.0];
+        cf_fig.axes[0].add_series(SeriesSpec::Contour {
+            x: xs,
+            y: ys,
+            z: zs,
+            nrows: 3,
+            ncols: 3,
+            levels: vec![0.0, 1.0, 2.0, 3.0],
+            filled: true,
+            colormap: "viridis".into(),
+            vmin: Some(0.0),
+            vmax: Some(3.0),
+            linewidth: 0.8,
+            alpha: 1.0,
+            label: None,
+            zorder: 1,
+        });
+        let cf_layout = solve_layout(&cf_fig).unwrap();
+        let cf_scene = SceneCache::build(&cf_fig, &cf_layout).unwrap();
+        assert!(
+            cf_scene
+                .vertices_2d
+                .iter()
+                .all(|v| v.pos[0].is_finite() && v.pos[1].is_finite()),
+            "contourf out-of-range bands must never emit NaN/Inf vertices"
+        );
+        let cf_img = render_rgba_with_layout(&cf_fig, &cf_layout, 72.0).unwrap();
+        // Check a pixel inside the plot area is non-white (filled by under/over bands)
+        assert!(count_non_bg_pixels(&cf_img, [255, 255, 255, 255]) > 500);
     }
 }

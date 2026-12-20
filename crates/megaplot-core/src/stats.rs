@@ -465,12 +465,14 @@ fn pts_close(a: [f64; 2], b: [f64; 2], tol_sq: f64) -> bool {
     dx * dx + dy * dy <= tol_sq
 }
 
-fn stitch_segments(segments: &[(EdgeKey, EdgeKey, [f64; 2], [f64; 2])]) -> Vec<Vec<[f64; 2]>> {
+fn stitch_segments<K: Copy + Eq + std::hash::Hash>(
+    segments: &[(K, K, [f64; 2], [f64; 2])],
+) -> Vec<Vec<[f64; 2]>> {
     if segments.is_empty() {
         return Vec::new();
     }
 
-    let mut adj: HashMap<EdgeKey, Vec<usize>> = HashMap::with_capacity(segments.len() * 2);
+    let mut adj: HashMap<K, Vec<usize>> = HashMap::with_capacity(segments.len() * 2);
     for (idx, &(ka, kb, _, _)) in segments.iter().enumerate() {
         adj.entry(ka).or_default().push(idx);
         adj.entry(kb).or_default().push(idx);
@@ -480,9 +482,9 @@ fn stitch_segments(segments: &[(EdgeKey, EdgeKey, [f64; 2], [f64; 2])]) -> Vec<V
     let mut polylines: Vec<Vec<[f64; 2]>> = Vec::new();
 
     let trace_from = |start_seg: usize,
-                      start_key: EdgeKey,
+                      start_key: K,
                       used: &mut [bool],
-                      adj: &HashMap<EdgeKey, Vec<usize>>|
+                      adj: &HashMap<K, Vec<usize>>|
      -> (Vec<[f64; 2]>, bool) {
         used[start_seg] = true;
         let (ka, kb, pa, pb) = segments[start_seg];
@@ -1047,6 +1049,14 @@ pub fn compute_streamlines(
         if back_pts.len() < 2 {
             continue;
         }
+        // Skip very short stub streamlines (matching Matplotlib/UltraPlot `minlength` behavior)
+        let norm_len: f64 = back_pts
+            .windows(2)
+            .map(|w| ((w[1][0] - w[0][0]) / dx).hypot((w[1][1] - w[0][1]) / dy))
+            .sum();
+        if norm_len < 0.08 {
+            continue;
+        }
 
         for &(cx, cy) in fwd_trail.iter().chain(back_trail.iter()) {
             mask[cy * mask_n + cx] = true;
@@ -1059,6 +1069,658 @@ pub fn compute_streamlines(
     }
 
     out
+}
+
+#[inline]
+fn orient2d(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 {
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+}
+
+/// Positive iff `p` lies strictly inside the circumcircle of CCW triangle `(a, b, c)`.
+#[inline]
+fn incircle_ccw(a: [f64; 2], b: [f64; 2], c: [f64; 2], p: [f64; 2]) -> f64 {
+    let ax = a[0] - p[0];
+    let ay = a[1] - p[1];
+    let bx = b[0] - p[0];
+    let by = b[1] - p[1];
+    let cx = c[0] - p[0];
+    let cy = c[1] - p[1];
+    let ap = ax * ax + ay * ay;
+    let bp = bx * bx + by * by;
+    let cp = cx * cx + cy * cy;
+    ax * (by * cp - bp * cy) - ay * (bx * cp - bp * cx) + ap * (bx * cy - by * cx)
+}
+
+#[derive(Clone, Copy)]
+struct DelaunayTri {
+    verts: [usize; 3],
+    nbr: [usize; 3],
+    alive: bool,
+}
+
+/// Numerically robust Bowyer–Watson Delaunay triangulation over finite `(x[i], y[i])` points.
+///
+/// Coordinates are uniformly normalized to `[-1, 1]` internally for floating-point stability,
+/// duplicate and non-finite points are filtered gracefully, collinear or `< 3` point sets
+/// return an empty vector, and every output triangle is oriented counter-clockwise (CCW).
+pub fn delaunay_triangulate(x: &[f64], y: &[f64]) -> Vec<[u32; 3]> {
+    let n = x.len().min(y.len());
+    if n < 3 {
+        return Vec::new();
+    }
+
+    let mut finite: Vec<(f64, f64, u32)> = Vec::with_capacity(n);
+    let mut xmin = f64::INFINITY;
+    let mut xmax = f64::NEG_INFINITY;
+    let mut ymin = f64::INFINITY;
+    let mut ymax = f64::NEG_INFINITY;
+    for i in 0..n {
+        let xi = x[i];
+        let yi = y[i];
+        if xi.is_finite() && yi.is_finite() {
+            xmin = xmin.min(xi);
+            xmax = xmax.max(xi);
+            ymin = ymin.min(yi);
+            ymax = ymax.max(yi);
+            finite.push((xi, yi, i as u32));
+        }
+    }
+    if finite.len() < 3 {
+        return Vec::new();
+    }
+
+    // Uniform scaling preserves angles and circumcircles exactly.
+    let span = (xmax - xmin).max(ymax - ymin);
+    if !span.is_finite() || span <= 0.0 {
+        return Vec::new();
+    }
+    let cx = 0.5 * (xmin + xmax);
+    let cy = 0.5 * (ymin + ymax);
+    let half = 0.5 * span;
+
+    let mut norm_pts: Vec<([f64; 2], u32)> = finite
+        .iter()
+        .map(|&(xi, yi, idx)| ([(xi - cx) / half, (yi - cy) / half], idx))
+        .collect();
+
+    norm_pts.sort_by(|a, b| {
+        a.0[0]
+            .total_cmp(&b.0[0])
+            .then_with(|| a.0[1].total_cmp(&b.0[1]))
+            .then_with(|| a.1.cmp(&b.1))
+    });
+
+    // Deduplicate identical / near-coincident normalized points.
+    let mut unique: Vec<([f64; 2], u32)> = Vec::with_capacity(norm_pts.len());
+    let dup_tol_sq = 1e-22;
+    for (pt, orig_idx) in norm_pts {
+        let mut is_dup = false;
+        for &(prev_pt, _) in unique.iter().rev() {
+            if pt[0] - prev_pt[0] > 1e-11 {
+                break;
+            }
+            let dx = pt[0] - prev_pt[0];
+            let dy = pt[1] - prev_pt[1];
+            if dx * dx + dy * dy <= dup_tol_sq {
+                is_dup = true;
+                break;
+            }
+        }
+        if !is_dup {
+            unique.push((pt, orig_idx));
+        }
+    }
+
+    let m = unique.len();
+    if m < 3 {
+        return Vec::new();
+    }
+
+    // Check collinearity in normalized space.
+    let p0 = unique[0].0;
+    let mut p1 = unique[1].0;
+    let mut max_d2 = 0.0_f64;
+    for &(pt, _) in &unique[1..] {
+        let d2 = (pt[0] - p0[0]).powi(2) + (pt[1] - p0[1]).powi(2);
+        if d2 > max_d2 {
+            max_d2 = d2;
+            p1 = pt;
+        }
+    }
+    let dist01 = max_d2.sqrt();
+    let max_cross = unique
+        .iter()
+        .map(|&(pt, _)| orient2d(p0, p1, pt).abs())
+        .fold(0.0_f64, f64::max);
+    if max_cross <= 1e-12 * dist01 {
+        return Vec::new();
+    }
+
+    // Serpentine strip ordering keeps consecutive points spatially close for O(1) walking.
+    let strip_count = ((m as f64).sqrt().ceil() as usize).max(1);
+    let chunk_size = m.div_ceil(strip_count);
+    for (strip_idx, chunk) in unique.chunks_mut(chunk_size).enumerate() {
+        if strip_idx % 2 == 0 {
+            chunk.sort_by(|a, b| a.0[1].total_cmp(&b.0[1]));
+        } else {
+            chunk.sort_by(|a, b| b.0[1].total_cmp(&a.0[1]));
+        }
+    }
+
+    const NONE: usize = usize::MAX;
+    let mut pts: Vec<[f64; 2]> = Vec::with_capacity(m + 3);
+    pts.extend(unique.iter().map(|&(p, _)| p));
+    pts.push([-1.0e4, -1.0e4]);
+    pts.push([1.0e4, -1.0e4]);
+    pts.push([0.0, 1.0e4]);
+
+    let mut tris = Vec::with_capacity(2 * m + 4);
+    tris.push(DelaunayTri {
+        verts: [m, m + 1, m + 2],
+        nbr: [NONE, NONE, NONE],
+        alive: true,
+    });
+
+    let mut visited_stamp: Vec<u32> = vec![0];
+    let mut bad_stamp: Vec<u32> = vec![0];
+    let mut stamp: u32 = 0;
+    let mut last_t: usize = 0;
+    let mut queue: Vec<usize> = Vec::with_capacity(32);
+    let mut bad_list: Vec<usize> = Vec::with_capacity(32);
+    let mut boundary: Vec<(usize, usize, usize, usize)> = Vec::with_capacity(32);
+
+    for p_idx in 0..m {
+        let p = pts[p_idx];
+
+        // 1. Locate containing triangle via visibility walk.
+        if !tris[last_t].alive {
+            last_t = tris.iter().position(|t| t.alive).unwrap_or(0);
+        }
+        let mut cur = last_t;
+        let max_walk = tris.len() + 4;
+        let mut found = false;
+        for _ in 0..max_walk {
+            let v = tris[cur].verts;
+            let mut worst_k = None;
+            let mut worst_val = 0.0_f64;
+            for k in 0..3 {
+                let o = orient2d(pts[v[k]], pts[v[(k + 1) % 3]], p);
+                if o < worst_val {
+                    worst_val = o;
+                    worst_k = Some(k);
+                }
+            }
+            match worst_k {
+                None => {
+                    found = true;
+                    break;
+                }
+                Some(k) => {
+                    let next = tris[cur].nbr[k];
+                    if next == NONE {
+                        break;
+                    }
+                    cur = next;
+                }
+            }
+        }
+        if !found {
+            // Fallback linear search among alive triangles.
+            let mut best_t = None;
+            let mut best_min_o = f64::NEG_INFINITY;
+            for (ti, tri) in tris.iter().enumerate() {
+                if !tri.alive {
+                    continue;
+                }
+                let v = tri.verts;
+                let o0 = orient2d(pts[v[0]], pts[v[1]], p);
+                let o1 = orient2d(pts[v[1]], pts[v[2]], p);
+                let o2 = orient2d(pts[v[2]], pts[v[0]], p);
+                let min_o = o0.min(o1).min(o2);
+                if min_o >= 0.0 {
+                    best_t = Some(ti);
+                    break;
+                }
+                if min_o > best_min_o {
+                    best_min_o = min_o;
+                    best_t = Some(ti);
+                }
+            }
+            cur = best_t.unwrap_or(cur);
+        }
+
+        // 2. BFS cavity expansion over Delaunay-violating neighbors.
+        stamp = stamp.wrapping_add(1);
+        if stamp == 0 {
+            visited_stamp.fill(0);
+            bad_stamp.fill(0);
+            stamp = 1;
+        }
+        queue.clear();
+        bad_list.clear();
+
+        visited_stamp[cur] = stamp;
+        bad_stamp[cur] = stamp;
+        queue.push(cur);
+        bad_list.push(cur);
+
+        let mut q_head = 0;
+        while q_head < queue.len() {
+            let t = queue[q_head];
+            q_head += 1;
+            let tv = tris[t].verts;
+            for k in 0..3 {
+                let nb = tris[t].nbr[k];
+                if nb == NONE || !tris[nb].alive || visited_stamp[nb] == stamp {
+                    continue;
+                }
+                visited_stamp[nb] = stamp;
+                let nv = tris[nb].verts;
+                let a = pts[tv[k]];
+                let b = pts[tv[(k + 1) % 3]];
+                let edge_len = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
+                let on_edge = orient2d(a, b, p).abs() <= 1e-12 * edge_len;
+                let in_circ = incircle_ccw(pts[nv[0]], pts[nv[1]], pts[nv[2]], p) > 0.0;
+                if on_edge || in_circ {
+                    bad_stamp[nb] = stamp;
+                    bad_list.push(nb);
+                    queue.push(nb);
+                }
+            }
+        }
+
+        // 3. Ensure cavity is strictly star-shaped from `p` (absorbs any roundoff holes/edges).
+        loop {
+            let mut added = false;
+            let len_now = bad_list.len();
+            for idx in 0..len_now {
+                let t = bad_list[idx];
+                for k in 0..3 {
+                    let nb = tris[t].nbr[k];
+                    if nb == NONE || bad_stamp[nb] == stamp {
+                        continue;
+                    }
+                    let u = tris[t].verts[k];
+                    let w = tris[t].verts[(k + 1) % 3];
+                    if orient2d(pts[u], pts[w], p) <= 0.0 {
+                        bad_stamp[nb] = stamp;
+                        visited_stamp[nb] = stamp;
+                        bad_list.push(nb);
+                        added = true;
+                    }
+                }
+            }
+            if !added {
+                break;
+            }
+        }
+
+        // 4. Collect boundary edges of the cavity.
+        boundary.clear();
+        for &t in &bad_list {
+            for k in 0..3 {
+                let nb = tris[t].nbr[k];
+                if nb == NONE || bad_stamp[nb] != stamp {
+                    let u = tris[t].verts[k];
+                    let w = tris[t].verts[(k + 1) % 3];
+                    boundary.push((u, w, nb, t));
+                }
+            }
+            tris[t].alive = false;
+        }
+
+        let k_edges = boundary.len();
+        if k_edges < 3 {
+            continue;
+        }
+
+        // Order boundary edges into a single CCW cycle around `p`.
+        let mut chained = true;
+        for i in 0..k_edges.saturating_sub(1) {
+            let target = boundary[i].1;
+            let mut found_next = false;
+            for j in (i + 1)..k_edges {
+                if boundary[j].0 == target {
+                    boundary.swap(i + 1, j);
+                    found_next = true;
+                    break;
+                }
+            }
+            if !found_next {
+                chained = false;
+                break;
+            }
+        }
+        if !chained {
+            boundary.sort_by(|ea, eb| {
+                let ma = [
+                    0.5 * (pts[ea.0][0] + pts[ea.1][0]) - p[0],
+                    0.5 * (pts[ea.0][1] + pts[ea.1][1]) - p[1],
+                ];
+                let mb = [
+                    0.5 * (pts[eb.0][0] + pts[eb.1][0]) - p[0],
+                    0.5 * (pts[eb.0][1] + pts[eb.1][1]) - p[1],
+                ];
+                ma[1].atan2(ma[0]).total_cmp(&mb[1].atan2(mb[0]))
+            });
+        }
+
+        // 5. Allocate new triangle slots (reusing `bad_list` slots first) and wire neighbors.
+        let mut new_indices: Vec<usize> = Vec::with_capacity(k_edges);
+        for i in 0..k_edges {
+            if i < bad_list.len() {
+                new_indices.push(bad_list[i]);
+            } else {
+                let idx = tris.len();
+                tris.push(DelaunayTri {
+                    verts: [0, 0, 0],
+                    nbr: [NONE, NONE, NONE],
+                    alive: true,
+                });
+                visited_stamp.push(0);
+                bad_stamp.push(0);
+                new_indices.push(idx);
+            }
+        }
+
+        for i in 0..k_edges {
+            let (u, w, outside_nb, old_bad_t) = boundary[i];
+            let new_t = new_indices[i];
+            let next_t = new_indices[(i + 1) % k_edges];
+            let prev_t = new_indices[(i + k_edges - 1) % k_edges];
+            tris[new_t] = DelaunayTri {
+                verts: [u, w, p_idx],
+                nbr: [outside_nb, next_t, prev_t],
+                alive: true,
+            };
+            if outside_nb != NONE {
+                for slot in &mut tris[outside_nb].nbr {
+                    if *slot == old_bad_t {
+                        *slot = new_t;
+                        break;
+                    }
+                }
+            }
+        }
+        last_t = new_indices[0];
+    }
+
+    let mut out = Vec::with_capacity(tris.len());
+    for tri in &tris {
+        if !tri.alive {
+            continue;
+        }
+        let [a, b, c] = tri.verts;
+        if a >= m || b >= m || c >= m {
+            continue;
+        }
+        let ia = unique[a].1;
+        let ib = unique[b].1;
+        let ic = unique[c].1;
+        let pa = [x[ia as usize], y[ia as usize]];
+        let pb = [x[ib as usize], y[ib as usize]];
+        let pc = [x[ic as usize], y[ic as usize]];
+        let o = orient2d(pa, pb, pc);
+        if o > 0.0 {
+            out.push([ia, ib, ic]);
+        } else if o < 0.0 {
+            out.push([ia, ic, ib]);
+        }
+    }
+    out
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct TriEdgeKey(u32, u32);
+
+impl TriEdgeKey {
+    #[inline]
+    fn new(a: u32, b: u32) -> Self {
+        if a <= b {
+            Self(a, b)
+        } else {
+            Self(b, a)
+        }
+    }
+}
+
+/// Extract contour polylines on an unstructured triangle mesh for each scalar level.
+pub fn compute_tricontours(
+    x: &[f64],
+    y: &[f64],
+    z: &[f64],
+    triangles: &[[u32; 3]],
+    levels: &[f64],
+) -> Vec<ContourLevel> {
+    let n = x.len().min(y.len()).min(z.len());
+    if n < 3 || triangles.is_empty() || levels.is_empty() {
+        return Vec::new();
+    }
+
+    let mut out = Vec::with_capacity(levels.len());
+    for &level in levels {
+        if !level.is_finite() {
+            continue;
+        }
+        let mut segments: Vec<(TriEdgeKey, TriEdgeKey, [f64; 2], [f64; 2])> = Vec::new();
+
+        for &[i0, i1, i2] in triangles {
+            let (u0, u1, u2) = (i0 as usize, i1 as usize, i2 as usize);
+            if u0 >= n || u1 >= n || u2 >= n {
+                continue;
+            }
+            let p0 = [x[u0], y[u0]];
+            let p1 = [x[u1], y[u1]];
+            let p2 = [x[u2], y[u2]];
+            let v0 = z[u0];
+            let v1 = z[u1];
+            let v2 = z[u2];
+            if !p0[0].is_finite()
+                || !p0[1].is_finite()
+                || !p1[0].is_finite()
+                || !p1[1].is_finite()
+                || !p2[0].is_finite()
+                || !p2[1].is_finite()
+                || !v0.is_finite()
+                || !v1.is_finite()
+                || !v2.is_finite()
+            {
+                continue;
+            }
+
+            let mask = ((v0 >= level) as u8)
+                | (((v1 >= level) as u8) << 1)
+                | (((v2 >= level) as u8) << 2);
+            if mask == 0 || mask == 7 {
+                continue;
+            }
+
+            let edge_info = |edge_id: u8| -> (TriEdgeKey, [f64; 2]) {
+                let (ia, ib, pa, pb, va, vb) = match edge_id {
+                    0 => (i0, i1, p0, p1, v0, v1),
+                    1 => (i1, i2, p1, p2, v1, v2),
+                    _ => (i2, i0, p2, p0, v2, v0),
+                };
+                // Interpolate in canonical vertex-index order so adjacent triangles match bitwise.
+                let (qa, qb, va_c, vb_c) = if ia <= ib {
+                    (pa, pb, va, vb)
+                } else {
+                    (pb, pa, vb, va)
+                };
+                let denom = vb_c - va_c;
+                let t = if denom.abs() < 1e-15 {
+                    0.5
+                } else {
+                    ((level - va_c) / denom).clamp(0.0, 1.0)
+                };
+                (
+                    TriEdgeKey::new(ia, ib),
+                    [qa[0] + t * (qb[0] - qa[0]), qa[1] + t * (qb[1] - qa[1])],
+                )
+            };
+
+            let (ea, eb) = match mask {
+                1 | 6 => (2, 0),
+                2 | 5 => (0, 1),
+                3 | 4 => (1, 2),
+                _ => continue,
+            };
+            let (ka, pa) = edge_info(ea);
+            let (kb, pb) = edge_info(eb);
+            if !pts_close(pa, pb, 1e-24) {
+                segments.push((ka, kb, pa, pb));
+            }
+        }
+
+        let polylines = stitch_segments(&segments);
+        out.push(ContourLevel { level, polylines });
+    }
+
+    out
+}
+
+/// Clip a convex scalar polygon `poly` against half-space `z >= iso` (when `keep_above` is true)
+/// or `z <= iso` (when `keep_above` is false) using Sutherland–Hodgman clipping.
+fn clip_scalar_poly(poly: &[([f64; 2], f64)], iso: f64, keep_above: bool) -> Vec<([f64; 2], f64)> {
+    if poly.len() < 3 {
+        return Vec::new();
+    }
+    let inside = |v: f64| if keep_above { v >= iso } else { v <= iso };
+    let interp = |a: [f64; 2], za: f64, b: [f64; 2], zb: f64| -> ([f64; 2], f64) {
+        let denom = zb - za;
+        let t = if denom.abs() < 1e-15 {
+            0.5
+        } else {
+            ((iso - za) / denom).clamp(0.0, 1.0)
+        };
+        ([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])], iso)
+    };
+
+    let mut out: Vec<([f64; 2], f64)> = Vec::with_capacity(poly.len() + 2);
+    let mut prev = *poly.last().unwrap();
+    let mut prev_in = inside(prev.1);
+
+    for &curr in poly {
+        let curr_in = inside(curr.1);
+        match (prev_in, curr_in) {
+            (true, true) => {
+                out.push(curr);
+            }
+            (true, false) => {
+                out.push(interp(prev.0, prev.1, curr.0, curr.1));
+            }
+            (false, true) => {
+                out.push(interp(prev.0, prev.1, curr.0, curr.1));
+                out.push(curr);
+            }
+            (false, false) => {}
+        }
+        prev = curr;
+        prev_in = curr_in;
+    }
+
+    out.dedup_by(|a, b| pts_close(a.0, b.0, 1e-24));
+    if out.len() >= 2 && pts_close(out[0].0, out.last().unwrap().0, 1e-24) {
+        out.pop();
+    }
+    out
+}
+
+/// Compute filled contour bands on an unstructured triangle mesh using exact Sutherland–Hodgman
+/// scalar clipping against `[levels[k], levels[k + 1]]`, returning `(band_index, triangles)`.
+pub fn compute_tricontour_filled_bands(
+    x: &[f64],
+    y: &[f64],
+    z: &[f64],
+    triangles: &[[u32; 3]],
+    levels: &[f64],
+) -> Vec<(usize, Vec<[[f64; 2]; 3]>)> {
+    let n = x.len().min(y.len()).min(z.len());
+    if n < 3 || triangles.is_empty() || levels.len() < 2 {
+        return Vec::new();
+    }
+
+    let n_bands = levels.len() - 1;
+    let mut result = Vec::new();
+
+    for k in 0..n_bands {
+        let l0 = levels[k];
+        let l1 = levels[k + 1];
+        if !l0.is_finite() || !l1.is_finite() {
+            continue;
+        }
+        let (lo, hi) = if l0 <= l1 { (l0, l1) } else { (l1, l0) };
+        if (hi - lo).abs() < 1e-15 {
+            continue;
+        }
+
+        let mut band_tris: Vec<[[f64; 2]; 3]> = Vec::new();
+        for &[i0, i1, i2] in triangles {
+            let (u0, u1, u2) = (i0 as usize, i1 as usize, i2 as usize);
+            if u0 >= n || u1 >= n || u2 >= n {
+                continue;
+            }
+            let p0 = [x[u0], y[u0]];
+            let p1 = [x[u1], y[u1]];
+            let p2 = [x[u2], y[u2]];
+            let v0 = z[u0];
+            let v1 = z[u1];
+            let v2 = z[u2];
+            if !p0[0].is_finite()
+                || !p0[1].is_finite()
+                || !p1[0].is_finite()
+                || !p1[1].is_finite()
+                || !p2[0].is_finite()
+                || !p2[1].is_finite()
+                || !v0.is_finite()
+                || !v1.is_finite()
+                || !v2.is_finite()
+            {
+                continue;
+            }
+
+            let zmin = v0.min(v1).min(v2);
+            let zmax = v0.max(v1).max(v2);
+            if zmax <= lo || zmin >= hi {
+                continue;
+            }
+
+            let tri_poly = [(p0, v0), (p1, v1), (p2, v2)];
+            let clipped_lo = if zmin >= lo {
+                tri_poly.to_vec()
+            } else {
+                clip_scalar_poly(&tri_poly, lo, true)
+            };
+            if clipped_lo.len() < 3 {
+                continue;
+            }
+
+            let clipped = if zmax <= hi {
+                clipped_lo
+            } else {
+                clip_scalar_poly(&clipped_lo, hi, false)
+            };
+            if clipped.len() < 3 {
+                continue;
+            }
+
+            let anchor = clipped[0].0;
+            for i in 1..(clipped.len() - 1) {
+                let a = anchor;
+                let b = clipped[i].0;
+                let c = clipped[i + 1].0;
+                if orient2d(a, b, c).abs() > 1e-24 {
+                    band_tris.push([a, b, c]);
+                }
+            }
+        }
+
+        if !band_tris.is_empty() {
+            result.push((k, band_tris));
+        }
+    }
+
+    result
 }
 
 #[cfg(test)]
@@ -1300,5 +1962,140 @@ mod tests {
         // 3. Zero field returns empty
         let zero = vec![0.0; nx * ny];
         assert!(compute_streamlines(&x, &y, &zero, &zero, ny, nx, 1.0).is_empty());
+    }
+
+    #[test]
+    fn delaunay_triangulation_scattered_grid_and_degeneracies() {
+        // 1. Degenerate / <3 / collinear / NaN cases
+        assert!(delaunay_triangulate(&[], &[]).is_empty());
+        assert!(delaunay_triangulate(&[0.0, 1.0], &[0.0, 1.0]).is_empty());
+        assert!(delaunay_triangulate(&[0.0, 1.0, 2.0, 3.0], &[0.0, 2.0, 4.0, 6.0]).is_empty());
+        assert!(delaunay_triangulate(&[1.0, 1.0, 1.0], &[0.0, 1.0, 2.0]).is_empty());
+        assert!(delaunay_triangulate(&[0.0, 1.0, f64::NAN], &[0.0, 1.0, 2.0]).is_empty());
+
+        // 2. Duplicate points handled gracefully
+        let xd = [0.0, 1.0, 0.0, 1.0, 0.0, 1.0];
+        let yd = [0.0, 0.0, 1.0, 1.0, 0.0, 1.0];
+        let td = delaunay_triangulate(&xd, &yd);
+        assert_eq!(td.len(), 2);
+        for &[a, b, c] in &td {
+            assert!(orient2d([xd[a as usize], yd[a as usize]], [xd[b as usize], yd[b as usize]], [xd[c as usize], yd[c as usize]]) > 0.0);
+        }
+
+        // 3. Regular 5x5 grid: 32 triangles, total area = 16.0, empty circumcircles
+        let mut xg = Vec::new();
+        let mut yg = Vec::new();
+        for iy in 0..5 {
+            for ix in 0..5 {
+                xg.push(ix as f64);
+                yg.push(iy as f64);
+            }
+        }
+        let tg = delaunay_triangulate(&xg, &yg);
+        assert_eq!(tg.len(), 32);
+        let grid_area: f64 = tg
+            .iter()
+            .map(|&[a, b, c]| {
+                0.5 * orient2d(
+                    [xg[a as usize], yg[a as usize]],
+                    [xg[b as usize], yg[b as usize]],
+                    [xg[c as usize], yg[c as usize]],
+                )
+            })
+            .sum();
+        assert!((grid_area - 16.0).abs() < 1e-10, "grid_area={grid_area}");
+
+        // 4. Deterministic pseudo-random point cloud (60 points) verifying empty circumcircle property
+        let mut state: u64 = 0x1234_5678_9abc_def0;
+        let mut next_f64 = || {
+            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((state >> 11) as f64) / ((1u64 << 53) as f64)
+        };
+        let mut xr = Vec::with_capacity(60);
+        let mut yr = Vec::with_capacity(60);
+        for _ in 0..60 {
+            xr.push(next_f64() * 100.0 - 50.0);
+            yr.push(next_f64() * 20.0 + 1000.0);
+        }
+        let tr = delaunay_triangulate(&xr, &yr);
+        assert!(tr.len() >= 60);
+        for &[ia, ib, ic] in &tr {
+            let pa = [xr[ia as usize], yr[ia as usize]];
+            let pb = [xr[ib as usize], yr[ib as usize]];
+            let pc = [xr[ic as usize], yr[ic as usize]];
+            assert!(orient2d(pa, pb, pc) > 0.0, "triangle not CCW");
+            for i in 0..xr.len() {
+                if i == ia as usize || i == ib as usize || i == ic as usize {
+                    continue;
+                }
+                let p = [xr[i], yr[i]];
+                assert!(
+                    incircle_ccw(pa, pb, pc, p) <= 1e-8,
+                    "Delaunay empty-circumcircle violated for point {i}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn tricontours_and_filled_bands_exact_geometry() {
+        // Unit square [0, 1]^2 with center vertex: z = x + y
+        let x = [0.0, 1.0, 1.0, 0.0, 0.5];
+        let y = [0.0, 0.0, 1.0, 1.0, 0.5];
+        let z: Vec<f64> = x.iter().zip(y.iter()).map(|(&xi, &yi)| xi + yi).collect();
+        let tris = delaunay_triangulate(&x, &y);
+        assert_eq!(tris.len(), 4);
+
+        // Line contours at levels [0.5, 1.0, 1.5]
+        let lines = compute_tricontours(&x, &y, &z, &tris, &[0.5, 1.0, 1.5]);
+        assert_eq!(lines.len(), 3);
+        for cl in &lines {
+            assert_eq!(cl.polylines.len(), 1, "level {} should stitch into 1 polyline", cl.level);
+            for &[px, py] in &cl.polylines[0] {
+                assert!((px + py - cl.level).abs() < 1e-12);
+            }
+        }
+
+        // Filled bands for z = x + y on [0, 1]^2 with levels [0.0, 0.5, 1.5, 2.0]:
+        // Band 0 (0..0.5): triangle area = 0.5 * 0.5 * 0.5 = 0.125
+        // Band 1 (0.5..1.5): hexagon area = 1.0 - 0.125 - 0.125 = 0.75
+        // Band 2 (1.5..2.0): triangle area = 0.125
+        let bands = compute_tricontour_filled_bands(&x, &y, &z, &tris, &[0.0, 0.5, 1.5, 2.0]);
+        assert_eq!(bands.len(), 3);
+        let tri_area = |t: [[f64; 2]; 3]| 0.5 * orient2d(t[0], t[1], t[2]).abs();
+        let a0: f64 = bands[0].1.iter().copied().map(tri_area).sum();
+        let a1: f64 = bands[1].1.iter().copied().map(tri_area).sum();
+        let a2: f64 = bands[2].1.iter().copied().map(tri_area).sum();
+        assert_eq!(bands[0].0, 0);
+        assert_eq!(bands[1].0, 1);
+        assert_eq!(bands[2].0, 2);
+        assert!((a0 - 0.125).abs() < 1e-12, "a0={a0}");
+        assert!((a1 - 0.75).abs() < 1e-12, "a1={a1}");
+        assert!((a2 - 0.125).abs() < 1e-12, "a2={a2}");
+
+        // Closed tricontour loop on z = x^2 + y^2 over [-2, 2]^2
+        let m = 17;
+        let mut xq = Vec::with_capacity(m * m);
+        let mut yq = Vec::with_capacity(m * m);
+        let mut zq = Vec::with_capacity(m * m);
+        for j in 0..m {
+            for i in 0..m {
+                let xv = -2.0 + 4.0 * i as f64 / (m - 1) as f64;
+                let yv = -2.0 + 4.0 * j as f64 / (m - 1) as f64;
+                xq.push(xv);
+                yq.push(yv);
+                zq.push(xv * xv + yv * yv);
+            }
+        }
+        let tq = delaunay_triangulate(&xq, &yq);
+        let cl_circle = compute_tricontours(&xq, &yq, &zq, &tq, &[1.0]);
+        assert_eq!(cl_circle.len(), 1);
+        assert_eq!(cl_circle[0].polylines.len(), 1);
+        let poly = &cl_circle[0].polylines[0];
+        assert!(pts_close(poly[0], *poly.last().unwrap(), 1e-18));
+        for &[px, py] in poly {
+            let r = (px * px + py * py).sqrt();
+            assert!((r - 1.0).abs() < 0.08, "r={r}");
+        }
     }
 }

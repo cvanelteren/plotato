@@ -4,9 +4,9 @@ use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
 use krilla::color::rgb;
-use krilla::geom::{Point, Transform};
+use krilla::geom::{PathBuilder, Point, Rect as KRect, Transform};
 use krilla::num::NormalizedF32;
-use krilla::paint::{Fill, FillRule};
+use krilla::paint::{Fill, FillRule, LineCap, LineJoin, Stroke};
 use krilla::surface::Surface;
 use krilla::text::{Font, TextDirection};
 use megaplot_layout::PositionedText;
@@ -15,12 +15,13 @@ use megaplot_style::{Color, FontWeight, TextAlign, estimate_text_size, format_ma
 use crate::PdfError;
 
 const SANS_CANDIDATES: &[&str] = &[
-    "Helvetica",
-    "Nimbus Sans",
-    "Liberation Sans",
+    "TeX Gyre Heros",
     "DejaVu Sans",
+    "Helvetica",
     "Arial",
+    "Liberation Sans",
     "Noto Sans",
+    "Nimbus Sans",
 ];
 
 #[derive(Clone)]
@@ -161,6 +162,94 @@ pub(crate) fn draw_positioned_text(
     );
 }
 
+/// Draw a `PositionedText` with a stroke halo behind the glyph fill (used for inner `abc` labels).
+pub(crate) fn draw_positioned_text_with_halo(
+    surface: &mut Surface<'_>,
+    fonts: &FontPack,
+    pt: &PositionedText,
+    halo_color: Color,
+    halo_width: f64,
+) {
+    let formatted = format_mathtext(&pt.text);
+    if formatted.is_empty()
+        || !pt.x.is_finite()
+        || !pt.y.is_finite()
+        || !pt.font_size.is_finite()
+        || pt.font_size <= 0.0
+        || pt.color.a <= 0.0
+    {
+        return;
+    }
+
+    let loaded = fonts.select(pt.weight);
+    let rotated = pt.rotation_deg.is_finite() && pt.rotation_deg.abs() > 1e-4;
+    if rotated {
+        surface.push_transform(&Transform::from_rotate_at(
+            pt.rotation_deg as f32,
+            pt.x as f32,
+            pt.y as f32,
+        ));
+    }
+
+    let lines: Vec<&str> = formatted.lines().collect();
+    let n_lines = lines.len().max(1);
+    let line_height = pt.font_size * 1.22;
+    let total_offset = (n_lines.saturating_sub(1) as f64) * 0.5 * line_height;
+
+    let draw_lines = |surface: &mut Surface<'_>| {
+        for (idx, line) in lines.iter().enumerate() {
+            if line.is_empty() {
+                continue;
+            }
+            let w = fonts.measure_line_width(line, pt.font_size, pt.weight);
+            let start_x = match pt.align {
+                TextAlign::Left => pt.x,
+                TextAlign::Center => pt.x - 0.5 * w,
+                TextAlign::Right => pt.x - w,
+            };
+            let line_center_y = pt.y - total_offset + idx as f64 * line_height;
+            let baseline_y = line_center_y + 0.34 * pt.font_size;
+            surface.draw_text(
+                Point::from_xy(start_x as f32, baseline_y as f32),
+                loaded.font.clone(),
+                pt.font_size as f32,
+                line,
+                false,
+                TextDirection::Auto,
+            );
+        }
+    };
+
+    if halo_color.a > 0.0 && halo_width.is_finite() && halo_width > 0.0 {
+        let [r8, g8, b8, _] = halo_color.to_rgba8();
+        surface.set_fill(None);
+        surface.set_stroke(Some(Stroke {
+            paint: rgb::Color::new(r8, g8, b8).into(),
+            width: halo_width as f32,
+            miter_limit: 10.0,
+            line_cap: LineCap::Round,
+            line_join: LineJoin::Round,
+            opacity: NormalizedF32::new(halo_color.a.clamp(0.0, 1.0))
+                .unwrap_or(NormalizedF32::ONE),
+            dash: None,
+        }));
+        draw_lines(surface);
+    }
+
+    let [r8, g8, b8, _] = pt.color.to_rgba8();
+    surface.set_stroke(None);
+    surface.set_fill(Some(Fill {
+        paint: rgb::Color::new(r8, g8, b8).into(),
+        opacity: NormalizedF32::new(pt.color.a.clamp(0.0, 1.0)).unwrap_or(NormalizedF32::ONE),
+        rule: FillRule::NonZero,
+    }));
+    draw_lines(surface);
+
+    if rotated {
+        surface.pop();
+    }
+}
+
 /// Draw text anchored at `(x, y)` where `x` respects `align` and `y` is the vertical center,
 /// matching SVG `dominant-baseline="central"` via `y + 0.34 * font_size` baseline offset,
 /// rotated by `rotation_deg` around `(x, y)`.
@@ -234,6 +323,172 @@ pub(crate) fn draw_text_anchored(
             false,
             TextDirection::Auto,
         );
+    }
+
+    if rotated {
+        surface.pop();
+    }
+}
+
+/// Draw an annotation with optional bbox background/border, text halo stroke, and CCW rotation.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn draw_annotation_styled(
+    surface: &mut Surface<'_>,
+    fonts: &FontPack,
+    text: &str,
+    x: f64,
+    y: f64,
+    font_size: f64,
+    color: Color,
+    align: TextAlign,
+    rotation_deg: f64,
+    border_color: Option<Color>,
+    border_width: f64,
+    bbox_facecolor: Option<Color>,
+    bbox_edgecolor: Option<Color>,
+    bbox_pad: f64,
+    axes_linewidth: f64,
+) {
+    let formatted = format_mathtext(text);
+    if formatted.is_empty()
+        || !x.is_finite()
+        || !y.is_finite()
+        || !font_size.is_finite()
+        || font_size <= 0.0
+    {
+        return;
+    }
+
+    let lines: Vec<&str> = formatted.lines().collect();
+    let n_lines = lines.len().max(1);
+    let line_height = font_size * 1.22;
+    let total_offset = (n_lines.saturating_sub(1) as f64) * 0.5 * line_height;
+    let max_w = lines
+        .iter()
+        .map(|line| fonts.measure_line_width(line, font_size, FontWeight::Normal))
+        .fold(0.0_f64, f64::max);
+
+    let canvas_rot = if rotation_deg.is_finite() {
+        -rotation_deg
+    } else {
+        0.0
+    };
+    let rotated = canvas_rot.abs() > 1e-4;
+    if rotated {
+        surface.push_transform(&Transform::from_rotate_at(
+            canvas_rot as f32,
+            x as f32,
+            y as f32,
+        ));
+    }
+
+    // Optional bounding box around annotation text
+    if bbox_facecolor.is_some() || bbox_edgecolor.is_some() {
+        let pad = if bbox_pad.is_finite() && bbox_pad >= 0.0 {
+            bbox_pad
+        } else {
+            0.0
+        };
+        let total_h = (n_lines as f64) * line_height;
+        let bx = match align {
+            TextAlign::Left => x,
+            TextAlign::Center => x - 0.5 * max_w,
+            TextAlign::Right => x - max_w,
+        } - pad;
+        let by = y - 0.5 * total_h - pad;
+        let bw = (max_w + 2.0 * pad).max(0.0);
+        let bh = (total_h + 2.0 * pad).max(0.0);
+        if let Some(kr) = KRect::from_xywh(bx as f32, by as f32, bw as f32, bh as f32) {
+            let mut pb = PathBuilder::new();
+            pb.push_rect(kr);
+            if let Some(path) = pb.finish() {
+                let fill = bbox_facecolor.filter(|c| c.a > 0.0).map(|c| {
+                    let [r8, g8, b8, _] = c.to_rgba8();
+                    Fill {
+                        paint: rgb::Color::new(r8, g8, b8).into(),
+                        opacity: NormalizedF32::new(c.a.clamp(0.0, 1.0))
+                            .unwrap_or(NormalizedF32::ONE),
+                        rule: FillRule::NonZero,
+                    }
+                });
+                let stroke = bbox_edgecolor
+                    .filter(|c| c.a > 0.0)
+                    .map(|c| {
+                        let [r8, g8, b8, _] = c.to_rgba8();
+                        Stroke {
+                            paint: rgb::Color::new(r8, g8, b8).into(),
+                            width: axes_linewidth.max(0.6) as f32,
+                            miter_limit: 10.0,
+                            line_cap: LineCap::Square,
+                            line_join: LineJoin::Miter,
+                            opacity: NormalizedF32::new(c.a.clamp(0.0, 1.0))
+                                .unwrap_or(NormalizedF32::ONE),
+                            dash: None,
+                        }
+                    });
+                if fill.is_some() || stroke.is_some() {
+                    surface.set_fill(fill);
+                    surface.set_stroke(stroke);
+                    surface.draw_path(&path);
+                }
+            }
+        }
+    }
+
+    let loaded = fonts.select(FontWeight::Normal);
+    let draw_lines = |surface: &mut Surface<'_>| {
+        for (idx, line) in lines.iter().enumerate() {
+            if line.is_empty() {
+                continue;
+            }
+            let w = fonts.measure_line_width(line, font_size, FontWeight::Normal);
+            let start_x = match align {
+                TextAlign::Left => x,
+                TextAlign::Center => x - 0.5 * w,
+                TextAlign::Right => x - w,
+            };
+            let line_center_y = y - total_offset + idx as f64 * line_height;
+            let baseline_y = line_center_y + 0.34 * font_size;
+            surface.draw_text(
+                Point::from_xy(start_x as f32, baseline_y as f32),
+                loaded.font.clone(),
+                font_size as f32,
+                line,
+                false,
+                TextDirection::Auto,
+            );
+        }
+    };
+
+    // Optional text border / halo stroke behind text fill
+    if let Some(bc) = border_color
+        && bc.a > 0.0
+        && border_width.is_finite()
+        && border_width > 0.0
+    {
+        let [r8, g8, b8, _] = bc.to_rgba8();
+        surface.set_fill(None);
+        surface.set_stroke(Some(Stroke {
+            paint: rgb::Color::new(r8, g8, b8).into(),
+            width: border_width as f32,
+            miter_limit: 10.0,
+            line_cap: LineCap::Round,
+            line_join: LineJoin::Round,
+            opacity: NormalizedF32::new(bc.a.clamp(0.0, 1.0)).unwrap_or(NormalizedF32::ONE),
+            dash: None,
+        }));
+        draw_lines(surface);
+    }
+
+    if color.a > 0.0 {
+        let [r8, g8, b8, _] = color.to_rgba8();
+        surface.set_stroke(None);
+        surface.set_fill(Some(Fill {
+            paint: rgb::Color::new(r8, g8, b8).into(),
+            opacity: NormalizedF32::new(color.a.clamp(0.0, 1.0)).unwrap_or(NormalizedF32::ONE),
+            rule: FillRule::NonZero,
+        }));
+        draw_lines(surface);
     }
 
     if rotated {

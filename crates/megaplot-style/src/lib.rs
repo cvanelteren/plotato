@@ -1,5 +1,6 @@
 //! MegaPlot styling, UltraPlot 2.7 visual defaults, perceptual colormaps, and color cycles.
 
+pub(crate) mod catalog;
 pub mod color;
 pub mod colormap;
 pub mod cycle;
@@ -11,7 +12,8 @@ pub use colormap::Colormap;
 pub use cycle::ColorCycle;
 pub use mathtext::format_mathtext;
 pub use theme::{
-    FontWeight, LineStyle, MarkerShape, SpineVisibility, TextAlign, Theme, TickDirection,
+    FontWeight, HatchPattern, LineStyle, MarkerShape, SpineVisibility, TextAlign, Theme,
+    TickDirection,
 };
 
 /// Convert inches to typographic points (`1 in = 72 pt`).

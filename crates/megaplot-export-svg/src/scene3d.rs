@@ -1,9 +1,9 @@
 use crate::SvgError;
 use crate::util::{push_opacity_attr, push_text, resolve_vmin_vmax};
 use glam::Vec3;
-use megaplot_core::{AxesSpec, Camera3D, ColorNorm, ScaleKind, SeriesSpec, scale_normalize};
+use megaplot_core::{AxesSpec, Camera3D, ColorNorm, FigureSpec, ScaleKind, SeriesSpec, scale_normalize};
 use megaplot_layout::AxesLayout;
-use megaplot_style::{Color, Colormap, FontWeight, TextAlign, Theme};
+use megaplot_style::{Color, FontWeight, TextAlign, Theme};
 use std::fmt::Write as _;
 
 struct Mapper3D<'a> {
@@ -115,6 +115,7 @@ struct Prim3D {
 
 pub fn render_axes_3d(
     out: &mut String,
+    spec: &FigureSpec,
     ax: &AxesSpec,
     al: &AxesLayout,
     cam: &Camera3D,
@@ -327,6 +328,7 @@ pub fn render_axes_3d(
                 collect_surface_3d(
                     &mut prims,
                     &mapper,
+                    spec,
                     x,
                     y,
                     z,
@@ -375,6 +377,7 @@ pub fn render_axes_3d(
                 collect_scatter_3d(
                     &mut prims,
                     &mapper,
+                    spec,
                     x,
                     y,
                     z,
@@ -736,6 +739,7 @@ fn shade_lambert(color: Color, n: Vec3, light_dir: Vec3) -> Color {
 fn collect_surface_3d(
     prims: &mut Vec<Prim3D>,
     mapper: &Mapper3D<'_>,
+    spec: &FigureSpec,
     x: &[f64],
     y: &[f64],
     z: &[f64],
@@ -756,7 +760,7 @@ fn collect_surface_3d(
     if !is_1d && !is_2d {
         return Ok(());
     }
-    let cmap = Colormap::by_name(colormap)?;
+    let cmap = spec.resolve_colormap(colormap)?;
     let (lo, hi) = resolve_vmin_vmax(z, vmin, vmax);
 
     let get_xyz = |r: usize, c: usize| -> (f64, f64, f64) {
@@ -888,6 +892,7 @@ fn collect_mesh_3d(
 fn collect_scatter_3d(
     prims: &mut Vec<Prim3D>,
     mapper: &Mapper3D<'_>,
+    spec: &FigureSpec,
     x: &[f64],
     y: &[f64],
     z: &[f64],
@@ -905,7 +910,7 @@ fn collect_scatter_3d(
         return Ok(());
     }
     let cmap_ctx = if let Some(cv) = c_values {
-        let cmap = Colormap::by_name(colormap.unwrap_or(&theme.cmap_sequential))?;
+        let cmap = spec.resolve_colormap(colormap.unwrap_or(&theme.cmap_sequential))?;
         let (lo, hi) = resolve_vmin_vmax(cv, vmin, vmax);
         Some((cv, cmap, lo, hi))
     } else {

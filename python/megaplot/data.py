@@ -33,15 +33,28 @@ def _is_xarray_dataarray(obj: Any) -> bool:
     )
 
 
+def _is_pint_quantity(obj: Any) -> bool:
+    return (
+        not isinstance(obj, Mapping)
+        and hasattr(obj, "magnitude")
+        and hasattr(obj, "units")
+    )
+
+
 def _to_numpy_1d(val: Any) -> np.ndarray:
     """Convert a Series/DataArray/sequence/ndarray to a 1D NumPy array without unnecessary copies."""
+    if _is_pint_quantity(val):
+        val = val.magnitude
     if isinstance(val, np.ndarray):
         return val if val.ndim == 1 else np.ravel(val)
     if hasattr(val, "to_numpy") and callable(val.to_numpy):
         arr = val.to_numpy()
         return arr if arr.ndim == 1 else np.ravel(arr)
     if hasattr(val, "values") and not isinstance(val, Mapping):
-        arr = np.asarray(val.values)
+        raw_vals = val.values
+        if _is_pint_quantity(raw_vals):
+            raw_vals = raw_vals.magnitude
+        arr = np.asarray(raw_vals)
         return arr if arr.ndim == 1 else np.ravel(arr)
     arr = np.asarray(val)
     return arr if arr.ndim == 1 else np.ravel(arr)
@@ -241,6 +254,174 @@ def extract_1d_values(data: Any = None, key_or_values: Any = None) -> np.ndarray
     if data is not None and isinstance(key_or_values, str):
         return _to_numpy_1d(_get_column(data, key_or_values))
     return _to_numpy_1d(key_or_values)
+
+
+def extract_axis_metadata(obj: Any) -> dict[str, Any]:
+    """Extract `{'label', 'descending', 'magnitude'}` metadata from xarray, pandas, pint, or array-like inputs."""
+    if obj is None:
+        return {"label": None, "descending": False, "magnitude": None}
+
+    is_pint = _is_pint_quantity(obj)
+    magnitude: Any = obj.magnitude if is_pint else obj
+    is_da = _is_xarray_dataarray(obj) or (
+        hasattr(obj, "dims")
+        and hasattr(obj, "coords")
+        and hasattr(obj, "attrs")
+        and not hasattr(obj, "data_vars")
+    )
+    if is_da and _is_pint_quantity(getattr(obj, "data", None)):
+        magnitude = obj.data.magnitude
+
+    label: str | None = None
+    if is_da:
+        attrs = getattr(obj, "attrs", None)
+        raw_name: Any = None
+        units: Any = None
+        if isinstance(attrs, Mapping):
+            raw_name = attrs.get("long_name") or attrs.get("standard_name")
+            units = attrs.get("units")
+        if not raw_name:
+            raw_name = getattr(obj, "name", None)
+        if not units and _is_pint_quantity(getattr(obj, "data", None)):
+            units = obj.data.units
+        name_str = str(raw_name).strip() if raw_name is not None else ""
+        unit_str = str(units).strip() if units is not None else ""
+        if name_str and unit_str:
+            label = f"{name_str} ({unit_str})"
+        elif name_str:
+            label = name_str
+        elif unit_str:
+            label = f"({unit_str})"
+    elif is_pint:
+        units = getattr(obj, "units", None)
+        unit_str = str(units).strip() if units is not None else ""
+        if unit_str:
+            label = f"({unit_str})"
+    else:
+        mod = getattr(type(obj), "__module__", "")
+        if mod.startswith("pandas") or hasattr(obj, "name"):
+            name = getattr(obj, "name", None)
+            if name is not None and str(name) != "":
+                label = str(name)
+
+    descending = False
+    if (
+        not isinstance(obj, (str, bytes, Mapping))
+        and not _is_xarray_dataset(obj)
+        and not _is_pandas_dataframe(obj)
+        and not _is_polars_dataframe(obj)
+    ):
+        try:
+            raw_vals = magnitude
+            if hasattr(raw_vals, "to_numpy") and callable(raw_vals.to_numpy):
+                arr = np.asarray(raw_vals.to_numpy())
+            elif hasattr(raw_vals, "values") and not isinstance(raw_vals, Mapping):
+                inner_vals = raw_vals.values
+                if _is_pint_quantity(inner_vals):
+                    inner_vals = inner_vals.magnitude
+                arr = np.asarray(inner_vals)
+            else:
+                arr = np.asarray(raw_vals)
+
+            if arr.ndim == 1 and arr.size >= 2:
+                if is_datetime_array(arr):
+                    num = arr.astype("datetime64[ns]").astype(np.int64)
+                    descending = bool(np.all(np.diff(num) < 0))
+                elif np.issubdtype(arr.dtype, np.number) or (
+                    arr.dtype == object and not is_categorical_array(arr)
+                ):
+                    num = np.asarray(arr, dtype=np.float64)
+                    descending = bool(
+                        np.all(np.isfinite(num)) and np.all(np.diff(num) < 0.0)
+                    )
+        except (TypeError, ValueError):
+            descending = False
+
+    return {
+        "label": label,
+        "descending": descending,
+        "magnitude": magnitude,
+    }
+
+
+def finite_runs(mask: np.ndarray) -> list[tuple[int, int]]:
+    """Return contiguous `[start, end)` index slices where `mask` is True."""
+    runs: list[tuple[int, int]] = []
+    n = int(mask.size)
+    i = 0
+    while i < n:
+        if not mask[i]:
+            i += 1
+            continue
+        j = i + 1
+        while j < n and mask[j]:
+            j += 1
+        runs.append((i, j))
+        i = j
+    return runs
+
+
+def split_negpos_runs(
+    t_arr: np.ndarray,
+    a_arr: np.ndarray,
+    b_arr: np.ndarray,
+) -> tuple[list[tuple[np.ndarray, np.ndarray, np.ndarray]], list[tuple[np.ndarray, np.ndarray, np.ndarray]]]:
+    """Split a finite run `(t, a, b)` into positive (`a >= b`) and negative (`a < b`) sub-runs with crossing interpolation."""
+    n = int(t_arr.size)
+    if n < 2:
+        return [], []
+
+    d = a_arr - b_arr
+    intervals: list[tuple[float, float, float, float, float, float, bool]] = []
+    for i in range(n - 1):
+        t0, t1 = float(t_arr[i]), float(t_arr[i + 1])
+        a0, a1 = float(a_arr[i]), float(a_arr[i + 1])
+        b0, b1 = float(b_arr[i]), float(b_arr[i + 1])
+        d0, d1 = float(d[i]), float(d[i + 1])
+        if (d0 > 0.0 and d1 < 0.0) or (d0 < 0.0 and d1 > 0.0):
+            frac = abs(d0) / (abs(d0) + abs(d1))
+            tc = t0 + frac * (t1 - t0)
+            ac = a0 + frac * (a1 - a0)
+            bc = b0 + frac * (b1 - b0)
+            intervals.append((t0, a0, b0, tc, ac, bc, d0 > 0.0))
+            intervals.append((tc, ac, bc, t1, a1, b1, d1 > 0.0))
+        else:
+            is_pos = (d0 >= 0.0) if (d0 != 0.0 or d1 == 0.0) else (d1 > 0.0)
+            intervals.append((t0, a0, b0, t1, a1, b1, is_pos))
+
+    pos_runs: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
+    neg_runs: list[tuple[np.ndarray, np.ndarray, np.ndarray]] = []
+    if not intervals:
+        return pos_runs, neg_runs
+
+    cur_pos = intervals[0][6]
+    ts = [intervals[0][0], intervals[0][3]]
+    as_ = [intervals[0][1], intervals[0][4]]
+    bs_ = [intervals[0][2], intervals[0][5]]
+    for t0, a0, b0, t1, a1, b1, is_pos in intervals[1:]:
+        if is_pos == cur_pos and t0 == ts[-1] and a0 == as_[-1] and b0 == bs_[-1]:
+            ts.append(t1)
+            as_.append(a1)
+            bs_.append(b1)
+        else:
+            seg = (
+                np.asarray(ts, dtype=np.float64),
+                np.asarray(as_, dtype=np.float64),
+                np.asarray(bs_, dtype=np.float64),
+            )
+            (pos_runs if cur_pos else neg_runs).append(seg)
+            cur_pos = is_pos
+            ts = [t0, t1]
+            as_ = [a0, a1]
+            bs_ = [b0, b1]
+
+    seg = (
+        np.asarray(ts, dtype=np.float64),
+        np.asarray(as_, dtype=np.float64),
+        np.asarray(bs_, dtype=np.float64),
+    )
+    (pos_runs if cur_pos else neg_runs).append(seg)
+    return pos_runs, neg_runs
 
 
 def is_sequence_of_sequences(obj: Any) -> bool:

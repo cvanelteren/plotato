@@ -1,20 +1,21 @@
 //! Crisp TrueType text rasterizer using `fontdb` and `fontdue`.
 
 use std::collections::HashMap;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use fontdue::{Font, FontSettings, Metrics};
-use megaplot_style::{Color, FontWeight, TextAlign, format_mathtext};
+use megaplot_style::{Color, FontWeight, TextAlign, estimate_text_size, format_mathtext};
 
 use crate::WgpuError;
 
 const SANS_CANDIDATES: &[&str] = &[
-    "Helvetica",
-    "Nimbus Sans",
-    "Liberation Sans",
+    "TeX Gyre Heros",
     "DejaVu Sans",
+    "Helvetica",
     "Arial",
+    "Liberation Sans",
     "Noto Sans",
+    "Nimbus Sans",
 ];
 
 const FALLBACK_CANDIDATES: &[&str] = &[
@@ -34,6 +35,30 @@ pub struct TextLabel {
     pub color: Color,
     pub align: TextAlign,
     pub rotation_deg: f64,
+    pub border_color: Option<Color>,
+    pub border_width_pt: f64,
+}
+
+/// Measure formatted text width and height in typographic points (`pt`).
+pub(crate) fn measure_text_box_pt(text: &str, font_size_pt: f64, weight: FontWeight) -> (f64, f64) {
+    let formatted = format_mathtext(text);
+    if formatted.is_empty() || !font_size_pt.is_finite() || font_size_pt <= 0.0 {
+        return (0.0, 0.0);
+    }
+    let Some(fonts) = load_fonts() else {
+        return estimate_text_size(&formatted, font_size_pt, matches!(weight, FontWeight::Bold));
+    };
+    let px_size = font_size_pt.clamp(1.0, 512.0) as f32;
+    let lines: Vec<&str> = formatted.lines().collect();
+    let n_lines = lines.len().max(1);
+    let mut max_w = 0.0_f64;
+    for line in lines {
+        if !line.is_empty() {
+            max_w = max_w.max(measure_line_width_px(fonts, weight, line, px_size) as f64);
+        }
+    }
+    let h = font_size_pt * (1.0 + 1.22 * (n_lines.saturating_sub(1) as f64));
+    (max_w, h)
 }
 
 struct FontPack {
@@ -165,6 +190,14 @@ fn load_best_font(db: &fontdb::Database, weight: fontdb::Weight) -> Option<Font>
 }
 
 type GlyphKey = (u8, char, u32);
+type GlyphEntry = (Metrics, Vec<u8>);
+
+const MAX_GLYPH_CACHE_ENTRIES: usize = 4096;
+static GLOBAL_GLYPH_CACHE: OnceLock<Mutex<HashMap<GlyphKey, GlyphEntry>>> = OnceLock::new();
+
+fn global_glyph_cache() -> &'static Mutex<HashMap<GlyphKey, GlyphEntry>> {
+    GLOBAL_GLYPH_CACHE.get_or_init(|| Mutex::new(HashMap::with_capacity(512)))
+}
 
 struct PlacedGlyph {
     lx: i32,
@@ -182,6 +215,28 @@ pub fn composite_labels(
     labels: &[TextLabel],
     dpi: f64,
 ) -> Result<(), WgpuError> {
+    composite_labels_with_order(pixels, width, height, labels, dpi, false)
+}
+
+/// Composite all positioned TrueType labels onto a BGRA8 pixel buffer (zero-swap GPUI fast path).
+pub fn composite_labels_bgra(
+    pixels: &mut [u8],
+    width: u32,
+    height: u32,
+    labels: &[TextLabel],
+    dpi: f64,
+) -> Result<(), WgpuError> {
+    composite_labels_with_order(pixels, width, height, labels, dpi, true)
+}
+
+fn composite_labels_with_order(
+    pixels: &mut [u8],
+    width: u32,
+    height: u32,
+    labels: &[TextLabel],
+    dpi: f64,
+    bgra: bool,
+) -> Result<(), WgpuError> {
     if labels.is_empty() || width == 0 || height == 0 || !dpi.is_finite() || dpi <= 0.0 {
         return Ok(());
     }
@@ -192,7 +247,12 @@ pub fn composite_labels(
     let scale = (dpi / 72.0) as f32;
     let max_coord_x = (width as f32) * 2.0 + 4096.0;
     let max_coord_y = (height as f32) * 2.0 + 4096.0;
-    let mut glyph_cache: HashMap<GlyphKey, (Metrics, Vec<u8>)> = HashMap::new();
+    let mut glyph_cache = global_glyph_cache()
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    if glyph_cache.len() > MAX_GLYPH_CACHE_ENTRIES {
+        glyph_cache.clear();
+    }
 
     for label in labels {
         if label.text.is_empty()
@@ -290,15 +350,34 @@ pub fn composite_labels(
             continue;
         }
 
-        let [r8, g8, b8, a8] = label.color.to_rgba8();
+        let [raw_r, g8, raw_b, a8] = label.color.to_rgba8();
+        let (r8, b8) = if bgra { (raw_b, raw_r) } else { (raw_r, raw_b) };
         let label_alpha = a8 as f32 / 255.0;
         let rot = if label.rotation_deg.is_finite() {
             label.rotation_deg
         } else {
             0.0
         };
+        let halo_info = label.border_color.and_then(|bc| {
+            if bc.a.is_finite()
+                && bc.a > 0.0
+                && label.border_width_pt.is_finite()
+                && label.border_width_pt > 0.0
+            {
+                let [hr_raw, hg8, hb_raw, ha8] = bc.to_rgba8();
+                let (hr8, hb8) = if bgra {
+                    (hb_raw, hr_raw)
+                } else {
+                    (hr_raw, hb_raw)
+                };
+                let bw_px = (label.border_width_pt as f32 * scale).clamp(0.5, 24.0);
+                Some((hr8, hg8, hb8, ha8 as f32 / 255.0, bw_px))
+            } else {
+                None
+            }
+        });
 
-        if rot.abs() < 1e-4 {
+        if halo_info.is_none() && rot.abs() < 1e-4 {
             let ax = anchor_x.round() as i32;
             let ay = anchor_y.round() as i32;
             for g in &placed {
@@ -319,8 +398,10 @@ pub fn composite_labels(
                 );
             }
         } else {
-            // Render local mask with 1px border for clean rotated sampling.
-            let pad = 1i32;
+            // Render local mask with padding (expanded for halo stroke or 1px for rotated sampling).
+            let pad = halo_info
+                .map(|(_, _, _, _, bw_px)| (bw_px.ceil() as i32) + 2)
+                .unwrap_or(1);
             let ox = min_lx.saturating_sub(pad);
             let oy = min_ly.saturating_sub(pad);
             let raw_w = max_lx.saturating_sub(min_lx).saturating_add(2 * pad);
@@ -351,38 +432,78 @@ pub fn composite_labels(
                 }
             }
 
-            if (rot + 90.0).abs() < 1e-4 {
+            let halo_mask = halo_info.map(|(_, _, _, _, bw_px)| {
+                dilate_mask(&mask, mask_w, mask_h, bw_px)
+            });
+
+            if rot.abs() < 1e-4 {
                 let ax = anchor_x.round() as i32;
                 let ay = anchor_y.round() as i32;
-                for my in 0..mask_h {
-                    let ly = oy + my as i32;
-                    let px = ax + ly;
-                    if px < 0 || px >= width as i32 {
-                        continue;
-                    }
-                    for mx in 0..mask_w {
-                        let cov = mask[my * mask_w + mx];
-                        if cov == 0 {
-                            continue;
-                        }
-                        let lx = ox + mx as i32;
-                        let py = ay - lx;
-                        if py < 0 || py >= height as i32 {
-                            continue;
-                        }
-                        blend_pixel(
-                            pixels,
-                            width,
-                            px as u32,
-                            py as u32,
-                            r8,
-                            g8,
-                            b8,
-                            (cov as f32 / 255.0) * label_alpha,
-                        );
-                    }
+                if let (Some((hr, hg, hb, ha, _)), Some(hm)) = (halo_info, &halo_mask) {
+                    blit_glyph_unrotated(
+                        pixels,
+                        width,
+                        height,
+                        hm,
+                        mask_w,
+                        mask_h,
+                        ax + ox,
+                        ay + oy,
+                        hr,
+                        hg,
+                        hb,
+                        ha,
+                    );
                 }
+                for g in &placed {
+                    let (_, bitmap) = &glyph_cache[&g.key];
+                    blit_glyph_unrotated(
+                        pixels,
+                        width,
+                        height,
+                        bitmap,
+                        g.width,
+                        g.height,
+                        ax + g.lx,
+                        ay + g.ly,
+                        r8,
+                        g8,
+                        b8,
+                        label_alpha,
+                    );
+                }
+            } else if (rot + 90.0).abs() < 1e-4 {
+                let ax = anchor_x.round() as i32;
+                let ay = anchor_y.round() as i32;
+                if let (Some((hr, hg, hb, ha, _)), Some(hm)) = (halo_info, &halo_mask) {
+                    blit_mask_rot_neg90(
+                        pixels, width, height, hm, mask_w, mask_h, ox, oy, ax, ay, hr, hg, hb, ha,
+                    );
+                }
+                blit_mask_rot_neg90(
+                    pixels,
+                    width,
+                    height,
+                    &mask,
+                    mask_w,
+                    mask_h,
+                    ox,
+                    oy,
+                    ax,
+                    ay,
+                    r8,
+                    g8,
+                    b8,
+                    label_alpha,
+                );
             } else {
+                let theta = rot.to_radians() as f32;
+                if let (Some((hr, hg, hb, ha, _)), Some(hm)) = (halo_info, &halo_mask) {
+                    blit_rotated_mask(
+                        pixels, width, height, hm, mask_w, mask_h, ox as f32, oy as f32, anchor_x,
+                        anchor_y, theta, hr, hg, hb, ha,
+                    );
+                }
                 blit_rotated_mask(
                     pixels,
                     width,
@@ -394,7 +515,7 @@ pub fn composite_labels(
                     oy as f32,
                     anchor_x,
                     anchor_y,
-                    rot.to_radians() as f32,
+                    theta,
                     r8,
                     g8,
                     b8,
@@ -405,6 +526,90 @@ pub fn composite_labels(
     }
 
     Ok(())
+}
+
+fn dilate_mask(src: &[u8], w: usize, h: usize, radius_px: f32) -> Vec<u8> {
+    let mut dst = vec![0u8; w * h];
+    let r_ceil = radius_px.ceil() as i32;
+    let r_edge = radius_px + 0.5;
+    let mut offsets: Vec<(i32, i32, f32)> = Vec::new();
+    for dy in -r_ceil..=r_ceil {
+        for dx in -r_ceil..=r_ceil {
+            let d = ((dx * dx + dy * dy) as f32).sqrt();
+            if d <= r_edge {
+                let weight = (r_edge - d).clamp(0.0, 1.0);
+                offsets.push((dx, dy, weight));
+            }
+        }
+    }
+    for y in 0..h {
+        for x in 0..w {
+            let sc = src[y * w + x];
+            if sc == 0 {
+                continue;
+            }
+            let sc_f = sc as f32;
+            for &(dx, dy, weight) in &offsets {
+                let nx = x as i32 + dx;
+                let ny = y as i32 + dy;
+                if nx >= 0 && ny >= 0 && (nx as usize) < w && (ny as usize) < h {
+                    let val = (sc_f * weight).round().clamp(0.0, 255.0) as u8;
+                    let idx = (ny as usize) * w + (nx as usize);
+                    if val > dst[idx] {
+                        dst[idx] = val;
+                    }
+                }
+            }
+        }
+    }
+    dst
+}
+
+#[allow(clippy::too_many_arguments)]
+fn blit_mask_rot_neg90(
+    pixels: &mut [u8],
+    width: u32,
+    height: u32,
+    mask: &[u8],
+    mask_w: usize,
+    mask_h: usize,
+    ox: i32,
+    oy: i32,
+    ax: i32,
+    ay: i32,
+    r8: u8,
+    g8: u8,
+    b8: u8,
+    label_alpha: f32,
+) {
+    for my in 0..mask_h {
+        let ly = oy + my as i32;
+        let px = ax + ly;
+        if px < 0 || px >= width as i32 {
+            continue;
+        }
+        for mx in 0..mask_w {
+            let cov = mask[my * mask_w + mx];
+            if cov == 0 {
+                continue;
+            }
+            let lx = ox + mx as i32;
+            let py = ay - lx;
+            if py < 0 || py >= height as i32 {
+                continue;
+            }
+            blend_pixel(
+                pixels,
+                width,
+                px as u32,
+                py as u32,
+                r8,
+                g8,
+                b8,
+                (cov as f32 / 255.0) * label_alpha,
+            );
+        }
+    }
 }
 
 fn measure_line_width_px(fonts: &FontPack, weight: FontWeight, line: &str, px_size: f32) -> f32 {

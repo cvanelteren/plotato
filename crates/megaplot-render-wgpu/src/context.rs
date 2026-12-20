@@ -1,6 +1,7 @@
 //! Cached `wgpu` device, queue, WGSL shaders, and 1x / 4x-MSAA render pipelines.
 
-use std::sync::OnceLock;
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex, OnceLock};
 
 use bytemuck::{Pod, Zeroable};
 use megaplot_style::MarkerShape;
@@ -141,12 +142,37 @@ impl Vertex2D {
     };
 }
 
-/// 2D shader uniform converting point coordinates to WebGPU NDC.
+/// 2D shader uniform converting point coordinates to WebGPU NDC, with optional per-axes
+/// affine pan/zoom transform (`pt_out = pt_in * scale + offset`).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct Uniforms2D {
     pub fig_size: [f32; 2],
     pub _pad: [f32; 2],
+    pub scale: [f32; 2],
+    pub offset: [f32; 2],
+}
+
+impl Uniforms2D {
+    #[inline]
+    pub fn identity(fig_w: f64, fig_h: f64) -> Self {
+        Self {
+            fig_size: [fig_w as f32, fig_h as f32],
+            _pad: [0.0, 0.0],
+            scale: [1.0, 1.0],
+            offset: [0.0, 0.0],
+        }
+    }
+
+    #[inline]
+    pub fn with_affine(fig_w: f64, fig_h: f64, scale: [f32; 2], offset: [f32; 2]) -> Self {
+        Self {
+            fig_size: [fig_w as f32, fig_h as f32],
+            _pad: [0.0, 0.0],
+            scale,
+            offset,
+        }
+    }
 }
 
 /// 3D GPU vertex in normalized `[-0.5, 0.5]^3` right-handed world space.
@@ -191,6 +217,16 @@ pub struct Uniforms3D {
     pub _pad: f32,
 }
 
+/// 2D textured image quad uniform in typographic point (`pt`) coordinates.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct UniformsImage {
+    pub fig_size: [f32; 2],
+    pub _pad0: [f32; 2],
+    pub rect_pt: [f32; 4], // [x, y, w, h]
+    pub uv_rect: [f32; 4], // [u0, v0, u1, v1]
+}
+
 /// Globe 3D shader uniform containing `view_proj`, directional light vector, and ocean/land colors.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
@@ -205,6 +241,8 @@ const SHADER_2D_WGSL: &str = r#"
 struct Uniforms2D {
     fig_size: vec2<f32>,
     _pad: vec2<f32>,
+    scale: vec2<f32>,
+    offset: vec2<f32>,
 };
 
 @group(0) @binding(0)
@@ -225,8 +263,9 @@ fn vs_main(in: VsIn) -> VsOut {
     var out: VsOut;
     let w = max(u2d.fig_size.x, 1e-6);
     let h = max(u2d.fig_size.y, 1e-6);
-    let ndc_x = (in.pos.x / w) * 2.0 - 1.0;
-    let ndc_y = 1.0 - (in.pos.y / h) * 2.0;
+    let pt = in.pos * u2d.scale + u2d.offset;
+    let ndc_x = (pt.x / w) * 2.0 - 1.0;
+    let ndc_y = 1.0 - (pt.y / h) * 2.0;
     out.clip_pos = vec4<f32>(ndc_x, ndc_y, 0.0, 1.0);
     out.color = in.color;
     return out;
@@ -242,6 +281,8 @@ const SHADER_MARKERS_WGSL: &str = r#"
 struct Uniforms2D {
     fig_size: vec2<f32>,
     _pad: vec2<f32>,
+    scale: vec2<f32>,
+    offset: vec2<f32>,
 };
 
 @group(0) @binding(0)
@@ -275,7 +316,8 @@ fn vs_main(in: VsIn) -> VsOut {
     let ew = max(in.edge_width, 0.0);
     let extent = select(0.0, r * 1.35 + ew * 0.5 + max(r * 0.25, 1.5), r > 0.0);
     let local_pt = in.quad_pos * extent;
-    let world_pt = vec2<f32>(in.cx, in.cy) + local_pt;
+    let center_pt = vec2<f32>(in.cx, in.cy) * u2d.scale + u2d.offset;
+    let world_pt = center_pt + local_pt;
 
     let w = max(u2d.fig_size.x, 1e-6);
     let h = max(u2d.fig_size.y, 1e-6);
@@ -534,20 +576,99 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let u = lon / (2.0 * PI) + 0.5;
     let v = 0.5 - lat / PI;
 
-    let mask = textureSample(land_mask_tex, land_mask_sampler, vec2<f32>(u, v)).r;
+    let mask = textureSampleLevel(land_mask_tex, land_mask_sampler, vec2<f32>(u, v), 0.0).r;
     let base_col = mix(ug.ocean_color, ug.land_color, mask);
 
     let light = normalize(ug.light_dir.xyz);
-    let shade = 0.86 + 0.14 * max(dot(n, light), 0.0);
+    let shade = 0.88 + 0.12 * max(dot(n, light), 0.0);
     let rgb = clamp(base_col.rgb * shade, vec3<f32>(0.0), vec3<f32>(1.0));
     return vec4<f32>(rgb, base_col.a);
 }
 "#;
 
+const SHADER_IMAGE_WGSL: &str = r#"
+struct UniformsImage {
+    fig_size: vec2<f32>,
+    _pad0: vec2<f32>,
+    rect_pt: vec4<f32>,
+    uv_rect: vec4<f32>,
+};
+
+@group(0) @binding(0)
+var<uniform> ui: UniformsImage;
+
+@group(0) @binding(1)
+var img_tex: texture_2d<f32>;
+
+@group(0) @binding(2)
+var img_sampler: sampler;
+
+struct VsOut {
+    @builtin(position) clip_pos: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+};
+
+@vertex
+fn vs_main(@builtin(vertex_index) vid: u32) -> VsOut {
+    var corners = array<vec2<f32>, 6>(
+        vec2<f32>(0.0, 0.0),
+        vec2<f32>(1.0, 0.0),
+        vec2<f32>(1.0, 1.0),
+        vec2<f32>(0.0, 0.0),
+        vec2<f32>(1.0, 1.0),
+        vec2<f32>(0.0, 1.0),
+    );
+    let c = corners[vid];
+    let px = ui.rect_pt.x + c.x * ui.rect_pt.z;
+    let py = ui.rect_pt.y + c.y * ui.rect_pt.w;
+    let w = max(ui.fig_size.x, 1e-6);
+    let h = max(ui.fig_size.y, 1e-6);
+    var out: VsOut;
+    out.clip_pos = vec4<f32>((px / w) * 2.0 - 1.0, 1.0 - (py / h) * 2.0, 0.0, 1.0);
+    out.uv = vec2<f32>(
+        mix(ui.uv_rect.x, ui.uv_rect.z, c.x),
+        mix(ui.uv_rect.y, ui.uv_rect.w, c.y),
+    );
+    return out;
+}
+
+@fragment
+fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+    return textureSample(img_tex, img_sampler, in.uv);
+}
+"#;
+
+/// Cached RGBA8 GPU texture for 2D `imshow` / uniform `pcolormesh` quads.
+pub struct CachedImageTexture {
+    pub key: u64,
+    pub width: u32,
+    pub height: u32,
+    pub _texture: wgpu::Texture,
+    pub view: wgpu::TextureView,
+}
+
+const IMAGE_CACHE_CAPACITY: usize = 16;
+
+/// Reusable offscreen render target bundle (color, optional MSAA, depth, and readback buffer).
+pub struct CachedRenderTargets {
+    pub width_px: u32,
+    pub height_px: u32,
+    pub msaa: bool,
+    pub padded_bpr: u32,
+    pub msaa_tex: Option<wgpu::Texture>,
+    pub msaa_view: Option<wgpu::TextureView>,
+    pub output_tex: wgpu::Texture,
+    pub output_view: wgpu::TextureView,
+    pub depth_tex: wgpu::Texture,
+    pub depth_view: wgpu::TextureView,
+    pub staging_buf: wgpu::Buffer,
+}
+
 /// Compiled pipeline bundle for either 1x or 4x MSAA rendering.
 pub struct PipelineSet {
     pub pipeline_2d: wgpu::RenderPipeline,
     pub pipeline_markers: wgpu::RenderPipeline,
+    pub pipeline_image: wgpu::RenderPipeline,
     pub pipeline_3d_solid: wgpu::RenderPipeline,
     pub pipeline_3d_line: wgpu::RenderPipeline,
     pub pipeline_3d_back_solid: wgpu::RenderPipeline,
@@ -562,14 +683,19 @@ pub struct GpuContext {
     pub device: wgpu::Device,
     pub queue: wgpu::Queue,
     pub bind_group_layout_2d: wgpu::BindGroupLayout,
+    pub bind_group_layout_image: wgpu::BindGroupLayout,
     pub bind_group_layout_3d: wgpu::BindGroupLayout,
     pub bind_group_layout_globe: wgpu::BindGroupLayout,
+    pub sampler_nearest: wgpu::Sampler,
+    pub sampler_linear: wgpu::Sampler,
     pub land_mask_texture: wgpu::Texture,
     pub land_mask_view: wgpu::TextureView,
     pub land_mask_sampler: wgpu::Sampler,
     pub quad_vbuf: wgpu::Buffer,
     pub pipelines_1x: PipelineSet,
     pub pipelines_msaa: PipelineSet,
+    pub image_cache: Mutex<VecDeque<Arc<CachedImageTexture>>>,
+    pub render_targets: Mutex<Option<CachedRenderTargets>>,
 }
 
 static SHARED_CONTEXT: OnceLock<Result<GpuContext, String>> = OnceLock::new();
@@ -596,6 +722,174 @@ impl GpuContext {
             &self.pipelines_msaa
         } else {
             &self.pipelines_1x
+        }
+    }
+
+    /// Returns `true` if an RGBA8 GPU texture with `key` and exact `(width, height)` is cached.
+    pub fn has_cached_image(&self, key: u64, width: u32, height: u32) -> bool {
+        let Ok(cache) = self.image_cache.lock() else {
+            return false;
+        };
+        cache
+            .iter()
+            .any(|e| e.key == key && e.width == width && e.height == height)
+    }
+
+    /// Fetch a cached RGBA8 GPU texture or upload `pixels` into the LRU texture cache.
+    pub fn get_or_upload_image(
+        &self,
+        key: u64,
+        width: u32,
+        height: u32,
+        pixels: Option<&[u8]>,
+    ) -> Option<Arc<CachedImageTexture>> {
+        if width == 0 || height == 0 {
+            return None;
+        }
+        {
+            let mut cache = self.image_cache.lock().ok()?;
+            if let Some(pos) = cache
+                .iter()
+                .position(|e| e.key == key && e.width == width && e.height == height)
+            {
+                let entry = cache.remove(pos)?;
+                cache.push_back(Arc::clone(&entry));
+                return Some(entry);
+            }
+        }
+        let rgba = pixels?;
+        let expected = (width as usize).checked_mul(height as usize)?.checked_mul(4)?;
+        if rgba.len() != expected {
+            return None;
+        }
+        let texture = self.device.create_texture_with_data(
+            &self.queue,
+            &wgpu::TextureDescriptor {
+                label: Some("megaplot-image-2d"),
+                size: wgpu::Extent3d {
+                    width,
+                    height,
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba8Unorm,
+                usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            },
+            wgpu::util::TextureDataOrder::LayerMajor,
+            rgba,
+        );
+        let view = texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let entry = Arc::new(CachedImageTexture {
+            key,
+            width,
+            height,
+            _texture: texture,
+            view,
+        });
+        if let Ok(mut cache) = self.image_cache.lock() {
+            if let Some(pos) = cache
+                .iter()
+                .position(|e| e.key == key && e.width == width && e.height == height)
+            {
+                cache.remove(pos);
+            }
+            while cache.len() >= IMAGE_CACHE_CAPACITY {
+                cache.pop_front();
+            }
+            cache.push_back(Arc::clone(&entry));
+        }
+        Some(entry)
+    }
+
+    /// Create a fresh offscreen render target bundle for `(width_px, height_px, msaa)`.
+    pub fn create_render_targets(
+        &self,
+        width_px: u32,
+        height_px: u32,
+        msaa: bool,
+    ) -> CachedRenderTargets {
+        let tex_extent = wgpu::Extent3d {
+            width: width_px,
+            height: height_px,
+            depth_or_array_layers: 1,
+        };
+        let sample_count = if msaa { MSAA_SAMPLE_COUNT } else { 1 };
+        let msaa_tex = if msaa {
+            Some(self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("megaplot-msaa-color"),
+                size: tex_extent,
+                mip_level_count: 1,
+                sample_count: MSAA_SAMPLE_COUNT,
+                dimension: wgpu::TextureDimension::D2,
+                format: COLOR_FORMAT,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            }))
+        } else {
+            None
+        };
+        let msaa_view = msaa_tex
+            .as_ref()
+            .map(|t| t.create_view(&wgpu::TextureViewDescriptor::default()));
+        let output_tex = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(if msaa {
+                "megaplot-resolve-color"
+            } else {
+                "megaplot-1x-color"
+            }),
+            size: tex_extent,
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: COLOR_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let output_view = output_tex.create_view(&wgpu::TextureViewDescriptor::default());
+        let depth_tex = self.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(if msaa {
+                "megaplot-depth-msaa"
+            } else {
+                "megaplot-depth-1x"
+            }),
+            size: tex_extent,
+            mip_level_count: 1,
+            sample_count,
+            dimension: wgpu::TextureDimension::D2,
+            format: DEPTH_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let depth_view = depth_tex.create_view(&wgpu::TextureViewDescriptor::default());
+        let unpadded_bpr = width_px * 4;
+        let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let padded_bpr = unpadded_bpr.div_ceil(align) * align;
+        let readback_size = padded_bpr as u64 * height_px as u64;
+        let staging_buf = self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("megaplot-readback"),
+            size: readback_size,
+            usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+            mapped_at_creation: false,
+        });
+        CachedRenderTargets {
+            width_px,
+            height_px,
+            msaa,
+            padded_bpr,
+            msaa_tex,
+            msaa_view,
+            output_tex,
+            output_view,
+            depth_tex,
+            depth_view,
+            staging_buf,
         }
     }
 
@@ -733,6 +1027,62 @@ impl GpuContext {
             ..Default::default()
         });
 
+        let bind_group_layout_image =
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some("megaplot-image-bgl"),
+                entries: &[
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 0,
+                        visibility: wgpu::ShaderStages::VERTEX,
+                        ty: wgpu::BindingType::Buffer {
+                            ty: wgpu::BufferBindingType::Uniform,
+                            has_dynamic_offset: false,
+                            min_binding_size: std::num::NonZeroU64::new(
+                                std::mem::size_of::<UniformsImage>() as u64,
+                            ),
+                        },
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 1,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Texture {
+                            sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                            view_dimension: wgpu::TextureViewDimension::D2,
+                            multisampled: false,
+                        },
+                        count: None,
+                    },
+                    wgpu::BindGroupLayoutEntry {
+                        binding: 2,
+                        visibility: wgpu::ShaderStages::FRAGMENT,
+                        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                        count: None,
+                    },
+                ],
+            });
+
+        let sampler_nearest = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("megaplot-image-nearest"),
+            address_mode_u: wgpu::AddressMode::ClampToEdge,
+            address_mode_v: wgpu::AddressMode::ClampToEdge,
+            address_mode_w: wgpu::AddressMode::ClampToEdge,
+            mag_filter: wgpu::FilterMode::Nearest,
+            min_filter: wgpu::FilterMode::Nearest,
+            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
+            ..Default::default()
+        });
+        let sampler_linear = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("megaplot-image-linear"),
+            address_mode_u: wgpu::AddressMode::ClampToEdge,
+            address_mode_v: wgpu::AddressMode::ClampToEdge,
+            address_mode_w: wgpu::AddressMode::ClampToEdge,
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Nearest,
+            ..Default::default()
+        });
+
         let shader_2d = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("megaplot-2d-shader"),
             source: wgpu::ShaderSource::Wgsl(SHADER_2D_WGSL.into()),
@@ -740,6 +1090,10 @@ impl GpuContext {
         let shader_markers = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("megaplot-markers-shader"),
             source: wgpu::ShaderSource::Wgsl(SHADER_MARKERS_WGSL.into()),
+        });
+        let shader_image = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("megaplot-image-shader"),
+            source: wgpu::ShaderSource::Wgsl(SHADER_IMAGE_WGSL.into()),
         });
         let shader_3d = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("megaplot-3d-shader"),
@@ -755,6 +1109,12 @@ impl GpuContext {
             bind_group_layouts: &[Some(&bind_group_layout_2d)],
             immediate_size: 0,
         });
+        let pipeline_layout_image =
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("megaplot-image-pl"),
+                bind_group_layouts: &[Some(&bind_group_layout_image)],
+                immediate_size: 0,
+            });
         let pipeline_layout_3d = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("megaplot-3d-pl"),
             bind_group_layouts: &[Some(&bind_group_layout_3d)],
@@ -776,10 +1136,12 @@ impl GpuContext {
         let pipelines_1x = create_pipeline_set(
             &device,
             &pipeline_layout_2d,
+            &pipeline_layout_image,
             &pipeline_layout_3d,
             &pipeline_layout_globe,
             &shader_2d,
             &shader_markers,
+            &shader_image,
             &shader_3d,
             &shader_globe,
             1,
@@ -787,10 +1149,12 @@ impl GpuContext {
         let pipelines_msaa = create_pipeline_set(
             &device,
             &pipeline_layout_2d,
+            &pipeline_layout_image,
             &pipeline_layout_3d,
             &pipeline_layout_globe,
             &shader_2d,
             &shader_markers,
+            &shader_image,
             &shader_3d,
             &shader_globe,
             MSAA_SAMPLE_COUNT,
@@ -802,14 +1166,19 @@ impl GpuContext {
             device,
             queue,
             bind_group_layout_2d,
+            bind_group_layout_image,
             bind_group_layout_3d,
             bind_group_layout_globe,
+            sampler_nearest,
+            sampler_linear,
             land_mask_texture,
             land_mask_view,
             land_mask_sampler,
             quad_vbuf,
             pipelines_1x,
             pipelines_msaa,
+            image_cache: Mutex::new(VecDeque::with_capacity(IMAGE_CACHE_CAPACITY)),
+            render_targets: Mutex::new(None),
         })
     }
 }
@@ -818,10 +1187,12 @@ impl GpuContext {
 fn create_pipeline_set(
     device: &wgpu::Device,
     pipeline_layout_2d: &wgpu::PipelineLayout,
+    pipeline_layout_image: &wgpu::PipelineLayout,
     pipeline_layout_3d: &wgpu::PipelineLayout,
     pipeline_layout_globe: &wgpu::PipelineLayout,
     shader_2d: &wgpu::ShaderModule,
     shader_markers: &wgpu::ShaderModule,
+    shader_image: &wgpu::ShaderModule,
     shader_3d: &wgpu::ShaderModule,
     shader_globe: &wgpu::ShaderModule,
     sample_count: u32,
@@ -998,9 +1369,46 @@ fn create_pipeline_set(
         cache: None,
     });
 
+    let pipeline_image = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: Some("megaplot-image-pipeline"),
+        layout: Some(pipeline_layout_image),
+        vertex: wgpu::VertexState {
+            module: shader_image,
+            entry_point: Some("vs_main"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            buffers: &[],
+        },
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleList,
+            strip_index_format: None,
+            front_face: wgpu::FrontFace::Ccw,
+            cull_mode: None,
+            unclipped_depth: false,
+            polygon_mode: wgpu::PolygonMode::Fill,
+            conservative: false,
+        },
+        depth_stencil: Some(wgpu::DepthStencilState {
+            format: DEPTH_FORMAT,
+            depth_write_enabled: Some(false),
+            depth_compare: Some(wgpu::CompareFunction::Always),
+            stencil: wgpu::StencilState::default(),
+            bias: wgpu::DepthBiasState::default(),
+        }),
+        multisample,
+        fragment: Some(wgpu::FragmentState {
+            module: shader_image,
+            entry_point: Some("fs_main"),
+            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            targets: &color_target,
+        }),
+        multiview_mask: None,
+        cache: None,
+    });
+
     PipelineSet {
         pipeline_2d,
         pipeline_markers,
+        pipeline_image,
         pipeline_3d_solid,
         pipeline_3d_line,
         pipeline_3d_back_solid,

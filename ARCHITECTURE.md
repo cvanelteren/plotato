@@ -197,3 +197,37 @@ Captured directly from UltraPlot 2.7:
 ### L3: Swappable Turbo GPU Backend (`megaplot-render-wgpu`)
 - Implements `megaplot_core::RenderBackend` for both `WgpuFastBackend` (`BackendKind::WgpuFast`: 1x analytical SDF anti-aliasing + GPU-instanced markers + screen-space min/max line decimation) and `WgpuQualityBackend` (`BackendKind::WgpuQuality`: 4x MSAA + GPU-instanced SDF markers + optional decimation).
 - Exposes `render_rgba_with_options(spec, &RenderOptions)` and `render_png_with_options(spec, &RenderOptions)` alongside existing `render_rgba`/`render_png`.
+
+---
+
+## 6. v0.3.0 Contract Extensions (Zed `gpui` Desktop Window + Full Parity)
+
+### L0: `megaplot-style`
+- `HatchPattern`: `None` (default), `Slash` (`/`), `BackSlash` (`\`), `Cross` (`x`), `Plus` (`+`), `Horizontal` (`-`), `Vertical` (`|`), `Dots` (`.`) with `from_str_spec(&str)`.
+
+### L0.5: `megaplot-geo`
+- `world_borders() -> &'static [&'static [(f64, f64)]]` (simplified major country borders).
+- `world_rivers() -> &'static [&'static [(f64, f64)]]` (major world rivers).
+
+### L1: `megaplot-core`
+- `AbcLocation::OuterLeft` (shifts `abc` horizontally left of y-tick labels).
+- `GridSpec`: `#[serde(default)] pub align_row_titles: bool`.
+- `AxesProjection::Geo` & `Globe3D`: `#[serde(default)] show_borders: bool`, `#[serde(default)] show_rivers: bool`.
+- `SecondaryAxisSpec { side: Side, tick_values: Vec<f64>, tick_labels: Vec<String>, label: Option<String> }` + `#[serde(default)] pub secondary_axes: Vec<SecondaryAxisSpec>` on `AxesConfig`.
+- `InsetSpec { bounds_frac: [f64; 4], indicate_zoom: bool, indicator_color: Color, axes: Box<AxesSpec> }` + `#[serde(default)] pub insets: Vec<InsetSpec>` on `AxesSpec`.
+- `HatchPattern` field (`#[serde(default)] pub hatch: HatchPattern`) on `SeriesSpec::{Bar, Histogram, BoxPlot, FillBetween}` and `PatchSpec::{Rect, Circle, Polygon, HSpan, VSpan}`? To keep struct-literal churn minimal while supporting per-series & per-patch hatching cleanly, add `#[serde(default)] pub hatch: HatchPattern` on `AxesConfig` AND dedicated `SeriesSpec::{Barbs, TriColor, TriContour}` + optional `HatchOverlay` or `hatch` field directly on `Bar`, `Histogram`, `FillBetween`, `PatchSpec::{Rect, Polygon, HSpan, VSpan}`!
+- New `SeriesSpec` variants:
+  - `Barbs { x, y, u, v, color, length_pt, linewidth, alpha, label, zorder }`
+  - `TriColor { x, y, z, triangles: Option<Vec<[u32; 3]>>, colormap, vmin, vmax, edgecolor, edgewidth, alpha, label, zorder }`
+  - `TriContour { x, y, z, triangles: Option<Vec<[u32; 3]>>, levels, filled, colormap, vmin, vmax, linewidth, alpha, label, zorder }`
+- `stats`: `delaunay_triangulate(x, y) -> Vec<[u32; 3]>`, `compute_tricontours(x, y, z, triangles, levels) -> Vec<ContourLevel>`, `compute_tricontour_filled_bands(x, y, z, triangles, levels) -> Vec<(usize, Vec<[[f64; 2]; 3]>)>`.
+
+### L2: `megaplot-layout`
+- `InsetLayout { axes: Box<AxesLayout>, indicator_rect: Option<Rect>, connectors: Vec<([f64; 2], [f64; 2])> }` + `#[serde(default)] pub insets: Vec<InsetLayout>` on `AxesLayout`.
+- `SecondaryAxisLayout { side: Side, ticks: Vec<(f64, String)>, label: Option<PositionedText> }` + `#[serde(default)] pub secondary_axes: Vec<SecondaryAxisLayout>` on `AxesLayout`.
+- Support `AbcLocation::OuterLeft`, `grid.align_row_titles`, and bounds for `Barbs`, `TriColor`, `TriContour`.
+
+### L3: `megaplot-window` (Zed Standalone `gpui 0.3`)
+- Pure-Rust testable `ViewerState` (2D zoom/pan, 3D & Globe orbit, Fast/Quality GPU toggle, cursor data readout, save to SVG/PDF/Typst/HTML/PNG).
+- `show_figure(spec: FigureSpec, title: Option<&str>) -> Result<(), WindowError>` launching a native `gpui::Application` window displaying live `wgpu-fast` `RenderImage` frames with crisp toolbar & status bar.
+- Standalone CLI `megaplot-view <figure.json>`.

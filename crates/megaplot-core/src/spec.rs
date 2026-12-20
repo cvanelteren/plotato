@@ -2,13 +2,84 @@ use crate::CoreError;
 use crate::camera::Camera3D;
 use crate::norm::ColorNorm;
 use crate::scale::ScaleKind;
+use crate::ticks::{FormatterSpec, LocatorSpec};
 use megaplot_style::{
-    Color, ColorCycle, Colormap, LineStyle, MarkerShape, SpineVisibility, TextAlign, Theme,
+    Color, ColorCycle, Colormap, HatchPattern, LineStyle, MarkerShape, SpineVisibility, TextAlign,
+    Theme, TickDirection,
 };
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
-pub use megaplot_geo::GeoProjection;
+pub use megaplot_geo::{
+    CelestialFrame, GeoProjection, WcsBeamSpec, WcsOverlaySpec, WcsProjection, WcsScalebarSpec,
+    WcsSip, WcsSpec, WcsTickFormat, format_angular_length, format_dec_sexagesimal,
+    format_ra_sexagesimal, transform_celestial_frame,
+};
+
+/// Per-figure theme overrides (all optional, applied on top of `FigureSpec::theme`).
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+pub struct ThemeOverride {
+    #[serde(default)]
+    pub font_size: Option<f64>,
+    #[serde(default)]
+    pub title_size: Option<f64>,
+    #[serde(default)]
+    pub label_size: Option<f64>,
+    #[serde(default)]
+    pub tick_label_size: Option<f64>,
+    #[serde(default)]
+    pub axes_linewidth: Option<f64>,
+    #[serde(default)]
+    pub axes_edgecolor: Option<Color>,
+    #[serde(default)]
+    pub axes_facecolor: Option<Color>,
+    #[serde(default)]
+    pub figure_facecolor: Option<Color>,
+    #[serde(default)]
+    pub grid_color: Option<Color>,
+    #[serde(default)]
+    pub grid_alpha: Option<f32>,
+    #[serde(default)]
+    pub grid_linewidth: Option<f64>,
+    #[serde(default)]
+    pub grid_minor_alpha: Option<f32>,
+    #[serde(default)]
+    pub line_width: Option<f64>,
+    #[serde(default)]
+    pub tick_major_size: Option<f64>,
+    #[serde(default)]
+    pub tick_minor_visible: Option<bool>,
+    #[serde(default)]
+    pub tick_direction: Option<TickDirection>,
+    #[serde(default)]
+    pub legend_frameon: Option<bool>,
+    #[serde(default)]
+    pub legend_font_size: Option<f64>,
+    #[serde(default)]
+    pub colorbar_width_pt: Option<f64>,
+    #[serde(default)]
+    pub colorbar_pad_em: Option<f64>,
+    #[serde(default)]
+    pub font_family: Option<String>,
+    #[serde(default)]
+    pub spines_top: Option<bool>,
+    #[serde(default)]
+    pub spines_right: Option<bool>,
+    #[serde(default)]
+    pub spines_bottom: Option<bool>,
+    #[serde(default)]
+    pub spines_left: Option<bool>,
+    #[serde(default)]
+    pub axes_grid: Option<bool>,
+    #[serde(default)]
+    pub axes_grid_minor: Option<bool>,
+    #[serde(default)]
+    pub cycle: Option<String>,
+    #[serde(default)]
+    pub cmap_sequential: Option<String>,
+    #[serde(default)]
+    pub cmap_diverging: Option<String>,
+}
 
 /// Top-level serializable figure specification.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -23,6 +94,10 @@ pub struct FigureSpec {
     pub guides: Vec<GuideSpec>,
     pub suptitle: Option<String>,
     pub abc: Option<AbcConfig>,
+    #[serde(default)]
+    pub custom_colormaps: HashMap<String, Vec<[u8; 4]>>,
+    #[serde(default)]
+    pub theme_override: Option<ThemeOverride>,
 }
 
 impl Default for FigureSpec {
@@ -63,7 +138,143 @@ impl FigureSpec {
             guides: Vec::new(),
             suptitle: None,
             abc: None,
+            custom_colormaps: HashMap::new(),
+            theme_override: None,
         }
+    }
+
+    /// Return the effective theme with all `Some(...)` fields from `theme_override` applied.
+    pub fn effective_theme(&self) -> Theme {
+        let mut t = self.theme.clone();
+        if let Some(ov) = &self.theme_override {
+            if let Some(v) = ov.font_size {
+                t.font_size = v;
+            }
+            if let Some(v) = ov.title_size {
+                t.title_size = v;
+            }
+            if let Some(v) = ov.label_size {
+                t.label_size = v;
+            }
+            if let Some(v) = ov.tick_label_size {
+                t.tick_label_size = v;
+            }
+            if let Some(v) = ov.axes_linewidth {
+                t.axes_linewidth = v;
+            }
+            if let Some(v) = ov.axes_edgecolor {
+                t.axes_edgecolor = v;
+            }
+            if let Some(v) = ov.axes_facecolor {
+                t.axes_facecolor = v;
+            }
+            if let Some(v) = ov.figure_facecolor {
+                t.figure_facecolor = v;
+            }
+            if let Some(v) = ov.grid_color {
+                t.grid_color = v;
+            }
+            if let Some(v) = ov.grid_alpha {
+                t.grid_alpha = v;
+            }
+            if let Some(v) = ov.grid_linewidth {
+                t.grid_linewidth = v;
+            }
+            if let Some(v) = ov.line_width {
+                t.line_width = v;
+            }
+            if let Some(v) = ov.tick_major_size {
+                t.tick_major_size = v;
+            }
+            if let Some(v) = ov.tick_minor_visible {
+                t.tick_minor_visible = v;
+            }
+            if let Some(v) = ov.tick_direction {
+                t.tick_direction = v;
+            }
+            if let Some(v) = ov.legend_frameon {
+                t.legend_frameon = v;
+            }
+            if let Some(v) = ov.legend_font_size {
+                t.legend_fontsize = v;
+            }
+            if let Some(v) = ov.colorbar_width_pt {
+                t.colorbar_width_in = v / 72.0;
+            }
+            if let Some(v) = ov.colorbar_pad_em {
+                t.colorbar_pad_em = v;
+            }
+            if let Some(ref fam) = ov.font_family
+                && !fam.trim().is_empty()
+            {
+                t.font_families.insert(0, fam.trim().to_string());
+            }
+            if let Some(v) = ov.spines_top {
+                t.axes_spines.top = v;
+            }
+            if let Some(v) = ov.spines_right {
+                t.axes_spines.right = v;
+            }
+            if let Some(v) = ov.spines_bottom {
+                t.axes_spines.bottom = v;
+            }
+            if let Some(v) = ov.spines_left {
+                t.axes_spines.left = v;
+            }
+            if let Some(v) = ov.axes_grid {
+                t.axes_grid = v;
+            }
+            if let Some(ref cyc_name) = ov.cycle
+                && let Ok(cyc) = ColorCycle::by_name(cyc_name)
+            {
+                t.cycle = cyc;
+            }
+            if let Some(ref cm) = ov.cmap_sequential {
+                t.cmap_sequential = cm.clone();
+            }
+            if let Some(ref cm) = ov.cmap_diverging {
+                t.cmap_diverging = cm.clone();
+            }
+        }
+        t
+    }
+
+    /// Resolve a colormap by name: checks `self.custom_colormaps` first (supporting `_r` reversal),
+    /// then falls back to `Colormap::by_name(name)`.
+    pub fn resolve_colormap(&self, name: &str) -> Result<Colormap, CoreError> {
+        let trimmed = name.trim();
+        let lookup_custom = |key: &str| -> Option<&Vec<[u8; 4]>> {
+            self.custom_colormaps.get(key).or_else(|| {
+                self.custom_colormaps
+                    .iter()
+                    .find(|(k, _)| k.eq_ignore_ascii_case(key))
+                    .map(|(_, v)| v)
+            })
+        };
+
+        if let Some(lut) = lookup_custom(trimmed) {
+            return Ok(Colormap {
+                name: trimmed.to_string(),
+                lut: lut.clone(),
+            });
+        }
+        if let Some(base) = trimmed
+            .strip_suffix("_r")
+            .or_else(|| trimmed.strip_suffix("_R"))
+            && let Some(lut) = lookup_custom(base)
+        {
+            return Ok(Colormap {
+                name: base.to_string(),
+                lut: lut.clone(),
+            }
+            .reversed());
+        }
+        Colormap::by_name(trimmed).map_err(CoreError::from)
+    }
+
+    /// Validate that `name` resolves either to a custom colormap on this figure or a built-in colormap.
+    pub fn validate_colormap(&self, name: &str) -> Result<(), CoreError> {
+        self.resolve_colormap(name).map(|_| ())
     }
 
     pub fn to_json(&self) -> Result<String, serde_json::Error> {
@@ -100,6 +311,11 @@ impl FigureSpec {
             }
             for panel in &ax.panels {
                 if let Some(found) = find_in(&panel.axes, id) {
+                    return Some(found);
+                }
+            }
+            for inset in &ax.insets {
+                if let Some(found) = find_in(&inset.axes, id) {
                     return Some(found);
                 }
             }
@@ -198,6 +414,15 @@ impl FigureSpec {
             ticks: None,
             width_pt: None,
             pad_pt: None,
+            extend: ColorbarExtend::Neither,
+            inset: None,
+            norm: None,
+            length_frac: None,
+            draw_edges: false,
+            reverse: false,
+            tick_loc: None,
+            locator: None,
+            formatter: None,
         });
         self
     }
@@ -218,6 +443,13 @@ impl FigureSpec {
             ncols: None,
             frameon: None,
             fontsize: None,
+            order: None,
+            center: false,
+            alphabetize: false,
+            reverse: false,
+            facecolor: None,
+            edgecolor: None,
+            frame_alpha: None,
         });
         self
     }
@@ -328,6 +560,9 @@ impl FigureSpec {
             for panel in &ax.panels {
                 collect_nested_ids(&panel.axes, ids);
             }
+            for inset in &ax.insets {
+                collect_nested_ids(&inset.axes, ids);
+            }
         }
 
         let mut seen_top_ids = HashSet::with_capacity(self.axes.len());
@@ -354,13 +589,18 @@ impl FigureSpec {
         for guide in &self.guides {
             let target = match guide {
                 GuideSpec::Colorbar {
-                    target, vmin, vmax, ..
+                    target,
+                    colormap,
+                    vmin,
+                    vmax,
+                    ..
                 } => {
                     if !vmin.is_finite() || !vmax.is_finite() {
                         return Err(CoreError::InvalidSpec(
                             "colorbar vmin/vmax must be finite".to_string(),
                         ));
                     }
+                    self.validate_colormap(colormap)?;
                     target
                 }
                 GuideSpec::Legend { target, .. } => target,
@@ -395,7 +635,7 @@ pub struct GridSpec {
     pub width_ratios: Vec<f64>,
     pub height_ratios: Vec<f64>,
     pub ref_width_in: f64,
-    /// `width / height` aspect ratio for a single reference cell (default `4.0 / 3.0`).
+    /// `width / height` aspect ratio for a single reference cell (default `1.0`, matching UltraPlot).
     pub ref_aspect: f64,
     pub share_x: ShareMode,
     pub share_y: ShareMode,
@@ -403,6 +643,32 @@ pub struct GridSpec {
     pub span_y: bool,
     pub inner_pad_pt: f64,
     pub outer_pad_pt: f64,
+    #[serde(default)]
+    pub align_row_titles: bool,
+    #[serde(default)]
+    pub wspace_pt: Option<f64>,
+    #[serde(default)]
+    pub hspace_pt: Option<f64>,
+    #[serde(default)]
+    pub left_pad_pt: Option<f64>,
+    #[serde(default)]
+    pub right_pad_pt: Option<f64>,
+    #[serde(default)]
+    pub top_pad_pt: Option<f64>,
+    #[serde(default)]
+    pub bottom_pad_pt: Option<f64>,
+    #[serde(default)]
+    pub left_labels: Vec<String>,
+    #[serde(default)]
+    pub right_labels: Vec<String>,
+    #[serde(default)]
+    pub top_labels: Vec<String>,
+    #[serde(default)]
+    pub bottom_labels: Vec<String>,
+    #[serde(default)]
+    pub share_x_level: Option<u8>,
+    #[serde(default)]
+    pub share_y_level: Option<u8>,
 }
 
 impl GridSpec {
@@ -413,13 +679,26 @@ impl GridSpec {
             width_ratios: vec![1.0; ncols],
             height_ratios: vec![1.0; nrows],
             ref_width_in: theme.ref_width_in,
-            ref_aspect: 4.0 / 3.0,
+            ref_aspect: 1.0,
             share_x: ShareMode::Auto,
             share_y: ShareMode::Auto,
             span_x: true,
             span_y: true,
             inner_pad_pt: theme.inner_pad_em * theme.font_size,
             outer_pad_pt: theme.outer_pad_em * theme.font_size,
+            align_row_titles: false,
+            wspace_pt: None,
+            hspace_pt: None,
+            left_pad_pt: None,
+            right_pad_pt: None,
+            top_pad_pt: None,
+            bottom_pad_pt: None,
+            left_labels: Vec::new(),
+            right_labels: Vec::new(),
+            top_labels: Vec::new(),
+            bottom_labels: Vec::new(),
+            share_x_level: None,
+            share_y_level: None,
         }
     }
 }
@@ -450,8 +729,16 @@ impl Default for AbcConfig {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AbcLocation {
     UpperLeftOuter,
+    CenterOuter,
+    UpperRightOuter,
+    OuterLeft,
+    OuterRight,
     UpperLeftInner,
+    UpperCenterInner,
     UpperRightInner,
+    LowerLeftInner,
+    LowerCenterInner,
+    LowerRightInner,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -465,6 +752,44 @@ pub enum AxesProjection {
         show_graticules: bool,
         ocean_color: Option<Color>,
         land_color: Option<Color>,
+        #[serde(default)]
+        show_borders: bool,
+        #[serde(default)]
+        show_rivers: bool,
+        #[serde(default)]
+        center_lon: f64,
+        #[serde(default)]
+        lonlim: Option<(f64, f64)>,
+        #[serde(default)]
+        latlim: Option<(f64, f64)>,
+        #[serde(default)]
+        boundinglat: Option<f64>,
+        #[serde(default)]
+        lon_step: Option<f64>,
+        #[serde(default)]
+        lat_step: Option<f64>,
+        #[serde(default)]
+        show_labels: bool,
+        #[serde(default)]
+        show_lon_labels: Option<bool>,
+        #[serde(default)]
+        show_lat_labels: Option<bool>,
+        #[serde(default)]
+        dms: bool,
+        #[serde(default)]
+        show_lakes: bool,
+        #[serde(default = "default_true_flag")]
+        round_boundary: bool,
+        #[serde(default)]
+        show_minor_graticules: Option<bool>,
+        #[serde(default)]
+        coast_color: Option<Color>,
+        #[serde(default)]
+        border_color: Option<Color>,
+        #[serde(default)]
+        river_color: Option<Color>,
+        #[serde(default)]
+        lake_color: Option<Color>,
     },
     Globe3D {
         camera: Camera3D,
@@ -472,7 +797,118 @@ pub enum AxesProjection {
         show_graticules: bool,
         ocean_color: Color,
         land_color: Color,
+        #[serde(default)]
+        show_borders: bool,
+        #[serde(default)]
+        show_rivers: bool,
     },
+    /// Native pure-Rust FITS Celestial World Coordinate System (WCS) projection.
+    Wcs(WcsSpec),
+    /// Native pure-Rust Taylor diagram projection (`quadrant` in `1..=4`).
+    Taylor {
+        #[serde(default = "default_taylor_quadrant")]
+        quadrant: u8,
+        #[serde(default)]
+        std_max: Option<f64>,
+        #[serde(default)]
+        ref_std: Option<f64>,
+        #[serde(default = "default_true_flag")]
+        show_rmsd: bool,
+        #[serde(default)]
+        corr_ticks: Vec<f64>,
+        #[serde(default)]
+        theta_unit: Option<String>,
+        #[serde(default)]
+        corr_label: Option<String>,
+    },
+}
+
+fn default_taylor_quadrant() -> u8 {
+    1
+}
+
+fn default_true_flag() -> bool {
+    true
+}
+
+fn default_theta_dir() -> f64 {
+    1.0
+}
+
+fn default_r_label_pos_deg() -> f64 {
+    22.5
+}
+
+/// Companion configuration for `AxesProjection::Polar` stored on [`AxesConfig`],
+/// preserving 100% backward compatibility with the unit `AxesProjection::Polar` variant.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PolarConfig {
+    #[serde(default)]
+    pub theta0_deg: f64,
+    #[serde(default = "default_theta_dir")]
+    pub theta_dir: f64,
+    #[serde(default)]
+    pub thetalim: Option<(f64, f64)>,
+    #[serde(default)]
+    pub r0: Option<f64>,
+    #[serde(default = "default_r_label_pos_deg")]
+    pub r_label_pos_deg: f64,
+    #[serde(default = "default_true_flag")]
+    pub show_r_border: bool,
+    #[serde(default)]
+    pub r_scale_log: bool,
+    #[serde(default)]
+    pub theta_step_deg: Option<f64>,
+    #[serde(default)]
+    pub theta_label: Option<String>,
+    #[serde(default)]
+    pub r_label: Option<String>,
+}
+
+impl Default for PolarConfig {
+    fn default() -> Self {
+        Self {
+            theta0_deg: 0.0,
+            theta_dir: 1.0,
+            thetalim: None,
+            r0: None,
+            r_label_pos_deg: 22.5,
+            show_r_border: true,
+            r_scale_log: false,
+            theta_step_deg: None,
+            theta_label: None,
+            r_label: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InsetSpec {
+    pub bounds_frac: [f64; 4],
+    pub indicate_zoom: bool,
+    pub indicator_color: Color,
+    #[serde(default)]
+    pub indicator_linewidth: Option<f64>,
+    #[serde(default)]
+    pub indicator_facecolor: Option<Color>,
+    #[serde(default)]
+    pub indicator_dashed: bool,
+    pub axes: Box<AxesSpec>,
+}
+
+fn default_external_alpha() -> f32 {
+    1.0
+}
+
+/// Optional pre-rendered RGBA PNG overlay attached to an axes slot (e.g. embedded
+/// Cartopy, Astropy WCSAxes, or Seaborn figures passed into the native GPU viewer).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExternalImageOverlay {
+    pub png_base64: String,
+    #[serde(default)]
+    pub box_outer: bool,
+    #[serde(default = "default_external_alpha")]
+    pub alpha: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -490,6 +926,10 @@ pub struct AxesSpec {
     pub twin_y: Option<Box<AxesSpec>>,
     #[serde(default)]
     pub patches: Vec<PatchSpec>,
+    #[serde(default)]
+    pub insets: Vec<InsetSpec>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub external_image: Option<ExternalImageOverlay>,
 }
 
 impl AxesSpec {
@@ -505,6 +945,8 @@ impl AxesSpec {
             twin_x: None,
             twin_y: None,
             patches: Vec::new(),
+            insets: Vec::new(),
+            external_image: None,
         }
     }
 
@@ -594,6 +1036,7 @@ impl AxesSpec {
             alpha: 1.0,
             label: label.map(ToString::to_string),
             category_labels: None,
+            hatch: HatchPattern::None,
             zorder,
         });
         self
@@ -619,6 +1062,7 @@ impl AxesSpec {
             edgecolor: Some(theme.patch_edgecolor),
             alpha: 1.0,
             label: label.map(ToString::to_string),
+            hatch: HatchPattern::None,
             zorder,
         });
         self
@@ -643,6 +1087,7 @@ impl AxesSpec {
             edgecolor: None,
             edgewidth: theme.patch_linewidth,
             label: label.map(ToString::to_string),
+            hatch: HatchPattern::None,
             zorder,
         });
         self
@@ -670,6 +1115,9 @@ impl AxesSpec {
         }
         if let Some(ty) = &self.twin_y {
             out.extend(ty.auto_legend_entries());
+        }
+        for inset in &self.insets {
+            out.extend(inset.axes.auto_legend_entries());
         }
         out
     }
@@ -706,6 +1154,14 @@ impl AxesSpec {
                 self.id
             )));
         }
+        if let AxesProjection::Taylor { quadrant, .. } = &self.projection
+            && !(1..=4).contains(quadrant)
+        {
+            return Err(CoreError::InvalidSpec(format!(
+                "axes {} Taylor quadrant must be in 1..=4, got {quadrant}",
+                self.id
+            )));
+        }
         for (name, lim) in [
             ("xlim", self.config.xlim),
             ("ylim", self.config.ylim),
@@ -731,6 +1187,28 @@ impl AxesSpec {
         }
         if let Some(ty) = &self.twin_y {
             ty.validate()?;
+        }
+        for inset in &self.insets {
+            if inset.bounds_frac.iter().any(|&v| !v.is_finite())
+                || inset.bounds_frac[2] <= 0.0
+                || inset.bounds_frac[3] <= 0.0
+            {
+                return Err(CoreError::InvalidSpec(format!(
+                    "axes {} inset bounds_frac {:?} must be finite with positive width and height",
+                    self.id, inset.bounds_frac
+                )));
+            }
+            inset.axes.validate()?;
+        }
+        for sec in &self.config.secondary_axes {
+            if !sec.tick_labels.is_empty() && sec.tick_labels.len() != sec.tick_values.len() {
+                return Err(CoreError::DataLengthMismatch(format!(
+                    "axes {} secondary axis tick_labels.len() ({}) != tick_values.len() ({})",
+                    self.id,
+                    sec.tick_labels.len(),
+                    sec.tick_values.len()
+                )));
+            }
         }
         Ok(())
     }
@@ -1028,6 +1506,43 @@ fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
                 )));
             }
         }
+        SeriesSpec::Barbs { x, y, u, v, .. } => {
+            if x.len() != y.len() || x.len() != u.len() || x.len() != v.len() {
+                return Err(CoreError::DataLengthMismatch(
+                    "Barbs: x, y, u, v must have equal lengths".to_string(),
+                ));
+            }
+        }
+        SeriesSpec::TriColor {
+            x,
+            y,
+            z,
+            triangles,
+            ..
+        }
+        | SeriesSpec::TriContour {
+            x,
+            y,
+            z,
+            triangles,
+            ..
+        } => {
+            if x.len() != y.len() || x.len() != z.len() {
+                return Err(CoreError::DataLengthMismatch(
+                    "Tri series: x, y, z must have equal lengths".to_string(),
+                ));
+            }
+            if let Some(tris) = triangles {
+                let n = x.len();
+                for tri in tris {
+                    if tri.iter().any(|&idx| idx as usize >= n) {
+                        return Err(CoreError::InvalidSpec(format!(
+                            "Tri series: triangle index out of bounds for {n} vertices"
+                        )));
+                    }
+                }
+            }
+        }
         SeriesSpec::Histogram { .. }
         | SeriesSpec::BoxPlot { .. }
         | SeriesSpec::ViolinPlot { .. } => {}
@@ -1036,9 +1551,33 @@ fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SecondaryAxisSpec {
+    pub side: Side,
+    pub tick_values: Vec<f64>,
+    pub tick_labels: Vec<String>,
+    pub label: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AxesConfig {
     pub title: Option<String>,
     pub title_align: TextAlign,
+    #[serde(default)]
+    pub ltitle: Option<String>,
+    #[serde(default)]
+    pub rtitle: Option<String>,
+    #[serde(default)]
+    pub ultitle: Option<String>,
+    #[serde(default)]
+    pub uctitle: Option<String>,
+    #[serde(default)]
+    pub urtitle: Option<String>,
+    #[serde(default)]
+    pub lltitle: Option<String>,
+    #[serde(default)]
+    pub lctitle: Option<String>,
+    #[serde(default)]
+    pub lrtitle: Option<String>,
     pub xlabel: Option<String>,
     pub ylabel: Option<String>,
     pub zlabel: Option<String>,
@@ -1068,6 +1607,62 @@ pub struct AxesConfig {
     pub cycle: Option<ColorCycle>,
     #[serde(default)]
     pub color_norm: ColorNorm,
+    #[serde(default)]
+    pub secondary_axes: Vec<SecondaryAxisSpec>,
+    #[serde(default)]
+    pub hatch: HatchPattern,
+    #[serde(default)]
+    pub grid_minor_x: Option<bool>,
+    #[serde(default)]
+    pub grid_minor_y: Option<bool>,
+    #[serde(default)]
+    pub tick_rotation_y: f64,
+    #[serde(default)]
+    pub x_tick_loc: Option<Side>,
+    #[serde(default)]
+    pub y_tick_loc: Option<Side>,
+    #[serde(default)]
+    pub tick_dir_x: Option<TickDirection>,
+    #[serde(default)]
+    pub tick_dir_y: Option<TickDirection>,
+    #[serde(default)]
+    pub x_bounds: Option<(f64, f64)>,
+    #[serde(default)]
+    pub y_bounds: Option<(f64, f64)>,
+    #[serde(default)]
+    pub x_spine_loc: Option<String>,
+    #[serde(default)]
+    pub y_spine_loc: Option<String>,
+    #[serde(default)]
+    pub xlabel_size: Option<f64>,
+    #[serde(default)]
+    pub ylabel_size: Option<f64>,
+    #[serde(default)]
+    pub xlabel_color: Option<Color>,
+    #[serde(default)]
+    pub ylabel_color: Option<Color>,
+    #[serde(default)]
+    pub x_color: Option<Color>,
+    #[serde(default)]
+    pub y_color: Option<Color>,
+    #[serde(default)]
+    pub tick_label_size_x: Option<f64>,
+    #[serde(default)]
+    pub tick_label_size_y: Option<f64>,
+    #[serde(default)]
+    pub abc_override: Option<String>,
+    #[serde(default)]
+    pub abc_loc_override: Option<AbcLocation>,
+    #[serde(default)]
+    pub polar: PolarConfig,
+    #[serde(default)]
+    pub x_locator: Option<LocatorSpec>,
+    #[serde(default)]
+    pub y_locator: Option<LocatorSpec>,
+    #[serde(default)]
+    pub x_formatter: Option<FormatterSpec>,
+    #[serde(default)]
+    pub y_formatter: Option<FormatterSpec>,
 }
 
 impl Default for AxesConfig {
@@ -1075,6 +1670,14 @@ impl Default for AxesConfig {
         Self {
             title: None,
             title_align: TextAlign::Center,
+            ltitle: None,
+            rtitle: None,
+            ultitle: None,
+            uctitle: None,
+            urtitle: None,
+            lltitle: None,
+            lctitle: None,
+            lrtitle: None,
             xlabel: None,
             ylabel: None,
             zlabel: None,
@@ -1102,6 +1705,34 @@ impl Default for AxesConfig {
             margin_y: None,
             cycle: None,
             color_norm: ColorNorm::Linear,
+            secondary_axes: Vec::new(),
+            hatch: HatchPattern::None,
+            grid_minor_x: None,
+            grid_minor_y: None,
+            tick_rotation_y: 0.0,
+            x_tick_loc: None,
+            y_tick_loc: None,
+            tick_dir_x: None,
+            tick_dir_y: None,
+            x_bounds: None,
+            y_bounds: None,
+            x_spine_loc: None,
+            y_spine_loc: None,
+            xlabel_size: None,
+            ylabel_size: None,
+            xlabel_color: None,
+            ylabel_color: None,
+            x_color: None,
+            y_color: None,
+            tick_label_size_x: None,
+            tick_label_size_y: None,
+            abc_override: None,
+            abc_loc_override: None,
+            polar: PolarConfig::default(),
+            x_locator: None,
+            y_locator: None,
+            x_formatter: None,
+            y_formatter: None,
         }
     }
 }
@@ -1138,6 +1769,8 @@ pub enum PatchSpec {
         alpha: f32,
         edgecolor: Option<Color>,
         label: Option<String>,
+        #[serde(default)]
+        hatch: HatchPattern,
     },
     VSpan {
         xmin: f64,
@@ -1148,6 +1781,8 @@ pub enum PatchSpec {
         alpha: f32,
         edgecolor: Option<Color>,
         label: Option<String>,
+        #[serde(default)]
+        hatch: HatchPattern,
     },
     Rect {
         x: f64,
@@ -1158,6 +1793,8 @@ pub enum PatchSpec {
         edgecolor: Option<Color>,
         edgewidth: f64,
         alpha: f32,
+        #[serde(default)]
+        hatch: HatchPattern,
     },
     Circle {
         cx: f64,
@@ -1167,6 +1804,8 @@ pub enum PatchSpec {
         edgecolor: Option<Color>,
         edgewidth: f64,
         alpha: f32,
+        #[serde(default)]
+        hatch: HatchPattern,
     },
     Polygon {
         points: Vec<[f64; 2]>,
@@ -1174,6 +1813,8 @@ pub enum PatchSpec {
         edgecolor: Option<Color>,
         edgewidth: f64,
         alpha: f32,
+        #[serde(default)]
+        hatch: HatchPattern,
     },
     Arrow {
         x: f64,
@@ -1212,20 +1853,30 @@ impl PatchSpec {
                     linestyle: *linestyle,
                     marker: MarkerShape::None,
                 },
+                markersize: None,
+                edgecolor: None,
+                hatch: None,
             }),
             Self::HSpan {
                 color,
+                edgecolor,
+                hatch,
                 label: Some(label),
                 ..
             }
             | Self::VSpan {
                 color,
+                edgecolor,
+                hatch,
                 label: Some(label),
                 ..
             } => Some(LegendEntry {
                 label: label.clone(),
                 color: *color,
                 kind: LegendSwatchKind::Patch,
+                markersize: None,
+                edgecolor: *edgecolor,
+                hatch: if hatch.is_none() { None } else { Some(*hatch) },
             }),
             _ => None,
         }
@@ -1257,6 +1908,18 @@ pub struct AnnotationSpec {
     pub font_size: Option<f64>,
     pub align: TextAlign,
     pub in_axes_fraction: bool,
+    #[serde(default)]
+    pub rotation_deg: f64,
+    #[serde(default)]
+    pub border_color: Option<Color>,
+    #[serde(default)]
+    pub border_width: f64,
+    #[serde(default)]
+    pub bbox_facecolor: Option<Color>,
+    #[serde(default)]
+    pub bbox_edgecolor: Option<Color>,
+    #[serde(default)]
+    pub bbox_pad: f64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1329,6 +1992,8 @@ pub enum SeriesSpec {
         alpha: f32,
         label: Option<String>,
         category_labels: Option<Vec<String>>,
+        #[serde(default)]
+        hatch: HatchPattern,
         zorder: i32,
     },
     Histogram {
@@ -1342,6 +2007,8 @@ pub enum SeriesSpec {
         edgecolor: Option<Color>,
         alpha: f32,
         label: Option<String>,
+        #[serde(default)]
+        hatch: HatchPattern,
         zorder: i32,
     },
     BoxPlot {
@@ -1355,6 +2022,8 @@ pub enum SeriesSpec {
         edgecolor: Color,
         alpha: f32,
         label: Option<String>,
+        #[serde(default)]
+        hatch: HatchPattern,
         zorder: i32,
     },
     ViolinPlot {
@@ -1379,6 +2048,8 @@ pub enum SeriesSpec {
         edgecolor: Option<Color>,
         edgewidth: f64,
         label: Option<String>,
+        #[serde(default)]
+        hatch: HatchPattern,
         zorder: i32,
     },
     ErrorBar {
@@ -1549,6 +2220,47 @@ pub enum SeriesSpec {
         label: Option<String>,
         zorder: i32,
     },
+    Barbs {
+        x: Vec<f64>,
+        y: Vec<f64>,
+        u: Vec<f64>,
+        v: Vec<f64>,
+        color: Color,
+        length_pt: f64,
+        linewidth: f64,
+        alpha: f32,
+        label: Option<String>,
+        zorder: i32,
+    },
+    TriColor {
+        x: Vec<f64>,
+        y: Vec<f64>,
+        z: Vec<f64>,
+        triangles: Option<Vec<[u32; 3]>>,
+        colormap: String,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        edgecolor: Option<Color>,
+        edgewidth: f64,
+        alpha: f32,
+        label: Option<String>,
+        zorder: i32,
+    },
+    TriContour {
+        x: Vec<f64>,
+        y: Vec<f64>,
+        z: Vec<f64>,
+        triangles: Option<Vec<[u32; 3]>>,
+        levels: Vec<f64>,
+        filled: bool,
+        colormap: String,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        linewidth: f64,
+        alpha: f32,
+        label: Option<String>,
+        zorder: i32,
+    },
 }
 
 impl SeriesSpec {
@@ -1572,7 +2284,10 @@ impl SeriesSpec {
             | Self::Mesh3D { label, .. }
             | Self::HexBin { label, .. }
             | Self::Stem { label, .. }
-            | Self::StreamPlot { label, .. } => label.as_deref(),
+            | Self::StreamPlot { label, .. }
+            | Self::Barbs { label, .. }
+            | Self::TriColor { label, .. }
+            | Self::TriContour { label, .. } => label.as_deref(),
             Self::Pie { .. } => None,
         }
     }
@@ -1585,6 +2300,7 @@ impl SeriesSpec {
                 linewidth,
                 linestyle,
                 marker,
+                markersize,
                 ..
             } => Some(LegendEntry {
                 label,
@@ -1594,25 +2310,81 @@ impl SeriesSpec {
                     linestyle: *linestyle,
                     marker: *marker,
                 },
+                markersize: if *marker != MarkerShape::None {
+                    Some(*markersize)
+                } else {
+                    None
+                },
+                edgecolor: None,
+                hatch: None,
             }),
-            Self::Scatter { color, marker, .. } => Some(LegendEntry {
+            Self::Scatter {
+                color,
+                marker,
+                sizes,
+                edgecolor,
+                ..
+            } => Some(LegendEntry {
                 label,
                 color: *color,
                 kind: LegendSwatchKind::Marker { marker: *marker },
+                markersize: sizes.first().copied().filter(|s| s.is_finite() && *s > 0.0).map(f64::sqrt),
+                edgecolor: *edgecolor,
+                hatch: None,
             }),
-            Self::Bar { color, .. }
-            | Self::Histogram { color, .. }
-            | Self::BoxPlot { color, .. }
-            | Self::ViolinPlot { color, .. }
-            | Self::FillBetween { color, .. } => Some(LegendEntry {
+            Self::Bar {
+                color,
+                edgecolor,
+                hatch,
+                ..
+            }
+            | Self::Histogram {
+                color,
+                edgecolor,
+                hatch,
+                ..
+            }
+            | Self::FillBetween {
+                color,
+                edgecolor,
+                hatch,
+                ..
+            } => Some(LegendEntry {
                 label,
                 color: *color,
                 kind: LegendSwatchKind::Patch,
+                markersize: None,
+                edgecolor: *edgecolor,
+                hatch: if hatch.is_none() { None } else { Some(*hatch) },
+            }),
+            Self::BoxPlot {
+                color,
+                edgecolor,
+                hatch,
+                ..
+            } => Some(LegendEntry {
+                label,
+                color: *color,
+                kind: LegendSwatchKind::Patch,
+                markersize: None,
+                edgecolor: Some(*edgecolor),
+                hatch: if hatch.is_none() { None } else { Some(*hatch) },
+            }),
+            Self::ViolinPlot {
+                color, edgecolor, ..
+            } => Some(LegendEntry {
+                label,
+                color: *color,
+                kind: LegendSwatchKind::Patch,
+                markersize: None,
+                edgecolor: Some(*edgecolor),
+                hatch: None,
             }),
             Self::ErrorBar {
                 color,
                 linewidth,
                 marker,
+                markersize,
                 ..
             } => Some(LegendEntry {
                 label,
@@ -1622,10 +2394,18 @@ impl SeriesSpec {
                     linestyle: LineStyle::Solid,
                     marker: *marker,
                 },
+                markersize: if *marker != MarkerShape::None {
+                    Some(*markersize)
+                } else {
+                    None
+                },
+                edgecolor: None,
+                hatch: None,
             }),
             Self::Stem {
                 line_color,
                 linewidth,
+                markersize,
                 ..
             } => Some(LegendEntry {
                 label,
@@ -1635,6 +2415,9 @@ impl SeriesSpec {
                     linestyle: LineStyle::Solid,
                     marker: MarkerShape::Circle,
                 },
+                markersize: Some(*markersize),
+                edgecolor: None,
+                hatch: None,
             }),
             Self::StreamPlot {
                 color,
@@ -1657,37 +2440,51 @@ impl SeriesSpec {
                         linestyle: LineStyle::Solid,
                         marker: MarkerShape::None,
                     },
+                    markersize: None,
+                    edgecolor: None,
+                    hatch: None,
                 })
             }
-            Self::Quiver { color, linewidth, .. } | Self::Line3D { color, linewidth, .. } => {
-                Some(LegendEntry {
-                    label,
-                    color: *color,
-                    kind: LegendSwatchKind::Line {
-                        linewidth: *linewidth,
-                        linestyle: LineStyle::Solid,
-                        marker: MarkerShape::None,
-                    },
-                })
-            }
+            Self::Quiver { color, linewidth, .. }
+            | Self::Line3D { color, linewidth, .. }
+            | Self::Barbs { color, linewidth, .. } => Some(LegendEntry {
+                label,
+                color: *color,
+                kind: LegendSwatchKind::Line {
+                    linewidth: *linewidth,
+                    linestyle: LineStyle::Solid,
+                    marker: MarkerShape::None,
+                },
+                markersize: None,
+                edgecolor: None,
+                hatch: None,
+            }),
             Self::Scatter3D { color, .. } => Some(LegendEntry {
                 label,
                 color: *color,
                 kind: LegendSwatchKind::Marker {
                     marker: MarkerShape::Circle,
                 },
+                markersize: None,
+                edgecolor: None,
+                hatch: None,
             }),
             Self::Mesh3D { face_color, .. } => Some(LegendEntry {
                 label,
                 color: *face_color,
                 kind: LegendSwatchKind::Patch,
+                markersize: None,
+                edgecolor: None,
+                hatch: None,
             }),
             Self::Image { .. }
             | Self::QuadMesh { .. }
             | Self::Contour { .. }
             | Self::Surface3D { .. }
             | Self::HexBin { .. }
-            | Self::Pie { .. } => None,
+            | Self::Pie { .. }
+            | Self::TriColor { .. }
+            | Self::TriContour { .. } => None,
         }
     }
 }
@@ -1736,6 +2533,85 @@ pub struct LegendEntry {
     pub label: String,
     pub color: Color,
     pub kind: LegendSwatchKind,
+    #[serde(default)]
+    pub markersize: Option<f64>,
+    #[serde(default)]
+    pub edgecolor: Option<Color>,
+    #[serde(default)]
+    pub hatch: Option<HatchPattern>,
+}
+
+/// Triangular extension caps on colorbars (UltraPlot / Matplotlib `extend=`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum ColorbarExtend {
+    #[default]
+    Neither,
+    Min,
+    Max,
+    Both,
+}
+
+impl ColorbarExtend {
+    pub fn from_name(name: &str) -> Self {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "min" => Self::Min,
+            "max" => Self::Max,
+            "both" => Self::Both,
+            _ => Self::Neither,
+        }
+    }
+}
+
+/// Corner location for an inset colorbar inside an axes plot box (`loc="ul"|"ur"|"ll"|"lr"`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ColorbarInsetLoc {
+    UpperLeft,
+    UpperRight,
+    LowerLeft,
+    LowerRight,
+}
+
+impl ColorbarInsetLoc {
+    pub fn from_name(name: &str) -> Option<Self> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "ul" | "upper left" | "upper_left" | "upper-left" | "top left" | "tl" => {
+                Some(Self::UpperLeft)
+            }
+            "ur" | "upper right" | "upper_right" | "upper-right" | "top right" | "tr" => {
+                Some(Self::UpperRight)
+            }
+            "ll" | "lower left" | "lower_left" | "lower-left" | "bottom left" | "bl" => {
+                Some(Self::LowerLeft)
+            }
+            "lr" | "lower right" | "lower_right" | "lower-right" | "bottom right" | "br" => {
+                Some(Self::LowerRight)
+            }
+            _ => None,
+        }
+    }
+}
+
+fn default_inset_frameon() -> bool {
+    true
+}
+
+fn default_inset_cb_alpha() -> f32 {
+    0.85
+}
+
+/// Configuration for an UltraPlot-style inset colorbar rendered inside a target axes corner.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ColorbarInset {
+    pub loc: ColorbarInsetLoc,
+    /// Fraction of the target axes width for the bar length (defaults to ~0.38).
+    #[serde(default)]
+    pub length_frac: Option<f64>,
+    /// Whether to draw a translucent backing frame behind the inset colorbar (default true).
+    #[serde(default = "default_inset_frameon")]
+    pub frameon: bool,
+    /// Opacity of the backing frame fill (default 0.85).
+    #[serde(default = "default_inset_cb_alpha")]
+    pub framealpha: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1750,6 +2626,24 @@ pub enum GuideSpec {
         ticks: Option<Vec<f64>>,
         width_pt: Option<f64>,
         pad_pt: Option<f64>,
+        #[serde(default)]
+        extend: ColorbarExtend,
+        #[serde(default)]
+        inset: Option<ColorbarInset>,
+        #[serde(default)]
+        norm: Option<ColorNorm>,
+        #[serde(default)]
+        length_frac: Option<f64>,
+        #[serde(default)]
+        draw_edges: bool,
+        #[serde(default)]
+        reverse: bool,
+        #[serde(default)]
+        tick_loc: Option<Side>,
+        #[serde(default)]
+        locator: Option<LocatorSpec>,
+        #[serde(default)]
+        formatter: Option<FormatterSpec>,
     },
     Legend {
         target: GuideTarget,
@@ -1759,6 +2653,20 @@ pub enum GuideSpec {
         ncols: Option<usize>,
         frameon: Option<bool>,
         fontsize: Option<f64>,
+        #[serde(default)]
+        order: Option<String>,
+        #[serde(default)]
+        center: bool,
+        #[serde(default)]
+        alphabetize: bool,
+        #[serde(default)]
+        reverse: bool,
+        #[serde(default)]
+        facecolor: Option<Color>,
+        #[serde(default)]
+        edgecolor: Option<Color>,
+        #[serde(default)]
+        frame_alpha: Option<f32>,
     },
 }
 
@@ -1865,6 +2773,7 @@ mod tests {
             alpha: 0.3,
             edgecolor: None,
             label: Some("Band".to_string()),
+            hatch: HatchPattern::None,
         });
         fig.axes[0].add_patch(PatchSpec::VSpan {
             xmin: 1.0,
@@ -1875,6 +2784,7 @@ mod tests {
             alpha: 0.3,
             edgecolor: Some(Color::BLACK),
             label: None,
+            hatch: HatchPattern::None,
         });
         fig.axes[0].add_patch(PatchSpec::Rect {
             x: 0.1,
@@ -1885,6 +2795,7 @@ mod tests {
             edgecolor: Some(Color::BLACK),
             edgewidth: 0.6,
             alpha: 1.0,
+            hatch: HatchPattern::None,
         });
         fig.axes[0].add_patch(PatchSpec::Circle {
             cx: 0.5,
@@ -1894,6 +2805,7 @@ mod tests {
             edgecolor: None,
             edgewidth: 0.0,
             alpha: 0.5,
+            hatch: HatchPattern::None,
         });
         fig.axes[0].add_patch(PatchSpec::Polygon {
             points: vec![[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]],
@@ -1901,6 +2813,7 @@ mod tests {
             edgecolor: None,
             edgewidth: 0.0,
             alpha: 0.5,
+            hatch: HatchPattern::None,
         });
         fig.axes[0].add_patch(PatchSpec::Arrow {
             x: 1.0,
@@ -1936,6 +2849,25 @@ mod tests {
             show_graticules: true,
             ocean_color: Some(Color::from_rgba8(220, 235, 248, 255)),
             land_color: Some(Color::from_rgba8(235, 230, 220, 255)),
+            show_borders: false,
+            show_rivers: false,
+            center_lon: 0.0,
+            lonlim: None,
+            latlim: None,
+            boundinglat: None,
+            lon_step: None,
+            lat_step: None,
+            show_labels: false,
+            show_lon_labels: None,
+            show_lat_labels: None,
+            dms: false,
+            show_lakes: false,
+            round_boundary: true,
+            show_minor_graticules: None,
+            coast_color: None,
+            border_color: None,
+            river_color: None,
+            lake_color: None,
         };
         fig.axes[1].config.color_norm = ColorNorm::TwoSlope { vcenter: 5.0 };
         fig.axes[1].add_series(SeriesSpec::HexBin {
@@ -1961,6 +2893,8 @@ mod tests {
             show_graticules: false,
             ocean_color: Color::from_rgba8(30, 60, 120, 255),
             land_color: Color::from_rgba8(90, 130, 80, 255),
+            show_borders: false,
+            show_rivers: false,
         };
         fig.axes[2].add_series(SeriesSpec::StreamPlot {
             x: vec![0.0, 1.0],
@@ -2102,5 +3036,451 @@ mod tests {
         // Unknown axes id must still fail validation
         fig.add_legend(GuideTarget::Axes(999), LegendLocation::UpperLeft, None, None);
         assert!(fig.validate().is_err());
+    }
+
+    #[test]
+    fn v03_insets_secondary_axes_abc_hatch_and_series_round_trip() {
+        let mut fig = FigureSpec::subplots(2, 1)
+            .with_abc(AbcConfig {
+                style: "(a)".to_string(),
+                loc: AbcLocation::OuterLeft,
+            });
+        fig.grid.align_row_titles = true;
+        let theme = fig.theme.clone();
+
+        // Inset on axes 0
+        let mut inset_ax = AxesSpec::new(200, fig.axes[0].cell);
+        inset_ax.add_line(vec![0.1, 0.2], vec![1.0, 4.0], Some("Zoom"), &theme);
+        fig.axes[0].insets.push(InsetSpec {
+            bounds_frac: [0.55, 0.55, 0.35, 0.35],
+            indicate_zoom: true,
+            indicator_color: Color::BLACK,
+            indicator_linewidth: None,
+            indicator_facecolor: None,
+            indicator_dashed: false,
+            axes: Box::new(inset_ax),
+        });
+
+        // Secondary axis + hatch on axes 0
+        fig.axes[0].config.secondary_axes.push(SecondaryAxisSpec {
+            side: Side::Top,
+            tick_values: vec![0.0, 1.0, 2.0],
+            tick_labels: vec!["0 K".into(), "100 K".into(), "200 K".into()],
+            label: Some("Temperature".into()),
+        });
+        fig.axes[0].config.hatch = HatchPattern::Slash;
+
+        // Hatched Bar & Patch
+        fig.axes[0].add_series(SeriesSpec::Bar {
+            positions: vec![0.0, 1.0],
+            heights: vec![2.0, 3.0],
+            bottoms: None,
+            width: 0.6,
+            horizontal: false,
+            color: Color::BLACK,
+            edgecolor: None,
+            edgewidth: 0.6,
+            alpha: 1.0,
+            label: Some("Bars".into()),
+            category_labels: None,
+            hatch: HatchPattern::Cross,
+            zorder: 0,
+        });
+        fig.axes[0].add_patch(PatchSpec::Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 1.0,
+            height: 1.0,
+            facecolor: Color::WHITE,
+            edgecolor: Some(Color::BLACK),
+            edgewidth: 0.6,
+            alpha: 0.5,
+            hatch: HatchPattern::Dots,
+        });
+
+        // Barbs, TriColor, TriContour
+        fig.axes[0].add_series(SeriesSpec::Barbs {
+            x: vec![0.0, 1.0],
+            y: vec![0.0, 1.0],
+            u: vec![10.0, -5.0],
+            v: vec![5.0, 10.0],
+            color: Color::BLACK,
+            length_pt: 12.0,
+            linewidth: 0.8,
+            alpha: 1.0,
+            label: Some("Wind".into()),
+            zorder: 1,
+        });
+        fig.axes[1].add_series(SeriesSpec::TriColor {
+            x: vec![0.0, 1.0, 0.0, 1.0],
+            y: vec![0.0, 0.0, 1.0, 1.0],
+            z: vec![0.0, 1.0, 1.0, 2.0],
+            triangles: Some(vec![[0, 1, 2], [1, 3, 2]]),
+            colormap: "Viridis".into(),
+            vmin: Some(0.0),
+            vmax: Some(2.0),
+            edgecolor: Some(Color::BLACK),
+            edgewidth: 0.5,
+            alpha: 1.0,
+            label: Some("TriField".into()),
+            zorder: 0,
+        });
+        fig.axes[1].add_series(SeriesSpec::TriContour {
+            x: vec![0.0, 1.0, 0.0, 1.0],
+            y: vec![0.0, 0.0, 1.0, 1.0],
+            z: vec![0.0, 1.0, 1.0, 2.0],
+            triangles: None,
+            levels: vec![0.5, 1.0, 1.5],
+            filled: true,
+            colormap: "Fire".into(),
+            vmin: None,
+            vmax: None,
+            linewidth: 1.0,
+            alpha: 0.9,
+            label: Some("TriContours".into()),
+            zorder: 1,
+        });
+
+        // Geo borders & rivers
+        fig.axes[1].projection = AxesProjection::Geo {
+            projection: GeoProjection::EqualEarth,
+            show_coastlines: true,
+            show_graticules: true,
+            ocean_color: None,
+            land_color: None,
+            show_borders: true,
+            show_rivers: true,
+            center_lon: 0.0,
+            lonlim: None,
+            latlim: None,
+            boundinglat: None,
+            lon_step: None,
+            lat_step: None,
+            show_labels: false,
+            show_lon_labels: None,
+            show_lat_labels: None,
+            dms: false,
+            show_lakes: false,
+            round_boundary: true,
+            show_minor_graticules: None,
+            coast_color: None,
+            border_color: None,
+            river_color: None,
+            lake_color: None,
+        };
+
+        fig.add_legend(GuideTarget::Axes(200), LegendLocation::UpperRight, None, None);
+
+        assert!(fig.validate().is_ok());
+        assert!(fig.axes_ref_any(200).is_some());
+        // Inset entry + Bars + Wind = 3
+        assert_eq!(fig.axes[0].auto_legend_entries().len(), 3);
+        assert_eq!(fig.axes[1].series[0].label(), Some("TriField"));
+        assert_eq!(fig.axes[1].series[1].label(), Some("TriContours"));
+        assert!(fig.axes[1].series[0].legend_entry().is_none());
+        assert!(fig.axes[1].series[1].legend_entry().is_none());
+
+        let json = fig.to_json().unwrap();
+        let decoded = FigureSpec::from_json(&json).unwrap();
+        assert_eq!(fig, decoded);
+    }
+
+    #[test]
+    fn v03_validation_errors_and_backward_compat_json() {
+        // Validation errors for Barbs, TriColor, TriContour, InsetSpec, SecondaryAxisSpec
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.axes[0].add_series(SeriesSpec::Barbs {
+            x: vec![0.0, 1.0],
+            y: vec![0.0, 1.0],
+            u: vec![1.0],
+            v: vec![1.0, 2.0],
+            color: Color::BLACK,
+            length_pt: 10.0,
+            linewidth: 1.0,
+            alpha: 1.0,
+            label: None,
+            zorder: 0,
+        });
+        assert!(matches!(fig.validate(), Err(CoreError::DataLengthMismatch(_))));
+
+        fig.axes[0].series.clear();
+        fig.axes[0].add_series(SeriesSpec::TriColor {
+            x: vec![0.0, 1.0, 0.0],
+            y: vec![0.0, 0.0, 1.0],
+            z: vec![0.0, 1.0, 2.0],
+            triangles: Some(vec![[0, 1, 99]]),
+            colormap: "Fire".into(),
+            vmin: None,
+            vmax: None,
+            edgecolor: None,
+            edgewidth: 0.0,
+            alpha: 1.0,
+            label: None,
+            zorder: 0,
+        });
+        assert!(matches!(fig.validate(), Err(CoreError::InvalidSpec(_))));
+
+        fig.axes[0].series.clear();
+        let cell0 = fig.axes[0].cell;
+        fig.axes[0].insets.push(InsetSpec {
+            bounds_frac: [0.5, 0.5, 0.0, 0.2],
+            indicate_zoom: false,
+            indicator_color: Color::BLACK,
+            indicator_linewidth: None,
+            indicator_facecolor: None,
+            indicator_dashed: false,
+            axes: Box::new(AxesSpec::new(50, cell0)),
+        });
+        assert!(matches!(fig.validate(), Err(CoreError::InvalidSpec(_))));
+
+        fig.axes[0].insets.clear();
+        fig.axes[0].config.secondary_axes.push(SecondaryAxisSpec {
+            side: Side::Right,
+            tick_values: vec![1.0, 2.0],
+            tick_labels: vec!["only_one".into()],
+            label: None,
+        });
+        assert!(matches!(fig.validate(), Err(CoreError::DataLengthMismatch(_))));
+
+        // Backward-compatible JSON deserialization when v0.3.0 fields are absent
+        let mut fig_compat = FigureSpec::subplots(1, 1);
+        fig_compat.axes[0].projection = AxesProjection::Geo {
+            projection: GeoProjection::PlateCarree,
+            show_coastlines: true,
+            show_graticules: true,
+            ocean_color: None,
+            land_color: None,
+            show_borders: false,
+            show_rivers: false,
+            center_lon: 0.0,
+            lonlim: None,
+            latlim: None,
+            boundinglat: None,
+            lon_step: None,
+            lat_step: None,
+            show_labels: false,
+            show_lon_labels: None,
+            show_lat_labels: None,
+            dms: false,
+            show_lakes: false,
+            round_boundary: true,
+            show_minor_graticules: None,
+            coast_color: None,
+            border_color: None,
+            river_color: None,
+            lake_color: None,
+        };
+        fig_compat.add_bar(0, vec![0.0, 1.0], vec![1.0, 2.0], 0.5, Some("B")).unwrap();
+        fig_compat.axes[0].add_patch(PatchSpec::Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 1.0,
+            height: 1.0,
+            facecolor: Color::WHITE,
+            edgecolor: None,
+            edgewidth: 0.5,
+            alpha: 1.0,
+            hatch: HatchPattern::None,
+        });
+
+        let mut val = serde_json::to_value(&fig_compat).unwrap();
+        val["grid"].as_object_mut().unwrap().remove("align_row_titles");
+        let ax0 = val["axes"][0].as_object_mut().unwrap();
+        ax0.remove("insets");
+        ax0["config"].as_object_mut().unwrap().remove("secondary_axes");
+        ax0["config"].as_object_mut().unwrap().remove("hatch");
+        ax0["projection"]["Geo"].as_object_mut().unwrap().remove("show_borders");
+        ax0["projection"]["Geo"].as_object_mut().unwrap().remove("show_rivers");
+        ax0["series"][0]["Bar"].as_object_mut().unwrap().remove("hatch");
+        ax0["patches"][0]["Rect"].as_object_mut().unwrap().remove("hatch");
+
+        let legacy_json = serde_json::to_string(&val).unwrap();
+        let decoded = FigureSpec::from_json(&legacy_json).unwrap();
+        assert_eq!(decoded, fig_compat);
+    }
+
+    #[test]
+    fn theme_override_and_custom_colormap_resolution_and_validation() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.theme_override = Some(ThemeOverride {
+            font_size: Some(11.0),
+            title_size: Some(13.0),
+            spines_top: Some(false),
+            spines_right: Some(false),
+            axes_grid: Some(false),
+            colorbar_width_pt: Some(18.0),
+            font_family: Some("Inter".to_string()),
+            cycle: Some("ggplot".to_string()),
+            ..Default::default()
+        });
+        let eff = fig.effective_theme();
+        assert!((eff.font_size - 11.0).abs() < 1e-12);
+        assert!((eff.title_size - 13.0).abs() < 1e-12);
+        assert!(!eff.axes_spines.top);
+        assert!(!eff.axes_spines.right);
+        assert!(eff.axes_spines.left);
+        assert!(!eff.axes_grid);
+        assert!((eff.colorbar_width_in - 0.25).abs() < 1e-12);
+        assert_eq!(eff.font_families[0], "Inter");
+        assert_eq!(eff.cycle.name, "ggplot");
+
+        // Custom colormap with _r reversal
+        fig.custom_colormaps.insert(
+            "MyCustom".to_string(),
+            vec![[10, 20, 30, 255], [200, 210, 220, 255]],
+        );
+        let cm = fig.resolve_colormap("MyCustom").unwrap();
+        assert_eq!(cm.lut[0], [10, 20, 30, 255]);
+        assert_eq!(cm.lut[1], [200, 210, 220, 255]);
+        let cm_r = fig.resolve_colormap("MyCustom_r").unwrap();
+        assert_eq!(cm_r.lut[0], [200, 210, 220, 255]);
+        assert_eq!(cm_r.lut[1], [10, 20, 30, 255]);
+
+        fig.add_colorbar(
+            GuideTarget::Axes(0),
+            Side::Right,
+            "MyCustom_r",
+            0.0,
+            1.0,
+            None,
+        );
+        assert!(fig.validate().is_ok());
+
+        fig.add_colorbar(
+            GuideTarget::Axes(0),
+            Side::Bottom,
+            "DoesNotExistCmap",
+            0.0,
+            1.0,
+            None,
+        );
+        assert!(matches!(fig.validate(), Err(CoreError::Style(_))));
+    }
+
+    #[test]
+    fn tier2_geo_polar_taylor_and_specs_round_trip_and_compat() {
+        let mut fig = FigureSpec::subplots(1, 3);
+
+        // 1. Regional Geo with labels, lakes, and custom feature colors
+        fig.axes[0].projection = AxesProjection::Geo {
+            projection: GeoProjection::LambertConformal {
+                center_lon: -95.0,
+                center_lat: 39.0,
+                std_parallels: (33.0, 45.0),
+            },
+            show_coastlines: true,
+            show_graticules: true,
+            ocean_color: Some(Color::from_rgba8(210, 230, 245, 255)),
+            land_color: Some(Color::from_rgba8(240, 236, 224, 255)),
+            show_borders: true,
+            show_rivers: true,
+            center_lon: -95.0,
+            lonlim: Some((-130.0, -60.0)),
+            latlim: Some((20.0, 55.0)),
+            boundinglat: None,
+            lon_step: Some(15.0),
+            lat_step: Some(10.0),
+            show_labels: true,
+            show_lon_labels: Some(true),
+            show_lat_labels: Some(true),
+            dms: false,
+            show_lakes: true,
+            round_boundary: false,
+            show_minor_graticules: Some(true),
+            coast_color: Some(Color::BLACK),
+            border_color: Some(Color::from_rgba8(120, 120, 120, 255)),
+            river_color: Some(Color::from_rgba8(40, 110, 180, 255)),
+            lake_color: Some(Color::from_rgba8(160, 200, 235, 255)),
+        };
+
+        // 2. Polar with PolarConfig + declarative locators/formatters
+        fig.axes[1].projection = AxesProjection::Polar;
+        fig.axes[1].config.polar = PolarConfig {
+            theta0_deg: 90.0,
+            theta_dir: -1.0,
+            thetalim: Some((0.0, 180.0)),
+            r0: Some(-10.0),
+            r_label_pos_deg: 45.0,
+            show_r_border: false,
+            r_scale_log: false,
+            theta_step_deg: Some(30.0),
+            theta_label: Some("Azimuth".into()),
+            r_label: Some("Gain (dB)".into()),
+        };
+        fig.axes[1].config.x_locator = Some(LocatorSpec::Multiple {
+            base: 30.0,
+            offset: 0.0,
+        });
+        fig.axes[1].config.x_formatter = Some(FormatterSpec::Degree {
+            dms: false,
+            is_lon: None,
+        });
+
+        // 3. Taylor Q1..=Q4 validation + new fields
+        for q in 1..=4 {
+            fig.axes[2].projection = AxesProjection::Taylor {
+                quadrant: q,
+                std_max: Some(2.0),
+                ref_std: Some(1.0),
+                show_rmsd: true,
+                corr_ticks: vec![0.0, 0.5, 0.8, 0.9, 0.95, 0.99],
+                theta_unit: Some("corr".into()),
+                corr_label: Some("Correlation".into()),
+            };
+            assert!(fig.validate().is_ok(), "Taylor quadrant {q} should be valid");
+        }
+
+        let json = fig.to_json().unwrap();
+        let decoded = FigureSpec::from_json(&json).unwrap();
+        assert_eq!(decoded, fig);
+
+        // Invalid Taylor quadrants (0 and 5) fail validation
+        for bad_q in [0_u8, 5_u8] {
+            fig.axes[2].projection = AxesProjection::Taylor {
+                quadrant: bad_q,
+                std_max: None,
+                ref_std: None,
+                show_rmsd: true,
+                corr_ticks: Vec::new(),
+                theta_unit: None,
+                corr_label: None,
+            };
+            assert!(matches!(fig.validate(), Err(CoreError::InvalidSpec(_))));
+        }
+
+        // Backward-compat JSON: strip all Tier 2 fields and verify defaults
+        let mut compat = FigureSpec::subplots(1, 1);
+        compat.axes[0].projection = AxesProjection::Taylor {
+            quadrant: 2,
+            std_max: Some(1.5),
+            ref_std: Some(1.0),
+            show_rmsd: true,
+            corr_ticks: Vec::new(),
+            theta_unit: None,
+            corr_label: None,
+        };
+        compat.add_colorbar(GuideTarget::Axes(0), Side::Right, "Fire", 0.0, 1.0, None);
+        let mut val = serde_json::to_value(&compat).unwrap();
+        let cfg = val["axes"][0]["config"].as_object_mut().unwrap();
+        cfg.remove("polar");
+        cfg.remove("x_locator");
+        cfg.remove("y_locator");
+        cfg.remove("x_formatter");
+        cfg.remove("y_formatter");
+        let taylor = val["axes"][0]["projection"]["Taylor"].as_object_mut().unwrap();
+        taylor.remove("corr_ticks");
+        taylor.remove("theta_unit");
+        taylor.remove("corr_label");
+        let cb = val["guides"][0]["Colorbar"].as_object_mut().unwrap();
+        cb.remove("locator");
+        cb.remove("formatter");
+
+        let legacy_json = serde_json::to_string(&val).unwrap();
+        let decoded_compat = FigureSpec::from_json(&legacy_json).unwrap();
+        assert_eq!(decoded_compat, compat);
+        assert_eq!(decoded_compat.axes[0].config.polar, PolarConfig::default());
+        assert!((decoded_compat.axes[0].config.polar.theta_dir - 1.0).abs() < 1e-12);
+        assert!((decoded_compat.axes[0].config.polar.r_label_pos_deg - 22.5).abs() < 1e-12);
+        assert!(decoded_compat.axes[0].config.polar.show_r_border);
     }
 }

@@ -16,9 +16,13 @@ pub use spec::*;
 pub use stats::{
     BoxStats, ContourLevel, HexCell, HistogramResult, Streamline, ViolinStats, compute_box_stats,
     compute_contours, compute_dodged_offsets, compute_hexbin, compute_histogram, compute_kde,
-    compute_streamlines, compute_violin_stats,
+    compute_streamlines, compute_tricontour_filled_bands, compute_tricontours,
+    compute_violin_stats, delaunay_triangulate,
 };
-pub use ticks::{Tick, TickResult, compute_ticks, format_tick};
+pub use ticks::{
+    FormatterSpec, LocatorSpec, Tick, TickResult, compute_discrete_ticks, compute_ticks,
+    compute_ticks_with_spec, format_tick, format_tick_with_spec, round_sigfig,
+};
 
 use thiserror::Error;
 

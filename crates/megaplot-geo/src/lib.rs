@@ -1,14 +1,27 @@
-//! Pure-Rust geographic map projections, bundled world coastlines, graticules, and 3D globe geometry.
+//! Pure-Rust geographic map projections, bundled world coastlines, borders, rivers, lakes, graticules, and 3D globe geometry.
 
 pub mod coastlines;
+pub mod features;
 pub mod globe;
+pub mod lakes;
 pub mod projections;
+pub mod wcs;
 
 pub use coastlines::world_coastlines;
+pub use features::{world_borders, world_rivers};
 pub use globe::{
     GlobeMesh, build_globe_mesh, land_mask_equirectangular, lonlat_to_sphere3d, point_in_land,
 };
+pub use lakes::world_lakes;
 pub use projections::{
-    GeoProjection, graticule_lines, project_lonlat, project_polyline_lonlat, projection_boundary,
-    projection_bounds,
+    GeoProjection, GeoTickLabel, format_geo_tick_label, geo_tick_labels, graticule_lines,
+    graticule_lines_shifted, project_lonlat, project_lonlat_shifted, project_polyline_lonlat,
+    project_polyline_lonlat_shifted, projection_boundary, projection_bounds,
+    projection_extent_boundary, projection_extent_bounds,
+};
+pub use wcs::{
+    CelestialFrame, WcsBeamSpec, WcsGridOverlay, WcsOverlaySpec, WcsProjection, WcsScalebarSpec,
+    WcsSip, WcsSpec, WcsSpineTick, WcsTickFormat, compute_wcs_grid, compute_wcs_overlay_grid,
+    format_angular_length, format_dec_sexagesimal, format_deg_coord, format_ra_sexagesimal,
+    transform_celestial_frame,
 };

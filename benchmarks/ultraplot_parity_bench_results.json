@@ -1,0 +1,27 @@
+{
+  "Integer Mosaic (4-panel)": {
+    "megaplot_ms": 5.51,
+    "ultraplot_ms": 333.12,
+    "speedup": 60.4
+  },
+  "Raincloud (4x400)": {
+    "megaplot_ms": 4.79,
+    "ultraplot_ms": 137.08,
+    "speedup": 28.6
+  },
+  "Taylor Diagram": {
+    "megaplot_ms": 1.82,
+    "ultraplot_ms": 176.77,
+    "speedup": 97.4
+  },
+  "6-Proj Geo Gallery": {
+    "megaplot_ms": 39.07,
+    "ultraplot_ms": 921.97,
+    "speedup": 23.6
+  },
+  "FITS WCS 1000\u00b2+SIP+Gal+5k\u2605": {
+    "megaplot_ms": 19.03,
+    "ultraplot_ms": 264.78,
+    "speedup": 13.9
+  }
+}

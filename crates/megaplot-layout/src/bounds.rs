@@ -1,6 +1,6 @@
 use megaplot_core::{
     AxesConfig, AxesProjection, AxesSpec, FigureSpec, PatchSpec, ScaleKind, SeriesSpec, ShareMode,
-    compute_box_stats, compute_histogram, scale_forward, scale_inverse,
+    Side, compute_box_stats, compute_histogram, scale_forward, scale_inverse,
 };
 use megaplot_style::Theme;
 use std::f64::consts::TAU;
@@ -16,6 +16,7 @@ pub struct ResolvedAxesBounds {
     pub twin_x_bounds: Option<(f64, f64)>,
     pub twin_y_bounds: Option<(f64, f64)>,
     pub panel_bounds: Vec<ResolvedAxesBounds>,
+    pub inset_bounds: Vec<ResolvedAxesBounds>,
 }
 
 /// Returns `true` when an axes contains only `Pie` series (so cartesian ticks are hidden
@@ -28,7 +29,10 @@ pub fn is_pie_only(ax: &AxesSpec) -> bool {
 pub fn hides_cartesian_ticks(ax: &AxesSpec) -> bool {
     matches!(
         ax.projection,
-        AxesProjection::Polar | AxesProjection::Geo { .. } | AxesProjection::Globe3D { .. }
+        AxesProjection::Polar
+            | AxesProjection::Geo { .. }
+            | AxesProjection::Globe3D { .. }
+            | AxesProjection::Taylor { .. }
     ) || is_pie_only(ax)
 }
 
@@ -52,7 +56,12 @@ impl AxisAccumulator {
             has_zero_anchored_bar: false,
             has_non_bar_below_zero: false,
             has_non_bar_above_zero: false,
-            is_log: matches!(scale, ScaleKind::Log { .. }),
+            is_log: matches!(
+                scale,
+                ScaleKind::Log { .. }
+                    | ScaleKind::Inverse
+                    | ScaleKind::Exp { inverse: true, .. }
+            ),
         }
     }
 
@@ -344,6 +353,15 @@ fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
                 x_acc.push_slice_non_bar(x);
                 y_acc.push_slice_non_bar(y);
             }
+            SeriesSpec::Barbs { x, y, .. } => {
+                x_acc.push_slice_non_bar(x);
+                y_acc.push_slice_non_bar(y);
+            }
+            SeriesSpec::TriColor { x, y, .. } | SeriesSpec::TriContour { x, y, .. } => {
+                has_tight_series = true;
+                x_acc.push_slice_non_bar(x);
+                y_acc.push_slice_non_bar(y);
+            }
         }
     }
 
@@ -451,9 +469,53 @@ fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
 
 fn default_empty_bounds(scale: &ScaleKind) -> (f64, f64) {
     match scale {
-        ScaleKind::Log { .. } => (0.1, 1.0),
+        ScaleKind::Log { .. } | ScaleKind::Inverse | ScaleKind::Exp { inverse: true, .. } => {
+            (0.1, 1.0)
+        }
+        ScaleKind::Logit => (0.01, 0.99),
+        ScaleKind::SineLat => (-90.0, 90.0),
+        ScaleKind::MercatorLat { thresh } => {
+            let b = if thresh.is_finite() {
+                thresh.abs().clamp(1.0, 89.999)
+            } else {
+                85.0
+            };
+            (-b, b)
+        }
         ScaleKind::Categorical(cats) if !cats.is_empty() => (-0.5, cats.len() as f64 - 0.5),
-        _ => (0.0, 1.0),
+        ScaleKind::Linear
+        | ScaleKind::Symlog { .. }
+        | ScaleKind::Power { .. }
+        | ScaleKind::Exp { inverse: false, .. }
+        | ScaleKind::Cutoff { .. }
+        | ScaleKind::Asinh { .. }
+        | ScaleKind::Categorical(_)
+        | ScaleKind::DateTime => (0.0, 1.0),
+    }
+}
+
+fn clamp_scale_bounds(lo: f64, hi: f64, scale: &ScaleKind) -> (f64, f64) {
+    match scale {
+        ScaleKind::MercatorLat { thresh } => {
+            let b = if thresh.is_finite() {
+                thresh.abs().clamp(1.0, 89.999)
+            } else {
+                85.0
+            };
+            (lo.clamp(-b, b), hi.clamp(-b, b))
+        }
+        ScaleKind::SineLat => (lo.clamp(-90.0, 90.0), hi.clamp(-90.0, 90.0)),
+        ScaleKind::Linear
+        | ScaleKind::Log { .. }
+        | ScaleKind::Symlog { .. }
+        | ScaleKind::Categorical(_)
+        | ScaleKind::DateTime
+        | ScaleKind::Logit
+        | ScaleKind::Power { .. }
+        | ScaleKind::Inverse
+        | ScaleKind::Exp { .. }
+        | ScaleKind::Cutoff { .. }
+        | ScaleKind::Asinh { .. } => (lo, hi),
     }
 }
 
@@ -488,9 +550,17 @@ fn apply_margin(
         } else {
             0.5
         };
+        let adj_hi = if matches!(scale, ScaleKind::Inverse) && f_max + delta >= 0.0 {
+            0.5 * f_max
+        } else {
+            f_max + delta
+        };
         let r_lo = scale_inverse(f_min - delta, scale);
-        let r_hi = scale_inverse(f_max + delta, scale);
-        return (r_lo, r_hi);
+        let r_hi = scale_inverse(adj_hi, scale);
+        if r_lo.is_finite() && r_hi.is_finite() {
+            return clamp_scale_bounds(r_lo, r_hi, scale);
+        }
+        return (lo, hi);
     }
 
     let m = margin.max(0.0);
@@ -506,11 +576,14 @@ fn apply_margin(
     };
 
     let new_f_min = f_min - m_lo * span;
-    let new_f_max = f_max + m_hi * span;
+    let mut new_f_max = f_max + m_hi * span;
+    if matches!(scale, ScaleKind::Inverse) && new_f_max >= 0.0 {
+        new_f_max = 0.5 * f_max;
+    }
     let r_lo = scale_inverse(new_f_min, scale);
     let r_hi = scale_inverse(new_f_max, scale);
     if r_lo.is_finite() && r_hi.is_finite() {
-        (r_lo, r_hi)
+        clamp_scale_bounds(r_lo, r_hi, scale)
     } else {
         (lo, hi)
     }
@@ -545,7 +618,9 @@ fn build_share_groups(
 
     let mut groups: Vec<(ShareGroupKey, Vec<usize>)> = Vec::new();
     for (idx, ax) in axes.iter().enumerate() {
-        if !matches!(ax.projection, AxesProjection::Cartesian2D) || is_pie_only(ax) {
+        if !matches!(ax.projection, AxesProjection::Cartesian2D | AxesProjection::Wcs(_))
+            || is_pie_only(ax)
+        {
             groups.push((
                 ShareGroupKey {
                     bucket: usize::MAX - idx,
@@ -601,16 +676,37 @@ fn effective_margin(cfg: &AxesConfig, explicit: Option<f64>, default_margin: f64
     }
 }
 
+fn resolve_polar_x_bounds(ax: &AxesSpec) -> (f64, f64) {
+    if let Some(xlim) = ax.config.xlim {
+        return sanitize_lim(xlim);
+    }
+    if let Some((t0_deg, t1_deg)) = ax.config.polar.thetalim
+        && t0_deg.is_finite()
+        && t1_deg.is_finite()
+        && (t1_deg - t0_deg).abs() > 1e-9
+    {
+        return sanitize_lim((t0_deg.to_radians(), t1_deg.to_radians()));
+    }
+    (0.0, TAU)
+}
+
 fn resolve_polar_y_bounds(ax: &AxesSpec, raw: &RawAxesData, theme: &Theme) -> (f64, f64) {
     if let Some(ylim) = ax.config.ylim {
         return sanitize_lim(ylim);
     }
-    let r_max = raw.y_raw.map(|(_, hi)| hi.max(0.0)).unwrap_or(0.0);
-    if !r_max.is_finite() || r_max <= 1e-12 {
-        (0.0, 1.0)
+    let r_min = ax
+        .config
+        .polar
+        .r0
+        .filter(|v| v.is_finite())
+        .unwrap_or(0.0);
+    let r_max = raw.y_raw.map(|(_, hi)| hi.max(r_min)).unwrap_or(r_min);
+    if !r_max.is_finite() || (r_max - r_min).abs() <= 1e-12 {
+        (r_min, r_min + 1.0)
     } else {
         let margin = ax.config.margin_y.unwrap_or(theme.axes_ymargin).max(0.0);
-        (0.0, r_max * (1.0 + margin))
+        let span = r_max - r_min;
+        (r_min, r_max + span * margin)
     }
 }
 
@@ -621,12 +717,25 @@ pub fn resolve_single_axes_bounds(ax: &AxesSpec, theme: &Theme) -> ResolvedAxesB
 
     let (x_bounds, y_bounds, z_bounds) = match &ax.projection {
         AxesProjection::Polar => {
-            let xb = ax.config.xlim.map(sanitize_lim).unwrap_or((0.0, TAU));
+            let xb = resolve_polar_x_bounds(ax);
             let yb = resolve_polar_y_bounds(ax, &raw, theme);
             (xb, yb, None)
         }
-        AxesProjection::Geo { projection, .. } => {
-            let (xmin, xmax, ymin, ymax) = megaplot_geo::projection_bounds(*projection);
+        AxesProjection::Geo {
+            projection,
+            center_lon,
+            lonlim,
+            latlim,
+            boundinglat,
+            ..
+        } => {
+            let (xmin, xmax, ymin, ymax) = megaplot_geo::projection_extent_bounds(
+                *projection,
+                *center_lon,
+                *lonlim,
+                *latlim,
+                *boundinglat,
+            );
             let xb = ax.config.xlim.map(sanitize_lim).unwrap_or((xmin, xmax));
             let yb = ax.config.ylim.map(sanitize_lim).unwrap_or((ymin, ymax));
             (xb, yb, None)
@@ -637,7 +746,32 @@ pub fn resolve_single_axes_bounds(ax: &AxesSpec, theme: &Theme) -> ResolvedAxesB
             let zb = Some(ax.config.zlim.map(sanitize_lim).unwrap_or((-1.0, 1.0)));
             (xb, yb, zb)
         }
-        AxesProjection::Cartesian2D | AxesProjection::ThreeD(_) => {
+        AxesProjection::Taylor {
+            quadrant, std_max, ..
+        } => {
+            let smax = std_max
+                .filter(|v| v.is_finite() && *v > 0.0)
+                .unwrap_or_else(|| {
+                    let data_max = raw
+                        .x_raw
+                        .map(|(a, b)| a.abs().max(b.abs()))
+                        .unwrap_or(0.0)
+                        .max(raw.y_raw.map(|(a, b)| a.abs().max(b.abs())).unwrap_or(0.0));
+                    if data_max > 0.0 { data_max * 1.15 } else { 1.5 }
+                });
+            let xb = ax
+                .config
+                .xlim
+                .map(sanitize_lim)
+                .unwrap_or(if *quadrant == 1 { (0.0, smax) } else { (-smax, smax) });
+            let yb = ax
+                .config
+                .ylim
+                .map(sanitize_lim)
+                .unwrap_or(if *quadrant >= 3 { (-smax, smax) } else { (0.0, smax) });
+            (xb, yb, None)
+        }
+        AxesProjection::Cartesian2D | AxesProjection::ThreeD(_) | AxesProjection::Wcs(_) => {
             let xb = if let Some(lim) = ax.config.xlim {
                 sanitize_lim(lim)
             } else {
@@ -697,6 +831,11 @@ pub fn resolve_single_axes_bounds(ax: &AxesSpec, theme: &Theme) -> ResolvedAxesB
         .iter()
         .map(|p| resolve_single_axes_bounds(&p.axes, theme))
         .collect();
+    let inset_bounds = ax
+        .insets
+        .iter()
+        .map(|ins| resolve_single_axes_bounds(&ins.axes, theme))
+        .collect();
 
     ResolvedAxesBounds {
         axes_id: ax.id,
@@ -708,6 +847,7 @@ pub fn resolve_single_axes_bounds(ax: &AxesSpec, theme: &Theme) -> ResolvedAxesB
         twin_x_bounds,
         twin_y_bounds,
         panel_bounds,
+        inset_bounds,
     }
 }
 
@@ -717,8 +857,78 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
     if n == 0 {
         return Vec::new();
     }
+    let eff_theme = spec.effective_theme();
+    let share_x_lvl = spec
+        .grid
+        .share_x_level
+        .map(|l| l.min(4))
+        .unwrap_or(if spec.grid.share_x == ShareMode::None {
+            0
+        } else {
+            3
+        });
+    let share_y_lvl = spec
+        .grid
+        .share_y_level
+        .map(|l| l.min(4))
+        .unwrap_or(if spec.grid.share_y == ShareMode::None {
+            0
+        } else {
+            3
+        });
+    let eff_share_x_mode = if share_x_lvl < 2 {
+        ShareMode::None
+    } else if spec.grid.share_x == ShareMode::None {
+        ShareMode::Auto
+    } else {
+        spec.grid.share_x
+    };
+    let eff_share_y_mode = if share_y_lvl < 2 {
+        ShareMode::None
+    } else if spec.grid.share_y == ShareMode::None {
+        ShareMode::Auto
+    } else {
+        spec.grid.share_y
+    };
 
-    let raw_data: Vec<RawAxesData> = spec.axes.iter().map(collect_axes_raw).collect();
+    let raw_data: Vec<RawAxesData> = spec
+        .axes
+        .iter()
+        .map(|ax| {
+            // Fast path: when all active limits are explicitly locked (e.g. during interactive
+            // pan/zoom), no share group or auto-bounds pass will read `raw_data` for this axes.
+            let skip_scan = match &ax.projection {
+                AxesProjection::Cartesian2D | AxesProjection::Wcs(_) => {
+                    ax.config.xlim.is_some() && ax.config.ylim.is_some()
+                }
+                AxesProjection::ThreeD(_) => {
+                    ax.config.xlim.is_some()
+                        && ax.config.ylim.is_some()
+                        && ax.config.zlim.is_some()
+                }
+                AxesProjection::Geo { .. } | AxesProjection::Globe3D { .. } => true,
+                AxesProjection::Taylor { std_max, .. } => {
+                    std_max.is_some() || (ax.config.xlim.is_some() && ax.config.ylim.is_some())
+                }
+                AxesProjection::Polar => ax.config.ylim.is_some(),
+            };
+            if skip_scan {
+                RawAxesData {
+                    x_raw: None,
+                    y_raw: None,
+                    z_raw: None,
+                    has_3d: matches!(ax.projection, AxesProjection::ThreeD(_)),
+                    has_tight_series: false,
+                    anchor_x_min_zero: false,
+                    anchor_x_max_zero: false,
+                    anchor_y_min_zero: false,
+                    anchor_y_max_zero: false,
+                }
+            } else {
+                collect_axes_raw(ax)
+            }
+        })
+        .collect();
 
     let mut x_bounds = vec![(0.0, 1.0); n];
     let mut y_bounds = vec![(0.0, 1.0); n];
@@ -735,7 +945,7 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
         } else if let Some(zlim) = ax.config.zlim {
             z_bounds[i] = Some(sanitize_lim(zlim));
         } else if raw.has_3d {
-            let margin = ax.config.margin_y.unwrap_or(spec.theme.axes_ymargin);
+            let margin = ax.config.margin_y.unwrap_or(eff_theme.axes_ymargin);
             z_bounds[i] = Some(apply_margin(
                 raw.z_raw,
                 &ax.config.zscale,
@@ -747,7 +957,7 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
     }
 
     // Resolve X bounds & tick label visibility per shared X group
-    let x_groups = build_share_groups(&spec.axes, spec.grid.share_x, true);
+    let x_groups = build_share_groups(&spec.axes, eff_share_x_mode, true);
     for group in &x_groups {
         let first_ax = &spec.axes[group[0]];
         let scale = &first_ax.config.xscale;
@@ -801,7 +1011,7 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
             let margin = effective_margin(
                 &first_ax.config,
                 explicit_margin,
-                spec.theme.axes_xmargin,
+                eff_theme.axes_xmargin,
                 any_data && all_tight,
             );
             let can_anchor_min = anchor_min
@@ -822,8 +1032,8 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
             x_bounds[idx] = resolved;
         }
 
-        // Hide interior X tick labels when shared (group.len() > 1)
-        if spec.grid.share_x != ShareMode::None && group.len() > 1 {
+        // Hide interior X tick labels when shared at level >= 3 (group.len() > 1)
+        if share_x_lvl >= 3 && group.len() > 1 {
             for &idx in group {
                 let ax = &spec.axes[idx];
                 let has_below_in_group = group.iter().any(|&other_idx| {
@@ -840,7 +1050,7 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
     }
 
     // Resolve Y bounds & tick label visibility per shared Y group
-    let y_groups = build_share_groups(&spec.axes, spec.grid.share_y, false);
+    let y_groups = build_share_groups(&spec.axes, eff_share_y_mode, false);
     for group in &y_groups {
         let first_ax = &spec.axes[group[0]];
         let scale = &first_ax.config.yscale;
@@ -893,7 +1103,7 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
             let margin = effective_margin(
                 &first_ax.config,
                 explicit_margin,
-                spec.theme.axes_ymargin,
+                eff_theme.axes_ymargin,
                 any_data && all_tight,
             );
             let can_anchor_min = anchor_min
@@ -914,8 +1124,8 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
             y_bounds[idx] = resolved;
         }
 
-        // Hide interior Y tick labels when shared (group.len() > 1)
-        if spec.grid.share_y != ShareMode::None && group.len() > 1 {
+        // Hide interior Y tick labels when shared at level >= 3 (group.len() > 1)
+        if share_y_lvl >= 3 && group.len() > 1 {
             for &idx in group {
                 let ax = &spec.axes[idx];
                 let has_left_in_group = group.iter().any(|&other_idx| {
@@ -936,11 +1146,24 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
         let ax = &spec.axes[i];
         match &ax.projection {
             AxesProjection::Polar => {
-                x_bounds[i] = ax.config.xlim.map(sanitize_lim).unwrap_or((0.0, TAU));
-                y_bounds[i] = resolve_polar_y_bounds(ax, &raw_data[i], &spec.theme);
+                x_bounds[i] = resolve_polar_x_bounds(ax);
+                y_bounds[i] = resolve_polar_y_bounds(ax, &raw_data[i], &eff_theme);
             }
-            AxesProjection::Geo { projection, .. } => {
-                let (xmin, xmax, ymin, ymax) = megaplot_geo::projection_bounds(*projection);
+            AxesProjection::Geo {
+                projection,
+                center_lon,
+                lonlim,
+                latlim,
+                boundinglat,
+                ..
+            } => {
+                let (xmin, xmax, ymin, ymax) = megaplot_geo::projection_extent_bounds(
+                    *projection,
+                    *center_lon,
+                    *lonlim,
+                    *latlim,
+                    *boundinglat,
+                );
                 x_bounds[i] = ax.config.xlim.map(sanitize_lim).unwrap_or((xmin, xmax));
                 y_bounds[i] = ax.config.ylim.map(sanitize_lim).unwrap_or((ymin, ymax));
             }
@@ -948,7 +1171,32 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
                 x_bounds[i] = ax.config.xlim.map(sanitize_lim).unwrap_or((-1.0, 1.0));
                 y_bounds[i] = ax.config.ylim.map(sanitize_lim).unwrap_or((-1.0, 1.0));
             }
-            AxesProjection::Cartesian2D | AxesProjection::ThreeD(_) => {}
+            AxesProjection::Taylor {
+                quadrant, std_max, ..
+            } => {
+                let raw = &raw_data[i];
+                let smax = std_max
+                    .filter(|v| v.is_finite() && *v > 0.0)
+                    .unwrap_or_else(|| {
+                        let data_max = raw
+                            .x_raw
+                            .map(|(a, b)| a.abs().max(b.abs()))
+                            .unwrap_or(0.0)
+                            .max(raw.y_raw.map(|(a, b)| a.abs().max(b.abs())).unwrap_or(0.0));
+                        if data_max > 0.0 { data_max * 1.15 } else { 1.5 }
+                    });
+                x_bounds[i] = ax
+                    .config
+                    .xlim
+                    .map(sanitize_lim)
+                    .unwrap_or(if *quadrant == 1 { (0.0, smax) } else { (-smax, smax) });
+                y_bounds[i] = ax
+                    .config
+                    .ylim
+                    .map(sanitize_lim)
+                    .unwrap_or(if *quadrant >= 3 { (-smax, smax) } else { (0.0, smax) });
+            }
+            AxesProjection::Cartesian2D | AxesProjection::ThreeD(_) | AxesProjection::Wcs(_) => {}
         }
         if hides_cartesian_ticks(ax) {
             show_x_ticklabels[i] = false;
@@ -962,15 +1210,35 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
             let twin_x_bounds = ax
                 .twin_x
                 .as_deref()
-                .map(|tx| resolve_single_axes_bounds(tx, &spec.theme).y_bounds);
+                .map(|tx| resolve_single_axes_bounds(tx, &eff_theme).y_bounds);
             let twin_y_bounds = ax
                 .twin_y
                 .as_deref()
-                .map(|ty| resolve_single_axes_bounds(ty, &spec.theme).x_bounds);
+                .map(|ty| resolve_single_axes_bounds(ty, &eff_theme).x_bounds);
             let panel_bounds = ax
                 .panels
                 .iter()
-                .map(|p| resolve_single_axes_bounds(&p.axes, &spec.theme))
+                .map(|p| {
+                    let mut pb = resolve_single_axes_bounds(&p.axes, &eff_theme);
+                    if share_x_lvl >= 4
+                        && matches!(p.side, Side::Top | Side::Bottom)
+                        && p.axes.config.xlim.is_none()
+                    {
+                        pb.x_bounds = x_bounds[i];
+                    }
+                    if share_y_lvl >= 4
+                        && matches!(p.side, Side::Left | Side::Right)
+                        && p.axes.config.ylim.is_none()
+                    {
+                        pb.y_bounds = y_bounds[i];
+                    }
+                    pb
+                })
+                .collect();
+            let inset_bounds = ax
+                .insets
+                .iter()
+                .map(|ins| resolve_single_axes_bounds(&ins.axes, &eff_theme))
                 .collect();
             ResolvedAxesBounds {
                 axes_id: ax.id,
@@ -982,7 +1250,95 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
                 twin_x_bounds,
                 twin_y_bounds,
                 panel_bounds,
+                inset_bounds,
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use megaplot_core::{AxesConfig, GridCell, StepMode};
+    use megaplot_style::{Color, LineStyle, MarkerShape};
+
+    fn make_line_axes(xscale: ScaleKind, yscale: ScaleKind, x: Vec<f64>, y: Vec<f64>) -> AxesSpec {
+        let mut cfg = AxesConfig::default();
+        cfg.xscale = xscale;
+        cfg.yscale = yscale;
+        let mut ax = AxesSpec::new(
+            0,
+            GridCell {
+                row: 0,
+                col: 0,
+                rowspan: 1,
+                colspan: 1,
+            },
+        );
+        ax.config = cfg;
+        if !x.is_empty() && !y.is_empty() {
+            ax.series.push(SeriesSpec::Line {
+                x,
+                y,
+                label: None,
+                color: Color::BLACK,
+                linewidth: 1.45,
+                linestyle: LineStyle::Solid,
+                marker: MarkerShape::None,
+                markersize: 4.0,
+                alpha: 1.0,
+                step: StepMode::None,
+                zorder: 2,
+            });
+        }
+        ax
+    }
+
+    #[test]
+    fn new_scale_kinds_empty_and_data_bounds() {
+        let theme = Theme::ultraplot();
+
+        // Empty bounds
+        let empty_logit = make_line_axes(ScaleKind::Logit, ScaleKind::Inverse, vec![], vec![]);
+        let b1 = resolve_single_axes_bounds(&empty_logit, &theme);
+        assert_eq!(b1.x_bounds, (0.01, 0.99));
+        assert_eq!(b1.y_bounds, (0.1, 1.0));
+
+        let empty_lats = make_line_axes(
+            ScaleKind::SineLat,
+            ScaleKind::MercatorLat { thresh: 85.0 },
+            vec![],
+            vec![],
+        );
+        let b2 = resolve_single_axes_bounds(&empty_lats, &theme);
+        assert_eq!(b2.x_bounds, (-90.0, 90.0));
+        assert_eq!(b2.y_bounds, (-85.0, 85.0));
+
+        // Data bounds with margin stay strictly in valid scale domains
+        let ax_logit_inv = make_line_axes(
+            ScaleKind::Logit,
+            ScaleKind::Inverse,
+            vec![0.05, 0.5, 0.95],
+            vec![0.1, 1.0, 100.0],
+        );
+        let b3 = resolve_single_axes_bounds(&ax_logit_inv, &theme);
+        assert!(b3.x_bounds.0 > 0.0 && b3.x_bounds.0 < 0.05);
+        assert!(b3.x_bounds.1 > 0.95 && b3.x_bounds.1 < 1.0);
+        assert!(b3.y_bounds.0 > 0.0 && b3.y_bounds.0 < 0.1);
+        assert!(b3.y_bounds.1 > 100.0 && b3.y_bounds.1.is_finite());
+
+        // Power + Latitude clamping
+        let ax_pow_lat = make_line_axes(
+            ScaleKind::Power {
+                gamma: 0.5,
+                inverse: false,
+            },
+            ScaleKind::MercatorLat { thresh: 85.0 },
+            vec![-16.0, 16.0],
+            vec![-85.0, 85.0],
+        );
+        let b4 = resolve_single_axes_bounds(&ax_pow_lat, &theme);
+        assert!(b4.x_bounds.0 < -16.0 && b4.x_bounds.1 > 16.0);
+        assert!(b4.y_bounds.0 >= -85.0 && b4.y_bounds.1 <= 85.0);
+    }
 }

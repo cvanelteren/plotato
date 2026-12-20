@@ -1,9 +1,16 @@
 use crate::SvgError;
+use crate::hatch::{HatchRegistry, resolve_hatch, resolve_hatch_color};
 use crate::markers::push_marker;
 use crate::util::{push_dash_attr, push_opacity_attr, push_text, resolve_vmin_vmax};
-use megaplot_core::{AxesSpec, SeriesSpec, StepMode};
+use megaplot_core::{
+    AxesSpec, FigureSpec, FormatterSpec, LocatorSpec, ScaleKind, SeriesSpec, StepMode,
+    compute_ticks, format_tick_with_spec,
+};
 use megaplot_layout::AxesLayout;
-use megaplot_style::{Color, Colormap, FontWeight, LineStyle, MarkerShape, TextAlign, Theme, estimate_text_size};
+use megaplot_style::{
+    Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme,
+    estimate_text_size,
+};
 use std::f64::consts::{PI, TAU};
 use std::fmt::Write as _;
 
@@ -13,32 +20,92 @@ pub struct PolarMapper {
     pub radius: f64,
     pub r_min: f64,
     pub r_max: f64,
+    pub r_origin: f64,
+    pub r_scale_log: bool,
+    pub theta0_rad: f64,
+    pub theta_dir: f64,
 }
 
 impl PolarMapper {
-    pub fn from_layout(al: &AxesLayout) -> Self {
+    pub fn from_axes(ax: &AxesSpec, al: &AxesLayout) -> Self {
         let pb = al.plot_box;
         let min_dim = pb.width.min(pb.height);
         let label_margin = (min_dim * 0.14).clamp(12.0, 20.0);
         let radius = (0.5 * min_dim - label_margin).max(8.0);
         let (r_min, r_max) = al.y_bounds;
+        let polar = &ax.config.polar;
+        let r_origin = polar
+            .r0
+            .filter(|v| v.is_finite())
+            .map(|r0| if r0 < r_min { r0 } else { r_min })
+            .unwrap_or(r_min);
+        let r_scale_log = polar.r_scale_log || matches!(ax.config.yscale, ScaleKind::Log { .. });
+        let theta0_rad = if polar.theta0_deg.is_finite() {
+            polar.theta0_deg.to_radians()
+        } else {
+            0.0
+        };
+        let theta_dir = if polar.theta_dir.is_finite() && polar.theta_dir < 0.0 {
+            -1.0
+        } else {
+            1.0
+        };
         Self {
             cx: pb.center_x(),
             cy: pb.center_y(),
             radius,
             r_min,
             r_max,
+            r_origin,
+            r_scale_log,
+            theta0_rad,
+            theta_dir,
+        }
+    }
+
+    #[inline]
+    pub fn screen_angle(&self, theta_rad: f64) -> f64 {
+        self.theta0_rad + self.theta_dir * theta_rad
+    }
+
+    #[inline]
+    fn log_lo(&self) -> f64 {
+        if self.r_origin > 0.0 {
+            self.r_origin
+        } else if self.r_min > 0.0 {
+            self.r_min
+        } else {
+            (self.r_max * 1e-3).min(1.0).max(1e-12)
         }
     }
 
     #[inline]
     pub fn r_to_px(&self, r: f64) -> Option<f64> {
-        let span = self.r_max - self.r_min;
-        if !r.is_finite() || !span.is_finite() || span.abs() < 1e-30 {
+        if !r.is_finite() {
             return None;
         }
-        let frac = ((r - self.r_min) / span).max(0.0);
-        Some(frac * self.radius)
+        if self.r_scale_log {
+            if r <= 0.0 || !self.r_max.is_finite() || self.r_max <= 0.0 {
+                return None;
+            }
+            let lo = self.log_lo();
+            if self.r_max <= lo {
+                return None;
+            }
+            let log_span = self.r_max.log10() - lo.log10();
+            if !log_span.is_finite() || log_span.abs() < 1e-30 {
+                return None;
+            }
+            let frac = ((r.log10() - lo.log10()) / log_span).max(0.0);
+            Some(frac * self.radius)
+        } else {
+            let span = self.r_max - self.r_origin;
+            if !span.is_finite() || span.abs() < 1e-30 {
+                return None;
+            }
+            let frac = ((r - self.r_origin) / span).max(0.0);
+            Some(frac * self.radius)
+        }
     }
 
     #[inline]
@@ -47,8 +114,9 @@ impl PolarMapper {
             return None;
         }
         let pr = self.r_to_px(r)?;
-        let px = self.cx + pr * theta_rad.cos();
-        let py = self.cy - pr * theta_rad.sin();
+        let ang = self.screen_angle(theta_rad);
+        let px = self.cx + pr * ang.cos();
+        let py = self.cy - pr * ang.sin();
         if px.is_finite() && py.is_finite() {
             Some((px, py))
         } else {
@@ -57,36 +125,190 @@ impl PolarMapper {
     }
 }
 
+fn polar_region_path(
+    cx: f64,
+    cy: f64,
+    r_in: f64,
+    r_out: f64,
+    sector_screen: Option<(f64, f64)>,
+) -> String {
+    if let Some((sa, sb)) = sector_screen {
+        let sweep = sb - sa;
+        let large_arc = if sweep > PI { 1 } else { 0 };
+        let ox0 = cx + r_out * sa.cos();
+        let oy0 = cy - r_out * sa.sin();
+        let ox1 = cx + r_out * sb.cos();
+        let oy1 = cy - r_out * sb.sin();
+        if r_in <= 0.5 {
+            format!(
+                "M {cx:.2} {cy:.2} L {ox0:.2} {oy0:.2} A {r_out:.2} {r_out:.2} 0 {large_arc} 0 {ox1:.2} {oy1:.2} Z"
+            )
+        } else {
+            let ix0 = cx + r_in * sa.cos();
+            let iy0 = cy - r_in * sa.sin();
+            let ix1 = cx + r_in * sb.cos();
+            let iy1 = cy - r_in * sb.sin();
+            format!(
+                "M {ix0:.2} {iy0:.2} L {ox0:.2} {oy0:.2} A {r_out:.2} {r_out:.2} 0 {large_arc} 0 {ox1:.2} {oy1:.2} L {ix1:.2} {iy1:.2} A {r_in:.2} {r_in:.2} 0 {large_arc} 1 {ix0:.2} {iy0:.2} Z"
+            )
+        }
+    } else if r_in <= 0.5 {
+        format!(
+            "M {:.2} {cy:.2} A {r_out:.2} {r_out:.2} 0 1 0 {:.2} {cy:.2} A {r_out:.2} {r_out:.2} 0 1 0 {:.2} {cy:.2} Z",
+            cx + r_out,
+            cx - r_out,
+            cx + r_out
+        )
+    } else {
+        format!(
+            "M {:.2} {cy:.2} A {r_out:.2} {r_out:.2} 0 1 0 {:.2} {cy:.2} A {r_out:.2} {r_out:.2} 0 1 0 {:.2} {cy:.2} Z M {:.2} {cy:.2} A {r_in:.2} {r_in:.2} 0 1 1 {:.2} {cy:.2} A {r_in:.2} {r_in:.2} 0 1 1 {:.2} {cy:.2} Z",
+            cx + r_out,
+            cx - r_out,
+            cx + r_out,
+            cx + r_in,
+            cx - r_in,
+            cx + r_in
+        )
+    }
+}
+
 pub fn render_axes_polar(
     out: &mut String,
+    spec: &FigureSpec,
     ax: &AxesSpec,
     al: &AxesLayout,
     theme: &Theme,
     clip_id: &str,
     series_order: &[usize],
+    hatches: &mut HatchRegistry,
 ) -> Result<(), SvgError> {
-    let mapper = PolarMapper::from_layout(al);
+    let mapper = PolarMapper::from_axes(ax, al);
+    let polar = &ax.config.polar;
     let cx = mapper.cx;
     let cy = mapper.cy;
     let radius = mapper.radius;
     let polar_clip_id = format!("{clip_id}-polar");
 
-    let _ = writeln!(
-        out,
-        "<defs><clipPath id=\"{polar_clip_id}\"><circle cx=\"{cx:.2}\" cy=\"{cy:.2}\" r=\"{radius:.2}\"/></clipPath></defs>"
-    );
+    let sector_deg = polar.thetalim.and_then(|(a, b)| {
+        let span = (b - a).abs();
+        if a.is_finite() && b.is_finite() && span > 1e-6 && span < 360.0 - 1e-6 {
+            Some((a.min(b), a.max(b)))
+        } else {
+            None
+        }
+    });
+    let sector_screen = sector_deg.map(|(t0, t1)| {
+        let s0 = mapper.screen_angle(t0.to_radians());
+        let s1 = mapper.screen_angle(t1.to_radians());
+        if s0 <= s1 { (s0, s1) } else { (s1, s0) }
+    });
+    let r_inner = if mapper.r_origin < mapper.r_min {
+        mapper
+            .r_to_px(mapper.r_min)
+            .unwrap_or(0.0)
+            .clamp(0.0, (radius - 1.0).max(0.0))
+    } else {
+        0.0
+    };
+    let is_annular = r_inner > 0.5 && sector_screen.is_none();
+    let region_path = polar_region_path(cx, cy, r_inner, radius, sector_screen);
+    let fill_rule_attr = if is_annular {
+        " fill-rule=\"evenodd\""
+    } else {
+        ""
+    };
 
-    // 1. Circular axes background
+    if sector_screen.is_none() && r_inner <= 0.5 {
+        let _ = writeln!(
+            out,
+            "<defs><clipPath id=\"{polar_clip_id}\"><circle cx=\"{cx:.2}\" cy=\"{cy:.2}\" r=\"{radius:.2}\"/></clipPath></defs>"
+        );
+    } else {
+        let _ = writeln!(
+            out,
+            "<defs><clipPath id=\"{polar_clip_id}\"><path d=\"{region_path}\"{fill_rule_attr}/></clipPath></defs>"
+        );
+    }
+
+    // 1. Polar axes background
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
-    let _ = write!(
-        out,
-        "<circle cx=\"{cx:.2}\" cy=\"{cy:.2}\" r=\"{radius:.2}\" fill=\"{}\"",
-        bg.to_svg_rgb()
-    );
+    if sector_screen.is_none() && r_inner <= 0.5 {
+        let _ = write!(
+            out,
+            "<circle cx=\"{cx:.2}\" cy=\"{cy:.2}\" r=\"{radius:.2}\" fill=\"{}\"",
+            bg.to_svg_rgb()
+        );
+    } else {
+        let _ = write!(
+            out,
+            "<path d=\"{region_path}\"{fill_rule_attr} fill=\"{}\"",
+            bg.to_svg_rgb()
+        );
+    }
     push_opacity_attr(out, "fill-opacity", bg.a);
     out.push_str("/>\n");
 
-    // 2. Polar grid rings & 45-degree radial spokes
+    let r_ticks_owned;
+    let r_ticks = if mapper.r_scale_log
+        && !matches!(ax.config.yscale, ScaleKind::Log { .. })
+        && ax.config.y_locator.is_none()
+        && ax.config.yticks.is_none()
+    {
+        r_ticks_owned = compute_ticks(
+            mapper.log_lo(),
+            mapper.r_max,
+            &ScaleKind::Log { base: 10.0 },
+            5,
+        );
+        &r_ticks_owned
+    } else {
+        &al.y_ticks
+    };
+
+    let step_deg = polar
+        .theta_step_deg
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .or_else(|| match ax.config.x_locator.as_ref() {
+            Some(LocatorSpec::Multiple { base, .. }) if base.is_finite() && *base > 0.0 => {
+                Some(*base)
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| {
+            if let Some((t0, t1)) = sector_deg {
+                let span = (t1 - t0).abs();
+                if span <= 60.0 {
+                    15.0
+                } else if span <= 135.0 {
+                    30.0
+                } else {
+                    45.0
+                }
+            } else {
+                45.0
+            }
+        });
+
+    let mut spoke_degs = Vec::new();
+    if let Some((t0, t1)) = sector_deg {
+        let k_min = (t0 / step_deg).ceil() as i32;
+        let k_max = (t1 / step_deg).floor() as i32;
+        for k in k_min..=k_max {
+            spoke_degs.push((k as f64) * step_deg);
+        }
+    } else {
+        let mut i = 0i32;
+        loop {
+            let deg = (i as f64) * step_deg;
+            if deg >= 360.0 - 1e-6 || i > 360 {
+                break;
+            }
+            spoke_degs.push(deg);
+            i += 1;
+        }
+    }
+
+    // 2. Polar grid rings & radial spokes
     let show_rings = ax.config.grid_y.unwrap_or(true);
     let show_spokes = ax.config.grid_x.unwrap_or(true);
     if theme.grid_linestyle != LineStyle::None && theme.grid_alpha > 0.0 && theme.grid_linewidth > 0.0
@@ -96,15 +318,28 @@ pub fn render_axes_polar(
         let grid_lw = theme.grid_linewidth;
 
         if show_rings {
-            for t in &al.y_ticks.major {
+            for t in &r_ticks.major {
                 if let Some(pr) = mapper.r_to_px(t.value)
-                    && pr > 0.5
+                    && pr > r_inner + 0.5
                     && pr < radius - 0.5
                 {
-                    let _ = write!(
-                        out,
-                        "<circle cx=\"{cx:.2}\" cy=\"{cy:.2}\" r=\"{pr:.2}\" fill=\"none\" stroke=\"{grid_col}\" stroke-width=\"{grid_lw:.2}\""
-                    );
+                    if let Some((sa, sb)) = sector_screen {
+                        let sweep = sb - sa;
+                        let large_arc = if sweep > PI { 1 } else { 0 };
+                        let x0 = cx + pr * sa.cos();
+                        let y0 = cy - pr * sa.sin();
+                        let x1 = cx + pr * sb.cos();
+                        let y1 = cy - pr * sb.sin();
+                        let _ = write!(
+                            out,
+                            "<path d=\"M {x0:.2} {y0:.2} A {pr:.2} {pr:.2} 0 {large_arc} 0 {x1:.2} {y1:.2}\" fill=\"none\" stroke=\"{grid_col}\" stroke-width=\"{grid_lw:.2}\""
+                        );
+                    } else {
+                        let _ = write!(
+                            out,
+                            "<circle cx=\"{cx:.2}\" cy=\"{cy:.2}\" r=\"{pr:.2}\" fill=\"none\" stroke=\"{grid_col}\" stroke-width=\"{grid_lw:.2}\""
+                        );
+                    }
                     push_opacity_attr(out, "stroke-opacity", grid_alpha);
                     push_dash_attr(out, theme.grid_linestyle, grid_lw);
                     out.push_str("/>\n");
@@ -113,13 +348,16 @@ pub fn render_axes_polar(
         }
 
         if show_spokes {
-            for deg in (0..360).step_by(45) {
-                let rad = (deg as f64).to_radians();
-                let ex = cx + radius * rad.cos();
-                let ey = cy - radius * rad.sin();
+            for &deg in &spoke_degs {
+                let rad = mapper.screen_angle(deg.to_radians());
+                let (ca, sa) = (rad.cos(), rad.sin());
+                let sx = cx + r_inner * ca;
+                let sy = cy - r_inner * sa;
+                let ex = cx + radius * ca;
+                let ey = cy - radius * sa;
                 let _ = write!(
                     out,
-                    "<line x1=\"{cx:.2}\" y1=\"{cy:.2}\" x2=\"{ex:.2}\" y2=\"{ey:.2}\" stroke=\"{grid_col}\" stroke-width=\"{grid_lw:.2}\""
+                    "<line x1=\"{sx:.2}\" y1=\"{sy:.2}\" x2=\"{ex:.2}\" y2=\"{ey:.2}\" stroke=\"{grid_col}\" stroke-width=\"{grid_lw:.2}\""
                 );
                 push_opacity_attr(out, "stroke-opacity", grid_alpha);
                 push_dash_attr(out, theme.grid_linestyle, grid_lw);
@@ -128,61 +366,140 @@ pub fn render_axes_polar(
         }
     }
 
-    // 3. Polar-transformed series inside circular clip path
+    // 3. Polar-transformed series inside clip path
     if !ax.series.is_empty() {
         let _ = writeln!(out, "<g clip-path=\"url(#{polar_clip_id})\">");
         for &idx in series_order {
-            render_polar_series(out, &ax.series[idx], &mapper, ax, theme)?;
+            render_polar_series(out, spec, &ax.series[idx], &mapper, ax, theme, hatches)?;
         }
         out.push_str("</g>\n");
     }
 
-    // 4. Circular outer border spine
-    let edge_col = theme.axes_edgecolor;
+    // 4. Outer border spine (honoring show_r_border & x_color/y_color)
+    let polar_accent = ax.config.x_color.or(ax.config.y_color);
+    let edge_col = polar_accent.unwrap_or(theme.axes_edgecolor);
+    let theta_tick_col = polar_accent.unwrap_or(theme.tick_color);
+    let r_tick_col = ax
+        .config
+        .y_color
+        .or(ax.config.x_color)
+        .unwrap_or(theme.tick_color);
+    let r_lbl_col = ax
+        .config
+        .y_color
+        .or(ax.config.x_color)
+        .unwrap_or(theme.label_color);
+    let theta_lbl_col = polar_accent.unwrap_or(theme.label_color);
     let edge_lw = theme.axes_linewidth;
-    if edge_lw > 0.0 && edge_col.a > 0.0 {
-        let _ = write!(
-            out,
-            "<circle cx=\"{cx:.2}\" cy=\"{cy:.2}\" r=\"{radius:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{edge_lw:.2}\"",
-            edge_col.to_svg_rgb()
-        );
+    if polar.show_r_border && edge_lw > 0.0 && edge_col.a > 0.0 {
+        if sector_screen.is_none() && r_inner <= 0.5 {
+            let _ = write!(
+                out,
+                "<circle cx=\"{cx:.2}\" cy=\"{cy:.2}\" r=\"{radius:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{edge_lw:.2}\"",
+                edge_col.to_svg_rgb()
+            );
+        } else {
+            let _ = write!(
+                out,
+                "<path d=\"{region_path}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{edge_lw:.2}\" stroke-linejoin=\"round\"",
+                edge_col.to_svg_rgb()
+            );
+        }
         push_opacity_attr(out, "stroke-opacity", edge_col.a);
         out.push_str("/>\n");
     }
 
-    // 5. Radial tick labels along 22.5 deg (between 0 and 45 deg spokes)
-    let label_angle = 22.5_f64.to_radians();
-    for t in &al.y_ticks.major {
+    // 5. Radial tick labels: for partial sectors, place outside start spoke into open cutout
+    let dir_sign = if polar.theta_dir < 0.0 { -1.0 } else { 1.0 };
+    let is_partial = sector_deg.is_some();
+    let r_pos_deg = if let Some((t0, _t1)) = sector_deg {
+        t0
+    } else {
+        polar.r_label_pos_deg
+    };
+    let label_angle = mapper.screen_angle(r_pos_deg.to_radians());
+    let (ext_nx, ext_ny, r_align) = if is_partial {
+        let nx = dir_sign * label_angle.sin();
+        let ny = dir_sign * label_angle.cos();
+        let al = if nx < -0.3 {
+            TextAlign::Right
+        } else if nx > 0.3 {
+            TextAlign::Left
+        } else {
+            TextAlign::Center
+        };
+        (nx, ny, al)
+    } else {
+        (0.0, 0.0, TextAlign::Center)
+    };
+    let ext_pad = if is_partial { 5.5 } else { 0.0 };
+    let r_fs = (theme.tick_label_size * 0.92).max(6.0);
+    let thin_radial = radius < 55.0;
+    let min_r_sep = (r_fs * 1.45).max(11.5);
+    let mut last_r_px: Option<f64> = None;
+    let mut placed_r_boxes: Vec<(f64, f64, f64, f64)> = Vec::new();
+    let min_pr = if is_partial && r_inner > 0.5 { r_inner - 0.5 } else { r_inner + 2.0 };
+    for t in &r_ticks.major {
         if t.label.is_empty() {
             continue;
         }
         if let Some(pr) = mapper.r_to_px(t.value)
-            && pr > 2.0
+            && pr >= min_pr
             && pr <= radius + 0.5
         {
-            let lx = cx + pr * label_angle.cos();
-            let ly = cy - pr * label_angle.sin();
+            let lx = cx + pr * label_angle.cos() + ext_nx * ext_pad;
+            let ly = cy - pr * label_angle.sin() + ext_ny * ext_pad;
+            if thin_radial {
+                if let Some(prev_pr) = last_r_px
+                    && (pr - prev_pr).abs() < min_r_sep
+                {
+                    continue;
+                }
+                let (tw, th) = estimate_text_size(&t.label, r_fs, false);
+                let (x0, y0, x1, y1) = (lx - 0.5 * tw, ly - 0.5 * th, lx + 0.5 * tw, ly + 0.5 * th);
+                if placed_r_boxes
+                    .iter()
+                    .any(|&(ox0, oy0, ox1, oy1)| x0 < ox1 + 2.0 && x1 + 2.0 > ox0 && y0 < oy1 + 1.5 && y1 + 1.5 > oy0)
+                {
+                    continue;
+                }
+                placed_r_boxes.push((x0, y0, x1, y1));
+                last_r_px = Some(pr);
+            }
             push_text(
                 out,
                 &t.label,
                 lx,
                 ly,
-                (theme.tick_label_size * 0.9).max(6.0),
+                r_fs,
                 FontWeight::Normal,
-                theme.tick_color,
-                TextAlign::Center,
+                r_tick_col,
+                r_align,
                 0.0,
             );
         }
     }
 
-    // 6. Outer degree labels (0°, 45°, ..., 315°)
+    // 6. Outer theta degree labels
     let label_pad = 4.0;
-    for deg in (0..360).step_by(45) {
-        let rad = (deg as f64).to_radians();
+    for (idx, &deg) in spoke_degs.iter().enumerate() {
+        let lbl = match ax.config.x_formatter.as_ref() {
+            Some(FormatterSpec::Null) => continue,
+            Some(fmt) => format_tick_with_spec(deg, &ScaleKind::Linear, step_deg, fmt, idx),
+            None => {
+                if (deg - deg.round()).abs() < 1e-6 {
+                    format!("{}°", deg.round() as i64)
+                } else {
+                    format!("{deg:.1}°")
+                }
+            }
+        };
+        if lbl.is_empty() {
+            continue;
+        }
+        let rad = mapper.screen_angle(deg.to_radians());
         let cos_a = rad.cos();
         let sin_a = rad.sin();
-        let lbl = format!("{deg}°");
         let (_, th) = estimate_text_size(&lbl, theme.tick_label_size, false);
         let r_lbl = radius + label_pad;
         let lx = cx + r_lbl * cos_a;
@@ -204,8 +521,61 @@ pub fn render_axes_polar(
             ly,
             theme.tick_label_size,
             FontWeight::Normal,
-            theme.tick_color,
+            theta_tick_col,
             align,
+            0.0,
+        );
+    }
+
+    // 7. Optional r_label and theta_label
+    if let Some(rlbl) = polar
+        .r_label
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let r_mid = (0.55 * (r_inner + radius)).clamp(r_inner + 4.0, radius - 4.0);
+        let perp_off = (theme.tick_label_size + 4.0).min(14.0);
+        let lx = cx + r_mid * label_angle.cos() - perp_off * label_angle.sin();
+        let ly = cy - r_mid * label_angle.sin() - perp_off * label_angle.cos();
+        push_text(
+            out,
+            rlbl,
+            lx,
+            ly,
+            theme.label_size,
+            FontWeight::Normal,
+            r_lbl_col,
+            TextAlign::Center,
+            0.0,
+        );
+    }
+
+    if let Some(tlbl) = polar
+        .theta_label
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let (lx, ly) = if let Some((sa, sb)) = sector_screen {
+            let mid = 0.5 * (sa + sb);
+            let r_pos = radius + theme.tick_label_size + 12.0;
+            (cx + r_pos * mid.cos(), cy - r_pos * mid.sin())
+        } else {
+            (
+                cx,
+                (cy + radius + theme.tick_label_size + 12.0).min(al.outer_box.bottom() - 4.0),
+            )
+        };
+        push_text(
+            out,
+            tlbl,
+            lx,
+            ly,
+            theme.label_size,
+            FontWeight::Normal,
+            theta_lbl_col,
+            TextAlign::Center,
             0.0,
         );
     }
@@ -215,10 +585,12 @@ pub fn render_axes_polar(
 
 fn render_polar_series(
     out: &mut String,
+    spec: &FigureSpec,
     series: &SeriesSpec,
     mapper: &PolarMapper,
     ax: &AxesSpec,
     theme: &Theme,
+    hatches: &mut HatchRegistry,
 ) -> Result<(), SvgError> {
     match series {
         SeriesSpec::Line {
@@ -264,6 +636,7 @@ fn render_polar_series(
         } => {
             render_polar_scatter(
                 out,
+                spec,
                 x,
                 y,
                 sizes,
@@ -290,6 +663,7 @@ fn render_polar_series(
             edgecolor,
             edgewidth,
             alpha,
+            hatch,
             ..
         } => {
             render_polar_bar(
@@ -302,7 +676,10 @@ fn render_polar_series(
                 *edgecolor,
                 *edgewidth,
                 *alpha,
+                resolve_hatch(*hatch, ax.config.hatch),
                 mapper,
+                theme,
+                hatches,
             );
         }
         SeriesSpec::FillBetween {
@@ -313,6 +690,7 @@ fn render_polar_series(
             alpha,
             edgecolor,
             edgewidth,
+            hatch,
             ..
         } => {
             render_polar_fill_between(
@@ -324,7 +702,10 @@ fn render_polar_series(
                 *alpha,
                 *edgecolor,
                 *edgewidth,
+                resolve_hatch(*hatch, ax.config.hatch),
                 mapper,
+                theme,
+                hatches,
             );
         }
         _ => {}
@@ -434,6 +815,7 @@ fn render_polar_line(
 #[allow(clippy::too_many_arguments)]
 fn render_polar_scatter(
     out: &mut String,
+    spec: &FigureSpec,
     theta: &[f64],
     r: &[f64],
     sizes: &[f64],
@@ -459,7 +841,7 @@ fn render_polar_scatter(
     }
 
     let cmap_ctx = if let Some(cv) = c_values {
-        let cmap = Colormap::by_name(colormap.unwrap_or(&theme.cmap_sequential))?;
+        let cmap = spec.resolve_colormap(colormap.unwrap_or(&theme.cmap_sequential))?;
         let (lo, hi) = resolve_vmin_vmax(cv, vmin, vmax);
         Some((cv, cmap, lo, hi))
     } else {
@@ -509,11 +891,16 @@ fn render_polar_bar(
     edgecolor: Option<Color>,
     edgewidth: f64,
     alpha: f32,
+    hatch: HatchPattern,
     mapper: &PolarMapper,
+    theme: &Theme,
+    hatches: &mut HatchRegistry,
 ) {
     let n = positions.len().min(heights.len());
     let half_w = 0.5 * width.abs();
     let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
+    let hatch_col = resolve_hatch_color(color, fill_alpha, edgecolor, theme);
+    let hatch_id = hatches.register(hatch, hatch_col, alpha);
     let cx = mapper.cx;
     let cy = mapper.cy;
 
@@ -536,8 +923,9 @@ fn render_polar_bar(
             continue;
         }
 
-        let t0 = pos - half_w;
-        let t1 = pos + half_w;
+        let s0 = mapper.screen_angle(pos - half_w);
+        let s1 = mapper.screen_angle(pos + half_w);
+        let (t0, t1) = if s0 <= s1 { (s0, s1) } else { (s1, s0) };
         let sweep = (t1 - t0).abs();
         if sweep < 1e-6 {
             continue;
@@ -582,30 +970,61 @@ fn render_polar_bar(
             }
         };
 
-        let _ = write!(out, "<path d=\"{path_d}\"");
-        if sweep >= TAU - 1e-4 && r_in > 0.05 {
-            out.push_str(" fill-rule=\"evenodd\"");
-        }
-        if fill_alpha > 0.0 {
-            let _ = write!(out, " fill=\"{}\"", color.to_svg_rgb());
-            push_opacity_attr(out, "fill-opacity", fill_alpha);
-        } else {
-            out.push_str(" fill=\"none\"");
-        }
-        if let Some(ec) = edgecolor
-            && edgewidth > 0.0
-        {
-            let sa = (ec.a * alpha).clamp(0.0, 1.0);
-            if sa > 0.0 {
-                let _ = write!(
-                    out,
-                    " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\" stroke-linejoin=\"round\"",
-                    ec.to_svg_rgb()
-                );
-                push_opacity_attr(out, "stroke-opacity", sa);
+        if let Some(pat_id) = hatch_id.as_deref() {
+            if fill_alpha > 0.0 {
+                let _ = write!(out, "<path d=\"{path_d}\"");
+                if sweep >= TAU - 1e-4 && r_in > 0.05 {
+                    out.push_str(" fill-rule=\"evenodd\"");
+                }
+                let _ = write!(out, " fill=\"{}\"", color.to_svg_rgb());
+                push_opacity_attr(out, "fill-opacity", fill_alpha);
+                out.push_str(" stroke=\"none\"/>\n");
             }
+            let _ = write!(out, "<path d=\"{path_d}\"");
+            if sweep >= TAU - 1e-4 && r_in > 0.05 {
+                out.push_str(" fill-rule=\"evenodd\"");
+            }
+            let _ = write!(out, " fill=\"url(#{pat_id})\"");
+            if let Some(ec) = edgecolor
+                && edgewidth > 0.0
+            {
+                let sa = (ec.a * alpha).clamp(0.0, 1.0);
+                if sa > 0.0 {
+                    let _ = write!(
+                        out,
+                        " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\" stroke-linejoin=\"round\"",
+                        ec.to_svg_rgb()
+                    );
+                    push_opacity_attr(out, "stroke-opacity", sa);
+                }
+            }
+            out.push_str("/>\n");
+        } else {
+            let _ = write!(out, "<path d=\"{path_d}\"");
+            if sweep >= TAU - 1e-4 && r_in > 0.05 {
+                out.push_str(" fill-rule=\"evenodd\"");
+            }
+            if fill_alpha > 0.0 {
+                let _ = write!(out, " fill=\"{}\"", color.to_svg_rgb());
+                push_opacity_attr(out, "fill-opacity", fill_alpha);
+            } else {
+                out.push_str(" fill=\"none\"");
+            }
+            if let Some(ec) = edgecolor
+                && edgewidth > 0.0
+            {
+                let sa = (ec.a * alpha).clamp(0.0, 1.0);
+                if sa > 0.0 {
+                    let _ = write!(
+                        out,
+                        " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\" stroke-linejoin=\"round\"",
+                        ec.to_svg_rgb()
+                    );
+                    push_opacity_attr(out, "stroke-opacity", sa);
+                }
+            }
+            out.push_str("/>\n");
         }
-        out.push_str("/>\n");
     }
 }
 
@@ -619,12 +1038,19 @@ fn render_polar_fill_between(
     alpha: f32,
     edgecolor: Option<Color>,
     edgewidth: f64,
+    hatch: HatchPattern,
     mapper: &PolarMapper,
+    theme: &Theme,
+    hatches: &mut HatchRegistry,
 ) {
     let n = theta.len().min(r1.len()).min(r2.len());
     if n < 2 {
         return;
     }
+
+    let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
+    let hatch_col = resolve_hatch_color(color, fill_alpha, edgecolor, theme);
+    let hatch_id = hatches.register(hatch, hatch_col, alpha);
 
     let mut run_top: Vec<(f64, f64)> = Vec::new();
     let mut run_bot: Vec<(f64, f64)> = Vec::new();
@@ -640,28 +1066,50 @@ fn render_polar_fill_between(
                 let _ = write!(path_d, " L {px:.2} {py:.2}");
             }
             path_d.push_str(" Z");
-            let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
-            let _ = write!(out, "<path d=\"{path_d}\"");
-            if fill_alpha > 0.0 {
-                let _ = write!(out, " fill=\"{}\"", color.to_svg_rgb());
-                push_opacity_attr(out, "fill-opacity", fill_alpha);
+            if let Some(pat_id) = hatch_id.as_deref() {
+                if fill_alpha > 0.0 {
+                    let _ = write!(out, "<path d=\"{path_d}\" fill=\"{}\"", color.to_svg_rgb());
+                    push_opacity_attr(out, "fill-opacity", fill_alpha);
+                    out.push_str(" stroke=\"none\"/>\n");
+                }
+                let _ = write!(out, "<path d=\"{path_d}\" fill=\"url(#{pat_id})\"");
+                if let Some(ec) = edgecolor
+                    && edgewidth > 0.0
+                {
+                    let sa = (ec.a * alpha).clamp(0.0, 1.0);
+                    let _ = write!(
+                        out,
+                        " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
+                        ec.to_svg_rgb()
+                    );
+                    push_opacity_attr(out, "stroke-opacity", sa);
+                } else {
+                    out.push_str(" stroke=\"none\"");
+                }
+                out.push_str("/>\n");
             } else {
-                out.push_str(" fill=\"none\"");
+                let _ = write!(out, "<path d=\"{path_d}\"");
+                if fill_alpha > 0.0 {
+                    let _ = write!(out, " fill=\"{}\"", color.to_svg_rgb());
+                    push_opacity_attr(out, "fill-opacity", fill_alpha);
+                } else {
+                    out.push_str(" fill=\"none\"");
+                }
+                if let Some(ec) = edgecolor
+                    && edgewidth > 0.0
+                {
+                    let sa = (ec.a * alpha).clamp(0.0, 1.0);
+                    let _ = write!(
+                        out,
+                        " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
+                        ec.to_svg_rgb()
+                    );
+                    push_opacity_attr(out, "stroke-opacity", sa);
+                } else {
+                    out.push_str(" stroke=\"none\"");
+                }
+                out.push_str("/>\n");
             }
-            if let Some(ec) = edgecolor
-                && edgewidth > 0.0
-            {
-                let sa = (ec.a * alpha).clamp(0.0, 1.0);
-                let _ = write!(
-                    out,
-                    " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
-                    ec.to_svg_rgb()
-                );
-                push_opacity_attr(out, "stroke-opacity", sa);
-            } else {
-                out.push_str(" stroke=\"none\"");
-            }
-            out.push_str("/>\n");
         }
         top.clear();
         bot.clear();

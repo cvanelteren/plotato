@@ -1,21 +1,29 @@
 use crate::SvgError;
+use crate::hatch::{HatchRegistry, resolve_hatch, resolve_hatch_color};
 use crate::markers::push_marker;
 use crate::util::{
     DataMapper2D, push_dash_attr, push_opacity_attr, push_text, resolve_vmin_vmax,
 };
 use base64::Engine as _;
 use megaplot_core::{
-    ColorNorm, Interpolation, SeriesSpec, StepMode, compute_box_stats, compute_contours,
-    compute_hexbin, compute_histogram, compute_streamlines, compute_violin_stats,
+    ColorNorm, FigureSpec, Interpolation, SeriesSpec, StepMode, compute_box_stats,
+    compute_contours, compute_hexbin, compute_histogram, compute_streamlines,
+    compute_tricontour_filled_bands, compute_tricontours, compute_violin_stats,
+    delaunay_triangulate,
 };
-use megaplot_style::{Color, Colormap, FontWeight, LineStyle, MarkerShape, TextAlign, Theme};
+use megaplot_style::{
+    Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme,
+};
 use std::fmt::Write as _;
 
 pub fn render_series_2d(
     out: &mut String,
+    spec: &FigureSpec,
     series: &SeriesSpec,
     mapper: &DataMapper2D<'_>,
     theme: &Theme,
+    ax_hatch: HatchPattern,
+    hatches: &mut HatchRegistry,
 ) -> Result<(), SvgError> {
     match series {
         SeriesSpec::Line {
@@ -61,6 +69,7 @@ pub fn render_series_2d(
         } => {
             render_scatter(
                 out,
+                spec,
                 x,
                 y,
                 sizes,
@@ -87,6 +96,7 @@ pub fn render_series_2d(
             edgecolor,
             edgewidth,
             alpha,
+            hatch,
             ..
         } => {
             render_bar(
@@ -100,7 +110,10 @@ pub fn render_series_2d(
                 *edgecolor,
                 *edgewidth,
                 *alpha,
+                resolve_hatch(*hatch, ax_hatch),
                 mapper,
+                theme,
+                hatches,
             );
         }
         SeriesSpec::Histogram {
@@ -113,6 +126,7 @@ pub fn render_series_2d(
             color,
             edgecolor,
             alpha,
+            hatch,
             ..
         } => {
             render_histogram(
@@ -126,8 +140,10 @@ pub fn render_series_2d(
                 *color,
                 *edgecolor,
                 *alpha,
+                resolve_hatch(*hatch, ax_hatch),
                 mapper,
                 theme,
+                hatches,
             );
         }
         SeriesSpec::BoxPlot {
@@ -140,6 +156,7 @@ pub fn render_series_2d(
             color,
             edgecolor,
             alpha,
+            hatch,
             ..
         } => {
             render_boxplot(
@@ -153,8 +170,10 @@ pub fn render_series_2d(
                 *color,
                 *edgecolor,
                 *alpha,
+                resolve_hatch(*hatch, ax_hatch),
                 mapper,
                 theme,
+                hatches,
             );
         }
         SeriesSpec::ViolinPlot {
@@ -192,6 +211,7 @@ pub fn render_series_2d(
             alpha,
             edgecolor,
             edgewidth,
+            hatch,
             ..
         } => {
             render_fill_between(
@@ -203,7 +223,10 @@ pub fn render_series_2d(
                 *alpha,
                 *edgecolor,
                 *edgewidth,
+                resolve_hatch(*hatch, ax_hatch),
                 mapper,
+                theme,
+                hatches,
             );
         }
         SeriesSpec::ErrorBar {
@@ -249,6 +272,7 @@ pub fn render_series_2d(
         } => {
             render_image(
                 out,
+                spec,
                 data,
                 *nrows,
                 *ncols,
@@ -276,6 +300,7 @@ pub fn render_series_2d(
         } => {
             render_quadmesh(
                 out,
+                spec,
                 x_edges,
                 y_edges,
                 z,
@@ -305,6 +330,7 @@ pub fn render_series_2d(
         } => {
             render_contour(
                 out,
+                spec,
                 x,
                 y,
                 z,
@@ -361,6 +387,7 @@ pub fn render_series_2d(
         } => {
             render_hexbin(
                 out,
+                spec,
                 x,
                 y,
                 *gridsize,
@@ -436,6 +463,7 @@ pub fn render_series_2d(
         } => {
             render_streamplot(
                 out,
+                spec,
                 x,
                 y,
                 u,
@@ -450,6 +478,90 @@ pub fn render_series_2d(
                 *alpha,
                 mapper,
                 theme,
+            )?;
+        }
+        SeriesSpec::Barbs {
+            x,
+            y,
+            u,
+            v,
+            color,
+            length_pt,
+            linewidth,
+            alpha,
+            ..
+        } => {
+            render_barbs(
+                out,
+                x,
+                y,
+                u,
+                v,
+                *color,
+                *length_pt,
+                *linewidth,
+                *alpha,
+                mapper,
+            );
+        }
+        SeriesSpec::TriColor {
+            x,
+            y,
+            z,
+            triangles,
+            colormap,
+            vmin,
+            vmax,
+            edgecolor,
+            edgewidth,
+            alpha,
+            ..
+        } => {
+            render_tricolor(
+                out,
+                spec,
+                x,
+                y,
+                z,
+                triangles.as_deref(),
+                colormap,
+                *vmin,
+                *vmax,
+                *edgecolor,
+                *edgewidth,
+                *alpha,
+                mapper,
+            )?;
+        }
+        SeriesSpec::TriContour {
+            x,
+            y,
+            z,
+            triangles,
+            levels,
+            filled,
+            colormap,
+            vmin,
+            vmax,
+            linewidth,
+            alpha,
+            ..
+        } => {
+            render_tricontour(
+                out,
+                spec,
+                x,
+                y,
+                z,
+                triangles.as_deref(),
+                levels,
+                *filled,
+                colormap,
+                *vmin,
+                *vmax,
+                *linewidth,
+                *alpha,
+                mapper,
             )?;
         }
         SeriesSpec::Surface3D { .. }
@@ -554,6 +666,7 @@ fn render_line(
 #[allow(clippy::too_many_arguments)]
 fn render_scatter(
     out: &mut String,
+    spec: &FigureSpec,
     x: &[f64],
     y: &[f64],
     sizes: &[f64],
@@ -579,7 +692,7 @@ fn render_scatter(
 
     let cmap_ctx = if let Some(cv) = c_values {
         let cmap_name = colormap.unwrap_or(&theme.cmap_sequential);
-        let cmap = Colormap::by_name(cmap_name)?;
+        let cmap = spec.resolve_colormap(cmap_name)?;
         let (lo, hi) = resolve_vmin_vmax(cv, vmin, vmax);
         Some((cv, cmap, lo, hi))
     } else {
@@ -630,11 +743,16 @@ fn render_bar(
     edgecolor: Option<Color>,
     edgewidth: f64,
     alpha: f32,
+    hatch: HatchPattern,
     mapper: &DataMapper2D<'_>,
+    theme: &Theme,
+    hatches: &mut HatchRegistry,
 ) {
     let n = positions.len().min(heights.len());
     let half_w = 0.5 * width.abs();
     let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
+    let hatch_col = resolve_hatch_color(color, fill_alpha, edgecolor, theme);
+    let hatch_id = hatches.register(hatch, hatch_col, alpha);
 
     for i in 0..n {
         let pos = positions[i];
@@ -667,8 +785,18 @@ fn render_bar(
         let rw = (cx1 - cx0).abs();
         let rh = (cy1 - cy0).abs();
 
-        emit_rect(
-            out, rx, ry, rw, rh, color, fill_alpha, edgecolor, edgewidth, alpha,
+        emit_hatched_rect(
+            out,
+            rx,
+            ry,
+            rw,
+            rh,
+            color,
+            fill_alpha,
+            edgecolor,
+            edgewidth,
+            alpha,
+            hatch_id.as_deref(),
         );
     }
 }
@@ -712,6 +840,56 @@ fn emit_rect(
     edgewidth: f64,
     alpha: f32,
 ) {
+    emit_hatched_rect(
+        out, rx, ry, rw, rh, color, fill_alpha, edgecolor, edgewidth, alpha, None,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn emit_hatched_rect(
+    out: &mut String,
+    rx: f64,
+    ry: f64,
+    rw: f64,
+    rh: f64,
+    color: Color,
+    fill_alpha: f32,
+    edgecolor: Option<Color>,
+    edgewidth: f64,
+    alpha: f32,
+    hatch_id: Option<&str>,
+) {
+    if let Some(pat_id) = hatch_id {
+        if fill_alpha > 0.0 {
+            let _ = write!(
+                out,
+                "<rect x=\"{rx:.2}\" y=\"{ry:.2}\" width=\"{rw:.2}\" height=\"{rh:.2}\" fill=\"{}\"",
+                color.to_svg_rgb()
+            );
+            push_opacity_attr(out, "fill-opacity", fill_alpha);
+            out.push_str(" stroke=\"none\"/>\n");
+        }
+        let _ = write!(
+            out,
+            "<rect x=\"{rx:.2}\" y=\"{ry:.2}\" width=\"{rw:.2}\" height=\"{rh:.2}\" fill=\"url(#{pat_id})\""
+        );
+        if let Some(ec) = edgecolor
+            && edgewidth > 0.0
+        {
+            let stroke_alpha = (ec.a * alpha).clamp(0.0, 1.0);
+            if stroke_alpha > 0.0 {
+                let _ = write!(
+                    out,
+                    " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
+                    ec.to_svg_rgb()
+                );
+                push_opacity_attr(out, "stroke-opacity", stroke_alpha);
+            }
+        }
+        out.push_str("/>\n");
+        return;
+    }
+
     let _ = write!(
         out,
         "<rect x=\"{rx:.2}\" y=\"{ry:.2}\" width=\"{rw:.2}\" height=\"{rh:.2}\""
@@ -750,8 +928,10 @@ fn render_histogram(
     color: Color,
     edgecolor: Option<Color>,
     alpha: f32,
+    hatch: HatchPattern,
     mapper: &DataMapper2D<'_>,
     theme: &Theme,
+    hatches: &mut HatchRegistry,
 ) {
     let hist = compute_histogram(values, bins, range, density, cumulative);
     if hist.counts.is_empty() || hist.edges.len() != hist.counts.len() + 1 {
@@ -759,6 +939,8 @@ fn render_histogram(
     }
     let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
     let edgewidth = theme.patch_linewidth;
+    let hatch_col = resolve_hatch_color(color, fill_alpha, edgecolor, theme);
+    let hatch_id = hatches.register(hatch, hatch_col, alpha);
 
     for (i, &c) in hist.counts.iter().enumerate() {
         let e0 = hist.edges[i];
@@ -788,8 +970,18 @@ fn render_histogram(
         let ry = cy0.min(cy1);
         let rw = (cx1 - cx0).abs();
         let rh = (cy1 - cy0).abs();
-        emit_rect(
-            out, rx, ry, rw, rh, color, fill_alpha, edgecolor, edgewidth, alpha,
+        emit_hatched_rect(
+            out,
+            rx,
+            ry,
+            rw,
+            rh,
+            color,
+            fill_alpha,
+            edgecolor,
+            edgewidth,
+            alpha,
+            hatch_id.as_deref(),
         );
     }
 }
@@ -806,8 +998,10 @@ fn render_boxplot(
     color: Color,
     edgecolor: Color,
     alpha: f32,
+    hatch: HatchPattern,
     mapper: &DataMapper2D<'_>,
     theme: &Theme,
+    hatches: &mut HatchRegistry,
 ) {
     let hw = 0.5 * width.abs();
     let cw = 0.25 * width.abs();
@@ -815,6 +1009,8 @@ fn render_boxplot(
     let median_w = (stroke_w * 1.8).max(1.3);
     let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
     let edge_alpha = (edgecolor.a * alpha).clamp(0.0, 1.0);
+    let hatch_col = resolve_hatch_color(color, fill_alpha, Some(edgecolor), theme);
+    let hatch_id = hatches.register(hatch, hatch_col, alpha);
 
     for (i, group) in groups.iter().enumerate() {
         if !group.values.iter().any(|v| v.is_finite()) {
@@ -863,7 +1059,7 @@ fn render_boxplot(
             let ry = y0.min(y1);
             let rw = (x1 - x0).abs();
             let rh = (y1 - y0).abs();
-            emit_rect(
+            emit_hatched_rect(
                 out,
                 rx,
                 ry,
@@ -874,6 +1070,7 @@ fn render_boxplot(
                 Some(edgecolor),
                 stroke_w,
                 alpha,
+                hatch_id.as_deref(),
             );
         }
 
@@ -1067,12 +1264,19 @@ fn render_fill_between(
     alpha: f32,
     edgecolor: Option<Color>,
     edgewidth: f64,
+    hatch: HatchPattern,
     mapper: &DataMapper2D<'_>,
+    theme: &Theme,
+    hatches: &mut HatchRegistry,
 ) {
     let n = x.len().min(y1.len()).min(y2.len());
     if n < 2 {
         return;
     }
+
+    let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
+    let hatch_col = resolve_hatch_color(color, fill_alpha, edgecolor, theme);
+    let hatch_id = hatches.register(hatch, hatch_col, alpha);
 
     let mut run_top: Vec<(f64, f64)> = Vec::new();
     let mut run_bot: Vec<(f64, f64)> = Vec::new();
@@ -1089,28 +1293,50 @@ fn render_fill_between(
             }
             path_d.push_str(" Z");
 
-            let fill_alpha = (color.a * alpha).clamp(0.0, 1.0);
-            let _ = write!(out, "<path d=\"{path_d}\"");
-            if fill_alpha > 0.0 {
-                let _ = write!(out, " fill=\"{}\"", color.to_svg_rgb());
-                push_opacity_attr(out, "fill-opacity", fill_alpha);
+            if let Some(pat_id) = hatch_id.as_deref() {
+                if fill_alpha > 0.0 {
+                    let _ = write!(out, "<path d=\"{path_d}\" fill=\"{}\"", color.to_svg_rgb());
+                    push_opacity_attr(out, "fill-opacity", fill_alpha);
+                    out.push_str(" stroke=\"none\"/>\n");
+                }
+                let _ = write!(out, "<path d=\"{path_d}\" fill=\"url(#{pat_id})\"");
+                if let Some(ec) = edgecolor
+                    && edgewidth > 0.0
+                {
+                    let stroke_alpha = (ec.a * alpha).clamp(0.0, 1.0);
+                    let _ = write!(
+                        out,
+                        " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
+                        ec.to_svg_rgb()
+                    );
+                    push_opacity_attr(out, "stroke-opacity", stroke_alpha);
+                } else {
+                    out.push_str(" stroke=\"none\"");
+                }
+                out.push_str("/>\n");
             } else {
-                out.push_str(" fill=\"none\"");
+                let _ = write!(out, "<path d=\"{path_d}\"");
+                if fill_alpha > 0.0 {
+                    let _ = write!(out, " fill=\"{}\"", color.to_svg_rgb());
+                    push_opacity_attr(out, "fill-opacity", fill_alpha);
+                } else {
+                    out.push_str(" fill=\"none\"");
+                }
+                if let Some(ec) = edgecolor
+                    && edgewidth > 0.0
+                {
+                    let stroke_alpha = (ec.a * alpha).clamp(0.0, 1.0);
+                    let _ = write!(
+                        out,
+                        " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
+                        ec.to_svg_rgb()
+                    );
+                    push_opacity_attr(out, "stroke-opacity", stroke_alpha);
+                } else {
+                    out.push_str(" stroke=\"none\"");
+                }
+                out.push_str("/>\n");
             }
-            if let Some(ec) = edgecolor
-                && edgewidth > 0.0
-            {
-                let stroke_alpha = (ec.a * alpha).clamp(0.0, 1.0);
-                let _ = write!(
-                    out,
-                    " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
-                    ec.to_svg_rgb()
-                );
-                push_opacity_attr(out, "stroke-opacity", stroke_alpha);
-            } else {
-                out.push_str(" stroke=\"none\"");
-            }
-            out.push_str("/>\n");
         }
         top.clear();
         bot.clear();
@@ -1252,8 +1478,10 @@ fn render_errorbar(
 }
 
 #[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)]
 fn render_image(
     out: &mut String,
+    spec: &FigureSpec,
     data: &[f64],
     nrows: usize,
     ncols: usize,
@@ -1269,7 +1497,7 @@ fn render_image(
     if nrows == 0 || ncols == 0 || data.len() != nrows * ncols {
         return Ok(());
     }
-    let cmap = Colormap::by_name(colormap)?;
+    let cmap = spec.resolve_colormap(colormap)?;
     let (lo, hi) = resolve_vmin_vmax(data, vmin, vmax);
     let [xmin, xmax, ymin, ymax] =
         extent.unwrap_or([-0.5, ncols as f64 - 0.5, -0.5, nrows as f64 - 0.5]);
@@ -1338,6 +1566,7 @@ fn render_image(
 #[allow(clippy::too_many_arguments)]
 fn render_quadmesh(
     out: &mut String,
+    spec: &FigureSpec,
     x_edges: &[f64],
     y_edges: &[f64],
     z: &[f64],
@@ -1357,7 +1586,7 @@ fn render_quadmesh(
     {
         return Ok(());
     }
-    let cmap = Colormap::by_name(colormap)?;
+    let cmap = spec.resolve_colormap(colormap)?;
     let (lo, hi) = resolve_vmin_vmax(z, vmin, vmax);
     let eff_alpha = alpha.clamp(0.0, 1.0);
 
@@ -1392,6 +1621,7 @@ fn render_quadmesh(
 #[allow(clippy::too_many_arguments)]
 fn render_contour(
     out: &mut String,
+    spec: &FigureSpec,
     x: &[f64],
     y: &[f64],
     z: &[f64],
@@ -1415,7 +1645,7 @@ fn render_contour(
         return Ok(());
     }
 
-    let cmap = Colormap::by_name(colormap)?;
+    let cmap = spec.resolve_colormap(colormap)?;
     let (zmin, zmax) = resolve_vmin_vmax(z, None, None);
 
     let mut resolved_levels: Vec<f64> = levels.iter().copied().filter(|v| v.is_finite()).collect();
@@ -1423,15 +1653,26 @@ fn render_contour(
     resolved_levels.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
 
     if resolved_levels.is_empty() || (filled && resolved_levels.len() < 2) {
-        let n_auto = 8usize;
-        let span = if (zmax - zmin).abs() < 1e-15 {
-            1.0
-        } else {
-            zmax - zmin
-        };
-        resolved_levels = (0..=n_auto)
-            .map(|i| zmin + span * (i as f64 / n_auto as f64))
+        let nice: Vec<f64> =
+            megaplot_core::compute_ticks(zmin, zmax, &megaplot_core::ScaleKind::Linear, 9)
+            .major
+            .into_iter()
+            .map(|t| t.value)
+            .filter(|v| v.is_finite())
             .collect();
+        if nice.len() >= 2 {
+            resolved_levels = nice;
+        } else {
+            let n_auto = 8usize;
+            let span = if (zmax - zmin).abs() < 1e-15 {
+                1.0
+            } else {
+                zmax - zmin
+            };
+            resolved_levels = (0..=n_auto)
+                .map(|i| zmin + span * (i as f64 / n_auto as f64))
+                .collect();
+        }
     }
 
     let default_vmin = resolved_levels.first().copied().unwrap_or(zmin);
@@ -1440,11 +1681,28 @@ fn render_contour(
     let hi = vmax.filter(|v| v.is_finite()).unwrap_or(default_vmax);
 
     if filled {
-        let n_bands = resolved_levels.len().saturating_sub(1);
-        if n_bands == 0 {
+        let n_inner = resolved_levels.len().saturating_sub(1);
+        if n_inner == 0 {
             return Ok(());
         }
-        let mut band_paths = vec![String::new(); n_bands];
+        let first = resolved_levels[0];
+        let last = resolved_levels[n_inner];
+        let lo_sentinel = zmin.min(first) - 1e6;
+        let hi_sentinel = zmax.max(last) + 1e6;
+
+        let mut bands: Vec<(f64, f64, Color)> = Vec::with_capacity(n_inner + 2);
+        bands.push((lo_sentinel, first, cmap.sample(0.0)));
+        for b in 0..n_inner {
+            let blo = resolved_levels[b];
+            let bhi = resolved_levels[b + 1];
+            let mid = 0.5 * (blo + bhi);
+            let col = cmap.sample(mapper.color_norm.normalize(mid, lo, hi));
+            bands.push((blo, bhi, col));
+        }
+        bands.push((last, hi_sentinel, cmap.sample(1.0)));
+
+        let mut band_paths = vec![String::new(); bands.len()];
+        let last_band_idx = bands.len() - 1;
 
         let get_pt = |r: usize, c: usize| -> ([f64; 2], f64) {
             let v = z[r * ncols + c];
@@ -1485,10 +1743,16 @@ fn render_contour(
                 for tri in &tris {
                     let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
                     let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
-                    for b in 0..n_bands {
-                        let blo = resolved_levels[b];
-                        let bhi = resolved_levels[b + 1];
-                        if tmax < blo || tmin > bhi {
+                    for (b, &(blo, bhi, _)) in bands.iter().enumerate() {
+                        if b == 0 {
+                            if tmin >= first {
+                                continue;
+                            }
+                        } else if b == last_band_idx {
+                            if tmax <= last {
+                                continue;
+                            }
+                        } else if tmax < blo || tmin > bhi {
                             continue;
                         }
                         let poly = clip_tri_to_band(tri, blo, bhi);
@@ -1522,12 +1786,10 @@ fn render_contour(
             }
         }
 
-        for (b, path_d) in band_paths.into_iter().enumerate() {
+        for ((_, _, col), path_d) in bands.into_iter().zip(band_paths.into_iter()) {
             if path_d.is_empty() {
                 continue;
             }
-            let mid = 0.5 * (resolved_levels[b] + resolved_levels[b + 1]);
-            let col = cmap.sample(mapper.color_norm.normalize(mid, lo, hi));
             let fill_alpha = (col.a * alpha).clamp(0.0, 1.0);
             if fill_alpha <= 0.0 {
                 continue;
@@ -1543,6 +1805,7 @@ fn render_contour(
     } else {
         let contour_levels = compute_contours(x, y, z, nrows, ncols, &resolved_levels);
         let lw = linewidth.max(0.5);
+        let neg_dashed = colormap.starts_with("__mono_dash_");
         for cl in contour_levels {
             let col = cmap.sample(mapper.color_norm.normalize(cl.level, lo, hi));
             let stroke_alpha = (col.a * alpha).clamp(0.0, 1.0);
@@ -1574,6 +1837,9 @@ fn render_contour(
                     "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{lw:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
                     col.to_svg_rgb()
                 );
+                if neg_dashed && cl.level < 0.0 {
+                    out.push_str(" stroke-dasharray=\"4.5,3\"");
+                }
                 push_opacity_attr(out, "stroke-opacity", stroke_alpha);
                 out.push_str("/>\n");
             }
@@ -1584,7 +1850,7 @@ fn render_contour(
 }
 
 /// Clip a triangle of `(point, value)` pairs to the scalar interval `[blo, bhi]`.
-fn clip_tri_to_band(tri: &[([f64; 2], f64); 3], blo: f64, bhi: f64) -> Vec<(f64, f64)> {
+pub(crate) fn clip_tri_to_band(tri: &[([f64; 2], f64); 3], blo: f64, bhi: f64) -> Vec<(f64, f64)> {
     let mut poly: Vec<([f64; 2], f64)> = tri.to_vec();
     poly = clip_poly_halfplane(&poly, blo, true);
     if poly.len() < 3 {
@@ -1738,6 +2004,7 @@ fn render_quiver(
 #[allow(clippy::too_many_arguments)]
 fn render_hexbin(
     out: &mut String,
+    spec: &FigureSpec,
     x: &[f64],
     y: &[f64],
     gridsize: usize,
@@ -1752,7 +2019,7 @@ fn render_hexbin(
     if cells.is_empty() {
         return Ok(());
     }
-    let cmap = Colormap::by_name(colormap)?;
+    let cmap = spec.resolve_colormap(colormap)?;
     let counts: Vec<f64> = cells.iter().map(|c| c.count as f64).collect();
     let (lo, hi) = resolve_vmin_vmax(&counts, vmin, vmax);
     let eff_alpha = alpha.clamp(0.0, 1.0);
@@ -2025,6 +2292,7 @@ fn render_pie(
 #[allow(clippy::too_many_arguments)]
 fn render_streamplot(
     out: &mut String,
+    spec: &FigureSpec,
     x: &[f64],
     y: &[f64],
     u: &[f64],
@@ -2045,7 +2313,7 @@ fn render_streamplot(
         return Ok(());
     }
     let cmap = match colormap {
-        Some(name) => Some(Colormap::by_name(name)?),
+        Some(name) => Some(spec.resolve_colormap(name)?),
         None => None,
     };
     let (smin, smax) = if cmap.is_some() {
@@ -2150,6 +2418,379 @@ fn render_streamplot(
                     push_opacity_attr(out, "fill-opacity", fa);
                     out.push_str("/>\n");
                 }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_barbs(
+    out: &mut String,
+    x: &[f64],
+    y: &[f64],
+    u: &[f64],
+    v: &[f64],
+    color: Color,
+    length_pt: f64,
+    linewidth: f64,
+    alpha: f32,
+    mapper: &DataMapper2D<'_>,
+) {
+    let n = x.len().min(y.len()).min(u.len()).min(v.len());
+    if n == 0 {
+        return;
+    }
+    let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
+    if eff_alpha <= 0.0 {
+        return;
+    }
+
+    let len_pt = length_pt.max(6.0);
+    let lw = linewidth.max(0.5);
+    let sx_dir = if mapper.invert_x { -1.0 } else { 1.0 };
+    let sy_dir = if mapper.invert_y { 1.0 } else { -1.0 };
+    let rgb = color.to_svg_rgb();
+
+    for i in 0..n {
+        if !u[i].is_finite() || !v[i].is_finite() {
+            continue;
+        }
+        let Some((px, py)) = mapper.map_point(x[i], y[i]) else {
+            continue;
+        };
+        let speed = u[i].hypot(v[i]);
+        let units = (speed / 5.0).round() as usize;
+
+        if units == 0 {
+            let r = (len_pt * 0.16).clamp(1.8, 3.5);
+            let _ = write!(
+                out,
+                "<circle cx=\"{px:.2}\" cy=\"{py:.2}\" r=\"{r:.2}\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"{lw:.2}\""
+            );
+            push_opacity_attr(out, "stroke-opacity", eff_alpha);
+            out.push_str("/>\n");
+            continue;
+        }
+
+        let wx = u[i] * sx_dir;
+        let wy = v[i] * sy_dir;
+        let wlen = wx.hypot(wy);
+        if wlen < 1e-12 || !wlen.is_finite() {
+            continue;
+        }
+        let dx = wx / wlen;
+        let dy = wy / wlen;
+        // Shaft extends from station into the wind (-dx, -dy); barbs sit on the left of wind.
+        let sx = -dx;
+        let sy = -dy;
+        let bx_dir = dy;
+        let by_dir = -dx;
+
+        let tip_x = px + sx * len_pt;
+        let tip_y = py + sy * len_pt;
+        push_simple_line(out, px, py, tip_x, tip_y, color, lw, eff_alpha);
+
+        let n50 = units / 10;
+        let rem = units % 10;
+        let n10 = rem / 2;
+        let n5 = rem % 2;
+
+        let barb_len = len_pt * 0.40;
+        let slant = len_pt * 0.14;
+        let total_weight = n50 as f64 * 1.6 + (n10 + n5) as f64;
+        let unit_step = if total_weight > 0.0 {
+            (len_pt * 0.14).min((len_pt * 0.76) / total_weight)
+        } else {
+            len_pt * 0.14
+        };
+
+        let mut cursor = len_pt;
+        for _ in 0..n50 {
+            let pos2 = (cursor - 1.3 * unit_step).max(0.0);
+            let b1x = px + sx * cursor;
+            let b1y = py + sy * cursor;
+            let b2x = px + sx * pos2;
+            let b2y = py + sy * pos2;
+            let apx = b1x + sx * slant + bx_dir * barb_len;
+            let apy = b1y + sy * slant + by_dir * barb_len;
+            let _ = write!(
+                out,
+                "<polygon points=\"{b1x:.2},{b1y:.2} {b2x:.2},{b2y:.2} {apx:.2},{apy:.2}\" fill=\"{rgb}\""
+            );
+            push_opacity_attr(out, "fill-opacity", eff_alpha);
+            out.push_str("/>\n");
+            cursor = (pos2 - 0.3 * unit_step).max(0.0);
+        }
+
+        for _ in 0..n10 {
+            let bx = px + sx * cursor;
+            let by = py + sy * cursor;
+            let fx = bx + sx * slant + bx_dir * barb_len;
+            let fy = by + sy * slant + by_dir * barb_len;
+            push_simple_line(out, bx, by, fx, fy, color, lw, eff_alpha);
+            cursor = (cursor - unit_step).max(0.0);
+        }
+
+        if n5 == 1 {
+            let pos = if n50 == 0 && n10 == 0 {
+                0.82 * len_pt
+            } else {
+                cursor
+            };
+            let bx = px + sx * pos;
+            let by = py + sy * pos;
+            let fx = bx + sx * (0.5 * slant) + bx_dir * (0.5 * barb_len);
+            let fy = by + sy * (0.5 * slant) + by_dir * (0.5 * barb_len);
+            push_simple_line(out, bx, by, fx, fy, color, lw, eff_alpha);
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments)]
+fn render_tricolor(
+    out: &mut String,
+    spec: &FigureSpec,
+    x: &[f64],
+    y: &[f64],
+    z: &[f64],
+    triangles: Option<&[[u32; 3]]>,
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    edgecolor: Option<Color>,
+    edgewidth: f64,
+    alpha: f32,
+    mapper: &DataMapper2D<'_>,
+) -> Result<(), SvgError> {
+    let n = x.len().min(y.len()).min(z.len());
+    if n < 3 {
+        return Ok(());
+    }
+    let cmap = spec.resolve_colormap(colormap)?;
+    let owned_tris;
+    let tris: &[[u32; 3]] = match triangles {
+        Some(t) => t,
+        None => {
+            owned_tris = delaunay_triangulate(&x[..n], &y[..n]);
+            &owned_tris
+        }
+    };
+    if tris.is_empty() {
+        return Ok(());
+    }
+
+    let (lo, hi) = resolve_vmin_vmax(&z[..n], vmin, vmax);
+    let eff_alpha = alpha.clamp(0.0, 1.0);
+    let has_edges = edgecolor.is_some_and(|ec| (ec.a * eff_alpha) > 0.0) && edgewidth > 0.0;
+
+    if !has_edges {
+        out.push_str("<g shape-rendering=\"crispEdges\">\n");
+    }
+    for &[i0, i1, i2] in tris {
+        let (u0, u1, u2) = (i0 as usize, i1 as usize, i2 as usize);
+        if u0 >= n || u1 >= n || u2 >= n {
+            continue;
+        }
+        let (z0, z1, z2) = (z[u0], z[u1], z[u2]);
+        if !z0.is_finite() || !z1.is_finite() || !z2.is_finite() {
+            continue;
+        }
+        let Some((p0x, p0y)) = mapper.map_point(x[u0], y[u0]) else {
+            continue;
+        };
+        let Some((p1x, p1y)) = mapper.map_point(x[u1], y[u1]) else {
+            continue;
+        };
+        let Some((p2x, p2y)) = mapper.map_point(x[u2], y[u2]) else {
+            continue;
+        };
+        let z_mean = (z0 + z1 + z2) / 3.0;
+        let col = cmap.sample(mapper.color_norm.normalize(z_mean, lo, hi));
+        let fill_alpha = (col.a * eff_alpha).clamp(0.0, 1.0);
+
+        let _ = write!(
+            out,
+            "<polygon points=\"{p0x:.2},{p0y:.2} {p1x:.2},{p1y:.2} {p2x:.2},{p2y:.2}\""
+        );
+        if fill_alpha > 0.0 {
+            let _ = write!(out, " fill=\"{}\"", col.to_svg_rgb());
+            push_opacity_attr(out, "fill-opacity", fill_alpha);
+        } else {
+            out.push_str(" fill=\"none\"");
+        }
+        if has_edges && let Some(ec) = edgecolor {
+            let sa = (ec.a * eff_alpha).clamp(0.0, 1.0);
+            let _ = write!(
+                out,
+                " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\" stroke-linejoin=\"round\"",
+                ec.to_svg_rgb()
+            );
+            push_opacity_attr(out, "stroke-opacity", sa);
+        }
+        out.push_str("/>\n");
+    }
+    if !has_edges {
+        out.push_str("</g>\n");
+    }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_tricontour(
+    out: &mut String,
+    spec: &FigureSpec,
+    x: &[f64],
+    y: &[f64],
+    z: &[f64],
+    triangles: Option<&[[u32; 3]]>,
+    levels: &[f64],
+    filled: bool,
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    linewidth: f64,
+    alpha: f32,
+    mapper: &DataMapper2D<'_>,
+) -> Result<(), SvgError> {
+    let n = x.len().min(y.len()).min(z.len());
+    if n < 3 {
+        return Ok(());
+    }
+    let cmap = spec.resolve_colormap(colormap)?;
+    let owned_tris;
+    let tris: &[[u32; 3]] = match triangles {
+        Some(t) => t,
+        None => {
+            owned_tris = delaunay_triangulate(&x[..n], &y[..n]);
+            &owned_tris
+        }
+    };
+    if tris.is_empty() {
+        return Ok(());
+    }
+
+    let (zmin, zmax) = resolve_vmin_vmax(&z[..n], None, None);
+    let mut resolved_levels: Vec<f64> = levels.iter().copied().filter(|v| v.is_finite()).collect();
+    resolved_levels.sort_by(|a, b| a.total_cmp(b));
+    resolved_levels.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
+
+    if resolved_levels.is_empty() || (filled && resolved_levels.len() < 2) {
+        let nice: Vec<f64> =
+            megaplot_core::compute_ticks(zmin, zmax, &megaplot_core::ScaleKind::Linear, 9)
+            .major
+            .into_iter()
+            .map(|t| t.value)
+            .filter(|v| v.is_finite())
+            .collect();
+        if nice.len() >= 2 {
+            resolved_levels = nice;
+        } else {
+            let n_auto = 8usize;
+            let span = if (zmax - zmin).abs() < 1e-15 {
+                1.0
+            } else {
+                zmax - zmin
+            };
+            resolved_levels = (0..=n_auto)
+                .map(|i| zmin + span * (i as f64 / n_auto as f64))
+                .collect();
+        }
+    }
+
+    let default_vmin = resolved_levels.first().copied().unwrap_or(zmin);
+    let default_vmax = resolved_levels.last().copied().unwrap_or(zmax);
+    let lo = vmin.filter(|v| v.is_finite()).unwrap_or(default_vmin);
+    let hi = vmax.filter(|v| v.is_finite()).unwrap_or(default_vmax);
+
+    if filled {
+        let bands = compute_tricontour_filled_bands(
+            &x[..n],
+            &y[..n],
+            &z[..n],
+            tris,
+            &resolved_levels,
+        );
+        for (band_idx, band_tris) in bands {
+            if band_idx + 1 >= resolved_levels.len() {
+                continue;
+            }
+            let mid = 0.5 * (resolved_levels[band_idx] + resolved_levels[band_idx + 1]);
+            let col = cmap.sample(mapper.color_norm.normalize(mid, lo, hi));
+            let fill_alpha = (col.a * alpha).clamp(0.0, 1.0);
+            if fill_alpha <= 0.0 {
+                continue;
+            }
+            let mut path_d = String::new();
+            for tri in band_tris {
+                let (Some((p0x, p0y)), Some((p1x, p1y)), Some((p2x, p2y))) = (
+                    mapper.map_point(tri[0][0], tri[0][1]),
+                    mapper.map_point(tri[1][0], tri[1][1]),
+                    mapper.map_point(tri[2][0], tri[2][1]),
+                ) else {
+                    continue;
+                };
+                if !path_d.is_empty() {
+                    path_d.push(' ');
+                }
+                let _ = write!(
+                    path_d,
+                    "M {p0x:.2} {p0y:.2} L {p1x:.2} {p1y:.2} L {p2x:.2} {p2y:.2} Z"
+                );
+            }
+            if !path_d.is_empty() {
+                let _ = write!(
+                    out,
+                    "<path d=\"{path_d}\" fill=\"{}\" stroke=\"none\" shape-rendering=\"crispEdges\"",
+                    col.to_svg_rgb()
+                );
+                push_opacity_attr(out, "fill-opacity", fill_alpha);
+                out.push_str("/>\n");
+            }
+        }
+    } else {
+        let contour_levels =
+            compute_tricontours(&x[..n], &y[..n], &z[..n], tris, &resolved_levels);
+        let lw = linewidth.max(0.5);
+        let neg_dashed = colormap.starts_with("__mono_dash_");
+        for cl in contour_levels {
+            let col = cmap.sample(mapper.color_norm.normalize(cl.level, lo, hi));
+            let stroke_alpha = (col.a * alpha).clamp(0.0, 1.0);
+            if stroke_alpha <= 0.0 {
+                continue;
+            }
+            let mut path_d = String::new();
+            for poly in &cl.polylines {
+                let mut started = false;
+                for &[px, py] in poly {
+                    if let Some((mx, my)) = mapper.map_point(px, py) {
+                        if !started {
+                            if !path_d.is_empty() {
+                                path_d.push(' ');
+                            }
+                            let _ = write!(path_d, "M {mx:.2} {my:.2}");
+                            started = true;
+                        } else {
+                            let _ = write!(path_d, " L {mx:.2} {my:.2}");
+                        }
+                    } else {
+                        started = false;
+                    }
+                }
+            }
+            if !path_d.is_empty() {
+                let _ = write!(
+                    out,
+                    "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{lw:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
+                    col.to_svg_rgb()
+                );
+                if neg_dashed && cl.level < 0.0 {
+                    out.push_str(" stroke-dasharray=\"4.5,3\"");
+                }
+                push_opacity_attr(out, "stroke-opacity", stroke_alpha);
+                out.push_str("/>\n");
             }
         }
     }

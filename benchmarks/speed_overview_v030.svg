@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="950.40pt" height="338.40pt" viewBox="0 0 950.40 338.40">
+<defs>
+<clipPath id="clip-ax-0"><rect x="38.06" y="39.48" width="260.80" height="246.08"/></clipPath>
+<clipPath id="clip-ax-1"><rect x="361.69" y="39.48" width="260.80" height="246.08"/></clipPath>
+<clipPath id="clip-ax-2"><rect x="675.88" y="39.48" width="260.80" height="246.08"/></clipPath>
+</defs>
+<g font-family="Helvetica, Arial, DejaVu Sans, sans-serif">
+<rect x="0.00" y="0.00" width="950.40" height="338.40" fill="#ffffff"/>
+<rect x="38.06" y="39.48" width="260.80" height="246.08" fill="#ffffff"/>
+<g clip-path="url(#clip-ax-0)">
+<rect x="49.92" y="93.30" width="20.92" height="192.26" fill="#c44e52" stroke="#22252a" stroke-width="0.60"/>
+<rect x="137.09" y="85.05" width="20.92" height="200.51" fill="#c44e52" stroke="#22252a" stroke-width="0.60"/>
+<rect x="224.25" y="97.84" width="20.92" height="187.72" fill="#c44e52" stroke="#22252a" stroke-width="0.60"/>
+<rect x="70.84" y="121.24" width="20.92" height="164.33" fill="#dd8452" stroke="#22252a" stroke-width="0.60"/>
+<rect x="158.01" y="124.65" width="20.92" height="160.91" fill="#dd8452" stroke="#22252a" stroke-width="0.60"/>
+<rect x="245.17" y="119.95" width="20.92" height="165.62" fill="#dd8452" stroke="#22252a" stroke-width="0.60"/>
+<rect x="91.76" y="234.05" width="20.92" height="51.51" fill="#2a9d8f" stroke="#22252a" stroke-width="0.60"/>
+<rect x="178.93" y="223.31" width="20.92" height="62.26" fill="#2a9d8f" stroke="#22252a" stroke-width="0.60"/>
+<rect x="266.09" y="195.85" width="20.92" height="89.71" fill="#2a9d8f" stroke="#22252a" stroke-width="0.60"/>
+</g>
+<line x1="38.06" y1="39.48" x2="38.06" y2="285.56" stroke="#22252a" stroke-width="0.70" stroke-linecap="square"/>
+<line x1="38.06" y1="285.56" x2="298.87" y2="285.56" stroke="#22252a" stroke-width="0.70" stroke-linecap="square"/>
+<line x1="81.30" y1="285.56" x2="81.30" y2="288.56" stroke="#22252a" stroke-width="0.70"/>
+<text x="81.30" y="300.32" font-size="8.00" fill="#22252a" text-anchor="middle" dominant-baseline="central">2×2 × 10k
+Line</text>
+<line x1="168.47" y1="285.56" x2="168.47" y2="288.56" stroke="#22252a" stroke-width="0.70"/>
+<text x="168.47" y="300.32" font-size="8.00" fill="#22252a" text-anchor="middle" dominant-baseline="central">imshow
+1000×1000</text>
+<line x1="255.63" y1="285.56" x2="255.63" y2="288.56" stroke="#22252a" stroke-width="0.70"/>
+<text x="255.63" y="300.32" font-size="8.00" fill="#22252a" text-anchor="middle" dominant-baseline="central">scatter
+100k pts</text>
+<line x1="38.06" y1="233.62" x2="35.06" y2="233.62" stroke="#22252a" stroke-width="0.70"/>
+<text x="33.06" y="233.62" font-size="8.00" fill="#22252a" text-anchor="end" dominant-baseline="central">10</text>
+<line x1="38.06" y1="134.28" x2="35.06" y2="134.28" stroke="#22252a" stroke-width="0.70"/>
+<text x="33.06" y="134.28" font-size="8.00" fill="#22252a" text-anchor="end" dominant-baseline="central">100</text>
+<text x="60.38" y="86.16" font-size="7.00" fill="#c44e52" text-anchor="middle" dominant-baseline="central">258</text>
+<text x="81.30" y="114.09" font-size="7.00" fill="#dd8452" text-anchor="middle" dominant-baseline="central">135</text>
+<text x="102.22" y="220.16" font-size="6.80" fill="#2a9d8f" text-anchor="middle" dominant-baseline="central">9.9
+(26×)</text>
+<text x="147.55" y="77.91" font-size="7.00" fill="#c44e52" text-anchor="middle" dominant-baseline="central">313</text>
+<text x="168.47" y="117.51" font-size="7.00" fill="#dd8452" text-anchor="middle" dominant-baseline="central">125</text>
+<text x="189.39" y="209.41" font-size="6.80" fill="#2a9d8f" text-anchor="middle" dominant-baseline="central">12.7
+(25×)</text>
+<text x="234.71" y="90.70" font-size="7.00" fill="#c44e52" text-anchor="middle" dominant-baseline="central">233</text>
+<text x="255.63" y="112.81" font-size="7.00" fill="#dd8452" text-anchor="middle" dominant-baseline="central">139</text>
+<text x="276.55" y="181.95" font-size="6.80" fill="#2a9d8f" text-anchor="middle" dominant-baseline="central">24.0
+(10×)</text>
+<text x="168.47" y="28.38" font-size="9.20" fill="#000000" text-anchor="middle" dominant-baseline="central">2D &amp; Large-Data PNG Export (150 DPI)</text>
+<text x="38.06" y="28.38" font-size="10.00" font-weight="bold" fill="#000000" text-anchor="start" dominant-baseline="central">(a)</text>
+<text x="10.01" y="162.52" font-size="9.20" fill="#22252a" text-anchor="middle" dominant-baseline="central" transform="rotate(-90.00, 10.01, 162.52)">Render time (ms, log scale — lower is better)</text>
+<rect x="361.69" y="39.48" width="260.80" height="246.08" fill="#ffffff"/>
+<g clip-path="url(#clip-ax-1)">
+<rect x="435.77" y="151.03" width="19.29" height="134.54" fill="#4c72b0" stroke="#22252a" stroke-width="0.60"/>
+<rect x="373.55" y="69.65" width="19.29" height="215.92" fill="#c44e52" stroke="#22252a" stroke-width="0.60"/>
+<rect x="404.66" y="142.12" width="19.29" height="143.44" fill="#dd8452" stroke="#22252a" stroke-width="0.60"/>
+<rect x="466.89" y="250.82" width="19.29" height="34.74" fill="#2a9d8f" stroke="#22252a" stroke-width="0.60"/>
+<rect x="498.00" y="148.59" width="19.29" height="136.98" fill="#dd8452" stroke="#22252a" stroke-width="0.60"/>
+<rect x="529.12" y="167.06" width="19.29" height="118.50" fill="#4c72b0" stroke="#22252a" stroke-width="0.60"/>
+<rect x="560.23" y="263.14" width="19.29" height="22.43" fill="#2a9d8f" stroke="#22252a" stroke-width="0.60"/>
+<rect x="591.35" y="252.17" width="19.29" height="33.40" fill="#2a9d8f" stroke="#22252a" stroke-width="0.60"/>
+</g>
+<line x1="361.69" y1="39.48" x2="361.69" y2="285.56" stroke="#22252a" stroke-width="0.70" stroke-linecap="square"/>
+<line x1="361.69" y1="285.56" x2="622.49" y2="285.56" stroke="#22252a" stroke-width="0.70" stroke-linecap="square"/>
+<line x1="383.19" y1="285.56" x2="383.19" y2="288.56" stroke="#22252a" stroke-width="0.70"/>
+<text x="383.19" y="300.32" font-size="8.00" fill="#22252a" text-anchor="middle" dominant-baseline="central">UPLT+
+Cartopy</text>
+<line x1="414.31" y1="285.56" x2="414.31" y2="288.56" stroke="#22252a" stroke-width="0.70"/>
+<text x="414.31" y="300.32" font-size="8.00" fill="#22252a" text-anchor="middle" dominant-baseline="central">MPL+
+Cartopy</text>
+<line x1="445.42" y1="285.56" x2="445.42" y2="288.56" stroke="#22252a" stroke-width="0.70"/>
+<text x="445.42" y="300.32" font-size="8.00" fill="#22252a" text-anchor="middle" dominant-baseline="central">Mega+
+Cartopy</text>
+<line x1="476.53" y1="285.56" x2="476.53" y2="288.56" stroke="#22252a" stroke-width="0.70"/>
+<text x="476.53" y="300.32" font-size="8.00" fill="#22252a" text-anchor="middle" dominant-baseline="central">Mega
+Ortho</text>
+<line x1="507.65" y1="285.56" x2="507.65" y2="288.56" stroke="#22252a" stroke-width="0.70"/>
+<text x="507.65" y="300.32" font-size="8.00" fill="#22252a" text-anchor="middle" dominant-baseline="central">MPL+
+Astropy</text>
+<line x1="538.76" y1="285.56" x2="538.76" y2="288.56" stroke="#22252a" stroke-width="0.70"/>
+<text x="538.76" y="300.32" font-size="8.00" fill="#22252a" text-anchor="middle" dominant-baseline="central">Mega+
+Astropy</text>
+<line x1="569.88" y1="285.56" x2="569.88" y2="288.56" stroke="#22252a" stroke-width="0.70"/>
+<text x="569.88" y="300.32" font-size="8.00" fill="#22252a" text-anchor="middle" dominant-baseline="central">Mega
+WCS</text>
+<line x1="600.99" y1="285.56" x2="600.99" y2="288.56" stroke="#22252a" stroke-width="0.70"/>
+<text x="600.99" y="300.32" font-size="8.00" fill="#22252a" text-anchor="middle" dominant-baseline="central">Mega
+Globe3D</text>
+<line x1="361.69" y1="232.53" x2="358.69" y2="232.53" stroke="#22252a" stroke-width="0.70"/>
+<text x="356.69" y="232.53" font-size="8.00" fill="#22252a" text-anchor="end" dominant-baseline="central">10</text>
+<line x1="361.69" y1="156.65" x2="358.69" y2="156.65" stroke="#22252a" stroke-width="0.70"/>
+<text x="356.69" y="156.65" font-size="8.00" fill="#22252a" text-anchor="end" dominant-baseline="central">100</text>
+<line x1="361.69" y1="80.77" x2="358.69" y2="80.77" stroke="#22252a" stroke-width="0.70"/>
+<text x="356.69" y="80.77" font-size="8.00" fill="#22252a" text-anchor="end" dominant-baseline="central">1000</text>
+<text x="383.19" y="62.56" font-size="6.70" fill="#c44e52" text-anchor="middle" dominant-baseline="central">1401</text>
+<text x="414.31" y="135.03" font-size="6.70" fill="#dd8452" text-anchor="middle" dominant-baseline="central">155</text>
+<text x="445.42" y="143.94" font-size="6.70" fill="#4c72b0" text-anchor="middle" dominant-baseline="central">119</text>
+<text x="476.53" y="243.73" font-size="6.70" fill="#2a9d8f" text-anchor="middle" dominant-baseline="central">5.7</text>
+<text x="507.65" y="141.50" font-size="6.70" fill="#dd8452" text-anchor="middle" dominant-baseline="central">128</text>
+<text x="538.76" y="159.97" font-size="6.70" fill="#4c72b0" text-anchor="middle" dominant-baseline="central">73</text>
+<text x="569.88" y="256.05" font-size="6.70" fill="#2a9d8f" text-anchor="middle" dominant-baseline="central">4.0</text>
+<text x="600.99" y="245.08" font-size="6.70" fill="#2a9d8f" text-anchor="middle" dominant-baseline="central">5.5</text>
+<text x="476.53" y="214.08" font-size="6.30" fill="#2a9d8f" text-anchor="middle" dominant-baseline="central">244×
+vs UPLT</text>
+<text x="569.88" y="222.64" font-size="6.30" fill="#2a9d8f" text-anchor="middle" dominant-baseline="central">32×
+vs MPL</text>
+<text x="492.09" y="28.38" font-size="9.20" fill="#000000" text-anchor="middle" dominant-baseline="central">Geo &amp; Astronomy (1×2 PNG, 150 DPI)</text>
+<text x="361.69" y="28.38" font-size="10.00" font-weight="bold" fill="#000000" text-anchor="start" dominant-baseline="central">(b)</text>
+<text x="329.16" y="162.52" font-size="9.20" fill="#22252a" text-anchor="middle" dominant-baseline="central" transform="rotate(-90.00, 329.16, 162.52)">Render time (ms, log scale)</text>
+<rect x="675.88" y="39.48" width="260.80" height="246.08" fill="#ffffff"/>
+<g clip-path="url(#clip-ax-2)">
+<line x1="675.88" y1="116.58" x2="936.68" y2="116.58" stroke="#e76f51" stroke-width="1.00" stroke-dasharray="4.00,2.20"/>
+<line x1="675.88" y1="74.82" x2="936.68" y2="74.82" stroke="#8d99ae" stroke-width="1.00" stroke-dasharray="1.10,1.80"/>
+<rect x="687.73" y="260.28" width="18.72" height="25.28" fill="#1d7874" stroke="#22252a" stroke-width="0.60"/>
+<rect x="718.93" y="248.00" width="18.72" height="37.57" fill="#1d7874" stroke="#22252a" stroke-width="0.60"/>
+<rect x="750.12" y="240.96" width="18.72" height="44.60" fill="#1d7874" stroke="#22252a" stroke-width="0.60"/>
+<rect x="781.32" y="220.72" width="18.72" height="64.84" fill="#1d7874" stroke="#22252a" stroke-width="0.60"/>
+<rect x="812.52" y="217.76" width="18.72" height="67.81" fill="#1d7874" stroke="#22252a" stroke-width="0.60"/>
+<rect x="843.71" y="216.62" width="18.72" height="68.94" fill="#1d7874" stroke="#22252a" stroke-width="0.60"/>
+<rect x="874.91" y="184.16" width="18.72" height="101.40" fill="#1d7874" stroke="#22252a" stroke-width="0.60"/>
+<rect x="906.11" y="120.59" width="18.72" height="164.98" fill="#1d7874" stroke="#22252a" stroke-width="0.60"/>
+</g>
+<line x1="675.88" y1="39.48" x2="675.88" y2="285.56" stroke="#22252a" stroke-width="0.70" stroke-linecap="square"/>
+<line x1="675.88" y1="285.56" x2="936.68" y2="285.56" stroke="#22252a" stroke-width="0.70" stroke-linecap="square"/>
+<line x1="697.09" y1="285.56" x2="697.09" y2="288.56" stroke="#22252a" stroke-width="0.70"/>
+<text x="697.09" y="300.32" font-size="8.00" fill="#22252a" text-anchor="middle" dominant-baseline="central">Globe3D
+orbit</text>
+<line x1="728.29" y1="285.56" x2="728.29" y2="288.56" stroke="#22252a" stroke-width="0.70"/>
+<text x="728.29" y="300.32" font-size="8.00" fill="#22252a" text-anchor="middle" dominant-baseline="central">Surf3D
+1000²</text>
+<line x1="759.48" y1="285.56" x2="759.48" y2="288.56" stroke="#22252a" stroke-width="0.70"/>
+<text x="759.48" y="300.32" font-size="8.00" fill="#22252a" text-anchor="middle" dominant-baseline="central">WCS
+1000²</text>
+<line x1="790.68" y1="285.56" x2="790.68" y2="288.56" stroke="#22252a" stroke-width="0.70"/>
+<text x="790.68" y="300.32" font-size="8.00" fill="#22252a" text-anchor="middle" dominant-baseline="central">Line
+1k</text>
+<line x1="821.88" y1="285.56" x2="821.88" y2="288.56" stroke="#22252a" stroke-width="0.70"/>
+<text x="821.88" y="300.32" font-size="8.00" fill="#22252a" text-anchor="middle" dominant-baseline="central">imshow
+1000²</text>
+<line x1="853.07" y1="285.56" x2="853.07" y2="288.56" stroke="#22252a" stroke-width="0.70"/>
+<text x="853.07" y="300.32" font-size="8.00" fill="#22252a" text-anchor="middle" dominant-baseline="central">Contf
+1000²</text>
+<line x1="884.27" y1="285.56" x2="884.27" y2="288.56" stroke="#22252a" stroke-width="0.70"/>
+<text x="884.27" y="300.32" font-size="8.00" fill="#22252a" text-anchor="middle" dominant-baseline="central">Scat
+100k</text>
+<line x1="915.47" y1="285.56" x2="915.47" y2="288.56" stroke="#22252a" stroke-width="0.70"/>
+<text x="915.47" y="300.32" font-size="8.00" fill="#22252a" text-anchor="middle" dominant-baseline="central">Rand
+100k</text>
+<line x1="675.88" y1="208.88" x2="672.88" y2="208.88" stroke="#22252a" stroke-width="0.70"/>
+<text x="670.88" y="208.88" font-size="8.00" fill="#22252a" text-anchor="end" dominant-baseline="central">1</text>
+<line x1="675.88" y1="99.17" x2="672.88" y2="99.17" stroke="#22252a" stroke-width="0.70"/>
+<text x="670.88" y="99.17" font-size="8.00" fill="#22252a" text-anchor="end" dominant-baseline="central">10</text>
+<text x="687.73" y="108.05" font-size="6.80" fill="#c8553d" text-anchor="start" dominant-baseline="central">144 Hz budget (6.94 ms)</text>
+<text x="687.73" y="66.15" font-size="6.80" fill="#6c757d" text-anchor="start" dominant-baseline="central">60 Hz budget (16.7 ms)</text>
+<text x="697.09" y="244.94" font-size="6.10" fill="#1d7874" text-anchor="middle" dominant-baseline="central">0.34
+(2941fps)</text>
+<text x="728.29" y="232.65" font-size="6.10" fill="#1d7874" text-anchor="middle" dominant-baseline="central">0.44
+(2273fps)</text>
+<text x="759.48" y="225.62" font-size="6.10" fill="#1d7874" text-anchor="middle" dominant-baseline="central">0.51
+(1961fps)</text>
+<text x="790.68" y="205.37" font-size="6.10" fill="#1d7874" text-anchor="middle" dominant-baseline="central">0.78
+(1282fps)</text>
+<text x="821.88" y="202.41" font-size="6.10" fill="#1d7874" text-anchor="middle" dominant-baseline="central">0.83
+(1205fps)</text>
+<text x="853.07" y="201.28" font-size="6.10" fill="#1d7874" text-anchor="middle" dominant-baseline="central">0.85
+(1176fps)</text>
+<text x="884.27" y="168.82" font-size="6.10" fill="#1d7874" text-anchor="middle" dominant-baseline="central">1.68
+(595fps)</text>
+<text x="915.47" y="102.12" font-size="6.10" fill="#1d7874" text-anchor="middle" dominant-baseline="central">6.38
+(157fps)</text>
+<text x="806.28" y="28.38" font-size="9.20" fill="#000000" text-anchor="middle" dominant-baseline="central">Interactive Pan/Zoom/Orbit (GPUI)</text>
+<text x="675.88" y="28.38" font-size="10.00" font-weight="bold" fill="#000000" text-anchor="start" dominant-baseline="central">(c)</text>
+<text x="652.31" y="162.52" font-size="9.20" fill="#22252a" text-anchor="middle" dominant-baseline="central" transform="rotate(-90.00, 652.31, 162.52)">Frame latency (ms, log scale)</text>
+<rect x="220.62" y="320.93" width="14.00" height="6.63" fill="#c44e52" stroke="#22252a" stroke-width="0.60"/>
+<text x="239.62" y="324.24" font-size="7.80" fill="#22252a" text-anchor="start" dominant-baseline="central">UltraPlot (MPL)</text>
+<rect x="306.56" y="320.93" width="14.00" height="6.63" fill="#dd8452" stroke="#22252a" stroke-width="0.60"/>
+<text x="325.56" y="324.24" font-size="7.80" fill="#22252a" text-anchor="start" dominant-baseline="central">Matplotlib</text>
+<rect x="371.44" y="320.93" width="14.00" height="6.63" fill="#2a9d8f" stroke="#22252a" stroke-width="0.60"/>
+<text x="390.44" y="324.24" font-size="7.80" fill="#22252a" text-anchor="start" dominant-baseline="central">MegaPlot (Rust/GPU)</text>
+<rect x="479.14" y="320.93" width="14.00" height="6.63" fill="#4c72b0" stroke="#22252a" stroke-width="0.60"/>
+<text x="498.14" y="324.24" font-size="7.80" fill="#22252a" text-anchor="start" dominant-baseline="central">MegaPlot + Embedded MPL</text>
+<rect x="607.75" y="320.93" width="14.00" height="6.63" fill="#1d7874" stroke="#22252a" stroke-width="0.60"/>
+<text x="626.75" y="324.24" font-size="7.80" fill="#22252a" text-anchor="start" dominant-baseline="central">RetainedGpuScene (110 DPI BGRA)</text>
+<text x="487.37" y="10.84" font-size="10.56" font-weight="bold" fill="#000000" text-anchor="middle" dominant-baseline="central">MegaPlot v0.3.0 Performance Overview — Static Export, Embedded Ecosystems &amp; Retained-GPU Interactivity</text>
+</g>
+</svg>

@@ -12,3 +12,5 @@ build/
 .venv/
 pkg/
 /tmp_out/
+benchmarks/baseline_parity/
+benchmarks/parity_gallery/

@@ -76,6 +76,51 @@ pub fn push_positioned_text(out: &mut String, pt: &PositionedText) {
     );
 }
 
+pub fn push_positioned_text_halo(
+    out: &mut String,
+    pt: &PositionedText,
+    halo_color: Color,
+    halo_width: f64,
+) {
+    if pt.text.is_empty() || !pt.x.is_finite() || !pt.y.is_finite() {
+        return;
+    }
+    let anchor = text_anchor_str(pt.align);
+    let _ = write!(
+        out,
+        "<text x=\"{:.2}\" y=\"{:.2}\" font-size=\"{:.2}\"",
+        pt.x, pt.y, pt.font_size
+    );
+    if let Some(w) = font_weight_str(pt.weight) {
+        let _ = write!(out, " font-weight=\"{w}\"");
+    }
+    let _ = write!(out, " fill=\"{}\"", pt.color.to_svg_rgb());
+    push_opacity_attr(out, "fill-opacity", pt.color.a);
+    if halo_color.a > 0.0 && halo_width.is_finite() && halo_width > 0.0 {
+        let _ = write!(
+            out,
+            " paint-order=\"stroke\" stroke=\"{}\" stroke-width=\"{halo_width:.1}\" stroke-linejoin=\"round\"",
+            halo_color.to_svg_rgb()
+        );
+        push_opacity_attr(out, "stroke-opacity", halo_color.a);
+    }
+    let _ = write!(
+        out,
+        " text-anchor=\"{anchor}\" dominant-baseline=\"central\""
+    );
+    if pt.rotation_deg.abs() > 1e-6 && pt.rotation_deg.is_finite() {
+        let _ = write!(
+            out,
+            " transform=\"rotate({:.2}, {:.2}, {:.2})\"",
+            pt.rotation_deg, pt.x, pt.y
+        );
+    }
+    out.push('>');
+    let formatted = format_mathtext(&pt.text);
+    write_escaped_xml(out, &formatted);
+    out.push_str("</text>\n");
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn push_text(
     out: &mut String,

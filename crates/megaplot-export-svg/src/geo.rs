@@ -1,27 +1,90 @@
 use crate::SvgError;
 use crate::markers::push_marker;
+use crate::series2d::clip_tri_to_band;
 use crate::util::{
-    DataMapper2D, push_dash_attr, push_opacity_attr, resolve_vmin_vmax,
+    DataMapper2D, push_dash_attr, push_opacity_attr, push_text, resolve_vmin_vmax,
 };
-use megaplot_core::{AxesSpec, Camera3D, ScaleKind, SeriesSpec};
+use megaplot_core::{AxesSpec, Camera3D, FigureSpec, ScaleKind, SeriesSpec, compute_contours};
 use megaplot_geo::{
-    GeoProjection, graticule_lines, lonlat_to_sphere3d, point_in_land, project_lonlat,
-    project_polyline_lonlat, projection_boundary, world_coastlines,
+    GeoProjection, geo_tick_labels, graticule_lines, graticule_lines_shifted, lonlat_to_sphere3d,
+    project_lonlat_shifted, project_polyline_lonlat_shifted, projection_bounds,
+    projection_extent_boundary, projection_extent_bounds, world_borders, world_coastlines,
+    world_lakes, world_rivers,
 };
 use megaplot_layout::{AxesLayout, Rect};
-use megaplot_style::{Color, Colormap, LineStyle, MarkerShape, Theme};
+use megaplot_style::{
+    Color, FontWeight, LineStyle, MarkerShape, TextAlign, Theme, estimate_text_size,
+};
 use std::f64::consts::TAU;
 use std::fmt::Write as _;
 
+#[derive(Debug, Clone, Copy)]
+pub struct GeoRenderOptions {
+    pub projection: GeoProjection,
+    pub show_coastlines: bool,
+    pub show_graticules: bool,
+    pub show_borders: bool,
+    pub show_rivers: bool,
+    pub ocean_color: Option<Color>,
+    pub land_color: Option<Color>,
+    pub center_lon: f64,
+    pub lonlim: Option<(f64, f64)>,
+    pub latlim: Option<(f64, f64)>,
+    pub boundinglat: Option<f64>,
+    pub lon_step: Option<f64>,
+    pub lat_step: Option<f64>,
+    pub show_labels: bool,
+    pub show_lon_labels: Option<bool>,
+    pub show_lat_labels: Option<bool>,
+    pub dms: bool,
+    pub show_lakes: bool,
+    pub round_boundary: bool,
+    pub show_minor_graticules: Option<bool>,
+    pub coast_color: Option<Color>,
+    pub border_color: Option<Color>,
+    pub river_color: Option<Color>,
+    pub lake_color: Option<Color>,
+}
+
+fn resolve_geo_step(explicit: Option<f64>, span_deg: Option<f64>, default_step: f64) -> f64 {
+    if let Some(s) = explicit
+        && s.is_finite()
+        && s > 0.0
+    {
+        return s;
+    }
+    if let Some(span) = span_deg
+        && span.is_finite()
+        && span > 0.0
+    {
+        if span <= 6.0 {
+            return 1.0;
+        }
+        if span <= 14.0 {
+            return 2.0;
+        }
+        if span <= 30.0 {
+            return 5.0;
+        }
+        if span <= 60.0 {
+            return 10.0;
+        }
+        if span <= 100.0 {
+            return 15.0;
+        }
+        if span <= 160.0 {
+            return 20.0;
+        }
+    }
+    default_step
+}
+
 pub fn render_axes_geo(
     out: &mut String,
+    spec: &FigureSpec,
     ax: &AxesSpec,
     al: &AxesLayout,
-    projection: GeoProjection,
-    show_coastlines: bool,
-    show_graticules: bool,
-    ocean_color: Option<Color>,
-    land_color: Option<Color>,
+    opts: &GeoRenderOptions,
     theme: &Theme,
     clip_id: &str,
     series_order: &[usize],
@@ -37,7 +100,23 @@ pub fn render_axes_geo(
         color_norm: &ax.config.color_norm,
     };
 
-    let boundary = projection_boundary(projection);
+    let projection = opts.projection;
+    let center_lon = opts.center_lon;
+    let ext_bounds = projection_extent_bounds(
+        projection,
+        center_lon,
+        opts.lonlim,
+        opts.latlim,
+        opts.boundinglat,
+    );
+    let boundary = projection_extent_boundary(
+        projection,
+        center_lon,
+        opts.lonlim,
+        opts.latlim,
+        opts.boundinglat,
+        opts.round_boundary,
+    );
     let boundary_d = build_closed_path(&boundary, &mapper);
     if boundary_d.is_empty() {
         return Ok(());
@@ -50,7 +129,7 @@ pub fn render_axes_geo(
     );
 
     // 1. Ocean fill inside projection boundary
-    let ocean = ocean_color.unwrap_or_else(|| {
+    let ocean = opts.ocean_color.unwrap_or_else(|| {
         ax.config
             .facecolor
             .unwrap_or_else(|| Color::from_rgba8(220, 235, 248, 255))
@@ -65,11 +144,62 @@ pub fn render_axes_geo(
         out.push_str("/>\n");
     }
 
-    // 2. Clipped map content: graticules, land/coastlines, data overlays
+    let default_step = if matches!(projection, GeoProjection::Orthographic { .. }) {
+        20.0
+    } else {
+        30.0
+    };
+    let lon_span = opts
+        .lonlim
+        .map(|(a, b)| (b - a).abs())
+        .filter(|s| s.is_finite() && *s > 0.0);
+    let lat_span = opts
+        .latlim
+        .map(|(a, b)| (b - a).abs())
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .or_else(|| {
+            opts.boundinglat
+                .filter(|b| b.is_finite())
+                .map(|b| (90.0 - b.abs()).clamp(1.0, 90.0))
+        });
+    let lon_step = resolve_geo_step(opts.lon_step, lon_span, default_step);
+    let lat_step = resolve_geo_step(opts.lat_step, lat_span, default_step);
+
+    // 2. Clipped map content: graticules, land/coastlines, lakes, data overlays
     let _ = writeln!(out, "<g clip-path=\"url(#{geo_clip_id})\">");
 
-    if show_graticules {
-        let grat = graticule_lines(projection, 30.0, 30.0);
+    if opts.show_graticules {
+        if opts.show_minor_graticules.unwrap_or(true) {
+            let minor_grat = graticule_lines_shifted(
+                projection,
+                center_lon,
+                lon_step * 0.5,
+                lat_step * 0.5,
+                opts.lonlim,
+                opts.latlim,
+                opts.boundinglat,
+            );
+            let mut minor_d = String::new();
+            for seg in &minor_grat {
+                append_mapped_polyline(&mut minor_d, seg, &mapper);
+            }
+            if !minor_d.is_empty() {
+                let _ = writeln!(
+                    out,
+                    "<path d=\"{minor_d}\" fill=\"none\" stroke=\"{}\" stroke-opacity=\"0.14\" stroke-width=\"0.4\"/>",
+                    theme.grid_color.to_svg_rgb(),
+                );
+            }
+        }
+        let grat = graticule_lines_shifted(
+            projection,
+            center_lon,
+            lon_step,
+            lat_step,
+            opts.lonlim,
+            opts.latlim,
+            opts.boundinglat,
+        );
         let mut grat_d = String::new();
         for seg in &grat {
             append_mapped_polyline(&mut grat_d, seg, &mapper);
@@ -87,15 +217,16 @@ pub fn render_axes_geo(
         }
     }
 
-    if show_coastlines {
-        let land = land_color.unwrap_or_else(|| Color::from_rgba8(235, 230, 220, 255));
-        let coast_col = theme.axes_edgecolor;
+    if opts.land_color.is_some() || opts.show_coastlines {
+        let land = opts
+            .land_color
+            .unwrap_or_else(|| Color::from_rgba8(235, 230, 220, 255));
 
-        // Filled land polygons
+        // Filled land polygons (underneath lakes and gridded overlays)
         if land.a > 0.0 {
             let mut land_d = String::new();
             for poly in world_coastlines() {
-                append_land_polygon_path(&mut land_d, poly, projection, &mapper);
+                append_land_polygon_path(&mut land_d, poly, projection, center_lon, &mapper);
             }
             if !land_d.is_empty() {
                 let _ = write!(
@@ -107,24 +238,121 @@ pub fn render_axes_geo(
                 out.push_str("/>\n");
             }
         }
+    }
 
-        // Stroked coastlines
-        if coast_col.a > 0.0 {
+    if opts.show_lakes {
+        let lake_col = opts.lake_color.unwrap_or(ocean);
+        if lake_col.a > 0.0 {
+            let mut lake_d = String::new();
+            for lake in world_lakes() {
+                append_land_polygon_path(&mut lake_d, lake, projection, center_lon, &mapper);
+            }
+            if !lake_d.is_empty() {
+                let _ = write!(
+                    out,
+                    "<path d=\"{lake_d}\" fill=\"{}\" stroke=\"none\"",
+                    lake_col.to_svg_rgb()
+                );
+                push_opacity_attr(out, "fill-opacity", lake_col.a);
+                out.push_str("/>\n");
+            }
+        }
+    }
+
+    let is_filled_geo_grid = |s: &SeriesSpec| {
+        matches!(
+            s,
+            SeriesSpec::QuadMesh { .. }
+                | SeriesSpec::Image { .. }
+                | SeriesSpec::Contour { filled: true, .. }
+        )
+    };
+
+    // Filled 2D gridded overlays underneath coastlines/borders so continents remain crisp
+    for &idx in series_order {
+        if is_filled_geo_grid(&ax.series[idx]) {
+            render_geo_series(
+                out,
+                spec,
+                &ax.series[idx],
+                projection,
+                center_lon,
+                &mapper,
+                theme,
+            )?;
+        }
+    }
+
+    if opts.show_rivers {
+        let river_col = opts
+            .river_color
+            .unwrap_or_else(|| Color::from_rgba8(0x4a, 0x90, 0xd9, 255));
+        render_geo_feature_lines(
+            out,
+            world_rivers(),
+            projection,
+            center_lon,
+            &mapper,
+            river_col,
+            0.50,
+        );
+    }
+
+    if opts.show_borders {
+        let border_col = opts
+            .border_color
+            .unwrap_or_else(|| Color::from_rgba8(0x64, 0x74, 0x8b, 255));
+        render_geo_feature_lines(
+            out,
+            world_borders(),
+            projection,
+            center_lon,
+            &mapper,
+            border_col,
+            0.40,
+        );
+    }
+
+    if opts.show_coastlines {
+        let coast_col = opts.coast_color.unwrap_or(theme.axes_edgecolor);
+        let coast_alpha = if opts.coast_color.is_some() {
+            coast_col.a
+        } else {
+            (coast_col.a * 0.78).clamp(0.0, 1.0)
+        };
+        // Stroked coastlines on top of land & filled 2D fields
+        if coast_alpha > 0.0 {
             let mut coast_d = String::new();
             if let GeoProjection::Orthographic {
-                center_lon,
-                center_lat,
+                center_lon: ortho_lon,
+                center_lat: ortho_lat,
             } = projection
             {
                 for poly in world_coastlines() {
-                    let clipped = orthographic_clip_polygon(poly, center_lon, center_lat);
+                    let clipped = orthographic_clip_polygon(poly, ortho_lon, ortho_lat);
                     for seg in &clipped.arcs {
                         append_mapped_polyline(&mut coast_d, seg, &mapper);
                     }
                 }
             } else {
                 for poly in world_coastlines() {
-                    let segs = project_polyline_lonlat(poly, projection);
+                    let segs = project_polyline_lonlat_shifted(poly, projection, center_lon);
+                    for seg in &segs {
+                        append_mapped_polyline(&mut coast_d, seg, &mapper);
+                    }
+                }
+            }
+            if opts.show_lakes {
+                for lake in world_lakes() {
+                    let segs = if let GeoProjection::Orthographic {
+                        center_lon: ortho_lon,
+                        center_lat: ortho_lat,
+                    } = projection
+                    {
+                        orthographic_clip_polyline(lake, ortho_lon, ortho_lat)
+                    } else {
+                        project_polyline_lonlat_shifted(lake, projection, center_lon)
+                    };
                     for seg in &segs {
                         append_mapped_polyline(&mut coast_d, seg, &mapper);
                     }
@@ -136,21 +364,35 @@ pub fn render_axes_geo(
                     "<path d=\"{coast_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"0.55\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
                     coast_col.to_svg_rgb()
                 );
-                push_opacity_attr(out, "stroke-opacity", (coast_col.a * 0.78).clamp(0.0, 1.0));
+                push_opacity_attr(out, "stroke-opacity", coast_alpha);
                 out.push_str("/>\n");
             }
         }
     }
 
-    // Lon/Lat series overlays
+    // Line / scatter / quiver / line-contour overlays on top of coastlines
     for &idx in series_order {
-        render_geo_series(out, &ax.series[idx], projection, &mapper, theme)?;
+        if !is_filled_geo_grid(&ax.series[idx]) {
+            render_geo_series(
+                out,
+                spec,
+                &ax.series[idx],
+                projection,
+                center_lon,
+                &mapper,
+                theme,
+            )?;
+        }
     }
 
     out.push_str("</g>\n");
 
     // 3. Projection boundary border on top
-    let edge_col = theme.axes_edgecolor;
+    let edge_col = ax
+        .config
+        .x_color
+        .or(ax.config.y_color)
+        .unwrap_or(theme.axes_edgecolor);
     let edge_lw = theme.axes_linewidth;
     if edge_lw > 0.0 && edge_col.a > 0.0 {
         let _ = write!(
@@ -160,6 +402,117 @@ pub fn render_axes_geo(
         );
         push_opacity_attr(out, "stroke-opacity", edge_col.a);
         out.push_str("/>\n");
+    }
+
+    // 4. Meridian & parallel tick labels cleanly outside the map boundary
+    let emit_lon_labels = opts.show_lon_labels.unwrap_or(opts.show_labels);
+    let emit_lat_labels = opts.show_lat_labels.unwrap_or(opts.show_labels);
+    if emit_lon_labels || emit_lat_labels {
+        let ticks = geo_tick_labels(
+            projection,
+            center_lon,
+            lon_step,
+            lat_step,
+            opts.lonlim,
+            opts.latlim,
+            opts.boundinglat,
+            opts.dms,
+        );
+        let (map_cx, map_cy) = mapper
+            .map_point(
+                0.5 * (ext_bounds.0 + ext_bounds.1),
+                0.5 * (ext_bounds.2 + ext_bounds.3),
+            )
+            .unwrap_or_else(|| (al.plot_box.center_x(), al.plot_box.center_y()));
+        let fs = (theme.tick_label_size * 0.92).max(6.5);
+        let pad = theme.tick_major_pad.max(3.0) + 1.5;
+        let is_polar_rim =
+            projection.is_polar() && opts.lonlim.is_none() && opts.latlim.is_none();
+        let collapses_poles = matches!(
+            projection,
+            GeoProjection::Mollweide
+                | GeoProjection::Hammer
+                | GeoProjection::Aitoff
+                | GeoProjection::Sinusoidal
+        ) && opts.lonlim.is_none()
+            && opts.latlim.is_none();
+
+        let mut placed_geo_labels: Vec<(f64, f64, f64, f64)> = Vec::new();
+        for tick in &ticks {
+            if (tick.is_lon && !emit_lon_labels) || (!tick.is_lon && !emit_lat_labels) {
+                continue;
+            }
+            if !is_polar_rim && (tick.side == 1 || tick.side == 3) {
+                continue;
+            }
+            let Some((sx, sy)) = mapper.map_point(tick.x, tick.y) else {
+                continue;
+            };
+            let (tw, th) = estimate_text_size(&tick.label, fs, false);
+            let (lx, ly, align) = if is_polar_rim {
+                let dx = sx - map_cx;
+                let dy = sy - map_cy;
+                let dist = dx.hypot(dy).max(1e-6);
+                let ux = dx / dist;
+                let uy = dy / dist;
+                let mut py = sy + uy * pad;
+                if uy.abs() > 0.7 {
+                    py += uy.signum() * 0.35 * th;
+                }
+                let align = if ux > 0.25 {
+                    TextAlign::Left
+                } else if ux < -0.25 {
+                    TextAlign::Right
+                } else {
+                    TextAlign::Center
+                };
+                (sx + ux * pad, py, align)
+            } else if collapses_poles && tick.is_lon {
+                (sx, sy + 0.5 * th + 2.0, TextAlign::Center)
+            } else {
+                match tick.side {
+                    0 => (sx, sy + pad + 0.5 * th, TextAlign::Center),
+                    1 => (sx, sy - pad - 0.5 * th, TextAlign::Center),
+                    2 => (sx - pad, sy, TextAlign::Right),
+                    _ => (sx + pad, sy, TextAlign::Left),
+                }
+            };
+            let (x0, x1) = match align {
+                TextAlign::Left => (lx, lx + tw),
+                TextAlign::Right => (lx - tw, lx),
+                TextAlign::Center => (lx - 0.5 * tw, lx + 0.5 * tw),
+            };
+            let (y0, y1) = (ly - 0.55 * th, ly + 0.55 * th);
+            if placed_geo_labels
+                .iter()
+                .any(|&(ox0, oy0, ox1, oy1)| x0 < ox1 + 3.0 && x1 + 3.0 > ox0 && y0 < oy1 + 2.0 && y1 + 2.0 > oy0)
+            {
+                continue;
+            }
+            placed_geo_labels.push((x0, y0, x1, y1));
+            let tick_col = if tick.is_lon {
+                ax.config
+                    .x_color
+                    .or(ax.config.y_color)
+                    .unwrap_or(theme.tick_color)
+            } else {
+                ax.config
+                    .y_color
+                    .or(ax.config.x_color)
+                    .unwrap_or(theme.tick_color)
+            };
+            push_text(
+                out,
+                &tick.label,
+                lx,
+                ly,
+                fs,
+                FontWeight::Normal,
+                tick_col,
+                align,
+                0.0,
+            );
+        }
     }
 
     Ok(())
@@ -203,10 +556,65 @@ fn append_mapped_polyline(out: &mut String, pts: &[[f64; 2]], mapper: &DataMappe
     }
 }
 
+fn clip_poly_lon_ge(poly: &[(f64, f64)], lo: f64) -> Vec<(f64, f64)> {
+    if poly.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity(poly.len() + 2);
+    let n = poly.len();
+    for i in 0..n {
+        let a = poly[i];
+        let b = poly[(i + 1) % n];
+        let a_in = a.0 >= lo;
+        let b_in = b.0 >= lo;
+        if a_in != b_in {
+            let denom = b.0 - a.0;
+            let t = if denom.abs() < 1e-12 {
+                0.5
+            } else {
+                ((lo - a.0) / denom).clamp(0.0, 1.0)
+            };
+            out.push((lo, a.1 + t * (b.1 - a.1)));
+        }
+        if b_in {
+            out.push(b);
+        }
+    }
+    out
+}
+
+fn clip_poly_lon_le(poly: &[(f64, f64)], hi: f64) -> Vec<(f64, f64)> {
+    if poly.is_empty() {
+        return Vec::new();
+    }
+    let mut out = Vec::with_capacity(poly.len() + 2);
+    let n = poly.len();
+    for i in 0..n {
+        let a = poly[i];
+        let b = poly[(i + 1) % n];
+        let a_in = a.0 <= hi;
+        let b_in = b.0 <= hi;
+        if a_in != b_in {
+            let denom = b.0 - a.0;
+            let t = if denom.abs() < 1e-12 {
+                0.5
+            } else {
+                ((hi - a.0) / denom).clamp(0.0, 1.0)
+            };
+            out.push((hi, a.1 + t * (b.1 - a.1)));
+        }
+        if b_in {
+            out.push(b);
+        }
+    }
+    out
+}
+
 fn append_land_polygon_path(
     out: &mut String,
     poly: &[(f64, f64)],
     projection: GeoProjection,
+    center_lon: f64,
     mapper: &DataMapper2D<'_>,
 ) {
     if poly.len() < 3 {
@@ -214,22 +622,70 @@ fn append_land_polygon_path(
     }
 
     if let GeoProjection::Orthographic {
-        center_lon,
-        center_lat,
+        center_lon: ortho_lon,
+        center_lat: ortho_lat,
     } = projection
     {
-        let clipped = orthographic_clip_polygon(poly, center_lon, center_lat);
+        let clipped = orthographic_clip_polygon(poly, ortho_lon, ortho_lat);
         for ring in &clipped.fills {
             append_closed_ring(out, ring, mapper);
         }
         return;
     }
 
-    // Non-orthographic global projections: project all vertices directly in loop order.
+    let eff_clon = projection.effective_center_lon(center_lon);
+    if eff_clon.abs() > 1e-6 && !projection.is_polar() {
+        let mut n = poly.len();
+        if n >= 2
+            && (poly[0].0 - poly[n - 1].0).abs() < 1e-9
+            && (poly[0].1 - poly[n - 1].1).abs() < 1e-9
+        {
+            n -= 1;
+        }
+        if n < 3 {
+            return;
+        }
+        let shifted: Vec<(f64, f64)> = poly[..n]
+            .iter()
+            .map(|&(lon, lat)| (lon - eff_clon, lat))
+            .collect();
+        let mut min_lon = f64::INFINITY;
+        let mut max_lon = f64::NEG_INFINITY;
+        for &(lon, _) in &shifted {
+            min_lon = min_lon.min(lon);
+            max_lon = max_lon.max(lon);
+        }
+        for k in -1..=1 {
+            let band_lo = (k as f64) * 360.0 - 180.0;
+            let band_hi = (k as f64) * 360.0 + 180.0;
+            if max_lon < band_lo - 1e-9 || min_lon > band_hi + 1e-9 {
+                continue;
+            }
+            let clipped = clip_poly_lon_le(&clip_poly_lon_ge(&shifted, band_lo), band_hi);
+            if clipped.len() < 3 {
+                continue;
+            }
+            let mut ring = Vec::with_capacity(clipped.len());
+            for &(slon, lat) in &clipped {
+                let local = (slon - (k as f64) * 360.0).clamp(-179.999999, 179.999999);
+                if let Some(p) =
+                    project_lonlat_shifted(local + eff_clon, lat, projection, center_lon)
+                {
+                    ring.push(p);
+                }
+            }
+            if ring.len() >= 3 {
+                append_closed_ring(out, &ring, mapper);
+            }
+        }
+        return;
+    }
+
+    // Standard unshifted or polar projection: project all vertices directly in loop order.
     let mut started = false;
     let mut count = 0usize;
     for &(lon, lat) in poly {
-        if let Some([px, py]) = project_lonlat(lon, lat, projection)
+        if let Some([px, py]) = project_lonlat_shifted(lon, lat, projection, center_lon)
             && let Some((sx, sy)) = mapper.map_point(px, py)
         {
             if !started {
@@ -536,24 +992,35 @@ fn orthographic_clip_polygon(
     for idx in 0..k2 {
         let u = sorted[idx];
         let v = sorted[(idx + 1) % k2];
-        let mut d_ccw = (angles[v] - angles[u]).rem_euclid(TAU);
-        if d_ccw < 1e-9 && k2 == 2 {
-            d_ccw = TAU;
+        let d_ccw = if idx + 1 < k2 {
+            (angles[v] - angles[u]).max(0.0)
+        } else {
+            (TAU - angles[u] + angles[v]).max(0.0)
+        };
+        if d_ccw <= 1e-12 {
+            continue;
         }
-        let mid = angles[u] + 0.5 * d_ccw;
-        let (mlon, mlat) = basis.inverse_horizon_lonlat(mid.cos(), mid.sin());
-        if point_in_land(mlon, mlat) {
+        let mut hits = 0usize;
+        for &frac in &[0.25_f64, 0.50, 0.75] {
+            let mid = angles[u] + frac * d_ccw;
+            let (mlon, mlat) = basis.inverse_horizon_lonlat(mid.cos(), mid.sin());
+            if point_in_single_poly(mlon, mlat, poly) {
+                hits += 1;
+            }
+        }
+        if hits > 0 {
+            let w = (hits as f64 / 3.0) * d_ccw;
             if idx % 2 == 0 {
-                even_score += d_ccw;
+                even_score += w;
             } else {
-                odd_score += d_ccw;
+                odd_score += w;
             }
         }
     }
 
     let start_parity = if m == 1 && (even_score - odd_score).abs() < 1e-12 {
-        let d0 = (angles[sorted[1]] - angles[sorted[0]]).rem_euclid(TAU);
-        let d1 = TAU - d0;
+        let d0 = (angles[sorted[1]] - angles[sorted[0]]).max(0.0);
+        let d1 = (TAU - d0).max(0.0);
         if d0 <= d1 { 0 } else { 1 }
     } else if even_score >= odd_score {
         0
@@ -563,12 +1030,14 @@ fn orthographic_clip_polygon(
 
     let mut partner = vec![(0usize, 0.0_f64); k2];
     for idx in (start_parity..k2).step_by(2) {
+        let next_idx = (idx + 1) % k2;
         let u = sorted[idx];
-        let v = sorted[(idx + 1) % k2];
-        let mut d_ccw = (angles[v] - angles[u]).rem_euclid(TAU);
-        if d_ccw < 1e-9 && k2 == 2 {
-            d_ccw = TAU;
-        }
+        let v = sorted[next_idx];
+        let d_ccw = if next_idx > idx {
+            (angles[v] - angles[u]).max(0.0)
+        } else {
+            (TAU - angles[u] + angles[v]).max(0.0)
+        };
         partner[u] = (v, d_ccw);
         partner[v] = (u, -d_ccw);
     }
@@ -673,8 +1142,10 @@ fn orthographic_clip_polyline(
 
 fn render_geo_series(
     out: &mut String,
+    spec: &FigureSpec,
     series: &SeriesSpec,
     projection: GeoProjection,
+    center_lon: f64,
     mapper: &DataMapper2D<'_>,
     theme: &Theme,
 ) -> Result<(), SvgError> {
@@ -699,13 +1170,13 @@ fn render_geo_series(
                 let pts: Vec<(f64, f64)> =
                     x[..n].iter().copied().zip(y[..n].iter().copied()).collect();
                 let segs = if let GeoProjection::Orthographic {
-                    center_lon,
-                    center_lat,
+                    center_lon: ortho_lon,
+                    center_lat: ortho_lat,
                 } = projection
                 {
-                    orthographic_clip_polyline(&pts, center_lon, center_lat)
+                    orthographic_clip_polyline(&pts, ortho_lon, ortho_lat)
                 } else {
-                    project_polyline_lonlat(&pts, projection)
+                    project_polyline_lonlat_shifted(&pts, projection, center_lon)
                 };
                 let mut path_d = String::new();
                 for seg in &segs {
@@ -724,7 +1195,8 @@ fn render_geo_series(
             }
             if *marker != MarkerShape::None && *markersize > 0.0 {
                 for i in 0..n {
-                    if let Some([px, py]) = project_lonlat(x[i], y[i], projection)
+                    if let Some([px, py]) =
+                        project_lonlat_shifted(x[i], y[i], projection, center_lon)
                         && let Some((sx, sy)) = mapper.map_point(px, py)
                     {
                         push_marker(out, *marker, sx, sy, *markersize, *color, None, 0.0, *alpha);
@@ -755,7 +1227,7 @@ fn render_geo_series(
                 return Ok(());
             }
             let cmap_ctx = if let Some(cv) = c_values.as_deref() {
-                let cmap = Colormap::by_name(colormap.as_deref().unwrap_or(&theme.cmap_sequential))?;
+                let cmap = spec.resolve_colormap(colormap.as_deref().unwrap_or(&theme.cmap_sequential))?;
                 let (lo, hi) = resolve_vmin_vmax(cv, *vmin, *vmax);
                 Some((cv, cmap, lo, hi))
             } else {
@@ -763,7 +1235,8 @@ fn render_geo_series(
             };
             let default_area = theme.marker_size * theme.marker_size;
             for i in 0..n {
-                let Some([px, py]) = project_lonlat(x[i], y[i], projection) else {
+                let Some([px, py]) = project_lonlat_shifted(x[i], y[i], projection, center_lon)
+                else {
                     continue;
                 };
                 let Some((sx, sy)) = mapper.map_point(px, py) else {
@@ -820,11 +1293,497 @@ fn render_geo_series(
                 *head_width,
                 *alpha,
                 projection,
+                center_lon,
                 mapper,
             );
         }
+        SeriesSpec::QuadMesh {
+            x_edges,
+            y_edges,
+            z,
+            nrows,
+            ncols,
+            colormap,
+            vmin,
+            vmax,
+            alpha,
+            ..
+        } => {
+            render_geo_quadmesh(
+                out,
+                spec,
+                x_edges,
+                y_edges,
+                z,
+                *nrows,
+                *ncols,
+                colormap,
+                *vmin,
+                *vmax,
+                *alpha,
+                projection,
+                center_lon,
+                mapper,
+            )?;
+        }
+        SeriesSpec::Image {
+            data,
+            nrows,
+            ncols,
+            extent,
+            colormap,
+            vmin,
+            vmax,
+            origin_lower,
+            alpha,
+            ..
+        } => {
+            render_geo_image(
+                out,
+                spec,
+                data,
+                *nrows,
+                *ncols,
+                *extent,
+                colormap,
+                *vmin,
+                *vmax,
+                *origin_lower,
+                *alpha,
+                projection,
+                center_lon,
+                mapper,
+            )?;
+        }
+        SeriesSpec::Contour {
+            x,
+            y,
+            z,
+            nrows,
+            ncols,
+            levels,
+            filled,
+            colormap,
+            vmin,
+            vmax,
+            linewidth,
+            alpha,
+            ..
+        } => {
+            render_geo_contour(
+                out,
+                spec,
+                x,
+                y,
+                z,
+                *nrows,
+                *ncols,
+                levels,
+                *filled,
+                colormap,
+                *vmin,
+                *vmax,
+                *linewidth,
+                *alpha,
+                projection,
+                center_lon,
+                mapper,
+            )?;
+        }
         _ => {}
     }
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_geo_quadmesh(
+    out: &mut String,
+    spec: &FigureSpec,
+    x_edges: &[f64],
+    y_edges: &[f64],
+    z: &[f64],
+    nrows: usize,
+    ncols: usize,
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    alpha: f32,
+    projection: GeoProjection,
+    center_lon: f64,
+    mapper: &DataMapper2D<'_>,
+) -> Result<(), SvgError> {
+    if nrows == 0
+        || ncols == 0
+        || x_edges.len() != ncols + 1
+        || y_edges.len() != nrows + 1
+        || z.len() != nrows * ncols
+    {
+        return Ok(());
+    }
+    let cmap = spec.resolve_colormap(colormap)?;
+    let (lo, hi) = resolve_vmin_vmax(z, vmin, vmax);
+    let eff_alpha = alpha.clamp(0.0, 1.0);
+    if eff_alpha <= 0.0 {
+        return Ok(());
+    }
+    let (xmin_p, xmax_p, ymin_p, ymax_p) = projection_bounds(projection);
+    let jump_x = 0.45 * (xmax_p - xmin_p);
+    let jump_y = 0.45 * (ymax_p - ymin_p);
+
+    out.push_str("<g shape-rendering=\"crispEdges\">\n");
+    for r in 0..nrows {
+        for c in 0..ncols {
+            let val = z[r * ncols + c];
+            if !val.is_finite() {
+                continue;
+            }
+            let Some(p0) = project_lonlat_shifted(x_edges[c], y_edges[r], projection, center_lon)
+            else {
+                continue;
+            };
+            let Some(p1) =
+                project_lonlat_shifted(x_edges[c + 1], y_edges[r], projection, center_lon)
+            else {
+                continue;
+            };
+            let Some(p2) =
+                project_lonlat_shifted(x_edges[c + 1], y_edges[r + 1], projection, center_lon)
+            else {
+                continue;
+            };
+            let Some(p3) =
+                project_lonlat_shifted(x_edges[c], y_edges[r + 1], projection, center_lon)
+            else {
+                continue;
+            };
+            let min_px = p0[0].min(p1[0]).min(p2[0]).min(p3[0]);
+            let max_px = p0[0].max(p1[0]).max(p2[0]).max(p3[0]);
+            if max_px - min_px > jump_x {
+                continue;
+            }
+            let min_py = p0[1].min(p1[1]).min(p2[1]).min(p3[1]);
+            let max_py = p0[1].max(p1[1]).max(p2[1]).max(p3[1]);
+            if max_py - min_py > jump_y {
+                continue;
+            }
+            let (Some(s0), Some(s1), Some(s2), Some(s3)) = (
+                mapper.map_point(p0[0], p0[1]),
+                mapper.map_point(p1[0], p1[1]),
+                mapper.map_point(p2[0], p2[1]),
+                mapper.map_point(p3[0], p3[1]),
+            ) else {
+                continue;
+            };
+            let col = cmap.sample(mapper.color_norm.normalize(val, lo, hi));
+            let fill_alpha = (col.a * eff_alpha).clamp(0.0, 1.0);
+            if fill_alpha <= 0.0 {
+                continue;
+            }
+            let rgb = col.to_svg_rgb();
+            let _ = write!(
+                out,
+                "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{rgb}\"",
+                s0.0, s0.1, s1.0, s1.1, s2.0, s2.1, s3.0, s3.1
+            );
+            push_opacity_attr(out, "fill-opacity", fill_alpha);
+            let _ = write!(out, " stroke=\"{rgb}\" stroke-width=\"0.25\"");
+            push_opacity_attr(out, "stroke-opacity", fill_alpha);
+            out.push_str("/>\n");
+        }
+    }
+    out.push_str("</g>\n");
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_geo_image(
+    out: &mut String,
+    spec: &FigureSpec,
+    data: &[f64],
+    nrows: usize,
+    ncols: usize,
+    extent: Option<[f64; 4]>,
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    origin_lower: bool,
+    alpha: f32,
+    projection: GeoProjection,
+    center_lon: f64,
+    mapper: &DataMapper2D<'_>,
+) -> Result<(), SvgError> {
+    if nrows == 0 || ncols == 0 || data.len() != nrows * ncols {
+        return Ok(());
+    }
+    let [xmin, xmax, ymin, ymax] = extent.unwrap_or([-180.0, 180.0, -90.0, 90.0]);
+    let x_edges: Vec<f64> = (0..=ncols)
+        .map(|c| xmin + (xmax - xmin) * (c as f64 / ncols as f64))
+        .collect();
+    let y_edges: Vec<f64> = (0..=nrows)
+        .map(|r| ymin + (ymax - ymin) * (r as f64 / nrows as f64))
+        .collect();
+    let z_oriented: Vec<f64> = if origin_lower {
+        data.to_vec()
+    } else {
+        let mut flipped = Vec::with_capacity(data.len());
+        for r in 0..nrows {
+            let src_r = nrows - 1 - r;
+            flipped.extend_from_slice(&data[src_r * ncols..(src_r + 1) * ncols]);
+        }
+        flipped
+    };
+    render_geo_quadmesh(
+        out,
+        spec,
+        &x_edges,
+        &y_edges,
+        &z_oriented,
+        nrows,
+        ncols,
+        colormap,
+        vmin,
+        vmax,
+        alpha,
+        projection,
+        center_lon,
+        mapper,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_geo_contour(
+    out: &mut String,
+    spec: &FigureSpec,
+    x: &[f64],
+    y: &[f64],
+    z: &[f64],
+    nrows: usize,
+    ncols: usize,
+    levels: &[f64],
+    filled: bool,
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    linewidth: f64,
+    alpha: f32,
+    projection: GeoProjection,
+    center_lon: f64,
+    mapper: &DataMapper2D<'_>,
+) -> Result<(), SvgError> {
+    if nrows < 2 || ncols < 2 || z.len() != nrows * ncols {
+        return Ok(());
+    }
+    let is_1d = x.len() == ncols && y.len() == nrows;
+    let is_2d = x.len() == nrows * ncols && y.len() == nrows * ncols;
+    if !is_1d && !is_2d {
+        return Ok(());
+    }
+    let cmap = spec.resolve_colormap(colormap)?;
+    let (zmin, zmax) = resolve_vmin_vmax(z, None, None);
+
+    let mut resolved_levels: Vec<f64> = levels.iter().copied().filter(|v| v.is_finite()).collect();
+    resolved_levels.sort_by(|a, b| a.total_cmp(b));
+    resolved_levels.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
+    if resolved_levels.is_empty() || (filled && resolved_levels.len() < 2) {
+        let n_auto = 8usize;
+        let span = if (zmax - zmin).abs() < 1e-15 {
+            1.0
+        } else {
+            zmax - zmin
+        };
+        resolved_levels = (0..=n_auto)
+            .map(|i| zmin + span * (i as f64 / n_auto as f64))
+            .collect();
+    }
+
+    let default_vmin = resolved_levels.first().copied().unwrap_or(zmin);
+    let default_vmax = resolved_levels.last().copied().unwrap_or(zmax);
+    let lo = vmin.filter(|v| v.is_finite()).unwrap_or(default_vmin);
+    let hi = vmax.filter(|v| v.is_finite()).unwrap_or(default_vmax);
+
+    if filled {
+        let n_inner = resolved_levels.len().saturating_sub(1);
+        if n_inner == 0 {
+            return Ok(());
+        }
+        let first = resolved_levels[0];
+        let last = resolved_levels[n_inner];
+        let lo_sentinel = zmin.min(first) - 1e6;
+        let hi_sentinel = zmax.max(last) + 1e6;
+        let mut bands: Vec<(f64, f64, Color)> = Vec::with_capacity(n_inner + 2);
+        bands.push((lo_sentinel, first, cmap.sample(0.0)));
+        for b in 0..n_inner {
+            let blo = resolved_levels[b];
+            let bhi = resolved_levels[b + 1];
+            let mid = 0.5 * (blo + bhi);
+            let col = cmap.sample(mapper.color_norm.normalize(mid, lo, hi));
+            bands.push((blo, bhi, col));
+        }
+        bands.push((last, hi_sentinel, cmap.sample(1.0)));
+
+        let (xmin_p, xmax_p, ymin_p, ymax_p) = projection_bounds(projection);
+        let jump_x = 0.45 * (xmax_p - xmin_p);
+        let jump_y = 0.45 * (ymax_p - ymin_p);
+        let mut band_paths = vec![String::new(); bands.len()];
+        let last_band_idx = bands.len() - 1;
+
+        let get_pt = |r: usize, c: usize| -> ([f64; 2], f64) {
+            let v = z[r * ncols + c];
+            if is_1d {
+                ([x[c], y[r]], v)
+            } else {
+                let idx = r * ncols + c;
+                ([x[idx], y[idx]], v)
+            }
+        };
+
+        for r in 0..(nrows - 1) {
+            for c in 0..(ncols - 1) {
+                let (p0, v0) = get_pt(r, c);
+                let (p1, v1) = get_pt(r, c + 1);
+                let (p2, v2) = get_pt(r + 1, c + 1);
+                let (p3, v3) = get_pt(r + 1, c);
+                if !v0.is_finite()
+                    || !v1.is_finite()
+                    || !v2.is_finite()
+                    || !v3.is_finite()
+                    || !p0[0].is_finite()
+                    || !p0[1].is_finite()
+                    || !p1[0].is_finite()
+                    || !p1[1].is_finite()
+                    || !p2[0].is_finite()
+                    || !p2[1].is_finite()
+                    || !p3[0].is_finite()
+                    || !p3[1].is_finite()
+                {
+                    continue;
+                }
+
+                let tris = [
+                    [(p0, v0), (p1, v1), (p2, v2)],
+                    [(p0, v0), (p2, v2), (p3, v3)],
+                ];
+                for tri in &tris {
+                    let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
+                    let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
+                    for (b, &(blo, bhi, _)) in bands.iter().enumerate() {
+                        if b == 0 {
+                            if tmin >= first {
+                                continue;
+                            }
+                        } else if b == last_band_idx {
+                            if tmax <= last {
+                                continue;
+                            }
+                        } else if tmax < blo || tmin > bhi {
+                            continue;
+                        }
+                        let poly = clip_tri_to_band(tri, blo, bhi);
+                        if poly.len() < 3 {
+                            continue;
+                        }
+                        let mut proj_pts = Vec::with_capacity(poly.len());
+                        let mut min_px = f64::INFINITY;
+                        let mut max_px = f64::NEG_INFINITY;
+                        let mut min_py = f64::INFINITY;
+                        let mut max_py = f64::NEG_INFINITY;
+                        let mut all_ok = true;
+                        for &(lon, lat) in &poly {
+                            if let Some([px, py]) =
+                                project_lonlat_shifted(lon, lat, projection, center_lon)
+                            {
+                                min_px = min_px.min(px);
+                                max_px = max_px.max(px);
+                                min_py = min_py.min(py);
+                                max_py = max_py.max(py);
+                                proj_pts.push((px, py));
+                            } else {
+                                all_ok = false;
+                                break;
+                            }
+                        }
+                        if !all_ok || max_px - min_px > jump_x || max_py - min_py > jump_y {
+                            continue;
+                        }
+                        let mut mapped = Vec::with_capacity(proj_pts.len());
+                        for &(px, py) in &proj_pts {
+                            if let Some(mp) = mapper.map_point(px, py) {
+                                mapped.push(mp);
+                            } else {
+                                all_ok = false;
+                                break;
+                            }
+                        }
+                        if !all_ok || mapped.len() < 3 {
+                            continue;
+                        }
+                        let path = &mut band_paths[b];
+                        if !path.is_empty() {
+                            path.push(' ');
+                        }
+                        let _ = write!(path, "M {:.2} {:.2}", mapped[0].0, mapped[0].1);
+                        for &(mx, my) in &mapped[1..] {
+                            let _ = write!(path, " L {mx:.2} {my:.2}");
+                        }
+                        path.push_str(" Z");
+                    }
+                }
+            }
+        }
+
+        for ((_, _, col), path_d) in bands.into_iter().zip(band_paths.into_iter()) {
+            if path_d.is_empty() {
+                continue;
+            }
+            let fill_alpha = (col.a * alpha).clamp(0.0, 1.0);
+            if fill_alpha <= 0.0 {
+                continue;
+            }
+            let _ = write!(
+                out,
+                "<path d=\"{path_d}\" fill=\"{}\" stroke=\"none\" shape-rendering=\"crispEdges\"",
+                col.to_svg_rgb()
+            );
+            push_opacity_attr(out, "fill-opacity", fill_alpha);
+            out.push_str("/>\n");
+        }
+    } else {
+        let contour_levels = compute_contours(x, y, z, nrows, ncols, &resolved_levels);
+        let lw = linewidth.max(0.5);
+        for cl in contour_levels {
+            let col = cmap.sample(mapper.color_norm.normalize(cl.level, lo, hi));
+            let stroke_alpha = (col.a * alpha).clamp(0.0, 1.0);
+            if stroke_alpha <= 0.0 {
+                continue;
+            }
+            let mut path_d = String::new();
+            for poly in &cl.polylines {
+                let pts: Vec<(f64, f64)> = poly.iter().map(|&[px, py]| (px, py)).collect();
+                let segs = if let GeoProjection::Orthographic {
+                    center_lon: ortho_lon,
+                    center_lat: ortho_lat,
+                } = projection
+                {
+                    orthographic_clip_polyline(&pts, ortho_lon, ortho_lat)
+                } else {
+                    project_polyline_lonlat_shifted(&pts, projection, center_lon)
+                };
+                for seg in &segs {
+                    append_mapped_polyline(&mut path_d, seg, mapper);
+                }
+            }
+            if !path_d.is_empty() {
+                let _ = write!(
+                    out,
+                    "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{lw:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
+                    col.to_svg_rgb()
+                );
+                push_opacity_attr(out, "stroke-opacity", stroke_alpha);
+                out.push_str("/>\n");
+            }
+        }
+    }
+
     Ok(())
 }
 
@@ -842,6 +1801,7 @@ fn render_geo_quiver(
     head_width: f64,
     alpha: f32,
     projection: GeoProjection,
+    center_lon: f64,
     mapper: &DataMapper2D<'_>,
 ) {
     let n = lon.len().min(lat.len()).min(u.len()).min(v.len());
@@ -873,7 +1833,7 @@ fn render_geo_quiver(
         if !u[i].is_finite() || !v[i].is_finite() {
             continue;
         }
-        let Some([p0x, p0y]) = project_lonlat(lon[i], lat[i], projection) else {
+        let Some([p0x, p0y]) = project_lonlat_shifted(lon[i], lat[i], projection, center_lon) else {
             continue;
         };
         let Some((sx, sy)) = mapper.map_point(p0x, p0y) else {
@@ -881,8 +1841,12 @@ fn render_geo_quiver(
         };
 
         let (tx, ty) = if let Some(s) = scale.filter(|s| s.is_finite() && *s > 0.0) {
-            if let Some([p1x, p1y]) = project_lonlat(lon[i] + u[i] * s, lat[i] + v[i] * s, projection)
-                && let Some((ex, ey)) = mapper.map_point(p1x, p1y)
+            if let Some([p1x, p1y]) = project_lonlat_shifted(
+                lon[i] + u[i] * s,
+                lat[i] + v[i] * s,
+                projection,
+                center_lon,
+            ) && let Some((ex, ey)) = mapper.map_point(p1x, p1y)
             {
                 (ex, ey)
             } else {
@@ -892,7 +1856,7 @@ fn render_geo_quiver(
             // Local tangent basis from small lon/lat steps
             let dl = if lon[i] + eps > 180.0 { -eps } else { eps };
             let da = if lat[i] + eps > 89.5 { -eps } else { eps };
-            let ex_dir = project_lonlat(lon[i] + dl, lat[i], projection)
+            let ex_dir = project_lonlat_shifted(lon[i] + dl, lat[i], projection, center_lon)
                 .and_then(|p| mapper.map_point(p[0], p[1]))
                 .map(|(px, py)| {
                     let sign = dl.signum();
@@ -902,7 +1866,7 @@ fn render_geo_quiver(
                     (dx / l, dy / l)
                 })
                 .unwrap_or((1.0, 0.0));
-            let ny_dir = project_lonlat(lon[i], lat[i] + da, projection)
+            let ny_dir = project_lonlat_shifted(lon[i], lat[i] + da, projection, center_lon)
                 .and_then(|p| mapper.map_point(p[0], p[1]))
                 .map(|(px, py)| {
                     let sign = da.signum();
@@ -972,11 +1936,14 @@ pub(crate) fn globe_disc_rect(plot_box: Rect) -> Rect {
 #[allow(clippy::too_many_arguments)]
 pub fn render_axes_globe_3d(
     out: &mut String,
+    spec: &FigureSpec,
     ax: &AxesSpec,
     al: &AxesLayout,
     camera: &Camera3D,
     show_coastlines: bool,
     show_graticules: bool,
+    show_borders: bool,
+    show_rivers: bool,
     ocean_color: Color,
     land_color: Color,
     theme: &Theme,
@@ -1060,7 +2027,7 @@ pub fn render_axes_globe_3d(
     let _ = writeln!(out, "<g clip-path=\"url(#{globe_clip_id})\">");
 
     if show_graticules {
-        let grat = graticule_lines(projection, 30.0, 30.0);
+        let grat = graticule_lines(projection, 20.0, 20.0);
         let mut grat_d = String::new();
         for seg in &grat {
             append_mapped_polyline(&mut grat_d, seg, &mapper);
@@ -1108,6 +2075,30 @@ pub fn render_axes_globe_3d(
                 coast_col.to_svg_rgb()
             );
         }
+    }
+
+    if show_rivers {
+        render_geo_feature_lines(
+            out,
+            world_rivers(),
+            projection,
+            0.0,
+            &mapper,
+            Color::from_rgba8(0x4a, 0x90, 0xd9, 255),
+            0.50,
+        );
+    }
+
+    if show_borders {
+        render_geo_feature_lines(
+            out,
+            world_borders(),
+            projection,
+            0.0,
+            &mapper,
+            Color::from_rgba8(0x64, 0x74, 0x8b, 255),
+            0.40,
+        );
     }
 
     // Data overlays projected onto the front hemisphere
@@ -1178,7 +2169,7 @@ pub fn render_axes_globe_3d(
                 if let Some(ref b) = basis {
                     let n = x.len().min(y.len()).min(z.len());
                     let cmap_ctx = if let Some(cv) = c_values.as_deref() {
-                        let cmap = Colormap::by_name(
+                        let cmap = spec.resolve_colormap(
                             colormap.as_deref().unwrap_or(&theme.cmap_sequential),
                         )?;
                         let (lo, hi) = resolve_vmin_vmax(cv, *vmin, *vmax);
@@ -1232,7 +2223,7 @@ pub fn render_axes_globe_3d(
                 }
             }
             _ => {
-                render_geo_series(out, s, projection, &mapper, theme)?;
+                render_geo_series(out, spec, s, projection, 0.0, &mapper, theme)?;
             }
         }
     }
@@ -1240,7 +2231,11 @@ pub fn render_axes_globe_3d(
     out.push_str("</g>\n");
 
     // 3. Sharp outer circular horizon border
-    let border_col = Color::from_rgba8(0x22, 0x25, 0x2A, 255);
+    let border_col = ax
+        .config
+        .x_color
+        .or(ax.config.y_color)
+        .unwrap_or(Color::from_rgba8(0x22, 0x25, 0x2A, 255));
     let _ = writeln!(
         out,
         "<circle cx=\"{cx:.2}\" cy=\"{cy:.2}\" r=\"{radius_pt:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"0.85\"/>",
@@ -1263,5 +2258,122 @@ fn map_globe_3d_unit(x: f64, y: f64, z: f64) -> Option<[f64; 3]> {
         }
     } else {
         Some(lonlat_to_sphere3d(x, y, 1.0))
+    }
+}
+
+fn render_geo_feature_lines(
+    out: &mut String,
+    lines: &[&[(f64, f64)]],
+    projection: GeoProjection,
+    center_lon: f64,
+    mapper: &DataMapper2D<'_>,
+    stroke_col: Color,
+    stroke_width: f64,
+) {
+    if stroke_col.a <= 0.0 || stroke_width <= 0.0 {
+        return;
+    }
+    let mut path_d = String::new();
+    if let GeoProjection::Orthographic {
+        center_lon: ortho_lon,
+        center_lat: ortho_lat,
+    } = projection
+    {
+        for line in lines {
+            let segs = orthographic_clip_polyline(line, ortho_lon, ortho_lat);
+            for seg in &segs {
+                append_mapped_polyline(&mut path_d, seg, mapper);
+            }
+        }
+    } else {
+        for line in lines {
+            let segs = project_polyline_lonlat_shifted(line, projection, center_lon);
+            for seg in &segs {
+                append_mapped_polyline(&mut path_d, seg, mapper);
+            }
+        }
+    }
+    if !path_d.is_empty() {
+        let _ = write!(
+            out,
+            "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{stroke_width:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
+            stroke_col.to_svg_rgb()
+        );
+        push_opacity_attr(out, "stroke-opacity", stroke_col.a);
+        out.push_str("/>\n");
+    }
+}
+
+fn point_in_single_poly(lon_deg: f64, lat_deg: f64, poly: &[(f64, f64)]) -> bool {
+    if !lon_deg.is_finite() || !lat_deg.is_finite() || !(-90.0..=90.0).contains(&lat_deg) {
+        return false;
+    }
+    if lat_deg <= -89.99 && poly.iter().any(|&(_, lat)| lat <= -89.9) {
+        return true;
+    }
+    let lon = (lon_deg + 180.0).rem_euclid(360.0) - 180.0;
+    let mut inside = false;
+    let n = poly.len();
+    for i in 0..n {
+        let (x1, y1) = poly[i];
+        let (x2, y2) = poly[(i + 1) % n];
+        if (y1 > lat_deg) != (y2 > lat_deg) {
+            let x_intersect = x1 + (lat_deg - y1) * (x2 - x1) / (y2 - y1);
+            if lon < x_intersect {
+                inside = !inside;
+            }
+        }
+    }
+    inside
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn poly_signed_area_2d(ring: &[[f64; 2]]) -> f64 {
+        let mut area = 0.0;
+        for w in ring.windows(2) {
+            area += w[0][0] * w[1][1] - w[1][0] * w[0][1];
+        }
+        if let (Some(first), Some(last)) = (ring.first(), ring.last()) {
+            area += last[0] * first[1] - first[0] * last[1];
+        }
+        0.5 * area
+    }
+
+    #[test]
+    fn orthographic_clip_polygon_closes_along_short_limb_without_slivers() {
+        let coastlines = world_coastlines();
+        // Test many camera centers including default (-55, 28), Europe/Atlantic views near Greenland,
+        // polar views, and equatorial views.
+        for &clat in &[-60.0, -30.0, 0.0, 15.0, 25.0, 28.0, 45.0, 70.0] {
+            for clon in (-180..=165).step_by(15) {
+                let clon = clon as f64;
+                let basis = OrthoBasis::new(clon, clat).unwrap();
+                for (p_idx, poly) in coastlines.iter().enumerate() {
+                    let max_poly_lat = poly.iter().map(|&(_, lat)| lat).fold(f64::NEG_INFINITY, f64::max);
+                    let clipped = orthographic_clip_polygon(poly, clon, clat);
+                    for ring in &clipped.fills {
+                        let area = poly_signed_area_2d(ring).abs();
+                        assert!(
+                            area < 0.65 * std::f64::consts::PI,
+                            "polygon {p_idx} at ({clon}, {clat}) produced oversized clipped ring area {area:.3}"
+                        );
+                        if max_poly_lat < 84.5 {
+                            for &[x, y] in ring {
+                                let zc = (1.0 - x * x - y * y).max(0.0).sqrt();
+                                let p3z = x * basis.east[2] + y * basis.north[2] + zc * basis.view_dir[2];
+                                let pt_lat = p3z.clamp(-1.0, 1.0).asin().to_degrees();
+                                assert!(
+                                    pt_lat <= 85.0,
+                                    "polygon {p_idx} (max_lat={max_poly_lat:.2}) at ({clon}, {clat}) bridged near north pole (lat={pt_lat:.2})"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

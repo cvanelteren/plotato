@@ -10,10 +10,14 @@ pub use latex::latex_to_typst_content;
 
 use glam::Vec3;
 use megaplot_core::{
-    AxesProjection, AxesSpec, BackendKind, ColorNorm, FigureSpec, PatchSpec, RenderBackend,
-    RenderOptions, RenderOutput, ScaleKind, SeriesSpec, Side, scale_normalize,
+    AxesProjection, AxesSpec, BackendKind, ColorNorm, FigureSpec, FormatterSpec, LocatorSpec,
+    PatchSpec, RenderBackend, RenderOptions, RenderOutput, ScaleKind, SeriesSpec, Side,
+    compute_ticks, format_tick_with_spec, scale_normalize,
 };
-use megaplot_geo::{GeoProjection, project_lonlat};
+use megaplot_geo::{
+    GeoProjection, geo_tick_labels, project_lonlat, project_lonlat_shifted,
+    projection_extent_bounds,
+};
 use megaplot_layout::{
     AxesLayout, ColorbarLayout, LayoutError, LayoutResult, LegendLayout, PositionedText, Rect,
     solve_layout,
@@ -69,9 +73,10 @@ pub fn render_typst_with_layout(
     let svg_full = megaplot_export_svg::render_svg_with_layout(spec, layout)?;
     let svg_vector_only = strip_svg_text_elements(&svg_full);
 
+    let theme = &layout.theme;
     let w = layout.figure_width_pt;
     let h = layout.figure_height_pt;
-    let base_pt = spec.theme.font_size.max(1.0);
+    let base_pt = theme.font_size.max(1.0);
 
     let mut labels = Vec::with_capacity(64);
     collect_figure_labels(spec, layout, &mut labels);
@@ -80,7 +85,7 @@ pub fn render_typst_with_layout(
     let _ = writeln!(out, "#set page(width: {w:.2}pt, height: {h:.2}pt, margin: 0pt)");
     let _ = writeln!(
         out,
-        "#set text(font: (\"Helvetica\", \"Liberation Sans\", \"DejaVu Sans\"), size: {base_pt:.2}pt)"
+        "#set text(font: (\"TeX Gyre Heros\", \"DejaVu Sans\", \"Helvetica\", \"Liberation Sans\"), size: {base_pt:.2}pt)"
     );
     out.push_str(
         "#let mp_label(x, y, ax, rot, sz, wt, col, body) = {\n  \
@@ -337,16 +342,17 @@ fn collect_figure_labels<'a>(
     layout: &'a LayoutResult,
     out: &mut Vec<TypstLabel<'a>>,
 ) {
+    let theme = &layout.theme;
     for al in &layout.axes {
         if let Some(ax) = spec.axes_ref(al.axes_id) {
-            collect_axes_labels(ax, al, &spec.theme, out);
+            collect_axes_labels(ax, al, theme, out);
         }
     }
     for cb in &layout.colorbars {
-        collect_colorbar_labels(cb, &spec.theme, out);
+        collect_colorbar_labels(cb, theme, out);
     }
     for leg in &layout.legends {
-        collect_legend_labels(leg, &spec.theme, out);
+        collect_legend_labels(leg, theme, out);
     }
     for span_lbl in &layout.span_labels {
         push_positioned(out, span_lbl);
@@ -363,22 +369,80 @@ fn collect_axes_labels<'a>(
     out: &mut Vec<TypstLabel<'a>>,
 ) {
     match &ax.projection {
-        AxesProjection::Cartesian2D => {
+        AxesProjection::Cartesian2D | AxesProjection::Wcs(_) => {
             collect_axes_2d_labels(ax, al, theme, out);
         }
         AxesProjection::ThreeD(cam) => {
             collect_axes_3d_labels(ax, al, cam, theme, out);
         }
         AxesProjection::Polar => {
-            collect_axes_polar_labels(al, theme, out);
+            collect_axes_polar_labels(ax, al, theme, out);
         }
-        AxesProjection::Geo { .. } | AxesProjection::Globe3D { .. } => {}
+        AxesProjection::Geo {
+            projection,
+            center_lon,
+            lonlim,
+            latlim,
+            boundinglat,
+            lon_step,
+            lat_step,
+            show_labels,
+            show_lon_labels,
+            show_lat_labels,
+            dms,
+            ..
+        } => {
+            collect_axes_geo_labels(
+                ax,
+                al,
+                *projection,
+                *center_lon,
+                *lonlim,
+                *latlim,
+                *boundinglat,
+                *lon_step,
+                *lat_step,
+                *show_labels,
+                *show_lon_labels,
+                *show_lat_labels,
+                *dms,
+                theme,
+                out,
+            );
+        }
+        AxesProjection::Globe3D { .. } => {}
+        AxesProjection::Taylor {
+            quadrant,
+            std_max,
+            ref_std,
+            show_rmsd,
+            corr_ticks,
+            theta_unit,
+            corr_label,
+        } => {
+            collect_axes_taylor_labels(
+                al,
+                *quadrant,
+                *std_max,
+                *ref_std,
+                *show_rmsd,
+                corr_ticks,
+                theta_unit.as_deref(),
+                corr_label.as_deref(),
+                theme,
+                out,
+            );
+        }
     }
 
     collect_axes_annotations(ax, al, theme, out);
+    collect_secondary_axes_labels(ax, al, theme, out);
 
     if let Some(title) = &al.title {
         push_positioned(out, title);
+    }
+    for extra in &al.extra_titles {
+        push_positioned(out, extra);
     }
     if let Some(abc) = &al.abc_label {
         push_positioned(out, abc);
@@ -392,6 +456,10 @@ fn collect_axes_labels<'a>(
 
     for (panel_spec, panel_layout) in ax.panels.iter().zip(al.panels.iter()) {
         collect_axes_labels(&panel_spec.axes, &panel_layout.axes, theme, out);
+    }
+
+    for (inset_spec, inset_layout) in ax.insets.iter().zip(al.insets.iter()) {
+        collect_axes_labels(&inset_spec.axes, &inset_layout.axes, theme, out);
     }
 }
 
@@ -450,7 +518,10 @@ fn series_zorder(s: &SeriesSpec) -> i32 {
         | SeriesSpec::HexBin { zorder, .. }
         | SeriesSpec::Stem { zorder, .. }
         | SeriesSpec::Pie { zorder, .. }
-        | SeriesSpec::StreamPlot { zorder, .. } => *zorder,
+        | SeriesSpec::StreamPlot { zorder, .. }
+        | SeriesSpec::Barbs { zorder, .. }
+        | SeriesSpec::TriColor { zorder, .. }
+        | SeriesSpec::TriContour { zorder, .. } => *zorder,
         SeriesSpec::Surface3D { .. }
         | SeriesSpec::Scatter3D { .. }
         | SeriesSpec::Line3D { .. }
@@ -659,9 +730,75 @@ fn collect_axes_2d_labels<'a>(
     collect_pie_labels(ax, pb, theme, out);
     collect_arrow_patch_labels(&ax.patches, &mapper, theme, out);
 
-    let tick_out = match theme.tick_direction {
+    let dir_x = al.tick_dir_x.unwrap_or(theme.tick_direction);
+    let dir_y = al.tick_dir_y.unwrap_or(theme.tick_direction);
+    let tick_out_x = match dir_x {
         TickDirection::Out | TickDirection::InOut => theme.tick_major_size,
         TickDirection::In => 0.0,
+    };
+    let tick_out_y = match dir_y {
+        TickDirection::Out | TickDirection::InOut => theme.tick_major_size,
+        TickDirection::In => 0.0,
+    };
+    let tick_fs_x = al
+        .tick_label_size_x
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .unwrap_or(theme.tick_label_size);
+    let tick_fs_y = al
+        .tick_label_size_y
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .unwrap_or(theme.tick_label_size);
+
+    let x_spine_centered = al.x_spine_loc.as_deref().is_some_and(|l| {
+        matches!(
+            l.trim().to_ascii_lowercase().as_str(),
+            "zero" | "center" | "centre"
+        )
+    });
+    let y_spine_centered = al.y_spine_loc.as_deref().is_some_and(|l| {
+        matches!(
+            l.trim().to_ascii_lowercase().as_str(),
+            "zero" | "center" | "centre"
+        )
+    });
+    let x_spine_y = match al.x_spine_loc.as_deref().map(str::trim) {
+        Some(l) if l.eq_ignore_ascii_case("zero") => {
+            let py = mapper.map_y(0.0);
+            if py.is_finite() {
+                py.clamp(pb.y, pb.bottom())
+            } else {
+                pb.bottom()
+            }
+        }
+        Some(l) if l.eq_ignore_ascii_case("center") || l.eq_ignore_ascii_case("centre") => {
+            pb.center_y()
+        }
+        Some(l) if l.eq_ignore_ascii_case("top") => pb.y,
+        _ => pb.bottom(),
+    };
+    let y_spine_x = match al.y_spine_loc.as_deref().map(str::trim) {
+        Some(l) if l.eq_ignore_ascii_case("zero") => {
+            let px = mapper.map_x(0.0);
+            if px.is_finite() {
+                px.clamp(pb.x, pb.right())
+            } else {
+                pb.x
+            }
+        }
+        Some(l) if l.eq_ignore_ascii_case("center") || l.eq_ignore_ascii_case("centre") => {
+            pb.center_x()
+        }
+        Some(l) if l.eq_ignore_ascii_case("right") => pb.right(),
+        _ => pb.x,
+    };
+
+    let x_on_top = al.x_tick_loc == Some(Side::Top);
+    let x_tick_y = if al.x_tick_loc.is_none() && x_spine_centered {
+        x_spine_y
+    } else if x_on_top {
+        pb.y
+    } else {
+        pb.bottom()
     };
 
     // X major tick labels
@@ -671,22 +808,35 @@ fn collect_axes_2d_labels<'a>(
             if !px.is_finite() || px < pb.x - 0.5 || px > pb.right() + 0.5 || t.label.is_empty() {
                 continue;
             }
-            let (_, th) = estimate_text_size(&t.label, theme.tick_label_size, false);
-            let rot = ax.config.tick_rotation_x;
+            let (_, th) = estimate_text_size(&t.label, tick_fs_x, false);
+            let rot = al.tick_rotation_x;
             let cos_t = rot.to_radians().cos().abs();
-            let anchor_y = pb.bottom() + tick_out + theme.tick_major_pad + 0.5 * th * cos_t;
-            let align = if rot > 1e-6 {
-                TextAlign::Left
-            } else if rot < -1e-6 {
-                TextAlign::Right
+            let (anchor_y, align) = if x_on_top {
+                let ay = x_tick_y - tick_out_x - theme.tick_major_pad - 0.5 * th * cos_t;
+                let aln = if rot > 1e-6 {
+                    TextAlign::Right
+                } else if rot < -1e-6 {
+                    TextAlign::Left
+                } else {
+                    TextAlign::Center
+                };
+                (ay, aln)
             } else {
-                TextAlign::Center
+                let ay = x_tick_y + tick_out_x + theme.tick_major_pad + 0.5 * th * cos_t;
+                let aln = if rot > 1e-6 {
+                    TextAlign::Left
+                } else if rot < -1e-6 {
+                    TextAlign::Right
+                } else {
+                    TextAlign::Center
+                };
+                (ay, aln)
             };
             out.push(TypstLabel {
                 text: Cow::Borrowed(&t.label),
                 x: px,
                 y: anchor_y,
-                font_size: theme.tick_label_size,
+                font_size: tick_fs_x,
                 weight: FontWeight::Normal,
                 color: theme.tick_color,
                 align,
@@ -694,6 +844,15 @@ fn collect_axes_2d_labels<'a>(
             });
         }
     }
+
+    let y_on_right = al.y_tick_loc == Some(Side::Right);
+    let y_tick_x = if al.y_tick_loc.is_none() && y_spine_centered {
+        y_spine_x
+    } else if y_on_right {
+        pb.right()
+    } else {
+        pb.x
+    };
 
     // Y major tick labels
     if al.show_y_ticklabels {
@@ -703,19 +862,28 @@ fn collect_axes_2d_labels<'a>(
             {
                 continue;
             }
-            let label_x = pb.x - tick_out - theme.tick_major_pad;
+            let (label_x, align) = if y_on_right {
+                (y_tick_x + tick_out_y + theme.tick_major_pad, TextAlign::Left)
+            } else {
+                (y_tick_x - tick_out_y - theme.tick_major_pad, TextAlign::Right)
+            };
             out.push(TypstLabel {
                 text: Cow::Borrowed(&t.label),
                 x: label_x,
                 y: py,
-                font_size: theme.tick_label_size,
+                font_size: tick_fs_y,
                 weight: FontWeight::Normal,
                 color: theme.tick_color,
-                align: TextAlign::Right,
-                rotation_deg: 0.0,
+                align,
+                rotation_deg: al.tick_rotation_y,
             });
         }
     }
+
+    let tick_out = match theme.tick_direction {
+        TickDirection::Out | TickDirection::InOut => theme.tick_major_size,
+        TickDirection::In => 0.0,
+    };
 
     // Twin-X right ticks & label
     if let (Some(tx), Some(tx_layout)) = (ax.twin_x.as_deref(), al.twin_x.as_deref()) {
@@ -787,7 +955,420 @@ fn collect_axes_2d_labels<'a>(
     }
 }
 
+fn collect_secondary_axes_labels<'a>(
+    ax: &'a AxesSpec,
+    al: &'a AxesLayout,
+    theme: &Theme,
+    out: &mut Vec<TypstLabel<'a>>,
+) {
+    if al.secondary_axes.is_empty() {
+        return;
+    }
+
+    let pb = al.plot_box;
+    let mapper = Mapper2D {
+        plot_box: pb,
+        x_bounds: al.x_bounds,
+        y_bounds: al.y_bounds,
+        xscale: &ax.config.xscale,
+        yscale: &ax.config.yscale,
+        invert_x: ax.config.invert_x,
+        invert_y: ax.config.invert_y,
+    };
+
+    let tick_mark = match theme.tick_direction {
+        TickDirection::Out | TickDirection::InOut => theme.tick_major_size,
+        TickDirection::In => 0.0,
+    };
+    let hides_cartesian = matches!(
+        ax.projection,
+        AxesProjection::Polar
+            | AxesProjection::Geo { .. }
+            | AxesProjection::Globe3D { .. }
+            | AxesProjection::Taylor { .. }
+    ) || is_pie_only(ax);
+
+    let xtick_space = if al.show_x_ticklabels && !al.x_ticks.major.is_empty() {
+        let theta = ax.config.tick_rotation_x.to_radians().abs();
+        let sin_t = theta.sin();
+        let cos_t = theta.cos();
+        let max_h = al
+            .x_ticks
+            .major
+            .iter()
+            .map(|t| {
+                let (tw, th) = estimate_text_size(&t.label, theme.tick_label_size, false);
+                tw * sin_t + th * cos_t
+            })
+            .fold(0.0_f64, f64::max);
+        tick_mark + theme.tick_major_pad + max_h
+    } else if !hides_cartesian && !al.x_ticks.major.is_empty() {
+        tick_mark
+    } else {
+        0.0
+    };
+
+    let xlabel_space = al
+        .xlabel
+        .as_ref()
+        .map(|lbl| {
+            let (_, h) = estimate_text_size(&lbl.text, theme.label_size, false);
+            theme.label_pad + h
+        })
+        .unwrap_or(0.0);
+
+    let ytick_space = if al.show_y_ticklabels && !al.y_ticks.major.is_empty() {
+        let max_w = al
+            .y_ticks
+            .major
+            .iter()
+            .map(|t| estimate_text_size(&t.label, theme.tick_label_size, false).0)
+            .fold(0.0_f64, f64::max);
+        tick_mark + theme.tick_major_pad + max_w
+    } else if !hides_cartesian && !al.y_ticks.major.is_empty() {
+        tick_mark
+    } else {
+        0.0
+    };
+
+    let ylabel_space = al
+        .ylabel
+        .as_ref()
+        .map(|lbl| {
+            let (_, h) = estimate_text_size(&lbl.text, theme.label_size, false);
+            theme.label_pad + h
+        })
+        .unwrap_or(0.0);
+
+    let twin_x_space = al
+        .twin_x
+        .as_deref()
+        .map(|tx| {
+            let ts = if !tx.ticks.major.is_empty() {
+                let max_w = tx
+                    .ticks
+                    .major
+                    .iter()
+                    .map(|t| estimate_text_size(&t.label, theme.tick_label_size, false).0)
+                    .fold(0.0_f64, f64::max);
+                tick_mark + theme.tick_major_pad + max_w
+            } else {
+                0.0
+            };
+            let ls = tx
+                .label
+                .as_ref()
+                .map(|lbl| {
+                    let (_, h) = estimate_text_size(&lbl.text, theme.label_size, false);
+                    theme.label_pad + h
+                })
+                .unwrap_or(0.0);
+            ts + ls
+        })
+        .unwrap_or(0.0);
+
+    let twin_y_space = al
+        .twin_y
+        .as_deref()
+        .map(|ty| {
+            let ts = if !ty.ticks.major.is_empty() {
+                let max_h = ty
+                    .ticks
+                    .major
+                    .iter()
+                    .map(|t| estimate_text_size(&t.label, theme.tick_label_size, false).1)
+                    .fold(0.0_f64, f64::max);
+                tick_mark + theme.tick_major_pad + max_h
+            } else {
+                0.0
+            };
+            let ls = ty
+                .label
+                .as_ref()
+                .map(|lbl| {
+                    let (_, h) = estimate_text_size(&lbl.text, theme.label_size, false);
+                    theme.label_pad + h
+                })
+                .unwrap_or(0.0);
+            ts + ls
+        })
+        .unwrap_or(0.0);
+
+    let mut top_off = twin_y_space;
+    let mut right_off = twin_x_space;
+    let mut bottom_off = xtick_space + xlabel_space;
+    let mut left_off = ytick_space + ylabel_space;
+
+    for sec in &al.secondary_axes {
+        let horizontal = matches!(sec.side, Side::Top | Side::Bottom);
+        let sec_tick_space = if sec.ticks.is_empty() {
+            0.0
+        } else if horizontal {
+            let max_h = sec
+                .ticks
+                .iter()
+                .map(|(_, lbl)| estimate_text_size(lbl, theme.tick_label_size, false).1)
+                .fold(0.0_f64, f64::max);
+            tick_mark + theme.tick_major_pad + max_h
+        } else {
+            let max_w = sec
+                .ticks
+                .iter()
+                .map(|(_, lbl)| estimate_text_size(lbl, theme.tick_label_size, false).0)
+                .fold(0.0_f64, f64::max);
+            tick_mark + theme.tick_major_pad + max_w
+        };
+
+        for (val, tick_lbl) in &sec.ticks {
+            if tick_lbl.is_empty() || !val.is_finite() {
+                continue;
+            }
+            let (_, th) = estimate_text_size(tick_lbl, theme.tick_label_size, false);
+            match sec.side {
+                Side::Top => {
+                    let px = mapper.map_x(*val);
+                    if !px.is_finite() || px < pb.x - 0.5 || px > pb.right() + 0.5 {
+                        continue;
+                    }
+                    out.push(TypstLabel {
+                        text: Cow::Borrowed(tick_lbl),
+                        x: px,
+                        y: pb.y - top_off - tick_mark - theme.tick_major_pad - 0.5 * th,
+                        font_size: theme.tick_label_size,
+                        weight: FontWeight::Normal,
+                        color: theme.tick_color,
+                        align: TextAlign::Center,
+                        rotation_deg: 0.0,
+                    });
+                }
+                Side::Bottom => {
+                    let px = mapper.map_x(*val);
+                    if !px.is_finite() || px < pb.x - 0.5 || px > pb.right() + 0.5 {
+                        continue;
+                    }
+                    out.push(TypstLabel {
+                        text: Cow::Borrowed(tick_lbl),
+                        x: px,
+                        y: pb.bottom() + bottom_off + tick_mark + theme.tick_major_pad + 0.5 * th,
+                        font_size: theme.tick_label_size,
+                        weight: FontWeight::Normal,
+                        color: theme.tick_color,
+                        align: TextAlign::Center,
+                        rotation_deg: 0.0,
+                    });
+                }
+                Side::Right => {
+                    let py = mapper.map_y(*val);
+                    if !py.is_finite() || py < pb.y - 0.5 || py > pb.bottom() + 0.5 {
+                        continue;
+                    }
+                    out.push(TypstLabel {
+                        text: Cow::Borrowed(tick_lbl),
+                        x: pb.right() + right_off + tick_mark + theme.tick_major_pad,
+                        y: py,
+                        font_size: theme.tick_label_size,
+                        weight: FontWeight::Normal,
+                        color: theme.tick_color,
+                        align: TextAlign::Left,
+                        rotation_deg: 0.0,
+                    });
+                }
+                Side::Left => {
+                    let py = mapper.map_y(*val);
+                    if !py.is_finite() || py < pb.y - 0.5 || py > pb.bottom() + 0.5 {
+                        continue;
+                    }
+                    out.push(TypstLabel {
+                        text: Cow::Borrowed(tick_lbl),
+                        x: pb.x - left_off - tick_mark - theme.tick_major_pad,
+                        y: py,
+                        font_size: theme.tick_label_size,
+                        weight: FontWeight::Normal,
+                        color: theme.tick_color,
+                        align: TextAlign::Right,
+                        rotation_deg: 0.0,
+                    });
+                }
+            }
+        }
+
+        let sec_label_space = sec
+            .label
+            .as_ref()
+            .map(|lbl| {
+                push_positioned(out, lbl);
+                let (_, h) = estimate_text_size(&lbl.text, theme.label_size, false);
+                theme.label_pad + h
+            })
+            .unwrap_or(0.0);
+
+        let total = sec_tick_space + sec_label_space;
+        match sec.side {
+            Side::Top => top_off += total,
+            Side::Right => right_off += total,
+            Side::Bottom => bottom_off += total,
+            Side::Left => left_off += total,
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_axes_geo_labels<'a>(
+    ax: &'a AxesSpec,
+    al: &'a AxesLayout,
+    projection: GeoProjection,
+    center_lon: f64,
+    lonlim: Option<(f64, f64)>,
+    latlim: Option<(f64, f64)>,
+    boundinglat: Option<f64>,
+    lon_step_opt: Option<f64>,
+    lat_step_opt: Option<f64>,
+    show_labels: bool,
+    show_lon_labels: Option<bool>,
+    show_lat_labels: Option<bool>,
+    dms: bool,
+    theme: &Theme,
+    out: &mut Vec<TypstLabel<'a>>,
+) {
+    let emit_lon = show_lon_labels.unwrap_or(show_labels);
+    let emit_lat = show_lat_labels.unwrap_or(show_labels);
+    if !emit_lon && !emit_lat {
+        return;
+    }
+    let default_step = if matches!(projection, GeoProjection::Orthographic { .. }) {
+        20.0
+    } else {
+        30.0
+    };
+    let resolve_step = |explicit: Option<f64>, span: Option<f64>| -> f64 {
+        if let Some(s) = explicit
+            && s.is_finite()
+            && s > 0.0
+        {
+            return s;
+        }
+        if let Some(sp) = span
+            && sp.is_finite()
+            && sp > 0.0
+        {
+            if sp <= 6.0 {
+                return 1.0;
+            }
+            if sp <= 14.0 {
+                return 2.0;
+            }
+            if sp <= 30.0 {
+                return 5.0;
+            }
+            if sp <= 60.0 {
+                return 10.0;
+            }
+            if sp <= 100.0 {
+                return 15.0;
+            }
+            if sp <= 160.0 {
+                return 20.0;
+            }
+        }
+        default_step
+    };
+    let lon_span = lonlim.map(|(a, b)| (b - a).abs());
+    let lat_span = latlim
+        .map(|(a, b)| (b - a).abs())
+        .or_else(|| boundinglat.filter(|b| b.is_finite()).map(|b| (90.0 - b.abs()).clamp(1.0, 90.0)));
+    let lon_step = resolve_step(lon_step_opt, lon_span);
+    let lat_step = resolve_step(lat_step_opt, lat_span);
+
+    let ext_bounds = projection_extent_bounds(projection, center_lon, lonlim, latlim, boundinglat);
+    let mapper = Mapper2D {
+        plot_box: al.plot_box,
+        x_bounds: al.x_bounds,
+        y_bounds: al.y_bounds,
+        xscale: &ScaleKind::Linear,
+        yscale: &ScaleKind::Linear,
+        invert_x: ax.config.invert_x,
+        invert_y: ax.config.invert_y,
+    };
+    let (map_cx, map_cy) = mapper
+        .map_point(
+            0.5 * (ext_bounds.0 + ext_bounds.1),
+            0.5 * (ext_bounds.2 + ext_bounds.3),
+        )
+        .unwrap_or_else(|| (al.plot_box.center_x(), al.plot_box.center_y()));
+
+    let ticks = geo_tick_labels(
+        projection,
+        center_lon,
+        lon_step,
+        lat_step,
+        lonlim,
+        latlim,
+        boundinglat,
+        dms,
+    );
+    let fs = (theme.tick_label_size * 0.92).max(6.5);
+    let pad = theme.tick_major_pad.max(3.0) + 1.5;
+    let is_polar_rim = projection.is_polar() && lonlim.is_none() && latlim.is_none();
+    let collapses_poles = matches!(
+        projection,
+        GeoProjection::Mollweide
+            | GeoProjection::Hammer
+            | GeoProjection::Aitoff
+            | GeoProjection::Sinusoidal
+    ) && lonlim.is_none()
+        && latlim.is_none();
+
+    for tick in ticks {
+        if (tick.is_lon && !emit_lon) || (!tick.is_lon && !emit_lat) {
+            continue;
+        }
+        let Some((sx, sy)) = mapper.map_point(tick.x, tick.y) else {
+            continue;
+        };
+        let (_, th) = estimate_text_size(&tick.label, fs, false);
+        let (lx, ly, align) = if is_polar_rim {
+            let dx = sx - map_cx;
+            let dy = sy - map_cy;
+            let dist = dx.hypot(dy).max(1e-6);
+            let ux = dx / dist;
+            let uy = dy / dist;
+            let mut py = sy + uy * pad;
+            if uy.abs() > 0.7 {
+                py += uy.signum() * 0.35 * th;
+            }
+            let align = if ux > 0.25 {
+                TextAlign::Left
+            } else if ux < -0.25 {
+                TextAlign::Right
+            } else {
+                TextAlign::Center
+            };
+            (sx + ux * pad, py, align)
+        } else if collapses_poles && tick.is_lon {
+            (sx, sy + 0.5 * th + 2.0, TextAlign::Center)
+        } else {
+            match tick.side {
+                0 => (sx, sy + pad + 0.5 * th, TextAlign::Center),
+                1 => (sx, sy - pad - 0.5 * th, TextAlign::Center),
+                2 => (sx - pad, sy, TextAlign::Right),
+                _ => (sx + pad, sy, TextAlign::Left),
+            }
+        };
+        out.push(TypstLabel {
+            text: Cow::Owned(tick.label),
+            x: lx,
+            y: ly,
+            font_size: fs,
+            weight: FontWeight::Normal,
+            color: theme.tick_color,
+            align,
+            rotation_deg: 0.0,
+        });
+    }
+}
+
 fn collect_axes_polar_labels<'a>(
+    ax: &'a AxesSpec,
     al: &'a AxesLayout,
     theme: &Theme,
     out: &mut Vec<TypstLabel<'a>>,
@@ -799,17 +1380,96 @@ fn collect_axes_polar_labels<'a>(
     let (r_min, r_max) = al.y_bounds;
     let cx = pb.center_x();
     let cy = pb.center_y();
-    let span = r_max - r_min;
+    let polar = &ax.config.polar;
+    let r_origin = polar
+        .r0
+        .filter(|v| v.is_finite())
+        .map(|r0| if r0 < r_min { r0 } else { r_min })
+        .unwrap_or(r_min);
+    let r_scale_log = polar.r_scale_log || matches!(ax.config.yscale, ScaleKind::Log { .. });
+    let theta0_rad = if polar.theta0_deg.is_finite() {
+        polar.theta0_deg.to_radians()
+    } else {
+        0.0
+    };
+    let theta_dir = if polar.theta_dir.is_finite() && polar.theta_dir < 0.0 {
+        -1.0
+    } else {
+        1.0
+    };
+    let screen_angle = |theta_rad: f64| theta0_rad + theta_dir * theta_rad;
 
-    let label_angle = 22.5_f64.to_radians();
-    for t in &al.y_ticks.major {
-        if t.label.is_empty() || !t.value.is_finite() || !span.is_finite() || span.abs() < 1e-30 {
+    let log_lo = if r_origin > 0.0 {
+        r_origin
+    } else if r_min > 0.0 {
+        r_min
+    } else {
+        (r_max * 1e-3).min(1.0).max(1e-12)
+    };
+    let r_to_px = |r: f64| -> Option<f64> {
+        if !r.is_finite() {
+            return None;
+        }
+        if r_scale_log {
+            if r <= 0.0 || r_max <= log_lo {
+                return None;
+            }
+            let ls = r_max.log10() - log_lo.log10();
+            if ls.abs() < 1e-30 {
+                return None;
+            }
+            Some(((r.log10() - log_lo.log10()) / ls).max(0.0) * radius)
+        } else {
+            let span = r_max - r_origin;
+            if !span.is_finite() || span.abs() < 1e-30 {
+                return None;
+            }
+            Some(((r - r_origin) / span).max(0.0) * radius)
+        }
+    };
+    let r_inner = if r_origin < r_min {
+        r_to_px(r_min).unwrap_or(0.0).clamp(0.0, (radius - 1.0).max(0.0))
+    } else {
+        0.0
+    };
+
+    let sector_deg = polar.thetalim.and_then(|(a, b)| {
+        let span = (b - a).abs();
+        if a.is_finite() && b.is_finite() && span > 1e-6 && span < 360.0 - 1e-6 {
+            Some((a.min(b), a.max(b)))
+        } else {
+            None
+        }
+    });
+
+    let r_ticks_owned;
+    let r_ticks = if r_scale_log
+        && !matches!(ax.config.yscale, ScaleKind::Log { .. })
+        && ax.config.y_locator.is_none()
+        && ax.config.yticks.is_none()
+    {
+        r_ticks_owned = compute_ticks(log_lo, r_max, &ScaleKind::Log { base: 10.0 }, 5);
+        &r_ticks_owned
+    } else {
+        &al.y_ticks
+    };
+
+    let r_pos_deg = if let Some((t0, t1)) = sector_deg {
+        polar.r_label_pos_deg.clamp(t0, t1)
+    } else {
+        polar.r_label_pos_deg
+    };
+    let label_angle = screen_angle(r_pos_deg.to_radians());
+    for t in &r_ticks.major {
+        if t.label.is_empty() {
             continue;
         }
-        let pr = ((t.value - r_min) / span).max(0.0) * radius;
-        if pr > 2.0 && pr <= radius + 0.5 {
+        if let Some(pr) = r_to_px(t.value)
+            && pr > r_inner + 2.0
+            && pr <= radius + 0.5
+        {
             out.push(TypstLabel {
-                text: Cow::Borrowed(&t.label),
+                text: Cow::Owned(t.label.clone()),
                 x: cx + pr * label_angle.cos(),
                 y: cy - pr * label_angle.sin(),
                 font_size: (theme.tick_label_size * 0.9).max(6.0),
@@ -821,12 +1481,67 @@ fn collect_axes_polar_labels<'a>(
         }
     }
 
+    let step_deg = polar
+        .theta_step_deg
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .or_else(|| match ax.config.x_locator.as_ref() {
+            Some(LocatorSpec::Multiple { base, .. }) if base.is_finite() && *base > 0.0 => {
+                Some(*base)
+            }
+            _ => None,
+        })
+        .unwrap_or_else(|| {
+            if let Some((t0, t1)) = sector_deg {
+                let span = (t1 - t0).abs();
+                if span <= 60.0 {
+                    15.0
+                } else if span <= 135.0 {
+                    30.0
+                } else {
+                    45.0
+                }
+            } else {
+                45.0
+            }
+        });
+    let mut spoke_degs = Vec::new();
+    if let Some((t0, t1)) = sector_deg {
+        let k_min = (t0 / step_deg).ceil() as i32;
+        let k_max = (t1 / step_deg).floor() as i32;
+        for k in k_min..=k_max {
+            spoke_degs.push((k as f64) * step_deg);
+        }
+    } else {
+        let mut i = 0i32;
+        loop {
+            let deg = (i as f64) * step_deg;
+            if deg >= 360.0 - 1e-6 || i > 360 {
+                break;
+            }
+            spoke_degs.push(deg);
+            i += 1;
+        }
+    }
+
     let label_pad = 4.0;
-    for deg in (0..360).step_by(45) {
-        let rad = (deg as f64).to_radians();
+    for (idx, &deg) in spoke_degs.iter().enumerate() {
+        let lbl = match ax.config.x_formatter.as_ref() {
+            Some(FormatterSpec::Null) => continue,
+            Some(fmt) => format_tick_with_spec(deg, &ScaleKind::Linear, step_deg, fmt, idx),
+            None => {
+                if (deg - deg.round()).abs() < 1e-6 {
+                    format!("{}°", deg.round() as i64)
+                } else {
+                    format!("{deg:.1}°")
+                }
+            }
+        };
+        if lbl.is_empty() {
+            continue;
+        }
+        let rad = screen_angle(deg.to_radians());
         let cos_a = rad.cos();
         let sin_a = rad.sin();
-        let lbl = format!("{deg}°");
         let (_, th) = estimate_text_size(&lbl, theme.tick_label_size, false);
         let r_lbl = radius + label_pad;
         let lx = cx + r_lbl * cos_a;
@@ -851,6 +1566,371 @@ fn collect_axes_polar_labels<'a>(
             align,
             rotation_deg: 0.0,
         });
+    }
+
+    if let Some(rlbl) = polar
+        .r_label
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let r_mid = (0.55 * (r_inner + radius)).clamp(r_inner + 4.0, radius - 4.0);
+        let perp_off = (theme.tick_label_size + 4.0).min(14.0);
+        out.push(TypstLabel {
+            text: Cow::Borrowed(rlbl),
+            x: cx + r_mid * label_angle.cos() - perp_off * label_angle.sin(),
+            y: cy - r_mid * label_angle.sin() - perp_off * label_angle.cos(),
+            font_size: theme.label_size,
+            weight: FontWeight::Normal,
+            color: theme.label_color,
+            align: TextAlign::Center,
+            rotation_deg: 0.0,
+        });
+    }
+
+    if let Some(tlbl) = polar
+        .theta_label
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let (lx, ly) = if let Some((t0, t1)) = sector_deg {
+            let s0 = screen_angle(t0.to_radians());
+            let s1 = screen_angle(t1.to_radians());
+            let mid = 0.5 * (s0 + s1);
+            let r_pos = radius + theme.tick_label_size + 12.0;
+            (cx + r_pos * mid.cos(), cy - r_pos * mid.sin())
+        } else {
+            (
+                cx,
+                (cy + radius + theme.tick_label_size + 12.0).min(al.outer_box.bottom() - 4.0),
+            )
+        };
+        out.push(TypstLabel {
+            text: Cow::Borrowed(tlbl),
+            x: lx,
+            y: ly,
+            font_size: theme.label_size,
+            weight: FontWeight::Normal,
+            color: theme.label_color,
+            align: TextAlign::Center,
+            rotation_deg: 0.0,
+        });
+    }
+}
+
+struct TaylorGeom {
+    ox: f64,
+    oy: f64,
+    r_outer: f64,
+    smax: f64,
+    q: u8,
+    taylor_box: Rect,
+    x_bounds: (f64, f64),
+    y_bounds: (f64, f64),
+}
+
+fn taylor_geometry(
+    pb: Rect,
+    y_max_bound: f64,
+    quadrant: u8,
+    std_max: Option<f64>,
+    theme: &Theme,
+) -> TaylorGeom {
+    let q = quadrant.clamp(1, 4);
+    let smax = std_max
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(y_max_bound)
+        .max(1e-12);
+    let (ox, oy, r_outer, taylor_box) = if q == 2 {
+        let pad_x = (pb.width * 0.05).clamp(10.0, 18.0);
+        let pad_bottom = (pb.height * 0.07).clamp(10.0, 16.0);
+        let pad_top = (pb.height * 0.07).clamp(10.0, 18.0);
+        let r = ((pb.width - 2.0 * pad_x) * 0.5)
+            .min(pb.height - pad_top - pad_bottom)
+            .max(12.0);
+        let ox = pb.center_x();
+        let avail_h = pb.height - pad_top - pad_bottom;
+        let oy = pb.bottom() - pad_bottom - 0.5 * (avail_h - r).max(0.0);
+        (ox, oy, r, Rect::new(ox - r, oy - r, 2.0 * r, r))
+    } else if q >= 3 {
+        let pad_x = (pb.width * 0.095).clamp(16.0, 26.0);
+        let pad_y = (pb.height * 0.095).clamp(16.0, 26.0);
+        let r = (0.5 * (pb.width - 2.0 * pad_x).min(pb.height - 2.0 * pad_y)).max(12.0);
+        let ox = pb.center_x();
+        let oy = pb.center_y();
+        (ox, oy, r, Rect::new(ox - r, oy - r, 2.0 * r, 2.0 * r))
+    } else {
+        let _ = theme;
+        let pad_left = (pb.width * 0.095).clamp(18.0, 26.0);
+        let pad_bottom = (pb.height * 0.065).clamp(12.0, 18.0);
+        let pad_top = (pb.height * 0.055).clamp(10.0, 15.0);
+        let pad_right = (pb.width * 0.095).clamp(18.0, 28.0);
+        let avail_w = pb.width - pad_left - pad_right;
+        let avail_h = pb.height - pad_top - pad_bottom;
+        let r = avail_w.min(avail_h).max(12.0);
+        let ox = pb.x + pad_left + 0.5 * (avail_w - r).max(0.0);
+        let oy = pb.bottom() - pad_bottom - 0.5 * (avail_h - r).max(0.0);
+        (ox, oy, r, Rect::new(ox, oy - r, r, r))
+    };
+    let x_bounds = if q == 1 { (0.0, smax) } else { (-smax, smax) };
+    let y_bounds = if q >= 3 { (-smax, smax) } else { (0.0, smax) };
+    TaylorGeom {
+        ox,
+        oy,
+        r_outer,
+        smax,
+        q,
+        taylor_box,
+        x_bounds,
+        y_bounds,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_axes_taylor_labels<'a>(
+    al: &'a AxesLayout,
+    quadrant: u8,
+    std_max: Option<f64>,
+    ref_std: Option<f64>,
+    show_rmsd: bool,
+    corr_ticks: &[f64],
+    theta_unit: Option<&str>,
+    corr_label: Option<&'a str>,
+    theme: &Theme,
+    out: &mut Vec<TypstLabel<'a>>,
+) {
+    let pb = al.plot_box;
+    let g = taylor_geometry(pb, al.y_bounds.1, quadrant, std_max, theme);
+    let q = g.q;
+    let tick_len = theme.tick_major_size;
+    let ty_bot = g.oy + tick_len + theme.tick_major_pad + 0.5 * theme.tick_label_size;
+
+    for t in &al.x_ticks.major {
+        if t.label.is_empty() {
+            continue;
+        }
+        if q == 1 && (t.value < -1e-12 || t.value > g.smax + 1e-9) {
+            continue;
+        }
+        if q == 3 && t.value < -1e-12 {
+            continue;
+        }
+        let d = (t.value / g.smax) * g.r_outer;
+        if d.abs() > g.r_outer + 0.5 {
+            continue;
+        }
+        out.push(TypstLabel {
+            text: Cow::Owned(t.label.clone()),
+            x: g.ox + d,
+            y: ty_bot,
+            font_size: theme.tick_label_size,
+            weight: FontWeight::Normal,
+            color: theme.tick_color,
+            align: TextAlign::Center,
+            rotation_deg: 0.0,
+        });
+    }
+    if q == 1 || q == 3 {
+        for t in &al.y_ticks.major {
+            if t.label.is_empty() {
+                continue;
+            }
+            if q == 1 && (t.value <= 1e-9 || t.value > g.smax + 1e-9) {
+                continue;
+            }
+            if q == 3 && (t.value >= -1e-9 || t.value < -g.smax - 1e-9) {
+                continue;
+            }
+            let d = (t.value / g.smax) * g.r_outer;
+            out.push(TypstLabel {
+                text: Cow::Owned(t.label.clone()),
+                x: g.ox - tick_len - theme.tick_major_pad,
+                y: g.oy - d,
+                font_size: theme.tick_label_size,
+                weight: FontWeight::Normal,
+                color: theme.tick_color,
+                align: TextAlign::Right,
+                rotation_deg: 0.0,
+            });
+        }
+    }
+
+    if show_rmsd
+        && let Some(rs) = ref_std.filter(|v| v.is_finite() && *v > 0.0)
+    {
+        let rx = g.ox + (rs / g.smax) * g.r_outer;
+        let max_rmsd = if q >= 2 { g.smax + rs } else { g.smax.hypot(rs) };
+        let rmsd_ticks = compute_ticks(0.0, max_rmsd, &ScaleKind::Linear, 5);
+        let rmsd_col = Color::from_rgba8(0x2A, 0x7B, 0x76, 175);
+        for t in &rmsd_ticks.major {
+            if t.value <= 1e-12 || !t.value.is_finite() || t.label.is_empty() {
+                continue;
+            }
+            let rad = (t.value / g.smax) * g.r_outer;
+            for &deg in &[135.0_f64, 115.0, 90.0, 60.0, 45.0] {
+                let a = deg.to_radians();
+                let lx = rx + rad * a.cos();
+                let ly = g.oy - rad * a.sin();
+                let dist_o = (lx - g.ox).hypot(ly - g.oy);
+                if dist_o < g.r_outer - 8.0
+                    && (q >= 3 || ly < g.oy - 6.0)
+                    && (q >= 2 || lx > g.ox + 6.0)
+                {
+                    out.push(TypstLabel {
+                        text: Cow::Owned(t.label.clone()),
+                        x: lx,
+                        y: ly,
+                        font_size: (theme.tick_label_size * 0.82).max(5.5),
+                        weight: FontWeight::Normal,
+                        color: rmsd_col,
+                        align: TextAlign::Center,
+                        rotation_deg: 0.0,
+                    });
+                    break;
+                }
+            }
+        }
+    }
+
+    const CORR_Q1: &[f64] = &[0.0, 0.2, 0.4, 0.6, 0.7, 0.8, 0.9, 0.95, 0.99];
+    const CORR_Q2: &[f64] = &[
+        -0.99, -0.95, -0.9, -0.8, -0.7, -0.6, -0.4, -0.2, 0.0, 0.2, 0.4, 0.6, 0.7, 0.8, 0.9,
+        0.95, 0.99,
+    ];
+    let is_deg_or_rad = matches!(
+        theta_unit.map(|s| s.trim().to_ascii_lowercase()).as_deref(),
+        Some("deg" | "degree" | "degrees" | "rad" | "radian" | "radians")
+    );
+    let tau = std::f64::consts::TAU;
+    let mut corr_samples: Vec<(f64, f64)> = Vec::new();
+    if !corr_ticks.is_empty() {
+        for &r in corr_ticks {
+            if !r.is_finite() || !(-1.0..=1.0).contains(&r) {
+                continue;
+            }
+            if q == 1 && r < -1e-9 {
+                continue;
+            }
+            let theta = r.clamp(-1.0, 1.0).acos();
+            corr_samples.push((theta, r));
+            if q == 3 && (-1.0 + 1e-6..=1e-6).contains(&r) {
+                corr_samples.push((tau - theta, r));
+            } else if q == 4 && r.abs() < 1.0 - 1e-6 {
+                corr_samples.push((tau - theta, r));
+            }
+        }
+    } else if is_deg_or_rad {
+        let degs: &[f64] = match q {
+            1 => &[0.0, 15.0, 30.0, 45.0, 60.0, 75.0, 90.0],
+            2 => &[0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 180.0],
+            3 => &[0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 180.0, 210.0, 240.0, 270.0],
+            _ => &[
+                0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 180.0, 210.0, 240.0, 270.0, 300.0, 330.0,
+            ],
+        };
+        for &deg in degs {
+            let th = deg.to_radians();
+            corr_samples.push((th, th.cos()));
+        }
+    } else {
+        let base = if q == 1 { CORR_Q1 } else { CORR_Q2 };
+        for &r in base {
+            let theta = r.clamp(-1.0, 1.0).acos();
+            corr_samples.push((theta, r));
+            if q == 3 && r <= 1e-6 {
+                corr_samples.push((tau - theta, r));
+            } else if q == 4 {
+                corr_samples.push((tau - theta, r));
+            }
+        }
+    }
+
+    let corr_lbl_r = g.r_outer + theme.tick_major_size + theme.tick_major_pad + 1.5;
+    let tick_fs = (theme.tick_label_size * 0.92).max(6.0);
+    for &(theta, r) in &corr_samples {
+        let (sa, ca) = theta.sin_cos();
+        let lbl = match theta_unit.map(|s| s.trim().to_ascii_lowercase()).as_deref() {
+            Some("deg" | "degree" | "degrees") => {
+                let deg = theta.to_degrees();
+                if (deg - deg.round()).abs() < 0.05 {
+                    format!("{}°", deg.round() as i64)
+                } else {
+                    format!("{deg:.1}°")
+                }
+            }
+            Some("rad" | "radian" | "radians") => {
+                if theta.abs() < 1e-6 {
+                    "0".to_string()
+                } else {
+                    format!("{theta:.2}")
+                }
+            }
+            _ => {
+                if r.abs() < 1e-9 {
+                    "0.0".to_string()
+                } else if (r * 10.0 - (r * 10.0).round()).abs() < 1e-6 {
+                    format!("{r:.1}")
+                } else if (r * 100.0 - (r * 100.0).round()).abs() < 1e-6 {
+                    format!("{r:.2}")
+                } else {
+                    let s = format!("{r:.3}");
+                    s.trim_end_matches('0').trim_end_matches('.').to_string()
+                }
+            }
+        };
+        let lx = g.ox + corr_lbl_r * ca;
+        let ly = g.oy - corr_lbl_r * sa - 0.35 * tick_fs * sa;
+        let align = if ca > 0.25 {
+            TextAlign::Left
+        } else if ca < -0.25 {
+            TextAlign::Right
+        } else {
+            TextAlign::Center
+        };
+        out.push(TypstLabel {
+            text: Cow::Owned(lbl),
+            x: lx,
+            y: ly,
+            font_size: tick_fs,
+            weight: FontWeight::Normal,
+            color: theme.tick_color,
+            align,
+            rotation_deg: 0.0,
+        });
+    }
+
+    let eff_corr_label = match corr_label {
+        Some(s) => s.trim(),
+        None => "Correlation",
+    };
+    if !eff_corr_label.is_empty() {
+        if q == 1 {
+            let a45 = std::f64::consts::FRAC_PI_4;
+            let r_title = g.r_outer + theme.tick_major_size + theme.tick_major_pad + tick_fs * 1.9;
+            out.push(TypstLabel {
+                text: Cow::Borrowed(eff_corr_label),
+                x: g.ox + r_title * a45.cos(),
+                y: g.oy - r_title * a45.sin(),
+                font_size: theme.label_size,
+                weight: FontWeight::Normal,
+                color: theme.label_color,
+                align: TextAlign::Center,
+                rotation_deg: 45.0,
+            });
+        } else {
+            out.push(TypstLabel {
+                text: Cow::Borrowed(eff_corr_label),
+                x: g.ox,
+                y: (g.oy - g.r_outer - theme.tick_major_size - theme.tick_major_pad - tick_fs * 1.45)
+                    .max(al.outer_box.y + 4.0),
+                font_size: theme.label_size,
+                weight: FontWeight::Normal,
+                color: theme.label_color,
+                align: TextAlign::Center,
+                rotation_deg: 0.0,
+            });
+        }
     }
 }
 
@@ -1073,7 +2153,9 @@ fn collect_annotations_with_bounds<'a>(
             ))
         } else {
             match &ax.projection {
-                AxesProjection::Cartesian2D => cart_mapper.map_point(ann.x, ann.y),
+                AxesProjection::Cartesian2D | AxesProjection::Wcs(_) => {
+                    cart_mapper.map_point(ann.x, ann.y)
+                }
                 AxesProjection::ThreeD(_) => None,
                 AxesProjection::Polar => {
                     let pb = al.plot_box;
@@ -1081,34 +2163,68 @@ fn collect_annotations_with_bounds<'a>(
                     let label_margin = (min_dim * 0.14).clamp(12.0, 20.0);
                     let radius = (0.5 * min_dim - label_margin).max(8.0);
                     let (r_min, r_max) = al.y_bounds;
-                    let span = r_max - r_min;
-                    if ann.x.is_finite()
-                        && ann.y.is_finite()
-                        && span.is_finite()
-                        && span.abs() >= 1e-30
-                    {
-                        let pr = ((ann.y - r_min) / span).max(0.0) * radius;
-                        let px = pb.center_x() + pr * ann.x.cos();
-                        let py = pb.center_y() - pr * ann.x.sin();
-                        (px.is_finite() && py.is_finite()).then_some((px, py))
+                    let polar = &ax.config.polar;
+                    let r_origin = polar
+                        .r0
+                        .filter(|v| v.is_finite())
+                        .map(|r0| if r0 < r_min { r0 } else { r_min })
+                        .unwrap_or(r_min);
+                    let r_scale_log = polar.r_scale_log || matches!(ax.config.yscale, ScaleKind::Log { .. });
+                    let theta0_rad = if polar.theta0_deg.is_finite() {
+                        polar.theta0_deg.to_radians()
                     } else {
+                        0.0
+                    };
+                    let theta_dir = if polar.theta_dir.is_finite() && polar.theta_dir < 0.0 {
+                        -1.0
+                    } else {
+                        1.0
+                    };
+                    let pr_opt = if !ann.x.is_finite() || !ann.y.is_finite() {
                         None
-                    }
-                }
-                AxesProjection::Geo { projection, .. } => {
-                    project_lonlat(ann.x, ann.y, *projection).and_then(|p| {
-                        let gm = Mapper2D {
-                            plot_box: al.plot_box,
-                            x_bounds: al.x_bounds,
-                            y_bounds: al.y_bounds,
-                            xscale: &ScaleKind::Linear,
-                            yscale: &ScaleKind::Linear,
-                            invert_x: ax.config.invert_x,
-                            invert_y: ax.config.invert_y,
+                    } else if r_scale_log {
+                        let lo = if r_origin > 0.0 {
+                            r_origin
+                        } else if r_min > 0.0 {
+                            r_min
+                        } else {
+                            (r_max * 1e-3).min(1.0).max(1e-12)
                         };
-                        gm.map_point(p[0], p[1])
+                        if ann.y > 0.0 && r_max > lo {
+                            let ls = r_max.log10() - lo.log10();
+                            (ls.abs() >= 1e-30)
+                                .then(|| ((ann.y.log10() - lo.log10()) / ls).max(0.0) * radius)
+                        } else {
+                            None
+                        }
+                    } else {
+                        let span = r_max - r_origin;
+                        (span.is_finite() && span.abs() >= 1e-30)
+                            .then(|| ((ann.y - r_origin) / span).max(0.0) * radius)
+                    };
+                    pr_opt.and_then(|pr| {
+                        let ang = theta0_rad + theta_dir * ann.x;
+                        let px = pb.center_x() + pr * ang.cos();
+                        let py = pb.center_y() - pr * ang.sin();
+                        (px.is_finite() && py.is_finite()).then_some((px, py))
                     })
                 }
+                AxesProjection::Geo {
+                    projection,
+                    center_lon,
+                    ..
+                } => project_lonlat_shifted(ann.x, ann.y, *projection, *center_lon).and_then(|p| {
+                    let gm = Mapper2D {
+                        plot_box: al.plot_box,
+                        x_bounds: al.x_bounds,
+                        y_bounds: al.y_bounds,
+                        xscale: &ScaleKind::Linear,
+                        yscale: &ScaleKind::Linear,
+                        invert_x: ax.config.invert_x,
+                        invert_y: ax.config.invert_y,
+                    };
+                    gm.map_point(p[0], p[1])
+                }),
                 AxesProjection::Globe3D { camera, .. } => {
                     let proj = GeoProjection::Orthographic {
                         center_lon: camera.azim_deg,
@@ -1127,6 +2243,27 @@ fn collect_annotations_with_bounds<'a>(
                         gm.map_point(p[0], p[1])
                     })
                 }
+                AxesProjection::Taylor {
+                    quadrant, std_max, ..
+                } => {
+                    let g = taylor_geometry(
+                        al.plot_box,
+                        al.y_bounds.1,
+                        *quadrant,
+                        *std_max,
+                        theme,
+                    );
+                    let tm = Mapper2D {
+                        plot_box: g.taylor_box,
+                        x_bounds: g.x_bounds,
+                        y_bounds: g.y_bounds,
+                        xscale: &ScaleKind::Linear,
+                        yscale: &ScaleKind::Linear,
+                        invert_x: false,
+                        invert_y: false,
+                    };
+                    tm.map_point(ann.x, ann.y)
+                }
             }
         };
         if let Some((px, py)) = pos {
@@ -1138,7 +2275,7 @@ fn collect_annotations_with_bounds<'a>(
                 weight: FontWeight::Normal,
                 color: ann.color.unwrap_or(theme.label_color),
                 align: ann.align,
-                rotation_deg: 0.0,
+                rotation_deg: ann.rotation_deg,
             });
         }
     }
@@ -1154,6 +2291,11 @@ fn collect_colorbar_labels<'a>(
     let tick_pad = theme.tick_major_pad;
     let tick_col = theme.tick_color;
     let span = cb.vmax - cb.vmin;
+    let tick_side = match (cb.horizontal, cb.tick_loc) {
+        (true, Some(s @ (Side::Top | Side::Bottom))) => s,
+        (false, Some(s @ (Side::Left | Side::Right))) => s,
+        _ => cb.side,
+    };
 
     for t in &cb.ticks.major {
         if !t.value.is_finite() || !span.is_finite() || span.abs() < 1e-30 || t.label.is_empty() {
@@ -1164,11 +2306,11 @@ fn collect_colorbar_labels<'a>(
             continue;
         }
         let u = match &cb.norm {
-            ColorNorm::Log => cb.norm.normalize(t.value, cb.vmin, cb.vmax),
+            ColorNorm::Log | ColorNorm::SymLog { .. } => cb.norm.normalize(t.value, cb.vmin, cb.vmax),
             _ => raw_u.clamp(0.0, 1.0),
         };
         let (_, th) = estimate_text_size(&t.label, theme.tick_label_size, false);
-        let (x, y, align) = match cb.side {
+        let (x, y, align) = match tick_side {
             Side::Right => (
                 r.right() + tick_len + tick_pad,
                 r.bottom() - u * r.height,
@@ -1268,6 +2410,12 @@ mod tests {
             color: None,
             font_size: Some(8.0),
             align: TextAlign::Center,
+            rotation_deg: 0.0,
+            border_color: None,
+            border_width: 0.0,
+            bbox_facecolor: None,
+            bbox_edgecolor: None,
+            bbox_pad: 0.0,
         });
 
         fig.axes_mut(1).unwrap().series.push(SeriesSpec::QuadMesh {
@@ -1299,6 +2447,15 @@ mod tests {
             ticks: None,
             width_pt: None,
             pad_pt: None,
+            extend: megaplot_core::ColorbarExtend::Neither,
+            inset: None,
+            norm: None,
+            length_frac: None,
+            draw_edges: false,
+            reverse: false,
+            tick_loc: None,
+            locator: None,
+            formatter: None,
         });
 
         fig.guides.push(GuideSpec::Legend {
@@ -1312,11 +2469,21 @@ mod tests {
                     linestyle: LineStyle::Solid,
                     marker: MarkerShape::None,
                 },
+                markersize: None,
+                edgecolor: None,
+                hatch: None,
             }],
             title: Some(r"Params ($\mathbf{k}$)".to_string()),
             ncols: None,
             frameon: None,
             fontsize: None,
+            order: None,
+            center: false,
+            alphabetize: false,
+            reverse: false,
+            facecolor: None,
+            edgecolor: None,
+            frame_alpha: None,
         });
 
         fig
@@ -1480,5 +2647,399 @@ mod tests {
 
         let pdf = compile_typst_pdf(&fig).expect("multi-projection typst PDF compile should succeed");
         assert!(pdf.starts_with(b"%PDF-"));
+    }
+
+    #[test]
+    fn compiles_inset_secondary_axis_tricontour_and_barbs_with_typst() {
+        use megaplot_core::{AxesSpec, GridCell, InsetSpec, SecondaryAxisSpec};
+
+        let mut fig = FigureSpec::subplots(1, 2);
+        fig.grid.share_x = megaplot_core::ShareMode::None;
+        fig.grid.share_y = megaplot_core::ShareMode::None;
+
+        // Axes 0: TriContour + InsetSpec + SecondaryAxisSpec (Top + Right)
+        let ax0 = fig.axes_mut(0).unwrap();
+        ax0.set_title(r"Triangulated $\Phi(x,y)$")
+            .set_xlabel(r"$x$ (m)")
+            .set_ylabel(r"$y$ (m)");
+        ax0.add_series(SeriesSpec::TriContour {
+            x: vec![0.0, 2.0, 2.0, 0.0, 1.0],
+            y: vec![0.0, 0.0, 2.0, 2.0, 1.0],
+            z: vec![0.0, 0.5, 1.0, 0.5, 1.5],
+            triangles: None,
+            levels: vec![0.25, 0.75, 1.25],
+            filled: true,
+            colormap: "Viridis".to_string(),
+            vmin: Some(0.0),
+            vmax: Some(1.5),
+            linewidth: 0.8,
+            alpha: 0.9,
+            label: Some(r"$\Phi$".to_string()),
+            zorder: 1,
+        });
+        ax0.config.secondary_axes.push(SecondaryAxisSpec {
+            side: Side::Top,
+            tick_values: vec![0.0, 1.0, 2.0],
+            tick_labels: vec![r"$0$".into(), r"$\pi$".into(), r"$2\pi$".into()],
+            label: Some(r"Phase $\theta$ (rad)".to_string()),
+        });
+        ax0.config.secondary_axes.push(SecondaryAxisSpec {
+            side: Side::Right,
+            tick_values: vec![0.0, 1.0, 2.0],
+            tick_labels: vec!["273".into(), "300".into(), "327".into()],
+            label: Some(r"Temp $T$ (K)".to_string()),
+        });
+
+        let mut inset_ax = AxesSpec::new(
+            10,
+            GridCell {
+                row: 0,
+                col: 0,
+                rowspan: 1,
+                colspan: 1,
+            },
+        );
+        inset_ax
+            .set_title(r"Zoom $\Delta$")
+            .set_xlabel(r"$x_{\mathrm{in}}$")
+            .set_ylabel(r"$y_{\mathrm{in}}$");
+        inset_ax.config.xlim = Some((0.5, 1.5));
+        inset_ax.config.ylim = Some((0.5, 1.5));
+        inset_ax.series.push(SeriesSpec::Line {
+            x: vec![0.5, 1.0, 1.5],
+            y: vec![0.6, 1.4, 0.8],
+            label: None,
+            color: Color::from_hex("#c85a32").unwrap(),
+            linewidth: 1.2,
+            linestyle: LineStyle::Solid,
+            marker: MarkerShape::Circle,
+            markersize: 3.0,
+            alpha: 1.0,
+            step: megaplot_core::StepMode::None,
+            zorder: 2,
+        });
+        ax0.insets.push(InsetSpec {
+            bounds_frac: [0.55, 0.55, 0.38, 0.35],
+            indicate_zoom: true,
+            indicator_color: Color::from_hex("#22252A").unwrap(),
+            indicator_linewidth: None,
+            indicator_facecolor: None,
+            indicator_dashed: false,
+            axes: Box::new(inset_ax),
+        });
+
+        // Axes 1: Barbs + SecondaryAxisSpec (Bottom + Left)
+        let ax1 = fig.axes_mut(1).unwrap();
+        ax1.set_title(r"Wind Barbs $\vec{u}$")
+            .set_xlabel(r"Lon ($\degree$)")
+            .set_ylabel(r"Lat ($\degree$)");
+        ax1.add_series(SeriesSpec::Barbs {
+            x: vec![0.0, 1.0, 2.0, 1.0],
+            y: vec![0.0, 1.0, 0.5, 2.0],
+            u: vec![10.0, -15.0, 25.0, 5.0],
+            v: vec![5.0, 10.0, -10.0, 20.0],
+            color: Color::from_hex("#2b5b84").unwrap(),
+            length_pt: 12.0,
+            linewidth: 0.9,
+            alpha: 1.0,
+            label: Some("Wind".to_string()),
+            zorder: 1,
+        });
+        ax1.config.secondary_axes.push(SecondaryAxisSpec {
+            side: Side::Bottom,
+            tick_values: vec![0.0, 1.0, 2.0],
+            tick_labels: vec!["0 km".into(), "100 km".into(), "200 km".into()],
+            label: Some(r"Distance $d$".to_string()),
+        });
+        ax1.config.secondary_axes.push(SecondaryAxisSpec {
+            side: Side::Left,
+            tick_values: vec![0.0, 1.0, 2.0],
+            tick_labels: vec!["1013".into(), "950".into(), "850".into()],
+            label: Some(r"Pressure $p$ (hPa)".to_string()),
+        });
+
+        let typst_src = render_typst(&fig).expect("render_typst v0.3.0 should succeed");
+        // Secondary axis math labels & tick labels
+        assert!(typst_src.contains(r"Phase $theta$ (rad)"));
+        assert!(typst_src.contains(r"[$2 pi$]"));
+        assert!(typst_src.contains(r"Temp $T$ (K)"));
+        assert!(typst_src.contains(r"Distance $d$"));
+        assert!(typst_src.contains(r"Pressure $p$ (hPa)"));
+        // Inset title, xlabel, ylabel, and ticks emitted recursively
+        assert!(typst_src.contains(r"Zoom $Delta$"));
+        assert!(typst_src.contains(r#"[$x_("in")$]"#));
+        assert!(typst_src.contains(r#"[$y_("in")$]"#));
+
+        let pdf = compile_typst_pdf(&fig).expect("v0.3.0 typst PDF compile should succeed");
+        assert!(pdf.starts_with(b"%PDF-"));
+    }
+
+    #[test]
+    fn extra_titles_and_taylor_projection_render_in_typst() {
+        let mut fig = FigureSpec::subplots(1, 2);
+        {
+            let ax0 = fig.axes_mut(0).unwrap();
+            ax0.set_title("Center Title");
+            ax0.config.ltitle = Some("LeftT".to_string());
+            ax0.config.rtitle = Some("RightT".to_string());
+            ax0.config.ultitle = Some("UL".to_string());
+            ax0.config.lrtitle = Some("LR".to_string());
+            ax0.add_series(SeriesSpec::Line {
+                x: vec![0.0, 1.0],
+                y: vec![0.0, 1.0],
+                label: None,
+                color: Color::from_hex("#2b5b84").unwrap(),
+                linewidth: 1.2,
+                linestyle: LineStyle::Solid,
+                marker: MarkerShape::None,
+                markersize: 4.0,
+                alpha: 1.0,
+                step: megaplot_core::StepMode::None,
+                zorder: 0,
+            });
+        }
+        {
+            let ax1 = fig.axes_mut(1).unwrap();
+            ax1.projection = AxesProjection::Taylor {
+                quadrant: 1,
+                std_max: Some(1.5),
+                ref_std: Some(1.0),
+                show_rmsd: true,
+                corr_ticks: Vec::new(),
+                theta_unit: None,
+                corr_label: None,
+            };
+            ax1.set_title("Taylor Diagram");
+            ax1.add_series(SeriesSpec::Scatter {
+                x: vec![0.8],
+                y: vec![0.6],
+                sizes: vec![20.0],
+                color: Color::from_hex("#c85a32").unwrap(),
+                c_values: None,
+                colormap: None,
+                vmin: None,
+                vmax: None,
+                marker: MarkerShape::Circle,
+                edgecolor: None,
+                edgewidth: 0.5,
+                alpha: 1.0,
+                label: None,
+                zorder: 1,
+            });
+            ax1.annotations.push(megaplot_core::AnnotationSpec {
+                text: "Model A".to_string(),
+                x: 0.8,
+                y: 0.65,
+                in_axes_fraction: false,
+                font_size: Some(8.0),
+                color: None,
+                align: TextAlign::Center,
+                rotation_deg: 0.0,
+                border_color: None,
+                border_width: 0.0,
+                bbox_facecolor: None,
+                bbox_edgecolor: None,
+                bbox_pad: 0.0,
+            });
+        }
+
+        let typst_src = render_typst(&fig).expect("render_typst extra_titles + taylor should succeed");
+        assert!(typst_src.contains("Center Title"));
+        assert!(typst_src.contains("LeftT"));
+        assert!(typst_src.contains("RightT"));
+        assert!(typst_src.contains("UL"));
+        assert!(typst_src.contains("LR"));
+        assert!(typst_src.contains("Taylor Diagram"));
+        assert!(typst_src.contains("Correlation"));
+        assert!(typst_src.contains("Model A"));
+    }
+
+    #[test]
+    fn wave_b_new_scales_and_geo_projections_typst() {
+        use megaplot_core::ScaleKind;
+        use megaplot_geo::GeoProjection;
+
+        let mut fig = FigureSpec::subplots(2, 3);
+        fig.grid.share_x = megaplot_core::ShareMode::None;
+        fig.grid.share_y = megaplot_core::ShareMode::None;
+
+        fig.add_line(0, vec![0.05, 0.25, 0.5, 0.75, 0.95], vec![0.1, 0.3, 0.5, 0.7, 0.9], None).unwrap();
+        fig.axes[0].config.xscale = ScaleKind::Logit;
+        fig.axes[0].config.yscale = ScaleKind::Logit;
+
+        fig.add_line(1, vec![-9.0, -4.0, 0.0, 4.0, 9.0], vec![0.0, 1.0, 4.0, 9.0, 16.0], None).unwrap();
+        fig.axes[1].config.xscale = ScaleKind::Power { gamma: 0.5, inverse: false };
+
+        fig.add_line(2, vec![1.0, 2.0, 5.0, 10.0], vec![1.0, 2.0, 4.0, 8.0], None).unwrap();
+        fig.axes[2].config.xscale = ScaleKind::Inverse;
+
+        fig.add_line(3, vec![0.0, 1.0, 2.0], vec![-60.0, 0.0, 60.0], None).unwrap();
+        fig.axes[3].config.yscale = ScaleKind::SineLat;
+
+        fig.add_line(4, vec![0.0, 1.0, 2.0], vec![-70.0, 0.0, 70.0], None).unwrap();
+        fig.axes[4].config.yscale = ScaleKind::MercatorLat { thresh: 85.0 };
+
+        fig.axes[5].projection = AxesProjection::Geo {
+            projection: GeoProjection::KavrayskiyVII { center_lon: 0.0 },
+            show_coastlines: true,
+            show_graticules: true,
+            ocean_color: None,
+            land_color: None,
+            show_borders: false,
+            show_rivers: false,
+            center_lon: 0.0,
+            lonlim: None,
+            latlim: None,
+            boundinglat: None,
+            lon_step: None,
+            lat_step: None,
+            show_labels: false,
+            show_lon_labels: None,
+            show_lat_labels: None,
+            dms: false,
+            show_lakes: false,
+            round_boundary: true,
+            show_minor_graticules: None,
+            coast_color: None,
+            border_color: None,
+            river_color: None,
+            lake_color: None,
+        };
+
+        let typst_src = render_typst(&fig).expect("Typst with new ScaleKinds should render");
+        assert!(typst_src.contains("#set page("));
+
+        for proj in [
+            GeoProjection::WinkelTripel { center_lon: 0.0 },
+            GeoProjection::NorthPolarLaea { center_lon: 0.0 },
+            GeoProjection::SouthPolarGnomonic { center_lon: 0.0 },
+        ] {
+            let mut gfig = FigureSpec::subplots(1, 1);
+            gfig.axes[0].projection = AxesProjection::Geo {
+                projection: proj,
+                show_coastlines: true,
+                show_graticules: true,
+                ocean_color: None,
+                land_color: None,
+                show_borders: false,
+                show_rivers: false,
+                center_lon: 0.0,
+                lonlim: None,
+                latlim: None,
+                boundinglat: None,
+                lon_step: None,
+                lat_step: None,
+                show_labels: false,
+                show_lon_labels: None,
+                show_lat_labels: None,
+                dms: false,
+                show_lakes: false,
+                round_boundary: true,
+                show_minor_graticules: None,
+                coast_color: None,
+                border_color: None,
+                river_color: None,
+                lake_color: None,
+            };
+            let gtyp = render_typst(&gfig).expect("Typst with new GeoProjection should render");
+            assert!(gtyp.contains("#set page("));
+        }
+    }
+
+    #[test]
+    fn wave_2_custom_cmap_theme_override_scales_and_per_axis_ticks_typst() {
+        use megaplot_core::{ColorNorm, ColorbarExtend, GuideSpec, ScaleKind, ThemeOverride};
+        use megaplot_style::TickDirection;
+
+        let mut fig = FigureSpec::subplots(1, 2);
+        fig.grid.share_x = megaplot_core::ShareMode::None;
+        fig.grid.share_y = megaplot_core::ShareMode::None;
+        fig.custom_colormaps.insert(
+            "custom_duo".to_string(),
+            vec![[255, 0, 0, 255], [0, 255, 0, 255]],
+        );
+        fig.theme_override = Some(ThemeOverride {
+            font_size: Some(11.0),
+            tick_label_size: Some(9.5),
+            ..Default::default()
+        });
+
+        fig.add_line(0, vec![0.0, 1.0, 2.0], vec![0.0, 1.0, 4.0], None).unwrap();
+        let ax0 = fig.axes_mut(0).unwrap();
+        ax0.config.xscale = ScaleKind::Exp {
+            a: 2.0,
+            b: 1.0,
+            c: 1.0,
+            inverse: false,
+        };
+        ax0.config.yscale = ScaleKind::Asinh { linear_width: 1.0 };
+        ax0.config.x_tick_loc = Some(Side::Top);
+        ax0.config.y_tick_loc = Some(Side::Right);
+        ax0.config.tick_dir_x = Some(TickDirection::In);
+        ax0.config.tick_rotation_y = 30.0;
+        ax0.config.tick_label_size_x = Some(10.5);
+        ax0.add_annotation(AnnotationSpec {
+            text: "Tilted".to_string(),
+            x: 0.5,
+            y: 0.5,
+            color: None,
+            font_size: None,
+            align: TextAlign::Center,
+            in_axes_fraction: true,
+            rotation_deg: 25.0,
+            border_color: Some(Color::WHITE),
+            border_width: 1.5,
+            bbox_facecolor: Some(Color::from_hex("#f0f0f0").unwrap()),
+            bbox_edgecolor: None,
+            bbox_pad: 2.0,
+        });
+
+        fig.axes_mut(1).unwrap().add_series(SeriesSpec::QuadMesh {
+            x_edges: vec![0.0, 1.0, 2.0],
+            y_edges: vec![0.0, 1.0, 2.0],
+            z: vec![1.0, 2.0, 3.0, 4.0],
+            nrows: 2,
+            ncols: 2,
+            colormap: "custom_duo".to_string(),
+            vmin: Some(0.0),
+            vmax: Some(5.0),
+            alpha: 1.0,
+            label: None,
+            zorder: 1,
+        });
+        fig.axes_mut(1).unwrap().config.xscale = ScaleKind::Cutoff {
+            thresholds: vec![0.5, 1.5],
+            scales: vec![1.0, 2.0, 1.0],
+        };
+        fig.guides.push(GuideSpec::Colorbar {
+            target: GuideTarget::Axes(1),
+            side: Side::Right,
+            colormap: "custom_duo".to_string(),
+            vmin: 0.0,
+            vmax: 5.0,
+            label: Some("Custom".to_string()),
+            ticks: None,
+            width_pt: None,
+            pad_pt: None,
+            extend: ColorbarExtend::Neither,
+            inset: None,
+            norm: Some(ColorNorm::Discrete {
+                boundaries: vec![0.0, 2.0, 5.0],
+                inner: Box::new(ColorNorm::Linear),
+            }),
+            length_frac: None,
+            draw_edges: true,
+            reverse: true,
+            tick_loc: Some(Side::Left),
+            locator: None,
+            formatter: None,
+        });
+
+        let typst_src = render_typst(&fig).expect("Wave 2 Typst should render");
+        assert!(typst_src.contains("size: 11.00pt"));
+        assert!(typst_src.contains("Tilted"));
+        assert!(typst_src.contains("25.00"));
+        assert!(typst_src.contains("30.00"));
+        assert!(typst_src.contains("10.50pt"));
     }
 }

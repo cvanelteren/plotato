@@ -14,16 +14,16 @@
 use crate::WasmError;
 use megaplot_core::{
     AxesProjection, AxesSpec, Camera3D, FigureSpec, GuideSpec, GuideTarget, ScaleKind, SeriesSpec,
-    compute_box_stats, compute_hexbin, compute_histogram, compute_streamlines,
-    compute_violin_stats, scale_normalize,
+    Side, compute_box_stats, compute_hexbin, compute_histogram, compute_streamlines,
+    compute_violin_stats, delaunay_triangulate, scale_normalize,
 };
 use megaplot_export_svg::render_svg_with_layout;
 use megaplot_geo::{
-    GeoProjection, build_globe_mesh, lonlat_to_sphere3d, point_in_land, project_lonlat,
-    world_coastlines,
+    GeoProjection, build_globe_mesh, lonlat_to_sphere3d, point_in_land, project_lonlat_shifted,
+    world_borders, world_coastlines, world_rivers,
 };
 use megaplot_layout::{AxesLayout, LayoutResult, Rect, solve_layout};
-use megaplot_style::{Color, Colormap, LineStyle, Theme};
+use megaplot_style::{Color, LineStyle, Theme};
 use serde::Serialize;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -67,9 +67,80 @@ impl From<Rect> for RectMeta {
 enum ScaleMeta {
     Linear,
     Log { base: f64 },
-    Symlog { linthresh: f64, base: f64 },
+    Symlog { linthresh: f64, linscale: f64, base: f64 },
     Categorical { labels: Vec<String> },
     DateTime,
+    Logit,
+    Power { gamma: f64, inverse: bool },
+    Inverse,
+    SineLat,
+    MercatorLat { thresh: f64 },
+    Exp { a: f64, b: f64, c: f64, inverse: bool },
+    Cutoff {
+        ts: Vec<f64>,
+        pre: f64,
+        segs: Vec<f64>,
+        post: f64,
+        ys: Vec<f64>,
+    },
+    Asinh { linear_width: f64 },
+}
+
+fn build_cutoff_meta(thresholds: &[f64], scales: &[f64]) -> ScaleMeta {
+    let mut ts: Vec<f64> = thresholds.iter().copied().filter(|v| v.is_finite()).collect();
+    if ts.is_empty() {
+        return ScaleMeta::Cutoff {
+            ts: Vec::new(),
+            pre: 1.0,
+            segs: Vec::new(),
+            post: 1.0,
+            ys: Vec::new(),
+        };
+    }
+    if !ts.windows(2).all(|w| w[0] <= w[1]) {
+        ts.sort_by(|a, b| a.total_cmp(b));
+    }
+    let m = ts.len();
+    let finite_pos = |s: f64| if s.is_finite() && s > 0.0 { s } else { 1.0 };
+    let seg_slope = |s: f64| {
+        if s.is_infinite() {
+            0.0
+        } else if s.is_finite() && s > 0.0 {
+            s
+        } else {
+            1.0
+        }
+    };
+    let (pre, segs, post): (f64, Vec<f64>, f64) = if scales.len() == m + 1 {
+        (
+            finite_pos(scales[0]),
+            (0..m.saturating_sub(1))
+                .map(|i| seg_slope(scales[i + 1]))
+                .collect(),
+            finite_pos(scales[m]),
+        )
+    } else {
+        (
+            1.0,
+            (0..m.saturating_sub(1))
+                .map(|i| seg_slope(scales.get(i).copied().unwrap_or(1.0)))
+                .collect(),
+            finite_pos(scales.get(m.saturating_sub(1)).copied().unwrap_or(1.0)),
+        )
+    };
+    let mut ys = Vec::with_capacity(m);
+    ys.push(ts[0]);
+    for i in 0..m.saturating_sub(1) {
+        let prev = ys[i];
+        ys.push(prev + (ts[i + 1] - ts[i]) * segs[i]);
+    }
+    ScaleMeta::Cutoff {
+        ts,
+        pre,
+        segs,
+        post,
+        ys,
+    }
 }
 
 impl From<&ScaleKind> for ScaleMeta {
@@ -77,14 +148,37 @@ impl From<&ScaleKind> for ScaleMeta {
         match s {
             ScaleKind::Linear => Self::Linear,
             ScaleKind::Log { base } => Self::Log { base: *base },
-            ScaleKind::Symlog { linthresh, base } => Self::Symlog {
+            ScaleKind::Symlog {
+                linthresh,
+                linscale,
+                base,
+            } => Self::Symlog {
                 linthresh: *linthresh,
+                linscale: *linscale,
                 base: *base,
             },
             ScaleKind::Categorical(labels) => Self::Categorical {
                 labels: labels.clone(),
             },
             ScaleKind::DateTime => Self::DateTime,
+            ScaleKind::Logit => Self::Logit,
+            ScaleKind::Power { gamma, inverse } => Self::Power {
+                gamma: *gamma,
+                inverse: *inverse,
+            },
+            ScaleKind::Inverse => Self::Inverse,
+            ScaleKind::SineLat => Self::SineLat,
+            ScaleKind::MercatorLat { thresh } => Self::MercatorLat { thresh: *thresh },
+            ScaleKind::Exp { a, b, c, inverse } => Self::Exp {
+                a: *a,
+                b: *b,
+                c: *c,
+                inverse: *inverse,
+            },
+            ScaleKind::Cutoff { thresholds, scales } => build_cutoff_meta(thresholds, scales),
+            ScaleKind::Asinh { linear_width } => Self::Asinh {
+                linear_width: *linear_width,
+            },
         }
     }
 }
@@ -200,6 +294,13 @@ struct TwinAxisMeta {
 }
 
 #[derive(Debug, Serialize)]
+struct SecondaryAxisMeta {
+    side: Side,
+    ticks: Vec<(f64, String)>,
+    label: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
 struct Series3DMeta {
     series_idx: usize,
     alpha: f32,
@@ -238,6 +339,10 @@ struct AxesMeta {
     twin_y: Option<TwinAxisMeta>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     panels: Vec<AxesMeta>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    insets: Vec<AxesMeta>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    secondary_axes: Vec<SecondaryAxisMeta>,
 }
 
 #[derive(Debug, Serialize)]
@@ -371,7 +476,7 @@ fn extract_metadata(
         let Some(ax) = spec.axes_ref(al.axes_id) else {
             continue;
         };
-        axes_meta.push(extract_axes_meta(ax, al, &spec.theme)?);
+        axes_meta.push(extract_axes_meta(spec, ax, al, &layout.theme)?);
     }
 
     let legends = extract_legend_bindings(spec, layout);
@@ -386,6 +491,7 @@ fn extract_metadata(
 }
 
 fn extract_axes_meta(
+    spec: &FigureSpec,
     ax: &AxesSpec,
     al: &AxesLayout,
     theme: &Theme,
@@ -394,7 +500,7 @@ fn extract_axes_meta(
         (Some(tx), Some(tx_l)) => {
             let mut s2d = Vec::new();
             for (idx, s) in tx.series.iter().enumerate() {
-                if let Some(m) = extract_2d_hover_series(idx, s, theme)? {
+                if let Some(m) = extract_2d_hover_series(spec, idx, s, theme)? {
                     s2d.push(m);
                 }
             }
@@ -413,7 +519,7 @@ fn extract_axes_meta(
         (Some(ty), Some(ty_l)) => {
             let mut s2d = Vec::new();
             for (idx, s) in ty.series.iter().enumerate() {
-                if let Some(m) = extract_2d_hover_series(idx, s, theme)? {
+                if let Some(m) = extract_2d_hover_series(spec, idx, s, theme)? {
                     s2d.push(m);
                 }
             }
@@ -430,14 +536,29 @@ fn extract_axes_meta(
 
     let mut panels = Vec::with_capacity(al.panels.len());
     for (p_ax, p_al) in ax.panels.iter().zip(al.panels.iter()) {
-        panels.push(extract_axes_meta(&p_ax.axes, &p_al.axes, theme)?);
+        panels.push(extract_axes_meta(spec, &p_ax.axes, &p_al.axes, theme)?);
     }
 
+    let mut insets = Vec::with_capacity(al.insets.len());
+    for (i_spec, i_al) in ax.insets.iter().zip(al.insets.iter()) {
+        insets.push(extract_axes_meta(spec, &i_spec.axes, &i_al.axes, theme)?);
+    }
+
+    let secondary_axes: Vec<SecondaryAxisMeta> = al
+        .secondary_axes
+        .iter()
+        .map(|sec| SecondaryAxisMeta {
+            side: sec.side,
+            ticks: sec.ticks.clone(),
+            label: sec.label.as_ref().map(|l| l.text.clone()),
+        })
+        .collect();
+
     match &ax.projection {
-        AxesProjection::Cartesian2D => {
+        AxesProjection::Cartesian2D | AxesProjection::Wcs(_) => {
             let mut series_2d = Vec::new();
             for (series_idx, s) in ax.series.iter().enumerate() {
-                if let Some(meta) = extract_2d_hover_series(series_idx, s, theme)? {
+                if let Some(meta) = extract_2d_hover_series(spec, series_idx, s, theme)? {
                     series_2d.push(meta);
                 }
             }
@@ -461,12 +582,14 @@ fn extract_axes_meta(
                 twin_x,
                 twin_y,
                 panels,
+                insets,
+                secondary_axes,
             })
         }
         AxesProjection::Polar => {
             let mut series_2d = Vec::new();
             for (series_idx, s) in ax.series.iter().enumerate() {
-                if let Some(meta) = extract_2d_hover_series(series_idx, s, theme)? {
+                if let Some(meta) = extract_2d_hover_series(spec, series_idx, s, theme)? {
                     series_2d.push(meta);
                 }
             }
@@ -490,13 +613,62 @@ fn extract_axes_meta(
                 twin_x,
                 twin_y,
                 panels,
+                insets,
+                secondary_axes,
             })
         }
-        AxesProjection::Geo { projection, .. } => {
+        AxesProjection::Taylor { quadrant, .. } => {
             let mut series_2d = Vec::new();
             for (series_idx, s) in ax.series.iter().enumerate() {
-                if let Some(mut meta) = extract_2d_hover_series(series_idx, s, theme)? {
-                    meta.points = project_geo_hover_points(&meta.points, *projection);
+                if let Some(meta) = extract_2d_hover_series(spec, series_idx, s, theme)? {
+                    series_2d.push(meta);
+                }
+            }
+            let diagram_rect = megaplot_export_svg::taylor_diagram_rect(al.plot_box, *quadrant);
+            let smax = al.y_bounds.1.abs().max(1e-9);
+            let x_bounds = if *quadrant == 1 {
+                [0.0, smax]
+            } else {
+                [-smax, smax]
+            };
+            let y_bounds = if *quadrant >= 3 {
+                [-smax, smax]
+            } else {
+                [0.0, smax]
+            };
+            Ok(AxesMeta {
+                axes_id: al.axes_id,
+                projection: ProjectionKindMeta::Cartesian,
+                plot_box: diagram_rect.into(),
+                x_bounds,
+                y_bounds,
+                z_bounds: None,
+                xscale: ScaleMeta::Linear,
+                yscale: ScaleMeta::Linear,
+                invert_x: false,
+                invert_y: false,
+                is_3d: false,
+                is_globe: false,
+                camera: None,
+                series_2d,
+                ticks_3d: None,
+                series_3d: Vec::new(),
+                twin_x,
+                twin_y,
+                panels,
+                insets,
+                secondary_axes,
+            })
+        }
+        AxesProjection::Geo {
+            projection,
+            center_lon,
+            ..
+        } => {
+            let mut series_2d = Vec::new();
+            for (series_idx, s) in ax.series.iter().enumerate() {
+                if let Some(mut meta) = extract_2d_hover_series(spec, series_idx, s, theme)? {
+                    meta.points = project_geo_hover_points(&meta.points, *projection, *center_lon);
                     series_2d.push(meta);
                 }
             }
@@ -520,6 +692,8 @@ fn extract_axes_meta(
                 twin_x,
                 twin_y,
                 panels,
+                insets,
+                secondary_axes,
             })
         }
         AxesProjection::ThreeD(cam) => {
@@ -527,7 +701,7 @@ fn extract_axes_meta(
             let ticks_3d = extract_ticks_3d(ax, al, z_bounds, theme);
             let mut series_3d = Vec::new();
             for (series_idx, s) in ax.series.iter().enumerate() {
-                if let Some(meta) = extract_3d_series(series_idx, s, ax, al, z_bounds, theme)? {
+                if let Some(meta) = extract_3d_series(spec, series_idx, s, ax, al, z_bounds, theme)? {
                     series_3d.push(meta);
                 }
             }
@@ -551,6 +725,8 @@ fn extract_axes_meta(
                 twin_x,
                 twin_y,
                 panels,
+                insets,
+                secondary_axes,
             })
         }
         AxesProjection::Globe3D {
@@ -559,6 +735,8 @@ fn extract_axes_meta(
             show_graticules,
             ocean_color,
             land_color,
+            show_borders,
+            show_rivers,
         } => {
             let z_bounds = al.z_bounds.unwrap_or((-1.0, 1.0));
             let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
@@ -575,11 +753,14 @@ fn extract_axes_meta(
                 grid_alpha: theme.grid_alpha.max(0.08),
             };
             let series_3d = extract_globe_3d_scene(
+                spec,
                 ax,
                 al,
                 z_bounds,
                 *show_coastlines,
                 *show_graticules,
+                *show_borders,
+                *show_rivers,
                 *ocean_color,
                 *land_color,
                 theme,
@@ -604,15 +785,21 @@ fn extract_axes_meta(
                 twin_x,
                 twin_y,
                 panels,
+                insets,
+                secondary_axes,
             })
         }
     }
 }
 
-fn project_geo_hover_points(points: &[[f64; 2]], proj: GeoProjection) -> Vec<[f64; 2]> {
+fn project_geo_hover_points(
+    points: &[[f64; 2]],
+    proj: GeoProjection,
+    center_lon: f64,
+) -> Vec<[f64; 2]> {
     points
         .iter()
-        .filter_map(|&[lon, lat]| project_lonlat(lon, lat, proj))
+        .filter_map(|&[lon, lat]| project_lonlat_shifted(lon, lat, proj, center_lon))
         .collect()
 }
 
@@ -639,6 +826,7 @@ fn sample_xy_pairs(x: &[f64], y: &[f64], max_pts: usize) -> Vec<[f64; 2]> {
 }
 
 fn extract_2d_hover_series(
+    spec: &FigureSpec,
     series_idx: usize,
     series: &SeriesSpec,
     theme: &Theme,
@@ -798,12 +986,37 @@ fn extract_2d_hover_series(
         }
         | SeriesSpec::Quiver {
             x, y, color, label, ..
+        }
+        | SeriesSpec::Barbs {
+            x, y, color, label, ..
         } => Some(SeriesHoverMeta {
             series_idx,
             label: label.clone(),
             color: color.to_svg_rgb(),
             points: sample_xy_pairs(x, y, MAX_HOVER_POINTS),
         }),
+        SeriesSpec::TriColor {
+            x,
+            y,
+            colormap,
+            label,
+            ..
+        }
+        | SeriesSpec::TriContour {
+            x,
+            y,
+            colormap,
+            label,
+            ..
+        } => {
+            let col = spec.resolve_colormap(colormap)?.sample(0.6);
+            Some(SeriesHoverMeta {
+                series_idx,
+                label: label.clone(),
+                color: col.to_svg_rgb(),
+                points: sample_xy_pairs(x, y, MAX_HOVER_POINTS),
+            })
+        }
         SeriesSpec::HexBin {
             x,
             y,
@@ -821,7 +1034,7 @@ fn extract_2d_hover_series(
                     (c.cx.is_finite() && c.cy.is_finite()).then_some([c.cx, c.cy])
                 })
                 .collect();
-            let col = Colormap::by_name(colormap)?.sample(0.6);
+            let col = spec.resolve_colormap(colormap)?.sample(0.6);
             Some(SeriesHoverMeta {
                 series_idx,
                 label: label.clone(),
@@ -888,7 +1101,7 @@ fn extract_2d_hover_series(
             let resolved_color = if let Some(c) = color {
                 *c
             } else if let Some(name) = colormap.as_deref() {
-                Colormap::by_name(name)?.sample(0.5)
+                spec.resolve_colormap(name)?.sample(0.5)
             } else {
                 theme.cycle.color_at(0)
             };
@@ -1050,6 +1263,7 @@ fn sampled_indices(len: usize, max_count: usize) -> Vec<usize> {
 }
 
 fn extract_3d_series(
+    spec: &FigureSpec,
     series_idx: usize,
     series: &SeriesSpec,
     ax: &AxesSpec,
@@ -1087,7 +1301,7 @@ fn extract_3d_series(
             if !is_1d && !is_2d {
                 return Ok(None);
             }
-            let cmap = Colormap::by_name(colormap)?;
+            let cmap = spec.resolve_colormap(colormap)?;
             let (lo, hi) = resolve_vmin_vmax(z, *vmin, *vmax);
 
             let total_cells = (nrows - 1) * (ncols - 1);
@@ -1233,7 +1447,7 @@ fn extract_3d_series(
                 return Ok(None);
             }
             let cmap_ctx = if let Some(cv) = c_values {
-                let cmap = Colormap::by_name(colormap.as_deref().unwrap_or(&theme.cmap_sequential))?;
+                let cmap = spec.resolve_colormap(colormap.as_deref().unwrap_or(&theme.cmap_sequential))?;
                 let (lo, hi) = resolve_vmin_vmax(cv, *vmin, *vmax);
                 Some((cv, cmap, lo, hi))
             } else {
@@ -1331,13 +1545,64 @@ fn extract_3d_series(
     }
 }
 
+fn build_globe_polyline_layer(
+    polylines: &[&[(f64, f64)]],
+    radius: f64,
+    color: String,
+    linewidth: f64,
+    alpha: f32,
+) -> Series3DMeta {
+    let mut pts = Vec::new();
+    let mut segs = Vec::new();
+    for poly in polylines {
+        for edge in poly.windows(2) {
+            let (lon1, lat1) = edge[0];
+            let (lon2, lat2) = edge[1];
+            if (lon2 - lon1).abs() > 180.0 && lat1.abs() < 89.0 && lat2.abs() < 89.0 {
+                continue;
+            }
+            let max_delta = (lon2 - lon1).abs().max((lat2 - lat1).abs());
+            let steps = (max_delta / 6.0).ceil().max(1.0) as usize;
+            let mut prev: Option<u32> = None;
+            for s in 0..=steps {
+                let t = (s as f64) / (steps as f64);
+                let lon = lon1 + t * (lon2 - lon1);
+                let lat = lat1 + t * (lat2 - lat1);
+                let p = lonlat_to_sphere3d(lon, lat, radius);
+                let idx = pts.len() as u32;
+                pts.push([p[0] as f32, p[1] as f32, p[2] as f32]);
+                if let Some(p_idx) = prev {
+                    segs.push([p_idx, idx]);
+                }
+                prev = Some(idx);
+            }
+        }
+    }
+    Series3DMeta {
+        series_idx: 0,
+        alpha,
+        basemap: true,
+        cull_backface: false,
+        hemisphere_cull: true,
+        data: Series3DKind::Line {
+            points: pts,
+            segments: segs,
+            color,
+            linewidth,
+        },
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn extract_globe_3d_scene(
+    spec: &FigureSpec,
     ax: &AxesSpec,
     al: &AxesLayout,
     z_bounds: (f64, f64),
     show_coastlines: bool,
     show_graticules: bool,
+    show_borders: bool,
+    show_rivers: bool,
     ocean_color: Color,
     land_color: Color,
     theme: &Theme,
@@ -1427,48 +1692,33 @@ fn extract_globe_3d_scene(
         });
     }
 
-    // 3. Optional 3D coastline line segments (subdivided <= 6 deg so chords stay above sphere)
+    // 3. Optional 3D coastline, border, and river line segments (subdivided <= 6 deg)
     if show_coastlines {
-        let mut pts = Vec::new();
-        let mut segs = Vec::new();
-        let r_coast = 0.453;
-        for poly in world_coastlines() {
-            for edge in poly.windows(2) {
-                let (lon1, lat1) = edge[0];
-                let (lon2, lat2) = edge[1];
-                if (lon2 - lon1).abs() > 180.0 && lat1.abs() < 89.0 && lat2.abs() < 89.0 {
-                    continue;
-                }
-                let max_delta = (lon2 - lon1).abs().max((lat2 - lat1).abs());
-                let steps = (max_delta / 6.0).ceil().max(1.0) as usize;
-                let mut prev: Option<u32> = None;
-                for s in 0..=steps {
-                    let t = (s as f64) / (steps as f64);
-                    let lon = lon1 + t * (lon2 - lon1);
-                    let lat = lat1 + t * (lat2 - lat1);
-                    let p = lonlat_to_sphere3d(lon, lat, r_coast);
-                    let idx = pts.len() as u32;
-                    pts.push([p[0] as f32, p[1] as f32, p[2] as f32]);
-                    if let Some(p_idx) = prev {
-                        segs.push([p_idx, idx]);
-                    }
-                    prev = Some(idx);
-                }
-            }
-        }
-        out.push(Series3DMeta {
-            series_idx: 0,
-            alpha: 0.92,
-            basemap: true,
-            cull_backface: false,
-            hemisphere_cull: true,
-            data: Series3DKind::Line {
-                points: pts,
-                segments: segs,
-                color: theme.axes_edgecolor.to_svg_rgb(),
-                linewidth: 0.9,
-            },
-        });
+        out.push(build_globe_polyline_layer(
+            world_coastlines(),
+            0.453,
+            theme.axes_edgecolor.to_svg_rgb(),
+            0.9,
+            0.92,
+        ));
+    }
+    if show_borders {
+        out.push(build_globe_polyline_layer(
+            world_borders(),
+            0.4525,
+            theme.axes_edgecolor.to_svg_rgb(),
+            0.55,
+            0.55,
+        ));
+    }
+    if show_rivers {
+        out.push(build_globe_polyline_layer(
+            world_rivers(),
+            0.4525,
+            Color::from_rgba8(65, 130, 195, 255).to_svg_rgb(),
+            0.65,
+            0.85,
+        ));
     }
 
     // 4. User series on Globe3D (3D Cartesian or lon/lat spherical overlays)
@@ -1478,7 +1728,7 @@ fn extract_globe_3d_scene(
             | SeriesSpec::Scatter3D { .. }
             | SeriesSpec::Line3D { .. }
             | SeriesSpec::Mesh3D { .. } => {
-                if let Some(meta) = extract_3d_series(series_idx, s, ax, al, z_bounds, theme)? {
+                if let Some(meta) = extract_3d_series(spec, series_idx, s, ax, al, z_bounds, theme)? {
                     out.push(meta);
                 }
             }
@@ -1541,8 +1791,9 @@ fn extract_globe_3d_scene(
                     continue;
                 }
                 let cmap_ctx = if let Some(cv) = c_values {
-                    let cmap =
-                        Colormap::by_name(colormap.as_deref().unwrap_or(&theme.cmap_sequential))?;
+                    let cmap = spec.resolve_colormap(
+                        colormap.as_deref().unwrap_or(&theme.cmap_sequential),
+                    )?;
                     let (lo, hi) = resolve_vmin_vmax(cv, *vmin, *vmax);
                     Some((cv, cmap, lo, hi))
                 } else {
@@ -1615,7 +1866,7 @@ fn extract_globe_3d_scene(
                 let resolved_color = if let Some(c) = color {
                     *c
                 } else if let Some(name) = colormap.as_deref() {
-                    Colormap::by_name(name)?.sample(0.5)
+                    spec.resolve_colormap(name)?.sample(0.5)
                 } else {
                     theme.cycle.color_at(0)
                 };
@@ -1649,6 +1900,120 @@ fn extract_globe_3d_scene(
                         color: resolved_color.to_svg_rgb(),
                         linewidth: *linewidth,
                     },
+                });
+            }
+            SeriesSpec::Barbs {
+                x,
+                y,
+                u,
+                v,
+                color,
+                linewidth,
+                alpha,
+                ..
+            } => {
+                let n = x.len().min(y.len()).min(u.len()).min(v.len());
+                if n == 0 || *linewidth <= 0.0 {
+                    continue;
+                }
+                let mut pts = Vec::with_capacity(n * 2);
+                let mut segs = Vec::with_capacity(n);
+                for i in 0..n {
+                    let (lon, lat, uu, vv) = (x[i], y[i], u[i], v[i]);
+                    if !lon.is_finite() || !lat.is_finite() || !uu.is_finite() || !vv.is_finite() {
+                        continue;
+                    }
+                    let p0 = lonlat_to_sphere3d(lon, lat, 0.455);
+                    let mag = uu.hypot(vv);
+                    let lon_r = lon.to_radians();
+                    let lat_r = lat.to_radians();
+                    let east = [-lon_r.sin(), lon_r.cos(), 0.0];
+                    let north = [
+                        -lat_r.sin() * lon_r.cos(),
+                        -lat_r.sin() * lon_r.sin(),
+                        lat_r.cos(),
+                    ];
+                    let p1 = if mag > 1e-9 {
+                        let eu = uu / mag;
+                        let nv = vv / mag;
+                        let scale = 0.035;
+                        [
+                            p0[0] + scale * (eu * east[0] + nv * north[0]),
+                            p0[1] + scale * (eu * east[1] + nv * north[1]),
+                            p0[2] + scale * (eu * east[2] + nv * north[2]),
+                        ]
+                    } else {
+                        p0
+                    };
+                    let idx0 = pts.len() as u32;
+                    pts.push([p0[0] as f32, p0[1] as f32, p0[2] as f32]);
+                    pts.push([p1[0] as f32, p1[1] as f32, p1[2] as f32]);
+                    segs.push([idx0, idx0 + 1]);
+                }
+                out.push(Series3DMeta {
+                    series_idx,
+                    alpha: *alpha,
+                    basemap: false,
+                    cull_backface: false,
+                    hemisphere_cull: true,
+                    data: Series3DKind::Line {
+                        points: pts,
+                        segments: segs,
+                        color: color.to_svg_rgb(),
+                        linewidth: *linewidth,
+                    },
+                });
+            }
+            SeriesSpec::TriColor {
+                x,
+                y,
+                z,
+                triangles,
+                colormap,
+                vmin,
+                vmax,
+                alpha,
+                ..
+            } => {
+                let n = x.len().min(y.len()).min(z.len());
+                if n < 3 {
+                    continue;
+                }
+                let cmap = spec.resolve_colormap(colormap)?;
+                let (lo, hi) = resolve_vmin_vmax(&z[..n], *vmin, *vmax);
+                let tris_idx = match triangles {
+                    Some(t) => t.clone(),
+                    None => delaunay_triangulate(&x[..n], &y[..n]),
+                };
+                let mut vertices = Vec::with_capacity(n);
+                for i in 0..n {
+                    if x[i].is_finite() && y[i].is_finite() {
+                        let p = lonlat_to_sphere3d(x[i], y[i], 0.454);
+                        vertices.push([p[0] as f32, p[1] as f32, p[2] as f32]);
+                    } else {
+                        vertices.push([0.0, 0.0, 0.0]);
+                    }
+                }
+                let mut tris = Vec::with_capacity(tris_idx.len());
+                for &[a, b, c] in &tris_idx {
+                    let (ia, ib, ic) = (a as usize, b as usize, c as usize);
+                    if ia >= n || ib >= n || ic >= n {
+                        continue;
+                    }
+                    let mean_z = (z[ia] + z[ib] + z[ic]) / 3.0;
+                    let col = cmap.sample(normalize_scalar(mean_z, lo, hi));
+                    tris.push(Tri3DMeta {
+                        i: [a, b, c],
+                        c: col.to_svg_rgb(),
+                    });
+                }
+                out.push(Series3DMeta {
+                    series_idx,
+                    alpha: *alpha,
+                    basemap: false,
+                    cull_backface: true,
+                    hemisphere_cull: false,
+                    data: Series3DKind::Mesh { vertices, tris },
                 });
             }
             _ => {}
@@ -1700,6 +2065,22 @@ fn extract_legend_bindings(spec: &FigureSpec, layout: &LayoutResult) -> Vec<Lege
         .collect()
 }
 
+fn collect_search_axes<'a>(ax: &'a AxesSpec, out: &mut Vec<&'a AxesSpec>) {
+    out.push(ax);
+    if let Some(tx) = ax.twin_x.as_deref() {
+        out.push(tx);
+    }
+    if let Some(ty) = ax.twin_y.as_deref() {
+        out.push(ty);
+    }
+    for p in &ax.panels {
+        collect_search_axes(&p.axes, out);
+    }
+    for ins in &ax.insets {
+        collect_search_axes(&ins.axes, out);
+    }
+}
+
 fn find_matching_series(
     spec: &FigureSpec,
     target: Option<&GuideTarget>,
@@ -1739,16 +2120,8 @@ fn find_matching_series(
     let mut label_only = Vec::new();
 
     for ax in candidate_axes {
-        let mut search_axes: Vec<&AxesSpec> = vec![ax];
-        if let Some(tx) = ax.twin_x.as_deref() {
-            search_axes.push(tx);
-        }
-        if let Some(ty) = ax.twin_y.as_deref() {
-            search_axes.push(ty);
-        }
-        for p in &ax.panels {
-            search_axes.push(&p.axes);
-        }
+        let mut search_axes: Vec<&AxesSpec> = Vec::new();
+        collect_search_axes(ax, &mut search_axes);
         for sax in search_axes {
             for (series_idx, s) in sax.series.iter().enumerate() {
                 if s.label() == Some(label) {
@@ -1825,7 +2198,10 @@ fn series_zorder(s: &SeriesSpec) -> i32 {
         | SeriesSpec::HexBin { zorder, .. }
         | SeriesSpec::Stem { zorder, .. }
         | SeriesSpec::Pie { zorder, .. }
-        | SeriesSpec::StreamPlot { zorder, .. } => *zorder,
+        | SeriesSpec::StreamPlot { zorder, .. }
+        | SeriesSpec::Barbs { zorder, .. }
+        | SeriesSpec::TriColor { zorder, .. }
+        | SeriesSpec::TriContour { zorder, .. } => *zorder,
         SeriesSpec::Surface3D { .. }
         | SeriesSpec::Scatter3D { .. }
         | SeriesSpec::Line3D { .. }
@@ -1855,12 +2231,15 @@ fn render_per_series_groups(
             guides: Vec::new(),
             suptitle: None,
             abc: None,
+            custom_colormaps: spec.custom_colormaps.clone(),
+            theme_override: spec.theme_override.clone(),
         };
         let raw_clip = format!("<g clip-path=\"url(#clip-ax-{})\">\n", single_al.axes_id);
         let temp_layout = LayoutResult {
             figure_width_pt: layout.figure_width_pt,
             figure_height_pt: layout.figure_height_pt,
             dpi: layout.dpi,
+            theme: layout.theme.clone(),
             suptitle: None,
             axes: vec![single_al],
             span_labels: Vec::new(),
@@ -1883,9 +2262,13 @@ fn render_per_series_groups(
         p_ax.config = ax.config.clone();
         p_ax.config.grid_x = Some(false);
         p_ax.config.grid_y = Some(false);
+        p_ax.config.grid_minor_x = Some(false);
+        p_ax.config.grid_minor_y = Some(false);
         p_ax.patches = ax.patches.clone();
 
         let mut p_al = al.clone();
+        p_al.grid_minor_x = false;
+        p_al.grid_minor_y = false;
         p_al.twin_x = None;
         p_al.twin_y = None;
         p_al.panels.clear();
@@ -1900,9 +2283,13 @@ fn render_per_series_groups(
         single_ax.config = ax.config.clone();
         single_ax.config.grid_x = Some(false);
         single_ax.config.grid_y = Some(false);
+        single_ax.config.grid_minor_x = Some(false);
+        single_ax.config.grid_minor_y = Some(false);
         single_ax.series = vec![ax.series[orig_idx].clone()];
 
         let mut temp_al = al.clone();
+        temp_al.grid_minor_x = false;
+        temp_al.grid_minor_y = false;
         temp_al.twin_x = None;
         temp_al.twin_y = None;
         temp_al.panels.clear();
@@ -1935,9 +2322,13 @@ fn render_per_series_groups(
             host_ax.config = ax.config.clone();
             host_ax.config.grid_x = Some(false);
             host_ax.config.grid_y = Some(false);
+            host_ax.config.grid_minor_x = Some(false);
+            host_ax.config.grid_minor_y = Some(false);
             host_ax.twin_x = Some(Box::new(single_tx));
 
             let mut temp_al = al.clone();
+            temp_al.grid_minor_x = false;
+            temp_al.grid_minor_y = false;
             temp_al.twin_x = Some(Box::new(tx_l.clone()));
             temp_al.twin_y = None;
             temp_al.panels.clear();
@@ -1971,9 +2362,13 @@ fn render_per_series_groups(
             host_ax.config = ax.config.clone();
             host_ax.config.grid_x = Some(false);
             host_ax.config.grid_y = Some(false);
+            host_ax.config.grid_minor_x = Some(false);
+            host_ax.config.grid_minor_y = Some(false);
             host_ax.twin_y = Some(Box::new(single_ty));
 
             let mut temp_al = al.clone();
+            temp_al.grid_minor_x = false;
+            temp_al.grid_minor_y = false;
             temp_al.twin_x = None;
             temp_al.twin_y = Some(Box::new(ty_l.clone()));
             temp_al.panels.clear();
@@ -1998,6 +2393,32 @@ fn render_per_series_groups(
 
     out.push_str("</g>\n");
     Ok(out)
+}
+
+fn find_clip_open_after(
+    svg: &str,
+    start: usize,
+    preferred_clip_id: &str,
+    ax_id: usize,
+) -> Option<(usize, usize)> {
+    let preferred = format!("<g clip-path=\"url(#{preferred_clip_id})\">\n");
+    if let Some(rel) = svg[start..].find(&preferred) {
+        let abs = start + rel;
+        return Some((abs, abs + preferred.len()));
+    }
+    let by_id = format!("<g clip-path=\"url(#clip-ax-{ax_id})\">\n");
+    if let Some(rel) = svg[start..].find(&by_id) {
+        let abs = start + rel;
+        return Some((abs, abs + by_id.len()));
+    }
+    let generic = "<g clip-path=\"url(#";
+    if let Some(rel) = svg[start..].find(generic) {
+        let abs = start + rel;
+        if let Some(end_rel) = svg[abs..].find("\">\n") {
+            return Some((abs, abs + end_rel + 3));
+        }
+    }
+    None
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2025,7 +2446,9 @@ fn annotate_single_axes_svg(
         None => {
             if matches!(
                 ax.projection,
-                AxesProjection::Polar | AxesProjection::Geo { .. }
+                AxesProjection::Polar
+                    | AxesProjection::Geo { .. }
+                    | AxesProjection::Taylor { .. }
             ) {
                 *cursor
             } else {
@@ -2035,28 +2458,26 @@ fn annotate_single_axes_svg(
     };
 
     match &ax.projection {
-        AxesProjection::Cartesian2D => {
+        AxesProjection::Cartesian2D | AxesProjection::Wcs(_) => {
             let pie_only =
                 !ax.series.is_empty() && ax.series.iter().all(|s| matches!(s, SeriesSpec::Pie { .. }));
             if pie_only {
                 return Ok(());
             }
 
-            let show_grid_x = ax.config.grid_x.unwrap_or(spec.theme.axes_grid);
-            let show_grid_y = ax.config.grid_y.unwrap_or(spec.theme.axes_grid);
-            let has_grid = (show_grid_x || show_grid_y)
-                && spec.theme.grid_linestyle != LineStyle::None
-                && spec.theme.grid_alpha > 0.0
-                && spec.theme.grid_linewidth > 0.0;
+            let is_wcs = matches!(ax.projection, AxesProjection::Wcs(_));
+            let show_grid_x = !is_wcs && ax.config.grid_x.unwrap_or(layout.theme.axes_grid);
+            let show_grid_y = !is_wcs && ax.config.grid_y.unwrap_or(layout.theme.axes_grid);
+            let has_grid = (show_grid_x || show_grid_y || (!is_wcs && (al.grid_minor_x || al.grid_minor_y)))
+                && layout.theme.grid_linestyle != LineStyle::None
+                && layout.theme.grid_alpha > 0.0
+                && layout.theme.grid_linewidth > 0.0;
 
-            let clip_open = format!("<g clip-path=\"url(#{clip_id})\">\n");
             if has_grid
-                && let Some(rel_g) = svg[*cursor..].find(&clip_open)
+                && let Some((_, g_body)) = find_clip_open_after(svg, *cursor, clip_id, ax.id)
+                && let Some(g_end) = find_matching_g_end(svg, g_body)
             {
-                let g_body = *cursor + rel_g + clip_open.len();
-                if let Some(g_end) = find_matching_g_end(svg, g_body) {
-                    *cursor = g_end + "</g>\n".len();
-                }
+                *cursor = g_end + "</g>\n".len();
             }
 
             let has_content = !ax.series.is_empty()
@@ -2064,10 +2485,9 @@ fn annotate_single_axes_svg(
                 || ax.twin_x.is_some()
                 || ax.twin_y.is_some();
             if has_content
-                && let Some(rel_s) = svg[*cursor..].find(&clip_open)
+                && let Some((_, s_body_start)) = find_clip_open_after(svg, *cursor, clip_id, ax.id)
+                && let Some(s_body_end) = find_matching_g_end(svg, s_body_start)
             {
-                let s_body_start = *cursor + rel_s + clip_open.len();
-                if let Some(s_body_end) = find_matching_g_end(svg, s_body_start) {
                     let simple_single = ax.series.len() == 1
                         && ax.patches.is_empty()
                         && ax.twin_x.is_none()
@@ -2091,12 +2511,13 @@ fn annotate_single_axes_svg(
                     } else {
                         render_per_series_groups(spec, layout, ax, al)?
                     };
-                    svg.replace_range(s_body_start..s_body_end, &replacement);
-                    *cursor = s_body_start + replacement.len() + "</g>\n".len();
-                }
+                svg.replace_range(s_body_start..s_body_end, &replacement);
+                *cursor = s_body_start + replacement.len() + "</g>\n".len();
             }
         }
-        AxesProjection::Polar | AxesProjection::Geo { .. } => {
+        AxesProjection::Polar
+        | AxesProjection::Geo { .. }
+        | AxesProjection::Taylor { .. } => {
             let mut limit = svg.len();
             if let Some(nxt) = next_al {
                 let np = nxt.plot_box;
@@ -2111,10 +2532,10 @@ fn annotate_single_axes_svg(
             if let Some(r) = svg[*cursor..].find("fill=\"url(#cb-grad-") {
                 limit = limit.min(*cursor + r);
             }
-            let suffix = if matches!(ax.projection, AxesProjection::Polar) {
-                "polar"
-            } else {
-                "geo"
+            let suffix = match &ax.projection {
+                AxesProjection::Polar => "polar",
+                AxesProjection::Taylor { .. } => "taylor",
+                _ => "geo",
             };
             let clip_open = format!("<g clip-path=\"url(#{clip_id}-{suffix})\">\n");
             if let Some(rel) = svg[*cursor..limit].find(&clip_open) {
@@ -2162,7 +2583,9 @@ fn annotate_single_axes_svg(
                 al.ylabel.as_ref(),
             ]
             .into_iter()
+            .chain(al.extra_titles.iter().map(Some))
             .chain(extra_labels)
+            .chain(al.secondary_axes.iter().map(|s| s.label.as_ref()))
             .flatten()
             {
                 if !pt.text.is_empty() {
@@ -2174,6 +2597,16 @@ fn annotate_single_axes_svg(
             }
             if let Some(first_panel) = al.panels.first() {
                 let np = first_panel.axes.plot_box;
+                let pat = format!(
+                    "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
+                    np.x, np.y, np.width, np.height
+                );
+                if let Some(r) = svg[scan_from..].find(&pat) {
+                    end_candidates.push(scan_from + r);
+                }
+            }
+            if let Some(first_inset) = al.insets.first() {
+                let np = first_inset.axes.plot_box;
                 let pat = format!(
                     "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
                     np.x, np.y, np.width, np.height
@@ -2251,6 +2684,61 @@ fn annotate_single_axes_svg(
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
+fn annotate_axes_tree_svg(
+    svg: &mut String,
+    cursor: &mut usize,
+    spec: &FigureSpec,
+    layout: &LayoutResult,
+    ax: &AxesSpec,
+    al: &AxesLayout,
+    clip_id: &str,
+    next_al: Option<&AxesLayout>,
+) -> Result<(), WasmError> {
+    let host_start = *cursor;
+    annotate_single_axes_svg(svg, cursor, spec, layout, ax, al, clip_id, next_al)?;
+
+    for (p_idx, (p_spec, p_layout)) in ax.panels.iter().zip(al.panels.iter()).enumerate() {
+        let panel_clip_id = format!("{clip_id}-p{p_idx}");
+        annotate_axes_tree_svg(
+            svg,
+            cursor,
+            spec,
+            layout,
+            &p_spec.axes,
+            &p_layout.axes,
+            &panel_clip_id,
+            next_al,
+        )?;
+    }
+
+    for (i_idx, (i_spec, i_layout)) in ax.insets.iter().zip(al.insets.iter()).enumerate() {
+        let inset_clip_id = format!("{clip_id}-i{i_idx}");
+        let pb = i_layout.axes.plot_box;
+        let bg_prefix = format!(
+            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
+            pb.x, pb.y, pb.width, pb.height
+        );
+        if svg[*cursor..].find(&bg_prefix).is_none()
+            && let Some(rel) = svg[host_start..].find(&bg_prefix)
+        {
+            *cursor = host_start + rel;
+        }
+        annotate_axes_tree_svg(
+            svg,
+            cursor,
+            spec,
+            layout,
+            &i_spec.axes,
+            &i_layout.axes,
+            &inset_clip_id,
+            next_al,
+        )?;
+    }
+
+    Ok(())
+}
+
 fn annotate_and_scope_svg(
     spec: &FigureSpec,
     layout: &LayoutResult,
@@ -2265,13 +2753,13 @@ fn annotate_and_scope_svg(
         .and_then(|p| svg[p..].find("/>\n").map(|e| p + e + 3))
         .unwrap_or(0);
 
-    // 1. Annotate 2D zoom/series layers and 3D SVG wrappers per axes (and attached panels)
+    // 1. Annotate 2D zoom/series layers and 3D SVG wrappers per axes (panels and insets recursively)
     for (al_idx, al) in layout.axes.iter().enumerate() {
         let Some(ax) = spec.axes_ref(al.axes_id) else {
             continue;
         };
         let host_clip_id = format!("clip-ax-{}", al.axes_id);
-        annotate_single_axes_svg(
+        annotate_axes_tree_svg(
             &mut svg,
             &mut cursor,
             spec,
@@ -2281,20 +2769,6 @@ fn annotate_and_scope_svg(
             &host_clip_id,
             layout.axes.get(al_idx + 1),
         )?;
-
-        for (p_idx, (p_spec, p_layout)) in ax.panels.iter().zip(al.panels.iter()).enumerate() {
-            let panel_clip_id = format!("{host_clip_id}-p{p_idx}");
-            annotate_single_axes_svg(
-                &mut svg,
-                &mut cursor,
-                spec,
-                layout,
-                &p_spec.axes,
-                &p_layout.axes,
-                &panel_clip_id,
-                layout.axes.get(al_idx + 1),
-            )?;
-        }
     }
 
     // 2. Advance past colorbars before matching legends
@@ -2397,9 +2871,9 @@ fn build_html_document(
     let fig_w = layout.figure_width_pt;
     let fig_h = layout.figure_height_pt;
     let max_w_px = (fig_w * 96.0 / 72.0).max(320.0);
-    let bg_hex = spec.theme.figure_facecolor.to_svg_rgb();
-    let edge_hex = spec.theme.axes_edgecolor.to_svg_rgb();
-    let is_dark = spec.theme.figure_facecolor.relative_luminance() < 0.25;
+    let bg_hex = layout.theme.figure_facecolor.to_svg_rgb();
+    let edge_hex = layout.theme.axes_edgecolor.to_svg_rgb();
+    let is_dark = layout.theme.figure_facecolor.relative_luminance() < 0.25;
     let ui_bg = if is_dark { "#1e222a" } else { "#f7f8fa" };
     let ui_text = if is_dark { "#e6e9ef" } else { "#22252a" };
     let ui_border = if is_dark { "#3b4252" } else { "#d0d5dd" };
@@ -2611,15 +3085,15 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
   let crosshairEnabled = true;
   const hiddenSeries = new Set(); // "axId:seriesIdx"
 
-  // Collect all 2D axes (main axes + attached panels) for zoom/pan/hover
+  // Collect all 2D/3D axes (main axes + attached panels + nested insets)
   const all2dAxes = [];
   const all3dAxes = [];
-  for (const ax of (meta.axes || [])) {
+  function collectAxes(ax) {
     if (ax.is_3d) all3dAxes.push(ax); else all2dAxes.push(ax);
-    for (const p of (ax.panels || [])) {
-      if (p.is_3d) all3dAxes.push(p); else all2dAxes.push(p);
-    }
+    for (const p of (ax.panels || [])) collectAxes(p);
+    for (const ins of (ax.insets || [])) collectAxes(ins);
   }
+  for (const ax of (meta.axes || [])) collectAxes(ax);
 
   // Per-2D-axes zoom/pan state: svg' = t + z * svg0
   const view2d = new Map();
@@ -2643,13 +3117,78 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
     };
   }
 
+  function expParams(s) {
+    const a = (Number.isFinite(s.a) && s.a > 0 && Math.abs(s.a - 1) > 1e-12) ? s.a : Math.E;
+    const b = (Number.isFinite(s.b) && Math.abs(s.b) > 1e-12) ? s.b : 1;
+    const c = (Number.isFinite(s.c) && Math.abs(s.c) > 1e-12) ? s.c : 1;
+    return [a, b, c];
+  }
+  function expFwdDirect(v, a, b, c) {
+    if (!Number.isFinite(v)) return NaN;
+    const xc = v === 0 ? 0 : Math.sign(v) * Math.pow(Math.abs(v), c);
+    return Math.pow(a, b * xc);
+  }
+  function expInvDirect(t, a, b, c) {
+    if (!Number.isFinite(t) || t <= 0) return NaN;
+    const u = (Math.log(t) / Math.log(a)) / b;
+    return u === 0 ? 0 : Math.sign(u) * Math.pow(Math.abs(u), 1 / c);
+  }
+
   function scaleFwd(v, s) {
     if (!s || s.kind === "linear" || s.kind === "categorical" || s.kind === "datetime") return v;
     if (s.kind === "log") return v > 0 ? Math.log(v) / Math.log(s.base || 10) : NaN;
     if (s.kind === "symlog") {
+      if (!Number.isFinite(v)) return NaN;
       const lt = Math.max(1e-12, Math.abs(s.linthresh || 1));
-      const base = s.base || 10;
-      return Math.abs(v) <= lt ? v / lt : Math.sign(v) * (1 + Math.log(Math.abs(v) / lt) / Math.log(base));
+      const ls = (Number.isFinite(s.linscale) && s.linscale > 0) ? s.linscale : 1;
+      const base = (Number.isFinite(s.base) && s.base > 1 + 1e-9) ? s.base : 10;
+      return Math.abs(v) <= lt ? (v / lt) * ls : Math.sign(v) * (ls + Math.log(Math.abs(v) / lt) / Math.log(base));
+    }
+    if (s.kind === "logit") {
+      if (!Number.isFinite(v)) return NaN;
+      const p = Math.min(1 - 1e-7, Math.max(1e-7, v));
+      return Math.log(p / (1 - p));
+    }
+    if (s.kind === "power") {
+      if (!Number.isFinite(v)) return NaN;
+      if (v === 0) return 0;
+      const g = (Number.isFinite(s.gamma) && s.gamma > 0) ? s.gamma : 1;
+      const eff = s.inverse ? (1 / g) : g;
+      return Math.sign(v) * Math.pow(Math.abs(v), eff);
+    }
+    if (s.kind === "inverse") {
+      return (Number.isFinite(v) && v > 0) ? -1 / v : NaN;
+    }
+    if (s.kind === "sine_lat") {
+      if (!Number.isFinite(v)) return NaN;
+      const cl = Math.min(90, Math.max(-90, v));
+      return Math.sin(cl * Math.PI / 180);
+    }
+    if (s.kind === "mercator_lat") {
+      if (!Number.isFinite(v)) return NaN;
+      const bound = Number.isFinite(s.thresh) ? Math.min(89.999, Math.max(1, Math.abs(s.thresh))) : 85;
+      const cl = Math.min(bound, Math.max(-bound, v)) * Math.PI / 180;
+      return Math.log(Math.tan(Math.PI / 4 + 0.5 * cl));
+    }
+    if (s.kind === "exp") {
+      const [a, b, c] = expParams(s);
+      return s.inverse ? expInvDirect(v, a, b, c) : expFwdDirect(v, a, b, c);
+    }
+    if (s.kind === "cutoff") {
+      if (!Number.isFinite(v)) return NaN;
+      const ts = s.ts;
+      if (!ts || !ts.length) return v;
+      const m = ts.length;
+      if (v <= ts[0]) return s.ys[0] + (v - ts[0]) * s.pre;
+      if (v >= ts[m - 1]) return s.ys[m - 1] + (v - ts[m - 1]) * s.post;
+      let idx = 0;
+      while (idx + 1 < m - 1 && ts[idx + 1] <= v) idx++;
+      return s.ys[idx] + (v - ts[idx]) * s.segs[idx];
+    }
+    if (s.kind === "asinh") {
+      if (!Number.isFinite(v)) return NaN;
+      const w = (Number.isFinite(s.linear_width) && s.linear_width > 0) ? s.linear_width : 1;
+      return Math.asinh(v / w);
     }
     return v;
   }
@@ -2658,9 +3197,56 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
     if (!s || s.kind === "linear" || s.kind === "categorical" || s.kind === "datetime") return t;
     if (s.kind === "log") return Math.pow(s.base || 10, t);
     if (s.kind === "symlog") {
+      if (!Number.isFinite(t)) return NaN;
       const lt = Math.max(1e-12, Math.abs(s.linthresh || 1));
-      const base = s.base || 10;
-      return Math.abs(t) <= 1 ? t * lt : Math.sign(t) * lt * Math.pow(base, Math.abs(t) - 1);
+      const ls = (Number.isFinite(s.linscale) && s.linscale > 0) ? s.linscale : 1;
+      const base = (Number.isFinite(s.base) && s.base > 1 + 1e-9) ? s.base : 10;
+      return Math.abs(t) <= ls ? (t / ls) * lt : Math.sign(t) * lt * Math.pow(base, Math.abs(t) - ls);
+    }
+    if (s.kind === "logit") {
+      if (!Number.isFinite(t)) return NaN;
+      return 1 / (1 + Math.exp(-t));
+    }
+    if (s.kind === "power") {
+      if (!Number.isFinite(t)) return NaN;
+      if (t === 0) return 0;
+      const g = (Number.isFinite(s.gamma) && s.gamma > 0) ? s.gamma : 1;
+      const eff = s.inverse ? (1 / g) : g;
+      return Math.sign(t) * Math.pow(Math.abs(t), 1 / eff);
+    }
+    if (s.kind === "inverse") {
+      return (Number.isFinite(t) && t < 0) ? -1 / t : NaN;
+    }
+    if (s.kind === "sine_lat") {
+      if (!Number.isFinite(t)) return NaN;
+      return Math.asin(Math.min(1, Math.max(-1, t))) * 180 / Math.PI;
+    }
+    if (s.kind === "mercator_lat") {
+      if (!Number.isFinite(t)) return NaN;
+      return (2 * Math.atan(Math.exp(t)) - Math.PI / 2) * 180 / Math.PI;
+    }
+    if (s.kind === "exp") {
+      const [a, b, c] = expParams(s);
+      return s.inverse ? expFwdDirect(t, a, b, c) : expInvDirect(t, a, b, c);
+    }
+    if (s.kind === "cutoff") {
+      if (!Number.isFinite(t)) return NaN;
+      const ts = s.ts;
+      if (!ts || !ts.length) return t;
+      const m = ts.length;
+      if (t <= s.ys[0]) return ts[0] + (t - s.ys[0]) / s.pre;
+      if (t >= s.ys[m - 1]) return ts[m - 1] + (t - s.ys[m - 1]) / s.post;
+      for (let i = 0; i < m - 1; i++) {
+        if (s.ys[i + 1] > s.ys[i] && t >= s.ys[i] && t <= s.ys[i + 1]) {
+          return ts[i] + (t - s.ys[i]) / s.segs[i];
+        }
+      }
+      return ts[m - 1];
+    }
+    if (s.kind === "asinh") {
+      if (!Number.isFinite(t)) return NaN;
+      const w = (Number.isFinite(s.linear_width) && s.linear_width > 0) ? s.linear_width : 1;
+      return w * Math.sinh(t);
     }
     return t;
   }
@@ -2755,12 +3341,18 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
       } catch (_) {}
     }
     const av = Math.abs(v);
-    if (av !== 0 && (av >= 1e5 || av < 1e-3)) return v.toExponential(3);
-    return Number(v.toPrecision(5)).toString();
+    const num = (av !== 0 && (av >= 1e5 || av < 1e-3))
+      ? v.toExponential(3)
+      : Number(v.toPrecision(5)).toString();
+    if (s && (s.kind === "sine_lat" || s.kind === "mercator_lat")) {
+      return num + "\u00b0";
+    }
+    return num;
   }
 
   function findAxes2dAt(sx, sy) {
-    for (const ax of all2dAxes) {
+    for (let i = all2dAxes.length - 1; i >= 0; i--) {
+      const ax = all2dAxes[i];
       const pb = ax.plot_box;
       if (sx >= pb.x && sx <= pb.x + pb.width && sy >= pb.y && sy <= pb.y + pb.height) {
         return ax;

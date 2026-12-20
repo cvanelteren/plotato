@@ -5,25 +5,32 @@ use std::f64::consts::TAU;
 
 use glam::Vec3;
 use megaplot_core::{
-    AxesSpec, Camera3D, ColorNorm, GeoProjection, PatchSpec, SeriesSpec, compute_contours,
-    compute_hexbin, compute_streamlines,
+    AxesSpec, Camera3D, ColorNorm, FigureSpec, GeoProjection, PatchSpec, ScaleKind, SeriesSpec,
+    compute_contours, compute_hexbin, compute_streamlines, compute_ticks,
 };
 use megaplot_geo::{
-    build_globe_mesh, graticule_lines, lonlat_to_sphere3d, project_lonlat,
-    project_polyline_lonlat, projection_boundary, world_coastlines,
+    build_globe_mesh, geo_tick_labels, graticule_lines_shifted, lonlat_to_sphere3d,
+    project_lonlat_shifted, project_polyline_lonlat_shifted, projection_bounds,
+    projection_extent_boundary, projection_extent_bounds, world_borders, world_coastlines,
+    world_lakes, world_rivers,
 };
 use megaplot_layout::{AxesLayout, Rect, TwinAxisLayout};
 use megaplot_style::{
-    Color, Colormap, FontWeight, LineStyle, MarkerShape, TextAlign, Theme, TickDirection,
+    Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme, TickDirection,
+    estimate_text_size,
 };
 
 use crate::WgpuError;
 use crate::context::{MarkerInstance, marker_shape_id};
 use crate::scene::{DrawBatchGlobe, SceneItem};
 use crate::tessellate::{
-    DataMapper2D, Mapper3D, MeshBuilder2D, SceneBuilder, color_to_arr, push_positioned_label,
-    resolve_vmin_vmax, series_zorder, tessellate_mesh_3d, tessellate_scatter_3d,
-    tessellate_surface_3d, tick_endpoints,
+    DataMapper2D, Mapper3D, MeshBuilder2D, SceneBuilder, clip_tri_to_band_stack, color_to_arr,
+    push_positioned_label, resolve_cmap, resolve_vmin_vmax, series_zorder, tessellate_mesh_3d,
+    tessellate_scatter_3d, tessellate_surface_3d, tick_endpoints,
+};
+use crate::tessellate_v3::{
+    effective_hatch, orthographic_clip_polygon, orthographic_clip_polyline, push_hatch_polygon,
+    push_hatch_rect, resolve_hatch_color,
 };
 use crate::text::TextLabel;
 
@@ -296,6 +303,7 @@ pub(crate) fn tessellate_patches_2d(
     sb: &mut SceneBuilder<'_>,
     patches: &[PatchSpec],
     mapper: &DataMapper2D<'_>,
+    default_hatch: HatchPattern,
 ) {
     let pb = mapper.plot_box;
     let theme = sb.theme;
@@ -353,6 +361,7 @@ pub(crate) fn tessellate_patches_2d(
                 color,
                 alpha,
                 edgecolor,
+                hatch,
                 ..
             } => {
                 let y0 = mapper.map_y(*ymin);
@@ -365,6 +374,11 @@ pub(crate) fn tessellate_patches_2d(
                     let rw = (x1 - x0).abs();
                     let rh = (y1 - y0).abs();
                     sb.b2.push_rect(rx, ry, rw, rh, color_to_arr(*color, *alpha));
+                    let eff_h = effective_hatch(*hatch, default_hatch);
+                    if !eff_h.is_none() {
+                        let hcol = resolve_hatch_color(*color, *edgecolor, theme, *alpha);
+                        push_hatch_rect(&mut sb.b2, rx, ry, rw, rh, eff_h, hcol);
+                    }
                     if let Some(ec) = edgecolor {
                         sb.b2.push_rect_outline(
                             rx,
@@ -385,6 +399,7 @@ pub(crate) fn tessellate_patches_2d(
                 color,
                 alpha,
                 edgecolor,
+                hatch,
                 ..
             } => {
                 let x0 = mapper.map_x(*xmin);
@@ -397,6 +412,11 @@ pub(crate) fn tessellate_patches_2d(
                     let rw = (x1 - x0).abs();
                     let rh = (y1 - y0).abs();
                     sb.b2.push_rect(rx, ry, rw, rh, color_to_arr(*color, *alpha));
+                    let eff_h = effective_hatch(*hatch, default_hatch);
+                    if !eff_h.is_none() {
+                        let hcol = resolve_hatch_color(*color, *edgecolor, theme, *alpha);
+                        push_hatch_rect(&mut sb.b2, rx, ry, rw, rh, eff_h, hcol);
+                    }
                     if let Some(ec) = edgecolor {
                         sb.b2.push_rect_outline(
                             rx,
@@ -418,6 +438,7 @@ pub(crate) fn tessellate_patches_2d(
                 edgecolor,
                 edgewidth,
                 alpha,
+                hatch,
             } => {
                 if let (Some((x0, y0)), Some((x1, y1))) = (
                     mapper.map_point(*x, *y),
@@ -428,6 +449,11 @@ pub(crate) fn tessellate_patches_2d(
                     let rw = (x1 - x0).abs();
                     let rh = (y1 - y0).abs();
                     sb.b2.push_rect(rx, ry, rw, rh, color_to_arr(*facecolor, *alpha));
+                    let eff_h = effective_hatch(*hatch, default_hatch);
+                    if !eff_h.is_none() {
+                        let hcol = resolve_hatch_color(*facecolor, *edgecolor, theme, *alpha);
+                        push_hatch_rect(&mut sb.b2, rx, ry, rw, rh, eff_h, hcol);
+                    }
                     if let Some(ec) = edgecolor
                         && *edgewidth > 0.0
                     {
@@ -444,6 +470,7 @@ pub(crate) fn tessellate_patches_2d(
                 edgecolor,
                 edgewidth,
                 alpha,
+                hatch,
             } => {
                 if !cx.is_finite() || !cy.is_finite() || !radius.is_finite() || *radius <= 0.0 {
                     continue;
@@ -463,6 +490,11 @@ pub(crate) fn tessellate_patches_2d(
                 }
                 if ok && pts.len() >= 3 {
                     push_polygon_ear_clip(&mut sb.b2, &pts, color_to_arr(*facecolor, *alpha));
+                    let eff_h = effective_hatch(*hatch, default_hatch);
+                    if !eff_h.is_none() {
+                        let hcol = resolve_hatch_color(*facecolor, *edgecolor, theme, *alpha);
+                        push_hatch_polygon(&mut sb.b2, &pts, eff_h, hcol);
+                    }
                     if let Some(ec) = edgecolor
                         && *edgewidth > 0.0
                     {
@@ -478,6 +510,7 @@ pub(crate) fn tessellate_patches_2d(
                 edgecolor,
                 edgewidth,
                 alpha,
+                hatch,
             } => {
                 let mut pts = Vec::with_capacity(points.len() + 1);
                 let mut ok = true;
@@ -491,6 +524,11 @@ pub(crate) fn tessellate_patches_2d(
                 }
                 if ok && pts.len() >= 3 {
                     push_polygon_ear_clip(&mut sb.b2, &pts, color_to_arr(*facecolor, *alpha));
+                    let eff_h = effective_hatch(*hatch, default_hatch);
+                    if !eff_h.is_none() {
+                        let hcol = resolve_hatch_color(*facecolor, *edgecolor, theme, *alpha);
+                        push_hatch_polygon(&mut sb.b2, &pts, eff_h, hcol);
+                    }
                     if let Some(ec) = edgecolor
                         && *edgewidth > 0.0
                     {
@@ -548,6 +586,8 @@ pub(crate) fn tessellate_patches_2d(
                             color: *color,
                             align,
                             rotation_deg: 0.0,
+                            border_color: None,
+                            border_width_pt: 0.0,
                         });
                     }
                 }
@@ -566,7 +606,9 @@ pub(crate) fn tessellate_twin_x_chrome(
     let theme = sb.theme;
     let spines = tx.config.spines;
     let draw_right_spine = spines.map(|s| s.right).unwrap_or(true);
-    let edge_col = color_to_arr(theme.axes_edgecolor, 1.0);
+    let y_accent = tx.config.y_color;
+    let edge_c = y_accent.unwrap_or(theme.axes_edgecolor);
+    let edge_col = color_to_arr(edge_c, 1.0);
     let edge_lw = theme.axes_linewidth;
     let hw = 0.5 * edge_lw;
     if draw_right_spine && edge_lw > 0.0 && edge_col[3] > 0.0 {
@@ -584,7 +626,13 @@ pub(crate) fn tessellate_twin_x_chrome(
         TickDirection::Out | TickDirection::InOut => theme.tick_major_size,
         TickDirection::In => 0.0,
     };
-    let tick_col = color_to_arr(theme.tick_color, 1.0);
+    let tick_c = y_accent.unwrap_or(theme.tick_color);
+    let tick_col = color_to_arr(tick_c, 1.0);
+    let tick_fs = tx
+        .config
+        .tick_label_size_y
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .unwrap_or(theme.tick_label_size);
 
     for t in &tl.ticks.major {
         let py = twin_mapper.map_y(t.value);
@@ -600,11 +648,13 @@ pub(crate) fn tessellate_twin_x_chrome(
                 text: t.label.clone(),
                 x_pt: pb.right() + tick_out + theme.tick_major_pad,
                 y_pt: py,
-                font_size_pt: theme.tick_label_size,
+                font_size_pt: tick_fs,
                 weight: FontWeight::Normal,
-                color: theme.tick_color,
+                color: tick_c,
                 align: TextAlign::Left,
                 rotation_deg: 0.0,
+                border_color: None,
+                border_width_pt: 0.0,
             });
         }
     }
@@ -637,7 +687,9 @@ pub(crate) fn tessellate_twin_y_chrome(
     let theme = sb.theme;
     let spines = ty.config.spines;
     let draw_top_spine = spines.map(|s| s.top).unwrap_or(true);
-    let edge_col = color_to_arr(theme.axes_edgecolor, 1.0);
+    let x_accent = ty.config.x_color;
+    let edge_c = x_accent.unwrap_or(theme.axes_edgecolor);
+    let edge_col = color_to_arr(edge_c, 1.0);
     let edge_lw = theme.axes_linewidth;
     let hw = 0.5 * edge_lw;
     if draw_top_spine && edge_lw > 0.0 && edge_col[3] > 0.0 {
@@ -649,7 +701,13 @@ pub(crate) fn tessellate_twin_y_chrome(
         TickDirection::Out | TickDirection::InOut => theme.tick_major_size,
         TickDirection::In => 0.0,
     };
-    let tick_col = color_to_arr(theme.tick_color, 1.0);
+    let tick_c = x_accent.unwrap_or(theme.tick_color);
+    let tick_col = color_to_arr(tick_c, 1.0);
+    let tick_fs = ty
+        .config
+        .tick_label_size_x
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .unwrap_or(theme.tick_label_size);
 
     for t in &tl.ticks.major {
         let px = twin_mapper.map_x(t.value);
@@ -661,17 +719,18 @@ pub(crate) fn tessellate_twin_y_chrome(
             .push_line_segment(px, y1, px, y2, theme.tick_major_width, tick_col);
 
         if !t.label.is_empty() {
-            let (_, th) =
-                megaplot_style::estimate_text_size(&t.label, theme.tick_label_size, false);
+            let (_, th) = megaplot_style::estimate_text_size(&t.label, tick_fs, false);
             sb.labels.push(TextLabel {
                 text: t.label.clone(),
                 x_pt: px,
                 y_pt: pb.y - tick_out - theme.tick_major_pad - 0.5 * th,
-                font_size_pt: theme.tick_label_size,
+                font_size_pt: tick_fs,
                 weight: FontWeight::Normal,
-                color: theme.tick_color,
+                color: tick_c,
                 align: TextAlign::Center,
                 rotation_deg: 0.0,
+                border_color: None,
+                border_width_pt: 0.0,
             });
         }
     }
@@ -697,6 +756,7 @@ pub(crate) fn tessellate_twin_y_chrome(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tessellate_hexbin(
     b2: &mut MeshBuilder2D,
+    spec: &FigureSpec,
     x: &[f64],
     y: &[f64],
     gridsize: usize,
@@ -711,7 +771,7 @@ pub(crate) fn tessellate_hexbin(
     if cells.is_empty() {
         return Ok(());
     }
-    let cmap = Colormap::by_name(colormap)?;
+    let cmap = resolve_cmap(spec, colormap);
     let counts: Vec<f64> = cells.iter().map(|c| c.count as f64).collect();
     let (lo, hi) = resolve_vmin_vmax(&counts, vmin, vmax);
 
@@ -929,6 +989,8 @@ pub(crate) fn tessellate_pie(
                 color: txt_col,
                 align: TextAlign::Center,
                 rotation_deg: 0.0,
+                border_color: None,
+                border_width_pt: 0.0,
             });
         }
 
@@ -950,6 +1012,8 @@ pub(crate) fn tessellate_pie(
                 color: theme.label_color,
                 align,
                 rotation_deg: 0.0,
+                border_color: None,
+                border_width_pt: 0.0,
             });
         }
 
@@ -960,6 +1024,7 @@ pub(crate) fn tessellate_pie(
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn tessellate_streamplot(
     b2: &mut MeshBuilder2D,
+    spec: &FigureSpec,
     x: &[f64],
     y: &[f64],
     u: &[f64],
@@ -982,7 +1047,7 @@ pub(crate) fn tessellate_streamplot(
     }
 
     let cmap = match (color, colormap) {
-        (None, Some(name)) => Some(Colormap::by_name(name)?),
+        (None, Some(name)) => Some(resolve_cmap(spec, name)),
         _ => None,
     };
     let (sp_lo, sp_hi) = if cmap.is_some() {
@@ -1013,7 +1078,12 @@ pub(crate) fn tessellate_streamplot(
     };
     let draw_arrows = arrow_size.is_finite() && arrow_size > 0.0;
     let head_len = if draw_arrows {
-        (arrow_size * 0.72).clamp(3.0, 6.5)
+        let scaled = if arrow_size <= 2.5 {
+            arrow_size * 5.2
+        } else {
+            arrow_size * 0.75
+        };
+        scaled.clamp(3.6, 6.5)
     } else {
         0.0
     };
@@ -1113,38 +1183,240 @@ pub(crate) struct PolarMapper {
     pub cx: f64,
     pub cy: f64,
     pub outer_r: f64,
+    pub inner_r: f64,
+    pub r_origin: f64,
     pub r_min: f64,
+    pub r_max: f64,
     pub r_span: f64,
+    pub r_scale_log: bool,
+    pub theta0_rad: f64,
+    pub theta_dir: f64,
 }
 
 impl PolarMapper {
-    pub(crate) fn new(plot_box: Rect, y_bounds: (f64, f64)) -> Self {
+    pub(crate) fn from_axes(plot_box: Rect, y_bounds: (f64, f64), ax: &AxesSpec) -> Self {
+        let polar = &ax.config.polar;
         let cx = plot_box.center_x();
         let cy = plot_box.center_y();
         let outer_r = 0.5 * plot_box.width.min(plot_box.height) * 0.80;
-        let r_min = y_bounds.0;
-        let r_span = (y_bounds.1 - y_bounds.0).max(1e-12);
+        let r_max = y_bounds.1;
+        let mut r_min = y_bounds.0;
+        let r_scale_log = polar.r_scale_log || matches!(ax.config.yscale, ScaleKind::Log { .. });
+        if r_scale_log && r_min <= 0.0 {
+            let mut min_pos = f64::INFINITY;
+            for s in &ax.series {
+                let scan = |vals: &[f64], acc: &mut f64| {
+                    for &v in vals {
+                        if v.is_finite() && v > 0.0 {
+                            *acc = acc.min(v);
+                        }
+                    }
+                };
+                match s {
+                    SeriesSpec::Line { y, .. } | SeriesSpec::Scatter { y, .. } => {
+                        scan(y, &mut min_pos);
+                    }
+                    SeriesSpec::FillBetween { y1, y2, .. } => {
+                        scan(y1, &mut min_pos);
+                        scan(y2, &mut min_pos);
+                    }
+                    SeriesSpec::Bar {
+                        heights, bottoms, ..
+                    } => {
+                        for i in 0..heights.len() {
+                            let b = bottoms.as_deref().and_then(|bs| bs.get(i).copied()).unwrap_or(0.0);
+                            if b.is_finite() && b > 0.0 {
+                                min_pos = min_pos.min(b);
+                            }
+                            let top = b + heights[i];
+                            if top.is_finite() && top > 0.0 {
+                                min_pos = min_pos.min(top);
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let fallback = if min_pos.is_finite() {
+                min_pos
+            } else {
+                (r_max.abs() * 1e-2).max(1e-6)
+            };
+            r_min = fallback.min(r_max * 0.5).max(1e-12);
+        }
+        let r_origin = match polar.r0.filter(|v| v.is_finite()) {
+            Some(r0_val) if r0_val < r_min && (!r_scale_log || r0_val > 0.0) => r0_val,
+            _ => r_min,
+        };
+        let r_span = if r_scale_log {
+            (r_max.max(r_origin * (1.0 + 1e-9)).ln() - r_origin.ln()).max(1e-12)
+        } else {
+            (r_max - r_origin).max(1e-12)
+        };
+        let inner_r = if r_origin < r_min {
+            let frac = if r_scale_log {
+                (r_min.ln() - r_origin.ln()) / r_span
+            } else {
+                (r_min - r_origin) / r_span
+            };
+            frac.clamp(0.0, 0.92) * outer_r
+        } else {
+            0.0
+        };
+        let theta0_rad = if polar.theta0_deg.is_finite() {
+            polar.theta0_deg.to_radians()
+        } else {
+            0.0
+        };
+        let theta_dir = if polar.theta_dir.is_finite() && polar.theta_dir < 0.0 {
+            -1.0
+        } else {
+            1.0
+        };
         Self {
             cx,
             cy,
             outer_r,
+            inner_r,
+            r_origin,
             r_min,
+            r_max,
             r_span,
+            r_scale_log,
+            theta0_rad,
+            theta_dir,
+        }
+    }
+
+    #[inline]
+    pub(crate) fn display_angle(&self, theta_rad: f64) -> f64 {
+        self.theta0_rad + self.theta_dir * theta_rad
+    }
+
+    #[inline]
+    pub(crate) fn r_to_px(&self, r: f64) -> Option<f64> {
+        if !r.is_finite() || self.outer_r <= 0.0 {
+            return None;
+        }
+        let rad_pt = if self.r_scale_log {
+            if r <= 0.0 {
+                return None;
+            }
+            ((r.ln() - self.r_origin.ln()) / self.r_span) * self.outer_r
+        } else {
+            ((r - self.r_origin) / self.r_span) * self.outer_r
+        };
+        if rad_pt.is_finite() {
+            Some(rad_pt)
+        } else {
+            None
         }
     }
 
     #[inline]
     pub(crate) fn map_polar(&self, theta_rad: f64, r: f64) -> Option<(f64, f64)> {
-        if !theta_rad.is_finite() || !r.is_finite() || self.outer_r <= 0.0 {
+        if !theta_rad.is_finite() {
             return None;
         }
-        let rad_pt = ((r - self.r_min) / self.r_span) * self.outer_r;
-        if !rad_pt.is_finite() {
+        let rad_pt = self.r_to_px(r)?;
+        if rad_pt < self.inner_r - 1e-6 {
             return None;
         }
-        let (sin_t, cos_t) = theta_rad.sin_cos();
+        let rad_pt = rad_pt.max(0.0);
+        let ang = self.display_angle(theta_rad);
+        let (sin_t, cos_t) = ang.sin_cos();
         Some((self.cx + rad_pt * cos_t, self.cy - rad_pt * sin_t))
     }
+}
+
+fn push_polar_arc(
+    b2: &mut MeshBuilder2D,
+    cx: f64,
+    cy: f64,
+    r_pt: f64,
+    ang_start: f64,
+    ang_end: f64,
+    segs: usize,
+    lw: f64,
+    col: [f32; 4],
+) {
+    if !r_pt.is_finite() || r_pt <= 0.5 || lw <= 0.0 || col[3] <= 0.0 {
+        return;
+    }
+    let segs = segs.max(8);
+    let mut pts = Vec::with_capacity(segs + 1);
+    for i in 0..=segs {
+        let a = ang_start + (ang_end - ang_start) * (i as f64 / segs as f64);
+        let (sa, ca) = a.sin_cos();
+        pts.push((cx + r_pt * ca, cy - r_pt * sa));
+    }
+    b2.push_solid_polyline(&pts, lw, col);
+}
+
+#[allow(clippy::too_many_arguments)]
+fn push_polar_sector_fill(
+    b2: &mut MeshBuilder2D,
+    cx: f64,
+    cy: f64,
+    inner_r: f64,
+    outer_r: f64,
+    ang_start: f64,
+    ang_end: f64,
+    segs: usize,
+    col: [f32; 4],
+) {
+    if outer_r <= inner_r || outer_r <= 0.5 || col[3] <= 0.0 {
+        return;
+    }
+    let segs = segs.max(8);
+    if inner_r <= 0.5 {
+        let center_v = b2.push_vert(cx, cy, col);
+        let first_v = b2.verts.len() as u32;
+        for i in 0..=segs {
+            let a = ang_start + (ang_end - ang_start) * (i as f64 / segs as f64);
+            let (sa, ca) = a.sin_cos();
+            b2.push_vert(cx + outer_r * ca, cy - outer_r * sa, col);
+        }
+        let reverse_wind = ang_end < ang_start;
+        for i in 0..segs as u32 {
+            if reverse_wind {
+                b2.push_tri(center_v, first_v + i + 1, first_v + i);
+            } else {
+                b2.push_tri(center_v, first_v + i, first_v + i + 1);
+            }
+        }
+    } else {
+        let mut prev_in = None;
+        let mut prev_out = None;
+        for i in 0..=segs {
+            let a = ang_start + (ang_end - ang_start) * (i as f64 / segs as f64);
+            let (sa, ca) = a.sin_cos();
+            let p_in = (cx + inner_r * ca, cy - inner_r * sa);
+            let p_out = (cx + outer_r * ca, cy - outer_r * sa);
+            if let (Some(pi), Some(po)) = (prev_in, prev_out) {
+                b2.push_quad(pi, po, p_out, p_in, col);
+            }
+            prev_in = Some(p_in);
+            prev_out = Some(p_out);
+        }
+    }
+}
+
+#[inline]
+fn theta_in_sector(theta_rad: f64, th_lo_rad: f64, th_hi_rad: f64) -> bool {
+    if !theta_rad.is_finite() {
+        return false;
+    }
+    if th_hi_rad - th_lo_rad >= TAU - 1e-5 {
+        return true;
+    }
+    let eps = 1e-6;
+    if theta_rad >= th_lo_rad - eps && theta_rad <= th_hi_rad + eps {
+        return true;
+    }
+    let shift = ((th_lo_rad - theta_rad) / TAU).ceil() * TAU;
+    let wrapped = theta_rad + shift;
+    wrapped >= th_lo_rad - eps && wrapped <= th_hi_rad + eps
 }
 
 pub(crate) fn tessellate_axes_polar(
@@ -1154,25 +1426,65 @@ pub(crate) fn tessellate_axes_polar(
 ) -> Result<(), WgpuError> {
     let pb = al.plot_box;
     let theme = sb.theme;
-    let pm = PolarMapper::new(pb, al.y_bounds);
+    let polar = &ax.config.polar;
+    let pm = PolarMapper::from_axes(pb, al.y_bounds, ax);
+
+    let (th_lo_deg, th_hi_deg, is_full_circle) = match polar.thetalim {
+        Some((a, b)) if a.is_finite() && b.is_finite() && (b - a).abs() > 1e-6 => {
+            let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+            let full = (hi - lo) >= 360.0 - 1e-5;
+            (lo, hi, full)
+        }
+        _ => (0.0, 360.0, true),
+    };
+    let th_lo_rad = th_lo_deg.to_radians();
+    let th_hi_rad = th_hi_deg.to_radians();
+    let ang_lo = pm.display_angle(th_lo_rad);
+    let ang_hi = pm.display_angle(th_hi_rad);
 
     sb.begin_2d(Some(pb));
     let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
-    sb.b2
-        .push_rect(pb.x, pb.y, pb.width, pb.height, color_to_arr(bg, 1.0));
-    push_circle_fill(&mut sb.b2, pm.cx, pm.cy, pm.outer_r, 72, color_to_arr(bg, 1.0));
+    if is_full_circle && pm.inner_r <= 0.5 {
+        push_circle_fill(&mut sb.b2, pm.cx, pm.cy, pm.outer_r, 72, color_to_arr(bg, 1.0));
+    } else {
+        push_polar_sector_fill(
+            &mut sb.b2,
+            pm.cx,
+            pm.cy,
+            pm.inner_r,
+            pm.outer_r,
+            ang_lo,
+            ang_hi,
+            72,
+            color_to_arr(bg, 1.0),
+        );
+    }
 
-    // Circular grid rings + radial spokes every 45 degrees
+    let r_ticks = if pm.r_scale_log
+        && ax.config.yticks.is_none()
+        && !matches!(ax.config.yscale, ScaleKind::Log { .. })
+    {
+        compute_ticks(pm.r_min, pm.r_max, &ScaleKind::Log { base: 10.0 }, 5).major
+    } else {
+        al.y_ticks.major.clone()
+    };
+
+    // Circular/sector grid rings + radial spokes
     let show_grid = ax.config.grid_x.unwrap_or(true) || ax.config.grid_y.unwrap_or(true);
     let grid_col = color_to_arr(theme.grid_color, theme.grid_alpha.max(0.15));
     let grid_lw = theme.grid_linewidth.max(0.5);
+    let step_deg = polar
+        .theta_step_deg
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(45.0);
+    let spoke_k_min = (th_lo_deg / step_deg).ceil() as i32;
+    let spoke_k_max = (th_hi_deg / step_deg).floor() as i32;
+
     if show_grid {
-        let mut rings: Vec<f64> = al
-            .y_ticks
-            .major
+        let mut rings: Vec<f64> = r_ticks
             .iter()
             .filter_map(|t| {
-                if t.value > pm.r_min + 1e-12 && t.value <= al.y_bounds.1 + 1e-9 {
+                if t.value > pm.r_min + 1e-12 && t.value <= pm.r_max + 1e-9 {
                     Some(t.value)
                 } else {
                     None
@@ -1180,22 +1492,46 @@ pub(crate) fn tessellate_axes_polar(
             })
             .collect();
         if rings.is_empty() {
+            let vis_span = if pm.r_scale_log {
+                (pm.r_max.max(pm.r_min * (1.0 + 1e-9)).ln() - pm.r_min.ln()).max(1e-12)
+            } else {
+                (pm.r_max - pm.r_min).max(1e-12)
+            };
             for k in 1..=4 {
-                rings.push(pm.r_min + pm.r_span * (k as f64 / 4.0));
+                let frac = k as f64 / 4.0;
+                let rv = if pm.r_scale_log {
+                    (pm.r_min.ln() + vis_span * frac).exp()
+                } else {
+                    pm.r_min + vis_span * frac
+                };
+                rings.push(rv);
             }
         }
         for &rv in &rings {
-            let rr = ((rv - pm.r_min) / pm.r_span) * pm.outer_r;
-            if rr > 0.5 && rr <= pm.outer_r + 0.5 {
-                push_circle_outline(&mut sb.b2, pm.cx, pm.cy, rr, 64, grid_lw, grid_col);
+            if rv < pm.r_min - 1e-9 || rv > pm.r_max + 1e-9 {
+                continue;
+            }
+            if let Some(rr) = pm.r_to_px(rv)
+                && rr > pm.inner_r + 0.5
+                && rr < pm.outer_r - 0.5
+            {
+                if is_full_circle {
+                    push_circle_outline(&mut sb.b2, pm.cx, pm.cy, rr, 64, grid_lw, grid_col);
+                } else {
+                    push_polar_arc(&mut sb.b2, pm.cx, pm.cy, rr, ang_lo, ang_hi, 48, grid_lw, grid_col);
+                }
             }
         }
-        for k in 0..8 {
-            let ang = (k as f64 * 45.0).to_radians();
+        for k in spoke_k_min..=spoke_k_max {
+            let deg = k as f64 * step_deg;
+            if is_full_circle && (deg - th_hi_deg).abs() < 1e-6 {
+                continue;
+            }
+            let ang = pm.display_angle(deg.to_radians());
             let (sa, ca) = ang.sin_cos();
             sb.b2.push_line_segment(
-                pm.cx,
-                pm.cy,
+                pm.cx + pm.inner_r * ca,
+                pm.cy - pm.inner_r * sa,
                 pm.cx + pm.outer_r * ca,
                 pm.cy - pm.outer_r * sa,
                 grid_lw,
@@ -1227,6 +1563,13 @@ pub(crate) fn tessellate_axes_polar(
                 if *linestyle != LineStyle::None && *linewidth > 0.0 && lcol[3] > 0.0 {
                     let mut run = Vec::with_capacity(n);
                     for i in 0..n {
+                        if !is_full_circle && !theta_in_sector(x[i], th_lo_rad, th_hi_rad) {
+                            if run.len() >= 2 {
+                                sb.b2.push_polyline(&run, *linewidth, *linestyle, lcol);
+                            }
+                            run.clear();
+                            continue;
+                        }
                         if let Some(p) = pm.map_polar(x[i], y[i]) {
                             run.push(p);
                         } else if run.len() >= 2 {
@@ -1248,7 +1591,9 @@ pub(crate) fn tessellate_axes_polar(
                         let fill = color_to_arr(*color, *alpha);
                         let rad = (0.5 * *markersize) as f32;
                         for i in 0..n {
-                            if let Some((px, py)) = pm.map_polar(x[i], y[i]) {
+                            if (is_full_circle || theta_in_sector(x[i], th_lo_rad, th_hi_rad))
+                                && let Some((px, py)) = pm.map_polar(x[i], y[i])
+                            {
                                 sb.marker_instances.push(MarkerInstance {
                                     cx: px as f32,
                                     cy: py as f32,
@@ -1264,7 +1609,9 @@ pub(crate) fn tessellate_axes_polar(
                         sb.push_marker_instances(Some(pb), inst_start, inst_end);
                     } else {
                         for i in 0..n {
-                            if let Some((px, py)) = pm.map_polar(x[i], y[i]) {
+                            if (is_full_circle || theta_in_sector(x[i], th_lo_rad, th_hi_rad))
+                                && let Some((px, py)) = pm.map_polar(x[i], y[i])
+                            {
                                 sb.b2.push_marker(
                                     *marker,
                                     px,
@@ -1300,8 +1647,10 @@ pub(crate) fn tessellate_axes_polar(
                 }
                 let n = x.len().min(y.len());
                 let cmap_ctx = if let Some(cv) = c_values.as_deref() {
-                    let cmap =
-                        Colormap::by_name(colormap.as_deref().unwrap_or(&theme.cmap_sequential))?;
+                    let cmap = resolve_cmap(
+                        sb.spec,
+                        colormap.as_deref().unwrap_or(&theme.cmap_sequential),
+                    );
                     let (lo, hi) = resolve_vmin_vmax(cv, *vmin, *vmax);
                     Some((cv, cmap, lo, hi))
                 } else {
@@ -1322,6 +1671,9 @@ pub(crate) fn tessellate_axes_polar(
                         0.0
                     };
                     for i in 0..n {
+                        if !is_full_circle && !theta_in_sector(x[i], th_lo_rad, th_hi_rad) {
+                            continue;
+                        }
                         let Some((px, py)) = pm.map_polar(x[i], y[i]) else {
                             continue;
                         };
@@ -1358,6 +1710,9 @@ pub(crate) fn tessellate_axes_polar(
                     sb.push_marker_instances(Some(pb), inst_start, inst_end);
                 } else {
                     for i in 0..n {
+                        if !is_full_circle && !theta_in_sector(x[i], th_lo_rad, th_hi_rad) {
+                            continue;
+                        }
                         let Some((px, py)) = pm.map_polar(x[i], y[i]) else {
                             continue;
                         };
@@ -1415,10 +1770,13 @@ pub(crate) fn tessellate_axes_polar(
                     if !th.is_finite() || !h.is_finite() || !b.is_finite() {
                         continue;
                     }
-                    let r0 = ((b - pm.r_min) / pm.r_span) * pm.outer_r;
-                    let r1 = (((b + h) - pm.r_min) / pm.r_span) * pm.outer_r;
-                    let r_in = r0.min(r1).max(0.0);
-                    let r_out = r0.max(r1).max(0.0);
+                    if !is_full_circle && !theta_in_sector(th, th_lo_rad, th_hi_rad) {
+                        continue;
+                    }
+                    let Some(r0) = pm.r_to_px(b) else { continue };
+                    let Some(r1) = pm.r_to_px(b + h) else { continue };
+                    let r_in = r0.min(r1).max(pm.inner_r);
+                    let r_out = r0.max(r1).max(pm.inner_r);
                     if r_out <= r_in {
                         continue;
                     }
@@ -1426,7 +1784,7 @@ pub(crate) fn tessellate_axes_polar(
                     let mut outer_pts = Vec::with_capacity(segs + 1);
                     let mut inner_pts = Vec::with_capacity(segs + 1);
                     for s in 0..=segs {
-                        let a = (th - half_w) + (2.0 * half_w) * (s as f64 / segs as f64);
+                        let a = pm.display_angle((th - half_w) + (2.0 * half_w) * (s as f64 / segs as f64));
                         let (sa, ca) = a.sin_cos();
                         inner_pts.push((pm.cx + r_in * ca, pm.cy - r_in * sa));
                         outer_pts.push((pm.cx + r_out * ca, pm.cy - r_out * sa));
@@ -1467,6 +1825,9 @@ pub(crate) fn tessellate_axes_polar(
                 let mut p1_run = Vec::with_capacity(n);
                 let mut p2_run = Vec::with_capacity(n);
                 for i in 0..n {
+                    if !is_full_circle && !theta_in_sector(x[i], th_lo_rad, th_hi_rad) {
+                        continue;
+                    }
                     if let (Some(a), Some(b)) =
                         (pm.map_polar(x[i], y1[i]), pm.map_polar(x[i], y2[i]))
                     {
@@ -1495,23 +1856,82 @@ pub(crate) fn tessellate_axes_polar(
     }
     sb.flush_2d();
 
-    // Unclipped outer circular spine & degree labels
+    // Unclipped outer circular/sector spine, inner annular ring, radial borders & labels
     sb.begin_2d(None);
-    let edge_col = color_to_arr(theme.axes_edgecolor, 1.0);
-    push_circle_outline(
-        &mut sb.b2,
-        pm.cx,
-        pm.cy,
-        pm.outer_r,
-        72,
-        theme.axes_linewidth,
-        edge_col,
-    );
+    let polar_accent = ax.config.x_color.or(ax.config.y_color);
+    let edge_col = color_to_arr(polar_accent.unwrap_or(theme.axes_edgecolor), 1.0);
+    let theta_tick_col = ax.config.x_color.or(ax.config.y_color).unwrap_or(theme.tick_color);
+    let r_tick_col = ax.config.y_color.or(ax.config.x_color).unwrap_or(theme.tick_color);
+    let theta_lbl_col = ax.config.x_color.or(ax.config.y_color).unwrap_or(theme.label_color);
+    let r_lbl_col = ax.config.y_color.or(ax.config.x_color).unwrap_or(theme.label_color);
+    if is_full_circle {
+        push_circle_outline(
+            &mut sb.b2,
+            pm.cx,
+            pm.cy,
+            pm.outer_r,
+            72,
+            theme.axes_linewidth,
+            edge_col,
+        );
+        if pm.inner_r > 0.5 {
+            push_circle_outline(
+                &mut sb.b2,
+                pm.cx,
+                pm.cy,
+                pm.inner_r,
+                64,
+                theme.axes_linewidth,
+                edge_col,
+            );
+        }
+    } else {
+        push_polar_arc(
+            &mut sb.b2,
+            pm.cx,
+            pm.cy,
+            pm.outer_r,
+            ang_lo,
+            ang_hi,
+            72,
+            theme.axes_linewidth,
+            edge_col,
+        );
+        if pm.inner_r > 0.5 {
+            push_polar_arc(
+                &mut sb.b2,
+                pm.cx,
+                pm.cy,
+                pm.inner_r,
+                ang_lo,
+                ang_hi,
+                64,
+                theme.axes_linewidth,
+                edge_col,
+            );
+        }
+        if polar.show_r_border {
+            for &ang in &[ang_lo, ang_hi] {
+                let (sa, ca) = ang.sin_cos();
+                sb.b2.push_line_segment(
+                    pm.cx + pm.inner_r * ca,
+                    pm.cy - pm.inner_r * sa,
+                    pm.cx + pm.outer_r * ca,
+                    pm.cy - pm.outer_r * sa,
+                    theme.axes_linewidth,
+                    edge_col,
+                );
+            }
+        }
+    }
 
     let lbl_r = pm.outer_r + theme.tick_major_pad + 3.5;
-    for k in 0..8 {
-        let deg = k * 45;
-        let ang = (deg as f64).to_radians();
+    for k in spoke_k_min..=spoke_k_max {
+        let deg = k as f64 * step_deg;
+        if is_full_circle && (deg - th_hi_deg).abs() < 1e-6 {
+            continue;
+        }
+        let ang = pm.display_angle(deg.to_radians());
         let (sa, ca) = ang.sin_cos();
         let align = if ca > 0.3 {
             TextAlign::Left
@@ -1520,119 +1940,529 @@ pub(crate) fn tessellate_axes_polar(
         } else {
             TextAlign::Center
         };
+        let text = if (deg - deg.round()).abs() < 1e-6 {
+            format!("{}°", deg.round() as i64)
+        } else {
+            format!("{deg:.1}°")
+        };
         sb.labels.push(TextLabel {
-            text: format!("{deg}°"),
+            text,
             x_pt: pm.cx + lbl_r * ca,
             y_pt: pm.cy - lbl_r * sa,
             font_size_pt: theme.tick_label_size,
             weight: FontWeight::Normal,
-            color: theme.tick_color,
+            color: theta_tick_col,
             align,
             rotation_deg: 0.0,
+            border_color: None,
+            border_width_pt: 0.0,
         });
     }
 
-    // Subtle radial labels along 22.5 degrees
-    let r_label_ang = 22.5_f64.to_radians();
+    // Radial tick labels: for partial sectors (< 360°), place cleanly outside the start
+    // boundary spoke into the open cutout (matching UltraPlot); for full circles, use r_label_pos_deg.
+    let dir_sign = if polar.theta_dir < 0.0 { -1.0 } else { 1.0 };
+    let r_label_pos = if !is_full_circle {
+        th_lo_deg
+    } else if polar.r_label_pos_deg.is_finite() {
+        polar.r_label_pos_deg
+    } else {
+        22.5
+    };
+    let r_label_ang = pm.display_angle(r_label_pos.to_radians());
     let (rsa, rca) = r_label_ang.sin_cos();
-    for t in &al.y_ticks.major {
-        if t.value > pm.r_min + 1e-12 && t.value < al.y_bounds.1 - 1e-9 && !t.label.is_empty() {
-            let rr = ((t.value - pm.r_min) / pm.r_span) * pm.outer_r;
-            if rr > 4.0 && rr < pm.outer_r - 2.0 {
-                sb.labels.push(TextLabel {
-                    text: t.label.clone(),
-                    x_pt: pm.cx + rr * rca,
-                    y_pt: pm.cy - rr * rsa,
-                    font_size_pt: (theme.tick_label_size * 0.9).max(6.5),
-                    weight: FontWeight::Normal,
-                    color: theme.tick_color,
-                    align: TextAlign::Center,
-                    rotation_deg: 0.0,
-                });
-            }
+    let (ext_nx, ext_ny, r_align) = if !is_full_circle {
+        let nx = dir_sign * rsa;
+        let ny = dir_sign * rca;
+        let al = if nx < -0.3 {
+            TextAlign::Right
+        } else if nx > 0.3 {
+            TextAlign::Left
+        } else {
+            TextAlign::Center
+        };
+        (nx, ny, al)
+    } else {
+        (0.0, 0.0, TextAlign::Center)
+    };
+    let ext_pad = if !is_full_circle { 5.5 } else { 0.0 };
+    let r_fs = (theme.tick_label_size * 0.92).max(6.5);
+    let min_dr_px = if pm.outer_r < 55.0 { r_fs * 1.4 } else { 0.0 };
+    let near_spoke = is_full_circle && ((r_label_pos / step_deg).round() * step_deg - r_label_pos).abs() < 10.0;
+    let min_rr = if pm.inner_r > 0.5 {
+        pm.inner_r - 0.5
+    } else {
+        4.0
+    };
+    let max_rr = if near_spoke {
+        pm.outer_r - 2.0
+    } else {
+        pm.outer_r + 0.5
+    };
+    let mut last_r_px: Option<f64> = None;
+    for t in &r_ticks {
+        if t.label.is_empty() || t.value < pm.r_min - 1e-9 || t.value > pm.r_max + 1e-9 {
+            continue;
         }
+        let Some(rr) = pm.r_to_px(t.value) else {
+            continue;
+        };
+        if rr < min_rr || rr > max_rr {
+            continue;
+        }
+        if let Some(prev_rr) = last_r_px
+            && min_dr_px > 0.0
+            && (rr - prev_rr).abs() < min_dr_px
+        {
+            continue;
+        }
+        last_r_px = Some(rr);
+        sb.labels.push(TextLabel {
+            text: t.label.clone(),
+            x_pt: pm.cx + rr * rca + ext_nx * ext_pad,
+            y_pt: pm.cy - rr * rsa + ext_ny * ext_pad,
+            font_size_pt: r_fs,
+            weight: FontWeight::Normal,
+            color: r_tick_col,
+            align: r_align,
+            rotation_deg: 0.0,
+            border_color: None,
+            border_width_pt: 0.0,
+        });
+    }
+
+    // Optional theta_label at top/outer arc and r_label along radial axis
+    if let Some(tl) = polar
+        .theta_label
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        sb.labels.push(TextLabel {
+            text: tl.to_string(),
+            x_pt: pm.cx,
+            y_pt: (pm.cy - pm.outer_r - theme.tick_major_pad - theme.tick_label_size - 7.0)
+                .max(pb.y + 4.0),
+            font_size_pt: theme.label_size,
+            weight: FontWeight::Normal,
+            color: theta_lbl_col,
+            align: TextAlign::Center,
+            rotation_deg: 0.0,
+            border_color: None,
+            border_width_pt: 0.0,
+        });
+    }
+    if let Some(rl) = polar
+        .r_label
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let r_mid = 0.5 * (pm.inner_r + pm.outer_r);
+        let perp_off = (theme.tick_label_size * 0.8 + 5.0).max(10.0);
+        let rot = if rca >= 0.0 {
+            -r_label_ang.to_degrees()
+        } else {
+            180.0 - r_label_ang.to_degrees()
+        };
+        sb.labels.push(TextLabel {
+            text: rl.to_string(),
+            x_pt: pm.cx + r_mid * rca - perp_off * rsa,
+            y_pt: pm.cy - r_mid * rsa - perp_off * rca,
+            font_size_pt: theme.label_size,
+            weight: FontWeight::Normal,
+            color: r_lbl_col,
+            align: TextAlign::Center,
+            rotation_deg: rot,
+            border_color: None,
+            border_width_pt: 0.0,
+        });
     }
     sb.flush_2d();
 
     Ok(())
 }
 
-/// Clip a `(lon_deg, lat_deg)` closed polygon onto the front hemisphere of an orthographic view
-/// using Sutherland-Hodgman on the unit sphere so continents never fail to fill near the horizon.
-fn clip_coastline_orthographic(
-    poly: &[(f64, f64)],
-    center_lon: f64,
-    center_lat: f64,
-) -> Vec<[f64; 2]> {
-    let center = Vec3::from_array(
-        lonlat_to_sphere3d(center_lon, center_lat, 1.0).map(|v| v as f32),
-    )
-    .normalize_or_zero();
-
-    let mut ring: Vec<Vec3> = poly
-        .iter()
-        .map(|&(lon, lat)| Vec3::from_array(lonlat_to_sphere3d(lon, lat, 1.0).map(|v| v as f32)))
-        .collect();
-    if ring.len() >= 2 && ring.first() == ring.last() {
-        ring.pop();
-    }
-    if ring.len() < 3 {
-        return Vec::new();
-    }
-
-    let mut clipped: Vec<Vec3> = Vec::with_capacity(ring.len() + 4);
-    let mut prev = *ring.last().unwrap();
-    let mut prev_d = prev.dot(center);
-    for curr in ring {
-        let curr_d = curr.dot(center);
-        if curr_d >= 0.0 {
-            if prev_d < 0.0 {
-                let t = (-prev_d / (curr_d - prev_d)).clamp(0.0, 1.0);
-                clipped.push((prev + (curr - prev) * t).normalize_or_zero());
-            }
-            clipped.push(curr);
-        } else if prev_d >= 0.0 {
-            let t = (-prev_d / (curr_d - prev_d)).clamp(0.0, 1.0);
-            clipped.push((prev + (curr - prev) * t).normalize_or_zero());
-        }
-        prev = curr;
-        prev_d = curr_d;
-    }
-
-    if clipped.len() < 3 {
-        return Vec::new();
-    }
-
-    // Project unit sphere points onto the orthographic tangent plane matching `project_lonlat`.
-    let lon0 = center_lon.to_radians();
-    let lat0 = center_lat.clamp(-90.0, 90.0).to_radians();
-    let east = Vec3::new(-lon0.sin() as f32, lon0.cos() as f32, 0.0).normalize_or_zero();
-    let north = Vec3::new(
-        -(lat0.sin() * lon0.cos()) as f32,
-        -(lat0.sin() * lon0.sin()) as f32,
-        lat0.cos() as f32,
-    )
-    .normalize_or_zero();
-
-    clipped
-        .into_iter()
-        .map(|p| [p.dot(east) as f64, p.dot(north) as f64])
-        .collect()
+pub(crate) struct GeoRenderParams {
+    pub projection: GeoProjection,
+    pub show_coastlines: bool,
+    pub show_graticules: bool,
+    pub ocean_color: Option<Color>,
+    pub land_color: Option<Color>,
+    pub show_borders: bool,
+    pub show_rivers: bool,
+    pub center_lon: f64,
+    pub lonlim: Option<(f64, f64)>,
+    pub latlim: Option<(f64, f64)>,
+    pub boundinglat: Option<f64>,
+    pub lon_step: Option<f64>,
+    pub lat_step: Option<f64>,
+    pub show_labels: bool,
+    pub show_lon_labels: Option<bool>,
+    pub show_lat_labels: Option<bool>,
+    pub dms: bool,
+    pub show_lakes: bool,
+    pub round_boundary: bool,
+    pub show_minor_graticules: Option<bool>,
+    pub coast_color: Option<Color>,
+    pub border_color: Option<Color>,
+    pub river_color: Option<Color>,
+    pub lake_color: Option<Color>,
 }
 
-#[allow(clippy::too_many_arguments)]
+fn geo_effective_lat_range(
+    proj: GeoProjection,
+    latlim: Option<(f64, f64)>,
+    boundinglat: Option<f64>,
+) -> (f64, f64) {
+    let (def0, def1) = match proj {
+        GeoProjection::NorthPolarStereo { .. }
+        | GeoProjection::NorthPolarAeqd { .. }
+        | GeoProjection::NorthPolarLaea { .. }
+        | GeoProjection::NorthPolarGnomonic { .. } => (0.0, 90.0),
+        GeoProjection::SouthPolarStereo { .. }
+        | GeoProjection::SouthPolarAeqd { .. }
+        | GeoProjection::SouthPolarLaea { .. }
+        | GeoProjection::SouthPolarGnomonic { .. } => (-90.0, 0.0),
+        _ => (-90.0, 90.0),
+    };
+    let (mut lat0, mut lat1) = match latlim {
+        Some((a, b)) if a.is_finite() && b.is_finite() => {
+            (a.min(b).clamp(-90.0, 90.0), a.max(b).clamp(-90.0, 90.0))
+        }
+        _ => (def0, def1),
+    };
+    if let Some(blat) = boundinglat
+        && blat.is_finite()
+    {
+        match proj {
+            GeoProjection::NorthPolarStereo { .. }
+            | GeoProjection::NorthPolarAeqd { .. }
+            | GeoProjection::NorthPolarLaea { .. }
+            | GeoProjection::NorthPolarGnomonic { .. } => {
+                lat0 = lat0.max(blat.clamp(def0, 89.9));
+            }
+            GeoProjection::SouthPolarStereo { .. }
+            | GeoProjection::SouthPolarAeqd { .. }
+            | GeoProjection::SouthPolarLaea { .. }
+            | GeoProjection::SouthPolarGnomonic { .. } => {
+                lat1 = lat1.min(blat.clamp(-89.9, def1));
+            }
+            _ => {}
+        }
+    }
+    (lat0, lat1)
+}
+
+fn clip_poly_half_plane(
+    poly: &[(f64, f64)],
+    is_lat: bool,
+    bound: f64,
+    keep_ge: bool,
+) -> Vec<(f64, f64)> {
+    if poly.len() < 3 {
+        return Vec::new();
+    }
+    let inside = |p: (f64, f64)| -> bool {
+        let v = if is_lat { p.1 } else { p.0 };
+        if keep_ge { v >= bound } else { v <= bound }
+    };
+    let intersect = |a: (f64, f64), b: (f64, f64)| -> (f64, f64) {
+        let va = if is_lat { a.1 } else { a.0 };
+        let vb = if is_lat { b.1 } else { b.0 };
+        let dv = vb - va;
+        let t = if dv.abs() < 1e-12 {
+            0.5
+        } else {
+            ((bound - va) / dv).clamp(0.0, 1.0)
+        };
+        (a.0 + t * (b.0 - a.0), a.1 + t * (b.1 - a.1))
+    };
+
+    let mut out = Vec::with_capacity(poly.len());
+    let mut prev = *poly.last().unwrap();
+    let mut prev_in = inside(prev);
+    for &cur in poly {
+        let cur_in = inside(cur);
+        if cur_in {
+            if !prev_in {
+                out.push(intersect(prev, cur));
+            }
+            out.push(cur);
+        } else if prev_in {
+            out.push(intersect(prev, cur));
+        }
+        prev = cur;
+        prev_in = cur_in;
+    }
+    out
+}
+
+fn clip_poly_to_lonlat_box(
+    poly: &[(f64, f64)],
+    lon_clip: Option<(f64, f64)>,
+    lat_clip: Option<(f64, f64)>,
+) -> Vec<(f64, f64)> {
+    let mut cur = poly.to_vec();
+    if let Some((lat0, lat1)) = lat_clip {
+        cur = clip_poly_half_plane(&cur, true, lat0, true);
+        cur = clip_poly_half_plane(&cur, true, lat1, false);
+    }
+    if let Some((lon0, lon1)) = lon_clip {
+        cur = clip_poly_half_plane(&cur, false, lon0, true);
+        cur = clip_poly_half_plane(&cur, false, lon1, false);
+    }
+    cur
+}
+
+fn prepare_geo_polygons(
+    poly: &[(f64, f64)],
+    proj: GeoProjection,
+    center_lon: f64,
+    lonlim: Option<(f64, f64)>,
+    latlim: Option<(f64, f64)>,
+    boundinglat: Option<f64>,
+    round_boundary: bool,
+) -> Vec<Vec<(f64, f64)>> {
+    if poly.len() < 3 {
+        return Vec::new();
+    }
+    // Drop explicit closing vertex duplicate if present for clean Sutherland-Hodgman
+    let base: &[(f64, f64)] = if poly.len() >= 4
+        && (poly.first().unwrap().0 - poly.last().unwrap().0).abs() < 1e-9
+        && (poly.first().unwrap().1 - poly.last().unwrap().1).abs() < 1e-9
+    {
+        &poly[..poly.len() - 1]
+    } else {
+        poly
+    };
+
+    let clip_boundary = round_boundary
+        && (lonlim.is_some() || latlim.is_some() || boundinglat.is_some() || proj.is_polar());
+    let lat_clip = if clip_boundary && (latlim.is_some() || boundinglat.is_some() || proj.is_polar())
+    {
+        Some(geo_effective_lat_range(proj, latlim, boundinglat))
+    } else {
+        None
+    };
+    let lon_clip = if clip_boundary {
+        lonlim.and_then(|(a, b)| {
+            if a.is_finite() && b.is_finite() {
+                Some((a.min(b), a.max(b)))
+            } else {
+                None
+            }
+        })
+    } else {
+        None
+    };
+
+    if let Some((lon0, lon1)) = lon_clip {
+        let mut results = Vec::new();
+        let shifts: &[f64] = if lon0 < -180.0 || lon1 > 180.0 {
+            &[-360.0, 0.0, 360.0]
+        } else {
+            &[0.0]
+        };
+        for &shift in shifts {
+            let shifted: Vec<(f64, f64)> = base
+                .iter()
+                .map(|&(lon, lat)| (lon + shift, lat))
+                .collect();
+            let clipped = clip_poly_to_lonlat_box(&shifted, Some((lon0, lon1)), lat_clip);
+            if clipped.len() >= 3 {
+                results.push(clipped);
+            }
+        }
+        return results;
+    }
+
+    let eff_clon = proj.effective_center_lon(center_lon);
+    if !proj.is_polar() && eff_clon.abs() > 1e-6 {
+        let norm_shift = |lon: f64| -> f64 {
+            let mut d = (lon - eff_clon + 180.0).rem_euclid(360.0) - 180.0;
+            if d <= -180.0 {
+                d += 360.0;
+            }
+            d
+        };
+        let mut crosses_seam = false;
+        for w in poly.windows(2) {
+            if (w[1].0 - w[0].0).abs() <= 180.0
+                && (norm_shift(w[1].0) - norm_shift(w[0].0)).abs() > 180.0
+            {
+                crosses_seam = true;
+                break;
+            }
+        }
+        if crosses_seam {
+            let mut unwrapped = Vec::with_capacity(base.len());
+            let first_s = norm_shift(base[0].0);
+            unwrapped.push((first_s, base[0].1));
+            for i in 1..base.len() {
+                let prev_orig = base[i - 1].0;
+                let cur_orig = base[i].0;
+                let prev_s = unwrapped[i - 1].0;
+                let mut d = cur_orig - prev_orig;
+                if d > 180.0 {
+                    d -= 360.0;
+                } else if d < -180.0 {
+                    d += 360.0;
+                }
+                unwrapped.push((prev_s + d, base[i].1));
+            }
+            let min_s = unwrapped.iter().map(|p| p.0).fold(f64::INFINITY, f64::min);
+            let max_s = unwrapped.iter().map(|p| p.0).fold(f64::NEG_INFINITY, f64::max);
+            let mut results = Vec::new();
+            let k_min = ((-180.0 - max_s) / 360.0).floor() as i32;
+            let k_max = ((180.0 - min_s) / 360.0).ceil() as i32;
+            for k in k_min..=k_max {
+                let offset = k as f64 * 360.0;
+                let shifted_copy: Vec<(f64, f64)> = unwrapped
+                    .iter()
+                    .map(|&(ls, lat)| (ls + offset, lat))
+                    .collect();
+                let clipped = clip_poly_to_lonlat_box(
+                    &shifted_copy,
+                    Some((-179.9999, 179.9999)),
+                    lat_clip,
+                );
+                if clipped.len() >= 3 {
+                    results.push(
+                        clipped
+                            .into_iter()
+                            .map(|(ls, lat)| (ls + eff_clon, lat))
+                            .collect(),
+                    );
+                }
+            }
+            return results;
+        }
+    }
+
+    let clipped = clip_poly_to_lonlat_box(base, None, lat_clip);
+    if clipped.len() >= 3 {
+        vec![clipped]
+    } else {
+        Vec::new()
+    }
+}
+
+fn clip_geo_polylines_for_render(
+    poly: &[(f64, f64)],
+    proj: GeoProjection,
+    lonlim: Option<(f64, f64)>,
+    latlim: Option<(f64, f64)>,
+    boundinglat: Option<f64>,
+    round_boundary: bool,
+) -> Vec<Vec<(f64, f64)>> {
+    if poly.len() < 2 {
+        return Vec::new();
+    }
+    let clip_boundary = round_boundary
+        && (lonlim.is_some() || latlim.is_some() || boundinglat.is_some() || proj.is_polar());
+    if !clip_boundary {
+        return vec![poly.to_vec()];
+    }
+    let lat_clip = if latlim.is_some() || boundinglat.is_some() || proj.is_polar() {
+        Some(geo_effective_lat_range(proj, latlim, boundinglat))
+    } else {
+        None
+    };
+    let lon_clip = lonlim.and_then(|(a, b)| {
+        if a.is_finite() && b.is_finite() {
+            Some((a.min(b), a.max(b)))
+        } else {
+            None
+        }
+    });
+
+    let clip_seg = |p0: (f64, f64), p1: (f64, f64)| -> Option<((f64, f64), (f64, f64))> {
+        let mut t0 = 0.0_f64;
+        let mut t1 = 1.0_f64;
+        let dx = p1.0 - p0.0;
+        let dy = p1.1 - p0.1;
+        let mut clip_dim = |p: f64, d: f64, min_v: f64, max_v: f64| -> bool {
+            if d.abs() < 1e-12 {
+                return p >= min_v && p <= max_v;
+            }
+            let a = (min_v - p) / d;
+            let b = (max_v - p) / d;
+            let (lo, hi) = if a <= b { (a, b) } else { (b, a) };
+            t0 = t0.max(lo);
+            t1 = t1.min(hi);
+            t0 <= t1
+        };
+        if let Some((lon0, lon1)) = lon_clip
+            && !clip_dim(p0.0, dx, lon0, lon1)
+        {
+            return None;
+        }
+        if let Some((lat0, lat1)) = lat_clip
+            && !clip_dim(p0.1, dy, lat0, lat1)
+        {
+            return None;
+        }
+        Some((
+            (p0.0 + t0 * dx, p0.1 + t0 * dy),
+            (p0.0 + t1 * dx, p0.1 + t1 * dy),
+        ))
+    };
+
+    let shifts: &[f64] = match lon_clip {
+        Some((lon0, lon1)) if lon0 < -180.0 || lon1 > 180.0 => &[-360.0, 0.0, 360.0],
+        _ => &[0.0],
+    };
+    let mut out = Vec::new();
+    for &shift in shifts {
+        let mut cur = Vec::new();
+        for w in poly.windows(2) {
+            let a = (w[0].0 + shift, w[0].1);
+            let b = (w[1].0 + shift, w[1].1);
+            if let Some((ca, cb)) = clip_seg(a, b) {
+                if cur.is_empty() {
+                    cur.push(ca);
+                } else if let Some(&(lx, ly)) = cur.last()
+                    && ((lx - ca.0).abs() > 1e-7 || (ly - ca.1).abs() > 1e-7)
+                {
+                    if cur.len() >= 2 {
+                        out.push(std::mem::take(&mut cur));
+                    } else {
+                        cur.clear();
+                    }
+                    cur.push(ca);
+                }
+                cur.push(cb);
+            } else if cur.len() >= 2 {
+                out.push(std::mem::take(&mut cur));
+            } else {
+                cur.clear();
+            }
+        }
+        if cur.len() >= 2 {
+            out.push(cur);
+        }
+    }
+    out
+}
+
 pub(crate) fn tessellate_axes_geo(
     sb: &mut SceneBuilder<'_>,
     ax: &AxesSpec,
     al: &AxesLayout,
-    projection: GeoProjection,
-    show_coastlines: bool,
-    show_graticules: bool,
-    ocean_color: Option<Color>,
-    land_color: Option<Color>,
+    params: &GeoRenderParams,
 ) -> Result<(), WgpuError> {
     let pb = al.plot_box;
     let theme = sb.theme;
+    let projection = params.projection;
+    let center_lon = params.center_lon;
+    let _extent_bounds = projection_extent_bounds(
+        projection,
+        center_lon,
+        params.lonlim,
+        params.latlim,
+        params.boundinglat,
+    );
     let mapper = DataMapper2D {
         plot_box: pb,
         x_bounds: al.x_bounds,
@@ -1649,23 +2479,39 @@ pub(crate) fn tessellate_axes_geo(
         .push_rect(pb.x, pb.y, pb.width, pb.height, color_to_arr(bg, 1.0));
 
     let bg_lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
-    let eff_ocean = ocean_color.unwrap_or_else(|| {
-        if bg_lum < 0.35 {
+    let eff_ocean = params.ocean_color.unwrap_or_else(|| {
+        if !params.show_coastlines {
+            bg
+        } else if bg_lum < 0.35 {
             bg.lerp(Color::from_hex("#2b5b84").unwrap(), 0.35)
         } else {
             Color::from_hex("#e4eff7").unwrap()
         }
     });
-    let eff_land = land_color.unwrap_or_else(|| {
+    let eff_land = params.land_color.unwrap_or_else(|| {
         if bg_lum < 0.35 {
             bg.lerp(Color::from_hex("#6a737d").unwrap(), 0.35)
         } else {
             Color::from_hex("#e6e2d8").unwrap()
         }
     });
+    let eff_lake = params.lake_color.or(params.ocean_color).unwrap_or_else(|| {
+        if bg_lum < 0.35 {
+            bg.lerp(Color::from_hex("#2b5b84").unwrap(), 0.35)
+        } else {
+            Color::from_hex("#d8ecfa").unwrap()
+        }
+    });
 
     // 1. Fill projection boundary with ocean color
-    let boundary_map = projection_boundary(projection);
+    let boundary_map = projection_extent_boundary(
+        projection,
+        center_lon,
+        params.lonlim,
+        params.latlim,
+        params.boundinglat,
+        params.round_boundary,
+    );
     let mut boundary_px = Vec::with_capacity(boundary_map.len());
     for &[mx, my] in &boundary_map {
         if let Some(p) = mapper.map_point(mx, my) {
@@ -1676,11 +2522,51 @@ pub(crate) fn tessellate_axes_geo(
         push_polygon_ear_clip(&mut sb.b2, &boundary_px, color_to_arr(eff_ocean, 1.0));
     }
 
-    // 2. Graticule lines
-    if show_graticules {
-        let grat_col = color_to_arr(theme.grid_color, theme.grid_alpha.max(0.18));
-        let grat_lw = theme.grid_linewidth.min(0.6).max(0.4);
-        for seg in graticule_lines(projection, 30.0, 30.0) {
+    // 2. Graticule lines (20° on Orthographic, 30° on other projections unless overridden)
+    let default_step = match projection {
+        GeoProjection::Orthographic { .. } => 20.0,
+        _ => 30.0,
+    };
+    let lon_step = params
+        .lon_step
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(default_step);
+    let lat_step = params
+        .lat_step
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(default_step);
+    if params.show_graticules {
+        let grat_col = color_to_arr(theme.grid_color, theme.grid_alpha.max(0.24));
+        let grat_lw = theme.grid_linewidth.clamp(0.45, 0.65);
+        let minor_col = color_to_arr(theme.grid_color, 0.14);
+        if params.show_minor_graticules.unwrap_or(true) {
+            for seg in graticule_lines_shifted(
+                projection,
+                center_lon,
+                lon_step * 0.5,
+                lat_step * 0.5,
+                params.lonlim,
+                params.latlim,
+                params.boundinglat,
+            ) {
+                let pts: Vec<(f64, f64)> = seg
+                    .iter()
+                    .filter_map(|&[mx, my]| mapper.map_point(mx, my))
+                    .collect();
+                if pts.len() >= 2 {
+                    sb.b2.push_solid_polyline(&pts, 0.40, minor_col);
+                }
+            }
+        }
+        for seg in graticule_lines_shifted(
+            projection,
+            center_lon,
+            lon_step,
+            lat_step,
+            params.lonlim,
+            params.latlim,
+            params.boundinglat,
+        ) {
             let pts: Vec<(f64, f64)> = seg
                 .iter()
                 .filter_map(|&[mx, my]| mapper.map_point(mx, my))
@@ -1691,58 +2577,346 @@ pub(crate) fn tessellate_axes_geo(
         }
     }
 
-    // 3. World coastlines fill + stroke
-    if show_coastlines {
-        let land_col = color_to_arr(eff_land, 1.0);
-        let coast_stroke = color_to_arr(theme.axes_edgecolor, 0.7);
-        for &poly in world_coastlines() {
+    // 3. World coastlines fill (using exact horizon-arc polygon clipping on Orthographic)
+    let mut ortho_coast_strokes: Vec<Vec<[f64; 2]>> = Vec::new();
+    let fill_geo_polys = |sb: &mut SceneBuilder<'_>,
+                          polys: &[&[(f64, f64)]],
+                          fill_col: [f32; 4],
+                          collect_ortho_arcs: &mut Option<&mut Vec<Vec<[f64; 2]>>>| {
+        for &poly in polys {
             match projection {
                 GeoProjection::Orthographic {
-                    center_lon,
-                    center_lat,
+                    center_lon: ortho_clon,
+                    center_lat: ortho_clat,
                 } => {
-                    let clipped_map = clip_coastline_orthographic(poly, center_lon, center_lat);
-                    let pts: Vec<(f64, f64)> = clipped_map
-                        .iter()
-                        .filter_map(|&[mx, my]| mapper.map_point(mx, my))
-                        .collect();
-                    if pts.len() >= 3 {
-                        push_polygon_ear_clip(&mut sb.b2, &pts, land_col);
+                    let clipped = orthographic_clip_polygon(poly, ortho_clon, ortho_clat);
+                    for ring in clipped.fills {
+                        let pts: Vec<(f64, f64)> = ring
+                            .iter()
+                            .filter_map(|&[mx, my]| mapper.map_point(mx, my))
+                            .collect();
+                        if pts.len() >= 3 {
+                            push_polygon_ear_clip(&mut sb.b2, &pts, fill_col);
+                        }
+                    }
+                    if let Some(arcs) = collect_ortho_arcs {
+                        arcs.extend(clipped.arcs);
                     }
                 }
                 _ => {
-                    let mut pts = Vec::with_capacity(poly.len());
-                    for &(lon, lat) in poly {
-                        if let Some([mx, my]) = project_lonlat(lon, lat, projection)
-                            && let Some(p) = mapper.map_point(mx, my)
-                        {
-                            pts.push(p);
+                    for ring in prepare_geo_polygons(
+                        poly,
+                        projection,
+                        center_lon,
+                        params.lonlim,
+                        params.latlim,
+                        params.boundinglat,
+                        params.round_boundary,
+                    ) {
+                        let mut pts = Vec::with_capacity(ring.len());
+                        for &(lon, lat) in &ring {
+                            if let Some([mx, my]) =
+                                project_lonlat_shifted(lon, lat, projection, center_lon)
+                                && let Some(p) = mapper.map_point(mx, my)
+                            {
+                                pts.push(p);
+                            }
                         }
-                    }
-                    if pts.len() >= 3 {
-                        push_polygon_ear_clip(&mut sb.b2, &pts, land_col);
+                        if pts.len() >= 3 {
+                            push_polygon_ear_clip(&mut sb.b2, &pts, fill_col);
+                        }
                     }
                 }
             }
+        }
+    };
+    if (params.land_color.is_some() || params.show_coastlines) && eff_land.a > 0.0 {
+        let land_col = color_to_arr(eff_land, 1.0);
+        let mut arcs_ref = if params.show_coastlines {
+            Some(&mut ortho_coast_strokes)
+        } else {
+            None
+        };
+        fill_geo_polys(sb, world_coastlines(), land_col, &mut arcs_ref);
+    }
 
-            for seg in project_polyline_lonlat(poly, projection) {
-                let pts: Vec<(f64, f64)> = seg
-                    .iter()
-                    .filter_map(|&[mx, my]| mapper.map_point(mx, my))
-                    .collect();
-                if pts.len() >= 2 {
-                    sb.b2.push_solid_polyline(&pts, 0.6, coast_stroke);
+    // 3a-lakes. Major world lakes right after land polygons
+    if params.show_lakes {
+        let lake_col = color_to_arr(eff_lake, 1.0);
+        let mut no_arcs = None;
+        fill_geo_polys(sb, world_lakes(), lake_col, &mut no_arcs);
+    }
+
+    let mut order: Vec<usize> = (0..ax.series.len()).collect();
+    order.sort_by_key(|&i| series_zorder(&ax.series[i]));
+    let norm = &ax.config.color_norm;
+    let is_filled_geo_grid = |s: &SeriesSpec| {
+        matches!(
+            s,
+            SeriesSpec::QuadMesh { .. }
+                | SeriesSpec::Image { .. }
+                | SeriesSpec::Contour { filled: true, .. }
+        )
+    };
+
+    // 3a-overlay. Draw filled 2D gridded overlays (Contourf, QuadMesh, Image) underneath coastlines/borders
+    for &idx in &order {
+        if !is_filled_geo_grid(&ax.series[idx]) {
+            continue;
+        }
+        match &ax.series[idx] {
+            SeriesSpec::Contour {
+                x,
+                y,
+                z,
+                nrows,
+                ncols,
+                levels,
+                filled: true,
+                colormap,
+                vmin,
+                vmax,
+                linewidth,
+                alpha,
+                ..
+            } => {
+                tessellate_geo_contour(
+                    &mut sb.b2,
+                    sb.spec,
+                    x,
+                    y,
+                    z,
+                    *nrows,
+                    *ncols,
+                    levels,
+                    true,
+                    colormap,
+                    *vmin,
+                    *vmax,
+                    norm,
+                    *linewidth,
+                    *alpha,
+                    !sb.options.msaa,
+                    projection,
+                    center_lon,
+                    &mapper,
+                );
+            }
+            SeriesSpec::QuadMesh {
+                x_edges,
+                y_edges,
+                z,
+                nrows,
+                ncols,
+                colormap,
+                vmin,
+                vmax,
+                alpha,
+                ..
+            } => {
+                tessellate_geo_quadmesh(
+                    &mut sb.b2,
+                    sb.spec,
+                    x_edges,
+                    y_edges,
+                    z,
+                    *nrows,
+                    *ncols,
+                    false,
+                    colormap,
+                    *vmin,
+                    *vmax,
+                    norm,
+                    *alpha,
+                    projection,
+                    center_lon,
+                    &mapper,
+                );
+            }
+            SeriesSpec::Image {
+                data,
+                nrows,
+                ncols,
+                extent,
+                colormap,
+                vmin,
+                vmax,
+                origin_lower,
+                alpha,
+                ..
+            } => {
+                if *nrows > 0 && *ncols > 0 {
+                    let [x0, x1, y0, y1] = extent.unwrap_or([-180.0, 180.0, -90.0, 90.0]);
+                    let x_edges: Vec<f64> = (0..=*ncols)
+                        .map(|c| x0 + (x1 - x0) * (c as f64) / (*ncols as f64))
+                        .collect();
+                    let y_edges: Vec<f64> = (0..=*nrows)
+                        .map(|r| y0 + (y1 - y0) * (r as f64) / (*nrows as f64))
+                        .collect();
+                    tessellate_geo_quadmesh(
+                        &mut sb.b2,
+                        sb.spec,
+                        &x_edges,
+                        &y_edges,
+                        data,
+                        *nrows,
+                        *ncols,
+                        !*origin_lower,
+                        colormap,
+                        *vmin,
+                        *vmax,
+                        norm,
+                        *alpha,
+                        projection,
+                        center_lon,
+                        &mapper,
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+
+    // 3b. World rivers (default #4A90D9, 0.5 pt)
+    if params.show_rivers {
+        let river_col = params
+            .river_color
+            .map(|c| color_to_arr(c, 1.0))
+            .unwrap_or_else(|| color_to_arr(Color::from_hex("#4A90D9").unwrap(), 0.9));
+        for &poly in world_rivers() {
+            match projection {
+                GeoProjection::Orthographic {
+                    center_lon: ortho_clon,
+                    center_lat: ortho_clat,
+                } => {
+                    for seg in orthographic_clip_polyline(poly, ortho_clon, ortho_clat) {
+                        let pts: Vec<(f64, f64)> = seg
+                            .iter()
+                            .filter_map(|&[mx, my]| mapper.map_point(mx, my))
+                            .collect();
+                        if pts.len() >= 2 {
+                            sb.b2.push_solid_polyline(&pts, 0.5, river_col);
+                        }
+                    }
+                }
+                _ => {
+                    for piece in clip_geo_polylines_for_render(
+                        poly,
+                        projection,
+                        params.lonlim,
+                        params.latlim,
+                        params.boundinglat,
+                        params.round_boundary,
+                    ) {
+                        for seg in project_polyline_lonlat_shifted(&piece, projection, center_lon) {
+                            let pts: Vec<(f64, f64)> = seg
+                                .iter()
+                                .filter_map(|&[mx, my]| mapper.map_point(mx, my))
+                                .collect();
+                            if pts.len() >= 2 {
+                                sb.b2.push_solid_polyline(&pts, 0.5, river_col);
+                            }
+                        }
+                    }
                 }
             }
         }
     }
 
-    // 4. Projected data series (Line, Scatter, Contour, Quiver) sorted by zorder
-    let mut order: Vec<usize> = (0..ax.series.len()).collect();
-    order.sort_by_key(|&i| series_zorder(&ax.series[i]));
-    let norm = &ax.config.color_norm;
+    // 3c. World borders (default #64748B, 0.4 pt)
+    if params.show_borders {
+        let border_col = params
+            .border_color
+            .map(|c| color_to_arr(c, 1.0))
+            .unwrap_or_else(|| color_to_arr(Color::from_hex("#64748B").unwrap(), 0.85));
+        for &poly in world_borders() {
+            match projection {
+                GeoProjection::Orthographic {
+                    center_lon: ortho_clon,
+                    center_lat: ortho_clat,
+                } => {
+                    for seg in orthographic_clip_polyline(poly, ortho_clon, ortho_clat) {
+                        let pts: Vec<(f64, f64)> = seg
+                            .iter()
+                            .filter_map(|&[mx, my]| mapper.map_point(mx, my))
+                            .collect();
+                        if pts.len() >= 2 {
+                            sb.b2.push_solid_polyline(&pts, 0.4, border_col);
+                        }
+                    }
+                }
+                _ => {
+                    for piece in clip_geo_polylines_for_render(
+                        poly,
+                        projection,
+                        params.lonlim,
+                        params.latlim,
+                        params.boundinglat,
+                        params.round_boundary,
+                    ) {
+                        for seg in project_polyline_lonlat_shifted(&piece, projection, center_lon) {
+                            let pts: Vec<(f64, f64)> = seg
+                                .iter()
+                                .filter_map(|&[mx, my]| mapper.map_point(mx, my))
+                                .collect();
+                            if pts.len() >= 2 {
+                                sb.b2.push_solid_polyline(&pts, 0.4, border_col);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 
+    // 3d. World coastline strokes on top of land/lakes/filled fields/rivers/borders
+    if params.show_coastlines {
+        let coast_stroke = params
+            .coast_color
+            .map(|c| color_to_arr(c, 1.0))
+            .unwrap_or_else(|| color_to_arr(theme.axes_edgecolor, 0.78));
+        match projection {
+            GeoProjection::Orthographic { .. } => {
+                for seg in ortho_coast_strokes {
+                    let pts: Vec<(f64, f64)> = seg
+                        .iter()
+                        .filter_map(|&[mx, my]| mapper.map_point(mx, my))
+                        .collect();
+                    if pts.len() >= 2 {
+                        sb.b2.push_solid_polyline(&pts, 0.6, coast_stroke);
+                    }
+                }
+            }
+            _ => {
+                for &poly in world_coastlines() {
+                    for piece in clip_geo_polylines_for_render(
+                        poly,
+                        projection,
+                        params.lonlim,
+                        params.latlim,
+                        params.boundinglat,
+                        params.round_boundary,
+                    ) {
+                        for seg in project_polyline_lonlat_shifted(&piece, projection, center_lon) {
+                            let pts: Vec<(f64, f64)> = seg
+                                .iter()
+                                .filter_map(|&[mx, my]| mapper.map_point(mx, my))
+                                .collect();
+                            if pts.len() >= 2 {
+                                sb.b2.push_solid_polyline(&pts, 0.6, coast_stroke);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 4. Projected non-filled data series (Line, Scatter, line Contour, Quiver) sorted by zorder
     for idx in order {
+        if is_filled_geo_grid(&ax.series[idx]) {
+            continue;
+        }
         match &ax.series[idx] {
             SeriesSpec::Line {
                 x,
@@ -1759,7 +2933,7 @@ pub(crate) fn tessellate_axes_geo(
                 let lonlat_pts: Vec<(f64, f64)> = (0..n).map(|i| (x[i], y[i])).collect();
                 let lcol = color_to_arr(*color, *alpha);
                 if *linestyle != LineStyle::None && *linewidth > 0.0 && lcol[3] > 0.0 {
-                    for seg in project_polyline_lonlat(&lonlat_pts, projection) {
+                    for seg in project_polyline_lonlat_shifted(&lonlat_pts, projection, center_lon) {
                         let pts: Vec<(f64, f64)> = seg
                             .iter()
                             .filter_map(|&[mx, my]| mapper.map_point(mx, my))
@@ -1771,7 +2945,8 @@ pub(crate) fn tessellate_axes_geo(
                 }
                 if *marker != MarkerShape::None && *markersize > 0.0 {
                     for &(lon, lat) in &lonlat_pts {
-                        if let Some([mx, my]) = project_lonlat(lon, lat, projection)
+                        if let Some([mx, my]) =
+                            project_lonlat_shifted(lon, lat, projection, center_lon)
                             && let Some((px, py)) = mapper.map_point(mx, my)
                         {
                             sb.b2.push_marker(
@@ -1808,8 +2983,10 @@ pub(crate) fn tessellate_axes_geo(
                 }
                 let n = x.len().min(y.len());
                 let cmap_ctx = if let Some(cv) = c_values.as_deref() {
-                    let cmap =
-                        Colormap::by_name(colormap.as_deref().unwrap_or(&theme.cmap_sequential))?;
+                    let cmap = resolve_cmap(
+                        sb.spec,
+                        colormap.as_deref().unwrap_or(&theme.cmap_sequential),
+                    );
                     let (lo, hi) = resolve_vmin_vmax(cv, *vmin, *vmax);
                     Some((cv, cmap, lo, hi))
                 } else {
@@ -1830,7 +3007,9 @@ pub(crate) fn tessellate_axes_geo(
                         0.0
                     };
                     for i in 0..n {
-                        let Some([mx, my]) = project_lonlat(x[i], y[i], projection) else {
+                        let Some([mx, my]) =
+                            project_lonlat_shifted(x[i], y[i], projection, center_lon)
+                        else {
                             continue;
                         };
                         let Some((px, py)) = mapper.map_point(mx, my) else {
@@ -1869,7 +3048,9 @@ pub(crate) fn tessellate_axes_geo(
                     sb.push_marker_instances(Some(pb), inst_start, inst_end);
                 } else {
                     for i in 0..n {
-                        let Some([mx, my]) = project_lonlat(x[i], y[i], projection) else {
+                        let Some([mx, my]) =
+                            project_lonlat_shifted(x[i], y[i], projection, center_lon)
+                        else {
                             continue;
                         };
                         let Some((px, py)) = mapper.map_point(mx, my) else {
@@ -1922,37 +3103,98 @@ pub(crate) fn tessellate_axes_geo(
                 alpha,
                 ..
             } => {
-                if *nrows >= 2 && *ncols >= 2 && nrows * ncols == z.len() {
-                    let cmap = Colormap::by_name(colormap)?;
-                    let (zmin, zmax) = resolve_vmin_vmax(z, None, None);
-                    let mut resolved: Vec<f64> =
-                        levels.iter().copied().filter(|v| v.is_finite()).collect();
-                    resolved.sort_by(|a, b| a.total_cmp(b));
-                    resolved.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
-                    if resolved.is_empty() {
-                        let span = if (zmax - zmin).abs() < 1e-15 { 1.0 } else { zmax - zmin };
-                        resolved = (0..=8).map(|i| zmin + span * (i as f64 / 8.0)).collect();
-                    }
-                    let lo = vmin.filter(|v| v.is_finite()).unwrap_or(zmin);
-                    let hi = vmax.filter(|v| v.is_finite()).unwrap_or(zmax);
-                    let contours = compute_contours(x, y, z, *nrows, *ncols, &resolved);
-                    let lw = linewidth.max(0.5);
-                    let _ = filled;
-                    for cl in contours {
-                        let col = color_to_arr(cmap.sample(norm.normalize(cl.level, lo, hi)), *alpha);
-                        for poly in &cl.polylines {
-                            let ll: Vec<(f64, f64)> = poly.iter().map(|&[a, b]| (a, b)).collect();
-                            for seg in project_polyline_lonlat(&ll, projection) {
-                                let pts: Vec<(f64, f64)> = seg
-                                    .iter()
-                                    .filter_map(|&[mx, my]| mapper.map_point(mx, my))
-                                    .collect();
-                                if pts.len() >= 2 {
-                                    sb.b2.push_solid_polyline(&pts, lw, col);
-                                }
-                            }
-                        }
-                    }
+                tessellate_geo_contour(
+                    &mut sb.b2,
+                    sb.spec,
+                    x,
+                    y,
+                    z,
+                    *nrows,
+                    *ncols,
+                    levels,
+                    *filled,
+                    colormap,
+                    *vmin,
+                    *vmax,
+                    norm,
+                    *linewidth,
+                    *alpha,
+                    !sb.options.msaa,
+                    projection,
+                    center_lon,
+                    &mapper,
+                );
+            }
+            SeriesSpec::QuadMesh {
+                x_edges,
+                y_edges,
+                z,
+                nrows,
+                ncols,
+                colormap,
+                vmin,
+                vmax,
+                alpha,
+                ..
+            } => {
+                tessellate_geo_quadmesh(
+                    &mut sb.b2,
+                    sb.spec,
+                    x_edges,
+                    y_edges,
+                    z,
+                    *nrows,
+                    *ncols,
+                    false,
+                    colormap,
+                    *vmin,
+                    *vmax,
+                    norm,
+                    *alpha,
+                    projection,
+                    center_lon,
+                    &mapper,
+                );
+            }
+            SeriesSpec::Image {
+                data,
+                nrows,
+                ncols,
+                extent,
+                colormap,
+                vmin,
+                vmax,
+                origin_lower,
+                alpha,
+                ..
+            } => {
+                if *nrows > 0 && *ncols > 0 && nrows.checked_mul(*ncols) == Some(data.len()) {
+                    let [xmin, xmax, ymin, ymax] =
+                        extent.unwrap_or([-0.5, *ncols as f64 - 0.5, -0.5, *nrows as f64 - 0.5]);
+                    let x_edges: Vec<f64> = (0..=*ncols)
+                        .map(|c| xmin + (c as f64 / *ncols as f64) * (xmax - xmin))
+                        .collect();
+                    let y_edges: Vec<f64> = (0..=*nrows)
+                        .map(|r| ymin + (r as f64 / *nrows as f64) * (ymax - ymin))
+                        .collect();
+                    tessellate_geo_quadmesh(
+                        &mut sb.b2,
+                        sb.spec,
+                        &x_edges,
+                        &y_edges,
+                        data,
+                        *nrows,
+                        *ncols,
+                        !*origin_lower,
+                        colormap,
+                        *vmin,
+                        *vmax,
+                        norm,
+                        *alpha,
+                        projection,
+                        center_lon,
+                        &mapper,
+                    );
                 }
             }
             SeriesSpec::Quiver {
@@ -1988,7 +3230,9 @@ pub(crate) fn tessellate_axes_geo(
                         if mag <= 1e-12 {
                             continue;
                         }
-                        let Some([mx0, my0]) = project_lonlat(x[i], y[i], projection) else {
+                        let Some([mx0, my0]) =
+                            project_lonlat_shifted(x[i], y[i], projection, center_lon)
+                        else {
                             continue;
                         };
                         let Some((px, py)) = mapper.map_point(mx0, my0) else {
@@ -1997,7 +3241,9 @@ pub(crate) fn tessellate_axes_geo(
                         let step = scale.unwrap_or(0.5 / mag);
                         let lon1 = x[i] + u[i] * step;
                         let lat1 = (y[i] + v[i] * step).clamp(-89.9, 89.9);
-                        let Some([mx1, my1]) = project_lonlat(lon1, lat1, projection) else {
+                        let Some([mx1, my1]) =
+                            project_lonlat_shifted(lon1, lat1, projection, center_lon)
+                        else {
                             continue;
                         };
                         let Some((ex, ey)) = mapper.map_point(mx1, my1) else {
@@ -2035,15 +3281,439 @@ pub(crate) fn tessellate_axes_geo(
 
     // 5. Stroke projection boundary crisp on top
     if boundary_px.len() >= 2 {
+        let geo_edge_col = ax
+            .config
+            .x_color
+            .or(ax.config.y_color)
+            .unwrap_or(theme.axes_edgecolor);
         sb.b2.push_solid_polyline(
             &boundary_px,
             theme.axes_linewidth,
-            color_to_arr(theme.axes_edgecolor, 1.0),
+            color_to_arr(geo_edge_col, 1.0),
         );
     }
     sb.flush_2d();
 
+    // 6. Optional meridian / parallel tick labels around the map boundary
+    if params.show_labels
+        || params.show_lon_labels == Some(true)
+        || params.show_lat_labels == Some(true)
+    {
+        let emit_lon = params.show_lon_labels.unwrap_or(params.show_labels);
+        let emit_lat = params.show_lat_labels.unwrap_or(params.show_labels);
+        let ticks = geo_tick_labels(
+            projection,
+            center_lon,
+            lon_step,
+            lat_step,
+            params.lonlim,
+            params.latlim,
+            params.boundinglat,
+            params.dms,
+        );
+        let fs = (theme.tick_label_size * 0.92).max(6.5);
+        let pad = (theme.tick_major_pad + 2.5).max(4.0);
+        let polar_center_px = if projection.is_polar()
+            && params.lonlim.is_none()
+            && params.latlim.is_none()
+        {
+            mapper.map_point(0.0, 0.0)
+        } else {
+            None
+        };
+        let mut placed_geo_labels: Vec<(f64, f64, f64, f64)> = Vec::new();
+        for tick in ticks {
+            if tick.is_lon && !emit_lon {
+                continue;
+            }
+            if !tick.is_lon && !emit_lat {
+                continue;
+            }
+            // Match UltraPlot default (`lonlabels='b', latlabels='l'`): keep bottom/left on non-polar maps
+            // so top titles and right-side colorbars never collide with geo tick labels.
+            if polar_center_px.is_none() && (tick.side == 1 || tick.side == 3) {
+                continue;
+            }
+            if tick.label.is_empty() {
+                continue;
+            }
+            let Some((px, py)) = mapper.map_point(tick.x, tick.y) else {
+                continue;
+            };
+            let (tw, th) = estimate_text_size(&tick.label, fs, false);
+            let (x_pt, y_pt, align) = if let Some((cx, cy)) = polar_center_px {
+                let dx = px - cx;
+                let dy = py - cy;
+                let dist = dx.hypot(dy).max(1e-6);
+                let ux = dx / dist;
+                let uy = dy / dist;
+                let align = if ux > 0.3 {
+                    TextAlign::Left
+                } else if ux < -0.3 {
+                    TextAlign::Right
+                } else {
+                    TextAlign::Center
+                };
+                (px + ux * pad, py + uy * (pad + 0.35 * th), align)
+            } else {
+                match tick.side {
+                    0 => (px, py + pad + 0.5 * th, TextAlign::Center),
+                    1 => (px, py - pad - 0.5 * th, TextAlign::Center),
+                    2 => (px - pad, py, TextAlign::Right),
+                    3 => (px + pad, py, TextAlign::Left),
+                    _ => (px, py, TextAlign::Center),
+                }
+            };
+            let (x0, x1) = match align {
+                TextAlign::Left => (x_pt, x_pt + tw),
+                TextAlign::Right => (x_pt - tw, x_pt),
+                TextAlign::Center => (x_pt - 0.5 * tw, x_pt + 0.5 * tw),
+            };
+            let (y0, y1) = (y_pt - 0.55 * th, y_pt + 0.55 * th);
+            if placed_geo_labels
+                .iter()
+                .any(|&(ox0, oy0, ox1, oy1)| x0 < ox1 + 3.0 && x1 + 3.0 > ox0 && y0 < oy1 + 2.0 && y1 + 2.0 > oy0)
+            {
+                continue;
+            }
+            placed_geo_labels.push((x0, y0, x1, y1));
+            let geo_tick_col = if tick.is_lon {
+                ax.config.x_color.unwrap_or(theme.tick_color)
+            } else {
+                ax.config.y_color.unwrap_or(theme.tick_color)
+            };
+            sb.labels.push(TextLabel {
+                text: tick.label,
+                x_pt,
+                y_pt,
+                font_size_pt: fs,
+                weight: FontWeight::Normal,
+                color: geo_tick_col,
+                align,
+                rotation_deg: 0.0,
+                border_color: None,
+                border_width_pt: 0.0,
+            });
+        }
+    }
+
     Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tessellate_geo_quadmesh(
+    b2: &mut MeshBuilder2D,
+    spec: &FigureSpec,
+    x_edges: &[f64],
+    y_edges: &[f64],
+    z: &[f64],
+    nrows: usize,
+    ncols: usize,
+    flip_y: bool,
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    norm: &ColorNorm,
+    alpha: f32,
+    projection: GeoProjection,
+    center_lon: f64,
+    mapper: &DataMapper2D<'_>,
+) {
+    if nrows == 0
+        || ncols == 0
+        || x_edges.len() != ncols + 1
+        || y_edges.len() != nrows + 1
+        || nrows.checked_mul(ncols) != Some(z.len())
+    {
+        return;
+    }
+    let eff_alpha = alpha.clamp(0.0, 1.0);
+    if eff_alpha <= 0.0 {
+        return;
+    }
+    let cmap = resolve_cmap(spec, colormap);
+    let (lo, hi) = resolve_vmin_vmax(z, vmin, vmax);
+
+    let max_dim = 360usize;
+    let step_r = (nrows / max_dim).max(1);
+    let step_c = (ncols / max_dim).max(1);
+    let mut r_edges_idx: Vec<usize> = (0..nrows).step_by(step_r).collect();
+    r_edges_idx.push(nrows);
+    let mut c_edges_idx: Vec<usize> = (0..ncols).step_by(step_c).collect();
+    c_edges_idx.push(ncols);
+
+    let sr = r_edges_idx.len();
+    let sc = c_edges_idx.len();
+    let mut grid: Vec<Option<([f64; 2], (f64, f64))>> = Vec::with_capacity(sr * sc);
+    for &re in &r_edges_idx {
+        let lat = y_edges[re];
+        for &ce in &c_edges_idx {
+            let lon = x_edges[ce];
+            if !lon.is_finite() || !lat.is_finite() {
+                grid.push(None);
+                continue;
+            }
+            if let Some([mx, my]) = project_lonlat_shifted(lon, lat, projection, center_lon)
+                && let Some(sp) = mapper.map_point(mx, my)
+            {
+                grid.push(Some(([mx, my], sp)));
+            } else {
+                grid.push(None);
+            }
+        }
+    }
+
+    let (bxmin, bxmax, bymin, bymax) = projection_bounds(projection);
+    let jump_x = 0.45 * (bxmax - bxmin).abs().max(1e-9);
+    let jump_y = 0.45 * (bymax - bymin).abs().max(1e-9);
+    let no_jump = |a: [f64; 2], b: [f64; 2]| -> bool {
+        (a[0] - b[0]).abs() <= jump_x && (a[1] - b[1]).abs() <= jump_y
+    };
+
+    for ri in 0..(sr - 1) {
+        let r0 = r_edges_idx[ri];
+        let r1 = r_edges_idx[ri + 1];
+        let r_mid_raw = r0 + (r1 - r0) / 2;
+        let r_mid = if flip_y {
+            nrows - 1 - r_mid_raw.min(nrows - 1)
+        } else {
+            r_mid_raw.min(nrows - 1)
+        };
+        for ci in 0..(sc - 1) {
+            let c0 = c_edges_idx[ci];
+            let c1 = c_edges_idx[ci + 1];
+            let c_mid = (c0 + (c1 - c0) / 2).min(ncols - 1);
+            let val = z[r_mid * ncols + c_mid];
+            if !val.is_finite() {
+                continue;
+            }
+            let (Some((m00, s00)), Some((m10, s10)), Some((m11, s11)), Some((m01, s01))) = (
+                grid[ri * sc + ci],
+                grid[ri * sc + (ci + 1)],
+                grid[(ri + 1) * sc + (ci + 1)],
+                grid[(ri + 1) * sc + ci],
+            ) else {
+                continue;
+            };
+            if !no_jump(m00, m10)
+                || !no_jump(m10, m11)
+                || !no_jump(m11, m01)
+                || !no_jump(m01, m00)
+            {
+                continue;
+            }
+            let col = color_to_arr(cmap.sample(norm.normalize(val, lo, hi)), eff_alpha);
+            b2.push_quad(s00, s10, s11, s01, col);
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tessellate_geo_contour(
+    b2: &mut MeshBuilder2D,
+    spec: &FigureSpec,
+    x: &[f64],
+    y: &[f64],
+    z: &[f64],
+    nrows: usize,
+    ncols: usize,
+    levels: &[f64],
+    filled: bool,
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    norm: &ColorNorm,
+    linewidth: f64,
+    alpha: f32,
+    fast_lod: bool,
+    projection: GeoProjection,
+    center_lon: f64,
+    mapper: &DataMapper2D<'_>,
+) {
+    if nrows < 2 || ncols < 2 || nrows.checked_mul(ncols) != Some(z.len()) {
+        return;
+    }
+    let is_1d = x.len() == ncols && y.len() == nrows;
+    let is_2d = x.len() == z.len() && y.len() == z.len();
+    if !is_1d && !is_2d {
+        return;
+    }
+    let eff_alpha = alpha.clamp(0.0, 1.0);
+    if eff_alpha <= 0.0 {
+        return;
+    }
+
+    let cmap = resolve_cmap(spec, colormap);
+    let (zmin, zmax) = resolve_vmin_vmax(z, None, None);
+    let mut resolved: Vec<f64> = levels.iter().copied().filter(|v| v.is_finite()).collect();
+    resolved.sort_by(|a, b| a.total_cmp(b));
+    resolved.dedup_by(|a, b| (*a - *b).abs() < 1e-12);
+    if resolved.is_empty() || (filled && resolved.len() < 2) {
+        let span = if (zmax - zmin).abs() < 1e-15 { 1.0 } else { zmax - zmin };
+        resolved = (0..=8).map(|i| zmin + span * (i as f64 / 8.0)).collect();
+    }
+    let default_vmin = resolved.first().copied().unwrap_or(zmin);
+    let default_vmax = resolved.last().copied().unwrap_or(zmax);
+    let lo = vmin.filter(|v| v.is_finite()).unwrap_or(default_vmin);
+    let hi = vmax.filter(|v| v.is_finite()).unwrap_or(default_vmax);
+
+    if filled {
+        let n_bands = resolved.len().saturating_sub(1);
+        if n_bands == 0 {
+            return;
+        }
+        let first_level = resolved[0];
+        let last_level = resolved[n_bands];
+        let span_pad = (zmax - zmin)
+            .abs()
+            .max((last_level - first_level).abs())
+            .max(1.0)
+            * 1e3
+            + 1e6;
+        let lo_sentinel = zmin.min(first_level) - span_pad;
+        let hi_sentinel = zmax.max(last_level) + span_pad;
+        let under_col = color_to_arr(cmap.sample(0.0), eff_alpha);
+        let over_col = color_to_arr(cmap.sample(1.0), eff_alpha);
+        let has_under = zmin < first_level && under_col[3] > 0.0;
+        let has_over = zmax > last_level && over_col[3] > 0.0;
+
+        let band_colors: Vec<[f32; 4]> = (0..n_bands)
+            .map(|b| {
+                let mid = 0.5 * (resolved[b] + resolved[b + 1]);
+                color_to_arr(cmap.sample(norm.normalize(mid, lo, hi)), eff_alpha)
+            })
+            .collect();
+
+        let max_dim = if fast_lod { 120usize } else { 220usize };
+        let step_r = (nrows / max_dim).max(1);
+        let step_c = (ncols / max_dim).max(1);
+        let mut row_idx: Vec<usize> = (0..nrows).step_by(step_r).collect();
+        if *row_idx.last().unwrap_or(&0) != nrows - 1 {
+            row_idx.push(nrows - 1);
+        }
+        let mut col_idx: Vec<usize> = (0..ncols).step_by(step_c).collect();
+        if *col_idx.last().unwrap_or(&0) != ncols - 1 {
+            col_idx.push(ncols - 1);
+        }
+        let sr = row_idx.len();
+        let sc = col_idx.len();
+
+        let mut grid: Vec<Option<([f64; 2], [f64; 2], f64)>> = Vec::with_capacity(sr * sc);
+        for &r in &row_idx {
+            for &c in &col_idx {
+                let idx = r * ncols + c;
+                let v = z[idx];
+                let (lon, lat) = if is_1d { (x[c], y[r]) } else { (x[idx], y[idx]) };
+                if v.is_finite()
+                    && lon.is_finite()
+                    && lat.is_finite()
+                    && let Some([mx, my]) =
+                        project_lonlat_shifted(lon, lat, projection, center_lon)
+                    && let Some((sx, sy)) = mapper.map_point(mx, my)
+                {
+                    grid.push(Some(([mx, my], [sx, sy], v)));
+                } else {
+                    grid.push(None);
+                }
+            }
+        }
+
+        let (bxmin, bxmax, bymin, bymax) = projection_bounds(projection);
+        let jump_x = 0.45 * (bxmax - bxmin).abs().max(1e-9);
+        let jump_y = 0.45 * (bymax - bymin).abs().max(1e-9);
+        let no_jump = |a: [f64; 2], b: [f64; 2]| -> bool {
+            (a[0] - b[0]).abs() <= jump_x && (a[1] - b[1]).abs() <= jump_y
+        };
+
+        let mut poly_pts = [(0.0_f64, 0.0_f64); 8];
+        for r in 0..(sr - 1) {
+            for c in 0..(sc - 1) {
+                let (Some((m0, p0, v0)), Some((m1, p1, v1)), Some((m2, p2, v2)), Some((m3, p3, v3))) = (
+                    grid[r * sc + c],
+                    grid[r * sc + (c + 1)],
+                    grid[(r + 1) * sc + (c + 1)],
+                    grid[(r + 1) * sc + c],
+                ) else {
+                    continue;
+                };
+                if !no_jump(m0, m1) || !no_jump(m1, m2) || !no_jump(m2, m3) || !no_jump(m3, m0) {
+                    continue;
+                }
+                let tris = [
+                    [(p0, v0), (p1, v1), (p2, v2)],
+                    [(p0, v0), (p2, v2), (p3, v3)],
+                ];
+                for tri in &tris {
+                    let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
+                    let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
+                    if has_under && tmin < first_level {
+                        let count =
+                            clip_tri_to_band_stack(tri, lo_sentinel, first_level, &mut poly_pts);
+                        if count >= 3 {
+                            b2.push_convex_poly(&poly_pts[..count], under_col);
+                        }
+                    }
+                    for (b, &col) in band_colors.iter().enumerate() {
+                        if col[3] <= 0.0 {
+                            continue;
+                        }
+                        let blo = resolved[b];
+                        let bhi = resolved[b + 1];
+                        if tmax < blo || tmin > bhi {
+                            continue;
+                        }
+                        let count = clip_tri_to_band_stack(tri, blo, bhi, &mut poly_pts);
+                        if count >= 3 {
+                            b2.push_convex_poly(&poly_pts[..count], col);
+                        }
+                    }
+                    if has_over && tmax > last_level {
+                        let count =
+                            clip_tri_to_band_stack(tri, last_level, hi_sentinel, &mut poly_pts);
+                        if count >= 3 {
+                            b2.push_convex_poly(&poly_pts[..count], over_col);
+                        }
+                    }
+                }
+            }
+        }
+    } else {
+        let contours = compute_contours(x, y, z, nrows, ncols, &resolved);
+        let lw = if linewidth.is_finite() {
+            linewidth.max(0.5)
+        } else {
+            0.8
+        };
+        for cl in contours {
+            let col = color_to_arr(cmap.sample(norm.normalize(cl.level, lo, hi)), eff_alpha);
+            if col[3] <= 0.0 {
+                continue;
+            }
+            for poly in &cl.polylines {
+                let ll: Vec<(f64, f64)> = poly.iter().map(|&[a, b]| (a, b)).collect();
+                let segs = match projection {
+                    GeoProjection::Orthographic {
+                        center_lon: ortho_clon,
+                        center_lat: ortho_clat,
+                    } => crate::tessellate_v3::orthographic_clip_polyline(
+                        &ll,
+                        ortho_clon,
+                        ortho_clat,
+                    ),
+                    _ => project_polyline_lonlat_shifted(&ll, projection, center_lon),
+                };
+                for seg in segs {
+                    let pts: Vec<(f64, f64)> = seg
+                        .iter()
+                        .filter_map(|&[mx, my]| mapper.map_point(mx, my))
+                        .collect();
+                    if pts.len() >= 2 {
+                        b2.push_solid_polyline(&pts, lw, col);
+                    }
+                }
+            }
+        }
+    }
 }
 
 fn globe_horizon_radius_pt(pb: Rect, camera: &Camera3D, radius: f64) -> Option<f64> {
@@ -2064,8 +3734,10 @@ fn globe_horizon_radius_pt(pb: Rect, camera: &Camera3D, radius: f64) -> Option<f
             return None;
         }
         let fov = camera.fov_deg.to_radians().clamp(0.1, 2.8);
-        let f = 1.0 / (0.5 * fov).tan();
-        f * (radius / (d * d - radius * radius).sqrt())
+        let tan_half_fov = (0.5 * fov).tan();
+        let sin_alpha = radius / d;
+        let cos_alpha = (1.0 - sin_alpha * sin_alpha).max(1e-12).sqrt();
+        (sin_alpha / cos_alpha) / tan_half_fov
     };
     let r_pt = 0.5 * pb.height * r_ndc_y;
     if r_pt.is_finite() && r_pt > 0.0 {
@@ -2083,6 +3755,7 @@ fn push_spherical_polyline_segment(
     lat1: f64,
     radius: f64,
     col: [f32; 4],
+    limb_cull: Option<(Vec3, f32)>,
 ) {
     if !lon0.is_finite() || !lat0.is_finite() || !lon1.is_finite() || !lat1.is_finite() {
         return;
@@ -2093,18 +3766,35 @@ fn push_spherical_polyline_segment(
     }
     let dlat = lat1 - lat0;
     let steps = (dlon.hypot(dlat) / 4.0).ceil().clamp(1.0, 64.0) as usize;
-    let mut prev = {
-        let p = lonlat_to_sphere3d(lon0, lat0, radius);
+    let r32 = radius as f32;
+    let mut prev_u = {
+        let p = lonlat_to_sphere3d(lon0, lat0, 1.0);
         Vec3::new(p[0] as f32, p[1] as f32, p[2] as f32)
     };
     for s in 1..=steps {
         let t = s as f64 / steps as f64;
         let lon = lon0 + dlon * t;
         let lat = lat0 + dlat * t;
-        let p = lonlat_to_sphere3d(lon, lat, radius);
-        let cur = Vec3::new(p[0] as f32, p[1] as f32, p[2] as f32);
-        b3.push_line(prev, cur, col);
-        prev = cur;
+        let p = lonlat_to_sphere3d(lon, lat, 1.0);
+        let cur_u = Vec3::new(p[0] as f32, p[1] as f32, p[2] as f32);
+        if let Some((view_dir, min_dot)) = limb_cull {
+            let d0 = prev_u.dot(view_dir);
+            let d1 = cur_u.dot(view_dir);
+            if d0 > min_dot && d1 > min_dot {
+                b3.push_line(prev_u * r32, cur_u * r32, col);
+            } else if d0 > min_dot && d1 <= min_dot {
+                let frac = ((d0 - min_dot) / (d0 - d1)).clamp(0.0, 1.0);
+                let mid = prev_u.lerp(cur_u, frac).normalize_or_zero();
+                b3.push_line(prev_u * r32, mid * r32, col);
+            } else if d0 <= min_dot && d1 > min_dot {
+                let frac = ((min_dot - d0) / (d1 - d0)).clamp(0.0, 1.0);
+                let mid = prev_u.lerp(cur_u, frac).normalize_or_zero();
+                b3.push_line(mid * r32, cur_u * r32, col);
+            }
+        } else {
+            b3.push_line(prev_u * r32, cur_u * r32, col);
+        }
+        prev_u = cur_u;
     }
 }
 
@@ -2118,11 +3808,20 @@ pub(crate) fn tessellate_axes_globe3d(
     show_graticules: bool,
     ocean_color: Color,
     land_color: Color,
+    show_borders: bool,
+    show_rivers: bool,
 ) -> Result<(), WgpuError> {
-    const GLOBE_RADIUS: f64 = 0.54;
-    const GRAT_RADIUS: f64 = 0.5415;
-    const COAST_RADIUS: f64 = 0.5425;
-    const OVERLAY_RADIUS: f64 = 0.546;
+    const GLOBE_RADIUS: f64 = 0.74;
+    const GRAT_RADIUS: f64 = 0.742;
+    const COAST_RADIUS: f64 = 0.7435;
+    const RIVER_RADIUS: f64 = 0.7438;
+    const BORDER_RADIUS: f64 = 0.744;
+    const OVERLAY_RADIUS: f64 = 0.748;
+
+    let mut effective_camera = camera.clone();
+    if !effective_camera.orthographic && (2.5..=2.7).contains(&effective_camera.distance) {
+        effective_camera.distance = 2.50;
+    }
 
     let pb = al.plot_box;
     let theme = sb.theme;
@@ -2145,7 +3844,7 @@ pub(crate) fn tessellate_axes_globe3d(
 
     // 1. Smooth sphere mesh rendered via per-pixel land_mask R8Unorm texture shader
     let globe_start = sb.b3.idx_pos();
-    let globe = build_globe_mesh(64, 128, GLOBE_RADIUS);
+    let globe = build_globe_mesh(96, 192, GLOBE_RADIUS);
     let base_v = sb.b3.verts.len() as u32;
     let dummy_col = [1.0_f32; 4];
     for (&pos, &norm) in globe.vertices.iter().zip(globe.normals.iter()) {
@@ -2160,11 +3859,25 @@ pub(crate) fn tessellate_axes_globe3d(
     }
     let globe_end = sb.b3.idx_pos();
 
-    // 2. Solid 3D overlays (Scatter lon/lat projected onto radius 0.546, plus 3D series)
+    // 2. Solid 3D overlays (Scatter lon/lat projected onto radius 0.748 with limb culling, plus 3D series)
+    let view_dir = effective_camera.eye_position().normalize_or_zero();
+    let scatter_min_dot: f32 = if effective_camera.orthographic {
+        0.08
+    } else {
+        let d = effective_camera.distance.max(GLOBE_RADIUS + 0.05);
+        ((GLOBE_RADIUS / d) + 0.04).max(0.08) as f32
+    };
+    let line_min_dot: f32 = if effective_camera.orthographic {
+        0.08
+    } else {
+        let d = effective_camera.distance.max(GLOBE_RADIUS + 0.05);
+        (GLOBE_RADIUS / d).max(0.08) as f32
+    };
+
     let solid_start = sb.b3.idx_pos();
     let z_bounds = al.z_bounds.unwrap_or((-1.0, 1.0));
     let mapper3d = Mapper3D {
-        cam: camera,
+        cam: &effective_camera,
         pb_x: pb.x,
         pb_y: pb.y,
         pb_w: pb.width,
@@ -2198,8 +3911,10 @@ pub(crate) fn tessellate_axes_globe3d(
             } => {
                 let n = x.len().min(y.len());
                 let cmap_ctx = if let Some(cv) = c_values.as_deref() {
-                    let cmap =
-                        Colormap::by_name(colormap.as_deref().unwrap_or(&theme.cmap_sequential))?;
+                    let cmap = resolve_cmap(
+                        sb.spec,
+                        colormap.as_deref().unwrap_or(&theme.cmap_sequential),
+                    );
                     let (lo, hi) = resolve_vmin_vmax(cv, *vmin, *vmax);
                     Some((cv, cmap, lo, hi))
                 } else {
@@ -2208,6 +3923,11 @@ pub(crate) fn tessellate_axes_globe3d(
                 let subdivide = n <= 4000;
                 for i in 0..n {
                     if !x[i].is_finite() || !y[i].is_finite() {
+                        continue;
+                    }
+                    let u3 = lonlat_to_sphere3d(x[i], y[i], 1.0);
+                    let unit_p = Vec3::new(u3[0] as f32, u3[1] as f32, u3[2] as f32);
+                    if unit_p.dot(view_dir) <= scatter_min_dot {
                         continue;
                     }
                     let area = if sizes.is_empty() {
@@ -2230,9 +3950,9 @@ pub(crate) fn tessellate_axes_globe3d(
                     } else {
                         *color
                     };
-                    let p3 = lonlat_to_sphere3d(x[i], y[i], OVERLAY_RADIUS);
+                    let p3 = unit_p * (OVERLAY_RADIUS as f32);
                     sb.b3.push_icosphere(
-                        Vec3::new(p3[0] as f32, p3[1] as f32, p3[2] as f32),
+                        p3,
                         pt_rad,
                         color_to_arr(pt_col, *alpha),
                         subdivide,
@@ -2251,8 +3971,10 @@ pub(crate) fn tessellate_axes_globe3d(
                 alpha,
                 ..
             } => {
+                let fast_lod = !sb.options.msaa;
                 tessellate_surface_3d(
                     &mut sb.b3,
+                    sb.spec,
                     &mapper3d,
                     x,
                     y,
@@ -2264,6 +3986,7 @@ pub(crate) fn tessellate_axes_globe3d(
                     *vmax,
                     *alpha,
                     color_norm,
+                    fast_lod,
                 )?;
             }
             SeriesSpec::Mesh3D {
@@ -2299,6 +4022,7 @@ pub(crate) fn tessellate_axes_globe3d(
             } => {
                 tessellate_scatter_3d(
                     &mut sb.b3,
+                    sb.spec,
                     &mapper3d,
                     x,
                     y,
@@ -2319,13 +4043,13 @@ pub(crate) fn tessellate_axes_globe3d(
     }
     let solid_end = sb.b3.idx_pos();
 
-    // 3. Lifted 3D graticules, dark-slate coastlines, and Line (lon, lat) overlays with hardware Z-testing
+    // 3. Lifted 3D graticules (20°), coastlines, borders, rivers, and Line overlays with hardware Z-testing
     let line_start = sb.b3.idx_pos();
 
     if show_graticules {
         let grat_col = color_to_arr(theme.grid_color, 0.22);
-        // Meridians every 30 deg
-        for lon_i in (-180..180).step_by(30) {
+        // Meridians every 20 deg
+        for lon_i in (-180..180).step_by(20) {
             let lon = lon_i as f64;
             let mut prev: Option<Vec3> = None;
             for lat_i in (-90..=90).step_by(3) {
@@ -2337,8 +4061,8 @@ pub(crate) fn tessellate_axes_globe3d(
                 prev = Some(v);
             }
         }
-        // Parallels every 30 deg
-        for lat_i in (-60..=60).step_by(30) {
+        // Parallels every 20 deg
+        for lat_i in (-80..=80).step_by(20) {
             let lat = lat_i as f64;
             let mut prev: Option<Vec3> = None;
             for lon_i in (-180..=180).step_by(3) {
@@ -2366,6 +4090,47 @@ pub(crate) fn tessellate_axes_globe3d(
                     lat1,
                     COAST_RADIUS,
                     coast_col,
+                    None,
+                );
+            }
+        }
+    }
+
+    if show_rivers {
+        let river_col = color_to_arr(Color::from_hex("#4A90D9").unwrap(), 0.9);
+        for &poly in world_rivers() {
+            for edge in poly.windows(2) {
+                let (lon0, lat0) = edge[0];
+                let (lon1, lat1) = edge[1];
+                push_spherical_polyline_segment(
+                    &mut sb.b3,
+                    lon0,
+                    lat0,
+                    lon1,
+                    lat1,
+                    RIVER_RADIUS,
+                    river_col,
+                    None,
+                );
+            }
+        }
+    }
+
+    if show_borders {
+        let border_col = color_to_arr(Color::from_hex("#64748B").unwrap(), 0.85);
+        for &poly in world_borders() {
+            for edge in poly.windows(2) {
+                let (lon0, lat0) = edge[0];
+                let (lon1, lat1) = edge[1];
+                push_spherical_polyline_segment(
+                    &mut sb.b3,
+                    lon0,
+                    lat0,
+                    lon1,
+                    lat1,
+                    BORDER_RADIUS,
+                    border_col,
+                    None,
                 );
             }
         }
@@ -2388,6 +4153,7 @@ pub(crate) fn tessellate_axes_globe3d(
                         y[i],
                         OVERLAY_RADIUS,
                         col,
+                        Some((view_dir, line_min_dot)),
                     );
                 }
             }
@@ -2396,8 +4162,9 @@ pub(crate) fn tessellate_axes_globe3d(
     let line_end = sb.b3.idx_pos();
 
     sb.items.push(SceneItem::BatchGlobe(DrawBatchGlobe {
+        axes_id: ax.id,
         plot_box: pb,
-        camera: camera.clone(),
+        camera: effective_camera.clone(),
         ocean_color: color_to_arr(eff_ocean, eff_ocean.a),
         land_color: color_to_arr(eff_land, eff_land.a),
         globe_range: globe_start..globe_end,
@@ -2405,8 +4172,8 @@ pub(crate) fn tessellate_axes_globe3d(
         line_range: line_start..line_end,
     }));
 
-    // 4. Crisp circular 2D horizon border ring around the projected sphere silhouette
-    if let Some(horizon_r_pt) = globe_horizon_radius_pt(pb, camera, GLOBE_RADIUS) {
+    // 4. Crisp circular 2D horizon border ring matching the projected sphere silhouette pixel-for-pixel
+    if let Some(horizon_r_pt) = globe_horizon_radius_pt(pb, &effective_camera, GLOBE_RADIUS) {
         sb.begin_2d(Some(pb));
         let border_col = color_to_arr(Color::from_hex("#22252A").unwrap(), 1.0);
         push_circle_outline(
@@ -2414,7 +4181,7 @@ pub(crate) fn tessellate_axes_globe3d(
             pb.center_x(),
             pb.center_y(),
             horizon_r_pt,
-            144,
+            192,
             0.85,
             border_col,
         );

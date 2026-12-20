@@ -1,11 +1,12 @@
 use crate::SvgError;
+use crate::hatch::HatchRegistry;
 use crate::markers::push_marker;
 use crate::util::{
     normalize_scalar, push_dash_attr, push_opacity_attr, push_positioned_text, push_text,
     write_escaped_xml,
 };
-use megaplot_core::{ColorNorm, LegendSwatchKind, Side};
-use megaplot_layout::{ColorbarLayout, LegendLayout};
+use megaplot_core::{ColorNorm, ColorbarExtend, FigureSpec, LegendSwatchKind, Side};
+use megaplot_layout::{ColorbarLayout, LegendLayout, Rect};
 use megaplot_style::{
     Color, Colormap, FontWeight, LineStyle, MarkerShape, TextAlign, Theme, estimate_text_size,
     format_mathtext,
@@ -13,6 +14,27 @@ use megaplot_style::{
 use std::fmt::Write as _;
 
 const COLORBAR_STOPS: usize = 32;
+
+#[inline]
+fn sample_cmap(cmap: &Colormap, t: f64, reverse: bool) -> Color {
+    let clamped = if t.is_nan() { 0.0 } else { t.clamp(0.0, 1.0) };
+    cmap.sample(if reverse { 1.0 - clamped } else { clamped })
+}
+
+fn clean_sorted_boundaries(boundaries: &[f64]) -> Option<Vec<f64>> {
+    let mut clean: Vec<f64> = boundaries
+        .iter()
+        .copied()
+        .filter(|b| b.is_finite())
+        .collect();
+    if clean.len() < 2 {
+        return None;
+    }
+    if !clean.windows(2).all(|w| w[0] <= w[1]) {
+        clean.sort_by(|a, b| a.total_cmp(b));
+    }
+    Some(clean)
+}
 
 fn emit_gradient_stop(out: &mut String, t: f64, col: Color) {
     let pct = (t.clamp(0.0, 1.0)) * 100.0;
@@ -25,10 +47,10 @@ fn emit_gradient_stop(out: &mut String, t: f64, col: Color) {
     out.push_str("/>\n");
 }
 
-fn emit_uniform_gradient_stops(out: &mut String, cmap: &Colormap) {
+fn emit_uniform_gradient_stops(out: &mut String, cmap: &Colormap, reverse: bool) {
     for s in 0..COLORBAR_STOPS {
         let t = s as f64 / (COLORBAR_STOPS - 1) as f64;
-        emit_gradient_stop(out, t, cmap.sample(t));
+        emit_gradient_stop(out, t, sample_cmap(cmap, t, reverse));
     }
 }
 
@@ -36,8 +58,9 @@ pub fn write_colorbar_gradient_def(
     out: &mut String,
     idx: usize,
     cb: &ColorbarLayout,
+    spec: &FigureSpec,
 ) -> Result<(), SvgError> {
-    let cmap = Colormap::by_name(&cb.colormap)?;
+    let cmap = spec.resolve_colormap(&cb.colormap)?;
     let (x1, y1, x2, y2) = if cb.horizontal {
         ("0%", "0%", "100%", "0%")
     } else {
@@ -53,26 +76,46 @@ pub fn write_colorbar_gradient_def(
 
     match &cb.norm {
         ColorNorm::Boundary(boundaries) if valid_span && boundaries.len() >= 2 => {
-            let clean: Vec<f64> = boundaries
-                .iter()
-                .copied()
-                .filter(|b| b.is_finite())
-                .collect();
-            if clean.len() >= 2 {
+            if let Some(clean) = clean_sorted_boundaries(boundaries) {
                 let n_bins = clean.len() - 1;
                 for i in 0..n_bins {
                     let t0 = ((clean[i] - cb.vmin) / span).clamp(0.0, 1.0);
                     let t1 = ((clean[i + 1] - cb.vmin) / span).clamp(0.0, 1.0);
                     let (lo_t, hi_t) = if t0 <= t1 { (t0, t1) } else { (t1, t0) };
-                    let col = cmap.sample((i as f64 + 0.5) / n_bins as f64);
+                    let col = sample_cmap(&cmap, (i as f64 + 0.5) / n_bins as f64, cb.reverse);
                     emit_gradient_stop(out, lo_t, col);
                     emit_gradient_stop(out, hi_t, col);
                 }
             } else {
-                emit_uniform_gradient_stops(out, &cmap);
+                emit_uniform_gradient_stops(out, &cmap, cb.reverse);
             }
         }
-        ColorNorm::TwoSlope { vcenter } if valid_span && vcenter.is_finite() => {
+        ColorNorm::Discrete { boundaries, inner } if valid_span && boundaries.len() >= 2 => {
+            if let Some(clean) = clean_sorted_boundaries(boundaries) {
+                let n_bins = clean.len() - 1;
+                let lo_b = clean[0];
+                let hi_b = clean[n_bins];
+                for i in 0..n_bins {
+                    let t0 = ((clean[i] - cb.vmin) / span).clamp(0.0, 1.0);
+                    let t1 = ((clean[i + 1] - cb.vmin) / span).clamp(0.0, 1.0);
+                    let (lo_t, hi_t) = if t0 <= t1 { (t0, t1) } else { (t1, t0) };
+                    let center = 0.5 * (clean[i] + clean[i + 1]);
+                    let raw_t = if (hi_b - lo_b).abs() < 1e-30 {
+                        inner.normalize(center, cb.vmin, cb.vmax)
+                    } else {
+                        inner.normalize(center, lo_b, hi_b)
+                    };
+                    let col = sample_cmap(&cmap, raw_t, cb.reverse);
+                    emit_gradient_stop(out, lo_t, col);
+                    emit_gradient_stop(out, hi_t, col);
+                }
+            } else {
+                emit_uniform_gradient_stops(out, &cmap, cb.reverse);
+            }
+        }
+        ColorNorm::TwoSlope { vcenter } | ColorNorm::Diverging { vcenter, .. }
+            if valid_span && vcenter.is_finite() =>
+        {
             let mut ts: Vec<f64> = (0..COLORBAR_STOPS)
                 .map(|s| s as f64 / (COLORBAR_STOPS - 1) as f64)
                 .collect();
@@ -85,14 +128,40 @@ pub fn write_colorbar_gradient_def(
             for t in ts {
                 let val = cb.vmin + t * span;
                 let norm_t = cb.norm.normalize(val, cb.vmin, cb.vmax);
-                emit_gradient_stop(out, t, cmap.sample(norm_t));
+                emit_gradient_stop(out, t, sample_cmap(&cmap, norm_t, cb.reverse));
             }
         }
-        ColorNorm::Linear | ColorNorm::Log => {
-            emit_uniform_gradient_stops(out, &cmap);
+        ColorNorm::Segmented(levels) if valid_span && levels.len() >= 2 => {
+            let mut ts: Vec<f64> = (0..COLORBAR_STOPS)
+                .map(|s| s as f64 / (COLORBAR_STOPS - 1) as f64)
+                .collect();
+            for &lvl in levels {
+                if lvl.is_finite() {
+                    let tl = ((lvl - cb.vmin) / span).clamp(0.0, 1.0);
+                    ts.push(tl);
+                }
+            }
+            ts.sort_by(f64::total_cmp);
+            ts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+            for t in ts {
+                let val = cb.vmin + t * span;
+                let norm_t = cb.norm.normalize(val, cb.vmin, cb.vmax);
+                emit_gradient_stop(out, t, sample_cmap(&cmap, norm_t, cb.reverse));
+            }
+        }
+        ColorNorm::Power { .. } if valid_span => {
+            for s in 0..COLORBAR_STOPS {
+                let t = s as f64 / (COLORBAR_STOPS - 1) as f64;
+                let val = cb.vmin + t * span;
+                let norm_t = cb.norm.normalize(val, cb.vmin, cb.vmax);
+                emit_gradient_stop(out, t, sample_cmap(&cmap, norm_t, cb.reverse));
+            }
+        }
+        ColorNorm::Linear | ColorNorm::Log | ColorNorm::SymLog { .. } => {
+            emit_uniform_gradient_stops(out, &cmap, cb.reverse);
         }
         _ => {
-            emit_uniform_gradient_stops(out, &cmap);
+            emit_uniform_gradient_stops(out, &cmap, cb.reverse);
         }
     }
 
@@ -100,29 +169,295 @@ pub fn write_colorbar_gradient_def(
     Ok(())
 }
 
-pub fn render_colorbar(out: &mut String, idx: usize, cb: &ColorbarLayout, theme: &Theme) {
-    let r = cb.bar_rect;
-    let _ = write!(
-        out,
-        "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"url(#cb-grad-{idx})\"",
-        r.x, r.y, r.width, r.height
-    );
-    if theme.colorbar_frameon {
+pub fn render_colorbar(
+    out: &mut String,
+    idx: usize,
+    cb: &ColorbarLayout,
+    spec: &FigureSpec,
+    theme: &Theme,
+) {
+    if let Some(fr) = cb.frame_rect {
         let _ = write!(
             out,
-            " stroke=\"{}\" stroke-width=\"{:.2}\"",
+            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"1.5\" fill=\"{}\" fill-opacity=\"{:.2}\" stroke=\"{}\" stroke-width=\"{:.2}\"/>\n",
+            fr.x,
+            fr.y,
+            fr.width,
+            fr.height,
+            theme.axes_facecolor.to_svg_rgb(),
+            cb.frame_alpha,
             theme.axes_edgecolor.to_svg_rgb(),
             theme.axes_linewidth
         );
-    } else {
-        out.push_str(" stroke=\"none\"");
     }
-    out.push_str("/>\n");
+    let r = cb.bar_rect;
+    let has_min = matches!(cb.extend, ColorbarExtend::Min | ColorbarExtend::Both);
+    let has_max = matches!(cb.extend, ColorbarExtend::Max | ColorbarExtend::Both);
+    let (thickness, length) = if cb.horizontal {
+        (r.height, r.width)
+    } else {
+        (r.width, r.height)
+    };
+    let cap_len = if has_min || has_max {
+        (thickness * 0.7).min(length * 0.14).max(0.0)
+    } else {
+        0.0
+    };
+    let body = if cb.horizontal {
+        let bx = r.x + if has_min { cap_len } else { 0.0 };
+        let br = r.right() - if has_max { cap_len } else { 0.0 };
+        Rect::new(bx, r.y, (br - bx).max(1.0), r.height)
+    } else {
+        let by = r.y + if has_max { cap_len } else { 0.0 };
+        let bb = r.bottom() - if has_min { cap_len } else { 0.0 };
+        Rect::new(r.x, by, r.width, (bb - by).max(1.0))
+    };
+
+    let resolved_cmap = spec.resolve_colormap(&cb.colormap).ok();
+    let discrete_bands = match &cb.norm {
+        ColorNorm::Discrete { boundaries, inner } => {
+            clean_sorted_boundaries(boundaries).map(|clean| (clean, Some(inner.as_ref())))
+        }
+        _ => None,
+    };
+
+    if let (Some((clean, Some(inner))), Some(cmap)) = (&discrete_bands, &resolved_cmap) {
+        let _ = writeln!(
+            out,
+            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"url(#cb-grad-{idx})\" stroke=\"none\"/>",
+            body.x, body.y, body.width, body.height
+        );
+        let n_bins = clean.len() - 1;
+        let lo_b = clean[0];
+        let hi_b = clean[n_bins];
+        out.push_str("<g shape-rendering=\"crispEdges\">\n");
+        for i in 0..n_bins {
+            let u0 = normalize_scalar(clean[i], cb.vmin, cb.vmax);
+            let u1 = normalize_scalar(clean[i + 1], cb.vmin, cb.vmax);
+            let (lo_u, hi_u) = if u0 <= u1 { (u0, u1) } else { (u1, u0) };
+            if hi_u - lo_u <= 1e-6 {
+                continue;
+            }
+            let center = 0.5 * (clean[i] + clean[i + 1]);
+            let raw_t = if (hi_b - lo_b).abs() < 1e-30 {
+                inner.normalize(center, cb.vmin, cb.vmax)
+            } else {
+                inner.normalize(center, lo_b, hi_b)
+            };
+            let col = sample_cmap(cmap, raw_t, cb.reverse);
+            let (bx, by, bw, bh) = if cb.horizontal {
+                (
+                    body.x + lo_u * body.width,
+                    body.y,
+                    (hi_u - lo_u) * body.width,
+                    body.height,
+                )
+            } else {
+                (
+                    body.x,
+                    body.bottom() - hi_u * body.height,
+                    body.width,
+                    (hi_u - lo_u) * body.height,
+                )
+            };
+            let _ = write!(
+                out,
+                "<rect x=\"{bx:.2}\" y=\"{by:.2}\" width=\"{bw:.2}\" height=\"{bh:.2}\" fill=\"{}\"",
+                col.to_svg_rgb()
+            );
+            push_opacity_attr(out, "fill-opacity", col.a);
+            out.push_str(" stroke=\"none\"/>\n");
+        }
+        out.push_str("</g>\n");
+        if theme.colorbar_frameon && !has_min && !has_max {
+            let _ = writeln!(
+                out,
+                "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\"/>",
+                body.x,
+                body.y,
+                body.width,
+                body.height,
+                theme.axes_edgecolor.to_svg_rgb(),
+                theme.axes_linewidth
+            );
+        }
+    } else {
+        let _ = write!(
+            out,
+            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"url(#cb-grad-{idx})\"",
+            body.x, body.y, body.width, body.height
+        );
+        if theme.colorbar_frameon && !has_min && !has_max {
+            let _ = write!(
+                out,
+                " stroke=\"{}\" stroke-width=\"{:.2}\"",
+                theme.axes_edgecolor.to_svg_rgb(),
+                theme.axes_linewidth
+            );
+        } else {
+            out.push_str(" stroke=\"none\"");
+        }
+        out.push_str("/>\n");
+    }
+
+    if cb.draw_edges {
+        let edge_bounds = match &cb.norm {
+            ColorNorm::Discrete { boundaries, .. } | ColorNorm::Boundary(boundaries) => {
+                clean_sorted_boundaries(boundaries)
+            }
+            _ => None,
+        };
+        if let Some(clean) = edge_bounds {
+            let edge_lw = theme.axes_linewidth.max(0.5);
+            let edge_col = theme.axes_edgecolor;
+            for &b in &clean[1..clean.len() - 1] {
+                let u = normalize_scalar(b, cb.vmin, cb.vmax);
+                if u <= 1e-4 || u >= 1.0 - 1e-4 {
+                    continue;
+                }
+                if cb.horizontal {
+                    let tx = body.x + u * body.width;
+                    let _ = write!(
+                        out,
+                        "<line x1=\"{tx:.2}\" y1=\"{:.2}\" x2=\"{tx:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"{edge_lw:.2}\"",
+                        body.y,
+                        body.bottom(),
+                        edge_col.to_svg_rgb()
+                    );
+                } else {
+                    let ty = body.bottom() - u * body.height;
+                    let _ = write!(
+                        out,
+                        "<line x1=\"{:.2}\" y1=\"{ty:.2}\" x2=\"{:.2}\" y2=\"{ty:.2}\" stroke=\"{}\" stroke-width=\"{edge_lw:.2}\"",
+                        body.x,
+                        body.right(),
+                        edge_col.to_svg_rgb()
+                    );
+                }
+                push_opacity_attr(out, "stroke-opacity", edge_col.a);
+                out.push_str("/>\n");
+            }
+        }
+    }
+
+    if (has_min || has_max)
+        && let Some(cmap) = &resolved_cmap
+    {
+        let min_col = sample_cmap(cmap, 0.0, cb.reverse);
+        let max_col = sample_cmap(cmap, 1.0, cb.reverse);
+        let push_fill_cap = |out: &mut String, pts: [(f64, f64); 3], fill: Color| {
+            let _ = write!(
+                out,
+                "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{}\"",
+                pts[0].0,
+                pts[0].1,
+                pts[1].0,
+                pts[1].1,
+                pts[2].0,
+                pts[2].1,
+                fill.to_svg_rgb()
+            );
+            push_opacity_attr(out, "fill-opacity", fill.a);
+            out.push_str(" stroke=\"none\"/>\n");
+        };
+        if cb.horizontal {
+            if has_min {
+                push_fill_cap(
+                    out,
+                    [
+                        (r.x, body.center_y()),
+                        (body.x, body.y),
+                        (body.x, body.bottom()),
+                    ],
+                    min_col,
+                );
+            }
+            if has_max {
+                push_fill_cap(
+                    out,
+                    [
+                        (r.right(), body.center_y()),
+                        (body.right(), body.y),
+                        (body.right(), body.bottom()),
+                    ],
+                    max_col,
+                );
+            }
+        } else {
+            if has_min {
+                push_fill_cap(
+                    out,
+                    [
+                        (body.center_x(), r.bottom()),
+                        (body.x, body.bottom()),
+                        (body.right(), body.bottom()),
+                    ],
+                    min_col,
+                );
+            }
+            if has_max {
+                push_fill_cap(
+                    out,
+                    [
+                        (body.center_x(), r.y),
+                        (body.x, body.y),
+                        (body.right(), body.y),
+                    ],
+                    max_col,
+                );
+            }
+        }
+        if theme.colorbar_frameon {
+            // Single seamless outer perimeter polygon (no internal seam across cap bases)
+            let mut perim: Vec<(f64, f64)> = Vec::with_capacity(6);
+            if cb.horizontal {
+                perim.push((body.x, body.y));
+                perim.push((body.right(), body.y));
+                if has_max {
+                    perim.push((r.right(), body.center_y()));
+                }
+                perim.push((body.right(), body.bottom()));
+                perim.push((body.x, body.bottom()));
+                if has_min {
+                    perim.push((r.x, body.center_y()));
+                }
+            } else {
+                perim.push((body.x, body.y));
+                if has_max {
+                    perim.push((body.center_x(), r.y));
+                }
+                perim.push((body.right(), body.y));
+                perim.push((body.right(), body.bottom()));
+                if has_min {
+                    perim.push((body.center_x(), r.bottom()));
+                }
+                perim.push((body.x, body.bottom()));
+            }
+            out.push_str("<polygon points=\"");
+            for (k, (px, py)) in perim.iter().enumerate() {
+                if k > 0 {
+                    out.push(' ');
+                }
+                let _ = write!(out, "{px:.2},{py:.2}");
+            }
+            let _ = writeln!(
+                out,
+                "\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linejoin=\"round\"/>",
+                theme.axes_edgecolor.to_svg_rgb(),
+                theme.axes_linewidth
+            );
+        }
+    }
 
     let tick_len = theme.tick_major_size;
     let tick_w = theme.tick_major_width;
     let tick_pad = theme.tick_major_pad;
     let tick_col = theme.tick_color;
+    let tick_side = match (cb.horizontal, cb.tick_loc) {
+        (true, Some(s @ (Side::Top | Side::Bottom))) => s,
+        (false, Some(s @ (Side::Left | Side::Right))) => s,
+        _ => cb.side,
+    };
 
     for t in &cb.ticks.major {
         let span = cb.vmax - cb.vmin;
@@ -134,25 +469,25 @@ pub fn render_colorbar(out: &mut String, idx: usize, cb: &ColorbarLayout, theme:
             continue;
         }
         let u = match &cb.norm {
-            ColorNorm::Log => cb.norm.normalize(t.value, cb.vmin, cb.vmax),
+            ColorNorm::Log | ColorNorm::SymLog { .. } => cb.norm.normalize(t.value, cb.vmin, cb.vmax),
             _ => normalize_scalar(t.value, cb.vmin, cb.vmax),
         };
         let (_, th) = estimate_text_size(&t.label, theme.tick_label_size, false);
 
-        match cb.side {
+        match tick_side {
             Side::Right => {
-                let ty = r.bottom() - u * r.height;
+                let ty = body.bottom() - u * body.height;
                 let _ = writeln!(
                     out,
                     "<line x1=\"{:.2}\" y1=\"{ty:.2}\" x2=\"{:.2}\" y2=\"{ty:.2}\" stroke=\"{}\" stroke-width=\"{tick_w:.2}\"/>",
-                    r.right(),
-                    r.right() + tick_len,
+                    body.right(),
+                    body.right() + tick_len,
                     tick_col.to_svg_rgb()
                 );
                 push_text(
                     out,
                     &t.label,
-                    r.right() + tick_len + tick_pad,
+                    body.right() + tick_len + tick_pad,
                     ty,
                     theme.tick_label_size,
                     FontWeight::Normal,
@@ -162,18 +497,18 @@ pub fn render_colorbar(out: &mut String, idx: usize, cb: &ColorbarLayout, theme:
                 );
             }
             Side::Left => {
-                let ty = r.bottom() - u * r.height;
+                let ty = body.bottom() - u * body.height;
                 let _ = writeln!(
                     out,
                     "<line x1=\"{:.2}\" y1=\"{ty:.2}\" x2=\"{:.2}\" y2=\"{ty:.2}\" stroke=\"{}\" stroke-width=\"{tick_w:.2}\"/>",
-                    r.x - tick_len,
-                    r.x,
+                    body.x - tick_len,
+                    body.x,
                     tick_col.to_svg_rgb()
                 );
                 push_text(
                     out,
                     &t.label,
-                    r.x - tick_len - tick_pad,
+                    body.x - tick_len - tick_pad,
                     ty,
                     theme.tick_label_size,
                     FontWeight::Normal,
@@ -183,19 +518,19 @@ pub fn render_colorbar(out: &mut String, idx: usize, cb: &ColorbarLayout, theme:
                 );
             }
             Side::Bottom => {
-                let tx = r.x + u * r.width;
+                let tx = body.x + u * body.width;
                 let _ = writeln!(
                     out,
                     "<line x1=\"{tx:.2}\" y1=\"{:.2}\" x2=\"{tx:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"{tick_w:.2}\"/>",
-                    r.bottom(),
-                    r.bottom() + tick_len,
+                    body.bottom(),
+                    body.bottom() + tick_len,
                     tick_col.to_svg_rgb()
                 );
                 push_text(
                     out,
                     &t.label,
                     tx,
-                    r.bottom() + tick_len + tick_pad + 0.5 * th,
+                    body.bottom() + tick_len + tick_pad + 0.5 * th,
                     theme.tick_label_size,
                     FontWeight::Normal,
                     tick_col,
@@ -204,19 +539,19 @@ pub fn render_colorbar(out: &mut String, idx: usize, cb: &ColorbarLayout, theme:
                 );
             }
             Side::Top => {
-                let tx = r.x + u * r.width;
+                let tx = body.x + u * body.width;
                 let _ = writeln!(
                     out,
                     "<line x1=\"{tx:.2}\" y1=\"{:.2}\" x2=\"{tx:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"{tick_w:.2}\"/>",
-                    r.y - tick_len,
-                    r.y,
+                    body.y - tick_len,
+                    body.y,
                     tick_col.to_svg_rgb()
                 );
                 push_text(
                     out,
                     &t.label,
                     tx,
-                    r.y - tick_len - tick_pad - 0.5 * th,
+                    body.y - tick_len - tick_pad - 0.5 * th,
                     theme.tick_label_size,
                     FontWeight::Normal,
                     tick_col,
@@ -232,7 +567,12 @@ pub fn render_colorbar(out: &mut String, idx: usize, cb: &ColorbarLayout, theme:
     }
 }
 
-pub fn render_legend(out: &mut String, legend: &LegendLayout, theme: &Theme) {
+pub fn render_legend(
+    out: &mut String,
+    legend: &LegendLayout,
+    theme: &Theme,
+    hatches: &mut HatchRegistry,
+) {
     if legend.items.is_empty() && legend.title.is_none() {
         return;
     }
@@ -268,6 +608,13 @@ pub fn render_legend(out: &mut String, legend: &LegendLayout, theme: &Theme) {
         let sr = item.swatch_rect;
         let cy = sr.center_y();
         let col = item.entry.color;
+        let item_edge = item.edgecolor.or(item.entry.edgecolor);
+        let item_ms = item
+            .markersize
+            .or(item.entry.markersize)
+            .filter(|s| s.is_finite() && *s > 0.0);
+        let item_hatch = item.hatch.or(item.entry.hatch);
+
         match item.entry.kind {
             LegendSwatchKind::Line {
                 linewidth,
@@ -287,15 +634,50 @@ pub fn render_legend(out: &mut String, legend: &LegendLayout, theme: &Theme) {
                     out.push_str("/>\n");
                 }
                 if marker != MarkerShape::None {
-                    let msize = theme.marker_size.min(sr.height.max(3.5));
-                    push_marker(out, marker, sr.center_x(), cy, msize, col, None, 0.0, 1.0);
+                    let msize = item_ms
+                        .unwrap_or(theme.marker_size)
+                        .min((sr.height * 1.15).max(3.5));
+                    let edge_w = if item_edge.is_some() {
+                        theme.patch_linewidth.max(0.5)
+                    } else {
+                        0.0
+                    };
+                    push_marker(
+                        out,
+                        marker,
+                        sr.center_x(),
+                        cy,
+                        msize,
+                        col,
+                        item_edge,
+                        edge_w,
+                        1.0,
+                    );
                 }
             }
             LegendSwatchKind::Marker { marker } => {
-                let msize = theme.marker_size.min((sr.height * 0.95).max(3.5));
-                push_marker(out, marker, sr.center_x(), cy, msize, col, None, 0.0, 1.0);
+                let msize = item_ms
+                    .unwrap_or(theme.marker_size)
+                    .min((sr.height * 1.1).max(3.5));
+                let edge_w = if item_edge.is_some() {
+                    theme.patch_linewidth.max(0.5)
+                } else {
+                    0.0
+                };
+                push_marker(
+                    out,
+                    marker,
+                    sr.center_x(),
+                    cy,
+                    msize,
+                    col,
+                    item_edge,
+                    edge_w,
+                    1.0,
+                );
             }
             LegendSwatchKind::Patch => {
+                let edge_col = item_edge.unwrap_or(theme.patch_edgecolor);
                 let _ = write!(
                     out,
                     "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"{}\"",
@@ -306,13 +688,30 @@ pub fn render_legend(out: &mut String, legend: &LegendLayout, theme: &Theme) {
                     col.to_svg_rgb()
                 );
                 push_opacity_attr(out, "fill-opacity", col.a);
-                let _ = write!(
-                    out,
-                    " stroke=\"{}\" stroke-width=\"{:.2}\"",
-                    theme.patch_edgecolor.to_svg_rgb(),
-                    theme.patch_linewidth
-                );
+                if edge_col.a > 0.0 && theme.patch_linewidth > 0.0 {
+                    let _ = write!(
+                        out,
+                        " stroke=\"{}\" stroke-width=\"{:.2}\"",
+                        edge_col.to_svg_rgb(),
+                        theme.patch_linewidth
+                    );
+                    push_opacity_attr(out, "stroke-opacity", edge_col.a);
+                } else {
+                    out.push_str(" stroke=\"none\"");
+                }
                 out.push_str("/>\n");
+                if let Some(h) = item_hatch
+                    && !h.is_none()
+                {
+                    let h_col = crate::hatch::resolve_hatch_color(col, col.a, item_edge, theme);
+                    if let Some(hid) = hatches.register(h, h_col, 1.0) {
+                        let _ = writeln!(
+                            out,
+                            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"url(#{hid})\" stroke=\"none\"/>",
+                            sr.x, sr.y, sr.width, sr.height
+                        );
+                    }
+                }
             }
         }
 

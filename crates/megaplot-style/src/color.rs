@@ -1,3 +1,4 @@
+use crate::catalog;
 use crate::cycle::ColorCycle;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -175,117 +176,44 @@ fn parse_named_or_hex(trimmed: &str, raw_spec: &str) -> Result<Color, StyleError
     if trimmed.starts_with('#') {
         return Color::from_hex(trimmed);
     }
-    match trimmed.to_ascii_lowercase().as_str() {
-        "none" | "transparent" => Ok(Color::TRANSPARENT),
-        // Matplotlib single-letter shorthands & primary names
-        "k" | "black" => Ok(Color::BLACK),
-        "w" | "white" => Ok(Color::WHITE),
-        "r" | "red" => Color::from_hex("#d62728"),
-        "g" | "green" => Color::from_hex("#2ca02c"),
-        "b" | "blue" => Color::from_hex("#1f77b4"),
-        "c" | "cyan" => Color::from_hex("#17becf"),
-        "m" | "magenta" => Color::from_hex("#e377c2"),
-        "y" | "yellow" => Color::from_hex("#bcbd22"),
-        "orange" => Color::from_hex("#ff7f0e"),
-        "purple" => Color::from_hex("#9467bd"),
-        "gray" | "grey" => Color::from_hex("#7f7f7f"),
-        // Tableau 10 (`tab:*`)
-        "tab:blue" => Color::from_hex("#1f77b4"),
-        "tab:orange" => Color::from_hex("#ff7f0e"),
-        "tab:green" => Color::from_hex("#2ca02c"),
-        "tab:red" => Color::from_hex("#d62728"),
-        "tab:purple" => Color::from_hex("#9467bd"),
-        "tab:brown" => Color::from_hex("#8c564b"),
-        "tab:pink" => Color::from_hex("#e377c2"),
-        "tab:gray" | "tab:grey" => Color::from_hex("#7f7f7f"),
-        "tab:olive" => Color::from_hex("#bcbd22"),
-        "tab:cyan" => Color::from_hex("#17becf"),
-        // Common CSS / X11 scientific named colors
-        "navy" => Color::from_hex("#000080"),
-        "teal" => Color::from_hex("#008080"),
-        "coral" => Color::from_hex("#ff7f50"),
-        "crimson" => Color::from_hex("#dc143c"),
-        "steelblue" => Color::from_hex("#4682b4"),
-        "slategray" | "slategrey" => Color::from_hex("#708090"),
-        "gold" => Color::from_hex("#ffd700"),
-        "indigo" => Color::from_hex("#4b0082"),
-        "olive" => Color::from_hex("#808000"),
-        "tomato" => Color::from_hex("#ff6347"),
-        "royalblue" => Color::from_hex("#4169e1"),
-        "forestgreen" => Color::from_hex("#228b22"),
-        "darkorange" => Color::from_hex("#ff8c00"),
-        "lightgray" | "lightgrey" => Color::from_hex("#d3d3d3"),
-        "darkgray" | "darkgrey" => Color::from_hex("#a9a9a9"),
-        "dimgray" | "dimgrey" => Color::from_hex("#696969"),
-        "silver" => Color::from_hex("#c0c0c0"),
-        "whitesmoke" => Color::from_hex("#f5f5f5"),
-        "ivory" => Color::from_hex("#fffff0"),
-        "beige" => Color::from_hex("#f5f5dc"),
-        "wheat" => Color::from_hex("#f5deb3"),
-        "tan" => Color::from_hex("#d2b48c"),
-        "khaki" => Color::from_hex("#f0e68c"),
-        "salmon" => Color::from_hex("#fa8072"),
-        "darksalmon" => Color::from_hex("#e9967a"),
-        "lightcoral" => Color::from_hex("#f08080"),
-        "indianred" => Color::from_hex("#cd5c5c"),
-        "firebrick" => Color::from_hex("#b22222"),
-        "darkred" => Color::from_hex("#8b0000"),
-        "maroon" => Color::from_hex("#800000"),
-        "brown" => Color::from_hex("#a52a2a"),
-        "sienna" => Color::from_hex("#a0522d"),
-        "chocolate" => Color::from_hex("#d2691e"),
-        "peru" => Color::from_hex("#cd853f"),
-        "sandybrown" => Color::from_hex("#f4a460"),
-        "orangered" => Color::from_hex("#ff4500"),
-        "pink" => Color::from_hex("#ffc0cb"),
-        "hotpink" => Color::from_hex("#ff69b4"),
-        "deeppink" => Color::from_hex("#ff1493"),
-        "plum" => Color::from_hex("#dda0dd"),
-        "violet" => Color::from_hex("#ee82ee"),
-        "orchid" => Color::from_hex("#da70d6"),
-        "mediumpurple" => Color::from_hex("#9370db"),
-        "rebeccapurple" => Color::from_hex("#663399"),
-        "darkviolet" => Color::from_hex("#9400d3"),
-        "darkmagenta" => Color::from_hex("#8b008b"),
-        "fuchsia" => Color::from_hex("#ff00ff"),
-        "lavender" => Color::from_hex("#e6e6fa"),
-        "midnightblue" => Color::from_hex("#191970"),
-        "darkblue" => Color::from_hex("#00008b"),
-        "mediumblue" => Color::from_hex("#0000cd"),
-        "dodgerblue" => Color::from_hex("#1e90ff"),
-        "cornflowerblue" => Color::from_hex("#6495ed"),
-        "deepskyblue" => Color::from_hex("#00bfff"),
-        "skyblue" => Color::from_hex("#87ceeb"),
-        "lightskyblue" => Color::from_hex("#87cefa"),
-        "lightblue" => Color::from_hex("#add8e6"),
-        "powderblue" => Color::from_hex("#b0e0e6"),
-        "cadetblue" => Color::from_hex("#5f9ea0"),
-        "lightsteelblue" => Color::from_hex("#b0c4de"),
-        "lightslategray" | "lightslategrey" => Color::from_hex("#778899"),
-        "darkslategray" | "darkslategrey" => Color::from_hex("#2f4f4f"),
-        "aqua" => Color::from_hex("#00ffff"),
-        "turquoise" => Color::from_hex("#40e0d0"),
-        "mediumturquoise" => Color::from_hex("#48d1cc"),
-        "darkturquoise" => Color::from_hex("#00ced1"),
-        "darkcyan" => Color::from_hex("#008b8b"),
-        "aquamarine" => Color::from_hex("#7fffd4"),
-        "mediumaquamarine" => Color::from_hex("#66cdaa"),
-        "seagreen" => Color::from_hex("#2e8b57"),
-        "mediumseagreen" => Color::from_hex("#3cb371"),
-        "springgreen" => Color::from_hex("#00ff7f"),
-        "limegreen" => Color::from_hex("#32cd32"),
-        "lime" => Color::from_hex("#00ff00"),
-        "darkgreen" => Color::from_hex("#006400"),
-        "darkolivegreen" => Color::from_hex("#556b2f"),
-        "olivedrab" => Color::from_hex("#6b8e23"),
-        "yellowgreen" => Color::from_hex("#9acd32"),
-        "chartreuse" => Color::from_hex("#7fff00"),
-        "lightgreen" => Color::from_hex("#90ee90"),
-        "palegreen" => Color::from_hex("#98fb98"),
-        "goldenrod" => Color::from_hex("#daa520"),
-        "darkgoldenrod" => Color::from_hex("#b8860b"),
-        _ => Err(StyleError::InvalidColor(raw_spec.to_string())),
+    let mut lower = trimmed.to_ascii_lowercase();
+    match lower.as_str() {
+        "none" | "transparent" => return Ok(Color::TRANSPARENT),
+        // Matplotlib single-letter base color shorthands (must precede grey->gray normalization)
+        "k" => return Ok(Color::BLACK),
+        "w" => return Ok(Color::WHITE),
+        "r" => return Ok(Color::from_srgb_u8(255, 0, 0)),
+        "g" => return Ok(Color::from_srgb_u8(0, 128, 0)),
+        "b" => return Ok(Color::from_srgb_u8(0, 0, 255)),
+        "c" => return Ok(Color::from_srgb_u8(0, 191, 191)),
+        "m" => return Ok(Color::from_srgb_u8(191, 0, 191)),
+        "y" => return Ok(Color::from_srgb_u8(191, 191, 0)),
+        _ => {}
     }
+
+    // UltraPlot British -> American and spelling normalization
+    if lower.contains("grey") {
+        lower = lower.replace("grey", "gray");
+    }
+    if lower.contains("ochre") {
+        lower = lower.replace("ochre", "ocher");
+    }
+    if lower.contains("kelley") {
+        lower = lower.replace("kelley", "kelly");
+    }
+
+    if let Ok(idx) = catalog::NAMED_COLORS.binary_search_by_key(&lower.as_str(), |(k, _)| *k) {
+        let [r, g, b] = catalog::NAMED_COLORS[idx].1;
+        return Ok(Color::from_srgb_u8(r, g, b));
+    }
+    if let Some(stripped) = lower.strip_prefix("xkcd:")
+        && let Ok(idx) = catalog::NAMED_COLORS.binary_search_by_key(&stripped, |(k, _)| *k)
+    {
+        let [r, g, b] = catalog::NAMED_COLORS[idx].1;
+        return Ok(Color::from_srgb_u8(r, g, b));
+    }
+
+    Err(StyleError::InvalidColor(raw_spec.to_string()))
 }
 
 /// Parse a hex color, CSS/Matplotlib named color, or `C0`..`C9` cycle shorthand
@@ -404,6 +332,60 @@ mod tests {
             );
         }
         assert!(parse_color("not_a_real_color").is_err());
+    }
+
+    #[test]
+    fn open_color_css4_xkcd_and_grey_normalization() {
+        // Open Color (all 13 families x 10 shades = 130)
+        let families = [
+            "gray", "red", "pink", "grape", "violet", "indigo", "blue", "cyan", "teal", "green",
+            "lime", "yellow", "orange",
+        ];
+        for fam in families {
+            for shade in 0..10 {
+                let name = format!("{fam}{shade}");
+                assert!(parse_color(&name).is_ok(), "Open Color {name} failed");
+            }
+        }
+        assert_eq!(parse_color("gray5").unwrap().to_hex(), "#adb5bd");
+        assert_eq!(parse_color("grey5").unwrap(), parse_color("gray5").unwrap());
+
+        // CSS4 extras
+        for css4 in [
+            "papayawhip",
+            "mintcream",
+            "aliceblue",
+            "blanchedalmond",
+            "rebeccapurple",
+            "mistyrose",
+        ] {
+            assert!(parse_color(css4).is_ok(), "CSS4 {css4} failed");
+        }
+
+        // UltraPlot filtered XKCD + xkcd: prefix + grey/gray normalization
+        assert_eq!(parse_color("charcoal").unwrap().to_hex(), "#343837");
+        assert_eq!(
+            parse_color("xkcd:charcoal").unwrap(),
+            parse_color("charcoal").unwrap()
+        );
+        assert!(parse_color("xkcd:acid green").is_ok());
+        assert!(parse_color("blurple").is_ok());
+        assert_eq!(
+            parse_color("slate grey").unwrap(),
+            parse_color("slate gray").unwrap()
+        );
+        assert_eq!(
+            parse_color("tab:grey").unwrap(),
+            parse_color("tab:gray").unwrap()
+        );
+        assert_eq!(
+            parse_color("lightslategrey").unwrap(),
+            parse_color("lightslategray").unwrap()
+        );
+        assert_eq!(
+            parse_color("xkcd:dark grey").unwrap(),
+            parse_color("xkcd:dark gray").unwrap()
+        );
     }
 
     #[test]

@@ -1,0 +1,4946 @@
+"""Specialized UltraPlot 2.7, statistical, network, bio, and geo plot helpers for MegaPlot.
+
+Every function accepts `(ax, ...)` as its first argument and renders exclusively
+through MegaPlot's native `Axes` primitives and pure NumPy/math (zero Matplotlib dependency).
+"""
+
+from __future__ import annotations
+
+import inspect
+import json
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+
+from .axes import Mappable
+from .colors import Colormap, Cycle, contrasting_text_color, resolve_cmap_name
+from .data import (
+    compute_dodged_offsets,
+    finite_runs as _finite_runs,
+    is_sequence_of_sequences,
+    split_negpos_runs as _split_negpos_runs,
+    to_numeric_or_categorical,
+)
+from .rc import rc
+
+_GEO_PROJECTION_ALIASES: dict[str, str] = {
+    "pcarree": "platecarree",
+    "cyl": "platecarree",
+    "platecarree": "platecarree",
+    "plate_carree": "platecarree",
+    "plate-carree": "platecarree",
+    "equirectangular": "platecarree",
+    "merc": "mercator",
+    "mercator": "mercator",
+    "robin": "robinson",
+    "robinson": "robinson",
+    "moll": "mollweide",
+    "mollweide": "mollweide",
+    "ortho": "orthographic",
+    "orthographic": "orthographic",
+    "eqearth": "equal_earth",
+    "equal_earth": "equal_earth",
+    "equalearth": "equal_earth",
+    "equal-earth": "equal_earth",
+    "hammer": "hammer",
+    "aitoff": "aitoff",
+    "sinu": "sinusoidal",
+    "sinusoidal": "sinusoidal",
+    "eck4": "eckert4",
+    "eckert4": "eckert4",
+    "eckert_iv": "eckert4",
+    "npstere": "npstere",
+    "spstere": "spstere",
+    "globe": "globe",
+}
+
+
+# ---------------------------------------------------------------------------
+# Internal Helpers
+# ---------------------------------------------------------------------------
+
+
+def _pick_colors(n: int, colors: Any = None, cmap: Any = None) -> list[str]:
+    if n <= 0:
+        return []
+    if colors is not None:
+        if isinstance(colors, str):
+            return [colors] * n
+        cyc = Cycle(colors)
+        return [cyc.color_at(i) for i in range(n)]
+    if cmap is not None:
+        cm = cmap if isinstance(cmap, Colormap) else Colormap(cmap)
+        return cm.colors(n)
+    cyc = Cycle(rc["cycle"])
+    return [cyc.color_at(i) for i in range(n)]
+
+
+def _is_color_sequence(obj: Any) -> bool:
+    if obj is None or isinstance(obj, str):
+        return False
+    if isinstance(obj, (tuple, list, np.ndarray)):
+        if len(obj) == 0:
+            return False
+        if len(obj) in (3, 4) and all(isinstance(v, (int, float, np.number)) for v in obj):
+            return False
+        return True
+    return False
+
+
+def _normalize_groups(dataset: Any) -> tuple[list[np.ndarray], list[str] | None]:
+    if hasattr(dataset, "columns") and hasattr(dataset, "to_numpy"):
+        labels = [str(c) for c in dataset.columns]
+        arr = np.asarray(dataset.to_numpy(), dtype=np.float64)
+        if arr.ndim == 2:
+            return [arr[:, i].ravel() for i in range(arr.shape[1])], labels
+        return [arr.ravel()], labels
+    if isinstance(dataset, Mapping):
+        labels = [str(k) for k in dataset.keys()]
+        groups = [np.asarray(v, dtype=np.float64).ravel() for v in dataset.values()]
+        return groups, labels
+    if isinstance(dataset, np.ndarray) and dataset.ndim == 2:
+        return [np.asarray(dataset[:, i], dtype=np.float64).ravel() for i in range(dataset.shape[1])], None
+    if is_sequence_of_sequences(dataset):
+        return [np.asarray(g, dtype=np.float64).ravel() for g in dataset], None
+    return [np.asarray(dataset, dtype=np.float64).ravel()], None
+
+
+def _gaussian_kde(
+    values: np.ndarray,
+    grid: np.ndarray,
+    bandwidth: float | None = None,
+) -> np.ndarray:
+    """Pure-NumPy Gaussian KDE with Silverman bandwidth selection (chunked)."""
+    arr = np.asarray(values, dtype=np.float64)
+    arr = arr[np.isfinite(arr)]
+    n = arr.size
+    if n == 0 or grid.size == 0:
+        return np.zeros_like(grid, dtype=np.float64)
+    if n == 1:
+        bw = float(bandwidth) if bandwidth is not None and bandwidth > 0.0 else 1.0
+        z = (grid - arr[0]) / bw
+        return np.exp(-0.5 * z * z) / (bw * math.sqrt(2.0 * math.pi))
+
+    if bandwidth is not None and bandwidth > 0.0:
+        bw = float(bandwidth)
+    else:
+        std = float(np.std(arr, ddof=1))
+        q25, q75 = np.percentile(arr, [25.0, 75.0])
+        iqr = float(q75 - q25) / 1.34
+        scale = min(std, iqr) if (iqr > 0.0 and std > 0.0) else max(std, iqr)
+        if scale <= 1e-12:
+            span = max(1e-3, float(np.ptp(arr)))
+            scale = span * 0.25
+        bw = max(1e-6, 0.9 * scale * (n ** -0.2))
+
+    density = np.zeros(grid.size, dtype=np.float64)
+    norm_factor = 1.0 / (n * bw * math.sqrt(2.0 * math.pi))
+    chunk_size = 4096
+    for start in range(0, n, chunk_size):
+        chunk = arr[start : start + chunk_size]
+        diff = (grid[:, None] - chunk[None, :]) / bw
+        density += np.sum(np.exp(-0.5 * diff * diff), axis=1)
+    return density * norm_factor
+
+
+def _step_vertices(a: np.ndarray, b: np.ndarray, where: str) -> tuple[np.ndarray, np.ndarray]:
+    """Compute exact polyline vertices for `'pre'`, `'mid'`, or `'post'` step curves."""
+    n = a.size
+    if n == 0:
+        return np.empty(0, dtype=np.float64), np.empty(0, dtype=np.float64)
+    if n == 1:
+        return a.copy(), b.copy()
+
+    mode = str(where).strip().lower()
+    if mode in ("pre", "steps-pre"):
+        sa = np.repeat(a, 2)[:-1]
+        sb = np.empty(2 * n - 1, dtype=np.float64)
+        sb[0::2] = b
+        sb[1::2] = b[1:]
+        return sa, sb
+    if mode in ("post", "steps-post", "steps"):
+        sa = np.empty(2 * n - 1, dtype=np.float64)
+        sa[0::2] = a
+        sa[1::2] = a[1:]
+        sb = np.repeat(b, 2)[:-1]
+        return sa, sb
+    if mode in ("mid", "steps-mid"):
+        mids = 0.5 * (a[:-1] + a[1:])
+        sa = np.empty(2 * n, dtype=np.float64)
+        sa[0] = a[0]
+        sa[1:-1:2] = mids
+        sa[2:-1:2] = mids
+        sa[-1] = a[-1]
+        sb = np.repeat(b, 2)
+        return sa, sb
+    raise ValueError(f"where must be 'pre', 'mid', or 'post', got {where!r}")
+
+
+def _quad_bezier_pts(
+    p0: tuple[float, float],
+    p1: tuple[float, float],
+    p2: tuple[float, float],
+    steps: int = 24,
+) -> np.ndarray:
+    t = np.linspace(0.0, 1.0, max(4, int(steps)))
+    omt = 1.0 - t
+    xs = omt * omt * p0[0] + 2.0 * omt * t * p1[0] + t * t * p2[0]
+    ys = omt * omt * p0[1] + 2.0 * omt * t * p1[1] + t * t * p2[1]
+    return np.column_stack([xs, ys])
+
+
+def _arc_pts(r: float, theta0: float, theta1: float, min_steps: int = 8) -> np.ndarray:
+    span = abs(theta1 - theta0)
+    steps = max(int(min_steps), int(math.ceil(span / 0.06)) + 1)
+    th = np.linspace(theta0, theta1, steps)
+    return np.column_stack([r * np.cos(th), r * np.sin(th)])
+
+
+def _annular_sector_poly(
+    r_inner: float,
+    r_outer: float,
+    theta0: float,
+    theta1: float,
+    min_steps: int = 8,
+) -> np.ndarray:
+    outer = _arc_pts(r_outer, theta0, theta1, min_steps=min_steps)
+    inner = _arc_pts(r_inner, theta1, theta0, min_steps=min_steps)
+    return np.vstack([outer, inner])
+
+
+def _find_axes_bounds_from_layout(ax: Any) -> tuple[tuple[float, float], tuple[float, float]] | None:
+    try:
+        layout = json.loads(ax._handle.layout_json())
+    except Exception:
+        return None
+
+    def _search(entry: dict[str, Any]) -> dict[str, Any] | None:
+        if int(entry.get("axes_id", -1)) == int(ax._id):
+            return entry
+        for key in ("panels", "insets"):
+            for child in entry.get(key, ()):
+                found = _search(child["axes"])
+                if found is not None:
+                    return found
+        return None
+
+    for entry in layout.get("axes", ()):
+        found = _search(entry)
+        if found is not None:
+            xb = found.get("x_bounds")
+            yb = found.get("y_bounds")
+            if xb is not None and yb is not None:
+                return (float(xb[0]), float(xb[1])), (float(yb[0]), float(yb[1]))
+    return None
+
+
+def _normalize_positions(coords: np.ndarray, target_radius: float = 0.85) -> np.ndarray:
+    if coords.shape[0] == 0:
+        return coords
+    if coords.shape[0] == 1:
+        return np.zeros((1, 2), dtype=np.float64)
+    c = coords.astype(np.float64, copy=True)
+    center = 0.5 * (np.min(c, axis=0) + np.max(c, axis=0))
+    c -= center
+    max_abs = float(np.max(np.abs(c)))
+    if max_abs > 1e-12:
+        c *= target_radius / max_abs
+    return c
+
+
+# ---------------------------------------------------------------------------
+# 1. 1D/2D Axis-Swapped & Statistical Variants
+# ---------------------------------------------------------------------------
+
+
+def step(
+    ax: Any,
+    x: Any,
+    y: Any = None,
+    where: str = "pre",
+    **kwargs: Any,
+) -> Any:
+    """Plot a step line with exact `'pre'`, `'mid'`, or `'post'` vertices."""
+    if y is None:
+        y_arr = np.asarray(x, dtype=np.float64).ravel()
+        x_arr = np.arange(y_arr.size, dtype=np.float64)
+    else:
+        x_arr = np.asarray(x, dtype=np.float64).ravel()
+        y_arr = np.asarray(y, dtype=np.float64).ravel()
+    if x_arr.size != y_arr.size:
+        raise ValueError(f"step() x length ({x_arr.size}) != y length ({y_arr.size})")
+    if x_arr.size == 0:
+        return ax
+
+    kwargs.pop("step", None)
+    kwargs.pop("drawstyle", None)
+    label = kwargs.pop("label", None)
+    valid = np.isfinite(x_arr) & np.isfinite(y_arr)
+    first = True
+    for s_idx, e_idx in _finite_runs(valid):
+        sx, sy = _step_vertices(x_arr[s_idx:e_idx], y_arr[s_idx:e_idx], where)
+        ax.plot(sx, sy, label=label if first else None, **kwargs)
+        first = False
+    return ax
+
+
+def stepx(
+    ax: Any,
+    y: Any,
+    x: Any = None,
+    where: str = "pre",
+    **kwargs: Any,
+) -> Any:
+    """Plot an axis-swapped step line with steps along `y` (`'pre'`, `'mid'`, `'post'`)."""
+    if x is None:
+        x_arr = np.asarray(y, dtype=np.float64).ravel()
+        y_arr = np.arange(x_arr.size, dtype=np.float64)
+    else:
+        y_arr = np.asarray(y, dtype=np.float64).ravel()
+        x_arr = np.asarray(x, dtype=np.float64).ravel()
+    if x_arr.size != y_arr.size:
+        raise ValueError(f"stepx() y length ({y_arr.size}) != x length ({x_arr.size})")
+    if y_arr.size == 0:
+        return ax
+
+    kwargs.pop("step", None)
+    kwargs.pop("drawstyle", None)
+    label = kwargs.pop("label", None)
+    valid = np.isfinite(x_arr) & np.isfinite(y_arr)
+    first = True
+    for s_idx, e_idx in _finite_runs(valid):
+        sy, sx = _step_vertices(y_arr[s_idx:e_idx], x_arr[s_idx:e_idx], where)
+        ax.plot(sx, sy, label=label if first else None, **kwargs)
+        first = False
+    return ax
+
+
+def fill_betweenx(
+    ax: Any,
+    y: Any,
+    x1: Any,
+    x2: Any = 0.0,
+    where: Any = None,
+    negpos: bool = False,
+    negcolor: str | None = None,
+    poscolor: str | None = None,
+    **kwargs: Any,
+) -> Any:
+    """Fill the horizontal area between curves `(x1, y)` and `(x2, y)`, skipping NaNs."""
+    y_raw = np.asarray(y, dtype=np.float64).ravel()
+    if y_raw.size == 0:
+        return ax
+    x1_b, x2_b, y_b = np.broadcast_arrays(
+        np.asarray(x1, dtype=np.float64),
+        np.asarray(x2, dtype=np.float64),
+        y_raw,
+    )
+    x1_arr = x1_b.ravel()
+    x2_arr = x2_b.ravel()
+    y_arr = y_b.ravel()
+
+    color = kwargs.pop("color", None)
+    facecolor = kwargs.pop("facecolor", None)
+    edgecolor = kwargs.pop("edgecolor", None)
+    edgewidth = kwargs.pop("edgewidth", kwargs.pop("linewidth", kwargs.pop("lw", None)))
+    alpha = float(kwargs.pop("alpha", 0.35))
+    label = kwargs.pop("label", None)
+    hatch = kwargs.pop("hatch", None)
+
+    fill_col = facecolor if facecolor is not None else (
+        color if color is not None else Cycle(rc["cycle"]).color_at(0)
+    )
+    ec = edgecolor if edgecolor is not None else "none"
+    ew = float(edgewidth) if edgewidth is not None else (0.0 if ec == "none" else 0.8)
+
+    valid = np.isfinite(y_arr) & np.isfinite(x1_arr) & np.isfinite(x2_arr)
+    if where is not None:
+        w_mask = np.broadcast_to(np.asarray(where, dtype=bool), y_b.shape).ravel()
+        valid = valid & w_mask
+
+    runs = _finite_runs(valid)
+    labeled = False
+
+    def _emit_poly(yr: np.ndarray, x1r: np.ndarray, x2r: np.ndarray, col: str) -> None:
+        nonlocal labeled
+        poly = np.vstack(
+            [
+                np.column_stack([x1r, yr]),
+                np.column_stack([x2r[::-1], yr[::-1]]),
+            ]
+        )
+        ax.add_polygon(
+            poly,
+            facecolor=col,
+            edgecolor=ec,
+            edgewidth=ew,
+            alpha=alpha,
+            hatch=hatch,
+        )
+        if label is not None and not labeled:
+            if ec != "none" and ew > 0.0:
+                ax.plot(x1r, yr, color=ec, linewidth=ew, alpha=alpha, label=label)
+            else:
+                ax.plot(x1r[:1], yr[:1], color=col, linewidth=0.0, alpha=0.0, label=label)
+            labeled = True
+
+    if negpos:
+        pos_col = str(poscolor) if poscolor is not None else "#d62728"
+        neg_col = str(negcolor) if negcolor is not None else "#1f77b4"
+        for s_idx, e_idx in runs:
+            if e_idx - s_idx < 2:
+                continue
+            pos_segs, neg_segs = _split_negpos_runs(
+                y_arr[s_idx:e_idx], x1_arr[s_idx:e_idx], x2_arr[s_idx:e_idx]
+            )
+            for yr, x1r, x2r in pos_segs:
+                _emit_poly(yr, x1r, x2r, pos_col)
+            for yr, x1r, x2r in neg_segs:
+                _emit_poly(yr, x1r, x2r, neg_col)
+    else:
+        for s_idx, e_idx in runs:
+            if e_idx - s_idx < 2:
+                continue
+            _emit_poly(y_arr[s_idx:e_idx], x1_arr[s_idx:e_idx], x2_arr[s_idx:e_idx], fill_col)
+    return ax
+
+
+def hlines(
+    ax: Any,
+    y: Any,
+    xmin: Any,
+    xmax: Any,
+    colors: Any = None,
+    color: Any = None,
+    linestyles: str | Sequence[str] = "solid",
+    lw: float = 1.2,
+    alpha: float = 1.0,
+    label: str | None = None,
+    *,
+    where: Any = None,
+    negpos: bool = False,
+    negcolor: str | None = None,
+    poscolor: str | None = None,
+    linewidth: float | None = None,
+    linestyle: str | Sequence[str] | None = None,
+    ls: str | Sequence[str] | None = None,
+) -> Any:
+    """Plot horizontal line segments at each `y` from `xmin` to `xmax`."""
+    yb, x0b, x1b = np.broadcast_arrays(
+        np.asarray(y, dtype=np.float64),
+        np.asarray(xmin, dtype=np.float64),
+        np.asarray(xmax, dtype=np.float64),
+    )
+    y_arr, x0_arr, x1_arr = yb.ravel(), x0b.ravel(), x1b.ravel()
+    n = y_arr.size
+    if n == 0:
+        return ax
+
+    where_mask = (
+        np.broadcast_to(np.asarray(where, dtype=bool), yb.shape).ravel()
+        if where is not None
+        else None
+    )
+
+    if negpos:
+        pos_c = str(poscolor) if poscolor is not None else "#d62728"
+        neg_c = str(negcolor) if negcolor is not None else "#1f77b4"
+        if np.any(x1_arr < x0_arr):
+            is_neg = x1_arr < x0_arr
+        elif np.ptp(x0_arr) == 0.0 and np.ptp(x1_arr) == 0.0 and np.any(y_arr < 0.0):
+            is_neg = y_arr < 0.0
+        else:
+            is_neg = np.zeros(n, dtype=bool)
+        col_list = [neg_c if bool(is_neg[i]) else pos_c for i in range(n)]
+    elif _is_color_sequence(colors):
+        col_list = _pick_colors(n, colors=colors)
+    else:
+        single = colors if colors is not None else (color if color is not None else Cycle(rc["cycle"]).color_at(0))
+        col_list = [str(single)] * n
+
+    eff_ls = linestyle if linestyle is not None else (ls if ls is not None else linestyles)
+    if isinstance(eff_ls, str):
+        ls_list = [eff_ls] * n
+    else:
+        seq = list(eff_ls)
+        ls_list = [str(seq[i % len(seq)]) for i in range(n)] if seq else ["solid"] * n
+    eff_lw = float(linewidth) if linewidth is not None else float(lw)
+
+    first = True
+    for i in range(n):
+        if where_mask is not None and not bool(where_mask[i]):
+            continue
+        yi, x0, x1 = float(y_arr[i]), float(x0_arr[i]), float(x1_arr[i])
+        if not (math.isfinite(yi) and math.isfinite(x0) and math.isfinite(x1)):
+            continue
+        ax.plot(
+            [x0, x1],
+            [yi, yi],
+            color=col_list[i],
+            linestyle=ls_list[i],
+            linewidth=eff_lw,
+            alpha=float(alpha),
+            label=label if first else None,
+        )
+        first = False
+    return ax
+
+
+def vlines(
+    ax: Any,
+    x: Any,
+    ymin: Any,
+    ymax: Any,
+    colors: Any = None,
+    color: Any = None,
+    linestyles: str | Sequence[str] = "solid",
+    lw: float = 1.2,
+    alpha: float = 1.0,
+    label: str | None = None,
+    *,
+    where: Any = None,
+    negpos: bool = False,
+    negcolor: str | None = None,
+    poscolor: str | None = None,
+    linewidth: float | None = None,
+    linestyle: str | Sequence[str] | None = None,
+    ls: str | Sequence[str] | None = None,
+) -> Any:
+    """Plot vertical line segments at each `x` from `ymin` to `ymax`."""
+    xb, y0b, y1b = np.broadcast_arrays(
+        np.asarray(x, dtype=np.float64),
+        np.asarray(ymin, dtype=np.float64),
+        np.asarray(ymax, dtype=np.float64),
+    )
+    x_arr, y0_arr, y1_arr = xb.ravel(), y0b.ravel(), y1b.ravel()
+    n = x_arr.size
+    if n == 0:
+        return ax
+
+    where_mask = (
+        np.broadcast_to(np.asarray(where, dtype=bool), xb.shape).ravel()
+        if where is not None
+        else None
+    )
+
+    if negpos:
+        pos_c = str(poscolor) if poscolor is not None else "#d62728"
+        neg_c = str(negcolor) if negcolor is not None else "#1f77b4"
+        if np.any(y1_arr < y0_arr):
+            is_neg = y1_arr < y0_arr
+        elif np.ptp(y0_arr) == 0.0 and np.ptp(y1_arr) == 0.0 and np.any(x_arr < 0.0):
+            is_neg = x_arr < 0.0
+        else:
+            is_neg = np.zeros(n, dtype=bool)
+        col_list = [neg_c if bool(is_neg[i]) else pos_c for i in range(n)]
+    elif _is_color_sequence(colors):
+        col_list = _pick_colors(n, colors=colors)
+    else:
+        single = colors if colors is not None else (color if color is not None else Cycle(rc["cycle"]).color_at(0))
+        col_list = [str(single)] * n
+
+    eff_ls = linestyle if linestyle is not None else (ls if ls is not None else linestyles)
+    if isinstance(eff_ls, str):
+        ls_list = [eff_ls] * n
+    else:
+        seq = list(eff_ls)
+        ls_list = [str(seq[i % len(seq)]) for i in range(n)] if seq else ["solid"] * n
+    eff_lw = float(linewidth) if linewidth is not None else float(lw)
+
+    first = True
+    for i in range(n):
+        if where_mask is not None and not bool(where_mask[i]):
+            continue
+        xi, y0, y1 = float(x_arr[i]), float(y0_arr[i]), float(y1_arr[i])
+        if not (math.isfinite(xi) and math.isfinite(y0) and math.isfinite(y1)):
+            continue
+        ax.plot(
+            [xi, xi],
+            [y0, y1],
+            color=col_list[i],
+            linestyle=ls_list[i],
+            linewidth=eff_lw,
+            alpha=float(alpha),
+            label=label if first else None,
+        )
+        first = False
+    return ax
+
+
+def lollipop(
+    ax: Any,
+    x: Any,
+    y: Any = None,
+    baseline: float = 0.0,
+    color: Any = None,
+    linecolor: str | None = "#22252A",
+    marker: str = "o",
+    markersize: float = 5.6,
+    linewidth: float = 0.95,
+    label: Any = None,
+    horizontal: bool = False,
+    *,
+    stemcolor: str | None = None,
+    stemwidth: float | None = None,
+    edgecolor: str | None = None,
+    ec: str | None = None,
+    edgewidth: float | None = None,
+    linestyle: str = "solid",
+    ls: str | None = None,
+    width: float = 0.72,
+) -> Any:
+    """Plot a lollipop chart (crisp stems from `baseline` + head markers), supporting 1D, 2D, and DataFrames."""
+    eff_lw = float(stemwidth) if stemwidth is not None else float(linewidth)
+    eff_ls = str(ls) if ls is not None else str(linestyle)
+    eff_ec = edgecolor if edgecolor is not None else ec
+    eff_ew = (
+        float(edgewidth)
+        if edgewidth is not None
+        else (0.8 if (eff_ec is not None and str(eff_ec).strip().lower() != "none") else 0.0)
+    )
+    explicit_stem_col = stemcolor if stemcolor is not None else linecolor
+    base = float(baseline)
+    ms_area = float(markersize) ** 2
+
+    def _next_cycle_spec() -> str:
+        idx = int(getattr(ax, "_lollipop_cycle_idx", 0))
+        ax._lollipop_cycle_idx = idx + 1
+        return f"C{idx}"
+
+    def _emit_single(
+        pos_arr: np.ndarray,
+        val_arr: np.ndarray,
+        m_col: str | None,
+        s_lbl: str | None,
+        draw_base: bool,
+    ) -> None:
+        mask = np.isfinite(pos_arr) & np.isfinite(val_arr)
+        p = pos_arr[mask]
+        v = val_arr[mask]
+        if p.size == 0:
+            return
+        head_col = m_col if m_col is not None else _next_cycle_spec()
+        stem_col = explicit_stem_col if explicit_stem_col is not None else head_col
+        if horizontal:
+            if draw_base and math.isfinite(base) and base != 0.0:
+                ax.axvline(base, color="#7a8288", linewidth=0.75, alpha=0.65)
+            hlines(ax, p, base, v, color=stem_col, lw=eff_lw, linestyle=eff_ls)
+            ax.scatter(
+                v,
+                p,
+                s=ms_area,
+                color=head_col,
+                marker=marker,
+                edgecolor=eff_ec,
+                edgewidth=eff_ew,
+                label=s_lbl,
+            )
+        else:
+            if draw_base and math.isfinite(base) and base != 0.0:
+                ax.axhline(base, color="#7a8288", linewidth=0.75, alpha=0.65)
+            vlines(ax, p, base, v, color=stem_col, lw=eff_lw, linestyle=eff_ls)
+            ax.scatter(
+                p,
+                v,
+                s=ms_area,
+                color=head_col,
+                marker=marker,
+                edgecolor=eff_ec,
+                edgewidth=eff_ew,
+                label=s_lbl,
+            )
+
+    tick_labels: list[str] | None = None
+    axis_label: str | None = None
+    col_labels: list[str | None] | None = None
+    arr_2d: np.ndarray | None = None
+    base_pos: np.ndarray | None = None
+
+    if y is None:
+        if hasattr(x, "columns") and hasattr(x, "to_numpy"):
+            arr_2d = np.asarray(x.to_numpy(), dtype=np.float64)
+            if arr_2d.ndim == 1:
+                arr_2d = arr_2d[:, None]
+            idx_obj = getattr(x, "index", None)
+            if idx_obj is not None:
+                base_pos_raw, cat_lbls, _ = to_numeric_or_categorical(idx_obj)
+                base_pos = np.asarray(base_pos_raw, dtype=np.float64).ravel()
+                if cat_lbls is not None:
+                    tick_labels = [str(lbl) for lbl in cat_lbls]
+                idx_name = getattr(idx_obj, "name", None)
+                if idx_name is not None and str(idx_name) != "":
+                    axis_label = str(idx_name)
+            else:
+                base_pos = np.arange(arr_2d.shape[0], dtype=np.float64)
+            col_labels = [str(c) for c in x.columns]
+        elif hasattr(x, "index") and hasattr(x, "to_numpy"):
+            vals = np.asarray(x.to_numpy(), dtype=np.float64).ravel()
+            base_pos_raw, cat_lbls, _ = to_numeric_or_categorical(x.index)
+            pos = np.asarray(base_pos_raw, dtype=np.float64).ravel()
+            if cat_lbls is not None:
+                tick_labels = [str(lbl) for lbl in cat_lbls]
+            idx_name = getattr(x.index, "name", None)
+            if idx_name is not None and str(idx_name) != "":
+                axis_label = str(idx_name)
+            _emit_single(pos, vals, str(color) if isinstance(color, str) else None, str(label) if label is not None else None, True)
+            if tick_labels is not None:
+                if horizontal:
+                    ax.format(yticks=pos.tolist(), yticklabels=tick_labels)
+                else:
+                    ax.format(xticks=pos.tolist(), xticklabels=tick_labels)
+            if axis_label is not None:
+                if horizontal:
+                    ax.format(ylabel=axis_label)
+                else:
+                    ax.format(xlabel=axis_label)
+            return ax
+        else:
+            raw_arr = np.asarray(x, dtype=np.float64)
+            if raw_arr.ndim == 2:
+                arr_2d = raw_arr
+                base_pos = np.arange(arr_2d.shape[0], dtype=np.float64)
+            else:
+                vals = raw_arr.ravel()
+                pos = np.arange(vals.size, dtype=np.float64)
+                _emit_single(
+                    pos,
+                    vals,
+                    str(color) if isinstance(color, str) else None,
+                    str(label) if label is not None else None,
+                    True,
+                )
+                return ax
+    else:
+        y_is_df = hasattr(y, "columns") and hasattr(y, "to_numpy")
+        y_arr = np.asarray(y.to_numpy() if y_is_df else y, dtype=np.float64)
+        pos_raw, cat_lbls, _ = to_numeric_or_categorical(x)
+        pos = np.asarray(pos_raw, dtype=np.float64).ravel()
+        if cat_lbls is not None:
+            tick_labels = [str(lbl) for lbl in cat_lbls]
+        if y_arr.ndim == 2:
+            arr_2d = y_arr
+            base_pos = pos
+            if y_is_df:
+                col_labels = [str(c) for c in y.columns]
+        else:
+            vals = y_arr.ravel()
+            if pos.size != vals.size:
+                raise ValueError(f"lollipop() length mismatch: {pos.size} vs {vals.size}")
+            _emit_single(
+                pos,
+                vals,
+                str(color) if isinstance(color, str) else None,
+                str(label) if label is not None else None,
+                True,
+            )
+            if tick_labels is not None:
+                if horizontal:
+                    ax.format(yticks=pos.tolist(), yticklabels=tick_labels)
+                else:
+                    ax.format(xticks=pos.tolist(), xticklabels=tick_labels)
+            return ax
+
+    assert arr_2d is not None and base_pos is not None
+    n_rows, n_cols = arr_2d.shape
+    if base_pos.size != n_rows:
+        raise ValueError(f"lollipop() row length mismatch: {base_pos.size} vs {n_rows}")
+    if n_rows == 0 or n_cols == 0:
+        return ax
+
+    if n_cols > 1:
+        sorted_pos = np.sort(base_pos[np.isfinite(base_pos)])
+        diffs = np.diff(sorted_pos)
+        pos_diffs = diffs[diffs > 1e-12]
+        min_step = float(np.min(pos_diffs)) if pos_diffs.size > 0 else 1.0
+        offsets, _ = compute_dodged_offsets(n_cols, float(width) * min_step)
+    else:
+        offsets = [0.0]
+
+    color_seq: list[str] | None = None
+    fixed_color: str | None = None
+    if isinstance(color, str):
+        fixed_color = color
+    elif _is_color_sequence(color):
+        color_seq = [str(c) for c in color]
+
+    lbl_seq: list[str | None]
+    if isinstance(label, (list, tuple)):
+        lbl_seq = [str(l) if l is not None else None for l in label]
+    elif label is not None:
+        lbl_seq = [str(label)] + [None] * (n_cols - 1)
+    elif col_labels is not None:
+        lbl_seq = col_labels
+    else:
+        lbl_seq = [None] * n_cols
+
+    for j in range(n_cols):
+        if fixed_color is not None:
+            col_j: str | None = fixed_color
+        elif color_seq is not None and color_seq:
+            col_j = color_seq[j % len(color_seq)]
+        else:
+            col_j = None
+        lbl_j = lbl_seq[j] if j < len(lbl_seq) else None
+        _emit_single(base_pos + offsets[j], arr_2d[:, j], col_j, lbl_j, j == 0)
+
+    if tick_labels is not None:
+        if horizontal:
+            ax.format(yticks=base_pos.tolist(), yticklabels=tick_labels)
+        else:
+            ax.format(xticks=base_pos.tolist(), xticklabels=tick_labels)
+    if axis_label is not None:
+        if horizontal:
+            ax.format(ylabel=axis_label)
+        else:
+            ax.format(xlabel=axis_label)
+    return ax
+
+
+def lollipoph(
+    ax: Any,
+    y: Any,
+    x: Any = None,
+    baseline: float = 0.0,
+    color: Any = None,
+    linecolor: str | None = "#22252A",
+    marker: str = "o",
+    markersize: float = 5.6,
+    linewidth: float = 1.0,
+    label: Any = None,
+    **kwargs: Any,
+) -> Any:
+    """Plot a horizontal lollipop chart (`lollipop(..., horizontal=True)`)."""
+    kwargs.pop("horizontal", None)
+    return lollipop(
+        ax,
+        y,
+        x,
+        baseline=baseline,
+        color=color,
+        linecolor=linecolor,
+        marker=marker,
+        markersize=markersize,
+        linewidth=linewidth,
+        label=label,
+        horizontal=True,
+        **kwargs,
+    )
+
+
+def _normalize_feature_groups(feature_values: Any, n_groups: int) -> list[np.ndarray]:
+    if hasattr(feature_values, "to_numpy"):
+        fv = np.asarray(feature_values.to_numpy(), dtype=np.float64)
+        if fv.ndim == 2:
+            return [fv[:, i].ravel() for i in range(fv.shape[1])]
+        return [fv.ravel()]
+    if isinstance(feature_values, Mapping):
+        return [np.asarray(v, dtype=np.float64).ravel() for v in feature_values.values()]
+    if isinstance(feature_values, (list, tuple)) and is_sequence_of_sequences(feature_values):
+        return [np.asarray(g, dtype=np.float64).ravel() for g in feature_values]
+    fv_arr = np.asarray(feature_values, dtype=np.float64)
+    if fv_arr.ndim == 2:
+        if fv_arr.shape[1] == n_groups:
+            return [fv_arr[:, i].ravel() for i in range(fv_arr.shape[1])]
+        if fv_arr.shape[0] == n_groups:
+            return [fv_arr[i, :].ravel() for i in range(fv_arr.shape[0])]
+        return [fv_arr[:, i].ravel() for i in range(fv_arr.shape[1])]
+    if n_groups == 1:
+        return [fv_arr.ravel()]
+    raise ValueError("feature_values shape does not match dataset groups")
+
+
+def beeswarm(
+    ax: Any,
+    dataset: Any,
+    positions: Sequence[float] | None = None,
+    labels: Sequence[str] | None = None,
+    orientation: str | None = None,
+    colors: Any = None,
+    s: float = 22.0,
+    width: float = 0.72,
+    alpha: float = 0.85,
+    seed: int = 0,
+    *,
+    ss: float | None = None,
+    feature_values: Any = None,
+    cmap: Any = None,
+    vmin: float | None = None,
+    vmax: float | None = None,
+    colorbar: bool | str | None = None,
+    colorbar_kw: Mapping[str, Any] | None = None,
+    sort: bool | None = None,
+    max_display: int | None = None,
+    zero_line: bool = True,
+) -> Any:
+    """Plot a deterministic Clarke-Eklund beeswarm or SHAP-style feature-colored beeswarm."""
+    eff_s = float(ss) if ss is not None else float(s)
+    groups, auto_labels = _normalize_groups(dataset)
+    if labels is None:
+        labels = auto_labels
+    n_groups = len(groups)
+    if n_groups == 0:
+        return ax
+
+    is_2d_input = (
+        (isinstance(dataset, np.ndarray) and dataset.ndim == 2)
+        or (hasattr(dataset, "columns") and hasattr(dataset, "to_numpy"))
+    )
+    shap_mode = feature_values is not None or (is_2d_input and (cmap is not None or colorbar is not None))
+
+    fv_groups: list[np.ndarray] | None = None
+    if shap_mode:
+        if feature_values is not None:
+            fv_groups = _normalize_feature_groups(feature_values, n_groups)
+            if len(fv_groups) != n_groups:
+                raise ValueError(
+                    f"feature_values group count ({len(fv_groups)}) != dataset group count ({n_groups})"
+                )
+        else:
+            fv_groups = [g.copy() for g in groups]
+
+    # Sort / limit features in SHAP mode
+    if shap_mode:
+        eff_sort = True if sort is None else bool(sort)
+        indices = list(range(n_groups))
+        if eff_sort:
+            def _importance(idx: int) -> float:
+                arr = groups[idx]
+                fin = arr[np.isfinite(arr)]
+                return float(np.mean(np.abs(fin))) if fin.size > 0 else 0.0
+
+            indices.sort(key=_importance)
+        if max_display is not None and int(max_display) > 0 and len(indices) > int(max_display):
+            indices = indices[-int(max_display):]
+        groups = [groups[i] for i in indices]
+        if fv_groups is not None:
+            fv_groups = [fv_groups[i] for i in indices]
+        if labels is not None:
+            lbl_src = list(labels)
+            labels = [str(lbl_src[i]) if i < len(lbl_src) else f"Feature {i}" for i in indices]
+        elif is_2d_input:
+            labels = [f"Feature {i}" for i in indices]
+        n_groups = len(groups)
+
+    pos_list = (
+        [float(p) for p in positions]
+        if positions is not None
+        else [float(i) for i in range(n_groups)]
+    )
+    if len(pos_list) != n_groups:
+        raise ValueError(f"positions length ({len(pos_list)}) != number of groups ({n_groups})")
+
+    finite_masks = [np.isfinite(g) for g in groups]
+    finite_all = [g[m] for g, m in zip(groups, finite_masks)]
+    non_empty = [g for g in finite_all if g.size > 0]
+    if not non_empty:
+        return ax
+
+    g_min = min(float(np.min(g)) for g in non_empty)
+    g_max = max(float(np.max(g)) for g in non_empty)
+    val_span = max(1e-6, g_max - g_min)
+
+    eff_orient = ("h" if shap_mode else "v") if orientation is None else str(orientation)
+    is_horiz = eff_orient.strip().lower().startswith("h")
+    half_w = max(0.05, 0.5 * float(width))
+
+    # Collision radii in (swarm_offset, data_value) coordinates.
+    d_frac = max(0.015, min(0.085, math.sqrt(max(1.0, eff_s)) / 155.0))
+    ry = d_frac * val_span * 1.15
+    if len(pos_list) > 1:
+        pos_span = max(1e-6, max(pos_list) - min(pos_list))
+        rx_unit = pos_span / max(1, n_groups - 1)
+    else:
+        rx_unit = 1.0
+    rx = min(half_w * 0.45, max(0.015, d_frac * rx_unit * max(1.3, 0.42 * n_groups)))
+    rng = np.random.default_rng(int(seed))
+
+    if shap_mode and zero_line and is_horiz and g_min < 0.0 < g_max:
+        ax.axvline(0.0, color="#9CA3AF", linewidth=0.9, linestyle="--", alpha=0.8)
+
+    all_x: list[np.ndarray] = []
+    all_y: list[np.ndarray] = []
+    all_c: list[np.ndarray] = []
+    palette = _pick_colors(n_groups, colors=colors)
+
+    if shap_mode and fv_groups is not None:
+        raw_fv_list: list[np.ndarray] = []
+        for g_idx, (m, fv_raw) in enumerate(zip(finite_masks, fv_groups)):
+            fv_sub = fv_raw[m] if fv_raw.size == m.size else np.resize(fv_raw, int(np.count_nonzero(m)))
+            raw_fv_list.append(fv_sub)
+
+        fin_parts = [f[np.isfinite(f)] for f in raw_fv_list if np.any(np.isfinite(f))]
+        all_fin = np.concatenate(fin_parts) if fin_parts else np.array([0.0, 1.0])
+        eff_vmin = float(vmin) if vmin is not None else float(np.min(all_fin))
+        eff_vmax = float(vmax) if vmax is not None else float(np.max(all_fin))
+        if eff_vmax <= eff_vmin:
+            eff_vmax = eff_vmin + 1.0
+
+    for g_idx, (vals, pos, col) in enumerate(zip(finite_all, pos_list, palette)):
+        if vals.size == 0:
+            continue
+        order = np.argsort(vals, kind="mergesort")
+        sorted_vals = vals[order]
+        placed_off = np.empty(sorted_vals.size, dtype=np.float64)
+        placed_val = np.empty(sorted_vals.size, dtype=np.float64)
+
+        for i in range(sorted_vals.size):
+            vi = float(sorted_vals[i])
+            if i == 0:
+                best = 0.0
+            else:
+                dv = np.abs(placed_val[:i] - vi)
+                near_mask = dv < ry
+                if not np.any(near_mask):
+                    best = 0.0
+                else:
+                    n_off = placed_off[:i][near_mask]
+                    n_dv = dv[near_mask]
+                    dy_norm = n_dv / ry
+                    rem = np.sqrt(np.maximum(0.0, 1.0 - dy_norm * dy_norm)) * (rx * 1.02)
+
+                    cands: list[float] = [0.0]
+                    for oj, rj in zip(n_off, rem):
+                        cands.append(float(oj + rj))
+                        cands.append(float(oj - rj))
+
+                    # Shuffle order only for tie-breaking determinism via `seed`.
+                    side_pref = 1.0 if rng.random() < 0.5 else -1.0
+                    cands.sort(key=lambda c: (abs(c), 0 if c * side_pref >= 0 else 1))
+
+                    best = None
+                    for c in cands:
+                        if abs(c) > half_w:
+                            continue
+                        dist2 = ((c - n_off) / rx) ** 2 + (n_dv / ry) ** 2
+                        if np.all(dist2 >= 1.0 - 1e-6):
+                            best = c
+                            break
+
+                    if best is None:
+                        grid_c = np.linspace(-half_w, half_w, 25)
+                        min_d2 = np.array(
+                            [float(np.min(((c - n_off) / rx) ** 2 + (n_dv / ry) ** 2)) for c in grid_c]
+                        )
+                        best = float(grid_c[int(np.argmax(min_d2))])
+
+            placed_off[i] = best
+            placed_val[i] = vi
+
+        xs_g = sorted_vals if is_horiz else (pos + placed_off)
+        ys_g = (pos + placed_off) if is_horiz else sorted_vals
+
+        if shap_mode and fv_groups is not None:
+            fv_sorted = raw_fv_list[g_idx][order]
+            c_vals = np.where(np.isfinite(fv_sorted), fv_sorted, 0.5 * (eff_vmin + eff_vmax))
+            all_x.append(xs_g)
+            all_y.append(ys_g)
+            all_c.append(c_vals)
+        else:
+            lbl = str(labels[g_idx]) if (labels is not None and g_idx < len(labels)) else None
+            ax.scatter(
+                xs_g,
+                ys_g,
+                s=eff_s,
+                color=col,
+                alpha=float(alpha),
+                edgewidth=0.0,
+                label=lbl,
+            )
+
+    if labels is not None:
+        lbl_list = [str(l) for l in labels]
+        if is_horiz:
+            ax.format(yticks=pos_list, yticklabels=lbl_list)
+        else:
+            ax.format(xticks=pos_list, xticklabels=lbl_list)
+
+    if shap_mode and all_x:
+        eff_cmap = cmap if cmap is not None else "CoolWarm"
+        fx = np.concatenate(all_x)
+        fy = np.concatenate(all_y)
+        fc = np.concatenate(all_c)
+        mappable = ax.scatter(
+            fx,
+            fy,
+            s=eff_s,
+            c=fc,
+            cmap=eff_cmap,
+            vmin=eff_vmin,
+            vmax=eff_vmax,
+            alpha=float(alpha),
+            edgewidth=0.0,
+        )
+        want_cb = (
+            (True if isinstance(colorbar, str) else bool(colorbar))
+            if colorbar is not None
+            else (colorbar_kw is not None)
+        )
+        if want_cb:
+            cb_kw = dict(colorbar_kw) if colorbar_kw is not None else {}
+            if isinstance(colorbar, str):
+                cb_kw.setdefault("loc", colorbar)
+            if "title" in cb_kw:
+                title_val = cb_kw.pop("title")
+                if "label" not in cb_kw:
+                    cb_kw["label"] = title_val
+            if "label" not in cb_kw:
+                cb_kw["label"] = "Feature value" if feature_values is not None else "Value"
+            ax.colorbar(mappable, **cb_kw)
+        return mappable
+
+    return ax
+
+
+def ridgeline(
+    ax: Any,
+    dataset: Any,
+    labels: Sequence[str] | None = None,
+    overlap: float = 0.65,
+    colors: Any = None,
+    alpha: float = 0.78,
+    edgecolor: str = "#22252A",
+    linewidth: float = 0.9,
+    horizontal: bool = False,
+    bw: float | None = None,
+) -> Any:
+    """Plot smooth stacked Gaussian KDE ridges (joyplot)."""
+    groups, auto_labels = _normalize_groups(dataset)
+    if labels is None:
+        labels = auto_labels
+    n_groups = len(groups)
+    if n_groups == 0:
+        return ax
+
+    finite_groups = [g[np.isfinite(g)] for g in groups]
+    non_empty = [g for g in finite_groups if g.size > 0]
+    if not non_empty:
+        return ax
+
+    gmin = min(float(np.min(g)) for g in non_empty)
+    gmax = max(float(np.max(g)) for g in non_empty)
+    span = max(1e-6, gmax - gmin)
+    pad = 0.14 * span
+    grid = np.linspace(gmin - pad, gmax + pad, 160)
+
+    densities = [_gaussian_kde(g, grid, bandwidth=bw) for g in finite_groups]
+    max_d = max((float(np.max(d)) for d in densities if d.size > 0), default=0.0)
+    if max_d <= 0.0:
+        max_d = 1.0
+
+    clamped_overlap = min(0.95, max(0.0, float(overlap)))
+    step_h = 1.0 - clamped_overlap
+    palette = _pick_colors(n_groups, colors=colors)
+    bases: list[float] = []
+
+    if horizontal:
+        for i in range(n_groups):
+            base = float(i) * step_h
+            bases.append(base)
+            peak = densities[i] / max_d
+            poly = np.vstack(
+                [
+                    np.column_stack([np.full(grid.size, base), grid]),
+                    np.column_stack([base + peak[::-1], grid[::-1]]),
+                ]
+            )
+            ax.add_polygon(poly, facecolor=palette[i], edgecolor="none", edgewidth=0.0, alpha=float(alpha))
+            ax.plot([base, base], [float(grid[0]), float(grid[-1])], color=edgecolor, linewidth=0.55, alpha=0.45)
+            ax.plot(base + peak, grid, color=edgecolor, linewidth=float(linewidth))
+        if labels is not None:
+            ax.format(xticks=bases, xticklabels=[str(l) for l in labels])
+    else:
+        # Draw top/back ridges first so front ridges cleanly overlap behind them.
+        bases = [float(n_groups - 1 - i) * step_h for i in range(n_groups)]
+        for i in range(n_groups):
+            base = bases[i]
+            peak = densities[i] / max_d
+            poly = np.vstack(
+                [
+                    np.column_stack([grid, np.full(grid.size, base)]),
+                    np.column_stack([grid[::-1], base + peak[::-1]]),
+                ]
+            )
+            ax.add_polygon(poly, facecolor=palette[i], edgecolor="none", edgewidth=0.0, alpha=float(alpha))
+            ax.plot([float(grid[0]), float(grid[-1])], [base, base], color=edgecolor, linewidth=0.55, alpha=0.45)
+            ax.plot(grid, base + peak, color=edgecolor, linewidth=float(linewidth))
+        if labels is not None:
+            ax.format(yticks=bases, yticklabels=[str(l) for l in labels])
+    return ax
+
+
+def ridgelineh(
+    ax: Any,
+    dataset: Any,
+    labels: Sequence[str] | None = None,
+    overlap: float = 0.65,
+    colors: Any = None,
+    alpha: float = 0.78,
+    edgecolor: str = "#22252A",
+    linewidth: float = 0.9,
+    bw: float | None = None,
+) -> Any:
+    """Plot horizontal stacked Gaussian KDE ridges (`ridgeline(..., horizontal=True)`)."""
+    return ridgeline(
+        ax,
+        dataset,
+        labels=labels,
+        overlap=overlap,
+        colors=colors,
+        alpha=alpha,
+        edgecolor=edgecolor,
+        linewidth=linewidth,
+        horizontal=True,
+        bw=bw,
+    )
+
+
+def bxp(
+    ax: Any,
+    bxpstats: Sequence[Mapping[str, Any]],
+    positions: Sequence[float] | None = None,
+    vert: bool = True,
+    widths: float | Sequence[float] = 0.5,
+    color: Any = None,
+    showfliers: bool = True,
+) -> Any:
+    """Render pre-computed boxplot stat dicts (`med`, `q1`, `q3`, `whislo`, `whishi`, optional `fliers`, `label`)."""
+    stats = list(bxpstats)
+    n = len(stats)
+    if n == 0:
+        return ax
+
+    pos_list = (
+        [float(p) for p in positions]
+        if positions is not None
+        else [float(i + 1) for i in range(n)]
+    )
+    if len(pos_list) != n:
+        raise ValueError(f"positions length ({len(pos_list)}) != bxpstats length ({n})")
+
+    if isinstance(widths, (int, float, np.number)):
+        w_list = [float(widths)] * n
+    else:
+        seq = list(widths)
+        w_list = [float(seq[i % len(seq)]) for i in range(n)]
+
+    col_list = _pick_colors(n, colors=color)
+    tick_labels: list[str] = []
+    has_labels = False
+
+    for i, st in enumerate(stats):
+        pos = pos_list[i]
+        w = max(1e-6, w_list[i])
+        col = col_list[i]
+        med = float(st["med"])
+        q1 = float(st["q1"])
+        q3 = float(st["q3"])
+        wlo = float(st.get("whislo", q1))
+        whi = float(st.get("whishi", q3))
+        cap_half = 0.25 * w
+        box_span = max(1e-9, abs(q3 - q1))
+        box_lo = min(q1, q3)
+        med_col = contrasting_text_color(col)
+
+        med_thick = max(1e-6, 0.012 * box_span)
+        if vert:
+            ax.plot([pos, pos], [wlo, q1], color="#22252A", linewidth=0.9)
+            ax.plot([pos, pos], [q3, whi], color="#22252A", linewidth=0.9)
+            ax.plot([pos - cap_half, pos + cap_half], [wlo, wlo], color="#22252A", linewidth=0.9)
+            ax.plot([pos - cap_half, pos + cap_half], [whi, whi], color="#22252A", linewidth=0.9)
+            ax.add_rect(pos - 0.5 * w, box_lo, w, box_span, facecolor=col, edgecolor="#22252A", edgewidth=0.8, alpha=0.92)
+            ax.add_rect(pos - 0.5 * w, med - 0.5 * med_thick, w, med_thick, facecolor="#22252A", edgecolor="#22252A", edgewidth=0.0, alpha=1.0)
+            if showfliers and "fliers" in st and st["fliers"] is not None:
+                fl = np.asarray(st["fliers"], dtype=np.float64).ravel()
+                fl = fl[np.isfinite(fl)]
+                if fl.size > 0:
+                    ax.scatter(np.full(fl.size, pos), fl, s=16.0, color=col, edgecolor="#22252A", edgewidth=0.6, alpha=0.85)
+        else:
+            ax.plot([wlo, q1], [pos, pos], color="#22252A", linewidth=0.9)
+            ax.plot([q3, whi], [pos, pos], color="#22252A", linewidth=0.9)
+            ax.plot([wlo, wlo], [pos - cap_half, pos + cap_half], color="#22252A", linewidth=0.9)
+            ax.plot([whi, whi], [pos - cap_half, pos + cap_half], color="#22252A", linewidth=0.9)
+            ax.add_rect(box_lo, pos - 0.5 * w, box_span, w, facecolor=col, edgecolor="#22252A", edgewidth=0.8, alpha=0.92)
+            ax.add_rect(med - 0.5 * med_thick, pos - 0.5 * w, med_thick, w, facecolor="#22252A", edgecolor="#22252A", edgewidth=0.0, alpha=1.0)
+            if showfliers and "fliers" in st and st["fliers"] is not None:
+                fl = np.asarray(st["fliers"], dtype=np.float64).ravel()
+                fl = fl[np.isfinite(fl)]
+                if fl.size > 0:
+                    ax.scatter(fl, np.full(fl.size, pos), s=16.0, color=col, edgecolor="#22252A", edgewidth=0.6, alpha=0.85)
+
+        if "label" in st and st["label"] is not None:
+            has_labels = True
+            tick_labels.append(str(st["label"]))
+        else:
+            tick_labels.append(str(i + 1))
+
+    if has_labels:
+        if vert:
+            ax.format(xticks=pos_list, xticklabels=tick_labels)
+        else:
+            ax.format(yticks=pos_list, yticklabels=tick_labels)
+    return ax
+
+
+def spy(
+    ax: Any,
+    Z: Any,
+    precision: float = 0.0,
+    markersize: float = 4.0,
+    color: str = "#22252A",
+    aspect: str | float = "equal",
+) -> Any:
+    """Plot the sparsity pattern of a 2D dense array or SciPy sparse matrix."""
+    prec = float(precision)
+    if hasattr(Z, "tocoo"):
+        coo = Z.tocoo()
+        nrows, ncols = int(coo.shape[0]), int(coo.shape[1])
+        mask = np.abs(np.asarray(coo.data, dtype=np.float64)) > prec
+        rows = np.asarray(coo.row, dtype=np.float64)[mask]
+        cols = np.asarray(coo.col, dtype=np.float64)[mask]
+    else:
+        arr = np.asarray(Z, dtype=np.float64)
+        if arr.ndim != 2:
+            raise ValueError(f"spy() expects a 2D matrix, got {arr.ndim}D")
+        nrows, ncols = arr.shape
+        nz_r, nz_c = np.nonzero(np.abs(arr) > prec)
+        rows = nz_r.astype(np.float64)
+        cols = nz_c.astype(np.float64)
+
+    if rows.size > 0:
+        ax.scatter(
+            cols,
+            rows,
+            s=float(markersize) ** 2,
+            marker="s",
+            color=color,
+            edgewidth=0.0,
+        )
+    ax.format(
+        xlim=(-0.5, max(0.5, ncols - 0.5)),
+        ylim=(-0.5, max(0.5, nrows - 0.5)),
+        yreverse=True,
+        aspect=aspect,
+        grid=False,
+    )
+    return ax
+
+
+def matshow(
+    ax: Any,
+    Z: Any,
+    cmap: Any = None,
+    vmin: float | None = None,
+    vmax: float | None = None,
+    aspect: str | float = "equal",
+    colorbar: bool = False,
+    **kwargs: Any,
+) -> Mappable:
+    """Display a 2D matrix with top-left origin (`origin='upper'`, row 0 at top)."""
+    arr = np.asarray(Z, dtype=np.float64)
+    if arr.ndim != 2:
+        raise ValueError(f"matshow() expects a 2D matrix, got {arr.ndim}D")
+    nrows, ncols = arr.shape
+    kwargs.pop("origin", None)
+    kwargs.pop("extent", None)
+    mappable = ax.imshow(
+        arr,
+        cmap=resolve_cmap_name(cmap),
+        vmin=vmin,
+        vmax=vmax,
+        origin="lower",
+        extent=[-0.5, ncols - 0.5, -0.5, nrows - 0.5],
+        **kwargs,
+    )
+    ax.format(yreverse=True, aspect=aspect, grid=False)
+    if colorbar:
+        ax.colorbar(mappable)
+    return mappable
+
+
+# ---------------------------------------------------------------------------
+# 2. Specialized Scientific, Network, Bio & Geo Plots
+# ---------------------------------------------------------------------------
+
+
+def chord(
+    ax: Any,
+    matrix: Any,
+    labels: Sequence[str] | None = None,
+    colors: Any = None,
+    gap_deg: float = 1.2,
+    alpha: float = 0.52,
+    radius: float = 1.0,
+    inner_radius: float = 0.94,
+    fontsize: float = 8.2,
+    show_labels: bool = True,
+) -> Any:
+    """Draw a circular chord diagram with annular sector arcs and quadratic-Bezier ribbons."""
+    if labels is None and hasattr(matrix, "index"):
+        labels = [str(v) for v in matrix.index]
+    mat = np.asarray(matrix, dtype=np.float64)
+    if mat.ndim != 2 or mat.shape[0] != mat.shape[1]:
+        raise ValueError(f"chord() expects a square 2D matrix, got shape {mat.shape}")
+    n = mat.shape[0]
+    if n == 0:
+        return ax
+
+    mat = np.where(np.isfinite(mat) & (mat > 0.0), mat, 0.0)
+    is_sym = bool(np.allclose(mat, mat.T, atol=1e-12))
+    row_sums = np.sum(mat, axis=1)
+    col_sums = np.sum(mat, axis=0)
+    totals = row_sums if is_sym else (row_sums + col_sums)
+    grand_total = float(np.sum(totals))
+
+    r_out = float(radius)
+    r_in = float(inner_radius)
+    if r_in >= r_out:
+        raise ValueError("inner_radius must be strictly less than radius")
+
+    palette = _pick_colors(n, colors=colors)
+    node_labels = [str(l) for l in labels] if labels is not None else [f"N{i}" for i in range(n)]
+
+    if grand_total <= 0.0:
+        ax.format(xlim=(-1.35 * r_out, 1.35 * r_out), ylim=(-1.3 * r_out, 1.3 * r_out), aspect="equal", grid=False, spines=False, xticks=[], yticks=[])
+        return ax
+
+    gap_rad = math.radians(max(0.0, float(gap_deg)))
+    total_gap = gap_rad * n
+    if total_gap >= 1.8 * math.pi:
+        gap_rad = (0.5 * math.pi) / n
+        total_gap = gap_rad * n
+    usable_rad = 2.0 * math.pi - total_gap
+
+    # Assign angular extents clockwise starting at 12 o'clock (pi/2).
+    cursor = 0.5 * math.pi
+    sectors: list[tuple[float, float]] = []
+    for i in range(n):
+        span = usable_rad * (float(totals[i]) / grand_total)
+        t_start = cursor
+        t_end = cursor - span
+        sectors.append((t_start, t_end))
+        cursor = t_end - gap_rad
+
+    # Draw outer annular sector arcs and crisp labels hugging the outer ring.
+    for i in range(n):
+        t0, t1 = sectors[i]
+        if abs(t0 - t1) > 1e-9:
+            poly = _annular_sector_poly(r_in, r_out, t0, t1)
+            ax.add_polygon(poly, facecolor=palette[i], edgecolor="#22252A", edgewidth=0.65, alpha=0.96)
+        if show_labels and i < len(node_labels):
+            tm = 0.5 * (t0 + t1)
+            lx = r_out * 1.06 * math.cos(tm)
+            ly = r_out * 1.06 * math.sin(tm)
+            ha = "center" if abs(math.cos(tm)) < 0.25 else ("left" if math.cos(tm) > 0.0 else "right")
+            ax.text(lx, ly, node_labels[i], fontsize=float(fontsize), ha=ha, color="#22252A")
+
+    # Allocate sub-arc slots and draw ribbons.
+    def _draw_ribbon(a0: float, a1: float, b0: float, b1: float, col: str, self_loop: bool = False) -> None:
+        p_a0 = (r_in * math.cos(a0), r_in * math.sin(a0))
+        p_a1 = (r_in * math.cos(a1), r_in * math.sin(a1))
+        p_b0 = (r_in * math.cos(b0), r_in * math.sin(b0))
+        p_b1 = (r_in * math.cos(b1), r_in * math.sin(b1))
+        if self_loop:
+            tm = 0.5 * (a0 + a1)
+            ctrl = (0.32 * r_in * math.cos(tm), 0.32 * r_in * math.sin(tm))
+            arc_s = _arc_pts(r_in, a0, a1, min_steps=10)
+            curve = _quad_bezier_pts(p_a1, ctrl, p_a0, steps=24)
+            poly = np.vstack([arc_s, curve[1:-1]])
+        else:
+            ctrl = (0.0, 0.0)
+            c1 = _quad_bezier_pts(p_a1, ctrl, p_b0, steps=22)
+            arc_b = _arc_pts(r_in, b0, b1, min_steps=6)
+            c2 = _quad_bezier_pts(p_b1, ctrl, p_a0, steps=22)
+            arc_a = _arc_pts(r_in, a0, a1, min_steps=6)
+            poly = np.vstack([c1, arc_b[1:], c2[1:], arc_a[1:-1]])
+        ax.add_polygon(poly, facecolor=col, edgecolor="#FFFFFF", edgewidth=0.25, alpha=float(alpha))
+
+    if is_sym:
+        sub_cursor = [s[0] for s in sectors]
+        # Track allocated sub-arcs cleanly for undirected pairs.
+        for i in range(n):
+            span_i = sectors[i][0] - sectors[i][1]
+            if totals[i] <= 0.0:
+                continue
+            for j in range(i, n):
+                val = float(mat[i, j])
+                if val <= 0.0:
+                    continue
+                if i == j:
+                    da = span_i * (val / float(totals[i]))
+                    a0 = sub_cursor[i]
+                    a1 = a0 - da
+                    sub_cursor[i] = a1
+                    _draw_ribbon(a0, a1, a0, a1, palette[i], self_loop=True)
+                else:
+                    span_j = sectors[j][0] - sectors[j][1]
+                    da = span_i * (val / float(totals[i]))
+                    db = span_j * (val / float(totals[j]))
+                    a0 = sub_cursor[i]
+                    a1 = a0 - da
+                    sub_cursor[i] = a1
+                    b0 = sub_cursor[j]
+                    b1 = b0 - db
+                    sub_cursor[j] = b1
+                    _draw_ribbon(a0, a1, b0, b1, palette[i])
+    else:
+        out_cursor = [s[0] for s in sectors]
+        in_cursor = [
+            sectors[i][0] - (sectors[i][0] - sectors[i][1]) * (float(row_sums[i]) / float(totals[i]))
+            if totals[i] > 0.0
+            else sectors[i][0]
+            for i in range(n)
+        ]
+        for i in range(n):
+            if totals[i] <= 0.0:
+                continue
+            span_i = sectors[i][0] - sectors[i][1]
+            for j in range(n):
+                val = float(mat[i, j])
+                if val <= 0.0 or totals[j] <= 0.0:
+                    continue
+                span_j = sectors[j][0] - sectors[j][1]
+                da = span_i * (val / float(totals[i]))
+                db = span_j * (val / float(totals[j]))
+                a0 = out_cursor[i]
+                a1 = a0 - da
+                out_cursor[i] = a1
+                b0 = in_cursor[j]
+                b1 = b0 - db
+                in_cursor[j] = b1
+                _draw_ribbon(a0, a1, b0, b1, palette[i], self_loop=(i == j))
+
+    pad_x = 1.42 * r_out if show_labels else 1.06 * r_out
+    pad_y = 1.20 * r_out if show_labels else 1.06 * r_out
+    ax.format(xlim=(-pad_x, pad_x), ylim=(-pad_y, pad_y), aspect="equal", grid=False, spines=False, xticks=[], yticks=[])
+    return ax
+
+
+chord_diagram = chord
+
+
+def _parse_graph_input(
+    edges_or_adj: Any,
+    nodes: Sequence[Any] | None,
+    directed: bool,
+) -> tuple[list[Any], list[tuple[int, int, float]], bool]:
+    # 1. Duck-typed NetworkX graph
+    if callable(getattr(edges_or_adj, "nodes", None)) and callable(getattr(edges_or_adj, "edges", None)):
+        nx_nodes = list(edges_or_adj.nodes())
+        node_list = list(nodes) if nodes is not None else nx_nodes
+        idx_map = {nd: i for i, nd in enumerate(node_list)}
+        is_dir = bool(directed) or (
+            callable(getattr(edges_or_adj, "is_directed", None)) and bool(edges_or_adj.is_directed())
+        )
+        edges: list[tuple[int, int, float]] = []
+        try:
+            raw_edges = list(edges_or_adj.edges(data=True))
+        except TypeError:
+            raw_edges = list(edges_or_adj.edges())
+        for e in raw_edges:
+            u, v = e[0], e[1]
+            if u not in idx_map:
+                idx_map[u] = len(node_list)
+                node_list.append(u)
+            if v not in idx_map:
+                idx_map[v] = len(node_list)
+                node_list.append(v)
+            w = 1.0
+            if len(e) >= 3:
+                if isinstance(e[2], Mapping):
+                    w = float(e[2].get("weight", 1.0))
+                else:
+                    w = float(e[2])
+            edges.append((idx_map[u], idx_map[v], w))
+        return node_list, edges, is_dir
+
+    # 2. 2D adjacency matrix (NumPy 2D or square list-of-lists)
+    is_adj = False
+    if isinstance(edges_or_adj, np.ndarray) and edges_or_adj.ndim == 2:
+        adj = np.asarray(edges_or_adj, dtype=np.float64)
+        is_adj = True
+    elif (
+        isinstance(edges_or_adj, Sequence)
+        and not isinstance(edges_or_adj, (str, bytes))
+        and len(edges_or_adj) > 0
+        and all(
+            isinstance(row, (list, np.ndarray))
+            and len(row) == len(edges_or_adj)
+            and all(isinstance(v, (int, float, np.number, bool)) for v in row)
+            for row in edges_or_adj
+        )
+    ):
+        adj = np.asarray(edges_or_adj, dtype=np.float64)
+        is_adj = True
+
+    if is_adj:
+        if adj.shape[0] != adj.shape[1]:
+            raise ValueError(f"Adjacency matrix must be square, got shape {adj.shape}")
+        n = adj.shape[0]
+        node_list = list(nodes) if nodes is not None else list(range(n))
+        if len(node_list) != n:
+            raise ValueError(f"nodes length ({len(node_list)}) != adjacency size ({n})")
+        is_dir = bool(directed)
+        edges = []
+        for i in range(n):
+            j_start = 0 if is_dir else i
+            for j in range(j_start, n):
+                w = float(adj[i, j])
+                if math.isfinite(w) and w != 0.0:
+                    edges.append((i, j, w))
+        return node_list, edges, is_dir
+
+    # 3. Edge list [(u, v), (u, v, w), ...]
+    node_list = list(nodes) if nodes is not None else []
+    idx_map = {nd: i for i, nd in enumerate(node_list)}
+    edges = []
+    for e in edges_or_adj:
+        if len(e) < 2:
+            raise ValueError(f"Edge tuple must have at least 2 elements, got {e!r}")
+        u, v = e[0], e[1]
+        if u not in idx_map:
+            idx_map[u] = len(node_list)
+            node_list.append(u)
+        if v not in idx_map:
+            idx_map[v] = len(node_list)
+            node_list.append(v)
+        w = 1.0
+        if len(e) >= 3:
+            if isinstance(e[2], Mapping):
+                w = float(e[2].get("weight", 1.0))
+            else:
+                w = float(e[2])
+        edges.append((idx_map[u], idx_map[v], w))
+    return node_list, edges, bool(directed)
+
+
+def _compute_graph_layout(
+    n: int,
+    edges: list[tuple[int, int, float]],
+    layout: str,
+    seed: int,
+) -> np.ndarray:
+    if n == 0:
+        return np.empty((0, 2), dtype=np.float64)
+    if n == 1:
+        return np.zeros((1, 2), dtype=np.float64)
+
+    kind = str(layout).strip().lower()
+    if kind == "circular":
+        angles = np.linspace(0.5 * math.pi, 0.5 * math.pi - 2.0 * math.pi, n, endpoint=False)
+        return np.column_stack([0.85 * np.cos(angles), 0.85 * np.sin(angles)])
+
+    if kind == "grid":
+        cols = int(math.ceil(math.sqrt(n)))
+        rows = int(math.ceil(n / cols))
+        coords = np.empty((n, 2), dtype=np.float64)
+        for i in range(n):
+            r, c = divmod(i, cols)
+            coords[i, 0] = float(c)
+            coords[i, 1] = float(rows - 1 - r)
+        return _normalize_positions(coords, 0.82)
+
+    if kind == "spectral":
+        adj = np.zeros((n, n), dtype=np.float64)
+        for u, v, w in edges:
+            if u != v:
+                aw = abs(float(w))
+                adj[u, v] += aw
+                adj[v, u] += aw
+        deg = np.sum(adj, axis=1)
+        lap = np.diag(deg) - adj
+        _, eigvecs = np.linalg.eigh(lap)
+        if n == 2:
+            coords = np.array([[-0.75, 0.0], [0.75, 0.0]], dtype=np.float64)
+        else:
+            coords = np.column_stack([eigvecs[:, 1], eigvecs[:, 2]])
+        return _normalize_positions(coords, 0.85)
+
+    if kind == "spring":
+        rng = np.random.default_rng(int(seed))
+        angles = np.linspace(0.0, 2.0 * math.pi, n, endpoint=False)
+        coords = np.column_stack([np.cos(angles), np.sin(angles)]) * 0.6 + rng.normal(0.0, 0.08, size=(n, 2))
+        k = math.sqrt(4.0 / float(n))
+        k2 = k * k
+        iters = 100 if n <= 60 else 60
+        mean_w = float(np.mean([abs(w) for _, _, w in edges])) if edges else 1.0
+        mean_w = max(1e-6, mean_w)
+
+        for it in range(iters):
+            temp = 0.25 * (1.0 - float(it) / float(iters))
+            disp = np.zeros_like(coords)
+
+            # Vectorized pairwise repulsion
+            diff = coords[:, None, :] - coords[None, :, :]  # (n, n, 2)
+            dist2 = np.sum(diff * diff, axis=2) + 1e-6
+            np.fill_diagonal(dist2, np.inf)
+            dist = np.sqrt(dist2)
+            rep_mag = k2 / dist2
+            disp += np.sum(diff * (rep_mag / dist)[:, :, None], axis=1)
+
+            # Edge attraction
+            for u, v, w in edges:
+                if u == v:
+                    continue
+                delta = coords[u] - coords[v]
+                d = math.hypot(float(delta[0]), float(delta[1])) + 1e-6
+                att = (d * d / k) * (abs(float(w)) / mean_w)
+                step_vec = (delta / d) * att
+                disp[u] -= step_vec
+                disp[v] += step_vec
+
+            # Limit displacement magnitude by cooling temperature
+            dlen = np.hypot(disp[:, 0], disp[:, 1])
+            scale = np.minimum(dlen, temp) / np.maximum(dlen, 1e-9)
+            coords += disp * scale[:, None]
+
+        return _normalize_positions(coords, 0.85)
+
+    raise ValueError(f"Unknown graph layout {layout!r}; expected 'spring', 'circular', 'grid', or 'spectral'")
+
+
+def graph(
+    ax: Any,
+    edges_or_adj: Any,
+    nodes: Sequence[Any] | None = None,
+    pos: Mapping[Any, Sequence[float]] | np.ndarray | None = None,
+    layout: str = "spring",
+    node_color: Any = None,
+    node_size: float | Sequence[float] = 140.0,
+    edge_color: str = "#6b7280",
+    edge_width: float = 1.1,
+    edge_alpha: float = 0.65,
+    directed: bool = False,
+    labels: Mapping[Any, str] | Sequence[str] | None = None,
+    with_labels: bool = True,
+    fontsize: float = 8.0,
+    seed: int = 42,
+) -> Any:
+    """Plot a network graph from edge list, adjacency matrix, or duck-typed NetworkX graph."""
+    node_list, edges, is_dir = _parse_graph_input(edges_or_adj, nodes, directed)
+    n = len(node_list)
+    if n == 0:
+        return ax
+
+    if pos is not None:
+        if isinstance(pos, Mapping):
+            coords = np.array([[float(pos[nd][0]), float(pos[nd][1])] for nd in node_list], dtype=np.float64)
+        else:
+            coords = np.asarray(pos, dtype=np.float64)
+            if coords.shape != (n, 2):
+                raise ValueError(f"pos shape {coords.shape} does not match ({n}, 2)")
+    else:
+        coords = _compute_graph_layout(n, edges, layout=layout, seed=seed)
+
+    # Draw edges first so nodes sit crisply on top.
+    span = max(
+        1e-6,
+        float(np.ptp(coords[:, 0])) if n > 1 else 1.0,
+        float(np.ptp(coords[:, 1])) if n > 1 else 1.0,
+    )
+    shrink = 0.042 * span if is_dir else 0.0
+    for u, v, _w in edges:
+        x0, y0 = float(coords[u, 0]), float(coords[u, 1])
+        x1, y1 = float(coords[v, 0]), float(coords[v, 1])
+        if u == v:
+            # Self-loop ring offset slightly above the node.
+            r_loop = 0.075 * span
+            th = np.linspace(0.0, 2.0 * math.pi, 28)
+            ax.plot(
+                x0 + r_loop * np.cos(th),
+                y0 + r_loop + r_loop * np.sin(th),
+                color=edge_color,
+                linewidth=float(edge_width),
+                alpha=float(edge_alpha),
+            )
+        elif is_dir:
+            dx, dy = x1 - x0, y1 - y0
+            dist = math.hypot(dx, dy)
+            if dist > 2.2 * shrink:
+                ux, uy = dx / dist, dy / dist
+                sx, sy = x0 + ux * shrink, y0 + uy * shrink
+                tx, ty = x1 - ux * shrink, y1 - uy * shrink
+            else:
+                sx, sy, tx, ty = x0, y0, x1, y1
+            ax.annotate(
+                "",
+                xy=(tx, ty),
+                xytext=(sx, sy),
+                arrowprops={
+                    "color": edge_color,
+                    "lw": float(edge_width),
+                    "head_length": 5.5,
+                    "head_width": 3.5,
+                },
+            )
+        else:
+            ax.plot(
+                [x0, x1],
+                [y0, y1],
+                color=edge_color,
+                linewidth=float(edge_width),
+                alpha=float(edge_alpha),
+            )
+
+    # Nodes
+    if _is_color_sequence(node_color):
+        node_cols = _pick_colors(n, colors=node_color)
+        sizes_arr = (
+            np.asarray(node_size, dtype=np.float64).ravel()
+            if isinstance(node_size, (Sequence, np.ndarray)) and not isinstance(node_size, str)
+            else np.full(n, float(node_size))
+        )
+        for i in range(n):
+            ax.scatter(
+                [float(coords[i, 0])],
+                [float(coords[i, 1])],
+                s=float(sizes_arr[i % sizes_arr.size]),
+                color=node_cols[i],
+                edgecolor="#FFFFFF",
+                edgewidth=0.9,
+            )
+    else:
+        single_col = str(node_color) if node_color is not None else Cycle(rc["cycle"]).color_at(0)
+        ax.scatter(
+            coords[:, 0],
+            coords[:, 1],
+            s=node_size,
+            color=single_col,
+            edgecolor="#FFFFFF",
+            edgewidth=0.9,
+        )
+
+    # Labels
+    if with_labels:
+        lbl_offset = 0.055 * span
+        for i, nd in enumerate(node_list):
+            if isinstance(labels, Mapping):
+                txt = str(labels.get(nd, nd))
+            elif isinstance(labels, Sequence) and not isinstance(labels, str):
+                txt = str(labels[i]) if i < len(labels) else str(nd)
+            else:
+                txt = str(nd)
+            ax.text(
+                float(coords[i, 0]),
+                float(coords[i, 1]) + lbl_offset,
+                txt,
+                fontsize=float(fontsize),
+                ha="center",
+                color="#22252A",
+            )
+
+    cx = 0.5 * (float(np.min(coords[:, 0])) + float(np.max(coords[:, 0])))
+    cy = 0.5 * (float(np.min(coords[:, 1])) + float(np.max(coords[:, 1])))
+    half = 0.65 * span if n > 1 else 1.0
+    ax.format(
+        xlim=(cx - half, cx + half),
+        ylim=(cy - half, cy + half),
+        aspect="equal",
+        grid=False,
+        spines=False,
+        xticks=[],
+        yticks=[],
+    )
+    return ax
+
+
+@dataclass
+class _TreeNode:
+    name: str = ""
+    length: float | None = None
+    children: list[_TreeNode] = field(default_factory=list)
+
+
+def _parse_newick(text: str) -> _TreeNode:
+    s = text.strip()
+    if s.endswith(";"):
+        s = s[:-1]
+    pos = 0
+    n = len(s)
+
+    def _skip_ws() -> None:
+        nonlocal pos
+        while pos < n and s[pos].isspace():
+            pos += 1
+
+    def _read_label() -> str:
+        nonlocal pos
+        _skip_ws()
+        if pos < n and s[pos] in ("'", '"'):
+            quote = s[pos]
+            pos += 1
+            start = pos
+            while pos < n and s[pos] != quote:
+                pos += 1
+            lbl = s[start:pos]
+            if pos < n:
+                pos += 1
+            return lbl
+        start = pos
+        while pos < n and s[pos] not in "(),:;":
+            pos += 1
+        return s[start:pos].strip()
+
+    def _read_length() -> float | None:
+        nonlocal pos
+        _skip_ws()
+        if pos < n and s[pos] == ":":
+            pos += 1
+            _skip_ws()
+            start = pos
+            while pos < n and s[pos] not in "(),;":
+                pos += 1
+            tok = s[start:pos].strip()
+            return float(tok) if tok else None
+        return None
+
+    def _parse_node() -> _TreeNode:
+        nonlocal pos
+        _skip_ws()
+        node = _TreeNode()
+        if pos < n and s[pos] == "(":
+            pos += 1
+            while True:
+                node.children.append(_parse_node())
+                _skip_ws()
+                if pos < n and s[pos] == ",":
+                    pos += 1
+                elif pos < n and s[pos] == ")":
+                    pos += 1
+                    break
+                else:
+                    raise ValueError(f"Malformed Newick string near position {pos}: {s!r}")
+        node.name = _read_label()
+        node.length = _read_length()
+        return node
+
+    if not s:
+        raise ValueError("Empty Newick string")
+    return _parse_node()
+
+
+def _parse_dict_tree(obj: Mapping[str, Any]) -> _TreeNode:
+    def _build(name: str, val: Any) -> _TreeNode:
+        if isinstance(val, Mapping):
+            children = [_build(str(k), v) for k, v in val.items()]
+            return _TreeNode(name=name, length=None, children=children)
+        return _TreeNode(name=name, length=float(val), children=[])
+
+    if len(obj) == 1:
+        k, v = next(iter(obj.items()))
+        return _build(str(k), v)
+    return _TreeNode(name="root", length=None, children=[_build(str(k), v) for k, v in obj.items()])
+
+
+def _parse_linkage_tree(z: np.ndarray) -> _TreeNode:
+    if z.ndim != 2 or z.shape[1] != 4:
+        raise ValueError(f"Linkage matrix must have shape (n-1, 4), got {z.shape}")
+    m = z.shape[0]
+    n_leaves = m + 1
+    nodes: dict[int, tuple[_TreeNode, float]] = {
+        i: (_TreeNode(name=str(i)), 0.0) for i in range(n_leaves)
+    }
+    for k in range(m):
+        c1, c2, dist = int(z[k, 0]), int(z[k, 1]), float(z[k, 2])
+        n1, h1 = nodes[c1]
+        n2, h2 = nodes[c2]
+        n1.length = max(0.0, dist - h1)
+        n2.length = max(0.0, dist - h2)
+        parent = _TreeNode(name=f"C{k}", length=0.0, children=[n1, n2])
+        nodes[n_leaves + k] = (parent, dist)
+    return nodes[n_leaves + m - 1][0]
+
+
+def phylogeny(
+    ax: Any,
+    tree: Any,
+    orientation: str = "right",
+    branch_color: str = "#22252A",
+    linewidth: float = 1.2,
+    show_labels: bool = True,
+    fontsize: float = 8.0,
+    node_size: float = 0.0,
+    *,
+    circular: bool = False,
+    polar: bool = False,
+    start: float = 0.0,
+    end: float = 360.0,
+    r_lim: tuple[float, float] = (0.15, 0.92),
+    align_leaf_label: bool = True,
+    ladderize: bool = False,
+    reverse: bool = False,
+) -> Any:
+    """Plot a rectangular or circular/polar phylogram from Newick, nested dict, or linkage matrix."""
+    if isinstance(tree, str):
+        root = _parse_newick(tree)
+    elif isinstance(tree, Mapping):
+        root = _parse_dict_tree(tree)
+    else:
+        root = _parse_linkage_tree(np.asarray(tree, dtype=np.float64))
+
+    def _apply_order(node: _TreeNode) -> int:
+        if not node.children:
+            return 1
+        counts = [(ch, _apply_order(ch), idx) for idx, ch in enumerate(node.children)]
+        if ladderize:
+            counts.sort(key=lambda item: (item[1], item[2]))
+        if reverse:
+            counts.reverse()
+        node.children = [item[0] for item in counts]
+        return sum(item[1] for item in counts)
+
+    if ladderize or reverse:
+        _apply_order(root)
+
+    # Determine whether any explicit branch lengths exist.
+    has_lengths = False
+
+    def _check_lengths(node: _TreeNode) -> None:
+        nonlocal has_lengths
+        if node.length is not None and node.length > 0.0:
+            has_lengths = True
+        for ch in node.children:
+            _check_lengths(ch)
+
+    _check_lengths(root)
+
+    leaf_counter = 0
+    depths: dict[int, float] = {}
+    slots: dict[int, float] = {}
+    leaves: list[_TreeNode] = []
+    all_nodes: list[_TreeNode] = []
+
+    def _layout(node: _TreeNode, cur_depth: float) -> float:
+        nonlocal leaf_counter
+        depths[id(node)] = cur_depth
+        all_nodes.append(node)
+        if not node.children:
+            s = float(leaf_counter)
+            leaf_counter += 1
+            slots[id(node)] = s
+            leaves.append(node)
+            return s
+        child_slots = []
+        for ch in node.children:
+            elen = float(ch.length) if (has_lengths and ch.length is not None) else 1.0
+            child_slots.append(_layout(ch, cur_depth + max(0.0, elen)))
+        s = 0.5 * (child_slots[0] + child_slots[-1])
+        slots[id(node)] = s
+        return s
+
+    _layout(root, 0.0)
+    max_depth = max(depths.values()) if depths else 1.0
+    if max_depth <= 0.0:
+        max_depth = 1.0
+    n_leaves = max(1, len(leaves))
+    max_slot = max(0.0, float(n_leaves - 1))
+
+    if circular or polar:
+        r_min, r_max = float(r_lim[0]), float(r_lim[1])
+        r_span = max(0.05, r_max - r_min)
+        start_rad = math.radians(float(start))
+        end_rad = math.radians(float(end))
+        ang_span = end_rad - start_rad
+        full_circle = abs(float(end) - float(start)) >= 359.9
+        denom = float(n_leaves) if full_circle else max(1.0, max_slot)
+
+        def _rad(d: float) -> float:
+            return r_min + (d / max_depth) * r_span
+
+        def _theta(s: float) -> float:
+            return start_rad + (s / denom) * ang_span
+
+        def _draw_circular(node: _TreeNode) -> None:
+            if not node.children:
+                return
+            rp = _rad(depths[id(node)])
+            ch_thetas = [_theta(slots[id(ch)]) for ch in node.children]
+            th_lo, th_hi = min(ch_thetas), max(ch_thetas)
+            if abs(th_hi - th_lo) > 1e-8 and rp > 1e-8:
+                arc = _arc_pts(rp, th_lo, th_hi, min_steps=10)
+                ax.plot(
+                    arc[:, 0],
+                    arc[:, 1],
+                    color=branch_color,
+                    linewidth=float(linewidth),
+                )
+            for ch, th_c in zip(node.children, ch_thetas):
+                rc_c = _rad(depths[id(ch)])
+                ca, sa = math.cos(th_c), math.sin(th_c)
+                ax.plot(
+                    [rp * ca, rc_c * ca],
+                    [rp * sa, rc_c * sa],
+                    color=branch_color,
+                    linewidth=float(linewidth),
+                )
+                _draw_circular(ch)
+
+        _draw_circular(root)
+
+        if node_size > 0.0:
+            pts = np.array(
+                [
+                    (
+                        _rad(depths[id(nd)]) * math.cos(_theta(slots[id(nd)])),
+                        _rad(depths[id(nd)]) * math.sin(_theta(slots[id(nd)])),
+                    )
+                    for nd in all_nodes
+                ],
+                dtype=np.float64,
+            )
+            ax.scatter(pts[:, 0], pts[:, 1], s=float(node_size), color=branch_color, edgewidth=0.0)
+
+        max_chars = 0
+        r_pad = max(0.035, 0.04 * r_span)
+        if show_labels:
+            for lf in leaves:
+                if not lf.name:
+                    continue
+                max_chars = max(max_chars, len(lf.name))
+                rl = _rad(depths[id(lf)])
+                th = _theta(slots[id(lf)])
+                ca, sa = math.cos(th), math.sin(th)
+                if align_leaf_label:
+                    if rl < r_max - 1e-4:
+                        ax.plot(
+                            [rl * ca, r_max * ca],
+                            [rl * sa, r_max * sa],
+                            color="#9CA3AF",
+                            linewidth=max(0.5, float(linewidth) * 0.6),
+                            linestyle=":",
+                            alpha=0.8,
+                        )
+                    r_txt = r_max + r_pad
+                else:
+                    r_txt = rl + r_pad
+                deg = math.degrees(th) % 360.0
+                # SVG rotation_deg is clockwise in screen coords (y-down),
+                # while math angles are counter-clockwise (y-up).
+                if 90.0 <= deg < 270.0:
+                    rot = 180.0 - deg
+                    ha = "right"
+                else:
+                    rot = 360.0 - deg if deg >= 270.0 else -deg
+                    ha = "left"
+                ax.text(
+                    r_txt * ca,
+                    r_txt * sa,
+                    lf.name,
+                    fontsize=float(fontsize),
+                    ha=ha,
+                    color="#22252A",
+                    rotation_deg=rot,
+                )
+
+        if show_labels and max_chars > 0:
+            label_extent = max(
+                0.24 * max(1.0, r_max),
+                (0.04 + 0.032 * max_chars) * (max(1.0, float(fontsize)) / 8.0) * max(1.0, r_max),
+            )
+            lim = r_max + r_pad + label_extent
+        else:
+            lim = r_max + 0.08 * max(1.0, r_max)
+        ax.format(
+            xlim=(-lim, lim),
+            ylim=(-lim, lim),
+            aspect="equal",
+            grid=False,
+            spines=False,
+            xticks=[],
+            yticks=[],
+        )
+        return ax
+
+    orient = str(orientation).strip().lower()
+
+    def _map(d: float, s: float) -> tuple[float, float]:
+        if orient == "right":
+            return (d, s)
+        if orient == "left":
+            return (max_depth - d, s)
+        if orient in ("up", "top"):
+            return (s, d)
+        if orient in ("down", "bottom"):
+            return (s, max_depth - d)
+        raise ValueError(f"Unknown orientation {orientation!r}; expected 'right', 'left', 'up', or 'down'")
+
+    # Draw orthogonal elbows
+    def _draw(node: _TreeNode) -> None:
+        pd = depths[id(node)]
+        for ch in node.children:
+            cd = depths[id(ch)]
+            cs = slots[id(ch)]
+            ps = slots[id(node)]
+            p0 = _map(pd, ps)
+            elbow = _map(pd, cs)
+            p1 = _map(cd, cs)
+            ax.plot(
+                [p0[0], elbow[0], p1[0]],
+                [p0[1], elbow[1], p1[1]],
+                color=branch_color,
+                linewidth=float(linewidth),
+            )
+            _draw(ch)
+
+    _draw(root)
+
+    if node_size > 0.0:
+        pts = np.array([_map(depths[id(nd)], slots[id(nd)]) for nd in all_nodes], dtype=np.float64)
+        ax.scatter(pts[:, 0], pts[:, 1], s=float(node_size), color=branch_color, edgewidth=0.0)
+
+    if show_labels:
+        d_pad = 0.03 * max_depth
+        for lf in leaves:
+            if not lf.name:
+                continue
+            ld = depths[id(lf)]
+            ls = slots[id(lf)]
+            if orient == "right":
+                lx, ly = _map(ld + d_pad, ls)
+                ha = "left"
+            elif orient == "left":
+                lx, ly = _map(ld + d_pad, ls)
+                ha = "right"
+            elif orient in ("up", "top"):
+                lx, ly = _map(ld + d_pad, ls)
+                ha = "center"
+            else:
+                lx, ly = _map(ld + d_pad, ls)
+                ha = "center"
+            ax.text(lx, ly, lf.name, fontsize=float(fontsize), ha=ha, color="#22252A")
+
+    s_pad = max(0.5, 0.1 * max(1.0, max_slot))
+    lbl_extra = 0.28 * max_depth if show_labels else 0.06 * max_depth
+    if orient == "right":
+        ax.format(xlim=(-0.05 * max_depth, max_depth + lbl_extra), ylim=(-s_pad, max_slot + s_pad), grid=False, spines=False, xticks=[], yticks=[])
+    elif orient == "left":
+        ax.format(xlim=(-lbl_extra, max_depth + 0.05 * max_depth), ylim=(-s_pad, max_slot + s_pad), grid=False, spines=False, xticks=[], yticks=[])
+    elif orient in ("up", "top"):
+        ax.format(xlim=(-s_pad, max_slot + s_pad), ylim=(-0.05 * max_depth, max_depth + lbl_extra), grid=False, spines=False, xticks=[], yticks=[])
+    else:
+        ax.format(xlim=(-s_pad, max_slot + s_pad), ylim=(-lbl_extra, max_depth + 0.05 * max_depth), grid=False, spines=False, xticks=[], yticks=[])
+    return ax
+
+
+def _normalize_sectors(sectors: Any) -> list[tuple[str, float]]:
+    if isinstance(sectors, Mapping):
+        out = [(str(k), float(v)) for k, v in sectors.items()]
+    else:
+        out = []
+        for item in sectors:
+            if isinstance(item, Mapping):
+                name = str(item["name"])
+                length = float(item.get("length", item.get("size", item.get("end", 1.0))))
+                out.append((name, length))
+            else:
+                out.append((str(item[0]), float(item[1])))
+    return [(nm, max(0.0, ln)) for nm, ln in out]
+
+
+def _parse_bed_record(rec: Any) -> tuple[str, float, float, str, float, str | None]:
+    if isinstance(rec, Mapping):
+        chrom = str(rec.get("chrom", rec.get("sector", rec.get("chr", ""))))
+        start = float(rec["start"])
+        end = float(rec["end"])
+        name = str(rec.get("name", ""))
+        score = float(rec.get("score", 1.0))
+        color = str(rec["color"]) if rec.get("color") is not None else None
+        return chrom, start, end, name, score, color
+    chrom = str(rec[0])
+    start = float(rec[1])
+    end = float(rec[2])
+    name = str(rec[3]) if len(rec) >= 4 and rec[3] is not None else ""
+    score = float(rec[4]) if len(rec) >= 5 and rec[4] is not None else 1.0
+    color = str(rec[5]) if len(rec) >= 6 and isinstance(rec[5], str) and rec[5].startswith("#") else None
+    return chrom, start, end, name, score, color
+
+
+def circos(
+    ax: Any,
+    sectors: Any,
+    tracks: Sequence[Mapping[str, Any]] | None = None,
+    links: Sequence[Any] | None = None,
+    gap_deg: float = 3.0,
+    colors: Any = None,
+    fontsize: float = 8.0,
+) -> Any:
+    """Draw a circular multi-sector genomic Circos plot with ideogram, tracks, and Bezier links."""
+    sec_list = _normalize_sectors(sectors)
+    n = len(sec_list)
+    if n == 0:
+        return ax
+
+    total_len = sum(ln for _, ln in sec_list)
+    if total_len <= 0.0:
+        return ax
+
+    gap_rad = math.radians(max(0.0, float(gap_deg)))
+    total_gap = gap_rad * n
+    if total_gap >= 1.8 * math.pi:
+        gap_rad = (0.5 * math.pi) / n
+        total_gap = gap_rad * n
+    usable_rad = 2.0 * math.pi - total_gap
+
+    cursor = 0.5 * math.pi
+    sec_map: dict[str, tuple[float, float, float, str]] = {}
+    palette = _pick_colors(n, colors=colors)
+    for i, (name, length) in enumerate(sec_list):
+        span = usable_rad * (length / total_len)
+        t0 = cursor
+        t1 = cursor - span
+        sec_map[name] = (t0, t1, max(1e-12, length), palette[i])
+        cursor = t1 - gap_rad
+
+    def _to_angle(sector_name: str, pos: float) -> float:
+        t0, t1, length, _ = sec_map[sector_name]
+        frac = min(1.0, max(0.0, float(pos) / length))
+        return t0 + (t1 - t0) * frac
+
+    # Outer ideogram ring
+    r_ideo_in, r_ideo_out = 0.90, 1.00
+    for name, (t0, t1, _, col) in sec_map.items():
+        if abs(t0 - t1) > 1e-9:
+            ax.add_polygon(_annular_sector_poly(r_ideo_in, r_ideo_out, t0, t1), facecolor=col, edgecolor="#FFFFFF", edgewidth=0.6, alpha=0.95)
+        tm = 0.5 * (t0 + t1)
+        ha = "center" if abs(math.cos(tm)) < 0.2 else ("left" if math.cos(tm) > 0.0 else "right")
+        ax.text(1.11 * math.cos(tm), 1.11 * math.sin(tm), name, fontsize=float(fontsize), ha=ha, color="#22252A")
+
+    # Concentric tracks moving inward from ideogram
+    r_cur = r_ideo_in - 0.03
+    track_h_default = 0.13
+    track_gap = 0.025
+    for trk in tracks or ():
+        ttype = str(trk.get("type", "line")).strip().lower()
+        height = float(trk.get("height", track_h_default))
+        r_hi = float(trk.get("r_outer", r_cur))
+        r_lo = float(trk.get("r_inner", max(0.18, r_hi - height)))
+        r_cur = r_lo - track_gap
+        trk_alpha = float(trk.get("alpha", 0.82))
+        trk_color = trk.get("color")
+        trk_data = trk.get("data", {})
+
+        # Subtle background arc bands per sector
+        for name, (t0, t1, _, _) in sec_map.items():
+            if abs(t0 - t1) > 1e-9:
+                ax.add_polygon(_annular_sector_poly(r_lo, r_hi, t0, t1), facecolor="#F3F4F6", edgecolor="#D0D4D9", edgewidth=0.35, alpha=0.55)
+
+        if ttype == "bed":
+            records = trk_data if not isinstance(trk_data, Mapping) else [r for lst in trk_data.values() for r in lst]
+            for rec in records:
+                chrom, s, e, _nm, _sc, rec_col = _parse_bed_record(rec)
+                if chrom not in sec_map:
+                    continue
+                a0 = _to_angle(chrom, s)
+                a1 = _to_angle(chrom, e)
+                if abs(a0 - a1) < 1e-4:
+                    a1 = a0 - 0.008
+                use_col = rec_col if rec_col is not None else (trk_color if trk_color is not None else sec_map[chrom][3])
+                ax.add_polygon(_annular_sector_poly(r_lo, r_hi, a0, a1, min_steps=4), facecolor=use_col, edgecolor="none", edgewidth=0.0, alpha=trk_alpha)
+            continue
+
+        # Normalize per-sector numeric tracks (`{sec: vals}` or `{sec: (pos, vals)}`)
+        per_sec: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+        all_vals: list[np.ndarray] = []
+        if isinstance(trk_data, Mapping):
+            for sec_name, item in trk_data.items():
+                if sec_name not in sec_map:
+                    continue
+                _, _, sec_len, _ = sec_map[sec_name]
+                if isinstance(item, tuple) and len(item) == 2:
+                    p_arr = np.asarray(item[0], dtype=np.float64).ravel()
+                    v_arr = np.asarray(item[1], dtype=np.float64).ravel()
+                else:
+                    v_arr = np.asarray(item, dtype=np.float64).ravel()
+                    p_arr = np.linspace(0.0, sec_len, v_arr.size) if v_arr.size > 1 else np.array([0.5 * sec_len])
+                per_sec[sec_name] = (p_arr, v_arr)
+                fin = v_arr[np.isfinite(v_arr)]
+                if fin.size > 0:
+                    all_vals.append(fin)
+        if not all_vals:
+            continue
+        concat_v = np.concatenate(all_vals)
+        vmin = float(trk["vmin"]) if "vmin" in trk else float(np.min(concat_v))
+        vmax = float(trk["vmax"]) if "vmax" in trk else float(np.max(concat_v))
+        vspan = vmax - vmin if vmax > vmin else 1.0
+
+        if ttype == "heatmap":
+            cm = Colormap(trk.get("cmap", "Viridis"))
+            for sec_name, (p_arr, v_arr) in per_sec.items():
+                _, _, sec_len, _ = sec_map[sec_name]
+                k = v_arr.size
+                if k == 0:
+                    continue
+                edges = np.linspace(0.0, sec_len, k + 1)
+                for j in range(k):
+                    val = float(v_arr[j])
+                    if not math.isfinite(val):
+                        continue
+                    t_norm = (val - vmin) / vspan
+                    a0 = _to_angle(sec_name, float(edges[j]))
+                    a1 = _to_angle(sec_name, float(edges[j + 1]))
+                    ax.add_polygon(_annular_sector_poly(r_lo, r_hi, a0, a1, min_steps=3), facecolor=cm.sample(t_norm), edgecolor="none", edgewidth=0.0, alpha=trk_alpha)
+        elif ttype == "bar":
+            for sec_name, (p_arr, v_arr) in per_sec.items():
+                _, _, sec_len, sec_col = sec_map[sec_name]
+                use_col = trk_color if trk_color is not None else sec_col
+                k = v_arr.size
+                if k == 0:
+                    continue
+                edges = np.linspace(0.0, sec_len, k + 1)
+                for j in range(k):
+                    val = float(v_arr[j])
+                    if not math.isfinite(val):
+                        continue
+                    frac = min(1.0, max(0.0, (val - vmin) / vspan))
+                    r_top = r_lo + frac * (r_hi - r_lo)
+                    if r_top <= r_lo + 1e-6:
+                        continue
+                    a0 = _to_angle(sec_name, float(edges[j]))
+                    a1 = _to_angle(sec_name, float(edges[j + 1]))
+                    ax.add_polygon(_annular_sector_poly(r_lo, r_top, a0, a1, min_steps=3), facecolor=use_col, edgecolor="none", edgewidth=0.0, alpha=trk_alpha)
+        elif ttype == "scatter":
+            ms = float(trk.get("s", 10.0))
+            for sec_name, (p_arr, v_arr) in per_sec.items():
+                use_col = trk_color if trk_color is not None else sec_map[sec_name][3]
+                angs = np.array([_to_angle(sec_name, float(p)) for p in p_arr])
+                fracs = np.clip((v_arr - vmin) / vspan, 0.0, 1.0)
+                rs = r_lo + fracs * (r_hi - r_lo)
+                valid = np.isfinite(rs)
+                if np.any(valid):
+                    ax.scatter(rs[valid] * np.cos(angs[valid]), rs[valid] * np.sin(angs[valid]), s=ms, color=use_col, alpha=trk_alpha, edgewidth=0.0)
+        else:  # "line"
+            lw = float(trk.get("lw", trk.get("linewidth", 1.1)))
+            for sec_name, (p_arr, v_arr) in per_sec.items():
+                use_col = trk_color if trk_color is not None else sec_map[sec_name][3]
+                angs = np.array([_to_angle(sec_name, float(p)) for p in p_arr])
+                fracs = np.clip((v_arr - vmin) / vspan, 0.0, 1.0)
+                rs = r_lo + fracs * (r_hi - r_lo)
+                valid = np.isfinite(rs)
+                for s_i, e_i in _finite_runs(valid):
+                    if e_i - s_i >= 2:
+                        ax.plot(rs[s_i:e_i] * np.cos(angs[s_i:e_i]), rs[s_i:e_i] * np.sin(angs[s_i:e_i]), color=use_col, linewidth=lw, alpha=trk_alpha)
+
+    # Inner quadratic-Bezier links
+    r_link = max(0.14, r_cur)
+    for lk in links or ():
+        if isinstance(lk, Mapping):
+            s1 = str(lk.get("source", lk.get("chrom1", "")))
+            s2 = str(lk.get("target", lk.get("chrom2", "")))
+            p1_lo = float(lk.get("start1", lk.get("pos1", 0.0)))
+            p1_hi = float(lk.get("end1", p1_lo))
+            p2_lo = float(lk.get("start2", lk.get("pos2", 0.0)))
+            p2_hi = float(lk.get("end2", p2_lo))
+            l_col = lk.get("color")
+            l_alpha = float(lk.get("alpha", 0.55))
+        elif len(lk) >= 6 and isinstance(lk[4], (int, float, np.number)) and isinstance(lk[5], (int, float, np.number)):
+            s1, p1_lo, p1_hi, s2, p2_lo, p2_hi = str(lk[0]), float(lk[1]), float(lk[2]), str(lk[3]), float(lk[4]), float(lk[5])
+            l_col = lk[6] if len(lk) >= 7 else None
+            l_alpha = float(lk[7]) if len(lk) >= 8 else 0.55
+        else:
+            s1, p1_lo, s2, p2_lo = str(lk[0]), float(lk[1]), str(lk[2]), float(lk[3])
+            p1_hi, p2_hi = p1_lo, p2_lo
+            l_col = lk[4] if len(lk) >= 5 else None
+            l_alpha = float(lk[5]) if len(lk) >= 6 else 0.55
+
+        if s1 not in sec_map or s2 not in sec_map:
+            continue
+        use_col = str(l_col) if l_col is not None else sec_map[s1][3]
+        if p1_hi > p1_lo and p2_hi > p2_lo:
+            a0, a1 = _to_angle(s1, p1_lo), _to_angle(s1, p1_hi)
+            b0, b1 = _to_angle(s2, p2_lo), _to_angle(s2, p2_hi)
+            c1 = _quad_bezier_pts((r_link * math.cos(a1), r_link * math.sin(a1)), (0.0, 0.0), (r_link * math.cos(b0), r_link * math.sin(b0)), steps=20)
+            arc_b = _arc_pts(r_link, b0, b1, min_steps=4)
+            c2 = _quad_bezier_pts((r_link * math.cos(b1), r_link * math.sin(b1)), (0.0, 0.0), (r_link * math.cos(a0), r_link * math.sin(a0)), steps=20)
+            arc_a = _arc_pts(r_link, a0, a1, min_steps=4)
+            poly = np.vstack([c1, arc_b[1:], c2[1:], arc_a[1:-1]])
+            ax.add_polygon(poly, facecolor=use_col, edgecolor="none", edgewidth=0.0, alpha=l_alpha)
+        else:
+            a = _to_angle(s1, p1_lo)
+            b = _to_angle(s2, p2_lo)
+            curve = _quad_bezier_pts((r_link * math.cos(a), r_link * math.sin(a)), (0.0, 0.0), (r_link * math.cos(b), r_link * math.sin(b)), steps=26)
+            ax.plot(curve[:, 0], curve[:, 1], color=use_col, linewidth=1.2, alpha=l_alpha)
+
+    ax.format(xlim=(-1.35, 1.35), ylim=(-1.30, 1.30), aspect="equal", grid=False, spines=False, xticks=[], yticks=[])
+    return ax
+
+
+def circos_bed(
+    ax: Any,
+    sectors: Any,
+    bed_records: Any,
+    links: Sequence[Any] | None = None,
+    **kwargs: Any,
+) -> Any:
+    """Convenience Circos wrapper rendering one or more BED interval tracks."""
+    if isinstance(bed_records, Mapping):
+        tracks = [{"type": "bed", "name": str(k), "data": v} for k, v in bed_records.items()]
+    else:
+        tracks = [{"type": "bed", "data": list(bed_records)}]
+    return circos(ax, sectors, tracks=tracks, links=links, **kwargs)
+
+
+def bed(
+    ax: Any,
+    bed_records: Sequence[Any],
+    *,
+    color: str | None = None,
+    colors: Any = None,
+    row_height: float = 0.6,
+    alpha: float = 0.88,
+    edgecolor: str = "#22252A",
+    fontsize: float = 7.5,
+    show_labels: bool = True,
+) -> Any:
+    """Plot linear genomic BED interval tracks grouped by chromosome."""
+    parsed = [_parse_bed_record(rec) for rec in bed_records]
+    if not parsed:
+        return ax
+
+    chroms: list[str] = []
+    chrom_idx: dict[str, int] = {}
+    for ch, *_ in parsed:
+        if ch not in chrom_idx:
+            chrom_idx[ch] = len(chroms)
+            chroms.append(ch)
+
+    palette = _pick_colors(len(chroms), colors=colors if colors is not None else color)
+    rh = max(0.1, float(row_height))
+    half_h = 0.5 * rh
+
+    for ch, start, end, name, _score, rec_col in parsed:
+        row = float(chrom_idx[ch])
+        w = max(1e-6, end - start)
+        use_col = rec_col if rec_col is not None else palette[chrom_idx[ch]]
+        ax.add_rect(start, row - half_h, w, rh, facecolor=use_col, edgecolor=edgecolor, edgewidth=0.6, alpha=float(alpha))
+        if show_labels and name:
+            ax.text(start + 0.5 * w, row + half_h + 0.08, name, fontsize=float(fontsize), ha="center", color="#22252A")
+
+    ax.format(
+        yticks=[float(i) for i in range(len(chroms))],
+        yticklabels=chroms,
+        ylim=(-0.7, len(chroms) - 0.1),
+        grid=False,
+    )
+    return ax
+
+
+def _extract_geo_rings(geom: Any) -> list[np.ndarray]:
+    """Extract exterior `(N, 2)` polygon rings from GeoJSON dicts, `__geo_interface__`, or arrays."""
+    if hasattr(geom, "__geo_interface__"):
+        geom = geom.__geo_interface__
+    if isinstance(geom, Mapping):
+        gtype = str(geom.get("type", ""))
+        if gtype == "Feature":
+            return _extract_geo_rings(geom["geometry"])
+        if gtype == "Polygon":
+            coords = geom.get("coordinates", ())
+            return [np.asarray(coords[0], dtype=np.float64)] if coords else []
+        if gtype == "MultiPolygon":
+            rings: list[np.ndarray] = []
+            for poly_coords in geom.get("coordinates", ()):
+                if poly_coords:
+                    rings.append(np.asarray(poly_coords[0], dtype=np.float64))
+            return rings
+        return []
+
+    arr_like = geom
+    if isinstance(arr_like, np.ndarray):
+        if arr_like.ndim == 2 and arr_like.shape[1] == 2:
+            return [arr_like.astype(np.float64, copy=False)]
+        if arr_like.ndim == 3 and arr_like.shape[2] == 2:
+            return [arr_like[i].astype(np.float64, copy=False) for i in range(arr_like.shape[0])]
+    if isinstance(arr_like, Sequence) and not isinstance(arr_like, (str, bytes)) and len(arr_like) > 0:
+        first = arr_like[0]
+        if (
+            isinstance(first, (Sequence, np.ndarray))
+            and not isinstance(first, (str, bytes))
+            and len(first) == 2
+            and isinstance(first[0], (int, float, np.number))
+        ):
+            return [np.asarray(arr_like, dtype=np.float64)]
+        rings = []
+        for sub in arr_like:
+            rings.extend(_extract_geo_rings(sub))
+        return rings
+    return []
+
+
+_COUNTRY_ALIASES: dict[str, str] = {
+    "usa": "United States of America",
+    "us": "United States of America",
+    "united states": "United States of America",
+    "uk": "United Kingdom",
+    "gb": "United Kingdom",
+    "gbr": "United Kingdom",
+    "great britain": "United Kingdom",
+    "russia": "Russia",
+    "south korea": "South Korea",
+    "north korea": "North Korea",
+    "czechia": "Czechia",
+    "czech republic": "Czechia",
+}
+
+
+def _resolve_country_geometries(
+    country_values: Mapping[str, float],
+) -> tuple[list[Any], list[float]]:
+    lookup: dict[str, float] = {}
+    for k, v in country_values.items():
+        key_norm = str(k).strip().lower()
+        lookup[key_norm] = float(v)
+        if key_norm in _COUNTRY_ALIASES:
+            lookup[_COUNTRY_ALIASES[key_norm].lower()] = float(v)
+
+    geoms: list[Any] = []
+    vals: list[float] = []
+
+    try:
+        import os
+        import cartopy.io.shapereader as shpreader  # type: ignore[import-not-found]
+
+        shp_path = shpreader.natural_earth(
+            resolution="110m", category="cultural", name="admin_0_countries"
+        )
+        if shp_path and os.path.exists(shp_path):
+            for rec in shpreader.Reader(shp_path).records():
+                attrs = rec.attributes
+                candidates = [
+                    attrs.get("ISO_A3"),
+                    attrs.get("ADM0_A3"),
+                    attrs.get("ISO_A2"),
+                    attrs.get("NAME"),
+                    attrs.get("NAME_LONG"),
+                    attrs.get("ADMIN"),
+                    attrs.get("FORMAL_EN"),
+                    attrs.get("SOVEREIGNT"),
+                ]
+                matched_val = float("nan")
+                for cand in candidates:
+                    if cand is None:
+                        continue
+                    ck = str(cand).strip().lower()
+                    if ck and ck != "-99" and ck in lookup:
+                        matched_val = lookup[ck]
+                        break
+                geoms.append(rec.geometry)
+                vals.append(matched_val)
+            if geoms:
+                return geoms, vals
+    except Exception:
+        pass
+
+    # Fallback lightweight country bounding polygons if cartopy Natural Earth is unavailable.
+    fallback_boxes: dict[str, tuple[float, float, float, float]] = {
+        "usa": (-125.0, -66.0, 24.0, 49.0),
+        "can": (-141.0, -52.0, 42.0, 70.0),
+        "mex": (-117.0, -86.0, 14.0, 32.0),
+        "bra": (-74.0, -34.0, -34.0, 5.0),
+        "gbr": (-8.0, 2.0, 50.0, 59.0),
+        "fra": (-5.0, 8.0, 42.0, 51.0),
+        "deu": (6.0, 15.0, 47.0, 55.0),
+        "chn": (73.0, 135.0, 18.0, 53.0),
+        "ind": (68.0, 97.0, 8.0, 35.0),
+        "jpn": (129.0, 146.0, 31.0, 45.0),
+        "aus": (113.0, 154.0, -44.0, -10.0),
+    }
+    for code, (x0, x1, y0, y1) in fallback_boxes.items():
+        poly = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+        geoms.append(poly)
+        vals.append(lookup.get(code, float("nan")))
+    return geoms, vals
+
+
+def choropleth(
+    ax: Any,
+    geometries: Any,
+    values: Any = None,
+    cmap: Any = "Viridis",
+    vmin: float | None = None,
+    vmax: float | None = None,
+    edgecolor: str = "#22252A",
+    edgewidth: float = 0.5,
+    alpha: float = 0.9,
+    colorbar: bool = True,
+    label: str | None = None,
+    *,
+    country: bool = False,
+    missing_kw: Mapping[str, Any] | None = None,
+) -> Mappable:
+    """Plot a choropleth map from polygons, GeoJSON, GeoDataFrame, or country names/ISO codes."""
+    geom_list: list[Any]
+    raw_vals = values
+
+    if country:
+        if isinstance(geometries, Mapping):
+            c_map = {str(k): float(v) for k, v in geometries.items()}
+        else:
+            names = list(geometries)
+            if raw_vals is None:
+                c_map = {str(n): float("nan") for n in names}
+            else:
+                v_list = list(raw_vals)
+                c_map = {str(n): float(v) for n, v in zip(names, v_list)}
+        geom_list, raw_vals = _resolve_country_geometries(c_map)
+    elif isinstance(geometries, Mapping) and geometries.get("type") == "FeatureCollection":
+        features = list(geometries.get("features", ()))
+        geom_list = [f["geometry"] for f in features]
+        if isinstance(raw_vals, str):
+            raw_vals = [f.get("properties", {}).get(raw_vals, float("nan")) for f in features]
+    elif hasattr(geometries, "geometry"):
+        geom_list = list(geometries.geometry)
+        if isinstance(raw_vals, str) and hasattr(geometries, "__getitem__"):
+            raw_vals = list(geometries[raw_vals])
+    else:
+        geom_list = list(geometries)
+
+    val_arr = np.asarray(raw_vals, dtype=np.float64).ravel()
+    if len(geom_list) != val_arr.size:
+        raise ValueError(f"geometries count ({len(geom_list)}) != values count ({val_arr.size})")
+
+    finite = val_arr[np.isfinite(val_arr)]
+    dmin = float(np.min(finite)) if finite.size > 0 else 0.0
+    dmax = float(np.max(finite)) if finite.size > 0 else 1.0
+    eff_vmin = float(vmin) if vmin is not None else dmin
+    eff_vmax = float(vmax) if vmax is not None else dmax
+    span = eff_vmax - eff_vmin if eff_vmax > eff_vmin else 1.0
+
+    mk = dict(missing_kw) if missing_kw is not None else {}
+    miss_fc = str(mk.get("facecolor", mk.get("color", "#e5e7eb")))
+    miss_ec = str(mk.get("edgecolor", edgecolor))
+    miss_ew = float(mk.get("edgewidth", mk.get("linewidth", edgewidth)))
+    miss_alpha = float(mk.get("alpha", alpha))
+    miss_hatch = mk.get("hatch")
+
+    cm = cmap if isinstance(cmap, Colormap) else Colormap(cmap)
+    for geom, v in zip(geom_list, val_arr):
+        rings = _extract_geo_rings(geom)
+        if not rings:
+            continue
+        is_fin = math.isfinite(float(v))
+        col = cm.sample((float(v) - eff_vmin) / span) if is_fin else miss_fc
+        ec = edgecolor if is_fin else miss_ec
+        ew = float(edgewidth) if is_fin else miss_ew
+        al = float(alpha) if is_fin else miss_alpha
+        ht = None if is_fin else miss_hatch
+        for ring in rings:
+            if ring.ndim == 2 and ring.shape[0] >= 3 and ring.shape[1] >= 2:
+                pts = ring[:, :2]
+                valid = np.all(np.isfinite(pts), axis=1)
+                if np.count_nonzero(valid) >= 3:
+                    ax.add_polygon(
+                        pts[valid],
+                        facecolor=col,
+                        edgecolor=ec,
+                        edgewidth=ew,
+                        alpha=al,
+                        hatch=ht,
+                    )
+
+    mappable = Mappable(cm.to_megaplot_name(), eff_vmin, eff_vmax, ax._id)
+    ax._last_mappable = mappable
+    ax.format(aspect="equal", grid=False)
+    if colorbar:
+        ax.colorbar(mappable, label=label)
+    return mappable
+
+
+def _anchor_to_bounds(anchor: str | Sequence[float], size: float | Sequence[float]) -> list[float]:
+    if isinstance(size, Sequence) and not isinstance(size, (str, bytes)):
+        w, h = float(size[0]), float(size[1])
+    else:
+        w = h = float(size)
+    if isinstance(anchor, Sequence) and not isinstance(anchor, (str, bytes)):
+        return [float(anchor[0]), float(anchor[1]), w, h]
+    key = str(anchor).strip().lower()
+    pad = 0.03
+    if key in ("ur", "upper right"):
+        return [1.0 - w - pad, 1.0 - h - pad, w, h]
+    if key in ("ul", "upper left"):
+        return [pad, 1.0 - h - pad, w, h]
+    if key in ("ll", "lower left"):
+        return [pad, pad, w, h]
+    if key in ("lr", "lower right"):
+        return [1.0 - w - pad, pad, w, h]
+    if key in ("uc", "upper center"):
+        return [0.5 - 0.5 * w, 1.0 - h - pad, w, h]
+    if key in ("lc", "lower center"):
+        return [0.5 - 0.5 * w, pad, w, h]
+    return [1.0 - w - pad, 1.0 - h - pad, w, h]
+
+
+def hawkeye(
+    ax: Any,
+    extent: Sequence[float],
+    bounds: Sequence[float] | None = None,
+    proj: str = "pcarree",
+    box_color: str = "#d62728",
+    box_lw: float = 1.5,
+    *,
+    size: float | Sequence[float] = 0.25,
+    anchor: str | Sequence[float] = "ur",
+    connector: bool = True,
+    shape: str = "box",
+    target: str = "box",
+    indicator_kw: Mapping[str, Any] | None = None,
+    overview_extent: Sequence[float] | None = None,
+) -> Any:
+    """Add an inset geographic overview map highlighting a region `(lon0, lon1, lat0, lat1)` or point `(lon, lat)`."""
+    arg_vals = [float(v) for v in extent]
+    if len(arg_vals) not in (2, 4):
+        raise ValueError(
+            f"hawkeye() expects a 4-tuple (lon0, lon1, lat0, lat1) or 2-tuple (lon, lat), got {extent!r}"
+        )
+
+    ind_kw = dict(indicator_kw) if indicator_kw is not None else {}
+    ind_col = str(ind_kw.get("color", ind_kw.get("edgecolor", box_color)))
+    ind_lw = float(ind_kw.get("linewidth", ind_kw.get("lw", box_lw)))
+
+    proj_key = str(proj).strip().lower()
+    canon_proj = _GEO_PROJECTION_ALIASES.get(proj_key)
+    if canon_proj is None:
+        raise ValueError(f"Unknown geo projection for hawkeye(): {proj!r}")
+
+    if len(arg_vals) == 4:
+        lon0, lon1, lat0, lat1 = arg_vals
+        eff_bounds = list(bounds) if bounds is not None else [0.03, 0.03, 0.28, 0.24]
+        center_lon = 0.5 * (lon0 + lon1) if canon_proj == "orthographic" else None
+        center_lat = 0.5 * (lat0 + lat1) if canon_proj == "orthographic" else None
+    else:
+        tx, ty = arg_vals[0], arg_vals[1]
+        eff_bounds = list(bounds) if bounds is not None else _anchor_to_bounds(anchor, size)
+        center_lon = tx if canon_proj == "orthographic" else None
+        center_lat = ty if canon_proj == "orthographic" else None
+
+    inset = ax.inset_axes([float(b) for b in eff_bounds], indicate_zoom=False)
+    inset._handle.set_axes_projection_geo(
+        inset._id,
+        projection=canon_proj,
+        center_lon=center_lon,
+        center_lat=center_lat,
+        show_coastlines=True,
+        show_graticules=True,
+        ocean_color="#dcebf8",
+        land_color="#ebe6dc",
+        show_borders=False,
+        show_rivers=False,
+    )
+
+    if len(arg_vals) == 4:
+        if str(target).strip().lower() == "circle":
+            cx, cy = 0.5 * (lon0 + lon1), 0.5 * (lat0 + lat1)
+            rx, ry = 0.5 * abs(lon1 - lon0), 0.5 * abs(lat1 - lat0)
+            th = np.linspace(0.0, 2.0 * np.pi, 65)
+            inset.plot(cx + rx * np.cos(th), cy + ry * np.sin(th), color=ind_col, linewidth=ind_lw)
+        else:
+            n_edge = 24
+            bottom_lon = np.linspace(lon0, lon1, n_edge)
+            bottom_lat = np.full(n_edge, lat0)
+            right_lon = np.full(n_edge, lon1)
+            right_lat = np.linspace(lat0, lat1, n_edge)
+            top_lon = np.linspace(lon1, lon0, n_edge)
+            top_lat = np.full(n_edge, lat1)
+            left_lon = np.full(n_edge, lon0)
+            left_lat = np.linspace(lat1, lat0, n_edge)
+            box_lon = np.concatenate([bottom_lon, right_lon[1:], top_lon[1:], left_lon[1:]])
+            box_lat = np.concatenate([bottom_lat, right_lat[1:], top_lat[1:], left_lat[1:]])
+            inset.plot(box_lon, box_lat, color=ind_col, linewidth=ind_lw)
+    else:
+        tx, ty = arg_vals[0], arg_vals[1]
+        if overview_extent is not None and len(overview_extent) == 4:
+            e0, e1, e2, e3 = (float(v) for v in overview_extent)
+            inset.format(lonlim=(e0, e1), latlim=(e2, e3))
+        else:
+            inset.format(lonlim=(-180.0, 180.0), latlim=(-85.0, 85.0))
+
+        if str(target).strip().lower() == "circle":
+            th = np.linspace(0.0, 2.0 * np.pi, 49)
+            inset.plot(tx + 8.0 * np.cos(th), ty + 8.0 * np.sin(th), color=ind_col, linewidth=ind_lw)
+            inset.scatter([tx], [ty], s=18.0, color=ind_col)
+        else:
+            dx, dy = 8.0, 6.0
+            inset.plot(
+                [tx - dx, tx + dx, tx + dx, tx - dx, tx - dx],
+                [ty - dy, ty - dy, ty + dy, ty + dy, ty - dy],
+                color=ind_col,
+                linewidth=ind_lw,
+            )
+            inset.scatter([tx], [ty], s=16.0, color=ind_col)
+
+        if str(shape).strip().lower() == "circle":
+            th = np.linspace(0.0, 2.0 * np.pi, 65)
+            inset.plot(tx + 170.0 * np.cos(th), np.clip(ty + 80.0 * np.sin(th), -85.0, 85.0), color="#6B7280", linewidth=0.7, alpha=0.5)
+
+        if connector:
+            host_bounds = _find_axes_bounds_from_layout(ax)
+            if host_bounds is not None:
+                (hx0, hx1), (hy0, hy1) = host_bounds
+                bx, by, bw, bh = (float(v) for v in eff_bounds)
+                cx_box = hx0 + (bx + 0.5 * bw) * (hx1 - hx0)
+                cy_box = hy0 + (by + 0.5 * bh) * (hy1 - hy0)
+                ax.plot(
+                    [tx, cx_box],
+                    [ty, cy_box],
+                    color=ind_col,
+                    linewidth=max(0.7, ind_lw * 0.75),
+                    linestyle="--",
+                    alpha=0.7,
+                )
+            ax.scatter([tx], [ty], s=20.0, color=ind_col)
+
+    return inset
+
+
+def _find_axes_display_scale(
+    ax: Any,
+    x_arr: np.ndarray,
+    y_arr: np.ndarray,
+) -> tuple[float, float]:
+    """Return `(sx, sy)` mapping data `(dx, dy)` to canvas display deltas `(dx*sx, dy*sy)`."""
+    try:
+        layout = json.loads(ax._handle.layout_json())
+    except Exception:
+        return 1.0, -1.0
+
+    def _search(entry: dict[str, Any]) -> dict[str, Any] | None:
+        if int(entry.get("axes_id", -1)) == int(ax._id):
+            return entry
+        for key in ("panels", "insets"):
+            for child in entry.get(key, ()):
+                found = _search(child["axes"])
+                if found is not None:
+                    return found
+        return None
+
+    found_entry: dict[str, Any] | None = None
+    for entry in layout.get("axes", ()):
+        found_entry = _search(entry)
+        if found_entry is not None:
+            break
+    if found_entry is None:
+        return 1.0, -1.0
+
+    pb = found_entry.get("plot_box") or {}
+    xb = found_entry.get("x_bounds")
+    yb = found_entry.get("y_bounds")
+    pw = float(pb.get("width", 1.0))
+    ph = float(pb.get("height", 1.0))
+    if pw <= 0.0:
+        pw = 1.0
+    if ph <= 0.0:
+        ph = 1.0
+
+    x_span = float(xb[1]) - float(xb[0]) if xb is not None else 1.0
+    y_span = float(yb[1]) - float(yb[0]) if yb is not None else 1.0
+    if (
+        xb is not None
+        and yb is not None
+        and xb == [0.0, 1.0]
+        and yb == [0.0, 1.0]
+        and (
+            float(np.min(x_arr)) < 0.0
+            or float(np.max(x_arr)) > 1.0
+            or float(np.min(y_arr)) < 0.0
+            or float(np.max(y_arr)) > 1.0
+        )
+    ):
+        x_span = float(np.ptp(x_arr)) or 1.0
+        y_span = float(np.ptp(y_arr)) or 1.0
+
+    sx = pw / x_span if abs(x_span) > 1e-12 else 1.0
+    sy = -ph / y_span if abs(y_span) > 1e-12 else -1.0
+    return sx, sy
+
+
+def _emit_curved_text_item(
+    ax: Any,
+    px: float,
+    py: float,
+    text_str: str,
+    fontsize: float,
+    color: str,
+    rotation_deg: float,
+    border: bool,
+    bordercolor: str,
+    borderwidth: float,
+) -> None:
+    text_fn = ax.text
+    try:
+        params = inspect.signature(text_fn).parameters
+        has_varkw = any(p.kind == inspect.Parameter.VAR_KEYWORD for p in params.values())
+        supports_rot = "rotation_deg" in params or has_varkw
+        supports_border = "border" in params or has_varkw
+    except (TypeError, ValueError):
+        supports_rot = False
+        supports_border = False
+
+    if supports_rot:
+        kw: dict[str, Any] = {
+            "fontsize": fontsize,
+            "color": color,
+            "ha": "center",
+            "rotation_deg": rotation_deg,
+        }
+        if supports_border and border:
+            kw["border"] = True
+            kw["bordercolor"] = bordercolor
+            kw["borderwidth"] = float(borderwidth)
+        text_fn(px, py, text_str, **kw)
+        return
+
+    handle = getattr(ax, "_handle", None)
+    if handle is not None and hasattr(handle, "add_annotation") and hasattr(ax, "_id"):
+        handle.add_annotation(
+            ax._id,
+            text_str,
+            px,
+            py,
+            color=color,
+            font_size=fontsize,
+            align="center",
+            in_axes_fraction=False,
+            rotation_deg=rotation_deg,
+            border_color=bordercolor if border else None,
+            border_width=float(borderwidth) if border else None,
+        )
+        return
+
+    text_fn(px, py, text_str, fontsize=fontsize, color=color, ha="center")
+
+
+def curvedtext(
+    ax: Any,
+    x: Any,
+    y: Any,
+    text: str,
+    fontsize: float = 8.5,
+    color: str = "#22252A",
+    offset: float = 0.0,
+    upright: bool = True,
+    border: bool = False,
+    bordercolor: str = "#FFFFFF",
+    borderwidth: float = 1.5,
+    **kwargs: Any,
+) -> Any:
+    """Place tangent-rotated characters spaced by arc length along polyline `(x, y)`."""
+    s_text = str(text)
+    if not s_text:
+        return ax
+    x_arr = np.asarray(x, dtype=np.float64).ravel()
+    y_arr = np.asarray(y, dtype=np.float64).ravel()
+    if x_arr.size != y_arr.size:
+        raise ValueError(f"curvedtext() x length ({x_arr.size}) != y length ({y_arr.size})")
+    valid = np.isfinite(x_arr) & np.isfinite(y_arr)
+    x_arr = x_arr[valid]
+    y_arr = y_arr[valid]
+    if x_arr.size < 2:
+        raise ValueError("curvedtext() requires at least 2 finite polyline points")
+
+    ds = np.hypot(np.diff(x_arr), np.diff(y_arr))
+    arc = np.concatenate([[0.0], np.cumsum(ds)])
+    total_len = float(arc[-1])
+    fs = float(fontsize)
+    if total_len <= 1e-12:
+        _emit_curved_text_item(
+            ax,
+            float(x_arr[0]),
+            float(y_arr[0]),
+            s_text,
+            fs,
+            color,
+            0.0,
+            bool(border),
+            str(bordercolor),
+            float(borderwidth),
+        )
+        return ax
+
+    n_chars = len(s_text)
+    # Keep character spacing balanced along the curve while staying inside endpoints.
+    default_step = max(
+        total_len * 0.015,
+        min(total_len * 0.9 / max(1, n_chars), total_len * 0.045 * (fs / 8.5)),
+    )
+    step_len = float(kwargs.pop("spacing", default_step))
+    total_text_len = step_len * max(0, n_chars - 1)
+    if total_text_len > 0.94 * total_len and n_chars > 1:
+        step_len = (0.94 * total_len) / float(n_chars - 1)
+        total_text_len = step_len * float(n_chars - 1)
+
+    start_s = 0.5 * (total_len - total_text_len)
+    off = float(offset)
+    sx, sy = _find_axes_display_scale(ax, x_arr, y_arr)
+
+    for i, ch in enumerate(s_text):
+        if ch.isspace():
+            continue
+        sk = start_s + float(i) * step_len
+        seg = int(np.searchsorted(arc, sk, side="right")) - 1
+        seg = max(0, min(x_arr.size - 2, seg))
+        seg_len = float(ds[seg])
+        frac = (sk - float(arc[seg])) / seg_len if seg_len > 1e-12 else 0.0
+        dx = float(x_arr[seg + 1] - x_arr[seg])
+        dy = float(y_arr[seg + 1] - y_arr[seg])
+        px = float(x_arr[seg]) + frac * dx
+        py = float(y_arr[seg]) + frac * dy
+        if off != 0.0 and seg_len > 1e-12:
+            tx = dx / seg_len
+            ty = dy / seg_len
+            px += -ty * off
+            py += tx * off
+
+        if seg_len > 1e-12:
+            angle = math.degrees(math.atan2(dy * sy, dx * sx))
+            if upright:
+                if angle > 90.0:
+                    angle -= 180.0
+                elif angle < -90.0:
+                    angle += 180.0
+        else:
+            angle = 0.0
+
+        _emit_curved_text_item(
+            ax,
+            px,
+            py,
+            ch,
+            fs,
+            color,
+            angle,
+            bool(border),
+            str(bordercolor),
+            float(borderwidth),
+        )
+    return ax
+
+
+def align_text(
+    ax: Any,
+    texts_or_points: Sequence[Any] | None = None,
+    *,
+    x: Sequence[float] | np.ndarray | None = None,
+    y: Sequence[float] | np.ndarray | None = None,
+    labels: Sequence[str] | None = None,
+    max_iter: int = 60,
+    pad: float = 0.03,
+    arrow: bool = True,
+    fontsize: float = 8.0,
+    color: str = "#22252A",
+) -> Any:
+    """Iteratively repel overlapping text labels and draw subtle leader arrows to anchor points."""
+    anchors: list[tuple[float, float]] = []
+    texts: list[str] = []
+
+    if texts_or_points is not None:
+        items = list(texts_or_points)
+        for i, item in enumerate(items):
+            if isinstance(item, Mapping):
+                anchors.append((float(item["x"]), float(item["y"])))
+                texts.append(str(item.get("text", item.get("label", ""))))
+            elif len(item) >= 3:
+                anchors.append((float(item[0]), float(item[1])))
+                texts.append(str(item[2]))
+            elif len(item) == 2:
+                anchors.append((float(item[0]), float(item[1])))
+                if labels is not None and i < len(labels):
+                    texts.append(str(labels[i]))
+                else:
+                    raise ValueError("align_text() requires `labels=` when passing (x, y) pairs")
+            else:
+                raise ValueError(f"Unsupported entry in texts_or_points: {item!r}")
+    elif x is not None and y is not None:
+        xs = np.asarray(x, dtype=np.float64).ravel()
+        ys = np.asarray(y, dtype=np.float64).ravel()
+        if xs.size != ys.size:
+            raise ValueError(f"align_text() x length ({xs.size}) != y length ({ys.size})")
+        if labels is None:
+            raise ValueError("align_text() requires `labels=` when passing x and y")
+        lbl_list = list(labels)
+        if len(lbl_list) != xs.size:
+            raise ValueError(f"align_text() labels length ({len(lbl_list)}) != points ({xs.size})")
+        for xi, yi, lbl in zip(xs, ys, lbl_list):
+            if math.isfinite(float(xi)) and math.isfinite(float(yi)):
+                anchors.append((float(xi), float(yi)))
+                texts.append(str(lbl))
+    else:
+        return ax
+
+    n = len(anchors)
+    if n == 0:
+        return ax
+
+    anc = np.asarray(anchors, dtype=np.float64)
+    bounds = _find_axes_bounds_from_layout(ax)
+    if bounds is not None:
+        (xmin, xmax), (ymin, ymax) = bounds
+    else:
+        xmin, xmax = float(np.min(anc[:, 0])), float(np.max(anc[:, 0]))
+        ymin, ymax = float(np.min(anc[:, 1])), float(np.max(anc[:, 1]))
+
+    x_span = xmax - xmin if (xmax - xmin) > 1e-12 else max(1.0, float(np.ptp(anc[:, 0])))
+    y_span = ymax - ymin if (ymax - ymin) > 1e-12 else max(1.0, float(np.ptp(anc[:, 1])))
+
+    # Normalized isotropic coordinates in [0, 1] x [0, 1]
+    ax_n = np.column_stack([(anc[:, 0] - xmin) / x_span, (anc[:, 1] - ymin) / y_span])
+    pos_n = ax_n.copy()
+
+    # Deterministic small spiral nudge for coincident anchors so repulsion has a gradient.
+    for i in range(n):
+        for j in range(i):
+            if abs(pos_n[i, 0] - pos_n[j, 0]) < 1e-6 and abs(pos_n[i, 1] - pos_n[j, 1]) < 1e-6:
+                ang = 2.399963229728653 * float(i)  # golden angle
+                pos_n[i, 0] += 0.015 * math.cos(ang)
+                pos_n[i, 1] += 0.015 * math.sin(ang)
+
+    fs_scale = float(fontsize) / 8.0
+    half_pad = 0.5 * float(pad)
+    hw = np.array([max(0.025, 0.0085 * max(1, len(t)) * fs_scale) + half_pad for t in texts], dtype=np.float64)
+    hh = np.array([max(0.020, 0.019 * fs_scale) + half_pad for _ in texts], dtype=np.float64)
+
+    for _ in range(max(1, int(max_iter))):
+        forces = np.zeros_like(pos_n)
+        any_overlap = False
+        for i in range(n):
+            for j in range(i + 1, n):
+                dx = float(pos_n[i, 0] - pos_n[j, 0])
+                dy = float(pos_n[i, 1] - pos_n[j, 1])
+                ox = float(hw[i] + hw[j]) - abs(dx)
+                oy = float(hh[i] + hh[j]) - abs(dy)
+                if ox > 0.0 and oy > 0.0:
+                    any_overlap = True
+                    sx = 1.0 if dx >= 0.0 else -1.0
+                    sy = 1.0 if dy >= 0.0 else -1.0
+                    if ox < oy:
+                        push_x = 0.52 * ox * sx
+                        push_y = 0.14 * oy * sy
+                    else:
+                        push_x = 0.14 * ox * sx
+                        push_y = 0.52 * oy * sy
+                    forces[i, 0] += push_x
+                    forces[j, 0] -= push_x
+                    forces[i, 1] += push_y
+                    forces[j, 1] -= push_y
+
+        # Gentle tether toward each anchor point
+        forces += 0.08 * (ax_n - pos_n)
+        pos_n += forces
+        pos_n = np.clip(pos_n, -0.05, 1.05)
+        if not any_overlap:
+            break
+
+    final_x = xmin + pos_n[:, 0] * x_span
+    final_y = ymin + pos_n[:, 1] * y_span
+
+    for i in range(n):
+        lx, ly = float(final_x[i]), float(final_y[i])
+        ax_x, ax_y = float(anc[i, 0]), float(anc[i, 1])
+        disp = math.hypot(float(pos_n[i, 0] - ax_n[i, 0]), float(pos_n[i, 1] - ax_n[i, 1]))
+        if arrow and disp > 0.012:
+            ax.annotate(
+                "",
+                xy=(ax_x, ax_y),
+                xytext=(lx, ly),
+                arrowprops={
+                    "color": "#7a8288",
+                    "lw": 0.65,
+                    "head_length": 3.5,
+                    "head_width": 2.4,
+                },
+            )
+        ax.text(lx, ly, texts[i], fontsize=float(fontsize), color=color, ha="center")
+    return ax
+
+
+# ---------------------------------------------------------------------------
+# 3. Scientific Helpers: stairs, ecdf, triplot, bar_label
+# ---------------------------------------------------------------------------
+
+
+def stairs(
+    ax: Any,
+    values: Any,
+    edges: Any = None,
+    *,
+    orientation: str = "vertical",
+    baseline: Any = 0.0,
+    fill: bool = False,
+    color: str | None = None,
+    linewidth: float | None = None,
+    alpha: float = 1.0,
+    label: str | None = None,
+    **kwargs: Any,
+) -> Any:
+    """Plot a staircase step function defined by `values` of length `N` and `edges` of length `N+1`."""
+    is_horiz = str(orientation).strip().lower().startswith("h")
+    vals = np.asarray(values, dtype=np.float64).ravel()
+    n = int(vals.size)
+    if n == 0:
+        return ax
+
+    if edges is None:
+        edge_arr = np.arange(n + 1, dtype=np.float64)
+    else:
+        edge_arr = np.asarray(edges, dtype=np.float64).ravel()
+        if edge_arr.size != n + 1:
+            raise ValueError(
+                f"stairs() edges length ({edge_arr.size}) must equal values length + 1 ({n + 1})"
+            )
+
+    col = color if color is not None else kwargs.pop("c", Cycle(rc["cycle"]).color_at(0))
+    if "lw" in kwargs and linewidth is None:
+        linewidth = kwargs.pop("lw")
+    edgecolor = kwargs.pop("edgecolor", kwargs.pop("ec", None))
+    edgewidth = kwargs.pop("edgewidth", None)
+    hatch = kwargs.pop("hatch", None)
+
+    if baseline is None:
+        base_arr = np.full(n, 0.0, dtype=np.float64)
+        has_baseline = False
+    else:
+        base_arr = np.broadcast_to(np.asarray(baseline, dtype=np.float64), (n,)).ravel()
+        has_baseline = True
+
+    valid = np.isfinite(vals) & np.isfinite(edge_arr[:-1]) & np.isfinite(edge_arr[1:])
+    if has_baseline:
+        valid = valid & np.isfinite(base_arr)
+
+    labeled = False
+    for s_idx, e_idx in _finite_runs(valid):
+        v_run = vals[s_idx:e_idx]
+        e_run = edge_arr[s_idx : e_idx + 1]
+        b_run = base_arr[s_idx:e_idx]
+        m = int(v_run.size)
+
+        sx = np.repeat(e_run, 2)
+        sy = np.empty(2 * m + 2, dtype=np.float64)
+        sy[1:-1:2] = v_run
+        sy[2:-1:2] = v_run
+
+        if fill:
+            sb = np.empty(2 * m + 2, dtype=np.float64)
+            sb[0] = b_run[0]
+            sb[1:-1:2] = b_run
+            sb[2:-1:2] = b_run
+            sb[-1] = b_run[-1]
+            sy[0] = b_run[0]
+            sy[-1] = b_run[-1]
+            ec = edgecolor if edgecolor is not None else "none"
+            ew = (
+                float(edgewidth)
+                if edgewidth is not None
+                else (float(linewidth) if linewidth is not None else (0.0 if ec == "none" else 0.8))
+            )
+            poly = np.vstack(
+                [
+                    np.column_stack([sx, sy]),
+                    np.column_stack([sx[::-1], sb[::-1]]),
+                ]
+            )
+            ax.add_polygon(
+                poly,
+                facecolor=col,
+                edgecolor=ec,
+                edgewidth=ew,
+                alpha=float(alpha),
+                hatch=hatch,
+            )
+            if label is not None and not labeled:
+                if ec != "none" and ew > 0.0:
+                    ax.plot(sx, sy, color=ec, linewidth=ew, alpha=float(alpha), label=label)
+                else:
+                    ax.plot(sx[:1], sy[:1], color=col, linewidth=0.0, alpha=0.0, label=label)
+                labeled = True
+        else:
+            if has_baseline:
+                sy[0] = b_run[0]
+                sy[-1] = b_run[-1]
+                px, py = (sy, sx) if is_horiz else (sx, sy)
+            else:
+                px, py = (sy[1:-1], sx[1:-1]) if is_horiz else (sx[1:-1], sy[1:-1])
+            ax.plot(
+                px,
+                py,
+                color=col,
+                linewidth=float(linewidth) if linewidth is not None else 1.4,
+                alpha=float(alpha),
+                label=label if not labeled else None,
+                **kwargs,
+            )
+            labeled = True
+    return ax
+
+
+def ecdf(
+    ax: Any,
+    data: Any,
+    *,
+    complementary: bool = False,
+    color: str | None = None,
+    linewidth: float | None = None,
+    label: str | None = None,
+    **kwargs: Any,
+) -> Any:
+    """Plot an empirical cumulative distribution function (or complementary CCDF)."""
+    vals = np.asarray(data, dtype=np.float64).ravel()
+    vals = vals[np.isfinite(vals)]
+    if vals.size == 0:
+        return ax
+
+    vals.sort(kind="mergesort")
+    n = float(vals.size)
+    uniq, counts = np.unique(vals, return_counts=True)
+    cum = np.cumsum(counts) / n
+    if complementary:
+        probs = 1.0 - cum
+        start_y = 1.0
+    else:
+        probs = cum
+        start_y = 0.0
+
+    xs = np.repeat(uniq, 2)
+    ys = np.empty(2 * uniq.size, dtype=np.float64)
+    ys[0] = start_y
+    if uniq.size > 1:
+        ys[1:-1:2] = probs[:-1]
+        ys[2::2] = probs[:-1]
+    ys[-1] = probs[-1]
+
+    col = color if color is not None else kwargs.pop("c", Cycle(rc["cycle"]).color_at(0))
+    if "lw" in kwargs and linewidth is None:
+        linewidth = kwargs.pop("lw")
+    lw = float(linewidth) if linewidth is not None else 1.5
+    ax.plot(xs, ys, color=col, linewidth=lw, label=label, **kwargs)
+    return ax
+
+
+def _circumcircle_contains(
+    ax_: float,
+    ay_: float,
+    bx_: float,
+    by_: float,
+    cx_: float,
+    cy_: float,
+    px_: float,
+    py_: float,
+) -> bool:
+    orient = (bx_ - ax_) * (cy_ - ay_) - (by_ - ay_) * (cx_ - ax_)
+    dx_a, dy_a = ax_ - px_, ay_ - py_
+    dx_b, dy_b = bx_ - px_, by_ - py_
+    dx_c, dy_c = cx_ - px_, cy_ - py_
+    det = (
+        (dx_a * dx_a + dy_a * dy_a) * (dx_b * dy_c - dx_c * dy_b)
+        - (dx_b * dx_b + dy_b * dy_b) * (dx_a * dy_c - dx_c * dy_a)
+        + (dx_c * dx_c + dy_c * dy_c) * (dx_a * dy_b - dx_b * dy_a)
+    )
+    return det > 1e-14 if orient > 0.0 else det < -1e-14
+
+
+def _delaunay_2d(x: np.ndarray, y: np.ndarray) -> np.ndarray:
+    """Pure-Python/NumPy Bowyer-Watson 2D Delaunay triangulation for finite `(x, y)` points."""
+    n = int(x.size)
+    if n < 3:
+        return np.empty((0, 3), dtype=np.int64)
+
+    xmin, xmax = float(np.min(x)), float(np.max(x))
+    ymin, ymax = float(np.min(y)), float(np.max(y))
+    xspan = xmax - xmin
+    yspan = ymax - ymin
+    span = max(xspan, yspan)
+    if span <= 1e-15:
+        return np.empty((0, 3), dtype=np.int64)
+
+    xn = (x - xmin) / span
+    yn = (y - ymin) / span
+    pts_x = xn.tolist() + [-10.0, 20.0, -10.0]
+    pts_y = yn.tolist() + [-10.0, -10.0, 20.0]
+    s0, s1, s2 = n, n + 1, n + 2
+    tris: list[tuple[int, int, int]] = [(s0, s1, s2)]
+
+    seen: set[tuple[float, float]] = set()
+    for p_idx in range(n):
+        px, py = pts_x[p_idx], pts_y[p_idx]
+        key = (round(px, 12), round(py, 12))
+        if key in seen:
+            continue
+        seen.add(key)
+
+        bad: list[tuple[int, int, int]] = []
+        keep: list[tuple[int, int, int]] = []
+        for tri in tris:
+            i0, i1, i2 = tri
+            if _circumcircle_contains(
+                pts_x[i0], pts_y[i0], pts_x[i1], pts_y[i1], pts_x[i2], pts_y[i2], px, py
+            ):
+                bad.append(tri)
+            else:
+                keep.append(tri)
+
+        edge_counts: dict[tuple[int, int], tuple[int, int, int]] = {}
+        for i0, i1, i2 in bad:
+            for u, v in ((i0, i1), (i1, i2), (i2, i0)):
+                ek = (u, v) if u < v else (v, u)
+                if ek in edge_counts:
+                    edge_counts[ek] = (edge_counts[ek][0] + 1, u, v)
+                else:
+                    edge_counts[ek] = (1, u, v)
+
+        tris = keep
+        for cnt, u, v in edge_counts.values():
+            if cnt == 1:
+                tris.append((u, v, p_idx))
+
+    out: list[tuple[int, int, int]] = []
+    for i0, i1, i2 in tris:
+        if i0 < n and i1 < n and i2 < n:
+            area2 = abs(
+                (pts_x[i1] - pts_x[i0]) * (pts_y[i2] - pts_y[i0])
+                - (pts_y[i1] - pts_y[i0]) * (pts_x[i2] - pts_x[i0])
+            )
+            if area2 > 1e-13:
+                out.append((i0, i1, i2))
+    return np.asarray(out, dtype=np.int64) if out else np.empty((0, 3), dtype=np.int64)
+
+
+def triplot(
+    ax: Any,
+    x: Any,
+    y: Any,
+    triangles: Any = None,
+    *,
+    color: str | None = None,
+    linewidth: float = 0.6,
+    alpha: float = 0.8,
+    label: str | None = None,
+    **kwargs: Any,
+) -> Any:
+    """Plot an unstructured triangular mesh wireframe (`triangles` or auto-Delaunay)."""
+    x_arr = np.asarray(x, dtype=np.float64).ravel()
+    y_arr = np.asarray(y, dtype=np.float64).ravel()
+    if x_arr.size != y_arr.size:
+        raise ValueError(f"triplot() x length ({x_arr.size}) != y length ({y_arr.size})")
+
+    if triangles is None:
+        valid = np.isfinite(x_arr) & np.isfinite(y_arr)
+        valid_idx = np.flatnonzero(valid)
+        if valid_idx.size < 3:
+            return ax
+        local_tris = _delaunay_2d(x_arr[valid_idx], y_arr[valid_idx])
+        tri_arr = valid_idx[local_tris] if local_tris.size > 0 else np.empty((0, 3), dtype=np.int64)
+    else:
+        tri_arr = np.asarray(triangles, dtype=np.int64)
+        if tri_arr.ndim != 2 or tri_arr.shape[1] != 3:
+            raise ValueError(f"triplot() triangles must have shape (M, 3), got {tri_arr.shape}")
+
+    if tri_arr.size == 0:
+        return ax
+
+    edges_set: set[tuple[int, int]] = set()
+    for a, b, c in tri_arr:
+        ia, ib, ic = int(a), int(b), int(c)
+        for u, v in ((ia, ib), (ib, ic), (ic, ia)):
+            ek = (u, v) if u < v else (v, u)
+            edges_set.add(ek)
+
+    if not edges_set:
+        return ax
+
+    edge_pairs = np.asarray(sorted(edges_set), dtype=np.int64)
+    m = edge_pairs.shape[0]
+    ex = np.full(3 * m, np.nan, dtype=np.float64)
+    ey = np.full(3 * m, np.nan, dtype=np.float64)
+    ex[0::3] = x_arr[edge_pairs[:, 0]]
+    ex[1::3] = x_arr[edge_pairs[:, 1]]
+    ey[0::3] = y_arr[edge_pairs[:, 0]]
+    ey[1::3] = y_arr[edge_pairs[:, 1]]
+
+    col = color if color is not None else kwargs.pop("c", Cycle(rc["cycle"]).color_at(0))
+    if "lw" in kwargs:
+        linewidth = float(kwargs.pop("lw"))
+    ax.plot(
+        ex,
+        ey,
+        color=col,
+        linewidth=float(linewidth),
+        alpha=float(alpha),
+        label=label,
+        **kwargs,
+    )
+    return ax
+
+
+def _format_bar_value(val: float, fmt: Any) -> str:
+    clean = 0.0 if abs(val) < 1e-12 else float(val)
+    if fmt is None:
+        from .tickers import SimpleFormatter
+
+        return SimpleFormatter(precision=2, zerotrim=True)(clean)
+    if callable(fmt):
+        return str(fmt(clean))
+    if isinstance(fmt, str):
+        if "{" in fmt:
+            return fmt.format(clean)
+        if "%" in fmt:
+            return fmt % clean
+        return format(clean, fmt)
+    raise TypeError(f"fmt must be None, str, or callable, got {type(fmt).__name__}")
+
+
+def bar_label(
+    ax: Any,
+    xs: Any,
+    heights: Any,
+    *,
+    fmt: Any = None,
+    padding: float | None = None,
+    fontsize: float = 7.5,
+    color: str | None = None,
+    horizontal: bool = False,
+) -> Any:
+    """Place formatted value annotations just outside each vertical or horizontal bar."""
+    pos_num, _, _ = to_numeric_or_categorical(xs)
+    pos_arr = np.asarray(pos_num, dtype=np.float64).ravel()
+    h_arr = np.asarray(heights, dtype=np.float64).ravel()
+    if pos_arr.size != h_arr.size:
+        raise ValueError(
+            f"bar_label() xs length ({pos_arr.size}) != heights length ({h_arr.size})"
+        )
+    if pos_arr.size == 0:
+        return ax
+
+    finite_h = h_arr[np.isfinite(h_arr)]
+    if finite_h.size == 0:
+        return ax
+    max_abs = float(np.max(np.abs(finite_h)))
+    span = max(float(np.ptp(finite_h)), 0.5 * max_abs)
+    if span <= 1e-12:
+        span = max(1.0, max_abs)
+    eff_pad = (0.03 if horizontal else 0.055) if padding is None else float(padding)
+    offset = eff_pad * span
+    txt_col = str(color) if color is not None else "#22252A"
+    fs = float(fontsize)
+
+    for p_i, h_i in zip(pos_arr, h_arr):
+        pf, hf = float(p_i), float(h_i)
+        if not (math.isfinite(pf) and math.isfinite(hf)):
+            continue
+        lbl = _format_bar_value(hf, fmt)
+        sign = 1.0 if hf >= 0.0 else -1.0
+        if horizontal:
+            ax.text(
+                hf + sign * offset,
+                pf,
+                lbl,
+                fontsize=fs,
+                color=txt_col,
+                ha="left" if sign > 0.0 else "right",
+            )
+        else:
+            ax.text(
+                pf,
+                hf + sign * offset,
+                lbl,
+                fontsize=fs,
+                color=txt_col,
+                ha="center",
+            )
+    return ax
+
+
+# ---------------------------------------------------------------------------
+# 6. Scientific Annotations, Geometry & Signal / Spectral Plots
+# ---------------------------------------------------------------------------
+
+
+def _find_axes_series_in_json(ax: Any) -> list[dict[str, Any]]:
+    try:
+        spec = json.loads(ax._handle.to_json())
+    except Exception:
+        return []
+
+    target_id = int(ax._id)
+
+    def _walk(entry: Mapping[str, Any]) -> list[dict[str, Any]] | None:
+        raw_id = entry.get("id", entry.get("axes_id", -1))
+        if int(raw_id) == target_id:
+            return list(entry.get("series", ()))
+        for key in ("panels", "insets"):
+            for child in entry.get(key, ()):
+                sub = child.get("axes", child) if isinstance(child, Mapping) else None
+                if isinstance(sub, Mapping):
+                    found = _walk(sub)
+                    if found is not None:
+                        return found
+        for key in ("twin_x", "twin_y"):
+            sub = entry.get(key)
+            if isinstance(sub, Mapping):
+                found = _walk(sub)
+                if found is not None:
+                    return found
+        return None
+
+    for entry in spec.get("axes", ()):
+        found = _walk(entry)
+        if found is not None:
+            return found
+    return []
+
+
+def _contour_polylines(
+    x_grid: np.ndarray,
+    y_grid: np.ndarray,
+    z_2d: np.ndarray,
+    level: float,
+) -> list[np.ndarray]:
+    """Extract stitched isoline polylines at `level` via Marching Squares."""
+    nrows, ncols = z_2d.shape
+    if nrows < 2 or ncols < 2:
+        return []
+    if x_grid.ndim == 1 and y_grid.ndim == 1:
+        x_2d, y_2d = np.meshgrid(x_grid, y_grid)
+    else:
+        x_2d, y_2d = x_grid, y_grid
+
+    def _interp(p1: tuple[float, float], p2: tuple[float, float], v1: float, v2: float) -> tuple[float, float]:
+        dv = v2 - v1
+        t = (level - v1) / dv if abs(dv) > 1e-15 else 0.5
+        t = max(0.0, min(1.0, t))
+        return (p1[0] + t * (p2[0] - p1[0]), p1[1] + t * (p2[1] - p1[1]))
+
+    # Edge table for Marching Squares cases 0..15 (edges 0=bottom, 1=right, 2=top, 3=left)
+    case_edges: dict[int, list[tuple[int, int]]] = {
+        1: [(3, 0)],
+        2: [(0, 1)],
+        3: [(3, 1)],
+        4: [(1, 2)],
+        6: [(0, 2)],
+        7: [(3, 2)],
+        8: [(2, 3)],
+        9: [(2, 0)],
+        11: [(2, 1)],
+        12: [(1, 3)],
+        13: [(1, 0)],
+        14: [(0, 3)],
+    }
+
+    segments: list[tuple[tuple[float, float], tuple[float, float]]] = []
+    for r in range(nrows - 1):
+        for c in range(ncols - 1):
+            p_bl = (float(x_2d[r, c]), float(y_2d[r, c]))
+            p_br = (float(x_2d[r, c + 1]), float(y_2d[r, c + 1]))
+            p_tr = (float(x_2d[r + 1, c + 1]), float(y_2d[r + 1, c + 1]))
+            p_tl = (float(x_2d[r + 1, c]), float(y_2d[r + 1, c]))
+            z0 = float(z_2d[r, c])
+            z1 = float(z_2d[r, c + 1])
+            z2 = float(z_2d[r + 1, c + 1])
+            z3 = float(z_2d[r + 1, c])
+            if not (math.isfinite(z0) and math.isfinite(z1) and math.isfinite(z2) and math.isfinite(z3)):
+                continue
+            mask = (
+                (1 if z0 >= level else 0)
+                | (2 if z1 >= level else 0)
+                | (4 if z2 >= level else 0)
+                | (8 if z3 >= level else 0)
+            )
+            if mask == 0 or mask == 15:
+                continue
+
+            edge_pts: dict[int, tuple[float, float]] = {}
+
+            def _ept(edge_id: int) -> tuple[float, float]:
+                if edge_id not in edge_pts:
+                    if edge_id == 0:
+                        edge_pts[0] = _interp(p_bl, p_br, z0, z1)
+                    elif edge_id == 1:
+                        edge_pts[1] = _interp(p_br, p_tr, z1, z2)
+                    elif edge_id == 2:
+                        edge_pts[2] = _interp(p_tr, p_tl, z2, z3)
+                    else:
+                        edge_pts[3] = _interp(p_tl, p_bl, z3, z0)
+                return edge_pts[edge_id]
+
+            if mask == 5:
+                avg = 0.25 * (z0 + z1 + z2 + z3)
+                pairs = [(3, 2), (0, 1)] if avg >= level else [(3, 0), (1, 2)]
+            elif mask == 10:
+                avg = 0.25 * (z0 + z1 + z2 + z3)
+                pairs = [(0, 3), (1, 2)] if avg >= level else [(0, 1), (2, 3)]
+            else:
+                pairs = case_edges[mask]
+
+            for ea, eb in pairs:
+                pa, pb = _ept(ea), _ept(eb)
+                if math.hypot(pb[0] - pa[0], pb[1] - pa[1]) > 1e-12:
+                    segments.append((pa, pb))
+
+    if not segments:
+        return []
+
+    def _key(pt: tuple[float, float]) -> tuple[int, int]:
+        return (int(round(pt[0] * 1e7)), int(round(pt[1] * 1e7)))
+
+    adj: dict[tuple[int, int], list[int]] = {}
+    for idx, (pa, pb) in enumerate(segments):
+        adj.setdefault(_key(pa), []).append(idx)
+        adj.setdefault(_key(pb), []).append(idx)
+
+    used = [False] * len(segments)
+    polylines: list[np.ndarray] = []
+
+    for start_idx in range(len(segments)):
+        if used[start_idx]:
+            continue
+        used[start_idx] = True
+        pa, pb = segments[start_idx]
+        chain = [pa, pb]
+
+        # Extend forward
+        while True:
+            k_end = _key(chain[-1])
+            nxt = next((si for si in adj.get(k_end, ()) if not used[si]), None)
+            if nxt is None:
+                break
+            used[nxt] = True
+            sa, sb = segments[nxt]
+            chain.append(sb if _key(sa) == k_end else sa)
+
+        # Extend backward
+        while True:
+            k_start = _key(chain[0])
+            prv = next((si for si in adj.get(k_start, ()) if not used[si]), None)
+            if prv is None:
+                break
+            used[prv] = True
+            sa, sb = segments[prv]
+            chain.insert(0, sb if _key(sa) == k_start else sa)
+
+        if len(chain) >= 2:
+            polylines.append(np.asarray(chain, dtype=np.float64))
+
+    return polylines
+
+
+_NAMED_FONT_SIZES: dict[str, float] = {
+    "xx-small": 5.5,
+    "x-small": 6.5,
+    "small": 7.5,
+    "medium": 8.5,
+    "large": 9.5,
+    "x-large": 11.0,
+    "xx-large": 13.0,
+}
+
+
+def _coerce_fontsize_pt(val: Any, default: float = 7.5) -> float:
+    if val is None:
+        return float(default)
+    if isinstance(val, str):
+        key = val.strip().lower()
+        if key in _NAMED_FONT_SIZES:
+            return _NAMED_FONT_SIZES[key]
+        try:
+            return float(key)
+        except ValueError:
+            return float(default)
+    return float(val)
+
+
+def clabel(
+    ax: Any,
+    cs_or_data: Any = None,
+    *,
+    levels: Any = None,
+    fmt: Any = None,
+    fontsize: float | str = 7.5,
+    size: float | str | None = None,
+    colors: Any = None,
+    color: Any = None,
+    inline_spacing: float = 5.0,
+    border: bool = True,
+) -> Any:
+    """Place crisp haloed inline contour labels along computed contour isolines."""
+    eff_fontsize = _coerce_fontsize_pt(size if size is not None else fontsize, default=7.5)
+    if colors is None and color is not None:
+        colors = color
+    x_1d: np.ndarray | None = None
+    y_1d: np.ndarray | None = None
+    z_2d: np.ndarray | None = None
+    inferred_levels: list[float] | None = None
+
+    if cs_or_data is None or isinstance(cs_or_data, Mappable):
+        series_list = _find_axes_series_in_json(ax)
+        contour_dicts = [s["Contour"] for s in series_list if isinstance(s, Mapping) and "Contour" in s]
+        if not contour_dicts:
+            raise ValueError("clabel() found no contour series on axes; pass cs_or_data=(X, Y, Z) or call contour() first")
+        chosen = contour_dicts[-1]
+        if isinstance(cs_or_data, Mappable) and cs_or_data.levels is not None:
+            for cd in reversed(contour_dicts):
+                if cd.get("levels") == cs_or_data.levels:
+                    chosen = cd
+                    break
+        nrows = int(chosen["nrows"])
+        ncols = int(chosen["ncols"])
+        x_raw = np.asarray(chosen["x"], dtype=np.float64).ravel()
+        y_raw = np.asarray(chosen["y"], dtype=np.float64).ravel()
+        z_2d = np.asarray(chosen["z"], dtype=np.float64).reshape(nrows, ncols)
+        x_1d = x_raw.reshape(nrows, ncols) if x_raw.size == nrows * ncols else x_raw
+        y_1d = y_raw.reshape(nrows, ncols) if y_raw.size == nrows * ncols else y_raw
+        raw_lvl = chosen.get("levels")
+        if raw_lvl is not None:
+            inferred_levels = [float(v) for v in raw_lvl]
+    elif isinstance(cs_or_data, Mapping):
+        x_raw = np.asarray(cs_or_data["x"], dtype=np.float64)
+        y_raw = np.asarray(cs_or_data["y"], dtype=np.float64)
+        z_2d = np.asarray(cs_or_data["z"], dtype=np.float64)
+        x_1d = x_raw if x_raw.ndim == 2 else x_raw.ravel()
+        y_1d = y_raw if y_raw.ndim == 2 else y_raw.ravel()
+        if "levels" in cs_or_data and cs_or_data["levels"] is not None:
+            inferred_levels = [float(v) for v in cs_or_data["levels"]]
+    elif isinstance(cs_or_data, (tuple, list)) and len(cs_or_data) in (3, 4) and not isinstance(cs_or_data[0], (int, float, np.number)):
+        x_raw = np.asarray(cs_or_data[0], dtype=np.float64)
+        y_raw = np.asarray(cs_or_data[1], dtype=np.float64)
+        z_2d = np.asarray(cs_or_data[2], dtype=np.float64)
+        x_1d = x_raw if x_raw.ndim == 2 else x_raw.ravel()
+        y_1d = y_raw if y_raw.ndim == 2 else y_raw.ravel()
+        if len(cs_or_data) == 4 and cs_or_data[3] is not None:
+            inferred_levels = [float(v) for v in np.asarray(cs_or_data[3], dtype=np.float64).ravel()]
+    else:
+        z_2d = np.asarray(cs_or_data, dtype=np.float64)
+        if z_2d.ndim != 2:
+            raise ValueError(f"clabel() expected 2D array or (X, Y, Z), got {z_2d.ndim}D")
+        x_1d = np.arange(z_2d.shape[1], dtype=np.float64)
+        y_1d = np.arange(z_2d.shape[0], dtype=np.float64)
+
+    assert x_1d is not None and y_1d is not None and z_2d is not None
+    x_ok = (x_1d.ndim == 1 and x_1d.size == z_2d.shape[1]) or (x_1d.shape == z_2d.shape)
+    y_ok = (y_1d.ndim == 1 and y_1d.size == z_2d.shape[0]) or (y_1d.shape == z_2d.shape)
+    if not (x_ok and y_ok):
+        raise ValueError("clabel() grid coordinates do not match Z shape")
+
+    finite_z = z_2d[np.isfinite(z_2d)]
+    if finite_z.size == 0:
+        return ax
+    zmin, zmax = float(np.min(finite_z)), float(np.max(finite_z))
+
+    if levels is not None:
+        if isinstance(levels, (int, np.integer)):
+            lvl_list = np.linspace(zmin, zmax, max(1, int(levels)) + 2)[1:-1].tolist()
+        else:
+            lvl_list = [float(v) for v in np.asarray(levels, dtype=np.float64).ravel()]
+    elif inferred_levels is not None:
+        lvl_list = inferred_levels
+    else:
+        lvl_list = np.linspace(zmin, zmax, 7)[1:-1].tolist()
+
+    sx, sy = _find_axes_display_scale(ax, x_1d, y_1d)
+    x_span = max(1e-12, float(np.max(x_1d) - np.min(x_1d)))
+    y_span = max(1e-12, float(np.max(y_1d) - np.min(y_1d)))
+    min_sep = max(0.06, 0.015 * float(inline_spacing)) * math.hypot(x_span, y_span)
+
+    placed_pts: list[tuple[float, float]] = []
+    color_seq: list[str] | None = None
+    fixed_color: str | None = None
+    if isinstance(colors, str):
+        fixed_color = colors
+    elif _is_color_sequence(colors):
+        color_seq = [str(c) for c in colors]
+
+    for idx, lvl in enumerate(lvl_list):
+        polylines = _contour_polylines(x_1d, y_1d, z_2d, float(lvl))
+        if not polylines:
+            continue
+        # Sort longest polylines first
+        polylines.sort(key=lambda p: float(np.sum(np.hypot(np.diff(p[:, 0]), np.diff(p[:, 1])))), reverse=True)
+
+        chosen_poly = polylines[0]
+        if chosen_poly.shape[0] < 2:
+            continue
+
+        seg_lens = np.hypot(np.diff(chosen_poly[:, 0]), np.diff(chosen_poly[:, 1]))
+        total_len = float(np.sum(seg_lens))
+        if total_len < 0.03 * math.hypot(x_span, y_span):
+            continue
+
+        cum = np.concatenate(([0.0], np.cumsum(seg_lens)))
+        # Pick midpoint along arc length, shifted slightly if too close to previous labels
+        best_frac = 0.5
+        for cand_f in (0.5, 0.35, 0.65, 0.25, 0.75):
+            target_s = cand_f * total_len
+            seg_i = int(np.searchsorted(cum, target_s, side="right")) - 1
+            seg_i = max(0, min(chosen_poly.shape[0] - 2, seg_i))
+            denom_s = max(1e-12, float(seg_lens[seg_i]))
+            u = (target_s - float(cum[seg_i])) / denom_s
+            cand_x = float(chosen_poly[seg_i, 0] + u * (chosen_poly[seg_i + 1, 0] - chosen_poly[seg_i, 0]))
+            cand_y = float(chosen_poly[seg_i, 1] + u * (chosen_poly[seg_i + 1, 1] - chosen_poly[seg_i, 1]))
+            if all(math.hypot(cand_x - px, cand_y - py) >= min_sep for px, py in placed_pts):
+                best_frac = cand_f
+                break
+
+        target_s = best_frac * total_len
+        seg_i = int(np.searchsorted(cum, target_s, side="right")) - 1
+        seg_i = max(0, min(chosen_poly.shape[0] - 2, seg_i))
+        denom_s = max(1e-12, float(seg_lens[seg_i]))
+        u = (target_s - float(cum[seg_i])) / denom_s
+        px = float(chosen_poly[seg_i, 0] + u * (chosen_poly[seg_i + 1, 0] - chosen_poly[seg_i, 0]))
+        py = float(chosen_poly[seg_i, 1] + u * (chosen_poly[seg_i + 1, 1] - chosen_poly[seg_i, 1]))
+
+        dx = float(chosen_poly[seg_i + 1, 0] - chosen_poly[seg_i, 0]) * sx
+        dy = float(chosen_poly[seg_i + 1, 1] - chosen_poly[seg_i, 1]) * sy
+        ang = math.degrees(math.atan2(-dy, dx))
+        if ang > 90.0:
+            ang -= 180.0
+        elif ang < -90.0:
+            ang += 180.0
+
+        lbl_str = _format_bar_value(float(lvl), fmt)
+        if fixed_color is not None:
+            col = fixed_color
+        elif color_seq is not None and color_seq:
+            col = color_seq[idx % len(color_seq)]
+        else:
+            col = "#1E2025"
+
+        _emit_curved_text_item(
+            ax,
+            px,
+            py,
+            lbl_str,
+            eff_fontsize,
+            col,
+            ang,
+            bool(border),
+            "#FFFFFF",
+            2.4,
+        )
+        placed_pts.append((px, py))
+
+    return ax
+
+
+def quiverkey(
+    ax: Any,
+    X: float,
+    Y: float,
+    U: float,
+    label: str,
+    *,
+    coordinates: str = "axes",
+    color: str = "k",
+    angle: float = 0.0,
+    labelpos: str = "E",
+    fontproperties: Mapping[str, Any] | None = None,
+    scale: float | None = None,
+) -> Any:
+    """Draw a reference quiver arrow and label key on the axes."""
+    bounds = _find_axes_bounds_from_layout(ax)
+    if bounds is not None:
+        (x0, x1), (y0, y1) = bounds
+    else:
+        x0, x1, y0, y1 = 0.0, 1.0, 0.0, 1.0
+    x_span = max(1e-12, x1 - x0)
+    y_span = max(1e-12, y1 - y0)
+
+    coord_norm = str(coordinates).strip().lower()
+    if coord_norm in ("axes", "figure"):
+        cx = x0 + float(X) * x_span
+        cy = y0 + float(Y) * y_span
+    elif coord_norm == "data":
+        cx = float(X)
+        cy = float(Y)
+    else:
+        raise ValueError(f"Unknown coordinates {coordinates!r}; expected 'axes', 'figure', or 'data'")
+
+    if scale is not None and float(scale) > 0.0:
+        len_frac = max(0.02, min(0.35, abs(float(U)) / float(scale)))
+    else:
+        len_frac = 0.09
+    rad = math.radians(float(angle))
+    dx = len_frac * x_span * math.cos(rad)
+    dy = len_frac * y_span * math.sin(rad)
+    ax0, ay0 = cx - 0.5 * dx, cy - 0.5 * dy
+    ax1, ay1 = cx + 0.5 * dx, cy + 0.5 * dy
+
+    col = "#111111" if str(color).strip().lower() == "k" else str(color)
+    ax.plot([ax0, ax1], [ay0, ay1], color=col, linewidth=1.6)
+
+    # Crisp arrowhead triangle
+    head_l = 0.022 * math.hypot(x_span, y_span)
+    head_w = 0.45 * head_l
+    ux, uy = math.cos(rad), math.sin(rad)
+    nx, ny = -uy, ux
+    tip = np.array([ax1 + 0.25 * head_l * ux, ay1 + 0.25 * head_l * uy])
+    base = np.array([tip[0] - head_l * ux, tip[1] - head_l * uy])
+    p1 = np.array([base[0] + head_w * nx, base[1] + head_w * ny])
+    p2 = np.array([base[0] - head_w * nx, base[1] - head_w * ny])
+    ax.add_polygon(np.vstack([tip, p1, p2]), facecolor=col, edgecolor=col, edgewidth=0.0)
+
+    fp = dict(fontproperties) if fontproperties is not None else {}
+    fs = float(fp.get("size", fp.get("fontsize", 8.5)))
+    lp = str(labelpos).strip().upper()
+    pad_x = 0.018 * x_span
+    pad_y = 0.025 * y_span
+    if lp == "E":
+        tx, ty, ha = max(ax0, ax1) + pad_x, cy, "left"
+    elif lp == "W":
+        tx, ty, ha = min(ax0, ax1) - pad_x, cy, "right"
+    elif lp == "N":
+        tx, ty, ha = cx, max(ay0, ay1) + pad_y, "center"
+    else:
+        tx, ty, ha = cx, min(ay0, ay1) - pad_y, "center"
+
+    ax.text(
+        tx,
+        ty,
+        str(label),
+        fontsize=fs,
+        color=col,
+        ha=ha,
+        border=True,
+        bordercolor="#FFFFFF",
+        borderwidth=2.0,
+    )
+    return ax
+
+
+def broken_barh(
+    ax: Any,
+    xranges: Sequence[tuple[float, float]],
+    yrange: tuple[float, float],
+    *,
+    facecolors: Any = None,
+    color: Any = None,
+    edgecolor: str = "none",
+    alpha: float = 0.9,
+    label: str | None = None,
+    **kwargs: Any,
+) -> Any:
+    """Plot a horizontal sequence of rectangles across `(x_start, x_width)` intervals."""
+    ranges = [(float(x0), float(w)) for x0, w in xranges]
+    if not ranges:
+        return ax
+    ymin, yheight = float(yrange[0]), float(yrange[1])
+    raw_colors = facecolors if facecolors is not None else color
+    if raw_colors is None:
+        palette = _pick_colors(len(ranges))
+    elif isinstance(raw_colors, str):
+        palette = [raw_colors] * len(ranges)
+    elif _is_color_sequence(raw_colors):
+        seq = [str(c) for c in raw_colors]
+        palette = [seq[i % len(seq)] for i in range(len(ranges))]
+    else:
+        palette = _pick_colors(len(ranges), colors=raw_colors)
+
+    ew = float(kwargs.get("edgewidth", kwargs.get("linewidth", 0.0 if edgecolor == "none" else 0.6)))
+    ec = "none" if edgecolor == "none" else str(edgecolor)
+    hatch = kwargs.get("hatch")
+
+    for (x0, w), col in zip(ranges, palette):
+        if w <= 0.0:
+            continue
+        ax.add_rect(
+            x0,
+            ymin,
+            w,
+            yheight,
+            facecolor=col,
+            edgecolor=ec,
+            edgewidth=ew,
+            alpha=float(alpha),
+            hatch=hatch,
+        )
+
+    if label is not None:
+        ax.plot(
+            [ranges[0][0], ranges[0][0]],
+            [ymin + 0.5 * yheight, ymin + 0.5 * yheight],
+            color=palette[0],
+            linewidth=4.0,
+            alpha=float(alpha),
+            label=str(label),
+        )
+    return ax
+
+
+def eventplot(
+    ax: Any,
+    positions: Any,
+    *,
+    orientation: str = "horizontal",
+    lineoffsets: float | Sequence[float] = 1.0,
+    linelengths: float | Sequence[float] = 1.0,
+    linewidths: float | Sequence[float] = 1.0,
+    colors: Any = None,
+    color: Any = None,
+    linestyles: str | Sequence[str] = "solid",
+    alpha: float = 1.0,
+    label: str | Sequence[str] | None = None,
+) -> Any:
+    """Plot identical parallel event lines at the given positions."""
+    if is_sequence_of_sequences(positions) or (isinstance(positions, np.ndarray) and positions.ndim == 2):
+        series_list = [np.asarray(p, dtype=np.float64).ravel() for p in positions]
+    else:
+        series_list = [np.asarray(positions, dtype=np.float64).ravel()]
+
+    n_series = len(series_list)
+    if n_series == 0:
+        return ax
+
+    def _expand(val: Any, default_fn: Any = None) -> list[Any]:
+        if isinstance(val, (Sequence, np.ndarray)) and not isinstance(val, (str, bytes)):
+            seq = list(val)
+            return [seq[i % len(seq)] for i in range(n_series)]
+        if default_fn is not None:
+            return [default_fn(i, val) for i in range(n_series)]
+        return [val] * n_series
+
+    if isinstance(lineoffsets, (Sequence, np.ndarray)) and not isinstance(lineoffsets, (str, bytes)):
+        offsets = [float(v) for v in _expand(lineoffsets)]
+    else:
+        base_off = float(lineoffsets)
+        offsets = [base_off + float(i) for i in range(n_series)] if n_series > 1 and base_off == 1.0 else [base_off] * n_series
+
+    lengths = [float(v) for v in _expand(linelengths)]
+    lws = [float(v) for v in _expand(linewidths)]
+    ls_raw = _expand(linestyles)
+    ls_map = {"solid": "-", "dashed": "--", "dashdot": "-.", "dotted": ":"}
+    lss = [ls_map.get(str(s).strip().lower(), str(s)) for s in ls_raw]
+
+    raw_col = colors if colors is not None else color
+    if raw_col is None:
+        palette = _pick_colors(n_series)
+    elif isinstance(raw_col, str):
+        palette = [raw_col] * n_series
+    elif _is_color_sequence(raw_col):
+        seq = [str(c) for c in raw_col]
+        palette = [seq[i % len(seq)] for i in range(n_series)]
+    else:
+        palette = _pick_colors(n_series, colors=raw_col)
+
+    if isinstance(label, (Sequence, np.ndarray)) and not isinstance(label, (str, bytes)):
+        lbls: list[str | None] = [str(v) for v in label]
+    else:
+        lbls = [str(label) if (label is not None and i == 0) else None for i in range(n_series)]
+
+    is_horiz = str(orientation).strip().lower().startswith("h")
+    for idx, (pts, off, ln, lw_i, ls_i, col_i) in enumerate(
+        zip(series_list, offsets, lengths, lws, lss, palette)
+    ):
+        pts_fin = pts[np.isfinite(pts)]
+        if pts_fin.size == 0:
+            continue
+        half = 0.5 * ln
+        lbl_i = lbls[idx] if idx < len(lbls) else None
+        if is_horiz:
+            vlines(
+                ax,
+                pts_fin,
+                off - half,
+                off + half,
+                colors=col_i,
+                linestyles=ls_i,
+                linewidth=lw_i,
+                alpha=float(alpha),
+                label=lbl_i,
+            )
+        else:
+            hlines(
+                ax,
+                pts_fin,
+                off - half,
+                off + half,
+                colors=col_i,
+                linestyles=ls_i,
+                linewidth=lw_i,
+                alpha=float(alpha),
+                label=lbl_i,
+            )
+    return ax
+
+
+def axline(
+    ax: Any,
+    xy1: Sequence[float],
+    xy2: Sequence[float] | None = None,
+    *,
+    slope: float | None = None,
+    color: str | None = None,
+    linewidth: float | None = None,
+    linestyle: str | None = None,
+    alpha: float = 1.0,
+    label: str | None = None,
+) -> Any:
+    """Add an infinitely extended straight line passing through `xy1` and `xy2` or with `slope`."""
+    x1, y1 = float(xy1[0]), float(xy1[1])
+    if xy2 is not None and slope is not None:
+        raise ValueError("axline() accepts either xy2 or slope, not both")
+    if xy2 is None and slope is None:
+        raise ValueError("axline() requires either xy2 or slope")
+
+    if xy2 is not None:
+        x2, y2 = float(xy2[0]), float(xy2[1])
+        dx, dy = x2 - x1, y2 - y1
+        if abs(dx) < 1e-15 and abs(dy) < 1e-15:
+            raise ValueError("axline() xy1 and xy2 must be distinct points")
+    else:
+        assert slope is not None
+        m = float(slope)
+        if not math.isfinite(m):
+            dx, dy = 0.0, 1.0
+        else:
+            dx, dy = 1.0, m
+
+    if abs(dx) < 1e-15:
+        return ax.axvline(x1, color=color, linewidth=linewidth, linestyle=linestyle, alpha=float(alpha), label=label)
+    if abs(dy) < 1e-15:
+        return ax.axhline(y1, color=color, linewidth=linewidth, linestyle=linestyle, alpha=float(alpha), label=label)
+
+    bounds = _find_axes_bounds_from_layout(ax)
+    if bounds is not None:
+        (bx0, bx1), (by0, by1) = bounds
+        # Clip line p(t) = (x1 + t*dx, y1 + t*dy) to [bx0, bx1] x [by0, by1]
+        t_min, t_max = -float("inf"), float("inf")
+        for p0, d_axis, lo, hi in ((x1, dx, bx0, bx1), (y1, dy, by0, by1)):
+            t1 = (lo - p0) / d_axis
+            t2 = (hi - p0) / d_axis
+            t_lo, t_hi = (t1, t2) if t1 <= t2 else (t2, t1)
+            t_min = max(t_min, t_lo)
+            t_max = min(t_max, t_hi)
+        if t_min <= t_max and math.isfinite(t_min) and math.isfinite(t_max):
+            px = [x1 + t_min * dx, x1 + t_max * dx]
+            py = [y1 + t_min * dy, y1 + t_max * dy]
+            return ax.plot(px, py, color=color, linewidth=linewidth, linestyle=linestyle, alpha=float(alpha), label=label)
+
+    px = [x1 - dx, x1 + dx] if xy2 is None else [x1, x1 + dx]
+    py = [y1 - dy, y1 + dy] if xy2 is None else [y1, y1 + dy]
+    return ax.plot(px, py, color=color, linewidth=linewidth, linestyle=linestyle, alpha=float(alpha), label=label)
+
+
+def arrow(
+    ax: Any,
+    x: float,
+    y: float,
+    dx: float,
+    dy: float,
+    *,
+    color: str | None = None,
+    width: float | None = None,
+    head_width: float | None = None,
+    head_length: float | None = None,
+    alpha: float = 1.0,
+    label: str | None = None,
+) -> Any:
+    """Draw an arrow from `(x, y)` to `(x + dx, y + dy)`."""
+    x0, y0 = float(x), float(y)
+    x1, y1 = x0 + float(dx), y0 + float(dy)
+    col = str(color) if color is not None else _pick_colors(1)[0]
+    lw = float(width) if width is not None else 1.5
+    hw = float(head_width) if head_width is not None else 4.5
+    hl = float(head_length) if head_length is not None else 6.5
+
+    ax._handle.add_arrow(
+        ax._id,
+        x1,
+        y1,
+        [x0, y0],
+        text=None,
+        color=col,
+        linewidth=lw,
+        head_length=hl,
+        head_width=hw,
+        font_size=None,
+    )
+    if label is not None:
+        ax.plot([x0, x1], [y0, y1], color=col, linewidth=lw, alpha=float(alpha), label=str(label))
+    return ax
+
+
+def fill(
+    ax: Any,
+    *args: Any,
+    color: str | None = None,
+    edgecolor: str | None = None,
+    alpha: float = 0.85,
+    label: str | None = None,
+    **kwargs: Any,
+) -> Any:
+    """Plot filled polygon(s) from `(x, y, [color], ...)` positional groups."""
+    if not args:
+        raise TypeError("fill() requires at least (x, y) coordinates")
+
+    groups: list[tuple[np.ndarray, np.ndarray, str | None]] = []
+    i = 0
+    n = len(args)
+    while i < n:
+        if i + 1 >= n:
+            raise TypeError("fill() positional arguments must contain (x, y) pairs")
+        xa = np.asarray(args[i], dtype=np.float64).ravel()
+        ya = np.asarray(args[i + 1], dtype=np.float64).ravel()
+        i += 2
+        col_i: str | None = None
+        if i < n and isinstance(args[i], str):
+            col_i = args[i]
+            i += 1
+        groups.append((xa, ya, col_i))
+
+    auto_cols = _pick_colors(len(groups))
+    ew = float(kwargs.get("linewidth", kwargs.get("edgewidth", 0.6 if edgecolor is not None else 0.0)))
+    ec = edgecolor if edgecolor is not None else "none"
+
+    for idx, (xa, ya, col_arg) in enumerate(groups):
+        if xa.size != ya.size:
+            raise ValueError(f"fill() x length ({xa.size}) != y length ({ya.size})")
+        if xa.size < 3:
+            continue
+        fc = color if color is not None else (col_arg if col_arg is not None else auto_cols[idx])
+        ax.add_polygon(
+            np.column_stack([xa, ya]),
+            facecolor=fc,
+            edgecolor=ec,
+            edgewidth=ew,
+            alpha=float(alpha),
+            hatch=kwargs.get("hatch"),
+        )
+        if label is not None and idx == 0:
+            ax.plot([xa[0], xa[0]], [ya[0], ya[0]], color=fc, linewidth=4.0, alpha=float(alpha), label=str(label))
+    return ax
+
+
+def table(
+    ax: Any,
+    cellText: Sequence[Sequence[Any]] | None = None,
+    *,
+    rowLabels: Sequence[str] | None = None,
+    colLabels: Sequence[str] | None = None,
+    cellColours: Sequence[Sequence[str]] | None = None,
+    loc: str = "bottom",
+    fontsize: float = 8.0,
+) -> Any:
+    """Render a clean tabular grid on `ax` or in an attached bottom/top panel."""
+    if cellText is None:
+        return ax
+    rows = [list(r) for r in cellText]
+    n_rows = len(rows)
+    if n_rows == 0:
+        return ax
+    n_cols = max(len(r) for r in rows)
+
+    has_series = len(_find_axes_series_in_json(ax)) > 0
+    loc_key = str(loc).strip().lower()
+    if has_series and loc_key in ("bottom", "b", "top", "t"):
+        side = "b" if loc_key in ("bottom", "b") else "t"
+        target_ax = ax.panel(side, width=min(1.4, 0.22 * (n_rows + (1 if colLabels is not None else 0))))
+    else:
+        target_ax = ax
+
+    has_row_lbl = rowLabels is not None
+    has_col_lbl = colLabels is not None
+    total_cols = n_cols + (1 if has_row_lbl else 0)
+    total_rows = n_rows + (1 if has_col_lbl else 0)
+
+    cw = 1.0 / max(1, total_cols)
+    ch = 1.0 / max(1, total_rows)
+    c_off = 1 if has_row_lbl else 0
+
+    if has_col_lbl:
+        assert colLabels is not None
+        for j in range(min(n_cols, len(colLabels))):
+            x0 = (j + c_off) * cw
+            y0 = 1.0 - ch
+            target_ax.add_rect(x0, y0, cw, ch, facecolor="#E5E7EB", edgecolor="#9CA3AF", edgewidth=0.6)
+            target_ax.text(x0 + 0.5 * cw, y0 + 0.5 * ch, str(colLabels[j]), fontsize=float(fontsize), ha="center", color="#111827")
+
+    for i in range(n_rows):
+        y0 = 1.0 - (i + 1 + (1 if has_col_lbl else 0)) * ch
+        if has_row_lbl:
+            assert rowLabels is not None
+            rl = str(rowLabels[i]) if i < len(rowLabels) else ""
+            target_ax.add_rect(0.0, y0, cw, ch, facecolor="#F3F4F6", edgecolor="#9CA3AF", edgewidth=0.6)
+            target_ax.text(0.5 * cw, y0 + 0.5 * ch, rl, fontsize=float(fontsize), ha="center", color="#111827")
+        for j in range(len(rows[i])):
+            x0 = (j + c_off) * cw
+            fc = (
+                str(cellColours[i][j])
+                if (cellColours is not None and i < len(cellColours) and j < len(cellColours[i]))
+                else "#FFFFFF"
+            )
+            tc = contrasting_text_color(fc)
+            target_ax.add_rect(x0, y0, cw, ch, facecolor=fc, edgecolor="#9CA3AF", edgewidth=0.6)
+            target_ax.text(x0 + 0.5 * cw, y0 + 0.5 * ch, str(rows[i][j]), fontsize=float(fontsize), ha="center", color=tc)
+
+    target_ax.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), grid=False, spines=False, xticks=[], yticks=[])
+    return target_ax
+
+
+def _build_window(nfft: int, window: Any = None) -> np.ndarray:
+    if window is None:
+        if nfft <= 1:
+            return np.ones(nfft, dtype=np.float64)
+        return 0.5 - 0.5 * np.cos(2.0 * np.pi * np.arange(nfft, dtype=np.float64) / float(nfft - 1))
+    if callable(window):
+        w = np.asarray(window(nfft), dtype=np.float64).ravel()
+    else:
+        w = np.asarray(window, dtype=np.float64).ravel()
+    if w.size != nfft:
+        raise ValueError(f"Window length ({w.size}) != NFFT ({nfft})")
+    return w
+
+
+def _welch_csd(
+    x: Any,
+    y: Any,
+    *,
+    NFFT: int = 256,
+    Fs: float = 2.0,
+    noverlap: int = 0,
+    window: Any = None,
+    scale_by_freq: bool = True,
+) -> tuple[np.ndarray, np.ndarray]:
+    xa = np.asarray(x, dtype=np.float64).ravel()
+    ya = np.asarray(y, dtype=np.float64).ravel()
+    n = min(xa.size, ya.size)
+    if n == 0:
+        raise ValueError("Input signal must be non-empty")
+    xa = xa[:n] - np.mean(xa[:n])
+    ya = ya[:n] - np.mean(ya[:n])
+
+    nfft = max(4, int(NFFT))
+    if n < nfft:
+        xa = np.pad(xa, (0, nfft - n))
+        ya = np.pad(ya, (0, nfft - n))
+        n = nfft
+
+    ov = max(0, min(nfft - 1, int(noverlap)))
+    step = max(1, nfft - ov)
+    win = _build_window(nfft, window)
+    win_norm = float(np.sum(win * win))
+    if win_norm <= 0.0:
+        win_norm = float(nfft)
+
+    starts = list(range(0, n - nfft + 1, step))
+    if not starts:
+        starts = [0]
+
+    acc = np.zeros(nfft // 2 + 1, dtype=np.complex128)
+    for st in starts:
+        sx = np.fft.rfft(xa[st : st + nfft] * win)
+        sy = np.fft.rfft(ya[st : st + nfft] * win)
+        acc += np.conj(sx) * sy
+    pxy = acc / float(len(starts))
+
+    if scale_by_freq:
+        pxy = pxy / (float(Fs) * win_norm)
+    else:
+        pxy = pxy / (float(np.sum(win)) ** 2)
+
+    if nfft % 2 == 0:
+        pxy[1:-1] *= 2.0
+    else:
+        pxy[1:] *= 2.0
+
+    freqs = np.fft.rfftfreq(nfft, d=1.0 / float(Fs))
+    return freqs, pxy
+
+
+def specgram(
+    ax: Any,
+    x: Any,
+    *,
+    NFFT: int = 256,
+    Fs: float = 2.0,
+    noverlap: int = 128,
+    window: Any = None,
+    cmap: Any = "Viridis",
+    mode: str = "psd",
+    scale: str = "dB",
+    vmin: float | None = None,
+    vmax: float | None = None,
+    colorbar: bool = True,
+    **kwargs: Any,
+) -> Mappable:
+    """Compute and plot a pure-NumPy STFT spectrogram."""
+    xa = np.asarray(x, dtype=np.float64).ravel()
+    if xa.size == 0:
+        raise ValueError("specgram() requires non-empty input signal")
+    nfft = max(4, int(NFFT))
+    if xa.size < nfft:
+        xa = np.pad(xa, (0, nfft - xa.size))
+    ov = max(0, min(nfft - 1, int(noverlap)))
+    step = max(1, nfft - ov)
+    win = _build_window(nfft, window)
+    win_norm = float(np.sum(win * win)) or float(nfft)
+
+    starts = list(range(0, xa.size - nfft + 1, step))
+    if not starts:
+        starts = [0]
+
+    cols: list[np.ndarray] = []
+    for st in starts:
+        seg = xa[st : st + nfft] * win
+        spec = np.fft.rfft(seg)
+        cols.append(spec)
+    stft = np.column_stack(cols)
+
+    m_key = str(mode).strip().lower()
+    if m_key == "psd":
+        mag = (np.abs(stft) ** 2) / (float(Fs) * win_norm)
+        if nfft % 2 == 0:
+            mag[1:-1, :] *= 2.0
+        else:
+            mag[1:, :] *= 2.0
+        pow_exp = 10.0
+    elif m_key == "magnitude":
+        mag = np.abs(stft) / max(1e-12, float(np.sum(win)))
+        pow_exp = 20.0
+    elif m_key == "angle":
+        mag = np.angle(stft)
+        pow_exp = 0.0
+    elif m_key == "phase":
+        mag = np.unwrap(np.angle(stft), axis=0)
+        pow_exp = 0.0
+    else:
+        raise ValueError(f"Unknown specgram mode {mode!r}")
+
+    if str(scale).strip().lower() == "db" and pow_exp > 0.0:
+        data_2d = pow_exp * np.log10(np.maximum(mag, 1e-18))
+    else:
+        data_2d = mag
+
+    t_centers = (np.asarray(starts, dtype=np.float64) + 0.5 * nfft) / float(Fs)
+    freqs = np.fft.rfftfreq(nfft, d=1.0 / float(Fs))
+    if t_centers.size == 1:
+        t_edges = np.array([0.0, float(nfft) / float(Fs)], dtype=np.float64)
+    else:
+        dt = float(step) / float(Fs)
+        t_edges = np.concatenate(([t_centers[0] - 0.5 * dt], 0.5 * (t_centers[:-1] + t_centers[1:]), [t_centers[-1] + 0.5 * dt]))
+    df = freqs[1] - freqs[0] if freqs.size > 1 else 1.0
+    f_edges = np.concatenate(([freqs[0] - 0.5 * df], 0.5 * (freqs[:-1] + freqs[1:]), [freqs[-1] + 0.5 * df]))
+
+    mappable = ax.pcolormesh(
+        t_edges,
+        f_edges,
+        data_2d,
+        cmap=cmap,
+        vmin=vmin,
+        vmax=vmax,
+        colorbar=colorbar,
+        **kwargs,
+    )
+    ax.format(xlabel="Time", ylabel="Frequency")
+    return mappable
+
+
+def psd(
+    ax: Any,
+    x: Any,
+    *,
+    NFFT: int = 256,
+    Fs: float = 2.0,
+    noverlap: int = 0,
+    window: Any = None,
+    scale_by_freq: bool = True,
+    color: str | None = None,
+    linewidth: float | None = None,
+    label: str | None = None,
+    **kwargs: Any,
+) -> Any:
+    """Plot the Welch power spectral density (dB) of `x`."""
+    freqs, pxx = _welch_csd(x, x, NFFT=NFFT, Fs=Fs, noverlap=noverlap, window=window, scale_by_freq=scale_by_freq)
+    pxx_db = 10.0 * np.log10(np.maximum(np.real(pxx), 1e-18))
+    ax.plot(freqs, pxx_db, color=color, linewidth=linewidth, label=label, **kwargs)
+    ax.format(xlabel="Frequency", ylabel="Power Spectral Density (dB/Hz)")
+    return ax
+
+
+def csd(
+    ax: Any,
+    x: Any,
+    y: Any,
+    *,
+    NFFT: int = 256,
+    Fs: float = 2.0,
+    noverlap: int = 0,
+    window: Any = None,
+    scale_by_freq: bool = True,
+    color: str | None = None,
+    linewidth: float | None = None,
+    label: str | None = None,
+    **kwargs: Any,
+) -> Any:
+    """Plot the Welch cross-spectral density magnitude (dB) between `x` and `y`."""
+    freqs, pxy = _welch_csd(x, y, NFFT=NFFT, Fs=Fs, noverlap=noverlap, window=window, scale_by_freq=scale_by_freq)
+    pxy_db = 10.0 * np.log10(np.maximum(np.abs(pxy), 1e-18))
+    ax.plot(freqs, pxy_db, color=color, linewidth=linewidth, label=label, **kwargs)
+    ax.format(xlabel="Frequency", ylabel="Cross Spectral Density (dB)")
+    return ax
+
+
+def cohere(
+    ax: Any,
+    x: Any,
+    y: Any,
+    *,
+    NFFT: int = 256,
+    Fs: float = 2.0,
+    noverlap: int = 0,
+    window: Any = None,
+    color: str | None = None,
+    linewidth: float | None = None,
+    label: str | None = None,
+    **kwargs: Any,
+) -> Any:
+    """Plot the magnitude-squared coherence `|Pxy|^2 / (Pxx * Pyy)` between `x` and `y`."""
+    xa = np.asarray(x, dtype=np.float64).ravel()
+    nfft_eff = min(int(NFFT), max(8, xa.size // 4)) if xa.size <= int(NFFT) else int(NFFT)
+    ov_eff = min(int(noverlap), nfft_eff // 2)
+    freqs, pxy = _welch_csd(x, y, NFFT=nfft_eff, Fs=Fs, noverlap=ov_eff, window=window)
+    _, pxx = _welch_csd(x, x, NFFT=nfft_eff, Fs=Fs, noverlap=ov_eff, window=window)
+    _, pyy = _welch_csd(y, y, NFFT=nfft_eff, Fs=Fs, noverlap=ov_eff, window=window)
+    denom = np.maximum(np.real(pxx) * np.real(pyy), 1e-18)
+    coh = np.clip((np.abs(pxy) ** 2) / denom, 0.0, 1.0)
+    ax.plot(freqs, coh, color=color, linewidth=linewidth, label=label, **kwargs)
+    ax.format(xlabel="Frequency", ylabel="Coherence", ylim=(0.0, 1.05))
+    return ax
+
+
+def _corr_impl(
+    ax: Any,
+    x: Any,
+    y: Any,
+    *,
+    normed: bool = True,
+    detrend: Any = None,
+    usevlines: bool = True,
+    maxlags: int | None = 10,
+    color: str | None = None,
+    linewidth: float | None = None,
+    label: str | None = None,
+) -> Any:
+    xa = np.asarray(x, dtype=np.float64).ravel()
+    ya = np.asarray(y, dtype=np.float64).ravel()
+    if xa.size != ya.size:
+        raise ValueError(f"Correlation inputs must have equal length ({xa.size} != {ya.size})")
+    if xa.size == 0:
+        raise ValueError("Correlation input must be non-empty")
+    if callable(detrend):
+        xa = np.asarray(detrend(xa), dtype=np.float64)
+        ya = np.asarray(detrend(ya), dtype=np.float64)
+    elif detrend == "mean":
+        xa = xa - np.mean(xa)
+        ya = ya - np.mean(ya)
+
+    corr = np.correlate(xa, ya, mode="full")
+    if normed:
+        denom = math.sqrt(float(np.sum(xa * xa) * np.sum(ya * ya)))
+        if denom > 0.0:
+            corr = corr / denom
+
+    n = xa.size
+    ml = n - 1 if maxlags is None else min(n - 1, max(0, int(maxlags)))
+    lags = np.arange(-ml, ml + 1, dtype=np.float64)
+    center = n - 1
+    c_slice = corr[center - ml : center + ml + 1]
+
+    col = str(color) if color is not None else _pick_colors(1)[0]
+    lw = float(linewidth) if linewidth is not None else 1.4
+    if usevlines:
+        ax.axhline(0.0, color="#6B7280", linewidth=0.8)
+        vlines(ax, lags, 0.0, c_slice, colors=col, linewidth=lw, label=label)
+        ax.scatter(lags, c_slice, s=16.0, color=col)
+    else:
+        ax.plot(lags, c_slice, color=col, linewidth=lw, label=label)
+    ax.format(xlabel="Lag", ylabel="Correlation")
+    return ax
+
+
+def acorr(
+    ax: Any,
+    x: Any,
+    *,
+    normed: bool = True,
+    detrend: Any = None,
+    usevlines: bool = True,
+    maxlags: int | None = 10,
+    color: str | None = None,
+    linewidth: float | None = None,
+    label: str | None = None,
+) -> Any:
+    """Plot the autocorrelation of `x` across `[-maxlags, +maxlags]`."""
+    return _corr_impl(
+        ax,
+        x,
+        x,
+        normed=normed,
+        detrend=detrend,
+        usevlines=usevlines,
+        maxlags=maxlags,
+        color=color,
+        linewidth=linewidth,
+        label=label,
+    )
+
+
+def xcorr(
+    ax: Any,
+    x: Any,
+    y: Any,
+    *,
+    normed: bool = True,
+    detrend: Any = None,
+    usevlines: bool = True,
+    maxlags: int | None = 10,
+    color: str | None = None,
+    linewidth: float | None = None,
+    label: str | None = None,
+) -> Any:
+    """Plot the cross-correlation between `x` and `y` across `[-maxlags, +maxlags]`."""
+    return _corr_impl(
+        ax,
+        x,
+        y,
+        normed=normed,
+        detrend=detrend,
+        usevlines=usevlines,
+        maxlags=maxlags,
+        color=color,
+        linewidth=linewidth,
+        label=label,
+    )
+
+
+def _spectrum_fft(
+    x: Any,
+    *,
+    Fs: float = 2.0,
+    window: Any = None,
+    pad_to: int | None = None,
+    sides: str = "default",
+) -> tuple[np.ndarray, np.ndarray]:
+    xa = np.asarray(x, dtype=np.float64).ravel()
+    if xa.size == 0:
+        raise ValueError("Spectrum input must be non-empty")
+    win = _build_window(xa.size, window)
+    xw = xa * win
+    nfft = int(pad_to) if pad_to is not None and int(pad_to) >= xa.size else xa.size
+    win_sum = float(np.sum(win)) or float(xa.size)
+
+    side_key = str(sides).strip().lower()
+    if side_key in ("default", "onesided") and np.isrealobj(xa):
+        spec = np.fft.rfft(xw, n=nfft) / win_sum
+        if nfft % 2 == 0:
+            spec[1:-1] *= 2.0
+        else:
+            spec[1:] *= 2.0
+        freqs = np.fft.rfftfreq(nfft, d=1.0 / float(Fs))
+    else:
+        spec = np.fft.fftshift(np.fft.fft(xw, n=nfft)) / win_sum
+        freqs = np.fft.fftshift(np.fft.fftfreq(nfft, d=1.0 / float(Fs)))
+    return freqs, spec
+
+
+def magnitude_spectrum(
+    ax: Any,
+    x: Any,
+    *,
+    Fs: float = 2.0,
+    window: Any = None,
+    pad_to: int | None = None,
+    sides: str = "default",
+    color: str | None = None,
+    linewidth: float | None = None,
+    label: str | None = None,
+    **kwargs: Any,
+) -> Any:
+    """Plot the FFT magnitude spectrum of `x`."""
+    freqs, spec = _spectrum_fft(x, Fs=Fs, window=window, pad_to=pad_to, sides=sides)
+    ax.plot(freqs, np.abs(spec), color=color, linewidth=linewidth, label=label, **kwargs)
+    ax.format(xlabel="Frequency", ylabel="Magnitude")
+    return ax
+
+
+def phase_spectrum(
+    ax: Any,
+    x: Any,
+    *,
+    Fs: float = 2.0,
+    window: Any = None,
+    pad_to: int | None = None,
+    sides: str = "default",
+    color: str | None = None,
+    linewidth: float | None = None,
+    label: str | None = None,
+    **kwargs: Any,
+) -> Any:
+    """Plot the unwrapped FFT phase spectrum (radians) of `x`."""
+    freqs, spec = _spectrum_fft(x, Fs=Fs, window=window, pad_to=pad_to, sides=sides)
+    ax.plot(freqs, np.unwrap(np.angle(spec)), color=color, linewidth=linewidth, label=label, **kwargs)
+    ax.format(xlabel="Frequency", ylabel="Phase (radians)")
+    return ax
+
+
+def angle_spectrum(
+    ax: Any,
+    x: Any,
+    *,
+    Fs: float = 2.0,
+    window: Any = None,
+    pad_to: int | None = None,
+    sides: str = "default",
+    color: str | None = None,
+    linewidth: float | None = None,
+    label: str | None = None,
+    **kwargs: Any,
+) -> Any:
+    """Plot the wrapped FFT angle spectrum (radians in `[-pi, pi]`) of `x`."""
+    freqs, spec = _spectrum_fft(x, Fs=Fs, window=window, pad_to=pad_to, sides=sides)
+    ax.plot(freqs, np.angle(spec), color=color, linewidth=linewidth, label=label, **kwargs)
+    ax.format(xlabel="Frequency", ylabel="Angle (radians)")
+    return ax
+
+
+__all__ = [
+    "step",
+    "stepx",
+    "fill_betweenx",
+    "hlines",
+    "vlines",
+    "lollipop",
+    "lollipoph",
+    "beeswarm",
+    "ridgeline",
+    "ridgelineh",
+    "bxp",
+    "spy",
+    "matshow",
+    "chord",
+    "chord_diagram",
+    "graph",
+    "phylogeny",
+    "circos",
+    "circos_bed",
+    "bed",
+    "choropleth",
+    "hawkeye",
+    "curvedtext",
+    "align_text",
+    "stairs",
+    "ecdf",
+    "triplot",
+    "bar_label",
+    "clabel",
+    "quiverkey",
+    "broken_barh",
+    "eventplot",
+    "axline",
+    "arrow",
+    "fill",
+    "table",
+    "specgram",
+    "psd",
+    "csd",
+    "cohere",
+    "acorr",
+    "xcorr",
+    "magnitude_spectrum",
+    "phase_spectrum",
+    "angle_spectrum",
+]

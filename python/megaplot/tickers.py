@@ -1,0 +1,1005 @@
+"""Pure-Python/NumPy tick locators and formatters for MegaPlot."""
+
+from __future__ import annotations
+
+import datetime as _dt
+import math
+import re
+from collections.abc import Callable, Sequence
+from fractions import Fraction
+from typing import Any
+
+import numpy as np
+
+_SUPERSCRIPTS = str.maketrans("0123456789-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁻")
+
+
+def _clean_float(v: float) -> float:
+    if abs(v) < 1e-14:
+        return 0.0
+    return float(round(v, 12))
+
+
+def _normalize_bounds(vmin: float, vmax: float) -> tuple[float, float]:
+    lo = float(vmin)
+    hi = float(vmax)
+    if not (math.isfinite(lo) and math.isfinite(hi)):
+        raise ValueError(f"Locator bounds must be finite, got vmin={vmin!r}, vmax={vmax!r}")
+    if lo > hi:
+        lo, hi = hi, lo
+    return lo, hi
+
+
+# ----------------------------------------------------------------------
+# Locators
+# ----------------------------------------------------------------------
+
+
+class BaseLocator:
+    """Base callable tick locator: ``locator(vmin, vmax) -> list[float]``."""
+
+    def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        raise NotImplementedError
+
+    def __call__(self, vmin: float, vmax: float) -> list[float]:
+        return self.tick_values(vmin, vmax)
+
+    def to_megaplot_ticks(self, vmin: float, vmax: float) -> list[float]:
+        return self.tick_values(vmin, vmax)
+
+    def to_megaplot_spec(self) -> dict[str, Any] | str | None:
+        return None
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}()"
+
+
+class MaxNLocator(BaseLocator):
+    """Wilkinson-style nice-number tick locator targeting at most `nbins` intervals."""
+
+    def __init__(
+        self,
+        nbins: int = 7,
+        steps: Sequence[float] = (1.0, 2.0, 2.5, 5.0, 10.0),
+    ) -> None:
+        nb = int(nbins)
+        if nb < 1:
+            raise ValueError(f"nbins must be >= 1, got {nbins!r}")
+        self.nbins = nb
+        self.steps = tuple(float(s) for s in steps)
+
+    def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        lo, hi = _normalize_bounds(vmin, vmax)
+        if lo == hi:
+            return [_clean_float(lo)]
+        span = hi - lo
+        raw_step = span / float(self.nbins)
+        mag = 10.0 ** math.floor(math.log10(raw_step))
+        norm = raw_step / mag
+        chosen = self.steps[-1]
+        for s in self.steps:
+            if s >= norm - 1e-12:
+                chosen = s
+                break
+        step = chosen * mag
+        eps = step * 1e-9
+        start = math.ceil((lo - eps) / step) * step
+        stop = math.floor((hi + eps) / step) * step
+        n_ticks = int(round((stop - start) / step)) + 1
+        return [_clean_float(start + i * step) for i in range(max(0, n_ticks))]
+
+    def to_megaplot_spec(self) -> dict[str, Any] | str | None:
+        return {"kind": "maxn", "nbins": self.nbins}
+
+    def __repr__(self) -> str:
+        return f"MaxNLocator(nbins={self.nbins!r})"
+
+
+class AutoLocator(MaxNLocator):
+    """Default automatic nice-number tick locator."""
+
+    def __init__(self, nbins: int = 7) -> None:
+        super().__init__(nbins=nbins)
+
+    def to_megaplot_spec(self) -> dict[str, Any] | str | None:
+        return {"kind": "auto"}
+
+
+class MultipleLocator(BaseLocator):
+    """Place ticks at integer multiples of `base` (shifted by `offset`)."""
+
+    def __init__(self, base: float = 1.0, offset: float = 0.0) -> None:
+        b = float(base)
+        if not math.isfinite(b) or b <= 0.0:
+            raise ValueError(f"MultipleLocator base must be finite and > 0, got {base!r}")
+        self.base = b
+        self.offset = float(offset)
+
+    def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        lo, hi = _normalize_bounds(vmin, vmax)
+        eps = self.base * 1e-9
+        k0 = math.ceil((lo - self.offset - eps) / self.base)
+        k1 = math.floor((hi - self.offset + eps) / self.base)
+        return [_clean_float(self.offset + k * self.base) for k in range(k0, k1 + 1)]
+
+    def to_megaplot_spec(self) -> dict[str, Any] | str | None:
+        return {"kind": "multiple", "base": self.base, "offset": self.offset}
+
+    def __repr__(self) -> str:
+        return f"MultipleLocator(base={self.base!r}, offset={self.offset!r})"
+
+
+class DiscreteLocator(BaseLocator):
+    """UltraPlot-style discrete tick locator with nice index steps and zero alignment."""
+
+    def __init__(
+        self,
+        values: Sequence[float] | np.ndarray = (),
+        nbins: int | None = None,
+        *,
+        minor: bool = False,
+        steps: Sequence[int] = (1, 2, 3, 4, 5, 6, 8, 10),
+        min_n_ticks: int = 2,
+    ) -> None:
+        self.values = [float(v) for v in values]
+        self.nbins = int(nbins) if nbins is not None else None
+        self.minor = bool(minor)
+        self.steps = tuple(sorted({1, 10, *(int(s) for s in steps if 1 <= int(s) <= 10)}))
+        self.min_n_ticks = max(1, int(min_n_ticks))
+
+    def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        lo, hi = _normalize_bounds(vmin, vmax)
+        tol = max(1e-12, (hi - lo) * 1e-9)
+        locs = [v for v in self.values if (lo - tol) <= v <= (hi + tol)]
+        if self.nbins is None or len(locs) <= max(self.min_n_ticks, self.nbins):
+            return locs
+        nbins = max(1, self.min_n_ticks - 1, self.nbins)
+        raw_step = max(1, int(math.ceil(len(locs) / nbins)))
+        dec = max(0, int(math.floor(math.log10(raw_step)))) if raw_step >= 10 else 0
+        fact = 10 ** dec
+        scaled = raw_step / fact
+        chosen = self.steps[-1]
+        for s in self.steps:
+            if s >= scaled - 1e-9:
+                chosen = s
+                break
+        step = max(1, int(round(chosen * fact)))
+        if self.minor and step > 1:
+            for div in (4, 3, 2):
+                if step % div == 0:
+                    step //= div
+                    break
+        if step < len(locs):
+            diff = abs(locs[step] - locs[0])
+            if diff > 0:
+                matches = [i for i, v in enumerate(locs) if abs(v / diff - round(v / diff)) < 1e-6]
+                offset = matches[0] if matches else int(np.argmin(np.abs(locs)))
+            else:
+                offset = int(np.argmin(np.abs(locs)))
+        else:
+            offset = int(np.argmin(np.abs(locs)))
+        return locs[offset % step :: step]
+
+    def to_megaplot_spec(self) -> dict[str, Any] | str | None:
+        if self.nbins is None:
+            return {"kind": "fixed", "values": list(self.values)}
+        return {"kind": "discrete", "values": list(self.values), "nbins": self.nbins}
+
+    def __repr__(self) -> str:
+        return f"DiscreteLocator({self.values!r}, nbins={self.nbins!r})"
+
+
+FixedLocator = DiscreteLocator
+
+
+class LinearLocator(BaseLocator):
+    """Place exactly `numticks` evenly spaced ticks across `[vmin, vmax]`."""
+
+    def __init__(self, numticks: int = 5) -> None:
+        n = int(numticks)
+        if n < 1:
+            raise ValueError(f"numticks must be >= 1, got {numticks!r}")
+        self.numticks = n
+
+    def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        lo, hi = _normalize_bounds(vmin, vmax)
+        if self.numticks == 1:
+            return [_clean_float(0.5 * (lo + hi))]
+        return [_clean_float(v) for v in np.linspace(lo, hi, self.numticks)]
+
+    def to_megaplot_spec(self) -> dict[str, Any] | str | None:
+        return {"kind": "linear", "numticks": self.numticks}
+
+    def __repr__(self) -> str:
+        return f"LinearLocator(numticks={self.numticks!r})"
+
+
+class LogLocator(BaseLocator):
+    """Logarithmic tick locator placing ticks at `sub * base**exp`."""
+
+    def __init__(self, base: float = 10.0, subs: Sequence[float] = (1.0,)) -> None:
+        b = float(base)
+        if not math.isfinite(b) or b <= 1.0:
+            raise ValueError(f"LogLocator base must be > 1, got {base!r}")
+        self.base = b
+        self.subs = tuple(float(s) for s in subs)
+
+    def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        lo, hi = _normalize_bounds(vmin, vmax)
+        if hi <= 0.0:
+            return []
+        lo = max(lo, 1e-300)
+        e0 = math.floor(math.log(lo, self.base)) - 1
+        e1 = math.ceil(math.log(hi, self.base)) + 1
+        ticks: list[float] = []
+        tol = 1e-9
+        for exp in range(e0, e1 + 1):
+            pow_val = self.base ** exp
+            for sub in self.subs:
+                val = sub * pow_val
+                if lo * (1.0 - tol) <= val <= hi * (1.0 + tol):
+                    ticks.append(_clean_float(val))
+        return sorted(set(ticks))
+
+    def to_megaplot_spec(self) -> dict[str, Any] | str | None:
+        return {"kind": "log", "base": self.base}
+
+    def __repr__(self) -> str:
+        return f"LogLocator(base={self.base!r}, subs={self.subs!r})"
+
+
+class NullLocator(BaseLocator):
+    """Locator returning no ticks."""
+
+    def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        return []
+
+    def to_megaplot_spec(self) -> dict[str, Any] | str | None:
+        return {"kind": "null"}
+
+
+class IndexLocator(BaseLocator):
+    """Place ticks at `offset + k * base` starting at `offset` (`k >= 0`)."""
+
+    def __init__(self, base: float = 1.0, offset: float = 0.0) -> None:
+        b = float(base)
+        if not math.isfinite(b) or b <= 0.0:
+            raise ValueError(f"IndexLocator base must be finite and > 0, got {base!r}")
+        self.base = b
+        self.offset = float(offset)
+
+    def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        lo, hi = _normalize_bounds(vmin, vmax)
+        eps = self.base * 1e-9
+        k0 = max(0, math.ceil((lo - self.offset - eps) / self.base))
+        k1 = math.floor((hi - self.offset + eps) / self.base)
+        if k1 < k0:
+            return []
+        return [_clean_float(self.offset + k * self.base) for k in range(k0, k1 + 1)]
+
+    def __repr__(self) -> str:
+        return f"IndexLocator(base={self.base!r}, offset={self.offset!r})"
+
+
+_DEGREE_STEPS = (
+    0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5,
+    1.0, 2.0, 3.0, 5.0, 10.0, 15.0, 20.0, 30.0, 45.0, 60.0, 90.0,
+)
+_DMS_STEPS = (
+    1.0 / 3600.0, 2.0 / 3600.0, 5.0 / 3600.0, 10.0 / 3600.0, 15.0 / 3600.0, 30.0 / 3600.0,
+    1.0 / 60.0, 2.0 / 60.0, 5.0 / 60.0, 10.0 / 60.0, 15.0 / 60.0, 20.0 / 60.0, 30.0 / 60.0,
+    1.0, 2.0, 3.0, 5.0, 10.0, 15.0, 20.0, 30.0, 45.0, 60.0, 90.0,
+)
+
+
+class DegreeLocator(BaseLocator):
+    """Geographic degree tick locator picking clean degree (or DMS) intervals."""
+
+    _min_bound: float | None = None
+    _max_bound: float | None = None
+
+    def __init__(self, step: float | None = None, nbins: int = 7, dms: bool = False) -> None:
+        if step is not None:
+            st = float(step)
+            if not math.isfinite(st) or st <= 0.0:
+                raise ValueError(f"step must be finite and > 0, got {step!r}")
+            self.step: float | None = st
+        else:
+            self.step = None
+        self.nbins = max(1, int(nbins))
+        self.dms = bool(dms)
+
+    def _choose_step(self, span: float) -> float:
+        if self.step is not None:
+            return self.step
+        target = span / float(self.nbins)
+        steps = _DMS_STEPS if self.dms else _DEGREE_STEPS
+        for cand in steps:
+            if cand >= target - 1e-12:
+                return cand
+        return steps[-1]
+
+    def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        lo, hi = _normalize_bounds(vmin, vmax)
+        if self._min_bound is not None:
+            lo = max(lo, self._min_bound)
+        if self._max_bound is not None:
+            hi = min(hi, self._max_bound)
+        if lo > hi:
+            return []
+        if lo == hi:
+            return [_clean_float(lo)]
+        step = self._choose_step(hi - lo)
+        eps = step * 1e-9
+        k0 = math.ceil((lo - eps) / step)
+        k1 = math.floor((hi + eps) / step)
+        return [_clean_float(k * step) for k in range(k0, k1 + 1)]
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}(step={self.step!r})"
+
+
+class LongitudeLocator(DegreeLocator):
+    """Geographic longitude locator in `[-180, 180]` (or `[0, 360]` when `vmin >= 0, vmax > 180`)."""
+
+    def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        lo, hi = _normalize_bounds(vmin, vmax)
+        if lo >= 0.0 and hi > 180.0:
+            lo = max(lo, 0.0)
+            hi = min(hi, 360.0)
+        else:
+            lo = max(lo, -180.0)
+            hi = min(hi, 180.0)
+        return super().tick_values(lo, hi)
+
+
+class LatitudeLocator(DegreeLocator):
+    """Geographic latitude locator clamped to `[-90, 90]`."""
+
+    _min_bound = -90.0
+    _max_bound = 90.0
+
+
+def Locator(spec: Any, *args: Any, **kwargs: Any) -> BaseLocator:
+    """Factory returning a MegaPlot `BaseLocator` from a string, number, sequence, or instance."""
+    if isinstance(spec, BaseLocator):
+        return spec
+    if spec is None:
+        return AutoLocator(*args, **kwargs)
+    if spec is False:
+        return NullLocator()
+    if isinstance(spec, (int, float, np.number)) and not isinstance(spec, bool):
+        return MultipleLocator(float(spec), *args, **kwargs)
+    if isinstance(spec, (Sequence, np.ndarray)) and not isinstance(spec, (str, bytes)):
+        if len(spec) == 0:
+            return NullLocator()
+        return DiscreteLocator(spec)
+    if isinstance(spec, str):
+        key = spec.strip().lower()
+        if key in ("auto", ""):
+            return AutoLocator(*args, **kwargs)
+        if key in ("null", "none"):
+            return NullLocator()
+        if key == "maxn":
+            return MaxNLocator(*args, **kwargs)
+        if key in ("multiple", "mult"):
+            return MultipleLocator(*args, **kwargs)
+        if key in ("discrete", "fixed"):
+            return DiscreteLocator(*args, **kwargs)
+        if key == "discreteminor":
+            kwargs.setdefault("minor", True)
+            return DiscreteLocator(*args, **kwargs)
+        if key == "linear":
+            return LinearLocator(*args, **kwargs)
+        if key == "log":
+            return LogLocator(*args, **kwargs)
+        if key == "index":
+            return IndexLocator(*args, **kwargs)
+        if key in ("deg", "degree", "degrees"):
+            return DegreeLocator(*args, **kwargs)
+        if key == "dms":
+            kwargs.setdefault("dms", True)
+            return DegreeLocator(*args, **kwargs)
+        if key in ("lon", "longitude", "deglon"):
+            return LongitudeLocator(*args, **kwargs)
+        if key == "dmslon":
+            kwargs.setdefault("dms", True)
+            return LongitudeLocator(*args, **kwargs)
+        if key in ("lat", "latitude", "deglat"):
+            return LatitudeLocator(*args, **kwargs)
+        if key == "dmslat":
+            kwargs.setdefault("dms", True)
+            return LatitudeLocator(*args, **kwargs)
+        if key == "e":
+            return MultipleLocator(math.e, *args, **kwargs)
+        if key == "tau":
+            return MultipleLocator(math.tau, *args, **kwargs)
+        if key == "pi":
+            return MultipleLocator(math.pi, *args, **kwargs)
+        raise ValueError(f"Unknown locator specification: {spec!r}")
+    raise TypeError(f"Unsupported locator specification type: {type(spec).__name__}")
+
+
+# ----------------------------------------------------------------------
+# Formatters
+# ----------------------------------------------------------------------
+
+
+def _trim_decimal_str(s: str) -> str:
+    if "." in s and "e" not in s and "E" not in s:
+        s = s.rstrip("0").rstrip(".")
+    return "0" if s in ("-0", "-0.0", "") else s
+
+
+class BaseFormatter:
+    """Base callable tick formatter: ``formatter(val, pos=None) -> str``."""
+
+    def format_data(self, val: float, pos: int | None = None) -> str:
+        raise NotImplementedError
+
+    def __call__(self, val: float, pos: int | None = None) -> str:
+        return self.format_data(val, pos=pos)
+
+    def format_ticks(self, values: Sequence[float]) -> list[str]:
+        return [self.format_data(float(v), pos=i) for i, v in enumerate(values)]
+
+    def to_megaplot_spec(self) -> dict[str, Any] | str | None:
+        return None
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}()"
+
+
+class AutoFormatter(BaseFormatter):
+    """Clean general numeric formatter matching UltraPlot's `AutoFormatter`."""
+
+    def __init__(
+        self,
+        zerotrim: bool = True,
+        precision: int | None = None,
+        prefix: str = "",
+        suffix: str = "",
+    ) -> None:
+        self.zerotrim = bool(zerotrim)
+        self.precision = int(precision) if precision is not None else None
+        self.prefix = str(prefix)
+        self.suffix = str(suffix)
+
+    def format_data(self, val: float, pos: int | None = None) -> str:
+        v = float(val)
+        if not math.isfinite(v):
+            return ""
+        if abs(v) < 1e-14:
+            v = 0.0
+        if self.precision is not None:
+            text = f"{v:.{self.precision}f}"
+            if self.zerotrim:
+                text = _trim_decimal_str(text)
+        else:
+            if v == 0.0:
+                text = "0"
+            elif abs(v) < 1e-4 or abs(v) >= 1e5:
+                text = f"{v:.6g}"
+            else:
+                text = f"{round(v, 10):.10g}"
+                if self.zerotrim:
+                    text = _trim_decimal_str(text)
+        if text == "-0":
+            text = "0"
+        return f"{self.prefix}{text}{self.suffix}"
+
+    def to_megaplot_spec(self) -> dict[str, Any] | str | None:
+        return {
+            "kind": "auto",
+            "zerotrim": self.zerotrim,
+            "prefix": self.prefix,
+            "suffix": self.suffix,
+        }
+
+    def __repr__(self) -> str:
+        return (
+            f"AutoFormatter(zerotrim={self.zerotrim!r}, precision={self.precision!r}, "
+            f"prefix={self.prefix!r}, suffix={self.suffix!r})"
+        )
+
+
+class SimpleFormatter(BaseFormatter):
+    """Plain decimal formatter without automatic scientific notation switching."""
+
+    def __init__(
+        self,
+        precision: int | None = None,
+        zerotrim: bool = True,
+        prefix: str = "",
+        suffix: str = "",
+    ) -> None:
+        self.precision = int(precision) if precision is not None else None
+        self.zerotrim = bool(zerotrim)
+        self.prefix = str(prefix)
+        self.suffix = str(suffix)
+
+    def format_data(self, val: float, pos: int | None = None) -> str:
+        v = float(val)
+        if not math.isfinite(v):
+            return ""
+        if abs(v) < 1e-14:
+            v = 0.0
+        if self.precision is not None:
+            text = f"{v:.{self.precision}f}"
+        else:
+            text = f"{round(v, 10):.10f}"
+        if self.zerotrim:
+            text = _trim_decimal_str(text)
+        if text == "-0":
+            text = "0"
+        return f"{self.prefix}{text}{self.suffix}"
+
+    def to_megaplot_spec(self) -> dict[str, Any] | str | None:
+        return {
+            "kind": "simple",
+            "precision": self.precision,
+            "zerotrim": self.zerotrim,
+            "prefix": self.prefix,
+            "suffix": self.suffix,
+        }
+
+    def __repr__(self) -> str:
+        return f"SimpleFormatter(precision={self.precision!r})"
+
+
+class SciFormatter(BaseFormatter):
+    """Scientific notation formatter rendering ``a×10ᵇ`` with Unicode superscripts."""
+
+    def __init__(self, precision: int = 1) -> None:
+        p = int(precision)
+        if p < 0:
+            raise ValueError(f"precision must be >= 0, got {precision!r}")
+        self.precision = p
+
+    def format_data(self, val: float, pos: int | None = None) -> str:
+        v = float(val)
+        if not math.isfinite(v):
+            return ""
+        if abs(v) < 1e-15:
+            return "0"
+        sign = "-" if v < 0.0 else ""
+        av = abs(v)
+        exp = int(math.floor(math.log10(av)))
+        mant = av / (10.0 ** exp)
+        if round(mant, self.precision) >= 10.0:
+            mant /= 10.0
+            exp += 1
+        mant_str = _trim_decimal_str(f"{mant:.{self.precision}f}")
+        if exp == 0:
+            return f"{sign}{mant_str}"
+        exp_sup = str(exp).translate(_SUPERSCRIPTS)
+        if mant_str == "1":
+            return f"{sign}10{exp_sup}"
+        return f"{sign}{mant_str}×10{exp_sup}"
+
+    def to_megaplot_spec(self) -> dict[str, Any] | str | None:
+        return {"kind": "sci", "precision": self.precision}
+
+    def __repr__(self) -> str:
+        return f"SciFormatter(precision={self.precision!r})"
+
+
+class SigFigFormatter(BaseFormatter):
+    """UltraPlot-style significant-figure numeric formatter with optional rounding `base`."""
+
+    def __init__(
+        self,
+        sigfig: int = 3,
+        zerotrim: bool = True,
+        base: float = 1.0,
+    ) -> None:
+        sf = int(sigfig)
+        if sf < 1:
+            raise ValueError(f"sigfig must be >= 1, got {sigfig!r}")
+        b = float(base)
+        if not math.isfinite(b) or b <= 0.0:
+            raise ValueError(f"base must be finite and > 0, got {base!r}")
+        self.sigfig = sf
+        self.zerotrim = bool(zerotrim)
+        self.base = b
+
+    @staticmethod
+    def _decimal_place(x: float) -> int:
+        if x == 0.0:
+            return 0
+        return -int(math.floor(math.log10(abs(x))))
+
+    def format_data(self, val: float, pos: int | None = None) -> str:
+        v = float(val)
+        if not math.isfinite(v):
+            return ""
+        if abs(v) < 1e-15:
+            return "0"
+        digits = self._decimal_place(v) + self.sigfig - 1
+        scale = self.base * (10.0 ** (-digits))
+        rounded = scale * round(v / scale)
+        precision = max(0, digits) + max(0, self._decimal_place(self.base))
+        text = f"{rounded:.{precision}f}"
+        if self.zerotrim:
+            text = _trim_decimal_str(text)
+        if text == "-0":
+            text = "0"
+        return text
+
+    def to_megaplot_spec(self) -> dict[str, Any] | str | None:
+        return {
+            "kind": "sigfig",
+            "sigfig": self.sigfig,
+            "base": self.base,
+            "zerotrim": self.zerotrim,
+        }
+
+    def __repr__(self) -> str:
+        return f"SigFigFormatter(sigfig={self.sigfig!r}, base={self.base!r})"
+
+
+class FracFormatter(BaseFormatter):
+    """Rational multiple formatter (defaulting to multiples of ``π``)."""
+
+    def __init__(
+        self,
+        symbol: str = "\\pi",
+        number: float = float(np.pi),
+        denom_limit: int = 12,
+    ) -> None:
+        num = float(number)
+        if not math.isfinite(num) or num == 0.0:
+            raise ValueError(f"number must be finite and non-zero, got {number!r}")
+        self.symbol = str(symbol)
+        self.number = num
+        self.denom_limit = max(1, int(denom_limit))
+        self._fallback = AutoFormatter()
+
+    def format_data(self, val: float, pos: int | None = None) -> str:
+        v = float(val)
+        if not math.isfinite(v):
+            return ""
+        if abs(v) < 1e-12:
+            return "0"
+        ratio = v / self.number
+        frac = Fraction(ratio).limit_denominator(self.denom_limit)
+        if abs(ratio - float(frac)) > 1e-5 * max(1.0, abs(ratio)):
+            return self._fallback.format_data(v, pos=pos)
+        p, q = frac.numerator, frac.denominator
+        if p == 0:
+            return "0"
+        sym_map = {
+            "\\pi": "π",
+            r"\pi": "π",
+            "\\tau": "τ",
+            r"\tau": "τ",
+        }
+        sym = sym_map.get(self.symbol, self.symbol)
+        sign = "-" if p < 0 else ""
+        ap = abs(p)
+        num_str = sym if (ap == 1 and sym) else f"{ap}{sym}"
+        return f"{sign}{num_str}" if q == 1 else f"{sign}{num_str}/{q}"
+
+    def to_megaplot_spec(self) -> dict[str, Any] | str | None:
+        return {"kind": "frac", "symbol": self.symbol, "number": self.number}
+
+    def __repr__(self) -> str:
+        return f"FracFormatter(symbol={self.symbol!r}, number={self.number!r})"
+
+
+def _format_dms(abs_deg: float) -> str:
+    d = int(math.floor(abs_deg + 1e-12))
+    rem_m = max(0.0, (abs_deg - d) * 60.0)
+    m = int(math.floor(rem_m + 1e-10))
+    s = int(round((rem_m - m) * 60.0))
+    if s >= 60:
+        s -= 60
+        m += 1
+    if m >= 60:
+        m -= 60
+        d += 1
+    if s == 0 and m == 0:
+        return f"{d}°"
+    if s == 0:
+        return f"{d}°{m:02d}'"
+    return f"{d}°{m:02d}'{s:02d}\""
+
+
+class DegreeFormatter(BaseFormatter):
+    """Geographic degree formatter with optional degrees-minutes-seconds (`dms=True`)."""
+
+    def __init__(self, dms: bool = False) -> None:
+        self.dms = bool(dms)
+        self._num = AutoFormatter()
+
+    def _format_mag(self, abs_deg: float) -> str:
+        if self.dms:
+            return _format_dms(abs_deg)
+        return f"{self._num.format_data(abs_deg)}°"
+
+    def format_data(self, val: float, pos: int | None = None) -> str:
+        v = float(val)
+        if not math.isfinite(v):
+            return ""
+        if abs(v) < 1e-12:
+            return "0°"
+        if self.dms:
+            sign = "-" if v < 0.0 else ""
+            return f"{sign}{_format_dms(abs(v))}"
+        return f"{self._num.format_data(v)}°"
+
+    def to_megaplot_spec(self) -> dict[str, Any] | str | None:
+        return {"kind": "deg", "dms": self.dms}
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}(dms={self.dms!r})"
+
+
+class LongitudeFormatter(DegreeFormatter):
+    """Geographic longitude formatter appending `E`/`W` hemispheres."""
+
+    def to_megaplot_spec(self) -> dict[str, Any] | str | None:
+        return "dmslon" if self.dms else "lon"
+
+    def format_data(self, val: float, pos: int | None = None) -> str:
+        v = float(val)
+        if not math.isfinite(v):
+            return ""
+        # Normalize to [-180, 180] preserving +180
+        wrapped = ((v + 180.0) % 360.0) - 180.0
+        if abs(v - 180.0) < 1e-9 or abs(v + 180.0) < 1e-9:
+            return f"{self._format_mag(180.0)}"
+        if abs(wrapped) < 1e-12:
+            return "0°"
+        hemi = "E" if wrapped > 0.0 else "W"
+        return f"{self._format_mag(abs(wrapped))}{hemi}"
+
+
+class LatitudeFormatter(DegreeFormatter):
+    """Geographic latitude formatter appending `N`/`S` hemispheres."""
+
+    def to_megaplot_spec(self) -> dict[str, Any] | str | None:
+        return "dmslat" if self.dms else "lat"
+
+    def format_data(self, val: float, pos: int | None = None) -> str:
+        v = float(val)
+        if not math.isfinite(v):
+            return ""
+        if abs(v) < 1e-12:
+            return "0°"
+        hemi = "N" if v > 0.0 else "S"
+        return f"{self._format_mag(abs(v))}{hemi}"
+
+
+class IndexFormatter(BaseFormatter):
+    """Lookup formatter mapping integer positions to string `labels`."""
+
+    def __init__(self, labels: Sequence[Any]) -> None:
+        self.labels = [str(lbl) for lbl in labels]
+
+    def format_data(self, val: float, pos: int | None = None) -> str:
+        v = float(val)
+        if not math.isfinite(v):
+            return ""
+        idx = int(round(v))
+        if abs(v - idx) < 1e-6 and 0 <= idx < len(self.labels):
+            return self.labels[idx]
+        return ""
+
+    def to_megaplot_spec(self) -> dict[str, Any] | str | None:
+        return {"kind": "fixed", "labels": list(self.labels)}
+
+    def __repr__(self) -> str:
+        return f"IndexFormatter({self.labels!r})"
+
+
+_CF_UNITS_RE = re.compile(
+    r"^\s*(days?|hours?|minutes?|mins?|seconds?|secs?)\s+since\s+(.+?)\s*$",
+    re.IGNORECASE,
+)
+
+
+def _parse_cf_units(units_str: str) -> tuple[float, _dt.datetime]:
+    m = _CF_UNITS_RE.match(units_str)
+    if not m:
+        raise ValueError(f"Unsupported CF time units string: {units_str!r}")
+    unit_word, ref_str = m.groups()
+    uw = unit_word.lower()
+    if uw.startswith("day"):
+        sec_per_unit = 86400.0
+    elif uw.startswith("hour"):
+        sec_per_unit = 3600.0
+    elif uw.startswith("min"):
+        sec_per_unit = 60.0
+    else:
+        sec_per_unit = 1.0
+    ref_clean = ref_str.strip().rstrip("Z")
+    ref_dt = _dt.datetime.fromisoformat(ref_clean)
+    return sec_per_unit, ref_dt
+
+
+class CFDatetimeFormatter(BaseFormatter):
+    """CF-convention numeric datetime formatter using Python `datetime` and `strftime`."""
+
+    def __init__(
+        self,
+        fmt: str = "%Y-%m-%d",
+        units: str = "days since 1970-01-01",
+    ) -> None:
+        self.fmt = str(fmt)
+        self.units = str(units)
+        self._sec_per_unit, self._ref_dt = _parse_cf_units(self.units)
+
+    def format_data(self, val: Any, pos: int | None = None) -> str:
+        if isinstance(val, _dt.datetime):
+            dt = val
+        elif isinstance(val, _dt.date):
+            dt = _dt.datetime(val.year, val.month, val.day)
+        else:
+            v = float(val)
+            if not math.isfinite(v):
+                return ""
+            dt = self._ref_dt + _dt.timedelta(seconds=v * self._sec_per_unit)
+        return dt.strftime(self.fmt)
+
+    def __repr__(self) -> str:
+        return f"CFDatetimeFormatter(fmt={self.fmt!r}, units={self.units!r})"
+
+
+class NullFormatter(BaseFormatter):
+    """Formatter returning empty strings for all ticks."""
+
+    def format_data(self, val: float, pos: int | None = None) -> str:
+        return ""
+
+    def to_megaplot_spec(self) -> dict[str, Any] | str | None:
+        return {"kind": "null"}
+
+
+class PercentFormatter(BaseFormatter):
+    """Percentage tick formatter scaling values by `100 / xmax`."""
+
+    def __init__(
+        self,
+        xmax: float = 100.0,
+        decimals: int | None = None,
+        symbol: str = "%",
+    ) -> None:
+        xm = float(xmax)
+        if not math.isfinite(xm) or xm == 0.0:
+            raise ValueError(f"xmax must be finite and non-zero, got {xmax!r}")
+        self.xmax = xm
+        self.decimals = int(decimals) if decimals is not None else None
+        self.symbol = str(symbol)
+        self._auto = AutoFormatter(precision=self.decimals)
+
+    def to_megaplot_spec(self) -> dict[str, Any] | str | None:
+        return {
+            "kind": "percent",
+            "xmax": self.xmax,
+            "decimals": self.decimals,
+            "symbol": self.symbol,
+        }
+
+    def format_data(self, val: float, pos: int | None = None) -> str:
+        v = float(val)
+        if not math.isfinite(v):
+            return ""
+        pct = 100.0 * v / self.xmax
+        return f"{self._auto.format_data(pct)}{self.symbol}"
+
+
+class _CallableFormatter(BaseFormatter):
+    def __init__(self, fn: Callable[..., str]) -> None:
+        self._fn = fn
+
+    def format_data(self, val: float, pos: int | None = None) -> str:
+        try:
+            return str(self._fn(val, pos))
+        except TypeError:
+            return str(self._fn(val))
+
+
+class _TemplateFormatter(BaseFormatter):
+    def __init__(self, template: str) -> None:
+        self.template = template
+
+    def format_data(self, val: float, pos: int | None = None) -> str:
+        if "%" in self.template:
+            return self.template % val
+        return self.template.format(val, pos=pos)
+
+
+def Formatter(spec: Any, *args: Any, **kwargs: Any) -> BaseFormatter:
+    """Factory returning a MegaPlot `BaseFormatter` from a name, format string, sequence, or callable."""
+    if isinstance(spec, BaseFormatter):
+        return spec
+    if spec is None:
+        return AutoFormatter(*args, **kwargs)
+    if spec is False:
+        return NullFormatter()
+    if isinstance(spec, (Sequence, np.ndarray)) and not isinstance(spec, (str, bytes)):
+        return IndexFormatter(spec)
+    if callable(spec):
+        return _CallableFormatter(spec)
+    if isinstance(spec, str):
+        key = spec.strip().lower()
+        if key in ("auto", ""):
+            return AutoFormatter(*args, **kwargs)
+        if key in ("null", "none"):
+            return NullFormatter()
+        if key == "simple":
+            return SimpleFormatter(*args, **kwargs)
+        if key == "sci":
+            return SciFormatter(*args, **kwargs)
+        if key == "sigfig":
+            return SigFigFormatter(*args, **kwargs)
+        if key in ("frac", "pi"):
+            return FracFormatter(*args, **kwargs)
+        if key == "e":
+            kwargs.setdefault("symbol", "e")
+            kwargs.setdefault("number", math.e)
+            return FracFormatter(*args, **kwargs)
+        if key == "tau":
+            kwargs.setdefault("symbol", "τ")
+            kwargs.setdefault("number", math.tau)
+            return FracFormatter(*args, **kwargs)
+        if key in ("deg", "degree", "degrees"):
+            return DegreeFormatter(*args, **kwargs)
+        if key == "dms":
+            kwargs.setdefault("dms", True)
+            return DegreeFormatter(*args, **kwargs)
+        if key in ("lon", "longitude", "deglon"):
+            return LongitudeFormatter(*args, **kwargs)
+        if key == "dmslon":
+            kwargs.setdefault("dms", True)
+            return LongitudeFormatter(*args, **kwargs)
+        if key in ("lat", "latitude", "deglat"):
+            return LatitudeFormatter(*args, **kwargs)
+        if key == "dmslat":
+            kwargs.setdefault("dms", True)
+            return LatitudeFormatter(*args, **kwargs)
+        if key == "discreteminor":
+            return AutoFormatter(*args, **kwargs)
+        if key == "index":
+            return IndexFormatter(*args, **kwargs)
+        if key in ("date", "datetime", "cf", "cfdatetime"):
+            return CFDatetimeFormatter(*args, **kwargs)
+        if key in ("%", "percent"):
+            return PercentFormatter(*args, **kwargs)
+        if "%" in spec or "{" in spec:
+            return _TemplateFormatter(spec)
+        raise ValueError(f"Unknown formatter specification: {spec!r}")
+    raise TypeError(f"Unsupported formatter specification type: {type(spec).__name__}")
+
+
+__all__ = [
+    "BaseLocator",
+    "AutoLocator",
+    "MaxNLocator",
+    "MultipleLocator",
+    "DiscreteLocator",
+    "FixedLocator",
+    "LinearLocator",
+    "LogLocator",
+    "NullLocator",
+    "IndexLocator",
+    "DegreeLocator",
+    "LongitudeLocator",
+    "LatitudeLocator",
+    "Locator",
+    "BaseFormatter",
+    "AutoFormatter",
+    "SimpleFormatter",
+    "SciFormatter",
+    "SigFigFormatter",
+    "FracFormatter",
+    "DegreeFormatter",
+    "LongitudeFormatter",
+    "LatitudeFormatter",
+    "IndexFormatter",
+    "CFDatetimeFormatter",
+    "NullFormatter",
+    "PercentFormatter",
+    "Formatter",
+]
