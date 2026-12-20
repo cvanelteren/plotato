@@ -1701,6 +1701,7 @@ class _RcContext:
         dict.clear(self._rc)
         dict.update(self._rc, self._saved_values)
         self._rc._explicit = self._saved_explicit
+        object.__setattr__(self._rc, "_theme_override_cache", None)
 
 
 class _RcSubView(MutableMapping[str, Any]):
@@ -1816,6 +1817,7 @@ class RcConfigurator(dict[str, Any]):
         super().__init__(initial)
         object.__setattr__(self, "_explicit", set())
         object.__setattr__(self, "_context_stack", [])
+        object.__setattr__(self, "_theme_override_cache", None)
 
     @property
     def defaults(self) -> dict[str, Any]:
@@ -1862,6 +1864,7 @@ class RcConfigurator(dict[str, Any]):
                     raise ValueError(f"Invalid cycle specification: {value!r}") from exc
         super().__setitem__(canon, value)
         self._explicit.add(canon)
+        object.__setattr__(self, "_theme_override_cache", None)
         if canon in _TICK_PROPAGATION:
             for sub in _TICK_PROPAGATION[canon]:
                 super().__setitem__(sub, value)
@@ -1876,6 +1879,7 @@ class RcConfigurator(dict[str, Any]):
         canon = _canonical_key(key)
         super().__delitem__(canon)
         self._explicit.discard(canon)
+        object.__setattr__(self, "_theme_override_cache", None)
 
     def __contains__(self, key: object) -> bool:
         if isinstance(key, str):
@@ -1905,6 +1909,7 @@ class RcConfigurator(dict[str, Any]):
     def pop(self, key: str, default: Any = _MISSING) -> Any:
         canon = _canonical_key(key)
         self._explicit.discard(canon)
+        object.__setattr__(self, "_theme_override_cache", None)
         if default is _MISSING:
             return super().pop(canon)
         return super().pop(canon, default)
@@ -2050,6 +2055,7 @@ class RcConfigurator(dict[str, Any]):
         dict.clear(self)
         dict.update(self, _DEFAULT_RC)
         self._explicit.clear()
+        object.__setattr__(self, "_theme_override_cache", None)
         return self
 
     def context(self, *args: Any, **kwargs: Any) -> _RcContext:
@@ -2084,6 +2090,10 @@ class RcConfigurator(dict[str, Any]):
 
     def to_theme_override(self) -> dict[str, Any]:
         """Return a dict of explicitly modified theme-relevant keys for `FigureHandle.set_theme_override`."""
+        cached = self._theme_override_cache
+        if cached is not None:
+            return dict(cached)
+
         from .colors import resolve_cmap_name, resolve_cycle_spec
         from .units import units
 
@@ -2195,6 +2205,7 @@ class RcConfigurator(dict[str, Any]):
         if mod_cdiv and val_cdiv is not None:
             out["cmap_diverging"] = resolve_cmap_name(val_cdiv)
 
+        object.__setattr__(self, "_theme_override_cache", dict(out))
         return out
 
     def to_dict(self) -> dict[str, Any]:

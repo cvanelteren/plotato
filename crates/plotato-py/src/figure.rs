@@ -17,8 +17,8 @@ use plotato_core::{
     AbcConfig, AbcLocation, AnnotationSpec, AxesProjection, AxesSpec, BackendKind, BoxGroupData,
     Camera3D, CardSpec, CelestialFrame, ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc,
     FigureSpec, GeoProjection, GridCell, GridSpec, GuideAlign, GuideSpec, GuideTarget, InsetSpec,
-    PanelSpec, PatchSpec, RenderOptions, SecondaryAxisSpec, SeriesSpec, Side, SpineOffset,
-    StepMode, TernaryConfig, TwinKind, ViolinGroupData, WcsBeamSpec, WcsOverlaySpec,
+    PanelSpec, PatchSpec, RenderOptions, SecondaryAxisSpec, SeriesSpec, ShareMode, Side,
+    SpineOffset, StepMode, TernaryConfig, TwinKind, ViolinGroupData, WcsBeamSpec, WcsOverlaySpec,
     WcsScalebarSpec, WcsSip, WcsSpec, WcsTickFormat, add_curved_arrow, add_rounded_rect,
     apply_card, apply_ternary_frame, barycentric_to_cartesian as core_barycentric_to_cartesian,
     barycentric_to_cartesian_slice, cartesian_to_barycentric as core_cartesian_to_barycentric,
@@ -98,6 +98,48 @@ impl FigureHandle {
             }
         }
         None
+    }
+
+    fn has_labeled_mappable_or_panel_recursive(ax: &AxesSpec, in_panel: bool) -> bool {
+        for ser in &ax.series {
+            let Some(lbl) = ser.label() else {
+                continue;
+            };
+            if lbl.is_empty() || lbl.starts_with('_') {
+                continue;
+            }
+            if in_panel
+                || matches!(
+                    ser,
+                    SeriesSpec::Contour { .. }
+                        | SeriesSpec::QuadMesh { .. }
+                        | SeriesSpec::Image { .. }
+                )
+            {
+                return true;
+            }
+        }
+        if let Some(tx) = &ax.twin_x
+            && Self::has_labeled_mappable_or_panel_recursive(tx, in_panel)
+        {
+            return true;
+        }
+        if let Some(ty) = &ax.twin_y
+            && Self::has_labeled_mappable_or_panel_recursive(ty, in_panel)
+        {
+            return true;
+        }
+        for panel in &ax.panels {
+            if Self::has_labeled_mappable_or_panel_recursive(&panel.axes, true) {
+                return true;
+            }
+        }
+        for inset in &ax.insets {
+            if Self::has_labeled_mappable_or_panel_recursive(&inset.axes, true) {
+                return true;
+            }
+        }
+        false
     }
 
     fn max_axes_id_in_ax(ax: &AxesSpec) -> usize {
@@ -6039,6 +6081,184 @@ impl FigureHandle {
         let spec = &self.spec;
         py.detach(|| spec.to_json().map_err(|e| e.to_string()))
             .map_err(PyRuntimeError::new_err)
+    }
+
+    pub fn dpi(&self) -> f64 {
+        self.spec.dpi
+    }
+
+    pub fn has_suptitle(&self) -> bool {
+        self.spec.suptitle.is_some()
+    }
+
+    pub fn axes_projection(&self, axes_id: usize) -> Option<&'static str> {
+        let ax = self
+            .spec
+            .axes
+            .iter()
+            .find(|a| a.id == axes_id)
+            .or_else(|| {
+                self.spec
+                    .axes
+                    .iter()
+                    .find_map(|a| Self::axes_ref_recursive(a, axes_id))
+            })?;
+        Some(match &ax.projection {
+            AxesProjection::Cartesian2D => "cartesian2d",
+            AxesProjection::ThreeD(_) => "threed",
+            AxesProjection::Polar => "polar",
+            AxesProjection::Geo { .. } => "geo",
+            AxesProjection::Globe3D { .. } => "globe3d",
+            AxesProjection::Wcs(_) => "wcs",
+            AxesProjection::Taylor { .. } => "taylor",
+        })
+    }
+
+    pub fn axes_series_count(&self, axes_id: usize) -> usize {
+        self.spec
+            .axes
+            .iter()
+            .find_map(|a| Self::axes_ref_recursive(a, axes_id))
+            .map_or(0, |ax| ax.series.len())
+    }
+
+    pub fn axes_labels(&self, axes_id: usize) -> (Option<String>, Option<String>) {
+        self.spec
+            .axes
+            .iter()
+            .find_map(|a| Self::axes_ref_recursive(a, axes_id))
+            .map_or((None, None), |ax| {
+                (ax.config.xlabel.clone(), ax.config.ylabel.clone())
+            })
+    }
+
+    pub fn axes_has_labeled_mappable_or_panel(&self, axes_ids: Vec<usize>) -> bool {
+        for aid in axes_ids {
+            if let Some(ax) = self
+                .spec
+                .axes
+                .iter()
+                .find_map(|a| Self::axes_ref_recursive(a, aid))
+                && Self::has_labeled_mappable_or_panel_recursive(ax, false)
+            {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Remove any existing `GuideSpec::Legend` attached to `GuideTarget::Axes(axes_id)`
+    /// at the given location string without roundtripping the full spec through JSON.
+    pub fn remove_axes_legend_at(&mut self, axes_id: usize, loc: &str) -> PyResult<bool> {
+        let Ok(want_loc) = parse_legend_location(loc) else {
+            return Ok(false);
+        };
+        let before = self.spec.guides.len();
+        self.spec.guides.retain(|g| {
+            !matches!(
+                g,
+                GuideSpec::Legend {
+                    target: GuideTarget::Axes(id),
+                    loc,
+                    ..
+                } if *id == axes_id && *loc == want_loc
+            )
+        });
+        Ok(self.spec.guides.len() != before)
+    }
+
+    /// Apply cheap in-place pre-render fixups directly in Rust memory and report whether
+    /// Python's full JSON-based `_sync_spec_for_render` still has work to do.
+    pub fn apply_fast_render_sync(&mut self, is_mosaic: bool) -> bool {
+        let n_axes = self.spec.axes.len();
+        if n_axes == 0 {
+            return false;
+        }
+
+        let sx_lvl = self
+            .spec
+            .grid
+            .share_x_level
+            .unwrap_or(match self.spec.grid.share_x {
+                ShareMode::None => 0,
+                _ => 3,
+            });
+        let sy_lvl = self
+            .spec
+            .grid
+            .share_y_level
+            .unwrap_or(match self.spec.grid.share_y {
+                ShareMode::None => 0,
+                _ => 3,
+            });
+
+        let mut needs_json = false;
+        let mut all_x_top = n_axes > 1 && sx_lvl >= 3;
+        let mut all_y_right = n_axes > 1 && sy_lvl >= 3;
+
+        if n_axes > 1 && is_mosaic && self.spec.abc.as_ref().is_some_and(|a| !a.style.is_empty()) {
+            needs_json = true;
+        }
+
+        for (idx, ax) in self.spec.axes.iter_mut().enumerate() {
+            if !ax.panels.is_empty() || !ax.insets.is_empty() {
+                needs_json = true;
+            }
+            if let AxesProjection::Geo {
+                projection,
+                show_coastlines,
+                land_color,
+                lonlim,
+                latlim,
+                ..
+            } = &mut ax.projection
+            {
+                if *show_coastlines && land_color.is_none() {
+                    *land_color = Some(Color::rgba(0.0, 0.0, 0.0, 0.0));
+                }
+                let is_rectilinear = matches!(
+                    projection,
+                    GeoProjection::PlateCarree | GeoProjection::Mercator
+                );
+                if is_rectilinear
+                    && ((lonlim.is_some() && latlim.is_some() && self.spec.size_in.is_none())
+                        || (n_axes > 1 && (sx_lvl >= 3 || sy_lvl >= 3)))
+                {
+                    needs_json = true;
+                }
+            }
+            if n_axes > 1 {
+                if idx > 0 && self.spec.abc.is_none() && ax.config.abc_override.is_some() {
+                    needs_json = true;
+                }
+                if ax.config.x_tick_loc != Some(Side::Top) {
+                    all_x_top = false;
+                }
+                if ax.config.y_tick_loc != Some(Side::Right) {
+                    all_y_right = false;
+                }
+                if sx_lvl >= 1
+                    && ax
+                        .config
+                        .xlabel
+                        .as_deref()
+                        .is_some_and(|s| !s.trim().is_empty())
+                {
+                    needs_json = true;
+                }
+                if sy_lvl >= 1
+                    && ax
+                        .config
+                        .ylabel
+                        .as_deref()
+                        .is_some_and(|s| !s.trim().is_empty())
+                {
+                    needs_json = true;
+                }
+            }
+        }
+
+        needs_json || all_x_top || all_y_right
     }
 
     #[staticmethod]

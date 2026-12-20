@@ -2611,50 +2611,13 @@ class Figure:
     def _auto_legend_needs_python_collection(self, axes_ids: Sequence[int]) -> bool:
         """Return True when target axes contain labeled panel/contour/pcolormesh series missed by Rust auto-collect."""
         try:
-            spec_doc = json.loads(self._handle.to_json())
+            return bool(
+                self._handle.axes_has_labeled_mappable_or_panel(
+                    [int(aid) for aid in axes_ids]
+                )
+            )
         except Exception:
             return False
-
-        def _has_labeled_mappable_or_panel(
-            ax_d: dict[str, Any], in_panel: bool = False
-        ) -> bool:
-            for ser in ax_d.get("series", ()):
-                if not isinstance(ser, dict) or len(ser) != 1:
-                    continue
-                variant, inner = next(iter(ser.items()))
-                if not isinstance(inner, dict):
-                    continue
-                lbl = inner.get("label")
-                if not lbl or str(lbl).startswith("_"):
-                    continue
-                if in_panel or str(variant).lower() in (
-                    "contour",
-                    "quadmesh",
-                    "image",
-                    "heatmap",
-                ):
-                    return True
-            for twin_k in ("twin_x", "twin_y"):
-                tw = ax_d.get(twin_k)
-                if isinstance(tw, dict) and _has_labeled_mappable_or_panel(
-                    tw, in_panel=in_panel
-                ):
-                    return True
-            for p in ax_d.get("panels", ()):
-                if isinstance(p, dict) and isinstance(p.get("axes"), dict):
-                    if _has_labeled_mappable_or_panel(p["axes"], in_panel=True):
-                        return True
-            for ins in ax_d.get("insets", ()):
-                if isinstance(ins, dict) and isinstance(ins.get("axes"), dict):
-                    if _has_labeled_mappable_or_panel(ins["axes"], in_panel=True):
-                        return True
-            return False
-
-        for aid in axes_ids:
-            ax_spec = _find_axes_spec_by_id(spec_doc, int(aid))
-            if isinstance(ax_spec, dict) and _has_labeled_mappable_or_panel(ax_spec):
-                return True
-        return False
 
     def _collect_auto_entries_for_axes_ids(
         self,
@@ -2992,6 +2955,44 @@ class Figure:
         """Synchronize Python-side format metadata, ABC templates, and sharing masks into Rust `FigureSpec`."""
         if not self._axes:
             return
+
+        # Fast path: apply cheap in-place Rust fixups and check whether any Python-side
+        # metadata or complex layout rule actually requires a full JSON spec roundtrip.
+        py_needs_json = False
+        has_suptitle = bool(self._handle.has_suptitle())
+        for a in self._axes:
+            meta = getattr(a, "_format_meta", None)
+            if isinstance(meta, dict):
+                if not has_suptitle:
+                    st = meta.get("suptitle", meta.get("figtitle"))
+                    if st is not None and str(st):
+                        py_needs_json = True
+                        break
+                if (
+                    meta.get("xticklabelloc") is not None
+                    or meta.get("yticklabelloc") is not None
+                    or "_raw_geo_labels" in meta
+                    or "_raw_geo_lonlabels" in meta
+                    or "_raw_geo_latlabels" in meta
+                ):
+                    py_needs_json = True
+                    break
+            gl = getattr(a, "_gridlines_major", None)
+            if gl is not None and (
+                gl.right_labels
+                or (
+                    len(self._axes) > 1
+                    and (gl.top_labels or gl.bottom_labels or gl.left_labels)
+                )
+            ):
+                py_needs_json = True
+                break
+
+        is_mosaic = bool(self._grid is not None and self._grid._is_mosaic)
+        rust_needs_json = bool(self._handle.apply_fast_render_sync(is_mosaic))
+        if not py_needs_json and not rust_needs_json:
+            return
+
         try:
             spec_doc = json.loads(self._handle.to_json())
         except Exception:
@@ -4547,11 +4548,7 @@ class Figure:
         if self._external_slots:
             from .external import composite_rgba
 
-            eff_dpi = (
-                float(dpi)
-                if dpi is not None
-                else float(json.loads(self._handle.to_json()).get("dpi", 150.0))
-            )
+            eff_dpi = float(dpi) if dpi is not None else float(self._handle.dpi())
             return composite_rgba(
                 rgba,
                 self._external_slots,
@@ -4710,7 +4707,7 @@ class Figure:
             return float(dpi)
         if rc.is_explicit("dpi"):
             return float(rc["dpi"])
-        return float(json.loads(self._handle.to_json()).get("dpi", rc["dpi"]))
+        return float(self._handle.dpi())
 
     def _repr_png_(self) -> bytes:
         """Render a crisp GPU PNG for Zed REPL and PNG-first Jupyter frontends."""
