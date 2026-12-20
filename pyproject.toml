@@ -19,6 +19,7 @@ keywords = ["plotting", "visualization", "charts", "graphics", "statistics", "ru
 
 [project.urls]
 Homepage = "https://pypi.org/project/plotato/"
+Repository = "https://github.com/cvanelteren/plotato"
 Crates = "https://crates.io/crates/plotato"
 
 [tool.maturin]

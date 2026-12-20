@@ -3,6 +3,8 @@ name = "plotato-ffi"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+readme.workspace = true
 description = "C ABI and Julia/foreign-language FFI bindings for Plotato"
 
 [lib]
