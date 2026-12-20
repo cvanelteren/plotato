@@ -14,21 +14,21 @@
 <g clip-path="url(#clip-ax-0)">
 <line x1="44.66" y1="201.97" x2="634.85" y2="201.97" stroke="#4b3d34" stroke-width="0.95" stroke-opacity="0.650" stroke-dasharray="1.04,1.71"/>
 <line x1="44.66" y1="115.34" x2="634.85" y2="115.34" stroke="#4b3d34" stroke-width="0.95" stroke-opacity="0.650" stroke-dasharray="1.04,1.71"/>
-<rect x="68.87" y="167.52" width="23.33" height="121.09" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
-<rect x="184.59" y="178.54" width="23.33" height="110.06" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
-<rect x="300.32" y="137.16" width="23.33" height="151.45" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
-<rect x="416.04" y="160.13" width="23.33" height="128.47" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
-<rect x="531.76" y="138.10" width="23.33" height="150.50" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
-<rect x="96.64" y="162.18" width="23.33" height="126.43" fill="#28b7b4" stroke="#000000" stroke-width="0.60"/>
-<rect x="212.37" y="200.12" width="23.33" height="88.49" fill="#28b7b4" stroke="#000000" stroke-width="0.60"/>
-<rect x="328.09" y="75.26" width="23.33" height="213.35" fill="#28b7b4" stroke="#000000" stroke-width="0.60"/>
-<rect x="443.81" y="170.94" width="23.33" height="117.67" fill="#28b7b4" stroke="#000000" stroke-width="0.60"/>
-<rect x="559.54" y="115.65" width="23.33" height="172.96" fill="#28b7b4" stroke="#000000" stroke-width="0.60"/>
-<rect x="124.42" y="211.77" width="23.33" height="76.84" fill="#e56c4e" stroke="#000000" stroke-width="0.60"/>
-<rect x="240.14" y="233.69" width="23.33" height="54.92" fill="#e56c4e" stroke="#000000" stroke-width="0.60"/>
-<rect x="355.86" y="141.52" width="23.33" height="147.08" fill="#e56c4e" stroke="#000000" stroke-width="0.60"/>
-<rect x="471.59" y="212.51" width="23.33" height="76.10" fill="#e56c4e" stroke="#000000" stroke-width="0.60"/>
-<rect x="587.31" y="130.02" width="23.33" height="158.59" fill="#e56c4e" stroke="#000000" stroke-width="0.60"/>
+<rect x="68.87" y="172.71" width="23.33" height="115.90" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
+<rect x="184.59" y="183.57" width="23.33" height="105.04" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
+<rect x="300.32" y="136.65" width="23.33" height="151.96" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
+<rect x="416.04" y="145.33" width="23.33" height="143.27" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
+<rect x="531.76" y="141.17" width="23.33" height="147.44" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
+<rect x="96.64" y="167.12" width="23.33" height="121.49" fill="#28b7b4" stroke="#000000" stroke-width="0.60"/>
+<rect x="212.37" y="207.76" width="23.33" height="80.85" fill="#28b7b4" stroke="#000000" stroke-width="0.60"/>
+<rect x="328.09" y="103.83" width="23.33" height="184.78" fill="#28b7b4" stroke="#000000" stroke-width="0.60"/>
+<rect x="443.81" y="168.62" width="23.33" height="119.98" fill="#28b7b4" stroke="#000000" stroke-width="0.60"/>
+<rect x="559.54" y="119.39" width="23.33" height="169.22" fill="#28b7b4" stroke="#000000" stroke-width="0.60"/>
+<rect x="124.42" y="215.89" width="23.33" height="72.72" fill="#e56c4e" stroke="#000000" stroke-width="0.60"/>
+<rect x="240.14" y="236.92" width="23.33" height="51.69" fill="#e56c4e" stroke="#000000" stroke-width="0.60"/>
+<rect x="355.86" y="153.43" width="23.33" height="135.18" fill="#e56c4e" stroke="#000000" stroke-width="0.60"/>
+<rect x="471.59" y="211.82" width="23.33" height="76.79" fill="#e56c4e" stroke="#000000" stroke-width="0.60"/>
+<rect x="587.31" y="131.60" width="23.33" height="157.01" fill="#e56c4e" stroke="#000000" stroke-width="0.60"/>
 </g>
 <line x1="44.66" y1="46.69" x2="44.66" y2="288.61" stroke="#4b3d34" stroke-width="0.60" stroke-linecap="square"/>
 <line x1="44.66" y1="288.61" x2="634.85" y2="288.61" stroke="#4b3d34" stroke-width="0.60" stroke-linecap="square"/>
@@ -53,21 +53,21 @@
 <line x1="44.66" y1="74.01" x2="40.66" y2="74.01" stroke="#4b3d34" stroke-width="0.60"/>
 <text x="38.66" y="74.01" font-size="8.60" fill="#faf4ec" text-anchor="end" dominant-baseline="central">300×</text>
 <text x="52.76" y="112.44" font-size="7.00" fill="#9c8b7c" text-anchor="start" dominant-baseline="central">100× faster</text>
-<text x="80.53" y="162.92" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">25×</text>
-<text x="196.26" y="173.95" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">19×</text>
-<text x="311.98" y="132.56" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">56×</text>
-<text x="427.71" y="155.54" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">30×</text>
-<text x="543.43" y="133.51" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">55×</text>
-<text x="108.31" y="157.58" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">29×</text>
-<text x="224.03" y="195.52" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">11×</text>
-<text x="339.75" y="70.66" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">290×</text>
-<text x="455.48" y="166.34" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">23×</text>
-<text x="571.20" y="111.05" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">99×</text>
-<text x="136.08" y="207.17" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">8×</text>
-<text x="251.80" y="229.09" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">4×</text>
-<text x="367.53" y="136.93" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">50×</text>
-<text x="483.25" y="207.91" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">8×</text>
-<text x="598.98" y="125.42" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">68×</text>
+<text x="80.53" y="168.11" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">22×</text>
+<text x="196.26" y="178.97" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">16×</text>
+<text x="311.98" y="132.05" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">57×</text>
+<text x="427.71" y="140.74" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">45×</text>
+<text x="543.43" y="136.57" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">50×</text>
+<text x="108.31" y="162.52" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">25×</text>
+<text x="224.03" y="203.16" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">9×</text>
+<text x="339.75" y="99.23" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">136×</text>
+<text x="455.48" y="164.03" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">24×</text>
+<text x="571.20" y="114.79" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">90×</text>
+<text x="136.08" y="211.29" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">7×</text>
+<text x="251.80" y="232.32" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">4×</text>
+<text x="367.53" y="148.83" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">36×</text>
+<text x="483.25" y="207.22" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">8×</text>
+<text x="598.98" y="127.00" font-size="7.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">65×</text>
 <text x="9.99" y="167.65" font-size="9.00" fill="#faf4ec" text-anchor="middle" dominant-baseline="central" transform="rotate(-90.00, 9.99, 167.65)">Speedup factor</text>
 <text x="339.75" y="10.60" font-size="10.00" fill="#f2f4f7" text-anchor="middle" dominant-baseline="central">Plotato speedup over UltraPlot (log scale — taller is faster)</text>
 <rect x="228.89" y="28.29" width="14.00" height="7.31" fill="#f0b44c" stroke="#000000" stroke-width="0.60"/>
