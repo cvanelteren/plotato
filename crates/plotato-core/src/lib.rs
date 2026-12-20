@@ -3,6 +3,7 @@
 pub mod backend;
 pub mod camera;
 pub mod card;
+pub mod categorical;
 pub mod norm;
 pub mod scale;
 pub mod spec;
@@ -13,6 +14,11 @@ pub mod ticks;
 pub use backend::{BackendKind, RenderBackend, RenderOptions, RenderOutput};
 pub use camera::Camera3D;
 pub use card::{CardSpec, add_curved_arrow, add_rounded_rect, apply_card, rounded_rect_points};
+pub use categorical::{
+    BeeswarmConfig, GroupedBoxConfig, GroupedSeriesLayout, GroupedViolinConfig, apply_beeswarm,
+    apply_beeswarm_with_theme, apply_grouped_boxplot, apply_grouped_violin,
+    compute_beeswarm_offsets, compute_beeswarm_offsets_elliptical, compute_dodged_positions,
+};
 pub use norm::ColorNorm;
 pub use scale::{ScaleKind, scale_forward, scale_inverse, scale_normalize};
 pub use spec::*;

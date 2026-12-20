@@ -84,3 +84,33 @@ end
     # Huge subplot grid rejected cleanly by C ABI
     @test_throws ErrorException Figure(200, 200)
 end
+
+@testset "Plotato.jl categorical beeswarm, grouped boxplot, and grouped violin" begin
+    fig, axs = subplots(1, 3; figsize=(10.5, 3.6), dpi=120.0)
+    beeswarm!(
+        axs[1],
+        [[1.0, 1.05, 1.1, 1.4, 1.9], [2.0, 2.02, 2.1, 2.5, 2.8]];
+        labels=["Ctrl", "Drug"],
+    )
+    format!(axs[1]; title="Julia Beeswarm")
+
+    cats = ["Q1", "Q2"]
+    hue_data = [
+        [[1.0, 1.5, 2.0, 2.5], [2.0, 2.5, 3.0, 3.5]],
+        [[1.3, 1.8, 2.3, 2.8], [2.4, 2.9, 3.4, 3.9]],
+    ]
+    grouped_boxplot!(axs[2], cats, hue_data; hue_labels=["Run A", "Run B"])
+    legend!(axs[2]; loc="upper left")
+    grouped_violin!(axs[3], cats, hue_data; hue_labels=["Run A", "Run B"], horizontal=true)
+
+    svg = to_svg(fig)
+    @test occursin("Julia Beeswarm", svg)
+    @test occursin("Ctrl", svg)
+    @test occursin("Run A", svg)
+
+    pdf = to_pdf(fig)
+    @test length(pdf) > 500
+    @test String(pdf[1:4]) == "%PDF"
+
+    free!(fig)
+end

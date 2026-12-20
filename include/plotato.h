@@ -230,6 +230,71 @@ int32_t plotato_add_card(
     const char *accent
 );
 
+/**
+ * Add a deterministic collision-avoiding beeswarm plot to subplot `axes_id`.
+ *
+ * `group_values` is a flat array concatenating all `n_groups` sample groups,
+ * where group `g` contains `group_lens[g]` elements.
+ * `group_labels` may be `NULL`, or an array of `n_groups` optional UTF-8 strings.
+ * Pass `max_width <= 0.0` for default (`0.72`), `marker_size <= 0.0` for default (`22.0`).
+ * Pass `horizontal != 0` for horizontal orientation (values on x, categories on y).
+ */
+int32_t plotato_add_beeswarm(
+    PlotatoFigure *fig,
+    uint32_t axes_id,
+    const double *group_values,
+    const size_t *group_lens,
+    const char *const *group_labels,
+    size_t n_groups,
+    double max_width,
+    double marker_size,
+    int32_t horizontal
+);
+
+/**
+ * Add a dodged grouped boxplot to subplot `axes_id`.
+ *
+ * `cell_lens` has length `n_hues * n_categories` in hue-major order
+ * (`cell_lens[h * n_categories + c]`), and `cell_values` concatenates all
+ * samples in that order.
+ * `category_labels` and `hue_labels` may be `NULL` or arrays of optional UTF-8 strings.
+ * Pass `group_width <= 0.0` for default (`0.78`); `horizontal != 0` for horizontal boxes.
+ */
+int32_t plotato_add_grouped_boxplot(
+    PlotatoFigure *fig,
+    uint32_t axes_id,
+    const char *const *category_labels,
+    size_t n_categories,
+    const char *const *hue_labels,
+    size_t n_hues,
+    const double *cell_values,
+    const size_t *cell_lens,
+    double group_width,
+    int32_t horizontal
+);
+
+/**
+ * Add a dodged grouped violin plot to subplot `axes_id`.
+ *
+ * `cell_lens` has length `n_hues * n_categories` in hue-major order
+ * (`cell_lens[h * n_categories + c]`), and `cell_values` concatenates all
+ * samples in that order.
+ * `category_labels` and `hue_labels` may be `NULL` or arrays of optional UTF-8 strings.
+ * Pass `group_width <= 0.0` for default (`0.80`); `horizontal != 0` for horizontal violins.
+ */
+int32_t plotato_add_grouped_violin(
+    PlotatoFigure *fig,
+    uint32_t axes_id,
+    const char *const *category_labels,
+    size_t n_categories,
+    const char *const *hue_labels,
+    size_t n_hues,
+    const double *cell_values,
+    const size_t *cell_lens,
+    double group_width,
+    int32_t horizontal
+);
+
 /** Render `fig` to publication vector SVG (UTF-8). */
 PlotatoBuffer plotato_render_svg(const PlotatoFigure *fig);
 

@@ -26,15 +26,18 @@ use thiserror::Error;
 
 pub use plotato_core::{
     AbcConfig, AbcLocation, AnnotationSpec, AxesConfig, AxesProjection, AxesSpec, BackendKind,
-    BoxGroupData, Camera3D, CardSpec, CelestialFrame, ColorNorm, ColorbarExtend, ColorbarInset,
-    ColorbarInsetLoc, CoreError, FigureSpec, FormatterSpec, GeoProjection, GridCell, GridSpec,
-    GuideSpec, GuideTarget, InsetSpec, Interpolation, LegendEntry, LegendLocation,
-    LegendSwatchKind, LocatorSpec, PanelSpec, PatchSpec, PolarConfig, RenderBackend, RenderOptions,
-    RenderOutput, SQRT3_OVER_2, ScaleKind, SecondaryAxisSpec, SeriesSpec, ShareMode, Side,
-    StepMode, TernaryConfig, ThemeOverride, ViolinGroupData, WcsSpec, add_curved_arrow,
-    add_rounded_rect, apply_card, apply_ternary_frame, barycentric_to_cartesian,
-    barycentric_to_cartesian_slice, cartesian_to_barycentric, cartesian_to_barycentric_slice,
-    is_dark_theme, rounded_rect_points,
+    BeeswarmConfig, BoxGroupData, Camera3D, CardSpec, CelestialFrame, ColorNorm, ColorbarExtend,
+    ColorbarInset, ColorbarInsetLoc, CoreError, FigureSpec, FormatterSpec, GeoProjection, GridCell,
+    GridSpec, GroupedBoxConfig, GroupedSeriesLayout, GroupedViolinConfig, GuideSpec, GuideTarget,
+    InsetSpec, Interpolation, LegendEntry, LegendLocation, LegendSwatchKind, LocatorSpec,
+    PanelSpec, PatchSpec, PolarConfig, RenderBackend, RenderOptions, RenderOutput, SQRT3_OVER_2,
+    ScaleKind, SecondaryAxisSpec, SeriesSpec, ShareMode, Side, StepMode, TernaryConfig,
+    ThemeOverride, ViolinGroupData, WcsSpec, add_curved_arrow, add_rounded_rect, apply_beeswarm,
+    apply_beeswarm_with_theme, apply_card, apply_grouped_boxplot, apply_grouped_violin,
+    apply_ternary_frame, barycentric_to_cartesian, barycentric_to_cartesian_slice,
+    cartesian_to_barycentric, cartesian_to_barycentric_slice, compute_beeswarm_offsets,
+    compute_beeswarm_offsets_elliptical, compute_dodged_positions, is_dark_theme,
+    rounded_rect_points,
 };
 pub use plotato_export_pdf::{PdfBackend, PdfError};
 pub use plotato_export_svg::{SvgBackend, SvgError};
@@ -706,6 +709,37 @@ impl<'a> AxesHandle<'a> {
         );
         self
     }
+
+    /// Add a deterministic collision-avoiding beeswarm plot for labeled sample groups.
+    pub fn beeswarm(&mut self, groups: &[(&str, &[f64])], cfg: &BeeswarmConfig) -> &mut Self {
+        let theme = self.spec.effective_theme();
+        apply_beeswarm_with_theme(self.spec_mut(), groups, cfg, &theme);
+        self
+    }
+
+    /// Add a dodged grouped boxplot across `categories` and `hue_groups` `(hue_label, per_category_samples)`.
+    pub fn grouped_boxplot(
+        &mut self,
+        categories: &[&str],
+        hue_groups: &[(&str, &[&[f64]])],
+        cfg: &GroupedBoxConfig,
+    ) -> &mut Self {
+        let theme = self.spec.effective_theme();
+        apply_grouped_boxplot(self.spec_mut(), categories, hue_groups, cfg, &theme);
+        self
+    }
+
+    /// Add a dodged grouped violin plot across `categories` and `hue_groups` `(hue_label, per_category_samples)`.
+    pub fn grouped_violin(
+        &mut self,
+        categories: &[&str],
+        hue_groups: &[(&str, &[&[f64]])],
+        cfg: &GroupedViolinConfig,
+    ) -> &mut Self {
+        let theme = self.spec.effective_theme();
+        apply_grouped_violin(self.spec_mut(), categories, hue_groups, cfg, &theme);
+        self
+    }
 }
 
 impl Index<usize> for Figure {
@@ -1143,5 +1177,55 @@ mod tests {
         assert_eq!(mosaic[(0, 0)].config.title.as_deref(), Some("Top Span"));
         assert_eq!(mosaic[(0, 1)].config.title.as_deref(), Some("Top Span"));
         assert_eq!(mosaic.row(0).len(), 1);
+    }
+
+    #[test]
+    fn categorical_beeswarm_grouped_box_and_grouped_violin_export() {
+        let mut fig = subplots(1, 3);
+        fig.size_in(10.5, 3.6);
+
+        let g0 = [1.0, 1.05, 1.1, 1.12, 1.4, 1.9, 2.1];
+        let g1 = [2.0, 2.02, 2.04, 2.1, 2.5, 2.7];
+        fig.axes(0)
+            .beeswarm(&[("Ctrl", &g0), ("Drug", &g1)], &BeeswarmConfig::default())
+            .title("Beeswarm");
+
+        let cats = ["Q1", "Q2", "Q3"];
+        let b_a0 = [1.0, 1.5, 2.0, 2.5, 3.0];
+        let b_a1 = [1.8, 2.2, 2.7, 3.1, 3.6];
+        let b_a2 = [2.4, 2.9, 3.3, 3.8, 4.2];
+        let b_b0 = [1.4, 1.9, 2.3, 2.8, 3.4];
+        let b_b1 = [2.1, 2.6, 3.0, 3.5, 4.0];
+        let b_b2 = [2.7, 3.1, 3.6, 4.1, 4.6];
+        let h_a: [&[f64]; 3] = [&b_a0, &b_a1, &b_a2];
+        let h_b: [&[f64]; 3] = [&b_b0, &b_b1, &b_b2];
+
+        fig.axes(1)
+            .grouped_boxplot(
+                &cats,
+                &[("Run A", &h_a), ("Run B", &h_b)],
+                &GroupedBoxConfig::default(),
+            )
+            .title("Grouped Box")
+            .legend(LegendLocation::UpperLeft);
+
+        fig.axes(2)
+            .grouped_violin(
+                &cats,
+                &[("Run A", &h_a), ("Run B", &h_b)],
+                &GroupedViolinConfig::default(),
+            )
+            .title("Grouped Violin")
+            .legend(LegendLocation::UpperLeft);
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.contains("Beeswarm"));
+        assert!(svg.contains("Grouped Box"));
+        assert!(svg.contains("Grouped Violin"));
+        assert!(svg.contains("Run A"));
+        assert!(svg.contains("Ctrl"));
+
+        let pdf = fig.to_pdf().expect("to_pdf");
+        assert!(pdf.starts_with(b"%PDF-"));
     }
 }

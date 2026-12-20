@@ -4,8 +4,10 @@
 //! Errors are stored in a thread-local buffer retrievable via [`plotato_last_error`].
 
 use plotato_core::{
-    CardSpec, FigureSpec, GuideTarget, Interpolation, LegendLocation, SeriesSpec, Side, StepMode,
-    TernaryConfig, apply_card, apply_ternary_frame, barycentric_to_cartesian_slice, is_dark_theme,
+    BeeswarmConfig, CardSpec, FigureSpec, GroupedBoxConfig, GroupedViolinConfig, GuideTarget,
+    Interpolation, LegendLocation, SeriesSpec, Side, StepMode, TernaryConfig,
+    apply_beeswarm_with_theme, apply_card, apply_grouped_boxplot, apply_grouped_violin,
+    apply_ternary_frame, barycentric_to_cartesian_slice, is_dark_theme,
 };
 use plotato_style::{HatchPattern, LineStyle, MarkerShape, parse_color_with_cycle};
 use std::cell::RefCell;
@@ -115,6 +117,58 @@ const MAX_SUBPLOTS: usize = 10_000;
 
 /// Maximum number of `f64` elements whose total byte size fits within `isize::MAX`.
 const MAX_F64_SLICE_LEN: usize = (isize::MAX as usize) / std::mem::size_of::<f64>();
+
+/// Upper bound on categorical groups or `(n_hues * n_categories)` cells accepted across FFI.
+const MAX_CATEGORICAL_CELLS: usize = 10_000;
+
+/// Copy `n` `usize` lengths from a foreign pointer into an owned `Vec<usize>`.
+unsafe fn copy_usize_slice(
+    ptr: *const usize,
+    n: usize,
+    max_len: usize,
+    name: &str,
+) -> Result<Vec<usize>, String> {
+    if n == 0 {
+        return Ok(Vec::new());
+    }
+    if ptr.is_null() {
+        return Err(format!("null pointer for `{name}` with length {n}"));
+    }
+    if n > max_len {
+        return Err(format!(
+            "length {n} for `{name}` exceeds maximum ({max_len})"
+        ));
+    }
+    let mut out = Vec::new();
+    out.try_reserve_exact(n)
+        .map_err(|_| format!("failed to allocate {n} lengths for `{name}`"))?;
+    if ptr.is_aligned() {
+        out.extend_from_slice(unsafe { slice::from_raw_parts(ptr, n) });
+    } else {
+        for i in 0..n {
+            out.push(unsafe { ptr.add(i).read_unaligned() });
+        }
+    }
+    Ok(out)
+}
+
+/// Copy `n` optional C string pointers into owned UTF-8 `String`s (NULL entries become `""`).
+unsafe fn copy_cstr_array(
+    ptr: *const *const c_char,
+    n: usize,
+    name: &str,
+) -> Result<Vec<String>, String> {
+    if n == 0 || ptr.is_null() {
+        return Ok(vec![String::new(); n]);
+    }
+    let mut out = Vec::with_capacity(n);
+    for i in 0..n {
+        let elem = unsafe { ptr.add(i).read_unaligned() };
+        let s = unsafe { cstr_optional(elem, name) }?.unwrap_or_default();
+        out.push(s);
+    }
+    Ok(out)
+}
 
 /// Convert an optional NUL-terminated C string pointer into an owned UTF-8 `String`.
 ///
@@ -867,6 +921,218 @@ pub unsafe extern "C" fn plotato_add_card(
     })
 }
 
+/// Add a deterministic collision-avoiding beeswarm plot to subplot `axes_id`.
+///
+/// `group_values` concatenates all `n_groups` sample groups according to `group_lens`.
+/// `group_labels` may be `NULL`, or an array of `n_groups` optional UTF-8 strings.
+/// Pass `max_width <= 0.0` for default (`0.72`), `marker_size <= 0.0` for default (`22.0`).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_beeswarm(
+    fig: *mut PlotatoFigure,
+    axes_id: u32,
+    group_values: *const f64,
+    group_lens: *const usize,
+    group_labels: *const *const c_char,
+    n_groups: usize,
+    max_width: f64,
+    marker_size: f64,
+    horizontal: i32,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !max_width.is_finite() {
+            return Err(format!("invalid max_width: {max_width}"));
+        }
+        if !marker_size.is_finite() {
+            return Err(format!("invalid marker_size: {marker_size}"));
+        }
+        let lens =
+            unsafe { copy_usize_slice(group_lens, n_groups, MAX_CATEGORICAL_CELLS, "group_lens") }?;
+        let mut total_len = 0usize;
+        for &len in &lens {
+            total_len = total_len
+                .checked_add(len)
+                .ok_or_else(|| "total beeswarm sample count overflowed usize".to_string())?;
+        }
+        let flat_vals = unsafe { copy_f64_slice(group_values, total_len, "group_values") }?;
+        let labels = unsafe { copy_cstr_array(group_labels, n_groups, "group_labels") }?;
+
+        let mut groups: Vec<(&str, &[f64])> = Vec::with_capacity(n_groups);
+        let mut offset = 0usize;
+        for (i, &len) in lens.iter().enumerate() {
+            groups.push((labels[i].as_str(), &flat_vals[offset..offset + len]));
+            offset += len;
+        }
+
+        let mut cfg = BeeswarmConfig {
+            horizontal: horizontal != 0,
+            ..BeeswarmConfig::default()
+        };
+        if max_width > 0.0 {
+            cfg.max_width = max_width;
+        }
+        if marker_size > 0.0 {
+            cfg.marker_size = marker_size;
+        }
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(axes_id as usize)
+            .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
+        apply_beeswarm_with_theme(ax, &groups, &cfg, &theme);
+        Ok(())
+    })
+}
+
+/// Add a dodged grouped boxplot to subplot `axes_id`.
+///
+/// `cell_lens` has length `n_hues * n_categories` in hue-major order and `cell_values`
+/// concatenates all samples in that order.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_grouped_boxplot(
+    fig: *mut PlotatoFigure,
+    axes_id: u32,
+    category_labels: *const *const c_char,
+    n_categories: usize,
+    hue_labels: *const *const c_char,
+    n_hues: usize,
+    cell_values: *const f64,
+    cell_lens: *const usize,
+    group_width: f64,
+    horizontal: i32,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !group_width.is_finite() {
+            return Err(format!("invalid group_width: {group_width}"));
+        }
+        let n_cells = n_hues
+            .checked_mul(n_categories)
+            .ok_or_else(|| "grouped boxplot cell count overflowed usize".to_string())?;
+        let lens =
+            unsafe { copy_usize_slice(cell_lens, n_cells, MAX_CATEGORICAL_CELLS, "cell_lens") }?;
+        let mut total_len = 0usize;
+        for &len in &lens {
+            total_len = total_len
+                .checked_add(len)
+                .ok_or_else(|| "total grouped boxplot sample count overflowed usize".to_string())?;
+        }
+        let flat_vals = unsafe { copy_f64_slice(cell_values, total_len, "cell_values") }?;
+        let cat_owned =
+            unsafe { copy_cstr_array(category_labels, n_categories, "category_labels") }?;
+        let hue_owned = unsafe { copy_cstr_array(hue_labels, n_hues, "hue_labels") }?;
+
+        let cat_refs: Vec<&str> = cat_owned.iter().map(String::as_str).collect();
+        let mut per_hue_slices: Vec<Vec<&[f64]>> = Vec::with_capacity(n_hues);
+        let mut offset = 0usize;
+        for h in 0..n_hues {
+            let mut row = Vec::with_capacity(n_categories);
+            for c in 0..n_categories {
+                let len = lens[h * n_categories + c];
+                row.push(&flat_vals[offset..offset + len]);
+                offset += len;
+            }
+            per_hue_slices.push(row);
+        }
+        let hue_groups: Vec<(&str, &[&[f64]])> = hue_owned
+            .iter()
+            .zip(per_hue_slices.iter())
+            .map(|(lbl, slices)| (lbl.as_str(), slices.as_slice()))
+            .collect();
+
+        let mut cfg = GroupedBoxConfig {
+            horizontal: horizontal != 0,
+            ..GroupedBoxConfig::default()
+        };
+        if group_width > 0.0 {
+            cfg.group_width = group_width;
+        }
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(axes_id as usize)
+            .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
+        apply_grouped_boxplot(ax, &cat_refs, &hue_groups, &cfg, &theme);
+        Ok(())
+    })
+}
+
+/// Add a dodged grouped violin plot to subplot `axes_id`.
+///
+/// `cell_lens` has length `n_hues * n_categories` in hue-major order and `cell_values`
+/// concatenates all samples in that order.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_grouped_violin(
+    fig: *mut PlotatoFigure,
+    axes_id: u32,
+    category_labels: *const *const c_char,
+    n_categories: usize,
+    hue_labels: *const *const c_char,
+    n_hues: usize,
+    cell_values: *const f64,
+    cell_lens: *const usize,
+    group_width: f64,
+    horizontal: i32,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !group_width.is_finite() {
+            return Err(format!("invalid group_width: {group_width}"));
+        }
+        let n_cells = n_hues
+            .checked_mul(n_categories)
+            .ok_or_else(|| "grouped violin cell count overflowed usize".to_string())?;
+        let lens =
+            unsafe { copy_usize_slice(cell_lens, n_cells, MAX_CATEGORICAL_CELLS, "cell_lens") }?;
+        let mut total_len = 0usize;
+        for &len in &lens {
+            total_len = total_len
+                .checked_add(len)
+                .ok_or_else(|| "total grouped violin sample count overflowed usize".to_string())?;
+        }
+        let flat_vals = unsafe { copy_f64_slice(cell_values, total_len, "cell_values") }?;
+        let cat_owned =
+            unsafe { copy_cstr_array(category_labels, n_categories, "category_labels") }?;
+        let hue_owned = unsafe { copy_cstr_array(hue_labels, n_hues, "hue_labels") }?;
+
+        let cat_refs: Vec<&str> = cat_owned.iter().map(String::as_str).collect();
+        let mut per_hue_slices: Vec<Vec<&[f64]>> = Vec::with_capacity(n_hues);
+        let mut offset = 0usize;
+        for h in 0..n_hues {
+            let mut row = Vec::with_capacity(n_categories);
+            for c in 0..n_categories {
+                let len = lens[h * n_categories + c];
+                row.push(&flat_vals[offset..offset + len]);
+                offset += len;
+            }
+            per_hue_slices.push(row);
+        }
+        let hue_groups: Vec<(&str, &[&[f64]])> = hue_owned
+            .iter()
+            .zip(per_hue_slices.iter())
+            .map(|(lbl, slices)| (lbl.as_str(), slices.as_slice()))
+            .collect();
+
+        let mut cfg = GroupedViolinConfig {
+            horizontal: horizontal != 0,
+            ..GroupedViolinConfig::default()
+        };
+        if group_width > 0.0 {
+            cfg.group_width = group_width;
+        }
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(axes_id as usize)
+            .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
+        apply_grouped_violin(ax, &cat_refs, &hue_groups, &cfg, &theme);
+        Ok(())
+    })
+}
+
 /// Render `fig` to publication vector SVG (UTF-8 bytes).
 ///
 /// Free the returned buffer with [`plotato_free_buffer`].
@@ -1412,5 +1678,98 @@ mod tests {
         let mut buf = PlotatoBuffer::from_vec(vec![1u8, 2, 3, 4]);
         buf.len = usize::MAX;
         unsafe { plotato_free_buffer(buf) };
+    }
+
+    #[test]
+    fn categorical_beeswarm_and_grouped_box_violin_c_abi_roundtrip() {
+        let fig = plotato_figure_new(1, 3, 10.5, 3.6, 120.0);
+        assert!(!fig.is_null());
+
+        // Subplot 0: Beeswarm
+        let swarm_vals = [1.0, 1.05, 1.1, 1.5, 2.0, 2.02, 2.1, 2.6];
+        let swarm_lens = [4usize, 4usize];
+        let g0 = cstr("Ctrl");
+        let g1 = cstr("Treated");
+        let g_ptrs = [g0.as_ptr(), g1.as_ptr()];
+        assert_eq!(
+            unsafe {
+                plotato_add_beeswarm(
+                    fig,
+                    0,
+                    swarm_vals.as_ptr(),
+                    swarm_lens.as_ptr(),
+                    g_ptrs.as_ptr(),
+                    2,
+                    0.72,
+                    24.0,
+                    0,
+                )
+            },
+            0
+        );
+
+        // Subplot 1 & 2: Grouped boxplot & grouped violin (2 categories x 2 hues)
+        let c0 = cstr("Baseline");
+        let c1 = cstr("Followup");
+        let cat_ptrs = [c0.as_ptr(), c1.as_ptr()];
+        let h0 = cstr("Cohort A");
+        let h1 = cstr("Cohort B");
+        let hue_ptrs = [h0.as_ptr(), h1.as_ptr()];
+        let cell_vals = [
+            1.0, 1.5, 2.0, 2.5, // h0, c0
+            2.0, 2.4, 2.9, 3.3, // h0, c1
+            1.3, 1.8, 2.3, 2.8, // h1, c0
+            2.3, 2.8, 3.4, 3.9, // h1, c1
+        ];
+        let cell_lens = [4usize, 4, 4, 4];
+
+        assert_eq!(
+            unsafe {
+                plotato_add_grouped_boxplot(
+                    fig,
+                    1,
+                    cat_ptrs.as_ptr(),
+                    2,
+                    hue_ptrs.as_ptr(),
+                    2,
+                    cell_vals.as_ptr(),
+                    cell_lens.as_ptr(),
+                    0.78,
+                    0,
+                )
+            },
+            0
+        );
+        let loc = cstr("upper left");
+        assert_eq!(unsafe { plotato_add_legend(fig, 1, loc.as_ptr()) }, 0);
+
+        assert_eq!(
+            unsafe {
+                plotato_add_grouped_violin(
+                    fig,
+                    2,
+                    cat_ptrs.as_ptr(),
+                    2,
+                    hue_ptrs.as_ptr(),
+                    2,
+                    cell_vals.as_ptr(),
+                    cell_lens.as_ptr(),
+                    0.80,
+                    1,
+                )
+            },
+            0
+        );
+
+        let svg = take_buffer_string(unsafe { plotato_render_svg(fig) });
+        assert!(svg.contains("Ctrl"));
+        assert!(svg.contains("Treated"));
+        assert!(svg.contains("Baseline"));
+        assert!(svg.contains("Cohort A"));
+
+        let pdf = take_buffer_bytes(unsafe { plotato_render_pdf(fig) });
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        unsafe { plotato_figure_free(fig) };
     }
 }

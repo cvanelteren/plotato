@@ -15,6 +15,11 @@ from typing import Any
 
 import numpy as np
 
+try:
+    from . import _plotato as _native
+except Exception:  # pragma: no cover - fallback when native extension is unavailable
+    _native = None
+
 from .axes import Mappable
 from .colors import Colormap, Cycle, contrasting_text_color, resolve_cmap_name, to_hex
 from .data import (
@@ -1215,63 +1220,83 @@ def beeswarm(
         if eff_vmax <= eff_vmin:
             eff_vmax = eff_vmin + 1.0
 
+    native_beeswarm = getattr(_native, "compute_beeswarm_offsets_elliptical", None)
+    base_seed = int(seed) & ((1 << 64) - 1)
+
     for g_idx, (vals, pos, col) in enumerate(zip(finite_all, pos_list, palette)):
         if vals.size == 0:
             continue
         order = np.argsort(vals, kind="mergesort")
         sorted_vals = vals[order]
-        placed_off = np.empty(sorted_vals.size, dtype=np.float64)
-        placed_val = np.empty(sorted_vals.size, dtype=np.float64)
 
-        for i in range(sorted_vals.size):
-            vi = float(sorted_vals[i])
-            if i == 0:
-                best = 0.0
-            else:
-                dv = np.abs(placed_val[:i] - vi)
-                near_mask = dv < ry
-                if not np.any(near_mask):
+        if native_beeswarm is not None:
+            placed_off = np.asarray(
+                native_beeswarm(
+                    np.ascontiguousarray(sorted_vals, dtype=np.float64),
+                    float(half_w),
+                    float(rx),
+                    float(ry),
+                    (base_seed + g_idx) & ((1 << 64) - 1),
+                ),
+                dtype=np.float64,
+            )
+        else:
+            placed_off = np.empty(sorted_vals.size, dtype=np.float64)
+            placed_val = np.empty(sorted_vals.size, dtype=np.float64)
+
+            for i in range(sorted_vals.size):
+                vi = float(sorted_vals[i])
+                if i == 0:
                     best = 0.0
                 else:
-                    n_off = placed_off[:i][near_mask]
-                    n_dv = dv[near_mask]
-                    dy_norm = n_dv / ry
-                    rem = np.sqrt(np.maximum(0.0, 1.0 - dy_norm * dy_norm)) * (
-                        rx * 1.02
-                    )
-
-                    cands: list[float] = [0.0]
-                    for oj, rj in zip(n_off, rem):
-                        cands.append(float(oj + rj))
-                        cands.append(float(oj - rj))
-
-                    # Shuffle order only for tie-breaking determinism via `seed`.
-                    side_pref = 1.0 if rng.random() < 0.5 else -1.0
-                    cands.sort(key=lambda c: (abs(c), 0 if c * side_pref >= 0 else 1))
-
-                    best = None
-                    for c in cands:
-                        if abs(c) > half_w:
-                            continue
-                        dist2 = ((c - n_off) / rx) ** 2 + (n_dv / ry) ** 2
-                        if np.all(dist2 >= 1.0 - 1e-6):
-                            best = c
-                            break
-
-                    if best is None:
-                        grid_c = np.linspace(-half_w, half_w, 25)
-                        min_d2 = np.array(
-                            [
-                                float(
-                                    np.min(((c - n_off) / rx) ** 2 + (n_dv / ry) ** 2)
-                                )
-                                for c in grid_c
-                            ]
+                    dv = np.abs(placed_val[:i] - vi)
+                    near_mask = dv < ry
+                    if not np.any(near_mask):
+                        best = 0.0
+                    else:
+                        n_off = placed_off[:i][near_mask]
+                        n_dv = dv[near_mask]
+                        dy_norm = n_dv / ry
+                        rem = np.sqrt(np.maximum(0.0, 1.0 - dy_norm * dy_norm)) * (
+                            rx * 1.02
                         )
-                        best = float(grid_c[int(np.argmax(min_d2))])
 
-            placed_off[i] = best
-            placed_val[i] = vi
+                        cands: list[float] = [0.0]
+                        for oj, rj in zip(n_off, rem):
+                            cands.append(float(oj + rj))
+                            cands.append(float(oj - rj))
+
+                        # Shuffle order only for tie-breaking determinism via `seed`.
+                        side_pref = 1.0 if rng.random() < 0.5 else -1.0
+                        cands.sort(
+                            key=lambda c: (abs(c), 0 if c * side_pref >= 0 else 1)
+                        )
+
+                        best = None
+                        for c in cands:
+                            if abs(c) > half_w:
+                                continue
+                            dist2 = ((c - n_off) / rx) ** 2 + (n_dv / ry) ** 2
+                            if np.all(dist2 >= 1.0 - 1e-6):
+                                best = c
+                                break
+
+                        if best is None:
+                            grid_c = np.linspace(-half_w, half_w, 25)
+                            min_d2 = np.array(
+                                [
+                                    float(
+                                        np.min(
+                                            ((c - n_off) / rx) ** 2 + (n_dv / ry) ** 2
+                                        )
+                                    )
+                                    for c in grid_c
+                                ]
+                            )
+                            best = float(grid_c[int(np.argmax(min_d2))])
+
+                placed_off[i] = best
+                placed_val[i] = vi
 
         xs_g = sorted_vals if is_horiz else (pos + placed_off)
         ys_g = (pos + placed_off) if is_horiz else sorted_vals
