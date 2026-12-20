@@ -4,6 +4,7 @@
     <a href="https://pypi.org/project/plotato/"><img src="https://img.shields.io/pypi/v/plotato?color=ebb04d&label=PyPI" alt="PyPI" /></a>
     <a href="https://crates.io/crates/plotato"><img src="https://img.shields.io/crates/v/plotato?color=d95840&label=crates.io" alt="crates.io" /></a>
     <a href="https://github.com/cvanelteren/plotato/tree/main/julia"><img src="https://img.shields.io/badge/Julia-Plotato.jl-9558B2" alt="Julia" /></a>
+    <a href="https://github.com/cvanelteren/plotato/blob/badges/downloads.json"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cvanelteren/plotato/badges/badge-total.json" alt="Downloads" /></a>
     <a href="https://plotato.readthedocs.io"><img src="https://readthedocs.org/projects/plotato/badge/?version=latest" alt="Docs" /></a>
     <a href="https://github.com/cvanelteren/plotato/actions/workflows/ci.yml"><img src="https://github.com/cvanelteren/plotato/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="https://github.com/cvanelteren/plotato/pulls"><img src="https://img.shields.io/badge/PRs-welcome-9ec165" alt="PRs Welcome" /></a>
