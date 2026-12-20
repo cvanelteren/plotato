@@ -2434,6 +2434,8 @@ class Axes:
         self._handle = handle
         self._id = int(axes_id)
         self._is_3d = bool(is_3d)
+        self._is_ternary: bool = False
+        self._ternary_cfg: dict[str, Any] = {}
         self._last_mappable: Mappable | None = None
         self._invert_x = False
         self._invert_y = False
@@ -4333,6 +4335,15 @@ class Axes:
         eff_means = bool(means or mean)
         eff_medians = bool(medians or median)
 
+        # Barycentric (t, l, r) -> Cartesian (x, y) on ternary axes
+        if self._is_ternary and data is None and x is None and y is None and len(args) >= 3:
+            if len(args) == 3 and not isinstance(args[2], str):
+                tx, ty = self._project_ternary(args[0], args[1], args[2])
+                args = (tx, ty)
+            elif len(args) == 4 and isinstance(args[3], str):
+                tx, ty = self._project_ternary(args[0], args[1], args[2])
+                args = (tx, ty, args[3])
+
         # Support multi-group positional args: plot(x1, y1, fmt1, x2, y2, fmt2, ...)
         if len(args) > 3 and data is None and x is None and y is None:
             multi_handles: list[_ArtistHandle] = []
@@ -4857,11 +4868,11 @@ class Axes:
 
     def scatter(
         self,
+        *args: Any,
         x: Any = None,
         y: Any = None,
         s: Any = None,
         c: Any = None,
-        *,
         data: Any = None,
         hue: Any = None,
         by: Any = None,
@@ -4936,7 +4947,36 @@ class Axes:
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable | _ArtistHandle:
-        """Plot a 2D scatter plot, returning a `Mappable` if `c` maps numeric values to a colormap."""
+        """Plot a 2D (or ternary barycentric) scatter plot, returning a `Mappable` if `c` maps numeric values to a colormap."""
+        if args:
+            if self._is_ternary and data is None and x is None and y is None and len(args) >= 3:
+                x, y = self._project_ternary(args[0], args[1], args[2])
+                if len(args) >= 4 and s is None:
+                    s = args[3]
+                if len(args) >= 5 and c is None:
+                    c = args[4]
+                if len(args) > 5:
+                    raise TypeError(f"scatter() on ternary axes takes at most 5 positional args (t, l, r, s, c), got {len(args)}")
+            else:
+                if len(args) >= 1:
+                    if x is not None:
+                        raise TypeError("scatter() got multiple values for argument 'x'")
+                    x = args[0]
+                if len(args) >= 2:
+                    if y is not None:
+                        raise TypeError("scatter() got multiple values for argument 'y'")
+                    y = args[1]
+                if len(args) >= 3:
+                    if s is not None:
+                        raise TypeError("scatter() got multiple values for argument 's'")
+                    s = args[2]
+                if len(args) >= 4:
+                    if c is not None:
+                        raise TypeError("scatter() got multiple values for argument 'c'")
+                    c = args[3]
+                if len(args) > 4:
+                    raise TypeError(f"scatter() takes at most 4 positional arguments (x, y, s, c), got {len(args)}")
+
         # Support 1-arg scatter(y)
         _auto_x_from_1arg = False
         if y is None and x is not None and data is None and not _is_skycoord(x):
@@ -9583,10 +9623,10 @@ class Axes:
 
     def text(
         self,
-        x: Any,
-        y: Any,
-        s: str,
-        *,
+        *args: Any,
+        x: Any = None,
+        y: Any = None,
+        s: str | None = None,
         color: str | None = None,
         fontsize: float | str | None = None,
         font_size: float | str | None = None,
@@ -9611,7 +9651,20 @@ class Axes:
         bboxpad: float | None = None,
         **extra_kwargs: Any,
     ) -> Axes:
-        """Add text annotation at `(x, y)` in data, axes-fraction (`'axes'`), or WCS world coordinates."""
+        """Add text annotation at `(x, y)` (or barycentric `(t, l, r, s)` on ternary axes) in data, axes-fraction (`'axes'`), or WCS world coordinates."""
+        if args:
+            if self._is_ternary and len(args) >= 4 and transform != "axes" and not in_axes_fraction:
+                tx_arr, ty_arr = self._project_ternary(args[0], args[1], args[2])
+                x, y, s = float(np.asarray(tx_arr).ravel()[0]), float(np.asarray(ty_arr).ravel()[0]), str(args[3])
+            else:
+                if len(args) >= 1 and x is None:
+                    x = args[0]
+                if len(args) >= 2 and y is None:
+                    y = args[1]
+                if len(args) >= 3 and s is None:
+                    s = args[2]
+        if x is None or y is None or s is None:
+            raise TypeError("text() requires (x, y, s) or (t, l, r, s) on ternary axes")
         if _is_wcs_transform(transform):
             px_arr, py_arr = transform_xy_for_wcs(self, x, y, transform)
             tx, ty = float(px_arr[0]), float(py_arr[0])
@@ -10640,9 +10693,12 @@ class Axes:
         return _extra_plots.arrow(self, x, y, dx, dy, **kwargs)
 
     def fill(self, *args: Any, **kwargs: Any) -> Axes:
-        """Plot filled polygons from `(x, y, ...)` coordinate sequences."""
+        """Plot filled polygons from `(x, y, ...)` (or `(t, l, r, ...)` on ternary axes) coordinate sequences."""
         from . import extra_plots as _extra_plots
 
+        if self._is_ternary and len(args) >= 3 and not isinstance(args[2], str):
+            tx, ty = self._project_ternary(args[0], args[1], args[2])
+            args = (tx, ty, *args[3:])
         return _extra_plots.fill(self, *args, **kwargs)
 
     def table(self, cellText: Any = None, **kwargs: Any) -> Axes:
@@ -10820,6 +10876,14 @@ class Axes:
                 z_val = facecolors
             else:
                 raise TypeError("Triangular plot requires z values or facecolors")
+        elif self._is_ternary and len(eff) >= 4:
+            x_val, y_val = self._project_ternary(eff[0], eff[1], eff[2])
+            z_val = eff[3]
+            if len(eff) >= 5:
+                if allow_levels_pos:
+                    pos_levels = eff[4]
+                elif triangles is None:
+                    triangles = eff[4]
         elif len(eff) >= 3:
             x_val, y_val, z_val = eff[0], eff[1], eff[2]
             if len(eff) >= 4:
@@ -11609,6 +11673,11 @@ class Axes:
         rgrid: bool | None = None,
         thetagrid: bool | None = None,
         rlabel: str | None = None,
+        tlabel: str | None = None,
+        llabel: str | None = None,
+        alabel: str | None = None,
+        blabel: str | None = None,
+        clabel: str | None = None,
         thetalabel: str | None = None,
         corrlabel: str | None = None,
         thetaunit: str | None = None,
@@ -11992,7 +12061,20 @@ class Axes:
                 float(ymax) if ymax is not None else eff_ylim[1],
             )
 
+        # Route Ternary vertex labels before polar configuration
+        if self._is_ternary:
+            eff_tlab = tlabel if tlabel is not None else alabel
+            eff_llab = llabel if llabel is not None else blabel
+            eff_rlab = rlabel if rlabel is not None else clabel
+            if eff_tlab is not None:
+                self.set_tlabel(eff_tlab)
+            if eff_llab is not None:
+                self.set_llabel(eff_llab)
+            if eff_rlab is not None:
+                self.set_rlabel(eff_rlab)
+
         # Route Polar configuration directly to Rust `configure_polar`
+        eff_polar_rlabel = None if self._is_ternary else rlabel
         eff_theta0 = _parse_polar_theta0(theta0)
         eff_thetadir = _parse_polar_thetadir(thetadir)
         eff_thetalim: tuple[float, float] | None = (
@@ -12025,7 +12107,7 @@ class Axes:
                 eff_r_scale_log,
                 eff_theta_step,
                 thetalabel,
-                rlabel,
+                eff_polar_rlabel,
             )
         ):
             self._handle.configure_polar(
@@ -12039,7 +12121,7 @@ class Axes:
                 r_scale_log=eff_r_scale_log,
                 theta_step_deg=eff_theta_step,
                 theta_label=str(thetalabel) if thetalabel is not None else None,
-                r_label=str(rlabel) if rlabel is not None else None,
+                r_label=str(eff_polar_rlabel) if eff_polar_rlabel is not None else None,
             )
 
         # Apply Taylor / Geo / Globe3D projection updates when relevant kwargs are passed
@@ -12660,6 +12742,37 @@ class Axes:
     def set_zlabel(self, zlabel: str) -> Axes:
         self._format_meta["zlabel"] = str(zlabel)
         self._handle.format_axes(self._id, zlabel=zlabel)
+        return self
+
+    def _project_ternary(self, t: Any, l: Any, r: Any) -> tuple[np.ndarray, np.ndarray]:
+        """Project barycentric `(t, l, r)` simplex coordinates onto 2D equilateral triangle `(x, y)`."""
+        from .ternary import barycentric_to_cartesian
+
+        scale = float(self._ternary_cfg.get("scale", 1.0))
+        return barycentric_to_cartesian(t, l, r, scale=scale)
+
+    def set_tlabel(self, label: str, *, color: str | None = None, fontsize: float = 9.5) -> Axes:
+        """Set the top-vertex label on a ternary axes (`proj='ternary'`)."""
+        from .ternary import set_ternary_label
+
+        self._format_meta["tlabel"] = str(label)
+        set_ternary_label(self, "t", label, color=color, fontsize=fontsize)
+        return self
+
+    def set_llabel(self, label: str, *, color: str | None = None, fontsize: float = 9.5) -> Axes:
+        """Set the bottom-left vertex label on a ternary axes (`proj='ternary'`)."""
+        from .ternary import set_ternary_label
+
+        self._format_meta["llabel"] = str(label)
+        set_ternary_label(self, "l", label, color=color, fontsize=fontsize)
+        return self
+
+    def set_rlabel(self, label: str, *, color: str | None = None, fontsize: float = 9.5) -> Axes:
+        """Set the bottom-right vertex label on a ternary axes (`proj='ternary'`)."""
+        from .ternary import set_ternary_label
+
+        self._format_meta["rlabel"] = str(label)
+        set_ternary_label(self, "r", label, color=color, fontsize=fontsize)
         return self
 
     def set_xlim(

@@ -3,12 +3,12 @@
     "python_top": 200,
     "python_figure": 42,
     "python_axes": 219,
-    "projections": 5,
-    "python_total": 466,
+    "projections": 6,
+    "python_total": 467,
     "rust": 41,
     "julia": 20,
     "c_abi": 17,
-    "all": 544
+    "all": 545
   },
   "python": {
     "top_level": [
@@ -29709,6 +29709,78 @@
       "returns": "(fig, ax) with a native Rust WCSAxes.",
       "example": "import numpy as np\nfrom astropy.wcs import WCS\nimport plotato as plt\n\nwcs = WCS(naxis=2)\nwcs.wcs.crpix, wcs.wcs.cdelt = [32, 32], [-0.01, 0.01]\nwcs.wcs.crval, wcs.wcs.ctype = [180.0, 45.0], [\"RA---TAN\", \"DEC--TAN\"]\nfig, ax = plt.subplots(projection=wcs)\nax.imshow(np.eye(64), cmap=\"Magma\")\nfig.savefig(\"wcs.png\")",
       "icon": "/generated/plot_types/wcs.svg"
+    },
+    {
+      "slug": "proj-ternary",
+      "symbol": "proj='ternary'",
+      "name": "ternary",
+      "lang": "python",
+      "section": "Projections & WCS",
+      "group": "Geo & astronomy (WCS)",
+      "kind": "projection",
+      "signature": "plt.subplots(proj=\"ternary\", proj_kw={\"scale\": 1.0, \"nticks\": 5})",
+      "full_signature": "plt.subplots(proj=\"ternary\", proj_kw={\"scale\": 1.0, \"nticks\": 5, \"grid\": True, \"show_ticks\": True, \"tlabel\": None, \"llabel\": None, \"rlabel\": None, \"edgecolor\": None, \"gridcolor\": None})",
+      "desc": "Equilateral ternary simplex axes for barycentric (t, l, r) compositions with 3-way gridlines and ticks.",
+      "full_desc": "Creates an equilateral ternary diagram axes for three-component barycentric coordinates (t, l, r). Plotato normalizes each triplet automatically and supports plot, scatter, fill, text, tricontour, and tricontourf directly in (t, l, r) coordinates. Set vertex labels with proj_kw or ax.set_tlabel(), ax.set_llabel(), and ax.set_rlabel().",
+      "params": [
+        {
+          "name": "scale",
+          "type": "float",
+          "default": "1.0",
+          "desc": "Simplex sum for tick labels and coordinate scaling (e.g. 1.0 or 100.0)."
+        },
+        {
+          "name": "nticks",
+          "type": "int",
+          "default": "5",
+          "desc": "Number of divisions along each triangle edge (minimum 2)."
+        },
+        {
+          "name": "grid",
+          "type": "bool",
+          "default": "True",
+          "desc": "Draw dashed 3-way constant-component gridlines across the triangle."
+        },
+        {
+          "name": "show_ticks",
+          "type": "bool",
+          "default": "True",
+          "desc": "Draw tick marks and numeric tick labels along all three edges."
+        },
+        {
+          "name": "tlabel",
+          "type": "str | None",
+          "default": "None",
+          "desc": "Label for the top vertex (t = scale). Also settable via ax.set_tlabel()."
+        },
+        {
+          "name": "llabel",
+          "type": "str | None",
+          "default": "None",
+          "desc": "Label for the bottom-left vertex (l = scale). Also settable via ax.set_llabel()."
+        },
+        {
+          "name": "rlabel",
+          "type": "str | None",
+          "default": "None",
+          "desc": "Label for the bottom-right vertex (r = scale). Also settable via ax.set_rlabel()."
+        },
+        {
+          "name": "edgecolor",
+          "type": "str | None",
+          "default": "None",
+          "desc": "Color of the outer equilateral triangle border and edge tick marks."
+        },
+        {
+          "name": "gridcolor",
+          "type": "str | None",
+          "default": "None",
+          "desc": "Color of the internal 3-way dashed gridlines."
+        }
+      ],
+      "returns": "(fig, ax) with a ternary-configured Axes.",
+      "example": "import numpy as np\nimport plotato as plt\n\nn = 20\npts = [(i / n, j / n, (n - i - j) / n) for i in range(n + 1) for j in range(n + 1 - i)]\nt, l, r = map(np.array, zip(*pts))\nz = np.exp(-((t - 0.5) ** 2 + (l - 0.25) ** 2 + (r - 0.25) ** 2) / 0.08)\n\nfig, ax = plt.subplots(\n    proj=\"ternary\",\n    proj_kw={\"scale\": 100.0, \"nticks\": 5, \"tlabel\": \"A\", \"llabel\": \"B\", \"rlabel\": \"C\"},\n    refwidth=3.4,\n)\nm = ax.tricontourf(t * 100, l * 100, r * 100, z, levels=9, cmap=\"Magma\")\nax.scatter([50, 25, 30], [25, 55, 20], [25, 20, 50], s=36, color=\"#fff6e0\", edgecolor=\"#1c1412\")\nax.colorbar(m, loc=\"r\", label=\"density\")\nax.format(title=\"Ternary composition\")\nfig.save(\"ternary.svg\")",
+      "icon": "/generated/plot_types/ternary.svg"
     }
   ],
   "rust": [

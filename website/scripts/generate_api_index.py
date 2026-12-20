@@ -135,6 +135,7 @@ ICON_MAP: dict[str, str] = {
     "phylogeny": "/generated/plot_types/phylogeny.svg",
     "radar": "/generated/plot_types/radar.svg",
     "radar_chart": "/generated/plot_types/radar.svg",
+    "ternary": "/generated/plot_types/ternary.svg",
     "circos": "/generated/plot_types/circos.svg",
     "circos_bed": "/generated/plot_types/circos.svg",
     "bed": "/generated/plot_types/circos.svg",
@@ -1507,6 +1508,46 @@ ax.add_scalebar(length=20 * u.arcmin, label="20'")
 ax.format(title="Native Rust TAN WCS")
 fig.save("wcs_sky.pdf")""",
         },
+        {
+            "slug": "proj-ternary",
+            "symbol": "proj='ternary'",
+            "name": "ternary",
+            "signature": 'plt.subplots(proj="ternary", proj_kw={"scale": 1.0, "nticks": 5})',
+            "full_signature": 'plt.subplots(proj="ternary", proj_kw={"scale": 1.0, "nticks": 5, "grid": True, "show_ticks": True, "tlabel": None, "llabel": None, "rlabel": None, "edgecolor": None, "gridcolor": None})',
+            "desc": "Equilateral ternary simplex axes for barycentric (t, l, r) compositions with 3-way gridlines and ticks.",
+            "full_desc": "Creates an equilateral ternary diagram axes for three-component barycentric coordinates (t, l, r). Plotato normalizes each triplet automatically and supports plot, scatter, fill, text, tricontour, and tricontourf directly in (t, l, r) coordinates. Set vertex labels with proj_kw or ax.set_tlabel(), ax.set_llabel(), and ax.set_rlabel().",
+            "icon": "/generated/plot_types/ternary.svg",
+            "params": [
+                {"name": "scale", "type": "float", "default": "1.0", "desc": "Simplex sum for tick labels and coordinate scaling (e.g. 1.0 or 100.0)."},
+                {"name": "nticks", "type": "int", "default": "5", "desc": "Number of divisions along each triangle edge (minimum 2)."},
+                {"name": "grid", "type": "bool", "default": "True", "desc": "Draw dashed 3-way constant-component gridlines across the triangle."},
+                {"name": "show_ticks", "type": "bool", "default": "True", "desc": "Draw tick marks and numeric tick labels along all three edges."},
+                {"name": "tlabel", "type": "str | None", "default": "None", "desc": "Label for the top vertex (t = scale). Also settable via ax.set_tlabel()."},
+                {"name": "llabel", "type": "str | None", "default": "None", "desc": "Label for the bottom-left vertex (l = scale). Also settable via ax.set_llabel()."},
+                {"name": "rlabel", "type": "str | None", "default": "None", "desc": "Label for the bottom-right vertex (r = scale). Also settable via ax.set_rlabel()."},
+                {"name": "edgecolor", "type": "str | None", "default": "None", "desc": "Color of the outer equilateral triangle border and edge tick marks."},
+                {"name": "gridcolor", "type": "str | None", "default": "None", "desc": "Color of the internal 3-way dashed gridlines."},
+            ],
+            "returns": "(fig, ax) with a ternary-configured Axes.",
+            "example": """import numpy as np
+import plotato as plt
+
+n = 20
+pts = [(i / n, j / n, (n - i - j) / n) for i in range(n + 1) for j in range(n + 1 - i)]
+t, l, r = map(np.array, zip(*pts))
+z = np.exp(-((t - 0.5) ** 2 + (l - 0.25) ** 2 + (r - 0.25) ** 2) / 0.08)
+
+fig, ax = plt.subplots(
+    proj="ternary",
+    proj_kw={"scale": 100.0, "nticks": 5, "tlabel": "A", "llabel": "B", "rlabel": "C"},
+    refwidth=3.4,
+)
+m = ax.tricontourf(t * 100, l * 100, r * 100, z, levels=9, cmap="Magma")
+ax.scatter([50, 25, 30], [25, 55, 20], [25, 20, 50], s=36, color="#fff6e0", edgecolor="#1c1412")
+ax.colorbar(m, loc="r", label="density")
+ax.format(title="Ternary composition")
+fig.save("ternary.svg")""",
+        },
     ]
     return [
         {
@@ -1518,7 +1559,7 @@ fig.save("wcs_sky.pdf")""",
             "group": "Geo & astronomy (WCS)",
             "kind": "projection",
             "signature": s["signature"],
-            "full_signature": s["signature"],
+            "full_signature": s.get("full_signature", s["signature"]),
             "desc": s["desc"],
             "full_desc": s["full_desc"],
             "params": s["params"],

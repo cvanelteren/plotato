@@ -124,6 +124,8 @@ def _default_proj_aspect(proj_item: Any) -> float:
         return 2.0 if crs_params[0] in _GEO_2_TO_1_PROJECTIONS else 1.0
     if isinstance(proj_item, str):
         p = proj_item.strip().lower()
+        if p in ("ternary", "simplex"):
+            return 1.16
         canon = _GEO_PROJECTION_ALIASES.get(p)
         if canon in _GEO_2_TO_1_PROJECTIONS:
             return 2.0
@@ -4608,6 +4610,24 @@ def _apply_axes_projection(
         else:
             ax.format(xlabel="RA", ylabel="Dec")
         return
+    if p in ("ternary", "simplex"):
+        from .ternary import init_ternary_axes
+
+        init_ternary_axes(
+            ax,
+            scale=float(kw.get("scale", 1.0)),
+            nticks=int(kw.get("nticks", 5)),
+            grid=bool(kw.get("grid", True)),
+            show_ticks=bool(kw.get("show_ticks", kw.get("ticks", True))),
+            gridcolor=kw.get("gridcolor", kw.get("grid_color")),
+            gridalpha=float(kw.get("gridalpha", kw.get("grid_alpha", 0.32))),
+            edgecolor=kw.get("edgecolor", kw.get("edge_color")),
+            tlabel=kw.get("tlabel", kw.get("alabel")),
+            llabel=kw.get("llabel", kw.get("blabel")),
+            rlabel=kw.get("rlabel", kw.get("clabel")),
+            facecolor=kw.get("facecolor"),
+        )
+        return
     if p == "taylor":
         quadrant = _parse_taylor_quadrant(kw.get("quadrant", 1))
         std_max_val = kw.get("std_max")
@@ -4795,9 +4815,9 @@ def _apply_axes_projection(
     raise ValueError(
         _rosti_error(
             "projection",
-            f"Unknown projection {proj!r}; expected '2d', '3d', 'polar', 'taylor', 'wcs'/'astro', or one of {available_geo_projections()}",
+            f"Unknown projection {proj!r}; expected '2d', '3d', 'polar', 'taylor', 'ternary', 'wcs'/'astro', or one of {available_geo_projections()}",
             value=proj,
-            candidates=["2d", "3d", "polar", "taylor", "wcs", "astro", *available_geo_projections()],
+            candidates=["2d", "3d", "polar", "taylor", "ternary", "wcs", "astro", *available_geo_projections()],
         )
     )
 

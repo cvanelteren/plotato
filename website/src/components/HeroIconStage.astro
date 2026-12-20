@@ -24,6 +24,7 @@ const TILE_TO_API_SLUG: Record<string, string> = {
   polar: "proj-polar",
   taylor: "proj-taylor",
   wcs: "proj-wcs",
+  ternary: "proj-ternary",
 };
 
 function apiHrefFor(name: string): string {
@@ -47,10 +48,10 @@ for (const group of plotTypes.groups) {
   }
 }
 
-// 4 vertical lanes spanning all 37 Plotato-rendered icons (including WCS astronomy)
+// 4 vertical lanes spanning all 38 Plotato-rendered icons (including WCS astronomy and ternary)
 const LANE_SPECS: string[][] = [
   ["wcs", "raincloud", "contourf", "curved_quiver", "proj_robin", "plot", "hexbin", "violin", "treemap", "radar"],
-  ["ridgeline", "graph", "chord_diagram", "pcolormesh", "polar", "scatter", "beeswarm", "streamplot", "bar"],
+  ["ridgeline", "ternary", "graph", "chord_diagram", "pcolormesh", "polar", "scatter", "beeswarm", "streamplot", "bar"],
   ["proj_ortho", "sankey", "tricontourf", "parametric", "box", "quiver", "area", "ecdf", "pie"],
   ["taylor", "phylogeny", "heatmap", "lollipop", "imshow", "hist", "hist2d", "step", "errorbar"],
 ];
