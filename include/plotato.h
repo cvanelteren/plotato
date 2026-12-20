@@ -31,8 +31,8 @@ typedef struct PlotatoFigure PlotatoFigure;
  * Owned byte buffer returned by Plotato serialization and render functions.
  *
  * For UTF-8 text outputs (`plotato_figure_to_json`, `plotato_render_svg`,
- * `plotato_render_html`), `len` is the exact UTF-8 byte length and a trailing
- * NUL terminator is also written at `ptr[len]`.
+ * `plotato_render_html`, `plotato_render_embed_html`), `len` is the exact
+ * UTF-8 byte length and a trailing NUL terminator is also written at `ptr[len]`.
  *
  * Always release with `plotato_free_buffer()`.
  */
@@ -293,6 +293,9 @@ int32_t plotato_add_grouped_violin(
     const size_t *cell_lens,
     double group_width,
     int32_t horizontal
+);
+
+/**
  * Add a squarified treemap with `len` items to subplot `axes_id`.
  *
  * `labels` may be `NULL` to omit text labels, or an array of `len` optional
@@ -366,6 +369,12 @@ PlotatoBuffer plotato_render_pdf(const PlotatoFigure *fig);
 
 /** Render `fig` to a standalone interactive HTML5 document (UTF-8). */
 PlotatoBuffer plotato_render_html(const PlotatoFigure *fig);
+
+/**
+ * Render `fig` to a self-contained, collision-free embeddable HTML fragment
+ * (UTF-8, without `<!doctype html>`/`<html>`/`<body>`).
+ */
+PlotatoBuffer plotato_render_embed_html(const PlotatoFigure *fig);
 
 /** Release a `PlotatoBuffer` returned by Plotato. Safe no-op on empty/null buffers. */
 void plotato_free_buffer(PlotatoBuffer buf);

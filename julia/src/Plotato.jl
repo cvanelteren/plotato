@@ -48,6 +48,7 @@ export Figure,
     to_png,
     to_pdf,
     to_html,
+    to_embed_html,
     savefig,
     set_library!,
     library_path
@@ -337,7 +338,7 @@ function Base.show(io::IO, ax::Axes)
 end
 
 Base.show(io::IO, ::MIME"image/svg+xml", fig::Figure) = write(io, to_svg(fig))
-Base.show(io::IO, ::MIME"text/html", fig::Figure) = write(io, to_html(fig))
+Base.show(io::IO, ::MIME"text/html", fig::Figure) = write(io, to_embed_html(fig))
 
 # ---------------------------------------------------------------------------
 # High-level construction & JSON serialization
@@ -1167,6 +1168,23 @@ Render `fig` to a standalone interactive HTML5 document.
 function to_html(fig::Figure)::String
     buf = GC.@preserve fig ccall(
         _sym(:plotato_render_html),
+        PlotatoBuffer,
+        (Ptr{Cvoid},),
+        fig,
+    )
+    return _take_string(buf)
+end
+
+"""
+    to_embed_html(fig::Figure) -> String
+
+Render `fig` to a self-contained, collision-free embeddable HTML fragment
+(no `<!doctype html>`/`<html>`/`<body>` wrapper), ideal for Pluto.jl, IJulia,
+Quarto, and multi-figure HTML reports.
+"""
+function to_embed_html(fig::Figure)::String
+    buf = GC.@preserve fig ccall(
+        _sym(:plotato_render_embed_html),
         PlotatoBuffer,
         (Ptr{Cvoid},),
         fig,

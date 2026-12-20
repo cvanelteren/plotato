@@ -1211,6 +1211,19 @@ pub unsafe extern "C" fn plotato_render_html(fig: *const PlotatoFigure) -> Plota
     })
 }
 
+/// Render `fig` to a self-contained, collision-free embeddable HTML fragment (UTF-8 bytes,
+/// with no `<!doctype html>`/`<html>`/`<body>` wrapper).
+///
+/// Free the returned buffer with [`plotato_free_buffer`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_render_embed_html(fig: *const PlotatoFigure) -> PlotatoBuffer {
+    run_buffer(|| {
+        let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let html = plotato_wasm::render_embed_html(&fig.spec).map_err(|e| e.to_string())?;
+        Ok(PlotatoBuffer::from_utf8_string(html))
+    })
+}
+
 /// Release a [`PlotatoBuffer`] previously returned by a Plotato FFI function.
 ///
 /// Passing an empty/null buffer is a safe no-op.
@@ -1582,6 +1595,23 @@ mod tests {
         let html = take_buffer_string(unsafe { plotato_render_html(cloned) });
         assert!(html.starts_with("<!doctype html>"));
         assert!(html.contains("<svg "));
+
+        // Export portable embed HTML fragment
+        let embed = take_buffer_string(unsafe { plotato_render_embed_html(cloned) });
+        assert!(
+            embed
+                .trim_start()
+                .starts_with("<div class=\"plotato-embed\"")
+        );
+        assert!(!embed.to_ascii_lowercase().contains("<!doctype"));
+        assert!(embed.contains("<svg "));
+        assert!(embed.contains("data-mp-action=\"download-png\""));
+
+        let null_embed = unsafe { plotato_render_embed_html(ptr::null()) };
+        assert!(null_embed.ptr.is_null());
+        assert_eq!(null_embed.len, 0);
+        assert!(last_error_string().unwrap().contains("null"));
+        unsafe { plotato_free_buffer(null_embed) };
 
         unsafe {
             plotato_figure_free(cloned);
