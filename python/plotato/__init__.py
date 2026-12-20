@@ -27,6 +27,7 @@ from .backends import (
     unregister_backend,
 )
 from .plot3d import bar3d, contour3d, quiver3d, voxels
+from .ternary import barycentric_to_cartesian, cartesian_to_barycentric
 from .colors import (
     Colormap,
     ContinuousColormap,
@@ -486,6 +487,8 @@ __all__ = [
     "sizelegend",
     "geolegend",
     # Gallery demos
+    "barycentric_to_cartesian",
+    "cartesian_to_barycentric",
     "show_cmaps",
     "show_cycles",
     "show_colors",

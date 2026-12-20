@@ -1,5 +1,5 @@
 {
-  "total": 37,
+  "total": 38,
   "groups": [
     {
       "id": "relational",
@@ -255,6 +255,12 @@
           "display": "projection=wcs",
           "snippet": "fig, ax = plt.subplots(projection=wcs)",
           "icon": "/generated/plot_types/wcs.svg"
+        },
+        {
+          "name": "ternary",
+          "display": "proj=\"ternary\"",
+          "snippet": "fig, ax = plt.subplots(proj=\"ternary\")",
+          "icon": "/generated/plot_types/ternary.svg"
         }
       ]
     }
