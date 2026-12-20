@@ -31,8 +31,8 @@ jobs:
       julia: ${{ steps.filter.outputs.julia }}
       website: ${{ steps.filter.outputs.website }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
         id: filter
         with:
           filters: |
@@ -45,8 +45,6 @@ jobs:
               - 'crates/**'
               - 'Cargo.toml'
               - 'Cargo.lock'
-              - 'schema/**'
-              - 'tools/**'
               - '.github/workflows/ci.yml'
             python:
               - 'crates/**'
@@ -80,7 +78,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.fmt == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
@@ -89,7 +87,7 @@ jobs:
       - name: Check Python formatting (ruff format)
         uses: astral-sh/ruff-action@v4.1.0
         with:
-          args: format --check --exclude _generated_ops.py
+          args: format --check
           src: python/plotato/ tests/python/
       - name: Check Python static errors (ruff check)
         uses: astral-sh/ruff-action@v4.1.0
@@ -110,7 +108,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-15, windows-latest]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Linux native dependencies (GPUI windowing, Vulkan software GPU & fonts)
         if: runner.os == 'Linux'
         run: |
@@ -131,8 +129,6 @@ jobs:
       - uses: typst-community/setup-typst@v5
       - name: Run Rust workspace test suite
         run: cargo test --workspace --exclude plotato-py
-      - name: Verify cross-language adapter schema is in sync
-        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} tools/gen_bindings.py --check
       - name: Verify internal Rust visual consistency baselines
         run: cargo test -p plotato --test visual_consistency
 
@@ -149,7 +145,7 @@ jobs:
       matrix:
         python-version: ["3.11", "3.12"]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Linux system fonts & Vulkan software GPU
         run: |
           sudo apt-get update
@@ -160,13 +156,13 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - uses: typst-community/setup-typst@v5
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install build & test dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install maturin pytest numpy pillow pandas xarray networkx pint matplotlib
+          python -m pip install maturin pytest numpy pillow pandas xarray networkx pint matplotlib astropy cftime IPython
       - name: Build & install plotato Python extension
         run: |
           maturin build --release --interpreter "$(which python)" --out dist
@@ -204,7 +200,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-15]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Linux system fonts & Vulkan software GPU
         if: runner.os == 'Linux'
         run: |
@@ -215,11 +211,82 @@ jobs:
             fonts-dejavu-core
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
-      - uses: julia-actions/setup-julia@v2
+      - uses: julia-actions/setup-julia@v3
         with:
           version: "1.10"
       - name: Build libplotato_ffi
         run: cargo build --release -p plotato-ffi
+      - name: Verify C99 header compiles and links against libplotato_ffi
+        run: |
+          set -euo pipefail
+          TMP_DIR=$(mktemp -d)
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          cat > "$TMP_DIR/c99_abi_smoke.c" <<'EOF'
+          #include "plotato.h"
+          #include <assert.h>
+          #include <string.h>
+
+          int main(void) {
+              PlotatoFigure *fig = plotato_figure_new(2, 2, 6.0, 4.0, 120.0);
+              assert(fig != NULL);
+
+              const double x[3] = {0.0, 1.0, 2.0};
+              const double y[3] = {1.0, 2.5, 1.5};
+              const double z[4] = {0.0, 1.0, 2.0, 3.0};
+              const double t[2] = {60.0, 20.0};
+              const double l[2] = {30.0, 50.0};
+              const double r[2] = {10.0, 30.0};
+
+              assert(plotato_add_line(fig, 0, x, y, 3, "line", "#2b5b84", 1.5) == 0);
+              assert(plotato_add_scatter(fig, 0, x, y, 3, 20.0, "pts", NULL) == 0);
+              assert(plotato_format_axes(fig, 0, "Main", "x", "y") == 0);
+              assert(plotato_add_legend(fig, 0, "upper right") == 0);
+
+              assert(plotato_add_bar(fig, 1, x, y, 3, 0.7, "bars", NULL) == 0);
+              assert(plotato_add_heatmap(fig, 1, z, 2, 2, "Viridis") == 0);
+              assert(plotato_add_colorbar(fig, 1, "right", "Viridis", 0.0, 3.0, "val") == 0);
+
+              assert(plotato_set_ternary(fig, 2, 100.0, 5, "T", "L", "R") == 0);
+              assert(plotato_add_ternary_scatter(fig, 2, t, l, r, 2, "#e8a355", 24.0) == 0);
+
+              assert(plotato_add_card(fig, 3, 0.1, 0.2, 0.7, 0.5, "Card", "Body", "#2b5b84") == 0);
+
+              PlotatoBuffer json = plotato_figure_to_json(fig);
+              assert(json.ptr != NULL && json.len > 10);
+              PlotatoFigure *roundtrip = plotato_figure_from_json((const char *)json.ptr);
+              assert(roundtrip != NULL);
+              plotato_free_buffer(json);
+
+              PlotatoBuffer svg = plotato_render_svg(roundtrip);
+              assert(svg.ptr != NULL && svg.len > 20 && strncmp((const char *)svg.ptr, "<svg", 4) == 0);
+              plotato_free_buffer(svg);
+
+              PlotatoBuffer pdf = plotato_render_pdf(roundtrip);
+              assert(pdf.ptr != NULL && pdf.len > 20 && memcmp(pdf.ptr, "%PDF", 4) == 0);
+              plotato_free_buffer(pdf);
+
+              PlotatoBuffer png = plotato_render_png(roundtrip, 96.0);
+              assert(png.ptr != NULL && png.len > 20 && png.ptr[0] == 0x89 && png.ptr[1] == 'P');
+              plotato_free_buffer(png);
+
+              PlotatoBuffer html = plotato_render_html(roundtrip);
+              assert(html.ptr != NULL && html.len > 20);
+              plotato_free_buffer(html);
+
+              assert(plotato_last_error() == NULL);
+              plotato_figure_free(roundtrip);
+              plotato_figure_free(fig);
+              return 0;
+          }
+          EOF
+          cc -std=c99 -Wall -Wextra -Werror \
+            -Iinclude "$TMP_DIR/c99_abi_smoke.c" \
+            -Ltarget/release -lplotato_ffi \
+            -Wl,-rpath,"$PWD/target/release" \
+            -o "$TMP_DIR/c99_abi_smoke"
+          LD_LIBRARY_PATH="$PWD/target/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+          DYLD_LIBRARY_PATH="$PWD/target/release${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" \
+            "$TMP_DIR/c99_abi_smoke"
       - name: Run Plotato.jl test suite
         run: julia --project=julia -e 'using Pkg; Pkg.test()'
 
@@ -235,11 +302,11 @@ jobs:
       run:
         working-directory: website
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
         with:
           version: 10
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: pnpm

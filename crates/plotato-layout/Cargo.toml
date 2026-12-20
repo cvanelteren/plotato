@@ -3,6 +3,9 @@ name = "plotato-layout"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+readme.workspace = true
+description = "Constraint-based subplot, guide, and colorbar layout solver for Plotato"
 
 [dependencies]
 plotato-style.workspace = true
