@@ -105,6 +105,7 @@ fn main() {
             ncols: n,
             levels: (0..10).map(|i| -1.0 + 2.0 * i as f64 / 9.0).collect(),
             filled: true,
+            extend: plotato_core::ColorbarExtend::Neither,
             colormap: "viridis".to_string(),
             vmin: None,
             vmax: None,

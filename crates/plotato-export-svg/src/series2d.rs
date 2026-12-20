@@ -4,7 +4,7 @@ use crate::markers::push_marker;
 use crate::util::{DataMapper2D, push_dash_attr, push_opacity_attr, push_text, resolve_vmin_vmax};
 use base64::Engine as _;
 use plotato_core::{
-    ColorNorm, FigureSpec, Interpolation, SeriesSpec, StepMode, compute_box_stats,
+    ColorNorm, ColorbarExtend, FigureSpec, Interpolation, SeriesSpec, StepMode, compute_box_stats,
     compute_contours, compute_hexbin, compute_histogram, compute_streamlines,
     compute_tricontour_filled_bands, compute_tricontours, compute_violin_stats,
     delaunay_triangulate,
@@ -307,6 +307,7 @@ pub fn render_series_2d(
             ncols,
             levels,
             filled,
+            extend,
             colormap,
             vmin,
             vmax,
@@ -315,8 +316,8 @@ pub fn render_series_2d(
             ..
         } => {
             render_contour(
-                out, spec, x, y, z, *nrows, *ncols, levels, *filled, colormap, *vmin, *vmax,
-                *linewidth, *alpha, mapper,
+                out, spec, x, y, z, *nrows, *ncols, levels, *filled, *extend, colormap, *vmin,
+                *vmax, *linewidth, *alpha, mapper,
             )?;
         }
         SeriesSpec::Quiver {
@@ -1580,6 +1581,7 @@ fn render_contour(
     ncols: usize,
     levels: &[f64],
     filled: bool,
+    extend: ColorbarExtend,
     colormap: &str,
     vmin: Option<f64>,
     vmax: Option<f64>,
@@ -1636,13 +1638,18 @@ fn render_contour(
         if n_inner == 0 {
             return Ok(());
         }
+        let extend_min = matches!(extend, ColorbarExtend::Min | ColorbarExtend::Both);
+        let extend_max = matches!(extend, ColorbarExtend::Max | ColorbarExtend::Both);
         let first = resolved_levels[0];
         let last = resolved_levels[n_inner];
         let lo_sentinel = zmin.min(first) - 1e6;
         let hi_sentinel = zmax.max(last) + 1e6;
 
-        let mut bands: Vec<(f64, f64, Color)> = Vec::with_capacity(n_inner + 2);
-        bands.push((lo_sentinel, first, cmap.sample(0.0)));
+        let mut bands: Vec<(f64, f64, Color)> =
+            Vec::with_capacity(n_inner + usize::from(extend_min) + usize::from(extend_max));
+        if extend_min {
+            bands.push((lo_sentinel, first, cmap.sample(0.0)));
+        }
         for b in 0..n_inner {
             let blo = resolved_levels[b];
             let bhi = resolved_levels[b + 1];
@@ -1650,7 +1657,9 @@ fn render_contour(
             let col = cmap.sample(mapper.color_norm.normalize(mid, lo, hi));
             bands.push((blo, bhi, col));
         }
-        bands.push((last, hi_sentinel, cmap.sample(1.0)));
+        if extend_max {
+            bands.push((last, hi_sentinel, cmap.sample(1.0)));
+        }
 
         let mut band_paths = vec![String::new(); bands.len()];
         let last_band_idx = bands.len() - 1;
@@ -1695,11 +1704,11 @@ fn render_contour(
                     let tmin = tri[0].1.min(tri[1].1).min(tri[2].1);
                     let tmax = tri[0].1.max(tri[1].1).max(tri[2].1);
                     for (b, &(blo, bhi, _)) in bands.iter().enumerate() {
-                        if b == 0 {
+                        if extend_min && b == 0 {
                             if tmin >= first {
                                 continue;
                             }
-                        } else if b == last_band_idx {
+                        } else if extend_max && b == last_band_idx {
                             if tmax <= last {
                                 continue;
                             }

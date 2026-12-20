@@ -4004,7 +4004,7 @@ mod tests {
             ncols: 3,
             levels: vec![0.0, 1.0, 2.0, 3.0],
             filled: true,
-            extend: plotato_core::ColorbarExtend::Neither,
+            extend: plotato_core::ColorbarExtend::Both,
             colormap: "viridis".into(),
             vmin: Some(0.0),
             vmax: Some(3.0),
@@ -4336,5 +4336,107 @@ mod tests {
             dark_px < total_px / 6,
             "clamped tickwidth must not cover subplot with giant black bars (dark_px={dark_px}, total={total_px})"
         );
+    }
+
+    #[test]
+    fn contourf_extend_modes_cartesian_and_geo_wgpu() {
+        use plotato_core::{AxesProjection, ColorbarExtend, GeoProjection, SeriesSpec};
+
+        let has_color = |scene: &SceneCache, target: plotato_style::Color| -> bool {
+            scene.vertices_2d.iter().any(|v| {
+                (v.color[0] - target.r).abs() < 0.015
+                    && (v.color[1] - target.g).abs() < 0.015
+                    && (v.color[2] - target.b).abs() < 0.015
+                    && v.color[3] > 0.9
+            })
+        };
+
+        let mixed_z: Vec<f64> = (0..16).map(|i| -1.0 + i as f64 * (3.0 / 15.0)).collect();
+        let levels = vec![0.25, 0.5, 0.75];
+
+        for geo in [false, true] {
+            let tag = if geo { "geo" } else { "cartesian" };
+            for extend in [
+                ColorbarExtend::Neither,
+                ColorbarExtend::Min,
+                ColorbarExtend::Max,
+                ColorbarExtend::Both,
+            ] {
+                let mut fig = FigureSpec::subplots(1, 1);
+                let (x, y) = if geo {
+                    fig.axes[0].projection = AxesProjection::Geo {
+                        projection: GeoProjection::PlateCarree,
+                        show_coastlines: false,
+                        show_graticules: false,
+                        ocean_color: None,
+                        land_color: None,
+                        show_borders: false,
+                        show_rivers: false,
+                        center_lon: 0.0,
+                        lonlim: None,
+                        latlim: None,
+                        boundinglat: None,
+                        lon_step: None,
+                        lat_step: None,
+                        show_labels: false,
+                        show_lon_labels: None,
+                        show_lat_labels: None,
+                        dms: false,
+                        show_lakes: false,
+                        round_boundary: false,
+                        show_minor_graticules: Some(false),
+                        coast_color: None,
+                        border_color: None,
+                        river_color: None,
+                        lake_color: None,
+                        show_innerborders: false,
+                        innerborders_color: None,
+                    };
+                    (
+                        vec![-90.0, -30.0, 30.0, 90.0],
+                        vec![-45.0, -15.0, 15.0, 45.0],
+                    )
+                } else {
+                    (vec![0.0, 1.0, 2.0, 3.0], vec![0.0, 1.0, 2.0, 3.0])
+                };
+                fig.axes[0].add_series(SeriesSpec::Contour {
+                    x,
+                    y,
+                    z: mixed_z.clone(),
+                    nrows: 4,
+                    ncols: 4,
+                    levels: levels.clone(),
+                    filled: true,
+                    extend,
+                    colormap: "Viridis".into(),
+                    vmin: Some(0.25),
+                    vmax: Some(0.75),
+                    linewidth: 0.8,
+                    alpha: 1.0,
+                    label: None,
+                    zorder: 1,
+                });
+                let cmap = fig.resolve_colormap("Viridis").unwrap();
+                let layout = solve_layout(&fig).unwrap();
+                let scene = SceneCache::build(&fig, &layout).unwrap();
+
+                assert!(
+                    has_color(&scene, cmap.sample(0.25)) && has_color(&scene, cmap.sample(0.75)),
+                    "{tag} ({extend:?}): inner contour bands must be tessellated"
+                );
+                let expect_under = matches!(extend, ColorbarExtend::Min | ColorbarExtend::Both);
+                let expect_over = matches!(extend, ColorbarExtend::Max | ColorbarExtend::Both);
+                assert_eq!(
+                    has_color(&scene, cmap.sample(0.0)),
+                    expect_under,
+                    "{tag} ({extend:?}): under-range band mismatch"
+                );
+                assert_eq!(
+                    has_color(&scene, cmap.sample(1.0)),
+                    expect_over,
+                    "{tag} ({extend:?}): over-range band mismatch"
+                );
+            }
+        }
     }
 }

@@ -5,8 +5,8 @@ use std::f64::consts::TAU;
 
 use glam::Vec3;
 use plotato_core::{
-    AxesSpec, Camera3D, ColorNorm, FigureSpec, GeoProjection, PatchSpec, ScaleKind, SeriesSpec,
-    Side, compute_contours, compute_hexbin, compute_streamlines, compute_ticks,
+    AxesSpec, Camera3D, ColorNorm, ColorbarExtend, FigureSpec, GeoProjection, PatchSpec, ScaleKind,
+    SeriesSpec, Side, compute_contours, compute_hexbin, compute_streamlines, compute_ticks,
 };
 use plotato_geo::{
     build_globe_mesh, geo_tick_labels, graticule_lines_shifted, lonlat_to_sphere3d,
@@ -2684,6 +2684,7 @@ pub(crate) fn tessellate_axes_geo(
                 ncols,
                 levels,
                 filled: true,
+                extend,
                 colormap,
                 vmin,
                 vmax,
@@ -2701,6 +2702,7 @@ pub(crate) fn tessellate_axes_geo(
                     *ncols,
                     levels,
                     true,
+                    *extend,
                     colormap,
                     *vmin,
                     *vmax,
@@ -3263,6 +3265,7 @@ pub(crate) fn tessellate_axes_geo(
                 ncols,
                 levels,
                 filled,
+                extend,
                 colormap,
                 vmin,
                 vmax,
@@ -3280,6 +3283,7 @@ pub(crate) fn tessellate_axes_geo(
                     *ncols,
                     levels,
                     *filled,
+                    *extend,
                     colormap,
                     *vmin,
                     *vmax,
@@ -3667,6 +3671,7 @@ fn tessellate_geo_contour(
     ncols: usize,
     levels: &[f64],
     filled: bool,
+    extend: ColorbarExtend,
     colormap: &str,
     vmin: Option<f64>,
     vmax: Option<f64>,
@@ -3722,12 +3727,14 @@ fn tessellate_geo_contour(
             .max(1.0)
             * 1e3
             + 1e6;
+        let extend_min = matches!(extend, ColorbarExtend::Min | ColorbarExtend::Both);
+        let extend_max = matches!(extend, ColorbarExtend::Max | ColorbarExtend::Both);
         let lo_sentinel = zmin.min(first_level) - span_pad;
         let hi_sentinel = zmax.max(last_level) + span_pad;
         let under_col = color_to_arr(cmap.sample(0.0), eff_alpha);
         let over_col = color_to_arr(cmap.sample(1.0), eff_alpha);
-        let has_under = zmin < first_level && under_col[3] > 0.0;
-        let has_over = zmax > last_level && over_col[3] > 0.0;
+        let has_under = extend_min && zmin < first_level && under_col[3] > 0.0;
+        let has_over = extend_max && zmax > last_level && over_col[3] > 0.0;
 
         let band_colors: Vec<[f32; 4]> = (0..n_bands)
             .map(|b| {
