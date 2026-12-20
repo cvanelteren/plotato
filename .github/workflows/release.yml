@@ -194,7 +194,7 @@ jobs:
           REPO_SLUG: ${{ github.repository }}
         run: |
           julia -e '
-          using Pkg.Artifacts, SHA, Tar, Inflate
+          using Pkg.Artifacts, SHA, Tar
 
           tag = ENV["RELEASE_TAG"]
           repo = ENV["REPO_SLUG"]
@@ -212,7 +212,9 @@ jobs:
               tb = joinpath("julia-tarballs", "plotato_ffi-$(triplet).tar.gz")
               isfile(tb) || continue
               sha256_hex = bytes2hex(open(sha256, tb))
-              tree_hash = Base.SHA1(Tar.tree_hash(IOBuffer(inflate_gzip(tb))))
+              tree_hash = Base.SHA1(open(pipeline(`gzip -dc $tb`)) do io
+                  Tar.tree_hash(io)
+              end)
               url = "https://github.com/$(repo)/releases/download/$(tag)/plotato_ffi-$(triplet).tar.gz"
               bind_artifact!(
                   toml_path,
