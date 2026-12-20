@@ -423,6 +423,7 @@ impl FigureSpec {
             tick_loc: None,
             locator: None,
             formatter: None,
+            align: GuideAlign::Center,
         });
         self
     }
@@ -450,6 +451,7 @@ impl FigureSpec {
             facecolor: None,
             edgecolor: None,
             frame_alpha: None,
+            align: GuideAlign::Center,
         });
         self
     }
@@ -2614,6 +2616,71 @@ pub struct ColorbarInset {
     pub framealpha: f32,
 }
 
+/// Parallel alignment of an outer colorbar or legend along its anchor edge.
+///
+/// - On horizontal sides (`Top` / `Bottom`): `Start` = left, `Center` = centered, `End` = right.
+/// - On vertical sides (`Left` / `Right`): `Start` = top, `Center` = centered, `End` = bottom.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum GuideAlign {
+    #[default]
+    Center,
+    Start,
+    End,
+}
+
+impl GuideAlign {
+    /// Parse an UltraPlot-style alignment string (`"center"`, `"top"`/`"t"`, `"bottom"`/`"b"`,
+    /// `"left"`/`"l"`, `"right"`/`"r"`, `"start"`, `"end"`) given whether the guide lies along a
+    /// horizontal side (`Top`/`Bottom`) or vertical side (`Left`/`Right`).
+    pub fn from_name(name: &str, horizontal: bool) -> Result<Self, String> {
+        let key = name.trim().to_ascii_lowercase();
+        match key.as_str() {
+            "center" | "c" | "middle" | "m" => Ok(Self::Center),
+            "start" => Ok(Self::Start),
+            "end" => Ok(Self::End),
+            "left" | "l" => {
+                if horizontal {
+                    Ok(Self::Start)
+                } else {
+                    Err(format!(
+                        "align={name:?} is only valid for horizontal ('top'/'bottom') guides; use 'top', 'center', or 'bottom'"
+                    ))
+                }
+            }
+            "right" | "r" => {
+                if horizontal {
+                    Ok(Self::End)
+                } else {
+                    Err(format!(
+                        "align={name:?} is only valid for horizontal ('top'/'bottom') guides; use 'top', 'center', or 'bottom'"
+                    ))
+                }
+            }
+            "top" | "t" | "upper" | "u" => {
+                if !horizontal {
+                    Ok(Self::Start)
+                } else {
+                    Err(format!(
+                        "align={name:?} is only valid for vertical ('left'/'right') guides; use 'left', 'center', or 'right'"
+                    ))
+                }
+            }
+            "bottom" | "b" | "lower" => {
+                if !horizontal {
+                    Ok(Self::End)
+                } else {
+                    Err(format!(
+                        "align={name:?} is only valid for vertical ('left'/'right') guides; use 'left', 'center', or 'right'"
+                    ))
+                }
+            }
+            _ => Err(format!(
+                "unknown guide align={name:?}; expected 'center', 'left'/'right' (horizontal), or 'top'/'bottom' (vertical)"
+            )),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum GuideSpec {
     Colorbar {
@@ -2644,6 +2711,8 @@ pub enum GuideSpec {
         locator: Option<LocatorSpec>,
         #[serde(default)]
         formatter: Option<FormatterSpec>,
+        #[serde(default)]
+        align: GuideAlign,
     },
     Legend {
         target: GuideTarget,
@@ -2667,6 +2736,8 @@ pub enum GuideSpec {
         edgecolor: Option<Color>,
         #[serde(default)]
         frame_alpha: Option<f32>,
+        #[serde(default)]
+        align: GuideAlign,
     },
 }
 

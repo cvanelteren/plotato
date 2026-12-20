@@ -1890,6 +1890,7 @@ mod tests {
             tick_loc: None,
             locator: None,
             formatter: None,
+            align: megaplot_core::GuideAlign::Center,
         });
         fig.guides.push(GuideSpec::Colorbar {
             target: GuideTarget::Axes(1),
@@ -1910,6 +1911,7 @@ mod tests {
             tick_loc: None,
             locator: None,
             formatter: None,
+            align: megaplot_core::GuideAlign::Center,
         });
 
         let svg = render_svg(&fig).unwrap();
@@ -2245,6 +2247,7 @@ mod tests {
             tick_loc: Some(Side::Left),
             locator: None,
             formatter: None,
+            align: megaplot_core::GuideAlign::Center,
         });
 
         // Axes 1: New ScaleKinds + Legend with custom style & hatch/edgecolor/markersize
@@ -2308,6 +2311,7 @@ mod tests {
             facecolor: Some(Color::from_hex("#fafafa").unwrap()),
             edgecolor: Some(Color::from_hex("#333333").unwrap()),
             frame_alpha: Some(0.65),
+            align: megaplot_core::GuideAlign::Center,
         });
 
         let svg = render_svg(&fig).unwrap();

@@ -1,0 +1,1049 @@
+//! C ABI and foreign-language FFI layer for MegaPlot (`libmegaplot_ffi`).
+//!
+//! All exported symbols are null-checked and panic-safe (`std::panic::catch_unwind`).
+//! Errors are stored in a thread-local buffer retrievable via [`megaplot_last_error`].
+
+use megaplot_core::{
+    FigureSpec, GuideTarget, Interpolation, LegendLocation, SeriesSpec, Side, StepMode,
+};
+use megaplot_style::{HatchPattern, LineStyle, MarkerShape, parse_color_with_cycle};
+use std::cell::RefCell;
+use std::ffi::{CStr, CString, c_char};
+use std::mem::ManuallyDrop;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::ptr;
+use std::slice;
+
+thread_local! {
+    static LAST_ERROR: RefCell<Option<CString>> = const { RefCell::new(None) };
+}
+
+fn clear_last_error() {
+    LAST_ERROR.with(|slot| {
+        *slot.borrow_mut() = None;
+    });
+}
+
+fn set_last_error(msg: impl AsRef<str>) {
+    let sanitized = msg.as_ref().replace('\0', " ");
+    let cstr = CString::new(sanitized)
+        .unwrap_or_else(|_| CString::new("megaplot error").expect("static CString"));
+    LAST_ERROR.with(|slot| {
+        *slot.borrow_mut() = Some(cstr);
+    });
+}
+
+fn panic_payload_to_string(payload: Box<dyn std::any::Any + Send>) -> String {
+    if let Some(s) = payload.downcast_ref::<&str>() {
+        format!("internal panic: {s}")
+    } else if let Some(s) = payload.downcast_ref::<String>() {
+        format!("internal panic: {s}")
+    } else {
+        "internal panic: non-string payload".to_string()
+    }
+}
+
+/// Opaque handle representing a MegaPlot figure owned by the caller until freed with
+/// [`megaplot_figure_free`].
+pub struct MegaPlotFigure {
+    spec: FigureSpec,
+}
+
+impl MegaPlotFigure {
+    /// Borrow the underlying [`FigureSpec`].
+    pub fn spec(&self) -> &FigureSpec {
+        &self.spec
+    }
+
+    /// Mutably borrow the underlying [`FigureSpec`].
+    pub fn spec_mut(&mut self) -> &mut FigureSpec {
+        &mut self.spec
+    }
+}
+
+/// Owned byte buffer returned across the C ABI.
+///
+/// Must be released with [`megaplot_free_buffer`]. On error, `ptr` is null and `len == 0`.
+/// For UTF-8 text outputs (`to_json`, `render_svg`, `render_html`), `len` is the exact
+/// UTF-8 byte length and a trailing NUL byte is also placed at `ptr[len]` for C convenience.
+#[repr(C)]
+#[derive(Debug)]
+pub struct MegaPlotBuffer {
+    pub ptr: *mut u8,
+    pub len: usize,
+    pub cap: usize,
+}
+
+impl MegaPlotBuffer {
+    #[inline]
+    pub const fn empty() -> Self {
+        Self {
+            ptr: ptr::null_mut(),
+            len: 0,
+            cap: 0,
+        }
+    }
+
+    fn from_vec(mut bytes: Vec<u8>) -> Self {
+        if bytes.capacity() == 0 {
+            bytes.reserve(1);
+        }
+        let mut bytes = ManuallyDrop::new(bytes);
+        Self {
+            ptr: bytes.as_mut_ptr(),
+            len: bytes.len(),
+            cap: bytes.capacity(),
+        }
+    }
+
+    fn from_utf8_string(s: String) -> Self {
+        let mut bytes = s.into_bytes();
+        let len = bytes.len();
+        bytes.push(0);
+        let mut bytes = ManuallyDrop::new(bytes);
+        Self {
+            ptr: bytes.as_mut_ptr(),
+            len,
+            cap: bytes.capacity(),
+        }
+    }
+}
+
+fn cstr_optional<'a>(ptr: *const c_char, name: &str) -> Result<Option<&'a str>, String> {
+    if ptr.is_null() {
+        return Ok(None);
+    }
+    let s = unsafe { CStr::from_ptr(ptr) }
+        .to_str()
+        .map_err(|e| format!("invalid UTF-8 in `{name}`: {e}"))?;
+    Ok(Some(s))
+}
+
+fn cstr_nonempty<'a>(ptr: *const c_char, name: &str) -> Result<Option<&'a str>, String> {
+    Ok(cstr_optional(ptr, name)?.filter(|s| !s.is_empty()))
+}
+
+fn copy_f64_slice(ptr: *const f64, n: usize, name: &str) -> Result<Vec<f64>, String> {
+    if n == 0 {
+        return Ok(Vec::new());
+    }
+    if ptr.is_null() {
+        return Err(format!("null pointer for `{name}` with length {n}"));
+    }
+    Ok(unsafe { slice::from_raw_parts(ptr, n) }.to_vec())
+}
+
+fn parse_side(s: &str) -> Result<Side, String> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "right" | "r" => Ok(Side::Right),
+        "left" | "l" => Ok(Side::Left),
+        "top" | "t" => Ok(Side::Top),
+        "bottom" | "b" => Ok(Side::Bottom),
+        _ => Err(format!("unknown colorbar side: {s}")),
+    }
+}
+
+fn parse_legend_location(s: &str) -> Result<LegendLocation, String> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "ur" | "upper right" | "upper_right" | "upper-right" | "best" => {
+            Ok(LegendLocation::UpperRight)
+        }
+        "ul" | "upper left" | "upper_left" | "upper-left" => Ok(LegendLocation::UpperLeft),
+        "ll" | "lower left" | "lower_left" | "lower-left" => Ok(LegendLocation::LowerLeft),
+        "lr" | "lower right" | "lower_right" | "lower-right" => Ok(LegendLocation::LowerRight),
+        "uc" | "upper center" | "upper_center" | "upper-center" => Ok(LegendLocation::UpperCenter),
+        "lc" | "lower center" | "lower_center" | "lower-center" => Ok(LegendLocation::LowerCenter),
+        "t" | "top" | "outer top" | "outer_top" | "outer-top" => Ok(LegendLocation::OuterTop),
+        "b" | "bottom" | "outer bottom" | "outer_bottom" | "outer-bottom" => {
+            Ok(LegendLocation::OuterBottom)
+        }
+        "l" | "left" | "outer left" | "outer_left" | "outer-left" => Ok(LegendLocation::OuterLeft),
+        "r" | "right" | "outer right" | "outer_right" | "outer-right" => {
+            Ok(LegendLocation::OuterRight)
+        }
+        _ => Err(format!("unknown legend location: {s}")),
+    }
+}
+
+fn run_status<F: FnOnce() -> Result<(), String>>(f: F) -> i32 {
+    clear_last_error();
+    match catch_unwind(AssertUnwindSafe(f)) {
+        Ok(Ok(())) => 0,
+        Ok(Err(err)) => {
+            set_last_error(err);
+            -1
+        }
+        Err(payload) => {
+            set_last_error(panic_payload_to_string(payload));
+            -1
+        }
+    }
+}
+
+fn run_ptr<T, F: FnOnce() -> Result<*mut T, String>>(f: F) -> *mut T {
+    clear_last_error();
+    match catch_unwind(AssertUnwindSafe(f)) {
+        Ok(Ok(p)) => p,
+        Ok(Err(err)) => {
+            set_last_error(err);
+            ptr::null_mut()
+        }
+        Err(payload) => {
+            set_last_error(panic_payload_to_string(payload));
+            ptr::null_mut()
+        }
+    }
+}
+
+fn run_buffer<F: FnOnce() -> Result<MegaPlotBuffer, String>>(f: F) -> MegaPlotBuffer {
+    clear_last_error();
+    match catch_unwind(AssertUnwindSafe(f)) {
+        Ok(Ok(buf)) => buf,
+        Ok(Err(err)) => {
+            set_last_error(err);
+            MegaPlotBuffer::empty()
+        }
+        Err(payload) => {
+            set_last_error(panic_payload_to_string(payload));
+            MegaPlotBuffer::empty()
+        }
+    }
+}
+
+/// Return a NUL-terminated UTF-8 string describing the most recent error on the current
+/// thread, or `NULL` if the previous call succeeded.
+///
+/// The returned pointer is borrowed from thread-local storage and remains valid until the
+/// next MegaPlot FFI call on the same thread.
+#[unsafe(no_mangle)]
+pub extern "C" fn megaplot_last_error() -> *const c_char {
+    match catch_unwind(|| {
+        LAST_ERROR.with(|slot| match slot.borrow().as_ref() {
+            Some(cstr) => cstr.as_ptr(),
+            None => ptr::null(),
+        })
+    }) {
+        Ok(p) => p,
+        Err(_) => ptr::null(),
+    }
+}
+
+/// Create a new `nrows x ncols` figure handle.
+///
+/// Pass `width_in <= 0.0` and `height_in <= 0.0` for automatic UltraPlot sizing.
+/// Pass `dpi == 0.0` to use the default DPI (`150.0`).
+/// Returns `NULL` on invalid arguments; inspect [`megaplot_last_error`] for details.
+#[unsafe(no_mangle)]
+pub extern "C" fn megaplot_figure_new(
+    nrows: u32,
+    ncols: u32,
+    width_in: f64,
+    height_in: f64,
+    dpi: f64,
+) -> *mut MegaPlotFigure {
+    run_ptr(|| {
+        if nrows == 0 || ncols == 0 {
+            return Err(format!(
+                "nrows ({nrows}) and ncols ({ncols}) must be >= 1"
+            ));
+        }
+        if !width_in.is_finite() || !height_in.is_finite() {
+            return Err(format!(
+                "width_in ({width_in}) and height_in ({height_in}) must be finite"
+            ));
+        }
+        if !dpi.is_finite() || dpi < 0.0 {
+            return Err(format!("invalid dpi: {dpi}"));
+        }
+
+        let mut spec = FigureSpec::subplots(nrows as usize, ncols as usize);
+        if width_in > 0.0 && height_in > 0.0 {
+            spec = spec.with_size_in(width_in, height_in);
+        } else if width_in > 0.0 || height_in > 0.0 {
+            return Err(format!(
+                "width_in ({width_in}) and height_in ({height_in}) must both be positive or both <= 0 for auto-sizing"
+            ));
+        }
+        if dpi > 0.0 {
+            spec = spec.with_dpi(dpi);
+        }
+        spec.validate().map_err(|e| e.to_string())?;
+        Ok(Box::into_raw(Box::new(MegaPlotFigure { spec })))
+    })
+}
+
+/// Deserialize a figure from a NUL-terminated UTF-8 JSON string matching [`FigureSpec`].
+///
+/// Returns `NULL` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn megaplot_figure_from_json(
+    json_utf8: *const c_char,
+) -> *mut MegaPlotFigure {
+    run_ptr(|| {
+        if json_utf8.is_null() {
+            return Err("json_utf8 pointer is null".to_string());
+        }
+        let s = unsafe { CStr::from_ptr(json_utf8) }
+            .to_str()
+            .map_err(|e| format!("invalid UTF-8 in json_utf8: {e}"))?;
+        let spec = FigureSpec::from_json(s).map_err(|e| format!("JSON parse error: {e}"))?;
+        spec.validate().map_err(|e| e.to_string())?;
+        Ok(Box::into_raw(Box::new(MegaPlotFigure { spec })))
+    })
+}
+
+/// Serialize a figure to pretty-printed UTF-8 JSON.
+///
+/// Free the returned buffer with [`megaplot_free_buffer`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn megaplot_figure_to_json(fig: *const MegaPlotFigure) -> MegaPlotBuffer {
+    run_buffer(|| {
+        let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let json = fig
+            .spec
+            .to_json()
+            .map_err(|e| format!("JSON serialize error: {e}"))?;
+        Ok(MegaPlotBuffer::from_utf8_string(json))
+    })
+}
+
+/// Free a [`MegaPlotFigure`] previously created by [`megaplot_figure_new`] or
+/// [`megaplot_figure_from_json`]. Passing `NULL` is a safe no-op.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn megaplot_figure_free(fig: *mut MegaPlotFigure) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if !fig.is_null() {
+            unsafe {
+                drop(Box::from_raw(fig));
+            }
+        }
+    }));
+}
+
+/// Add a 2D line series to subplot `ax_idx`.
+///
+/// `label` and `color` may be `NULL` or empty for defaults. Pass `linewidth <= 0.0` to use
+/// the theme default line width. Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn megaplot_add_line(
+    fig: *mut MegaPlotFigure,
+    ax_idx: u32,
+    x: *const f64,
+    y: *const f64,
+    n: usize,
+    label: *const c_char,
+    color: *const c_char,
+    linewidth: f64,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !linewidth.is_finite() {
+            return Err(format!("linewidth must be finite, got {linewidth}"));
+        }
+        let xs = copy_f64_slice(x, n, "x")?;
+        let ys = copy_f64_slice(y, n, "y")?;
+        let lbl = cstr_nonempty(label, "label")?.map(ToString::to_string);
+        let col_str = cstr_nonempty(color, "color")?;
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let resolved_color = match col_str {
+            Some(c) => {
+                let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
+                parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?
+            }
+            None => ax.next_cycle_color(&theme),
+        };
+        let lw = if linewidth > 0.0 {
+            linewidth
+        } else {
+            theme.line_width
+        };
+        let zorder = ax.series.len() as i32;
+        ax.series.push(SeriesSpec::Line {
+            x: xs,
+            y: ys,
+            label: lbl,
+            color: resolved_color,
+            linewidth: lw,
+            linestyle: LineStyle::Solid,
+            marker: MarkerShape::None,
+            markersize: theme.marker_size,
+            alpha: 1.0,
+            step: StepMode::None,
+            zorder,
+        });
+        Ok(())
+    })
+}
+
+/// Add a 2D scatter series to subplot `ax_idx`.
+///
+/// `size` is marker area in `pt^2` (pass `<= 0.0` for theme default). `label` and `color`
+/// may be `NULL` or empty. Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn megaplot_add_scatter(
+    fig: *mut MegaPlotFigure,
+    ax_idx: u32,
+    x: *const f64,
+    y: *const f64,
+    n: usize,
+    size: f64,
+    label: *const c_char,
+    color: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !size.is_finite() {
+            return Err(format!("scatter size must be finite, got {size}"));
+        }
+        let xs = copy_f64_slice(x, n, "x")?;
+        let ys = copy_f64_slice(y, n, "y")?;
+        let lbl = cstr_nonempty(label, "label")?.map(ToString::to_string);
+        let col_str = cstr_nonempty(color, "color")?;
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let resolved_color = match col_str {
+            Some(c) => {
+                let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
+                parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?
+            }
+            None => ax.next_cycle_color(&theme),
+        };
+        let area = if size > 0.0 {
+            size
+        } else {
+            theme.marker_size * theme.marker_size
+        };
+        let zorder = ax.series.len() as i32;
+        ax.series.push(SeriesSpec::Scatter {
+            x: xs,
+            y: ys,
+            sizes: vec![area],
+            color: resolved_color,
+            c_values: None,
+            colormap: None,
+            vmin: None,
+            vmax: None,
+            marker: MarkerShape::Circle,
+            edgecolor: None,
+            edgewidth: theme.patch_linewidth,
+            alpha: 1.0,
+            label: lbl,
+            zorder,
+        });
+        Ok(())
+    })
+}
+
+/// Add a vertical bar series to subplot `ax_idx`.
+///
+/// Pass `width <= 0.0` for default width (`0.8`). `label` and `color` may be `NULL` or empty.
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn megaplot_add_bar(
+    fig: *mut MegaPlotFigure,
+    ax_idx: u32,
+    x: *const f64,
+    h: *const f64,
+    n: usize,
+    width: f64,
+    label: *const c_char,
+    color: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !width.is_finite() {
+            return Err(format!("bar width must be finite, got {width}"));
+        }
+        let positions = copy_f64_slice(x, n, "x")?;
+        let heights = copy_f64_slice(h, n, "h")?;
+        let lbl = cstr_nonempty(label, "label")?.map(ToString::to_string);
+        let col_str = cstr_nonempty(color, "color")?;
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let resolved_color = match col_str {
+            Some(c) => {
+                let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
+                parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?
+            }
+            None => ax.next_cycle_color(&theme),
+        };
+        let bar_w = if width > 0.0 { width } else { 0.8 };
+        let zorder = ax.series.len() as i32;
+        ax.series.push(SeriesSpec::Bar {
+            positions,
+            heights,
+            bottoms: None,
+            width: bar_w,
+            horizontal: false,
+            color: resolved_color,
+            edgecolor: Some(theme.patch_edgecolor),
+            edgewidth: theme.patch_linewidth,
+            alpha: 1.0,
+            label: lbl,
+            category_labels: None,
+            hatch: HatchPattern::None,
+            zorder,
+        });
+        Ok(())
+    })
+}
+
+/// Add a 2D heatmap (`nrows * ncols` row-major values) to subplot `ax_idx`.
+///
+/// `cmap` may be `NULL` or empty to use the theme's default sequential colormap.
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn megaplot_add_heatmap(
+    fig: *mut MegaPlotFigure,
+    ax_idx: u32,
+    z: *const f64,
+    nrows: usize,
+    ncols: usize,
+    cmap: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if nrows == 0 || ncols == 0 {
+            return Err(format!(
+                "heatmap nrows ({nrows}) and ncols ({ncols}) must be >= 1"
+            ));
+        }
+        let total = nrows
+            .checked_mul(ncols)
+            .ok_or_else(|| format!("heatmap dimensions overflow: {nrows}x{ncols}"))?;
+        let data = copy_f64_slice(z, total, "z")?;
+
+        let theme = fig.spec.effective_theme();
+        let cmap_name = match cstr_nonempty(cmap, "cmap")? {
+            Some(name) => name.to_string(),
+            None => theme.cmap_sequential.clone(),
+        };
+        fig.spec
+            .validate_colormap(&cmap_name)
+            .map_err(|e| e.to_string())?;
+
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let zorder = ax.series.len() as i32;
+        ax.series.push(SeriesSpec::Image {
+            data,
+            nrows,
+            ncols,
+            extent: None,
+            colormap: cmap_name,
+            vmin: None,
+            vmax: None,
+            origin_lower: false,
+            interpolation: Interpolation::Nearest,
+            alpha: 1.0,
+            label: None,
+            zorder,
+        });
+        Ok(())
+    })
+}
+
+/// Set optional `title`, `xlabel`, and `ylabel` on subplot `ax_idx`.
+///
+/// Passing `NULL` leaves the corresponding field unchanged; passing an empty string `""`
+/// clears it. Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn megaplot_format_axes(
+    fig: *mut MegaPlotFigure,
+    ax_idx: u32,
+    title: *const c_char,
+    xlabel: *const c_char,
+    ylabel: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let title_opt = cstr_optional(title, "title")?;
+        let xlabel_opt = cstr_optional(xlabel, "xlabel")?;
+        let ylabel_opt = cstr_optional(ylabel, "ylabel")?;
+
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        if let Some(t) = title_opt {
+            ax.config.title = if t.is_empty() {
+                None
+            } else {
+                Some(t.to_string())
+            };
+        }
+        if let Some(xl) = xlabel_opt {
+            ax.config.xlabel = if xl.is_empty() {
+                None
+            } else {
+                Some(xl.to_string())
+            };
+        }
+        if let Some(yl) = ylabel_opt {
+            ax.config.ylabel = if yl.is_empty() {
+                None
+            } else {
+                Some(yl.to_string())
+            };
+        }
+        Ok(())
+    })
+}
+
+/// Add an automatic legend for subplot `ax_idx` at location `loc` (e.g. `"ur"`,
+/// `"upper left"`, `"outer bottom"`). Passing `NULL` or empty defaults to `"upper right"`.
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn megaplot_add_legend(
+    fig: *mut MegaPlotFigure,
+    ax_idx: u32,
+    loc: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if fig.spec.axes_ref(ax_idx as usize).is_none() {
+            return Err(format!("unknown axes index {ax_idx}"));
+        }
+        let parsed_loc = match cstr_nonempty(loc, "loc")? {
+            Some(s) => parse_legend_location(s)?,
+            None => LegendLocation::UpperRight,
+        };
+        fig.spec
+            .add_legend(GuideTarget::Axes(ax_idx as usize), parsed_loc, None, None);
+        Ok(())
+    })
+}
+
+/// Add a colorbar attached to subplot `ax_idx` on `side` (`"right"`, `"left"`, `"top"`,
+/// `"bottom"` or `"r"`, `"l"`, `"t"`, `"b"`).
+///
+/// `side` and `cmap` may be `NULL`/empty for defaults (`"right"` and theme sequential cmap).
+/// `label` may be `NULL` or empty. Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn megaplot_add_colorbar(
+    fig: *mut MegaPlotFigure,
+    ax_idx: u32,
+    side: *const c_char,
+    cmap: *const c_char,
+    vmin: f64,
+    vmax: f64,
+    label: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if fig.spec.axes_ref(ax_idx as usize).is_none() {
+            return Err(format!("unknown axes index {ax_idx}"));
+        }
+        if !vmin.is_finite() || !vmax.is_finite() {
+            return Err(format!(
+                "colorbar vmin ({vmin}) and vmax ({vmax}) must be finite"
+            ));
+        }
+        let parsed_side = match cstr_nonempty(side, "side")? {
+            Some(s) => parse_side(s)?,
+            None => Side::Right,
+        };
+        let theme = fig.spec.effective_theme();
+        let cmap_name = match cstr_nonempty(cmap, "cmap")? {
+            Some(s) => s.to_string(),
+            None => theme.cmap_sequential.clone(),
+        };
+        fig.spec
+            .validate_colormap(&cmap_name)
+            .map_err(|e| e.to_string())?;
+        let lbl = cstr_nonempty(label, "label")?;
+
+        fig.spec.add_colorbar(
+            GuideTarget::Axes(ax_idx as usize),
+            parsed_side,
+            cmap_name,
+            vmin,
+            vmax,
+            lbl,
+        );
+        Ok(())
+    })
+}
+
+/// Render `fig` to publication vector SVG (UTF-8 bytes).
+///
+/// Free the returned buffer with [`megaplot_free_buffer`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn megaplot_render_svg(fig: *const MegaPlotFigure) -> MegaPlotBuffer {
+    run_buffer(|| {
+        let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let svg = megaplot_export_svg::render_svg(&fig.spec).map_err(|e| e.to_string())?;
+        Ok(MegaPlotBuffer::from_utf8_string(svg))
+    })
+}
+
+/// Render `fig` to RGBA8 PNG bytes at `dpi` via the `wgpu` GPU renderer.
+///
+/// Pass `dpi == 0.0` to use `fig`'s configured DPI. Free the returned buffer with
+/// [`megaplot_free_buffer`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn megaplot_render_png(
+    fig: *const MegaPlotFigure,
+    dpi: f64,
+) -> MegaPlotBuffer {
+    run_buffer(|| {
+        let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !dpi.is_finite() || dpi < 0.0 {
+            return Err(format!("invalid dpi: {dpi}"));
+        }
+        let effective_dpi = if dpi > 0.0 { dpi } else { fig.spec.dpi };
+        let png = megaplot_render_wgpu::render_png(&fig.spec, effective_dpi)
+            .map_err(|e| e.to_string())?;
+        Ok(MegaPlotBuffer::from_vec(png))
+    })
+}
+
+/// Render `fig` to publication vector PDF bytes via `krilla`.
+///
+/// Free the returned buffer with [`megaplot_free_buffer`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn megaplot_render_pdf(fig: *const MegaPlotFigure) -> MegaPlotBuffer {
+    run_buffer(|| {
+        let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let pdf = megaplot_export_pdf::render_pdf(&fig.spec).map_err(|e| e.to_string())?;
+        Ok(MegaPlotBuffer::from_vec(pdf))
+    })
+}
+
+/// Render `fig` to a standalone interactive HTML5 document (UTF-8 bytes).
+///
+/// Free the returned buffer with [`megaplot_free_buffer`].
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn megaplot_render_html(fig: *const MegaPlotFigure) -> MegaPlotBuffer {
+    run_buffer(|| {
+        let fig = unsafe { fig.as_ref() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let html =
+            megaplot_wasm::render_interactive_html(&fig.spec).map_err(|e| e.to_string())?;
+        Ok(MegaPlotBuffer::from_utf8_string(html))
+    })
+}
+
+/// Release a [`MegaPlotBuffer`] previously returned by a MegaPlot FFI function.
+///
+/// Passing an empty/null buffer is a safe no-op.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn megaplot_free_buffer(buf: MegaPlotBuffer) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if !buf.ptr.is_null() && buf.cap > 0 {
+            unsafe {
+                let _ = Vec::from_raw_parts(buf.ptr, buf.len, buf.cap);
+            }
+        }
+    }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cstr(s: &str) -> CString {
+        CString::new(s).expect("valid CString")
+    }
+
+    fn take_buffer_bytes(buf: MegaPlotBuffer) -> Vec<u8> {
+        assert!(!buf.ptr.is_null(), "expected non-null buffer");
+        assert!(buf.len > 0, "expected non-empty buffer");
+        let bytes = unsafe { slice::from_raw_parts(buf.ptr, buf.len) }.to_vec();
+        unsafe { megaplot_free_buffer(buf) };
+        bytes
+    }
+
+    fn take_buffer_string(buf: MegaPlotBuffer) -> String {
+        assert!(!buf.ptr.is_null(), "expected non-null buffer");
+        assert!(buf.len > 0, "expected non-empty buffer");
+        // Verify trailing NUL convenience byte for text buffers
+        assert_eq!(unsafe { *buf.ptr.add(buf.len) }, 0);
+        let s = String::from_utf8(unsafe { slice::from_raw_parts(buf.ptr, buf.len) }.to_vec())
+            .expect("valid UTF-8");
+        unsafe { megaplot_free_buffer(buf) };
+        s
+    }
+
+    fn last_error_string() -> Option<String> {
+        let p = megaplot_last_error();
+        if p.is_null() {
+            None
+        } else {
+            Some(
+                unsafe { CStr::from_ptr(p) }
+                    .to_str()
+                    .expect("UTF-8 error")
+                    .to_string(),
+            )
+        }
+    }
+
+    #[test]
+    fn full_c_abi_lifecycle_and_all_exporters() {
+        let fig = megaplot_figure_new(2, 2, 7.0, 5.0, 120.0);
+        assert!(!fig.is_null());
+        assert!(last_error_string().is_none());
+
+        // Subplot 0: Line + Scatter + Legend
+        let x_line = [0.0, 1.0, 2.0, 3.0, 4.0];
+        let y_line = [0.5, 1.8, 1.2, 2.7, 2.4];
+        let lbl_line = cstr("Signal");
+        let col_line = cstr("#2b5b84");
+        assert_eq!(
+            unsafe {
+                megaplot_add_line(
+                    fig,
+                    0,
+                    x_line.as_ptr(),
+                    y_line.as_ptr(),
+                    x_line.len(),
+                    lbl_line.as_ptr(),
+                    col_line.as_ptr(),
+                    1.6,
+                )
+            },
+            0
+        );
+
+        let x_sc = [0.5, 1.5, 2.5, 3.5];
+        let y_sc = [1.0, 1.6, 2.0, 2.6];
+        let lbl_sc = cstr("Samples");
+        let col_sc = cstr("crimson");
+        assert_eq!(
+            unsafe {
+                megaplot_add_scatter(
+                    fig,
+                    0,
+                    x_sc.as_ptr(),
+                    y_sc.as_ptr(),
+                    x_sc.len(),
+                    28.0,
+                    lbl_sc.as_ptr(),
+                    col_sc.as_ptr(),
+                )
+            },
+            0
+        );
+        let t0 = cstr("Line & Scatter");
+        let xl0 = cstr("Time (s)");
+        let yl0 = cstr("Amplitude");
+        assert_eq!(
+            unsafe { megaplot_format_axes(fig, 0, t0.as_ptr(), xl0.as_ptr(), yl0.as_ptr()) },
+            0
+        );
+        let loc0 = cstr("upper left");
+        assert_eq!(unsafe { megaplot_add_legend(fig, 0, loc0.as_ptr()) }, 0);
+
+        // Subplot 1: Bar
+        let x_bar = [0.0, 1.0, 2.0, 3.0];
+        let h_bar = [2.4, 4.1, 3.3, 5.0];
+        let lbl_bar = cstr("Counts");
+        assert_eq!(
+            unsafe {
+                megaplot_add_bar(
+                    fig,
+                    1,
+                    x_bar.as_ptr(),
+                    h_bar.as_ptr(),
+                    x_bar.len(),
+                    0.6,
+                    lbl_bar.as_ptr(),
+                    ptr::null(),
+                )
+            },
+            0
+        );
+        let t1 = cstr("Bar Chart");
+        assert_eq!(
+            unsafe { megaplot_format_axes(fig, 1, t1.as_ptr(), ptr::null(), ptr::null()) },
+            0
+        );
+
+        // Subplot 2: Heatmap + Colorbar
+        let z_grid = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0];
+        let cmap = cstr("Viridis");
+        assert_eq!(
+            unsafe { megaplot_add_heatmap(fig, 2, z_grid.as_ptr(), 3, 3, cmap.as_ptr()) },
+            0
+        );
+        let side = cstr("right");
+        let cb_lbl = cstr("Intensity");
+        assert_eq!(
+            unsafe {
+                megaplot_add_colorbar(fig, 2, side.as_ptr(), cmap.as_ptr(), 0.0, 8.0, cb_lbl.as_ptr())
+            },
+            0
+        );
+
+        // Subplot 3: Default color + default linewidth line
+        assert_eq!(
+            unsafe {
+                megaplot_add_line(
+                    fig,
+                    3,
+                    x_line.as_ptr(),
+                    y_line.as_ptr(),
+                    x_line.len(),
+                    ptr::null(),
+                    ptr::null(),
+                    0.0,
+                )
+            },
+            0
+        );
+
+        // JSON round-trip
+        let json = take_buffer_string(unsafe { megaplot_figure_to_json(fig) });
+        assert!(json.contains("Line & Scatter"));
+        let json_c = cstr(&json);
+        let cloned = unsafe { megaplot_figure_from_json(json_c.as_ptr()) };
+        assert!(!cloned.is_null());
+        assert!(last_error_string().is_none());
+
+        // Export SVG
+        let svg = take_buffer_string(unsafe { megaplot_render_svg(cloned) });
+        assert!(svg.starts_with("<svg xmlns=\"http://www.w3.org/2000/svg\""));
+        assert!(svg.trim_end().ends_with("</svg>"));
+        assert!(svg.contains("Line &amp; Scatter"));
+
+        // Export PNG
+        let png = take_buffer_bytes(unsafe { megaplot_render_png(cloned, 100.0) });
+        assert!(png.len() > 200);
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+
+        // Export PDF
+        let pdf = take_buffer_bytes(unsafe { megaplot_render_pdf(cloned) });
+        assert!(pdf.len() > 200);
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        // Export HTML
+        let html = take_buffer_string(unsafe { megaplot_render_html(cloned) });
+        assert!(html.starts_with("<!doctype html>"));
+        assert!(html.contains("<svg "));
+
+        unsafe {
+            megaplot_figure_free(cloned);
+            megaplot_figure_free(fig);
+        }
+    }
+
+    #[test]
+    fn null_pointer_and_invalid_argument_error_handling() {
+        // Invalid grid dimensions
+        assert!(megaplot_figure_new(0, 1, 0.0, 0.0, 0.0).is_null());
+        assert!(last_error_string().unwrap().contains("nrows"));
+
+        // Invalid half-specified figure size
+        assert!(megaplot_figure_new(1, 1, 5.0, 0.0, 150.0).is_null());
+        assert!(last_error_string().unwrap().contains("width_in"));
+
+        // Null JSON input
+        assert!(unsafe { megaplot_figure_from_json(ptr::null()) }.is_null());
+        assert!(last_error_string().unwrap().contains("null"));
+
+        // Malformed JSON input
+        let bad_json = cstr("{invalid");
+        assert!(unsafe { megaplot_figure_from_json(bad_json.as_ptr()) }.is_null());
+        assert!(last_error_string().unwrap().contains("JSON"));
+
+        // Null figure handle on mutators & renderers
+        let x = [0.0, 1.0];
+        let y = [1.0, 2.0];
+        assert_ne!(
+            unsafe {
+                megaplot_add_line(
+                    ptr::null_mut(),
+                    0,
+                    x.as_ptr(),
+                    y.as_ptr(),
+                    2,
+                    ptr::null(),
+                    ptr::null(),
+                    1.0,
+                )
+            },
+            0
+        );
+        assert!(last_error_string().unwrap().contains("null"));
+
+        let empty_svg = unsafe { megaplot_render_svg(ptr::null()) };
+        assert!(empty_svg.ptr.is_null());
+        assert_eq!(empty_svg.len, 0);
+        assert!(last_error_string().unwrap().contains("null"));
+        // Freeing empty/null buffer and null figure are safe no-ops
+        unsafe {
+            megaplot_free_buffer(empty_svg);
+            megaplot_figure_free(ptr::null_mut());
+        }
+
+        // Valid figure with invalid axes index, null data pointer, bad colormap, bad location
+        let fig = megaplot_figure_new(1, 1, 0.0, 0.0, 0.0);
+        assert!(!fig.is_null());
+
+        assert_ne!(
+            unsafe {
+                megaplot_add_line(
+                    fig,
+                    99,
+                    x.as_ptr(),
+                    y.as_ptr(),
+                    2,
+                    ptr::null(),
+                    ptr::null(),
+                    1.0,
+                )
+            },
+            0
+        );
+        assert!(last_error_string().unwrap().contains("unknown axes"));
+
+        assert_ne!(
+            unsafe {
+                megaplot_add_scatter(fig, 0, ptr::null(), y.as_ptr(), 2, 16.0, ptr::null(), ptr::null())
+            },
+            0
+        );
+        assert!(last_error_string().unwrap().contains("null pointer"));
+
+        let bad_cmap = cstr("NotARealCmap");
+        assert_ne!(
+            unsafe { megaplot_add_heatmap(fig, 0, x.as_ptr(), 1, 2, bad_cmap.as_ptr()) },
+            0
+        );
+        assert!(last_error_string().is_some());
+
+        let bad_loc = cstr("somewhere_nowhere");
+        assert_ne!(unsafe { megaplot_add_legend(fig, 0, bad_loc.as_ptr()) }, 0);
+        assert!(last_error_string().unwrap().contains("unknown legend location"));
+
+        let bad_side = cstr("diagonal");
+        assert_ne!(
+            unsafe {
+                megaplot_add_colorbar(fig, 0, bad_side.as_ptr(), ptr::null(), 0.0, 1.0, ptr::null())
+            },
+            0
+        );
+        assert!(last_error_string().unwrap().contains("unknown colorbar side"));
+
+        let bad_png = unsafe { megaplot_render_png(fig, -10.0) };
+        assert!(bad_png.ptr.is_null());
+        assert!(last_error_string().unwrap().contains("invalid dpi"));
+
+        unsafe { megaplot_figure_free(fig) };
+    }
+}

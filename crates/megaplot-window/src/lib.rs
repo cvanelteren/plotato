@@ -385,4 +385,201 @@ mod tests {
             assert!(state.drag(pb.center_x(), pb.center_y(), pb.width * 0.1, 0.0));
         }
     }
+
+    #[test]
+    fn viewer_state_toggle_grid_status_and_reset() {
+        let mut fig = FigureSpec::subplots(1, 3);
+        fig.add_line(0, vec![0.0, 1.0, 2.0], vec![0.0, 1.0, 4.0], None)
+            .unwrap();
+        fig.axes[1].projection = AxesProjection::Polar;
+        fig.add_line(1, vec![0.0, 1.0, 2.0], vec![1.0, 2.0, 1.5], None)
+            .unwrap();
+        fig.axes[2].projection = AxesProjection::ThreeD(Camera3D::default());
+
+        let mut state = ViewerState::new(fig).unwrap();
+        assert_eq!(state.status_message(), None);
+        assert!(state.is_grid_enabled());
+
+        // Toggle OFF: disables grid on 2D and Polar axes, leaves 3D untouched
+        state.toggle_grid();
+        assert!(!state.is_grid_enabled());
+        assert_eq!(state.current_spec.axes[0].config.grid_x, Some(false));
+        assert_eq!(state.current_spec.axes[0].config.grid_y, Some(false));
+        assert_eq!(state.current_spec.axes[1].config.grid_x, Some(false));
+        assert_eq!(state.current_spec.axes[1].config.grid_y, Some(false));
+        assert_eq!(state.current_spec.axes[2].config.grid_x, None);
+        assert_eq!(state.status_message(), Some("Grid: OFF"));
+
+        // Toggle ON again
+        state.toggle_grid();
+        assert!(state.is_grid_enabled());
+        assert_eq!(state.current_spec.axes[0].config.grid_x, Some(true));
+        assert_eq!(state.current_spec.axes[0].config.grid_y, Some(true));
+        assert_eq!(state.current_spec.axes[1].config.grid_x, Some(true));
+        assert_eq!(state.current_spec.axes[1].config.grid_y, Some(true));
+        assert_eq!(state.status_message(), Some("Grid: ON"));
+
+        // Reset restores original None values and records status
+        state.reset_view();
+        assert_eq!(state.current_spec.axes[0].config.grid_x, None);
+        assert_eq!(state.current_spec.axes[1].config.grid_x, None);
+        assert_eq!(state.status_message(), Some("View reset"));
+    }
+
+    #[test]
+    fn viewer_state_default_exports_and_render_timing() {
+        let fig = sample_2d_figure();
+        let tmp = std::env::temp_dir().join(format!(
+            "megaplot_window_default_exports_{}",
+            std::process::id()
+        ));
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let mut state = ViewerState::new(fig).unwrap().with_export_dir(&tmp);
+        state.dpi = 96.0;
+        assert_eq!(state.last_render_ms, 0.0);
+        assert_eq!(state.status_message(), None);
+
+        // render_frame updates last_render_ms
+        let frame = state.render_frame().expect("render_frame should succeed");
+        assert!(frame.width > 0 && frame.height > 0);
+        assert!(state.last_render_ms > 0.0 && state.last_render_ms.is_finite());
+
+        // PNG default export
+        let png_path = state
+            .export_default_png()
+            .expect("export_default_png should succeed");
+        assert_eq!(png_path, tmp.join("megaplot_export.png"));
+        assert!(std::fs::read(&png_path).unwrap().starts_with(b"\x89PNG\r\n\x1a\n"));
+        let msg = state.status_message().expect("status message after PNG");
+        assert!(msg.starts_with("Saved megaplot_export.png ("), "got: {msg}");
+
+        // SVG default export
+        let svg_path = state
+            .export_default_svg()
+            .expect("export_default_svg should succeed");
+        assert_eq!(svg_path, tmp.join("megaplot_export.svg"));
+        assert!(std::fs::read(&svg_path).unwrap().starts_with(b"<svg"));
+        let msg = state.status_message().expect("status message after SVG");
+        assert!(msg.starts_with("Saved megaplot_export.svg ("), "got: {msg}");
+
+        // PDF default export
+        let pdf_path = state
+            .export_default_pdf()
+            .expect("export_default_pdf should succeed");
+        assert_eq!(pdf_path, tmp.join("megaplot_export.pdf"));
+        assert!(std::fs::read(&pdf_path).unwrap().starts_with(b"%PDF-"));
+        let msg = state.status_message().expect("status message after PDF");
+        assert!(msg.starts_with("Saved megaplot_export.pdf ("), "got: {msg}");
+
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn viewer_state_geo_cursor_readout_and_inverse_projection() {
+        use megaplot_core::GeoProjection;
+
+        let make_geo_axes = |projection: GeoProjection,
+                             lonlim: Option<(f64, f64)>,
+                             latlim: Option<(f64, f64)>| AxesProjection::Geo {
+            projection,
+            show_coastlines: true,
+            show_graticules: true,
+            ocean_color: None,
+            land_color: None,
+            show_borders: false,
+            show_rivers: false,
+            center_lon: 0.0,
+            lonlim,
+            latlim,
+            boundinglat: None,
+            lon_step: None,
+            lat_step: None,
+            show_labels: false,
+            show_lon_labels: None,
+            show_lat_labels: None,
+            dms: false,
+            show_lakes: false,
+            round_boundary: true,
+            show_minor_graticules: None,
+            coast_color: None,
+            border_color: None,
+            river_color: None,
+            lake_color: None,
+        };
+
+        // 1. Regional PlateCarree Europe: center of plot_box -> lon=15.00°, lat=+52.50°
+        let mut fig = FigureSpec::subplots(1, 3);
+        fig.axes[0].projection =
+            make_geo_axes(GeoProjection::PlateCarree, Some((-15.0, 45.0)), Some((35.0, 70.0)));
+        // 2. Global Robinson: center -> lon=0.00°, lat=+0.00°; extreme corner -> projected fallback
+        fig.axes[1].projection = make_geo_axes(GeoProjection::Robinson, None, None);
+        // 3. Orthographic centered at (10°, 45°): center -> lon=10.00°, lat=+45.00°; corner outside disk -> projected fallback
+        fig.axes[2].projection = make_geo_axes(
+            GeoProjection::Orthographic {
+                center_lon: 10.0,
+                center_lat: 45.0,
+            },
+            None,
+            None,
+        );
+
+        let mut state = ViewerState::new(fig).unwrap();
+
+        let pb0 = state.layout.axes[0].plot_box;
+        state.update_cursor(pb0.center_x(), pb0.center_y());
+        let r0 = state.cursor_readout().expect("platecarree readout");
+        assert!(
+            r0.contains("lon=15.00°") && r0.contains("lat=+52.50°"),
+            "unexpected PlateCarree readout: {r0}"
+        );
+
+        let pb1 = state.layout.axes[1].plot_box;
+        state.update_cursor(pb1.center_x(), pb1.center_y());
+        let r1 = state.cursor_readout().expect("robinson center readout");
+        assert!(
+            r1.contains("lon=0.00°") && r1.contains("lat=+0.00°") && r1.contains("robinson"),
+            "unexpected Robinson center readout: {r1}"
+        );
+        // Far corner outside Robinson oval falls back cleanly to projected coordinates
+        state.update_cursor(pb1.x + 1.0, pb1.y + 1.0);
+        let r1_corner = state.cursor_readout().expect("robinson corner readout");
+        assert!(
+            r1_corner.contains("x=") && r1_corner.contains("y=") && r1_corner.contains("robinson"),
+            "unexpected Robinson corner readout: {r1_corner}"
+        );
+
+        let pb2 = state.layout.axes[2].plot_box;
+        state.update_cursor(pb2.center_x(), pb2.center_y());
+        let r2 = state.cursor_readout().expect("ortho center readout");
+        assert!(
+            r2.contains("lon=10.00°") && r2.contains("lat=+45.00°"),
+            "unexpected Orthographic center readout: {r2}"
+        );
+        // Corner of orthographic bounding square is at radius ~sqrt(2) > 1 -> projected fallback
+        state.update_cursor(pb2.x + 0.5, pb2.y + 0.5);
+        let r2_corner = state.cursor_readout().expect("ortho corner readout");
+        assert!(
+            r2_corner.contains("x=") && r2_corner.contains("y="),
+            "unexpected Orthographic corner readout: {r2_corner}"
+        );
+
+        // Verify analytical + numeric inverse accuracy across diverse projections
+        for (proj, test_lon, test_lat) in [
+            (GeoProjection::Mercator, -73.98, 40.75),
+            (GeoProjection::Robinson, 139.69, 35.68),
+            (GeoProjection::EqualEarth, 2.35, 48.85),
+            (GeoProjection::NorthPolarStereo { center_lon: 0.0 }, 30.0, 72.0),
+        ] {
+            let [mx, my] = megaplot_geo::project_lonlat_shifted(test_lon, test_lat, proj, 0.0)
+                .expect("forward projection should succeed");
+            let (ilon, ilat) =
+                state::inverse_project_geo(mx, my, proj, 0.0, None, None, None)
+                    .expect("inverse projection should succeed");
+            assert!(
+                (ilon - test_lon).abs() < 0.05 && (ilat - test_lat).abs() < 0.05,
+                "round-trip mismatch for {proj:?}: expected ({test_lon}, {test_lat}), got ({ilon}, {ilat})"
+            );
+        }
+    }
 }

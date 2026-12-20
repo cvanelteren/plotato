@@ -1730,10 +1730,10 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
 
     // 6. Measure guides and assign to target reservations
     let mut measured_guides = Vec::new();
-    let mut gridspan_col_left = vec![0.0_f64; ncols];
-    let mut gridspan_col_right = vec![0.0_f64; ncols];
-    let mut gridspan_row_top = vec![0.0_f64; nrows];
-    let mut gridspan_row_bottom = vec![0.0_f64; nrows];
+    let mut gridspan_col_left = vec![vec![0.0_f64; nrows]; ncols];
+    let mut gridspan_col_right = vec![vec![0.0_f64; nrows]; ncols];
+    let mut gridspan_row_top = vec![vec![0.0_f64; ncols]; nrows];
+    let mut gridspan_row_bottom = vec![vec![0.0_f64; ncols]; nrows];
     let mut fig_guides_res = SideReservation::default();
     let mut max_fig_outer_horiz_legend_w = 0.0_f64;
     let mut max_fig_outer_vert_legend_h = 0.0_f64;
@@ -1759,6 +1759,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 tick_loc,
                 locator,
                 formatter,
+                align,
             } => {
                 let Some(rt) = resolve_guide_target(target, spec)? else {
                     continue;
@@ -1782,6 +1783,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     *draw_edges,
                     *reverse,
                     *tick_loc,
+                    *align,
                     label.as_deref(),
                     ticks.as_deref(),
                     locator.as_ref(),
@@ -1802,10 +1804,38 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                             col_start,
                             col_end,
                         } => match side {
-                            Side::Left => gridspan_col_left[col_start] += amount,
-                            Side::Right => gridspan_col_right[col_end] += amount,
-                            Side::Top => gridspan_row_top[row_start] += amount,
-                            Side::Bottom => gridspan_row_bottom[row_end] += amount,
+                            Side::Left => {
+                                let base = (row_start..=row_end)
+                                    .map(|r| gridspan_col_left[col_start][r])
+                                    .fold(0.0_f64, f64::max);
+                                for r in row_start..=row_end {
+                                    gridspan_col_left[col_start][r] = base + amount;
+                                }
+                            }
+                            Side::Right => {
+                                let base = (row_start..=row_end)
+                                    .map(|r| gridspan_col_right[col_end][r])
+                                    .fold(0.0_f64, f64::max);
+                                for r in row_start..=row_end {
+                                    gridspan_col_right[col_end][r] = base + amount;
+                                }
+                            }
+                            Side::Top => {
+                                let base = (col_start..=col_end)
+                                    .map(|c| gridspan_row_top[row_start][c])
+                                    .fold(0.0_f64, f64::max);
+                                for c in col_start..=col_end {
+                                    gridspan_row_top[row_start][c] = base + amount;
+                                }
+                            }
+                            Side::Bottom => {
+                                let base = (col_start..=col_end)
+                                    .map(|c| gridspan_row_bottom[row_end][c])
+                                    .fold(0.0_f64, f64::max);
+                                for c in col_start..=col_end {
+                                    gridspan_row_bottom[row_end][c] = base + amount;
+                                }
+                            }
                         },
                         ResolvedTarget::Figure => {
                             fig_guides_res.add(*side, amount);
@@ -1832,12 +1862,14 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 facecolor,
                 edgecolor,
                 frame_alpha,
+                align,
             } => {
                 let Some(rt) = resolve_guide_target(target, spec)? else {
                     continue;
                 };
                 let ml = measure_legend(
                     *loc,
+                    *align,
                     entries,
                     title.as_deref(),
                     *leg_ncols,
@@ -1869,10 +1901,38 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                                 col_start,
                                 col_end,
                             } => match side {
-                                Side::Left => gridspan_col_left[col_start] += amount,
-                                Side::Right => gridspan_col_right[col_end] += amount,
-                                Side::Top => gridspan_row_top[row_start] += amount,
-                                Side::Bottom => gridspan_row_bottom[row_end] += amount,
+                                Side::Left => {
+                                    let base = (row_start..=row_end)
+                                        .map(|r| gridspan_col_left[col_start][r])
+                                        .fold(0.0_f64, f64::max);
+                                    for r in row_start..=row_end {
+                                        gridspan_col_left[col_start][r] = base + amount;
+                                    }
+                                }
+                                Side::Right => {
+                                    let base = (row_start..=row_end)
+                                        .map(|r| gridspan_col_right[col_end][r])
+                                        .fold(0.0_f64, f64::max);
+                                    for r in row_start..=row_end {
+                                        gridspan_col_right[col_end][r] = base + amount;
+                                    }
+                                }
+                                Side::Top => {
+                                    let base = (col_start..=col_end)
+                                        .map(|c| gridspan_row_top[row_start][c])
+                                        .fold(0.0_f64, f64::max);
+                                    for c in col_start..=col_end {
+                                        gridspan_row_top[row_start][c] = base + amount;
+                                    }
+                                }
+                                Side::Bottom => {
+                                    let base = (col_start..=col_end)
+                                        .map(|c| gridspan_row_bottom[row_end][c])
+                                        .fold(0.0_f64, f64::max);
+                                    for c in col_start..=col_end {
+                                        gridspan_row_bottom[row_end][c] = base + amount;
+                                    }
+                                }
                             },
                             ResolvedTarget::Figure => {
                                 fig_guides_res.add(side, amount);
@@ -1980,16 +2040,16 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     }
 
     let col_left_pad: Vec<f64> = (0..ncols)
-        .map(|c| col_left_axes_pad[c] + gridspan_col_left[c])
+        .map(|c| col_left_axes_pad[c] + gridspan_col_left[c].iter().copied().fold(0.0_f64, f64::max))
         .collect();
     let col_right_pad: Vec<f64> = (0..ncols)
-        .map(|c| col_right_axes_pad[c] + gridspan_col_right[c])
+        .map(|c| col_right_axes_pad[c] + gridspan_col_right[c].iter().copied().fold(0.0_f64, f64::max))
         .collect();
     let row_top_pad: Vec<f64> = (0..nrows)
-        .map(|r| row_top_axes_pad[r] + gridspan_row_top[r])
+        .map(|r| row_top_axes_pad[r] + gridspan_row_top[r].iter().copied().fold(0.0_f64, f64::max))
         .collect();
     let row_bottom_pad: Vec<f64> = (0..nrows)
-        .map(|r| row_bottom_axes_pad[r] + gridspan_row_bottom[r])
+        .map(|r| row_bottom_axes_pad[r] + gridspan_row_bottom[r].iter().copied().fold(0.0_f64, f64::max))
         .collect();
 
     // 8. Outer figure margins (suptitle, span labels, grid super-labels, figure-level guides, outer_pad_pt)
@@ -2915,10 +2975,18 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         })
         .collect();
 
-    let mut gridspan_col_left_cursors = col_left_axes_pad.clone();
-    let mut gridspan_col_right_cursors = col_right_axes_pad.clone();
-    let mut gridspan_row_top_cursors = row_top_axes_pad.clone();
-    let mut gridspan_row_bottom_cursors = row_bottom_axes_pad.clone();
+    let mut gridspan_col_left_cursors: Vec<Vec<f64>> = (0..ncols)
+        .map(|c| vec![col_left_axes_pad[c]; nrows])
+        .collect();
+    let mut gridspan_col_right_cursors: Vec<Vec<f64>> = (0..ncols)
+        .map(|c| vec![col_right_axes_pad[c]; nrows])
+        .collect();
+    let mut gridspan_row_top_cursors: Vec<Vec<f64>> = (0..nrows)
+        .map(|r| vec![row_top_axes_pad[r]; ncols])
+        .collect();
+    let mut gridspan_row_bottom_cursors: Vec<Vec<f64>> = (0..nrows)
+        .map(|r| vec![row_bottom_axes_pad[r]; ncols])
+        .collect();
 
     let mut fig_cursors = SideReservation {
         left: col_left_pad[0] + span_y_band + left_labels_band,
@@ -2988,23 +3056,39 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
 
                             match measured.side {
                                 Side::Left => {
-                                    let off = gridspan_col_left_cursors[col_start];
-                                    gridspan_col_left_cursors[col_start] += amount;
+                                    let off = (row_start..=row_end)
+                                        .map(|r| gridspan_col_left_cursors[col_start][r])
+                                        .fold(0.0_f64, f64::max);
+                                    for r in row_start..=row_end {
+                                        gridspan_col_left_cursors[col_start][r] = off + amount;
+                                    }
                                     Rect::new(sx - off, sy, sr - sx + off, sb - sy)
                                 }
                                 Side::Right => {
-                                    let off = gridspan_col_right_cursors[col_end];
-                                    gridspan_col_right_cursors[col_end] += amount;
+                                    let off = (row_start..=row_end)
+                                        .map(|r| gridspan_col_right_cursors[col_end][r])
+                                        .fold(0.0_f64, f64::max);
+                                    for r in row_start..=row_end {
+                                        gridspan_col_right_cursors[col_end][r] = off + amount;
+                                    }
                                     Rect::new(sx, sy, (sr - sx) + off, sb - sy)
                                 }
                                 Side::Top => {
-                                    let off = gridspan_row_top_cursors[row_start];
-                                    gridspan_row_top_cursors[row_start] += amount;
+                                    let off = (col_start..=col_end)
+                                        .map(|c| gridspan_row_top_cursors[row_start][c])
+                                        .fold(0.0_f64, f64::max);
+                                    for c in col_start..=col_end {
+                                        gridspan_row_top_cursors[row_start][c] = off + amount;
+                                    }
                                     Rect::new(sx, sy - off, sr - sx, sb - sy + off)
                                 }
                                 Side::Bottom => {
-                                    let off = gridspan_row_bottom_cursors[row_end];
-                                    gridspan_row_bottom_cursors[row_end] += amount;
+                                    let off = (col_start..=col_end)
+                                        .map(|c| gridspan_row_bottom_cursors[row_end][c])
+                                        .fold(0.0_f64, f64::max);
+                                    for c in col_start..=col_end {
+                                        gridspan_row_bottom_cursors[row_end][c] = off + amount;
+                                    }
                                     Rect::new(sx, sy, sr - sx, (sb - sy) + off)
                                 }
                             }
@@ -3131,23 +3215,39 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                         let amount = measured.pad_pt + ext;
                         let anchor = match side {
                             Side::Left => {
-                                let off = gridspan_col_left_cursors[col_start];
-                                gridspan_col_left_cursors[col_start] += amount;
+                                let off = (row_start..=row_end)
+                                    .map(|r| gridspan_col_left_cursors[col_start][r])
+                                    .fold(0.0_f64, f64::max);
+                                for r in row_start..=row_end {
+                                    gridspan_col_left_cursors[col_start][r] = off + amount;
+                                }
                                 Rect::new(sx - off, sy, sr - sx + off, sb - sy)
                             }
                             Side::Right => {
-                                let off = gridspan_col_right_cursors[col_end];
-                                gridspan_col_right_cursors[col_end] += amount;
+                                let off = (row_start..=row_end)
+                                    .map(|r| gridspan_col_right_cursors[col_end][r])
+                                    .fold(0.0_f64, f64::max);
+                                for r in row_start..=row_end {
+                                    gridspan_col_right_cursors[col_end][r] = off + amount;
+                                }
                                 Rect::new(sx, sy, (sr - sx) + off, sb - sy)
                             }
                             Side::Top => {
-                                let off = gridspan_row_top_cursors[row_start];
-                                gridspan_row_top_cursors[row_start] += amount;
+                                let off = (col_start..=col_end)
+                                    .map(|c| gridspan_row_top_cursors[row_start][c])
+                                    .fold(0.0_f64, f64::max);
+                                for c in col_start..=col_end {
+                                    gridspan_row_top_cursors[row_start][c] = off + amount;
+                                }
                                 Rect::new(sx, sy - off, sr - sx, sb - sy + off)
                             }
                             Side::Bottom => {
-                                let off = gridspan_row_bottom_cursors[row_end];
-                                gridspan_row_bottom_cursors[row_end] += amount;
+                                let off = (col_start..=col_end)
+                                    .map(|c| gridspan_row_bottom_cursors[row_end][c])
+                                    .fold(0.0_f64, f64::max);
+                                for c in col_start..=col_end {
+                                    gridspan_row_bottom_cursors[row_end][c] = off + amount;
+                                }
                                 Rect::new(sx, sy, sr - sx, (sb - sy) + off)
                             }
                         };

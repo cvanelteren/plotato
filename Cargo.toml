@@ -11,6 +11,8 @@ members = [
     "crates/megaplot-render-wgpu",
     "crates/megaplot-wasm",
     "crates/megaplot-window",
+    "crates/megaplot-ffi",
+    "crates/megaplot",
     "crates/megaplot-py",
 ]
 default-members = [
@@ -24,6 +26,8 @@ default-members = [
     "crates/megaplot-render-wgpu",
     "crates/megaplot-wasm",
     "crates/megaplot-window",
+    "crates/megaplot-ffi",
+    "crates/megaplot",
 ]
 
 [workspace.package]

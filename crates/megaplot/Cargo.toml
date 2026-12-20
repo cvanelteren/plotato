@@ -1,0 +1,17 @@
+[package]
+name = "megaplot"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Ergonomic native Rust plotting facade for MegaPlot"
+
+[dependencies]
+megaplot-style.workspace = true
+megaplot-core.workspace = true
+megaplot-layout.workspace = true
+megaplot-export-svg.workspace = true
+megaplot-export-pdf.workspace = true
+megaplot-export-typst.workspace = true
+megaplot-render-wgpu.workspace = true
+megaplot-wasm.workspace = true
+thiserror.workspace = true

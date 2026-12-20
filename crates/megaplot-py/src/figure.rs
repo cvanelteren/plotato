@@ -14,7 +14,7 @@ use crate::parse::{
 use megaplot_core::{
     AbcConfig, AbcLocation, AnnotationSpec, AxesProjection, AxesSpec, BackendKind, BoxGroupData,
     Camera3D, CelestialFrame, ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc,
-    FigureSpec, GeoProjection, GridCell, GridSpec, GuideSpec,
+    FigureSpec, GeoProjection, GridCell, GridSpec, GuideAlign, GuideSpec,
     GuideTarget, InsetSpec, PanelSpec, PatchSpec, RenderOptions, SecondaryAxisSpec, SeriesSpec,
     Side, StepMode, ViolinGroupData, WcsBeamSpec, WcsOverlaySpec, WcsScalebarSpec, WcsSip, WcsSpec,
     WcsTickFormat, compute_hexbin,
@@ -4255,7 +4255,8 @@ impl FigureHandle {
         reverse = None,
         tick_loc = None,
         locator = None,
-        formatter = None
+        formatter = None,
+        align = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_colorbar(
@@ -4285,6 +4286,7 @@ impl FigureHandle {
         tick_loc: Option<&str>,
         locator: Option<&Bound<'_, PyAny>>,
         formatter: Option<&Bound<'_, PyAny>>,
+        align: Option<&str>,
     ) -> PyResult<()> {
         if !vmin.is_finite() || !vmax.is_finite() {
             return Err(PyValueError::new_err("colorbar vmin/vmax must be finite"));
@@ -4320,6 +4322,11 @@ impl FigureHandle {
         let parsed_tick_loc = tick_loc.map(parse_side).transpose()?;
         let parsed_locator = locator.map(parse_locator_spec).transpose()?;
         let parsed_formatter = formatter.map(parse_formatter_spec).transpose()?;
+        let is_horizontal = inset.is_some() || matches!(side_val, Side::Top | Side::Bottom);
+        let parsed_align = match align {
+            Some(a) => GuideAlign::from_name(a, is_horizontal).map_err(PyValueError::new_err)?,
+            None => GuideAlign::Center,
+        };
 
         self.spec.guides.push(GuideSpec::Colorbar {
             target,
@@ -4340,6 +4347,7 @@ impl FigureHandle {
             tick_loc: parsed_tick_loc,
             locator: parsed_locator,
             formatter: parsed_formatter,
+            align: parsed_align,
         });
         Ok(())
     }
@@ -4364,7 +4372,8 @@ impl FigureHandle {
         reverse = None,
         facecolor = None,
         edgecolor = None,
-        frame_alpha = None
+        frame_alpha = None,
+        align = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_legend(
@@ -4389,6 +4398,7 @@ impl FigureHandle {
         facecolor: Option<&str>,
         edgecolor: Option<&str>,
         frame_alpha: Option<f32>,
+        align: Option<&str>,
     ) -> PyResult<()> {
         if let Some(fa) = frame_alpha
             && (!fa.is_finite() || !(0.0..=1.0).contains(&fa))
@@ -4439,6 +4449,29 @@ impl FigureHandle {
             },
         };
 
+        let parsed_align = match align {
+            Some(a) => {
+                let is_horizontal = matches!(
+                    loc_val,
+                    megaplot_core::LegendLocation::OuterTop
+                        | megaplot_core::LegendLocation::OuterBottom
+                );
+                let is_vertical = matches!(
+                    loc_val,
+                    megaplot_core::LegendLocation::OuterLeft
+                        | megaplot_core::LegendLocation::OuterRight
+                );
+                if is_horizontal || is_vertical {
+                    GuideAlign::from_name(a, is_horizontal).map_err(PyValueError::new_err)?
+                } else {
+                    GuideAlign::from_name(a, true)
+                        .or_else(|_| GuideAlign::from_name(a, false))
+                        .map_err(PyValueError::new_err)?
+                }
+            }
+            None => GuideAlign::Center,
+        };
+
         self.spec.guides.push(GuideSpec::Legend {
             target,
             loc: loc_val,
@@ -4454,6 +4487,7 @@ impl FigureHandle {
             facecolor: parsed_facecolor,
             edgecolor: parsed_edgecolor,
             frame_alpha,
+            align: parsed_align,
         });
         Ok(())
     }

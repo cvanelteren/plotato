@@ -2659,6 +2659,7 @@ mod tests {
             tick_loc: None,
             locator: None,
             formatter: None,
+            align: megaplot_core::GuideAlign::Center,
         });
         fig.guides.push(GuideSpec::Colorbar {
             target: GuideTarget::Axes(1),
@@ -2679,6 +2680,7 @@ mod tests {
             tick_loc: None,
             locator: None,
             formatter: None,
+            align: megaplot_core::GuideAlign::Center,
         });
 
         let layout = solve_layout(&fig).unwrap();
@@ -3094,6 +3096,7 @@ mod tests {
                 tick_loc: Some(Side::Left),
                 locator: None,
                 formatter: None,
+                align: megaplot_core::GuideAlign::Center,
             });
             fig.guides.push(GuideSpec::Legend {
                 target: GuideTarget::Axes(1),
@@ -3129,6 +3132,7 @@ mod tests {
                 facecolor: Some(Color::from_hex("#f3f4f6").unwrap()),
                 edgecolor: Some(Color::from_hex("#111827").unwrap()),
                 frame_alpha: Some(0.85),
+                align: megaplot_core::GuideAlign::Center,
             });
         }
 

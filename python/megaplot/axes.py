@@ -399,6 +399,43 @@ def _prefix_alt_kwargs(kwargs: dict[str, Any], axis: str) -> dict[str, Any]:
     return out
 
 
+def _wrap_globe_grid(
+    lon_1d: np.ndarray,
+    lat_1d: np.ndarray,
+    z_2d: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Wrap longitude cyclically across [-180, 180] and extend latitudes to poles [-90, 90] (UltraPlot `globe=True`)."""
+    lon = np.asarray(lon_1d, dtype=np.float64).ravel()
+    lat = np.asarray(lat_1d, dtype=np.float64).ravel()
+    z = np.asarray(z_2d, dtype=np.float64)
+    if z.ndim != 2 or lon.size != z.shape[1] or lat.size != z.shape[0] or lon.size < 2 or lat.size < 2:
+        return lon, lat, z
+    # Normalize longitudes to [-180, 180) and sort ascending
+    lon_norm = ((lon + 180.0) % 360.0) - 180.0
+    order = np.argsort(lon_norm)
+    lon_s = lon_norm[order]
+    z_s = z[:, order]
+    # Add cyclic wrap columns at left (lon_s[-1] - 360) and right (lon_s[0] + 360)
+    lon_pad = np.concatenate(([lon_s[-1] - 360.0], lon_s, [lon_s[0] + 360.0]))
+    z_pad = np.concatenate((z_s[:, -1:], z_s, z_s[:, :1]), axis=1)
+    # Also clamp outer edges cleanly to [-180, 180] by interpolating boundary columns if needed
+    # Add pole rows at -90 and +90 if not already reaching poles
+    lat_out = lat.copy()
+    z_out = z_pad
+    if lat_out[0] > lat_out[-1]:
+        lat_out = lat_out[::-1]
+        z_out = z_out[::-1, :]
+    if lat_out[0] > -89.9:
+        south_mean = np.full((1, z_out.shape[1]), float(np.nanmean(z_out[0, :])), dtype=np.float64)
+        lat_out = np.concatenate(([-90.0], lat_out))
+        z_out = np.concatenate((south_mean, z_out), axis=0)
+    if lat_out[-1] < 89.9:
+        north_mean = np.full((1, z_out.shape[1]), float(np.nanmean(z_out[-1, :])), dtype=np.float64)
+        lat_out = np.concatenate((lat_out, [90.0]))
+        z_out = np.concatenate((z_out, north_mean), axis=0)
+    return lon_pad, lat_out, z_out
+
+
 def _extract_locator_spec(obj: Any) -> tuple[Any, Any]:
     """Return `(rust_spec_or_None, resolved_locator_or_None)`."""
     if obj is None:
@@ -3273,6 +3310,7 @@ class Axes:
         negative: bool = False,
         nozero: bool = False,
         extend: str | None = None,
+        globe: bool = False,
         alpha: float = 1.0,
         label: str | None = None,
         zorder: int | None = None,
@@ -3294,8 +3332,14 @@ class Axes:
             nrows, ncols = z.shape
             x_1d = x_raw[0, :] if x_raw.ndim == 2 else x_raw
             y_1d = y_raw[:, 0] if y_raw.ndim == 2 else y_raw
+            if globe:
+                x_1d, y_1d, z = _wrap_globe_grid(x_1d, y_1d, z)
+                nrows, ncols = z.shape
             x_edges = _centers_to_edges(x_1d) if x_1d.size == ncols else x_1d
             y_edges = _centers_to_edges(y_1d) if y_1d.size == nrows else y_1d
+            if globe:
+                x_edges = np.clip(x_edges, -180.0, 180.0)
+                y_edges = np.clip(y_edges, -90.0, 90.0)
         else:
             raise TypeError("pcolormesh() expects (Z,) or (X, Y, Z)")
 
@@ -3564,6 +3608,7 @@ class Axes:
         negative: bool = False,
         nozero: bool = False,
         extend: str | None = None,
+        globe: bool = False,
         edgecolor: str | None = None,
         ec: str | None = None,
         linewidth: float | None = None,
@@ -3579,8 +3624,16 @@ class Axes:
         legend_kw: dict[str, Any] | None = None,
     ) -> Mappable:
         """Draw filled contours (`contourf(Z)` or `contourf(X, Y, Z)`), returning a `Mappable`."""
+        eff_args = args
+        if globe and len(args) == 3:
+            gx, gy, gz = _wrap_globe_grid(
+                np.asarray(args[0], dtype=np.float64),
+                np.asarray(args[1], dtype=np.float64),
+                np.asarray(args[2], dtype=np.float64),
+            )
+            eff_args = (gx, gy, gz)
         mappable = self._contour_impl(
-            args=args,
+            args=eff_args,
             filled=True,
             levels=levels,
             cmap=cmap,
@@ -3879,6 +3932,11 @@ class Axes:
         explode: Any = None,
         labels: Sequence[str] | None = None,
         colors: Sequence[str] | None = None,
+        cycle: Any = None,
+        cycle_kw: dict[str, Any] | None = None,
+        edgecolor: str | None = None,
+        ec: str | None = None,
+        edgefix: Any = None,
         autopct: str | bool | None = None,
         startangle: float = 90.0,
         start_angle_deg: float | None = None,
@@ -3886,15 +3944,28 @@ class Axes:
         alpha: float = 1.0,
         zorder: int | None = None,
     ) -> Axes:
-        """Draw a pie chart from wedge `values`."""
+        """Draw a pie chart from wedge `values` (auto-extracting `labels` from `pandas.Series.index`)."""
+        eff_labels = labels
+        if eff_labels is None and hasattr(x, "index") and not isinstance(x, (list, tuple, np.ndarray)):
+            try:
+                eff_labels = [str(v) for v in x.index]
+            except Exception:
+                eff_labels = None
         vals = np.asarray(x, dtype=np.float64)
+        eff_colors = list(colors) if colors is not None else None
+        if eff_colors is None and (cycle is not None or cycle_kw is not None):
+            ckw = dict(cycle_kw) if cycle_kw else {}
+            if "N" not in ckw and "samples" not in ckw:
+                ckw["N"] = max(1, int(vals.size))
+            eff_colors = Cycle(cycle if cycle is not None else rc["cycle"], **ckw).colors
         ang = float(start_angle_deg) if start_angle_deg is not None else float(startangle)
         pct = bool(show_pct) if show_pct is not None else bool(autopct)
+        _ = (edgecolor, ec, edgefix)
         self._handle.add_pie(
             self._id,
             vals,
-            labels=list(labels) if labels is not None else None,
-            colors=list(colors) if colors is not None else None,
+            labels=list(eff_labels) if eff_labels is not None else None,
+            colors=eff_colors,
             explode=np.asarray(explode, dtype=np.float64) if explode is not None else None,
             start_angle_deg=ang,
             show_pct=pct,
@@ -6375,6 +6446,7 @@ class Axes:
         edgecolor: str | None = None,
         framealpha: float | None = None,
         frame_alpha: float | None = None,
+        align: str | None = None,
     ) -> Axes:
         """Add an axes-level legend, optionally accepting `(labels,)` or `(handles, labels)`."""
         if len(args) == 1:
@@ -6441,6 +6513,7 @@ class Axes:
             facecolor=facecolor,
             edgecolor=edgecolor,
             frame_alpha=float(eff_frame_alpha) if eff_frame_alpha is not None else None,
+            align=str(align) if align is not None else None,
         )
         return self
 
@@ -6508,6 +6581,7 @@ class Axes:
         locator: Any = None,
         formatter: Any = None,
         format: Any = None,
+        align: str | None = None,
     ) -> Axes:
         """Add an axes-level outer or inset (`loc='ul'|'ur'|'ll'|'lr'`) colorbar.
 
@@ -6630,6 +6704,7 @@ class Axes:
             tick_loc=tickloc,
             locator=cb_locator,
             formatter=cb_formatter,
+            align=str(align) if align is not None else None,
         )
         return self
 

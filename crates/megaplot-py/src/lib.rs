@@ -644,6 +644,7 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
             )
             .unwrap();
             h.add_legend(
@@ -659,6 +660,7 @@ mod tests {
                 Some(true),
                 Some(8.0),
                 Some(vec![0, 1]),
+                None,
                 None,
                 None,
                 None,
@@ -1433,6 +1435,7 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
             )
             .unwrap();
             assert!(matches!(
@@ -1462,6 +1465,7 @@ mod tests {
                 Some(0.45),
                 Some(true),
                 Some(0.85),
+                None,
                 None,
                 None,
                 None,
@@ -1936,6 +1940,7 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
             )
             .unwrap();
 
@@ -2003,6 +2008,7 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
             )
             .unwrap();
             let GuideSpec::Legend {
@@ -2042,6 +2048,7 @@ mod tests {
                     None,
                     None,
                     None,
+                    None,
                 )
                 .is_err()
             );
@@ -2064,6 +2071,7 @@ mod tests {
                     None,
                     None,
                     Some(&missing_list),
+                    None,
                     None,
                     None,
                     None,
@@ -2130,6 +2138,7 @@ mod tests {
                 Some(true),
                 Some(true),
                 Some("left"),
+                None,
                 None,
                 None,
             )
@@ -2484,6 +2493,7 @@ mod tests {
                 Some("#f0f0f0"),
                 Some("#222222"),
                 Some(0.75),
+                None,
             )
             .unwrap();
             assert!(matches!(
@@ -3203,6 +3213,7 @@ fmt_obj = CustomFmt()
                 None,
                 Some(&loc_obj),
                 Some(&fmt_obj),
+                Some("top"),
             )
             .unwrap();
             assert!(matches!(
@@ -3210,6 +3221,7 @@ fmt_obj = CustomFmt()
                 GuideSpec::Colorbar {
                     locator: Some(LocatorSpec::Multiple { base, offset }),
                     formatter: Some(FormatterSpec::Sci { precision: 2 }),
+                    align: megaplot_core::GuideAlign::Start,
                     ..
                 } if (*base - 5.0).abs() < 1e-12 && (*offset - 1.0).abs() < 1e-12
             ));

@@ -2456,6 +2456,7 @@ mod tests {
             tick_loc: None,
             locator: None,
             formatter: None,
+            align: megaplot_core::GuideAlign::Center,
         });
 
         fig.guides.push(GuideSpec::Legend {
@@ -2484,6 +2485,7 @@ mod tests {
             facecolor: None,
             edgecolor: None,
             frame_alpha: None,
+            align: megaplot_core::GuideAlign::Center,
         });
 
         fig
@@ -3033,6 +3035,7 @@ mod tests {
             tick_loc: Some(Side::Left),
             locator: None,
             formatter: None,
+            align: megaplot_core::GuideAlign::Center,
         });
 
         let typst_src = render_typst(&fig).expect("Wave 2 Typst should render");

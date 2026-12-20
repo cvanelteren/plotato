@@ -1,28 +1,113 @@
 //! Native desktop interactive figure viewer powered by Zed's standalone `gpui 0.3`
 //! backed by a non-blocking `RetainedGpuScene` background render pipeline.
 
-use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use gpui::{
-    App, Bounds, Context, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, ObjectFit,
-    Pixels, Point, Render, RenderImage, ScrollDelta, ScrollEvent, TitlebarOptions, Window,
-    WindowBounds, WindowOptions, div, img, prelude::*, px, rgb, size,
+    App, Bounds, Context, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+    MouseUpEvent, ObjectFit, Pixels, Point, Render, RenderImage, ScrollDelta, ScrollEvent,
+    TitlebarOptions, Window, WindowBounds, WindowOptions, div, img, prelude::*, px, rgb, size,
 };
 use image::{Frame, RgbaImage as ImageRgbaBuffer};
 use megaplot_core::{AxesProjection, Camera3D, FigureSpec, RenderOptions};
 use megaplot_layout::{LayoutResult, solve_layout};
 use megaplot_render_wgpu::{RetainedGpuScene, RgbaImage};
+use megaplot_style::Color;
 use smallvec::SmallVec;
 
 use crate::WindowError;
 use crate::state::ViewerState;
 
-const TOOLBAR_HEIGHT_PX: f32 = 36.0;
-const STATUSBAR_HEIGHT_PX: f32 = 26.0;
+const TOP_HUD_HEIGHT_PX: f32 = 32.0;
+const BOTTOM_HUD_HEIGHT_PX: f32 = 28.0;
 const VIEWPORT_PAD_PX: f32 = 8.0;
 const INTERACTIVE_DPI: f64 = 110.0;
+const IDLE_CURSOR_HINT: &str = "Drag to pan · Scroll to zoom · Double-click to reset";
+
+#[derive(Clone, Copy)]
+struct HudPalette {
+    canvas_bg: u32,
+    bar_bg: u32,
+    bar_border: u32,
+    text_primary: u32,
+    text_muted: u32,
+    btn_bg: u32,
+    btn_hover: u32,
+    btn_active: u32,
+    btn_border: u32,
+    btn_toggled_bg: u32,
+    btn_toggled_hover: u32,
+    btn_toggled_border: u32,
+    btn_toggled_text: u32,
+    badge_quality_bg: u32,
+    badge_quality_text: u32,
+    badge_fast_bg: u32,
+    badge_fast_text: u32,
+    toast_ok: u32,
+    toast_err: u32,
+    divider: u32,
+}
+
+fn color_to_rgb_hex(c: Color) -> u32 {
+    let r = (c.r.clamp(0.0, 1.0) * 255.0).round() as u32;
+    let g = (c.g.clamp(0.0, 1.0) * 255.0).round() as u32;
+    let b = (c.b.clamp(0.0, 1.0) * 255.0).round() as u32;
+    (r << 16) | (g << 8) | b
+}
+
+fn hud_palette_for_spec(spec: &FigureSpec) -> HudPalette {
+    let bg = spec.effective_theme().figure_facecolor;
+    let canvas_bg = color_to_rgb_hex(bg);
+    let lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
+    if lum < 0.45 {
+        HudPalette {
+            canvas_bg,
+            bar_bg: 0x111827,
+            bar_border: 0x1F2937,
+            text_primary: 0xF1F5F9,
+            text_muted: 0x94A3B8,
+            btn_bg: 0x1E293B,
+            btn_hover: 0x334155,
+            btn_active: 0x475569,
+            btn_border: 0x334155,
+            btn_toggled_bg: 0x0C4A6E,
+            btn_toggled_hover: 0x075985,
+            btn_toggled_border: 0x38BDF8,
+            btn_toggled_text: 0xBAE6FD,
+            badge_quality_bg: 0x064E3B,
+            badge_quality_text: 0x6EE7B7,
+            badge_fast_bg: 0x78350F,
+            badge_fast_text: 0xFDE68A,
+            toast_ok: 0x5EEAD4,
+            toast_err: 0xFCA5A5,
+            divider: 0x334155,
+        }
+    } else {
+        HudPalette {
+            canvas_bg,
+            bar_bg: 0xF8FAFC,
+            bar_border: 0xE2E8F0,
+            text_primary: 0x1E293B,
+            text_muted: 0x64748B,
+            btn_bg: 0xFFFFFF,
+            btn_hover: 0xF1F5F9,
+            btn_active: 0xE2E8F0,
+            btn_border: 0xCBD5E1,
+            btn_toggled_bg: 0xE0F2FE,
+            btn_toggled_hover: 0xBAE6FD,
+            btn_toggled_border: 0x38BDF8,
+            btn_toggled_text: 0x0369A1,
+            badge_quality_bg: 0xDCFCE7,
+            badge_quality_text: 0x166534,
+            badge_fast_bg: 0xFEF3C7,
+            badge_fast_text: 0x92400E,
+            toast_ok: 0x0F766E,
+            toast_err: 0xDC2626,
+            divider: 0xCBD5E1,
+        }
+    }
+}
 
 /// Wrap a MegaPlot BGRA8 framebuffer directly into a `gpui::RenderImage` with zero allocation
 /// and zero channel swizzling.
@@ -60,6 +145,8 @@ struct AxesViewState {
     axes_id: usize,
     xlim: Option<(f64, f64)>,
     ylim: Option<(f64, f64)>,
+    grid_x: Option<bool>,
+    grid_y: Option<bool>,
     camera: Option<Camera3D>,
 }
 
@@ -77,6 +164,8 @@ fn snapshot_axes_views(spec: &FigureSpec) -> Vec<AxesViewState> {
                 axes_id: ax.id,
                 xlim: ax.config.xlim,
                 ylim: ax.config.ylim,
+                grid_x: ax.config.grid_x,
+                grid_y: ax.config.grid_y,
                 camera,
             }
         })
@@ -90,6 +179,8 @@ fn apply_axes_views(spec: &mut FigureSpec, updates: &[AxesViewState]) {
         };
         ax.config.xlim = u.xlim;
         ax.config.ylim = u.ylim;
+        ax.config.grid_x = u.grid_x;
+        ax.config.grid_y = u.grid_y;
         if let Some(ref new_cam) = u.camera {
             match &mut ax.projection {
                 AxesProjection::ThreeD(cam) | AxesProjection::Globe3D { camera: cam, .. } => {
@@ -312,6 +403,7 @@ impl Drop for RenderWorker {
 pub struct FigureView {
     state: ViewerState,
     worker: RenderWorker,
+    focus_handle: FocusHandle,
     render_image: Option<Arc<RenderImage>>,
     drag_target: Option<(usize, megaplot_layout::Rect)>,
     last_mouse_pt: Option<(f64, f64)>,
@@ -329,6 +421,9 @@ impl FigureView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let focus_handle = cx.focus_handle();
+        focus_handle.focus(window, cx);
+
         let (tx, rx) = async_channel::bounded::<CompletedFrame>(4);
         let worker = RenderWorker::spawn(state.original_spec.clone(), retained, tx);
 
@@ -355,7 +450,7 @@ impl FigureView {
                                 }
                             }
                             Err(err) => {
-                                this.state.status_message = format!("Render error: {err}");
+                                this.state.status_message = Some(format!("Render error: {err}"));
                             }
                         }
                         cx.notify();
@@ -372,6 +467,7 @@ impl FigureView {
         Self {
             state,
             worker,
+            focus_handle,
             render_image: Some(initial_image),
             drag_target: None,
             last_mouse_pt: None,
@@ -389,7 +485,7 @@ impl FigureView {
         let vp_h: f32 = vp.height.into();
         let avail_w = (vp_w - 2.0 * VIEWPORT_PAD_PX).max(1.0) as f64;
         let avail_h =
-            (vp_h - TOOLBAR_HEIGHT_PX - STATUSBAR_HEIGHT_PX - 2.0 * VIEWPORT_PAD_PX).max(1.0)
+            (vp_h - TOP_HUD_HEIGHT_PX - BOTTOM_HUD_HEIGHT_PX - 2.0 * VIEWPORT_PAD_PX).max(1.0)
                 as f64;
         let fig_w = self.state.layout.figure_width_pt.max(1.0);
         let fig_h = self.state.layout.figure_height_pt.max(1.0);
@@ -397,7 +493,7 @@ impl FigureView {
         let img_w = fig_w * scale;
         let img_h = fig_h * scale;
         let origin_x = VIEWPORT_PAD_PX as f64 + 0.5 * (avail_w - img_w);
-        let origin_y = (TOOLBAR_HEIGHT_PX + VIEWPORT_PAD_PX) as f64 + 0.5 * (avail_h - img_h);
+        let origin_y = (TOP_HUD_HEIGHT_PX + VIEWPORT_PAD_PX) as f64 + 0.5 * (avail_h - img_h);
 
         let px_x: f32 = pos.x.into();
         let px_y: f32 = pos.y.into();
@@ -444,34 +540,90 @@ impl FigureView {
         cx.notify();
     }
 
-    fn export_default(&mut self, ext: &str, cx: &mut Context<Self>) {
-        let filename = format!("./megaplot_export.{ext}");
-        match self.state.export_to_path(Path::new(&filename)) {
-            Ok(msg) => self.state.status_message = msg,
-            Err(err) => self.state.status_message = format!("Export error: {err}"),
-        }
+    fn toggle_quality(&mut self, cx: &mut Context<Self>) {
+        self.state.toggle_quality();
+        self.request_hq_settle();
         cx.notify();
     }
 
-    fn toolbar_button(
+    fn toggle_grid(&mut self, cx: &mut Context<Self>) {
+        self.state.toggle_grid();
+        self.request_hq_settle();
+        cx.notify();
+    }
+
+    fn export_png(&mut self, cx: &mut Context<Self>) {
+        let _ = self.state.export_default_png();
+        cx.notify();
+    }
+
+    fn export_svg(&mut self, cx: &mut Context<Self>) {
+        let _ = self.state.export_default_svg();
+        cx.notify();
+    }
+
+    fn export_pdf(&mut self, cx: &mut Context<Self>) {
+        let _ = self.state.export_default_pdf();
+        cx.notify();
+    }
+
+    fn handle_key_down(
+        &mut self,
+        event: &KeyDownEvent,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let mods = &event.keystroke.modifiers;
+        if mods.control || mods.alt || mods.platform || mods.function {
+            return;
+        }
+        match event.keystroke.key.to_ascii_lowercase().as_str() {
+            "r" => self.request_reset(cx),
+            "q" => self.toggle_quality(cx),
+            "g" => self.toggle_grid(cx),
+            "p" => self.export_png(cx),
+            "s" => self.export_svg(cx),
+            "d" => self.export_pdf(cx),
+            _ => {}
+        }
+    }
+
+    fn hud_button(
         &self,
         id: &'static str,
         label: impl Into<String>,
+        toggled: bool,
+        palette: HudPalette,
         on_click: impl Fn(&mut Self, &gpui::ClickEvent, &mut Window, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
+        let (bg, hover_bg, border, text) = if toggled {
+            (
+                palette.btn_toggled_bg,
+                palette.btn_toggled_hover,
+                palette.btn_toggled_border,
+                palette.btn_toggled_text,
+            )
+        } else {
+            (
+                palette.btn_bg,
+                palette.btn_hover,
+                palette.btn_border,
+                palette.text_primary,
+            )
+        };
         div()
             .id(id)
             .px_2()
-            .py_1()
-            .bg(rgb(0xFFFFFF))
-            .hover(|style| style.bg(rgb(0xF1F5F9)))
-            .active(|style| style.bg(rgb(0xE2E8F0)))
+            .py(px(2.0))
+            .bg(rgb(bg))
+            .hover(move |style| style.bg(rgb(hover_bg)))
+            .active(move |style| style.bg(rgb(palette.btn_active)))
             .border_1()
-            .border_color(rgb(0xCBD5E1))
+            .border_color(rgb(border))
             .rounded_sm()
             .text_xs()
-            .text_color(rgb(0x1E293B))
+            .text_color(rgb(text))
             .cursor_pointer()
             .child(label.into())
             .on_click(cx.listener(on_click))
@@ -480,72 +632,108 @@ impl FigureView {
 
 impl Render for FigureView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let mode_btn_label = if self.state.fast_mode {
-            "Fast (1x SDF)"
+        let palette = hud_palette_for_spec(&self.state.current_spec);
+        let grid_on = self.state.is_grid_enabled();
+        let (badge_label, badge_bg, badge_text) = if self.state.fast_mode {
+            ("Fast", palette.badge_fast_bg, palette.badge_fast_text)
         } else {
-            "Quality (4x MSAA)"
+            (
+                "Quality",
+                palette.badge_quality_bg,
+                palette.badge_quality_text,
+            )
         };
 
-        let toolbar = div()
-            .h(px(TOOLBAR_HEIGHT_PX))
+        let top_hud = div()
+            .h(px(TOP_HUD_HEIGHT_PX))
             .w_full()
             .px_2()
             .flex()
             .flex_row()
             .items_center()
-            .gap_2()
-            .bg(rgb(0xF8FAFC))
+            .justify_between()
+            .bg(rgb(palette.bar_bg))
             .border_b_1()
-            .border_color(rgb(0xE2E8F0))
-            .child(self.toolbar_button(
-                "btn-reset",
-                "Reset",
-                |this, _, _, cx| {
-                    this.request_reset(cx);
-                },
-                cx,
-            ))
-            .child(self.toolbar_button(
-                "btn-quality",
-                mode_btn_label,
-                |this, _, _, cx| {
-                    this.state.toggle_quality();
-                    this.request_hq_settle();
-                    cx.notify();
-                },
-                cx,
-            ))
-            .child(div().w(px(1.0)).h(px(18.0)).bg(rgb(0xCBD5E1)))
-            .child(self.toolbar_button(
-                "btn-svg",
-                "Save SVG",
-                |this, _, _, cx| this.export_default("svg", cx),
-                cx,
-            ))
-            .child(self.toolbar_button(
-                "btn-pdf",
-                "Save PDF",
-                |this, _, _, cx| this.export_default("pdf", cx),
-                cx,
-            ))
-            .child(self.toolbar_button(
-                "btn-typst",
-                "Save Typst",
-                |this, _, _, cx| this.export_default("typ", cx),
-                cx,
-            ))
-            .child(self.toolbar_button(
-                "btn-png",
-                "Save PNG",
-                |this, _, _, cx| this.export_default("png", cx),
-                cx,
-            ))
-            .child(self.toolbar_button(
-                "btn-html",
-                "Save HTML",
-                |this, _, _, cx| this.export_default("html", cx),
-                cx,
-            ));
+            .border_color(rgb(palette.bar_border))
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_1()
+                    .child(self.hud_button(
+                        "btn-reset",
+                        "Reset (R)",
+                        false,
+                        palette,
+                        |this, _, _, cx| this.request_reset(cx),
+                        cx,
+                    ))
+                    .child(self.hud_button(
+                        "btn-quality",
+                        "Quality (Q)",
+                        !self.state.fast_mode,
+                        palette,
+                        |this, _, _, cx| this.toggle_quality(cx),
+                        cx,
+                    ))
+                    .child(self.hud_button(
+                        "btn-grid",
+                        "Grid (G)",
+                        grid_on,
+                        palette,
+                        |this, _, _, cx| this.toggle_grid(cx),
+                        cx,
+                    ))
+                    .child(div().mx_1().w(px(1.0)).h(px(16.0)).bg(rgb(palette.divider)))
+                    .child(self.hud_button(
+                        "btn-png",
+                        "PNG (P)",
+                        false,
+                        palette,
+                        |this, _, _, cx| this.export_png(cx),
+                        cx,
+                    ))
+                    .child(self.hud_button(
+                        "btn-svg",
+                        "SVG (S)",
+                        false,
+                        palette,
+                        |this, _, _, cx| this.export_svg(cx),
+                        cx,
+                    ))
+                    .child(self.hud_button(
+                        "btn-pdf",
+                        "PDF (D)",
+                        false,
+                        palette,
+                        |this, _, _, cx| this.export_pdf(cx),
+                        cx,
+                    )),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        div()
+                            .px_2()
+                            .py(px(1.0))
+                            .rounded_sm()
+                            .bg(rgb(badge_bg))
+                            .text_xs()
+                            .text_color(rgb(badge_text))
+                            .child(badge_label),
+                    )
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(rgb(palette.text_muted))
+                            .child(format!("{:.1} ms", self.state.last_render_ms)),
+                    ),
+            );
 
         let mut viewport = div()
             .id("plot-viewport")
@@ -555,11 +743,12 @@ impl Render for FigureView {
             .items_center()
             .justify_center()
             .p(px(VIEWPORT_PAD_PX))
-            .bg(rgb(0xFFFFFF))
+            .bg(rgb(palette.canvas_bg))
             .overflow_hidden()
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    this.focus_handle.focus(window, cx);
                     let pt = this.window_pos_to_canvas_pt(event.position, window);
                     if event.click_count >= 2 {
                         this.drag_target = None;
@@ -655,43 +844,46 @@ impl Render for FigureView {
             );
         }
 
-        let cursor_text = self
-            .state
-            .cursor_readout
-            .clone()
-            .unwrap_or_else(|| "Drag: pan/orbit | Scroll: zoom | Double-click: reset".to_string());
+        let (cursor_text, cursor_color) = match self.state.cursor_readout() {
+            Some(readout) => (readout.to_string(), palette.text_primary),
+            None => (IDLE_CURSOR_HINT.to_string(), palette.text_muted),
+        };
 
-        let right_status = format!(
-            "{} | {:.2} ms | {}",
-            self.state.backend_label(),
-            self.state.last_render_ms,
-            self.state.status_message
-        );
+        let status_toast = self.state.status_message().unwrap_or("");
+        let toast_color = if status_toast.starts_with("Export error")
+            || status_toast.starts_with("Render error")
+        {
+            palette.toast_err
+        } else {
+            palette.toast_ok
+        };
 
-        let statusbar = div()
-            .h(px(STATUSBAR_HEIGHT_PX))
+        let bottom_hud = div()
+            .h(px(BOTTOM_HUD_HEIGHT_PX))
             .w_full()
             .px_3()
             .flex()
             .flex_row()
             .items_center()
             .justify_between()
-            .bg(rgb(0xF8FAFC))
+            .bg(rgb(palette.bar_bg))
             .border_t_1()
-            .border_color(rgb(0xE2E8F0))
+            .border_color(rgb(palette.bar_border))
             .text_xs()
-            .text_color(rgb(0x334155))
-            .child(cursor_text)
-            .child(right_status);
+            .child(div().text_color(rgb(cursor_color)).child(cursor_text))
+            .child(div().text_color(rgb(toast_color)).child(status_toast.to_string()));
 
         div()
+            .id("megaplot-viewer-root")
+            .track_focus(&self.focus_handle)
+            .on_key_down(cx.listener(Self::handle_key_down))
             .size_full()
             .flex()
             .flex_col()
-            .bg(rgb(0xFFFFFF))
-            .child(toolbar)
+            .bg(rgb(palette.canvas_bg))
+            .child(top_hud)
             .child(viewport)
-            .child(statusbar)
+            .child(bottom_hud)
     }
 }
 
@@ -715,7 +907,7 @@ pub fn show_figure(spec: FigureSpec, title: Option<&str>) -> Result<(), WindowEr
     let display_h = (raw_h * scale).max(240.0);
 
     let win_w = (display_w + 2.0 * VIEWPORT_PAD_PX).max(660.0);
-    let win_h = display_h + TOOLBAR_HEIGHT_PX + STATUSBAR_HEIGHT_PX + 2.0 * VIEWPORT_PAD_PX;
+    let win_h = display_h + TOP_HUD_HEIGHT_PX + BOTTOM_HUD_HEIGHT_PX + 2.0 * VIEWPORT_PAD_PX;
     let window_title = title.unwrap_or("MegaPlot Viewer").to_string();
 
     gpui_platform::application().run(move |cx: &mut App| {

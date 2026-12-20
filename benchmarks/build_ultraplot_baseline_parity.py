@@ -425,14 +425,18 @@ def _mp_centered_legends() -> bytes:
 # ---------------------------------------------------------------------------
 
 
-def _mp_share_level_3() -> bytes:
+def _mp_share_level(share: int) -> bytes:
     _setup_rc()
     x = np.arange(10, dtype=float)
-    fig, axs = mp.subplots(nrows=2, ncols=2, share=3, refwidth=2.2, dpi=DPI)
+    fig, axs = mp.subplots(nrows=2, ncols=2, share=share, refwidth=2.2, dpi=DPI)
     axs[0, 0].plot(x, x)
     axs[1, 1].plot(x * 1000, x * 1000)
-    fig.format(xlabel="xlabel", ylabel="ylabel", suptitle="Share level=3")
+    fig.format(xlabel="xlabel", ylabel="ylabel", suptitle=f"Share level={share}")
     return fig.to_png()
+
+
+def _mp_share_level_3() -> bytes:
+    return _mp_share_level(3)
 
 
 def _mp_grid_geo_and_cartesian() -> bytes:
@@ -488,6 +492,194 @@ def _mp_polar_projections() -> bytes:
 def _mp_show_colorspaces() -> bytes:
     _setup_rc()
     fig, _ = mp_demos.show_colorspaces()
+    return fig.to_png()
+
+
+# ---------------------------------------------------------------------------
+# 5. Extended Parity Baselines (25–36)
+# ---------------------------------------------------------------------------
+
+
+def _mp_align_labels() -> bytes:
+    _setup_rc()
+    fig, axs = mp.subplots(
+        [[2, 1, 4], [2, 3, 5]],
+        refnum=2,
+        refwidth=1.5,
+        span=False,
+        dpi=DPI,
+    )
+    fig.format(xlabel="xlabel", ylabel="ylabel", abc="A.", abcloc="ul")
+    axs[0].set_ylim(10000, 20000)
+    axs[-1].panel_axes("bottom")
+    return fig.to_png()
+
+
+def _mp_outer_align() -> bytes:
+    _setup_rc()
+    fig, ax = mp.subplots(refwidth=3.2, dpi=DPI)
+    ax.plot(np.empty((0, 4)), label=list("abcd"))
+    ax.legend(loc="bottom", align="right", ncol=2)
+    ax.legend(loc="left", align="bottom", ncol=1)
+    ax.colorbar(
+        "magma",
+        loc="top",
+        tickloc="bottom",
+        align="left",
+        shrink=0.5,
+        label="Title",
+        extend="both",
+    )
+    ax.colorbar(
+        "magma",
+        loc="r",
+        align="top",
+        shrink=0.5,
+        label="label",
+        extend="both",
+    )
+    ax.colorbar(
+        "magma",
+        loc="right",
+        extend="both",
+        label="test extensions",
+    )
+    fig.suptitle("Align demo")
+    return fig.to_png()
+
+
+def _mp_tuple_handles() -> bytes:
+    _setup_rc()
+    rng = _fresh_rng()
+    fig, ax = mp.subplots(refwidth=3.0, abc="A.", abcloc="ul", span=False, dpi=DPI)
+    x = np.arange(10, dtype=float)
+    stack_data = rng.random((10, 3))
+    line_data = 1.0 + 0.5 * (rng.random((10, 3)) - 0.5).cumsum(axis=0)
+    ax.stackplot(x, stack_data.T)
+    ax.line(x, line_data)
+    cycle_cols = mp.Cycle("seaborn", N=3).colors
+    entries = [
+        mp.LegendEntry("joint label (lines)", color=cycle_cols[0], kind="line"),
+        mp.LegendEntry("joint label (patches)", color=cycle_cols[0], kind="patch"),
+    ]
+    ax.entrylegend(entries, loc="bottom", ncol=1)
+    return fig.to_png()
+
+
+def _mp_curved_quiver() -> bytes:
+    _setup_rc()
+    x = np.linspace(-4.0, 4.0, 20)
+    y = np.linspace(-3.0, 3.0, 20)
+    X, Y = np.meshgrid(x, y)
+    U = -Y
+    V = X
+    speed = np.sqrt(U**2 + V**2)
+
+    fig, axs = mp.subplots(ncols=3, sharey=True, figsize=(12.0, 4.0), dpi=DPI)
+    axs[0].streamplot(X, Y, U, V, cmap="viridis")
+    axs[0].set_title("streamplot (native)")
+
+    axs[1].quiver(X, Y, U, V)
+    axs[1].set_title("quiver")
+
+    m = axs[2].curved_quiver(
+        X,
+        Y,
+        U,
+        V,
+        color=speed,
+        cmap="viridis",
+        arrow_at_end=True,
+        scale=2.0,
+        grains=10,
+    )
+    axs[2].set_title("curved_quiver")
+    fig.colorbar(m, ax=axs[:], label="speed")
+    return fig.to_png()
+
+
+def _mp_flow_functions() -> bytes:
+    _setup_rc()
+    rng = _fresh_rng()
+    fig, axs = mp.subplots(ncols=2, refwidth=2.8, dpi=DPI)
+    gx = np.arange(10, dtype=float)
+    gy = np.arange(10, dtype=float)
+    ax = axs[0]
+    for _ in range(2):
+        u = rng.random((10, 10))
+        v = 5.0 * rng.random((10, 10))
+        ax.streamplot(gx, gy, u, v, label="label")
+
+    qu = rng.random((10, 10))
+    qv = 5.0 * rng.random((10, 10))
+    _ = rng.random((10, 10))
+    ax.quiver(qu, qv, label="label")
+
+    ax = axs[1]
+    ax.quiver(rng.random(10), rng.random(10), label="single")
+    return fig.to_png()
+
+
+def _mp_geo_globe_seam() -> bytes:
+    _setup_rc()
+    rng = _fresh_rng()
+    offset = -40
+    lon = mp.arange(offset, 360 + offset - 1, 60)
+    lat = mp.arange(-60, 60 + 1, 30)
+    data = rng.random((len(lat), len(lon)))
+
+    fig, axs = mp.subplots(nrows=2, ncols=2, proj="kav7", refwidth=2.5, dpi=DPI)
+    for i, ax in enumerate(axs):
+        cmap = ("sunset", "sunrise")[i % 2]
+        if i > 1:
+            ax.pcolor(lon, lat, data, cmap=cmap, globe=True, extend="both")
+        else:
+            m = ax.contourf(lon, lat, data, cmap=cmap, globe=True, extend="both")
+            fig.colorbar(m, loc="b", col=i, label="values", extend="both")
+    fig.format(
+        suptitle="Geophysical data with global coverage",
+        toplabels=("Cartopy example", "Basemap example"),
+        leftlabels=("Filled contours", "Grid boxes"),
+        coast=True,
+        lonlines=90,
+        abc="A.",
+        abcloc="ul",
+    )
+    return fig.to_png()
+
+
+def _mp_pie_charts() -> bytes:
+    _setup_rc()
+    labels = ["foo", "bar", "baz", "biff", "buzz"]
+    array = np.arange(1, 6)
+    data = pd.Series(array, index=labels)
+    fig, axs = mp.subplots(ncols=2, refwidth=2.6, dpi=DPI)
+    axs[0].pie(
+        array,
+        labels=labels,
+        colors=mp.Cycle("reds", N=len(array)).colors,
+    )
+    axs[1].pie(
+        data,
+        labels=list(data.index),
+        colors=mp.Cycle("blues", N=len(data)).colors,
+    )
+    return fig.to_png()
+
+
+def _mp_datetime_short_range() -> bytes:
+    _setup_rc()
+    import xarray as xr
+
+    time = xr.date_range("2000-01-01", periods=10, calendar="standard")
+    da = xr.DataArray(
+        data=np.sin(np.linspace(0, 2 * np.pi, 10)),
+        dims=("time",),
+        coords={"time": time},
+    )
+    fig, ax = mp.subplots(refwidth=3.6, dpi=DPI)
+    ax.plot(data=da)
+    ax.format(title="Short time range (days)")
     return fig.to_png()
 
 
@@ -683,6 +875,102 @@ CASES: list[BaselineCase] = [
         "test_demos.py::test_show_colorspaces_default_and_options",
         "ultraplot.tests.test_demos.test_show_colorspaces_default_and_options/baseline.png",
         _mp_show_colorspaces,
+    ),
+    BaselineCase(
+        "25_share_level_0",
+        "Subplots & Geo",
+        "Subplot Share Level 0 (No Sharing)",
+        "test_subplots.py::test_all_share_levels_0",
+        "ultraplot.tests.test_subplots.test_all_share_levels_0/baseline.png",
+        lambda: _mp_share_level(0),
+    ),
+    BaselineCase(
+        "26_share_level_1",
+        "Subplots & Geo",
+        "Subplot Share Level 1 (Labels Only)",
+        "test_subplots.py::test_all_share_levels_1",
+        "ultraplot.tests.test_subplots.test_all_share_levels_1/baseline.png",
+        lambda: _mp_share_level(1),
+    ),
+    BaselineCase(
+        "27_share_level_2",
+        "Subplots & Geo",
+        "Subplot Share Level 2 (Limits Shared, Ticks Visible)",
+        "test_subplots.py::test_all_share_levels_2",
+        "ultraplot.tests.test_subplots.test_all_share_levels_2/baseline.png",
+        lambda: _mp_share_level(2),
+    ),
+    BaselineCase(
+        "28_share_level_4",
+        "Subplots & Geo",
+        "Subplot Share Level 4 (Limits & All Inner Labels Hidden)",
+        "test_subplots.py::test_all_share_levels_4",
+        "ultraplot.tests.test_subplots.test_all_share_levels_4/baseline.png",
+        lambda: _mp_share_level(4),
+    ),
+    BaselineCase(
+        "29_align_labels",
+        "Subplots & Geo",
+        "Mosaic Spanning & Aligned Labels with Bottom Panel",
+        "test_subplots.py::test_align_labels",
+        "ultraplot.tests.test_subplots.test_align_labels/baseline.png",
+        _mp_align_labels,
+    ),
+    BaselineCase(
+        "30_outer_align",
+        "2D & Guides",
+        "Aligned Outer Legends & Multiple Colorbars",
+        "test_colorbar.py::test_outer_align",
+        "ultraplot.tests.test_colorbar.test_outer_align/baseline.png",
+        _mp_outer_align,
+    ),
+    BaselineCase(
+        "31_tuple_handles",
+        "2D & Guides",
+        "Stacked Area + Lines with Joint Legend Handles",
+        "test_legend.py::test_tuple_handles",
+        "ultraplot.tests.test_legend.test_tuple_handles/baseline.png",
+        _mp_tuple_handles,
+    ),
+    BaselineCase(
+        "32_curved_quiver",
+        "2D & Guides",
+        "Streamplot vs Quiver vs Curved Quiver Vector Field",
+        "test_plot.py::test_curved_quiver",
+        "ultraplot.tests.test_plot.test_curved_quiver/baseline.png",
+        _mp_curved_quiver,
+    ),
+    BaselineCase(
+        "33_flow_functions",
+        "2D & Guides",
+        "Streamplot & Quiver Flow Shorthand Forms",
+        "test_2dplots.py::test_flow_functions",
+        "ultraplot.tests.test_2dplots.test_flow_functions/baseline.png",
+        _mp_flow_functions,
+    ),
+    BaselineCase(
+        "34_geo_globe_seam",
+        "Subplots & Geo",
+        "Kavrayskiy VII Global Seam Contourf & Pcolor",
+        "test_geographic.py::test_drawing_in_projection_with_globe",
+        "ultraplot.tests.test_geographic.test_drawing_in_projection_with_globe/baseline.png",
+        _mp_geo_globe_seam,
+    ),
+    BaselineCase(
+        "35_pie_charts",
+        "1D & Stats",
+        "Pie Charts from Array & Series with Color Cycles",
+        "test_1dplots.py::test_pie_charts",
+        "ultraplot.tests.test_1dplots.test_pie_charts/baseline.png",
+        _mp_pie_charts,
+    ),
+    BaselineCase(
+        "36_datetime_short_range",
+        "Axes & Format",
+        "Short-Range Datetime Axis Formatting (Days)",
+        "test_tickers.py::test_datetime_short_range",
+        "ultraplot.tests.test_tickers.test_datetime_short_range/baseline.png",
+        _mp_datetime_short_range,
     ),
 ]
 

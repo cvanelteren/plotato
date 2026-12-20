@@ -1,0 +1,677 @@
+"""
+    MegaPlot
+
+Idiomatic Julia bindings for MegaPlot via the `libmegaplot_ffi` C ABI.
+
+# Example
+```julia
+include("julia/MegaPlot.jl")
+using .MegaPlot
+
+fig, ax = subplots(1, 1; figsize=(5.0, 3.5), dpi=150.0)
+x = range(0, 2π, length=100)
+plot!(ax, x, sin.(x); label="sin(x)", color="#2b5b84", linewidth=1.6)
+scatter!(ax, x[1:10:end], cos.(x[1:10:end]); size=24.0, label="cos(x)")
+format!(ax; title="Trigonometric Signals", xlabel="x (rad)", ylabel="Amplitude")
+legend!(ax; loc="upper right")
+savefig(fig, "signals.svg")
+```
+"""
+module MegaPlot
+
+using Libdl
+
+export Figure,
+    Axes,
+    subplots,
+    from_json,
+    to_json,
+    free!,
+    plot!,
+    scatter!,
+    bar!,
+    heatmap!,
+    format!,
+    legend!,
+    colorbar!,
+    to_svg,
+    to_png,
+    to_pdf,
+    to_html,
+    savefig,
+    set_library!,
+    library_path
+
+# ---------------------------------------------------------------------------
+# Dynamic library loading
+# ---------------------------------------------------------------------------
+
+const _LIB_LOCK = ReentrantLock()
+const _LIB_PATH = Ref{String}("")
+const _LIB_HANDLE = Ref{Ptr{Cvoid}}(C_NULL)
+const _SYM_CACHE = Dict{Symbol, Ptr{Cvoid}}()
+
+function _default_lib_candidates()::Vector{String}
+    ext = Libdl.dlext
+    libname = Sys.iswindows() ? "megaplot_ffi.$ext" : "libmegaplot_ffi.$ext"
+    root = normpath(joinpath(@__DIR__, ".."))
+    candidates = String[]
+    env_path = get(ENV, "MEGAPLOT_LIB", "")
+    if !isempty(env_path)
+        push!(candidates, env_path)
+    end
+    push!(candidates, joinpath(root, "target", "release", libname))
+    push!(candidates, joinpath(root, "target", "debug", libname))
+    push!(candidates, libname)
+    return candidates
+end
+
+"""
+    library_path() -> String
+
+Return the resolved path to `libmegaplot_ffi`.
+"""
+function library_path()::String
+    lock(_LIB_LOCK) do
+        if !isempty(_LIB_PATH[])
+            return _LIB_PATH[]
+        end
+        for cand in _default_lib_candidates()
+            if isfile(cand)
+                _LIB_PATH[] = cand
+                return cand
+            end
+        end
+        return last(_default_lib_candidates())
+    end
+end
+
+"""
+    set_library!(path::AbstractString)
+
+Override the shared library path used by `MegaPlot` before making FFI calls.
+"""
+function set_library!(path::AbstractString)
+    lock(_LIB_LOCK) do
+        if _LIB_HANDLE[] != C_NULL
+            Libdl.dlclose(_LIB_HANDLE[])
+            _LIB_HANDLE[] = C_NULL
+        end
+        empty!(_SYM_CACHE)
+        _LIB_PATH[] = String(path)
+    end
+    return path
+end
+
+function _ensure_loaded()::Ptr{Cvoid}
+    h = _LIB_HANDLE[]
+    if h != C_NULL
+        return h
+    end
+    lock(_LIB_LOCK) do
+        if _LIB_HANDLE[] != C_NULL
+            return _LIB_HANDLE[]
+        end
+        path = library_path()
+        handle = Libdl.dlopen_e(path)
+        if handle == C_NULL
+            error(
+                "Failed to load MegaPlot C ABI library (`$path`). " *
+                "Build it with `cargo build --release -p megaplot-ffi` or set `ENV[\"MEGAPLOT_LIB\"]`.",
+            )
+        end
+        _LIB_HANDLE[] = handle
+        return handle
+    end
+end
+
+function _sym(name::Symbol)::Ptr{Cvoid}
+    fptr = get(_SYM_CACHE, name, C_NULL)
+    if fptr != C_NULL
+        return fptr
+    end
+    lock(_LIB_LOCK) do
+        return get!(_SYM_CACHE, name) do
+            Libdl.dlsym(_ensure_loaded(), name)
+        end
+    end
+end
+
+# ---------------------------------------------------------------------------
+# Low-level C ABI types & helpers
+# ---------------------------------------------------------------------------
+
+struct MegaPlotBuffer
+    ptr::Ptr{UInt8}
+    len::Csize_t
+    cap::Csize_t
+end
+
+@inline _opt_cstr(::Nothing) = C_NULL
+@inline _opt_cstr(s::AbstractString) = String(s)
+
+function _last_error()::String
+    p = ccall(_sym(:megaplot_last_error), Cstring, ())
+    return p == C_NULL ? "unknown MegaPlot error" : unsafe_string(p)
+end
+
+function _check_rc(rc::Int32)
+    if rc != 0
+        error("MegaPlot error: $(_last_error())")
+    end
+    return nothing
+end
+
+function _free_buffer(buf::MegaPlotBuffer)
+    ccall(_sym(:megaplot_free_buffer), Cvoid, (MegaPlotBuffer,), buf)
+    return nothing
+end
+
+function _take_string(buf::MegaPlotBuffer)::String
+    try
+        if buf.ptr == C_NULL
+            error("MegaPlot error: $(_last_error())")
+        end
+        return unsafe_string(buf.ptr, buf.len)
+    finally
+        _free_buffer(buf)
+    end
+end
+
+function _take_bytes(buf::MegaPlotBuffer)::Vector{UInt8}
+    try
+        if buf.ptr == C_NULL
+            error("MegaPlot error: $(_last_error())")
+        end
+        out = Vector{UInt8}(undef, Int(buf.len))
+        if buf.len > 0
+            GC.@preserve out unsafe_copyto!(pointer(out), buf.ptr, Int(buf.len))
+        end
+        return out
+    finally
+        _free_buffer(buf)
+    end
+end
+
+# ---------------------------------------------------------------------------
+# Figure & Axes handles
+# ---------------------------------------------------------------------------
+
+"""
+    Figure
+
+Owned handle to a MegaPlot figure backed by `MegaPlotFigure *`.
+Automatically freed by Julia's garbage collector via a finalizer, or eagerly
+via [`free!`](@ref).
+"""
+mutable struct Figure
+    ptr::Ptr{Cvoid}
+    nrows::Int
+    ncols::Int
+    dpi::Float64
+
+    function Figure(ptr::Ptr{Cvoid}, nrows::Int, ncols::Int, dpi::Float64)
+        if ptr == C_NULL
+            error("MegaPlot error: $(_last_error())")
+        end
+        fig = new(ptr, nrows, ncols, dpi)
+        finalizer(free!, fig)
+        return fig
+    end
+end
+
+function Figure(
+    nrows::Integer = 1,
+    ncols::Integer = 1;
+    width::Real = 0.0,
+    height::Real = 0.0,
+    dpi::Real = 150.0,
+)
+    nrows >= 1 || throw(ArgumentError("nrows must be >= 1, got $nrows"))
+    ncols >= 1 || throw(ArgumentError("ncols must be >= 1, got $ncols"))
+    ptr = ccall(
+        _sym(:megaplot_figure_new),
+        Ptr{Cvoid},
+        (UInt32, UInt32, Cdouble, Cdouble, Cdouble),
+        UInt32(nrows),
+        UInt32(ncols),
+        Float64(width),
+        Float64(height),
+        Float64(dpi),
+    )
+    eff_dpi = dpi > 0 ? Float64(dpi) : 150.0
+    return Figure(ptr, Int(nrows), Int(ncols), eff_dpi)
+end
+
+"""
+    free!(fig::Figure)
+
+Eagerly release the native MegaPlot figure handle. Safe to call multiple times.
+"""
+function free!(fig::Figure)
+    p = fig.ptr
+    if p != C_NULL
+        fig.ptr = C_NULL
+        ccall(_sym(:megaplot_figure_free), Cvoid, (Ptr{Cvoid},), p)
+    end
+    return nothing
+end
+
+@inline function _check_handle(fig::Figure)::Ptr{Cvoid}
+    p = fig.ptr
+    p == C_NULL && error("MegaPlot Figure has already been freed")
+    return p
+end
+
+"""
+    Axes
+
+Lightweight view into a subplot of a [`Figure`](@ref). Holds a reference to
+its parent `Figure` so the native handle stays alive while `Axes` is in use.
+"""
+struct Axes
+    fig::Figure
+    index::UInt32
+end
+
+function Base.getindex(fig::Figure, idx::Integer)::Axes
+    total = fig.nrows * fig.ncols
+    (1 <= idx <= total) || throw(BoundsError(fig, idx))
+    return Axes(fig, UInt32(idx - 1))
+end
+
+function Base.getindex(fig::Figure, row::Integer, col::Integer)::Axes
+    (1 <= row <= fig.nrows && 1 <= col <= fig.ncols) ||
+        throw(BoundsError(fig, (row, col)))
+    linear = (row - 1) * fig.ncols + (col - 1)
+    return Axes(fig, UInt32(linear))
+end
+
+function Base.show(io::IO, fig::Figure)
+    state = fig.ptr == C_NULL ? "freed" : "$(fig.nrows)×$(fig.ncols), dpi=$(fig.dpi)"
+    print(io, "MegaPlot.Figure($state)")
+end
+
+function Base.show(io::IO, ax::Axes)
+    print(io, "MegaPlot.Axes(index=$(Int(ax.index) + 1))")
+end
+
+Base.show(io::IO, ::MIME"image/svg+xml", fig::Figure) = write(io, to_svg(fig))
+Base.show(io::IO, ::MIME"text/html", fig::Figure) = write(io, to_html(fig))
+
+# ---------------------------------------------------------------------------
+# High-level construction & JSON serialization
+# ---------------------------------------------------------------------------
+
+"""
+    subplots(nrows=1, ncols=1; figsize=nothing, width=0.0, height=0.0, dpi=150.0)
+
+Create a new MegaPlot `Figure` and return `(fig, axes)`:
+- For `1×1`: returns `(fig, ax::Axes)`
+- For `1×N` or `N×1`: returns `(fig, axs::Vector{Axes})`
+- For `M×N`: returns `(fig, axs::Matrix{Axes})` indexed as `axs[row, col]`
+"""
+function subplots(
+    nrows::Integer = 1,
+    ncols::Integer = 1;
+    figsize = nothing,
+    width::Real = 0.0,
+    height::Real = 0.0,
+    dpi::Real = 150.0,
+)
+    w, h = if figsize !== nothing
+        length(figsize) == 2 || throw(ArgumentError("figsize must be a 2-tuple (width_in, height_in)"))
+        (Float64(figsize[1]), Float64(figsize[2]))
+    else
+        (Float64(width), Float64(height))
+    end
+    fig = Figure(nrows, ncols; width = w, height = h, dpi = dpi)
+    if nrows == 1 && ncols == 1
+        return fig, fig[1]
+    elseif nrows == 1 || ncols == 1
+        return fig, [fig[i] for i in 1:(nrows * ncols)]
+    else
+        return fig, [fig[r, c] for r in 1:nrows, c in 1:ncols]
+    end
+end
+
+"""
+    from_json(json::AbstractString; nrows=1, ncols=1, dpi=150.0) -> Figure
+
+Deserialize a `Figure` from a `FigureSpec` JSON string.
+"""
+function from_json(
+    json::AbstractString;
+    nrows::Integer = 1,
+    ncols::Integer = 1,
+    dpi::Real = 150.0,
+)::Figure
+    s = String(json)
+    ptr = ccall(_sym(:megaplot_figure_from_json), Ptr{Cvoid}, (Cstring,), s)
+    return Figure(ptr, Int(nrows), Int(ncols), Float64(dpi))
+end
+
+"""
+    to_json(fig::Figure) -> String
+
+Serialize `fig` to a pretty-printed `FigureSpec` JSON string.
+"""
+function to_json(fig::Figure)::String
+    buf = ccall(
+        _sym(:megaplot_figure_to_json),
+        MegaPlotBuffer,
+        (Ptr{Cvoid},),
+        _check_handle(fig),
+    )
+    return _take_string(buf)
+end
+
+# ---------------------------------------------------------------------------
+# Plotting & formatting operations
+# ---------------------------------------------------------------------------
+
+"""
+    plot!(ax::Axes, x, y; label=nothing, color=nothing, linewidth=0.0) -> Axes
+
+Add a 2D line series to `ax`.
+"""
+function plot!(
+    ax::Axes,
+    x::AbstractVector{<:Real},
+    y::AbstractVector{<:Real};
+    label::Union{Nothing, AbstractString} = nothing,
+    color::Union{Nothing, AbstractString} = nothing,
+    linewidth::Real = 0.0,
+)::Axes
+    length(x) == length(y) ||
+        throw(DimensionMismatch("x length ($(length(x))) != y length ($(length(y)))"))
+    xv = collect(Float64, x)
+    yv = collect(Float64, y)
+    rc = ccall(
+        _sym(:megaplot_add_line),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Cstring, Cstring, Cdouble),
+        _check_handle(ax.fig),
+        ax.index,
+        xv,
+        yv,
+        Csize_t(length(xv)),
+        _opt_cstr(label),
+        _opt_cstr(color),
+        Float64(linewidth),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    scatter!(ax::Axes, x, y; size=0.0, label=nothing, color=nothing) -> Axes
+
+Add a 2D scatter series to `ax`. `size` is marker area in `pt²` (`0.0` uses theme default).
+"""
+function scatter!(
+    ax::Axes,
+    x::AbstractVector{<:Real},
+    y::AbstractVector{<:Real};
+    size::Real = 0.0,
+    label::Union{Nothing, AbstractString} = nothing,
+    color::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    length(x) == length(y) ||
+        throw(DimensionMismatch("x length ($(length(x))) != y length ($(length(y)))"))
+    xv = collect(Float64, x)
+    yv = collect(Float64, y)
+    rc = ccall(
+        _sym(:megaplot_add_scatter),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Cdouble, Cstring, Cstring),
+        _check_handle(ax.fig),
+        ax.index,
+        xv,
+        yv,
+        Csize_t(length(xv)),
+        Float64(size),
+        _opt_cstr(label),
+        _opt_cstr(color),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    bar!(ax::Axes, x, h; width=0.0, label=nothing, color=nothing) -> Axes
+
+Add a vertical bar series to `ax`.
+"""
+function bar!(
+    ax::Axes,
+    x::AbstractVector{<:Real},
+    h::AbstractVector{<:Real};
+    width::Real = 0.0,
+    label::Union{Nothing, AbstractString} = nothing,
+    color::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    length(x) == length(h) ||
+        throw(DimensionMismatch("x length ($(length(x))) != h length ($(length(h)))"))
+    xv = collect(Float64, x)
+    hv = collect(Float64, h)
+    rc = ccall(
+        _sym(:megaplot_add_bar),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Cdouble, Cstring, Cstring),
+        _check_handle(ax.fig),
+        ax.index,
+        xv,
+        hv,
+        Csize_t(length(xv)),
+        Float64(width),
+        _opt_cstr(label),
+        _opt_cstr(color),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    heatmap!(ax::Axes, z::AbstractMatrix{<:Real}; cmap=nothing) -> Axes
+
+Add a 2D heatmap to `ax`. Julia's column-major matrix `z` is converted to the
+row-major layout expected by `megaplot_add_heatmap`.
+"""
+function heatmap!(
+    ax::Axes,
+    z::AbstractMatrix{<:Real};
+    cmap::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    nrows, ncols = size(z)
+    (nrows >= 1 && ncols >= 1) ||
+        throw(ArgumentError("heatmap matrix must be non-empty, got $(nrows)×$(ncols)"))
+    row_major = vec(permutedims(Float64.(z)))
+    rc = ccall(
+        _sym(:megaplot_add_heatmap),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Csize_t, Csize_t, Cstring),
+        _check_handle(ax.fig),
+        ax.index,
+        row_major,
+        Csize_t(nrows),
+        Csize_t(ncols),
+        _opt_cstr(cmap),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    format!(ax::Axes; title=nothing, xlabel=nothing, ylabel=nothing) -> Axes
+
+Configure labels and title on `ax`. Keyword arguments left as `nothing` remain unchanged.
+"""
+function format!(
+    ax::Axes;
+    title::Union{Nothing, AbstractString} = nothing,
+    xlabel::Union{Nothing, AbstractString} = nothing,
+    ylabel::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    rc = ccall(
+        _sym(:megaplot_format_axes),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cstring, Cstring, Cstring),
+        _check_handle(ax.fig),
+        ax.index,
+        _opt_cstr(title),
+        _opt_cstr(xlabel),
+        _opt_cstr(ylabel),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    legend!(ax::Axes; loc=nothing) -> Axes
+    legend!(ax::Axes, loc::AbstractString) -> Axes
+
+Add an automatic legend to `ax` (e.g. `loc="upper right"`, `"ul"`, `"outer bottom"`).
+"""
+function legend!(
+    ax::Axes;
+    loc::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    rc = ccall(
+        _sym(:megaplot_add_legend),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cstring),
+        _check_handle(ax.fig),
+        ax.index,
+        _opt_cstr(loc),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+legend!(ax::Axes, loc::AbstractString)::Axes = legend!(ax; loc = loc)
+
+"""
+    colorbar!(ax::Axes; side="right", cmap=nothing, vmin=0.0, vmax=1.0, label=nothing) -> Axes
+
+Attach a colorbar to `ax`.
+"""
+function colorbar!(
+    ax::Axes;
+    side::Union{Nothing, AbstractString} = "right",
+    cmap::Union{Nothing, AbstractString} = nothing,
+    vmin::Real = 0.0,
+    vmax::Real = 1.0,
+    label::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    rc = ccall(
+        _sym(:megaplot_add_colorbar),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cstring, Cstring, Cdouble, Cdouble, Cstring),
+        _check_handle(ax.fig),
+        ax.index,
+        _opt_cstr(side),
+        _opt_cstr(cmap),
+        Float64(vmin),
+        Float64(vmax),
+        _opt_cstr(label),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+# ---------------------------------------------------------------------------
+# Rendering & file export
+# ---------------------------------------------------------------------------
+
+"""
+    to_svg(fig::Figure) -> String
+
+Render `fig` to publication vector SVG.
+"""
+function to_svg(fig::Figure)::String
+    buf = ccall(
+        _sym(:megaplot_render_svg),
+        MegaPlotBuffer,
+        (Ptr{Cvoid},),
+        _check_handle(fig),
+    )
+    return _take_string(buf)
+end
+
+"""
+    to_png(fig::Figure; dpi=0.0) -> Vector{UInt8}
+
+Render `fig` to RGBA8 PNG bytes at `dpi` (`0.0` uses the figure's configured DPI).
+"""
+function to_png(fig::Figure; dpi::Real = 0.0)::Vector{UInt8}
+    buf = ccall(
+        _sym(:megaplot_render_png),
+        MegaPlotBuffer,
+        (Ptr{Cvoid}, Cdouble),
+        _check_handle(fig),
+        Float64(dpi),
+    )
+    return _take_bytes(buf)
+end
+
+"""
+    to_pdf(fig::Figure) -> Vector{UInt8}
+
+Render `fig` to publication vector PDF bytes.
+"""
+function to_pdf(fig::Figure)::Vector{UInt8}
+    buf = ccall(
+        _sym(:megaplot_render_pdf),
+        MegaPlotBuffer,
+        (Ptr{Cvoid},),
+        _check_handle(fig),
+    )
+    return _take_bytes(buf)
+end
+
+"""
+    to_html(fig::Figure) -> String
+
+Render `fig` to a standalone interactive HTML5 document.
+"""
+function to_html(fig::Figure)::String
+    buf = ccall(
+        _sym(:megaplot_render_html),
+        MegaPlotBuffer,
+        (Ptr{Cvoid},),
+        _check_handle(fig),
+    )
+    return _take_string(buf)
+end
+
+"""
+    savefig(fig::Figure, path::AbstractString; dpi=0.0) -> String
+
+Render and write `fig` to `path`, dispatching automatically on extension
+(`.svg`, `.png`, `.pdf`, `.html`/`.htm`, `.json`). Returns `path`.
+"""
+function savefig(fig::Figure, path::AbstractString; dpi::Real = 0.0)::String
+    ext = lowercase(splitext(path)[2])
+    if ext == ".svg"
+        write(path, to_svg(fig))
+    elseif ext == ".png"
+        write(path, to_png(fig; dpi = dpi))
+    elseif ext == ".pdf"
+        write(path, to_pdf(fig))
+    elseif ext == ".html" || ext == ".htm"
+        write(path, to_html(fig))
+    elseif ext == ".json"
+        write(path, to_json(fig))
+    else
+        throw(
+            ArgumentError(
+                "Unsupported MegaPlot export extension `$ext` for `$path` " *
+                "(expected .svg, .png, .pdf, .html, or .json)",
+            ),
+        )
+    end
+    return String(path)
+end
+
+end # module MegaPlot

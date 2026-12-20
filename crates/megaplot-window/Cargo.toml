@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 megaplot-style.workspace = true
+megaplot-geo.workspace = true
 megaplot-core.workspace = true
 megaplot-layout.workspace = true
 megaplot-render-wgpu.workspace = true

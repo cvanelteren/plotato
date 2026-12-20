@@ -2,9 +2,9 @@ use crate::types::{
     ColorbarLayout, LegendItemLayout, LegendLayout, PositionedText, Rect,
 };
 use megaplot_core::{
-    ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc, FormatterSpec, LegendEntry,
-    LegendLocation, LocatorSpec, ScaleKind, Side, Tick, TickResult, compute_ticks_with_spec,
-    format_tick, format_tick_with_spec,
+    ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc, FormatterSpec, GuideAlign,
+    LegendEntry, LegendLocation, LocatorSpec, ScaleKind, Side, Tick, TickResult,
+    compute_ticks_with_spec, format_tick, format_tick_with_spec,
 };
 use megaplot_style::{Color, FontWeight, TextAlign, Theme, em_to_pt, estimate_text_size, inches_to_pt};
 
@@ -31,6 +31,7 @@ pub struct MeasuredColorbar {
     pub draw_edges: bool,
     pub reverse: bool,
     pub tick_loc: Option<Side>,
+    pub align: GuideAlign,
     pub ticks: TickResult,
     pub label: Option<String>,
     pub bar_thickness_pt: f64,
@@ -56,6 +57,7 @@ pub fn measure_colorbar(
     draw_edges: bool,
     reverse: bool,
     tick_loc: Option<Side>,
+    align: GuideAlign,
     label: Option<&str>,
     custom_ticks: Option<&[f64]>,
     locator: Option<&LocatorSpec>,
@@ -198,6 +200,7 @@ pub fn measure_colorbar(
         draw_edges,
         reverse,
         tick_loc,
+        align,
         ticks,
         label: clean_label,
         bar_thickness_pt,
@@ -318,7 +321,11 @@ pub fn layout_colorbar(
     let bar_rect = match measured.side {
         Side::Right => {
             let h = (anchor_rect.height * frac).max(1.0);
-            let y = anchor_rect.center_y() - 0.5 * h;
+            let y = match measured.align {
+                GuideAlign::Start => anchor_rect.y,
+                GuideAlign::Center => anchor_rect.center_y() - 0.5 * h,
+                GuideAlign::End => anchor_rect.bottom() - h,
+            };
             let bx = if eff_tick_side == Side::Left {
                 anchor_rect.right() + measured.pad_pt + inner_shift_x
             } else {
@@ -328,7 +335,11 @@ pub fn layout_colorbar(
         }
         Side::Left => {
             let h = (anchor_rect.height * frac).max(1.0);
-            let y = anchor_rect.center_y() - 0.5 * h;
+            let y = match measured.align {
+                GuideAlign::Start => anchor_rect.y,
+                GuideAlign::Center => anchor_rect.center_y() - 0.5 * h,
+                GuideAlign::End => anchor_rect.bottom() - h,
+            };
             let bx = if eff_tick_side == Side::Right {
                 anchor_rect.x - measured.pad_pt - inner_shift_x - measured.bar_thickness_pt
             } else {
@@ -338,7 +349,11 @@ pub fn layout_colorbar(
         }
         Side::Bottom => {
             let w = (anchor_rect.width * frac).max(1.0);
-            let x = anchor_rect.center_x() - 0.5 * w;
+            let x = match measured.align {
+                GuideAlign::Start => anchor_rect.x,
+                GuideAlign::Center => anchor_rect.center_x() - 0.5 * w,
+                GuideAlign::End => anchor_rect.right() - w,
+            };
             let by = if eff_tick_side == Side::Top {
                 anchor_rect.bottom() + measured.pad_pt + inner_shift_y
             } else {
@@ -348,7 +363,11 @@ pub fn layout_colorbar(
         }
         Side::Top => {
             let w = (anchor_rect.width * frac).max(1.0);
-            let x = anchor_rect.center_x() - 0.5 * w;
+            let x = match measured.align {
+                GuideAlign::Start => anchor_rect.x,
+                GuideAlign::Center => anchor_rect.center_x() - 0.5 * w,
+                GuideAlign::End => anchor_rect.right() - w,
+            };
             let by = if eff_tick_side == Side::Bottom {
                 anchor_rect.y - measured.pad_pt - inner_shift_y - measured.bar_thickness_pt
             } else {
@@ -442,6 +461,7 @@ pub fn is_outer_legend(loc: LegendLocation) -> bool {
 #[derive(Debug, Clone)]
 pub struct MeasuredLegend {
     pub loc: LegendLocation,
+    pub align: GuideAlign,
     pub entries: Vec<LegendEntry>,
     pub title: Option<String>,
     pub ncols: usize,
@@ -467,6 +487,7 @@ pub struct MeasuredLegend {
 #[allow(clippy::too_many_arguments)]
 pub fn measure_legend(
     loc: LegendLocation,
+    align: GuideAlign,
     entries: &[LegendEntry],
     title: Option<&str>,
     ncols: Option<usize>,
@@ -577,6 +598,7 @@ pub fn measure_legend(
 
     MeasuredLegend {
         loc,
+        align,
         entries: ordered_entries,
         title: clean_title,
         ncols: cols,
@@ -624,22 +646,38 @@ pub fn layout_legend(
             anchor_rect.center_x() - 0.5 * w,
             anchor_rect.bottom() - inset - h,
         ),
-        LegendLocation::OuterTop => (
-            anchor_rect.center_x() - 0.5 * w,
-            anchor_rect.y - measured.pad_pt - h,
-        ),
-        LegendLocation::OuterBottom => (
-            anchor_rect.center_x() - 0.5 * w,
-            anchor_rect.bottom() + measured.pad_pt,
-        ),
-        LegendLocation::OuterLeft => (
-            anchor_rect.x - measured.pad_pt - w,
-            anchor_rect.center_y() - 0.5 * h,
-        ),
-        LegendLocation::OuterRight => (
-            anchor_rect.right() + measured.pad_pt,
-            anchor_rect.center_y() - 0.5 * h,
-        ),
+        LegendLocation::OuterTop => {
+            let x = match measured.align {
+                GuideAlign::Start => anchor_rect.x,
+                GuideAlign::Center => anchor_rect.center_x() - 0.5 * w,
+                GuideAlign::End => anchor_rect.right() - w,
+            };
+            (x, anchor_rect.y - measured.pad_pt - h)
+        }
+        LegendLocation::OuterBottom => {
+            let x = match measured.align {
+                GuideAlign::Start => anchor_rect.x,
+                GuideAlign::Center => anchor_rect.center_x() - 0.5 * w,
+                GuideAlign::End => anchor_rect.right() - w,
+            };
+            (x, anchor_rect.bottom() + measured.pad_pt)
+        }
+        LegendLocation::OuterLeft => {
+            let y = match measured.align {
+                GuideAlign::Start => anchor_rect.y,
+                GuideAlign::Center => anchor_rect.center_y() - 0.5 * h,
+                GuideAlign::End => anchor_rect.bottom() - h,
+            };
+            (anchor_rect.x - measured.pad_pt - w, y)
+        }
+        LegendLocation::OuterRight => {
+            let y = match measured.align {
+                GuideAlign::Start => anchor_rect.y,
+                GuideAlign::Center => anchor_rect.center_y() - 0.5 * h,
+                GuideAlign::End => anchor_rect.bottom() - h,
+            };
+            (anchor_rect.right() + measured.pad_pt, y)
+        }
     };
 
     let box_rect = Rect::new(x, y, w, h);

@@ -95,6 +95,7 @@ mod tests {
             tick_loc: None,
             locator: None,
             formatter: None,
+            align: megaplot_core::GuideAlign::Center,
         });
         fig.guides.push(GuideSpec::Legend {
             target: GuideTarget::Axes(0),
@@ -122,6 +123,7 @@ mod tests {
             facecolor: None,
             edgecolor: None,
             frame_alpha: None,
+            align: megaplot_core::GuideAlign::Center,
         });
 
         let layout = solve_layout(&fig).expect("1x1 layout should succeed");
@@ -366,6 +368,7 @@ mod tests {
             tick_loc: None,
             locator: None,
             formatter: None,
+            align: megaplot_core::GuideAlign::Center,
         });
 
         // Figure-level outer bottom multi-column legend
@@ -411,6 +414,7 @@ mod tests {
             facecolor: None,
             edgecolor: None,
             frame_alpha: None,
+            align: megaplot_core::GuideAlign::Center,
         });
 
         let layout = solve_layout(&fig).expect("spanning guides layout should succeed");
@@ -912,6 +916,7 @@ mod tests {
                 facecolor: None,
                 edgecolor: None,
                 frame_alpha: None,
+                align: megaplot_core::GuideAlign::Center,
             });
         }
         for side in [Side::Left, Side::Right, Side::Top, Side::Bottom] {
@@ -934,6 +939,7 @@ mod tests {
                 tick_loc: None,
                 locator: None,
                 formatter: None,
+                align: megaplot_core::GuideAlign::Center,
             });
         }
         let layout = solve_layout(&fig).unwrap();
@@ -1052,6 +1058,7 @@ mod tests {
             tick_loc: None,
             locator: None,
             formatter: None,
+            align: megaplot_core::GuideAlign::Center,
         });
         fig.guides.push(GuideSpec::Colorbar {
             target: GuideTarget::Figure,
@@ -1072,6 +1079,7 @@ mod tests {
             tick_loc: None,
             locator: None,
             formatter: None,
+            align: megaplot_core::GuideAlign::Center,
         });
         fig.guides.push(GuideSpec::Legend {
             target: GuideTarget::Figure,
@@ -1095,6 +1103,7 @@ mod tests {
             facecolor: None,
             edgecolor: None,
             frame_alpha: None,
+            align: megaplot_core::GuideAlign::Center,
         });
 
         let layout = solve_layout(&fig).unwrap();
@@ -2036,6 +2045,7 @@ mod tests {
             tick_loc: Some(Side::Left),
             locator: None,
             formatter: None,
+            align: megaplot_core::GuideAlign::Center,
         });
 
         // Legend with alphabetize, reverse, order="C", center=true, 3 items in 2 cols -> ragged row 2
@@ -2079,6 +2089,7 @@ mod tests {
             facecolor: Some(Color::from_hex("#f0f0f0").unwrap()),
             edgecolor: Some(Color::from_hex("#333333").unwrap()),
             frame_alpha: Some(0.5),
+            align: megaplot_core::GuideAlign::Center,
         });
 
         let layout = solve_layout(&fig).unwrap();
@@ -2236,6 +2247,7 @@ mod tests {
                 decimals: Some(0),
                 symbol: "%".into(),
             }),
+            align: megaplot_core::GuideAlign::Center,
         });
 
         let layout = solve_layout(&fig).unwrap();
@@ -2302,5 +2314,110 @@ mod tests {
         assert_eq!(layout.axes[2].y_bounds, (0.0, 2.0));
         let q2_aspect = layout.axes[2].plot_box.width / layout.axes[2].plot_box.height;
         assert!((q2_aspect - 2.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn outer_guide_alignment_colorbar_and_legend() {
+        use megaplot_core::GuideAlign;
+
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.axes[0]
+            .series
+            .push(line_series(vec![0.0, 1.0], vec![0.0, 1.0], Some("A")));
+        fig.axes[0]
+            .series
+            .push(line_series(vec![0.0, 1.0], vec![1.0, 0.0], Some("B")));
+
+        let entries = fig.axes[0].auto_legend_entries();
+
+        let make_cb = |side: Side, align: GuideAlign| GuideSpec::Colorbar {
+            target: GuideTarget::Axes(0),
+            side,
+            colormap: "Viridis".to_string(),
+            vmin: 0.0,
+            vmax: 1.0,
+            label: None,
+            ticks: None,
+            width_pt: None,
+            pad_pt: None,
+            extend: ColorbarExtend::Neither,
+            inset: None,
+            norm: None,
+            length_frac: Some(0.5),
+            draw_edges: false,
+            reverse: false,
+            tick_loc: None,
+            locator: None,
+            formatter: None,
+            align,
+        };
+
+        // Right-side colorbars aligned top (Start) and bottom (End)
+        fig.guides.push(make_cb(Side::Right, GuideAlign::Start));
+        fig.guides.push(make_cb(Side::Right, GuideAlign::End));
+        // Top-side colorbars aligned left (Start) and right (End)
+        fig.guides.push(make_cb(Side::Top, GuideAlign::Start));
+        fig.guides.push(make_cb(Side::Top, GuideAlign::End));
+
+        // Outer legends aligned right (bottom side) and bottom (left side)
+        fig.guides.push(GuideSpec::Legend {
+            target: GuideTarget::Axes(0),
+            loc: LegendLocation::OuterBottom,
+            entries: entries.clone(),
+            title: None,
+            ncols: Some(2),
+            frameon: Some(true),
+            fontsize: None,
+            order: None,
+            center: false,
+            alphabetize: false,
+            reverse: false,
+            facecolor: None,
+            edgecolor: None,
+            frame_alpha: None,
+            align: GuideAlign::End,
+        });
+        fig.guides.push(GuideSpec::Legend {
+            target: GuideTarget::Axes(0),
+            loc: LegendLocation::OuterLeft,
+            entries,
+            title: None,
+            ncols: Some(1),
+            frameon: Some(true),
+            fontsize: None,
+            order: None,
+            center: false,
+            alphabetize: false,
+            reverse: false,
+            facecolor: None,
+            edgecolor: None,
+            frame_alpha: None,
+            align: GuideAlign::End,
+        });
+
+        let layout = solve_layout(&fig).unwrap();
+        let pb = layout.axes[0].plot_box;
+
+        // Vertical right-side colorbars: Start -> top flush, End -> bottom flush
+        let cb_right_top = &layout.colorbars[0].bar_rect;
+        let cb_right_bot = &layout.colorbars[1].bar_rect;
+        assert!((cb_right_top.y - pb.y).abs() < 1e-6);
+        assert!((cb_right_top.height - 0.5 * pb.height).abs() < 1e-6);
+        assert!((cb_right_bot.bottom() - pb.bottom()).abs() < 1e-6);
+        assert!((cb_right_bot.height - 0.5 * pb.height).abs() < 1e-6);
+
+        // Horizontal top-side colorbars: Start -> left flush, End -> right flush
+        let cb_top_left = &layout.colorbars[2].bar_rect;
+        let cb_top_right = &layout.colorbars[3].bar_rect;
+        assert!((cb_top_left.x - pb.x).abs() < 1e-6);
+        assert!((cb_top_left.width - 0.5 * pb.width).abs() < 1e-6);
+        assert!((cb_top_right.right() - pb.right()).abs() < 1e-6);
+        assert!((cb_top_right.width - 0.5 * pb.width).abs() < 1e-6);
+
+        // Outer legends: bottom-right flush and left-bottom flush
+        let leg_bot_right = &layout.legends[0].box_rect;
+        let leg_left_bot = &layout.legends[1].box_rect;
+        assert!((leg_bot_right.right() - pb.right()).abs() < 1e-6);
+        assert!((leg_left_bot.bottom() - pb.bottom()).abs() < 1e-6);
     }
 }

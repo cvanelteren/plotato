@@ -2962,6 +2962,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "megaplot"
+version = "0.3.0"
+dependencies = [
+ "megaplot-core",
+ "megaplot-export-pdf",
+ "megaplot-export-svg",
+ "megaplot-export-typst",
+ "megaplot-layout",
+ "megaplot-render-wgpu",
+ "megaplot-style",
+ "megaplot-wasm",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "megaplot-core"
 version = "0.3.0"
 dependencies = [
@@ -3014,6 +3029,18 @@ dependencies = [
  "megaplot-layout",
  "megaplot-style",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "megaplot-ffi"
+version = "0.3.0"
+dependencies = [
+ "megaplot-core",
+ "megaplot-export-pdf",
+ "megaplot-export-svg",
+ "megaplot-render-wgpu",
+ "megaplot-style",
+ "megaplot-wasm",
 ]
 
 [[package]]
@@ -3107,6 +3134,7 @@ dependencies = [
  "megaplot-export-pdf",
  "megaplot-export-svg",
  "megaplot-export-typst",
+ "megaplot-geo",
  "megaplot-layout",
  "megaplot-render-wgpu",
  "megaplot-style",

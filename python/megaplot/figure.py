@@ -1013,6 +1013,7 @@ class Figure:
         locator: Any = None,
         formatter: Any = None,
         format: Any = None,
+        align: str | None = None,
     ) -> Figure:
         """Add a figure-level, spanning, or inset colorbar (auto-discrete for `contourf` mappables)."""
         if extend is not None and str(extend).strip().lower() not in _VALID_EXTEND:
@@ -1198,6 +1199,7 @@ class Figure:
             draw_edges=bool(eff_draw_edges) if eff_draw_edges is not None else None,
             reverse=bool(reverse) if reverse is not None else None,
             tick_loc=str(eff_tick_loc) if eff_tick_loc is not None else None,
+            align=str(align) if align is not None else None,
             **cb_extra_kw,
         )
         return self
@@ -1227,6 +1229,7 @@ class Figure:
         edgecolor: Any = None,
         frame_alpha: float | None = None,
         framealpha: float | None = None,
+        align: str | None = None,
     ) -> Figure:
         """Add a figure-level or spanning legend."""
         target_kind, axes_id, r0, r1, c0, c1 = self._resolve_guide_target(
@@ -1255,6 +1258,7 @@ class Figure:
             facecolor=_coerce_color_arg(facecolor),
             edgecolor=_coerce_color_arg(edgecolor),
             frame_alpha=float(eff_alpha) if eff_alpha is not None else None,
+            align=str(align) if align is not None else None,
         )
         return self
 
@@ -1562,24 +1566,33 @@ class Figure:
 
     savefig = save
 
-    # Zed REPL / Jupytext / Jupyter rich display protocol
+    # Zed REPL / Jupytext / Jupyter / Marimo rich display protocol
+    def _effective_repr_dpi(self, dpi: float | None = None) -> float:
+        if dpi is not None:
+            return float(dpi)
+        if rc.is_explicit("dpi"):
+            return float(rc["dpi"])
+        return float(json.loads(self._handle.to_json()).get("dpi", rc["dpi"]))
+
     def _repr_png_(self) -> bytes:
-        """Render a crisp 150 DPI GPU PNG for Zed REPL and PNG-first Jupyter frontends."""
-        return self.to_png(dpi=150.0, backend="wgpu-quality")
+        """Render a crisp GPU PNG for Zed REPL and PNG-first Jupyter frontends."""
+        return self.to_png(dpi=self._effective_repr_dpi())
 
     def _repr_svg_(self) -> str:
+        """Render a vector SVG string for notebook frontends."""
         return self.to_svg()
 
     def _repr_html_(self) -> str:
+        """Render a standalone interactive HTML document for notebook frontends."""
         return self.to_html()
 
     def _repr_mimebundle_(
         self,
         include: Sequence[str] | set[str] | str | None = None,
         exclude: Sequence[str] | set[str] | str | None = None,
-    ) -> dict[str, Any]:
-        """Return a MIME bundle tailored for Zed REPL, Jupytext, and JupyterLab."""
-        fmt = get_notebook_format()
+        dpi: float | None = None,
+    ) -> dict[str, Any] | tuple[dict[str, Any], dict[str, Any]]:
+        """Return a MIME bundle (or `(bundle, metadata)` for retina) for Jupyter, Jupytext, Marimo, and Zed REPL."""
         include_set: set[str] | None = (
             {include} if isinstance(include, str) else (set(include) if include is not None else None)
         )
@@ -1587,34 +1600,98 @@ class Figure:
             {exclude} if isinstance(exclude, str) else (set(exclude) if exclude is not None else set())
         )
 
-        if fmt == "png":
-            candidates = ["image/png"]
-        elif fmt == "svg":
-            candidates = ["image/svg+xml", "image/png"]
-        elif fmt == "html":
-            candidates = ["text/html", "image/png"]
-        else:
-            candidates = ["image/png", "image/svg+xml"]
-            wants_html = (
-                self._effective_backend(None) == "html"
-                or any(ax._is_3d for ax in self._axes)
-                or (include_set is not None and "text/html" in include_set)
-            )
-            if wants_html:
-                candidates.append("text/html")
-
-        bundle: dict[str, Any] = {}
-        for mime in candidates:
-            if include_set is not None and mime not in include_set:
-                continue
+        def _allowed(mime: str) -> bool:
             if mime in exclude_set:
+                return False
+            if include_set is not None and mime not in include_set:
+                return False
+            return True
+
+        raw_rc_fmt = rc.get("inlineformat", None)
+        if raw_rc_fmt is not None:
+            if not isinstance(raw_rc_fmt, str):
+                raise TypeError(
+                    f"rc['inlineformat'] must be a str, got {type(raw_rc_fmt).__name__}"
+                )
+            fmt = raw_rc_fmt.strip().lower()
+            using_rc_fmt = True
+        else:
+            fmt = get_notebook_format()
+            using_rc_fmt = False
+
+        if fmt in ("retina", "png2x"):
+            import struct
+
+            bundle: dict[str, Any] = {}
+            metadata: dict[str, Any] = {}
+            if _allowed("image/png"):
+                eff_dpi = self._effective_repr_dpi(dpi)
+                png_bytes = self.to_png(dpi=2.0 * eff_dpi)
+                if len(png_bytes) >= 24 and png_bytes[:8] == b"\x89PNG\r\n\x1a\n":
+                    img_w, img_h = struct.unpack(">II", png_bytes[16:24])
+                    w_px = max(1, img_w // 2)
+                    h_px = max(1, img_h // 2)
+                else:
+                    layout = json.loads(self._handle.layout_json())
+                    w_px = max(1, round(float(layout["figure_width_pt"]) / 72.0 * eff_dpi))
+                    h_px = max(1, round(float(layout["figure_height_pt"]) / 72.0 * eff_dpi))
+                bundle["image/png"] = png_bytes
+                metadata["image/png"] = {"width": w_px, "height": h_px}
+            if _allowed("text/plain"):
+                bundle["text/plain"] = repr(self)
+            return bundle, metadata
+
+        if using_rc_fmt:
+            if fmt == "svg":
+                candidates = ["image/svg+xml", "text/plain"]
+            elif fmt == "png":
+                candidates = ["image/png", "text/plain"]
+            elif fmt in ("html", "wasm", "interactive"):
+                candidates = ["text/html", "text/plain"]
+            elif fmt == "auto":
+                candidates = ["image/svg+xml", "image/png", "text/plain"]
+                if (
+                    self._effective_backend(None) == "html"
+                    or any(ax._is_3d for ax in self._axes)
+                    or (include_set is not None and "text/html" in include_set)
+                ):
+                    candidates.append("text/html")
+            else:
+                raise ValueError(
+                    f"Unknown rc['inlineformat'] {raw_rc_fmt!r}; expected one of "
+                    "'svg', 'png', 'retina', 'png2x', 'html', 'wasm', 'interactive', 'auto'"
+                )
+        else:
+            if fmt == "png":
+                candidates = ["image/png"]
+            elif fmt == "svg":
+                candidates = ["image/svg+xml", "image/png"]
+            elif fmt == "html":
+                candidates = ["text/html", "image/png"]
+            else:
+                candidates = ["image/svg+xml", "image/png", "text/plain"]
+                if (
+                    self._effective_backend(None) == "html"
+                    or any(ax._is_3d for ax in self._axes)
+                    or (include_set is not None and "text/html" in include_set)
+                ):
+                    candidates.append("text/html")
+
+        bundle = {}
+        eff_dpi = self._effective_repr_dpi(dpi) if (dpi is not None or rc.is_explicit("dpi")) else None
+        for mime in candidates:
+            if not _allowed(mime):
                 continue
             if mime == "image/png":
-                bundle[mime] = self._repr_png_()
+                bundle[mime] = (
+                    self.to_png(dpi=eff_dpi) if eff_dpi is not None else self._repr_png_()
+                )
             elif mime == "image/svg+xml":
                 bundle[mime] = self._repr_svg_()
             elif mime == "text/html":
                 bundle[mime] = self._repr_html_()
+            elif mime == "text/plain":
+                bundle[mime] = repr(self)
         return bundle
 
 

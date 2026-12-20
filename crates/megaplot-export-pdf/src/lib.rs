@@ -1559,6 +1559,7 @@ mod tests {
             tick_loc: None,
             locator: None,
             formatter: None,
+            align: megaplot_core::GuideAlign::Center,
         });
         fig.guides.push(GuideSpec::Colorbar {
             target: GuideTarget::Axes(0),
@@ -1579,6 +1580,7 @@ mod tests {
             tick_loc: None,
             locator: None,
             formatter: None,
+            align: megaplot_core::GuideAlign::Center,
         });
 
         // 2. Taylor quadrant 1 & quadrant 2
@@ -1729,6 +1731,7 @@ mod tests {
             tick_loc: None,
             locator: None,
             formatter: None,
+            align: megaplot_core::GuideAlign::Center,
         });
 
         let pdf = render_pdf(&fig).expect("Wave 2 PDF features should render");
@@ -1975,6 +1978,7 @@ mod tests {
             facecolor: Some(Color::from_hex("#F8FAFC").unwrap()),
             edgecolor: Some(Color::from_hex("#475569").unwrap()),
             frame_alpha: Some(0.9),
+            align: megaplot_core::GuideAlign::Center,
         });
 
         // 2: ColorNorm::Discrete + custom colormap + reversed colorbar with draw_edges & tick_loc
@@ -2020,6 +2024,7 @@ mod tests {
             tick_loc: Some(Side::Left),
             locator: None,
             formatter: None,
+            align: megaplot_core::GuideAlign::Center,
         });
 
         // 3: ColorNorm::SymLog + Diverging + Segmented + Power
@@ -2066,6 +2071,7 @@ mod tests {
             tick_loc: Some(Side::Top),
             locator: None,
             formatter: None,
+            align: megaplot_core::GuideAlign::Center,
         });
 
         // 4: Geo Robinson with Image + QuadMesh + Contour (filled + lines) across antimeridian
@@ -2500,6 +2506,7 @@ mod tests {
                 decimals: Some(0),
                 symbol: "%".to_string(),
             }),
+            align: megaplot_core::GuideAlign::Center,
         });
 
         let pdf2 = render_pdf(&fig2).expect("Shifted Geo + Locator/Formatter PDF should render");

@@ -1,11 +1,14 @@
 //! Pure-Rust, display-independent interactive state engine for the MegaPlot desktop viewer.
 
-use std::path::Path;
+use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, SQRT_2};
+use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use megaplot_core::{
-    AxesProjection, AxesSpec, FigureSpec, RenderOptions, ScaleKind, scale_forward, scale_inverse,
+    AxesProjection, AxesSpec, FigureSpec, GeoProjection, RenderOptions, ScaleKind, scale_forward,
+    scale_inverse,
 };
+use megaplot_geo::{project_lonlat_shifted, projection_bounds};
 use megaplot_layout::{AxesLayout, LayoutResult, solve_layout};
 use megaplot_render_wgpu::RgbaImage;
 
@@ -27,8 +30,9 @@ pub struct ViewerState {
     pub fast_mode: bool,
     pub dpi: f64,
     pub last_render_ms: f64,
-    pub status_message: String,
+    pub status_message: Option<String>,
     pub cursor_readout: Option<String>,
+    pub export_dir: Option<PathBuf>,
 }
 
 impl ViewerState {
@@ -42,8 +46,47 @@ impl ViewerState {
             fast_mode: false,
             dpi: DEFAULT_VIEWER_DPI,
             last_render_ms: 0.0,
-            status_message: "Ready".to_string(),
+            status_message: None,
             cursor_readout: None,
+            export_dir: None,
+        })
+    }
+
+    /// Configure a custom directory for quick default exports (`megaplot_export.{png,svg,pdf}`).
+    pub fn with_export_dir(mut self, dir: impl Into<PathBuf>) -> Self {
+        self.export_dir = Some(dir.into());
+        self
+    }
+
+    /// Set or clear the directory used by `export_default_{png,svg,pdf}`.
+    pub fn set_export_dir(&mut self, dir: Option<PathBuf>) {
+        self.export_dir = dir;
+    }
+
+    /// Return the live cursor readout string, if the pointer is over an axes.
+    pub fn cursor_readout(&self) -> Option<&str> {
+        self.cursor_readout.as_deref()
+    }
+
+    /// Return the latest human-readable status message, if any.
+    pub fn status_message(&self) -> Option<&str> {
+        self.status_message.as_deref()
+    }
+
+    /// Return `true` if any 2D, WCS, or Polar axes currently has grid lines enabled.
+    pub fn is_grid_enabled(&self) -> bool {
+        let default_2d = self.current_spec.effective_theme().axes_grid;
+        self.current_spec.axes.iter().any(|ax| match ax.projection {
+            AxesProjection::Cartesian2D | AxesProjection::Wcs(_) => {
+                ax.config.grid_x.unwrap_or(default_2d) || ax.config.grid_y.unwrap_or(default_2d)
+            }
+            AxesProjection::Polar => {
+                ax.config.grid_x.unwrap_or(true) || ax.config.grid_y.unwrap_or(true)
+            }
+            AxesProjection::ThreeD(_)
+            | AxesProjection::Geo { .. }
+            | AxesProjection::Globe3D { .. }
+            | AxesProjection::Taylor { .. } => false,
         })
     }
 
@@ -243,13 +286,47 @@ impl ViewerState {
                     .rem_euclid(360.0);
                 Some(format!("r={}, θ={:.1}°", format_coord(r), theta_deg))
             }
-            AxesProjection::Geo { .. } => {
+            AxesProjection::Geo {
+                projection,
+                center_lon,
+                lonlim,
+                latlim,
+                boundinglat,
+                ..
+            } => {
                 let pb = al.plot_box;
-                let tx = ((x_pt - pb.x) / pb.width.max(1e-9)).clamp(0.0, 1.0);
-                let ty = (1.0 - (y_pt - pb.y) / pb.height.max(1e-9)).clamp(0.0, 1.0);
-                let lon = -180.0 + tx * 360.0;
-                let lat = -90.0 + ty * 180.0;
-                Some(format!("lon={:.1}°, lat={:.1}°", lon, lat))
+                if pb.width <= 0.0 || pb.height <= 0.0 {
+                    None
+                } else {
+                    let mut tx = (x_pt - pb.x) / pb.width;
+                    let mut ty = 1.0 - (y_pt - pb.y) / pb.height;
+                    if ax.config.invert_x {
+                        tx = 1.0 - tx;
+                    }
+                    if ax.config.invert_y {
+                        ty = 1.0 - ty;
+                    }
+                    let mx = al.x_bounds.0 + tx * (al.x_bounds.1 - al.x_bounds.0);
+                    let my = al.y_bounds.0 + ty * (al.y_bounds.1 - al.y_bounds.0);
+                    let proj_name = projection.canonical_name();
+                    if let Some((lon, lat)) = inverse_project_geo(
+                        mx,
+                        my,
+                        *projection,
+                        *center_lon,
+                        *lonlim,
+                        *latlim,
+                        *boundinglat,
+                    ) {
+                        Some(format!("lon={lon:.2}°, lat={lat:+.2}° ({proj_name})"))
+                    } else {
+                        Some(format!(
+                            "x={}, y={} ({proj_name})",
+                            format_coord(mx),
+                            format_coord(my)
+                        ))
+                    }
+                }
             }
             AxesProjection::Taylor {
                 quadrant, std_max, ..
@@ -495,17 +572,88 @@ impl ViewerState {
         if let Ok(layout) = solve_layout(&self.current_spec) {
             self.layout = layout;
         }
-        self.status_message = "View reset".to_string();
+        self.status_message = Some("View reset".to_string());
     }
 
     /// Toggle between `wgpu-fast` (1x analytical SDF AA) and `wgpu-quality` (4x MSAA).
     pub fn toggle_quality(&mut self) {
         self.fast_mode = !self.fast_mode;
-        self.status_message = format!("Mode: {}", self.backend_label());
+        self.status_message = Some(format!("Mode: {}", self.backend_label()));
+    }
+
+    /// Toggle `grid_x`/`grid_y` on all 2D, WCS, and Polar axes in `self.current_spec`
+    /// and re-solve the layout.
+    pub fn toggle_grid(&mut self) {
+        let next = !self.is_grid_enabled();
+        let mut changed = false;
+        for ax in &mut self.current_spec.axes {
+            match ax.projection {
+                AxesProjection::Cartesian2D | AxesProjection::Wcs(_) | AxesProjection::Polar => {
+                    ax.config.grid_x = Some(next);
+                    ax.config.grid_y = Some(next);
+                    changed = true;
+                }
+                AxesProjection::ThreeD(_)
+                | AxesProjection::Geo { .. }
+                | AxesProjection::Globe3D { .. }
+                | AxesProjection::Taylor { .. } => {}
+            }
+        }
+        if changed && let Ok(layout) = solve_layout(&self.current_spec) {
+            self.layout = layout;
+        }
+        self.status_message = Some(if next { "Grid: ON" } else { "Grid: OFF" }.to_string());
+    }
+
+    /// Export the current figure to `megaplot_export.png` in `export_dir` (or CWD),
+    /// recording a human-readable confirmation in `status_message`.
+    pub fn export_default_png(&mut self) -> Result<PathBuf, String> {
+        self.export_default_format("png")
+    }
+
+    /// Export the current figure to `megaplot_export.svg` in `export_dir` (or CWD),
+    /// recording a human-readable confirmation in `status_message`.
+    pub fn export_default_svg(&mut self) -> Result<PathBuf, String> {
+        self.export_default_format("svg")
+    }
+
+    /// Export the current figure to `megaplot_export.pdf` in `export_dir` (or CWD),
+    /// recording a human-readable confirmation in `status_message`.
+    pub fn export_default_pdf(&mut self) -> Result<PathBuf, String> {
+        self.export_default_format("pdf")
+    }
+
+    fn export_default_format(&mut self, ext: &str) -> Result<PathBuf, String> {
+        let file_name = format!("megaplot_export.{ext}");
+        let path = match &self.export_dir {
+            Some(dir) => dir.join(&file_name),
+            None => PathBuf::from(&file_name),
+        };
+        match self.export_to_path_bytes(&path) {
+            Ok(bytes) => {
+                self.status_message =
+                    Some(format!("Saved {file_name} ({})", format_file_size(bytes)));
+                Ok(path)
+            }
+            Err(err) => {
+                let msg = err.to_string();
+                self.status_message = Some(format!("Export error: {msg}"));
+                Err(msg)
+            }
+        }
     }
 
     /// Export the current figure to `.svg`, `.pdf`, `.typ`, `.html`, `.png`, or `.json`.
     pub fn export_to_path(&self, path: &Path) -> Result<String, WindowError> {
+        let bytes_written = self.export_to_path_bytes(path)?;
+        Ok(format!(
+            "Saved {} ({:.1} KB)",
+            path.display(),
+            bytes_written as f64 / 1024.0
+        ))
+    }
+
+    fn export_to_path_bytes(&self, path: &Path) -> Result<usize, WindowError> {
         let ext = path
             .extension()
             .and_then(|e| e.to_str())
@@ -558,11 +706,7 @@ impl ViewerState {
             }
         };
 
-        Ok(format!(
-            "Saved {} ({:.1} KB)",
-            path.display(),
-            bytes_written as f64 / 1024.0
-        ))
+        Ok(bytes_written)
     }
 }
 
@@ -735,5 +879,359 @@ fn format_coord(v: f64) -> String {
         format!("{v:.2}")
     } else {
         format!("{v:.4}")
+    }
+}
+
+fn format_file_size(bytes: usize) -> String {
+    if bytes >= 1024 * 1024 {
+        format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+    } else if bytes >= 10 * 1024 {
+        format!("{:.0} KB", bytes as f64 / 1024.0)
+    } else if bytes >= 1024 {
+        format!("{:.1} KB", bytes as f64 / 1024.0)
+    } else {
+        format!("{bytes} B")
+    }
+}
+
+fn wrap_lon_180(lon_deg: f64) -> f64 {
+    let mut lon = (lon_deg + 180.0).rem_euclid(360.0) - 180.0;
+    if lon == -180.0 && lon_deg > 0.0 {
+        lon = 180.0;
+    }
+    lon
+}
+
+/// Invert projected map coordinates `(mx, my)` back to `(lon_deg, lat_deg)` for any [`GeoProjection`].
+///
+/// Uses exact analytical inverses for standard cylindrical, azimuthal, pseudocylindrical, and polar
+/// projections, and a fast damped 2D Newton-Raphson solver backed by `project_lonlat_shifted` for
+/// the remaining projections. Returns `None` if `(mx, my)` lies outside the projection's valid domain.
+pub fn inverse_project_geo(
+    mx: f64,
+    my: f64,
+    proj: GeoProjection,
+    center_lon: f64,
+    lonlim: Option<(f64, f64)>,
+    latlim: Option<(f64, f64)>,
+    boundinglat: Option<f64>,
+) -> Option<(f64, f64)> {
+    if !mx.is_finite() || !my.is_finite() || !center_lon.is_finite() {
+        return None;
+    }
+
+    match proj {
+        GeoProjection::PlateCarree => {
+            if mx.abs() <= 180.0 + 1e-6 && my.abs() <= 90.0 + 1e-6 {
+                Some((wrap_lon_180(mx + center_lon), my.clamp(-90.0, 90.0)))
+            } else {
+                None
+            }
+        }
+        GeoProjection::Mercator => {
+            if mx.abs() > PI + 1e-6 {
+                return None;
+            }
+            let lat = (2.0 * my.exp().atan() - FRAC_PI_2).to_degrees();
+            if lat.abs() <= 85.0 + 1e-4 {
+                Some((
+                    wrap_lon_180(mx.to_degrees() + center_lon),
+                    lat.clamp(-85.0, 85.0),
+                ))
+            } else {
+                None
+            }
+        }
+        GeoProjection::Orthographic {
+            center_lon: clon,
+            center_lat: clat,
+        } => {
+            let rho = mx.hypot(my);
+            if rho > 1.0 + 1e-6 {
+                return None;
+            }
+            let clat_c = clat.clamp(-90.0, 90.0);
+            if rho < 1e-12 {
+                return Some((wrap_lon_180(clon), clat_c));
+            }
+            let c = rho.min(1.0).asin();
+            let (sc, cc) = c.sin_cos();
+            let (s0, c0) = clat_c.to_radians().sin_cos();
+            let lat = (cc * s0 + (my * sc * c0) / rho)
+                .clamp(-1.0, 1.0)
+                .asin()
+                .to_degrees();
+            let dlon = (mx * sc).atan2(rho * c0 * cc - my * s0 * sc).to_degrees();
+            Some((wrap_lon_180(clon + dlon), lat))
+        }
+        GeoProjection::Mollweide => {
+            if my.abs() > SQRT_2 + 1e-6 {
+                return None;
+            }
+            let theta = (my / SQRT_2).clamp(-1.0, 1.0).asin();
+            let cos_theta = theta.cos();
+            let lat = ((2.0 * theta + (2.0 * theta).sin()) / PI)
+                .clamp(-1.0, 1.0)
+                .asin()
+                .to_degrees();
+            let lon_rad = if cos_theta.abs() < 1e-10 {
+                if mx.abs() > 1e-4 {
+                    return None;
+                }
+                0.0
+            } else {
+                mx * PI / (2.0 * SQRT_2 * cos_theta)
+            };
+            if lon_rad.abs() <= PI + 1e-6 {
+                Some((wrap_lon_180(lon_rad.to_degrees() + center_lon), lat))
+            } else {
+                None
+            }
+        }
+        GeoProjection::Sinusoidal => {
+            if my.abs() > FRAC_PI_2 + 1e-6 {
+                return None;
+            }
+            let lat_rad = my.clamp(-FRAC_PI_2, FRAC_PI_2);
+            let cos_lat = lat_rad.cos();
+            let lon_rad = if cos_lat.abs() < 1e-10 {
+                if mx.abs() > 1e-4 {
+                    return None;
+                }
+                0.0
+            } else {
+                mx / cos_lat
+            };
+            if lon_rad.abs() <= PI + 1e-6 {
+                Some((
+                    wrap_lon_180(lon_rad.to_degrees() + center_lon),
+                    lat_rad.to_degrees(),
+                ))
+            } else {
+                None
+            }
+        }
+        GeoProjection::Miller { center_lon: clon } => {
+            if mx.abs() > PI + 1e-6 {
+                return None;
+            }
+            let lat = (2.5 * ((0.8 * my).exp().atan() - FRAC_PI_4)).to_degrees();
+            if lat.abs() <= 90.0 + 1e-4 {
+                Some((
+                    wrap_lon_180(mx.to_degrees() + clon),
+                    lat.clamp(-90.0, 90.0),
+                ))
+            } else {
+                None
+            }
+        }
+        GeoProjection::NorthPolarStereo { center_lon: clon } => {
+            let r = mx.hypot(my);
+            let lat = 90.0 - 2.0 * r.atan().to_degrees();
+            if lat >= -1e-6 {
+                let dlon = if r < 1e-12 { 0.0 } else { mx.atan2(-my).to_degrees() };
+                Some((wrap_lon_180(clon + dlon), lat.clamp(0.0, 90.0)))
+            } else {
+                None
+            }
+        }
+        GeoProjection::SouthPolarStereo { center_lon: clon } => {
+            let r = mx.hypot(my);
+            let lat = -90.0 + 2.0 * r.atan().to_degrees();
+            if lat <= 1e-6 {
+                let dlon = if r < 1e-12 { 0.0 } else { mx.atan2(my).to_degrees() };
+                Some((wrap_lon_180(clon + dlon), lat.clamp(-90.0, 0.0)))
+            } else {
+                None
+            }
+        }
+        GeoProjection::NorthPolarAeqd { center_lon: clon } => {
+            let r = mx.hypot(my);
+            let lat = 90.0 - r.to_degrees();
+            if lat >= -1e-6 {
+                let dlon = if r < 1e-12 { 0.0 } else { mx.atan2(-my).to_degrees() };
+                Some((wrap_lon_180(clon + dlon), lat.clamp(0.0, 90.0)))
+            } else {
+                None
+            }
+        }
+        GeoProjection::SouthPolarAeqd { center_lon: clon } => {
+            let r = mx.hypot(my);
+            let lat = -90.0 + r.to_degrees();
+            if lat <= 1e-6 {
+                let dlon = if r < 1e-12 { 0.0 } else { mx.atan2(my).to_degrees() };
+                Some((wrap_lon_180(clon + dlon), lat.clamp(-90.0, 0.0)))
+            } else {
+                None
+            }
+        }
+        GeoProjection::NorthPolarLaea { center_lon: clon } => {
+            let r = mx.hypot(my);
+            if r > SQRT_2 + 1e-6 {
+                return None;
+            }
+            let lat = 90.0 - 2.0 * (0.5 * r).min(1.0).asin().to_degrees();
+            let dlon = if r < 1e-12 { 0.0 } else { mx.atan2(-my).to_degrees() };
+            Some((wrap_lon_180(clon + dlon), lat.clamp(0.0, 90.0)))
+        }
+        GeoProjection::SouthPolarLaea { center_lon: clon } => {
+            let r = mx.hypot(my);
+            if r > SQRT_2 + 1e-6 {
+                return None;
+            }
+            let lat = -90.0 + 2.0 * (0.5 * r).min(1.0).asin().to_degrees();
+            let dlon = if r < 1e-12 { 0.0 } else { mx.atan2(my).to_degrees() };
+            Some((wrap_lon_180(clon + dlon), lat.clamp(-90.0, 0.0)))
+        }
+        GeoProjection::NorthPolarGnomonic { center_lon: clon } => {
+            let r = mx.hypot(my);
+            let lat = 90.0 - r.atan().to_degrees();
+            if lat >= 30.0 - 1e-6 {
+                let dlon = if r < 1e-12 { 0.0 } else { mx.atan2(-my).to_degrees() };
+                Some((wrap_lon_180(clon + dlon), lat.clamp(30.0, 90.0)))
+            } else {
+                None
+            }
+        }
+        GeoProjection::SouthPolarGnomonic { center_lon: clon } => {
+            let r = mx.hypot(my);
+            let lat = -90.0 + r.atan().to_degrees();
+            if lat <= -30.0 + 1e-6 {
+                let dlon = if r < 1e-12 { 0.0 } else { mx.atan2(my).to_degrees() };
+                Some((wrap_lon_180(clon + dlon), lat.clamp(-90.0, -30.0)))
+            } else {
+                None
+            }
+        }
+        _ => inverse_project_geo_numeric(mx, my, proj, center_lon, lonlim, latlim, boundinglat),
+    }
+}
+
+fn inverse_project_geo_numeric(
+    mx: f64,
+    my: f64,
+    proj: GeoProjection,
+    center_lon: f64,
+    lonlim: Option<(f64, f64)>,
+    latlim: Option<(f64, f64)>,
+    boundinglat: Option<f64>,
+) -> Option<(f64, f64)> {
+    let eff_clon = proj.effective_center_lon(center_lon);
+    let (lon0, lon1) = match lonlim {
+        Some((a, b)) if a.is_finite() && b.is_finite() => (a.min(b), a.max(b)),
+        _ => (eff_clon - 179.0, eff_clon + 179.0),
+    };
+    let (mut lat0, mut lat1) = match latlim {
+        Some((a, b)) if a.is_finite() && b.is_finite() => {
+            (a.min(b).clamp(-89.5, 89.5), a.max(b).clamp(-89.5, 89.5))
+        }
+        _ => (-89.0, 89.0),
+    };
+    if let Some(blat) = boundinglat
+        && blat.is_finite()
+    {
+        if blat > 0.0 {
+            lat0 = lat0.max(blat.clamp(-89.5, 89.5));
+        } else {
+            lat1 = lat1.min(blat.clamp(-89.5, 89.5));
+        }
+    }
+    if lat0 > lat1 {
+        std::mem::swap(&mut lat0, &mut lat1);
+    }
+
+    // Coarse grid seed search
+    let mut best_lon = 0.5 * (lon0 + lon1);
+    let mut best_lat = 0.5 * (lat0 + lat1);
+    let mut best_err2 = f64::INFINITY;
+    let n_lon = 13;
+    let n_lat = 9;
+    for i in 0..n_lon {
+        let u = i as f64 / (n_lon - 1) as f64;
+        let lon = lon0 + u * (lon1 - lon0);
+        for j in 0..n_lat {
+            let v = j as f64 / (n_lat - 1) as f64;
+            let lat = lat0 + v * (lat1 - lat0);
+            if let Some([fx, fy]) = project_lonlat_shifted(lon, lat, proj, center_lon) {
+                let err2 = (fx - mx).powi(2) + (fy - my).powi(2);
+                if err2 < best_err2 {
+                    best_err2 = err2;
+                    best_lon = lon;
+                    best_lat = lat;
+                }
+            }
+        }
+    }
+    if !best_err2.is_finite() {
+        return None;
+    }
+
+    // Damped 2D Newton-Raphson refinement
+    let (bx0, bx1, by0, by1) = projection_bounds(proj);
+    let scale = (bx1 - bx0).abs().max((by1 - by0).abs()).max(1e-6);
+    let tol = 1e-3 * scale;
+    let mut lon = best_lon;
+    let mut lat = best_lat;
+    let h = 1e-3;
+
+    for _ in 0..14 {
+        let Some([fx, fy]) = project_lonlat_shifted(lon, lat, proj, center_lon) else {
+            break;
+        };
+        let rx = fx - mx;
+        let ry = fy - my;
+        let err = rx.hypot(ry);
+        if err <= 1e-7 * scale {
+            return Some((wrap_lon_180(lon), lat.clamp(-90.0, 90.0)));
+        }
+
+        let Some([fx_dlon, fy_dlon]) = project_lonlat_shifted(lon + h, lat, proj, center_lon)
+        else {
+            break;
+        };
+        let dlat_step = if lat + h <= 89.99 { h } else { -h };
+        let Some([fx_dlat, fy_dlat]) =
+            project_lonlat_shifted(lon, lat + dlat_step, proj, center_lon)
+        else {
+            break;
+        };
+
+        let j00 = (fx_dlon - fx) / h;
+        let j10 = (fy_dlon - fy) / h;
+        let j01 = (fx_dlat - fx) / dlat_step;
+        let j11 = (fy_dlat - fy) / dlat_step;
+        let det = j00 * j11 - j01 * j10;
+        if !det.is_finite() || det.abs() < 1e-18 {
+            break;
+        }
+
+        let step_lon = ((j11 * rx - j01 * ry) / det).clamp(-30.0, 30.0);
+        let step_lat = ((-j10 * rx + j00 * ry) / det).clamp(-20.0, 20.0);
+
+        let mut alpha = 1.0;
+        let mut accepted = false;
+        for _ in 0..5 {
+            let cand_lon = lon - alpha * step_lon;
+            let cand_lat = (lat - alpha * step_lat).clamp(-89.999, 89.999);
+            if let Some([cx, cy]) = project_lonlat_shifted(cand_lon, cand_lat, proj, center_lon)
+                && (cx - mx).hypot(cy - my) < err
+            {
+                lon = cand_lon;
+                lat = cand_lat;
+                accepted = true;
+                break;
+            }
+            alpha *= 0.5;
+        }
+        if !accepted {
+            break;
+        }
+    }
+
+    let [fx, fy] = project_lonlat_shifted(lon, lat, proj, center_lon)?;
+    if (fx - mx).hypot(fy - my) <= tol {
+        Some((wrap_lon_180(lon), lat.clamp(-90.0, 90.0)))
+    } else {
+        None
     }
 }

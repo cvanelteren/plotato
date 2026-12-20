@@ -878,6 +878,8 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
         });
     let eff_share_x_mode = if share_x_lvl < 2 {
         ShareMode::None
+    } else if share_x_lvl >= 4 {
+        ShareMode::All
     } else if spec.grid.share_x == ShareMode::None {
         ShareMode::Auto
     } else {
@@ -885,6 +887,8 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
     };
     let eff_share_y_mode = if share_y_lvl < 2 {
         ShareMode::None
+    } else if share_y_lvl >= 4 {
+        ShareMode::All
     } else if spec.grid.share_y == ShareMode::None {
         ShareMode::Auto
     } else {
