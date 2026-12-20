@@ -51,6 +51,277 @@ from .wcs import (
 )
 
 _VALID_EXTEND = frozenset({"neither", "min", "max", "both"})
+
+
+class _Bbox:
+    """Lightweight pure-Python Matplotlib-compatible 2D bounding box shim."""
+
+    __slots__ = ("_points",)
+
+    def __init__(self, points: Any) -> None:
+        arr = np.asarray(points, dtype=np.float64)
+        if arr.shape != (2, 2):
+            raise ValueError(f"_Bbox expects shape (2, 2), got {arr.shape}")
+        self._points = arr.copy()
+
+    @classmethod
+    def from_bounds(cls, x0: float, y0: float, width: float, height: float) -> _Bbox:
+        x0_f, y0_f = float(x0), float(y0)
+        return cls([[x0_f, y0_f], [x0_f + float(width), y0_f + float(height)]])
+
+    @classmethod
+    def from_extents(cls, x0: float, y0: float, x1: float, y1: float) -> _Bbox:
+        return cls([[float(x0), float(y0)], [float(x1), float(y1)]])
+
+    @classmethod
+    def null(cls) -> _Bbox:
+        return cls([[math.inf, math.inf], [-math.inf, -math.inf]])
+
+    @property
+    def x0(self) -> float:
+        return float(self._points[0, 0])
+
+    @property
+    def y0(self) -> float:
+        return float(self._points[0, 1])
+
+    @property
+    def x1(self) -> float:
+        return float(self._points[1, 0])
+
+    @property
+    def y1(self) -> float:
+        return float(self._points[1, 1])
+
+    @property
+    def xmin(self) -> float:
+        return min(self.x0, self.x1)
+
+    @property
+    def ymin(self) -> float:
+        return min(self.y0, self.y1)
+
+    @property
+    def xmax(self) -> float:
+        return max(self.x0, self.x1)
+
+    @property
+    def ymax(self) -> float:
+        return max(self.y0, self.y1)
+
+    @property
+    def width(self) -> float:
+        return self.x1 - self.x0
+
+    @property
+    def height(self) -> float:
+        return self.y1 - self.y0
+
+    @property
+    def bounds(self) -> tuple[float, float, float, float]:
+        return (self.x0, self.y0, self.width, self.height)
+
+    @property
+    def extents(self) -> tuple[float, float, float, float]:
+        return (self.x0, self.y0, self.x1, self.y1)
+
+    @property
+    def size(self) -> tuple[float, float]:
+        return (self.width, self.height)
+
+    @property
+    def p0(self) -> np.ndarray:
+        return self._points[0].copy()
+
+    @property
+    def p1(self) -> np.ndarray:
+        return self._points[1].copy()
+
+    @property
+    def min(self) -> np.ndarray:
+        return np.array([self.xmin, self.ymin], dtype=np.float64)
+
+    @property
+    def max(self) -> np.ndarray:
+        return np.array([self.xmax, self.ymax], dtype=np.float64)
+
+    @property
+    def intervalx(self) -> np.ndarray:
+        return self._points[:, 0].copy()
+
+    @property
+    def intervaly(self) -> np.ndarray:
+        return self._points[:, 1].copy()
+
+    def get_points(self) -> np.ndarray:
+        return self._points.copy()
+
+    def translated(self, tx: float, ty: float) -> _Bbox:
+        return _Bbox.from_extents(
+            self.x0 + float(tx),
+            self.y0 + float(ty),
+            self.x1 + float(tx),
+            self.y1 + float(ty),
+        )
+
+    def transformed(self, transform: Any) -> _Bbox:
+        corners = np.array(
+            [
+                [self.x0, self.y0],
+                [self.x1, self.y0],
+                [self.x1, self.y1],
+                [self.x0, self.y1],
+            ],
+            dtype=np.float64,
+        )
+        t_pts = np.asarray(transform.transform(corners), dtype=np.float64)
+        return _Bbox.from_extents(
+            float(np.min(t_pts[:, 0])),
+            float(np.min(t_pts[:, 1])),
+            float(np.max(t_pts[:, 0])),
+            float(np.max(t_pts[:, 1])),
+        )
+
+    def __eq__(self, other: Any) -> bool:
+        if isinstance(other, _Bbox):
+            return bool(np.array_equal(self._points, other._points))
+        return NotImplemented
+
+    def __repr__(self) -> str:
+        return f"_Bbox([[{self.x0!r}, {self.y0!r}], [{self.x1!r}, {self.y1!r}]])"
+
+
+class _CompositeTransform:
+    """Lightweight composition of two 2D transforms (`first` then `second`)."""
+
+    __slots__ = ("_first", "_second")
+
+    def __init__(self, first: Any, second: Any) -> None:
+        self._first = first
+        self._second = second
+
+    def transform(self, values: Any) -> np.ndarray:
+        return np.asarray(
+            self._second.transform(self._first.transform(values)), dtype=np.float64
+        )
+
+    def transform_point(self, point: Sequence[float]) -> np.ndarray:
+        pt = np.asarray(point, dtype=np.float64)
+        out = self.transform(pt.reshape(1, 2))
+        return out[0]
+
+    def inverted(self) -> _CompositeTransform:
+        return _CompositeTransform(self._second.inverted(), self._first.inverted())
+
+    def __add__(self, other: Any) -> _CompositeTransform:
+        if hasattr(other, "transform"):
+            return _CompositeTransform(self, other)
+        return NotImplemented
+
+
+class _Affine2D:
+    """Lightweight pure-Python Matplotlib-compatible 2D affine transform shim."""
+
+    __slots__ = ("_mtx",)
+
+    def __init__(self, matrix: Any = None) -> None:
+        if matrix is None:
+            self._mtx = np.eye(3, dtype=np.float64)
+        else:
+            arr = np.asarray(matrix, dtype=np.float64)
+            if arr.shape != (3, 3):
+                raise ValueError(f"_Affine2D expects shape (3, 3), got {arr.shape}")
+            self._mtx = arr.copy()
+
+    def get_matrix(self) -> np.ndarray:
+        return self._mtx.copy()
+
+    def clear(self) -> _Affine2D:
+        self._mtx = np.eye(3, dtype=np.float64)
+        return self
+
+    def translate(self, tx: float, ty: float) -> _Affine2D:
+        m = np.array(
+            [[1.0, 0.0, float(tx)], [0.0, 1.0, float(ty)], [0.0, 0.0, 1.0]],
+            dtype=np.float64,
+        )
+        self._mtx = m @ self._mtx
+        return self
+
+    def scale(self, sx: float, sy: float | None = None) -> _Affine2D:
+        sx_f = float(sx)
+        sy_f = sx_f if sy is None else float(sy)
+        m = np.array(
+            [[sx_f, 0.0, 0.0], [0.0, sy_f, 0.0], [0.0, 0.0, 1.0]],
+            dtype=np.float64,
+        )
+        self._mtx = m @ self._mtx
+        return self
+
+    def rotate(self, theta: float) -> _Affine2D:
+        c = math.cos(float(theta))
+        s = math.sin(float(theta))
+        m = np.array(
+            [[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]],
+            dtype=np.float64,
+        )
+        self._mtx = m @ self._mtx
+        return self
+
+    def rotate_deg(self, degrees: float) -> _Affine2D:
+        return self.rotate(math.radians(float(degrees)))
+
+    def rotate_around(self, x: float, y: float, theta: float) -> _Affine2D:
+        return self.translate(-float(x), -float(y)).rotate(theta).translate(x, y)
+
+    def rotate_deg_around(self, x: float, y: float, degrees: float) -> _Affine2D:
+        return self.rotate_around(x, y, math.radians(float(degrees)))
+
+    def inverted(self) -> _Affine2D:
+        return _Affine2D(np.linalg.inv(self._mtx))
+
+    def transform(self, values: Any) -> np.ndarray:
+        pts = np.asarray(values, dtype=np.float64)
+        is_1d = pts.ndim == 1
+        pts2 = pts.reshape(1, 2) if is_1d else pts
+        lin = self._mtx[:2, :2]
+        trans = self._mtx[:2, 2]
+        out = pts2 @ lin.T + trans
+        return out[0] if is_1d else out
+
+    def transform_point(self, point: Sequence[float]) -> np.ndarray:
+        pt = np.asarray(point, dtype=np.float64).ravel()
+        return self.transform(pt[:2])
+
+    def transform_bbox(self, bbox: _Bbox) -> _Bbox:
+        return bbox.transformed(self)
+
+    def __add__(self, other: Any) -> Any:
+        if isinstance(other, _Affine2D):
+            return _Affine2D(other._mtx @ self._mtx)
+        get_mtx = getattr(other, "get_matrix", None)
+        if callable(get_mtx):
+            other_mtx = np.asarray(get_mtx(), dtype=np.float64)
+            if other_mtx.shape == (3, 3):
+                return _Affine2D(other_mtx @ self._mtx)
+        if hasattr(other, "transform"):
+            return _CompositeTransform(self, other)
+        return NotImplemented
+
+    def __radd__(self, other: Any) -> Any:
+        get_mtx = getattr(other, "get_matrix", None)
+        if callable(get_mtx):
+            other_mtx = np.asarray(get_mtx(), dtype=np.float64)
+            if other_mtx.shape == (3, 3):
+                return _Affine2D(self._mtx @ other_mtx)
+        if hasattr(other, "transform"):
+            return _CompositeTransform(other, self)
+        return NotImplemented
+
+    def __repr__(self) -> str:
+        return f"_Affine2D({self._mtx.tolist()!r})"
+
+
 _INSET_COLORBAR_LOCS = frozenset(
     {"ul", "ur", "ll", "lr", "upper left", "upper right", "lower left", "lower right"}
 )
@@ -1326,17 +1597,15 @@ class _ArtistHandle(_ArtistBase):
         arr = np.asarray(self._sizes, dtype=np.float64).ravel()
         return arr if arr.size > 0 else np.array([36.0], dtype=np.float64)
 
-    def get_datalim(self, transData: Any = None) -> Any:
-        from matplotlib.transforms import Bbox
-
+    def get_datalim(self, transData: Any = None) -> _Bbox:
         offs = self._offsets
         if offs.size == 0:
-            return Bbox.null()
+            return _Bbox.null()
         finite = np.isfinite(offs[:, 0]) & np.isfinite(offs[:, 1])
         if not np.any(finite):
-            return Bbox.null()
+            return _Bbox.null()
         pts = offs[finite]
-        return Bbox.from_extents(
+        return _Bbox.from_extents(
             float(np.min(pts[:, 0])),
             float(np.min(pts[:, 1])),
             float(np.max(pts[:, 0])),
@@ -1683,10 +1952,8 @@ class _TickLabelProxy:
     def set(self, **kwargs: Any) -> None:
         self.update(kwargs)
 
-    def get_window_extent(self, renderer: Any = None) -> Any:
-        from matplotlib.transforms import Bbox
-
-        return Bbox.from_bounds(0.0, 0.0, max(6.0, 6.0 * len(self._text)), 10.0)
+    def get_window_extent(self, renderer: Any = None) -> _Bbox:
+        return _Bbox.from_bounds(0.0, 0.0, max(6.0, 6.0 * len(self._text)), 10.0)
 
     def set_horizontalalignment(self, ha: str) -> None:
         return None
@@ -1780,10 +2047,8 @@ class _TextProxy:
     def set(self, **kwargs: Any) -> None:
         self.update(kwargs)
 
-    def get_window_extent(self, renderer: Any = None) -> Any:
-        from matplotlib.transforms import Bbox
-
-        return Bbox.from_bounds(0.0, 0.0, max(6.0, 6.0 * len(self._text)), 10.0)
+    def get_window_extent(self, renderer: Any = None) -> _Bbox:
+        return _Bbox.from_bounds(0.0, 0.0, max(6.0, 6.0 * len(self._text)), 10.0)
 
     def set_horizontalalignment(self, ha: str) -> None:
         return None
@@ -1973,7 +2238,6 @@ class _AxisProxy:
                 self._ax.format(xticks=tick_list, xticklabels=str_labels)
             else:
                 self._ax.format(yticks=tick_list, yticklabels=str_labels)
-        from matplotlib.transforms import Bbox
 
         class _TickLabelProxy:
             def __init__(self, txt: str) -> None:
@@ -1985,8 +2249,8 @@ class _AxisProxy:
             def set_text(self, s: str) -> None:
                 self._txt = str(s)
 
-            def get_window_extent(self, renderer: Any = None) -> Any:
-                return Bbox.from_bounds(0.0, 0.0, max(6.0, 6.0 * len(self._txt)), 10.0)
+            def get_window_extent(self, renderer: Any = None) -> _Bbox:
+                return _Bbox.from_bounds(0.0, 0.0, max(6.0, 6.0 * len(self._txt)), 10.0)
 
             def get_size(self) -> float:
                 return 8.5
@@ -2863,10 +3127,8 @@ class Axes:
 
         return _DataTransformProxy(ax)
 
-    def get_window_extent(self, renderer: Any = None) -> Any:
-        """Return this axes' plot box in display pixels as a Matplotlib `Bbox`."""
-        from matplotlib.transforms import Bbox
-
+    def get_window_extent(self, renderer: Any = None) -> _Bbox:
+        """Return this axes' plot box in display pixels as a `_Bbox`."""
         dpi = float(getattr(self._figure, "dpi", 150.0))
         scale = dpi / 72.0
         try:
@@ -2874,7 +3136,7 @@ class Axes:
             for item in layout.get("axes", ()):
                 if item.get("axes_id") == self._id:
                     pb = item.get("plot_box", {})
-                    return Bbox.from_bounds(
+                    return _Bbox.from_bounds(
                         float(pb.get("x", 0.0)) * scale,
                         float(pb.get("y", 0.0)) * scale,
                         max(1.0, float(pb.get("width", 200.0)) * scale),
@@ -2882,7 +3144,7 @@ class Axes:
                     )
         except Exception:
             pass
-        return Bbox.from_bounds(0.0, 0.0, 300.0, 200.0)
+        return _Bbox.from_bounds(0.0, 0.0, 300.0, 200.0)
 
     @property
     def projection(self) -> str:
@@ -11386,11 +11648,15 @@ class Axes:
 
     def treemap(self, values: Any, **kwargs: Any) -> Axes:
         """Draw a squarified treemap layout."""
-        return _plot_types.treemap(self, values, **kwargs)
+        from . import extra_plots as _extra_plots
+
+        return _extra_plots.treemap(self, values, **kwargs)
 
     def ribbon(self, matrix_or_dict: Any, **kwargs: Any) -> Axes:
-        """Draw ranked smooth category ribbons."""
-        return _plot_types.ribbon(self, matrix_or_dict, **kwargs)
+        """Draw ranked smooth category ribbons or bipartite/alluvial flows."""
+        from . import extra_plots as _extra_plots
+
+        return _extra_plots.ribbon(self, matrix_or_dict, **kwargs)
 
     def parametric(
         self,
