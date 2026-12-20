@@ -624,4 +624,37 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn hover_readout_uses_live_limits_during_fast_pan_and_zoom() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.add_line(0, vec![0.0, 10.0], vec![0.0, 10.0], None)
+            .unwrap();
+        let ax = fig.axes_mut(0).unwrap();
+        ax.set_xlim(0.0, 10.0).set_ylim(0.0, 10.0);
+
+        let mut state = ViewerState::new(fig).unwrap();
+        let pb = state.layout.axes[0].plot_box;
+
+        // Fast drag right by 50% of plot width without calling solve_layout:
+        // xlim shifts from (0, 10) -> (-5, 5), so center x becomes 0.0 instead of stale 5.0.
+        assert!(state.drag_locked(0, pb, 0.5 * pb.width, 0.0));
+        assert_eq!(state.layout.axes[0].x_bounds, (0.0, 10.0)); // layout bounds still stale
+        state.update_cursor(pb.center_x(), pb.center_y());
+        let after_drag = state.cursor_readout().expect("readout after fast drag");
+        assert!(
+            after_drag.contains("x=0.0000") && after_drag.contains("y=5.0000"),
+            "expected live readout after fast drag, got: {after_drag}"
+        );
+
+        // Fast zoom at top-right corner without calling solve_layout:
+        // center readout must reflect live zoomed bounds immediately.
+        assert!(state.zoom_at_fast(pb.right(), pb.y, 0.5));
+        state.update_cursor(pb.center_x(), pb.center_y());
+        let after_zoom = state.cursor_readout().expect("readout after fast zoom");
+        assert!(
+            after_zoom.contains("x=2.5000") && after_zoom.contains("y=7.5000"),
+            "expected live readout after fast zoom, got: {after_zoom}"
+        );
+    }
 }

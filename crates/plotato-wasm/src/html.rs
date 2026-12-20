@@ -2864,7 +2864,9 @@ fn annotate_and_scope_svg(
         .replace("id=\"clip-ax-", &format!("id=\"{uid}-clip-ax-"))
         .replace("url(#clip-ax-", &format!("url(#{uid}-clip-ax-"))
         .replace("id=\"cb-grad-", &format!("id=\"{uid}-cb-grad-"))
-        .replace("url(#cb-grad-", &format!("url(#{uid}-cb-grad-"));
+        .replace("url(#cb-grad-", &format!("url(#{uid}-cb-grad-"))
+        .replace("id=\"hatch-", &format!("id=\"{uid}-hatch-"))
+        .replace("url(#hatch-", &format!("url(#{uid}-hatch-"));
 
     // Make root <svg> responsive inside the container while preserving aspect ratio
     if let Some(svg_tag_end) = svg.find('>') {

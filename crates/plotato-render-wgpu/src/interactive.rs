@@ -14,7 +14,8 @@ use plotato_style::pt_to_px;
 use wgpu::util::DeviceExt as _;
 
 use crate::context::{
-    CachedImageTexture, GpuContext, Uniforms2D, Uniforms3D, UniformsGlobe, UniformsImage,
+    BufferUnmapGuard, CachedImageTexture, GpuContext, Uniforms2D, Uniforms3D, UniformsGlobe,
+    UniformsImage, compute_readback_layout,
 };
 use crate::scene::{
     Batch2DKind, SceneCache, SceneItem, copy_readback_rows, rect_to_scissor,
@@ -536,10 +537,7 @@ impl RetainedGpuScene {
                     bg_globe_list.push(None);
                 }
                 SceneItem::BatchGlobe(bg_item) => {
-                    let mut cam = live_camera_3d(spec, bg_item.axes_id, &bg_item.camera);
-                    if !cam.orthographic && (2.5..=2.7).contains(&cam.distance) {
-                        cam.distance = 2.50;
-                    }
+                    let cam = live_camera_3d(spec, bg_item.axes_id, &bg_item.camera);
                     let aspect = if bg_item.plot_box.width.is_finite()
                         && bg_item.plot_box.height.is_finite()
                         && bg_item.plot_box.width > 0.0
@@ -612,7 +610,7 @@ impl RetainedGpuScene {
             }
         }
 
-        let unpadded_bpr = width_px * 4;
+        let (_, unpadded_bpr, _, pixel_bytes) = compute_readback_layout(width_px, height_px)?;
         let mut rt_guard = ctx
             .render_targets
             .lock()
@@ -622,7 +620,7 @@ impl RetainedGpuScene {
             None => true,
         };
         if needs_alloc {
-            *rt_guard = Some(ctx.create_render_targets(width_px, height_px, msaa));
+            *rt_guard = Some(ctx.create_render_targets(width_px, height_px, msaa)?);
         }
         let rt = rt_guard.as_ref().expect("render targets initialized");
         let padded_bpr = rt.padded_bpr;
@@ -959,6 +957,7 @@ impl RetainedGpuScene {
         slice.map_async(wgpu::MapMode::Read, move |res| {
             let _ = tx.send(res);
         });
+        let unmap_guard = BufferUnmapGuard::new(staging_buf);
         ctx.device
             .poll(wgpu::PollType::wait_indefinitely())
             .map_err(|e| WgpuError::Device(format!("device poll failed: {e:?}")))?;
@@ -966,21 +965,22 @@ impl RetainedGpuScene {
             .map_err(|e| WgpuError::Device(format!("map channel failed: {e}")))?
             .map_err(|e| WgpuError::Device(format!("buffer map_async failed: {e:?}")))?;
 
-        let mapped = slice
-            .get_mapped_range()
-            .map_err(|e| WgpuError::Device(format!("get_mapped_range failed: {e}")))?;
-        let mut pixels = vec![0u8; (unpadded_bpr * height_px) as usize];
-        copy_readback_rows(
-            &mapped,
-            &mut pixels,
-            width_px,
-            height_px,
-            padded_bpr,
-            unpadded_bpr,
-            bgra,
-        );
-        drop(mapped);
-        staging_buf.unmap();
+        let mut pixels = vec![0u8; pixel_bytes];
+        {
+            let mapped = slice
+                .get_mapped_range()
+                .map_err(|e| WgpuError::Device(format!("get_mapped_range failed: {e}")))?;
+            copy_readback_rows(
+                &mapped,
+                &mut pixels,
+                width_px,
+                height_px,
+                padded_bpr,
+                unpadded_bpr,
+                bgra,
+            );
+        }
+        drop(unmap_guard);
         drop(rt_guard);
 
         // Composite static labels (skipping replaced tick label ranges) + fresh dynamic tick labels.
@@ -1087,4 +1087,54 @@ fn live_camera_3d(spec: &FigureSpec, axes_id: usize, fallback: &Camera3D) -> Cam
         }
     }
     fallback.clone()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use plotato_layout::solve_layout;
+    use plotato_style::Color;
+
+    #[test]
+    fn globe3d_interactive_distance_does_not_snap_in_2_5_to_2_7_range() {
+        if GpuContext::shared().is_err() {
+            return;
+        }
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.axes[0].projection = AxesProjection::Globe3D {
+            camera: Camera3D {
+                elev_deg: 20.0,
+                azim_deg: 0.0,
+                distance: 2.50,
+                fov_deg: 35.0,
+                orthographic: false,
+            },
+            show_coastlines: true,
+            show_graticules: false,
+            ocean_color: Color::from_hex("#2563EB").unwrap(),
+            land_color: Color::from_hex("#16A34A").unwrap(),
+            show_borders: false,
+            show_rivers: false,
+        };
+        let layout = solve_layout(&fig).expect("layout");
+        let opts = RenderOptions::fast(72.0);
+        let retained = RetainedGpuScene::build(&fig, &layout, &opts).expect("retained scene");
+
+        let img_250 = retained
+            .render_interactive(&fig, 72.0, false, false)
+            .expect("render at 2.50");
+
+        if let AxesProjection::Globe3D { camera, .. } = &mut fig.axes[0].projection {
+            camera.distance = 2.68;
+        }
+        let img_268 = retained
+            .render_interactive(&fig, 72.0, false, false)
+            .expect("render at 2.68");
+
+        assert_eq!(img_250.pixels.len(), img_268.pixels.len());
+        assert_ne!(
+            img_250.pixels, img_268.pixels,
+            "Globe3D interactive zoom should not snap distances in 2.5..=2.7 to 2.50"
+        );
+    }
 }

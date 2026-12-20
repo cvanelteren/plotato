@@ -10,8 +10,8 @@ use plotato_style::{Color, pt_to_px};
 use wgpu::util::DeviceExt as _;
 
 use crate::context::{
-    CachedImageTexture, GpuContext, MarkerInstance, Uniforms2D, Uniforms3D, UniformsGlobe,
-    UniformsImage, Vertex2D, Vertex3D,
+    BufferUnmapGuard, CachedImageTexture, GpuContext, MarkerInstance, Uniforms2D, Uniforms3D,
+    UniformsGlobe, UniformsImage, Vertex2D, Vertex3D, compute_readback_layout,
 };
 use crate::tessellate;
 use crate::text::{self, TextLabel};
@@ -424,7 +424,7 @@ impl SceneCache {
             }
         }
 
-        let unpadded_bpr = width_px * 4;
+        let (_, unpadded_bpr, _, pixel_bytes) = compute_readback_layout(width_px, height_px)?;
         let mut rt_guard = ctx
             .render_targets
             .lock()
@@ -434,7 +434,7 @@ impl SceneCache {
             None => true,
         };
         if needs_alloc {
-            *rt_guard = Some(ctx.create_render_targets(width_px, height_px, msaa));
+            *rt_guard = Some(ctx.create_render_targets(width_px, height_px, msaa)?);
         }
         let rt = rt_guard.as_ref().expect("render targets initialized");
         let padded_bpr = rt.padded_bpr;
@@ -698,6 +698,7 @@ impl SceneCache {
         slice.map_async(wgpu::MapMode::Read, move |res| {
             let _ = tx.send(res);
         });
+        let unmap_guard = BufferUnmapGuard::new(staging_buf);
         ctx.device
             .poll(wgpu::PollType::wait_indefinitely())
             .map_err(|e| WgpuError::Device(format!("device poll failed: {e:?}")))?;
@@ -705,21 +706,22 @@ impl SceneCache {
             .map_err(|e| WgpuError::Device(format!("map channel failed: {e}")))?
             .map_err(|e| WgpuError::Device(format!("buffer map_async failed: {e:?}")))?;
 
-        let mapped = slice
-            .get_mapped_range()
-            .map_err(|e| WgpuError::Device(format!("get_mapped_range failed: {e}")))?;
-        let mut pixels = vec![0u8; (unpadded_bpr * height_px) as usize];
-        copy_readback_rows(
-            &mapped,
-            &mut pixels,
-            width_px,
-            height_px,
-            padded_bpr,
-            unpadded_bpr,
-            bgra,
-        );
-        drop(mapped);
-        staging_buf.unmap();
+        let mut pixels = vec![0u8; pixel_bytes];
+        {
+            let mapped = slice
+                .get_mapped_range()
+                .map_err(|e| WgpuError::Device(format!("get_mapped_range failed: {e}")))?;
+            copy_readback_rows(
+                &mapped,
+                &mut pixels,
+                width_px,
+                height_px,
+                padded_bpr,
+                unpadded_bpr,
+                bgra,
+            );
+        }
+        drop(unmap_guard);
         drop(rt_guard);
 
         if bgra {
@@ -811,10 +813,10 @@ pub(crate) fn copy_readback_rows(
     _width_px: u32,
     height_px: u32,
     padded_bpr: u32,
-    unpadded_bpr: u32,
+    unpadded_bpr: usize,
     bgra: bool,
 ) {
-    let row_bytes = unpadded_bpr as usize;
+    let row_bytes = unpadded_bpr;
     let src_stride = padded_bpr as usize;
     if !bgra {
         for row in 0..height_px as usize {

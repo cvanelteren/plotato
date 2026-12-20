@@ -14,9 +14,11 @@ pub fn latex_to_typst_content(input: &str) -> String {
     let bytes = input.as_bytes();
     let len = bytes.len();
     let mut i = 0;
+    let mut at_line_start = true;
 
     while i < len {
         if bytes[i] == b'\\' {
+            at_line_start = false;
             if i + 1 < len && bytes[i + 1] == b'$' {
                 out.push_str(r"\$");
                 i += 2;
@@ -28,6 +30,7 @@ pub fn latex_to_typst_content(input: &str) -> String {
         }
 
         if bytes[i] == b'$' {
+            at_line_start = false;
             if i + 1 < len
                 && bytes[i + 1] == b'$'
                 && let Some(end_offset) = find_closing_double_dollar(&input[i + 2..])
@@ -65,16 +68,32 @@ pub fn latex_to_typst_content(input: &str) -> String {
 
         let ch = input[i..].chars().next().unwrap();
         match ch {
+            ' ' | '\t' => {
+                out.push(ch);
+            }
+            '\n' => {
+                out.push_str(r" \ ");
+                at_line_start = true;
+            }
+            '\r' => {}
+            '=' | '-' | '+' | '/' if at_line_start => {
+                out.push('\\');
+                out.push(ch);
+                at_line_start = false;
+            }
             '#' | '@' | '<' | '>' | '[' | ']' | '*' | '_' | '`' | '~' => {
                 out.push('\\');
                 out.push(ch);
+                at_line_start = false;
             }
             '/' if i + 1 < len && (bytes[i + 1] == b'/' || bytes[i + 1] == b'*') => {
                 out.push_str(r"\/");
+                at_line_start = false;
             }
-            '\n' => out.push_str(r" \ "),
-            '\r' => {}
-            _ => out.push(ch),
+            _ => {
+                out.push(ch);
+                at_line_start = false;
+            }
         }
         i += ch.len_utf8();
     }
@@ -258,6 +277,7 @@ impl<'a> MathParser<'a> {
             self.next_char();
             match ch {
                 '#' => push_token(&mut out, r"\#", &mut pending_space, false),
+                '"' => push_token(&mut out, r#"\""#, &mut pending_space, false),
                 '/' if self.peek_char() == Some('/') || self.peek_char() == Some('*') => {
                     push_token(&mut out, r"\/", &mut pending_space, false);
                 }
@@ -363,7 +383,11 @@ impl<'a> MathParser<'a> {
             Some('}') => {}
             Some(c) => {
                 self.next_char();
-                out.push(c);
+                match c {
+                    '"' => out.push_str(r#"\""#),
+                    '#' => out.push_str(r"\#"),
+                    _ => out.push(c),
+                }
             }
             None => {}
         }
@@ -460,7 +484,7 @@ impl<'a> MathParser<'a> {
                 '{' => push_token(out, r"\{", pending_space, false),
                 '}' => push_token(out, r"\}", pending_space, false),
                 '|' => push_token(out, "||", pending_space, false),
-                '%' | '$' | '&' | '_' | '#' => {
+                '%' | '$' | '&' | '_' | '#' | '"' => {
                     let s = format!(r"\{first}");
                     push_token(out, &s, pending_space, false);
                 }
@@ -934,5 +958,25 @@ mod tests {
             out,
             r"$display((hat(x) + macron(y) + arrow(v) + dot(q) + tilde(z)) in bb(R))$"
         );
+    }
+
+    #[test]
+    fn escapes_line_start_block_markup_and_math_double_quotes() {
+        assert_eq!(latex_to_typst_content("= Heading"), r"\= Heading");
+        assert_eq!(latex_to_typst_content("  - bullet"), r"  \- bullet");
+        assert_eq!(latex_to_typst_content("+ item"), r"\+ item");
+        assert_eq!(latex_to_typst_content("/ term: desc"), r"\/ term: desc");
+        assert_eq!(
+            latex_to_typst_content("first\n= second\n- third\n+ fourth\n/ fifth"),
+            r"first \ \= second \ \- third \ \+ fourth \ \/ fifth"
+        );
+        // Inline occurrences not at line start are preserved
+        assert_eq!(
+            latex_to_typst_content("a = b - c + d / e"),
+            "a = b - c + d / e"
+        );
+        // Double quotes inside math spans must be escaped so Typst does not open an unclosed string
+        assert_eq!(latex_to_typst_content(r#"$5"$"#), r#"$5\"$"#);
+        assert_eq!(latex_to_typst_content(r#"$x^" + 5"$"#), r#"$x^\" + 5\"$"#);
     }
 }
