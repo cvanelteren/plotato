@@ -6,7 +6,6 @@
     <a href="https://github.com/cvanelteren/plotato/tree/main/julia"><img src="https://img.shields.io/badge/Julia-Plotato.jl-9558B2" alt="Julia" /></a>
     <a href="https://plotato.readthedocs.io"><img src="https://readthedocs.org/projects/plotato/badge/?version=latest" alt="Docs" /></a>
     <a href="https://github.com/cvanelteren/plotato/actions/workflows/ci.yml"><img src="https://github.com/cvanelteren/plotato/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-    <a href="https://codecov.io/gh/cvanelteren/plotato"><img src="https://img.shields.io/codecov/c/github/cvanelteren/plotato?color=28b7b4&label=coverage" alt="Coverage" /></a>
     <a href="https://github.com/cvanelteren/plotato/pulls"><img src="https://img.shields.io/badge/PRs-welcome-9ec165" alt="PRs Welcome" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-8b7b70" alt="License" /></a>
     <a href="https://github.com/sponsors/cvanelteren"><img src="https://img.shields.io/badge/Sponsor-%E2%99%A5-d95840" alt="Sponsor" /></a>
@@ -51,5 +50,5 @@ fig.save("figure.svg")  # also .pdf, .png, .typ, .html
 </p>
 
 <p align="center">
-  <a href="https://plotato.readthedocs.io">Docs</a> | <a href="./DESIGN.md">Design</a> | <a href="./ARCHITECTURE.md">Architecture</a> | <a href="./AI_POLICY.md">AI Policy</a> | <a href="./CITATION.cff">Cite</a> | <a href="https://github.com/sponsors/cvanelteren">Support the dev ♥</a>
+  <a href="https://plotato.readthedocs.io">Docs</a> | <a href="./ARCHITECTURE.md">Architecture</a> | <a href="./AI_POLICY.md">AI Policy</a> | <a href="./CITATION.cff">Cite</a> | <a href="https://github.com/sponsors/cvanelteren">Support the dev ♥</a>
 </p>

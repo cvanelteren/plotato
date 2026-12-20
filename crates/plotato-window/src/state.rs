@@ -58,11 +58,6 @@ impl ViewerState {
         self
     }
 
-    /// Set or clear the directory used by `export_default_{png,svg,pdf}`.
-    pub fn set_export_dir(&mut self, dir: Option<PathBuf>) {
-        self.export_dir = dir;
-    }
-
     /// Return the live cursor readout string, if the pointer is over an axes.
     pub fn cursor_readout(&self) -> Option<&str> {
         self.cursor_readout.as_deref()
@@ -118,21 +113,6 @@ impl ViewerState {
         let t0 = Instant::now();
         let layout = solve_layout(&self.current_spec)?;
         let opts = self.render_options();
-        let img = plotato_render_wgpu::render_rgba_with_layout_and_options(
-            &self.current_spec,
-            &layout,
-            &opts,
-        )?;
-        self.layout = layout;
-        self.last_render_ms = t0.elapsed().as_secs_f64() * 1000.0;
-        Ok(img)
-    }
-
-    /// Ultra-fast interactive frame (96 DPI, 1x SDF AA) for smooth 60 FPS panning/orbiting.
-    pub fn render_frame_interactive(&mut self) -> Result<RgbaImage, WindowError> {
-        let t0 = Instant::now();
-        let layout = solve_layout(&self.current_spec)?;
-        let opts = RenderOptions::fast(96.0);
         let img = plotato_render_wgpu::render_rgba_with_layout_and_options(
             &self.current_spec,
             &layout,
@@ -364,7 +344,7 @@ impl ViewerState {
     }
 
     /// Zoom the subplot under `(x_pt, y_pt)` by `factor` without running `solve_layout`
-    /// (O(1) per scroll event; caller triggers `render_frame_interactive`).
+    /// (O(1) per scroll event).
     pub fn zoom_at_fast(&mut self, x_pt: f64, y_pt: f64, factor: f64) -> bool {
         if !factor.is_finite() || factor <= 0.0 || (factor - 1.0).abs() < 1e-9 {
             return false;

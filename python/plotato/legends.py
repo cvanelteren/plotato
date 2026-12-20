@@ -532,133 +532,6 @@ def _resolve_target(
     )
 
 
-def _item_has_label(item: Any) -> bool:
-    if not isinstance(item, Mapping):
-        return False
-    if item.get("label") is not None:
-        return True
-    if len(item) == 1:
-        inner = next(iter(item.values()))
-        if isinstance(inner, Mapping) and inner.get("label") is not None:
-            return True
-    return False
-
-
-def _axes_has_labeled_items(ax: Mapping[str, Any]) -> bool:
-    if any(_item_has_label(s) for s in ax.get("series", ())):
-        return True
-    if any(_item_has_label(p) for p in ax.get("patches", ())):
-        return True
-    for twin_key in ("twin_x", "twin_y"):
-        twin = ax.get(twin_key)
-        if isinstance(twin, Mapping) and _axes_has_labeled_items(twin):
-            return True
-    for inset in ax.get("insets", ()):
-        ins_ax = inset.get("axes") if isinstance(inset, Mapping) else None
-        if isinstance(ins_ax, Mapping) and _axes_has_labeled_items(ins_ax):
-            return True
-    return False
-
-
-def _pick_carrier_axes_id(
-    handle: Any,
-    target_kind: str,
-    axes_id: int | None,
-    r0: int | None,
-    r1: int | None,
-    c0: int | None,
-    c1: int | None,
-) -> int:
-    if target_kind == "axes" and axes_id is not None:
-        return int(axes_id)
-
-    ax_ids: list[int] = list(handle.axes_ids())
-    if not ax_ids:
-        raise ValueError("Figure has no axes available to host legend entries")
-
-    if hasattr(handle, "to_json"):
-        try:
-            spec = json.loads(handle.to_json())
-            candidates: list[dict[str, Any]] = []
-            for ax in spec.get("axes", ()):
-                if target_kind == "span" and None not in (r0, r1, c0, c1):
-                    cell = ax.get("cell") or {}
-                    row = int(cell.get("row", 0))
-                    col = int(cell.get("col", 0))
-                    if not (r0 <= row <= r1 and c0 <= col <= c1):  # type: ignore[operator]
-                        continue
-                candidates.append(ax)
-            if not candidates:
-                candidates = list(spec.get("axes", ()))
-            for ax in candidates:
-                if not _axes_has_labeled_items(ax):
-                    return int(ax["id"])
-            if candidates:
-                return int(candidates[0]["id"])
-        except Exception:
-            pass
-
-    return int(ax_ids[0])
-
-
-def _handle_supports_custom_entries(handle: Any) -> bool:
-    try:
-        sig = inspect.signature(handle.add_legend)
-        return "entries" in sig.parameters
-    except (TypeError, ValueError):
-        return False
-
-
-def _serialize_entry(entry: LegendEntry) -> dict[str, Any]:
-    return entry.to_dict()
-
-
-def _register_proxy_series(handle: Any, carrier_ax_id: int, entry: LegendEntry) -> None:
-    """Register a zero-point labeled proxy series on `carrier_ax_id` for `entry`."""
-    eff_color = _resolve_entry_color_with_alpha(entry.color, entry.alpha)
-    if entry.kind == "line":
-        handle.add_line(
-            carrier_ax_id,
-            [],
-            [],
-            label=entry.label,
-            color=eff_color,
-            linewidth=entry.linewidth,
-            linestyle=entry.linestyle,
-            marker=entry.marker,
-            markersize=entry.markersize,
-            alpha=float(entry.alpha),
-        )
-    elif entry.kind in ("marker", "scatter"):
-        sizes_arg = float(entry.markersize) if entry.markersize is not None else None
-        if sizes_arg is not None and sizes_arg <= 0.0:
-            sizes_arg = None
-        handle.add_scatter(
-            carrier_ax_id,
-            [],
-            [],
-            sizes=sizes_arg,
-            color=eff_color,
-            marker=entry.marker or "o",
-            edgecolor=entry.edgecolor,
-            alpha=float(entry.alpha),
-            label=entry.label,
-        )
-    elif entry.kind in ("patch", "bar"):
-        handle.add_bar(
-            carrier_ax_id,
-            [],
-            [],
-            color=eff_color,
-            edgecolor=entry.edgecolor,
-            alpha=float(entry.alpha),
-            label=entry.label,
-            hatch=entry.hatch,
-        )
-    else:
-        raise ValueError(f"Unsupported LegendEntry kind: {entry.kind!r}")
-
-
 _LEGEND_STYLE_KEYS = frozenset(
     {
         "ncol",
@@ -794,32 +667,6 @@ def entrylegend(
         if ev is not None and (not add_leg_params or ek in add_leg_params):
             extra_legend_kw[ek] = ev
 
-    if _handle_supports_custom_entries(handle):
-        try:
-            handle.add_legend(
-                target_kind=target_kind,
-                axes_id=axes_id,
-                row_start=r0,
-                row_end=r1,
-                col_start=c0,
-                col_end=c1,
-                loc=eff_loc,
-                title=title,
-                ncols=cols,
-                frameon=eff_frameon,
-                fontsize=fontsize,
-                entries=[e.to_dict() for e in entry_list],
-                **extra_legend_kw,
-            )
-            return _LegendProxy(target, entry_list)
-        except TypeError:
-            pass
-
-    carrier_ax_id = _pick_carrier_axes_id(handle, target_kind, axes_id, r0, r1, c0, c1)
-    for entry in entry_list:
-        _register_proxy_series(handle, carrier_ax_id, entry)
-
-    auto_ids = [carrier_ax_id] if target_kind != "axes" else None
     handle.add_legend(
         target_kind=target_kind,
         axes_id=axes_id,
@@ -832,7 +679,7 @@ def entrylegend(
         ncols=cols,
         frameon=eff_frameon,
         fontsize=fontsize,
-        auto_entries_from_axes_ids=auto_ids,
+        entries=[e.to_dict() for e in entry_list],
         **extra_legend_kw,
     )
     return _LegendProxy(target, entry_list)
