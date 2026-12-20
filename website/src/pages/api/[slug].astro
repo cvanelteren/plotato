@@ -131,7 +131,6 @@ function paramAnchor(name: string): string {
 
 const rawSig = (entry.full_signature || entry.signature || entry.symbol).trim();
 const sigHead = rawSig.includes("(") ? rawSig.slice(0, rawSig.indexOf("(")) : entry.symbol;
-const isMultilineSig = entry.params.length > 3 || rawSig.length > 74;
 
 const displaySignature = formatWrappedSig(rawSig, entry.params, entry.symbol);
 
@@ -176,16 +175,14 @@ const headings = [
     <div class="plt-sym-sig-wrap">
       {
         entry.params.length > 0 ? (
-          <pre class="plt-sig-pre"><code><span class="plt-sig-head">{sigHead}</span><span class="plt-sig-punct">(</span>{isMultilineSig ? "\n" : ""}{entry.params.map((p, idx) => {
+          <pre class="plt-sig-pre"><code><span class="plt-sig-head">{sigHead}</span><span class="plt-sig-punct">(</span>{entry.params.map((p, idx) => {
               const anchor = `#param-${paramAnchor(p.name)}`;
               const isLast = idx === entry.params.length - 1;
               return (
                 <>
-                  {isMultilineSig ? "    " : ""}
                   <a href={anchor} class="plt-sig-param" title={`Jump to parameter ${p.name}`}>{p.name}</a>
-                  {p.type && <span class="plt-sig-type">: {p.type}</span>}
-                  {p.default && <span class="plt-sig-def"> = {p.default}</span>}
-                  {isMultilineSig ? ",\n" : isLast ? "" : ", "}
+                  {p.default && <span class="plt-sig-def">={p.default}</span>}
+                  {isLast ? "" : ", "}
                 </>
               );
             })}<span class="plt-sig-punct">)</span>{entry.returns && (
@@ -323,16 +320,15 @@ const headings = [
 
   .plt-sig-pre {
     margin: 0;
-    padding: 1rem 1.15rem;
+    padding: 0.78rem 1rem;
     border: 1px solid var(--border);
     border-radius: 6px;
     background: var(--bg-code);
     font-family: var(--font-mono);
-    font-size: 0.86rem;
+    font-size: 0.84rem;
     line-height: 1.65;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    word-break: break-word;
+    white-space: normal;
+    overflow-wrap: break-word;
   }
 
   .plt-sig-pre code {
