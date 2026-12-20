@@ -3178,4 +3178,47 @@ mod tests {
         assert!(typst_src.contains("30.00"));
         assert!(typst_src.contains("10.50pt"));
     }
+
+    #[test]
+    fn typst_escapes_math_quotes_and_line_start_block_markup_end_to_end() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.add_line(0, vec![0.0, 1.0], vec![0.0, 1.0], None)
+            .unwrap();
+        let ax = fig.axes_mut(0).unwrap();
+        ax.set_title("= Heading with $5\"$")
+            .set_xlabel("- item")
+            .set_ylabel("+ value");
+        ax.add_annotation(plotato_core::AnnotationSpec {
+            text: "/ term: desc".to_string(),
+            x: 0.5,
+            y: 0.5,
+            color: None,
+            font_size: None,
+            align: TextAlign::Center,
+            in_axes_fraction: true,
+            rotation_deg: 0.0,
+            border_color: None,
+            border_width: 0.0,
+            bbox_facecolor: None,
+            bbox_edgecolor: None,
+            bbox_pad: 0.0,
+        });
+
+        let typst_src = render_typst(&fig).expect("Typst source should render");
+        assert!(typst_src.contains(r#"[\= Heading with $5\"$]"#));
+        assert!(typst_src.contains(r"[\- item]"));
+        assert!(typst_src.contains(r"[\+ value]"));
+        assert!(typst_src.contains(r"[\/ term: desc]"));
+
+        // If system `typst` binary is installed, verify the generated source actually compiles!
+        if std::process::Command::new("typst")
+            .arg("--version")
+            .output()
+            .is_ok_and(|o| o.status.success())
+        {
+            let svg = compile_typst_svg(&fig)
+                .expect("Typst source with $5\"$ and block markup must compile");
+            assert!(svg.contains("<svg"));
+        }
+    }
 }

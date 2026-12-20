@@ -1293,4 +1293,56 @@ mod tests {
         assert_eq!(axes[1]["yscale"]["kind"], "symlog");
         assert_eq!(axes[1]["yscale"]["linscale"], 2.0);
     }
+
+    #[test]
+    fn html_scopes_hatch_pattern_ids_per_figure() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.axes[0].add_series(SeriesSpec::Bar {
+            positions: vec![0.0, 1.0, 2.0],
+            heights: vec![2.0, 4.0, 3.0],
+            bottoms: None,
+            width: 0.6,
+            horizontal: false,
+            category_labels: None,
+            color: Color::from_hex("#3B82F6").unwrap(),
+            edgecolor: Some(Color::from_hex("#1E3A8A").unwrap()),
+            edgewidth: 0.8,
+            alpha: 0.9,
+            hatch: plotato_style::HatchPattern::Slash,
+            label: Some("Hatched".to_string()),
+            zorder: 1,
+        });
+
+        let html1 = render_interactive_html(&fig).expect("first hatched html");
+        let html2 = render_interactive_html(&fig).expect("second hatched html");
+
+        let uid1 = extract_json_payload(&html1)["container_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let uid2 = extract_json_payload(&html2)["container_id"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        assert_ne!(uid1, uid2);
+
+        for (html, uid) in [(&html1, &uid1), (&html2, &uid2)] {
+            assert!(
+                !html.contains("id=\"hatch-"),
+                "unscoped hatch pattern id leaked into HTML"
+            );
+            assert!(
+                !html.contains("url(#hatch-"),
+                "unscoped hatch url(#...) reference leaked into HTML"
+            );
+            assert!(
+                html.contains(&format!("id=\"{uid}-hatch-slash-")),
+                "expected figure-scoped hatch pattern id for {uid}"
+            );
+            assert!(
+                html.contains(&format!("url(#{uid}-hatch-slash-")),
+                "expected figure-scoped hatch url reference for {uid}"
+            );
+        }
+    }
 }
