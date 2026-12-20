@@ -1,5 +1,5 @@
 {
-  "total": 39,
+  "total": 44,
   "groups": [
     {
       "id": "relational",
@@ -73,7 +73,7 @@
           "name": "card",
           "display": "ax.card()",
           "api_slug": "ax-card",
-          "snippet": "ax.card(0.55, 0.52, 0.4, 0.36, title=\"14 ms\", body=\"5 native backends\", coords=\"axes\")",
+          "snippet": "ax.card(0.55, 0.52, 0.4, 0.36, title=\"14 ms\", body=\"6 native backends\", coords=\"axes\")",
           "icon": "/generated/plot_types/card.svg"
         }
       ]
@@ -131,6 +131,55 @@
           "api_slug": "ax-ecdf",
           "snippet": "ax.ecdf(sample)",
           "icon": "/generated/plot_types/ecdf.svg"
+        }
+      ]
+    },
+    {
+      "id": "statistical",
+      "title": "Statistical and multivariate",
+      "description": "Diagnostic, meta-analysis, differential expression, and multivariate plots rendered natively in Rust.",
+      "items": [
+        {
+          "name": "volcano",
+          "display": "ax.volcano()",
+          "api_slug": "ax-volcano",
+          "snippet": "ax.volcano(log2fc, pvalues, labels=genes)",
+          "icon": "/generated/plot_types/volcano.svg"
+        },
+        {
+          "name": "forest",
+          "display": "ax.forest()",
+          "api_slug": "ax-forest",
+          "snippet": "ax.forest(studies, est, ci_low, ci_high, show_pooled=True)",
+          "icon": "/generated/plot_types/forest.svg"
+        },
+        {
+          "name": "qqplot",
+          "display": "ax.qqplot()",
+          "api_slug": "ax-qqplot",
+          "snippet": "ax.qqplot(samples, show_ci=True)",
+          "icon": "/generated/plot_types/qqplot.svg"
+        },
+        {
+          "name": "bland_altman",
+          "display": "ax.bland_altman()",
+          "api_slug": "ax-bland_altman",
+          "snippet": "ax.bland_altman(m1, m2)",
+          "icon": "/generated/plot_types/bland_altman.svg"
+        },
+        {
+          "name": "parallel_coords",
+          "display": "ax.parallel_coords()",
+          "api_slug": "ax-parallel_coords",
+          "snippet": "ax.parallel_coords(data, columns=cols, groups=g, curved=True)",
+          "icon": "/generated/plot_types/parallel_coords.svg"
+        },
+        {
+          "name": "radar",
+          "display": "ax.radar()",
+          "api_slug": "ax-radar",
+          "snippet": "ax.radar(values, labels=axes_labels)",
+          "icon": "/generated/plot_types/radar.svg"
         }
       ]
     },
@@ -285,13 +334,6 @@
           "api_slug": "proj-taylor",
           "snippet": "fig, ax = plt.subplots(proj=\"taylor\")",
           "icon": "/generated/plot_types/taylor.svg"
-        },
-        {
-          "name": "radar",
-          "display": "ax.radar()",
-          "api_slug": "ax-radar",
-          "snippet": "ax.radar(values, labels=axes_labels)",
-          "icon": "/generated/plot_types/radar.svg"
         },
         {
           "name": "wcs",

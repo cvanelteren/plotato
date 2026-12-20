@@ -27,8 +27,8 @@ const capabilities = [
     icon: getCapIcon("bar"),
   },
   {
-    title: "Five backends",
-    desc: "One FigureSpec renders through wgpu (4× MSAA), vector SVG, krilla PDF, Typst with LaTeX math, or interactive HTML/WASM without JavaScript.",
+    title: "Six native backends",
+    desc: "One FigureSpec renders to wgpu GPU (4× MSAA), a 14 ms cold-start pure-Rust CPU PNG rasterizer (tiny-skia + resvg), vector SVG, krilla PDF, Typst math, or collision-free offline HTML embeds.",
     href: "/benchmarks",
     icon: getCapIcon("contourf"),
   },
@@ -39,10 +39,10 @@ const capabilities = [
     icon: getCapIcon("plot"),
   },
   {
-    title: "36+ plot types",
-    desc: "Network graphs, rainclouds, ridgelines, beeswarms, violins, curved quivers, chord diagrams, Sankey flows, treemaps and phylogenies are built in.",
+    title: "45+ plot types",
+    desc: "Volcano, forest, Q-Q, Bland-Altman, parallel coordinates, radar, rainclouds, ridgelines, beeswarms, curved quivers, chord diagrams, Sankey flows, treemaps, and phylogenies render natively in Rust.",
     href: "/plot-types",
-    icon: getCapIcon("graph"),
+    icon: getCapIcon("volcano"),
   },
   {
     title: "Map projections in Rust",
@@ -257,9 +257,9 @@ const references = [
     href: "/getting-started",
   },
   {
-    title: "Cookbook",
-    desc: "Recipes for Typst papers, Jupyter and Marimo notebooks, batch figure export, and Zenodo citations.",
-    href: "/cookbook",
+    title: "Cookbook & live embeds",
+    desc: "Try two live collision-free interactive embeds (fig.to_embed_html()), plus recipes for backend=\"cpu\", Typst papers, Jupyter, Marimo, and citations.",
+    href: "/cookbook#live-embeds",
   },
   {
     title: "UltraPlot and Matplotlib migration",
@@ -278,7 +278,7 @@ const references = [
   },
   {
     title: "API reference",
-    desc: "The Python, Rust, Julia and C99 APIs and the eight export backends on one searchable page.",
+    desc: "The Python, Rust, Julia, and C99 APIs and all nine export backends and viewers on one searchable page.",
     href: "/api",
   },
   {
@@ -589,20 +589,25 @@ const references = [
           <p class="plt-lead-serif">
             Most Python plotting libraries spend their time in Python artist loops and
             single-threaded Agg rasterization. Plotato moves UltraPlot's layout model into pure
-            Rust and runs 10 to 68× faster across five native backends.
+            Rust and runs 10 to 68× faster across six native backends.
           </p>
           <p>
             Plotato compiles every call into a typed <code>FigureSpec</code> scene graph. A single
             deterministic pass then solves margins, outer colorbars, and shared ticks in
-            typographic points. From that layout, Plotato writes directly to <code>wgpu</code>,
-            vector <code>SVG</code>, <code>krilla</code> PDF, <code>Typst</code> LaTeX math, or
-            interactive <code>HTML/WASM</code> with no JavaScript.
+            typographic points. From that layout, Plotato writes directly to <code>wgpu</code> GPU,
+            the 14 ms pure-Rust <code>cpu</code> rasterizer (<code>tiny-skia</code> +{" "}
+            <code>resvg</code>), vector <code>SVG</code>, <code>krilla</code> PDF,{" "}
+            <code>Typst</code> math, or collision-free interactive HTML embeds via{" "}
+            <code>fig.to_embed_html()</code>.
           </p>
           <p>
             Existing Python scripts switch with one line: <code>import plotato as plt</code>. Rust
             and Julia pipelines call the same
             <a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer"><code>plotato</code></a>
-            crate and C ABI without a Python runtime.
+            crate and C ABI without a Python runtime. Try two{" "}
+            <a href={withBase("/cookbook#live-embeds")}>live offline interactive embeds</a> side by
+            side in the cookbook, or check the{" "}
+            <a href={withBase("/benchmarks#cold-start-cpu")}>14 ms cold-start CPU timings</a>.
           </p>
         </div>
       </div>
@@ -812,7 +817,7 @@ const references = [
         <div class="plt-arch-frame">
           <ol class="plt-arch-layers">
             <li><span>L4</span>Python, Rust and Julia bindings</li>
-            <li><span>L3</span>Backends: wgpu, SVG, PDF, Typst, WASM, GPUI</li>
+            <li><span>L3</span>Backends: wgpu, CPU (tiny-skia), SVG, PDF, Typst, WASM/Embed, GPUI</li>
             <li><span>L2</span>Layout in points</li>
             <li><span>L1</span>Core and geo</li>
             <li><span>L0</span>Style and font metrics</li>
