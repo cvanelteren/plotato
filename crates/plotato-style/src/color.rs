@@ -202,14 +202,12 @@ fn parse_named_or_hex(trimmed: &str, raw_spec: &str) -> Result<Color, StyleError
         lower = lower.replace("kelley", "kelly");
     }
 
-    if let Ok(idx) = catalog::NAMED_COLORS.binary_search_by_key(&lower.as_str(), |(k, _)| *k) {
-        let [r, g, b] = catalog::NAMED_COLORS[idx].1;
+    if let Some([r, g, b]) = catalog::lookup_named_color(&lower) {
         return Ok(Color::from_srgb_u8(r, g, b));
     }
     if let Some(stripped) = lower.strip_prefix("xkcd:")
-        && let Ok(idx) = catalog::NAMED_COLORS.binary_search_by_key(&stripped, |(k, _)| *k)
+        && let Some([r, g, b]) = catalog::lookup_named_color(stripped)
     {
-        let [r, g, b] = catalog::NAMED_COLORS[idx].1;
         return Ok(Color::from_srgb_u8(r, g, b));
     }
 
