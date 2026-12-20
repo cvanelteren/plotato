@@ -38,6 +38,9 @@ export Figure,
     ternary!,
     ternary_scatter!,
     card!,
+    beeswarm!,
+    grouped_boxplot!,
+    grouped_violin!,
     to_svg,
     to_png,
     to_pdf,
@@ -722,6 +725,184 @@ function card!(
     )
     _check_rc(rc)
     return ax
+end
+
+"""
+    beeswarm!(ax::Axes, groups; labels=nothing, max_width=0.72, marker_size=22.0, horizontal=false) -> Axes
+
+Add a deterministic collision-avoiding beeswarm plot on `ax` for `groups` (a vector of numeric vectors).
+"""
+function beeswarm!(
+    ax::Axes,
+    groups::AbstractVector{<:AbstractVector{<:Real}};
+    labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+    max_width::Real = 0.72,
+    marker_size::Real = 22.0,
+    horizontal::Bool = false,
+)::Axes
+    n_groups = length(groups)
+    if labels !== nothing && length(labels) != n_groups
+        throw(DimensionMismatch("labels length ($(length(labels))) != number of groups ($n_groups)"))
+    end
+    lens = Csize_t[Csize_t(length(g)) for g in groups]
+    flat = Float64[]
+    sizehint!(flat, sum(length, groups; init = 0))
+    for g in groups
+        append!(flat, Float64.(g))
+    end
+    fig = ax.fig
+    horiz_flag = Int32(horizontal ? 1 : 0)
+    rc = if labels === nothing
+        GC.@preserve fig flat lens ccall(
+            _sym(:plotato_add_beeswarm),
+            Int32,
+            (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Csize_t}, Ptr{Cstring}, Csize_t, Cdouble, Cdouble, Int32),
+            fig,
+            ax.index,
+            isempty(flat) ? C_NULL : flat,
+            isempty(lens) ? C_NULL : lens,
+            Ptr{Cstring}(C_NULL),
+            Csize_t(n_groups),
+            Float64(max_width),
+            Float64(marker_size),
+            horiz_flag,
+        )
+    else
+        lbl_vec = String[String(s) for s in labels]
+        GC.@preserve fig flat lens lbl_vec ccall(
+            _sym(:plotato_add_beeswarm),
+            Int32,
+            (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Csize_t}, Ptr{Cstring}, Csize_t, Cdouble, Cdouble, Int32),
+            fig,
+            ax.index,
+            isempty(flat) ? C_NULL : flat,
+            isempty(lens) ? C_NULL : lens,
+            lbl_vec,
+            Csize_t(n_groups),
+            Float64(max_width),
+            Float64(marker_size),
+            horiz_flag,
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+function _call_grouped_dist!(
+    sym_name::Symbol,
+    ax::Axes,
+    categories::AbstractVector{<:AbstractString},
+    hue_groups::AbstractVector{<:AbstractVector{<:AbstractVector{<:Real}}},
+    hue_labels::Union{Nothing, AbstractVector{<:AbstractString}},
+    group_width::Real,
+    horizontal::Bool,
+)::Axes
+    n_cats = length(categories)
+    n_hues = length(hue_groups)
+    if hue_labels !== nothing && length(hue_labels) != n_hues
+        throw(DimensionMismatch("hue_labels length ($(length(hue_labels))) != number of hues ($n_hues)"))
+    end
+    for (h_idx, row) in enumerate(hue_groups)
+        length(row) == n_cats ||
+            throw(DimensionMismatch("hue_groups[$h_idx] length ($(length(row))) != number of categories ($n_cats)"))
+    end
+
+    lens = Csize_t[]
+    sizehint!(lens, n_hues * n_cats)
+    flat = Float64[]
+    for row in hue_groups
+        for cell in row
+            push!(lens, Csize_t(length(cell)))
+            append!(flat, Float64.(cell))
+        end
+    end
+    cat_vec = String[String(s) for s in categories]
+    fig = ax.fig
+    horiz_flag = Int32(horizontal ? 1 : 0)
+    rc = if hue_labels === nothing
+        GC.@preserve fig cat_vec flat lens ccall(
+            _sym(sym_name),
+            Int32,
+            (Ptr{Cvoid}, UInt32, Ptr{Cstring}, Csize_t, Ptr{Cstring}, Csize_t, Ptr{Cdouble}, Ptr{Csize_t}, Cdouble, Int32),
+            fig,
+            ax.index,
+            isempty(cat_vec) ? Ptr{Cstring}(C_NULL) : cat_vec,
+            Csize_t(n_cats),
+            Ptr{Cstring}(C_NULL),
+            Csize_t(n_hues),
+            isempty(flat) ? C_NULL : flat,
+            isempty(lens) ? C_NULL : lens,
+            Float64(group_width),
+            horiz_flag,
+        )
+    else
+        hue_vec = String[String(s) for s in hue_labels]
+        GC.@preserve fig cat_vec hue_vec flat lens ccall(
+            _sym(sym_name),
+            Int32,
+            (Ptr{Cvoid}, UInt32, Ptr{Cstring}, Csize_t, Ptr{Cstring}, Csize_t, Ptr{Cdouble}, Ptr{Csize_t}, Cdouble, Int32),
+            fig,
+            ax.index,
+            isempty(cat_vec) ? Ptr{Cstring}(C_NULL) : cat_vec,
+            Csize_t(n_cats),
+            isempty(hue_vec) ? Ptr{Cstring}(C_NULL) : hue_vec,
+            Csize_t(n_hues),
+            isempty(flat) ? C_NULL : flat,
+            isempty(lens) ? C_NULL : lens,
+            Float64(group_width),
+            horiz_flag,
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    grouped_boxplot!(ax::Axes, categories, hue_groups; hue_labels=nothing, group_width=0.78, horizontal=false) -> Axes
+
+Add a dodged grouped boxplot on `ax`. `hue_groups[h][c]` contains the samples for hue `h` and category `c`.
+"""
+function grouped_boxplot!(
+    ax::Axes,
+    categories::AbstractVector{<:AbstractString},
+    hue_groups::AbstractVector{<:AbstractVector{<:AbstractVector{<:Real}}};
+    hue_labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+    group_width::Real = 0.78,
+    horizontal::Bool = false,
+)::Axes
+    return _call_grouped_dist!(
+        :plotato_add_grouped_boxplot,
+        ax,
+        categories,
+        hue_groups,
+        hue_labels,
+        group_width,
+        horizontal,
+    )
+end
+
+"""
+    grouped_violin!(ax::Axes, categories, hue_groups; hue_labels=nothing, group_width=0.80, horizontal=false) -> Axes
+
+Add a dodged grouped violin plot on `ax`. `hue_groups[h][c]` contains the samples for hue `h` and category `c`.
+"""
+function grouped_violin!(
+    ax::Axes,
+    categories::AbstractVector{<:AbstractString},
+    hue_groups::AbstractVector{<:AbstractVector{<:AbstractVector{<:Real}}};
+    hue_labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+    group_width::Real = 0.80,
+    horizontal::Bool = false,
+)::Axes
+    return _call_grouped_dist!(
+        :plotato_add_grouped_violin,
+        ax,
+        categories,
+        hue_groups,
+        hue_labels,
+        group_width,
+        horizontal,
+    )
 end
 
 # ---------------------------------------------------------------------------
