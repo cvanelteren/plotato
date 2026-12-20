@@ -55,20 +55,20 @@
 <text x="81.47" y="126.37" font-size="8.60" fill="#faf4ec" text-anchor="end" dominant-baseline="central">Global Geo Map</text>
 <line x1="87.47" y1="77.78" x2="83.47" y2="77.78" stroke="#4b3d34" stroke-width="0.60"/>
 <text x="81.47" y="77.78" font-size="8.60" fill="#faf4ec" text-anchor="end" dominant-baseline="central">Dense Scatter 50k</text>
-<text x="353.68" y="53.49" font-size="7.00" fill="#6fd2cf" text-anchor="end" dominant-baseline="central">&lt; 100 ms · faster than a blink</text>
-<text x="209.41" y="259.72" font-size="8.00" fill="#6fdad6" text-anchor="start" dominant-baseline="central">6.9 ms   ·   29× faster</text>
+<text x="353.68" y="53.49" font-size="7.00" fill="#6fd2cf" text-anchor="end" dominant-baseline="central">&lt; 100 ms - faster than a blink</text>
+<text x="209.41" y="259.72" font-size="8.00" fill="#6fdad6" text-anchor="start" dominant-baseline="central">6.9 ms   -   29× faster</text>
 <text x="399.23" y="272.11" font-size="7.30" fill="#cbbba9" text-anchor="start" dominant-baseline="central">176.5 ms</text>
 <text x="406.21" y="284.50" font-size="7.30" fill="#9c8b7c" text-anchor="start" dominant-baseline="central">198.7 ms</text>
-<text x="282.06" y="211.14" font-size="8.00" fill="#6fdad6" text-anchor="start" dominant-baseline="central">23.7 ms   ·   11× faster</text>
+<text x="282.06" y="211.14" font-size="8.00" fill="#6fdad6" text-anchor="start" dominant-baseline="central">23.7 ms   -   11× faster</text>
 <text x="380.77" y="223.53" font-size="7.30" fill="#cbbba9" text-anchor="start" dominant-baseline="central">129.0 ms</text>
 <text x="419.49" y="235.92" font-size="7.30" fill="#9c8b7c" text-anchor="start" dominant-baseline="central">249.0 ms</text>
-<text x="144.73" y="162.56" font-size="8.00" fill="#6fdad6" text-anchor="start" dominant-baseline="central">2.3 ms   ·   290× faster</text>
+<text x="144.73" y="162.56" font-size="8.00" fill="#6fdad6" text-anchor="start" dominant-baseline="central">2.3 ms   -   290× faster</text>
 <text x="431.14" y="174.95" font-size="7.30" fill="#cbbba9" text-anchor="start" dominant-baseline="central">303.5 ms</text>
 <text x="477.54" y="187.33" font-size="7.30" fill="#9c8b7c" text-anchor="start" dominant-baseline="central">667.4 ms</text>
-<text x="303.99" y="113.98" font-size="8.00" fill="#6fdad6" text-anchor="start" dominant-baseline="central">34.4 ms   ·   23× faster</text>
+<text x="303.99" y="113.98" font-size="8.00" fill="#6fdad6" text-anchor="start" dominant-baseline="central">34.4 ms   -   23× faster</text>
 <text x="515.47" y="126.37" font-size="7.30" fill="#cbbba9" text-anchor="start" dominant-baseline="central">1,271 ms</text>
 <text x="487.08" y="138.75" font-size="7.30" fill="#9c8b7c" text-anchor="start" dominant-baseline="central">784.9 ms</text>
-<text x="299.92" y="65.40" font-size="8.00" fill="#6fdad6" text-anchor="start" dominant-baseline="central">32.1 ms   ·   99× faster</text>
+<text x="299.92" y="65.40" font-size="8.00" fill="#6fdad6" text-anchor="start" dominant-baseline="central">32.1 ms   -   99× faster</text>
 <text x="557.16" y="77.78" font-size="7.30" fill="#cbbba9" text-anchor="start" dominant-baseline="central">2,581 ms</text>
 <text x="569.52" y="90.17" font-size="7.30" fill="#9c8b7c" text-anchor="start" dominant-baseline="central">3,184 ms</text>
 <text x="368.49" y="324.81" font-size="9.00" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">End-to-end render time (log scale — shorter is faster)</text>

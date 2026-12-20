@@ -67,9 +67,9 @@ const capabilities = [
 const heroBenchmarks = [
   {
     title: "Dense scatter 50k (PDF)",
-    subtitle: "50,000 points · krilla PDF vs UltraPlot & Matplotlib",
+    subtitle: "50,000 points - krilla PDF vs UltraPlot & Matplotlib",
     speedup: "67.7×",
-    speedupLabel: "vs UltraPlot · 59.9× vs Matplotlib",
+    speedupLabel: "vs UltraPlot - 59.9× vs Matplotlib",
     bars: [
       { label: "Plotato (krilla PDF)", ms: 62.1, pct: 3.5, accent: "plotato" },
       { label: "Matplotlib", ms: 3721, pct: 88.5, accent: "mpl" },
@@ -78,9 +78,9 @@ const heroBenchmarks = [
   },
   {
     title: "Multi-subplot 2×2 (PNG)",
-    subtitle: "4 panels · 3 lines × 500 pts · legend & suptitle",
+    subtitle: "4 panels - 3 lines × 500 pts - legend & suptitle",
     speedup: "56.0×",
-    speedupLabel: "vs UltraPlot · 36.1× vs Matplotlib",
+    speedupLabel: "vs UltraPlot - 36.1× vs Matplotlib",
     bars: [
       { label: "Plotato (wgpu PNG)", ms: 8.8, pct: 2.5, accent: "plotato" },
       { label: "Matplotlib", ms: 317.8, pct: 64.5, accent: "mpl" },
@@ -89,9 +89,9 @@ const heroBenchmarks = [
   },
   {
     title: "Global geo map (PNG)",
-    subtitle: "Robinson projection · coastlines · 60×120 field",
+    subtitle: "Robinson projection - coastlines - 60×120 field",
     speedup: "49.7×",
-    speedupLabel: "vs Matplotlib · 30.5× vs UltraPlot",
+    speedupLabel: "vs Matplotlib - 30.5× vs UltraPlot",
     bars: [
       { label: "Plotato (pure Rust)", ms: 24.7, pct: 3.0, accent: "plotato" },
       { label: "UltraPlot + Cartopy", ms: 751.0, pct: 61.3, accent: "uplt" },
@@ -258,31 +258,31 @@ savefig(fig, "signals.svg")`,
 
 const references = [
   {
-    meta: "Quickstart · Python · GPUI 0.3 · Jupyter · Rust · Julia",
+    meta: "Quickstart - Python - GPUI 0.3 - Jupyter - Rust - Julia",
     title: "Getting started",
     desc: "Start with the UltraPlot Python API, the 120 FPS GPUI viewer, %plotato Jupyter magic, the native Rust crate, or the Julia C ABI.",
     href: "/getting-started",
   },
   {
-    meta: `Visual catalog · ${plotTypes.total} live Plotato SVGs`,
+    meta: `Visual catalog - ${plotTypes.total} live Plotato SVGs`,
     title: "Plot-type catalog",
     desc: "Browse every plotting method and map projection rendered by Plotato. Filter by category and copy any snippet in one click.",
     href: "/plot-types",
   },
   {
-    meta: "Runs on a potato · 5 workloads × 5 backends",
+    meta: "Runs on a potato - 5 workloads × 5 backends",
     title: "Performance benchmarks",
     desc: "Compare wgpu, vector SVG, krilla PDF, Typst, and interactive HTML timings against UltraPlot and Matplotlib on the same workloads.",
     href: "/benchmarks",
   },
   {
-    meta: "Unified reference · Python (plt) · Rust · Julia · C ABI · 8 backends",
+    meta: "Unified reference - Python (plt) - Rust - Julia - C ABI - 8 backends",
     title: "API reference",
     desc: "Compare and search the unified Python, Rust, Julia, C99, and export backend APIs on one page.",
     href: "/api",
   },
   {
-    meta: "5-layer DAG · 13 plotato-* Rust crates",
+    meta: "5-layer DAG - 13 plotato-* Rust crates",
     title: "Architecture & crate map",
     desc: "Trace the dependency graph from plotato-style and plotato-layout up to the GPU, vector, and desktop backends.",
     href: "/architecture",
@@ -333,7 +333,7 @@ const references = [
         >
           crates.io
         </a>
-        <span class="plt-topnav-badge">v0.3.0 · Rust</span>
+        <span class="plt-topnav-badge">v0.3.0 - Rust</span>
       </div>
     </nav>
 
@@ -465,9 +465,6 @@ const references = [
             <button type="button" class="plt-hero-install-copy" data-install-copy>Copy</button>
           </span>
         </div>
-        <span class="plt-hero-meta">
-          13 pure-Rust crates · wgpu · SVG · krilla PDF · Typst · WASM · GPUI 0.3
-        </span>
       </div>
 
       <div class="plt-hero-actions">
@@ -712,7 +709,7 @@ const references = [
             <div class="plt-kpi-card">
               <span class="plt-kpi-val">67.7×</span>
               <span class="plt-kpi-label">Faster 50k scatter PDF</span>
-              <span class="plt-kpi-sub">62.1 ms vs 4,204 ms UltraPlot · 3,721 ms Matplotlib</span>
+              <span class="plt-kpi-sub">62.1 ms vs 4,204 ms UltraPlot - 3,721 ms Matplotlib</span>
             </div>
             <div class="plt-kpi-card">
               <span class="plt-kpi-val">14.06 ms</span>
@@ -722,7 +719,7 @@ const references = [
             <div class="plt-kpi-card">
               <span class="plt-kpi-val">&lt;100 ms</span>
               <span class="plt-kpi-label">Runs on a potato</span>
-              <span class="plt-kpi-sub">Every backend: wgpu · SVG · krilla PDF · Typst · HTML/WASM</span>
+              <span class="plt-kpi-sub">Every backend: wgpu - SVG - krilla PDF - Typst - HTML/WASM</span>
             </div>
           </div>
 
@@ -844,11 +841,11 @@ const references = [
 
         <div class="plt-arch-frame">
           <div class="plt-arch-layers">
-            <span class="plt-layer-pill is-l4">L4 · Python · Rust · Julia FFI</span>
-            <span class="plt-layer-pill is-l3">L3 · wgpu · SVG · PDF · Typst · WASM · GPUI</span>
-            <span class="plt-layer-pill is-l2">L2 · Deterministic pt layout</span>
-            <span class="plt-layer-pill is-l1">L1 · Core + Geo</span>
-            <span class="plt-layer-pill is-l0">L0 · Style &amp; Metrics</span>
+            <span class="plt-layer-pill is-l4">L4 - Python - Rust - Julia FFI</span>
+            <span class="plt-layer-pill is-l3">L3 - wgpu - SVG - PDF - Typst - WASM - GPUI</span>
+            <span class="plt-layer-pill is-l2">L2 - Deterministic pt layout</span>
+            <span class="plt-layer-pill is-l1">L1 - Core + Geo</span>
+            <span class="plt-layer-pill is-l0">L0 - Style &amp; Metrics</span>
           </div>
           <a href={withBase("/architecture")} class="plt-arch-plate" aria-label="Open full Architecture & Crate Map">
             <img
@@ -923,7 +920,7 @@ const references = [
     </div>
 
     <div class="plt-wrap plt-closing-foot">
-      <span>plotato v0.3.0 · Mascot: Rösti · © {year} Plotato Contributors · Apache-2.0 License</span>
+      <span>plotato v0.3.0 - Mascot: Rösti - © {year} Plotato Contributors - Apache-2.0 License</span>
       <div class="plt-closing-foot-links">
         <a href={withBase("/architecture")}>13 crates</a>
         <a href={withBase("/benchmarks")}>5 backends</a>

@@ -133,7 +133,7 @@ def make_format_comparison(
     ax.axvspan(1.0, 100.0, color="#28b7b4", alpha=0.055)
     ax.axvline(100.0, color="#28b7b4", linestyle=":", linewidth=1.0, alpha=0.45)
     ax.text(
-        92.0, len(WORKLOADS) - 0.50, "< 100 ms · faster than a blink",
+        92.0, len(WORKLOADS) - 0.50, "< 100 ms - faster than a blink",
         color="#6fd2cf", fontsize=7.0, ha="right", va="top",
     )
 
@@ -146,7 +146,7 @@ def make_format_comparison(
         sp_u = uv / pv
         ax.text(
             pv * 1.15, y[i] + bar_h,
-            f"{fmt_ms(pv)}   ·   {sp_u:.0f}× faster",
+            f"{fmt_ms(pv)}   -   {sp_u:.0f}× faster",
             color=hero_text, fontsize=8.0, fontweight="bold", va="center", ha="left",
         )
         ax.text(

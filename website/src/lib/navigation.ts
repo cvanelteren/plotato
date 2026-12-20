@@ -48,7 +48,7 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
     title: "Reference",
     tone: "ref",
     items: [
-      { label: "Unified API (Py · Rs · Jl · C)", href: "/api" },
+      { label: "Unified API (Py - Rs - Jl - C)", href: "/api" },
       { label: "Architecture & 13 crates", href: "/architecture" },
     ],
   },
