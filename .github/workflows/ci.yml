@@ -1,0 +1,137 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  PLOTATO_NO_RC: "1"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. Rust workspace tests + internal visual consistency baselines
+  # ---------------------------------------------------------------------------
+  rust-and-visual:
+    name: Rust & visual consistency (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-14, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Run Rust workspace test suite
+        run: cargo test --workspace --exclude plotato-py
+      - name: Verify internal Rust visual consistency baselines
+        run: cargo test -p plotato --test visual_consistency
+
+  # ---------------------------------------------------------------------------
+  # 2. Python PyO3 bindings & UltraPlot compatibility suite
+  # ---------------------------------------------------------------------------
+  python:
+    name: Python bindings & pytest (${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install build & test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install maturin pytest numpy pillow
+      - name: Build & install plotato Python extension
+        run: maturin develop --release
+      - name: Run Python test suite
+        run: pytest tests/python/ -q
+      - name: Smoke-test automatic plotatorc loading & backend sync
+        run: |
+          python -c '
+          import os, subprocess, sys, tempfile
+          from pathlib import Path
+          with tempfile.TemporaryDirectory() as d:
+              rc = Path(d) / "plotatorc"
+              rc.write_text("backend: typst\nfont.size: 11.5\n")
+              env = dict(os.environ)
+              env.pop("PLOTATO_NO_RC", None)
+              env["PLOTATORC"] = str(rc)
+              out = subprocess.check_output(
+                  [sys.executable, "-c", "import plotato as plt; print(plt.get_backend(), plt.rc[\"font.size\"])"],
+                  env=env, text=True
+              ).strip()
+              assert out == "typst 11.5", out
+          '
+
+  # ---------------------------------------------------------------------------
+  # 3. Julia FFI bindings (libplotato_ffi + Plotato.jl)
+  # ---------------------------------------------------------------------------
+  julia:
+    name: Julia FFI bindings (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-14]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: julia-actions/setup-julia@v2
+        with:
+          version: "1.10"
+      - name: Build libplotato_ffi
+        run: cargo build --release -p plotato-ffi
+      - name: Run Plotato.jl test suite
+        run: julia --project=julia -e 'using Pkg; Pkg.test()'
+
+  # ---------------------------------------------------------------------------
+  # 4. Website check, build & SVG integrity
+  # ---------------------------------------------------------------------------
+  website:
+    name: Website build, check & SVG validation
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+          cache-dependency-path: website/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm build
+      - name: Verify zero dev-CMS traces in production dist & valid SVG XML
+        run: |
+          if grep -rn "__plotato_cms\|plt-cms-root" dist/; then
+            echo "ERROR: Dev CMS code leaked into dist/"
+            exit 1
+          fi
+          python3 -c '
+          import glob, xml.etree.ElementTree as ET
+          svgs = glob.glob("public/generated/**/*.svg", recursive=True)
+          assert len(svgs) >= 35, len(svgs)
+          for p in svgs:
+              ET.parse(p)
+          print(f"All {len(svgs)} generated SVGs are valid XML")
+          '
