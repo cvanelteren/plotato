@@ -1,11 +1,5 @@
 <div align="center">
-  <p>
-    <a href="https://plotato.readthedocs.io"><img src="website/assets/Plotato-Jump.gif" width="156" align="center" alt="Rösti, the Plotato mascot" /></a>&nbsp;&nbsp;&nbsp;<a href="https://plotato.readthedocs.io"><picture>
-      <source media="(prefers-color-scheme: dark)" srcset="website/assets/readme_wordmark_dark.svg" />
-      <source media="(prefers-color-scheme: light)" srcset="website/assets/readme_wordmark_light.svg" />
-      <img src="website/assets/readme_wordmark_dark.svg" width="420" align="center" alt="plotato - Serious plots. Silly name. Runs on a potato." />
-    </picture></a>
-  </p>
+  <p><a href="https://plotato.readthedocs.io"><img src="website/assets/Plotato-Jump.gif" width="152" height="152" alt="Rösti, the Plotato mascot" /></a>&nbsp;&nbsp;&nbsp;&nbsp;<a href="https://plotato.readthedocs.io"><picture><source media="(prefers-color-scheme: dark)" srcset="website/assets/readme_wordmark_dark.svg" /><source media="(prefers-color-scheme: light)" srcset="website/assets/readme_wordmark_light.svg" /><img src="website/assets/readme_wordmark_dark.svg" width="430" height="152" alt="plotato - Serious plots. Silly name. Runs on a potato." /></picture></a></p>
   <p>
     <a href="https://pypi.org/project/plotato/"><img src="https://img.shields.io/pypi/v/plotato?color=ebb04d&label=PyPI" alt="PyPI" /></a>
     <a href="https://crates.io/crates/plotato"><img src="https://img.shields.io/crates/v/plotato?color=d95840&label=crates.io" alt="crates.io" /></a>
