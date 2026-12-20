@@ -1,4 +1,4 @@
-"""Data-aware extraction helpers for NumPy, pandas, polars, xarray, and dicts."""
+"""Data-aware extraction helpers for NumPy, pandas, polars, pyarrow, duckdb, narwhals, xarray, and dicts."""
 
 from __future__ import annotations
 
@@ -52,14 +52,48 @@ def _is_pint_quantity(obj: Any) -> bool:
     )
 
 
+def _is_narwhals_object(obj: Any) -> bool:
+    return (
+        not isinstance(obj, Mapping)
+        and hasattr(obj, "to_native")
+        and callable(obj.to_native)
+    )
+
+
+def _is_pyarrow_table(obj: Any) -> bool:
+    return (
+        not isinstance(obj, Mapping)
+        and hasattr(obj, "column_names")
+        and hasattr(obj, "column")
+        and callable(obj.column)
+    )
+
+
+def _is_duckdb_relation(obj: Any) -> bool:
+    return (
+        not isinstance(obj, Mapping)
+        and hasattr(obj, "fetchnumpy")
+        and callable(obj.fetchnumpy)
+    )
+
+
 def _to_numpy_1d(val: Any) -> np.ndarray:
-    """Convert a Series/DataArray/sequence/ndarray to a 1D NumPy array without unnecessary copies."""
+    """Convert a Series/DataArray/PyArrow/Narwhals/sequence/ndarray to a 1D NumPy array without unnecessary copies."""
+    if _is_narwhals_object(val):
+        native = val.to_native()
+        if native is not val:
+            return _to_numpy_1d(native)
     if _is_pint_quantity(val):
         val = val.magnitude
     if isinstance(val, np.ndarray):
         return val if val.ndim == 1 else np.ravel(val)
     if hasattr(val, "to_numpy") and callable(val.to_numpy):
-        arr = val.to_numpy()
+        try:
+            arr = val.to_numpy()
+        except Exception:
+            arr = val.to_numpy(zero_copy_only=False)
+        if not isinstance(arr, np.ndarray):
+            arr = np.asarray(arr)
         return arr if arr.ndim == 1 else np.ravel(arr)
     if hasattr(val, "values") and not isinstance(val, Mapping):
         raw_vals = val.values
@@ -72,13 +106,30 @@ def _to_numpy_1d(val: Any) -> np.ndarray:
 
 
 def _get_column(data: Any, key: Any) -> Any:
-    """Extract a column/variable from pandas, polars, xarray, or dict-like data."""
+    """Extract a column/variable from pandas, polars, pyarrow, duckdb, narwhals, xarray, or dict-like data."""
     if key is None:
         return None
     if not isinstance(key, str):
         return key
+    if _is_narwhals_object(data):
+        native = data.to_native()
+        if native is not data:
+            return _get_column(native, key)
     if isinstance(data, Mapping):
         return data[key]
+    if _is_pyarrow_table(data):
+        col = data.column(key)
+        if hasattr(col, "to_numpy") and callable(col.to_numpy):
+            try:
+                return col.to_numpy(zero_copy_only=False)
+            except TypeError:
+                return col.to_numpy()
+        return col
+    if _is_duckdb_relation(data):
+        fetched = data.fetchnumpy()
+        if key in fetched:
+            return fetched[key]
+        raise KeyError(f"Column {key!r} not found in DuckDB relation")
     if _is_polars_dataframe(data):
         return data.get_column(key)
     if _is_pandas_dataframe(data):
@@ -99,6 +150,13 @@ def _get_column(data: Any, key: Any) -> Any:
         if getattr(data, "name", None) == key:
             return data.values
         raise KeyError(f"Coordinate {key!r} not found in xarray DataArray")
+    if (
+        hasattr(data, "columns")
+        and hasattr(data, "arrow")
+        and callable(data.arrow)
+        and not hasattr(data, "__getitem__")
+    ):
+        return _get_column(data.arrow(), key)
     return data[key]
 
 
@@ -122,11 +180,62 @@ def _is_cftime_scalar(obj: Any) -> bool:
     )
 
 
-def _is_stdlib_datetime_scalar(obj: Any) -> bool:
-    """Return True if `obj` is a Python `datetime.datetime`, `datetime.date`, or `np.datetime64`."""
+def is_datetime_scalar(obj: Any) -> bool:
+    """Return True if `obj` is a datetime scalar (`datetime`, `date`, `np.datetime64`, `pd.Timestamp`).
+
+    Excludes `bool` and `cftime` datetime objects.
+    """
     if obj is None or isinstance(obj, bool):
         return False
-    return isinstance(obj, (_dt.date, _dt.datetime, np.datetime64))
+    if _is_cftime_scalar(obj):
+        return False
+    if isinstance(obj, (_dt.date, _dt.datetime, np.datetime64)):
+        return True
+    mod = getattr(type(obj), "__module__", "")
+    cls_name = type(obj).__name__
+    if mod.startswith("pandas") and cls_name in ("Timestamp", "NaTType"):
+        return True
+    return False
+
+
+def datetime_scalar_to_unix_seconds(val: Any) -> float:
+    """Convert a datetime scalar (`datetime`, `date`, `np.datetime64`, `pd.Timestamp`) to Unix seconds (float)."""
+    if type(val).__name__ == "NaTType":
+        return float("nan")
+    if isinstance(val, np.datetime64):
+        if np.isnat(val):
+            return float("nan")
+        if val.dtype == np.dtype("datetime64[ns]"):
+            return float(val.astype(np.int64)) / 1e9
+        return float(val.astype("datetime64[us]").astype(np.int64)) / 1e6
+    epoch = _dt.datetime(1970, 1, 1)
+    if isinstance(val, _dt.datetime):
+        if val.tzinfo is not None:
+            return float(val.timestamp())
+        py_dt = val.to_pydatetime() if hasattr(val, "to_pydatetime") else val
+        return float((py_dt - epoch).total_seconds())
+    if isinstance(val, _dt.date):
+        return float(
+            (_dt.datetime(val.year, val.month, val.day) - epoch).total_seconds()
+        )
+    if hasattr(val, "to_pydatetime") and callable(val.to_pydatetime):
+        py_dt = val.to_pydatetime()
+        if py_dt is None or type(py_dt).__name__ == "NaTType":
+            return float("nan")
+        return datetime_scalar_to_unix_seconds(py_dt)
+    raise TypeError(f"Expected a datetime scalar, got {type(val).__name__}: {val!r}")
+
+
+def coerce_coord_scalar(val: Any) -> float:
+    """Coerce a coordinate scalar (numeric or datetime) to float."""
+    if is_datetime_scalar(val):
+        return datetime_scalar_to_unix_seconds(val)
+    return float(val)
+
+
+def _is_stdlib_datetime_scalar(obj: Any) -> bool:
+    """Return True if `obj` is a Python `datetime.datetime`, `datetime.date`, `np.datetime64`, or `pd.Timestamp`."""
+    return is_datetime_scalar(obj)
 
 
 def _first_non_null_object(arr: np.ndarray) -> Any:
