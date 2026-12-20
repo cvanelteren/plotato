@@ -296,6 +296,54 @@ int32_t plotato_add_grouped_violin(
 );
 
 /**
+/**
+ * Add a publication-grade raincloud plot (half-KDE cloud + compact quartile box
+ * + deterministic beeswarm rain) to subplot `axes_id`.
+ *
+ * `group_values` concatenates all `n_groups` sample groups according to `group_lens`.
+ * `group_labels` may be `NULL`, or an array of `n_groups` optional UTF-8 strings.
+ * Pass `horizontal != 0` for horizontal orientation (values on x, categories on y).
+ * Pass `width <= 0.0` for the default cloud width (`0.38`).
+ * Pass non-zero `show_box`, `show_means`, or `show_rain` to enable those layers.
+ */
+int32_t plotato_add_raincloud(
+    PlotatoFigure *fig,
+    uint32_t axes_id,
+    const double *group_values,
+    const size_t *group_lens,
+    const char *const *group_labels,
+    size_t n_groups,
+    int32_t horizontal,
+    double width,
+    int32_t show_box,
+    int32_t show_means,
+    int32_t show_rain
+);
+
+/**
+ * Add a stacked overlapping KDE ridgeline (joy) plot to subplot `axes_id`.
+ *
+ * `group_values` concatenates all `n_groups` sample groups according to `group_lens`.
+ * `group_labels` may be `NULL`, or an array of `n_groups` optional UTF-8 strings.
+ * Pass `overlap <= 0.0` for the default vertical overlap ratio (`1.5`).
+ * Pass `bandwidth <= 0.0` for automatic Silverman KDE bandwidth selection.
+ * Pass non-zero `show_medians` to draw vertical median ticks on each ridge.
+ * `cmap` may be `NULL` or empty to use the active theme color cycle.
+ */
+int32_t plotato_add_ridgeline(
+    PlotatoFigure *fig,
+    uint32_t axes_id,
+    const double *group_values,
+    const size_t *group_lens,
+    const char *const *group_labels,
+    size_t n_groups,
+    double overlap,
+    double bandwidth,
+    int32_t show_medians,
+    const char *cmap
+);
+
+/**
  * Add a squarified treemap with `len` items to subplot `axes_id`.
  *
  * `labels` may be `NULL` to omit text labels, or an array of `len` optional
