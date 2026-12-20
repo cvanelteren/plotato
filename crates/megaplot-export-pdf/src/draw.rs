@@ -22,7 +22,7 @@ use megaplot_geo::{
     GeoProjection, WcsSpec, geo_tick_labels, graticule_lines, graticule_lines_shifted,
     lonlat_to_sphere3d, project_lonlat, project_lonlat_shifted, project_polyline_lonlat_shifted,
     projection_bounds, projection_extent_boundary, projection_extent_bounds, world_borders,
-    world_coastlines, world_lakes, world_rivers,
+    world_coastlines, world_innerborders, world_lakes, world_rivers,
 };
 use megaplot_layout::{AxesLayout, ColorbarLayout, LayoutResult, LegendLayout, Rect};
 use megaplot_style::{
@@ -125,6 +125,8 @@ fn render_axes(
             border_color,
             river_color,
             lake_color,
+            show_innerborders,
+            innerborders_color,
         } => {
             let geo_cfg = GeoRenderConfig {
                 projection: *projection,
@@ -151,6 +153,8 @@ fn render_axes(
                 border_color: *border_color,
                 river_color: *river_color,
                 lake_color: *lake_color,
+                show_innerborders: *show_innerborders,
+                innerborders_color: *innerborders_color,
             };
             render_axes_geo(surface, spec, ax_spec, ax_layout, &geo_cfg, theme, fonts)?;
         }
@@ -6368,6 +6372,8 @@ struct GeoRenderConfig {
     border_color: Option<Color>,
     river_color: Option<Color>,
     lake_color: Option<Color>,
+    show_innerborders: bool,
+    innerborders_color: Option<Color>,
 }
 
 fn render_axes_geo(
@@ -6544,6 +6550,22 @@ fn render_axes_geo(
                 center_lon,
                 &mapper,
                 border_col,
+                0.45,
+            );
+        }
+
+        // Sub-national administrative borders (states / provinces)
+        if cfg.show_innerborders {
+            let inner_col = cfg
+                .innerborders_color
+                .unwrap_or_else(|| Color::from_rgba8(0x80, 0x80, 0x80, 255));
+            render_geo_polylines(
+                surface,
+                world_innerborders(),
+                projection,
+                center_lon,
+                &mapper,
+                inner_col,
                 0.45,
             );
         }

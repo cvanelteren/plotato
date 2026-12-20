@@ -1297,6 +1297,8 @@ mod tests {
             border_color: None,
             river_color: None,
             lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
         };
         fig.axes[1].projection = AxesProjection::Geo {
             projection: megaplot_core::GeoProjection::Orthographic {
@@ -1326,6 +1328,8 @@ mod tests {
             border_color: None,
             river_color: None,
             lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
         };
         fig.axes[2].projection = AxesProjection::Globe3D {
             camera: Camera3D::default(),
@@ -2212,6 +2216,8 @@ mod tests {
             border_color: None,
             river_color: None,
             lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
         };
         // Polar NorthPolarStereo with boundinglat = 60.0
         fig.axes[1].projection = AxesProjection::Geo {
@@ -2239,6 +2245,8 @@ mod tests {
             border_color: None,
             river_color: None,
             lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
         };
 
         let layout = solve_layout(&fig).unwrap();

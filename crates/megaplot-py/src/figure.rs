@@ -5,12 +5,12 @@ use crate::numpy_extract::{
     extract_mesh_vertices, extract_points_2d, extract_scalar_or_1d_f64,
 };
 use crate::parse::{
-    parse_abc_location, parse_aspect, parse_backend_kind, parse_color_norm, parse_color_spec,
-    parse_cycle, parse_font_weight, parse_formatter_spec, parse_geo_projection,
-    parse_guide_target, parse_hatch, parse_interpolation, parse_legend_entries,
-    parse_legend_location, parse_linestyle, parse_locator_spec, parse_marker, parse_scale_kind,
-    parse_share_mode, parse_side, parse_spines, parse_step_mode, parse_text_align,
-    parse_theme_override, parse_tick_direction,
+    GeoProjectionExtra, parse_abc_location, parse_aspect, parse_backend_kind, parse_color_norm,
+    parse_color_spec, parse_cycle, parse_font_weight, parse_formatter_spec,
+    parse_geo_projection_with_extra, parse_guide_target, parse_hatch, parse_interpolation,
+    parse_legend_entries, parse_legend_location, parse_linestyle, parse_locator_spec, parse_marker,
+    parse_scale_kind, parse_share_mode, parse_side, parse_spines, parse_step_mode,
+    parse_text_align, parse_theme_override, parse_tick_direction,
 };
 use megaplot_core::{
     AbcConfig, AbcLocation, AnnotationSpec, AxesProjection, AxesSpec, BackendKind, BoxGroupData,
@@ -1110,7 +1110,15 @@ impl FigureHandle {
         coast_color = None,
         border_color = None,
         river_color = None,
-        lake_color = None
+        lake_color = None,
+        show_innerborders = None,
+        innerborders_color = None,
+        pole_lon = None,
+        pole_lat = None,
+        central_rotated_lon = None,
+        zone = None,
+        southern = None,
+        std_parallel = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn set_axes_projection_geo(
@@ -1143,6 +1151,14 @@ impl FigureHandle {
         border_color: Option<&str>,
         river_color: Option<&str>,
         lake_color: Option<&str>,
+        show_innerborders: Option<bool>,
+        innerborders_color: Option<&str>,
+        pole_lon: Option<f64>,
+        pole_lat: Option<f64>,
+        central_rotated_lon: Option<f64>,
+        zone: Option<u8>,
+        southern: Option<bool>,
+        std_parallel: Option<f64>,
     ) -> PyResult<()> {
         if let Some((a, b)) = lonlim
             && (!a.is_finite() || !b.is_finite())
@@ -1166,12 +1182,20 @@ impl FigureHandle {
             ensure_positive_finite(step, "lat_step")?;
         }
 
-        let geo_proj = parse_geo_projection(
+        let geo_proj = parse_geo_projection_with_extra(
             projection,
             center_lon,
             center_lat,
             std_parallels,
             satellite_height,
+            GeoProjectionExtra {
+                pole_lon,
+                pole_lat,
+                central_rotated_lon,
+                zone,
+                southern,
+                std_parallel,
+            },
         )?;
         let theme_cycle = self.spec.theme.cycle.clone();
         let ax = self.axes_mut(axes_id)?;
@@ -1192,6 +1216,9 @@ impl FigureHandle {
             .map(|c| parse_color_spec(c, Some(active_cycle)))
             .transpose()?;
         let parsed_lake = lake_color
+            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .transpose()?;
+        let parsed_innerborders = innerborders_color
             .map(|c| parse_color_spec(c, Some(active_cycle)))
             .transpose()?;
         ax.projection = AxesProjection::Geo {
@@ -1219,6 +1246,8 @@ impl FigureHandle {
             border_color: parsed_border,
             river_color: parsed_river,
             lake_color: parsed_lake,
+            show_innerborders: show_innerborders.unwrap_or(false),
+            innerborders_color: parsed_innerborders,
         };
         Ok(())
     }
@@ -1247,7 +1276,10 @@ impl FigureHandle {
         coast_color = None,
         border_color = None,
         river_color = None,
-        lake_color = None
+        lake_color = None,
+        innerborders = None,
+        show_innerborders = None,
+        innerborders_color = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn configure_geo(
@@ -1276,6 +1308,9 @@ impl FigureHandle {
         border_color: Option<&str>,
         river_color: Option<&str>,
         lake_color: Option<&str>,
+        innerborders: Option<bool>,
+        show_innerborders: Option<bool>,
+        innerborders_color: Option<&str>,
     ) -> PyResult<()> {
         if let Some(clon) = center_lon
             && !clon.is_finite()
@@ -1325,6 +1360,9 @@ impl FigureHandle {
         let parsed_lake = lake_color
             .map(|c| parse_color_spec(c, Some(active_cycle)))
             .transpose()?;
+        let parsed_innerborders = innerborders_color
+            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .transpose()?;
 
         let AxesProjection::Geo {
             projection,
@@ -1351,6 +1389,8 @@ impl FigureHandle {
             border_color: bc_field,
             river_color: rc_field,
             lake_color: lk_field,
+            show_innerborders: sib_field,
+            innerborders_color: ibc_field,
         } = &mut ax.projection
         else {
             return Err(PyValueError::new_err(format!(
@@ -1427,6 +1467,12 @@ impl FigureHandle {
         }
         if let Some(v) = parsed_lake {
             *lk_field = Some(v);
+        }
+        if let Some(v) = innerborders.or(show_innerborders) {
+            *sib_field = v;
+        }
+        if let Some(v) = parsed_innerborders {
+            *ibc_field = Some(v);
         }
         Ok(())
     }

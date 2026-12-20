@@ -202,6 +202,8 @@ mod tests {
             border_color: None,
             river_color: None,
             lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
         }
     }
 
@@ -2560,6 +2562,8 @@ mod tests {
                 border_color: Some(Color::from_hex("#445566").unwrap()),
                 river_color: Some(Color::from_hex("#2266aa").unwrap()),
                 lake_color: Some(Color::from_hex("#77bbee").unwrap()),
+                show_innerborders: false,
+                innerborders_color: None,
             };
             ax0.set_title("Great Lakes Regional");
         }
@@ -2718,6 +2722,8 @@ mod tests {
                 border_color: None,
                 river_color: None,
                 lake_color: None,
+                show_innerborders: false,
+                innerborders_color: None,
             };
             ax1.config.x_color = Some(geo_col);
             ax1.config.y_color = Some(geo_col);

@@ -12,7 +12,7 @@ use megaplot_geo::{
     build_globe_mesh, geo_tick_labels, graticule_lines_shifted, lonlat_to_sphere3d,
     project_lonlat_shifted, project_polyline_lonlat_shifted, projection_bounds,
     projection_extent_boundary, projection_extent_bounds, world_borders, world_coastlines,
-    world_lakes, world_rivers,
+    world_innerborders, world_lakes, world_rivers,
 };
 use megaplot_layout::{AxesLayout, Rect, TwinAxisLayout};
 use megaplot_style::{
@@ -2108,6 +2108,8 @@ pub(crate) struct GeoRenderParams {
     pub border_color: Option<Color>,
     pub river_color: Option<Color>,
     pub lake_color: Option<Color>,
+    pub show_innerborders: bool,
+    pub innerborders_color: Option<Color>,
 }
 
 fn geo_effective_lat_range(
@@ -2861,6 +2863,52 @@ pub(crate) fn tessellate_axes_geo(
                                 .collect();
                             if pts.len() >= 2 {
                                 sb.b2.push_solid_polyline(&pts, 0.4, border_col);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 3c2. Sub-national inner borders (default #808080, 0.45 pt)
+    if params.show_innerborders {
+        let inner_col = params
+            .innerborders_color
+            .map(|c| color_to_arr(c, 1.0))
+            .unwrap_or_else(|| color_to_arr(Color::from_rgba8(0x80, 0x80, 0x80, 255), 0.85));
+        for &poly in world_innerborders() {
+            match projection {
+                GeoProjection::Orthographic {
+                    center_lon: ortho_clon,
+                    center_lat: ortho_clat,
+                } => {
+                    for seg in orthographic_clip_polyline(poly, ortho_clon, ortho_clat) {
+                        let pts: Vec<(f64, f64)> = seg
+                            .iter()
+                            .filter_map(|&[mx, my]| mapper.map_point(mx, my))
+                            .collect();
+                        if pts.len() >= 2 {
+                            sb.b2.push_solid_polyline(&pts, 0.45, inner_col);
+                        }
+                    }
+                }
+                _ => {
+                    for piece in clip_geo_polylines_for_render(
+                        poly,
+                        projection,
+                        params.lonlim,
+                        params.latlim,
+                        params.boundinglat,
+                        params.round_boundary,
+                    ) {
+                        for seg in project_polyline_lonlat_shifted(&piece, projection, center_lon) {
+                            let pts: Vec<(f64, f64)> = seg
+                                .iter()
+                                .filter_map(|&[mx, my]| mapper.map_point(mx, my))
+                                .collect();
+                            if pts.len() >= 2 {
+                                sb.b2.push_solid_polyline(&pts, 0.45, inner_col);
                             }
                         }
                     }

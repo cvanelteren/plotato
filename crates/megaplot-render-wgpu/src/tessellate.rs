@@ -1161,6 +1161,8 @@ fn tessellate_axes_recursive(
             border_color,
             river_color,
             lake_color,
+            show_innerborders,
+            innerborders_color,
         } => {
             tessellate_v2::tessellate_axes_geo(
                 sb,
@@ -1191,6 +1193,8 @@ fn tessellate_axes_recursive(
                     border_color: *border_color,
                     river_color: *river_color,
                     lake_color: *lake_color,
+                    show_innerborders: *show_innerborders,
+                    innerborders_color: *innerborders_color,
                 },
             )?;
         }

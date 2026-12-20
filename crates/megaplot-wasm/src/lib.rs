@@ -675,6 +675,8 @@ mod tests {
             border_color: None,
             river_color: None,
             lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
         };
         ax1.add_scatter(
             vec![-74.0, 2.35, 139.69],
@@ -1058,6 +1060,8 @@ mod tests {
             border_color: None,
             river_color: None,
             lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
         };
         fig.axes[5].add_scatter(vec![0.0, 10.0], vec![20.0, 45.0], Some("Pts"), &Theme::ultraplot());
 
@@ -1111,6 +1115,8 @@ mod tests {
                 border_color: None,
                 river_color: None,
                 lake_color: None,
+                show_innerborders: false,
+                innerborders_color: None,
             };
             let ghtml = render_interactive_html(&gfig).unwrap();
             let gpayload = extract_json_payload(&ghtml);

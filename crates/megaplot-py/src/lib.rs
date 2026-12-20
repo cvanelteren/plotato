@@ -767,6 +767,14 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             assert!(matches!(
@@ -1390,6 +1398,14 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
 
@@ -1923,6 +1939,14 @@ mod tests {
             None,
             Some(true),
             Some(true),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
             None,
             None,
             None,
@@ -2847,6 +2871,14 @@ mod tests {
             Some("#222222"),
             Some("#336699"),
             Some("#99ccff"),
+            Some(true),
+            Some("#777777"),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
         )
         .unwrap();
 
@@ -2869,6 +2901,8 @@ mod tests {
                 border_color,
                 river_color,
                 lake_color,
+                show_innerborders,
+                innerborders_color,
                 ..
             } => {
                 assert_eq!(
@@ -2895,6 +2929,8 @@ mod tests {
                 assert_eq!(border_color.unwrap().to_hex(), "#222222");
                 assert_eq!(river_color.unwrap().to_hex(), "#336699");
                 assert_eq!(lake_color.unwrap().to_hex(), "#99ccff");
+                assert!(*show_innerborders);
+                assert_eq!(innerborders_color.unwrap().to_hex(), "#777777");
             }
             other => panic!("expected Geo projection, got {other:?}"),
         }
@@ -2925,6 +2961,9 @@ mod tests {
             None,
             None,
             None,
+            Some(false),
+            None,
+            Some("#555555"),
         )
         .unwrap();
 
@@ -2941,6 +2980,8 @@ mod tests {
                 round_boundary,
                 show_minor_graticules,
                 coast_color,
+                show_innerborders,
+                innerborders_color,
                 ..
             } => {
                 assert_eq!(
@@ -2961,6 +3002,8 @@ mod tests {
                 assert!(*round_boundary);
                 assert_eq!(*show_minor_graticules, Some(false));
                 assert_eq!(coast_color.unwrap().to_hex(), "#444444");
+                assert!(!*show_innerborders);
+                assert_eq!(innerborders_color.unwrap().to_hex(), "#555555");
             }
             other => panic!("expected Geo projection, got {other:?}"),
         }
@@ -2968,7 +3011,7 @@ mod tests {
         assert!(
             h.configure_geo(
                 1, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None, None, None, None, None, None, None, None, None,
+                None, None, None, None, None, None, None, None, None, None, None, None, None,
             )
             .is_err()
         );
@@ -3643,5 +3686,165 @@ fmt_obj = CustomFmt()
             let png = h.to_png(py, None).unwrap();
             assert!(png.as_bytes().starts_with(b"\x89PNG"));
         });
+    }
+
+    #[test]
+    fn parse_geo_projection_supports_all_12_new_variants_and_innerborders() {
+        use crate::parse::{GeoProjectionExtra, parse_geo_projection_with_extra};
+        use megaplot_core::GeoProjection;
+
+        assert_eq!(
+            parse_geo_projection_with_extra(
+                "rotpole",
+                None,
+                None,
+                None,
+                None,
+                GeoProjectionExtra {
+                    pole_lon: Some(15.0),
+                    pole_lat: Some(42.0),
+                    central_rotated_lon: Some(5.0),
+                    ..Default::default()
+                },
+            )
+            .unwrap(),
+            GeoProjection::RotatedPole {
+                pole_lon: 15.0,
+                pole_lat: 42.0,
+                central_rotated_lon: 5.0,
+            }
+        );
+
+        assert_eq!(
+            parse_geo_projection_with_extra(
+                "utm",
+                None,
+                None,
+                None,
+                None,
+                GeoProjectionExtra {
+                    zone: Some(33),
+                    southern: Some(true),
+                    ..Default::default()
+                },
+            )
+            .unwrap(),
+            GeoProjection::UTM {
+                zone: 33,
+                southern: true,
+            }
+        );
+
+        assert_eq!(
+            parse_geo_projection_with_extra(
+                "nsper",
+                Some(-75.0),
+                Some(40.0),
+                None,
+                Some(2_000_000.0),
+                GeoProjectionExtra::default(),
+            )
+            .unwrap(),
+            GeoProjection::NearsidePerspective {
+                center_lon: -75.0,
+                center_lat: 40.0,
+                satellite_height: 2_000_000.0,
+            }
+        );
+
+        assert_eq!(
+            parse_geo_projection_with_extra(
+                "cea",
+                Some(10.0),
+                None,
+                None,
+                None,
+                GeoProjectionExtra {
+                    std_parallel: Some(30.0),
+                    ..Default::default()
+                },
+            )
+            .unwrap(),
+            GeoProjection::CylindricalEqualArea {
+                center_lon: 10.0,
+                std_parallel: 30.0,
+            }
+        );
+        assert_eq!(
+            parse_geo_projection_with_extra(
+                "behrmann",
+                None,
+                None,
+                None,
+                None,
+                GeoProjectionExtra::default(),
+            )
+            .unwrap(),
+            GeoProjection::CylindricalEqualArea {
+                center_lon: 0.0,
+                std_parallel: 30.0,
+            }
+        );
+        assert_eq!(
+            parse_geo_projection_with_extra(
+                "peters",
+                None,
+                None,
+                None,
+                None,
+                GeoProjectionExtra::default(),
+            )
+            .unwrap(),
+            GeoProjection::CylindricalEqualArea {
+                center_lon: 0.0,
+                std_parallel: 45.0,
+            }
+        );
+
+        // Validation errors
+        assert!(
+            parse_geo_projection_with_extra(
+                "utm",
+                None,
+                None,
+                None,
+                None,
+                GeoProjectionExtra {
+                    zone: Some(61),
+                    ..Default::default()
+                },
+            )
+            .is_err()
+        );
+        assert!(
+            parse_geo_projection_with_extra(
+                "cea",
+                None,
+                None,
+                None,
+                None,
+                GeoProjectionExtra {
+                    std_parallel: Some(90.0),
+                    ..Default::default()
+                },
+            )
+            .is_err()
+        );
+
+        // Every built-in projection name parses cleanly
+        for name in megaplot_geo::GeoProjection::builtin_names() {
+            assert!(
+                parse_geo_projection_with_extra(
+                    name,
+                    None,
+                    None,
+                    None,
+                    None,
+                    GeoProjectionExtra::default(),
+                )
+                .is_ok(),
+                "failed to parse built-in projection {name}"
+            );
+        }
     }
 }

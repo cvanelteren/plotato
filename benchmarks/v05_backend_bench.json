@@ -1,0 +1,800 @@
+{
+  "schema_version": 1,
+  "timestamp_utc": "2026-12-20T07:31:45.507047+00:00",
+  "megaplot_version": "0.3.0",
+  "ultraplot_version": "2.7.1.dev5+g722a872d4",
+  "matplotlib_version": "3.11.2",
+  "cartopy_version": "0.25.0",
+  "python_version": "3.13.0",
+  "platform": "Linux-7.3.8-zen1-1-zen-x86_64-with-glibc2.44",
+  "cpu": "x86_64",
+  "dpi": 150,
+  "warmup": 1,
+  "reps": 5,
+  "git": {
+    "commit": "881a312",
+    "branch": "cvanelteren/implement-megaplot-rust-engine"
+  },
+  "workloads": {
+    "Multi-Subplot 2\u00d72": {
+      "note": "4 subplots, 3 lines \u00d7 500 pts, legend, suptitle",
+      "megaplot": {
+        "png": {
+          "median_ms": 5.7,
+          "min_ms": 5.536,
+          "max_ms": 6.337,
+          "samples_ms": [
+            5.693,
+            6.337,
+            5.7,
+            5.536,
+            5.713
+          ],
+          "output_bytes": 197978
+        },
+        "svg": {
+          "median_ms": 2.202,
+          "min_ms": 2.012,
+          "max_ms": 2.457,
+          "samples_ms": [
+            2.202,
+            2.012,
+            2.025,
+            2.457,
+            2.332
+          ],
+          "output_bytes": 127699
+        },
+        "pdf": {
+          "median_ms": 9.069,
+          "min_ms": 8.864,
+          "max_ms": 9.259,
+          "samples_ms": [
+            8.881,
+            9.259,
+            9.069,
+            9.182,
+            8.864
+          ],
+          "output_bytes": 61551
+        },
+        "typst": {
+          "median_ms": 2.247,
+          "min_ms": 2.211,
+          "max_ms": 2.366,
+          "samples_ms": [
+            2.366,
+            2.247,
+            2.211,
+            2.25,
+            2.222
+          ],
+          "output_bytes": 129985
+        },
+        "html": {
+          "median_ms": 5.235,
+          "min_ms": 5.201,
+          "max_ms": 5.373,
+          "samples_ms": [
+            5.373,
+            5.235,
+            5.242,
+            5.201,
+            5.224
+          ],
+          "output_bytes": 417860
+        }
+      },
+      "ultraplot": {
+        "png": {
+          "median_ms": 398.231,
+          "min_ms": 391.56,
+          "max_ms": 408.458,
+          "samples_ms": [
+            398.231,
+            401.807,
+            408.458,
+            394.132,
+            391.56
+          ],
+          "output_bytes": 193766
+        },
+        "svg": {
+          "median_ms": 348.599,
+          "min_ms": 343.127,
+          "max_ms": 500.008,
+          "samples_ms": [
+            348.599,
+            350.854,
+            348.058,
+            343.127,
+            500.008
+          ],
+          "output_bytes": 90615
+        },
+        "pdf": {
+          "median_ms": 365.261,
+          "min_ms": 356.783,
+          "max_ms": 427.558,
+          "samples_ms": [
+            359.582,
+            356.783,
+            365.261,
+            427.558,
+            368.983
+          ],
+          "output_bytes": 25450
+        }
+      },
+      "matplotlib": {
+        "png": {
+          "median_ms": 248.036,
+          "min_ms": 244.249,
+          "max_ms": 407.243,
+          "samples_ms": [
+            244.249,
+            248.036,
+            264.723,
+            247.656,
+            407.243
+          ],
+          "output_bytes": 101345
+        },
+        "svg": {
+          "median_ms": 243.718,
+          "min_ms": 227.676,
+          "max_ms": 288.214,
+          "samples_ms": [
+            288.214,
+            243.718,
+            245.553,
+            237.343,
+            227.676
+          ],
+          "output_bytes": 79400
+        },
+        "pdf": {
+          "median_ms": 232.497,
+          "min_ms": 229.863,
+          "max_ms": 243.932,
+          "samples_ms": [
+            232.497,
+            235.284,
+            232.193,
+            243.932,
+            229.863
+          ],
+          "output_bytes": 25029
+        }
+      },
+      "speedup_png": {
+        "vs_matplotlib": 43.52,
+        "vs_ultraplot": 69.87
+      }
+    },
+    "Dense Scatter 50k": {
+      "note": "50,000 points with colormap",
+      "megaplot": {
+        "png": {
+          "median_ms": 18.033,
+          "min_ms": 17.688,
+          "max_ms": 18.537,
+          "samples_ms": [
+            18.163,
+            17.688,
+            18.537,
+            18.033,
+            18.018
+          ],
+          "output_bytes": 193491
+        },
+        "svg": {
+          "median_ms": 32.871,
+          "min_ms": 31.87,
+          "max_ms": 33.695,
+          "samples_ms": [
+            33.695,
+            32.502,
+            31.87,
+            33.041,
+            32.871
+          ],
+          "output_bytes": 2902557
+        },
+        "pdf": {
+          "median_ms": 660.277,
+          "min_ms": 652.068,
+          "max_ms": 669.739,
+          "samples_ms": [
+            660.597,
+            657.071,
+            660.277,
+            669.739,
+            652.068
+          ],
+          "output_bytes": 3506144
+        },
+        "typst": {
+          "median_ms": 39.018,
+          "min_ms": 37.695,
+          "max_ms": 39.136,
+          "samples_ms": [
+            39.018,
+            39.136,
+            39.101,
+            37.695,
+            38.931
+          ],
+          "output_bytes": 3303663
+        },
+        "html": {
+          "median_ms": 44.174,
+          "min_ms": 43.264,
+          "max_ms": 44.63,
+          "samples_ms": [
+            44.63,
+            44.331,
+            43.264,
+            44.103,
+            44.174
+          ],
+          "output_bytes": 3030577
+        }
+      },
+      "ultraplot": {
+        "png": {
+          "median_ms": 964.046,
+          "min_ms": 959.775,
+          "max_ms": 969.079,
+          "samples_ms": [
+            968.614,
+            959.775,
+            963.465,
+            969.079,
+            964.046
+          ],
+          "output_bytes": 158539
+        },
+        "svg": {
+          "median_ms": 3312.868,
+          "min_ms": 2933.5,
+          "max_ms": 4528.797,
+          "samples_ms": [
+            4528.797,
+            4336.058,
+            3312.868,
+            2997.248,
+            2933.5
+          ],
+          "output_bytes": 8849576
+        },
+        "pdf": {
+          "median_ms": 4014.813,
+          "min_ms": 3984.63,
+          "max_ms": 4179.495,
+          "samples_ms": [
+            4179.495,
+            4039.068,
+            3997.058,
+            3984.63,
+            4014.813
+          ],
+          "output_bytes": 1049093
+        }
+      },
+      "matplotlib": {
+        "png": {
+          "median_ms": 530.629,
+          "min_ms": 526.098,
+          "max_ms": 557.424,
+          "samples_ms": [
+            526.098,
+            557.424,
+            541.423,
+            530.629,
+            526.976
+          ],
+          "output_bytes": 143525
+        },
+        "svg": {
+          "median_ms": 2511.483,
+          "min_ms": 2470.274,
+          "max_ms": 2538.859,
+          "samples_ms": [
+            2533.544,
+            2538.859,
+            2476.246,
+            2470.274,
+            2511.483
+          ],
+          "output_bytes": 8844061
+        },
+        "pdf": {
+          "median_ms": 3579.65,
+          "min_ms": 3513.459,
+          "max_ms": 3591.686,
+          "samples_ms": [
+            3591.686,
+            3582.846,
+            3545.136,
+            3579.65,
+            3513.459
+          ],
+          "output_bytes": 1047752
+        }
+      },
+      "speedup_png": {
+        "vs_matplotlib": 29.43,
+        "vs_ultraplot": 53.46
+      }
+    },
+    "Contourf + Colorbar": {
+      "note": "100\u00d7100 grid, 12 levels, discrete outer colorbar",
+      "megaplot": {
+        "png": {
+          "median_ms": 12.051,
+          "min_ms": 11.962,
+          "max_ms": 12.071,
+          "samples_ms": [
+            12.064,
+            12.051,
+            12.071,
+            12.045,
+            11.962
+          ],
+          "output_bytes": 73133
+        },
+        "svg": {
+          "median_ms": 21.954,
+          "min_ms": 21.239,
+          "max_ms": 22.382,
+          "samples_ms": [
+            21.479,
+            21.239,
+            21.954,
+            22.154,
+            22.382
+          ],
+          "output_bytes": 1261474
+        },
+        "pdf": {
+          "median_ms": 87.451,
+          "min_ms": 87.257,
+          "max_ms": 88.607,
+          "samples_ms": [
+            88.594,
+            87.368,
+            87.257,
+            88.607,
+            87.451
+          ],
+          "output_bytes": 267255
+        },
+        "typst": {
+          "median_ms": 25.101,
+          "min_ms": 24.598,
+          "max_ms": 26.516,
+          "samples_ms": [
+            26.516,
+            25.101,
+            24.598,
+            25.872,
+            24.942
+          ],
+          "output_bytes": 1262850
+        },
+        "html": {
+          "median_ms": 26.554,
+          "min_ms": 25.449,
+          "max_ms": 29.024,
+          "samples_ms": [
+            29.024,
+            26.342,
+            26.554,
+            26.594,
+            25.449
+          ],
+          "output_bytes": 1307008
+        }
+      },
+      "ultraplot": {
+        "png": {
+          "median_ms": 210.526,
+          "min_ms": 203.245,
+          "max_ms": 245.818,
+          "samples_ms": [
+            203.354,
+            245.818,
+            211.778,
+            203.245,
+            210.526
+          ],
+          "output_bytes": 32486
+        },
+        "svg": {
+          "median_ms": 174.222,
+          "min_ms": 169.98,
+          "max_ms": 194.713,
+          "samples_ms": [
+            172.354,
+            194.713,
+            174.222,
+            177.538,
+            169.98
+          ],
+          "output_bytes": 132697
+        },
+        "pdf": {
+          "median_ms": 181.831,
+          "min_ms": 181.225,
+          "max_ms": 302.151,
+          "samples_ms": [
+            197.958,
+            302.151,
+            181.225,
+            181.831,
+            181.437
+          ],
+          "output_bytes": 33694
+        }
+      },
+      "matplotlib": {
+        "png": {
+          "median_ms": 128.207,
+          "min_ms": 117.445,
+          "max_ms": 144.67,
+          "samples_ms": [
+            144.67,
+            117.445,
+            119.674,
+            133.647,
+            128.207
+          ],
+          "output_bytes": 24933
+        },
+        "svg": {
+          "median_ms": 115.37,
+          "min_ms": 110.813,
+          "max_ms": 134.975,
+          "samples_ms": [
+            122.566,
+            112.124,
+            134.975,
+            115.37,
+            110.813
+          ],
+          "output_bytes": 132005
+        },
+        "pdf": {
+          "median_ms": 119.234,
+          "min_ms": 117.607,
+          "max_ms": 131.099,
+          "samples_ms": [
+            117.607,
+            124.328,
+            119.234,
+            119.065,
+            131.099
+          ],
+          "output_bytes": 33087
+        }
+      },
+      "speedup_png": {
+        "vs_matplotlib": 10.64,
+        "vs_ultraplot": 17.47
+      }
+    },
+    "Global Geo Map": {
+      "note": "Robinson projection, coastlines, graticule, 60\u00d7120 field (Cartopy)",
+      "megaplot": {
+        "png": {
+          "median_ms": 21.803,
+          "min_ms": 21.293,
+          "max_ms": 22.269,
+          "samples_ms": [
+            22.269,
+            21.293,
+            21.803,
+            22.001,
+            21.41
+          ],
+          "output_bytes": 145727
+        },
+        "svg": {
+          "median_ms": 32.419,
+          "min_ms": 32.404,
+          "max_ms": 32.582,
+          "samples_ms": [
+            32.419,
+            32.582,
+            32.41,
+            32.427,
+            32.404
+          ],
+          "output_bytes": 1551754
+        },
+        "pdf": {
+          "median_ms": 120.011,
+          "min_ms": 119.886,
+          "max_ms": 120.788,
+          "samples_ms": [
+            119.886,
+            120.011,
+            120.57,
+            120.788,
+            119.988
+          ],
+          "output_bytes": 463348
+        },
+        "typst": {
+          "median_ms": 35.659,
+          "min_ms": 35.606,
+          "max_ms": 36.591,
+          "samples_ms": [
+            35.638,
+            35.659,
+            35.689,
+            36.591,
+            35.606
+          ],
+          "output_bytes": 1552606
+        },
+        "html": {
+          "median_ms": 39.289,
+          "min_ms": 39.241,
+          "max_ms": 39.4,
+          "samples_ms": [
+            39.289,
+            39.4,
+            39.315,
+            39.244,
+            39.241
+          ],
+          "output_bytes": 1597272
+        }
+      },
+      "ultraplot": {
+        "png": {
+          "median_ms": 657.562,
+          "min_ms": 644.959,
+          "max_ms": 689.086,
+          "samples_ms": [
+            657.562,
+            648.611,
+            644.959,
+            670.577,
+            689.086
+          ],
+          "output_bytes": 93084
+        },
+        "svg": {
+          "median_ms": 737.455,
+          "min_ms": 701.662,
+          "max_ms": 792.585,
+          "samples_ms": [
+            706.614,
+            701.662,
+            792.585,
+            787.603,
+            737.455
+          ],
+          "output_bytes": 318628
+        },
+        "pdf": {
+          "median_ms": 824.665,
+          "min_ms": 747.242,
+          "max_ms": 876.255,
+          "samples_ms": [
+            747.242,
+            824.665,
+            839.172,
+            876.255,
+            771.757
+          ],
+          "output_bytes": 96355
+        }
+      },
+      "matplotlib": {
+        "png": {
+          "median_ms": 1167.191,
+          "min_ms": 1160.235,
+          "max_ms": 1244.78,
+          "samples_ms": [
+            1239.906,
+            1162.847,
+            1167.191,
+            1160.235,
+            1244.78
+          ],
+          "output_bytes": 112634
+        },
+        "svg": {
+          "median_ms": 1220.432,
+          "min_ms": 1179.049,
+          "max_ms": 1309.679,
+          "samples_ms": [
+            1220.432,
+            1309.679,
+            1221.575,
+            1179.049,
+            1196.584
+          ],
+          "output_bytes": 312194
+        },
+        "pdf": {
+          "median_ms": 1187.793,
+          "min_ms": 1147.859,
+          "max_ms": 1263.31,
+          "samples_ms": [
+            1147.859,
+            1154.302,
+            1198.124,
+            1263.31,
+            1187.793
+          ],
+          "output_bytes": 99781
+        }
+      },
+      "speedup_png": {
+        "vs_matplotlib": 53.53,
+        "vs_ultraplot": 30.16
+      }
+    },
+    "3D Surface 60\u00d760": {
+      "note": "60\u00d760 Z surface mesh",
+      "megaplot": {
+        "png": {
+          "median_ms": 6.297,
+          "min_ms": 5.804,
+          "max_ms": 6.888,
+          "samples_ms": [
+            6.038,
+            6.888,
+            6.739,
+            6.297,
+            5.804
+          ],
+          "output_bytes": 135896
+        },
+        "svg": {
+          "median_ms": 6.669,
+          "min_ms": 6.611,
+          "max_ms": 6.749,
+          "samples_ms": [
+            6.669,
+            6.749,
+            6.635,
+            6.678,
+            6.611
+          ],
+          "output_bytes": 535992
+        },
+        "pdf": {
+          "median_ms": 27.707,
+          "min_ms": 27.406,
+          "max_ms": 28.654,
+          "samples_ms": [
+            28.654,
+            27.406,
+            27.677,
+            27.707,
+            28.195
+          ],
+          "output_bytes": 119889
+        },
+        "typst": {
+          "median_ms": 8.033,
+          "min_ms": 7.938,
+          "max_ms": 8.675,
+          "samples_ms": [
+            8.033,
+            8.001,
+            7.938,
+            8.675,
+            8.327
+          ],
+          "output_bytes": 571977
+        },
+        "html": {
+          "median_ms": 10.649,
+          "min_ms": 10.299,
+          "max_ms": 11.19,
+          "samples_ms": [
+            11.19,
+            10.72,
+            10.299,
+            10.649,
+            10.351
+          ],
+          "output_bytes": 853867
+        }
+      },
+      "ultraplot": {
+        "png": {
+          "median_ms": 159.297,
+          "min_ms": 157.225,
+          "max_ms": 205.516,
+          "samples_ms": [
+            157.225,
+            205.516,
+            158.484,
+            159.297,
+            166.296
+          ],
+          "output_bytes": 148429
+        },
+        "svg": {
+          "median_ms": 181.507,
+          "min_ms": 171.628,
+          "max_ms": 214.01,
+          "samples_ms": [
+            171.628,
+            214.01,
+            181.507,
+            177.271,
+            183.724
+          ],
+          "output_bytes": 258943
+        },
+        "pdf": {
+          "median_ms": 201.194,
+          "min_ms": 196.17,
+          "max_ms": 327.066,
+          "samples_ms": [
+            204.464,
+            327.066,
+            197.273,
+            201.194,
+            196.17
+          ],
+          "output_bytes": 65778
+        }
+      },
+      "matplotlib": {
+        "png": {
+          "median_ms": 132.029,
+          "min_ms": 128.647,
+          "max_ms": 138.92,
+          "samples_ms": [
+            132.029,
+            138.92,
+            129.941,
+            128.647,
+            136.783
+          ],
+          "output_bytes": 131484
+        },
+        "svg": {
+          "median_ms": 163.856,
+          "min_ms": 158.624,
+          "max_ms": 183.848,
+          "samples_ms": [
+            183.848,
+            158.624,
+            165.594,
+            160.797,
+            163.856
+          ],
+          "output_bytes": 259480
+        },
+        "pdf": {
+          "median_ms": 183.978,
+          "min_ms": 178.269,
+          "max_ms": 221.758,
+          "samples_ms": [
+            221.758,
+            179.942,
+            183.978,
+            178.269,
+            187.556
+          ],
+          "output_bytes": 65751
+        }
+      },
+      "speedup_png": {
+        "vs_matplotlib": 20.97,
+        "vs_ultraplot": 25.3
+      }
+    }
+  }
+}

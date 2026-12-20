@@ -2387,6 +2387,63 @@ _GEO_PROJECTION_ALIASES: dict[str, str] = {
     "equidistant-conic": "eqdc",
     "geos": "geos",
     "geostationary": "geos",
+    "rotpole": "rotpole",
+    "rotatedpole": "rotpole",
+    "rotated_pole": "rotpole",
+    "rotated-pole": "rotpole",
+    "igh": "igh",
+    "goode": "igh",
+    "goodehomolosine": "igh",
+    "goode_homolosine": "igh",
+    "goode-homolosine": "igh",
+    "interruptedgoodehomolosine": "igh",
+    "interrupted_goode_homolosine": "igh",
+    "interrupted-goode-homolosine": "igh",
+    "utm": "utm",
+    "nsper": "nsper",
+    "nearsideperspective": "nsper",
+    "nearside_perspective": "nsper",
+    "nearside-perspective": "nsper",
+    "eck1": "eck1",
+    "eckert1": "eck1",
+    "eckert_i": "eck1",
+    "eckert-i": "eck1",
+    "eck2": "eck2",
+    "eckert2": "eck2",
+    "eckert_ii": "eck2",
+    "eckert-ii": "eck2",
+    "eck3": "eck3",
+    "eckert3": "eck3",
+    "eckert_iii": "eck3",
+    "eckert-iii": "eck3",
+    "eck5": "eck5",
+    "eckert5": "eck5",
+    "eckert_v": "eck5",
+    "eckert-v": "eck5",
+    "eck6": "eck6",
+    "eckert6": "eck6",
+    "eckert_vi": "eck6",
+    "eckert-vi": "eck6",
+    "cass": "cass",
+    "cassini": "cass",
+    "cassini_soldner": "cass",
+    "cassini-soldner": "cass",
+    "poly": "poly",
+    "polyconic": "poly",
+    "cea": "cea",
+    "cylindricalequalarea": "cea",
+    "cylindrical_equal_area": "cea",
+    "cylindrical-equal-area": "cea",
+    "lambertcylindrical": "cea",
+    "lambert_cylindrical": "cea",
+    "lambert-cylindrical": "cea",
+    "lambert_cylindrical_equal_area": "cea",
+    "behrmann": "behrmann",
+    "gall": "gall",
+    "peters": "peters",
+    "gall_peters": "peters",
+    "gall-peters": "peters",
+    "gallpeters": "peters",
 }
 
 
@@ -2689,7 +2746,12 @@ def _apply_axes_projection(
             f"projection must be a str, Astropy WCS, dict, or sequence thereof, got {type(proj).__name__}"
         )
     p = proj.strip().lower()
-    if p in ("wcs", "astro") or p in _WCS_PROJECTION_CODES:
+    _wcs_only_keys = ("wcs", "crpix", "crval", "cd", "cdelt", "frame", "sip_a", "sip_b", "sip_ap", "sip_bp")
+    _is_wcs_code = p in ("wcs", "astro") or (
+        p in _WCS_PROJECTION_CODES
+        and (p not in _GEO_PROJECTION_ALIASES or any(k in kw for k in _wcs_only_keys))
+    )
+    if _is_wcs_code:
         if "wcs" in kw and _extract_astropy_wcs_params(kw["wcs"]) is not None:
             wcs_obj = kw.pop("wcs")
             _apply_axes_projection(
@@ -2869,6 +2931,31 @@ def _apply_axes_projection(
             geo_extra["river_color"] = _coerce_color_arg(kw["river_color"])
         if kw.get("lake_color") is not None:
             geo_extra["lake_color"] = _coerce_color_arg(kw["lake_color"])
+        sib = kw.get("show_innerborders", kw.get("innerborders"))
+        if isinstance(sib, str):
+            if sib.strip().lower() in ("none", "false", ""):
+                geo_extra["show_innerborders"] = False
+            else:
+                geo_extra["show_innerborders"] = True
+                if kw.get("innerborders_color", kw.get("innerborderscolor")) is None:
+                    geo_extra["innerborders_color"] = _coerce_color_arg(sib)
+        elif sib is not None:
+            geo_extra["show_innerborders"] = bool(sib)
+        ibc = kw.get("innerborders_color", kw.get("innerborderscolor"))
+        if ibc is not None:
+            geo_extra["innerborders_color"] = _coerce_color_arg(ibc)
+        if kw.get("pole_lon") is not None:
+            geo_extra["pole_lon"] = float(kw["pole_lon"])
+        if kw.get("pole_lat") is not None:
+            geo_extra["pole_lat"] = float(kw["pole_lat"])
+        if kw.get("central_rotated_lon") is not None:
+            geo_extra["central_rotated_lon"] = float(kw["central_rotated_lon"])
+        if kw.get("zone") is not None:
+            geo_extra["zone"] = int(kw["zone"])
+        if kw.get("southern") is not None:
+            geo_extra["southern"] = bool(kw["southern"])
+        if kw.get("std_parallel") is not None:
+            geo_extra["std_parallel"] = float(kw["std_parallel"])
 
         handle.set_axes_projection_geo(
             ax._id,

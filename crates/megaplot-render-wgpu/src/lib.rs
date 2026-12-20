@@ -1317,6 +1317,8 @@ mod tests {
                 border_color: None,
                 river_color: None,
                 lake_color: None,
+                show_innerborders: false,
+                innerborders_color: None,
             };
             ax.set_title("Robinson Map");
             ax.add_series(SeriesSpec::Line {
@@ -2442,6 +2444,8 @@ mod tests {
                 border_color: None,
                 river_color: None,
                 lake_color: None,
+                show_innerborders: false,
+                innerborders_color: None,
             };
             f
         };
@@ -2857,6 +2861,8 @@ mod tests {
             border_color: None,
             river_color: None,
             lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
         };
         fig.axes[2].projection = AxesProjection::Geo {
             projection: GeoProjection::NorthPolarStereo { center_lon: 0.0 },
@@ -2883,6 +2889,8 @@ mod tests {
             border_color: None,
             river_color: None,
             lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
         };
 
         let layout = solve_layout(&fig).unwrap();
@@ -2970,6 +2978,8 @@ mod tests {
                 border_color: None,
                 river_color: None,
                 lake_color: None,
+                show_innerborders: false,
+                innerborders_color: None,
             };
             let gimg = render_rgba_with_options(&gfig, &RenderOptions::fast(72.0))
                 .expect("wgpu render with new GeoProjection should succeed");
@@ -3191,6 +3201,8 @@ mod tests {
                 border_color: None,
                 river_color: None,
                 lake_color: None,
+                show_innerborders: false,
+                innerborders_color: None,
             };
             let x_edges: Vec<f64> = (-180..=180).step_by(30).map(|v| v as f64).collect();
             let y_edges: Vec<f64> = (-90..=90).step_by(30).map(|v| v as f64).collect();
@@ -3274,6 +3286,8 @@ mod tests {
                 border_color: None,
                 river_color: None,
                 lake_color: None,
+                show_innerborders: false,
+                innerborders_color: None,
             };
             let nrows = 8;
             let ncols = 16;
@@ -3382,6 +3396,8 @@ mod tests {
             border_color: Some(Color::from_hex("#94a3b8").unwrap()),
             river_color: Some(Color::from_hex("#2563eb").unwrap()),
             lake_color: Some(Color::from_hex("#93c5fd").unwrap()),
+            show_innerborders: false,
+            innerborders_color: None,
         };
         let geo_layout = solve_layout(&geo_fig).unwrap();
         let geo_scene = SceneCache::build(&geo_fig, &geo_layout).unwrap();
@@ -3596,6 +3612,8 @@ mod tests {
             border_color: None,
             river_color: None,
             lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
         };
         let geo_layout = solve_layout(&geo_fig).unwrap();
         let geo_scene = SceneCache::build(&geo_fig, &geo_layout).unwrap();

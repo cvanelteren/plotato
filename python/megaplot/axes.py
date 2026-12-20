@@ -197,6 +197,162 @@ def _resolve_geo_color_arg(
     return str(flag_or_color)
 
 
+def _slice_nd_plane(arr: np.ndarray, slices: Sequence[str | int] | None) -> np.ndarray:
+    """Slice an ND FITS/NumPy cube to a 2D `(ny, nx)` plane using Astropy-style `slices=`."""
+    if slices is None:
+        return arr
+    sl = tuple(slices)
+    if len(sl) != arr.ndim:
+        raise ValueError(
+            f"slices length ({len(sl)}) must match array ndim ({arr.ndim})"
+        )
+    # Astropy FITS convention: slices is in FITS axis order (axis0=x, axis1=y, ...),
+    # which is reversed relative to NumPy C-order (..., ny, nx).
+    np_slices = tuple(reversed(sl))
+    indexer: list[int | slice] = []
+    remaining: list[str] = []
+    for tok in np_slices:
+        if isinstance(tok, str):
+            low = tok.strip().lower()
+            if low not in ("x", "y"):
+                raise ValueError(
+                    f"slices entries must be 'x', 'y', or int index, got {tok!r}"
+                )
+            indexer.append(slice(None))
+            remaining.append(low)
+        elif isinstance(tok, (int, np.integer)) and not isinstance(tok, bool):
+            indexer.append(int(tok))
+        else:
+            raise ValueError(
+                f"slices entries must be 'x', 'y', or int index, got {tok!r}"
+            )
+    if sorted(remaining) != ["x", "y"]:
+        raise ValueError(
+            f"slices must contain exactly one 'x' and one 'y', got {sl!r}"
+        )
+    plane = np.asarray(arr[tuple(indexer)], dtype=np.float64)
+    if remaining == ["x", "y"]:
+        plane = plane.T
+    return np.ascontiguousarray(plane, dtype=np.float64)
+
+
+def _bilinear_sample_lonlat_grid(
+    x_1d: np.ndarray,
+    y_1d: np.ndarray,
+    z: np.ndarray,
+    lon_q: np.ndarray,
+    lat_q: np.ndarray,
+) -> np.ndarray:
+    """Bilinearly sample 2D `z(y_1d, x_1d)` at `(lon_q, lat_q)` with 360-deg longitude wrap."""
+    xs = np.asarray(x_1d, dtype=np.float64).ravel()
+    ys = np.asarray(y_1d, dtype=np.float64).ravel()
+    grid = np.asarray(z, dtype=np.float64)
+    if xs.size < 2 or ys.size < 2:
+        return np.full(lon_q.shape, np.nan, dtype=np.float64)
+    if xs[0] > xs[-1]:
+        xs = xs[::-1]
+        grid = grid[:, ::-1]
+    if ys[0] > ys[-1]:
+        ys = ys[::-1]
+        grid = grid[::-1, :]
+    nx = xs.size
+    ny = ys.size
+    lon_mid = 0.5 * (xs[0] + xs[-1])
+    lon_adj = ((lon_q - lon_mid + 180.0) % 360.0) - 180.0 + lon_mid
+    fx = np.interp(lon_adj, xs, np.arange(nx, dtype=np.float64), left=np.nan, right=np.nan)
+    fy = np.interp(lat_q, ys, np.arange(ny, dtype=np.float64), left=np.nan, right=np.nan)
+    valid = np.isfinite(fx) & np.isfinite(fy)
+    out = np.full(lon_q.shape, np.nan, dtype=np.float64)
+    if not np.any(valid):
+        return out
+    fxs = fx[valid]
+    fys = fy[valid]
+    ix0 = np.floor(fxs).astype(np.intp)
+    iy0 = np.floor(fys).astype(np.intp)
+    ix1 = np.minimum(ix0 + 1, nx - 1)
+    iy1 = np.minimum(iy0 + 1, ny - 1)
+    wx = fxs - ix0
+    wy = fys - iy0
+    v00 = grid[iy0, ix0]
+    v01 = grid[iy0, ix1]
+    v10 = grid[iy1, ix0]
+    v11 = grid[iy1, ix1]
+    out[valid] = (
+        (1.0 - wx) * (1.0 - wy) * v00
+        + wx * (1.0 - wy) * v01
+        + (1.0 - wx) * wy * v10
+        + wx * wy * v11
+    )
+    return out
+
+
+def _reproject_wcs_2d_grid(
+    axes: Any,
+    x_1d: np.ndarray | None,
+    y_1d: np.ndarray | None,
+    z: np.ndarray,
+    transform: Any,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Reproject a 2D gridded field from a WCS world frame onto this WCS axes' pixel grid."""
+    tok = transform if isinstance(transform, WcsTransform) else WcsTransform(axes, str(transform))
+    nrows, ncols = z.shape
+    if x_1d is not None and y_1d is not None:
+        xs = np.asarray(x_1d, dtype=np.float64).ravel()
+        ys = np.asarray(y_1d, dtype=np.float64).ravel()
+        if xs.size == ncols + 1:
+            xs = 0.5 * (xs[:-1] + xs[1:])
+        if ys.size == nrows + 1:
+            ys = 0.5 * (ys[:-1] + ys[1:])
+        # Sample input world grid to determine pixel bounding box
+        sx = np.linspace(xs[0], xs[-1], min(max(xs.size, 8), 24))
+        sy = np.linspace(ys[0], ys[-1], min(max(ys.size, 8), 24))
+        gx, gy = np.meshgrid(sx, sy)
+        px_fwd, py_fwd = tok.world_to_pixel(gx.ravel(), gy.ravel())
+        fin = np.isfinite(px_fwd) & np.isfinite(py_fwd)
+        if not np.any(fin):
+            return (
+                np.arange(ncols, dtype=np.float64),
+                np.arange(nrows, dtype=np.float64),
+                np.full_like(z, np.nan, dtype=np.float64),
+            )
+        px_min, px_max = float(np.min(px_fwd[fin])), float(np.max(px_fwd[fin]))
+        py_min, py_max = float(np.min(py_fwd[fin])), float(np.max(py_fwd[fin]))
+    else:
+        px_min, px_max = 0.0, float(max(ncols - 1, 1))
+        py_min, py_max = 0.0, float(max(nrows - 1, 1))
+        sx = np.linspace(px_min, px_max, 16)
+        sy = np.linspace(py_min, py_max, 16)
+        gx, gy = np.meshgrid(sx, sy)
+        lon_w, lat_w = tok.pixel_to_world(gx.ravel(), gy.ravel())
+        fin = np.isfinite(lon_w) & np.isfinite(lat_w)
+        if not np.any(fin):
+            return (
+                np.linspace(px_min, px_max, ncols),
+                np.linspace(py_min, py_max, nrows),
+                np.full_like(z, np.nan, dtype=np.float64),
+            )
+        lons = lon_w[fin]
+        lats = lat_w[fin]
+        # Handle 0/360 longitude wrap cleanly
+        raw_span = float(np.max(lons) - np.min(lons))
+        shifted = (lons + 180.0) % 360.0
+        if float(np.max(shifted) - np.min(shifted)) < raw_span:
+            lon_min = float(np.min(shifted)) - 180.0
+            lon_max = float(np.max(shifted)) - 180.0
+        else:
+            lon_min, lon_max = float(np.min(lons)), float(np.max(lons))
+        lat_min, lat_max = float(np.min(lats)), float(np.max(lats))
+        xs = np.linspace(lon_min, lon_max, ncols)
+        ys = np.linspace(lat_min, lat_max, nrows)
+
+    px_1d = np.linspace(px_min, px_max, ncols)
+    py_1d = np.linspace(py_min, py_max, nrows)
+    px_out, py_out = np.meshgrid(px_1d, py_1d)
+    lon_q, lat_q = tok.pixel_to_world(px_out.ravel(), py_out.ravel())
+    reproj = _bilinear_sample_lonlat_grid(xs, ys, z, lon_q, lat_q).reshape(nrows, ncols)
+    return px_1d, py_1d, np.ascontiguousarray(reproj, dtype=np.float64)
+
+
 def _coerce_step_deg(val: Any) -> float | None:
     if val is None or isinstance(val, bool):
         return None
@@ -3802,6 +3958,8 @@ class Axes:
         origin: str = "upper",
         origin_lower: bool | None = None,
         interpolation: str = "nearest",
+        slices: Sequence[str | int] | None = None,
+        transform: Any = None,
         alpha: float = 1.0,
         label: str | None = None,
         zorder: int | None = None,
@@ -3810,10 +3968,29 @@ class Axes:
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Mappable:
-        """Display a 2D raster image and return a `Mappable`."""
+        """Display a 2D raster image (or sliced ND cube) and return a `Mappable`."""
         arr = np.asarray(X, dtype=np.float64)
+        if slices is not None:
+            arr = _slice_nd_plane(arr, slices)
         if arr.ndim != 2:
-            raise ValueError(f"imshow() expects a 2D array, got {arr.ndim}D")
+            raise ValueError(f"imshow() expects a 2D array (or ND array with slices=), got {arr.ndim}D")
+        orig_low = (
+            bool(origin_lower)
+            if origin_lower is not None
+            else str(origin).strip().lower() == "lower"
+        )
+        ext = [float(v) for v in extent] if extent is not None else None
+        if _is_wcs_transform(transform):
+            src = arr if orig_low else arr[::-1, :]
+            if ext is not None and len(ext) == 4:
+                x_1d = np.linspace(ext[0], ext[1], src.shape[1])
+                y_1d = np.linspace(ext[2], ext[3], src.shape[0])
+            else:
+                x_1d = None
+                y_1d = None
+            px_1d, py_1d, arr = _reproject_wcs_2d_grid(self, x_1d, y_1d, src, transform)
+            ext = [float(px_1d[0]), float(px_1d[-1]), float(py_1d[0]), float(py_1d[-1])]
+            orig_low = True
         mappable = self._resolve_2d_style(
             arr,
             cmap=cmap,
@@ -3835,12 +4012,6 @@ class Axes:
             extend=extend,
             default_discrete=False,
         )
-        orig_low = (
-            bool(origin_lower)
-            if origin_lower is not None
-            else str(origin).strip().lower() == "lower"
-        )
-        ext = [float(v) for v in extent] if extent is not None else None
         self._handle.add_image(
             self._id,
             arr,
@@ -3884,6 +4055,8 @@ class Axes:
         nozero: bool = False,
         extend: str | None = None,
         globe: bool = False,
+        slices: Sequence[str | int] | None = None,
+        transform: Any = None,
         alpha: float = 1.0,
         label: str | None = None,
         zorder: int | None = None,
@@ -3895,24 +4068,38 @@ class Axes:
         """Plot a 2D pseudocolor grid (`pcolormesh(Z)` or `pcolormesh(X, Y, Z)`) and return a `Mappable`."""
         if len(args) == 1:
             z = np.asarray(args[0], dtype=np.float64)
-            nrows, ncols = z.shape
-            x_edges = np.arange(ncols + 1, dtype=np.float64)
-            y_edges = np.arange(nrows + 1, dtype=np.float64)
+            if slices is not None:
+                z = _slice_nd_plane(z, slices)
+            if _is_wcs_transform(transform):
+                px_1d, py_1d, z = _reproject_wcs_2d_grid(self, None, None, z, transform)
+                x_edges = _centers_to_edges(px_1d)
+                y_edges = _centers_to_edges(py_1d)
+            else:
+                nrows, ncols = z.shape
+                x_edges = np.arange(ncols + 1, dtype=np.float64)
+                y_edges = np.arange(nrows + 1, dtype=np.float64)
         elif len(args) == 3:
             x_raw = np.asarray(args[0], dtype=np.float64)
             y_raw = np.asarray(args[1], dtype=np.float64)
             z = np.asarray(args[2], dtype=np.float64)
+            if slices is not None:
+                z = _slice_nd_plane(z, slices)
             nrows, ncols = z.shape
             x_1d = x_raw[0, :] if x_raw.ndim == 2 else x_raw
             y_1d = y_raw[:, 0] if y_raw.ndim == 2 else y_raw
-            if globe:
-                x_1d, y_1d, z = _wrap_globe_grid(x_1d, y_1d, z)
-                nrows, ncols = z.shape
-            x_edges = _centers_to_edges(x_1d) if x_1d.size == ncols else x_1d
-            y_edges = _centers_to_edges(y_1d) if y_1d.size == nrows else y_1d
-            if globe:
-                x_edges = np.clip(x_edges, -180.0, 180.0)
-                y_edges = np.clip(y_edges, -90.0, 90.0)
+            if _is_wcs_transform(transform):
+                px_1d, py_1d, z = _reproject_wcs_2d_grid(self, x_1d, y_1d, z, transform)
+                x_edges = _centers_to_edges(px_1d)
+                y_edges = _centers_to_edges(py_1d)
+            else:
+                if globe:
+                    x_1d, y_1d, z = _wrap_globe_grid(x_1d, y_1d, z)
+                    nrows, ncols = z.shape
+                x_edges = _centers_to_edges(x_1d) if x_1d.size == ncols else x_1d
+                y_edges = _centers_to_edges(y_1d) if y_1d.size == nrows else y_1d
+                if globe:
+                    x_edges = np.clip(x_edges, -180.0, 180.0)
+                    y_edges = np.clip(y_edges, -90.0, 90.0)
         else:
             raise TypeError("pcolormesh() expects (Z,) or (X, Y, Z)")
 
@@ -3990,27 +4177,51 @@ class Axes:
         colorbar_kw: dict[str, Any] | None,
         legend: Any,
         legend_kw: dict[str, Any] | None,
+        slices: Sequence[str | int] | None = None,
+        transform: Any = None,
     ) -> Mappable:
         if len(args) == 1:
             z = np.asarray(args[0], dtype=np.float64)
-            nrows, ncols = z.shape
-            x = np.arange(ncols, dtype=np.float64)
-            y = np.arange(nrows, dtype=np.float64)
+            if slices is not None:
+                z = _slice_nd_plane(z, slices)
+            if _is_wcs_transform(transform):
+                x, y, z = _reproject_wcs_2d_grid(self, None, None, z, transform)
+            else:
+                nrows, ncols = z.shape
+                x = np.arange(ncols, dtype=np.float64)
+                y = np.arange(nrows, dtype=np.float64)
         elif len(args) == 2:
             z = np.asarray(args[0], dtype=np.float64)
-            nrows, ncols = z.shape
-            x = np.arange(ncols, dtype=np.float64)
-            y = np.arange(nrows, dtype=np.float64)
+            if slices is not None:
+                z = _slice_nd_plane(z, slices)
+            if _is_wcs_transform(transform):
+                x, y, z = _reproject_wcs_2d_grid(self, None, None, z, transform)
+            else:
+                nrows, ncols = z.shape
+                x = np.arange(ncols, dtype=np.float64)
+                y = np.arange(nrows, dtype=np.float64)
             if levels is None:
                 levels = args[1]
         elif len(args) == 3:
             x = np.asarray(args[0], dtype=np.float64)
             y = np.asarray(args[1], dtype=np.float64)
             z = np.asarray(args[2], dtype=np.float64)
+            if slices is not None:
+                z = _slice_nd_plane(z, slices)
+            if _is_wcs_transform(transform):
+                x_1d = x[0, :] if x.ndim == 2 else x
+                y_1d = y[:, 0] if y.ndim == 2 else y
+                x, y, z = _reproject_wcs_2d_grid(self, x_1d, y_1d, z, transform)
         elif len(args) == 4:
             x = np.asarray(args[0], dtype=np.float64)
             y = np.asarray(args[1], dtype=np.float64)
             z = np.asarray(args[2], dtype=np.float64)
+            if slices is not None:
+                z = _slice_nd_plane(z, slices)
+            if _is_wcs_transform(transform):
+                x_1d = x[0, :] if x.ndim == 2 else x
+                y_1d = y[:, 0] if y.ndim == 2 else y
+                x, y, z = _reproject_wcs_2d_grid(self, x_1d, y_1d, z, transform)
             if levels is None:
                 levels = args[3]
         else:
@@ -4118,6 +4329,8 @@ class Axes:
         linewidths: float = 1.3,
         linewidth: float | None = None,
         lw: float | None = None,
+        slices: Sequence[str | int] | None = None,
+        transform: Any = None,
         alpha: float = 1.0,
         label: str | None = None,
         zorder: int | None = None,
@@ -4159,6 +4372,8 @@ class Axes:
             colorbar_kw=colorbar_kw,
             legend=legend,
             legend_kw=legend_kw,
+            slices=slices,
+            transform=transform,
         )
 
     def contourf(
@@ -4188,6 +4403,8 @@ class Axes:
         lw: float | None = None,
         labels: bool = False,
         labels_kw: dict[str, Any] | None = None,
+        slices: Sequence[str | int] | None = None,
+        transform: Any = None,
         alpha: float = 1.0,
         label: str | None = None,
         zorder: int | None = None,
@@ -4233,6 +4450,8 @@ class Axes:
             colorbar_kw=colorbar_kw,
             legend=legend,
             legend_kw=legend_kw,
+            slices=slices,
+            transform=transform,
         )
         eff_ec = edgecolor if edgecolor is not None else ec
         eff_lw = linewidth if linewidth is not None else lw
@@ -4245,6 +4464,8 @@ class Axes:
                 color=eff_ec,
                 linewidth=float(eff_lw) if eff_lw is not None else 0.8,
                 linestyles="solid",
+                slices=slices,
+                transform=transform,
                 alpha=alpha,
                 zorder=edge_zorder,
             )
@@ -6849,6 +7070,7 @@ class Axes:
         lat_step: float | None = None,
         coast: bool | None = None,
         borders: bool | None = None,
+        innerborders: bool | str | None = None,
         rivers: bool | None = None,
         lakes: bool | None = None,
         land: Any = None,
@@ -6857,6 +7079,7 @@ class Axes:
         oceancolor: str | None = None,
         coastcolor: str | None = None,
         bordercolor: str | None = None,
+        innerborderscolor: str | None = None,
         rivercolor: str | None = None,
         lakecolor: str | None = None,
         longrid: bool | None = None,
@@ -7035,6 +7258,23 @@ class Axes:
         )
         eff_geo_ocean = _resolve_geo_color_arg(ocean, oceancolor, "#eaf3fa")
         eff_geo_land = _resolve_geo_color_arg(land, landcolor, "#e6e1d3")
+        eff_innerborders: bool | None
+        eff_innerborders_color: str | None
+        if isinstance(innerborders, str):
+            if innerborders.strip().lower() in ("none", "false", ""):
+                eff_innerborders = False
+                eff_innerborders_color = innerborderscolor
+            else:
+                eff_innerborders = True
+                eff_innerborders_color = (
+                    innerborderscolor if innerborderscolor is not None else innerborders
+                )
+        elif innerborders is not None:
+            eff_innerborders = bool(innerborders)
+            eff_innerborders_color = innerborderscolor
+        else:
+            eff_innerborders = True if innerborderscolor is not None else None
+            eff_innerborders_color = innerborderscolor
 
         has_geo_kwargs = any(
             v is not None
@@ -7046,6 +7286,7 @@ class Axes:
                 eff_geo_ocean,
                 eff_geo_land,
                 borders,
+                eff_innerborders,
                 rivers,
                 eff_lonlim,
                 eff_latlim,
@@ -7061,6 +7302,7 @@ class Axes:
                 eff_geo_minor,
                 coastcolor,
                 bordercolor,
+                eff_innerborders_color,
                 rivercolor,
                 lakecolor,
             )
@@ -7155,6 +7397,12 @@ class Axes:
                     border_color=str(bordercolor) if bordercolor is not None else None,
                     river_color=str(rivercolor) if rivercolor is not None else None,
                     lake_color=str(lakecolor) if lakecolor is not None else None,
+                    innerborders=eff_innerborders,
+                    innerborders_color=(
+                        str(eff_innerborders_color)
+                        if eff_innerborders_color is not None
+                        else None
+                    ),
                 )
             elif isinstance(proj_obj, dict) and "Globe3D" in proj_obj and any(
                 v is not None

@@ -506,6 +506,8 @@ mod tests {
             border_color: None,
             river_color: None,
             lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
         };
 
         // 1. Regional PlateCarree Europe: center of plot_box -> lon=15.00°, lat=+52.50°

@@ -2963,6 +2963,8 @@ mod tests {
             border_color: None,
             river_color: None,
             lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
         };
 
         let typst_src = render_typst(&fig).expect("Typst with new ScaleKinds should render");
@@ -2999,6 +3001,8 @@ mod tests {
                 border_color: None,
                 river_color: None,
                 lake_color: None,
+                show_innerborders: false,
+                innerborders_color: None,
             };
             let gtyp = render_typst(&gfig).expect("Typst with new GeoProjection should render");
             assert!(gtyp.contains("#set page("));

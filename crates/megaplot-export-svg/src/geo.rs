@@ -9,7 +9,7 @@ use megaplot_geo::{
     GeoProjection, geo_tick_labels, graticule_lines, graticule_lines_shifted, lonlat_to_sphere3d,
     project_lonlat_shifted, project_polyline_lonlat_shifted, projection_bounds,
     projection_extent_boundary, projection_extent_bounds, world_borders, world_coastlines,
-    world_lakes, world_rivers,
+    world_innerborders, world_lakes, world_rivers,
 };
 use megaplot_layout::{AxesLayout, Rect};
 use megaplot_style::{
@@ -44,6 +44,8 @@ pub struct GeoRenderOptions {
     pub border_color: Option<Color>,
     pub river_color: Option<Color>,
     pub lake_color: Option<Color>,
+    pub show_innerborders: bool,
+    pub innerborders_color: Option<Color>,
 }
 
 fn resolve_geo_step(explicit: Option<f64>, span_deg: Option<f64>, default_step: f64) -> f64 {
@@ -310,6 +312,21 @@ pub fn render_axes_geo(
             &mapper,
             border_col,
             0.40,
+        );
+    }
+
+    if opts.show_innerborders {
+        let inner_col = opts
+            .innerborders_color
+            .unwrap_or_else(|| Color::from_rgba8(0x80, 0x80, 0x80, 255));
+        render_geo_feature_lines(
+            out,
+            world_innerborders(),
+            projection,
+            center_lon,
+            &mapper,
+            inner_col,
+            0.45,
         );
     }
 

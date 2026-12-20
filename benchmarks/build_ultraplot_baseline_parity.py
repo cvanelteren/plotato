@@ -690,6 +690,336 @@ def _mp_datetime_short_range() -> bytes:
     return fig.to_png()
 
 
+# ---------------------------------------------------------------------------
+# 6. Wave B Official Baselines (37–50)
+# ---------------------------------------------------------------------------
+
+
+def _mp_cutoff_ticks() -> bytes:
+    _setup_rc()
+    fig, ax = mp.subplots(refwidth=3.6, dpi=DPI)
+    ax.format(
+        xlim=(-10, 10),
+        xscale=mp.CutoffScale(0, 2),
+        xspineloc="top",
+        xtickloc="top",
+    )
+    ax.axvspan(0, 100, facecolor="k", alpha=0.1)
+    return fig.to_png()
+
+
+def _mp_alt_axes_y_shared() -> bytes:
+    _setup_rc()
+    fig, axs = mp.subplots(ncols=2, nrows=2, refwidth=2.2, dpi=DPI)
+    for axi in axs:
+        alt = axi.alty()
+        alt.set_ylabel("Alt Y")
+        axi.set_ylabel("Y")
+    return fig.to_png()
+
+
+def _mp_datetime_long_range() -> bytes:
+    _setup_rc()
+    import xarray as xr
+
+    time = xr.date_range("2000-01-01", periods=365 * 200, calendar="standard")
+    da = xr.DataArray(
+        data=np.sin(np.linspace(0, 2 * np.pi, 365 * 200)),
+        dims=("time",),
+        coords={"time": time},
+    )
+    fig, ax = mp.subplots(refwidth=3.6, dpi=DPI)
+    ax.plot(data=da)
+    ax.format(title="Long time range (centuries)")
+    return fig.to_png()
+
+
+def _mp_geo_single_robin() -> bytes:
+    _setup_rc()
+    fig = mp.figure(refwidth=3.0, dpi=DPI)
+    axs = fig.subplots(nrows=2, proj="robin", proj_kw={"lon_0": 180})
+    axs.format(
+        suptitle="Figure with single projection",
+        land=True,
+        latlines=30,
+        lonlines=60,
+    )
+    return fig.to_png()
+
+
+def _mp_geo_multiple_projs() -> bytes:
+    _setup_rc()
+    fig, axs = mp.subplots(
+        ncols=2,
+        nrows=3,
+        share=0,
+        proj=("cyl", "cyl", "hammer", "hammer", "npstere", "npstere"),
+        height_ratios=(1, 1, 1.4),
+        refwidth=2.2,
+        dpi=DPI,
+    )
+    axs.format(
+        land=True,
+        suptitle="Figure with several projections",
+        toplabels=("Basemap projections", "Cartopy projections"),
+        latlines=30,
+        lonlines=60,
+        lonlabels="b",
+        latlabels="r",
+    )
+    axs[-2:].format(
+        latlines=20,
+        lonlines=30,
+        labels=True,
+    )
+    return fig.to_png()
+
+
+def _mp_geo_with_panels() -> bytes:
+    _setup_rc()
+    rng = _fresh_rng()
+    lat_zoom = np.linspace(0, 60, 60)
+    lon_zoom = np.linspace(60, 180, 120)
+    lz, lz_grid = np.meshgrid(lon_zoom, lat_zoom)
+    elevation = (
+        2000 * np.exp(-((lz - 90) ** 2 + (lz_grid - 30) ** 2) / 400)
+        + 1000 * np.exp(-((lz - 120) ** 2 + (lz_grid - 45) ** 2) / 225)
+        + rng.normal(0, 100, lz.shape)
+    )
+    elevation = np.clip(elevation, 0, 4000)
+
+    fig, axs = mp.subplots(nrows=2, proj="cyl", refwidth=2.8, dpi=DPI)
+    axs.format(latlabels="r")
+    p0 = axs[0].panel("r")
+    p1 = axs[1].panel("r")
+    p0.barh(lat_zoom, elevation.sum(axis=1))
+    p1.barh(lat_zoom - 30, elevation.sum(axis=1))
+    axs[0].pcolormesh(
+        lon_zoom,
+        lat_zoom,
+        elevation,
+        cmap="bilbao",
+        colorbar="t",
+        colorbar_kw={"align": "l", "length": 0.5},
+    )
+    axs[1].pcolormesh(
+        lon_zoom,
+        lat_zoom - 30,
+        elevation,
+        cmap="glacial",
+        colorbar="t",
+        colorbar_kw={"align": "r", "length": 0.5},
+    )
+    axs.format(oceancolor="blue", coast=True)
+    return fig.to_png()
+
+
+def _mp_statistical_boxplot() -> bytes:
+    _setup_rc()
+    rng = _fresh_rng()
+    N = 500
+    data1 = rng.normal(size=(N, 5)) + 2 * (rng.random((N, 5)) - 0.5) * np.arange(5)
+    data2 = rng.random((100, 7))
+
+    fig, axs = mp.subplots(
+        [[1, 1, 2, 2], [0, 3, 3, 0]],
+        span=False,
+        refwidth=1.8,
+        dpi=DPI,
+    )
+    axs.format(abc="A.", grid=False, suptitle="Boxes and violins demo")
+    axs[0].box(data1, labels=list("abcde"), showmeans=True, fillcolor="gray4")
+    axs[0].format(ltitle="Box plots", xlabel="label")
+    axs[1].violin(data1, labels=list("abcde"), fillcolor="gray6", showmedians=True)
+    axs[1].format(ltitle="Violin plots", xlabel="label")
+    axs[2].boxh(data2, labels=list("abcdefg"), cycle="pastel2")
+    axs[2].format(ltitle="Multiple colors", ylabel="label", ymargin=0.15)
+    return fig.to_png()
+
+
+def _mp_panel_dist() -> bytes:
+    _setup_rc()
+    rng = _fresh_rng()
+    N = 500
+    x = rng.normal(size=(N,))
+    y = rng.normal(size=(N,))
+    bins = mp.arange(-3, 3, 0.25)
+
+    fig, axs = mp.subplots(ncols=2, refwidth=2.3, dpi=DPI)
+    axs.format(
+        abc="A.",
+        abcloc="l",
+        ylabel="y axis",
+        suptitle="Histograms with marginal distributions",
+    )
+    colors = ("indigo9", "red9")
+    titles = ("Group 1", "Group 2")
+    mp.register_cmaps(
+        [
+            mp.PerceptualColormap.from_color(f"seq_{c}", c)
+            for c in colors
+        ]
+    )
+    for ax, which, color, title in zip(axs, "lr", colors, titles):
+        ax.hist2d(
+            x,
+            y,
+            bins=bins,
+            vmin=0,
+            vmax=10,
+            levels=50,
+            cmap=f"seq_{color}",
+            colorbar="b",
+            colorbar_kw={"label": "count"},
+        )
+        bar_color = mp.scale_luminance(color, 1.5)
+        px = ax.panel(which, space=0)
+        px.histh(
+            y,
+            bins=len(bins) - 1,
+            range=(float(bins[0]), float(bins[-1])),
+            color=bar_color,
+            fill=True,
+            ec="k",
+        )
+        px.format(grid=False, xlocator=[], xreverse=(which == "l"))
+        px = ax.panel("t", space=0)
+        px.hist(
+            x,
+            bins=len(bins) - 1,
+            range=(float(bins[0]), float(bins[-1])),
+            color=bar_color,
+            fill=True,
+            ec="k",
+        )
+        px.format(grid=False, ylocator=[], ltitle=title)
+    return fig.to_png()
+
+
+def _mp_heatmap_labels() -> bytes:
+    _setup_rc()
+    rng = _fresh_rng()
+    x = rng.random((10, 10))
+    x[0, 0] = np.nan
+    x[0, -1] = np.nan
+    x[-1, 0] = np.nan
+    x[-1, -1] = np.nan
+    x[4:6, 4:6] = np.nan
+
+    fig, ax = mp.subplots(refwidth=3.6, dpi=DPI)
+    ax.heatmap(x, labels=True)
+    return fig.to_png()
+
+
+def _mp_uneven_levels() -> bytes:
+    _setup_rc()
+    rng = _fresh_rng()
+    N = 20
+    data = np.cumsum(rng.random((N, N)), axis=1) * 12
+    colors = [
+        "white",
+        "indigo1",
+        "indigo3",
+        "indigo5",
+        "indigo7",
+        "indigo9",
+        "yellow1",
+        "yellow3",
+        "yellow5",
+        "yellow7",
+        "yellow9",
+        "violet1",
+        "violet3",
+    ]
+    cmap = mp.Colormap(colors, listmode="discrete")
+    levels_even = mp.arange(1, 12, 1)
+    levels_uneven = [1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 3.75, 4.5, 6.0, 7.5, 9.0, 12.0]
+    fig, axs = mp.subplots(ncols=2, refwidth=3.0, dpi=DPI)
+    axs[0].pcolor(data, levels=levels_uneven, cmap=cmap, colorbar="r", extend="both")
+    axs[1].pcolor(data, levels=levels_even, cmap=cmap, colorbar="r", extend="both")
+    return fig.to_png()
+
+
+def _mp_imshow_colorbar() -> bytes:
+    _setup_rc()
+    rng = _fresh_rng()
+    data = 10 + rng.normal(0, 1, size=(33, 33)).cumsum(axis=0).cumsum(axis=1)
+
+    fig, axs = mp.subplots(
+        [[1, 1, 2, 2], [0, 3, 3, 0]],
+        refnum=3,
+        refwidth=2.3,
+        dpi=DPI,
+    )
+    axs.format(yformatter="none", suptitle="Discrete vs. smooth colormap levels")
+    axs[0].pcolor(data, cmap="viridis", colorbar="l")
+    axs[0].set_title("Pcolor plot\ndiscrete=True (default)")
+    axs[1].pcolor(data, discrete=False, cmap="viridis", colorbar="r")
+    axs[1].set_title("Pcolor plot\ndiscrete=False")
+    axs[2].imshow(data, cmap="oslo", colorbar="b")
+    axs[2].format(title="Imshow plot\ndiscrete=False (default)", yformatter="auto")
+    return fig.to_png()
+
+
+def _mp_discrete_ticks() -> bytes:
+    _setup_rc()
+    rng = _fresh_rng()
+    levels = mp.arange(0, 2, 0.1)
+    data = rng.random((5, 5)) * 2
+    fig, axs = mp.subplots(share=False, ncols=2, nrows=2, refwidth=2.0, dpi=DPI)
+    for i, ax in enumerate(axs):
+        cmd = ax.contourf if i // 2 == 0 else ax.pcolormesh
+        m = cmd(data, levels=levels, extend="both")
+        ax.colorbar(m, loc="t" if i // 2 == 0 else "b")
+        ax.colorbar(m, loc="l" if i % 2 == 0 else "r")
+    return fig.to_png()
+
+
+def _mp_uneven_span_subplots() -> bytes:
+    _setup_rc()
+    rng = _fresh_rng()
+    fig, axs = mp.subplots(
+        [[1, 1, 2], [3, 4, 2], [3, 4, 5]],
+        height_ratios=[2.2, 1, 1],
+        refwidth=1.0,
+        refnum=5,
+        span=False,
+        dpi=DPI,
+    )
+    axs.format(xlabel="xlabel", ylabel="ylabel", suptitle="Complex SubplotGrid")
+    axs[0].format(facecolor="gray1")
+    axs[1].format(facecolor="blush")
+    axs[2].format(facecolor="sky blue")
+    axs[3].format(facecolor="blush")
+    axs[4].format(facecolor="gray4", grid=False)
+    y = (rng.random((50, 10)) - 0.5).cumsum(axis=0)
+    grays = mp.Cycle("Grays_r", N=10).colors
+    for j in range(10):
+        axs[0].plot(y[:, j], color=grays[j], lw=2)
+    return fig.to_png()
+
+
+def _mp_inset_basic_panels() -> bytes:
+    _setup_rc()
+    fig, axs = mp.subplots(nrows=2, ncols=2, refwidth=1.5, share=False, dpi=DPI)
+    for ax, side in zip(axs, "tlbr"):
+        ax.panel_axes(side, width="3em")
+    fig.format(
+        xlim=(0, 1),
+        ylim=(0, 1),
+        xlabel="xlabel",
+        ylabel="ylabel",
+        xlocator=0.2,
+        ylocator=0.2,
+        uctitle="Title",
+        suptitle="Complex arrangement of panels",
+        toplabels=("Column 1", "Column 2"),
+        abc=True,
+        abcloc="ul",
+    )
+    return fig.to_png()
+
+
 CASES: list[BaselineCase] = [
     BaselineCase(
         "01_twin_axes_1",
@@ -979,6 +1309,118 @@ CASES: list[BaselineCase] = [
         "ultraplot.tests.test_tickers.test_datetime_short_range/baseline.png",
         _mp_datetime_short_range,
     ),
+    BaselineCase(
+        "37_cutoff_ticks",
+        "Axes & Format",
+        "Piecewise Cutoff Scale with Top Spine & Shaded Span",
+        "test_format.py::test_cutoff_ticks",
+        "ultraplot.tests.test_format.test_cutoff_ticks/baseline.png",
+        _mp_cutoff_ticks,
+    ),
+    BaselineCase(
+        "38_alt_axes_y_shared",
+        "Axes & Format",
+        "2×2 Shared Y-Axis Grid with Individual Right Twin Alt-Y Axes",
+        "test_axes.py::test_alt_axes_y_shared",
+        "ultraplot.tests.test_axes.test_alt_axes_y_shared/baseline.png",
+        _mp_alt_axes_y_shared,
+    ),
+    BaselineCase(
+        "39_datetime_long_range",
+        "Axes & Format",
+        "Long-Range Datetime Axis Formatting (200 Years)",
+        "test_tickers.py::test_datetime_long_range",
+        "ultraplot.tests.test_tickers.test_datetime_long_range/baseline.png",
+        _mp_datetime_long_range,
+    ),
+    BaselineCase(
+        "40_geo_single_robin",
+        "Subplots & Geo",
+        "Pacific-Centered Robinson Projection Stack (lon_0=180)",
+        "test_geographic.py::test_geographic_single_projection",
+        "ultraplot.tests.test_geographic.test_geographic_single_projection/baseline.png",
+        _mp_geo_single_robin,
+    ),
+    BaselineCase(
+        "41_geo_multiple_projs",
+        "Subplots & Geo",
+        "Multi-Projection Grid (Cyl / Hammer / Polar NP Stereographic)",
+        "test_geographic.py::test_geographic_multiple_projections",
+        "ultraplot.tests.test_geographic.test_geographic_multiple_projections/baseline.png",
+        _mp_geo_multiple_projs,
+    ),
+    BaselineCase(
+        "42_geo_with_panels",
+        "Subplots & Geo",
+        "Regional Asia Pcolormesh + Marginal Elevation Barh Panels",
+        "test_geographic.py::test_geo_with_panels",
+        "ultraplot.tests.test_geographic.test_geo_with_panels/baseline.png",
+        _mp_geo_with_panels,
+    ),
+    BaselineCase(
+        "43_statistical_boxplot",
+        "1D & Stats",
+        "Statistical Mosaic (Box Means, Violin Medians & Horizontal Boxes)",
+        "test_statistical_plotting.py::test_statistical_boxplot",
+        "ultraplot.tests.test_statistical_plotting.test_statistical_boxplot/baseline.png",
+        _mp_statistical_boxplot,
+    ),
+    BaselineCase(
+        "44_panel_dist",
+        "1D & Stats",
+        "2D Histograms with Marginal Top & Left/Right Distribution Panels",
+        "test_statistical_plotting.py::test_panel_dist",
+        "ultraplot.tests.test_statistical_plotting.test_panel_dist/baseline.png",
+        _mp_panel_dist,
+    ),
+    BaselineCase(
+        "45_heatmap_labels",
+        "1D & Stats",
+        "Annotated 10×10 Heatmap with Masked NaN Cells",
+        "test_1dplots.py::test_heatmap_labels",
+        "ultraplot.tests.test_1dplots.test_heatmap_labels/baseline.png",
+        _mp_heatmap_labels,
+    ),
+    BaselineCase(
+        "46_uneven_levels",
+        "2D & Guides",
+        "Uneven vs Even Discrete Color Levels (13-Color Pcolor)",
+        "test_colorbar.py::test_uneven_levels",
+        "ultraplot.tests.test_colorbar.test_uneven_levels/baseline.png",
+        _mp_uneven_levels,
+    ),
+    BaselineCase(
+        "47_imshow_colorbar",
+        "2D & Guides",
+        "Discrete vs Smooth Pcolor & Imshow Colorbar Comparison",
+        "test_imshow.py::test_colorbar",
+        "ultraplot.tests.test_imshow.test_colorbar/baseline.png",
+        _mp_imshow_colorbar,
+    ),
+    BaselineCase(
+        "48_discrete_ticks",
+        "2D & Guides",
+        "2×2 Contourf & Pcolormesh with Dual Outer Discrete Colorbars",
+        "test_colorbar.py::test_discrete_ticks",
+        "ultraplot.tests.test_colorbar.test_discrete_ticks/baseline.png",
+        _mp_discrete_ticks,
+    ),
+    BaselineCase(
+        "49_uneven_span_subplots",
+        "Subplots & Geo",
+        "Asymmetric 3×3 GridSpec Mosaic with Custom Panel Colors",
+        "test_subplots.py::test_uneven_span_subplots",
+        "ultraplot.tests.test_subplots.test_uneven_span_subplots/baseline.png",
+        _mp_uneven_span_subplots,
+    ),
+    BaselineCase(
+        "50_inset_basic_panels",
+        "Axes & Format",
+        "2×2 Subplots with Top / Left / Bottom / Right 3em Panels",
+        "test_inset.py::test_inset_basic",
+        "ultraplot.tests.test_inset.test_inset_basic/baseline.png",
+        _mp_inset_basic_panels,
+    ),
 ]
 
 
@@ -1054,7 +1496,7 @@ def main() -> None:
                   <div class="img-wrap"><img src="{_b64(uplt_png)}" alt="{html.escape(case.title)} (UltraPlot baseline)" /></div>
                 </figure>
                 <figure>
-                  <figcaption>MegaPlot v0.3 Native Rust ({dt_ms:.1f} ms)</figcaption>
+                  <figcaption>MegaPlot v0.5 Native Rust ({dt_ms:.1f} ms)</figcaption>
                   <div class="img-wrap">{right_panel}</div>
                 </figure>
               </div>
@@ -1078,7 +1520,7 @@ def main() -> None:
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>UltraPlot Official Baselines vs MegaPlot v0.3</title>
+<title>UltraPlot Official Baselines vs MegaPlot v0.5</title>
 <style>
   :root {{
     --bg: #f6f7f9; --card: #ffffff; --border: #e2e6ec;
@@ -1134,10 +1576,10 @@ def main() -> None:
 </head>
 <body>
 <header>
-  <h1>UltraPlot Official Test Baselines vs. MegaPlot v0.3</h1>
+  <h1>UltraPlot Official Test Baselines vs. MegaPlot v0.5</h1>
   <div class="meta">
     Left: actual golden <code>baseline.png</code> images from UltraPlot's official pytest-mpl test suite (<code>ultraplot/results/</code>).
-    Right: MegaPlot v0.3 native Rust renders using matching parameters and <code>cycle="seaborn"</code>.
+    Right: MegaPlot v0.5 native Rust renders using matching parameters and <code>cycle="seaborn"</code>.
   </div>
   <div class="stats">
     <div class="stat">Baselines Compared: <b>{len(ok_rows)}/{len(CASES)}</b></div>

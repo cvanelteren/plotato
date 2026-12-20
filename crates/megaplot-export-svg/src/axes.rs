@@ -84,6 +84,8 @@ pub fn render_axes_with_clip(
             border_color,
             river_color,
             lake_color,
+            show_innerborders,
+            innerborders_color,
         } => {
             let geo_opts = GeoRenderOptions {
                 projection: *projection,
@@ -110,6 +112,8 @@ pub fn render_axes_with_clip(
                 border_color: *border_color,
                 river_color: *river_color,
                 lake_color: *lake_color,
+                show_innerborders: *show_innerborders,
+                innerborders_color: *innerborders_color,
             };
             render_axes_geo(
                 out,

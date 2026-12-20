@@ -808,6 +808,10 @@ pub enum AxesProjection {
         river_color: Option<Color>,
         #[serde(default)]
         lake_color: Option<Color>,
+        #[serde(default)]
+        show_innerborders: bool,
+        #[serde(default)]
+        innerborders_color: Option<Color>,
     },
     Globe3D {
         camera: Camera3D,
@@ -3005,6 +3009,8 @@ mod tests {
             border_color: None,
             river_color: None,
             lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
         };
         fig.axes[1].config.color_norm = ColorNorm::TwoSlope { vcenter: 5.0 };
         fig.axes[1].add_series(SeriesSpec::HexBin {
@@ -3305,6 +3311,8 @@ mod tests {
             border_color: None,
             river_color: None,
             lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
         };
 
         fig.add_legend(GuideTarget::Axes(200), LegendLocation::UpperRight, None, None);
@@ -3407,6 +3415,8 @@ mod tests {
             border_color: None,
             river_color: None,
             lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
         };
         fig_compat.add_bar(0, vec![0.0, 1.0], vec![1.0, 2.0], 0.5, Some("B")).unwrap();
         fig_compat.axes[0].add_patch(PatchSpec::Rect {
@@ -3529,6 +3539,8 @@ mod tests {
             border_color: Some(Color::from_rgba8(120, 120, 120, 255)),
             river_color: Some(Color::from_rgba8(40, 110, 180, 255)),
             lake_color: Some(Color::from_rgba8(160, 200, 235, 255)),
+            show_innerborders: true,
+            innerborders_color: Some(Color::from_rgba8(128, 128, 128, 255)),
         };
 
         // 2. Polar with PolarConfig + declarative locators/formatters

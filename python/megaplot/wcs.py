@@ -164,14 +164,105 @@ class WcsAxisCoord:
         self._configure(**{key: str(formatter)})
         return self
 
-    def set_ticks(self, spacing: Any = None, **kwargs: Any) -> WcsAxisCoord:
-        """Configure tick spacing in degrees or as an `astropy.units.Quantity`."""
+    def set_ticks(
+        self,
+        spacing: Any = None,
+        *,
+        values: Any = None,
+        number: int | None = None,
+        **kwargs: Any,
+    ) -> WcsAxisCoord:
+        """Configure WCS ticks via `spacing` (deg or Quantity), `values` (sequence), or `number` (approximate count)."""
         del kwargs
+        key = "spacing_lon_deg" if self._axis_index == 0 else "spacing_lat_deg"
+        if values is None and spacing is not None:
+            is_seq = isinstance(spacing, (list, tuple, np.ndarray)) or (
+                hasattr(spacing, "ndim") and int(getattr(spacing, "ndim", 0)) > 0
+            )
+            if is_seq:
+                values = spacing
+                spacing = None
+
         if spacing is not None:
             spacing_deg = _to_deg(spacing)
-            key = "spacing_lon_deg" if self._axis_index == 0 else "spacing_lat_deg"
             self._configure(**{key: spacing_deg})
+            return self
+
+        if values is not None:
+            vals = _to_deg_array(values)
+            self._tick_values = vals
+            if vals.size >= 2:
+                diffs = np.diff(np.sort(vals))
+                diffs = diffs[np.isfinite(diffs) & (diffs > 0.0)]
+                if diffs.size > 0:
+                    self._configure(**{key: float(np.median(diffs))})
+            return self
+
+        if number is not None:
+            n_ticks = int(number)
+            if n_ticks < 1:
+                raise ValueError(f"number must be >= 1, got {n_ticks}")
+            self._tick_number = n_ticks
+            span_deg = self._estimate_axis_span_deg()
+            if span_deg is not None and span_deg > 0.0:
+                self._configure(**{key: float(span_deg / max(n_ticks, 1))})
+            return self
+
         return self
+
+    def _estimate_axis_span_deg(self) -> float | None:
+        """Estimate the world coordinate span (degrees) along this axis using the WCS transform."""
+        try:
+            import json as _json
+
+            spec = _json.loads(self._axes._handle.to_json())
+            ax_entry = None
+            for item in spec.get("axes", ()):
+                if int(item.get("id", -1)) == self._axes._id:
+                    ax_entry = item
+                    break
+            if not isinstance(ax_entry, dict):
+                return None
+            proj = ax_entry.get("projection")
+            if not isinstance(proj, dict) or "Wcs" not in proj:
+                return None
+            wcs = proj["Wcs"]
+            nx = float(wcs.get("naxis1") or 100.0)
+            ny = float(wcs.get("naxis2") or 100.0)
+            cfg = ax_entry.get("config") or {}
+            xlim = cfg.get("xlim")
+            ylim = cfg.get("ylim")
+            x0, x1 = (float(xlim[0]), float(xlim[1])) if xlim else (0.0, max(nx - 1.0, 1.0))
+            y0, y1 = (float(ylim[0]), float(ylim[1])) if ylim else (0.0, max(ny - 1.0, 1.0))
+            xs = np.linspace(x0, x1, 9)
+            ys = np.linspace(y0, y1, 9)
+            gx, gy = np.meshgrid(xs, ys)
+            frame_arg = None
+            if self._overlay_idx is not None:
+                overlays = wcs.get("overlays") or []
+                if 0 <= self._overlay_idx < len(overlays):
+                    frame_arg = overlays[self._overlay_idx].get("frame")
+            lon, lat = self._axes._handle.wcs_pixel_to_world_batch(
+                self._axes._id,
+                np.ascontiguousarray(gx.ravel(), dtype=np.float64),
+                np.ascontiguousarray(gy.ravel(), dtype=np.float64),
+                frame=frame_arg,
+            )
+            arr = np.asarray(lon if self._axis_index == 0 else lat, dtype=np.float64)
+            arr = arr[np.isfinite(arr)]
+            if arr.size < 2:
+                return None
+            if self._axis_index == 0:
+                # Handle 0/360 longitude wrap by checking both raw span and shifted span
+                raw_span = float(np.max(arr) - np.min(arr))
+                shifted = (arr + 180.0) % 360.0
+                shift_span = float(np.max(shifted) - np.min(shifted))
+                span = min(raw_span, shift_span)
+            else:
+                span = float(np.max(arr) - np.min(arr))
+            return span if span > 1e-9 else None
+        except Exception:
+            return None
 
     def set_ticklabel_visible(self, visible: bool = True) -> WcsAxisCoord:
         """Show or hide tick labels along this coordinate axis."""

@@ -664,6 +664,8 @@ mod tests {
                 border_color: None,
                 river_color: None,
                 lake_color: None,
+                show_innerborders: false,
+                innerborders_color: None,
             };
             ax.set_title("Robinson World");
             ax.add_series(SeriesSpec::Line {
@@ -759,6 +761,8 @@ mod tests {
             border_color: None,
             river_color: None,
             lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
         };
         let ortho_pdf = render_pdf(&ortho_fig).expect("orthographic geo PDF should render");
         assert_valid_pdf(&ortho_pdf);
@@ -1502,6 +1506,8 @@ mod tests {
             border_color: None,
             river_color: None,
             lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
         };
         let geo_pdf = render_pdf(&geo_fig).expect("orthographic borders/rivers PDF should render");
         assert_valid_pdf(&geo_pdf);
@@ -1798,6 +1804,8 @@ mod tests {
                 border_color: None,
                 river_color: None,
                 lake_color: None,
+                show_innerborders: false,
+                innerborders_color: None,
             };
             let gpdf = render_pdf(&gfig).expect("new GeoProjection variant PDF should render");
             assert_valid_pdf(&gpdf);
@@ -1869,6 +1877,8 @@ mod tests {
                 border_color: None,
                 river_color: None,
                 lake_color: None,
+                show_innerborders: false,
+                innerborders_color: None,
             };
             let gpdf = render_pdf(&gfig).expect("new GeoProjection PDF should render");
             assert_valid_pdf(&gpdf);
@@ -2145,6 +2155,8 @@ mod tests {
                 border_color: None,
                 river_color: None,
                 lake_color: None,
+                show_innerborders: false,
+                innerborders_color: None,
             };
             ax4.config.color_norm = ColorNorm::Segmented(vec![0.0, 0.2, 0.7, 1.0]);
             ax4.add_series(SeriesSpec::Image {
@@ -2208,6 +2220,8 @@ mod tests {
                 border_color: None,
                 river_color: None,
                 lake_color: None,
+                show_innerborders: false,
+                innerborders_color: None,
             };
             ax5.config.color_norm = ColorNorm::Power { gamma: 0.7 };
             let nx = 12usize;
@@ -2300,6 +2314,8 @@ mod tests {
                 border_color: Some(Color::from_rgba8(120, 120, 120, 255)),
                 river_color: Some(Color::from_rgba8(40, 110, 180, 255)),
                 lake_color: Some(Color::from_rgba8(150, 195, 230, 255)),
+                show_innerborders: false,
+                innerborders_color: None,
             };
             ax0.set_title("North America Regional + Lakes");
             ax0.add_series(SeriesSpec::Scatter {
@@ -2347,6 +2363,8 @@ mod tests {
                 border_color: None,
                 river_color: None,
                 lake_color: None,
+                show_innerborders: false,
+                innerborders_color: None,
             };
             ax1.set_title("Arctic Round Polar");
         }
@@ -2506,6 +2524,8 @@ mod tests {
             border_color: None,
             river_color: None,
             lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
         };
         fig2.add_line(1, vec![0.0, 0.5, 1.0], vec![0.0, 50.0, 100.0], None)
             .unwrap();
@@ -2641,6 +2661,8 @@ mod tests {
                 border_color: None,
                 river_color: None,
                 lake_color: None,
+                show_innerborders: false,
+                innerborders_color: None,
             };
             ax1.config.x_color = Some(geo_col);
             ax1.config.y_color = Some(geo_col);

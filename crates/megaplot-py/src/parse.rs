@@ -1222,12 +1222,40 @@ pub fn parse_color_norm(obj: &Bound<'_, PyAny>) -> PyResult<ColorNorm> {
     ))
 }
 
+#[derive(Debug, Clone, Copy, Default)]
+pub struct GeoProjectionExtra {
+    pub pole_lon: Option<f64>,
+    pub pole_lat: Option<f64>,
+    pub central_rotated_lon: Option<f64>,
+    pub zone: Option<u8>,
+    pub southern: Option<bool>,
+    pub std_parallel: Option<f64>,
+}
+
 pub fn parse_geo_projection(
     name: &str,
     center_lon: Option<f64>,
     center_lat: Option<f64>,
     std_parallels: Option<(f64, f64)>,
     satellite_height: Option<f64>,
+) -> PyResult<GeoProjection> {
+    parse_geo_projection_with_extra(
+        name,
+        center_lon,
+        center_lat,
+        std_parallels,
+        satellite_height,
+        GeoProjectionExtra::default(),
+    )
+}
+
+pub fn parse_geo_projection_with_extra(
+    name: &str,
+    center_lon: Option<f64>,
+    center_lat: Option<f64>,
+    std_parallels: Option<(f64, f64)>,
+    satellite_height: Option<f64>,
+    extra: GeoProjectionExtra,
 ) -> PyResult<GeoProjection> {
     if let Some(clon) = center_lon
         && !clon.is_finite()
@@ -1251,6 +1279,33 @@ pub fn parse_geo_projection(
             "satellite_height must be positive and finite",
         ));
     }
+    if let Some(plon) = extra.pole_lon
+        && !plon.is_finite()
+    {
+        return Err(PyValueError::new_err("pole_lon must be finite"));
+    }
+    if let Some(plat) = extra.pole_lat
+        && (!plat.is_finite() || !(-90.0..=90.0).contains(&plat))
+    {
+        return Err(PyValueError::new_err("pole_lat must be finite in [-90, 90]"));
+    }
+    if let Some(crlon) = extra.central_rotated_lon
+        && !crlon.is_finite()
+    {
+        return Err(PyValueError::new_err("central_rotated_lon must be finite"));
+    }
+    if let Some(zone) = extra.zone
+        && !(1..=60).contains(&zone)
+    {
+        return Err(PyValueError::new_err("UTM zone must be in 1..=60"));
+    }
+    if let Some(sp) = extra.std_parallel
+        && (!sp.is_finite() || sp <= -90.0 || sp >= 90.0)
+    {
+        return Err(PyValueError::new_err(
+            "std_parallel must be finite in (-90, 90)",
+        ));
+    }
 
     let mut proj = GeoProjection::from_name(name, center_lon, center_lat)
         .ok_or_else(|| PyValueError::new_err(format!("unknown geo projection: {name}")))?;
@@ -1272,9 +1327,41 @@ pub fn parse_geo_projection(
         GeoProjection::Geostationary {
             satellite_height: sh,
             ..
+        }
+        | GeoProjection::NearsidePerspective {
+            satellite_height: sh,
+            ..
         } => {
             if let Some(h) = satellite_height {
                 *sh = h;
+            }
+        }
+        GeoProjection::RotatedPole {
+            pole_lon,
+            pole_lat,
+            central_rotated_lon,
+        } => {
+            if let Some(v) = extra.pole_lon {
+                *pole_lon = v;
+            }
+            if let Some(v) = extra.pole_lat {
+                *pole_lat = v;
+            }
+            if let Some(v) = extra.central_rotated_lon {
+                *central_rotated_lon = v;
+            }
+        }
+        GeoProjection::UTM { zone, southern } => {
+            if let Some(v) = extra.zone {
+                *zone = v;
+            }
+            if let Some(v) = extra.southern {
+                *southern = v;
+            }
+        }
+        GeoProjection::CylindricalEqualArea { std_parallel, .. } => {
+            if let Some(v) = extra.std_parallel {
+                *std_parallel = v;
             }
         }
         _ => {}
