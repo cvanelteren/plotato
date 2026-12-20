@@ -150,6 +150,8 @@ pub struct Theme {
     pub axes_linewidth: f64,
     pub axes_spines: SpineVisibility,
     pub axes_grid: bool,
+    #[serde(default)]
+    pub axes_grid_minor: bool,
     pub axes_xmargin: f64,
     pub axes_ymargin: f64,
 
@@ -180,6 +182,8 @@ pub struct Theme {
 
     pub grid_color: Color,
     pub grid_alpha: f32,
+    #[serde(default = "default_grid_minor_alpha")]
+    pub grid_minor_alpha: f32,
     pub grid_linewidth: f64,
     pub grid_linestyle: LineStyle,
 
@@ -214,6 +218,10 @@ fn default_colorbar_pad_em() -> f64 {
     1.22
 }
 
+fn default_grid_minor_alpha() -> f32 {
+    0.055
+}
+
 impl Default for Theme {
     fn default() -> Self {
         Self::ultraplot()
@@ -237,6 +245,7 @@ impl Theme {
                 right: true,
             },
             axes_grid: true,
+            axes_grid_minor: false,
             axes_xmargin: 0.05,
             axes_ymargin: 0.05,
 
@@ -273,6 +282,7 @@ impl Theme {
 
             grid_color: Color::BLACK,
             grid_alpha: 0.10,
+            grid_minor_alpha: default_grid_minor_alpha(),
             grid_linewidth: 0.6,
             grid_linestyle: LineStyle::Solid,
 
@@ -346,6 +356,7 @@ impl Theme {
         t.tick_color = Color::from_hex("#d0d5dd").unwrap();
         t.grid_color = Color::WHITE;
         t.grid_alpha = 0.12;
+        t.grid_minor_alpha = 0.066;
         t.legend_facecolor = Color::from_hex("#181b20").unwrap();
         t.legend_edgecolor = Color::from_hex("#475467").unwrap();
         t
@@ -555,5 +566,19 @@ mod tests {
             let decoded: HatchPattern = serde_json::from_str(&json).unwrap();
             assert_eq!(decoded, variant);
         }
+    }
+
+    #[test]
+    fn theme_minor_grid_fields_serde_backward_compat() {
+        let t = Theme::ultraplot();
+        assert!(!t.axes_grid_minor);
+        assert!((t.grid_minor_alpha - 0.055).abs() < 1e-6);
+
+        let mut val = serde_json::to_value(&t).unwrap();
+        let obj = val.as_object_mut().unwrap();
+        obj.remove("axes_grid_minor");
+        obj.remove("grid_minor_alpha");
+        let decoded: Theme = serde_json::from_value(val).unwrap();
+        assert_eq!(decoded, t);
     }
 }

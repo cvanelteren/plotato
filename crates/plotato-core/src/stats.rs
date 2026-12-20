@@ -1677,7 +1677,12 @@ pub fn compute_tricontour_filled_bands(
 
             let zmin = v0.min(v1).min(v2);
             let zmax = v0.max(v1).max(v2);
-            if zmax <= lo || zmin >= hi {
+            let include_flat_hi = (k + 1 == n_bands && l0 <= l1) || (k == 0 && l0 > l1);
+            if zmax < lo
+                || (zmax == lo && zmin < lo)
+                || zmin > hi
+                || (zmin == hi && !(include_flat_hi && zmax == hi))
+            {
                 continue;
             }
 
@@ -2120,5 +2125,28 @@ mod tests {
             let r = (px * px + py * py).sqrt();
             assert!((r - 1.0).abs() < 0.08, "r={r}");
         }
+    }
+
+    #[test]
+    fn tricontour_filled_bands_preserve_exact_lo_flat_plateaus() {
+        // Three disjoint unit-area right triangles with constant z = 0.0, 0.5, 1.0
+        let x = [0.0, 1.0, 0.0, 2.0, 3.0, 2.0, 4.0, 5.0, 4.0];
+        let y = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0];
+        let z = [0.0, 0.0, 0.0, 0.5, 0.5, 0.5, 1.0, 1.0, 1.0];
+        let tris = [[0, 1, 2], [3, 4, 5], [6, 7, 8]];
+        let bands = compute_tricontour_filled_bands(&x, &y, &z, &tris, &[0.0, 0.5, 1.0]);
+
+        let tri_area = |t: [[f64; 2]; 3]| 0.5 * orient2d(t[0], t[1], t[2]).abs();
+        let band_area = |idx: usize| -> f64 {
+            bands
+                .iter()
+                .find(|(b, _)| *b == idx)
+                .map(|(_, ts)| ts.iter().copied().map(tri_area).sum())
+                .unwrap_or(0.0)
+        };
+        // Band 0 ([0.0, 0.5)) gets only the z == 0.0 plateau (area 0.5)
+        assert!((band_area(0) - 0.5).abs() < 1e-12);
+        // Band 1 ([0.5, 1.0]) gets both the z == 0.5 plateau and top z == 1.0 plateau (area 1.0)
+        assert!((band_area(1) - 1.0).abs() < 1e-12);
     }
 }
