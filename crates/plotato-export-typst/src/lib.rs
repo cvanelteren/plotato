@@ -2588,8 +2588,27 @@ mod tests {
         assert!(typst_src.contains(r"$planck omega$"));
     }
 
+    fn typst_cli_available() -> bool {
+        Command::new("typst")
+            .arg("--version")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+            || Command::new("/usr/bin/typst")
+                .arg("--version")
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .is_ok_and(|s| s.success())
+    }
+
     #[test]
     fn compile_typst_pdf_svg_and_png_with_real_typst_cli() {
+        if !typst_cli_available() {
+            eprintln!("skipping Typst CLI compilation check: `typst` binary not found in PATH");
+            return;
+        }
         let fig = build_scientific_figure();
 
         let pdf = compile_typst_pdf(&fig).expect("typst PDF compilation should succeed");
@@ -2724,9 +2743,11 @@ mod tests {
         assert!(typst_src.contains("180°"));
         assert!(typst_src.contains(r"$z$"));
 
-        let pdf =
-            compile_typst_pdf(&fig).expect("multi-projection typst PDF compile should succeed");
-        assert!(pdf.starts_with(b"%PDF-"));
+        if typst_cli_available() {
+            let pdf =
+                compile_typst_pdf(&fig).expect("multi-projection typst PDF compile should succeed");
+            assert!(pdf.starts_with(b"%PDF-"));
+        }
     }
 
     #[test]
@@ -2850,8 +2871,10 @@ mod tests {
         assert!(typst_src.contains(r#"[$x_("in")$]"#));
         assert!(typst_src.contains(r#"[$y_("in")$]"#));
 
-        let pdf = compile_typst_pdf(&fig).expect("v0.3.0 typst PDF compile should succeed");
-        assert!(pdf.starts_with(b"%PDF-"));
+        if typst_cli_available() {
+            let pdf = compile_typst_pdf(&fig).expect("v0.3.0 typst PDF compile should succeed");
+            assert!(pdf.starts_with(b"%PDF-"));
+        }
     }
 
     #[test]

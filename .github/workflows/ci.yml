@@ -28,11 +28,16 @@ jobs:
           components: rustfmt
       - name: Check Rust formatting (cargo fmt)
         run: cargo fmt --all --check
-      - uses: astral-sh/setup-ruff@v3
       - name: Check Python formatting (ruff format)
-        run: ruff format --check --exclude _generated_ops.py python/plotato/ tests/python/
+        uses: astral-sh/ruff-action@v4
+        with:
+          args: format --check --exclude _generated_ops.py
+          src: python/plotato/ tests/python/
       - name: Check Python static errors (ruff check)
-        run: ruff check --select E9,F63,F7,F82 python/plotato/ tests/python/
+        uses: astral-sh/ruff-action@v4
+        with:
+          args: check --select E9,F63,F7,F82
+          src: python/plotato/ tests/python/
 
   # ---------------------------------------------------------------------------
   # 1. Rust workspace tests + internal visual consistency baselines
@@ -43,15 +48,29 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-14, windows-latest]
+        os: [ubuntu-latest, macos-15, windows-latest]
     steps:
       - uses: actions/checkout@v4
+      - name: Install Linux native dependencies (GPUI windowing & fonts)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config \
+            libfontconfig1-dev \
+            libfreetype-dev \
+            libxkbcommon-dev \
+            libxkbcommon-x11-dev \
+            libxcb1-dev \
+            libwayland-dev \
+            fonts-dejavu-core
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - uses: typst-community/setup-typst@v5
       - name: Run Rust workspace test suite
         run: cargo test --workspace --exclude plotato-py
       - name: Verify cross-language adapter schema is in sync
-        run: python3 tools/gen_bindings.py --check
+        run: ${{ runner.os == 'Windows' && 'python' || 'python3' }} tools/gen_bindings.py --check
       - name: Verify internal Rust visual consistency baselines
         run: cargo test -p plotato --test visual_consistency
 
@@ -67,17 +86,24 @@ jobs:
         python-version: ["3.11", "3.12"]
     steps:
       - uses: actions/checkout@v4
+      - name: Install Linux system fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      - uses: typst-community/setup-typst@v5
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install build & test dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install maturin pytest numpy pillow
+          python -m pip install maturin pytest numpy pillow pandas xarray networkx pint matplotlib
       - name: Build & install plotato Python extension
-        run: maturin develop --release
+        run: |
+          maturin build --release --interpreter "$(which python)" --out dist
+          python -m pip install --force-reinstall dist/plotato-*.whl
       - name: Run Python test suite (fail on unexpected Plotato deprecations)
         run: pytest tests/python/ -W error::plotato.PlotatoDeprecationWarning -q
       - name: Smoke-test automatic plotatorc loading & backend sync
@@ -107,9 +133,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-14]
+        os: [ubuntu-latest, macos-15]
     steps:
       - uses: actions/checkout@v4
+      - name: Install Linux system fonts
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-dejavu-core
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - uses: julia-actions/setup-julia@v2
