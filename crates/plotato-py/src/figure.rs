@@ -4538,6 +4538,7 @@ impl FigureHandle {
             ncols,
             levels: levels_vec,
             filled,
+            extend: plotato_core::ColorbarExtend::Neither,
             colormap: cmap,
             vmin,
             vmax,

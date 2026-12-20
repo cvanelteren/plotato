@@ -2373,6 +2373,8 @@ pub enum SeriesSpec {
         ncols: usize,
         levels: Vec<f64>,
         filled: bool,
+        #[serde(default)]
+        extend: ColorbarExtend,
         colormap: String,
         vmin: Option<f64>,
         vmax: Option<f64>,
