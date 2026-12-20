@@ -15,14 +15,15 @@ use crate::parse::{
 use numpy::{PyArray1, PyArray3, PyArrayMethods, PyReadonlyArray1};
 use plotato_core::{
     AbcConfig, AbcLocation, AnnotationSpec, AxesProjection, AxesSpec, BackendKind, BeeswarmConfig,
-    BoxGroupData, Camera3D, CardSpec, CelestialFrame, ColorNorm, ColorbarExtend, ColorbarInset,
-    ColorbarInsetLoc, CurvedQuiverConfig, FigureSpec, GeoProjection, GridCell, GridSpec,
-    GroupedBoxConfig, GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, InsetSpec,
-    IntegratorKind, PanelSpec, PatchSpec, RenderOptions, SankeyAlign, SankeyConfig, SankeyFlow,
-    SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpineOffset, StepMode, TernaryConfig,
-    TreemapConfig, TwinKind, ViolinGroupData, WcsBeamSpec, WcsOverlaySpec, WcsScalebarSpec, WcsSip,
-    WcsSpec, WcsTickFormat, add_curved_arrow, add_rounded_rect, apply_beeswarm_with_theme,
-    apply_card, apply_curved_quiver, apply_grouped_boxplot, apply_grouped_violin, apply_sankey,
+    BoxGroupData, Camera3D, CardSpec, CelestialFrame, ChordConfig, ColorNorm, ColorbarExtend,
+    ColorbarInset, ColorbarInsetLoc, CurvedQuiverConfig, FigureSpec, GeoProjection, GridCell,
+    GridSpec, GroupedBoxConfig, GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, InsetSpec,
+    IntegratorKind, PanelSpec, ParallelCoordsConfig, PatchSpec, RadarConfig, RenderOptions,
+    SankeyAlign, SankeyConfig, SankeyFlow, SecondaryAxisSpec, SeriesSpec, ShareMode, Side,
+    SpineOffset, StepMode, TernaryConfig, TreemapConfig, TwinKind, ViolinGroupData, WcsBeamSpec,
+    WcsOverlaySpec, WcsScalebarSpec, WcsSip, WcsSpec, WcsTickFormat, add_curved_arrow,
+    add_rounded_rect, apply_beeswarm_with_theme, apply_card, apply_chord, apply_curved_quiver,
+    apply_grouped_boxplot, apply_grouped_violin, apply_parallel_coords, apply_radar, apply_sankey,
     apply_ternary_frame, apply_treemap, barycentric_to_cartesian as core_barycentric_to_cartesian,
     barycentric_to_cartesian_slice, cartesian_to_barycentric as core_cartesian_to_barycentric,
     cartesian_to_barycentric_slice, compute_beeswarm_offsets as core_compute_beeswarm_offsets,
@@ -6456,6 +6457,246 @@ impl FigureHandle {
         };
         let ax = self.axes_mut(axes_id)?;
         apply_curved_quiver(ax, &x_vec, &y_vec, &u_vec, &v_vec, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        matrix,
+        labels = None,
+        colors = None,
+        gap_deg = 1.2,
+        alpha = 0.52,
+        radius = 1.0,
+        inner_radius = 0.94,
+        fontsize = 8.2,
+        show_labels = true,
+        rotate_labels = false,
+        start_angle_deg = 90.0
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_chord(
+        &mut self,
+        axes_id: usize,
+        matrix: &Bound<'_, PyAny>,
+        labels: Option<Vec<String>>,
+        colors: Option<Vec<String>>,
+        gap_deg: f64,
+        alpha: f32,
+        radius: f64,
+        inner_radius: f64,
+        fontsize: f64,
+        show_labels: bool,
+        rotate_labels: bool,
+        start_angle_deg: f64,
+    ) -> PyResult<()> {
+        let (flat, nrows, ncols) = extract_2d_f64(matrix)?;
+        if nrows != ncols {
+            return Err(PyValueError::new_err(format!(
+                "chord expects a square 2D matrix, got ({nrows}, {ncols})"
+            )));
+        }
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let parsed_colors = match colors {
+            Some(list) => Some(
+                list.iter()
+                    .map(|c| parse_color_spec(c, Some(&cycle)))
+                    .collect::<PyResult<Vec<_>>>()?,
+            ),
+            None => None,
+        };
+        let cfg = ChordConfig {
+            gap_deg,
+            radius,
+            inner_radius,
+            alpha,
+            fontsize,
+            show_labels,
+            rotate_labels,
+            start_angle_deg,
+            colors: parsed_colors,
+            ..ChordConfig::default()
+        };
+        let lbl_owned = labels.unwrap_or_default();
+        let lbl_refs: Vec<&str> = lbl_owned.iter().map(String::as_str).collect();
+        let ax = self.axes_mut(axes_id)?;
+        apply_chord(ax, &flat, nrows, &lbl_refs, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        columns,
+        rows,
+        group_ids = None,
+        group_labels = None,
+        normalize = true,
+        curved = false,
+        curve_steps = 16,
+        linewidth = 1.25,
+        alpha = 0.65,
+        show_bounds = true,
+        colors = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_parallel_coords(
+        &mut self,
+        axes_id: usize,
+        columns: Vec<String>,
+        rows: &Bound<'_, PyAny>,
+        group_ids: Option<Vec<usize>>,
+        group_labels: Option<Vec<String>>,
+        normalize: bool,
+        curved: bool,
+        curve_steps: usize,
+        linewidth: f64,
+        alpha: f32,
+        show_bounds: bool,
+        colors: Option<Vec<String>>,
+    ) -> PyResult<()> {
+        let (flat, nrows, ncols) = extract_2d_f64(rows)?;
+        if ncols != columns.len() {
+            return Err(PyValueError::new_err(format!(
+                "parallel_coords columns length ({}) != rows width ({ncols})",
+                columns.len()
+            )));
+        }
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let parsed_colors = match colors {
+            Some(list) => Some(
+                list.iter()
+                    .map(|c| parse_color_spec(c, Some(&cycle)))
+                    .collect::<PyResult<Vec<_>>>()?,
+            ),
+            None => None,
+        };
+        let cfg = ParallelCoordsConfig {
+            normalize,
+            curved,
+            curve_steps,
+            linewidth,
+            alpha,
+            show_bounds,
+            colors: parsed_colors,
+            ..ParallelCoordsConfig::default()
+        };
+        let col_refs: Vec<&str> = columns.iter().map(String::as_str).collect();
+        let row_slices: Vec<&[f64]> = (0..nrows)
+            .map(|r| &flat[r * ncols..(r + 1) * ncols])
+            .collect();
+        let gids = group_ids.unwrap_or_default();
+        let glbl_owned = group_labels.unwrap_or_default();
+        let glbl_refs: Vec<&str> = glbl_owned.iter().map(String::as_str).collect();
+        let ax = self.axes_mut(axes_id)?;
+        apply_parallel_coords(ax, &col_refs, &row_slices, &gids, &glbl_refs, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        axes_labels,
+        series_values,
+        series_labels = None,
+        n_rings = 4,
+        circular = false,
+        r_lim = None,
+        fill = true,
+        fill_alpha = 0.24,
+        linewidth = 1.8,
+        marker = "o",
+        markersize = 3.8,
+        start_angle_deg = 90.0,
+        show_labels = true,
+        show_ring_labels = true,
+        fontsize = 8.2,
+        bg_color = None,
+        colors = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_radar(
+        &mut self,
+        axes_id: usize,
+        axes_labels: Vec<String>,
+        series_values: &Bound<'_, PyAny>,
+        series_labels: Option<Vec<String>>,
+        n_rings: usize,
+        circular: bool,
+        r_lim: Option<(f64, f64)>,
+        fill: bool,
+        fill_alpha: f32,
+        linewidth: f64,
+        marker: &str,
+        markersize: f64,
+        start_angle_deg: f64,
+        show_labels: bool,
+        show_ring_labels: bool,
+        fontsize: f64,
+        bg_color: Option<&str>,
+        colors: Option<Vec<String>>,
+    ) -> PyResult<()> {
+        let (flat, n_series, n_axes) = extract_2d_f64(series_values)?;
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let parsed_bg = match bg_color {
+            Some(c) if !c.eq_ignore_ascii_case("none") => Some(parse_color_spec(c, Some(&cycle))?),
+            _ => None,
+        };
+        let parsed_colors = match colors {
+            Some(list) => Some(
+                list.iter()
+                    .map(|c| parse_color_spec(c, Some(&cycle)))
+                    .collect::<PyResult<Vec<_>>>()?,
+            ),
+            None => None,
+        };
+        let parsed_marker = parse_marker(marker)?;
+        let cfg = RadarConfig {
+            n_rings,
+            circular,
+            r_lim,
+            fill,
+            fill_alpha,
+            linewidth,
+            marker: parsed_marker,
+            markersize,
+            start_angle_deg,
+            show_labels,
+            show_ring_labels,
+            fontsize,
+            bg_color: parsed_bg,
+            colors: parsed_colors,
+            ..RadarConfig::default()
+        };
+        let ax_lbl_refs: Vec<&str> = axes_labels.iter().map(String::as_str).collect();
+        let ser_lbl_owned = series_labels.unwrap_or_else(|| vec![String::new(); n_series]);
+        let series_vec: Vec<(&str, &[f64])> = (0..n_series)
+            .map(|s| {
+                let lbl = ser_lbl_owned.get(s).map(String::as_str).unwrap_or("");
+                (lbl, &flat[s * n_axes..(s + 1) * n_axes])
+            })
+            .collect();
+        let ax = self.axes_mut(axes_id)?;
+        apply_radar(ax, &ax_lbl_refs, &series_vec, &cfg, &theme)
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
         Ok(())
     }

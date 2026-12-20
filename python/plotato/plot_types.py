@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -1887,40 +1888,31 @@ def kde(
     return ax
 
 
-def radar(
+def _radar_fallback(
     ax: Any,
-    values: Sequence[float] | np.ndarray | Mapping[str, Sequence[float]],
-    labels: Sequence[str] | None = None,
+    mat: np.ndarray,
     *,
+    labels: Sequence[str] | None = None,
     colors: Any = None,
     fill: bool = True,
-    alpha: float = 0.25,
+    alpha: float = 0.24,
     linewidth: float = 1.8,
     series_labels: Sequence[str] | None = None,
-    vmax: float | None = None,
-    grid_rings: int | None = None,
-    show_labels: bool = True,
     r_lim: tuple[float, float] | None = None,
-    circular: bool = True,
+    n_rings: int = 4,
+    show_labels: bool = True,
+    circular: bool = False,
     bg_color: str | None = None,
-    show_grid_label: bool = True,
-    grid_interval_ratio: float = 0.25,
+    show_ring_labels: bool = True,
+    start_angle_deg: float = 90.0,
+    marker: str = "o",
+    markersize: float = 3.8,
+    fontsize: float = 8.2,
 ) -> Any:
-    """Draw a multi-variable radar (spider) chart using crisp circular or polygonal grids."""
-    if isinstance(values, Mapping):
-        if series_labels is None:
-            series_labels = [str(k) for k in values.keys()]
-        mat = np.asarray([list(v) for v in values.values()], dtype=np.float64)
-    else:
-        arr = np.asarray(values, dtype=np.float64)
-        mat = arr[None, :] if arr.ndim == 1 else arr
-    if mat.ndim != 2:
-        raise ValueError(f"radar() expects 1D/2D values or dict, got {mat.ndim}D")
+    """Pure-Python fallback renderer for radar / spider charts."""
     n_series, n_vars = mat.shape
-    if n_vars < 3:
-        raise ValueError("radar() requires at least 3 variables")
-
-    angles = np.linspace(np.pi * 0.5, np.pi * 0.5 - 2.0 * np.pi, n_vars, endpoint=False)
+    start_rad = math.radians(float(start_angle_deg))
+    angles = np.linspace(start_rad, start_rad - 2.0 * np.pi, n_vars, endpoint=False)
     cos_a = np.cos(angles)
     sin_a = np.sin(angles)
 
@@ -1930,7 +1922,7 @@ def radar(
             r_max = r_min + 1.0
     else:
         r_min = 0.0
-        r_max = float(vmax) if vmax is not None else float(np.nanmax(mat))
+        r_max = float(np.nanmax(mat)) if mat.size > 0 else 1.0
         if not np.isfinite(r_max) or r_max <= 0.0:
             r_max = 1.0
     r_span = r_max - r_min
@@ -1940,27 +1932,18 @@ def radar(
     circle_sin = np.sin(circle_th)
 
     if bg_color is not None:
-        if circular:
-            bg_poly = np.column_stack([circle_cos[:-1], circle_sin[:-1]])
-        else:
-            bg_poly = np.column_stack([cos_a, sin_a])
+        bg_poly = (
+            np.column_stack([circle_cos[:-1], circle_sin[:-1]])
+            if circular
+            else np.column_stack([cos_a, sin_a])
+        )
         ax.add_polygon(
-            bg_poly, facecolor=bg_color, edgecolor="none", edgewidth=0.0, alpha=1.0
+            bg_poly, facecolor=bg_color, edgecolor="none", edgewidth=0.0, alpha=0.25
         )
 
-    if grid_rings is not None:
-        n_rings = max(1, int(grid_rings))
-        ring_fracs = [ring / float(n_rings) for ring in range(1, n_rings + 1)]
-    else:
-        ratio = max(0.05, min(1.0, float(grid_interval_ratio)))
-        ring_fracs = []
-        cur = ratio
-        while cur < 1.0 - 1e-6:
-            ring_fracs.append(cur)
-            cur += ratio
-        ring_fracs.append(1.0)
-
-    for r in ring_fracs:
+    rings = max(1, int(n_rings))
+    for ring in range(1, rings + 1):
+        r = ring / float(rings)
         if circular:
             ax.plot(
                 r * circle_cos,
@@ -1973,19 +1956,18 @@ def radar(
             rx = np.append(r * cos_a, r * cos_a[0])
             ry = np.append(r * sin_a, r * sin_a[0])
             ax.plot(rx, ry, color="#D0D4D9", linewidth=0.7, alpha=0.9)
-        if show_grid_label:
+        if show_ring_labels:
             val_lbl = r_min + r * r_span
-            lbl_ang = np.deg2rad(82.0)
+            lbl_ang = start_rad - math.radians(8.0)
             ax.text(
-                r * float(np.cos(lbl_ang)),
-                r * float(np.sin(lbl_ang)),
+                r * math.cos(lbl_ang),
+                r * math.sin(lbl_ang),
                 f"{val_lbl:.3g}",
                 fontsize=6.5,
                 ha="left",
                 color="#6B7280",
             )
 
-    # Radial spokes & variable labels
     for j in range(n_vars):
         ax.plot(
             [0.0, float(cos_a[j])],
@@ -1994,14 +1976,16 @@ def radar(
             linewidth=0.7,
         )
         if show_labels and labels is not None and j < len(labels):
-            lx = 1.15 * float(cos_a[j])
-            ly = 1.15 * float(sin_a[j])
+            lx = 1.16 * float(cos_a[j])
+            ly = 1.16 * float(sin_a[j])
             ha = (
                 "center"
-                if abs(cos_a[j]) < 0.25
+                if abs(cos_a[j]) < 0.22
                 else ("left" if cos_a[j] > 0 else "right")
             )
-            ax.text(lx, ly, str(labels[j]), fontsize=8.0, ha=ha, color="#22252A")
+            ax.text(
+                lx, ly, str(labels[j]), fontsize=float(fontsize), ha=ha, color="#22252A"
+            )
 
     palette = _pick_colors(n_series, colors=colors)
     for i in range(n_series):
@@ -2014,7 +1998,7 @@ def radar(
             if series_labels is not None and i < len(series_labels)
             else None
         )
-        if fill:
+        if fill and alpha > 0.0:
             ax.add_polygon(
                 np.column_stack([xs, ys]),
                 facecolor=col,
@@ -2027,14 +2011,15 @@ def radar(
             np.append(ys, ys[0]),
             color=col,
             linewidth=float(linewidth),
-            marker="o",
-            markersize=3.5,
+            marker=marker,
+            markersize=float(markersize),
             label=s_lbl,
         )
 
+    pad = 1.38 if show_labels else 1.12
     ax.format(
-        xlim=(-1.35, 1.35),
-        ylim=(-1.3, 1.3),
+        xlim=(-pad, pad),
+        ylim=(-pad, pad),
         aspect="equal",
         grid=False,
         spines=False,
@@ -2042,6 +2027,18 @@ def radar(
         yticks=[],
     )
     return ax
+
+
+def radar(
+    ax: Any,
+    values: Sequence[float] | np.ndarray | Mapping[str, Sequence[float]],
+    labels: Sequence[str] | None = None,
+    **kwargs: Any,
+) -> Any:
+    """Draw a multi-variable radar (spider) chart using Plotato's native Rust engine."""
+    from . import extra_plots as _extra_plots
+
+    return _extra_plots.radar(ax, values, labels=labels, **kwargs)
 
 
 def _taylor_xy(correlation: Any, stddev: Any) -> tuple[np.ndarray, np.ndarray]:
