@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import sys
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
@@ -40,6 +41,7 @@ from .legends import (
     _extract_mappable_color,
     _find_axes_spec_by_id,
     _handle_to_entry_dict,
+    _resolve_country_geometry as _legend_resolve_country_geometry,
     _rgba_dict_to_hex,
     _series_variant_to_entry,
 )
@@ -496,6 +498,10 @@ _BACKEND_ALIASES: dict[str, str] = {
 }
 
 _CURRENT_BACKEND: str = "auto"
+if rc.is_explicit("backend"):
+    _rc_backend = rc.get("backend")
+    if isinstance(_rc_backend, str) and _rc_backend.strip():
+        _CURRENT_BACKEND = _rc_backend.strip()
 
 _NOTEBOOK_FORMATS: frozenset[str] = frozenset({"auto", "png", "svg", "html"})
 _CURRENT_NOTEBOOK_FORMAT: str = "auto"
@@ -550,12 +556,14 @@ def get_notebook_format() -> str:
 def _is_zmq_notebook_kernel() -> bool:
     """Return True when running inside a Jupyter / Zed REPL ZMQ kernel."""
     ip = None
-    try:
-        from IPython import get_ipython
-
-        ip = get_ipython()
-    except Exception:
-        ip = None
+    ip_mod = sys.modules.get("IPython")
+    if ip_mod is not None:
+        try:
+            get_ipython = getattr(ip_mod, "get_ipython", None)
+            if callable(get_ipython):
+                ip = get_ipython()
+        except Exception:
+            ip = None
     if ip is None:
         builtin_get_ip = (
             __builtins__.get("get_ipython")
@@ -6094,6 +6102,9 @@ def legend(*args: Any, **kwargs: Any) -> Any:
         fig = figure()
         return fig.legend(*args, **kwargs)
     return _CURRENT_FIGURE.legend(*args, **kwargs)
+
+
+legend._resolve_country_geometry = _legend_resolve_country_geometry  # type: ignore[attr-defined]
 
 
 def _make_proj_constructor(canonical_name: str, display_name: str):
