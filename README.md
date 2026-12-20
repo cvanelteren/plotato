@@ -7,6 +7,7 @@
     <a href="https://plotato.readthedocs.io"><img src="https://readthedocs.org/projects/plotato/badge/?version=latest" alt="Docs" /></a>
     <a href="https://github.com/cvanelteren/plotato/actions/workflows/ci.yml"><img src="https://github.com/cvanelteren/plotato/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="https://github.com/cvanelteren/plotato/pulls"><img src="https://img.shields.io/badge/PRs-welcome-9ec165" alt="PRs Welcome" /></a>
+    <a href="https://doi.org/10.5281/zenodo.25457745"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.25457745.svg" alt="DOI" /></a>
     <a href="./LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-8b7b70" alt="License" /></a>
     <a href="https://github.com/sponsors/cvanelteren"><img src="https://img.shields.io/badge/Sponsor-%E2%99%A5-d95840" alt="Sponsor" /></a>
   </p>
@@ -43,6 +44,23 @@ fig.save("figure.svg")  # also .pdf, .png, .typ, .html
 | Python | `pip install plotato` |
 | Rust | `cargo add plotato` |
 | Julia | `Pkg.add("Plotato")` |
+
+### Using Plotato in your research?
+
+If you use Plotato in your research, please cite it (kept in sync with [CITATION.cff](./CITATION.cff)):
+
+<!-- CITATION_BIBTEX_START -->
+```bibtex
+@software{van_elteren_plotato,
+  author  = {van Elteren, Casper},
+  title   = {Plotato: High-speed pure-Rust scientific plotting engine with Matplotlib and UltraPlot compatibility},
+  year    = {2026},
+  version = {0.3.0},
+  doi     = {10.5281/zenodo.25457745},
+  url     = {https://doi.org/10.5281/zenodo.25457745}
+}
+```
+<!-- CITATION_BIBTEX_END -->
 
 <p align="center">
   <img src="website/assets/plotato_logo.png" width="136" alt="Rösti icon" /><br />
