@@ -1,6 +1,7 @@
 //! Native GPU 2D & 3D renderer for Plotato powered by `wgpu` with hardware Z-buffer.
 
 mod context;
+mod cpu;
 mod interactive;
 mod scene;
 mod tessellate;
@@ -13,6 +14,10 @@ use plotato_layout::{LayoutError, LayoutResult, solve_layout};
 use thiserror::Error;
 
 pub use context::{GpuContext, MarkerInstance, Vertex2D, Vertex3D};
+pub use cpu::{
+    CpuRasterBackend, render_png_cpu, render_png_cpu_with_layout, render_rgba_cpu,
+    render_rgba_cpu_with_layout,
+};
 pub use interactive::RetainedGpuScene;
 pub use scene::{
     Batch2DKind, DrawBatch2D, DrawBatch3D, DrawBatchGlobe, DrawBatchImage, DrawBatchMarkers,
@@ -33,6 +38,10 @@ pub enum WgpuError {
     Device(String),
     #[error("image encoding error: {0}")]
     Encoding(String),
+    #[error("svg export error: {0}")]
+    Svg(#[from] plotato_export_svg::SvgError),
+    #[error("cpu rasterization error: {0}")]
+    CpuRaster(String),
 }
 
 #[derive(Debug, Clone)]

@@ -1007,6 +1007,13 @@ _BACKEND_ALIASES: dict[str, str] = {
     "quality": "wgpu-quality",
     "gpu": "wgpu-quality",
     "wgpu": "wgpu-quality",
+    "cpu": "cpu",
+    "cpu-raster": "cpu",
+    "cpu_raster": "cpu",
+    "tiny-skia": "cpu",
+    "tiny_skia": "cpu",
+    "skia": "cpu",
+    "resvg": "cpu",
     "svg": "svg",
     "pdf": "pdf",
     "html": "html",
@@ -4534,17 +4541,25 @@ class Figure:
             return self._handle.to_pdf_with_backend(backend=eff_b)
         return self._handle.to_pdf()
 
-    def to_rgba(self, dpi: float | None = None, fast: bool | None = None) -> np.ndarray:
+    def to_rgba(
+        self,
+        dpi: float | None = None,
+        fast: bool | None = None,
+        backend: str | None = None,
+    ) -> np.ndarray:
         """Render the figure directly to an `(H, W, 4)` `uint8` NumPy RGBA array (bypassing PNG encoding)."""
         self._flush_guide_queue()
+        eff_b = self._effective_backend(backend)
         eff_fast = fast
         if eff_fast is None:
-            eff_b = self._effective_backend(None)
             if eff_b == "wgpu-quality":
                 eff_fast = False
             elif eff_b == "wgpu-fast":
                 eff_fast = True
-        rgba = self._handle.to_rgba(dpi=dpi, fast=eff_fast)
+        if eff_b == "cpu":
+            rgba = self._handle.to_rgba(dpi=dpi, fast=eff_fast, backend="cpu")
+        else:
+            rgba = self._handle.to_rgba(dpi=dpi, fast=eff_fast)
         if self._external_slots:
             from .external import composite_rgba
 
@@ -4567,7 +4582,9 @@ class Figure:
             from .external import encode_rgba_to_png
 
             fast_flag = eff_b == "wgpu-fast"
-            return encode_rgba_to_png(self.to_rgba(dpi=dpi, fast=fast_flag))
+            return encode_rgba_to_png(
+                self.to_rgba(dpi=dpi, fast=fast_flag, backend=eff_b)
+            )
         return self._handle.to_png_with_backend(dpi=dpi, backend=eff_b)
 
     def render(
