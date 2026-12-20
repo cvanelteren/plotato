@@ -2,13 +2,87 @@
 import DocsLayout from "../layouts/DocsLayout.astro";
 import { Code } from "astro:components";
 import { withBase } from "../lib/url";
+import volcanoEmbed from "../data/embeds/volcano_embed.html?raw";
+import signalEmbed from "../data/embeds/signal_embed.html?raw";
 
 const headings = [
+  { slug: "live-embeds", text: "Live portable web embeds" },
   { slug: "typst-papers", text: "Typst scientific papers" },
   { slug: "jupyter", text: "Jupyter notebooks" },
   { slug: "marimo", text: "Marimo reactive notebooks" },
-  { slug: "batch-reports", text: "Batch report generation" },
+  { slug: "batch-reports", text: "Cold-start CPU and batch reports" },
   { slug: "citation", text: "Citation and reproducibility" },
+];
+
+const embedTabs = [
+  {
+    id: "python",
+    label: "Python",
+    lang: "python" as const,
+    code: `import plotato as plt
+
+fig, ax = plt.subplots(figsize=(5.4, 3.7), theme="dark")
+ax.volcano(log2fc, pvalues, labels=genes, fc_thresh=1.0, p_thresh=0.05, legend="uc")
+ax.format(title="Differential expression (volcano)", xlabel="log2 fold change", ylabel="-log10(p-value)")
+
+# Collision-free <div> fragment with scoped CSS, SVG IDs, and inline controls
+fragment = fig.to_embed_html()
+with open("volcano_embed.html", "w", encoding="utf-8") as f:
+    f.write(fragment)
+
+# Jupyter and Marimo call _repr_html_() automatically using to_embed_html()`,
+  },
+  {
+    id: "rust",
+    label: "Rust",
+    lang: "rust" as const,
+    code: `use plotato::{PlotatoError, subplots};
+
+fn main() -> Result<(), PlotatoError> {
+    let mut fig = subplots(1, 1);
+    fig.axes(0)
+        .plot(&t, &signal, Some("Sensor A"))
+        .title("Multi-channel response")
+        .xlabel("Time (s)")
+        .ylabel("Amplitude (mV)");
+
+    // Collision-free HTML fragment for static sites, docs, or web servers
+    let fragment = fig.to_embed_html()?;
+    std::fs::write("signal_embed.html", fragment)?;
+    Ok(())
+}`,
+  },
+  {
+    id: "julia",
+    label: "Julia",
+    lang: "julia" as const,
+    code: `using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.4, 3.7))
+plot!(ax, t, signal; label="Sensor A", color="#e87d4b")
+format!(ax; title="Multi-channel response", xlabel="Time (s)", ylabel="Amplitude (mV)")
+
+# Explicit fragment string for HTML templates
+fragment = to_embed_html(fig)
+
+# Pluto.jl and IJulia invoke MIME"text/html" -> to_embed_html(fig) automatically
+fig`,
+  },
+  {
+    id: "c",
+    label: "C99",
+    lang: "c" as const,
+    code: `#include <stdio.h>
+#include "plotato.h"
+
+PlotatoFigure *fig = plotato_figure_new(1, 1, 5.4, 3.7, 150.0);
+PlotatoBuffer html = plotato_render_embed_html(fig);
+if (html.ptr != NULL) {
+    fwrite(html.ptr, 1, html.len, stdout);
+    plotato_free_buffer(html);
+}
+plotato_figure_free(fig);`,
+  },
 ];
 
 const typstPyCode = `import numpy as np
@@ -128,10 +202,18 @@ import plotato as plt
 out_dir = Path("report_figures")
 out_dir.mkdir(exist_ok=True)
 
-# Option A: Vector SVG or PDF needs no GPU initialization (3 to 10 ms per figure)
-plt.set_backend("svg")
-
 x = np.linspace(0.0, 10.0, 400)
+
+# Option A: Pure-Rust CPU rasterizer (backend="cpu", tiny-skia + resvg)
+# 14.0 ms cold 1x1 PNG / 47.1 ms cold 2x2 PNG with zero GPU setup.
+# Best for short-lived CLI scripts, CI jobs, and headless containers.
+fig, ax = plt.subplots(refwidth=3.6)
+ax.plot(x, np.sin(x) * np.exp(-0.08 * x), color="#e87d4b")
+ax.format(title="Single-shot CLI figure", xlabel="t", ylabel="response")
+fig.save(out_dir / "single.png", backend="cpu")
+
+# Option B: Vector SVG or PDF needs no GPU initialization (3 to 10 ms per figure)
+plt.set_backend("svg")
 for idx in range(500):
     phase = 0.05 * idx
     fig, ax = plt.subplots(refwidth=3.2)
@@ -139,8 +221,8 @@ for idx in range(500):
     ax.format(title=f"Run {idx + 1:03d}", xlabel="t", ylabel="response")
     fig.save(out_dir / f"run_{idx + 1:03d}.svg")
 
-# Option B: Raster PNG initializes wgpu once (~470 ms), then renders #2-#500 in 7 to 19 ms
-# fig.save(out_dir / f"run_{idx + 1:03d}.png")`;
+# Option C: Large PNG batches initialize wgpu once (~470 ms), then render #2-#500 in 7 to 19 ms
+# plt.set_backend("wgpu-quality")`;
 
 const bibtexCode = `@software{van_elteren_plotato,
   author  = {van Elteren, Casper},
@@ -167,11 +249,75 @@ PLOTATO_NO_RC=1 python build_figures.py`;
 
 <DocsLayout
   title="Cookbook"
-  description="Practical recipes for Typst papers, Jupyter and Marimo notebooks, batch reports, and reproducible citations."
+  description="Live portable web embeds, cold-start CPU rasterization, Typst papers, Jupyter and Marimo notebooks, batch reports, and citations."
   section="Guide"
   tone="guide"
   headings={headings}
+  wide={true}
 >
+  <h2 id="live-embeds">Live portable web embeds</h2>
+  <p>
+    Call <code>fig.to_embed_html()</code> to write a self-contained HTML <code>&lt;div&gt;</code>
+    fragment. Every embed scopes its CSS, DOM IDs, and SVG clip paths to a unique figure ID and
+    makes zero external CDN requests. You can place multiple interactive figures on the same page
+    without ID collisions or shared state.
+  </p>
+  <p>
+    Both charts below run live on this page from static fragments generated by{" "}
+    <code>website/scripts/generate_embeds.py</code>. Hover over points for tooltips, drag to pan,
+    scroll or box-select to zoom, click legend entries to toggle series, or export SVG and PNG files
+    from each toolbar independently.
+  </p>
+
+  <div class="plt-embed-grid plt-wide">
+    <figure class="plt-embed-card">
+      <div class="plt-embed-stage" set:html={volcanoEmbed} />
+      <figcaption class="plt-cb-caption">
+        <strong>Volcano plot (<code>ax.volcano</code>):</strong> hover over genes for fold-change and
+        p-value tooltips, click <em>Up</em> / <em>Down</em> / <em>NS</em> in the legend to toggle
+        groups, or download SVG/PNG.
+      </figcaption>
+    </figure>
+
+    <figure class="plt-embed-card">
+      <div class="plt-embed-stage" set:html={signalEmbed} />
+      <figcaption class="plt-cb-caption">
+        <strong>Multi-channel signal (<code>ax.plot</code>):</strong> lives beside the volcano plot
+        with independent zoom, pan, legend state, and zero overlapping DOM or SVG IDs.
+      </figcaption>
+    </figure>
+  </div>
+
+  <p>
+    Every frontend exposes the same collision-free embed generator. Jupyter and Marimo use it through{" "}
+    <code>_repr_html_()</code>, and Pluto.jl and IJulia use it through <code>MIME"text/html"</code>.
+  </p>
+
+  <div class="plt-embed-code plt-wide" data-embed-tabs>
+    <div class="plt-embed-tabbar" role="tablist" aria-label="Embed code language">
+      {
+        embedTabs.map((tab, idx) => (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={idx === 0 ? "true" : "false"}
+            class:list={["plt-embed-tab", { "is-active": idx === 0 }]}
+            data-et-tab={tab.id}
+          >
+            {tab.label}
+          </button>
+        ))
+      }
+    </div>
+    {
+      embedTabs.map((tab, idx) => (
+        <div class="plt-embed-panel" data-et-panel={tab.id} hidden={idx !== 0}>
+          <Code code={tab.code} lang={tab.lang} theme="github-dark-dimmed" />
+        </div>
+      ))
+    }
+  </div>
+
   <h2 id="typst-papers">Typst scientific papers</h2>
   <p>
     Plotato exports native Typst 0.15 documents with <code>fig.save("fig1.typ")</code>.
@@ -230,9 +376,9 @@ PLOTATO_NO_RC=1 python build_figures.py`;
 
   <p>
     Interactive zooming works inside the notebook without an external JavaScript server.
-    When you run <code>%plotato html</code> or call <code>fig.to_html()</code>,
-    <code>_repr_html_()</code> embeds a self-contained HTML5 and WebAssembly viewer with pan,
-    zoom, data tooltips, legend toggles, and 3D orbit controls.
+    When you run <code>%plotato html</code> or call <code>fig.to_embed_html()</code>,
+    <code>_repr_html_()</code> embeds a self-contained, collision-free interactive fragment with
+    pan, zoom, data tooltips, legend toggles, and 1-click SVG/PNG export.
   </p>
 
   <Code code={jupyterMagicCode} lang="python" theme="github-dark-dimmed" />
@@ -248,30 +394,37 @@ PLOTATO_NO_RC=1 python build_figures.py`;
 
   <p>
     You can also switch the Marimo cell to interactive HTML output by returning
-    <code>mo.Html(fig.to_html())</code> when you want browser-side pan and zoom alongside sliders.
+    <code>mo.Html(fig.to_embed_html())</code> when you want browser-side pan, zoom, and legend
+    toggles alongside sliders.
   </p>
 
-  <h2 id="batch-reports">Batch report generation</h2>
+  <h2 id="batch-reports">Cold-start CPU and batch reports</h2>
   <p>
-    The first PNG render in a process initializes <code>GpuContext::shared()</code>, which creates
-    the <code>wgpu</code> adapter, device, queue, WGSL shaders, and render pipelines once in about
-    470 ms. Figures #2 through #500 reuse that cached GPU context, system font pack, and glyph
-    cache, finishing in about 7 to 19 ms per PNG.
+    For short-lived CLI scripts, CI jobs, serverless workers, or headless containers without Vulkan
+    or Metal, pass <code>backend="cpu"</code> (or call <code>fig.to_png_cpu(dpi)</code> in Rust).
+    Plotato's pure-Rust CPU rasterizer (<code>tiny-skia</code> + <code>resvg</code>) skips GPU
+    device setup completely and writes a cold 1×1 PNG in <code>14.0 ms</code> (<code>42.3 ms</code>
+    including Python subprocess startup) and a cold 2×2 PNG in <code>47.1 ms</code>—10× to 33×
+    faster than cold GPU initialization.
   </p>
   <p>
-    For vector reports, SVG and PDF export skips GPU initialization completely. Typical multi-panel
-    figures write in about 3 to 10 ms each (2.5 ms for SVG and 9.6 ms for PDF on the 2x2 subplot
-    benchmark).
+    For long-running batch processes that export hundreds of dense PNGs, the first{" "}
+    <code>wgpu</code> PNG initializes <code>GpuContext::shared()</code> once in about 470 ms.
+    Figures #2 through #500 reuse that cached GPU context, font pack, and glyph cache, finishing in
+    about 7 to 19 ms per PNG. Vector SVG and PDF export skips GPU setup completely and writes
+    typical multi-panel figures in 2.5 to 10 ms each.
   </p>
 
   <Code code={batchCode} lang="python" theme="github-dark-dimmed" />
 
   <div class="plt-callout">
-    <p class="plt-callout-title">Cold vs warm cache timing</p>
+    <p class="plt-callout-title">Choosing between CPU and GPU PNG export</p>
     <p>
-      If a script generates a single PNG and exits, the 470 ms GPU setup dominates wall time. Use
-      SVG or PDF for single-figure CLI scripts, or keep one Python process alive when rendering a
-      full batch of PNGs.
+      Use <code>backend="cpu"</code> for single-figure CLI runs, CI pipelines, and headless machines
+      without a GPU driver (14.0 ms cold 1×1 PNG). Use <code>wgpu-quality</code> or{" "}
+      <code>wgpu-fast</code> when one process renders many frames or dense 50k-point scatter clouds.
+      See the <a href={withBase("/benchmarks#cold-start-cpu")}>cold-start CPU timings</a> for the
+      full breakdown.
     </p>
   </div>
 
@@ -293,7 +446,104 @@ PLOTATO_NO_RC=1 python build_figures.py`;
   <Code code={pinCode} lang="bash" theme="github-dark-dimmed" />
 </DocsLayout>
 
+<script is:inline>
+  (() => {
+    const root = document.querySelector("[data-embed-tabs]");
+    if (!root) return;
+    const tabs = Array.from(root.querySelectorAll("[data-et-tab]"));
+    const panels = Array.from(root.querySelectorAll("[data-et-panel]"));
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const id = tab.dataset.etTab;
+        tabs.forEach((t) => {
+          const on = t === tab;
+          t.classList.toggle("is-active", on);
+          t.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        panels.forEach((p) => {
+          p.hidden = p.dataset.etPanel !== id;
+        });
+      });
+    });
+  })();
+</script>
+
 <style>
+  .plt-embed-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+    margin: 1.5rem 0 2rem;
+  }
+
+  .plt-embed-card {
+    margin: 0;
+    border: 1px solid var(--border);
+    background: #121418;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .plt-embed-stage {
+    padding: 0.75rem;
+    flex: 1;
+  }
+
+  .plt-embed-stage :global(.plotato-embed) {
+    max-width: 100% !important;
+    width: 100%;
+  }
+
+  .plt-embed-code {
+    margin: 1.25rem 0 2.25rem;
+    border: 1px solid var(--border);
+  }
+
+  .plt-embed-tabbar {
+    display: flex;
+    gap: 1.25rem;
+    padding: 0 1rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-elevated);
+  }
+
+  .plt-embed-tab {
+    padding: 0.6rem 0 0.5rem;
+    border: none;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    background: transparent;
+    color: var(--ink-muted);
+    font-size: 0.88rem;
+    cursor: pointer;
+  }
+
+  .plt-embed-tab:hover {
+    color: var(--ink);
+  }
+
+  .plt-embed-tab.is-active {
+    border-bottom-color: var(--accent);
+    color: var(--ink);
+  }
+
+  .plt-embed-panel[hidden] {
+    display: none;
+  }
+
+  .plt-embed-panel :global(pre) {
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+  }
+
+  @media (max-width: 960px) {
+    .plt-embed-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
   .plt-cb-plate {
     margin: 1.5rem 0 2rem;
     border: 1px solid var(--border);

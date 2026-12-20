@@ -127,7 +127,7 @@ with plt.rc.context({
   {
     id: "card",
     title: "ax.card(...)",
-    note: "Plotato includes rounded callout cards with wrapped body text, optional accent bars, and theme-aware surfaces across all five backends.",
+    note: "Plotato includes rounded callout cards with wrapped body text, optional accent bars, and theme-aware surfaces across all six backends.",
     leftTitle: "Matplotlib",
     leftCode: `from matplotlib.patches import FancyBboxPatch
 
@@ -227,7 +227,7 @@ const parityRows = [
   {
     area: "Statistical and network plots",
     status: "Works identically",
-    notes: "raincloud, ridgeline, beeswarm, violin, box, graph, chord_diagram, sankey, treemap, and phylogeny are built in.",
+    notes: "volcano, forest, qqplot, bland_altman, parallel_coords, radar, raincloud, ridgeline, beeswarm, violin, box, graph, chord_diagram, sankey, treemap, and phylogeny are built in.",
   },
   {
     area: "Geo, polar, 3D, Taylor, ternary, WCS",
@@ -237,7 +237,7 @@ const parityRows = [
   {
     area: "Rendering backends",
     status: "Subtle difference",
-    notes: "Exports via five native Rust backends (wgpu, svg, pdf, typst, html) instead of Matplotlib Agg or Tk/Qt canvases.",
+    notes: "Exports via six native Rust backends (wgpu, cpu tiny-skia, svg, pdf, typst, html/embed) instead of Matplotlib Agg or Tk/Qt canvases.",
   },
   {
     area: "LaTeX math strings",
