@@ -3,14 +3,16 @@
 > **Serious plots. Silly name.**
 > *Runs on a potato.*
 
-## Source Assets (`website/assets/`)
-- **`assets/plotato_logo.png`** — Official high-res (`1254×1254` RGBA) sprinting Plotato mascot with sprout leaves, terracotta sneakers, and teal spline data trail.
+## Mascot: Rösti (`website/assets/`)
+**Rösti** is Plotato's official mascot (a nod to both **Rust** and crispy golden potatoes): a sprinting golden potato with sprout leaves, terracotta sneakers, and a teal data-curve trail.
+
+- **`assets/plotato_logo.png`** — Official high-res (`1254×1254` RGBA) portrait of Rösti sprinting with sprout leaves, terracotta sneakers, and a teal spline data trail.
   - Web exports in `public/images/`: `plotato_logo.png` (`512×512`), `plotato_logo_sm.png` (`128×128`, navbar & footer), `favicon.png` (`64×64`).
-- **`assets/Plotato-Jump.gif`** — Official looping (`416×416`, 108 frames) animated mascot leaping over a teal data peak with a rainbow plot-line trail.
-  - Web export in `public/images/plotato_jump.gif` (used in Hero lockup & Benchmarks section, with `prefers-reduced-motion` fallback to static `plotato_logo.png`).
+- **`assets/Plotato-Jump.gif`** — Official looping (`416×416`, 108 frames @ 30 ms = 3.24 s) animation of Rösti leaping over a teal data peak with a rainbow plot-line trail.
+  - Web export in `public/images/plotato_jump.gif` (used in Hero lockup & Benchmarks section with an animated SVG wind swoosh, plus `prefers-reduced-motion` fallback to static `plotato_logo.png`).
 
 ## Color Palette (`src/styles/tokens.css`)
-Derived directly from the Plotato mascot artwork as the warm Rust-native mirror twin to UltraPlot's Obsidian-Spruce + Mineral Teal palette:
+Derived directly from Rösti's artwork as the warm Rust-native mirror twin to UltraPlot's Obsidian-Spruce + Mineral Teal palette:
 
 | Role | Token | Hex | Mascot Source |
 |---|---|---|---|

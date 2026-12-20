@@ -20,7 +20,7 @@ A ground-up, 13-crate **pure-Rust scientific plotting engine** with a drop-in **
 - **PyPI**: `pip install plotato` ([pypi.org/project/plotato](https://pypi.org/project/plotato/))
 - **crates.io**: `cargo add plotato` ([crates.io/crates/plotato](https://crates.io/crates/plotato))
 - **Julia**: `julia/Plotato.jl` over `libplotato_ffi` (`include/plotato.h`)
-- **Mascot**: A potato with a distribution curve for a smile.
+- **Mascot**: **Rösti** — a sprinting golden potato with sprout leaves, terracotta sneakers, and a data-curve trail.
 
 ## Highlights
 
