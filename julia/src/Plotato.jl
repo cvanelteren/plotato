@@ -20,6 +20,7 @@ savefig(fig, "signals.svg")
 module Plotato
 
 using Artifacts
+using Dates
 using Libdl
 
 export Figure,
@@ -28,13 +29,29 @@ export Figure,
     from_json,
     to_json,
     free!,
+    set_theme!,
+    suptitle!,
+    spacing!,
+    xlim!,
+    ylim!,
+    xscale!,
+    yscale!,
+    grid!,
+    date_format!,
     plot!,
     scatter!,
     bar!,
     heatmap!,
+    hist!,
+    errorbar!,
+    fill_between!,
+    contour!,
+    contourf!,
+    annotate!,
     format!,
     legend!,
     colorbar!,
+    series_colorbar!,
     ternary!,
     ternary_scatter!,
     card!,
@@ -55,6 +72,7 @@ export Figure,
     radar!,
     to_svg,
     to_png,
+    to_png_cpu,
     to_pdf,
     to_html,
     to_embed_html,
@@ -190,8 +208,216 @@ struct PlotatoBuffer
     cap::Csize_t
 end
 
+struct PlotatoLineOpts
+    linestyle::Ptr{Cchar}
+    marker::Ptr{Cchar}
+    alpha::Cdouble
+    step::Ptr{Cchar}
+end
+
+struct PlotatoScatterOpts
+    marker::Ptr{Cchar}
+    alpha::Cdouble
+    c_values::Ptr{Cdouble}
+    cmap::Ptr{Cchar}
+end
+
+struct PlotatoBarOpts
+    horizontal::Int32
+    bottoms::Ptr{Cdouble}
+    hatch::Ptr{Cchar}
+    category_labels::Ptr{Cstring}
+end
+
+struct PlotatoHeatmapOpts
+    vmin::Cdouble
+    vmax::Cdouble
+    has_extent::Int32
+    extent::NTuple{4, Cdouble}
+    origin_lower::Int32
+    interpolation::Ptr{Cchar}
+end
+
 @inline _opt_cstr(::Nothing) = C_NULL
 @inline _opt_cstr(s::AbstractString) = String(s)
+@inline _opt_string(::Nothing) = nothing
+@inline _opt_string(s::AbstractString) = String(s)
+@inline _opt_string(s::Symbol) = String(s)
+@inline _cchar_ptr(::Nothing) = Ptr{Cchar}(C_NULL)
+@inline _cchar_ptr(s::String) = Ptr{Cchar}(pointer(s))
+
+const _ColKey = Union{Symbol, AbstractString}
+
+@inline _time_to_unix(x::Dates.DateTime)::Float64 = Float64(Dates.datetime2unix(x))
+@inline _time_to_unix(x::Dates.Date)::Float64 = Float64(Dates.datetime2unix(Dates.DateTime(x)))
+@inline _time_to_unix(x::Dates.TimeType)::Float64 = Float64(Dates.datetime2unix(Dates.DateTime(x)))
+
+@inline _limit_to_f64(::Nothing)::Float64 = NaN
+@inline _limit_to_f64(x::Real)::Float64 = Float64(x)
+@inline _limit_to_f64(x::Dates.TimeType)::Float64 = _time_to_unix(x)
+
+"""
+    _as_f64_axis(v) -> (Vector{Float64}, Bool)
+
+Coerce a numeric or `Dates.Date`/`Dates.DateTime` vector (including `Missing`
+entries, which map to `NaN`) to `(values::Vector{Float64}, is_datetime::Bool)`.
+"""
+function _as_f64_axis(v::AbstractVector{<:Dates.TimeType})::Tuple{Vector{Float64}, Bool}
+    out = Vector{Float64}(undef, length(v))
+    @inbounds for (i, x) in enumerate(v)
+        out[i] = _time_to_unix(x)
+    end
+    return out, true
+end
+
+function _as_f64_axis(v::AbstractVector{<:Real})::Tuple{Vector{Float64}, Bool}
+    return collect(Float64, v), false
+end
+
+function _as_f64_axis(v::AbstractVector)::Tuple{Vector{Float64}, Bool}
+    T = Base.nonmissingtype(eltype(v))
+    if T <: Dates.TimeType && T !== Union{}
+        out = Vector{Float64}(undef, length(v))
+        @inbounds for (i, x) in enumerate(v)
+            out[i] = ismissing(x) ? NaN : _time_to_unix(x)
+        end
+        return out, true
+    elseif T <: Real && T !== Union{}
+        out = Vector{Float64}(undef, length(v))
+        @inbounds for (i, x) in enumerate(v)
+            out[i] = ismissing(x) ? NaN : Float64(x)
+        end
+        return out, false
+    end
+
+    # Generic / Vector{Any} fallback (e.g. Dict or row-table extraction)
+    has_dt = false
+    for x in v
+        if !ismissing(x) && x !== nothing
+            if x isa Dates.TimeType
+                has_dt = true
+            end
+            break
+        end
+    end
+    out = Vector{Float64}(undef, length(v))
+    if has_dt
+        @inbounds for (i, x) in enumerate(v)
+            out[i] = (ismissing(x) || x === nothing) ? NaN : _time_to_unix(x)
+        end
+        return out, true
+    else
+        @inbounds for (i, x) in enumerate(v)
+            out[i] = (ismissing(x) || x === nothing) ? NaN : Float64(x)
+        end
+        return out, false
+    end
+end
+
+function _as_f64_vector(v::AbstractVector)::Vector{Float64}
+    vals, _ = _as_f64_axis(v)
+    return vals
+end
+
+function _extract_row_field(row, key::_ColKey, sym::Symbol, str::String)
+    if row isa AbstractDict
+        if haskey(row, key)
+            return row[key]
+        elseif haskey(row, sym)
+            return row[sym]
+        elseif haskey(row, str)
+            return row[str]
+        else
+            throw(KeyError(key))
+        end
+    elseif hasproperty(row, sym)
+        return getproperty(row, sym)
+    else
+        throw(ArgumentError("Row of type $(typeof(row)) has no field/column $(repr(key))"))
+    end
+end
+
+"""
+    _extract_column(data, key::Union{Symbol, AbstractString})
+
+Zero-dependency duck-typed column extractor supporting:
+1. `AbstractDict` (with `Symbol` / `String` key fallback)
+2. `NamedTuple` column tables (e.g. `(time = ..., val = ...)`)
+3. Row tables (`AbstractVector` of `NamedTuple`, `AbstractDict`, or structs)
+4. Column tables (`DataFrames.DataFrame`, `CSV.File`, `TypedTables.Table`, and
+   generic `Tables.jl` objects via `hasproperty`/`getproperty` or `data[:, key]`)
+"""
+function _extract_column(data::AbstractDict, key::_ColKey)
+    if haskey(data, key)
+        return data[key]
+    end
+    sym = Symbol(key)
+    if haskey(data, sym)
+        return data[sym]
+    end
+    str = String(key)
+    if haskey(data, str)
+        return data[str]
+    end
+    throw(KeyError(key))
+end
+
+function _extract_column(data::NamedTuple, key::_ColKey)
+    sym = Symbol(key)
+    if hasproperty(data, sym)
+        return getproperty(data, sym)
+    end
+    throw(ArgumentError("Column :$sym not found in NamedTuple with keys $(keys(data))"))
+end
+
+function _extract_column(data::AbstractVector, key::_ColKey)
+    isempty(data) && return Float64[]
+    sym = Symbol(key)
+    str = String(key)
+    return [_extract_row_field(row, key, sym, str) for row in data]
+end
+
+function _extract_column(data, key::_ColKey)
+    sym = Symbol(key)
+    str = String(key)
+    # 1. Prefer `hasproperty`/`getproperty` when it yields an AbstractVector column
+    if hasproperty(data, sym)
+        col = getproperty(data, sym)
+        if col isa AbstractVector
+            return col
+        end
+    end
+    # 2. Try `data[:, key]` (DataFrames.DataFrame and custom column-table indexing)
+    for k in (key, sym, str)
+        if applicable(getindex, data, :, k)
+            try
+                return data[:, k]
+            catch
+            end
+        end
+    end
+    # 3. Try `data[key]` (Tables.AbstractColumns-like objects)
+    for k in (key, sym, str)
+        if applicable(getindex, data, k)
+            try
+                col = data[k]
+                if col isa AbstractVector
+                    return col
+                end
+            catch
+            end
+        end
+    end
+    # 4. Fallback to `getproperty` if it exists (e.g. iterable column)
+    if hasproperty(data, sym)
+        return collect(getproperty(data, sym))
+    end
+    throw(
+        ArgumentError(
+            "Could not extract column $(repr(key)) from object of type $(typeof(data))",
+        ),
+    )
+end
 
 function _last_error()::String
     p = ccall(_sym(:plotato_last_error), Cstring, ())
@@ -417,35 +643,753 @@ function to_json(fig::Figure)::String
 end
 
 # ---------------------------------------------------------------------------
+# Figure & axes configuration
+# ---------------------------------------------------------------------------
+
+"""
+    set_theme!(fig::Figure, theme_name) -> Figure
+    set_theme!(ax::Axes, theme_name) -> Axes
+
+Set the active figure theme (`"light"`, `"dark"`, `"paper"`, `"presentation"`,
+`"ultraplot"`, `"publication"`, `"nature"`, `"nature_minimal"`, etc.).
+"""
+function set_theme!(fig::Figure, theme_name::Union{AbstractString, Symbol})::Figure
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_set_theme),
+        Int32,
+        (Ptr{Cvoid}, Cstring),
+        fig,
+        String(theme_name),
+    )
+    _check_rc(rc)
+    return fig
+end
+
+function set_theme!(ax::Axes, theme_name::Union{AbstractString, Symbol})::Axes
+    set_theme!(ax.fig, theme_name)
+    return ax
+end
+
+"""
+    suptitle!(fig::Figure, title) -> Figure
+
+Set or clear (`nothing` / `""`) the figure-level super-title.
+"""
+function suptitle!(fig::Figure, title::Union{Nothing, AbstractString})::Figure
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_figure_set_suptitle),
+        Int32,
+        (Ptr{Cvoid}, Cstring),
+        fig,
+        _opt_cstr(title),
+    )
+    _check_rc(rc)
+    return fig
+end
+
+"""
+    spacing!(fig::Figure; wspace=NaN, hspace=NaN) -> Figure
+    spacing!(fig::Figure, wspace, hspace) -> Figure
+
+Set subplot horizontal (`wspace`) and vertical (`hspace`) spacing in points.
+Negative or `NaN` values leave the corresponding spacing unchanged.
+"""
+function spacing!(fig::Figure; wspace::Real = NaN, hspace::Real = NaN)::Figure
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_figure_set_spacing),
+        Int32,
+        (Ptr{Cvoid}, Cdouble, Cdouble),
+        fig,
+        Float64(wspace),
+        Float64(hspace),
+    )
+    _check_rc(rc)
+    return fig
+end
+
+spacing!(fig::Figure, wspace::Real, hspace::Real)::Figure =
+    spacing!(fig; wspace = wspace, hspace = hspace)
+
+"""
+    xlim!(ax::Axes, xmin, xmax) -> Axes
+    xlim!(ax::Axes, lims::Tuple{Any, Any}) -> Axes
+
+Set x-axis limits on `ax`. Accepts `Real`, `Dates.Date`/`Dates.DateTime`
+(converted automatically to Unix seconds), or `nothing`/`NaN` to leave a bound unchanged.
+"""
+function xlim!(
+    ax::Axes,
+    xmin::Union{Nothing, Real, Dates.TimeType},
+    xmax::Union{Nothing, Real, Dates.TimeType},
+)::Axes
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_set_axes_limits),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cdouble, Cdouble, Cdouble, Cdouble),
+        fig,
+        ax.index,
+        _limit_to_f64(xmin),
+        _limit_to_f64(xmax),
+        NaN,
+        NaN,
+    )
+    _check_rc(rc)
+    return ax
+end
+
+xlim!(ax::Axes, lims::Tuple{Any, Any})::Axes = xlim!(ax, lims[1], lims[2])
+
+"""
+    ylim!(ax::Axes, ymin, ymax) -> Axes
+    ylim!(ax::Axes, lims::Tuple{Any, Any}) -> Axes
+
+Set y-axis limits on `ax`. Accepts `Real`, `Dates.Date`/`Dates.DateTime`, or
+`nothing`/`NaN` to leave a bound unchanged.
+"""
+function ylim!(
+    ax::Axes,
+    ymin::Union{Nothing, Real, Dates.TimeType},
+    ymax::Union{Nothing, Real, Dates.TimeType},
+)::Axes
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_set_axes_limits),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cdouble, Cdouble, Cdouble, Cdouble),
+        fig,
+        ax.index,
+        NaN,
+        NaN,
+        _limit_to_f64(ymin),
+        _limit_to_f64(ymax),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+ylim!(ax::Axes, lims::Tuple{Any, Any})::Axes = ylim!(ax, lims[1], lims[2])
+
+"""
+    xscale!(ax::Axes, scale) -> Axes
+
+Set the x-axis scale on `ax` (e.g. `"linear"`, `"log"`, `"symlog"`, `"datetime"`).
+"""
+function xscale!(ax::Axes, scale::Union{AbstractString, Symbol})::Axes
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_set_axes_scale),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cstring, Cstring),
+        fig,
+        ax.index,
+        String(scale),
+        C_NULL,
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    yscale!(ax::Axes, scale) -> Axes
+
+Set the y-axis scale on `ax` (e.g. `"linear"`, `"log"`, `"symlog"`, `"datetime"`).
+"""
+function yscale!(ax::Axes, scale::Union{AbstractString, Symbol})::Axes
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_set_axes_scale),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cstring, Cstring),
+        fig,
+        ax.index,
+        C_NULL,
+        String(scale),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    grid!(ax::Axes, visible::Bool = true) -> Axes
+
+Show or hide major gridlines on `ax`.
+"""
+function grid!(ax::Axes, visible::Bool = true)::Axes
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_set_axes_grid),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Int32),
+        fig,
+        ax.index,
+        Int32(visible ? 1 : 0),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+function _parse_axis_id(axis::Union{Integer, Symbol, AbstractString})::Int32
+    if axis isa Integer
+        (axis == 0 || axis == 1) || throw(ArgumentError("axis must be 0 (:x) or 1 (:y), got $axis"))
+        return Int32(axis)
+    end
+    s = lowercase(strip(String(axis)))
+    if s == "x"
+        return Int32(0)
+    elseif s == "y"
+        return Int32(1)
+    else
+        throw(ArgumentError("axis must be :x/\"x\"/0 or :y/\"y\"/1, got $(repr(axis))"))
+    end
+end
+
+"""
+    date_format!(ax::Axes; axis=:x, fmt=nothing, tz_offset_secs=0) -> Axes
+    date_format!(ax::Axes, fmt; axis=:x, tz_offset_secs=0) -> Axes
+
+Configure a `DateTime` tick formatter on `ax` (`axis` = `:x`/`"x"`/`0` or `:y`/`"y"`/`1`).
+`fmt` is an optional strftime format string (e.g. `"%Y-%m-%d"`, `"%b %Y"`); `nothing`
+selects adaptive concise formatting.
+"""
+function date_format!(
+    ax::Axes;
+    axis::Union{Integer, Symbol, AbstractString} = :x,
+    fmt::Union{Nothing, AbstractString} = nothing,
+    tz_offset_secs::Integer = 0,
+)::Axes
+    fig = ax.fig
+    ax_id = _parse_axis_id(axis)
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_set_axes_date_format),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Int32, Cstring, Int32),
+        fig,
+        ax.index,
+        ax_id,
+        _opt_cstr(fmt),
+        Int32(tz_offset_secs),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+function date_format!(
+    ax::Axes,
+    fmt::Union{Nothing, AbstractString};
+    axis::Union{Integer, Symbol, AbstractString} = :x,
+    tz_offset_secs::Integer = 0,
+)::Axes
+    return date_format!(ax; axis = axis, fmt = fmt, tz_offset_secs = tz_offset_secs)
+end
+
+# ---------------------------------------------------------------------------
 # Plotting & formatting operations
 # ---------------------------------------------------------------------------
 
 """
-    plot!(ax::Axes, x, y; label=nothing, color=nothing, linewidth=0.0) -> Axes
+    plot!(ax::Axes, x, y; label=nothing, color=nothing, linewidth=0.0, linestyle=nothing, marker=nothing, alpha=nothing, step=nothing) -> Axes
+    plot!(ax::Axes, table, xcol, ycol; kwargs...) -> Axes
+    plot!(ax::Axes, xcol, ycol; data, kwargs...) -> Axes
 
-Add a 2D line series to `ax`.
+Add a 2D line series to `ax`. Accepts numeric or `Dates.Date`/`DateTime` vectors
+(including `Missing` values) and duck-typed tables (`NamedTuple`, `Dict`, row tables,
+`DataFrame`, `Tables.jl`). Automatically switches the axis scale to `"datetime"`
+when given `Dates.TimeType` vectors.
 """
 function plot!(
     ax::Axes,
-    x::AbstractVector{<:Real},
-    y::AbstractVector{<:Real};
+    x::AbstractVector,
+    y::AbstractVector;
+    label::Union{Nothing, AbstractString} = nothing,
+    color::Union{Nothing, AbstractString} = nothing,
+    linewidth::Real = 0.0,
+    linestyle::Union{Nothing, AbstractString} = nothing,
+    marker::Union{Nothing, AbstractString} = nothing,
+    alpha::Union{Nothing, Real} = nothing,
+    step::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    length(x) == length(y) ||
+        throw(DimensionMismatch("x length ($(length(x))) != y length ($(length(y)))"))
+    xv, x_is_dt = _as_f64_axis(x)
+    yv, y_is_dt = _as_f64_axis(y)
+    x_is_dt && xscale!(ax, "datetime")
+    y_is_dt && yscale!(ax, "datetime")
+    fig = ax.fig
+    styled = (linestyle !== nothing || marker !== nothing || alpha !== nothing || step !== nothing)
+    rc = if styled
+        ls_s = _opt_string(linestyle)
+        mk_s = _opt_string(marker)
+        st_s = _opt_string(step)
+        a_val = alpha === nothing ? NaN : Float64(alpha)
+        GC.@preserve fig xv yv ls_s mk_s st_s begin
+            opts = Ref(
+                PlotatoLineOpts(
+                    _cchar_ptr(ls_s),
+                    _cchar_ptr(mk_s),
+                    a_val,
+                    _cchar_ptr(st_s),
+                ),
+            )
+            ccall(
+                _sym(:plotato_add_line_styled),
+                Int32,
+                (
+                    Ptr{Cvoid},
+                    UInt32,
+                    Ptr{Cdouble},
+                    Ptr{Cdouble},
+                    Csize_t,
+                    Cstring,
+                    Cstring,
+                    Cdouble,
+                    Ptr{PlotatoLineOpts},
+                ),
+                fig,
+                ax.index,
+                xv,
+                yv,
+                Csize_t(length(xv)),
+                _opt_cstr(label),
+                _opt_cstr(color),
+                Float64(linewidth),
+                opts,
+            )
+        end
+    else
+        GC.@preserve fig xv yv ccall(
+            _sym(:plotato_add_line),
+            Int32,
+            (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Cstring, Cstring, Cdouble),
+            fig,
+            ax.index,
+            xv,
+            yv,
+            Csize_t(length(xv)),
+            _opt_cstr(label),
+            _opt_cstr(color),
+            Float64(linewidth),
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+function plot!(ax::Axes, table, xcol::_ColKey, ycol::_ColKey; kwargs...)::Axes
+    return plot!(ax, _extract_column(table, xcol), _extract_column(table, ycol); kwargs...)
+end
+
+function plot!(ax::Axes, xcol::_ColKey, ycol::_ColKey; data, kwargs...)::Axes
+    return plot!(ax, data, xcol, ycol; kwargs...)
+end
+
+"""
+    scatter!(ax::Axes, x, y; size=0.0, label=nothing, color=nothing, marker=nothing, alpha=nothing, c=nothing, cmap=nothing) -> Axes
+    scatter!(ax::Axes, table, xcol, ycol; kwargs...) -> Axes
+    scatter!(ax::Axes, xcol, ycol; data, kwargs...) -> Axes
+
+Add a 2D scatter series to `ax`. `size` is marker area in `pt²` (`0.0` uses theme default).
+Supports `Dates.Date`/`DateTime` axes, `Missing` values, color mapping (`c`, `cmap`),
+and duck-typed tables.
+"""
+function scatter!(
+    ax::Axes,
+    x::AbstractVector,
+    y::AbstractVector;
+    size::Real = 0.0,
+    label::Union{Nothing, AbstractString} = nothing,
+    color::Union{Nothing, AbstractString} = nothing,
+    marker::Union{Nothing, AbstractString} = nothing,
+    alpha::Union{Nothing, Real} = nothing,
+    c::Union{Nothing, AbstractVector} = nothing,
+    cmap::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    length(x) == length(y) ||
+        throw(DimensionMismatch("x length ($(length(x))) != y length ($(length(y)))"))
+    xv, x_is_dt = _as_f64_axis(x)
+    yv, y_is_dt = _as_f64_axis(y)
+    x_is_dt && xscale!(ax, "datetime")
+    y_is_dt && yscale!(ax, "datetime")
+    cv = if c === nothing
+        nothing
+    else
+        length(c) == length(xv) ||
+            throw(DimensionMismatch("c length ($(length(c))) != x length ($(length(xv)))"))
+        _as_f64_vector(c)
+    end
+    fig = ax.fig
+    styled = (marker !== nothing || alpha !== nothing || cv !== nothing || cmap !== nothing)
+    rc = if styled
+        mk_s = _opt_string(marker)
+        cm_s = _opt_string(cmap)
+        a_val = alpha === nothing ? NaN : Float64(alpha)
+        GC.@preserve fig xv yv cv mk_s cm_s begin
+            c_ptr = (cv === nothing || isempty(cv)) ? Ptr{Cdouble}(C_NULL) : pointer(cv)
+            opts = Ref(PlotatoScatterOpts(_cchar_ptr(mk_s), a_val, c_ptr, _cchar_ptr(cm_s)))
+            ccall(
+                _sym(:plotato_add_scatter_styled),
+                Int32,
+                (
+                    Ptr{Cvoid},
+                    UInt32,
+                    Ptr{Cdouble},
+                    Ptr{Cdouble},
+                    Csize_t,
+                    Cdouble,
+                    Cstring,
+                    Cstring,
+                    Ptr{PlotatoScatterOpts},
+                ),
+                fig,
+                ax.index,
+                xv,
+                yv,
+                Csize_t(length(xv)),
+                Float64(size),
+                _opt_cstr(label),
+                _opt_cstr(color),
+                opts,
+            )
+        end
+    else
+        GC.@preserve fig xv yv ccall(
+            _sym(:plotato_add_scatter),
+            Int32,
+            (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Cdouble, Cstring, Cstring),
+            fig,
+            ax.index,
+            xv,
+            yv,
+            Csize_t(length(xv)),
+            Float64(size),
+            _opt_cstr(label),
+            _opt_cstr(color),
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+function scatter!(ax::Axes, table, xcol::_ColKey, ycol::_ColKey; c = nothing, kwargs...)::Axes
+    c_val = c isa _ColKey ? _extract_column(table, c) : c
+    return scatter!(ax, _extract_column(table, xcol), _extract_column(table, ycol); c = c_val, kwargs...)
+end
+
+function scatter!(ax::Axes, xcol::_ColKey, ycol::_ColKey; data, kwargs...)::Axes
+    return scatter!(ax, data, xcol, ycol; kwargs...)
+end
+
+"""
+    bar!(ax::Axes, x, h; width=0.0, label=nothing, color=nothing, horizontal=false, bottoms=nothing, hatch=nothing, category_labels=nothing) -> Axes
+    bar!(ax::Axes, table, xcol, hcol; kwargs...) -> Axes
+    bar!(ax::Axes, xcol, hcol; data, kwargs...) -> Axes
+
+Add a vertical or horizontal bar series to `ax`.
+"""
+function bar!(
+    ax::Axes,
+    x::AbstractVector,
+    h::AbstractVector;
+    width::Real = 0.0,
+    label::Union{Nothing, AbstractString} = nothing,
+    color::Union{Nothing, AbstractString} = nothing,
+    horizontal::Bool = false,
+    bottoms::Union{Nothing, Real, AbstractVector} = nothing,
+    hatch::Union{Nothing, AbstractString} = nothing,
+    category_labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+)::Axes
+    length(x) == length(h) ||
+        throw(DimensionMismatch("x length ($(length(x))) != h length ($(length(h)))"))
+    xv, x_is_dt = _as_f64_axis(x)
+    hv, h_is_dt = _as_f64_axis(h)
+    if horizontal
+        h_is_dt && xscale!(ax, "datetime")
+        x_is_dt && yscale!(ax, "datetime")
+    else
+        x_is_dt && xscale!(ax, "datetime")
+        h_is_dt && yscale!(ax, "datetime")
+    end
+    bot_v = if bottoms === nothing
+        nothing
+    elseif bottoms isa Real
+        fill(Float64(bottoms), length(xv))
+    else
+        length(bottoms) == length(xv) ||
+            throw(DimensionMismatch("bottoms length ($(length(bottoms))) != x length ($(length(xv)))"))
+        _as_f64_vector(bottoms)
+    end
+    cat_v = if category_labels === nothing
+        nothing
+    else
+        length(category_labels) == length(xv) || throw(
+            DimensionMismatch(
+                "category_labels length ($(length(category_labels))) != x length ($(length(xv)))",
+            ),
+        )
+        String[String(s) for s in category_labels]
+    end
+    fig = ax.fig
+    styled = (horizontal || bot_v !== nothing || hatch !== nothing || cat_v !== nothing)
+    rc = if styled
+        ht_s = _opt_string(hatch)
+        GC.@preserve fig xv hv bot_v ht_s cat_v begin
+            bot_ptr = (bot_v === nothing || isempty(bot_v)) ? Ptr{Cdouble}(C_NULL) : pointer(bot_v)
+            cat_ptrs = cat_v === nothing ? Cstring[] : Cstring[Base.unsafe_convert(Cstring, s) for s in cat_v]
+            GC.@preserve cat_ptrs begin
+                cat_ptr = isempty(cat_ptrs) ? Ptr{Cstring}(C_NULL) : pointer(cat_ptrs)
+                opts = Ref(
+                    PlotatoBarOpts(
+                        Int32(horizontal ? 1 : 0),
+                        bot_ptr,
+                        _cchar_ptr(ht_s),
+                        cat_ptr,
+                    ),
+                )
+                ccall(
+                    _sym(:plotato_add_bar_styled),
+                    Int32,
+                    (
+                        Ptr{Cvoid},
+                        UInt32,
+                        Ptr{Cdouble},
+                        Ptr{Cdouble},
+                        Csize_t,
+                        Cdouble,
+                        Cstring,
+                        Cstring,
+                        Ptr{PlotatoBarOpts},
+                    ),
+                    fig,
+                    ax.index,
+                    xv,
+                    hv,
+                    Csize_t(length(xv)),
+                    Float64(width),
+                    _opt_cstr(label),
+                    _opt_cstr(color),
+                    opts,
+                )
+            end
+        end
+    else
+        GC.@preserve fig xv hv ccall(
+            _sym(:plotato_add_bar),
+            Int32,
+            (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Cdouble, Cstring, Cstring),
+            fig,
+            ax.index,
+            xv,
+            hv,
+            Csize_t(length(xv)),
+            Float64(width),
+            _opt_cstr(label),
+            _opt_cstr(color),
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+function bar!(
+    ax::Axes,
+    table,
+    xcol::_ColKey,
+    hcol::_ColKey;
+    bottoms = nothing,
+    category_labels = nothing,
+    kwargs...,
+)::Axes
+    bot_val = bottoms isa _ColKey ? _extract_column(table, bottoms) : bottoms
+    cat_val = category_labels isa _ColKey ? _extract_column(table, category_labels) : category_labels
+    return bar!(
+        ax,
+        _extract_column(table, xcol),
+        _extract_column(table, hcol);
+        bottoms = bot_val,
+        category_labels = cat_val,
+        kwargs...,
+    )
+end
+
+function bar!(ax::Axes, xcol::_ColKey, hcol::_ColKey; data, kwargs...)::Axes
+    return bar!(ax, data, xcol, hcol; kwargs...)
+end
+
+"""
+    heatmap!(ax::Axes, z::AbstractMatrix{<:Real}; cmap=nothing, vmin=nothing, vmax=nothing, extent=nothing, origin_lower=false, interpolation=nothing) -> Axes
+
+Add a 2D heatmap to `ax`. Julia's column-major matrix `z` is converted to the
+row-major layout expected by `plotato_add_heatmap` / `plotato_add_heatmap_styled`.
+"""
+function heatmap!(
+    ax::Axes,
+    z::AbstractMatrix{<:Real};
+    cmap::Union{Nothing, AbstractString} = nothing,
+    vmin::Union{Nothing, Real} = nothing,
+    vmax::Union{Nothing, Real} = nothing,
+    extent = nothing,
+    origin_lower::Bool = false,
+    interpolation::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    nrows, ncols = size(z)
+    (nrows >= 1 && ncols >= 1) ||
+        throw(ArgumentError("heatmap matrix must be non-empty, got $(nrows)×$(ncols)"))
+    row_major = vec(permutedims(Float64.(z)))
+    fig = ax.fig
+    styled = (
+        vmin !== nothing ||
+        vmax !== nothing ||
+        extent !== nothing ||
+        origin_lower ||
+        interpolation !== nothing
+    )
+    rc = if styled
+        vmin_v = vmin === nothing ? NaN : Float64(vmin)
+        vmax_v = vmax === nothing ? NaN : Float64(vmax)
+        has_ext = Int32(extent === nothing ? 0 : 1)
+        ext_t = if extent === nothing
+            (0.0, 0.0, 0.0, 0.0)
+        else
+            length(extent) == 4 ||
+                throw(ArgumentError("extent must have 4 elements (xmin, xmax, ymin, ymax)"))
+            (Float64(extent[1]), Float64(extent[2]), Float64(extent[3]), Float64(extent[4]))
+        end
+        interp_s = _opt_string(interpolation)
+        GC.@preserve fig row_major interp_s begin
+            opts = Ref(
+                PlotatoHeatmapOpts(
+                    vmin_v,
+                    vmax_v,
+                    has_ext,
+                    ext_t,
+                    Int32(origin_lower ? 1 : 0),
+                    _cchar_ptr(interp_s),
+                ),
+            )
+            ccall(
+                _sym(:plotato_add_heatmap_styled),
+                Int32,
+                (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Csize_t, Csize_t, Cstring, Ptr{PlotatoHeatmapOpts}),
+                fig,
+                ax.index,
+                row_major,
+                Csize_t(nrows),
+                Csize_t(ncols),
+                _opt_cstr(cmap),
+                opts,
+            )
+        end
+    else
+        GC.@preserve fig row_major ccall(
+            _sym(:plotato_add_heatmap),
+            Int32,
+            (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Csize_t, Csize_t, Cstring),
+            fig,
+            ax.index,
+            row_major,
+            Csize_t(nrows),
+            Csize_t(ncols),
+            _opt_cstr(cmap),
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    hist!(ax::Axes, values; bins=0, density=false, label=nothing, color=nothing) -> Axes
+    hist!(ax::Axes, table, col; kwargs...) -> Axes
+    hist!(ax::Axes, col; data, kwargs...) -> Axes
+
+Add a 1D histogram series to `ax`. Pass `bins=0` for automatic bin selection.
+"""
+function hist!(
+    ax::Axes,
+    values::AbstractVector;
+    bins::Integer = 0,
+    density::Bool = false,
+    label::Union{Nothing, AbstractString} = nothing,
+    color::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    bins >= 0 || throw(ArgumentError("bins must be >= 0, got $bins"))
+    vals, _ = _as_f64_axis(values)
+    fig = ax.fig
+    rc = GC.@preserve fig vals ccall(
+        _sym(:plotato_add_hist),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Csize_t, Csize_t, Int32, Cstring, Cstring),
+        fig,
+        ax.index,
+        isempty(vals) ? C_NULL : vals,
+        Csize_t(length(vals)),
+        Csize_t(bins),
+        Int32(density ? 1 : 0),
+        _opt_cstr(label),
+        _opt_cstr(color),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+function hist!(ax::Axes, table, col::_ColKey; kwargs...)::Axes
+    return hist!(ax, _extract_column(table, col); kwargs...)
+end
+
+function hist!(ax::Axes, col::_ColKey; data, kwargs...)::Axes
+    return hist!(ax, data, col; kwargs...)
+end
+
+"""
+    errorbar!(ax::Axes, x, y; yerr=nothing, label=nothing, color=nothing, linewidth=0.0) -> Axes
+    errorbar!(ax::Axes, x, y, yerr; label=nothing, color=nothing, linewidth=0.0) -> Axes
+    errorbar!(ax::Axes, table, xcol, ycol; yerr=nothing, kwargs...) -> Axes
+    errorbar!(ax::Axes, xcol, ycol; data, yerr=nothing, kwargs...) -> Axes
+
+Add a 2D error-bar series to `ax`. Supports `Dates.Date`/`DateTime` axes, `Missing`
+values, and duck-typed tables.
+"""
+function errorbar!(
+    ax::Axes,
+    x::AbstractVector,
+    y::AbstractVector;
+    yerr::Union{Nothing, AbstractVector} = nothing,
     label::Union{Nothing, AbstractString} = nothing,
     color::Union{Nothing, AbstractString} = nothing,
     linewidth::Real = 0.0,
 )::Axes
     length(x) == length(y) ||
         throw(DimensionMismatch("x length ($(length(x))) != y length ($(length(y)))"))
-    xv = collect(Float64, x)
-    yv = collect(Float64, y)
+    xv, x_is_dt = _as_f64_axis(x)
+    yv, y_is_dt = _as_f64_axis(y)
+    x_is_dt && xscale!(ax, "datetime")
+    y_is_dt && yscale!(ax, "datetime")
+    ev = if yerr === nothing
+        nothing
+    else
+        length(yerr) == length(xv) ||
+            throw(DimensionMismatch("yerr length ($(length(yerr))) != x length ($(length(xv)))"))
+        _as_f64_vector(yerr)
+    end
     fig = ax.fig
-    rc = GC.@preserve fig ccall(
-        _sym(:plotato_add_line),
+    rc = GC.@preserve fig xv yv ev ccall(
+        _sym(:plotato_add_errorbar),
         Int32,
-        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Cstring, Cstring, Cdouble),
+        (
+            Ptr{Cvoid},
+            UInt32,
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Csize_t,
+            Cstring,
+            Cstring,
+            Cdouble,
+        ),
         fig,
         ax.index,
-        xv,
-        yv,
+        isempty(xv) ? C_NULL : xv,
+        isempty(yv) ? C_NULL : yv,
+        (ev === nothing || isempty(ev)) ? C_NULL : ev,
         Csize_t(length(xv)),
         _opt_cstr(label),
         _opt_cstr(color),
@@ -455,102 +1399,285 @@ function plot!(
     return ax
 end
 
-"""
-    scatter!(ax::Axes, x, y; size=0.0, label=nothing, color=nothing) -> Axes
-
-Add a 2D scatter series to `ax`. `size` is marker area in `pt²` (`0.0` uses theme default).
-"""
-function scatter!(
+function errorbar!(
     ax::Axes,
-    x::AbstractVector{<:Real},
-    y::AbstractVector{<:Real};
-    size::Real = 0.0,
+    x::AbstractVector,
+    y::AbstractVector,
+    yerr::AbstractVector;
     label::Union{Nothing, AbstractString} = nothing,
     color::Union{Nothing, AbstractString} = nothing,
+    linewidth::Real = 0.0,
 )::Axes
-    length(x) == length(y) ||
-        throw(DimensionMismatch("x length ($(length(x))) != y length ($(length(y)))"))
+    return errorbar!(ax, x, y; yerr = yerr, label = label, color = color, linewidth = linewidth)
+end
+
+function errorbar!(
+    ax::Axes,
+    table,
+    xcol::_ColKey,
+    ycol::_ColKey;
+    yerr = nothing,
+    kwargs...,
+)::Axes
+    yerr_val = yerr isa _ColKey ? _extract_column(table, yerr) : yerr
+    return errorbar!(
+        ax,
+        _extract_column(table, xcol),
+        _extract_column(table, ycol);
+        yerr = yerr_val,
+        kwargs...,
+    )
+end
+
+function errorbar!(
+    ax::Axes,
+    table,
+    xcol::_ColKey,
+    ycol::_ColKey,
+    yerrcol::_ColKey;
+    kwargs...,
+)::Axes
+    return errorbar!(ax, table, xcol, ycol; yerr = yerrcol, kwargs...)
+end
+
+function errorbar!(ax::Axes, xcol::_ColKey, ycol::_ColKey; data, kwargs...)::Axes
+    return errorbar!(ax, data, xcol, ycol; kwargs...)
+end
+
+function errorbar!(ax::Axes, xcol::_ColKey, ycol::_ColKey, yerrcol::_ColKey; data, kwargs...)::Axes
+    return errorbar!(ax, data, xcol, ycol, yerrcol; kwargs...)
+end
+
+"""
+    fill_between!(ax::Axes, x, y1, y2=nothing; label=nothing, color=nothing, alpha=0.35) -> Axes
+    fill_between!(ax::Axes, table, xcol, y1col, y2col=nothing; kwargs...) -> Axes
+    fill_between!(ax::Axes, xcol, y1col, y2col=nothing; data, kwargs...) -> Axes
+
+Add a shaded fill-between band between `y1` and `y2` along `x` (`y2=nothing` fills to `0.0`).
+"""
+function fill_between!(
+    ax::Axes,
+    x::AbstractVector,
+    y1::AbstractVector,
+    y2::Union{Nothing, Real, AbstractVector} = nothing;
+    label::Union{Nothing, AbstractString} = nothing,
+    color::Union{Nothing, AbstractString} = nothing,
+    alpha::Real = 0.35,
+)::Axes
+    length(x) == length(y1) ||
+        throw(DimensionMismatch("x length ($(length(x))) != y1 length ($(length(y1)))"))
+    xv, x_is_dt = _as_f64_axis(x)
+    y1v, y1_is_dt = _as_f64_axis(y1)
+    y2v, y2_is_dt = if y2 === nothing
+        (nothing, false)
+    elseif y2 isa Real
+        (fill(Float64(y2), length(xv)), false)
+    else
+        length(y2) == length(xv) ||
+            throw(DimensionMismatch("y2 length ($(length(y2))) != x length ($(length(xv)))"))
+        _as_f64_axis(y2)
+    end
+    x_is_dt && xscale!(ax, "datetime")
+    (y1_is_dt || y2_is_dt) && yscale!(ax, "datetime")
+    fig = ax.fig
+    rc = GC.@preserve fig xv y1v y2v ccall(
+        _sym(:plotato_add_fill_between),
+        Int32,
+        (
+            Ptr{Cvoid},
+            UInt32,
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Csize_t,
+            Cstring,
+            Cstring,
+            Cdouble,
+        ),
+        fig,
+        ax.index,
+        isempty(xv) ? C_NULL : xv,
+        isempty(y1v) ? C_NULL : y1v,
+        (y2v === nothing || isempty(y2v)) ? C_NULL : y2v,
+        Csize_t(length(xv)),
+        _opt_cstr(label),
+        _opt_cstr(color),
+        Float64(alpha),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+function fill_between!(
+    ax::Axes,
+    table,
+    xcol::_ColKey,
+    y1col::_ColKey,
+    y2col::Union{Nothing, Real, _ColKey} = nothing;
+    kwargs...,
+)::Axes
+    y2_val = y2col isa _ColKey ? _extract_column(table, y2col) : y2col
+    return fill_between!(
+        ax,
+        _extract_column(table, xcol),
+        _extract_column(table, y1col),
+        y2_val;
+        kwargs...,
+    )
+end
+
+function fill_between!(ax::Axes, xcol::_ColKey, y1col::_ColKey; data, kwargs...)::Axes
+    return fill_between!(ax, data, xcol, y1col; kwargs...)
+end
+
+function fill_between!(
+    ax::Axes,
+    xcol::_ColKey,
+    y1col::_ColKey,
+    y2col::_ColKey;
+    data,
+    kwargs...,
+)::Axes
+    return fill_between!(ax, data, xcol, y1col, y2col; kwargs...)
+end
+
+function fill_between!(
+    ax::Axes,
+    xcol::_ColKey,
+    y1col::_ColKey,
+    y2::Union{Nothing, Real};
+    data,
+    kwargs...,
+)::Axes
+    return fill_between!(ax, data, xcol, y1col, y2; kwargs...)
+end
+
+"""
+    contour!(ax::Axes, x, y, z::AbstractMatrix{<:Real}; levels=nothing, filled=false, extend=nothing, cmap=nothing, alpha=1.0) -> Axes
+
+Add line (`filled=false`) or filled (`filled=true`) contours to `ax`.
+`size(z)` must equal `(length(y), length(x))`. `levels` may be `nothing` (auto 8),
+an `Integer` count, or a vector of explicit level values.
+"""
+function contour!(
+    ax::Axes,
+    x::AbstractVector{<:Real},
+    y::AbstractVector{<:Real},
+    z::AbstractMatrix{<:Real};
+    levels::Union{Nothing, Integer, AbstractVector{<:Real}} = nothing,
+    filled::Bool = false,
+    extend::Union{Nothing, AbstractString} = nothing,
+    cmap::Union{Nothing, AbstractString} = nothing,
+    alpha::Real = 1.0,
+)::Axes
+    nrows, ncols = size(z)
+    (nrows == length(y) && ncols == length(x)) || throw(
+        DimensionMismatch(
+            "z shape ($(nrows)×$(ncols)) does not match (length(y)=$(length(y)), length(x)=$(length(x)))",
+        ),
+    )
     xv = collect(Float64, x)
     yv = collect(Float64, y)
+    row_major = vec(permutedims(Float64.(z)))
+    lvl_vec, n_lvls = if levels === nothing
+        (nothing, Csize_t(0))
+    elseif levels isa Integer
+        levels >= 0 || throw(ArgumentError("levels count must be >= 0, got $levels"))
+        (nothing, Csize_t(levels))
+    else
+        (collect(Float64, levels), Csize_t(length(levels)))
+    end
     fig = ax.fig
-    rc = GC.@preserve fig ccall(
-        _sym(:plotato_add_scatter),
+    rc = GC.@preserve fig xv yv row_major lvl_vec ccall(
+        _sym(:plotato_add_contour),
         Int32,
-        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Cdouble, Cstring, Cstring),
+        (
+            Ptr{Cvoid},
+            UInt32,
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Csize_t,
+            Csize_t,
+            Ptr{Cdouble},
+            Csize_t,
+            Int32,
+            Cstring,
+            Cstring,
+            Cdouble,
+        ),
         fig,
         ax.index,
         xv,
         yv,
-        Csize_t(length(xv)),
-        Float64(size),
-        _opt_cstr(label),
-        _opt_cstr(color),
-    )
-    _check_rc(rc)
-    return ax
-end
-
-"""
-    bar!(ax::Axes, x, h; width=0.0, label=nothing, color=nothing) -> Axes
-
-Add a vertical bar series to `ax`.
-"""
-function bar!(
-    ax::Axes,
-    x::AbstractVector{<:Real},
-    h::AbstractVector{<:Real};
-    width::Real = 0.0,
-    label::Union{Nothing, AbstractString} = nothing,
-    color::Union{Nothing, AbstractString} = nothing,
-)::Axes
-    length(x) == length(h) ||
-        throw(DimensionMismatch("x length ($(length(x))) != h length ($(length(h)))"))
-    xv = collect(Float64, x)
-    hv = collect(Float64, h)
-    fig = ax.fig
-    rc = GC.@preserve fig ccall(
-        _sym(:plotato_add_bar),
-        Int32,
-        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Cdouble, Cstring, Cstring),
-        fig,
-        ax.index,
-        xv,
-        hv,
-        Csize_t(length(xv)),
-        Float64(width),
-        _opt_cstr(label),
-        _opt_cstr(color),
-    )
-    _check_rc(rc)
-    return ax
-end
-
-"""
-    heatmap!(ax::Axes, z::AbstractMatrix{<:Real}; cmap=nothing) -> Axes
-
-Add a 2D heatmap to `ax`. Julia's column-major matrix `z` is converted to the
-row-major layout expected by `plotato_add_heatmap`.
-"""
-function heatmap!(
-    ax::Axes,
-    z::AbstractMatrix{<:Real};
-    cmap::Union{Nothing, AbstractString} = nothing,
-)::Axes
-    nrows, ncols = size(z)
-    (nrows >= 1 && ncols >= 1) ||
-        throw(ArgumentError("heatmap matrix must be non-empty, got $(nrows)×$(ncols)"))
-    row_major = vec(permutedims(Float64.(z)))
-    fig = ax.fig
-    rc = GC.@preserve fig ccall(
-        _sym(:plotato_add_heatmap),
-        Int32,
-        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Csize_t, Csize_t, Cstring),
-        fig,
-        ax.index,
         row_major,
         Csize_t(nrows),
         Csize_t(ncols),
+        (lvl_vec === nothing || isempty(lvl_vec)) ? C_NULL : lvl_vec,
+        n_lvls,
+        Int32(filled ? 1 : 0),
+        _opt_cstr(extend),
         _opt_cstr(cmap),
+        Float64(alpha),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    contourf!(ax::Axes, x, y, z::AbstractMatrix{<:Real}; levels=nothing, extend=nothing, cmap=nothing, alpha=1.0) -> Axes
+
+Add filled contours to `ax` (shorthand for `contour!(...; filled=true)`).
+"""
+function contourf!(
+    ax::Axes,
+    x::AbstractVector{<:Real},
+    y::AbstractVector{<:Real},
+    z::AbstractMatrix{<:Real};
+    levels::Union{Nothing, Integer, AbstractVector{<:Real}} = nothing,
+    extend::Union{Nothing, AbstractString} = nothing,
+    cmap::Union{Nothing, AbstractString} = nothing,
+    alpha::Real = 1.0,
+)::Axes
+    return contour!(
+        ax,
+        x,
+        y,
+        z;
+        levels = levels,
+        filled = true,
+        extend = extend,
+        cmap = cmap,
+        alpha = alpha,
+    )
+end
+
+"""
+    annotate!(ax::Axes, text, x, y; fontsize=0.0, color=nothing) -> Axes
+
+Add a text annotation at data coordinates `(x, y)` on `ax`.
+Accepts `Real` or `Dates.Date`/`Dates.DateTime` coordinates.
+"""
+function annotate!(
+    ax::Axes,
+    text::AbstractString,
+    x::Union{Real, Dates.TimeType},
+    y::Union{Real, Dates.TimeType};
+    fontsize::Real = 0.0,
+    color::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_add_annotation),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cstring, Cdouble, Cdouble, Cdouble, Cstring),
+        fig,
+        ax.index,
+        String(text),
+        _limit_to_f64(x),
+        _limit_to_f64(y),
+        Float64(fontsize),
+        _opt_cstr(color),
     )
     _check_rc(rc)
     return ax
@@ -631,6 +1758,35 @@ function colorbar!(
         _opt_cstr(cmap),
         Float64(vmin),
         Float64(vmax),
+        _opt_cstr(label),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    series_colorbar!(ax::Axes; series_idx=-1, side="right", label=nothing) -> Axes
+
+Attach a mappable-synced colorbar to `ax`, automatically deriving `colormap`,
+`vmin`, `vmax` (and contour `extend`) from the targeted series.
+Pass `series_idx < 0` (default `-1`) to use the most recent colormapped series on `ax`,
+or a 0-based series index.
+"""
+function series_colorbar!(
+    ax::Axes;
+    series_idx::Integer = -1,
+    side::Union{Nothing, AbstractString} = "right",
+    label::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_add_series_colorbar),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Int32, Cstring, Cstring),
+        fig,
+        ax.index,
+        Int32(series_idx),
+        _opt_cstr(side),
         _opt_cstr(label),
     )
     _check_rc(rc)
@@ -1724,6 +2880,23 @@ Render `fig` to RGBA8 PNG bytes at `dpi` (`0.0` uses the figure's configured DPI
 function to_png(fig::Figure; dpi::Real = 0.0)::Vector{UInt8}
     buf = GC.@preserve fig ccall(
         _sym(:plotato_render_png),
+        PlotatoBuffer,
+        (Ptr{Cvoid}, Cdouble),
+        fig,
+        Float64(dpi),
+    )
+    return _take_bytes(buf)
+end
+
+"""
+    to_png_cpu(fig::Figure; dpi=0.0) -> Vector{UInt8}
+
+Render `fig` to RGBA8 PNG bytes via the pure-Rust CPU rasterizer at `dpi`
+(`0.0` uses the figure's configured DPI), without initializing a GPU context.
+"""
+function to_png_cpu(fig::Figure; dpi::Real = 0.0)::Vector{UInt8}
+    buf = GC.@preserve fig ccall(
+        _sym(:plotato_render_png_cpu),
         PlotatoBuffer,
         (Ptr{Cvoid}, Cdouble),
         fig,
