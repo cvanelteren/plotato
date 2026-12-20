@@ -44,6 +44,31 @@ end
     free!(fig)
 end
 
+@testset "Plotato.jl treemap, sankey, and curved_quiver" begin
+    fig, axs = subplots(1, 3; figsize=(12.0, 4.0), dpi=150.0)
+    treemap!(axs[1], ["Compute", "Storage", "Network"], [55.0, 30.0, 15.0]; show_values=true)
+    sankey!(
+        axs[2],
+        [("Budget", "R&D", 6.0), ("Budget", "Ops", 4.0), ("R&D", "Launch", 6.0)];
+        show_values=true,
+    )
+    gx = collect(range(-2.0, 2.0; length=10))
+    gy = collect(range(-2.0, 2.0; length=10))
+    u = [-y for y in gy, x in gx]
+    v = [x for y in gy, x in gx]
+    curved_quiver!(axs[3], gx, gy, u, v; density=1.0, cmap="Viridis")
+
+    svg = to_svg(fig)
+    @test occursin("Compute", svg)
+    @test occursin("Budget", svg)
+
+    pdf = to_pdf(fig)
+    @test length(pdf) > 500
+    @test String(pdf[1:4]) == "%PDF"
+
+    free!(fig)
+end
+
 @testset "Plotato.jl GC, finalizer, and library safety" begin
     # Verify Base.unsafe_convert and double-free safety
     fig, ax = subplots(1, 1; figsize=(3.5, 2.5), dpi=100.0)

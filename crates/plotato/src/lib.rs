@@ -27,17 +27,20 @@ use thiserror::Error;
 pub use plotato_core::{
     AbcConfig, AbcLocation, AnnotationSpec, AxesConfig, AxesProjection, AxesSpec, BackendKind,
     BeeswarmConfig, BoxGroupData, Camera3D, CardSpec, CelestialFrame, ColorNorm, ColorbarExtend,
-    ColorbarInset, ColorbarInsetLoc, CoreError, FigureSpec, FormatterSpec, GeoProjection, GridCell,
-    GridSpec, GroupedBoxConfig, GroupedSeriesLayout, GroupedViolinConfig, GuideSpec, GuideTarget,
-    InsetSpec, Interpolation, LegendEntry, LegendLocation, LegendSwatchKind, LocatorSpec,
+    ColorbarInset, ColorbarInsetLoc, CoreError, CurvedQuiverConfig, CurvedQuiverResult,
+    CurvedQuiverTrajectory, FigureSpec, FormatterSpec, GeoProjection, GridCell, GridSpec,
+    GroupedBoxConfig, GroupedSeriesLayout, GroupedViolinConfig, GuideSpec, GuideTarget, InsetSpec,
+    IntegratorKind, Interpolation, LegendEntry, LegendLocation, LegendSwatchKind, LocatorSpec,
     PanelSpec, PatchSpec, PolarConfig, RenderBackend, RenderOptions, RenderOutput, SQRT3_OVER_2,
+    SankeyAlign, SankeyConfig, SankeyFlow, SankeyLayout, SankeyNodeLayout, SankeyRibbonLayout,
     ScaleKind, SecondaryAxisSpec, SeriesSpec, ShareMode, Side, StepMode, TernaryConfig,
-    ThemeOverride, ViolinGroupData, WcsSpec, add_curved_arrow, add_rounded_rect, apply_beeswarm,
-    apply_beeswarm_with_theme, apply_card, apply_grouped_boxplot, apply_grouped_violin,
-    apply_ternary_frame, barycentric_to_cartesian, barycentric_to_cartesian_slice,
+    ThemeOverride, TreemapConfig, TreemapRect, ViolinGroupData, WcsSpec, add_curved_arrow,
+    add_rounded_rect, apply_beeswarm, apply_beeswarm_with_theme, apply_card, apply_curved_quiver,
+    apply_grouped_boxplot, apply_grouped_violin, apply_sankey, apply_ternary_frame, apply_treemap,
+    barycentric_to_cartesian, barycentric_to_cartesian_slice, bilinear_sample,
     cartesian_to_barycentric, cartesian_to_barycentric_slice, compute_beeswarm_offsets,
-    compute_beeswarm_offsets_elliptical, compute_dodged_positions, is_dark_theme,
-    rounded_rect_points,
+    compute_beeswarm_offsets_elliptical, compute_curved_quiver, compute_dodged_positions,
+    compute_sankey_layout, is_dark_theme, rounded_rect_points, squarify_treemap,
 };
 pub use plotato_export_pdf::{PdfBackend, PdfError};
 pub use plotato_export_svg::{SvgBackend, SvgError};
@@ -754,6 +757,116 @@ impl<'a> AxesHandle<'a> {
         apply_grouped_violin(self.spec_mut(), categories, hue_groups, cfg, &theme);
         self
     }
+
+    /// Draw a squarified treemap with default styling on this subplot.
+    ///
+    /// # Panics
+    /// Panics if `values` contains negative entries or no positive finite values.
+    /// Use [`AxesHandle::try_treemap`] for fallible error handling.
+    pub fn treemap(&mut self, labels: &[&str], values: impl AsRef<[f64]>) -> &mut Self {
+        self.treemap_config(labels, values, TreemapConfig::default())
+    }
+
+    /// Draw a squarified treemap with an explicit [`TreemapConfig`].
+    pub fn treemap_config(
+        &mut self,
+        labels: &[&str],
+        values: impl AsRef<[f64]>,
+        cfg: TreemapConfig,
+    ) -> &mut Self {
+        self.try_treemap(labels, values, &cfg)
+            .expect("treemap specification must be valid")
+    }
+
+    /// Fallibly draw a squarified treemap on this subplot.
+    pub fn try_treemap(
+        &mut self,
+        labels: &[&str],
+        values: impl AsRef<[f64]>,
+        cfg: &TreemapConfig,
+    ) -> Result<&mut Self, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        apply_treemap(self.spec_mut(), labels, values.as_ref(), cfg, &theme)?;
+        Ok(self)
+    }
+
+    /// Draw a layered Sankey flow diagram with default styling on this subplot.
+    ///
+    /// # Panics
+    /// Panics if `flows` contains negative values, cycles, or no positive edges.
+    /// Use [`AxesHandle::try_sankey`] for fallible error handling.
+    pub fn sankey(&mut self, flows: &[SankeyFlow]) -> &mut Self {
+        self.sankey_config(flows, SankeyConfig::default())
+    }
+
+    /// Draw a layered Sankey flow diagram with an explicit [`SankeyConfig`].
+    pub fn sankey_config(&mut self, flows: &[SankeyFlow], cfg: SankeyConfig) -> &mut Self {
+        self.try_sankey(flows, &cfg)
+            .expect("sankey specification must be valid")
+    }
+
+    /// Fallibly draw a layered Sankey flow diagram on this subplot.
+    pub fn try_sankey(
+        &mut self,
+        flows: &[SankeyFlow],
+        cfg: &SankeyConfig,
+    ) -> Result<&mut Self, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        apply_sankey(self.spec_mut(), flows, cfg, &theme)?;
+        Ok(self)
+    }
+
+    /// Draw a curved quiver vector field (RK4 streamline arrows) with default styling.
+    ///
+    /// `u` and `v` are row-major slices of length `y.len() * x.len()`.
+    ///
+    /// # Panics
+    /// Panics if grid dimensions are invalid or mismatched.
+    /// Use [`AxesHandle::try_curved_quiver`] for fallible error handling.
+    pub fn curved_quiver(
+        &mut self,
+        x: impl AsRef<[f64]>,
+        y: impl AsRef<[f64]>,
+        u: impl AsRef<[f64]>,
+        v: impl AsRef<[f64]>,
+    ) -> &mut Self {
+        self.curved_quiver_config(x, y, u, v, CurvedQuiverConfig::default())
+    }
+
+    /// Draw a curved quiver vector field with an explicit [`CurvedQuiverConfig`].
+    pub fn curved_quiver_config(
+        &mut self,
+        x: impl AsRef<[f64]>,
+        y: impl AsRef<[f64]>,
+        u: impl AsRef<[f64]>,
+        v: impl AsRef<[f64]>,
+        cfg: CurvedQuiverConfig,
+    ) -> &mut Self {
+        self.try_curved_quiver(x, y, u, v, &cfg)
+            .expect("curved_quiver specification must be valid")
+    }
+
+    /// Fallibly draw a curved quiver vector field on this subplot.
+    pub fn try_curved_quiver(
+        &mut self,
+        x: impl AsRef<[f64]>,
+        y: impl AsRef<[f64]>,
+        u: impl AsRef<[f64]>,
+        v: impl AsRef<[f64]>,
+        cfg: &CurvedQuiverConfig,
+    ) -> Result<&mut Self, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        apply_curved_quiver(
+            self.spec_mut(),
+            x.as_ref(),
+            y.as_ref(),
+            u.as_ref(),
+            v.as_ref(),
+            cfg,
+            &theme,
+        )?;
+        Ok(self)
+    }
 }
 
 impl Index<usize> for Figure {
@@ -1252,5 +1365,90 @@ mod tests {
 
         let pdf = fig.to_pdf().expect("to_pdf");
         assert!(pdf.starts_with(b"%PDF-"));
+    }
+
+    #[test]
+    fn flow_and_vector_plots_export_svg_pdf_typst_html() {
+        let mut fig = subplots(1, 3);
+        fig.size_in(12.0, 4.0);
+
+        // 0: Squarified treemap
+        fig.axes(0)
+            .treemap_config(
+                &["Compute", "Storage", "Network", "Cache"],
+                [48.0, 26.0, 16.0, 10.0],
+                TreemapConfig {
+                    show_values: true,
+                    ..TreemapConfig::default()
+                },
+            )
+            .title("Treemap");
+
+        // 1: Layered Sankey
+        let flows = vec![
+            SankeyFlow::new("Budget", "Engineering", 6.0),
+            SankeyFlow::new("Budget", "Research", 4.0),
+            SankeyFlow::new("Engineering", "Core", 4.0),
+            SankeyFlow::new("Engineering", "Tooling", 2.0),
+            SankeyFlow::new("Research", "Core", 2.5),
+            SankeyFlow::new("Research", "Lab", 1.5),
+        ];
+        fig.axes(1)
+            .sankey_config(
+                &flows,
+                SankeyConfig {
+                    show_flow_labels: true,
+                    show_values: true,
+                    ..SankeyConfig::default()
+                },
+            )
+            .title("Sankey");
+
+        // 2: Curved quiver vortex
+        let n = 10usize;
+        let xg: Vec<f64> = (0..n)
+            .map(|i| -2.0 + 4.0 * (i as f64) / ((n - 1) as f64))
+            .collect();
+        let yg = xg.clone();
+        let mut u = vec![0.0; n * n];
+        let mut v = vec![0.0; n * n];
+        for r in 0..n {
+            for c in 0..n {
+                u[r * n + c] = -yg[r];
+                v[r * n + c] = xg[c];
+            }
+        }
+        fig.axes(2)
+            .curved_quiver_config(
+                &xg,
+                &yg,
+                &u,
+                &v,
+                CurvedQuiverConfig {
+                    grains: Some((6, 6)),
+                    colormap: Some("Viridis".to_string()),
+                    ..CurvedQuiverConfig::default()
+                },
+            )
+            .title("Curved Quiver");
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.contains("Compute"));
+        assert!(svg.contains("Budget"));
+        assert!(svg.contains("Curved Quiver"));
+
+        let pdf = fig.to_pdf().expect("to_pdf");
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        let typst = fig.to_typst().expect("to_typst");
+        assert!(typst.contains("#set page("));
+        assert!(typst.contains("Compute"));
+        assert!(typst.contains("Budget"));
+
+        let html = fig.to_html().expect("to_html");
+        assert!(html.starts_with("<!doctype html>"));
+        assert!(html.contains("Compute"));
+        assert!(html.contains("Budget"));
     }
 }

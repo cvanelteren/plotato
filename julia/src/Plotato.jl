@@ -41,6 +41,9 @@ export Figure,
     beeswarm!,
     grouped_boxplot!,
     grouped_violin!,
+    treemap!,
+    sankey!,
+    curved_quiver!,
     to_svg,
     to_png,
     to_pdf,
@@ -908,6 +911,207 @@ end
 # ---------------------------------------------------------------------------
 # Rendering & file export
 # ---------------------------------------------------------------------------
+
+
+"""
+    treemap!(ax::Axes, labels, values; pad=0.015, show_values=false) -> Axes
+    treemap!(ax::Axes, values; labels=nothing, pad=0.015, show_values=false) -> Axes
+
+Add a squarified treemap to `ax`.
+"""
+function treemap!(
+    ax::Axes,
+    labels::AbstractVector{<:AbstractString},
+    values::AbstractVector{<:Real};
+    pad::Real = 0.015,
+    show_values::Bool = false,
+)::Axes
+    length(labels) == length(values) ||
+        throw(DimensionMismatch("labels length ($(length(labels))) != values length ($(length(values)))"))
+    lbls = String[String(s) for s in labels]
+    vals = collect(Float64, values)
+    fig = ax.fig
+    rc = GC.@preserve fig lbls vals begin
+        ptrs = Cstring[Base.unsafe_convert(Cstring, s) for s in lbls]
+        GC.@preserve ptrs ccall(
+            _sym(:plotato_add_treemap),
+            Int32,
+            (Ptr{Cvoid}, UInt32, Ptr{Cstring}, Ptr{Cdouble}, Csize_t, Cdouble, Int32),
+            fig,
+            ax.index,
+            ptrs,
+            vals,
+            Csize_t(length(vals)),
+            Float64(pad),
+            Int32(show_values ? 1 : 0),
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+function treemap!(
+    ax::Axes,
+    values::AbstractVector{<:Real};
+    labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+    pad::Real = 0.015,
+    show_values::Bool = false,
+)::Axes
+    if labels !== nothing
+        return treemap!(ax, labels, values; pad = pad, show_values = show_values)
+    end
+    vals = collect(Float64, values)
+    fig = ax.fig
+    rc = GC.@preserve fig vals ccall(
+        _sym(:plotato_add_treemap),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Ptr{Cstring}, Ptr{Cdouble}, Csize_t, Cdouble, Int32),
+        fig,
+        ax.index,
+        C_NULL,
+        vals,
+        Csize_t(length(vals)),
+        Float64(pad),
+        Int32(show_values ? 1 : 0),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    sankey!(ax::Axes, sources, targets, values; node_width=0.035, node_pad=0.04, flow_alpha=0.72, show_values=false) -> Axes
+    sankey!(ax::Axes, flows; ...) -> Axes
+
+Add a layered Sankey flow diagram to `ax`. `flows` may be passed as parallel vectors
+`(sources, targets, values)` or a vector of `(source, target, value)` 3-tuples.
+"""
+function sankey!(
+    ax::Axes,
+    sources::AbstractVector{<:AbstractString},
+    targets::AbstractVector{<:AbstractString},
+    values::AbstractVector{<:Real};
+    node_width::Real = 0.035,
+    node_pad::Real = 0.04,
+    flow_alpha::Real = 0.72,
+    show_values::Bool = false,
+)::Axes
+    (length(sources) == length(targets) && length(sources) == length(values)) ||
+        throw(DimensionMismatch("sources, targets, and values must have equal lengths"))
+    srcs = String[String(s) for s in sources]
+    dsts = String[String(t) for t in targets]
+    vals = collect(Float64, values)
+    fig = ax.fig
+    rc = GC.@preserve fig srcs dsts vals begin
+        src_ptrs = Cstring[Base.unsafe_convert(Cstring, s) for s in srcs]
+        dst_ptrs = Cstring[Base.unsafe_convert(Cstring, t) for t in dsts]
+        GC.@preserve src_ptrs dst_ptrs ccall(
+            _sym(:plotato_add_sankey),
+            Int32,
+            (
+                Ptr{Cvoid},
+                UInt32,
+                Ptr{Cstring},
+                Ptr{Cstring},
+                Ptr{Cdouble},
+                Csize_t,
+                Cdouble,
+                Cdouble,
+                Cdouble,
+                Int32,
+            ),
+            fig,
+            ax.index,
+            src_ptrs,
+            dst_ptrs,
+            vals,
+            Csize_t(length(vals)),
+            Float64(node_width),
+            Float64(node_pad),
+            Float64(flow_alpha),
+            Int32(show_values ? 1 : 0),
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+function sankey!(
+    ax::Axes,
+    flows::AbstractVector{<:Tuple{AbstractString, AbstractString, Real}};
+    node_width::Real = 0.035,
+    node_pad::Real = 0.04,
+    flow_alpha::Real = 0.72,
+    show_values::Bool = false,
+)::Axes
+    srcs = String[String(f[1]) for f in flows]
+    dsts = String[String(f[2]) for f in flows]
+    vals = Float64[Float64(f[3]) for f in flows]
+    return sankey!(
+        ax,
+        srcs,
+        dsts,
+        vals;
+        node_width = node_width,
+        node_pad = node_pad,
+        flow_alpha = flow_alpha,
+        show_values = show_values,
+    )
+end
+
+"""
+    curved_quiver!(ax::Axes, x, y, u, v; density=1.2, cmap=nothing) -> Axes
+
+Add curved streamline vector arrows (RK4 integration) to `ax`. Column-major Julia
+matrices `u` and `v` of size `(length(y), length(x))` are converted to row-major order.
+"""
+function curved_quiver!(
+    ax::Axes,
+    x::AbstractVector{<:Real},
+    y::AbstractVector{<:Real},
+    u::AbstractMatrix{<:Real},
+    v::AbstractMatrix{<:Real};
+    density::Real = 1.2,
+    cmap::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    ny, nx = size(u)
+    size(v) == (ny, nx) ||
+        throw(DimensionMismatch("u size $(size(u)) != v size $(size(v))"))
+    (length(x) == nx && length(y) == ny) ||
+        throw(DimensionMismatch("expected u, v of size (length(y)=$(length(y)), length(x)=$(length(x))), got $(size(u))"))
+    xv = collect(Float64, x)
+    yv = collect(Float64, y)
+    u_rm = vec(permutedims(Float64.(u)))
+    v_rm = vec(permutedims(Float64.(v)))
+    fig = ax.fig
+    rc = GC.@preserve fig xv yv u_rm v_rm ccall(
+        _sym(:plotato_add_curved_quiver),
+        Int32,
+        (
+            Ptr{Cvoid},
+            UInt32,
+            Ptr{Cdouble},
+            Csize_t,
+            Ptr{Cdouble},
+            Csize_t,
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Cdouble,
+            Cstring,
+        ),
+        fig,
+        ax.index,
+        xv,
+        Csize_t(nx),
+        yv,
+        Csize_t(ny),
+        u_rm,
+        v_rm,
+        Float64(density),
+        _opt_cstr(cmap),
+    )
+    _check_rc(rc)
+    return ax
+end
 
 """
     to_svg(fig::Figure) -> String
