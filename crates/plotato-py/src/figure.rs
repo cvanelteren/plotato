@@ -18,11 +18,12 @@ use plotato_core::{
     BoxGroupData, Camera3D, CardSpec, CelestialFrame, ColorNorm, ColorbarExtend, ColorbarInset,
     ColorbarInsetLoc, CurvedQuiverConfig, FigureSpec, GeoProjection, GridCell, GridSpec,
     GroupedBoxConfig, GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, InsetSpec,
-    IntegratorKind, PanelSpec, PatchSpec, RenderOptions, SankeyAlign, SankeyConfig, SankeyFlow,
-    SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpineOffset, StepMode, TernaryConfig,
-    TreemapConfig, TwinKind, ViolinGroupData, WcsBeamSpec, WcsOverlaySpec, WcsScalebarSpec, WcsSip,
-    WcsSpec, WcsTickFormat, add_curved_arrow, add_rounded_rect, apply_beeswarm_with_theme,
-    apply_card, apply_curved_quiver, apply_grouped_boxplot, apply_grouped_violin, apply_sankey,
+    IntegratorKind, PanelSpec, PatchSpec, RaincloudConfig, RenderOptions, RidgelineConfig,
+    SankeyAlign, SankeyConfig, SankeyFlow, SecondaryAxisSpec, SeriesSpec, ShareMode, Side,
+    SpineOffset, StepMode, TernaryConfig, TreemapConfig, TwinKind, ViolinGroupData, WcsBeamSpec,
+    WcsOverlaySpec, WcsScalebarSpec, WcsSip, WcsSpec, WcsTickFormat, add_curved_arrow,
+    add_rounded_rect, apply_beeswarm_with_theme, apply_card, apply_curved_quiver,
+    apply_grouped_boxplot, apply_grouped_violin, apply_raincloud, apply_ridgeline, apply_sankey,
     apply_ternary_frame, apply_treemap, barycentric_to_cartesian as core_barycentric_to_cartesian,
     barycentric_to_cartesian_slice, cartesian_to_barycentric as core_cartesian_to_barycentric,
     cartesian_to_barycentric_slice, compute_beeswarm_offsets as core_compute_beeswarm_offsets,
@@ -3704,6 +3705,290 @@ impl FigureHandle {
 
         let ax = self.axes_mut(axes_id)?;
         apply_beeswarm_with_theme(ax, &group_refs, &cfg, &theme);
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        groups,
+        labels = None,
+        horizontal = true,
+        width = 0.38,
+        box_width = 0.10,
+        cloud_offset = 0.07,
+        rain_offset = 0.24,
+        jitter = 0.10,
+        cloud_alpha = 0.68,
+        rain_alpha = 0.72,
+        box_alpha = 0.92,
+        marker_size = 14.0,
+        show_cloud = true,
+        show_box = true,
+        show_rain = true,
+        show_means = false,
+        kde_points = 128,
+        seed = 0,
+        positions = None,
+        colors = None,
+        edgecolor = None,
+        edgewidth = 1.0
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_raincloud(
+        &mut self,
+        axes_id: usize,
+        groups: &Bound<'_, PyAny>,
+        labels: Option<Vec<String>>,
+        horizontal: bool,
+        width: f64,
+        box_width: f64,
+        cloud_offset: f64,
+        rain_offset: f64,
+        jitter: f64,
+        cloud_alpha: f32,
+        rain_alpha: f32,
+        box_alpha: f32,
+        marker_size: f64,
+        show_cloud: bool,
+        show_box: bool,
+        show_rain: bool,
+        show_means: bool,
+        kde_points: usize,
+        seed: u64,
+        positions: Option<&Bound<'_, PyAny>>,
+        colors: Option<Vec<String>>,
+        edgecolor: Option<&str>,
+        edgewidth: f64,
+    ) -> PyResult<()> {
+        let raw_groups = extract_grouped_1d(groups)?;
+        let n = raw_groups.len();
+        let pos = match positions {
+            Some(p) => {
+                let v = extract_1d_f64(p)?;
+                if v.len() != n {
+                    return Err(PyValueError::new_err(format!(
+                        "positions length ({}) != number of groups ({n})",
+                        v.len()
+                    )));
+                }
+                Some(v)
+            }
+            None => None,
+        };
+        if let Some(ref ls) = labels
+            && ls.len() != n
+        {
+            return Err(PyValueError::new_err(format!(
+                "labels length ({}) != number of groups ({n})",
+                ls.len()
+            )));
+        }
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let parsed_colors = match colors {
+            Some(cols) => {
+                let mut out = Vec::with_capacity(cols.len());
+                for c in &cols {
+                    out.push(parse_color_spec(c, Some(&cycle))?);
+                }
+                Some(out)
+            }
+            None => None,
+        };
+        let ec = match edgecolor {
+            Some(c) if !c.eq_ignore_ascii_case("none") => Some(parse_color_spec(c, Some(&cycle))?),
+            _ => None,
+        };
+        let owned_labels: Vec<String> = labels.unwrap_or_else(|| vec![String::new(); n]);
+        let group_refs: Vec<(&str, &[f64])> = raw_groups
+            .iter()
+            .enumerate()
+            .map(|(i, vals)| {
+                let lbl = owned_labels.get(i).map(String::as_str).unwrap_or("");
+                (lbl, vals.as_slice())
+            })
+            .collect();
+
+        let cfg = RaincloudConfig {
+            horizontal,
+            width,
+            box_width,
+            cloud_offset,
+            rain_offset,
+            jitter,
+            cloud_alpha,
+            rain_alpha,
+            box_alpha,
+            marker_size,
+            show_cloud,
+            show_box,
+            show_rain,
+            show_means,
+            kde_points,
+            seed,
+            positions: pos,
+            colors: parsed_colors,
+            edgecolor: ec,
+            edgewidth,
+        };
+
+        let ax = self.axes_mut(axes_id)?;
+        apply_raincloud(ax, &group_refs, &cfg, &theme);
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        groups,
+        labels = None,
+        overlap = 1.5,
+        bandwidth = None,
+        show_medians = false,
+        cmap = None,
+        colors = None,
+        alpha = 0.85,
+        edgecolor = None,
+        linewidth = 1.1,
+        kde_points = 160,
+        normalize_each = true,
+        baseline_step = 1.0,
+        positions = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_ridgeline(
+        &mut self,
+        axes_id: usize,
+        groups: &Bound<'_, PyAny>,
+        labels: Option<Vec<String>>,
+        overlap: f64,
+        bandwidth: Option<f64>,
+        show_medians: bool,
+        cmap: Option<&str>,
+        colors: Option<Vec<String>>,
+        alpha: f32,
+        edgecolor: Option<&str>,
+        linewidth: f64,
+        kde_points: usize,
+        normalize_each: bool,
+        baseline_step: f64,
+        positions: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<()> {
+        let raw_groups = extract_grouped_1d(groups)?;
+        let n = raw_groups.len();
+        let has_any_finite = raw_groups.iter().any(|g| g.iter().any(|v| v.is_finite()));
+        if n == 0 || !has_any_finite {
+            return Err(PyValueError::new_err("No valid distributions to plot"));
+        }
+        if let Some(ref ls) = labels
+            && ls.len() != n
+        {
+            return Err(PyValueError::new_err(format!(
+                "Number of labels ({}) must match number of distributions ({n})",
+                ls.len()
+            )));
+        }
+        let pos = match positions {
+            Some(p) => {
+                let v = extract_1d_f64(p)?;
+                if v.len() != n {
+                    return Err(PyValueError::new_err(format!(
+                        "Number of positions ({}) must match number of distributions ({n})",
+                        v.len()
+                    )));
+                }
+                Some(v)
+            }
+            None => None,
+        };
+        if let Some(bw) = bandwidth
+            && (!bw.is_finite() || bw <= 0.0)
+        {
+            return Err(PyValueError::new_err(format!(
+                "bandwidth must be a positive finite number, got {bw}"
+            )));
+        }
+        if !overlap.is_finite() || overlap <= 0.0 {
+            return Err(PyValueError::new_err(format!(
+                "overlap must be a positive finite number, got {overlap}"
+            )));
+        }
+
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let mut parsed_colors = match colors {
+            Some(cols) => {
+                let mut out = Vec::with_capacity(cols.len());
+                for c in &cols {
+                    out.push(parse_color_spec(c, Some(&cycle))?);
+                }
+                Some(out)
+            }
+            None => None,
+        };
+        let cmap_owned = cmap
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+        if parsed_colors.is_none()
+            && let Some(ref cm_name) = cmap_owned
+        {
+            let cm = self
+                .spec
+                .resolve_colormap(cm_name)
+                .map_err(|e| PyValueError::new_err(e.to_string()))?;
+            let cols = (0..n)
+                .map(|i| {
+                    let t = if n == 1 {
+                        0.5
+                    } else {
+                        0.08 + 0.84 * (i as f64 / (n - 1) as f64)
+                    };
+                    cm.sample(t)
+                })
+                .collect();
+            parsed_colors = Some(cols);
+        }
+        let ec = match edgecolor {
+            Some(c) if !c.eq_ignore_ascii_case("none") => Some(parse_color_spec(c, Some(&cycle))?),
+            _ => None,
+        };
+        let owned_labels: Vec<String> = labels.unwrap_or_else(|| vec![String::new(); n]);
+        let group_refs: Vec<(&str, &[f64])> = raw_groups
+            .iter()
+            .enumerate()
+            .map(|(i, vals)| {
+                let lbl = owned_labels.get(i).map(String::as_str).unwrap_or("");
+                (lbl, vals.as_slice())
+            })
+            .collect();
+
+        let cfg = RidgelineConfig {
+            overlap,
+            bandwidth,
+            show_medians,
+            colormap: cmap_owned,
+            colors: parsed_colors,
+            alpha,
+            edgecolor: ec,
+            linewidth,
+            kde_points,
+            normalize_each,
+            baseline_step,
+            positions: pos,
+        };
+
+        let ax = self.axes_mut(axes_id)?;
+        apply_ridgeline(ax, &group_refs, &cfg, &theme);
         Ok(())
     }
 

@@ -41,6 +41,8 @@ export Figure,
     beeswarm!,
     grouped_boxplot!,
     grouped_violin!,
+    raincloud!,
+    ridgeline!,
     treemap!,
     sankey!,
     curved_quiver!,
@@ -906,6 +908,187 @@ function grouped_violin!(
         group_width,
         horizontal,
     )
+end
+
+"""
+    raincloud!(ax::Axes, groups; labels=nothing, horizontal=true, width=0.38, show_box=true, show_means=false, show_rain=true) -> Axes
+
+Add a publication-grade raincloud plot (half-KDE cloud + compact quartile box + deterministic beeswarm rain) to `ax`.
+"""
+function raincloud!(
+    ax::Axes,
+    groups::AbstractVector{<:AbstractVector{<:Real}};
+    labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+    horizontal::Bool = true,
+    width::Real = 0.38,
+    show_box::Bool = true,
+    show_means::Bool = false,
+    show_rain::Bool = true,
+)::Axes
+    n_groups = length(groups)
+    if labels !== nothing && length(labels) != n_groups
+        throw(DimensionMismatch("labels length ($(length(labels))) != number of groups ($n_groups)"))
+    end
+    lens = Csize_t[Csize_t(length(g)) for g in groups]
+    flat = Float64[]
+    sizehint!(flat, sum(length, groups; init = 0))
+    for g in groups
+        append!(flat, Float64.(g))
+    end
+    fig = ax.fig
+    horiz_flag = Int32(horizontal ? 1 : 0)
+    box_flag = Int32(show_box ? 1 : 0)
+    means_flag = Int32(show_means ? 1 : 0)
+    rain_flag = Int32(show_rain ? 1 : 0)
+    rc = if labels === nothing
+        GC.@preserve fig flat lens ccall(
+            _sym(:plotato_add_raincloud),
+            Int32,
+            (
+                Ptr{Cvoid},
+                UInt32,
+                Ptr{Cdouble},
+                Ptr{Csize_t},
+                Ptr{Cstring},
+                Csize_t,
+                Int32,
+                Cdouble,
+                Int32,
+                Int32,
+                Int32,
+            ),
+            fig,
+            ax.index,
+            isempty(flat) ? C_NULL : flat,
+            isempty(lens) ? C_NULL : lens,
+            Ptr{Cstring}(C_NULL),
+            Csize_t(n_groups),
+            horiz_flag,
+            Float64(width),
+            box_flag,
+            means_flag,
+            rain_flag,
+        )
+    else
+        lbl_vec = String[String(s) for s in labels]
+        GC.@preserve fig flat lens lbl_vec ccall(
+            _sym(:plotato_add_raincloud),
+            Int32,
+            (
+                Ptr{Cvoid},
+                UInt32,
+                Ptr{Cdouble},
+                Ptr{Csize_t},
+                Ptr{Cstring},
+                Csize_t,
+                Int32,
+                Cdouble,
+                Int32,
+                Int32,
+                Int32,
+            ),
+            fig,
+            ax.index,
+            isempty(flat) ? C_NULL : flat,
+            isempty(lens) ? C_NULL : lens,
+            lbl_vec,
+            Csize_t(n_groups),
+            horiz_flag,
+            Float64(width),
+            box_flag,
+            means_flag,
+            rain_flag,
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    ridgeline!(ax::Axes, groups; labels=nothing, overlap=1.5, bandwidth=nothing, show_medians=false, cmap=nothing) -> Axes
+
+Add a stacked overlapping KDE ridgeline (joy) plot to `ax`.
+"""
+function ridgeline!(
+    ax::Axes,
+    groups::AbstractVector{<:AbstractVector{<:Real}};
+    labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+    overlap::Real = 1.5,
+    bandwidth::Union{Nothing, Real} = nothing,
+    show_medians::Bool = false,
+    cmap::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    n_groups = length(groups)
+    if labels !== nothing && length(labels) != n_groups
+        throw(DimensionMismatch("labels length ($(length(labels))) != number of groups ($n_groups)"))
+    end
+    lens = Csize_t[Csize_t(length(g)) for g in groups]
+    flat = Float64[]
+    sizehint!(flat, sum(length, groups; init = 0))
+    for g in groups
+        append!(flat, Float64.(g))
+    end
+    bw_val = bandwidth === nothing ? 0.0 : Float64(bandwidth)
+    med_flag = Int32(show_medians ? 1 : 0)
+    fig = ax.fig
+    rc = if labels === nothing
+        GC.@preserve fig flat lens ccall(
+            _sym(:plotato_add_ridgeline),
+            Int32,
+            (
+                Ptr{Cvoid},
+                UInt32,
+                Ptr{Cdouble},
+                Ptr{Csize_t},
+                Ptr{Cstring},
+                Csize_t,
+                Cdouble,
+                Cdouble,
+                Int32,
+                Cstring,
+            ),
+            fig,
+            ax.index,
+            isempty(flat) ? C_NULL : flat,
+            isempty(lens) ? C_NULL : lens,
+            Ptr{Cstring}(C_NULL),
+            Csize_t(n_groups),
+            Float64(overlap),
+            bw_val,
+            med_flag,
+            _opt_cstr(cmap),
+        )
+    else
+        lbl_vec = String[String(s) for s in labels]
+        GC.@preserve fig flat lens lbl_vec ccall(
+            _sym(:plotato_add_ridgeline),
+            Int32,
+            (
+                Ptr{Cvoid},
+                UInt32,
+                Ptr{Cdouble},
+                Ptr{Csize_t},
+                Ptr{Cstring},
+                Csize_t,
+                Cdouble,
+                Cdouble,
+                Int32,
+                Cstring,
+            ),
+            fig,
+            ax.index,
+            isempty(flat) ? C_NULL : flat,
+            isempty(lens) ? C_NULL : lens,
+            lbl_vec,
+            Csize_t(n_groups),
+            Float64(overlap),
+            bw_val,
+            med_flag,
+            _opt_cstr(cmap),
+        )
+    end
+    _check_rc(rc)
+    return ax
 end
 
 # ---------------------------------------------------------------------------

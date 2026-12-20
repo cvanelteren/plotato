@@ -139,3 +139,31 @@ end
 
     free!(fig)
 end
+
+@testset "Plotato.jl raincloud and ridgeline" begin
+    fig, axs = subplots(1, 2; figsize=(10.0, 4.2), dpi=120.0)
+    groups = [
+        [-1.0, -0.4, 0.0, 0.3, 0.7, 1.1, 1.4],
+        [0.6, 1.0, 1.4, 1.8, 2.2, 2.5, 2.9],
+        [1.8, 2.2, 2.6, 3.0, 3.3, 3.7, 4.1],
+    ]
+    labels = ["Control", "Low Dose", "High Dose"]
+
+    raincloud!(axs[1], groups; labels=labels, horizontal=true, show_means=true)
+    format!(axs[1]; title="Julia Raincloud", xlabel="Response")
+
+    ridgeline!(axs[2], groups; labels=labels, overlap=1.5, show_medians=true, cmap="Viridis")
+    format!(axs[2]; title="Julia Ridgeline", xlabel="Response")
+
+    svg = to_svg(fig)
+    @test occursin("Julia Raincloud", svg)
+    @test occursin("Julia Ridgeline", svg)
+    @test occursin("Control", svg)
+    @test occursin("High Dose", svg)
+
+    pdf = to_pdf(fig)
+    @test length(pdf) > 500
+    @test String(pdf[1:4]) == "%PDF"
+
+    free!(fig)
+end

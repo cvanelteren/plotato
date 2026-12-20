@@ -5,9 +5,10 @@
 
 use plotato_core::{
     BeeswarmConfig, CardSpec, CurvedQuiverConfig, FigureSpec, GroupedBoxConfig,
-    GroupedViolinConfig, GuideTarget, Interpolation, LegendLocation, SankeyConfig, SankeyFlow,
-    SeriesSpec, Side, StepMode, TernaryConfig, TreemapConfig, apply_beeswarm_with_theme,
-    apply_card, apply_curved_quiver, apply_grouped_boxplot, apply_grouped_violin, apply_sankey,
+    GroupedViolinConfig, GuideTarget, Interpolation, LegendLocation, RaincloudConfig,
+    RidgelineConfig, SankeyConfig, SankeyFlow, SeriesSpec, Side, StepMode, TernaryConfig,
+    TreemapConfig, apply_beeswarm_with_theme, apply_card, apply_curved_quiver,
+    apply_grouped_boxplot, apply_grouped_violin, apply_raincloud, apply_ridgeline, apply_sankey,
     apply_ternary_frame, apply_treemap, barycentric_to_cartesian_slice, is_dark_theme,
 };
 use plotato_style::{HatchPattern, LineStyle, MarkerShape, parse_color_with_cycle};
@@ -1134,6 +1135,162 @@ pub unsafe extern "C" fn plotato_add_grouped_violin(
     })
 }
 
+/// Add a publication-grade raincloud plot (half-KDE cloud + compact quartile box
+/// + deterministic beeswarm rain) to subplot `axes_id`.
+///
+/// `group_values` concatenates all `n_groups` sample groups according to `group_lens`.
+/// `group_labels` may be `NULL`, or an array of `n_groups` optional UTF-8 strings.
+/// Pass `width <= 0.0` for default (`0.38`).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_raincloud(
+    fig: *mut PlotatoFigure,
+    axes_id: u32,
+    group_values: *const f64,
+    group_lens: *const usize,
+    group_labels: *const *const c_char,
+    n_groups: usize,
+    horizontal: i32,
+    width: f64,
+    show_box: i32,
+    show_means: i32,
+    show_rain: i32,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !width.is_finite() {
+            return Err(format!("invalid raincloud width: {width}"));
+        }
+        let lens =
+            unsafe { copy_usize_slice(group_lens, n_groups, MAX_CATEGORICAL_CELLS, "group_lens") }?;
+        let mut total_len = 0usize;
+        for &len in &lens {
+            total_len = total_len
+                .checked_add(len)
+                .ok_or_else(|| "total raincloud sample count overflowed usize".to_string())?;
+        }
+        let flat_vals = unsafe { copy_f64_slice(group_values, total_len, "group_values") }?;
+        let labels = unsafe { copy_cstr_array(group_labels, n_groups, "group_labels") }?;
+
+        let mut groups: Vec<(&str, &[f64])> = Vec::with_capacity(n_groups);
+        let mut offset = 0usize;
+        for (i, &len) in lens.iter().enumerate() {
+            groups.push((labels[i].as_str(), &flat_vals[offset..offset + len]));
+            offset += len;
+        }
+
+        let mut cfg = RaincloudConfig {
+            horizontal: horizontal != 0,
+            show_box: show_box != 0,
+            show_means: show_means != 0,
+            show_rain: show_rain != 0,
+            ..RaincloudConfig::default()
+        };
+        if width > 0.0 {
+            cfg.width = width;
+        }
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(axes_id as usize)
+            .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
+        apply_raincloud(ax, &groups, &cfg, &theme);
+        Ok(())
+    })
+}
+
+/// Add a stacked overlapping KDE ridgeline (joy) plot to subplot `axes_id`.
+///
+/// `group_values` concatenates all `n_groups` sample groups according to `group_lens`.
+/// `group_labels` may be `NULL`, or an array of `n_groups` optional UTF-8 strings.
+/// Pass `overlap <= 0.0` for default (`1.5`), `bandwidth <= 0.0` for automatic Silverman
+/// bandwidth, and `cmap == NULL`/empty for the active theme color cycle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_ridgeline(
+    fig: *mut PlotatoFigure,
+    axes_id: u32,
+    group_values: *const f64,
+    group_lens: *const usize,
+    group_labels: *const *const c_char,
+    n_groups: usize,
+    overlap: f64,
+    bandwidth: f64,
+    show_medians: i32,
+    cmap: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !overlap.is_finite() {
+            return Err(format!("invalid ridgeline overlap: {overlap}"));
+        }
+        if !bandwidth.is_finite() {
+            return Err(format!("invalid ridgeline bandwidth: {bandwidth}"));
+        }
+        let lens =
+            unsafe { copy_usize_slice(group_lens, n_groups, MAX_CATEGORICAL_CELLS, "group_lens") }?;
+        let mut total_len = 0usize;
+        for &len in &lens {
+            total_len = total_len
+                .checked_add(len)
+                .ok_or_else(|| "total ridgeline sample count overflowed usize".to_string())?;
+        }
+        let flat_vals = unsafe { copy_f64_slice(group_values, total_len, "group_values") }?;
+        let labels = unsafe { copy_cstr_array(group_labels, n_groups, "group_labels") }?;
+        let cmap_opt = unsafe { cstr_nonempty(cmap, "cmap") }?;
+
+        let resolved_colors = if let Some(ref cmap_name) = cmap_opt {
+            let cm = fig
+                .spec
+                .resolve_colormap(cmap_name)
+                .map_err(|e| e.to_string())?;
+            if n_groups > 0 {
+                Some(
+                    (0..n_groups)
+                        .map(|i| {
+                            let t = if n_groups == 1 {
+                                0.5
+                            } else {
+                                0.08 + 0.84 * (i as f64 / (n_groups - 1) as f64)
+                            };
+                            cm.sample(t)
+                        })
+                        .collect(),
+                )
+            } else {
+                None
+            }
+        } else {
+            None
+        };
+
+        let mut groups: Vec<(&str, &[f64])> = Vec::with_capacity(n_groups);
+        let mut offset = 0usize;
+        for (i, &len) in lens.iter().enumerate() {
+            groups.push((labels[i].as_str(), &flat_vals[offset..offset + len]));
+            offset += len;
+        }
+
+        let mut cfg = RidgelineConfig {
+            bandwidth: (bandwidth > 0.0).then_some(bandwidth),
+            show_medians: show_medians != 0,
+            colormap: cmap_opt,
+            colors: resolved_colors,
+            ..RidgelineConfig::default()
+        };
+        if overlap > 0.0 {
+            cfg.overlap = overlap;
+        }
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(axes_id as usize)
+            .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
+        apply_ridgeline(ax, &groups, &cfg, &theme);
+        Ok(())
+    })
+}
+
 /// Render `fig` to publication vector SVG (UTF-8 bytes).
 ///
 /// Free the returned buffer with [`plotato_free_buffer`].
@@ -2083,6 +2240,156 @@ mod tests {
                 .unwrap()
                 .contains("directed acyclic graph")
         );
+
+        unsafe { plotato_figure_free(fig) };
+    }
+
+    #[test]
+    fn raincloud_and_ridgeline_c_abi_roundtrip_and_error_guards() {
+        let fig = plotato_figure_new(1, 2, 10.0, 4.2, 120.0);
+        assert!(!fig.is_null());
+
+        let vals = [
+            -1.0, -0.5, 0.0, 0.2, 0.6, 1.1, // Group 0
+            0.5, 1.0, 1.3, 1.8, 2.2, 2.5, 2.9, // Group 1
+            1.8, 2.1, 2.6, 3.0, 3.4, // Group 2
+        ];
+        let lens = [6usize, 7usize, 5usize];
+        let l0 = cstr("Alpha");
+        let l1 = cstr("Beta");
+        let l2 = cstr("Gamma");
+        let lbl_ptrs = [l0.as_ptr(), l1.as_ptr(), l2.as_ptr()];
+
+        // 0: Raincloud
+        assert_eq!(
+            unsafe {
+                plotato_add_raincloud(
+                    fig,
+                    0,
+                    vals.as_ptr(),
+                    lens.as_ptr(),
+                    lbl_ptrs.as_ptr(),
+                    lens.len(),
+                    1,
+                    0.38,
+                    1,
+                    1,
+                    1,
+                )
+            },
+            0
+        );
+
+        // 1: Ridgeline
+        let cmap = cstr("Viridis");
+        assert_eq!(
+            unsafe {
+                plotato_add_ridgeline(
+                    fig,
+                    1,
+                    vals.as_ptr(),
+                    lens.as_ptr(),
+                    lbl_ptrs.as_ptr(),
+                    lens.len(),
+                    1.5,
+                    0.0,
+                    1,
+                    cmap.as_ptr(),
+                )
+            },
+            0
+        );
+
+        let svg = take_buffer_string(unsafe { plotato_render_svg(fig) });
+        assert!(svg.contains("<svg"));
+        assert!(svg.contains("Alpha"));
+        assert!(svg.contains("Gamma"));
+
+        let pdf = take_buffer_bytes(unsafe { plotato_render_pdf(fig) });
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        let png = take_buffer_bytes(unsafe { plotato_render_png_cpu(fig, 100.0) });
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+
+        // Error guards: null pointers, NaN width/overlap, invalid colormap, length overflow
+        assert_ne!(
+            unsafe {
+                plotato_add_raincloud(
+                    ptr::null_mut(),
+                    0,
+                    vals.as_ptr(),
+                    lens.as_ptr(),
+                    ptr::null(),
+                    lens.len(),
+                    1,
+                    0.38,
+                    1,
+                    0,
+                    1,
+                )
+            },
+            0
+        );
+        assert!(last_error_string().unwrap().contains("null"));
+
+        assert_ne!(
+            unsafe {
+                plotato_add_raincloud(
+                    fig,
+                    0,
+                    vals.as_ptr(),
+                    lens.as_ptr(),
+                    ptr::null(),
+                    lens.len(),
+                    1,
+                    f64::NAN,
+                    1,
+                    0,
+                    1,
+                )
+            },
+            0
+        );
+
+        let bad_cmap = cstr("NoSuchColormapXYZ");
+        assert_ne!(
+            unsafe {
+                plotato_add_ridgeline(
+                    fig,
+                    1,
+                    vals.as_ptr(),
+                    lens.as_ptr(),
+                    ptr::null(),
+                    lens.len(),
+                    1.5,
+                    0.0,
+                    0,
+                    bad_cmap.as_ptr(),
+                )
+            },
+            0
+        );
+        assert!(last_error_string().is_some());
+
+        let overflow_lens = [usize::MAX, 1usize];
+        assert_ne!(
+            unsafe {
+                plotato_add_ridgeline(
+                    fig,
+                    1,
+                    vals.as_ptr(),
+                    overflow_lens.as_ptr(),
+                    ptr::null(),
+                    overflow_lens.len(),
+                    1.5,
+                    0.0,
+                    0,
+                    ptr::null(),
+                )
+            },
+            0
+        );
+        assert!(last_error_string().unwrap().contains("overflow"));
 
         unsafe { plotato_figure_free(fig) };
     }
