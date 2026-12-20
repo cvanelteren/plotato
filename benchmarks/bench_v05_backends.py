@@ -552,31 +552,28 @@ def render_summary_figure(payload: dict[str, Any], png_path: Path) -> None:
     fig, axs = mp.subplots(
         ncols=2,
         share=False,
-        size_in=(12.6, 5.2),
+        size_in=(13.8, 5.4),
         dpi=200,
     )
     fig.format(
         suptitle=(
-            "MegaPlot v0.5 Multi-Backend Benchmark — "
+            "MegaPlot v0.5.1 Multi-Backend Benchmark — "
             "End-to-End Median Render Time (150 DPI, lower is better)"
         ),
         abc="(a)",
         abcloc="ul",
     )
 
-    # Panel A: PNG Comparison (MegaPlot wgpu vs Matplotlib vs UltraPlot)
+    # Panel A: Raster PNG Comparison (MegaPlot wgpu vs Matplotlib vs UltraPlot)
     ax0 = axs[0, 0]
-    w_a = 0.25
+    w_a = 0.24
     c_mp = "#1D7874"
     c_mpl = "#E07A5F"
     c_uplt = "#3D5A80"
 
     ax0.bar(x - w_a, mp_png, width=w_a, color=c_mp, label="MegaPlot (wgpu)")
-    ax0.bar(x, mpl_png, width=w_a, color=c_mpl, label="Matplotlib")
+    ax0.bar(x, mpl_png, width=w_a, color=c_mpl, label="Matplotlib (Agg)")
     ax0.bar(x + w_a, uplt_png, width=w_a, color=c_uplt, label="UltraPlot 2.7")
-
-    max_a = max(max(mp_png), max(mpl_png), max(v for v in uplt_png if not np.isnan(v)))
-    min_a = min(mp_png)
 
     for i in range(len(WORKLOAD_ORDER)):
         sp_up = workloads[WORKLOAD_ORDER[i]]["speedup_png"]["vs_ultraplot"]
@@ -584,14 +581,14 @@ def render_summary_figure(payload: dict[str, Any], png_path: Path) -> None:
         tag = f"{sp_up:.0f}×" if sp_up is not None else f"{sp_mpl:.0f}×"
         ax0.annotate(
             f"{mp_png[i]:.1f}\n({tag})",
-            xy=(x[i] - w_a, mp_png[i] * 1.38),
+            xy=(x[i] - w_a, mp_png[i] * 1.42),
             ha="center",
             fontsize=6.5,
             color=c_mp,
         )
         ax0.annotate(
             f"{mpl_png[i]:.0f}",
-            xy=(x[i], mpl_png[i] * 1.18),
+            xy=(x[i], mpl_png[i] * 1.20),
             ha="center",
             fontsize=6.5,
             color=c_mpl,
@@ -599,57 +596,110 @@ def render_summary_figure(payload: dict[str, Any], png_path: Path) -> None:
         if not np.isnan(uplt_png[i]):
             ax0.annotate(
                 f"{uplt_png[i]:.0f}",
-                xy=(x[i] + w_a, uplt_png[i] * 1.18),
+                xy=(x[i] + w_a, uplt_png[i] * 1.20),
                 ha="center",
                 fontsize=6.5,
                 color=c_uplt,
             )
 
+    # Panel B: Vector & Interactive Backends — MegaPlot vs Matplotlib & UltraPlot
+    ax1 = axs[0, 1]
+    mp_vec_styles = [
+        ("megaplot", "svg", "MP SVG", "#2A9D8F"),
+        ("megaplot", "pdf", "MP PDF (krilla)", "#457B9D"),
+        ("megaplot", "typst", "MP Typst", "#E9C46A"),
+        ("megaplot", "html", "MP HTML/WASM", "#F4A261"),
+    ]
+    py_vec_styles = [
+        ("matplotlib", "svg", "MPL SVG", "#F2A68D"),
+        ("matplotlib", "pdf", "MPL PDF", "#D65A31"),
+        ("ultraplot", "svg", "UPLT SVG", "#7B9ACC"),
+        ("ultraplot", "pdf", "UPLT PDF", "#2B4162"),
+    ]
+    all_styles = mp_vec_styles + py_vec_styles
+    w_b = 0.092
+    group_gap = 0.045
+    # 4 MegaPlot bars on the left, small visual gap, 4 Matplotlib/UltraPlot bars on the right
+    offsets = np.array([
+        -3.5 * w_b - 0.5 * group_gap,
+        -2.5 * w_b - 0.5 * group_gap,
+        -1.5 * w_b - 0.5 * group_gap,
+        -0.5 * w_b - 0.5 * group_gap,
+        0.5 * w_b + 0.5 * group_gap,
+        1.5 * w_b + 0.5 * group_gap,
+        2.5 * w_b + 0.5 * group_gap,
+        3.5 * w_b + 0.5 * group_gap,
+    ])
+
+    all_vals: list[float] = list(mp_png) + list(mpl_png) + [v for v in uplt_png if not np.isnan(v)]
+    for idx, (lib, bkey, blabel, bcol) in enumerate(all_styles):
+        vals = [
+            workloads[w].get(lib, {}).get(bkey, {}).get("median_ms", np.nan)
+            for w in WORKLOAD_ORDER
+        ]
+        all_vals.extend(v for v in vals if not np.isnan(v))
+        ax1.bar(x + offsets[idx], vals, width=w_b, color=bcol, label=blabel)
+
+    # Annotate MegaPlot SVG (fastest vector) and UltraPlot PDF (slowest vector) per workload
+    for j, wname in enumerate(WORKLOAD_ORDER):
+        mp_svg = workloads[wname]["megaplot"]["svg"]["median_ms"]
+        mp_pdf = workloads[wname]["megaplot"]["pdf"]["median_ms"]
+        up_pdf = workloads[wname].get("ultraplot", {}).get("pdf", {}).get("median_ms")
+        mpl_pdf = workloads[wname]["matplotlib"]["pdf"]["median_ms"]
+        ax1.annotate(
+            f"{mp_svg:.1f}" if mp_svg < 10 else f"{mp_svg:.0f}",
+            xy=(x[j] + offsets[0], mp_svg * 1.24),
+            ha="center",
+            fontsize=5.5,
+            color="#1F7A6E",
+        )
+        ax1.annotate(
+            f"{mp_pdf:.1f}" if mp_pdf < 10 else f"{mp_pdf:.0f}",
+            xy=(x[j] + offsets[1], mp_pdf * 1.24),
+            ha="center",
+            fontsize=5.5,
+            color="#2E5A78",
+        )
+        up_svg = workloads[wname].get("ultraplot", {}).get("svg", {}).get("median_ms")
+        if up_pdf is not None and not np.isnan(up_pdf):
+            sp = up_pdf / mp_pdf if mp_pdf > 0 else 0.0
+            y_anchor = max(up_pdf, up_svg if (up_svg is not None and not np.isnan(up_svg)) else up_pdf)
+            ax1.annotate(
+                f"{up_pdf:.0f}\n({sp:.0f}×)",
+                xy=(x[j] + 0.5 * (offsets[6] + offsets[7]), y_anchor * 1.46),
+                ha="center",
+                fontsize=5.5,
+                color="#2B4162",
+            )
+        elif not np.isnan(mpl_pdf):
+            ax1.annotate(
+                f"{mpl_pdf:.0f}",
+                xy=(x[j] + offsets[5], mpl_pdf * 1.24),
+                ha="center",
+                fontsize=5.5,
+                color="#D65A31",
+            )
+
+    y_lo = max(1.0, min(all_vals) * 0.45)
+    y_hi = max(all_vals) * 8.0
+
     ax0.legend(loc="ur", ncols=1)
     ax0.format(
-        title="PNG Render Latency (wgpu vs Matplotlib & UltraPlot)",
+        title="Raster PNG (wgpu vs Matplotlib & UltraPlot)",
         ylabel="Median render time (ms, log scale)",
         yscale="log",
-        ylim=(max(0.5, min_a * 0.45), max_a * 6.5),
+        ylim=(y_lo, y_hi),
         xticks=x.tolist(),
         xticklabels=WORKLOAD_SHORT_LABELS,
         grid=True,
     )
 
-    # Panel B: MegaPlot's 5 Native Backends from one Rust Core
-    ax1 = axs[0, 1]
-    backend_styles = [
-        ("png", "PNG (wgpu)", "#1D7874"),
-        ("svg", "SVG (native)", "#2A9D8F"),
-        ("pdf", "PDF (krilla)", "#457B9D"),
-        ("typst", "Typst (native)", "#E9C46A"),
-        ("html", "HTML (WASM)", "#F4A261"),
-    ]
-    n_b = len(backend_styles)
-    w_b = 0.155
-    offsets = (np.arange(n_b) - (n_b - 1) / 2.0) * w_b
-
-    all_b_vals: list[float] = []
-    for idx, (bkey, blabel, bcol) in enumerate(backend_styles):
-        vals = [workloads[w]["megaplot"][bkey]["median_ms"] for w in WORKLOAD_ORDER]
-        all_b_vals.extend(vals)
-        ax1.bar(x + offsets[idx], vals, width=w_b, color=bcol, label=blabel)
-        for j, v in enumerate(vals):
-            lbl = f"{v:.0f}" if v >= 20 else f"{v:.1f}"
-            ax1.annotate(
-                lbl,
-                xy=(x[j] + offsets[idx], v * 1.22),
-                ha="center",
-                fontsize=5.5,
-                color="#222222",
-            )
-
-    ax1.legend(loc="ur", ncols=2)
+    ax1.legend(loc="ur", ncols=2, fontsize=6.5)
     ax1.format(
-        title="MegaPlot 5 Native Backends (Single Rust Core)",
+        title="Vector & Web Backends (MegaPlot vs Matplotlib & UltraPlot)",
         ylabel="Median render time (ms, log scale)",
         yscale="log",
-        ylim=(max(0.5, min(all_b_vals) * 0.45), max(all_b_vals) * 6.5),
+        ylim=(y_lo, y_hi),
         xticks=x.tolist(),
         xticklabels=WORKLOAD_SHORT_LABELS,
         grid=True,
