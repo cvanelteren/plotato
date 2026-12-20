@@ -179,6 +179,57 @@ int32_t plotato_add_colorbar(
     const char *label
 );
 
+/**
+ * Configure subplot `axes_id` as a native ternary simplex diagram.
+ *
+ * Pass `scale <= 0.0` for default (`1.0`), `nticks == 0` for default (`5`).
+ * `tlabel`, `llabel`, and `rlabel` may be `NULL` or empty to omit vertex labels.
+ */
+int32_t plotato_set_ternary(
+    PlotatoFigure *fig,
+    uint32_t axes_id,
+    double scale,
+    uint32_t nticks,
+    const char *tlabel,
+    const char *llabel,
+    const char *rlabel
+);
+
+/**
+ * Project barycentric `(t, l, r)` points of length `len` onto the equilateral
+ * simplex and add a scatter series to subplot `axes_id`.
+ *
+ * `color` may be `NULL` or empty for the next cycle color; pass `size <= 0.0`
+ * for the theme default marker area in pt^2.
+ */
+int32_t plotato_add_ternary_scatter(
+    PlotatoFigure *fig,
+    uint32_t axes_id,
+    const double *t,
+    const double *l,
+    const double *r,
+    size_t len,
+    const char *color,
+    double size
+);
+
+/**
+ * Add a rounded callout card at `(x, y, w, h)` on subplot `axes_id`.
+ *
+ * `title`, `body`, and `accent` may be `NULL` or empty.
+ */
+int32_t plotato_add_card(
+    PlotatoFigure *fig,
+    uint32_t axes_id,
+    double x,
+    double y,
+    double w,
+    double h,
+    const char *title,
+    const char *body,
+    const char *accent
+);
+
 /** Render `fig` to publication vector SVG (UTF-8). */
 PlotatoBuffer plotato_render_svg(const PlotatoFigure *fig);
 

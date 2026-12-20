@@ -93,6 +93,29 @@ fn named_color_rgba8(name: &str) -> PyResult<[u8; 4]> {
         .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
 }
 
+#[pyfunction]
+#[pyo3(signature = (t, l, r, scale = None))]
+fn barycentric_to_cartesian(
+    py: Python<'_>,
+    t: &Bound<'_, PyAny>,
+    l: &Bound<'_, PyAny>,
+    r: &Bound<'_, PyAny>,
+    scale: Option<f64>,
+) -> PyResult<(Py<PyAny>, Py<PyAny>)> {
+    figure::py_barycentric_to_cartesian(py, t, l, r, scale)
+}
+
+#[pyfunction]
+#[pyo3(signature = (x, y, scale = 1.0))]
+fn cartesian_to_barycentric(
+    py: Python<'_>,
+    x: &Bound<'_, PyAny>,
+    y: &Bound<'_, PyAny>,
+    scale: f64,
+) -> PyResult<(Py<PyAny>, Py<PyAny>, Py<PyAny>)> {
+    figure::py_cartesian_to_barycentric(py, x, y, scale)
+}
+
 #[pymodule]
 fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<FigureHandle>()?;
@@ -105,6 +128,8 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(colormap_lut, m)?)?;
     m.add_function(wrap_pyfunction!(cycle_colors, m)?)?;
     m.add_function(wrap_pyfunction!(named_color_rgba8, m)?)?;
+    m.add_function(wrap_pyfunction!(barycentric_to_cartesian, m)?)?;
+    m.add_function(wrap_pyfunction!(cartesian_to_barycentric, m)?)?;
     Ok(())
 }
 
@@ -4638,6 +4663,116 @@ fmt_obj = CustomFmt()
             // Render SVG & PNG cleanly
             let svg = h.to_svg().unwrap();
             assert!(svg.contains("<svg"));
+        });
+    }
+
+    #[test]
+    fn ternary_and_card_py_bindings() {
+        Python::initialize();
+        Python::attach(|py| {
+            let mut h = FigureHandle {
+                spec: plotato_core::FigureSpec::subplots(1, 2),
+            };
+            h.set_axes_projection_ternary(
+                0,
+                100.0,
+                5,
+                true,
+                true,
+                None,
+                0.32,
+                None,
+                Some("Clay".to_string()),
+                Some("Silt".to_string()),
+                Some("Sand".to_string()),
+                None,
+            )
+            .unwrap();
+
+            let t_obj = PyList::new(py, [100.0_f64, 0.0, 0.0]).unwrap().into_any();
+            let l_obj = PyList::new(py, [0.0_f64, 100.0, 0.0]).unwrap().into_any();
+            let r_obj = PyList::new(py, [0.0_f64, 0.0, 100.0]).unwrap().into_any();
+            let (x_py, y_py) =
+                FigureHandle::barycentric_to_cartesian(py, &t_obj, &l_obj, &r_obj, Some(100.0))
+                    .unwrap();
+            let (rt, rl, rr) =
+                FigureHandle::cartesian_to_barycentric(py, x_py.bind(py), y_py.bind(py), 100.0)
+                    .unwrap();
+            let rt_vec: Vec<f64> = rt
+                .bind(py)
+                .call_method0("tolist")
+                .unwrap()
+                .extract()
+                .unwrap();
+            let rl_vec: Vec<f64> = rl
+                .bind(py)
+                .call_method0("tolist")
+                .unwrap()
+                .extract()
+                .unwrap();
+            let rr_vec: Vec<f64> = rr
+                .bind(py)
+                .call_method0("tolist")
+                .unwrap()
+                .extract()
+                .unwrap();
+            assert!((rt_vec[0] - 100.0).abs() < 1e-12);
+            assert!((rl_vec[1] - 100.0).abs() < 1e-12);
+            assert!((rr_vec[2] - 100.0).abs() < 1e-12);
+
+            h.add_card(
+                1,
+                0.1,
+                0.2,
+                0.8,
+                0.5,
+                Some("PyO3 Card".to_string()),
+                Some("Native rounded card rendered in Rust.".to_string()),
+                Some("v0.3".to_string()),
+                Some("footer".to_string()),
+                0.04,
+                None,
+                None,
+                Some("#2b5b84"),
+                true,
+                true,
+                true,
+                0.96,
+                10.5,
+                8.5,
+            )
+            .unwrap();
+            h.add_rounded_rect(
+                1,
+                0.05,
+                0.05,
+                0.2,
+                0.1,
+                0.02,
+                Some("#e8a355"),
+                None,
+                None,
+                0.9,
+                8,
+            )
+            .unwrap();
+            h.add_curved_arrow(
+                1,
+                [0.25, 0.1],
+                [0.4, 0.2],
+                0.2,
+                Some("#2b5b84"),
+                None,
+                0.0,
+                0.0,
+                0.9,
+                16,
+            )
+            .unwrap();
+
+            let svg = h.to_svg().unwrap();
+            assert!(svg.contains("Clay"));
+            assert!(svg.contains("PyO3 Card"));
         });
     }
 }

@@ -4,7 +4,8 @@
 //! Errors are stored in a thread-local buffer retrievable via [`plotato_last_error`].
 
 use plotato_core::{
-    FigureSpec, GuideTarget, Interpolation, LegendLocation, SeriesSpec, Side, StepMode,
+    CardSpec, FigureSpec, GuideTarget, Interpolation, LegendLocation, SeriesSpec, Side, StepMode,
+    TernaryConfig, apply_card, apply_ternary_frame, barycentric_to_cartesian_slice, is_dark_theme,
 };
 use plotato_style::{HatchPattern, LineStyle, MarkerShape, parse_color_with_cycle};
 use std::cell::RefCell;
@@ -676,6 +677,161 @@ pub unsafe extern "C" fn plotato_add_colorbar(
     })
 }
 
+/// Configure subplot `axes_id` as a native ternary simplex diagram.
+///
+/// Pass `scale <= 0.0` for default (`1.0`), `nticks == 0` for default (`5`).
+/// `tlabel`, `llabel`, and `rlabel` may be `NULL` or empty to omit vertex labels.
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_set_ternary(
+    fig: *mut PlotatoFigure,
+    axes_id: u32,
+    scale: f64,
+    nticks: u32,
+    tlabel: *const c_char,
+    llabel: *const c_char,
+    rlabel: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !scale.is_finite() {
+            return Err(format!("ternary scale must be finite, got {scale}"));
+        }
+        let tl = cstr_nonempty(tlabel, "tlabel")?.map(ToString::to_string);
+        let ll = cstr_nonempty(llabel, "llabel")?.map(ToString::to_string);
+        let rl = cstr_nonempty(rlabel, "rlabel")?.map(ToString::to_string);
+
+        let dark = is_dark_theme(&fig.spec.effective_theme());
+        let ax = fig
+            .spec
+            .axes_mut(axes_id as usize)
+            .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
+        let cfg = TernaryConfig {
+            scale: if scale > 0.0 { scale } else { 1.0 },
+            nticks: if nticks > 0 { nticks as usize } else { 5 },
+            tlabel: tl,
+            llabel: ll,
+            rlabel: rl,
+            ..TernaryConfig::default()
+        };
+        apply_ternary_frame(ax, &cfg, dark);
+        Ok(())
+    })
+}
+
+/// Project barycentric `(t, l, r)` points of length `len` onto the equilateral ternary
+/// simplex and add them as a scatter series on subplot `axes_id`.
+///
+/// `color` may be `NULL` or empty to use the next cycle color. Pass `size <= 0.0` for
+/// the theme default marker area (`pt^2`). Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_ternary_scatter(
+    fig: *mut PlotatoFigure,
+    axes_id: u32,
+    t: *const f64,
+    l: *const f64,
+    r: *const f64,
+    len: usize,
+    color: *const c_char,
+    size: f64,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !size.is_finite() {
+            return Err(format!("ternary scatter size must be finite, got {size}"));
+        }
+        let ts = copy_f64_slice(t, len, "t")?;
+        let ls = copy_f64_slice(l, len, "l")?;
+        let rs = copy_f64_slice(r, len, "r")?;
+        let col_str = cstr_nonempty(color, "color")?;
+
+        let (xs, ys) = barycentric_to_cartesian_slice(&ts, &ls, &rs, None);
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(axes_id as usize)
+            .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
+        let resolved_color = match col_str {
+            Some(c) => {
+                let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
+                parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?
+            }
+            None => ax.next_cycle_color(&theme),
+        };
+        let area = if size > 0.0 {
+            size
+        } else {
+            theme.marker_size * theme.marker_size
+        };
+        let zorder = ax.series.len() as i32;
+        ax.series.push(SeriesSpec::Scatter {
+            x: xs,
+            y: ys,
+            sizes: vec![area],
+            color: resolved_color,
+            c_values: None,
+            colormap: None,
+            vmin: None,
+            vmax: None,
+            marker: MarkerShape::Circle,
+            edgecolor: None,
+            edgewidth: theme.patch_linewidth,
+            alpha: 1.0,
+            label: None,
+            zorder,
+        });
+        Ok(())
+    })
+}
+
+/// Add a rounded callout card with optional `title`, `body`, and `accent` color at
+/// `(x, y, w, h)` on subplot `axes_id`.
+///
+/// `title`, `body`, and `accent` may be `NULL` or empty. Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_card(
+    fig: *mut PlotatoFigure,
+    axes_id: u32,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    title: *const c_char,
+    body: *const c_char,
+    accent: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !x.is_finite() || !y.is_finite() || !w.is_finite() || !h.is_finite() {
+            return Err("card coordinates and dimensions must be finite".to_string());
+        }
+        let title_str = cstr_nonempty(title, "title")?.map(ToString::to_string);
+        let body_str = cstr_nonempty(body, "body")?.map(ToString::to_string);
+        let accent_str = cstr_nonempty(accent, "accent")?;
+
+        let theme = fig.spec.effective_theme();
+        let dark = is_dark_theme(&theme);
+        let ax = fig
+            .spec
+            .axes_mut(axes_id as usize)
+            .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
+        let accent_color = match accent_str {
+            Some(c) => {
+                let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
+                Some(parse_color_with_cycle(c, cycle).map_err(|e| e.to_string())?)
+            }
+            None => None,
+        };
+        let mut card = CardSpec::new(x, y, w, h);
+        card.title = title_str;
+        card.body = body_str;
+        card.accent = accent_color;
+        apply_card(ax, &card, dark);
+        Ok(())
+    })
+}
+
 /// Render `fig` to publication vector SVG (UTF-8 bytes).
 ///
 /// Free the returned buffer with [`plotato_free_buffer`].
@@ -1068,6 +1224,70 @@ mod tests {
         let bad_png = unsafe { plotato_render_png(fig, -10.0) };
         assert!(bad_png.ptr.is_null());
         assert!(last_error_string().unwrap().contains("invalid dpi"));
+
+        unsafe { plotato_figure_free(fig) };
+    }
+
+    #[test]
+    fn ternary_and_card_c_abi_roundtrip() {
+        let fig = plotato_figure_new(1, 2, 8.0, 4.0, 120.0);
+        assert!(!fig.is_null());
+
+        let tl = cstr("Clay (%)");
+        let ll = cstr("Silt (%)");
+        let rl = cstr("Sand (%)");
+        assert_eq!(
+            unsafe { plotato_set_ternary(fig, 0, 100.0, 5, tl.as_ptr(), ll.as_ptr(), rl.as_ptr()) },
+            0
+        );
+
+        let t = [70.0, 30.0, 20.0];
+        let l = [20.0, 50.0, 20.0];
+        let r = [10.0, 20.0, 60.0];
+        let col = cstr("#e8a355");
+        assert_eq!(
+            unsafe {
+                plotato_add_ternary_scatter(
+                    fig,
+                    0,
+                    t.as_ptr(),
+                    l.as_ptr(),
+                    r.as_ptr(),
+                    t.len(),
+                    col.as_ptr(),
+                    28.0,
+                )
+            },
+            0
+        );
+
+        let card_title = cstr("Simplex Note");
+        let card_body = cstr("Rendered natively from C ABI.");
+        let card_accent = cstr("#2b5b84");
+        assert_eq!(
+            unsafe {
+                plotato_add_card(
+                    fig,
+                    1,
+                    0.1,
+                    0.2,
+                    0.8,
+                    0.5,
+                    card_title.as_ptr(),
+                    card_body.as_ptr(),
+                    card_accent.as_ptr(),
+                )
+            },
+            0
+        );
+
+        let svg = take_buffer_string(unsafe { plotato_render_svg(fig) });
+        assert!(svg.contains("<svg"));
+        assert!(svg.contains("Clay (%)"));
+        assert!(svg.contains("Simplex Note"));
+
+        let pdf = take_buffer_bytes(unsafe { plotato_render_pdf(fig) });
+        assert!(pdf.starts_with(b"%PDF-"));
 
         unsafe { plotato_figure_free(fig) };
     }
