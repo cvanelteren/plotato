@@ -14,7 +14,7 @@ export interface SidebarSection {
 export const TOP_NAV: NavItem[] = [
   { label: "Get started", href: "/getting-started" },
   { label: "Plot catalog", href: "/plot-types" },
-  { label: "How about X?", href: "/how-about" },
+  { label: "Integrations", href: "/how-about" },
   { label: "API", href: "/api" },
   { label: "Benchmarks", href: "/benchmarks" },
   { label: "Architecture", href: "/architecture" },
@@ -33,8 +33,8 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
     title: "Guide",
     tone: "guide",
     items: [
-      { label: "Plot catalog (37)", href: "/plot-types" },
-      { label: "How about X? (Seaborn, Cartopy, Astropy)", href: "/how-about" },
+      { label: "Plot catalog (38)", href: "/plot-types" },
+      { label: "Integrations (Seaborn, Cartopy, Astropy)", href: "/how-about" },
     ],
   },
   {
@@ -57,7 +57,7 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
 export const PAGE_ORDER: NavItem[] = [
   { label: "Getting started", href: "/getting-started" },
   { label: "Plot catalog", href: "/plot-types" },
-  { label: "How about X?", href: "/how-about" },
+  { label: "Integrations", href: "/how-about" },
   { label: "API reference", href: "/api" },
   { label: "Multi-backend benchmarks", href: "/benchmarks" },
   { label: "Architecture & 13 crates", href: "/architecture" },
