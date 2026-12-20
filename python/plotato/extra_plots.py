@@ -2022,8 +2022,14 @@ def chord(
     inner_radius: float = 0.94,
     fontsize: float = 8.2,
     show_labels: bool = True,
+    rotate_labels: bool = False,
+    start_angle_deg: float = 90.0,
 ) -> Any:
-    """Draw a circular chord diagram with annular sector arcs and quadratic-Bezier ribbons."""
+    """Draw a circular chord diagram with annular sector arcs and quadratic-Bezier ribbons.
+
+    Delegates geometry computation natively to Rust (`plotato_core::circular::apply_chord`)
+    when available, with a pure-Python fallback.
+    """
     if labels is None and hasattr(matrix, "index"):
         labels = [str(v) for v in matrix.index]
     mat = np.asarray(matrix, dtype=np.float64)
@@ -2034,21 +2040,41 @@ def chord(
         return ax
 
     mat = np.where(np.isfinite(mat) & (mat > 0.0), mat, 0.0)
+    r_out = float(radius)
+    r_in = float(inner_radius)
+    if r_in >= r_out:
+        raise ValueError("inner_radius must be strictly less than radius")
+
+    node_labels = (
+        [str(l) for l in labels] if labels is not None else [f"N{i}" for i in range(n)]
+    )
+    resolved_colors = _pick_colors(n, colors=colors) if colors is not None else None
+
+    native_chord = getattr(getattr(ax, "_handle", None), "add_chord", None)
+    if native_chord is not None:
+        native_chord(
+            ax._id,
+            np.ascontiguousarray(mat, dtype=np.float64),
+            labels=node_labels,
+            colors=resolved_colors,
+            gap_deg=float(gap_deg),
+            alpha=float(alpha),
+            radius=r_out,
+            inner_radius=r_in,
+            fontsize=float(fontsize),
+            show_labels=bool(show_labels),
+            rotate_labels=bool(rotate_labels),
+            start_angle_deg=float(start_angle_deg),
+        )
+        return ax
+
     is_sym = bool(np.allclose(mat, mat.T, atol=1e-12))
     row_sums = np.sum(mat, axis=1)
     col_sums = np.sum(mat, axis=0)
     totals = row_sums if is_sym else (row_sums + col_sums)
     grand_total = float(np.sum(totals))
 
-    r_out = float(radius)
-    r_in = float(inner_radius)
-    if r_in >= r_out:
-        raise ValueError("inner_radius must be strictly less than radius")
-
     palette = _pick_colors(n, colors=colors)
-    node_labels = (
-        [str(l) for l in labels] if labels is not None else [f"N{i}" for i in range(n)]
-    )
 
     if grand_total <= 0.0:
         ax.format(
@@ -2069,8 +2095,8 @@ def chord(
         total_gap = gap_rad * n
     usable_rad = 2.0 * math.pi - total_gap
 
-    # Assign angular extents clockwise starting at 12 o'clock (pi/2).
-    cursor = 0.5 * math.pi
+    # Assign angular extents clockwise starting at start_angle_deg (default 12 o'clock).
+    cursor = math.radians(float(start_angle_deg))
     sectors: list[tuple[float, float]] = []
     for i in range(n):
         span = usable_rad * (float(totals[i]) / grand_total)
@@ -2093,8 +2119,8 @@ def chord(
             )
         if show_labels and i < len(node_labels):
             tm = 0.5 * (t0 + t1)
-            lx = r_out * 1.06 * math.cos(tm)
-            ly = r_out * 1.06 * math.sin(tm)
+            lx = r_out * 1.07 * math.cos(tm)
+            ly = r_out * 1.07 * math.sin(tm)
             ha = (
                 "center"
                 if abs(math.cos(tm)) < 0.25
@@ -2131,7 +2157,6 @@ def chord(
 
     if is_sym:
         sub_cursor = [s[0] for s in sectors]
-        # Track allocated sub-arcs cleanly for undirected pairs.
         for i in range(n):
             span_i = sectors[i][0] - sectors[i][1]
             if totals[i] <= 0.0:
@@ -2185,11 +2210,10 @@ def chord(
                 in_cursor[j] = b1
                 _draw_ribbon(a0, a1, b0, b1, palette[i], self_loop=(i == j))
 
-    pad_x = 1.42 * r_out if show_labels else 1.06 * r_out
-    pad_y = 1.20 * r_out if show_labels else 1.06 * r_out
+    pad = 1.38 * r_out if show_labels else 1.08 * r_out
     ax.format(
-        xlim=(-pad_x, pad_x),
-        ylim=(-pad_y, pad_y),
+        xlim=(-pad, pad),
+        ylim=(-pad, pad),
         aspect="equal",
         grid=False,
         spines=False,
@@ -2197,6 +2221,370 @@ def chord(
         yticks=[],
     )
     return ax
+
+
+def parallel_coords(
+    ax: Any,
+    data: Any,
+    columns: Sequence[str] | None = None,
+    *,
+    groups: Any = None,
+    group_ids: Sequence[int] | None = None,
+    group_labels: Sequence[str] | None = None,
+    class_column: str | None = None,
+    hue: Any = None,
+    normalize: bool = True,
+    curved: bool = False,
+    curve_steps: int = 16,
+    linewidth: float = 1.25,
+    alpha: float = 0.65,
+    show_bounds: bool = True,
+    colors: Any = None,
+    legend: Any = None,
+) -> Any:
+    """Draw a native parallel coordinates plot across multidimensional features.
+
+    Delegates geometry natively to Rust (`plotato_core::circular::apply_parallel_coords`)
+    when available, with a pure-Python fallback.
+    """
+    eff_groups = groups if groups is not None else hue
+    eff_class_col = class_column
+    if eff_class_col is None and isinstance(eff_groups, str):
+        eff_class_col = eff_groups
+        eff_groups = None
+
+    if hasattr(data, "columns") and hasattr(data, "__getitem__"):
+        df_cols = [str(c) for c in data.columns]
+        if eff_class_col is not None and eff_class_col in df_cols:
+            eff_groups = list(data[eff_class_col])
+            feat_cols = (
+                [str(c) for c in columns]
+                if columns is not None
+                else [c for c in df_cols if c != eff_class_col]
+            )
+        else:
+            feat_cols = [str(c) for c in columns] if columns is not None else df_cols
+        mat = np.asarray(data[feat_cols].to_numpy(), dtype=np.float64)
+        col_names = feat_cols
+    elif isinstance(data, Mapping):
+        all_keys = [str(k) for k in data.keys()]
+        if eff_class_col is not None and eff_class_col in data:
+            eff_groups = list(data[eff_class_col])
+            feat_cols = (
+                [str(c) for c in columns]
+                if columns is not None
+                else [k for k in all_keys if k != eff_class_col]
+            )
+        else:
+            feat_cols = [str(c) for c in columns] if columns is not None else all_keys
+        cols_arr = [np.asarray(data[c], dtype=np.float64).ravel() for c in feat_cols]
+        mat = (
+            np.column_stack(cols_arr)
+            if cols_arr
+            else np.empty((0, 0), dtype=np.float64)
+        )
+        col_names = feat_cols
+    else:
+        mat = np.asarray(data, dtype=np.float64)
+        if mat.ndim != 2:
+            raise ValueError(
+                f"parallel_coords() expects a 2D array, dict, or DataFrame, got {mat.ndim}D"
+            )
+        col_names = (
+            [str(c) for c in columns]
+            if columns is not None
+            else [f"F{i}" for i in range(mat.shape[1])]
+        )
+
+    if mat.ndim != 2 or len(col_names) < 2 or mat.shape[1] != len(col_names):
+        raise ValueError(
+            f"parallel_coords() requires at least 2 columns matching data width; "
+            f"got {len(col_names)} columns for shape {mat.shape}"
+        )
+
+    n_rows, n_cols = mat.shape
+    resolved_gids: list[int] | None = None
+    resolved_glabels: list[str] | None = (
+        [str(g) for g in group_labels] if group_labels is not None else None
+    )
+
+    if group_ids is not None:
+        resolved_gids = [int(g) for g in group_ids]
+        if len(resolved_gids) != n_rows:
+            raise ValueError(
+                f"group_ids length ({len(resolved_gids)}) != number of rows ({n_rows})"
+            )
+    elif eff_groups is not None:
+        raw_g = list(eff_groups)
+        if len(raw_g) != n_rows:
+            raise ValueError(
+                f"groups length ({len(raw_g)}) != number of rows ({n_rows})"
+            )
+        seen: dict[Any, int] = {}
+        ordered_lbls: list[str] = []
+        gids: list[int] = []
+        for g in raw_g:
+            if g not in seen:
+                seen[g] = len(ordered_lbls)
+                ordered_lbls.append(str(g))
+            gids.append(seen[g])
+        resolved_gids = gids
+        if resolved_glabels is None:
+            resolved_glabels = ordered_lbls
+
+    n_groups = (
+        len(resolved_glabels)
+        if resolved_glabels is not None
+        else (max(resolved_gids, default=0) + 1 if resolved_gids else 1)
+    )
+    resolved_colors = (
+        _pick_colors(max(1, n_groups), colors=colors) if colors is not None else None
+    )
+
+    native_pc = getattr(getattr(ax, "_handle", None), "add_parallel_coords", None)
+    if native_pc is not None:
+        native_pc(
+            ax._id,
+            col_names,
+            np.ascontiguousarray(mat, dtype=np.float64),
+            group_ids=resolved_gids,
+            group_labels=resolved_glabels,
+            normalize=bool(normalize),
+            curved=bool(curved),
+            curve_steps=int(curve_steps),
+            linewidth=float(linewidth),
+            alpha=float(alpha),
+            show_bounds=bool(show_bounds),
+            colors=resolved_colors,
+        )
+    else:
+        col_mins = np.nanmin(mat, axis=0) if n_rows > 0 else np.zeros(n_cols)
+        col_maxs = np.nanmax(mat, axis=0) if n_rows > 0 else np.ones(n_cols)
+        col_mins = np.where(np.isfinite(col_mins), col_mins, 0.0)
+        col_maxs = np.where(np.isfinite(col_maxs), col_maxs, 1.0)
+        if normalize:
+            y_lo, y_hi = 0.0, 1.0
+        else:
+            y_lo = float(np.min(col_mins))
+            y_hi = float(np.max(col_maxs))
+            if abs(y_hi - y_lo) < 1e-12:
+                y_lo, y_hi = y_lo - 1.0, y_hi + 1.0
+        y_span = max(1e-12, y_hi - y_lo)
+        y_pad = 0.14 * y_span
+        rail_frac = y_pad / (y_span + 2.0 * y_pad)
+
+        for c in range(n_cols):
+            ax.axvline(
+                float(c),
+                ymin=rail_frac,
+                ymax=1.0 - rail_frac,
+                color="#333333",
+                linewidth=0.9,
+                alpha=0.78,
+            )
+            if show_bounds:
+                ax.text(
+                    float(c),
+                    y_lo - 0.075 * y_span,
+                    f"{col_mins[c]:.3g}",
+                    fontsize=7.0,
+                    ha="center",
+                    color="#5B6470",
+                )
+                ax.text(
+                    float(c),
+                    y_hi + 0.055 * y_span,
+                    f"{col_maxs[c]:.3g}",
+                    fontsize=7.0,
+                    ha="center",
+                    color="#5B6470",
+                )
+
+        palette = _pick_colors(max(1, n_groups), colors=colors)
+        seen_gid: set[int] = set()
+        xs_base = np.arange(n_cols, dtype=np.float64)
+        for r in range(n_rows):
+            gid = resolved_gids[r] if resolved_gids is not None else 0
+            first = gid not in seen_gid
+            seen_gid.add(gid)
+            lbl = (
+                resolved_glabels[gid]
+                if (
+                    first
+                    and resolved_glabels is not None
+                    and gid < len(resolved_glabels)
+                )
+                else None
+            )
+            row_y = mat[r].copy()
+            if normalize:
+                spans = col_maxs - col_mins
+                row_y = np.where(
+                    np.abs(spans) > 1e-15,
+                    (row_y - col_mins) / np.where(np.abs(spans) > 1e-15, spans, 1.0),
+                    0.5,
+                )
+            ax.plot(
+                xs_base,
+                row_y,
+                color=palette[gid % len(palette)],
+                linewidth=float(linewidth),
+                alpha=float(alpha),
+                label=lbl,
+            )
+
+        ax.format(
+            xlim=(-0.35, float(n_cols - 1) + 0.35),
+            ylim=(y_lo - y_pad, y_hi + y_pad),
+            xticks=list(range(n_cols)),
+            xticklabels=col_names,
+            grid=False,
+        )
+        if normalize:
+            ax.format(
+                yticks=[],
+                spines={"top": False, "right": False, "left": False, "bottom": True},
+            )
+        else:
+            ax.format(
+                spines={"top": False, "right": False, "left": True, "bottom": True}
+            )
+
+    if legend:
+        loc = legend if isinstance(legend, str) else "ur"
+        ax.legend(loc=loc)
+    return ax
+
+
+def radar(
+    ax: Any,
+    values: Sequence[float] | np.ndarray | Mapping[str, Sequence[float]],
+    labels: Sequence[str] | None = None,
+    *,
+    colors: Any = None,
+    fill: bool = True,
+    alpha: float | None = None,
+    fill_alpha: float = 0.24,
+    linewidth: float = 1.8,
+    marker: str = "o",
+    markersize: float = 3.8,
+    series_labels: Sequence[str] | None = None,
+    vmax: float | None = None,
+    grid_rings: int | None = None,
+    n_rings: int | None = None,
+    show_labels: bool = True,
+    r_lim: tuple[float, float] | None = None,
+    circular: bool = False,
+    bg_color: str | None = None,
+    show_grid_label: bool | None = None,
+    show_ring_labels: bool = True,
+    grid_interval_ratio: float | None = None,
+    start_angle_deg: float = 90.0,
+    fontsize: float = 8.2,
+    legend: Any = None,
+) -> Any:
+    """Draw a native multi-variable radar (spider) chart.
+
+    Delegates geometry natively to Rust (`plotato_core::circular::apply_radar`)
+    when available, with a pure-Python fallback.
+    """
+    if isinstance(values, Mapping):
+        if series_labels is None:
+            series_labels = [str(k) for k in values.keys()]
+        mat = np.asarray([list(v) for v in values.values()], dtype=np.float64)
+    else:
+        arr = np.asarray(values, dtype=np.float64)
+        mat = arr[None, :] if arr.ndim == 1 else arr
+    if mat.ndim != 2:
+        raise ValueError(f"radar() expects 1D/2D values or dict, got {mat.ndim}D")
+    n_series, n_vars = mat.shape
+    if n_vars < 3:
+        raise ValueError("radar() requires at least 3 variables")
+
+    eff_alpha = float(alpha) if alpha is not None else float(fill_alpha)
+    if n_rings is not None:
+        eff_rings = max(1, int(n_rings))
+    elif grid_rings is not None:
+        eff_rings = max(1, int(grid_rings))
+    elif grid_interval_ratio is not None:
+        ratio = max(0.05, min(1.0, float(grid_interval_ratio)))
+        eff_rings = max(1, int(round(1.0 / ratio)))
+    else:
+        eff_rings = 4
+
+    eff_show_ring_labels = (
+        bool(show_grid_label) if show_grid_label is not None else bool(show_ring_labels)
+    )
+    if r_lim is not None:
+        eff_r_lim: tuple[float, float] | None = (float(r_lim[0]), float(r_lim[1]))
+    elif vmax is not None:
+        eff_r_lim = (0.0, float(vmax))
+    else:
+        eff_r_lim = None
+
+    ax_labels = (
+        [str(l) for l in labels]
+        if labels is not None
+        else [f"V{i}" for i in range(n_vars)]
+    )
+    s_labels = [str(s) for s in series_labels] if series_labels is not None else None
+    resolved_colors = (
+        _pick_colors(n_series, colors=colors) if colors is not None else None
+    )
+
+    native_radar = getattr(getattr(ax, "_handle", None), "add_radar", None)
+    if native_radar is not None:
+        native_radar(
+            ax._id,
+            ax_labels,
+            np.ascontiguousarray(mat, dtype=np.float64),
+            series_labels=s_labels,
+            n_rings=eff_rings,
+            circular=bool(circular),
+            r_lim=eff_r_lim,
+            fill=bool(fill),
+            fill_alpha=eff_alpha,
+            linewidth=float(linewidth),
+            marker=str(marker),
+            markersize=float(markersize),
+            start_angle_deg=float(start_angle_deg),
+            show_labels=bool(show_labels),
+            show_ring_labels=eff_show_ring_labels,
+            fontsize=float(fontsize),
+            bg_color=bg_color,
+            colors=resolved_colors,
+        )
+    else:
+        from . import plot_types as _plot_types
+
+        _plot_types._radar_fallback(
+            ax,
+            mat,
+            labels=ax_labels,
+            colors=colors,
+            fill=fill,
+            alpha=eff_alpha,
+            linewidth=linewidth,
+            series_labels=s_labels,
+            r_lim=eff_r_lim,
+            n_rings=eff_rings,
+            show_labels=show_labels,
+            circular=circular,
+            bg_color=bg_color,
+            show_ring_labels=eff_show_ring_labels,
+            start_angle_deg=start_angle_deg,
+            marker=marker,
+            markersize=markersize,
+            fontsize=fontsize,
+        )
+
+    if legend:
+        loc = legend if isinstance(legend, str) else "ur"
+        ax.legend(loc=loc)
+    return ax
+
+
+spider = radar
 
 
 chord_diagram = chord

@@ -26,100 +26,26 @@ use thiserror::Error;
 
 pub use plotato_core::{
     AbcConfig, AbcLocation, AnnotationSpec, AxesConfig, AxesProjection, AxesSpec, BackendKind,
-    BeeswarmConfig,
-    BlandAltmanConfig,
-    BoxGroupData,
-    Camera3D,
-    CardSpec,
-    CelestialFrame,
-    ColorNorm,
-    ColorbarExtend,
-    ColorbarInset,
-    ColorbarInsetLoc,
-    CoreError,
-    CurvedQuiverConfig,
-    CurvedQuiverResult,
-    CurvedQuiverTrajectory,
-    FigureSpec,
-    ForestConfig,
-    ForestEntry,
-    FormatterSpec,
-    GeoProjection,
-    GridCell,
-    GridSpec,
-    GroupedBoxConfig,
-    GroupedSeriesLayout,
-    GroupedViolinConfig,
-    GuideSpec,
-    GuideTarget,
-    InsetSpec,
-    IntegratorKind,
-    Interpolation,
-    LegendEntry,
-    LegendLocation,
-    LegendSwatchKind,
-    LocatorSpec,
-    PanelSpec,
-    PatchSpec,
-    PolarConfig,
-    QqPlotConfig,
-    RaincloudConfig,
-    RenderBackend,
-    RenderOptions,
-    RenderOutput,
-    RidgelineConfig,
-    SQRT3_OVER_2,
-    SankeyAlign,
-    SankeyConfig,
-    SankeyFlow,
-    SankeyLayout,
-    SankeyNodeLayout,
-    SankeyRibbonLayout,
-    ScaleKind,
-    SecondaryAxisSpec,
-    SeriesSpec,
-    ShareMode,
-    Side,
-    StepMode,
-    TernaryConfig,
-    ThemeOverride,
-    TreemapConfig,
-    TreemapRect,
-    ViolinGroupData,
-    VolcanoConfig,
-    WcsSpec,
-    add_curved_arrow,
-    add_rounded_rect,
-    apply_beeswarm,
-    apply_beeswarm_with_theme,
-    apply_bland_altman,
-    apply_card,
-    apply_curved_quiver,
-    apply_forest,
-    apply_grouped_boxplot,
-    apply_grouped_violin,
-    apply_qqplot,
-    apply_raincloud,
-    apply_ridgeline,
-    apply_sankey,
-    apply_ternary_frame,
-    apply_treemap,
-    apply_volcano,
-    barycentric_to_cartesian,
-    barycentric_to_cartesian_slice,
-    bilinear_sample,
-    cartesian_to_barycentric,
-    cartesian_to_barycentric_slice,
-    compute_beeswarm_offsets,
-    compute_beeswarm_offsets_elliptical,
-    compute_curved_quiver,
-    compute_dodged_positions,
-    compute_sankey_layout,
-    is_dark_theme,
-    norm_pdf,
-    norm_ppf,
-    rounded_rect_points,
-    squarify_treemap,
+    BeeswarmConfig, BlandAltmanConfig, BoxGroupData, Camera3D, CardSpec, CelestialFrame,
+    ChordConfig, ChordLayout, ChordSector, ColorNorm, ColorbarExtend, ColorbarInset,
+    ColorbarInsetLoc, CoreError, CurvedQuiverConfig, CurvedQuiverResult, CurvedQuiverTrajectory,
+    FigureSpec, ForestConfig, ForestEntry, FormatterSpec, GeoProjection, GridCell, GridSpec,
+    GroupedBoxConfig, GroupedSeriesLayout, GroupedViolinConfig, GuideSpec, GuideTarget, InsetSpec,
+    IntegratorKind, Interpolation, LegendEntry, LegendLocation, LegendSwatchKind, LocatorSpec,
+    PanelSpec, ParallelCoordsConfig, ParallelCoordsLayout, PatchSpec, PolarConfig, QqPlotConfig,
+    RadarConfig, RadarLayout, RaincloudConfig, RenderBackend, RenderOptions, RenderOutput,
+    RidgelineConfig, SQRT3_OVER_2, SankeyAlign, SankeyConfig, SankeyFlow, SankeyLayout,
+    SankeyNodeLayout, SankeyRibbonLayout, ScaleKind, SecondaryAxisSpec, SeriesSpec, ShareMode,
+    Side, StepMode, TernaryConfig, ThemeOverride, TreemapConfig, TreemapRect, ViolinGroupData,
+    VolcanoConfig, WcsSpec, add_curved_arrow, add_rounded_rect, apply_beeswarm,
+    apply_beeswarm_with_theme, apply_bland_altman, apply_card, apply_chord, apply_curved_quiver,
+    apply_forest, apply_grouped_boxplot, apply_grouped_violin, apply_parallel_coords, apply_qqplot,
+    apply_radar, apply_raincloud, apply_ridgeline, apply_sankey, apply_ternary_frame,
+    apply_treemap, apply_volcano, barycentric_to_cartesian, barycentric_to_cartesian_slice,
+    bilinear_sample, cartesian_to_barycentric, cartesian_to_barycentric_slice,
+    compute_beeswarm_offsets, compute_beeswarm_offsets_elliptical, compute_curved_quiver,
+    compute_dodged_positions, compute_sankey_layout, is_dark_theme, norm_pdf, norm_ppf,
+    rounded_rect_points, squarify_treemap,
 };
 pub use plotato_export_pdf::{PdfBackend, PdfError};
 pub use plotato_export_svg::{SvgBackend, SvgError};
@@ -1120,6 +1046,101 @@ impl<'a> AxesHandle<'a> {
         apply_bland_altman(self.spec_mut(), m1.as_ref(), m2.as_ref(), cfg, &theme)?;
         Ok(self)
     }
+
+    /// Draw a native circular chord diagram from a row-major `n * n` flow matrix.
+    ///
+    /// # Panics
+    /// Panics if `matrix` length does not match `n * n`, contains negative entries, or `cfg` is invalid.
+    /// Use [`AxesHandle::try_chord`] for fallible error handling.
+    pub fn chord(
+        &mut self,
+        matrix: impl AsRef<[f64]>,
+        n: usize,
+        labels: &[&str],
+        cfg: &ChordConfig,
+    ) -> &mut Self {
+        self.try_chord(matrix, n, labels, cfg)
+            .expect("chord specification must be valid")
+    }
+
+    /// Fallibly draw a native circular chord diagram on this subplot.
+    pub fn try_chord(
+        &mut self,
+        matrix: impl AsRef<[f64]>,
+        n: usize,
+        labels: &[&str],
+        cfg: &ChordConfig,
+    ) -> Result<&mut Self, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        apply_chord(self.spec_mut(), matrix.as_ref(), n, labels, cfg, &theme)?;
+        Ok(self)
+    }
+
+    /// Draw a native parallel coordinates plot across `columns` and observation `rows`.
+    ///
+    /// # Panics
+    /// Panics if fewer than 2 columns are provided or row/group lengths mismatch.
+    /// Use [`AxesHandle::try_parallel_coords`] for fallible error handling.
+    pub fn parallel_coords(
+        &mut self,
+        columns: &[&str],
+        rows: &[&[f64]],
+        group_ids: &[usize],
+        group_labels: &[&str],
+        cfg: &ParallelCoordsConfig,
+    ) -> &mut Self {
+        self.try_parallel_coords(columns, rows, group_ids, group_labels, cfg)
+            .expect("parallel_coords specification must be valid")
+    }
+
+    /// Fallibly draw a native parallel coordinates plot on this subplot.
+    pub fn try_parallel_coords(
+        &mut self,
+        columns: &[&str],
+        rows: &[&[f64]],
+        group_ids: &[usize],
+        group_labels: &[&str],
+        cfg: &ParallelCoordsConfig,
+    ) -> Result<&mut Self, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        apply_parallel_coords(
+            self.spec_mut(),
+            columns,
+            rows,
+            group_ids,
+            group_labels,
+            cfg,
+            &theme,
+        )?;
+        Ok(self)
+    }
+
+    /// Draw a native radar / spider chart over `axes_labels` and named `series`.
+    ///
+    /// # Panics
+    /// Panics if fewer than 3 axes are provided or any series length mismatches `axes_labels`.
+    /// Use [`AxesHandle::try_radar`] for fallible error handling.
+    pub fn radar(
+        &mut self,
+        axes_labels: &[&str],
+        series: &[(&str, &[f64])],
+        cfg: &RadarConfig,
+    ) -> &mut Self {
+        self.try_radar(axes_labels, series, cfg)
+            .expect("radar specification must be valid")
+    }
+
+    /// Fallibly draw a native radar / spider chart on this subplot.
+    pub fn try_radar(
+        &mut self,
+        axes_labels: &[&str],
+        series: &[(&str, &[f64])],
+        cfg: &RadarConfig,
+    ) -> Result<&mut Self, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        apply_radar(self.spec_mut(), axes_labels, series, cfg, &theme)?;
+        Ok(self)
+    }
 }
 
 impl Index<usize> for Figure {
@@ -1753,6 +1774,7 @@ mod tests {
         assert!(!embed.to_ascii_lowercase().contains("<!doctype"));
         assert!(!embed.to_ascii_lowercase().contains("<html"));
         assert!(embed.contains("data-mp-action=\"download-png\""));
+    }
 
     #[test]
     fn raincloud_and_ridgeline_export_svg_pdf_typst_html_and_cpu_png() {
@@ -1818,6 +1840,7 @@ mod tests {
         let png = fig.to_png_cpu(110.0).expect("to_png_cpu");
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
         assert!(png.len() > 500);
+    }
 
     #[test]
     fn stat_pub_plots_export_svg_pdf_typst_html_and_png_cpu() {
@@ -1890,6 +1913,85 @@ mod tests {
         assert!(html.contains("Meta-Analysis Forest"));
 
         let png_cpu = fig.to_png_cpu(100.0).expect("to_png_cpu");
+        assert_eq!(&png_cpu[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn circular_and_multidim_plots_export_svg_pdf_typst_html_png_cpu() {
+        let mut fig = subplots(1, 3);
+        fig.size_in(12.5, 4.2);
+
+        // 0: Native Chord Diagram
+        let chord_mat = [
+            0.0, 5.0, 2.0, 1.0, //
+            3.0, 0.0, 4.0, 2.0, //
+            1.0, 6.0, 0.0, 3.0, //
+            2.0, 1.0, 3.0, 0.0, //
+        ];
+        fig.axes(0)
+            .chord(
+                &chord_mat,
+                4,
+                &["North", "East", "South", "West"],
+                &ChordConfig::default(),
+            )
+            .title("Trade Flows");
+
+        // 1: Parallel Coordinates (curved)
+        let cols = ["Sepal L", "Sepal W", "Petal L", "Petal W"];
+        let r0 = [5.1, 3.5, 1.4, 0.2];
+        let r1 = [4.9, 3.0, 1.4, 0.2];
+        let r2 = [7.0, 3.2, 4.7, 1.4];
+        let r3 = [6.3, 3.3, 6.0, 2.5];
+        let rows: [&[f64]; 4] = [&r0, &r1, &r2, &r3];
+        fig.axes(1)
+            .parallel_coords(
+                &cols,
+                &rows,
+                &[0, 0, 1, 2],
+                &["Setosa", "Versicolor", "Virginica"],
+                &ParallelCoordsConfig {
+                    curved: true,
+                    ..ParallelCoordsConfig::default()
+                },
+            )
+            .title("Iris Parallel")
+            .legend(LegendLocation::UpperRight);
+
+        // 2: Radar / Spider Chart
+        let s_a = [0.9, 0.75, 0.85, 0.65, 0.8];
+        let s_b = [0.65, 0.92, 0.7, 0.9, 0.72];
+        fig.axes(2)
+            .radar(
+                &["Acc", "Speed", "Mem", "Robust", "Scale"],
+                &[("Model A", &s_a), ("Model B", &s_b)],
+                &RadarConfig::default(),
+            )
+            .title("Model Profile")
+            .legend(LegendLocation::UpperRight);
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.contains("North"));
+        assert!(svg.contains("Sepal L"));
+        assert!(svg.contains("Setosa"));
+        assert!(svg.contains("Speed"));
+        assert!(svg.contains("Model A"));
+
+        let pdf = fig.to_pdf().expect("to_pdf");
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        let typst = fig.to_typst().expect("to_typst");
+        assert!(typst.contains("#set page("));
+        assert!(typst.contains("North"));
+        assert!(typst.contains("Model A"));
+
+        let html = fig.to_html().expect("to_html");
+        assert!(html.starts_with("<!doctype html>"));
+        assert!(html.contains("Trade Flows"));
+
+        let png_cpu = fig.to_png_cpu(96.0).expect("to_png_cpu");
+        assert!(png_cpu.len() > 200);
         assert_eq!(&png_cpu[..8], b"\x89PNG\r\n\x1a\n");
     }
 }

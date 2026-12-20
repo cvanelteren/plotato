@@ -5250,4 +5250,97 @@ fmt_obj = CustomFmt()
             assert!(svg.contains("Mean:"));
         });
     }
+
+    #[test]
+    fn circular_chord_parallel_and_radar_py_bindings() {
+        Python::initialize();
+        Python::attach(|py| {
+            let mut h = FigureHandle {
+                spec: plotato_core::FigureSpec::subplots(1, 3),
+            };
+
+            // 0: Chord
+            let r0 = PyList::new(py, [0.0_f64, 5.0, 2.0]).unwrap();
+            let r1 = PyList::new(py, [3.0_f64, 0.0, 4.0]).unwrap();
+            let r2 = PyList::new(py, [1.0_f64, 6.0, 0.0]).unwrap();
+            let cmat = PyList::new(py, [&r0, &r1, &r2]).unwrap().into_any();
+            h.add_chord(
+                0,
+                &cmat,
+                Some(vec!["North".into(), "East".into(), "West".into()]),
+                None,
+                1.5,
+                0.52,
+                1.0,
+                0.92,
+                8.2,
+                true,
+                false,
+                90.0,
+            )
+            .unwrap();
+
+            // 1: Parallel coordinates
+            let p0 = PyList::new(py, [5.1_f64, 3.5, 1.4, 0.2]).unwrap();
+            let p1 = PyList::new(py, [7.0_f64, 3.2, 4.7, 1.4]).unwrap();
+            let p2 = PyList::new(py, [6.3_f64, 3.3, 6.0, 2.5]).unwrap();
+            let pmat = PyList::new(py, [&p0, &p1, &p2]).unwrap().into_any();
+            h.add_parallel_coords(
+                1,
+                vec!["SL".into(), "SW".into(), "PL".into(), "PW".into()],
+                &pmat,
+                Some(vec![0, 1, 2]),
+                Some(vec![
+                    "Setosa".into(),
+                    "Versicolor".into(),
+                    "Virginica".into(),
+                ]),
+                true,
+                true,
+                12,
+                1.25,
+                0.65,
+                true,
+                None,
+            )
+            .unwrap();
+
+            // 2: Radar
+            let s0 = PyList::new(py, [0.9_f64, 0.7, 0.85, 0.65, 0.8]).unwrap();
+            let s1 = PyList::new(py, [0.6_f64, 0.95, 0.7, 0.9, 0.72]).unwrap();
+            let smat = PyList::new(py, [&s0, &s1]).unwrap().into_any();
+            h.add_radar(
+                2,
+                vec![
+                    "Acc".into(),
+                    "Speed".into(),
+                    "Mem".into(),
+                    "Robust".into(),
+                    "Scale".into(),
+                ],
+                &smat,
+                Some(vec!["Model A".into(), "Model B".into()]),
+                4,
+                false,
+                Some((0.0, 1.0)),
+                true,
+                0.24,
+                1.8,
+                "o",
+                3.8,
+                90.0,
+                true,
+                true,
+                8.2,
+                None,
+                None,
+            )
+            .unwrap();
+
+            let svg = h.to_svg(py).unwrap();
+            assert!(svg.contains("North"));
+            assert!(svg.contains("SL"));
+            assert!(svg.contains("Speed"));
+        });
+    }
 }
