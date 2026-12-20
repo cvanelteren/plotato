@@ -540,15 +540,26 @@ struct AxesMetrics {
     extra_pad: SideReservation,
 }
 
-fn tick_mark_outward_dir(dir: TickDirection, theme: &Theme) -> f64 {
+fn tick_mark_outward_dir_len(dir: TickDirection, len: f64) -> f64 {
     match dir {
-        TickDirection::Out | TickDirection::InOut => theme.tick_major_size,
+        TickDirection::Out | TickDirection::InOut => len,
         TickDirection::In => 0.0,
     }
 }
 
+fn tick_mark_outward_dir(dir: TickDirection, theme: &Theme) -> f64 {
+    tick_mark_outward_dir_len(dir, theme.tick_major_size)
+}
+
 fn tick_mark_outward(theme: &Theme) -> f64 {
     tick_mark_outward_dir(theme.tick_direction, theme)
+}
+
+fn effective_title_pad(ax: &AxesSpec, theme: &Theme) -> f64 {
+    ax.config
+        .title_pad_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.title_pad)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -570,13 +581,23 @@ fn compute_axes_metrics(
 ) -> AxesMetrics {
     let mut m = AxesMetrics::default();
     let tick_mark = tick_mark_outward(theme);
-    let tick_mark_x = tick_mark_outward_dir(
+    let xtick_len = ax
+        .config
+        .xtick_len_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.tick_major_size);
+    let ytick_len = ax
+        .config
+        .ytick_len_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.tick_major_size);
+    let tick_mark_x = tick_mark_outward_dir_len(
         ax.config.tick_dir_x.unwrap_or(theme.tick_direction),
-        theme,
+        xtick_len,
     );
-    let tick_mark_y = tick_mark_outward_dir(
+    let tick_mark_y = tick_mark_outward_dir_len(
         ax.config.tick_dir_y.unwrap_or(theme.tick_direction),
-        theme,
+        ytick_len,
     );
     let tick_fs_x = ax
         .config
@@ -751,7 +772,7 @@ fn compute_axes_metrics(
     };
     m.top_text_h = m.title_h.max(outer_abc_h);
     if m.top_text_h > 0.0 {
-        m.top_text_space = theme.title_pad + m.top_text_h;
+        m.top_text_space = effective_title_pad(ax, theme) + m.top_text_h;
     }
 
     for panel in &ax.panels {
@@ -1108,10 +1129,11 @@ fn build_inset_layout(
         .map(|text| {
             let is_bold = theme.title_weight == FontWeight::Bold;
             let (_, th) = estimate_text_size(text, theme.title_size, is_bold);
+            let title_pad = effective_title_pad(ax, theme);
             PositionedText {
                 text: text.to_string(),
                 x: inset_box.center_x(),
-                y: inset_box.y - theme.title_pad - 0.5 * th,
+                y: inset_box.y - title_pad - 0.5 * th,
                 font_size: theme.title_size,
                 weight: theme.title_weight,
                 color: theme.title_color,
@@ -1245,6 +1267,14 @@ fn build_inset_layout(
         tick_dir_y: ax.config.tick_dir_y,
         tick_label_size_x: ax.config.tick_label_size_x,
         tick_label_size_y: ax.config.tick_label_size_y,
+        xtick_len_pt: ax.config.xtick_len_pt,
+        ytick_len_pt: ax.config.ytick_len_pt,
+        xtick_width_pt: ax.config.xtick_width_pt,
+        ytick_width_pt: ax.config.ytick_width_pt,
+        title_border: ax.config.title_border,
+        title_bbox: ax.config.title_bbox,
+        abc_border: ax.config.abc_border,
+        abc_bbox: ax.config.abc_bbox,
     };
 
     InsetLayout {
@@ -1456,10 +1486,11 @@ fn build_panel_axes_layout(
         .map(|text| {
             let is_bold = theme.title_weight == FontWeight::Bold;
             let (_, th) = estimate_text_size(text, theme.title_size, is_bold);
+            let title_pad = effective_title_pad(ax, theme);
             PositionedText {
                 text: text.to_string(),
                 x: panel_box.center_x(),
-                y: panel_box.y - theme.title_pad - 0.5 * th,
+                y: panel_box.y - title_pad - 0.5 * th,
                 font_size: theme.title_size,
                 weight: theme.title_weight,
                 color: theme.title_color,
@@ -1544,6 +1575,14 @@ fn build_panel_axes_layout(
         tick_dir_y: ax.config.tick_dir_y,
         tick_label_size_x: ax.config.tick_label_size_x,
         tick_label_size_y: ax.config.tick_label_size_y,
+        xtick_len_pt: ax.config.xtick_len_pt,
+        ytick_len_pt: ax.config.ytick_len_pt,
+        xtick_width_pt: ax.config.xtick_width_pt,
+        ytick_width_pt: ax.config.ytick_width_pt,
+        title_border: ax.config.title_border,
+        title_bbox: ax.config.title_bbox,
+        abc_border: ax.config.abc_border,
+        abc_bbox: ax.config.abc_bbox,
     }
 }
 
@@ -1760,6 +1799,14 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 locator,
                 formatter,
                 align,
+                tick_len_pt,
+                tick_dir,
+                minor_ticks,
+                label_loc,
+                label_weight,
+                label_rotation,
+                extend_size_pt,
+                extend_rect,
             } => {
                 let Some(rt) = resolve_guide_target(target, spec)? else {
                     continue;
@@ -1784,6 +1831,14 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     *reverse,
                     *tick_loc,
                     *align,
+                    *tick_len_pt,
+                    *tick_dir,
+                    *minor_ticks,
+                    *label_loc,
+                    *label_weight,
+                    *label_rotation,
+                    *extend_size_pt,
+                    *extend_rect,
                     label.as_deref(),
                     ticks.as_deref(),
                     locator.as_ref(),
@@ -1863,6 +1918,8 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 edgecolor,
                 frame_alpha,
                 align,
+                fancybox,
+                shadow,
             } => {
                 let Some(rt) = resolve_guide_target(target, spec)? else {
                     continue;
@@ -1882,6 +1939,8 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     *facecolor,
                     *edgecolor,
                     *frame_alpha,
+                    *fancybox,
+                    *shadow,
                     theme,
                 );
                 if is_outer_legend(*loc) && (ml.box_width > 0.0 || ml.box_height > 0.0)
@@ -2341,9 +2400,10 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             (obottom - oy).max(plot_box.height),
         );
 
+        let title_pad = effective_title_pad(ax, theme);
         let abc_label = abc_texts[i].as_ref().map(|text| {
             let loc = ax_abc_loc.unwrap_or(AbcLocation::UpperLeftOuter);
-            let outer_y = plot_box.y - above_plot - theme.title_pad - 0.5 * m.top_text_h;
+            let outer_y = plot_box.y - above_plot - title_pad - 0.5 * m.top_text_h;
             let side_y = if m.top_text_h > 0.0 {
                 outer_y
             } else {
@@ -2421,7 +2481,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     TextAlign::Center => plot_box.center_x(),
                     TextAlign::Right => plot_box.right(),
                 };
-                let ty = plot_box.y - above_plot - theme.title_pad - 0.5 * m.top_text_h;
+                let ty = plot_box.y - above_plot - title_pad - 0.5 * m.top_text_h;
                 PositionedText {
                     text: text.to_string(),
                     x: tx,
@@ -2689,7 +2749,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             .collect();
 
         let mut extra_titles = Vec::new();
-        let outer_ty = plot_box.y - above_plot - theme.title_pad - 0.5 * m.top_text_h;
+        let outer_ty = plot_box.y - above_plot - title_pad - 0.5 * m.top_text_h;
         let outer_abc_offset =
             if abc_label.is_some() && matches!(ax_abc_loc, Some(AbcLocation::UpperLeftOuter)) {
                 m.abc_w + 4.0
@@ -2787,6 +2847,14 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             tick_dir_y: ax.config.tick_dir_y,
             tick_label_size_x: ax.config.tick_label_size_x,
             tick_label_size_y: ax.config.tick_label_size_y,
+            xtick_len_pt: ax.config.xtick_len_pt,
+            ytick_len_pt: ax.config.ytick_len_pt,
+            xtick_width_pt: ax.config.xtick_width_pt,
+            ytick_width_pt: ax.config.ytick_width_pt,
+            title_border: ax.config.title_border,
+            title_bbox: ax.config.title_bbox,
+            abc_border: ax.config.abc_border,
+            abc_bbox: ax.config.abc_bbox,
         });
     }
 
@@ -2847,6 +2915,48 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                         axes_layouts[i].outer_box.y = top_bound;
                         axes_layouts[i].outer_box.height =
                             (old_bottom - top_bound).max(axes_layouts[i].plot_box.height);
+                    }
+                }
+            }
+        }
+    }
+
+    // Align bottom x-labels horizontally across each row and left y-labels vertically across each column
+    if spec.grid.align_labels {
+        for r in 0..nrows {
+            let mut max_y = f64::NEG_INFINITY;
+            let mut row_indices = Vec::new();
+            for (i, ax) in spec.axes.iter().enumerate() {
+                if ax.cell.row + ax.cell.rowspan - 1 == r
+                    && let Some(xl) = axes_layouts[i].xlabel.as_ref()
+                {
+                    max_y = max_y.max(xl.y);
+                    row_indices.push(i);
+                }
+            }
+            if row_indices.len() >= 2 && max_y.is_finite() {
+                for i in row_indices {
+                    if let Some(xl) = axes_layouts[i].xlabel.as_mut() {
+                        xl.y = max_y;
+                    }
+                }
+            }
+        }
+        for c in 0..ncols {
+            let mut min_x = f64::INFINITY;
+            let mut col_indices = Vec::new();
+            for (i, ax) in spec.axes.iter().enumerate() {
+                if ax.cell.col == c
+                    && let Some(yl) = axes_layouts[i].ylabel.as_ref()
+                {
+                    min_x = min_x.min(yl.x);
+                    col_indices.push(i);
+                }
+            }
+            if col_indices.len() >= 2 && min_x.is_finite() {
+                for i in col_indices {
+                    if let Some(yl) = axes_layouts[i].ylabel.as_mut() {
+                        yl.x = min_x;
                     }
                 }
             }

@@ -181,21 +181,42 @@ pub fn render_axes_with_clip(
     render_annotations(out, ax, al, theme);
 
     // Positioned text elements from LayoutResult
+    let push_styled_text = |out: &mut String, t: &megaplot_layout::PositionedText, border: bool, bbox: bool| {
+        if bbox {
+            let (tw, th) = estimate_text_size(&t.text, t.font_size, t.weight == FontWeight::Bold);
+            let pad_x = 2.5;
+            let pad_y = 1.5;
+            let bx = match t.align {
+                TextAlign::Left => t.x - pad_x,
+                TextAlign::Center => t.x - 0.5 * tw - pad_x,
+                TextAlign::Right => t.x - tw - pad_x,
+            };
+            let by = t.y - 0.5 * th - pad_y;
+            let _ = writeln!(
+                out,
+                "<rect x=\"{bx:.2}\" y=\"{by:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"1.5\" fill=\"rgb(255,255,255)\" fill-opacity=\"0.82\" stroke=\"{}\" stroke-width=\"0.5\"/>",
+                tw + 2.0 * pad_x,
+                th + 2.0 * pad_y,
+                theme.axes_edgecolor.to_svg_rgb(),
+            );
+        }
+        if border {
+            push_positioned_text_halo(out, t, Color::WHITE, 2.5);
+        } else {
+            push_positioned_text(out, t);
+        }
+    };
     if let Some(title) = &al.title {
-        push_positioned_text(out, title);
+        push_styled_text(out, title, al.title_border, al.title_bbox);
     }
     for t in &al.extra_titles {
-        push_positioned_text(out, t);
+        push_styled_text(out, t, al.title_border, al.title_bbox);
     }
     if let Some(abc) = &al.abc_label {
         let pb = al.plot_box;
         let inside_plot =
             abc.x >= pb.x && abc.x <= pb.right() && abc.y >= pb.y && abc.y <= pb.bottom();
-        if inside_plot {
-            push_positioned_text_halo(out, abc, Color::WHITE, 2.5);
-        } else {
-            push_positioned_text(out, abc);
-        }
+        push_styled_text(out, abc, al.abc_border || inside_plot, al.abc_bbox);
     }
     if let Some(xlabel) = &al.xlabel {
         push_positioned_text(out, xlabel);
@@ -820,15 +841,51 @@ fn render_axes_2d(
         }
     }
 
-    // 5. Major & minor ticks + tick labels (honoring tick_dir_x/y, tick_label_size_x/y, x/y_tick_loc, tick_rotation_y, x/y_spine_loc)
+    // 5. Major & minor ticks + tick labels (honoring tick_dir_x/y, tick_label_size_x/y, x/y_tick_loc, tick_rotation_y, x/y_spine_loc, xtick/ytick len & width)
     let dir_x = al.tick_dir_x.unwrap_or(theme.tick_direction);
     let dir_y = al.tick_dir_y.unwrap_or(theme.tick_direction);
+    let major_len_x = al
+        .xtick_len_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.tick_major_size);
+    let major_len_y = al
+        .ytick_len_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.tick_major_size);
+    let major_w_x = al
+        .xtick_width_pt
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(theme.tick_major_width);
+    let major_w_y = al
+        .ytick_width_pt
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(theme.tick_major_width);
+    let minor_len_x = if al.xtick_len_pt.is_some() {
+        major_len_x * 0.6
+    } else {
+        theme.tick_minor_size
+    };
+    let minor_len_y = if al.ytick_len_pt.is_some() {
+        major_len_y * 0.6
+    } else {
+        theme.tick_minor_size
+    };
+    let minor_w_x = if al.xtick_width_pt.is_some() {
+        (major_w_x * 0.75).max(0.25)
+    } else {
+        theme.tick_minor_width
+    };
+    let minor_w_y = if al.ytick_width_pt.is_some() {
+        (major_w_y * 0.75).max(0.25)
+    } else {
+        theme.tick_minor_width
+    };
     let tick_out_x = match dir_x {
-        TickDirection::Out | TickDirection::InOut => theme.tick_major_size,
+        TickDirection::Out | TickDirection::InOut => major_len_x,
         TickDirection::In => 0.0,
     };
     let tick_out_y = match dir_y {
-        TickDirection::Out | TickDirection::InOut => theme.tick_major_size,
+        TickDirection::Out | TickDirection::InOut => major_len_y,
         TickDirection::In => 0.0,
     };
     let tick_fs_x = al
@@ -855,8 +912,10 @@ fn render_axes_2d(
         if !px.is_finite() || px < pb.x - 0.5 || px > pb.right() + 0.5 {
             continue;
         }
-        let (y1, y2) = tick_endpoints(x_tick_y, theme.tick_major_size, dir_x, x_tick_pos_outward);
-        push_tick_line(out, px, y1, px, y2, x_tick_col, theme.tick_major_width);
+        if major_len_x > 0.0 {
+            let (y1, y2) = tick_endpoints(x_tick_y, major_len_x, dir_x, x_tick_pos_outward);
+            push_tick_line(out, px, y1, px, y2, x_tick_col, major_w_x);
+        }
 
         if al.show_x_ticklabels && !t.label.is_empty() {
             let (_, th) = estimate_text_size(&t.label, tick_fs_x, false);
@@ -898,15 +957,14 @@ fn render_axes_2d(
     }
 
     // X minor ticks
-    if ax.config.minor_ticks_x.unwrap_or(theme.tick_minor_visible) {
+    if ax.config.minor_ticks_x.unwrap_or(theme.tick_minor_visible) && minor_len_x > 0.0 {
         for &mv in &al.x_ticks.minor {
             let px = mapper.map_x(mv);
             if !px.is_finite() || px < pb.x - 0.5 || px > pb.right() + 0.5 {
                 continue;
             }
-            let (y1, y2) =
-                tick_endpoints(x_tick_y, theme.tick_minor_size, dir_x, x_tick_pos_outward);
-            push_tick_line(out, px, y1, px, y2, x_tick_col, theme.tick_minor_width);
+            let (y1, y2) = tick_endpoints(x_tick_y, minor_len_x, dir_x, x_tick_pos_outward);
+            push_tick_line(out, px, y1, px, y2, x_tick_col, minor_w_x);
         }
     }
 
@@ -925,8 +983,10 @@ fn render_axes_2d(
         if !py.is_finite() || py < pb.y - 0.5 || py > pb.bottom() + 0.5 {
             continue;
         }
-        let (x1, x2) = tick_endpoints(y_tick_x, theme.tick_major_size, dir_y, y_tick_pos_outward);
-        push_tick_line(out, x1, py, x2, py, y_tick_col, theme.tick_major_width);
+        if major_len_y > 0.0 {
+            let (x1, x2) = tick_endpoints(y_tick_x, major_len_y, dir_y, y_tick_pos_outward);
+            push_tick_line(out, x1, py, x2, py, y_tick_col, major_w_y);
+        }
 
         if al.show_y_ticklabels && !t.label.is_empty() {
             let (label_x, align) = if y_on_right {
@@ -949,15 +1009,14 @@ fn render_axes_2d(
     }
 
     // Y minor ticks
-    if ax.config.minor_ticks_y.unwrap_or(theme.tick_minor_visible) {
+    if ax.config.minor_ticks_y.unwrap_or(theme.tick_minor_visible) && minor_len_y > 0.0 {
         for &mv in &al.y_ticks.minor {
             let py = mapper.map_y(mv);
             if !py.is_finite() || py < pb.y - 0.5 || py > pb.bottom() + 0.5 {
                 continue;
             }
-            let (x1, x2) =
-                tick_endpoints(y_tick_x, theme.tick_minor_size, dir_y, y_tick_pos_outward);
-            push_tick_line(out, x1, py, x2, py, y_tick_col, theme.tick_minor_width);
+            let (x1, x2) = tick_endpoints(y_tick_x, minor_len_y, dir_y, y_tick_pos_outward);
+            push_tick_line(out, x1, py, x2, py, y_tick_col, minor_w_y);
         }
     }
 

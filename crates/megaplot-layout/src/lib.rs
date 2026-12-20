@@ -96,6 +96,14 @@ mod tests {
             locator: None,
             formatter: None,
             align: megaplot_core::GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
         });
         fig.guides.push(GuideSpec::Legend {
             target: GuideTarget::Axes(0),
@@ -124,6 +132,8 @@ mod tests {
             edgecolor: None,
             frame_alpha: None,
             align: megaplot_core::GuideAlign::Center,
+            fancybox: None,
+            shadow: false,
         });
 
         let layout = solve_layout(&fig).expect("1x1 layout should succeed");
@@ -369,6 +379,14 @@ mod tests {
             locator: None,
             formatter: None,
             align: megaplot_core::GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
         });
 
         // Figure-level outer bottom multi-column legend
@@ -415,6 +433,8 @@ mod tests {
             edgecolor: None,
             frame_alpha: None,
             align: megaplot_core::GuideAlign::Center,
+            fancybox: None,
+            shadow: false,
         });
 
         let layout = solve_layout(&fig).expect("spanning guides layout should succeed");
@@ -917,6 +937,8 @@ mod tests {
                 edgecolor: None,
                 frame_alpha: None,
                 align: megaplot_core::GuideAlign::Center,
+                fancybox: None,
+                shadow: false,
             });
         }
         for side in [Side::Left, Side::Right, Side::Top, Side::Bottom] {
@@ -940,6 +962,14 @@ mod tests {
                 locator: None,
                 formatter: None,
                 align: megaplot_core::GuideAlign::Center,
+                tick_len_pt: None,
+                tick_dir: None,
+                minor_ticks: false,
+                label_loc: None,
+                label_weight: None,
+                label_rotation: None,
+                extend_size_pt: None,
+                extend_rect: false,
             });
         }
         let layout = solve_layout(&fig).unwrap();
@@ -1059,6 +1089,14 @@ mod tests {
             locator: None,
             formatter: None,
             align: megaplot_core::GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
         });
         fig.guides.push(GuideSpec::Colorbar {
             target: GuideTarget::Figure,
@@ -1080,6 +1118,14 @@ mod tests {
             locator: None,
             formatter: None,
             align: megaplot_core::GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
         });
         fig.guides.push(GuideSpec::Legend {
             target: GuideTarget::Figure,
@@ -1104,6 +1150,8 @@ mod tests {
             edgecolor: None,
             frame_alpha: None,
             align: megaplot_core::GuideAlign::Center,
+            fancybox: None,
+            shadow: false,
         });
 
         let layout = solve_layout(&fig).unwrap();
@@ -1388,6 +1436,7 @@ mod tests {
             width_pt: 36.0,
             pad_pt: 4.4,
             axes: Box::new(right_ax),
+            share: true,
         });
 
         let mut top_ax = AxesSpec::new(11, ax.cell);
@@ -1399,6 +1448,7 @@ mod tests {
             width_pt: 36.0,
             pad_pt: 4.4,
             axes: Box::new(top_ax),
+            share: true,
         });
 
         let layout = solve_layout(&fig).unwrap();
@@ -1447,6 +1497,7 @@ mod tests {
             width_pt: 36.0,
             pad_pt: 4.4,
             axes: Box::new(right_ax),
+            share: true,
         });
 
         let mut top_ax = AxesSpec::new(11, ax.cell);
@@ -1459,6 +1510,7 @@ mod tests {
             width_pt: 36.0,
             pad_pt: 4.4,
             axes: Box::new(top_ax),
+            share: true,
         });
 
         let layout = solve_layout(&fig).unwrap();
@@ -1798,6 +1850,7 @@ mod tests {
             width_pt: 36.0,
             pad_pt: 4.4,
             axes: Box::new(top_ax),
+            share: true,
         });
 
         fig.axes[1].config.title = Some("Plain Sibling".to_string());
@@ -1837,6 +1890,7 @@ mod tests {
             width_pt: 36.0,
             pad_pt: 4.4,
             axes: Box::new(right_panel_ax),
+            share: true,
         });
 
         fig.add_colorbar(
@@ -1980,6 +2034,7 @@ mod tests {
             width_pt: 24.0,
             pad_pt: 4.0,
             axes: Box::new(panel_ax),
+            share: true,
         });
 
         fig.abc = Some(AbcConfig {
@@ -2046,6 +2101,14 @@ mod tests {
             locator: None,
             formatter: None,
             align: megaplot_core::GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
         });
 
         // Legend with alphabetize, reverse, order="C", center=true, 3 items in 2 cols -> ragged row 2
@@ -2090,6 +2153,8 @@ mod tests {
             edgecolor: Some(Color::from_hex("#333333").unwrap()),
             frame_alpha: Some(0.5),
             align: megaplot_core::GuideAlign::Center,
+            fancybox: None,
+            shadow: false,
         });
 
         let layout = solve_layout(&fig).unwrap();
@@ -2248,6 +2313,14 @@ mod tests {
                 symbol: "%".into(),
             }),
             align: megaplot_core::GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
         });
 
         let layout = solve_layout(&fig).unwrap();
@@ -2350,6 +2423,14 @@ mod tests {
             locator: None,
             formatter: None,
             align,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
         };
 
         // Right-side colorbars aligned top (Start) and bottom (End)
@@ -2376,6 +2457,8 @@ mod tests {
             edgecolor: None,
             frame_alpha: None,
             align: GuideAlign::End,
+            fancybox: None,
+            shadow: false,
         });
         fig.guides.push(GuideSpec::Legend {
             target: GuideTarget::Axes(0),
@@ -2393,6 +2476,8 @@ mod tests {
             edgecolor: None,
             frame_alpha: None,
             align: GuideAlign::End,
+            fancybox: None,
+            shadow: false,
         });
 
         let layout = solve_layout(&fig).unwrap();
@@ -2419,5 +2504,237 @@ mod tests {
         let leg_left_bot = &layout.legends[1].box_rect;
         assert!((leg_bot_right.right() - pb.right()).abs() < 1e-6);
         assert!((leg_left_bot.bottom() - pb.bottom()).abs() < 1e-6);
+    }
+
+    #[test]
+    fn colorbar_fine_styling_label_loc_tick_len_minor_and_extend_rect() {
+        use megaplot_core::GuideAlign;
+        use megaplot_style::{FontWeight, TickDirection};
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.axes[0]
+            .series
+            .push(line_series(vec![0.0, 1.0], vec![0.0, 1.0], Some("A")));
+        fig.guides.push(GuideSpec::Colorbar {
+            target: GuideTarget::Axes(0),
+            side: Side::Top,
+            colormap: "Viridis".to_string(),
+            vmin: 0.0,
+            vmax: 10.0,
+            label: Some("Temperature (K)".to_string()),
+            ticks: Some(vec![0.0, 5.0, 10.0]),
+            width_pt: Some(10.0),
+            pad_pt: Some(6.0),
+            extend: ColorbarExtend::Both,
+            inset: None,
+            norm: None,
+            length_frac: None,
+            draw_edges: false,
+            reverse: false,
+            tick_loc: Some(Side::Bottom),
+            locator: None,
+            formatter: None,
+            align: GuideAlign::Center,
+            tick_len_pt: Some(0.0),
+            tick_dir: Some(TickDirection::In),
+            minor_ticks: true,
+            label_loc: Some(Side::Top),
+            label_weight: Some(FontWeight::Bold),
+            label_rotation: Some(0.0),
+            extend_size_pt: Some(9.0),
+            extend_rect: true,
+        });
+
+        let layout = solve_layout(&fig).unwrap();
+        let cb = &layout.colorbars[0];
+        let pb = layout.axes[0].plot_box;
+
+        // Label sits ABOVE the top colorbar while ticks sit BELOW the bar (between bar and plot_box)
+        let lbl = cb.label.as_ref().expect("colorbar label");
+        assert!(lbl.y < cb.bar_rect.y, "label should be above bar_rect");
+        assert!(
+            cb.bar_rect.bottom() < pb.y - 6.0,
+            "space must be reserved between bar and axes for bottom ticks"
+        );
+        assert_eq!(lbl.weight, FontWeight::Bold);
+        assert!((lbl.rotation_deg - 0.0).abs() < 1e-9);
+        assert_eq!(cb.tick_len_pt, Some(0.0));
+        assert_eq!(cb.tick_dir, Some(TickDirection::In));
+        assert!(cb.minor_ticks);
+        assert!(!cb.ticks.minor.is_empty(), "minor ticks should be synthesized for custom ticks");
+        assert_eq!(cb.extend_size_pt, Some(9.0));
+        assert!(cb.extend_rect);
+        // Label stays inside canvas top bound
+        assert!(lbl.y > 0.0);
+    }
+
+    #[test]
+    fn gridspec_align_labels_aligns_row_xlabels_and_col_ylabels() {
+        let mut fig = FigureSpec::subplots(2, 2);
+        fig.grid.share_x = ShareMode::None;
+        fig.grid.share_y = ShareMode::None;
+        fig.grid.span_x = false;
+        fig.grid.span_y = false;
+        fig.grid.align_labels = true;
+
+        // Top-left: short y-tick labels; Bottom-left: wide y-tick labels
+        fig.axes[0].series.push(line_series(vec![0.0, 1.0], vec![0.0, 1.0], None));
+        fig.axes[0].config.ylabel = Some("Y0".to_string());
+        fig.axes[0].config.xlabel = Some("X0".to_string());
+
+        fig.axes[1].series.push(line_series(vec![0.0, 1.0], vec![0.0, 1.0], None));
+        fig.axes[1].config.xlabel = Some("X1".to_string());
+        fig.axes[1].config.tick_rotation_x = 45.0; // taller x-tick labels on right subplot in row 0
+
+        fig.axes[2].series.push(line_series(vec![0.0, 1.0], vec![0.0, 100000.0], None));
+        fig.axes[2].config.ylabel = Some("Y2".to_string());
+        fig.axes[2].config.xlabel = Some("X2".to_string());
+
+        fig.axes[3].series.push(line_series(vec![0.0, 1.0], vec![0.0, 1.0], None));
+        fig.axes[3].config.xlabel = Some("X3".to_string());
+        fig.axes[3].config.tick_rotation_x = 60.0; // taller x-tick labels on right subplot in row 1
+
+        let layout = solve_layout(&fig).unwrap();
+
+        // Row 0 x-labels share exact same y; Row 1 x-labels share exact same y
+        let xl0 = layout.axes[0].xlabel.as_ref().unwrap();
+        let xl1 = layout.axes[1].xlabel.as_ref().unwrap();
+        assert!((xl0.y - xl1.y).abs() < 1e-6);
+
+        let xl2 = layout.axes[2].xlabel.as_ref().unwrap();
+        let xl3 = layout.axes[3].xlabel.as_ref().unwrap();
+        assert!((xl2.y - xl3.y).abs() < 1e-6);
+
+        // Col 0 y-labels share exact same x (aligned to leftmost label x)
+        let yl0 = layout.axes[0].ylabel.as_ref().unwrap();
+        let yl2 = layout.axes[2].ylabel.as_ref().unwrap();
+        assert!((yl0.x - yl2.x).abs() < 1e-6);
+    }
+
+    #[test]
+    fn panel_share_false_keeps_independent_limits() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.axes[0]
+            .series
+            .push(line_series(vec![0.0, 10.0], vec![0.0, 100.0], None));
+
+        let mut shared_panel = AxesSpec::new(10, fig.axes[0].cell);
+        shared_panel
+            .series
+            .push(line_series(vec![0.0, 1.0], vec![0.0, 5.0], None));
+        fig.axes[0].panels.push(PanelSpec {
+            side: Side::Right,
+            width_pt: 28.0,
+            pad_pt: 4.0,
+            axes: Box::new(shared_panel),
+            share: true,
+        });
+
+        let mut unshared_panel = AxesSpec::new(11, fig.axes[0].cell);
+        unshared_panel
+            .series
+            .push(line_series(vec![0.0, 1.0], vec![0.0, 5.0], None));
+        fig.axes[0].panels.push(PanelSpec {
+            side: Side::Right,
+            width_pt: 28.0,
+            pad_pt: 4.0,
+            axes: Box::new(unshared_panel),
+            share: false,
+        });
+
+        let layout = solve_layout(&fig).unwrap();
+        let host = &layout.axes[0];
+        let p_shared = &host.panels[0].axes;
+        let p_unshared = &host.panels[1].axes;
+
+        assert_eq!(p_shared.y_bounds, host.y_bounds);
+        assert_ne!(p_unshared.y_bounds, host.y_bounds);
+        assert!(p_unshared.y_bounds.1 < 10.0, "unshared panel keeps its own data range (~0..5)");
+    }
+
+    #[test]
+    fn legend_tuple_fancybox_shadow_and_axes_styling_propagate() {
+        use megaplot_core::GuideAlign;
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.axes[0]
+            .series
+            .push(line_series(vec![0.0, 1.0], vec![0.0, 1.0], Some("A")));
+        fig.axes[0].config.title = Some("Styled Title".to_string());
+        fig.axes[0].config.xtick_len_pt = Some(7.0);
+        fig.axes[0].config.ytick_len_pt = Some(0.0);
+        fig.axes[0].config.xtick_width_pt = Some(1.5);
+        fig.axes[0].config.ytick_width_pt = Some(0.8);
+        fig.axes[0].config.title_pad_pt = Some(14.0);
+        fig.axes[0].config.title_border = true;
+        fig.axes[0].config.title_bbox = true;
+        fig.axes[0].config.abc_border = true;
+        fig.axes[0].config.abc_bbox = true;
+
+        fig.guides.push(GuideSpec::Legend {
+            target: GuideTarget::Axes(0),
+            loc: LegendLocation::UpperRight,
+            entries: vec![LegendEntry {
+                label: "Band + Mean".to_string(),
+                color: Color::BLACK,
+                kind: LegendSwatchKind::Tuple(vec![
+                    LegendEntry {
+                        label: String::new(),
+                        color: Color::from_rgba8(60, 120, 200, 128),
+                        kind: LegendSwatchKind::Patch,
+                        markersize: None,
+                        edgecolor: None,
+                        hatch: None,
+                    },
+                    LegendEntry {
+                        label: String::new(),
+                        color: Color::from_rgba8(60, 120, 200, 255),
+                        kind: LegendSwatchKind::Line {
+                            linewidth: 1.5,
+                            linestyle: LineStyle::Solid,
+                            marker: MarkerShape::Circle,
+                        },
+                        markersize: Some(4.0),
+                        edgecolor: None,
+                        hatch: None,
+                    },
+                ]),
+                markersize: None,
+                edgecolor: None,
+                hatch: None,
+            }],
+            title: Some("Tuple Legend".to_string()),
+            ncols: None,
+            frameon: Some(true),
+            fontsize: None,
+            order: None,
+            center: false,
+            alphabetize: false,
+            reverse: false,
+            facecolor: None,
+            edgecolor: None,
+            frame_alpha: None,
+            align: GuideAlign::Center,
+            fancybox: Some(true),
+            shadow: true,
+        });
+
+        let layout = solve_layout(&fig).unwrap();
+        let ax = &layout.axes[0];
+        assert_eq!(ax.xtick_len_pt, Some(7.0));
+        assert_eq!(ax.ytick_len_pt, Some(0.0));
+        assert_eq!(ax.xtick_width_pt, Some(1.5));
+        assert_eq!(ax.ytick_width_pt, Some(0.8));
+        assert!(ax.title_border);
+        assert!(ax.title_bbox);
+        assert!(ax.abc_border);
+        assert!(ax.abc_bbox);
+
+        let leg = &layout.legends[0];
+        assert!(leg.fancybox);
+        assert!(leg.shadow);
+        assert_eq!(leg.items.len(), 1);
+        match &leg.items[0].entry.kind {
+            LegendSwatchKind::Tuple(subs) => assert_eq!(subs.len(), 2),
+            other => panic!("expected Tuple swatch, got {other:?}"),
+        }
     }
 }

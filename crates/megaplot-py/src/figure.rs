@@ -6,10 +6,11 @@ use crate::numpy_extract::{
 };
 use crate::parse::{
     parse_abc_location, parse_aspect, parse_backend_kind, parse_color_norm, parse_color_spec,
-    parse_cycle, parse_formatter_spec, parse_geo_projection, parse_guide_target, parse_hatch,
-    parse_interpolation, parse_legend_entries, parse_legend_location, parse_linestyle,
-    parse_locator_spec, parse_marker, parse_scale_kind, parse_share_mode, parse_side, parse_spines,
-    parse_step_mode, parse_text_align, parse_theme_override, parse_tick_direction,
+    parse_cycle, parse_font_weight, parse_formatter_spec, parse_geo_projection,
+    parse_guide_target, parse_hatch, parse_interpolation, parse_legend_entries,
+    parse_legend_location, parse_linestyle, parse_locator_spec, parse_marker, parse_scale_kind,
+    parse_share_mode, parse_side, parse_spines, parse_step_mode, parse_text_align,
+    parse_theme_override, parse_tick_direction,
 };
 use megaplot_core::{
     AbcConfig, AbcLocation, AnnotationSpec, AxesProjection, AxesSpec, BackendKind, BoxGroupData,
@@ -231,7 +232,17 @@ fn set_projection_center_lon(proj: &mut GeoProjection, clon: f64) {
         | GeoProjection::TransverseMercator { center_lon, .. }
         | GeoProjection::Miller { center_lon }
         | GeoProjection::EquidistantConic { center_lon, .. }
-        | GeoProjection::Geostationary { center_lon, .. } => {
+        | GeoProjection::Geostationary { center_lon, .. }
+        | GeoProjection::InterruptedGoodeHomolosine { center_lon }
+        | GeoProjection::NearsidePerspective { center_lon, .. }
+        | GeoProjection::EckertI { center_lon }
+        | GeoProjection::EckertII { center_lon }
+        | GeoProjection::EckertIII { center_lon }
+        | GeoProjection::EckertV { center_lon }
+        | GeoProjection::EckertVI { center_lon }
+        | GeoProjection::Cassini { center_lon, .. }
+        | GeoProjection::Polyconic { center_lon, .. }
+        | GeoProjection::CylindricalEqualArea { center_lon, .. } => {
             *center_lon = clon;
         }
         GeoProjection::PlateCarree
@@ -242,7 +253,9 @@ fn set_projection_center_lon(proj: &mut GeoProjection, clon: f64) {
         | GeoProjection::Hammer
         | GeoProjection::Aitoff
         | GeoProjection::Sinusoidal
-        | GeoProjection::EckertIV => {}
+        | GeoProjection::EckertIV
+        | GeoProjection::RotatedPole { .. }
+        | GeoProjection::UTM { .. } => {}
     }
 }
 
@@ -261,6 +274,10 @@ fn configure_figure_grid(
     dpi: f64,
     theme_name: Option<&str>,
     align_row_titles: Option<bool>,
+    align_labels: Option<bool>,
+    outer_pad_pt: Option<f64>,
+    inner_pad_pt: Option<f64>,
+    panel_pad_pt: Option<f64>,
 ) -> PyResult<FigureSpec> {
     if !dpi.is_finite() || dpi <= 0.0 {
         return Err(PyValueError::new_err("dpi must be positive and finite"));
@@ -333,6 +350,21 @@ fn configure_figure_grid(
     }
     if let Some(align) = align_row_titles {
         spec.grid.align_row_titles = align;
+    }
+    if let Some(align) = align_labels {
+        spec.grid.align_labels = align;
+    }
+    if let Some(op) = outer_pad_pt {
+        ensure_non_negative_finite(op, "outer_pad_pt")?;
+        spec.grid.outer_pad_pt = op;
+    }
+    if let Some(ip) = inner_pad_pt {
+        ensure_non_negative_finite(ip, "inner_pad_pt")?;
+        spec.grid.inner_pad_pt = ip;
+    }
+    if let Some(pp) = panel_pad_pt {
+        ensure_non_negative_finite(pp, "panel_pad_pt")?;
+        spec.grid.panel_pad_pt = Some(pp);
     }
 
     spec.validate()
@@ -433,7 +465,11 @@ impl FigureHandle {
         size_in = None,
         dpi = 150.0,
         theme_name = None,
-        align_row_titles = None
+        align_row_titles = None,
+        align_labels = None,
+        outer_pad_pt = None,
+        inner_pad_pt = None,
+        panel_pad_pt = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -451,6 +487,10 @@ impl FigureHandle {
         dpi: f64,
         theme_name: Option<&str>,
         align_row_titles: Option<bool>,
+        align_labels: Option<bool>,
+        outer_pad_pt: Option<f64>,
+        inner_pad_pt: Option<f64>,
+        panel_pad_pt: Option<f64>,
     ) -> PyResult<Self> {
         Self::subplots(
             nrows,
@@ -467,6 +507,10 @@ impl FigureHandle {
             dpi,
             theme_name,
             align_row_titles,
+            align_labels,
+            outer_pad_pt,
+            inner_pad_pt,
+            panel_pad_pt,
         )
     }
 
@@ -485,7 +529,11 @@ impl FigureHandle {
         size_in = None,
         dpi = 150.0,
         theme_name = None,
-        align_row_titles = None
+        align_row_titles = None,
+        align_labels = None,
+        outer_pad_pt = None,
+        inner_pad_pt = None,
+        panel_pad_pt = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn subplots(
@@ -503,6 +551,10 @@ impl FigureHandle {
         dpi: f64,
         theme_name: Option<&str>,
         align_row_titles: Option<bool>,
+        align_labels: Option<bool>,
+        outer_pad_pt: Option<f64>,
+        inner_pad_pt: Option<f64>,
+        panel_pad_pt: Option<f64>,
     ) -> PyResult<Self> {
         if nrows == 0 || ncols == 0 {
             return Err(PyValueError::new_err("nrows and ncols must be >= 1"));
@@ -521,6 +573,10 @@ impl FigureHandle {
             dpi,
             theme_name,
             align_row_titles,
+            align_labels,
+            outer_pad_pt,
+            inner_pad_pt,
+            panel_pad_pt,
         )?;
         Ok(Self { spec })
     }
@@ -541,7 +597,11 @@ impl FigureHandle {
         size_in = None,
         dpi = 150.0,
         theme_name = None,
-        align_row_titles = None
+        align_row_titles = None,
+        align_labels = None,
+        outer_pad_pt = None,
+        inner_pad_pt = None,
+        panel_pad_pt = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn from_mosaic(
@@ -560,6 +620,10 @@ impl FigureHandle {
         dpi: f64,
         theme_name: Option<&str>,
         align_row_titles: Option<bool>,
+        align_labels: Option<bool>,
+        outer_pad_pt: Option<f64>,
+        inner_pad_pt: Option<f64>,
+        panel_pad_pt: Option<f64>,
     ) -> PyResult<Self> {
         if nrows == 0 || ncols == 0 {
             return Err(PyValueError::new_err("nrows and ncols must be >= 1"));
@@ -617,6 +681,10 @@ impl FigureHandle {
             dpi,
             theme_name,
             align_row_titles,
+            align_labels,
+            outer_pad_pt,
+            inner_pad_pt,
+            panel_pad_pt,
         )?;
         Ok(Self { spec })
     }
@@ -715,8 +783,13 @@ impl FigureHandle {
         left_pad_pt = None,
         right_pad_pt = None,
         top_pad_pt = None,
-        bottom_pad_pt = None
+        bottom_pad_pt = None,
+        outer_pad_pt = None,
+        inner_pad_pt = None,
+        panel_pad_pt = None,
+        align_labels = None
     ))]
+    #[allow(clippy::too_many_arguments)]
     pub fn set_grid_spacing(
         &mut self,
         wspace_pt: Option<f64>,
@@ -725,6 +798,10 @@ impl FigureHandle {
         right_pad_pt: Option<f64>,
         top_pad_pt: Option<f64>,
         bottom_pad_pt: Option<f64>,
+        outer_pad_pt: Option<f64>,
+        inner_pad_pt: Option<f64>,
+        panel_pad_pt: Option<f64>,
+        align_labels: Option<bool>,
     ) -> PyResult<()> {
         if let Some(v) = wspace_pt {
             ensure_non_negative_finite(v, "wspace_pt")?;
@@ -749,6 +826,21 @@ impl FigureHandle {
         if let Some(v) = bottom_pad_pt {
             ensure_non_negative_finite(v, "bottom_pad_pt")?;
             self.spec.grid.bottom_pad_pt = Some(v);
+        }
+        if let Some(v) = outer_pad_pt {
+            ensure_non_negative_finite(v, "outer_pad_pt")?;
+            self.spec.grid.outer_pad_pt = v;
+        }
+        if let Some(v) = inner_pad_pt {
+            ensure_non_negative_finite(v, "inner_pad_pt")?;
+            self.spec.grid.inner_pad_pt = v;
+        }
+        if let Some(v) = panel_pad_pt {
+            ensure_non_negative_finite(v, "panel_pad_pt")?;
+            self.spec.grid.panel_pad_pt = Some(v);
+        }
+        if let Some(v) = align_labels {
+            self.spec.grid.align_labels = v;
         }
         Ok(())
     }
@@ -2106,13 +2198,14 @@ impl FigureHandle {
         Ok(new_id)
     }
 
-    #[pyo3(signature = (axes_id, side = "r", width_in = None, pad_pt = None))]
+    #[pyo3(signature = (axes_id, side = "r", width_in = None, pad_pt = None, share = None))]
     pub fn create_panel(
         &mut self,
         axes_id: usize,
         side: &str,
         width_in: Option<f64>,
         pad_pt: Option<f64>,
+        share: Option<bool>,
     ) -> PyResult<usize> {
         let side_val = parse_side(side)?;
         let w_in = width_in.unwrap_or(self.spec.theme.panel_width_in);
@@ -2122,10 +2215,16 @@ impl FigureHandle {
             ));
         }
         let width_pt = inches_to_pt(w_in);
-        let default_pad = self.spec.theme.panel_pad_em * self.spec.theme.font_size;
+        let default_pad = self
+            .spec
+            .grid
+            .panel_pad_pt
+            .unwrap_or(self.spec.theme.panel_pad_em * self.spec.theme.font_size);
         let pad = match pad_pt {
             Some(p) => p,
-            None if matches!(side_val, Side::Left) => default_pad.max(9.0),
+            None if matches!(side_val, Side::Left) && self.spec.grid.panel_pad_pt.is_none() => {
+                default_pad.max(9.0)
+            }
             None => default_pad,
         };
         if !pad.is_finite() || pad < 0.0 {
@@ -2141,6 +2240,7 @@ impl FigureHandle {
             width_pt,
             pad_pt: pad,
             axes: Box::new(panel_ax),
+            share: share.unwrap_or(true),
         });
         Ok(new_id)
     }
@@ -2365,7 +2465,16 @@ impl FigureHandle {
         x_formatter = None,
         y_formatter = None,
         x_color = None,
-        y_color = None
+        y_color = None,
+        xtick_len_pt = None,
+        ytick_len_pt = None,
+        xtick_width_pt = None,
+        ytick_width_pt = None,
+        title_pad_pt = None,
+        title_border = None,
+        title_bbox = None,
+        abc_border = None,
+        abc_bbox = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn format_axes(
@@ -2426,6 +2535,15 @@ impl FigureHandle {
         y_formatter: Option<&Bound<'_, PyAny>>,
         x_color: Option<&str>,
         y_color: Option<&str>,
+        xtick_len_pt: Option<f64>,
+        ytick_len_pt: Option<f64>,
+        xtick_width_pt: Option<f64>,
+        ytick_width_pt: Option<f64>,
+        title_pad_pt: Option<f64>,
+        title_border: Option<bool>,
+        title_bbox: Option<bool>,
+        abc_border: Option<bool>,
+        abc_bbox: Option<bool>,
     ) -> PyResult<()> {
         let default_spines = self.spec.theme.axes_spines;
         let theme_cycle = self.spec.theme.cycle.clone();
@@ -2679,6 +2797,38 @@ impl FigureHandle {
         }
         if let Some(yf) = parsed_y_formatter {
             ax.config.y_formatter = Some(yf);
+        }
+        if let Some(v) = xtick_len_pt {
+            ensure_non_negative_finite(v, "xtick_len_pt")?;
+            ax.config.xtick_len_pt = Some(v);
+        }
+        if let Some(v) = ytick_len_pt {
+            ensure_non_negative_finite(v, "ytick_len_pt")?;
+            ax.config.ytick_len_pt = Some(v);
+        }
+        if let Some(v) = xtick_width_pt {
+            ensure_positive_finite(v, "xtick_width_pt")?;
+            ax.config.xtick_width_pt = Some(v);
+        }
+        if let Some(v) = ytick_width_pt {
+            ensure_positive_finite(v, "ytick_width_pt")?;
+            ax.config.ytick_width_pt = Some(v);
+        }
+        if let Some(v) = title_pad_pt {
+            ensure_non_negative_finite(v, "title_pad_pt")?;
+            ax.config.title_pad_pt = Some(v);
+        }
+        if let Some(v) = title_border {
+            ax.config.title_border = v;
+        }
+        if let Some(v) = title_bbox {
+            ax.config.title_bbox = v;
+        }
+        if let Some(v) = abc_border {
+            ax.config.abc_border = v;
+        }
+        if let Some(v) = abc_bbox {
+            ax.config.abc_bbox = v;
         }
         Ok(())
     }
@@ -4256,7 +4406,15 @@ impl FigureHandle {
         tick_loc = None,
         locator = None,
         formatter = None,
-        align = None
+        align = None,
+        tick_len_pt = None,
+        tick_dir = None,
+        minor_ticks = None,
+        label_loc = None,
+        label_weight = None,
+        label_rotation = None,
+        extend_size_pt = None,
+        extend_rect = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_colorbar(
@@ -4287,12 +4445,31 @@ impl FigureHandle {
         locator: Option<&Bound<'_, PyAny>>,
         formatter: Option<&Bound<'_, PyAny>>,
         align: Option<&str>,
+        tick_len_pt: Option<f64>,
+        tick_dir: Option<&str>,
+        minor_ticks: Option<bool>,
+        label_loc: Option<&str>,
+        label_weight: Option<&str>,
+        label_rotation: Option<f64>,
+        extend_size_pt: Option<f64>,
+        extend_rect: Option<bool>,
     ) -> PyResult<()> {
         if !vmin.is_finite() || !vmax.is_finite() {
             return Err(PyValueError::new_err("colorbar vmin/vmax must be finite"));
         }
         if let Some(lf) = length_frac {
             ensure_positive_finite(lf, "length_frac")?;
+        }
+        if let Some(v) = tick_len_pt {
+            ensure_non_negative_finite(v, "tick_len_pt")?;
+        }
+        if let Some(v) = extend_size_pt {
+            ensure_positive_finite(v, "extend_size_pt")?;
+        }
+        if let Some(v) = label_rotation
+            && !v.is_finite()
+        {
+            return Err(PyValueError::new_err("colorbar label_rotation must be finite"));
         }
         let target = parse_guide_target(
             target_kind,
@@ -4320,6 +4497,9 @@ impl FigureHandle {
         let ticks_vec = ticks.map(extract_1d_f64).transpose()?;
         let parsed_norm = norm.map(parse_color_norm).transpose()?;
         let parsed_tick_loc = tick_loc.map(parse_side).transpose()?;
+        let parsed_tick_dir = tick_dir.map(parse_tick_direction).transpose()?;
+        let parsed_label_loc = label_loc.map(parse_side).transpose()?;
+        let parsed_label_weight = label_weight.map(parse_font_weight).transpose()?;
         let parsed_locator = locator.map(parse_locator_spec).transpose()?;
         let parsed_formatter = formatter.map(parse_formatter_spec).transpose()?;
         let is_horizontal = inset.is_some() || matches!(side_val, Side::Top | Side::Bottom);
@@ -4348,6 +4528,14 @@ impl FigureHandle {
             locator: parsed_locator,
             formatter: parsed_formatter,
             align: parsed_align,
+            tick_len_pt,
+            tick_dir: parsed_tick_dir,
+            minor_ticks: minor_ticks.unwrap_or(false),
+            label_loc: parsed_label_loc,
+            label_weight: parsed_label_weight,
+            label_rotation,
+            extend_size_pt,
+            extend_rect: extend_rect.unwrap_or(false),
         });
         Ok(())
     }
@@ -4373,7 +4561,9 @@ impl FigureHandle {
         facecolor = None,
         edgecolor = None,
         frame_alpha = None,
-        align = None
+        align = None,
+        fancybox = None,
+        shadow = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_legend(
@@ -4399,6 +4589,8 @@ impl FigureHandle {
         edgecolor: Option<&str>,
         frame_alpha: Option<f32>,
         align: Option<&str>,
+        fancybox: Option<bool>,
+        shadow: Option<bool>,
     ) -> PyResult<()> {
         if let Some(fa) = frame_alpha
             && (!fa.is_finite() || !(0.0..=1.0).contains(&fa))
@@ -4488,6 +4680,8 @@ impl FigureHandle {
             edgecolor: parsed_edgecolor,
             frame_alpha,
             align: parsed_align,
+            fancybox,
+            shadow: shadow.unwrap_or(false),
         });
         Ok(())
     }

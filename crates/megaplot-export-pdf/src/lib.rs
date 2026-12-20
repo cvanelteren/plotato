@@ -861,6 +861,7 @@ mod tests {
                 width_pt: 36.0,
                 pad_pt: 6.0,
                 axes: Box::new(panel_ax),
+                share: true,
             });
 
             let mut top_panel = AxesSpec::new(202, GridCell { row: 0, col: 0, rowspan: 1, colspan: 1 });
@@ -870,6 +871,7 @@ mod tests {
                 width_pt: 28.0,
                 pad_pt: 6.0,
                 axes: Box::new(top_panel),
+                share: true,
             });
         }
 
@@ -1560,6 +1562,14 @@ mod tests {
             locator: None,
             formatter: None,
             align: megaplot_core::GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
         });
         fig.guides.push(GuideSpec::Colorbar {
             target: GuideTarget::Axes(0),
@@ -1581,6 +1591,14 @@ mod tests {
             locator: None,
             formatter: None,
             align: megaplot_core::GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
         });
 
         // 2. Taylor quadrant 1 & quadrant 2
@@ -1732,6 +1750,14 @@ mod tests {
             locator: None,
             formatter: None,
             align: megaplot_core::GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
         });
 
         let pdf = render_pdf(&fig).expect("Wave 2 PDF features should render");
@@ -1979,6 +2005,8 @@ mod tests {
             edgecolor: Some(Color::from_hex("#475569").unwrap()),
             frame_alpha: Some(0.9),
             align: megaplot_core::GuideAlign::Center,
+            fancybox: None,
+            shadow: false,
         });
 
         // 2: ColorNorm::Discrete + custom colormap + reversed colorbar with draw_edges & tick_loc
@@ -2025,6 +2053,14 @@ mod tests {
             locator: None,
             formatter: None,
             align: megaplot_core::GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
         });
 
         // 3: ColorNorm::SymLog + Diverging + Segmented + Power
@@ -2072,6 +2108,14 @@ mod tests {
             locator: None,
             formatter: None,
             align: megaplot_core::GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
         });
 
         // 4: Geo Robinson with Image + QuadMesh + Contour (filled + lines) across antimeridian
@@ -2507,6 +2551,14 @@ mod tests {
                 symbol: "%".to_string(),
             }),
             align: megaplot_core::GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
         });
 
         let pdf2 = render_pdf(&fig2).expect("Shifted Geo + Locator/Formatter PDF should render");

@@ -133,7 +133,7 @@ mod tests {
             .map(|s| (*s).to_string())
             .collect();
         expected_projs.push("globe".to_string());
-        assert_eq!(expected_projs.len(), 31);
+        assert_eq!(expected_projs.len(), 43);
         assert_eq!(available_geo_projections(), expected_projs);
     }
 
@@ -224,6 +224,10 @@ mod tests {
                 150.0,
                 Some("ultraplot"),
                 None,
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             assert_eq!(h.axes_count(), 4);
@@ -302,6 +306,15 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
 
@@ -331,6 +344,15 @@ mod tests {
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             assert!(h.spec.axes[1].config.spines.unwrap().left);
@@ -645,6 +667,14 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             h.add_legend(
@@ -660,6 +690,8 @@ mod tests {
                 Some(true),
                 Some(8.0),
                 Some(vec![0, 1]),
+                None,
+                None,
                 None,
                 None,
                 None,
@@ -695,6 +727,10 @@ mod tests {
         Python::attach(|py| {
             let mut h = FigureHandle::subplots(
                 2, 2, None, None, None, None, None, None, true, true, None, 100.0, None, None,
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
 
@@ -775,7 +811,7 @@ mod tests {
             // Twin X, Twin Y, Marginal Panel & recursive axes mutation
             let tx_id = h.create_twin_x(3).unwrap();
             let ty_id = h.create_twin_y(3).unwrap();
-            let panel_id = h.create_panel(3, "r", Some(0.5), Some(4.4)).unwrap();
+            let panel_id = h.create_panel(3, "r", Some(0.5), Some(4.4), None).unwrap();
             assert_ne!(tx_id, 3);
             assert_ne!(ty_id, 3);
             assert_ne!(panel_id, 3);
@@ -796,6 +832,15 @@ mod tests {
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None, Some("C3"),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             assert_eq!(h.spec.axes[3].twin_x.as_ref().unwrap().series.len(), 1);
@@ -815,6 +860,15 @@ mod tests {
                 None, Some(&log_norm), None, None, None, None, None, None, None, None, None, None,
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             assert_eq!(h.spec.axes[0].config.color_norm, ColorNorm::Log);
@@ -834,6 +888,15 @@ mod tests {
                 None, Some(&ts_norm), None, None, None, None, None, None, None, None, None, None,
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             assert_eq!(
@@ -851,6 +914,15 @@ mod tests {
                 None, Some(&b_norm), None, None, None, None, None, None, None, None, None, None,
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             assert_eq!(
@@ -980,6 +1052,10 @@ mod tests {
                 120.0,
                 None,
                 Some(true),
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             assert!(h.spec.grid.align_row_titles);
@@ -1053,6 +1129,15 @@ mod tests {
                 None,
                 None,
                 Some("/"),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
                 None,
                 None,
                 None,
@@ -1339,6 +1424,10 @@ mod tests {
                 120.0,
                 Some("ultraplot"),
                 Some(false),
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             assert_eq!(h.axes_count(), 4);
@@ -1360,9 +1449,9 @@ mod tests {
                     colspan: 1
                 }
             );
-            assert!(FigureHandle::from_mosaic(2, 2, vec![], None, None, None, None, None, None, true, true, None, 100.0, None, None).is_err());
-            assert!(FigureHandle::from_mosaic(2, 2, vec![(0, 0, 0, 1)], None, None, None, None, None, None, true, true, None, 100.0, None, None).is_err());
-            assert!(FigureHandle::from_mosaic(2, 2, vec![(1, 1, 2, 1)], None, None, None, None, None, None, true, true, None, 100.0, None, None).is_err());
+            assert!(FigureHandle::from_mosaic(2, 2, vec![], None, None, None, None, None, None, true, true, None, 100.0, None, None, None, None, None, None).is_err());
+            assert!(FigureHandle::from_mosaic(2, 2, vec![(0, 0, 0, 1)], None, None, None, None, None, None, true, true, None, 100.0, None, None, None, None, None, None).is_err());
+            assert!(FigureHandle::from_mosaic(2, 2, vec![(1, 1, 2, 1)], None, None, None, None, None, None, true, true, None, 100.0, None, None, None, None, None, None).is_err());
 
             // 2. Extra titles
             h.set_axes_extra_titles(
@@ -1436,6 +1525,14 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             assert!(matches!(
@@ -1465,6 +1562,14 @@ mod tests {
                 Some(0.45),
                 Some(true),
                 Some(0.85),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
                 None,
                 None,
                 None,
@@ -1805,6 +1910,10 @@ mod tests {
 
         let mut h = FigureHandle::subplots(
             1, 1, None, None, None, None, None, None, true, true, None, 100.0, None, None,
+            None,
+            None,
+            None,
+            None,
         )
         .unwrap();
         h.set_axes_projection_geo(
@@ -1856,6 +1965,10 @@ mod tests {
         Python::attach(|py| {
             let mut h = FigureHandle::subplots(
                 1, 1, None, None, None, None, None, None, true, true, None, 100.0, None, None,
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
 
@@ -1941,6 +2054,8 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
+                None,
             )
             .unwrap();
 
@@ -2009,6 +2124,8 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
+                None,
             )
             .unwrap();
             let GuideSpec::Legend {
@@ -2049,6 +2166,8 @@ mod tests {
                     None,
                     None,
                     None,
+                    None,
+                    None,
                 )
                 .is_err()
             );
@@ -2071,6 +2190,8 @@ mod tests {
                     None,
                     None,
                     Some(&missing_list),
+                    None,
+                    None,
                     None,
                     None,
                     None,
@@ -2102,6 +2223,10 @@ mod tests {
         Python::attach(|py| {
             let mut h = FigureHandle::subplots(
                 2, 2, None, None, None, None, None, None, true, true, None, 120.0, None, None,
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
 
@@ -2138,6 +2263,14 @@ mod tests {
                 Some(true),
                 Some(true),
                 Some("left"),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
                 None,
                 None,
                 None,
@@ -2363,6 +2496,10 @@ mod tests {
                 Some(10.0),
                 Some(18.0),
                 Some(16.0),
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             assert_eq!(h.spec.grid.wspace_pt, Some(12.0));
@@ -2371,7 +2508,7 @@ mod tests {
             assert_eq!(h.spec.grid.right_pad_pt, Some(10.0));
             assert_eq!(h.spec.grid.top_pad_pt, Some(18.0));
             assert_eq!(h.spec.grid.bottom_pad_pt, Some(16.0));
-            assert!(h.set_grid_spacing(Some(-1.0), None, None, None, None, None).is_err());
+            assert!(h.set_grid_spacing(Some(-1.0), None, None, None, None, None, None, None, None, None).is_err());
 
             h.set_grid_super_labels(
                 Some(vec!["Row 1".into(), "Row 2".into()]),
@@ -2446,6 +2583,15 @@ mod tests {
                 None,
                 Some("#aa1122"),
                 Some("#2233bb"),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             let cfg = &h.spec.axes[0].config;
@@ -2493,6 +2639,8 @@ mod tests {
                 Some("#f0f0f0"),
                 Some("#222222"),
                 Some(0.75),
+                None,
+                None,
                 None,
             )
             .unwrap();
@@ -2662,6 +2810,10 @@ mod tests {
 
         let mut h = FigureHandle::subplots(
             1, 3, None, None, None, None, None, None, true, true, None, 120.0, None, None,
+            None,
+            None,
+            None,
+            None,
         )
         .unwrap();
 
@@ -3152,6 +3304,10 @@ fmt_obj = CustomFmt()
             // Wire through format_axes and add_colorbar
             let mut h = FigureHandle::subplots(
                 1, 1, None, None, None, None, None, None, true, true, None, 120.0, None, None,
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             let yloc = "log".into_pyobject(py).unwrap().into_any();
@@ -3162,6 +3318,15 @@ fmt_obj = CustomFmt()
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
                 None, None, None, None, None, None, None, None, Some(&loc_obj), Some(&yloc),
                 Some(&fmt_obj), Some(&yfmt), None, None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             assert_eq!(
@@ -3214,6 +3379,14 @@ fmt_obj = CustomFmt()
                 Some(&loc_obj),
                 Some(&fmt_obj),
                 Some("top"),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             assert!(matches!(
@@ -3225,6 +3398,250 @@ fmt_obj = CustomFmt()
                     ..
                 } if (*base - 5.0).abs() < 1e-12 && (*offset - 1.0).abs() < 1e-12
             ));
+        });
+    }
+
+    #[test]
+    fn pyo3_wave_a_guides_format_gridspec_and_panel_parity() {
+        use megaplot_core::{GuideSpec, LegendSwatchKind, Side};
+        use megaplot_style::{FontWeight, TickDirection};
+        use pyo3::types::{PyDict, PyList};
+
+        Python::attach(|py| {
+            let mut h = FigureHandle::subplots(
+                2,
+                2,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                false,
+                false,
+                None,
+                100.0,
+                None,
+                None,
+                Some(true),  // align_labels
+                Some(12.0),  // outer_pad_pt
+                Some(10.0),  // inner_pad_pt
+                Some(5.5),   // panel_pad_pt
+            )
+            .unwrap();
+            assert!(h.spec.grid.align_labels);
+            assert!((h.spec.grid.outer_pad_pt - 12.0).abs() < 1e-9);
+            assert!((h.spec.grid.inner_pad_pt - 10.0).abs() < 1e-9);
+            assert_eq!(h.spec.grid.panel_pad_pt, Some(5.5));
+
+            // Panel with share=False and inherited panel_pad_pt
+            let pid = h.create_panel(0, "r", Some(0.4), None, Some(false)).unwrap();
+            assert!(pid >= 4);
+            assert!(!h.spec.axes[0].panels[0].share);
+            assert!((h.spec.axes[0].panels[0].pad_pt - 5.5).abs() < 1e-9);
+
+            // Axes fine tick/title/abc styling
+            h.format_axes(
+                0,
+                Some("Styled Axes".to_string()),
+                None,
+                Some("X".to_string()),
+                Some("Y".to_string()),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some("(a)".to_string()),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(6.5),   // xtick_len_pt
+                Some(0.0),   // ytick_len_pt
+                Some(1.4),   // xtick_width_pt
+                Some(0.9),   // ytick_width_pt
+                Some(11.0),  // title_pad_pt
+                Some(true),  // title_border
+                Some(true),  // title_bbox
+                Some(true),  // abc_border
+                Some(true),  // abc_bbox
+            )
+            .unwrap();
+            let cfg = &h.spec.axes[0].config;
+            assert_eq!(cfg.xtick_len_pt, Some(6.5));
+            assert_eq!(cfg.ytick_len_pt, Some(0.0));
+            assert_eq!(cfg.xtick_width_pt, Some(1.4));
+            assert_eq!(cfg.ytick_width_pt, Some(0.9));
+            assert_eq!(cfg.title_pad_pt, Some(11.0));
+            assert!(cfg.title_border);
+            assert!(cfg.title_bbox);
+            assert!(cfg.abc_border);
+            assert!(cfg.abc_bbox);
+
+            // Colorbar fine styling
+            h.add_colorbar(
+                "axes",
+                Some(0),
+                None,
+                None,
+                None,
+                None,
+                "top",
+                Some("Viridis".to_string()),
+                0.0,
+                10.0,
+                Some("Flux".to_string()),
+                None,
+                None,
+                None,
+                Some("both"),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some("bottom"),
+                None,
+                None,
+                None,
+                Some(0.0),      // tick_len_pt
+                Some("in"),     // tick_dir
+                Some(true),     // minor_ticks
+                Some("top"),    // label_loc
+                Some("bold"),   // label_weight
+                Some(0.0),      // label_rotation
+                Some(8.0),      // extend_size_pt
+                Some(true),     // extend_rect
+            )
+            .unwrap();
+            assert!(matches!(
+                h.spec.guides.last().unwrap(),
+                GuideSpec::Colorbar {
+                    tick_len_pt: Some(v),
+                    tick_dir: Some(TickDirection::In),
+                    minor_ticks: true,
+                    label_loc: Some(Side::Top),
+                    label_weight: Some(FontWeight::Bold),
+                    label_rotation: Some(r),
+                    extend_size_pt: Some(es),
+                    extend_rect: true,
+                    ..
+                } if (*v - 0.0).abs() < 1e-12 && (*r - 0.0).abs() < 1e-12 && (*es - 8.0).abs() < 1e-12
+            ));
+
+            // Legend with HandlerTuple swatches, fancybox, and shadow
+            let sw1 = PyDict::new(py);
+            sw1.set_item("kind", "patch").unwrap();
+            sw1.set_item("color", "#4c72b0").unwrap();
+            sw1.set_item("alpha", 0.4).unwrap();
+            let sw2 = PyDict::new(py);
+            sw2.set_item("kind", "line").unwrap();
+            sw2.set_item("color", "#4c72b0").unwrap();
+            sw2.set_item("linewidth", 1.8).unwrap();
+            let swatches = PyList::new(py, [sw1, sw2]).unwrap();
+
+            let tuple_entry = PyDict::new(py);
+            tuple_entry.set_item("label", "CI + Mean").unwrap();
+            tuple_entry.set_item("kind", "tuple").unwrap();
+            tuple_entry.set_item("swatches", swatches).unwrap();
+            let entries = PyList::new(py, [tuple_entry]).unwrap();
+
+            h.add_legend(
+                "axes",
+                Some(0),
+                None,
+                None,
+                None,
+                None,
+                "ur",
+                Some("Legend".to_string()),
+                None,
+                Some(true),
+                None,
+                None,
+                Some(entries.as_any()),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(true), // fancybox
+                Some(true), // shadow
+            )
+            .unwrap();
+            match h.spec.guides.last().unwrap() {
+                GuideSpec::Legend {
+                    entries,
+                    fancybox: Some(true),
+                    shadow: true,
+                    ..
+                } => {
+                    assert_eq!(entries.len(), 1);
+                    assert_eq!(entries[0].label, "CI + Mean");
+                    match &entries[0].kind {
+                        LegendSwatchKind::Tuple(subs) => assert_eq!(subs.len(), 2),
+                        other => panic!("expected Tuple swatch, got {other:?}"),
+                    }
+                }
+                other => panic!("unexpected guide: {other:?}"),
+            }
+
+            // Render across SVG, PDF, Typst, and WGPU PNG to verify end-to-end zero-panic output
+            let svg = h.to_svg().unwrap();
+            assert!(svg.contains("<svg") && svg.contains("rx=\"3.50\""));
+            let pdf = h.to_pdf(py).unwrap();
+            assert!(pdf.as_bytes().starts_with(b"%PDF-"));
+            let typ = h.to_typst().unwrap();
+            assert!(typ.contains("CI + Mean"));
+            let png = h.to_png(py, None).unwrap();
+            assert!(png.as_bytes().starts_with(b"\x89PNG"));
         });
     }
 }

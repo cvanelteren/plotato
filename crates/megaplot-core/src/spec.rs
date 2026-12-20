@@ -4,8 +4,8 @@ use crate::norm::ColorNorm;
 use crate::scale::ScaleKind;
 use crate::ticks::{FormatterSpec, LocatorSpec};
 use megaplot_style::{
-    Color, ColorCycle, Colormap, HatchPattern, LineStyle, MarkerShape, SpineVisibility, TextAlign,
-    Theme, TickDirection,
+    Color, ColorCycle, Colormap, FontWeight, HatchPattern, LineStyle, MarkerShape, SpineVisibility,
+    TextAlign, Theme, TickDirection,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -424,6 +424,14 @@ impl FigureSpec {
             locator: None,
             formatter: None,
             align: GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
         });
         self
     }
@@ -452,6 +460,8 @@ impl FigureSpec {
             edgecolor: None,
             frame_alpha: None,
             align: GuideAlign::Center,
+            fancybox: None,
+            shadow: false,
         });
         self
     }
@@ -671,6 +681,10 @@ pub struct GridSpec {
     pub share_x_level: Option<u8>,
     #[serde(default)]
     pub share_y_level: Option<u8>,
+    #[serde(default)]
+    pub align_labels: bool,
+    #[serde(default)]
+    pub panel_pad_pt: Option<f64>,
 }
 
 impl GridSpec {
@@ -701,6 +715,8 @@ impl GridSpec {
             bottom_labels: Vec::new(),
             share_x_level: None,
             share_y_level: None,
+            align_labels: false,
+            panel_pad_pt: None,
         }
     }
 }
@@ -1665,6 +1681,24 @@ pub struct AxesConfig {
     pub x_formatter: Option<FormatterSpec>,
     #[serde(default)]
     pub y_formatter: Option<FormatterSpec>,
+    #[serde(default)]
+    pub xtick_len_pt: Option<f64>,
+    #[serde(default)]
+    pub ytick_len_pt: Option<f64>,
+    #[serde(default)]
+    pub xtick_width_pt: Option<f64>,
+    #[serde(default)]
+    pub ytick_width_pt: Option<f64>,
+    #[serde(default)]
+    pub title_pad_pt: Option<f64>,
+    #[serde(default)]
+    pub title_border: bool,
+    #[serde(default)]
+    pub title_bbox: bool,
+    #[serde(default)]
+    pub abc_border: bool,
+    #[serde(default)]
+    pub abc_bbox: bool,
 }
 
 impl Default for AxesConfig {
@@ -1735,6 +1769,15 @@ impl Default for AxesConfig {
             y_locator: None,
             x_formatter: None,
             y_formatter: None,
+            xtick_len_pt: None,
+            ytick_len_pt: None,
+            xtick_width_pt: None,
+            ytick_width_pt: None,
+            title_pad_pt: None,
+            title_border: false,
+            title_bbox: false,
+            abc_border: false,
+            abc_bbox: false,
         }
     }
 }
@@ -1899,6 +1942,8 @@ pub struct PanelSpec {
     pub width_pt: f64,
     pub pad_pt: f64,
     pub axes: Box<AxesSpec>,
+    #[serde(default = "default_true_flag")]
+    pub share: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2528,6 +2573,7 @@ pub enum LegendSwatchKind {
         marker: MarkerShape,
     },
     Patch,
+    Tuple(Vec<LegendEntry>),
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -2713,6 +2759,22 @@ pub enum GuideSpec {
         formatter: Option<FormatterSpec>,
         #[serde(default)]
         align: GuideAlign,
+        #[serde(default)]
+        tick_len_pt: Option<f64>,
+        #[serde(default)]
+        tick_dir: Option<TickDirection>,
+        #[serde(default)]
+        minor_ticks: bool,
+        #[serde(default)]
+        label_loc: Option<Side>,
+        #[serde(default)]
+        label_weight: Option<FontWeight>,
+        #[serde(default)]
+        label_rotation: Option<f64>,
+        #[serde(default)]
+        extend_size_pt: Option<f64>,
+        #[serde(default)]
+        extend_rect: bool,
     },
     Legend {
         target: GuideTarget,
@@ -2738,6 +2800,10 @@ pub enum GuideSpec {
         frame_alpha: Option<f32>,
         #[serde(default)]
         align: GuideAlign,
+        #[serde(default)]
+        fancybox: Option<bool>,
+        #[serde(default)]
+        shadow: bool,
     },
 }
 
@@ -3093,6 +3159,7 @@ mod tests {
             width_pt: 36.0,
             pad_pt: 4.0,
             axes: Box::new(panel_ax),
+            share: true,
         });
 
         fig.add_legend(GuideTarget::Axes(10), LegendLocation::UpperRight, None, None);

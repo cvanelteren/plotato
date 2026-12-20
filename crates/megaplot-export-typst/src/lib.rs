@@ -732,12 +732,20 @@ fn collect_axes_2d_labels<'a>(
 
     let dir_x = al.tick_dir_x.unwrap_or(theme.tick_direction);
     let dir_y = al.tick_dir_y.unwrap_or(theme.tick_direction);
+    let major_len_x = al
+        .xtick_len_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.tick_major_size);
+    let major_len_y = al
+        .ytick_len_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.tick_major_size);
     let tick_out_x = match dir_x {
-        TickDirection::Out | TickDirection::InOut => theme.tick_major_size,
+        TickDirection::Out | TickDirection::InOut => major_len_x,
         TickDirection::In => 0.0,
     };
     let tick_out_y = match dir_y {
-        TickDirection::Out | TickDirection::InOut => theme.tick_major_size,
+        TickDirection::Out | TickDirection::InOut => major_len_y,
         TickDirection::In => 0.0,
     };
     let tick_fs_x = al
@@ -2287,7 +2295,46 @@ fn collect_colorbar_labels<'a>(
     out: &mut Vec<TypstLabel<'a>>,
 ) {
     let r = cb.bar_rect;
-    let tick_len = theme.tick_major_size;
+    let has_min = matches!(
+        cb.extend,
+        megaplot_core::ColorbarExtend::Min | megaplot_core::ColorbarExtend::Both
+    );
+    let has_max = matches!(
+        cb.extend,
+        megaplot_core::ColorbarExtend::Max | megaplot_core::ColorbarExtend::Both
+    );
+    let (thickness, length) = if cb.horizontal {
+        (r.height, r.width)
+    } else {
+        (r.width, r.height)
+    };
+    let cap_len = if has_min || has_max {
+        if let Some(custom_cap) = cb.extend_size_pt.filter(|v| v.is_finite() && *v > 0.0) {
+            custom_cap.min(length * 0.35)
+        } else {
+            (thickness * 0.7).min(length * 0.14).max(0.0)
+        }
+    } else {
+        0.0
+    };
+    let body = if cb.horizontal {
+        let bx = r.x + if has_min { cap_len } else { 0.0 };
+        let br = r.right() - if has_max { cap_len } else { 0.0 };
+        Rect::new(bx, r.y, (br - bx).max(1.0), r.height)
+    } else {
+        let by = r.y + if has_max { cap_len } else { 0.0 };
+        let bb = r.bottom() - if has_min { cap_len } else { 0.0 };
+        Rect::new(r.x, by, r.width, (bb - by).max(1.0))
+    };
+
+    let raw_tick_len = cb
+        .tick_len_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.tick_major_size);
+    let tick_len = match cb.tick_dir.unwrap_or(TickDirection::Out) {
+        TickDirection::In => 0.0,
+        TickDirection::Out | TickDirection::InOut => raw_tick_len,
+    };
     let tick_pad = theme.tick_major_pad;
     let tick_col = theme.tick_color;
     let span = cb.vmax - cb.vmin;
@@ -2312,23 +2359,23 @@ fn collect_colorbar_labels<'a>(
         let (_, th) = estimate_text_size(&t.label, theme.tick_label_size, false);
         let (x, y, align) = match tick_side {
             Side::Right => (
-                r.right() + tick_len + tick_pad,
-                r.bottom() - u * r.height,
+                body.right() + tick_len + tick_pad,
+                body.bottom() - u * body.height,
                 TextAlign::Left,
             ),
             Side::Left => (
-                r.x - tick_len - tick_pad,
-                r.bottom() - u * r.height,
+                body.x - tick_len - tick_pad,
+                body.bottom() - u * body.height,
                 TextAlign::Right,
             ),
             Side::Bottom => (
-                r.x + u * r.width,
-                r.bottom() + tick_len + tick_pad + 0.5 * th,
+                body.x + u * body.width,
+                body.bottom() + tick_len + tick_pad + 0.5 * th,
                 TextAlign::Center,
             ),
             Side::Top => (
-                r.x + u * r.width,
-                r.y - tick_len - tick_pad - 0.5 * th,
+                body.x + u * body.width,
+                body.y - tick_len - tick_pad - 0.5 * th,
                 TextAlign::Center,
             ),
         };
@@ -2457,6 +2504,14 @@ mod tests {
             locator: None,
             formatter: None,
             align: megaplot_core::GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
         });
 
         fig.guides.push(GuideSpec::Legend {
@@ -2486,6 +2541,8 @@ mod tests {
             edgecolor: None,
             frame_alpha: None,
             align: megaplot_core::GuideAlign::Center,
+            fancybox: None,
+            shadow: false,
         });
 
         fig
@@ -3036,6 +3093,14 @@ mod tests {
             locator: None,
             formatter: None,
             align: megaplot_core::GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
         });
 
         let typst_src = render_typst(&fig).expect("Wave 2 Typst should render");

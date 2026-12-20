@@ -3,6 +3,7 @@
 pub mod coastlines;
 pub mod features;
 pub mod globe;
+pub mod innerborders;
 pub mod lakes;
 pub mod projections;
 pub mod wcs;
@@ -12,12 +13,13 @@ pub use features::{world_borders, world_rivers};
 pub use globe::{
     GlobeMesh, build_globe_mesh, land_mask_equirectangular, lonlat_to_sphere3d, point_in_land,
 };
+pub use innerborders::world_innerborders;
 pub use lakes::world_lakes;
 pub use projections::{
     GeoProjection, GeoTickLabel, format_geo_tick_label, geo_tick_labels, graticule_lines,
-    graticule_lines_shifted, project_lonlat, project_lonlat_shifted, project_polyline_lonlat,
-    project_polyline_lonlat_shifted, projection_boundary, projection_bounds,
-    projection_extent_boundary, projection_extent_bounds,
+    graticule_lines_shifted, inverse_project_lonlat, project_lonlat, project_lonlat_shifted,
+    project_polyline_lonlat, project_polyline_lonlat_shifted, projection_boundary,
+    projection_bounds, projection_extent_boundary, projection_extent_bounds,
 };
 pub use wcs::{
     CelestialFrame, WcsBeamSpec, WcsGridOverlay, WcsOverlaySpec, WcsProjection, WcsScalebarSpec,

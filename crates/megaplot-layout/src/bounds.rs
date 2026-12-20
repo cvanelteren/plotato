@@ -1224,13 +1224,15 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
                 .iter()
                 .map(|p| {
                     let mut pb = resolve_single_axes_bounds(&p.axes, &eff_theme);
-                    if share_x_lvl >= 4
+                    if p.share
+                        && share_x_lvl > 0
                         && matches!(p.side, Side::Top | Side::Bottom)
                         && p.axes.config.xlim.is_none()
                     {
                         pb.x_bounds = x_bounds[i];
                     }
-                    if share_y_lvl >= 4
+                    if p.share
+                        && share_y_lvl > 0
                         && matches!(p.side, Side::Left | Side::Right)
                         && p.axes.config.ylim.is_none()
                     {

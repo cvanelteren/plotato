@@ -153,6 +153,22 @@ pub struct AxesLayout {
     pub tick_label_size_x: Option<f64>,
     #[serde(default)]
     pub tick_label_size_y: Option<f64>,
+    #[serde(default)]
+    pub xtick_len_pt: Option<f64>,
+    #[serde(default)]
+    pub ytick_len_pt: Option<f64>,
+    #[serde(default)]
+    pub xtick_width_pt: Option<f64>,
+    #[serde(default)]
+    pub ytick_width_pt: Option<f64>,
+    #[serde(default)]
+    pub title_border: bool,
+    #[serde(default)]
+    pub title_bbox: bool,
+    #[serde(default)]
+    pub abc_border: bool,
+    #[serde(default)]
+    pub abc_bbox: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -177,6 +193,16 @@ pub struct ColorbarLayout {
     pub reverse: bool,
     #[serde(default)]
     pub tick_loc: Option<Side>,
+    #[serde(default)]
+    pub tick_len_pt: Option<f64>,
+    #[serde(default)]
+    pub tick_dir: Option<TickDirection>,
+    #[serde(default)]
+    pub minor_ticks: bool,
+    #[serde(default)]
+    pub extend_size_pt: Option<f64>,
+    #[serde(default)]
+    pub extend_rect: bool,
     pub ticks: TickResult,
     pub label: Option<PositionedText>,
 }
@@ -209,6 +235,10 @@ pub struct LegendLayout {
     pub edgecolor: Color,
     pub framealpha: f32,
     pub fontsize: f64,
+    #[serde(default)]
+    pub fancybox: bool,
+    #[serde(default)]
+    pub shadow: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -12,6 +12,17 @@ from ._megaplot import (
 )
 from .animation import ArtistAnimation, FuncAnimation, save_gif
 from .axes import Axes, Mappable
+from . import backends
+from .backends import (
+    BackendSpec,
+    backend_context,
+    get_backend_spec,
+    list_backends,
+    register_backend,
+    render_figure,
+    unregister_backend,
+)
+from .plot3d import bar3d, contour3d, quiver3d, voxels
 from .colors import (
     Colormap,
     ContinuousColormap,
@@ -79,6 +90,7 @@ from .gridspec import GridSpec, SubplotSpec
 from .figure import (
     AxesGrid,
     Figure,
+    Proj,
     close,
     figure,
     get_backend,
@@ -96,6 +108,8 @@ from .figure import (
     switch_backend,
     use_style,
 )
+
+SubplotGrid = AxesGrid
 from .legends import (
     LegendEntry,
     catlegend,
@@ -105,7 +119,7 @@ from .legends import (
     sizelegend,
 )
 from .magic import load_ipython_extension, try_auto_register_magic
-from .rc import load_ultraplotrc, rc
+from .rc import load_ultraplotrc, load_user_rc, rc, rc_matplotlib, rc_ultraplot
 from .scales import (
     AsinhScale,
     BaseScale,
@@ -189,6 +203,8 @@ __all__ = [
     "Figure",
     "Axes",
     "AxesGrid",
+    "SubplotGrid",
+    "Proj",
     "GridSpec",
     "SubplotSpec",
     "Mappable",
@@ -196,7 +212,22 @@ __all__ = [
     "ArtistAnimation",
     "save_gif",
     "rc",
+    "rc_matplotlib",
+    "rc_ultraplot",
     "load_ultraplotrc",
+    "load_user_rc",
+    "bar3d",
+    "quiver3d",
+    "contour3d",
+    "voxels",
+    "backends",
+    "BackendSpec",
+    "list_backends",
+    "get_backend_spec",
+    "register_backend",
+    "unregister_backend",
+    "backend_context",
+    "render_figure",
     "align_text",
     "stairs",
     "ecdf",

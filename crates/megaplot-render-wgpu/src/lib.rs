@@ -1471,6 +1471,7 @@ mod tests {
                 width_pt: 32.0,
                 pad_pt: 6.0,
                 axes: Box::new(panel_ax),
+                share: true,
             });
         }
 
@@ -2660,6 +2661,14 @@ mod tests {
             locator: None,
             formatter: None,
             align: megaplot_core::GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
         });
         fig.guides.push(GuideSpec::Colorbar {
             target: GuideTarget::Axes(1),
@@ -2681,6 +2690,14 @@ mod tests {
             locator: None,
             formatter: None,
             align: megaplot_core::GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
         });
 
         let layout = solve_layout(&fig).unwrap();
@@ -3097,6 +3114,14 @@ mod tests {
                 locator: None,
                 formatter: None,
                 align: megaplot_core::GuideAlign::Center,
+                tick_len_pt: None,
+                tick_dir: None,
+                minor_ticks: false,
+                label_loc: None,
+                label_weight: None,
+                label_rotation: None,
+                extend_size_pt: None,
+                extend_rect: false,
             });
             fig.guides.push(GuideSpec::Legend {
                 target: GuideTarget::Axes(1),
@@ -3133,6 +3158,8 @@ mod tests {
                 edgecolor: Some(Color::from_hex("#111827").unwrap()),
                 frame_alpha: Some(0.85),
                 align: megaplot_core::GuideAlign::Center,
+                fancybox: None,
+                shadow: false,
             });
         }
 

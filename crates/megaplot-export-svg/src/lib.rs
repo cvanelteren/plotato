@@ -1128,6 +1128,7 @@ mod tests {
             width_pt: 42.0,
             pad_pt: 6.0,
             axes: Box::new(panel_ax),
+            share: true,
         });
 
         let svg = render_svg(&fig).unwrap();
@@ -1891,6 +1892,14 @@ mod tests {
             locator: None,
             formatter: None,
             align: megaplot_core::GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
         });
         fig.guides.push(GuideSpec::Colorbar {
             target: GuideTarget::Axes(1),
@@ -1912,6 +1921,14 @@ mod tests {
             locator: None,
             formatter: None,
             align: megaplot_core::GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
         });
 
         let svg = render_svg(&fig).unwrap();
@@ -2248,6 +2265,14 @@ mod tests {
             locator: None,
             formatter: None,
             align: megaplot_core::GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
         });
 
         // Axes 1: New ScaleKinds + Legend with custom style & hatch/edgecolor/markersize
@@ -2312,6 +2337,8 @@ mod tests {
             edgecolor: Some(Color::from_hex("#333333").unwrap()),
             frame_alpha: Some(0.65),
             align: megaplot_core::GuideAlign::Center,
+            fancybox: None,
+            shadow: false,
         });
 
         let svg = render_svg(&fig).unwrap();

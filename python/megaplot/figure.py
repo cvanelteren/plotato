@@ -20,8 +20,10 @@ from .axes import (
     Axes,
     Mappable,
     _INSET_COLORBAR_LOCS,
+    _build_legend_entries,
     _coerce_colorbar_length,
     _coerce_unit_pt,
+    _normalize_guide_loc,
 )
 from .colors import Colormap, resolve_cmap_name, resolve_cycle_spec, to_hex
 from .rc import rc
@@ -367,6 +369,36 @@ def _parse_span_range(spec: Any, length: int) -> tuple[int, int]:
     raise TypeError(f"invalid span range specification: {spec!r}")
 
 
+class Proj:
+    """Projection specification helper accepted by `subplots(proj=...)` and `fig.subplot(..., proj=...)`."""
+
+    def __init__(self, name: str | Proj, **kwargs: Any) -> None:
+        if isinstance(name, Proj):
+            self.name = name.name
+            merged = dict(name.kwargs)
+            merged.update(kwargs)
+            self.kwargs = merged
+        else:
+            if not isinstance(name, str):
+                raise TypeError(f"Proj name must be a str, got {type(name).__name__}")
+            self.name = name
+            self.kwargs = dict(kwargs)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"name": self.name, **self.kwargs}
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, Proj):
+            return NotImplemented
+        return self.name == other.name and self.kwargs == other.kwargs
+
+    def __repr__(self) -> str:
+        kw_str = ", ".join(f"{k}={v!r}" for k, v in self.kwargs.items())
+        if kw_str:
+            return f"Proj({self.name!r}, {kw_str})"
+        return f"Proj({self.name!r})"
+
+
 class AxesGrid:
     """1D, 2D, and mosaic indexable container of `Axes` with broadcast `.format(...)` support."""
 
@@ -423,6 +455,46 @@ class AxesGrid:
     @property
     def flat(self) -> list[Axes]:
         return list(self._axes)
+
+    @property
+    def figure(self) -> Figure | None:
+        return self._figure
+
+    @property
+    def gridspec(self) -> Any:
+        if self._figure is not None:
+            return self._figure.gridspec
+        from .gridspec import GridSpec
+
+        return GridSpec(self._nrows, self._ncols)
+
+    def insert(self, idx: int, ax: Axes) -> None:
+        """Insert an `Axes` into this grid at `idx`."""
+        self._axes.insert(int(idx), ax)
+        if self._figure is None and getattr(ax, "_figure", None) is not None:
+            self._figure = ax._figure
+        if self._is_mosaic:
+            return
+        if len(self._axes) == self._nrows * self._ncols:
+            self._cell_map = [
+                self._axes[r * self._ncols : (r + 1) * self._ncols]
+                for r in range(self._nrows)
+            ]
+            self._grid = [
+                self._axes[r * self._ncols : (r + 1) * self._ncols]
+                for r in range(self._nrows)
+            ]
+        elif self._nrows == 1:
+            self._ncols = len(self._axes)
+            self._cell_map = [list(self._axes)]
+            self._grid = [list(self._axes)]
+        elif self._ncols == 1:
+            self._nrows = len(self._axes)
+            self._cell_map = [[a] for a in self._axes]
+            self._grid = [[a] for a in self._axes]
+        else:
+            self._grid = []
+            self._is_mosaic = True
 
     def __len__(self) -> int:
         return len(self._axes)
@@ -695,6 +767,9 @@ class Figure:
         else:
             self._grid = None
         self._external_slots: dict[int, Any] = {}
+        self._guide_queue: dict[tuple[str, tuple[Any, ...], str], dict[str, Any]] = {}
+        self._layout_options: dict[str, Any] = {}
+        self._last_legend_entries: list[dict[str, Any]] | None = None
 
     def __repr__(self) -> str:
         return f"Figure(grid=({self._nrows}, {self._ncols}), axes={len(self._axes)})"
@@ -706,6 +781,194 @@ class Figure:
     @property
     def handle(self) -> FigureHandle:
         return self._handle
+
+    @property
+    def gridspec(self) -> Any:
+        """Return a `GridSpec` representing this figure's grid geometry and spacing."""
+        from .gridspec import GridSpec
+
+        grid = json.loads(self._handle.to_json()).get("grid", {})
+        wr = grid.get("width_ratios")
+        hr = grid.get("height_ratios")
+        w_ratios = wr if isinstance(wr, list) and len(wr) == self._ncols else None
+        h_ratios = hr if isinstance(hr, list) and len(hr) == self._nrows else None
+        return GridSpec(
+            self._nrows,
+            self._ncols,
+            width_ratios=w_ratios,
+            height_ratios=h_ratios,
+            wspace=f"{grid['wspace_pt']}pt" if grid.get("wspace_pt") is not None else None,
+            hspace=f"{grid['hspace_pt']}pt" if grid.get("hspace_pt") is not None else None,
+            left=f"{grid['left_pad_pt']}pt" if grid.get("left_pad_pt") is not None else None,
+            right=f"{grid['right_pad_pt']}pt" if grid.get("right_pad_pt") is not None else None,
+            top=f"{grid['top_pad_pt']}pt" if grid.get("top_pad_pt") is not None else None,
+            bottom=f"{grid['bottom_pad_pt']}pt" if grid.get("bottom_pad_pt") is not None else None,
+        )
+
+    def get_axis_sharing(self) -> tuple[int, int]:
+        """Return `(sharex, sharey)` sharing levels (0..4)."""
+        grid = json.loads(self._handle.to_json()).get("grid", {})
+        mode_map = {"None": 0, "Auto": 3, "All": 3, "Row": 3, "Col": 3}
+        sx_lvl = grid.get("share_x_level")
+        sy_lvl = grid.get("share_y_level")
+        sx = int(sx_lvl) if sx_lvl is not None else mode_map.get(str(grid.get("share_x", "Auto")), 3)
+        sy = int(sy_lvl) if sy_lvl is not None else mode_map.get(str(grid.get("share_y", "Auto")), 3)
+        return (sx, sy)
+
+    def set_axis_sharing(
+        self,
+        level: bool | int | str,
+        which: str = "both",
+    ) -> Figure:
+        """Set axis sharing level (`0..4`, `bool`, or str) for `'both'`, `'x'`, or `'y'`."""
+        w = str(which).strip().lower()
+        if w not in ("both", "x", "y"):
+            raise ValueError(f"which must be 'both', 'x', or 'y', got {which!r}")
+        mode, lvl = _parse_share_arg(level)
+        if lvl is None:
+            lvl = 3
+        self._handle.set_share_levels(
+            lvl if w in ("both", "x") else None,
+            lvl if w in ("both", "y") else None,
+        )
+        mode_enum = {
+            "none": "None",
+            "auto": "Auto",
+            "all": "All",
+            "row": "Row",
+            "col": "Col",
+        }.get(str(mode).lower())
+        if mode_enum is not None:
+            spec_doc = json.loads(self._handle.to_json())
+            grid = spec_doc.setdefault("grid", {})
+            if w in ("both", "x"):
+                grid["share_x"] = mode_enum
+            if w in ("both", "y"):
+                grid["share_y"] = mode_enum
+            new_handle = FigureHandle.from_json(json.dumps(spec_doc))
+            self._rebind_handle(new_handle)
+        return self
+
+    def _rebind_handle(self, new_handle: FigureHandle) -> None:
+        self._handle = new_handle
+        for a in self._axes:
+            a._handle = new_handle
+        if self._grid is not None:
+            for a in self._grid._axes:
+                a._handle = new_handle
+
+    def delaxes(self, ax: Axes) -> None:
+        """Remove `ax` cleanly from the figure, its grid, and the underlying Rust `FigureSpec`."""
+        ax_id = ax._id if isinstance(ax, Axes) else int(ax)
+        self._axes = [a for a in self._axes if a._id != ax_id]
+
+        spec_doc = json.loads(self._handle.to_json())
+
+        def _strip_nested(ax_dict: dict[str, Any]) -> None:
+            for twin_k in ("twin_x", "twin_y"):
+                tw = ax_dict.get(twin_k)
+                if isinstance(tw, dict) and int(tw.get("id", -1)) == ax_id:
+                    ax_dict[twin_k] = None
+            if isinstance(ax_dict.get("panels"), list):
+                ax_dict["panels"] = [
+                    p
+                    for p in ax_dict["panels"]
+                    if int((p.get("axes") or {}).get("id", -1)) != ax_id
+                ]
+            if isinstance(ax_dict.get("insets"), list):
+                ax_dict["insets"] = [
+                    ins
+                    for ins in ax_dict["insets"]
+                    if int((ins.get("axes") or {}).get("id", -1)) != ax_id
+                ]
+
+        kept_axes = []
+        for item in spec_doc.get("axes", []):
+            if int(item.get("id", -1)) == ax_id:
+                continue
+            _strip_nested(item)
+            kept_axes.append(item)
+        spec_doc["axes"] = kept_axes
+
+        kept_guides = []
+        for g in spec_doc.get("guides", []):
+            if isinstance(g, dict) and len(g) == 1:
+                inner = next(iter(g.values()))
+                if isinstance(inner, dict) and inner.get("target") == {"Axes": ax_id}:
+                    continue
+            kept_guides.append(g)
+        spec_doc["guides"] = kept_guides
+
+        for qkey in list(self._guide_queue.keys()):
+            _, tkey, _ = qkey
+            if tkey[0] == "axes" and tkey[1] == ax_id:
+                del self._guide_queue[qkey]
+
+        new_handle = FigureHandle.from_json(json.dumps(spec_doc))
+        self._rebind_handle(new_handle)
+
+        if self._grid is not None:
+            self._grid._axes = [a for a in self._grid._axes if a._id != ax_id]
+            if not self._grid._axes:
+                self._grid = None
+            else:
+                for r in range(len(self._grid._cell_map)):
+                    for c in range(len(self._grid._cell_map[r])):
+                        cell_ax = self._grid._cell_map[r][c]
+                        if cell_ax is not None and cell_ax._id == ax_id:
+                            self._grid._cell_map[r][c] = None
+                if len(self._grid._axes) != self._grid._nrows * self._grid._ncols:
+                    self._grid._grid = []
+                    self._grid._is_mosaic = True
+
+    def subplot(self, *args: Any, **kwargs: Any) -> Axes:
+        """Retrieve or create a 1-based subplot `Axes` (`fig.subplot(1)` / `fig.subplot(2, proj=...)`)."""
+        if not args and "index" in kwargs:
+            args = (kwargs.pop("index"),)
+        elif not args:
+            args = (1,)
+        return self.add_subplot(*args, **kwargs)
+
+    def subplots(self, *args: Any, **kwargs: Any) -> list[Axes] | Axes | AxesGrid:
+        """Return `self.axes` if already populated with no grid args, or create subplots on this figure."""
+        has_grid_args = bool(args) or any(
+            k in kwargs for k in ("nrows", "ncols", "mosaic")
+        )
+        if not has_grid_args and not kwargs and self._axes:
+            return self.axes
+        if not has_grid_args and self._axes:
+            return self.axes
+
+        sp_kw = dict(kwargs)
+        spec_doc = json.loads(self._handle.to_json())
+        if "dpi" not in sp_kw and "dpi" in spec_doc:
+            sp_kw["dpi"] = spec_doc["dpi"]
+        if "backend" not in sp_kw and self._backend is not None:
+            sp_kw["backend"] = self._backend
+        if "size_in" not in sp_kw and "figsize" not in sp_kw and spec_doc.get("size_in"):
+            sp_kw["size_in"] = tuple(spec_doc["size_in"])
+        if "suptitle" not in sp_kw and spec_doc.get("suptitle"):
+            sp_kw["suptitle"] = spec_doc["suptitle"]
+
+        new_fig, _ = subplots(*args, **sp_kw)
+        self._handle = new_fig._handle
+        self._nrows = new_fig._nrows
+        self._ncols = new_fig._ncols
+        self._axes = new_fig._axes
+        self._grid = new_fig._grid
+        self._layout_options = dict(new_fig._layout_options)
+        self._guide_queue.clear()
+        for a in self._axes:
+            a._figure = self
+        if self._grid is not None:
+            self._grid._figure = self
+
+        if not has_grid_args:
+            return self.axes
+        if len(self._axes) == 1:
+            return self._axes[0]
+        assert self._grid is not None
+        return self._grid
 
     def show(
         self,
@@ -753,6 +1016,7 @@ class Figure:
         should_block = (not in_zmq) if block is None else bool(block)
         from .viewer import launch_detached_window
 
+        self._flush_guide_queue()
         spec_json = self.to_json()
         if self._external_slots:
             from .external import inject_external_overlays_into_json
@@ -975,6 +1239,268 @@ class Figure:
             return ("span", None, r0, r1, c0, c1)
         return ("figure", None, None, None, None, None)
 
+    def _emit_legend_from_kw(
+        self,
+        target_key: tuple[Any, ...],
+        leg_kw: dict[str, Any],
+    ) -> None:
+        target_kind, axes_id, r0, r1, c0, c1 = target_key
+        if leg_kw.get("entries") is not None:
+            merged_entries = list(leg_kw["entries"])
+            self._last_legend_entries = merged_entries
+            if target_kind == "axes" and axes_id is not None:
+                for ax_obj in self._axes:
+                    if ax_obj._id == axes_id:
+                        ax_obj._last_legend_entries = merged_entries
+                        break
+        self._handle.add_legend(
+            target_kind=target_kind,
+            axes_id=axes_id,
+            row_start=r0,
+            row_end=r1,
+            col_start=c0,
+            col_end=c1,
+            **leg_kw,
+        )
+
+    def _emit_colorbar_from_kw(
+        self,
+        target_key: tuple[Any, ...],
+        cb_kw: dict[str, Any],
+    ) -> None:
+        target_kind, axes_id, r0, r1, c0, c1 = target_key
+        self._handle.add_colorbar(
+            target_kind=target_kind,
+            axes_id=axes_id,
+            row_start=r0,
+            row_end=r1,
+            col_start=c0,
+            col_end=c1,
+            **cb_kw,
+        )
+
+    def _merge_legend_slot(
+        self,
+        slot: dict[str, Any],
+        leg_kw: dict[str, Any],
+        auto_axes_id: int | None,
+    ) -> None:
+        new_entries = leg_kw.get("entries")
+        if new_entries is not None:
+            slot["entries"].extend(new_entries)
+        elif leg_kw.get("auto_entries_from_axes_ids") is not None:
+            slot["include_auto"] = True
+            for aid in leg_kw["auto_entries_from_axes_ids"]:
+                if aid not in slot["auto_axes_ids"]:
+                    slot["auto_axes_ids"].append(aid)
+        else:
+            slot["include_auto"] = True
+            if auto_axes_id is not None and auto_axes_id not in slot["auto_axes_ids"]:
+                slot["auto_axes_ids"].append(auto_axes_id)
+
+        merged_kw = slot["kw"]
+        for k, v in leg_kw.items():
+            if k in ("entries", "auto_entries_from_axes_ids"):
+                continue
+            if v is not None or k not in merged_kw:
+                if v is not None:
+                    merged_kw[k] = v
+                elif k not in merged_kw:
+                    merged_kw[k] = v
+
+    def _collect_auto_entries_for_axes_ids(
+        self,
+        axes_ids: Sequence[int],
+    ) -> list[dict[str, Any]]:
+        collected: list[dict[str, Any]] = []
+        id_set = set(int(i) for i in axes_ids)
+        try:
+            spec_doc = json.loads(self._handle.to_json())
+        except Exception:
+            return collected
+
+        def _scan_ax(ax_dict: dict[str, Any]) -> None:
+            aid = int(ax_dict.get("id", -1))
+            if aid in id_set:
+                for ser in ax_dict.get("series", ()):
+                    if not isinstance(ser, dict) or len(ser) != 1:
+                        continue
+                    variant, inner = next(iter(ser.items()))
+                    if not isinstance(inner, dict):
+                        continue
+                    lbl = inner.get("label")
+                    if not lbl:
+                        continue
+                    vlow = str(variant).lower()
+                    kind = (
+                        "patch"
+                        if vlow in ("fillbetween", "bar", "histogram", "boxplot", "violinplot")
+                        else ("marker" if vlow == "scatter" else "line")
+                    )
+                    entry: dict[str, Any] = {"label": str(lbl), "kind": kind}
+                    col = inner.get("color")
+                    if isinstance(col, dict) and {"r", "g", "b"}.issubset(col):
+                        from .colors import rgba_to_hex
+
+                        entry["color"] = rgba_to_hex(
+                            (
+                                float(col["r"]),
+                                float(col["g"]),
+                                float(col["b"]),
+                                float(col.get("a", 1.0)),
+                            ),
+                            include_alpha=True,
+                        )
+                    collected.append(entry)
+            for twin_k in ("twin_x", "twin_y"):
+                if isinstance(ax_dict.get(twin_k), dict):
+                    _scan_ax(ax_dict[twin_k])
+            for p in ax_dict.get("panels", ()):
+                if isinstance(p, dict) and isinstance(p.get("axes"), dict):
+                    _scan_ax(p["axes"])
+            for ins in ax_dict.get("insets", ()):
+                if isinstance(ins, dict) and isinstance(ins.get("axes"), dict):
+                    _scan_ax(ins["axes"])
+
+        for ax_d in spec_doc.get("axes", ()):
+            _scan_ax(ax_d)
+        return collected
+
+    def _flush_legend_slot(
+        self,
+        target_key: tuple[Any, ...],
+        slot: dict[str, Any],
+    ) -> None:
+        kw = dict(slot["kw"])
+        entries = list(slot["entries"])
+        auto_ids = list(slot["auto_axes_ids"])
+        if entries:
+            if slot["include_auto"]:
+                target_ids = auto_ids if auto_ids else (
+                    [target_key[1]]
+                    if target_key[0] == "axes" and target_key[1] is not None
+                    else [a._id for a in self._axes]
+                )
+                auto_entries = self._collect_auto_entries_for_axes_ids(target_ids)
+                entries = auto_entries + entries
+            kw["entries"] = entries
+        elif auto_ids and target_key[0] != "axes":
+            kw["auto_entries_from_axes_ids"] = auto_ids
+        self._emit_legend_from_kw(target_key, kw)
+
+    def _handle_legend_queue(
+        self,
+        target_key: tuple[Any, ...],
+        norm_loc: str,
+        *,
+        queue: bool,
+        leg_kw: dict[str, Any],
+        auto_axes_id: int | None = None,
+    ) -> None:
+        qkey = ("legend", target_key, norm_loc)
+        if queue:
+            slot = self._guide_queue.get(qkey)
+            if slot is None:
+                slot = {
+                    "entries": [],
+                    "include_auto": False,
+                    "auto_axes_ids": [],
+                    "kw": {},
+                }
+                self._guide_queue[qkey] = slot
+            self._merge_legend_slot(slot, leg_kw, auto_axes_id)
+            return
+
+        slot = self._guide_queue.pop(qkey, None)
+        if slot is not None:
+            self._merge_legend_slot(slot, leg_kw, auto_axes_id)
+            self._flush_legend_slot(target_key, slot)
+        else:
+            self._emit_legend_from_kw(target_key, leg_kw)
+
+    def _merge_colorbar_slot(
+        self,
+        slot: dict[str, Any],
+        cb_kw: dict[str, Any],
+        *,
+        explicit_cmap: bool,
+        explicit_vmin: bool,
+        explicit_vmax: bool,
+    ) -> None:
+        cur = slot["kw"]
+        if not cur:
+            slot["kw"] = dict(cb_kw)
+            slot["explicit_vmin"] = explicit_vmin
+            slot["explicit_vmax"] = explicit_vmax
+            return
+        if not explicit_vmin and not slot.get("explicit_vmin"):
+            cur["vmin"] = min(float(cur["vmin"]), float(cb_kw["vmin"]))
+        elif explicit_vmin:
+            cur["vmin"] = float(cb_kw["vmin"])
+            slot["explicit_vmin"] = True
+        if not explicit_vmax and not slot.get("explicit_vmax"):
+            cur["vmax"] = max(float(cur["vmax"]), float(cb_kw["vmax"]))
+        elif explicit_vmax:
+            cur["vmax"] = float(cb_kw["vmax"])
+            slot["explicit_vmax"] = True
+        if explicit_cmap and cb_kw.get("colormap") is not None:
+            cur["colormap"] = cb_kw["colormap"]
+        for k, v in cb_kw.items():
+            if k in ("vmin", "vmax", "colormap"):
+                continue
+            if v is not None:
+                cur[k] = v
+
+    def _handle_colorbar_queue(
+        self,
+        target_key: tuple[Any, ...],
+        norm_loc: str,
+        *,
+        queue: bool,
+        cb_kw: dict[str, Any],
+        explicit_cmap: bool,
+        explicit_vmin: bool,
+        explicit_vmax: bool,
+    ) -> None:
+        qkey = ("colorbar", target_key, norm_loc)
+        if queue:
+            slot = self._guide_queue.get(qkey)
+            if slot is None:
+                slot = {"kw": {}, "explicit_vmin": False, "explicit_vmax": False}
+                self._guide_queue[qkey] = slot
+            self._merge_colorbar_slot(
+                slot,
+                cb_kw,
+                explicit_cmap=explicit_cmap,
+                explicit_vmin=explicit_vmin,
+                explicit_vmax=explicit_vmax,
+            )
+            return
+
+        slot = self._guide_queue.pop(qkey, None)
+        if slot is not None:
+            self._merge_colorbar_slot(
+                slot,
+                cb_kw,
+                explicit_cmap=explicit_cmap,
+                explicit_vmin=explicit_vmin,
+                explicit_vmax=explicit_vmax,
+            )
+            self._emit_colorbar_from_kw(target_key, slot["kw"])
+        else:
+            self._emit_colorbar_from_kw(target_key, cb_kw)
+
+    def _flush_guide_queue(self) -> None:
+        if not self._guide_queue:
+            return
+        pending = list(self._guide_queue.items())
+        self._guide_queue.clear()
+        for (guide_kind, target_key, _), slot in pending:
+            if guide_kind == "legend":
+                self._flush_legend_slot(target_key, slot)
+            elif guide_kind == "colorbar":
+                self._emit_colorbar_from_kw(target_key, slot["kw"])
+
     def colorbar(
         self,
         mappable: Mappable | str | Any | None = None,
@@ -1004,6 +1530,15 @@ class Figure:
         reverse: bool | None = None,
         tick_loc: str | None = None,
         tickloc: str | None = None,
+        ticklen: float | str | None = None,
+        tickdir: str | None = None,
+        minorticks: bool | None = None,
+        labelloc: str | None = None,
+        labelweight: str | None = None,
+        labelrotation: float | None = None,
+        extendsize: float | str | None = None,
+        extendfrac: float | None = None,
+        extendrect: bool | None = None,
         frame: bool | None = None,
         frameon: bool | None = None,
         framealpha: float | None = None,
@@ -1014,6 +1549,7 @@ class Figure:
         formatter: Any = None,
         format: Any = None,
         align: str | None = None,
+        queue: bool = False,
     ) -> Figure:
         """Add a figure-level, spanning, or inset colorbar (auto-discrete for `contourf` mappables)."""
         if extend is not None and str(extend).strip().lower() not in _VALID_EXTEND:
@@ -1175,39 +1711,55 @@ class Figure:
         if cb_formatter is not None:
             cb_extra_kw["formatter"] = cb_formatter
 
-        self._handle.add_colorbar(
-            target_kind=target_kind,
-            axes_id=axes_id,
-            row_start=r0,
-            row_end=r1,
-            col_start=c0,
-            col_end=c1,
-            side=eff_side,
-            colormap=resolved_cmap,
-            vmin=resolved_vmin,
-            vmax=resolved_vmax,
-            label=label,
-            ticks=eff_ticks,
-            width_pt=_coerce_unit_pt(width),
-            pad_pt=_coerce_unit_pt(pad),
-            extend=str(extend).strip().lower() if extend is not None else None,
-            length=eff_length,
-            frameon=bool(eff_frame) if eff_frame is not None else None,
-            framealpha=float(framealpha) if framealpha is not None else None,
-            norm=cb_norm,
-            length_frac=eff_length_frac,
-            draw_edges=bool(eff_draw_edges) if eff_draw_edges is not None else None,
-            reverse=bool(reverse) if reverse is not None else None,
-            tick_loc=str(eff_tick_loc) if eff_tick_loc is not None else None,
-            align=str(align) if align is not None else None,
+        cb_kw: dict[str, Any] = {
+            "side": eff_side,
+            "colormap": resolved_cmap,
+            "vmin": resolved_vmin,
+            "vmax": resolved_vmax,
+            "label": label,
+            "ticks": eff_ticks,
+            "width_pt": _coerce_unit_pt(width),
+            "pad_pt": _coerce_unit_pt(pad),
+            "extend": str(extend).strip().lower() if extend is not None else None,
+            "length": eff_length,
+            "frameon": bool(eff_frame) if eff_frame is not None else None,
+            "framealpha": float(framealpha) if framealpha is not None else None,
+            "norm": cb_norm,
+            "length_frac": eff_length_frac,
+            "draw_edges": bool(eff_draw_edges) if eff_draw_edges is not None else None,
+            "reverse": bool(reverse) if reverse is not None else None,
+            "tick_loc": str(eff_tick_loc) if eff_tick_loc is not None else None,
+            "tick_len_pt": _coerce_unit_pt(ticklen),
+            "tick_dir": str(tickdir) if tickdir is not None else None,
+            "minor_ticks": bool(minorticks) if minorticks is not None else None,
+            "label_loc": str(labelloc) if labelloc is not None else None,
+            "label_weight": str(labelweight) if labelweight is not None else None,
+            "label_rotation": float(labelrotation) if labelrotation is not None else None,
+            "extend_size_pt": _coerce_unit_pt(extendsize)
+            if extendsize is not None
+            else (float(extendfrac) * 72.0 if extendfrac is not None else None),
+            "extend_rect": bool(extendrect) if extendrect is not None else None,
+            "align": str(align) if align is not None else None,
             **cb_extra_kw,
+        }
+        target_key = (target_kind, axes_id, r0, r1, c0, c1)
+        self._handle_colorbar_queue(
+            target_key=target_key,
+            norm_loc=_normalize_guide_loc(eff_side, "r"),
+            queue=bool(queue),
+            cb_kw=cb_kw,
+            explicit_cmap=(cmap is not None),
+            explicit_vmin=(vmin is not None),
+            explicit_vmax=(vmax is not None),
         )
         return self
 
     def legend(
         self,
-        *,
+        *args: Any,
         loc: str = "b",
+        handles: Sequence[Any] | None = None,
+        labels: Sequence[Any] | None = None,
         span: Any = None,
         row: Any = None,
         col: Any = None,
@@ -1229,36 +1781,59 @@ class Figure:
         edgecolor: Any = None,
         frame_alpha: float | None = None,
         framealpha: float | None = None,
+        fancybox: bool | None = None,
+        shadow: bool | None = None,
         align: str | None = None,
+        queue: bool = False,
     ) -> Figure:
-        """Add a figure-level or spanning legend."""
+        """Add a figure-level or spanning legend, supporting `handles`, tuple handles, and `queue=True`."""
+        if len(args) == 1:
+            if isinstance(args[0], str):
+                loc = args[0]
+            else:
+                labels = args[0]
+        elif len(args) == 2:
+            handles, labels = args[0], args[1]
+        elif len(args) > 2:
+            raise TypeError(f"legend() expected at most 2 positional arguments, got {len(args)}")
+
         target_kind, axes_id, r0, r1, c0, c1 = self._resolve_guide_target(
             span=span, row=row, col=col, rows=rows, cols=cols, ax=ax
         )
         cols_val = ncols if ncols is not None else ncol
         eff_frame = frameon if frameon is not None else frame
         eff_alpha = frame_alpha if frame_alpha is not None else framealpha
-        self._handle.add_legend(
-            target_kind=target_kind,
-            axes_id=axes_id,
-            row_start=r0,
-            row_end=r1,
-            col_start=c0,
-            col_end=c1,
-            loc=loc,
-            title=title,
-            ncols=cols_val,
-            frameon=bool(eff_frame) if eff_frame is not None else None,
-            fontsize=float(fontsize) if fontsize is not None else None,
-            auto_entries_from_axes_ids=list(axes_ids) if axes_ids is not None else None,
-            order=str(order) if order is not None else None,
-            center=bool(center) if center is not None else None,
-            alphabetize=bool(alphabetize) if alphabetize is not None else None,
-            reverse=bool(reverse) if reverse is not None else None,
-            facecolor=_coerce_color_arg(facecolor),
-            edgecolor=_coerce_color_arg(edgecolor),
-            frame_alpha=float(eff_alpha) if eff_alpha is not None else None,
-            align=str(align) if align is not None else None,
+
+        entries = _build_legend_entries(handles=handles, labels=labels)
+        if entries is not None:
+            self._last_legend_entries = entries
+
+        leg_kw: dict[str, Any] = {
+            "loc": loc,
+            "title": title,
+            "ncols": cols_val,
+            "frameon": bool(eff_frame) if eff_frame is not None else None,
+            "fontsize": float(fontsize) if fontsize is not None else None,
+            "auto_entries_from_axes_ids": list(axes_ids) if axes_ids is not None else None,
+            "entries": entries,
+            "order": str(order) if order is not None else None,
+            "center": bool(center) if center is not None else None,
+            "alphabetize": bool(alphabetize) if alphabetize is not None else None,
+            "reverse": bool(reverse) if reverse is not None else None,
+            "facecolor": _coerce_color_arg(facecolor),
+            "edgecolor": _coerce_color_arg(edgecolor),
+            "frame_alpha": float(eff_alpha) if eff_alpha is not None else None,
+            "fancybox": bool(fancybox) if fancybox is not None else None,
+            "shadow": bool(shadow) if shadow is not None else None,
+            "align": str(align) if align is not None else None,
+        }
+        target_key = (target_kind, axes_id, r0, r1, c0, c1)
+        self._handle_legend_queue(
+            target_key=target_key,
+            norm_loc=_normalize_guide_loc(loc, "b"),
+            queue=bool(queue),
+            leg_kw=leg_kw,
+            auto_axes_id=axes_id,
         )
         return self
 
@@ -1304,10 +1879,11 @@ class Figure:
         return self
 
     def clear(self) -> Figure:
-        """Clear all axes contents, external overlays, and suptitle on this figure."""
+        """Clear all axes contents, external overlays, guide queues, and suptitle on this figure."""
         for ax in self._axes:
             ax.cla()
         self._external_slots.clear()
+        self._guide_queue.clear()
         self._handle.set_suptitle(None)
         return self
 
@@ -1334,9 +1910,12 @@ class Figure:
         proj = kwargs.pop("projection", kwargs.pop("proj", None))
         proj_kw = kwargs.pop("proj_kw", None)
 
-        if nrows == self._nrows and ncols == self._ncols and index <= len(self._axes):
+        if not self._axes:
+            self.subplots(nrows, ncols)
             ax = self._axes[index - 1]
-        elif index == 1 and nrows == 1 and ncols == 1 and self._axes:
+        elif nrows == self._nrows and ncols == self._ncols and index <= len(self._axes):
+            ax = self._axes[index - 1]
+        elif index == 1 and nrows == 1 and ncols == 1:
             ax = self._axes[0]
         else:
             r = (index - 1) // ncols
@@ -1381,10 +1960,12 @@ class Figure:
 
     def to_typst(self) -> str:
         """Render the figure to a self-contained Typst source string."""
+        self._flush_guide_queue()
         return self._handle.to_typst()
 
     def to_svg(self, backend: str | None = None) -> str:
         """Render the figure to a vector SVG string."""
+        self._flush_guide_queue()
         eff_b = self._effective_backend(backend)
         if eff_b == "typst":
             svg = self._handle.to_svg_with_backend(backend=eff_b)
@@ -1398,6 +1979,7 @@ class Figure:
 
     def to_pdf(self, backend: str | None = None) -> bytes:
         """Render the figure to PDF bytes."""
+        self._flush_guide_queue()
         eff_b = self._effective_backend(backend)
         if self._external_slots:
             from .external import encode_rgba_to_pdf
@@ -1410,6 +1992,7 @@ class Figure:
 
     def to_rgba(self, dpi: float | None = None, fast: bool | None = None) -> np.ndarray:
         """Render the figure directly to an `(H, W, 4)` `uint8` NumPy RGBA array (bypassing PNG encoding)."""
+        self._flush_guide_queue()
         eff_fast = fast
         if eff_fast is None:
             eff_b = self._effective_backend(None)
@@ -1436,6 +2019,7 @@ class Figure:
 
     def to_png(self, dpi: float | None = None, backend: str | None = None) -> bytes:
         """Render the figure to PNG bytes using the active or specified backend."""
+        self._flush_guide_queue()
         eff_b = self._effective_backend(backend)
         if eff_b in ("svg", "pdf", "html"):
             eff_b = "wgpu-quality"
@@ -1461,6 +2045,7 @@ class Figure:
 
     def to_html(self) -> str:
         """Render the figure to a standalone interactive HTML document."""
+        self._flush_guide_queue()
         html = self._handle.to_html()
         if self._external_slots:
             from .external import composite_html
@@ -1470,10 +2055,12 @@ class Figure:
 
     def to_json(self) -> str:
         """Serialize the figure specification to JSON."""
+        self._flush_guide_queue()
         return self._handle.to_json()
 
     def layout_json(self) -> str:
         """Solve and serialize the figure layout geometry to JSON."""
+        self._flush_guide_queue()
         return self._handle.layout_json()
 
     @classmethod
@@ -2046,6 +2633,20 @@ def _apply_axes_projection(
 ) -> None:
     if proj is None:
         return
+    if isinstance(proj, Proj):
+        merged_kw = {**proj.kwargs, **(proj_kw or {})}
+        _apply_axes_projection(
+            ax,
+            handle,
+            proj.name,
+            merged_kw,
+            elev,
+            azim,
+            distance,
+            fov,
+            orthographic,
+        )
+        return
     kw = dict(proj_kw) if proj_kw is not None else {}
 
     # Duck-typed Astropy WCS object -> native pure-Rust FITS WCS projection (including SIP)!
@@ -2344,6 +2945,13 @@ def subplots(
     abcloc: str | None = None,
     abc_loc: str | None = None,
     align_row_titles: bool = False,
+    outerpad: Any = None,
+    innerpad: Any = None,
+    panelpad: Any = None,
+    wequal: bool | None = None,
+    hequal: bool | None = None,
+    tight: bool | None = None,
+    align: bool | None = None,
 ) -> tuple[Figure, Axes | AxesGrid]:
     """Create a figure and a grid (or integer mosaic array) of subplots with UltraPlot defaults.
 
@@ -2480,6 +3088,8 @@ def subplots(
 
     final_size_in = (float(sz_w), float(sz_h)) if (sz_w is not None and sz_h is not None) else None
 
+    eff_align_row_titles = bool(align_row_titles) or (align is True)
+
     if is_mosaic:
         assert mosaic_cells is not None
         handle = FigureHandle.from_mosaic(
@@ -2497,7 +3107,7 @@ def subplots(
             size_in=final_size_in,
             dpi=eff_dpi,
             theme_name=eff_theme,
-            align_row_titles=bool(align_row_titles),
+            align_row_titles=eff_align_row_titles,
         )
         fig = Figure(
             handle,
@@ -2521,9 +3131,19 @@ def subplots(
             size_in=final_size_in,
             dpi=eff_dpi,
             theme_name=eff_theme,
-            align_row_titles=bool(align_row_titles),
+            align_row_titles=eff_align_row_titles,
         )
         fig = Figure(handle, nrows=grid_rows, ncols=grid_cols, backend=backend)
+
+    fig._layout_options = {
+        "outerpad": outerpad,
+        "innerpad": innerpad,
+        "panelpad": panelpad,
+        "wequal": wequal,
+        "hequal": hequal,
+        "tight": tight,
+        "align": align,
+    }
 
     # Wire explicit `rc` overrides, 5-level share levels, grid spacing, and super-labels.
     ov = rc.to_theme_override()
@@ -2538,7 +3158,11 @@ def subplots(
         else (
             space
             if space is not None
-            else (rc["subplots.wspace"] if rc.is_explicit("subplots.wspace") else None)
+            else (
+                innerpad
+                if innerpad is not None
+                else (rc["subplots.wspace"] if rc.is_explicit("subplots.wspace") else None)
+            )
         )
     )
     eff_hspace = (
@@ -2547,16 +3171,27 @@ def subplots(
         else (
             space
             if space is not None
-            else (rc["subplots.hspace"] if rc.is_explicit("subplots.hspace") else None)
+            else (
+                innerpad
+                if innerpad is not None
+                else (rc["subplots.hspace"] if rc.is_explicit("subplots.hspace") else None)
+            )
         )
     )
     ws_pt = _coerce_spacing_pt(eff_wspace)
     hs_pt = _coerce_spacing_pt(eff_hspace)
-    l_pt = _coerce_spacing_pt(left)
-    r_pt = _coerce_spacing_pt(right)
-    t_pt = _coerce_spacing_pt(top)
-    b_pt = _coerce_spacing_pt(bottom)
-    if any(v is not None for v in (ws_pt, hs_pt, l_pt, r_pt, t_pt, b_pt)):
+    op_pt = _coerce_spacing_pt(outerpad)
+    ip_pt = _coerce_spacing_pt(innerpad)
+    pp_pt = _coerce_spacing_pt(panelpad)
+    l_pt = _coerce_spacing_pt(left) if left is not None else op_pt
+    r_pt = _coerce_spacing_pt(right) if right is not None else op_pt
+    t_pt = _coerce_spacing_pt(top) if top is not None else op_pt
+    b_pt = _coerce_spacing_pt(bottom) if bottom is not None else op_pt
+    eff_align_labels = bool(align) if align is not None else None
+    if any(
+        v is not None
+        for v in (ws_pt, hs_pt, l_pt, r_pt, t_pt, b_pt, op_pt, ip_pt, pp_pt, eff_align_labels)
+    ):
         handle.set_grid_spacing(
             wspace_pt=ws_pt,
             hspace_pt=hs_pt,
@@ -2564,6 +3199,10 @@ def subplots(
             right_pad_pt=r_pt,
             top_pad_pt=t_pt,
             bottom_pad_pt=b_pt,
+            align_labels=eff_align_labels,
+            outer_pad_pt=op_pt,
+            inner_pad_pt=ip_pt,
+            panel_pad_pt=pp_pt,
         )
 
     if any(v is not None for v in (leftlabels, rightlabels, toplabels, bottomlabels)):
@@ -2609,7 +3248,7 @@ def subplots(
                 return eff_proj_kw[idx]
             return None
 
-        if isinstance(eff_proj, str) or _extract_astropy_wcs_params(eff_proj) is not None:
+        if isinstance(eff_proj, (str, Proj)) or _extract_astropy_wcs_params(eff_proj) is not None:
             for idx, (ax, num) in enumerate(zip(fig._axes, subplot_nums)):
                 _apply_axes_projection(
                     ax, handle, eff_proj, _kw_for(idx, num), elev, azim, distance, fov, orthographic

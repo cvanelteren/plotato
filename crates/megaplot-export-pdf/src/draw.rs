@@ -1321,6 +1321,42 @@ fn render_axes_2d(
 
         let dir_x = ax_layout.tick_dir_x.unwrap_or(theme.tick_direction);
         let dir_y = ax_layout.tick_dir_y.unwrap_or(theme.tick_direction);
+        let major_len_x = ax_layout
+            .xtick_len_pt
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(theme.tick_major_size);
+        let major_len_y = ax_layout
+            .ytick_len_pt
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(theme.tick_major_size);
+        let major_w_x = ax_layout
+            .xtick_width_pt
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .unwrap_or(theme.tick_major_width);
+        let major_w_y = ax_layout
+            .ytick_width_pt
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .unwrap_or(theme.tick_major_width);
+        let minor_len_x = if ax_layout.xtick_len_pt.is_some() {
+            major_len_x * 0.6
+        } else {
+            theme.tick_minor_size
+        };
+        let minor_len_y = if ax_layout.ytick_len_pt.is_some() {
+            major_len_y * 0.6
+        } else {
+            theme.tick_minor_size
+        };
+        let minor_w_x = if ax_layout.xtick_width_pt.is_some() {
+            (major_w_x * 0.75).max(0.25)
+        } else {
+            theme.tick_minor_width
+        };
+        let minor_w_y = if ax_layout.ytick_width_pt.is_some() {
+            (major_w_y * 0.75).max(0.25)
+        } else {
+            theme.tick_minor_width
+        };
         let tick_in_out = |size: f64, dir: TickDirection| -> (f64, f64) {
             match dir {
                 TickDirection::Out => (0.0, size),
@@ -1334,12 +1370,12 @@ fn render_axes_2d(
                 TickDirection::In => 0.0,
             }
         };
-        let (tick_in_x, tick_out_x) = tick_in_out(theme.tick_major_size, dir_x);
-        let (minor_in_x, minor_out_x) = tick_in_out(theme.tick_minor_size, dir_x);
-        let out_reserve_x = out_reserve_dir(theme.tick_major_size, dir_x);
-        let (tick_in_y, tick_out_y) = tick_in_out(theme.tick_major_size, dir_y);
-        let (minor_in_y, minor_out_y) = tick_in_out(theme.tick_minor_size, dir_y);
-        let out_reserve_y = out_reserve_dir(theme.tick_major_size, dir_y);
+        let (tick_in_x, tick_out_x) = tick_in_out(major_len_x, dir_x);
+        let (minor_in_x, minor_out_x) = tick_in_out(minor_len_x, dir_x);
+        let out_reserve_x = out_reserve_dir(major_len_x, dir_x);
+        let (tick_in_y, tick_out_y) = tick_in_out(major_len_y, dir_y);
+        let (minor_in_y, minor_out_y) = tick_in_out(minor_len_y, dir_y);
+        let out_reserve_y = out_reserve_dir(major_len_y, dir_y);
 
         let tick_fs_x = ax_layout
             .tick_label_size_x
@@ -1368,25 +1404,27 @@ fn render_axes_2d(
             } else {
                 (x_tick_y - minor_in_x, x_tick_y + minor_out_x)
             };
-            for tick in &ax_layout.x_ticks.major {
-                if let Some(cx) = mapper.map_x(tick.value)
-                    && cx >= sx0 - 0.5
-                    && cx <= sx1 + 0.5
-                {
-                    stroke_line(
-                        surface,
-                        cx,
-                        ty0,
-                        cx,
-                        ty1,
-                        x_tick_col,
-                        theme.tick_major_width,
-                        &[],
-                        LineCap::Butt,
-                    );
+            if major_len_x > 0.0 {
+                for tick in &ax_layout.x_ticks.major {
+                    if let Some(cx) = mapper.map_x(tick.value)
+                        && cx >= sx0 - 0.5
+                        && cx <= sx1 + 0.5
+                    {
+                        stroke_line(
+                            surface,
+                            cx,
+                            ty0,
+                            cx,
+                            ty1,
+                            x_tick_col,
+                            major_w_x,
+                            &[],
+                            LineCap::Butt,
+                        );
+                    }
                 }
             }
-            if ax.config.minor_ticks_x.unwrap_or(theme.tick_minor_visible) {
+            if ax.config.minor_ticks_x.unwrap_or(theme.tick_minor_visible) && minor_len_x > 0.0 {
                 for &v in &ax_layout.x_ticks.minor {
                     if let Some(cx) = mapper.map_x(v)
                         && cx >= sx0 - 0.5
@@ -1399,7 +1437,7 @@ fn render_axes_2d(
                             cx,
                             my1,
                             x_tick_col,
-                            theme.tick_minor_width,
+                            minor_w_x,
                             &[],
                             LineCap::Butt,
                         );
@@ -1463,25 +1501,27 @@ fn render_axes_2d(
             } else {
                 (y_tick_x - minor_out_y, y_tick_x + minor_in_y)
             };
-            for tick in &ax_layout.y_ticks.major {
-                if let Some(cy) = mapper.map_y(tick.value)
-                    && cy >= sy0 - 0.5
-                    && cy <= sy1 + 0.5
-                {
-                    stroke_line(
-                        surface,
-                        tx0,
-                        cy,
-                        tx1,
-                        cy,
-                        y_tick_col,
-                        theme.tick_major_width,
-                        &[],
-                        LineCap::Butt,
-                    );
+            if major_len_y > 0.0 {
+                for tick in &ax_layout.y_ticks.major {
+                    if let Some(cy) = mapper.map_y(tick.value)
+                        && cy >= sy0 - 0.5
+                        && cy <= sy1 + 0.5
+                    {
+                        stroke_line(
+                            surface,
+                            tx0,
+                            cy,
+                            tx1,
+                            cy,
+                            y_tick_col,
+                            major_w_y,
+                            &[],
+                            LineCap::Butt,
+                        );
+                    }
                 }
             }
-            if ax.config.minor_ticks_y.unwrap_or(theme.tick_minor_visible) {
+            if ax.config.minor_ticks_y.unwrap_or(theme.tick_minor_visible) && minor_len_y > 0.0 {
                 for &v in &ax_layout.y_ticks.minor {
                     if let Some(cy) = mapper.map_y(v)
                         && cy >= sy0 - 0.5
@@ -1494,7 +1534,7 @@ fn render_axes_2d(
                             mx1,
                             cy,
                             y_tick_col,
-                            theme.tick_minor_width,
+                            minor_w_y,
                             &[],
                             LineCap::Butt,
                         );
@@ -2098,22 +2138,85 @@ fn render_secondary_axes(
     }
 }
 
-fn draw_axes_texts(surface: &mut Surface<'_>, ax_layout: &AxesLayout, fonts: &FontPack) {
-    if let Some(ref t) = ax_layout.title {
+fn draw_styled_positioned_text(
+    surface: &mut Surface<'_>,
+    fonts: &FontPack,
+    t: &megaplot_layout::PositionedText,
+    border: bool,
+    bbox: bool,
+) {
+    if bbox {
+        let tw = fonts.measure_line_width(&t.text, t.font_size, t.weight);
+        let th = t.font_size * 1.22;
+        let pad_x = 2.5;
+        let pad_y = 1.5;
+        let bx = match t.align {
+            TextAlign::Left => t.x - pad_x,
+            TextAlign::Center => t.x - 0.5 * tw - pad_x,
+            TextAlign::Right => t.x - tw - pad_x,
+        };
+        let by = t.y - 0.5 * th - pad_y;
+        let r = Rect::new(bx, by, tw + 2.0 * pad_x, th + 2.0 * pad_y);
+        let pts = rounded_rect_points(r, 1.5);
+        fill_stroke_polygon(
+            surface,
+            &pts,
+            Some(Color::WHITE.with_alpha(0.82)),
+            Some((Color::BLACK.with_alpha(0.65), 0.5)),
+        );
+    }
+    if border {
+        draw_positioned_text_with_halo(surface, fonts, t, Color::WHITE, 2.5);
+    } else {
         draw_positioned_text(surface, fonts, t);
     }
+}
+
+fn rounded_rect_points(r: Rect, radius: f64) -> Vec<[f64; 2]> {
+    let rx = radius.clamp(0.0, 0.5 * r.width.min(r.height));
+    if rx <= 1e-4 {
+        return vec![
+            [r.x, r.y],
+            [r.right(), r.y],
+            [r.right(), r.bottom()],
+            [r.x, r.bottom()],
+        ];
+    }
+    let segs = 6usize;
+    let mut pts = Vec::with_capacity(4 * (segs + 1));
+    let corners = [
+        (r.right() - rx, r.y + rx, -std::f64::consts::FRAC_PI_2, 0.0),
+        (r.right() - rx, r.bottom() - rx, 0.0, std::f64::consts::FRAC_PI_2),
+        (r.x + rx, r.bottom() - rx, std::f64::consts::FRAC_PI_2, std::f64::consts::PI),
+        (r.x + rx, r.y + rx, std::f64::consts::PI, 1.5 * std::f64::consts::PI),
+    ];
+    for (cx, cy, a0, a1) in corners {
+        for k in 0..=segs {
+            let a = a0 + (a1 - a0) * (k as f64) / (segs as f64);
+            pts.push([cx + rx * a.cos(), cy + rx * a.sin()]);
+        }
+    }
+    pts
+}
+
+fn draw_axes_texts(surface: &mut Surface<'_>, ax_layout: &AxesLayout, fonts: &FontPack) {
+    if let Some(ref t) = ax_layout.title {
+        draw_styled_positioned_text(surface, fonts, t, ax_layout.title_border, ax_layout.title_bbox);
+    }
     for t in &ax_layout.extra_titles {
-        draw_positioned_text(surface, fonts, t);
+        draw_styled_positioned_text(surface, fonts, t, ax_layout.title_border, ax_layout.title_bbox);
     }
     if let Some(ref abc) = ax_layout.abc_label {
         let pb = ax_layout.plot_box;
         let inside_plot =
             abc.x >= pb.x && abc.x <= pb.right() && abc.y >= pb.y && abc.y <= pb.bottom();
-        if inside_plot {
-            draw_positioned_text_with_halo(surface, fonts, abc, Color::WHITE, 2.5);
-        } else {
-            draw_positioned_text(surface, fonts, abc);
-        }
+        draw_styled_positioned_text(
+            surface,
+            fonts,
+            abc,
+            ax_layout.abc_border || inside_plot,
+            ax_layout.abc_bbox,
+        );
     }
     if let Some(ref xl) = ax_layout.xlabel {
         draw_positioned_text(surface, fonts, xl);
@@ -9063,20 +9166,22 @@ fn render_axes_3d(
     render_3d_axis_labels(surface, ax, ax_layout, cam, theme, fonts);
 
     if let Some(ref t) = ax_layout.title {
-        draw_positioned_text(surface, fonts, t);
+        draw_styled_positioned_text(surface, fonts, t, ax_layout.title_border, ax_layout.title_bbox);
     }
     for t in &ax_layout.extra_titles {
-        draw_positioned_text(surface, fonts, t);
+        draw_styled_positioned_text(surface, fonts, t, ax_layout.title_border, ax_layout.title_bbox);
     }
     if let Some(ref abc) = ax_layout.abc_label {
         let pb = ax_layout.plot_box;
         let inside_plot =
             abc.x >= pb.x && abc.x <= pb.right() && abc.y >= pb.y && abc.y <= pb.bottom();
-        if inside_plot {
-            draw_positioned_text_with_halo(surface, fonts, abc, Color::WHITE, 2.5);
-        } else {
-            draw_positioned_text(surface, fonts, abc);
-        }
+        draw_styled_positioned_text(
+            surface,
+            fonts,
+            abc,
+            ax_layout.abc_border || inside_plot,
+            ax_layout.abc_bbox,
+        );
     }
 
     Ok(())
@@ -9268,7 +9373,11 @@ fn render_colorbar(
     let has_max = matches!(cb.extend, ColorbarExtend::Max | ColorbarExtend::Both);
     let thickness = if cb.horizontal { full.height } else { full.width };
     let full_len = if cb.horizontal { full.width } else { full.height };
-    let cap_len = (0.65 * thickness).min(0.18 * full_len);
+    let cap_len = if let Some(custom_cap) = cb.extend_size_pt.filter(|v| v.is_finite() && *v > 0.0) {
+        custom_cap.min(0.35 * full_len)
+    } else {
+        (0.65 * thickness).min(0.18 * full_len)
+    };
     let min_in = if has_min { cap_len } else { 0.0 };
     let max_in = if has_max { cap_len } else { 0.0 };
     let rect = if cb.horizontal {
@@ -9460,85 +9569,128 @@ fn render_colorbar(
         Ok(())
     });
 
-    if has_min {
-        let min_pts: [[f64; 2]; 3] = if cb.horizontal {
-            [
-                [rect.x, rect.y],
-                [rect.x, rect.bottom()],
-                [full.x, rect.center_y()],
-            ]
-        } else {
-            [
-                [rect.x, rect.bottom()],
-                [rect.right(), rect.bottom()],
-                [rect.center_x(), full.bottom()],
-            ]
-        };
-        fill_stroke_polygon(surface, &min_pts, Some(sample_at_pos(0.0)), None);
-    }
-    if has_max {
-        let max_pts: [[f64; 2]; 3] = if cb.horizontal {
-            [
-                [rect.right(), rect.y],
-                [rect.right(), rect.bottom()],
-                [full.right(), rect.center_y()],
-            ]
-        } else {
-            [
-                [rect.x, rect.y],
-                [rect.right(), rect.y],
-                [rect.center_x(), full.y],
-            ]
-        };
-        fill_stroke_polygon(surface, &max_pts, Some(sample_at_pos(1.0)), None);
-    }
-
-    if theme.colorbar_frameon {
-        if cb.extend == ColorbarExtend::Neither {
+    if cb.extend_rect {
+        if has_min {
+            let min_rect = if cb.horizontal {
+                Rect::new(full.x, rect.y, (rect.x - full.x).max(0.0), rect.height)
+            } else {
+                Rect::new(rect.x, rect.bottom(), rect.width, (full.bottom() - rect.bottom()).max(0.0))
+            };
+            fill_rect(surface, min_rect, sample_at_pos(0.0));
+        }
+        if has_max {
+            let max_rect = if cb.horizontal {
+                Rect::new(rect.right(), rect.y, (full.right() - rect.right()).max(0.0), rect.height)
+            } else {
+                Rect::new(rect.x, full.y, rect.width, (rect.y - full.y).max(0.0))
+            };
+            fill_rect(surface, max_rect, sample_at_pos(1.0));
+        }
+        if theme.colorbar_frameon {
             fill_stroke_rect(
                 surface,
-                rect,
+                full,
                 None,
                 Some((theme.axes_edgecolor, theme.axes_linewidth)),
             );
-        } else {
-            let mut outline: Vec<[f64; 2]> = Vec::with_capacity(6);
-            if cb.horizontal {
-                outline.push([rect.x, rect.y]);
-                outline.push([rect.right(), rect.y]);
-                if has_max {
-                    outline.push([full.right(), rect.center_y()]);
-                }
-                outline.push([rect.right(), rect.bottom()]);
-                outline.push([rect.x, rect.bottom()]);
-                if has_min {
-                    outline.push([full.x, rect.center_y()]);
-                }
+        }
+    } else {
+        if has_min {
+            let min_pts: [[f64; 2]; 3] = if cb.horizontal {
+                [
+                    [rect.x, rect.y],
+                    [rect.x, rect.bottom()],
+                    [full.x, rect.center_y()],
+                ]
             } else {
-                outline.push([rect.x, rect.y]);
-                if has_max {
-                    outline.push([rect.center_x(), full.y]);
+                [
+                    [rect.x, rect.bottom()],
+                    [rect.right(), rect.bottom()],
+                    [rect.center_x(), full.bottom()],
+                ]
+            };
+            fill_stroke_polygon(surface, &min_pts, Some(sample_at_pos(0.0)), None);
+        }
+        if has_max {
+            let max_pts: [[f64; 2]; 3] = if cb.horizontal {
+                [
+                    [rect.right(), rect.y],
+                    [rect.right(), rect.bottom()],
+                    [full.right(), rect.center_y()],
+                ]
+            } else {
+                [
+                    [rect.x, rect.y],
+                    [rect.right(), rect.y],
+                    [rect.center_x(), full.y],
+                ]
+            };
+            fill_stroke_polygon(surface, &max_pts, Some(sample_at_pos(1.0)), None);
+        }
+
+        if theme.colorbar_frameon {
+            if cb.extend == ColorbarExtend::Neither {
+                fill_stroke_rect(
+                    surface,
+                    rect,
+                    None,
+                    Some((theme.axes_edgecolor, theme.axes_linewidth)),
+                );
+            } else {
+                let mut outline: Vec<[f64; 2]> = Vec::with_capacity(6);
+                if cb.horizontal {
+                    outline.push([rect.x, rect.y]);
+                    outline.push([rect.right(), rect.y]);
+                    if has_max {
+                        outline.push([full.right(), rect.center_y()]);
+                    }
+                    outline.push([rect.right(), rect.bottom()]);
+                    outline.push([rect.x, rect.bottom()]);
+                    if has_min {
+                        outline.push([full.x, rect.center_y()]);
+                    }
+                } else {
+                    outline.push([rect.x, rect.y]);
+                    if has_max {
+                        outline.push([rect.center_x(), full.y]);
+                    }
+                    outline.push([rect.right(), rect.y]);
+                    outline.push([rect.right(), rect.bottom()]);
+                    if has_min {
+                        outline.push([rect.center_x(), full.bottom()]);
+                    }
+                    outline.push([rect.x, rect.bottom()]);
                 }
-                outline.push([rect.right(), rect.y]);
-                outline.push([rect.right(), rect.bottom()]);
-                if has_min {
-                    outline.push([rect.center_x(), full.bottom()]);
-                }
-                outline.push([rect.x, rect.bottom()]);
+                stroke_polyline(
+                    surface,
+                    &outline,
+                    theme.axes_edgecolor,
+                    theme.axes_linewidth,
+                    &[],
+                    true,
+                );
             }
-            stroke_polyline(
-                surface,
-                &outline,
-                theme.axes_edgecolor,
-                theme.axes_linewidth,
-                &[],
-                true,
-            );
         }
     }
 
     let span = cb.vmax - cb.vmin;
-    let tick_len = theme.tick_major_size;
+    let tick_len = cb
+        .tick_len_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.tick_major_size);
+    let tick_dir = cb.tick_dir.unwrap_or(TickDirection::Out);
+    let outward_len = match tick_dir {
+        TickDirection::In => 0.0,
+        TickDirection::Out | TickDirection::InOut => tick_len,
+    };
+    let cb_tick_endpoints = |pos: f64, len: f64, positive_outward: bool| -> (f64, f64) {
+        let sign = if positive_outward { 1.0 } else { -1.0 };
+        match tick_dir {
+            TickDirection::Out => (pos, pos + sign * len),
+            TickDirection::In => (pos - sign * len, pos),
+            TickDirection::InOut => (pos - 0.5 * sign * len, pos + 0.5 * sign * len),
+        }
+    };
     let pad = theme.tick_major_pad;
     let tick_side = match (cb.horizontal, cb.tick_loc) {
         (true, Some(s @ (Side::Top | Side::Bottom))) => s,
@@ -9561,22 +9713,25 @@ fn render_colorbar(
         match tick_side {
             Side::Right => {
                 let ty = rect.bottom() - frac * rect.height;
-                stroke_line(
-                    surface,
-                    rect.right(),
-                    ty,
-                    rect.right() + tick_len,
-                    ty,
-                    theme.tick_color,
-                    theme.tick_major_width,
-                    &[],
-                    LineCap::Butt,
-                );
+                if tick_len > 0.0 {
+                    let (x1, x2) = cb_tick_endpoints(rect.right(), tick_len, true);
+                    stroke_line(
+                        surface,
+                        x1,
+                        ty,
+                        x2,
+                        ty,
+                        theme.tick_color,
+                        theme.tick_major_width,
+                        &[],
+                        LineCap::Butt,
+                    );
+                }
                 draw_text_anchored(
                     surface,
                     fonts,
                     &tick.label,
-                    rect.right() + tick_len + pad,
+                    rect.right() + outward_len + pad,
                     ty,
                     theme.tick_label_size,
                     FontWeight::Normal,
@@ -9587,22 +9742,25 @@ fn render_colorbar(
             }
             Side::Left => {
                 let ty = rect.bottom() - frac * rect.height;
-                stroke_line(
-                    surface,
-                    rect.x - tick_len,
-                    ty,
-                    rect.x,
-                    ty,
-                    theme.tick_color,
-                    theme.tick_major_width,
-                    &[],
-                    LineCap::Butt,
-                );
+                if tick_len > 0.0 {
+                    let (x1, x2) = cb_tick_endpoints(rect.x, tick_len, false);
+                    stroke_line(
+                        surface,
+                        x1,
+                        ty,
+                        x2,
+                        ty,
+                        theme.tick_color,
+                        theme.tick_major_width,
+                        &[],
+                        LineCap::Butt,
+                    );
+                }
                 draw_text_anchored(
                     surface,
                     fonts,
                     &tick.label,
-                    rect.x - tick_len - pad,
+                    rect.x - outward_len - pad,
                     ty,
                     theme.tick_label_size,
                     FontWeight::Normal,
@@ -9613,24 +9771,27 @@ fn render_colorbar(
             }
             Side::Bottom => {
                 let tx = rect.x + frac * rect.width;
-                stroke_line(
-                    surface,
-                    tx,
-                    rect.bottom(),
-                    tx,
-                    rect.bottom() + tick_len,
-                    theme.tick_color,
-                    theme.tick_major_width,
-                    &[],
-                    LineCap::Butt,
-                );
+                if tick_len > 0.0 {
+                    let (y1, y2) = cb_tick_endpoints(rect.bottom(), tick_len, true);
+                    stroke_line(
+                        surface,
+                        tx,
+                        y1,
+                        tx,
+                        y2,
+                        theme.tick_color,
+                        theme.tick_major_width,
+                        &[],
+                        LineCap::Butt,
+                    );
+                }
                 let th = theme.tick_label_size * 1.22;
                 draw_text_anchored(
                     surface,
                     fonts,
                     &tick.label,
                     tx,
-                    rect.bottom() + tick_len + pad + 0.5 * th,
+                    rect.bottom() + outward_len + pad + 0.5 * th,
                     theme.tick_label_size,
                     FontWeight::Normal,
                     theme.tick_color,
@@ -9640,24 +9801,27 @@ fn render_colorbar(
             }
             Side::Top => {
                 let tx = rect.x + frac * rect.width;
-                stroke_line(
-                    surface,
-                    tx,
-                    rect.y - tick_len,
-                    tx,
-                    rect.y,
-                    theme.tick_color,
-                    theme.tick_major_width,
-                    &[],
-                    LineCap::Butt,
-                );
+                if tick_len > 0.0 {
+                    let (y1, y2) = cb_tick_endpoints(rect.y, tick_len, false);
+                    stroke_line(
+                        surface,
+                        tx,
+                        y1,
+                        tx,
+                        y2,
+                        theme.tick_color,
+                        theme.tick_major_width,
+                        &[],
+                        LineCap::Butt,
+                    );
+                }
                 let th = theme.tick_label_size * 1.22;
                 draw_text_anchored(
                     surface,
                     fonts,
                     &tick.label,
                     tx,
-                    rect.y - tick_len - pad - 0.5 * th,
+                    rect.y - outward_len - pad - 0.5 * th,
                     theme.tick_label_size,
                     FontWeight::Normal,
                     theme.tick_color,
@@ -9668,8 +9832,156 @@ fn render_colorbar(
         }
     }
 
+    if cb.minor_ticks && tick_len > 0.0 && span.is_finite() && span.abs() >= 1e-30 {
+        let minor_len = (tick_len * 0.6).min(theme.tick_minor_size.max(tick_len * 0.5));
+        for &mv in &cb.ticks.minor {
+            if !mv.is_finite() {
+                continue;
+            }
+            let Some(raw_frac) = pos_of_value(mv) else {
+                continue;
+            };
+            if !(-1e-6..=1.0 + 1e-6).contains(&raw_frac) {
+                continue;
+            }
+            let frac = raw_frac.clamp(0.0, 1.0);
+            match tick_side {
+                Side::Right => {
+                    let ty = rect.bottom() - frac * rect.height;
+                    let (x1, x2) = cb_tick_endpoints(rect.right(), minor_len, true);
+                    stroke_line(surface, x1, ty, x2, ty, theme.tick_color, theme.tick_minor_width, &[], LineCap::Butt);
+                }
+                Side::Left => {
+                    let ty = rect.bottom() - frac * rect.height;
+                    let (x1, x2) = cb_tick_endpoints(rect.x, minor_len, false);
+                    stroke_line(surface, x1, ty, x2, ty, theme.tick_color, theme.tick_minor_width, &[], LineCap::Butt);
+                }
+                Side::Bottom => {
+                    let tx = rect.x + frac * rect.width;
+                    let (y1, y2) = cb_tick_endpoints(rect.bottom(), minor_len, true);
+                    stroke_line(surface, tx, y1, tx, y2, theme.tick_color, theme.tick_minor_width, &[], LineCap::Butt);
+                }
+                Side::Top => {
+                    let tx = rect.x + frac * rect.width;
+                    let (y1, y2) = cb_tick_endpoints(rect.y, minor_len, false);
+                    stroke_line(surface, tx, y1, tx, y2, theme.tick_color, theme.tick_minor_width, &[], LineCap::Butt);
+                }
+            }
+        }
+    }
+
     if let Some(ref lbl) = cb.label {
         draw_positioned_text(surface, fonts, lbl);
+    }
+}
+
+fn pdf_swatch_kind_tag(kind: &LegendSwatchKind) -> u8 {
+    match kind {
+        LegendSwatchKind::Line { .. } => 0,
+        LegendSwatchKind::Marker { .. } => 1,
+        LegendSwatchKind::Patch => 2,
+        LegendSwatchKind::Tuple(_) => 3,
+    }
+}
+
+fn render_legend_swatch_pdf(
+    surface: &mut Surface<'_>,
+    sr: Rect,
+    entry: &megaplot_core::LegendEntry,
+    item_edge: Option<Color>,
+    item_ms: Option<f64>,
+    item_hatch: Option<HatchPattern>,
+    theme: &Theme,
+) {
+    let col = entry.color;
+    match &entry.kind {
+        LegendSwatchKind::Line {
+            linewidth,
+            linestyle,
+            marker,
+        } => {
+            if *linestyle != LineStyle::None && *linewidth > 0.0 {
+                let dash = linestyle.dash_array(*linewidth);
+                stroke_line(
+                    surface,
+                    sr.x,
+                    sr.center_y(),
+                    sr.right(),
+                    sr.center_y(),
+                    col,
+                    *linewidth,
+                    &dash,
+                    LineCap::Butt,
+                );
+            }
+            if *marker != MarkerShape::None {
+                let r = item_ms
+                    .filter(|s| s.is_finite() && *s > 0.0)
+                    .map(|s| 0.5 * s)
+                    .unwrap_or_else(|| (0.38 * sr.height).min(3.0));
+                let edge = item_edge
+                    .filter(|ec| ec.a > 0.0)
+                    .map(|ec| (ec, theme.patch_linewidth.max(0.4)));
+                draw_marker(surface, sr.center_x(), sr.center_y(), r, *marker, col, edge);
+            }
+        }
+        LegendSwatchKind::Marker { marker } => {
+            let shape = if *marker == MarkerShape::None {
+                MarkerShape::Circle
+            } else {
+                *marker
+            };
+            let r = item_ms
+                .filter(|s| s.is_finite() && *s > 0.0)
+                .map(|s| 0.5 * s)
+                .unwrap_or_else(|| (0.42 * sr.height).min(3.4));
+            let edge = item_edge
+                .filter(|ec| ec.a > 0.0)
+                .map(|ec| (ec, theme.patch_linewidth.max(0.4)));
+            draw_marker(surface, sr.center_x(), sr.center_y(), r, shape, col, edge);
+        }
+        LegendSwatchKind::Patch => {
+            let edge_col = item_edge.unwrap_or(theme.patch_edgecolor);
+            fill_stroke_rect(surface, sr, Some(col), None);
+            if let Some(h) = item_hatch
+                && !h.is_none()
+            {
+                let _ = draw_hatch_in_rect(
+                    surface,
+                    sr,
+                    h,
+                    hatch_stroke_color(Some(edge_col), col.a, theme),
+                );
+            }
+            if edge_col.a > 0.0 && theme.patch_linewidth > 0.0 {
+                fill_stroke_rect(surface, sr, None, Some((edge_col, theme.patch_linewidth)));
+            }
+        }
+        LegendSwatchKind::Tuple(sub_entries) => {
+            let n = sub_entries.len();
+            if n == 0 {
+                return;
+            }
+            let first_tag = pdf_swatch_kind_tag(&sub_entries[0].kind);
+            let homogeneous = n > 1 && sub_entries.iter().all(|s| pdf_swatch_kind_tag(&s.kind) == first_tag);
+            for (k, sub) in sub_entries.iter().enumerate() {
+                let sub_rect = if homogeneous {
+                    let sub_w = sr.width / (n as f64);
+                    Rect::new(sr.x + (k as f64) * sub_w, sr.y, sub_w, sr.height)
+                } else {
+                    sr
+                };
+                render_legend_swatch_pdf(
+                    surface,
+                    sub_rect,
+                    sub,
+                    sub.edgecolor,
+                    sub.markersize,
+                    sub.hatch,
+                    theme,
+                );
+            }
+        }
     }
 }
 
@@ -9680,13 +9992,35 @@ fn render_legend(
     fonts: &FontPack,
 ) {
     if leg.frameon {
+        let r = leg.box_rect;
+        let rx = if leg.fancybox { 3.5 } else { 0.0 };
+        if leg.shadow {
+            let sh = Rect::new(r.x + 2.0, r.y + 2.0, r.width, r.height);
+            let shadow_col = Color::BLACK.with_alpha(0.18);
+            if rx > 0.0 {
+                let pts = rounded_rect_points(sh, rx);
+                fill_stroke_polygon(surface, &pts, Some(shadow_col), None);
+            } else {
+                fill_rect(surface, sh, shadow_col);
+            }
+        }
         let fill = leg.facecolor.with_alpha(leg.facecolor.a * leg.framealpha);
-        fill_stroke_rect(
-            surface,
-            leg.box_rect,
-            Some(fill),
-            Some((leg.edgecolor, theme.axes_linewidth)),
-        );
+        if rx > 0.0 {
+            let pts = rounded_rect_points(r, rx);
+            fill_stroke_polygon(
+                surface,
+                &pts,
+                Some(fill),
+                Some((leg.edgecolor, theme.axes_linewidth)),
+            );
+        } else {
+            fill_stroke_rect(
+                surface,
+                r,
+                Some(fill),
+                Some((leg.edgecolor, theme.axes_linewidth)),
+            );
+        }
     }
 
     if let Some(ref title) = leg.title {
@@ -9695,75 +10029,10 @@ fn render_legend(
 
     for item in &leg.items {
         let sr = item.swatch_rect;
-        let col = item.entry.color;
-        match item.entry.kind {
-            LegendSwatchKind::Line {
-                linewidth,
-                linestyle,
-                marker,
-            } => {
-                if linestyle != LineStyle::None && linewidth > 0.0 {
-                    let dash = linestyle.dash_array(linewidth);
-                    stroke_line(
-                        surface,
-                        sr.x,
-                        sr.center_y(),
-                        sr.right(),
-                        sr.center_y(),
-                        col,
-                        linewidth,
-                        &dash,
-                        LineCap::Butt,
-                    );
-                }
-                if marker != MarkerShape::None {
-                    let r = item
-                        .markersize
-                        .filter(|s| s.is_finite() && *s > 0.0)
-                        .map(|s| 0.5 * s)
-                        .unwrap_or_else(|| (0.38 * sr.height).min(3.0));
-                    let edge = item
-                        .edgecolor
-                        .filter(|ec| ec.a > 0.0)
-                        .map(|ec| (ec, theme.patch_linewidth.max(0.4)));
-                    draw_marker(surface, sr.center_x(), sr.center_y(), r, marker, col, edge);
-                }
-            }
-            LegendSwatchKind::Marker { marker } => {
-                let shape = if marker == MarkerShape::None {
-                    MarkerShape::Circle
-                } else {
-                    marker
-                };
-                let r = item
-                    .markersize
-                    .filter(|s| s.is_finite() && *s > 0.0)
-                    .map(|s| 0.5 * s)
-                    .unwrap_or_else(|| (0.42 * sr.height).min(3.4));
-                let edge = item
-                    .edgecolor
-                    .filter(|ec| ec.a > 0.0)
-                    .map(|ec| (ec, theme.patch_linewidth.max(0.4)));
-                draw_marker(surface, sr.center_x(), sr.center_y(), r, shape, col, edge);
-            }
-            LegendSwatchKind::Patch => {
-                let edge_col = item.edgecolor.unwrap_or(theme.patch_edgecolor);
-                fill_stroke_rect(surface, sr, Some(col), None);
-                if let Some(h) = item.hatch
-                    && !h.is_none()
-                {
-                    let _ = draw_hatch_in_rect(
-                        surface,
-                        sr,
-                        h,
-                        hatch_stroke_color(Some(edge_col), col.a, theme),
-                    );
-                }
-                if edge_col.a > 0.0 && theme.patch_linewidth > 0.0 {
-                    fill_stroke_rect(surface, sr, None, Some((edge_col, theme.patch_linewidth)));
-                }
-            }
-        }
+        let item_edge = item.edgecolor.or(item.entry.edgecolor);
+        let item_ms = item.markersize.or(item.entry.markersize);
+        let item_hatch = item.hatch.or(item.entry.hatch);
+        render_legend_swatch_pdf(surface, sr, &item.entry, item_edge, item_ms, item_hatch, theme);
 
         draw_text_anchored(
             surface,

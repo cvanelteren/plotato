@@ -645,6 +645,7 @@ mod tests {
             width_pt: 28.0,
             pad_pt: 4.0,
             axes: Box::new(top_panel),
+            share: true,
         });
 
         // Axes 1: Geo + twin_x

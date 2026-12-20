@@ -507,11 +507,12 @@ def _mp_align_labels() -> bytes:
         refnum=2,
         refwidth=1.5,
         span=False,
+        align=1,
         dpi=DPI,
     )
     fig.format(xlabel="xlabel", ylabel="ylabel", abc="A.", abcloc="ul")
     axs[0].set_ylim(10000, 20000)
-    axs[-1].panel_axes("bottom")
+    axs[-1].panel_axes("bottom", share=False)
     return fig.to_png()
 
 
@@ -524,11 +525,14 @@ def _mp_outer_align() -> bytes:
     ax.colorbar(
         "magma",
         loc="top",
+        ticklen=0,
         tickloc="bottom",
         align="left",
         shrink=0.5,
         label="Title",
         extend="both",
+        labelloc="top",
+        labelweight="bold",
     )
     ax.colorbar(
         "magma",
@@ -537,12 +541,14 @@ def _mp_outer_align() -> bytes:
         shrink=0.5,
         label="label",
         extend="both",
+        labelrotation=90,
     )
     ax.colorbar(
         "magma",
         loc="right",
         extend="both",
         label="test extensions",
+        labelrotation=90,
     )
     fig.suptitle("Align demo")
     return fig.to_png()
@@ -555,14 +561,17 @@ def _mp_tuple_handles() -> bytes:
     x = np.arange(10, dtype=float)
     stack_data = rng.random((10, 3))
     line_data = 1.0 + 0.5 * (rng.random((10, 3)) - 0.5).cumsum(axis=0)
-    ax.stackplot(x, stack_data.T)
+    ax.fill_between(x, stack_data, stack=True)
     ax.line(x, line_data)
     cycle_cols = mp.Cycle("seaborn", N=3).colors
-    entries = [
-        mp.LegendEntry("joint label (lines)", color=cycle_cols[0], kind="line"),
-        mp.LegendEntry("joint label (patches)", color=cycle_cols[0], kind="patch"),
-    ]
-    ax.entrylegend(entries, loc="bottom", ncol=1)
+    h_lines = tuple(mp.LegendEntry("", color=c, kind="line") for c in cycle_cols)
+    h_patches = tuple(mp.LegendEntry("", color=c, kind="patch") for c in cycle_cols)
+    ax.legend(
+        handles=[h_lines, h_patches],
+        labels=["joint label (lines)", "joint label (patches)"],
+        loc="bottom",
+        ncol=1,
+    )
     return fig.to_png()
 
 
@@ -579,7 +588,7 @@ def _mp_curved_quiver() -> bytes:
     axs[0].streamplot(X, Y, U, V, cmap="viridis")
     axs[0].set_title("streamplot (native)")
 
-    axs[1].quiver(X, Y, U, V)
+    axs[1].quiver(X, Y, U, V, speed, cmap="viridis")
     axs[1].set_title("quiver")
 
     m = axs[2].curved_quiver(
@@ -602,18 +611,16 @@ def _mp_flow_functions() -> bytes:
     _setup_rc()
     rng = _fresh_rng()
     fig, axs = mp.subplots(ncols=2, refwidth=2.8, dpi=DPI)
-    gx = np.arange(10, dtype=float)
-    gy = np.arange(10, dtype=float)
     ax = axs[0]
     for _ in range(2):
         u = rng.random((10, 10))
         v = 5.0 * rng.random((10, 10))
-        ax.streamplot(gx, gy, u, v, label="label")
+        ax.streamplot(u, v, label="label")
 
     qu = rng.random((10, 10))
     qv = 5.0 * rng.random((10, 10))
-    _ = rng.random((10, 10))
-    ax.quiver(qu, qv, label="label")
+    qc = rng.random((10, 10))
+    ax.quiver(qu, qv, qc, label="label")
 
     ax = axs[1]
     ax.quiver(rng.random(10), rng.random(10), label="single")

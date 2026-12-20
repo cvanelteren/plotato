@@ -6,7 +6,9 @@ use megaplot_core::{
     LegendEntry, LegendLocation, LocatorSpec, ScaleKind, Side, Tick, TickResult,
     compute_ticks_with_spec, format_tick, format_tick_with_spec,
 };
-use megaplot_style::{Color, FontWeight, TextAlign, Theme, em_to_pt, estimate_text_size, inches_to_pt};
+use megaplot_style::{
+    Color, FontWeight, TextAlign, Theme, TickDirection, em_to_pt, estimate_text_size, inches_to_pt,
+};
 
 pub const LEGEND_SWATCH_WIDTH_PT: f64 = 14.0;
 const LEGEND_SWATCH_GAP_PT: f64 = 5.0;
@@ -32,6 +34,14 @@ pub struct MeasuredColorbar {
     pub reverse: bool,
     pub tick_loc: Option<Side>,
     pub align: GuideAlign,
+    pub tick_len_pt: Option<f64>,
+    pub tick_dir: Option<TickDirection>,
+    pub minor_ticks: bool,
+    pub label_loc: Option<Side>,
+    pub label_weight: Option<FontWeight>,
+    pub label_rotation: Option<f64>,
+    pub extend_size_pt: Option<f64>,
+    pub extend_rect: bool,
     pub ticks: TickResult,
     pub label: Option<String>,
     pub bar_thickness_pt: f64,
@@ -58,6 +68,14 @@ pub fn measure_colorbar(
     reverse: bool,
     tick_loc: Option<Side>,
     align: GuideAlign,
+    tick_len_pt: Option<f64>,
+    tick_dir: Option<TickDirection>,
+    minor_ticks: bool,
+    label_loc: Option<Side>,
+    label_weight: Option<FontWeight>,
+    label_rotation: Option<f64>,
+    extend_size_pt: Option<f64>,
+    extend_rect: bool,
     label: Option<&str>,
     custom_ticks: Option<&[f64]>,
     locator: Option<&LocatorSpec>,
@@ -106,7 +124,7 @@ pub fn measure_colorbar(
     };
     let target_ticks = if inset.is_some() { 3 } else { 5 };
 
-    let ticks = if let Some(vals) = custom_ticks.filter(|t| !t.is_empty()) {
+    let mut ticks = if let Some(vals) = custom_ticks.filter(|t| !t.is_empty()) {
         let mut sorted: Vec<f64> = vals.iter().copied().filter(|v| v.is_finite()).collect();
         if sorted.is_empty() {
             compute_ticks_with_spec(v0, v1, &tick_scale, target_ticks, locator, formatter)
@@ -158,6 +176,21 @@ pub fn measure_colorbar(
         compute_ticks_with_spec(v0, v1, &tick_scale, target_ticks, None, formatter)
     };
 
+    if minor_ticks && ticks.minor.is_empty() && ticks.major.len() >= 2 {
+        let mut minor_vals = Vec::new();
+        for w in ticks.major.windows(2) {
+            let a = w[0].value;
+            let b = w[1].value;
+            if a.is_finite() && b.is_finite() {
+                for k in 1..5 {
+                    let frac = (k as f64) / 5.0;
+                    minor_vals.push(a + frac * (b - a));
+                }
+            }
+        }
+        ticks.minor = minor_vals;
+    }
+
     let mut tick_max_w = 0.0_f64;
     let mut tick_max_h = 0.0_f64;
     for t in &ticks.major {
@@ -170,21 +203,71 @@ pub fn measure_colorbar(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(ToOwned::to_owned);
+    let label_is_bold = label_weight == Some(FontWeight::Bold);
     let (label_w, label_h) = clean_label
         .as_deref()
-        .map(|s| estimate_text_size(s, theme.label_size, false))
+        .map(|s| estimate_text_size(s, theme.label_size, label_is_bold))
         .unwrap_or((0.0, 0.0));
 
-    let tick_gap_pt = theme.tick_major_size + theme.tick_major_pad;
+    let eff_tick_len = tick_len_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.tick_major_size);
+    let outward_tick_mark = match tick_dir.unwrap_or(TickDirection::Out) {
+        TickDirection::In => 0.0,
+        TickDirection::Out | TickDirection::InOut => eff_tick_len,
+    };
+    let tick_gap_pt = outward_tick_mark + theme.tick_major_pad;
     let label_extra = if clean_label.is_some() {
         theme.label_pad + label_h
     } else {
         0.0
     };
+    let eff_tick_side = tick_loc.unwrap_or(side);
+    let eff_label_side = label_loc.unwrap_or(eff_tick_side);
     let total_extent_pt = if horizontal {
-        bar_thickness_pt + tick_gap_pt + tick_max_h + label_extra
+        let top_tick = if eff_tick_side == Side::Top {
+            tick_gap_pt + tick_max_h
+        } else {
+            0.0
+        };
+        let bot_tick = if eff_tick_side == Side::Bottom {
+            tick_gap_pt + tick_max_h
+        } else {
+            0.0
+        };
+        let top_lbl = if eff_label_side == Side::Top {
+            label_extra
+        } else {
+            0.0
+        };
+        let bot_lbl = if eff_label_side == Side::Bottom {
+            label_extra
+        } else {
+            0.0
+        };
+        bar_thickness_pt + top_tick + top_lbl + bot_tick + bot_lbl
     } else {
-        bar_thickness_pt + tick_gap_pt + tick_max_w + label_extra
+        let left_tick = if eff_tick_side == Side::Left {
+            tick_gap_pt + tick_max_w
+        } else {
+            0.0
+        };
+        let right_tick = if eff_tick_side == Side::Right {
+            tick_gap_pt + tick_max_w
+        } else {
+            0.0
+        };
+        let left_lbl = if eff_label_side == Side::Left {
+            label_extra
+        } else {
+            0.0
+        };
+        let right_lbl = if eff_label_side == Side::Right {
+            label_extra
+        } else {
+            0.0
+        };
+        bar_thickness_pt + left_tick + left_lbl + right_tick + right_lbl
     };
 
     MeasuredColorbar {
@@ -201,6 +284,14 @@ pub fn measure_colorbar(
         reverse,
         tick_loc,
         align,
+        tick_len_pt,
+        tick_dir,
+        minor_ticks,
+        label_loc,
+        label_weight,
+        label_rotation,
+        extend_size_pt,
+        extend_rect,
         ticks,
         label: clean_label,
         bar_thickness_pt,
@@ -264,25 +355,35 @@ pub fn layout_colorbar(
             ),
         };
         let fr = Rect::new(fx, fy, frame_w, frame_h);
+        let label_on_top = measured.label_loc == Some(Side::Top);
+        let bar_y = if label_on_top {
+            fr.y + frame_pad_top + label_extra
+        } else {
+            fr.y + frame_pad_top
+        };
         let bar_rect = Rect::new(
             fr.center_x() - 0.5 * bar_w,
-            fr.y + frame_pad_top,
+            bar_y,
             bar_w,
             bar_h,
         );
         let label = measured.label.as_ref().map(|text| PositionedText {
             text: text.clone(),
             x: bar_rect.center_x(),
-            y: bar_rect.bottom()
-                + measured.tick_gap_pt
-                + measured.tick_max_h
-                + label_gap
-                + 0.5 * measured.label_h,
+            y: if label_on_top {
+                fr.y + frame_pad_top + 0.5 * measured.label_h
+            } else {
+                bar_rect.bottom()
+                    + measured.tick_gap_pt
+                    + measured.tick_max_h
+                    + label_gap
+                    + 0.5 * measured.label_h
+            },
             font_size: theme.label_size,
-            weight: FontWeight::Normal,
+            weight: measured.label_weight.unwrap_or(FontWeight::Normal),
             color: theme.label_color,
             align: TextAlign::Center,
-            rotation_deg: 0.0,
+            rotation_deg: measured.label_rotation.unwrap_or(0.0),
         });
         return ColorbarLayout {
             bar_rect,
@@ -298,6 +399,11 @@ pub fn layout_colorbar(
             draw_edges: measured.draw_edges,
             reverse: measured.reverse,
             tick_loc: measured.tick_loc,
+            tick_len_pt: measured.tick_len_pt,
+            tick_dir: measured.tick_dir,
+            minor_ticks: measured.minor_ticks,
+            extend_size_pt: measured.extend_size_pt,
+            extend_rect: measured.extend_rect,
             ticks: measured.ticks.clone(),
             label,
         };
@@ -315,8 +421,48 @@ pub fn layout_colorbar(
         0.0
     };
     let eff_tick_side = measured.tick_loc.unwrap_or(measured.side);
-    let inner_shift_x = measured.tick_gap_pt + measured.tick_max_w + label_extra;
-    let inner_shift_y = measured.tick_gap_pt + measured.tick_max_h + label_extra;
+    let eff_label_side = measured.label_loc.unwrap_or(eff_tick_side);
+
+    let left_tick = if eff_tick_side == Side::Left {
+        measured.tick_gap_pt + measured.tick_max_w
+    } else {
+        0.0
+    };
+    let right_tick = if eff_tick_side == Side::Right {
+        measured.tick_gap_pt + measured.tick_max_w
+    } else {
+        0.0
+    };
+    let top_tick = if eff_tick_side == Side::Top {
+        measured.tick_gap_pt + measured.tick_max_h
+    } else {
+        0.0
+    };
+    let bot_tick = if eff_tick_side == Side::Bottom {
+        measured.tick_gap_pt + measured.tick_max_h
+    } else {
+        0.0
+    };
+    let left_lbl = if eff_label_side == Side::Left {
+        label_extra
+    } else {
+        0.0
+    };
+    let right_lbl = if eff_label_side == Side::Right {
+        label_extra
+    } else {
+        0.0
+    };
+    let top_lbl = if eff_label_side == Side::Top {
+        label_extra
+    } else {
+        0.0
+    };
+    let bot_lbl = if eff_label_side == Side::Bottom {
+        label_extra
+    } else {
+        0.0
+    };
 
     let bar_rect = match measured.side {
         Side::Right => {
@@ -326,11 +472,7 @@ pub fn layout_colorbar(
                 GuideAlign::Center => anchor_rect.center_y() - 0.5 * h,
                 GuideAlign::End => anchor_rect.bottom() - h,
             };
-            let bx = if eff_tick_side == Side::Left {
-                anchor_rect.right() + measured.pad_pt + inner_shift_x
-            } else {
-                anchor_rect.right() + measured.pad_pt
-            };
+            let bx = anchor_rect.right() + measured.pad_pt + left_tick + left_lbl;
             Rect::new(bx, y, measured.bar_thickness_pt, h)
         }
         Side::Left => {
@@ -340,11 +482,7 @@ pub fn layout_colorbar(
                 GuideAlign::Center => anchor_rect.center_y() - 0.5 * h,
                 GuideAlign::End => anchor_rect.bottom() - h,
             };
-            let bx = if eff_tick_side == Side::Right {
-                anchor_rect.x - measured.pad_pt - inner_shift_x - measured.bar_thickness_pt
-            } else {
-                anchor_rect.x - measured.pad_pt - measured.bar_thickness_pt
-            };
+            let bx = anchor_rect.x - measured.pad_pt - right_tick - right_lbl - measured.bar_thickness_pt;
             Rect::new(bx, y, measured.bar_thickness_pt, h)
         }
         Side::Bottom => {
@@ -354,11 +492,7 @@ pub fn layout_colorbar(
                 GuideAlign::Center => anchor_rect.center_x() - 0.5 * w,
                 GuideAlign::End => anchor_rect.right() - w,
             };
-            let by = if eff_tick_side == Side::Top {
-                anchor_rect.bottom() + measured.pad_pt + inner_shift_y
-            } else {
-                anchor_rect.bottom() + measured.pad_pt
-            };
+            let by = anchor_rect.bottom() + measured.pad_pt + top_tick + top_lbl;
             Rect::new(x, by, w, measured.bar_thickness_pt)
         }
         Side::Top => {
@@ -368,51 +502,31 @@ pub fn layout_colorbar(
                 GuideAlign::Center => anchor_rect.center_x() - 0.5 * w,
                 GuideAlign::End => anchor_rect.right() - w,
             };
-            let by = if eff_tick_side == Side::Bottom {
-                anchor_rect.y - measured.pad_pt - inner_shift_y - measured.bar_thickness_pt
-            } else {
-                anchor_rect.y - measured.pad_pt - measured.bar_thickness_pt
-            };
+            let by = anchor_rect.y - measured.pad_pt - bot_tick - bot_lbl - measured.bar_thickness_pt;
             Rect::new(x, by, w, measured.bar_thickness_pt)
         }
     };
 
     let label = measured.label.as_ref().map(|text| {
-        let (x, y, rotation_deg) = match eff_tick_side {
+        let (x, y, default_rot) = match eff_label_side {
             Side::Right => (
-                bar_rect.right()
-                    + measured.tick_gap_pt
-                    + measured.tick_max_w
-                    + theme.label_pad
-                    + 0.5 * measured.label_h,
+                bar_rect.right() + right_tick + theme.label_pad + 0.5 * measured.label_h,
                 bar_rect.center_y(),
                 -90.0,
             ),
             Side::Left => (
-                bar_rect.x
-                    - measured.tick_gap_pt
-                    - measured.tick_max_w
-                    - theme.label_pad
-                    - 0.5 * measured.label_h,
+                bar_rect.x - left_tick - theme.label_pad - 0.5 * measured.label_h,
                 bar_rect.center_y(),
                 -90.0,
             ),
             Side::Bottom => (
                 bar_rect.center_x(),
-                bar_rect.bottom()
-                    + measured.tick_gap_pt
-                    + measured.tick_max_h
-                    + theme.label_pad
-                    + 0.5 * measured.label_h,
+                bar_rect.bottom() + bot_tick + theme.label_pad + 0.5 * measured.label_h,
                 0.0,
             ),
             Side::Top => (
                 bar_rect.center_x(),
-                bar_rect.y
-                    - measured.tick_gap_pt
-                    - measured.tick_max_h
-                    - theme.label_pad
-                    - 0.5 * measured.label_h,
+                bar_rect.y - top_tick - theme.label_pad - 0.5 * measured.label_h,
                 0.0,
             ),
         };
@@ -421,10 +535,10 @@ pub fn layout_colorbar(
             x,
             y,
             font_size: theme.label_size,
-            weight: FontWeight::Normal,
+            weight: measured.label_weight.unwrap_or(FontWeight::Normal),
             color: theme.label_color,
             align: TextAlign::Center,
-            rotation_deg,
+            rotation_deg: measured.label_rotation.unwrap_or(default_rot),
         }
     });
 
@@ -442,6 +556,11 @@ pub fn layout_colorbar(
         draw_edges: measured.draw_edges,
         reverse: measured.reverse,
         tick_loc: measured.tick_loc,
+        tick_len_pt: measured.tick_len_pt,
+        tick_dir: measured.tick_dir,
+        minor_ticks: measured.minor_ticks,
+        extend_size_pt: measured.extend_size_pt,
+        extend_rect: measured.extend_rect,
         ticks: measured.ticks.clone(),
         label,
     }
@@ -473,6 +592,8 @@ pub struct MeasuredLegend {
     pub edgecolor: Color,
     pub framealpha: f32,
     pub fontsize: f64,
+    pub fancybox: bool,
+    pub shadow: bool,
     pub col_widths: Vec<f64>,
     pub item_widths: Vec<f64>,
     pub row_height: f64,
@@ -500,6 +621,8 @@ pub fn measure_legend(
     facecolor: Option<Color>,
     edgecolor: Option<Color>,
     frame_alpha: Option<f32>,
+    fancybox: Option<bool>,
+    shadow: bool,
     theme: &Theme,
 ) -> MeasuredLegend {
     let fs = fontsize
@@ -612,6 +735,8 @@ pub fn measure_legend(
             .map(|a| a.clamp(0.0, 1.0))
             .unwrap_or(theme.legend_framealpha),
         fontsize: fs,
+        fancybox: fancybox.unwrap_or(false),
+        shadow,
         col_widths,
         item_widths,
         row_height,
@@ -796,5 +921,7 @@ pub fn layout_legend_in_box(
         edgecolor: measured.edgecolor,
         framealpha: measured.framealpha,
         fontsize: measured.fontsize,
+        fancybox: measured.fancybox,
+        shadow: measured.shadow,
     }
 }

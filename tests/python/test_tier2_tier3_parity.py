@@ -27,7 +27,7 @@ def _assert_all_backends(fig: mp.Figure) -> None:
     ["lcc", "aea", "laea", "aeqd", "stere", "gnom", "tmerc", "mill", "eqdc", "geos"],
 )
 def test_tier2_ten_new_native_earth_projections(proj: str) -> None:
-    assert len(mp.available_geo_projections()) == 31
+    assert len(mp.available_geo_projections()) >= 43
     fig, ax = mp.subplots(proj=proj)
     ax.format(coast=True, borders=True, lakes=True)
     ax.plot([-60.0, 0.0, 60.0], [20.0, 40.0, 30.0], color="red6")

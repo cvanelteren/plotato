@@ -5,11 +5,11 @@ use crate::util::{
     normalize_scalar, push_dash_attr, push_opacity_attr, push_positioned_text, push_text,
     write_escaped_xml,
 };
-use megaplot_core::{ColorNorm, ColorbarExtend, FigureSpec, LegendSwatchKind, Side};
+use megaplot_core::{ColorNorm, ColorbarExtend, FigureSpec, LegendEntry, LegendSwatchKind, Side};
 use megaplot_layout::{ColorbarLayout, LegendLayout, Rect};
 use megaplot_style::{
-    Color, Colormap, FontWeight, LineStyle, MarkerShape, TextAlign, Theme, estimate_text_size,
-    format_mathtext,
+    Color, Colormap, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme,
+    TickDirection, estimate_text_size, format_mathtext,
 };
 use std::fmt::Write as _;
 
@@ -199,7 +199,11 @@ pub fn render_colorbar(
         (r.width, r.height)
     };
     let cap_len = if has_min || has_max {
-        (thickness * 0.7).min(length * 0.14).max(0.0)
+        if let Some(custom_cap) = cb.extend_size_pt.filter(|v| v.is_finite() && *v > 0.0) {
+            custom_cap.min(length * 0.35)
+        } else {
+            (thickness * 0.7).min(length * 0.14).max(0.0)
+        }
     } else {
         0.0
     };
@@ -345,111 +349,180 @@ pub fn render_colorbar(
     {
         let min_col = sample_cmap(cmap, 0.0, cb.reverse);
         let max_col = sample_cmap(cmap, 1.0, cb.reverse);
-        let push_fill_cap = |out: &mut String, pts: [(f64, f64); 3], fill: Color| {
-            let _ = write!(
-                out,
-                "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{}\"",
-                pts[0].0,
-                pts[0].1,
-                pts[1].0,
-                pts[1].1,
-                pts[2].0,
-                pts[2].1,
-                fill.to_svg_rgb()
-            );
-            push_opacity_attr(out, "fill-opacity", fill.a);
-            out.push_str(" stroke=\"none\"/>\n");
-        };
-        if cb.horizontal {
-            if has_min {
-                push_fill_cap(
+        if cb.extend_rect {
+            let push_rect_cap = |out: &mut String, x: f64, y: f64, w: f64, h: f64, fill: Color| {
+                let _ = write!(
                     out,
-                    [
-                        (r.x, body.center_y()),
-                        (body.x, body.y),
-                        (body.x, body.bottom()),
-                    ],
-                    min_col,
+                    "<rect x=\"{x:.2}\" y=\"{y:.2}\" width=\"{w:.2}\" height=\"{h:.2}\" fill=\"{}\"",
+                    fill.to_svg_rgb()
                 );
+                push_opacity_attr(out, "fill-opacity", fill.a);
+                out.push_str(" stroke=\"none\"/>\n");
+            };
+            if cb.horizontal {
+                if has_min {
+                    push_rect_cap(out, r.x, body.y, (body.x - r.x).max(0.0), body.height, min_col);
+                }
+                if has_max {
+                    push_rect_cap(
+                        out,
+                        body.right(),
+                        body.y,
+                        (r.right() - body.right()).max(0.0),
+                        body.height,
+                        max_col,
+                    );
+                }
+            } else {
+                if has_min {
+                    push_rect_cap(
+                        out,
+                        body.x,
+                        body.bottom(),
+                        body.width,
+                        (r.bottom() - body.bottom()).max(0.0),
+                        min_col,
+                    );
+                }
+                if has_max {
+                    push_rect_cap(out, body.x, r.y, body.width, (body.y - r.y).max(0.0), max_col);
+                }
             }
-            if has_max {
-                push_fill_cap(
+            if theme.colorbar_frameon {
+                let _ = writeln!(
                     out,
-                    [
-                        (r.right(), body.center_y()),
-                        (body.right(), body.y),
-                        (body.right(), body.bottom()),
-                    ],
-                    max_col,
+                    "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\"/>",
+                    r.x,
+                    r.y,
+                    r.width,
+                    r.height,
+                    theme.axes_edgecolor.to_svg_rgb(),
+                    theme.axes_linewidth
                 );
             }
         } else {
-            if has_min {
-                push_fill_cap(
+            let push_fill_cap = |out: &mut String, pts: [(f64, f64); 3], fill: Color| {
+                let _ = write!(
                     out,
-                    [
-                        (body.center_x(), r.bottom()),
-                        (body.x, body.bottom()),
-                        (body.right(), body.bottom()),
-                    ],
-                    min_col,
+                    "<polygon points=\"{:.2},{:.2} {:.2},{:.2} {:.2},{:.2}\" fill=\"{}\"",
+                    pts[0].0,
+                    pts[0].1,
+                    pts[1].0,
+                    pts[1].1,
+                    pts[2].0,
+                    pts[2].1,
+                    fill.to_svg_rgb()
                 );
-            }
-            if has_max {
-                push_fill_cap(
-                    out,
-                    [
-                        (body.center_x(), r.y),
-                        (body.x, body.y),
-                        (body.right(), body.y),
-                    ],
-                    max_col,
-                );
-            }
-        }
-        if theme.colorbar_frameon {
-            // Single seamless outer perimeter polygon (no internal seam across cap bases)
-            let mut perim: Vec<(f64, f64)> = Vec::with_capacity(6);
+                push_opacity_attr(out, "fill-opacity", fill.a);
+                out.push_str(" stroke=\"none\"/>\n");
+            };
             if cb.horizontal {
-                perim.push((body.x, body.y));
-                perim.push((body.right(), body.y));
-                if has_max {
-                    perim.push((r.right(), body.center_y()));
-                }
-                perim.push((body.right(), body.bottom()));
-                perim.push((body.x, body.bottom()));
                 if has_min {
-                    perim.push((r.x, body.center_y()));
+                    push_fill_cap(
+                        out,
+                        [
+                            (r.x, body.center_y()),
+                            (body.x, body.y),
+                            (body.x, body.bottom()),
+                        ],
+                        min_col,
+                    );
+                }
+                if has_max {
+                    push_fill_cap(
+                        out,
+                        [
+                            (r.right(), body.center_y()),
+                            (body.right(), body.y),
+                            (body.right(), body.bottom()),
+                        ],
+                        max_col,
+                    );
                 }
             } else {
-                perim.push((body.x, body.y));
-                if has_max {
-                    perim.push((body.center_x(), r.y));
-                }
-                perim.push((body.right(), body.y));
-                perim.push((body.right(), body.bottom()));
                 if has_min {
-                    perim.push((body.center_x(), r.bottom()));
+                    push_fill_cap(
+                        out,
+                        [
+                            (body.center_x(), r.bottom()),
+                            (body.x, body.bottom()),
+                            (body.right(), body.bottom()),
+                        ],
+                        min_col,
+                    );
                 }
-                perim.push((body.x, body.bottom()));
-            }
-            out.push_str("<polygon points=\"");
-            for (k, (px, py)) in perim.iter().enumerate() {
-                if k > 0 {
-                    out.push(' ');
+                if has_max {
+                    push_fill_cap(
+                        out,
+                        [
+                            (body.center_x(), r.y),
+                            (body.x, body.y),
+                            (body.right(), body.y),
+                        ],
+                        max_col,
+                    );
                 }
-                let _ = write!(out, "{px:.2},{py:.2}");
             }
-            let _ = writeln!(
-                out,
-                "\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linejoin=\"round\"/>",
-                theme.axes_edgecolor.to_svg_rgb(),
-                theme.axes_linewidth
-            );
+            if theme.colorbar_frameon {
+                // Single seamless outer perimeter polygon (no internal seam across cap bases)
+                let mut perim: Vec<(f64, f64)> = Vec::with_capacity(6);
+                if cb.horizontal {
+                    perim.push((body.x, body.y));
+                    perim.push((body.right(), body.y));
+                    if has_max {
+                        perim.push((r.right(), body.center_y()));
+                    }
+                    perim.push((body.right(), body.bottom()));
+                    perim.push((body.x, body.bottom()));
+                    if has_min {
+                        perim.push((r.x, body.center_y()));
+                    }
+                } else {
+                    perim.push((body.x, body.y));
+                    if has_max {
+                        perim.push((body.center_x(), r.y));
+                    }
+                    perim.push((body.right(), body.y));
+                    perim.push((body.right(), body.bottom()));
+                    if has_min {
+                        perim.push((body.center_x(), r.bottom()));
+                    }
+                    perim.push((body.x, body.bottom()));
+                }
+                out.push_str("<polygon points=\"");
+                for (k, (px, py)) in perim.iter().enumerate() {
+                    if k > 0 {
+                        out.push(' ');
+                    }
+                    let _ = write!(out, "{px:.2},{py:.2}");
+                }
+                let _ = writeln!(
+                    out,
+                    "\" fill=\"none\" stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linejoin=\"round\"/>",
+                    theme.axes_edgecolor.to_svg_rgb(),
+                    theme.axes_linewidth
+                );
+            }
         }
     }
 
-    let tick_len = theme.tick_major_size;
+    let tick_len = cb
+        .tick_len_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.tick_major_size);
+    let tick_dir = cb.tick_dir.unwrap_or(TickDirection::Out);
+    let outward_len = match tick_dir {
+        TickDirection::In => 0.0,
+        TickDirection::Out | TickDirection::InOut => tick_len,
+    };
+    let cb_tick_endpoints = |pos: f64, len: f64, positive_outward: bool| -> (f64, f64) {
+        let sign = if positive_outward { 1.0 } else { -1.0 };
+        match tick_dir {
+            TickDirection::Out => (pos, pos + sign * len),
+            TickDirection::In => (pos - sign * len, pos),
+            TickDirection::InOut => (pos - 0.5 * sign * len, pos + 0.5 * sign * len),
+        }
+    };
     let tick_w = theme.tick_major_width;
     let tick_pad = theme.tick_major_pad;
     let tick_col = theme.tick_color;
@@ -477,17 +550,18 @@ pub fn render_colorbar(
         match tick_side {
             Side::Right => {
                 let ty = body.bottom() - u * body.height;
-                let _ = writeln!(
-                    out,
-                    "<line x1=\"{:.2}\" y1=\"{ty:.2}\" x2=\"{:.2}\" y2=\"{ty:.2}\" stroke=\"{}\" stroke-width=\"{tick_w:.2}\"/>",
-                    body.right(),
-                    body.right() + tick_len,
-                    tick_col.to_svg_rgb()
-                );
+                if tick_len > 0.0 {
+                    let (x1, x2) = cb_tick_endpoints(body.right(), tick_len, true);
+                    let _ = writeln!(
+                        out,
+                        "<line x1=\"{x1:.2}\" y1=\"{ty:.2}\" x2=\"{x2:.2}\" y2=\"{ty:.2}\" stroke=\"{}\" stroke-width=\"{tick_w:.2}\"/>",
+                        tick_col.to_svg_rgb()
+                    );
+                }
                 push_text(
                     out,
                     &t.label,
-                    body.right() + tick_len + tick_pad,
+                    body.right() + outward_len + tick_pad,
                     ty,
                     theme.tick_label_size,
                     FontWeight::Normal,
@@ -498,17 +572,18 @@ pub fn render_colorbar(
             }
             Side::Left => {
                 let ty = body.bottom() - u * body.height;
-                let _ = writeln!(
-                    out,
-                    "<line x1=\"{:.2}\" y1=\"{ty:.2}\" x2=\"{:.2}\" y2=\"{ty:.2}\" stroke=\"{}\" stroke-width=\"{tick_w:.2}\"/>",
-                    body.x - tick_len,
-                    body.x,
-                    tick_col.to_svg_rgb()
-                );
+                if tick_len > 0.0 {
+                    let (x1, x2) = cb_tick_endpoints(body.x, tick_len, false);
+                    let _ = writeln!(
+                        out,
+                        "<line x1=\"{x1:.2}\" y1=\"{ty:.2}\" x2=\"{x2:.2}\" y2=\"{ty:.2}\" stroke=\"{}\" stroke-width=\"{tick_w:.2}\"/>",
+                        tick_col.to_svg_rgb()
+                    );
+                }
                 push_text(
                     out,
                     &t.label,
-                    body.x - tick_len - tick_pad,
+                    body.x - outward_len - tick_pad,
                     ty,
                     theme.tick_label_size,
                     FontWeight::Normal,
@@ -519,18 +594,19 @@ pub fn render_colorbar(
             }
             Side::Bottom => {
                 let tx = body.x + u * body.width;
-                let _ = writeln!(
-                    out,
-                    "<line x1=\"{tx:.2}\" y1=\"{:.2}\" x2=\"{tx:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"{tick_w:.2}\"/>",
-                    body.bottom(),
-                    body.bottom() + tick_len,
-                    tick_col.to_svg_rgb()
-                );
+                if tick_len > 0.0 {
+                    let (y1, y2) = cb_tick_endpoints(body.bottom(), tick_len, true);
+                    let _ = writeln!(
+                        out,
+                        "<line x1=\"{tx:.2}\" y1=\"{y1:.2}\" x2=\"{tx:.2}\" y2=\"{y2:.2}\" stroke=\"{}\" stroke-width=\"{tick_w:.2}\"/>",
+                        tick_col.to_svg_rgb()
+                    );
+                }
                 push_text(
                     out,
                     &t.label,
                     tx,
-                    body.bottom() + tick_len + tick_pad + 0.5 * th,
+                    body.bottom() + outward_len + tick_pad + 0.5 * th,
                     theme.tick_label_size,
                     FontWeight::Normal,
                     tick_col,
@@ -540,18 +616,19 @@ pub fn render_colorbar(
             }
             Side::Top => {
                 let tx = body.x + u * body.width;
-                let _ = writeln!(
-                    out,
-                    "<line x1=\"{tx:.2}\" y1=\"{:.2}\" x2=\"{tx:.2}\" y2=\"{:.2}\" stroke=\"{}\" stroke-width=\"{tick_w:.2}\"/>",
-                    body.y - tick_len,
-                    body.y,
-                    tick_col.to_svg_rgb()
-                );
+                if tick_len > 0.0 {
+                    let (y1, y2) = cb_tick_endpoints(body.y, tick_len, false);
+                    let _ = writeln!(
+                        out,
+                        "<line x1=\"{tx:.2}\" y1=\"{y1:.2}\" x2=\"{tx:.2}\" y2=\"{y2:.2}\" stroke=\"{}\" stroke-width=\"{tick_w:.2}\"/>",
+                        tick_col.to_svg_rgb()
+                    );
+                }
                 push_text(
                     out,
                     &t.label,
                     tx,
-                    body.y - tick_len - tick_pad - 0.5 * th,
+                    body.y - outward_len - tick_pad - 0.5 * th,
                     theme.tick_label_size,
                     FontWeight::Normal,
                     tick_col,
@@ -562,8 +639,218 @@ pub fn render_colorbar(
         }
     }
 
+    if cb.minor_ticks && tick_len > 0.0 {
+        let minor_len = (tick_len * 0.6).min(theme.tick_minor_size.max(tick_len * 0.5));
+        let minor_w = theme.tick_minor_width;
+        let span = cb.vmax - cb.vmin;
+        if span.is_finite() && span.abs() >= 1e-30 {
+            for &mv in &cb.ticks.minor {
+                if !mv.is_finite() {
+                    continue;
+                }
+                let raw_u = (mv - cb.vmin) / span;
+                if !(-1e-6..=1.0 + 1e-6).contains(&raw_u) {
+                    continue;
+                }
+                let u = match &cb.norm {
+                    ColorNorm::Log | ColorNorm::SymLog { .. } => {
+                        cb.norm.normalize(mv, cb.vmin, cb.vmax)
+                    }
+                    _ => normalize_scalar(mv, cb.vmin, cb.vmax),
+                };
+                match tick_side {
+                    Side::Right => {
+                        let ty = body.bottom() - u * body.height;
+                        let (x1, x2) = cb_tick_endpoints(body.right(), minor_len, true);
+                        let _ = writeln!(
+                            out,
+                            "<line x1=\"{x1:.2}\" y1=\"{ty:.2}\" x2=\"{x2:.2}\" y2=\"{ty:.2}\" stroke=\"{}\" stroke-width=\"{minor_w:.2}\"/>",
+                            tick_col.to_svg_rgb()
+                        );
+                    }
+                    Side::Left => {
+                        let ty = body.bottom() - u * body.height;
+                        let (x1, x2) = cb_tick_endpoints(body.x, minor_len, false);
+                        let _ = writeln!(
+                            out,
+                            "<line x1=\"{x1:.2}\" y1=\"{ty:.2}\" x2=\"{x2:.2}\" y2=\"{ty:.2}\" stroke=\"{}\" stroke-width=\"{minor_w:.2}\"/>",
+                            tick_col.to_svg_rgb()
+                        );
+                    }
+                    Side::Bottom => {
+                        let tx = body.x + u * body.width;
+                        let (y1, y2) = cb_tick_endpoints(body.bottom(), minor_len, true);
+                        let _ = writeln!(
+                            out,
+                            "<line x1=\"{tx:.2}\" y1=\"{y1:.2}\" x2=\"{tx:.2}\" y2=\"{y2:.2}\" stroke=\"{}\" stroke-width=\"{minor_w:.2}\"/>",
+                            tick_col.to_svg_rgb()
+                        );
+                    }
+                    Side::Top => {
+                        let tx = body.x + u * body.width;
+                        let (y1, y2) = cb_tick_endpoints(body.y, minor_len, false);
+                        let _ = writeln!(
+                            out,
+                            "<line x1=\"{tx:.2}\" y1=\"{y1:.2}\" x2=\"{tx:.2}\" y2=\"{y2:.2}\" stroke=\"{}\" stroke-width=\"{minor_w:.2}\"/>",
+                            tick_col.to_svg_rgb()
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     if let Some(label) = &cb.label {
         push_positioned_text(out, label);
+    }
+}
+
+fn swatch_kind_tag(kind: &LegendSwatchKind) -> u8 {
+    match kind {
+        LegendSwatchKind::Line { .. } => 0,
+        LegendSwatchKind::Marker { .. } => 1,
+        LegendSwatchKind::Patch => 2,
+        LegendSwatchKind::Tuple(_) => 3,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_legend_swatch(
+    out: &mut String,
+    sr: Rect,
+    entry: &LegendEntry,
+    item_edge: Option<Color>,
+    item_ms: Option<f64>,
+    item_hatch: Option<HatchPattern>,
+    theme: &Theme,
+    hatches: &mut HatchRegistry,
+) {
+    let cy = sr.center_y();
+    let col = entry.color;
+    match &entry.kind {
+        LegendSwatchKind::Line {
+            linewidth,
+            linestyle,
+            marker,
+        } => {
+            if *linestyle != LineStyle::None && *linewidth > 0.0 && col.a > 0.0 {
+                let _ = write!(
+                    out,
+                    "<line x1=\"{:.2}\" y1=\"{cy:.2}\" x2=\"{:.2}\" y2=\"{cy:.2}\" stroke=\"{}\" stroke-width=\"{linewidth:.2}\" stroke-linecap=\"round\"",
+                    sr.x,
+                    sr.right(),
+                    col.to_svg_rgb()
+                );
+                push_opacity_attr(out, "stroke-opacity", col.a);
+                push_dash_attr(out, *linestyle, *linewidth);
+                out.push_str("/>\n");
+            }
+            if *marker != MarkerShape::None {
+                let msize = item_ms
+                    .unwrap_or(theme.marker_size)
+                    .min((sr.height * 1.15).max(3.5));
+                let edge_w = if item_edge.is_some() {
+                    theme.patch_linewidth.max(0.5)
+                } else {
+                    0.0
+                };
+                push_marker(
+                    out,
+                    *marker,
+                    sr.center_x(),
+                    cy,
+                    msize,
+                    col,
+                    item_edge,
+                    edge_w,
+                    1.0,
+                );
+            }
+        }
+        LegendSwatchKind::Marker { marker } => {
+            let msize = item_ms
+                .unwrap_or(theme.marker_size)
+                .min((sr.height * 1.1).max(3.5));
+            let edge_w = if item_edge.is_some() {
+                theme.patch_linewidth.max(0.5)
+            } else {
+                0.0
+            };
+            push_marker(
+                out,
+                *marker,
+                sr.center_x(),
+                cy,
+                msize,
+                col,
+                item_edge,
+                edge_w,
+                1.0,
+            );
+        }
+        LegendSwatchKind::Patch => {
+            let edge_col = item_edge.unwrap_or(theme.patch_edgecolor);
+            let _ = write!(
+                out,
+                "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"{}\"",
+                sr.x,
+                sr.y,
+                sr.width,
+                sr.height,
+                col.to_svg_rgb()
+            );
+            push_opacity_attr(out, "fill-opacity", col.a);
+            if edge_col.a > 0.0 && theme.patch_linewidth > 0.0 {
+                let _ = write!(
+                    out,
+                    " stroke=\"{}\" stroke-width=\"{:.2}\"",
+                    edge_col.to_svg_rgb(),
+                    theme.patch_linewidth
+                );
+                push_opacity_attr(out, "stroke-opacity", edge_col.a);
+            } else {
+                out.push_str(" stroke=\"none\"");
+            }
+            out.push_str("/>\n");
+            if let Some(h) = item_hatch
+                && !h.is_none()
+            {
+                let h_col = crate::hatch::resolve_hatch_color(col, col.a, item_edge, theme);
+                if let Some(hid) = hatches.register(h, h_col, 1.0) {
+                    let _ = writeln!(
+                        out,
+                        "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"url(#{hid})\" stroke=\"none\"/>",
+                        sr.x, sr.y, sr.width, sr.height
+                    );
+                }
+            }
+        }
+        LegendSwatchKind::Tuple(sub_entries) => {
+            let n = sub_entries.len();
+            if n == 0 {
+                return;
+            }
+            let first_tag = swatch_kind_tag(&sub_entries[0].kind);
+            let homogeneous = n > 1 && sub_entries.iter().all(|s| swatch_kind_tag(&s.kind) == first_tag);
+            for (k, sub) in sub_entries.iter().enumerate() {
+                let sub_rect = if homogeneous {
+                    let sub_w = sr.width / (n as f64);
+                    Rect::new(sr.x + (k as f64) * sub_w, sr.y, sub_w, sr.height)
+                } else {
+                    sr
+                };
+                render_legend_swatch(
+                    out,
+                    sub_rect,
+                    sub,
+                    sub.edgecolor,
+                    sub.markersize.filter(|s| s.is_finite() && *s > 0.0),
+                    sub.hatch,
+                    theme,
+                    hatches,
+                );
+            }
+        }
     }
 }
 
@@ -579,16 +866,35 @@ pub fn render_legend(
 
     if legend.frameon {
         let r = legend.box_rect;
+        let rx = if legend.fancybox {
+            3.5_f64.min(0.5 * r.width.min(r.height))
+        } else {
+            0.0
+        };
+        if legend.shadow {
+            let _ = write!(
+                out,
+                "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
+                r.x + 2.0,
+                r.y + 2.0,
+                r.width,
+                r.height,
+            );
+            if rx > 0.0 {
+                let _ = write!(out, " rx=\"{rx:.2}\" ry=\"{rx:.2}\"");
+            }
+            out.push_str(" fill=\"rgb(0,0,0)\" fill-opacity=\"0.18\" stroke=\"none\"/>\n");
+        }
         let fill_alpha = (legend.facecolor.a * legend.framealpha).clamp(0.0, 1.0);
         let _ = write!(
             out,
-            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"{}\"",
-            r.x,
-            r.y,
-            r.width,
-            r.height,
-            legend.facecolor.to_svg_rgb()
+            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\"",
+            r.x, r.y, r.width, r.height,
         );
+        if rx > 0.0 {
+            let _ = write!(out, " rx=\"{rx:.2}\" ry=\"{rx:.2}\"");
+        }
+        let _ = write!(out, " fill=\"{}\"", legend.facecolor.to_svg_rgb());
         push_opacity_attr(out, "fill-opacity", fill_alpha);
         let _ = write!(
             out,
@@ -606,8 +912,6 @@ pub fn render_legend(
 
     for item in &legend.items {
         let sr = item.swatch_rect;
-        let cy = sr.center_y();
-        let col = item.entry.color;
         let item_edge = item.edgecolor.or(item.entry.edgecolor);
         let item_ms = item
             .markersize
@@ -615,105 +919,7 @@ pub fn render_legend(
             .filter(|s| s.is_finite() && *s > 0.0);
         let item_hatch = item.hatch.or(item.entry.hatch);
 
-        match item.entry.kind {
-            LegendSwatchKind::Line {
-                linewidth,
-                linestyle,
-                marker,
-            } => {
-                if linestyle != LineStyle::None && linewidth > 0.0 && col.a > 0.0 {
-                    let _ = write!(
-                        out,
-                        "<line x1=\"{:.2}\" y1=\"{cy:.2}\" x2=\"{:.2}\" y2=\"{cy:.2}\" stroke=\"{}\" stroke-width=\"{linewidth:.2}\" stroke-linecap=\"round\"",
-                        sr.x,
-                        sr.right(),
-                        col.to_svg_rgb()
-                    );
-                    push_opacity_attr(out, "stroke-opacity", col.a);
-                    push_dash_attr(out, linestyle, linewidth);
-                    out.push_str("/>\n");
-                }
-                if marker != MarkerShape::None {
-                    let msize = item_ms
-                        .unwrap_or(theme.marker_size)
-                        .min((sr.height * 1.15).max(3.5));
-                    let edge_w = if item_edge.is_some() {
-                        theme.patch_linewidth.max(0.5)
-                    } else {
-                        0.0
-                    };
-                    push_marker(
-                        out,
-                        marker,
-                        sr.center_x(),
-                        cy,
-                        msize,
-                        col,
-                        item_edge,
-                        edge_w,
-                        1.0,
-                    );
-                }
-            }
-            LegendSwatchKind::Marker { marker } => {
-                let msize = item_ms
-                    .unwrap_or(theme.marker_size)
-                    .min((sr.height * 1.1).max(3.5));
-                let edge_w = if item_edge.is_some() {
-                    theme.patch_linewidth.max(0.5)
-                } else {
-                    0.0
-                };
-                push_marker(
-                    out,
-                    marker,
-                    sr.center_x(),
-                    cy,
-                    msize,
-                    col,
-                    item_edge,
-                    edge_w,
-                    1.0,
-                );
-            }
-            LegendSwatchKind::Patch => {
-                let edge_col = item_edge.unwrap_or(theme.patch_edgecolor);
-                let _ = write!(
-                    out,
-                    "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"{}\"",
-                    sr.x,
-                    sr.y,
-                    sr.width,
-                    sr.height,
-                    col.to_svg_rgb()
-                );
-                push_opacity_attr(out, "fill-opacity", col.a);
-                if edge_col.a > 0.0 && theme.patch_linewidth > 0.0 {
-                    let _ = write!(
-                        out,
-                        " stroke=\"{}\" stroke-width=\"{:.2}\"",
-                        edge_col.to_svg_rgb(),
-                        theme.patch_linewidth
-                    );
-                    push_opacity_attr(out, "stroke-opacity", edge_col.a);
-                } else {
-                    out.push_str(" stroke=\"none\"");
-                }
-                out.push_str("/>\n");
-                if let Some(h) = item_hatch
-                    && !h.is_none()
-                {
-                    let h_col = crate::hatch::resolve_hatch_color(col, col.a, item_edge, theme);
-                    if let Some(hid) = hatches.register(h, h_col, 1.0) {
-                        let _ = writeln!(
-                            out,
-                            "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"url(#{hid})\" stroke=\"none\"/>",
-                            sr.x, sr.y, sr.width, sr.height
-                        );
-                    }
-                }
-            }
-        }
+        render_legend_swatch(out, sr, &item.entry, item_edge, item_ms, item_hatch, theme, hatches);
 
         let _ = write!(
             out,
