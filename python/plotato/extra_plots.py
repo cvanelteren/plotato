@@ -288,31 +288,95 @@ def _annular_sector_poly(
     return np.vstack([outer, inner])
 
 
-def _find_axes_bounds_from_layout(
-    ax: Any,
-) -> tuple[tuple[float, float], tuple[float, float]] | None:
+def _normalize_twin_layout_entry(
+    host: Mapping[str, Any],
+    twin: Mapping[str, Any],
+    default_kind: str,
+) -> dict[str, Any]:
+    """Build an AxesLayout-compatible dict for a `TwinAxisLayout` entry."""
+    if twin.get("x_bounds") is not None and twin.get("y_bounds") is not None:
+        out = dict(twin)
+        if out.get("plot_box") is None and host.get("plot_box") is not None:
+            out["plot_box"] = host["plot_box"]
+        return out
+
+    kind_raw = str(twin.get("kind") or default_kind).strip().lower()
+    side_raw = str(twin.get("side") or "").strip().lower()
+    is_twin_y = kind_raw in ("twiny", "twin_y", "y") or (
+        kind_raw == "" and side_raw in ("top", "bottom")
+    )
+    twin_bounds = twin.get("bounds")
+    host_xb = host.get("x_bounds")
+    host_yb = host.get("y_bounds")
+    if is_twin_y:
+        xb = twin_bounds if twin_bounds is not None else host_xb
+        yb = host_yb
+    else:
+        xb = host_xb
+        yb = twin_bounds if twin_bounds is not None else host_yb
+    return {
+        "axes_id": twin.get("axes_id"),
+        "plot_box": twin.get("plot_box") or host.get("plot_box"),
+        "x_bounds": xb,
+        "y_bounds": yb,
+    }
+
+
+def _find_axes_layout_entry(ax: Any) -> dict[str, Any] | None:
+    """Locate the layout entry for `ax` across top-level axes, twins, panels, and insets."""
     try:
         layout = json.loads(ax._handle.layout_json())
     except Exception:
         return None
 
-    def _search(entry: dict[str, Any]) -> dict[str, Any] | None:
-        if int(entry.get("axes_id", -1)) == int(ax._id):
-            return entry
-        for key in ("panels", "insets"):
-            for child in entry.get(key, ()):
-                found = _search(child["axes"])
+    target_id = int(ax._id)
+
+    def _search(entry: Mapping[str, Any]) -> dict[str, Any] | None:
+        if int(entry.get("axes_id", -1)) == target_id:
+            return dict(entry)
+        for key, default_kind in (("twin_x", "TwinX"), ("twin_y", "TwinY")):
+            twin = entry.get(key)
+            if isinstance(twin, Mapping):
+                if int(twin.get("axes_id", -1)) == target_id:
+                    return _normalize_twin_layout_entry(entry, twin, default_kind)
+                found = _search(twin)
                 if found is not None:
                     return found
+        for twin in entry.get("extra_twins") or ():
+            if isinstance(twin, Mapping):
+                if int(twin.get("axes_id", -1)) == target_id:
+                    return _normalize_twin_layout_entry(entry, twin, "TwinX")
+                found = _search(twin)
+                if found is not None:
+                    return found
+        for key in ("panels", "insets"):
+            for child in entry.get(key) or ():
+                if isinstance(child, Mapping):
+                    sub = child.get("axes", child)
+                    if isinstance(sub, Mapping):
+                        found = _search(sub)
+                        if found is not None:
+                            return found
         return None
 
-    for entry in layout.get("axes", ()):
-        found = _search(entry)
-        if found is not None:
-            xb = found.get("x_bounds")
-            yb = found.get("y_bounds")
-            if xb is not None and yb is not None:
-                return (float(xb[0]), float(xb[1])), (float(yb[0]), float(yb[1]))
+    for entry in layout.get("axes") or ():
+        if isinstance(entry, Mapping):
+            found = _search(entry)
+            if found is not None:
+                return found
+    return None
+
+
+def _find_axes_bounds_from_layout(
+    ax: Any,
+) -> tuple[tuple[float, float], tuple[float, float]] | None:
+    found = _find_axes_layout_entry(ax)
+    if found is None:
+        return None
+    xb = found.get("x_bounds")
+    yb = found.get("y_bounds")
+    if xb is not None and yb is not None:
+        return (float(xb[0]), float(xb[1])), (float(yb[0]), float(yb[1]))
     return None
 
 
@@ -4434,26 +4498,7 @@ def _find_axes_display_scale(
     y_arr: np.ndarray,
 ) -> tuple[float, float]:
     """Return `(sx, sy)` mapping data `(dx, dy)` to canvas display deltas `(dx*sx, dy*sy)`."""
-    try:
-        layout = json.loads(ax._handle.layout_json())
-    except Exception:
-        return 1.0, -1.0
-
-    def _search(entry: dict[str, Any]) -> dict[str, Any] | None:
-        if int(entry.get("axes_id", -1)) == int(ax._id):
-            return entry
-        for key in ("panels", "insets"):
-            for child in entry.get(key, ()):
-                found = _search(child["axes"])
-                if found is not None:
-                    return found
-        return None
-
-    found_entry: dict[str, Any] | None = None
-    for entry in layout.get("axes", ()):
-        found_entry = _search(entry)
-        if found_entry is not None:
-            break
+    found_entry = _find_axes_layout_entry(ax)
     if found_entry is None:
         return 1.0, -1.0
 
@@ -5275,6 +5320,11 @@ def _find_axes_series_in_json(ax: Any) -> list[dict[str, Any]]:
                         return found
         for key in ("twin_x", "twin_y"):
             sub = entry.get(key)
+            if isinstance(sub, Mapping):
+                found = _walk(sub)
+                if found is not None:
+                    return found
+        for sub in entry.get("extra_twins") or ():
             if isinstance(sub, Mapping):
                 found = _walk(sub)
                 if found is not None:

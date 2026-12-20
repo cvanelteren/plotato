@@ -89,7 +89,16 @@ _LAYOUT_ERRORS = (
 )
 
 
-def _is_dark_axes(ax: Any) -> bool:
+def _decode_layout(ax: Any) -> dict[str, Any] | None:
+    """Decode ``ax._handle.layout_json()`` once, returning ``None`` on failure."""
+    with contextlib.suppress(*_LAYOUT_ERRORS):
+        parsed = json.loads(ax._handle.layout_json())
+        if isinstance(parsed, dict):
+            return parsed
+    return None
+
+
+def _is_dark_axes(ax: Any, layout: dict[str, Any] | None = None) -> bool:
     """Detect whether ``ax`` belongs to a dark-themed figure."""
     with contextlib.suppress(*_LAYOUT_ERRORS):
         fig = getattr(ax, "_figure", None)
@@ -98,7 +107,10 @@ def _is_dark_axes(ax: Any) -> bool:
             return True
 
     with contextlib.suppress(*_LAYOUT_ERRORS):
-        layout = json.loads(ax._handle.layout_json())
+        if layout is None:
+            layout = _decode_layout(ax)
+        if layout is None:
+            return False
         theme_obj = layout.get("theme") or {}
         name = theme_obj.get("name")
         if isinstance(name, str) and "dark" in name.lower():
@@ -116,6 +128,7 @@ def _is_dark_axes(ax: Any) -> bool:
 
 def _get_axes_geometry(
     ax: Any,
+    layout: dict[str, Any] | None = None,
 ) -> tuple[tuple[float, float], tuple[float, float], float, float, bool]:
     """Return ``(xlim, ylim, plot_w_pt, plot_h_pt, has_explicit_or_data_bounds)``."""
     xlim: tuple[float, float] = (0.0, 1.0)
@@ -128,30 +141,84 @@ def _get_axes_geometry(
     if "xlim" in fmt_meta or "ylim" in fmt_meta:
         has_bounds = True
 
-    with contextlib.suppress(*_LAYOUT_ERRORS):
-        raw_x = ax.get_xlim()
-        if (
-            len(raw_x) == 2
-            and math.isfinite(float(raw_x[0]))
-            and math.isfinite(float(raw_x[1]))
-            and abs(float(raw_x[1]) - float(raw_x[0])) > 1e-15
-        ):
-            xlim = (float(raw_x[0]), float(raw_x[1]))
+    if layout is None:
+        layout = _decode_layout(ax)
 
-    with contextlib.suppress(*_LAYOUT_ERRORS):
-        raw_y = ax.get_ylim()
-        if (
-            len(raw_y) == 2
-            and math.isfinite(float(raw_y[0]))
-            and math.isfinite(float(raw_y[1]))
-            and abs(float(raw_y[1]) - float(raw_y[0])) > 1e-15
-        ):
-            ylim = (float(raw_y[0]), float(raw_y[1]))
+    ax_lay: dict[str, Any] | None = None
+    if layout is not None:
+        with contextlib.suppress(*_LAYOUT_ERRORS):
+            ax_lay = _find_axes_layout(layout, int(ax._id))
 
-    with contextlib.suppress(*_LAYOUT_ERRORS):
-        layout = json.loads(ax._handle.layout_json())
-        ax_lay = _find_axes_layout(layout, int(ax._id))
-        if ax_lay is not None:
+    resolved_x = False
+    if "xlim" in fmt_meta:
+        with contextlib.suppress(*_LAYOUT_ERRORS):
+            raw_x = fmt_meta["xlim"]
+            if (
+                len(raw_x) == 2
+                and math.isfinite(float(raw_x[0]))
+                and math.isfinite(float(raw_x[1]))
+                and abs(float(raw_x[1]) - float(raw_x[0])) > 1e-15
+            ):
+                xlim = (float(raw_x[0]), float(raw_x[1]))
+                resolved_x = True
+    if not resolved_x and ax_lay is not None and "x_bounds" in ax_lay:
+        with contextlib.suppress(*_LAYOUT_ERRORS):
+            raw_x = ax_lay["x_bounds"]
+            if (
+                len(raw_x) == 2
+                and math.isfinite(float(raw_x[0]))
+                and math.isfinite(float(raw_x[1]))
+                and abs(float(raw_x[1]) - float(raw_x[0])) > 1e-15
+            ):
+                xlim = (float(raw_x[0]), float(raw_x[1]))
+                resolved_x = True
+    if not resolved_x:
+        with contextlib.suppress(*_LAYOUT_ERRORS):
+            raw_x = ax.get_xlim()
+            if (
+                len(raw_x) == 2
+                and math.isfinite(float(raw_x[0]))
+                and math.isfinite(float(raw_x[1]))
+                and abs(float(raw_x[1]) - float(raw_x[0])) > 1e-15
+            ):
+                xlim = (float(raw_x[0]), float(raw_x[1]))
+
+    resolved_y = False
+    if "ylim" in fmt_meta:
+        with contextlib.suppress(*_LAYOUT_ERRORS):
+            raw_y = fmt_meta["ylim"]
+            if (
+                len(raw_y) == 2
+                and math.isfinite(float(raw_y[0]))
+                and math.isfinite(float(raw_y[1]))
+                and abs(float(raw_y[1]) - float(raw_y[0])) > 1e-15
+            ):
+                ylim = (float(raw_y[0]), float(raw_y[1]))
+                resolved_y = True
+    if not resolved_y and ax_lay is not None and "y_bounds" in ax_lay:
+        with contextlib.suppress(*_LAYOUT_ERRORS):
+            raw_y = ax_lay["y_bounds"]
+            if (
+                len(raw_y) == 2
+                and math.isfinite(float(raw_y[0]))
+                and math.isfinite(float(raw_y[1]))
+                and abs(float(raw_y[1]) - float(raw_y[0])) > 1e-15
+            ):
+                ylim = (float(raw_y[0]), float(raw_y[1]))
+                resolved_y = True
+    if not resolved_y:
+        with contextlib.suppress(*_LAYOUT_ERRORS):
+            raw_y = ax.get_ylim()
+            if (
+                len(raw_y) == 2
+                and math.isfinite(float(raw_y[0]))
+                and math.isfinite(float(raw_y[1]))
+                and abs(float(raw_y[1]) - float(raw_y[0])) > 1e-15
+            ):
+                ylim = (float(raw_y[0]), float(raw_y[1]))
+
+    if ax_lay is not None:
+        with contextlib.suppress(*_LAYOUT_ERRORS):
             pb = ax_lay.get("plot_box") or {}
             w = float(pb.get("width", pb_w))
             h = float(pb.get("height", pb_h))
@@ -345,7 +412,9 @@ def draw_card(
 
     alpha_clamped = max(0.0, min(1.0, float(alpha)))
     lw_clamped = max(0.0, float(linewidth))
-    xlim, ylim, pb_w, pb_h, has_bounds = _get_axes_geometry(ax)
+    decoded_layout = _decode_layout(ax)
+    layout_arg = decoded_layout if decoded_layout is not None else {}
+    xlim, ylim, pb_w, pb_h, has_bounds = _get_axes_geometry(ax, layout=layout_arg)
     x_lo, x_hi = xlim
     y_lo, y_hi = ylim
     x_span = x_hi - x_lo
@@ -453,7 +522,7 @@ def draw_card(
         return [_pt_to_data(px, py) for px, py in pts_pt]
 
     # Theme-aware defaults
-    dark = _is_dark_axes(ax)
+    dark = _is_dark_axes(ax, layout=layout_arg)
     face_col = (
         str(facecolor)
         if facecolor is not None

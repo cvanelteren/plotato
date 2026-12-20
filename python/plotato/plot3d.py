@@ -134,6 +134,8 @@ def bar3d(
     shade: bool = True,
     alpha: float = 1.0,
     cmap: Any = None,
+    vmin: float | None = None,
+    vmax: float | None = None,
     label: str | None = None,
 ) -> Mappable | Any:
     """Render 3D rectangular bars (12 triangles per watertight prism) via `ax.plot_trisurf`."""
@@ -174,7 +176,7 @@ def bar3d(
             c_raw = np.asarray(color, dtype=np.float64).ravel()
             if c_raw.size == n_raw:
                 c_vals = c_raw[valid]
-        mappable, cm = _record_or_make_mappable(ax, c_vals, cmap)
+        mappable, cm = _record_or_make_mappable(ax, c_vals, cmap, vmin, vmax)
         span = mappable.vmax - mappable.vmin
         if span <= 1e-12:
             norm_vals = np.full(n, 0.5, dtype=np.float64)
@@ -204,7 +206,7 @@ def bar3d(
             and isinstance(col_arr[0], (int, float, np.number))
         ):
             c_vals = np.asarray(color, dtype=np.float64).ravel()[valid]
-            mappable, cm = _record_or_make_mappable(ax, c_vals, rc["cmap"])
+            mappable, cm = _record_or_make_mappable(ax, c_vals, rc["cmap"], vmin, vmax)
             span = mappable.vmax - mappable.vmin
             norm_vals = (
                 np.full(n, 0.5, dtype=np.float64)
@@ -670,6 +672,8 @@ def voxels(
     color: Any = None,
     alpha: float = 0.9,
     cmap: Any = None,
+    vmin: float | None = None,
+    vmax: float | None = None,
 ) -> Mappable | Any:
     """Render exposed exterior faces of a 3D boolean voxel grid via `ax.plot_trisurf`."""
     ax._is_3d = True
@@ -703,7 +707,9 @@ def voxels(
             elif fc_arr.ndim == 3 and fc_arr.shape == (nx, ny, nz):
                 if np.issubdtype(np.asarray(facecolors).dtype, np.number):
                     num = np.asarray(facecolors, dtype=np.float64)
-                    mappable, cm = _record_or_make_mappable(ax, num[filled_arr], cmap)
+                    mappable, cm = _record_or_make_mappable(
+                        ax, num[filled_arr], cmap, vmin, vmax
+                    )
                     span = mappable.vmax - mappable.vmin
                     for i, j, k in zip(*np.nonzero(filled_arr)):
                         t = (
@@ -729,7 +735,7 @@ def voxels(
             np.arange(nz, dtype=np.float64),
             indexing="ij",
         )
-        mappable, cm = _record_or_make_mappable(ax, kk[filled_arr], cmap)
+        mappable, cm = _record_or_make_mappable(ax, kk[filled_arr], cmap, vmin, vmax)
         span = mappable.vmax - mappable.vmin
         for i, j, k in zip(*np.nonzero(filled_arr)):
             t = (
