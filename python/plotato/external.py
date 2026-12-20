@@ -128,9 +128,11 @@ def _close_mpl_fig(mpl_fig: Any) -> None:
             pass
 
 
-def _theme_rc_params(spec_json: str) -> dict[str, Any]:
+def _theme_rc_params(spec_or_json: str | dict[str, Any]) -> dict[str, Any]:
     try:
-        spec = json.loads(spec_json)
+        spec = (
+            spec_or_json if isinstance(spec_or_json, dict) else json.loads(spec_or_json)
+        )
         theme = spec.get("theme", {})
         base_fs = float(theme.get("font_size", 8.8))
         title_fs = float(theme.get("title_size", 9.2))
@@ -275,6 +277,21 @@ def _prepare_clean_slot(ax: Any, keep_frame: bool) -> None:
         ax.format(spines=False, xticks=[], yticks=[], xmargin=0.0, ymargin=0.0)
 
 
+def _resolve_fig_dpi(
+    fig: Any,
+    dpi: float | None,
+    spec: dict[str, Any] | None = None,
+) -> float:
+    if dpi is not None:
+        return float(dpi)
+    if spec is not None:
+        return float(spec.get("dpi", 150.0))
+    handle = getattr(fig, "_handle", None)
+    if handle is not None and hasattr(handle, "dpi"):
+        return float(handle.dpi())
+    return float(json.loads(fig.to_json()).get("dpi", 150.0))
+
+
 @contextmanager
 def matplotlib_axes_context(
     ax: Any,
@@ -297,15 +314,12 @@ def matplotlib_axes_context(
     fig = ax._figure
     layout = json.loads(fig.layout_json())
     _, _, w_pt, h_pt = _slot_box_pt(layout, ax._id, box_mode)
-    eff_dpi = (
-        float(dpi)
-        if dpi is not None
-        else float(json.loads(fig.to_json()).get("dpi", 150.0))
-    )
+    spec = json.loads(fig.to_json()) if apply_theme else None
+    eff_dpi = _resolve_fig_dpi(fig, dpi, spec)
 
     rc_ctx = (
-        mpl.rc_context(_theme_rc_params(fig.to_json()))
-        if apply_theme
+        mpl.rc_context(_theme_rc_params(spec))
+        if apply_theme and spec is not None
         else mpl.rc_context({})
     )
     mpl_fig = MplFigure(
@@ -355,11 +369,7 @@ def embed_matplotlib(
     fig = ax._figure
     layout = json.loads(fig.layout_json())
     _, _, w_pt, h_pt = _slot_box_pt(layout, ax._id, box_mode)
-    eff_dpi = (
-        float(dpi)
-        if dpi is not None
-        else float(json.loads(fig.to_json()).get("dpi", 150.0))
-    )
+    eff_dpi = _resolve_fig_dpi(fig, dpi)
 
     if callable(source):
 
@@ -628,7 +638,10 @@ def inject_external_overlays_into_json(
     if not slots:
         return spec_json
     spec = json.loads(spec_json)
-    for ax in spec.get("axes", ()):
+
+    def _inject_ax(ax: Any) -> None:
+        if not isinstance(ax, dict):
+            return
         aid = int(ax.get("id", -1))
         payload = slots.get(aid)
         if payload is not None:
@@ -637,6 +650,21 @@ def inject_external_overlays_into_json(
                 "box_outer": payload.box_mode == "outer",
                 "alpha": float(payload.alpha),
             }
+        for twin_key in ("twin_x", "twin_y"):
+            twin = ax.get(twin_key)
+            if isinstance(twin, dict):
+                _inject_ax(twin)
+        for twin in ax.get("extra_twins") or ():
+            _inject_ax(twin)
+        for panel in ax.get("panels") or ():
+            if isinstance(panel, dict):
+                _inject_ax(panel.get("axes"))
+        for inset in ax.get("insets") or ():
+            if isinstance(inset, dict):
+                _inject_ax(inset.get("axes"))
+
+    for ax in spec.get("axes") or ():
+        _inject_ax(ax)
     return json.dumps(spec)
 
 

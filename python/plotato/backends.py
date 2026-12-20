@@ -212,17 +212,24 @@ def unregister_backend(name: str) -> None:
             f"Unknown backend {name!r}; registered backends: {list_backends()}"
         )
     del _REGISTRY[key]
-    if _ACTIVE_BACKEND == key or rc.get("backend") == key:
-        fallback = "wgpu" if "wgpu" in _REGISTRY else (next(iter(_REGISTRY), "wgpu"))
-        _ACTIVE_BACKEND = fallback
-        rc["backend"] = fallback
-        import sys as _sys
+    rc_backend = rc.get("backend")
+    rc_matches = False
+    if isinstance(rc_backend, str) and rc_backend.strip():
+        rc_key = _normalize_key(rc_backend)
+        rc_canonical = _BACKEND_ALIASES.get(rc_key, rc_key)
+        rc_matches = rc_key == key or rc_canonical == key
+    if _ACTIVE_BACKEND == key or rc_matches:
+        fallback = "wgpu" if "wgpu" in _REGISTRY else next(iter(_REGISTRY), None)
+        if fallback is not None:
+            set_backend(fallback)
+        else:
+            _ACTIVE_BACKEND = "wgpu"
+            rc["backend"] = "wgpu"
+            import sys as _sys
 
-        _fig_mod = _sys.modules.get("plotato.figure")
-        if _fig_mod is not None:
-            _fig_mod._CURRENT_BACKEND = (
-                "wgpu-quality" if fallback == "wgpu" else fallback
-            )
+            _fig_mod = _sys.modules.get("plotato.figure")
+            if _fig_mod is not None:
+                _fig_mod._CURRENT_BACKEND = "wgpu"
 
 
 def list_backends() -> list[str]:

@@ -96,11 +96,10 @@ pub trait AxesIndex: Copy + std::fmt::Debug {
 
 impl AxesIndex for usize {
     fn resolve(self, spec: &FigureSpec) -> Result<usize, PlotatoError> {
-        if spec.axes_ref(self).is_some() {
-            Ok(self)
-        } else {
-            Err(PlotatoError::InvalidAxes(self))
-        }
+        spec.axes
+            .get(self)
+            .map(|ax| ax.id)
+            .ok_or(PlotatoError::InvalidAxes(self))
     }
 }
 
@@ -260,6 +259,36 @@ impl Figure {
             spec: &mut self.spec,
             axes_id,
         })
+    }
+
+    /// Obtain a chainable [`AxesHandle`] by explicit `axes_id` (including nested twins,
+    /// panels, and insets).
+    ///
+    /// # Panics
+    /// Panics if no axes with `id` exists in this figure.
+    /// Use [`Figure::try_axes_by_id`] for fallible access.
+    pub fn axes_by_id(&mut self, id: usize) -> AxesHandle<'_> {
+        let (nrows, ncols, count) = (
+            self.spec.grid.nrows,
+            self.spec.grid.ncols,
+            self.spec.axes.len(),
+        );
+        self.try_axes_by_id(id).unwrap_or_else(|err| {
+            panic!("{err} (figure grid is {nrows}x{ncols} with {count} axes)")
+        })
+    }
+
+    /// Fallibly obtain a chainable [`AxesHandle`] by explicit `axes_id` (including nested
+    /// twins, panels, and insets).
+    pub fn try_axes_by_id(&mut self, id: usize) -> Result<AxesHandle<'_>, PlotatoError> {
+        if self.spec.axes_ref(id).is_some() {
+            Ok(AxesHandle {
+                spec: &mut self.spec,
+                axes_id: id,
+            })
+        } else {
+            Err(PlotatoError::InvalidAxes(id))
+        }
     }
 
     /// Broadcast formatting or plotting operations across every subplot in the figure.
@@ -1306,7 +1335,7 @@ mod tests {
             assert_eq!(fig[i].config.grid_y, Some(true));
         }
 
-        // Spanning mosaic cell resolves from every covered (row, col)
+        // Spanning mosaic cell resolves from every covered (row, col) and positional usize
         let mut mosaic_spec = FigureSpec::subplots(2, 2);
         mosaic_spec.axes.remove(1);
         mosaic_spec.axes[0].cell.colspan = 2;
@@ -1315,6 +1344,33 @@ mod tests {
         assert_eq!(mosaic[(0, 0)].config.title.as_deref(), Some("Top Span"));
         assert_eq!(mosaic[(0, 1)].config.title.as_deref(), Some("Top Span"));
         assert_eq!(mosaic.row(0).len(), 1);
+
+        // Positional usize indexing works cleanly on mosaic figures with removed cells
+        // (axes ids are [0, 2, 3], so positional index 1 -> id 2, index 2 -> id 3, index 3 -> err)
+        mosaic.axes(1).title("Bottom Left Mosaic");
+        mosaic.axes(2).title("Bottom Right Mosaic");
+        assert_eq!(mosaic[1].id, 2);
+        assert_eq!(
+            mosaic[1].config.title.as_deref(),
+            Some("Bottom Left Mosaic")
+        );
+        assert_eq!(mosaic[2].id, 3);
+        assert_eq!(
+            mosaic[2].config.title.as_deref(),
+            Some("Bottom Right Mosaic")
+        );
+        assert!(matches!(
+            mosaic.try_axes(3),
+            Err(PlotatoError::InvalidAxes(3))
+        ));
+
+        // Explicit ID lookup resolves by axes id (and rejects removed id 1)
+        assert!(matches!(
+            mosaic.try_axes_by_id(1),
+            Err(PlotatoError::InvalidAxes(1))
+        ));
+        mosaic.axes_by_id(2).xlabel("By ID");
+        assert_eq!(mosaic[1].config.xlabel.as_deref(), Some("By ID"));
     }
 
     #[test]

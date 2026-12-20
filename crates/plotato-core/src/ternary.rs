@@ -132,12 +132,16 @@ pub fn cartesian_to_barycentric_slice(
 }
 
 fn fmt_tick(val: f64, scale: f64) -> String {
-    if (scale - 100.0).abs() < 1e-6 || (val - val.round()).abs() < 1e-6 {
+    if (val - val.round()).abs() < 1e-6 {
         let rounded = val.round();
         let clean = if rounded == 0.0 { 0.0 } else { rounded };
         format!("{clean:.0}")
     } else {
-        let s = format!("{val:.6}");
+        let s = if (scale - 100.0).abs() < 1e-6 {
+            format!("{val:.2}")
+        } else {
+            format!("{val:.6}")
+        };
         let trimmed = s.trim_end_matches('0').trim_end_matches('.');
         if trimmed == "-0" || trimmed.is_empty() {
             "0".to_string()
@@ -535,5 +539,35 @@ mod tests {
         assert!(ax.annotations.iter().any(|a| a.text == "Sand (%)"));
         assert!(ax.annotations.iter().any(|a| a.text == "20"));
         assert!(ax.annotations.iter().any(|a| a.text == "80"));
+    }
+
+    #[test]
+    fn fmt_tick_preserves_fractional_percentage_ticks() {
+        assert_eq!(fmt_tick(20.0, 100.0), "20");
+        assert_eq!(fmt_tick(12.5, 100.0), "12.5");
+        assert_eq!(fmt_tick(33.33, 100.0), "33.33");
+        assert_eq!(fmt_tick(100.0 / 3.0, 100.0), "33.33");
+        assert_eq!(fmt_tick(200.0 / 3.0, 100.0), "66.67");
+        assert_eq!(fmt_tick(6.25, 100.0), "6.25");
+        assert_eq!(fmt_tick(0.25, 1.0), "0.25");
+        assert_eq!(fmt_tick(-0.0, 100.0), "0");
+
+        let mut ax = AxesSpec::new(
+            0,
+            GridCell {
+                row: 0,
+                col: 0,
+                rowspan: 1,
+                colspan: 1,
+            },
+        );
+        let cfg = TernaryConfig {
+            scale: 100.0,
+            nticks: 8,
+            ..TernaryConfig::default()
+        };
+        apply_ternary_frame(&mut ax, &cfg, false);
+        assert!(ax.annotations.iter().any(|a| a.text == "12.5"));
+        assert!(ax.annotations.iter().any(|a| a.text == "37.5"));
     }
 }
