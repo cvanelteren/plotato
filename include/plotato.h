@@ -293,6 +293,9 @@ int32_t plotato_add_grouped_violin(
     const size_t *cell_lens,
     double group_width,
     int32_t horizontal
+);
+
+/**
  * Add a squarified treemap with `len` items to subplot `axes_id`.
  *
  * `labels` may be `NULL` to omit text labels, or an array of `len` optional
@@ -349,6 +352,78 @@ int32_t plotato_add_curved_quiver(
     const double *v,
     double density,
     const char *cmap
+);
+
+/**
+ * Add a differential-expression volcano plot (`log2fc` vs `-log10(pvalues)`)
+ * to subplot `axes_id`.
+ *
+ * `labels` may be `NULL` to omit gene/feature callouts, or an array of `len`
+ * optional NUL-terminated UTF-8 strings.
+ * Pass `fc_thresh < 0.0` for default (`1.0`); pass `p_thresh <= 0.0` for default (`0.05`).
+ */
+int32_t plotato_add_volcano(
+    PlotatoFigure *fig,
+    uint32_t axes_id,
+    const double *log2fc,
+    const double *pvalues,
+    const char *const *labels,
+    size_t len,
+    double fc_thresh,
+    double p_thresh,
+    size_t top_n_labels
+);
+
+/**
+ * Add a meta-analysis / effect-size forest plot with `len` entries to subplot `axes_id`.
+ *
+ * `labels` may be `NULL` for automatic `"Study 1"`, ... labels.
+ * `weights` may be `NULL` for automatic inverse-variance marker scaling.
+ * Pass non-zero `show_pooled` to append an automatic fixed-effect pooled summary diamond.
+ */
+int32_t plotato_add_forest(
+    PlotatoFigure *fig,
+    uint32_t axes_id,
+    const char *const *labels,
+    const double *estimates,
+    const double *ci_low,
+    const double *ci_high,
+    const double *weights,
+    size_t len,
+    double null_value,
+    int32_t show_pooled
+);
+
+/**
+ * Add a Normal Q-Q plot for `len` samples to subplot `axes_id`.
+ *
+ * Pass non-zero `show_ci` to draw the pointwise normal confidence envelope.
+ * Pass `ci_level <= 0.0` for default (`0.95`).
+ */
+int32_t plotato_add_qqplot(
+    PlotatoFigure *fig,
+    uint32_t axes_id,
+    const double *samples,
+    size_t len,
+    int32_t show_ci,
+    double ci_level
+);
+
+/**
+ * Add a Bland-Altman method-comparison plot for paired arrays `m1` and `m2`
+ * of length `len` to subplot `axes_id`.
+ *
+ * Pass `loa_sd <= 0.0` for default (`1.96`).
+ * Pass non-zero `show_band` to shade the region between the limits of agreement.
+ */
+int32_t plotato_add_bland_altman(
+    PlotatoFigure *fig,
+    uint32_t axes_id,
+    const double *m1,
+    const double *m2,
+    size_t len,
+    double loa_sd,
+    int32_t show_band
 );
 
 /** Render `fig` to publication vector SVG (UTF-8). */
