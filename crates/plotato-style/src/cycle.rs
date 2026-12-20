@@ -56,11 +56,10 @@ impl ColorCycle {
             "okabe-ito" => "okabe_ito",
             other => other,
         };
-        let Ok(idx) = catalog::CYCLES.binary_search_by_key(&lookup, |(k, _)| *k) else {
+        let Some(entries) = catalog::lookup_cycle(lookup) else {
             return Err(StyleError::UnknownCycle(name.to_string()));
         };
-        let colors = catalog::CYCLES[idx]
-            .1
+        let colors = entries
             .iter()
             .map(|&[r, g, b]| Color::from_srgb_u8(r, g, b))
             .collect();

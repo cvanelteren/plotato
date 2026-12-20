@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 static NE_110M_LAND_BYTES: &[u8] = include_bytes!("../data/ne_110m_land.bin");
 
-fn decode_polygons(bytes: &[u8]) -> &'static [&'static [(f64, f64)]] {
+pub(crate) fn decode_polygons(bytes: &[u8]) -> &'static [&'static [(f64, f64)]] {
     assert!(bytes.len() >= 4, "invalid packed geo polygon buffer");
     let count = u32::from_le_bytes(bytes[0..4].try_into().unwrap()) as usize;
     let mut offset = 4usize;
@@ -31,4 +31,24 @@ fn decode_polygons(bytes: &[u8]) -> &'static [&'static [(f64, f64)]] {
 pub fn world_coastlines() -> &'static [&'static [(f64, f64)]] {
     static LAND: OnceLock<&'static [&'static [(f64, f64)]]> = OnceLock::new();
     LAND.get_or_init(|| decode_polygons(NE_110M_LAND_BYTES))
+}
+
+#[cfg(test)]
+pub(crate) fn fnv1a_polylines(lines: &[&[(f64, f64)]]) -> u64 {
+    let mut h = 0xCBF29CE484222325_u64;
+    let mut feed = |bytes: &[u8]| {
+        for &b in bytes {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x100000001B3);
+        }
+    };
+    feed(&(lines.len() as u32).to_le_bytes());
+    for line in lines {
+        feed(&(line.len() as u32).to_le_bytes());
+        for &(lon, lat) in *line {
+            feed(&lon.to_le_bytes());
+            feed(&lat.to_le_bytes());
+        }
+    }
+    h
 }
