@@ -43,3 +43,44 @@ end
 
     free!(fig)
 end
+
+@testset "Plotato.jl GC, finalizer, and library safety" begin
+    # Verify Base.unsafe_convert and double-free safety
+    fig, ax = subplots(1, 1; figsize=(3.5, 2.5), dpi=100.0)
+    @test Base.unsafe_convert(Ptr{Cvoid}, fig) != C_NULL
+    free!(fig)
+    free!(fig) # idempotent
+    @test_throws ErrorException Base.unsafe_convert(Ptr{Cvoid}, fig)
+    @test_throws ErrorException to_svg(fig)
+
+    # Repeated create/plot/render/GC stress without explicit free!
+    x = collect(range(0.0, 2π; length=32))
+    for i in 1:40
+        local_fig, local_ax = subplots(1, 1; figsize=(3.0, 2.0), dpi=96.0)
+        plot!(local_ax, x, sin.(x .+ 0.1 * i); label="s$i")
+        svg = to_svg(local_fig)
+        @test occursin("</svg>", svg)
+        if i % 8 == 0
+            GC.gc()
+        end
+    end
+    GC.gc()
+
+    # Transient figure handle preserved across ccall even under immediate GC
+    svg_transient = to_svg(first(subplots(1, 1; figsize=(2.5, 2.0), dpi=96.0)))
+    GC.gc()
+    @test occursin("</svg>", svg_transient)
+
+    # Calling set_library! after figures exist keeps old handle mapped so finalizers stay safe
+    live_fig, live_ax = subplots(1, 1; figsize=(3.0, 2.0), dpi=96.0)
+    plot!(live_ax, [0.0, 1.0], [1.0, 2.0])
+    current_lib = library_path()
+    set_library!(current_lib)
+    @test occursin("</svg>", to_svg(live_fig))
+    live_fig = nothing
+    live_ax = nothing
+    GC.gc()
+
+    # Huge subplot grid rejected cleanly by C ABI
+    @test_throws ErrorException Figure(200, 200)
+end

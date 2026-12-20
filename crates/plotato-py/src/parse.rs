@@ -14,6 +14,9 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::{PyBool, PyBytes, PyDict, PySequence, PyString, PyTuple};
 
+/// Maximum recursion depth for nested Python color norms and legend entries.
+const MAX_DEPTH: usize = 16;
+
 pub fn parse_color_spec(spec: &str, cycle: Option<&ColorCycle>) -> PyResult<Color> {
     let res = match cycle {
         Some(c) => parse_color_with_cycle(spec, c),
@@ -719,6 +722,15 @@ pub fn parse_cycle(obj: &Bound<'_, PyAny>) -> PyResult<ColorCycle> {
 }
 
 pub fn parse_color_norm(obj: &Bound<'_, PyAny>) -> PyResult<ColorNorm> {
+    parse_color_norm_inner(obj, 0)
+}
+
+fn parse_color_norm_inner(obj: &Bound<'_, PyAny>, depth: usize) -> PyResult<ColorNorm> {
+    if depth > MAX_DEPTH {
+        return Err(PyValueError::new_err(format!(
+            "color_norm nesting exceeds maximum depth of {MAX_DEPTH}"
+        )));
+    }
     if obj.is_none() {
         return Ok(ColorNorm::Linear);
     }
@@ -882,7 +894,7 @@ pub fn parse_color_norm(obj: &Bound<'_, PyAny>) -> PyResult<ColorNorm> {
                     ));
                 }
                 let inner = if tup.len() >= 3 {
-                    parse_color_norm(&tup.get_item(2)?)?
+                    parse_color_norm_inner(&tup.get_item(2)?, depth + 1)?
                 } else {
                     ColorNorm::Linear
                 };
@@ -1054,7 +1066,7 @@ pub fn parse_color_norm(obj: &Bound<'_, PyAny>) -> PyResult<ColorNorm> {
                     ));
                 }
                 let inner = match dict.get_item("inner")? {
-                    Some(v) if !v.is_none() => parse_color_norm(&v)?,
+                    Some(v) if !v.is_none() => parse_color_norm_inner(&v, depth + 1)?,
                     _ => ColorNorm::Linear,
                 };
                 Ok(ColorNorm::Discrete {
@@ -1200,7 +1212,7 @@ pub fn parse_color_norm(obj: &Bound<'_, PyAny>) -> PyResult<ColorNorm> {
                     ));
                 }
                 let inner = match obj.getattr("inner") {
-                    Ok(v) if !v.is_none() => parse_color_norm(&v)?,
+                    Ok(v) if !v.is_none() => parse_color_norm_inner(&v, depth + 1)?,
                     _ => ColorNorm::Linear,
                 };
                 Ok(ColorNorm::Discrete {
@@ -1908,7 +1920,13 @@ fn parse_single_legend_entry(
     require_label: bool,
     cycle: &ColorCycle,
     default_linewidth: f64,
+    depth: usize,
 ) -> PyResult<LegendEntry> {
+    if depth > MAX_DEPTH {
+        return Err(PyValueError::new_err(format!(
+            "legend entry nesting exceeds maximum depth of {MAX_DEPTH}"
+        )));
+    }
     let label: String = match dict.get_item("label")? {
         Some(v) if !v.is_none() => v.extract()?,
         _ if !require_label => String::new(),
@@ -1980,6 +1998,7 @@ fn parse_single_legend_entry(
                     false,
                     cycle,
                     default_linewidth,
+                    depth + 1,
                 )?);
             }
             LegendSwatchKind::Tuple(sub_entries)
@@ -2103,6 +2122,7 @@ pub fn parse_legend_entries(
             true,
             cycle,
             default_linewidth,
+            0,
         )?);
     }
     Ok(out)

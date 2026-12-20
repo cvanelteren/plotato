@@ -228,16 +228,19 @@ mod tests {
             Some("Intensity"),
         );
 
-        let json = handle.to_json().unwrap();
-        let decoded = FigureHandle::from_json(&json).unwrap();
-        assert_eq!(handle.spec, decoded.spec);
+        Python::initialize();
+        Python::attach(|py| {
+            let json = handle.to_json(py).unwrap();
+            let decoded = FigureHandle::from_json(py, &json).unwrap();
+            assert_eq!(handle.spec, decoded.spec);
 
-        let layout = handle.layout_json().unwrap();
-        assert!(layout.contains("figure_width_pt"));
-        let svg = handle.to_svg().unwrap();
-        assert!(svg.contains("<svg"));
-        let html = handle.to_html().unwrap();
-        assert!(html.contains("<html") || html.contains("<!doctype html>"));
+            let layout = handle.layout_json(py).unwrap();
+            assert!(layout.contains("figure_width_pt"));
+            let svg = handle.to_svg(py).unwrap();
+            assert!(svg.contains("<svg"));
+            let html = handle.to_html(py).unwrap();
+            assert!(html.contains("<html") || html.contains("<!doctype html>"));
+        });
     }
 
     #[test]
@@ -819,9 +822,9 @@ mod tests {
 
             let _pdf = h.to_pdf(py).unwrap();
             let _png = h.to_png(py, Some(100.0)).unwrap();
-            let _svg = h.to_svg().unwrap();
-            let _html = h.to_html().unwrap();
-            let _layout = h.layout_json().unwrap();
+            let _svg = h.to_svg(py).unwrap();
+            let _html = h.to_html(py).unwrap();
+            let _layout = h.layout_json(py).unwrap();
         });
     }
 
@@ -1878,7 +1881,7 @@ mod tests {
             .unwrap();
 
             assert!(h.spec.validate().is_ok());
-            let layout = h.layout_json().unwrap();
+            let layout = h.layout_json(py).unwrap();
             assert!(layout.contains("secondary_axes"));
             assert!(layout.contains("insets"));
         });
@@ -2331,9 +2334,9 @@ mod tests {
 
             // Layout + SVG smoke test for mosaic + Taylor + WCS
             assert!(h.spec.validate().is_ok());
-            let layout = h.layout_json().unwrap();
+            let layout = h.layout_json(py).unwrap();
             assert!(layout.contains("figure_width_pt"));
-            let svg = h.to_svg().unwrap();
+            let svg = h.to_svg(py).unwrap();
             assert!(svg.contains("<svg"));
         });
     }
@@ -2804,7 +2807,7 @@ mod tests {
 
             // Layout + SVG smoke test with custom legend
             assert!(h.spec.validate().is_ok());
-            let svg = h.to_svg().unwrap();
+            let svg = h.to_svg(py).unwrap();
             assert!(svg.contains("Custom Line"));
             assert!(svg.contains("Scatter Entry"));
             assert!(svg.contains("Patch Entry"));
@@ -4328,11 +4331,11 @@ fmt_obj = CustomFmt()
             }
 
             // Render across SVG, PDF, Typst, and WGPU PNG to verify end-to-end zero-panic output
-            let svg = h.to_svg().unwrap();
+            let svg = h.to_svg(py).unwrap();
             assert!(svg.contains("<svg") && svg.contains("rx=\"3.50\""));
             let pdf = h.to_pdf(py).unwrap();
             assert!(pdf.as_bytes().starts_with(b"%PDF-"));
-            let typ = h.to_typst().unwrap();
+            let typ = h.to_typst(py).unwrap();
             assert!(typ.contains("CI + Mean"));
             let png = h.to_png(py, None).unwrap();
             assert!(png.as_bytes().starts_with(b"\x89PNG"));
@@ -4661,7 +4664,7 @@ fmt_obj = CustomFmt()
             assert!(!h.spec.axes[0].config.title_above);
 
             // Render SVG & PNG cleanly
-            let svg = h.to_svg().unwrap();
+            let svg = h.to_svg(py).unwrap();
             assert!(svg.contains("<svg"));
         });
     }
@@ -4770,9 +4773,46 @@ fmt_obj = CustomFmt()
             )
             .unwrap();
 
-            let svg = h.to_svg().unwrap();
+            let svg = h.to_svg(py).unwrap();
             assert!(svg.contains("Clay"));
             assert!(svg.contains("PyO3 Card"));
+        });
+    }
+
+    #[test]
+    fn parse_rejects_cyclic_color_norm_and_legend_entry() {
+        use crate::parse::{parse_color_norm, parse_legend_entries};
+        use plotato_style::ColorCycle;
+        use pyo3::types::PyDict;
+
+        Python::initialize();
+        Python::attach(|py| {
+            // Cyclic discrete color_norm dict
+            let norm_dict = PyDict::new(py);
+            norm_dict.set_item("kind", "discrete").unwrap();
+            norm_dict
+                .set_item("boundaries", vec![0.0_f64, 1.0])
+                .unwrap();
+            norm_dict.set_item("inner", &norm_dict).unwrap();
+            let err = parse_color_norm(norm_dict.as_any()).unwrap_err();
+            assert!(
+                err.to_string().contains("maximum depth"),
+                "unexpected error: {err}"
+            );
+
+            // Cyclic tuple legend entry dict
+            let entry_dict = PyDict::new(py);
+            entry_dict.set_item("label", "Cycle").unwrap();
+            entry_dict.set_item("kind", "tuple").unwrap();
+            let swatches = PyList::new(py, [&entry_dict]).unwrap();
+            entry_dict.set_item("swatches", swatches).unwrap();
+            let entries = PyList::new(py, [&entry_dict]).unwrap();
+            let cycle = ColorCycle::by_name("default").unwrap();
+            let err = parse_legend_entries(entries.as_any(), &cycle, 1.5).unwrap_err();
+            assert!(
+                err.to_string().contains("maximum depth"),
+                "unexpected error: {err}"
+            );
         });
     }
 }
