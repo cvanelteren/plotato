@@ -4,8 +4,10 @@
 //! Errors are stored in a thread-local buffer retrievable via [`plotato_last_error`].
 
 use plotato_core::{
-    CardSpec, FigureSpec, GuideTarget, Interpolation, LegendLocation, SeriesSpec, Side, StepMode,
-    TernaryConfig, apply_card, apply_ternary_frame, barycentric_to_cartesian_slice, is_dark_theme,
+    CardSpec, CurvedQuiverConfig, FigureSpec, GuideTarget, Interpolation, LegendLocation,
+    SankeyConfig, SankeyFlow, SeriesSpec, Side, StepMode, TernaryConfig, TreemapConfig, apply_card,
+    apply_curved_quiver, apply_sankey, apply_ternary_frame, apply_treemap,
+    barycentric_to_cartesian_slice, is_dark_theme,
 };
 use plotato_style::{HatchPattern, LineStyle, MarkerShape, parse_color_with_cycle};
 use std::cell::RefCell;
@@ -138,6 +140,50 @@ unsafe fn cstr_optional(ptr: *const c_char, name: &str) -> Result<Option<String>
 /// for the duration of this call.
 unsafe fn cstr_nonempty(ptr: *const c_char, name: &str) -> Result<Option<String>, String> {
     Ok(unsafe { cstr_optional(ptr, name) }?.filter(|s| !s.is_empty()))
+}
+
+/// Convert an optional array of `len` C string pointers into owned UTF-8 `String`s.
+///
+/// # Safety
+/// When `len > 0` and `ptr` is non-null, `ptr` must point to `len` valid `*const c_char`
+/// pointers, each of which is either null or a valid NUL-terminated UTF-8 string.
+unsafe fn copy_cstr_array(
+    ptr: *const *const c_char,
+    len: usize,
+    name: &str,
+    allow_null_elements: bool,
+) -> Result<Vec<String>, String> {
+    if len == 0 {
+        return Ok(Vec::new());
+    }
+    if ptr.is_null() {
+        return Err(format!("null pointer for `{name}` with length {len}"));
+    }
+    let max_ptr_len = (isize::MAX as usize) / std::mem::size_of::<*const c_char>();
+    if len > max_ptr_len {
+        return Err(format!(
+            "length {len} for `{name}` exceeds maximum addressable pointer array length"
+        ));
+    }
+    let mut out = Vec::new();
+    out.try_reserve_exact(len)
+        .map_err(|_| format!("failed to allocate {len} strings for `{name}`"))?;
+    for i in 0..len {
+        let elem = unsafe { ptr.add(i).read_unaligned() };
+        if elem.is_null() {
+            if allow_null_elements {
+                out.push(String::new());
+            } else {
+                return Err(format!("null string element at `{name}[{i}]`"));
+            }
+        } else {
+            let s = unsafe { CStr::from_ptr(elem) }
+                .to_str()
+                .map_err(|e| format!("invalid UTF-8 in `{name}[{i}]`: {e}"))?;
+            out.push(s.to_owned());
+        }
+    }
+    Ok(out)
 }
 
 /// Copy `n` `f64` values from a foreign pointer into an owned `Vec<f64>`.
@@ -867,6 +913,163 @@ pub unsafe extern "C" fn plotato_add_card(
     })
 }
 
+/// Add a squarified treemap with `len` items to subplot `axes_id`.
+///
+/// `labels` may be `NULL` to omit text labels, or an array of `len` optional UTF-8 strings.
+/// Pass `pad < 0.0` for the default inter-tile gap (`0.015`). Pass non-zero `show_values`
+/// to display formatted values inside tiles. Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_treemap(
+    fig: *mut PlotatoFigure,
+    axes_id: u32,
+    labels: *const *const c_char,
+    values: *const f64,
+    len: usize,
+    pad: f64,
+    show_values: i32,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !pad.is_finite() {
+            return Err(format!("treemap pad must be finite, got {pad}"));
+        }
+        let vals = unsafe { copy_f64_slice(values, len, "values") }?;
+        let lbl_owned = if labels.is_null() {
+            Vec::new()
+        } else {
+            unsafe { copy_cstr_array(labels, len, "labels", true) }?
+        };
+        let lbl_refs: Vec<&str> = lbl_owned.iter().map(String::as_str).collect();
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(axes_id as usize)
+            .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
+        let mut cfg = TreemapConfig {
+            show_values: show_values != 0,
+            ..TreemapConfig::default()
+        };
+        if pad >= 0.0 {
+            cfg.pad = pad;
+        }
+        apply_treemap(ax, &lbl_refs, &vals, &cfg, &theme).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+/// Add a layered Sankey diagram with `len` directed edges `(sources[i], targets[i], values[i])`
+/// to subplot `axes_id`.
+///
+/// Pass `node_width <= 0.0`, `node_pad < 0.0`, or `flow_alpha <= 0.0` to use defaults.
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_sankey(
+    fig: *mut PlotatoFigure,
+    axes_id: u32,
+    sources: *const *const c_char,
+    targets: *const *const c_char,
+    values: *const f64,
+    len: usize,
+    node_width: f64,
+    node_pad: f64,
+    flow_alpha: f64,
+    show_values: i32,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !node_width.is_finite() || !node_pad.is_finite() || !flow_alpha.is_finite() {
+            return Err("sankey numeric parameters must be finite".to_string());
+        }
+        let srcs = unsafe { copy_cstr_array(sources, len, "sources", false) }?;
+        let dsts = unsafe { copy_cstr_array(targets, len, "targets", false) }?;
+        let vals = unsafe { copy_f64_slice(values, len, "values") }?;
+
+        let flows: Vec<SankeyFlow> = srcs
+            .into_iter()
+            .zip(dsts)
+            .zip(vals)
+            .map(|((s, t), v)| SankeyFlow::new(s, t, v))
+            .collect();
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(axes_id as usize)
+            .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
+        let mut cfg = SankeyConfig {
+            show_values: show_values != 0,
+            ..SankeyConfig::default()
+        };
+        if node_width > 0.0 {
+            cfg.node_width = node_width;
+        }
+        if node_pad >= 0.0 {
+            cfg.node_pad = node_pad;
+        }
+        if flow_alpha > 0.0 {
+            cfg.flow_alpha = (flow_alpha as f32).clamp(0.0, 1.0);
+        }
+        apply_sankey(ax, &flows, &cfg, &theme).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+/// Add a curved quiver vector field (RK4 streamline arrows) to subplot `axes_id`.
+///
+/// `x` has length `nx`, `y` has length `ny`, and row-major `u` and `v` each have `ny * nx`
+/// entries. Pass `density <= 0.0` for default (`1.2`). `cmap` may be `NULL` or empty.
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_curved_quiver(
+    fig: *mut PlotatoFigure,
+    axes_id: u32,
+    x: *const f64,
+    nx: usize,
+    y: *const f64,
+    ny: usize,
+    u: *const f64,
+    v: *const f64,
+    density: f64,
+    cmap: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !density.is_finite() {
+            return Err(format!(
+                "curved_quiver density must be finite, got {density}"
+            ));
+        }
+        let total = ny
+            .checked_mul(nx)
+            .ok_or_else(|| format!("curved_quiver grid dimensions overflow: {ny}x{nx}"))?;
+        let xg = unsafe { copy_f64_slice(x, nx, "x") }?;
+        let yg = unsafe { copy_f64_slice(y, ny, "y") }?;
+        let u_grid = unsafe { copy_f64_slice(u, total, "u") }?;
+        let v_grid = unsafe { copy_f64_slice(v, total, "v") }?;
+        let cmap_opt = unsafe { cstr_nonempty(cmap, "cmap") }?;
+        if let Some(ref cm) = cmap_opt {
+            fig.spec.validate_colormap(cm).map_err(|e| e.to_string())?;
+        }
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(axes_id as usize)
+            .ok_or_else(|| format!("unknown axes index {axes_id}"))?;
+        let mut cfg = CurvedQuiverConfig {
+            colormap: cmap_opt,
+            ..CurvedQuiverConfig::default()
+        };
+        if density > 0.0 {
+            cfg.density = density;
+        }
+        apply_curved_quiver(ax, &xg, &yg, &u_grid, &v_grid, &cfg, &theme)
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
 /// Render `fig` to publication vector SVG (UTF-8 bytes).
 ///
 /// Free the returned buffer with [`plotato_free_buffer`].
@@ -1326,6 +1529,133 @@ mod tests {
 
         let pdf = take_buffer_bytes(unsafe { plotato_render_pdf(fig) });
         assert!(pdf.starts_with(b"%PDF-"));
+
+        unsafe { plotato_figure_free(fig) };
+    }
+
+    #[test]
+    fn treemap_sankey_and_curved_quiver_c_abi_roundtrip() {
+        let fig = plotato_figure_new(1, 3, 12.0, 4.0, 120.0);
+        assert!(!fig.is_null());
+
+        // 0: Treemap
+        let l0 = cstr("Compute");
+        let l1 = cstr("Storage");
+        let l2 = cstr("Network");
+        let lbl_ptrs = [l0.as_ptr(), l1.as_ptr(), l2.as_ptr()];
+        let vals = [55.0, 30.0, 15.0];
+        assert_eq!(
+            unsafe {
+                plotato_add_treemap(
+                    fig,
+                    0,
+                    lbl_ptrs.as_ptr(),
+                    vals.as_ptr(),
+                    vals.len(),
+                    0.015,
+                    1,
+                )
+            },
+            0
+        );
+
+        // 1: Sankey
+        let s0 = cstr("Budget");
+        let s1 = cstr("Budget");
+        let s2 = cstr("R&D");
+        let t0 = cstr("R&D");
+        let t1 = cstr("Ops");
+        let t2 = cstr("Launch");
+        let src_ptrs = [s0.as_ptr(), s1.as_ptr(), s2.as_ptr()];
+        let dst_ptrs = [t0.as_ptr(), t1.as_ptr(), t2.as_ptr()];
+        let flow_vals = [6.0, 4.0, 6.0];
+        assert_eq!(
+            unsafe {
+                plotato_add_sankey(
+                    fig,
+                    1,
+                    src_ptrs.as_ptr(),
+                    dst_ptrs.as_ptr(),
+                    flow_vals.as_ptr(),
+                    flow_vals.len(),
+                    0.0,
+                    -1.0,
+                    0.0,
+                    1,
+                )
+            },
+            0
+        );
+
+        // 2: Curved quiver
+        let n = 8usize;
+        let xg: Vec<f64> = (0..n)
+            .map(|i| -2.0 + 4.0 * (i as f64) / ((n - 1) as f64))
+            .collect();
+        let yg = xg.clone();
+        let mut u = vec![0.0; n * n];
+        let mut v = vec![0.0; n * n];
+        for r in 0..n {
+            for c in 0..n {
+                u[r * n + c] = -yg[r];
+                v[r * n + c] = xg[c];
+            }
+        }
+        let cmap = cstr("Viridis");
+        assert_eq!(
+            unsafe {
+                plotato_add_curved_quiver(
+                    fig,
+                    2,
+                    xg.as_ptr(),
+                    n,
+                    yg.as_ptr(),
+                    n,
+                    u.as_ptr(),
+                    v.as_ptr(),
+                    1.0,
+                    cmap.as_ptr(),
+                )
+            },
+            0
+        );
+
+        let svg = take_buffer_string(unsafe { plotato_render_svg(fig) });
+        assert!(svg.contains("<svg"));
+        assert!(svg.contains("Compute"));
+        assert!(svg.contains("Budget"));
+
+        let pdf = take_buffer_bytes(unsafe { plotato_render_pdf(fig) });
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        // Cycle rejection sets last error cleanly
+        let ca = cstr("A");
+        let cb = cstr("B");
+        let cyc_src = [ca.as_ptr(), cb.as_ptr()];
+        let cyc_dst = [cb.as_ptr(), ca.as_ptr()];
+        let cyc_val = [1.0, 1.0];
+        assert_ne!(
+            unsafe {
+                plotato_add_sankey(
+                    fig,
+                    1,
+                    cyc_src.as_ptr(),
+                    cyc_dst.as_ptr(),
+                    cyc_val.as_ptr(),
+                    2,
+                    0.0,
+                    -1.0,
+                    0.0,
+                    0,
+                )
+            },
+            0
+        );
+        assert!(
+            last_error_string()
+                .unwrap()
+                .contains("directed acyclic graph")
+        );
 
         unsafe { plotato_figure_free(fig) };
     }
