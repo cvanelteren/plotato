@@ -4,16 +4,19 @@
 //! Errors are stored in a thread-local buffer retrievable via [`plotato_last_error`].
 
 use plotato_core::{
-    AnnotationSpec, AxesSpec, BeeswarmConfig, BifurcationConfig, BlandAltmanConfig, CardSpec,
-    ChordConfig, ColorbarExtend, CurvedQuiverConfig, FigureSpec, FixedPoint, FixedPointsConfig,
-    ForestConfig, ForestEntry, FormatterSpec, GroupedBoxConfig, GroupedViolinConfig, GuideSpec,
-    GuideTarget, Interpolation, LegendLocation, ParallelCoordsConfig, QqPlotConfig, RadarConfig,
-    RaincloudConfig, RidgelineConfig, SankeyConfig, SankeyFlow, ScaleKind, SeriesSpec, Side,
-    StabilityKind, StepMode, TernaryConfig, TrajectoryConfig, TreemapConfig, VolcanoConfig,
-    apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card, apply_chord,
-    apply_curved_quiver, apply_fixed_points, apply_forest, apply_grouped_boxplot,
-    apply_grouped_violin, apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud,
-    apply_ridgeline, apply_sankey, apply_ternary_frame, apply_trajectory, apply_treemap,
+    AnnotationSpec, AxesSpec, BasemapPreset, BeeswarmConfig, BifurcationConfig, BlandAltmanConfig,
+    CardSpec, ChordConfig, ChoroplethConfig, ColorbarExtend, CurvedQuiverConfig, FigureSpec,
+    FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry, FormatterSpec, GeoScalebarConfig,
+    GreatCircleConfig, GroupedBoxConfig, GroupedViolinConfig, GuideSpec, GuideTarget,
+    Interpolation, LegendLocation, NorthArrowConfig, ParallelCoordsConfig, QqPlotConfig,
+    RadarConfig, RaincloudConfig, RidgelineConfig, SankeyConfig, SankeyFlow, ScaleKind,
+    ScalebarUnit, SeriesSpec, Side, StabilityKind, StepMode, TernaryConfig, TissotConfig,
+    TrajectoryConfig, TreemapConfig, VolcanoConfig, apply_beeswarm_with_theme, apply_bifurcation,
+    apply_bland_altman, apply_card, apply_chord, apply_country_choropleth, apply_curved_quiver,
+    apply_fixed_points, apply_forest, apply_geo_scalebar, apply_geojson_choropleth,
+    apply_great_circle, apply_grouped_boxplot, apply_grouped_violin, apply_north_arrow,
+    apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud, apply_ridgeline,
+    apply_sankey, apply_ternary_frame, apply_tissot, apply_trajectory, apply_treemap,
     apply_volcano, barycentric_to_cartesian_slice, compute_hexbin, is_dark_theme,
 };
 use plotato_style::{
@@ -3683,6 +3686,325 @@ pub unsafe extern "C" fn plotato_add_trajectory(
     })
 }
 
+/// Apply a curated cartographic basemap preset (`"physical"`, `"dark"`, `"minimal"`,
+/// `"voyager"`, `"ocean"`, `"blueprint"`, and common aliases) to subplot `ax_idx`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_set_basemap(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    preset: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let preset_name = unsafe { cstr_nonempty(preset, "preset") }?
+            .ok_or_else(|| "basemap preset must be non-null and non-empty".to_string())?;
+        let parsed = BasemapPreset::from_name(&preset_name).map_err(|e| e.to_string())?;
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        ax.apply_basemap(parsed);
+        Ok(())
+    })
+}
+
+/// Add a global country-level choropleth over the bundled Natural Earth 110m countries
+/// to subplot `ax_idx`.
+///
+/// Pass `NaN` for `vmin` and/or `vmax` to auto-scale from finite values.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_country_choropleth(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    codes: *const *const c_char,
+    values: *const f64,
+    n: usize,
+    colormap: *const c_char,
+    vmin: f64,
+    vmax: f64,
+    missing_color: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if vmin.is_infinite() || vmax.is_infinite() {
+            return Err(format!(
+                "choropleth vmin/vmax must be finite or NaN, got ({vmin}, {vmax})"
+            ));
+        }
+        if n > 0 && codes.is_null() {
+            return Err(format!("null pointer for `codes` with length {n}"));
+        }
+        let code_strs = unsafe { copy_cstr_array(codes, n, "codes") }?;
+        let vals = unsafe { copy_f64_slice(values, n, "values") }?;
+        let cmap_opt = unsafe { cstr_nonempty(colormap, "colormap") }?;
+        let missing_opt = unsafe { cstr_nonempty(missing_color, "missing_color") }?;
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
+        let parsed_missing = missing_opt
+            .as_deref()
+            .map(|c| parse_color_with_cycle(c, cycle).map_err(|e| e.to_string()))
+            .transpose()?;
+
+        let mut cfg = ChoroplethConfig {
+            vmin: (!vmin.is_nan()).then_some(vmin),
+            vmax: (!vmax.is_nan()).then_some(vmax),
+            missing_color: parsed_missing,
+            ..ChoroplethConfig::default()
+        };
+        if let Some(cm) = cmap_opt {
+            cfg.colormap = cm;
+        }
+
+        let pairs: Vec<(&str, f64)> = code_strs
+            .iter()
+            .zip(vals.iter())
+            .map(|(c, &v)| (c.as_str(), v))
+            .collect();
+        apply_country_choropleth(ax, &pairs, &cfg, &theme).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+/// Parse a GeoJSON document and add a choropleth keyed by `value_property` to subplot `ax_idx`.
+///
+/// Pass `NaN` for `vmin` and/or `vmax` to auto-scale from finite feature values.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_geojson_choropleth(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    geojson: *const c_char,
+    value_property: *const c_char,
+    colormap: *const c_char,
+    vmin: f64,
+    vmax: f64,
+    missing_color: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if vmin.is_infinite() || vmax.is_infinite() {
+            return Err(format!(
+                "choropleth vmin/vmax must be finite or NaN, got ({vmin}, {vmax})"
+            ));
+        }
+        let geojson_str = unsafe { cstr_nonempty(geojson, "geojson") }?
+            .ok_or_else(|| "geojson must be non-null and non-empty".to_string())?;
+        let prop_str = unsafe { cstr_optional(value_property, "value_property") }?
+            .ok_or_else(|| "value_property must be non-null".to_string())?;
+        let cmap_opt = unsafe { cstr_nonempty(colormap, "colormap") }?;
+        let missing_opt = unsafe { cstr_nonempty(missing_color, "missing_color") }?;
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
+        let parsed_missing = missing_opt
+            .as_deref()
+            .map(|c| parse_color_with_cycle(c, cycle).map_err(|e| e.to_string()))
+            .transpose()?;
+
+        let mut cfg = ChoroplethConfig {
+            vmin: (!vmin.is_nan()).then_some(vmin),
+            vmax: (!vmax.is_nan()).then_some(vmax),
+            missing_color: parsed_missing,
+            ..ChoroplethConfig::default()
+        };
+        if let Some(cm) = cmap_opt {
+            cfg.colormap = cm;
+        }
+
+        apply_geojson_choropleth(ax, &geojson_str, &prop_str, &cfg, &theme)
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+/// Add an antimeridian-safe spherical great-circle geodesic between `(lon0, lat0)`
+/// and `(lon1, lat1)` to subplot `ax_idx`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_great_circle(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    lon0: f64,
+    lat0: f64,
+    lon1: f64,
+    lat1: f64,
+    color: *const c_char,
+    linewidth: f64,
+    n_arrows: usize,
+    label: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !linewidth.is_finite() {
+            return Err(format!(
+                "great_circle linewidth must be finite, got {linewidth}"
+            ));
+        }
+        let col_str = unsafe { cstr_nonempty(color, "color") }?;
+        let lbl_str = unsafe { cstr_nonempty(label, "label") }?;
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
+        let parsed_color = col_str
+            .as_deref()
+            .map(|c| parse_color_with_cycle(c, cycle).map_err(|e| e.to_string()))
+            .transpose()?;
+
+        let mut cfg = GreatCircleConfig {
+            color: parsed_color,
+            arrows: n_arrows,
+            label: lbl_str,
+            ..GreatCircleConfig::default()
+        };
+        if linewidth > 0.0 {
+            cfg.linewidth = linewidth;
+        }
+        apply_great_circle(ax, lon0, lat0, lon1, lat1, &cfg, &theme).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+/// Add Tissot's indicatrix spherical circles of radius `radius_km` centered at
+/// `(lons[i], lats[i])` to subplot `ax_idx`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_tissot(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    lons: *const f64,
+    lats: *const f64,
+    n: usize,
+    radius_km: f64,
+    color: *const c_char,
+    alpha: f64,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let lon_vec = unsafe { copy_f64_slice(lons, n, "lons") }?;
+        let lat_vec = unsafe { copy_f64_slice(lats, n, "lats") }?;
+        let col_str = unsafe { cstr_nonempty(color, "color") }?;
+        let parsed_alpha = parse_opt_alpha(alpha, TissotConfig::default().alpha)?;
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
+        let parsed_color = col_str
+            .as_deref()
+            .map(|c| parse_color_with_cycle(c, cycle).map_err(|e| e.to_string()))
+            .transpose()?;
+
+        let cfg = TissotConfig {
+            facecolor: parsed_color,
+            alpha: parsed_alpha,
+            ..TissotConfig::default()
+        };
+        apply_tissot(ax, &lon_vec, &lat_vec, radius_km, &cfg, &theme).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+/// Add a crisp two-tone cartographic North arrow overlay at axes-fraction `(x_frac, y_frac)`
+/// with size `size_frac` to subplot `ax_idx`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_north_arrow(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    x_frac: f64,
+    y_frac: f64,
+    size_frac: f64,
+    label: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !x_frac.is_finite() || !y_frac.is_finite() || !size_frac.is_finite() {
+            return Err("north_arrow x_frac, y_frac, and size_frac must be finite".to_string());
+        }
+        let lbl_opt = unsafe { cstr_optional(label, "label") }?;
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+
+        let mut cfg = NorthArrowConfig {
+            x: x_frac,
+            y: y_frac,
+            ..NorthArrowConfig::default()
+        };
+        if size_frac != 0.0 {
+            cfg.size = size_frac;
+        }
+        if let Some(lbl) = lbl_opt {
+            cfg.label = lbl;
+        }
+        apply_north_arrow(ax, &cfg, &theme).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+/// Add a latitude-aware alternating cartographic geodesic scalebar overlay anchored
+/// at axes-fraction `(x_frac, y_frac)` on subplot `ax_idx`.
+///
+/// Pass `length_km <= 0.0` or `NaN` for automatic nice distance selection.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_geo_scalebar(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    x_frac: f64,
+    y_frac: f64,
+    length_km: f64,
+    units: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !x_frac.is_finite() || !y_frac.is_finite() || length_km.is_infinite() {
+            return Err(
+                "geo_scalebar x_frac/y_frac must be finite and length_km must not be infinite"
+                    .to_string(),
+            );
+        }
+        let units_opt = unsafe { cstr_nonempty(units, "units") }?;
+        let unit = match units_opt.as_deref() {
+            Some(u) => ScalebarUnit::from_name(u).map_err(|e| e.to_string())?,
+            None => ScalebarUnit::Km,
+        };
+        let length = if length_km.is_nan() || length_km <= 0.0 {
+            None
+        } else {
+            Some(length_km / unit.km_per_unit())
+        };
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let cfg = GeoScalebarConfig {
+            x: x_frac,
+            y: y_frac,
+            unit,
+            length,
+            ..GeoScalebarConfig::default()
+        };
+        apply_geo_scalebar(ax, &cfg, &theme).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5497,6 +5819,182 @@ mod tests {
         assert!(svg.contains("Sink"));
         assert!(svg.contains("Saddle"));
         assert!(svg.contains("SN"));
+
+        let pdf = take_buffer_bytes(unsafe { plotato_render_pdf(fig) });
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        let png = take_buffer_bytes(unsafe { plotato_render_png_cpu(fig, 96.0) });
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+
+        unsafe { plotato_figure_free(fig) };
+    }
+
+    #[test]
+    fn ffi_geo_basemap_choropleth_geodesic_tissot_north_arrow_scalebar() {
+        let fig = plotato_figure_new(1, 2, 12.0, 4.8, 110.0);
+        assert!(!fig.is_null());
+
+        // Subplot 0: basemap + country choropleth + great circle + north arrow + auto scalebar
+        let preset_phys = cstr("physical");
+        assert_eq!(
+            unsafe { plotato_set_basemap(fig, 0, preset_phys.as_ptr()) },
+            0
+        );
+        let bad_preset = cstr("no_such_basemap");
+        assert_eq!(
+            unsafe { plotato_set_basemap(fig, 0, bad_preset.as_ptr()) },
+            -1
+        );
+        assert!(last_error_string().unwrap().contains("invalid basemap"));
+
+        let c_usa = cstr("USA");
+        let c_fra = cstr("FRA");
+        let c_jpn = cstr("JPN");
+        let code_ptrs = [c_usa.as_ptr(), c_fra.as_ptr(), c_jpn.as_ptr()];
+        let vals = [12.5, 45.0, 88.0];
+        let cmap_v = cstr("Viridis");
+        let miss_col = cstr("#d8d4cc");
+        assert_eq!(
+            unsafe {
+                plotato_add_country_choropleth(
+                    fig,
+                    0,
+                    code_ptrs.as_ptr(),
+                    vals.as_ptr(),
+                    vals.len(),
+                    cmap_v.as_ptr(),
+                    f64::NAN,
+                    f64::NAN,
+                    miss_col.as_ptr(),
+                )
+            },
+            0
+        );
+
+        let route_col = cstr("#e11d48");
+        let route_lbl = cstr("NYC -> Tokyo");
+        assert_eq!(
+            unsafe {
+                plotato_add_great_circle(
+                    fig,
+                    0,
+                    -74.006,
+                    40.7128,
+                    139.6917,
+                    35.6895,
+                    route_col.as_ptr(),
+                    2.0,
+                    2,
+                    route_lbl.as_ptr(),
+                )
+            },
+            0
+        );
+        let na_lbl = cstr("N");
+        assert_eq!(
+            unsafe { plotato_add_north_arrow(fig, 0, 0.92, 0.86, 0.10, na_lbl.as_ptr()) },
+            0
+        );
+        let km_u = cstr("km");
+        assert_eq!(
+            unsafe { plotato_add_geo_scalebar(fig, 0, 0.08, 0.08, 0.0, km_u.as_ptr()) },
+            0
+        );
+
+        // Subplot 1: voyager basemap + geojson choropleth + tissot + explicit miles scalebar
+        let preset_voy = cstr("voyager");
+        assert_eq!(
+            unsafe { plotato_set_basemap(fig, 1, preset_voy.as_ptr()) },
+            0
+        );
+        let gj = cstr(
+            r#"{"type":"FeatureCollection","features":[{"type":"Feature","properties":{"val":25.0},"geometry":{"type":"Polygon","coordinates":[[[-15,35],[15,35],[15,55],[-15,55],[-15,35]]]}},{"type":"Feature","properties":{"val":75.0},"geometry":{"type":"Polygon","coordinates":[[[15,35],[45,35],[45,55],[15,55],[15,35]]]}}]}"#,
+        );
+        let prop = cstr("val");
+        let cmap_p = cstr("Plasma");
+        assert_eq!(
+            unsafe {
+                plotato_add_geojson_choropleth(
+                    fig,
+                    1,
+                    gj.as_ptr(),
+                    prop.as_ptr(),
+                    cmap_p.as_ptr(),
+                    0.0,
+                    100.0,
+                    ptr::null(),
+                )
+            },
+            0
+        );
+
+        let tlons = [-60.0, 0.0, 60.0];
+        let tlats = [-20.0, 0.0, 40.0];
+        let tcol = cstr("#2563eb");
+        assert_eq!(
+            unsafe {
+                plotato_add_tissot(
+                    fig,
+                    1,
+                    tlons.as_ptr(),
+                    tlats.as_ptr(),
+                    tlons.len(),
+                    500.0,
+                    tcol.as_ptr(),
+                    0.35,
+                )
+            },
+            0
+        );
+
+        let mi_u = cstr("mi");
+        assert_eq!(
+            unsafe { plotato_add_geo_scalebar(fig, 1, 0.08, 0.08, 1000.0, mi_u.as_ptr()) },
+            0
+        );
+
+        // Error checks: infinite vmin, bad units, bad radius_km
+        assert_eq!(
+            unsafe {
+                plotato_add_country_choropleth(
+                    fig,
+                    0,
+                    code_ptrs.as_ptr(),
+                    vals.as_ptr(),
+                    vals.len(),
+                    ptr::null(),
+                    f64::INFINITY,
+                    f64::NAN,
+                    ptr::null(),
+                )
+            },
+            -1
+        );
+        let bad_unit = cstr("furlongs");
+        assert_eq!(
+            unsafe { plotato_add_geo_scalebar(fig, 1, 0.08, 0.08, 0.0, bad_unit.as_ptr()) },
+            -1
+        );
+        assert_eq!(
+            unsafe {
+                plotato_add_tissot(
+                    fig,
+                    1,
+                    tlons.as_ptr(),
+                    tlats.as_ptr(),
+                    tlons.len(),
+                    -10.0,
+                    ptr::null(),
+                    0.35,
+                )
+            },
+            -1
+        );
+
+        let svg = take_buffer_string(unsafe { plotato_render_svg(fig) });
+        assert!(svg.contains("<svg"));
+        assert!(svg.contains("km"));
+        assert!(svg.contains("mi"));
 
         let pdf = take_buffer_bytes(unsafe { plotato_render_pdf(fig) });
         assert!(pdf.starts_with(b"%PDF-"));
