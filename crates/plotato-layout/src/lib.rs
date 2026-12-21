@@ -1629,6 +1629,7 @@ mod tests {
             linestyle: LineStyle::Dashed,
             alpha: 1.0,
             label: None,
+            zorder: None,
         });
 
         let layout = solve_layout(&fig).unwrap();
@@ -1667,6 +1668,7 @@ mod tests {
                 linestyle: LineStyle::Solid,
                 alpha: 1.0,
                 label: None,
+                zorder: None,
             });
         let lh = solve_layout(&fig_hline).unwrap();
         assert_eq!(lh.axes[0].x_bounds, (0.0, 1.0));

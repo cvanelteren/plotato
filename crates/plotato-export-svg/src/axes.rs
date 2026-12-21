@@ -756,16 +756,63 @@ fn render_axes_2d(
     {
         let _ = writeln!(out, "<g clip-path=\"url(#{clip_id})\">");
         render_reference_patches(out, &ax.patches, &mapper, theme, ax.config.hatch, hatches);
-        for &idx in series_order {
-            render_series_2d(
-                out,
-                spec,
-                &ax.series[idx],
-                &mapper,
-                theme,
-                ax.config.hatch,
-                hatches,
-            )?;
+        let has_z_reflines = ax.patches.iter().any(|p| {
+            matches!(
+                p,
+                PatchSpec::HLine {
+                    zorder: Some(_),
+                    ..
+                } | PatchSpec::VLine {
+                    zorder: Some(_),
+                    ..
+                }
+            )
+        });
+        if has_z_reflines {
+            let mut items: Vec<(i32, u8, usize)> =
+                Vec::with_capacity(series_order.len() + ax.patches.len());
+            for &idx in series_order {
+                items.push((series_zorder(&ax.series[idx]), 1, idx));
+            }
+            for (pidx, patch) in ax.patches.iter().enumerate() {
+                if let PatchSpec::HLine {
+                    zorder: Some(z), ..
+                }
+                | PatchSpec::VLine {
+                    zorder: Some(z), ..
+                } = patch
+                {
+                    items.push((*z, 0, pidx));
+                }
+            }
+            items.sort_by_key(|&(z, kind, _)| (z, kind));
+            for (_, kind, idx) in items {
+                if kind == 1 {
+                    render_series_2d(
+                        out,
+                        spec,
+                        &ax.series[idx],
+                        &mapper,
+                        theme,
+                        ax.config.hatch,
+                        hatches,
+                    )?;
+                } else {
+                    render_single_ref_line(out, &ax.patches[idx], &mapper);
+                }
+            }
+        } else {
+            for &idx in series_order {
+                render_series_2d(
+                    out,
+                    spec,
+                    &ax.series[idx],
+                    &mapper,
+                    theme,
+                    ax.config.hatch,
+                    hatches,
+                )?;
+            }
         }
         render_shape_patches(out, &ax.patches, &mapper, theme, ax.config.hatch, hatches);
 
@@ -2001,70 +2048,80 @@ fn render_reference_patches(
                     );
                 }
             }
-            PatchSpec::HLine {
-                y,
-                xmin_frac,
-                xmax_frac,
-                color,
-                linewidth,
-                linestyle,
-                alpha,
-                ..
-            } => {
-                let py = mapper.map_y(*y);
-                let x0 = pb.x + xmin_frac * pb.width;
-                let x1 = pb.x + xmax_frac * pb.width;
-                let sa = (color.a * alpha).clamp(0.0, 1.0);
-                if py.is_finite()
-                    && x0.is_finite()
-                    && x1.is_finite()
-                    && *linestyle != LineStyle::None
-                    && *linewidth > 0.0
-                    && sa > 0.0
-                {
-                    let _ = write!(
-                        out,
-                        "<line x1=\"{x0:.2}\" y1=\"{py:.2}\" x2=\"{x1:.2}\" y2=\"{py:.2}\" stroke=\"{}\" stroke-width=\"{linewidth:.2}\"",
-                        color.to_svg_rgb()
-                    );
-                    push_opacity_attr(out, "stroke-opacity", sa);
-                    push_dash_attr(out, *linestyle, *linewidth);
-                    out.push_str("/>\n");
-                }
-            }
-            PatchSpec::VLine {
-                x,
-                ymin_frac,
-                ymax_frac,
-                color,
-                linewidth,
-                linestyle,
-                alpha,
-                ..
-            } => {
-                let px = mapper.map_x(*x);
-                let y0 = pb.y + (1.0 - ymin_frac) * pb.height;
-                let y1 = pb.y + (1.0 - ymax_frac) * pb.height;
-                let sa = (color.a * alpha).clamp(0.0, 1.0);
-                if px.is_finite()
-                    && y0.is_finite()
-                    && y1.is_finite()
-                    && *linestyle != LineStyle::None
-                    && *linewidth > 0.0
-                    && sa > 0.0
-                {
-                    let _ = write!(
-                        out,
-                        "<line x1=\"{px:.2}\" y1=\"{y0:.2}\" x2=\"{px:.2}\" y2=\"{y1:.2}\" stroke=\"{}\" stroke-width=\"{linewidth:.2}\"",
-                        color.to_svg_rgb()
-                    );
-                    push_opacity_attr(out, "stroke-opacity", sa);
-                    push_dash_attr(out, *linestyle, *linewidth);
-                    out.push_str("/>\n");
-                }
+            PatchSpec::HLine { zorder: None, .. } | PatchSpec::VLine { zorder: None, .. } => {
+                render_single_ref_line(out, patch, mapper);
             }
             _ => {}
         }
+    }
+}
+
+fn render_single_ref_line(out: &mut String, patch: &PatchSpec, mapper: &DataMapper2D<'_>) {
+    let pb = mapper.plot_box;
+    match patch {
+        PatchSpec::HLine {
+            y,
+            xmin_frac,
+            xmax_frac,
+            color,
+            linewidth,
+            linestyle,
+            alpha,
+            ..
+        } => {
+            let py = mapper.map_y(*y);
+            let x0 = pb.x + xmin_frac * pb.width;
+            let x1 = pb.x + xmax_frac * pb.width;
+            let sa = (color.a * alpha).clamp(0.0, 1.0);
+            if py.is_finite()
+                && x0.is_finite()
+                && x1.is_finite()
+                && *linestyle != LineStyle::None
+                && *linewidth > 0.0
+                && sa > 0.0
+            {
+                let _ = write!(
+                    out,
+                    "<line x1=\"{x0:.2}\" y1=\"{py:.2}\" x2=\"{x1:.2}\" y2=\"{py:.2}\" stroke=\"{}\" stroke-width=\"{linewidth:.2}\"",
+                    color.to_svg_rgb()
+                );
+                push_opacity_attr(out, "stroke-opacity", sa);
+                push_dash_attr(out, *linestyle, *linewidth);
+                out.push_str("/>\n");
+            }
+        }
+        PatchSpec::VLine {
+            x,
+            ymin_frac,
+            ymax_frac,
+            color,
+            linewidth,
+            linestyle,
+            alpha,
+            ..
+        } => {
+            let px = mapper.map_x(*x);
+            let y0 = pb.y + (1.0 - ymin_frac) * pb.height;
+            let y1 = pb.y + (1.0 - ymax_frac) * pb.height;
+            let sa = (color.a * alpha).clamp(0.0, 1.0);
+            if px.is_finite()
+                && y0.is_finite()
+                && y1.is_finite()
+                && *linestyle != LineStyle::None
+                && *linewidth > 0.0
+                && sa > 0.0
+            {
+                let _ = write!(
+                    out,
+                    "<line x1=\"{px:.2}\" y1=\"{y0:.2}\" x2=\"{px:.2}\" y2=\"{y1:.2}\" stroke=\"{}\" stroke-width=\"{linewidth:.2}\"",
+                    color.to_svg_rgb()
+                );
+                push_opacity_attr(out, "stroke-opacity", sa);
+                push_dash_attr(out, *linestyle, *linewidth);
+                out.push_str("/>\n");
+            }
+        }
+        _ => {}
     }
 }
 

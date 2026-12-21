@@ -2867,6 +2867,8 @@ impl FigureHandle {
         ylabel_size = None,
         xlabel_color = None,
         ylabel_color = None,
+        xlabel_pos = None,
+        ylabel_pos = None,
         tick_label_size_x = None,
         tick_label_size_y = None,
         abc = None,
@@ -2940,6 +2942,8 @@ impl FigureHandle {
         ylabel_size: Option<f64>,
         xlabel_color: Option<&str>,
         ylabel_color: Option<&str>,
+        xlabel_pos: Option<f64>,
+        ylabel_pos: Option<f64>,
         tick_label_size_x: Option<f64>,
         tick_label_size_y: Option<f64>,
         abc: Option<String>,
@@ -2964,7 +2968,7 @@ impl FigureHandle {
         y_spine_bounds: Option<(f64, f64)>,
         inbounds: Option<bool>,
     ) -> PyResult<()> {
-        let default_spines = self.spec.theme.axes_spines;
+        let default_spines = self.spec.effective_theme().axes_spines;
         let theme_cycle = self.spec.theme.cycle.clone();
 
         let parsed_title_align = title_align.map(parse_text_align).transpose()?;
@@ -3203,6 +3207,16 @@ impl FigureHandle {
         }
         if let Some(yc) = parsed_ylabel_color {
             ax.config.ylabel_color = Some(yc);
+        }
+        if let Some(xp) = xlabel_pos
+            && xp.is_finite()
+        {
+            ax.config.xlabel_pos = Some(xp);
+        }
+        if let Some(yp) = ylabel_pos
+            && yp.is_finite()
+        {
+            ax.config.ylabel_pos = Some(yp);
         }
         if let Some(xc) = parsed_x_color {
             ax.config.x_color = Some(xc);
@@ -6084,7 +6098,8 @@ impl FigureHandle {
         linewidth = None,
         linestyle = None,
         alpha = 1.0,
-        label = None
+        label = None,
+        zorder = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_hline(
@@ -6098,6 +6113,7 @@ impl FigureHandle {
         linestyle: Option<&str>,
         alpha: f32,
         label: Option<String>,
+        zorder: Option<i32>,
     ) -> PyResult<()> {
         let cycle = self
             .axes_ref(axes_id)?
@@ -6124,6 +6140,7 @@ impl FigureHandle {
             linestyle: ls,
             alpha,
             label,
+            zorder,
         });
         Ok(())
     }
@@ -6137,7 +6154,8 @@ impl FigureHandle {
         linewidth = None,
         linestyle = None,
         alpha = 1.0,
-        label = None
+        label = None,
+        zorder = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_vline(
@@ -6151,6 +6169,7 @@ impl FigureHandle {
         linestyle: Option<&str>,
         alpha: f32,
         label: Option<String>,
+        zorder: Option<i32>,
     ) -> PyResult<()> {
         let cycle = self
             .axes_ref(axes_id)?
@@ -6177,6 +6196,7 @@ impl FigureHandle {
             linestyle: ls,
             alpha,
             label,
+            zorder,
         });
         Ok(())
     }

@@ -825,6 +825,7 @@ pub fn apply_parallel_coords(
             linestyle: LineStyle::Solid,
             alpha: 0.78,
             label: None,
+            zorder: None,
         });
 
         if cfg.show_bounds {

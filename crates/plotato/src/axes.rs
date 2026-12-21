@@ -1104,6 +1104,7 @@ impl<'a> AxesHandle<'a> {
             linestyle: LineStyle::Solid,
             alpha: 1.0,
             label: None,
+            zorder: None,
         });
         self
     }
@@ -1120,6 +1121,7 @@ impl<'a> AxesHandle<'a> {
             linestyle: LineStyle::Solid,
             alpha: 1.0,
             label: None,
+            zorder: None,
         });
         self
     }

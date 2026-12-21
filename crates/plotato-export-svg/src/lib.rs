@@ -1263,6 +1263,7 @@ mod tests {
                 linestyle: LineStyle::Dashed,
                 alpha: 0.8,
                 label: Some("H".into()),
+                zorder: None,
             });
             ax4.add_patch(PatchSpec::VLine {
                 x: 2.5,
@@ -1273,6 +1274,7 @@ mod tests {
                 linestyle: LineStyle::Dotted,
                 alpha: 0.8,
                 label: Some("V".into()),
+                zorder: None,
             });
             ax4.add_patch(PatchSpec::HSpan {
                 ymin: 1.0,

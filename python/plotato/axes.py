@@ -1848,10 +1848,10 @@ class _ArtistList(list):
 class _SpineProxy:
     """Matplotlib-compatible spine proxy (`ax.spines['top']`, `'bottom'`, `'left'`, `'right'`)."""
 
-    def __init__(self, ax: Axes, side: str) -> None:
+    def __init__(self, ax: Axes, side: str, *, visible: bool = True) -> None:
         self._ax = ax
         self._side = side
-        self._visible = True
+        self._visible = bool(visible)
         self._color: str | None = None
         self._linewidth: float | None = None
         self._position: Any = None
@@ -3056,7 +3056,11 @@ class Axes:
     def spines(self) -> dict[str, _SpineProxy]:
         if self._spines_proxy is None:
             self._spines_proxy = {
-                side: _SpineProxy(self, side)
+                side: _SpineProxy(
+                    self,
+                    side,
+                    visible=bool(rc.get(f"axes.spines.{side}", True)),
+                )
                 for side in ("top", "bottom", "left", "right")
             }
         return self._spines_proxy
@@ -3064,14 +3068,9 @@ class Axes:
     def _sync_spines_from_proxies(self) -> None:
         if self._spines_proxy is None:
             return
-        vis = {k: v.get_visible() for k, v in self._spines_proxy.items()}
+        vis = {k: bool(v.get_visible()) for k, v in self._spines_proxy.items()}
         try:
-            if all(vis.values()):
-                self._handle.format_axes(self._id, spines="all")
-            elif not any(vis.values()):
-                self._handle.format_axes(self._id, spines="none")
-            elif vis["bottom"] and vis["left"] and not vis["top"] and not vis["right"]:
-                self._handle.format_axes(self._id, spines="l")
+            self._handle.format_axes(self._id, spines=vis)
         except Exception:
             pass
 
@@ -11374,6 +11373,9 @@ class Axes:
         ls: str | None = None,
         alpha: float = 1.0,
         label: str | None = None,
+        zorder: float | None = None,
+        clip_on: bool | None = None,
+        **extra_kwargs: Any,
     ) -> Axes:
         """Add a horizontal reference line across the axes."""
         if _mp_data.is_datetime_scalar(y):
@@ -11388,6 +11390,7 @@ class Axes:
             linestyle=linestyle if linestyle is not None else ls,
             alpha=float(alpha),
             label=label,
+            zorder=int(round(zorder)) if zorder is not None else None,
         )
         return self
 
@@ -11405,6 +11408,9 @@ class Axes:
         ls: str | None = None,
         alpha: float = 1.0,
         label: str | None = None,
+        zorder: float | None = None,
+        clip_on: bool | None = None,
+        **extra_kwargs: Any,
     ) -> Axes:
         """Add a vertical reference line across the axes."""
         if _mp_data.is_datetime_scalar(x):
@@ -11419,6 +11425,7 @@ class Axes:
             linestyle=linestyle if linestyle is not None else ls,
             alpha=float(alpha),
             label=label,
+            zorder=int(round(zorder)) if zorder is not None else None,
         )
         return self
 
@@ -15595,18 +15602,17 @@ class Axes:
                     else:
                         pending_spine_offsets.append((_oside, None, _oval))
 
-        # Handle xloc="none"/"neither" and yloc="none"/"neither" by hiding respective spines & ticks
+        # Handle xloc/xspineloc="none"/"neither" and yloc/yspineloc="none"/"neither"
+        # using partial spine dicts so unrelated spines (e.g. top/right hidden via rc) are never re-enabled!
         _hide_x_ticks_from_loc = False
         _hide_y_ticks_from_loc = False
         if rust_x_spine_loc == "neither":
             if spines is None:
-                cur_sp = self.spines
-                spines = {
-                    "left": cur_sp["left"].get_visible(),
-                    "right": cur_sp["right"].get_visible(),
-                    "top": False,
-                    "bottom": False,
-                }
+                spines = {"top": False, "bottom": False}
+            elif isinstance(spines, dict):
+                spines = dict(spines)
+                spines["top"] = False
+                spines["bottom"] = False
             self.spines["top"]._visible = False
             self.spines["bottom"]._visible = False
             if xloc is not None and str(xloc).strip().lower() in (
@@ -15616,15 +15622,28 @@ class Axes:
                 "false",
             ):
                 _hide_x_ticks_from_loc = True
+        elif rust_x_spine_loc == "bottom":
+            if spines is None:
+                spines = {"bottom": True, "top": False}
+            elif isinstance(spines, dict):
+                spines = dict(spines)
+                spines.setdefault("bottom", True)
+                spines.setdefault("top", False)
+            self.spines["bottom"]._visible = True
+            self.spines["top"]._visible = False
+        elif rust_x_spine_loc == "top":
+            if spines is None:
+                spines = {"top": True, "bottom": False}
+            elif isinstance(spines, dict):
+                spines = dict(spines)
+                spines.setdefault("top", True)
+                spines.setdefault("bottom", False)
+            self.spines["top"]._visible = True
+            self.spines["bottom"]._visible = False
+
         if rust_y_spine_loc == "neither":
             if spines is None:
-                cur_sp = self.spines
-                spines = {
-                    "left": False,
-                    "right": False,
-                    "top": cur_sp["top"].get_visible(),
-                    "bottom": cur_sp["bottom"].get_visible(),
-                }
+                spines = {"left": False, "right": False}
             elif isinstance(spines, dict):
                 spines = dict(spines)
                 spines["left"] = False
@@ -15638,6 +15657,24 @@ class Axes:
                 "false",
             ):
                 _hide_y_ticks_from_loc = True
+        elif rust_y_spine_loc == "left":
+            if spines is None:
+                spines = {"left": True, "right": False}
+            elif isinstance(spines, dict):
+                spines = dict(spines)
+                spines.setdefault("left", True)
+                spines.setdefault("right", False)
+            self.spines["left"]._visible = True
+            self.spines["right"]._visible = False
+        elif rust_y_spine_loc == "right":
+            if spines is None:
+                spines = {"right": True, "left": False}
+            elif isinstance(spines, dict):
+                spines = dict(spines)
+                spines.setdefault("right", True)
+                spines.setdefault("left", False)
+            self.spines["right"]._visible = True
+            self.spines["left"]._visible = False
 
         # Resolve tick directions, lengths/ratios, widths/ratios, and fontsize/linewidth
         eff_tickdir = tickdir if tickdir is not None else tickdirection
@@ -16642,24 +16679,56 @@ class Axes:
         return str(self._format_meta.get("title", ""))
 
     def set_xlabel(
-        self, xlabel: str, *, visible: bool | None = None, **kwargs: Any
+        self,
+        xlabel: str,
+        *,
+        visible: bool | None = None,
+        x: float | None = None,
+        fontsize: float | str | None = None,
+        size: float | str | None = None,
+        color: str | None = None,
+        **kwargs: Any,
     ) -> Axes:
         self._format_meta["xlabel"] = str(xlabel)
         if visible is not None:
             self._xlabel_visible = bool(visible)
-        self._handle.format_axes(self._id, xlabel=xlabel)
+        fmt_kw: dict[str, Any] = {"xlabel": xlabel}
+        if x is not None:
+            fmt_kw["xlabel_pos"] = float(x)
+        eff_fs = fontsize if fontsize is not None else size
+        if eff_fs is not None:
+            fmt_kw["xlabel_size"] = _coerce_fontsize_pt(eff_fs)
+        if color is not None:
+            fmt_kw["xlabel_color"] = str(color)
+        self._handle.format_axes(self._id, **fmt_kw)
         return self
 
     def get_xlabel(self) -> str:
         return str(self._format_meta.get("xlabel", ""))
 
     def set_ylabel(
-        self, ylabel: str, *, visible: bool | None = None, **kwargs: Any
+        self,
+        ylabel: str,
+        *,
+        visible: bool | None = None,
+        y: float | None = None,
+        fontsize: float | str | None = None,
+        size: float | str | None = None,
+        color: str | None = None,
+        **kwargs: Any,
     ) -> Axes:
         self._format_meta["ylabel"] = str(ylabel)
         if visible is not None:
             self._ylabel_visible = bool(visible)
-        self._handle.format_axes(self._id, ylabel=ylabel)
+        fmt_kw: dict[str, Any] = {"ylabel": ylabel}
+        if y is not None:
+            fmt_kw["ylabel_pos"] = float(y)
+        eff_fs = fontsize if fontsize is not None else size
+        if eff_fs is not None:
+            fmt_kw["ylabel_size"] = _coerce_fontsize_pt(eff_fs)
+        if color is not None:
+            fmt_kw["ylabel_color"] = str(color)
+        self._handle.format_axes(self._id, **fmt_kw)
         return self
 
     def get_ylabel(self) -> str:

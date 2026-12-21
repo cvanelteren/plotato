@@ -810,6 +810,7 @@ mod tests {
             linestyle: plotato_style::LineStyle::Dashed,
             alpha: 0.8,
             label: None,
+            zorder: None,
         });
 
         let mut tx = AxesSpec::new(101, ax.cell);

@@ -1812,22 +1812,46 @@ fn render_axes_2d(
 
     // 3. Series, patches, annotations & twin series clipped to plot_box
     with_rect_clip(surface, pb, |surface| {
-        let mut order: Vec<usize> = (0..ax.series.len()).collect();
-        order.sort_by_key(|&i| series_zorder(&ax.series[i]));
-        for idx in order {
-            render_series_2d(
-                surface,
-                spec,
-                &ax.series[idx],
-                &mapper,
-                &ax.config.color_norm,
-                ax.config.hatch,
-                theme,
-                fonts,
-            )?;
+        // Underlay reference patches (HSpan/VSpan and default-zorder HLine/VLine)
+        render_reference_patches_2d(surface, &ax.patches, &mapper, ax.config.hatch, theme, fonts)?;
+
+        // Interleave data series and explicit-zorder HLine/VLine patches by zorder
+        let mut items: Vec<(i32, u8, usize)> =
+            Vec::with_capacity(ax.series.len() + ax.patches.len());
+        for (i, s) in ax.series.iter().enumerate() {
+            items.push((series_zorder(s), 1, i));
+        }
+        for (j, p) in ax.patches.iter().enumerate() {
+            if let PatchSpec::HLine {
+                zorder: Some(z), ..
+            }
+            | PatchSpec::VLine {
+                zorder: Some(z), ..
+            } = p
+            {
+                items.push((*z, 0, j));
+            }
+        }
+        items.sort_by_key(|&(z, kind, _)| (z, kind));
+        for (_, kind, idx) in items {
+            if kind == 1 {
+                render_series_2d(
+                    surface,
+                    spec,
+                    &ax.series[idx],
+                    &mapper,
+                    &ax.config.color_norm,
+                    ax.config.hatch,
+                    theme,
+                    fonts,
+                )?;
+            } else {
+                render_single_ref_line_2d(surface, &ax.patches[idx], &mapper);
+            }
         }
 
-        render_patches_2d(surface, &ax.patches, &mapper, ax.config.hatch, theme, fonts)?;
+        // Overlay shape patches (Rect/Circle/Ellipse/Polygon/Arrow)
+        render_shape_patches_2d(surface, &ax.patches, &mapper, ax.config.hatch, theme, fonts)?;
         render_annotations_2d(surface, &ax.annotations, &mapper, pb, theme, fonts);
         if let AxesProjection::Wcs(wcs) = &ax.projection {
             render_wcs_overlays(surface, ax, ax_layout, wcs, &mapper, theme, fonts);
@@ -3064,6 +3088,131 @@ fn render_annotations_2d(
 // ---------------------------------------------------------------------------
 // PatchSpec Rendering (all 8 variants)
 // ---------------------------------------------------------------------------
+
+fn render_single_ref_line_2d(
+    surface: &mut Surface<'_>,
+    patch: &PatchSpec,
+    mapper: &DataMapper2D<'_>,
+) {
+    let pb = mapper.plot_box;
+    match patch {
+        PatchSpec::HLine {
+            y,
+            xmin_frac,
+            xmax_frac,
+            color,
+            linewidth,
+            linestyle,
+            alpha,
+            ..
+        } => {
+            if let Some(cy) = mapper.map_y(*y)
+                && *linestyle != LineStyle::None
+                && *linewidth > 0.0
+            {
+                let x0 = pb.x + xmin_frac * pb.width;
+                let x1 = pb.x + xmax_frac * pb.width;
+                let dash = linestyle.dash_array(*linewidth);
+                stroke_line(
+                    surface,
+                    x0,
+                    cy,
+                    x1,
+                    cy,
+                    color.with_alpha(color.a * *alpha),
+                    *linewidth,
+                    &dash,
+                    LineCap::Butt,
+                );
+            }
+        }
+        PatchSpec::VLine {
+            x,
+            ymin_frac,
+            ymax_frac,
+            color,
+            linewidth,
+            linestyle,
+            alpha,
+            ..
+        } => {
+            if let Some(cx) = mapper.map_x(*x)
+                && *linestyle != LineStyle::None
+                && *linewidth > 0.0
+            {
+                let y0 = pb.bottom() - ymin_frac * pb.height;
+                let y1 = pb.bottom() - ymax_frac * pb.height;
+                let dash = linestyle.dash_array(*linewidth);
+                stroke_line(
+                    surface,
+                    cx,
+                    y0,
+                    cx,
+                    y1,
+                    color.with_alpha(color.a * *alpha),
+                    *linewidth,
+                    &dash,
+                    LineCap::Butt,
+                );
+            }
+        }
+        _ => {}
+    }
+}
+
+fn render_reference_patches_2d(
+    surface: &mut Surface<'_>,
+    patches: &[PatchSpec],
+    mapper: &DataMapper2D<'_>,
+    axes_hatch: HatchPattern,
+    theme: &Theme,
+    fonts: &FontPack,
+) -> Result<(), PdfError> {
+    let refs: Vec<PatchSpec> = patches
+        .iter()
+        .filter(|p| {
+            matches!(
+                p,
+                PatchSpec::HSpan { .. }
+                    | PatchSpec::VSpan { .. }
+                    | PatchSpec::HLine { zorder: None, .. }
+                    | PatchSpec::VLine { zorder: None, .. }
+            )
+        })
+        .cloned()
+        .collect();
+    if refs.is_empty() {
+        return Ok(());
+    }
+    render_patches_2d(surface, &refs, mapper, axes_hatch, theme, fonts)
+}
+
+fn render_shape_patches_2d(
+    surface: &mut Surface<'_>,
+    patches: &[PatchSpec],
+    mapper: &DataMapper2D<'_>,
+    axes_hatch: HatchPattern,
+    theme: &Theme,
+    fonts: &FontPack,
+) -> Result<(), PdfError> {
+    let shape_only: Vec<&PatchSpec> = patches
+        .iter()
+        .filter(|p| {
+            !matches!(
+                p,
+                PatchSpec::HLine { .. }
+                    | PatchSpec::VLine { .. }
+                    | PatchSpec::HSpan { .. }
+                    | PatchSpec::VSpan { .. }
+            )
+        })
+        .collect();
+    if shape_only.is_empty() {
+        return Ok(());
+    }
+    let cloned: Vec<PatchSpec> = shape_only.into_iter().cloned().collect();
+    render_patches_2d(surface, &cloned, mapper, axes_hatch, theme, fonts)
+}
 
 fn render_patches_2d(
     surface: &mut Surface<'_>,

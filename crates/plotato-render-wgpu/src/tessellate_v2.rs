@@ -299,6 +299,109 @@ fn push_arrow_2d(
     b2.push_convex_poly(&head, col);
 }
 
+pub(crate) fn tessellate_single_ref_line_2d(
+    sb: &mut SceneBuilder<'_>,
+    patch: &PatchSpec,
+    mapper: &DataMapper2D<'_>,
+) {
+    let pb = mapper.plot_box;
+    match patch {
+        PatchSpec::HLine {
+            y,
+            xmin_frac,
+            xmax_frac,
+            color,
+            linewidth,
+            linestyle,
+            alpha,
+            ..
+        } => {
+            let py = mapper.map_y(*y);
+            let x0 = pb.x + xmin_frac * pb.width;
+            let x1 = pb.x + xmax_frac * pb.width;
+            if py.is_finite() && x0.is_finite() && x1.is_finite() {
+                sb.b2.push_polyline(
+                    &[(x0, py), (x1, py)],
+                    *linewidth,
+                    *linestyle,
+                    color_to_arr(*color, *alpha),
+                );
+            }
+        }
+        PatchSpec::VLine {
+            x,
+            ymin_frac,
+            ymax_frac,
+            color,
+            linewidth,
+            linestyle,
+            alpha,
+            ..
+        } => {
+            let px = mapper.map_x(*x);
+            let y0 = pb.y + (1.0 - ymin_frac) * pb.height;
+            let y1 = pb.y + (1.0 - ymax_frac) * pb.height;
+            if px.is_finite() && y0.is_finite() && y1.is_finite() {
+                sb.b2.push_polyline(
+                    &[(px, y0), (px, y1)],
+                    *linewidth,
+                    *linestyle,
+                    color_to_arr(*color, *alpha),
+                );
+            }
+        }
+        _ => {}
+    }
+}
+
+pub(crate) fn tessellate_reference_patches_2d(
+    sb: &mut SceneBuilder<'_>,
+    patches: &[PatchSpec],
+    mapper: &DataMapper2D<'_>,
+    default_hatch: HatchPattern,
+) {
+    let refs: Vec<PatchSpec> = patches
+        .iter()
+        .filter(|p| {
+            matches!(
+                p,
+                PatchSpec::HSpan { .. }
+                    | PatchSpec::VSpan { .. }
+                    | PatchSpec::HLine { zorder: None, .. }
+                    | PatchSpec::VLine { zorder: None, .. }
+            )
+        })
+        .cloned()
+        .collect();
+    if !refs.is_empty() {
+        tessellate_patches_2d(sb, &refs, mapper, default_hatch);
+    }
+}
+
+pub(crate) fn tessellate_shape_patches_2d(
+    sb: &mut SceneBuilder<'_>,
+    patches: &[PatchSpec],
+    mapper: &DataMapper2D<'_>,
+    default_hatch: HatchPattern,
+) {
+    let shapes: Vec<PatchSpec> = patches
+        .iter()
+        .filter(|p| {
+            !matches!(
+                p,
+                PatchSpec::HSpan { .. }
+                    | PatchSpec::VSpan { .. }
+                    | PatchSpec::HLine { .. }
+                    | PatchSpec::VLine { .. }
+            )
+        })
+        .cloned()
+        .collect();
+    if !shapes.is_empty() {
+        tessellate_patches_2d(sb, &shapes, mapper, default_hatch);
+    }
+}
+
 pub(crate) fn tessellate_patches_2d(
     sb: &mut SceneBuilder<'_>,
     patches: &[PatchSpec],

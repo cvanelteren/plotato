@@ -338,3 +338,103 @@ class TestDashMarkersAndLinespacing:
         fig.save(tmp_path / "ls.pdf")
         fig.save(tmp_path / "ls_wgpu.png", dpi=150, backend="wgpu")
         fig.save(tmp_path / "ls_cpu.png", dpi=150, backend="cpu")
+
+
+class TestHlinesAxhlineSpinesAndXlabelPos:
+    def test_hlines_vlines_axhline_axvline_accept_zorder_and_clip_on(
+        self, tmp_path: Path
+    ) -> None:
+        fig, ax = plt.subplots()
+        # Default axhline/axvline draw behind hlines/vlines; explicit zorder is honored
+        ax.axhline(0.5, color="#CFD5DB", ls="--", lw=0.8, zorder=1)
+        ax.axvline(0.5, color="#CFD5DB", ls="--", lw=0.8)
+        ax.hlines(
+            [0.3, 0.7],
+            [0.1, 0.2],
+            [0.9, 0.8],
+            color="#1D4E89",
+            lw=2.0,
+            zorder=3,
+            clip_on=False,
+        )
+        ax.vlines(
+            [0.3, 0.7],
+            [0.2, 0.6],
+            [0.4, 0.8],
+            color="#1A1D21",
+            lw=1.8,
+            zorder=4,
+            clip_on=False,
+        )
+        ax.axhline(0.9, color="#D55E00", lw=1.2, zorder=10)
+
+        spec = json.loads(fig._handle.to_json())
+        patches = spec["axes"][0]["patches"]
+        assert patches[0]["HLine"]["zorder"] == 1
+        assert patches[1]["VLine"]["zorder"] is None
+        assert patches[2]["HLine"]["zorder"] == 10
+
+        svg = fig.to_svg()
+        # Default vline (#cfd5db) and zorder=1 hline must appear BEFORE zorder=3 hlines (#1d4e89)
+        pos_ref = svg.find('stroke="#cfd5db"')
+        pos_data = svg.find('stroke="#1d4e89"')
+        pos_top = svg.find('stroke="#d55e00"')
+        assert 0 < pos_ref < pos_data < pos_top
+
+        fig.save(tmp_path / "lines.pdf")
+        fig.save(tmp_path / "lines_wgpu.png", dpi=150, backend="wgpu")
+        fig.save(tmp_path / "lines_cpu.png", dpi=150, backend="cpu")
+
+    def test_yspineloc_none_spine_proxy_and_string_specs(self) -> None:
+        # 1. yspineloc="none" must NOT re-enable top/right spines hidden via rc
+        old_top = plt.rc["axes.spines.top"]
+        old_right = plt.rc["axes.spines.right"]
+        try:
+            plt.rc["axes.spines.top"] = False
+            plt.rc["axes.spines.right"] = False
+            fig, ax = plt.subplots()
+            ax.plot([0, 1], [0, 1])
+            ax.format(yspineloc="none", xspineloc="bottom")
+            spec = json.loads(fig._handle.to_json())
+            sp = spec["axes"][0]["config"]["spines"]
+            assert sp == {"left": False, "right": False, "top": False, "bottom": True}
+
+            # 2. ax.spines["left"].set_visible(False) must actually hide left spine
+            fig2, ax2 = plt.subplots()
+            ax2.plot([0, 1], [0, 1])
+            ax2.spines["left"].set_visible(False)
+            spec2 = json.loads(fig2._handle.to_json())
+            sp2 = spec2["axes"][0]["config"]["spines"]
+            assert sp2 == {"left": False, "right": False, "top": False, "bottom": True}
+        finally:
+            plt.rc["axes.spines.top"] = old_top
+            plt.rc["axes.spines.right"] = old_right
+
+        # 3. String specs spines="bottom", "b", "lb", "bottom, left"
+        for spec_str, expected in [
+            ("bottom", {"left": False, "right": False, "top": False, "bottom": True}),
+            ("b", {"left": False, "right": False, "top": False, "bottom": True}),
+            ("lb", {"left": True, "right": False, "top": False, "bottom": True}),
+            (
+                "bottom, left",
+                {"left": True, "right": False, "top": False, "bottom": True},
+            ),
+        ]:
+            fig_s, ax_s = plt.subplots()
+            ax_s.plot([0, 1], [0, 1])
+            ax_s.format(spines=spec_str)
+            sp_s = json.loads(fig_s._handle.to_json())["axes"][0]["config"]["spines"]
+            assert sp_s == expected, f"spines={spec_str!r} produced {sp_s}"
+
+    def test_set_xlabel_x_and_set_ylabel_y_position_labels(self) -> None:
+        fig, ax = plt.subplots()
+        ax.plot([0, 15], [0, 100])
+        ax.set_xlabel("Time (years)", x=0.37)
+        ax.set_ylabel("Adoption (%)", y=0.75)
+
+        lay = json.loads(fig._handle.layout_json())
+        pb = lay["axes"][0]["plot_box"]
+        xl = lay["axes"][0]["xlabel"]
+        yl = lay["axes"][0]["ylabel"]
+        assert xl["x"] == pytest.approx(pb["x"] + 0.37 * pb["width"], abs=0.5)
+        assert yl["y"] == pytest.approx(pb["y"] + (1.0 - 0.75) * pb["height"], abs=0.5)

@@ -1011,6 +1011,7 @@ mod tests {
                 linestyle: LineStyle::Dashed,
                 alpha: 0.8,
                 label: Some("Threshold".to_string()),
+                zorder: None,
             });
             ax.add_patch(PatchSpec::VLine {
                 x: 2.0,
@@ -1021,6 +1022,7 @@ mod tests {
                 linestyle: LineStyle::Dotted,
                 alpha: 0.8,
                 label: None,
+                zorder: None,
             });
             ax.add_patch(PatchSpec::HSpan {
                 ymin: -0.5,
