@@ -2080,18 +2080,10 @@ impl FigureHandle {
             };
         }
         if let Some(pos_lon) = ticklabel_position_lon {
-            wcs.ticklabel_position_lon = if pos_lon.trim().is_empty() {
-                None
-            } else {
-                Some(pos_lon)
-            };
+            wcs.ticklabel_position_lon = Some(pos_lon.trim().to_ascii_lowercase());
         }
         if let Some(pos_lat) = ticklabel_position_lat {
-            wcs.ticklabel_position_lat = if pos_lat.trim().is_empty() {
-                None
-            } else {
-                Some(pos_lat)
-            };
+            wcs.ticklabel_position_lat = Some(pos_lat.trim().to_ascii_lowercase());
         }
         Ok(())
     }
@@ -8071,6 +8063,11 @@ impl FigureHandle {
                     cv.clone()
                 }
             });
+            let entry_label = if new_entries.is_empty() {
+                label.clone()
+            } else {
+                None
+            };
             new_entries.push(SeriesSpec::Scatter {
                 x: sub_x,
                 y: sub_y,
@@ -8084,15 +8081,24 @@ impl FigureHandle {
                 edgecolor,
                 edgewidth,
                 alpha,
-                label: label.clone(),
+                label: entry_label,
                 zorder,
             });
             split_masks.push(pt_idxs);
         }
 
-        let n_new = new_entries.len();
-        ax.series.splice(series_idx..=series_idx, new_entries);
-        let new_indices: Vec<usize> = (series_idx..series_idx + n_new).collect();
+        // Replace `series_idx` in place with group 0 and append groups 1.. so sibling
+        // artist series indices on this axes never shift.
+        let mut iter = new_entries.into_iter();
+        let mut new_indices: Vec<usize> = Vec::new();
+        if let Some(first) = iter.next() {
+            ax.series[series_idx] = first;
+            new_indices.push(series_idx);
+            for extra in iter {
+                new_indices.push(ax.series.len());
+                ax.series.push(extra);
+            }
+        }
         Ok(Some((new_indices, Some(split_masks))))
     }
 
@@ -8282,6 +8288,30 @@ impl FigureHandle {
     }
 
     pub fn remove_axes(&mut self, axes_id: usize) -> bool {
+        fn collect_subtree_ids(ax: &AxesSpec, out: &mut std::collections::HashSet<usize>) {
+            out.insert(ax.id);
+            if let Some(tw) = &ax.twin_x {
+                collect_subtree_ids(tw, out);
+            }
+            if let Some(tw) = &ax.twin_y {
+                collect_subtree_ids(tw, out);
+            }
+            for tw in &ax.extra_twins {
+                collect_subtree_ids(tw, out);
+            }
+            for p in &ax.panels {
+                collect_subtree_ids(&p.axes, out);
+            }
+            for ins in &ax.insets {
+                collect_subtree_ids(&ins.axes, out);
+            }
+        }
+        let mut removed_ids = std::collections::HashSet::new();
+        if let Ok(target_ax) = self.axes_ref(axes_id) {
+            collect_subtree_ids(target_ax, &mut removed_ids);
+        } else {
+            removed_ids.insert(axes_id);
+        }
         let mut removed = false;
         let prev_len = self.spec.axes.len();
         self.spec.axes.retain(|ax| ax.id != axes_id);
@@ -8297,7 +8327,7 @@ impl FigureHandle {
             let target = match g {
                 GuideSpec::Colorbar { target, .. } | GuideSpec::Legend { target, .. } => target,
             };
-            !matches!(target, GuideTarget::Axes(id) if *id == axes_id)
+            !matches!(target, GuideTarget::Axes(id) if removed_ids.contains(id))
         });
         removed
     }

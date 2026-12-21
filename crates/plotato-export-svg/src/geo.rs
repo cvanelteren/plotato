@@ -2268,7 +2268,10 @@ fn render_geo_barbs(
         };
 
         let speed = u[i].hypot(v[i]);
-        let units = (speed / 5.0).round() as usize;
+        if !speed.is_finite() {
+            continue;
+        }
+        let units = (speed / 5.0).round().clamp(0.0, 200.0) as usize;
 
         if units == 0 {
             let r = (len_pt * 0.16).clamp(1.8, 3.5);

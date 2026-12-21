@@ -205,16 +205,19 @@ pub fn render_axes_with_clip(
                 TextAlign::Right => t.x - tw - pad_x,
             };
             let by = t.y - 0.5 * th - pad_y;
+            let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
             let _ = writeln!(
                 out,
-                "<rect x=\"{bx:.2}\" y=\"{by:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"1.5\" fill=\"rgb(255,255,255)\" fill-opacity=\"0.92\" stroke=\"{}\" stroke-width=\"0.5\"/>",
+                "<rect x=\"{bx:.2}\" y=\"{by:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"1.5\" fill=\"{}\" fill-opacity=\"0.92\" stroke=\"{}\" stroke-width=\"0.5\"/>",
                 tw + 2.0 * pad_x,
                 th + 2.0 * pad_y,
+                bg.to_svg_rgb(),
                 theme.axes_edgecolor.to_svg_rgb(),
             );
         }
         if border {
-            push_positioned_text_halo(out, t, Color::WHITE, 2.5);
+            let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
+            push_positioned_text_halo(out, t, bg, 2.5);
         } else {
             push_positioned_text(out, t);
         }

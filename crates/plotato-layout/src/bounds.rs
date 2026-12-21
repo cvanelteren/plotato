@@ -1088,7 +1088,23 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
         if share_x_lvl >= 3 && group.len() > 1 {
             for &idx in group {
                 let ax = &spec.axes[idx];
-                if ax.config.x_tick_loc == Some(Side::Top) {
+                let eff_x_loc = match &ax.projection {
+                    plotato_core::AxesProjection::Wcs(wcs) => {
+                        match wcs.ticklabel_position_lon.as_deref() {
+                            Some(pos) => {
+                                let s = pos.trim().to_ascii_lowercase();
+                                if s.contains('t') && !s.contains('b') {
+                                    Some(Side::Top)
+                                } else {
+                                    Some(Side::Bottom)
+                                }
+                            }
+                            None => ax.config.x_tick_loc,
+                        }
+                    }
+                    _ => ax.config.x_tick_loc,
+                };
+                if eff_x_loc == Some(Side::Top) {
                     let has_above_in_group = group.iter().any(|&other_idx| {
                         if other_idx == idx {
                             return false;
@@ -1192,7 +1208,23 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
         if share_y_lvl >= 3 && group.len() > 1 {
             for &idx in group {
                 let ax = &spec.axes[idx];
-                if ax.config.y_tick_loc == Some(Side::Right) {
+                let eff_y_loc = match &ax.projection {
+                    plotato_core::AxesProjection::Wcs(wcs) => {
+                        match wcs.ticklabel_position_lat.as_deref() {
+                            Some(pos) => {
+                                let s = pos.trim().to_ascii_lowercase();
+                                if s.contains('r') && !s.contains('l') {
+                                    Some(Side::Right)
+                                } else {
+                                    Some(Side::Left)
+                                }
+                            }
+                            None => ax.config.y_tick_loc,
+                        }
+                    }
+                    _ => ax.config.y_tick_loc,
+                };
+                if eff_y_loc == Some(Side::Right) {
                     let has_right_in_group = group.iter().any(|&other_idx| {
                         if other_idx == idx {
                             return false;

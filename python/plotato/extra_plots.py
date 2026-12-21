@@ -8782,7 +8782,7 @@ def sankey(
                     fl_txt,
                     fontsize=max(5.5, float(fontsize) * 0.85),
                     ha="center",
-                    color="#1E2025",
+                    color=None,
                 )
                 label_proxies[(src, dst)] = _SankeyLabelProxy(
                     float(xm), float(ym), fl_txt
@@ -8890,7 +8890,7 @@ def sankey(
                     fl_txt,
                     fontsize=max(5.5, float(fontsize) * 0.85),
                     ha="center",
-                    color="#1E2025",
+                    color=None,
                 )
                 label_proxies[(src, dst)] = _SankeyLabelProxy(xm, ym, fl_txt)
 
@@ -8901,6 +8901,9 @@ def sankey(
     elif isinstance(node_label_box, Mapping):
         box_kw = dict(node_label_box)
 
+    _fig_theme = str(getattr(getattr(ax, "_figure", None), "_theme", "") or "").lower()
+    _sankey_edge = "#D0D5DD" if "dark" in _fig_theme else "#1E2025"
+
     for nd in node_ids:
         npatch = node_patches[nd]
         ax.add_rect(
@@ -8909,7 +8912,7 @@ def sankey(
             npatch.width,
             npatch.height,
             facecolor=npatch.facecolor,
-            edgecolor="#1E2025",
+            edgecolor=_sankey_edge,
             edgewidth=0.75,
         )
         if node_labels:
@@ -8942,7 +8945,7 @@ def sankey(
             else:
                 lx, ha = npatch.x + 0.5 * npatch.width, "center"
             ly = npatch.y + 0.5 * npatch.height
-            ax.text(lx, ly, txt, fontsize=float(fontsize), ha=ha, color="#1E2025")
+            ax.text(lx, ly, txt, fontsize=float(fontsize), ha=ha, color=None)
             label_proxies[nd] = _SankeyLabelProxy(lx, ly, txt)
 
     pad_x = 0.14 if node_labels else 0.04

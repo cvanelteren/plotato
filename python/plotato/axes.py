@@ -5006,17 +5006,14 @@ class Axes:
                 elif "[" not in auto_ylabel:
                     auto_ylabel = f"{auto_ylabel} {pint_y}"
 
-        # Preserve raw temporal X (cftime / datetime64 / datetime) before numeric conversion
+        # Preserve raw temporal X (cftime / datetime64 / datetime) before numeric conversion.
+        # Only cftime arrays use day-offsets; stdlib datetime/date/datetime64/Timestamp
+        # flow directly to to_numeric_or_categorical() -> Unix seconds (ScaleKind::DateTime).
         raw_x_temporal: Any = None
         if x is not None and not isinstance(x, str):
             raw_x_temporal = x
             x_probe = np.asarray(x)
-            if (
-                x_probe.dtype == object
-                and x_probe.size > 0
-                and hasattr(x_probe.flat[0], "year")
-                and hasattr(x_probe.flat[0], "month")
-            ):
+            if _mp_data.is_cftime_array(x_probe):
                 t0 = x_probe.flat[0]
                 try:
                     x = np.asarray(
@@ -15995,6 +15992,11 @@ class Axes:
         elif ticklabels is not None:
             cb_formatter = {"kind": "fixed", "labels": [str(s) for s in ticklabels]}
 
+        eff_extend = (
+            extend
+            if extend is not None
+            else (getattr(mappable, "extend", None) if mappable is not None else None)
+        )
         cb_kw: dict[str, Any] = {
             "side": eff_side,
             "colormap": resolved_cmap,
@@ -16004,7 +16006,9 @@ class Axes:
             "ticks": eff_ticks,
             "width_pt": _coerce_unit_pt(width),
             "pad_pt": _coerce_unit_pt(pad),
-            "extend": str(extend).strip().lower() if extend is not None else None,
+            "extend": str(eff_extend).strip().lower()
+            if eff_extend is not None
+            else None,
             "length": inset_length,
             "frameon": bool(eff_frame) if eff_frame is not None else None,
             "framealpha": float(framealpha) if framealpha is not None else None,

@@ -1261,13 +1261,22 @@ def _is_cftime_obj(obj: Any) -> bool:
     )
 
 
-_STRFTIME_DIRECTIVE_RE = re.compile(r"%(?:[-#])?[YymbBdHIMSpAaJjZzFTcXx]")
+_UNAMBIGUOUS_STRFTIME_RE = re.compile(r"%(?:[-#])?[YymbBHIMSpAjJZzFT]")
+_ALL_STRFTIME_RE = re.compile(r"%(?:[-#])?[YymbBdHIMSpAaJjZzFTcXx]")
 
 
 def _is_strftime_format(spec: str) -> bool:
-    """Return True if `spec` contains a strftime date/time directive (ignoring escaped `%%`)."""
+    """Return True if `spec` looks like a strftime date/time format string.
+
+    Bare numeric printf directives (`%d`, `%x`, `%X`, `%c`, `%a`) stay on
+    `_TemplateFormatter` so `Formatter("%d")(42)` formats `'42'` rather than
+    treating `42` as a Unix timestamp.
+    """
     cleaned = spec.replace("%%", "")
-    return _STRFTIME_DIRECTIVE_RE.search(cleaned) is not None
+    if _UNAMBIGUOUS_STRFTIME_RE.search(cleaned) is not None:
+        return True
+    # Allow ambiguous directives like %d/%a/%x only when paired with another date/time directive.
+    return len(_ALL_STRFTIME_RE.findall(cleaned)) >= 2
 
 
 class DateFormatter(BaseFormatter):

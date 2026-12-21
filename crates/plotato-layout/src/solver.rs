@@ -836,7 +836,7 @@ fn panel_outer_extra_pt(panel: &PanelSpec, theme: &Theme) -> f64 {
             } else {
                 0.0
             };
-            let top_ticks_space = if ax.config.x_tick_loc == Some(Side::Top) {
+            let top_ticks_space = if resolve_wcs_tick_placement(ax).x_tick_loc == Some(Side::Top) {
                 let (_, tick_h) = estimate_text_size("0", theme.tick_label_size, false);
                 tick_mark_outward(theme) + theme.tick_major_pad + tick_h
             } else {
