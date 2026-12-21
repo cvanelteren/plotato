@@ -10,6 +10,7 @@ pub mod globe;
 pub mod innerborders;
 pub mod lakes;
 pub mod projections;
+pub mod raster;
 pub mod wcs;
 
 pub use coastlines::world_coastlines;
@@ -27,9 +28,14 @@ pub use innerborders::world_innerborders;
 pub use lakes::world_lakes;
 pub use projections::{
     GeoProjection, GeoTickLabel, format_geo_tick_label, geo_tick_labels, graticule_lines,
-    graticule_lines_shifted, inverse_project_lonlat, project_lonlat, project_lonlat_shifted,
-    project_polyline_lonlat, project_polyline_lonlat_shifted, projection_boundary,
-    projection_bounds, projection_extent_boundary, projection_extent_bounds, unproject_xy,
+    graticule_lines_shifted, inverse_project_lonlat, inverse_project_lonlat_shifted,
+    project_lonlat, project_lonlat_shifted, project_polyline_lonlat,
+    project_polyline_lonlat_shifted, projection_boundary, projection_bounds,
+    projection_extent_boundary, projection_extent_bounds, unproject_xy,
+};
+pub use raster::{
+    GeoRasterExtent, RasterInterp, ReprojectedRaster, ReprojectedRgbaRaster, reproject_rgba_raster,
+    reproject_rgba_raster_shifted, reproject_scalar_raster, reproject_scalar_raster_shifted,
 };
 pub use wcs::{
     CelestialFrame, WcsBeamSpec, WcsGridOverlay, WcsOverlaySpec, WcsProjection, WcsScalebarSpec,

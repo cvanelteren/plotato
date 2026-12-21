@@ -546,6 +546,7 @@ fn series_zorder(s: &SeriesSpec) -> i32 {
         | SeriesSpec::FillBetween { zorder, .. }
         | SeriesSpec::ErrorBar { zorder, .. }
         | SeriesSpec::Image { zorder, .. }
+        | SeriesSpec::GeoRaster { zorder, .. }
         | SeriesSpec::QuadMesh { zorder, .. }
         | SeriesSpec::Contour { zorder, .. }
         | SeriesSpec::Quiver { zorder, .. }

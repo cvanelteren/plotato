@@ -3065,6 +3065,26 @@ pub fn unproject_xy(x: f64, y: f64, proj: GeoProjection) -> Option<(f64, f64)> {
     inverse_project_lonlat(x, y, proj)
 }
 
+/// Inverse-projects map coordinates `(x, y)` back to geographic `(lon_deg, lat_deg)`,
+/// shifting longitude by `center_lon` for global projections that do not carry their own
+/// `center_lon` field (matching [`project_lonlat_shifted`]).
+pub fn inverse_project_lonlat_shifted(
+    x: f64,
+    y: f64,
+    proj: GeoProjection,
+    center_lon: f64,
+) -> Option<(f64, f64)> {
+    if !x.is_finite() || !y.is_finite() || !center_lon.is_finite() {
+        return None;
+    }
+    let (lon, lat) = inverse_project_lonlat(x, y, proj)?;
+    if proj.has_own_center_lon() || center_lon == 0.0 {
+        Some((lon, lat))
+    } else {
+        Some((normalize_lon_keep_180(lon + center_lon), lat))
+    }
+}
+
 /// Projects `(lon_deg, lat_deg)` into map coordinates `[x, y]`, shifting longitude by `center_lon`
 /// for global projections that do not carry their own `center_lon` field, and delegating directly
 /// for projections that do.

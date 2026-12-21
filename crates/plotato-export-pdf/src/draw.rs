@@ -1671,6 +1671,7 @@ fn series_zorder(s: &SeriesSpec) -> i32 {
         | SeriesSpec::FillBetween { zorder, .. }
         | SeriesSpec::ErrorBar { zorder, .. }
         | SeriesSpec::Image { zorder, .. }
+        | SeriesSpec::GeoRaster { zorder, .. }
         | SeriesSpec::QuadMesh { zorder, .. }
         | SeriesSpec::Contour { zorder, .. }
         | SeriesSpec::Quiver { zorder, .. }
@@ -4415,6 +4416,40 @@ fn render_series_2d(
             surface.pop();
         }
 
+        SeriesSpec::GeoRaster {
+            values,
+            rgba,
+            nrows,
+            ncols,
+            x_bounds,
+            y_bounds,
+            colormap,
+            vmin,
+            vmax,
+            interpolation,
+            alpha,
+            ..
+        } => {
+            render_geo_raster_pdf(
+                surface,
+                spec,
+                values,
+                rgba.as_deref(),
+                *nrows,
+                *ncols,
+                *x_bounds,
+                *y_bounds,
+                colormap,
+                *vmin,
+                *vmax,
+                *interpolation,
+                *alpha,
+                mapper,
+                color_norm,
+                theme,
+            )?;
+        }
+
         SeriesSpec::QuadMesh {
             x_edges,
             y_edges,
@@ -5657,10 +5692,12 @@ fn render_wcs_overlays(
     fonts: &FontPack,
 ) {
     let pb = mapper.plot_box;
-    let has_img = ax
-        .series
-        .iter()
-        .any(|s| matches!(s, SeriesSpec::Image { .. } | SeriesSpec::QuadMesh { .. }));
+    let has_img = ax.series.iter().any(|s| {
+        matches!(
+            s,
+            SeriesSpec::Image { .. } | SeriesSpec::GeoRaster { .. } | SeriesSpec::QuadMesh { .. }
+        )
+    });
 
     // 1. Primary celestial coordinate grid
     if wcs.show_grid && wcs.grid_alpha > 0.0 {
@@ -8526,6 +8563,7 @@ fn render_axes_geo(
                 s,
                 SeriesSpec::QuadMesh { .. }
                     | SeriesSpec::Image { .. }
+                    | SeriesSpec::GeoRaster { .. }
                     | SeriesSpec::Contour { filled: true, .. }
                     | SeriesSpec::TriColor { .. }
                     | SeriesSpec::TriContour { filled: true, .. }
@@ -11077,9 +11115,158 @@ fn render_geo_series(
             }
         }
 
+        SeriesSpec::GeoRaster {
+            values,
+            rgba,
+            nrows,
+            ncols,
+            x_bounds,
+            y_bounds,
+            colormap,
+            vmin,
+            vmax,
+            interpolation,
+            alpha,
+            ..
+        } => {
+            render_geo_raster_pdf(
+                surface,
+                spec,
+                values,
+                rgba.as_deref(),
+                *nrows,
+                *ncols,
+                *x_bounds,
+                *y_bounds,
+                colormap,
+                *vmin,
+                *vmax,
+                *interpolation,
+                *alpha,
+                mapper,
+                color_norm,
+                theme,
+            )?;
+        }
+
         _ => {}
     }
 
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn render_geo_raster_pdf(
+    surface: &mut Surface<'_>,
+    spec: &FigureSpec,
+    values: &[f64],
+    src_rgba: Option<&[u8]>,
+    nrows: usize,
+    ncols: usize,
+    x_bounds: (f64, f64),
+    y_bounds: (f64, f64),
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    interpolation: Interpolation,
+    alpha: f32,
+    mapper: &DataMapper2D<'_>,
+    color_norm: &ColorNorm,
+    theme: &Theme,
+) -> Result<(), PdfError> {
+    if nrows == 0 || ncols == 0 {
+        return Ok(());
+    }
+    let (Some(x0), Some(x1), Some(y0), Some(y1)) = (
+        mapper.map_x(x_bounds.0),
+        mapper.map_x(x_bounds.1),
+        mapper.map_y(y_bounds.0),
+        mapper.map_y(y_bounds.1),
+    ) else {
+        return Ok(());
+    };
+    let dest_x = x0.min(x1);
+    let dest_y = y0.min(y1);
+    let dest_w = (x1 - x0).abs();
+    let dest_h = (y1 - y0).abs();
+    let Some(dest_size) = Size::from_wh(dest_w as f32, dest_h as f32) else {
+        return Ok(());
+    };
+
+    let x_flipped = x1 < x0;
+    let y_flipped = y0 < y1;
+    let a_mul = alpha.clamp(0.0, 1.0);
+    if a_mul <= 0.0 {
+        return Ok(());
+    }
+
+    let mut rgba = vec![0_u8; nrows * ncols * 4];
+    if let Some(buf) = src_rgba {
+        if buf.len() != nrows * ncols * 4 {
+            return Ok(());
+        }
+        for py in 0..nrows {
+            let src_r = if y_flipped { nrows - 1 - py } else { py };
+            for px in 0..ncols {
+                let src_c = if x_flipped { ncols - 1 - px } else { px };
+                let in_idx = (src_r * ncols + src_c) * 4;
+                let out_idx = (py * ncols + px) * 4;
+                rgba[out_idx] = buf[in_idx];
+                rgba[out_idx + 1] = buf[in_idx + 1];
+                rgba[out_idx + 2] = buf[in_idx + 2];
+                rgba[out_idx + 3] = ((buf[in_idx + 3] as f32) * a_mul).round() as u8;
+            }
+        }
+    } else {
+        if values.len() != nrows * ncols {
+            return Ok(());
+        }
+        let cmap = resolve_colormap(spec, colormap, &theme.cmap_sequential);
+        let (dmin, dmax) = finite_minmax(values);
+        let lo = vmin.unwrap_or(dmin);
+        let hi = vmax.unwrap_or(dmax);
+        for py in 0..nrows {
+            let src_r = if y_flipped { nrows - 1 - py } else { py };
+            for px in 0..ncols {
+                let src_c = if x_flipped { ncols - 1 - px } else { px };
+                let val = values[src_r * ncols + src_c];
+                let out_idx = (py * ncols + px) * 4;
+                if !val.is_finite() {
+                    rgba[out_idx..out_idx + 4].copy_from_slice(&[0, 0, 0, 0]);
+                } else {
+                    let c = cmap.sample(color_norm.normalize(val, lo, hi));
+                    let [r8, g8, b8, a8] = c.with_alpha(c.a * a_mul).to_rgba8();
+                    rgba[out_idx] = r8;
+                    rgba[out_idx + 1] = g8;
+                    rgba[out_idx + 2] = b8;
+                    rgba[out_idx + 3] = a8;
+                }
+            }
+        }
+    }
+
+    let mut png_bytes = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut png_bytes, ncols as u32, nrows as u32);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder
+            .write_header()
+            .map_err(|e| PdfError::Generation(format!("png header error: {e}")))?;
+        writer
+            .write_image_data(&rgba)
+            .map_err(|e| PdfError::Generation(format!("png encode error: {e}")))?;
+    }
+
+    let krilla_img = Image::from_png(
+        png_bytes.into(),
+        matches!(interpolation, Interpolation::Bilinear),
+    )
+    .map_err(|e| PdfError::Generation(format!("krilla image error: {e}")))?;
+
+    surface.push_transform(&Transform::from_translate(dest_x as f32, dest_y as f32));
+    surface.draw_image(krilla_img, dest_size);
+    surface.pop();
     Ok(())
 }
 

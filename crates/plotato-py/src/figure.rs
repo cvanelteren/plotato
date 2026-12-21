@@ -18,16 +18,17 @@ use plotato_core::{
     BeeswarmConfig, BifurcationConfig, BlandAltmanConfig, BoxGroupData, Camera3D, CardSpec,
     CelestialFrame, ChordConfig, ChoroplethConfig, ColorNorm, ColorbarExtend, ColorbarInset,
     ColorbarInsetLoc, CurvedQuiverConfig, FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig,
-    ForestEntry, GeoProjection, GeoScalebarConfig, GreatCircleConfig, GridCell, GridSpec,
-    GroupedBoxConfig, GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, InsetSpec,
-    IntegratorKind, NorthArrowConfig, PanelSpec, ParallelCoordsConfig, PatchSpec, QqPlotConfig,
-    RadarConfig, RaincloudConfig, RenderOptions, RidgelineConfig, SankeyAlign, SankeyConfig,
-    SankeyFlow, ScalebarUnit, SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpineOffset,
-    StabilityKind, StepMode, TernaryConfig, TissotConfig, TrajectoryConfig, TreemapConfig,
-    TwinKind, ViolinGroupData, VolcanoConfig, WcsBeamSpec, WcsOverlaySpec, WcsScalebarSpec, WcsSip,
-    WcsSpec, WcsTickFormat, add_curved_arrow, add_rounded_rect, apply_beeswarm_with_theme,
-    apply_bifurcation, apply_bland_altman, apply_card, apply_chord, apply_country_choropleth,
-    apply_curved_quiver, apply_fixed_points, apply_forest, apply_geo_scalebar,
+    ForestEntry, GeoProjection, GeoRasterConfig, GeoRasterExtent, GeoScalebarConfig,
+    GreatCircleConfig, GridCell, GridSpec, GroupedBoxConfig, GroupedViolinConfig, GuideAlign,
+    GuideSpec, GuideTarget, InsetSpec, IntegratorKind, NorthArrowConfig, PanelSpec,
+    ParallelCoordsConfig, PatchSpec, QqPlotConfig, RadarConfig, RaincloudConfig, RasterInterp,
+    RenderOptions, RidgelineConfig, SankeyAlign, SankeyConfig, SankeyFlow, ScalebarUnit,
+    SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpineOffset, StabilityKind, StepMode,
+    TernaryConfig, TissotConfig, TrajectoryConfig, TreemapConfig, TwinKind, ViolinGroupData,
+    VolcanoConfig, WcsBeamSpec, WcsOverlaySpec, WcsScalebarSpec, WcsSip, WcsSpec, WcsTickFormat,
+    add_curved_arrow, add_rounded_rect, apply_beeswarm_with_theme, apply_bifurcation,
+    apply_bland_altman, apply_card, apply_chord, apply_country_choropleth, apply_curved_quiver,
+    apply_fixed_points, apply_forest, apply_geo_raster, apply_geo_rgba_raster, apply_geo_scalebar,
     apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot, apply_grouped_violin,
     apply_north_arrow, apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud,
     apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot, apply_trajectory,
@@ -183,6 +184,7 @@ impl FigureHandle {
                     SeriesSpec::Contour { .. }
                         | SeriesSpec::QuadMesh { .. }
                         | SeriesSpec::Image { .. }
+                        | SeriesSpec::GeoRaster { .. }
                 )
             {
                 return true;
@@ -8291,6 +8293,130 @@ impl FigureHandle {
         )?;
         let ax = self.axes_mut(axes_id)?;
         apply_geojson_choropleth(ax, geojson, value_property, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        data,
+        lon_min = -180.0,
+        lon_max = 180.0,
+        lat_min = -90.0,
+        lat_max = 90.0,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        interp = "bilinear",
+        nodata = None,
+        out_rows = 256,
+        out_cols = 512,
+        alpha = 1.0,
+        label = None,
+        zorder = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_geo_raster(
+        &mut self,
+        axes_id: usize,
+        data: &Bound<'_, PyAny>,
+        lon_min: f64,
+        lon_max: f64,
+        lat_min: f64,
+        lat_max: f64,
+        colormap: Option<&str>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        interp: &str,
+        nodata: Option<f64>,
+        out_rows: usize,
+        out_cols: usize,
+        alpha: f64,
+        label: Option<String>,
+        zorder: Option<i32>,
+    ) -> PyResult<(f64, f64)> {
+        let (values, nrows, ncols) = extract_2d_f64(data)?;
+        let parsed_interp = RasterInterp::from_name(interp)
+            .ok_or_else(|| PyValueError::new_err(format!("unknown interp `{interp}`")))?;
+        if !alpha.is_finite() {
+            return Err(PyValueError::new_err(format!(
+                "alpha must be finite, got {alpha}"
+            )));
+        }
+        let mut cfg = GeoRasterConfig {
+            vmin,
+            vmax,
+            interp: parsed_interp,
+            nodata,
+            out_rows,
+            out_cols,
+            alpha: alpha.clamp(0.0, 1.0) as f32,
+            label,
+            zorder: zorder.unwrap_or(1),
+            ..GeoRasterConfig::default()
+        };
+        if let Some(cm) = colormap {
+            cfg.colormap = cm.to_string();
+        }
+        let extent = GeoRasterExtent::new(lon_min, lon_max, lat_min, lat_max);
+        let theme = self.spec.effective_theme();
+        let ax = self.axes_mut(axes_id)?;
+        apply_geo_raster(ax, &values, nrows, ncols, extent, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        rgba,
+        nrows,
+        ncols,
+        lon_min = -180.0,
+        lon_max = 180.0,
+        lat_min = -90.0,
+        lat_max = 90.0,
+        interp = "bilinear",
+        out_rows = 256,
+        out_cols = 512,
+        alpha = 1.0,
+        label = None,
+        zorder = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_geo_rgba_raster(
+        &mut self,
+        axes_id: usize,
+        rgba: &[u8],
+        nrows: usize,
+        ncols: usize,
+        lon_min: f64,
+        lon_max: f64,
+        lat_min: f64,
+        lat_max: f64,
+        interp: &str,
+        out_rows: usize,
+        out_cols: usize,
+        alpha: f64,
+        label: Option<String>,
+        zorder: Option<i32>,
+    ) -> PyResult<()> {
+        let parsed_interp = RasterInterp::from_name(interp)
+            .ok_or_else(|| PyValueError::new_err(format!("unknown interp `{interp}`")))?;
+        if !alpha.is_finite() {
+            return Err(PyValueError::new_err(format!(
+                "alpha must be finite, got {alpha}"
+            )));
+        }
+        let cfg = GeoRasterConfig {
+            interp: parsed_interp,
+            out_rows,
+            out_cols,
+            alpha: alpha.clamp(0.0, 1.0) as f32,
+            label,
+            zorder: zorder.unwrap_or(1),
+            ..GeoRasterConfig::default()
+        };
+        let extent = GeoRasterExtent::new(lon_min, lon_max, lat_min, lat_max);
+        let ax = self.axes_mut(axes_id)?;
+        apply_geo_rgba_raster(ax, rgba, nrows, ncols, extent, &cfg)
             .map_err(|e| PyValueError::new_err(e.to_string()))
     }
 

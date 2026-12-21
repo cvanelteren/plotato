@@ -1853,6 +1853,69 @@ ax.format(title="Pure-Rust 177-country choropleth")
 fig.save("choropleth.svg")""",
         "returns": "Mappable suitable for ax.colorbar(m) or fig.colorbar(m).",
     },
+    "ax.geo_raster": {
+        "notes": "Reprojects and renders 2D scalar or 3D RGB/RGBA geospatial rasters across all 51 built-in projections using native pure-Rust inverse-projection scanlines. Accepts 2D/3D NumPy arrays (with extent or 1D lon/lat), xarray.DataArray (auto-detecting coordinates, rioxarray or CF spatial_ref/grid_mapping CRS, and nodata with zero mandatory rioxarray/rasterio dependency), or a GeoTIFF path (.tif/.tiff with pure-Python TIFF/GeoTIFF tag fallback). Outside-projection, outside-limb, and nodata pixels composite 100% transparently across SVG, PDF, CPU PNG, and WGPU. Cross-language equivalents: Rust AxesHandle::geo_raster, Julia geo_raster!, C99 plotato_add_geo_raster.",
+        "param_docs": {
+            "data": "2D scalar array, 3D RGB/RGBA array, xarray.DataArray, or path to a GeoTIFF (.tif/.tiff) file.",
+            "extent": "Geographic bounds (lon_min, lon_max, lat_min, lat_max); supports [-180, 180], [0, 360], and descending lat rows.",
+            "lon": "Optional 1D longitude coordinate array used when extent is omitted.",
+            "lat": "Optional 1D latitude coordinate array used when extent is omitted.",
+            "cmap": "Colormap name or Colormap instance (default 'Viridis').",
+            "interp": "Resampling kernel: 'bilinear' (default) or 'nearest'.",
+            "nodata": "Sentinel nodata value masked to transparent alongside NaN/Inf.",
+            "out_shape": "Output projected grid resolution (out_rows, out_cols) (default (256, 512)).",
+        },
+        "example": """import numpy as np
+import plotato as plt
+
+lat = np.linspace(89.0, -89.0, 90)
+lon = np.linspace(-179.0, 179.0, 180)
+LON, LAT = np.meshgrid(lon, lat)
+field = np.cos(np.deg2rad(LAT)) * np.cos(np.deg2rad(LON))
+
+fig, ax = plt.subplots(proj="robinson", refwidth=5.4)
+m = ax.geo_raster(field, extent=(-180, 180, -90, 90), cmap="Viridis", interp="bilinear")
+ax.colorbar(m, loc="b", label="Field")
+ax.format(title="Pure-Rust inverse-projected geospatial raster")
+fig.save("geo_raster.svg")""",
+        "returns": "Mappable suitable for ax.colorbar(m) or fig.colorbar(m).",
+    },
+    "ax.geo_vector": {
+        "notes": "Overlays geographic vector geometries (Polygons, MultiPolygons, LineStrings, MultiLineStrings, Points, and MultiPoints) cleanly across all 51 built-in projections with antimeridian seam handling. Accepts GeoJSON files/strings/dicts, binary ESRI Shapefiles (.shp + optional .dbf via pure-Python reader), GeoParquet (.parquet/.geoparquet via pyarrow + pure-Python WKB decoder), or any object implementing __geo_interface__ (including GeoDataFrame and shapely geometries). Pass column= for automatic choropleth coloring and colorbar support.",
+        "param_docs": {
+            "source": "Path (.geojson/.json/.shp/.parquet/.geoparquet), GeoJSON dict/string, or __geo_interface__ object.",
+            "facecolor": "Fill color for polygons (or 'none' for outline-only).",
+            "edgecolor": "Stroke color for polygon edges and lines.",
+            "linewidth": "Stroke width in points (default 0.8).",
+            "column": "Optional feature attribute key for continuous choropleth coloring.",
+            "cmap": "Colormap used when column is specified (default 'Viridis').",
+            "size": "Marker area in points^2 for Point/MultiPoint features.",
+            "marker": "Marker shape for Point/MultiPoint features (default 'o').",
+        },
+        "example": """import plotato as plt
+
+fc = {
+    "type": "FeatureCollection",
+    "features": [
+        {
+            "type": "Feature",
+            "properties": {"score": 42.0},
+            "geometry": {"type": "Polygon", "coordinates": [[[-10, 35], [20, 35], [20, 55], [-10, 55], [-10, 35]]]},
+        },
+        {
+            "type": "Feature",
+            "properties": {"score": 88.0},
+            "geometry": {"type": "Polygon", "coordinates": [[[25, 35], [55, 35], [55, 55], [25, 55], [25, 35]]]},
+        },
+    ],
+}
+fig, ax = plt.subplots(proj="robinson", refwidth=5.4)
+ax.basemap("minimal")
+m = ax.geo_vector(fc, column="score", cmap="Plasma", colorbar=True)
+ax.format(title="Geospatial vector choropleth overlay")
+fig.save("geo_vector.svg")""",
+        "returns": "Mappable when column is given, otherwise the Axes instance.",
+    },
     "ax.basemap": {
         "notes": "Applies one of 6 curated cartographic basemap presets ('physical', 'dark', 'minimal', 'voyager', 'ocean', 'blueprint') or common aliases to a geographic axes in one call. Coordinates land, ocean, coastlines, borders, lakes, rivers, graticules, canvas facecolor, and frame colors automatically. Cross-language equivalents: Rust AxesHandle::basemap / AxesHandle::basemap_named, Julia basemap!, C99 plotato_set_basemap.",
         "param_docs": {
@@ -2042,6 +2105,28 @@ fn main() -> Result<(), PlotatoError> {
 }""",
         "returns": "Result<(f64, f64), PlotatoError> with the normalized (vmin, vmax) bounds.",
     },
+    "AxesHandle::geo_raster": {
+        "notes": "Reprojects a 2D geographic scalar raster onto any of the 51 built-in projections via native pure-Rust inverse-projection scanlines with transparent outside-limb and nodata masking across SVG, PDF, CPU PNG, and WGPU. Cross-language equivalents: Python ax.geo_raster(), Julia geo_raster!, C99 plotato_add_geo_raster.",
+        "params": [
+            {"name": "values", "type": "impl AsRef<[f64]>", "default": "", "desc": "Row-major 2D scalar raster of length nrows * ncols."},
+            {"name": "nrows", "type": "usize", "default": "", "desc": "Source raster row count (latitude axis)."},
+            {"name": "ncols", "type": "usize", "default": "", "desc": "Source raster column count (longitude axis)."},
+            {"name": "extent", "type": "GeoRasterExtent", "default": "", "desc": "Geographic bounds (lon_min, lon_max, lat_min, lat_max)."},
+            {"name": "cfg", "type": "&GeoRasterConfig", "default": "", "desc": "Colormap, vmin/vmax, resampling kernel, nodata, output resolution, and opacity."},
+        ],
+        "example": """use plotato::{GeoProjection, GeoRasterConfig, GeoRasterExtent, PlotatoError, Side, subplots};
+
+fn main() -> Result<(), PlotatoError> {
+    let mut fig = subplots(1, 1);
+    let mut ax = fig.axes(0);
+    ax.geo(GeoProjection::Robinson);
+    let data = vec![1.0, 2.0, 3.0, 4.0];
+    let (vmin, vmax) = ax.geo_raster(&data, 2, 2, GeoRasterExtent::global(), &GeoRasterConfig::default())?;
+    ax.colorbar(Side::Bottom, "Viridis", vmin, vmax, Some("Value"));
+    fig.save("geo_raster.svg")
+}""",
+        "returns": "Result<(f64, f64), PlotatoError> with the normalized (vmin, vmax) bounds.",
+    },
     "AxesHandle::great_circle": {
         "notes": "Draws an antimeridian-safe spherical great-circle geodesic between (lon0, lat0) and (lon1, lat1) with optional directional arrows and endpoint markers. Returns the geodesic distance in kilometers. Cross-language equivalents: Python ax.great_circle(), Julia great_circle!, C99 plotato_add_great_circle.",
         "params": [
@@ -2165,6 +2250,30 @@ basemap!(ax, :voyager)
 geojson = \"\"\"{"type":"Feature","properties":{"score":50},"geometry":{"type":"Polygon","coordinates":[[[-10,35],[20,35],[20,55],[-10,55],[-10,35]]]}}\"\"\"
 choropleth_geojson!(ax, geojson, :score; colormap="Plasma")
 savefig(fig, "geojson.svg")""",
+        "returns": "Axes handle ax for chaining.",
+    },
+    "Plotato.geo_raster!": {
+        "notes": "Reprojects a 2D geographic scalar matrix onto ax's map projection (all 51 projections) via native pure-Rust inverse-projection scanlines with transparent outside-limb and nodata masking. Cross-language equivalents: Python ax.geo_raster(), Rust AxesHandle::geo_raster, C99 plotato_add_geo_raster.",
+        "params": [
+            {"name": "ax", "type": "Axes", "default": "", "desc": "Target geographic subplot handle."},
+            {"name": "data", "type": "AbstractMatrix{<:Real}", "default": "", "desc": "2D scalar raster matrix (row 1 = lat_max north-up)."},
+            {"name": "extent", "type": "NTuple{4, Real}", "default": "(-180.0, 180.0, -90.0, 90.0)", "desc": "Geographic bounds (lon_min, lon_max, lat_min, lat_max)."},
+            {"name": "colormap", "type": "Union{Nothing, AbstractString}", "default": "\"Viridis\"", "desc": "Colormap name."},
+            {"name": "vmin", "type": "Real", "default": "NaN", "desc": "Lower normalization bound (NaN auto-scales)."},
+            {"name": "vmax", "type": "Real", "default": "NaN", "desc": "Upper normalization bound (NaN auto-scales)."},
+            {"name": "interp", "type": "AbstractString", "default": "\"bilinear\"", "desc": "Resampling kernel ('bilinear' or 'nearest')."},
+            {"name": "nodata", "type": "Real", "default": "NaN", "desc": "Optional nodata sentinel value."},
+            {"name": "out_shape", "type": "NTuple{2, Integer}", "default": "(256, 512)", "desc": "Output projected raster dimensions (out_rows, out_cols)."},
+            {"name": "alpha", "type": "Real", "default": "1.0", "desc": "Global opacity in [0, 1]."},
+        ],
+        "example": """using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.6, 3.4))
+geo!(ax, "robinson")
+grid = [cosd(lat) * cosd(lon) for lat in range(89, -89; length=36), lon in range(-179, 179; length=72)]
+geo_raster!(ax, grid; extent=(-180.0, 180.0, -90.0, 90.0), colormap="Viridis")
+series_colorbar!(ax; label="Field")
+savefig(fig, "geo_raster.svg")""",
         "returns": "Axes handle ax for chaining.",
     },
     "Plotato.great_circle!": {
@@ -2299,6 +2408,39 @@ plotato_figure_free(fig);""",
 const char *gj = "{\\"type\\":\\"Feature\\",\\"properties\\":{\\"v\\":50},\\"geometry\\":{\\"type\\":\\"Polygon\\",\\"coordinates\\":[[[-10,35],[20,35],[20,55],[-10,55],[-10,35]]]}}";
 PlotatoFigure *fig = plotato_figure_new(1, 1, 5.4, 3.4, 150.0);
 plotato_add_geojson_choropleth(fig, 0, gj, "v", "Plasma", NAN, NAN, NULL);
+PlotatoBuffer svg = plotato_render_svg(fig);
+plotato_free_buffer(svg);
+plotato_figure_free(fig);""",
+        "returns": "int32_t status code (0 on success, non-zero on error).",
+    },
+    "plotato_add_geo_raster": {
+        "notes": "Reprojects a 2D geographic scalar raster onto subplot ax_idx's map projection (all 51 projections) via inverse-projection scanlines with transparent outside-limb and nodata masking. Cross-language equivalents: Python ax.geo_raster(), Rust AxesHandle::geo_raster, Julia geo_raster!.",
+        "params": [
+            {"name": "fig", "type": "PlotatoFigure *", "default": "", "desc": "Figure handle created by plotato_figure_new()."},
+            {"name": "ax_idx", "type": "uint32_t", "default": "", "desc": "Zero-based subplot index."},
+            {"name": "values", "type": "const double *", "default": "", "desc": "Row-major 2D scalar raster of length nrows * ncols."},
+            {"name": "nrows", "type": "size_t", "default": "", "desc": "Source raster row count."},
+            {"name": "ncols", "type": "size_t", "default": "", "desc": "Source raster column count."},
+            {"name": "lon_min", "type": "double", "default": "-180.0", "desc": "Minimum source longitude in degrees."},
+            {"name": "lon_max", "type": "double", "default": "180.0", "desc": "Maximum source longitude in degrees."},
+            {"name": "lat_min", "type": "double", "default": "-90.0", "desc": "Minimum source latitude in degrees."},
+            {"name": "lat_max", "type": "double", "default": "90.0", "desc": "Maximum source latitude in degrees."},
+            {"name": "colormap", "type": "const char *", "default": "NULL", "desc": "Colormap name (NULL defaults to 'Viridis')."},
+            {"name": "vmin", "type": "double", "default": "NAN", "desc": "Lower normalization bound (NAN auto-scales)."},
+            {"name": "vmax", "type": "double", "default": "NAN", "desc": "Upper normalization bound (NAN auto-scales)."},
+            {"name": "interp", "type": "const char *", "default": "\"bilinear\"", "desc": "Resampling kernel ('bilinear' or 'nearest')."},
+            {"name": "nodata", "type": "double", "default": "NAN", "desc": "Optional sentinel nodata value (NAN disables)."},
+            {"name": "out_rows", "type": "size_t", "default": "256", "desc": "Output projected raster height (0 defaults to 256)."},
+            {"name": "out_cols", "type": "size_t", "default": "512", "desc": "Output projected raster width (0 defaults to 512)."},
+            {"name": "alpha", "type": "double", "default": "1.0", "desc": "Global opacity in [0, 1]."},
+        ],
+        "example": """#include <math.h>
+#include "plotato.h"
+
+PlotatoFigure *fig = plotato_figure_new(1, 1, 5.4, 3.4, 150.0);
+plotato_set_axes_geo(fig, 0, "robinson", NAN, NAN);
+const double vals[4] = {1.0, 2.0, 3.0, 4.0};
+plotato_add_geo_raster(fig, 0, vals, 2, 2, -180.0, 180.0, -90.0, 90.0, "Viridis", NAN, NAN, "bilinear", NAN, 128, 256, 1.0);
 PlotatoBuffer svg = plotato_render_svg(fig);
 plotato_free_buffer(svg);
 plotato_figure_free(fig);""",
@@ -2702,7 +2844,7 @@ def classify_axes_method(name: str) -> str:
     if name in {
         "add_beam", "add_scalebar", "get_coords_overlay", "pixel_to_world",
         "world_to_pixel", "set_global", "coastlines", "gridlines",
-        "basemap", "choropleth", "great_circle", "tissot",
+        "basemap", "choropleth", "geo_raster", "geo_vector", "great_circle", "tissot",
         "north_arrow", "geo_scalebar", "hawkeye",
     } or name.startswith("wcs"):
         return "Geo & astronomy (WCS)"

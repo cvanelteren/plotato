@@ -27,8 +27,8 @@ use crate::context::{MarkerInstance, marker_shape_id};
 use crate::scene::{DrawBatchGlobe, SceneItem};
 use crate::tessellate::{
     DataMapper2D, Mapper3D, MeshBuilder2D, SceneBuilder, clip_tri_to_band_stack, color_to_arr,
-    push_positioned_label, resolve_cmap, resolve_vmin_vmax, series_zorder, tessellate_mesh_3d,
-    tessellate_scatter_3d, tessellate_surface_3d, tick_endpoints,
+    push_positioned_label, resolve_cmap, resolve_vmin_vmax, series_zorder, tessellate_geo_raster,
+    tessellate_mesh_3d, tessellate_scatter_3d, tessellate_surface_3d, tick_endpoints,
 };
 use crate::tessellate_v3::{
     effective_hatch, orthographic_clip_polygon, orthographic_clip_polyline, push_hatch_polygon,
@@ -2967,6 +2967,7 @@ pub(crate) fn tessellate_axes_geo(
             s,
             SeriesSpec::QuadMesh { .. }
                 | SeriesSpec::Image { .. }
+                | SeriesSpec::GeoRaster { .. }
                 | SeriesSpec::Contour { filled: true, .. }
                 | SeriesSpec::TriColor { .. }
                 | SeriesSpec::TriContour { filled: true, .. }
@@ -3075,6 +3076,37 @@ pub(crate) fn tessellate_axes_geo(
                         &mapper,
                     );
                 }
+            }
+            SeriesSpec::GeoRaster {
+                values,
+                rgba,
+                nrows,
+                ncols,
+                x_bounds,
+                y_bounds,
+                colormap,
+                vmin,
+                vmax,
+                interpolation,
+                alpha,
+                ..
+            } => {
+                tessellate_geo_raster(
+                    sb,
+                    values,
+                    rgba.as_deref(),
+                    *nrows,
+                    *ncols,
+                    *x_bounds,
+                    *y_bounds,
+                    colormap,
+                    *vmin,
+                    *vmax,
+                    norm,
+                    *interpolation,
+                    *alpha,
+                    &mapper,
+                )?;
             }
             SeriesSpec::TriContour {
                 x,

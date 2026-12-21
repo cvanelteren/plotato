@@ -2617,6 +2617,7 @@ fn series_zorder(s: &SeriesSpec) -> i32 {
         | SeriesSpec::FillBetween { zorder, .. }
         | SeriesSpec::ErrorBar { zorder, .. }
         | SeriesSpec::Image { zorder, .. }
+        | SeriesSpec::GeoRaster { zorder, .. }
         | SeriesSpec::QuadMesh { zorder, .. }
         | SeriesSpec::Contour { zorder, .. }
         | SeriesSpec::Quiver { zorder, .. }
@@ -3221,10 +3222,12 @@ fn render_wcs_overlays(
     theme: &Theme,
     clip_id: &str,
 ) {
-    let has_img = ax
-        .series
-        .iter()
-        .any(|s| matches!(s, SeriesSpec::Image { .. } | SeriesSpec::QuadMesh { .. }));
+    let has_img = ax.series.iter().any(|s| {
+        matches!(
+            s,
+            SeriesSpec::Image { .. } | SeriesSpec::GeoRaster { .. } | SeriesSpec::QuadMesh { .. }
+        )
+    });
     let grid_ls = LineStyle::from_str_spec(&wcs.grid_linestyle).unwrap_or(LineStyle::Dashed);
     let draw_primary = wcs.show_grid && wcs.grid_alpha > 0.0 && grid_ls != LineStyle::None;
     let draw_overlays = wcs.overlays.iter().any(|o| {

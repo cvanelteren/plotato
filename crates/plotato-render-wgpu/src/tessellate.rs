@@ -1839,10 +1839,14 @@ fn tessellate_axes_2d(
 
     // Curved celestial graticule + secondary frame overlays + beam/scalebar for FITS WCS axes
     if let AxesProjection::Wcs(wcs) = &ax.projection {
-        let has_img = ax
-            .series
-            .iter()
-            .any(|s| matches!(s, SeriesSpec::Image { .. } | SeriesSpec::QuadMesh { .. }));
+        let has_img = ax.series.iter().any(|s| {
+            matches!(
+                s,
+                SeriesSpec::Image { .. }
+                    | SeriesSpec::GeoRaster { .. }
+                    | SeriesSpec::QuadMesh { .. }
+            )
+        });
         if (wcs.show_grid && wcs.grid_alpha > 0.0)
             || wcs
                 .overlays
@@ -2684,6 +2688,7 @@ pub(crate) fn series_zorder(s: &SeriesSpec) -> i32 {
         | SeriesSpec::FillBetween { zorder, .. }
         | SeriesSpec::ErrorBar { zorder, .. }
         | SeriesSpec::Image { zorder, .. }
+        | SeriesSpec::GeoRaster { zorder, .. }
         | SeriesSpec::QuadMesh { zorder, .. }
         | SeriesSpec::Contour { zorder, .. }
         | SeriesSpec::Quiver { zorder, .. }
@@ -2968,6 +2973,37 @@ fn tessellate_series_2d(
                 *vmax,
                 color_norm,
                 *origin_lower,
+                *interpolation,
+                *alpha,
+                mapper,
+            )?;
+        }
+        SeriesSpec::GeoRaster {
+            values,
+            rgba,
+            nrows,
+            ncols,
+            x_bounds,
+            y_bounds,
+            colormap,
+            vmin,
+            vmax,
+            interpolation,
+            alpha,
+            ..
+        } => {
+            tessellate_geo_raster(
+                sb,
+                values,
+                rgba.as_deref(),
+                *nrows,
+                *ncols,
+                *x_bounds,
+                *y_bounds,
+                colormap,
+                *vmin,
+                *vmax,
+                color_norm,
                 *interpolation,
                 *alpha,
                 mapper,
@@ -4243,24 +4279,8 @@ fn image_texture_fingerprint(
     vmax.map(f64::to_bits).hash(&mut h);
     format!("{color_norm:?}").hash(&mut h);
     eff_alpha.to_bits().hash(&mut h);
-    let len = data.len();
-    if len <= 128 {
-        for &v in data {
-            v.to_bits().hash(&mut h);
-        }
-    } else {
-        for &v in &data[..8] {
-            v.to_bits().hash(&mut h);
-        }
-        for &v in &data[len - 8..] {
-            v.to_bits().hash(&mut h);
-        }
-        let step = (len / 112).max(1);
-        let mut i = 0usize;
-        while i < len {
-            data[i].to_bits().hash(&mut h);
-            i += step;
-        }
+    for &v in data {
+        v.to_bits().hash(&mut h);
     }
     h.finish()
 }
@@ -4567,6 +4587,135 @@ fn tessellate_image(
         color_norm,
         eff_alpha,
         pb,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn tessellate_geo_raster(
+    sb: &mut SceneBuilder<'_>,
+    values: &[f64],
+    src_rgba: Option<&[u8]>,
+    nrows: usize,
+    ncols: usize,
+    x_bounds: (f64, f64),
+    y_bounds: (f64, f64),
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    color_norm: &ColorNorm,
+    interpolation: Interpolation,
+    alpha: f32,
+    mapper: &DataMapper2D<'_>,
+) -> Result<(), WgpuError> {
+    if nrows == 0 || ncols == 0 {
+        return Ok(());
+    }
+    let Some((cx0, cy0)) = mapper.map_point(x_bounds.0, y_bounds.0) else {
+        return Ok(());
+    };
+    let Some((cx1, cy1)) = mapper.map_point(x_bounds.1, y_bounds.1) else {
+        return Ok(());
+    };
+    let rx = cx0.min(cx1);
+    let ry = cy0.min(cy1);
+    let rw = (cx1 - cx0).abs();
+    let rh = (cy1 - cy0).abs();
+    if rw <= 0.0 || rh <= 0.0 {
+        return Ok(());
+    }
+    let pb = mapper.plot_box;
+    if rx + rw < pb.x || rx > pb.right() || ry + rh < pb.y || ry > pb.bottom() {
+        return Ok(());
+    }
+    let eff_alpha = alpha.clamp(0.0, 1.0);
+    if eff_alpha <= 0.0 {
+        return Ok(());
+    }
+
+    let flip_x = cx0 > cx1;
+    // GeoRaster row 0 is at y_bounds.1 (top / origin_lower = false).
+    let flip_y = cy0 < cy1;
+    let nearest = matches!(interpolation, Interpolation::Nearest);
+
+    if let Some(buf) = src_rgba {
+        if buf.len() != nrows * ncols * 4 {
+            return Ok(());
+        }
+        let max_tex_dim = GpuContext::shared()
+            .map(|ctx| ctx.device.limits().max_texture_dimension_2d as usize)
+            .unwrap_or(4096)
+            .min(4096);
+        let tex_w = ncols.min(max_tex_dim).max(1) as u32;
+        let tex_h = nrows.min(max_tex_dim).max(1) as u32;
+
+        let mut h = DefaultHasher::new();
+        "geo-rgba-v1".hash(&mut h);
+        nrows.hash(&mut h);
+        ncols.hash(&mut h);
+        eff_alpha.to_bits().hash(&mut h);
+        buf.hash(&mut h);
+        let key = h.finish();
+        let is_cached = GpuContext::shared()
+            .map(|ctx| ctx.has_cached_image(key, tex_w, tex_h))
+            .unwrap_or(false);
+        let rgba_pixels = if is_cached {
+            None
+        } else {
+            let tw = tex_w as usize;
+            let th = tex_h as usize;
+            let mut out = vec![0u8; tw * th * 4];
+            for r in 0..th {
+                let src_r = if th == nrows {
+                    r
+                } else {
+                    ((r * nrows) / th).min(nrows - 1)
+                };
+                for c in 0..tw {
+                    let src_c = if tw == ncols {
+                        c
+                    } else {
+                        ((c * ncols) / tw).min(ncols - 1)
+                    };
+                    let in_idx = (src_r * ncols + src_c) * 4;
+                    let out_idx = (r * tw + c) * 4;
+                    out[out_idx] = buf[in_idx];
+                    out[out_idx + 1] = buf[in_idx + 1];
+                    out[out_idx + 2] = buf[in_idx + 2];
+                    out[out_idx + 3] = ((buf[in_idx + 3] as f32) * eff_alpha).round() as u8;
+                }
+            }
+            Some(Arc::new(out))
+        };
+        let (u0, u1) = if flip_x {
+            (1.0_f32, 0.0_f32)
+        } else {
+            (0.0_f32, 1.0_f32)
+        };
+        let (v0, v1) = if flip_y {
+            (1.0_f32, 0.0_f32)
+        } else {
+            (0.0_f32, 1.0_f32)
+        };
+        sb.push_image(DrawBatchImage {
+            scissor: Some(pb),
+            data_axes_id: None,
+            rect_pt: Rect::new(rx, ry, rw, rh),
+            uv_rect: [u0, v0, u1, v1],
+            nearest,
+            texture_key: key,
+            width: tex_w,
+            height: tex_h,
+            rgba_pixels,
+        });
+        return Ok(());
+    }
+
+    if nrows.checked_mul(ncols) != Some(values.len()) {
+        return Ok(());
+    }
+    emit_gpu_image_quad(
+        sb, values, nrows, ncols, rx, ry, rw, rh, flip_x, flip_y, nearest, colormap, vmin, vmax,
+        color_norm, eff_alpha, pb,
     )
 }
 

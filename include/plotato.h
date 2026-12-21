@@ -1081,6 +1081,33 @@ int32_t plotato_set_axes_geo(
 );
 
 /**
+ * Reproject a 2D geographic scalar raster (`nrows * ncols`, row-major) onto subplot `ax_idx`'s
+ * map projection (all 51 projections) via inverse-projection scanlines.
+ *
+ * Pass `NaN` for `vmin`, `vmax`, and/or `nodata` to auto-scale / disable sentinel masking.
+ * Pass `0` for `out_rows` or `out_cols` to use the default resolution (`256 x 512`).
+ */
+int32_t plotato_add_geo_raster(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *values,
+    size_t nrows,
+    size_t ncols,
+    double lon_min,
+    double lon_max,
+    double lat_min,
+    double lat_max,
+    const char *colormap,
+    double vmin,
+    double vmax,
+    const char *interp,
+    double nodata,
+    size_t out_rows,
+    size_t out_cols,
+    double alpha
+);
+
+/**
  * Configure an equal-area (`"schmidt"`) or equal-angle (`"wulff"`) stereonet grid on `ax_idx`.
  *
  * Pass `grid_spacing_deg <= 0.0` or `NaN` for default (`10.0`).
