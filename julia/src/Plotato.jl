@@ -85,6 +85,63 @@ export Figure,
     tissot!,
     north_arrow!,
     geo_scalebar!,
+    geo_projection_names,
+    geo!,
+    stereonet_grid!,
+    stereonet_planes!,
+    stereonet_poles!,
+    stereonet_small_circle!,
+    ipf_triangle!,
+    smith_grid!,
+    smith_impedance!,
+    skewt_grid!,
+    skewt_sounding!,
+    poincare_grid!,
+    poincare_geodesics!,
+    poincare_nodes!,
+    quaternary_frame!,
+    quaternary_scatter!,
+    quaternary_line!,
+    broken_axes!,
+    format_chem_formula,
+    energy_diagram!,
+    nmr_spectrum!,
+    ir_spectrum!,
+    ms_mirror!,
+    cyclic_voltammetry!,
+    nyquist!,
+    bode_magnitude!,
+    bode_phase!,
+    bode!,
+    arrhenius!,
+    tie_line!,
+    molecule2d!,
+    welch_ttest_pvalue,
+    mann_whitney_u_pvalue,
+    stat_bracket!,
+    hierarchical_cluster,
+    dendrogram!,
+    clustermap,
+    kaplan_meier!,
+    risk_table!,
+    dose_response!,
+    manhattan!,
+    miami!,
+    scrna_dotplot!,
+    upset_bars!,
+    upset_matrix!,
+    upset_set_sizes!,
+    upset!,
+    gene_track!,
+    phylo_tree!,
+    seqlogo!,
+    waterfall!,
+    swimmer!,
+    oncoprint!,
+    ramachandran!,
+    circos!,
+    circos_ideogram!,
+    cytometry_gate!,
     to_svg,
     to_png,
     to_png_cpu,
@@ -3491,6 +3548,2733 @@ function geo_scalebar!(
     )
     _check_rc(rc)
     return ax
+end
+
+# ---------------------------------------------------------------------------
+# Geographic projections, scientific projections, chemistry & biosciences
+# ---------------------------------------------------------------------------
+
+"""
+    geo_projection_names() -> Vector{String}
+
+Return all 51 canonical built-in geographic projection names supported by [`geo!`](@ref).
+"""
+function geo_projection_names()::Vector{String}
+    buf = ccall(_sym(:plotato_geo_projection_names), PlotatoBuffer, ())
+    raw = _take_string(buf)
+    return isempty(raw) ? String[] : split(raw, '\n'; keepempty = false)
+end
+
+"""
+    geo!(ax::Axes, projection; center_lon=NaN, center_lat=NaN) -> Axes
+
+Switch `ax` to one of Plotato's 51 built-in geographic projections (e.g. `"robinson"`,
+`"spilhaus"`, `"healpix"`, `"natural_earth"`, `"wagner4"`, `"bonne"`, etc.).
+Pass `NaN` (default) for `center_lon`/`center_lat` to use projection defaults.
+"""
+function geo!(
+    ax::Axes,
+    projection::Union{AbstractString, Symbol};
+    center_lon::Real = NaN,
+    center_lat::Real = NaN,
+)::Axes
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_set_axes_geo),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cstring, Cdouble, Cdouble),
+        fig,
+        ax.index,
+        String(projection),
+        Float64(center_lon),
+        Float64(center_lat),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    stereonet_grid!(ax::Axes; kind="schmidt", grid_spacing_deg=10.0, show_cardinals=true) -> Axes
+
+Configure an equal-area (`"schmidt"`) or equal-angle (`"wulff"`) stereonet grid on `ax`.
+"""
+function stereonet_grid!(
+    ax::Axes;
+    kind::Union{AbstractString, Symbol} = "schmidt",
+    grid_spacing_deg::Real = 10.0,
+    show_cardinals::Bool = true,
+)::Axes
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_add_stereonet_grid),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cstring, Cdouble, Int32),
+        fig,
+        ax.index,
+        String(kind),
+        Float64(grid_spacing_deg),
+        Int32(show_cardinals ? 1 : 0),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    stereonet_planes!(ax::Axes, strikes_deg, dips_deg; kind="schmidt", color=nothing, linewidth=1.35) -> Axes
+
+Project geological planes `(strikes_deg, dips_deg)` onto a stereonet on `ax`.
+"""
+function stereonet_planes!(
+    ax::Axes,
+    strikes_deg::AbstractVector{<:Real},
+    dips_deg::AbstractVector{<:Real};
+    kind::Union{AbstractString, Symbol} = "schmidt",
+    color::Union{Nothing, AbstractString} = nothing,
+    linewidth::Real = 1.35,
+)::Axes
+    n = length(strikes_deg)
+    length(dips_deg) == n ||
+        throw(DimensionMismatch("strikes_deg length ($n) != dips_deg length ($(length(dips_deg)))"))
+    sv = Float64.(strikes_deg)
+    dv = Float64.(dips_deg)
+    fig = ax.fig
+    rc = GC.@preserve fig sv dv ccall(
+        _sym(:plotato_add_stereonet_planes),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Cstring, Cstring, Cdouble),
+        fig,
+        ax.index,
+        isempty(sv) ? C_NULL : sv,
+        isempty(dv) ? C_NULL : dv,
+        Csize_t(n),
+        String(kind),
+        _opt_cstr(color),
+        Float64(linewidth),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    stereonet_poles!(ax::Axes, trends_deg, plunges_deg; kind="schmidt", color=nothing, marker_size=36.0) -> Axes
+
+Project linear poles `(trends_deg, plunges_deg)` onto a stereonet on `ax`.
+"""
+function stereonet_poles!(
+    ax::Axes,
+    trends_deg::AbstractVector{<:Real},
+    plunges_deg::AbstractVector{<:Real};
+    kind::Union{AbstractString, Symbol} = "schmidt",
+    color::Union{Nothing, AbstractString} = nothing,
+    marker_size::Real = 36.0,
+)::Axes
+    n = length(trends_deg)
+    length(plunges_deg) == n ||
+        throw(DimensionMismatch("trends_deg length ($n) != plunges_deg length ($(length(plunges_deg)))"))
+    tv = Float64.(trends_deg)
+    pv = Float64.(plunges_deg)
+    fig = ax.fig
+    rc = GC.@preserve fig tv pv ccall(
+        _sym(:plotato_add_stereonet_poles),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Cstring, Cstring, Cdouble),
+        fig,
+        ax.index,
+        isempty(tv) ? C_NULL : tv,
+        isempty(pv) ? C_NULL : pv,
+        Csize_t(n),
+        String(kind),
+        _opt_cstr(color),
+        Float64(marker_size),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    smith_grid!(ax::Axes; show_admittance=false, show_vswr_circles=false) -> Axes
+
+Configure an RF/microwave Smith Chart grid on `ax`.
+"""
+function smith_grid!(
+    ax::Axes;
+    show_admittance::Bool = false,
+    show_vswr_circles::Bool = false,
+)::Axes
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_add_smith_grid),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Int32, Int32),
+        fig,
+        ax.index,
+        Int32(show_admittance ? 1 : 0),
+        Int32(show_vswr_circles ? 1 : 0),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    smith_impedance!(ax::Axes, z_real, z_imag; z0=50.0, color=nothing, linewidth=1.8, label=nothing) -> Axes
+
+Plot complex impedance `(z_real, z_imag)` normalized by `z0` onto a Smith Chart on `ax`.
+"""
+function smith_impedance!(
+    ax::Axes,
+    z_real::AbstractVector{<:Real},
+    z_imag::AbstractVector{<:Real};
+    z0::Real = 50.0,
+    color::Union{Nothing, AbstractString} = nothing,
+    linewidth::Real = 1.8,
+    label::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    n = length(z_real)
+    length(z_imag) == n ||
+        throw(DimensionMismatch("z_real length ($n) != z_imag length ($(length(z_imag)))"))
+    zr = Float64.(z_real)
+    zi = Float64.(z_imag)
+    fig = ax.fig
+    rc = GC.@preserve fig zr zi ccall(
+        _sym(:plotato_add_smith_impedance),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Cdouble, Cstring, Cdouble, Cstring),
+        fig,
+        ax.index,
+        isempty(zr) ? C_NULL : zr,
+        isempty(zi) ? C_NULL : zi,
+        Csize_t(n),
+        Float64(z0),
+        _opt_cstr(color),
+        Float64(linewidth),
+        _opt_cstr(label),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    skewt_grid!(ax::Axes; p_top=100.0, p_bottom=1050.0, tmin=-40.0, tmax=50.0) -> Axes
+
+Configure a Skew-T Log-P atmospheric sounding grid on `ax`.
+"""
+function skewt_grid!(
+    ax::Axes;
+    p_top::Real = 100.0,
+    p_bottom::Real = 1050.0,
+    tmin::Real = -40.0,
+    tmax::Real = 50.0,
+)::Axes
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_add_skewt_grid),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cdouble, Cdouble, Cdouble, Cdouble),
+        fig,
+        ax.index,
+        Float64(p_top),
+        Float64(p_bottom),
+        Float64(tmin),
+        Float64(tmax),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    skewt_sounding!(ax::Axes, pressure_hpa, temp_c; dewpoint_c=nothing, show_parcel=false, shade_cape_cin=false) -> Axes
+
+Plot an atmospheric Skew-T Log-P sounding `(pressure_hpa, temp_c)` (with optional `dewpoint_c`) on `ax`.
+"""
+function skewt_sounding!(
+    ax::Axes,
+    pressure_hpa::AbstractVector{<:Real},
+    temp_c::AbstractVector{<:Real};
+    dewpoint_c::Union{Nothing, AbstractVector{<:Real}} = nothing,
+    show_parcel::Bool = false,
+    shade_cape_cin::Bool = false,
+)::Axes
+    n = length(pressure_hpa)
+    length(temp_c) == n ||
+        throw(DimensionMismatch("pressure_hpa length ($n) != temp_c length ($(length(temp_c)))"))
+    if dewpoint_c !== nothing && length(dewpoint_c) != n
+        throw(DimensionMismatch("pressure_hpa length ($n) != dewpoint_c length ($(length(dewpoint_c)))"))
+    end
+    pv = Float64.(pressure_hpa)
+    tv = Float64.(temp_c)
+    tdv = dewpoint_c === nothing ? Float64[] : Float64.(dewpoint_c)
+    fig = ax.fig
+    rc = GC.@preserve fig pv tv tdv ccall(
+        _sym(:plotato_add_skewt_sounding),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Int32, Int32),
+        fig,
+        ax.index,
+        isempty(pv) ? C_NULL : pv,
+        isempty(tv) ? C_NULL : tv,
+        dewpoint_c === nothing ? C_NULL : (isempty(tdv) ? C_NULL : tdv),
+        Csize_t(n),
+        Int32(show_parcel ? 1 : 0),
+        Int32(shade_cape_cin ? 1 : 0),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    poincare_grid!(ax::Axes; show_rings=true, tiling_p=0, tiling_q=0) -> Axes
+
+Configure a Poincare hyperbolic disk grid (and optional `{p, q}` tessellation) on `ax`.
+"""
+function poincare_grid!(
+    ax::Axes;
+    show_rings::Bool = true,
+    tiling_p::Integer = 0,
+    tiling_q::Integer = 0,
+)::Axes
+    (tiling_p >= 0 && tiling_q >= 0) || throw(ArgumentError("tiling_p and tiling_q must be >= 0"))
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_add_poincare_grid),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Int32, UInt32, UInt32),
+        fig,
+        ax.index,
+        Int32(show_rings ? 1 : 0),
+        UInt32(tiling_p),
+        UInt32(tiling_q),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    quaternary_frame!(ax::Axes; azim_deg=-45.0, elev_deg=20.0, labels=("A", "B", "C", "D")) -> Axes
+
+Configure a 3D projected quaternary tetrahedron composition frame on `ax`.
+"""
+function quaternary_frame!(
+    ax::Axes;
+    azim_deg::Real = -45.0,
+    elev_deg::Real = 20.0,
+    labels::NTuple{4, AbstractString} = ("A", "B", "C", "D"),
+)::Axes
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_add_quaternary_frame),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cdouble, Cdouble, Cstring, Cstring, Cstring, Cstring),
+        fig,
+        ax.index,
+        Float64(azim_deg),
+        Float64(elev_deg),
+        String(labels[1]),
+        String(labels[2]),
+        String(labels[3]),
+        String(labels[4]),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    quaternary_scatter!(ax::Axes, a, b, c, d; azim_deg=-45.0, elev_deg=20.0, color=nothing, marker_size=36.0, label=nothing) -> Axes
+
+Plot depth-sorted 3D scatter points `(a, b, c, d)` inside a quaternary tetrahedron on `ax`.
+"""
+function quaternary_scatter!(
+    ax::Axes,
+    a::AbstractVector{<:Real},
+    b::AbstractVector{<:Real},
+    c::AbstractVector{<:Real},
+    d::AbstractVector{<:Real};
+    azim_deg::Real = -45.0,
+    elev_deg::Real = 20.0,
+    color::Union{Nothing, AbstractString} = nothing,
+    marker_size::Real = 36.0,
+    label::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    n = length(a)
+    (length(b) == n && length(c) == n && length(d) == n) ||
+        throw(DimensionMismatch("a, b, c, and d must have equal lengths"))
+    va = Float64.(a)
+    vb = Float64.(b)
+    vc = Float64.(c)
+    vd = Float64.(d)
+    fig = ax.fig
+    rc = GC.@preserve fig va vb vc vd ccall(
+        _sym(:plotato_add_quaternary_scatter),
+        Int32,
+        (
+            Ptr{Cvoid},
+            UInt32,
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Csize_t,
+            Cdouble,
+            Cdouble,
+            Cstring,
+            Cdouble,
+            Cstring,
+        ),
+        fig,
+        ax.index,
+        isempty(va) ? C_NULL : va,
+        isempty(vb) ? C_NULL : vb,
+        isempty(vc) ? C_NULL : vc,
+        isempty(vd) ? C_NULL : vd,
+        Csize_t(n),
+        Float64(azim_deg),
+        Float64(elev_deg),
+        _opt_cstr(color),
+        Float64(marker_size),
+        _opt_cstr(label),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    broken_axes!(fig::Figure, axes_list, segments; axis=:x, diagonal_slash_size=8.0, apply_ratios=true) -> Figure
+
+Configure `axes_list` as a broken/split-scale X (`axis=:x`) or Y (`axis=:y`) axis
+over `(lo, hi)` `segments`.
+"""
+function broken_axes!(
+    fig::Figure,
+    axes_list::AbstractVector{Axes},
+    segments::AbstractVector{<:Tuple{Real, Real}};
+    axis::Union{AbstractString, Symbol} = :x,
+    diagonal_slash_size::Real = 8.0,
+    apply_ratios::Bool = true,
+)::Figure
+    n = length(axes_list)
+    length(segments) == n ||
+        throw(DimensionMismatch("axes_list length ($n) != segments length ($(length(segments)))"))
+    ax_mode = _parse_axis_id(axis)
+    ids = UInt32[a.index for a in axes_list]
+    los = Float64[Float64(s[1]) for s in segments]
+    his = Float64[Float64(s[2]) for s in segments]
+    rc = GC.@preserve fig ids los his ccall(
+        _sym(:plotato_configure_broken_axes),
+        Int32,
+        (Ptr{Cvoid}, Ptr{UInt32}, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Int32, Cdouble, Int32),
+        fig,
+        isempty(ids) ? C_NULL : ids,
+        isempty(los) ? C_NULL : los,
+        isempty(his) ? C_NULL : his,
+        Csize_t(n),
+        ax_mode,
+        Float64(diagonal_slash_size),
+        Int32(apply_ratios ? 1 : 0),
+    )
+    _check_rc(rc)
+    return fig
+end
+
+"""
+    format_chem_formula(expr::AbstractString) -> String
+
+Format an mhchem-like chemical formula or equation string (e.g. `"H2SO4"`,
+`"Fe^3+"`, `"2 H2 + O2 -> 2 H2O"`) into Unicode typography.
+"""
+function format_chem_formula(expr::AbstractString)::String
+    buf = ccall(
+        _sym(:plotato_format_chem_formula),
+        PlotatoBuffer,
+        (Cstring,),
+        String(expr),
+    )
+    return _take_string(buf)
+end
+
+"""
+    nmr_spectrum!(ax::Axes, ppm, intensity; invert_x=true, auto_pick_peaks=true, color=nothing, linewidth=1.1, label=nothing) -> Axes
+
+Plot a 1D NMR spectrum `(ppm, intensity)` on `ax`.
+"""
+function nmr_spectrum!(
+    ax::Axes,
+    ppm::AbstractVector{<:Real},
+    intensity::AbstractVector{<:Real};
+    invert_x::Bool = true,
+    auto_pick_peaks::Bool = true,
+    color::Union{Nothing, AbstractString} = nothing,
+    linewidth::Real = 1.1,
+    label::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    n = length(ppm)
+    length(intensity) == n ||
+        throw(DimensionMismatch("ppm length ($n) != intensity length ($(length(intensity)))"))
+    pv = Float64.(ppm)
+    yv = Float64.(intensity)
+    fig = ax.fig
+    rc = GC.@preserve fig pv yv ccall(
+        _sym(:plotato_add_nmr_spectrum),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Int32, Int32, Cstring, Cdouble, Cstring),
+        fig,
+        ax.index,
+        isempty(pv) ? C_NULL : pv,
+        isempty(yv) ? C_NULL : yv,
+        Csize_t(n),
+        Int32(invert_x ? 1 : 0),
+        Int32(auto_pick_peaks ? 1 : 0),
+        _opt_cstr(color),
+        Float64(linewidth),
+        _opt_cstr(label),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    ir_spectrum!(ax::Axes, wavenumber_cm1, response; transmittance=true, show_bands=true, color=nothing, linewidth=1.2, label=nothing) -> Axes
+
+Plot an infrared spectrum `(wavenumber_cm1, response)` on `ax`.
+"""
+function ir_spectrum!(
+    ax::Axes,
+    wavenumber_cm1::AbstractVector{<:Real},
+    response::AbstractVector{<:Real};
+    transmittance::Bool = true,
+    show_bands::Bool = true,
+    color::Union{Nothing, AbstractString} = nothing,
+    linewidth::Real = 1.2,
+    label::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    n = length(wavenumber_cm1)
+    length(response) == n ||
+        throw(DimensionMismatch("wavenumber_cm1 length ($n) != response length ($(length(response)))"))
+    wv = Float64.(wavenumber_cm1)
+    rv = Float64.(response)
+    fig = ax.fig
+    rc = GC.@preserve fig wv rv ccall(
+        _sym(:plotato_add_ir_spectrum),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Int32, Int32, Cstring, Cdouble, Cstring),
+        fig,
+        ax.index,
+        isempty(wv) ? C_NULL : wv,
+        isempty(rv) ? C_NULL : rv,
+        Csize_t(n),
+        Int32(transmittance ? 1 : 0),
+        Int32(show_bands ? 1 : 0),
+        _opt_cstr(color),
+        Float64(linewidth),
+        _opt_cstr(label),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    cyclic_voltammetry!(ax::Axes, potential, current; iupac=true, detect_peaks=true, color=nothing, linewidth=1.8, label=nothing) -> Axes
+
+Plot a cyclic voltammogram `(potential, current)` on `ax`.
+"""
+function cyclic_voltammetry!(
+    ax::Axes,
+    potential::AbstractVector{<:Real},
+    current::AbstractVector{<:Real};
+    iupac::Bool = true,
+    detect_peaks::Bool = true,
+    color::Union{Nothing, AbstractString} = nothing,
+    linewidth::Real = 1.8,
+    label::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    n = length(potential)
+    length(current) == n ||
+        throw(DimensionMismatch("potential length ($n) != current length ($(length(current)))"))
+    pv = Float64.(potential)
+    cv = Float64.(current)
+    fig = ax.fig
+    rc = GC.@preserve fig pv cv ccall(
+        _sym(:plotato_add_cyclic_voltammetry),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Int32, Int32, Cstring, Cdouble, Cstring),
+        fig,
+        ax.index,
+        isempty(pv) ? C_NULL : pv,
+        isempty(cv) ? C_NULL : cv,
+        Csize_t(n),
+        Int32(iupac ? 1 : 0),
+        Int32(detect_peaks ? 1 : 0),
+        _opt_cstr(color),
+        Float64(linewidth),
+        _opt_cstr(label),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    nyquist!(ax::Axes, z_real, z_imag; fit_randles=false, color=nothing, marker_size=4.5, label=nothing) -> Axes
+
+Plot an EIS Nyquist impedance curve `(z_real, z_imag)` on `ax`.
+"""
+function nyquist!(
+    ax::Axes,
+    z_real::AbstractVector{<:Real},
+    z_imag::AbstractVector{<:Real};
+    fit_randles::Bool = false,
+    color::Union{Nothing, AbstractString} = nothing,
+    marker_size::Real = 4.5,
+    label::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    n = length(z_real)
+    length(z_imag) == n ||
+        throw(DimensionMismatch("z_real length ($n) != z_imag length ($(length(z_imag)))"))
+    zr = Float64.(z_real)
+    zi = Float64.(z_imag)
+    fig = ax.fig
+    rc = GC.@preserve fig zr zi ccall(
+        _sym(:plotato_add_nyquist),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Int32, Cstring, Cdouble, Cstring),
+        fig,
+        ax.index,
+        isempty(zr) ? C_NULL : zr,
+        isempty(zi) ? C_NULL : zi,
+        Csize_t(n),
+        Int32(fit_randles ? 1 : 0),
+        _opt_cstr(color),
+        Float64(marker_size),
+        _opt_cstr(label),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    arrhenius!(ax::Axes, temperatures_k, rate_constants; log10_mode=false, show_confidence_band=true, show_celsius_top=true, color=nothing, label=nothing) -> Axes
+
+Plot an Arrhenius kinetics regression `(temperatures_k, rate_constants)` on `ax`.
+"""
+function arrhenius!(
+    ax::Axes,
+    temperatures_k::AbstractVector{<:Real},
+    rate_constants::AbstractVector{<:Real};
+    log10_mode::Bool = false,
+    show_confidence_band::Bool = true,
+    show_celsius_top::Bool = true,
+    color::Union{Nothing, AbstractString} = nothing,
+    label::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    n = length(temperatures_k)
+    length(rate_constants) == n ||
+        throw(DimensionMismatch("temperatures_k length ($n) != rate_constants length ($(length(rate_constants)))"))
+    tk = Float64.(temperatures_k)
+    rk = Float64.(rate_constants)
+    fig = ax.fig
+    rc = GC.@preserve fig tk rk ccall(
+        _sym(:plotato_add_arrhenius),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Int32, Int32, Int32, Cstring, Cstring),
+        fig,
+        ax.index,
+        isempty(tk) ? C_NULL : tk,
+        isempty(rk) ? C_NULL : rk,
+        Csize_t(n),
+        Int32(log10_mode ? 1 : 0),
+        Int32(show_confidence_band ? 1 : 0),
+        Int32(show_celsius_top ? 1 : 0),
+        _opt_cstr(color),
+        _opt_cstr(label),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    tie_line!(ax::Axes, x_alpha, x_beta, temperature, x0; alpha_name="\\alpha", beta_name="\\beta", show_brackets=true) -> Axes
+
+Plot a binary isothermal tie-line with lever-rule phase brackets on `ax`.
+"""
+function tie_line!(
+    ax::Axes,
+    x_alpha::Real,
+    x_beta::Real,
+    temperature::Real,
+    x0::Real;
+    alpha_name::AbstractString = "\\alpha",
+    beta_name::AbstractString = "\\beta",
+    show_brackets::Bool = true,
+)::Axes
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_add_tie_line),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cdouble, Cdouble, Cdouble, Cdouble, Cstring, Cstring, Int32),
+        fig,
+        ax.index,
+        Float64(x_alpha),
+        Float64(x_beta),
+        Float64(temperature),
+        Float64(x0),
+        String(alpha_name),
+        String(beta_name),
+        Int32(show_brackets ? 1 : 0),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    molecule2d!(ax::Axes, name; x=NaN, y=NaN, width=NaN, height=NaN) -> Axes
+
+Render a built-in 2D skeletal chemical structure (`"water"`, `"benzene"`, `"caffeine"`,
+or `"aspirin"`) onto `ax`. Leave `width`/`height` as `NaN` for full-axes layout.
+"""
+function molecule2d!(
+    ax::Axes,
+    name::Union{AbstractString, Symbol};
+    x::Real = NaN,
+    y::Real = NaN,
+    width::Real = NaN,
+    height::Real = NaN,
+)::Axes
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_add_molecule2d_preset),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cstring, Cdouble, Cdouble, Cdouble, Cdouble),
+        fig,
+        ax.index,
+        String(name),
+        Float64(x),
+        Float64(y),
+        Float64(width),
+        Float64(height),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    welch_ttest_pvalue(a, b) -> Float64
+
+Compute two-sample Welch's t-test two-sided p-value (returns `NaN` if insufficient).
+"""
+function welch_ttest_pvalue(a::AbstractVector{<:Real}, b::AbstractVector{<:Real})::Float64
+    va = Float64.(a)
+    vb = Float64.(b)
+    p = GC.@preserve va vb ccall(
+        _sym(:plotato_welch_ttest_pvalue),
+        Cdouble,
+        (Ptr{Cdouble}, Csize_t, Ptr{Cdouble}, Csize_t),
+        isempty(va) ? C_NULL : va,
+        Csize_t(length(va)),
+        isempty(vb) ? C_NULL : vb,
+        Csize_t(length(vb)),
+    )
+    return Float64(p)
+end
+
+"""
+    mann_whitney_u_pvalue(a, b) -> Float64
+
+Compute two-sided Mann-Whitney U (Wilcoxon rank-sum) p-value (returns `NaN` if insufficient).
+"""
+function mann_whitney_u_pvalue(a::AbstractVector{<:Real}, b::AbstractVector{<:Real})::Float64
+    va = Float64.(a)
+    vb = Float64.(b)
+    p = GC.@preserve va vb ccall(
+        _sym(:plotato_mann_whitney_u_pvalue),
+        Cdouble,
+        (Ptr{Cdouble}, Csize_t, Ptr{Cdouble}, Csize_t),
+        isempty(va) ? C_NULL : va,
+        Csize_t(length(va)),
+        isempty(vb) ? C_NULL : vb,
+        Csize_t(length(vb)),
+    )
+    return Float64(p)
+end
+
+"""
+    stat_bracket!(ax::Axes, x1, x2; y=NaN, label=nothing, pvalue=NaN) -> Axes
+
+Add a statistical significance bracket spanning `[x1, x2]` on `ax`.
+"""
+function stat_bracket!(
+    ax::Axes,
+    x1::Real,
+    x2::Real;
+    y::Real = NaN,
+    label::Union{Nothing, AbstractString} = nothing,
+    pvalue::Real = NaN,
+)::Axes
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_add_stat_bracket),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cdouble, Cdouble, Cdouble, Cstring, Cdouble),
+        fig,
+        ax.index,
+        Float64(x1),
+        Float64(x2),
+        Float64(y),
+        _opt_cstr(label),
+        Float64(pvalue),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    kaplan_meier!(ax::Axes, groups; labels=nothing, show_ci=true, show_censors=true, show_median=true, show_pvalue=true) -> Axes
+
+Plot Kaplan-Meier survival curves on `ax` for `groups`, a vector of `(times, events)` tuples.
+"""
+function kaplan_meier!(
+    ax::Axes,
+    groups::AbstractVector{<:Tuple{AbstractVector{<:Real}, AbstractVector}};
+    labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+    show_ci::Bool = true,
+    show_censors::Bool = true,
+    show_median::Bool = true,
+    show_pvalue::Bool = true,
+)::Axes
+    n_groups = length(groups)
+    if labels !== nothing && length(labels) != n_groups
+        throw(DimensionMismatch("labels length ($(length(labels))) != number of groups ($n_groups)"))
+    end
+    lens = Csize_t[]
+    flat_t = Float64[]
+    flat_e = Int32[]
+    for (i, (t, e)) in enumerate(groups)
+        length(t) == length(e) ||
+            throw(DimensionMismatch("group $i times length ($(length(t))) != events length ($(length(e)))"))
+        push!(lens, Csize_t(length(t)))
+        append!(flat_t, Float64.(t))
+        for ev in e
+            push!(flat_e, Int32(Bool(ev) ? 1 : 0))
+        end
+    end
+    fig = ax.fig
+    lbl_strs = labels === nothing ? String[] : String[String(s) for s in labels]
+    rc = GC.@preserve fig flat_t flat_e lens lbl_strs begin
+        lbl_ptrs = labels === nothing ? Ptr{Cstring}(C_NULL) : Cstring[Base.unsafe_convert(Cstring, s) for s in lbl_strs]
+        GC.@preserve lbl_ptrs ccall(
+            _sym(:plotato_add_kaplan_meier),
+            Int32,
+            (
+                Ptr{Cvoid},
+                UInt32,
+                Ptr{Cdouble},
+                Ptr{Int32},
+                Ptr{Csize_t},
+                Ptr{Cstring},
+                Csize_t,
+                Int32,
+                Int32,
+                Int32,
+                Int32,
+            ),
+            fig,
+            ax.index,
+            isempty(flat_t) ? C_NULL : flat_t,
+            isempty(flat_e) ? C_NULL : flat_e,
+            isempty(lens) ? C_NULL : lens,
+            lbl_ptrs,
+            Csize_t(n_groups),
+            Int32(show_ci ? 1 : 0),
+            Int32(show_censors ? 1 : 0),
+            Int32(show_median ? 1 : 0),
+            Int32(show_pvalue ? 1 : 0),
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    dose_response!(ax::Axes, curves; labels=nothing, show_ic50=true, show_replicates=true) -> Axes
+
+Fit and plot 4-parameter logistic (4PL) Hill dose-response curves on `ax` for `curves`,
+a vector of `(doses, responses)` tuples.
+"""
+function dose_response!(
+    ax::Axes,
+    curves::AbstractVector{<:Tuple{AbstractVector{<:Real}, AbstractVector{<:Real}}};
+    labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+    show_ic50::Bool = true,
+    show_replicates::Bool = true,
+)::Axes
+    n_groups = length(curves)
+    if labels !== nothing && length(labels) != n_groups
+        throw(DimensionMismatch("labels length ($(length(labels))) != number of curves ($n_groups)"))
+    end
+    lens = Csize_t[]
+    flat_d = Float64[]
+    flat_r = Float64[]
+    for (i, (d, r)) in enumerate(curves)
+        length(d) == length(r) ||
+            throw(DimensionMismatch("curve $i doses length ($(length(d))) != responses length ($(length(r)))"))
+        push!(lens, Csize_t(length(d)))
+        append!(flat_d, Float64.(d))
+        append!(flat_r, Float64.(r))
+    end
+    fig = ax.fig
+    lbl_strs = labels === nothing ? String[] : String[String(s) for s in labels]
+    rc = GC.@preserve fig flat_d flat_r lens lbl_strs begin
+        lbl_ptrs = labels === nothing ? Ptr{Cstring}(C_NULL) : Cstring[Base.unsafe_convert(Cstring, s) for s in lbl_strs]
+        GC.@preserve lbl_ptrs ccall(
+            _sym(:plotato_add_dose_response),
+            Int32,
+            (
+                Ptr{Cvoid},
+                UInt32,
+                Ptr{Cdouble},
+                Ptr{Cdouble},
+                Ptr{Csize_t},
+                Ptr{Cstring},
+                Csize_t,
+                Int32,
+                Int32,
+            ),
+            fig,
+            ax.index,
+            isempty(flat_d) ? C_NULL : flat_d,
+            isempty(flat_r) ? C_NULL : flat_r,
+            isempty(lens) ? C_NULL : lens,
+            lbl_ptrs,
+            Csize_t(n_groups),
+            Int32(show_ic50 ? 1 : 0),
+            Int32(show_replicates ? 1 : 0),
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    manhattan!(ax::Axes, chroms, positions, pvalues; genome_wide_p=5e-8, suggestive_p=1e-5) -> Axes
+
+Plot a GWAS Manhattan plot (`-log10(p)` across chromosomes) on `ax`.
+"""
+function manhattan!(
+    ax::Axes,
+    chroms::AbstractVector{<:AbstractString},
+    positions::AbstractVector{<:Real},
+    pvalues::AbstractVector{<:Real};
+    genome_wide_p::Real = 5e-8,
+    suggestive_p::Real = 1e-5,
+)::Axes
+    n = length(chroms)
+    (length(positions) == n && length(pvalues) == n) ||
+        throw(DimensionMismatch("chroms, positions, and pvalues must have equal lengths"))
+    chr_strs = String[String(c) for c in chroms]
+    pos_v = Float64.(positions)
+    p_v = Float64.(pvalues)
+    fig = ax.fig
+    rc = GC.@preserve fig chr_strs pos_v p_v begin
+        chr_ptrs = Cstring[Base.unsafe_convert(Cstring, s) for s in chr_strs]
+        GC.@preserve chr_ptrs ccall(
+            _sym(:plotato_add_manhattan),
+            Int32,
+            (Ptr{Cvoid}, UInt32, Ptr{Cstring}, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Cdouble, Cdouble),
+            fig,
+            ax.index,
+            isempty(chr_ptrs) ? Ptr{Cstring}(C_NULL) : chr_ptrs,
+            isempty(pos_v) ? C_NULL : pos_v,
+            isempty(p_v) ? C_NULL : p_v,
+            Csize_t(n),
+            Float64(genome_wide_p),
+            Float64(suggestive_p),
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    phylo_tree!(ax::Axes, newick; layout="rectangular", use_branch_lengths=true, show_support=true) -> Axes
+
+Parse a Newick string and render a phylogenetic tree (`"rectangular"`, `"slanted"`, or
+`"circular"`) on `ax`.
+"""
+function phylo_tree!(
+    ax::Axes,
+    newick::AbstractString;
+    layout::Union{AbstractString, Symbol} = "rectangular",
+    use_branch_lengths::Bool = true,
+    show_support::Bool = true,
+)::Axes
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_add_phylo_tree),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cstring, Cstring, Int32, Int32),
+        fig,
+        ax.index,
+        String(newick),
+        String(layout),
+        Int32(use_branch_lengths ? 1 : 0),
+        Int32(show_support ? 1 : 0),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    seqlogo!(ax::Axes, pwm::AbstractMatrix{<:Real}; alphabet="dna", sample_size=0) -> Axes
+
+Plot a Shannon sequence logo on `ax` from an `(n_positions, K)` position weight matrix.
+"""
+function seqlogo!(
+    ax::Axes,
+    pwm::AbstractMatrix{<:Real};
+    alphabet::Union{AbstractString, Symbol} = "dna",
+    sample_size::Integer = 0,
+)::Axes
+    sample_size >= 0 || throw(ArgumentError("sample_size must be >= 0, got $sample_size"))
+    n_pos = size(pwm, 1)
+    # Convert Julia column-major (n_pos, K) matrix to row-major flat Vector{Float64}.
+    flat = Float64.(vec(permutedims(pwm)))
+    fig = ax.fig
+    rc = GC.@preserve fig flat ccall(
+        _sym(:plotato_add_seqlogo),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Csize_t, Cstring, Csize_t),
+        fig,
+        ax.index,
+        isempty(flat) ? C_NULL : flat,
+        Csize_t(n_pos),
+        String(alphabet),
+        Csize_t(sample_size),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+# ---------------------------------------------------------------------------
+# Zero-dependency JSON serializer for rich nested scientific plot specs
+# ---------------------------------------------------------------------------
+
+function _write_json(io::IO, ::Nothing)
+    print(io, "null")
+end
+
+function _write_json(io::IO, ::Missing)
+    print(io, "null")
+end
+
+function _write_json(io::IO, x::Bool)
+    print(io, x ? "true" : "false")
+end
+
+function _write_json(io::IO, x::Integer)
+    print(io, x)
+end
+
+function _write_json(io::IO, x::Real)
+    f = Float64(x)
+    isfinite(f) || throw(ArgumentError("JSON payload requires finite numbers, got $x"))
+    print(io, f)
+end
+
+function _write_json_string(io::IO, s::AbstractString)
+    print(io, '"')
+    for ch in s
+        if ch == '"'
+            print(io, "\\\"")
+        elseif ch == '\\'
+            print(io, "\\\\")
+        elseif ch == '\b'
+            print(io, "\\b")
+        elseif ch == '\f'
+            print(io, "\\f")
+        elseif ch == '\n'
+            print(io, "\\n")
+        elseif ch == '\r'
+            print(io, "\\r")
+        elseif ch == '\t'
+            print(io, "\\t")
+        elseif codepoint(ch) < 0x20
+            print(io, "\\u", lpad(string(Int(codepoint(ch)); base = 16), 4, '0'))
+        else
+            print(io, ch)
+        end
+    end
+    print(io, '"')
+end
+
+_write_json(io::IO, s::AbstractString) = _write_json_string(io, s)
+_write_json(io::IO, s::Symbol) = _write_json_string(io, String(s))
+
+function _write_json(io::IO, arr::Union{AbstractVector, Tuple})
+    print(io, '[')
+    first = true
+    for item in arr
+        first || print(io, ',')
+        first = false
+        _write_json(io, item)
+    end
+    print(io, ']')
+end
+
+function _write_json(io::IO, d::AbstractDict)
+    print(io, '{')
+    first = true
+    for (k, v) in d
+        first || print(io, ',')
+        first = false
+        _write_json_string(io, string(k))
+        print(io, ':')
+        _write_json(io, v)
+    end
+    print(io, '}')
+end
+
+function _write_json(io::IO, nt::NamedTuple)
+    print(io, '{')
+    first = true
+    for k in keys(nt)
+        first || print(io, ',')
+        first = false
+        _write_json_string(io, String(k))
+        print(io, ':')
+        _write_json(io, getfield(nt, k))
+    end
+    print(io, '}')
+end
+
+function _to_json(val)::String
+    io = IOBuffer()
+    _write_json(io, val)
+    return String(take!(io))
+end
+
+# ---------------------------------------------------------------------------
+# Scientific Projections (remaining 5)
+# ---------------------------------------------------------------------------
+
+"""
+    stereonet_small_circle!(ax::Axes, trend_deg, plunge_deg, half_angle_deg; kind="schmidt", color=nothing, linewidth=1.2) -> Axes
+
+Project a stereonet small circle around `(trend_deg, plunge_deg)` with half-angle `half_angle_deg` on `ax`.
+"""
+function stereonet_small_circle!(
+    ax::Axes,
+    trend_deg::Real,
+    plunge_deg::Real,
+    half_angle_deg::Real;
+    kind::Union{AbstractString, Symbol} = "schmidt",
+    color::Union{Nothing, AbstractString} = nothing,
+    linewidth::Real = 1.2,
+)::Axes
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_add_stereonet_small_circle),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cdouble, Cdouble, Cdouble, Cstring, Cstring, Cdouble),
+        fig,
+        ax.index,
+        Float64(trend_deg),
+        Float64(plunge_deg),
+        Float64(half_angle_deg),
+        String(kind),
+        _opt_cstr(color),
+        Float64(linewidth),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+function _ipf_triangle_impl(
+    ax::Axes,
+    flat::Vector{Float64},
+    n::Int;
+    kind::Union{AbstractString, Symbol} = "wulff",
+    show_grid::Bool = true,
+    color_by_ipf::Bool = true,
+    color::Union{Nothing, AbstractString} = nothing,
+    marker_size::Real = 38.0,
+    labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+)::Axes
+    if labels !== nothing && length(labels) != n
+        throw(DimensionMismatch("labels length ($(length(labels))) != number of directions ($n)"))
+    end
+    lbl_strs = labels === nothing ? String[] : String[String(s) for s in labels]
+    fig = ax.fig
+    rc = GC.@preserve fig flat lbl_strs begin
+        lbl_ptrs = labels === nothing ? Ptr{Cstring}(C_NULL) : Cstring[Base.unsafe_convert(Cstring, s) for s in lbl_strs]
+        GC.@preserve lbl_ptrs ccall(
+            _sym(:plotato_add_ipf_triangle),
+            Int32,
+            (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Csize_t, Cstring, Int32, Int32, Cstring, Cdouble, Ptr{Cstring}),
+            fig,
+            ax.index,
+            isempty(flat) ? C_NULL : flat,
+            Csize_t(n),
+            String(kind),
+            Int32(show_grid ? 1 : 0),
+            Int32(color_by_ipf ? 1 : 0),
+            _opt_cstr(color),
+            Float64(marker_size),
+            lbl_ptrs,
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    ipf_triangle!(ax::Axes, directions; kind="wulff", show_grid=true, color_by_ipf=true, color=nothing, marker_size=38.0, labels=nothing) -> Axes
+
+Draw a cubic EBSD Inverse Pole Figure (IPF) standard triangle `[001]-[101]-[111]` on `ax`.
+`directions` may be an `n × 3` matrix or a vector of 3-element `(h, k, l)` tuples/vectors.
+"""
+function ipf_triangle!(
+    ax::Axes,
+    directions::AbstractMatrix{<:Real};
+    kind::Union{AbstractString, Symbol} = "wulff",
+    show_grid::Bool = true,
+    color_by_ipf::Bool = true,
+    color::Union{Nothing, AbstractString} = nothing,
+    marker_size::Real = 38.0,
+    labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+)::Axes
+    size(directions, 2) == 3 ||
+        throw(DimensionMismatch("directions matrix must have 3 columns, got $(size(directions))"))
+    n = size(directions, 1)
+    flat = Float64.(vec(permutedims(directions)))
+    return _ipf_triangle_impl(
+        ax,
+        flat,
+        n;
+        kind = kind,
+        show_grid = show_grid,
+        color_by_ipf = color_by_ipf,
+        color = color,
+        marker_size = marker_size,
+        labels = labels,
+    )
+end
+
+function ipf_triangle!(
+    ax::Axes,
+    directions::AbstractVector;
+    kind::Union{AbstractString, Symbol} = "wulff",
+    show_grid::Bool = true,
+    color_by_ipf::Bool = true,
+    color::Union{Nothing, AbstractString} = nothing,
+    marker_size::Real = 38.0,
+    labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+)::Axes
+    n = length(directions)
+    flat = Vector{Float64}(undef, 3 * n)
+    for (i, d) in enumerate(directions)
+        length(d) == 3 || throw(DimensionMismatch("direction $i must have 3 components, got $(length(d))"))
+        base = 3 * (i - 1)
+        flat[base + 1] = Float64(d[1])
+        flat[base + 2] = Float64(d[2])
+        flat[base + 3] = Float64(d[3])
+    end
+    return _ipf_triangle_impl(
+        ax,
+        flat,
+        n;
+        kind = kind,
+        show_grid = show_grid,
+        color_by_ipf = color_by_ipf,
+        color = color,
+        marker_size = marker_size,
+        labels = labels,
+    )
+end
+
+function _poincare_geodesics_impl(
+    ax::Axes,
+    flat::Vector{Float64},
+    n_edges::Int;
+    color::Union{Nothing, AbstractString} = nothing,
+    linewidth::Real = 1.2,
+    alpha::Real = 0.82,
+    label::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    fig = ax.fig
+    rc = GC.@preserve fig flat ccall(
+        _sym(:plotato_add_poincare_geodesics),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Csize_t, Cstring, Cdouble, Cdouble, Cstring),
+        fig,
+        ax.index,
+        isempty(flat) ? C_NULL : flat,
+        Csize_t(n_edges),
+        _opt_cstr(color),
+        Float64(linewidth),
+        Float64(alpha),
+        _opt_cstr(label),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    poincare_geodesics!(ax::Axes, edges; color=nothing, linewidth=1.2, alpha=0.82, label=nothing) -> Axes
+
+Plot hyperbolic geodesic arcs in the Poincare unit disk on `ax`.
+`edges` may be a vector of `((x0, y0), (x1, y1))` endpoint pairs, 4-element tuples/vectors,
+or an `n × 4` matrix `[x0 y0 x1 y1]`.
+"""
+function poincare_geodesics!(
+    ax::Axes,
+    edges::AbstractMatrix{<:Real};
+    color::Union{Nothing, AbstractString} = nothing,
+    linewidth::Real = 1.2,
+    alpha::Real = 0.82,
+    label::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    size(edges, 2) == 4 ||
+        throw(DimensionMismatch("edges matrix must have 4 columns [x0, y0, x1, y1], got $(size(edges))"))
+    flat = Float64.(vec(permutedims(edges)))
+    return _poincare_geodesics_impl(
+        ax,
+        flat,
+        size(edges, 1);
+        color = color,
+        linewidth = linewidth,
+        alpha = alpha,
+        label = label,
+    )
+end
+
+function poincare_geodesics!(
+    ax::Axes,
+    edges::AbstractVector;
+    color::Union{Nothing, AbstractString} = nothing,
+    linewidth::Real = 1.2,
+    alpha::Real = 0.82,
+    label::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    n = length(edges)
+    flat = Vector{Float64}(undef, 4 * n)
+    for (i, e) in enumerate(edges)
+        base = 4 * (i - 1)
+        if length(e) == 2 && !(e[1] isa Real)
+            p1, p2 = e[1], e[2]
+            (length(p1) == 2 && length(p2) == 2) ||
+                throw(DimensionMismatch("edge $i endpoints must be 2D points"))
+            flat[base + 1] = Float64(p1[1])
+            flat[base + 2] = Float64(p1[2])
+            flat[base + 3] = Float64(p2[1])
+            flat[base + 4] = Float64(p2[2])
+        elseif length(e) == 4
+            flat[base + 1] = Float64(e[1])
+            flat[base + 2] = Float64(e[2])
+            flat[base + 3] = Float64(e[3])
+            flat[base + 4] = Float64(e[4])
+        else
+            throw(DimensionMismatch("edge $i must be ((x0,y0),(x1,y1)) or 4-element (x0,y0,x1,y1)"))
+        end
+    end
+    return _poincare_geodesics_impl(
+        ax,
+        flat,
+        n;
+        color = color,
+        linewidth = linewidth,
+        alpha = alpha,
+        label = label,
+    )
+end
+
+"""
+    poincare_nodes!(ax::Axes, x, y; labels=nothing, color=nothing, marker_size=42.0, scale_by_conformal=false, label=nothing) -> Axes
+    poincare_nodes!(ax::Axes, nodes::AbstractMatrix; ...) -> Axes
+
+Plot nodes and optional labels in the Poincare unit disk on `ax`.
+"""
+function poincare_nodes!(
+    ax::Axes,
+    x::AbstractVector{<:Real},
+    y::AbstractVector{<:Real};
+    labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+    color::Union{Nothing, AbstractString} = nothing,
+    marker_size::Real = 42.0,
+    scale_by_conformal::Bool = false,
+    label::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    n = length(x)
+    length(y) == n || throw(DimensionMismatch("x length ($n) != y length ($(length(y)))"))
+    if labels !== nothing && length(labels) != n
+        throw(DimensionMismatch("labels length ($(length(labels))) != node count ($n)"))
+    end
+    vx = Float64.(x)
+    vy = Float64.(y)
+    lbl_strs = labels === nothing ? String[] : String[String(s) for s in labels]
+    fig = ax.fig
+    rc = GC.@preserve fig vx vy lbl_strs begin
+        lbl_ptrs = labels === nothing ? Ptr{Cstring}(C_NULL) : Cstring[Base.unsafe_convert(Cstring, s) for s in lbl_strs]
+        GC.@preserve lbl_ptrs ccall(
+            _sym(:plotato_add_poincare_nodes),
+            Int32,
+            (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Ptr{Cstring}, Cstring, Cdouble, Int32, Cstring),
+            fig,
+            ax.index,
+            isempty(vx) ? C_NULL : vx,
+            isempty(vy) ? C_NULL : vy,
+            Csize_t(n),
+            lbl_ptrs,
+            _opt_cstr(color),
+            Float64(marker_size),
+            Int32(scale_by_conformal ? 1 : 0),
+            _opt_cstr(label),
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+function poincare_nodes!(
+    ax::Axes,
+    nodes::AbstractMatrix{<:Real};
+    labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+    color::Union{Nothing, AbstractString} = nothing,
+    marker_size::Real = 42.0,
+    scale_by_conformal::Bool = false,
+    label::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    size(nodes, 2) == 2 ||
+        throw(DimensionMismatch("nodes matrix must have 2 columns, got $(size(nodes))"))
+    return poincare_nodes!(
+        ax,
+        view(nodes, :, 1),
+        view(nodes, :, 2);
+        labels = labels,
+        color = color,
+        marker_size = marker_size,
+        scale_by_conformal = scale_by_conformal,
+        label = label,
+    )
+end
+
+"""
+    quaternary_line!(ax::Axes, a, b, c, d; azim_deg=-45.0, elev_deg=20.0, color=nothing, linewidth=1.5, label=nothing) -> Axes
+
+Plot a projected 3D path `(a, b, c, d)` inside a quaternary composition tetrahedron on `ax`.
+"""
+function quaternary_line!(
+    ax::Axes,
+    a::AbstractVector{<:Real},
+    b::AbstractVector{<:Real},
+    c::AbstractVector{<:Real},
+    d::AbstractVector{<:Real};
+    azim_deg::Real = -45.0,
+    elev_deg::Real = 20.0,
+    color::Union{Nothing, AbstractString} = nothing,
+    linewidth::Real = 1.5,
+    label::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    n = length(a)
+    (length(b) == n && length(c) == n && length(d) == n) ||
+        throw(DimensionMismatch("a, b, c, and d must have equal lengths"))
+    va = Float64.(a)
+    vb = Float64.(b)
+    vc = Float64.(c)
+    vd = Float64.(d)
+    fig = ax.fig
+    rc = GC.@preserve fig va vb vc vd ccall(
+        _sym(:plotato_add_quaternary_line),
+        Int32,
+        (
+            Ptr{Cvoid},
+            UInt32,
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Csize_t,
+            Cdouble,
+            Cdouble,
+            Cstring,
+            Cdouble,
+            Cstring,
+        ),
+        fig,
+        ax.index,
+        isempty(va) ? C_NULL : va,
+        isempty(vb) ? C_NULL : vb,
+        isempty(vc) ? C_NULL : vc,
+        isempty(vd) ? C_NULL : vd,
+        Csize_t(n),
+        Float64(azim_deg),
+        Float64(elev_deg),
+        _opt_cstr(color),
+        Float64(linewidth),
+        _opt_cstr(label),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+# ---------------------------------------------------------------------------
+# Chemistry & Spectroscopy (remaining 4)
+# ---------------------------------------------------------------------------
+
+function _normalize_energy_state(s)
+    if s isa Tuple && length(s) == 2 && s[1] isa AbstractString && s[2] isa Real
+        return Dict{String, Any}("label" => String(s[1]), "energy" => Float64(s[2]))
+    end
+    return s
+end
+
+"""
+    energy_diagram!(ax::Axes, pathways; brackets=nothing, connector_style="dashed", level_width=0.42, show_values=true, show_labels=true, show_zero_line=false, show_legend=true, units="kcal/mol", energy_label=nothing, energy_symbol=nothing) -> Axes
+
+Plot a reaction coordinate / Jablonski energy-level diagram on `ax`.
+
+`pathways` may be either:
+- a vector of pathway NamedTuples/Dicts with `:states` (and optional `:name`, `:color`, `:linestyle`), or
+- a single pathway's vector of states (NamedTuples/Dicts with `:label` & `:energy`, or `(label, energy)` tuples).
+"""
+function energy_diagram!(
+    ax::Axes,
+    pathways::AbstractVector;
+    brackets::Union{Nothing, AbstractVector} = nothing,
+    connector_style::Union{AbstractString, Symbol} = "dashed",
+    level_width::Real = 0.42,
+    show_values::Bool = true,
+    show_labels::Bool = true,
+    show_zero_line::Bool = false,
+    show_legend::Bool = true,
+    units::Union{Nothing, AbstractString} = "kcal/mol",
+    energy_label::Union{Nothing, AbstractString} = nothing,
+    energy_symbol::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    spec = Dict{String, Any}(
+        "connector_style" => String(connector_style),
+        "level_width" => Float64(level_width),
+        "show_values" => show_values,
+        "show_labels" => show_labels,
+        "show_zero_line" => show_zero_line,
+        "show_legend" => show_legend,
+        "units" => units === nothing ? nothing : String(units),
+    )
+    if energy_label !== nothing
+        spec["energy_label"] = String(energy_label)
+    end
+    if energy_symbol !== nothing
+        spec["energy_symbol"] = String(energy_symbol)
+    end
+    if brackets !== nothing
+        spec["brackets"] = brackets
+    end
+    is_pathway_list = !isempty(pathways) && (
+        (pathways[1] isa AbstractDict && (haskey(pathways[1], "states") || haskey(pathways[1], :states))) ||
+        (pathways[1] isa NamedTuple && haskey(pathways[1], :states))
+    )
+    if is_pathway_list
+        spec["pathways"] = pathways
+    else
+        spec["states"] = [_normalize_energy_state(s) for s in pathways]
+    end
+    payload = _to_json(spec)
+    fig = ax.fig
+    rc = GC.@preserve fig payload ccall(
+        _sym(:plotato_add_energy_diagram),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cstring),
+        fig,
+        ax.index,
+        payload,
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    ms_mirror!(ax::Axes, query_mz, query_int, ref_mz, ref_int; mz_tolerance=0.02, show_cosine_badge=true, show_peak_labels=true, query_label=nothing, ref_label=nothing) -> Axes
+
+Plot a head-to-tail mass-spectrometry mirror plot with cosine similarity on `ax`.
+"""
+function ms_mirror!(
+    ax::Axes,
+    query_mz::AbstractVector{<:Real},
+    query_int::AbstractVector{<:Real},
+    ref_mz::AbstractVector{<:Real},
+    ref_int::AbstractVector{<:Real};
+    mz_tolerance::Real = 0.02,
+    show_cosine_badge::Bool = true,
+    show_peak_labels::Bool = true,
+    query_label::Union{Nothing, AbstractString} = nothing,
+    ref_label::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    nq = length(query_mz)
+    nr = length(ref_mz)
+    length(query_int) == nq ||
+        throw(DimensionMismatch("query_mz length ($nq) != query_int length ($(length(query_int)))"))
+    length(ref_int) == nr ||
+        throw(DimensionMismatch("ref_mz length ($nr) != ref_int length ($(length(ref_int)))"))
+    qmz = Float64.(query_mz)
+    qi = Float64.(query_int)
+    rmz = Float64.(ref_mz)
+    ri = Float64.(ref_int)
+    fig = ax.fig
+    rc = GC.@preserve fig qmz qi rmz ri ccall(
+        _sym(:plotato_add_ms_mirror),
+        Int32,
+        (
+            Ptr{Cvoid},
+            UInt32,
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Csize_t,
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Csize_t,
+            Cdouble,
+            Int32,
+            Int32,
+            Cstring,
+            Cstring,
+        ),
+        fig,
+        ax.index,
+        isempty(qmz) ? C_NULL : qmz,
+        isempty(qi) ? C_NULL : qi,
+        Csize_t(nq),
+        isempty(rmz) ? C_NULL : rmz,
+        isempty(ri) ? C_NULL : ri,
+        Csize_t(nr),
+        Float64(mz_tolerance),
+        Int32(show_cosine_badge ? 1 : 0),
+        Int32(show_peak_labels ? 1 : 0),
+        _opt_cstr(query_label),
+        _opt_cstr(ref_label),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    bode_magnitude!(ax::Axes, frequencies, z_real, z_imag; color=nothing, linewidth=1.6, label=nothing) -> Axes
+
+Plot EIS Bode magnitude (`|Z|` vs frequency) on `ax`.
+"""
+function bode_magnitude!(
+    ax::Axes,
+    frequencies::AbstractVector{<:Real},
+    z_real::AbstractVector{<:Real},
+    z_imag::AbstractVector{<:Real};
+    color::Union{Nothing, AbstractString} = nothing,
+    linewidth::Real = 1.6,
+    label::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    n = length(frequencies)
+    (length(z_real) == n && length(z_imag) == n) ||
+        throw(DimensionMismatch("frequencies, z_real, and z_imag must have equal lengths"))
+    fv = Float64.(frequencies)
+    zr = Float64.(z_real)
+    zi = Float64.(z_imag)
+    fig = ax.fig
+    rc = GC.@preserve fig fv zr zi ccall(
+        _sym(:plotato_add_bode_magnitude),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Ptr{Cdouble}, Csize_t, Cstring, Cdouble, Cstring),
+        fig,
+        ax.index,
+        isempty(fv) ? C_NULL : fv,
+        isempty(zr) ? C_NULL : zr,
+        isempty(zi) ? C_NULL : zi,
+        Csize_t(n),
+        _opt_cstr(color),
+        Float64(linewidth),
+        _opt_cstr(label),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    bode_phase!(ax::Axes, frequencies, z_real, z_imag; negate_phase=true, show_45deg_line=false, color=nothing, linewidth=1.6, label=nothing) -> Axes
+
+Plot EIS Bode phase angle (`phase` vs frequency) on `ax`.
+"""
+function bode_phase!(
+    ax::Axes,
+    frequencies::AbstractVector{<:Real},
+    z_real::AbstractVector{<:Real},
+    z_imag::AbstractVector{<:Real};
+    negate_phase::Bool = true,
+    show_45deg_line::Bool = false,
+    color::Union{Nothing, AbstractString} = nothing,
+    linewidth::Real = 1.6,
+    label::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    n = length(frequencies)
+    (length(z_real) == n && length(z_imag) == n) ||
+        throw(DimensionMismatch("frequencies, z_real, and z_imag must have equal lengths"))
+    fv = Float64.(frequencies)
+    zr = Float64.(z_real)
+    zi = Float64.(z_imag)
+    fig = ax.fig
+    rc = GC.@preserve fig fv zr zi ccall(
+        _sym(:plotato_add_bode_phase),
+        Int32,
+        (
+            Ptr{Cvoid},
+            UInt32,
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Csize_t,
+            Int32,
+            Int32,
+            Cstring,
+            Cdouble,
+            Cstring,
+        ),
+        fig,
+        ax.index,
+        isempty(fv) ? C_NULL : fv,
+        isempty(zr) ? C_NULL : zr,
+        isempty(zi) ? C_NULL : zi,
+        Csize_t(n),
+        Int32(negate_phase ? 1 : 0),
+        Int32(show_45deg_line ? 1 : 0),
+        _opt_cstr(color),
+        Float64(linewidth),
+        _opt_cstr(label),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    bode!(ax_mag::Axes, ax_phase::Axes, frequencies, z_real, z_imag; negate_phase=true, show_45deg_line=false, color=nothing, linewidth=1.6, label=nothing) -> Tuple{Axes, Axes}
+
+Convenience helper plotting both Bode magnitude (on `ax_mag`) and Bode phase (on `ax_phase`).
+"""
+function bode!(
+    ax_mag::Axes,
+    ax_phase::Axes,
+    frequencies::AbstractVector{<:Real},
+    z_real::AbstractVector{<:Real},
+    z_imag::AbstractVector{<:Real};
+    negate_phase::Bool = true,
+    show_45deg_line::Bool = false,
+    color::Union{Nothing, AbstractString} = nothing,
+    linewidth::Real = 1.6,
+    label::Union{Nothing, AbstractString} = nothing,
+)::Tuple{Axes, Axes}
+    bode_magnitude!(ax_mag, frequencies, z_real, z_imag; color = color, linewidth = linewidth, label = label)
+    bode_phase!(
+        ax_phase,
+        frequencies,
+        z_real,
+        z_imag;
+        negate_phase = negate_phase,
+        show_45deg_line = show_45deg_line,
+        color = color,
+        linewidth = linewidth,
+        label = label,
+    )
+    return (ax_mag, ax_phase)
+end
+
+# ---------------------------------------------------------------------------
+# Biosciences & Clinical (remaining 12+)
+# ---------------------------------------------------------------------------
+
+"""
+    hierarchical_cluster(data::AbstractMatrix{<:Real}; metric="euclidean", method="ward") -> Vector{Int}
+
+Cluster the rows of `data` and return the 1-based leaf permutation order.
+"""
+function hierarchical_cluster(
+    data::AbstractMatrix{<:Real};
+    metric::Union{AbstractString, Symbol} = "euclidean",
+    method::Union{AbstractString, Symbol} = "ward",
+)::Vector{Int}
+    nrows, ncols = size(data)
+    flat = Float64.(vec(permutedims(data)))
+    order_raw = Vector{Csize_t}(undef, nrows)
+    rc = GC.@preserve flat order_raw ccall(
+        _sym(:plotato_hierarchical_cluster_order),
+        Int32,
+        (Ptr{Cdouble}, Csize_t, Csize_t, Cstring, Cstring, Ptr{Csize_t}),
+        isempty(flat) ? C_NULL : flat,
+        Csize_t(nrows),
+        Csize_t(ncols),
+        String(metric),
+        String(method),
+        order_raw,
+    )
+    _check_rc(rc)
+    return Int[Int(i) + 1 for i in order_raw]
+end
+
+"""
+    dendrogram!(ax::Axes, data::AbstractMatrix{<:Real}; metric="euclidean", method="ward", orientation="top", color=nothing, linewidth=1.0) -> Axes
+
+Cluster the rows of `data` and render a hierarchical clustering dendrogram on `ax`.
+"""
+function dendrogram!(
+    ax::Axes,
+    data::AbstractMatrix{<:Real};
+    metric::Union{AbstractString, Symbol} = "euclidean",
+    method::Union{AbstractString, Symbol} = "ward",
+    orientation::Union{AbstractString, Symbol} = "top",
+    color::Union{Nothing, AbstractString} = nothing,
+    linewidth::Real = 1.0,
+)::Axes
+    nrows, ncols = size(data)
+    flat = Float64.(vec(permutedims(data)))
+    fig = ax.fig
+    rc = GC.@preserve fig flat ccall(
+        _sym(:plotato_add_dendrogram),
+        Int32,
+        (
+            Ptr{Cvoid},
+            UInt32,
+            Ptr{Cdouble},
+            Csize_t,
+            Csize_t,
+            Cstring,
+            Cstring,
+            Cstring,
+            Cstring,
+            Cdouble,
+            Ptr{Csize_t},
+        ),
+        fig,
+        ax.index,
+        isempty(flat) ? C_NULL : flat,
+        Csize_t(nrows),
+        Csize_t(ncols),
+        String(metric),
+        String(method),
+        String(orientation),
+        _opt_cstr(color),
+        Float64(linewidth),
+        Ptr{Csize_t}(C_NULL),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    clustermap(data::AbstractMatrix{<:Real}; metric="euclidean", method="ward", cmap="Viridis", figsize=(7.0, 6.5), dpi=150.0, title=nothing, colorbar_label=nothing) -> Tuple{Figure, Matrix{Axes}, Vector{Int}, Vector{Int}}
+
+Build a hierarchically clustered heatmap figure with top column dendrogram, left row
+dendrogram, reordered heatmap, and colorbar. Returns `(fig, axs, row_order, col_order)`.
+"""
+function clustermap(
+    data::AbstractMatrix{<:Real};
+    metric::Union{AbstractString, Symbol} = "euclidean",
+    method::Union{AbstractString, Symbol} = "ward",
+    cmap::AbstractString = "Viridis",
+    figsize = (7.0, 6.5),
+    dpi::Real = 150.0,
+    title::Union{Nothing, AbstractString} = nothing,
+    colorbar_label::Union{Nothing, AbstractString} = nothing,
+)
+    row_order = hierarchical_cluster(data; metric = metric, method = method)
+    col_order = hierarchical_cluster(permutedims(data); metric = metric, method = method)
+    fig, axs = subplots(2, 2; figsize = figsize, dpi = dpi)
+    dendrogram!(axs[1, 2], permutedims(data); metric = metric, method = method, orientation = "top")
+    dendrogram!(axs[2, 1], data; metric = metric, method = method, orientation = "left")
+    heatmap!(axs[2, 2], data[row_order, col_order]; cmap = String(cmap))
+    series_colorbar!(axs[2, 2]; label = colorbar_label)
+    if title !== nothing
+        suptitle!(fig, String(title))
+    end
+    return (fig, axs, row_order, col_order)
+end
+
+function _risk_table_impl(
+    ax::Axes,
+    group_names::AbstractVector{<:AbstractString},
+    eval_times::AbstractVector{<:Real},
+    flat_counts::Vector{Csize_t},
+    colors::Union{Nothing, AbstractVector{<:AbstractString}},
+)::Axes
+    ng = length(group_names)
+    nt = length(eval_times)
+    if colors !== nothing && length(colors) != ng
+        throw(DimensionMismatch("colors length ($(length(colors))) != number of groups ($ng)"))
+    end
+    g_strs = String[String(s) for s in group_names]
+    t_v = Float64.(eval_times)
+    c_strs = colors === nothing ? String[] : String[String(s) for s in colors]
+    fig = ax.fig
+    rc = GC.@preserve fig g_strs t_v flat_counts c_strs begin
+        g_ptrs = Cstring[Base.unsafe_convert(Cstring, s) for s in g_strs]
+        c_ptrs = colors === nothing ? Ptr{Cstring}(C_NULL) : Cstring[Base.unsafe_convert(Cstring, s) for s in c_strs]
+        GC.@preserve g_ptrs c_ptrs ccall(
+            _sym(:plotato_add_risk_table),
+            Int32,
+            (Ptr{Cvoid}, UInt32, Ptr{Cstring}, Csize_t, Ptr{Cdouble}, Csize_t, Ptr{Csize_t}, Ptr{Cstring}),
+            fig,
+            ax.index,
+            isempty(g_ptrs) ? Ptr{Cstring}(C_NULL) : g_ptrs,
+            Csize_t(ng),
+            isempty(t_v) ? C_NULL : t_v,
+            Csize_t(nt),
+            isempty(flat_counts) ? C_NULL : flat_counts,
+            c_ptrs,
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    risk_table!(ax::Axes, group_names, eval_times, counts; colors=nothing) -> Axes
+
+Populate a number-at-risk table aligned to `eval_times` on `ax`.
+`counts` may be an `(n_groups × n_times)` integer matrix or a vector of per-group count vectors.
+"""
+function risk_table!(
+    ax::Axes,
+    group_names::AbstractVector{<:AbstractString},
+    eval_times::AbstractVector{<:Real},
+    counts::AbstractMatrix{<:Integer};
+    colors::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+)::Axes
+    ng, nt = size(counts)
+    (ng == length(group_names) && nt == length(eval_times)) ||
+        throw(DimensionMismatch("counts size ($(ng), $(nt)) must match ($(length(group_names)), $(length(eval_times)))"))
+    flat = Csize_t.(vec(permutedims(counts)))
+    return _risk_table_impl(ax, group_names, eval_times, flat, colors)
+end
+
+function risk_table!(
+    ax::Axes,
+    group_names::AbstractVector{<:AbstractString},
+    eval_times::AbstractVector{<:Real},
+    counts::AbstractVector{<:AbstractVector{<:Integer}};
+    colors::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+)::Axes
+    ng = length(group_names)
+    nt = length(eval_times)
+    length(counts) == ng ||
+        throw(DimensionMismatch("counts length ($(length(counts))) != number of groups ($ng)"))
+    flat = Csize_t[]
+    sizehint!(flat, ng * nt)
+    for (i, row) in enumerate(counts)
+        length(row) == nt ||
+            throw(DimensionMismatch("counts row $i length ($(length(row))) != eval_times length ($nt)"))
+        for v in row
+            push!(flat, Csize_t(v))
+        end
+    end
+    return _risk_table_impl(ax, group_names, eval_times, flat, colors)
+end
+
+"""
+    miami!(ax::Axes, chroms_top, pos_top, p_top, chroms_bottom, pos_bottom, p_bottom; labels_top=nothing, labels_bottom=nothing, genome_wide_p=5e-8, suggestive_p=1e-5, top_label=nothing, bottom_label=nothing) -> Axes
+
+Plot a mirrored two-trait GWAS Miami plot on `ax`.
+"""
+function miami!(
+    ax::Axes,
+    chroms_top::AbstractVector{<:AbstractString},
+    pos_top::AbstractVector{<:Real},
+    p_top::AbstractVector{<:Real},
+    chroms_bottom::AbstractVector{<:AbstractString},
+    pos_bottom::AbstractVector{<:Real},
+    p_bottom::AbstractVector{<:Real};
+    labels_top::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+    labels_bottom::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+    genome_wide_p::Real = 5e-8,
+    suggestive_p::Real = 1e-5,
+    top_label::Union{Nothing, AbstractString} = nothing,
+    bottom_label::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    nt = length(chroms_top)
+    nb = length(chroms_bottom)
+    (length(pos_top) == nt && length(p_top) == nt) ||
+        throw(DimensionMismatch("top chroms, positions, and pvalues must have equal lengths"))
+    (length(pos_bottom) == nb && length(p_bottom) == nb) ||
+        throw(DimensionMismatch("bottom chroms, positions, and pvalues must have equal lengths"))
+    if labels_top !== nothing && length(labels_top) != nt
+        throw(DimensionMismatch("labels_top length must match top length ($nt)"))
+    end
+    if labels_bottom !== nothing && length(labels_bottom) != nb
+        throw(DimensionMismatch("labels_bottom length must match bottom length ($nb)"))
+    end
+    ct_strs = String[String(c) for c in chroms_top]
+    cb_strs = String[String(c) for c in chroms_bottom]
+    lt_strs = labels_top === nothing ? String[] : String[String(s) for s in labels_top]
+    lb_strs = labels_bottom === nothing ? String[] : String[String(s) for s in labels_bottom]
+    pt_v = Float64.(pos_top)
+    pvt_v = Float64.(p_top)
+    pb_v = Float64.(pos_bottom)
+    pvb_v = Float64.(p_bottom)
+    fig = ax.fig
+    rc = GC.@preserve fig ct_strs cb_strs lt_strs lb_strs pt_v pvt_v pb_v pvb_v begin
+        ct_ptrs = Cstring[Base.unsafe_convert(Cstring, s) for s in ct_strs]
+        cb_ptrs = Cstring[Base.unsafe_convert(Cstring, s) for s in cb_strs]
+        lt_ptrs = labels_top === nothing ? Ptr{Cstring}(C_NULL) : Cstring[Base.unsafe_convert(Cstring, s) for s in lt_strs]
+        lb_ptrs = labels_bottom === nothing ? Ptr{Cstring}(C_NULL) : Cstring[Base.unsafe_convert(Cstring, s) for s in lb_strs]
+        GC.@preserve ct_ptrs cb_ptrs lt_ptrs lb_ptrs ccall(
+            _sym(:plotato_add_miami),
+            Int32,
+            (
+                Ptr{Cvoid},
+                UInt32,
+                Ptr{Cstring},
+                Ptr{Cdouble},
+                Ptr{Cdouble},
+                Ptr{Cstring},
+                Csize_t,
+                Ptr{Cstring},
+                Ptr{Cdouble},
+                Ptr{Cdouble},
+                Ptr{Cstring},
+                Csize_t,
+                Cdouble,
+                Cdouble,
+                Cstring,
+                Cstring,
+            ),
+            fig,
+            ax.index,
+            isempty(ct_ptrs) ? Ptr{Cstring}(C_NULL) : ct_ptrs,
+            isempty(pt_v) ? C_NULL : pt_v,
+            isempty(pvt_v) ? C_NULL : pvt_v,
+            lt_ptrs,
+            Csize_t(nt),
+            isempty(cb_ptrs) ? Ptr{Cstring}(C_NULL) : cb_ptrs,
+            isempty(pb_v) ? C_NULL : pb_v,
+            isempty(pvb_v) ? C_NULL : pvb_v,
+            lb_ptrs,
+            Csize_t(nb),
+            Float64(genome_wide_p),
+            Float64(suggestive_p),
+            _opt_cstr(top_label),
+            _opt_cstr(bottom_label),
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    scrna_dotplot!(ax::Axes, groups, genes, pct_expressed::AbstractMatrix, mean_expr::AbstractMatrix; cmap="Reds", vmin=NaN, vmax=NaN, min_dot_size=8.0, max_dot_size=220.0, show_grid=true, gene_label_rotation=45.0) -> Axes
+
+Plot an scRNA-seq marker dot plot encoding percent expressed (dot size) and mean expression (color) on `ax`.
+"""
+function scrna_dotplot!(
+    ax::Axes,
+    groups::AbstractVector{<:AbstractString},
+    genes::AbstractVector{<:AbstractString},
+    pct_expressed::AbstractMatrix{<:Real},
+    mean_expr::AbstractMatrix{<:Real};
+    cmap::AbstractString = "Reds",
+    vmin::Real = NaN,
+    vmax::Real = NaN,
+    min_dot_size::Real = 8.0,
+    max_dot_size::Real = 220.0,
+    show_grid::Bool = true,
+    gene_label_rotation::Real = 45.0,
+)::Axes
+    ng = length(groups)
+    nm = length(genes)
+    size(pct_expressed) == (ng, nm) ||
+        throw(DimensionMismatch("pct_expressed size $(size(pct_expressed)) must match ($ng, $nm)"))
+    size(mean_expr) == (ng, nm) ||
+        throw(DimensionMismatch("mean_expr size $(size(mean_expr)) must match ($ng, $nm)"))
+    g_strs = String[String(s) for s in groups]
+    gene_strs = String[String(s) for s in genes]
+    pct_flat = Float64.(vec(permutedims(pct_expressed)))
+    expr_flat = Float64.(vec(permutedims(mean_expr)))
+    fig = ax.fig
+    rc = GC.@preserve fig g_strs gene_strs pct_flat expr_flat begin
+        g_ptrs = Cstring[Base.unsafe_convert(Cstring, s) for s in g_strs]
+        gene_ptrs = Cstring[Base.unsafe_convert(Cstring, s) for s in gene_strs]
+        GC.@preserve g_ptrs gene_ptrs ccall(
+            _sym(:plotato_add_scrna_dotplot),
+            Int32,
+            (
+                Ptr{Cvoid},
+                UInt32,
+                Ptr{Cstring},
+                Csize_t,
+                Ptr{Cstring},
+                Csize_t,
+                Ptr{Cdouble},
+                Ptr{Cdouble},
+                Cstring,
+                Cdouble,
+                Cdouble,
+                Cdouble,
+                Cdouble,
+                Int32,
+                Cdouble,
+            ),
+            fig,
+            ax.index,
+            isempty(g_ptrs) ? Ptr{Cstring}(C_NULL) : g_ptrs,
+            Csize_t(ng),
+            isempty(gene_ptrs) ? Ptr{Cstring}(C_NULL) : gene_ptrs,
+            Csize_t(nm),
+            isempty(pct_flat) ? C_NULL : pct_flat,
+            isempty(expr_flat) ? C_NULL : expr_flat,
+            String(cmap),
+            Float64(vmin),
+            Float64(vmax),
+            Float64(min_dot_size),
+            Float64(max_dot_size),
+            Int32(show_grid ? 1 : 0),
+            Float64(gene_label_rotation),
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+function _upset_to_masks(n_sets::Int, masks_or_sets::AbstractVector)::Vector{UInt64}
+    if isempty(masks_or_sets)
+        return UInt64[]
+    end
+    if eltype(masks_or_sets) <: Integer || all(x -> x isa Integer, masks_or_sets)
+        return UInt64[UInt64(m) for m in masks_or_sets]
+    end
+    length(masks_or_sets) == n_sets ||
+        throw(DimensionMismatch("sets length ($(length(masks_or_sets))) != set_names length ($n_sets)"))
+    n_sets <= 64 || throw(ArgumentError("upset supports at most 64 sets, got $n_sets"))
+    item_masks = Dict{Any, UInt64}()
+    for (s_idx, members) in enumerate(masks_or_sets)
+        bit = UInt64(1) << (s_idx - 1)
+        for item in members
+            item_masks[item] = get(item_masks, item, UInt64(0)) | bit
+        end
+    end
+    return collect(values(item_masks))
+end
+
+function _upset_panel_impl(
+    sym::Symbol,
+    ax::Axes,
+    set_names::AbstractVector{<:AbstractString},
+    masks_or_sets::AbstractVector;
+    sort_by::Union{AbstractString, Symbol} = "frequency",
+    min_count::Integer = 1,
+    max_intersections::Integer = 0,
+    show_counts::Bool = true,
+)::Axes
+    min_count >= 0 || throw(ArgumentError("min_count must be >= 0"))
+    max_intersections >= 0 || throw(ArgumentError("max_intersections must be >= 0"))
+    n_sets = length(set_names)
+    masks = _upset_to_masks(n_sets, masks_or_sets)
+    name_strs = String[String(s) for s in set_names]
+    fig = ax.fig
+    rc = GC.@preserve fig name_strs masks begin
+        name_ptrs = Cstring[Base.unsafe_convert(Cstring, s) for s in name_strs]
+        GC.@preserve name_ptrs ccall(
+            _sym(sym),
+            Int32,
+            (Ptr{Cvoid}, UInt32, Ptr{Cstring}, Csize_t, Ptr{UInt64}, Csize_t, Cstring, Csize_t, Csize_t, Int32),
+            fig,
+            ax.index,
+            isempty(name_ptrs) ? Ptr{Cstring}(C_NULL) : name_ptrs,
+            Csize_t(n_sets),
+            isempty(masks) ? C_NULL : masks,
+            Csize_t(length(masks)),
+            String(sort_by),
+            Csize_t(min_count),
+            Csize_t(max_intersections),
+            Int32(show_counts ? 1 : 0),
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    upset_bars!(ax::Axes, set_names, masks_or_sets; sort_by="frequency", min_count=1, max_intersections=0, show_counts=true) -> Axes
+
+Plot the intersection-size bar panel of an UpSet diagram on `ax`.
+`masks_or_sets` may be a vector of integer bitmasks (one per item) or a vector of per-set member collections.
+"""
+upset_bars!(
+    ax::Axes,
+    set_names::AbstractVector{<:AbstractString},
+    masks_or_sets::AbstractVector;
+    sort_by::Union{AbstractString, Symbol} = "frequency",
+    min_count::Integer = 1,
+    max_intersections::Integer = 0,
+    show_counts::Bool = true,
+)::Axes = _upset_panel_impl(
+    :plotato_add_upset_bars,
+    ax,
+    set_names,
+    masks_or_sets;
+    sort_by = sort_by,
+    min_count = min_count,
+    max_intersections = max_intersections,
+    show_counts = show_counts,
+)
+
+"""
+    upset_matrix!(ax::Axes, set_names, masks_or_sets; sort_by="frequency", min_count=1, max_intersections=0, show_counts=true) -> Axes
+
+Plot the membership dot-matrix panel of an UpSet diagram on `ax`.
+"""
+upset_matrix!(
+    ax::Axes,
+    set_names::AbstractVector{<:AbstractString},
+    masks_or_sets::AbstractVector;
+    sort_by::Union{AbstractString, Symbol} = "frequency",
+    min_count::Integer = 1,
+    max_intersections::Integer = 0,
+    show_counts::Bool = true,
+)::Axes = _upset_panel_impl(
+    :plotato_add_upset_matrix,
+    ax,
+    set_names,
+    masks_or_sets;
+    sort_by = sort_by,
+    min_count = min_count,
+    max_intersections = max_intersections,
+    show_counts = show_counts,
+)
+
+"""
+    upset_set_sizes!(ax::Axes, set_names, masks_or_sets; sort_by="frequency", min_count=1, max_intersections=0, show_counts=true) -> Axes
+
+Plot the horizontal per-set totals panel of an UpSet diagram on `ax`.
+"""
+upset_set_sizes!(
+    ax::Axes,
+    set_names::AbstractVector{<:AbstractString},
+    masks_or_sets::AbstractVector;
+    sort_by::Union{AbstractString, Symbol} = "frequency",
+    min_count::Integer = 1,
+    max_intersections::Integer = 0,
+    show_counts::Bool = true,
+)::Axes = _upset_panel_impl(
+    :plotato_add_upset_set_sizes,
+    ax,
+    set_names,
+    masks_or_sets;
+    sort_by = sort_by,
+    min_count = min_count,
+    max_intersections = max_intersections,
+    show_counts = show_counts,
+)
+
+"""
+    upset!(ax_bars::Axes, ax_matrix::Axes, ax_set_sizes::Axes, set_names, masks_or_sets; sort_by="frequency", min_count=1, max_intersections=0, show_counts=true) -> Tuple{Axes, Axes, Axes}
+
+Populate all three UpSet panels (intersection bars, dot matrix, set sizes) across three axes belonging to the same figure.
+"""
+function upset!(
+    ax_bars::Axes,
+    ax_matrix::Axes,
+    ax_set_sizes::Axes,
+    set_names::AbstractVector{<:AbstractString},
+    masks_or_sets::AbstractVector;
+    sort_by::Union{AbstractString, Symbol} = "frequency",
+    min_count::Integer = 1,
+    max_intersections::Integer = 0,
+    show_counts::Bool = true,
+)::Tuple{Axes, Axes, Axes}
+    (ax_bars.fig === ax_matrix.fig && ax_bars.fig === ax_set_sizes.fig) ||
+        throw(ArgumentError("upset! axes must belong to the same Figure"))
+    min_count >= 0 || throw(ArgumentError("min_count must be >= 0"))
+    max_intersections >= 0 || throw(ArgumentError("max_intersections must be >= 0"))
+    n_sets = length(set_names)
+    masks = _upset_to_masks(n_sets, masks_or_sets)
+    name_strs = String[String(s) for s in set_names]
+    fig = ax_bars.fig
+    rc = GC.@preserve fig name_strs masks begin
+        name_ptrs = Cstring[Base.unsafe_convert(Cstring, s) for s in name_strs]
+        GC.@preserve name_ptrs ccall(
+            _sym(:plotato_add_upset),
+            Int32,
+            (
+                Ptr{Cvoid},
+                UInt32,
+                UInt32,
+                UInt32,
+                Ptr{Cstring},
+                Csize_t,
+                Ptr{UInt64},
+                Csize_t,
+                Cstring,
+                Csize_t,
+                Csize_t,
+                Int32,
+            ),
+            fig,
+            ax_bars.index,
+            ax_matrix.index,
+            ax_set_sizes.index,
+            isempty(name_ptrs) ? Ptr{Cstring}(C_NULL) : name_ptrs,
+            Csize_t(n_sets),
+            isempty(masks) ? C_NULL : masks,
+            Csize_t(length(masks)),
+            String(sort_by),
+            Csize_t(min_count),
+            Csize_t(max_intersections),
+            Int32(show_counts ? 1 : 0),
+        )
+    end
+    _check_rc(rc)
+    return (ax_bars, ax_matrix, ax_set_sizes)
+end
+
+"""
+    gene_track!(ax::Axes, name, exons; strand="+", coverage=nothing, junctions=nothing, exon_color=nothing, utr_color=nothing, intron_color=nothing, coverage_color=nothing, junction_color=nothing, min_junction_reads=1, show_junction_labels=true, show_gene_name=true) -> Axes
+
+Plot a gene structure / Sashimi exon-intron track with optional RNA-seq coverage and splice junctions on `ax`.
+`exons` is a vector of NamedTuples/Dicts `(start=..., end=..., kind="cds"|"utr")` or `(start, end)` tuples.
+"""
+function gene_track!(
+    ax::Axes,
+    name::AbstractString,
+    exons::AbstractVector;
+    strand::Union{AbstractString, Symbol} = "+",
+    coverage = nothing,
+    junctions::Union{Nothing, AbstractVector} = nothing,
+    exon_color::Union{Nothing, AbstractString} = nothing,
+    utr_color::Union{Nothing, AbstractString} = nothing,
+    intron_color::Union{Nothing, AbstractString} = nothing,
+    coverage_color::Union{Nothing, AbstractString} = nothing,
+    junction_color::Union{Nothing, AbstractString} = nothing,
+    min_junction_reads::Integer = 1,
+    show_junction_labels::Bool = true,
+    show_gene_name::Bool = true,
+)::Axes
+    norm_exons = map(exons) do e
+        if e isa Tuple && length(e) == 2 && e[1] isa Real && e[2] isa Real
+            Dict{String, Any}("start" => Float64(e[1]), "end" => Float64(e[2]), "kind" => "cds")
+        elseif e isa Tuple && length(e) == 3 && e[1] isa Real && e[2] isa Real
+            Dict{String, Any}("start" => Float64(e[1]), "end" => Float64(e[2]), "kind" => string(e[3]))
+        else
+            e
+        end
+    end
+    spec = Dict{String, Any}(
+        "name" => String(name),
+        "strand" => String(strand),
+        "exons" => norm_exons,
+        "min_junction_reads" => Int(min_junction_reads),
+        "show_junction_labels" => show_junction_labels,
+        "show_gene_name" => show_gene_name,
+    )
+    if coverage !== nothing
+        spec["coverage"] = coverage
+    end
+    if junctions !== nothing
+        spec["junctions"] = junctions
+    end
+    exon_color !== nothing && (spec["exon_color"] = String(exon_color))
+    utr_color !== nothing && (spec["utr_color"] = String(utr_color))
+    intron_color !== nothing && (spec["intron_color"] = String(intron_color))
+    coverage_color !== nothing && (spec["coverage_color"] = String(coverage_color))
+    junction_color !== nothing && (spec["junction_color"] = String(junction_color))
+    payload = _to_json(spec)
+    fig = ax.fig
+    rc = GC.@preserve fig payload ccall(
+        _sym(:plotato_add_gene_track),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cstring),
+        fig,
+        ax.index,
+        payload,
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    waterfall!(ax::Axes, patient_ids, change_pct; responses=nothing, sort_descending=true, pd_threshold=20.0, pr_threshold=-30.0, show_thresholds=true, show_legend=true) -> Axes
+
+Plot an oncology RECIST waterfall chart of best tumor-size change on `ax`.
+"""
+function waterfall!(
+    ax::Axes,
+    patient_ids::AbstractVector{<:AbstractString},
+    change_pct::AbstractVector{<:Real};
+    responses::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+    sort_descending::Bool = true,
+    pd_threshold::Real = 20.0,
+    pr_threshold::Real = -30.0,
+    show_thresholds::Bool = true,
+    show_legend::Bool = true,
+)::Axes
+    n = length(patient_ids)
+    length(change_pct) == n ||
+        throw(DimensionMismatch("patient_ids length ($n) != change_pct length ($(length(change_pct)))"))
+    if responses !== nothing && length(responses) != n
+        throw(DimensionMismatch("responses length ($(length(responses))) != patient count ($n)"))
+    end
+    id_strs = String[String(s) for s in patient_ids]
+    pct_v = Float64.(change_pct)
+    resp_strs = responses === nothing ? String[] : String[String(s) for s in responses]
+    fig = ax.fig
+    rc = GC.@preserve fig id_strs pct_v resp_strs begin
+        id_ptrs = Cstring[Base.unsafe_convert(Cstring, s) for s in id_strs]
+        resp_ptrs = responses === nothing ? Ptr{Cstring}(C_NULL) : Cstring[Base.unsafe_convert(Cstring, s) for s in resp_strs]
+        GC.@preserve id_ptrs resp_ptrs ccall(
+            _sym(:plotato_add_waterfall),
+            Int32,
+            (
+                Ptr{Cvoid},
+                UInt32,
+                Ptr{Cstring},
+                Ptr{Cdouble},
+                Ptr{Cstring},
+                Csize_t,
+                Int32,
+                Cdouble,
+                Cdouble,
+                Int32,
+                Int32,
+            ),
+            fig,
+            ax.index,
+            isempty(id_ptrs) ? Ptr{Cstring}(C_NULL) : id_ptrs,
+            isempty(pct_v) ? C_NULL : pct_v,
+            resp_ptrs,
+            Csize_t(n),
+            Int32(sort_descending ? 1 : 0),
+            Float64(pd_threshold),
+            Float64(pr_threshold),
+            Int32(show_thresholds ? 1 : 0),
+            Int32(show_legend ? 1 : 0),
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    swimmer!(ax::Axes, patients; sort_by_duration=true, bar_height=0.68, show_patient_labels=true, show_legend=true, time_unit="months") -> Axes
+
+Plot a clinical swimmer lane timeline on `ax`.
+`patients` is a vector of NamedTuples/Dicts with `:patient_id`, `:duration`, and optional
+`:start_time`, `:cohort`, `:ongoing`, `:events` (`[(time=..., kind=..., label=...), ...]`).
+"""
+function swimmer!(
+    ax::Axes,
+    patients::AbstractVector;
+    sort_by_duration::Bool = true,
+    bar_height::Real = 0.68,
+    show_patient_labels::Bool = true,
+    show_legend::Bool = true,
+    time_unit::AbstractString = "months",
+)::Axes
+    spec = Dict{String, Any}(
+        "patients" => patients,
+        "sort_by_duration" => sort_by_duration,
+        "bar_height" => Float64(bar_height),
+        "show_patient_labels" => show_patient_labels,
+        "show_legend" => show_legend,
+        "time_unit" => String(time_unit),
+    )
+    payload = _to_json(spec)
+    fig = ax.fig
+    rc = GC.@preserve fig payload ccall(
+        _sym(:plotato_add_swimmer),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cstring),
+        fig,
+        ax.index,
+        payload,
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    oncoprint!(ax::Axes, gene_names, sample_names, alterations; sort_genes_by_freq=true, sort_samples_memo=true, show_frequency_labels=true, show_sample_labels=false, show_legend=true) -> Axes
+
+Plot a genomic OncoPrint alteration matrix on `ax`.
+`alterations` may be a 2D `(n_genes × n_samples)` matrix or nested vector-of-vectors where each
+cell is a string (e.g. `"missense"`, `""`) or vector of alteration strings (e.g. `["truncating", "amp"]`).
+"""
+function oncoprint!(
+    ax::Axes,
+    gene_names::AbstractVector{<:AbstractString},
+    sample_names::AbstractVector{<:AbstractString},
+    alterations::AbstractArray;
+    sort_genes_by_freq::Bool = true,
+    sort_samples_memo::Bool = true,
+    show_frequency_labels::Bool = true,
+    show_sample_labels::Bool = false,
+    show_legend::Bool = true,
+)::Axes
+    alt_rows = if alterations isa AbstractMatrix
+        nrows, ncols = size(alterations)
+        (nrows == length(gene_names) && ncols == length(sample_names)) ||
+            throw(DimensionMismatch("alterations matrix size ($(nrows), $(ncols)) must match ($(length(gene_names)), $(length(sample_names)))"))
+        [[alterations[i, j] for j in 1:ncols] for i in 1:nrows]
+    else
+        alterations
+    end
+    spec = Dict{String, Any}(
+        "gene_names" => String[String(g) for g in gene_names],
+        "sample_names" => String[String(s) for s in sample_names],
+        "alterations" => alt_rows,
+        "sort_genes_by_freq" => sort_genes_by_freq,
+        "sort_samples_memo" => sort_samples_memo,
+        "show_frequency_labels" => show_frequency_labels,
+        "show_sample_labels" => show_sample_labels,
+        "show_legend" => show_legend,
+    )
+    payload = _to_json(spec)
+    fig = ax.fig
+    rc = GC.@preserve fig payload ccall(
+        _sym(:plotato_add_oncoprint),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cstring),
+        fig,
+        ax.index,
+        payload,
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    ramachandran!(ax::Axes, phi, psi; labels=nothing, show_crosshairs=true, show_region_labels=true, label_outliers=true, show_legend=true) -> Axes
+
+Plot a protein backbone Ramachandran `(phi, psi)` torsion-angle diagram on `ax`.
+"""
+function ramachandran!(
+    ax::Axes,
+    phi::AbstractVector{<:Real},
+    psi::AbstractVector{<:Real};
+    labels::Union{Nothing, AbstractVector{<:AbstractString}} = nothing,
+    show_crosshairs::Bool = true,
+    show_region_labels::Bool = true,
+    label_outliers::Bool = true,
+    show_legend::Bool = true,
+)::Axes
+    n = length(phi)
+    length(psi) == n || throw(DimensionMismatch("phi length ($n) != psi length ($(length(psi)))"))
+    if labels !== nothing && length(labels) != n
+        throw(DimensionMismatch("labels length ($(length(labels))) != residue count ($n)"))
+    end
+    vphi = Float64.(phi)
+    vpsi = Float64.(psi)
+    lbl_strs = labels === nothing ? String[] : String[String(s) for s in labels]
+    fig = ax.fig
+    rc = GC.@preserve fig vphi vpsi lbl_strs begin
+        lbl_ptrs = labels === nothing ? Ptr{Cstring}(C_NULL) : Cstring[Base.unsafe_convert(Cstring, s) for s in lbl_strs]
+        GC.@preserve lbl_ptrs ccall(
+            _sym(:plotato_add_ramachandran),
+            Int32,
+            (Ptr{Cvoid}, UInt32, Ptr{Cdouble}, Ptr{Cdouble}, Ptr{Cstring}, Csize_t, Int32, Int32, Int32, Int32),
+            fig,
+            ax.index,
+            isempty(vphi) ? C_NULL : vphi,
+            isempty(vpsi) ? C_NULL : vpsi,
+            lbl_ptrs,
+            Csize_t(n),
+            Int32(show_crosshairs ? 1 : 0),
+            Int32(show_region_labels ? 1 : 0),
+            Int32(label_outliers ? 1 : 0),
+            Int32(show_legend ? 1 : 0),
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    circos!(ax::Axes, chromosomes; tracks=nothing, ribbons=nothing, gap_deg=2.5, start_angle_deg=90.0, show_ticks=true, show_labels=true, ribbon_alpha=0.45) -> Axes
+
+Plot a circular Circos chromosome ideogram with optional radial tracks and synteny ribbons on `ax`.
+`chromosomes` is a vector of NamedTuples/Dicts `(name=..., length=..., color=..., bands=...)`
+or `(name, length)` tuples. Track `chrom_idx` and ribbon `src_chrom`/`dst_chrom` may be either
+chromosome name strings or 0-based integer indices.
+"""
+function circos!(
+    ax::Axes,
+    chromosomes::AbstractVector;
+    tracks::Union{Nothing, AbstractVector} = nothing,
+    ribbons::Union{Nothing, AbstractVector} = nothing,
+    gap_deg::Real = 2.5,
+    start_angle_deg::Real = 90.0,
+    show_ticks::Bool = true,
+    show_labels::Bool = true,
+    ribbon_alpha::Real = 0.45,
+)::Axes
+    norm_chroms = map(chromosomes) do c
+        if c isa Tuple && length(c) == 2 && c[1] isa AbstractString && c[2] isa Real
+            Dict{String, Any}("name" => String(c[1]), "length" => Float64(c[2]))
+        else
+            c
+        end
+    end
+    spec = Dict{String, Any}(
+        "chromosomes" => norm_chroms,
+        "gap_deg" => Float64(gap_deg),
+        "start_angle_deg" => Float64(start_angle_deg),
+        "show_ticks" => show_ticks,
+        "show_labels" => show_labels,
+        "ribbon_alpha" => Float64(ribbon_alpha),
+    )
+    if tracks !== nothing
+        spec["tracks"] = tracks
+    end
+    if ribbons !== nothing
+        spec["ribbons"] = ribbons
+    end
+    payload = _to_json(spec)
+    fig = ax.fig
+    rc = GC.@preserve fig payload ccall(
+        _sym(:plotato_add_circos_ideogram),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cstring),
+        fig,
+        ax.index,
+        payload,
+    )
+    _check_rc(rc)
+    return ax
+end
+
+const circos_ideogram! = circos!
+
+"""
+    cytometry_gate!(ax::Axes, x, y, gate_x, gate_y; gate_name=nothing, plot_mode="scatter", x_logicle=false, y_logicle=false, transform_gate_vertices=false, show_counts=false, show_legend=true, gate_color=nothing) -> Axes
+    cytometry_gate!(ax::Axes, x, y, gate_polygon; ...) -> Axes
+
+Plot flow cytometry events `(x, y)` with a polygon gate and gated percentage badge on `ax`.
+"""
+function cytometry_gate!(
+    ax::Axes,
+    x::AbstractVector{<:Real},
+    y::AbstractVector{<:Real},
+    gate_x::AbstractVector{<:Real},
+    gate_y::AbstractVector{<:Real};
+    gate_name::Union{Nothing, AbstractString} = nothing,
+    plot_mode::Union{AbstractString, Symbol} = "scatter",
+    x_logicle::Bool = false,
+    y_logicle::Bool = false,
+    transform_gate_vertices::Bool = false,
+    show_counts::Bool = false,
+    show_legend::Bool = true,
+    gate_color::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    n = length(x)
+    ng = length(gate_x)
+    length(y) == n || throw(DimensionMismatch("x length ($n) != y length ($(length(y)))"))
+    length(gate_y) == ng ||
+        throw(DimensionMismatch("gate_x length ($ng) != gate_y length ($(length(gate_y)))"))
+    vx = Float64.(x)
+    vy = Float64.(y)
+    gx = Float64.(gate_x)
+    gy = Float64.(gate_y)
+    fig = ax.fig
+    rc = GC.@preserve fig vx vy gx gy ccall(
+        _sym(:plotato_add_cytometry_gate),
+        Int32,
+        (
+            Ptr{Cvoid},
+            UInt32,
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Csize_t,
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Csize_t,
+            Cstring,
+            Cstring,
+            Int32,
+            Int32,
+            Int32,
+            Int32,
+            Int32,
+            Cstring,
+        ),
+        fig,
+        ax.index,
+        isempty(vx) ? C_NULL : vx,
+        isempty(vy) ? C_NULL : vy,
+        Csize_t(n),
+        isempty(gx) ? C_NULL : gx,
+        isempty(gy) ? C_NULL : gy,
+        Csize_t(ng),
+        _opt_cstr(gate_name),
+        String(plot_mode),
+        Int32(x_logicle ? 1 : 0),
+        Int32(y_logicle ? 1 : 0),
+        Int32(transform_gate_vertices ? 1 : 0),
+        Int32(show_counts ? 1 : 0),
+        Int32(show_legend ? 1 : 0),
+        _opt_cstr(gate_color),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+function cytometry_gate!(
+    ax::Axes,
+    x::AbstractVector{<:Real},
+    y::AbstractVector{<:Real},
+    gate_polygon::AbstractMatrix{<:Real};
+    gate_name::Union{Nothing, AbstractString} = nothing,
+    plot_mode::Union{AbstractString, Symbol} = "scatter",
+    x_logicle::Bool = false,
+    y_logicle::Bool = false,
+    transform_gate_vertices::Bool = false,
+    show_counts::Bool = false,
+    show_legend::Bool = true,
+    gate_color::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    size(gate_polygon, 2) == 2 ||
+        throw(DimensionMismatch("gate_polygon matrix must have 2 columns, got $(size(gate_polygon))"))
+    return cytometry_gate!(
+        ax,
+        x,
+        y,
+        view(gate_polygon, :, 1),
+        view(gate_polygon, :, 2);
+        gate_name = gate_name,
+        plot_mode = plot_mode,
+        x_logicle = x_logicle,
+        y_logicle = y_logicle,
+        transform_gate_vertices = transform_gate_vertices,
+        show_counts = show_counts,
+        show_legend = show_legend,
+        gate_color = gate_color,
+    )
+end
+
+function cytometry_gate!(
+    ax::Axes,
+    x::AbstractVector{<:Real},
+    y::AbstractVector{<:Real},
+    gate_polygon::AbstractVector;
+    gate_name::Union{Nothing, AbstractString} = nothing,
+    plot_mode::Union{AbstractString, Symbol} = "scatter",
+    x_logicle::Bool = false,
+    y_logicle::Bool = false,
+    transform_gate_vertices::Bool = false,
+    show_counts::Bool = false,
+    show_legend::Bool = true,
+    gate_color::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    gx = Float64[Float64(p[1]) for p in gate_polygon]
+    gy = Float64[Float64(p[2]) for p in gate_polygon]
+    return cytometry_gate!(
+        ax,
+        x,
+        y,
+        gx,
+        gy;
+        gate_name = gate_name,
+        plot_mode = plot_mode,
+        x_logicle = x_logicle,
+        y_logicle = y_logicle,
+        transform_gate_vertices = transform_gate_vertices,
+        show_counts = show_counts,
+        show_legend = show_legend,
+        gate_color = gate_color,
+    )
 end
 
 """

@@ -27,6 +27,7 @@ mod group;
 mod index;
 #[cfg(feature = "polars")]
 mod polars_ext;
+pub mod sci;
 
 pub use axes::AxesHandle;
 pub use error::PlotatoError;
@@ -35,6 +36,7 @@ pub use group::AxesGroup;
 pub use index::AxesIndex;
 #[cfg(feature = "polars")]
 pub use polars_ext::series_to_f64;
+pub use sci::*;
 
 pub use chrono;
 pub use plotato_core::{
@@ -1655,5 +1657,34 @@ mod tests {
         let png_cpu = fig.to_png_cpu(96.0).expect("to_png_cpu");
         assert_eq!(&png_cpu[..8], b"\x89PNG\r\n\x1a\n");
         assert!(png_cpu.len() > 1000);
+    }
+
+    #[test]
+    fn logicle_scale_and_new_geo_projections_export_all_backends() {
+        let mut fig = subplots(1, 2);
+        fig.axes(0)
+            .plot(
+                &[-300.0, 0.0, 100.0, 10_000.0, 200_000.0],
+                &[-100.0, 0.0, 500.0, 25_000.0, 150_000.0],
+                Some("Cells"),
+            )
+            .xscale(ScaleKind::logicle_default())
+            .yscale(ScaleKind::logicle_default())
+            .xlabel("Fluorescence ($F$)")
+            .ylabel("Side scatter ($S$)");
+        fig.axes(1)
+            .geo(GeoProjection::Spilhaus)
+            .title("Spilhaus World Ocean");
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.starts_with("<svg "));
+        let pdf = fig.to_pdf().expect("to_pdf");
+        assert!(pdf.starts_with(b"%PDF-"));
+        let typst = fig.to_typst().expect("to_typst");
+        assert!(typst.contains("#set page("));
+        let html = fig.to_html().expect("to_html");
+        assert!(html.contains("\"kind\":\"logicle\""));
+        let png = fig.to_png_cpu(96.0).expect("to_png_cpu");
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
     }
 }

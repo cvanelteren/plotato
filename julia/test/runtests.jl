@@ -776,3 +776,177 @@ end
 
     free!(fig)
 end
+
+@testset "Plotato.jl full 4-language scientific parity (projections, chemistry, biosciences)" begin
+    # 1. Scientific projections (5) + Chemistry (4)
+    fig1, axs1 = subplots(3, 3; figsize=(13.5, 11.0), dpi=96.0)
+
+    stereonet_grid!(axs1[1, 1]; kind="schmidt", grid_spacing_deg=15.0)
+    stereonet_small_circle!(axs1[1, 1], 120.0, 40.0, 20.0; kind="schmidt", linewidth=1.4)
+
+    ipf_triangle!(
+        axs1[1, 2],
+        [(0.0, 0.0, 1.0), (1.0, 0.0, 1.0), (1.0, 1.0, 1.0), (1.0, 2.0, 3.0)];
+        labels=["G1", "G2", "G3", "G4"],
+    )
+
+    poincare_grid!(axs1[1, 3]; show_rings=true)
+    poincare_geodesics!(axs1[1, 3], [((-0.4, 0.0), (0.4, 0.3)), ((0.4, 0.3), (-0.2, -0.5))])
+    poincare_nodes!(axs1[1, 3], [-0.4, 0.4, -0.2], [0.0, 0.3, -0.5]; labels=["Root", "LeafA", "LeafB"], scale_by_conformal=true)
+
+    quaternary_frame!(axs1[2, 1]; azim_deg=-45.0, elev_deg=20.0)
+    quaternary_line!(axs1[2, 1], [0.7, 0.4, 0.1], [0.1, 0.3, 0.5], [0.1, 0.2, 0.2], [0.1, 0.1, 0.2]; linewidth=1.8)
+
+    energy_diagram!(
+        axs1[2, 2],
+        [
+            (
+                name = "Uncatalyzed",
+                color = "#2b5b84",
+                states = [
+                    (label = "R", energy = 0.0),
+                    (label = "TS1", energy = 22.0, is_transition_state = true),
+                    (label = "P", energy = -6.0),
+                ],
+            ),
+        ];
+        brackets = [(from_state = 0, to_state = 1, pathway = 0)],
+        connector_style = "smooth",
+        show_zero_line = true,
+    )
+    legend!(axs1[2, 2]; loc="upper right")
+
+    ms_mirror!(
+        axs1[2, 3],
+        [55.05, 91.05, 119.08, 150.10],
+        [30.0, 100.0, 45.0, 20.0],
+        [55.05, 91.06, 105.07, 150.10],
+        [28.0, 95.0, 50.0, 18.0];
+        mz_tolerance = 0.02,
+    )
+
+    freqs = [0.1, 1.0, 10.0, 100.0, 1000.0]
+    bzr = [100.0, 95.0, 60.0, 20.0, 10.0]
+    bzi = [-5.0, -25.0, -45.0, -20.0, -2.0]
+    bode!(axs1[3, 1], axs1[3, 2], freqs, bzr, bzi; show_45deg_line=true)
+
+    cl_mat = [
+        0.0 0.1 0.2
+        0.1 0.0 0.1
+        5.0 5.1 4.9
+        5.2 4.9 5.1
+    ]
+    order = hierarchical_cluster(cl_mat)
+    @test sort(order) == [1, 2, 3, 4]
+    dendrogram!(axs1[3, 3], cl_mat; orientation="top")
+
+    svg1 = to_svg(fig1)
+    @test occursin("<svg", svg1)
+    @test occursin("Root", svg1)
+    @test occursin("Uncatalyzed", svg1)
+
+    # Clustermap convenience helper
+    cm_fig, cm_axs, r_ord, c_ord = clustermap(cl_mat; title="Julia Clustermap", colorbar_label="Val", dpi=96.0)
+    @test sort(r_ord) == [1, 2, 3, 4]
+    @test sort(c_ord) == [1, 2, 3]
+    @test occursin("Julia Clustermap", to_svg(cm_fig))
+    free!(cm_fig)
+    free!(fig1)
+
+    # 2. Biosciences & Clinical (11 functions)
+    fig2, axs2 = subplots(4, 3; figsize=(15.0, 15.0), dpi=96.0)
+
+    risk_table!(axs2[1, 1], ["Control", "Treated"], [0.0, 6.0, 12.0], [50 32 18; 50 44 35])
+
+    miami!(
+        axs2[1, 2],
+        ["1", "1", "2"],
+        [100.0, 400.0, 200.0],
+        [1e-9, 1e-3, 1e-6],
+        ["1", "1", "2"],
+        [100.0, 400.0, 200.0],
+        [1e-2, 1e-8, 1e-4];
+        top_label = "Trait A",
+        bottom_label = "Trait B",
+    )
+
+    scrna_dotplot!(
+        axs2[1, 3],
+        ["T cells", "B cells"],
+        ["CD3D", "MS4A1"],
+        [85.0 5.0; 8.0 92.0],
+        [2.4 0.2; 0.3 3.1],
+    )
+
+    upset!(
+        axs2[2, 1],
+        axs2[2, 2],
+        axs2[2, 3],
+        ["Set A", "Set B", "Set C"],
+        [["g1", "g2", "g3", "g4"], ["g2", "g3", "g5"], ["g3", "g4", "g6"]],
+    )
+
+    gene_track!(
+        axs2[3, 1],
+        "TP53",
+        [(100.0, 220.0, "utr"), (220.0, 420.0, "cds"), (650.0, 880.0, "cds")];
+        strand = "+",
+        coverage = (positions = [100.0, 300.0, 500.0, 750.0], depth = [4.0, 28.0, 2.0, 35.0]),
+        junctions = [(start = 420.0, var"end" = 650.0, count = 48)],
+    )
+
+    waterfall!(axs2[3, 2], ["P1", "P2", "P3", "P4"], [35.0, 5.0, -45.0, -100.0])
+
+    swimmer!(
+        axs2[3, 3],
+        [
+            (patient_id = "P01", duration = 14.0, cohort = "Arm A", ongoing = true, events = [(time = 3.0, kind = "PR"), (time = 8.0, kind = "CR")]),
+            (patient_id = "P02", duration = 9.5, cohort = "Arm B", ongoing = false, events = [(time = 7.0, kind = "PD")]),
+        ],
+    )
+
+    oncoprint!(
+        axs2[4, 1],
+        ["TP53", "KRAS"],
+        ["S1", "S2", "S3"],
+        [
+            [["missense"], ["truncating", "amp"], String[]],
+            [String[], ["missense"], ["del"]],
+        ],
+    )
+
+    ramachandran!(axs2[4, 2], [-60.0, -120.0, 55.0, 90.0], [-45.0, 130.0, 45.0, -140.0]; labels=["ALA12", "GLY34", "VAL56", "PRO78"])
+
+    circos_ideogram!(
+        axs2[4, 3],
+        [("chr1", 100.0), ("chr2", 80.0)];
+        tracks = [(kind = "scatter", r_inner = 0.72, r_outer = 0.85, points = [(chrom_idx = 0, pos = 25.0, value = 0.8), (chrom_idx = 1, pos = 40.0, value = 0.4)])],
+        ribbons = [(src_chrom = "chr1", src_start = 10.0, src_end = 30.0, dst_chrom = "chr2", dst_start = 20.0, dst_end = 45.0)],
+    )
+
+    svg2 = to_svg(fig2)
+    @test occursin("<svg", svg2)
+    @test occursin("TP53", svg2)
+    @test occursin("chr1", svg2)
+    free!(fig2)
+
+    # 3. Cytometry gate + headless to_png fallback sanity
+    fig3, ax3 = subplots(1, 1; figsize=(5.0, 4.0), dpi=96.0)
+    cytometry_gate!(
+        ax3,
+        [1.0, 2.0, 3.0, 4.0, 5.0, 8.0],
+        [1.0, 2.5, 3.0, 3.5, 2.0, 8.0],
+        [(1.5, 1.5), (5.5, 1.5), (5.5, 4.5), (1.5, 4.5)];
+        gate_name = "CD4+ T",
+        show_counts = true,
+    )
+    svg3 = to_svg(fig3)
+    @test occursin("CD4+ T", svg3)
+    png3 = to_png(fig3; dpi=96.0)
+    @test length(png3) > 500
+    @test png3[1:4] == UInt8[0x89, 0x50, 0x4e, 0x47]
+
+    @test isempty(Test.detect_ambiguities(Plotato))
+
+    free!(fig3)
+end
