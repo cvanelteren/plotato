@@ -295,8 +295,8 @@ impl FigureSpec {
         self.effective_theme_cow().into_owned()
     }
 
-    /// Resolve a colormap by name: checks `self.custom_colormaps` first (supporting `_r` reversal),
-    /// then falls back to `Colormap::by_name(name)`.
+    /// Resolve a colormap by name: checks `self.custom_colormaps` first (supporting `_r` reversal,
+    /// `_s` 180° cyclic shift, and combinations thereof), then falls back to `Colormap::by_name(name)`.
     pub fn resolve_colormap(&self, name: &str) -> Result<Colormap, CoreError> {
         let trimmed = name.trim();
         let lookup_custom = |key: &str| -> Option<&Vec<[u8; 4]>> {
@@ -314,16 +314,34 @@ impl FigureSpec {
                 lut: lut.clone(),
             });
         }
-        if let Some(base) = trimmed
-            .strip_suffix("_r")
-            .or_else(|| trimmed.strip_suffix("_R"))
+        let mut base = trimmed;
+        let mut rev = false;
+        let mut shift = false;
+        loop {
+            if let Some(b) = base.strip_suffix("_r").or_else(|| base.strip_suffix("_R")) {
+                rev = !rev;
+                base = b;
+            } else if let Some(b) = base.strip_suffix("_s").or_else(|| base.strip_suffix("_S")) {
+                shift = !shift;
+                base = b;
+            } else {
+                break;
+            }
+        }
+        if (rev || shift)
             && let Some(lut) = lookup_custom(base)
         {
-            return Ok(Colormap {
+            let mut cm = Colormap {
                 name: base.to_string(),
                 lut: lut.clone(),
+            };
+            if rev {
+                cm = cm.reversed();
             }
-            .reversed());
+            if shift {
+                cm = cm.shifted(180.0);
+            }
+            return Ok(cm);
         }
         Colormap::by_name(trimmed).map_err(CoreError::from)
     }
@@ -1367,6 +1385,8 @@ impl AxesSpec {
             ("xlim", self.config.xlim),
             ("ylim", self.config.ylim),
             ("zlim", self.config.zlim),
+            ("x_spine_bounds", self.config.x_spine_bounds),
+            ("y_spine_bounds", self.config.y_spine_bounds),
         ] {
             if let Some((a, b)) = lim
                 && (!a.is_finite() || !b.is_finite())
@@ -1918,6 +1938,18 @@ pub struct AxesConfig {
     pub abc_bbox: bool,
     #[serde(default)]
     pub spine_offsets: Vec<SpineOffset>,
+    /// Optional Tufte-style spine bounds `(lo, hi)` clipping only the drawn X spine line & X ticks
+    /// without altering data `xlim`.
+    #[serde(default)]
+    pub x_spine_bounds: Option<(f64, f64)>,
+    /// Optional Tufte-style spine bounds `(lo, hi)` clipping only the drawn Y spine line & Y ticks
+    /// without altering data `ylim`.
+    #[serde(default)]
+    pub y_spine_bounds: Option<(f64, f64)>,
+    /// When `true` and one axis has explicit limits while the other is auto, compute auto bounds
+    /// strictly from in-bounds data points.
+    #[serde(default)]
+    pub inbounds: bool,
 }
 
 impl Default for AxesConfig {
@@ -1999,6 +2031,9 @@ impl Default for AxesConfig {
             abc_border: false,
             abc_bbox: false,
             spine_offsets: Vec::new(),
+            x_spine_bounds: None,
+            y_spine_bounds: None,
+            inbounds: false,
         }
     }
 }
@@ -4130,5 +4165,67 @@ mod tests {
             SeriesSpec::Bar { color, .. } => assert_eq!(*color, expected_c2),
             other => panic!("expected Bar, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn spine_bounds_and_inbounds_serde_and_validation() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        assert_eq!(fig.axes[0].config.x_spine_bounds, None);
+        assert_eq!(fig.axes[0].config.y_spine_bounds, None);
+        assert!(!fig.axes[0].config.inbounds);
+
+        fig.axes[0].config.x_spine_bounds = Some((1.0, 5.0));
+        fig.axes[0].config.y_spine_bounds = Some((-2.5, 4.5));
+        fig.axes[0].config.inbounds = true;
+        assert!(fig.validate().is_ok());
+
+        // Serde round-trip preserves all three fields
+        let json = fig.to_json().unwrap();
+        let decoded = FigureSpec::from_json(&json).unwrap();
+        assert_eq!(decoded.axes[0].config.x_spine_bounds, Some((1.0, 5.0)));
+        assert_eq!(decoded.axes[0].config.y_spine_bounds, Some((-2.5, 4.5)));
+        assert!(decoded.axes[0].config.inbounds);
+
+        // Backward-compatible deserialization when the 3 fields are absent
+        let mut val = serde_json::to_value(&fig).unwrap();
+        let cfg = val["axes"][0]["config"].as_object_mut().unwrap();
+        cfg.remove("x_spine_bounds");
+        cfg.remove("y_spine_bounds");
+        cfg.remove("inbounds");
+        let legacy = FigureSpec::from_json(&serde_json::to_string(&val).unwrap()).unwrap();
+        assert_eq!(legacy.axes[0].config.x_spine_bounds, None);
+        assert_eq!(legacy.axes[0].config.y_spine_bounds, None);
+        assert!(!legacy.axes[0].config.inbounds);
+
+        // Non-finite x_spine_bounds / y_spine_bounds fail validation
+        for bad in [
+            (f64::NAN, 1.0),
+            (0.0, f64::NAN),
+            (f64::NEG_INFINITY, 1.0),
+            (0.0, f64::INFINITY),
+        ] {
+            let mut f = FigureSpec::subplots(1, 1);
+            f.axes[0].config.x_spine_bounds = Some(bad);
+            assert!(matches!(f.validate(), Err(CoreError::InvalidSpec(_))));
+
+            let mut f = FigureSpec::subplots(1, 1);
+            f.axes[0].config.y_spine_bounds = Some(bad);
+            assert!(matches!(f.validate(), Err(CoreError::InvalidSpec(_))));
+        }
+
+        // Cyclic _s and _r_s colormaps validate cleanly on FigureSpec
+        let mut cmap_fig = FigureSpec::subplots(1, 1);
+        assert!(cmap_fig.validate_colormap("twilight_s").is_ok());
+        assert!(cmap_fig.validate_colormap("hsv_r_s").is_ok());
+        cmap_fig.custom_colormaps.insert(
+            "MyCyclic".to_string(),
+            vec![
+                [10, 20, 30, 255],
+                [100, 120, 140, 255],
+                [200, 210, 220, 255],
+            ],
+        );
+        assert!(cmap_fig.validate_colormap("MyCyclic_s").is_ok());
+        assert!(cmap_fig.validate_colormap("MyCyclic_r_s").is_ok());
     }
 }
