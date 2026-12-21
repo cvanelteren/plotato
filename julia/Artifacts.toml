@@ -1,33 +1,33 @@
 [[plotato_ffi]]
 arch = "x86_64"
-git-tree-sha1 = "637e24b4f41964632163e1702e608a0e46bdced4"
+git-tree-sha1 = "91e63fcab347ed85824fa48d0168d08e60e586de"
 libc = "glibc"
 os = "linux"
 
     [[plotato_ffi.download]]
-    sha256 = "b2025c9617e1ba463525aa6765a6bf30177293dae0d02a0893c74d3b92e02ac2"
-    url = "https://github.com/cvanelteren/plotato/releases/download/v0.3.1/plotato_ffi-x86_64-linux-gnu.tar.gz"
+    sha256 = "f28e5ab16ae029de92f5aac9e0c9d5693e61811fbde3c0770da97a8371f16d2d"
+    url = "https://github.com/cvanelteren/plotato/releases/download/v0.4.0/plotato_ffi-x86_64-linux-gnu.tar.gz"
 [[plotato_ffi]]
 arch = "aarch64"
-git-tree-sha1 = "0fd3a3e5b893eafb67fee71cb47c1a60f44b0862"
+git-tree-sha1 = "0ba8634b2a207e334d928b48ace429ac334e3c67"
 os = "macos"
 
     [[plotato_ffi.download]]
-    sha256 = "0720b589c1fffc804880726eb90fb8b5352b158994852aa33f8f7e3b6d8f27dc"
-    url = "https://github.com/cvanelteren/plotato/releases/download/v0.3.1/plotato_ffi-aarch64-apple-darwin.tar.gz"
+    sha256 = "850ec2518e29a89a461eb473331e9180551e3612d3f287c3ebd9fd8ed26861df"
+    url = "https://github.com/cvanelteren/plotato/releases/download/v0.4.0/plotato_ffi-aarch64-apple-darwin.tar.gz"
 [[plotato_ffi]]
 arch = "x86_64"
-git-tree-sha1 = "3ac23375bea009312d364e688fb5e9a29c449a92"
+git-tree-sha1 = "08bc14e6ce5cb6a9f8ae675e2d808d2a7a923256"
 os = "macos"
 
     [[plotato_ffi.download]]
-    sha256 = "f003ba242ae62c4ec497b9b96f7975ac339d8a0cc9b23182457c52c6e787cfe7"
-    url = "https://github.com/cvanelteren/plotato/releases/download/v0.3.1/plotato_ffi-x86_64-apple-darwin.tar.gz"
+    sha256 = "23312e9832e194682523a49ee92cfb0e3913ff5678d1a5afa01a49a748883dc2"
+    url = "https://github.com/cvanelteren/plotato/releases/download/v0.4.0/plotato_ffi-x86_64-apple-darwin.tar.gz"
 [[plotato_ffi]]
 arch = "x86_64"
-git-tree-sha1 = "13eb45fd4750c667aa206767a504783f21db1f41"
+git-tree-sha1 = "d7a546421b5bfa5db5b7c307b88966985433fdd2"
 os = "windows"
 
     [[plotato_ffi.download]]
-    sha256 = "7b9d5f1295c51d7e8de021149861edac9ef1b73b260cb5fbea50141bd554437b"
-    url = "https://github.com/cvanelteren/plotato/releases/download/v0.3.1/plotato_ffi-x86_64-w64-mingw32.tar.gz"
+    sha256 = "651b2d0ed818ec74c96a82063834704465a5e346b3c46e18daff475e16f3befd"
+    url = "https://github.com/cvanelteren/plotato/releases/download/v0.4.0/plotato_ffi-x86_64-w64-mingw32.tar.gz"
