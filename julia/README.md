@@ -1,0 +1,47 @@
+# Plotato.jl
+
+Idiomatic Julia bindings for [Plotato](https://github.com/cvanelteren/plotato), a pure-Rust scientific plotting engine with SVG, PDF (`krilla`), PNG (GPU `wgpu` and pure-Rust CPU rasterizer), Typst, and portable offline HTML output.
+
+This subdirectory contains the Julia package (`Plotato`) within the main Plotato monorepo. It calls into the C99 ABI exported by the `plotato-ffi` crate (`libplotato_ffi`).
+
+## Installation
+
+```julia
+using Pkg
+Pkg.add("Plotato")
+```
+
+## Quick Start
+
+```julia
+using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.0, 3.5), dpi=150.0)
+x = range(0, 2pi, length=100)
+plot!(ax, x, sin.(x); label="sin(x)", color="#1D4E89", linewidth=1.8)
+scatter!(ax, x[1:10:end], cos.(x[1:10:end]); size=24.0, label="cos(x)")
+format!(ax; title="Trigonometric Signals", xlabel="Angle (rad)", ylabel="Amplitude")
+legend!(ax; loc="upper right")
+
+savefig(fig, "signals.svg")
+savefig(fig, "signals.pdf")
+savefig(fig, "signals.png")
+free!(fig)
+```
+
+## Development & Local Library Override
+
+When developing against a local checkout of the Plotato Rust workspace:
+
+```bash
+cargo build --release -p plotato-ffi
+julia --project=julia -e 'using Pkg; Pkg.test()'
+```
+
+You can point `Plotato.jl` to a locally built `libplotato_ffi` library via `PLOTATO_LIB=/path/to/libplotato_ffi.so` (or via `Preferences.jl` once `plotato_ffi_jll` is registered through Yggdrasil).
+
+## Documentation
+
+- Main repository and architecture overview: [github.com/cvanelteren/plotato](https://github.com/cvanelteren/plotato)
+- Unified 4-language API reference and gallery: [cvanelteren.github.io/plotato](https://cvanelteren.github.io/plotato)
+- C99 header contract: [`include/plotato.h`](../include/plotato.h)
