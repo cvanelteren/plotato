@@ -732,6 +732,9 @@ fn parse_legend_location(s: &str) -> Result<LegendLocation, String> {
         "lr" | "lower right" | "lower_right" | "lower-right" => Ok(LegendLocation::LowerRight),
         "uc" | "upper center" | "upper_center" | "upper-center" => Ok(LegendLocation::UpperCenter),
         "lc" | "lower center" | "lower_center" | "lower-center" => Ok(LegendLocation::LowerCenter),
+        "cl" | "center left" | "center_left" | "center-left" => Ok(LegendLocation::CenterLeft),
+        "cr" | "center right" | "center_right" | "center-right" => Ok(LegendLocation::CenterRight),
+        "c" | "center" => Ok(LegendLocation::Center),
         "t" | "top" | "outer top" | "outer_top" | "outer-top" => Ok(LegendLocation::OuterTop),
         "b" | "bottom" | "outer bottom" | "outer_bottom" | "outer-bottom" => {
             Ok(LegendLocation::OuterBottom)
@@ -2136,6 +2139,8 @@ pub unsafe extern "C" fn plotato_add_annotation(
             color: resolved_color,
             font_size: (fontsize > 0.0).then_some(fontsize),
             align: TextAlign::Left,
+            valign: Default::default(),
+            font_weight: Default::default(),
             in_axes_fraction: false,
             rotation_deg: 0.0,
             border_color: None,

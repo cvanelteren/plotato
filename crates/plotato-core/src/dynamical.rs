@@ -390,6 +390,8 @@ pub fn apply_fixed_points(
                 color: Some(lbl_col),
                 font_size: Some(font_size),
                 align: TextAlign::Left,
+                valign: Default::default(),
+                font_weight: Default::default(),
                 in_axes_fraction: false,
                 rotation_deg: 0.0,
                 border_color: None,

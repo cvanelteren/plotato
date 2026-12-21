@@ -10,7 +10,10 @@ use krilla::paint::{Fill, FillRule, LineCap, LineJoin, Stroke};
 use krilla::surface::Surface;
 use krilla::text::{Font, TextDirection};
 use plotato_layout::PositionedText;
-use plotato_style::{Color, FontWeight, TextAlign, estimate_text_size, format_mathtext};
+use plotato_style::{
+    Color, FontWeight, MathRun, MathRunStyle, TextAlign, TextVAlign, estimate_text_size,
+    parse_mathtext_lines, valign_center_y,
+};
 
 use crate::PdfError;
 
@@ -295,6 +298,50 @@ impl FontPack {
             estimate_text_size(text, font_size, weight == FontWeight::Bold).0
         }
     }
+
+    pub fn measure_runs_width(&self, runs: &[MathRun], font_size: f64, weight: FontWeight) -> f64 {
+        let mut total = 0.0_f64;
+        for run in runs {
+            let run_fs = match run.style {
+                MathRunStyle::Normal => font_size,
+                MathRunStyle::Superscript | MathRunStyle::Subscript => (font_size * 0.70).max(1.0),
+            };
+            total += self.measure_line_width(&run.text, run_fs, weight);
+        }
+        total
+    }
+}
+
+fn draw_math_runs_line(
+    surface: &mut Surface<'_>,
+    fonts: &FontPack,
+    runs: &[MathRun],
+    start_x: f64,
+    baseline_y: f64,
+    font_size: f64,
+    weight: FontWeight,
+) {
+    let loaded = fonts.select(weight);
+    let mut pen_x = start_x;
+    for run in runs {
+        if run.text.is_empty() {
+            continue;
+        }
+        let (run_fs, y_off) = match run.style {
+            MathRunStyle::Normal => (font_size, 0.0),
+            MathRunStyle::Superscript => ((font_size * 0.70).max(1.0), -0.32 * font_size),
+            MathRunStyle::Subscript => ((font_size * 0.70).max(1.0), 0.24 * font_size),
+        };
+        surface.draw_text(
+            Point::from_xy(pen_x as f32, (baseline_y + y_off) as f32),
+            loaded.font.clone(),
+            run_fs as f32,
+            &run.text,
+            false,
+            TextDirection::Auto,
+        );
+        pen_x += fonts.measure_line_width(&run.text, run_fs, weight);
+    }
 }
 
 /// Draw a `PositionedText` honoring the `plotato-layout` anchor contract.
@@ -325,8 +372,8 @@ pub(crate) fn draw_positioned_text_with_halo(
     halo_color: Color,
     halo_width: f64,
 ) {
-    let formatted = format_mathtext(&pt.text);
-    if formatted.is_empty()
+    let lines = parse_mathtext_lines(&pt.text);
+    if lines.is_empty()
         || !pt.x.is_finite()
         || !pt.y.is_finite()
         || !pt.font_size.is_finite()
@@ -336,7 +383,6 @@ pub(crate) fn draw_positioned_text_with_halo(
         return;
     }
 
-    let loaded = fonts.select(pt.weight);
     let rotated = pt.rotation_deg.is_finite() && pt.rotation_deg.abs() > 1e-4;
     if rotated {
         surface.push_transform(&Transform::from_rotate_at(
@@ -346,7 +392,6 @@ pub(crate) fn draw_positioned_text_with_halo(
         ));
     }
 
-    let lines: Vec<&str> = formatted.lines().collect();
     let n_lines = lines.len().max(1);
     let line_height = pt.font_size * 1.22;
     let total_offset = (n_lines.saturating_sub(1) as f64) * 0.5 * line_height;
@@ -356,7 +401,7 @@ pub(crate) fn draw_positioned_text_with_halo(
             if line.is_empty() {
                 continue;
             }
-            let w = fonts.measure_line_width(line, pt.font_size, pt.weight);
+            let w = fonts.measure_runs_width(line, pt.font_size, pt.weight);
             let start_x = match pt.align {
                 TextAlign::Left => pt.x,
                 TextAlign::Center => pt.x - 0.5 * w,
@@ -364,13 +409,14 @@ pub(crate) fn draw_positioned_text_with_halo(
             };
             let line_center_y = pt.y - total_offset + idx as f64 * line_height;
             let baseline_y = line_center_y + 0.34 * pt.font_size;
-            surface.draw_text(
-                Point::from_xy(start_x as f32, baseline_y as f32),
-                loaded.font.clone(),
-                pt.font_size as f32,
+            draw_math_runs_line(
+                surface,
+                fonts,
                 line,
-                false,
-                TextDirection::Auto,
+                start_x,
+                baseline_y,
+                pt.font_size,
+                pt.weight,
             );
         }
     };
@@ -420,8 +466,8 @@ pub(crate) fn draw_text_anchored(
     align: TextAlign,
     rotation_deg: f64,
 ) {
-    let formatted = format_mathtext(text);
-    if formatted.is_empty()
+    let lines = parse_mathtext_lines(text);
+    if lines.is_empty()
         || !x.is_finite()
         || !y.is_finite()
         || !font_size.is_finite()
@@ -431,7 +477,6 @@ pub(crate) fn draw_text_anchored(
         return;
     }
 
-    let loaded = fonts.select(weight);
     let [r8, g8, b8, _] = color.to_rgba8();
     let opacity = NormalizedF32::new(color.a.clamp(0.0, 1.0)).unwrap_or(NormalizedF32::ONE);
 
@@ -451,16 +496,15 @@ pub(crate) fn draw_text_anchored(
         rule: FillRule::NonZero,
     }));
 
-    let lines: Vec<&str> = formatted.lines().collect();
     let n_lines = lines.len().max(1);
     let line_height = font_size * 1.22;
     let total_offset = (n_lines.saturating_sub(1) as f64) * 0.5 * line_height;
 
-    for (idx, line) in lines.into_iter().enumerate() {
+    for (idx, line) in lines.iter().enumerate() {
         if line.is_empty() {
             continue;
         }
-        let w = fonts.measure_line_width(line, font_size, weight);
+        let w = fonts.measure_runs_width(line, font_size, weight);
         let start_x = match align {
             TextAlign::Left => x,
             TextAlign::Center => x - 0.5 * w,
@@ -469,14 +513,7 @@ pub(crate) fn draw_text_anchored(
         let line_center_y = y - total_offset + idx as f64 * line_height;
         let baseline_y = line_center_y + 0.34 * font_size;
 
-        surface.draw_text(
-            Point::from_xy(start_x as f32, baseline_y as f32),
-            loaded.font.clone(),
-            font_size as f32,
-            line,
-            false,
-            TextDirection::Auto,
-        );
+        draw_math_runs_line(surface, fonts, line, start_x, baseline_y, font_size, weight);
     }
 
     if rotated {
@@ -513,8 +550,10 @@ pub(crate) fn draw_annotation_styled(
     x: f64,
     y: f64,
     font_size: f64,
+    weight: FontWeight,
     color: Color,
     align: TextAlign,
+    valign: TextVAlign,
     rotation_deg: f64,
     border_color: Option<Color>,
     border_width: f64,
@@ -523,8 +562,8 @@ pub(crate) fn draw_annotation_styled(
     bbox_pad: f64,
     axes_linewidth: f64,
 ) {
-    let formatted = format_mathtext(text);
-    if formatted.is_empty()
+    let lines = parse_mathtext_lines(text);
+    if lines.is_empty()
         || !x.is_finite()
         || !y.is_finite()
         || !font_size.is_finite()
@@ -533,13 +572,13 @@ pub(crate) fn draw_annotation_styled(
         return;
     }
 
-    let lines: Vec<&str> = formatted.lines().collect();
     let n_lines = lines.len().max(1);
     let line_height = font_size * 1.22;
     let total_offset = (n_lines.saturating_sub(1) as f64) * 0.5 * line_height;
+    let cy = valign_center_y(y, valign, font_size, n_lines);
     let max_w = lines
         .iter()
-        .map(|line| fonts.measure_line_width(line, font_size, FontWeight::Normal))
+        .map(|line| fonts.measure_runs_width(line, font_size, weight))
         .fold(0.0_f64, f64::max);
 
     let rotated = if let Some(tf) = annotation_rotation_transform(rotation_deg, x, y) {
@@ -562,7 +601,7 @@ pub(crate) fn draw_annotation_styled(
             TextAlign::Center => x - 0.5 * max_w,
             TextAlign::Right => x - max_w,
         } - pad;
-        let by = y - 0.5 * total_h - pad;
+        let by = cy - 0.5 * total_h - pad;
         let bw = (max_w + 2.0 * pad).max(0.0);
         let bh = (total_h + 2.0 * pad).max(0.0);
         if let Some(kr) = KRect::from_xywh(bx as f32, by as f32, bw as f32, bh as f32) {
@@ -600,28 +639,20 @@ pub(crate) fn draw_annotation_styled(
         }
     }
 
-    let loaded = fonts.select(FontWeight::Normal);
     let draw_lines = |surface: &mut Surface<'_>| {
         for (idx, line) in lines.iter().enumerate() {
             if line.is_empty() {
                 continue;
             }
-            let w = fonts.measure_line_width(line, font_size, FontWeight::Normal);
+            let w = fonts.measure_runs_width(line, font_size, weight);
             let start_x = match align {
                 TextAlign::Left => x,
                 TextAlign::Center => x - 0.5 * w,
                 TextAlign::Right => x - w,
             };
-            let line_center_y = y - total_offset + idx as f64 * line_height;
+            let line_center_y = cy - total_offset + idx as f64 * line_height;
             let baseline_y = line_center_y + 0.34 * font_size;
-            surface.draw_text(
-                Point::from_xy(start_x as f32, baseline_y as f32),
-                loaded.font.clone(),
-                font_size as f32,
-                line,
-                false,
-                TextDirection::Auto,
-            );
+            draw_math_runs_line(surface, fonts, line, start_x, baseline_y, font_size, weight);
         }
     };
 

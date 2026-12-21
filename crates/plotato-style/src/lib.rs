@@ -15,10 +15,13 @@ pub use fonts::{
     clear_registered_fonts, font_registry_generation, register_font_bytes, register_font_dir,
     register_font_file, registered_font_bytes, registered_font_paths,
 };
-pub use mathtext::format_mathtext;
+pub use mathtext::{
+    MathRun, MathRunStyle, format_mathtext, is_combining_mark, parse_mathtext_lines,
+    parse_mathtext_runs,
+};
 pub use theme::{
-    FontWeight, HatchPattern, LineStyle, MarkerShape, SpineVisibility, TextAlign, Theme,
-    TickDirection,
+    FontWeight, HatchPattern, LineStyle, MarkerShape, SpineVisibility, TextAlign, TextVAlign,
+    Theme, TickDirection, valign_center_y,
 };
 
 /// Convert inches to typographic points (`1 in = 72 pt`).
@@ -54,40 +57,41 @@ pub fn estimate_text_size(text: &str, font_size_pt: f64, bold: bool) -> (f64, f6
     if text.is_empty() {
         return (0.0, font_size_pt);
     }
-    let formatted;
-    let measured = if text.contains('$') {
-        formatted = mathtext::format_mathtext(text);
-        formatted.as_str()
-    } else {
-        text
-    };
-    if measured.is_empty() {
+    let bold_factor = if bold { 1.06 } else { 1.0 };
+    let lines = mathtext::parse_mathtext_lines(text);
+    if lines.is_empty() {
         return (0.0, font_size_pt);
     }
-    let bold_factor = if bold { 1.06 } else { 1.0 };
     let mut max_line_w = 0.0_f64;
-    let mut lines = 0usize;
-    for line in measured.lines() {
-        lines += 1;
+    for line_runs in &lines {
         let mut w = 0.0_f64;
-        for ch in line.chars() {
-            let adv = match ch {
-                'i' | 'l' | 'I' | '!' | '|' | '.' | ',' | ':' | ';' | '\'' => 0.28,
-                'f' | 'j' | 'r' | 't' | '(' | ')' | '[' | ']' | '-' => 0.36,
-                ' ' => 0.28,
-                '°' | '¹' | '²' | '³' | '⁰'..='ⁿ' | '₀'..='ₜ' => 0.38,
-                'm' | 'w' | 'M' | 'W' => 0.84,
-                'A'..='Z' => 0.68,
-                '0'..='9' => 0.56,
-                _ => 0.55,
+        for run in line_runs {
+            let run_scale = match run.style {
+                mathtext::MathRunStyle::Normal => 1.0,
+                mathtext::MathRunStyle::Superscript | mathtext::MathRunStyle::Subscript => 0.70,
             };
-            w += adv * font_size_pt * bold_factor;
+            for ch in run.text.chars() {
+                if mathtext::is_combining_mark(ch) {
+                    continue;
+                }
+                let adv = match ch {
+                    'i' | 'l' | 'I' | '!' | '|' | '.' | ',' | ':' | ';' | '\'' => 0.28,
+                    'f' | 'j' | 'r' | 't' | '(' | ')' | '[' | ']' | '-' => 0.36,
+                    ' ' => 0.28,
+                    '°' | '¹' | '²' | '³' | '⁰'..='ⁿ' | '₀'..='ₜ' => 0.38,
+                    'm' | 'w' | 'M' | 'W' => 0.84,
+                    'A'..='Z' => 0.68,
+                    '0'..='9' => 0.56,
+                    _ => 0.55,
+                };
+                w += adv * font_size_pt * run_scale * bold_factor;
+            }
         }
         if w > max_line_w {
             max_line_w = w;
         }
     }
-    let height = (lines.max(1) as f64) * font_size_pt * 1.22;
+    let height = (lines.len().max(1) as f64) * font_size_pt * 1.22;
     (max_line_w, height)
 }
 

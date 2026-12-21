@@ -2471,6 +2471,10 @@ pub struct AnnotationSpec {
     pub color: Option<Color>,
     pub font_size: Option<f64>,
     pub align: TextAlign,
+    #[serde(default)]
+    pub valign: plotato_style::TextVAlign,
+    #[serde(default)]
+    pub font_weight: FontWeight,
     pub in_axes_fraction: bool,
     #[serde(default)]
     pub rotation_deg: f64,
@@ -3111,6 +3115,9 @@ pub enum LegendLocation {
     LowerRight,
     UpperCenter,
     LowerCenter,
+    CenterLeft,
+    CenterRight,
+    Center,
     OuterTop,
     OuterBottom,
     OuterLeft,

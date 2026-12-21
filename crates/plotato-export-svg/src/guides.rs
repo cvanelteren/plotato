@@ -8,7 +8,7 @@ use plotato_core::{ColorNorm, ColorbarExtend, FigureSpec, LegendEntry, LegendSwa
 use plotato_layout::{ColorbarLayout, LegendLayout, PositionedText, Rect};
 use plotato_style::{
     Color, Colormap, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme,
-    TickDirection, estimate_text_size, format_mathtext,
+    TickDirection, estimate_text_size,
 };
 use std::fmt::Write as _;
 
@@ -1144,8 +1144,7 @@ pub fn render_legend(
         );
         push_opacity_attr(out, "fill-opacity", theme.label_color.a);
         out.push_str(" text-anchor=\"start\" dominant-baseline=\"central\">");
-        let formatted_label = format_mathtext(&item.entry.label);
-        write_svg_text_body(out, &formatted_label, item.label_x);
+        write_svg_text_body(out, &item.entry.label, item.label_x, legend.fontsize);
         out.push_str("</text>\n");
     }
 }

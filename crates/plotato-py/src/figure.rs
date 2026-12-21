@@ -10,7 +10,7 @@ use crate::parse::{
     parse_geo_projection_with_extra, parse_guide_target, parse_hatch, parse_interpolation,
     parse_legend_entries, parse_legend_location, parse_linestyle, parse_locator_spec, parse_marker,
     parse_scale_kind, parse_share_mode, parse_side, parse_spines, parse_step_mode,
-    parse_text_align, parse_theme_override, parse_tick_direction,
+    parse_text_align, parse_text_valign, parse_theme_override, parse_tick_direction,
 };
 use numpy::{PyArray1, PyArray3, PyArrayMethods, PyReadonlyArray1};
 use plotato_core::{
@@ -5366,6 +5366,8 @@ impl FigureHandle {
         color = None,
         font_size = None,
         align = None,
+        valign = None,
+        font_weight = None,
         in_axes_fraction = false,
         rotation_deg = None,
         border_color = None,
@@ -5384,6 +5386,8 @@ impl FigureHandle {
         color: Option<&str>,
         font_size: Option<f64>,
         align: Option<&str>,
+        valign: Option<&str>,
+        font_weight: Option<&str>,
         in_axes_fraction: bool,
         rotation_deg: Option<f64>,
         border_color: Option<&str>,
@@ -5414,6 +5418,14 @@ impl FigureHandle {
             .map(parse_text_align)
             .transpose()?
             .unwrap_or(plotato_style::TextAlign::Left);
+        let tva = valign
+            .map(parse_text_valign)
+            .transpose()?
+            .unwrap_or(plotato_style::TextVAlign::Center);
+        let fw = font_weight
+            .map(parse_font_weight)
+            .transpose()?
+            .unwrap_or(plotato_style::FontWeight::Normal);
 
         if let Some(bw) = border_width {
             ensure_non_negative_finite(bw, "border_width")?;
@@ -5430,6 +5442,8 @@ impl FigureHandle {
             color: col,
             font_size,
             align: ta,
+            valign: tva,
+            font_weight: fw,
             in_axes_fraction,
             rotation_deg: rotation_deg.unwrap_or(0.0),
             border_color: parsed_border_color,

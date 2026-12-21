@@ -1056,6 +1056,8 @@ impl<'a> AxesHandle<'a> {
             color: None,
             font_size: None,
             align: TextAlign::Left,
+            valign: Default::default(),
+            font_weight: Default::default(),
             in_axes_fraction: false,
             rotation_deg: 0.0,
             border_color: None,

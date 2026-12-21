@@ -2292,12 +2292,15 @@ fn collect_annotations_with_bounds<'a>(
             }
         };
         if let Some((px, py)) = pos {
+            let fs = ann.font_size.unwrap_or(theme.font_size);
+            let n_lines = ann.text.split('\n').count().max(1);
+            let cy = plotato_style::valign_center_y(py, ann.valign, fs, n_lines);
             out.push(TypstLabel {
                 text: Cow::Borrowed(&ann.text),
                 x: px,
-                y: py,
-                font_size: ann.font_size.unwrap_or(theme.font_size),
-                weight: FontWeight::Normal,
+                y: cy,
+                font_size: fs,
+                weight: ann.font_weight,
                 color: ann.color.unwrap_or(theme.label_color),
                 align: ann.align,
                 rotation_deg: ann.rotation_deg,
@@ -2477,6 +2480,8 @@ mod tests {
             color: None,
             font_size: Some(8.0),
             align: TextAlign::Center,
+            valign: Default::default(),
+            font_weight: Default::default(),
             rotation_deg: 0.0,
             border_color: None,
             border_width: 0.0,
@@ -2937,6 +2942,8 @@ mod tests {
                 font_size: Some(8.0),
                 color: None,
                 align: TextAlign::Center,
+                valign: Default::default(),
+                font_weight: Default::default(),
                 rotation_deg: 0.0,
                 border_color: None,
                 border_width: 0.0,
@@ -3112,6 +3119,8 @@ mod tests {
             color: None,
             font_size: None,
             align: TextAlign::Center,
+            valign: Default::default(),
+            font_weight: Default::default(),
             in_axes_fraction: true,
             rotation_deg: 25.0,
             border_color: Some(Color::WHITE),
@@ -3195,6 +3204,8 @@ mod tests {
             color: None,
             font_size: None,
             align: TextAlign::Center,
+            valign: Default::default(),
+            font_weight: Default::default(),
             in_axes_fraction: true,
             rotation_deg: 0.0,
             border_color: None,

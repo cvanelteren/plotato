@@ -139,6 +139,8 @@ fn make_annotation(
         color: Some(color),
         font_size: Some(font_size),
         align,
+        valign: Default::default(),
+        font_weight: Default::default(),
         in_axes_fraction: false,
         rotation_deg: 0.0,
         border_color: None,

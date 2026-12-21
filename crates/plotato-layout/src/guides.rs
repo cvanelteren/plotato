@@ -90,6 +90,7 @@ pub fn measure_colorbar(
     };
     let bar_thickness_pt = width_pt
         .filter(|w| w.is_finite() && *w > 0.0)
+        .map(|w| w.max(2.0))
         .unwrap_or_else(|| {
             if inset.is_some() {
                 7.2
@@ -767,6 +768,15 @@ pub fn layout_legend(measured: &MeasuredLegend, anchor_rect: Rect, theme: &Theme
         LegendLocation::LowerCenter => (
             anchor_rect.center_x() - 0.5 * w,
             anchor_rect.bottom() - inset - h,
+        ),
+        LegendLocation::CenterLeft => (anchor_rect.x + inset, anchor_rect.center_y() - 0.5 * h),
+        LegendLocation::CenterRight => (
+            anchor_rect.right() - inset - w,
+            anchor_rect.center_y() - 0.5 * h,
+        ),
+        LegendLocation::Center => (
+            anchor_rect.center_x() - 0.5 * w,
+            anchor_rect.center_y() - 0.5 * h,
         ),
         LegendLocation::OuterTop => {
             let x = match measured.align {

@@ -432,20 +432,34 @@ pub fn parse_side(s: &str) -> PyResult<Side> {
 
 pub fn parse_legend_location(s: &str) -> PyResult<LegendLocation> {
     match s.trim().to_ascii_lowercase().as_str() {
-        "ur" | "upper right" | "upper_right" | "best" => Ok(LegendLocation::UpperRight),
-        "ul" | "upper left" | "upper_left" => Ok(LegendLocation::UpperLeft),
-        "ll" | "lower left" | "lower_left" => Ok(LegendLocation::LowerLeft),
-        "lr" | "lower right" | "lower_right" => Ok(LegendLocation::LowerRight),
-        "uc" | "upper center" | "upper_center" => Ok(LegendLocation::UpperCenter),
-        "lc" | "lower center" | "lower_center" => Ok(LegendLocation::LowerCenter),
-        "t" | "top" | "outer top" | "outer_top" => Ok(LegendLocation::OuterTop),
-        "b" | "bottom" | "outer bottom" | "outer_bottom" => Ok(LegendLocation::OuterBottom),
-        "l" | "left" | "outer left" | "outer_left" => Ok(LegendLocation::OuterLeft),
-        "r" | "right" | "outer right" | "outer_right" => Ok(LegendLocation::OuterRight),
+        "ur" | "upper right" | "upper_right" | "upper-right" | "best" => {
+            Ok(LegendLocation::UpperRight)
+        }
+        "ul" | "upper left" | "upper_left" | "upper-left" => Ok(LegendLocation::UpperLeft),
+        "ll" | "lower left" | "lower_left" | "lower-left" => Ok(LegendLocation::LowerLeft),
+        "lr" | "lower right" | "lower_right" | "lower-right" => Ok(LegendLocation::LowerRight),
+        "uc" | "upper center" | "upper_center" | "upper-center" => Ok(LegendLocation::UpperCenter),
+        "lc" | "lower center" | "lower_center" | "lower-center" => Ok(LegendLocation::LowerCenter),
+        "cl" | "center left" | "center_left" | "center-left" => Ok(LegendLocation::CenterLeft),
+        "cr" | "center right" | "center_right" | "center-right" => Ok(LegendLocation::CenterRight),
+        "c" | "center" => Ok(LegendLocation::Center),
+        "t" | "top" | "outer top" | "outer_top" | "outer-top" => Ok(LegendLocation::OuterTop),
+        "b" | "bottom" | "outer bottom" | "outer_bottom" | "outer-bottom" => {
+            Ok(LegendLocation::OuterBottom)
+        }
+        "l" | "left" | "outer left" | "outer_left" | "outer-left" => Ok(LegendLocation::OuterLeft),
+        "r" | "right" | "outer right" | "outer_right" | "outer-right" => {
+            Ok(LegendLocation::OuterRight)
+        }
         _ => Err(PyValueError::new_err(format!(
             "unknown legend location: {s}"
         ))),
     }
+}
+
+pub fn parse_text_valign(s: &str) -> PyResult<plotato_style::TextVAlign> {
+    plotato_style::TextVAlign::from_str_spec(s)
+        .ok_or_else(|| PyValueError::new_err(format!("unknown vertical alignment: {s}")))
 }
 
 pub fn parse_abc_location(s: &str) -> PyResult<AbcLocation> {
