@@ -680,3 +680,99 @@ end
 
     free!(fig)
 end
+
+@testset "Plotato.jl geospatial choropleth, geodesics, tissot, basemap, scalebar & north arrow" begin
+    fig, axs = subplots(1, 3; figsize=(13.5, 4.2), dpi=100.0)
+
+    # Subplot 1: Dict-based country choropleth + great circle + north arrow + auto km scalebar + physical basemap
+    basemap!(axs[1], "physical")
+    choropleth!(
+        axs[1],
+        Dict("USA" => 42.0, "FRA" => 68.0, "DEU" => 74.0, "JPN" => 91.0, "BRA" => 35.0);
+        colormap="Viridis",
+        missing_color="#d8d4cc",
+    )
+    great_circle!(
+        axs[1],
+        -74.006,
+        40.7128,
+        139.6917,
+        35.6895;
+        color="#e11d48",
+        linewidth=2.0,
+        n_arrows=2,
+        label="NYC -> Tokyo",
+    )
+    north_arrow!(axs[1]; x=0.92, y=0.86, size=0.10, label="N")
+    geo_scalebar!(axs[1]; x=0.08, y=0.08, length_km=0.0, units="km")
+    format!(axs[1]; title="Country Choropleth")
+
+    # Subplot 2: Vector-based country choropleth with explicit vmin/vmax + dark basemap
+    basemap!(axs[2], :dark)
+    choropleth!(
+        axs[2],
+        ["CAN", "GBR", "AUS", "IND"],
+        [15.0, 55.0, 70.0, 95.0];
+        colormap="Plasma",
+        vmin=0.0,
+        vmax=100.0,
+    )
+    format!(axs[2]; title="Vector Choropleth")
+
+    # Subplot 3: GeoJSON choropleth + Tissot's indicatrices + explicit miles scalebar + voyager basemap
+    basemap!(axs[3], "voyager")
+    geojson = """
+    {
+      "type": "FeatureCollection",
+      "features": [
+        {
+          "type": "Feature",
+          "properties": {"score": 20.0},
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [[[-15, 35], [15, 35], [15, 55], [-15, 55], [-15, 35]]]
+          }
+        },
+        {
+          "type": "Feature",
+          "properties": {"score": 80.0},
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [[[15, 35], [45, 35], [45, 55], [15, 55], [15, 35]]]
+          }
+        }
+      ]
+    }
+    """
+    choropleth_geojson!(axs[3], geojson, "score"; colormap="Viridis", vmin=0.0, vmax=100.0)
+    tissot!(axs[3], [-60.0, 0.0, 60.0], [-20.0, 0.0, 40.0]; radius_km=500.0, color="#2563eb", alpha=0.35)
+    geo_scalebar!(axs[3]; x=0.08, y=0.08, length_km=1000.0, units=:mi)
+    north_arrow!(axs[3])
+    format!(axs[3]; title="GeoJSON & Tissot")
+
+    svg = to_svg(fig)
+    @test occursin("<svg", svg)
+    @test occursin("Country Choropleth", svg)
+    @test occursin("Vector Choropleth", svg)
+    @test occursin("GeoJSON", svg)
+    @test occursin("km", svg)
+    @test occursin("mi", svg)
+
+    pdf = to_pdf(fig)
+    @test pdf[1:5] == UInt8['%', 'P', 'D', 'F', '-']
+
+    png = to_png_cpu(fig; dpi=96.0)
+    @test length(png) > 500
+    @test png[1:4] == UInt8[0x89, 0x50, 0x4e, 0x47]
+
+    # Error handling checks
+    @test_throws ErrorException basemap!(axs[1], "not_a_basemap")
+    @test_throws DimensionMismatch choropleth!(axs[1], ["USA", "FRA"], [1.0])
+    @test_throws DimensionMismatch tissot!(axs[3], [0.0, 10.0], [0.0])
+    @test_throws ArgumentError great_circle!(axs[1], 0.0, 0.0, 10.0, 10.0; n_arrows=-1)
+    @test_throws ErrorException geo_scalebar!(axs[3]; units="furlongs")
+
+    @test isempty(Test.detect_ambiguities(Plotato))
+
+    free!(fig)
+end

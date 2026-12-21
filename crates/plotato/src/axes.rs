@@ -1,17 +1,19 @@
 use plotato_core::{
-    AnnotationSpec, AxesProjection, AxesSpec, BeeswarmConfig, BifurcationConfig, BlandAltmanConfig,
-    BoxGroupData, Camera3D, CardSpec, ChordConfig, ColorbarExtend, CoreError, CurvedQuiverConfig,
-    FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry, FormatterSpec,
-    GeoProjection, GroupedBoxConfig, GroupedViolinConfig, GuideTarget, InsetSpec, Interpolation,
-    LegendLocation, LocatorSpec, PanelSpec, ParallelCoordsConfig, PatchSpec, PolarConfig,
+    AnnotationSpec, AxesProjection, AxesSpec, BasemapPreset, BeeswarmConfig, BifurcationConfig,
+    BlandAltmanConfig, BoxGroupData, Camera3D, CardSpec, ChordConfig, ChoroplethConfig,
+    ColorbarExtend, CoreError, CurvedQuiverConfig, FigureSpec, FixedPoint, FixedPointsConfig,
+    ForestConfig, ForestEntry, FormatterSpec, GeoProjection, GeoScalebarConfig, GreatCircleConfig,
+    GroupedBoxConfig, GroupedViolinConfig, GuideTarget, InsetSpec, Interpolation, LegendLocation,
+    LocatorSpec, NorthArrowConfig, PanelSpec, ParallelCoordsConfig, PatchSpec, PolarConfig,
     QqPlotConfig, RadarConfig, RaincloudConfig, RidgelineConfig, SankeyConfig, SankeyFlow,
-    ScaleKind, SeriesSpec, Side, StepMode, TernaryConfig, TrajectoryConfig, TreemapConfig,
-    TwinKind, ViolinGroupData, VolcanoConfig, add_curved_arrow, add_rounded_rect,
+    ScaleKind, SeriesSpec, Side, StepMode, TernaryConfig, TissotConfig, TrajectoryConfig,
+    TreemapConfig, TwinKind, ViolinGroupData, VolcanoConfig, add_curved_arrow, add_rounded_rect,
     apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card, apply_chord,
-    apply_curved_quiver, apply_fixed_points, apply_forest, apply_grouped_boxplot,
-    apply_grouped_violin, apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud,
-    apply_ridgeline, apply_sankey, apply_ternary_frame, apply_trajectory, apply_treemap,
-    apply_volcano, barycentric_to_cartesian_slice, is_dark_theme,
+    apply_country_choropleth, apply_curved_quiver, apply_fixed_points, apply_forest,
+    apply_geo_scalebar, apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot,
+    apply_grouped_violin, apply_north_arrow, apply_parallel_coords, apply_qqplot, apply_radar,
+    apply_raincloud, apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot,
+    apply_trajectory, apply_treemap, apply_volcano, barycentric_to_cartesian_slice, is_dark_theme,
 };
 use plotato_style::{
     Color, HatchPattern, LineStyle, MarkerShape, SpineVisibility, TextAlign, parse_color_with_cycle,
@@ -208,6 +210,150 @@ impl<'a> AxesHandle<'a> {
     pub fn projection_3d(&mut self, camera: Camera3D) -> &mut Self {
         self.spec_mut().projection = AxesProjection::ThreeD(camera);
         self
+    }
+
+    // ── Geographic Basemaps, Choropleths & Cartographic Primitives ───────────
+
+    /// Apply a curated cartographic [`BasemapPreset`] (`Physical`, `Dark`, `Minimal`,
+    /// `Voyager`, `Ocean`, or `Blueprint`) to this subplot.
+    pub fn basemap(&mut self, preset: BasemapPreset) -> &mut Self {
+        self.spec_mut().apply_basemap(preset);
+        self
+    }
+
+    /// Parse a basemap preset by name (e.g. `"physical"`, `"dark"`, `"minimal"`,
+    /// `"voyager"`, `"ocean"`, `"blueprint"`, and common aliases) and apply it to this subplot.
+    pub fn basemap_named(&mut self, name: &str) -> Result<&mut Self, PlotatoError> {
+        let preset = BasemapPreset::from_name(name)?;
+        self.spec_mut().apply_basemap(preset);
+        Ok(self)
+    }
+
+    /// Alias for [`AxesHandle::basemap_named`].
+    pub fn try_basemap_named(&mut self, name: &str) -> Result<&mut Self, PlotatoError> {
+        self.basemap_named(name)
+    }
+
+    /// Draw a global country-level choropleth over the bundled Natural Earth 110m countries
+    /// using `(country_code_or_name, value)` pairs. Returns the normalized `(vmin, vmax)` bounds.
+    pub fn choropleth_countries(
+        &mut self,
+        country_values: &[(&str, f64)],
+        cfg: &ChoroplethConfig,
+    ) -> Result<(f64, f64), PlotatoError> {
+        let theme = self.spec.effective_theme();
+        let bounds = apply_country_choropleth(self.spec_mut(), country_values, cfg, &theme)?;
+        Ok(bounds)
+    }
+
+    /// Alias for [`AxesHandle::choropleth_countries`].
+    pub fn try_choropleth_countries(
+        &mut self,
+        country_values: &[(&str, f64)],
+        cfg: &ChoroplethConfig,
+    ) -> Result<(f64, f64), PlotatoError> {
+        self.choropleth_countries(country_values, cfg)
+    }
+
+    /// Parse a GeoJSON string and draw a choropleth keyed by `value_property`.
+    /// Returns the normalized `(vmin, vmax)` bounds.
+    pub fn choropleth_geojson(
+        &mut self,
+        geojson: &str,
+        value_property: &str,
+        cfg: &ChoroplethConfig,
+    ) -> Result<(f64, f64), PlotatoError> {
+        let theme = self.spec.effective_theme();
+        let bounds =
+            apply_geojson_choropleth(self.spec_mut(), geojson, value_property, cfg, &theme)?;
+        Ok(bounds)
+    }
+
+    /// Alias for [`AxesHandle::choropleth_geojson`].
+    pub fn try_choropleth_geojson(
+        &mut self,
+        geojson: &str,
+        value_property: &str,
+        cfg: &ChoroplethConfig,
+    ) -> Result<(f64, f64), PlotatoError> {
+        self.choropleth_geojson(geojson, value_property, cfg)
+    }
+
+    /// Draw an antimeridian-safe spherical great-circle geodesic between `(lon0, lat0)` and
+    /// `(lon1, lat1)`. Returns the geodesic distance in kilometers.
+    pub fn great_circle(
+        &mut self,
+        lon0: f64,
+        lat0: f64,
+        lon1: f64,
+        lat1: f64,
+        cfg: &GreatCircleConfig,
+    ) -> Result<f64, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        let dist_km = apply_great_circle(self.spec_mut(), lon0, lat0, lon1, lat1, cfg, &theme)?;
+        Ok(dist_km)
+    }
+
+    /// Alias for [`AxesHandle::great_circle`].
+    pub fn try_great_circle(
+        &mut self,
+        lon0: f64,
+        lat0: f64,
+        lon1: f64,
+        lat1: f64,
+        cfg: &GreatCircleConfig,
+    ) -> Result<f64, PlotatoError> {
+        self.great_circle(lon0, lat0, lon1, lat1, cfg)
+    }
+
+    /// Draw Tissot's indicatrix spherical circles of radius `radius_km` centered at each
+    /// `(lons[i], lats[i])`. Returns the number of polygon patches emitted.
+    pub fn tissot(
+        &mut self,
+        lons: &[f64],
+        lats: &[f64],
+        radius_km: f64,
+        cfg: &TissotConfig,
+    ) -> Result<usize, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        let count = apply_tissot(self.spec_mut(), lons, lats, radius_km, cfg, &theme)?;
+        Ok(count)
+    }
+
+    /// Alias for [`AxesHandle::tissot`].
+    pub fn try_tissot(
+        &mut self,
+        lons: &[f64],
+        lats: &[f64],
+        radius_km: f64,
+        cfg: &TissotConfig,
+    ) -> Result<usize, PlotatoError> {
+        self.tissot(lons, lats, radius_km, cfg)
+    }
+
+    /// Add a crisp two-tone cartographic compass North arrow overlay to this subplot.
+    pub fn north_arrow(&mut self, cfg: &NorthArrowConfig) -> Result<&mut Self, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        apply_north_arrow(self.spec_mut(), cfg, &theme)?;
+        Ok(self)
+    }
+
+    /// Alias for [`AxesHandle::north_arrow`].
+    pub fn try_north_arrow(&mut self, cfg: &NorthArrowConfig) -> Result<&mut Self, PlotatoError> {
+        self.north_arrow(cfg)
+    }
+
+    /// Add a latitude-aware alternating cartographic geodesic scalebar overlay to this subplot.
+    /// Returns the chosen scalebar length in `cfg.unit` (`km` or `mi`).
+    pub fn geo_scalebar(&mut self, cfg: &GeoScalebarConfig) -> Result<f64, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        let chosen_len = apply_geo_scalebar(self.spec_mut(), cfg, &theme)?;
+        Ok(chosen_len)
+    }
+
+    /// Alias for [`AxesHandle::geo_scalebar`].
+    pub fn try_geo_scalebar(&mut self, cfg: &GeoScalebarConfig) -> Result<f64, PlotatoError> {
+        self.geo_scalebar(cfg)
     }
 
     // ── Core 2D & 3D Series Helpers ──────────────────────────────────────────
