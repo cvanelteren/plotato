@@ -129,9 +129,40 @@ SCI_PARITY_MAP: dict[str, tuple[str, str, str]] = {
 RUST_ONLY_EXEMPT: dict[str, str] = {}
 
 
+def _count_params(arg_list: str, *, is_c: bool) -> int:
+    cleaned = arg_list.strip()
+    if not cleaned or (is_c and cleaned == "void"):
+        return 0
+    return len([part for part in cleaned.split(",") if part.strip()])
+
+
+def _extract_ffi_exports(ffi_rs: str) -> dict[str, int]:
+    prod = ffi_rs.split("#[cfg(test)]", 1)[0]
+    exports: dict[str, int] = {}
+    pattern = re.compile(
+        r'pub\s+(?:unsafe\s+)?extern\s+"C"\s+fn\s+([a-zA-Z0-9_]+)\s*\(([^)]*)\)',
+        re.DOTALL,
+    )
+    for m in pattern.finditer(prod):
+        exports[m.group(1)] = _count_params(m.group(2), is_c=False)
+    return exports
+
+
+def _extract_header_declarations(plotato_h: str) -> dict[str, int]:
+    # Strip C block and line comments before extracting prototypes.
+    no_comments = re.sub(r"/\*.*?\*/", "", plotato_h, flags=re.DOTALL)
+    no_comments = re.sub(r"//[^\n]*", "", no_comments)
+    decls: dict[str, int] = {}
+    pattern = re.compile(r"\b(plotato_[a-zA-Z0-9_]+)\s*\(([^;]*?)\)\s*;", re.DOTALL)
+    for m in pattern.finditer(no_comments):
+        decls[m.group(1)] = _count_params(m.group(2), is_c=True)
+    return decls
+
+
 def main() -> int:
     sci_rs = (REPO_ROOT / "crates/plotato/src/sci.rs").read_text(encoding="utf-8")
     ffi_rs = (REPO_ROOT / "crates/plotato-ffi/src/lib.rs").read_text(encoding="utf-8")
+    plotato_h = (REPO_ROOT / "include/plotato.h").read_text(encoding="utf-8")
     julia_jl = (REPO_ROOT / "julia/src/Plotato.jl").read_text(encoding="utf-8")
     py_init = (REPO_ROOT / "python/plotato/__init__.py").read_text(encoding="utf-8")
     py_axes = (REPO_ROOT / "python/plotato/axes.py").read_text(encoding="utf-8")
@@ -140,9 +171,10 @@ def main() -> int:
     # Strip #[cfg(test)] block from sci.rs before scanning pub fns.
     sci_prod = sci_rs.split("#[cfg(test)]")[0]
     rust_fns = sorted(set(re.findall(r"\bpub\s+fn\s+([a-zA-Z0-9_]+)\s*\(", sci_prod)))
-    ffi_fns = set(
-        re.findall(r'pub\s+unsafe\s+extern\s+"C"\s+fn\s+([a-zA-Z0-9_]+)\s*\(', ffi_rs)
-    )
+    ffi_exports = _extract_ffi_exports(ffi_rs)
+    ffi_fns = set(ffi_exports)
+    header_decls = _extract_header_declarations(plotato_h)
+    header_fns = set(header_decls)
     julia_fns = set(re.findall(r"\bfunction\s+([a-zA-Z0-9_!]+)\s*\(", julia_jl)) | set(
         re.findall(r"(?m)^([a-zA-Z0-9_!]+)\s*\(", julia_jl)
     )
@@ -160,6 +192,24 @@ def main() -> int:
     )
 
     errors: list[str] = []
+
+    # Assert exact 1:1 parity and parameter counts between Rust FFI and include/plotato.h.
+    missing_from_header = sorted(ffi_fns - header_fns)
+    extra_in_header = sorted(header_fns - ffi_fns)
+    for fn in missing_from_header:
+        errors.append(
+            f"C99 FFI export `{fn}` in crates/plotato-ffi/src/lib.rs is missing from include/plotato.h"
+        )
+    for fn in extra_in_header:
+        errors.append(
+            f"C99 declaration `{fn}` in include/plotato.h is not exported by crates/plotato-ffi/src/lib.rs"
+        )
+    for fn in sorted(ffi_fns & header_fns):
+        if ffi_exports[fn] != header_decls[fn]:
+            errors.append(
+                f"Parameter count mismatch for `{fn}`: Rust FFI has {ffi_exports[fn]}, "
+                f"include/plotato.h has {header_decls[fn]}"
+            )
 
     for fn in rust_fns:
         if fn in RUST_ONLY_EXEMPT:
@@ -186,14 +236,14 @@ def main() -> int:
                 f"Julia function `{jl_fn}` (for Rust `sci::{fn}`) not found in julia/src/Plotato.jl"
             )
 
-    # Ensure every C99 scientific FFI export also has a Julia caller in Plotato.jl.
-    ffi_sci_fns = sorted(
+    # Ensure every C99 FFI export also has a Julia caller in Plotato.jl.
+    ffi_checked_fns = sorted(
         f
         for f in ffi_fns
         if f.startswith("plotato_")
         and f not in {"plotato_free_buffer", "plotato_figure_free"}
     )
-    for c_fn in ffi_sci_fns:
+    for c_fn in ffi_checked_fns:
         if c_fn not in julia_jl:
             errors.append(f"C99 FFI `{c_fn}` is never called in julia/src/Plotato.jl")
 
@@ -205,7 +255,8 @@ def main() -> int:
 
     print(
         f"4-language API parity check PASSED: {len(rust_fns)} Rust sci methods, "
-        f"{len(ffi_sci_fns)} C99 FFI symbols, all matched across Python, Rust, C99, and Julia."
+        f"{len(ffi_fns)} C99 FFI exports ({len(header_fns)} declared in include/plotato.h), "
+        f"all matched across Python, Rust, C99, and Julia."
     )
     return 0
 

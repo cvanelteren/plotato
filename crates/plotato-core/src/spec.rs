@@ -2550,9 +2550,129 @@ pub enum StepMode {
     Post,
 }
 
+/// Deserialize a `Vec<f64>` where JSON `null` elements map to `f64::NAN`.
+///
+/// `serde_json` serializes non-finite `f64` values (`NaN`, `±INFINITY`) as JSON `null`,
+/// which standard `Vec<f64>` deserialization rejects. Mapping `null` back to `f64::NAN`
+/// restores lossless round-trips for pen-up polyline breaks and masked data values.
+/// Note that serialized `±INFINITY` also collapses to `f64::NAN`, which is benign because
+/// all layout and render checks guard on `!v.is_finite()`.
+fn deserialize_vec_f64_null_as_nan<'de, D>(deserializer: D) -> Result<Vec<f64>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    struct VecF64NullAsNanVisitor;
+
+    impl<'de> serde::de::Visitor<'de> for VecF64NullAsNanVisitor {
+        type Value = Vec<f64>;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.write_str("a sequence of numbers or nulls")
+        }
+
+        fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+        where
+            A: serde::de::SeqAccess<'de>,
+        {
+            let mut out = Vec::with_capacity(seq.size_hint().unwrap_or(0).min(4096));
+            while let Some(v) = seq.next_element::<Option<f64>>()? {
+                out.push(v.unwrap_or(f64::NAN));
+            }
+            Ok(out)
+        }
+    }
+
+    deserializer.deserialize_seq(VecF64NullAsNanVisitor)
+}
+
+/// Deserialize an `Option<Vec<f64>>` where explicit JSON `null` (or a missing field with
+/// `#[serde(default)]`) yields `None`, while a sequence containing `null` elements yields
+/// `Some(vec)` with `null` mapped to `f64::NAN`.
+///
+/// Note that serialized `±INFINITY` also collapses to `f64::NAN`, which is benign because
+/// all layout and render checks guard on `!v.is_finite()`.
+fn deserialize_opt_vec_f64_null_as_nan<'de, D>(
+    deserializer: D,
+) -> Result<Option<Vec<f64>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    struct OptVecF64NullAsNanVisitor;
+
+    impl<'de> serde::de::Visitor<'de> for OptVecF64NullAsNanVisitor {
+        type Value = Option<Vec<f64>>;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.write_str("null or a sequence of numbers or nulls")
+        }
+
+        fn visit_none<E>(self) -> Result<Self::Value, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(None)
+        }
+
+        fn visit_unit<E>(self) -> Result<Self::Value, E>
+        where
+            E: serde::de::Error,
+        {
+            Ok(None)
+        }
+
+        fn visit_some<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
+        where
+            D: serde::Deserializer<'de>,
+        {
+            deserialize_vec_f64_null_as_nan(deserializer).map(Some)
+        }
+    }
+
+    deserializer.deserialize_option(OptVecF64NullAsNanVisitor)
+}
+
+/// Deserialize a `Vec<[f64; 3]>` where JSON `null` vertex coordinates map to `f64::NAN`.
+///
+/// Note that serialized `±INFINITY` also collapses to `f64::NAN`, which is benign because
+/// all layout and render checks guard on `!v.is_finite()`.
+fn deserialize_vec_f64_triple_null_as_nan<'de, D>(
+    deserializer: D,
+) -> Result<Vec<[f64; 3]>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    struct VecF64TripleNullAsNanVisitor;
+
+    impl<'de> serde::de::Visitor<'de> for VecF64TripleNullAsNanVisitor {
+        type Value = Vec<[f64; 3]>;
+
+        fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            formatter.write_str("a sequence of 3-element coordinate arrays of numbers or nulls")
+        }
+
+        fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+        where
+            A: serde::de::SeqAccess<'de>,
+        {
+            let mut out = Vec::with_capacity(seq.size_hint().unwrap_or(0).min(4096));
+            while let Some([a, b, c]) = seq.next_element::<[Option<f64>; 3]>()? {
+                out.push([
+                    a.unwrap_or(f64::NAN),
+                    b.unwrap_or(f64::NAN),
+                    c.unwrap_or(f64::NAN),
+                ]);
+            }
+            Ok(out)
+        }
+    }
+
+    deserializer.deserialize_seq(VecF64TripleNullAsNanVisitor)
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BoxGroupData {
     pub label: Option<String>,
+    #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
     pub values: Vec<f64>,
 }
 
@@ -2583,6 +2703,7 @@ impl ViolinSide {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ViolinGroupData {
     pub label: Option<String>,
+    #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
     pub values: Vec<f64>,
 }
 
@@ -2596,7 +2717,9 @@ pub enum Interpolation {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum SeriesSpec {
     Line {
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         x: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         y: Vec<f64>,
         label: Option<String>,
         color: Color,
@@ -2615,10 +2738,14 @@ pub enum SeriesSpec {
         zorder: i32,
     },
     Scatter {
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         x: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         y: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         sizes: Vec<f64>,
         color: Color,
+        #[serde(default, deserialize_with = "deserialize_opt_vec_f64_null_as_nan")]
         c_values: Option<Vec<f64>>,
         colormap: Option<String>,
         vmin: Option<f64>,
@@ -2631,8 +2758,11 @@ pub enum SeriesSpec {
         zorder: i32,
     },
     Bar {
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         positions: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         heights: Vec<f64>,
+        #[serde(default, deserialize_with = "deserialize_opt_vec_f64_null_as_nan")]
         bottoms: Option<Vec<f64>>,
         width: f64,
         horizontal: bool,
@@ -2647,6 +2777,7 @@ pub enum SeriesSpec {
         zorder: i32,
     },
     Histogram {
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         values: Vec<f64>,
         bins: usize,
         range: Option<(f64, f64)>,
@@ -2663,6 +2794,7 @@ pub enum SeriesSpec {
     },
     BoxPlot {
         groups: Vec<BoxGroupData>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         positions: Vec<f64>,
         width: f64,
         horizontal: bool,
@@ -2678,6 +2810,7 @@ pub enum SeriesSpec {
     },
     ViolinPlot {
         groups: Vec<ViolinGroupData>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         positions: Vec<f64>,
         width: f64,
         horizontal: bool,
@@ -2692,8 +2825,11 @@ pub enum SeriesSpec {
         zorder: i32,
     },
     FillBetween {
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         x: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         y1: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         y2: Vec<f64>,
         color: Color,
         alpha: f32,
@@ -2705,9 +2841,13 @@ pub enum SeriesSpec {
         zorder: i32,
     },
     ErrorBar {
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         x: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         y: Vec<f64>,
+        #[serde(default, deserialize_with = "deserialize_opt_vec_f64_null_as_nan")]
         xerr: Option<Vec<f64>>,
+        #[serde(default, deserialize_with = "deserialize_opt_vec_f64_null_as_nan")]
         yerr: Option<Vec<f64>>,
         color: Color,
         linewidth: f64,
@@ -2719,6 +2859,7 @@ pub enum SeriesSpec {
         zorder: i32,
     },
     Image {
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         data: Vec<f64>,
         nrows: usize,
         ncols: usize,
@@ -2735,10 +2876,13 @@ pub enum SeriesSpec {
     },
     QuadMesh {
         /// Length `ncols + 1`
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         x_edges: Vec<f64>,
         /// Length `nrows + 1`
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         y_edges: Vec<f64>,
         /// Row-major `nrows * ncols`
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         z: Vec<f64>,
         nrows: usize,
         ncols: usize,
@@ -2750,8 +2894,11 @@ pub enum SeriesSpec {
         zorder: i32,
     },
     Contour {
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         x: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         y: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         z: Vec<f64>,
         nrows: usize,
         ncols: usize,
@@ -2768,9 +2915,13 @@ pub enum SeriesSpec {
         zorder: i32,
     },
     Quiver {
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         x: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         y: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         u: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         v: Vec<f64>,
         color: Color,
         scale: Option<f64>,
@@ -2782,8 +2933,11 @@ pub enum SeriesSpec {
         zorder: i32,
     },
     Surface3D {
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         x: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         y: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         z: Vec<f64>,
         nrows: usize,
         ncols: usize,
@@ -2795,11 +2949,16 @@ pub enum SeriesSpec {
         label: Option<String>,
     },
     Scatter3D {
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         x: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         y: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         z: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         sizes: Vec<f64>,
         color: Color,
+        #[serde(default, deserialize_with = "deserialize_opt_vec_f64_null_as_nan")]
         c_values: Option<Vec<f64>>,
         colormap: Option<String>,
         vmin: Option<f64>,
@@ -2808,8 +2967,11 @@ pub enum SeriesSpec {
         label: Option<String>,
     },
     Line3D {
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         x: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         y: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         z: Vec<f64>,
         color: Color,
         linewidth: f64,
@@ -2817,6 +2979,7 @@ pub enum SeriesSpec {
         label: Option<String>,
     },
     Mesh3D {
+        #[serde(deserialize_with = "deserialize_vec_f64_triple_null_as_nan")]
         vertices: Vec<[f64; 3]>,
         indices: Vec<[u32; 3]>,
         vertex_colors: Option<Vec<Color>>,
@@ -2825,7 +2988,9 @@ pub enum SeriesSpec {
         label: Option<String>,
     },
     HexBin {
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         x: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         y: Vec<f64>,
         gridsize: usize,
         colormap: String,
@@ -2837,7 +3002,9 @@ pub enum SeriesSpec {
         zorder: i32,
     },
     Stem {
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         x: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         y: Vec<f64>,
         baseline: f64,
         line_color: Color,
@@ -2849,6 +3016,7 @@ pub enum SeriesSpec {
         zorder: i32,
     },
     Pie {
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         values: Vec<f64>,
         labels: Vec<String>,
         colors: Vec<Color>,
@@ -2859,9 +3027,13 @@ pub enum SeriesSpec {
         zorder: i32,
     },
     StreamPlot {
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         x: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         y: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         u: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         v: Vec<f64>,
         nrows: usize,
         ncols: usize,
@@ -2875,9 +3047,13 @@ pub enum SeriesSpec {
         zorder: i32,
     },
     Barbs {
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         x: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         y: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         u: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         v: Vec<f64>,
         color: Color,
         length_pt: f64,
@@ -2887,8 +3063,11 @@ pub enum SeriesSpec {
         zorder: i32,
     },
     TriColor {
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         x: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         y: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         z: Vec<f64>,
         triangles: Option<Vec<[u32; 3]>>,
         colormap: String,
@@ -2901,8 +3080,11 @@ pub enum SeriesSpec {
         zorder: i32,
     },
     TriContour {
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         x: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         y: Vec<f64>,
+        #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
         z: Vec<f64>,
         triangles: Option<Vec<[u32; 3]>>,
         levels: Vec<f64>,
@@ -4731,5 +4913,279 @@ mod tests {
                 other => panic!("expected Geo projection, got {other:?}"),
             }
         }
+    }
+
+    fn assert_f64_slice_eq_with_nan(actual: &[f64], expected: &[f64]) {
+        assert_eq!(actual.len(), expected.len());
+        for (idx, (&a, &e)) in actual.iter().zip(expected.iter()).enumerate() {
+            if e.is_nan() {
+                assert!(a.is_nan(), "index {idx}: expected NaN, got {a}");
+            } else {
+                assert!((a - e).abs() < 1e-12, "index {idx}: expected {e}, got {a}");
+            }
+        }
+    }
+
+    #[test]
+    fn nan_data_series_json_round_trip() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.add_line(
+            0,
+            vec![0.0, 1.0, f64::NAN, 2.0, 3.0],
+            vec![1.0, 2.0, f64::NAN, 0.5, 1.5],
+            Some("Segmented"),
+        )
+        .unwrap();
+        fig.axes[0].add_series(SeriesSpec::Scatter {
+            x: vec![0.0, f64::NAN, 2.0],
+            y: vec![1.0, 2.0, f64::NAN],
+            sizes: vec![16.0, f64::NAN, 25.0],
+            color: Color::BLACK,
+            c_values: Some(vec![0.1, f64::NAN, 0.9]),
+            colormap: Some("Viridis".into()),
+            vmin: None,
+            vmax: None,
+            marker: MarkerShape::Circle,
+            edgecolor: None,
+            edgewidth: 0.5,
+            alpha: 1.0,
+            label: Some("Pts".into()),
+            zorder: 1,
+        });
+        fig.axes[0].add_series(SeriesSpec::Scatter {
+            x: vec![0.0, 1.0],
+            y: vec![1.0, 2.0],
+            sizes: vec![16.0],
+            color: Color::BLACK,
+            c_values: None,
+            colormap: None,
+            vmin: None,
+            vmax: None,
+            marker: MarkerShape::Circle,
+            edgecolor: None,
+            edgewidth: 0.5,
+            alpha: 1.0,
+            label: None,
+            zorder: 2,
+        });
+        let theme = fig.theme.clone();
+        fig.axes[0].add_fill_between(
+            vec![0.0, 1.0, f64::NAN, 2.0],
+            vec![0.0, 0.5, f64::NAN, 1.0],
+            vec![1.0, 1.5, f64::NAN, 2.0],
+            Some("Band"),
+            &theme,
+        );
+        fig.axes[0].add_series(SeriesSpec::ErrorBar {
+            x: vec![0.0, f64::NAN, 2.0],
+            y: vec![1.0, 2.0, f64::NAN],
+            xerr: Some(vec![0.1, f64::NAN, 0.2]),
+            yerr: Some(vec![f64::NAN, 0.3, 0.4]),
+            color: Color::BLACK,
+            linewidth: 1.0,
+            capsize: 3.0,
+            marker: MarkerShape::Circle,
+            markersize: 4.0,
+            alpha: 1.0,
+            label: Some("Err".into()),
+            zorder: 4,
+        });
+        fig.axes[0].add_series(SeriesSpec::Image {
+            data: vec![1.0, f64::NAN, 3.0, f64::INFINITY],
+            nrows: 2,
+            ncols: 2,
+            extent: None,
+            colormap: "Viridis".into(),
+            vmin: None,
+            vmax: None,
+            origin_lower: false,
+            interpolation: Interpolation::Nearest,
+            alpha: 1.0,
+            label: None,
+            zorder: 5,
+        });
+        fig.axes[0].add_series(SeriesSpec::BoxPlot {
+            groups: vec![BoxGroupData {
+                label: Some("G1".into()),
+                values: vec![1.0, f64::NAN, 3.0],
+            }],
+            positions: vec![0.0],
+            width: 0.5,
+            horizontal: false,
+            show_fliers: true,
+            show_means: false,
+            color: Color::BLACK,
+            edgecolor: Color::BLACK,
+            alpha: 1.0,
+            label: None,
+            hatch: HatchPattern::None,
+            zorder: 6,
+        });
+        fig.axes[0].add_series(SeriesSpec::ViolinPlot {
+            groups: vec![ViolinGroupData {
+                label: Some("V1".into()),
+                values: vec![2.0, f64::NAN, 4.0],
+            }],
+            positions: vec![0.0],
+            width: 0.5,
+            horizontal: false,
+            side: ViolinSide::Both,
+            show_box: true,
+            show_median: true,
+            color: Color::BLACK,
+            edgecolor: Color::BLACK,
+            alpha: 1.0,
+            label: None,
+            zorder: 7,
+        });
+        fig.axes[0].add_series(SeriesSpec::Mesh3D {
+            vertices: vec![[0.0, 0.0, 0.0], [1.0, f64::NAN, 0.0], [0.0, 1.0, 0.0]],
+            indices: vec![[0, 1, 2]],
+            vertex_colors: None,
+            face_color: Color::BLACK,
+            alpha: 1.0,
+            label: None,
+        });
+
+        let json = fig.to_json().unwrap();
+        assert!(json.contains("null"));
+        let decoded = FigureSpec::from_json(&json).unwrap();
+        assert!(decoded.validate().is_ok());
+
+        // Re-serializing produces identical JSON (NaN and +INF both serialize to null -> NaN -> null)
+        assert_eq!(decoded.to_json().unwrap(), json);
+
+        match &decoded.axes[0].series[0] {
+            SeriesSpec::Line { x, y, .. } => {
+                assert_f64_slice_eq_with_nan(x, &[0.0, 1.0, f64::NAN, 2.0, 3.0]);
+                assert_f64_slice_eq_with_nan(y, &[1.0, 2.0, f64::NAN, 0.5, 1.5]);
+            }
+            other => panic!("expected Line, got {other:?}"),
+        }
+        match &decoded.axes[0].series[1] {
+            SeriesSpec::Scatter {
+                x,
+                y,
+                sizes,
+                c_values,
+                ..
+            } => {
+                assert_f64_slice_eq_with_nan(x, &[0.0, f64::NAN, 2.0]);
+                assert_f64_slice_eq_with_nan(y, &[1.0, 2.0, f64::NAN]);
+                assert_f64_slice_eq_with_nan(sizes, &[16.0, f64::NAN, 25.0]);
+                assert_f64_slice_eq_with_nan(c_values.as_deref().unwrap(), &[0.1, f64::NAN, 0.9]);
+            }
+            other => panic!("expected Scatter, got {other:?}"),
+        }
+        match &decoded.axes[0].series[2] {
+            SeriesSpec::Scatter { c_values, .. } => assert!(c_values.is_none()),
+            other => panic!("expected Scatter, got {other:?}"),
+        }
+        match &decoded.axes[0].series[3] {
+            SeriesSpec::FillBetween { x, y1, y2, .. } => {
+                assert_f64_slice_eq_with_nan(x, &[0.0, 1.0, f64::NAN, 2.0]);
+                assert_f64_slice_eq_with_nan(y1, &[0.0, 0.5, f64::NAN, 1.0]);
+                assert_f64_slice_eq_with_nan(y2, &[1.0, 1.5, f64::NAN, 2.0]);
+            }
+            other => panic!("expected FillBetween, got {other:?}"),
+        }
+        match &decoded.axes[0].series[4] {
+            SeriesSpec::ErrorBar {
+                x, y, xerr, yerr, ..
+            } => {
+                assert_f64_slice_eq_with_nan(x, &[0.0, f64::NAN, 2.0]);
+                assert_f64_slice_eq_with_nan(y, &[1.0, 2.0, f64::NAN]);
+                assert_f64_slice_eq_with_nan(xerr.as_deref().unwrap(), &[0.1, f64::NAN, 0.2]);
+                assert_f64_slice_eq_with_nan(yerr.as_deref().unwrap(), &[f64::NAN, 0.3, 0.4]);
+            }
+            other => panic!("expected ErrorBar, got {other:?}"),
+        }
+        match &decoded.axes[0].series[5] {
+            SeriesSpec::Image { data, .. } => {
+                // Serialized f64::INFINITY also collapses to f64::NAN via JSON null
+                assert_f64_slice_eq_with_nan(data, &[1.0, f64::NAN, 3.0, f64::NAN]);
+            }
+            other => panic!("expected Image, got {other:?}"),
+        }
+        match &decoded.axes[0].series[6] {
+            SeriesSpec::BoxPlot { groups, .. } => {
+                assert_f64_slice_eq_with_nan(&groups[0].values, &[1.0, f64::NAN, 3.0]);
+            }
+            other => panic!("expected BoxPlot, got {other:?}"),
+        }
+        match &decoded.axes[0].series[7] {
+            SeriesSpec::ViolinPlot { groups, .. } => {
+                assert_f64_slice_eq_with_nan(&groups[0].values, &[2.0, f64::NAN, 4.0]);
+            }
+            other => panic!("expected ViolinPlot, got {other:?}"),
+        }
+        match &decoded.axes[0].series[8] {
+            SeriesSpec::Mesh3D { vertices, .. } => {
+                assert_f64_slice_eq_with_nan(&vertices[1], &[1.0, f64::NAN, 0.0]);
+            }
+            other => panic!("expected Mesh3D, got {other:?}"),
+        }
+
+        // Missing optional data field (`#[serde(default)]`) deserializes to `None`
+        let mut val = serde_json::to_value(&fig).unwrap();
+        val["axes"][0]["series"][2]["Scatter"]
+            .as_object_mut()
+            .unwrap()
+            .remove("c_values");
+        let missing_opt = FigureSpec::from_json(&serde_json::to_string(&val).unwrap()).unwrap();
+        match &missing_opt.axes[0].series[2] {
+            SeriesSpec::Scatter { c_values, .. } => assert!(c_values.is_none()),
+            other => panic!("expected Scatter, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn scalar_null_in_non_data_fields_is_rejected() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.add_line(0, vec![0.0, 1.0], vec![1.0, 2.0], Some("L"))
+            .unwrap();
+        fig.add_scatter(0, vec![0.0, 1.0], vec![1.0, 2.0], Some("S"))
+            .unwrap();
+        fig.axes[0].set_xlim(0.0, 10.0);
+
+        let base = serde_json::to_value(&fig).unwrap();
+
+        // Scalar non-data fields must still reject JSON null
+        let mut bad_dpi = base.clone();
+        bad_dpi["dpi"] = serde_json::Value::Null;
+        assert!(FigureSpec::from_json(&serde_json::to_string(&bad_dpi).unwrap()).is_err());
+
+        let mut bad_lw = base.clone();
+        bad_lw["axes"][0]["series"][0]["Line"]["linewidth"] = serde_json::Value::Null;
+        assert!(FigureSpec::from_json(&serde_json::to_string(&bad_lw).unwrap()).is_err());
+
+        let mut bad_ms = base.clone();
+        bad_ms["axes"][0]["series"][0]["Line"]["markersize"] = serde_json::Value::Null;
+        assert!(FigureSpec::from_json(&serde_json::to_string(&bad_ms).unwrap()).is_err());
+
+        let mut bad_rot = base.clone();
+        bad_rot["axes"][0]["config"]["tick_rotation_x"] = serde_json::Value::Null;
+        assert!(FigureSpec::from_json(&serde_json::to_string(&bad_rot).unwrap()).is_err());
+
+        let mut bad_xlim = base.clone();
+        bad_xlim["axes"][0]["config"]["xlim"] = serde_json::json!([0.0, null]);
+        assert!(FigureSpec::from_json(&serde_json::to_string(&bad_xlim).unwrap()).is_err());
+
+        let mut bad_ref_w = base.clone();
+        bad_ref_w["grid"]["ref_width_in"] = serde_json::Value::Null;
+        assert!(FigureSpec::from_json(&serde_json::to_string(&bad_ref_w).unwrap()).is_err());
+
+        let mut bad_ratio = base.clone();
+        bad_ratio["grid"]["width_ratios"] = serde_json::json!([null]);
+        assert!(FigureSpec::from_json(&serde_json::to_string(&bad_ratio).unwrap()).is_err());
+
+        // Wrong element type inside data vectors and wrong type for optional data vectors still fail
+        let mut bad_elem = base.clone();
+        bad_elem["axes"][0]["series"][0]["Line"]["x"] = serde_json::json!([0.0, "not-a-number"]);
+        assert!(FigureSpec::from_json(&serde_json::to_string(&bad_elem).unwrap()).is_err());
+
+        let mut bad_opt_vec = base;
+        bad_opt_vec["axes"][0]["series"][1]["Scatter"]["c_values"] = serde_json::json!(42);
+        assert!(FigureSpec::from_json(&serde_json::to_string(&bad_opt_vec).unwrap()).is_err());
     }
 }

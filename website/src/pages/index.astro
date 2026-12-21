@@ -67,58 +67,78 @@ function getCapIcon(name: string) {
   return iconLookup.get(name) || "/generated/plot_types/plot.svg";
 }
 
+const featureHighlights = [
+  {
+    title: "Map projections",
+    desc: "51+ projections, HEALPix, Spilhaus, and 177 country choropleths without Cartopy.",
+    href: "/maps",
+    img: "/images/v050_card_healpix.svg",
+    alt: "Dark-theme Natural Earth world map with great-circle routes rendered by Plotato",
+  },
+  {
+    title: "Scientific projections",
+    desc: "Stereonets, Smith charts, Skew-T, Poincare disks, quaternary, and broken axes.",
+    href: "/projections",
+    img: "/images/v050_card_smith.svg",
+    alt: "Dark-theme RF Smith chart with VSWR circles and impedance traces rendered by Plotato",
+  },
+  {
+    title: "Chemistry and spectroscopy",
+    desc: "\\ce{...} formulas, energy diagrams, NMR, FT-IR, MS/MS, CV, Nyquist, and 2D molecules.",
+    href: "/chemistry",
+    img: "/images/v050_card_energy_diagram.svg",
+    alt: "Dark-theme reaction coordinate energy diagram rendered by Plotato",
+  },
+  {
+    title: "Biosciences and clinical",
+    desc: "Clustermaps, Kaplan-Meier, Manhattan, phylogenies, OncoPrint, Circos, and Logicle gates.",
+    href: "/biosciences",
+    img: "/images/v050_card_phylogeny.svg",
+    alt: "Dark-theme circular phylogenetic tree with clade highlights rendered by Plotato",
+  },
+];
+
+const highlightMeta = [
+  "< 20 ms GPU PNG",
+  "6 native backends",
+  "Python, Rust, Julia, C99",
+  "Drop-in Matplotlib and UltraPlot API",
+];
+
 const capabilities = [
   {
     title: "Layout in points",
-    desc: "One pass in typographic points sets physical panel sizes (refwidth), shared ticks, outer guides and a-b-c labels. The renderer is not called during layout.",
+    desc: "One pass in typographic points sets physical panel sizes (refwidth), shared ticks, outer guides, and a-b-c labels without calling the renderer.",
     href: "/architecture",
     icon: getCapIcon("bar"),
   },
   {
     title: "Six native backends",
-    desc: "One FigureSpec renders to wgpu GPU (4× MSAA), a 14 ms cold-start pure-Rust CPU PNG rasterizer (tiny-skia + resvg), vector SVG, krilla PDF, Typst math, or collision-free offline HTML embeds.",
+    desc: "One FigureSpec writes to wgpu GPU (4× MSAA), a 14 ms cold-start CPU PNG rasterizer, vector SVG, krilla PDF, Typst math, or offline HTML embeds.",
     href: "/benchmarks",
     icon: getCapIcon("contourf"),
   },
   {
     title: "Matplotlib and UltraPlot API",
-    desc: "Change import matplotlib.pyplot as plt to import plotato as plt. subplots(), ax.format(), outer colorbars and NumPy array input work as before.",
+    desc: "Change import matplotlib.pyplot as plt to import plotato as plt. subplots(), ax.format(), outer colorbars, and NumPy arrays work as before.",
     href: "/getting-started",
     icon: getCapIcon("plot"),
   },
   {
     title: "45+ plot types",
-    desc: "Volcano, forest, Q-Q, Bland-Altman, parallel coordinates, radar, rainclouds, ridgelines, beeswarms, curved quivers, chord diagrams, Sankey flows, treemaps, and phylogenies render natively in Rust.",
+    desc: "Volcano, forest, Q-Q, Bland-Altman, parallel coordinates, radar, rainclouds, ridgelines, beeswarms, curved quivers, chords, Sankey, and treemaps run in Rust.",
     href: "/plot-types",
     icon: getCapIcon("volcano"),
   },
   {
-    title: "Geographic and scientific projections",
-    desc: "Plotato includes 51 map projections in Rust, including HEALPix, Spilhaus, Oblique Mercator, and Natural Earth. It also builds stereonets, Smith charts, Skew-T log-P diagrams, Poincaré disks, quaternary tetrahedra, and broken axes.",
-    href: "/projections",
-    icon: getCapIcon("proj_robin"),
-  },
-  {
-    title: "Maps and cartography",
-    desc: "Plot country choropleths across 177 bundled Natural Earth countries without Cartopy. Plotato parses GeoJSON in Rust and draws great-circle routes, Tissot ellipses, six basemap presets, and hawkeye insets.",
-    href: "/maps",
-    icon: getCapIcon("proj_ortho"),
-  },
-  {
-    title: "Chemistry and spectroscopy",
-    desc: "Format chemical formulas with \\ce{...} and build reaction energy diagrams, 1H NMR, split-scale FT-IR, and MS/MS mirror plots. Plotato also draws cyclic voltammetry, EIS Nyquist and Bode plots, Arrhenius fits, tie-lines, and 2D molecules.",
-    href: "/chemistry",
-    icon: getCapIcon("lollipop"),
-  },
-  {
-    title: "Biosciences and clinical",
-    desc: "Run Welch and Mann-Whitney brackets, hierarchical clustermaps, Kaplan-Meier survival curves, and 4PL dose-response fits in Rust. Plotato also builds GWAS Manhattan and Miami plots, scRNA-seq dotplots, UpSet, gene tracks, seqlogos, phylogenies, OncoPrint, Circos, and Logicle cytometry.",
-    href: "/biosciences",
-    icon: getCapIcon("phylogeny"),
+    title: "Live offline HTML embeds",
+    desc: "Call fig.to_embed_html() for scoped interactive figures with hover tooltips, pan, zoom, legend toggles, and SVG or PNG export. No external JavaScript.",
+    href: "/cookbook#live-embeds",
+    icon: getCapIcon("scatter"),
   },
   {
     title: "Python, Rust, Julia and GPUI",
-    desc: "Python (PyO3), Rust (the plotato crate), Julia (Plotato.jl over the C ABI) and a GPUI 0.3 viewer at 120 FPS all use the same 13-crate engine.",
+    desc: "Python (PyO3), Rust (the plotato crate), Julia (Plotato.jl over the C ABI), and a 120 FPS GPUI desktop viewer all share the same 13-crate engine.",
     href: "/getting-started#native-rust",
     icon: getCapIcon("curved_quiver"),
   },
@@ -636,6 +656,42 @@ const references = [
   </header>
 
   <main class="plt-landing-main">
+    <!-- 0. Feature Highlights -->
+    <section class="plt-sec plt-hl-sec" id="highlights" aria-label="Scientific domain highlights">
+      <div class="plt-wrap">
+        <div class="plt-hl-head">
+          <h2>Built for scientific domains</h2>
+          <a href={withBase("/plot-types")} class="plt-inline-link">Browse plot catalog →</a>
+        </div>
+
+        <div class="plt-hl-grid">
+          {
+            featureHighlights.map((item) => (
+              <a href={withBase(item.href)} class="plt-hl-card">
+                <div class="plt-hl-media">
+                  <img
+                    src={withBase(item.img)}
+                    alt={item.alt}
+                    width="173"
+                    height="130"
+                    loading="eager"
+                  />
+                </div>
+                <div class="plt-hl-body">
+                  <h3>{item.title}</h3>
+                  <p>{item.desc}</p>
+                </div>
+              </a>
+            ))
+          }
+        </div>
+
+        <ul class="plt-hl-meta" aria-label="Engine highlights">
+          {highlightMeta.map((fact) => <li>{fact}</li>)}
+        </ul>
+      </div>
+    </section>
+
     <!-- 1. Overview, with the Rösti ♥ block in the rail -->
     <section class="plt-sec" id="overview">
       <div class="plt-wrap plt-split plt-overview-split">
@@ -744,26 +800,18 @@ const references = [
         <div class="plt-lead-prose">
           <p class="plt-lead-serif">
             Most Python plotting libraries spend their time in Python artist loops and
-            single-threaded Agg rasterization. Plotato moves UltraPlot's layout model into pure
-            Rust and runs 10 to 68× faster across six native backends.
+            single-threaded Agg rasterization. Plotato moves UltraPlot's layout model into Rust and
+            runs 10 to 73× faster across six native backends.
           </p>
           <p>
-            Plotato compiles every call into a typed <code>FigureSpec</code> scene graph. A single
-            deterministic pass then solves margins, outer colorbars, and shared ticks in
-            typographic points. From that layout, Plotato writes directly to <code>wgpu</code> GPU,
-            the 14 ms pure-Rust <code>cpu</code> rasterizer (<code>tiny-skia</code> +{" "}
-            <code>resvg</code>), vector <code>SVG</code>, <code>krilla</code> PDF,{" "}
-            <code>Typst</code> math, or collision-free interactive HTML embeds via{" "}
-            <code>fig.to_embed_html()</code>.
-          </p>
-          <p>
-            Existing Python scripts switch with one line: <code>import plotato as plt</code>. Rust
-            and Julia pipelines call the same
-            <a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer"><code>plotato</code></a>
-            crate and C ABI without a Python runtime. Try two{" "}
-            <a href={withBase("/cookbook#live-embeds")}>live offline interactive embeds</a> side by
-            side in the cookbook, or check the{" "}
-            <a href={withBase("/benchmarks#cold-start-cpu")}>14 ms cold-start CPU timings</a>.
+            Every call builds a typed <code>FigureSpec</code> scene graph. One pass solves margins,
+            outer colorbars, and shared ticks in typographic points, then exports to{" "}
+            <code>wgpu</code> GPU, 14 ms CPU PNG, vector <code>SVG</code>, <code>krilla</code>{" "}
+            PDF, <code>Typst</code> math, or{" "}
+            <a href={withBase("/cookbook#live-embeds")}>offline interactive HTML embeds</a>. Switch
+            existing Python scripts with <code>import plotato as plt</code>, or call the same{" "}
+            <a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer"><code>plotato</code></a>{" "}
+            crate from Rust, Julia, and C99.
           </p>
         </div>
       </div>
@@ -1892,11 +1940,123 @@ const references = [
   }
 
   .plt-sec {
-    padding-block: 96px;
+    padding-block: 78px;
   }
 
   .plt-sec + .plt-sec {
     border-top: 1px solid var(--border);
+  }
+
+  /* Feature Highlights band */
+  .plt-hl-sec {
+    padding-block: 54px 58px;
+  }
+
+  .plt-hl-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px 24px;
+    margin-bottom: 22px;
+  }
+
+  .plt-hl-head h2 {
+    margin: 0;
+    font-family: var(--font-serif);
+    font-weight: 400;
+    font-size: clamp(1.7rem, 2.5vw, 2.15rem);
+    line-height: 1.08;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+
+  .plt-hl-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .plt-hl-card {
+    display: flex;
+    flex-direction: column;
+    padding: 12px 12px 16px;
+    border-radius: var(--radius-md);
+    background: var(--bg-elevated);
+    border: 1px solid var(--border);
+    color: inherit;
+    transition: border-color 150ms ease, transform 150ms ease;
+  }
+
+  .plt-hl-card:hover {
+    border-color: var(--accent-border);
+    transform: translateY(-2px);
+  }
+
+  .plt-hl-media {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    border-radius: 10px;
+    overflow: hidden;
+    background: #181310;
+  }
+
+  .plt-hl-media img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .plt-hl-body {
+    padding: 12px 4px 0;
+  }
+
+  .plt-hl-card h3 {
+    margin: 0 0 6px;
+    font-family: var(--font-serif);
+    font-weight: 400;
+    font-size: 1.18rem;
+    line-height: 1.18;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+    transition: color 140ms ease;
+  }
+
+  .plt-hl-card:hover h3 {
+    color: var(--accent);
+  }
+
+  .plt-hl-card p {
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    color: var(--ink-muted);
+  }
+
+  .plt-hl-meta {
+    list-style: none;
+    margin: 22px 0 0;
+    padding: 16px 0 0;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 0;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    color: var(--ink-muted);
+  }
+
+  .plt-hl-meta li {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .plt-hl-meta li + li::before {
+    content: "|";
+    margin: 0 14px;
+    color: var(--border-strong);
   }
 
   .plt-split {
@@ -2571,6 +2731,7 @@ const references = [
 
   /* Responsive Breakpoints */
   @media (max-width: 1024px) {
+    .plt-hl-grid,
     .plt-cap-grid,
     .plt-bench-cards {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2661,9 +2822,14 @@ const references = [
       display: none;
     }
 
+    .plt-hl-grid,
     .plt-cap-grid,
     .plt-bench-cards {
       grid-template-columns: 1fr;
+    }
+
+    .plt-hl-meta li + li::before {
+      margin: 0 10px;
     }
   }
 </style>

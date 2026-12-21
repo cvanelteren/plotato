@@ -15232,6 +15232,10 @@ class Axes:
         """Clear all series, patches, annotations, insets, and axes-level guides from this axes."""
         self._handle.clear_axes(self._id)
         self._last_mappable = None
+        self._insets.clear()
+        self._data_insets.clear()
+        self._nested_container_hidden = False
+        self._broken_axis_converted = False
         if self._figure is not None and hasattr(self._figure, "_external_slots"):
             self._figure._external_slots.pop(self._id, None)
         return self
@@ -18537,6 +18541,60 @@ class Axes:
         from .sci_proj import quaternary as _quaternary
 
         return _quaternary.quaternary_line(self, a, b, c, d, **kwargs)
+
+    def broken_axis(
+        self,
+        xlims: Sequence[Any] | np.ndarray | None = None,
+        ylims: Sequence[Any] | np.ndarray | None = None,
+        *,
+        wspace: float | str = 0.05,
+        hspace: float | str = 0.05,
+        d: float | None = 0.015,
+        diag_size: float | None = None,
+        tilt: float | None = None,
+        width_ratios: Sequence[float] | None = None,
+        height_ratios: Sequence[float] | None = None,
+        despine: bool | None = None,
+        xlabel: str | None = None,
+        ylabel: str | None = None,
+        title: str | None = None,
+        grid: bool | None = None,
+        xscale: Any = None,
+        yscale: Any = None,
+        apply_ratios: bool = True,
+        **format_kw: Any,
+    ) -> Any:
+        """Convert this empty axes slot into an embedded :class:`BrokenAxes`.
+
+        Subdivides only this axes' local ``[0..1, 0..1]`` slot into isolated
+        broken-axis child sub-axes without disturbing the parent figure handle,
+        sibling axes, parent grid ratios, or existing guide queues.
+        """
+        from .sci_proj import broken_axis as _broken_axis
+
+        return _broken_axis.broken_axes_in_axes(
+            self,
+            xlims=xlims,
+            ylims=ylims,
+            wspace=wspace,
+            hspace=hspace,
+            d=d,
+            diag_size=diag_size,
+            tilt=tilt,
+            width_ratios=width_ratios,
+            height_ratios=height_ratios,
+            despine=despine,
+            xlabel=xlabel,
+            ylabel=ylabel,
+            title=title,
+            grid=grid,
+            xscale=xscale,
+            yscale=yscale,
+            apply_ratios=apply_ratios,
+            **format_kw,
+        )
+
+    broken_axes = broken_axis
 
     # ------------------------------------------------------------------
     # Chemistry, Spectroscopy & Electrochemistry (plotato.chem)
