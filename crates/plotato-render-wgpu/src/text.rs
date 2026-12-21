@@ -21,6 +21,28 @@ const SANS_CANDIDATES: &[&str] = &[
     "Nimbus Sans",
 ];
 
+const SERIF_CANDIDATES: &[&str] = &[
+    "STIXGeneral",
+    "STIX Two Text",
+    "DejaVu Serif",
+    "Liberation Serif",
+    "Noto Serif",
+    "TeX Gyre Termes",
+    "Times New Roman",
+    "Times",
+    "Nimbus Roman",
+    "Georgia",
+];
+
+const MONO_CANDIDATES: &[&str] = &[
+    "DejaVu Sans Mono",
+    "Liberation Mono",
+    "Noto Sans Mono",
+    "JetBrains Mono",
+    "Courier New",
+    "Nimbus Mono PS",
+];
+
 const FALLBACK_CANDIDATES: &[&str] = &["DejaVu Sans", "Noto Sans", "FreeSans", "Liberation Sans"];
 
 #[derive(Debug, Clone, Copy)]
@@ -128,11 +150,13 @@ impl FontPack {
 }
 
 type CustomFontPackCache = RwLock<Option<(u64, Option<Arc<FontPack>>)>>;
+type FamilyFontPackCache = RwLock<HashMap<(u64, String), Option<Arc<FontPack>>>>;
 type RegisteredFontDbCache = RwLock<Option<(u64, Arc<fontdb::Database>)>>;
 
 static SYSTEM_FONT_DB: OnceLock<fontdb::Database> = OnceLock::new();
 static DEFAULT_FONT_PACK: OnceLock<Option<Arc<FontPack>>> = OnceLock::new();
 static CUSTOM_FONT_PACK: OnceLock<CustomFontPackCache> = OnceLock::new();
+static FAMILY_FONT_PACK: OnceLock<FamilyFontPackCache> = OnceLock::new();
 static REGISTERED_FONT_DB: OnceLock<RegisteredFontDbCache> = OnceLock::new();
 
 fn system_font_db() -> &'static fontdb::Database {
@@ -251,6 +275,129 @@ fn load_fonts() -> Option<Arc<FontPack>> {
     };
 
     *guard = Some((generation, built.clone()));
+    built
+}
+
+fn load_font_for_family_spec(
+    user_db: Option<&fontdb::Database>,
+    sys_db: &fontdb::Database,
+    family_spec: &str,
+    weight: fontdb::Weight,
+) -> Option<Font> {
+    let query_name = |name: &str| -> Option<Font> {
+        if let Some(udb) = user_db
+            && let Some(f) = query_family_font(udb, name, weight)
+        {
+            return Some(f);
+        }
+        query_family_font(sys_db, name, weight)
+    };
+    let query_generic = |generic: fontdb::Family<'_>, candidates: &[&str]| -> Option<Font> {
+        for &cand in candidates {
+            if let Some(f) = query_name(cand) {
+                return Some(f);
+            }
+        }
+        let q = fontdb::Query {
+            families: &[generic],
+            weight,
+            stretch: fontdb::Stretch::Normal,
+            style: fontdb::Style::Normal,
+        };
+        if let Some(udb) = user_db
+            && let Some(id) = udb.query(&q)
+            && let Some(f) = try_load_font(udb, id)
+        {
+            return Some(f);
+        }
+        if let Some(id) = sys_db.query(&q)
+            && let Some(f) = try_load_font(sys_db, id)
+        {
+            return Some(f);
+        }
+        None
+    };
+
+    for raw in family_spec.split(',') {
+        let tok = raw.trim().trim_matches(|c| c == '\'' || c == '"');
+        if tok.is_empty() {
+            continue;
+        }
+        match tok.to_ascii_lowercase().as_str() {
+            "serif" => {
+                if let Some(f) = query_generic(fontdb::Family::Serif, SERIF_CANDIDATES) {
+                    return Some(f);
+                }
+            }
+            "sans-serif" | "sans" | "sans serif" => {
+                if let Some(f) = query_generic(fontdb::Family::SansSerif, SANS_CANDIDATES) {
+                    return Some(f);
+                }
+            }
+            "monospace" | "mono" => {
+                if let Some(f) = query_generic(fontdb::Family::Monospace, MONO_CANDIDATES) {
+                    return Some(f);
+                }
+            }
+            _ => {
+                if let Some(f) = query_name(tok) {
+                    return Some(f);
+                }
+            }
+        }
+    }
+    None
+}
+
+fn load_fonts_for_family(family_spec: &str) -> Option<Arc<FontPack>> {
+    let trimmed = family_spec.trim();
+    if trimmed.is_empty()
+        || trimmed.eq_ignore_ascii_case("TeX Gyre Heros")
+        || trimmed.eq_ignore_ascii_case("sans-serif")
+    {
+        return load_fonts();
+    }
+
+    let generation = plotato_style::font_registry_generation();
+    let key = (generation, trimmed.to_string());
+    let lock = FAMILY_FONT_PACK.get_or_init(|| RwLock::new(HashMap::new()));
+    if let Some(cached) = lock
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&key)
+        .cloned()
+    {
+        return cached;
+    }
+
+    let sys_db = system_font_db();
+    let user_db_arc = if generation > 0 {
+        Some(registered_font_db(generation))
+    } else {
+        None
+    };
+    let user_db = user_db_arc.as_deref().filter(|db| !db.is_empty());
+
+    let built = if let Some(regular) =
+        load_font_for_family_spec(user_db, sys_db, trimmed, fontdb::Weight::NORMAL)
+    {
+        let bold = load_font_for_family_spec(user_db, sys_db, trimmed, fontdb::Weight::BOLD)
+            .unwrap_or_else(|| regular.clone());
+        let fallback = user_db
+            .and_then(load_fallback_font)
+            .or_else(|| load_fallback_font(sys_db));
+        Some(Arc::new(FontPack {
+            regular,
+            bold,
+            fallback,
+        }))
+    } else {
+        load_fonts()
+    };
+
+    lock.write()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(key, built.clone());
     built
 }
 
@@ -388,10 +535,11 @@ type GlyphKey = (u8, char, u32);
 type GlyphEntry = (Metrics, Vec<u8>);
 
 const MAX_GLYPH_CACHE_ENTRIES: usize = 4096;
-static GLOBAL_GLYPH_CACHE: OnceLock<Mutex<(u64, HashMap<GlyphKey, GlyphEntry>)>> = OnceLock::new();
+static GLOBAL_GLYPH_CACHE: OnceLock<Mutex<((u64, String), HashMap<GlyphKey, GlyphEntry>)>> =
+    OnceLock::new();
 
-fn global_glyph_cache() -> &'static Mutex<(u64, HashMap<GlyphKey, GlyphEntry>)> {
-    GLOBAL_GLYPH_CACHE.get_or_init(|| Mutex::new((0, HashMap::with_capacity(512))))
+fn global_glyph_cache() -> &'static Mutex<((u64, String), HashMap<GlyphKey, GlyphEntry>)> {
+    GLOBAL_GLYPH_CACHE.get_or_init(|| Mutex::new(((0, String::new()), HashMap::with_capacity(512))))
 }
 
 struct PlacedGlyph {
@@ -410,7 +558,19 @@ pub fn composite_labels(
     labels: &[TextLabel],
     dpi: f64,
 ) -> Result<(), WgpuError> {
-    composite_labels_with_order(pixels, width, height, labels, dpi, false)
+    composite_labels_with_order(pixels, width, height, labels, dpi, false, "")
+}
+
+/// Composite all positioned TrueType labels onto an RGBA8 pixel buffer using `font_family`.
+pub fn composite_labels_with_family(
+    pixels: &mut [u8],
+    width: u32,
+    height: u32,
+    labels: &[TextLabel],
+    dpi: f64,
+    font_family: &str,
+) -> Result<(), WgpuError> {
+    composite_labels_with_order(pixels, width, height, labels, dpi, false, font_family)
 }
 
 /// Composite all positioned TrueType labels onto a BGRA8 pixel buffer (zero-swap GPUI fast path).
@@ -421,7 +581,19 @@ pub fn composite_labels_bgra(
     labels: &[TextLabel],
     dpi: f64,
 ) -> Result<(), WgpuError> {
-    composite_labels_with_order(pixels, width, height, labels, dpi, true)
+    composite_labels_with_order(pixels, width, height, labels, dpi, true, "")
+}
+
+/// Composite all positioned TrueType labels onto a BGRA8 pixel buffer using `font_family`.
+pub fn composite_labels_bgra_with_family(
+    pixels: &mut [u8],
+    width: u32,
+    height: u32,
+    labels: &[TextLabel],
+    dpi: f64,
+    font_family: &str,
+) -> Result<(), WgpuError> {
+    composite_labels_with_order(pixels, width, height, labels, dpi, true, font_family)
 }
 
 fn composite_labels_with_order(
@@ -431,12 +603,13 @@ fn composite_labels_with_order(
     labels: &[TextLabel],
     dpi: f64,
     bgra: bool,
+    font_family: &str,
 ) -> Result<(), WgpuError> {
     if labels.is_empty() || width == 0 || height == 0 || !dpi.is_finite() || dpi <= 0.0 {
         return Ok(());
     }
     let font_gen = plotato_style::font_registry_generation();
-    let Some(fonts) = load_fonts() else {
+    let Some(fonts) = load_fonts_for_family(font_family) else {
         // Graceful fallback in completely fontless environments: preserve rendered graphics without panicking.
         return Ok(());
     };
@@ -446,9 +619,10 @@ fn composite_labels_with_order(
     let mut glyph_cache_guard = global_glyph_cache()
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    if glyph_cache_guard.0 != font_gen || glyph_cache_guard.1.len() > MAX_GLYPH_CACHE_ENTRIES {
+    let cache_tag = (font_gen, font_family.trim().to_string());
+    if glyph_cache_guard.0 != cache_tag || glyph_cache_guard.1.len() > MAX_GLYPH_CACHE_ENTRIES {
         glyph_cache_guard.1.clear();
-        glyph_cache_guard.0 = font_gen;
+        glyph_cache_guard.0 = cache_tag;
     }
     let glyph_cache = &mut glyph_cache_guard.1;
 

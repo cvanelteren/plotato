@@ -173,6 +173,9 @@ fn push_line(
         alpha,
         step: StepMode::None,
         zorder,
+        markerfacecolor: None,
+        markeredgecolor: None,
+        markeredgewidth: None,
     });
 }
 

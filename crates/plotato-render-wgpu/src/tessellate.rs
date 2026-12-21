@@ -1232,6 +1232,7 @@ pub fn build_scene(
         fig_width_pt: layout.figure_width_pt,
         fig_height_pt: layout.figure_height_pt,
         clear_color: layout.theme.figure_facecolor,
+        font_family: layout.theme.font_families.join(", "),
         default_msaa: options.msaa,
         vertices_2d: sb.b2.verts,
         indices_2d: sb.b2.indices,
@@ -1761,6 +1762,12 @@ fn tessellate_axes_2d(
                 } | plotato_core::PatchSpec::VLine {
                     zorder: Some(_),
                     ..
+                } | plotato_core::PatchSpec::HSpan {
+                    zorder: Some(_),
+                    ..
+                } | plotato_core::PatchSpec::VSpan {
+                    zorder: Some(_),
+                    ..
                 }
             )
         })
@@ -1775,6 +1782,12 @@ fn tessellate_axes_2d(
                 zorder: Some(z), ..
             }
             | plotato_core::PatchSpec::VLine {
+                zorder: Some(z), ..
+            }
+            | plotato_core::PatchSpec::HSpan {
+                zorder: Some(z), ..
+            }
+            | plotato_core::PatchSpec::VSpan {
                 zorder: Some(z), ..
             } = p
             {
@@ -1792,7 +1805,12 @@ fn tessellate_axes_2d(
                     ax.config.hatch,
                 )?;
             } else {
-                tessellate_v2::tessellate_single_ref_line_2d(sb, &ax.patches[idx], &mapper);
+                tessellate_v2::tessellate_patches_2d(
+                    sb,
+                    std::slice::from_ref(&ax.patches[idx]),
+                    &mapper,
+                    ax.config.hatch,
+                );
             }
         }
     }
@@ -2687,6 +2705,9 @@ fn tessellate_series_2d(
             linestyle,
             marker,
             markersize,
+            markerfacecolor,
+            markeredgecolor,
+            markeredgewidth,
             alpha,
             step,
             ..
@@ -2700,6 +2721,9 @@ fn tessellate_series_2d(
                 *linestyle,
                 *marker,
                 *markersize,
+                *markerfacecolor,
+                *markeredgecolor,
+                *markeredgewidth,
                 *alpha,
                 *step,
                 mapper,
@@ -3359,6 +3383,9 @@ fn tessellate_line(
     linestyle: LineStyle,
     marker: MarkerShape,
     markersize: f64,
+    markerfacecolor: Option<Color>,
+    markeredgecolor: Option<Color>,
+    markeredgewidth: Option<f64>,
     alpha: f32,
     step: StepMode,
     mapper: &DataMapper2D<'_>,
@@ -3469,11 +3496,19 @@ fn tessellate_line(
     }
 
     if marker != MarkerShape::None && markersize > 0.0 {
+        let m_fill = markerfacecolor.unwrap_or(color);
+        let m_edge = markeredgecolor.filter(|ec| ec.a > 0.0);
+        let m_ew = match (m_edge, markeredgewidth) {
+            (Some(_), Some(w)) if w.is_finite() && w >= 0.0 => w,
+            (Some(_), _) => sb.theme.patch_linewidth.max(0.8),
+            (None, _) => 0.0,
+        };
         if sb.options.instanced_markers
             && let Some(shape_id) = marker_shape_id(marker)
         {
             let inst_start = sb.marker_instances.len() as u32;
-            let fill = color_to_arr(color, alpha);
+            let fill = color_to_arr(m_fill, alpha);
+            let edge = m_edge.map(|ec| color_to_arr(ec, alpha)).unwrap_or([0.0; 4]);
             let rad = (0.5 * markersize) as f32;
             for i in 0..n {
                 if let Some((px, py)) = mapper.map_point(x[i], y[i]) {
@@ -3483,8 +3518,8 @@ fn tessellate_line(
                         radius: rad,
                         shape_id,
                         fill_color: fill,
-                        edge_color: [0.0; 4],
-                        edge_width: 0.0,
+                        edge_color: edge,
+                        edge_width: m_ew as f32,
                     });
                 }
             }
@@ -3494,7 +3529,7 @@ fn tessellate_line(
             for i in 0..n {
                 if let Some((px, py)) = mapper.map_point(x[i], y[i]) {
                     sb.b2
-                        .push_marker(marker, px, py, markersize, color, None, 0.0, alpha);
+                        .push_marker(marker, px, py, markersize, m_fill, m_edge, m_ew, alpha);
                 }
             }
         }
@@ -6541,7 +6576,13 @@ fn tessellate_legend_swatch(
 ) {
     let cy = sr.center_y();
     let col = entry.color;
-    let ew = if item_ec.is_some() { 0.7 } else { 0.0 };
+    let m_fill = entry.markerfacecolor.unwrap_or(col);
+    let m_edge = item_ec.filter(|ec| ec.a > 0.0);
+    let ew = match (m_edge, entry.markeredgewidth) {
+        (Some(_), Some(w)) if w.is_finite() && w >= 0.0 => w,
+        (Some(_), _) => 0.7,
+        (None, _) => 0.0,
+    };
     match &entry.kind {
         LegendSwatchKind::Line {
             linewidth,
@@ -6561,7 +6602,7 @@ fn tessellate_legend_swatch(
                     .filter(|s| s.is_finite() && *s > 0.0)
                     .map(|s| s.min((sr.height * 1.4).max(3.5)))
                     .unwrap_or_else(|| theme.marker_size.min(sr.height.max(3.5)));
-                b2.push_marker(*marker, sr.center_x(), cy, msize, col, item_ec, ew, 1.0);
+                b2.push_marker(*marker, sr.center_x(), cy, msize, m_fill, m_edge, ew, 1.0);
             }
         }
         LegendSwatchKind::Marker { marker } => {
@@ -6569,7 +6610,7 @@ fn tessellate_legend_swatch(
                 .filter(|s| s.is_finite() && *s > 0.0)
                 .map(|s| s.min((sr.height * 1.4).max(3.5)))
                 .unwrap_or_else(|| theme.marker_size.min((sr.height * 0.95).max(3.5)));
-            b2.push_marker(*marker, sr.center_x(), cy, msize, col, item_ec, ew, 1.0);
+            b2.push_marker(*marker, sr.center_x(), cy, msize, m_fill, m_edge, ew, 1.0);
         }
         LegendSwatchKind::Patch => {
             b2.push_rect(sr.x, sr.y, sr.width, sr.height, color_to_arr(col, 1.0));
@@ -6578,14 +6619,16 @@ fn tessellate_legend_swatch(
                 tessellate_v3::push_hatch_rect(b2, sr.x, sr.y, sr.width, sr.height, hatch, hcol);
             }
             let ec = item_ec.unwrap_or(theme.patch_edgecolor);
-            b2.push_rect_outline(
-                sr.x,
-                sr.y,
-                sr.width,
-                sr.height,
-                theme.patch_linewidth,
-                color_to_arr(ec, 1.0),
-            );
+            if ec.a > 0.0 && theme.patch_linewidth > 0.0 {
+                b2.push_rect_outline(
+                    sr.x,
+                    sr.y,
+                    sr.width,
+                    sr.height,
+                    theme.patch_linewidth,
+                    color_to_arr(ec, 1.0),
+                );
+            }
         }
         LegendSwatchKind::Tuple(sub_entries) => {
             let n = sub_entries.len();

@@ -1483,6 +1483,9 @@ pub fn apply_curved_quiver(
             alpha,
             step: StepMode::None,
             zorder: base_zorder + (idx as i32),
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
         });
 
         if cfg.arrow_at_end {

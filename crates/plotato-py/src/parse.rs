@@ -404,7 +404,7 @@ pub fn parse_marker(s: &str) -> PyResult<MarkerShape> {
 
 pub fn parse_step_mode(s: &str) -> PyResult<StepMode> {
     match s.trim().to_ascii_lowercase().as_str() {
-        "" | "none" | "false" => Ok(StepMode::None),
+        "" | "none" | "false" | "default" => Ok(StepMode::None),
         "pre" | "steps-pre" => Ok(StepMode::Pre),
         "mid" | "steps-mid" => Ok(StepMode::Mid),
         "post" | "steps" | "steps-post" => Ok(StepMode::Post),
@@ -558,7 +558,25 @@ pub fn parse_theme_override(obj: &Bound<'_, PyAny>) -> PyResult<ThemeOverride> {
             "spines_left" => ov.spines_left = Some(v.extract::<bool>()?),
             "axes_grid" => ov.axes_grid = Some(v.extract::<bool>()?),
             "axes_grid_minor" => ov.axes_grid_minor = Some(v.extract::<bool>()?),
-            "cycle" => ov.cycle = Some(v.extract::<String>()?),
+            "cycle" => {
+                if let Ok(s) = v.extract::<String>() {
+                    ov.cycle = Some(s);
+                } else if let Ok(list) = v.extract::<Vec<String>>() {
+                    let mut hexes = Vec::with_capacity(list.len());
+                    for item in &list {
+                        let col = parse_color_spec(item, None)?;
+                        let r = (col.r.clamp(0.0, 1.0) * 255.0).round() as u8;
+                        let g = (col.g.clamp(0.0, 1.0) * 255.0).round() as u8;
+                        let b = (col.b.clamp(0.0, 1.0) * 255.0).round() as u8;
+                        hexes.push(format!("#{r:02x}{g:02x}{b:02x}"));
+                    }
+                    ov.cycle = Some(hexes.join(","));
+                } else {
+                    return Err(PyValueError::new_err(
+                        "theme override 'cycle' must be a cycle name or sequence of color strings",
+                    ));
+                }
+            }
             "cmap_sequential" => ov.cmap_sequential = Some(v.extract::<String>()?),
             "cmap_diverging" => ov.cmap_diverging = Some(v.extract::<String>()?),
             other => {
@@ -2211,7 +2229,36 @@ fn parse_single_legend_entry(
     let edgecolor = match dict.get_item("edgecolor")? {
         Some(v) if !v.is_none() => {
             let s: String = v.extract()?;
-            Some(parse_color_spec(&s, Some(cycle))?)
+            let low = s.trim().to_ascii_lowercase();
+            if low == "none" || low == "transparent" {
+                Some(Color::TRANSPARENT)
+            } else {
+                Some(parse_color_spec(&s, Some(cycle))?)
+            }
+        }
+        _ => None,
+    };
+    let markerfacecolor = match dict.get_item("markerfacecolor")? {
+        Some(v) if !v.is_none() => {
+            let s: String = v.extract()?;
+            let low = s.trim().to_ascii_lowercase();
+            if low == "none" || low == "transparent" {
+                Some(Color::TRANSPARENT)
+            } else {
+                Some(parse_color_spec(&s, Some(cycle))?)
+            }
+        }
+        _ => None,
+    };
+    let markeredgewidth = match dict.get_item("markeredgewidth")? {
+        Some(v) if !v.is_none() => {
+            let w: f64 = v.extract()?;
+            if !w.is_finite() || w < 0.0 {
+                return Err(PyValueError::new_err(format!(
+                    "legend entry markeredgewidth must be finite and >= 0, got {w}"
+                )));
+            }
+            Some(w)
         }
         _ => None,
     };
@@ -2230,6 +2277,8 @@ fn parse_single_legend_entry(
         kind,
         markersize,
         edgecolor,
+        markerfacecolor,
+        markeredgewidth,
         hatch,
     })
 }

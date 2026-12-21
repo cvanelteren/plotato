@@ -7,7 +7,7 @@ import json
 import os
 import sys
 import weakref
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, overload
 
@@ -7921,8 +7921,16 @@ def show(*args: Any, **kwargs: Any) -> None:
     return None
 
 
-def use_style(style: str) -> str:
-    """Set the active global Plotato theme (`rc['theme']`)."""
+def use_style(style: str | Mapping[str, Any] | Sequence[Any]) -> str:
+    """Set the active global Plotato theme (``rc['theme']``) or apply an rc style dict/list."""
+    if isinstance(style, Mapping):
+        rc.update(style)
+        return str(rc["theme"])
+    if isinstance(style, (list, tuple)):
+        last = str(rc["theme"])
+        for entry in style:
+            last = use_style(entry)
+        return last
     rc["theme"] = str(style)
     return str(rc["theme"])
 

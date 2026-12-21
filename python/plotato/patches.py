@@ -1260,6 +1260,14 @@ class Line2D:
         marker: str | None = None,
         markersize: float | None = None,
         ms: float | None = None,
+        markerfacecolor: Any = None,
+        mfc: Any = None,
+        markeredgecolor: Any = None,
+        mec: Any = None,
+        markeredgewidth: float | None = None,
+        mew: float | None = None,
+        drawstyle: str | None = None,
+        ds: str | None = None,
         alpha: float | None = 1.0,
         label: str | None = None,
         zorder: float | None = None,
@@ -1275,6 +1283,14 @@ class Line2D:
             linestyle = ls
         if markersize is None and ms is not None:
             markersize = ms
+        if markerfacecolor is None and mfc is not None:
+            markerfacecolor = mfc
+        if markeredgecolor is None and mec is not None:
+            markeredgecolor = mec
+        if markeredgewidth is None and mew is not None:
+            markeredgewidth = mew
+        if drawstyle is None and ds is not None:
+            drawstyle = ds
 
         self._xdata: np.ndarray = np.asarray(xdata, dtype=np.float64).ravel()
         self._ydata: np.ndarray = np.asarray(ydata, dtype=np.float64).ravel()
@@ -1285,6 +1301,12 @@ class Line2D:
         self._markersize: float | None = (
             None if markersize is None else float(markersize)
         )
+        self._markerfacecolor: Any = markerfacecolor
+        self._markeredgecolor: Any = markeredgecolor
+        self._markeredgewidth: float | None = (
+            None if markeredgewidth is None else float(markeredgewidth)
+        )
+        self._drawstyle: str | None = drawstyle
         self._alpha: float | None = None if alpha is None else float(alpha)
         self._label: str = "" if label is None else str(label)
         self._zorder: float | None = None if zorder is None else float(zorder)
@@ -1350,6 +1372,42 @@ class Line2D:
         self._markersize = None if ms is None else float(ms)
 
     set_ms = set_markersize
+
+    def get_markerfacecolor(self) -> Any:
+        return self._markerfacecolor
+
+    def set_markerfacecolor(self, color: Any) -> None:
+        self._markerfacecolor = color
+
+    get_mfc = get_markerfacecolor
+    set_mfc = set_markerfacecolor
+
+    def get_markeredgecolor(self) -> Any:
+        return self._markeredgecolor
+
+    def set_markeredgecolor(self, color: Any) -> None:
+        self._markeredgecolor = color
+
+    get_mec = get_markeredgecolor
+    set_mec = set_markeredgecolor
+
+    def get_markeredgewidth(self) -> float | None:
+        return self._markeredgewidth
+
+    def set_markeredgewidth(self, ew: float | None) -> None:
+        self._markeredgewidth = None if ew is None else float(ew)
+
+    get_mew = get_markeredgewidth
+    set_mew = set_markeredgewidth
+
+    def get_drawstyle(self) -> str | None:
+        return self._drawstyle
+
+    def set_drawstyle(self, drawstyle: str | None) -> None:
+        self._drawstyle = drawstyle
+
+    get_ds = get_drawstyle
+    set_ds = set_drawstyle
 
     def get_alpha(self) -> float | None:
         return self._alpha
@@ -2233,6 +2291,24 @@ def _draw_line2d(ax: Any, line: Any) -> None:
     raw_ms = get_ms() if callable(get_ms) else getattr(line, "markersize", None)
     ms = None if raw_ms is None else float(raw_ms)
 
+    get_mfc = getattr(line, "get_markerfacecolor", None)
+    mfc = _coerce_color(
+        get_mfc() if callable(get_mfc) else getattr(line, "markerfacecolor", None)
+    )
+
+    get_mec = getattr(line, "get_markeredgecolor", None)
+    mec = _coerce_color(
+        get_mec() if callable(get_mec) else getattr(line, "markeredgecolor", None)
+    )
+
+    get_mew = getattr(line, "get_markeredgewidth", None)
+    raw_mew = get_mew() if callable(get_mew) else getattr(line, "markeredgewidth", None)
+    mew = None if raw_mew is None else float(raw_mew)
+
+    get_ds = getattr(line, "get_drawstyle", None)
+    raw_ds = get_ds() if callable(get_ds) else getattr(line, "drawstyle", None)
+    step = None if raw_ds is None else str(raw_ds)
+
     get_alpha = getattr(line, "get_alpha", None)
     raw_alpha = get_alpha() if callable(get_alpha) else getattr(line, "alpha", 1.0)
     alpha = 1.0 if raw_alpha is None else float(np.clip(raw_alpha, 0.0, 1.0))
@@ -2259,7 +2335,11 @@ def _draw_line2d(ax: Any, line: Any) -> None:
         linestyle=ls,
         marker=marker,
         markersize=ms,
+        markerfacecolor=mfc,
+        markeredgecolor=mec,
+        markeredgewidth=mew,
         alpha=alpha,
+        step=step,
         zorder=zorder,
     )
 

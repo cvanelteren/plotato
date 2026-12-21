@@ -3002,6 +3002,22 @@ class Cycle:
                     for pk, pv in item._props.items():
                         if pk != "color":
                             merged_props.setdefault(pk, []).extend(pv)
+                elif hasattr(item, "by_key") and callable(item.by_key):
+                    derived_name = derived_name or "custom"
+                    cyc_colors = _extract_cycler_colors(item)
+                    if cyc_colors:
+                        item_colors = list(cyc_colors)
+                        if rv_val:
+                            item_colors = list(reversed(item_colors))
+                        base_colors.extend(item_colors)
+                    try:
+                        bk = item.by_key()
+                        if isinstance(bk, Mapping):
+                            for pk, pv in bk.items():
+                                if pk != "color" and isinstance(pv, Sequence):
+                                    merged_props.setdefault(pk, []).extend(list(pv))
+                    except Exception:
+                        pass
                 elif isinstance(item, Colormap):
                     cm = Colormap(
                         item,
@@ -3236,12 +3252,41 @@ class Cycle:
         return f"Cycle({self.name!r}, props={self._props!r})"
 
 
+def _extract_cycler_colors(cycle: Any) -> list[str] | None:
+    """Extract normalized hex color strings from a Matplotlib ``cycler.Cycler`` object."""
+    if not (hasattr(cycle, "by_key") and callable(cycle.by_key)):
+        return None
+    try:
+        bk = cycle.by_key()
+        if isinstance(bk, Mapping):
+            raw_cols = bk.get("color") or bk.get("c")
+            if raw_cols is not None:
+                return [to_hex(c) for c in raw_cols]
+    except Exception:
+        pass
+    try:
+        cols: list[str] = []
+        for entry in cycle:
+            if isinstance(entry, Mapping):
+                c = entry.get("color", entry.get("c"))
+                if c is not None:
+                    cols.append(to_hex(c))
+        if cols:
+            return cols
+    except Exception:
+        pass
+    return None
+
+
 def resolve_cycle_spec(cycle: Any) -> Any:
-    """Convert a `Cycle` or `Colormap` helper into a list of hex strings acceptable by Rust `parse_cycle`."""
+    """Convert a `Cycle`, `Colormap`, or Matplotlib `Cycler` into a spec acceptable by Rust `parse_cycle`."""
     if isinstance(cycle, Cycle):
         return cycle.to_plotato_cycle()
     if isinstance(cycle, Colormap):
         return cycle.colors(cycle.discrete or 6)
+    cyc_cols = _extract_cycler_colors(cycle)
+    if cyc_cols is not None:
+        return cyc_cols
     if isinstance(cycle, str):
         custom = _lookup_custom_cycle(cycle.strip())
         if custom is not None:

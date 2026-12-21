@@ -299,6 +299,7 @@ fn push_arrow_2d(
     b2.push_convex_poly(&head, col);
 }
 
+#[allow(dead_code)]
 pub(crate) fn tessellate_single_ref_line_2d(
     sb: &mut SceneBuilder<'_>,
     patch: &PatchSpec,
@@ -365,8 +366,8 @@ pub(crate) fn tessellate_reference_patches_2d(
         .filter(|p| {
             matches!(
                 p,
-                PatchSpec::HSpan { .. }
-                    | PatchSpec::VSpan { .. }
+                PatchSpec::HSpan { zorder: None, .. }
+                    | PatchSpec::VSpan { zorder: None, .. }
                     | PatchSpec::HLine { zorder: None, .. }
                     | PatchSpec::VLine { zorder: None, .. }
             )
@@ -464,6 +465,7 @@ pub(crate) fn tessellate_patches_2d(
                 color,
                 alpha,
                 edgecolor,
+                linewidth,
                 hatch,
                 ..
             } => {
@@ -483,15 +485,13 @@ pub(crate) fn tessellate_patches_2d(
                         let hcol = resolve_hatch_color(*color, *edgecolor, theme, *alpha);
                         push_hatch_rect(&mut sb.b2, rx, ry, rw, rh, eff_h, hcol);
                     }
-                    if let Some(ec) = edgecolor {
-                        sb.b2.push_rect_outline(
-                            rx,
-                            ry,
-                            rw,
-                            rh,
-                            theme.patch_linewidth,
-                            color_to_arr(*ec, *alpha),
-                        );
+                    let lw = linewidth.unwrap_or(theme.patch_linewidth);
+                    if let Some(ec) = edgecolor
+                        && ec.a > 0.0
+                        && lw > 0.0
+                    {
+                        sb.b2
+                            .push_rect_outline(rx, ry, rw, rh, lw, color_to_arr(*ec, *alpha));
                     }
                 }
             }
@@ -503,6 +503,7 @@ pub(crate) fn tessellate_patches_2d(
                 color,
                 alpha,
                 edgecolor,
+                linewidth,
                 hatch,
                 ..
             } => {
@@ -522,15 +523,13 @@ pub(crate) fn tessellate_patches_2d(
                         let hcol = resolve_hatch_color(*color, *edgecolor, theme, *alpha);
                         push_hatch_rect(&mut sb.b2, rx, ry, rw, rh, eff_h, hcol);
                     }
-                    if let Some(ec) = edgecolor {
-                        sb.b2.push_rect_outline(
-                            rx,
-                            ry,
-                            rw,
-                            rh,
-                            theme.patch_linewidth,
-                            color_to_arr(*ec, *alpha),
-                        );
+                    let lw = linewidth.unwrap_or(theme.patch_linewidth);
+                    if let Some(ec) = edgecolor
+                        && ec.a > 0.0
+                        && lw > 0.0
+                    {
+                        sb.b2
+                            .push_rect_outline(rx, ry, rw, rh, lw, color_to_arr(*ec, *alpha));
                     }
                 }
             }

@@ -182,6 +182,9 @@ fn main() {
             step: plotato_core::StepMode::None,
             label: None,
             zorder: 2,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
         });
         bench_case("3-col line(100k) random", fig, |f, i| {
             let s = 0.01 * i as f64;

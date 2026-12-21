@@ -950,18 +950,22 @@ fn render_legend_swatch(
                 let msize = item_ms
                     .unwrap_or(theme.marker_size)
                     .min((sr.height * 1.15).max(3.5));
-                let edge_w = if item_edge.is_some() {
-                    theme.patch_linewidth.max(0.5)
-                } else {
-                    0.0
-                };
+                let mfc = entry.markerfacecolor.unwrap_or(col);
+                let edge_w = entry
+                    .markeredgewidth
+                    .filter(|w| w.is_finite() && *w >= 0.0)
+                    .unwrap_or(if item_edge.is_some() {
+                        theme.patch_linewidth.max(0.5)
+                    } else {
+                        0.0
+                    });
                 push_marker(
                     out,
                     *marker,
                     sr.center_x(),
                     cy,
                     msize,
-                    col,
+                    mfc,
                     item_edge,
                     edge_w,
                     1.0,
@@ -972,18 +976,22 @@ fn render_legend_swatch(
             let msize = item_ms
                 .unwrap_or(theme.marker_size)
                 .min((sr.height * 1.1).max(3.5));
-            let edge_w = if item_edge.is_some() {
-                theme.patch_linewidth.max(0.5)
-            } else {
-                0.0
-            };
+            let mfc = entry.markerfacecolor.unwrap_or(col);
+            let edge_w = entry
+                .markeredgewidth
+                .filter(|w| w.is_finite() && *w >= 0.0)
+                .unwrap_or(if item_edge.is_some() {
+                    theme.patch_linewidth.max(0.5)
+                } else {
+                    0.0
+                });
             push_marker(
                 out,
                 *marker,
                 sr.center_x(),
                 cy,
                 msize,
-                col,
+                mfc,
                 item_edge,
                 edge_w,
                 1.0,

@@ -907,6 +907,9 @@ pub fn apply_parallel_coords(
                     alpha,
                     step: StepMode::None,
                     zorder,
+                    markerfacecolor: None,
+                    markeredgecolor: None,
+                    markeredgewidth: None,
                 });
                 curve_count += 1;
             }
@@ -1196,6 +1199,9 @@ pub fn apply_radar(
             alpha: 0.9,
             step: StepMode::None,
             zorder: -20,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
         });
 
         if cfg.show_ring_labels {
@@ -1227,6 +1233,9 @@ pub fn apply_radar(
             alpha: 0.9,
             step: StepMode::None,
             zorder: -19,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
         });
 
         if cfg.show_labels {
@@ -1311,6 +1320,9 @@ pub fn apply_radar(
             alpha: 1.0,
             step: StepMode::None,
             zorder: 10 + (s_idx as i32),
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
         });
     }
 

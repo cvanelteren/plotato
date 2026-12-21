@@ -27,6 +27,28 @@ const SANS_CANDIDATES: &[&str] = &[
     "Nimbus Sans",
 ];
 
+const SERIF_CANDIDATES: &[&str] = &[
+    "STIXGeneral",
+    "STIX Two Text",
+    "DejaVu Serif",
+    "Liberation Serif",
+    "Noto Serif",
+    "TeX Gyre Termes",
+    "Times New Roman",
+    "Times",
+    "Nimbus Roman",
+    "Georgia",
+];
+
+const MONO_CANDIDATES: &[&str] = &[
+    "DejaVu Sans Mono",
+    "Liberation Mono",
+    "Noto Sans Mono",
+    "JetBrains Mono",
+    "Courier New",
+    "Nimbus Mono PS",
+];
+
 #[derive(Clone)]
 pub(crate) struct LoadedFont {
     pub font: Font,
@@ -40,11 +62,13 @@ pub(crate) struct FontPack {
 }
 
 type CustomDefaultFontsCache = RwLock<Option<(u64, &'static FontPack)>>;
+type FamilyFontsCache = RwLock<HashMap<(u64, String), &'static FontPack>>;
 type RegisteredFontDbCache = RwLock<Option<(u64, Arc<fontdb::Database>)>>;
 
 static FONT_DB: OnceLock<fontdb::Database> = OnceLock::new();
 static DEFAULT_FONTS: OnceLock<Result<FontPack, String>> = OnceLock::new();
 static CUSTOM_DEFAULT_FONTS: OnceLock<CustomDefaultFontsCache> = OnceLock::new();
+static FAMILY_FONTS_CACHE: OnceLock<FamilyFontsCache> = OnceLock::new();
 static REGISTERED_FONT_DB: OnceLock<RegisteredFontDbCache> = OnceLock::new();
 
 fn system_font_db() -> &'static fontdb::Database {
@@ -162,6 +186,122 @@ pub(crate) fn load_default_fonts() -> Result<&'static FontPack, PdfError> {
     };
 
     *guard = Some((generation, pack));
+    Ok(pack)
+}
+
+fn load_font_for_family_spec(
+    user_db: Option<&fontdb::Database>,
+    sys_db: &fontdb::Database,
+    family_spec: &str,
+    weight: fontdb::Weight,
+) -> Option<LoadedFont> {
+    let query_name = |name: &str| -> Option<LoadedFont> {
+        if let Some(udb) = user_db
+            && let Some(loaded) = query_family_face(udb, name, weight)
+        {
+            return Some(loaded);
+        }
+        query_family_face(sys_db, name, weight)
+    };
+    let query_generic = |generic: fontdb::Family<'_>, candidates: &[&str]| -> Option<LoadedFont> {
+        for &cand in candidates {
+            if let Some(loaded) = query_name(cand) {
+                return Some(loaded);
+            }
+        }
+        let q = fontdb::Query {
+            families: &[generic],
+            weight,
+            stretch: fontdb::Stretch::Normal,
+            style: fontdb::Style::Normal,
+        };
+        if let Some(udb) = user_db
+            && let Some(id) = udb.query(&q)
+            && let Some(loaded) = try_load_face(udb, id)
+        {
+            return Some(loaded);
+        }
+        if let Some(id) = sys_db.query(&q)
+            && let Some(loaded) = try_load_face(sys_db, id)
+        {
+            return Some(loaded);
+        }
+        None
+    };
+
+    for raw in family_spec.split(',') {
+        let tok = raw.trim().trim_matches(|c| c == '\'' || c == '"');
+        if tok.is_empty() {
+            continue;
+        }
+        match tok.to_ascii_lowercase().as_str() {
+            "serif" => {
+                if let Some(f) = query_generic(fontdb::Family::Serif, SERIF_CANDIDATES) {
+                    return Some(f);
+                }
+            }
+            "sans-serif" | "sans" | "sans serif" => {
+                if let Some(f) = query_generic(fontdb::Family::SansSerif, SANS_CANDIDATES) {
+                    return Some(f);
+                }
+            }
+            "monospace" | "mono" => {
+                if let Some(f) = query_generic(fontdb::Family::Monospace, MONO_CANDIDATES) {
+                    return Some(f);
+                }
+            }
+            _ => {
+                if let Some(f) = query_name(tok) {
+                    return Some(f);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// Load a [`FontPack`] matching a theme's `font_family` (supporting comma-separated CSS/rc
+/// stacks like `"STIXGeneral, DejaVu Serif, serif"`, `"serif"`, `"monospace"`, or custom names).
+pub(crate) fn load_fonts_for_family(family_spec: &str) -> Result<&'static FontPack, PdfError> {
+    let trimmed = family_spec.trim();
+    if trimmed.is_empty()
+        || trimmed.eq_ignore_ascii_case("TeX Gyre Heros")
+        || trimmed.eq_ignore_ascii_case("sans-serif")
+    {
+        return load_default_fonts();
+    }
+
+    let generation = plotato_style::font_registry_generation();
+    let cache_key = (generation, trimmed.to_string());
+    let lock = FAMILY_FONTS_CACHE.get_or_init(|| RwLock::new(HashMap::new()));
+    if let Some(&pack) = lock
+        .read()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&cache_key)
+    {
+        return Ok(pack);
+    }
+
+    let sys_db = system_font_db();
+    let user_db_arc = if generation > 0 {
+        Some(registered_font_db(generation))
+    } else {
+        None
+    };
+    let user_db = user_db_arc.as_deref().filter(|db| !db.is_empty());
+
+    let regular = load_font_for_family_spec(user_db, sys_db, trimmed, fontdb::Weight::NORMAL);
+    let pack: &'static FontPack = if let Some(reg) = regular {
+        let bold = load_font_for_family_spec(user_db, sys_db, trimmed, fontdb::Weight::BOLD)
+            .unwrap_or_else(|| reg.clone());
+        Box::leak(Box::new(FontPack { regular: reg, bold }))
+    } else {
+        load_default_fonts()?
+    };
+
+    lock.write()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(cache_key, pack);
     Ok(pack)
 }
 

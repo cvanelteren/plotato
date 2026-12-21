@@ -2559,6 +2559,8 @@ mod tests {
                 markersize: None,
                 edgecolor: None,
                 hatch: None,
+                markerfacecolor: None,
+                markeredgewidth: None,
             }],
             title: Some(r"Params ($\mathbf{k}$)".to_string()),
             ncols: None,
@@ -2686,6 +2688,9 @@ mod tests {
             alpha: 1.0,
             step: StepMode::None,
             zorder: 1,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
         });
         twin.set_ylabel(r"Twin $\sigma$");
         let ax0 = fig.axes_mut(0).unwrap();
@@ -2718,6 +2723,9 @@ mod tests {
             alpha: 1.0,
             step: StepMode::None,
             zorder: 1,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
         });
 
         // Panel 2: Pie
@@ -2829,6 +2837,9 @@ mod tests {
             alpha: 1.0,
             step: plotato_core::StepMode::None,
             zorder: 2,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
         });
         ax0.insets.push(InsetSpec {
             bounds_frac: [0.55, 0.55, 0.38, 0.35],
@@ -2910,6 +2921,9 @@ mod tests {
                 alpha: 1.0,
                 step: plotato_core::StepMode::None,
                 zorder: 0,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
         }
         {

@@ -596,6 +596,9 @@ pub fn apply_bifurcation(
             alpha,
             step: StepMode::None,
             zorder: base_z,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
         });
     }
 
@@ -833,6 +836,9 @@ pub fn apply_trajectory(
             alpha,
             step: StepMode::None,
             zorder: base_z,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
         });
 
         if seg_len > 1e-12 {

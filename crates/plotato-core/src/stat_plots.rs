@@ -1127,6 +1127,9 @@ pub fn apply_qqplot(
         alpha: 0.92,
         step: StepMode::None,
         zorder: zorder_line,
+        markerfacecolor: None,
+        markeredgecolor: None,
+        markeredgewidth: None,
     });
 
     // 3. Empirical vs theoretical quantile scatter points.
@@ -1304,6 +1307,8 @@ pub fn apply_bland_altman(
             edgecolor: None,
             label: None,
             hatch: HatchPattern::None,
+            linewidth: None,
+            zorder: None,
         });
     }
 

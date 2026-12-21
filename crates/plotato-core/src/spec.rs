@@ -178,7 +178,14 @@ fn effective_theme_from<'a>(
     if let Some(ref fam) = ov.font_family
         && !fam.trim().is_empty()
     {
-        t.font_families.insert(0, fam.trim().to_string());
+        let parts: Vec<String> = fam
+            .split(',')
+            .map(|s| s.trim().trim_matches('"').trim_matches('\'').to_string())
+            .filter(|s| !s.is_empty())
+            .collect();
+        for (i, part) in parts.into_iter().enumerate() {
+            t.font_families.insert(i, part);
+        }
     }
     if let Some(v) = ov.spines_top {
         t.axes_spines.top = v;
@@ -198,10 +205,25 @@ fn effective_theme_from<'a>(
     if let Some(v) = ov.axes_grid_minor {
         t.axes_grid_minor = v;
     }
-    if let Some(ref cyc_name) = ov.cycle
-        && let Ok(cyc) = ColorCycle::by_name(cyc_name)
-    {
-        t.cycle = cyc;
+    if let Some(ref cyc_name) = ov.cycle {
+        if let Ok(cyc) = ColorCycle::by_name(cyc_name) {
+            t.cycle = cyc;
+        } else if cyc_name.contains(',') || cyc_name.trim_start().starts_with('#') {
+            let colors: Vec<Color> = cyc_name
+                .split(',')
+                .filter_map(|part| {
+                    let s = part.trim();
+                    if s.is_empty() {
+                        None
+                    } else {
+                        Color::from_hex(s).ok()
+                    }
+                })
+                .collect();
+            if !colors.is_empty() {
+                t.cycle = ColorCycle::new("custom", colors);
+            }
+        }
     }
     if let Some(ref cm) = ov.cmap_sequential {
         t.cmap_sequential = cm.clone();
@@ -1447,6 +1469,9 @@ impl AxesSpec {
             alpha: 1.0,
             step: StepMode::None,
             zorder,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
         });
         self
     }
@@ -2343,6 +2368,10 @@ pub enum PatchSpec {
         label: Option<String>,
         #[serde(default)]
         hatch: HatchPattern,
+        #[serde(default)]
+        linewidth: Option<f64>,
+        #[serde(default)]
+        zorder: Option<i32>,
     },
     VSpan {
         xmin: f64,
@@ -2355,6 +2384,10 @@ pub enum PatchSpec {
         label: Option<String>,
         #[serde(default)]
         hatch: HatchPattern,
+        #[serde(default)]
+        linewidth: Option<f64>,
+        #[serde(default)]
+        zorder: Option<i32>,
     },
     Rect {
         x: f64,
@@ -2428,6 +2461,8 @@ impl PatchSpec {
                 markersize: None,
                 edgecolor: None,
                 hatch: None,
+                markerfacecolor: None,
+                markeredgewidth: None,
             }),
             Self::HSpan {
                 color,
@@ -2449,6 +2484,8 @@ impl PatchSpec {
                 markersize: None,
                 edgecolor: *edgecolor,
                 hatch: if hatch.is_none() { None } else { Some(*hatch) },
+                markerfacecolor: None,
+                markeredgewidth: None,
             }),
             _ => None,
         }
@@ -2564,6 +2601,12 @@ pub enum SeriesSpec {
         linestyle: LineStyle,
         marker: MarkerShape,
         markersize: f64,
+        #[serde(default)]
+        markerfacecolor: Option<Color>,
+        #[serde(default)]
+        markeredgecolor: Option<Color>,
+        #[serde(default)]
+        markeredgewidth: Option<f64>,
         alpha: f32,
         step: StepMode,
         zorder: i32,
@@ -2909,6 +2952,9 @@ impl SeriesSpec {
                 linestyle,
                 marker,
                 markersize,
+                markerfacecolor,
+                markeredgecolor,
+                markeredgewidth,
                 ..
             } => Some(LegendEntry {
                 label,
@@ -2923,7 +2969,9 @@ impl SeriesSpec {
                 } else {
                     None
                 },
-                edgecolor: None,
+                edgecolor: *markeredgecolor,
+                markerfacecolor: *markerfacecolor,
+                markeredgewidth: *markeredgewidth,
                 hatch: None,
             }),
             Self::Scatter {
@@ -2943,6 +2991,8 @@ impl SeriesSpec {
                     .map(f64::sqrt),
                 edgecolor: *edgecolor,
                 hatch: None,
+                markerfacecolor: None,
+                markeredgewidth: None,
             }),
             Self::Bar {
                 color,
@@ -2968,6 +3018,8 @@ impl SeriesSpec {
                 markersize: None,
                 edgecolor: *edgecolor,
                 hatch: if hatch.is_none() { None } else { Some(*hatch) },
+                markerfacecolor: None,
+                markeredgewidth: None,
             }),
             Self::BoxPlot {
                 color,
@@ -2981,6 +3033,8 @@ impl SeriesSpec {
                 markersize: None,
                 edgecolor: Some(*edgecolor),
                 hatch: if hatch.is_none() { None } else { Some(*hatch) },
+                markerfacecolor: None,
+                markeredgewidth: None,
             }),
             Self::ViolinPlot {
                 color, edgecolor, ..
@@ -2991,6 +3045,8 @@ impl SeriesSpec {
                 markersize: None,
                 edgecolor: Some(*edgecolor),
                 hatch: None,
+                markerfacecolor: None,
+                markeredgewidth: None,
             }),
             Self::ErrorBar {
                 color,
@@ -3013,6 +3069,8 @@ impl SeriesSpec {
                 },
                 edgecolor: None,
                 hatch: None,
+                markerfacecolor: None,
+                markeredgewidth: None,
             }),
             Self::Stem {
                 line_color,
@@ -3030,6 +3088,8 @@ impl SeriesSpec {
                 markersize: Some(*markersize),
                 edgecolor: None,
                 hatch: None,
+                markerfacecolor: None,
+                markeredgewidth: None,
             }),
             Self::StreamPlot {
                 color,
@@ -3055,6 +3115,8 @@ impl SeriesSpec {
                     markersize: None,
                     edgecolor: None,
                     hatch: None,
+                    markerfacecolor: None,
+                    markeredgewidth: None,
                 })
             }
             Self::Quiver {
@@ -3076,6 +3138,8 @@ impl SeriesSpec {
                 markersize: None,
                 edgecolor: None,
                 hatch: None,
+                markerfacecolor: None,
+                markeredgewidth: None,
             }),
             Self::Scatter3D { color, .. } => Some(LegendEntry {
                 label,
@@ -3086,6 +3150,8 @@ impl SeriesSpec {
                 markersize: None,
                 edgecolor: None,
                 hatch: None,
+                markerfacecolor: None,
+                markeredgewidth: None,
             }),
             Self::Mesh3D { face_color, .. } => Some(LegendEntry {
                 label,
@@ -3094,6 +3160,8 @@ impl SeriesSpec {
                 markersize: None,
                 edgecolor: None,
                 hatch: None,
+                markerfacecolor: None,
+                markeredgewidth: None,
             }),
             Self::Image { .. }
             | Self::QuadMesh { .. }
@@ -3159,6 +3227,10 @@ pub struct LegendEntry {
     pub markersize: Option<f64>,
     #[serde(default)]
     pub edgecolor: Option<Color>,
+    #[serde(default)]
+    pub markerfacecolor: Option<Color>,
+    #[serde(default)]
+    pub markeredgewidth: Option<f64>,
     #[serde(default)]
     pub hatch: Option<HatchPattern>,
 }
@@ -3492,6 +3564,8 @@ mod tests {
             edgecolor: None,
             label: Some("Band".to_string()),
             hatch: HatchPattern::None,
+            linewidth: None,
+            zorder: None,
         });
         fig.axes[0].add_patch(PatchSpec::VSpan {
             xmin: 1.0,
@@ -3503,6 +3577,8 @@ mod tests {
             edgecolor: Some(Color::BLACK),
             label: None,
             hatch: HatchPattern::None,
+            linewidth: None,
+            zorder: None,
         });
         fig.axes[0].add_patch(PatchSpec::Rect {
             x: 0.1,

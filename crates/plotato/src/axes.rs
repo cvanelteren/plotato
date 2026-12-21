@@ -466,6 +466,9 @@ impl<'a> AxesHandle<'a> {
             alpha: 1.0,
             step: mode,
             zorder,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
         });
         self
     }

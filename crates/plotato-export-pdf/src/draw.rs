@@ -1815,7 +1815,7 @@ fn render_axes_2d(
         // Underlay reference patches (HSpan/VSpan and default-zorder HLine/VLine)
         render_reference_patches_2d(surface, &ax.patches, &mapper, ax.config.hatch, theme, fonts)?;
 
-        // Interleave data series and explicit-zorder HLine/VLine patches by zorder
+        // Interleave data series and explicit-zorder HLine/VLine/HSpan/VSpan patches by zorder
         let mut items: Vec<(i32, u8, usize)> =
             Vec::with_capacity(ax.series.len() + ax.patches.len());
         for (i, s) in ax.series.iter().enumerate() {
@@ -1826,6 +1826,12 @@ fn render_axes_2d(
                 zorder: Some(z), ..
             }
             | PatchSpec::VLine {
+                zorder: Some(z), ..
+            }
+            | PatchSpec::HSpan {
+                zorder: Some(z), ..
+            }
+            | PatchSpec::VSpan {
                 zorder: Some(z), ..
             } = p
             {
@@ -1846,7 +1852,14 @@ fn render_axes_2d(
                     fonts,
                 )?;
             } else {
-                render_single_ref_line_2d(surface, &ax.patches[idx], &mapper);
+                render_patches_2d(
+                    surface,
+                    std::slice::from_ref(&ax.patches[idx]),
+                    &mapper,
+                    ax.config.hatch,
+                    theme,
+                    fonts,
+                )?;
             }
         }
 
@@ -3089,6 +3102,7 @@ fn render_annotations_2d(
 // PatchSpec Rendering (all 8 variants)
 // ---------------------------------------------------------------------------
 
+#[allow(dead_code)]
 fn render_single_ref_line_2d(
     surface: &mut Surface<'_>,
     patch: &PatchSpec,
@@ -3173,8 +3187,8 @@ fn render_reference_patches_2d(
         .filter(|p| {
             matches!(
                 p,
-                PatchSpec::HSpan { .. }
-                    | PatchSpec::VSpan { .. }
+                PatchSpec::HSpan { zorder: None, .. }
+                    | PatchSpec::VSpan { zorder: None, .. }
                     | PatchSpec::HLine { zorder: None, .. }
                     | PatchSpec::VLine { zorder: None, .. }
             )
@@ -3293,6 +3307,7 @@ fn render_patches_2d(
                 color,
                 alpha,
                 edgecolor,
+                linewidth,
                 hatch,
                 ..
             } => {
@@ -3301,9 +3316,10 @@ fn render_patches_2d(
                     let x1 = pb.x + xmax_frac * pb.width;
                     let rect = Rect::new(x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs());
                     let fill = Some(color.with_alpha(color.a * *alpha));
+                    let lw = linewidth.unwrap_or(theme.patch_linewidth);
                     let stroke = edgecolor
-                        .filter(|c| c.a > 0.0 && theme.patch_linewidth > 0.0)
-                        .map(|c| (c.with_alpha(c.a * *alpha), theme.patch_linewidth));
+                        .filter(|c| c.a > 0.0 && lw > 0.0)
+                        .map(|c| (c.with_alpha(c.a * *alpha), lw));
                     fill_stroke_rect(surface, rect, fill, None);
                     let eff_hatch = effective_hatch(*hatch, axes_hatch);
                     if !eff_hatch.is_none() {
@@ -3328,6 +3344,7 @@ fn render_patches_2d(
                 color,
                 alpha,
                 edgecolor,
+                linewidth,
                 hatch,
                 ..
             } => {
@@ -3336,9 +3353,10 @@ fn render_patches_2d(
                     let y1 = pb.bottom() - ymax_frac * pb.height;
                     let rect = Rect::new(x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs());
                     let fill = Some(color.with_alpha(color.a * *alpha));
+                    let lw = linewidth.unwrap_or(theme.patch_linewidth);
                     let stroke = edgecolor
-                        .filter(|c| c.a > 0.0 && theme.patch_linewidth > 0.0)
-                        .map(|c| (c.with_alpha(c.a * *alpha), theme.patch_linewidth));
+                        .filter(|c| c.a > 0.0 && lw > 0.0)
+                        .map(|c| (c.with_alpha(c.a * *alpha), lw));
                     fill_stroke_rect(surface, rect, fill, None);
                     let eff_hatch = effective_hatch(*hatch, axes_hatch);
                     if !eff_hatch.is_none() {
@@ -3586,6 +3604,9 @@ fn render_series_2d(
             linestyle,
             marker,
             markersize,
+            markerfacecolor,
+            markeredgecolor,
+            markeredgewidth,
             alpha,
             step,
             ..
@@ -3617,8 +3638,16 @@ fn render_series_2d(
             }
             if *marker != MarkerShape::None && *markersize > 0.0 {
                 let r = 0.5 * *markersize;
+                let mfc_base = markerfacecolor.unwrap_or(*color);
+                let mfc = mfc_base.with_alpha(mfc_base.a * alpha);
+                let mew = markeredgewidth
+                    .filter(|w| w.is_finite() && *w >= 0.0)
+                    .unwrap_or(if markeredgecolor.is_some() { 0.8 } else { 0.0 });
+                let medge = markeredgecolor
+                    .filter(|ec| ec.a > 0.0 && mew > 0.0)
+                    .map(|ec| (ec.with_alpha(ec.a * alpha), mew));
                 for pt in mapped_pts {
-                    draw_marker(surface, pt[0], pt[1], r, *marker, c, None);
+                    draw_marker(surface, pt[0], pt[1], r, *marker, mfc, medge);
                 }
             }
         }
@@ -13033,6 +13062,11 @@ fn render_legend_swatch_pdf(
     theme: &Theme,
 ) {
     let col = entry.color;
+    let m_fill = entry.markerfacecolor.unwrap_or(col);
+    let m_ew = entry
+        .markeredgewidth
+        .filter(|w| w.is_finite() && *w >= 0.0)
+        .unwrap_or_else(|| theme.patch_linewidth.max(0.4));
     match &entry.kind {
         LegendSwatchKind::Line {
             linewidth,
@@ -13059,9 +13093,17 @@ fn render_legend_swatch_pdf(
                     .map(|s| 0.5 * s)
                     .unwrap_or_else(|| (0.38 * sr.height).min(3.0));
                 let edge = item_edge
-                    .filter(|ec| ec.a > 0.0)
-                    .map(|ec| (ec, theme.patch_linewidth.max(0.4)));
-                draw_marker(surface, sr.center_x(), sr.center_y(), r, *marker, col, edge);
+                    .filter(|ec| ec.a > 0.0 && m_ew > 0.0)
+                    .map(|ec| (ec, m_ew));
+                draw_marker(
+                    surface,
+                    sr.center_x(),
+                    sr.center_y(),
+                    r,
+                    *marker,
+                    m_fill,
+                    edge,
+                );
             }
         }
         LegendSwatchKind::Marker { marker } => {
@@ -13075,9 +13117,17 @@ fn render_legend_swatch_pdf(
                 .map(|s| 0.5 * s)
                 .unwrap_or_else(|| (0.42 * sr.height).min(3.4));
             let edge = item_edge
-                .filter(|ec| ec.a > 0.0)
-                .map(|ec| (ec, theme.patch_linewidth.max(0.4)));
-            draw_marker(surface, sr.center_x(), sr.center_y(), r, shape, col, edge);
+                .filter(|ec| ec.a > 0.0 && m_ew > 0.0)
+                .map(|ec| (ec, m_ew));
+            draw_marker(
+                surface,
+                sr.center_x(),
+                sr.center_y(),
+                r,
+                shape,
+                m_fill,
+                edge,
+            );
         }
         LegendSwatchKind::Patch => {
             let edge_col = item_edge.unwrap_or(theme.patch_edgecolor);

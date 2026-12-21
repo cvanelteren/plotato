@@ -295,6 +295,9 @@ mod tests {
             alpha: 0.85,
             step: StepMode::Post,
             zorder: 2,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
         });
         ax.add_series(SeriesSpec::Line {
             x: vec![0.0, 1.0, 2.0],
@@ -308,6 +311,9 @@ mod tests {
             alpha: 1.0,
             step: StepMode::Mid,
             zorder: 1,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
         });
 
         let svg = render_svg(&fig).unwrap();
@@ -718,6 +724,8 @@ mod tests {
                     markersize: None,
                     edgecolor: None,
                     hatch: None,
+                    markerfacecolor: None,
+                    markeredgewidth: None,
                 },
                 LegendEntry {
                     label: "Patch".into(),
@@ -726,6 +734,8 @@ mod tests {
                     markersize: None,
                     edgecolor: None,
                     hatch: None,
+                    markerfacecolor: None,
+                    markeredgewidth: None,
                 },
             ]),
             Some("Key"),
@@ -865,6 +875,9 @@ mod tests {
             alpha: 1.0,
             step: StepMode::None,
             zorder: 2,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
         });
         ax.add_series(SeriesSpec::Scatter {
             x: vec![0.4, 2.2],
@@ -951,6 +964,9 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 2,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
             ax0.add_series(SeriesSpec::Scatter {
                 x: vec![-122.4, 2.35, 151.2],
@@ -1012,6 +1028,9 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 1,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
         }
 
@@ -1053,6 +1072,9 @@ mod tests {
             alpha: 1.0,
             step: StepMode::None,
             zorder: 2,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
         });
         ax.add_series(SeriesSpec::Scatter {
             x: vec![0.0, 25.0],
@@ -1286,6 +1308,8 @@ mod tests {
                 edgecolor: None,
                 label: Some("HSpan".into()),
                 hatch: HatchPattern::None,
+                linewidth: None,
+                zorder: None,
             });
             ax4.add_patch(PatchSpec::VSpan {
                 xmin: 1.0,
@@ -1297,6 +1321,8 @@ mod tests {
                 edgecolor: None,
                 label: None,
                 hatch: HatchPattern::None,
+                linewidth: None,
+                zorder: None,
             });
             ax4.add_patch(PatchSpec::Rect {
                 x: 3.0,
@@ -1630,6 +1656,8 @@ mod tests {
                 edgecolor: None,
                 label: None,
                 hatch: HatchPattern::Cross,
+                linewidth: None,
+                zorder: None,
             });
             ax3.add_patch(PatchSpec::VSpan {
                 xmin: 1.0,
@@ -1641,6 +1669,8 @@ mod tests {
                 edgecolor: None,
                 label: None,
                 hatch: HatchPattern::Plus,
+                linewidth: None,
+                zorder: None,
             });
             ax3.add_patch(PatchSpec::Rect {
                 x: 0.5,
@@ -2401,6 +2431,8 @@ mod tests {
                     markersize: Some(6.0),
                     edgecolor: Some(Color::WHITE),
                     hatch: None,
+                    markerfacecolor: None,
+                    markeredgewidth: None,
                 },
                 LegendEntry {
                     label: "Hatched".to_string(),
@@ -2409,6 +2441,8 @@ mod tests {
                     markersize: None,
                     edgecolor: Some(Color::BLACK),
                     hatch: Some(HatchPattern::Slash),
+                    markerfacecolor: None,
+                    markeredgewidth: None,
                 },
             ],
             title: None,

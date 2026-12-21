@@ -1308,6 +1308,9 @@ pub unsafe extern "C" fn plotato_add_line(
             alpha: 1.0,
             step: StepMode::None,
             zorder,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
         });
         Ok(())
     })
@@ -1390,6 +1393,9 @@ pub unsafe extern "C" fn plotato_add_line_styled(
             alpha,
             step,
             zorder,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
         });
         Ok(())
     })

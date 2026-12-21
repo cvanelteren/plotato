@@ -309,6 +309,9 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::Mid,
                 zorder: 1,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
             ax.add_series(SeriesSpec::ErrorBar {
                 x: vec![0.5, 1.5, 2.5],
@@ -764,6 +767,9 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 0,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
         }
 
@@ -1084,6 +1090,9 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 0,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
             // Scatter with mismatched shorter `sizes` slice and NaN entries
             ax.add_series(SeriesSpec::Scatter {
@@ -1115,6 +1124,9 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 2,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
         }
         {
@@ -1413,6 +1425,9 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 1,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
             ax.add_series(SeriesSpec::Bar {
                 positions: vec![0.5, 2.0, 4.0],
@@ -1491,6 +1506,9 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 2,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
             ax.add_series(SeriesSpec::Scatter {
                 x: vec![-74.0, -0.1, 139.7, 151.2],
@@ -1571,6 +1589,9 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 1,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
         }
 
@@ -1766,6 +1787,8 @@ mod tests {
                 edgecolor: None,
                 label: None,
                 hatch: HatchPattern::None,
+                linewidth: None,
+                zorder: None,
             });
             ax.add_patch(PatchSpec::VSpan {
                 xmin: 1.0,
@@ -1777,6 +1800,8 @@ mod tests {
                 edgecolor: None,
                 label: None,
                 hatch: HatchPattern::None,
+                linewidth: None,
+                zorder: None,
             });
             ax.add_patch(PatchSpec::Rect {
                 x: 3.0,
@@ -2023,6 +2048,9 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 1,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
             ax.add_series(SeriesSpec::Scatter {
                 x: vec![0.0, -74.0],
@@ -2415,6 +2443,8 @@ mod tests {
                 edgecolor: Some(Color::from_hex("#22252A").unwrap()),
                 label: None,
                 hatch: HatchPattern::Horizontal,
+                linewidth: None,
+                zorder: None,
             });
             ax.add_patch(PatchSpec::VSpan {
                 xmin: 2.2,
@@ -2426,6 +2456,8 @@ mod tests {
                 edgecolor: Some(Color::from_hex("#7e5a82").unwrap()),
                 label: None,
                 hatch: HatchPattern::Vertical,
+                linewidth: None,
+                zorder: None,
             });
             ax.add_patch(PatchSpec::Rect {
                 x: 0.2,
@@ -2755,6 +2787,9 @@ mod tests {
                     alpha: 1.0,
                     step: StepMode::None,
                     zorder: 3,
+                    markerfacecolor: None,
+                    markeredgecolor: None,
+                    markeredgewidth: None,
                 });
             }
             f
@@ -3014,6 +3049,9 @@ mod tests {
                 alpha: 1.0,
                 step: plotato_core::StepMode::None,
                 zorder: 2,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
             fig.axes[0].add_series(SeriesSpec::ErrorBar {
                 x: vec![0.7, 2.0],
@@ -3331,6 +3369,9 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 1,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
             ax.config.xscale = ScaleKind::Asinh { linear_width: 1.0 };
             ax.config.yscale = ScaleKind::Symlog {
@@ -3444,6 +3485,8 @@ mod tests {
                         markersize: None,
                         edgecolor: Some(Color::from_hex("#1e3a8a").unwrap()),
                         hatch: Some(HatchPattern::Slash),
+                        markerfacecolor: None,
+                        markeredgewidth: None,
                     },
                     LegendEntry {
                         label: "BigPt".into(),
@@ -3454,6 +3497,8 @@ mod tests {
                         markersize: Some(7.0),
                         edgecolor: Some(Color::BLACK),
                         hatch: None,
+                        markerfacecolor: None,
+                        markeredgewidth: None,
                     },
                 ],
                 title: Some("Items".into()),
@@ -3747,6 +3792,9 @@ mod tests {
             alpha: 1.0,
             step: StepMode::None,
             zorder: 1,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
         });
         let polar_layout = solve_layout(&polar_fig).unwrap();
         let polar_scene = SceneCache::build(&polar_fig, &polar_layout).unwrap();

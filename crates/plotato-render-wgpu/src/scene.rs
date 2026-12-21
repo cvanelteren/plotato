@@ -100,6 +100,7 @@ pub struct SceneCache {
     pub items: Vec<SceneItem>,
     pub labels: Vec<TextLabel>,
     pub tick_label_ranges: Vec<(usize, Range<usize>)>,
+    pub font_family: String,
 }
 
 impl SceneCache {
@@ -725,9 +726,23 @@ impl SceneCache {
         drop(rt_guard);
 
         if bgra {
-            text::composite_labels_bgra(&mut pixels, width_px, height_px, &self.labels, dpi)?;
+            text::composite_labels_bgra_with_family(
+                &mut pixels,
+                width_px,
+                height_px,
+                &self.labels,
+                dpi,
+                &self.font_family,
+            )?;
         } else {
-            text::composite_labels(&mut pixels, width_px, height_px, &self.labels, dpi)?;
+            text::composite_labels_with_family(
+                &mut pixels,
+                width_px,
+                height_px,
+                &self.labels,
+                dpi,
+                &self.font_family,
+            )?;
         }
 
         Ok(RgbaImage {

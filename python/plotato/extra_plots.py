@@ -484,6 +484,62 @@ def fill_betweenx(
     alpha = float(kwargs.pop("alpha", 0.35))
     label = kwargs.pop("label", None)
     hatch = kwargs.pop("hatch", None)
+    step = kwargs.pop("step", None)
+
+    if step is not None and y_arr.size >= 2:
+        mode = str(step).strip().lower()
+        if mode in ("steps-pre", "pre"):
+            mode = "pre"
+        elif mode in ("steps-post", "post", "steps"):
+            mode = "post"
+        elif mode in ("steps-mid", "mid"):
+            mode = "mid"
+        elif mode in ("", "none", "default"):
+            mode = ""
+        else:
+            raise ValueError(
+                f"step must be 'pre', 'post', 'mid', or None; got {step!r}"
+            )
+        if mode == "pre":
+            n = y_arr.size
+            yn = np.empty(2 * n - 1, dtype=np.float64)
+            yn[0::2] = y_arr
+            yn[1::2] = y_arr[:-1]
+            x1n = np.empty(2 * n - 1, dtype=np.float64)
+            x1n[0] = x1_arr[0]
+            x1n[1::2] = x1_arr[1:]
+            x1n[2::2] = x1_arr[1:]
+            x2n = np.empty(2 * n - 1, dtype=np.float64)
+            x2n[0] = x2_arr[0]
+            x2n[1::2] = x2_arr[1:]
+            x2n[2::2] = x2_arr[1:]
+            y_arr, x1_arr, x2_arr = yn, x1n, x2n
+        elif mode == "post":
+            n = y_arr.size
+            yn = np.empty(2 * n - 1, dtype=np.float64)
+            yn[0::2] = y_arr
+            yn[1::2] = y_arr[1:]
+            x1n = np.empty(2 * n - 1, dtype=np.float64)
+            x1n[:-1:2] = x1_arr[:-1]
+            x1n[1::2] = x1_arr[:-1]
+            x1n[-1] = x1_arr[-1]
+            x2n = np.empty(2 * n - 1, dtype=np.float64)
+            x2n[:-1:2] = x2_arr[:-1]
+            x2n[1::2] = x2_arr[:-1]
+            x2n[-1] = x2_arr[-1]
+            y_arr, x1_arr, x2_arr = yn, x1n, x2n
+        elif mode == "mid":
+            ym = 0.5 * (y_arr[:-1] + y_arr[1:])
+            yn = np.empty(2 * y_arr.size, dtype=np.float64)
+            yn[0] = y_arr[0]
+            yn[1:-1:2] = ym
+            yn[2:-1:2] = ym
+            yn[-1] = y_arr[-1]
+            y_arr = yn
+            x1_arr = np.repeat(x1_arr, 2)
+            x2_arr = np.repeat(x2_arr, 2)
+        if where is not None:
+            where = None
 
     fill_col = (
         facecolor

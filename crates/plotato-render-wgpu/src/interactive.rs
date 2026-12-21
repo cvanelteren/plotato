@@ -986,15 +986,23 @@ impl RetainedGpuScene {
         // Composite static labels (skipping replaced tick label ranges) + fresh dynamic tick labels.
         if moved_2d_axes.is_empty() {
             if bgra {
-                text::composite_labels_bgra(
+                text::composite_labels_bgra_with_family(
                     &mut pixels,
                     width_px,
                     height_px,
                     &self.scene.labels,
                     dpi,
+                    &self.scene.font_family,
                 )?;
             } else {
-                text::composite_labels(&mut pixels, width_px, height_px, &self.scene.labels, dpi)?;
+                text::composite_labels_with_family(
+                    &mut pixels,
+                    width_px,
+                    height_px,
+                    &self.scene.labels,
+                    dpi,
+                    &self.scene.font_family,
+                )?;
             }
         } else {
             let skip_ranges: Vec<&Range<usize>> = self
@@ -1013,9 +1021,23 @@ impl RetainedGpuScene {
             }
             active_labels.extend(dyn_labels);
             if bgra {
-                text::composite_labels_bgra(&mut pixels, width_px, height_px, &active_labels, dpi)?;
+                text::composite_labels_bgra_with_family(
+                    &mut pixels,
+                    width_px,
+                    height_px,
+                    &active_labels,
+                    dpi,
+                    &self.scene.font_family,
+                )?;
             } else {
-                text::composite_labels(&mut pixels, width_px, height_px, &active_labels, dpi)?;
+                text::composite_labels_with_family(
+                    &mut pixels,
+                    width_px,
+                    height_px,
+                    &active_labels,
+                    dpi,
+                    &self.scene.font_family,
+                )?;
             }
         }
 

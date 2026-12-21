@@ -438,3 +438,259 @@ class TestHlinesAxhlineSpinesAndXlabelPos:
         yl = lay["axes"][0]["ylabel"]
         assert xl["x"] == pytest.approx(pb["x"] + 0.37 * pb["width"], abs=0.5)
         assert yl["y"] == pytest.approx(pb["y"] + (1.0 - 0.75) * pb["height"], abs=0.5)
+
+
+class TestAtsLineageParityFixes:
+    def test_descending_x_respects_autoformat_false_and_explicit_xlim(self) -> None:
+        # 1. Explicit autoformat=False suppresses descending-x inversion
+        fig, ax = plt.subplots()
+        ax.plot([60.0, 50.0, 40.0, 25.0], [1.0, 2.0, 3.0, 4.0], autoformat=False)
+        spec = json.loads(fig._handle.to_json())
+        assert spec["axes"][0]["config"]["invert_x"] is False
+        assert ax.xaxis_inverted() is False
+
+        # 2. rc["autoformat"] = False also suppresses descending-x inversion
+        old_af = plt.rc["autoformat"]
+        try:
+            plt.rc["autoformat"] = False
+            fig2, ax2 = plt.subplots()
+            ax2.plot([60.0, 50.0, 40.0, 25.0], [1.0, 2.0, 3.0, 4.0])
+            spec2 = json.loads(fig2._handle.to_json())
+            assert spec2["axes"][0]["config"]["invert_x"] is False
+            assert ax2.xaxis_inverted() is False
+        finally:
+            plt.rc["autoformat"] = old_af
+
+        # 3. Subsequent ascending xlim=(25, 60) clears auto-inversion
+        fig3, ax3 = plt.subplots()
+        ax3.plot([60.0, 50.0, 40.0, 25.0], [1.0, 2.0, 3.0, 4.0])
+        assert ax3.xaxis_inverted() is True
+        ax3.format(xlim=(25.0, 60.0))
+        spec3 = json.loads(fig3._handle.to_json())
+        assert spec3["axes"][0]["config"]["invert_x"] is False
+        assert ax3.xaxis_inverted() is False
+
+    def test_hollow_markers_in_plot_and_line2d_legend(self, tmp_path: Path) -> None:
+        from plotato.patches import Line2D
+
+        fig, ax = plt.subplots()
+        ax.plot(
+            [0, 1, 2, 3],
+            [1.0, 2.0, 1.5, 2.5],
+            color="#1D4E89",
+            marker="o",
+            markersize=7,
+            mfc="white",
+            mec="#1D4E89",
+            mew=1.5,
+            label="Observed",
+        )
+        # Auto-mec when only mfc is provided
+        ax.plot(
+            [0, 1, 2, 3],
+            [0.5, 1.0, 0.8, 1.4],
+            color="#D95F02",
+            marker="s",
+            mfc="white",
+            label="Auto edge",
+        )
+        h = Line2D(
+            [0],
+            [0],
+            color="#1D4E89",
+            linestyle="none",
+            marker="o",
+            markersize=7,
+            markerfacecolor="white",
+            markeredgecolor="#D95F02",
+            markeredgewidth=1.4,
+            label="Custom Hollow",
+        )
+        ax.legend(handles=[h], loc="upper left")
+
+        spec = json.loads(fig._handle.to_json())
+        line0 = spec["axes"][0]["series"][0]["Line"]
+        assert line0["markerfacecolor"]["r"] == pytest.approx(1.0, abs=0.02)
+        assert line0["markeredgecolor"]["b"] > 0.5
+        assert line0["markeredgewidth"] == pytest.approx(1.5)
+
+        line1 = spec["axes"][0]["series"][1]["Line"]
+        assert line1["markerfacecolor"]["r"] == pytest.approx(1.0, abs=0.02)
+        assert line1["markeredgecolor"] is not None
+
+        svg = fig.to_svg()
+        assert 'fill="#ffffff"' in svg
+        assert 'stroke="#1d4e89"' in svg
+        assert 'stroke="#d95f02"' in svg
+
+        fig.save(tmp_path / "hollow.pdf")
+        fig.save(tmp_path / "hollow_wgpu.png", dpi=150, backend="wgpu")
+        fig.save(tmp_path / "hollow_cpu.png", dpi=150, backend="cpu")
+
+    def test_patch_edgecolor_none_in_legend_draws_no_border(
+        self, tmp_path: Path
+    ) -> None:
+        from plotato.patches import Patch
+
+        fig, ax = plt.subplots()
+        ax.plot([0, 1], [0, 1])
+        p = Patch(facecolor="#D95F02", edgecolor="none", label="Borderless")
+        ax.legend(handles=[p], loc="upper left")
+
+        spec = json.loads(fig._handle.to_json())
+        leg_guides = [g["Legend"] for g in spec["guides"] if "Legend" in g]
+        assert leg_guides
+        entry = leg_guides[0]["entries"][0]
+        assert entry["edgecolor"] is not None
+        assert entry["edgecolor"]["a"] == pytest.approx(0.0)
+
+        svg = fig.to_svg()
+        assert 'fill="#d95f02" stroke="none"' in svg
+
+        fig.save(tmp_path / "patch_none.pdf")
+        fig.save(tmp_path / "patch_none_wgpu.png", dpi=150, backend="wgpu")
+        fig.save(tmp_path / "patch_none_cpu.png", dpi=150, backend="cpu")
+
+    def test_serif_font_family_honored_in_svg_pdf_and_png(self, tmp_path: Path) -> None:
+        from PIL import Image
+
+        old_fam = plt.rc["font.family"]
+        old_ser = list(plt.rc["font.serif"])
+        try:
+            # Baseline sans-serif render
+            fig_sans, ax_sans = plt.subplots(figsize=(3.5, 2.2))
+            ax_sans.plot([0, 1], [0, 1])
+            ax_sans.set_title("Typography Serif Check 123")
+            ax_sans.set_xlabel("Time ($t$)")
+            sans_png = tmp_path / "sans.png"
+            fig_sans.save(sans_png, dpi=150, backend="wgpu")
+
+            # Serif render via rc["font.family"] = "serif" + rc["font.serif"]
+            plt.rc["font.family"] = "serif"
+            plt.rc["font.serif"] = ["STIXGeneral", "DejaVu Serif"]
+            fig_ser, ax_ser = plt.subplots(figsize=(3.5, 2.2))
+            ax_ser.plot([0, 1], [0, 1])
+            ax_ser.set_title("Typography Serif Check 123")
+            ax_ser.set_xlabel("Time ($t$)")
+
+            svg = fig_ser.to_svg()
+            assert "STIXGeneral" in svg or "DejaVu Serif" in svg
+
+            ser_pdf = tmp_path / "serif.pdf"
+            ser_png = tmp_path / "serif.png"
+            fig_ser.save(ser_pdf)
+            fig_ser.save(ser_png, dpi=150, backend="wgpu")
+
+            pdf_bytes = ser_pdf.read_bytes()
+            # Must embed a serif font (STIX / DejaVuSerif / TeXGyreTermes / LiberationSerif), NOT TeXGyreHeros
+            assert b"TeXGyreHeros" not in pdf_bytes
+            assert any(
+                tok in pdf_bytes
+                for tok in (
+                    b"STIX",
+                    b"DejaVuSerif",
+                    b"Termes",
+                    b"LiberationSerif",
+                    b"NotoSerif",
+                    b"Serif",
+                )
+            )
+
+            # WGPU PNG pixels must differ from sans-serif render
+            a_sans = np.asarray(Image.open(sans_png))
+            a_ser = np.asarray(Image.open(ser_png))
+            assert a_sans.shape == a_ser.shape
+            assert int(np.count_nonzero(a_sans != a_ser)) > 50
+        finally:
+            plt.rc["font.family"] = old_fam
+            plt.rc["font.serif"] = old_ser
+
+    def test_fill_between_step_set_drawstyle_and_axvspan_kwargs(
+        self, tmp_path: Path
+    ) -> None:
+        x = np.array([0.0, 1.0, 2.0, 3.0])
+        y1 = np.array([1.0, 2.0, 1.5, 3.0])
+        y2 = np.array([0.5, 0.8, 0.6, 1.0])
+
+        fig, ax = plt.subplots()
+        ax.fill_between(x, y1, y2, step="post", alpha=0.25, color="#1D4E89")
+        ax.fill_between(x, y1 + 2.0, y2 + 2.0, step="pre", alpha=0.25, color="#D95F02")
+        ax.fill_between(x, y1 + 4.0, y2 + 4.0, step="mid", alpha=0.25, color="#2CA02C")
+        (line,) = ax.plot(x, y1, color="#1D4E89", lw=1.6)
+        line.set_drawstyle("steps-post")
+        ax.axvspan(1.0, 2.0, color="#888888", alpha=0.2, linewidth=0, zorder=1)
+        ax.axhspan(
+            0.5,
+            1.5,
+            color="#cccccc",
+            alpha=0.2,
+            edgecolor="#333333",
+            linewidth=1.0,
+            zorder=5,
+        )
+
+        spec = json.loads(fig._handle.to_json())
+        fb_post = spec["axes"][0]["series"][0]["FillBetween"]
+        fb_pre = spec["axes"][0]["series"][1]["FillBetween"]
+        fb_mid = spec["axes"][0]["series"][2]["FillBetween"]
+        assert len(fb_post["x"]) == 2 * len(x) - 1
+        assert len(fb_pre["x"]) == 2 * len(x) - 1
+        assert len(fb_mid["x"]) == 2 * len(x)
+
+        line_spec = spec["axes"][0]["series"][3]["Line"]
+        assert line_spec["step"] == "Post"
+
+        vspan = spec["axes"][0]["patches"][0]["VSpan"]
+        hspan = spec["axes"][0]["patches"][1]["HSpan"]
+        assert vspan["linewidth"] == pytest.approx(0.0)
+        assert vspan["zorder"] == 1
+        assert hspan["linewidth"] == pytest.approx(1.0)
+        assert hspan["zorder"] == 5
+
+        fig.save(tmp_path / "step_span.pdf")
+        fig.save(tmp_path / "step_span_wgpu.png", dpi=150, backend="wgpu")
+        fig.save(tmp_path / "step_span_cpu.png", dpi=150, backend="cpu")
+
+    def test_use_style_dict_and_cycler_prop_cycle(self) -> None:
+        from cycler import cycler
+
+        old_grid = plt.rc["grid"]
+        old_cyc = plt.rc["cycle"]
+        try:
+            plt.use_style({"axes.grid": True, "grid.alpha": 0.4})
+            plt.rc["axes.prop_cycle"] = cycler(color=["#1D4E89", "#D95F02", "#2CA02C"])
+            fig, ax = plt.subplots()
+            ax.plot([0, 1], [0, 1])
+            ax.plot([0, 1], [1, 0])
+            spec = json.loads(fig._handle.to_json())
+            c0 = spec["axes"][0]["series"][0]["Line"]["color"]
+            c1 = spec["axes"][0]["series"][1]["Line"]["color"]
+            # #1D4E89 -> blue dominant; #D95F02 -> red dominant
+            assert c0["b"] > c0["r"]
+            assert c1["r"] > c1["b"]
+        finally:
+            plt.rc["grid"] = old_grid
+            plt.rc["cycle"] = old_cyc
+
+    def test_axes_legacy_helpers_box_aspect_axis_off_anchor(self) -> None:
+        fig, ax = plt.subplots()
+        ax.plot([0, 1], [0, 2])
+        ax.set_box_aspect(0.75)
+        ax.set_anchor("NW")
+        assert ax.get_anchor() == "NW"
+        ax.set_axis_off()
+        spec = json.loads(fig._handle.to_json())
+        assert spec["axes"][0]["config"]["spines"] == {
+            "left": False,
+            "right": False,
+            "top": False,
+            "bottom": False,
+        }
+        ax.set_axis_on()
+        spec_on = json.loads(fig._handle.to_json())
+        assert spec_on["axes"][0]["config"]["spines"] == {
+            "left": True,
+            "right": True,
+            "top": True,
+            "bottom": True,
+        }
