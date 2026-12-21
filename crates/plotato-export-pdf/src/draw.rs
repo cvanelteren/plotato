@@ -8431,6 +8431,15 @@ fn render_axes_geo(
             }
         }
 
+        // Projected polygon patches (e.g. choropleths) above land/graticules and below point/line overlays
+        for patch in &ax.patches {
+            if matches!(patch, PatchSpec::Polygon { .. }) {
+                render_geo_patch(
+                    surface, patch, projection, center_lon, &mapper, theme, fonts,
+                );
+            }
+        }
+
         // Line / scatter / quiver / barbs / streamplot / fill-between / line-contour overlays on top of coastlines
         for &idx in &order {
             if !is_filled_geo_grid(&ax.series[idx]) {
@@ -8463,11 +8472,13 @@ fn render_axes_geo(
             }
         }
 
-        // Patches in lon/lat
+        // Non-polygon patches in lon/lat
         for patch in &ax.patches {
-            render_geo_patch(
-                surface, patch, projection, center_lon, &mapper, theme, fonts,
-            );
+            if !matches!(patch, PatchSpec::Polygon { .. }) {
+                render_geo_patch(
+                    surface, patch, projection, center_lon, &mapper, theme, fonts,
+                );
+            }
         }
 
         Ok(())
@@ -10808,15 +10819,113 @@ fn render_geo_patch(
             alpha,
             ..
         } => {
-            let mapped: Vec<[f64; 2]> = points
-                .iter()
-                .filter_map(|p| map_lonlat(p[0], p[1]))
-                .collect();
-            let fill = Some(facecolor.with_alpha(facecolor.a * *alpha));
+            if points.len() < 3 {
+                return;
+            }
+            let fill_col = facecolor.with_alpha(facecolor.a * *alpha);
+            let fill = (fill_col.a > 0.0).then_some(fill_col);
             let stroke = edgecolor
                 .filter(|c| c.a > 0.0 && *edgewidth > 0.0)
                 .map(|c| (c.with_alpha(c.a * *alpha), *edgewidth));
-            fill_stroke_polygon(surface, &mapped, fill, stroke);
+            let lonlat: Vec<(f64, f64)> = points.iter().map(|p| (p[0], p[1])).collect();
+            match projection {
+                GeoProjection::Orthographic {
+                    center_lon: ortho_lon,
+                    center_lat: ortho_lat,
+                } => {
+                    let clipped = orthographic_clip_polygon(&lonlat, ortho_lon, ortho_lat);
+                    for ring in &clipped.fills {
+                        let mapped: Vec<[f64; 2]> = ring
+                            .iter()
+                            .filter_map(|p| mapper.map_point(p[0], p[1]))
+                            .collect();
+                        if mapped.len() >= 3 {
+                            fill_stroke_polygon(surface, &mapped, fill, stroke);
+                        }
+                    }
+                }
+                _ if !projection.is_polar()
+                    && projection.effective_center_lon(center_lon).abs() > 1e-6 =>
+                {
+                    let eff_clon = projection.effective_center_lon(center_lon);
+                    let shifted: Vec<(f64, f64)> = lonlat
+                        .iter()
+                        .map(|&(lon, lat)| (lon - eff_clon, lat))
+                        .collect();
+                    for k in -1..=1 {
+                        let band_lo = (k as f64) * 360.0 - 180.0;
+                        let band_hi = (k as f64) * 360.0 + 180.0;
+                        let clip_ge = |poly: &[(f64, f64)], lo: f64| -> Vec<(f64, f64)> {
+                            let mut out = Vec::with_capacity(poly.len() + 2);
+                            for i in 0..poly.len() {
+                                let a = poly[i];
+                                let b = poly[(i + 1) % poly.len()];
+                                let a_in = a.0 >= lo;
+                                let b_in = b.0 >= lo;
+                                if a_in != b_in {
+                                    let d = b.0 - a.0;
+                                    let t = if d.abs() < 1e-12 {
+                                        0.5
+                                    } else {
+                                        ((lo - a.0) / d).clamp(0.0, 1.0)
+                                    };
+                                    out.push((lo, a.1 + t * (b.1 - a.1)));
+                                }
+                                if b_in {
+                                    out.push(b);
+                                }
+                            }
+                            out
+                        };
+                        let clip_le = |poly: &[(f64, f64)], hi: f64| -> Vec<(f64, f64)> {
+                            let mut out = Vec::with_capacity(poly.len() + 2);
+                            for i in 0..poly.len() {
+                                let a = poly[i];
+                                let b = poly[(i + 1) % poly.len()];
+                                let a_in = a.0 <= hi;
+                                let b_in = b.0 <= hi;
+                                if a_in != b_in {
+                                    let d = b.0 - a.0;
+                                    let t = if d.abs() < 1e-12 {
+                                        0.5
+                                    } else {
+                                        ((hi - a.0) / d).clamp(0.0, 1.0)
+                                    };
+                                    out.push((hi, a.1 + t * (b.1 - a.1)));
+                                }
+                                if b_in {
+                                    out.push(b);
+                                }
+                            }
+                            out
+                        };
+                        let clipped = clip_le(&clip_ge(&shifted, band_lo), band_hi);
+                        if clipped.len() < 3 {
+                            continue;
+                        }
+                        let mapped: Vec<[f64; 2]> = clipped
+                            .iter()
+                            .filter_map(|&(slon, lat)| {
+                                let local =
+                                    (slon - (k as f64) * 360.0).clamp(-179.999999, 179.999999);
+                                map_lonlat(local + eff_clon, lat)
+                            })
+                            .collect();
+                        if mapped.len() >= 3 {
+                            fill_stroke_polygon(surface, &mapped, fill, stroke);
+                        }
+                    }
+                }
+                _ => {
+                    let mapped: Vec<[f64; 2]> = points
+                        .iter()
+                        .filter_map(|p| map_lonlat(p[0], p[1]))
+                        .collect();
+                    if mapped.len() >= 3 {
+                        fill_stroke_polygon(surface, &mapped, fill, stroke);
+                    }
+                }
+            }
         }
         PatchSpec::Circle {
             cx,

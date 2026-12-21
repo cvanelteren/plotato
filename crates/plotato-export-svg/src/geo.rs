@@ -4,7 +4,7 @@ use crate::markers::push_marker;
 use crate::series2d::clip_tri_to_band;
 use crate::util::{DataMapper2D, push_dash_attr, push_opacity_attr, push_text, resolve_vmin_vmax};
 use plotato_core::{
-    AxesSpec, Camera3D, ColorNorm, ColorbarExtend, FigureSpec, ScaleKind, SeriesSpec,
+    AxesSpec, Camera3D, ColorNorm, ColorbarExtend, FigureSpec, PatchSpec, ScaleKind, SeriesSpec,
     compute_contours, compute_hexbin, compute_streamlines, compute_tricontours,
     delaunay_triangulate,
 };
@@ -401,6 +401,13 @@ pub fn render_axes_geo(
         }
     }
 
+    // Projected polygon patches (e.g. choropleths) drawn above land/graticules and below point/line overlays
+    for patch in &ax.patches {
+        if matches!(patch, PatchSpec::Polygon { .. }) {
+            render_geo_patch(out, patch, projection, center_lon, &mapper);
+        }
+    }
+
     // Line / scatter / quiver / barbs / streamplot / fill-between / line-contour overlays on top of coastlines
     for &idx in series_order {
         if !is_filled_geo_grid(&ax.series[idx]) {
@@ -416,6 +423,13 @@ pub fn render_axes_geo(
                 clip_id,
                 &mut geo_hatch_seen,
             )?;
+        }
+    }
+
+    // Non-polygon lon/lat patches (HLine, VLine, Circle, Arrow, etc.) on top of overlays
+    for patch in &ax.patches {
+        if !matches!(patch, PatchSpec::Polygon { .. }) {
+            render_geo_patch(out, patch, projection, center_lon, &mapper);
         }
     }
 
@@ -759,6 +773,168 @@ fn append_closed_ring(out: &mut String, ring: &[[f64; 2]], mapper: &DataMapper2D
     }
     if started && count >= 3 {
         out.push_str(" Z");
+    }
+}
+
+fn render_geo_patch(
+    out: &mut String,
+    patch: &PatchSpec,
+    projection: GeoProjection,
+    center_lon: f64,
+    mapper: &DataMapper2D<'_>,
+) {
+    match patch {
+        PatchSpec::Polygon {
+            points,
+            facecolor,
+            edgecolor,
+            edgewidth,
+            alpha,
+            ..
+        } => {
+            if points.len() < 3 {
+                return;
+            }
+            let lonlat: Vec<(f64, f64)> = points.iter().map(|&[lon, lat]| (lon, lat)).collect();
+            let mut d = String::new();
+            append_land_polygon_path(&mut d, &lonlat, projection, center_lon, mapper);
+            if d.is_empty() {
+                return;
+            }
+            let fill_alpha = (facecolor.a * alpha).clamp(0.0, 1.0);
+            let _ = write!(out, "<path d=\"{d}\"");
+            if fill_alpha > 0.0 {
+                let _ = write!(out, " fill=\"{}\"", facecolor.to_svg_rgb());
+                push_opacity_attr(out, "fill-opacity", fill_alpha);
+            } else {
+                out.push_str(" fill=\"none\"");
+            }
+            if let Some(ec) = edgecolor
+                && *edgewidth > 0.0
+            {
+                let sa = (ec.a * alpha).clamp(0.0, 1.0);
+                if sa > 0.0 {
+                    let _ = write!(
+                        out,
+                        " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\" stroke-linejoin=\"round\"",
+                        ec.to_svg_rgb()
+                    );
+                    push_opacity_attr(out, "stroke-opacity", sa);
+                }
+            }
+            out.push_str("/>\n");
+        }
+        PatchSpec::Circle {
+            cx,
+            cy,
+            radius,
+            facecolor,
+            edgecolor,
+            edgewidth,
+            alpha,
+            ..
+        } => {
+            if !cx.is_finite() || !cy.is_finite() || !radius.is_finite() || *radius <= 0.0 {
+                return;
+            }
+            let n_seg = 48usize;
+            let lonlat: Vec<(f64, f64)> = (0..n_seg)
+                .map(|k| {
+                    let a = TAU * k as f64 / n_seg as f64;
+                    (
+                        cx + radius * a.cos(),
+                        (cy + radius * a.sin()).clamp(-89.9, 89.9),
+                    )
+                })
+                .collect();
+            let mut d = String::new();
+            append_land_polygon_path(&mut d, &lonlat, projection, center_lon, mapper);
+            if d.is_empty() {
+                return;
+            }
+            let fill_alpha = (facecolor.a * alpha).clamp(0.0, 1.0);
+            let _ = write!(out, "<path d=\"{d}\"");
+            if fill_alpha > 0.0 {
+                let _ = write!(out, " fill=\"{}\"", facecolor.to_svg_rgb());
+                push_opacity_attr(out, "fill-opacity", fill_alpha);
+            } else {
+                out.push_str(" fill=\"none\"");
+            }
+            if let Some(ec) = edgecolor
+                && *edgewidth > 0.0
+            {
+                let sa = (ec.a * alpha).clamp(0.0, 1.0);
+                if sa > 0.0 {
+                    let _ = write!(
+                        out,
+                        " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\" stroke-linejoin=\"round\"",
+                        ec.to_svg_rgb()
+                    );
+                    push_opacity_attr(out, "stroke-opacity", sa);
+                }
+            }
+            out.push_str("/>\n");
+        }
+        PatchSpec::HLine {
+            y,
+            color,
+            linewidth,
+            linestyle,
+            alpha,
+            ..
+        } => {
+            let sa = (color.a * alpha).clamp(0.0, 1.0);
+            if *linewidth <= 0.0 || sa <= 0.0 || *linestyle == LineStyle::None {
+                return;
+            }
+            let pts: Vec<(f64, f64)> = (-180..=180)
+                .step_by(4)
+                .map(|lon| (lon as f64, *y))
+                .collect();
+            let mut d = String::new();
+            for seg in project_polyline_lonlat_shifted(&pts, projection, center_lon) {
+                append_mapped_polyline(&mut d, &seg, mapper);
+            }
+            if !d.is_empty() {
+                let _ = write!(
+                    out,
+                    "<path d=\"{d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{linewidth:.2}\"",
+                    color.to_svg_rgb()
+                );
+                push_opacity_attr(out, "stroke-opacity", sa);
+                push_dash_attr(out, *linestyle, *linewidth);
+                out.push_str("/>\n");
+            }
+        }
+        PatchSpec::VLine {
+            x,
+            color,
+            linewidth,
+            linestyle,
+            alpha,
+            ..
+        } => {
+            let sa = (color.a * alpha).clamp(0.0, 1.0);
+            if *linewidth <= 0.0 || sa <= 0.0 || *linestyle == LineStyle::None {
+                return;
+            }
+            let pts: Vec<(f64, f64)> = (-85..=85).step_by(3).map(|lat| (*x, lat as f64)).collect();
+            let mut d = String::new();
+            for seg in project_polyline_lonlat_shifted(&pts, projection, center_lon) {
+                append_mapped_polyline(&mut d, &seg, mapper);
+            }
+            if !d.is_empty() {
+                let _ = write!(
+                    out,
+                    "<path d=\"{d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{linewidth:.2}\"",
+                    color.to_svg_rgb()
+                );
+                push_opacity_attr(out, "stroke-opacity", sa);
+                push_dash_attr(out, *linestyle, *linewidth);
+                out.push_str("/>\n");
+            }
+        }
+        _ => {}
     }
 }
 
@@ -3722,5 +3898,53 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn country_choropleth_renders_projected_polygons_on_geo_axes() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.axes[0].projection = plotato_core::AxesProjection::Geo {
+            projection: GeoProjection::Robinson,
+            show_coastlines: false,
+            show_graticules: true,
+            show_borders: false,
+            show_rivers: false,
+            ocean_color: None,
+            land_color: None,
+            center_lon: 0.0,
+            lonlim: None,
+            latlim: None,
+            boundinglat: None,
+            lon_step: None,
+            lat_step: None,
+            show_labels: false,
+            show_lon_labels: None,
+            show_lat_labels: None,
+            dms: false,
+            show_lakes: false,
+            round_boundary: true,
+            show_minor_graticules: None,
+            coast_color: None,
+            border_color: None,
+            river_color: None,
+            lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
+        };
+        let theme = Theme::default();
+        let cfg = plotato_core::ChoroplethConfig::default();
+        plotato_core::apply_country_choropleth(
+            &mut fig.axes[0],
+            &[("USA", 1.0), ("FRA", 2.0), ("JPN", 3.0)],
+            &cfg,
+            &theme,
+        )
+        .unwrap();
+
+        let svg = crate::render_svg(&fig).unwrap();
+        assert!(!svg.contains("NaN"));
+        assert!(svg.contains("#e4e0d8"), "expected missing country fill");
+        assert!(svg.contains("#440154"), "expected low Viridis fill");
+        assert!(svg.contains("#fde725"), "expected high Viridis fill");
     }
 }

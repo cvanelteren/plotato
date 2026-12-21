@@ -1,7 +1,9 @@
-//! Pure-Rust geographic map projections, bundled world coastlines, borders, rivers, lakes, graticules, and 3D globe geometry.
+//! Pure-Rust geographic map projections, bundled world coastlines, countries, borders, rivers, lakes, GeoJSON, graticules, and 3D globe geometry.
 
 pub mod coastlines;
+pub mod countries;
 pub mod features;
+pub mod geojson;
 pub mod globe;
 pub mod innerborders;
 pub mod lakes;
@@ -9,7 +11,9 @@ pub mod projections;
 pub mod wcs;
 
 pub use coastlines::world_coastlines;
+pub use countries::{CountryRecord, find_country, world_countries};
 pub use features::{world_borders, world_rivers};
+pub use geojson::{GeoJsonFeature, parse_geojson_features};
 pub use globe::{
     GlobeMesh, build_globe_mesh, land_mask_equirectangular, lonlat_to_sphere3d, point_in_land,
 };
