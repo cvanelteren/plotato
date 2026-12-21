@@ -123,6 +123,21 @@ SCI_PARITY_MAP: dict[str, tuple[str, str, str]] = {
         "plotato_add_cytometry_gate",
         "cytometry_gate!",
     ),
+    "available_journals": (
+        "available_journals",
+        "plotato_apply_journal_preset",
+        "journal_preset!",
+    ),
+    "journal_preset": (
+        "journal_preset",
+        "plotato_apply_journal_preset",
+        "journal_preset!",
+    ),
+    "adjust_text": (
+        "adjust_text",
+        "plotato_add_adjusted_labels",
+        "adjust_text!",
+    ),
 }
 
 # Language-specific Rust helpers that intentionally do not need 1:1 FFI/Julia mirrors.

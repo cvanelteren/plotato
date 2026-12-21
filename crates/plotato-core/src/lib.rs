@@ -12,6 +12,7 @@ pub mod distributions;
 pub mod dynamical;
 pub mod flow;
 pub mod geo_plots;
+pub mod label_placement;
 pub mod norm;
 pub mod scale;
 pub mod sci_proj;
@@ -51,7 +52,12 @@ pub use flow::{
 pub use geo_plots::{
     ChoroplethConfig, apply_choropleth, apply_country_choropleth, apply_geojson_choropleth,
 };
+pub use label_placement::{
+    LabelPlacementConfig, LabelPlacementInput, PlacedLabel, apply_adjust_text,
+    apply_adjust_text_with_bounds, collect_axes_obstacles, place_labels_2d,
+};
 pub use norm::ColorNorm;
+pub use plotato_style::{JOURNAL_PRESET_NAMES, JournalPreset, MM_PER_INCH};
 pub use scale::{ScaleKind, scale_forward, scale_inverse, scale_normalize};
 pub use spec::*;
 pub use stat_plots::{

@@ -12616,6 +12616,82 @@ impl FigureHandle {
             zorder,
         )
     }
+
+    #[pyo3(signature = (name, columns = 1.0, aspect = None))]
+    pub fn apply_journal_preset(
+        &mut self,
+        name: &str,
+        columns: f64,
+        aspect: Option<f64>,
+    ) -> PyResult<(f64, f64, f64)> {
+        self.sci_apply_journal_preset(name, columns, aspect)
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        labels,
+        obstacles = None,
+        pad_pt = 2.5,
+        point_pad_pt = 4.0,
+        max_iter = 150,
+        repel_force = 1.0,
+        pull_force = 0.08,
+        min_arrow_len_pt = 6.0,
+        draw_arrows = true,
+        arrow_color = None,
+        arrow_width = 0.7,
+        text_color = None,
+        font_size = None,
+        bold = false,
+        clamp_to_box = true
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_adjusted_labels(
+        &mut self,
+        py: Python<'_>,
+        axes_id: usize,
+        x: &Bound<'_, PyAny>,
+        y: &Bound<'_, PyAny>,
+        labels: Vec<String>,
+        obstacles: Option<&Bound<'_, PyAny>>,
+        pad_pt: f64,
+        point_pad_pt: f64,
+        max_iter: usize,
+        repel_force: f64,
+        pull_force: f64,
+        min_arrow_len_pt: f64,
+        draw_arrows: bool,
+        arrow_color: Option<&str>,
+        arrow_width: f64,
+        text_color: Option<&str>,
+        font_size: Option<f64>,
+        bold: bool,
+        clamp_to_box: bool,
+    ) -> PyResult<Py<PyAny>> {
+        self.sci_add_adjusted_labels(
+            py,
+            axes_id,
+            x,
+            y,
+            labels,
+            obstacles,
+            pad_pt,
+            point_pad_pt,
+            max_iter,
+            repel_force,
+            pull_force,
+            min_arrow_len_pt,
+            draw_arrows,
+            arrow_color,
+            arrow_width,
+            text_color,
+            font_size,
+            bold,
+            clamp_to_box,
+        )
+    }
 }
 
 /// Convert Python scalar or 1D array-like barycentric `(t, l, r)` to Cartesian `(x, y)` via `plotato-core`.
