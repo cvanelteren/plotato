@@ -1397,9 +1397,23 @@ def _format_xarray_label(obj: Any, fallback: str | None = None) -> str | None:
 
 
 def _to_float_array(obj: Any) -> np.ndarray:
-    """Convert array-like (including numpy MaskedArray) to float64 with masked entries as NaN."""
+    """Convert array-like (including MaskedArray, Polars/Narwhals/PyArrow) to float64 with masked entries as NaN."""
+    if _mp_data._is_narwhals_object(obj):
+        native = obj.to_native()
+        if native is not obj:
+            return _to_float_array(native)
     if isinstance(obj, np.ma.MaskedArray):
         return np.asarray(np.ma.filled(obj, np.nan), dtype=np.float64)
+    if (
+        not isinstance(obj, np.ndarray)
+        and hasattr(obj, "to_numpy")
+        and callable(obj.to_numpy)
+    ):
+        try:
+            arr = obj.to_numpy()
+        except Exception:
+            arr = obj.to_numpy(zero_copy_only=False)
+        return np.asarray(arr, dtype=np.float64)
     return np.asarray(obj, dtype=np.float64)
 
 
@@ -5210,8 +5224,11 @@ class Axes:
 
         # Handle 2D y input directly (no data/hue)
         if data is None and hue is None and by is None and y is not None:
-            y_arr = _to_float_array(y)
-            if y_arr.ndim == 2:
+            try:
+                y_arr = _to_float_array(y)
+            except (TypeError, ValueError):
+                y_arr = None
+            if y_arr is not None and y_arr.ndim == 2:
                 y_2d = y_arr
                 x_2d: np.ndarray | None = None
                 if x is None:
@@ -5613,7 +5630,10 @@ class Axes:
         if y is None and x is not None and data is None and not _is_skycoord(x):
             y = x
             y_probe = np.asarray(y)
-            n_pts = y_probe.shape[0] if y_probe.ndim >= 1 else 1
+            if y_probe.ndim >= 1:
+                n_pts = y_probe.shape[0]
+            else:
+                n_pts = _mp_data._to_numpy_1d(y).size
             x = np.arange(n_pts, dtype=np.float64)
             _auto_x_from_1arg = True
 
@@ -6107,22 +6127,40 @@ class Axes:
         groups = extract_grouped_hue(data=data, x=x, y=y, hue=hue, by=by)
         mappable = None
 
-        if c_values is not None and (hue is not None or by is not None):
+        hue_masks: list[np.ndarray] | None = None
+        if (hue is not None or by is not None) and (
+            c_values is not None or (eff_s is not None and not np.isscalar(eff_s))
+        ):
             hue_key = hue if hue is not None else by
             hue_arr = extract_1d_values(data=data, key_or_values=hue_key)
             hue_list = hue_arr.tolist()
             hue_levels = list(dict.fromkeys(hue_list))
-            c_slices = [
-                c_values[np.array([v == lvl for v in hue_list], dtype=bool)]
-                for lvl in hue_levels
+            cand_masks = [
+                np.array([v == lvl for v in hue_list], dtype=bool) for lvl in hue_levels
             ]
+            if len(cand_masks) == len(groups):
+                hue_masks = cand_masks
+
+        if c_values is not None and hue_masks is not None:
+            c_slices = [c_values[m] for m in hue_masks]
         else:
             c_slices = [c_values] * len(groups)
+
+        if eff_s is not None and not np.isscalar(eff_s) and hue_masks is not None:
+            s_full = _to_float_array(eff_s).ravel()
+            if s_full.size == hue_masks[0].size:
+                s_slices: list[Any] = [s_full[m] for m in hue_masks]
+            else:
+                s_slices = [eff_s] * len(groups)
+        else:
+            s_slices = [eff_s] * len(groups)
 
         last_color = resolved_color
         last_series_idx: int | None = None
         last_offsets: np.ndarray | None = None
-        for idx, ((hue_label, grp), grp_c) in enumerate(zip(groups, c_slices)):
+        for idx, ((hue_label, grp), grp_c, grp_eff_s) in enumerate(
+            zip(groups, c_slices, s_slices)
+        ):
             gx = grp["x"]
             gy = grp["y"]
             if gx is None or gy is None:
@@ -6167,7 +6205,9 @@ class Axes:
             if grp_ec is not None and grp_ew is None:
                 grp_ew = 0.8
             cyc_s = _sc_cycle_prop(idx, "sizes", "s", "size", "markersize", "ms")
-            grp_s = float(cyc_s) if (eff_s is None and cyc_s is not None) else eff_s
+            grp_s = (
+                float(cyc_s) if (grp_eff_s is None and cyc_s is not None) else grp_eff_s
+            )
             cyc_a = _sc_cycle_prop(idx, "alpha")
             grp_alpha = float(cyc_a) if cyc_a is not None else eff_alpha
             last_color = grp_color
