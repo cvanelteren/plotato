@@ -7,8 +7,9 @@ pub mod sci_bindings;
 
 pub use figure::FigureHandle;
 
-use plotato_style::{ColorCycle, Colormap};
+use plotato_style::{ColorCycle, Colormap, FontWeight, JournalPreset};
 use pyo3::prelude::*;
+use pyo3::types::PyDict;
 
 #[pyfunction]
 fn version() -> &'static str {
@@ -48,6 +49,60 @@ fn available_themes() -> Vec<String> {
         "publication".to_string(),
         "nature".to_string(),
     ]
+}
+
+#[pyfunction]
+fn available_journals() -> Vec<String> {
+    JournalPreset::available_names()
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect()
+}
+
+#[pyfunction]
+#[pyo3(signature = (name, columns = 1.0, aspect = None))]
+fn journal_preset_info(
+    py: Python<'_>,
+    name: &str,
+    columns: f64,
+    aspect: Option<f64>,
+) -> PyResult<Py<PyAny>> {
+    let preset = JournalPreset::from_name(name).ok_or_else(|| {
+        pyo3::exceptions::PyValueError::new_err(format!(
+            "unknown journal preset {name:?}; available: {}",
+            JournalPreset::available_names().join(", ")
+        ))
+    })?;
+    let (width_mm, width_in, height_in) = preset
+        .validate_dimensions(columns, aspect, 1.0)
+        .map_err(pyo3::exceptions::PyValueError::new_err)?;
+    let eff_aspect = aspect.unwrap_or(preset.default_aspect);
+
+    let d = PyDict::new(py);
+    d.set_item("name", preset.name)?;
+    d.set_item("display_name", preset.display_name)?;
+    d.set_item("columns", columns)?;
+    d.set_item("width_mm", width_mm)?;
+    d.set_item("width_in", width_in)?;
+    d.set_item("height_in", height_in)?;
+    d.set_item("aspect", eff_aspect)?;
+    d.set_item("dpi", preset.dpi)?;
+    d.set_item("font_family", preset.font_family)?;
+    d.set_item("font_families", preset.font_families)?;
+    d.set_item("font_size", preset.font_size)?;
+    d.set_item("label_size", preset.label_size)?;
+    d.set_item("title_size", preset.title_size)?;
+    d.set_item("suptitle_size", preset.suptitle_size)?;
+    d.set_item("tick_label_size", preset.tick_label_size)?;
+    d.set_item("legend_fontsize", preset.legend_fontsize)?;
+    d.set_item("abc_size", preset.abc_size)?;
+    d.set_item("abc_bold", matches!(preset.abc_weight, FontWeight::Bold))?;
+    d.set_item("linewidth", preset.line_width)?;
+    d.set_item("axes_linewidth", preset.axes_linewidth)?;
+    d.set_item("tick_major_size", preset.tick_major_size)?;
+    d.set_item("tick_minor_size", preset.tick_minor_size)?;
+    d.set_item("marker_size", preset.marker_size)?;
+    Ok(d.into_any().unbind())
 }
 
 #[pyfunction]
@@ -317,6 +372,8 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(available_colormaps, m)?)?;
     m.add_function(wrap_pyfunction!(available_cycles, m)?)?;
     m.add_function(wrap_pyfunction!(available_themes, m)?)?;
+    m.add_function(wrap_pyfunction!(available_journals, m)?)?;
+    m.add_function(wrap_pyfunction!(journal_preset_info, m)?)?;
     m.add_function(wrap_pyfunction!(available_backends, m)?)?;
     m.add_function(wrap_pyfunction!(available_geo_projections, m)?)?;
     m.add_function(wrap_pyfunction!(available_basemaps, m)?)?;

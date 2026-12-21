@@ -5,6 +5,7 @@ pub mod color;
 pub mod colormap;
 pub mod cycle;
 pub mod fonts;
+pub mod journal;
 pub mod mathtext;
 pub mod mhchem;
 pub mod theme;
@@ -16,6 +17,7 @@ pub use fonts::{
     clear_registered_fonts, font_registry_generation, register_font_bytes, register_font_dir,
     register_font_file, registered_font_bytes, registered_font_paths,
 };
+pub use journal::{JOURNAL_PRESET_NAMES, JournalPreset, MM_PER_INCH};
 pub use mathtext::{
     MathRun, MathRunStyle, format_mathtext, is_combining_mark, parse_mathtext_lines,
     parse_mathtext_runs,

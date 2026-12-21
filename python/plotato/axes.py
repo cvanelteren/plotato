@@ -12287,6 +12287,183 @@ class Axes:
                 twin.format(**fmt_kw)
         return twin
 
+    def adjust_text(
+        self,
+        x: Any,
+        y: Any,
+        labels: Sequence[str],
+        *,
+        obstacles: Any = None,
+        pad_pt: float = 2.5,
+        point_pad_pt: float = 4.0,
+        max_iter: int = 150,
+        repel_force: float = 1.0,
+        pull_force: float = 0.08,
+        draw_arrows: bool = True,
+        arrow_color: str | None = None,
+        arrow_lw: float = 0.7,
+        min_arrow_len_pt: float = 6.0,
+        fontsize: float | str | None = None,
+        color: str | None = None,
+        bold: bool = False,
+        clamp_to_box: bool = True,
+        **kwargs: Any,
+    ) -> list[dict[str, Any]]:
+        """Place non-overlapping point labels with deterministic collision avoidance.
+
+        Uses Plotato's pure-Rust iterative AABB separation and force-directed
+        solver (``adjust_text`` / ``ggrepel``-style) in plot-box point coordinates,
+        respecting axis scales (linear, log, symlog, etc.), clamping labels inside
+        the axes frame, and drawing optional leader/callout arrows for displaced
+        labels.
+
+        Parameters
+        ----------
+        x, y : array-like of float
+            Anchor coordinates in data space.
+        labels : sequence of str
+            Label text for each ``(x, y)`` anchor point.
+        obstacles : array-like, optional
+            Optional obstacle points as ``(N, 2)`` pairs or a ``(ox, oy)`` tuple.
+            When ``None``, obstacle points are automatically collected from the
+            scatter and line series already drawn on this axes.
+        pad_pt : float, default 2.5
+            Extra whitespace margin around each label bounding box in points.
+        point_pad_pt : float, default 4.0
+            Exclusion radius around anchor and obstacle points in points.
+        max_iter : int, default 150
+            Maximum number of solver iterations.
+        repel_force : float, default 1.0
+            Repulsion step multiplier.
+        pull_force : float, default 0.08
+            Gentle spring pull toward each label's anchor point.
+        draw_arrows : bool, default True
+            Draw leader/callout arrows from the label box edge to the anchor when
+            displaced by at least ``min_arrow_len_pt``.
+        arrow_color : str, optional
+            Leader arrow color (defaults to a subtle slate neutral).
+        arrow_lw : float, default 0.7
+            Leader arrow shaft linewidth in points.
+        min_arrow_len_pt : float, default 6.0
+            Minimum label displacement in points before a leader arrow is emitted.
+        fontsize : float or str, optional
+            Label font size in points (defaults to the active theme font size).
+        color : str, optional
+            Label text color.
+        bold : bool, default False
+            Render labels in bold weight.
+        clamp_to_box : bool, default True
+            Clamp every label's full bounding box strictly inside the plot frame.
+
+        Returns
+        -------
+        list[dict[str, Any]]
+            Placed label metadata dicts with keys ``anchor_x``, ``anchor_y``,
+            ``label_x``, ``label_y``, ``text``, ``displaced_pt``, ``needs_arrow``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.scatter(x, y)
+        >>> ax.adjust_text(x, y, [f"G{i}" for i in range(len(x))])
+        """
+        extra = dict(kwargs)
+        if fontsize is None and "font_size" in extra:
+            fontsize = extra.pop("font_size")
+        if fontsize is None and "size" in extra:
+            fontsize = extra.pop("size")
+        if color is None and "text_color" in extra:
+            color = extra.pop("text_color")
+        if color is None and "c" in extra:
+            color = extra.pop("c")
+        if "arrow_width" in extra:
+            arrow_lw = float(extra.pop("arrow_width"))
+        if "lw" in extra:
+            arrow_lw = float(extra.pop("lw"))
+        if "linewidth" in extra:
+            arrow_lw = float(extra.pop("linewidth"))
+        if "weight" in extra or "fontweight" in extra:
+            w_val = str(extra.pop("weight", extra.pop("fontweight", ""))).lower()
+            bold = bold or (
+                w_val in {"bold", "semibold", "demibold", "heavy", "700", "800", "900"}
+            )
+        if extra:
+            bad = ", ".join(sorted(extra))
+            raise TypeError(f"adjust_text() got unexpected keyword argument(s): {bad}")
+
+        xs = np.asarray(x, dtype=np.float64).ravel()
+        ys = np.asarray(y, dtype=np.float64).ravel()
+        lbl_list = [str(s) for s in labels]
+        if xs.size != ys.size or xs.size != len(lbl_list):
+            raise ValueError(
+                f"adjust_text: x ({xs.size}), y ({ys.size}), and labels ({len(lbl_list)}) "
+                "must have identical lengths"
+            )
+
+        obs_arr: np.ndarray | None = None
+        if obstacles is not None:
+            if (
+                isinstance(obstacles, tuple)
+                and len(obstacles) == 2
+                and not np.isscalar(obstacles[0])
+                and not np.isscalar(obstacles[1])
+            ):
+                ox = np.asarray(obstacles[0], dtype=np.float64).ravel()
+                oy = np.asarray(obstacles[1], dtype=np.float64).ravel()
+                if ox.size != oy.size:
+                    raise ValueError(
+                        f"adjust_text: obstacles tuple lengths ({ox.size}, {oy.size}) mismatch"
+                    )
+                obs_arr = np.column_stack([ox, oy]) if ox.size > 0 else None
+            else:
+                arr = np.asarray(obstacles, dtype=np.float64)
+                if arr.size > 0:
+                    if arr.ndim != 2 or arr.shape[1] != 2:
+                        raise ValueError(
+                            f"adjust_text: obstacles must have shape (N, 2) or be (ox, oy), got {arr.shape}"
+                        )
+                    obs_arr = np.ascontiguousarray(arr)
+
+        fs_pt = _coerce_unit_pt(fontsize) if fontsize is not None else None
+        col_str = (
+            color
+            if isinstance(color, str)
+            else (rgba_to_hex(parse_color_rgba(color)) if color is not None else None)
+        )
+        arr_col_str = (
+            arrow_color
+            if isinstance(arrow_color, str)
+            else (
+                rgba_to_hex(parse_color_rgba(arrow_color))
+                if arrow_color is not None
+                else None
+            )
+        )
+
+        placed: list[dict[str, Any]] = self._handle.add_adjusted_labels(
+            self._id,
+            xs,
+            ys,
+            lbl_list,
+            obstacles=obs_arr,
+            pad_pt=float(pad_pt),
+            point_pad_pt=float(point_pad_pt),
+            max_iter=int(max_iter),
+            repel_force=float(repel_force),
+            pull_force=float(pull_force),
+            min_arrow_len_pt=float(min_arrow_len_pt),
+            draw_arrows=bool(draw_arrows),
+            arrow_color=arr_col_str,
+            arrow_width=float(arrow_lw),
+            text_color=col_str,
+            font_size=fs_pt,
+            bold=bool(bold),
+            clamp_to_box=bool(clamp_to_box),
+        )
+        if self._figure is not None:
+            self._figure._notify_live_viewer()
+        return placed
+
     def twiny(self, **kwargs: Any) -> Axes:
         """Create a twin axes sharing the Y-axis with an independent top X-axis.
 

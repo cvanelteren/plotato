@@ -14,6 +14,7 @@ from ._plotato import (
     available_colormaps,
     available_cycles,
     available_geo_projections,
+    available_journals,
     available_themes,
     version,
 )
@@ -187,6 +188,7 @@ if TYPE_CHECKING:
         ioff as ioff,
         ion as ion,
         isinteractive as isinteractive,
+        journal_preset as journal_preset,
         legend as legend,
         set_backend as set_backend,
         set_notebook_format as set_notebook_format,
@@ -196,6 +198,7 @@ if TYPE_CHECKING:
         subplots as subplots,
         switch_backend as switch_backend,
         use_style as use_style,
+        adjust_text as adjust_text,
     )
     from .gridspec import (
         GridSpec as GridSpec,
@@ -509,6 +512,8 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "EckertIV": (".figure", "EckertIV"),
     "EqualEarth": (".figure", "EqualEarth"),
     "Figure": (".figure", "Figure"),
+    "adjust_text": (".figure", "adjust_text"),
+    "journal_preset": (".figure", "journal_preset"),
     "Geostationary": (".figure", "Geostationary"),
     "KavrayskiyVII": (".figure", "KavrayskiyVII"),
     "LambertAzimuthalEqualArea": (".figure", "LambertAzimuthalEqualArea"),
@@ -969,9 +974,12 @@ __all__ = [
     "available_backends",
     "available_basemaps",
     "available_geo_projections",
+    "available_journals",
     "available_colormaps",
     "available_cycles",
     "available_themes",
+    "journal_preset",
+    "adjust_text",
     "builtin_countries",
     "haversine_km",
     # Scientific projections, chemistry & biology subpackages & top-level helpers
