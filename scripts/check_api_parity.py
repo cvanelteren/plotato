@@ -31,6 +31,7 @@ SCI_PARITY_MAP: dict[str, tuple[str, str, str]] = {
     "broken_x_row": ("broken_axes", "plotato_configure_broken_axes", "broken_axes!"),
     "broken_y_col": ("broken_axes", "plotato_configure_broken_axes", "broken_axes!"),
     "geo_named": ("Proj", "plotato_set_axes_geo", "geo!"),
+    "geo_raster": ("geo_raster", "plotato_add_geo_raster", "geo_raster!"),
     "logicle_x": ("LogicleScale", "plotato_format_axes", "xscale!"),
     "logicle_y": ("LogicleScale", "plotato_format_axes", "yscale!"),
     "logicle_x_with": ("LogicleScale", "plotato_format_axes", "xscale!"),

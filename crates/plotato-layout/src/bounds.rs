@@ -576,6 +576,15 @@ fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
                     y_acc.push_non_bar(*nrows as f64 - 0.5);
                 }
             }
+            SeriesSpec::GeoRaster {
+                x_bounds, y_bounds, ..
+            } => {
+                has_tight_series = true;
+                x_acc.push_non_bar(x_bounds.0);
+                x_acc.push_non_bar(x_bounds.1);
+                y_acc.push_non_bar(y_bounds.0);
+                y_acc.push_non_bar(y_bounds.1);
+            }
             SeriesSpec::QuadMesh {
                 x_edges, y_edges, ..
             } => {

@@ -4873,3 +4873,228 @@ fn tufte_spine_bounds_clip_wgpu_spines_and_ticks_preserving_limits() {
         "spine-clipped CPU raster must differ from unclipped render"
     );
 }
+
+#[test]
+fn wgpu_texture_cache_keys_hash_full_scalar_and_rgba_buffers() {
+    use crate::scene::SceneItem;
+
+    // 1. Scalar 112x64 grid with fixed vmin/vmax: mutate inner columns 10..=53 only.
+    let nrows = 112usize;
+    let ncols = 64usize;
+    let data_a = vec![0.25_f64; nrows * ncols];
+    let mut data_b = data_a.clone();
+    for r in 20..80 {
+        for c in 10..=53 {
+            data_b[r * ncols + c] = 0.85;
+        }
+    }
+
+    let make_scalar_fig = |vals: Vec<f64>| {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.axes[0].add_series(SeriesSpec::GeoRaster {
+            values: vals,
+            rgba: None,
+            nrows,
+            ncols,
+            x_bounds: (-1.0, 1.0),
+            y_bounds: (-1.0, 1.0),
+            colormap: "Viridis".into(),
+            vmin: Some(0.0),
+            vmax: Some(1.0),
+            interpolation: Interpolation::Bilinear,
+            alpha: 1.0,
+            label: None,
+            zorder: 1,
+        });
+        fig
+    };
+
+    let fig_a = make_scalar_fig(data_a);
+    let fig_b = make_scalar_fig(data_b);
+    let scene_a = SceneCache::build(&fig_a, &solve_layout(&fig_a).unwrap()).unwrap();
+    let scene_b = SceneCache::build(&fig_b, &solve_layout(&fig_b).unwrap()).unwrap();
+    let key_a = scene_a
+        .items
+        .iter()
+        .find_map(|it| match it {
+            SceneItem::BatchImage(b) => Some(b.texture_key),
+            _ => None,
+        })
+        .expect("scalar BatchImage A");
+    let key_b = scene_b
+        .items
+        .iter()
+        .find_map(|it| match it {
+            SceneItem::BatchImage(b) => Some(b.texture_key),
+            _ => None,
+        })
+        .expect("scalar BatchImage B");
+    assert_ne!(
+        key_a, key_b,
+        "scalar texture cache key must change when inner columns 10..=53 mutate"
+    );
+
+    // 2. RGBA 48x64 image: mutate interior green channel only.
+    let rn = 48usize;
+    let cn = 64usize;
+    let mut rgba_a = vec![0u8; rn * cn * 4];
+    for px in rgba_a.chunks_exact_mut(4) {
+        px.copy_from_slice(&[80, 100, 140, 255]);
+    }
+    let mut rgba_b = rgba_a.clone();
+    rgba_b[(24 * cn + 31) * 4 + 1] = 220;
+
+    let make_rgba_fig = |buf: Vec<u8>| {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.axes[0].add_series(SeriesSpec::GeoRaster {
+            values: Vec::new(),
+            rgba: Some(buf),
+            nrows: rn,
+            ncols: cn,
+            x_bounds: (-1.0, 1.0),
+            y_bounds: (-1.0, 1.0),
+            colormap: String::new(),
+            vmin: None,
+            vmax: None,
+            interpolation: Interpolation::Bilinear,
+            alpha: 1.0,
+            label: None,
+            zorder: 1,
+        });
+        fig
+    };
+
+    let rfig_a = make_rgba_fig(rgba_a);
+    let rfig_b = make_rgba_fig(rgba_b);
+    let rscene_a = SceneCache::build(&rfig_a, &solve_layout(&rfig_a).unwrap()).unwrap();
+    let rscene_b = SceneCache::build(&rfig_b, &solve_layout(&rfig_b).unwrap()).unwrap();
+    let rkey_a = rscene_a
+        .items
+        .iter()
+        .find_map(|it| match it {
+            SceneItem::BatchImage(b) => Some(b.texture_key),
+            _ => None,
+        })
+        .expect("rgba BatchImage A");
+    let rkey_b = rscene_b
+        .items
+        .iter()
+        .find_map(|it| match it {
+            SceneItem::BatchImage(b) => Some(b.texture_key),
+            _ => None,
+        })
+        .expect("rgba BatchImage B");
+    assert_ne!(
+        rkey_a, rkey_b,
+        "RGBA texture cache key must change when an interior green channel mutates"
+    );
+}
+
+#[test]
+fn npstere_boundinglat_60_has_zero_pixels_south_of_60n_in_wgpu_and_cpu() {
+    use crate::scene::SceneItem;
+    use plotato_core::{GeoProjection, GeoRasterConfig, GeoRasterExtent, apply_geo_raster};
+
+    let mut fig = FigureSpec::subplots(1, 1);
+    fig.size_in = Some((4.0, 4.0));
+    fig.axes[0].projection = AxesProjection::Geo {
+        projection: GeoProjection::NorthPolarStereo { center_lon: 0.0 },
+        show_coastlines: false,
+        show_graticules: false,
+        ocean_color: Some(Color::WHITE),
+        land_color: None,
+        show_borders: false,
+        show_rivers: false,
+        center_lon: 0.0,
+        lonlim: None,
+        latlim: None,
+        boundinglat: Some(60.0),
+        lon_step: None,
+        lat_step: None,
+        show_labels: false,
+        show_lon_labels: None,
+        show_lat_labels: None,
+        dms: false,
+        show_lakes: false,
+        round_boundary: true,
+        show_minor_graticules: Some(false),
+        coast_color: None,
+        border_color: None,
+        river_color: None,
+        lake_color: None,
+        show_innerborders: false,
+        innerborders_color: None,
+    };
+
+    let src = vec![0.8_f64; 36 * 72];
+    let cfg = GeoRasterConfig {
+        colormap: "Plasma".to_string(),
+        vmin: Some(0.0),
+        vmax: Some(1.0),
+        out_rows: 128,
+        out_cols: 128,
+        ..GeoRasterConfig::default()
+    };
+    let theme = fig.effective_theme();
+    apply_geo_raster(
+        &mut fig.axes[0],
+        &src,
+        36,
+        72,
+        GeoRasterExtent::global(),
+        &cfg,
+        &theme,
+    )
+    .unwrap();
+
+    let layout = solve_layout(&fig).unwrap();
+    let scene = SceneCache::build(&fig, &layout).unwrap();
+    let batch = scene
+        .items
+        .iter()
+        .find_map(|it| match it {
+            SceneItem::BatchImage(b) => Some(b),
+            _ => None,
+        })
+        .expect("npstere GeoRaster BatchImage");
+    let pixels = batch.rgba_pixels.as_ref().expect("un-cached RGBA texture");
+    let w = batch.width as usize;
+    let h = batch.height as usize;
+    let proj = GeoProjection::NorthPolarStereo { center_lon: 0.0 };
+    let (xmin, xmax, ymin, ymax) =
+        plotato_geo::projection_extent_bounds(proj, 0.0, None, None, Some(60.0));
+    let dx = (xmax - xmin) / w as f64;
+    let dy = (ymax - ymin) / h as f64;
+
+    let mut leaked_south_pixels = 0usize;
+    for py in 0..h {
+        let y = ymax - (py as f64 + 0.5) * dy;
+        for px in 0..w {
+            let x = xmin + (px as f64 + 0.5) * dx;
+            if let Some((_lon, lat)) = plotato_geo::inverse_project_lonlat_shifted(x, y, proj, 0.0)
+                && lat < 60.0 - 1e-3
+                && pixels[(py * w + px) * 4 + 3] > 0
+            {
+                leaked_south_pixels += 1;
+            }
+        }
+    }
+    assert_eq!(
+        leaked_south_pixels, 0,
+        "WGPU GeoRaster texture must have 0 opaque pixels south of boundinglat=60"
+    );
+
+    // Also verify CPU PNG renders cleanly with white corners outside the 60N disc
+    let cpu_img = render_rgba_cpu(&fig, 72.0).unwrap();
+    let cw = cpu_img.width as usize;
+    let ch = cpu_img.height as usize;
+    for (r, c) in [(2, 2), (2, cw - 3), (ch - 3, 2), (ch - 3, cw - 3)] {
+        let off = (r * cw + c) * 4;
+        assert!(
+            cpu_img.pixels[off] > 240
+                && cpu_img.pixels[off + 1] > 240
+                && cpu_img.pixels[off + 2] > 240,
+            "CPU PNG corner ({r}, {c}) must be white"
+        );
+    }
+}

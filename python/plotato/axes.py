@@ -14420,6 +14420,650 @@ class Axes:
 
         return _extra_plots.choropleth(self, geometries, values, **kwargs)
 
+    def geo_raster(
+        self,
+        data: Any,
+        *,
+        extent: Sequence[float] | None = None,
+        lon: Any = None,
+        lat: Any = None,
+        cmap: Any = "Viridis",
+        vmin: float | None = None,
+        vmax: float | None = None,
+        interp: str = "bilinear",
+        nodata: float | None = None,
+        out_shape: tuple[int, int] = (256, 512),
+        alpha: float = 1.0,
+        colorbar: Any = False,
+        colorbar_kw: dict[str, Any] | None = None,
+        label: str | None = None,
+        zorder: int | None = None,
+        **kwargs: Any,
+    ) -> Mappable:
+        """Reproject and display a geospatial raster across all 51 built-in projections.
+
+        Accepts a 2D scalar NumPy array, 3D RGB/RGBA NumPy array, ``xarray.DataArray``
+        (with automatic lon/lat coordinate, CRS/CF ``grid_mapping``, and nodata detection),
+        or a path to a ``.tif``/``.tiff`` GeoTIFF file. Outside-projection, outside-limb,
+        and nodata pixels render 100% transparently across SVG, PDF, CPU PNG, and WGPU.
+
+        Parameters
+        ----------
+        data : 2D/3D array-like, xarray.DataArray, or str/Path
+            Scalar raster ``(nrows, ncols)``, RGB/RGBA raster ``(nrows, ncols, 3|4)``,
+            ``xarray.DataArray``, or path to a GeoTIFF file.
+        extent : tuple of 4 floats, optional
+            Geographic bounds ``(lon_min, lon_max, lat_min, lat_max)``. Supports both
+            ``[-180, 180]`` and ``[0, 360]`` longitudes and descending latitude rows.
+        lon, lat : 1D array-like, optional
+            1D longitude and latitude coordinate arrays used to infer ``extent`` and
+            north-up row orientation when ``extent`` is omitted.
+        cmap : str or Colormap, default "Viridis"
+            Colormap applied to scalar rasters.
+        vmin, vmax : float, optional
+            Explicit normalization limits for scalar rasters.
+        interp : {"bilinear", "nearest"}, default "bilinear"
+            Resampling kernel used by the pure-Rust inverse-projection reprojector.
+        nodata : float, optional
+            Sentinel nodata value masked to transparent alongside ``NaN``/``Inf``.
+        out_shape : tuple of (int, int), default (256, 512)
+            Output projected raster resolution ``(out_rows, out_cols)``.
+        alpha : float, default 1.0
+            Global raster opacity in ``[0, 1]``.
+        colorbar : bool or str, default False
+            If truthy, attach a colorbar (or place at the specified side string).
+        colorbar_kw : dict, optional
+            Extra keyword arguments forwarded to ``ax.colorbar(...)``.
+        label : str, optional
+            Optional series label.
+        zorder : int, optional
+            Drawing layer order.
+
+        Returns
+        -------
+        Mappable
+            Color-mapped handle usable with ``ax.colorbar(m)`` or ``fig.colorbar(m)``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(proj="robinson")
+        >>> m = ax.geo_raster(grid, extent=(-180, 180, -90, 90), cmap="Viridis")
+        >>> ax.colorbar(m)
+        """
+        import os
+
+        from . import geo_io as _geo_io
+
+        auto_cbar_label: str | None = None
+        detected_extent: tuple[float, float, float, float] | None = None
+        detected_nodata: float | None = None
+
+        band = kwargs.pop("band", None)
+        prefer_rasterio = kwargs.pop("prefer_rasterio", True)
+
+        if isinstance(data, (str, os.PathLike)):
+            arr, detected_extent, meta = _geo_io.load_geotiff(
+                data, band=band, prefer_rasterio=bool(prefer_rasterio)
+            )
+            detected_nodata = meta.get("nodata")
+        elif _geo_io._is_xarray_dataarray(data):
+            meta_xr = _geo_io.detect_xarray_geo_metadata(
+                data, orient_lon=(lon is None), orient_lat=(lat is None)
+            )
+            if not meta_xr["is_geographic"]:
+                raise ValueError(
+                    f"xarray.DataArray uses projected CRS {_geo_io._format_crs_label(meta_xr['crs'])!r}; "
+                    "Plotato expects geographic lon/lat degrees (e.g. EPSG:4326). Reproject the "
+                    "raster to EPSG:4326 before calling geo_raster()."
+                )
+            arr = meta_xr["data"]
+            detected_extent = meta_xr["extent"]
+            detected_nodata = meta_xr["nodata"]
+            auto_cbar_label = _format_xarray_label(data)
+        else:
+            arr = np.asarray(data)
+
+        if arr.ndim not in (2, 3):
+            raise ValueError(
+                f"geo_raster() expects a 2D scalar or 3D RGB/RGBA array, got {arr.ndim}D"
+            )
+
+        # Infer extent & north-up orientation from explicit 1D lon/lat arrays if given.
+        if lon is not None and lat is not None:
+            lon_arr = _geo_io._unwrap_lon_centers(
+                np.asarray(lon, dtype=np.float64).ravel()
+            )
+            lat_arr = np.asarray(lat, dtype=np.float64).ravel()
+            if lon_arr.size < 2 or lat_arr.size < 2:
+                raise ValueError("lon and lat arrays must have at least 2 elements")
+            if lon_arr[0] > lon_arr[-1]:
+                arr = arr[:, ::-1, ...] if arr.ndim == 3 else arr[:, ::-1]
+                lon_arr = lon_arr[::-1]
+            if lat_arr[0] < lat_arr[-1]:
+                arr = arr[::-1, :, ...] if arr.ndim == 3 else arr[::-1, :]
+                lat_arr = lat_arr[::-1]
+            lon_lo, lon_hi = _geo_io._centers_to_extent_1d(lon_arr)
+            lat_lo, lat_hi = _geo_io._centers_to_extent_1d(lat_arr)
+            detected_extent = (lon_lo, lon_hi, lat_lo, lat_hi)
+        elif lon is not None:
+            lon_arr = _geo_io._unwrap_lon_centers(
+                np.asarray(lon, dtype=np.float64).ravel()
+            )
+            if lon_arr.size < 2:
+                raise ValueError("lon array must have at least 2 elements")
+            if lon_arr[0] > lon_arr[-1]:
+                arr = arr[:, ::-1, ...] if arr.ndim == 3 else arr[:, ::-1]
+                lon_arr = lon_arr[::-1]
+            lon_lo, lon_hi = _geo_io._centers_to_extent_1d(lon_arr)
+            lat_lo, lat_hi = (
+                (detected_extent[2], detected_extent[3])
+                if detected_extent is not None
+                else (-90.0, 90.0)
+            )
+            detected_extent = (lon_lo, lon_hi, lat_lo, lat_hi)
+        elif lat is not None:
+            lat_arr = np.asarray(lat, dtype=np.float64).ravel()
+            if lat_arr.size < 2:
+                raise ValueError("lat array must have at least 2 elements")
+            if lat_arr[0] < lat_arr[-1]:
+                arr = arr[::-1, :, ...] if arr.ndim == 3 else arr[::-1, :]
+                lat_arr = lat_arr[::-1]
+            lat_lo, lat_hi = _geo_io._centers_to_extent_1d(lat_arr)
+            lon_lo, lon_hi = (
+                (detected_extent[0], detected_extent[1])
+                if detected_extent is not None
+                else (-180.0, 180.0)
+            )
+            detected_extent = (lon_lo, lon_hi, lat_lo, lat_hi)
+
+        if extent is not None:
+            if len(extent) != 4:
+                raise ValueError(
+                    f"extent must have 4 elements (lon_min, lon_max, lat_min, lat_max), got {len(extent)}"
+                )
+            lon_min, lon_max, lat_min, lat_max = (float(v) for v in extent)
+        elif detected_extent is not None:
+            lon_min, lon_max, lat_min, lat_max = detected_extent
+        else:
+            lon_min, lon_max, lat_min, lat_max = (-180.0, 180.0, -90.0, 90.0)
+
+        out_rows, out_cols = int(out_shape[0]), int(out_shape[1])
+        if out_rows <= 0 or out_cols <= 0:
+            raise ValueError(f"out_shape must be positive, got {out_shape}")
+
+        # 3D RGB / RGBA raster branch
+        if arr.ndim == 3:
+            if arr.shape[2] not in (3, 4):
+                raise ValueError(
+                    f"3D geo_raster expects 3 (RGB) or 4 (RGBA) channels, got shape {arr.shape}"
+                )
+            nrows_im, ncols_im, nch = arr.shape
+            raw_f = arr.astype(np.float64, copy=False)
+            invalid_mask = np.any(~np.isfinite(raw_f), axis=2)
+
+            rgb_nodata = nodata if nodata is not None else detected_nodata
+            if rgb_nodata is not None:
+                if isinstance(rgb_nodata, (tuple, list, np.ndarray)):
+                    nd_vec = np.asarray(rgb_nodata, dtype=np.float64).ravel()
+                    if nd_vec.size not in (3, 4):
+                        raise ValueError(
+                            f"RGB/RGBA nodata sequence must have 3 or 4 values, got {nd_vec.size}"
+                        )
+                    ch_n = min(nch, nd_vec.size)
+                    tol = 1e-6 * np.maximum(np.abs(nd_vec[:ch_n]), 1.0)
+                    nd_match = np.all(
+                        np.abs(raw_f[:, :, :ch_n] - nd_vec[:ch_n]) <= tol, axis=2
+                    )
+                    invalid_mask |= nd_match
+                else:
+                    nd_scalar = float(rgb_nodata)
+                    if np.isfinite(nd_scalar):
+                        tol = 1e-6 * max(abs(nd_scalar), 1.0)
+                        nd_match = np.all(
+                            np.abs(raw_f[:, :, :3] - nd_scalar) <= tol, axis=2
+                        )
+                        invalid_mask |= nd_match
+
+            if arr.dtype.kind == "f":
+                safe_f = np.where(np.isfinite(raw_f), raw_f, 0.0)
+                rgb_u8 = np.clip(np.round(safe_f * 255.0), 0.0, 255.0).astype(np.uint8)
+            else:
+                rgb_u8 = np.clip(arr, 0, 255).astype(np.uint8)
+            if nch == 3:
+                rgba_u8 = np.empty((nrows_im, ncols_im, 4), dtype=np.uint8)
+                rgba_u8[:, :, :3] = rgb_u8
+                rgba_u8[:, :, 3] = 255
+            else:
+                rgba_u8 = np.array(rgb_u8, dtype=np.uint8, copy=True)
+            if np.any(invalid_mask):
+                rgba_u8[invalid_mask] = 0
+            self._handle.add_geo_rgba_raster(
+                self._id,
+                rgba_u8.tobytes(),
+                nrows_im,
+                ncols_im,
+                lon_min=lon_min,
+                lon_max=lon_max,
+                lat_min=lat_min,
+                lat_max=lat_max,
+                interp=str(interp),
+                out_rows=out_rows,
+                out_cols=out_cols,
+                alpha=float(alpha),
+                label=label,
+                zorder=int(zorder) if zorder is not None else None,
+            )
+            mappable = Mappable("Viridis", 0.0, 1.0, self._id)
+            self._last_mappable = mappable
+            return mappable
+
+        eff_nodata = float(nodata) if nodata is not None else detected_nodata
+
+        # 2D scalar raster branch
+        arr_f64 = np.ascontiguousarray(arr, dtype=np.float64)
+        arr_for_style = arr_f64
+        if eff_nodata is not None and np.isfinite(eff_nodata):
+            tol = 1e-12 * max(abs(eff_nodata), 1.0)
+            arr_for_style = np.where(
+                np.abs(arr_f64 - eff_nodata) <= tol, np.nan, arr_f64
+            )
+
+        mappable = self._resolve_2d_style(
+            arr_for_style,
+            cmap=cmap,
+            colormap=kwargs.pop("colormap", None),
+            colors=kwargs.pop("colors", None),
+            cmap_kw=kwargs.pop("cmap_kw", None),
+            sequential=bool(kwargs.pop("sequential", False)),
+            cyclic=bool(kwargs.pop("cyclic", False)),
+            diverging=kwargs.pop("diverging", None),
+            qualitative=bool(kwargs.pop("qualitative", False)),
+            norm=kwargs.pop("norm", None),
+            norm_kw=kwargs.pop("norm_kw", None),
+            levels=kwargs.pop("levels", None),
+            values_centers=kwargs.pop("values", None),
+            discrete=kwargs.pop("discrete", None),
+            vmin=vmin,
+            vmax=vmax,
+            vcenter=kwargs.pop("vcenter", None),
+            robust=kwargs.pop("robust", None),
+            symmetric=bool(kwargs.pop("symmetric", False)),
+            positive=bool(kwargs.pop("positive", False)),
+            negative=bool(kwargs.pop("negative", False)),
+            nozero=bool(kwargs.pop("nozero", False)),
+            extend=kwargs.pop("extend", None),
+            default_discrete=False,
+        )
+        if auto_cbar_label is not None:
+            mappable.cbar_label = auto_cbar_label
+
+        lo, hi = self._handle.add_geo_raster(
+            self._id,
+            arr_f64,
+            lon_min=lon_min,
+            lon_max=lon_max,
+            lat_min=lat_min,
+            lat_max=lat_max,
+            colormap=mappable.colormap,
+            vmin=mappable.vmin,
+            vmax=mappable.vmax,
+            interp=str(interp),
+            nodata=eff_nodata,
+            out_rows=out_rows,
+            out_cols=out_cols,
+            alpha=float(alpha),
+            label=label,
+            zorder=int(zorder) if zorder is not None else None,
+        )
+        mappable.vmin = float(lo)
+        mappable.vmax = float(hi)
+        self._last_mappable = mappable
+        self._maybe_add_guides(
+            mappable,
+            colorbar=colorbar,
+            colorbar_kw=colorbar_kw,
+        )
+        return mappable
+
+    def geo_vector(
+        self,
+        source: Any,
+        *,
+        facecolor: Any = None,
+        edgecolor: Any = None,
+        linewidth: float = 0.8,
+        alpha: float | None = None,
+        color: Any = None,
+        size: float = 24.0,
+        marker: str = "o",
+        column: str | None = None,
+        cmap: Any = "Viridis",
+        vmin: float | None = None,
+        vmax: float | None = None,
+        missing_color: Any = None,
+        colorbar: Any = False,
+        colorbar_kw: dict[str, Any] | None = None,
+        label: str | None = None,
+        zorder: int | None = None,
+        **kwargs: Any,
+    ) -> Mappable | Axes:
+        """Plot geographic vector overlays (GeoJSON, Shapefile, GeoParquet, or ``__geo_interface__``).
+
+        Projects Polygons, MultiPolygons, LineStrings, MultiLineStrings, Points, and
+        MultiPoints cleanly across all 51 built-in geographic projections with antimeridian
+        seam handling and zero mandatory ``geopandas``/``shapely``/``fiona`` dependency.
+
+        Parameters
+        ----------
+        source : Path, str, dict, or __geo_interface__ object
+            Path to ``.geojson``/``.json``, ``.shp`` (ESRI Shapefile), or
+            ``.parquet``/``.geoparquet`` (GeoParquet); a GeoJSON dict or string;
+            or any object implementing ``__geo_interface__`` (e.g. ``GeoDataFrame``,
+            ``shapely`` geometries).
+        facecolor, edgecolor : color-like, optional
+            Fill and stroke colors for polygon geometries.
+        linewidth : float, default 0.8
+            Stroke width in points for polygon edges and polylines.
+        alpha : float, optional
+            Opacity in ``[0, 1]``.
+        color : color-like, optional
+            Convenience uniform color for lines/points (and polygon fill if ``facecolor``
+            is omitted).
+        size : float, default 24.0
+            Marker area in points² for Point/MultiPoint geometries.
+        marker : str, default "o"
+            Marker shape for Point/MultiPoint geometries.
+        column : str, optional
+            Feature attribute column name for continuous choropleth coloring.
+        cmap : str or Colormap, default "Viridis"
+            Colormap used when ``column`` is specified.
+        vmin, vmax : float, optional
+            Explicit normalization bounds when ``column`` is specified.
+        missing_color : color-like, optional
+            Fallback color for features with missing / ``NaN`` attribute values.
+        colorbar : bool or str, default False
+            If truthy and ``column`` is specified, attach a colorbar.
+        colorbar_kw : dict, optional
+            Extra keyword arguments forwarded to ``ax.colorbar(...)``.
+        label : str, optional
+            Optional legend label.
+        zorder : int, optional
+            Drawing layer order.
+
+        Returns
+        -------
+        Mappable or Axes
+            Returns a ``Mappable`` when ``column`` is provided, otherwise ``self``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(proj="robinson")
+        >>> m = ax.geo_vector("regions.geojson", column="score", cmap="Plasma", colorbar=True)
+        """
+        import json as _json
+
+        from . import geo_io as _geo_io
+
+        fc = _geo_io.load_geo_vector(source)
+        raw_features = fc.get("features", [])
+
+        def _coerce_hex(col_val: Any) -> str | None:
+            if col_val is None:
+                return None
+            if isinstance(col_val, str):
+                low = col_val.strip().lower()
+                if low in ("none", "transparent", ""):
+                    return "none"
+                return col_val
+            return rgba_to_hex(parse_color_rgba(col_val), include_alpha=True)
+
+        def _extract_val(props: Mapping[str, Any], col_name: str) -> float:
+            raw_v = props.get(col_name)
+            if raw_v is None or isinstance(raw_v, bool):
+                return float("nan")
+            try:
+                v = float(raw_v)
+                return v if np.isfinite(v) else float("nan")
+            except (TypeError, ValueError):
+                return float("nan")
+
+        def _iter_atomic_geoms(geom: Any) -> list[dict[str, Any]]:
+            if not isinstance(geom, Mapping):
+                return []
+            gt = geom.get("type")
+            if gt == "GeometryCollection":
+                out_g: list[dict[str, Any]] = []
+                for sub in geom.get("geometries", []):
+                    out_g.extend(_iter_atomic_geoms(sub))
+                return out_g
+            return [dict(geom)]
+
+        poly_features: list[dict[str, Any]] = []
+        line_entries: list[tuple[list[list[float]], float]] = []
+        point_xs: list[float] = []
+        point_ys: list[float] = []
+        point_vals: list[float] = []
+        all_col_vals: list[float] = []
+
+        for feat in raw_features:
+            props = feat.get("properties") or {}
+            geom = feat.get("geometry")
+            if geom is None:
+                continue
+            val = _extract_val(props, column) if column is not None else float("nan")
+            if column is not None and np.isfinite(val):
+                all_col_vals.append(val)
+
+            for ag in _iter_atomic_geoms(geom):
+                gt = ag.get("type")
+                coords = ag.get("coordinates")
+                if not coords:
+                    continue
+                if gt in ("Polygon", "MultiPolygon"):
+                    poly_features.append(
+                        {
+                            "type": "Feature",
+                            "geometry": ag,
+                            "properties": {
+                                "__plotato_val__": (val if np.isfinite(val) else None)
+                            },
+                        }
+                    )
+                elif gt == "LineString":
+                    line_entries.append((coords, val))
+                elif gt == "MultiLineString":
+                    for sub_line in coords:
+                        if sub_line:
+                            line_entries.append((sub_line, val))
+                elif gt == "Point":
+                    if len(coords) >= 2:
+                        point_xs.append(float(coords[0]))
+                        point_ys.append(float(coords[1]))
+                        point_vals.append(val)
+                elif gt == "MultiPoint":
+                    for pt in coords:
+                        if len(pt) >= 2:
+                            point_xs.append(float(pt[0]))
+                            point_ys.append(float(pt[1]))
+                            point_vals.append(val)
+
+        eff_edge = _coerce_hex(edgecolor)
+        eff_missing = _coerce_hex(missing_color)
+        eff_zorder = int(zorder) if zorder is not None else None
+
+        if column is not None:
+            val_arr = np.asarray(all_col_vals, dtype=np.float64)
+            mappable = self._resolve_2d_style(
+                val_arr if val_arr.size > 0 else np.asarray([0.0, 1.0]),
+                cmap=cmap,
+                colormap=kwargs.pop("colormap", None),
+                vmin=vmin,
+                vmax=vmax,
+                norm=kwargs.pop("norm", None),
+                default_discrete=False,
+            )
+            mappable.cbar_label = str(column)
+            lo, hi = float(mappable.vmin), float(mappable.vmax)
+            cm_obj = cmap if isinstance(cmap, Colormap) else Colormap(cmap)
+            span = (hi - lo) if abs(hi - lo) > 1e-15 else 1.0
+            miss_hex = (
+                eff_missing
+                if (eff_missing is not None and eff_missing != "none")
+                else "#d1d5db"
+            )
+
+            if poly_features:
+                poly_fc = {
+                    "type": "FeatureCollection",
+                    "features": poly_features,
+                }
+                self._handle.add_geojson_choropleth(
+                    self._id,
+                    _json.dumps(poly_fc),
+                    "__plotato_val__",
+                    colormap=mappable.colormap,
+                    vmin=lo,
+                    vmax=hi,
+                    edgecolor=None if eff_edge == "none" else eff_edge,
+                    edgewidth=0.0 if eff_edge == "none" else float(linewidth),
+                    alpha=float(alpha) if alpha is not None else 0.9,
+                    missing_color=miss_hex,
+                    zorder=eff_zorder,
+                )
+
+            if line_entries:
+                line_alpha = float(alpha) if alpha is not None else 0.9
+                for idx_l, (coords_l, v_l) in enumerate(line_entries):
+                    xs = [float(p[0]) for p in coords_l if len(p) >= 2]
+                    ys = [float(p[1]) for p in coords_l if len(p) >= 2]
+                    if len(xs) < 2:
+                        continue
+                    if np.isfinite(v_l):
+                        t = float(np.clip((v_l - lo) / span, 0.0, 1.0))
+                        c_hex = rgba_to_hex(cm_obj.sample_rgba(t), include_alpha=False)
+                    else:
+                        c_hex = miss_hex
+                    self.plot(
+                        xs,
+                        ys,
+                        color=c_hex,
+                        linewidth=float(linewidth),
+                        alpha=line_alpha,
+                        label=label if (idx_l == 0 and not poly_features) else None,
+                        zorder=eff_zorder,
+                    )
+
+            if point_xs:
+                pt_alpha = float(alpha) if alpha is not None else 0.95
+                self.scatter(
+                    point_xs,
+                    point_ys,
+                    c=point_vals,
+                    cmap=cmap,
+                    vmin=lo,
+                    vmax=hi,
+                    s=float(size),
+                    marker=marker,
+                    edgecolor=None if eff_edge == "none" else eff_edge,
+                    alpha=pt_alpha,
+                    label=label if (not poly_features and not line_entries) else None,
+                    zorder=eff_zorder,
+                )
+
+            self._last_mappable = mappable
+            self._maybe_add_guides(
+                mappable,
+                colorbar=colorbar,
+                colorbar_kw=colorbar_kw,
+            )
+            return mappable
+
+        # Uniform styling mode (column is None)
+        if poly_features:
+            eff_face = _coerce_hex(facecolor if facecolor is not None else color)
+            if eff_face is None:
+                eff_face = "#4c78a8"
+            poly_alpha = float(alpha) if alpha is not None else 0.65
+            if eff_face == "none":
+                fill_col = "#000000"
+                fill_alpha = 0.0
+            else:
+                fill_col = eff_face
+                fill_alpha = poly_alpha
+            poly_edge = eff_edge if eff_edge is not None else "#1f2937"
+            poly_fc = {
+                "type": "FeatureCollection",
+                "features": poly_features,
+            }
+            self._handle.add_geojson_choropleth(
+                self._id,
+                _json.dumps(poly_fc),
+                "__plotato_missing_prop__",
+                colormap="Viridis",
+                edgecolor=None if poly_edge == "none" else poly_edge,
+                edgewidth=0.0 if poly_edge == "none" else float(linewidth),
+                alpha=fill_alpha,
+                missing_color=fill_col,
+                missing_alpha=fill_alpha,
+                zorder=eff_zorder,
+            )
+
+        if line_entries:
+            eff_line = _coerce_hex(
+                color
+                if color is not None
+                else (edgecolor if edgecolor is not None else "#1f2937")
+            )
+            if eff_line is None or eff_line == "none":
+                eff_line = "#1f2937"
+            line_alpha = float(alpha) if alpha is not None else 0.9
+            # Batch polylines with NaN separators into a single line series for speed
+            bx: list[float] = []
+            by: list[float] = []
+            for coords_l, _ in line_entries:
+                pts = [(float(p[0]), float(p[1])) for p in coords_l if len(p) >= 2]
+                if len(pts) < 2:
+                    continue
+                if bx:
+                    bx.append(float("nan"))
+                    by.append(float("nan"))
+                for px, py in pts:
+                    bx.append(px)
+                    by.append(py)
+            if bx:
+                self.plot(
+                    bx,
+                    by,
+                    color=eff_line,
+                    linewidth=float(linewidth),
+                    alpha=line_alpha,
+                    label=label if not poly_features else None,
+                    zorder=eff_zorder,
+                )
+
+        if point_xs:
+            eff_pt = _coerce_hex(
+                color
+                if color is not None
+                else (facecolor if facecolor is not None else "#e45756")
+            )
+            if eff_pt is None or eff_pt == "none":
+                eff_pt = "#e45756"
+            pt_alpha = float(alpha) if alpha is not None else 0.92
+            self.scatter(
+                point_xs,
+                point_ys,
+                color=eff_pt,
+                s=float(size),
+                marker=marker,
+                edgecolor=None if eff_edge == "none" else eff_edge,
+                alpha=pt_alpha,
+                label=label if (not poly_features and not line_entries) else None,
+                zorder=eff_zorder,
+            )
+
+        return self
+
     def basemap(self, preset: BasemapName | str = "physical") -> Axes:
         """Apply a curated cartographic basemap theme to a geographic axes.
 

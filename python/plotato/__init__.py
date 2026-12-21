@@ -50,6 +50,7 @@ if TYPE_CHECKING:
     from . import demos as demos
     from . import external as external
     from . import extra_plots as extra_plots
+    from . import geo_io as geo_io
     from . import gridspec as gridspec
     from . import hsluv as hsluv
     from . import legends as legends
@@ -671,6 +672,7 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "demos",
         "external",
         "extra_plots",
+        "geo_io",
         "gridspec",
         "hsluv",
         "legends",

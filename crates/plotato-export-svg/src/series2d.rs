@@ -290,6 +290,37 @@ pub fn render_series_2d(
                 mapper,
             )?;
         }
+        SeriesSpec::GeoRaster {
+            values,
+            rgba,
+            nrows,
+            ncols,
+            x_bounds,
+            y_bounds,
+            colormap,
+            vmin,
+            vmax,
+            interpolation,
+            alpha,
+            ..
+        } => {
+            render_geo_raster(
+                out,
+                spec,
+                values,
+                rgba.as_deref(),
+                *nrows,
+                *ncols,
+                *x_bounds,
+                *y_bounds,
+                colormap,
+                *vmin,
+                *vmax,
+                *interpolation,
+                *alpha,
+                mapper,
+            )?;
+        }
         SeriesSpec::QuadMesh {
             x_edges,
             y_edges,
@@ -1516,6 +1547,113 @@ fn render_image(
                 let mut px = cmap.sample(t).to_rgba8();
                 px[3] = ((px[3] as f32) * eff_alpha).round() as u8;
                 rgba.extend_from_slice(&px);
+            }
+        }
+    }
+
+    let mut png_bytes = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut png_bytes, ncols as u32, nrows as u32);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder
+            .write_header()
+            .map_err(|e| SvgError::Encoding(e.to_string()))?;
+        writer
+            .write_image_data(&rgba)
+            .map_err(|e| SvgError::Encoding(e.to_string()))?;
+    }
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&png_bytes);
+
+    let _ = write!(
+        out,
+        "<image href=\"data:image/png;base64,{b64}\" x=\"{rx:.2}\" y=\"{ry:.2}\" width=\"{rw:.2}\" height=\"{rh:.2}\" preserveAspectRatio=\"none\""
+    );
+    if interpolation == Interpolation::Nearest {
+        out.push_str(" image-rendering=\"pixelated\"");
+    }
+    out.push_str("/>\n");
+    Ok(())
+}
+
+/// Render a pre-reprojected [`SeriesSpec::GeoRaster`] directly in projected map coordinates
+/// as an embedded RGBA PNG `<image>` where `NaN` / out-of-domain pixels are 100% transparent.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn render_geo_raster(
+    out: &mut String,
+    spec: &FigureSpec,
+    values: &[f64],
+    src_rgba: Option<&[u8]>,
+    nrows: usize,
+    ncols: usize,
+    x_bounds: (f64, f64),
+    y_bounds: (f64, f64),
+    colormap: &str,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    interpolation: Interpolation,
+    alpha: f32,
+    mapper: &DataMapper2D<'_>,
+) -> Result<(), SvgError> {
+    if nrows == 0 || ncols == 0 {
+        return Ok(());
+    }
+    let Some((cx0, cy0)) = mapper.map_point(x_bounds.0, y_bounds.0) else {
+        return Ok(());
+    };
+    let Some((cx1, cy1)) = mapper.map_point(x_bounds.1, y_bounds.1) else {
+        return Ok(());
+    };
+
+    let rx = cx0.min(cx1);
+    let ry = cy0.min(cy1);
+    let rw = (cx1 - cx0).abs();
+    let rh = (cy1 - cy0).abs();
+    if rw <= 0.0 || rh <= 0.0 {
+        return Ok(());
+    }
+
+    let flip_x = cx0 > cx1;
+    // GeoRaster row 0 is at y_bounds.1 (top / origin_lower = false).
+    let flip_y = cy0 < cy1;
+    let eff_alpha = alpha.clamp(0.0, 1.0);
+    if eff_alpha <= 0.0 {
+        return Ok(());
+    }
+
+    let mut rgba = Vec::with_capacity(nrows * ncols * 4);
+    if let Some(buf) = src_rgba {
+        if buf.len() != nrows * ncols * 4 {
+            return Ok(());
+        }
+        for py_r in 0..nrows {
+            let src_r = if flip_y { nrows - 1 - py_r } else { py_r };
+            for px_c in 0..ncols {
+                let src_c = if flip_x { ncols - 1 - px_c } else { px_c };
+                let base = (src_r * ncols + src_c) * 4;
+                let a = ((buf[base + 3] as f32) * eff_alpha).round() as u8;
+                rgba.extend_from_slice(&[buf[base], buf[base + 1], buf[base + 2], a]);
+            }
+        }
+    } else {
+        if values.len() != nrows * ncols {
+            return Ok(());
+        }
+        let cmap = spec.resolve_colormap(colormap)?;
+        let (lo, hi) = resolve_vmin_vmax(values, vmin, vmax);
+        for py_r in 0..nrows {
+            let src_r = if flip_y { nrows - 1 - py_r } else { py_r };
+            for px_c in 0..ncols {
+                let src_c = if flip_x { ncols - 1 - px_c } else { px_c };
+                let val = values[src_r * ncols + src_c];
+                if !val.is_finite() {
+                    rgba.extend_from_slice(&[0, 0, 0, 0]);
+                } else {
+                    let t = mapper.color_norm.normalize(val, lo, hi);
+                    let mut px = cmap.sample(t).to_rgba8();
+                    px[3] = ((px[3] as f32) * eff_alpha).round() as u8;
+                    rgba.extend_from_slice(&px);
+                }
             }
         }
     }

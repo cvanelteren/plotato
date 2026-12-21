@@ -177,6 +177,7 @@ pub fn render_axes_geo(
             s,
             SeriesSpec::QuadMesh { .. }
                 | SeriesSpec::Image { .. }
+                | SeriesSpec::GeoRaster { .. }
                 | SeriesSpec::Contour { filled: true, .. }
                 | SeriesSpec::TriColor { .. }
                 | SeriesSpec::TriContour { filled: true, .. }
@@ -1607,6 +1608,37 @@ fn render_geo_series(
                 *alpha,
                 projection,
                 center_lon,
+                mapper,
+            )?;
+        }
+        SeriesSpec::GeoRaster {
+            values,
+            rgba,
+            nrows,
+            ncols,
+            x_bounds,
+            y_bounds,
+            colormap,
+            vmin,
+            vmax,
+            interpolation,
+            alpha,
+            ..
+        } => {
+            crate::series2d::render_geo_raster(
+                out,
+                spec,
+                values,
+                rgba.as_deref(),
+                *nrows,
+                *ncols,
+                *x_bounds,
+                *y_bounds,
+                colormap,
+                *vmin,
+                *vmax,
+                *interpolation,
+                *alpha,
                 mapper,
             )?;
         }

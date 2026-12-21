@@ -1543,6 +1543,7 @@ fn extract_2d_hover_series(
         }
         SeriesSpec::Pie { .. }
         | SeriesSpec::Image { .. }
+        | SeriesSpec::GeoRaster { .. }
         | SeriesSpec::QuadMesh { .. }
         | SeriesSpec::Contour { .. }
         | SeriesSpec::Surface3D { .. }
@@ -2623,6 +2624,7 @@ fn series_zorder(s: &SeriesSpec) -> i32 {
         | SeriesSpec::FillBetween { zorder, .. }
         | SeriesSpec::ErrorBar { zorder, .. }
         | SeriesSpec::Image { zorder, .. }
+        | SeriesSpec::GeoRaster { zorder, .. }
         | SeriesSpec::QuadMesh { zorder, .. }
         | SeriesSpec::Contour { zorder, .. }
         | SeriesSpec::Quiver { zorder, .. }

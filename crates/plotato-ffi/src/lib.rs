@@ -7,18 +7,19 @@ use plotato_core::{
     AnnotationSpec, AxesProjection, AxesSpec, BasemapPreset, BeeswarmConfig, BifurcationConfig,
     BlandAltmanConfig, CardSpec, ChordConfig, ChoroplethConfig, ColorbarExtend, CurvedQuiverConfig,
     FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry, FormatterSpec,
-    GeoProjection, GeoScalebarConfig, GreatCircleConfig, GroupedBoxConfig, GroupedViolinConfig,
-    GuideSpec, GuideTarget, Interpolation, LabelPlacementConfig, LabelPlacementInput,
-    LegendLocation, NorthArrowConfig, ParallelCoordsConfig, QqPlotConfig, RadarConfig,
-    RaincloudConfig, RidgelineConfig, SankeyConfig, SankeyFlow, ScaleKind, ScalebarUnit,
-    SeriesSpec, Side, StabilityKind, StepMode, TernaryConfig, TissotConfig, TrajectoryConfig,
-    TreemapConfig, VolcanoConfig, apply_adjust_text, apply_adjust_text_with_bounds,
-    apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card, apply_chord,
-    apply_country_choropleth, apply_curved_quiver, apply_fixed_points, apply_forest,
-    apply_geo_scalebar, apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot,
-    apply_grouped_violin, apply_north_arrow, apply_parallel_coords, apply_qqplot, apply_radar,
-    apply_raincloud, apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot,
-    apply_trajectory, apply_treemap, apply_volcano, barycentric_to_cartesian_slice,
+    GeoProjection, GeoRasterConfig, GeoRasterExtent, GeoScalebarConfig, GreatCircleConfig,
+    GroupedBoxConfig, GroupedViolinConfig, GuideSpec, GuideTarget, Interpolation,
+    LabelPlacementConfig, LabelPlacementInput, LegendLocation, NorthArrowConfig,
+    ParallelCoordsConfig, QqPlotConfig, RadarConfig, RaincloudConfig, RasterInterp,
+    RidgelineConfig, SankeyConfig, SankeyFlow, ScaleKind, ScalebarUnit, SeriesSpec, Side,
+    StabilityKind, StepMode, TernaryConfig, TissotConfig, TrajectoryConfig, TreemapConfig,
+    VolcanoConfig, apply_adjust_text, apply_adjust_text_with_bounds, apply_beeswarm_with_theme,
+    apply_bifurcation, apply_bland_altman, apply_card, apply_chord, apply_country_choropleth,
+    apply_curved_quiver, apply_fixed_points, apply_forest, apply_geo_raster, apply_geo_scalebar,
+    apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot, apply_grouped_violin,
+    apply_north_arrow, apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud,
+    apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot, apply_trajectory,
+    apply_treemap, apply_volcano, barycentric_to_cartesian_slice,
     bio::{
         AlterationKind, ChromosomeSpec, CircosConfig, CircosTrackKind, CircosTrackPoint,
         CircosTrackSpec, CoverageTrack, Cytoband, CytometryGateConfig, CytometryPlotMode,
@@ -586,6 +587,14 @@ fn axes_data_bounds(ax: &AxesSpec) -> (Option<(f64, f64)>, Option<(f64, f64)>) {
                 push_y(y0);
                 push_y(y1);
             }
+            SeriesSpec::GeoRaster {
+                x_bounds, y_bounds, ..
+            } => {
+                push_x(x_bounds.0);
+                push_x(x_bounds.1);
+                push_y(y_bounds.0);
+                push_y(y_bounds.1);
+            }
             SeriesSpec::Contour { x, y, .. } | SeriesSpec::StreamPlot { x, y, .. } => {
                 for &v in x {
                     push_x(v);
@@ -631,6 +640,26 @@ fn extract_series_mappable(
                 vmax.unwrap_or(dmax),
                 ColorbarExtend::Neither,
             ))
+        }
+        SeriesSpec::GeoRaster {
+            values,
+            rgba,
+            colormap,
+            vmin,
+            vmax,
+            ..
+        } => {
+            if rgba.is_some() {
+                None
+            } else {
+                let (dmin, dmax) = finite_minmax(values).unwrap_or((0.0, 1.0));
+                Some((
+                    colormap.clone(),
+                    vmin.unwrap_or(dmin),
+                    vmax.unwrap_or(dmax),
+                    ColorbarExtend::Neither,
+                ))
+            }
         }
         SeriesSpec::QuadMesh {
             z,
@@ -3881,6 +3910,86 @@ pub unsafe extern "C" fn plotato_add_geojson_choropleth(
         }
 
         apply_geojson_choropleth(ax, &geojson_str, &prop_str, &cfg, &theme)
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+/// Reproject a 2D geographic scalar raster (`nrows * ncols`, row-major) onto subplot `ax_idx`'s
+/// map projection (all 51 projections) via inverse-projection scanlines and add a transparent-masked
+/// raster series.
+///
+/// Pass `NaN` for `vmin`, `vmax`, and/or `nodata` to auto-scale / disable sentinel masking.
+/// Pass `0` for `out_rows` or `out_cols` to use the default resolution (`256 x 512`).
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn plotato_add_geo_raster(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    values: *const f64,
+    nrows: usize,
+    ncols: usize,
+    lon_min: f64,
+    lon_max: f64,
+    lat_min: f64,
+    lat_max: f64,
+    colormap: *const c_char,
+    vmin: f64,
+    vmax: f64,
+    interp: *const c_char,
+    nodata: f64,
+    out_rows: usize,
+    out_cols: usize,
+    alpha: f64,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if vmin.is_infinite() || vmax.is_infinite() {
+            return Err(format!(
+                "geo_raster vmin/vmax must be finite or NaN, got ({vmin}, {vmax})"
+            ));
+        }
+        if nodata.is_infinite() {
+            return Err(format!(
+                "geo_raster nodata must be finite or NaN, got {nodata}"
+            ));
+        }
+        if !alpha.is_finite() {
+            return Err(format!("geo_raster alpha must be finite, got {alpha}"));
+        }
+        let n = nrows
+            .checked_mul(ncols)
+            .ok_or_else(|| format!("geo_raster dimensions {nrows}x{ncols} overflow"))?;
+        let data = unsafe { copy_f64_slice(values, n, "values") }?;
+        let cmap_opt = unsafe { cstr_nonempty(colormap, "colormap") }?;
+        let interp_opt = unsafe { cstr_nonempty(interp, "interp") }?;
+        let parsed_interp = match interp_opt.as_deref() {
+            Some(s) => RasterInterp::from_name(s)
+                .ok_or_else(|| format!("unknown geo_raster interpolation `{s}`"))?,
+            None => RasterInterp::Bilinear,
+        };
+
+        let mut cfg = GeoRasterConfig {
+            vmin: (!vmin.is_nan()).then_some(vmin),
+            vmax: (!vmax.is_nan()).then_some(vmax),
+            interp: parsed_interp,
+            nodata: (!nodata.is_nan()).then_some(nodata),
+            out_rows: if out_rows == 0 { 256 } else { out_rows },
+            out_cols: if out_cols == 0 { 512 } else { out_cols },
+            alpha: alpha.clamp(0.0, 1.0) as f32,
+            ..GeoRasterConfig::default()
+        };
+        if let Some(cm) = cmap_opt {
+            cfg.colormap = cm;
+        }
+
+        let extent = GeoRasterExtent::new(lon_min, lon_max, lat_min, lat_max);
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        apply_geo_raster(ax, &data, nrows, ncols, extent, &cfg, &theme)
             .map_err(|e| e.to_string())?;
         Ok(())
     })
@@ -9798,6 +9907,71 @@ mod tests {
         assert!(svg.contains("<svg"));
         assert!(svg.contains("km"));
         assert!(svg.contains("mi"));
+
+        // GeoRaster via C99 FFI on Robinson + Orthographic
+        let fig_r = plotato_figure_new(1, 1, 6.0, 3.6, 96.0);
+        let proj_robin = cstr("robinson");
+        assert_eq!(
+            unsafe { plotato_set_axes_geo(fig_r, 0, proj_robin.as_ptr(), f64::NAN, f64::NAN) },
+            0
+        );
+        let rdata: Vec<f64> = (0..(18 * 36)).map(|i| (i as f64) * 0.01).collect();
+        let interp_b = cstr("bilinear");
+        assert_eq!(
+            unsafe {
+                plotato_add_geo_raster(
+                    fig_r,
+                    0,
+                    rdata.as_ptr(),
+                    18,
+                    36,
+                    -180.0,
+                    180.0,
+                    -90.0,
+                    90.0,
+                    cmap_v.as_ptr(),
+                    f64::NAN,
+                    f64::NAN,
+                    interp_b.as_ptr(),
+                    -9999.0,
+                    48,
+                    96,
+                    1.0,
+                )
+            },
+            0
+        );
+        // Invalid interp returns error
+        let bad_interp = cstr("cubic_invalid");
+        assert_eq!(
+            unsafe {
+                plotato_add_geo_raster(
+                    fig_r,
+                    0,
+                    rdata.as_ptr(),
+                    18,
+                    36,
+                    -180.0,
+                    180.0,
+                    -90.0,
+                    90.0,
+                    cmap_v.as_ptr(),
+                    f64::NAN,
+                    f64::NAN,
+                    bad_interp.as_ptr(),
+                    f64::NAN,
+                    48,
+                    96,
+                    1.0,
+                )
+            },
+            -1
+        );
+        let svg_r = take_buffer_string(unsafe { plotato_render_svg(fig_r) });
+        assert!(svg_r.contains("<image href=\"data:image/png;base64,"));
+        let pdf_r = take_buffer_bytes(unsafe { plotato_render_pdf(fig_r) });
+        assert!(pdf_r.starts_with(b"%PDF-"));
+        unsafe { plotato_figure_free(fig_r) };
 
         let pdf = take_buffer_bytes(unsafe { plotato_render_pdf(fig) });
         assert!(pdf.starts_with(b"%PDF-"));

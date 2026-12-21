@@ -990,3 +990,54 @@ end
         free!(f_lbl)
     end
 end
+
+@testset "Plotato.jl geospatial raster reprojection (geo_raster!)" begin
+    fig, axs = subplots(1, 2; figsize=(10.0, 4.5), dpi=96.0)
+    geo!(axs[1], "robinson")
+    geo!(axs[2], "orthographic"; center_lon=10.0, center_lat=25.0)
+
+    nrows, ncols = 36, 72
+    grid = Matrix{Float64}(undef, nrows, ncols)
+    for r in 1:nrows
+        lat = 90.0 - (r - 0.5) * (180.0 / nrows)
+        for c in 1:ncols
+            lon = -180.0 + (c - 0.5) * (360.0 / ncols)
+            grid[r, c] = cosd(lat) * cosd(lon)
+        end
+    end
+    grid[10, 10] = -9999.0
+
+    geo_raster!(
+        axs[1],
+        grid;
+        extent=(-180.0, 180.0, -90.0, 90.0),
+        colormap="Viridis",
+        interp="bilinear",
+        nodata=-9999.0,
+        out_shape=(64, 128),
+    )
+    series_colorbar!(axs[1]; label="Field")
+    format!(axs[1]; title="Robinson Raster")
+
+    geo_raster!(
+        axs[2],
+        grid;
+        extent=(0.0, 360.0, -90.0, 90.0),
+        colormap="Plasma",
+        interp="nearest",
+        nodata=-9999.0,
+        out_shape=(64, 64),
+    )
+    format!(axs[2]; title="Orthographic Raster")
+
+    svg = to_svg(fig)
+    @test occursin("<image href=\"data:image/png;base64,", svg)
+    @test occursin("Robinson Raster", svg)
+    @test occursin("Orthographic Raster", svg)
+    pdf = to_pdf(fig)
+    @test length(pdf) > 1000
+    png = to_png_cpu(fig; dpi=96.0)
+    @test length(png) > 1000
+    @test png[1:4] == UInt8[0x89, 0x50, 0x4e, 0x47]
+    free!(fig)
+end
