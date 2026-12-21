@@ -46,7 +46,7 @@ pub use plotato_core::{
     RenderOutput, RidgelineConfig, SQRT3_OVER_2, SankeyAlign, SankeyConfig, SankeyFlow,
     SankeyLayout, SankeyNodeLayout, SankeyRibbonLayout, ScaleKind, SecondaryAxisSpec, SeriesSpec,
     ShareMode, Side, SpineOffset, StepMode, TernaryConfig, ThemeOverride, TreemapConfig,
-    TreemapRect, TwinKind, ViolinGroupData, VolcanoConfig, WcsSpec, add_curved_arrow,
+    TreemapRect, TwinKind, ViolinGroupData, ViolinSide, VolcanoConfig, WcsSpec, add_curved_arrow,
     add_rounded_rect, apply_beeswarm, apply_beeswarm_with_theme, apply_bland_altman, apply_card,
     apply_chord, apply_curved_quiver, apply_forest, apply_grouped_boxplot, apply_grouped_violin,
     apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud, apply_ridgeline,

@@ -496,9 +496,15 @@ fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
                 positions,
                 width,
                 horizontal,
+                side,
                 ..
             } => {
                 let half_w = 0.5 * width.abs();
+                let (lo_w, hi_w) = match side {
+                    plotato_core::ViolinSide::Both => (half_w, half_w),
+                    plotato_core::ViolinSide::Low => (half_w, 0.05 * half_w),
+                    plotato_core::ViolinSide::High => (0.05 * half_w, half_w),
+                };
                 let (cat_acc, val_acc) = if *horizontal {
                     (&mut y_acc, &mut x_acc)
                 } else {
@@ -507,8 +513,8 @@ fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
                 for (i, g) in groups.iter().enumerate() {
                     let pos = positions.get(i).copied().unwrap_or(i as f64);
                     if pos.is_finite() {
-                        cat_acc.push_non_bar(pos - half_w);
-                        cat_acc.push_non_bar(pos + half_w);
+                        cat_acc.push_non_bar(pos - lo_w);
+                        cat_acc.push_non_bar(pos + hi_w);
                     }
                     val_acc.push_slice_non_bar(&g.values);
                 }

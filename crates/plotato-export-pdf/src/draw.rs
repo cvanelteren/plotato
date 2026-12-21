@@ -3663,6 +3663,7 @@ fn render_series_2d(
             positions,
             width,
             horizontal,
+            side,
             show_box,
             show_median,
             color,
@@ -3698,24 +3699,41 @@ fn render_series_2d(
 
                 let mut poly: Vec<[f64; 2]> = Vec::with_capacity(vstats.grid.len() * 2);
                 for (&val, &dens) in vstats.grid.iter().zip(&vstats.density) {
-                    let offset = (dens / max_d) * half_w;
-                    if let Some(p) = map_cv(pos - offset, val) {
+                    let off_lo = match side {
+                        plotato_core::ViolinSide::High => 0.0,
+                        plotato_core::ViolinSide::Both | plotato_core::ViolinSide::Low => {
+                            (dens / max_d) * half_w
+                        }
+                    };
+                    if let Some(p) = map_cv(pos - off_lo, val) {
                         poly.push(p);
                     }
                 }
                 for (&val, &dens) in vstats.grid.iter().zip(&vstats.density).rev() {
-                    let offset = (dens / max_d) * half_w;
-                    if let Some(p) = map_cv(pos + offset, val) {
+                    let off_hi = match side {
+                        plotato_core::ViolinSide::Low => 0.0,
+                        plotato_core::ViolinSide::Both | plotato_core::ViolinSide::High => {
+                            (dens / max_d) * half_w
+                        }
+                    };
+                    if let Some(p) = map_cv(pos + off_hi, val) {
                         poly.push(p);
                     }
                 }
                 fill_stroke_polygon(surface, &poly, Some(fill), Some((edge, lw)));
 
+                let box_hw = 0.08 * width.abs();
+                let (box_lo, box_hi, center_pos) = match side {
+                    plotato_core::ViolinSide::Both => (pos - box_hw, pos + box_hw, pos),
+                    plotato_core::ViolinSide::Low => (pos - box_hw, pos, pos - 0.5 * box_hw),
+                    plotato_core::ViolinSide::High => (pos, pos + box_hw, pos + 0.5 * box_hw),
+                };
                 if *show_box {
                     let bs = &vstats.box_stats;
-                    if let (Some(a), Some(b)) =
-                        (map_cv(pos, bs.min_whisker), map_cv(pos, bs.max_whisker))
-                    {
+                    if let (Some(a), Some(b)) = (
+                        map_cv(center_pos, bs.min_whisker),
+                        map_cv(center_pos, bs.max_whisker),
+                    ) {
                         stroke_line(
                             surface,
                             a[0],
@@ -3728,10 +3746,7 @@ fn render_series_2d(
                             LineCap::Round,
                         );
                     }
-                    let box_hw = 0.08 * width.abs();
-                    if let (Some(p0), Some(p1)) =
-                        (map_cv(pos - box_hw, bs.q1), map_cv(pos + box_hw, bs.q3))
-                    {
+                    if let (Some(p0), Some(p1)) = (map_cv(box_lo, bs.q1), map_cv(box_hi, bs.q3)) {
                         let rx = p0[0].min(p1[0]);
                         let ry = p0[1].min(p1[1]);
                         let rw = (p0[0] - p1[0]).abs().max(1.2);
@@ -3739,7 +3754,7 @@ fn render_series_2d(
                         fill_stroke_rect(surface, Rect::new(rx, ry, rw, rh), Some(edge), None);
                     }
                 }
-                if *show_median && let Some(mp) = map_cv(pos, vstats.box_stats.median) {
+                if *show_median && let Some(mp) = map_cv(center_pos, vstats.box_stats.median) {
                     draw_marker(
                         surface,
                         mp[0],

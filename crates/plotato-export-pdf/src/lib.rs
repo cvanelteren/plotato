@@ -270,6 +270,7 @@ mod tests {
                 positions: vec![0.0],
                 width: 0.6,
                 horizontal: false,
+                side: plotato_core::ViolinSide::Both,
                 show_box: true,
                 show_median: true,
                 color: Color::from_hex("#2a7b76").unwrap(),

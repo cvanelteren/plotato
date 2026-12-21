@@ -6,7 +6,7 @@
 //! primitives into [`AxesSpec`], so every Plotato backend (`wgpu`, SVG, PDF,
 //! Typst, HTML) renders them identically.
 
-use crate::spec::{AxesSpec, BoxGroupData, SeriesSpec, ViolinGroupData};
+use crate::spec::{AxesSpec, BoxGroupData, SeriesSpec, ViolinGroupData, ViolinSide};
 use crate::stats::compute_dodged_offsets;
 use plotato_style::{Color, HatchPattern, MarkerShape, Theme};
 use serde::{Deserialize, Serialize};
@@ -158,6 +158,13 @@ pub struct GroupedViolinConfig {
     pub group_width: f64,
     /// Draw horizontal violins when `true` (default `false`).
     pub horizontal: bool,
+    /// Which side(s) of each violin KDE body to draw (default [`ViolinSide::Both`]).
+    #[serde(default)]
+    pub side: ViolinSide,
+    /// When `true` and there are exactly 2 hue groups, draw paired back-to-back
+    /// half-violins (`Low` + `High`) sharing each category center (default `false`).
+    #[serde(default)]
+    pub split: bool,
     /// Show inner quartile/whisker box inside each violin (default `true`).
     pub show_box: bool,
     /// Show median indicator inside each violin (default `true`).
@@ -179,6 +186,8 @@ impl Default for GroupedViolinConfig {
         Self {
             group_width: 0.80,
             horizontal: false,
+            side: ViolinSide::Both,
+            split: false,
             show_box: true,
             show_median: true,
             alpha: 0.75,
@@ -677,6 +686,12 @@ pub fn apply_grouped_violin(
 
     let edgecolor = cfg.edgecolor.unwrap_or(theme.axes_edgecolor);
     let alpha = cfg.alpha.clamp(0.0, 1.0);
+    let split_pair = cfg.split && n_hues == 2;
+    let eff_width = if split_pair {
+        cfg.group_width.abs().max(0.05)
+    } else {
+        layout.item_width
+    };
 
     for (h_idx, &(hue_label, cat_slices)) in hue_groups.iter().enumerate() {
         let mut sub_groups: Vec<ViolinGroupData> = Vec::new();
@@ -689,7 +704,12 @@ pub fn apply_grouped_violin(
                     label: None,
                     values: samples.to_vec(),
                 });
-                sub_positions.push(layout.positions[h_idx][c_idx]);
+                let pos = if split_pair {
+                    layout.category_centers[c_idx]
+                } else {
+                    layout.positions[h_idx][c_idx]
+                };
+                sub_positions.push(pos);
             }
         }
 
@@ -703,12 +723,22 @@ pub fn apply_grouped_violin(
         };
         let label = (!hue_label.is_empty()).then(|| hue_label.to_string());
         let zorder = cfg.zorder.unwrap_or(ax.series.len() as i32);
+        let eff_side = if split_pair {
+            if h_idx == 0 {
+                ViolinSide::Low
+            } else {
+                ViolinSide::High
+            }
+        } else {
+            cfg.side
+        };
 
         ax.series.push(SeriesSpec::ViolinPlot {
             groups: sub_groups,
             positions: sub_positions,
-            width: layout.item_width,
+            width: eff_width,
             horizontal: cfg.horizontal,
+            side: eff_side,
             show_box: cfg.show_box,
             show_median: cfg.show_median,
             color,

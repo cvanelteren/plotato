@@ -7827,6 +7827,7 @@ class Axes:
         cycle_items = bool(extra_kwargs.get("_cycle_items", False))
         auto_width = bool(extra_kwargs.get("_auto_width", False))
         clean_extra = {k: v for k, v in extra_kwargs.items() if not k.startswith("_")}
+        grouped_only_split = clean_extra.pop("split", False)
         has_hue = (hue is not None) or (by is not None)
 
         if data is not None or has_hue:
@@ -7881,6 +7882,8 @@ class Axes:
                         hue_matrix.append(row_cells)
 
                     grouped_extra = dict(clean_extra)
+                    if kind == "violin":
+                        grouped_extra["split"] = bool(grouped_only_split)
                     if "hatch" in grouped_extra:
                         grouped_extra["hatch"] = _normalize_hatch(
                             grouped_extra["hatch"]
@@ -8371,6 +8374,8 @@ class Axes:
         *,
         width: float | None = None,
         horizontal: bool | None = None,
+        side: str = "both",
+        split: bool = False,
         showmedians: bool = True,
         show_median: bool | None = None,
         show_box: bool = True,
@@ -8466,6 +8471,8 @@ class Axes:
             extra_kwargs={
                 "show_box": bool(show_box),
                 "show_median": bool(smed),
+                "side": str(side),
+                "split": bool(split),
                 "_auto_width": (width is None and widths is None),
             },
             call_colors=call_colors,

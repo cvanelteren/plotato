@@ -437,6 +437,7 @@ mod tests {
             positions: vec![0.0],
             width: 0.7,
             horizontal: true,
+            side: plotato_core::ViolinSide::Both,
             show_box: true,
             show_median: true,
             color: Color::rgb(0.6, 0.4, 0.7),
