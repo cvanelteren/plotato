@@ -31,23 +31,23 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.3.1"
+version = "0.4.0"
 edition = "2024"
 license = "Apache-2.0"
 repository = "https://github.com/cvanelteren/plotato"
 readme = "README.md"
 
 [workspace.dependencies]
-plotato-style = { version = "0.3.1", path = "crates/plotato-style" }
-plotato-geo = { version = "0.3.1", path = "crates/plotato-geo" }
-plotato-core = { version = "0.3.1", path = "crates/plotato-core" }
-plotato-layout = { version = "0.3.1", path = "crates/plotato-layout" }
-plotato-export-svg = { version = "0.3.1", path = "crates/plotato-export-svg" }
-plotato-export-pdf = { version = "0.3.1", path = "crates/plotato-export-pdf" }
-plotato-export-typst = { version = "0.3.1", path = "crates/plotato-export-typst" }
-plotato-render-wgpu = { version = "0.3.1", path = "crates/plotato-render-wgpu" }
-plotato-wasm = { version = "0.3.1", path = "crates/plotato-wasm" }
-plotato-window = { version = "0.3.1", path = "crates/plotato-window" }
+plotato-style = { version = "0.4.0", path = "crates/plotato-style" }
+plotato-geo = { version = "0.4.0", path = "crates/plotato-geo" }
+plotato-core = { version = "0.4.0", path = "crates/plotato-core" }
+plotato-layout = { version = "0.4.0", path = "crates/plotato-layout" }
+plotato-export-svg = { version = "0.4.0", path = "crates/plotato-export-svg" }
+plotato-export-pdf = { version = "0.4.0", path = "crates/plotato-export-pdf" }
+plotato-export-typst = { version = "0.4.0", path = "crates/plotato-export-typst" }
+plotato-render-wgpu = { version = "0.4.0", path = "crates/plotato-render-wgpu" }
+plotato-wasm = { version = "0.4.0", path = "crates/plotato-wasm" }
+plotato-window = { version = "0.4.0", path = "crates/plotato-window" }
 
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

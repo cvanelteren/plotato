@@ -3951,7 +3951,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "plotato"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "plotato-core",
@@ -3968,7 +3968,7 @@ dependencies = [
 
 [[package]]
 name = "plotato-core"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "glam",
@@ -3981,7 +3981,7 @@ dependencies = [
 
 [[package]]
 name = "plotato-export-pdf"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "fontdb 0.24.0",
  "glam",
@@ -3996,7 +3996,7 @@ dependencies = [
 
 [[package]]
 name = "plotato-export-svg"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "base64 0.23.1",
  "glam",
@@ -4010,7 +4010,7 @@ dependencies = [
 
 [[package]]
 name = "plotato-export-typst"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "glam",
  "plotato-core",
@@ -4023,7 +4023,7 @@ dependencies = [
 
 [[package]]
 name = "plotato-ffi"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "plotato-core",
  "plotato-export-pdf",
@@ -4035,7 +4035,7 @@ dependencies = [
 
 [[package]]
 name = "plotato-geo"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4043,7 +4043,7 @@ dependencies = [
 
 [[package]]
 name = "plotato-layout"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "plotato-core",
  "plotato-geo",
@@ -4054,7 +4054,7 @@ dependencies = [
 
 [[package]]
 name = "plotato-py"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "numpy",
  "plotato-core",
@@ -4073,7 +4073,7 @@ dependencies = [
 
 [[package]]
 name = "plotato-render-wgpu"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "bytemuck",
  "fontdb 0.24.0",
@@ -4093,7 +4093,7 @@ dependencies = [
 
 [[package]]
 name = "plotato-style"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4102,7 +4102,7 @@ dependencies = [
 
 [[package]]
 name = "plotato-wasm"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "plotato-core",
  "plotato-export-svg",
@@ -4117,7 +4117,7 @@ dependencies = [
 
 [[package]]
 name = "plotato-window"
-version = "0.3.1"
+version = "0.4.0"
 dependencies = [
  "async-channel",
  "gpui",
