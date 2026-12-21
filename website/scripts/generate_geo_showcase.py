@@ -251,9 +251,9 @@ def generate_basemaps_tissot_plate() -> Path:
         2,
         proj=["robin", "eqearth", "merc", "npstere"],
         proj_kw=[{}, {}, {}, {"boundinglat": 48.0}],
-        figsize=(12.4, 7.6),
-        wspace=0.12,
-        hspace=0.18,
+        figsize=(12.4, 7.8),
+        wspace=0.14,
+        hspace=0.26,
     )
 
     # ------------------------------------------------------------------
@@ -339,7 +339,7 @@ def generate_basemaps_tissot_plate() -> Path:
     ax_d.format(
         basemap="ocean",
         round=True,
-        title="Ocean · NorthPolarStereo Trans-Polar Routes",
+        title="Ocean · Polar Routes",
         titlesize=10.5,
     )
 
@@ -386,7 +386,7 @@ def generate_basemaps_tissot_plate() -> Path:
         ha="left",
         va="center",
     )
-    ax_d.legend(loc="r", frameon=True, fontsize=8.0)
+    ax_d.legend(loc="b", ncol=2, frameon=False, fontsize=8.0)
 
     fig.format(
         abc="a)",
