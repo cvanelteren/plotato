@@ -11,6 +11,18 @@ import numpy as np
 
 from . import data as _mp_data
 from . import plot_types as _plot_types
+from ._typing import (
+    AxesExtraFormatKwargs,
+    BasemapName,
+    LegendLoc,
+    PanelSide,
+    ScalebarUnits,
+    StabilityKind,
+    StepWhere,
+    Unpack,
+    ViolinPlotExtraKwargs,
+    ViolinSide,
+)
 from .colors import (
     Colormap,
     Cycle,
@@ -1397,9 +1409,23 @@ def _format_xarray_label(obj: Any, fallback: str | None = None) -> str | None:
 
 
 def _to_float_array(obj: Any) -> np.ndarray:
-    """Convert array-like (including numpy MaskedArray) to float64 with masked entries as NaN."""
+    """Convert array-like (including MaskedArray, Polars/Narwhals/PyArrow) to float64 with masked entries as NaN."""
+    if _mp_data._is_narwhals_object(obj):
+        native = obj.to_native()
+        if native is not obj:
+            return _to_float_array(native)
     if isinstance(obj, np.ma.MaskedArray):
         return np.asarray(np.ma.filled(obj, np.nan), dtype=np.float64)
+    if (
+        not isinstance(obj, np.ndarray)
+        and hasattr(obj, "to_numpy")
+        and callable(obj.to_numpy)
+    ):
+        try:
+            arr = obj.to_numpy()
+        except Exception:
+            arr = obj.to_numpy(zero_copy_only=False)
+        return np.asarray(arr, dtype=np.float64)
     return np.asarray(obj, dtype=np.float64)
 
 
@@ -4867,7 +4893,29 @@ class Axes:
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> _ArtistList:
-        """Plot lines and/or markers (`plot(y)`, `plot(x, y)`, `plot(x, y, fmt)`, multi-group `(x1, y1, fmt1, ...)`, or `data=df, x=..., y=..., hue=...`)."""
+        """Plot 2D lines and/or markers with UltraPlot cycling, ``data=``/``hue=``, and uncertainty bands.
+
+        Parameters
+        ----------
+        *args : array-like or str
+            ``(y,)``, ``(x, y)``, ``(x, y, fmt)``, or repeated ``(x1, y1, fmt1, ...)`` groups.
+        data : DataFrame, Dataset, or mapping, optional
+            Tabular or xarray container referenced by ``x``, ``y``, and ``hue``/``by`` keys.
+        color, linewidth, linestyle, marker, alpha : Any, optional
+            Line and marker styling (aliases ``c``, ``lw``, ``ls``, ``ms``).
+        label, labels : str or sequence of str, optional
+            Legend entry label(s).
+
+        Returns
+        -------
+        _ArtistList
+            List-like handle collection of the plotted line artist(s).
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot([0, 1, 2], [0, 1, 4], color="#1f77b4", label="quadratic")
+        """
         if inbounds:
             self._handle.format_axes(self._id, inbounds=True)
         eff_label = labels if labels is not None else label
@@ -5210,8 +5258,11 @@ class Axes:
 
         # Handle 2D y input directly (no data/hue)
         if data is None and hue is None and by is None and y is not None:
-            y_arr = _to_float_array(y)
-            if y_arr.ndim == 2:
+            try:
+                y_arr = _to_float_array(y)
+            except (TypeError, ValueError):
+                y_arr = None
+            if y_arr is not None and y_arr.ndim == 2:
                 y_2d = y_arr
                 x_2d: np.ndarray | None = None
                 if x is None:
@@ -5558,7 +5609,29 @@ class Axes:
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable | _ArtistHandle:
-        """Plot a 2D (or ternary barycentric) scatter plot, returning a `Mappable` if `c` maps numeric values to a colormap."""
+        """Draw a 2D (or ternary barycentric) scatter plot with optional color and size mapping.
+
+        Parameters
+        ----------
+        *args : array-like
+            ``(x, y)``, ``(x, y, s)``, or ``(x, y, s, c)`` positional coordinates.
+        s : float or array-like, optional
+            Marker area(s) in ``pt**2``.
+        c, cmap, vmin, vmax : Any, optional
+            Color spec or numeric array mapped through ``cmap`` (returns a ``Mappable``).
+        data, hue, by : Any, optional
+            Optional DataFrame/mapping container and grouping variable.
+
+        Returns
+        -------
+        Mappable or _ArtistHandle
+            ``Mappable`` when ``c`` is numeric (for ``colorbar``), otherwise an artist handle.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> m = ax.scatter(x, y, c=z, s=36, cmap="viridis")
+        """
         if inbounds:
             self._handle.format_axes(self._id, inbounds=True)
         if args:
@@ -5613,7 +5686,10 @@ class Axes:
         if y is None and x is not None and data is None and not _is_skycoord(x):
             y = x
             y_probe = np.asarray(y)
-            n_pts = y_probe.shape[0] if y_probe.ndim >= 1 else 1
+            if y_probe.ndim >= 1:
+                n_pts = y_probe.shape[0]
+            else:
+                n_pts = _mp_data._to_numpy_1d(y).size
             x = np.arange(n_pts, dtype=np.float64)
             _auto_x_from_1arg = True
 
@@ -6107,22 +6183,40 @@ class Axes:
         groups = extract_grouped_hue(data=data, x=x, y=y, hue=hue, by=by)
         mappable = None
 
-        if c_values is not None and (hue is not None or by is not None):
+        hue_masks: list[np.ndarray] | None = None
+        if (hue is not None or by is not None) and (
+            c_values is not None or (eff_s is not None and not np.isscalar(eff_s))
+        ):
             hue_key = hue if hue is not None else by
             hue_arr = extract_1d_values(data=data, key_or_values=hue_key)
             hue_list = hue_arr.tolist()
             hue_levels = list(dict.fromkeys(hue_list))
-            c_slices = [
-                c_values[np.array([v == lvl for v in hue_list], dtype=bool)]
-                for lvl in hue_levels
+            cand_masks = [
+                np.array([v == lvl for v in hue_list], dtype=bool) for lvl in hue_levels
             ]
+            if len(cand_masks) == len(groups):
+                hue_masks = cand_masks
+
+        if c_values is not None and hue_masks is not None:
+            c_slices = [c_values[m] for m in hue_masks]
         else:
             c_slices = [c_values] * len(groups)
+
+        if eff_s is not None and not np.isscalar(eff_s) and hue_masks is not None:
+            s_full = _to_float_array(eff_s).ravel()
+            if s_full.size == hue_masks[0].size:
+                s_slices: list[Any] = [s_full[m] for m in hue_masks]
+            else:
+                s_slices = [eff_s] * len(groups)
+        else:
+            s_slices = [eff_s] * len(groups)
 
         last_color = resolved_color
         last_series_idx: int | None = None
         last_offsets: np.ndarray | None = None
-        for idx, ((hue_label, grp), grp_c) in enumerate(zip(groups, c_slices)):
+        for idx, ((hue_label, grp), grp_c, grp_eff_s) in enumerate(
+            zip(groups, c_slices, s_slices)
+        ):
             gx = grp["x"]
             gy = grp["y"]
             if gx is None or gy is None:
@@ -6167,7 +6261,9 @@ class Axes:
             if grp_ec is not None and grp_ew is None:
                 grp_ew = 0.8
             cyc_s = _sc_cycle_prop(idx, "sizes", "s", "size", "markersize", "ms")
-            grp_s = float(cyc_s) if (eff_s is None and cyc_s is not None) else eff_s
+            grp_s = (
+                float(cyc_s) if (grp_eff_s is None and cyc_s is not None) else grp_eff_s
+            )
             cyc_a = _sc_cycle_prop(idx, "alpha")
             grp_alpha = float(cyc_a) if cyc_a is not None else eff_alpha
             last_color = grp_color
@@ -7150,7 +7246,31 @@ class Axes:
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> _ArtistList:
-        """Draw vertical bars, optionally dodged/stacked by `hue`/`by` or 2D columns, with `negpos`, `absolute_width`, `bar_labels`, and `yerr`."""
+        """Draw vertical bars with optional dodging, stacking, error bars, and value labels.
+
+        Parameters
+        ----------
+        x : array-like, optional
+            Bar x positions or category labels.
+        height : array-like, optional
+            Bar heights (or 2D array for grouped/stacked bars).
+        width : float, default 0.8
+            Bar width in data units (or relative width when grouped).
+        yerr : array-like, optional
+            Symmetric or asymmetric vertical error bars.
+        stacked, negpos : bool, default False
+            Stack multiple series or color positive/negative bars distinctly.
+
+        Returns
+        -------
+        _ArtistList
+            Handle list for the drawn bar series.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.bar(["A", "B", "C"], [3.2, 4.8, 2.5], yerr=[0.3, 0.4, 0.2])
+        """
         val_arg = height if height is not None else y
         ew = (
             edgewidth
@@ -7370,7 +7490,31 @@ class Axes:
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> _ArtistList:
-        """Draw horizontal bars, optionally dodged/stacked by `hue`/`by` or 2D columns, with `negpos`, `absolute_width`, `bar_labels`, and `xerr`."""
+        """Draw horizontal bars with optional dodging, stacking, error bars, and value labels.
+
+        Parameters
+        ----------
+        y : array-like, optional
+            Bar y positions or category labels.
+        width : array-like, optional
+            Bar lengths along the x-axis.
+        height : float, default 0.8
+            Bar thickness along the y-axis.
+        xerr : array-like, optional
+            Horizontal error bar extents.
+        stacked, negpos : bool, default False
+            Stack multiple series or color positive/negative bars distinctly.
+
+        Returns
+        -------
+        _ArtistList
+            Handle list for the drawn bar series.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.barh(["Ctrl", "Treat"], [1.4, 2.9], xerr=[0.2, 0.3])
+        """
         val_arg = width if width is not None else x
         ew = (
             edgewidth
@@ -7474,7 +7618,31 @@ class Axes:
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Axes:
-        """Draw a histogram, supporting `data=` + `hue=`/`by=`, multiple sequences, `stacked=True`, `fill=False`, `histtype=`, and `cycle=`."""
+        """Draw a 1D histogram with optional density normalization, stacking, and grouping.
+
+        Parameters
+        ----------
+        x : array-like or sequence of arrays
+            Sample values (or column name when ``data=`` is supplied).
+        bins : int, optional
+            Number of equal-width bins (auto-selected when omitted).
+        density : bool, default False
+            Normalize counts into a probability density integrating to 1.
+        cumulative : bool, default False
+            Plot cumulative counts/density.
+        stacked, fill : bool, optional
+            Stack multi-series histograms or draw outline-only steps (``fill=False``).
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.hist(samples, bins=30, density=True, alpha=0.8)
+        """
         import builtins as _builtins
 
         if label is None and labels is not None:
@@ -8263,7 +8431,31 @@ class Axes:
         cycle_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> _ArtistList:
-        """Draw a box-and-whisker plot, supporting `data=` + `hue=`/`by=` dodged grouping, `fill=`, `fillcolor=`, and per-box color cycling."""
+        """Draw a box-and-whisker plot with quartile boxes, whiskers, and optional outliers.
+
+        Parameters
+        ----------
+        x : array-like or sequence of 1D arrays
+            Distribution samples (or column name when ``data=`` is supplied).
+        positions : sequence of float, optional
+            Box center coordinates along the category axis.
+        vert : bool, default True
+            Draw vertical boxes when ``True`` or horizontal when ``False``.
+        showfliers, showmeans : bool, optional
+            Toggle outlier points and mean markers.
+        data, hue, by : Any, optional
+            Optional DataFrame container and dodged grouping variable.
+
+        Returns
+        -------
+        _ArtistList
+            Handle list for the drawn box plot series.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.boxplot([g1, g2, g3], labels=["A", "B", "C"])
+        """
         # Detect UltraPlot (coords, datas) positional order
         if (
             data is None
@@ -8374,7 +8566,7 @@ class Axes:
         *,
         width: float | None = None,
         horizontal: bool | None = None,
-        side: str = "both",
+        side: ViolinSide = "both",
         split: bool = False,
         showmedians: bool = True,
         show_median: bool | None = None,
@@ -8411,9 +8603,33 @@ class Axes:
         zorder: int | None = None,
         cycle: Any = None,
         cycle_kw: dict[str, Any] | None = None,
-        **extra_kwargs: Any,
+        **extra_kwargs: Unpack[ViolinPlotExtraKwargs],
     ) -> _ArtistList:
-        """Draw a KDE violin plot, supporting `data=` + `hue=`/`by=` dodged grouping and per-violin color cycling."""
+        """Draw a KDE violin plot with optional half/split violins and inner quartile boxes.
+
+        Parameters
+        ----------
+        dataset : array-like or sequence of 1D arrays
+            Distribution samples (or column name when ``data=`` is supplied).
+        positions : sequence of float, optional
+            Violin center coordinates along the category axis.
+        side : {"both", "low", "high"}, default "both"
+            Draw symmetric violins or half-violins on one side.
+        split : bool, default False
+            Combine two ``hue`` levels into opposing halves of each violin.
+        showmedians, show_box : bool, default True
+            Display median marker and compact inner IQR box.
+
+        Returns
+        -------
+        _ArtistList
+            Handle list for the drawn violin series.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.violinplot([g1, g2], side="both", showmedians=True)
+        """
         if (
             data is None
             and y is None
@@ -8524,7 +8740,31 @@ class Axes:
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Axes:
-        """Fill the area between curves `(x, y1)` and `(x, y2)`, supporting 2D `stack=True`, `where=`, `negpos=True`, `hue=`/`by=`, and guide kwargs."""
+        """Fill the shaded area between two curves ``(x, y1)`` and ``(x, y2)``.
+
+        Parameters
+        ----------
+        x : array-like
+            Shared x coordinates.
+        y1, y2 : array-like or float
+            Upper and lower y bounds (``y2`` defaults to ``0.0``).
+        where : array-like of bool, optional
+            Boolean mask restricting which intervals are shaded.
+        negpos, stack : bool, default False
+            Color regions by sign (``y1 >= y2`` vs ``y1 < y2``) or stack 2D columns.
+        alpha : float, default 0.35
+            Fill opacity.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.fill_between(x, y - err, y + err, alpha=0.25, label="95% CI")
+        """
         # Support positional DataFrame/Dataset as first arg when hue/by or column names are used
         if (
             data is None
@@ -8832,7 +9072,29 @@ class Axes:
         label: str | None = None,
         zorder: int | None = None,
     ) -> Axes:
-        """Plot data points with x and/or y error bars."""
+        """Plot data points with symmetric or asymmetric horizontal and/or vertical error bars.
+
+        Parameters
+        ----------
+        x, y : array-like
+            Data point coordinates (or column names when ``data=`` is provided).
+        yerr, xerr : float or array-like, optional
+            Scalar, 1D symmetric, or ``(2, N)`` asymmetric error extents.
+        capsize : float, default 3.0
+            Error bar cap half-length in points.
+        marker, color, label : str, optional
+            Marker symbol, stroke color, and legend label.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.errorbar(x, y, yerr=sigma, capsize=3.0, label="Obs")
+        """
         gx, gy = extract_xy(data=data, x=x, y=y)
         if gx is None or gy is None:
             raise ValueError("errorbar() requires x and y")
@@ -8947,7 +9209,31 @@ class Axes:
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable:
-        """Display a 2D raster image (or sliced ND cube) and return a `Mappable`."""
+        """Display a 2D raster image (or sliced ND array) with colormap normalization.
+
+        Parameters
+        ----------
+        X : 2D/3D array-like
+            Scalar image ``(M, N)`` or RGB/RGBA array ``(M, N, 3|4)``.
+        cmap, vmin, vmax, norm : Any, optional
+            Colormap name/object and scalar normalization bounds.
+        extent : sequence of 4 floats, optional
+            Bounding box ``(xmin, xmax, ymin, ymax)`` in data coordinates.
+        origin : {"upper", "lower"}, default "upper"
+            Place row 0 at the top or bottom of the axes.
+        interpolation : str, default "nearest"
+            Resampling filter (``"nearest"`` or ``"bilinear"``).
+
+        Returns
+        -------
+        Mappable
+            Color-mapped handle usable with ``ax.colorbar(m)`` or ``fig.colorbar(m)``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> m = ax.imshow(img, cmap="magma", origin="lower"); ax.colorbar(m)
+        """
         src_obj = X if X is not None else z
         if data is not None and isinstance(src_obj, str):
             src_obj = data[src_obj]
@@ -9238,7 +9524,29 @@ class Axes:
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable:
-        """Plot a 2D pseudocolor grid (`pcolormesh(Z)`, `pcolormesh(X, Y, Z)`, or `pcolormesh(z='z', data=ds)`) and return a `Mappable`."""
+        """Plot a 2D pseudocolor quadrilateral mesh on rectilinear or cell-edge coordinates.
+
+        Parameters
+        ----------
+        *args : array-like
+            ``(Z,)`` or ``(X, Y, Z)`` coordinates and 2D scalar field.
+        cmap, vmin, vmax, levels, norm : Any, optional
+            Colormap, bounds, discrete level boundaries, or ``Norm``.
+        diverging, symmetric, robust : bool or float, optional
+            UltraPlot smart normalization controls.
+        extend : {"neither", "min", "max", "both"}, optional
+            Out-of-range colorbar extension arrows.
+
+        Returns
+        -------
+        Mappable
+            Color-mapped handle usable with ``colorbar(...)``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> m = ax.pcolormesh(x, y, z, cmap="RdBu_r", symmetric=True); ax.colorbar(m)
+        """
         _mode_count = sum(bool(f) for f in (sequential, cyclic, diverging, qualitative))
         if _mode_count > 1:
             import warnings as _warnings
@@ -9693,7 +10001,29 @@ class Axes:
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable:
-        """Draw contour lines (`contour(Z)` or `contour(X, Y, Z)`), returning a `Mappable`."""
+        """Draw isoline contours for a 2D scalar field.
+
+        Parameters
+        ----------
+        *args : array-like
+            ``(Z,)`` or ``(X, Y, Z)`` grid coordinates and 2D values.
+        levels : int or sequence of float, optional
+            Number of auto-chosen levels or explicit contour thresholds.
+        cmap, color, linewidths, linestyles : Any, optional
+            Line coloring, stroke widths, and dash styles.
+        labels : bool, default False
+            Draw inline numeric contour labels along isolines.
+
+        Returns
+        -------
+        Mappable
+            Color-mapped contour handle usable with ``colorbar(...)``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.contour(X, Y, Z, levels=8, color="#222222", labels=True)
+        """
         eff_args = list(args)
         if not eff_args and z is not None:
             eff_args = [z]
@@ -9870,7 +10200,29 @@ class Axes:
         legend_kw: dict[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Mappable:
-        """Draw filled contours (`contourf(Z)` or `contourf(X, Y, Z)`), returning a `Mappable`."""
+        """Draw filled contour bands for a 2D scalar field.
+
+        Parameters
+        ----------
+        *args : array-like
+            ``(Z,)`` or ``(X, Y, Z)`` grid coordinates and 2D values.
+        levels : int or sequence of float, optional
+            Number of contour intervals or explicit monotonically increasing thresholds.
+        cmap, vmin, vmax, norm : Any, optional
+            Colormap and normalization (automatically uses discrete colorbar bands).
+        extend : {"neither", "min", "max", "both"}, optional
+            Shade values below/above the outermost contour levels.
+
+        Returns
+        -------
+        Mappable
+            Discrete contour handle usable with ``colorbar(...)``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> m = ax.contourf(X, Y, Z, levels=12, cmap="viridis"); fig.colorbar(m)
+        """
         raw_args = list(args)
         if not raw_args and z is not None:
             raw_args = [z]
@@ -10065,7 +10417,27 @@ class Axes:
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Mappable | Axes:
-        """Plot a 2D field of arrows (`quiver(U, V)`, `quiver(U, V, C)`, `quiver(X, Y, U, V)`, or `quiver(X, Y, U, V, C)`)."""
+        """Plot a 2D vector field of arrows with optional magnitude/scalar color mapping.
+
+        Parameters
+        ----------
+        *args : array-like
+            ``(U, V)``, ``(U, V, C)``, ``(X, Y, U, V)``, or ``(X, Y, U, V, C)``.
+        color, c, cmap : Any, optional
+            Uniform arrow color or scalar array mapped via ``cmap``.
+        scale, width, head_length, head_width : float, optional
+            Arrow scaling and geometry controls.
+
+        Returns
+        -------
+        Mappable or Axes
+            ``Mappable`` when color-mapped, otherwise this ``Axes``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.quiver(X, Y, U, V, cmap="plasma")
+        """
         _ = (units, scale_units, angles, pivot)
         c_arr: Any = None
         if len(args) in (2, 3):
@@ -10376,7 +10748,29 @@ class Axes:
         label: str | None = None,
         zorder: int | None = None,
     ) -> Axes:
-        """Draw a discrete stem plot (`stem(y)`, `stem(x, y)`, or `data=df, x=..., y=...`)."""
+        """Draw a discrete stem plot connecting points vertically to a baseline.
+
+        Parameters
+        ----------
+        *args : array-like
+            ``(y,)`` or ``(x, y)`` coordinates (or use ``data=``, ``x=``, ``y=``).
+        bottom : float, default 0.0
+            Y-coordinate of the horizontal baseline.
+        color, line_color, marker_color : str, optional
+            Stem and marker stroke colors.
+        label : str, optional
+            Legend entry label.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.stem([0, 1, 2, 3], [1.0, -0.5, 0.8, 0.2], bottom=0.0)
+        """
         if len(args) == 1:
             y = args[0]
         elif len(args) == 2:
@@ -10726,7 +11120,27 @@ class Axes:
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Mappable | Axes:
-        """Draw streamlines of a 2D vector field `(u, v)` on grid `(x, y)` or `(u, v)`."""
+        """Draw continuous streamlines of a 2D vector field ``(u, v)``.
+
+        Parameters
+        ----------
+        *args : array-like
+            ``(u, v)`` or ``(x, y, u, v)`` regular grid coordinates and velocity components.
+        density : float, default 1.0
+            Streamline seeding density multiplier.
+        color, cmap, linewidth, arrow_size : Any, optional
+            Uniform color or speed-mapped colormap, stroke width, and arrowhead size.
+
+        Returns
+        -------
+        Mappable or Axes
+            ``Mappable`` when colored by ``cmap``, otherwise this ``Axes``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.streamplot(x, y, u, v, density=1.2, cmap="viridis")
+        """
         if len(args) == 2:
             u, v = args[0], args[1]
         elif len(args) == 4:
@@ -11151,7 +11565,31 @@ class Axes:
         bboxpad: float | None = None,
         **extra_kwargs: Any,
     ) -> Axes:
-        """Add text annotation at `(x, y)` (or barycentric `(t, l, r, s)` on ternary axes) in data, axes-fraction (`'axes'`), or WCS world coordinates."""
+        """Add styled text at ``(x, y)`` in data, axes-fraction, or WCS world coordinates.
+
+        Parameters
+        ----------
+        *args : float or str
+            ``(x, y, s)`` (or barycentric ``(t, l, r, s)`` on ternary axes).
+        color, fontsize, weight : Any, optional
+            Text color, size in points, and font weight.
+        ha, va : str, optional
+            Horizontal (``"left"``, ``"center"``, ``"right"``) and vertical alignment.
+        transform : {"data", "axes", "figure"} or Transform, optional
+            Coordinate system for ``(x, y)`` (default ``"data"``).
+        bbox, border : bool or dict, optional
+            Optional background callout box or text halo outline.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
+        >>> ax.text(0.5, 0.85, "Peak", transform="axes", ha="center")
+        """
         if args:
             if (
                 self._is_ternary
@@ -11326,7 +11764,31 @@ class Axes:
         bboxalpha: float | None = None,
         bboxpad: float | None = None,
     ) -> Axes:
-        """Annotate a point `xy` with `text`, supporting `xycoords`/`textcoords` and curved/styled `arrowprops`."""
+        """Annotate a data or axes point ``xy`` with text and an optional styled arrow.
+
+        Parameters
+        ----------
+        text : str
+            Annotation label string.
+        xy : tuple[float, float]
+            Target point coordinates in ``xycoords``.
+        xytext : tuple[float, float], optional
+            Text anchor coordinates (defaults to ``xy``).
+        arrowprops : dict, optional
+            Arrow styling (``color``, ``lw``, ``arrowstyle``, ``connectionstyle``).
+        xycoords, textcoords : str or Transform, optional
+            Coordinate systems (``"data"``, ``"axes fraction"``, ``"offset points"``).
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 1, 2], [0, 2, 1])
+        >>> ax.annotate("Max", xy=(1, 2), xytext=(1.3, 1.8), arrowprops={"color": "#222"})
+        """
         from .annotate_helpers import (
             draw_styled_arrow as _draw_styled_arrow,
             resolve_coord as _resolve_coord,
@@ -11432,10 +11894,23 @@ class Axes:
     # ------------------------------------------------------------------
 
     def twinx(self, **kwargs: Any) -> Axes:
-        """Create a distinct twin X axes sharing this axes' X-axis with an independent Y-axis.
+        """Create a twin axes sharing the X-axis with an independent right-hand Y-axis.
 
-        Accepts UltraPlot `alty(...)` formatting kwargs (e.g., `color=`, `label=`, `ylabel=`,
-        `lim=`, `min=`, `max=`, `loc=`, `scale=`, `locator=`, `formatter=`, `labelcolor=`).
+        Parameters
+        ----------
+        **kwargs : Any
+            Optional UltraPlot ``alty(...)`` formatting kwargs (``ylabel``, ``ylim``,
+            ``color``, ``yscale``, ``ylocator``, ``yformatter``, ``labelcolor``).
+
+        Returns
+        -------
+        Axes
+            Newly created twin ``Axes`` sharing this axes' X limits.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot(x, temp, color="tab:red")
+        >>> ax2 = ax.twinx(ylabel="Pressure (hPa)"); ax2.plot(x, pres)
         """
         try:
             twin_id = self._handle.create_twin_x(self._id, allow_multiple=True)
@@ -11450,10 +11925,23 @@ class Axes:
         return twin
 
     def twiny(self, **kwargs: Any) -> Axes:
-        """Create a distinct twin Y axes sharing this axes' Y-axis with an independent X-axis.
+        """Create a twin axes sharing the Y-axis with an independent top X-axis.
 
-        Accepts UltraPlot `altx(...)` formatting kwargs (e.g., `color=`, `label=`, `xlabel=`,
-        `lim=`, `min=`, `max=`, `loc=`, `scale=`, `locator=`, `formatter=`, `labelcolor=`).
+        Parameters
+        ----------
+        **kwargs : Any
+            Optional UltraPlot ``altx(...)`` formatting kwargs (``xlabel``, ``xlim``,
+            ``color``, ``xscale``, ``xlocator``, ``xformatter``, ``labelcolor``).
+
+        Returns
+        -------
+        Axes
+            Newly created twin ``Axes`` sharing this axes' Y limits.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot(wl, flux)
+        >>> ax2 = ax.twiny(xlabel="Frequency (THz)")
         """
         try:
             twin_id = self._handle.create_twin_y(self._id, allow_multiple=True)
@@ -11472,15 +11960,37 @@ class Axes:
 
     def panel(
         self,
-        side: str = "r",
+        side: PanelSide | str = "r",
         width: float | str | None = 0.5,
         pad: float | str | None = None,
         *,
-        loc: str | None = None,
+        loc: PanelSide | str | None = None,
         share: bool | None = None,
         space: float | str | None = None,
     ) -> Axes:
-        """Attach a marginal panel axes on `side` (`'r'`, `'l'`, `'t'`, `'b'`)."""
+        """Attach a slim marginal panel axes along one side of this axes.
+
+        Parameters
+        ----------
+        side : {"r", "l", "t", "b", "right", "left", "top", "bottom"}, default "r"
+            Side of the host axes where the panel is docked.
+        width : float or str, default 0.5
+            Panel thickness in inches or unit string (e.g. ``"1.2cm"``, ``"6em"``).
+        pad : float or str, optional
+            Gap between the host axes and the panel.
+        share : bool, optional
+            Share the parallel data axis with the host axes.
+
+        Returns
+        -------
+        Axes
+            Newly attached marginal panel ``Axes``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.scatter(x, y)
+        >>> pax = ax.panel("t", width=0.6); pax.hist(x, bins=20)
+        """
         resolved_side = loc if loc is not None else side
         eff_pad = pad if pad is not None else space
         panel_id = self._handle.create_panel(
@@ -11523,7 +12033,30 @@ class Axes:
         zoom_kw: Mapping[str, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Axes:
-        """Create an inset axes at `[x, y, width, height]` in host axes fraction (or `transform='data'|'figure'|'axes'`) coordinates."""
+        """Create a zoomed or floating inset axes inside this axes (alias: ``ax.inset``).
+
+        Parameters
+        ----------
+        bounds : sequence of 4 floats
+            Inset rectangle ``[x, y, width, height]`` in host axes-fraction coordinates
+            (or in data/figure coordinates when ``transform=`` is specified).
+        transform : {"axes", "data", "figure"}, optional
+            Coordinate space for ``bounds``.
+        zoom, indicate_zoom : bool, optional
+            Draw a zoom-region box and connector lines from the host axes (default ``True``).
+        zoom_kw : mapping, optional
+            Styling for the zoom indicator box/connectors (``ec``, ``fc``, ``lw``, ``ls``, ``alpha``).
+
+        Returns
+        -------
+        Axes
+            Newly created inset ``Axes``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot(x, y)
+        >>> ix = ax.inset([0.55, 0.55, 0.4, 0.4]); ix.plot(x, y); ix.format(xlim=(2, 3))
+        """
         # Support packaged ((x, y, w, h), transform) anchor tuple
         if (
             isinstance(bounds, (tuple, list))
@@ -11894,7 +12427,31 @@ class Axes:
         edgecolor: str | None = None,
         edgewidth: float = 1.0,
     ) -> Axes:
-        """Draw a publication-grade raincloud plot (half-KDE cloud + compact boxplot + beeswarm rain) in pure Rust."""
+        """Draw a raincloud plot combining half-KDE clouds, compact IQR boxes, and jittered rain.
+
+        Parameters
+        ----------
+        data : sequence of 1D arrays or mapping
+            Sample distributions for each group.
+        labels : sequence of str, optional
+            Group tick labels.
+        horizontal : bool, optional
+            Draw horizontal rainclouds when ``True`` (default vertical).
+        colors : sequence of str, optional
+            Per-group fill colors.
+        show_cloud, show_box, show_rain, show_means : bool, optional
+            Toggle individual raincloud layers.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.raincloud([ctrl, treat], labels=["Control", "Treated"])
+        """
         groups, auto_labels = self._normalize_distribution_groups(data)
         n_groups = len(groups)
         eff_labels = (
@@ -11971,13 +12528,49 @@ class Axes:
         return self
 
     def sankey(self, flows: Any = None, **kwargs: Any) -> Any:
-        """Draw a Sankey diagram with cubic-Bezier ribbons and labeled node bars."""
+        """Draw a Sankey flow diagram with cubic-Bezier ribbons and labeled node bars.
+
+        Parameters
+        ----------
+        flows : sequence of tuples or dict, optional
+            Directed flow edges ``(source, target, value)`` or structured flow spec.
+        **kwargs : Any
+            Node colors, ribbon alpha, pad, and label formatting options.
+
+        Returns
+        -------
+        Axes or Any
+            This axes (or Sankey handle).
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.sankey([("Solar", "Grid", 40), ("Wind", "Grid", 35), ("Grid", "Homes", 75)])
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.sankey(self, flows, **kwargs)
 
     def treemap(self, values: Any, **kwargs: Any) -> Axes:
-        """Draw a squarified treemap layout."""
+        """Draw a squarified treemap partitioning area proportionally to ``values``.
+
+        Parameters
+        ----------
+        values : sequence of float
+            Positive weights determining each tile's area.
+        **kwargs : Any
+            Optional ``labels``, ``colors``, ``cmap``, ``pad``, and ``alpha`` options.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.treemap([45, 30, 15, 10], labels=["A", "B", "C", "D"])
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.treemap(self, values, **kwargs)
@@ -12044,7 +12637,26 @@ class Axes:
         return mappable
 
     def heatmap(self, data: Any, **kwargs: Any) -> Mappable:
-        """Draw an annotated 2D matrix heatmap."""
+        """Draw a 2D matrix heatmap with optional cell value annotations and tick labels.
+
+        Parameters
+        ----------
+        data : 2D array-like or DataFrame
+            Matrix of numeric values to color-map.
+        **kwargs : Any
+            Optional ``cmap``, ``vmin``, ``vmax``, ``annot``, ``fmt``, ``xticklabels``,
+            ``yticklabels``, ``cbar``, and ``linewidths``.
+
+        Returns
+        -------
+        Mappable
+            Color-mapped heatmap handle usable with ``colorbar(...)``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> m = ax.heatmap(corr_matrix, cmap="RdBu_r", annot=True)
+        """
         labels_kw = kwargs.pop("labels_kw", None)
         labels_arg = kwargs.get("labels", None)
         annot_arg = kwargs.get("annot", True)
@@ -12082,7 +12694,27 @@ class Axes:
         return mappable
 
     def curved_quiver(self, x: Any, y: Any, u: Any, v: Any, **kwargs: Any) -> Any:
-        """Draw curved streamline vector arrows."""
+        """Draw curved streamline-following vector arrows for a 2D flow field.
+
+        Parameters
+        ----------
+        x, y : 1D or 2D array-like
+            Grid coordinates of the vector field.
+        u, v : 2D array-like
+            Horizontal and vertical vector components.
+        **kwargs : Any
+            Optional ``color``, ``cmap``, ``linewidth``, ``density``, and ``arrowsize``.
+
+        Returns
+        -------
+        Mappable or Axes
+            Color-mapped handle or this axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.curved_quiver(x, y, u, v, cmap="viridis")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.curved_quiver(self, x, y, u, v, **kwargs)
@@ -12152,7 +12784,27 @@ class Axes:
     def radar(
         self, values: Any, labels: Sequence[str] | None = None, **kwargs: Any
     ) -> Axes:
-        """Draw a native multi-variable radar (spider) chart."""
+        """Draw a multi-variable radar (spider) chart with closed polygonal spokes.
+
+        Parameters
+        ----------
+        values : 1D or 2D array-like
+            Metric values per axis (rows represent separate series when 2D).
+        labels : sequence of str, optional
+            Axis spoke labels around the perimeter.
+        **kwargs : Any
+            Optional ``series_labels``, ``colors``, ``alpha``, ``linewidth``, and ``fill``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.radar([0.9, 0.7, 0.8, 0.6, 0.85], labels=["Speed", "Acc", "Mem", "IO", "UX"])
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.radar(self, values, labels=labels, **kwargs)
@@ -12163,7 +12815,27 @@ class Axes:
     def parallel_coords(
         self, data: Any, columns: Sequence[str] | None = None, **kwargs: Any
     ) -> Axes:
-        """Draw a native parallel coordinates plot across multidimensional features."""
+        """Draw a parallel coordinates plot across multidimensional numeric features.
+
+        Parameters
+        ----------
+        data : 2D array-like or DataFrame
+            Observations (rows) across features (columns).
+        columns : sequence of str, optional
+            Axis labels for each parallel vertical column.
+        **kwargs : Any
+            Optional ``hue``/``colors``, ``alpha``, ``linewidth``, and ``normalize``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.parallel_coords(matrix, columns=["F1", "F2", "F3", "F4"])
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.parallel_coords(self, data, columns=columns, **kwargs)
@@ -12174,8 +12846,32 @@ class Axes:
     # Extended UltraPlot 2.7, Statistical, Network, Bio & Geo Plots
     # ------------------------------------------------------------------
 
-    def step(self, x: Any, y: Any = None, where: str = "pre", **kwargs: Any) -> Axes:
-        """Plot a step curve (`where` in `'pre'`, `'mid'`, `'post'`)."""
+    def step(
+        self, x: Any, y: Any = None, where: StepWhere = "pre", **kwargs: Any
+    ) -> Axes:
+        """Plot a piecewise-constant step curve.
+
+        Parameters
+        ----------
+        x : array-like
+            Monotonic x coordinates (or y values when ``y`` is omitted).
+        y : array-like, optional
+            Y values at each step coordinate.
+        where : {"pre", "mid", "post"}, default "pre"
+            Where each vertical step transition occurs relative to ``x``.
+        **kwargs : Any
+            Line styling forwarded to ``plot(...)`` (``color``, ``lw``, ``ls``, ``label``).
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.step([0, 1, 2, 3], [1, 3, 2, 4], where="post", label="CDF")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.step(self, x, y=y, where=where, **kwargs)
@@ -12345,7 +13041,25 @@ class Axes:
         return _extra_plots.lollipoph(self, y, x=x, **kwargs)
 
     def beeswarm(self, *args: Any, **kwargs: Any) -> Axes:
-        """Draw a non-overlapping beeswarm categorical scatter plot."""
+        """Draw a non-overlapping categorical beeswarm scatter plot.
+
+        Parameters
+        ----------
+        *args : array-like
+            Sequence of 1D group arrays (or use ``data=``, ``x=``, ``y=``, ``hue=``).
+        **kwargs : Any
+            Optional ``labels``, ``colors``, ``s``/``size``, ``alpha``, and ``horizontal``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.beeswarm([g1, g2, g3], labels=["Ctrl", "Low", "High"])
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.beeswarm(self, *args, **kwargs)
@@ -12374,7 +13088,31 @@ class Axes:
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Axes:
-        """Draw a differential-expression volcano plot (`log2fc` vs `-log10(pvalues)`)."""
+        """Draw a differential-expression volcano plot (``log2fc`` vs ``-log10(pvalues)``).
+
+        Parameters
+        ----------
+        log2fc : array-like
+            Log2 fold-change values for each feature/gene.
+        pvalues : array-like
+            Statistical p-values (plotted as ``-log10(p)`` on the y-axis).
+        labels : sequence of str, optional
+            Feature names; the top ``top_n_labels`` significant hits are annotated.
+        fc_thresh : float, default 1.0
+            Absolute fold-change significance cutoff.
+        p_thresh : float, default 0.05
+            P-value significance threshold.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.volcano(log2fc, pvals, labels=genes, fc_thresh=1.0, p_thresh=0.05)
+        """
         lbl_list = [str(s) for s in labels] if labels is not None else None
         self._handle.add_volcano(
             self._id,
@@ -12426,7 +13164,31 @@ class Axes:
         fontsize: float = 8.0,
         xlabel: str | None = None,
     ) -> Axes:
-        """Draw a meta-analysis / effect-size forest plot with CI whiskers and weight-scaled squares."""
+        """Draw a meta-analysis / effect-size forest plot with CI whiskers and weight-scaled squares.
+
+        Parameters
+        ----------
+        labels : sequence of str
+            Study or model labels listed along the y-axis.
+        estimates, ci_low, ci_high : array-like
+            Point estimates and lower/upper confidence interval bounds.
+        weights : array-like, optional
+            Optional study weights scaling square marker sizes.
+        null_value : float, default 0.0
+            Vertical reference line value (e.g. ``0.0`` for mean diff, ``1.0`` for odds ratio).
+        show_pooled : bool, default False
+            Compute and draw an inverse-variance pooled summary diamond.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.forest(["S1", "S2"], [0.4, 0.8], [0.1, 0.4], [0.7, 1.2], show_pooled=True)
+        """
         lbl_list = [str(s) for s in labels]
         summary_flags = (
             [bool(v) for v in is_summary] if is_summary is not None else None
@@ -12483,7 +13245,29 @@ class Axes:
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Axes:
-        """Draw a Normal Q-Q plot with quartile/OLS reference line and pointwise confidence band."""
+        """Draw a Normal Q-Q plot with reference line and pointwise confidence envelope.
+
+        Parameters
+        ----------
+        samples : array-like
+            1D empirical sample observations.
+        quartile_line : bool, default True
+            Fit reference line through Q1/Q3 quartiles (OLS fit when ``False``).
+        show_ci : bool, default True
+            Shade the pointwise normal-order confidence band.
+        ci_level : float, default 0.95
+            Confidence level for the shaded envelope.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.qqplot(residuals, ci_level=0.95)
+        """
         self._handle.add_qqplot(
             self._id,
             samples,
@@ -12522,7 +13306,27 @@ class Axes:
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Axes:
-        """Draw a Bland-Altman method-comparison plot (`(m1 + m2) / 2` vs `m1 - m2`)."""
+        """Draw a Bland-Altman method-agreement plot (``(m1 + m2) / 2`` vs ``m1 - m2``).
+
+        Parameters
+        ----------
+        m1, m2 : array-like
+            Paired measurements from two instruments or methods.
+        loa_sd : float, default 1.96
+            Standard-deviation multiplier for upper/lower limits of agreement.
+        show_band, show_annotations : bool, default True
+            Shade the limits-of-agreement band and annotate bias/LoA values.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.bland_altman(method_a, method_b, loa_sd=1.96)
+        """
         self._handle.add_bland_altman(
             self._id,
             m1,
@@ -12548,7 +13352,7 @@ class Axes:
         self,
         x: Any,
         y: Any,
-        stability: Any,
+        stability: StabilityKind | Sequence[StabilityKind] | Any,
         *,
         labels: Sequence[str | None] | None = None,
         color: Any = None,
@@ -12566,7 +13370,30 @@ class Axes:
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Axes:
-        """Plot Strogatz-style equilibrium and bifurcation markers (filled/open/half-filled/diamond)."""
+        """Plot Strogatz-style equilibrium and bifurcation markers on a phase portrait.
+
+        Parameters
+        ----------
+        x, y : array-like
+            Equilibrium point coordinates.
+        stability : sequence of {"stable", "unstable", "saddle", "bifurcation"}
+            Stability classification drawn as filled circle, open circle, half-filled
+            circle, or diamond respectively.
+        labels : sequence of str or None, optional
+            Optional inline point labels.
+        s : float, default 48.0
+            Marker area in ``pt**2``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.fixed_points([-1, 0, 1], [0, 0, 0], ["stable", "unstable", "stable"])
+        """
         eff_size = float(size) if size is not None else float(s)
         want_legend = legend is not None and legend is not False
         eff_show_legend = (
@@ -12624,7 +13451,29 @@ class Axes:
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Axes:
-        """Plot a bifurcation branch split into solid (stable) and dashed (unstable) segments."""
+        """Plot a bifurcation diagram branch split into solid (stable) and dashed (unstable) curves.
+
+        Parameters
+        ----------
+        x : array-like
+            Control / bifurcation parameter values.
+        y : array-like
+            Equilibrium branch values along ``x``.
+        stable : array-like of bool
+            Boolean mask indicating stable (solid) vs unstable (dashed) segments.
+        mark_bifurcations : bool, default True
+            Automatically highlight stability-change transitions with diamond markers.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.bifurcation(r, x_star, stable=(r < 0))
+        """
         eff_lw = float(linewidth) if linewidth is not None else float(lw)
         eff_uls = (
             str(unstable_linestyle)
@@ -12680,7 +13529,29 @@ class Axes:
         legend: Any = None,
         legend_kw: dict[str, Any] | None = None,
     ) -> Axes:
-        """Plot a NaN-safe phase-space trajectory with normalized arc-length directional arrows."""
+        """Plot a NaN-safe phase-space trajectory with arc-length-spaced directional arrows.
+
+        Parameters
+        ----------
+        x, y : array-like
+            Ordered state-space trajectory coordinates (NaNs split discontinuous segments).
+        arrows : int, default 3
+            Number of evenly spaced directional arrowheads along the curve.
+        start_marker, end_marker : bool, default False
+            Mark the initial and/or terminal point of the trajectory.
+        color, lw, ls, label : Any, optional
+            Line styling and legend label.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.trajectory(x_t, y_t, arrows=4, start_marker=True)
+        """
         eff_lw = float(linewidth) if linewidth is not None else float(lw)
         eff_ls = str(linestyle) if linestyle is not None else str(ls)
         eff_n_arrows = int(n_arrows) if n_arrows is not None else int(arrows)
@@ -12730,7 +13601,31 @@ class Axes:
         positions: Sequence[float] | None = None,
         **kwargs: Any,
     ) -> list[Any]:
-        """Draw a stacked overlapping KDE ridgeline (joy) plot in pure Rust."""
+        """Draw a stacked overlapping KDE ridgeline (joy) plot.
+
+        Parameters
+        ----------
+        data : sequence of 1D arrays or mapping
+            Sample arrays for each stacked ridge.
+        labels : sequence of str, optional
+            Labels along the vertical ridge axis.
+        overlap : float, default 1.5
+            Vertical peak height relative to baseline spacing (values > 1 overlap).
+        cmap, colors, alpha : Any, optional
+            Colormap or explicit per-ridge fill colors and opacity.
+        show_medians : bool, default False
+            Draw vertical median ticks inside each density curve.
+
+        Returns
+        -------
+        list[Any]
+            Handles for the rendered ridge curves.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.ridgeline([s1, s2, s3], labels=["Jan", "Feb", "Mar"], overlap=1.6)
+        """
         legacy_keys = (
             "hist",
             "bins",
@@ -12867,7 +13762,25 @@ class Axes:
         return _extra_plots.matshow(self, Z, **kwargs)
 
     def chord(self, matrix: Any, **kwargs: Any) -> Axes:
-        """Draw a circular chord diagram from a square flow matrix."""
+        """Draw a circular chord diagram showing weighted flows between nodes.
+
+        Parameters
+        ----------
+        matrix : 2D square array-like
+            ``(N, N)`` non-negative flow or interaction matrix.
+        **kwargs : Any
+            Optional ``labels``, ``colors``, ``cmap``, ``alpha``, and ``pad_deg``.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.chord([[0, 5, 2], [3, 0, 4], [1, 6, 0]], labels=["A", "B", "C"])
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.chord(self, matrix, **kwargs)
@@ -12904,11 +13817,325 @@ class Axes:
 
         return _extra_plots.bed(self, bed_records, **kwargs)
 
-    def choropleth(self, geometries: Any, values: Any, **kwargs: Any) -> Mappable:
-        """Draw color-mapped geographic polygons."""
+    def choropleth(
+        self,
+        geometries: Any,
+        values: Any = None,
+        **kwargs: Any,
+    ) -> Mappable:
+        """Draw color-mapped geographic polygons on Cartesian or projected geo axes.
+
+        Supports pure-Rust Natural Earth 110m country choropleths (``country=True``),
+        pure-Rust GeoJSON choropleths (GeoJSON string/path + property name),
+        GeoDataFrames, and raw polygon rings.
+
+        Parameters
+        ----------
+        geometries : Mapping, str, Path, GeoDataFrame, or sequence of polygon specs
+            Country value mapping/codes (with ``country=True``), GeoJSON string/path,
+            GeoDataFrame, or polygon rings.
+        values : array-like or str, optional
+            Scalar values per geometry, a GeoJSON/GeoDataFrame property name, or
+            omitted when ``geometries`` is a country-to-value mapping.
+        **kwargs : Any
+            Optional ``country``, ``cmap``, ``vmin``, ``vmax``, ``edgecolor``,
+            ``edgewidth``, ``alpha``, ``missing_kw``, ``colorbar``, ``colorbar_kw``,
+            ``label``, and ``zorder``.
+
+        Returns
+        -------
+        Mappable
+            Color-mapped handle usable with ``colorbar(...)``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(proj="robinson")
+        >>> m = ax.choropleth({"USA": 82, "FRA": 74, "NOR": 91}, country=True, cmap="Viridis")
+        """
         from . import extra_plots as _extra_plots
 
         return _extra_plots.choropleth(self, geometries, values, **kwargs)
+
+    def basemap(self, preset: BasemapName | str = "physical") -> Axes:
+        """Apply a curated cartographic basemap theme to a geographic axes.
+
+        Coordinates land, ocean, coastlines, borders, lakes, rivers, graticules,
+        canvas facecolor, and frame contrast in a single call.
+
+        Parameters
+        ----------
+        preset : {"physical", "dark", "minimal", "voyager", "ocean", "blueprint"} or str, default "physical"
+            Named basemap preset (also accepts common aliases).
+
+        Returns
+        -------
+        Axes
+            This axes for method chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(proj="eqearth")
+        >>> ax.basemap("dark")
+        """
+        self._handle.set_basemap(self._id, str(preset))
+        return self
+
+    def great_circle(
+        self,
+        lon0: float,
+        lat0: float,
+        lon1: float,
+        lat1: float,
+        *,
+        color: Any = None,
+        lw: float = 1.8,
+        linewidth: float | None = None,
+        ls: str = "-",
+        linestyle: str | None = None,
+        alpha: float = 0.9,
+        n_points: int = 96,
+        n_arrows: int = 1,
+        arrow_size: float = 6.5,
+        endpoint_markers: bool = True,
+        marker_size: float = 28.0,
+        label: str | None = None,
+        zorder: int | None = None,
+    ) -> float:
+        """Draw a geodesic great-circle route with antimeridian splitting and directional arrows.
+
+        Parameters
+        ----------
+        lon0, lat0 : float
+            Origin longitude and latitude in degrees.
+        lon1, lat1 : float
+            Destination longitude and latitude in degrees.
+        color : str or RGB(A), optional
+            Route line and marker color (defaults to the next axes cycle color).
+        lw, linewidth : float, default 1.8
+            Route stroke width in points (``linewidth`` overrides ``lw``).
+        ls, linestyle : str, default "-"
+            Line style (``"-"``, ``"--"``, ``":"``, ``"-."``).
+        alpha : float, default 0.9
+            Stroke opacity in ``[0, 1]``.
+        n_points : int, default 96
+            Number of spherical interpolation samples along the geodesic.
+        n_arrows : int, default 1
+            Number of evenly spaced directional arrowheads along the route.
+        arrow_size : float, default 6.5
+            Arrowhead size in points.
+        endpoint_markers : bool, default True
+            Draw circular markers at the origin and destination.
+        marker_size : float, default 28.0
+            Endpoint marker area in ``pt**2``.
+        label : str, optional
+            Legend label for the route.
+        zorder : int, optional
+            Layering priority.
+
+        Returns
+        -------
+        float
+            Great-circle distance between origin and destination in kilometers.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(proj="eqearth")
+        >>> dist_km = ax.great_circle(139.69, 35.69, -122.42, 37.77, color="#38bdf8")
+        """
+        eff_lw = float(linewidth if linewidth is not None else lw)
+        eff_ls = str(linestyle if linestyle is not None else ls)
+        eff_color = _coerce_single_color(color)
+        return float(
+            self._handle.add_great_circle(
+                self._id,
+                float(lon0),
+                float(lat0),
+                float(lon1),
+                float(lat1),
+                color=str(eff_color) if eff_color is not None else None,
+                linewidth=eff_lw,
+                linestyle=eff_ls,
+                alpha=float(alpha),
+                n_points=int(n_points),
+                n_arrows=int(n_arrows),
+                arrow_size=float(arrow_size),
+                endpoint_markers=bool(endpoint_markers),
+                marker_size=float(marker_size),
+                label=str(label) if label is not None else None,
+                zorder=int(zorder) if zorder is not None else None,
+            )
+        )
+
+    def tissot(
+        self,
+        lons: Any,
+        lats: Any,
+        *,
+        radius_km: float = 500.0,
+        color: Any = None,
+        edgecolor: Any = None,
+        edgewidth: float = 0.8,
+        alpha: float = 0.35,
+        n_points: int = 64,
+        zorder: int | None = None,
+    ) -> int:
+        """Draw Tissot's indicatrix geodesic circles to visualize projection distortion.
+
+        Parameters
+        ----------
+        lons, lats : array-like of float
+            Paired center longitudes and latitudes in degrees (1D sequences or matching
+            2D meshgrid arrays).
+        radius_km : float, default 500.0
+            True geodesic radius of each spherical circle in kilometers.
+        color : str or RGB(A), optional
+            Fill color for the indicatrices (defaults to the next axes cycle color).
+        edgecolor : str or RGB(A), optional
+            Outline stroke color (defaults to ``color``).
+        edgewidth : float, default 0.8
+            Outline stroke width in points.
+        alpha : float, default 0.35
+            Fill opacity in ``[0, 1]``.
+        n_points : int, default 64
+            Number of vertices sampled per circle.
+        zorder : int, optional
+            Layering priority.
+
+        Returns
+        -------
+        int
+            Number of projected polygon patches emitted.
+
+        Example
+        -------
+        >>> import numpy as np
+        >>> lon, lat = np.meshgrid(np.arange(-150, 180, 60), np.arange(-60, 90, 30))
+        >>> n_patches = ax.tissot(lon, lat, radius_km=450.0)
+        """
+        lon_list = [
+            float(v) for v in np.atleast_1d(np.asarray(lons, dtype=np.float64)).ravel()
+        ]
+        lat_list = [
+            float(v) for v in np.atleast_1d(np.asarray(lats, dtype=np.float64)).ravel()
+        ]
+        eff_color = _coerce_single_color(color)
+        eff_edgecolor = _coerce_single_color(edgecolor)
+        return int(
+            self._handle.add_tissot(
+                self._id,
+                lon_list,
+                lat_list,
+                float(radius_km),
+                color=str(eff_color) if eff_color is not None else None,
+                edgecolor=str(eff_edgecolor) if eff_edgecolor is not None else None,
+                edgewidth=float(edgewidth),
+                alpha=float(alpha),
+                n_points=int(n_points),
+                zorder=int(zorder) if zorder is not None else None,
+            )
+        )
+
+    def north_arrow(
+        self,
+        *,
+        x: float = 0.92,
+        y: float = 0.86,
+        size: float = 0.10,
+        label: str = "N",
+        color: Any = None,
+        accent_color: Any = None,
+    ) -> Axes:
+        """Add a two-tone cartographic compass north arrow in axes-fraction coordinates.
+
+        Parameters
+        ----------
+        x, y : float, default 0.92, 0.86
+            Center position in axes-fraction coordinates ``[0, 1]``.
+        size : float, default 0.10
+            Arrow height as a fraction of the axes height.
+        label : str, default "N"
+            Label placed above the compass tip (pass ``""`` to hide).
+        color : str or RGB(A), optional
+            Primary dark/foreground facet color (auto-contrasted if omitted).
+        accent_color : str or RGB(A), optional
+            Secondary light/accent facet color (auto-contrasted if omitted).
+
+        Returns
+        -------
+        Axes
+            This axes for method chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(proj="robin")
+        >>> ax.basemap("physical").north_arrow()
+        """
+        eff_color = _coerce_single_color(color)
+        eff_accent = _coerce_single_color(accent_color)
+        self._handle.add_north_arrow(
+            self._id,
+            x_frac=float(x),
+            y_frac=float(y),
+            size_frac=float(size),
+            label=str(label),
+            color=str(eff_color) if eff_color is not None else None,
+            accent_color=str(eff_accent) if eff_accent is not None else None,
+        )
+        return self
+
+    def geo_scalebar(
+        self,
+        *,
+        x: float = 0.08,
+        y: float = 0.08,
+        length: float | None = None,
+        units: ScalebarUnits | str = "km",
+        color: Any = None,
+        bg_color: Any = None,
+        segments: int = 4,
+    ) -> float:
+        """Add an alternating-segment geodesic scale bar calibrated at the map center.
+
+        Parameters
+        ----------
+        x, y : float, default 0.08, 0.08
+            Lower-left anchor in axes-fraction coordinates ``[0, 1]``.
+        length : float, optional
+            Explicit scale bar length in ``units``; when omitted, a clean rounded
+            length is chosen automatically from the map's geodesic span.
+        units : {"km", "mi"} or str, default "km"
+            Distance units for the scale bar ticks and label.
+        color : str or RGB(A), optional
+            Primary bar and tick color (auto-contrasted if omitted).
+        bg_color : str or RGB(A), optional
+            Alternating segment fill color (auto-contrasted if omitted).
+        segments : int, default 4
+            Number of alternating light/dark segments.
+
+        Returns
+        -------
+        float
+            Rendered geodesic length of the scale bar in ``units``.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(proj="robin")
+        >>> km = ax.geo_scalebar(units="km")
+        """
+        eff_color = _coerce_single_color(color)
+        eff_bg = _coerce_single_color(bg_color)
+        return float(
+            self._handle.add_geo_scalebar(
+                self._id,
+                x_frac=float(x),
+                y_frac=float(y),
+                length=float(length) if length is not None else None,
+                units=str(units),
+                color=str(eff_color) if eff_color is not None else None,
+                bg_color=str(eff_bg) if eff_bg is not None else None,
+                segments=int(segments),
+            )
+        )
 
     def hawkeye(self, extent: Any, **kwargs: Any) -> Axes:
         """Add an inset geographic overview map highlighting `extent`."""
@@ -14113,9 +15340,36 @@ class Axes:
         dms: bool | None = None,
         round: bool | None = None,
         round_boundary: bool | None = None,
-        **extra_format_kwargs: Any,
+        basemap: BasemapName | str | None = None,
+        **extra_format_kwargs: Unpack[AxesExtraFormatKwargs],
     ) -> Axes:
-        """Configure axes formatting using UltraPlot-style keyword arguments."""
+        """Configure axes titles, limits, scales, ticks, grids, spines, and map features.
+
+        Parameters
+        ----------
+        title, ltitle, rtitle, ultitle, urtitle : str, optional
+            Outer or inset subplot titles.
+        xlabel, ylabel, xlim, ylim, xbounds, ybounds : Any, optional
+            Axis labels, data limits, and spine bounds.
+        xscale, yscale : str or Scale, optional
+            Axis scale (``"linear"``, ``"log"``, ``"symlog"``, ``"logit"``, …).
+        xlocator, ylocator, xformatter, yformatter : Any, optional
+            Tick locators and formatters (or shorthands like ``xlocator=0.5``, ``xformatter="%.1f"``).
+        grid, gridminor, spines, facecolor, aspect : Any, optional
+            Gridlines, spine visibility, background color, and aspect ratio.
+        coast, borders, land, ocean, lonlim, latlim, labels, basemap : Any, optional
+            Geographic map overlays, curated basemap presets, and graticule controls on geo projections.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot(x, y)
+        >>> ax.format(title="Signal", xlabel="Time (s)", xlim=(0, 10), grid=True)
+        """
         # Validate unit-bearing extra kwargs (e.g., xticklabelpad, xlabelpad) so invalid objects raise TypeError
         for _pad_key in ("xticklabelpad", "yticklabelpad", "xlabelpad", "ylabelpad"):
             if (
@@ -14726,6 +15980,9 @@ class Axes:
                 corrlabel,
             )
         )
+
+        if basemap is not None:
+            self._handle.set_basemap(self._id, str(basemap))
 
         if has_geo_kwargs or has_taylor_kwargs:
             proj_name = self.projection
@@ -15816,7 +17073,7 @@ class Axes:
     def legend(
         self,
         *args: Any,
-        loc: str | None = None,
+        loc: LegendLoc | str | None = None,
         handles: Sequence[Any] | None = None,
         labels: Sequence[Any] | None = None,
         title: str | None = None,
@@ -15849,7 +17106,34 @@ class Axes:
         handler_map: Mapping[Any, Any] | None = None,
         **extra_kwargs: Any,
     ) -> Axes:
-        """Add an axes-level legend, optionally accepting `(labels,)`, `(handles,)`, `(handles, labels)`, tuple handles, and `queue=True`."""
+        """Add an inset or outer axes-level legend.
+
+        Parameters
+        ----------
+        loc : LegendLoc, optional
+            Inset corner (``"best"``, ``"ur"``, ``"ul"``, ``"ll"``, ``"lr"``) or outer
+            side (``"r"``, ``"l"``, ``"t"``, ``"b"``).
+        handles : sequence, optional
+            Explicit artist handles or ``LegendEntry`` objects (auto-collected if omitted).
+        labels : sequence of str, optional
+            Override legend entry labels.
+        title : str, optional
+            Optional legend header text.
+        ncols : int, optional
+            Number of legend columns.
+        frame : bool, optional
+            Show or hide the legend box frame.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot(x, y, label="Fit")
+        >>> ax.legend(loc="ur", frame=False)
+        """
         if len(args) == 1:
             if isinstance(args[0], str):
                 if loc is None:
@@ -16119,10 +17403,31 @@ class Axes:
         queue: bool = False,
         **extra_kwargs: Any,
     ) -> Axes:
-        """Add an axes-level outer or inset (`loc='ul'|'ur'|'ll'|'lr'`) colorbar.
+        """Add an outer or inset axes-level colorbar (auto-discrete for ``contourf``).
 
-        Automatically draws discrete stepped color bands when given a `contourf` mappable,
-        explicit `levels`, `values`, or `discrete=True` (matching UltraPlot).
+        Parameters
+        ----------
+        mappable : Mappable, str, or sequence, optional
+            Color-mapped artist returned by ``imshow``/``pcolormesh``/``contourf``/``scatter``,
+            or a colormap name.
+        loc : str, default "r"
+            Outer side (``"r"``, ``"l"``, ``"t"``, ``"b"``) or inset corner (``"ur"``, ``"ul"``, …).
+        label : str, optional
+            Colorbar axis label.
+        ticks, ticklabels : sequence, optional
+            Explicit tick positions and labels.
+        extend : {"neither", "min", "max", "both"}, optional
+            Pointed out-of-range end caps.
+
+        Returns
+        -------
+        Axes
+            This axes for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); m = ax.imshow(z, cmap="viridis")
+        >>> ax.colorbar(m, loc="r", label="Intensity")
         """
         if ticklabels is None and labels is not None:
             ticklabels = labels

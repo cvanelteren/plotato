@@ -915,6 +915,29 @@ impl ViewerState {
         changed
     }
 
+    /// Replace the active figure specification with a newly received `new_spec` (e.g. from
+    /// live `--watch` hot-reload).
+    ///
+    /// Solves layout first so `self` remains unchanged on error, updates both `original_spec`
+    /// and `current_spec`, clears stale hover state and view navigation history, and sets a
+    /// subtle `"Live updated"` status message.
+    pub fn replace_spec(&mut self, new_spec: FigureSpec) -> Result<(), WindowError> {
+        let layout = solve_layout(&new_spec)?;
+        self.replace_spec_with_layout(new_spec, layout);
+        Ok(())
+    }
+
+    pub(crate) fn replace_spec_with_layout(&mut self, new_spec: FigureSpec, layout: LayoutResult) {
+        self.original_spec = new_spec.clone();
+        self.current_spec = new_spec;
+        self.layout = layout;
+        self.cursor_readout = None;
+        self.hovered_point = None;
+        self.undo_stack.clear();
+        self.redo_stack.clear();
+        self.status_message = Some("Live updated".to_string());
+    }
+
     /// Restore `current_spec` back to `original_spec`.
     ///
     /// Pushes the current view onto the undo stack first (when it differs from the original view)

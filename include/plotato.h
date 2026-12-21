@@ -930,6 +930,127 @@ int32_t plotato_add_trajectory(
     const char *label
 );
 
+/**
+ * Apply a curated cartographic basemap preset to subplot `ax_idx`.
+ *
+ * `preset` accepts `"physical"`, `"dark"`, `"minimal"`, `"voyager"`, `"ocean"`,
+ * `"blueprint"`, and common aliases (case-insensitive).
+ */
+int32_t plotato_set_basemap(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *preset
+);
+
+/**
+ * Add a global country-level choropleth over the bundled Natural Earth 110m countries
+ * to subplot `ax_idx`.
+ *
+ * `codes` and `values` each have length `n` (ISO-A3, ISO-A2, canonical names, or aliases).
+ * `colormap` may be `NULL` or empty for default (`"Viridis"`).
+ * Pass `NaN` for `vmin` and/or `vmax` to auto-scale from finite values.
+ * `missing_color` may be `NULL` or empty for the theme-aware default missing fill.
+ */
+int32_t plotato_add_country_choropleth(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *const *codes,
+    const double *values,
+    size_t n,
+    const char *colormap,
+    double vmin,
+    double vmax,
+    const char *missing_color
+);
+
+/**
+ * Parse a GeoJSON document and add a choropleth keyed by `value_property` to subplot `ax_idx`.
+ *
+ * `colormap` may be `NULL` or empty for default (`"Viridis"`).
+ * Pass `NaN` for `vmin` and/or `vmax` to auto-scale from finite feature values.
+ * `missing_color` may be `NULL` or empty for the theme-aware default missing fill.
+ */
+int32_t plotato_add_geojson_choropleth(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *geojson,
+    const char *value_property,
+    const char *colormap,
+    double vmin,
+    double vmax,
+    const char *missing_color
+);
+
+/**
+ * Add an antimeridian-safe spherical great-circle geodesic between `(lon0, lat0)`
+ * and `(lon1, lat1)` to subplot `ax_idx`.
+ *
+ * `color` and `label` may be `NULL` or empty for defaults.
+ * Pass `linewidth <= 0.0` for default (`1.8` pt).
+ */
+int32_t plotato_add_great_circle(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    double lon0,
+    double lat0,
+    double lon1,
+    double lat1,
+    const char *color,
+    double linewidth,
+    size_t n_arrows,
+    const char *label
+);
+
+/**
+ * Add Tissot's indicatrix spherical circles of radius `radius_km` centered at
+ * `(lons[i], lats[i])` (`0 <= i < n`) to subplot `ax_idx`.
+ *
+ * `color` may be `NULL` or empty for the next theme cycle color.
+ * Pass `alpha <= 0.0` or `NaN` for default (`0.38`).
+ */
+int32_t plotato_add_tissot(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *lons,
+    const double *lats,
+    size_t n,
+    double radius_km,
+    const char *color,
+    double alpha
+);
+
+/**
+ * Add a crisp two-tone cartographic North arrow overlay at axes-fraction coordinates
+ * `(x_frac, y_frac)` with widget size `size_frac` to subplot `ax_idx`.
+ *
+ * Pass `size_frac == 0.0` for default (`0.11`).
+ * `label` may be `NULL` for default (`"N"`), or `""` to omit the cardinal label.
+ */
+int32_t plotato_add_north_arrow(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    double x_frac,
+    double y_frac,
+    double size_frac,
+    const char *label
+);
+
+/**
+ * Add a latitude-aware alternating cartographic geodesic scalebar overlay anchored
+ * at axes-fraction coordinates `(x_frac, y_frac)` on subplot `ax_idx`.
+ *
+ * Pass `length_km <= 0.0` or `NaN` to auto-select a clean cartographic step.
+ * `units` accepts `"km"` / `"kilometers"` or `"mi"` / `"miles"` (`NULL`/empty defaults to `"km"`).
+ */
+int32_t plotato_add_geo_scalebar(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    double x_frac,
+    double y_frac,
+    double length_km,
+    const char *units
+);
+
 /** Render `fig` to publication vector SVG (UTF-8). */
 PlotatoBuffer plotato_render_svg(const PlotatoFigure *fig);
 

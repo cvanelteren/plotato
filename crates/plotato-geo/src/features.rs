@@ -1,7 +1,8 @@
-//! Bundled simplified Natural Earth international land borders and major world rivers in `(lon_deg, lat_deg)`.
+//! Public-domain Natural Earth 110m international land borders and major world rivers in `(lon_deg, lat_deg)` (CC0).
 //!
-//! Packed at 0.01-degree fixed-point precision (`data/world_borders.bin` and
-//! `data/world_rivers.bin`) and decoded lazily once on first access.
+//! Packed at 0.01-degree fixed-point precision (`data/world_borders.bin`, 333 polylines /
+//! 2,992 vertices; `data/world_rivers.bin`, 13 polylines / 1,147 vertices) and decoded
+//! lazily once on first access.
 
 use std::sync::OnceLock;
 
@@ -10,13 +11,13 @@ use crate::coastlines::decode_polygons;
 static WORLD_BORDERS_BYTES: &[u8] = include_bytes!("../data/world_borders.bin");
 static WORLD_RIVERS_BYTES: &[u8] = include_bytes!("../data/world_rivers.bin");
 
-/// Returns bundled simplified international land border polylines as `(lon_deg, lat_deg)` slices.
+/// Returns Natural Earth 110m international land border polylines as `(lon_deg, lat_deg)` slices.
 pub fn world_borders() -> &'static [&'static [(f64, f64)]] {
     static BORDERS: OnceLock<&'static [&'static [(f64, f64)]]> = OnceLock::new();
     BORDERS.get_or_init(|| decode_polygons(WORLD_BORDERS_BYTES))
 }
 
-/// Returns bundled simplified major world river polylines as `(lon_deg, lat_deg)` slices.
+/// Returns Natural Earth 110m major world river polylines as `(lon_deg, lat_deg)` slices.
 pub fn world_rivers() -> &'static [&'static [(f64, f64)]] {
     static RIVERS: OnceLock<&'static [&'static [(f64, f64)]]> = OnceLock::new();
     RIVERS.get_or_init(|| decode_polygons(WORLD_RIVERS_BYTES))
@@ -137,8 +138,8 @@ mod tests {
     #[test]
     fn world_borders_are_valid_and_project_cleanly() {
         let borders = world_borders();
-        assert_eq!(borders.len(), 41);
-        assert_eq!(fnv1a_polylines(borders), 0x2745aacf2569fe53);
+        assert_eq!(borders.len(), 333);
+        assert_eq!(fnv1a_polylines(borders), 0xb08288b1268fa8d4);
         validate_polylines("world_borders", borders);
         validate_projections("world_borders", borders);
     }
@@ -146,8 +147,8 @@ mod tests {
     #[test]
     fn world_rivers_are_valid_and_project_cleanly() {
         let rivers = world_rivers();
-        assert_eq!(rivers.len(), 24);
-        assert_eq!(fnv1a_polylines(rivers), 0x21ecfa251b01ecdb);
+        assert_eq!(rivers.len(), 13);
+        assert_eq!(fnv1a_polylines(rivers), 0xdef3ec2009ce0db4);
         validate_polylines("world_rivers", rivers);
         validate_projections("world_rivers", rivers);
     }

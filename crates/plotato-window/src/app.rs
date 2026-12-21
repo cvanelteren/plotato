@@ -1,8 +1,10 @@
 //! Native desktop interactive figure viewer powered by Zed's standalone `gpui 0.3`
 //! backed by a non-blocking `RetainedGpuScene` background render pipeline.
 
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use gpui::{
     App, Bounds, Context, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
@@ -25,32 +27,33 @@ const VIEWPORT_PAD_PX: f32 = 8.0;
 const INTERACTIVE_DPI: f64 = 110.0;
 const IDLE_CURSOR_HINT: &str = "Drag to pan · Scroll to zoom · [ / ] history · R to reset";
 
-#[derive(Clone, Copy)]
-struct HudPalette {
-    canvas_bg: u32,
-    bar_bg: u32,
-    bar_border: u32,
-    text_primary: u32,
-    text_muted: u32,
-    btn_bg: u32,
-    btn_hover: u32,
-    btn_active: u32,
-    btn_border: u32,
-    btn_disabled_text: u32,
-    btn_toggled_bg: u32,
-    btn_toggled_hover: u32,
-    btn_toggled_border: u32,
-    btn_toggled_text: u32,
-    snap_badge_bg: u32,
-    snap_badge_border: u32,
-    snap_badge_text: u32,
-    badge_quality_bg: u32,
-    badge_quality_text: u32,
-    badge_fast_bg: u32,
-    badge_fast_text: u32,
-    toast_ok: u32,
-    toast_err: u32,
-    divider: u32,
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct HudPalette {
+    pub(crate) canvas_bg: u32,
+    pub(crate) frame_border: u32,
+    pub(crate) bar_bg: u32,
+    pub(crate) bar_border: u32,
+    pub(crate) text_primary: u32,
+    pub(crate) text_muted: u32,
+    pub(crate) btn_bg: u32,
+    pub(crate) btn_hover: u32,
+    pub(crate) btn_active: u32,
+    pub(crate) btn_border: u32,
+    pub(crate) btn_disabled_text: u32,
+    pub(crate) btn_toggled_bg: u32,
+    pub(crate) btn_toggled_hover: u32,
+    pub(crate) btn_toggled_border: u32,
+    pub(crate) btn_toggled_text: u32,
+    pub(crate) snap_badge_bg: u32,
+    pub(crate) snap_badge_border: u32,
+    pub(crate) snap_badge_text: u32,
+    pub(crate) badge_quality_bg: u32,
+    pub(crate) badge_quality_text: u32,
+    pub(crate) badge_fast_bg: u32,
+    pub(crate) badge_fast_text: u32,
+    pub(crate) toast_ok: u32,
+    pub(crate) toast_err: u32,
+    pub(crate) divider: u32,
 }
 
 fn color_to_rgb_hex(c: Color) -> u32 {
@@ -60,13 +63,13 @@ fn color_to_rgb_hex(c: Color) -> u32 {
     (r << 16) | (g << 8) | b
 }
 
-fn hud_palette_for_spec(spec: &FigureSpec) -> HudPalette {
+pub(crate) fn hud_palette_for_spec(spec: &FigureSpec) -> HudPalette {
     let bg = spec.effective_theme().figure_facecolor;
-    let canvas_bg = color_to_rgb_hex(bg);
     let lum = 0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b;
     if lum < 0.45 {
         HudPalette {
-            canvas_bg,
+            canvas_bg: color_to_rgb_hex(bg),
+            frame_border: 0x2D3748,
             bar_bg: 0x111827,
             bar_border: 0x1F2937,
             text_primary: 0xF1F5F9,
@@ -93,15 +96,16 @@ fn hud_palette_for_spec(spec: &FigureSpec) -> HudPalette {
         }
     } else {
         HudPalette {
-            canvas_bg,
-            bar_bg: 0xF8FAFC,
-            bar_border: 0xE2E8F0,
+            canvas_bg: 0xF0F0F0,
+            frame_border: 0xD4D8DF,
+            bar_bg: 0xF5F5F5,
+            bar_border: 0xDCDCDC,
             text_primary: 0x1E293B,
             text_muted: 0x64748B,
-            btn_bg: 0xFFFFFF,
-            btn_hover: 0xF1F5F9,
-            btn_active: 0xE2E8F0,
-            btn_border: 0xCBD5E1,
+            btn_bg: 0xFAFAFA,
+            btn_hover: 0xEAEAEA,
+            btn_active: 0xDFDFDF,
+            btn_border: 0xCCCCCC,
             btn_disabled_text: 0x94A3B8,
             btn_toggled_bg: 0xE0F2FE,
             btn_toggled_hover: 0xBAE6FD,
@@ -116,7 +120,7 @@ fn hud_palette_for_spec(spec: &FigureSpec) -> HudPalette {
             badge_fast_text: 0x92400E,
             toast_ok: 0x0F766E,
             toast_err: 0xDC2626,
-            divider: 0xCBD5E1,
+            divider: 0xCCCCCC,
         }
     }
 }
@@ -211,6 +215,12 @@ enum RenderJob {
         dpi: f64,
         fast_mode: bool,
     },
+    ReplaceSpec {
+        spec: Box<FigureSpec>,
+        generation: u64,
+        dpi: f64,
+        fast_mode: bool,
+    },
     Shutdown,
 }
 
@@ -219,6 +229,7 @@ struct CompletedFrame {
     image: Result<Arc<RenderImage>, String>,
     render_ms: f64,
     layout: Option<LayoutResult>,
+    replaced_spec: Option<(FigureSpec, LayoutResult)>,
     is_hq: bool,
 }
 
@@ -232,7 +243,7 @@ struct RenderWorker {
 
 impl RenderWorker {
     fn spawn(
-        original_spec: FigureSpec,
+        mut original_spec: FigureSpec,
         retained: RetainedGpuScene,
         tx: async_channel::Sender<CompletedFrame>,
     ) -> Self {
@@ -279,6 +290,7 @@ impl RenderWorker {
                                     image,
                                     render_ms,
                                     layout: None,
+                                    replaced_spec: None,
                                     is_hq: false,
                                 })
                                 .is_err()
@@ -328,6 +340,7 @@ impl RenderWorker {
                                     image,
                                     render_ms,
                                     layout,
+                                    replaced_spec: None,
                                     is_hq: true,
                                 })
                                 .is_err()
@@ -372,6 +385,56 @@ impl RenderWorker {
                                     image,
                                     render_ms,
                                     layout,
+                                    replaced_spec: None,
+                                    is_hq: true,
+                                })
+                                .is_err()
+                            {
+                                return;
+                            }
+                        }
+                        RenderJob::ReplaceSpec {
+                            spec,
+                            generation,
+                            dpi,
+                            fast_mode,
+                        } => {
+                            let spec = *spec;
+                            let t0 = Instant::now();
+                            let opts = if fast_mode {
+                                RenderOptions::fast(dpi)
+                            } else {
+                                RenderOptions::quality(dpi)
+                            };
+                            let outcome =
+                                solve_layout(&spec)
+                                    .map_err(|e| e.to_string())
+                                    .and_then(|layout| {
+                                        let next_retained =
+                                            RetainedGpuScene::build(&spec, &layout, &opts)
+                                                .map_err(|e| e.to_string())?;
+                                        let bgra = next_retained
+                                            .render_interactive(&spec, dpi, !fast_mode, true)
+                                            .map_err(|e| e.to_string())?;
+                                        let img = bgra_to_render_image(bgra)
+                                            .map_err(|e| e.to_string())?;
+                                        retained = next_retained;
+                                        original_spec = spec.clone();
+                                        worker_spec = spec.clone();
+                                        Ok((img, layout))
+                                    });
+                            let render_ms = t0.elapsed().as_secs_f64() * 1000.0;
+                            let (image, replaced_spec) = match outcome {
+                                Ok((img, lay)) => (Ok(img), Some((spec, lay))),
+                                Err(e) => (Err(e), None),
+                            };
+                            if tx
+                                .send_blocking(CompletedFrame {
+                                    frame_gen: generation,
+                                    image,
+                                    render_ms,
+                                    layout: None,
+                                    replaced_spec,
                                     is_hq: true,
                                 })
                                 .is_err()
@@ -390,8 +453,18 @@ impl RenderWorker {
     fn submit(&self, job: RenderJob) {
         let (lock, cvar) = &*self.mailbox;
         if let Ok(mut guard) = lock.lock() {
-            guard.pending = Some(job);
-            cvar.notify_one();
+            let keep_existing = matches!(
+                (&guard.pending, &job),
+                (Some(RenderJob::Shutdown), _)
+                    | (
+                        Some(RenderJob::ReplaceSpec { .. }),
+                        RenderJob::Interactive { .. } | RenderJob::SettleHq { .. }
+                    )
+            );
+            if !keep_existing {
+                guard.pending = Some(job);
+                cvar.notify_one();
+            }
         }
     }
 }
@@ -402,10 +475,94 @@ impl Drop for RenderWorker {
     }
 }
 
+struct WatchSessionGuard {
+    stop: Arc<AtomicBool>,
+    cleanup_path: Option<PathBuf>,
+}
+
+impl Drop for WatchSessionGuard {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(ref path) = self.cleanup_path {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+fn file_signature(path: &Path) -> Option<(Option<SystemTime>, u64)> {
+    let meta = std::fs::metadata(path).ok()?;
+    Some((meta.modified().ok(), meta.len()))
+}
+
+fn spawn_spec_watcher(
+    path: PathBuf,
+    initial_spec: FigureSpec,
+    stop: Arc<AtomicBool>,
+    tx: async_channel::Sender<FigureSpec>,
+) -> std::thread::JoinHandle<()> {
+    std::thread::Builder::new()
+        .name("plotato-spec-watcher".to_string())
+        .spawn(move || {
+            let mut last_sig: Option<(Option<SystemTime>, u64)> = None;
+            let mut last_json: Option<String> = None;
+            let mut needs_retry = false;
+
+            if let Some(sig) = file_signature(&path)
+                && let Ok(json) = std::fs::read_to_string(&path)
+                && let Ok(parsed) = FigureSpec::from_json(&json)
+            {
+                last_sig = Some(sig);
+                last_json = Some(json);
+                if parsed != initial_spec && tx.send_blocking(parsed).is_err() {
+                    return;
+                }
+            }
+
+            while !stop.load(Ordering::Relaxed) {
+                std::thread::sleep(Duration::from_millis(40));
+                if stop.load(Ordering::Relaxed) {
+                    break;
+                }
+
+                let Some(sig) = file_signature(&path) else {
+                    continue;
+                };
+                if !needs_retry && last_sig.as_ref() == Some(&sig) {
+                    continue;
+                }
+
+                let Ok(json) = std::fs::read_to_string(&path) else {
+                    needs_retry = true;
+                    continue;
+                };
+                if last_json.as_deref() == Some(json.as_str()) {
+                    last_sig = Some(sig);
+                    needs_retry = false;
+                    continue;
+                }
+
+                let Ok(parsed) = FigureSpec::from_json(&json) else {
+                    needs_retry = true;
+                    continue;
+                };
+
+                last_sig = Some(sig);
+                last_json = Some(json);
+                needs_retry = false;
+
+                if tx.send_blocking(parsed).is_err() {
+                    break;
+                }
+            }
+        })
+        .expect("failed to spawn plotato spec watcher thread")
+}
+
 /// Interactive `gpui` view hosting a live `wgpu`-rendered Plotato figure.
 pub struct FigureView {
     state: ViewerState,
     worker: RenderWorker,
+    _watch_guard: Option<WatchSessionGuard>,
     focus_handle: FocusHandle,
     render_image: Option<Arc<RenderImage>>,
     drag_target: Option<(usize, plotato_layout::Rect)>,
@@ -423,6 +580,8 @@ impl FigureView {
         state: ViewerState,
         retained: RetainedGpuScene,
         initial_image: Arc<RenderImage>,
+        watch_rx: Option<async_channel::Receiver<FigureSpec>>,
+        watch_guard: Option<WatchSessionGuard>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -435,12 +594,24 @@ impl FigureView {
         // Background async receiver pumping ready BGRA frames onto the GPUI view with zero stalls.
         cx.spawn_in(window, async move |weak, cx| {
             while let Ok(mut latest) = rx.recv().await {
-                // Drain any superseded frames so we always display the freshest render.
-                while let Ok(newer) = rx.try_recv() {
+                // Drain any superseded frames so we always display the freshest render,
+                // while preserving the most recent ReplaceSpec state transition if present.
+                let mut latest_replace = latest.replaced_spec.take();
+                while let Ok(mut newer) = rx.try_recv() {
+                    if let Some(rep) = newer.replaced_spec.take() {
+                        latest_replace = Some(rep);
+                    }
                     latest = newer;
                 }
                 let alive = weak
                     .update_in(cx, |this, window, cx| {
+                        if let Some((new_spec, new_layout)) = latest_replace {
+                            this.state.replace_spec_with_layout(new_spec, new_layout);
+                            this.drag_target = None;
+                            this.drag_snapshot_pushed = false;
+                            this.last_mouse_pt = None;
+                            this.scroll_gesture_active = false;
+                        }
                         match latest.image {
                             Ok(rendered) => {
                                 this.set_render_image(rendered, window);
@@ -468,10 +639,30 @@ impl FigureView {
         })
         .detach();
 
+        if let Some(watch_rx) = watch_rx {
+            cx.spawn_in(window, async move |weak, cx| {
+                while let Ok(mut latest_spec) = watch_rx.recv().await {
+                    while let Ok(newer) = watch_rx.try_recv() {
+                        latest_spec = newer;
+                    }
+                    let alive = weak
+                        .update_in(cx, |this, _window, cx| {
+                            this.request_replace_spec(latest_spec, cx);
+                        })
+                        .is_ok();
+                    if !alive {
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
+
         let past = Instant::now() - Duration::from_millis(100);
         Self {
             state,
             worker,
+            _watch_guard: watch_guard,
             focus_handle,
             render_image: Some(initial_image),
             drag_target: None,
@@ -485,22 +676,32 @@ impl FigureView {
         }
     }
 
-    /// Map window coordinates to figure canvas points (`pt`), accounting for `ObjectFit::Contain`.
-    fn window_pos_to_canvas_pt(&self, pos: Point<Pixels>, window: &Window) -> (f64, f64) {
+    /// Compute the fitted figure sheet rect `(origin_x, origin_y, img_w, img_h, scale)`
+    /// inside the viewport, accounting for viewport padding and the 1px sheet frame.
+    fn fitted_sheet_rect(&self, window: &Window) -> (f64, f64, f64, f64, f64) {
         let vp = window.viewport_size();
         let vp_w: f32 = vp.width.into();
         let vp_h: f32 = vp.height.into();
-        let avail_w = (vp_w - 2.0 * VIEWPORT_PAD_PX).max(1.0) as f64;
-        let avail_h = (vp_h - TOP_HUD_HEIGHT_PX - BOTTOM_HUD_HEIGHT_PX - 2.0 * VIEWPORT_PAD_PX)
+        let avail_w = (vp_w - 2.0 * VIEWPORT_PAD_PX - 2.0).max(1.0) as f64;
+        let avail_h = (vp_h
+            - TOP_HUD_HEIGHT_PX
+            - BOTTOM_HUD_HEIGHT_PX
+            - 2.0 * VIEWPORT_PAD_PX
+            - 2.0)
             .max(1.0) as f64;
         let fig_w = self.state.layout.figure_width_pt.max(1.0);
         let fig_h = self.state.layout.figure_height_pt.max(1.0);
         let scale = (avail_w / fig_w).min(avail_h / fig_h);
         let img_w = fig_w * scale;
         let img_h = fig_h * scale;
-        let origin_x = VIEWPORT_PAD_PX as f64 + 0.5 * (avail_w - img_w);
-        let origin_y = (TOP_HUD_HEIGHT_PX + VIEWPORT_PAD_PX) as f64 + 0.5 * (avail_h - img_h);
+        let origin_x = VIEWPORT_PAD_PX as f64 + 1.0 + 0.5 * (avail_w - img_w);
+        let origin_y = (TOP_HUD_HEIGHT_PX + VIEWPORT_PAD_PX) as f64 + 1.0 + 0.5 * (avail_h - img_h);
+        (origin_x, origin_y, img_w, img_h, scale)
+    }
 
+    /// Map window coordinates to figure canvas points (`pt`), accounting for `ObjectFit::Contain`.
+    fn window_pos_to_canvas_pt(&self, pos: Point<Pixels>, window: &Window) -> (f64, f64) {
+        let (origin_x, origin_y, _, _, scale) = self.fitted_sheet_rect(window);
         let px_x: f32 = pos.x.into();
         let px_y: f32 = pos.y.into();
         (
@@ -513,6 +714,20 @@ impl FigureView {
         if let Some(old) = self.render_image.replace(next) {
             let _ = window.drop_image(old);
         }
+    }
+
+    fn request_replace_spec(&mut self, spec: FigureSpec, _cx: &mut Context<Self>) {
+        self.scroll_gesture_active = false;
+        self.drag_target = None;
+        self.drag_snapshot_pushed = false;
+        self.dirty_hq = false;
+        self.view_gen = self.view_gen.wrapping_add(1);
+        self.worker.submit(RenderJob::ReplaceSpec {
+            spec: Box::new(spec),
+            generation: self.view_gen,
+            dpi: self.state.dpi,
+            fast_mode: self.state.fast_mode,
+        });
     }
 
     fn request_interactive(&mut self) {
@@ -688,7 +903,7 @@ impl FigureView {
 }
 
 impl Render for FigureView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let palette = hud_palette_for_spec(&self.state.current_spec);
         let grid_on = self.state.is_grid_enabled();
         let (badge_label, badge_bg, badge_text) = if self.state.fast_mode {
@@ -956,11 +1171,27 @@ impl Render for FigureView {
             }));
 
         if let Some(rendered) = &self.render_image {
-            viewport = viewport.child(
-                img(rendered.clone())
-                    .size_full()
-                    .object_fit(ObjectFit::Contain),
-            );
+            let vp = window.viewport_size();
+            let vp_w: f32 = vp.width.into();
+            let vp_h: f32 = vp.height.into();
+            let min_w = 2.0 * VIEWPORT_PAD_PX + 2.0;
+            let min_h = TOP_HUD_HEIGHT_PX + BOTTOM_HUD_HEIGHT_PX + 2.0 * VIEWPORT_PAD_PX + 2.0;
+            let mut sheet = div()
+                .border_1()
+                .border_color(rgb(palette.frame_border))
+                .overflow_hidden()
+                .child(
+                    img(rendered.clone())
+                        .size_full()
+                        .object_fit(ObjectFit::Contain),
+                );
+            if vp_w > min_w && vp_h > min_h {
+                let (_, _, img_w, img_h, _) = self.fitted_sheet_rect(window);
+                sheet = sheet.w(px(img_w as f32 + 2.0)).h(px(img_h as f32 + 2.0));
+            } else {
+                sheet = sheet.size_full();
+            }
+            viewport = viewport.child(sheet);
         }
 
         let (cursor_text, cursor_color) = match self.state.cursor_readout() {
@@ -1032,6 +1263,17 @@ impl Render for FigureView {
 
 /// Launch the interactive native desktop figure viewer window for `spec`.
 pub fn show_figure(spec: FigureSpec, title: Option<&str>) -> Result<(), WindowError> {
+    show_figure_watching(spec, title, None, false)
+}
+
+/// Launch the interactive native desktop figure viewer window for `spec`, optionally
+/// watching `watch_path` on disk for live `FigureSpec` JSON updates.
+pub fn show_figure_watching(
+    spec: FigureSpec,
+    title: Option<&str>,
+    watch_path: Option<PathBuf>,
+    cleanup_on_exit: bool,
+) -> Result<(), WindowError> {
     let t0 = Instant::now();
     let mut state = ViewerState::new(spec)?;
     let opts = state.render_options();
@@ -1049,13 +1291,46 @@ pub fn show_figure(spec: FigureSpec, title: Option<&str>) -> Result<(), WindowEr
     let display_w = (raw_w * scale).max(320.0);
     let display_h = (raw_h * scale).max(240.0);
 
-    let win_w = (display_w + 2.0 * VIEWPORT_PAD_PX).max(660.0);
-    let win_h = display_h + TOP_HUD_HEIGHT_PX + BOTTOM_HUD_HEIGHT_PX + 2.0 * VIEWPORT_PAD_PX;
+    let win_w = (display_w + 2.0 * VIEWPORT_PAD_PX + 2.0).max(660.0);
+    let win_h = display_h + TOP_HUD_HEIGHT_PX + BOTTOM_HUD_HEIGHT_PX + 2.0 * VIEWPORT_PAD_PX + 2.0;
     let window_title = title.unwrap_or("Plotato Viewer").to_string();
 
+    let cleanup_path = if cleanup_on_exit {
+        watch_path.clone()
+    } else {
+        None
+    };
+
+    let (watch_rx, watch_guard, watcher_stop, watcher_handle) = if let Some(path) = watch_path {
+        let stop = Arc::new(AtomicBool::new(false));
+        let (watch_tx, watch_rx) = async_channel::bounded::<FigureSpec>(4);
+        let handle = spawn_spec_watcher(
+            path,
+            state.original_spec.clone(),
+            Arc::clone(&stop),
+            watch_tx,
+        );
+        let guard = WatchSessionGuard {
+            stop: Arc::clone(&stop),
+            cleanup_path: cleanup_path.clone(),
+        };
+        (Some(watch_rx), Some(guard), Some(stop), Some(handle))
+    } else {
+        (None, None, None, None)
+    };
+
+    let on_close_stop = watcher_stop.clone();
+    let on_close_cleanup = cleanup_path.clone();
+
     gpui_platform::application().run(move |cx: &mut App| {
-        cx.on_window_closed(|cx, _| {
+        cx.on_window_closed(move |cx, _| {
             if cx.windows().is_empty() {
+                if let Some(ref stop) = on_close_stop {
+                    stop.store(true, Ordering::Relaxed);
+                }
+                if let Some(ref path) = on_close_cleanup {
+                    let _ = std::fs::remove_file(path);
+                }
                 cx.quit();
             }
         })
@@ -1073,17 +1348,100 @@ pub fn show_figure(spec: FigureSpec, title: Option<&str>) -> Result<(), WindowEr
         };
 
         let open_task = cx.open_window(options, move |window, cx| {
-            cx.new(move |cx| FigureView::new(state, retained, initial_image, window, cx))
+            cx.new(move |cx| {
+                FigureView::new(
+                    state,
+                    retained,
+                    initial_image,
+                    watch_rx,
+                    watch_guard,
+                    window,
+                    cx,
+                )
+            })
         });
         cx.spawn(async move |cx| {
             if let Err(err) = open_task.await {
                 eprintln!("[plotato-window] open_window failed: {err:?}");
-                let _ = cx.update(|cx| cx.quit());
+                cx.update(|cx| cx.quit());
             }
         })
         .detach();
         cx.activate(true);
     });
 
+    if let Some(stop) = watcher_stop {
+        stop.store(true, Ordering::Relaxed);
+    }
+    if let Some(handle) = watcher_handle {
+        let _ = handle.join();
+    }
+    if let Some(path) = cleanup_path {
+        let _ = std::fs::remove_file(path);
+    }
+
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spec_watcher_detects_updates_ignores_invalid_json_and_deduplicates() {
+        let tmp = std::env::temp_dir().join(format!(
+            "plotato_watch_test_{}_{}.json",
+            std::process::id(),
+            Instant::now().elapsed().as_nanos()
+        ));
+
+        let mut fig1 = FigureSpec::subplots(1, 1);
+        fig1.add_line(0, vec![0.0, 1.0], vec![1.0, 2.0], Some("Initial"))
+            .unwrap();
+        let json1 = serde_json::to_string(&fig1).unwrap();
+        std::fs::write(&tmp, &json1).unwrap();
+
+        let stop = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = async_channel::bounded::<FigureSpec>(4);
+        let handle = spawn_spec_watcher(tmp.clone(), fig1.clone(), Arc::clone(&stop), tx);
+
+        // Give watcher one tick — identical initial file must NOT emit a redundant update.
+        std::thread::sleep(Duration::from_millis(80));
+        assert!(rx.try_recv().is_err());
+
+        // Write truncated/invalid JSON — watcher must silently ignore it without crashing.
+        std::fs::write(&tmp, "{not valid json").unwrap();
+        std::thread::sleep(Duration::from_millis(80));
+        assert!(rx.try_recv().is_err());
+
+        // Write a valid updated FigureSpec — watcher should emit it promptly.
+        let mut fig2 = fig1.clone();
+        fig2.add_line(0, vec![0.0, 2.0], vec![2.0, 4.0], Some("Added"))
+            .unwrap();
+        let json2 = serde_json::to_string(&fig2).unwrap();
+        std::fs::write(&tmp, &json2).unwrap();
+
+        let deadline = Instant::now() + Duration::from_secs(2);
+        let received = loop {
+            if let Ok(spec) = rx.try_recv() {
+                break Some(spec);
+            }
+            if Instant::now() >= deadline {
+                break None;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let received = received.expect("watcher should deliver updated FigureSpec");
+        assert_eq!(received.axes[0].series.len(), 2);
+
+        // Rewrite identical JSON2 — watcher must deduplicate and NOT emit again.
+        std::thread::sleep(Duration::from_millis(20));
+        std::fs::write(&tmp, &json2).unwrap();
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(rx.try_recv().is_err());
+
+        stop.store(true, Ordering::Relaxed);
+        handle.join().expect("watcher thread should exit cleanly");
+        let _ = std::fs::remove_file(&tmp);
+    }
 }

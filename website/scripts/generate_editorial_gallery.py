@@ -237,7 +237,7 @@ def build_tufte_trio_svg() -> str:
         wspace=0.36,
     )
     fig.format(
-        suptitle="Edward Tufte Classics in Plotato — Maximum Data-Ink Ratio (Range Frame · Slopegraph · Sparklines)"
+        suptitle="Edward Tufte Classics in Plotato (Range Frame, Slopegraph, Sparklines)"
     )
 
     # (a) Range-Frame Scatter + Marginal Rug
@@ -346,7 +346,7 @@ def build_tufte_trio_svg() -> str:
 def build_half_split_violin_svg() -> str:
     rng = np.random.default_rng(2026)
     fig, axs = pt.subplots(nrows=1, ncols=2, figsize=(11.2, 4.2), theme="dark", share=False, wspace=0.34)
-    fig.format(suptitle="Native Rust Half & Paired Split Violins (side='low'|'high' · split=True)")
+    fig.format(suptitle="Native Rust Half & Paired Split Violins (side='low'|'high', split=True)")
 
     # (a) Standalone half violins paired with jittered observations
     ax = axs[0]

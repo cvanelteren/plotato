@@ -32,7 +32,282 @@ from .rc import (
 )
 
 if TYPE_CHECKING:
-    from .colors import Colormap
+    from ._plotato import (
+        available_basemaps as available_basemaps,
+        builtin_countries as builtin_countries,
+        haversine_km as haversine_km,
+    )
+    from . import animation as animation
+    from . import annotate_helpers as annotate_helpers
+    from . import axes as axes
+    from . import backends as backends
+    from . import card as card
+    from . import colors as colors
+    from . import data as data
+    from . import demos as demos
+    from . import external as external
+    from . import extra_plots as extra_plots
+    from . import gridspec as gridspec
+    from . import hsluv as hsluv
+    from . import legends as legends
+    from . import magic as magic
+    from . import norms as norms
+    from . import pandas_backend as pandas_backend
+    from . import patches as patches
+    from . import plot3d as plot3d
+    from . import plot_types as plot_types
+    from . import rosti as rosti
+    from . import scales as scales
+    from . import ternary as ternary
+    from . import tickers as tickers
+    from . import viewer as viewer
+    from . import wcs as wcs
+    from . import xarray_accessor as xarray_accessor
+    from .animation import (
+        ArtistAnimation as ArtistAnimation,
+        FuncAnimation as FuncAnimation,
+        save_gif as save_gif,
+    )
+    from .axes import (
+        Axes as Axes,
+        Mappable as Mappable,
+    )
+    from .backends import (
+        BackendSpec as BackendSpec,
+        backend_context as backend_context,
+        get_backend_spec as get_backend_spec,
+        list_backends as list_backends,
+        register_backend as register_backend,
+        render_figure as render_figure,
+        unregister_backend as unregister_backend,
+    )
+    from .card import (
+        CardHandle as CardHandle,
+        draw_card as draw_card,
+    )
+    from .colors import (
+        Colormap as Colormap,
+        ContinuousColormap as ContinuousColormap,
+        Cycle as Cycle,
+        DiscreteColormap as DiscreteColormap,
+        PerceptualColormap as PerceptualColormap,
+        contrasting_text_color as contrasting_text_color,
+        get_colors as get_colors,
+        parse_color_rgba as parse_color_rgba,
+        register_cmaps as register_cmaps,
+        register_colors as register_colors,
+        register_cycles as register_cycles,
+        relative_luminance as relative_luminance,
+        resolve_cmap_name as resolve_cmap_name,
+        resolve_cycle_spec as resolve_cycle_spec,
+        rgba_to_hex as rgba_to_hex,
+        scale_luminance as scale_luminance,
+        scale_saturation as scale_saturation,
+        set_alpha as set_alpha,
+        set_hue as set_hue,
+        set_luminance as set_luminance,
+        set_saturation as set_saturation,
+        shift_hue as shift_hue,
+        to_hex as to_hex,
+        to_rgb as to_rgb,
+        to_rgba as to_rgba,
+        to_xyz as to_xyz,
+        to_xyza as to_xyza,
+    )
+    from .demos import (
+        register_fonts as register_fonts,
+        show_channels as show_channels,
+        show_cmaps as show_cmaps,
+        show_colors as show_colors,
+        show_colorspaces as show_colorspaces,
+        show_cycles as show_cycles,
+        show_fonts as show_fonts,
+    )
+    from .external import (
+        from_matplotlib as from_matplotlib,
+    )
+    from .extra_plots import (
+        acorr as acorr,
+        align_text as align_text,
+        angle_spectrum as angle_spectrum,
+        arrow as arrow,
+        axline as axline,
+        bar_label as bar_label,
+        broken_barh as broken_barh,
+        clabel as clabel,
+        cohere as cohere,
+        csd as csd,
+        curvedtext as curvedtext,
+        ecdf as ecdf,
+        eventplot as eventplot,
+        fill as fill,
+        magnitude_spectrum as magnitude_spectrum,
+        phase_spectrum as phase_spectrum,
+        psd as psd,
+        quiverkey as quiverkey,
+        specgram as specgram,
+        stairs as stairs,
+        table as table,
+        triplot as triplot,
+        xcorr as xcorr,
+    )
+    from .figure import (
+        AlbersEqualArea as AlbersEqualArea,
+        AxesGrid as AxesGrid,
+        AxesGrid as SubplotGrid,
+        AzimuthalEquidistant as AzimuthalEquidistant,
+        EckertIV as EckertIV,
+        EqualEarth as EqualEarth,
+        Figure as Figure,
+        Geostationary as Geostationary,
+        KavrayskiyVII as KavrayskiyVII,
+        LambertAzimuthalEqualArea as LambertAzimuthalEqualArea,
+        LambertConformal as LambertConformal,
+        Mercator as Mercator,
+        Miller as Miller,
+        Mollweide as Mollweide,
+        NorthPolarStereo as NorthPolarStereo,
+        Orthographic as Orthographic,
+        PlateCarree as PlateCarree,
+        Proj as Proj,
+        Robinson as Robinson,
+        RotatedPole as RotatedPole,
+        SouthPolarStereo as SouthPolarStereo,
+        Stereographic as Stereographic,
+        TransverseMercator as TransverseMercator,
+        WinkelTripel as WinkelTripel,
+        close as close,
+        figure as figure,
+        get_backend as get_backend,
+        get_notebook_format as get_notebook_format,
+        get_show_mode as get_show_mode,
+        ioff as ioff,
+        ion as ion,
+        isinteractive as isinteractive,
+        legend as legend,
+        set_backend as set_backend,
+        set_notebook_format as set_notebook_format,
+        set_show_mode as set_show_mode,
+        show as show,
+        subplot as subplot,
+        subplots as subplots,
+        switch_backend as switch_backend,
+        use_style as use_style,
+    )
+    from .gridspec import (
+        GridSpec as GridSpec,
+        SubplotSpec as SubplotSpec,
+    )
+    from .legends import (
+        LegendEntry as LegendEntry,
+        catlegend as catlegend,
+        entrylegend as entrylegend,
+        geolegend as geolegend,
+        numlegend as numlegend,
+        sizelegend as sizelegend,
+    )
+    from .magic import (
+        load_ipython_extension as load_ipython_extension,
+        try_auto_register_magic as try_auto_register_magic,
+    )
+    from .patches import (
+        Arc as Arc,
+        Circle as Circle,
+        Ellipse as Ellipse,
+        FancyArrowPatch as FancyArrowPatch,
+        FancyBboxPatch as FancyBboxPatch,
+        Line2D as Line2D,
+        Patch as Patch,
+        Polygon as Polygon,
+        Rectangle as Rectangle,
+        RegularPolygon as RegularPolygon,
+        Wedge as Wedge,
+    )
+    from .plot3d import (
+        bar3d as bar3d,
+        contour3d as contour3d,
+        quiver3d as quiver3d,
+        voxels as voxels,
+    )
+    from .scales import (
+        AsinhScale as AsinhScale,
+        BaseScale as BaseScale,
+        BoundaryNorm as BoundaryNorm,
+        CenteredNorm as CenteredNorm,
+        CutoffScale as CutoffScale,
+        DatetimeScale as DatetimeScale,
+        DiscreteNorm as DiscreteNorm,
+        DivergingNorm as DivergingNorm,
+        ExpScale as ExpScale,
+        FuncScale as FuncScale,
+        InverseScale as InverseScale,
+        LinearNorm as LinearNorm,
+        LinearScale as LinearScale,
+        LogitScale as LogitScale,
+        LogNorm as LogNorm,
+        LogScale as LogScale,
+        MercatorLatitudeScale as MercatorLatitudeScale,
+        NoNorm as NoNorm,
+        Norm as Norm,
+        Normalize as Normalize,
+        PowerNorm as PowerNorm,
+        PowerScale as PowerScale,
+        Scale as Scale,
+        SegmentedNorm as SegmentedNorm,
+        SineLatitudeScale as SineLatitudeScale,
+        SymLogNorm as SymLogNorm,
+        SymlogScale as SymlogScale,
+        SymmetricalLogScale as SymmetricalLogScale,
+        TwoSlopeNorm as TwoSlopeNorm,
+    )
+    from .ternary import (
+        barycentric_to_cartesian as barycentric_to_cartesian,
+        cartesian_to_barycentric as cartesian_to_barycentric,
+    )
+    from .tickers import (
+        AutoFormatter as AutoFormatter,
+        AutoLocator as AutoLocator,
+        BaseFormatter as BaseFormatter,
+        BaseLocator as BaseLocator,
+        CFDatetimeFormatter as CFDatetimeFormatter,
+        ConciseDateFormatter as ConciseDateFormatter,
+        DateFormatter as DateFormatter,
+        DateLocator as DateLocator,
+        DegreeFormatter as DegreeFormatter,
+        DegreeLocator as DegreeLocator,
+        DiscreteLocator as DiscreteLocator,
+        FixedLocator as FixedLocator,
+        Formatter as Formatter,
+        FracFormatter as FracFormatter,
+        IndexFormatter as IndexFormatter,
+        IndexLocator as IndexLocator,
+        LatitudeFormatter as LatitudeFormatter,
+        LatitudeLocator as LatitudeLocator,
+        LinearLocator as LinearLocator,
+        Locator as Locator,
+        LogFormatter as LogFormatter,
+        LogLocator as LogLocator,
+        LongitudeFormatter as LongitudeFormatter,
+        LongitudeLocator as LongitudeLocator,
+        MaxNLocator as MaxNLocator,
+        MultipleLocator as MultipleLocator,
+        NullFormatter as NullFormatter,
+        NullLocator as NullLocator,
+        PercentFormatter as PercentFormatter,
+        SciFormatter as SciFormatter,
+        SigFigFormatter as SigFigFormatter,
+        SimpleFormatter as SimpleFormatter,
+    )
+    from .units import (
+        arange as arange,
+        edges as edges,
+        edges2d as edges2d,
+        units as units,
+    )
+    from .xarray_accessor import (
+        register_xarray_accessor as register_xarray_accessor,
+        xarray_plot as xarray_plot,
+    )
 
 # Auto-load user/project plotatorc (and ultraplotrc fallback) unless PLOTATO_NO_RC=1
 load_user_rc()
@@ -352,6 +627,10 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "RegularPolygon": (".patches", "RegularPolygon"),
     "Wedge": (".patches", "Wedge"),
     "draw_card": (".card", "draw_card"),
+    # Geographic & cartographic helpers
+    "available_basemaps": ("._plotato", "available_basemaps"),
+    "builtin_countries": ("._plotato", "builtin_countries"),
+    "haversine_km": ("._plotato", "haversine_km"),
 }
 
 # Submodules accessible lazily as `plotato.<submodule>` (excluding names shadowed by top-level exports).
@@ -412,19 +691,21 @@ class _PlotatoModule(types.ModuleType):
 sys.modules[__name__].__class__ = _PlotatoModule
 
 
-def __getattr__(name: str) -> Any:
-    target = _LAZY_IMPORTS.get(name)
-    if target is not None:
-        module_name, attr_name = target
-        module = importlib.import_module(module_name, __name__)
-        value = getattr(module, attr_name)
-        globals()[name] = value
-        return value
-    if name in _LAZY_SUBMODULES:
-        module = importlib.import_module(f".{name}", __name__)
-        globals()[name] = module
-        return module
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+if not TYPE_CHECKING:
+
+    def __getattr__(name: str) -> Any:
+        target = _LAZY_IMPORTS.get(name)
+        if target is not None:
+            module_name, attr_name = target
+            module = importlib.import_module(module_name, __name__)
+            value = getattr(module, attr_name)
+            globals()[name] = value
+            return value
+        if name in _LAZY_SUBMODULES:
+            module = importlib.import_module(f".{name}", __name__)
+            globals()[name] = module
+            return module
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def __dir__() -> list[str]:
@@ -664,9 +945,12 @@ __all__ = [
     "get_show_mode",
     "load_ipython_extension",
     "available_backends",
+    "available_basemaps",
     "available_geo_projections",
     "available_colormaps",
     "available_cycles",
     "available_themes",
+    "builtin_countries",
+    "haversine_km",
     "__version__",
 ]

@@ -11,6 +11,7 @@ import json
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -3792,91 +3793,6 @@ def _extract_geo_rings(geom: Any) -> list[np.ndarray]:
     return []
 
 
-_COUNTRY_ALIASES: dict[str, str] = {
-    "usa": "United States of America",
-    "us": "United States of America",
-    "united states": "United States of America",
-    "uk": "United Kingdom",
-    "gb": "United Kingdom",
-    "gbr": "United Kingdom",
-    "great britain": "United Kingdom",
-    "russia": "Russia",
-    "south korea": "South Korea",
-    "north korea": "North Korea",
-    "czechia": "Czechia",
-    "czech republic": "Czechia",
-}
-
-
-def _resolve_country_geometries(
-    country_values: Mapping[str, float],
-) -> tuple[list[Any], list[float]]:
-    lookup: dict[str, float] = {}
-    for k, v in country_values.items():
-        key_norm = str(k).strip().lower()
-        lookup[key_norm] = float(v)
-        if key_norm in _COUNTRY_ALIASES:
-            lookup[_COUNTRY_ALIASES[key_norm].lower()] = float(v)
-
-    geoms: list[Any] = []
-    vals: list[float] = []
-
-    try:
-        import os
-        import cartopy.io.shapereader as shpreader  # type: ignore[import-not-found]
-
-        shp_path = shpreader.natural_earth(
-            resolution="110m", category="cultural", name="admin_0_countries"
-        )
-        if shp_path and os.path.exists(shp_path):
-            for rec in shpreader.Reader(shp_path).records():
-                attrs = rec.attributes
-                candidates = [
-                    attrs.get("ISO_A3"),
-                    attrs.get("ADM0_A3"),
-                    attrs.get("ISO_A2"),
-                    attrs.get("NAME"),
-                    attrs.get("NAME_LONG"),
-                    attrs.get("ADMIN"),
-                    attrs.get("FORMAL_EN"),
-                    attrs.get("SOVEREIGNT"),
-                ]
-                matched_val = float("nan")
-                for cand in candidates:
-                    if cand is None:
-                        continue
-                    ck = str(cand).strip().lower()
-                    if ck and ck != "-99" and ck in lookup:
-                        matched_val = lookup[ck]
-                        break
-                geoms.append(rec.geometry)
-                vals.append(matched_val)
-            if geoms:
-                return geoms, vals
-    except Exception:
-        pass
-
-    # Fallback lightweight country bounding polygons if cartopy Natural Earth is unavailable.
-    fallback_boxes: dict[str, tuple[float, float, float, float]] = {
-        "usa": (-125.0, -66.0, 24.0, 49.0),
-        "can": (-141.0, -52.0, 42.0, 70.0),
-        "mex": (-117.0, -86.0, 14.0, 32.0),
-        "bra": (-74.0, -34.0, -34.0, 5.0),
-        "gbr": (-8.0, 2.0, 50.0, 59.0),
-        "fra": (-5.0, 8.0, 42.0, 51.0),
-        "deu": (6.0, 15.0, 47.0, 55.0),
-        "chn": (73.0, 135.0, 18.0, 53.0),
-        "ind": (68.0, 97.0, 8.0, 35.0),
-        "jpn": (129.0, 146.0, 31.0, 45.0),
-        "aus": (113.0, 154.0, -44.0, -10.0),
-    }
-    for code, (x0, x1, y0, y1) in fallback_boxes.items():
-        poly = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-        geoms.append(poly)
-        vals.append(lookup.get(code, float("nan")))
-    return geoms, vals
-
-
 def choropleth(
     ax: Any,
     geometries: Any,
@@ -3884,46 +3800,119 @@ def choropleth(
     cmap: Any = "Viridis",
     vmin: float | None = None,
     vmax: float | None = None,
-    edgecolor: str = "#22252A",
-    edgewidth: float = 0.5,
-    alpha: float = 0.9,
-    colorbar: bool = True,
+    edgecolor: str | None = None,
+    edgewidth: float | None = None,
+    alpha: float | None = None,
+    colorbar: bool | str = True,
     label: str | None = None,
     *,
     country: bool = False,
     missing_kw: Mapping[str, Any] | None = None,
+    colorbar_kw: Mapping[str, Any] | None = None,
+    zorder: int | None = None,
+    linewidth: float | None = None,
 ) -> Mappable:
-    """Plot a choropleth map from polygons, GeoJSON, GeoDataFrame, or country names/ISO codes."""
-    geom_list: list[Any]
-    raw_vals = values
+    """Plot a choropleth map from country codes, GeoJSON, GeoDataFrame, or polygon rings.
+
+    When ``country=True`` or when ``geometries`` is a GeoJSON string/path with a
+    property name in ``values``, rendering executes directly in Plotato's pure-Rust
+    cartographic engine (zero Cartopy/Shapely dependency).
+    """
+    cm = cmap if isinstance(cmap, Colormap) else Colormap(cmap)
+    cmap_name = cm.to_plotato_name()
+    eff_edgewidth = (
+        float(edgewidth)
+        if edgewidth is not None
+        else (float(linewidth) if linewidth is not None else None)
+    )
+    mk = dict(missing_kw) if missing_kw is not None else {}
+    miss_color_raw = mk.get("facecolor", mk.get("color"))
+    miss_color = str(miss_color_raw) if miss_color_raw is not None else None
+    miss_alpha_raw = mk.get("alpha")
+    miss_alpha = float(miss_alpha_raw) if miss_alpha_raw is not None else None
+
+    def _finalize_choropleth(lo: float, hi: float) -> Mappable:
+        mappable = Mappable(cmap_name, float(lo), float(hi), ax._id)
+        ax._last_mappable = mappable
+        if getattr(ax, "projection", "cartesian") == "cartesian":
+            ax.format(aspect="equal", grid=False)
+        if colorbar:
+            cb_kw: dict[str, Any] = dict(colorbar_kw) if colorbar_kw is not None else {}
+            if label is not None and "label" not in cb_kw:
+                cb_kw["label"] = label
+            if isinstance(colorbar, str) and "loc" not in cb_kw:
+                cb_kw["loc"] = colorbar
+            ax.colorbar(mappable, **cb_kw)
+        return mappable
 
     if country:
         if isinstance(geometries, Mapping):
-            c_map = {str(k): float(v) for k, v in geometries.items()}
+            codes = [str(k) for k in geometries.keys()]
+            vals = [float(v) for v in geometries.values()]
         else:
-            names = list(geometries)
-            if raw_vals is None:
-                c_map = {str(n): float("nan") for n in names}
+            codes = [str(n) for n in geometries]
+            if values is None:
+                vals = [float("nan")] * len(codes)
             else:
-                v_list = list(raw_vals)
-                c_map = {str(n): float(v) for n, v in zip(names, v_list)}
-        geom_list, raw_vals = _resolve_country_geometries(c_map)
-    elif (
-        isinstance(geometries, Mapping)
-        and geometries.get("type") == "FeatureCollection"
-    ):
-        features = list(geometries.get("features", ()))
+                vals = [float(v) for v in np.asarray(values, dtype=np.float64).ravel()]
+        dmin, dmax = ax._handle.add_country_choropleth(
+            ax._id,
+            codes,
+            vals,
+            colormap=cmap_name,
+            vmin=float(vmin) if vmin is not None else None,
+            vmax=float(vmax) if vmax is not None else None,
+            edgecolor=str(edgecolor) if edgecolor is not None else None,
+            edgewidth=eff_edgewidth,
+            alpha=float(alpha) if alpha is not None else None,
+            missing_color=miss_color,
+            missing_alpha=miss_alpha,
+            zorder=int(zorder) if zorder is not None else None,
+        )
+        return _finalize_choropleth(dmin, dmax)
+
+    if isinstance(geometries, (str, Path)) and isinstance(values, str):
+        if isinstance(geometries, Path):
+            geojson_text = geometries.read_text(encoding="utf-8")
+        elif geometries.lstrip().startswith("{"):
+            geojson_text = geometries
+        elif geometries.lower().endswith((".geojson", ".json")):
+            geojson_text = Path(geometries).read_text(encoding="utf-8")
+        else:
+            geojson_text = geometries
+        dmin, dmax = ax._handle.add_geojson_choropleth(
+            ax._id,
+            geojson_text,
+            values,
+            colormap=cmap_name,
+            vmin=float(vmin) if vmin is not None else None,
+            vmax=float(vmax) if vmax is not None else None,
+            edgecolor=str(edgecolor) if edgecolor is not None else None,
+            edgewidth=eff_edgewidth,
+            alpha=float(alpha) if alpha is not None else None,
+            missing_color=miss_color,
+            missing_alpha=miss_alpha,
+            zorder=int(zorder) if zorder is not None else None,
+        )
+        return _finalize_choropleth(dmin, dmax)
+
+    geom_list: list[Any]
+    raw_vals: Any = values
+    geom_obj: Any = geometries
+
+    if isinstance(geom_obj, Mapping) and geom_obj.get("type") == "FeatureCollection":
+        features = list(geom_obj.get("features", ()))
         geom_list = [f["geometry"] for f in features]
         if isinstance(raw_vals, str):
             raw_vals = [
                 f.get("properties", {}).get(raw_vals, float("nan")) for f in features
             ]
-    elif hasattr(geometries, "geometry"):
-        geom_list = list(geometries.geometry)
-        if isinstance(raw_vals, str) and hasattr(geometries, "__getitem__"):
-            raw_vals = list(geometries[raw_vals])
+    elif hasattr(geom_obj, "geometry"):
+        geom_list = list(geom_obj.geometry)
+        if isinstance(raw_vals, str) and hasattr(geom_obj, "__getitem__"):
+            raw_vals = list(geom_obj[raw_vals])
     else:
-        geom_list = list(geometries)
+        geom_list = list(geom_obj)
 
     val_arr = np.asarray(raw_vals, dtype=np.float64).ravel()
     if len(geom_list) != val_arr.size:
@@ -3938,23 +3927,25 @@ def choropleth(
     eff_vmax = float(vmax) if vmax is not None else dmax
     span = eff_vmax - eff_vmin if eff_vmax > eff_vmin else 1.0
 
-    mk = dict(missing_kw) if missing_kw is not None else {}
-    miss_fc = str(mk.get("facecolor", mk.get("color", "#e5e7eb")))
-    miss_ec = str(mk.get("edgecolor", edgecolor))
-    miss_ew = float(mk.get("edgewidth", mk.get("linewidth", edgewidth)))
-    miss_alpha = float(mk.get("alpha", alpha))
+    poly_ec = str(edgecolor) if edgecolor is not None else "#22252A"
+    poly_ew = float(eff_edgewidth) if eff_edgewidth is not None else 0.5
+    poly_alpha = float(alpha) if alpha is not None else 0.9
+
+    miss_fc = miss_color if miss_color is not None else "#e5e7eb"
+    miss_ec = str(mk.get("edgecolor", poly_ec))
+    miss_ew = float(mk.get("edgewidth", mk.get("linewidth", poly_ew)))
+    miss_al = float(miss_alpha) if miss_alpha is not None else poly_alpha
     miss_hatch = mk.get("hatch")
 
-    cm = cmap if isinstance(cmap, Colormap) else Colormap(cmap)
     for geom, v in zip(geom_list, val_arr):
         rings = _extract_geo_rings(geom)
         if not rings:
             continue
         is_fin = math.isfinite(float(v))
         col = cm.sample((float(v) - eff_vmin) / span) if is_fin else miss_fc
-        ec = edgecolor if is_fin else miss_ec
-        ew = float(edgewidth) if is_fin else miss_ew
-        al = float(alpha) if is_fin else miss_alpha
+        ec = poly_ec if is_fin else miss_ec
+        ew = poly_ew if is_fin else miss_ew
+        al = poly_alpha if is_fin else miss_al
         ht = None if is_fin else miss_hatch
         for ring in rings:
             if ring.ndim == 2 and ring.shape[0] >= 3 and ring.shape[1] >= 2:
@@ -3970,12 +3961,7 @@ def choropleth(
                         hatch=ht,
                     )
 
-    mappable = Mappable(cm.to_plotato_name(), eff_vmin, eff_vmax, ax._id)
-    ax._last_mappable = mappable
-    ax.format(aspect="equal", grid=False)
-    if colorbar:
-        ax.colorbar(mappable, label=label)
-    return mappable
+    return _finalize_choropleth(eff_vmin, eff_vmax)
 
 
 def _anchor_to_bounds(

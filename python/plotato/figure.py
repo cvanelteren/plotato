@@ -6,9 +6,10 @@ import io
 import json
 import os
 import sys
+import weakref
 from collections.abc import Iterator, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any, Literal, overload
 
 import numpy as np
 
@@ -17,7 +18,22 @@ from ._plotato import (
     available_backends,
     available_geo_projections,
 )
+from ._typing import (
+    BackendName,
+    FigureFormatKwargs,
+    LegendLoc,
+    Unpack,
+    _FigureAxesBroadcastKwargs,
+)
 from . import axes as _axes_mod
+
+if TYPE_CHECKING:
+    from .gridspec import GridSpec
+    from .viewer import LiveViewerSession
+
+_MultiPanelCount = Literal[
+    2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20
+]
 from .axes import (
     Axes,
     Mappable,
@@ -659,7 +675,7 @@ def _roundtrip_spec_doc(spec_doc: dict[str, Any]) -> FigureHandle:
     return new_handle
 
 
-_INTERACTIVE: bool = False
+_INTERACTIVE_MODE: bool = False
 _CURRENT_FIGURE: Figure | None = None
 
 _VALID_EXTEND = frozenset({"neither", "min", "max", "both"})
@@ -1078,6 +1094,11 @@ def get_notebook_format() -> str:
     return _CURRENT_NOTEBOOK_FORMAT
 
 
+def _is_interactive_terminal() -> bool:
+    """Return True when running inside an interactive Python terminal / REPL."""
+    return bool(getattr(sys, "ps1", None)) or bool(sys.flags.interactive)
+
+
 def _is_zmq_notebook_kernel() -> bool:
     """Return True when running inside a Jupyter / Zed REPL ZMQ kernel."""
     ip = None
@@ -1123,7 +1144,7 @@ def _normalize_backend(name: str) -> str:
     return _BACKEND_ALIASES[key]
 
 
-def set_backend(name: str) -> str:
+def set_backend(name: BackendName | str) -> str:
     """Set the global default Plotato rendering backend."""
     global _CURRENT_BACKEND
     _CURRENT_BACKEND = _normalize_backend(name)
@@ -1341,6 +1362,38 @@ class AxesGrid:
             return f"AxesGrid(mosaic=({self._nrows}, {self._ncols}), axes={len(self._axes)})"
         return f"AxesGrid(shape=({self._nrows}, {self._ncols}))"
 
+    @overload
+    def __getitem__(
+        self,
+        key: int
+        | np.integer[Any]
+        | tuple[int | np.integer[Any], int | np.integer[Any]],
+    ) -> Axes: ...
+
+    @overload
+    def __getitem__(
+        self,
+        key: slice
+        | Sequence[int | np.integer[Any]]
+        | np.ndarray[Any, Any]
+        | tuple[
+            int
+            | np.integer[Any]
+            | slice
+            | Sequence[int | np.integer[Any]]
+            | np.ndarray[Any, Any],
+            slice | Sequence[int | np.integer[Any]] | np.ndarray[Any, Any],
+        ]
+        | tuple[
+            slice | Sequence[int | np.integer[Any]] | np.ndarray[Any, Any],
+            int
+            | np.integer[Any]
+            | slice
+            | Sequence[int | np.integer[Any]]
+            | np.ndarray[Any, Any],
+        ],
+    ) -> AxesGrid: ...
+
     def __getitem__(self, key: Any) -> Axes | AxesGrid:
         if isinstance(key, tuple):
             if len(key) != 2:
@@ -1426,13 +1479,26 @@ class AxesGrid:
         _broadcast.__qualname__ = f"{type(self).__name__}.{name}"
         return _broadcast
 
-    def format(self, **kwargs: Any) -> AxesGrid:
-        """Broadcast `ax.format(**kwargs)` across every axes in this grid.
+    def format(self, **kwargs: Unpack[FigureFormatKwargs]) -> AxesGrid:
+        """Broadcast ``ax.format(**kwargs)`` across every axes in this grid.
 
-        Supports dict-keyed per-axes overrides (1-based UltraPlot indexing or 0-based if `0` is in keys)
-        and forwards figure-level kwargs (`suptitle`, `abc`, `abcloc`, `leftlabels`, `rightlabels`,
-        `toplabels`, `bottomlabels`, `wspace`, `hspace`, `space`, `left`, `right`, `top`, `bottom`)
-        to the owning `Figure`.
+        Parameters
+        ----------
+        **kwargs : FigureFormatKwargs
+            Any ``Axes.format`` option (``title``, ``xlabel``, ``xlim``, ``grid``, ``coast``, …)
+            or figure-level option (``suptitle``, ``abc``, ``abcloc``, ``leftlabels``,
+            ``toplabels``, ``wspace``, ``hspace``, ``theme``). Dict values apply per-axes
+            overrides by 1-based subplot index (or 0-based when ``0`` is present).
+
+        Returns
+        -------
+        AxesGrid
+            This grid for method chaining.
+
+        Example
+        -------
+        >>> fig, axs = plt.subplots(1, 2)
+        >>> axs.format(xlabel="x", ylim=(0, 1), abc="a.")
         """
         kw = dict(kwargs)
         fig_keys = (
@@ -1593,11 +1659,56 @@ class AxesGrid:
         return self
 
 
+SubplotGrid = AxesGrid
+
+
 class _FigureRenderer:
     """Lightweight renderer proxy for Matplotlib/UltraPlot compatibility."""
 
     def __init__(self, figure: Figure) -> None:
         self.figure = figure
+
+
+_LIVE_MUTATING_PREFIXES: tuple[str, ...] = (
+    "add_",
+    "set_",
+    "format_",
+    "configure_",
+    "clear_",
+    "remove_",
+    "update_",
+    "create_",
+    "apply_",
+    "register_",
+    "inherit_",
+)
+
+
+class _LiveSyncHandle:
+    """Zero-overhead transparent proxy over `FigureHandle` active only while a live window is open."""
+
+    __slots__ = ("_raw", "_fig_ref")
+
+    def __init__(self, raw_handle: FigureHandle, figure: Figure) -> None:
+        if isinstance(raw_handle, _LiveSyncHandle):
+            raw_handle = raw_handle._raw
+        self._raw: FigureHandle = raw_handle
+        self._fig_ref = weakref.ref(figure)
+
+    def __getattr__(self, name: str) -> Any:
+        attr = getattr(self._raw, name)
+        if not name.startswith(_LIVE_MUTATING_PREFIXES) or not callable(attr):
+            return attr
+        fig_ref = self._fig_ref
+
+        def _sync_call(*args: Any, **kwargs: Any) -> Any:
+            result = attr(*args, **kwargs)
+            fig = fig_ref()
+            if fig is not None:
+                fig._notify_live_viewer()
+            return result
+
+        return _sync_call
 
 
 class _FigureCanvas:
@@ -1610,6 +1721,7 @@ class _FigureCanvas:
     def draw(self) -> None:
         self.figure._flush_guide_queue()
         self.figure._handle.layout_json()
+        self.figure._notify_live_viewer()
 
     def draw_idle(self) -> None:
         self.draw()
@@ -1665,6 +1777,8 @@ class Figure:
         self._dpi: float = float(rc["dpi"])
         self.stale: bool = False
         self._last_legend_entries: list[dict[str, Any]] | None = None
+        self._live_viewer: LiveViewerSession | None = None
+        self._syncing_live_viewer: bool = False
         self._canvas = _FigureCanvas(self)
         _CURRENT_FIGURE = self
 
@@ -1789,6 +1903,8 @@ class Figure:
 
     @property
     def handle(self) -> FigureHandle:
+        if isinstance(self._handle, _LiveSyncHandle):
+            return self._handle._raw
         return self._handle
 
     @property
@@ -1873,8 +1989,8 @@ class Figure:
             )
         return self
 
-    def _rebind_handle(self, new_handle: FigureHandle) -> None:
-        self._handle = new_handle
+    def _bind_handle_all_axes(self, target_handle: Any) -> None:
+        self._handle = target_handle
         seen: set[int] = set()
 
         def _rebind_ax(ax_obj: Any) -> None:
@@ -1882,18 +1998,103 @@ class Figure:
                 return
             seen.add(id(ax_obj))
             if hasattr(ax_obj, "_handle"):
-                ax_obj._handle = new_handle
+                ax_obj._handle = target_handle
             pdict = getattr(ax_obj, "_panel_dict", None)
             if isinstance(pdict, dict):
                 for plist in pdict.values():
                     for pax in plist:
                         _rebind_ax(pax)
+            insets = getattr(ax_obj, "_insets", None)
+            if isinstance(insets, list):
+                for iax in insets:
+                    _rebind_ax(iax)
 
         for a in self._axes:
             _rebind_ax(a)
         if self._grid is not None:
             for a in self._grid._axes:
                 _rebind_ax(a)
+
+    def _rebind_handle(self, new_handle: FigureHandle) -> None:
+        target: Any = new_handle
+        if (
+            self._live_viewer is not None
+            and self._live_viewer.is_alive()
+            and not isinstance(new_handle, _LiveSyncHandle)
+        ):
+            target = _LiveSyncHandle(new_handle, self)
+        self._bind_handle_all_axes(target)
+
+    def _attach_live_sync(self) -> None:
+        """Wrap the underlying `FigureHandle` with `_LiveSyncHandle` across this figure and all axes."""
+        raw = self._handle
+        proxy: Any = (
+            raw if isinstance(raw, _LiveSyncHandle) else _LiveSyncHandle(raw, self)
+        )
+        self._bind_handle_all_axes(proxy)
+
+    def _detach_live_sync(self) -> None:
+        """Unwrap `_LiveSyncHandle` back to the raw `FigureHandle` once the live viewer closes."""
+        self._live_viewer = None
+        if isinstance(self._handle, _LiveSyncHandle):
+            self._bind_handle_all_axes(self._handle._raw)
+
+    def _serialize_live_spec(self) -> str:
+        self._flush_guide_queue()
+        spec_json = self._handle.to_json()
+        if self._external_slots:
+            from .external import inject_external_overlays_into_json
+
+            spec_json = inject_external_overlays_into_json(
+                spec_json, self._external_slots
+            )
+        return spec_json
+
+    def _notify_live_viewer(self) -> None:
+        """Push the current figure spec to the open live viewer window (no-op if none)."""
+        if self._syncing_live_viewer:
+            return
+        viewer = self._live_viewer
+        if viewer is None:
+            return
+        if not viewer.is_alive():
+            self._detach_live_sync()
+            return
+        self._syncing_live_viewer = True
+        try:
+            spec_json = self._serialize_live_spec()
+            if not viewer.update(spec_json):
+                self._detach_live_sync()
+        finally:
+            self._syncing_live_viewer = False
+
+    def refresh(self) -> Figure:
+        """Explicitly push the latest figure specification to an open live viewer window.
+
+        Returns
+        -------
+        Figure
+            This figure for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> fig.show(block=False)
+        >>> ax.plot([0, 1], [0, 1])
+        >>> fig.refresh()
+        """
+        self._notify_live_viewer()
+        return self
+
+    def close(self) -> None:
+        """Close any open live viewer window associated with this figure and release it."""
+        global _CURRENT_FIGURE
+        viewer = self._live_viewer
+        self._detach_live_sync()
+        if viewer is not None:
+            viewer.close()
+        if _CURRENT_FIGURE is self:
+            _CURRENT_FIGURE = None
 
     def delaxes(self, ax: Axes) -> None:
         """Remove `ax` cleanly from the figure, its grid, and the underlying Rust `FigureSpec`."""
@@ -2009,6 +2210,9 @@ class Figure:
             a._figure = self
         if self._grid is not None:
             self._grid._figure = self
+        if self._live_viewer is not None and self._live_viewer.is_alive():
+            self._attach_live_sync()
+            self._notify_live_viewer()
 
         return self.subplotgrid
 
@@ -2033,9 +2237,21 @@ class Figure:
               ``%plotato inline``); in ``"auto"`` mode, displays inline inside a Jupyter /
               Zed REPL ZMQ kernel and opens a native `gpui` window in regular scripts.
         block : bool, optional
-            When opening a `gpui` window, ``False`` spawns a detached viewer subprocess so
-            Zed REPL / Jupyter kernels remain non-blocking (default ``False`` inside ZMQ
-            kernels, ``True`` in standalone Python scripts).
+            When opening a `gpui` window, ``False`` spawns a live-updating detached viewer
+            subprocess so interactive terminals, ``plt.ion()`` sessions, and Zed REPL /
+            Jupyter kernels remain non-blocking and automatically reflect subsequent
+            mutations (default ``False`` inside ZMQ kernels, interactive terminals, or when
+            ``plt.ion()`` is enabled; ``True`` in non-interactive standalone scripts).
+
+        Returns
+        -------
+        Figure
+            This figure for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> ax.plot([0, 1, 2], [0, 1, 4]); fig.show()
         """
         in_zmq = _is_zmq_notebook_kernel()
         mode = get_show_mode()
@@ -2057,20 +2273,23 @@ class Figure:
                 if window is False or mode == "inline":
                     return self
 
-        should_block = (not in_zmq) if block is None else bool(block)
-        from .viewer import launch_detached_window
+        should_block = (
+            (not (in_zmq or _is_interactive_terminal() or isinteractive()))
+            if block is None
+            else bool(block)
+        )
+        from . import viewer as _viewer_mod
 
-        self._flush_guide_queue()
-        spec_json = self.to_json()
-        if self._external_slots:
-            from .external import inject_external_overlays_into_json
-
-            spec_json = inject_external_overlays_into_json(
-                spec_json, self._external_slots
-            )
+        self._syncing_live_viewer = True
+        try:
+            spec_json = self._serialize_live_spec()
+        finally:
+            self._syncing_live_viewer = False
 
         if should_block:
-            proc = launch_detached_window(spec_json, title=title, detached=False)
+            proc = _viewer_mod.launch_detached_window(
+                spec_json, title=title, detached=False
+            )
             try:
                 proc.wait()
             except KeyboardInterrupt:
@@ -2081,7 +2300,27 @@ class Figure:
                     proc.kill()
                 raise
         else:
-            launch_detached_window(spec_json, title=title, detached=True)
+            if (
+                self._live_viewer is not None
+                and self._live_viewer.is_alive()
+                and self._live_viewer.update(spec_json)
+            ):
+                self._attach_live_sync()
+                return self
+            if (
+                _viewer_mod.launch_detached_window
+                is not _viewer_mod._ORIG_LAUNCH_DETACHED_WINDOW
+                and _viewer_mod.launch_live_window
+                is _viewer_mod._ORIG_LAUNCH_LIVE_WINDOW
+            ):
+                _viewer_mod.launch_detached_window(
+                    spec_json, title=title, detached=True
+                )
+            else:
+                self._live_viewer = _viewer_mod.launch_live_window(
+                    spec_json, title=title, detached=True
+                )
+                self._attach_live_sync()
         return self
 
     def suptitle(
@@ -2236,9 +2475,35 @@ class Figure:
         innerpad: Any = None,
         panelpad: Any = None,
         includepanels: Any = None,
-        **axes_kwargs: Any,
+        **axes_kwargs: Unpack[_FigureAxesBroadcastKwargs],
     ) -> Figure:
-        """Configure figure-level settings and broadcast any axes-level kwargs to all or targeted subplots."""
+        """Configure figure-level styling and broadcast axes-level options to subplots.
+
+        Parameters
+        ----------
+        suptitle : str, optional
+            Centered figure super-title.
+        abc : bool or str, optional
+            Enable subplot labels (e.g. ``True``, ``"a."``, ``"(a)"``, ``"A)"``).
+        abcloc : str, optional
+            Anchor corner for subplot labels (``"ul"``, ``"ur"``, ``"l"``, …).
+        axs : Axes, SubplotGrid, int, or sequence, optional
+            Subset of axes to receive broadcast ``**axes_kwargs`` (default: all axes).
+        theme : str, optional
+            Apply a named Plotato theme (e.g. ``"default"``, ``"dark"``, ``"nature"``).
+        **axes_kwargs : AxesFormatKwargs
+            Any ``Axes.format(...)`` keyword arguments broadcast to targeted subplots.
+
+        Returns
+        -------
+        Figure
+            This figure for chaining.
+
+        Example
+        -------
+        >>> fig, axs = plt.subplots(1, 2)
+        >>> fig.format(suptitle="Results", abc="a.", xlabel="Time (s)", grid=True)
+        """
         eff_suptitle = suptitle if suptitle is not None else figtitle
         if eff_suptitle is not None:
             self._handle.set_suptitle(str(eff_suptitle))
@@ -3761,7 +4026,32 @@ class Figure:
         queue: bool = False,
         **extra_cb_kw: Any,
     ) -> Any:
-        """Add a figure-level, spanning, or inset colorbar (auto-discrete for `contourf` mappables)."""
+        """Add a figure-level, spanning, or inset colorbar (auto-discrete for ``contourf``).
+
+        Parameters
+        ----------
+        mappable : Mappable, str, or sequence, optional
+            Color-mapped artist returned by ``imshow``/``pcolormesh``/``contourf``/``scatter``,
+            or a colormap name.
+        loc : str, default "r"
+            Placement side (``"r"``, ``"l"``, ``"t"``, ``"b"``) or inset corner (``"ur"``, …).
+        label : str, optional
+            Colorbar axis label.
+        span, row, col : int or tuple, optional
+            Grid rows or columns that the outer colorbar spans.
+        extend : {"neither", "min", "max", "both"}, optional
+            Draw pointed out-of-range end caps.
+
+        Returns
+        -------
+        Figure or Any
+            This figure (or colorbar proxy when ``cax``/proxy attributes are accessed).
+
+        Example
+        -------
+        >>> m = ax.pcolormesh(z, cmap="viridis")
+        >>> fig.colorbar(m, loc="r", label="Temperature (K)")
+        """
         if "orientation" in extra_cb_kw and side is None and loc == "r":
             ori = str(extra_cb_kw.pop("orientation")).strip().lower()
             if ori.startswith("h"):
@@ -4190,7 +4480,7 @@ class Figure:
     def legend(
         self,
         *args: Any,
-        loc: str = "b",
+        loc: LegendLoc | str = "b",
         handles: Sequence[Any] | None = None,
         labels: Sequence[Any] | None = None,
         span: Any = None,
@@ -4219,7 +4509,31 @@ class Figure:
         align: str | None = None,
         queue: bool = False,
     ) -> Figure:
-        """Add a figure-level or spanning legend, supporting `handles`, tuple handles, and `queue=True`."""
+        """Add a figure-level or spanning legend across one or more subplots.
+
+        Parameters
+        ----------
+        handles : sequence, optional
+            Explicit artist handles or ``LegendEntry`` objects (auto-collected if omitted).
+        labels : sequence of str, optional
+            Override legend labels matching ``handles``.
+        loc : LegendLoc, default "b"
+            Outer placement side (``"b"``, ``"t"``, ``"l"``, ``"r"``) or corner.
+        ncols : int, optional
+            Number of legend columns.
+        title : str, optional
+            Optional legend header text.
+
+        Returns
+        -------
+        Figure
+            This figure for chaining.
+
+        Example
+        -------
+        >>> fig, axs = plt.subplots(1, 2)
+        >>> axs[0].plot(x, y, label="Model"); fig.legend(loc="b", ncols=2)
+        """
         if len(args) == 1:
             if isinstance(args[0], str):
                 loc = args[0]
@@ -4498,6 +4812,12 @@ class Figure:
                 pass
         if kwargs:
             ax.format(**kwargs)
+        if (
+            self._live_viewer is not None
+            and self._live_viewer.is_alive()
+            and not isinstance(ax._handle, _LiveSyncHandle)
+        ):
+            self._attach_live_sync()
         return ax
 
     def add_axes(self, rect: Sequence[float], **kwargs: Any) -> Axes:
@@ -4516,6 +4836,12 @@ class Figure:
             )
         if kwargs:
             ax.format(**kwargs)
+        if (
+            self._live_viewer is not None
+            and self._live_viewer.is_alive()
+            and not isinstance(ax._handle, _LiveSyncHandle)
+        ):
+            self._attach_live_sync()
         return ax
 
     def tight_layout(self, *args: Any, **kwargs: Any) -> Figure:
@@ -4538,8 +4864,24 @@ class Figure:
         self._flush_guide_queue()
         return self._handle.to_typst()
 
-    def to_svg(self, backend: str | None = None) -> str:
-        """Render the figure to a vector SVG string."""
+    def to_svg(self, backend: BackendName | str | None = None) -> str:
+        """Render the figure to a vector SVG markup string.
+
+        Parameters
+        ----------
+        backend : BackendName, optional
+            Override the active rendering backend (e.g. ``"svg"`` or ``"typst"``).
+
+        Returns
+        -------
+        str
+            UTF-8 SVG document string.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
+        >>> svg_text = fig.to_svg()
+        """
         self._flush_guide_queue()
         eff_b = self._effective_backend(backend)
         if eff_b == "typst":
@@ -4552,8 +4894,24 @@ class Figure:
             return composite_svg(svg, self._external_slots, self._handle.layout_json())
         return svg
 
-    def to_pdf(self, backend: str | None = None) -> bytes:
-        """Render the figure to PDF bytes."""
+    def to_pdf(self, backend: BackendName | str | None = None) -> bytes:
+        """Render the figure to vector PDF bytes.
+
+        Parameters
+        ----------
+        backend : BackendName, optional
+            Override the active rendering backend (e.g. ``"pdf"`` or ``"typst"``).
+
+        Returns
+        -------
+        bytes
+            Raw PDF document bytes.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
+        >>> pdf_bytes = fig.to_pdf()
+        """
         self._flush_guide_queue()
         eff_b = self._effective_backend(backend)
         if self._external_slots:
@@ -4598,8 +4956,28 @@ class Figure:
             )
         return rgba
 
-    def to_png(self, dpi: float | None = None, backend: str | None = None) -> bytes:
-        """Render the figure to PNG bytes using the active or specified backend."""
+    def to_png(
+        self, dpi: float | None = None, backend: BackendName | str | None = None
+    ) -> bytes:
+        """Render the figure to PNG bytes using the active or specified backend.
+
+        Parameters
+        ----------
+        dpi : float, optional
+            Output raster resolution in dots per inch (defaults to figure DPI).
+        backend : BackendName, optional
+            Raster backend (``"wgpu"``, ``"cpu"``, ``"wgpu-quality"``, ``"wgpu-fast"``).
+
+        Returns
+        -------
+        bytes
+            PNG-encoded image bytes.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
+        >>> png_bytes = fig.to_png(dpi=300)
+        """
         self._flush_guide_queue()
         eff_b = self._effective_backend(backend)
         if eff_b in ("svg", "pdf", "html"):
@@ -4614,7 +4992,7 @@ class Figure:
         return self._handle.to_png_with_backend(dpi=dpi, backend=eff_b)
 
     def render(
-        self, backend: str | None = None, dpi: float | None = None
+        self, backend: BackendName | str | None = None, dpi: float | None = None
     ) -> bytes | str:
         """Render the figure using the specified or active global backend."""
         eff_b = self._effective_backend(backend)
@@ -4641,7 +5019,21 @@ class Figure:
         return html
 
     def to_embed_html(self) -> str:
-        """Render the figure to a self-contained, collision-free embeddable HTML fragment."""
+        """Render the figure to a self-contained, collision-free embeddable HTML fragment.
+
+        Designed for direct embedding into Quarto, MkDocs, Hugo, Jupyter, and blog posts
+        without CSS/JS ID collisions across multiple figures on the same page.
+
+        Returns
+        -------
+        str
+            Self-contained HTML ``<div>`` snippet with scoped interactive hover/zoom script.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
+        >>> html_fragment = fig.to_embed_html()
+        """
         self._flush_guide_queue()
         html = self._handle.to_embed_html()
         if self._external_slots:
@@ -4686,12 +5078,32 @@ class Figure:
         self,
         path: str | os.PathLike[str] | Any,
         dpi: float | None = None,
-        backend: str | None = None,
+        backend: BackendName | str | None = None,
         format: str | None = None,
     ) -> Path | None:
-        """Save the figure to a file path or writable file-like object (`io.BytesIO`, `io.StringIO`).
+        """Save the figure to a file path or writable buffer (``BytesIO`` / ``StringIO``).
 
-        Dispatches by `format=` (if given) or file extension (`.svg`, `.pdf`, `.png`, `.html`, `.typ`, `.json`).
+        Parameters
+        ----------
+        path : str, os.PathLike, or file-like
+            Destination path (``.svg``, ``.pdf``, ``.png``, ``.html``, ``.typ``, ``.json``)
+            or writable file-like object.
+        dpi : float, optional
+            Raster resolution in dots per inch for PNG output.
+        backend : BackendName, optional
+            Override rendering backend (``"wgpu"``, ``"cpu"``, ``"svg"``, ``"pdf"``, ``"typst"``, ``"html"``).
+        format : str, optional
+            Explicit output format when saving to a buffer or non-standard filename.
+
+        Returns
+        -------
+        Path or None
+            Resolved output ``Path`` when writing to disk, or ``None`` for buffers.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots(); ax.plot([0, 1], [0, 1])
+        >>> fig.save("figure.png", dpi=300)
         """
         is_file_like = (
             hasattr(path, "write")
@@ -5760,11 +6172,13 @@ def _apply_axes_projection(
     )
 
 
+@overload
 def subplots(
-    nrows: Any = 1,
-    ncols: int = 1,
+    nrows: Literal[1] = 1,
+    ncols: Literal[1] = 1,
     *,
-    array: Any = None,
+    array: None = None,
+    squeeze: Literal[True] = True,
     width_ratios: Sequence[float] | None = None,
     wratios: Sequence[float] | None = None,
     height_ratios: Sequence[float] | None = None,
@@ -5815,7 +6229,7 @@ def subplots(
     size_in: tuple[Any, Any] | None = None,
     dpi: float | None = None,
     theme: str | None = None,
-    backend: str | None = None,
+    backend: BackendName | str | None = None,
     proj: Any = None,
     projection: Any = None,
     proj_kw: dict[Any, Any] | Sequence[dict[str, Any] | None] | None = None,
@@ -5848,10 +6262,781 @@ def subplots(
     includepanels: bool | None = None,
     order: str | None = None,
     **kwargs: Any,
-) -> tuple[Figure, Axes | AxesGrid]:
-    """Create a figure and a grid (or integer/string mosaic array) of subplots with UltraPlot defaults.
+) -> tuple[Figure, Axes]: ...
 
-    Returns `(fig, ax)` for a single subplot, or `(fig, axs)` (`AxesGrid`) otherwise.
+
+@overload
+def subplots(
+    nrows: Any = 1,
+    ncols: int = 1,
+    *,
+    array: Any = None,
+    squeeze: Literal[False],
+    width_ratios: Sequence[float] | None = None,
+    wratios: Sequence[float] | None = None,
+    height_ratios: Sequence[float] | None = None,
+    hratios: Sequence[float] | None = None,
+    refwidth: float | str | None = None,
+    ref_width_in: float | str | None = None,
+    axwidth: float | str | None = None,
+    refheight: float | str | None = None,
+    axheight: float | str | None = None,
+    refaspect: float | None = None,
+    ref_aspect: float | None = None,
+    aspect: float | None = None,
+    refnum: int | None = None,
+    ref: int | None = None,
+    journal: str | None = None,
+    figwidth: float | str | None = None,
+    figheight: float | str | None = None,
+    wspace: Any = None,
+    hspace: Any = None,
+    space: Any = None,
+    left: Any = None,
+    right: Any = None,
+    top: Any = None,
+    bottom: Any = None,
+    leftlabels: Any = None,
+    rightlabels: Any = None,
+    toplabels: Any = None,
+    bottomlabels: Any = None,
+    collabels: Any = None,
+    rowlabels: Any = None,
+    share: bool | int | str | None = None,
+    sharex: bool | int | str | None = None,
+    sharey: bool | int | str | None = None,
+    share_x: bool | int | str | None = None,
+    share_y: bool | int | str | None = None,
+    sharexlimits: Any = None,
+    sharexlabels: Any = None,
+    sharexticklabels: Any = None,
+    shareylimits: Any = None,
+    shareylabels: Any = None,
+    shareyticklabels: Any = None,
+    span: bool | int | None = None,
+    spanx: bool | int = True,
+    spany: bool | int = True,
+    span_x: bool | int | None = None,
+    span_y: bool | int | None = None,
+    figsize: tuple[Any, Any] | None = None,
+    size_in: tuple[Any, Any] | None = None,
+    dpi: float | None = None,
+    theme: str | None = None,
+    backend: BackendName | str | None = None,
+    proj: Any = None,
+    projection: Any = None,
+    proj_kw: dict[Any, Any] | Sequence[dict[str, Any] | None] | None = None,
+    subplot_kw: dict[str, Any] | None = None,
+    gridspec_kw: dict[str, Any] | None = None,
+    subplotpars: Any = None,
+    basemap: Any = None,
+    elev: float | None = None,
+    azim: float | None = None,
+    distance: float | None = None,
+    fov: float | None = None,
+    orthographic: bool | None = None,
+    suptitle: str | None = None,
+    figtitle: str | None = None,
+    suptitlesize: Any = None,
+    abc: bool | int | str | None = None,
+    abcloc: str | None = None,
+    abc_loc: str | None = None,
+    align_row_titles: bool = False,
+    outerpad: Any = None,
+    innerpad: Any = None,
+    panelpad: Any = None,
+    pad: Any = None,
+    wequal: bool | None = None,
+    hequal: bool | None = None,
+    tight: bool | None = None,
+    align: bool | int | None = None,
+    alignx: bool | int | None = None,
+    aligny: bool | int | None = None,
+    includepanels: bool | None = None,
+    order: str | None = None,
+    **kwargs: Any,
+) -> tuple[Figure, SubplotGrid]: ...
+
+
+@overload
+def subplots(
+    nrows: Any = 1,
+    ncols: int = 1,
+    *,
+    array: Sequence[Any] | np.ndarray[Any, Any],
+    squeeze: bool = True,
+    width_ratios: Sequence[float] | None = None,
+    wratios: Sequence[float] | None = None,
+    height_ratios: Sequence[float] | None = None,
+    hratios: Sequence[float] | None = None,
+    refwidth: float | str | None = None,
+    ref_width_in: float | str | None = None,
+    axwidth: float | str | None = None,
+    refheight: float | str | None = None,
+    axheight: float | str | None = None,
+    refaspect: float | None = None,
+    ref_aspect: float | None = None,
+    aspect: float | None = None,
+    refnum: int | None = None,
+    ref: int | None = None,
+    journal: str | None = None,
+    figwidth: float | str | None = None,
+    figheight: float | str | None = None,
+    wspace: Any = None,
+    hspace: Any = None,
+    space: Any = None,
+    left: Any = None,
+    right: Any = None,
+    top: Any = None,
+    bottom: Any = None,
+    leftlabels: Any = None,
+    rightlabels: Any = None,
+    toplabels: Any = None,
+    bottomlabels: Any = None,
+    collabels: Any = None,
+    rowlabels: Any = None,
+    share: bool | int | str | None = None,
+    sharex: bool | int | str | None = None,
+    sharey: bool | int | str | None = None,
+    share_x: bool | int | str | None = None,
+    share_y: bool | int | str | None = None,
+    sharexlimits: Any = None,
+    sharexlabels: Any = None,
+    sharexticklabels: Any = None,
+    shareylimits: Any = None,
+    shareylabels: Any = None,
+    shareyticklabels: Any = None,
+    span: bool | int | None = None,
+    spanx: bool | int = True,
+    spany: bool | int = True,
+    span_x: bool | int | None = None,
+    span_y: bool | int | None = None,
+    figsize: tuple[Any, Any] | None = None,
+    size_in: tuple[Any, Any] | None = None,
+    dpi: float | None = None,
+    theme: str | None = None,
+    backend: BackendName | str | None = None,
+    proj: Any = None,
+    projection: Any = None,
+    proj_kw: dict[Any, Any] | Sequence[dict[str, Any] | None] | None = None,
+    subplot_kw: dict[str, Any] | None = None,
+    gridspec_kw: dict[str, Any] | None = None,
+    subplotpars: Any = None,
+    basemap: Any = None,
+    elev: float | None = None,
+    azim: float | None = None,
+    distance: float | None = None,
+    fov: float | None = None,
+    orthographic: bool | None = None,
+    suptitle: str | None = None,
+    figtitle: str | None = None,
+    suptitlesize: Any = None,
+    abc: bool | int | str | None = None,
+    abcloc: str | None = None,
+    abc_loc: str | None = None,
+    align_row_titles: bool = False,
+    outerpad: Any = None,
+    innerpad: Any = None,
+    panelpad: Any = None,
+    pad: Any = None,
+    wequal: bool | None = None,
+    hequal: bool | None = None,
+    tight: bool | None = None,
+    align: bool | int | None = None,
+    alignx: bool | int | None = None,
+    aligny: bool | int | None = None,
+    includepanels: bool | None = None,
+    order: str | None = None,
+    **kwargs: Any,
+) -> tuple[Figure, SubplotGrid]: ...
+
+
+@overload
+def subplots(
+    nrows: Sequence[Any] | np.ndarray[Any, Any] | GridSpec,
+    ncols: int = 1,
+    *,
+    array: None = None,
+    squeeze: bool = True,
+    width_ratios: Sequence[float] | None = None,
+    wratios: Sequence[float] | None = None,
+    height_ratios: Sequence[float] | None = None,
+    hratios: Sequence[float] | None = None,
+    refwidth: float | str | None = None,
+    ref_width_in: float | str | None = None,
+    axwidth: float | str | None = None,
+    refheight: float | str | None = None,
+    axheight: float | str | None = None,
+    refaspect: float | None = None,
+    ref_aspect: float | None = None,
+    aspect: float | None = None,
+    refnum: int | None = None,
+    ref: int | None = None,
+    journal: str | None = None,
+    figwidth: float | str | None = None,
+    figheight: float | str | None = None,
+    wspace: Any = None,
+    hspace: Any = None,
+    space: Any = None,
+    left: Any = None,
+    right: Any = None,
+    top: Any = None,
+    bottom: Any = None,
+    leftlabels: Any = None,
+    rightlabels: Any = None,
+    toplabels: Any = None,
+    bottomlabels: Any = None,
+    collabels: Any = None,
+    rowlabels: Any = None,
+    share: bool | int | str | None = None,
+    sharex: bool | int | str | None = None,
+    sharey: bool | int | str | None = None,
+    share_x: bool | int | str | None = None,
+    share_y: bool | int | str | None = None,
+    sharexlimits: Any = None,
+    sharexlabels: Any = None,
+    sharexticklabels: Any = None,
+    shareylimits: Any = None,
+    shareylabels: Any = None,
+    shareyticklabels: Any = None,
+    span: bool | int | None = None,
+    spanx: bool | int = True,
+    spany: bool | int = True,
+    span_x: bool | int | None = None,
+    span_y: bool | int | None = None,
+    figsize: tuple[Any, Any] | None = None,
+    size_in: tuple[Any, Any] | None = None,
+    dpi: float | None = None,
+    theme: str | None = None,
+    backend: BackendName | str | None = None,
+    proj: Any = None,
+    projection: Any = None,
+    proj_kw: dict[Any, Any] | Sequence[dict[str, Any] | None] | None = None,
+    subplot_kw: dict[str, Any] | None = None,
+    gridspec_kw: dict[str, Any] | None = None,
+    subplotpars: Any = None,
+    basemap: Any = None,
+    elev: float | None = None,
+    azim: float | None = None,
+    distance: float | None = None,
+    fov: float | None = None,
+    orthographic: bool | None = None,
+    suptitle: str | None = None,
+    figtitle: str | None = None,
+    suptitlesize: Any = None,
+    abc: bool | int | str | None = None,
+    abcloc: str | None = None,
+    abc_loc: str | None = None,
+    align_row_titles: bool = False,
+    outerpad: Any = None,
+    innerpad: Any = None,
+    panelpad: Any = None,
+    pad: Any = None,
+    wequal: bool | None = None,
+    hequal: bool | None = None,
+    tight: bool | None = None,
+    align: bool | int | None = None,
+    alignx: bool | int | None = None,
+    aligny: bool | int | None = None,
+    includepanels: bool | None = None,
+    order: str | None = None,
+    **kwargs: Any,
+) -> tuple[Figure, SubplotGrid]: ...
+
+
+@overload
+def subplots(
+    nrows: _MultiPanelCount,
+    ncols: int = 1,
+    *,
+    array: None = None,
+    squeeze: bool = True,
+    width_ratios: Sequence[float] | None = None,
+    wratios: Sequence[float] | None = None,
+    height_ratios: Sequence[float] | None = None,
+    hratios: Sequence[float] | None = None,
+    refwidth: float | str | None = None,
+    ref_width_in: float | str | None = None,
+    axwidth: float | str | None = None,
+    refheight: float | str | None = None,
+    axheight: float | str | None = None,
+    refaspect: float | None = None,
+    ref_aspect: float | None = None,
+    aspect: float | None = None,
+    refnum: int | None = None,
+    ref: int | None = None,
+    journal: str | None = None,
+    figwidth: float | str | None = None,
+    figheight: float | str | None = None,
+    wspace: Any = None,
+    hspace: Any = None,
+    space: Any = None,
+    left: Any = None,
+    right: Any = None,
+    top: Any = None,
+    bottom: Any = None,
+    leftlabels: Any = None,
+    rightlabels: Any = None,
+    toplabels: Any = None,
+    bottomlabels: Any = None,
+    collabels: Any = None,
+    rowlabels: Any = None,
+    share: bool | int | str | None = None,
+    sharex: bool | int | str | None = None,
+    sharey: bool | int | str | None = None,
+    share_x: bool | int | str | None = None,
+    share_y: bool | int | str | None = None,
+    sharexlimits: Any = None,
+    sharexlabels: Any = None,
+    sharexticklabels: Any = None,
+    shareylimits: Any = None,
+    shareylabels: Any = None,
+    shareyticklabels: Any = None,
+    span: bool | int | None = None,
+    spanx: bool | int = True,
+    spany: bool | int = True,
+    span_x: bool | int | None = None,
+    span_y: bool | int | None = None,
+    figsize: tuple[Any, Any] | None = None,
+    size_in: tuple[Any, Any] | None = None,
+    dpi: float | None = None,
+    theme: str | None = None,
+    backend: BackendName | str | None = None,
+    proj: Any = None,
+    projection: Any = None,
+    proj_kw: dict[Any, Any] | Sequence[dict[str, Any] | None] | None = None,
+    subplot_kw: dict[str, Any] | None = None,
+    gridspec_kw: dict[str, Any] | None = None,
+    subplotpars: Any = None,
+    basemap: Any = None,
+    elev: float | None = None,
+    azim: float | None = None,
+    distance: float | None = None,
+    fov: float | None = None,
+    orthographic: bool | None = None,
+    suptitle: str | None = None,
+    figtitle: str | None = None,
+    suptitlesize: Any = None,
+    abc: bool | int | str | None = None,
+    abcloc: str | None = None,
+    abc_loc: str | None = None,
+    align_row_titles: bool = False,
+    outerpad: Any = None,
+    innerpad: Any = None,
+    panelpad: Any = None,
+    pad: Any = None,
+    wequal: bool | None = None,
+    hequal: bool | None = None,
+    tight: bool | None = None,
+    align: bool | int | None = None,
+    alignx: bool | int | None = None,
+    aligny: bool | int | None = None,
+    includepanels: bool | None = None,
+    order: str | None = None,
+    **kwargs: Any,
+) -> tuple[Figure, SubplotGrid]: ...
+
+
+@overload
+def subplots(
+    nrows: int,
+    ncols: _MultiPanelCount,
+    *,
+    array: None = None,
+    squeeze: bool = True,
+    width_ratios: Sequence[float] | None = None,
+    wratios: Sequence[float] | None = None,
+    height_ratios: Sequence[float] | None = None,
+    hratios: Sequence[float] | None = None,
+    refwidth: float | str | None = None,
+    ref_width_in: float | str | None = None,
+    axwidth: float | str | None = None,
+    refheight: float | str | None = None,
+    axheight: float | str | None = None,
+    refaspect: float | None = None,
+    ref_aspect: float | None = None,
+    aspect: float | None = None,
+    refnum: int | None = None,
+    ref: int | None = None,
+    journal: str | None = None,
+    figwidth: float | str | None = None,
+    figheight: float | str | None = None,
+    wspace: Any = None,
+    hspace: Any = None,
+    space: Any = None,
+    left: Any = None,
+    right: Any = None,
+    top: Any = None,
+    bottom: Any = None,
+    leftlabels: Any = None,
+    rightlabels: Any = None,
+    toplabels: Any = None,
+    bottomlabels: Any = None,
+    collabels: Any = None,
+    rowlabels: Any = None,
+    share: bool | int | str | None = None,
+    sharex: bool | int | str | None = None,
+    sharey: bool | int | str | None = None,
+    share_x: bool | int | str | None = None,
+    share_y: bool | int | str | None = None,
+    sharexlimits: Any = None,
+    sharexlabels: Any = None,
+    sharexticklabels: Any = None,
+    shareylimits: Any = None,
+    shareylabels: Any = None,
+    shareyticklabels: Any = None,
+    span: bool | int | None = None,
+    spanx: bool | int = True,
+    spany: bool | int = True,
+    span_x: bool | int | None = None,
+    span_y: bool | int | None = None,
+    figsize: tuple[Any, Any] | None = None,
+    size_in: tuple[Any, Any] | None = None,
+    dpi: float | None = None,
+    theme: str | None = None,
+    backend: BackendName | str | None = None,
+    proj: Any = None,
+    projection: Any = None,
+    proj_kw: dict[Any, Any] | Sequence[dict[str, Any] | None] | None = None,
+    subplot_kw: dict[str, Any] | None = None,
+    gridspec_kw: dict[str, Any] | None = None,
+    subplotpars: Any = None,
+    basemap: Any = None,
+    elev: float | None = None,
+    azim: float | None = None,
+    distance: float | None = None,
+    fov: float | None = None,
+    orthographic: bool | None = None,
+    suptitle: str | None = None,
+    figtitle: str | None = None,
+    suptitlesize: Any = None,
+    abc: bool | int | str | None = None,
+    abcloc: str | None = None,
+    abc_loc: str | None = None,
+    align_row_titles: bool = False,
+    outerpad: Any = None,
+    innerpad: Any = None,
+    panelpad: Any = None,
+    pad: Any = None,
+    wequal: bool | None = None,
+    hequal: bool | None = None,
+    tight: bool | None = None,
+    align: bool | int | None = None,
+    alignx: bool | int | None = None,
+    aligny: bool | int | None = None,
+    includepanels: bool | None = None,
+    order: str | None = None,
+    **kwargs: Any,
+) -> tuple[Figure, SubplotGrid]: ...
+
+
+@overload
+def subplots(
+    *,
+    nrows: int = 1,
+    ncols: _MultiPanelCount,
+    array: None = None,
+    squeeze: bool = True,
+    width_ratios: Sequence[float] | None = None,
+    wratios: Sequence[float] | None = None,
+    height_ratios: Sequence[float] | None = None,
+    hratios: Sequence[float] | None = None,
+    refwidth: float | str | None = None,
+    ref_width_in: float | str | None = None,
+    axwidth: float | str | None = None,
+    refheight: float | str | None = None,
+    axheight: float | str | None = None,
+    refaspect: float | None = None,
+    ref_aspect: float | None = None,
+    aspect: float | None = None,
+    refnum: int | None = None,
+    ref: int | None = None,
+    journal: str | None = None,
+    figwidth: float | str | None = None,
+    figheight: float | str | None = None,
+    wspace: Any = None,
+    hspace: Any = None,
+    space: Any = None,
+    left: Any = None,
+    right: Any = None,
+    top: Any = None,
+    bottom: Any = None,
+    leftlabels: Any = None,
+    rightlabels: Any = None,
+    toplabels: Any = None,
+    bottomlabels: Any = None,
+    collabels: Any = None,
+    rowlabels: Any = None,
+    share: bool | int | str | None = None,
+    sharex: bool | int | str | None = None,
+    sharey: bool | int | str | None = None,
+    share_x: bool | int | str | None = None,
+    share_y: bool | int | str | None = None,
+    sharexlimits: Any = None,
+    sharexlabels: Any = None,
+    sharexticklabels: Any = None,
+    shareylimits: Any = None,
+    shareylabels: Any = None,
+    shareyticklabels: Any = None,
+    span: bool | int | None = None,
+    spanx: bool | int = True,
+    spany: bool | int = True,
+    span_x: bool | int | None = None,
+    span_y: bool | int | None = None,
+    figsize: tuple[Any, Any] | None = None,
+    size_in: tuple[Any, Any] | None = None,
+    dpi: float | None = None,
+    theme: str | None = None,
+    backend: BackendName | str | None = None,
+    proj: Any = None,
+    projection: Any = None,
+    proj_kw: dict[Any, Any] | Sequence[dict[str, Any] | None] | None = None,
+    subplot_kw: dict[str, Any] | None = None,
+    gridspec_kw: dict[str, Any] | None = None,
+    subplotpars: Any = None,
+    basemap: Any = None,
+    elev: float | None = None,
+    azim: float | None = None,
+    distance: float | None = None,
+    fov: float | None = None,
+    orthographic: bool | None = None,
+    suptitle: str | None = None,
+    figtitle: str | None = None,
+    suptitlesize: Any = None,
+    abc: bool | int | str | None = None,
+    abcloc: str | None = None,
+    abc_loc: str | None = None,
+    align_row_titles: bool = False,
+    outerpad: Any = None,
+    innerpad: Any = None,
+    panelpad: Any = None,
+    pad: Any = None,
+    wequal: bool | None = None,
+    hequal: bool | None = None,
+    tight: bool | None = None,
+    align: bool | int | None = None,
+    alignx: bool | int | None = None,
+    aligny: bool | int | None = None,
+    includepanels: bool | None = None,
+    order: str | None = None,
+    **kwargs: Any,
+) -> tuple[Figure, SubplotGrid]: ...
+
+
+@overload
+def subplots(
+    nrows: Any = 1,
+    ncols: int = 1,
+    *,
+    array: Any = None,
+    squeeze: bool = True,
+    width_ratios: Sequence[float] | None = None,
+    wratios: Sequence[float] | None = None,
+    height_ratios: Sequence[float] | None = None,
+    hratios: Sequence[float] | None = None,
+    refwidth: float | str | None = None,
+    ref_width_in: float | str | None = None,
+    axwidth: float | str | None = None,
+    refheight: float | str | None = None,
+    axheight: float | str | None = None,
+    refaspect: float | None = None,
+    ref_aspect: float | None = None,
+    aspect: float | None = None,
+    refnum: int | None = None,
+    ref: int | None = None,
+    journal: str | None = None,
+    figwidth: float | str | None = None,
+    figheight: float | str | None = None,
+    wspace: Any = None,
+    hspace: Any = None,
+    space: Any = None,
+    left: Any = None,
+    right: Any = None,
+    top: Any = None,
+    bottom: Any = None,
+    leftlabels: Any = None,
+    rightlabels: Any = None,
+    toplabels: Any = None,
+    bottomlabels: Any = None,
+    collabels: Any = None,
+    rowlabels: Any = None,
+    share: bool | int | str | None = None,
+    sharex: bool | int | str | None = None,
+    sharey: bool | int | str | None = None,
+    share_x: bool | int | str | None = None,
+    share_y: bool | int | str | None = None,
+    sharexlimits: Any = None,
+    sharexlabels: Any = None,
+    sharexticklabels: Any = None,
+    shareylimits: Any = None,
+    shareylabels: Any = None,
+    shareyticklabels: Any = None,
+    span: bool | int | None = None,
+    spanx: bool | int = True,
+    spany: bool | int = True,
+    span_x: bool | int | None = None,
+    span_y: bool | int | None = None,
+    figsize: tuple[Any, Any] | None = None,
+    size_in: tuple[Any, Any] | None = None,
+    dpi: float | None = None,
+    theme: str | None = None,
+    backend: BackendName | str | None = None,
+    proj: Any = None,
+    projection: Any = None,
+    proj_kw: dict[Any, Any] | Sequence[dict[str, Any] | None] | None = None,
+    subplot_kw: dict[str, Any] | None = None,
+    gridspec_kw: dict[str, Any] | None = None,
+    subplotpars: Any = None,
+    basemap: Any = None,
+    elev: float | None = None,
+    azim: float | None = None,
+    distance: float | None = None,
+    fov: float | None = None,
+    orthographic: bool | None = None,
+    suptitle: str | None = None,
+    figtitle: str | None = None,
+    suptitlesize: Any = None,
+    abc: bool | int | str | None = None,
+    abcloc: str | None = None,
+    abc_loc: str | None = None,
+    align_row_titles: bool = False,
+    outerpad: Any = None,
+    innerpad: Any = None,
+    panelpad: Any = None,
+    pad: Any = None,
+    wequal: bool | None = None,
+    hequal: bool | None = None,
+    tight: bool | None = None,
+    align: bool | int | None = None,
+    alignx: bool | int | None = None,
+    aligny: bool | int | None = None,
+    includepanels: bool | None = None,
+    order: str | None = None,
+    **kwargs: Any,
+) -> tuple[Figure, Axes | SubplotGrid]: ...
+
+
+def subplots(
+    nrows: Any = 1,
+    ncols: int = 1,
+    *,
+    array: Any = None,
+    squeeze: bool = True,
+    width_ratios: Sequence[float] | None = None,
+    wratios: Sequence[float] | None = None,
+    height_ratios: Sequence[float] | None = None,
+    hratios: Sequence[float] | None = None,
+    refwidth: float | str | None = None,
+    ref_width_in: float | str | None = None,
+    axwidth: float | str | None = None,
+    refheight: float | str | None = None,
+    axheight: float | str | None = None,
+    refaspect: float | None = None,
+    ref_aspect: float | None = None,
+    aspect: float | None = None,
+    refnum: int | None = None,
+    ref: int | None = None,
+    journal: str | None = None,
+    figwidth: float | str | None = None,
+    figheight: float | str | None = None,
+    wspace: Any = None,
+    hspace: Any = None,
+    space: Any = None,
+    left: Any = None,
+    right: Any = None,
+    top: Any = None,
+    bottom: Any = None,
+    leftlabels: Any = None,
+    rightlabels: Any = None,
+    toplabels: Any = None,
+    bottomlabels: Any = None,
+    collabels: Any = None,
+    rowlabels: Any = None,
+    share: bool | int | str | None = None,
+    sharex: bool | int | str | None = None,
+    sharey: bool | int | str | None = None,
+    share_x: bool | int | str | None = None,
+    share_y: bool | int | str | None = None,
+    sharexlimits: Any = None,
+    sharexlabels: Any = None,
+    sharexticklabels: Any = None,
+    shareylimits: Any = None,
+    shareylabels: Any = None,
+    shareyticklabels: Any = None,
+    span: bool | int | None = None,
+    spanx: bool | int = True,
+    spany: bool | int = True,
+    span_x: bool | int | None = None,
+    span_y: bool | int | None = None,
+    figsize: tuple[Any, Any] | None = None,
+    size_in: tuple[Any, Any] | None = None,
+    dpi: float | None = None,
+    theme: str | None = None,
+    backend: BackendName | str | None = None,
+    proj: Any = None,
+    projection: Any = None,
+    proj_kw: dict[Any, Any] | Sequence[dict[str, Any] | None] | None = None,
+    subplot_kw: dict[str, Any] | None = None,
+    gridspec_kw: dict[str, Any] | None = None,
+    subplotpars: Any = None,
+    basemap: Any = None,
+    elev: float | None = None,
+    azim: float | None = None,
+    distance: float | None = None,
+    fov: float | None = None,
+    orthographic: bool | None = None,
+    suptitle: str | None = None,
+    figtitle: str | None = None,
+    suptitlesize: Any = None,
+    abc: bool | int | str | None = None,
+    abcloc: str | None = None,
+    abc_loc: str | None = None,
+    align_row_titles: bool = False,
+    outerpad: Any = None,
+    innerpad: Any = None,
+    panelpad: Any = None,
+    pad: Any = None,
+    wequal: bool | None = None,
+    hequal: bool | None = None,
+    tight: bool | None = None,
+    align: bool | int | None = None,
+    alignx: bool | int | None = None,
+    aligny: bool | int | None = None,
+    includepanels: bool | None = None,
+    order: str | None = None,
+    **kwargs: Any,
+) -> tuple[Figure, Axes | SubplotGrid]:
+    """Create a figure and a grid (or mosaic array) of subplots with UltraPlot defaults.
+
+    Parameters
+    ----------
+    nrows : int, 2D array, or GridSpec, default 1
+        Number of rows, a 2D integer/string mosaic array, or a ``GridSpec``.
+    ncols : int, default 1
+        Number of columns (ignored when ``nrows`` or ``array`` is a mosaic).
+    array : 2D sequence, optional
+        Explicit mosaic specification (e.g. ``[[1, 1], [2, 3]]``).
+    squeeze : bool, default True
+        When ``True``, a single subplot returns ``(fig, ax)``; when ``False``,
+        always returns ``(fig, SubplotGrid)``.
+    refwidth, refaspect, figsize, journal : float, str, or tuple, optional
+        Sizing controls (e.g. ``refwidth=3.0``, ``journal="nat2"``).
+    share, sharex, sharey : bool, int (0..4), or str, optional
+        Axis sharing level across rows/columns.
+    proj : str, Proj, dict, or sequence, optional
+        Projection(s) such as ``"polar"``, ``"3d"``, ``"ternary"``, ``"robinson"``, ``"ortho"``.
+    abc : bool or str, optional
+        Auto-label subplots (e.g. ``True``, ``"a."``, ``"(a)"``).
+
+    Returns
+    -------
+    tuple[Figure, Axes] or tuple[Figure, SubplotGrid]
+        ``(fig, ax)`` for a single subplot when ``squeeze=True``, otherwise ``(fig, axs)``.
+
+    Example
+    -------
+    >>> fig, ax = plt.subplots()
+    >>> fig, axs = plt.subplots(1, 2, share=True, abc="a.")
     """
     from .gridspec import GridSpec
 
@@ -6390,10 +7575,9 @@ def subplots(
     if kwargs:
         fig.format(**kwargs)
 
-    if len(fig._axes) == 1:
+    if squeeze and len(fig._axes) == 1:
         return fig, fig._axes[0]
-    assert fig._grid is not None
-    return fig, fig._grid
+    return fig, fig.subplotgrid
 
 
 def figure(
@@ -6402,7 +7586,7 @@ def figure(
     size_in: tuple[Any, Any] | None = None,
     dpi: float | None = None,
     theme: str | None = None,
-    backend: str | None = None,
+    backend: BackendName | str | None = None,
     suptitle: str | None = None,
     figtitle: str | None = None,
     suptitlesize: Any = None,
@@ -6463,7 +7647,31 @@ def figure(
     align_row_titles: bool = False,
     **kwargs: Any,
 ) -> Figure:
-    """Create a standalone `Figure` storing UltraPlot layout defaults for subsequent `fig.subplots(...)` calls."""
+    """Create a standalone ``Figure`` storing UltraPlot layout defaults for later subplots.
+
+    Parameters
+    ----------
+    figsize, refwidth, refaspect, journal : float, str, or tuple, optional
+        Figure or reference subplot sizing (e.g. ``refwidth=2.5``, ``journal="nat1"``).
+    dpi : float, optional
+        Default output resolution in dots per inch.
+    theme : str, optional
+        Named Plotato theme (e.g. ``"default"``, ``"dark"``, ``"nature"``).
+    backend : BackendName, optional
+        Default rendering backend for this figure.
+    share, span, abc : bool, int, or str, optional
+        Layout sharing, spanning labels, and panel label defaults passed to ``fig.subplots()``.
+
+    Returns
+    -------
+    Figure
+        Configured figure ready for ``fig.subplots(...)`` or ``fig.add_subplot(...)``.
+
+    Example
+    -------
+    >>> fig = plt.figure(refwidth=2.8, share=True)
+    >>> axs = fig.subplots(1, 2)
+    """
     eff_refnum = refnum if refnum is not None else ref
     eff_refwidth = refwidth if refwidth is not None else axwidth
     eff_refheight = refheight if refheight is not None else axheight
@@ -6631,9 +7839,18 @@ def subplot(*args: Any, **kwargs: Any) -> Axes | tuple[Figure, Axes]:
 
 
 def close(fig: Any = None) -> None:
-    """Close/release figure handle compatibility helper (no-op for pure in-memory specs)."""
+    """Close a figure (and any open live viewer window) and release the current-figure reference."""
     global _CURRENT_FIGURE
-    if fig is None or fig is _CURRENT_FIGURE:
+    if fig is None or fig == "all":
+        target = _CURRENT_FIGURE
+        _CURRENT_FIGURE = None
+        if target is not None:
+            target.close()
+        return None
+    if isinstance(fig, Figure):
+        fig.close()
+        return None
+    if fig is _CURRENT_FIGURE:
         _CURRENT_FIGURE = None
     return None
 
@@ -6710,20 +7927,20 @@ def use_style(style: str) -> str:
 
 
 def ion() -> None:
-    """Enable interactive-mode flag compatibility helper."""
-    global _INTERACTIVE
-    _INTERACTIVE = True
+    """Enable interactive mode so ``fig.show()`` defaults to non-blocking live-updating windows."""
+    global _INTERACTIVE_MODE
+    _INTERACTIVE_MODE = True
 
 
 def ioff() -> None:
-    """Disable interactive-mode flag compatibility helper."""
-    global _INTERACTIVE
-    _INTERACTIVE = False
+    """Disable interactive mode so standalone scripts block on ``fig.show()`` by default."""
+    global _INTERACTIVE_MODE
+    _INTERACTIVE_MODE = False
 
 
 def isinteractive() -> bool:
-    """Return the current interactive-mode flag."""
-    return _INTERACTIVE
+    """Return ``True`` when interactive mode (``plt.ion()``) is currently enabled."""
+    return _INTERACTIVE_MODE
 
 
 switch_backend = set_backend
