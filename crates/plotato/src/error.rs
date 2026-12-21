@@ -35,4 +35,10 @@ pub enum PlotatoError {
     InvalidAxesCell { row: usize, col: usize },
     #[error("unsupported output format: {0}")]
     UnsupportedFormat(String),
+    #[cfg(feature = "polars")]
+    #[error("polars error: {0}")]
+    Polars(#[from] polars_core::error::PolarsError),
+    #[cfg(feature = "polars")]
+    #[error("unsupported polars dtype for column `{column}`: {dtype}")]
+    UnsupportedPolarsDtype { column: String, dtype: String },
 }
