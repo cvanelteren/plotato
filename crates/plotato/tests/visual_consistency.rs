@@ -748,38 +748,6 @@ fn assert_spilhaus_has_no_wrap_chords(svg: &str, map_width_pt: f64) {
     }
 }
 
-fn axes_has_non_finite_coords(ax: &plotato::AxesSpec) -> bool {
-    let series_nan = ax.series.iter().any(|s| match s {
-        plotato::SeriesSpec::Line { x, y, .. }
-        | plotato::SeriesSpec::Scatter { x, y, .. }
-        | plotato::SeriesSpec::ErrorBar { x, y, .. } => {
-            x.iter().any(|v| !v.is_finite()) || y.iter().any(|v| !v.is_finite())
-        }
-        plotato::SeriesSpec::FillBetween { x, y1, y2, .. } => {
-            x.iter().any(|v| !v.is_finite())
-                || y1.iter().any(|v| !v.is_finite())
-                || y2.iter().any(|v| !v.is_finite())
-        }
-        _ => false,
-    });
-    series_nan
-        || ax.twin_x.as_deref().is_some_and(axes_has_non_finite_coords)
-        || ax.twin_y.as_deref().is_some_and(axes_has_non_finite_coords)
-        || ax.extra_twins.iter().any(axes_has_non_finite_coords)
-        || ax
-            .panels
-            .iter()
-            .any(|p| axes_has_non_finite_coords(&p.axes))
-        || ax
-            .insets
-            .iter()
-            .any(|ins| axes_has_non_finite_coords(&ins.axes))
-}
-
-fn spec_has_non_finite_coords(spec: &plotato::FigureSpec) -> bool {
-    spec.axes.iter().any(axes_has_non_finite_coords)
-}
-
 #[test]
 fn rust_visual_consistency_and_baselines() {
     let cases = build_cases();
@@ -801,23 +769,16 @@ fn rust_visual_consistency_and_baselines() {
         assert_eq!(svg_a, svg_b, "{name}: non-deterministic SVG output");
 
         // 2. Exact visual identity across JSON FigureSpec round-trip
-        // Note: primitives that emit `f64::NAN` pen-up polyline separators (e.g., NMR
-        // peak leaders, MS mirror sticks, Circos ring guides) serialize `NaN` as JSON
-        // `null`, which serde_json cannot deserialize back into `Vec<f64>` without a
-        // custom deserializer in `plotato-core`; verify deterministic JSON serialization
-        // for those cases and full JSON round-trip identity for all finite specs.
         let json = fig.to_json().expect("to_json failed");
         let json_b = fig.to_json().expect("second to_json failed");
         assert_eq!(json, json_b, "{name}: non-deterministic JSON output");
-        if !spec_has_non_finite_coords(fig.spec()) {
-            let rt_fig = plotato::Figure::from_json(&json)
-                .unwrap_or_else(|e| panic!("{name}: from_json failed: {e}"));
-            let svg_rt = rt_fig.to_svg().expect("round-trip svg failed");
-            assert_eq!(
-                svg_a, svg_rt,
-                "{name}: JSON FigureSpec round-trip changed rendered SVG"
-            );
-        }
+        let rt_fig = plotato::Figure::from_json(&json)
+            .unwrap_or_else(|e| panic!("{name}: from_json failed: {e}"));
+        let svg_rt = rt_fig.to_svg().expect("round-trip svg failed");
+        assert_eq!(
+            svg_a, svg_rt,
+            "{name}: JSON FigureSpec round-trip changed rendered SVG"
+        );
 
         // 3. Cross-backend structural checks (PDF, Typst, HTML)
         let pdf = fig.to_pdf().expect("krilla pdf render failed");
