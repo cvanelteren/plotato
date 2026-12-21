@@ -199,6 +199,10 @@ jobs:
           python -m pip install --force-reinstall dist/plotato-*.whl
       - name: Run Python test suite (fail on unexpected Plotato deprecations)
         run: pytest tests/python/ -W error::plotato.PlotatoDeprecationWarning -q
+      - name: Verify API reference docs & explorer slugs stay in sync
+        run: python website/scripts/generate_api_index.py --check
+      - name: Verify 4-language API parity (Rust, Python, C99 FFI, Julia)
+        run: python scripts/check_api_parity.py
       - name: Smoke-test automatic plotatorc loading & backend sync
         run: |
           python -c '
@@ -317,8 +321,23 @@ jobs:
           LD_LIBRARY_PATH="$PWD/target/release${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
           DYLD_LIBRARY_PATH="$PWD/target/release${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" \
             "$TMP_DIR/c99_abi_smoke"
-      - name: Run Plotato.jl test suite
-        run: julia --project=julia -e 'using Pkg; Pkg.test()'
+      - name: Run Plotato.jl test suite with coverage
+        uses: julia-actions/julia-runtest@v1
+        with:
+          project: julia
+          coverage: true
+      - name: Process Julia coverage
+        if: matrix.os == 'ubuntu-latest'
+        uses: julia-actions/julia-processcoverage@v1
+        with:
+          directories: julia/src
+      - name: Upload Julia coverage to Codecov
+        if: matrix.os == 'ubuntu-latest'
+        uses: codecov/codecov-action@v5
+        with:
+          files: lcov.info
+          flags: julia
+          fail_ci_if_error: false
 
   # ---------------------------------------------------------------------------
   # 4. Website check, build & SVG integrity
