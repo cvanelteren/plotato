@@ -150,6 +150,48 @@ int32_t plotato_set_axes_limits(
 );
 
 /**
+ * Set Tufte-style x and/or y spine clipping bounds on subplot `ax_idx`
+ * without altering data limits.
+ *
+ * Pass `NaN` for any bound to leave it unchanged.
+ */
+int32_t plotato_set_axes_spine_bounds(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    double xlo,
+    double xhi,
+    double ylo,
+    double yhi
+);
+
+/**
+ * Enable (`inbounds != 0`) or disable (`inbounds == 0`) 1D in-bounds
+ * auto-scaling on subplot `ax_idx`.
+ */
+int32_t plotato_set_axes_inbounds(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    int32_t inbounds
+);
+
+/**
+ * Register a single font file (`.ttf`, `.otf`, `.ttc`) at runtime for all
+ * rendering backends.
+ *
+ * Returns the number of newly registered fonts (`1` if newly registered, `0`
+ * if already registered) or `-1` on error.
+ */
+int32_t plotato_register_font_file(const char *path);
+
+/**
+ * Recursively scan `dir` and register all `.ttf`, `.otf`, and `.ttc` font
+ * files at runtime for all rendering backends.
+ *
+ * Returns the number of newly registered font files (`>= 0`) or `-1` on error.
+ */
+int32_t plotato_register_font_dir(const char *dir);
+
+/**
  * Set the x and/or y axis scale on subplot `ax_idx` (`"linear"`, `"log"`,
  * `"symlog"`, `"datetime"`, `"logit"`, `"asinh"`, etc.).
  *

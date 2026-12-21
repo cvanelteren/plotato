@@ -575,3 +575,55 @@ Base.getindex(t::MockBracketTable, ::Colon, key::Symbol) = t.cols[String(key)]
 
     free!(fig)
 end
+
+@testset "Plotato.jl spine bounds, inbounds, and font registration" begin
+    fig, axs = subplots(1, 2; figsize=(9.0, 3.8), dpi=110.0)
+
+    # Subplot 1: Tufte spine clipping with xbounds! and ybounds!
+    plot!(axs[1], [0.0, 5.0, 10.0], [0.0, 50.0, 100.0]; label="Full")
+    xlim!(axs[1], 0.0, 10.0)
+    ylim!(axs[1], 0.0, 100.0)
+    xbounds!(axs[1], 2.0, 8.0)
+    ybounds!(axs[1], (20.0, 80.0))
+    format!(axs[1]; title="Julia Tufte Spines")
+
+    # Subplot 2: 1D inbounds! auto-scaling
+    plot!(axs[2], [0.0, 2.0, 3.0, 4.0, 10.0], [-500.0, 10.0, 15.0, 20.0, 500.0]; label="Slice")
+    xlim!(axs[2], 2.0, 4.0)
+    inbounds!(axs[2], true)
+    format!(axs[2]; title="Julia Inbounds")
+
+    json = to_json(fig)
+    @test occursin("\"x_spine_bounds\"", json)
+    @test occursin("\"y_spine_bounds\"", json)
+    @test occursin("\"inbounds\": true", json)
+
+    svg = to_svg(fig)
+    @test occursin("<svg", svg)
+    @test occursin("Julia Tufte Spines", svg)
+    @test occursin("Julia Inbounds", svg)
+    # Inbounds subplot must NOT include the extreme -500/500 tick labels
+    @test !occursin(">500</text>", svg)
+    @test !occursin(">-500</text>", svg)
+
+    # Toggle inbounds! back off
+    inbounds!(axs[2], false)
+    @test occursin("\"inbounds\": false", to_json(fig))
+
+    # Runtime custom font registration APIs
+    @test_throws ErrorException register_font_file!("/nonexistent/plotato_julia_missing.ttf")
+    @test_throws ErrorException register_font_dir!("/nonexistent/plotato_julia_missing_dir")
+    mktempdir() do dir
+        @test register_font_dir!(dir) == 0
+        # Write a minimal file with valid SFNT magic bytes to verify register_font_file!
+        fake_font = joinpath(dir, "test_custom.ttf")
+        write(fake_font, UInt8[0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00])
+        @test register_font_file!(fake_font) == 1
+        @test register_font_file!(fake_font) == 0 # deduplicated
+        @test register_font_dir!(dir) == 0 # already registered
+    end
+
+    @test isempty(Test.detect_ambiguities(Plotato))
+
+    free!(fig)
+end

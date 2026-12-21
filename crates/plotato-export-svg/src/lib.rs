@@ -3807,4 +3807,70 @@ mod tests {
             check_extend(&svg_polar, &cmap, extend, "polar");
         }
     }
+
+    #[test]
+    fn tufte_spine_bounds_clip_svg_spines_and_ticks_preserving_limits() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.add_line(0, vec![0.0, 5.0, 10.0], vec![0.0, 50.0, 100.0], None)
+            .unwrap();
+        let ax = fig.axes_mut(0).unwrap();
+        ax.config.xlim = Some((0.0, 10.0));
+        ax.config.ylim = Some((0.0, 100.0));
+        ax.config.xticks = Some(vec![0.0, 2.0, 5.0, 8.0, 10.0]);
+        ax.config.yticks = Some(vec![0.0, 20.0, 50.0, 80.0, 100.0]);
+        ax.config.x_spine_bounds = Some((2.0, 8.0));
+        ax.config.y_spine_bounds = Some((20.0, 80.0));
+
+        let layout = solve_layout(&fig).unwrap();
+        let al = &layout.axes[0];
+        assert_eq!(al.x_bounds, (0.0, 10.0));
+        assert_eq!(al.y_bounds, (0.0, 100.0));
+
+        let svg = render_svg(&fig).unwrap();
+        assert_valid_svg_xml(&svg);
+
+        let pb = al.plot_box;
+        let expected_sx0 = pb.x + 0.2 * pb.width;
+        let expected_sx1 = pb.x + 0.8 * pb.width;
+        let expected_sy0 = pb.y + 0.2 * pb.height;
+        let expected_sy1 = pb.y + 0.8 * pb.height;
+
+        let clipped_bottom = format!(
+            "<line x1=\"{expected_sx0:.2}\" y1=\"{:.2}\" x2=\"{expected_sx1:.2}\" y2=\"{:.2}\"",
+            pb.bottom(),
+            pb.bottom()
+        );
+        let clipped_left = format!(
+            "<line x1=\"{:.2}\" y1=\"{expected_sy0:.2}\" x2=\"{:.2}\" y2=\"{expected_sy1:.2}\"",
+            pb.x, pb.x
+        );
+        assert!(
+            svg.contains(&clipped_bottom),
+            "expected clipped bottom spine `{clipped_bottom}` in SVG"
+        );
+        assert!(
+            svg.contains(&clipped_left),
+            "expected clipped left spine `{clipped_left}` in SVG"
+        );
+
+        // Full unclipped spines must NOT appear
+        let full_bottom = format!(
+            "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\"",
+            pb.x,
+            pb.bottom(),
+            pb.right(),
+            pb.bottom()
+        );
+        assert!(!svg.contains(&full_bottom));
+
+        // Ticks outside spine bounds are omitted while interior ticks remain
+        assert!(svg.contains(">2</text>"));
+        assert!(svg.contains(">5</text>"));
+        assert!(svg.contains(">8</text>"));
+        assert!(svg.contains(">20</text>"));
+        assert!(svg.contains(">80</text>"));
+        assert!(!svg.contains(">0</text>"));
+        assert!(!svg.contains(">10</text>"));
+        assert!(!svg.contains(">100</text>"));
+    }
 }

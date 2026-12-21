@@ -1,7 +1,7 @@
 use crate::LayoutError;
 use crate::bounds::{
-    ResolvedAxesBounds, cells_overlap_cols, cells_overlap_rows, hides_cartesian_ticks, is_pie_only,
-    resolve_all_bounds,
+    ResolvedAxesBounds, cells_overlap_cols, cells_overlap_rows, filter_ticks_to_spine_bounds,
+    hides_cartesian_ticks, is_pie_only, resolve_all_bounds,
 };
 use crate::guides::{
     MeasuredColorbar, MeasuredLegend, is_outer_legend, layout_colorbar, layout_legend,
@@ -20,6 +20,16 @@ use plotato_core::{
 use plotato_style::{
     FontWeight, TextAlign, Theme, TickDirection, estimate_text_size, inches_to_pt,
 };
+
+#[inline]
+fn effective_x_spine_bounds(ax: &AxesSpec) -> Option<(f64, f64)> {
+    ax.config.x_spine_bounds.or(ax.config.x_bounds)
+}
+
+#[inline]
+fn effective_y_spine_bounds(ax: &AxesSpec) -> Option<(f64, f64)> {
+    ax.config.y_spine_bounds.or(ax.config.y_bounds)
+}
 
 #[derive(Debug, Clone)]
 enum MeasuredGuide {
@@ -1879,7 +1889,7 @@ fn build_inset_layout(
     let y_bar_cats = bar_category_ticks_for_axis(ax, true);
     let x_target = ((inset_box.width / 28.0).floor() as usize).clamp(3, 4);
     let y_target = ((inset_box.height / 24.0).floor() as usize).clamp(3, 4);
-    let x_ticks = build_ticks(
+    let mut x_ticks = build_ticks(
         inset_rb.x_bounds,
         &ax.config.xscale,
         ax.config.xticks.as_ref(),
@@ -1889,7 +1899,7 @@ fn build_inset_layout(
         ax.config.x_formatter.as_ref(),
         x_target,
     );
-    let y_ticks = build_ticks(
+    let mut y_ticks = build_ticks(
         inset_rb.y_bounds,
         &ax.config.yscale,
         ax.config.yticks.as_ref(),
@@ -1899,6 +1909,8 @@ fn build_inset_layout(
         ax.config.y_formatter.as_ref(),
         y_target,
     );
+    filter_ticks_to_spine_bounds(&mut x_ticks, effective_x_spine_bounds(ax));
+    filter_ticks_to_spine_bounds(&mut y_ticks, effective_y_spine_bounds(ax));
     let z_ticks = inset_rb
         .z_bounds
         .map(|zb| compute_ticks(zb.0, zb.1, &ax.config.zscale, 4));
@@ -2071,8 +2083,8 @@ fn build_inset_layout(
         grid_minor_y: ax.config.grid_minor_y.unwrap_or(false),
         tick_rotation_x: ax.config.tick_rotation_x,
         tick_rotation_y: ax.config.tick_rotation_y,
-        spine_x_bounds: ax.config.x_bounds,
-        spine_y_bounds: ax.config.y_bounds,
+        spine_x_bounds: effective_x_spine_bounds(ax),
+        spine_y_bounds: effective_y_spine_bounds(ax),
         x_spine_loc: ax.config.x_spine_loc.clone(),
         y_spine_loc: ax.config.y_spine_loc.clone(),
         x_tick_loc: ax.config.x_tick_loc,
@@ -2265,7 +2277,7 @@ fn build_panel_axes_layout(
         .unwrap_or(theme.tick_label_size);
     let x_target = auto_tick_target(panel_box.width, x_tick_fs, true);
     let y_target = auto_tick_target(panel_box.height, y_tick_fs, false);
-    let x_ticks = build_ticks(
+    let mut x_ticks = build_ticks(
         panel_rb.x_bounds,
         &ax.config.xscale,
         ax.config.xticks.as_ref(),
@@ -2275,7 +2287,7 @@ fn build_panel_axes_layout(
         ax.config.x_formatter.as_ref(),
         x_target,
     );
-    let y_ticks = build_ticks(
+    let mut y_ticks = build_ticks(
         panel_rb.y_bounds,
         &ax.config.yscale,
         ax.config.yticks.as_ref(),
@@ -2285,6 +2297,8 @@ fn build_panel_axes_layout(
         ax.config.y_formatter.as_ref(),
         y_target,
     );
+    filter_ticks_to_spine_bounds(&mut x_ticks, effective_x_spine_bounds(ax));
+    filter_ticks_to_spine_bounds(&mut y_ticks, effective_y_spine_bounds(ax));
     let z_ticks = panel_rb
         .z_bounds
         .map(|zb| compute_ticks(zb.0, zb.1, &ax.config.zscale, 5));
@@ -2530,8 +2544,8 @@ fn build_panel_axes_layout(
         grid_minor_y: ax.config.grid_minor_y.unwrap_or(false),
         tick_rotation_x: ax.config.tick_rotation_x,
         tick_rotation_y: ax.config.tick_rotation_y,
-        spine_x_bounds: ax.config.x_bounds,
-        spine_y_bounds: ax.config.y_bounds,
+        spine_x_bounds: effective_x_spine_bounds(ax),
+        spine_y_bounds: effective_y_spine_bounds(ax),
         x_spine_loc: ax.config.x_spine_loc.clone(),
         y_spine_loc: ax.config.y_spine_loc.clone(),
         x_tick_loc: ax.config.x_tick_loc,
@@ -2709,7 +2723,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 },
             )
         } else {
-            let xt = build_ticks(
+            let mut xt = build_ticks(
                 rb.x_bounds,
                 &ax.config.xscale,
                 ax.config.xticks.as_ref(),
@@ -2719,7 +2733,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 ax.config.x_formatter.as_ref(),
                 x_target,
             );
-            let yt = build_ticks(
+            let mut yt = build_ticks(
                 rb.y_bounds,
                 &ax.config.yscale,
                 ax.config.yticks.as_ref(),
@@ -2729,6 +2743,8 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 ax.config.y_formatter.as_ref(),
                 y_target,
             );
+            filter_ticks_to_spine_bounds(&mut xt, effective_x_spine_bounds(ax));
+            filter_ticks_to_spine_bounds(&mut yt, effective_y_spine_bounds(ax));
             (xt, yt)
         };
         let zt = rb
@@ -4181,8 +4197,8 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             grid_minor_y: ax.config.grid_minor_y.unwrap_or(default_grid_minor),
             tick_rotation_x: ax.config.tick_rotation_x,
             tick_rotation_y: ax.config.tick_rotation_y,
-            spine_x_bounds: ax.config.x_bounds,
-            spine_y_bounds: ax.config.y_bounds,
+            spine_x_bounds: effective_x_spine_bounds(ax),
+            spine_y_bounds: effective_y_spine_bounds(ax),
             x_spine_loc: ax.config.x_spine_loc.clone(),
             y_spine_loc: ax.config.y_spine_loc.clone(),
             x_tick_loc: wp.x_tick_loc,

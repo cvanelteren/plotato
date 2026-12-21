@@ -3502,4 +3502,39 @@ mod tests {
         let pdf_cw = render_pdf(&fig_cw).expect("polar CW scaled Quiver PDF should render");
         assert_valid_pdf_17(&pdf_cw);
     }
+
+    #[test]
+    fn tufte_spine_bounds_clip_pdf_spines_and_ticks_preserving_limits() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.add_line(0, vec![0.0, 5.0, 10.0], vec![0.0, 50.0, 100.0], None)
+            .unwrap();
+        let ax = fig.axes_mut(0).unwrap();
+        ax.config.xlim = Some((0.0, 10.0));
+        ax.config.ylim = Some((0.0, 100.0));
+        ax.config.xticks = Some(vec![0.0, 2.0, 5.0, 8.0, 10.0]);
+        ax.config.yticks = Some(vec![0.0, 20.0, 50.0, 80.0, 100.0]);
+
+        let pdf_full = render_pdf(&fig).expect("unclipped PDF should render");
+        assert_valid_pdf_17(&pdf_full);
+
+        let ax = fig.axes_mut(0).unwrap();
+        ax.config.x_spine_bounds = Some((2.0, 8.0));
+        ax.config.y_spine_bounds = Some((20.0, 80.0));
+
+        let layout = plotato_layout::solve_layout(&fig).unwrap();
+        let al = &layout.axes[0];
+        assert_eq!(al.x_bounds, (0.0, 10.0));
+        assert_eq!(al.y_bounds, (0.0, 100.0));
+        assert_eq!(al.spine_x_bounds, Some((2.0, 8.0)));
+        assert_eq!(al.spine_y_bounds, Some((20.0, 80.0)));
+        assert_eq!(al.x_ticks.major.len(), 3);
+        assert_eq!(al.y_ticks.major.len(), 3);
+
+        let pdf_clipped = render_pdf(&fig).expect("Tufte spine-clipped PDF should render");
+        assert_valid_pdf_17(&pdf_clipped);
+        assert_ne!(
+            pdf_clipped, pdf_full,
+            "spine-clipped PDF must differ from unclipped PDF"
+        );
+    }
 }
