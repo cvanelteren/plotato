@@ -265,7 +265,7 @@ def generate_basemaps_tissot_plate() -> Path:
         borders=True,
         rivers=True,
         lakes=True,
-        title="Physical Basemap · Robinson (NE 110m)",
+        title="Physical Basemap: Robinson (NE 110m)",
         titlesize=10.5,
     )
     ax_a.geo_scalebar(
@@ -291,7 +291,7 @@ def generate_basemaps_tissot_plate() -> Path:
     ax_b = axs[0, 1]
     ax_b.format(
         basemap="voyager",
-        title="Voyager · EqualEarth + Tissot (r = 450 km)",
+        title="Voyager: EqualEarth + Tissot (r = 450 km)",
         titlesize=10.5,
     )
     lon_eq, lat_eq = np.meshgrid(
@@ -315,7 +315,7 @@ def generate_basemaps_tissot_plate() -> Path:
     ax_c.format(
         basemap="blueprint",
         latlim=(-65.0, 74.0),
-        title="Blueprint · Mercator + Tissot (Conformal Inflation)",
+        title="Blueprint: Mercator + Tissot (Conformal Inflation)",
         titlesize=10.5,
     )
     lon_m, lat_m = np.meshgrid(
@@ -339,7 +339,7 @@ def generate_basemaps_tissot_plate() -> Path:
     ax_d.format(
         basemap="ocean",
         round=True,
-        title="Ocean · Polar Routes",
+        title="Ocean: Polar Routes",
         titlesize=10.5,
     )
 

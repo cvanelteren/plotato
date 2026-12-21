@@ -218,6 +218,6 @@
 <text x="871.56" y="278.61" font-size="8.00" fill="#24211e" text-anchor="start" dominant-baseline="central">126</text>
 <text x="896.34" y="283.49" font-size="6.90" fill="#766d63" text-anchor="start" dominant-baseline="central">[100..142]</text>
 <text x="793.08" y="28.78" font-size="10.00" fill="#000000" text-anchor="middle" dominant-baseline="central">Tufte Sparklines (IQR Band + Extrema)</text>
-<text x="490.51" y="11.09" font-size="10.80" font-weight="bold" fill="#000000" text-anchor="middle" dominant-baseline="central">Edward Tufte Classics in Plotato — Maximum Data-Ink Ratio (Range Frame · Slopegraph · Sparklines)</text>
+<text x="490.51" y="11.09" font-size="10.80" font-weight="bold" fill="#000000" text-anchor="middle" dominant-baseline="central">Edward Tufte Classics in Plotato (Range Frame, Slopegraph, Sparklines)</text>
 </g>
 </svg>
