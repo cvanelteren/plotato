@@ -8,6 +8,8 @@ import signalEmbed from "../data/embeds/signal_embed.html?raw";
 const headings = [
   { slug: "live-embeds", text: "Live portable web embeds" },
   { slug: "typst-papers", text: "Typst scientific papers" },
+  { slug: "dataframes-pandas", text: "DataFrames and pandas backend" },
+  { slug: "datetime-timeseries", text: "DateTime time-series" },
   { slug: "jupyter", text: "Jupyter notebooks" },
   { slug: "marimo", text: "Marimo reactive notebooks" },
   { slug: "batch-reports", text: "Cold-start CPU and batch reports" },
@@ -135,6 +137,108 @@ const typstDocCode = `#set text(font: "Libertinus Serif", size: 10pt)
 ) <fig-decay>
 
 See @fig-decay for the normalized exponential density.`;
+
+const pandasBackendCode = `import pandas as pd
+import plotato as plt
+
+pd.options.plotting.backend = "plotato"
+
+df = pd.DataFrame(
+    {"sensor_a": [1.2, 1.8, 1.5, 2.3], "sensor_b": [0.9, 1.1, 1.6, 1.9]},
+    index=pd.date_range("2025-01-01", periods=4, freq="ME"),
+)
+ax = df.plot(kind="line", title="Monthly sensor readings")
+ax.figure.save("pandas_lines.svg")`;
+
+const tabularDataCode = `import plotato as plt
+
+# Works with pandas, Polars, PyArrow, DuckDB relations, xarray, and plain dicts
+table = {
+    "time": [0, 1, 2, 0, 1, 2],
+    "val": [1.1, 1.8, 2.4, 0.9, 1.3, 1.7],
+    "group": ["A", "A", "A", "B", "B", "B"],
+}
+
+fig, ax = plt.subplots(refwidth=3.8)
+ax.plot("time", "val", data=table, hue="group")
+ax.legend(loc="ul")
+ax.format(xlabel="time", ylabel="val", title="Grouped tabular series")
+fig.save("tabular_hue.svg")`;
+
+const juliaTablesCode = `using Dates, Plotato
+
+# Accepts any Tables.jl / DataFrames.jl table, NamedTuple, Dict, or row vector
+df = (
+    time = [Date(2025, 1, 1), Date(2025, 2, 1), Date(2025, 3, 1)],
+    val = [12.4, 15.1, 14.3],
+)
+
+fig, ax = subplots(1, 1; figsize=(4.4, 3.0))
+plot!(ax, df, :time, :val; label="Sensor A", color="#e87d4b", linewidth=1.8)
+date_format!(ax, "%b %Y")
+format!(ax; title="Duck-typed table plot", ylabel="Value")
+savefig(fig, "julia_table.svg")`;
+
+const datetimePyCode = `from datetime import date, datetime
+import numpy as np
+import plotato as plt
+
+# Accepts datetime.date, datetime.datetime, np.datetime64, and pd.Timestamp
+dates = np.array(["2025-01-01", "2025-02-01", "2025-03-01", "2025-04-01", "2025-05-01"], dtype="datetime64[D]")
+vals = [10.4, 13.2, 12.1, 16.5, 15.8]
+
+fig, axs = plt.subplots(ncols=2, refwidth=3.4, share=False)
+
+axs[0].plot(dates, vals, color="#e87d4b", lw=1.8)
+axs[0].axvline(date(2025, 3, 1), color="#28b7b4", ls="--")
+axs[0].format(
+    xlim=(date(2025, 1, 1), date(2025, 5, 1)),
+    xlocator=plt.DateLocator("month"),
+    xformatter="%b %Y",
+    title="Monthly series",
+    ylabel="Signal",
+)
+
+times = [datetime(2025, 6, 1, h, 0) for h in range(0, 18, 3)]
+axs[1].plot(times, [2.1, 2.8, 3.4, 3.1, 2.6, 2.9], color="#5ec2b0", lw=1.8)
+axs[1].format(
+    xformatter=plt.DateFormatter("%H:%M", tz_offset_secs=3600),
+    title="UTC+1 clock labels",
+)
+fig.save("datetime_series.svg")`;
+
+const datetimeRustCode = `use plotato::{chrono::NaiveDate, PlotatoError, subplots};
+
+fn main() -> Result<(), PlotatoError> {
+    let dates = [
+        NaiveDate::from_ymd_opt(2025, 1, 1).unwrap(),
+        NaiveDate::from_ymd_opt(2025, 2, 1).unwrap(),
+        NaiveDate::from_ymd_opt(2025, 3, 1).unwrap(),
+        NaiveDate::from_ymd_opt(2025, 4, 1).unwrap(),
+    ];
+
+    let mut fig = subplots(1, 1);
+    fig.axes(0)
+        .plot_dates(&dates, &[10.4, 13.2, 12.1, 16.5], Some("Station A"))
+        .xlim_dates(dates[0], dates[3])
+        .xdate_format("%b %Y", 0)
+        .title("Rust chrono time-series")
+        .ylabel("Signal");
+
+    fig.save("rust_dates.svg")
+}`;
+
+const datetimeJuliaCode = `using Dates, Plotato
+
+dates = [Date(2025, 1, 1), Date(2025, 2, 1), Date(2025, 3, 1), Date(2025, 4, 1)]
+vals = [10.4, 13.2, 12.1, 16.5]
+
+fig, ax = subplots(1, 1; figsize=(4.6, 3.0))
+plot!(ax, dates, vals; label="Station A", color="#e87d4b", linewidth=1.8)
+xlim!(ax, Date(2025, 1, 1), Date(2025, 4, 1))
+date_format!(ax, "%b %Y"; tz_offset_secs=0)
+format!(ax; title="Julia Dates time-series", ylabel="Signal")
+savefig(fig, "julia_dates.svg")`;
 
 const jupyterCode = `import numpy as np
 import plotato as plt
@@ -363,6 +467,63 @@ PLOTATO_NO_RC=1 python build_figures.py`;
       <a href={withBase("/api#backends")}>export backends</a>.
     </figcaption>
   </figure>
+
+  <h2 id="dataframes-pandas">DataFrames and pandas backend</h2>
+  <p>
+    Set <code>pd.options.plotting.backend = "plotato"</code> to route pandas{" "}
+    <code>df.plot()</code> calls through Plotato. The backend supports <code>line</code>,{" "}
+    <code>bar</code>, <code>barh</code>, <code>hist</code>, <code>box</code>, <code>kde</code>,{" "}
+    <code>area</code>, <code>pie</code>, <code>scatter</code>, and <code>hexbin</code>.
+  </p>
+
+  <Code code={pandasBackendCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    You can also pass column names directly with <code>data=</code> and split series by group with{" "}
+    <code>hue=</code>. Plotato reads pandas, Polars, PyArrow, DuckDB relations, xarray datasets,
+    and plain dictionaries without converting tables to row loops.
+  </p>
+
+  <Code code={tabularDataCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    In Julia, <code>plot!</code>, <code>scatter!</code>, <code>bar!</code>, <code>hist!</code>,{" "}
+    <code>errorbar!</code>, and <code>fill_between!</code> accept duck-typed tables from{" "}
+    <code>DataFrames.jl</code>, <code>Tables.jl</code>, <code>NamedTuple</code>, and{" "}
+    <code>Dict</code> without adding extra package dependencies.
+  </p>
+
+  <Code code={juliaTablesCode} lang="julia" theme="github-dark-dimmed" />
+
+  <h2 id="datetime-timeseries">DateTime time-series</h2>
+  <p>
+    Pass Python <code>datetime.date</code>, <code>datetime.datetime</code>,{" "}
+    <code>np.datetime64</code>, or <code>pd.Timestamp</code> arrays directly to{" "}
+    <code>ax.plot()</code>. Plotato sets the axis scale to <code>datetime</code> automatically and
+    coerces date scalars in <code>xlim</code>, <code>axvline()</code>, <code>axvspan()</code>,{" "}
+    <code>text()</code>, and <code>annotate()</code>.
+  </p>
+  <p>
+    Format ticks in Rust by passing a strftime string such as <code>xformatter="%b %Y"</code>, or
+    use <code>DateFormatter(..., tz_offset_secs=...)</code> and <code>ConciseDateFormatter()</code>{" "}
+    with <code>DateLocator()</code>.
+  </p>
+
+  <Code code={datetimePyCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    The Rust crate provides <code>plot_dates()</code>, <code>plot_datetimes()</code>,{" "}
+    <code>xlim_dates()</code>, and <code>xdate_format()</code> using <code>chrono</code> types.
+  </p>
+
+  <Code code={datetimeRustCode} lang="rust" theme="github-dark-dimmed" />
+
+  <p>
+    In Julia, pass <code>Dates.Date</code> or <code>Dates.DateTime</code> vectors directly to{" "}
+    <code>plot!</code> and set tick labels with <code>date_format!</code>.
+  </p>
+
+  <Code code={datetimeJuliaCode} lang="julia" theme="github-dark-dimmed" />
 
   <h2 id="jupyter">Jupyter notebooks</h2>
   <p>
