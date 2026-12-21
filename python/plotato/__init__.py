@@ -163,7 +163,7 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "register_cmaps": (".colors", "register_cmaps"),
     "register_colors": (".colors", "register_colors"),
     "register_cycles": (".colors", "register_cycles"),
-    "register_fonts": (".colors", "register_fonts"),
+    "register_fonts": (".demos", "register_fonts"),
     "relative_luminance": (".colors", "relative_luminance"),
     "resolve_cmap_name": (".colors", "resolve_cmap_name"),
     "resolve_cycle_spec": (".colors", "resolve_cycle_spec"),

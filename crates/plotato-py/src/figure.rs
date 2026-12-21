@@ -2821,7 +2821,10 @@ impl FigureHandle {
         title_border = None,
         title_bbox = None,
         abc_border = None,
-        abc_bbox = None
+        abc_bbox = None,
+        x_spine_bounds = None,
+        y_spine_bounds = None,
+        inbounds = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn format_axes(
@@ -2892,6 +2895,9 @@ impl FigureHandle {
         title_bbox: Option<bool>,
         abc_border: Option<bool>,
         abc_bbox: Option<bool>,
+        x_spine_bounds: Option<(f64, f64)>,
+        y_spine_bounds: Option<(f64, f64)>,
+        inbounds: Option<bool>,
     ) -> PyResult<()> {
         let default_spines = self.spec.theme.axes_spines;
         let theme_cycle = self.spec.theme.cycle.clone();
@@ -2937,6 +2943,20 @@ impl FigureHandle {
             && (!a.is_finite() || !b.is_finite())
         {
             return Err(PyValueError::new_err("y_bounds values must be finite"));
+        }
+        if let Some((a, b)) = x_spine_bounds
+            && (!a.is_finite() || !b.is_finite())
+        {
+            return Err(PyValueError::new_err(
+                "x_spine_bounds values must be finite",
+            ));
+        }
+        if let Some((a, b)) = y_spine_bounds
+            && (!a.is_finite() || !b.is_finite())
+        {
+            return Err(PyValueError::new_err(
+                "y_spine_bounds values must be finite",
+            ));
         }
 
         let ax = self.axes_mut(axes_id)?;
@@ -3205,6 +3225,15 @@ impl FigureHandle {
         }
         if let Some(v) = abc_bbox {
             ax.config.abc_bbox = v;
+        }
+        if let Some(xsb) = x_spine_bounds {
+            ax.config.x_spine_bounds = Some(xsb);
+        }
+        if let Some(ysb) = y_spine_bounds {
+            ax.config.y_spine_bounds = Some(ysb);
+        }
+        if let Some(ib) = inbounds {
+            ax.config.inbounds = ib;
         }
         Ok(())
     }
