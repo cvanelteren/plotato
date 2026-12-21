@@ -12544,6 +12544,166 @@ class Axes:
             self._maybe_add_guides(None, legend=legend, legend_kw=legend_kw)
         return self
 
+    def fixed_points(
+        self,
+        x: Any,
+        y: Any,
+        stability: Any,
+        *,
+        labels: Sequence[str | None] | None = None,
+        color: Any = None,
+        bifurcation_color: Any = None,
+        s: float = 48.0,
+        size: float | None = None,
+        edgewidth: float = 1.6,
+        fontsize: float = 8.5,
+        show_legend: bool | None = None,
+        stable_label: str = "Stable",
+        unstable_label: str = "Unstable",
+        saddle_label: str = "Saddle / half-stable",
+        bifurcation_label: str = "Bifurcation",
+        zorder: int | None = None,
+        legend: Any = None,
+        legend_kw: dict[str, Any] | None = None,
+    ) -> Axes:
+        """Plot Strogatz-style equilibrium and bifurcation markers (filled/open/half-filled/diamond)."""
+        eff_size = float(size) if size is not None else float(s)
+        want_legend = legend is not None and legend is not False
+        eff_show_legend = (
+            bool(show_legend) if show_legend is not None else bool(want_legend)
+        )
+        lbl_list = (
+            [None if item is None else str(item) for item in labels]
+            if labels is not None
+            else None
+        )
+        self._handle.add_fixed_points(
+            self._id,
+            x,
+            y,
+            stability,
+            labels=lbl_list,
+            color=_coerce_single_color(color),
+            bifurcation_color=_coerce_single_color(bifurcation_color),
+            marker_size=eff_size,
+            edge_width=float(edgewidth),
+            label_fontsize=float(fontsize),
+            show_legend=eff_show_legend,
+            stable_label=str(stable_label),
+            unstable_label=str(unstable_label),
+            saddle_label=str(saddle_label),
+            bifurcation_label=str(bifurcation_label),
+            zorder=int(zorder) if zorder is not None else None,
+        )
+        if want_legend:
+            self._maybe_add_guides(None, legend=legend, legend_kw=legend_kw)
+        return self
+
+    equilibria = fixed_points
+
+    def bifurcation(
+        self,
+        x: Any,
+        y: Any,
+        stable: Any,
+        *,
+        color: Any = None,
+        unstable_color: Any = None,
+        lw: float = 2.0,
+        linewidth: float | None = None,
+        unstable_ls: str = "--",
+        unstable_linestyle: str | None = None,
+        mark_bifurcations: bool = True,
+        bifurcation_color: Any = None,
+        bifurcation_size: float = 48.0,
+        label: str | None = None,
+        stable_label: str | None = "Stable",
+        unstable_label: str | None = "Unstable",
+        alpha: float = 1.0,
+        zorder: int | None = None,
+        legend: Any = None,
+        legend_kw: dict[str, Any] | None = None,
+    ) -> Axes:
+        """Plot a bifurcation branch split into solid (stable) and dashed (unstable) segments."""
+        eff_lw = float(linewidth) if linewidth is not None else float(lw)
+        eff_uls = (
+            str(unstable_linestyle)
+            if unstable_linestyle is not None
+            else str(unstable_ls)
+        )
+        eff_stable_label = (
+            str(label)
+            if (label is not None and stable_label == "Stable")
+            else (str(stable_label) if stable_label is not None else None)
+        )
+        eff_unstable_label = str(unstable_label) if unstable_label is not None else None
+        self._handle.add_bifurcation(
+            self._id,
+            x,
+            y,
+            stable,
+            color=_coerce_single_color(color),
+            unstable_color=_coerce_single_color(unstable_color),
+            linewidth=eff_lw,
+            unstable_linestyle=eff_uls,
+            mark_bifurcations=bool(mark_bifurcations),
+            bifurcation_color=_coerce_single_color(bifurcation_color),
+            bifurcation_size=float(bifurcation_size),
+            stable_label=eff_stable_label,
+            unstable_label=eff_unstable_label,
+            alpha=float(alpha),
+            zorder=int(zorder) if zorder is not None else None,
+        )
+        if legend is not None and legend is not False:
+            self._maybe_add_guides(None, legend=legend, legend_kw=legend_kw)
+        return self
+
+    def trajectory(
+        self,
+        x: Any,
+        y: Any,
+        *,
+        color: Any = None,
+        lw: float = 1.6,
+        linewidth: float | None = None,
+        ls: str = "-",
+        linestyle: str | None = None,
+        alpha: float = 0.9,
+        arrows: int = 3,
+        n_arrows: int | None = None,
+        arrow_positions: Any = None,
+        arrow_size: float = 7.0,
+        start_marker: bool = False,
+        end_marker: bool = False,
+        label: str | None = None,
+        zorder: int | None = None,
+        legend: Any = None,
+        legend_kw: dict[str, Any] | None = None,
+    ) -> Axes:
+        """Plot a NaN-safe phase-space trajectory with normalized arc-length directional arrows."""
+        eff_lw = float(linewidth) if linewidth is not None else float(lw)
+        eff_ls = str(linestyle) if linestyle is not None else str(ls)
+        eff_n_arrows = int(n_arrows) if n_arrows is not None else int(arrows)
+        self._handle.add_trajectory(
+            self._id,
+            x,
+            y,
+            color=_coerce_single_color(color),
+            linewidth=eff_lw,
+            linestyle=eff_ls,
+            alpha=float(alpha),
+            n_arrows=eff_n_arrows,
+            arrow_positions=arrow_positions,
+            arrow_size=float(arrow_size),
+            start_marker=bool(start_marker),
+            end_marker=bool(end_marker),
+            label=str(label) if label is not None else None,
+            zorder=int(zorder) if zorder is not None else None,
+        )
+        if legend is not None and legend is not False:
+            self._maybe_add_guides(None, legend=legend, legend_kw=legend_kw)
+        return self
+
     def ridgeline(
         self,
         data: Any,

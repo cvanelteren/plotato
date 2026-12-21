@@ -35,22 +35,24 @@ pub use index::AxesIndex;
 pub use chrono;
 pub use plotato_core::{
     AbcConfig, AbcLocation, AnnotationSpec, AxesConfig, AxesProjection, AxesSpec, BackendKind,
-    BeeswarmConfig, BlandAltmanConfig, BoxGroupData, Camera3D, CardSpec, CelestialFrame,
-    ChordConfig, ChordLayout, ChordSector, ColorNorm, ColorbarExtend, ColorbarInset,
-    ColorbarInsetLoc, CoreError, CurvedQuiverConfig, CurvedQuiverResult, CurvedQuiverTrajectory,
-    FigureSpec, ForestConfig, ForestEntry, FormatterSpec, GeoProjection, GridCell, GridSpec,
-    GroupedBoxConfig, GroupedSeriesLayout, GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget,
-    InsetSpec, IntegratorKind, Interpolation, LegendEntry, LegendLocation, LegendSwatchKind,
-    LocatorSpec, PanelSpec, ParallelCoordsConfig, ParallelCoordsLayout, PatchSpec, PolarConfig,
-    QqPlotConfig, RadarConfig, RadarLayout, RaincloudConfig, RenderBackend, RenderOptions,
-    RenderOutput, RidgelineConfig, SQRT3_OVER_2, SankeyAlign, SankeyConfig, SankeyFlow,
-    SankeyLayout, SankeyNodeLayout, SankeyRibbonLayout, ScaleKind, SecondaryAxisSpec, SeriesSpec,
-    ShareMode, Side, SpineOffset, StepMode, TernaryConfig, ThemeOverride, TreemapConfig,
+    BeeswarmConfig, BifurcationConfig, BlandAltmanConfig, BoxGroupData, Camera3D, CardSpec,
+    CelestialFrame, ChordConfig, ChordLayout, ChordSector, ColorNorm, ColorbarExtend,
+    ColorbarInset, ColorbarInsetLoc, CoreError, CurvedQuiverConfig, CurvedQuiverResult,
+    CurvedQuiverTrajectory, FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry,
+    FormatterSpec, GeoProjection, GridCell, GridSpec, GroupedBoxConfig, GroupedSeriesLayout,
+    GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, InsetSpec, IntegratorKind,
+    Interpolation, LegendEntry, LegendLocation, LegendSwatchKind, LocatorSpec, PanelSpec,
+    ParallelCoordsConfig, ParallelCoordsLayout, PatchSpec, PolarConfig, QqPlotConfig, RadarConfig,
+    RadarLayout, RaincloudConfig, RenderBackend, RenderOptions, RenderOutput, RidgelineConfig,
+    SQRT3_OVER_2, SankeyAlign, SankeyConfig, SankeyFlow, SankeyLayout, SankeyNodeLayout,
+    SankeyRibbonLayout, ScaleKind, SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpineOffset,
+    StabilityKind, StepMode, TernaryConfig, ThemeOverride, TrajectoryConfig, TreemapConfig,
     TreemapRect, TwinKind, ViolinGroupData, ViolinSide, VolcanoConfig, WcsSpec, add_curved_arrow,
-    add_rounded_rect, apply_beeswarm, apply_beeswarm_with_theme, apply_bland_altman, apply_card,
-    apply_chord, apply_curved_quiver, apply_forest, apply_grouped_boxplot, apply_grouped_violin,
-    apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud, apply_ridgeline,
-    apply_sankey, apply_ternary_frame, apply_treemap, apply_volcano, barycentric_to_cartesian,
+    add_rounded_rect, apply_beeswarm, apply_beeswarm_with_theme, apply_bifurcation,
+    apply_bland_altman, apply_card, apply_chord, apply_curved_quiver, apply_fixed_points,
+    apply_forest, apply_grouped_boxplot, apply_grouped_violin, apply_parallel_coords, apply_qqplot,
+    apply_radar, apply_raincloud, apply_ridgeline, apply_sankey, apply_ternary_frame,
+    apply_trajectory, apply_treemap, apply_volcano, barycentric_to_cartesian,
     barycentric_to_cartesian_slice, bilinear_sample, cartesian_to_barycentric,
     cartesian_to_barycentric_slice, compute_beeswarm_offsets, compute_beeswarm_offsets_elliptical,
     compute_curved_quiver, compute_dodged_positions, compute_sankey_layout, is_dark_theme,
@@ -772,6 +774,109 @@ mod tests {
         let html = fig.to_html().expect("to_html");
         assert!(html.starts_with("<!doctype html>"));
         assert!(html.contains("Trade Flows"));
+
+        let png_cpu = fig.to_png_cpu(96.0).expect("to_png_cpu");
+        assert!(png_cpu.len() > 200);
+        assert_eq!(&png_cpu[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn dynamical_systems_primitives_export_all_backends() {
+        let mut fig = subplots(1, 3);
+        fig.size_in(12.0, 4.0)
+            .suptitle("Dynamical Systems Suite")
+            .share(ShareMode::None);
+
+        // 0: Fixed points (all 4 stability kinds + labels + legend)
+        let pts = vec![
+            FixedPoint::new(-1.0, 0.0, StabilityKind::Stable).with_label("Sink"),
+            FixedPoint::new(0.0, 0.0, StabilityKind::Unstable).with_label("Source"),
+            FixedPoint::new(1.0, 0.0, StabilityKind::Saddle).with_label("Saddle"),
+            FixedPoint::new(2.0, 0.5, StabilityKind::Bifurcation).with_label("Fold"),
+        ];
+        fig.axes(0)
+            .fixed_points(
+                &pts,
+                &FixedPointsConfig {
+                    show_legend: true,
+                    ..FixedPointsConfig::default()
+                },
+            )
+            .title("Equilibria")
+            .legend(LegendLocation::UpperLeft);
+
+        // 1: Pitchfork / transcritical bifurcation diagram
+        let r: Vec<f64> = (-20..=20).map(|i| i as f64 * 0.1).collect();
+        let y0 = vec![0.0; r.len()];
+        let st0: Vec<bool> = r.iter().map(|&rv| rv < 0.0).collect();
+        let r_pos: Vec<f64> = (0..=20).map(|i| i as f64 * 0.1).collect();
+        let y_pos: Vec<f64> = r_pos.iter().map(|&rv| rv.sqrt()).collect();
+        let y_neg: Vec<f64> = r_pos.iter().map(|&rv| -rv.sqrt()).collect();
+        let st_pos = vec![true; r_pos.len()];
+
+        fig.axes(1)
+            .bifurcation(&r, &y0, &st0, &BifurcationConfig::default())
+            .bifurcation(
+                &r_pos,
+                &y_pos,
+                &st_pos,
+                &BifurcationConfig {
+                    stable_label: None,
+                    unstable_label: None,
+                    ..BifurcationConfig::default()
+                },
+            )
+            .bifurcation(
+                &r_pos,
+                &y_neg,
+                &st_pos,
+                &BifurcationConfig {
+                    stable_label: None,
+                    unstable_label: None,
+                    ..BifurcationConfig::default()
+                },
+            )
+            .title("Pitchfork Bifurcation")
+            .legend(LegendLocation::UpperLeft);
+
+        // 2: Phase-space spiral trajectory with directional arrowheads & endpoints
+        let t: Vec<f64> = (0..120).map(|i| i as f64 * 0.08).collect();
+        let tx: Vec<f64> = t.iter().map(|&tv| (-0.15 * tv).exp() * tv.cos()).collect();
+        let ty: Vec<f64> = t.iter().map(|&tv| (-0.15 * tv).exp() * tv.sin()).collect();
+        fig.axes(2)
+            .trajectory(
+                &tx,
+                &ty,
+                &TrajectoryConfig {
+                    n_arrows: 4,
+                    start_marker: true,
+                    end_marker: true,
+                    label: Some("Spiral".to_string()),
+                    ..TrajectoryConfig::default()
+                },
+            )
+            .title("Phase Trajectory")
+            .legend(LegendLocation::UpperRight);
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.contains("Sink"));
+        assert!(svg.contains("Saddle"));
+        assert!(svg.contains("Fold"));
+        assert!(svg.contains("Pitchfork Bifurcation"));
+        assert!(svg.contains("Spiral"));
+
+        let pdf = fig.to_pdf().expect("to_pdf");
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        let typst = fig.to_typst().expect("to_typst");
+        assert!(typst.contains("#set page("));
+        assert!(typst.contains("Equilibria"));
+        assert!(typst.contains("Pitchfork Bifurcation"));
+
+        let html = fig.to_html().expect("to_html");
+        assert!(html.starts_with("<!doctype html>"));
+        assert!(html.contains("Phase Trajectory"));
 
         let png_cpu = fig.to_png_cpu(96.0).expect("to_png_cpu");
         assert!(png_cpu.len() > 200);

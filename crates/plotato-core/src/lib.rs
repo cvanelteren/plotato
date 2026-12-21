@@ -6,6 +6,7 @@ pub mod card;
 pub mod categorical;
 pub mod circular;
 pub mod distributions;
+pub mod dynamical;
 pub mod flow;
 pub mod norm;
 pub mod scale;
@@ -28,6 +29,10 @@ pub use circular::{
     RadarLayout, apply_chord, apply_parallel_coords, apply_radar,
 };
 pub use distributions::{RaincloudConfig, RidgelineConfig, apply_raincloud, apply_ridgeline};
+pub use dynamical::{
+    BifurcationConfig, FixedPoint, FixedPointsConfig, StabilityKind, TrajectoryConfig,
+    apply_bifurcation, apply_fixed_points, apply_trajectory,
+};
 pub use flow::{
     CurvedQuiverConfig, CurvedQuiverResult, CurvedQuiverTrajectory, IntegratorKind, SankeyAlign,
     SankeyConfig, SankeyFlow, SankeyLayout, SankeyNodeLayout, SankeyRibbonLayout, TreemapConfig,

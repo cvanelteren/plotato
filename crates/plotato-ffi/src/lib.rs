@@ -4,16 +4,17 @@
 //! Errors are stored in a thread-local buffer retrievable via [`plotato_last_error`].
 
 use plotato_core::{
-    AnnotationSpec, AxesSpec, BeeswarmConfig, BlandAltmanConfig, CardSpec, ChordConfig,
-    ColorbarExtend, CurvedQuiverConfig, FigureSpec, ForestConfig, ForestEntry, FormatterSpec,
-    GroupedBoxConfig, GroupedViolinConfig, GuideSpec, GuideTarget, Interpolation, LegendLocation,
-    ParallelCoordsConfig, QqPlotConfig, RadarConfig, RaincloudConfig, RidgelineConfig,
-    SankeyConfig, SankeyFlow, ScaleKind, SeriesSpec, Side, StepMode, TernaryConfig, TreemapConfig,
-    VolcanoConfig, apply_beeswarm_with_theme, apply_bland_altman, apply_card, apply_chord,
-    apply_curved_quiver, apply_forest, apply_grouped_boxplot, apply_grouped_violin,
-    apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud, apply_ridgeline,
-    apply_sankey, apply_ternary_frame, apply_treemap, apply_volcano,
-    barycentric_to_cartesian_slice, compute_hexbin, is_dark_theme,
+    AnnotationSpec, AxesSpec, BeeswarmConfig, BifurcationConfig, BlandAltmanConfig, CardSpec,
+    ChordConfig, ColorbarExtend, CurvedQuiverConfig, FigureSpec, FixedPoint, FixedPointsConfig,
+    ForestConfig, ForestEntry, FormatterSpec, GroupedBoxConfig, GroupedViolinConfig, GuideSpec,
+    GuideTarget, Interpolation, LegendLocation, ParallelCoordsConfig, QqPlotConfig, RadarConfig,
+    RaincloudConfig, RidgelineConfig, SankeyConfig, SankeyFlow, ScaleKind, SeriesSpec, Side,
+    StabilityKind, StepMode, TernaryConfig, TrajectoryConfig, TreemapConfig, VolcanoConfig,
+    apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card, apply_chord,
+    apply_curved_quiver, apply_fixed_points, apply_forest, apply_grouped_boxplot,
+    apply_grouped_violin, apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud,
+    apply_ridgeline, apply_sankey, apply_ternary_frame, apply_trajectory, apply_treemap,
+    apply_volcano, barycentric_to_cartesian_slice, compute_hexbin, is_dark_theme,
 };
 use plotato_style::{
     HatchPattern, LineStyle, MarkerShape, TextAlign, Theme, parse_color_with_cycle,
@@ -200,6 +201,32 @@ unsafe fn copy_usize_slice(
     let mut out = Vec::new();
     out.try_reserve_exact(n)
         .map_err(|_| format!("failed to allocate {n} lengths for `{name}`"))?;
+    if ptr.is_aligned() {
+        out.extend_from_slice(unsafe { slice::from_raw_parts(ptr, n) });
+    } else {
+        for i in 0..n {
+            out.push(unsafe { ptr.add(i).read_unaligned() });
+        }
+    }
+    Ok(out)
+}
+
+/// Copy `n` `i32` values from a foreign pointer into an owned `Vec<i32>`.
+unsafe fn copy_i32_slice(ptr: *const i32, n: usize, name: &str) -> Result<Vec<i32>, String> {
+    if n == 0 {
+        return Ok(Vec::new());
+    }
+    if ptr.is_null() {
+        return Err(format!("null pointer for `{name}` with length {n}"));
+    }
+    if n > MAX_F64_SLICE_LEN {
+        return Err(format!(
+            "length {n} for `{name}` exceeds maximum ({MAX_F64_SLICE_LEN})"
+        ));
+    }
+    let mut out = Vec::new();
+    out.try_reserve_exact(n)
+        .map_err(|_| format!("failed to allocate {n} i32 values for `{name}`"))?;
     if ptr.is_aligned() {
         out.extend_from_slice(unsafe { slice::from_raw_parts(ptr, n) });
     } else {
@@ -3487,6 +3514,175 @@ pub unsafe extern "C" fn plotato_add_radar(
     })
 }
 
+/// Add Strogatz-style equilibrium and bifurcation markers to subplot `ax_idx`.
+///
+/// `stability_codes`: `1=Stable`, `-1=Unstable`, `0=Saddle`, `2=Bifurcation`.
+/// `labels` may be `NULL` or an array of `n` optional UTF-8 strings.
+/// `color` may be `NULL`/empty; `marker_size <= 0.0` uses default (`48.0`).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_fixed_points(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    x: *const f64,
+    y: *const f64,
+    stability_codes: *const i32,
+    labels: *const *const c_char,
+    n: usize,
+    color: *const c_char,
+    marker_size: f64,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !marker_size.is_finite() {
+            return Err(format!(
+                "fixed_points marker_size must be finite, got {marker_size}"
+            ));
+        }
+        let xs = unsafe { copy_f64_slice(x, n, "x") }?;
+        let ys = unsafe { copy_f64_slice(y, n, "y") }?;
+        let codes = unsafe { copy_i32_slice(stability_codes, n, "stability_codes") }?;
+        let lbls = if labels.is_null() {
+            vec![String::new(); n]
+        } else {
+            unsafe { copy_cstr_array(labels, n, "labels") }?
+        };
+        let col_str = unsafe { cstr_nonempty(color, "color") }?;
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
+        let parsed_color = col_str
+            .as_deref()
+            .map(|c| parse_color_with_cycle(c, cycle).map_err(|e| e.to_string()))
+            .transpose()?;
+
+        let mut points = Vec::with_capacity(n);
+        for i in 0..n {
+            let stability = StabilityKind::from_code(codes[i]).map_err(|e| e.to_string())?;
+            let mut pt = FixedPoint::new(xs[i], ys[i], stability);
+            if !lbls[i].trim().is_empty() {
+                pt.label = Some(lbls[i].clone());
+            }
+            points.push(pt);
+        }
+
+        let mut cfg = FixedPointsConfig {
+            color: parsed_color,
+            ..FixedPointsConfig::default()
+        };
+        if marker_size > 0.0 {
+            cfg.marker_size = marker_size;
+        }
+        apply_fixed_points(ax, &points, &cfg, &theme).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+/// Add a bifurcation branch `(x, y)` partitioned by `stable_flags` (`!= 0` stable, `0` unstable)
+/// with zero-gap transition midpoints to subplot `ax_idx`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_bifurcation(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    x: *const f64,
+    y: *const f64,
+    stable_flags: *const i32,
+    n: usize,
+    color: *const c_char,
+    linewidth: f64,
+    mark_bifurcations: i32,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !linewidth.is_finite() {
+            return Err(format!(
+                "bifurcation linewidth must be finite, got {linewidth}"
+            ));
+        }
+        let xs = unsafe { copy_f64_slice(x, n, "x") }?;
+        let ys = unsafe { copy_f64_slice(y, n, "y") }?;
+        let flags = unsafe { copy_i32_slice(stable_flags, n, "stable_flags") }?;
+        let stable: Vec<bool> = flags.into_iter().map(|v| v != 0).collect();
+        let col_str = unsafe { cstr_nonempty(color, "color") }?;
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
+        let parsed_color = col_str
+            .as_deref()
+            .map(|c| parse_color_with_cycle(c, cycle).map_err(|e| e.to_string()))
+            .transpose()?;
+
+        let mut cfg = BifurcationConfig {
+            color: parsed_color,
+            mark_bifurcations: mark_bifurcations != 0,
+            ..BifurcationConfig::default()
+        };
+        if linewidth > 0.0 {
+            cfg.linewidth = linewidth;
+        }
+        apply_bifurcation(ax, &xs, &ys, &stable, &cfg, &theme).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
+/// Add a phase-space trajectory `(x, y)` with normalized arc-length directional arrowheads
+/// to subplot `ax_idx`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_add_trajectory(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    x: *const f64,
+    y: *const f64,
+    n: usize,
+    color: *const c_char,
+    linewidth: f64,
+    n_arrows: usize,
+    label: *const c_char,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if !linewidth.is_finite() {
+            return Err(format!(
+                "trajectory linewidth must be finite, got {linewidth}"
+            ));
+        }
+        let xs = unsafe { copy_f64_slice(x, n, "x") }?;
+        let ys = unsafe { copy_f64_slice(y, n, "y") }?;
+        let col_str = unsafe { cstr_nonempty(color, "color") }?;
+        let lbl_str = unsafe { cstr_nonempty(label, "label") }?;
+
+        let theme = fig.spec.effective_theme();
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let cycle = ax.config.cycle.as_ref().unwrap_or(&theme.cycle);
+        let parsed_color = col_str
+            .as_deref()
+            .map(|c| parse_color_with_cycle(c, cycle).map_err(|e| e.to_string()))
+            .transpose()?;
+
+        let mut cfg = TrajectoryConfig {
+            color: parsed_color,
+            n_arrows,
+            label: lbl_str,
+            ..TrajectoryConfig::default()
+        };
+        if linewidth > 0.0 {
+            cfg.linewidth = linewidth;
+        }
+        apply_trajectory(ax, &xs, &ys, &cfg, &theme).map_err(|e| e.to_string())?;
+        Ok(())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -5194,6 +5390,119 @@ mod tests {
 
         let svg = take_buffer_string(unsafe { plotato_render_svg(fig) });
         assert!(svg.contains("<svg"));
+
+        unsafe { plotato_figure_free(fig) };
+    }
+
+    #[test]
+    fn ffi_dynamical_systems_fixed_points_bifurcation_trajectory() {
+        let fig = plotato_figure_new(1, 3, 11.0, 3.8, 120.0);
+        assert!(!fig.is_null());
+
+        // Subplot 0: fixed points across all 4 codes
+        let fx = [-1.0, 0.0, 1.0, 2.0];
+        let fy = [0.0, 0.0, 0.0, 0.5];
+        let codes = [1_i32, -1, 0, 2];
+        let l0 = cstr("Sink");
+        let l1 = cstr("Source");
+        let l2 = cstr("Saddle");
+        let l3 = cstr("SN");
+        let lbl_ptrs = [l0.as_ptr(), l1.as_ptr(), l2.as_ptr(), l3.as_ptr()];
+        assert_eq!(
+            unsafe {
+                plotato_add_fixed_points(
+                    fig,
+                    0,
+                    fx.as_ptr(),
+                    fy.as_ptr(),
+                    codes.as_ptr(),
+                    lbl_ptrs.as_ptr(),
+                    fx.len(),
+                    ptr::null(),
+                    52.0,
+                )
+            },
+            0
+        );
+        // Invalid stability code returns -1
+        let bad_code = [9_i32];
+        assert_eq!(
+            unsafe {
+                plotato_add_fixed_points(
+                    fig,
+                    0,
+                    fx.as_ptr(),
+                    fy.as_ptr(),
+                    bad_code.as_ptr(),
+                    ptr::null(),
+                    1,
+                    ptr::null(),
+                    0.0,
+                )
+            },
+            -1
+        );
+        assert!(
+            last_error_string()
+                .unwrap()
+                .contains("invalid stability code")
+        );
+
+        // Subplot 1: bifurcation branch
+        let bx = [-2.0, -1.0, 0.0, 1.0, 2.0];
+        let by = [0.0, 0.0, 0.0, 0.0, 0.0];
+        let bstab = [1_i32, 1, 0, 0, 0];
+        let bcol = cstr("#1e293b");
+        assert_eq!(
+            unsafe {
+                plotato_add_bifurcation(
+                    fig,
+                    1,
+                    bx.as_ptr(),
+                    by.as_ptr(),
+                    bstab.as_ptr(),
+                    bx.len(),
+                    bcol.as_ptr(),
+                    2.2,
+                    1,
+                )
+            },
+            0
+        );
+
+        // Subplot 2: trajectory with directional arrows
+        let tx = [0.0, 0.8, 1.4, 1.8, 2.0];
+        let ty = [0.0, 0.9, 1.2, 0.8, 0.1];
+        let tlbl = cstr("Orbit");
+        let tcol = cstr("#2b5b84");
+        assert_eq!(
+            unsafe {
+                plotato_add_trajectory(
+                    fig,
+                    2,
+                    tx.as_ptr(),
+                    ty.as_ptr(),
+                    tx.len(),
+                    tcol.as_ptr(),
+                    1.8,
+                    3,
+                    tlbl.as_ptr(),
+                )
+            },
+            0
+        );
+
+        let svg = take_buffer_string(unsafe { plotato_render_svg(fig) });
+        assert!(svg.contains("<svg"));
+        assert!(svg.contains("Sink"));
+        assert!(svg.contains("Saddle"));
+        assert!(svg.contains("SN"));
+
+        let pdf = take_buffer_bytes(unsafe { plotato_render_pdf(fig) });
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        let png = take_buffer_bytes(unsafe { plotato_render_png_cpu(fig, 96.0) });
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
 
         unsafe { plotato_figure_free(fig) };
     }

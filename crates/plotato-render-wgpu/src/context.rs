@@ -112,6 +112,7 @@ pub fn marker_shape_id(shape: MarkerShape) -> Option<u32> {
         MarkerShape::Cross => Some(6),
         MarkerShape::Star => Some(7),
         MarkerShape::Hexagon => Some(8),
+        MarkerShape::HalfCircleLeft => Some(9),
     }
 }
 
@@ -394,6 +395,8 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let p = in.local_pt;
     let r = in.radius;
     var sd = 1e6;
+    var sd_ring = 1e6;
+    var use_custom_ring = false;
     var stroke_only = false;
 
     switch (in.shape_id) {
@@ -448,6 +451,13 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             let apothem = r * 1.08 * 0.8660254;
             sd = sd_pointy_hexagon(p, apothem);
         }
+        case 9u: {
+            // HalfCircleLeft: left semicircle filled + full circle outline ring
+            let sd_circle = length(p) - r;
+            sd = max(sd_circle, p.x);
+            sd_ring = sd_circle;
+            use_custom_ring = true;
+        }
         default: {
             sd = length(p) - r;
         }
@@ -465,9 +475,10 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
     let fill_cov = (1.0 - smoothstep(-aa, aa, sd)) * in.fill_color.a;
     var ring_cov = 0.0;
     if (in.edge_width > 0.0 && in.edge_color.a > 0.0) {
+        let r_sd = select(sd, sd_ring, use_custom_ring);
         let hw = 0.5 * in.edge_width;
-        let cov_outer = 1.0 - smoothstep(-aa, aa, sd - hw);
-        let cov_inner = 1.0 - smoothstep(-aa, aa, sd + hw);
+        let cov_outer = 1.0 - smoothstep(-aa, aa, r_sd - hw);
+        let cov_inner = 1.0 - smoothstep(-aa, aa, r_sd + hw);
         ring_cov = clamp(cov_outer - cov_inner, 0.0, 1.0) * in.edge_color.a;
     }
 

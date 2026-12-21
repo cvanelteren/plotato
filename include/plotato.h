@@ -868,6 +868,68 @@ int32_t plotato_add_radar(
     double fill_alpha
 );
 
+/**
+ * Add Strogatz-style equilibrium and bifurcation markers to subplot `ax_idx`.
+ *
+ * `stability_codes` has length `n` with values:
+ *   `1` = Stable (filled circle), `-1` = Unstable (open circle),
+ *   `0` = Saddle / half-stable (left half-filled circle),
+ *   `2` = Bifurcation (warm-copper diamond).
+ * `labels` may be `NULL` or an array of `n` optional NUL-terminated UTF-8 strings.
+ * `color` may be `NULL` or empty for the theme's default ink color.
+ * Pass `marker_size <= 0.0` for default (`48.0` pt^2).
+ */
+int32_t plotato_add_fixed_points(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *x,
+    const double *y,
+    const int32_t *stability_codes,
+    const char *const *labels,
+    size_t n,
+    const char *color,
+    double marker_size
+);
+
+/**
+ * Add a bifurcation branch `(x, y)` partitioned by `stable_flags` (`!= 0` solid stable,
+ * `0` dashed unstable) with zero-gap transition midpoints to subplot `ax_idx`.
+ *
+ * `color` may be `NULL` or empty for the next theme cycle color.
+ * Pass `linewidth <= 0.0` for default (`2.0` pt).
+ * Pass non-zero `mark_bifurcations` to mark stability-flip transitions with bifurcation diamonds.
+ */
+int32_t plotato_add_bifurcation(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *x,
+    const double *y,
+    const int32_t *stable_flags,
+    size_t n,
+    const char *color,
+    double linewidth,
+    int32_t mark_bifurcations
+);
+
+/**
+ * Add a NaN-safe phase-space trajectory `(x, y)` with normalized arc-length
+ * directional arrowheads to subplot `ax_idx`.
+ *
+ * `color` and `label` may be `NULL` or empty for defaults.
+ * Pass `linewidth <= 0.0` for default (`1.6` pt).
+ */
+int32_t plotato_add_trajectory(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *x,
+    const double *y,
+    size_t n,
+    const char *color,
+    double linewidth,
+    size_t n_arrows,
+    const char *label
+);
+
 /** Render `fig` to publication vector SVG (UTF-8). */
 PlotatoBuffer plotato_render_svg(const PlotatoFigure *fig);
 

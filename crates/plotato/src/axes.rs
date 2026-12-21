@@ -1,16 +1,17 @@
 use plotato_core::{
-    AnnotationSpec, AxesProjection, AxesSpec, BeeswarmConfig, BlandAltmanConfig, BoxGroupData,
-    Camera3D, CardSpec, ChordConfig, ColorbarExtend, CoreError, CurvedQuiverConfig, FigureSpec,
-    ForestConfig, ForestEntry, FormatterSpec, GeoProjection, GroupedBoxConfig, GroupedViolinConfig,
-    GuideTarget, InsetSpec, Interpolation, LegendLocation, LocatorSpec, PanelSpec,
-    ParallelCoordsConfig, PatchSpec, PolarConfig, QqPlotConfig, RadarConfig, RaincloudConfig,
-    RidgelineConfig, SankeyConfig, SankeyFlow, ScaleKind, SeriesSpec, Side, StepMode,
-    TernaryConfig, TreemapConfig, TwinKind, ViolinGroupData, VolcanoConfig, add_curved_arrow,
-    add_rounded_rect, apply_beeswarm_with_theme, apply_bland_altman, apply_card, apply_chord,
-    apply_curved_quiver, apply_forest, apply_grouped_boxplot, apply_grouped_violin,
-    apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud, apply_ridgeline,
-    apply_sankey, apply_ternary_frame, apply_treemap, apply_volcano,
-    barycentric_to_cartesian_slice, is_dark_theme,
+    AnnotationSpec, AxesProjection, AxesSpec, BeeswarmConfig, BifurcationConfig, BlandAltmanConfig,
+    BoxGroupData, Camera3D, CardSpec, ChordConfig, ColorbarExtend, CoreError, CurvedQuiverConfig,
+    FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry, FormatterSpec,
+    GeoProjection, GroupedBoxConfig, GroupedViolinConfig, GuideTarget, InsetSpec, Interpolation,
+    LegendLocation, LocatorSpec, PanelSpec, ParallelCoordsConfig, PatchSpec, PolarConfig,
+    QqPlotConfig, RadarConfig, RaincloudConfig, RidgelineConfig, SankeyConfig, SankeyFlow,
+    ScaleKind, SeriesSpec, Side, StepMode, TernaryConfig, TrajectoryConfig, TreemapConfig,
+    TwinKind, ViolinGroupData, VolcanoConfig, add_curved_arrow, add_rounded_rect,
+    apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card, apply_chord,
+    apply_curved_quiver, apply_fixed_points, apply_forest, apply_grouped_boxplot,
+    apply_grouped_violin, apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud,
+    apply_ridgeline, apply_sankey, apply_ternary_frame, apply_trajectory, apply_treemap,
+    apply_volcano, barycentric_to_cartesian_slice, is_dark_theme,
 };
 use plotato_style::{
     Color, HatchPattern, LineStyle, MarkerShape, SpineVisibility, TextAlign, parse_color_with_cycle,
@@ -1468,6 +1469,91 @@ impl<'a> AxesHandle<'a> {
     ) -> Result<&mut Self, PlotatoError> {
         let theme = self.spec.effective_theme();
         apply_radar(self.spec_mut(), axes_labels, series, cfg, &theme)?;
+        Ok(self)
+    }
+
+    /// Plot Strogatz-style equilibrium and bifurcation markers on this subplot.
+    ///
+    /// # Panics
+    /// Panics if `cfg` has invalid parameters (e.g. non-positive `marker_size`).
+    /// Use [`AxesHandle::try_fixed_points`] for fallible error handling.
+    pub fn fixed_points(&mut self, points: &[FixedPoint], cfg: &FixedPointsConfig) -> &mut Self {
+        self.try_fixed_points(points, cfg)
+            .expect("fixed_points specification must be valid")
+    }
+
+    /// Fallibly plot Strogatz-style equilibrium and bifurcation markers on this subplot.
+    pub fn try_fixed_points(
+        &mut self,
+        points: &[FixedPoint],
+        cfg: &FixedPointsConfig,
+    ) -> Result<&mut Self, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        apply_fixed_points(self.spec_mut(), points, cfg, &theme)?;
+        Ok(self)
+    }
+
+    /// Plot a bifurcation branch `(x, y)` partitioned by boolean `stable` flags into solid
+    /// (stable) and dashed (unstable) segments with zero-gap transition midpoints.
+    ///
+    /// # Panics
+    /// Panics if `x`, `y`, and `stable` lengths mismatch or `cfg.linewidth <= 0`.
+    /// Use [`AxesHandle::try_bifurcation`] for fallible error handling.
+    pub fn bifurcation(
+        &mut self,
+        x: impl AsRef<[f64]>,
+        y: impl AsRef<[f64]>,
+        stable: impl AsRef<[bool]>,
+        cfg: &BifurcationConfig,
+    ) -> &mut Self {
+        self.try_bifurcation(x, y, stable, cfg)
+            .expect("bifurcation specification must be valid")
+    }
+
+    /// Fallibly plot a bifurcation branch on this subplot.
+    pub fn try_bifurcation(
+        &mut self,
+        x: impl AsRef<[f64]>,
+        y: impl AsRef<[f64]>,
+        stable: impl AsRef<[bool]>,
+        cfg: &BifurcationConfig,
+    ) -> Result<&mut Self, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        apply_bifurcation(
+            self.spec_mut(),
+            x.as_ref(),
+            y.as_ref(),
+            stable.as_ref(),
+            cfg,
+            &theme,
+        )?;
+        Ok(self)
+    }
+
+    /// Plot a phase-space trajectory `(x, y)` with normalized arc-length directional arrowheads.
+    ///
+    /// # Panics
+    /// Panics if `x` and `y` lengths mismatch or `cfg` has invalid numeric parameters.
+    /// Use [`AxesHandle::try_trajectory`] for fallible error handling.
+    pub fn trajectory(
+        &mut self,
+        x: impl AsRef<[f64]>,
+        y: impl AsRef<[f64]>,
+        cfg: &TrajectoryConfig,
+    ) -> &mut Self {
+        self.try_trajectory(x, y, cfg)
+            .expect("trajectory specification must be valid")
+    }
+
+    /// Fallibly plot a phase-space trajectory on this subplot.
+    pub fn try_trajectory(
+        &mut self,
+        x: impl AsRef<[f64]>,
+        y: impl AsRef<[f64]>,
+        cfg: &TrajectoryConfig,
+    ) -> Result<&mut Self, PlotatoError> {
+        let theme = self.spec.effective_theme();
+        apply_trajectory(self.spec_mut(), x.as_ref(), y.as_ref(), cfg, &theme)?;
         Ok(self)
     }
 }

@@ -46,6 +46,7 @@ pub enum MarkerShape {
     Cross,
     Star,
     Hexagon,
+    HalfCircleLeft,
 }
 
 impl MarkerShape {
@@ -61,6 +62,9 @@ impl MarkerShape {
             "x" | "X" | "cross" => Some(Self::Cross),
             "*" | "star" => Some(Self::Star),
             "h" | "H" | "hexagon" => Some(Self::Hexagon),
+            "half" | "half_circle" | "half_circle_left" | "half-circle" | "half-circle-left" => {
+                Some(Self::HalfCircleLeft)
+            }
             _ => None,
         }
     }
@@ -479,6 +483,14 @@ mod tests {
             Some(MarkerShape::TriangleUp)
         );
         assert_eq!(MarkerShape::from_str_spec("D"), Some(MarkerShape::Diamond));
+        assert_eq!(
+            MarkerShape::from_str_spec("half"),
+            Some(MarkerShape::HalfCircleLeft)
+        );
+        assert_eq!(
+            MarkerShape::from_str_spec("half_circle_left"),
+            Some(MarkerShape::HalfCircleLeft)
+        );
         assert_eq!(MarkerShape::from_str_spec("unknown"), None);
     }
 

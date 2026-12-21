@@ -760,6 +760,38 @@ fn rasterize_dense_scatter_to_pdf<I>(
                     }
                 }
             }
+            MarkerShape::HalfCircleLeft => {
+                let r_in = (rp - 0.5).max(0.0);
+                let r_out = rp + 0.5;
+                let r_in_sq = r_in * r_in;
+                let r_out_sq = r_out * r_out;
+                let edge_in = edge_rgba.map(|e| (rp - e.4).max(0.0));
+                for iy in y0..=y1 {
+                    let dy = (iy as f32 + 0.5) - py;
+                    let dy2 = dy * dy;
+                    let row = iy * w;
+                    for ix in x0..=x1 {
+                        let dx = (ix as f32 + 0.5) - px;
+                        let d2 = dx * dx + dy2;
+                        if d2 > r_out_sq {
+                            continue;
+                        }
+                        let idx = (row + ix) * 4;
+                        let cov = if d2 <= r_in_sq {
+                            255
+                        } else {
+                            ((r_out - d2.sqrt()).clamp(0.0, 1.0) * 255.0 + 0.5) as u32
+                        };
+                        if let (Some((er, eg, eb, ea, _)), Some(ein)) = (edge_rgba, edge_in)
+                            && d2 >= ein * ein
+                        {
+                            blend_premul_pixel(&mut buf, idx, er, eg, eb, ea, cov);
+                        } else if dx <= 0.0 {
+                            blend_premul_pixel(&mut buf, idx, fr, fg, fb, fa, cov);
+                        }
+                    }
+                }
+            }
             MarkerShape::None => {}
         }
     }
@@ -865,7 +897,17 @@ fn push_marker_to_builder(pb: &mut PathBuilder, x: f32, y: f32, r: f32, shape: M
             }
             pb.close();
         }
+        MarkerShape::HalfCircleLeft => push_half_circle_left_path(pb, x, y, r),
     }
+}
+
+fn push_half_circle_left_path(pb: &mut PathBuilder, cx: f32, cy: f32, r: f32) {
+    const K: f32 = 0.552_284_8;
+    let kr = K * r;
+    pb.move_to(cx, cy - r);
+    pb.cubic_to(cx - kr, cy - r, cx - r, cy - kr, cx - r, cy);
+    pb.cubic_to(cx - r, cy + kr, cx - kr, cy + r, cx, cy + r);
+    pb.close();
 }
 
 fn fill_stroke_polygon(
@@ -1019,6 +1061,28 @@ fn draw_marker(
                 LineCap::Round,
             );
         }
+        MarkerShape::HalfCircleLeft => {
+            if fill.a > 0.0 {
+                let mut pb = PathBuilder::new();
+                push_half_circle_left_path(&mut pb, x, y, r);
+                if let Some(path) = pb.finish() {
+                    surface.set_fill(Some(make_fill(fill)));
+                    surface.set_stroke(None);
+                    surface.draw_path(&path);
+                }
+            }
+            if let Some((ec, ew)) = edge
+                && let Some(s) = make_stroke(ec, ew, &[], LineCap::Round, LineJoin::Round)
+            {
+                let mut pb = PathBuilder::new();
+                push_circle_path(&mut pb, x, y, r);
+                if let Some(path) = pb.finish() {
+                    surface.set_fill(None);
+                    surface.set_stroke(Some(s));
+                    surface.draw_path(&path);
+                }
+            }
+        }
         _ => {
             let mut pb = PathBuilder::new();
             match shape {
@@ -1081,7 +1145,10 @@ fn draw_marker(
                     }
                     pb.close();
                 }
-                MarkerShape::None | MarkerShape::Plus | MarkerShape::Cross => unreachable!(),
+                MarkerShape::None
+                | MarkerShape::Plus
+                | MarkerShape::Cross
+                | MarkerShape::HalfCircleLeft => unreachable!(),
             }
             if let Some(path) = pb.finish() {
                 let f = (fill.a > 0.0).then(|| make_fill(fill));
@@ -3197,26 +3264,38 @@ fn render_patches_2d(
                     mapper.map_point(xytext[0], xytext[1]),
                     mapper.map_point(*x, *y),
                 ) {
-                    let lw = linewidth.max(0.5);
-                    if let Some(base) = draw_arrowhead(
-                        surface,
-                        p_tail,
-                        p_tip,
-                        *color,
-                        head_length.max(1.5),
-                        head_width.max(1.5),
-                        0.65,
-                    ) {
-                        stroke_line(
+                    if *linewidth > 0.0 {
+                        let lw = linewidth.max(0.5);
+                        if let Some(base) = draw_arrowhead(
                             surface,
-                            p_tail[0],
-                            p_tail[1],
-                            base[0],
-                            base[1],
+                            p_tail,
+                            p_tip,
                             *color,
-                            lw,
-                            &[],
-                            LineCap::Butt,
+                            head_length.max(1.5),
+                            head_width.max(1.5),
+                            0.65,
+                        ) {
+                            stroke_line(
+                                surface,
+                                p_tail[0],
+                                p_tail[1],
+                                base[0],
+                                base[1],
+                                *color,
+                                lw,
+                                &[],
+                                LineCap::Butt,
+                            );
+                        }
+                    } else {
+                        draw_arrowhead(
+                            surface,
+                            p_tail,
+                            p_tip,
+                            *color,
+                            head_length.max(1.5),
+                            head_width.max(1.5),
+                            f64::INFINITY,
                         );
                     }
                     if let Some(txt) = text.as_deref().filter(|s| !s.is_empty()) {
@@ -3377,8 +3456,10 @@ fn render_series_2d(
                     rasterize_dense_scatter_to_pdf(surface, mapper.plot_box, *marker, edge, pts);
                 } else {
                     let is_stroke_only = matches!(marker, MarkerShape::Plus | MarkerShape::Cross);
+                    let is_half_circle = *marker == MarkerShape::HalfCircleLeft;
                     let mut batcher =
                         ColorPathBatcher::with_capacity(if c_values.is_some() { 256 } else { 1 });
+                    let mut ring_pb = (is_half_circle && edge.is_some()).then(PathBuilder::new);
                     for i in 0..n {
                         let Some([cx, cy]) = mapper.map_point(x[i], y[i]) else {
                             continue;
@@ -3399,10 +3480,24 @@ fn render_series_2d(
                         let r = 0.5 * area.sqrt();
                         let pb = batcher.bucket_mut(fill);
                         push_marker_to_builder(pb, cx as f32, cy as f32, r as f32, *marker);
+                        if let Some(ref mut rpb) = ring_pb {
+                            push_circle_path(rpb, cx as f32, cy as f32, r as f32);
+                        }
                     }
                     if is_stroke_only {
                         let sw = edge.map(|(_, w)| w).unwrap_or(1.1).max(0.8);
                         batcher.flush_stroke(surface, sw);
+                    } else if is_half_circle {
+                        batcher.flush_fill_stroke(surface, None, None);
+                        if let (Some(rpb), Some((ec, ew))) = (ring_pb, edge)
+                            && let Some(path) = rpb.finish()
+                            && let Some(s) =
+                                make_stroke(ec, ew, &[], LineCap::Round, LineJoin::Round)
+                        {
+                            surface.set_fill(None);
+                            surface.set_stroke(Some(s));
+                            surface.draw_path(&path);
+                        }
                     } else {
                         batcher.flush_fill_stroke(surface, edge, None);
                     }
@@ -6893,25 +6988,37 @@ fn render_axes_polar(
                     if let (Some(p_tail), Some(p_tip)) =
                         (map_polar(xytext[0], xytext[1]), map_polar(*x, *y))
                     {
-                        if let Some(base) = draw_arrowhead(
-                            surface,
-                            p_tail,
-                            p_tip,
-                            *color,
-                            head_length.max(1.5),
-                            head_width.max(1.5),
-                            0.65,
-                        ) {
-                            stroke_line(
+                        if *linewidth > 0.0 {
+                            if let Some(base) = draw_arrowhead(
                                 surface,
-                                p_tail[0],
-                                p_tail[1],
-                                base[0],
-                                base[1],
+                                p_tail,
+                                p_tip,
                                 *color,
-                                linewidth.max(0.5),
-                                &[],
-                                LineCap::Butt,
+                                head_length.max(1.5),
+                                head_width.max(1.5),
+                                0.65,
+                            ) {
+                                stroke_line(
+                                    surface,
+                                    p_tail[0],
+                                    p_tail[1],
+                                    base[0],
+                                    base[1],
+                                    *color,
+                                    linewidth.max(0.5),
+                                    &[],
+                                    LineCap::Butt,
+                                );
+                            }
+                        } else {
+                            draw_arrowhead(
+                                surface,
+                                p_tail,
+                                p_tip,
+                                *color,
+                                head_length.max(1.5),
+                                head_width.max(1.5),
+                                f64::INFINITY,
                             );
                         }
                         if let Some(txt) = text.as_deref().filter(|s| !s.is_empty()) {
@@ -10751,25 +10858,37 @@ fn render_geo_patch(
             if let (Some(p_tail), Some(p_tip)) =
                 (map_lonlat(xytext[0], xytext[1]), map_lonlat(*x, *y))
             {
-                if let Some(base) = draw_arrowhead(
-                    surface,
-                    p_tail,
-                    p_tip,
-                    *color,
-                    head_length.max(1.5),
-                    head_width.max(1.5),
-                    0.65,
-                ) {
-                    stroke_line(
+                if *linewidth > 0.0 {
+                    if let Some(base) = draw_arrowhead(
                         surface,
-                        p_tail[0],
-                        p_tail[1],
-                        base[0],
-                        base[1],
+                        p_tail,
+                        p_tip,
                         *color,
-                        linewidth.max(0.5),
-                        &[],
-                        LineCap::Butt,
+                        head_length.max(1.5),
+                        head_width.max(1.5),
+                        0.65,
+                    ) {
+                        stroke_line(
+                            surface,
+                            p_tail[0],
+                            p_tail[1],
+                            base[0],
+                            base[1],
+                            *color,
+                            linewidth.max(0.5),
+                            &[],
+                            LineCap::Butt,
+                        );
+                    }
+                } else {
+                    draw_arrowhead(
+                        surface,
+                        p_tail,
+                        p_tip,
+                        *color,
+                        head_length.max(1.5),
+                        head_width.max(1.5),
+                        f64::INFINITY,
                     );
                 }
                 if let Some(txt) = text.as_deref().filter(|s| !s.is_empty()) {
