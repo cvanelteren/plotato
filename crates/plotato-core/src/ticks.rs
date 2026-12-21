@@ -717,14 +717,15 @@ impl DateInterval {
     }
 }
 
-fn parse_date_interval(name: &str) -> Option<DateInterval> {
+fn parse_date_interval(name: &str, step: usize) -> Option<DateInterval> {
+    let mult = step.max(1).min(1000);
     match name.trim().to_ascii_lowercase().as_str() {
-        "year" | "years" => Some(DateInterval::Years(1)),
-        "month" | "months" => Some(DateInterval::Months(1)),
-        "day" | "days" => Some(DateInterval::Seconds(86400.0)),
-        "hour" | "hours" => Some(DateInterval::Seconds(3600.0)),
-        "minute" | "minutes" => Some(DateInterval::Seconds(60.0)),
-        "second" | "seconds" => Some(DateInterval::Seconds(1.0)),
+        "year" | "years" => Some(DateInterval::Years(mult as i32)),
+        "month" | "months" => Some(DateInterval::Months(mult as u32)),
+        "day" | "days" => Some(DateInterval::Seconds(86400.0 * mult as f64)),
+        "hour" | "hours" => Some(DateInterval::Seconds(3600.0 * mult as f64)),
+        "minute" | "minutes" => Some(DateInterval::Seconds(60.0 * mult as f64)),
+        "second" | "seconds" => Some(DateInterval::Seconds(mult as f64)),
         _ => None,
     }
 }
@@ -1418,6 +1419,7 @@ fn timestamp_to_fixed_offset_dt(val: f64, tz_offset_secs: i32) -> Option<DateTim
     let dt_utc = DateTime::from_timestamp(secs, nanos)?;
     let offset = FixedOffset::east_opt(tz_offset_secs)
         .unwrap_or_else(|| FixedOffset::east_opt(0).expect("UTC offset 0 is valid"));
+    dt_utc.naive_utc().checked_add_offset(offset)?;
     Some(dt_utc.with_timezone(&offset))
 }
 
@@ -2124,8 +2126,14 @@ pub fn compute_ticks_with_spec(
         }
         Some(LocatorSpec::Log { base }) => compute_log_ticks(min, max, *base, target_count.max(2)),
         Some(LocatorSpec::DateTime { interval, count }) => {
-            let n = count.unwrap_or(target_count).max(2);
-            let fixed = interval.as_deref().and_then(parse_date_interval);
+            let fixed = interval
+                .as_deref()
+                .and_then(|name| parse_date_interval(name, count.unwrap_or(1)));
+            let n = if fixed.is_some() {
+                target_count.max(2)
+            } else {
+                count.unwrap_or(target_count).max(2)
+            };
             compute_datetime_ticks_with_interval(min, max, n, fixed)
         }
     };

@@ -4083,6 +4083,11 @@ class Figure:
         if cb_formatter is not None:
             cb_extra_kw["formatter"] = cb_formatter
 
+        eff_extend = (
+            extend
+            if extend is not None
+            else (getattr(mappable, "extend", None) if mappable is not None else None)
+        )
         cb_kw: dict[str, Any] = {
             "side": eff_side,
             "colormap": resolved_cmap,
@@ -4092,7 +4097,9 @@ class Figure:
             "ticks": eff_ticks,
             "width_pt": _coerce_unit_pt(width),
             "pad_pt": _coerce_unit_pt(pad),
-            "extend": str(extend).strip().lower() if extend is not None else None,
+            "extend": str(eff_extend).strip().lower()
+            if eff_extend is not None
+            else None,
             "length": eff_length,
             "frameon": bool(eff_frame) if eff_frame is not None else None,
             "framealpha": float(framealpha) if framealpha is not None else None,
@@ -4354,7 +4361,9 @@ class Figure:
                 if (
                     self._grid is not None
                     and 0 <= r0 < self._nrows
+                    and r1 <= self._nrows
                     and 0 <= c0 < self._ncols
+                    and c1 <= self._ncols
                 ):
                     anchor = self._grid[r0, c0]
                     if rowspan > 1 or colspan > 1:

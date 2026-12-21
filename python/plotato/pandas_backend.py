@@ -19,9 +19,23 @@ from .data import (
     _to_numpy_1d,
     compute_dodged_offsets,
     is_datetime_array,
+    is_datetime_scalar,
     to_numeric_or_categorical,
 )
 from .figure import AxesGrid, subplots
+
+_FALLBACK_CYCLE = (
+    "#1f77b4",
+    "#ff7f0e",
+    "#2ca02c",
+    "#d62728",
+    "#9467bd",
+    "#8c564b",
+    "#e377c2",
+    "#7f7f7f",
+    "#bcbd22",
+    "#17becf",
+)
 
 _VALID_KINDS = frozenset(
     {
@@ -102,14 +116,21 @@ def _select_df_columns(
 ) -> list[Any]:
     cols = list(data.columns)
     if y is not None:
-        if isinstance(y, (str, int, np.integer)) and y in data.columns:
-            return [y]
+        try:
+            if y in data.columns:
+                return [y]
+        except TypeError:
+            pass
         if isinstance(y, (int, np.integer)) and not isinstance(y, bool):
             return [cols[int(y)]]
         if isinstance(y, (Sequence, np.ndarray)) and not isinstance(y, (str, bytes)):
             resolved: list[Any] = []
             for item in y:
-                if item in data.columns:
+                try:
+                    in_cols = item in data.columns
+                except TypeError:
+                    in_cols = False
+                if in_cols:
                     resolved.append(item)
                 elif isinstance(item, (int, np.integer)) and not isinstance(item, bool):
                     resolved.append(cols[int(item)])
@@ -159,7 +180,14 @@ def _is_non_numeric_labels(arr: np.ndarray) -> bool:
     if arr.dtype.kind in ("U", "S", "T"):
         return True
     if arr.dtype == object:
-        return any(isinstance(v, (str, bytes)) for v in arr)
+        for v in arr.ravel():
+            if v is None:
+                continue
+            if isinstance(v, (bool, int, float, np.number)):
+                return False
+            if is_datetime_scalar(v):
+                return False
+            return True
     return False
 
 
@@ -363,14 +391,32 @@ def _plot_single_axes(
             cols = [
                 _resolve_color_for_col(color, lbl, i) for i, lbl in enumerate(labels)
             ]
-            if any(c_item is not None for c_item in cols):
-                kw["color"] = cols
-            if any(lbl is not None for lbl in labels):
-                kw["label"] = [
-                    lbl if lbl is not None else f"Series {i}"
-                    for i, lbl in enumerate(labels)
-                ]
-            ax.hist(arrays, **kw)
+            has_custom_cols = any(c_item is not None for c_item in cols)
+            if has_custom_cols and not stacked:
+                for i, (arr, lbl) in enumerate(zip(arrays, labels)):
+                    per_kw = dict(kw)
+                    if cols[i] is not None:
+                        per_kw["color"] = cols[i]
+                    if lbl is not None:
+                        per_kw["label"] = lbl
+                    elif any(l_item is not None for l_item in labels):
+                        per_kw["label"] = f"Series {i}"
+                    ax.hist(arr, **per_kw)
+            else:
+                if has_custom_cols:
+                    filled_cols = [
+                        c_item
+                        if c_item is not None
+                        else _FALLBACK_CYCLE[i % len(_FALLBACK_CYCLE)]
+                        for i, c_item in enumerate(cols)
+                    ]
+                    kw["cycle"] = filled_cols
+                if any(lbl is not None for lbl in labels):
+                    kw["label"] = [
+                        lbl if lbl is not None else f"Series {i}"
+                        for i, lbl in enumerate(labels)
+                    ]
+                ax.hist(arrays, **kw)
         return n_series > 1
 
     if kind == "box":
@@ -436,7 +482,12 @@ def _plot_single_axes(
                 _resolve_color_for_col(color, lbl, i) for i, lbl in enumerate(labels)
             ]
             if any(c_item is not None for c_item in cols):
-                kw["colors"] = cols
+                kw["colors"] = [
+                    c_item
+                    if c_item is not None
+                    else _FALLBACK_CYCLE[i % len(_FALLBACK_CYCLE)]
+                    for i, c_item in enumerate(cols)
+                ]
             ax.area(x_num, y_mat, **kw)
         if x_cats is not None:
             ax.format(
