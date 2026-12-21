@@ -770,13 +770,13 @@ impl<'a> AxesHandle<'a> {
 
     /// Set Tufte-style X spine clipping bounds `(lo, hi)` without altering data `xlim`.
     pub fn xbounds(&mut self, lo: f64, hi: f64) -> &mut Self {
-        self.spec_mut().config.x_spine_bounds = Some((lo, hi));
+        self.spec_mut().config.x_bounds = Some((lo, hi));
         self
     }
 
     /// Set Tufte-style Y spine clipping bounds `(lo, hi)` without altering data `ylim`.
     pub fn ybounds(&mut self, lo: f64, hi: f64) -> &mut Self {
-        self.spec_mut().config.y_spine_bounds = Some((lo, hi));
+        self.spec_mut().config.y_bounds = Some((lo, hi));
         self
     }
 

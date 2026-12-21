@@ -5493,8 +5493,8 @@ fmt_obj = CustomFmt()
             let cfg = &h.spec.axes[0].config;
             assert_eq!(cfg.xlim, None);
             assert_eq!(cfg.ylim, None);
-            assert_eq!(cfg.x_spine_bounds, Some((1.0, 3.0)));
-            assert_eq!(cfg.y_spine_bounds, Some((0.2, 0.8)));
+            assert_eq!(cfg.x_bounds, Some((1.0, 3.0)));
+            assert_eq!(cfg.y_bounds, Some((0.2, 0.8)));
             assert!(cfg.inbounds);
 
             // Non-finite x_spine_bounds rejected

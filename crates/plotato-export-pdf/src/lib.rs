@@ -3518,8 +3518,8 @@ mod tests {
         assert_valid_pdf_17(&pdf_full);
 
         let ax = fig.axes_mut(0).unwrap();
-        ax.config.x_spine_bounds = Some((2.0, 8.0));
-        ax.config.y_spine_bounds = Some((20.0, 80.0));
+        ax.config.x_bounds = Some((2.0, 8.0));
+        ax.config.y_bounds = Some((20.0, 80.0));
 
         let layout = plotato_layout::solve_layout(&fig).unwrap();
         let al = &layout.axes[0];

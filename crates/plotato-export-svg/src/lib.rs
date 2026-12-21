@@ -3818,8 +3818,8 @@ mod tests {
         ax.config.ylim = Some((0.0, 100.0));
         ax.config.xticks = Some(vec![0.0, 2.0, 5.0, 8.0, 10.0]);
         ax.config.yticks = Some(vec![0.0, 20.0, 50.0, 80.0, 100.0]);
-        ax.config.x_spine_bounds = Some((2.0, 8.0));
-        ax.config.y_spine_bounds = Some((20.0, 80.0));
+        ax.config.x_bounds = Some((2.0, 8.0));
+        ax.config.y_bounds = Some((20.0, 80.0));
 
         let layout = solve_layout(&fig).unwrap();
         let al = &layout.axes[0];

@@ -15,11 +15,7 @@ from typing import Any
 
 import numpy as np
 
-try:
-    from . import _plotato as _native
-except Exception:  # pragma: no cover - fallback when native extension is unavailable
-    _native = None
-
+from . import _plotato as _native
 from .axes import Mappable
 from .colors import Colormap, Cycle, contrasting_text_color, resolve_cmap_name, to_hex
 from .data import (
@@ -30,11 +26,6 @@ from .data import (
     to_numeric_or_categorical,
 )
 from .rc import rc
-
-try:
-    from . import _plotato as _native
-except Exception:  # pragma: no cover - fallback when native extension is unavailable
-    _native = None
 
 _GEO_PROJECTION_ALIASES: dict[str, str] = {
     "pcarree": "platecarree",
@@ -1262,7 +1253,6 @@ def beeswarm(
     else:
         rx_unit = 1.0
     rx = min(half_w * 0.45, max(0.015, d_frac * rx_unit * max(1.3, 0.42 * n_groups)))
-    rng = np.random.default_rng(int(seed))
 
     if shap_mode and zero_line and is_horiz and g_min < 0.0 < g_max:
         ax.axvline(0.0, color="#9CA3AF", linewidth=0.9, linestyle="--", alpha=0.8)
@@ -1289,7 +1279,6 @@ def beeswarm(
         if eff_vmax <= eff_vmin:
             eff_vmax = eff_vmin + 1.0
 
-    native_beeswarm = getattr(_native, "compute_beeswarm_offsets_elliptical", None)
     base_seed = int(seed) & ((1 << 64) - 1)
 
     for g_idx, (vals, pos, col) in enumerate(zip(finite_all, pos_list, palette)):
@@ -1298,74 +1287,16 @@ def beeswarm(
         order = np.argsort(vals, kind="mergesort")
         sorted_vals = vals[order]
 
-        if native_beeswarm is not None:
-            placed_off = np.asarray(
-                native_beeswarm(
-                    np.ascontiguousarray(sorted_vals, dtype=np.float64),
-                    float(half_w),
-                    float(rx),
-                    float(ry),
-                    (base_seed + g_idx) & ((1 << 64) - 1),
-                ),
-                dtype=np.float64,
-            )
-        else:
-            placed_off = np.empty(sorted_vals.size, dtype=np.float64)
-            placed_val = np.empty(sorted_vals.size, dtype=np.float64)
-
-            for i in range(sorted_vals.size):
-                vi = float(sorted_vals[i])
-                if i == 0:
-                    best = 0.0
-                else:
-                    dv = np.abs(placed_val[:i] - vi)
-                    near_mask = dv < ry
-                    if not np.any(near_mask):
-                        best = 0.0
-                    else:
-                        n_off = placed_off[:i][near_mask]
-                        n_dv = dv[near_mask]
-                        dy_norm = n_dv / ry
-                        rem = np.sqrt(np.maximum(0.0, 1.0 - dy_norm * dy_norm)) * (
-                            rx * 1.02
-                        )
-
-                        cands: list[float] = [0.0]
-                        for oj, rj in zip(n_off, rem):
-                            cands.append(float(oj + rj))
-                            cands.append(float(oj - rj))
-
-                        # Shuffle order only for tie-breaking determinism via `seed`.
-                        side_pref = 1.0 if rng.random() < 0.5 else -1.0
-                        cands.sort(
-                            key=lambda c: (abs(c), 0 if c * side_pref >= 0 else 1)
-                        )
-
-                        best = None
-                        for c in cands:
-                            if abs(c) > half_w:
-                                continue
-                            dist2 = ((c - n_off) / rx) ** 2 + (n_dv / ry) ** 2
-                            if np.all(dist2 >= 1.0 - 1e-6):
-                                best = c
-                                break
-
-                        if best is None:
-                            grid_c = np.linspace(-half_w, half_w, 25)
-                            min_d2 = np.array(
-                                [
-                                    float(
-                                        np.min(
-                                            ((c - n_off) / rx) ** 2 + (n_dv / ry) ** 2
-                                        )
-                                    )
-                                    for c in grid_c
-                                ]
-                            )
-                            best = float(grid_c[int(np.argmax(min_d2))])
-
-                placed_off[i] = best
-                placed_val[i] = vi
+        placed_off = np.asarray(
+            _native.compute_beeswarm_offsets_elliptical(
+                np.ascontiguousarray(sorted_vals, dtype=np.float64),
+                float(half_w),
+                float(rx),
+                float(ry),
+                (base_seed + g_idx) & ((1 << 64) - 1),
+            ),
+            dtype=np.float64,
+        )
 
         xs_g = sorted_vals if is_horiz else (pos + placed_off)
         ys_g = (pos + placed_off) if is_horiz else sorted_vals
@@ -2114,175 +2045,19 @@ def chord(
     )
     resolved_colors = _pick_colors(n, colors=colors) if colors is not None else None
 
-    native_chord = getattr(getattr(ax, "_handle", None), "add_chord", None)
-    if native_chord is not None:
-        native_chord(
-            ax._id,
-            np.ascontiguousarray(mat, dtype=np.float64),
-            labels=node_labels,
-            colors=resolved_colors,
-            gap_deg=float(gap_deg),
-            alpha=float(alpha),
-            radius=r_out,
-            inner_radius=r_in,
-            fontsize=float(fontsize),
-            show_labels=bool(show_labels),
-            rotate_labels=bool(rotate_labels),
-            start_angle_deg=float(start_angle_deg),
-        )
-        return ax
-
-    is_sym = bool(np.allclose(mat, mat.T, atol=1e-12))
-    row_sums = np.sum(mat, axis=1)
-    col_sums = np.sum(mat, axis=0)
-    totals = row_sums if is_sym else (row_sums + col_sums)
-    grand_total = float(np.sum(totals))
-
-    palette = _pick_colors(n, colors=colors)
-
-    if grand_total <= 0.0:
-        ax.format(
-            xlim=(-1.35 * r_out, 1.35 * r_out),
-            ylim=(-1.3 * r_out, 1.3 * r_out),
-            aspect="equal",
-            grid=False,
-            spines=False,
-            xticks=[],
-            yticks=[],
-        )
-        return ax
-
-    gap_rad = math.radians(max(0.0, float(gap_deg)))
-    total_gap = gap_rad * n
-    if total_gap >= 1.8 * math.pi:
-        gap_rad = (0.5 * math.pi) / n
-        total_gap = gap_rad * n
-    usable_rad = 2.0 * math.pi - total_gap
-
-    # Assign angular extents clockwise starting at start_angle_deg (default 12 o'clock).
-    cursor = math.radians(float(start_angle_deg))
-    sectors: list[tuple[float, float]] = []
-    for i in range(n):
-        span = usable_rad * (float(totals[i]) / grand_total)
-        t_start = cursor
-        t_end = cursor - span
-        sectors.append((t_start, t_end))
-        cursor = t_end - gap_rad
-
-    # Draw outer annular sector arcs and crisp labels hugging the outer ring.
-    for i in range(n):
-        t0, t1 = sectors[i]
-        if abs(t0 - t1) > 1e-9:
-            poly = _annular_sector_poly(r_in, r_out, t0, t1)
-            ax.add_polygon(
-                poly,
-                facecolor=palette[i],
-                edgecolor="#22252A",
-                edgewidth=0.65,
-                alpha=0.96,
-            )
-        if show_labels and i < len(node_labels):
-            tm = 0.5 * (t0 + t1)
-            lx = r_out * 1.07 * math.cos(tm)
-            ly = r_out * 1.07 * math.sin(tm)
-            ha = (
-                "center"
-                if abs(math.cos(tm)) < 0.25
-                else ("left" if math.cos(tm) > 0.0 else "right")
-            )
-            ax.text(
-                lx, ly, node_labels[i], fontsize=float(fontsize), ha=ha, color="#22252A"
-            )
-
-    # Allocate sub-arc slots and draw ribbons.
-    def _draw_ribbon(
-        a0: float, a1: float, b0: float, b1: float, col: str, self_loop: bool = False
-    ) -> None:
-        p_a0 = (r_in * math.cos(a0), r_in * math.sin(a0))
-        p_a1 = (r_in * math.cos(a1), r_in * math.sin(a1))
-        p_b0 = (r_in * math.cos(b0), r_in * math.sin(b0))
-        p_b1 = (r_in * math.cos(b1), r_in * math.sin(b1))
-        if self_loop:
-            tm = 0.5 * (a0 + a1)
-            ctrl = (0.32 * r_in * math.cos(tm), 0.32 * r_in * math.sin(tm))
-            arc_s = _arc_pts(r_in, a0, a1, min_steps=10)
-            curve = _quad_bezier_pts(p_a1, ctrl, p_a0, steps=24)
-            poly = np.vstack([arc_s, curve[1:-1]])
-        else:
-            ctrl = (0.0, 0.0)
-            c1 = _quad_bezier_pts(p_a1, ctrl, p_b0, steps=22)
-            arc_b = _arc_pts(r_in, b0, b1, min_steps=6)
-            c2 = _quad_bezier_pts(p_b1, ctrl, p_a0, steps=22)
-            arc_a = _arc_pts(r_in, a0, a1, min_steps=6)
-            poly = np.vstack([c1, arc_b[1:], c2[1:], arc_a[1:-1]])
-        ax.add_polygon(
-            poly, facecolor=col, edgecolor="#FFFFFF", edgewidth=0.25, alpha=float(alpha)
-        )
-
-    if is_sym:
-        sub_cursor = [s[0] for s in sectors]
-        for i in range(n):
-            span_i = sectors[i][0] - sectors[i][1]
-            if totals[i] <= 0.0:
-                continue
-            for j in range(i, n):
-                val = float(mat[i, j])
-                if val <= 0.0:
-                    continue
-                if i == j:
-                    da = span_i * (val / float(totals[i]))
-                    a0 = sub_cursor[i]
-                    a1 = a0 - da
-                    sub_cursor[i] = a1
-                    _draw_ribbon(a0, a1, a0, a1, palette[i], self_loop=True)
-                else:
-                    span_j = sectors[j][0] - sectors[j][1]
-                    da = span_i * (val / float(totals[i]))
-                    db = span_j * (val / float(totals[j]))
-                    a0 = sub_cursor[i]
-                    a1 = a0 - da
-                    sub_cursor[i] = a1
-                    b0 = sub_cursor[j]
-                    b1 = b0 - db
-                    sub_cursor[j] = b1
-                    _draw_ribbon(a0, a1, b0, b1, palette[i])
-    else:
-        out_cursor = [s[0] for s in sectors]
-        in_cursor = [
-            sectors[i][0]
-            - (sectors[i][0] - sectors[i][1]) * (float(row_sums[i]) / float(totals[i]))
-            if totals[i] > 0.0
-            else sectors[i][0]
-            for i in range(n)
-        ]
-        for i in range(n):
-            if totals[i] <= 0.0:
-                continue
-            span_i = sectors[i][0] - sectors[i][1]
-            for j in range(n):
-                val = float(mat[i, j])
-                if val <= 0.0 or totals[j] <= 0.0:
-                    continue
-                span_j = sectors[j][0] - sectors[j][1]
-                da = span_i * (val / float(totals[i]))
-                db = span_j * (val / float(totals[j]))
-                a0 = out_cursor[i]
-                a1 = a0 - da
-                out_cursor[i] = a1
-                b0 = in_cursor[j]
-                b1 = b0 - db
-                in_cursor[j] = b1
-                _draw_ribbon(a0, a1, b0, b1, palette[i], self_loop=(i == j))
-
-    pad = 1.38 * r_out if show_labels else 1.08 * r_out
-    ax.format(
-        xlim=(-pad, pad),
-        ylim=(-pad, pad),
-        aspect="equal",
-        grid=False,
-        spines=False,
-        xticks=[],
-        yticks=[],
+    ax._handle.add_chord(
+        ax._id,
+        np.ascontiguousarray(mat, dtype=np.float64),
+        labels=node_labels,
+        colors=resolved_colors,
+        gap_deg=float(gap_deg),
+        alpha=float(alpha),
+        radius=r_out,
+        inner_radius=r_in,
+        fontsize=float(fontsize),
+        show_labels=bool(show_labels),
+        rotate_labels=bool(rotate_labels),
+        start_angle_deg=float(start_angle_deg),
     )
     return ax
 
@@ -2405,114 +2180,20 @@ def parallel_coords(
         _pick_colors(max(1, n_groups), colors=colors) if colors is not None else None
     )
 
-    native_pc = getattr(getattr(ax, "_handle", None), "add_parallel_coords", None)
-    if native_pc is not None:
-        native_pc(
-            ax._id,
-            col_names,
-            np.ascontiguousarray(mat, dtype=np.float64),
-            group_ids=resolved_gids,
-            group_labels=resolved_glabels,
-            normalize=bool(normalize),
-            curved=bool(curved),
-            curve_steps=int(curve_steps),
-            linewidth=float(linewidth),
-            alpha=float(alpha),
-            show_bounds=bool(show_bounds),
-            colors=resolved_colors,
-        )
-    else:
-        col_mins = np.nanmin(mat, axis=0) if n_rows > 0 else np.zeros(n_cols)
-        col_maxs = np.nanmax(mat, axis=0) if n_rows > 0 else np.ones(n_cols)
-        col_mins = np.where(np.isfinite(col_mins), col_mins, 0.0)
-        col_maxs = np.where(np.isfinite(col_maxs), col_maxs, 1.0)
-        if normalize:
-            y_lo, y_hi = 0.0, 1.0
-        else:
-            y_lo = float(np.min(col_mins))
-            y_hi = float(np.max(col_maxs))
-            if abs(y_hi - y_lo) < 1e-12:
-                y_lo, y_hi = y_lo - 1.0, y_hi + 1.0
-        y_span = max(1e-12, y_hi - y_lo)
-        y_pad = 0.14 * y_span
-        rail_frac = y_pad / (y_span + 2.0 * y_pad)
-
-        for c in range(n_cols):
-            ax.axvline(
-                float(c),
-                ymin=rail_frac,
-                ymax=1.0 - rail_frac,
-                color="#333333",
-                linewidth=0.9,
-                alpha=0.78,
-            )
-            if show_bounds:
-                ax.text(
-                    float(c),
-                    y_lo - 0.075 * y_span,
-                    f"{col_mins[c]:.3g}",
-                    fontsize=7.0,
-                    ha="center",
-                    color="#5B6470",
-                )
-                ax.text(
-                    float(c),
-                    y_hi + 0.055 * y_span,
-                    f"{col_maxs[c]:.3g}",
-                    fontsize=7.0,
-                    ha="center",
-                    color="#5B6470",
-                )
-
-        palette = _pick_colors(max(1, n_groups), colors=colors)
-        seen_gid: set[int] = set()
-        xs_base = np.arange(n_cols, dtype=np.float64)
-        for r in range(n_rows):
-            gid = resolved_gids[r] if resolved_gids is not None else 0
-            first = gid not in seen_gid
-            seen_gid.add(gid)
-            lbl = (
-                resolved_glabels[gid]
-                if (
-                    first
-                    and resolved_glabels is not None
-                    and gid < len(resolved_glabels)
-                )
-                else None
-            )
-            row_y = mat[r].copy()
-            if normalize:
-                spans = col_maxs - col_mins
-                row_y = np.where(
-                    np.abs(spans) > 1e-15,
-                    (row_y - col_mins) / np.where(np.abs(spans) > 1e-15, spans, 1.0),
-                    0.5,
-                )
-            ax.plot(
-                xs_base,
-                row_y,
-                color=palette[gid % len(palette)],
-                linewidth=float(linewidth),
-                alpha=float(alpha),
-                label=lbl,
-            )
-
-        ax.format(
-            xlim=(-0.35, float(n_cols - 1) + 0.35),
-            ylim=(y_lo - y_pad, y_hi + y_pad),
-            xticks=list(range(n_cols)),
-            xticklabels=col_names,
-            grid=False,
-        )
-        if normalize:
-            ax.format(
-                yticks=[],
-                spines={"top": False, "right": False, "left": False, "bottom": True},
-            )
-        else:
-            ax.format(
-                spines={"top": False, "right": False, "left": True, "bottom": True}
-            )
+    ax._handle.add_parallel_coords(
+        ax._id,
+        col_names,
+        np.ascontiguousarray(mat, dtype=np.float64),
+        group_ids=resolved_gids,
+        group_labels=resolved_glabels,
+        normalize=bool(normalize),
+        curved=bool(curved),
+        curve_steps=int(curve_steps),
+        linewidth=float(linewidth),
+        alpha=float(alpha),
+        show_bounds=bool(show_bounds),
+        colors=resolved_colors,
+    )
 
     if legend:
         loc = legend if isinstance(legend, str) else "ur"
@@ -2596,51 +2277,26 @@ def radar(
         _pick_colors(n_series, colors=colors) if colors is not None else None
     )
 
-    native_radar = getattr(getattr(ax, "_handle", None), "add_radar", None)
-    if native_radar is not None:
-        native_radar(
-            ax._id,
-            ax_labels,
-            np.ascontiguousarray(mat, dtype=np.float64),
-            series_labels=s_labels,
-            n_rings=eff_rings,
-            circular=bool(circular),
-            r_lim=eff_r_lim,
-            fill=bool(fill),
-            fill_alpha=eff_alpha,
-            linewidth=float(linewidth),
-            marker=str(marker),
-            markersize=float(markersize),
-            start_angle_deg=float(start_angle_deg),
-            show_labels=bool(show_labels),
-            show_ring_labels=eff_show_ring_labels,
-            fontsize=float(fontsize),
-            bg_color=bg_color,
-            colors=resolved_colors,
-        )
-    else:
-        from . import plot_types as _plot_types
-
-        _plot_types._radar_fallback(
-            ax,
-            mat,
-            labels=ax_labels,
-            colors=colors,
-            fill=fill,
-            alpha=eff_alpha,
-            linewidth=linewidth,
-            series_labels=s_labels,
-            r_lim=eff_r_lim,
-            n_rings=eff_rings,
-            show_labels=show_labels,
-            circular=circular,
-            bg_color=bg_color,
-            show_ring_labels=eff_show_ring_labels,
-            start_angle_deg=start_angle_deg,
-            marker=marker,
-            markersize=markersize,
-            fontsize=fontsize,
-        )
+    ax._handle.add_radar(
+        ax._id,
+        ax_labels,
+        np.ascontiguousarray(mat, dtype=np.float64),
+        series_labels=s_labels,
+        n_rings=eff_rings,
+        circular=bool(circular),
+        r_lim=eff_r_lim,
+        fill=bool(fill),
+        fill_alpha=eff_alpha,
+        linewidth=float(linewidth),
+        marker=str(marker),
+        markersize=float(markersize),
+        start_angle_deg=float(start_angle_deg),
+        show_labels=bool(show_labels),
+        show_ring_labels=eff_show_ring_labels,
+        fontsize=float(fontsize),
+        bg_color=bg_color,
+        colors=resolved_colors,
+    )
 
     if legend:
         loc = legend if isinstance(legend, str) else "ur"
@@ -6796,64 +6452,14 @@ def _squarify(
     if not items or w <= 0.0 or h <= 0.0:
         return []
 
-    native_fn = getattr(_native, "squarify_treemap", None)
-    if native_fn is not None:
-        raw_vals = np.ascontiguousarray([float(v) for _, v in items], dtype=np.float64)
-        native_rects = native_fn(raw_vals, float(x), float(y), float(w), float(h))
-        return [
-            (items[local_idx][0], rx, ry, rw, rh)
-            for local_idx, rx, ry, rw, rh in native_rects
-        ]
-
-    from .plot_types import _worst_aspect_ratio
-
-    total = sum(v for _, v in items)
-    if total <= 0.0:
-        return []
-    area_scale = (w * h) / total
-    scaled = [(idx, v * area_scale) for idx, v in items]
-
-    out: list[tuple[int, float, float, float, float]] = []
-    rx, ry, rw, rh = float(x), float(y), float(w), float(h)
-    remaining = scaled
-    while remaining:
-        horizontal_strip = rw >= rh
-        short_side = rh if horizontal_strip else rw
-        row: list[tuple[int, float]] = [remaining[0]]
-        row_areas = [remaining[0][1]]
-        best_ratio = _worst_aspect_ratio(row_areas, short_side)
-        k = 1
-        while k < len(remaining):
-            cand_areas = row_areas + [remaining[k][1]]
-            cand_ratio = _worst_aspect_ratio(cand_areas, short_side)
-            if cand_ratio <= best_ratio:
-                row.append(remaining[k])
-                row_areas = cand_areas
-                best_ratio = cand_ratio
-                k += 1
-            else:
-                break
-
-        row_sum = sum(row_areas)
-        thickness = row_sum / short_side if short_side > 0.0 else 0.0
-        if horizontal_strip:
-            cur_y = ry
-            for idx, a in row:
-                tile_h = a / thickness if thickness > 0.0 else 0.0
-                out.append((idx, rx, cur_y, thickness, tile_h))
-                cur_y += tile_h
-            rx += thickness
-            rw = max(0.0, rw - thickness)
-        else:
-            cur_x = rx
-            for idx, a in row:
-                tile_w = a / thickness if thickness > 0.0 else 0.0
-                out.append((idx, cur_x, ry, tile_w, thickness))
-                cur_x += tile_w
-            ry += thickness
-            rh = max(0.0, rh - thickness)
-        remaining = remaining[k:]
-    return out
+    raw_vals = np.ascontiguousarray([float(v) for _, v in items], dtype=np.float64)
+    native_rects = _native.squarify_treemap(
+        raw_vals, float(x), float(y), float(w), float(h)
+    )
+    return [
+        (items[local_idx][0], rx, ry, rw, rh)
+        for local_idx, rx, ry, rw, rh in native_rects
+    ]
 
 
 def _tile_fits_label(w0: float, h0: float, text: str, fontsize: float) -> bool:
@@ -7873,35 +7479,20 @@ def curved_quiver(
     else:
         gx_n = gy_n = max(2, int(grains))
 
-    if start_points is not None:
-        seeds = np.asarray(start_points, dtype=np.float64).reshape(-1, 2)
-    else:
-        pad_x = 0.25 * dx_dom / gx_n
-        pad_y = 0.25 * dy_dom / gy_n
-        sx = np.linspace(xmin + pad_x, xmax - pad_x, gx_n)
-        sy = np.linspace(ymin + pad_y, ymax - pad_y, gy_n)
-        sxx, syy = np.meshgrid(sx, sy)
-        seeds = np.column_stack([sxx.ravel(), syy.ravel()])
+    seeds_arg = (
+        np.ascontiguousarray(
+            np.asarray(start_points, dtype=np.float64).reshape(-1, 2), dtype=np.float64
+        )
+        if start_points is not None
+        else None
+    )
 
     speed_grid = np.hypot(u_arr, v_arr)
     finite_sp = speed_grid[np.isfinite(speed_grid)]
     if finite_sp.size == 0 or float(np.max(finite_sp)) <= 1e-15:
         return ax
-    v_ref = float(np.percentile(finite_sp, 95))
-    if v_ref <= 1e-15:
-        v_ref = float(np.max(finite_sp))
 
     cell_len = min(dx_dom / max(1, gx_n), dy_dom / max(1, gy_n))
-
-    def _dir(px: float, py: float) -> tuple[float, float, float]:
-        uu = _bilinear_sample(xg, yg, u_arr, px, py)
-        vv = _bilinear_sample(xg, yg, v_arr, px, py)
-        if not (np.isfinite(uu) and np.isfinite(vv)):
-            return (0.0, 0.0, 0.0)
-        sp = float(np.hypot(uu, vv))
-        if sp <= 1e-15:
-            return (0.0, 0.0, 0.0)
-        return (uu / sp, vv / sp, sp)
 
     lw_is_array = (
         linewidth is not None
@@ -7917,115 +7508,38 @@ def curved_quiver(
     traj_cvals: list[float] = []
     traj_lws: list[float] = []
 
-    native_cq = getattr(_native, "compute_curved_quiver", None)
-    if native_cq is not None:
-        seeds_arg = (
-            np.ascontiguousarray(seeds, dtype=np.float64)
-            if start_points is not None
-            else None
-        )
-        res = native_cq(
-            np.ascontiguousarray(xg, dtype=np.float64),
-            np.ascontiguousarray(yg, dtype=np.float64),
-            np.ascontiguousarray(u_arr, dtype=np.float64),
-            np.ascontiguousarray(v_arr, dtype=np.float64),
-            density=float(density),
-            grains=(int(gx_n), int(gy_n)),
-            start_points=seeds_arg,
-            scale=float(scale),
-            uniform_length=bool(uniform_length),
-            n_steps=int(rk_steps),
-            integrator="rk4",
-            arrow_size=float(arrow_size),
-        )
-        for tx_arr, ty_arr, (ux, uy), sp0, _head in res["trajectories"]:
-            arr_pts = np.column_stack([tx_arr, ty_arr])
-            trajectories.append(arr_pts)
-            traj_tangents.append((float(ux), float(uy)))
-            x0_s, y0_s = float(arr_pts[0, 0]), float(arr_pts[0, 1])
-            if color_field is not None:
-                mid = arr_pts[len(arr_pts) // 2]
-                cv = _bilinear_sample(xg, yg, color_field, float(mid[0]), float(mid[1]))
-                if not np.isfinite(cv):
-                    cv = _bilinear_sample(xg, yg, color_field, x0_s, y0_s)
-                traj_cvals.append(cv if np.isfinite(cv) else float(sp0))
-            else:
-                traj_cvals.append(float(sp0))
-            if lw_field is not None:
-                lwv = _bilinear_sample(xg, yg, lw_field, x0_s, y0_s)
-                traj_lws.append(max(0.35, lwv) if np.isfinite(lwv) else 1.1)
-            else:
-                traj_lws.append(scalar_lw)
-    else:
-        for x0, y0 in seeds:
-            d0x, d0y, sp0 = _dir(float(x0), float(y0))
-            if sp0 <= 1e-12 * v_ref:
-                continue
-            target_len = (
-                float(scale) * cell_len * 0.9
-                if uniform_length
-                else float(scale) * cell_len * 1.15 * (sp0 / v_ref)
-            )
-            if target_len <= 1e-12:
-                continue
-
-            ds = target_len / rk_steps
-            pts: list[tuple[float, float]] = [(float(x0), float(y0))]
-            px, py = float(x0), float(y0)
-
-            for _ in range(rk_steps):
-                k1x, k1y, sp1 = _dir(px, py)
-                if sp1 <= 1e-12 * v_ref:
-                    break
-                k2x, k2y, sp2 = _dir(px + 0.5 * ds * k1x, py + 0.5 * ds * k1y)
-                if sp2 <= 1e-12 * v_ref:
-                    break
-                k3x, k3y, sp3 = _dir(px + 0.5 * ds * k2x, py + 0.5 * ds * k2y)
-                if sp3 <= 1e-12 * v_ref:
-                    break
-                k4x, k4y, sp4 = _dir(px + ds * k3x, py + ds * k3y)
-                if sp4 <= 1e-12 * v_ref:
-                    break
-
-                nx = px + (ds / 6.0) * (k1x + 2.0 * k2x + 2.0 * k3x + k4x)
-                ny = py + (ds / 6.0) * (k1y + 2.0 * k2y + 2.0 * k3y + k4y)
-                if nx < xmin or nx > xmax or ny < ymin or ny > ymax:
-                    break
-                if math.hypot(nx - px, ny - py) <= 1e-15:
-                    break
-                px, py = nx, ny
-                pts.append((px, py))
-
-            if len(pts) < 2:
-                continue
-            arr_pts = np.asarray(pts, dtype=np.float64)
-            trajectories.append(arr_pts)
-
-            tx_f, ty_f, sp_f = _dir(float(arr_pts[-1, 0]), float(arr_pts[-1, 1]))
-            if sp_f > 1e-12 * v_ref:
-                traj_tangents.append((tx_f, ty_f))
-            else:
-                dx_c = float(arr_pts[-1, 0] - arr_pts[-2, 0])
-                dy_c = float(arr_pts[-1, 1] - arr_pts[-2, 1])
-                seg_c = math.hypot(dx_c, dy_c)
-                traj_tangents.append(
-                    (dx_c / seg_c, dy_c / seg_c) if seg_c > 1e-15 else (d0x, d0y)
-                )
-
-            if color_field is not None:
-                mid = arr_pts[len(arr_pts) // 2]
-                cv = _bilinear_sample(xg, yg, color_field, float(mid[0]), float(mid[1]))
-                if not np.isfinite(cv):
-                    cv = _bilinear_sample(xg, yg, color_field, float(x0), float(y0))
-                traj_cvals.append(cv if np.isfinite(cv) else sp0)
-            else:
-                traj_cvals.append(sp0)
-
-            if lw_field is not None:
-                lwv = _bilinear_sample(xg, yg, lw_field, float(x0), float(y0))
-                traj_lws.append(max(0.35, lwv) if np.isfinite(lwv) else 1.1)
-            else:
-                traj_lws.append(scalar_lw)
+    res = _native.compute_curved_quiver(
+        np.ascontiguousarray(xg, dtype=np.float64),
+        np.ascontiguousarray(yg, dtype=np.float64),
+        np.ascontiguousarray(u_arr, dtype=np.float64),
+        np.ascontiguousarray(v_arr, dtype=np.float64),
+        density=float(density),
+        grains=(int(gx_n), int(gy_n)),
+        start_points=seeds_arg,
+        scale=float(scale),
+        uniform_length=bool(uniform_length),
+        n_steps=int(rk_steps),
+        integrator="rk4",
+        arrow_size=float(arrow_size),
+    )
+    for tx_arr, ty_arr, (ux, uy), sp0, _head in res["trajectories"]:
+        arr_pts = np.column_stack([tx_arr, ty_arr])
+        trajectories.append(arr_pts)
+        traj_tangents.append((float(ux), float(uy)))
+        x0_s, y0_s = float(arr_pts[0, 0]), float(arr_pts[0, 1])
+        if color_field is not None:
+            mid = arr_pts[len(arr_pts) // 2]
+            cv = _bilinear_sample(xg, yg, color_field, float(mid[0]), float(mid[1]))
+            if not np.isfinite(cv):
+                cv = _bilinear_sample(xg, yg, color_field, x0_s, y0_s)
+            traj_cvals.append(cv if np.isfinite(cv) else float(sp0))
+        else:
+            traj_cvals.append(float(sp0))
+        if lw_field is not None:
+            lwv = _bilinear_sample(xg, yg, lw_field, x0_s, y0_s)
+            traj_lws.append(max(0.35, lwv) if np.isfinite(lwv) else 1.1)
+        else:
+            traj_lws.append(scalar_lw)
 
     if not trajectories:
         return ax
@@ -8489,8 +8003,6 @@ def sankey(
     unit: str = "",
 ) -> SankeyDiagram | ClassicSankeyDiagram:
     """Draw a classic Matplotlib-style or UltraPlot layered multi-stage Sankey diagram."""
-    from .plot_types import _cubic_bezier
-
     if not _sankey_is_layered(flows, nodes, links):
         return _render_classic_sankey(
             ax,
@@ -8710,189 +8222,77 @@ def sankey(
     flow_patches: list[Any] = []
     label_proxies: dict[Any, _SankeyLabelProxy] = {}
 
-    native_sankey = getattr(_native, "compute_sankey_layout", None)
-    if native_sankey is not None:
-        ordered_nodes = [nd for grp in layer_groups for nd in grp]
-        nd_to_key = {nd: str(i) for i, nd in enumerate(ordered_nodes)}
-        key_to_nd = {str(i): nd for i, nd in enumerate(ordered_nodes)}
-        native_res = native_sankey(
-            [nd_to_key[fl["source"]] for fl in norm_flows],
-            [nd_to_key[fl["target"]] for fl in norm_flows],
-            np.ascontiguousarray([fl["value"] for fl in norm_flows], dtype=np.float64),
-            node_width=nw,
-            node_pad=eff_pad,
-            margin=float(margin),
-            align=str(align),
-            flow_curvature=curv,
-            smooth_steps=int(smooth_steps),
-            explicit_nodes=[nd_to_key[nd] for nd in ordered_nodes],
-            explicit_layers={
-                nd_to_key[nd]: int(layer_rank[layer_map[nd]]) for nd in ordered_nodes
-            },
-        )
-        scale = float(native_res["scale"])
-        for nkey, _nl, x0, y0, n_w, n_h, _nval in native_res["nodes"]:
-            nd = key_to_nd[nkey]
-            raw_fc = node_meta[nd]["color"] or eff_node_fc
-            try:
-                fc_nd = to_hex(raw_fc)
-            except Exception:
-                fc_nd = str(raw_fc)
-            node_patches[nd] = _SankeyNodePatch(
-                float(x0), float(y0), float(n_w), float(n_h), fc_nd
-            )
-
-        for f_idx, _skey, _tkey, val, poly_pts, (xm, ym) in native_res["ribbons"]:
-            fl = norm_flows[int(f_idx)]
-            src, dst = fl["source"], fl["target"]
-            poly = np.asarray(poly_pts, dtype=np.float64)
-            fl_col = fl["color"] or (
-                grp_colors[fl["group"]]
-                if fl.get("group") in grp_colors
-                else node_palette[src]
-            )
-            fp = ax.add_polygon(
-                poly,
-                facecolor=fl_col,
-                edgecolor="none",
-                edgewidth=0.0,
-                alpha=eff_alpha,
-            )
-            flow_patches.append(fp)
-
-            if flow_labels:
-                if fl["label"] is not None:
-                    fl_txt = str(fl["label"])
-                elif callable(value_format):
-                    fl_txt = str(value_format(val))
-                else:
-                    fmt_s = (
-                        flow_labels
-                        if isinstance(flow_labels, str)
-                        else str(value_format)
-                    )
-                    fl_txt = (
-                        fmt_s.format(val)
-                        if "{" in fmt_s
-                        else (fmt_s % val if "%" in fmt_s else format(val, fmt_s))
-                    )
-                ax.text(
-                    float(xm),
-                    float(ym),
-                    fl_txt,
-                    fontsize=max(5.5, float(fontsize) * 0.85),
-                    ha="center",
-                    color=None,
-                )
-                label_proxies[(src, dst)] = _SankeyLabelProxy(
-                    float(xm), float(ym), fl_txt
-                )
-    else:
-        tallest = max(
-            (sum(node_val[nd] for nd in grp) for grp in layer_groups), default=1.0
-        )
-        max_nodes = max((len(grp) for grp in layer_groups), default=1)
-        usable_h = max(
-            0.15, (1.0 - 2.0 * float(margin)) - eff_pad * max(0, max_nodes - 1)
-        )
-        scale = usable_h / tallest if tallest > 0.0 else 1.0
-
-        x_positions = (
-            np.linspace(float(margin), 1.0 - float(margin) - nw, n_layers)
-            if n_layers > 1
-            else np.array([0.5 - 0.5 * nw], dtype=np.float64)
+    ordered_nodes = [nd for grp in layer_groups for nd in grp]
+    nd_to_key = {nd: str(i) for i, nd in enumerate(ordered_nodes)}
+    key_to_nd = {str(i): nd for i, nd in enumerate(ordered_nodes)}
+    native_res = _native.compute_sankey_layout(
+        [nd_to_key[fl["source"]] for fl in norm_flows],
+        [nd_to_key[fl["target"]] for fl in norm_flows],
+        np.ascontiguousarray([fl["value"] for fl in norm_flows], dtype=np.float64),
+        node_width=nw,
+        node_pad=eff_pad,
+        margin=float(margin),
+        align=str(align),
+        flow_curvature=curv,
+        smooth_steps=int(smooth_steps),
+        explicit_nodes=[nd_to_key[nd] for nd in ordered_nodes],
+        explicit_layers={
+            nd_to_key[nd]: int(layer_rank[layer_map[nd]]) for nd in ordered_nodes
+        },
+    )
+    scale = float(native_res["scale"])
+    for nkey, _nl, x0, y0, n_w, n_h, _nval in native_res["nodes"]:
+        nd = key_to_nd[nkey]
+        raw_fc = node_meta[nd]["color"] or eff_node_fc
+        try:
+            fc_nd = to_hex(raw_fc)
+        except Exception:
+            fc_nd = str(raw_fc)
+        node_patches[nd] = _SankeyNodePatch(
+            float(x0), float(y0), float(n_w), float(n_h), fc_nd
         )
 
-        for l_idx, grp in enumerate(layer_groups):
-            grp_h = [node_val[nd] * scale for nd in grp]
-            total_h = sum(grp_h) + eff_pad * max(0, len(grp) - 1)
-            if align == "top":
-                y_top = 1.0 - float(margin)
-            elif align == "bottom":
-                y_top = float(margin) + total_h
+    for f_idx, _skey, _tkey, val, poly_pts, (xm, ym) in native_res["ribbons"]:
+        fl = norm_flows[int(f_idx)]
+        src, dst = fl["source"], fl["target"]
+        poly = np.asarray(poly_pts, dtype=np.float64)
+        fl_col = fl["color"] or (
+            grp_colors[fl["group"]]
+            if fl.get("group") in grp_colors
+            else node_palette[src]
+        )
+        fp = ax.add_polygon(
+            poly,
+            facecolor=fl_col,
+            edgecolor="none",
+            edgewidth=0.0,
+            alpha=eff_alpha,
+        )
+        flow_patches.append(fp)
+
+        if flow_labels:
+            if fl["label"] is not None:
+                fl_txt = str(fl["label"])
+            elif callable(value_format):
+                fl_txt = str(value_format(val))
             else:
-                y_top = 0.5 + 0.5 * total_h
-            x0 = float(x_positions[l_idx])
-            for nd, h in zip(grp, grp_h):
-                y0 = y_top - h
-                raw_fc = node_meta[nd]["color"] or eff_node_fc
-                try:
-                    fc_nd = to_hex(raw_fc)
-                except Exception:
-                    fc_nd = str(raw_fc)
-                node_patches[nd] = _SankeyNodePatch(x0, y0, nw, h, fc_nd)
-                y_top = y0 - eff_pad
-
-        out_cur = {nd: node_patches[nd].y + node_patches[nd].height for nd in node_ids}
-        in_cur = {nd: node_patches[nd].y + node_patches[nd].height for nd in node_ids}
-        t_arr = np.linspace(0.0, 1.0, int(smooth_steps))
-
-        for fl in norm_flows:
-            src, dst, val = fl["source"], fl["target"], fl["value"]
-            h = val * scale
-            sp = node_patches[src]
-            dp = node_patches[dst]
-            x_start = sp.x + nw
-            x_end = dp.x
-            y_s_top = out_cur[src]
-            y_s_bot = y_s_top - h
-            out_cur[src] = y_s_bot
-            y_d_top = in_cur[dst]
-            y_d_bot = y_d_top - h
-            in_cur[dst] = y_d_bot
-
-            cx = curv * (x_end - x_start)
-            xs = _cubic_bezier(x_start, x_start + cx, x_end - cx, x_end, t_arr)
-            y_top_c = _cubic_bezier(y_s_top, y_s_top, y_d_top, y_d_top, t_arr)
-            y_bot_c = _cubic_bezier(y_s_bot, y_s_bot, y_d_bot, y_d_bot, t_arr)
-            poly = np.vstack(
-                [
-                    np.column_stack([xs, y_top_c]),
-                    np.column_stack([xs[::-1], y_bot_c[::-1]]),
-                ]
-            )
-
-            fl_col = fl["color"] or (
-                grp_colors[fl["group"]]
-                if fl.get("group") in grp_colors
-                else node_palette[src]
-            )
-            fp = ax.add_polygon(
-                poly,
-                facecolor=fl_col,
-                edgecolor="none",
-                edgewidth=0.0,
-                alpha=eff_alpha,
-            )
-            flow_patches.append(fp)
-
-            if flow_labels:
-                if fl["label"] is not None:
-                    fl_txt = str(fl["label"])
-                elif callable(value_format):
-                    fl_txt = str(value_format(val))
-                else:
-                    fmt_s = (
-                        flow_labels
-                        if isinstance(flow_labels, str)
-                        else str(value_format)
-                    )
-                    fl_txt = (
-                        fmt_s.format(val)
-                        if "{" in fmt_s
-                        else (fmt_s % val if "%" in fmt_s else format(val, fmt_s))
-                    )
-                xm = 0.5 * (x_start + x_end)
-                ym = 0.25 * (y_s_top + y_s_bot + y_d_top + y_d_bot)
-                ax.text(
-                    xm,
-                    ym,
-                    fl_txt,
-                    fontsize=max(5.5, float(fontsize) * 0.85),
-                    ha="center",
-                    color=None,
+                fmt_s = (
+                    flow_labels if isinstance(flow_labels, str) else str(value_format)
                 )
-                label_proxies[(src, dst)] = _SankeyLabelProxy(xm, ym, fl_txt)
+                fl_txt = (
+                    fmt_s.format(val)
+                    if "{" in fmt_s
+                    else (fmt_s % val if "%" in fmt_s else format(val, fmt_s))
+                )
+            ax.text(
+                float(xm),
+                float(ym),
+                fl_txt,
+                fontsize=max(5.5, float(fontsize) * 0.85),
+                ha="center",
+                color=None,
+            )
+            label_proxies[(src, dst)] = _SankeyLabelProxy(float(xm), float(ym), fl_txt)
 
     # Render nodes & labels
     box_kw = None

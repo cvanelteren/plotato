@@ -285,77 +285,6 @@ fn query_family_font(db: &fontdb::Database, family: &str, weight: fontdb::Weight
     None
 }
 
-/// Resolve a `FontPack` for `requested_families`, checking user-registered fonts FIRST and
-/// falling back cleanly to system fonts and the default font pack.
-#[allow(dead_code)]
-pub(crate) fn load_fonts_for_families(requested_families: &[String]) -> Option<Arc<FontPack>> {
-    let generation = plotato_style::font_registry_generation();
-    if generation > 0 && !requested_families.is_empty() {
-        let user_db = registered_font_db(generation);
-        for raw_family in requested_families {
-            let family = raw_family.trim();
-            if family.is_empty() {
-                continue;
-            }
-            if !user_db.is_empty()
-                && let Some(regular) = query_family_font(&user_db, family, fontdb::Weight::NORMAL)
-            {
-                let bold = query_family_font(&user_db, family, fontdb::Weight::BOLD)
-                    .unwrap_or_else(|| regular.clone());
-                let fallback =
-                    load_fallback_font(&user_db).or_else(|| load_fallback_font(system_font_db()));
-                return Some(Arc::new(FontPack {
-                    regular,
-                    bold,
-                    fallback,
-                }));
-            }
-            // Also check registered byte buffers by their explicitly supplied registration name.
-            for (reg_name, bytes) in plotato_style::registered_font_bytes() {
-                if !reg_name.is_empty() && reg_name.eq_ignore_ascii_case(family) {
-                    let settings = FontSettings {
-                        collection_index: 0,
-                        scale: 40.0,
-                        load_substitutions: true,
-                    };
-                    if let Ok(regular) = Font::from_bytes(bytes.as_slice(), settings) {
-                        let bold = regular.clone();
-                        let fallback = load_fallback_font(&user_db)
-                            .or_else(|| load_fallback_font(system_font_db()));
-                        return Some(Arc::new(FontPack {
-                            regular,
-                            bold,
-                            fallback,
-                        }));
-                    }
-                }
-            }
-        }
-    }
-
-    if !requested_families.is_empty() {
-        let sys_db = system_font_db();
-        for raw_family in requested_families {
-            let family = raw_family.trim();
-            if family.is_empty() {
-                continue;
-            }
-            if let Some(regular) = query_family_font(sys_db, family, fontdb::Weight::NORMAL) {
-                let bold = query_family_font(sys_db, family, fontdb::Weight::BOLD)
-                    .unwrap_or_else(|| regular.clone());
-                let fallback = load_fallback_font(sys_db);
-                return Some(Arc::new(FontPack {
-                    regular,
-                    bold,
-                    fallback,
-                }));
-            }
-        }
-    }
-
-    load_fonts()
-}
-
 fn load_fallback_font(db: &fontdb::Database) -> Option<Font> {
     for &family in FALLBACK_CANDIDATES {
         let query = fontdb::Query {
@@ -1196,7 +1125,7 @@ mod tests {
             plotato_style::register_font_bytes("InvalidWgpuFont", b"not-a-font".to_vec()),
             1
         );
-        let fallback_pack = load_fonts_for_families(&["InvalidWgpuFont".to_string()]);
+        let fallback_pack = load_fonts();
         if !system_font_db().is_empty() {
             assert!(fallback_pack.is_some());
         }
@@ -1209,9 +1138,6 @@ mod tests {
                 plotato_style::register_font_bytes("CustomWgpuAlias", raw_bytes),
                 1
             );
-
-            let by_alias = load_fonts_for_families(&["CustomWgpuAlias".to_string()]);
-            assert!(by_alias.is_some());
 
             let pack1 = load_fonts().expect("registered font should load");
             let pack2 = load_fonts().expect("cached font pack should load");

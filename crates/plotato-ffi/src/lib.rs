@@ -1064,8 +1064,8 @@ pub unsafe extern "C" fn plotato_set_axes_spine_bounds(
             }
         };
 
-        let existing_x = ax.config.x_spine_bounds.or(ax.config.x_bounds);
-        let existing_y = ax.config.y_spine_bounds.or(ax.config.y_bounds);
+        let existing_x = ax.config.x_bounds;
+        let existing_y = ax.config.y_bounds;
         let need_data = (xlo.is_nan() != xhi.is_nan()
             && existing_x.is_none()
             && ax.config.xlim.is_none())
@@ -1079,10 +1079,10 @@ pub unsafe extern "C" fn plotato_set_axes_spine_bounds(
         let new_x = resolve_pair(xlo, xhi, existing_x, ax.config.xlim, dx, "x")?;
         let new_y = resolve_pair(ylo, yhi, existing_y, ax.config.ylim, dy, "y")?;
         if let Some(sb) = new_x {
-            ax.config.x_spine_bounds = Some(sb);
+            ax.config.x_bounds = Some(sb);
         }
         if let Some(sb) = new_y {
-            ax.config.y_spine_bounds = Some(sb);
+            ax.config.y_bounds = Some(sb);
         }
         Ok(())
     })
@@ -5128,8 +5128,8 @@ mod tests {
             0
         );
         let ax0 = unsafe { &(*fig).spec().axes[0] };
-        assert_eq!(ax0.config.x_spine_bounds, Some((1.0, 8.0)));
-        assert_eq!(ax0.config.y_spine_bounds, Some((20.0, 90.0)));
+        assert_eq!(ax0.config.x_bounds, Some((1.0, 8.0)));
+        assert_eq!(ax0.config.y_bounds, Some((20.0, 90.0)));
         assert_eq!(ax0.config.xlim, Some((0.0, 10.0)));
         assert_eq!(ax0.config.ylim, Some((0.0, 100.0)));
 

@@ -3792,8 +3792,8 @@ mod tests {
         );
 
         // Apply Tufte spine bounds (including reversed order for Y to test normalization)
-        fig.axes[0].config.x_spine_bounds = Some((2.0, 8.0));
-        fig.axes[0].config.y_spine_bounds = Some((10.0, 0.0));
+        fig.axes[0].config.x_bounds = Some((2.0, 8.0));
+        fig.axes[0].config.y_bounds = Some((10.0, 0.0));
 
         let clipped = solve_layout(&fig).unwrap();
         let al = &clipped.axes[0];
