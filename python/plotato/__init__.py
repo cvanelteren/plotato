@@ -265,7 +265,9 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "geolegend": (".legends", "geolegend"),
     "numlegend": (".legends", "numlegend"),
     "sizelegend": (".legends", "sizelegend"),
-    # IPython magic
+    # Runtime / backend / metadata
+    "register_xarray_accessor": (".xarray_accessor", "register_xarray_accessor"),
+    "xarray_plot": (".xarray_accessor", "xarray_plot"),
     "load_ipython_extension": (".magic", "load_ipython_extension"),
     "try_auto_register_magic": (".magic", "try_auto_register_magic"),
     # Scales & norms
@@ -380,6 +382,7 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "tickers",
         "viewer",
         "wcs",
+        "xarray_accessor",
     }
 )
 
@@ -650,6 +653,9 @@ __all__ = [
     "show_fonts",
     # Runtime / backend / metadata
     "pandas_backend",
+    "xarray_accessor",
+    "xarray_plot",
+    "register_xarray_accessor",
     "set_backend",
     "get_backend",
     "set_notebook_format",

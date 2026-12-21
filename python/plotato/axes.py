@@ -2558,6 +2558,7 @@ class Mappable:
         levels: list[float] | None = None,
         norm: Any = None,
         extend: str | None = None,
+        cbar_label: str | None = None,
         array: Any = None,
         edgecolors: Any = None,
         sizes: Any = None,
@@ -2569,6 +2570,7 @@ class Mappable:
         self.levels: list[float] | None = list(levels) if levels is not None else None
         self.norm: Any = norm
         self.extend: str | None = extend
+        self.cbar_label: str | None = cbar_label
         self._array = None if array is None else np.asarray(array)
         self._edgecolors = edgecolors
         self._sizes = sizes
@@ -4060,6 +4062,11 @@ class Axes:
                 cb_kw.setdefault("loc", colorbar)
             if mappable is not None and getattr(mappable, "extend", None) is not None:
                 cb_kw.setdefault("extend", mappable.extend)
+            if (
+                mappable is not None
+                and getattr(mappable, "cbar_label", None) is not None
+            ):
+                cb_kw.setdefault("label", mappable.cbar_label)
             self.colorbar(mappable, **cb_kw)
         if legend is not None and legend is not False:
             leg_kw = dict(legend_kw) if legend_kw is not None else {}
@@ -8875,8 +8882,47 @@ class Axes:
         src_obj = X if X is not None else z
         if data is not None and isinstance(src_obj, str):
             src_obj = data[src_obj]
+        auto_cbar_label: str | None = None
+        x_coord_im: np.ndarray | None = None
+        y_coord_im: np.ndarray | None = None
+        autoformat_im = bool(extra_kwargs.pop("autoformat", True))
         if _is_duck_xarray_dataarray(src_obj):
-            src_obj = src_obj.values
+            da_im = src_obj
+            dims_im = tuple(getattr(da_im, "dims", ()))
+            coords_im = getattr(da_im, "coords", {})
+            if autoformat_im:
+                auto_cbar_label = _format_xarray_label(da_im)
+            if len(dims_im) >= 2:
+                dim_y_im, dim_x_im = dims_im[0], dims_im[1]
+                if autoformat_im:
+                    xl_im = (
+                        _format_xarray_label(
+                            coords_im[dim_x_im], fallback=str(dim_x_im)
+                        )
+                        if dim_x_im in coords_im
+                        else str(dim_x_im)
+                    )
+                    yl_im = (
+                        _format_xarray_label(
+                            coords_im[dim_y_im], fallback=str(dim_y_im)
+                        )
+                        if dim_y_im in coords_im
+                        else str(dim_y_im)
+                    )
+                    self._apply_autoformat_labels(xl_im, yl_im)
+                if dim_x_im in coords_im:
+                    cx_raw = np.asarray(
+                        getattr(coords_im[dim_x_im], "values", coords_im[dim_x_im])
+                    ).ravel()
+                    if cx_raw.dtype.kind in "iuf" and cx_raw.size >= 2:
+                        x_coord_im = cx_raw.astype(np.float64)
+                if dim_y_im in coords_im:
+                    cy_raw = np.asarray(
+                        getattr(coords_im[dim_y_im], "values", coords_im[dim_y_im])
+                    ).ravel()
+                    if cy_raw.dtype.kind in "iuf" and cy_raw.size >= 2:
+                        y_coord_im = cy_raw.astype(np.float64)
+            src_obj = da_im.values
         arr = np.asarray(src_obj, dtype=np.float64)
         if slices is not None:
             arr = _slice_nd_plane(arr, slices)
@@ -8891,6 +8937,25 @@ class Axes:
         )
         nrows_im, ncols_im = arr.shape
         ext = [float(v) for v in extent] if extent is not None else None
+        if ext is None and x_coord_im is not None and y_coord_im is not None:
+            x_inc = x_coord_im
+            y_inc = y_coord_im
+            if x_inc[0] > x_inc[-1]:
+                arr = arr[:, ::-1]
+                x_inc = x_inc[::-1]
+            if y_inc[0] > y_inc[-1]:
+                arr = arr[::-1, :]
+                y_inc = y_inc[::-1]
+            ext = [
+                float(x_inc[0]),
+                float(x_inc[-1]),
+                float(y_inc[0]),
+                float(y_inc[-1]),
+            ]
+            if origin_lower is None and str(origin).strip().lower() == "upper":
+                orig_low = True
+        if autoformat_im and (x_coord_im is not None or y_coord_im is not None):
+            self._maybe_auto_reverse(x_arr=x_coord_im, y_arr=y_coord_im)
         is_geo_ax = self._is_geo_projection()
         if _is_wcs_transform(transform):
             src = arr if orig_low else arr[::-1, :]
@@ -9007,6 +9072,8 @@ class Axes:
             extend=extend,
             default_discrete=False,
         )
+        if auto_cbar_label is not None:
+            mappable.cbar_label = auto_cbar_label
         self._handle.add_image(
             self._id,
             arr,
@@ -9101,6 +9168,7 @@ class Axes:
         if data is not None:
             eff_args = [data[a] if isinstance(a, str) else a for a in eff_args]
 
+        auto_cbar_label_pm: str | None = None
         if len(eff_args) == 1:
             z_src = eff_args[0]
             x_coord_arr = None
@@ -9109,6 +9177,8 @@ class Axes:
                 da = z_src
                 dims = tuple(getattr(da, "dims", ()))
                 coords = getattr(da, "coords", {})
+                if autoformat:
+                    auto_cbar_label_pm = _format_xarray_label(da)
                 z_arr = np.asarray(da.values, dtype=np.float64)
                 if transpose:
                     z_arr = z_arr.T
@@ -9136,6 +9206,7 @@ class Axes:
                             else str(dims[0])
                         )
                         self._apply_autoformat_labels(xl, yl)
+                        self._maybe_auto_reverse(x_arr=x_coord_arr, y_arr=y_coord_arr)
                 z = z_arr
             else:
                 z = np.asarray(z_src, dtype=np.float64)
@@ -9180,6 +9251,8 @@ class Axes:
                 else eff_args[1],
                 dtype=np.float64,
             )
+            if autoformat and _is_duck_xarray_dataarray(eff_args[2]):
+                auto_cbar_label_pm = _format_xarray_label(eff_args[2])
             z = np.asarray(
                 eff_args[2].values
                 if _is_duck_xarray_dataarray(eff_args[2])
@@ -9260,6 +9333,8 @@ class Axes:
             extend=extend,
             default_discrete=True,
         )
+        if auto_cbar_label_pm is not None:
+            mappable.cbar_label = auto_cbar_label_pm
         self._handle.add_quadmesh(
             self._id,
             x_edges,
@@ -9315,6 +9390,8 @@ class Axes:
         legend_kw: dict[str, Any] | None,
         slices: Sequence[str | int] | None = None,
         transform: Any = None,
+        cbar_label: str | None = None,
+        autoformat: bool = True,
     ) -> Mappable:
         if len(args) == 1:
             z = np.asarray(args[0], dtype=np.float64)
@@ -9376,6 +9453,10 @@ class Axes:
                 y = 0.5 * (y[:-1] + y[1:])
             elif y.ndim == 2 and y.shape == (nrows + 1, ncols + 1):
                 y = 0.25 * (y[:-1, :-1] + y[:-1, 1:] + y[1:, :-1] + y[1:, 1:])
+            if autoformat and not _is_wcs_transform(transform):
+                x_1d_c = x[0, :] if x.ndim == 2 else x
+                y_1d_c = y[:, 0] if y.ndim == 2 else y
+                self._maybe_auto_reverse(x_arr=x_1d_c, y_arr=y_1d_c)
 
         mappable = self._resolve_2d_style(
             z,
@@ -9398,6 +9479,8 @@ class Axes:
             extend=extend,
             default_discrete=filled,
         )
+        if cbar_label is not None:
+            mappable.cbar_label = cbar_label
         eff_levels = mappable.levels if mappable.levels is not None else levels
         self._last_contour_data = (x, y, z, eff_levels)
         self._handle.add_contour(
@@ -9509,10 +9592,13 @@ class Axes:
             eff_args = [data[a] if isinstance(a, str) else a for a in eff_args]
         auto_xlabel: str | None = None
         auto_ylabel: str | None = None
+        auto_cbar_label_c: str | None = None
         if len(eff_args) in (1, 2) and _is_duck_xarray_dataarray(eff_args[0]):
             da0 = eff_args[0]
             dims0 = tuple(getattr(da0, "dims", ()))
             coords0 = getattr(da0, "coords", {})
+            if autoformat:
+                auto_cbar_label_c = _format_xarray_label(da0)
             if len(dims0) == 2:
                 dim_y, dim_x = dims0[0], dims0[1]
                 if autoformat:
@@ -9544,6 +9630,8 @@ class Axes:
                 auto_xlabel = _format_xarray_label(eff_args[0])
             if _is_duck_xarray_dataarray(eff_args[1]):
                 auto_ylabel = _format_xarray_label(eff_args[1])
+            if _is_duck_xarray_dataarray(eff_args[2]):
+                auto_cbar_label_c = _format_xarray_label(eff_args[2])
         eff_args = [a.values if _is_duck_xarray_dataarray(a) else a for a in eff_args]
         if autoformat and (auto_xlabel is not None or auto_ylabel is not None):
             self._apply_autoformat_labels(auto_xlabel, auto_ylabel)
@@ -9619,6 +9707,8 @@ class Axes:
             legend_kw=legend_kw,
             slices=slices,
             transform=transform,
+            cbar_label=auto_cbar_label_c,
+            autoformat=autoformat,
         )
         if labels:
             self.clabel(mappable, **(dict(labels_kw) if labels_kw is not None else {}))
@@ -9679,10 +9769,13 @@ class Axes:
             raw_args = [data[a] if isinstance(a, str) else a for a in raw_args]
         auto_xlabel_f: str | None = None
         auto_ylabel_f: str | None = None
+        auto_cbar_label_cf: str | None = None
         if len(raw_args) in (1, 2) and _is_duck_xarray_dataarray(raw_args[0]):
             da0 = raw_args[0]
             dims0 = tuple(getattr(da0, "dims", ()))
             coords0 = getattr(da0, "coords", {})
+            if autoformat:
+                auto_cbar_label_cf = _format_xarray_label(da0)
             if len(dims0) == 2:
                 dim_y, dim_x = dims0[0], dims0[1]
                 if autoformat:
@@ -9714,6 +9807,8 @@ class Axes:
                 auto_xlabel_f = _format_xarray_label(raw_args[0])
             if _is_duck_xarray_dataarray(raw_args[1]):
                 auto_ylabel_f = _format_xarray_label(raw_args[1])
+            if _is_duck_xarray_dataarray(raw_args[2]):
+                auto_cbar_label_cf = _format_xarray_label(raw_args[2])
         raw_args = [a.values if _is_duck_xarray_dataarray(a) else a for a in raw_args]
         if autoformat and (auto_xlabel_f is not None or auto_ylabel_f is not None):
             self._apply_autoformat_labels(auto_xlabel_f, auto_ylabel_f)
@@ -9793,6 +9888,8 @@ class Axes:
             legend_kw=legend_kw,
             slices=slices,
             transform=transform,
+            cbar_label=auto_cbar_label_cf,
+            autoformat=autoformat,
         )
         eff_ec = edgecolor if edgecolor is not None else ec
         eff_lw = linewidth if linewidth is not None else lw
@@ -15997,12 +16094,19 @@ class Axes:
             if extend is not None
             else (getattr(mappable, "extend", None) if mappable is not None else None)
         )
+        eff_label = (
+            label
+            if label is not None
+            else (
+                getattr(mappable, "cbar_label", None) if mappable is not None else None
+            )
+        )
         cb_kw: dict[str, Any] = {
             "side": eff_side,
             "colormap": resolved_cmap,
             "vmin": resolved_vmin,
             "vmax": resolved_vmax,
-            "label": label,
+            "label": eff_label,
             "ticks": eff_ticks,
             "width_pt": _coerce_unit_pt(width),
             "pad_pt": _coerce_unit_pt(pad),
