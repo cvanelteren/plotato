@@ -11,16 +11,34 @@ export interface SidebarSection {
   items: NavItem[];
 }
 
-export const TOP_NAV: NavItem[] = [
-  { label: "Get started", href: "/getting-started" },
+export const GUIDE_NAV: NavItem[] = [
   { label: "Cookbook", href: "/cookbook" },
-  { label: "Migration", href: "/migration" },
+  { label: "Maps & geospatial", href: "/maps" },
+  { label: "Projections", href: "/projections" },
+  { label: "Chemistry", href: "/chemistry" },
+  { label: "Biosciences", href: "/biosciences" },
+  { label: "Dynamical systems", href: "/dynamical-systems" },
   { label: "Plot catalog", href: "/plot-types" },
   { label: "Integrations", href: "/how-about" },
+];
+
+export const TOP_NAV: NavItem[] = [
+  { label: "Get started", href: "/getting-started" },
+  { label: "Migration", href: "/migration" },
   { label: "API", href: "/api" },
   { label: "Benchmarks", href: "/benchmarks" },
   { label: "Architecture", href: "/architecture" },
 ];
+
+export function isGuidePath(currentPath: string): boolean {
+  const clean =
+    currentPath.length > 1 && currentPath.endsWith("/")
+      ? currentPath.slice(0, -1)
+      : currentPath;
+  return GUIDE_NAV.some(
+    (item) => clean === item.href || clean.startsWith(`${item.href}/`),
+  );
+}
 
 export const SIDEBAR_SECTIONS: SidebarSection[] = [
   {
@@ -38,6 +56,9 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
       { label: "Cookbook", href: "/cookbook" },
       { label: "Dynamical systems", href: "/dynamical-systems" },
       { label: "Maps & geospatial", href: "/maps" },
+      { label: "Projections", href: "/projections" },
+      { label: "Chemistry", href: "/chemistry" },
+      { label: "Biosciences", href: "/biosciences" },
       { label: "UltraPlot & Matplotlib migration", href: "/migration" },
       { label: "Plot catalog (41)", href: "/plot-types" },
       { label: "Integrations (Seaborn, Cartopy, Astropy)", href: "/how-about" },
@@ -65,6 +86,9 @@ export const PAGE_ORDER: NavItem[] = [
   { label: "Cookbook", href: "/cookbook" },
   { label: "Dynamical systems", href: "/dynamical-systems" },
   { label: "Maps & geospatial", href: "/maps" },
+  { label: "Projections", href: "/projections" },
+  { label: "Chemistry", href: "/chemistry" },
+  { label: "Biosciences", href: "/biosciences" },
   { label: "UltraPlot & Matplotlib migration", href: "/migration" },
   { label: "Plot catalog", href: "/plot-types" },
   { label: "Integrations", href: "/how-about" },
@@ -78,6 +102,9 @@ export function getSectionTone(currentPath: string): SectionTone {
     currentPath.startsWith("/cookbook") ||
     currentPath.startsWith("/dynamical-systems") ||
     currentPath.startsWith("/maps") ||
+    currentPath.startsWith("/projections") ||
+    currentPath.startsWith("/chemistry") ||
+    currentPath.startsWith("/biosciences") ||
     currentPath.startsWith("/migration") ||
     currentPath.startsWith("/plot-types") ||
     currentPath.startsWith("/how-about")

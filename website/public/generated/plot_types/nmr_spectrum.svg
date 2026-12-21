@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172.80pt" height="129.60pt" viewBox="0 0 172.80 129.60">
+<g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
+
+<polyline points="10,104 30,104 34,42 38,104 42,66 46,104 72,104 76,20 80,104 84,54 88,104 122,104 126,64 130,30 134,64 138,104 162,104" fill="none" stroke="#5ec2b0" stroke-width="1.9" stroke-linejoin="round"/>
+<path d="M 28 96 L 36 96 L 44 68 L 54 68" fill="none" stroke="#ebb35a" stroke-width="1.5"/>
+<path d="M 70 96 L 78 96 L 86 52 L 96 52" fill="none" stroke="#ebb35a" stroke-width="1.5"/>
+<path d="M 120 96 L 130 96 L 136 60 L 148 60" fill="none" stroke="#ebb35a" stroke-width="1.5"/>
+
+<rect x="4.50" y="4.50" width="163.80" height="120.60" fill="none" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.65"/>
+</g>
+</svg>

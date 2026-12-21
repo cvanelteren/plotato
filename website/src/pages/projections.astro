@@ -1,0 +1,818 @@
+---
+import DocsLayout from "../layouts/DocsLayout.astro";
+import { Code } from "astro:components";
+import { withBase } from "../lib/url";
+
+const headings = [
+  { slug: "overview", text: "Geographic and scientific projections" },
+  { slug: "geo-specialized", text: "HEALPix, Spilhaus, Oblique Mercator, and Natural Earth" },
+  { slug: "geo-catalog", text: "All 51 built-in geographic projections" },
+  { slug: "stereonet", text: "Wulff and Schmidt stereonets and IPF" },
+  { slug: "smith", text: "Smith impedance and admittance charts" },
+  { slug: "skewt", text: "Skew-T log-P atmospheric diagrams" },
+  { slug: "poincare", text: "Poincaré hyperbolic disk" },
+  { slug: "quaternary", text: "Quaternary tetrahedral diagrams" },
+  { slug: "broken-axis", text: "Broken and split-scale axes" },
+  { slug: "reference", text: "Scientific projection API reference" },
+];
+
+const geoGlobalCode = `import plotato as plt
+
+# Inspect all 58 registered geographic projection names and presets
+print(len(plt.available_geo_projections()), "available geographic projections")
+
+projs = [
+    ("robinson", {}, "Robinson"),
+    ("equal_earth", {}, "Equal Earth"),
+    ("winkel_tripel", {}, "Winkel Tripel"),
+    ("interrupted_goode_homolosine", {}, "Goode Homolosine"),
+    (
+        "lambert_conformal",
+        {"lon_0": -96.0, "lat_0": 39.0, "std_parallels": (33.0, 45.0)},
+        "Lambert Conformal",
+    ),
+    ("geostationary", {"lon_0": 0.0, "satellite_height": 35_785_831.0}, "Geostationary"),
+]
+
+fig, axs = plt.subplots(
+    nrows=2,
+    ncols=3,
+    proj=[p[0] for p in projs],
+    proj_kw=[p[1] for p in projs],
+    figsize=(11.0, 5.6),
+    share=False,
+)
+for ax, (_, _, title) in zip(axs, projs):
+    ax.basemap("minimal")
+    ax.format(title=title)
+
+fig.save("geo_projection_grid.svg")`;
+
+const geoSpecializedCode = `import plotato as plt
+
+fig, axs = plt.subplots(
+    nrows=2,
+    ncols=2,
+    proj=["healpix", "spilhaus", "oblique_mercator", "natural_earth"],
+    proj_kw=[
+        {"center_lon": 0.0},
+        {},
+        {"center_lon": -74.0, "center_lat": 40.7, "azimuth_deg": 45.0},
+        {"center_lon": 10.0},
+    ],
+    figsize=(10.4, 6.8),
+    share=False,
+)
+
+titles = [
+    "HEALPix equal-area (H=4, K=3)",
+    "Spilhaus ocean-centered square",
+    "Hotine Oblique Mercator (45°)",
+    "Natural Earth I",
+]
+for ax, title in zip(axs, titles):
+    ax.basemap("ocean")
+    ax.format(title=title)
+
+fig.save("geo_specialized.svg")`;
+
+const stereonetCode = `import plotato as plt
+
+fig, axs = plt.subplots(ncols=3, figsize=(10.8, 3.6), share=False)
+
+# Equal-area Schmidt net with planes, poles, and a conical small circle
+axs[0].stereonet("schmidt", grid_spacing_deg=10.0, major_spacing_deg=30.0)
+axs[0].stereonet_planes([35.0, 140.0], [48.0, 62.0], color="#28b7b4", show_poles=True)
+axs[0].stereonet_small_circle(210.0, 35.0, 22.0, color="#d95f2b", label="Cone (22°)")
+axs[0].format(title="Schmidt equal-area")
+
+# Equal-angle Wulff net with perimeter azimuth ticks and lineation poles
+axs[1].stereonet("wulff", show_azimuth_ticks=True)
+axs[1].stereonet_planes([35.0, 140.0], [48.0, 62.0], color="#28b7b4")
+axs[1].stereonet_poles([125.0, 230.0], [42.0, 28.0], color="#d95f2b", label="Lineations")
+axs[1].format(title="Wulff equal-angle")
+
+# Cubic [001]-[101]-[111] inverse pole figure triangle
+axs[2].ipf_triangle(
+    [[0, 0, 1], [1, 0, 1], [1, 1, 1], [2, 1, 3]],
+    color_by_ipf=True,
+    direction_labels=["[001]", "[101]", "[111]", "[213]"],
+)
+axs[2].format(title="Cubic IPF triangle")
+
+fig.save("stereonet_ipf.svg")`;
+
+const smithCode = `import numpy as np
+import plotato as plt
+
+fig, ax = plt.subplots(figsize=(4.8, 4.8))
+ax.smith(admittance=True, vswr=[1.5, 2.5])
+
+freqs = np.linspace(1.0e9, 5.0e9, 61)
+w = 2.0 * np.pi * freqs
+z = 38.0 + 1j * (w * 1.8e-9 - 1.0 / (w * 1.2e-12))
+
+# Normalize by Z0 = 50 Ohm and return complex reflection coefficients
+gamma = ax.smith_impedance(z, z0=50.0, freqs=freqs, color="#d95f2b", label="Series RLC")
+vswr = plt.sci_proj.vswr_from_gamma(gamma)
+
+ax.legend(loc="ll")
+ax.format(title=f"Smith chart (min VSWR {vswr.min():.2f})")
+fig.save("smith_rlc.svg")`;
+
+const skewtCode = `import numpy as np
+import plotato as plt
+
+fig, ax = plt.subplots(figsize=(5.4, 5.6))
+ax.skewt(p_min=100.0, p_max=1050.0, skew_deg=45.0)
+
+p = np.array([1000.0, 925.0, 850.0, 700.0, 500.0, 300.0, 200.0, 100.0])
+t = np.array([26.0, 21.0, 16.0, 4.0, -16.0, -40.0, -56.0, -64.0])
+td = np.array([21.0, 17.0, 12.0, -4.0, -28.0, -50.0, -66.0, -76.0])
+
+summary = ax.skewt_sounding(
+    p,
+    t,
+    td,
+    parcel=True,
+    shade_cape=True,
+    shade_cin=True,
+    lcl_marker=True,
+)
+ax.format(
+    title=f"Skew-T log-P (CAPE {summary['cape_j_kg']:.0f} J/kg)",
+    xlabel=r"Temperature ($T$, $^\\circ$C)",
+    ylabel=r"Pressure ($p$, hPa)",
+)
+fig.save("skewt_sounding.svg")`;
+
+const poincareCode = `import numpy as np
+import plotato as plt
+
+fig, ax = plt.subplots(figsize=(4.8, 4.8))
+ax.poincare(distance_rings=[1.0, 2.0, 3.0], tiling=(7, 3, 2))
+
+pts = np.array([
+    [0.0, 0.0],
+    [0.45, 0.15],
+    [-0.35, 0.42],
+    [0.18, -0.52],
+    [-0.55, -0.30],
+])
+edges = [
+    [pts[0], pts[1]],
+    [pts[0], pts[2]],
+    [pts[0], pts[3]],
+    [pts[1], pts[3]],
+    [pts[2], pts[4]],
+]
+
+ax.poincare_geodesics(edges, color="#28b7b4", lw=1.8, label="Geodesics")
+ax.poincare_nodes(
+    pts,
+    labels=["root", "u1", "u2", "v1", "v2"],
+    scale_by_conformal_factor=True,
+    color="#d95f2b",
+)
+ax.format(title="Poincaré hyperbolic disk")
+fig.save("poincare_disk.svg")`;
+
+const quaternaryCode = `import numpy as np
+import plotato as plt
+
+fig, ax = plt.subplots(figsize=(5.0, 4.5))
+ax.quaternary(labels=("Fe", "Ni", "Cr", "Co"), azim=35.0, elev=22.0)
+
+rng = np.random.default_rng(7)
+comp = rng.dirichlet([1.2, 1.0, 1.0, 1.1], size=40)
+
+m = ax.quaternary_scatter(
+    comp[:, 0],
+    comp[:, 1],
+    comp[:, 2],
+    comp[:, 3],
+    c_values=comp[:, 3],
+    cmap="Viridis",
+    drop_lines=True,
+)
+ax.quaternary_line(
+    [0.7, 0.4, 0.2],
+    [0.1, 0.3, 0.3],
+    [0.1, 0.2, 0.3],
+    [0.1, 0.1, 0.2],
+    color="#d95f2b",
+    lw=1.8,
+    label="Reaction path",
+)
+ax.colorbar(m, loc="r", label=r"Cobalt fraction ($x_{\\mathrm{Co}}$)")
+ax.format(title="Quaternary alloy tetrahedron")
+fig.save("quaternary_alloy.svg")`;
+
+const brokenAxisCode = `import numpy as np
+import plotato as plt
+
+# Descending wavenumber ranges for mid-IR spectroscopy
+bax = plt.broken_axes(xlims=((4000.0, 2200.0), (1800.0, 400.0)), figsize=(6.6, 3.3))
+
+wn1 = np.linspace(4000.0, 2200.0, 140)
+wn2 = np.linspace(1800.0, 400.0, 140)
+abs1 = 0.08 + 0.72 * np.exp(-((wn1 - 3350.0) / 90.0) ** 2) + 0.55 * np.exp(-((wn1 - 2920.0) / 55.0) ** 2)
+abs2 = 0.08 + 0.85 * np.exp(-((wn2 - 1715.0) / 30.0) ** 2) + 0.62 * np.exp(-((wn2 - 1240.0) / 45.0) ** 2)
+
+bax.plot(wn1, abs1, color="#28b7b4", label="IR spectrum")
+bax.plot(wn2, abs2, color="#28b7b4")
+bax.format(
+    xlabel=r"Wavenumber ($\\tilde{\\nu}$, cm$^{-1}$)",
+    ylabel=r"Absorbance ($A$)",
+    title="Broken-axis IR spectrum",
+)
+bax.legend(loc="ul")
+bax.save("broken_ir_spectrum.svg")`;
+---
+
+<DocsLayout
+  title="Projections & coordinate systems"
+  seoTitle="Stereonet, Smith Chart, Skew-T & 51+ Projections in Python"
+  description="Render Wulff and Schmidt stereonets, cubic IPF triangles, RF Smith charts, Skew-T log-P soundings (MetPy alternative), Poincaré hyperbolic disks, quaternary tetrahedra, broken axes, and 51+ geographic projections in Python without Cartopy."
+  ogImage="/images/showcase_sci_projections.png"
+  ogImageAlt="Six scientific projections in Plotato: Schmidt stereonet, Smith chart, Skew-T log-P, Poincaré disk, quaternary tetrahedron, and broken axis"
+  keywords="stereonet python, smith chart python, skew-t log-p python, metpy alternative, healpix python, spilhaus projection, poincare disk python, broken axis python"
+  section="Guide"
+  tone="guide"
+  headings={headings}
+  wide={true}
+>
+  <h2 id="overview">Geographic and scientific projections</h2>
+  <p>
+    Plotato implements 51 map projections in <code>plotato-geo</code> and 7 scientific coordinate
+    systems in <code>plotato-core</code>. You do not need Cartopy, PROJ, or Matplotlib toolkits.
+    Call <code>plt.available_geo_projections()</code> to list all 58 registered names, presets,
+    and the 3D <code>globe</code> view.
+  </p>
+  <p>
+    Each projection writes standard <code>SeriesSpec</code>, <code>PatchSpec</code>, and{" "}
+    <code>AnnotationSpec</code> nodes into <code>AxesSpec</code>. SVG, PDF, WGPU, CPU PNG, Typst,
+    and interactive HTML all read that shared geometry and match.
+  </p>
+
+  <div class="plt-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Family</th>
+          <th>Entry point</th>
+          <th>Count or scope</th>
+          <th>Primary use</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Geographic maps</td>
+          <td><code>plt.subplots(proj=...)</code></td>
+          <td>51 built-in + 6 presets + <code>globe</code></td>
+          <td>Global atlases, equal-area grids, conformal tracks, polar caps, satellite views</td>
+        </tr>
+        <tr>
+          <td>Stereonet &amp; IPF</td>
+          <td><code>ax.stereonet()</code>, <code>ax.ipf_triangle()</code></td>
+          <td>Schmidt, Wulff, cubic <code>[001]-[101]-[111]</code></td>
+          <td>Structural geology planes, poles, small circles, and EBSD crystal orientations</td>
+        </tr>
+        <tr>
+          <td>Smith chart</td>
+          <td><code>ax.smith()</code>, <code>ax.smith_impedance()</code></td>
+          <td>Impedance + dual admittance + VSWR</td>
+          <td>RF reflection coefficient sweeps, matching networks, and S-parameter traces</td>
+        </tr>
+        <tr>
+          <td>Skew-T log-P</td>
+          <td><code>ax.skewt()</code>, <code>ax.skewt_sounding()</code></td>
+          <td>Skewed isotherms, adiabats, CAPE/CIN</td>
+          <td>Radiosonde profiles, lifted parcel paths, and LCL/LFC/EL diagnostics</td>
+        </tr>
+        <tr>
+          <td>Poincaré disk</td>
+          <td><code>ax.poincare()</code>, <code>ax.poincare_geodesics()</code></td>
+          <td>Geodesics, rings, horocycles, <code>{"{p, q}"}</code></td>
+          <td>Hyperbolic embeddings, phylogenetic trees, and non-Euclidean tilings</td>
+        </tr>
+        <tr>
+          <td>Quaternary</td>
+          <td><code>ax.quaternary()</code>, <code>ax.quaternary_scatter()</code></td>
+          <td>4-component 3D tetrahedron</td>
+          <td>Alloy phase diagrams, geochemistry mixtures, and 4-part compositions</td>
+        </tr>
+        <tr>
+          <td>Broken axis</td>
+          <td><code>plt.broken_axes()</code></td>
+          <td>Split X and Y panels with slashes</td>
+          <td>Outlier suppression, IR wavenumber spectra, and NMR chemical-shift gaps</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <figure class="plt-showcase-plate plt-wide">
+    <img
+      src={withBase("/images/showcase_sci_projections.png")}
+      alt="Six scientific projections rendered by Plotato: Schmidt stereonet, Smith impedance chart, Skew-T log-P sounding, Poincaré hyperbolic disk, quaternary 3D tetrahedron, and broken-axis relaxation profile"
+      loading="lazy"
+      decoding="async"
+      class="plt-showcase-img"
+    />
+    <figcaption class="plt-showcase-caption">
+      Scientific coordinate systems in Rust: (a) Schmidt stereonet, (b) Smith impedance chart,
+      (c) Skew-T log-P sounding with CAPE shading, (d) Poincaré hyperbolic tree, (e) quaternary
+      3D mixture tetrahedron, and (f) broken-axis relaxation profile.
+    </figcaption>
+  </figure>
+
+  <h2 id="geo-specialized">HEALPix, Spilhaus, Oblique Mercator, and Natural Earth</h2>
+  <p>
+    Four specialized projections in <code>plotato-geo</code> handle sky maps, connected oceans,
+    tilted corridors, and balanced world maps. All forward and inverse math runs in Rust.
+  </p>
+
+  <div class="plt-proj-cards plt-wide">
+    <div class="plt-proj-card">
+      <svg class="plt-proj-icon" viewBox="0 0 88 48" width="88" height="48" aria-hidden="true">
+        <polygon points="4,24 14,8 24,24 14,40" fill="none" stroke="currentColor" stroke-width="1.3" />
+        <polygon points="24,24 34,8 44,24 34,40" fill="none" stroke="currentColor" stroke-width="1.3" />
+        <polygon points="44,24 54,8 64,24 54,40" fill="none" stroke="currentColor" stroke-width="1.3" />
+        <polygon points="64,24 74,8 84,24 74,40" fill="none" stroke="currentColor" stroke-width="1.3" />
+        <line x1="4" y1="24" x2="84" y2="24" stroke="#28b7b4" stroke-width="1.2" stroke-dasharray="3 2" />
+      </svg>
+      <h3>HEALPix (<code>healpix</code>)</h3>
+      <p>
+        Equal-area sphere map (H=4, K=3) with an equatorial belt for |sin(lat)| &lt;= 2/3 and four
+        triangular polar facets per hemisphere. Aliases: <code>hpx</code>.
+      </p>
+    </div>
+
+    <div class="plt-proj-card">
+      <svg class="plt-proj-icon" viewBox="0 0 88 48" width="88" height="48" aria-hidden="true">
+        <rect x="20" y="4" width="48" height="40" fill="none" stroke="currentColor" stroke-width="1.4" />
+        <path d="M 24 36 C 34 24, 52 24, 64 12" fill="none" stroke="#28b7b4" stroke-width="1.6" />
+        <path d="M 20 18 Q 36 12, 46 28 T 68 30" fill="none" stroke="#d95f2b" stroke-width="1.2" stroke-dasharray="3 2" />
+      </svg>
+      <h3>Spilhaus (<code>spilhaus</code>)</h3>
+      <p>
+        Conformal square ocean map centered at 66.95° E, 49.56° S. Connects the Pacific,
+        Atlantic, Indian, and Southern oceans into one unbroken basin.
+      </p>
+    </div>
+
+    <div class="plt-proj-card">
+      <svg class="plt-proj-icon" viewBox="0 0 88 48" width="88" height="48" aria-hidden="true">
+        <rect x="10" y="6" width="68" height="36" fill="none" stroke="currentColor" stroke-width="1.3" />
+        <line x1="16" y1="38" x2="72" y2="10" stroke="#d95f2b" stroke-width="1.6" />
+        <line x1="28" y1="10" x2="60" y2="38" stroke="#28b7b4" stroke-width="1.1" stroke-dasharray="3 2" />
+      </svg>
+      <h3>Oblique Mercator (<code>oblique_mercator</code>)</h3>
+      <p>
+        Hotine conformal map aligned to a great circle through <code>(center_lon, center_lat)</code>{" "}
+        at <code>azimuth_deg</code> east of north. Aliases: <code>omerc</code>, <code>hotine</code>.
+      </p>
+    </div>
+
+    <div class="plt-proj-card">
+      <svg class="plt-proj-icon" viewBox="0 0 88 48" width="88" height="48" aria-hidden="true">
+        <path d="M 18 8 L 70 8 Q 82 24 70 40 L 18 40 Q 6 24 18 8 Z" fill="none" stroke="currentColor" stroke-width="1.4" />
+        <line x1="10" y1="24" x2="78" y2="24" stroke="#28b7b4" stroke-width="1.1" />
+        <path d="M 44 8 L 44 40" stroke="#28b7b4" stroke-width="1.1" />
+      </svg>
+      <h3>Natural Earth I &amp; II (<code>natural_earth</code>)</h3>
+      <p>
+        Polynomial pseudocylindrical world projections with rounded poles and balanced area-shape
+        compromise. Aliases: <code>ne1</code>, <code>natural_earth2</code>, <code>ne2</code>.
+      </p>
+    </div>
+  </div>
+
+  <p>
+    Pass projection names and keyword options directly to <code>plt.subplots(proj=..., proj_kw=...)</code>.
+    The first example compares six global and regional maps in one figure. The second configures
+    HEALPix, Spilhaus, Oblique Mercator, and Natural Earth I.
+  </p>
+
+  <figure class="plt-showcase-plate plt-wide">
+    <img
+      src={withBase("/images/showcase_geo_extended.png")}
+      alt="Extended pure-Rust geographic projections: HEALPix all-sky map, Spilhaus ocean-centric world, Hotine Oblique Mercator, Natural Earth, Wagner IV equal-area, and Bonne equal-area"
+      loading="lazy"
+      decoding="async"
+      class="plt-showcase-img"
+    />
+    <figcaption class="plt-showcase-caption">
+      Extended map projections: (a) HEALPix all-sky map, (b) Spilhaus ocean-centric world with
+      shipping routes, (c) Hotine Oblique Mercator with Tissot ellipses, (d) Natural Earth with
+      great circles, (e) Wagner IV equal-area, and (f) Bonne equal-area.
+    </figcaption>
+  </figure>
+
+  <Code code={geoGlobalCode} lang="python" theme="github-dark-dimmed" />
+  <Code code={geoSpecializedCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="geo-catalog">All 51 built-in geographic projections</h2>
+  <p>
+    Projection lookup is case-insensitive and accepts underscores, hyphens, or Cartopy short
+    names. Six regional and cylindrical presets plus the interactive 3D <code>globe</code> extend
+    the 51 core projections to 58 entries in <code>plt.available_geo_projections()</code>.
+  </p>
+
+  <div class="plt-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Family</th>
+          <th>Canonical names</th>
+          <th>Common aliases &amp; presets</th>
+          <th>Key <code>proj_kw</code> parameters</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Cylindrical</td>
+          <td><code>plate_carree</code>, <code>mercator</code>, <code>miller</code>, <code>transverse_mercator</code>, <code>cassini</code>, <code>cylindrical_equal_area</code>, <code>oblique_mercator</code>, <code>utm</code></td>
+          <td><code>pcarree</code>, <code>cyl</code>, <code>merc</code>, <code>mill</code>, <code>tmerc</code>, <code>cass</code>, <code>cea</code>, <code>omerc</code>, <code>hotine</code>, presets: <code>behrmann</code>, <code>gall_peters</code>, <code>lambert_cylindrical</code>, <code>hobo_dyer</code>, <code>europp</code>, <code>osgb</code></td>
+          <td><code>center_lon</code>, <code>center_lat</code>, <code>std_parallel</code>, <code>azimuth_deg</code>, <code>zone</code>, <code>southern</code></td>
+        </tr>
+        <tr>
+          <td>Pseudocylindrical</td>
+          <td><code>robinson</code>, <code>mollweide</code>, <code>sinusoidal</code>, <code>equal_earth</code>, <code>kavrayskiy_vii</code>, <code>eckert_i</code>, <code>eckert_ii</code>, <code>eckert_iii</code>, <code>eckert_iv</code>, <code>eckert_v</code>, <code>eckert_vi</code>, <code>interrupted_goode_homolosine</code>, <code>natural_earth</code>, <code>natural_earth2</code>, <code>wagner4</code></td>
+          <td><code>robin</code>, <code>moll</code>, <code>sinu</code>, <code>eqearth</code>, <code>kav7</code>, <code>eck1</code> to <code>eck6</code>, <code>igh</code>, <code>goode</code>, <code>ne1</code>, <code>ne2</code>, <code>wag4</code>, <code>putp2p</code></td>
+          <td><code>center_lon</code></td>
+        </tr>
+        <tr>
+          <td>Modified &amp; polyhedral</td>
+          <td><code>aitoff</code>, <code>hammer</code>, <code>winkel_tripel</code>, <code>wagner7</code>, <code>healpix</code>, <code>spilhaus</code>, <code>polyconic</code>, <code>bonne</code></td>
+          <td><code>wintri</code>, <code>wag7</code>, <code>hpx</code>, <code>poly</code>, <code>werner</code> (Bonne at 90°)</td>
+          <td><code>center_lon</code>, <code>center_lat</code>, <code>std_parallel</code></td>
+        </tr>
+        <tr>
+          <td>Conic</td>
+          <td><code>lambert_conformal</code>, <code>albers_equal_area</code>, <code>equidistant_conic</code></td>
+          <td><code>lcc</code>, <code>aea</code>, <code>albers</code>, <code>eqdc</code></td>
+          <td><code>center_lon</code>, <code>center_lat</code>, <code>std_parallels</code> (2-tuple)</td>
+        </tr>
+        <tr>
+          <td>Azimuthal &amp; perspective</td>
+          <td><code>orthographic</code>, <code>stereographic</code>, <code>gnomonic</code>, <code>lambert_azimuthal_equal_area</code>, <code>azimuthal_equidistant</code>, <code>geostationary</code>, <code>nearside_perspective</code>, <code>two_point_equidistant</code></td>
+          <td><code>ortho</code>, <code>stere</code>, <code>gnom</code>, <code>laea</code>, <code>aeqd</code>, <code>geos</code>, <code>nsper</code>, <code>tpeqd</code></td>
+          <td><code>center_lon</code>, <code>center_lat</code>, <code>satellite_height</code>, <code>lon1</code>, <code>lat1</code>, <code>lon2</code>, <code>lat2</code></td>
+        </tr>
+        <tr>
+          <td>Polar caps</td>
+          <td><code>north_polar_stereo</code>, <code>south_polar_stereo</code>, <code>north_polar_azimuthal_equidistant</code>, <code>south_polar_azimuthal_equidistant</code>, <code>north_polar_lambert_azimuthal_equal_area</code>, <code>south_polar_lambert_azimuthal_equal_area</code>, <code>north_polar_gnomonic</code>, <code>south_polar_gnomonic</code></td>
+          <td><code>npstere</code>, <code>spstere</code>, <code>npaeqd</code>, <code>spaeqd</code>, <code>nplaea</code>, <code>splaea</code>, <code>npgnom</code>, <code>spgnom</code></td>
+          <td><code>center_lon</code>, <code>boundinglat</code></td>
+        </tr>
+        <tr>
+          <td>Rotated &amp; 3D globe</td>
+          <td><code>rotated_pole</code>, <code>globe</code></td>
+          <td><code>rotpole</code>, <code>globe3d</code></td>
+          <td><code>pole_lon</code>, <code>pole_lat</code>, <code>central_rotated_lon</code>, <code>elev</code>, <code>azim</code>, <code>distance</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>
+    See the <a href={withBase("/maps")}>Maps &amp; geospatial</a> guide for bundled Natural Earth
+    choropleths, GeoJSON parsing, great-circle routes, basemap presets, and Tissot indicatrices.
+  </p>
+
+  <h2 id="stereonet">Wulff and Schmidt stereonets and IPF</h2>
+  <div class="plt-proj-intro">
+    <svg class="plt-proj-thumb" viewBox="0 0 88 88" width="88" height="88" aria-hidden="true">
+      <circle cx="44" cy="44" r="36" fill="none" stroke="currentColor" stroke-width="1.6" />
+      <line x1="44" y1="8" x2="44" y2="80" stroke="currentColor" stroke-width="0.9" stroke-opacity="0.45" />
+      <line x1="8" y1="44" x2="80" y2="44" stroke="currentColor" stroke-width="0.9" stroke-opacity="0.45" />
+      <path d="M 44 8 Q 68 44 44 80" fill="none" stroke="#28b7b4" stroke-width="1.7" />
+      <path d="M 22 16 Q 58 34 66 72" fill="none" stroke="#28b7b4" stroke-width="1.5" />
+      <circle cx="24" cy="54" r="3.5" fill="#d95f2b" />
+      <circle cx="58" cy="24" r="9" fill="none" stroke="#d95f2b" stroke-width="1.3" stroke-dasharray="3 2" />
+    </svg>
+    <div>
+      <p>
+        Call <code>ax.stereonet("schmidt")</code> for an equal-area lower-hemisphere net, or{" "}
+        <code>ax.stereonet("wulff")</code> for an equal-angle net. Draw right-hand-rule{" "}
+        <code>(strike, dip)</code> planes with <code>ax.stereonet_planes(...)</code>. Add poles
+        with <code>ax.stereonet_poles(...)</code> and small circles with{" "}
+        <code>ax.stereonet_small_circle(...)</code>.
+      </p>
+      <p>
+        For EBSD crystal textures, call <code>ax.ipf_triangle(orientations)</code>. It folds 3D
+        directions by cubic <code>m-3m</code> symmetry into the <code>[001]-[101]-[111]</code>{" "}
+        sector and applies the standard IPF RGB colors.
+      </p>
+    </div>
+  </div>
+
+  <Code code={stereonetCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="smith">Smith impedance and admittance charts</h2>
+  <div class="plt-proj-intro">
+    <svg class="plt-proj-thumb" viewBox="0 0 88 88" width="88" height="88" aria-hidden="true">
+      <circle cx="44" cy="44" r="36" fill="none" stroke="currentColor" stroke-width="1.6" />
+      <line x1="8" y1="44" x2="80" y2="44" stroke="currentColor" stroke-width="0.9" stroke-opacity="0.5" />
+      <circle cx="62" cy="44" r="18" fill="none" stroke="currentColor" stroke-width="0.9" stroke-opacity="0.5" />
+      <circle cx="54" cy="44" r="26" fill="none" stroke="currentColor" stroke-width="0.9" stroke-opacity="0.4" />
+      <circle cx="44" cy="44" r="16" fill="none" stroke="#28b7b4" stroke-width="1.2" stroke-dasharray="3 2" />
+      <path d="M 24 62 Q 48 56 64 26" fill="none" stroke="#d95f2b" stroke-width="2" />
+      <circle cx="64" cy="26" r="3" fill="#d95f2b" />
+    </svg>
+    <div>
+      <p>
+        Call <code>ax.smith(admittance=..., vswr=...)</code> to draw the unit circle{" "}
+        <code>|Gamma| = 1</code> with constant-resistance circles and constant-reactance arcs. You
+        can add rotated admittance gridlines and concentric VSWR circles.
+      </p>
+      <p>
+        Call <code>ax.smith_impedance(z, z0=50.0, freqs=...)</code> to plot complex impedance
+        sweeps. It places frequency markers and returns the complex reflection array{" "}
+        <code>Gamma</code>. Conversion helpers <code>z_to_gamma</code>, <code>gamma_to_z</code>,{" "}
+        <code>y_to_gamma</code>, and <code>vswr_from_gamma</code> live in{" "}
+        <code>plotato.sci_proj</code>.
+      </p>
+    </div>
+  </div>
+
+  <Code code={smithCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="skewt">Skew-T log-P atmospheric diagrams</h2>
+  <div class="plt-proj-intro">
+    <svg class="plt-proj-thumb" viewBox="0 0 88 88" width="88" height="88" aria-hidden="true">
+      <rect x="10" y="10" width="68" height="68" fill="none" stroke="currentColor" stroke-width="1.5" />
+      <line x1="10" y1="32" x2="78" y2="32" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.45" />
+      <line x1="10" y1="54" x2="78" y2="54" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.45" />
+      <line x1="14" y1="78" x2="54" y2="10" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.45" />
+      <line x1="36" y1="78" x2="76" y2="10" stroke="#28b7b4" stroke-width="1.1" stroke-dasharray="3 2" />
+      <polyline points="56,74 48,54 38,32 24,14" fill="none" stroke="#d95f2b" stroke-width="2" />
+      <polyline points="42,74 36,54 24,32 14,14" fill="none" stroke="#28b7b4" stroke-width="1.8" />
+    </svg>
+    <div>
+      <p>
+        Call <code>ax.skewt(p_min=100.0, p_max=1050.0, skew_deg=45.0)</code> to set up an inverted
+        log-pressure axis. Plotato draws skewed isotherms, dry adiabats, moist pseudoadiabats, and
+        saturation mixing ratio lines.
+      </p>
+      <p>
+        Call <code>ax.skewt_sounding(p, t, td, parcel=True, shade_cape=True, shade_cin=True, lcl_marker=True)</code>{" "}
+        to draw temperature, dewpoint, and surface parcel curves. It returns a dictionary with{" "}
+        <code>cape_j_kg</code>, <code>cin_j_kg</code>, <code>lcl_pressure_hpa</code>,{" "}
+        <code>lfc_pressure_hpa</code>, and <code>el_pressure_hpa</code>.
+      </p>
+    </div>
+  </div>
+
+  <Code code={skewtCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="poincare">Poincaré hyperbolic disk</h2>
+  <div class="plt-proj-intro">
+    <svg class="plt-proj-thumb" viewBox="0 0 88 88" width="88" height="88" aria-hidden="true">
+      <circle cx="44" cy="44" r="36" fill="none" stroke="currentColor" stroke-width="1.6" />
+      <circle cx="44" cy="44" r="22" fill="none" stroke="currentColor" stroke-width="0.8" stroke-dasharray="3 2" stroke-opacity="0.5" />
+      <path d="M 14 24 Q 44 46 74 24" fill="none" stroke="#28b7b4" stroke-width="1.6" />
+      <path d="M 24 74 Q 46 44 24 14" fill="none" stroke="#28b7b4" stroke-width="1.6" />
+      <circle cx="44" cy="44" r="4" fill="#d95f2b" />
+      <circle cx="62" cy="30" r="2.8" fill="#d95f2b" />
+      <circle cx="28" cy="28" r="2.8" fill="#d95f2b" />
+    </svg>
+    <div>
+      <p>
+        Call <code>ax.poincare(distance_rings=..., tiling=..., horocycles=..., origin=...)</code>{" "}
+        to draw the unit hyperbolic disk <code>|z| &lt; 1</code>. It supports distance rings at{" "}
+        <code>r = tanh(d / 2)</code>, horocycles, and regular <code>{"{p, q}"}</code> tilings.
+      </p>
+      <p>
+        Add geodesic arcs with <code>ax.poincare_geodesics(edges)</code> and labeled nodes with{" "}
+        <code>ax.poincare_nodes(points, scale_by_conformal_factor=True)</code>. Pass{" "}
+        <code>origin=(x, y)</code> to recenter the disk with a Möbius isometry.
+      </p>
+    </div>
+  </div>
+
+  <Code code={poincareCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="quaternary">Quaternary tetrahedral diagrams</h2>
+  <div class="plt-proj-intro">
+    <svg class="plt-proj-thumb" viewBox="0 0 88 88" width="88" height="88" aria-hidden="true">
+      <polygon points="44,10 14,68 74,68" fill="none" stroke="currentColor" stroke-width="1.6" />
+      <line x1="44" y1="10" x2="54" y2="50" stroke="currentColor" stroke-width="1.1" stroke-dasharray="3 2" stroke-opacity="0.65" />
+      <line x1="14" y1="68" x2="54" y2="50" stroke="currentColor" stroke-width="1.1" stroke-dasharray="3 2" stroke-opacity="0.65" />
+      <line x1="74" y1="68" x2="54" y2="50" stroke="currentColor" stroke-width="1.1" stroke-dasharray="3 2" stroke-opacity="0.65" />
+      <polyline points="30,54 44,44 56,56" fill="none" stroke="#d95f2b" stroke-width="1.8" />
+      <circle cx="44" cy="44" r="3" fill="#28b7b4" />
+      <circle cx="38" cy="58" r="2.8" fill="#28b7b4" />
+    </svg>
+    <div>
+      <p>
+        Call <code>ax.quaternary(labels=("A", "B", "C", "D"), azim=35.0, elev=22.0)</code> to draw
+        an orthographic 3D tetrahedron. Front edges are solid, occluded edges are dashed, and faces
+        show ternary grids.
+      </p>
+      <p>
+        Plot 4-component points with <code>ax.quaternary_scatter(a, b, c, d, ...)</code> and paths
+        with <code>ax.quaternary_line(a, b, c, d, ...)</code>. Plotato normalizes each row by{" "}
+        <code>a + b + c + d</code> and sorts markers back to front along the camera view.
+      </p>
+    </div>
+  </div>
+
+  <Code code={quaternaryCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="broken-axis">Broken and split-scale axes</h2>
+  <div class="plt-proj-intro">
+    <svg class="plt-proj-thumb" viewBox="0 0 88 88" width="88" height="88" aria-hidden="true">
+      <polyline points="10,16 10,72 38,72" fill="none" stroke="currentColor" stroke-width="1.5" />
+      <polyline points="50,72 78,72 78,16" fill="none" stroke="currentColor" stroke-width="1.5" />
+      <line x1="36" y1="77" x2="40" y2="67" stroke="currentColor" stroke-width="1.5" />
+      <line x1="48" y1="77" x2="52" y2="67" stroke="currentColor" stroke-width="1.5" />
+      <path d="M 12 64 Q 24 22 36 62" fill="none" stroke="#28b7b4" stroke-width="1.8" />
+      <path d="M 52 64 Q 62 18 76 62" fill="none" stroke="#28b7b4" stroke-width="1.8" />
+    </svg>
+    <div>
+      <p>
+        Call <code>plt.broken_axes(xlims=..., ylims=..., d=0.015)</code> to split an axis into
+        separate intervals. Plotato draws diagonal break slashes and scales panel widths or heights
+        by interval span.
+      </p>
+      <p>
+        Pass descending tuples like <code>xlims=((4000, 2200), (1800, 400))</code> for IR
+        wavenumbers or NMR shifts. The returned <code>BrokenAxes</code> object supports{" "}
+        <code>plot</code>, <code>scatter</code>, <code>fill_between</code>, <code>axhline</code>,{" "}
+        <code>axvline</code>, <code>format</code>, and <code>legend</code>.
+      </p>
+    </div>
+  </div>
+
+  <Code code={brokenAxisCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="reference">Scientific projection API reference</h2>
+  <p>
+    All axes methods accept NumPy arrays, pandas or Polars tables, PyArrow arrays, and Python
+    sequences. Non-finite values split lines and skip invalid markers.
+  </p>
+
+  <div class="plt-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Method or function</th>
+          <th>Primary arguments</th>
+          <th>Key options and helpers</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>ax.stereonet</code>, <code>ax.stereonet_planes</code>, <code>ax.stereonet_poles</code>, <code>ax.stereonet_small_circle</code></td>
+          <td><code>kind="schmidt"</code>, <code>strikes, dips</code>, <code>trends, plunges</code></td>
+          <td><code>"schmidt"</code> or <code>"wulff"</code>, <code>show_azimuth_ticks</code>, <code>from_planes=True</code>, <code>c_values</code>, <code>half_angle</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.ipf_triangle</code></td>
+          <td><code>orientations</code> (N, 3)</td>
+          <td><code>kind="wulff"</code>, <code>color_by_ipf=True</code>, <code>direction_labels</code>, <code>grid_spacing_deg=15.0</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.smith</code>, <code>ax.smith_impedance</code></td>
+          <td><code>admittance=False</code>, <code>z, z0=50.0, freqs=None</code></td>
+          <td><code>vswr=[...]</code>, <code>resistance_circles</code>, <code>reactance_arcs</code>, helpers: <code>z_to_gamma</code>, <code>gamma_to_z</code>, <code>y_to_gamma</code>, <code>vswr_from_gamma</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.skewt</code>, <code>ax.skewt_sounding</code></td>
+          <td><code>p_min=100.0, p_max=1050.0</code>, <code>p, t, td</code></td>
+          <td><code>skew_deg=45.0</code>, <code>parcel=True</code>, <code>shade_cape</code>, <code>shade_cin</code>, <code>lcl_marker</code>, helpers: <code>skew_x</code>, <code>inv_skew_x</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.poincare</code>, <code>ax.poincare_geodesics</code>, <code>ax.poincare_nodes</code></td>
+          <td><code>distance_rings</code>, <code>edges</code>, <code>points, labels</code></td>
+          <td><code>tiling=(p, q, depth)</code>, <code>horocycles</code>, <code>origin=(x, y)</code>, <code>scale_by_conformal_factor=True</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.quaternary</code>, <code>ax.quaternary_scatter</code>, <code>ax.quaternary_line</code></td>
+          <td><code>labels</code>, <code>a, b, c, d</code></td>
+          <td><code>azim=35.0</code>, <code>elev=22.0</code>, <code>drop_lines=True</code>, <code>c_values</code>, helpers: <code>barycentric4_to_3d</code>, <code>project_quaternary</code></td>
+        </tr>
+        <tr>
+          <td><code>plt.broken_axes</code></td>
+          <td><code>xlims</code>, <code>ylims</code></td>
+          <td><code>(lo, hi, weight)</code> segments, <code>wspace=0.05</code>, <code>hspace=0.05</code>, <code>d=0.015</code>, <code>apply_ratios=True</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</DocsLayout>
+
+<style>
+  .plt-showcase-plate {
+    margin: 1.5rem 0 2rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-elevated);
+    overflow: hidden;
+  }
+
+  .plt-showcase-img {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: #ffffff;
+    padding: 0.75rem;
+  }
+
+  .plt-showcase-caption {
+    padding: 0.7rem 1rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.86rem;
+    line-height: 1.55;
+    color: var(--ink-muted);
+  }
+
+  .plt-proj-cards {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    margin: 1.25rem 0 1.75rem;
+  }
+
+  .plt-proj-card {
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    padding: 1rem 1.1rem;
+    border-radius: var(--radius-sm);
+  }
+
+  .plt-proj-card h3 {
+    margin: 0.55rem 0 0.35rem;
+    font-size: 1rem;
+  }
+
+  .plt-proj-card p {
+    margin: 0;
+    font-size: 0.9rem;
+    line-height: 1.55;
+    color: var(--ink-muted);
+  }
+
+  .plt-proj-icon {
+    display: block;
+    color: var(--ink);
+  }
+
+  .plt-proj-intro {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: start;
+    margin: 1rem 0 1.25rem;
+  }
+
+  .plt-proj-intro p {
+    margin-top: 0;
+  }
+
+  .plt-proj-thumb {
+    display: block;
+    color: var(--ink);
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    border-radius: var(--radius-sm);
+    padding: 0.25rem;
+  }
+
+  @media (max-width: 720px) {
+    .plt-showcase-plate {
+    margin: 1.5rem 0 2rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-elevated);
+    overflow: hidden;
+  }
+
+  .plt-showcase-img {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: #ffffff;
+    padding: 0.75rem;
+  }
+
+  .plt-showcase-caption {
+    padding: 0.7rem 1rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.86rem;
+    line-height: 1.55;
+    color: var(--ink-muted);
+  }
+
+  .plt-proj-cards {
+      grid-template-columns: 1fr;
+    }
+
+    .plt-proj-intro {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

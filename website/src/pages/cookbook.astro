@@ -389,7 +389,9 @@ PLOTATO_NO_RC=1 python build_figures.py`;
 
 <DocsLayout
   title="Cookbook"
-  description="Live portable web embeds, cold-start CPU rasterization, Typst papers, Jupyter and Marimo notebooks, batch reports, and citations."
+  seoTitle="Plotato Cookbook | Live HTML Embeds, Typst, Jupyter & Marimo"
+  description="Practical recipes for collision-free interactive HTML embeds (to_embed_html), 14 ms cold-start CPU PNGs, Typst scientific papers, pandas/Polars/xarray DataFrames, DateTime axes, Jupyter, and Marimo."
+  keywords="plotato cookbook, interactive html plot python, typst scientific plots, xarray plotting, polars plotting, jupyter marimo plotting, headless cpu png python"
   section="Guide"
   tone="guide"
   headings={headings}
@@ -464,29 +466,31 @@ PLOTATO_NO_RC=1 python build_figures.py`;
 
   <h2 id="smart-defaults">Smart publication defaults</h2>
   <p>
-    Plotato applies publication-ready defaults in Rust without extra boilerplate: 2D cell labels
-    (<code>labels=True</code> on <code>heatmap</code>, <code>pcolormesh</code>, and{" "}
-    <code>imshow</code>) measure cell luminance for white/dark text contrast;{" "}
-    <code>xbounds</code> and <code>ybounds</code> clip only the drawn spine segment and ticks
-    (Tufte range frames) while leaving outer data visible; <code>inbounds=True</code> autoscales 1D
-    axes to only points inside an explicit window; cyclic colormaps accept <code>_s</code> and{" "}
-    <code>_r_s</code> 180° shift suffixes (such as <code>twilight_s</code> or{" "}
-    <code>hsv_r_s</code>); and <code>register_fonts()</code> loads custom <code>.ttf</code>/<code>.otf</code>{" "}
-    fonts across SVG, CPU PNG, WGPU, and PDF.
+    Plotato applies five layout and color defaults in Rust. Set <code>labels=True</code> on{" "}
+    <code>heatmap</code>, <code>pcolormesh</code>, or <code>imshow</code> to pick white or dark
+    cell text from cell luminance. Set <code>xbounds</code> or <code>ybounds</code> to draw Tufte
+    range frames that clip only the spine and ticks while keeping outer points visible.
+  </p>
+  <p>
+    Pass <code>inbounds=True</code> to autoscale 1D limits from points inside the visible window.
+    Append <code>_s</code> or <code>_r_s</code> (for example, <code>twilight_s</code> or{" "}
+    <code>hsv_r_s</code>) to shift a cyclic colormap by 180°. Call <code>register_fonts()</code>{" "}
+    to load custom <code>.ttf</code> or <code>.otf</code> fonts for SVG, CPU PNG, WGPU, and PDF
+    output.
   </p>
 
-  <figure class="plt-cb-plate plt-wide">
+  <figure class="plt-cb-plate plt-wide plt-cb-strip">
     <img
       src={withBase("/generated/smart_defaults_plate.svg")}
       alt="Three-panel Plotato SVG showing auto-contrast heatmap labels, Tufte clipped spine bounds, and twilight vs twilight_s cyclic colormap shift"
-      width="920"
-      height="280"
-      loading="lazy"
-      class="plt-cb-svg"
+      width="979"
+      height="298"
+      class="plt-cb-strip-img"
     />
     <figcaption class="plt-cb-caption">
-      Real vector SVG rendered by Plotato: per-cell luminance contrast, Tufte range frames
-      (<code>xbounds</code>/<code>ybounds</code>), and 180° cyclic <code>_s</code> shift.
+      Vector SVG rendered by Plotato: per-cell luminance contrast, Tufte range frames
+      (<code>xbounds</code> and <code>ybounds</code>), and 180° cyclic <code>_s</code> shift.
+      Click the figure to zoom.
     </figcaption>
   </figure>
 
@@ -810,6 +814,19 @@ PLOTATO_NO_RC=1 python build_figures.py`;
     height: auto;
     margin: 0 auto;
     padding: 1.25rem;
+  }
+
+  .plt-cb-strip {
+    width: 100%;
+  }
+
+  .plt-cb-strip-img {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    margin: 0;
+    padding: 0.65rem;
   }
 
   .plt-cb-caption {

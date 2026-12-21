@@ -6,25 +6,32 @@
 
 <rect x="4.50" y="4.50" width="163.80" height="120.60" fill="#cfc0b8" fill-opacity="0.000"/>
 <g clip-path="url(#clip-ax-0)">
-<path d="M 10.66 58.52 L 10.66 89.92 L 48.88 89.92" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M 48.88 89.92 L 48.88 106.67 L 82.85 106.67" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M 82.85 106.67 L 82.85 115.05 L 133.82 115.05" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M 82.85 106.67 L 82.85 98.30 L 125.32 98.30" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M 48.88 89.92 L 48.88 73.17 L 78.61 73.17" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M 78.61 73.17 L 78.61 81.55 L 116.83 81.55" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M 78.61 73.17 L 78.61 64.80 L 125.32 64.80" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M 10.66 58.52 L 10.66 27.11 L 44.63 27.11" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M 44.63 27.11 L 44.63 39.67 L 70.11 39.67" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M 70.11 39.67 L 70.11 48.05 L 125.32 48.05" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M 70.11 39.67 L 70.11 31.30 L 104.09 31.30" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M 44.63 27.11 L 44.63 14.55 L 108.33 14.55" fill="none" stroke="#22252a" stroke-width="1.20" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 10.66 58.52 L 10.66 89.92 L 48.88 89.92" fill="none" stroke="#5ec2b0" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 48.88 89.92 L 48.88 106.67 L 82.85 106.67" fill="none" stroke="#5ec2b0" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 82.85 106.67 L 82.85 115.05 L 133.82 115.05" fill="none" stroke="#5ec2b0" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 82.85 106.67 L 82.85 98.30 L 125.32 98.30" fill="none" stroke="#5ec2b0" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 48.88 89.92 L 48.88 73.17 L 78.61 73.17" fill="none" stroke="#5ec2b0" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 78.61 73.17 L 78.61 81.55 L 116.83 81.55" fill="none" stroke="#5ec2b0" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 78.61 73.17 L 78.61 64.80 L 125.32 64.80" fill="none" stroke="#5ec2b0" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 10.66 58.52 L 10.66 27.11 L 44.63 27.11" fill="none" stroke="#ebb35a" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 44.63 27.11 L 44.63 39.67 L 70.11 39.67" fill="none" stroke="#ebb35a" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 70.11 39.67 L 70.11 48.05 L 125.32 48.05" fill="none" stroke="#ebb35a" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 70.11 39.67 L 70.11 31.30 L 104.09 31.30" fill="none" stroke="#ebb35a" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M 44.63 27.11 L 44.63 14.55 L 108.33 14.55" fill="none" stroke="#e87d4b" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="133.82" cy="115.05" r="2.60" fill="#5ec2b0"/>
+<circle cx="125.32" cy="98.30" r="2.60" fill="#5ec2b0"/>
+<circle cx="116.83" cy="81.55" r="2.60" fill="#5ec2b0"/>
+<circle cx="125.32" cy="64.80" r="2.60" fill="#5ec2b0"/>
+<circle cx="125.32" cy="48.05" r="2.60" fill="#ebb35a"/>
+<circle cx="104.09" cy="31.30" r="2.60" fill="#ebb35a"/>
+<circle cx="108.33" cy="14.55" r="2.60" fill="#e87d4b"/>
 </g>
-<text x="137.51" y="115.05" font-size="8.00" fill="#22252a" text-anchor="start" dominant-baseline="central">A</text>
-<text x="129.02" y="98.30" font-size="8.00" fill="#22252a" text-anchor="start" dominant-baseline="central">B</text>
-<text x="120.52" y="81.55" font-size="8.00" fill="#22252a" text-anchor="start" dominant-baseline="central">C</text>
-<text x="129.02" y="64.80" font-size="8.00" fill="#22252a" text-anchor="start" dominant-baseline="central">D</text>
-<text x="129.02" y="48.05" font-size="8.00" fill="#22252a" text-anchor="start" dominant-baseline="central">E</text>
-<text x="107.78" y="31.30" font-size="8.00" fill="#22252a" text-anchor="start" dominant-baseline="central">F</text>
-<text x="112.03" y="14.55" font-size="8.00" fill="#22252a" text-anchor="start" dominant-baseline="central">G</text>
+<text x="139.00" y="115.05" font-size="8.50" font-weight="600" fill="#faf4ec" text-anchor="start" dominant-baseline="central">A</text>
+<text x="130.50" y="98.30" font-size="8.50" font-weight="600" fill="#faf4ec" text-anchor="start" dominant-baseline="central">B</text>
+<text x="122.00" y="81.55" font-size="8.50" font-weight="600" fill="#faf4ec" text-anchor="start" dominant-baseline="central">C</text>
+<text x="130.50" y="64.80" font-size="8.50" font-weight="600" fill="#faf4ec" text-anchor="start" dominant-baseline="central">D</text>
+<text x="130.50" y="48.05" font-size="8.50" font-weight="600" fill="#faf4ec" text-anchor="start" dominant-baseline="central">E</text>
+<text x="109.30" y="31.30" font-size="8.50" font-weight="600" fill="#faf4ec" text-anchor="start" dominant-baseline="central">F</text>
+<text x="113.50" y="14.55" font-size="8.50" font-weight="600" fill="#faf4ec" text-anchor="start" dominant-baseline="central">G</text>
 </g>
 </svg>

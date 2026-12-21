@@ -100,8 +100,8 @@ const current = stripBase(Astro.url.pathname);
     padding: 0 0.65rem 0.45rem;
     margin-bottom: 0.45rem;
     border-bottom: 1px solid var(--page-accent-border);
-    font-size: 0.71rem;
-    font-weight: 600;
+    font-size: 0.74rem;
+    font-weight: 650;
     letter-spacing: 0.09em;
     text-transform: uppercase;
     color: var(--page-accent);
@@ -109,7 +109,7 @@ const current = stripBase(Astro.url.pathname);
 
   .plt-toc-group .plt-sidebar-heading {
     border-bottom-color: var(--border-strong);
-    color: var(--ink-subtle);
+    color: var(--ink-muted);
   }
 
   .plt-sidebar-list {
@@ -123,17 +123,18 @@ const current = stripBase(Astro.url.pathname);
 
   .plt-sidebar-link {
     display: block;
-    padding: 0.36rem 0.65rem;
+    padding: 0.38rem 0.65rem;
     border-radius: var(--radius-sm);
-    font-size: 0.87rem;
+    font-size: 0.88rem;
     font-weight: 450;
-    color: var(--ink-muted);
+    color: var(--ink-secondary);
     line-height: 1.38;
+    transition: background-color 120ms ease, color 120ms ease;
   }
 
   .plt-toc-link {
-    font-size: 0.82rem;
-    color: var(--ink-subtle);
+    font-size: 0.83rem;
+    color: var(--ink-muted);
   }
 
   .plt-sidebar-link:hover {
@@ -142,8 +143,9 @@ const current = stripBase(Astro.url.pathname);
   }
 
   .plt-sidebar-link.is-active {
-    color: var(--page-accent);
+    color: var(--ink);
     background: var(--page-accent-soft);
+    box-shadow: inset 2px 0 0 var(--page-accent);
     font-weight: 550;
   }
 

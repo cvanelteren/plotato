@@ -55,7 +55,7 @@ const CLUSTERS: ClusterSpec[] = [
     accent: "#e87d4b",
     previewIcon: "/generated/plot_types/plot.svg",
     x: 20,
-    y: 22,
+    y: 20,
     nodes: [
       { id: "plot", slug: "ax-plot", title: "ax.plot()", icon: "/generated/plot_types/plot.svg", x: 18, y: 24 },
       { id: "scatter", slug: "ax-scatter", title: "ax.scatter()", icon: "/generated/plot_types/scatter.svg", x: 38, y: 17 },
@@ -85,7 +85,7 @@ const CLUSTERS: ClusterSpec[] = [
     accent: "#ebb04d",
     previewIcon: "/generated/plot_types/raincloud.svg",
     x: 50,
-    y: 14,
+    y: 10,
     nodes: [
       { id: "raincloud", slug: "ax-raincloud", title: "ax.raincloud()", icon: "/generated/plot_types/raincloud.svg", x: 20, y: 24 },
       { id: "ridgeline", slug: "ax-ridgeline", title: "ax.ridgeline()", icon: "/generated/plot_types/ridgeline.svg", x: 50, y: 16 },
@@ -113,7 +113,7 @@ const CLUSTERS: ClusterSpec[] = [
     accent: "#e0829d",
     previewIcon: "/generated/plot_types/volcano.svg",
     x: 80,
-    y: 22,
+    y: 20,
     nodes: [
       { id: "volcano", slug: "ax-volcano", title: "ax.volcano()", icon: "/generated/plot_types/volcano.svg", x: 22, y: 22 },
       { id: "forest", slug: "ax-forest", title: "ax.forest()", icon: "/generated/plot_types/forest.svg", x: 50, y: 16 },
@@ -139,7 +139,7 @@ const CLUSTERS: ClusterSpec[] = [
     accent: "#28b7b4",
     previewIcon: "/generated/plot_types/contourf.svg",
     x: 85,
-    y: 50,
+    y: 39,
     nodes: [
       { id: "contourf", slug: "ax-contourf", title: "ax.contourf()", icon: "/generated/plot_types/contourf.svg", x: 22, y: 24 },
       { id: "pcolormesh", slug: "ax-pcolormesh", title: "ax.pcolormesh()", icon: "/generated/plot_types/pcolormesh.svg", x: 78, y: 24 },
@@ -163,8 +163,8 @@ const CLUSTERS: ClusterSpec[] = [
     subtitle: "Graphs, curved quivers, streamlines, chords, Sankey",
     accent: "#9ec165",
     previewIcon: "/generated/plot_types/graph.svg",
-    x: 80,
-    y: 78,
+    x: 85,
+    y: 58,
     nodes: [
       { id: "graph", slug: "ax-graph", title: "ax.graph()", icon: "/generated/plot_types/graph.svg", x: 20, y: 22 },
       { id: "chord", slug: "ax-chord", title: "ax.chord()", icon: "/generated/plot_types/chord_diagram.svg", x: 50, y: 16 },
@@ -188,30 +188,112 @@ const CLUSTERS: ClusterSpec[] = [
   {
     id: "maps",
     title: "Maps & WCS",
-    subtitle: "Pure-Rust geo projections, polar, Taylor, ternary, Astropy WCS",
+    subtitle: "51+ Rust geo projections, HEALPix, Spilhaus, polar, Taylor, WCS",
     accent: "#8ab4f8",
     previewIcon: "/generated/plot_types/wcs.svg",
-    x: 50,
-    y: 86,
+    x: 36,
+    y: 90,
     nodes: [
-      { id: "wcs", slug: "proj-wcs", title: "projection=wcs", icon: "/generated/plot_types/wcs.svg", x: 20, y: 22 },
-      { id: "robin", slug: "proj-robin", title: 'proj="robin"', icon: "/generated/plot_types/proj_robin.svg", x: 50, y: 16 },
-      { id: "ortho", slug: "proj-ortho", title: 'proj="ortho"', icon: "/generated/plot_types/proj_ortho.svg", x: 80, y: 22 },
-      { id: "ternary", slug: "proj-ternary", title: 'proj="ternary"', icon: "/generated/plot_types/ternary.svg", x: 84, y: 52 },
-      { id: "polar", slug: "proj-polar", title: 'proj="polar"', icon: "/generated/plot_types/polar.svg", x: 78, y: 80 },
-      { id: "radar", slug: "ax-radar", title: "ax.radar()", icon: "/generated/plot_types/radar.svg", x: 50, y: 84 },
-      { id: "taylor", slug: "proj-taylor", title: 'proj="taylor"', icon: "/generated/plot_types/taylor.svg", x: 22, y: 80 },
-      { id: "beam", slug: "ax-add_beam", title: "ax.add_beam()", badge: "WCS", x: 16, y: 52 },
+      { id: "wcs", slug: "proj-wcs", title: "projection=wcs", icon: "/generated/plot_types/wcs.svg", x: 18, y: 22 },
+      { id: "robin", slug: "proj-robin", title: 'proj="robin"', icon: "/generated/plot_types/proj_robin.svg", x: 40, y: 15 },
+      { id: "healpix", slug: "proj-healpix", title: 'proj="healpix"', icon: "/generated/plot_types/healpix.svg", x: 62, y: 15 },
+      { id: "spilhaus", slug: "proj-spilhaus", title: 'proj="spilhaus"', icon: "/generated/plot_types/spilhaus.svg", x: 84, y: 24 },
+      { id: "ortho", slug: "proj-ortho", title: 'proj="ortho"', icon: "/generated/plot_types/proj_ortho.svg", x: 84, y: 66 },
+      { id: "ternary", slug: "proj-ternary", title: 'proj="ternary"', icon: "/generated/plot_types/ternary.svg", x: 64, y: 84 },
+      { id: "polar", slug: "proj-polar", title: 'proj="polar"', icon: "/generated/plot_types/polar.svg", x: 38, y: 84 },
+      { id: "taylor", slug: "proj-taylor", title: 'proj="taylor"', icon: "/generated/plot_types/taylor.svg", x: 16, y: 68 },
+      { id: "beam", slug: "ax-add_beam", title: "ax.add_beam()", badge: "WCS", x: 16, y: 46 },
     ],
     edges: [
+      ["robin", "healpix"],
+      ["healpix", "spilhaus"],
+      ["spilhaus", "ortho"],
       ["robin", "ortho"],
       ["wcs", "beam"],
       ["wcs", "ortho"],
       ["ternary", "polar"],
-      ["ternary", "radar"],
-      ["polar", "radar"],
       ["polar", "taylor"],
-      ["radar", "taylor"],
+    ],
+  },
+  {
+    id: "sci_proj",
+    title: "Scientific projections",
+    subtitle: "Stereonet, IPF, Smith chart, Skew-T, Poincaré, quaternary, broken axes",
+    accent: "#6fd4c4",
+    previewIcon: "/generated/plot_types/stereonet.svg",
+    x: 18,
+    y: 77,
+    nodes: [
+      { id: "stereonet", slug: "ax-stereonet", title: "ax.stereonet()", icon: "/generated/plot_types/stereonet.svg", x: 20, y: 20 },
+      { id: "smith", slug: "ax-smith", title: "ax.smith()", icon: "/generated/plot_types/smith.svg", x: 50, y: 15 },
+      { id: "skewt", slug: "ax-skewt", title: "ax.skewt()", icon: "/generated/plot_types/skewt.svg", x: 80, y: 20 },
+      { id: "poincare", slug: "ax-poincare", title: "ax.poincare()", icon: "/generated/plot_types/poincare.svg", x: 84, y: 58 },
+      { id: "quaternary", slug: "ax-quaternary", title: "ax.quaternary()", icon: "/generated/plot_types/quaternary.svg", x: 66, y: 84 },
+      { id: "broken", slug: "plt-broken_axes", title: "plt.broken_axes()", icon: "/generated/plot_types/broken_axes.svg", x: 34, y: 84 },
+      { id: "ipf", slug: "ax-ipf_triangle", title: "ax.ipf_triangle()", icon: "/generated/plot_types/stereonet.svg", x: 16, y: 58 },
+    ],
+    edges: [
+      ["stereonet", "ipf"],
+      ["stereonet", "smith"],
+      ["smith", "skewt"],
+      ["skewt", "poincare"],
+      ["poincare", "quaternary"],
+      ["quaternary", "broken"],
+      ["broken", "ipf"],
+    ],
+  },
+  {
+    id: "chemistry",
+    title: "Chemistry & spectroscopy",
+    subtitle: "Energy diagrams, NMR, FT-IR, MS/MS mirror, CV, EIS, Arrhenius, 2D molecules",
+    accent: "#f4a261",
+    previewIcon: "/generated/plot_types/energy_diagram.svg",
+    x: 66,
+    y: 90,
+    nodes: [
+      { id: "energy", slug: "ax-energy_diagram", title: "ax.energy_diagram()", icon: "/generated/plot_types/energy_diagram.svg", x: 18, y: 20 },
+      { id: "nmr", slug: "ax-nmr_spectrum", title: "ax.nmr_spectrum()", icon: "/generated/plot_types/nmr_spectrum.svg", x: 40, y: 15 },
+      { id: "ir", slug: "ax-ir_spectrum", title: "ax.ir_spectrum()", icon: "/generated/plot_types/ir_spectrum.svg", x: 62, y: 15 },
+      { id: "ms", slug: "ax-ms_mirror", title: "ax.ms_mirror()", icon: "/generated/plot_types/ms_mirror.svg", x: 84, y: 22 },
+      { id: "cv", slug: "ax-cyclic_voltammetry", title: "ax.cyclic_voltammetry()", icon: "/generated/plot_types/cyclic_voltammetry.svg", x: 84, y: 62 },
+      { id: "nyquist", slug: "ax-nyquist", title: "ax.nyquist()", icon: "/generated/plot_types/nyquist.svg", x: 66, y: 84 },
+      { id: "arrhenius", slug: "ax-arrhenius", title: "ax.arrhenius()", icon: "/generated/plot_types/arrhenius.svg", x: 38, y: 84 },
+      { id: "mol", slug: "ax-molecule2d", title: "ax.molecule2d()", icon: "/generated/plot_types/molecule2d.svg", x: 16, y: 62 },
+    ],
+    edges: [
+      ["energy", "mol"],
+      ["nmr", "ir"],
+      ["ir", "ms"],
+      ["cv", "nyquist"],
+      ["nyquist", "arrhenius"],
+      ["energy", "arrhenius"],
+    ],
+  },
+  {
+    id: "biosciences",
+    title: "Biosciences & clinical",
+    subtitle: "Clustermap, Kaplan-Meier, 4PL, GWAS Manhattan, dotplot, UpSet, OncoPrint",
+    accent: "#b5e48c",
+    previewIcon: "/generated/plot_types/clustermap.svg",
+    x: 82,
+    y: 77,
+    nodes: [
+      { id: "clustermap", slug: "plt-clustermap", title: "plt.clustermap()", icon: "/generated/plot_types/clustermap.svg", x: 18, y: 20 },
+      { id: "km", slug: "plt-kaplan_meier", title: "plt.kaplan_meier()", icon: "/generated/plot_types/kaplan_meier.svg", x: 40, y: 15 },
+      { id: "dose", slug: "ax-dose_response", title: "ax.dose_response()", icon: "/generated/plot_types/dose_response.svg", x: 62, y: 15 },
+      { id: "manhattan", slug: "ax-manhattan", title: "ax.manhattan()", icon: "/generated/plot_types/manhattan.svg", x: 84, y: 22 },
+      { id: "dotplot", slug: "ax-dotplot", title: "ax.dotplot()", icon: "/generated/plot_types/dotplot.svg", x: 84, y: 62 },
+      { id: "upset", slug: "plt-upset", title: "plt.upset()", icon: "/generated/plot_types/upset.svg", x: 66, y: 84 },
+      { id: "gene", slug: "ax-gene_track", title: "ax.gene_track()", icon: "/generated/plot_types/gene_track.svg", x: 38, y: 84 },
+      { id: "oncoprint", slug: "ax-oncoprint", title: "ax.oncoprint()", icon: "/generated/plot_types/oncoprint.svg", x: 16, y: 62 },
+    ],
+    edges: [
+      ["clustermap", "dotplot"],
+      ["km", "dose"],
+      ["manhattan", "gene"],
+      ["dotplot", "upset"],
+      ["oncoprint", "km"],
+      ["clustermap", "oncoprint"],
     ],
   },
   {
@@ -220,8 +302,8 @@ const CLUSTERS: ClusterSpec[] = [
     subtitle: "Subplots, format(), colorbars, legends, embeds, CPU PNG",
     accent: "#f0b44c",
     badge: "layout",
-    x: 20,
-    y: 78,
+    x: 15,
+    y: 58,
     nodes: [
       { id: "subplots", slug: "plt-subplots", title: "plt.subplots()", badge: "grid", x: 20, y: 20 },
       { id: "format", slug: "ax-format", title: "ax.format()", badge: "axes", x: 50, y: 15 },
@@ -251,7 +333,7 @@ const CLUSTERS: ClusterSpec[] = [
     accent: "#d95840",
     badge: "FFI",
     x: 15,
-    y: 50,
+    y: 39,
     nodes: [
       { id: "rs-sub", slug: "rust-plotato-subplots", title: "plotato::subplots", badge: "Rust", x: 20, y: 20 },
       { id: "rs-plot", slug: "rust-axeshandle-plot", title: "AxesHandle::plot", badge: "Rust", x: 50, y: 15 },
@@ -281,8 +363,11 @@ const META_EDGES: [string, string][] = [
   ["distributions", "statistical"],
   ["statistical", "fields"],
   ["fields", "vectors"],
-  ["vectors", "maps"],
-  ["maps", "layout"],
+  ["vectors", "biosciences"],
+  ["biosciences", "chemistry"],
+  ["chemistry", "maps"],
+  ["maps", "sci_proj"],
+  ["sci_proj", "layout"],
   ["layout", "languages"],
   ["languages", "relational"],
 ];
@@ -502,7 +587,7 @@ const clusterById = new Map(hydratedClusters.map((c) => [c.id, c]));
     <span data-status-desc>
       Start with any domain cluster, inspect its plot types, then click a plot to view parameters and runnable examples.
     </span>
-    <span class="plt-non-status-meta" data-status-meta>7 sub-networks</span>
+    <span class="plt-non-status-meta" data-status-meta>{hydratedClusters.length} sub-networks</span>
   </div>
 </div>
 
@@ -818,7 +903,7 @@ const clusterById = new Map(hydratedClusters.map((c) => [c.id, c]));
   .plt-non-stage {
     position: relative;
     width: 100%;
-    height: 520px;
+    height: 660px;
     background: radial-gradient(circle at 50% 50%, #1d1612 0%, #120e0c 78%);
     overflow: hidden;
   }
@@ -949,8 +1034,8 @@ const clusterById = new Map(hydratedClusters.map((c) => [c.id, c]));
   }
 
   .plt-non-cluster-ico {
-    width: 52px;
-    height: 39px;
+    width: 66px;
+    height: 50px;
     object-fit: contain;
     background: #120e0c;
     border: 1px solid #2e241f;
@@ -960,13 +1045,13 @@ const clusterById = new Map(hydratedClusters.map((c) => [c.id, c]));
   }
 
   .plt-non-cluster-badge {
-    width: 52px;
-    height: 39px;
+    width: 66px;
+    height: 50px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     font-family: var(--font-mono);
-    font-size: 0.72rem;
+    font-size: 0.74rem;
     color: var(--cluster-accent, #ebb04d);
     background: #120e0c;
     border: 1px solid #2e241f;
@@ -1067,23 +1152,23 @@ const clusterById = new Map(hydratedClusters.map((c) => [c.id, c]));
   }
 
   .plt-non-leaf-img {
-    width: 82px;
-    height: 62px;
+    width: 104px;
+    height: 78px;
     object-fit: contain;
     display: block;
     background: #120e0c;
     border-radius: 5px;
-    padding: 3px;
+    padding: 4px;
   }
 
   .plt-non-leaf-badge {
-    width: 72px;
-    height: 36px;
+    width: 88px;
+    height: 44px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     font-family: var(--font-mono);
-    font-size: 0.74rem;
+    font-size: 0.76rem;
     color: var(--cluster-accent, #ebb04d);
     background: #120e0c;
     border-radius: 5px;

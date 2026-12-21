@@ -1,0 +1,553 @@
+---
+import DocsLayout from "../layouts/DocsLayout.astro";
+import { Code } from "astro:components";
+import { withBase } from "../lib/url";
+
+const headings = [
+  { slug: "overview", text: "Pure-Rust chemistry primitives" },
+  { slug: "mhchem", text: "Chemical formulas and reactions (\\ce{...})" },
+  { slug: "energy-diagrams", text: "Reaction energy diagrams" },
+  { slug: "spectroscopy", text: "NMR, IR, and MS mirror spectroscopy" },
+  { slug: "electrochemistry", text: "Cyclic voltammetry, Nyquist, Bode, and Arrhenius" },
+  { slug: "phase-molecules", text: "Phase tie-lines and 2D molecules" },
+  { slug: "reference", text: "Method and option reference" },
+];
+
+const mhchemCode = `import numpy as np
+import plotato as plt
+
+# Standalone formatting via plt.ce() and plotato.chem.format_chem()
+print(plt.ce("H2SO4"))                         # H₂SO₄
+print(plt.ce("2 H2(g) + O2(g) -> 2 H2O(l)"))     # 2 H₂(g) + O₂(g) → 2 H₂O(l)
+print(plt.ce("CuSO4 * 5 H2O"))
+print(plt.chem.format_chem(r"Rate of \\ce{CaCO3(s) ->[\\Delta] CaO(s) + CO2(g)}"))
+
+# Embedded \\ce{...} blocks expand automatically in titles, labels, and legends
+t = np.linspace(0.0, 12.0, 120)
+conc = 1.0 - np.exp(-0.28 * t)
+
+fig, ax = plt.subplots(figsize=(5.4, 3.5))
+ax.plot(
+    t,
+    conc,
+    color="#28b7b4",
+    lw=2.0,
+    label=r"\\ce{2 H2O2(aq) ->[MnO2] 2 H2O(l) + O2(g)}",
+)
+ax.legend(loc="lr")
+ax.format(
+    title=r"Catalytic decomposition of \\ce{H2O2}",
+    xlabel="Time ($t$, min)",
+    ylabel=r"Formed \\ce{O2} ($[\\ce{O2}]$, mmol L$^{-1}$)",
+)
+fig.save("chem_mhchem.svg")`;
+
+const energyCode = `import plotato as plt
+
+fig, ax = plt.subplots(figsize=(6.8, 4.2))
+
+uncatalyzed = [
+    ("R", 0.0),
+    ("TS1", 22.4, True),
+    ("P", -8.2),
+]
+catalyzed = [
+    ("R", 0.0),
+    ("Int1", -3.1),
+    ("TS1", 11.8, True),
+    ("Int2", -1.4),
+    ("TS2", 6.5, True),
+    ("P", -8.2),
+]
+
+ax.energy_diagram(
+    {"Uncatalyzed": uncatalyzed, "Catalyzed": catalyzed},
+    connectors="smooth",
+    brackets=[(0, 1, None, 0.38)],
+    show_zero_line=True,
+    legend="ur",
+    title=r"Catalytic pathway for \\ce{A + B -> P}",
+)
+fig.save("chem_energy_diagram.svg")`;
+
+const spectroscopyCode = `import numpy as np
+import plotato as plt
+
+fig, axs = plt.subplots(ncols=3, figsize=(12.6, 3.8), share=False)
+
+# Panel 1: 1H NMR with inverted chemical-shift axis, integrals, and J-coupling trees
+ppm = np.linspace(0.5, 5.0, 900)
+nmr_sig = (
+    1.2 * np.exp(-0.5 * ((ppm - 1.25) / 0.018) ** 2)
+    + 2.4 * np.exp(-0.5 * ((ppm - 1.23) / 0.018) ** 2)
+    + 1.2 * np.exp(-0.5 * ((ppm - 1.21) / 0.018) ** 2)
+    + 0.8 * np.exp(-0.5 * ((ppm - 4.14) / 0.018) ** 2)
+    + 2.2 * np.exp(-0.5 * ((ppm - 4.12) / 0.018) ** 2)
+    + 2.2 * np.exp(-0.5 * ((ppm - 4.10) / 0.018) ** 2)
+    + 0.8 * np.exp(-0.5 * ((ppm - 4.08) / 0.018) ** 2)
+)
+axs[0].nmr_spectrum(
+    ppm,
+    nmr_sig,
+    peaks=4,
+    integrals=[(1.05, 1.40, "3H"), (3.95, 4.30, "2H")],
+    multiplets=[(1.23, [7.1, 7.1], 400.0, "t"), (4.11, [7.1, 7.1, 7.1], 400.0, "q")],
+)
+axs[0].format(title=r"$^1$H NMR of \\ce{CH3CH2OAc}")
+
+# Panel 2: IR transmittance with split wavenumber scale at 2000 cm^-1
+wn = np.linspace(400.0, 4000.0, 900)
+trans = (
+    96.0
+    - 48.0 * np.exp(-0.5 * ((wn - 3360.0) / 110.0) ** 2)
+    - 32.0 * np.exp(-0.5 * ((wn - 2940.0) / 45.0) ** 2)
+    - 62.0 * np.exp(-0.5 * ((wn - 1715.0) / 22.0) ** 2)
+    - 44.0 * np.exp(-0.5 * ((wn - 1240.0) / 28.0) ** 2)
+)
+axs[1].ir_spectrum(wn, trans, mode="transmittance", split_scale=True, peaks=4)
+axs[1].format(title="IR transmittance (split at 2000 cm$^{-1}$)")
+
+# Panel 3: MS/MS mirror spectrum with cosine similarity and neutral-loss arrow
+q_mz = np.array([43.02, 58.04, 73.06, 91.05, 109.06])
+q_int = np.array([55.0, 22.0, 100.0, 68.0, 41.0])
+r_mz = np.array([43.02, 60.02, 73.06, 91.05, 109.06])
+r_int = np.array([52.0, 18.0, 100.0, 72.0, 39.0])
+ms_res = axs[2].ms_mirror(
+    q_mz,
+    q_int,
+    r_mz,
+    r_int,
+    losses=[(109.06, 91.05, r"-\\ce{H2O}")],
+    query_label="Sample",
+    ref_label="Library",
+)
+axs[2].legend(loc="ll")
+axs[2].format(title=f"MS/MS mirror (cos = {ms_res['cosine_similarity']:.3f})")
+
+fig.save("chem_spectroscopy.svg")`;
+
+const electrochemCode = `import numpy as np
+import plotato as plt
+
+fig, axs = plt.subplots(ncols=3, figsize=(12.2, 3.8), share=False)
+
+# Panel 1: Cyclic voltammetry with IUPAC axes, scan arrows, and peak detection
+e_fwd = np.linspace(-0.1, 0.6, 120)
+e_rev = np.linspace(0.6, -0.1, 120)
+i_fwd = 0.08 * (e_fwd - 0.25) + 1.4 * np.exp(-((e_fwd - 0.285) / 0.055) ** 2)
+i_rev = 0.08 * (e_rev - 0.25) - 1.35 * np.exp(-((e_rev - 0.215) / 0.055) ** 2)
+cv_res = axs[0].cyclic_voltammetry(
+    np.concatenate([e_fwd, e_rev]),
+    np.concatenate([i_fwd, i_rev]),
+    convention="iupac",
+    reference_electrode="vs. Ag/AgCl",
+    label="100 mV/s",
+)
+axs[0].format(title=rf"CV ($\\Delta E_p$ = {cv_res['delta_ep'] * 1e3:.0f} mV)")
+
+# Panel 2: EIS Nyquist plot with complex impedance and Randles semicircle fit
+freqs = np.logspace(5, -1, 45)
+omega = 2.0 * np.pi * freqs
+z = 12.0 + 85.0 / (1.0 + 1j * omega * 85.0 * 2.5e-5)
+nyq_res = axs[1].nyquist(z, freqs=freqs, fit_randles=True, label="EIS data")
+axs[1].format(title=rf"Nyquist ($R_{{\\mathrm{{ct}}}}$ = {nyq_res['randles_fit']['r_ct']:.1f} $\\Omega$)")
+
+# Panel 3: Arrhenius kinetics with Student-t confidence band and top Celsius axis
+temp_k = np.array([288.15, 298.15, 308.15, 318.15, 328.15])
+rate_k = 4.2e9 * np.exp(-54_000.0 / (8.31446 * temp_k))
+arr_res = axs[2].arrhenius(temp_k, rate_k, mode="arrhenius_ln", top_celsius=True)
+axs[2].format(title=rf"Arrhenius ($E_a$ = {arr_res['ea_kj_mol']:.1f} kJ/mol)")
+
+fig.save("chem_electrochem.svg")
+
+# Standalone two-panel EIS Bode plot (magnitude |Z| and phase vs frequency)
+bode_res = plt.bode(freqs, z, show_45deg_line=True, title="EIS Bode response")
+bode_res.fig.save("chem_bode.svg")`;
+
+const phaseMolCode = `import numpy as np
+import plotato as plt
+
+fig, axs = plt.subplots(ncols=2, figsize=(9.8, 4.1), share=False)
+
+# Panel 1: Binary phase diagram with isothermal tie-line and lever-rule calipers
+x = np.linspace(0.0, 1.0, 100)
+t_sol = 600.0 + 250.0 * x - 110.0 * x * (1.0 - x)
+t_liq = 600.0 + 250.0 * x + 110.0 * x * (1.0 - x)
+
+axs[0].plot(x, t_liq, color="#28b7b4", lw=2.0, label="Liquidus")
+axs[0].plot(x, t_sol, color="#e87d4b", lw=2.0, label="Solidus")
+lever = axs[0].tie_line((0.28, 725.0), (0.68, 725.0), 0.44, drop_y=600.0)
+axs[0].legend(loc="ul")
+axs[0].format(
+    title=rf"Binary tie-line ($f_\\alpha$ = {lever['f_alpha']:.2f})",
+    xlabel=r"Mole fraction ($x_{\\mathrm{B}}$)",
+    ylabel="Temperature ($T$, K)",
+)
+
+# Panel 2: Built-in molecule preset with an inset structure in axes coordinates
+axs[1].molecule2d("caffeine", show_title=True, name="Caffeine")
+axs[1].molecule2d(
+    "benzene",
+    inset=[0.70, 0.66, 0.27, 0.28],
+    box_facecolor="#181c22",
+    box_edgecolor="#475569",
+)
+
+fig.save("chem_phase_and_molecule.svg")`;
+
+const customMolCode = `import plotato as plt
+
+fig, axs = plt.subplots(ncols=2, figsize=(9.0, 3.8), share=False)
+
+# Panel 1: Custom skeletal structure with double, wedge, and dash stereobonds
+atoms = [
+    ("C", 0.0, 0.0),
+    ("C", 1.3, 0.0),
+    ("O", 2.0, 1.1),
+    ("N", -0.7, 1.1),
+    ("F", -0.7, -1.1),
+]
+bonds = [
+    (0, 1, "single"),
+    (1, 2, "double"),
+    (0, 3, "wedge"),
+    (0, 4, "dash"),
+]
+axs[0].molecule2d(atoms, bonds, show_terminal_carbons=True)
+axs[0].format(title="Custom 2D structure with stereobonds")
+
+# Panel 2: Ternary phase tie-line in barycentric (top, left, right) coordinates
+fig_tern, ax_tern = plt.subplots(proj="ternary", figsize=(4.8, 4.3))
+ax_tern.format(tlabel="A", llabel="B", rlabel="C", title="Ternary tie-line")
+tern_res = ax_tern.tie_line(
+    (0.62, 0.28, 0.10),
+    (0.18, 0.14, 0.68),
+    (0.40, 0.21, 0.39),
+)
+print(f"Ternary lever fractions: alpha={tern_res['f_alpha']:.2f}, beta={tern_res['f_beta']:.2f}")
+
+fig.save("chem_custom_molecule.svg")
+fig_tern.save("chem_ternary_tie_line.svg")`;
+---
+
+<DocsLayout
+  title="Chemistry & spectroscopy"
+  seoTitle="NMR, FT-IR, MS/MS, Cyclic Voltammetry & Energy Diagrams in Python"
+  description="Plot 1H NMR with integrals and J-trees, split-scale FT-IR, MS/MS mirror spectra, IUPAC/US cyclic voltammetry, EIS Nyquist and Bode plots, Arrhenius kinetics, reaction energy diagrams, 2D molecules, and \ce{...} formulas in pure Rust."
+  ogImage="/images/showcase_chemistry.png"
+  ogImageAlt="Plotato chemistry showcase: reaction energy diagram, 1H NMR, split-scale FT-IR, MS/MS mirror plot, cyclic voltammetry, and EIS Nyquist with caffeine inset"
+  keywords="nmr plot python, ftir spectrum python, ms mirror plot python, cyclic voltammetry python, nyquist bode eis python, reaction energy diagram python, mhchem python"
+  section="Guide"
+  tone="guide"
+  headings={headings}
+  wide={true}
+>
+  <h2 id="overview">Pure-Rust chemistry primitives</h2>
+  <p>
+    Plotato implements its chemistry functions in <code>plotato-core</code> and{" "}
+    <code>plotato-style</code>, with Python wrappers in <code>plotato.chem</code> and on{" "}
+    <code>Axes</code>. Each method writes standard <code>SeriesSpec</code>,{" "}
+    <code>PatchSpec</code>, and <code>AnnotationSpec</code> nodes into <code>AxesSpec</code>.
+    SVG, PDF, WGPU, CPU PNG, Typst, and interactive HTML all render the same geometry.
+  </p>
+  <p>
+    Inputs accept NumPy arrays, Python sequences, pandas DataFrames, and Polars DataFrames.
+    Plotato handles <code>NaN</code>, <code>Inf</code>, and empty arrays without panics.
+  </p>
+
+  <div class="plt-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Domain</th>
+          <th>Entry points</th>
+          <th>What it builds</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Chemical typography</td>
+          <td><code>plt.ce</code>, <code>format_chem</code>, <code>\ce&#123;...&#125;</code></td>
+          <td>Upright element symbols, subscripts, charges, isotopes, hydrates, and reaction arrows in any text string</td>
+        </tr>
+        <tr>
+          <td>Reaction energetics</td>
+          <td><code>ax.energy_diagram</code></td>
+          <td>Multi-pathway level bars, smooth Hermite or dashed connectors, transition-state daggers, and energy brackets</td>
+        </tr>
+        <tr>
+          <td>Spectroscopy</td>
+          <td><code>ax.nmr_spectrum</code>, <code>ax.ir_spectrum</code>, <code>ax.ms_mirror</code>, <code>ax.spectrum</code></td>
+          <td>Inverted-ppm NMR with integrals and J-trees, split-scale IR with band shading, and cosine-scored MS/MS mirror plots</td>
+        </tr>
+        <tr>
+          <td>Electrochemistry &amp; kinetics</td>
+          <td><code>ax.cyclic_voltammetry</code>, <code>ax.nyquist</code>, <code>plt.bode</code>, <code>ax.arrhenius</code></td>
+          <td>IUPAC/US voltammograms with scan arrows, 1:1 Nyquist with Randles fits, 2-panel Bode, and Arrhenius/Eyring OLS fits</td>
+        </tr>
+        <tr>
+          <td>Phase diagrams &amp; structures</td>
+          <td><code>ax.tie_line</code>, <code>ax.molecule2d</code></td>
+          <td>Binary and ternary tie-lines with lever-rule calipers, plus 2D skeletal structures with CPK coloring and insets</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <figure class="plt-showcase-plate plt-wide">
+    <img
+      src={withBase("/images/showcase_chemistry.png")}
+      alt="Plotato chemistry and spectroscopy suite: reaction coordinate energy diagram, 1H NMR spectrum, split-scale FT-IR transmittance, MS/MS mirror plot, cyclic voltammetry, and EIS Nyquist plot with caffeine molecule inset"
+      loading="lazy"
+      decoding="async"
+      class="plt-showcase-img"
+    />
+    <figcaption class="plt-showcase-caption">
+      Chemistry and spectroscopy plots: (a) reaction energy diagram, (b) <sup>1</sup>H NMR with
+      integrals, (c) split-scale FT-IR with band shading, (d) MS/MS mirror plot, (e) IUPAC cyclic
+      voltammogram, and (f) EIS Nyquist semicircle with a 2D caffeine inset.
+    </figcaption>
+  </figure>
+
+  <h2 id="mhchem">Chemical formulas and reactions (\ce&#123;...&#125;)</h2>
+  <p>
+    <code>plotato-style</code> runs a Rust <code>mhchem</code> preprocessor before text layout. Any
+    balanced <code>\ce&#123;...&#125;</code> block in a title, axis label, legend, or annotation
+    expands automatically, inside plain text or <code>$...$</code> math. Call{" "}
+    <code>plt.ce(expr)</code> for a standalone formula or <code>plotato.chem.format_chem(text)</code>{" "}
+    for mixed text.
+  </p>
+  <p>
+    The parser supports subscripts (<code>H2SO4</code>), ion charges (<code>Fe^3+</code>,{" "}
+    <code>SO4^2-</code>), isotopes (<code>^&#123;235&#125;_&#123;92&#125;U</code>), and phase
+    states (<code>(s)</code>, <code>(l)</code>, <code>(g)</code>, <code>(aq)</code>). It also
+    formats bonds (<code>-</code>, <code>=</code>, <code>#</code>, <code>\bond&#123;...&#125;</code>),
+    hydrates (<code>CuSO4 * 5 H2O</code> or <code>CuSO4.5H2O</code>), and reaction arrows (
+    <code>-&gt;</code>, <code>&lt;-</code>, <code>&lt;=&gt;</code>, <code>&lt;-&gt;</code>) with
+    conditions such as <code>-&gt;[\text&#123;cat.&#125;][\Delta]</code>. Longer TeX commands like{" "}
+    <code>\center</code> and unclosed <code>\ce&#123;...</code> strings pass through unchanged.
+  </p>
+
+  <Code code={mhchemCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="energy-diagrams">Reaction energy diagrams</h2>
+  <p>
+    Call <code>ax.energy_diagram(states_or_pathways, ...)</code> to draw reaction coordinate and
+    potential energy diagrams. Pass a list of <code>(label, energy)</code> or{" "}
+    <code>(label, energy, is_transition_state)</code> tuples, a dict of pathway names to state
+    lists, <code>EnergyPathway</code> and <code>EnergyState</code> dataclasses, or a DataFrame.
+  </p>
+  <p>
+    Set <code>connectors="smooth"</code> for zero-slope Hermite splines between stationary points,
+    or use <code>"dashed"</code> or <code>"solid"</code> straight segments. Transition states get a
+    double-dagger superscript when <code>show_transition_state_dagger=True</code>. Add vertical
+    comparison arrows with <code>brackets=[(from_state, to_state, label, x_offset)]</code>. When
+    you omit the label, Plotato formats the energy difference using <code>energy_symbol</code> and{" "}
+    <code>units</code>.
+  </p>
+
+  <Code code={energyCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="spectroscopy">NMR, IR, and MS mirror spectroscopy</h2>
+  <p>
+    Three plotters cover NMR, infrared, and tandem mass spectrometry. Call{" "}
+    <code>ax.spectrum(x, y, kind=...)</code> to dispatch to those plus UV-Vis, fluorescence,
+    Raman, XRD, and single-sided MS sticks.
+  </p>
+  <ul>
+    <li>
+      <code>ax.nmr_spectrum</code> inverts the chemical-shift axis by default and picks prominent
+      peaks by prominence and minimum ppm spacing. It also draws stepped cumulative{" "}
+      <code>integrals</code> and J-coupling <code>multiplets</code> trees above peaks.
+    </li>
+    <li>
+      <code>ax.ir_spectrum</code> plots transmittance (<code>%T</code>, downward bands) or
+      absorbance (<code>A</code>, upward bands) on an inverted wavenumber axis. Set{" "}
+      <code>split_scale=True</code> to break the scale at <code>2000 cm^-1</code> (compressing the
+      upper half by <code>0.5x</code> relative to the fingerprint region). Pass <code>regions</code>{" "}
+      to shade functional-group bands.
+    </li>
+    <li>
+      <code>ax.ms_mirror</code> plots query fragments upward (<code>0..100%</code>) and library
+      fragments downward (<code>-100..0%</code>). It computes cosine similarity within{" "}
+      <code>tolerance</code>, separates matched and unmatched peaks, and draws neutral-loss arrows
+      from <code>losses</code>.
+    </li>
+  </ul>
+
+  <Code code={spectroscopyCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="electrochemistry">Cyclic voltammetry, Nyquist, Bode, and Arrhenius</h2>
+  <p>
+    These electrochemistry and kinetics helpers compute summary metrics in Rust. Each call draws
+    the plot geometry and returns a typed result dictionary.
+  </p>
+  <ul>
+    <li>
+      <code>ax.cyclic_voltammetry</code> supports <code>convention="iupac"</code> (positive
+      potential right, anodic current up) and <code>convention="us"</code> (negative potential
+      right, cathodic current up). It places directional scan arrows along forward and reverse
+      sweeps, detects <em>E</em><sub>pa</sub> and <em>E</em><sub>pc</sub>, and draws the{" "}
+      <em>E</em><sub>1/2</sub> line. The returned dict gives <code>delta_ep</code>,{" "}
+      <code>e_half</code>, and <code>peak_current_ratio</code>.
+    </li>
+    <li>
+      <code>ax.nyquist</code> accepts separate <code>(z_real, z_imag)</code> arrays or one complex
+      array <code>z</code> and sets a 1:1 aspect ratio. Pass <code>freqs</code> to label decade
+      frequencies. Set <code>fit_randles=True</code> to overlay a Randles semicircle fit with{" "}
+      <code>r_s</code>, <code>r_ct</code>, <code>c_dl</code>, and <code>r_squared</code>.
+    </li>
+    <li>
+      <code>plt.bode</code> builds a stacked 2-panel shared-frequency plot of impedance magnitude{" "}
+      <code>|Z|</code> (log-log) and phase angle <code>-&phi;</code> (semi-log). Unpack it as{" "}
+      <code>fig, (ax_mag, ax_phase) = plt.bode(freqs, z)</code> or read <code>BodeResult</code>{" "}
+      fields such as <code>peak_phase_deg</code>.
+    </li>
+    <li>
+      <code>ax.arrhenius</code> maps <code>(temp_k, rate_k)</code> to <code>1000/T</code> in{" "}
+      <code>"arrhenius_ln"</code>, <code>"arrhenius_log10"</code>, or <code>"eyring"</code> mode.
+      It fits an exact OLS line with a pointwise Student-<em>t</em> confidence band and attaches a
+      top Celsius axis when <code>top_celsius=True</code>. The result includes{" "}
+      <code>ea_kj_mol</code>, <code>ea_se_kj_mol</code>, and <code>r_squared</code>.
+    </li>
+  </ul>
+
+  <Code code={electrochemCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="phase-molecules">Phase tie-lines and 2D molecules</h2>
+  <p>
+    <code>ax.tie_line(p1, p2, x0=None, ...)</code> draws binary isothermal tie-lines on Cartesian
+    axes and barycentric tie-lines on <code>proj="ternary"</code> axes. When you pass an overall
+    composition <code>x0</code>, Plotato adds lever-arm calipers with phase percentages. It returns{" "}
+    <code>f_alpha</code>, <code>f_beta</code>, <code>on_segment</code>, and{" "}
+    <code>off_line_distance</code>.
+  </p>
+  <p>
+    <code>ax.molecule2d(atoms_or_preset, bonds=None, ...)</code> draws 2D skeletal structures from
+    presets (<code>"benzene"</code>, <code>"caffeine"</code>, <code>"aspirin"</code>,{" "}
+    <code>"water"</code>) or custom atom and bond lists. It supports <code>"single"</code>,{" "}
+    <code>"double"</code>, <code>"triple"</code>, <code>"aromatic"</code>, <code>"wedge"</code>,
+    and <code>"dash"</code> bonds, CPK heteroatom colors, and label halos. Pass{" "}
+    <code>inset=[x0, y0, width, height]</code> to place a molecule inside a spectrum, energy
+    diagram, or phase plot.
+  </p>
+
+  <Code code={phaseMolCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    For stereocenters or custom ligands, pass explicit <code>(element, x, y)</code> tuples and{" "}
+    <code>(from_idx, to_idx, order)</code> bonds. On ternary axes, <code>tie_line</code>{" "}
+    detects 3-component barycentric coordinates automatically.
+  </p>
+
+  <Code code={customMolCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="reference">Method and option reference</h2>
+  <p>
+    All axes methods are exported both on <code>Axes</code> and in <code>plotato.chem</code>. Top-level{" "}
+    <code>plotato</code> also exports <code>plt.ce</code>, <code>plt.bode</code>, and{" "}
+    <code>plt.chem</code>. See the <a href={withBase("/api")}>API reference</a> for full signatures
+    across Python, Rust, Julia, and C99, or <a href={withBase("/getting-started")}>Getting started</a>{" "}
+    for backend export options.
+  </p>
+
+  <div class="plt-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Call</th>
+          <th>Returns</th>
+          <th>Key options</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>plt.ce(expr)</code> / <code>format_chem(text)</code></td>
+          <td><code>str</code></td>
+          <td>Bare or <code>\ce&#123;...&#125;</code> formulas, ions, isotopes, hydrates, arrows</td>
+        </tr>
+        <tr>
+          <td><code>ax.energy_diagram(states_or_pathways)</code></td>
+          <td><code>Axes</code></td>
+          <td><code>connectors="dashed" | "solid" | "smooth"</code>, <code>brackets</code>, <code>units</code>, <code>energy_symbol</code>, <code>show_zero_line</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.nmr_spectrum(ppm, intensity)</code></td>
+          <td><code>NmrSpectrumResult</code></td>
+          <td><code>peaks</code>, <code>integrals</code>, <code>multiplets</code>, <code>invert_x=True</code>, <code>peak_prominence</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.ir_spectrum(wavenumber, signal)</code></td>
+          <td><code>IrSpectrumResult</code></td>
+          <td><code>mode="transmittance" | "absorbance"</code>, <code>split_scale</code>, <code>regions</code>, <code>functional_groups</code>, <code>peaks</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.ms_mirror(mz_top, int_top, mz_bot, int_bot)</code></td>
+          <td><code>MsMirrorResult</code></td>
+          <td><code>tolerance=0.02</code>, <code>show_cosine=True</code>, <code>losses</code>, <code>max_labels_per_side</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.spectrum(x, y, kind="nmr")</code></td>
+          <td>Result dict</td>
+          <td><code>kind</code> in <code>"nmr"</code>, <code>"13c"</code>, <code>"ir"</code>, <code>"ms"</code>, <code>"ms_mirror"</code>, <code>"uv-vis"</code>, <code>"fluorescence"</code>, <code>"raman"</code>, <code>"xrd"</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.cyclic_voltammetry(potential, current)</code></td>
+          <td><code>CyclicVoltammetryResult</code></td>
+          <td><code>convention="iupac" | "us"</code>, <code>arrows</code>, <code>annotate_peaks</code>, <code>show_e_half</code>, <code>reference_electrode</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.nyquist(z_real, z_imag=None)</code></td>
+          <td><code>NyquistResult</code></td>
+          <td><code>freqs</code>, <code>negate_imag=True</code>, <code>fit_randles</code>, <code>randles_fit_max_z_real</code>, <code>unit</code></td>
+        </tr>
+        <tr>
+          <td><code>plt.bode(freqs, z)</code></td>
+          <td><code>BodeResult</code></td>
+          <td><code>fig</code>, <code>axes</code>, <code>negate_phase=True</code>, <code>show_45deg_line</code>, <code>impedance_unit</code>, <code>title</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.arrhenius(temp_k, rate_k)</code></td>
+          <td><code>ArrheniusResult</code></td>
+          <td><code>mode="arrhenius_ln" | "arrhenius_log10" | "eyring"</code>, <code>top_celsius=True</code>, <code>show_confidence_band</code>, <code>confidence_level</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.tie_line(p1, p2, x0=None)</code></td>
+          <td><code>dict</code></td>
+          <td><code>ternary=False</code>, <code>lever_labels=True</code>, <code>temperature</code>, <code>drop_y</code>, <code>alpha_phase_name</code>, <code>beta_phase_name</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.molecule2d(atoms_or_preset, bonds=None)</code></td>
+          <td><code>Axes</code></td>
+          <td>Presets <code>"benzene"</code> / <code>"caffeine"</code> / <code>"aspirin"</code> / <code>"water"</code>, <code>inset</code>, <code>box</code>, <code>cpk_coloring</code>, <code>show_terminal_carbons</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</DocsLayout>
+
+<style>
+  .plt-showcase-plate {
+    margin: 1.5rem 0 2rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-elevated);
+    overflow: hidden;
+  }
+
+  .plt-showcase-img {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: #ffffff;
+    padding: 0.75rem;
+  }
+
+  .plt-showcase-caption {
+    padding: 0.7rem 1rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.86rem;
+    line-height: 1.55;
+    color: var(--ink-muted);
+  }
+</style>

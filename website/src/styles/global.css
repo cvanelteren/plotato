@@ -384,3 +384,267 @@ pre:hover .plt-code-copy,
 .plt-prose tbody tr:hover td {
   background: var(--bg-subtle);
 }
+
+/* Guides dropdown navigation (Header + homepage hero nav) */
+.plt-nav-dropdown {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.plt-nav-dropdown-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.plt-nav-chevron {
+  display: block;
+  transition: transform 150ms ease;
+}
+
+.plt-nav-dropdown[data-open="true"] .plt-nav-chevron,
+.plt-nav-dropdown:hover .plt-nav-chevron {
+  transform: rotate(180deg);
+}
+
+.plt-nav-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 0.35rem);
+  left: -0.6rem;
+  min-width: 13.75rem;
+  padding: 0.45rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 90;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-4px);
+  pointer-events: none;
+  transition: opacity 130ms ease, transform 130ms ease, visibility 130ms ease;
+}
+
+/* Invisible hover bridge between trigger and dropdown panel */
+.plt-nav-dropdown-menu::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -0.5rem;
+  height: 0.5rem;
+}
+
+.plt-nav-dropdown:hover .plt-nav-dropdown-menu,
+.plt-nav-dropdown:focus-within .plt-nav-dropdown-menu,
+.plt-nav-dropdown[data-open="true"] .plt-nav-dropdown-menu {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.plt-nav-dropdown-item {
+  display: block;
+  padding: 0.45rem 0.7rem;
+  border-radius: 5px;
+  font-size: 0.87rem;
+  font-weight: 450;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  text-decoration: none !important;
+  transition: background-color 110ms ease, color 110ms ease;
+}
+
+.plt-nav-dropdown-item:hover,
+.plt-nav-dropdown-item:focus-visible {
+  background: var(--bg-subtle);
+  color: var(--ink);
+  outline: none;
+}
+
+.plt-nav-dropdown-item.is-active {
+  color: var(--ink);
+  background: var(--sec-guide-soft);
+  box-shadow: inset 2px 0 0 var(--sec-guide);
+  font-weight: 550;
+}
+
+/* Wide multi-panel plot strips (e.g. Cookbook smart defaults) */
+.plt-cb-strip-img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  margin: 0;
+  padding: 0.65rem;
+}
+
+/* Click-to-zoom figures and lightbox dialog */
+.plt-zoomable {
+  cursor: zoom-in;
+  transition: transform 150ms ease, box-shadow 150ms ease, outline-color 150ms ease;
+}
+
+.plt-zoomable:hover,
+.plt-zoomable:focus-visible {
+  outline: 2px solid var(--accent-border);
+  outline-offset: -2px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+}
+
+.plt-zoomable-figure {
+  position: relative;
+}
+
+.plt-zoomable-figure::after {
+  content: "Click to zoom";
+  position: absolute;
+  top: 0.65rem;
+  right: 0.65rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(250, 244, 236, 0.22);
+  background: rgba(17, 14, 12, 0.82);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 140ms ease;
+  z-index: 4;
+}
+
+.plt-zoomable-figure:hover::after,
+.plt-zoomable-figure:focus-within::after {
+  opacity: 1;
+}
+
+dialog.plt-lightbox {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  max-width: 96vw;
+  max-height: 94vh;
+  width: fit-content;
+  overflow: visible;
+  color: var(--ink);
+}
+
+dialog.plt-lightbox::backdrop {
+  background: rgba(10, 9, 8, 0.9);
+  backdrop-filter: blur(4px);
+}
+
+.plt-lightbox-frame {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  max-width: 94vw;
+  max-height: 92vh;
+}
+
+.plt-lightbox-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.plt-lightbox-raw {
+  padding: 0.35rem 0.75rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--ink-secondary);
+  font-size: 0.8rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color 130ms ease, border-color 130ms ease;
+}
+
+.plt-lightbox-raw:hover,
+.plt-lightbox-raw:focus-visible {
+  color: var(--ink);
+  border-color: var(--accent);
+}
+
+.plt-lightbox-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--ink);
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color 130ms ease, color 130ms ease, background-color 130ms ease;
+}
+
+.plt-lightbox-close:hover,
+.plt-lightbox-close:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--bg-subtle);
+}
+
+.plt-lightbox-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  padding: 0.75rem;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.plt-lightbox-stage[data-surface="dark"] {
+  background: #141210;
+}
+
+.plt-lightbox-img {
+  display: block;
+  max-width: min(92vw, 1600px);
+  max-height: 78vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+}
+
+.plt-lightbox-caption {
+  margin: 0 auto;
+  max-width: 72ch;
+  text-align: center;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--ink-secondary);
+}
+
+@media (max-width: 640px) {
+  .plt-lightbox-stage {
+    padding: 0.4rem;
+  }
+
+  .plt-lightbox-img {
+    max-width: 92vw;
+    max-height: 72vh;
+  }
+}

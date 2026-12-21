@@ -120,6 +120,10 @@ const axesGroups = groupBy(apiRef.python.axes as ApiEntry[], [
   "Distributions & stats",
   "2D & scalar fields",
   "Vectors, networks & trees",
+  "Dynamical systems",
+  "Scientific projections",
+  "Chemistry & spectroscopy",
+  "Biosciences & clinical",
   "3D plotting",
   "Geo & astronomy (WCS)",
   "Guides, panels & twins",
@@ -138,6 +142,9 @@ const topGroups = groupBy(apiRef.python.top_level as ApiEntry[], [
   "Config & rc",
   "Backends & runtime",
   "Top-level plotting",
+  "Scientific projections (plotato.sci_proj)",
+  "Chemistry & spectroscopy (plotato.chem)",
+  "Biosciences & clinical (plotato.bio)",
   "Colors & colormaps",
   "Scales & norms",
   "Ticks & formatters",
@@ -238,7 +245,9 @@ const filters = [
 
 <DocsLayout
   title="API reference"
-  description={`Explore how Plotato's frontends, plotting domains, FigureSpec core, and export backends connect. Click any of the ${totalSymbols} public symbols for full parameters, defaults, and runnable examples.`}
+  seoTitle="Plotato API Reference | Python, Rust, Julia & C99 Plotting"
+  description={`Search all ${totalSymbols} public Plotato API symbols across Python Axes and Figure, native Rust, Julia Plotato.jl, C99 FFI, and six export backends (wgpu, CPU PNG, SVG, PDF, Typst, HTML).`}
+  keywords="plotato api, python plotting api, rust plotting crate api, julia plotting api, c99 plotting ffi, matplotlib compatible api"
   tone="ref"
   headings={headings}
   wide={true}
