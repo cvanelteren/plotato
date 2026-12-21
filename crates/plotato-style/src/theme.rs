@@ -103,11 +103,26 @@ impl HatchPattern {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum FontWeight {
+    #[default]
     Normal,
     Medium,
     Bold,
+}
+
+impl FontWeight {
+    pub fn from_str_spec(s: &str) -> Option<Self> {
+        let tok = s.trim().to_ascii_lowercase();
+        match tok.as_str() {
+            "normal" | "regular" | "book" | "light" | "ultralight" | "100" | "200" | "300"
+            | "400" => Some(Self::Normal),
+            "medium" | "roman" | "500" => Some(Self::Medium),
+            "bold" | "semibold" | "demibold" | "demi" | "heavy" | "black" | "extra bold"
+            | "extrabold" | "ultrabold" | "600" | "700" | "800" | "900" => Some(Self::Bold),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -115,6 +130,43 @@ pub enum TextAlign {
     Left,
     Center,
     Right,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum TextVAlign {
+    #[default]
+    Center,
+    Top,
+    Bottom,
+    Baseline,
+}
+
+impl TextVAlign {
+    pub fn from_str_spec(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "center" | "centre" | "c" | "middle" | "center_baseline" => Some(Self::Center),
+            "top" | "t" => Some(Self::Top),
+            "bottom" | "b" => Some(Self::Bottom),
+            "baseline" => Some(Self::Baseline),
+            _ => None,
+        }
+    }
+}
+
+/// Shift an anchor `y` (top-down points) to the vertical center of an `n_lines` text block.
+#[inline]
+pub fn valign_center_y(y: f64, valign: TextVAlign, font_size: f64, n_lines: usize) -> f64 {
+    let n = n_lines.max(1);
+    let line_height = font_size * 1.22;
+    let total_h = (n as f64) * line_height;
+    match valign {
+        TextVAlign::Center => y,
+        TextVAlign::Top => y + 0.5 * total_h,
+        TextVAlign::Bottom => y - 0.5 * total_h,
+        TextVAlign::Baseline => {
+            y - 0.34 * font_size - 0.5 * (n.saturating_sub(1) as f64) * line_height
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

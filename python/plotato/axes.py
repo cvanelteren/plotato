@@ -412,6 +412,15 @@ def _coerce_unit_in(value: Any) -> float | None:
     return float(value)
 
 
+def _coerce_colorbar_width_pt(value: Any) -> float | None:
+    """Convert UltraPlot-style colorbar width (numeric defaults to inches) to points."""
+    if value is None:
+        return None
+    return float(
+        _units(value, numeric="in", dest="pt", fontsize=float(rc["font.size"]))
+    )
+
+
 def _coerce_colorbar_length(value: Any, *, is_inset: bool = False) -> float | None:
     if value is None:
         return None
@@ -1096,8 +1105,10 @@ def _resolve_text_style(
         raw_ec = bbox.get("edgecolor", bbox.get("ec"))
         raw_pad = bbox.get("pad", bboxpad)
         ba = bbox.get("alpha", bboxalpha)
-        fc = str(raw_fc) if raw_fc is not None else None
-        ec = str(raw_ec) if raw_ec is not None else None
+        fc_s = str(raw_fc).strip() if raw_fc is not None else None
+        ec_s = str(raw_ec).strip() if raw_ec is not None else None
+        fc = fc_s if (fc_s and fc_s.lower() != "none") else None
+        ec = ec_s if (ec_s and ec_s.lower() != "none") else None
         pad = float(raw_pad) if raw_pad is not None else 2.0
     elif bbox is True or bboxcolor is not None or bboxpad is not None:
         fc = str(bboxcolor) if bboxcolor is not None else "white"
@@ -1130,29 +1141,46 @@ def _normalize_guide_loc(loc: str | None, default: str = "ur") -> str:
     aliases = {
         "upper right": "ur",
         "upper_right": "ur",
+        "upper-right": "ur",
         "best": "ur",
         "upper left": "ul",
         "upper_left": "ul",
+        "upper-left": "ul",
         "lower left": "ll",
         "lower_left": "ll",
+        "lower-left": "ll",
         "lower right": "lr",
         "lower_right": "lr",
+        "lower-right": "lr",
         "upper center": "uc",
         "upper_center": "uc",
+        "upper-center": "uc",
         "lower center": "lc",
         "lower_center": "lc",
+        "lower-center": "lc",
+        "center left": "cl",
+        "center_left": "cl",
+        "center-left": "cl",
+        "center right": "cr",
+        "center_right": "cr",
+        "center-right": "cr",
+        "center": "c",
         "top": "t",
         "outer top": "t",
         "outer_top": "t",
+        "outer-top": "t",
         "bottom": "b",
         "outer bottom": "b",
         "outer_bottom": "b",
+        "outer-bottom": "b",
         "left": "l",
         "outer left": "l",
         "outer_left": "l",
+        "outer-left": "l",
         "right": "r",
         "outer right": "r",
         "outer_right": "r",
+        "outer-right": "r",
     }
     return aliases.get(key, key)
 
@@ -2803,6 +2831,10 @@ class Axes:
         self._last_mappable: Mappable | None = None
         self._invert_x = False
         self._invert_y = False
+        self._auto_inverted_x: bool = False
+        self._auto_inverted_y: bool = False
+        self._seen_non_decreasing_x: bool = False
+        self._seen_non_decreasing_y: bool = False
         self._user_xlim: bool = False
         self._user_ylim: bool = False
         self._user_invert_x: bool = False
@@ -3956,33 +3988,53 @@ class Axes:
         x_arr: Any = None,
         y_arr: Any = None,
     ) -> None:
-        """Auto-invert x and/or y axis if coordinate array is strictly decreasing and not manually overridden."""
-        if (
-            x_arr is not None
-            and not self._user_xlim
-            and not self._user_invert_x
-            and not self._invert_x
-        ):
+        """Auto-invert x and/or y axis only when all plotted series are strictly decreasing and not overridden."""
+        if x_arr is not None:
             try:
                 xv = _to_float_array(x_arr).ravel()
                 xv = xv[np.isfinite(xv)]
-                if xv.size >= 2 and bool(np.all(np.diff(xv) < 0.0)):
-                    self._invert_x = True
-                    self._handle.format_axes(self._id, invert_x=True)
+                if xv.size >= 2:
+                    is_strict_dec = bool(np.all(np.diff(xv) < 0.0))
+                    if is_strict_dec:
+                        if (
+                            not self._seen_non_decreasing_x
+                            and not self._user_xlim
+                            and not self._user_invert_x
+                            and not self._invert_x
+                        ):
+                            self._invert_x = True
+                            self._auto_inverted_x = True
+                            self._handle.format_axes(self._id, invert_x=True)
+                    else:
+                        self._seen_non_decreasing_x = True
+                        if self._auto_inverted_x and not self._user_invert_x:
+                            self._invert_x = False
+                            self._auto_inverted_x = False
+                            self._handle.format_axes(self._id, invert_x=False)
             except Exception:
                 pass
-        if (
-            y_arr is not None
-            and not self._user_ylim
-            and not self._user_invert_y
-            and not self._invert_y
-        ):
+        if y_arr is not None:
             try:
                 yv = _to_float_array(y_arr).ravel()
                 yv = yv[np.isfinite(yv)]
-                if yv.size >= 2 and bool(np.all(np.diff(yv) < 0.0)):
-                    self._invert_y = True
-                    self._handle.format_axes(self._id, invert_y=True)
+                if yv.size >= 2:
+                    is_strict_dec = bool(np.all(np.diff(yv) < 0.0))
+                    if is_strict_dec:
+                        if (
+                            not self._seen_non_decreasing_y
+                            and not self._user_ylim
+                            and not self._user_invert_y
+                            and not self._invert_y
+                        ):
+                            self._invert_y = True
+                            self._auto_inverted_y = True
+                            self._handle.format_axes(self._id, invert_y=True)
+                    else:
+                        self._seen_non_decreasing_y = True
+                        if self._auto_inverted_y and not self._user_invert_y:
+                            self._invert_y = False
+                            self._auto_inverted_y = False
+                            self._handle.format_axes(self._id, invert_y=False)
             except Exception:
                 pass
 
@@ -11638,6 +11690,8 @@ class Axes:
             if align is not None
             else (ha if ha is not None else horizontalalignment)
         )
+        eff_valign = va if va is not None else verticalalignment
+        eff_weight = fontweight if fontweight is not None else weight
         style_kw = _resolve_text_style(
             rotation=rotation,
             rotation_deg=rotation_deg,
@@ -11657,6 +11711,8 @@ class Axes:
             color=color,
             font_size=eff_fs,
             align=eff_align,
+            valign=eff_valign,
+            font_weight=str(eff_weight) if eff_weight is not None else None,
             in_axes_fraction=frac,
             **style_kw,
         )
@@ -11744,9 +11800,15 @@ class Axes:
         xycoords: Any = "data",
         textcoords: Any = None,
         color: str | None = None,
-        fontsize: float | None = None,
-        font_size: float | None = None,
+        fontsize: float | str | None = None,
+        font_size: float | str | None = None,
+        size: float | str | None = None,
         ha: str | None = None,
+        horizontalalignment: str | None = None,
+        va: str | None = None,
+        verticalalignment: str | None = None,
+        weight: str | None = None,
+        fontweight: str | None = None,
         align: str | None = None,
         transform: Any = None,
         in_axes_fraction: bool = False,
@@ -11763,6 +11825,7 @@ class Axes:
         bboxcolor: str | None = None,
         bboxalpha: float | None = None,
         bboxpad: float | None = None,
+        **extra_kwargs: Any,
     ) -> Axes:
         """Annotate a data or axes point ``xy`` with text and an optional styled arrow.
 
@@ -11794,7 +11857,20 @@ class Axes:
             resolve_coord as _resolve_coord,
         )
 
-        fs = font_size if font_size is not None else fontsize
+        fs_raw = (
+            font_size
+            if font_size is not None
+            else (fontsize if fontsize is not None else size)
+        )
+        fs = _coerce_fontsize_pt(fs_raw)
+        eff_ha = (
+            align
+            if align is not None
+            else (ha if ha is not None else horizontalalignment)
+        )
+        eff_va = va if va is not None else verticalalignment
+        eff_weight_raw = fontweight if fontweight is not None else weight
+        eff_weight = str(eff_weight_raw) if eff_weight_raw is not None else None
         eff_in_axes_frac = bool(in_axes_fraction)
         if _is_wcs_transform(transform):
             if _is_skycoord(xy):
@@ -11871,7 +11947,9 @@ class Axes:
                 color=color,
                 fontsize=float(fs) if fs is not None else None,
                 linewidth=float(arrow_lw) if arrow_lw is not None else None,
-                ha=align if align is not None else ha,
+                ha=eff_ha,
+                va=eff_va,
+                font_weight=eff_weight,
                 bbox_kw=style_kw if style_kw else None,
             )
             return self
@@ -11883,7 +11961,9 @@ class Axes:
             xy_resolved[1],
             color=color,
             font_size=fs,
-            align=align if align is not None else ha,
+            align=eff_ha,
+            valign=eff_va,
+            font_weight=eff_weight,
             in_axes_fraction=eff_in_axes_frac,
             **style_kw,
         )
@@ -15659,9 +15739,11 @@ class Axes:
         if ix is not None:
             self._invert_x = bool(ix)
             self._user_invert_x = True
+            self._auto_inverted_x = False
         if iy is not None:
             self._invert_y = bool(iy)
             self._user_invert_y = True
+            self._auto_inverted_y = False
         if aspect is not None:
             self._user_aspect = True
         rot_x = tick_rotation_x if tick_rotation_x is not None else xrotation
@@ -16352,9 +16434,17 @@ class Axes:
         if eff_xlim is not None:
             self._format_meta["xlim"] = eff_xlim
             self._user_xlim = True
+            if ix is None and eff_xlim[0] < eff_xlim[1] and self._auto_inverted_x:
+                ix = False
+                self._invert_x = False
+                self._auto_inverted_x = False
         if eff_ylim is not None:
             self._format_meta["ylim"] = eff_ylim
             self._user_ylim = True
+            if iy is None and eff_ylim[0] < eff_ylim[1] and self._auto_inverted_y:
+                iy = False
+                self._invert_y = False
+                self._auto_inverted_y = False
         if eff_xticks is not None and not isinstance(
             eff_xticks, (int, float, np.number)
         ):
@@ -16646,6 +16736,10 @@ class Axes:
         if has_dt:
             self._is_datetime_x = True
             fmt_kw["xscale"] = "datetime"
+        if lo < hi and self._auto_inverted_x and not self._user_invert_x:
+            self._invert_x = False
+            self._auto_inverted_x = False
+            fmt_kw["invert_x"] = False
         self._format_meta["xlim"] = (lo, hi)
         self._user_xlim = True
         self._handle.format_axes(self._id, **fmt_kw)
@@ -16701,6 +16795,10 @@ class Axes:
         if has_dt:
             self._is_datetime_y = True
             fmt_kw["yscale"] = "datetime"
+        if lo < hi and self._auto_inverted_y and not self._user_invert_y:
+            self._invert_y = False
+            self._auto_inverted_y = False
+            fmt_kw["invert_y"] = False
         self._format_meta["ylim"] = (lo, hi)
         self._user_ylim = True
         self._handle.format_axes(self._id, **fmt_kw)
@@ -16837,13 +16935,23 @@ class Axes:
 
     def invert_xaxis(self) -> Axes:
         self._invert_x = not self._invert_x
+        self._user_invert_x = True
+        self._auto_inverted_x = False
         self._handle.format_axes(self._id, invert_x=self._invert_x)
         return self
 
     def invert_yaxis(self) -> Axes:
         self._invert_y = not self._invert_y
+        self._user_invert_y = True
+        self._auto_inverted_y = False
         self._handle.format_axes(self._id, invert_y=self._invert_y)
         return self
+
+    def xaxis_inverted(self) -> bool:
+        return bool(self._invert_x)
+
+    def yaxis_inverted(self) -> bool:
+        return bool(self._invert_y)
 
     def set_aspect(
         self,
@@ -17687,7 +17795,7 @@ class Axes:
             "vmax": resolved_vmax,
             "label": eff_label,
             "ticks": eff_ticks,
-            "width_pt": _coerce_unit_pt(width),
+            "width_pt": _coerce_colorbar_width_pt(width),
             "pad_pt": _coerce_unit_pt(pad),
             "extend": str(eff_extend).strip().lower()
             if eff_extend is not None

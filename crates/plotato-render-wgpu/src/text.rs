@@ -4,7 +4,10 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use fontdue::{Font, FontSettings, Metrics};
-use plotato_style::{Color, FontWeight, TextAlign, estimate_text_size, format_mathtext};
+use plotato_style::{
+    Color, FontWeight, MathRun, MathRunStyle, TextAlign, estimate_text_size, is_combining_mark,
+    parse_mathtext_lines,
+};
 
 use crate::WgpuError;
 
@@ -47,23 +50,22 @@ pub struct TextLabel {
 
 /// Measure formatted text width and height in typographic points (`pt`).
 pub(crate) fn measure_text_box_pt(text: &str, font_size_pt: f64, weight: FontWeight) -> (f64, f64) {
-    let formatted = format_mathtext(text);
-    if formatted.is_empty() || !font_size_pt.is_finite() || font_size_pt <= 0.0 {
+    let lines = parse_mathtext_lines(text);
+    if lines.is_empty() || !font_size_pt.is_finite() || font_size_pt <= 0.0 {
         return (0.0, 0.0);
     }
     let Some(fonts) = load_fonts() else {
-        return estimate_text_size(&formatted, font_size_pt, matches!(weight, FontWeight::Bold));
+        return estimate_text_size(text, font_size_pt, matches!(weight, FontWeight::Bold));
     };
     let px_size = font_size_pt.clamp(1.0, 512.0) as f32;
-    let lines: Vec<&str> = formatted.lines().collect();
     let n_lines = lines.len().max(1);
     let mut max_w = 0.0_f64;
-    for line in lines {
+    for line in &lines {
         if !line.is_empty() {
-            max_w = max_w.max(measure_line_width_px(fonts.as_ref(), weight, line, px_size) as f64);
+            max_w = max_w.max(measure_runs_width_px(fonts.as_ref(), weight, line, px_size) as f64);
         }
     }
-    let h = font_size_pt * (1.0 + 1.22 * (n_lines.saturating_sub(1) as f64));
+    let h = font_size_pt * 1.22 * (n_lines as f64);
     (max_w, h)
 }
 
@@ -446,13 +448,12 @@ fn composite_labels_with_order(
             continue;
         }
 
-        let formatted = format_mathtext(&label.text);
-        if formatted.is_empty() {
+        let lines = parse_mathtext_lines(&label.text);
+        if lines.is_empty() {
             continue;
         }
 
         let px_size = (label.font_size_pt as f32 * scale).clamp(1.0, 512.0);
-        let size_key = (px_size * 16.0).round() as u32;
         let anchor_x = label.x_pt as f32 * scale;
         let anchor_y = label.y_pt as f32 * scale;
         if !anchor_x.is_finite()
@@ -465,64 +466,111 @@ fn composite_labels_with_order(
             continue;
         }
 
-        let lines: Vec<&str> = formatted.lines().collect();
         let n_lines = lines.len().max(1);
         let line_height = px_size * 1.22;
         let total_offset = (n_lines.saturating_sub(1) as f32) * 0.5 * line_height;
 
-        let mut placed = Vec::with_capacity(formatted.len());
+        let mut placed = Vec::with_capacity(label.text.len());
         let mut min_lx = i32::MAX;
         let mut min_ly = i32::MAX;
         let mut max_lx = i32::MIN;
         let mut max_ly = i32::MIN;
 
-        for (line_idx, line) in lines.into_iter().enumerate() {
-            if line.is_empty() {
+        for (line_idx, line_runs) in lines.iter().enumerate() {
+            if line_runs.is_empty() {
                 continue;
             }
-            let line_w = measure_line_width_px(fonts.as_ref(), label.weight, line, px_size);
+            let line_w = measure_runs_width_px(fonts.as_ref(), label.weight, line_runs, px_size);
             let start_x = match label.align {
                 TextAlign::Left => 0.0,
                 TextAlign::Center => -0.5 * line_w,
                 TextAlign::Right => -line_w,
             };
             let line_center_y = -total_offset + (line_idx as f32) * line_height;
-            let baseline_y = line_center_y + 0.34 * px_size;
+            let base_baseline_y = line_center_y + 0.34 * px_size;
 
             let mut pen_x = start_x;
-            let mut prev_ch: Option<(u8, char)> = None;
-            for ch in line.chars() {
-                let (font_slot, font) = fonts.font_for_char(label.weight, ch);
-                if let Some((prev_slot, prev)) = prev_ch
-                    && prev_slot == font_slot
-                    && let Some(kern) = font.horizontal_kern(prev, ch, px_size)
-                {
-                    pen_x += kern;
-                }
-                let key = (font_slot, ch, size_key);
-                let (metrics, _) = glyph_cache
-                    .entry(key)
-                    .or_insert_with(|| font.rasterize(ch, px_size));
+            for run in line_runs {
+                let (run_px, y_off_px) = match run.style {
+                    MathRunStyle::Normal => (px_size, 0.0_f32),
+                    MathRunStyle::Superscript => {
+                        ((px_size * 0.70).clamp(1.0, 512.0), -0.32 * px_size)
+                    }
+                    MathRunStyle::Subscript => ((px_size * 0.70).clamp(1.0, 512.0), 0.24 * px_size),
+                };
+                let run_size_key = (run_px * 16.0).round() as u32;
+                let baseline_y = base_baseline_y + y_off_px;
+                let mut prev_ch: Option<(u8, char)> = None;
+                let mut last_base_box: Option<(f32, f32)> = None; // (center_x, top_y)
 
-                if metrics.width > 0 && metrics.height > 0 {
-                    let gx = (pen_x + metrics.xmin as f32).round() as i32;
-                    let gy =
-                        (baseline_y - (metrics.ymin + metrics.height as i32) as f32).round() as i32;
-                    min_lx = min_lx.min(gx);
-                    min_ly = min_ly.min(gy);
-                    max_lx = max_lx.max(gx + metrics.width as i32);
-                    max_ly = max_ly.max(gy + metrics.height as i32);
-                    placed.push(PlacedGlyph {
-                        lx: gx,
-                        ly: gy,
-                        width: metrics.width,
-                        height: metrics.height,
-                        key,
-                    });
-                }
+                for ch in run.text.chars() {
+                    let (font_slot, font) = fonts.font_for_char(label.weight, ch);
+                    if is_combining_mark(ch) {
+                        let key = (font_slot, ch, run_size_key);
+                        let (metrics, _) = glyph_cache
+                            .entry(key)
+                            .or_insert_with(|| font.rasterize(ch, run_px));
+                        if metrics.width > 0 && metrics.height > 0 {
+                            let (gx, gy) = if let Some((bcx, btop)) = last_base_box {
+                                let x = (bcx - 0.5 * metrics.width as f32).round() as i32;
+                                let gap = (run_px * 0.08).clamp(1.0, 3.0);
+                                let y = (btop - metrics.height as f32 - gap).round() as i32;
+                                (x, y)
+                            } else {
+                                let x = (pen_x + metrics.xmin as f32).round() as i32;
+                                let y = (baseline_y - (metrics.ymin + metrics.height as i32) as f32)
+                                    .round() as i32;
+                                (x, y)
+                            };
+                            min_lx = min_lx.min(gx);
+                            min_ly = min_ly.min(gy);
+                            max_lx = max_lx.max(gx + metrics.width as i32);
+                            max_ly = max_ly.max(gy + metrics.height as i32);
+                            placed.push(PlacedGlyph {
+                                lx: gx,
+                                ly: gy,
+                                width: metrics.width,
+                                height: metrics.height,
+                                key,
+                            });
+                        }
+                        continue;
+                    }
 
-                pen_x += metrics.advance_width;
-                prev_ch = Some((font_slot, ch));
+                    if let Some((prev_slot, prev)) = prev_ch
+                        && prev_slot == font_slot
+                        && let Some(kern) = font.horizontal_kern(prev, ch, run_px)
+                    {
+                        pen_x += kern;
+                    }
+                    let key = (font_slot, ch, run_size_key);
+                    let (metrics, _) = glyph_cache
+                        .entry(key)
+                        .or_insert_with(|| font.rasterize(ch, run_px));
+
+                    if metrics.width > 0 && metrics.height > 0 {
+                        let gx = (pen_x + metrics.xmin as f32).round() as i32;
+                        let gy = (baseline_y - (metrics.ymin + metrics.height as i32) as f32)
+                            .round() as i32;
+                        min_lx = min_lx.min(gx);
+                        min_ly = min_ly.min(gy);
+                        max_lx = max_lx.max(gx + metrics.width as i32);
+                        max_ly = max_ly.max(gy + metrics.height as i32);
+                        last_base_box = Some((gx as f32 + 0.5 * metrics.width as f32, gy as f32));
+                        placed.push(PlacedGlyph {
+                            lx: gx,
+                            ly: gy,
+                            width: metrics.width,
+                            height: metrics.height,
+                            key,
+                        });
+                    } else {
+                        last_base_box = None;
+                    }
+
+                    pen_x += metrics.advance_width;
+                    prev_ch = Some((font_slot, ch));
+                }
             }
         }
 
@@ -819,6 +867,9 @@ fn measure_line_width_px(fonts: &FontPack, weight: FontWeight, line: &str, px_si
     let mut w = 0.0_f32;
     let mut prev: Option<(u8, char)> = None;
     for ch in line.chars() {
+        if is_combining_mark(ch) {
+            continue;
+        }
         let (slot, font) = fonts.font_for_char(weight, ch);
         if let Some((ps, p)) = prev
             && ps == slot
@@ -828,6 +879,25 @@ fn measure_line_width_px(fonts: &FontPack, weight: FontWeight, line: &str, px_si
         }
         w += font.metrics(ch, px_size).advance_width;
         prev = Some((slot, ch));
+    }
+    w
+}
+
+fn measure_runs_width_px(
+    fonts: &FontPack,
+    weight: FontWeight,
+    runs: &[MathRun],
+    px_size: f32,
+) -> f32 {
+    let mut w = 0.0_f32;
+    for run in runs {
+        let run_px = match run.style {
+            MathRunStyle::Normal => px_size,
+            MathRunStyle::Superscript | MathRunStyle::Subscript => {
+                (px_size * 0.70).clamp(1.0, 512.0)
+            }
+        };
+        w += measure_line_width_px(fonts, weight, &run.text, run_px);
     }
     w
 }

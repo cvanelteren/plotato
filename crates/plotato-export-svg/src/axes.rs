@@ -16,7 +16,7 @@ use plotato_geo::{GeoProjection, WcsGridOverlay, WcsSpec, project_lonlat, projec
 use plotato_layout::{AxesLayout, Rect, TwinAxisLayout, resolve_spine_coord};
 use plotato_style::{
     Color, FontWeight, HatchPattern, LineStyle, SpineVisibility, TextAlign, Theme, TickDirection,
-    estimate_text_size, format_mathtext,
+    estimate_text_size,
 };
 use std::f64::consts::{FRAC_PI_4, TAU};
 use std::fmt::Write as _;
@@ -478,9 +478,12 @@ fn render_axes_annotations_with_bounds(
             } else {
                 0.0
             };
+            let n_lines = ann.text.split('\n').count().max(1);
+            let cy = plotato_style::valign_center_y(py, ann.valign, fs, n_lines);
 
             if ann.bbox_facecolor.is_some() || ann.bbox_edgecolor.is_some() {
-                let (tw, th) = estimate_text_size(&ann.text, fs, false);
+                let (tw, th) =
+                    estimate_text_size(&ann.text, fs, matches!(ann.font_weight, FontWeight::Bold));
                 let pad = if ann.bbox_pad.is_finite() && ann.bbox_pad >= 0.0 {
                     ann.bbox_pad
                 } else {
@@ -491,7 +494,7 @@ fn render_axes_annotations_with_bounds(
                     TextAlign::Center => px - 0.5 * tw - pad,
                     TextAlign::Right => px - tw - pad,
                 };
-                let ry = py - 0.5 * th - pad;
+                let ry = cy - 0.5 * th - pad;
                 let rw = tw + 2.0 * pad;
                 let rh = th + 2.0 * pad;
                 let _ = write!(
@@ -528,9 +531,12 @@ fn render_axes_annotations_with_bounds(
                 let anchor = text_anchor_str(ann.align);
                 let _ = write!(
                     out,
-                    "<text x=\"{px:.2}\" y=\"{py:.2}\" font-size=\"{fs:.2}\" fill=\"{}\"",
-                    col.to_svg_rgb()
+                    "<text x=\"{px:.2}\" y=\"{cy:.2}\" font-size=\"{fs:.2}\""
                 );
+                if let Some(w) = crate::util::font_weight_str(ann.font_weight) {
+                    let _ = write!(out, " font-weight=\"{w}\"");
+                }
+                let _ = write!(out, " fill=\"{}\"", col.to_svg_rgb());
                 push_opacity_attr(out, "fill-opacity", col.a);
                 let _ = write!(
                     out,
@@ -543,17 +549,33 @@ fn render_axes_annotations_with_bounds(
                     let _ = write!(out, " transform=\"rotate({rot:.2}, {px:.2}, {py:.2})\"");
                 }
                 out.push('>');
-                let formatted = format_mathtext(&ann.text);
-                write_svg_text_body(out, &formatted, px);
+                write_svg_text_body(out, &ann.text, px, fs);
+                out.push_str("</text>\n");
+            } else if rot != 0.0 && (cy - py).abs() > 1e-6 {
+                let anchor = text_anchor_str(ann.align);
+                let _ = write!(
+                    out,
+                    "<text x=\"{px:.2}\" y=\"{cy:.2}\" font-size=\"{fs:.2}\""
+                );
+                if let Some(w) = crate::util::font_weight_str(ann.font_weight) {
+                    let _ = write!(out, " font-weight=\"{w}\"");
+                }
+                let _ = write!(out, " fill=\"{}\"", col.to_svg_rgb());
+                push_opacity_attr(out, "fill-opacity", col.a);
+                let _ = write!(
+                    out,
+                    " text-anchor=\"{anchor}\" dominant-baseline=\"central\" transform=\"rotate({rot:.2}, {px:.2}, {py:.2})\">"
+                );
+                write_svg_text_body(out, &ann.text, px, fs);
                 out.push_str("</text>\n");
             } else {
                 push_text(
                     out,
                     &ann.text,
                     px,
-                    py,
+                    cy,
                     fs,
-                    FontWeight::Normal,
+                    ann.font_weight,
                     col,
                     ann.align,
                     rot,

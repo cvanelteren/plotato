@@ -1577,9 +1577,14 @@ fn collect_annotations(sb: &mut SceneBuilder<'_>, ax: &AxesSpec, al: &AxesLayout
                 } else {
                     0.0
                 };
+                let n_lines = ann.text.split('\n').count().max(1);
+                let cy_offset = plotato_style::valign_center_y(0.0, ann.valign, fs, n_lines);
+                let (sin_t, cos_t) = rot.to_radians().sin_cos();
+                let rotate_pt = |lx: f64, ly: f64| -> (f64, f64) {
+                    (px + lx * cos_t - ly * sin_t, py + lx * sin_t + ly * cos_t)
+                };
                 if ann.bbox_facecolor.is_some() || ann.bbox_edgecolor.is_some() {
-                    let (tw, th) =
-                        crate::text::measure_text_box_pt(&ann.text, fs, FontWeight::Normal);
+                    let (tw, th) = crate::text::measure_text_box_pt(&ann.text, fs, ann.font_weight);
                     let pad = if ann.bbox_pad.is_finite() && ann.bbox_pad > 0.0 {
                         ann.bbox_pad
                     } else {
@@ -1590,12 +1595,8 @@ fn collect_annotations(sb: &mut SceneBuilder<'_>, ax: &AxesSpec, al: &AxesLayout
                         TextAlign::Center => (-0.5 * tw - pad, 0.5 * tw + pad),
                         TextAlign::Right => (-tw - pad, pad),
                     };
-                    let ly0 = -0.5 * th - pad;
-                    let ly1 = 0.5 * th + pad;
-                    let (sin_t, cos_t) = rot.to_radians().sin_cos();
-                    let rotate_pt = |lx: f64, ly: f64| -> (f64, f64) {
-                        (px + lx * cos_t - ly * sin_t, py + lx * sin_t + ly * cos_t)
-                    };
+                    let ly0 = cy_offset - 0.5 * th - pad;
+                    let ly1 = cy_offset + 0.5 * th + pad;
                     let c0 = rotate_pt(lx0, ly0);
                     let c1 = rotate_pt(lx1, ly0);
                     let c2 = rotate_pt(lx1, ly1);
@@ -1621,12 +1622,13 @@ fn collect_annotations(sb: &mut SceneBuilder<'_>, ax: &AxesSpec, al: &AxesLayout
                     }
                     sb.flush_2d();
                 }
+                let (label_x, label_y) = rotate_pt(0.0, cy_offset);
                 sb.labels.push(TextLabel {
                     text: ann.text.clone(),
-                    x_pt: px,
-                    y_pt: py,
+                    x_pt: label_x,
+                    y_pt: label_y,
                     font_size_pt: fs,
-                    weight: FontWeight::Normal,
+                    weight: ann.font_weight,
                     color: ann.color.unwrap_or(theme.label_color),
                     align: ann.align,
                     rotation_deg: rot,

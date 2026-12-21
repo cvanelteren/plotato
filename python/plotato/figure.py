@@ -41,6 +41,7 @@ from .axes import (
     _ArtistHandle,
     _INSET_COLORBAR_LOCS,
     _coerce_colorbar_length,
+    _coerce_colorbar_width_pt,
     _coerce_unit_pt,
     _normalize_guide_loc,
 )
@@ -4392,7 +4393,7 @@ class Figure:
             "vmax": resolved_vmax,
             "label": eff_label,
             "ticks": eff_ticks,
-            "width_pt": _coerce_unit_pt(width),
+            "width_pt": _coerce_colorbar_width_pt(width),
             "pad_pt": _coerce_unit_pt(pad),
             "extend": str(eff_extend).strip().lower()
             if eff_extend is not None

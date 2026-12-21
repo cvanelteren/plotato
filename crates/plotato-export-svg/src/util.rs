@@ -1,6 +1,9 @@
 use plotato_core::{ColorNorm, ScaleKind, scale_normalize};
 use plotato_layout::{PositionedText, Rect};
-use plotato_style::{Color, FontWeight, LineStyle, TextAlign, format_mathtext};
+use plotato_style::{
+    Color, FontWeight, LineStyle, MathRun, MathRunStyle, TextAlign, is_combining_mark,
+    parse_mathtext_lines,
+};
 use std::fmt::Write as _;
 
 /// Escape XML special characters (`&`, `<`, `>`, `"`, `'`) into `out`.
@@ -79,32 +82,174 @@ pub fn push_positioned_text(out: &mut String, pt: &PositionedText) {
     );
 }
 
-/// Emit text content inside an open `<text ...>` element.
-///
-/// Single-line text without `\n` is written verbatim (XML-escaped) so single-line SVG output
-/// remains byte-identical. Multi-line text splits on `\n` into stacked `<tspan>` elements
-/// vertically centered around `y` with `1.2em` line spacing.
-pub fn write_svg_text_body(out: &mut String, formatted: &str, x: f64) {
-    if !formatted.contains('\n') {
-        write_escaped_xml(out, formatted);
+/// Escape XML text, wrapping any `base + combining mark` cluster (e.g. `D̂`, `λ̂`, `α̂`)
+/// in a `DejaVu Sans` `<tspan>` so fonts without GPOS combining mark support (like
+/// TeX Gyre Heros in `resvg`) never drop the accent.
+fn write_svg_escaped_text(out: &mut String, s: &str) {
+    if !s.chars().any(is_combining_mark) {
+        write_escaped_xml(out, s);
         return;
     }
-    let lines: Vec<&str> = formatted.split('\n').collect();
-    let n = lines.len();
-    let first_dy = -0.6 * (n.saturating_sub(1) as f64);
-    for (idx, line) in lines.iter().enumerate() {
-        let line = line.trim_end_matches('\r');
-        if idx == 0 {
-            if first_dy.abs() > 1e-6 {
-                let _ = write!(out, "<tspan x=\"{x:.2}\" dy=\"{first_dy:.2}em\">");
-            } else {
-                let _ = write!(out, "<tspan x=\"{x:.2}\">");
-            }
-        } else {
-            let _ = write!(out, "<tspan x=\"{x:.2}\" dy=\"1.2em\">");
+    let chars: Vec<char> = s.chars().collect();
+    let mut i = 0;
+    let mut plain = String::new();
+    while i < chars.len() {
+        let mut end = i + 1;
+        while end < chars.len() && is_combining_mark(chars[end]) {
+            end += 1;
         }
-        write_escaped_xml(out, line);
+        if end > i + 1 {
+            if !plain.is_empty() {
+                write_escaped_xml(out, &plain);
+                plain.clear();
+            }
+            out.push_str("<tspan font-family=\"DejaVu Sans, sans-serif\">");
+            let cluster: String = chars[i..end].iter().collect();
+            write_escaped_xml(out, &cluster);
+            out.push_str("</tspan>");
+        } else {
+            plain.push(chars[i]);
+        }
+        i = end;
+    }
+    if !plain.is_empty() {
+        write_escaped_xml(out, &plain);
+    }
+}
+
+#[inline]
+fn svg_math_run_offset_pt(style: MathRunStyle, font_size: f64) -> f64 {
+    match style {
+        MathRunStyle::Normal => 0.0,
+        MathRunStyle::Superscript => -0.32 * font_size,
+        MathRunStyle::Subscript => 0.24 * font_size,
+    }
+}
+
+fn write_svg_math_runs_inline(
+    out: &mut String,
+    runs: &[MathRun],
+    font_size: f64,
+    cur_offset_pt: &mut f64,
+) {
+    let sub_fs = (font_size * 0.70).max(1.0);
+    for run in runs {
+        let target = svg_math_run_offset_pt(run.style, font_size);
+        let delta = target - *cur_offset_pt;
+        *cur_offset_pt = target;
+        match run.style {
+            MathRunStyle::Normal => {
+                if delta.abs() < 1e-4 {
+                    write_svg_escaped_text(out, &run.text);
+                } else {
+                    let _ = write!(out, "<tspan dy=\"{delta:.2}\">");
+                    write_svg_escaped_text(out, &run.text);
+                    out.push_str("</tspan>");
+                }
+            }
+            MathRunStyle::Superscript | MathRunStyle::Subscript => {
+                if delta.abs() < 1e-4 {
+                    let _ = write!(out, "<tspan font-size=\"{sub_fs:.2}\">");
+                } else {
+                    let _ = write!(out, "<tspan font-size=\"{sub_fs:.2}\" dy=\"{delta:.2}\">");
+                }
+                write_svg_escaped_text(out, &run.text);
+                out.push_str("</tspan>");
+            }
+        }
+    }
+}
+
+/// Emit text content inside an open `<text ...>` element.
+///
+/// Single-line text without positioned script spans is written verbatim (XML-escaped) so
+/// simple SVG output remains byte-identical. Subscript/superscript spans lacking Unicode
+/// codepoints emit positioned `<tspan>` elements at 70% font size, and multi-line text
+/// splits on `\n` into stacked `<tspan>` chunks vertically centered around `y`.
+pub fn write_svg_text_body(out: &mut String, raw_text: &str, x: f64, font_size: f64) {
+    let lines = parse_mathtext_lines(raw_text);
+    if lines.is_empty() {
+        return;
+    }
+    if lines.len() == 1 {
+        let line = &lines[0];
+        if line.len() == 1 && line[0].style == MathRunStyle::Normal {
+            write_svg_escaped_text(out, &line[0].text);
+            return;
+        }
+        let mut cur_offset = 0.0_f64;
+        write_svg_math_runs_inline(out, line, font_size, &mut cur_offset);
+        return;
+    }
+
+    let has_positioned_scripts = lines
+        .iter()
+        .any(|line| line.iter().any(|r| r.style != MathRunStyle::Normal));
+
+    let n = lines.len();
+    if !has_positioned_scripts {
+        let first_dy = -0.6 * (n.saturating_sub(1) as f64);
+        for (idx, line) in lines.iter().enumerate() {
+            if idx == 0 {
+                if first_dy.abs() > 1e-6 {
+                    let _ = write!(out, "<tspan x=\"{x:.2}\" dy=\"{first_dy:.2}em\">");
+                } else {
+                    let _ = write!(out, "<tspan x=\"{x:.2}\">");
+                }
+            } else {
+                let _ = write!(out, "<tspan x=\"{x:.2}\" dy=\"1.2em\">");
+            }
+            for run in line {
+                write_svg_escaped_text(out, &run.text);
+            }
+            out.push_str("</tspan>");
+        }
+        return;
+    }
+
+    let line_step_pt = 1.2 * font_size;
+    let first_dy_pt = -0.5 * (n.saturating_sub(1) as f64) * line_step_pt;
+    let sub_fs = (font_size * 0.70).max(1.0);
+    let mut cur_offset = 0.0_f64;
+
+    for (idx, line) in lines.iter().enumerate() {
+        let base_dy = if idx == 0 {
+            first_dy_pt
+        } else {
+            line_step_pt - cur_offset
+        };
+        if line.is_empty() {
+            cur_offset = 0.0;
+            if idx == 0 && base_dy.abs() < 1e-4 {
+                let _ = write!(out, "<tspan x=\"{x:.2}\"></tspan>");
+            } else {
+                let _ = write!(out, "<tspan x=\"{x:.2}\" dy=\"{base_dy:.2}\"></tspan>");
+            }
+            continue;
+        }
+
+        let first = &line[0];
+        let target0 = svg_math_run_offset_pt(first.style, font_size);
+        let dy0 = base_dy + target0;
+        cur_offset = target0;
+
+        let _ = write!(out, "<tspan x=\"{x:.2}\"");
+        if matches!(
+            first.style,
+            MathRunStyle::Superscript | MathRunStyle::Subscript
+        ) {
+            let _ = write!(out, " font-size=\"{sub_fs:.2}\"");
+        }
+        if idx > 0 || dy0.abs() > 1e-4 {
+            let _ = write!(out, " dy=\"{dy0:.2}\"");
+        }
+        out.push('>');
+        write_svg_escaped_text(out, &first.text);
         out.push_str("</tspan>");
+
+        if line.len() > 1 {
+            write_svg_math_runs_inline(out, &line[1..], font_size, &mut cur_offset);
+        }
     }
 }
 
@@ -148,8 +293,7 @@ pub fn push_positioned_text_halo(
         );
     }
     out.push('>');
-    let formatted = format_mathtext(&pt.text);
-    write_svg_text_body(out, &formatted, pt.x);
+    write_svg_text_body(out, &pt.text, pt.x, pt.font_size);
     out.push_str("</text>\n");
 }
 
@@ -189,8 +333,7 @@ pub fn push_text(
         );
     }
     out.push('>');
-    let formatted = format_mathtext(text);
-    write_svg_text_body(out, &formatted, x);
+    write_svg_text_body(out, text, x, font_size);
     out.push_str("</text>\n");
 }
 

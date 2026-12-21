@@ -1,8 +1,165 @@
-//! Native scientific TeX/mathtext formatting to Unicode.
+//! Native scientific TeX/mathtext formatting to Unicode and positioned spans.
 //!
-//! Converts `$...$` math spans (Greek letters, operators, relations, superscripts,
-//! subscripts, and text wrappers) into crisp Unicode runs that render identically
-//! across SVG, PDF, and GPU backends without requiring a TeX engine.
+//! Converts `$...$` math spans (Greek letters, accents, operators, relations,
+//! superscripts, subscripts, and text wrappers) into crisp Unicode runs and
+//! positioned sub/superscript spans that render identically across SVG, PDF,
+//! and GPU backends without requiring a TeX engine.
+
+/// Visual run style produced by [`parse_mathtext_runs`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MathRunStyle {
+    Normal,
+    Superscript,
+    Subscript,
+}
+
+/// A styled text run produced by [`parse_mathtext_runs`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MathRun {
+    pub text: String,
+    pub style: MathRunStyle,
+}
+
+/// Returns `true` for Unicode combining diacritical marks (e.g. U+0302 circumflex
+/// used by `\hat{D}` / `\hat{\lambda}` / `\hat{\alpha}`) that attach to the
+/// preceding base glyph with zero horizontal advance.
+#[inline]
+pub fn is_combining_mark(ch: char) -> bool {
+    matches!(ch, '\u{0300}'..='\u{036F}' | '\u{20D0}'..='\u{20FF}')
+}
+
+fn push_run(runs: &mut Vec<MathRun>, style: MathRunStyle, text: &str) {
+    if text.is_empty() {
+        return;
+    }
+    if let Some(last) = runs.last_mut()
+        && last.style == style
+    {
+        last.text.push_str(text);
+        return;
+    }
+    runs.push(MathRun {
+        text: text.to_string(),
+        style,
+    });
+}
+
+fn push_run_char(runs: &mut Vec<MathRun>, style: MathRunStyle, ch: char) {
+    if let Some(last) = runs.last_mut()
+        && last.style == style
+    {
+        last.text.push(ch);
+        return;
+    }
+    let mut s = String::with_capacity(ch.len_utf8());
+    s.push(ch);
+    runs.push(MathRun { text: s, style });
+}
+
+fn runs_end_with_space(runs: &[MathRun]) -> bool {
+    runs.last().is_some_and(|r| r.text.ends_with(' '))
+}
+
+/// Parse scientific TeX `$...$` math expressions into positioned runs.
+///
+/// - Plain text without `$` or `\` takes a zero-inspection fast path.
+/// - Subscripts/superscripts representable purely in Unicode (`x^2`, `t_0`, `10^{-3}`)
+///   remain in [`MathRunStyle::Normal`] for byte-identical SVG/PDF simplicity.
+/// - Subscripts/superscripts containing characters without Unicode sub/sup codepoints
+///   (`x_{\mathrm{crit}}`, `r_{\mathrm{switch}}`, `x^*`, `h_\pm`, `t_{2.4}`) are emitted
+///   as [`MathRunStyle::Subscript`] / [`MathRunStyle::Superscript`] spans so renderers
+///   draw them at reduced size with proper vertical offset rather than literal `_(...)`.
+pub fn parse_mathtext_runs(input: &str) -> Vec<MathRun> {
+    if !input.contains('$') && !input.contains('\\') {
+        if input.is_empty() {
+            return Vec::new();
+        }
+        return vec![MathRun {
+            text: input.to_string(),
+            style: MathRunStyle::Normal,
+        }];
+    }
+
+    let mut runs: Vec<MathRun> = Vec::new();
+    let mut i = 0;
+    let bytes = input.as_bytes();
+    let len = bytes.len();
+
+    while i < len {
+        if bytes[i] == b'\\' {
+            if i + 1 < len && bytes[i + 1] == b'$' {
+                push_run_char(&mut runs, MathRunStyle::Normal, '$');
+                i += 2;
+            } else {
+                push_run_char(&mut runs, MathRunStyle::Normal, '\\');
+                i += 1;
+            }
+            continue;
+        }
+
+        if bytes[i] == b'$' {
+            if i + 1 < len
+                && bytes[i + 1] == b'$'
+                && let Some(end_offset) = find_closing_double_dollar(&input[i + 2..])
+            {
+                let math_inner = &input[i + 2..i + 2 + end_offset];
+                parse_math_span_runs(math_inner, &mut runs);
+                i = i + 2 + end_offset + 2;
+                continue;
+            }
+
+            if let Some(end_offset) = find_closing_dollar(&input[i + 1..]) {
+                let math_inner = &input[i + 1..i + 1 + end_offset];
+                parse_math_span_runs(math_inner, &mut runs);
+                i = i + 1 + end_offset + 1;
+                continue;
+            }
+
+            push_run_char(&mut runs, MathRunStyle::Normal, '$');
+            i += 1;
+            continue;
+        }
+
+        let ch = input[i..].chars().next().unwrap();
+        push_run_char(&mut runs, MathRunStyle::Normal, ch);
+        i += ch.len_utf8();
+    }
+
+    runs
+}
+
+/// Parse `input` into lines of positioned [`MathRun`]s (split on `\n`, stripping `\r`).
+pub fn parse_mathtext_lines(input: &str) -> Vec<Vec<MathRun>> {
+    if input.is_empty() {
+        return Vec::new();
+    }
+    let runs = parse_mathtext_runs(input);
+    let mut lines: Vec<Vec<MathRun>> = vec![Vec::new()];
+    for run in runs {
+        if !run.text.contains('\n') {
+            let trimmed = run.text.trim_end_matches('\r');
+            if !trimmed.is_empty() {
+                push_run(lines.last_mut().unwrap(), run.style, trimmed);
+            }
+            continue;
+        }
+        let mut parts = run.text.split('\n');
+        if let Some(first) = parts.next() {
+            let clean = first.trim_end_matches('\r');
+            if !clean.is_empty() {
+                push_run(lines.last_mut().unwrap(), run.style, clean);
+            }
+        }
+        for part in parts {
+            lines.push(Vec::new());
+            let clean = part.trim_end_matches('\r');
+            if !clean.is_empty() {
+                push_run(lines.last_mut().unwrap(), run.style, clean);
+            }
+        }
+    }
+    lines
+}
 
 /// Convert scientific TeX `$...$` math expressions in `input` to Unicode text.
 ///
@@ -119,6 +276,65 @@ fn format_math_span(math: &str) -> String {
     parser.parse_group(false)
 }
 
+fn parse_math_span_runs(math: &str, out: &mut Vec<MathRun>) {
+    let mut parser = MathParser { src: math, pos: 0 };
+    parser.parse_group_runs(false, out);
+}
+
+fn apply_combining_accent(base: &str, combining: char) -> String {
+    if base.is_empty() {
+        return String::new();
+    }
+    let mut chars = base.chars();
+    let Some(first) = chars.next() else {
+        return String::new();
+    };
+    let mut out = String::with_capacity(base.len() + combining.len_utf8());
+    out.push(first);
+    out.push(combining);
+    out.push_str(chars.as_str());
+    out
+}
+
+fn lookup_accent_mark(cmd: &str) -> Option<char> {
+    Some(match cmd {
+        "hat" | "widehat" => '\u{0302}',     // combining circumflex accent
+        "tilde" | "widetilde" => '\u{0303}', // combining tilde
+        "bar" | "overline" => '\u{0304}',    // combining macron
+        "dot" => '\u{0307}',                 // combining dot above
+        "ddot" => '\u{0308}',                // combining diaeresis
+        "vec" => '\u{20D7}',                 // combining right arrow above
+        "check" => '\u{030C}',               // combining caron
+        "breve" => '\u{0306}',               // combining breve
+        "acute" => '\u{0301}',               // combining acute accent
+        "grave" => '\u{0300}',               // combining grave accent
+        "mathring" => '\u{030A}',            // combining ring above
+        _ => return None,
+    })
+}
+
+fn try_unicode_superscript(arg: &str) -> Option<String> {
+    if arg == "∘" {
+        return Some("°".to_string());
+    }
+    if arg == "′" {
+        return Some("′".to_string());
+    }
+    let mut mapped = String::with_capacity(arg.len());
+    for ch in arg.chars() {
+        mapped.push(to_superscript_char(ch)?);
+    }
+    Some(mapped)
+}
+
+fn try_unicode_subscript(arg: &str) -> Option<String> {
+    let mut mapped = String::with_capacity(arg.len());
+    for ch in arg.chars() {
+        mapped.push(to_subscript_char(ch)?);
+    }
+    Some(mapped)
+}
+
 struct MathParser<'a> {
     src: &'a str,
     pos: usize,
@@ -220,6 +436,99 @@ impl<'a> MathParser<'a> {
         }
 
         out
+    }
+
+    /// Parse math tokens into styled [`MathRun`]s (positioned sub/superscript spans).
+    fn parse_group_runs(&mut self, stop_at_brace: bool, runs: &mut Vec<MathRun>) {
+        let mut pending_space = false;
+
+        while let Some(ch) = self.peek_char() {
+            if ch == '}' {
+                if stop_at_brace {
+                    self.next_char();
+                    break;
+                }
+                self.next_char();
+                continue;
+            }
+
+            if ch.is_whitespace() {
+                self.skip_whitespace();
+                if !runs.is_empty() {
+                    pending_space = true;
+                }
+                continue;
+            }
+
+            if ch == '^' || ch == '_' {
+                let is_sup = ch == '^';
+                self.next_char();
+                pending_space = false;
+                self.skip_whitespace();
+                let arg = self.parse_script_arg();
+                if arg.is_empty() {
+                    if self.pos == self.src.len() {
+                        push_run_char(runs, MathRunStyle::Normal, ch);
+                    }
+                } else if is_sup {
+                    if let Some(uni) = try_unicode_superscript(&arg) {
+                        push_run(runs, MathRunStyle::Normal, &uni);
+                    } else {
+                        push_run(runs, MathRunStyle::Superscript, &arg);
+                    }
+                } else if let Some(uni) = try_unicode_subscript(&arg) {
+                    push_run(runs, MathRunStyle::Normal, &uni);
+                } else {
+                    push_run(runs, MathRunStyle::Subscript, &arg);
+                }
+                continue;
+            }
+
+            if ch == '{' {
+                self.next_char();
+                let before_len = runs.len();
+                let mut inner_runs = Vec::new();
+                self.parse_group_runs(true, &mut inner_runs);
+                if !inner_runs.is_empty() {
+                    let starts_space = inner_runs.first().is_some_and(|r| r.text.starts_with(' '));
+                    if pending_space
+                        && !starts_space
+                        && !runs_end_with_space(runs)
+                        && before_len > 0
+                    {
+                        push_run_char(runs, MathRunStyle::Normal, ' ');
+                    }
+                    pending_space = false;
+                    for r in inner_runs {
+                        push_run(runs, r.style, &r.text);
+                    }
+                }
+                continue;
+            }
+
+            if ch == '\\' {
+                let had_prior = !runs.is_empty() && !runs_end_with_space(runs);
+                let mut tmp = String::new();
+                if had_prior {
+                    tmp.push('\x01');
+                }
+                let mut cmd_space = pending_space && had_prior;
+                self.parse_command(&mut tmp, &mut cmd_space);
+                let emitted = tmp.strip_prefix('\x01').unwrap_or(&tmp);
+                if !emitted.is_empty() {
+                    push_run(runs, MathRunStyle::Normal, emitted);
+                }
+                pending_space = cmd_space;
+                continue;
+            }
+
+            self.next_char();
+            if pending_space && !runs_end_with_space(runs) {
+                push_run_char(runs, MathRunStyle::Normal, ' ');
+            }
+            pending_space = false;
+            push_run_char(runs, MathRunStyle::Normal, ch);
+        }
     }
 
     fn parse_script_arg(&mut self) -> String {
@@ -364,6 +673,16 @@ impl<'a> MathParser<'a> {
                 }
                 *pending_space = false;
                 out.push_str(&inner);
+            }
+            return;
+        }
+
+        // Math accents (\hat{D}, \hat{\lambda}, \hat{\alpha}, \tilde{x}, \bar{x}, \vec{v}, \dot{x}, ...)
+        if let Some(combining) = lookup_accent_mark(cmd) {
+            let inner = self.parse_braced_or_single_math();
+            if !inner.is_empty() {
+                flush_space(out, pending_space);
+                out.push_str(&apply_combining_accent(&inner, combining));
             }
             return;
         }
@@ -906,5 +1225,90 @@ mod tests {
             "Concentration (Δ[CO₂], μmol/mol)"
         );
         assert_eq!(format_mathtext(r"$$E = mc^2$$"), "E = mc²");
+    }
+
+    #[test]
+    fn formats_latex_accents_and_positioned_script_runs() {
+        assert_eq!(format_mathtext(r"$\hat{D}$"), "D\u{0302}");
+        assert_eq!(format_mathtext(r"$\hat{\lambda}$"), "λ\u{0302}");
+        assert_eq!(format_mathtext(r"$\hat{\alpha}$"), "α\u{0302}");
+        assert_eq!(
+            format_mathtext(r"$\tilde{x} + \bar{y} + \dot{z}$"),
+            "x\u{0303} + y\u{0304} + z\u{0307}"
+        );
+        assert_eq!(format_mathtext(r"$\vec{v}$"), "v\u{20D7}");
+
+        assert_eq!(
+            parse_mathtext_runs(r"$x_{\mathrm{crit}}$"),
+            vec![
+                MathRun {
+                    text: "x".into(),
+                    style: MathRunStyle::Normal
+                },
+                MathRun {
+                    text: "crit".into(),
+                    style: MathRunStyle::Subscript
+                },
+            ]
+        );
+        assert_eq!(
+            parse_mathtext_runs(r"$r_{\mathrm{switch}}$"),
+            vec![
+                MathRun {
+                    text: "r".into(),
+                    style: MathRunStyle::Normal
+                },
+                MathRun {
+                    text: "switch".into(),
+                    style: MathRunStyle::Subscript
+                },
+            ]
+        );
+        assert_eq!(
+            parse_mathtext_runs(r"$x^*$"),
+            vec![
+                MathRun {
+                    text: "x".into(),
+                    style: MathRunStyle::Normal
+                },
+                MathRun {
+                    text: "*".into(),
+                    style: MathRunStyle::Superscript
+                },
+            ]
+        );
+        assert_eq!(
+            parse_mathtext_runs(r"$h_\pm$"),
+            vec![
+                MathRun {
+                    text: "h".into(),
+                    style: MathRunStyle::Normal
+                },
+                MathRun {
+                    text: "±".into(),
+                    style: MathRunStyle::Subscript
+                },
+            ]
+        );
+        assert_eq!(
+            parse_mathtext_runs(r"$t_{2.4}$"),
+            vec![
+                MathRun {
+                    text: "t".into(),
+                    style: MathRunStyle::Normal
+                },
+                MathRun {
+                    text: "2.4".into(),
+                    style: MathRunStyle::Subscript
+                },
+            ]
+        );
+        assert_eq!(
+            parse_mathtext_runs(r"$x^2 + t_0$"),
+            vec![MathRun {
+                text: "x² + t₀".into(),
+                style: MathRunStyle::Normal
+            }]
+        );
     }
 }
