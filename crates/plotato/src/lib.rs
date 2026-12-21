@@ -39,24 +39,27 @@ pub use polars_ext::series_to_f64;
 pub use chrono;
 pub use plotato_core::{
     AbcConfig, AbcLocation, AnnotationSpec, AxesConfig, AxesProjection, AxesSpec, BackendKind,
-    BeeswarmConfig, BifurcationConfig, BlandAltmanConfig, BoxGroupData, Camera3D, CardSpec,
-    CelestialFrame, ChordConfig, ChordLayout, ChordSector, ColorNorm, ColorbarExtend,
-    ColorbarInset, ColorbarInsetLoc, CoreError, CurvedQuiverConfig, CurvedQuiverResult,
-    CurvedQuiverTrajectory, FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry,
-    FormatterSpec, GeoProjection, GridCell, GridSpec, GroupedBoxConfig, GroupedSeriesLayout,
+    BasemapPreset, BasemapStyle, BeeswarmConfig, BifurcationConfig, BlandAltmanConfig,
+    BoxGroupData, Camera3D, CardSpec, CelestialFrame, ChordConfig, ChordLayout, ChordSector,
+    ChoroplethConfig, ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc, CoreError,
+    CurvedQuiverConfig, CurvedQuiverResult, CurvedQuiverTrajectory, FigureSpec, FixedPoint,
+    FixedPointsConfig, ForestConfig, ForestEntry, FormatterSpec, GeoProjection, GeoScalebarConfig,
+    GreatCircleConfig, GridCell, GridSpec, GroupedBoxConfig, GroupedSeriesLayout,
     GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, InsetSpec, IntegratorKind,
-    Interpolation, LegendEntry, LegendLocation, LegendSwatchKind, LocatorSpec, PanelSpec,
-    ParallelCoordsConfig, ParallelCoordsLayout, PatchSpec, PolarConfig, QqPlotConfig, RadarConfig,
-    RadarLayout, RaincloudConfig, RenderBackend, RenderOptions, RenderOutput, RidgelineConfig,
-    SQRT3_OVER_2, SankeyAlign, SankeyConfig, SankeyFlow, SankeyLayout, SankeyNodeLayout,
-    SankeyRibbonLayout, ScaleKind, SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpineOffset,
-    StabilityKind, StepMode, TernaryConfig, ThemeOverride, TrajectoryConfig, TreemapConfig,
-    TreemapRect, TwinKind, ViolinGroupData, ViolinSide, VolcanoConfig, WcsSpec, add_curved_arrow,
-    add_rounded_rect, apply_beeswarm, apply_beeswarm_with_theme, apply_bifurcation,
-    apply_bland_altman, apply_card, apply_chord, apply_curved_quiver, apply_fixed_points,
-    apply_forest, apply_grouped_boxplot, apply_grouped_violin, apply_parallel_coords, apply_qqplot,
-    apply_radar, apply_raincloud, apply_ridgeline, apply_sankey, apply_ternary_frame,
-    apply_trajectory, apply_treemap, apply_volcano, barycentric_to_cartesian,
+    Interpolation, LegendEntry, LegendLocation, LegendSwatchKind, LocatorSpec, NorthArrowConfig,
+    PanelSpec, ParallelCoordsConfig, ParallelCoordsLayout, PatchSpec, PolarConfig, QqPlotConfig,
+    RadarConfig, RadarLayout, RaincloudConfig, RenderBackend, RenderOptions, RenderOutput,
+    RidgelineConfig, SQRT3_OVER_2, SankeyAlign, SankeyConfig, SankeyFlow, SankeyLayout,
+    SankeyNodeLayout, SankeyRibbonLayout, ScaleKind, ScalebarUnit, SecondaryAxisSpec, SeriesSpec,
+    ShareMode, Side, SpineOffset, StabilityKind, StepMode, TernaryConfig, ThemeOverride,
+    TissotConfig, TrajectoryConfig, TreemapConfig, TreemapRect, TwinKind, ViolinGroupData,
+    ViolinSide, VolcanoConfig, WcsSpec, add_curved_arrow, add_rounded_rect, apply_beeswarm,
+    apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card, apply_chord,
+    apply_choropleth, apply_country_choropleth, apply_curved_quiver, apply_fixed_points,
+    apply_forest, apply_geo_scalebar, apply_geojson_choropleth, apply_great_circle,
+    apply_grouped_boxplot, apply_grouped_violin, apply_north_arrow, apply_parallel_coords,
+    apply_qqplot, apply_radar, apply_raincloud, apply_ridgeline, apply_sankey, apply_ternary_frame,
+    apply_tissot, apply_trajectory, apply_treemap, apply_volcano, barycentric_to_cartesian,
     barycentric_to_cartesian_slice, bilinear_sample, cartesian_to_barycentric,
     cartesian_to_barycentric_slice, compute_beeswarm_offsets, compute_beeswarm_offsets_elliptical,
     compute_curved_quiver, compute_dodged_positions, compute_sankey_layout, is_dark_theme,
@@ -1513,5 +1516,144 @@ mod tests {
         assert_eq!(register_font_dir(&empty_dir).expect("empty font dir"), 0);
         let _ = std::fs::remove_dir_all(&empty_dir);
         let _paths = registered_font_paths();
+    }
+
+    #[test]
+    fn geo_choropleth_geodesic_tissot_basemap_north_arrow_scalebar_export() {
+        let mut fig = subplots(1, 2);
+        fig.size_in(12.0, 4.8)
+            .suptitle("Wave-7 Native Geo Suite")
+            .share(ShareMode::None);
+
+        // Subplot 0: Country choropleth + Great-circle route + North arrow + Scalebar + Basemap
+        {
+            let mut ax0 = fig.axes(0);
+            ax0.geo(GeoProjection::Robinson)
+                .basemap(BasemapPreset::Physical);
+            let (vmin, vmax) = ax0
+                .choropleth_countries(
+                    &[
+                        ("USA", 42.0),
+                        ("FRA", 68.0),
+                        ("DEU", 74.0),
+                        ("JPN", 91.0),
+                        ("BRA", 35.0),
+                        ("AUS", 58.0),
+                    ],
+                    &ChoroplethConfig {
+                        colormap: "Viridis".to_string(),
+                        ..ChoroplethConfig::default()
+                    },
+                )
+                .expect("choropleth_countries should succeed");
+            assert_eq!((vmin, vmax), (35.0, 91.0));
+
+            let dist_km = ax0
+                .great_circle(
+                    -74.006,
+                    40.7128,
+                    139.6917,
+                    35.6895,
+                    &GreatCircleConfig {
+                        arrows: 2,
+                        label: Some("NYC -> Tokyo".to_string()),
+                        ..GreatCircleConfig::default()
+                    },
+                )
+                .expect("great_circle should succeed");
+            assert!(dist_km > 10_000.0 && dist_km < 12_000.0);
+
+            ax0.north_arrow(&NorthArrowConfig::default())
+                .expect("north_arrow should succeed");
+            let scale_len = ax0
+                .geo_scalebar(&GeoScalebarConfig::default())
+                .expect("geo_scalebar should succeed");
+            assert!(scale_len > 0.0);
+
+            ax0.title("Global Choropleth & Geodesic").colorbar(
+                Side::Bottom,
+                "Viridis",
+                vmin,
+                vmax,
+                Some("Index"),
+            );
+        }
+
+        // Subplot 1: Named basemap + GeoJSON choropleth + Tissot's indicatrices + Miles scalebar
+        {
+            let mut ax1 = fig.axes(1);
+            ax1.geo(GeoProjection::Mollweide)
+                .basemap_named("voyager")
+                .expect("basemap_named should succeed");
+
+            let geojson = r#"{
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {"metric": 10.0},
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [[[-20, 35], [10, 35], [10, 55], [-20, 55], [-20, 35]]]
+                        }
+                    },
+                    {
+                        "type": "Feature",
+                        "properties": {"metric": 50.0},
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [[[10, 35], [40, 35], [40, 55], [10, 55], [10, 35]]]
+                        }
+                    }
+                ]
+            }"#;
+            let (gmin, gmax) = ax1
+                .choropleth_geojson(
+                    geojson,
+                    "metric",
+                    &ChoroplethConfig {
+                        colormap: "Plasma".to_string(),
+                        ..ChoroplethConfig::default()
+                    },
+                )
+                .expect("choropleth_geojson should succeed");
+            assert_eq!((gmin, gmax), (10.0, 50.0));
+
+            let tissot_count = ax1
+                .tissot(
+                    &[-120.0, 0.0, 120.0],
+                    &[-30.0, 0.0, 45.0],
+                    600.0,
+                    &TissotConfig::default(),
+                )
+                .expect("tissot should succeed");
+            assert!(tissot_count >= 3);
+
+            let mi_len = ax1
+                .geo_scalebar(&GeoScalebarConfig {
+                    unit: ScalebarUnit::Miles,
+                    ..GeoScalebarConfig::default()
+                })
+                .expect("miles geo_scalebar should succeed");
+            assert!(mi_len > 0.0);
+
+            assert!(ax1.basemap_named("nonexistent_preset").is_err());
+            ax1.title("GeoJSON & Tissot Indicatrices");
+        }
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.contains("Global Choropleth"));
+        assert!(svg.contains("GeoJSON"));
+        assert!(svg.contains("km"));
+        assert!(svg.contains("mi"));
+
+        let pdf = fig.to_pdf().expect("to_pdf");
+        assert!(pdf.starts_with(b"%PDF-"));
+        assert!(pdf.len() > 1000);
+
+        let png_cpu = fig.to_png_cpu(96.0).expect("to_png_cpu");
+        assert_eq!(&png_cpu[..8], b"\x89PNG\r\n\x1a\n");
+        assert!(png_cpu.len() > 1000);
     }
 }
