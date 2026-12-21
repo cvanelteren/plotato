@@ -64,6 +64,11 @@ jobs:
               - 'crates/**'
               - 'python/**'
               - 'tests/python/**'
+              - 'include/**'
+              - 'julia/**'
+              - 'scripts/**'
+              - 'website/scripts/generate_api_index.py'
+              - 'website/src/data/api_reference.json'
               - 'pyproject.toml'
               - 'Cargo.toml'
               - 'Cargo.lock'
@@ -108,6 +113,8 @@ jobs:
         with:
           args: check --select E9,F63,F7,F82
           src: python/plotato/ tests/python/ scripts/
+      - name: Check embedded JS syntax (node --check)
+        run: node --check crates/plotato-wasm/src/embed.js
 
   # ---------------------------------------------------------------------------
   # 0b. Version manifest consistency (Cargo, PyPI, Julia, CITATION, website)
@@ -197,6 +204,12 @@ jobs:
         run: |
           maturin build --release --interpreter "$(which python)" --out dist
           python -m pip install --force-reinstall dist/plotato-*.whl
+      - name: Run plotato-py Rust unit tests
+        if: runner.os == 'Linux'
+        run: |
+          PY_BIN="$(which python)"
+          PY_LIB="$(python -c "import sysconfig; print(sysconfig.get_config_var('LIBDIR'))")"
+          PYO3_PYTHON="$PY_BIN" LD_LIBRARY_PATH="$PY_LIB${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" cargo test -p plotato-py --lib
       - name: Run Python test suite (fail on unexpected Plotato deprecations)
         run: pytest tests/python/ -W error::plotato.PlotatoDeprecationWarning -q
       - name: Verify API reference docs & explorer slugs stay in sync
@@ -307,7 +320,41 @@ jobs:
               assert(html.ptr != NULL && html.len > 20);
               plotato_free_buffer(html);
 
+              PlotatoBuffer chem = plotato_format_chem_formula("H2SO4");
+              assert(chem.ptr != NULL && chem.len > 0);
+              plotato_free_buffer(chem);
+
+              PlotatoBuffer projs = plotato_geo_projection_names();
+              assert(projs.ptr != NULL && projs.len > 0);
+              plotato_free_buffer(projs);
+
+              PlotatoFigure *sci = plotato_figure_new(2, 2, 6.0, 4.0, 120.0);
+              assert(sci != NULL);
+
+              assert(plotato_add_smith_grid(sci, 0, 1, 1) == 0);
+
+              const double km_times[6] = {1.0, 2.5, 4.0, 1.5, 3.0, 5.0};
+              const int32_t km_events[6] = {1, 0, 1, 1, 1, 0};
+              const size_t km_lens[2] = {3, 3};
+              const char *const km_labels[2] = {"Control", "Treated"};
+              assert(plotato_add_kaplan_meier(sci, 1, km_times, km_events, km_lens, km_labels, 2, 1, 1, 1, 1) == 0);
+
+              const char *const mh_chroms[4] = {"1", "1", "2", "2"};
+              const double mh_pos[4] = {1.0e6, 2.0e6, 1.5e6, 3.0e6};
+              const double mh_pvals[4] = {1e-2, 1e-9, 5e-4, 2e-6};
+              assert(plotato_add_manhattan(sci, 2, mh_chroms, mh_pos, mh_pvals, 4, 5e-8, 1e-5) == 0);
+
+              const double phi[3] = {-60.0, -120.0, 60.0};
+              const double psi[3] = {-45.0, 130.0, 40.0};
+              const char *const res_labels[3] = {"ALA1", "VAL2", "GLY3"};
+              assert(plotato_add_ramachandran(sci, 3, phi, psi, res_labels, 3, 1, 1, 1, 1) == 0);
+
+              PlotatoBuffer sci_svg = plotato_render_svg(sci);
+              assert(sci_svg.ptr != NULL && sci_svg.len > 20 && strncmp((const char *)sci_svg.ptr, "<svg", 4) == 0);
+              plotato_free_buffer(sci_svg);
+
               assert(plotato_last_error() == NULL);
+              plotato_figure_free(sci);
               plotato_figure_free(roundtrip);
               plotato_figure_free(fig);
               return 0;
