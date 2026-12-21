@@ -8,7 +8,44 @@ const headings = [
   { slug: "parity", text: "Feature parity" },
   { slug: "escape-hatch", text: "Matplotlib escape hatch" },
   { slug: "indexing", text: "Cross-language indexing" },
+  { slug: "faq", text: "Frequently asked questions" },
 ];
+
+const migrationFaq = [
+  {
+    q: "Is Plotato a drop-in replacement for Matplotlib and UltraPlot?",
+    a: "In most scripts, change import matplotlib.pyplot as plt to import plotato as plt. Core functions like subplots(), plot(), scatter(), bar(), hist(), contourf(), imshow(), legend(), and colorbar() work on NumPy arrays, pandas DataFrames, Polars tables, and xarray DataArrays. UltraPlot helpers such as ax.format() and refwidth work as well.",
+  },
+  {
+    q: "How much faster is Plotato than Matplotlib?",
+    a: "Plotato runs layout and rendering in Rust instead of Python artist loops and single-threaded Agg. At 150 DPI, Plotato draws a global Robinson map 73.6x faster than Matplotlib + Cartopy (14.5 ms vs 1,070 ms). A 50,000-point scatter PDF renders 57.7x faster (61.0 ms vs 3,519 ms), and a 2x2 subplot PNG renders 36.3x faster (6.8 ms vs 247.3 ms).",
+  },
+  {
+    q: "Can Plotato replace Cartopy, Seaborn, MetPy, and Lifelines?",
+    a: "Plotato replaces those packages for many common plots. It bundles 51 map projections and 177 Natural Earth countries without Cartopy or GEOS. It includes raincloud, ridgeline, beeswarm, and clustermap plots alongside Seaborn ax= support. It also draws Skew-T log-P soundings with CAPE and CIN, and Kaplan-Meier survival curves with risk tables and log-rank tests.",
+  },
+  {
+    q: "How can I migrate gradually if one panel uses a custom Matplotlib Artist?",
+    a: "Call ax.embed_matplotlib(draw_fn) for a panel that needs a third-party Matplotlib extension. You can also wrap an entire Matplotlib figure with plt.from_matplotlib(mfig). Plotato measures the panel slot in points and composites the Matplotlib output into PNG, SVG, PDF, Typst, and HTML exports.",
+  },
+  {
+    q: "Does Plotato work in headless CI servers and export vector PDF and SVG?",
+    a: "Yes. Plotato does not require X11, Tk, or Qt. Pass backend=\"cpu\" for a 14.0 ms cold-start pure-Rust PNG rasterizer (tiny-skia and resvg) with no GPU setup. You can also export vector SVG, font-subsetted krilla PDF, and Typst math in typographic points.",
+  },
+];
+
+const migrationFaqLd = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: migrationFaq.map((item) => ({
+    "@type": "Question",
+    name: item.q,
+    acceptedAnswer: {
+      "@type": "Answer",
+      text: item.a,
+    },
+  })),
+};
 
 const comparisons = [
   {
@@ -331,7 +368,10 @@ const parityRows = [
 
 <DocsLayout
   title="UltraPlot & Matplotlib migration"
-  description="Side-by-side examples, parity status, escape hatches, and subplot indexing across Python, Rust, and Julia."
+  seoTitle="Switch from Matplotlib to Plotato | Fast Python Plotting in Rust"
+  description="Move slow Matplotlib, UltraPlot, and Cartopy scripts to Plotato with import plotato as plt. Compare code side by side, check feature parity, and use embed_matplotlib() for custom panels."
+  keywords="fast matplotlib alternative, matplotlib slow, switch from matplotlib, ultraplot migration, cartopy replacement, embed_matplotlib, python plotting in rust"
+  jsonLd={migrationFaqLd}
   section="Guide"
   tone="guide"
   headings={headings}
@@ -456,9 +496,52 @@ const parityRows = [
   </div>
 
   <Code code={indexingCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="faq">Frequently asked questions</h2>
+  <dl class="plt-faq-list">
+    {
+      migrationFaq.map((item) => (
+        <div class="plt-faq-item">
+          <dt>{item.q}</dt>
+          <dd>{item.a}</dd>
+        </div>
+      ))
+    }
+  </dl>
 </DocsLayout>
 
 <style>
+  .plt-faq-list {
+    margin: 1.25rem 0 2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+
+  .plt-faq-item {
+    padding-top: 1.1rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .plt-faq-item:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .plt-faq-item dt {
+    font-family: var(--font-serif);
+    font-size: 1.15rem;
+    font-weight: 400;
+    color: var(--ink);
+    margin: 0 0 0.35rem;
+  }
+
+  .plt-faq-item dd {
+    margin: 0;
+    color: var(--ink-muted);
+    line-height: 1.65;
+  }
+
   .plt-mig-list {
     display: flex;
     flex-direction: column;

@@ -2,11 +2,59 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import HeroIconStage from "../components/HeroIconStage.astro";
 import { Code } from "astro:components";
-import { TOP_NAV } from "../lib/navigation";
+import { GUIDE_NAV, TOP_NAV } from "../lib/navigation";
 import { withBase } from "../lib/url";
 import plotTypes from "../data/plot_types.json";
 
+const [firstTopNav, ...restTopNav] = TOP_NAV;
+
 const year = new Date().getFullYear();
+
+const homeJsonLd = [
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: "Plotato",
+    alternateName: "plotato",
+    applicationCategory: "DeveloperApplication",
+    applicationSubCategory: "Scientific Visualization and Plotting Library",
+    operatingSystem: "Linux, macOS, Windows",
+    softwareVersion: "0.4.0",
+    url: "https://plotato.dev/",
+    downloadUrl: "https://pypi.org/project/plotato/",
+    installUrl: "https://pypi.org/project/plotato/",
+    codeRepository: "https://github.com/cvanelteren/plotato",
+    license: "https://www.apache.org/licenses/LICENSE-2.0",
+    image: "https://plotato.dev/images/showcase_sci_projections.png",
+    description:
+      "Fast pure-Rust, GPU-accelerated scientific plotting engine with a drop-in Matplotlib and UltraPlot Python API, Cartopy-free geographic maps, publication PDF/SVG/PNG/Typst export, and native Rust and Julia bindings.",
+    author: {
+      "@type": "Person",
+      name: "Casper van Elteren",
+    },
+    offers: {
+      "@type": "Offer",
+      price: "0",
+      priceCurrency: "USD",
+    },
+    sameAs: [
+      "https://github.com/cvanelteren/plotato",
+      "https://pypi.org/project/plotato/",
+      "https://crates.io/crates/plotato",
+    ],
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareSourceCode",
+    name: "Plotato",
+    codeRepository: "https://github.com/cvanelteren/plotato",
+    programmingLanguage: ["Rust", "Python", "Julia", "C"],
+    runtimePlatform: ["Python 3", "Rust", "Julia", "WebAssembly"],
+    license: "https://www.apache.org/licenses/LICENSE-2.0",
+    version: "0.4.0",
+    url: "https://plotato.dev/",
+  },
+];
 
 const iconLookup = new Map<string, string>();
 for (const group of plotTypes.groups) {
@@ -45,10 +93,28 @@ const capabilities = [
     icon: getCapIcon("volcano"),
   },
   {
-    title: "Map projections in Rust",
-    desc: "The plotato-geo crate has Natural Earth coastlines and six projections: Robinson, Orthographic, Mollweide, EqualEarth, Mercator and PlateCarree. It also has polar and Taylor axes. It does not need Cartopy or GEOS.",
-    href: "/plot-types#maps",
+    title: "Geographic and scientific projections",
+    desc: "Plotato includes 51 map projections in Rust, including HEALPix, Spilhaus, Oblique Mercator, and Natural Earth. It also builds stereonets, Smith charts, Skew-T log-P diagrams, Poincaré disks, quaternary tetrahedra, and broken axes.",
+    href: "/projections",
     icon: getCapIcon("proj_robin"),
+  },
+  {
+    title: "Maps and cartography",
+    desc: "Plot country choropleths across 177 bundled Natural Earth countries without Cartopy. Plotato parses GeoJSON in Rust and draws great-circle routes, Tissot ellipses, six basemap presets, and hawkeye insets.",
+    href: "/maps",
+    icon: getCapIcon("proj_ortho"),
+  },
+  {
+    title: "Chemistry and spectroscopy",
+    desc: "Format chemical formulas with \\ce{...} and build reaction energy diagrams, 1H NMR, split-scale FT-IR, and MS/MS mirror plots. Plotato also draws cyclic voltammetry, EIS Nyquist and Bode plots, Arrhenius fits, tie-lines, and 2D molecules.",
+    href: "/chemistry",
+    icon: getCapIcon("lollipop"),
+  },
+  {
+    title: "Biosciences and clinical",
+    desc: "Run Welch and Mann-Whitney brackets, hierarchical clustermaps, Kaplan-Meier survival curves, and 4PL dose-response fits in Rust. Plotato also builds GWAS Manhattan and Miami plots, scRNA-seq dotplots, UpSet, gene tracks, seqlogos, phylogenies, OncoPrint, Circos, and Logicle cytometry.",
+    href: "/biosciences",
+    icon: getCapIcon("phylogeny"),
   },
   {
     title: "Python, Rust, Julia and GPUI",
@@ -262,6 +328,21 @@ const references = [
     href: "/cookbook#live-embeds",
   },
   {
+    title: "Projections and coordinate systems",
+    desc: "Use 51 map projections, 6 named presets, and a 3D globe in Rust. Plotato also includes stereonets, IPF triangles, Smith charts, Skew-T log-P, Poincaré disks, quaternary tetrahedra, and broken axes.",
+    href: "/projections",
+  },
+  {
+    title: "Chemistry and spectroscopy",
+    desc: "Format \\ce{...} chemical formulas and draw reaction energy diagrams, NMR, IR, and MS/MS mirror spectra. Includes cyclic voltammetry, EIS Nyquist and Bode plots, Arrhenius kinetics, phase tie-lines, and 2D molecules.",
+    href: "/chemistry",
+  },
+  {
+    title: "Biosciences",
+    desc: "Compute significance brackets, clustermaps, Kaplan-Meier survival, and 4PL dose-response curves in Rust. Also covers GWAS Manhattan and Miami plots, dotplots, UpSet, gene tracks, seqlogos, phylogenies, OncoPrint, Ramachandran, Circos, and Logicle cytometry.",
+    href: "/biosciences",
+  },
+  {
     title: "UltraPlot and Matplotlib migration",
     desc: "Side-by-side code comparisons, parity notes, the embed_matplotlib escape hatch, and cross-language indexing.",
     href: "/migration",
@@ -289,7 +370,17 @@ const references = [
 ];
 ---
 
-<BaseLayout title="plotato" hideHeader={true} hideFooter={true}>
+<BaseLayout
+  title="plotato"
+  seoTitle="Plotato — Fast Rust Plotting for Python (Matplotlib & UltraPlot Alternative)"
+  description="Pure-Rust, GPU-accelerated plotting engine with a drop-in Matplotlib and UltraPlot Python API. Render publication PDF, SVG, PNG, Typst, and Cartopy-free maps up to 73x faster from Python, Rust, and Julia."
+  ogImage="/images/showcase_sci_projections.png"
+  ogImageAlt="Six scientific plots rendered in pure Rust by Plotato"
+  keywords="plotato, fast matplotlib alternative, rust plotting python, ultraplot, cartopy replacement, scientific plotting, publication pdf svg png, julia plotting"
+  jsonLd={homeJsonLd}
+  hideHeader={true}
+  hideFooter={true}
+>
   <!-- Hero: plot stream on the left, copy on the right -->
   <header class="plt-hero">
     <nav class="plt-topnav" aria-label="Primary navigation">
@@ -307,7 +398,48 @@ const references = [
 
       <div class="plt-topnav-links">
         {
-          TOP_NAV.map((item) => (
+          firstTopNav && (
+            <a href={withBase(firstTopNav.href)}>{firstTopNav.label}</a>
+          )
+        }
+        <div class="plt-nav-dropdown" data-nav-dropdown>
+          <button
+            type="button"
+            class="plt-topnav-trigger plt-nav-dropdown-trigger"
+            aria-haspopup="menu"
+            aria-expanded="false"
+            data-nav-dropdown-trigger
+          >
+            <span>Guides</span>
+            <svg
+              class="plt-nav-chevron"
+              width="12"
+              height="12"
+              viewBox="0 0 12 12"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M2.5 4.25L6 7.75L9.5 4.25"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+          <div class="plt-nav-dropdown-menu" role="menu" aria-label="Guides" data-nav-dropdown-menu>
+            {
+              GUIDE_NAV.map((item) => (
+                <a href={withBase(item.href)} role="menuitem" class="plt-nav-dropdown-item">
+                  {item.label}
+                </a>
+              ))
+            }
+          </div>
+        </div>
+        {
+          restTopNav.map((item) => (
             <a href={withBase(item.href)}>{item.label}</a>
           ))
         }
@@ -926,6 +1058,9 @@ const references = [
         <div class="plt-closing-links">
           <a href={withBase("/getting-started")}>Getting started</a>
           <a href={withBase("/cookbook")}>Cookbook</a>
+          <a href={withBase("/projections")}>Projections</a>
+          <a href={withBase("/chemistry")}>Chemistry</a>
+          <a href={withBase("/biosciences")}>Biosciences</a>
           <a href={withBase("/migration")}>Migration</a>
           <a href={withBase("/plot-types")}>Plot catalog</a>
           <a href={withBase("/api")}>API</a>
@@ -945,7 +1080,7 @@ const references = [
     </div>
 
     <div class="plt-wrap plt-closing-foot">
-      <span>plotato 0.3.0 - Apache-2.0 - © {year} Plotato contributors</span>
+      <span>plotato 0.4.0 - Apache-2.0 - © {year} Plotato contributors</span>
       <span>Mascot: Rösti</span>
     </div>
   </footer>
@@ -1359,13 +1494,16 @@ const references = [
     gap: clamp(14px, 1.4vw, 22px);
   }
 
-  .plt-topnav-links a {
+  .plt-topnav-links a,
+  .plt-topnav-trigger {
     font-size: 0.92rem;
     color: var(--stage-mist);
     white-space: nowrap;
+    padding: 0;
   }
 
-  .plt-topnav-links a:hover {
+  .plt-topnav-links a:hover,
+  .plt-topnav-trigger:hover {
     color: var(--stage-ink);
   }
 

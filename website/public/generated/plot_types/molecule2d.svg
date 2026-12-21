@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172.80pt" height="129.60pt" viewBox="0 0 172.80 129.60">
+<g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
+
+<polygon points="101.7,50.0 101.7,82.0 74.0,98.0 46.3,82.0 46.3,50.0 74.0,34.0" fill="none" stroke="#faf4ec" stroke-width="2.2" stroke-linejoin="round"/>
+<circle cx="74.0" cy="66.0" r="18" fill="none" stroke="#5ec2b0" stroke-width="1.5" stroke-dasharray="4 2.5"/>
+<line x1="101.7" y1="50.0" x2="132" y2="50" stroke="#faf4ec" stroke-width="2.2"/>
+<line x1="132" y1="50" x2="148" y2="74" stroke="#e87d4b" stroke-width="2.4"/>
+<line x1="46.3" y1="50.0" x2="74" y2="16" stroke="#8ab4f8" stroke-width="2.2"/>
+<circle cx="148" cy="74" r="5.0" fill="#e87d4b"/>
+<circle cx="74" cy="16" r="5.0" fill="#8ab4f8"/>
+<circle cx="132" cy="50" r="3.4" fill="#ebb35a"/>
+
+
+</g>
+</svg>

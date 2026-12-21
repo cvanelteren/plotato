@@ -11,7 +11,13 @@ export interface TocHeading {
 
 interface Props {
   title: string;
+  seoTitle?: string;
   description?: string;
+  ogImage?: string;
+  ogImageAlt?: string;
+  ogType?: "website" | "article";
+  keywords?: string;
+  jsonLd?: Record<string, unknown> | Record<string, unknown>[];
   section?: string;
   tone?: SectionTone;
   headings?: TocHeading[];
@@ -20,7 +26,13 @@ interface Props {
 
 const {
   title,
+  seoTitle,
   description,
+  ogImage = "/images/showcase_sci_projections.png",
+  ogImageAlt,
+  ogType = "article",
+  keywords,
+  jsonLd,
   section,
   tone: toneProp,
   headings = [],
@@ -30,9 +42,94 @@ const {
 const current = stripBase(Astro.url.pathname);
 const tone = toneProp ?? getSectionTone(current);
 const { prev, next } = getPrevNext(current);
+
+const siteUrl = Astro.site ?? new URL("https://plotato.dev");
+const canonicalUrl = new URL(withBase(current), siteUrl).href;
+const homeUrl = new URL(withBase("/"), siteUrl).href;
+const ogImageUrl = /^https?:\/\//.test(ogImage)
+  ? ogImage
+  : new URL(withBase(ogImage), siteUrl).href;
+
+const breadcrumbItems: Record<string, unknown>[] = [
+  {
+    "@type": "ListItem",
+    position: 1,
+    name: "Home",
+    item: homeUrl,
+  },
+];
+
+if (current.startsWith("/api/") && current !== "/api") {
+  breadcrumbItems.push({
+    "@type": "ListItem",
+    position: 2,
+    name: "API reference",
+    item: new URL(withBase("/api"), siteUrl).href,
+  });
+  breadcrumbItems.push({
+    "@type": "ListItem",
+    position: 3,
+    name: title,
+    item: canonicalUrl,
+  });
+} else if (current !== "/") {
+  breadcrumbItems.push({
+    "@type": "ListItem",
+    position: 2,
+    name: title,
+    item: canonicalUrl,
+  });
+}
+
+const techArticleLd: Record<string, unknown> = {
+  "@context": "https://schema.org",
+  "@type": "TechArticle",
+  headline: seoTitle ?? title,
+  ...(description ? { description } : {}),
+  url: canonicalUrl,
+  image: ogImageUrl,
+  inLanguage: "en",
+  author: {
+    "@type": "Person",
+    name: "Casper van Elteren",
+  },
+  publisher: {
+    "@type": "Organization",
+    name: "Plotato",
+    url: homeUrl,
+    logo: {
+      "@type": "ImageObject",
+      url: new URL(withBase("/images/plotato_logo.png"), siteUrl).href,
+    },
+  },
+  mainEntityOfPage: {
+    "@type": "WebPage",
+    "@id": canonicalUrl,
+  },
+};
+
+const breadcrumbLd: Record<string, unknown> = {
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  itemListElement: breadcrumbItems,
+};
+
+const extraJsonLd = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
+const mergedJsonLd = [techArticleLd, breadcrumbLd, ...extraJsonLd];
 ---
 
-<BaseLayout title={title} description={description} showSidebarToggle={true} tone={tone}>
+<BaseLayout
+  title={title}
+  seoTitle={seoTitle}
+  description={description}
+  ogImage={ogImage}
+  ogImageAlt={ogImageAlt ?? `${title} — Plotato scientific plotting documentation`}
+  ogType={ogType}
+  keywords={keywords}
+  jsonLd={mergedJsonLd}
+  showSidebarToggle={true}
+  tone={tone}
+>
   <div class="plt-docs-shell">
     <div class:list={["plt-docs-body", { "is-wide": wide }]}>
       <main class="plt-docs-main">

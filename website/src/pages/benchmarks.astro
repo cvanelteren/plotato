@@ -10,7 +10,36 @@ const headings = [
   { slug: "full-matrix", text: "Timing table" },
   { slug: "cold-start-cpu", text: "Cold-start CPU rasterizer" },
   { slug: "gpu-modes", text: "GPU modes" },
+  { slug: "faq", text: "Benchmark FAQ" },
 ];
+
+const benchFaq = [
+  {
+    q: "How are Plotato vs Matplotlib benchmarks measured?",
+    a: "Each test times the full Python call: figure creation, layout in Rust, and writing PNG, SVG, PDF, Typst, or HTML output at 150 DPI. All runs use Linux x86_64 with Python 3.13 and report the median of 5 runs after 1 warmup run.",
+  },
+  {
+    q: "Does Plotato need a GPU to beat Matplotlib?",
+    a: "No. Vector SVG (2.5 ms for 2x2 subplots), krilla PDF (61.0 ms for 50k scatter points), and the CPU PNG backend (14.0 ms cold start with tiny-skia and resvg) use no GPU. They run in headless containers and CI.",
+  },
+  {
+    q: "Why is Plotato up to 73.6x faster on global geographic maps?",
+    a: "The plotato-geo crate projects coastlines, graticules, and 2D fields in Rust without Cartopy, Shapely, GEOS, or Python polygon loops. A 60x120 global Robinson PNG drops from 1,070 ms in Matplotlib + Cartopy to 14.5 ms in Plotato.",
+  },
+];
+
+const benchFaqLd = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: benchFaq.map((item) => ({
+    "@type": "Question",
+    name: item.q,
+    acceptedAnswer: {
+      "@type": "Answer",
+      text: item.a,
+    },
+  })),
+};
 
 interface WorkloadRow {
   id: string;
@@ -149,7 +178,10 @@ function ratio(base: number, pt: number): string {
 
 <DocsLayout
   title="Benchmarks"
-  description="Render times for the six Plotato backends—including the 14 ms cold-start pure-Rust CPU rasterizer—compared with UltraPlot 2.7 and Matplotlib 3.11."
+  seoTitle="Plotato vs Matplotlib Benchmarks | Fast Rust Scientific Plotting"
+  description="PNG, SVG, PDF, Typst, and HTML render times comparing Plotato's six Rust backends against Matplotlib 3.11 and UltraPlot 2.7, including 14 ms cold-start CPU PNGs."
+  keywords="plotato benchmarks, matplotlib vs plotato, fast python plotting benchmark, rust plotting performance, cartopy benchmark, matplotlib pdf slow"
+  jsonLd={benchFaqLd}
   section="Performance"
   tone="advanced"
   headings={headings}
@@ -415,6 +447,18 @@ function ratio(base: number, pt: number): string {
     <code>fig.to_png(backend="cpu")</code>, <code>fig.to_svg()</code>, <code>fig.to_pdf()</code>,{" "}
     <code>fig.to_typst()</code>, or <code>fig.to_embed_html()</code> without rebuilding the figure.
   </p>
+
+  <h2 id="faq">Benchmark FAQ</h2>
+  <dl class="plt-bm-faq">
+    {
+      benchFaq.map((item) => (
+        <div class="plt-bm-faq-item">
+          <dt>{item.q}</dt>
+          <dd>{item.a}</dd>
+        </div>
+      ))
+    }
+  </dl>
 </DocsLayout>
 
 <script is:inline>
@@ -540,5 +584,35 @@ function ratio(base: number, pt: number): string {
 
   .plt-bm-caption a:hover {
     color: var(--ink);
+  }
+
+  .plt-bm-faq {
+    margin: 1.25rem 0 2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+  }
+
+  .plt-bm-faq-item {
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+  }
+
+  .plt-bm-faq-item:first-child {
+    padding-top: 0;
+    border-top: 0;
+  }
+
+  .plt-bm-faq-item dt {
+    font-family: var(--font-serif);
+    font-size: 1.12rem;
+    color: var(--ink);
+    margin: 0 0 0.3rem;
+  }
+
+  .plt-bm-faq-item dd {
+    margin: 0;
+    color: var(--ink-muted);
+    line-height: 1.62;
   }
 </style>

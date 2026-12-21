@@ -13,9 +13,9 @@
 <line x1="4.50" y1="125.10" x2="168.30" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
 <line x1="4.50" y1="4.50" x2="168.30" y2="4.50" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
 <line x1="168.30" y1="4.50" x2="168.30" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
-<rect x="9.78" y="4.50" width="47.69" height="74.38" fill="none" stroke="#22252a" stroke-width="0.90"/>
-<line x1="57.47" y1="4.50" x2="89.68" y2="14.15" stroke="#22252a" stroke-width="0.90"/>
-<line x1="57.47" y1="78.88" x2="89.68" y2="62.39" stroke="#22252a" stroke-width="0.90"/>
+<rect x="9.78" y="4.50" width="47.69" height="74.38" fill="none" stroke="#d8c8b8" stroke-width="1.05" stroke-opacity="0.88"/>
+<line x1="57.47" y1="4.50" x2="89.68" y2="14.15" stroke="#d8c8b8" stroke-width="1.05" stroke-opacity="0.88"/>
+<line x1="57.47" y1="78.88" x2="89.68" y2="62.39" stroke="#d8c8b8" stroke-width="1.05" stroke-opacity="0.88"/>
 <rect x="89.68" y="14.15" width="68.80" height="48.24" fill="#cfc0b8" fill-opacity="0.000"/>
 <g clip-path="url(#clip-ax-0-i0)">
 <path d="M 92.80 60.20 L 95.52 54.65 L 98.24 49.20 L 100.96 43.92 L 103.68 38.90 L 106.40 34.22 L 109.12 29.96 L 111.84 26.18 L 114.56 22.95 L 117.28 20.31 L 120.00 18.31 L 122.71 16.98 L 125.43 16.34 L 128.15 16.40 L 130.87 17.17 L 133.59 18.62 L 136.31 20.74 L 139.03 23.49 L 141.75 26.83 L 144.47 30.70 L 147.19 35.04 L 149.91 39.79 L 152.63 44.86 L 155.34 50.18" fill="none" stroke="#5ec2b0" stroke-width="1.80" stroke-linecap="round" stroke-linejoin="round"/>

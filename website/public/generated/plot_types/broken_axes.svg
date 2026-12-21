@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172.80pt" height="129.60pt" viewBox="0 0 172.80 129.60">
+<g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
+
+<polyline points="16,18 16,108 76,108" fill="none" stroke="#d8c8b8" stroke-width="1.5"/>
+<polyline points="96,108 156,108 156,18" fill="none" stroke="#d8c8b8" stroke-width="1.5"/>
+<line x1="72" y1="114" x2="80" y2="102" stroke="#ebb35a" stroke-width="1.8"/>
+<line x1="92" y1="114" x2="100" y2="102" stroke="#ebb35a" stroke-width="1.8"/>
+<path d="M 20 96 Q 48 26 74 92" fill="none" stroke="#5ec2b0" stroke-width="2.3" stroke-linecap="round"/>
+<path d="M 98 94 Q 124 22 152 94" fill="none" stroke="#e87d4b" stroke-width="2.3" stroke-linecap="round"/>
+
+
+</g>
+</svg>

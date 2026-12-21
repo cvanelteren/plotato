@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172.80pt" height="129.60pt" viewBox="0 0 172.80 129.60">
+<g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
+
+<circle cx="86.4" cy="64.8" r="50" fill="none" stroke="#d8c8b8" stroke-width="1.5"/>
+<circle cx="86.4" cy="64.8" r="30" fill="none" stroke="#7a6860" stroke-width="0.9" stroke-dasharray="3 2"/>
+<path d="M 46 38 Q 86.4 68 126.8 38" fill="none" stroke="#5ec2b0" stroke-width="1.9"/>
+<path d="M 46 92 Q 86.4 62 126.8 92" fill="none" stroke="#5ec2b0" stroke-width="1.9"/>
+<path d="M 62 110 Q 86.4 64.8 62 20" fill="none" stroke="#8ab4f8" stroke-width="1.6"/>
+<path d="M 110.8 110 Q 86.4 64.8 110.8 20" fill="none" stroke="#ebb35a" stroke-width="1.6"/>
+<circle cx="86.4" cy="64.8" r="4.2" fill="#faf4ec"/>
+<circle cx="64" cy="48" r="3.1" fill="#e87d4b"/>
+<circle cx="108" cy="48" r="3.1" fill="#e87d4b"/>
+<circle cx="64" cy="82" r="3.1" fill="#ebb35a"/>
+<circle cx="108" cy="82" r="3.1" fill="#ebb35a"/>
+
+
+</g>
+</svg>

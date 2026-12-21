@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172.80pt" height="129.60pt" viewBox="0 0 172.80 129.60">
+<g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
+
+<path d="M 14 78 Q 36 32 58 78 L 80 78 Q 100 38 120 78 L 136 78 Q 148 48 160 78 Z" fill="#8ab4f8" fill-opacity="0.32" stroke="#8ab4f8" stroke-width="1.4"/>
+<path d="M 46 76 Q 74 20 100 76" fill="none" stroke="#e87d4b" stroke-width="2.2"/>
+<path d="M 100 76 Q 124 34 146 76" fill="none" stroke="#e87d4b" stroke-width="1.8"/>
+<line x1="14" y1="102" x2="160" y2="102" stroke="#d8c8b8" stroke-width="1.6"/>
+<rect x="20" y="94" width="26" height="16" rx="1.5" fill="#5ec2b0"/>
+<rect x="86" y="94" width="28" height="16" rx="1.5" fill="#5ec2b0"/>
+<rect x="138" y="94" width="18" height="16" rx="1.5" fill="#ebb35a"/>
+
+<rect x="4.50" y="4.50" width="163.80" height="120.60" fill="none" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.65"/>
+</g>
+</svg>

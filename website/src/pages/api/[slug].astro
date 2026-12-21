@@ -9,6 +9,12 @@ const GROUP_TO_NET: Record<string, string> = {
   "Distributions & stats": "distributions",
   "2D & scalar fields": "fields",
   "Vectors, networks & trees": "vectors",
+  "Scientific projections": "sci_proj",
+  "Scientific projections (plotato.sci_proj)": "sci_proj",
+  "Chemistry & spectroscopy": "chemistry",
+  "Chemistry & spectroscopy (plotato.chem)": "chemistry",
+  "Biosciences & clinical": "biosciences",
+  "Biosciences & clinical (plotato.bio)": "biosciences",
   "Geo & astronomy (WCS)": "maps",
   "Guides, panels & twins": "layout",
   "Figure & layout": "layout",
@@ -356,8 +362,8 @@ const headings = [
             <img
               src={withBase(entry.icon)}
               alt={`Plotato SVG output preview for ${entry.symbol}`}
-              width="240"
-              height="180"
+              width="300"
+              height="225"
             />
             <figcaption>Rendered by Plotato SVG</figcaption>
           </figure>
@@ -1089,7 +1095,7 @@ const headings = [
 
   .plt-sym-overview.has-icon {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 240px;
+    grid-template-columns: minmax(0, 1fr) 300px;
     gap: 2rem;
     align-items: start;
   }

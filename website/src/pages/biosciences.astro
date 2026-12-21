@@ -1,0 +1,802 @@
+---
+import DocsLayout from "../layouts/DocsLayout.astro";
+import { Code } from "astro:components";
+import { withBase } from "../lib/url";
+
+const headings = [
+  { slug: "overview", text: "Pure-Rust biosciences in Plotato" },
+  { slug: "stat-brackets", text: "Statistical significance brackets" },
+  { slug: "clustermap", text: "Hierarchical clustermaps" },
+  { slug: "survival-dose", text: "Kaplan-Meier survival and 4PL dose-response" },
+  { slug: "gwas-manhattan-miami", text: "Manhattan and Miami GWAS plots" },
+  { slug: "scrna-upset", text: "Single-cell dotplots and UpSet intersections" },
+  { slug: "tracks-logos", text: "Gene/Sashimi tracks and sequence logos" },
+  { slug: "phylogeny", text: "Phylogenetic trees and tip-aligned tracks" },
+  { slug: "clinical-oncology", text: "Clinical oncology: OncoPrint, Waterfall, and Swimmer" },
+  { slug: "structural-circos-cytometry", text: "Ramachandran, Circos, and Logicle cytometry" },
+  { slug: "reference", text: "Biosciences API reference" },
+];
+
+const statBracketsCode = `import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(7)
+groups = {
+    "Control": rng.normal(4.2, 0.7, 24),
+    "Drug A": rng.normal(5.8, 0.8, 24),
+    "Drug B": rng.normal(7.1, 0.9, 24),
+}
+
+fig, ax = plt.subplots(figsize=(5.2, 3.8))
+ax.boxplot(list(groups.values()))
+ax.format(
+    xticks=[0, 1, 2],
+    xticklabels=list(groups.keys()),
+    ylabel="Expression ($E$, TPM)",
+    title="Pairwise Welch t-test with Holm adjustment",
+)
+
+brackets = ax.stat_annotate(
+    [("Control", "Drug A"), ("Control", "Drug B"), ("Drug A", "Drug B")],
+    data=groups,
+    test="welch",
+    correction="holm",
+    format="both",
+)
+fig.save("stat_brackets.svg")`;
+
+const clustermapCode = `import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(11)
+expr = rng.normal(0.0, 1.0, (12, 8))
+expr[:6, :4] += 1.8
+expr[6:, 4:] += 1.6
+
+pathway = ["MAPK"] * 6 + ["PI3K"] * 6
+cohort = ["Responder"] * 4 + ["Resistant"] * 4
+
+grid = plt.clustermap(
+    expr,
+    metric="correlation",
+    method="ward",
+    z_score="row",
+    row_colors=pathway,
+    col_colors=cohort,
+    cmap="IceFire",
+    cbar_label="Row z-score ($z$)",
+    title="Clustered gene expression",
+)
+grid.save("clustermap.svg")`;
+
+const kaplanMeierCode = `import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(19)
+t_trt = rng.exponential(18.0, 45)
+e_trt = rng.random(45) > 0.25
+t_ctl = rng.exponential(10.5, 45)
+e_ctl = rng.random(45) > 0.15
+
+res = plt.kaplan_meier(
+    {"Treatment": (t_trt, e_trt), "Control": (t_ctl, e_ctl)},
+    risk_table=True,
+    logrank=True,
+    ci=True,
+    median=True,
+    xlabel="Follow-up time ($t$, months)",
+    ylabel="Survival probability ($S(t)$)",
+    title="Overall survival with risk table",
+)
+print(f"Log-rank p = {res.log_rank_pvalue:.3e}")
+res.save("kaplan_meier.svg")`;
+
+const doseResponseCode = `import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(23)
+doses = np.repeat(np.geomspace(0.01, 1000.0, 8), 3)
+resp_a = 12.0 + 88.0 / (1.0 + (doses / 4.5) ** 1.2) + rng.normal(0, 3.0, doses.size)
+resp_b = 15.0 + 85.0 / (1.0 + (doses / 45.0) ** 1.0) + rng.normal(0, 3.0, doses.size)
+
+fig, ax = plt.subplots(figsize=(5.6, 3.8))
+res = ax.dose_response(
+    {"Inhibitor A": (doses, resp_a), "Inhibitor B": (doses, resp_b)},
+    dose_unit="nM",
+    show_ic50=True,
+    error_type="sem",
+    xlabel="Concentration ($c$, nM)",
+    ylabel="Viability ($V$, %)",
+    title="4PL Hill dose-response",
+)
+print(f"Inhibitor A IC50 = {res[0].ic50:.2f} nM, Hill slope = {res[0].hill_slope:.2f}")
+fig.save("dose_response.svg")`;
+
+const manhattanMiamiCode = `import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(31)
+n_var = 600
+chroms = rng.choice(["1", "2", "3", "4", "5", "X"], size=n_var)
+positions = rng.integers(100_000, 50_000_000, size=n_var)
+p_disc = rng.uniform(0.001, 1.0, size=n_var)
+p_repl = rng.uniform(0.001, 1.0, size=n_var)
+p_disc[15] = 2e-11
+p_repl[15] = 8e-10
+rsids = np.array([f"rs{1000 + i}" if i == 15 else None for i in range(n_var)], dtype=object)
+
+fig, axs = plt.subplots(nrows=2, figsize=(8.8, 5.8), share=False)
+axs[0].manhattan(
+    chroms,
+    positions,
+    p_disc,
+    labels=rsids,
+    top_n_labels=5,
+    xlabel="Chromosome",
+    ylabel=r"Significance ($-\\log_{10} p$)",
+    title="GWAS Manhattan",
+)
+axs[1].miami(
+    chroms,
+    positions,
+    p_disc,
+    p_repl,
+    labels_top=rsids,
+    top_label="Discovery",
+    bottom_label="Replication",
+    xlabel="Chromosome",
+    ylabel=r"Significance ($-\\log_{10} p$)",
+    title="Mirrored Miami comparison",
+)
+fig.save("gwas_manhattan_miami.svg")`;
+
+const dotplotCode = `import numpy as np
+import plotato as plt
+
+pct_expr = np.array([
+    [92.0, 18.0, 8.0, 5.0],
+    [14.0, 88.0, 74.0, 12.0],
+    [6.0, 15.0, 22.0, 95.0],
+])
+mean_expr = np.array([
+    [2.4, 0.4, 0.2, 0.1],
+    [0.3, 2.1, 1.8, 0.3],
+    [0.1, 0.3, 0.5, 2.7],
+])
+genes = ["CD3D", "MS4A1", "CD79A", "NKG7"]
+clusters = ["T cells", "B cells", "NK cells"]
+
+fig, ax = plt.subplots(figsize=(5.6, 3.6))
+ax.dotplot(
+    pct_expr,
+    mean_expr,
+    genes=genes,
+    groups=clusters,
+    cmap="Viridis",
+    colorbar="r",
+    cbar_label=r"Mean expression ($\\mu$)",
+    title="Marker expression across clusters",
+)
+fig.save("scrna_dotplot.svg")`;
+
+const upsetCode = `import plotato as plt
+
+res = plt.upset(
+    {
+        "CRISPR": {"TP53", "KRAS", "EGFR", "PIK3CA", "PTEN"},
+        "RNA-seq": {"TP53", "EGFR", "BRAF", "MYC", "PTEN"},
+        "ATAC-seq": {"TP53", "KRAS", "MYC", "ARID1A"},
+    },
+    sort_by="cardinality",
+    title="Multi-omics target overlap",
+)
+res.save("upset_overlap.svg")`;
+
+const tracksLogosCode = `import numpy as np
+import plotato as plt
+
+exons = [
+    (100, 260, "utr"),
+    (260, 520, "cds"),
+    (900, 1180, "cds"),
+    (1600, 1850, "cds"),
+    (1850, 2020, "utr"),
+]
+junctions = [(520, 900, 48), (520, 1600, 12), (1180, 1600, 41)]
+cov_pos = np.linspace(80, 2050, 160)
+cov_depth = np.zeros_like(cov_pos)
+for start, end, _ in exons:
+    mask = (cov_pos >= start) & (cov_pos <= end)
+    cov_depth[mask] = 35.0 + 15.0 * np.sin((cov_pos[mask] - start) / (end - start) * np.pi)
+
+pwm = np.array([
+    [0.82, 0.06, 0.06, 0.06],
+    [0.05, 0.85, 0.05, 0.05],
+    [0.04, 0.06, 0.84, 0.06],
+    [0.45, 0.05, 0.05, 0.45],
+    [0.05, 0.05, 0.08, 0.82],
+    [0.06, 0.80, 0.08, 0.06],
+])
+
+fig, axs = plt.subplots(ncols=2, figsize=(9.6, 3.6), share=False)
+axs[0].gene_track(
+    exons,
+    strand="+",
+    junctions=junctions,
+    coverage=(cov_pos, cov_depth),
+    gene_name="BRCA1",
+    xlabel="Genomic position ($x$, bp)",
+    ylabel="Read depth ($d$)",
+    title="Transcript model and Sashimi junctions",
+)
+axs[1].seqlogo(
+    pwm,
+    alphabet="dna",
+    sample_size=64,
+    xlabel="Motif position ($i$)",
+    ylabel="Information ($R_i$, bits)",
+    title="Transcription factor binding motif",
+)
+fig.save("gene_and_seqlogo.svg")`;
+
+const phyloCode = `import numpy as np
+import plotato as plt
+
+newick = "((Human:0.05,Chimp:0.06)98:0.12,(Mouse:0.21,Rat:0.19)95:0.18,Zebrafish:0.55);"
+
+fig, axs = plt.subplots(ncols=2, figsize=(9.4, 3.8), width_ratios=[1.5, 1.0], share=False)
+tips = axs[0].phylo_tree(
+    newick,
+    layout="rectangular",
+    highlights=[(["Human", "Chimp"], "#28b7b4", "Primates")],
+    align_tip_labels=True,
+)
+axs[0].format(xlabel="Substitutions per site ($d$)", title="Species phylogeny")
+
+trait_tips = ["Human", "Chimp", "Mouse", "Rat", "Zebrafish"]
+trait_mat = np.array([
+    [2.1, 0.58],
+    [1.9, 0.57],
+    [1.1, 0.52],
+    [1.0, 0.51],
+    [0.4, 0.46],
+])
+ordered, _, _, aligned_mat, _ = plt.bio.align_tip_matrix(tips, trait_mat, tips=trait_tips)
+axs[1].heatmap(aligned_mat, cmap="Viridis")
+axs[1].format(
+    xticks=[0, 1],
+    xticklabels=["Expr", "GC"],
+    yticks=list(range(len(ordered))),
+    yticklabels=ordered,
+    title="Tip-aligned features",
+)
+fig.save("phylogeny_aligned.svg")`;
+
+const clinicalCode = `import plotato as plt
+
+alts = [
+    ["amp;missense", "missense", None, "trunc", "amp"],
+    [None, "del", "del;trunc", None, "missense"],
+    ["missense", None, "splice", "missense", None],
+]
+
+fig, axs = plt.subplots(ncols=3, figsize=(12.2, 3.6), share=False)
+onco = axs[0].oncoprint(
+    alts,
+    genes=["EGFR", "PTEN", "TP53"],
+    samples=["S1", "S2", "S3", "S4", "S5"],
+    title="Cohort comutation",
+)
+wf = axs[1].waterfall(
+    [-72.0, -41.0, -12.0, 8.0, 34.0],
+    patient_ids=["P1", "P2", "P3", "P4", "P5"],
+    ylabel=r"Best change ($\\Delta V$, %)",
+    title="RECIST 1.1 response",
+)
+sw = axs[2].swimmer(
+    [18.5, 14.0, 11.2, 6.4],
+    patient_ids=["P1", "P2", "P3", "P4"],
+    events=[[(3.0, "PR"), (12.0, "CR")], [(4.5, "PR")], [(6.0, "SD")], [(2.5, "PD")]],
+    ongoing=[True, True, False, False],
+    categories=["Arm A", "Arm A", "Arm B", "Arm B"],
+    xlabel="Duration ($t$, months)",
+    title="Patient timelines",
+)
+print(f"ORR = {wf['orr_pct']:.1f}%, altered samples = {onco['altered_sample_fraction']:.2f}")
+fig.save("clinical_oncology.svg")`;
+
+const structCircosCytometryCode = `import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(42)
+phi = np.concatenate([rng.normal(-62, 12, 60), rng.normal(-120, 15, 45), np.array([72.0, -25.0])])
+psi = np.concatenate([rng.normal(-42, 12, 60), rng.normal(135, 14, 45), np.array([-85.0, -140.0])])
+
+chroms = [("chr1", 100.0), ("chr2", 80.0), ("chr3", 65.0)]
+tracks = [{
+    "kind": "bar",
+    "points": [("chr1", 20, 0.8), ("chr1", 60, 0.5), ("chr2", 40, 0.9), ("chr3", 30, 0.6)],
+    "label": "CNV",
+}]
+ribbons = [("chr1", 15, 35, "chr2", 25, 50), ("chr2", 55, 70, "chr3", 10, 30)]
+
+fsc = rng.normal(52_000, 12_000, 400)
+cd4 = np.concatenate([rng.lognormal(9.5, 0.6, 220), rng.normal(150.0, 80.0, 180)])
+gate_poly = np.array([
+    [25_000, 3_000],
+    [85_000, 3_000],
+    [85_000, 120_000],
+    [25_000, 120_000],
+], dtype=float)
+
+fig, axs = plt.subplots(ncols=3, figsize=(12.4, 3.8), share=False)
+rama = axs[0].ramachandran(
+    phi,
+    psi,
+    xlabel=r"Backbone torsion ($\\phi$, deg)",
+    ylabel=r"Backbone torsion ($\\psi$, deg)",
+    title="Ramachandran validation",
+)
+circ = axs[1].circos(chroms, tracks=tracks, ribbons=ribbons, legend=True)
+axs[1].format(title="Synteny and CNV Circos")
+
+gate = axs[2].cytometry_gate(
+    fsc,
+    cd4,
+    polygon=gate_poly,
+    label="CD4+ T cells",
+    x_logicle=False,
+    y_logicle=True,
+    transform_gate_vertices=True,
+    plot_mode="hexbin",
+    xlabel="FSC-A",
+    ylabel="CD4-PE ($I$)",
+    title="Logicle flow gate",
+)
+print(f"Favored = {rama['favored_pct']:.1f}%, gated = {gate['gated_pct']:.1f}%")
+fig.save("struct_circos_cytometry.svg")`;
+
+const logicleScaleCode = `import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(5)
+fig, ax = plt.subplots(figsize=(4.8, 3.6))
+ax.scatter(rng.normal(200.0, 150.0, 200), rng.lognormal(8.0, 1.0, 200), s=14, alpha=0.65)
+ax.format(
+    xscale="logicle",
+    yscale=plt.LogicleScale(t=262_144.0, w=0.5, m=4.5, a=0.0),
+    xlabel="FITC-A ($I$)",
+    ylabel="PE-A ($I$)",
+    title="Biexponential Logicle axes",
+)
+fig.save("logicle_axes.svg")`;
+---
+
+<DocsLayout
+  title="Biosciences"
+  seoTitle="Fast Clustermap, Manhattan, Kaplan-Meier, OncoPrint & Circos in Python"
+  description="Pure-Rust Python plotting for bioinformatics and clinical research: hierarchical clustermaps, Kaplan-Meier survival (Lifelines alternative), 4PL dose-response, GWAS Manhattan/Miami, scRNA-seq dotplots, UpSet, gene tracks, seqlogos, phylogenies, OncoPrint, Ramachandran, Circos, and Logicle cytometry."
+  ogImage="/images/showcase_bio_genomics.png"
+  ogImageAlt="Plotato biosciences showcase: GWAS Manhattan plot, scRNA-seq dotplot, circular phylogeny, gene and Sashimi track, sequence logo, and clustered expression heatmap"
+  keywords="fast clustermap python, seaborn clustermap alternative, manhattan plot python, kaplan meier python, lifelines alternative, oncoprint python, circos python, logicle cytometry python, statannotations alternative"
+  section="Guide"
+  tone="guide"
+  headings={headings}
+  wide={true}
+>
+  <h2 id="overview">Pure-Rust biosciences in Plotato</h2>
+  <p>
+    Plotato implements its biosciences functions in <code>plotato-core</code> and exposes them via{" "}
+    <code>plotato.bio</code>, top-level calls (<code>plt.clustermap</code>,{" "}
+    <code>plt.kaplan_meier</code>, <code>plt.upset</code>), and <code>Axes</code> methods. You do
+    not need SciPy, lifelines, statannotations, or ETE for test statistics, hierarchical linkages,
+    survival intervals, or Newick tree layouts.
+  </p>
+  <p>
+    Each method writes standard <code>SeriesSpec</code>, <code>PatchSpec</code>, and{" "}
+    <code>AnnotationSpec</code> nodes into <code>AxesSpec</code>. SVG, PDF, WGPU, CPU PNG, Typst,
+    and interactive HTML render the same coordinates and labels.
+  </p>
+
+  <div class="plt-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Domain</th>
+          <th>Primitives</th>
+          <th>Core computation in Rust</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Biostatistics</td>
+          <td><code>stat_annotate</code>, <code>clustermap</code></td>
+          <td>Welch t-test, exact/tie-corrected Mann-Whitney U, Holm/BH correction, Lance-Williams clustering</td>
+        </tr>
+        <tr>
+          <td>Survival &amp; pharmacology</td>
+          <td><code>kaplan_meier</code>, <code>dose_response</code></td>
+          <td>Product-limit estimator, Greenwood log-log CI, Mantel-Cox log-rank test, 4PL Levenberg-Marquardt fit</td>
+        </tr>
+        <tr>
+          <td>Genomics &amp; single-cell</td>
+          <td><code>manhattan</code>, <code>miami</code>, <code>dotplot</code>, <code>upset</code></td>
+          <td>Natural chromosome sorting, clumped lead-SNP callouts, exact exclusive UpSet intersections</td>
+        </tr>
+        <tr>
+          <td>Sequence &amp; phylogeny</td>
+          <td><code>gene_track</code>, <code>seqlogo</code>, <code>phylo_tree</code></td>
+          <td>Sashimi splice arcs, Shannon bits with small-sample correction, Newick parser and clade highlights</td>
+        </tr>
+        <tr>
+          <td>Clinical &amp; structural</td>
+          <td><code>oncoprint</code>, <code>waterfall</code>, <code>swimmer</code>, <code>ramachandran</code></td>
+          <td>memoSort mutual exclusivity, RECIST 1.1 thresholds, Lovell/Top500 backbone basins</td>
+        </tr>
+        <tr>
+          <td>Ideograms &amp; cytometry</td>
+          <td><code>circos</code>, <code>cytometry_gate</code>, <code>LogicleScale</code></td>
+          <td>Bezier synteny ribbons, Parks/Moore/Roederer biexponential transform, polygon gating</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <figure class="plt-showcase-plate plt-wide">
+    <img
+      src={withBase("/images/showcase_bio_genomics.png")}
+      alt="Plotato biosciences genomics showcase: GWAS Manhattan plot, scRNA-seq marker dotplot, circular phylogenetic tree, gene and Sashimi splice track, CTCF sequence logo, and hierarchically clustered expression"
+      loading="lazy"
+      decoding="async"
+      class="plt-showcase-img"
+    />
+    <figcaption class="plt-showcase-caption">
+      Genomics, phylogeny, and clustering: (a) GWAS Manhattan plot, (b) scRNA-seq marker dotplot,
+      (c) circular phylogenetic tree with clade highlights, (d) gene and Sashimi splice track,
+      (e) CTCF sequence logo, and (f) clustered expression heatmap.
+    </figcaption>
+  </figure>
+
+  <h2 id="stat-brackets">Statistical significance brackets</h2>
+  <p>
+    Call <code>ax.stat_annotate(pairs, ...)</code> to place pairwise comparison brackets above box,
+    violin, bar, or scatter plots. Pass raw sample arrays, dicts, or DataFrames via{" "}
+    <code>data=</code> to run Welch&apos;s t-test (<code>test="welch"</code>) or Mann-Whitney U (
+    <code>test="mann_whitney"</code>) in Rust. You can also pass precomputed <code>pvalues</code>{" "}
+    and <code>labels</code> directly.
+  </p>
+  <p>
+    Multiple-testing adjustment supports <code>"bonferroni"</code>, <code>"holm"</code>, and{" "}
+    <code>"fdr_bh"</code>. Plotato packs overlapping brackets onto separate vertical tiers and
+    expands <code>ylim</code> headroom when <code>auto_expand_ylim=True</code>.
+  </p>
+
+  <Code code={statBracketsCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="clustermap">Hierarchical clustermaps</h2>
+  <p>
+    <code>plt.clustermap(data, ...)</code> runs <em>O</em>(<em>n</em><sup>2</sup>) Nearest-Neighbor
+    Chain Lance-Williams clustering in Rust with deterministic leaf ordering. Metrics include{" "}
+    <code>"euclidean"</code>, <code>"correlation"</code>, <code>"cosine"</code>, and{" "}
+    <code>"manhattan"</code> across <code>"ward"</code>, <code>"average"</code>,{" "}
+    <code>"complete"</code>, and <code>"single"</code> linkages.
+  </p>
+  <p>
+    Pass <code>z_score="row"</code> or <code>standard_scale="col"</code> to normalize rows or
+    columns, and attach categorical or hex <code>row_colors</code> and <code>col_colors</code>{" "}
+    tracks. Distance calculations handle non-finite values with pairwise-complete evaluation. Call{" "}
+    <code>plotato.bio.hierarchical_cluster(data)</code> when you only need the linkage and leaf
+    order.
+  </p>
+
+  <figure class="plt-showcase-plate plt-wide">
+    <div class="plt-showcase-well">
+      <img
+        src={withBase("/images/showcase_bio_clustermap.png")}
+        alt="Hierarchical gene expression clustermap with row and column dendrograms, module and subtype color tracks, annotated z-scores, and colorbar"
+        loading="lazy"
+        decoding="async"
+        class="plt-showcase-img plt-showcase-img-compact"
+      />
+    </div>
+    <figcaption class="plt-showcase-caption">
+      Hierarchical clustermap with Ward linkage, categorical module and subtype bars, cell z-score
+      labels, and an aligned colorbar.
+    </figcaption>
+  </figure>
+
+  <Code code={clustermapCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="survival-dose">Kaplan-Meier survival and 4PL dose-response</h2>
+  <p>
+    <code>plt.kaplan_meier(..., risk_table=True)</code> computes the product-limit survival curve,
+    Greenwood log-log confidence bands, censoring ticks, median survival drop lines, and a k-sample
+    Mantel-Cox log-rank p-value. Set <code>risk_table=True</code> to attach an aligned table of
+    subjects at risk at each tick time.
+  </p>
+
+  <Code code={kaplanMeierCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    For pharmacology assays, <code>ax.dose_response(...)</code> fits a 4-parameter Hill model in
+    log<sub>10</sub> concentration space with a multi-start Levenberg-Marquardt optimizer. It draws
+    replicate points, SD or SEM error bars, fitted curves, and dashed <code>IC50</code> lines. Each
+    returned curve object exposes its fitted parameters and a <code>predict(dose)</code> method.
+  </p>
+
+  <Code code={doseResponseCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="gwas-manhattan-miami">Manhattan and Miami GWAS plots</h2>
+  <p>
+    <code>ax.manhattan(chroms, positions, pvalues)</code> orders chromosomes naturally (
+    <code>1..22</code>, <code>X</code>, <code>Y</code>, <code>MT</code>) with gaps between them. It
+    plots clamped −log<sub>10</sub>(<em>p</em>) values, draws genome-wide (<code>5e-8</code>) and
+    suggestive (<code>1e-5</code>) dashed lines, and labels clumped lead SNPs.
+  </p>
+  <p>
+    <code>ax.miami(chroms, positions, p_top, p_bottom)</code> mirrors a second scan below{" "}
+    <code>y = 0</code>. Both halves keep positive tick labels so you can compare discovery and
+    replication scans directly.
+  </p>
+
+  <Code code={manhattanMiamiCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="scrna-upset">Single-cell dotplots and UpSet intersections</h2>
+  <p>
+    <code>ax.dotplot(pct_expressed, mean_expr, genes=..., groups=...)</code> scales dot area by the
+    percentage of expressing cells (0 to 100) and colors dots by mean expression. Pass{" "}
+    <code>min_pct_threshold</code> to hide sparse dots and <code>colorbar</code> to attach a color
+    scale.
+  </p>
+
+  <Code code={dotplotCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    For multi-set overlap across gene lists or peak sets, <code>plt.upset(memberships)</code> draws
+    a three-panel layout: intersection bars, a connected membership matrix, and horizontal set-size
+    bars. It accepts dicts of iterables, boolean DataFrames or NumPy arrays, sequences of sets, or
+    integer bitmasks.
+  </p>
+
+  <Code code={upsetCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="tracks-logos">Gene/Sashimi tracks and sequence logos</h2>
+  <p>
+    <code>ax.gene_track(exons, ...)</code> draws thick CDS boxes, thin UTR boxes, and an intron
+    line with strand chevrons (<code>"+"</code> or <code>"-"</code>). Pass{" "}
+    <code>coverage=(positions, depth)</code> to stack read depth above the gene, and pass{" "}
+    <code>junctions=[(start, end, count), ...]</code> to add weighted Sashimi splice arcs.
+  </p>
+  <p>
+    <code>ax.seqlogo(matrix, alphabet="dna")</code> renders vector glyph stacks scaled by Shannon
+    information (<em>R</em><sub><em>i</em></sub> = log<sub>2</sub> <em>K</em> −{" "}
+    <em>H</em><sub><em>i</em></sub> bits) for DNA, RNA, protein, or custom alphabets. Pass{" "}
+    <code>sample_size</code> to apply Schneider small-sample correction.
+  </p>
+
+  <Code code={tracksLogosCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="phylogeny">Phylogenetic trees and tip-aligned tracks</h2>
+  <p>
+    <code>ax.phylo_tree(newick, ...)</code> parses Newick strings or files in Rust and lays out{" "}
+    <code>"rectangular"</code>, <code>"cladogram"</code>, or <code>"circular"</code> trees. You can
+    enable ladderization, bootstrap badges (<code>min_support</code>), and shaded clade{" "}
+    <code>highlights</code>. The call returns an ordered <code>&#123;tip: (x, y)&#125;</code> dict
+    that pairs with <code>plt.bio.align_tip_values(...)</code> and{" "}
+    <code>plt.bio.align_tip_matrix(...)</code> to align heatmaps or trait bars beside the leaves.
+  </p>
+
+  <Code code={phyloCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="clinical-oncology">Clinical oncology: OncoPrint, Waterfall, and Swimmer</h2>
+  <p>
+    Three oncology methods share consistent cohort and patient inputs:
+  </p>
+  <ul>
+    <li>
+      <code>ax.oncoprint(alterations)</code> draws full-height copy-number rectangles (
+      <code>"amp"</code>, <code>"del"</code>) behind mid-height mutation, splice, and fusion bars.
+      It sorts samples by <code>memoSort</code> mutual exclusivity and prints per-gene frequencies.
+    </li>
+    <li>
+      <code>ax.waterfall(changes)</code> sorts best lesion changes and classifies patients with
+      RECIST 1.1 cutoffs (<code>-30%</code> PR and <code>+20%</code> PD). It returns objective
+      response rate (<code>orr_pct</code>) and disease control rate (<code>dcr_pct</code>).
+    </li>
+    <li>
+      <code>ax.swimmer(durations, events=..., ongoing=...)</code> draws horizontal patient bars
+      sorted by duration with cohort colors, milestone markers, and ongoing-treatment arrows.
+    </li>
+  </ul>
+
+  <figure class="plt-showcase-plate plt-wide">
+    <img
+      src={withBase("/images/showcase_bio_clinical.png")}
+      alt="Plotato clinical and biostatistics showcase: Kaplan-Meier survival curve, 4PL Hill dose-response, grouped box and beeswarm significance brackets, OncoPrint comutation matrix, Ramachandran torsion basins, Circos synteny, and Logicle cytometry gate"
+      loading="lazy"
+      decoding="async"
+      class="plt-showcase-img"
+    />
+    <figcaption class="plt-showcase-caption">
+      Clinical, structural, and cytometry plots: (a) Kaplan-Meier survival, (b) 4PL Hill
+      dose-response, (c) grouped box and beeswarm with Mann-Whitney brackets, (d) OncoPrint
+      comutation matrix, (e) Ramachandran torsion basins, (f) Circos synteny, and (g) Logicle flow
+      cytometry gate.
+    </figcaption>
+  </figure>
+
+  <Code code={clinicalCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="structural-circos-cytometry">Ramachandran, Circos, and Logicle cytometry</h2>
+  <p>
+    <code>ax.ramachandran(phi, psi)</code> plots protein backbone torsion angles on a{" "}
+    <code>[-180, 180]</code> frame with built-in favored and allowed basins, <code>0°</code>{" "}
+    crosshairs, and outlier counts. <code>ax.circos(chromosomes, tracks=..., ribbons=...)</code>{" "}
+    draws outer chromosome ideograms with cytobands, concentric scatter, bar, or line tracks, and
+    interior Bezier synteny ribbons.
+  </p>
+  <p>
+    For flow and mass cytometry, <code>ax.cytometry_gate(x, y, polygon, ...)</code> classifies
+    events inside a polygon gate in <code>"scatter"</code>, <code>"hexbin"</code>, or{" "}
+    <code>"overlay_only"</code> mode. Set <code>x_logicle</code> or <code>y_logicle</code> to apply
+    the Parks/Moore/Roederer Logicle biexponential transform per axis.
+  </p>
+
+  <Code code={structCircosCytometryCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    You can also use Logicle as a standard axis scale with <code>xscale="logicle"</code> or{" "}
+    <code>plt.LogicleScale(t=..., w=..., m=..., a=...)</code>.
+  </p>
+
+  <Code code={logicleScaleCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="reference">Biosciences API reference</h2>
+  <p>
+    All functions accept NumPy arrays, Python sequences, dicts, pandas DataFrames, and Polars
+    DataFrames. Figure-level functions return result objects with <code>.save(...)</code> and{" "}
+    <code>.to_svg()</code>. Axes methods work inside any <code>plt.subplots(...)</code> grid. See
+    the <a href={withBase("/api")}>API reference</a> for export backends and theme options.
+  </p>
+
+  <div class="plt-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Entry point</th>
+          <th>Return value</th>
+          <th>Key options</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>ax.stat_annotate(pairs, ...)</code></td>
+          <td><code>list[StatBracketResult]</code></td>
+          <td><code>data</code>, <code>test="welch"</code> | <code>"mann_whitney"</code>, <code>correction="holm"</code> | <code>"bonferroni"</code> | <code>"fdr_bh"</code>, <code>format="stars"</code> | <code>"scientific"</code> | <code>"both"</code>, <code>hide_ns</code></td>
+        </tr>
+        <tr>
+          <td><code>plt.clustermap(data, ...)</code></td>
+          <td><code>ClusterGrid</code></td>
+          <td><code>metric</code>, <code>method</code>, <code>z_score</code>, <code>standard_scale</code>, <code>row_colors</code>, <code>col_colors</code>, <code>cmap</code>, <code>annot</code></td>
+        </tr>
+        <tr>
+          <td><code>plt.kaplan_meier(...)</code> / <code>ax.kaplan_meier(...)</code></td>
+          <td><code>KaplanMeierResult</code></td>
+          <td><code>time</code>, <code>event</code>, <code>group</code>, <code>risk_table=False</code>, <code>logrank=True</code>, <code>ci=True</code>, <code>median=True</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.dose_response(doses, responses, ...)</code></td>
+          <td><code>DoseResponseResult</code></td>
+          <td><code>dose_unit</code>, <code>show_ic50=True</code>, <code>replicates=True</code>, <code>error_type="sd"</code> | <code>"sem"</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.manhattan(chroms, positions, pvalues)</code></td>
+          <td><code>Axes</code></td>
+          <td><code>labels</code>, <code>chrom_order</code>, <code>genome_wide_p=5e-8</code>, <code>suggestive_p=1e-5</code>, <code>top_n_labels=10</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.miami(chroms, positions, p_top, p_bottom)</code></td>
+          <td><code>Axes</code></td>
+          <td><code>labels_top</code>, <code>labels_bottom</code>, <code>top_label</code>, <code>bottom_label</code>, <code>chrom_order</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.dotplot(pct_expressed, mean_expr)</code></td>
+          <td><code>Mappable</code></td>
+          <td><code>genes</code>, <code>groups</code>, <code>cmap="Viridis"</code>, <code>min_pct_threshold=0.0</code>, <code>colorbar</code></td>
+        </tr>
+        <tr>
+          <td><code>plt.upset(memberships, ...)</code></td>
+          <td><code>UpSetResult</code></td>
+          <td><code>set_names</code>, <code>sort_by="cardinality"</code> | <code>"degree"</code>, <code>min_subset_size</code>, <code>min_degree</code>, <code>max_subsets</code>, <code>show_set_sizes</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.gene_track(exons, ...)</code></td>
+          <td><code>Axes</code></td>
+          <td><code>strand="+"</code> | <code>"-"</code>, <code>junctions</code>, <code>coverage</code>, <code>gene_name</code>, <code>min_junction_reads=1</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.seqlogo(matrix, ...)</code></td>
+          <td><code>Axes</code></td>
+          <td><code>alphabet="dna"</code> | <code>"rna"</code> | <code>"protein"</code>, <code>sample_size</code>, <code>start_position=1</code>, <code>custom_colors</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.phylo_tree(newick, ...)</code></td>
+          <td><code>dict[str, tuple[float, float]]</code></td>
+          <td><code>layout="rectangular"</code> | <code>"cladogram"</code> | <code>"circular"</code>, <code>ladderize=True</code>, <code>min_support=50.0</code>, <code>highlights</code>, <code>align_tip_labels</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.oncoprint(alterations, ...)</code></td>
+          <td><code>OncoPrintResult</code></td>
+          <td><code>genes</code>, <code>samples</code>, <code>sort_genes_by_freq=True</code>, <code>sort_samples_memo=True</code>, <code>colors</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.waterfall(changes, ...)</code></td>
+          <td><code>WaterfallResult</code></td>
+          <td><code>patient_ids</code>, <code>categories</code>, <code>pd_threshold=20.0</code>, <code>pr_threshold=-30.0</code>, <code>recist_lines=True</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.swimmer(durations, ...)</code></td>
+          <td><code>SwimmerResult</code></td>
+          <td><code>patient_ids</code>, <code>events</code>, <code>ongoing</code>, <code>categories</code>, <code>time_unit="months"</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.ramachandran(phi, psi, ...)</code></td>
+          <td><code>RamachandranResult</code></td>
+          <td><code>labels</code>, <code>show_regions=True</code>, <code>highlight_outliers=True</code>, <code>label_outliers</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.circos(chromosomes, ...)</code></td>
+          <td><code>CircosLayout</code></td>
+          <td><code>tracks</code>, <code>ribbons</code>, <code>gap_deg=2.5</code>, <code>start_angle_deg=90.0</code>, <code>ribbon_alpha=0.45</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.cytometry_gate(x, y, polygon, ...)</code></td>
+          <td><code>CytometryGateResult</code></td>
+          <td><code>label</code>, <code>logicle</code>, <code>x_logicle</code>, <code>y_logicle</code>, <code>transform_gate_vertices</code>, <code>plot_mode="scatter"</code> | <code>"hexbin"</code> | <code>"overlay_only"</code></td>
+        </tr>
+        <tr>
+          <td><code>plt.LogicleScale(t, w, m, a)</code></td>
+          <td><code>LogicleScale</code></td>
+          <td><code>xscale="logicle"</code>, <code>yscale="logicle"</code>, <code>t=262144.0</code>, <code>w=0.5</code>, <code>m=4.5</code>, <code>a=0.0</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</DocsLayout>
+
+<style>
+  .plt-showcase-plate {
+    margin: 1.5rem 0 2rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-elevated);
+    overflow: hidden;
+  }
+
+  .plt-showcase-well {
+    background: #ffffff;
+    padding: 0.75rem;
+  }
+
+  .plt-showcase-img {
+    display: block;
+    width: 100%;
+    height: auto;
+    background: #ffffff;
+    padding: 0.75rem;
+  }
+
+  .plt-showcase-img-compact {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 0;
+  }
+
+  .plt-showcase-caption {
+    padding: 0.7rem 1rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.86rem;
+    line-height: 1.55;
+    color: var(--ink-muted);
+  }
+</style>

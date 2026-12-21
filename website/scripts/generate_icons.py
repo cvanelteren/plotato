@@ -67,8 +67,10 @@ def clean_dark_stage_svg(svg: str) -> str:
         repl = 'stroke="#7a6860"' if has_so else 'stroke="#7a6860" stroke-opacity="0.52"'
         tag = tag.replace('stroke="#d0d5dd"', repl)
         tag = tag.replace('stroke="#000000"', repl)
+        tag = tag.replace('stroke="#22252a"', 'stroke="#d8c8b8"')
         tag = tag.replace('fill="#d0d5dd"', 'fill="#cfc0b8"')
         tag = tag.replace('fill="#000000"', 'fill="#cfc0b8"')
+        tag = tag.replace('fill="#22252a"', 'fill="#faf4ec"')
         return tag
 
     svg = re.sub(r"<[^>]+>", _soften_tag, svg)

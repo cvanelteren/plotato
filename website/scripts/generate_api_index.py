@@ -10,6 +10,7 @@ Writes website/src/data/api_reference.json for /api and /api/[slug].
 
 from __future__ import annotations
 
+import argparse
 import inspect
 import json
 import re
@@ -24,11 +25,17 @@ except ImportError:
     if str(REPO_ROOT / "python") not in sys.path:
         sys.path.insert(0, str(REPO_ROOT / "python"))
     import plotato as plt  # noqa: E402
-from plotato import extra_plots, plot3d, plot_types  # noqa: E402
+from plotato import bio, chem, extra_plots, plot3d, plot_types, sci_proj  # noqa: E402
 from plotato.axes import Axes  # noqa: E402
 from plotato.figure import Figure  # noqa: E402
 
 OUT_JSON = REPO_ROOT / "website" / "src" / "data" / "api_reference.json"
+EXPLORER_ASTRO = REPO_ROOT / "website" / "src" / "components" / "ApiNetworkExplorer.astro"
+SCI_SUBMODULES: tuple[tuple[str, Any, str], ...] = (
+    ("sci_proj", sci_proj, "Scientific projections (plotato.sci_proj)"),
+    ("chem", chem, "Chemistry & spectroscopy (plotato.chem)"),
+    ("bio", bio, "Biosciences & clinical (plotato.bio)"),
+)
 
 # Map symbol name -> generated Plotato SVG preview in website/public/generated/plot_types/
 ICON_MAP: dict[str, str] = {
@@ -237,6 +244,61 @@ ICON_MAP: dict[str, str] = {
     "NorthPolarStereo": "/generated/plot_types/proj_ortho.svg",
     "SouthPolarStereo": "/generated/plot_types/proj_ortho.svg",
     "Stereographic": "/generated/plot_types/proj_ortho.svg",
+    # Scientific projections
+    "stereonet": "/generated/plot_types/stereonet.svg",
+    "stereonet_grid": "/generated/plot_types/stereonet.svg",
+    "stereonet_planes": "/generated/plot_types/stereonet.svg",
+    "stereonet_poles": "/generated/plot_types/stereonet.svg",
+    "stereonet_small_circle": "/generated/plot_types/stereonet.svg",
+    "ipf_triangle": "/generated/plot_types/stereonet.svg",
+    "smith": "/generated/plot_types/smith.svg",
+    "smith_grid": "/generated/plot_types/smith.svg",
+    "smith_impedance": "/generated/plot_types/smith.svg",
+    "skewt": "/generated/plot_types/skewt.svg",
+    "skewt_grid": "/generated/plot_types/skewt.svg",
+    "skewt_sounding": "/generated/plot_types/skewt.svg",
+    "poincare": "/generated/plot_types/poincare.svg",
+    "poincare_grid": "/generated/plot_types/poincare.svg",
+    "poincare_geodesics": "/generated/plot_types/poincare.svg",
+    "poincare_nodes": "/generated/plot_types/poincare.svg",
+    "quaternary": "/generated/plot_types/quaternary.svg",
+    "quaternary_frame": "/generated/plot_types/quaternary.svg",
+    "quaternary_scatter": "/generated/plot_types/quaternary.svg",
+    "quaternary_line": "/generated/plot_types/quaternary.svg",
+    "broken_axes": "/generated/plot_types/broken_axes.svg",
+    # Chemistry & spectroscopy
+    "energy_diagram": "/generated/plot_types/energy_diagram.svg",
+    "nmr_spectrum": "/generated/plot_types/nmr_spectrum.svg",
+    "ir_spectrum": "/generated/plot_types/ir_spectrum.svg",
+    "ms_mirror": "/generated/plot_types/ms_mirror.svg",
+    "spectrum": "/generated/plot_types/nmr_spectrum.svg",
+    "cyclic_voltammetry": "/generated/plot_types/cyclic_voltammetry.svg",
+    "nyquist": "/generated/plot_types/nyquist.svg",
+    "bode": "/generated/plot_types/nyquist.svg",
+    "arrhenius": "/generated/plot_types/arrhenius.svg",
+    "tie_line": "/generated/plot_types/ternary.svg",
+    "molecule2d": "/generated/plot_types/molecule2d.svg",
+    "ce": "/generated/plot_types/molecule2d.svg",
+    "format_chem": "/generated/plot_types/molecule2d.svg",
+    # Biosciences & clinical
+    "stat_annotate": "/generated/plot_types/stat_annotate.svg",
+    "clustermap": "/generated/plot_types/clustermap.svg",
+    "hierarchical_cluster": "/generated/plot_types/clustermap.svg",
+    "kaplan_meier": "/generated/plot_types/kaplan_meier.svg",
+    "dose_response": "/generated/plot_types/dose_response.svg",
+    "manhattan": "/generated/plot_types/manhattan.svg",
+    "miami": "/generated/plot_types/manhattan.svg",
+    "dotplot": "/generated/plot_types/dotplot.svg",
+    "upset": "/generated/plot_types/upset.svg",
+    "gene_track": "/generated/plot_types/gene_track.svg",
+    "seqlogo": "/generated/plot_types/seqlogo.svg",
+    "phylo_tree": "/generated/plot_types/phylogeny.svg",
+    "oncoprint": "/generated/plot_types/oncoprint.svg",
+    "waterfall": "/generated/plot_types/bar.svg",
+    "swimmer": "/generated/plot_types/barh.svg",
+    "ramachandran": "/generated/plot_types/ramachandran.svg",
+    "cytometry_gate": "/generated/plot_types/cytometry_gate.svg",
+    "LogicleScale": "/generated/plot_types/cytometry_gate.svg",
 }
 
 # Reusable, clear parameter descriptions (NetworkX style)
@@ -2284,7 +2346,7 @@ def resolve_delegated(name: str, member: Any) -> Any:
         sig = inspect.signature(member)
         pnames = [p for p in sig.parameters if p != "self"]
         if set(pnames) <= {"args", "kwargs", "data", "columns", "x", "y", "u", "v", "matrix", "edges_or_adj", "tree", "dataset", "flows", "values", "labels"}:
-            for mod in (extra_plots, plot_types, plot3d):
+            for mod in (extra_plots, plot_types, plot3d, sci_proj, chem, bio):
                 fn = getattr(mod, name, None)
                 if callable(fn):
                     fn_sig = inspect.signature(fn)
@@ -2482,6 +2544,25 @@ def classify_axes_method(name: str) -> str:
     if name in {"fixed_points", "equilibria", "bifurcation", "trajectory"}:
         return "Dynamical systems"
     if name in {
+        "stereonet", "stereonet_planes", "stereonet_poles", "stereonet_small_circle",
+        "ipf_triangle", "smith", "smith_impedance", "skewt", "skewt_sounding",
+        "poincare", "poincare_geodesics", "poincare_nodes",
+        "quaternary", "quaternary_scatter", "quaternary_line",
+    }:
+        return "Scientific projections"
+    if name in {
+        "energy_diagram", "nmr_spectrum", "ir_spectrum", "ms_mirror", "spectrum",
+        "cyclic_voltammetry", "nyquist", "arrhenius", "tie_line", "molecule2d",
+    }:
+        return "Chemistry & spectroscopy"
+    if name in {
+        "stat_annotate", "kaplan_meier", "dose_response", "manhattan", "miami",
+        "dotplot", "gene_track", "seqlogo", "phylo_tree", "oncoprint",
+        "waterfall", "swimmer", "ramachandran", "circos", "circos_bed", "bed",
+        "cytometry_gate",
+    }:
+        return "Biosciences & clinical"
+    if name in {
         "plot3d", "scatter3d", "plot_surface", "plot_wireframe", "bar3d",
         "quiver3d", "contour3d", "voxels", "view_init",
     }:
@@ -2490,7 +2571,7 @@ def classify_axes_method(name: str) -> str:
         "add_beam", "add_scalebar", "get_coords_overlay", "pixel_to_world",
         "world_to_pixel", "set_global", "coastlines", "gridlines",
         "basemap", "choropleth", "great_circle", "tissot",
-        "north_arrow", "geo_scalebar",
+        "north_arrow", "geo_scalebar", "hawkeye",
     } or name.startswith("wcs"):
         return "Geo & astronomy (WCS)"
     if name in {
@@ -2593,6 +2674,32 @@ def extract_python_api() -> dict[str, list[dict[str, Any]]]:
                 drop_first=False,
             )
         )
+
+    for mod_name, mod_obj, group_label in SCI_SUBMODULES:
+        for name in sorted(getattr(mod_obj, "__all__", [])):
+            if name.startswith("_"):
+                continue
+            obj = getattr(mod_obj, name, None)
+            if obj is None:
+                continue
+            kind = (
+                "class"
+                if inspect.isclass(obj)
+                else ("function" if callable(obj) else "constant")
+            )
+            top_entries.append(
+                build_entry(
+                    slug=make_slug(f"plt-{mod_name}", name),
+                    symbol=f"plotato.{mod_name}.{name}",
+                    name=name,
+                    lang="python",
+                    section="Python top-level",
+                    group=group_label,
+                    kind=kind,
+                    obj=obj,
+                    drop_first=False,
+                )
+            )
 
     fig_entries: list[dict[str, Any]] = []
     for name, member in sorted(inspect.getmembers(Figure)):
@@ -2769,12 +2876,14 @@ def extract_julia_api() -> list[dict[str, Any]]:
 def extract_c_abi() -> list[dict[str, Any]]:
     src = (REPO_ROOT / "include" / "plotato.h").read_text(encoding="utf-8")
     entries: list[dict[str, Any]] = []
+    seen_names: set[str] = set()
     pattern = re.compile(
         r"(/\*\*(?:(?!\*/).)*\*/)?\s*([A-Za-z_][A-Za-z0-9_*\s]+?)\s*(plotato_[a-z0-9_]+)\s*\(([^;]*)\);",
         re.DOTALL,
     )
     for m in pattern.finditer(src):
         raw_doc, ret, name, args = m.group(1) or "", m.group(2).strip(), m.group(3), m.group(4)
+        seen_names.add(name)
         sig = re.sub(r"\s+", " ", f"{ret} {name}({args.strip()})")
         desc = ""
         if raw_doc:
@@ -2797,6 +2906,50 @@ def extract_c_abi() -> list[dict[str, Any]]:
                 raw_desc=desc,
             )
         )
+
+    # Also autodoc any newer `extern "C"` FFI exports in crates/plotato-ffi/src/lib.rs
+    ffi_rs = REPO_ROOT / "crates" / "plotato-ffi" / "src" / "lib.rs"
+    if ffi_rs.exists():
+        rs_src = ffi_rs.read_text(encoding="utf-8")
+        if "#[cfg(test)]" in rs_src:
+            rs_src = rs_src.split("#[cfg(test)]", 1)[0]
+        lines = rs_src.splitlines()
+        for i, line in enumerate(lines):
+            m_fn = re.match(r"^\s*pub\s+(?:unsafe\s+)?extern\s+\"C\"\s+fn\s+(plotato_[a-z0-9_]+)\b", line)
+            if not m_fn:
+                continue
+            name = m_fn.group(1)
+            if name in seen_names:
+                continue
+            seen_names.add(name)
+            sig_parts = [line.strip()]
+            j = i + 1
+            while "{" not in sig_parts[-1] and j < min(i + 30, len(lines)):
+                sig_parts.append(lines[j].strip())
+                j += 1
+            sig = re.sub(r"\s+", " ", " ".join(sig_parts).split("{")[0].strip())
+            docs: list[str] = []
+            k = i - 1
+            while k >= 0 and (lines[k].strip().startswith("///") or lines[k].strip().startswith("#[")):
+                s = lines[k].strip()
+                if s.startswith("///"):
+                    docs.insert(0, s.lstrip("/").strip())
+                k -= 1
+            desc = " ".join(docs).strip()
+            group = "Rendering" if "render" in name else ("Memory & errors" if ("free" in name or "error" in name) else "Figure & series")
+            entries.append(
+                build_entry(
+                    slug=make_slug("c", name),
+                    symbol=name,
+                    name=name,
+                    lang="c-abi",
+                    section="C99 ABI",
+                    group=group,
+                    kind="c-fn",
+                    raw_sig=sig,
+                    raw_desc=desc,
+                )
+            )
     return entries
 
 
@@ -2981,6 +3134,90 @@ ax.colorbar(m, loc="r", label="density")
 ax.format(title="Ternary composition")
 fig.save("ternary.svg")""",
         },
+        {
+            "slug": "proj-healpix",
+            "symbol": 'proj="healpix"',
+            "name": "healpix",
+            "signature": 'plt.subplots(proj="healpix", proj_kw={"center_lon": 0.0})',
+            "desc": "Pure-Rust HEALPix equal-area sphere projection (H=4, K=3) for all-sky maps and Earth grids.",
+            "full_desc": "Projects longitude and latitude onto the equal-area HEALPix (H=4, K=3) layout with an equatorial cylindrical belt and four triangular polar facets per hemisphere.",
+            "icon": "/generated/plot_types/healpix.svg",
+            "params": [
+                {"name": "proj", "type": "str", "default": '"healpix"', "desc": "Selects the HEALPix equal-area projection (alias: 'hpx')."},
+                {"name": "center_lon", "type": "float", "default": "0.0", "desc": "Central meridian longitude in degrees (via proj_kw)."},
+            ],
+            "returns": "(fig, ax) with a HEALPix GeoAxes.",
+            "example": """import plotato as plt
+
+fig, ax = plt.subplots(proj="healpix", refwidth=4.6)
+ax.basemap("minimal")
+ax.format(title="HEALPix equal-area sphere")
+fig.save("healpix.svg")""",
+        },
+        {
+            "slug": "proj-spilhaus",
+            "symbol": 'proj="spilhaus"',
+            "name": "spilhaus",
+            "signature": 'plt.subplots(proj="spilhaus")',
+            "desc": "Spilhaus conformal square world-ocean projection showing all major oceans as one connected basin.",
+            "full_desc": "Centers the world map on Antarctica (66.95 deg E, 49.56 deg S) inside a conformal Adams square so the Pacific, Atlantic, Indian, and Southern oceans appear unbroken.",
+            "icon": "/generated/plot_types/spilhaus.svg",
+            "params": [
+                {"name": "proj", "type": "str", "default": '"spilhaus"', "desc": "Selects the Spilhaus ocean-centered square projection."},
+            ],
+            "returns": "(fig, ax) with a Spilhaus GeoAxes.",
+            "example": """import plotato as plt
+
+fig, ax = plt.subplots(proj="spilhaus", refwidth=4.2)
+ax.basemap("ocean")
+ax.format(title="Spilhaus world ocean")
+fig.save("spilhaus.svg")""",
+        },
+        {
+            "slug": "proj-oblique_mercator",
+            "symbol": 'proj="oblique_mercator"',
+            "name": "oblique_mercator",
+            "signature": 'plt.subplots(proj="oblique_mercator", proj_kw={"center_lon": -74.0, "center_lat": 40.7, "azimuth_deg": 45.0})',
+            "desc": "Hotine Oblique Mercator conformal projection aligned to any tilted great-circle corridor.",
+            "full_desc": "Projects regions stretched along an oblique great circle with minimal conformal distortion along the specified azimuth.",
+            "icon": "/generated/plot_types/proj_robin.svg",
+            "params": [
+                {"name": "center_lon", "type": "float", "default": "0.0", "desc": "Center longitude in degrees."},
+                {"name": "center_lat", "type": "float", "default": "0.0", "desc": "Center latitude in degrees."},
+                {"name": "azimuth_deg", "type": "float", "default": "0.0", "desc": "Azimuth east of north along the central great circle."},
+            ],
+            "returns": "(fig, ax) with an Oblique Mercator GeoAxes.",
+            "example": """import plotato as plt
+
+fig, ax = plt.subplots(
+    proj="oblique_mercator",
+    proj_kw={"center_lon": -74.0, "center_lat": 40.7, "azimuth_deg": 45.0},
+    refwidth=4.0,
+)
+ax.basemap("physical")
+ax.format(title="Hotine Oblique Mercator")
+fig.save("omerc.svg")""",
+        },
+        {
+            "slug": "proj-natural_earth",
+            "symbol": 'proj="natural_earth"',
+            "name": "natural_earth",
+            "signature": 'plt.subplots(proj="natural_earth", proj_kw={"center_lon": 0.0})',
+            "desc": "Natural Earth I and II polynomial pseudocylindrical world projections with rounded poles.",
+            "full_desc": "Balances area and shape distortion for thematic world maps. Aliases: 'ne1', 'natural_earth2', 'ne2'.",
+            "icon": "/generated/plot_types/proj_robin.svg",
+            "params": [
+                {"name": "proj", "type": "str", "default": '"natural_earth"', "desc": "Selects Natural Earth I ('ne1') or Natural Earth II ('natural_earth2', 'ne2')."},
+                {"name": "center_lon", "type": "float", "default": "0.0", "desc": "Central meridian longitude in degrees."},
+            ],
+            "returns": "(fig, ax) with a Natural Earth GeoAxes.",
+            "example": """import plotato as plt
+
+fig, ax = plt.subplots(proj="natural_earth", refwidth=4.6)
+ax.basemap("voyager")
+ax.format(title="Natural Earth I")
+fig.save("natural_earth.svg")""",
+        },
     ]
     return [
         {
@@ -3085,9 +3322,7 @@ def preserve_curated_fields(
             entry["full_desc"] = prev_full_desc
 
 
-def main() -> None:
-    existing = load_existing_entries(OUT_JSON)
-
+def generate_payload(existing: dict[str, dict[str, Any]]) -> dict[str, Any]:
     py = extract_python_api()
     projs = extract_projections()
     rs = extract_rust_api()
@@ -3109,7 +3344,7 @@ def main() -> None:
 
     preserve_curated_fields(all_entries, existing)
 
-    payload = {
+    return {
         "counts": {
             "python_top": len(py["top_level"]),
             "python_figure": len(py["figure"]),
@@ -3127,9 +3362,123 @@ def main() -> None:
         "julia": jl,
         "c_abi": c_abi,
     }
+
+
+def check_api_docs() -> int:
+    """Verify api_reference.json covers every public Python API, has valid explorer slugs, and has no drift."""
+    errors: list[str] = []
+    if not OUT_JSON.exists():
+        print(f"ERROR: {OUT_JSON} does not exist. Run generate_api_index.py first.", file=sys.stderr)
+        return 1
+
+    on_disk = json.loads(OUT_JSON.read_text(encoding="utf-8"))
+    existing = load_existing_entries(OUT_JSON)
+    expected = generate_payload(existing)
+
+    # 1. Verify every public Python API symbol is documented on disk
+    disk_py = on_disk.get("python", {})
+    disk_ax_names = {e["name"] for e in disk_py.get("axes", [])}
+    disk_fig_names = {e["name"] for e in disk_py.get("figure", [])}
+    disk_top_symbols = {e["symbol"] for e in disk_py.get("top_level", [])}
+
+    missing_ax = sorted(
+        name
+        for name, member in inspect.getmembers(Axes)
+        if not name.startswith("_") and (isinstance(member, property) or callable(member)) and name not in disk_ax_names
+    )
+    missing_fig = sorted(
+        name
+        for name, member in inspect.getmembers(Figure)
+        if not name.startswith("_") and (isinstance(member, property) or callable(member)) and name not in disk_fig_names
+    )
+    missing_top = sorted(
+        f"plt.{name}"
+        for name in getattr(plt, "__all__", [])
+        if not name.startswith("_") and getattr(plt, name, None) is not None and f"plt.{name}" not in disk_top_symbols
+    )
+    missing_sub: list[str] = []
+    for mod_name, mod_obj, _ in SCI_SUBMODULES:
+        for name in sorted(getattr(mod_obj, "__all__", [])):
+            if name.startswith("_") or getattr(mod_obj, name, None) is None:
+                continue
+            sym = f"plotato.{mod_name}.{name}"
+            if sym not in disk_top_symbols:
+                missing_sub.append(sym)
+
+    if missing_ax:
+        errors.append(f"Undocumented Axes members ({len(missing_ax)}): {', '.join(missing_ax[:20])}")
+    if missing_fig:
+        errors.append(f"Undocumented Figure members ({len(missing_fig)}): {', '.join(missing_fig[:20])}")
+    if missing_top:
+        errors.append(f"Undocumented plotato.__all__ symbols ({len(missing_top)}): {', '.join(missing_top[:20])}")
+    if missing_sub:
+        errors.append(f"Undocumented scientific submodule symbols ({len(missing_sub)}): {', '.join(missing_sub[:20])}")
+
+    # 2. Verify every slug referenced in ApiNetworkExplorer.astro exists in api_reference.json
+    disk_slugs = set(existing.keys())
+    if EXPLORER_ASTRO.exists():
+        explorer_src = EXPLORER_ASTRO.read_text(encoding="utf-8")
+        explorer_slugs = sorted(set(re.findall(r'slug:\s*"([^"]+)"', explorer_src)))
+        broken_slugs = [s for s in explorer_slugs if s not in disk_slugs]
+        if broken_slugs:
+            errors.append(
+                f"Broken ApiNetworkExplorer.astro slugs ({len(broken_slugs)}): {', '.join(broken_slugs)}"
+            )
+
+    # 3. Verify api_reference.json is up to date (no stale drift)
+    if on_disk != expected:
+        expected_slugs = {
+            e["slug"]
+            for grp in (
+                expected["python"]["axes"],
+                expected["python"]["figure"],
+                expected["python"]["top_level"],
+                expected["projections"],
+                expected["rust"],
+                expected["julia"],
+                expected["c_abi"],
+            )
+            for e in grp
+        }
+        added = sorted(expected_slugs - disk_slugs)
+        removed = sorted(disk_slugs - expected_slugs)
+        errors.append(
+            f"api_reference.json is out of date with generate_api_index.py "
+            f"(disk={on_disk.get('counts', {}).get('all')}, expected={expected['counts']['all']}, "
+            f"+{len(added)} new, -{len(removed)} removed). Re-run website/scripts/generate_api_index.py."
+        )
+
+    if errors:
+        print("API docs check FAILED:", file=sys.stderr)
+        for err in errors:
+            print(f"  - {err}", file=sys.stderr)
+        return 1
+
+    print(
+        f"API docs check PASSED: {on_disk['counts']['all']} total symbols "
+        f"(Python {on_disk['counts']['python_total']}, Rust {on_disk['counts']['rust']}, "
+        f"Julia {on_disk['counts']['julia']}, C99 {on_disk['counts']['c_abi']}), "
+        f"all public Python APIs & ApiNetworkExplorer slugs verified, 0 drift."
+    )
+    return 0
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Generate or verify Plotato API reference JSON.")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Verify api_reference.json covers all public Python APIs, matches explorer slugs, and has no drift.",
+    )
+    args = parser.parse_args()
+    if args.check:
+        raise SystemExit(check_api_docs())
+
+    existing = load_existing_entries(OUT_JSON)
+    payload = generate_payload(existing)
     OUT_JSON.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     print("Generated rich API reference:", payload["counts"])
-    cq = next(e for e in py["axes"] if e["name"] == "curved_quiver")
+    cq = next(e for e in payload["python"]["axes"] if e["name"] == "curved_quiver")
     print(f"Sample ax.curved_quiver -> slug={cq['slug']}, params={len(cq['params'])}, icon={cq['icon']}")
 
 

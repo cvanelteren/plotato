@@ -1,0 +1,36 @@
+# Plotato
+
+> Plotato is a Rust scientific plotting engine with GPU support. It gives Python a drop-in Matplotlib and UltraPlot API, plus Rust, Julia, and C99 APIs. Plotato compiles figures into a typed `FigureSpec` scene graph and solves layout in one pass in typographic points. Backends include `wgpu` GPU (4x MSAA), a 14 ms CPU PNG rasterizer (`tiny-skia` and `resvg`), vector SVG, `krilla` PDF, Typst math, offline HTML embeds, and a 120 FPS GPUI viewer.
+
+## Installation
+
+- Python: `pip install plotato` (replace `import matplotlib.pyplot as plt` with `import plotato as plt`)
+- Rust: `cargo add plotato`
+- Julia: `Pkg.add("Plotato")`
+- License: Apache-2.0
+- Source: https://github.com/cvanelteren/plotato
+- PyPI: https://pypi.org/project/plotato/
+- crates.io: https://crates.io/crates/plotato
+
+## Core documentation
+
+- [Overview](https://plotato.dev/): Engine summary, capabilities, headline benchmarks, and Matplotlib vs Plotato code examples.
+- [Getting started](https://plotato.dev/getting-started): Install Plotato and draw your first figure in Python, Jupyter (`%plotato`), GPUI, Rust, Julia, or C99.
+- [Switch from Matplotlib and UltraPlot](https://plotato.dev/migration): Side-by-side migration examples, parity status, `ax.embed_matplotlib()` escape hatch, and subplot indexing.
+- [Benchmarks](https://plotato.dev/benchmarks): PNG, SVG, PDF, Typst, and HTML timings compared with Matplotlib and UltraPlot. Global geo maps run up to 73.6x faster, 50k-point scatter PDFs run 64.9x faster, and cold-start CPU PNGs take 14.0 ms.
+- [Cookbook and live embeds](https://plotato.dev/cookbook): Scoped `fig.to_embed_html()` interactive fragments, Typst papers, pandas/Polars/xarray, DateTime axes, Jupyter, Marimo, and batch CLI rendering.
+- [Plot catalog](https://plotato.dev/plot-types): Searchable visual catalog of 45+ Rust plot types with copyable Python snippets.
+- [Integrations](https://plotato.dev/how-about): Seaborn `ax=` support, Cartopy migration, Astropy WCS sky coordinates, LaTeX, Typst, and web embeds.
+
+## Domain guides
+
+- [Maps without Cartopy](https://plotato.dev/maps): 177 bundled Natural Earth countries, Rust GeoJSON choropleths, antimeridian-safe great-circle routes, Tissot ellipses, 6 basemap presets, and hawkeye locator insets.
+- [Projections and coordinate systems](https://plotato.dev/projections): 51 map projections (HEALPix, Spilhaus, Oblique Mercator, Natural Earth, Robinson, Equal Earth, Winkel Tripel, polar, conic, and a 3D globe). Also covers stereonets, IPF triangles, Smith charts, Skew-T log-P, Poincare disks, quaternary tetrahedra, and broken axes.
+- [Chemistry and spectroscopy](https://plotato.dev/chemistry): Built-in `\ce{...}` formulas, reaction energy diagrams, 1H NMR with integrals, split-scale FT-IR, and MS/MS mirror plots. Also covers cyclic voltammetry, EIS Nyquist and Bode plots, Arrhenius kinetics, tie-lines, and 2D molecules.
+- [Biosciences and clinical](https://plotato.dev/biosciences): Rust Welch and Mann-Whitney brackets, clustermaps, Kaplan-Meier survival, 4PL dose-response, GWAS Manhattan and Miami plots, dotplots, and UpSet. Also covers gene tracks, sequence logos, phylogenies, OncoPrint, waterfall, swimmer, Ramachandran, Circos, and Logicle cytometry.
+- [Dynamical systems](https://plotato.dev/dynamical-systems): Strogatz-style bifurcation diagrams, equilibrium markers, and arrowed phase trajectories in Python, Rust, Julia, and C99.
+
+## Reference
+
+- [Unified API reference](https://plotato.dev/api): Searchable reference for Python Axes, Figure, and top-level calls, Rust `plotato`, Julia `Plotato.jl`, C99 ABI, and all export backends.
+- [Architecture](https://plotato.dev/architecture): Dependency graph of the 13 `plotato-*` crates across 5 layers.

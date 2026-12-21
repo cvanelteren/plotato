@@ -12,7 +12,13 @@ import type { SectionTone } from "../lib/navigation";
 
 interface Props {
   title: string;
+  seoTitle?: string;
   description?: string;
+  ogImage?: string;
+  ogImageAlt?: string;
+  ogType?: "website" | "article";
+  keywords?: string;
+  jsonLd?: Record<string, unknown> | Record<string, unknown>[];
   showSidebarToggle?: boolean;
   hideHeader?: boolean;
   hideFooter?: boolean;
@@ -21,17 +27,40 @@ interface Props {
 
 const {
   title,
-  description = "Serious plots. Silly name. Runs on a potato. Plotato is a pure-Rust scientific plotting engine with GPU acceleration. It has a drop-in Python API for UltraPlot and Matplotlib, native Rust and Julia APIs, and 5 backends.",
+  seoTitle,
+  description = "Fast pure-Rust, GPU-accelerated scientific plotting engine with a drop-in Matplotlib and UltraPlot Python API, Cartopy-free maps, publication PDF/SVG/PNG export, and native Rust and Julia bindings.",
+  ogImage = "/images/showcase_sci_projections.png",
+  ogImageAlt = "Scientific plots rendered natively in Rust by Plotato",
+  ogType = "website",
+  keywords,
+  jsonLd,
   showSidebarToggle = false,
   hideHeader = false,
   hideFooter = false,
   tone = "start",
 } = Astro.props;
 
+const rawTitle = seoTitle ?? title;
 const fullTitle =
-  title === "plotato"
-    ? "plotato: Serious plots. Silly name."
-    : `${title} | plotato`;
+  rawTitle === "plotato"
+    ? "Plotato — Fast Rust Plotting for Python (Matplotlib & UltraPlot Alternative)"
+    : /\bplotato\b/i.test(rawTitle) || rawTitle.includes("|")
+      ? rawTitle
+      : `${rawTitle} | Plotato`;
+
+const siteUrl = Astro.site ?? new URL("https://plotato.dev");
+const baseClean = (import.meta.env.BASE_URL || "/").replace(/\/+$/, "");
+const rawPathname = Astro.url.pathname || "/";
+const normalizedPath =
+  rawPathname === "/" || (baseClean && rawPathname === `${baseClean}/`)
+    ? rawPathname
+    : rawPathname.replace(/\/+$/, "") || "/";
+const canonicalUrl = new URL(normalizedPath, siteUrl).href;
+const ogImageUrl = /^https?:\/\//.test(ogImage)
+  ? ogImage
+  : new URL(withBase(ogImage), siteUrl).href;
+
+const jsonLdItems = jsonLd ? (Array.isArray(jsonLd) ? jsonLd : [jsonLd]) : [];
 ---
 
 <!doctype html>
@@ -40,17 +69,68 @@ const fullTitle =
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
+    {keywords && <meta name="keywords" content={keywords} />}
     <meta name="color-scheme" content="dark" />
     <meta name="theme-color" content="#110e0c" />
+    <link rel="canonical" href={canonicalUrl} />
+
+    <meta property="og:type" content={ogType} />
+    <meta property="og:site_name" content="Plotato" />
+    <meta property="og:url" content={canonicalUrl} />
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
+    <meta property="og:image" content={ogImageUrl} />
+    <meta property="og:image:alt" content={ogImageAlt} />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImageUrl} />
+    <meta name="twitter:image:alt" content={ogImageAlt} />
+
     <link rel="icon" type="image/png" href={withBase("/images/favicon.png")} />
     <title>{fullTitle}</title>
+    {
+      jsonLdItems.map((schema) => (
+        <script
+          type="application/ld+json"
+          set:html={JSON.stringify(schema).replace(/</g, "\\u003c")}
+        />
+      ))
+    }
   </head>
   <body>
     {!hideHeader && <Header showSidebarToggle={showSidebarToggle} />}
     <slot />
     {!hideFooter && <Footer />}
+
+    <dialog class="plt-lightbox" data-lightbox aria-label="Enlarged figure preview">
+      <div class="plt-lightbox-frame" data-lightbox-frame>
+        <div class="plt-lightbox-toolbar">
+          <a
+            href="#"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="plt-lightbox-raw"
+            data-lightbox-raw
+          >
+            Open raw image
+          </a>
+          <button
+            type="button"
+            class="plt-lightbox-close"
+            data-lightbox-close
+            aria-label="Close enlarged figure"
+          >
+            ×
+          </button>
+        </div>
+        <div class="plt-lightbox-stage" data-lightbox-stage>
+          <img src="" alt="" class="plt-lightbox-img" data-lightbox-img />
+        </div>
+        <p class="plt-lightbox-caption" data-lightbox-caption hidden></p>
+      </div>
+    </dialog>
 
     <script is:inline>
       (() => {
@@ -76,6 +156,189 @@ const fullTitle =
         document.addEventListener("keydown", (e) => {
           if (e.key === "Escape") setSidebar(false);
         });
+
+        // Accessible Guides dropdown in Header and hero topnav
+        const dropdowns = Array.from(document.querySelectorAll("[data-nav-dropdown]"));
+        dropdowns.forEach((dd) => {
+          const trigger = dd.querySelector("[data-nav-dropdown-trigger]");
+          const menu = dd.querySelector("[data-nav-dropdown-menu]");
+          if (!trigger || !menu) return;
+          const items = Array.from(menu.querySelectorAll('[role="menuitem"]'));
+
+          const setOpen = (open, focusFirst = false) => {
+            dd.dataset.open = open ? "true" : "false";
+            trigger.setAttribute("aria-expanded", open ? "true" : "false");
+            if (open && focusFirst && items[0]) items[0].focus();
+          };
+
+          trigger.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const isOpen = dd.dataset.open === "true";
+            dropdowns.forEach((other) => {
+              if (other !== dd) {
+                other.dataset.open = "false";
+                other
+                  .querySelector("[data-nav-dropdown-trigger]")
+                  ?.setAttribute("aria-expanded", "false");
+              }
+            });
+            setOpen(!isOpen);
+          });
+
+          trigger.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
+              if (e.key === "ArrowDown") {
+                e.preventDefault();
+                setOpen(true, true);
+              }
+            } else if (e.key === "Escape") {
+              setOpen(false);
+            }
+          });
+
+          menu.addEventListener("keydown", (e) => {
+            const idx = items.indexOf(document.activeElement);
+            if (e.key === "Escape") {
+              e.preventDefault();
+              setOpen(false);
+              trigger.focus();
+            } else if (e.key === "ArrowDown") {
+              e.preventDefault();
+              items[(idx + 1) % items.length]?.focus();
+            } else if (e.key === "ArrowUp") {
+              e.preventDefault();
+              items[(idx - 1 + items.length) % items.length]?.focus();
+            } else if (e.key === "Home") {
+              e.preventDefault();
+              items[0]?.focus();
+            } else if (e.key === "End") {
+              e.preventDefault();
+              items[items.length - 1]?.focus();
+            }
+          });
+
+          dd.addEventListener("focusout", (e) => {
+            if (!dd.contains(e.relatedTarget)) {
+              setOpen(false);
+            }
+          });
+        });
+
+        document.addEventListener("click", (e) => {
+          dropdowns.forEach((dd) => {
+            if (!dd.contains(e.target)) {
+              dd.dataset.open = "false";
+              dd
+                .querySelector("[data-nav-dropdown-trigger]")
+                ?.setAttribute("aria-expanded", "false");
+            }
+          });
+        });
+
+        // Click-to-zoom lightbox for guide & showcase plots
+        const lightbox = document.querySelector("[data-lightbox]");
+        if (lightbox && typeof lightbox.showModal === "function") {
+          const lbImg = lightbox.querySelector("[data-lightbox-img]");
+          const lbRaw = lightbox.querySelector("[data-lightbox-raw]");
+          const lbCaption = lightbox.querySelector("[data-lightbox-caption]");
+          const lbStage = lightbox.querySelector("[data-lightbox-stage]");
+          const lbClose = lightbox.querySelector("[data-lightbox-close]");
+          let lastTrigger = null;
+
+          const skipSrcPattern = /(plotato_logo|favicon|plotato_jump)/i;
+          const candidates = Array.from(
+            document.querySelectorAll(
+              'main figure img, .plt-prose img, .plt-plate img, img[src*="/images/showcase_"], img[src*="/generated/"]'
+            )
+          );
+
+          const isTiny = (img) => {
+            if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+              return img.naturalWidth < 80 && img.naturalHeight < 80;
+            }
+            const attrW = Number(img.getAttribute("width") || 0);
+            const attrH = Number(img.getAttribute("height") || 0);
+            if (attrW > 0 && attrH > 0 && attrW < 80 && attrH < 80) return true;
+            const rect = img.getBoundingClientRect();
+            return rect.width > 0 && rect.height > 0 && rect.width < 80 && rect.height < 80;
+          };
+
+          const openLightbox = (img) => {
+            const src = img.currentSrc || img.getAttribute("src") || "";
+            if (!src || !lbImg || !lbRaw || !lbCaption || !lbStage) return;
+            lastTrigger = img;
+
+            lbImg.src = src;
+            lbImg.alt = img.alt || "Enlarged figure";
+            lbRaw.href = src;
+
+            const fig = img.closest("figure");
+            const figcaption = fig?.querySelector("figcaption");
+            const captionText = (figcaption?.textContent || img.alt || "").trim();
+            if (captionText) {
+              lbCaption.textContent = captionText;
+              lbCaption.hidden = false;
+            } else {
+              lbCaption.textContent = "";
+              lbCaption.hidden = true;
+            }
+
+            const isDarkBacked =
+              Boolean(img.closest(".plt-bm-figure, .plt-cb-plate, .plt-geo-plate")) ||
+              /\/generated\/(benchmarks\/|smart_defaults_plate|dynamical_|geo_)/.test(src);
+            lbStage.dataset.surface = isDarkBacked ? "dark" : "light";
+
+            lightbox.showModal();
+            lbClose?.focus();
+          };
+
+          const closeLightbox = () => {
+            if (lightbox.open) lightbox.close();
+          };
+
+          lightbox.addEventListener("close", () => {
+            if (lastTrigger && typeof lastTrigger.focus === "function") {
+              lastTrigger.focus();
+            }
+            lastTrigger = null;
+          });
+
+          lbClose?.addEventListener("click", closeLightbox);
+          lightbox.addEventListener("click", (e) => {
+            if (e.target === lightbox) closeLightbox();
+          });
+
+          const seen = new Set();
+          candidates.forEach((img) => {
+            if (seen.has(img)) return;
+            seen.add(img);
+            if (img.closest("header, footer, nav, a, [data-no-lightbox], .plt-cap-icon-well")) {
+              return;
+            }
+            if (img.hasAttribute("data-no-lightbox")) return;
+            const src = img.getAttribute("src") || "";
+            if (skipSrcPattern.test(src)) return;
+            if (isTiny(img)) return;
+
+            img.classList.add("plt-zoomable");
+            img.setAttribute("tabindex", "0");
+            img.setAttribute("role", "button");
+            const label = img.alt ? `Enlarge figure: ${img.alt}` : "Enlarge figure";
+            img.setAttribute("aria-label", label);
+            img.title = "Click to enlarge";
+
+            const fig = img.closest("figure");
+            if (fig) fig.classList.add("plt-zoomable-figure");
+
+            img.addEventListener("click", () => openLightbox(img));
+            img.addEventListener("keydown", (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                openLightbox(img);
+              }
+            });
+          });
+        }
 
         // Inject copy buttons onto every rendered code block
         document

@@ -1,6 +1,6 @@
 ---
-import { TOP_NAV } from "../lib/navigation";
-import { isActivePath, withBase } from "../lib/url";
+import { GUIDE_NAV, TOP_NAV, isGuidePath } from "../lib/navigation";
+import { isActivePath, stripBase, withBase } from "../lib/url";
 
 interface Props {
   showSidebarToggle?: boolean;
@@ -8,6 +8,8 @@ interface Props {
 
 const { showSidebarToggle = false } = Astro.props;
 const currentPath = Astro.url.pathname;
+const guideActive = isGuidePath(stripBase(currentPath));
+const [firstNav, ...restNav] = TOP_NAV;
 ---
 
 <header class="plt-header">
@@ -27,7 +29,64 @@ const currentPath = Astro.url.pathname;
 
       <nav class="plt-top-nav" aria-label="Primary navigation">
         {
-          TOP_NAV.map((item) => {
+          firstNav && (
+            <a
+              href={withBase(firstNav.href)}
+              class:list={["plt-nav-link", { "is-active": isActivePath(currentPath, firstNav.href) }]}
+              aria-current={isActivePath(currentPath, firstNav.href) ? "page" : undefined}
+            >
+              {firstNav.label}
+            </a>
+          )
+        }
+
+        <div class="plt-nav-dropdown" data-nav-dropdown>
+          <button
+            type="button"
+            class:list={["plt-nav-link", "plt-nav-dropdown-trigger", { "is-active": guideActive }]}
+            aria-haspopup="menu"
+            aria-expanded="false"
+            data-nav-dropdown-trigger
+          >
+            <span>Guides</span>
+            <svg
+              class="plt-nav-chevron"
+              width="12"
+              height="12"
+              viewBox="0 0 12 12"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M2.5 4.25L6 7.75L9.5 4.25"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+          <div class="plt-nav-dropdown-menu" role="menu" aria-label="Guides" data-nav-dropdown-menu>
+            {
+              GUIDE_NAV.map((item) => {
+                const active = isActivePath(currentPath, item.href);
+                return (
+                  <a
+                    href={withBase(item.href)}
+                    role="menuitem"
+                    class:list={["plt-nav-dropdown-item", { "is-active": active }]}
+                    aria-current={active ? "page" : undefined}
+                  >
+                    {item.label}
+                  </a>
+                );
+              })
+            }
+          </div>
+        </div>
+
+        {
+          restNav.map((item) => {
             const active = isActivePath(currentPath, item.href);
             return (
               <a
@@ -62,7 +121,7 @@ const currentPath = Astro.url.pathname;
       >
         crates.io
       </a>
-      <span class="plt-version">v0.3.0</span>
+      <span class="plt-version">v0.4.0</span>
 
       {
         showSidebarToggle && (
