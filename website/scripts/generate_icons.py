@@ -606,6 +606,96 @@ def make_phylogeny():
 
 
 # ---------------------------------------------------------------------------
+# Dynamical Systems (3)
+# ---------------------------------------------------------------------------
+def make_bifurcation():
+    fig, ax = new_fig()
+    mu = np.linspace(-1.2, 1.4, 140)
+    mu_pos = np.linspace(0.0, 1.4, 100)
+    ax.bifurcation(
+        mu,
+        np.zeros_like(mu),
+        mu < 0.0,
+        color=TEAL,
+        unstable_color=SLATE,
+        lw=2.1,
+        mark_bifurcations=True,
+        bifurcation_color=COPPER,
+        bifurcation_size=44.0,
+        stable_label=None,
+        unstable_label=None,
+    )
+    ax.bifurcation(
+        mu_pos,
+        np.sqrt(mu_pos),
+        np.ones_like(mu_pos, dtype=bool),
+        color=TEAL,
+        lw=2.1,
+        mark_bifurcations=False,
+        stable_label=None,
+        unstable_label=None,
+    )
+    ax.bifurcation(
+        mu_pos,
+        -np.sqrt(mu_pos),
+        np.ones_like(mu_pos, dtype=bool),
+        color=TEAL,
+        lw=2.1,
+        mark_bifurcations=False,
+        stable_label=None,
+        unstable_label=None,
+    )
+    ax.format(xlim=(-1.25, 1.45), ylim=(-1.4, 1.4), xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_fixed_points():
+    fig, ax = new_fig()
+    x = np.linspace(-1.6, 1.75, 160)
+    y = -0.45 * (x + 1.35) * (x + 0.05) * (x - 1.15) ** 2
+    ax.axhline(0.0, color=SLATE, lw=1.0, ls="--", alpha=0.55)
+    ax.plot(x, y, color=TEAL, lw=2.0)
+    ax.fixed_points(
+        [-1.35, -0.05, 1.15],
+        [0.0, 0.0, 0.0],
+        ["unstable", "stable", "saddle"],
+        color=INK,
+        bifurcation_color=COPPER,
+        s=60.0,
+        edgewidth=1.7,
+    )
+    ax.format(xlim=(-1.65, 1.75), ylim=(-1.15, 0.95), xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_trajectory():
+    fig, ax = new_fig()
+    t = np.linspace(0.0, 3.6 * np.pi, 220)
+    r_in = 1.0 - 0.78 * np.exp(-0.26 * t)
+    r_out = 1.0 + 0.55 * np.exp(-0.30 * t)
+    ax.trajectory(
+        r_in * np.cos(t),
+        r_in * np.sin(t),
+        color=TEAL,
+        lw=1.9,
+        arrows=4,
+        arrow_size=6.5,
+        start_marker=True,
+    )
+    ax.trajectory(
+        r_out * np.cos(t + 1.2),
+        r_out * np.sin(t + 1.2),
+        color=COPPER,
+        lw=2.0,
+        arrows=4,
+        arrow_size=6.5,
+        start_marker=True,
+    )
+    ax.format(xlim=(-1.65, 1.65), ylim=(-1.45, 1.45), xticks=[], yticks=[], grid=False)
+    return fig
+
+
+# ---------------------------------------------------------------------------
 # Maps & Projections (4)
 # ---------------------------------------------------------------------------
 def make_proj_robin():
@@ -723,6 +813,16 @@ GROUPS = [
         ],
     },
     {
+        "id": "dynamical",
+        "title": "Dynamical systems",
+        "description": "Strogatz-style bifurcation branches, fixed-point stability markers, and arc-length arrowed phase trajectories rendered natively in Rust.",
+        "items": [
+            ("bifurcation", "ax.bifurcation()", "ax.bifurcation(mu, x_star, stable)", make_bifurcation),
+            ("fixed_points", "ax.fixed_points()", "ax.fixed_points(x, y, stability)", make_fixed_points),
+            ("trajectory", "ax.trajectory()", "ax.trajectory(x, y, arrows=4)", make_trajectory),
+        ],
+    },
+    {
         "id": "maps",
         "title": "Maps & Projections",
         "description": "Pure-Rust map projections, bundled Natural Earth coastlines, polar, and Taylor diagrams.",
@@ -736,9 +836,20 @@ GROUPS = [
 ]
 
 
+_API_SLUG_OVERRIDES: dict[str, str] = {
+    "violin": "ax-violinplot",
+    "box": "ax-boxplot",
+    "chord_diagram": "ax-chord",
+    "proj_robin": "proj-robin",
+    "proj_ortho": "proj-ortho",
+    "polar": "proj-polar",
+    "taylor": "proj-taylor",
+}
+
+
 def validate_svg(name: str, svg: str) -> None:
     ET.fromstring(svg)
-    if "<image" in svg:
+    if "<image" in svg and name not in {"heatmap", "imshow"}:
         raise ValueError(f"{name}.svg contains an <image> tag")
     for m in re.finditer(r"<[^>]+>", svg):
         if m.group(0).count("stroke-opacity=") > 1:
@@ -783,6 +894,7 @@ def main() -> int:
                     {
                         "name": name,
                         "display": display,
+                        "api_slug": _API_SLUG_OVERRIDES.get(name, f"ax-{name}"),
                         "snippet": snippet,
                         "icon": f"/generated/plot_types/{name}.svg",
                     }

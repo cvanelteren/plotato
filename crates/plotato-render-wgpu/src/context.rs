@@ -98,7 +98,7 @@ impl MarkerInstance {
     };
 }
 
-/// Map a [`MarkerShape`] to its WGSL SDF shape identifier (`0..=8`).
+/// Map a [`MarkerShape`] to its WGSL SDF shape identifier (`0..=9`).
 #[inline]
 pub fn marker_shape_id(shape: MarkerShape) -> Option<u32> {
     match shape {
