@@ -1,6 +1,10 @@
 {
+  "biosciences_suite": "21810da12a07bfd8a18399c8cd49985e",
+  "chemistry_suite": "b9767112d4570dd289cb8e24e9ef3655",
   "dark_log_fill_between": "a0cd20ce8413f38ead605aa186e80a83",
+  "geo_extended_projections": "74b3cf45970d58e7ba8d849c35b74379",
   "histogram_baseline": "df9acc5d89b432cfd1c10cba0e92a89d",
   "line_scatter_legend": "8d62b1a02d07835aa2e487ac39559b13",
-  "multi_subplot_heatmap_colorbar": "6db5c09bda3365c87df49d697718a2a5"
+  "multi_subplot_heatmap_colorbar": "6db5c09bda3365c87df49d697718a2a5",
+  "sci_projections_suite": "ddea81b7b11a0dcfa745c8ff5712904e"
 }
