@@ -167,6 +167,18 @@ impl Colormap {
     }
 }
 
+/// Look up a built-in colormap by name, supporting `_r` (reversal), `_s` (180° cyclic shift),
+/// and arbitrary combinations thereof (e.g. `"twilight_s"`, `"phase_s"`, `"hsv_r_s"`,
+/// `"twilight_s_r"`, `"BuRd_s"`).
+pub fn get_colormap(name: &str) -> Result<Colormap, StyleError> {
+    Colormap::by_name(name)
+}
+
+/// Validate that `name` resolves to a known built-in colormap (including `_r` / `_s` suffixes).
+pub fn validate_colormap(name: &str) -> Result<(), StyleError> {
+    Colormap::by_name(name).map(|_| ())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -333,5 +345,89 @@ mod tests {
             Colormap::by_name("does_not_exist"),
             Err(StyleError::UnknownColormap(_))
         ));
+    }
+
+    #[test]
+    fn cyclic_shift_suffix_and_combinations() {
+        for valid in [
+            "twilight_s",
+            "twilight_S",
+            "phase_s",
+            "hsv_r_s",
+            "hsv_s_r",
+            "twilight_s_r",
+            "twilight_r_s",
+            "BuRd_s",
+            "twilight_s_s",
+            "hsv_r_r",
+        ] {
+            assert!(
+                validate_colormap(valid).is_ok(),
+                "expected valid colormap {valid}"
+            );
+        }
+
+        // 180-degree cyclic shift: sample(0.0) of twilight_s matches sample(0.5) of twilight
+        let tw = get_colormap("twilight").unwrap();
+        let tw_s = get_colormap("twilight_s").unwrap();
+        assert_eq!(tw_s.sample(0.0).to_rgba8(), tw.sample(0.5).to_rgba8());
+        assert_eq!(tw_s.sample(1.0).to_rgba8(), tw.sample(0.5).to_rgba8());
+        let c0 = tw_s.sample(0.0);
+        let c_mid = tw.sample(0.5);
+        let half_lsb = 0.5 / 255.0 + 1e-6;
+        assert!((c0.r - c_mid.r).abs() <= half_lsb);
+        assert!((c0.g - c_mid.g).abs() <= half_lsb);
+        assert!((c0.b - c_mid.b).abs() <= half_lsb);
+        assert!((c0.a - c_mid.a).abs() <= half_lsb);
+        assert_eq!(tw_s.sample(0.5).to_rgba8(), tw.sample(0.0).to_rgba8());
+
+        // phase_s and BuRd_s
+        let phase = get_colormap("phase").unwrap();
+        let phase_s = get_colormap("phase_s").unwrap();
+        assert_eq!(phase_s.sample(0.0).to_rgba8(), phase.sample(0.5).to_rgba8());
+        let burd = get_colormap("BuRd").unwrap();
+        let burd_s = get_colormap("BuRd_s").unwrap();
+        assert_eq!(burd_s.sample(0.0).to_rgba8(), burd.sample(0.5).to_rgba8());
+        assert_eq!(burd_s.lut, get_colormap("RdBu_r_s").unwrap().lut);
+
+        // _r_s and _s_r combinations commute for 180-degree shift
+        let hsv_rs = get_colormap("hsv_r_s").unwrap();
+        let hsv_sr = get_colormap("hsv_s_r").unwrap();
+        assert_eq!(hsv_rs.lut, hsv_sr.lut);
+        let tw_rs = get_colormap("twilight_r_s").unwrap();
+        let tw_sr = get_colormap("twilight_s_r").unwrap();
+        assert_eq!(tw_rs.lut, tw_sr.lut);
+        assert_eq!(tw_rs.sample(0.0).to_rgba8(), tw.sample(0.5).to_rgba8());
+
+        // Double shift or double reversal cancels back to the base colormap
+        assert_eq!(get_colormap("twilight_s_s").unwrap().lut, tw.lut);
+        assert_eq!(
+            get_colormap("hsv_r_r").unwrap().lut,
+            get_colormap("hsv").unwrap().lut
+        );
+
+        // Invalid names with or without suffixes must error
+        for invalid in [
+            "",
+            "_s",
+            "_r",
+            "_r_s",
+            "_s_r",
+            "does_not_exist_s",
+            "does_not_exist_r_s",
+            "twilight_x",
+        ] {
+            assert!(
+                matches!(
+                    validate_colormap(invalid),
+                    Err(StyleError::UnknownColormap(_))
+                ),
+                "expected UnknownColormap for {invalid:?}"
+            );
+            assert!(
+                matches!(get_colormap(invalid), Err(StyleError::UnknownColormap(_))),
+                "expected UnknownColormap for {invalid:?}"
+            );
+        }
     }
 }
