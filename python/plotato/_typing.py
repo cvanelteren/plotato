@@ -69,6 +69,17 @@ ViolinSide: TypeAlias = Literal["both", "low", "high"]
 
 BackendName: TypeAlias = Literal["wgpu", "cpu", "svg", "pdf", "typst", "html"]
 
+BasemapName: TypeAlias = Literal[
+    "physical",
+    "dark",
+    "minimal",
+    "voyager",
+    "ocean",
+    "blueprint",
+]
+
+ScalebarUnits: TypeAlias = Literal["km", "mi"]
+
 StabilityKind: TypeAlias = Literal["stable", "unstable", "saddle", "bifurcation"]
 
 ScaleName: TypeAlias = Literal[
@@ -164,7 +175,6 @@ class AxesExtraFormatKwargs(TypedDict, total=False):
     abcsize: float | str | None
     abcweight: str | None
     abccolor: str | None
-    basemap: Any
     xticklabelpad: float | str | None
     yticklabelpad: float | str | None
     xlabelpad: float | str | None
@@ -397,7 +407,7 @@ class _FigureAxesBroadcastKwargs(TypedDict, total=False):
     dms: bool | None
     round: bool | None
     round_boundary: bool | None
-    basemap: Any
+    basemap: BasemapName | str | None
     # Super-axis labels (optional convenience aliases)
     supxlabel: str | None
     supylabel: str | None
@@ -529,12 +539,14 @@ __all__ = [
     "AxesFormatKwargs",
     "AxisLimit",
     "BackendName",
+    "BasemapName",
     "ExtendKind",
     "FigureFormatKwargs",
     "LegendLoc",
     "OrientationKind",
     "PanelSide",
     "ScaleName",
+    "ScalebarUnits",
     "StabilityKind",
     "StepWhere",
     "TickDir",
