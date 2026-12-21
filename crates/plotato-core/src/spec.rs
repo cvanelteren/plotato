@@ -1015,6 +1015,256 @@ pub enum AxesProjection {
     },
 }
 
+/// Curated cartographic basemap color & feature presets for geographic axes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BasemapPreset {
+    /// Natural Earth-inspired physical atlas (warm parchment land, soft azure ocean, slate coastlines, crisp rivers & lakes).
+    Physical,
+    /// Modern dark-mode cartography (deep midnight ocean, charcoal land, cool steel coastlines & muted graticules).
+    Dark,
+    /// Clean Positron/minimal publication basemap (alabaster land, whisper-light ocean, delicate hairline borders).
+    Minimal,
+    /// CARTO Voyager-inspired editorial basemap (warm linen land, pastel marine ocean, warm taupe borders, clear hydrography).
+    Voyager,
+    /// Oceanographic/marine focus (rich pelagic cerulean ocean, muted neutral stone land, crisp nautical linework).
+    Ocean,
+    /// Architectural cyanotype / blueprint map (deep Prussian blue ocean, cobalt land, luminous ice-white linework).
+    Blueprint,
+}
+
+/// Resolved palette and feature toggles for a [`BasemapPreset`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BasemapStyle {
+    pub land: bool,
+    pub land_color: Color,
+    pub ocean: bool,
+    pub ocean_color: Color,
+    pub coastlines: bool,
+    pub coastlines_color: Color,
+    pub borders: bool,
+    pub borders_color: Color,
+    pub lakes: bool,
+    pub lakes_color: Color,
+    pub rivers: bool,
+    pub rivers_color: Color,
+    pub gridlines: bool,
+    pub gridlines_color: Color,
+    pub minor_gridlines: bool,
+    pub frame_color: Color,
+}
+
+impl BasemapPreset {
+    /// Parse a basemap preset name (case-insensitive, supports common cartographic aliases).
+    pub fn from_name(name: &str) -> Result<Self, CoreError> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "physical" | "natural" | "atlas" | "terrain" | "earth" => Ok(Self::Physical),
+            "dark" | "darkmatter" | "dark_matter" | "dark-matter" | "night" => Ok(Self::Dark),
+            "minimal" | "light" | "positron" | "clean" | "grayscale" | "greyscale" => {
+                Ok(Self::Minimal)
+            }
+            "voyager" | "editorial" | "carto" | "streets" => Ok(Self::Voyager),
+            "ocean" | "marine" | "bathymetry" | "sea" | "nautical" => Ok(Self::Ocean),
+            "blueprint" | "cyanotype" | "technical" | "drafting" => Ok(Self::Blueprint),
+            other => Err(CoreError::InvalidSpec(format!(
+                "invalid basemap preset {other:?}; expected 'physical', 'dark', 'minimal', 'voyager', 'ocean', or 'blueprint'"
+            ))),
+        }
+    }
+
+    /// Return the canonical lowercase preset name.
+    pub fn canonical_name(self) -> &'static str {
+        match self {
+            Self::Physical => "physical",
+            Self::Dark => "dark",
+            Self::Minimal => "minimal",
+            Self::Voyager => "voyager",
+            Self::Ocean => "ocean",
+            Self::Blueprint => "blueprint",
+        }
+    }
+
+    /// Return all 6 built-in basemap presets.
+    pub fn all() -> &'static [Self] {
+        &[
+            Self::Physical,
+            Self::Dark,
+            Self::Minimal,
+            Self::Voyager,
+            Self::Ocean,
+            Self::Blueprint,
+        ]
+    }
+
+    /// Resolve the coordinated cartographic palette and feature visibility for this preset.
+    pub fn style(self) -> BasemapStyle {
+        match self {
+            Self::Physical => BasemapStyle {
+                land: true,
+                land_color: Color::from_rgba8(236, 232, 221, 255),
+                ocean: true,
+                ocean_color: Color::from_rgba8(203, 227, 244, 255),
+                coastlines: true,
+                coastlines_color: Color::from_rgba8(79, 98, 114, 255),
+                borders: true,
+                borders_color: Color::from_rgba8(141, 136, 124, 255),
+                lakes: true,
+                lakes_color: Color::from_rgba8(183, 215, 238, 255),
+                rivers: true,
+                rivers_color: Color::from_rgba8(108, 163, 204, 255),
+                gridlines: true,
+                gridlines_color: Color::from_rgba8(109, 131, 150, 115),
+                minor_gridlines: false,
+                frame_color: Color::from_rgba8(55, 65, 81, 255),
+            },
+            Self::Dark => BasemapStyle {
+                land: true,
+                land_color: Color::from_rgba8(31, 41, 55, 255),
+                ocean: true,
+                ocean_color: Color::from_rgba8(17, 24, 39, 255),
+                coastlines: true,
+                coastlines_color: Color::from_rgba8(75, 94, 116, 255),
+                borders: true,
+                borders_color: Color::from_rgba8(55, 70, 89, 255),
+                lakes: true,
+                lakes_color: Color::from_rgba8(20, 33, 51, 255),
+                rivers: false,
+                rivers_color: Color::from_rgba8(45, 88, 120, 255),
+                gridlines: true,
+                gridlines_color: Color::from_rgba8(100, 116, 139, 90),
+                minor_gridlines: false,
+                frame_color: Color::from_rgba8(148, 163, 184, 255),
+            },
+            Self::Minimal => BasemapStyle {
+                land: true,
+                land_color: Color::from_rgba8(233, 237, 242, 255),
+                ocean: true,
+                ocean_color: Color::from_rgba8(248, 250, 252, 255),
+                coastlines: true,
+                coastlines_color: Color::from_rgba8(148, 163, 184, 255),
+                borders: true,
+                borders_color: Color::from_rgba8(203, 213, 225, 255),
+                lakes: true,
+                lakes_color: Color::from_rgba8(241, 245, 249, 255),
+                rivers: false,
+                rivers_color: Color::from_rgba8(203, 213, 225, 255),
+                gridlines: false,
+                gridlines_color: Color::from_rgba8(148, 163, 184, 76),
+                minor_gridlines: false,
+                frame_color: Color::from_rgba8(100, 116, 139, 255),
+            },
+            Self::Voyager => BasemapStyle {
+                land: true,
+                land_color: Color::from_rgba8(244, 241, 234, 255),
+                ocean: true,
+                ocean_color: Color::from_rgba8(212, 233, 247, 255),
+                coastlines: true,
+                coastlines_color: Color::from_rgba8(118, 147, 168, 255),
+                borders: true,
+                borders_color: Color::from_rgba8(184, 175, 162, 255),
+                lakes: true,
+                lakes_color: Color::from_rgba8(196, 225, 245, 255),
+                rivers: true,
+                rivers_color: Color::from_rgba8(126, 182, 220, 255),
+                gridlines: true,
+                gridlines_color: Color::from_rgba8(138, 160, 178, 96),
+                minor_gridlines: false,
+                frame_color: Color::from_rgba8(71, 85, 105, 255),
+            },
+            Self::Ocean => BasemapStyle {
+                land: true,
+                land_color: Color::from_rgba8(220, 218, 211, 255),
+                ocean: true,
+                ocean_color: Color::from_rgba8(184, 216, 238, 255),
+                coastlines: true,
+                coastlines_color: Color::from_rgba8(56, 85, 110, 255),
+                borders: false,
+                borders_color: Color::from_rgba8(167, 164, 156, 255),
+                lakes: true,
+                lakes_color: Color::from_rgba8(168, 205, 232, 255),
+                rivers: true,
+                rivers_color: Color::from_rgba8(91, 148, 190, 255),
+                gridlines: true,
+                gridlines_color: Color::from_rgba8(74, 115, 150, 102),
+                minor_gridlines: true,
+                frame_color: Color::from_rgba8(43, 69, 91, 255),
+            },
+            Self::Blueprint => BasemapStyle {
+                land: true,
+                land_color: Color::from_rgba8(22, 58, 102, 255),
+                ocean: true,
+                ocean_color: Color::from_rgba8(12, 36, 66, 255),
+                coastlines: true,
+                coastlines_color: Color::from_rgba8(216, 240, 255, 255),
+                borders: true,
+                borders_color: Color::from_rgba8(126, 180, 220, 255),
+                lakes: true,
+                lakes_color: Color::from_rgba8(14, 43, 77, 255),
+                rivers: true,
+                rivers_color: Color::from_rgba8(137, 196, 238, 255),
+                gridlines: true,
+                gridlines_color: Color::from_rgba8(147, 197, 253, 108),
+                minor_gridlines: true,
+                frame_color: Color::from_rgba8(219, 234, 254, 255),
+            },
+        }
+    }
+}
+
+impl AxesProjection {
+    /// Apply a curated [`BasemapPreset`] directly to a `Geo` or `Globe3D` projection.
+    pub fn apply_basemap(&mut self, preset: BasemapPreset) {
+        let s = preset.style();
+        match self {
+            Self::Geo {
+                show_coastlines,
+                show_graticules,
+                ocean_color,
+                land_color,
+                show_borders,
+                show_rivers,
+                show_lakes,
+                show_minor_graticules,
+                coast_color,
+                border_color,
+                river_color,
+                lake_color,
+                ..
+            } => {
+                *land_color = s.land.then_some(s.land_color);
+                *ocean_color = s.ocean.then_some(s.ocean_color);
+                *show_coastlines = s.coastlines;
+                *coast_color = Some(s.coastlines_color);
+                *show_borders = s.borders;
+                *border_color = Some(s.borders_color);
+                *show_lakes = s.lakes;
+                *lake_color = Some(s.lakes_color);
+                *show_rivers = s.rivers;
+                *river_color = Some(s.rivers_color);
+                *show_graticules = s.gridlines;
+                *show_minor_graticules = Some(s.minor_gridlines);
+            }
+            Self::Globe3D {
+                show_coastlines,
+                show_graticules,
+                ocean_color,
+                land_color,
+                show_borders,
+                show_rivers,
+                ..
+            } => {
+                *land_color = s.land_color;
+                *ocean_color = s.ocean_color;
+                *show_coastlines = s.coastlines;
+                *show_borders = s.borders;
+                *show_rivers = s.rivers;
+                *show_graticules = s.gridlines;
+            }
+            _ => {}
+        }
+    }
+}
+
 fn default_taylor_quadrant() -> u8 {
     1
 }
@@ -1363,6 +1613,19 @@ impl AxesSpec {
 
     pub fn set_ylim(&mut self, min: f64, max: f64) -> &mut Self {
         self.config.ylim = Some((min, max));
+        self
+    }
+
+    /// Apply a curated cartographic [`BasemapPreset`] to this axes in one ergonomic call,
+    /// coordinating land, ocean, coastlines, borders, lakes, rivers, graticules, gridline color,
+    /// canvas facecolor, and frame/tick contrast colors.
+    pub fn apply_basemap(&mut self, preset: BasemapPreset) -> &mut Self {
+        let s = preset.style();
+        self.projection.apply_basemap(preset);
+        self.config.facecolor = Some(s.ocean_color);
+        self.config.grid_color = Some(s.gridlines_color);
+        self.config.x_color = Some(s.frame_color);
+        self.config.y_color = Some(s.frame_color);
         self
     }
 
@@ -1946,6 +2209,9 @@ pub struct AxesConfig {
     /// strictly from in-bounds data points.
     #[serde(default)]
     pub inbounds: bool,
+    /// Optional per-axes gridline / graticule color override (set e.g. by [`BasemapPreset`]).
+    #[serde(default)]
+    pub grid_color: Option<Color>,
 }
 
 impl Default for AxesConfig {
@@ -2028,6 +2294,7 @@ impl Default for AxesConfig {
             abc_bbox: false,
             spine_offsets: Vec::new(),
             inbounds: false,
+            grid_color: None,
         }
     }
 }
@@ -4259,5 +4526,110 @@ mod tests {
         );
         assert!(cmap_fig.validate_colormap("MyCyclic_s").is_ok());
         assert!(cmap_fig.validate_colormap("MyCyclic_r_s").is_ok());
+    }
+
+    #[test]
+    fn basemap_preset_from_name_and_apply_basemap() {
+        // Canonical names and aliases
+        assert_eq!(
+            BasemapPreset::from_name("physical").unwrap(),
+            BasemapPreset::Physical
+        );
+        assert_eq!(
+            BasemapPreset::from_name("Atlas").unwrap(),
+            BasemapPreset::Physical
+        );
+        assert_eq!(
+            BasemapPreset::from_name("dark_matter").unwrap(),
+            BasemapPreset::Dark
+        );
+        assert_eq!(
+            BasemapPreset::from_name("positron").unwrap(),
+            BasemapPreset::Minimal
+        );
+        assert_eq!(
+            BasemapPreset::from_name("VOYAGER").unwrap(),
+            BasemapPreset::Voyager
+        );
+        assert_eq!(
+            BasemapPreset::from_name("marine").unwrap(),
+            BasemapPreset::Ocean
+        );
+        assert_eq!(
+            BasemapPreset::from_name("cyanotype").unwrap(),
+            BasemapPreset::Blueprint
+        );
+        assert!(BasemapPreset::from_name("unknown_basemap").is_err());
+
+        for &preset in BasemapPreset::all() {
+            assert_eq!(
+                BasemapPreset::from_name(preset.canonical_name()).unwrap(),
+                preset
+            );
+            let style = preset.style();
+            let mut fig = FigureSpec::subplots(1, 1);
+            fig.axes[0].projection = AxesProjection::Geo {
+                projection: GeoProjection::Robinson,
+                show_coastlines: false,
+                show_graticules: false,
+                ocean_color: None,
+                land_color: None,
+                show_borders: false,
+                show_rivers: false,
+                center_lon: 0.0,
+                lonlim: None,
+                latlim: None,
+                boundinglat: None,
+                lon_step: None,
+                lat_step: None,
+                show_labels: false,
+                show_lon_labels: None,
+                show_lat_labels: None,
+                dms: false,
+                show_lakes: false,
+                round_boundary: true,
+                show_minor_graticules: None,
+                coast_color: None,
+                border_color: None,
+                river_color: None,
+                lake_color: None,
+                show_innerborders: false,
+                innerborders_color: None,
+            };
+            fig.axes[0].apply_basemap(preset);
+            assert!(fig.validate().is_ok());
+            assert_eq!(fig.axes[0].config.facecolor, Some(style.ocean_color));
+            assert_eq!(fig.axes[0].config.grid_color, Some(style.gridlines_color));
+            assert_eq!(fig.axes[0].config.x_color, Some(style.frame_color));
+            match &fig.axes[0].projection {
+                AxesProjection::Geo {
+                    show_coastlines,
+                    show_graticules,
+                    ocean_color,
+                    land_color,
+                    show_borders,
+                    show_rivers,
+                    show_lakes,
+                    coast_color,
+                    border_color,
+                    river_color,
+                    lake_color,
+                    ..
+                } => {
+                    assert_eq!(*show_coastlines, style.coastlines);
+                    assert_eq!(*show_graticules, style.gridlines);
+                    assert_eq!(*ocean_color, Some(style.ocean_color));
+                    assert_eq!(*land_color, Some(style.land_color));
+                    assert_eq!(*show_borders, style.borders);
+                    assert_eq!(*show_rivers, style.rivers);
+                    assert_eq!(*show_lakes, style.lakes);
+                    assert_eq!(*coast_color, Some(style.coastlines_color));
+                    assert_eq!(*border_color, Some(style.borders_color));
+                    assert_eq!(*river_color, Some(style.rivers_color));
+                    assert_eq!(*lake_color, Some(style.lakes_color));
+                }
+                other => panic!("expected Geo projection, got {other:?}"),
+            }
+        }
     }
 }

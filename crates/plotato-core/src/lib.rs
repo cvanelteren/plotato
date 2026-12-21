@@ -3,6 +3,7 @@
 pub mod backend;
 pub mod camera;
 pub mod card;
+pub mod carto;
 pub mod categorical;
 pub mod circular;
 pub mod distributions;
@@ -20,6 +21,10 @@ pub mod ticks;
 pub use backend::{BackendKind, RenderBackend, RenderOptions, RenderOutput};
 pub use camera::Camera3D;
 pub use card::{CardSpec, add_curved_arrow, add_rounded_rect, apply_card, rounded_rect_points};
+pub use carto::{
+    GeoScalebarConfig, GreatCircleConfig, NorthArrowConfig, ScalebarUnit, TissotConfig,
+    apply_geo_scalebar, apply_great_circle, apply_north_arrow, apply_tissot,
+};
 pub use categorical::{
     BeeswarmConfig, GroupedBoxConfig, GroupedSeriesLayout, GroupedViolinConfig, apply_beeswarm,
     apply_beeswarm_with_theme, apply_grouped_boxplot, apply_grouped_violin,
