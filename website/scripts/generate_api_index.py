@@ -18,10 +18,12 @@ from pathlib import Path
 from typing import Any
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(REPO_ROOT / "python") not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT / "python"))
-
-import plotato as plt  # noqa: E402
+try:
+    import plotato as plt  # noqa: E402
+except ImportError:
+    if str(REPO_ROOT / "python") not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT / "python"))
+    import plotato as plt  # noqa: E402
 from plotato import extra_plots, plot3d, plot_types  # noqa: E402
 from plotato.axes import Axes  # noqa: E402
 from plotato.figure import Figure  # noqa: E402
@@ -101,6 +103,12 @@ ICON_MAP: dict[str, str] = {
     "ecdf": "/generated/plot_types/ecdf.svg",
     "kde": "/generated/plot_types/kde.svg",
     "kdeplot": "/generated/plot_types/kde.svg",
+    "volcano": "/generated/plot_types/volcano.svg",
+    "forest": "/generated/plot_types/forest.svg",
+    "qqplot": "/generated/plot_types/qqplot.svg",
+    "bland_altman": "/generated/plot_types/bland_altman.svg",
+    "parallel_coords": "/generated/plot_types/parallel_coords.svg",
+    "parallel_coordinates": "/generated/plot_types/parallel_coords.svg",
     # 2D & scalar fields
     "contour": "/generated/plot_types/contour.svg",
     "clabel": "/generated/plot_types/contour.svg",
@@ -139,6 +147,11 @@ ICON_MAP: dict[str, str] = {
     "circos": "/generated/plot_types/circos.svg",
     "circos_bed": "/generated/plot_types/circos.svg",
     "bed": "/generated/plot_types/circos.svg",
+    # Dynamical systems
+    "fixed_points": "/generated/plot_types/fixed_points.svg",
+    "equilibria": "/generated/plot_types/fixed_points.svg",
+    "bifurcation": "/generated/plot_types/bifurcation.svg",
+    "trajectory": "/generated/plot_types/trajectory.svg",
     # 3D plotting
     "plot3d": "/generated/plot_types/plot3d.svg",
     "line3d": "/generated/plot_types/plot3d.svg",
@@ -320,6 +333,46 @@ COMMON_PARAM_DOCS: dict[str, str] = {
     "yscale": "Y-axis scale ('linear', 'log', 'symlog', 'logit', etc.).",
     "grid": "Toggle major gridlines (True or False).",
     "zorder": "Drawing layer order (higher values draw on top).",
+    "log2fc": "Log2 fold-change values for each feature on the x-axis.",
+    "pvalues": "Raw or adjusted p-values plotted as -log10(p) on the y-axis.",
+    "fc_thresh": "Absolute log2 fold-change threshold separating significant points.",
+    "p_thresh": "Significance p-value threshold for the horizontal cutoff line.",
+    "top_n_labels": "Maximum number of top significant points to annotate with labels.",
+    "estimates": "Point estimates (effect sizes, odds ratios, or mean differences) for each study.",
+    "ci_low": "Lower confidence interval bounds matching estimates.",
+    "ci_high": "Upper confidence interval bounds matching estimates.",
+    "weights": "Optional study weights scaling square marker area.",
+    "null_value": "Reference null-effect coordinate for the vertical dashed line (0.0 or 1.0).",
+    "show_pooled": "Compute and append a pooled inverse-variance summary diamond when True.",
+    "samples": "1D sample values compared against theoretical Normal quantiles.",
+    "quartile_line": "Fit the reference line through the 25th and 75th percentiles when True.",
+    "show_ci": "Draw a pointwise normal confidence band around the reference line when True.",
+    "ci_level": "Confidence level for the Q-Q band (default 0.95).",
+    "m1": "First measurement array for Bland-Altman method comparison.",
+    "m2": "Second paired measurement array compared against m1.",
+    "loa_sd": "Standard deviation multiplier for limits of agreement (default 1.96).",
+    "columns": "Ordered axis labels for each column in a parallel coordinates plot.",
+    "curved": "Connect adjacent axes with smooth cubic Bezier curves when True.",
+    "split": "When True with exactly 2 hue levels, draw paired back-to-back split half violins (first hue on 'low', second on 'high') sharing each category position.",
+    "stability": "Per-point stability classification sequence: 'stable' (filled circle), 'unstable' (open circle), 'saddle' / 'half-stable' (left half-filled circle), 'bifurcation' (diamond), bool, or integer code (1, -1, 0, 2).",
+    "stable": "Boolean or integer sequence (True/non-zero = stable solid segment, False/0 = unstable dashed segment) matching x and y.",
+    "bifurcation_color": "Accent color for bifurcation diamond markers (defaults to warm copper #d95f2b).",
+    "bifurcation_size": "Marker area in points squared for automatically placed bifurcation diamonds (default 48.0).",
+    "show_legend": "Attach legend entries for each stability class present when True (defaults to True when legend= is set).",
+    "stable_label": "Legend label attached to stable fixed points or the first stable bifurcation branch (default 'Stable').",
+    "unstable_label": "Legend label attached to unstable fixed points or the first unstable bifurcation branch (default 'Unstable').",
+    "saddle_label": "Legend label attached to saddle / half-stable fixed points (default 'Saddle / half-stable').",
+    "bifurcation_label": "Legend label attached to bifurcation diamond markers (default 'Bifurcation').",
+    "unstable_color": "Optional separate stroke color for unstable bifurcation segments (defaults to color).",
+    "unstable_ls": "Shorthand linestyle for unstable bifurcation segments (default '--').",
+    "unstable_linestyle": "Line style for unstable bifurcation segments (overrides unstable_ls when set).",
+    "mark_bifurcations": "Automatically place bifurcation diamond markers at stability-flip transitions when True (default True).",
+    "arrows": "Number of evenly spaced directional arrowheads placed along normalized arc length (default 3).",
+    "n_arrows": "Alias for arrows specifying the number of arc-length directional arrowheads (overrides arrows when set).",
+    "arrow_positions": "Optional explicit sequence of normalized arc-length fractions in (0, 1) overriding arrows / n_arrows.",
+    "start_marker": "Draw an open circle marker at the trajectory's initial state when True.",
+    "end_marker": "Draw a filled circle marker at the trajectory's final state when True.",
+    "backend": "Target render backend ('auto', 'wgpu-quality', 'wgpu-fast', 'cpu', 'svg', 'pdf', 'typst', 'html').",
     "kwargs": "Additional formatting, styling, or backend keyword arguments.",
     "args": "Positional data or format-string arguments.",
 }
@@ -691,17 +744,68 @@ fig.save("pie.svg")""",
         "returns": "Pie wedge artists.",
     },
     "ax.violinplot": {
-        "notes": "Computes Gaussian KDE envelopes and inner quartile bars natively in Rust for fast multi-group comparisons.",
+        "notes": "Computes Gaussian KDE envelopes and inner quartile bars natively in Rust across SVG, PDF, PNG, and WGPU backends. Supports single-sided half violins via side='low' or side='high', tidy data=/x=/y=/hue= dodged grouping, and paired back-to-back split violins via split=True when hue has two levels. Rust equivalent: AxesHandle::violin_with_side.",
+        "param_docs": {
+            "side": "Which half of each KDE envelope to draw: 'both' (default full symmetric violin), 'low' (left/bottom half), or 'high' (right/top half).",
+            "split": "When True with a 2-level hue/by grouping, draw paired back-to-back split half violins (first hue on 'low', second on 'high') sharing each category position.",
+            "hue": "Grouping variable used to dodge violins by color, or pair two levels back-to-back when split=True.",
+            "by": "Alias for hue grouping.",
+        },
         "example": """import numpy as np
 import plotato as plt
 
 rng = np.random.default_rng(3)
-groups = [rng.normal(mu, s, 160) for mu, s in [(0.8, 0.5), (1.7, 0.7), (1.3, 0.4)]]
+n = 140
+data = {
+    "cohort": ["A"] * (2 * n) + ["B"] * (2 * n),
+    "arm": (["Control"] * n + ["Treated"] * n) * 2,
+    "score": np.concatenate([
+        rng.normal(0.9, 0.5, n),
+        rng.normal(1.6, 0.55, n),
+        rng.normal(1.3, 0.45, n),
+        rng.normal(2.1, 0.6, n),
+    ]),
+}
 
-fig, ax = plt.subplots(refwidth=3.4)
-ax.violinplot(groups)
-ax.format(ylabel="value", title="Violin plot")
+fig, axs = plt.subplots(ncols=2, refwidth=3.2)
+axs[0].violinplot([rng.normal(1.0, 0.5, n), rng.normal(1.8, 0.6, n)], side="high")
+axs[0].format(ylabel="score", title="Half violins (side='high')")
+
+axs[1].violinplot(data=data, x="cohort", y="score", hue="arm", split=True)
+axs[1].legend(loc="ul")
+axs[1].format(title="Paired split violins (split=True)")
 fig.save("violin.svg")""",
+        "returns": "Violin artist collection.",
+    },
+    "ax.violin": {
+        "notes": "UltraPlot-style alias for ax.violinplot(). Renders native Rust Gaussian KDE violins with optional inner quartile boxes, single-sided half violins via side='low' | 'high', and paired back-to-back split violins via hue=... with split=True. Rust equivalent: AxesHandle::violin_with_side.",
+        "param_docs": {
+            "side": "Which half of each KDE envelope to draw: 'both' (default full symmetric violin), 'low' (left/bottom half), or 'high' (right/top half).",
+            "split": "When True with a 2-level hue/by grouping, draw paired back-to-back split half violins (first hue on 'low', second on 'high') sharing each category position.",
+            "hue": "Grouping variable used to dodge violins by color, or pair two levels back-to-back when split=True.",
+            "by": "Alias for hue grouping.",
+        },
+        "example": """import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(7)
+n = 120
+data = {
+    "stage": ["Pre"] * (2 * n) + ["Post"] * (2 * n),
+    "group": (["Low"] * n + ["High"] * n) * 2,
+    "response": np.concatenate([
+        rng.normal(0.8, 0.45, n),
+        rng.normal(1.3, 0.5, n),
+        rng.normal(1.1, 0.4, n),
+        rng.normal(1.9, 0.55, n),
+    ]),
+}
+
+fig, ax = plt.subplots(refwidth=3.6)
+ax.violin(data=data, x="stage", y="response", hue="group", split=True)
+ax.legend(loc="ul")
+ax.format(ylabel="response", title="Split violin comparison")
+fig.save("split_violin.svg")""",
         "returns": "Violin artist collection.",
     },
     "ax.boxplot": {
@@ -869,7 +973,7 @@ fig.save("streamplot.svg")""",
         "returns": "StreamplotSet.",
     },
     "ax.radar": {
-        "notes": "Draws circular or polygonal spider/radar charts comparing multiple series across named axes.",
+        "notes": "Draws circular or polygonal spider/radar charts natively in Rust, comparing one or more series across named spokes.",
         "example": """import plotato as plt
 
 vals = [
@@ -877,10 +981,697 @@ vals = [
     [0.55, 0.76, 0.62, 0.80, 0.68, 0.58],
 ]
 fig, ax = plt.subplots(refwidth=3.4)
-ax.radar(vals, labels=["Speed", "GPU", "PDF", "Geo", "Stats", "API"], colors=["#ebb04d", "#28b7b4"])
+ax.radar(
+    vals,
+    labels=["Speed", "CPU", "PDF", "Geo", "Stats", "API"],
+    colors=["#e87d4b", "#5ec2b0"],
+    circular=True,
+)
 ax.format(title="Radar comparison")
 fig.save("radar.svg")""",
-        "returns": "Axes with radar polygons and grid rings.",
+        "returns": "Axes with native Rust radar polygons and grid rings.",
+    },
+    "ax.volcano": {
+        "notes": "Plots log2 fold change against -log10(p-value) in pure Rust. Highlights upregulated, downregulated, and non-significant features with threshold guides and non-overlapping labels for top hits.",
+        "example": """import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(42)
+log2fc = rng.normal(0.0, 1.4, 240)
+pvals = 10.0 ** (-np.clip(0.45 * log2fc**2 + rng.exponential(0.6, 240), 0.05, 6.0))
+genes = [f"GENE{i}" for i in range(240)]
+
+fig, ax = plt.subplots(refwidth=3.8)
+ax.volcano(log2fc, pvals, labels=genes, fc_thresh=1.0, p_thresh=0.05, top_n_labels=8)
+ax.format(title="Differential expression")
+fig.save("volcano.svg")""",
+        "returns": "Axes with threshold lines, grouped scatter points, and hit labels.",
+    },
+    "ax.forest": {
+        "notes": "Draws a publication-grade meta-analysis forest plot in pure Rust with confidence-interval whiskers, weight-scaled squares, a null-effect reference line, and an optional inverse-variance pooled diamond.",
+        "example": """import plotato as plt
+
+studies = ["Trial A", "Trial B", "Trial C", "Trial D", "Trial E"]
+est = [0.42, 0.18, 0.65, -0.08, 0.51]
+lo = [0.18, -0.10, 0.43, -0.34, 0.32]
+hi = [0.66, 0.46, 0.87, 0.18, 0.70]
+
+fig, ax = plt.subplots(refwidth=4.2)
+ax.forest(studies, est, lo, hi, null_value=0.0, show_pooled=True)
+ax.format(title="Treatment effect (95% CI)")
+fig.save("forest.svg")""",
+        "returns": "Axes with study intervals, markers, CI labels, and optional pooled summary.",
+    },
+    "ax.qqplot": {
+        "notes": "Compares sample quantiles against theoretical Normal quantiles in pure Rust with a quartile or OLS reference line and a shaded pointwise confidence band.",
+        "example": """import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(7)
+samples = rng.normal(0.0, 1.0, 120)
+
+fig, ax = plt.subplots(refwidth=3.6)
+ax.qqplot(samples, quartile_line=True, show_ci=True, ci_level=0.95)
+ax.format(title="Normal Q-Q diagnostic")
+fig.save("qqplot.svg")""",
+        "returns": "Axes with Q-Q points, reference line, and confidence envelope.",
+    },
+    "ax.bland_altman": {
+        "notes": "Plots paired method means ((m1 + m2) / 2) against differences (m1 - m2) in pure Rust, adding the mean bias line, ±1.96 SD limits of agreement, and shaded agreement bands.",
+        "example": """import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(19)
+truth = rng.uniform(10.0, 40.0, 80)
+m1 = truth + rng.normal(0.0, 1.1, 80)
+m2 = truth + rng.normal(-0.5, 1.3, 80)
+
+fig, ax = plt.subplots(refwidth=3.8)
+ax.bland_altman(m1, m2, loa_sd=1.96, show_band=True)
+ax.format(title="Method agreement")
+fig.save("bland_altman.svg")""",
+        "returns": "Axes with difference points, bias line, and limits of agreement.",
+    },
+    "ax.parallel_coords": {
+        "notes": "Maps multidimensional tables onto parallel vertical axes natively in Rust. Supports automatic per-column normalization, group coloring, and smooth cubic Bezier bundles (curved=True).",
+        "example": """import numpy as np
+import plotato as plt
+
+rng = np.random.default_rng(12)
+data = np.vstack([
+    rng.normal([0.2, 0.8, 0.3, 0.85], 0.12, size=(12, 4)),
+    rng.normal([0.75, 0.35, 0.72, 0.25], 0.12, size=(12, 4)),
+])
+groups = [0] * 12 + [1] * 12
+
+fig, ax = plt.subplots(refwidth=4.2)
+ax.parallel_coords(data, columns=["F1", "F2", "F3", "F4"], groups=groups, curved=True)
+ax.format(title="Parallel coordinates")
+fig.save("parallel_coords.svg")""",
+        "returns": "Axes with normalized parallel trajectories and vertical feature axes.",
+    },
+    "fig.to_embed_html": {
+        "notes": "Renders the figure to a self-contained, collision-free HTML fragment with scoped CSS and DOM/SVG IDs. Drop multiple embeds onto one page, Jupyter/Marimo notebook, or static site without external CDN scripts or ID conflicts.",
+        "example": """import numpy as np
+import plotato as plt
+
+x = np.linspace(0, 6, 120)
+fig, ax = plt.subplots(refwidth=4.0)
+ax.plot(x, np.sin(x), color="#e87d4b", label="sin(x)")
+ax.plot(x, np.cos(x), color="#5ec2b0", label="cos(x)")
+ax.legend(loc="ur")
+ax.format(title="Interactive embed", xlabel="x", ylabel="y")
+
+fragment = fig.to_embed_html()
+with open("embed.html", "w", encoding="utf-8") as f:
+    f.write(fragment)""",
+        "returns": "Self-contained HTML <div> fragment with interactive pan, zoom, tooltips, legend toggles, and SVG/PNG download.",
+    },
+    "fig.to_png": {
+        "notes": "Exports PNG bytes using the active backend or an explicit backend override. Pass backend='cpu' to use the pure-Rust tiny-skia + resvg CPU rasterizer (14.0 ms cold 1x1 PNG with zero GPU setup) for short-lived CLI scripts, CI jobs, or headless containers.",
+        "example": """import plotato as plt
+
+fig, ax = plt.subplots(refwidth=3.6)
+ax.plot([0, 1, 2, 3], [0.4, 1.5, 1.1, 2.2], color="#e87d4b")
+ax.format(title="Fast cold-start PNG")
+
+# Pure-Rust CPU rasterizer (no Vulkan/Metal/DX12 init)
+png_bytes = fig.to_png(dpi=150, backend="cpu")
+with open("plot.png", "wb") as f:
+    f.write(png_bytes)""",
+        "returns": "PNG image bytes.",
+    },
+    "Figure::to_png_cpu": {
+        "notes": "Rasterizes the figure to PNG bytes on the CPU with pure-Rust tiny-skia and resvg. Skips wgpu adapter and shader setup for 14 ms cold-start single-figure exports in CLI tools and headless CI containers.",
+        "example": """use plotato::{PlotatoError, subplots};
+
+fn main() -> Result<(), PlotatoError> {
+    let mut fig = subplots(1, 1);
+    fig.axes(0)
+        .plot(&[0.0, 1.0, 2.0, 3.0], &[0.4, 1.5, 1.1, 2.2], Some("signal"))
+        .title("CPU PNG");
+
+    let png = fig.to_png_cpu(150.0)?;
+    std::fs::write("plot_cpu.png", png)?;
+    Ok(())
+}""",
+        "returns": "Result<Vec<u8>, PlotatoError> containing encoded PNG bytes.",
+    },
+    "Figure::to_embed_html": {
+        "notes": "Writes a self-contained, collision-free HTML fragment suitable for embedding multiple interactive plots on a single web page without external JavaScript.",
+        "example": """use plotato::{PlotatoError, subplots};
+
+fn main() -> Result<(), PlotatoError> {
+    let mut fig = subplots(1, 1);
+    fig.axes(0)
+        .plot(&[0.0, 1.0, 2.0], &[0.5, 1.4, 1.1], Some("series"))
+        .title("Portable embed");
+
+    let fragment = fig.to_embed_html()?;
+    std::fs::write("embed.html", fragment)?;
+    Ok(())
+}""",
+        "returns": "Result<String, PlotatoError> with scoped HTML, CSS, SVG, and inline viewer script.",
+    },
+    "Plotato.to_embed_html": {
+        "notes": "Returns a collision-free interactive HTML fragment. Pluto.jl and IJulia invoke this automatically through Base.show(io, MIME(\"text/html\"), fig).",
+        "example": """using Plotato
+
+fig, ax = subplots(1, 1; figsize=(4.2, 3.0))
+x = range(0, 2π, length=100)
+plot!(ax, x, sin.(x); label="sin(x)", color="#e87d4b")
+format!(ax; title="Interactive Julia embed")
+
+html_fragment = to_embed_html(fig)""",
+        "returns": "String containing a scoped interactive HTML <div> fragment.",
+    },
+    "plotato_render_embed_html": {
+        "notes": "Renders a PlotatoFigure to a UTF-8 HTML fragment with unique per-figure DOM/SVG IDs and zero external requests. Free the returned PlotatoBuffer with plotato_free_buffer().",
+        "example": """#include <stdio.h>
+#include "plotato.h"
+
+PlotatoFigure *fig = plotato_figure_new(1, 1, 4.5, 3.2, 150.0);
+PlotatoBuffer html = plotato_render_embed_html(fig);
+if (html.ptr != NULL) {
+    fwrite(html.ptr, 1, html.len, stdout);
+    plotato_free_buffer(html);
+}
+plotato_figure_free(fig);""",
+        "returns": "PlotatoBuffer holding UTF-8 HTML fragment bytes.",
+    },
+    "plt.pandas_backend": {
+        "notes": "Registers Plotato as a native pandas plotting backend via pd.options.plotting.backend = 'plotato'. Supports line, bar, barh, hist, box, kde, density, area, pie, scatter, and hexbin.",
+        "example": """import pandas as pd
+import plotato as plt
+
+pd.options.plotting.backend = "plotato"
+
+df = pd.DataFrame({
+    "temp": [18.2, 19.5, 21.0, 20.4],
+    "humid": [55.0, 52.0, 48.0, 51.0],
+})
+ax = df.plot(kind="line", title="Station readings")
+ax.figure.save("pandas_backend.svg")""",
+        "returns": "Module implementing pandas plotting backend hooks.",
+    },
+    "plt.DateFormatter": {
+        "notes": "Formats Unix-seconds datetime ticks natively in Rust using strftime patterns and an optional UTC timezone offset in seconds.",
+        "example": """import datetime as dt
+import plotato as plt
+
+dates = [dt.datetime(2025, 1, 1, h) for h in range(0, 18, 3)]
+fig, ax = plt.subplots(refwidth=3.8)
+ax.plot(dates, [1.2, 1.8, 2.5, 2.1, 1.9, 2.6])
+ax.format(xformatter=plt.DateFormatter("%H:%M", tz_offset_secs=3600))
+fig.save("date_formatter.svg")""",
+        "returns": "DateFormatter instance.",
+    },
+    "plt.ConciseDateFormatter": {
+        "notes": "Adaptive calendar-aware datetime formatter that switches precision across years, months, days, and hours with optional timezone offset.",
+        "example": """import datetime as dt
+import plotato as plt
+
+dates = [dt.date(2025, m, 1) for m in range(1, 7)]
+fig, ax = plt.subplots(refwidth=3.8)
+ax.plot(dates, [10.0, 12.5, 11.8, 15.2, 16.0, 14.4])
+ax.format(xformatter=plt.ConciseDateFormatter())
+fig.save("concise_dates.svg")""",
+        "returns": "ConciseDateFormatter instance.",
+    },
+    "plt.DateLocator": {
+        "notes": "Calendar-aware tick locator for Unix-seconds datetime axes (supports 'year', 'month', 'day', 'hour', 'minute', and 'second' intervals).",
+        "example": """import datetime as dt
+import plotato as plt
+
+dates = [dt.date(2025, m, 1) for m in range(1, 7)]
+fig, ax = plt.subplots(refwidth=3.8)
+ax.plot(dates, [10.0, 12.5, 11.8, 15.2, 16.0, 14.4])
+ax.format(xlocator=plt.DateLocator("month"), xformatter="%b %Y")
+fig.save("date_locator.svg")""",
+        "returns": "DateLocator instance.",
+    },
+    "AxesHandle::plot_dates": {
+        "notes": "Plots a time-series line against chrono::NaiveDate values and sets the x-axis scale to ScaleKind::DateTime automatically.",
+        "example": """use plotato::{chrono::NaiveDate, subplots, PlotatoError};
+
+fn main() -> Result<(), PlotatoError> {
+    let dates = [
+        NaiveDate::from_ymd_opt(2025, 1, 1).unwrap(),
+        NaiveDate::from_ymd_opt(2025, 2, 1).unwrap(),
+        NaiveDate::from_ymd_opt(2025, 3, 1).unwrap(),
+    ];
+    let mut fig = subplots(1, 1);
+    fig.axes(0)
+        .plot_dates(&dates, &[12.4, 15.1, 14.3], Some("Series A"))
+        .xdate_format("%b %Y", 0)
+        .title("Monthly trend");
+    fig.save("dates.svg")
+}""",
+        "returns": "&mut Self for method chaining.",
+    },
+    "AxesHandle::twinx": {
+        "notes": "Creates a secondary axes sharing the x-axis with an independent right y-axis, matching UltraPlot's twinx() workflow.",
+        "example": """use plotato::subplots;
+
+let mut fig = subplots(1, 1);
+let mut ax = fig.axes(0);
+ax.plot(&[0.0, 1.0, 2.0], &[1.0, 2.5, 2.0], Some("Temp (C)"));
+ax.twinx()
+    .plot(&[0.0, 1.0, 2.0], &[60.0, 52.0, 58.0], Some("Humidity (%)"))
+    .ylabel("Humidity (%)");
+fig.save("twinx.svg")?;""",
+        "returns": "AxesHandle<'_> targeting the new twin axes.",
+    },
+    "AxesHandle::violin_with_side": {
+        "notes": "Adds a native Rust KDE violin series drawing either full symmetric envelopes (ViolinSide::Both) or a single half (ViolinSide::Low or ViolinSide::High). Combine two calls with ViolinSide::Low and ViolinSide::High at the same positions to render paired back-to-back split violins.",
+        "params": [
+            {"name": "groups", "type": "Vec<ViolinGroupData>", "default": "", "desc": "Sample groups with optional category labels and numeric values."},
+            {"name": "side", "type": "ViolinSide", "default": "", "desc": "Which KDE half to render: ViolinSide::Both, ViolinSide::Low, or ViolinSide::High."},
+            {"name": "label", "type": "Option<&str>", "default": "", "desc": "Optional legend label for this violin series."},
+        ],
+        "example": """use plotato::{ViolinGroupData, ViolinSide, subplots, PlotatoError};
+
+fn main() -> Result<(), PlotatoError> {
+    let left = vec![ViolinGroupData {
+        label: Some("Cohort A".into()),
+        values: vec![0.4, 0.8, 1.1, 1.2, 1.5, 1.9],
+    }];
+    let right = vec![ViolinGroupData {
+        label: Some("Cohort A".into()),
+        values: vec![1.0, 1.4, 1.7, 2.0, 2.3, 2.6],
+    }];
+
+    let mut fig = subplots(1, 1);
+    fig.axes(0)
+        .violin_with_side(left, ViolinSide::Low, Some("Control"))
+        .violin_with_side(right, ViolinSide::High, Some("Treated"))
+        .title("Split violin");
+    fig.save("split_violin.svg")
+}""",
+        "returns": "&mut Self for method chaining.",
+    },
+    "ax.fixed_points": {
+        "notes": "Renders Strogatz-style equilibrium and bifurcation markers natively in Rust: solid filled circles for stable sinks, open circles for unstable sources, left half-filled circles for saddle / half-stable points, and warm-copper diamonds for bifurcation points. Alias: ax.equilibria(). Cross-language equivalents: Rust AxesHandle::fixed_points, Julia fixed_points!, C99 plotato_add_fixed_points.",
+        "param_docs": {
+            "x": "X-coordinates of equilibrium or bifurcation points.",
+            "y": "Y-coordinates matching x.",
+            "s": "Marker area in points squared (default 48.0).",
+            "size": "Alias for s specifying marker area in points squared (overrides s when set).",
+            "edgewidth": "Outline stroke width in points for marker rings and edges (default 1.6).",
+            "fontsize": "Font size in points for per-point equilibrium text labels (default 8.5).",
+            "legend": "Placement location ('ur', 'ul', etc.) or True to attach an automatic stability legend.",
+            "legend_kw": "Extra keyword arguments forwarded to ax.legend() when legend is enabled.",
+        },
+        "example": """import numpy as np
+import plotato as plt
+
+x = np.linspace(-1.6, 1.6, 200)
+fig, ax = plt.subplots(refwidth=3.8)
+ax.axhline(0.0, color="#8f7b70", ls="--", lw=1.0)
+ax.plot(x, x - x**3, color="#28b7b4", lw=2.0)
+ax.fixed_points(
+    [-1.0, 0.0, 1.0],
+    [0.0, 0.0, 0.0],
+    ["stable", "unstable", "stable"],
+    labels=["$x_-^*$", "$0$", "$x_+^*$"],
+    legend="ur",
+)
+ax.format(xlabel="$x$", ylabel="$\\\\dot{x}$", title="1D phase-line equilibria")
+fig.save("fixed_points.svg")""",
+        "returns": "The Axes instance (fluent chaining).",
+    },
+    "ax.equilibria": {
+        "notes": "Alias for ax.fixed_points(). Plots Strogatz-style equilibrium and bifurcation markers (filled stable, open unstable, half-filled saddle / half-stable, and diamond bifurcation points) natively in Rust. Cross-language equivalents: Rust AxesHandle::fixed_points, Julia fixed_points!, C99 plotato_add_fixed_points.",
+        "param_docs": {
+            "x": "X-coordinates of equilibrium or bifurcation points.",
+            "y": "Y-coordinates matching x.",
+            "s": "Marker area in points squared (default 48.0).",
+            "size": "Alias for s specifying marker area in points squared (overrides s when set).",
+            "edgewidth": "Outline stroke width in points for marker rings and edges (default 1.6).",
+            "fontsize": "Font size in points for per-point equilibrium text labels (default 8.5).",
+            "legend": "Placement location ('ur', 'ul', etc.) or True to attach an automatic stability legend.",
+            "legend_kw": "Extra keyword arguments forwarded to ax.legend() when legend is enabled.",
+        },
+        "example": """import plotato as plt
+
+fig, ax = plt.subplots(refwidth=3.8)
+ax.equilibria(
+    [-1.0, 0.0, 1.0, 0.0],
+    [0.0, 0.0, 0.0, 0.8],
+    ["stable", "saddle", "unstable", "bifurcation"],
+    labels=["Sink", "Saddle", "Source", "Fold"],
+    show_legend=True,
+    legend="ul",
+)
+ax.format(xlabel="$x$", ylabel="$y$", title="Equilibria & fold marker")
+fig.save("equilibria.svg")""",
+        "returns": "The Axes instance (fluent chaining).",
+    },
+    "ax.bifurcation": {
+        "notes": "Splits a continuation branch (x, y) by boolean stability flags natively in Rust into solid (stable) and dashed (unstable) segments joined at exact shared midpoints with zero visual gap, deduplicated legend entries, and optional bifurcation diamond markers at stability transitions. Cross-language equivalents: Rust AxesHandle::bifurcation, Julia bifurcation!, C99 plotato_add_bifurcation.",
+        "param_docs": {
+            "x": "Continuation parameter values along the horizontal axis (e.g. bifurcation parameter mu).",
+            "y": "Equilibrium branch coordinates matching x.",
+            "lw": "Branch line width in typographic points (default 2.0).",
+            "linewidth": "Branch line width in points (overrides lw when set).",
+            "label": "Shorthand legend label overriding stable_label when stable_label keeps its default.",
+            "legend": "Placement location ('ur', 'ul', etc.) or True to attach an automatic branch legend.",
+            "legend_kw": "Extra keyword arguments forwarded to ax.legend() when legend is enabled.",
+        },
+        "example": """import numpy as np
+import plotato as plt
+
+mu = np.linspace(-1.0, 1.5, 200)
+mu_pos = np.linspace(0.0, 1.5, 140)
+
+fig, ax = plt.subplots(refwidth=4.0)
+ax.bifurcation(mu, np.zeros_like(mu), mu < 0.0, color="#28b7b4", mark_bifurcations=True)
+ax.bifurcation(mu_pos, np.sqrt(mu_pos), np.ones_like(mu_pos, dtype=bool), color="#28b7b4", stable_label=None, unstable_label=None)
+ax.bifurcation(mu_pos, -np.sqrt(mu_pos), np.ones_like(mu_pos, dtype=bool), color="#28b7b4", stable_label=None, unstable_label=None)
+ax.legend(loc="ul")
+ax.format(xlabel="$\\\\mu$", ylabel="$x^*$", title="Supercritical pitchfork bifurcation")
+fig.save("bifurcation.svg")""",
+        "returns": "The Axes instance (fluent chaining).",
+    },
+    "ax.trajectory": {
+        "notes": "Renders a NaN-safe phase-space trajectory (x, y) natively in Rust with directional arrowheads placed evenly by normalized arc length (or at explicit arrow_positions fractions) plus optional open start and filled end markers. Cross-language equivalents: Rust AxesHandle::trajectory, Julia trajectory!, C99 plotato_add_trajectory.",
+        "param_docs": {
+            "x": "Phase-space x-coordinates along the orbit (NaN values cleanly break discontinuous segments).",
+            "y": "Phase-space y-coordinates matching x.",
+            "lw": "Trajectory stroke width in typographic points (default 1.6).",
+            "linewidth": "Trajectory stroke width in points (overrides lw when set).",
+            "ls": "Trajectory line style shorthand (default '-').",
+            "linestyle": "Trajectory line style (overrides ls when set).",
+            "arrow_size": "Directional arrowhead length in typographic points (default 7.0).",
+            "legend": "Placement location ('ur', 'ul', etc.) or True to attach an automatic legend.",
+            "legend_kw": "Extra keyword arguments forwarded to ax.legend() when legend is enabled.",
+        },
+        "example": """import numpy as np
+import plotato as plt
+
+t = np.linspace(0.0, 4.0 * np.pi, 320)
+r_in = 1.0 - 0.75 * np.exp(-0.25 * t)
+r_out = 1.0 + 0.55 * np.exp(-0.28 * t)
+
+fig, ax = plt.subplots(refwidth=3.6)
+ax.trajectory(r_in * np.cos(t), r_in * np.sin(t), color="#28b7b4", arrows=4, start_marker=True, label="Inner orbit")
+ax.trajectory(r_out * np.cos(t + 1.1), r_out * np.sin(t + 1.1), color="#e87d4b", arrows=4, start_marker=True, label="Outer orbit")
+ax.legend(loc="ur")
+ax.format(xlabel="$x$", ylabel="$y$", title="Limit-cycle phase trajectories")
+fig.save("trajectory.svg")""",
+        "returns": "The Axes instance (fluent chaining).",
+    },
+    "AxesHandle::fixed_points": {
+        "notes": "Plots Strogatz-style equilibrium and bifurcation markers (Stable filled circle, Unstable open circle, Saddle left half-filled circle, Bifurcation warm-copper diamond) with optional callout labels and legend entries. Cross-language equivalents: Python ax.fixed_points() / ax.equilibria(), Julia fixed_points!, C99 plotato_add_fixed_points.",
+        "params": [
+            {"name": "points", "type": "&[FixedPoint]", "default": "", "desc": "Slice of FixedPoint values specifying (x, y), StabilityKind, and optional text label."},
+            {"name": "cfg", "type": "&FixedPointsConfig", "default": "", "desc": "Styling config controlling color, bifurcation_color, marker_size, edge_width, label_fontsize, and legend labels."},
+        ],
+        "example": """use plotato::{FixedPoint, FixedPointsConfig, PlotatoError, StabilityKind, subplots};
+
+fn main() -> Result<(), PlotatoError> {
+    let pts = [
+        FixedPoint::new(-1.0, 0.0, StabilityKind::Stable).with_label("x_-*"),
+        FixedPoint::new(0.0, 0.0, StabilityKind::Unstable).with_label("0"),
+        FixedPoint::new(1.0, 0.0, StabilityKind::Stable).with_label("x_+*"),
+    ];
+    let mut cfg = FixedPointsConfig::default();
+    cfg.show_legend = true;
+
+    let mut fig = subplots(1, 1);
+    fig.axes(0)
+        .fixed_points(&pts, &cfg)
+        .xlabel("x")
+        .ylabel("dx/dt")
+        .title("Fixed points");
+    fig.save("fixed_points.svg")
+}""",
+        "returns": "&mut Self for method chaining.",
+    },
+    "AxesHandle::try_fixed_points": {
+        "notes": "Fallible counterpart to AxesHandle::fixed_points returning Result<&mut Self, PlotatoError> instead of panicking on invalid configuration values.",
+        "params": [
+            {"name": "points", "type": "&[FixedPoint]", "default": "", "desc": "Slice of FixedPoint entries with coordinates, StabilityKind, and optional labels."},
+            {"name": "cfg", "type": "&FixedPointsConfig", "default": "", "desc": "Styling and legend configuration for fixed-point markers."},
+        ],
+        "example": """use plotato::{FixedPoint, FixedPointsConfig, PlotatoError, StabilityKind, subplots};
+
+fn main() -> Result<(), PlotatoError> {
+    let pts = [FixedPoint::new(0.0, 0.0, StabilityKind::Bifurcation).with_label("SN")];
+    let mut fig = subplots(1, 1);
+    fig.axes(0).try_fixed_points(&pts, &FixedPointsConfig::default())?;
+    fig.save("fixed_points.svg")
+}""",
+        "returns": "Result<&mut Self, PlotatoError>.",
+    },
+    "AxesHandle::bifurcation": {
+        "notes": "Splits a continuation branch (x, y) by boolean stable flags into solid (stable) and dashed (unstable) segments with zero-gap transition midpoints and optional bifurcation diamonds. Cross-language equivalents: Python ax.bifurcation(), Julia bifurcation!, C99 plotato_add_bifurcation.",
+        "params": [
+            {"name": "x", "type": "impl AsRef<[f64]>", "default": "", "desc": "Bifurcation parameter coordinates along the horizontal axis."},
+            {"name": "y", "type": "impl AsRef<[f64]>", "default": "", "desc": "Equilibrium branch coordinates matching x."},
+            {"name": "stable", "type": "impl AsRef<[bool]>", "default": "", "desc": "Per-point stability flags (true = solid stable, false = dashed unstable)."},
+            {"name": "cfg", "type": "&BifurcationConfig", "default": "", "desc": "Styling config for line colors, linewidth, unstable_linestyle, mark_bifurcations, and legend labels."},
+        ],
+        "example": """use plotato::{BifurcationConfig, LegendLocation, PlotatoError, subplots};
+
+fn main() -> Result<(), PlotatoError> {
+    let mu: Vec<f64> = (-50..=50).map(|i| i as f64 * 0.02).collect();
+    let y0 = vec![0.0; mu.len()];
+    let stable: Vec<bool> = mu.iter().map(|&m| m < 0.0).collect();
+
+    let mut fig = subplots(1, 1);
+    fig.axes(0)
+        .bifurcation(&mu, &y0, &stable, &BifurcationConfig::default())
+        .xlabel("mu")
+        .ylabel("x*")
+        .title("Pitchfork branch")
+        .legend(LegendLocation::UpperLeft);
+    fig.save("bifurcation.svg")
+}""",
+        "returns": "&mut Self for method chaining.",
+    },
+    "AxesHandle::try_bifurcation": {
+        "notes": "Fallible counterpart to AxesHandle::bifurcation returning Result<&mut Self, PlotatoError> on length mismatches or invalid styling options.",
+        "params": [
+            {"name": "x", "type": "impl AsRef<[f64]>", "default": "", "desc": "Bifurcation parameter coordinates."},
+            {"name": "y", "type": "impl AsRef<[f64]>", "default": "", "desc": "Equilibrium branch coordinates matching x."},
+            {"name": "stable", "type": "impl AsRef<[bool]>", "default": "", "desc": "Boolean stability flags matching x and y."},
+            {"name": "cfg", "type": "&BifurcationConfig", "default": "", "desc": "Branch and bifurcation marker configuration."},
+        ],
+        "example": """use plotato::{BifurcationConfig, PlotatoError, subplots};
+
+fn main() -> Result<(), PlotatoError> {
+    let x = [-1.0, -0.5, 0.0, 0.5, 1.0];
+    let y = [0.0; 5];
+    let stable = [true, true, false, false, false];
+    let mut fig = subplots(1, 1);
+    fig.axes(0).try_bifurcation(&x, &y, &stable, &BifurcationConfig::default())?;
+    fig.save("bifurcation.svg")
+}""",
+        "returns": "Result<&mut Self, PlotatoError>.",
+    },
+    "AxesHandle::trajectory": {
+        "notes": "Plots a NaN-safe phase-space trajectory (x, y) with directional arrowheads spaced by normalized arc length and optional start/end state markers. Cross-language equivalents: Python ax.trajectory(), Julia trajectory!, C99 plotato_add_trajectory.",
+        "params": [
+            {"name": "x", "type": "impl AsRef<[f64]>", "default": "", "desc": "Phase-space x-coordinates (NaN splits discontinuous segments cleanly)."},
+            {"name": "y", "type": "impl AsRef<[f64]>", "default": "", "desc": "Phase-space y-coordinates matching x."},
+            {"name": "cfg", "type": "&TrajectoryConfig", "default": "", "desc": "Styling config for color, linewidth, n_arrows, arrow_positions, arrow_size, start_marker, end_marker, and label."},
+        ],
+        "example": """use plotato::{PlotatoError, TrajectoryConfig, subplots};
+
+fn main() -> Result<(), PlotatoError> {
+    let n = 180;
+    let mut x = Vec::with_capacity(n);
+    let mut y = Vec::with_capacity(n);
+    for i in 0..n {
+        let t = i as f64 * 0.06;
+        let r = 1.0 + 0.5 * (-0.25 * t).exp();
+        x.push(r * t.cos());
+        y.push(r * t.sin());
+    }
+    let mut cfg = TrajectoryConfig::default();
+    cfg.n_arrows = 4;
+    cfg.start_marker = true;
+    cfg.label = Some("Orbit".into());
+
+    let mut fig = subplots(1, 1);
+    fig.axes(0)
+        .trajectory(&x, &y, &cfg)
+        .xlabel("x")
+        .ylabel("y")
+        .title("Phase trajectory");
+    fig.save("trajectory.svg")
+}""",
+        "returns": "&mut Self for method chaining.",
+    },
+    "AxesHandle::try_trajectory": {
+        "notes": "Fallible counterpart to AxesHandle::trajectory returning Result<&mut Self, PlotatoError> on length mismatches or invalid config values.",
+        "params": [
+            {"name": "x", "type": "impl AsRef<[f64]>", "default": "", "desc": "Phase-space x-coordinates."},
+            {"name": "y", "type": "impl AsRef<[f64]>", "default": "", "desc": "Phase-space y-coordinates matching x."},
+            {"name": "cfg", "type": "&TrajectoryConfig", "default": "", "desc": "Trajectory styling and arrowhead configuration."},
+        ],
+        "example": """use plotato::{PlotatoError, TrajectoryConfig, subplots};
+
+fn main() -> Result<(), PlotatoError> {
+    let mut fig = subplots(1, 1);
+    fig.axes(0).try_trajectory(&[0.0, 1.0, 2.0], &[0.0, 0.8, 0.2], &TrajectoryConfig::default())?;
+    fig.save("trajectory.svg")
+}""",
+        "returns": "Result<&mut Self, PlotatoError>.",
+    },
+    "Plotato.fixed_points!": {
+        "notes": "Plots Strogatz-style equilibrium and bifurcation markers on ax. Each stability element accepts a String/Symbol ('stable', 'unstable', 'saddle', 'bifurcation' and aliases), Bool (true = stable, false = unstable), or integer code (1, -1, 0, 2). Cross-language equivalents: Python ax.fixed_points() / ax.equilibria(), Rust AxesHandle::fixed_points, C99 plotato_add_fixed_points.",
+        "params": [
+            {"name": "ax", "type": "Axes", "default": "", "desc": "Target subplot handle."},
+            {"name": "x", "type": "AbstractVector{<:Real}", "default": "", "desc": "X-coordinates of fixed points."},
+            {"name": "y", "type": "AbstractVector{<:Real}", "default": "", "desc": "Y-coordinates matching x."},
+            {"name": "stability", "type": "AbstractVector", "default": "", "desc": "Per-point stability kinds (String/Symbol, Bool, or integer code 1/-1/0/2)."},
+            {"name": "labels", "type": "Union{Nothing, AbstractVector}", "default": "nothing", "desc": "Optional per-point text labels."},
+            {"name": "color", "type": "Union{Nothing, AbstractString}", "default": "nothing", "desc": "Optional marker color override (defaults to theme ink)."},
+            {"name": "marker_size", "type": "Real", "default": "48.0", "desc": "Marker area in points squared."},
+        ],
+        "example": """using Plotato
+
+fig, ax = subplots(1, 1; figsize=(4.2, 3.0))
+x = range(-1.5, 1.5, length=160)
+plot!(ax, x, x .- x.^3; color="#28b7b4", linewidth=2.0)
+fixed_points!(
+    ax,
+    [-1.0, 0.0, 1.0],
+    [0.0, 0.0, 0.0],
+    [:stable, :unstable, :stable];
+    labels=["x-*", "0", "x+*"],
+    marker_size=52.0,
+)
+format!(ax; title="Equilibria", xlabel="x", ylabel="dx/dt")
+savefig(fig, "fixed_points.svg")""",
+        "returns": "Axes handle ax for chaining.",
+    },
+    "Plotato.bifurcation!": {
+        "notes": "Plots a bifurcation branch (x, y) partitioned by stable flags into solid (stable) and dashed (unstable) segments with shared transition midpoints and optional bifurcation diamonds. Cross-language equivalents: Python ax.bifurcation(), Rust AxesHandle::bifurcation, C99 plotato_add_bifurcation.",
+        "params": [
+            {"name": "ax", "type": "Axes", "default": "", "desc": "Target subplot handle."},
+            {"name": "x", "type": "AbstractVector{<:Real}", "default": "", "desc": "Continuation parameter values along the horizontal axis."},
+            {"name": "y", "type": "AbstractVector{<:Real}", "default": "", "desc": "Equilibrium branch coordinates matching x."},
+            {"name": "stable", "type": "AbstractVector", "default": "", "desc": "Boolean or integer stability flags matching x and y."},
+            {"name": "color", "type": "Union{Nothing, AbstractString}", "default": "nothing", "desc": "Optional branch color override."},
+            {"name": "linewidth", "type": "Real", "default": "2.0", "desc": "Branch stroke width in points."},
+            {"name": "mark_bifurcations", "type": "Bool", "default": "true", "desc": "Mark stability-flip transitions with bifurcation diamonds when true."},
+        ],
+        "example": """using Plotato
+
+fig, ax = subplots(1, 1; figsize=(4.4, 3.0))
+mu = collect(range(-1.0, 1.5, length=180))
+bifurcation!(ax, mu, zeros(length(mu)), mu .< 0.0; color="#28b7b4", linewidth=2.0, mark_bifurcations=true)
+format!(ax; title="Bifurcation branch", xlabel="mu", ylabel="x*")
+savefig(fig, "bifurcation.svg")""",
+        "returns": "Axes handle ax for chaining.",
+    },
+    "Plotato.trajectory!": {
+        "notes": "Plots a NaN-safe phase-space trajectory (x, y) with n_arrows directional arrowheads spaced evenly along normalized arc length. Cross-language equivalents: Python ax.trajectory(), Rust AxesHandle::trajectory, C99 plotato_add_trajectory.",
+        "params": [
+            {"name": "ax", "type": "Axes", "default": "", "desc": "Target subplot handle."},
+            {"name": "x", "type": "AbstractVector{<:Real}", "default": "", "desc": "Phase-space x-coordinates."},
+            {"name": "y", "type": "AbstractVector{<:Real}", "default": "", "desc": "Phase-space y-coordinates matching x."},
+            {"name": "color", "type": "Union{Nothing, AbstractString}", "default": "nothing", "desc": "Optional trajectory and arrowhead color."},
+            {"name": "linewidth", "type": "Real", "default": "1.6", "desc": "Trajectory stroke width in points."},
+            {"name": "n_arrows", "type": "Integer", "default": "3", "desc": "Number of evenly spaced arc-length directional arrowheads."},
+            {"name": "label", "type": "Union{Nothing, AbstractString}", "default": "nothing", "desc": "Optional legend label for the trajectory."},
+        ],
+        "example": """using Plotato
+
+fig, ax = subplots(1, 1; figsize=(4.0, 3.4))
+t = range(0.0, 4pi, length=240)
+r = 1.0 .+ 0.5 .* exp.(-0.25 .* t)
+trajectory!(ax, r .* cos.(t), r .* sin.(t); color="#e87d4b", linewidth=1.8, n_arrows=4, label="Orbit")
+format!(ax; title="Phase trajectory", xlabel="x", ylabel="y")
+savefig(fig, "trajectory.svg")""",
+        "returns": "Axes handle ax for chaining.",
+    },
+    "plotato_add_fixed_points": {
+        "notes": "Adds Strogatz-style equilibrium and bifurcation markers to subplot ax_idx via the C99 ABI. stability_codes uses 1 = Stable (filled circle), -1 = Unstable (open circle), 0 = Saddle / half-stable (left half-filled circle), and 2 = Bifurcation (warm-copper diamond). Cross-language equivalents: Python ax.fixed_points() / ax.equilibria(), Rust AxesHandle::fixed_points, Julia fixed_points!.",
+        "params": [
+            {"name": "fig", "type": "PlotatoFigure *", "default": "", "desc": "Figure handle created by plotato_figure_new()."},
+            {"name": "ax_idx", "type": "uint32_t", "default": "", "desc": "Zero-based subplot index."},
+            {"name": "x", "type": "const double *", "default": "", "desc": "Pointer to n x-coordinates."},
+            {"name": "y", "type": "const double *", "default": "", "desc": "Pointer to n y-coordinates."},
+            {"name": "stability_codes", "type": "const int32_t *", "default": "", "desc": "Pointer to n stability codes (1 = stable, -1 = unstable, 0 = saddle, 2 = bifurcation)."},
+            {"name": "labels", "type": "const char *const *", "default": "NULL", "desc": "Optional array of n NUL-terminated UTF-8 labels (or NULL)."},
+            {"name": "n", "type": "size_t", "default": "", "desc": "Number of fixed points."},
+            {"name": "color", "type": "const char *", "default": "NULL", "desc": "Optional CSS/hex color string (NULL or empty for theme ink)."},
+            {"name": "marker_size", "type": "double", "default": "48.0", "desc": "Marker area in pt^2 (pass <= 0.0 for default 48.0)."},
+        ],
+        "example": """#include "plotato.h"
+
+PlotatoFigure *fig = plotato_figure_new(1, 1, 4.4, 3.0, 150.0);
+const double xs[3] = {-1.0, 0.0, 1.0};
+const double ys[3] = {0.0, 0.0, 0.0};
+const int32_t codes[3] = {1, -1, 1};
+const char *labels[3] = {"x-*", "0", "x+*"};
+
+plotato_add_fixed_points(fig, 0, xs, ys, codes, labels, 3, NULL, 48.0);
+PlotatoBuffer svg = plotato_render_svg(fig);
+plotato_free_buffer(svg);
+plotato_figure_free(fig);""",
+        "returns": "int32_t status code (0 on success, non-zero on error).",
+    },
+    "plotato_add_bifurcation": {
+        "notes": "Adds a bifurcation branch (x, y) partitioned by stable_flags (!= 0 solid stable, 0 dashed unstable) with zero-gap transition midpoints and optional bifurcation diamonds to subplot ax_idx. Cross-language equivalents: Python ax.bifurcation(), Rust AxesHandle::bifurcation, Julia bifurcation!.",
+        "params": [
+            {"name": "fig", "type": "PlotatoFigure *", "default": "", "desc": "Figure handle created by plotato_figure_new()."},
+            {"name": "ax_idx", "type": "uint32_t", "default": "", "desc": "Zero-based subplot index."},
+            {"name": "x", "type": "const double *", "default": "", "desc": "Pointer to n bifurcation parameter values."},
+            {"name": "y", "type": "const double *", "default": "", "desc": "Pointer to n equilibrium branch values."},
+            {"name": "stable_flags", "type": "const int32_t *", "default": "", "desc": "Pointer to n stability flags (non-zero = solid stable, 0 = dashed unstable)."},
+            {"name": "n", "type": "size_t", "default": "", "desc": "Number of points along the branch."},
+            {"name": "color", "type": "const char *", "default": "NULL", "desc": "Optional CSS/hex color string (NULL or empty for next theme cycle color)."},
+            {"name": "linewidth", "type": "double", "default": "2.0", "desc": "Branch stroke width in pt (pass <= 0.0 for default 2.0)."},
+            {"name": "mark_bifurcations", "type": "int32_t", "default": "1", "desc": "Non-zero to mark stability-flip transitions with bifurcation diamonds."},
+        ],
+        "example": """#include "plotato.h"
+
+PlotatoFigure *fig = plotato_figure_new(1, 1, 4.4, 3.0, 150.0);
+const double mu[5] = {-1.0, -0.5, 0.0, 0.5, 1.0};
+const double y0[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
+const int32_t stable[5] = {1, 1, 0, 0, 0};
+
+plotato_add_bifurcation(fig, 0, mu, y0, stable, 5, "#28b7b4", 2.0, 1);
+PlotatoBuffer svg = plotato_render_svg(fig);
+plotato_free_buffer(svg);
+plotato_figure_free(fig);""",
+        "returns": "int32_t status code (0 on success, non-zero on error).",
+    },
+    "plotato_add_trajectory": {
+        "notes": "Adds a NaN-safe phase-space trajectory (x, y) with n_arrows normalized arc-length directional arrowheads to subplot ax_idx. Cross-language equivalents: Python ax.trajectory(), Rust AxesHandle::trajectory, Julia trajectory!.",
+        "params": [
+            {"name": "fig", "type": "PlotatoFigure *", "default": "", "desc": "Figure handle created by plotato_figure_new()."},
+            {"name": "ax_idx", "type": "uint32_t", "default": "", "desc": "Zero-based subplot index."},
+            {"name": "x", "type": "const double *", "default": "", "desc": "Pointer to n phase-space x-coordinates."},
+            {"name": "y", "type": "const double *", "default": "", "desc": "Pointer to n phase-space y-coordinates."},
+            {"name": "n", "type": "size_t", "default": "", "desc": "Number of trajectory vertices."},
+            {"name": "color", "type": "const char *", "default": "NULL", "desc": "Optional CSS/hex color string (NULL or empty for next theme cycle color)."},
+            {"name": "linewidth", "type": "double", "default": "1.6", "desc": "Stroke width in pt (pass <= 0.0 for default 1.6)."},
+            {"name": "n_arrows", "type": "size_t", "default": "3", "desc": "Number of evenly spaced normalized arc-length arrowheads."},
+            {"name": "label", "type": "const char *", "default": "NULL", "desc": "Optional NUL-terminated legend label (or NULL)."},
+        ],
+        "example": """#include <math.h>
+#include "plotato.h"
+
+PlotatoFigure *fig = plotato_figure_new(1, 1, 4.0, 3.4, 150.0);
+double xs[120], ys[120];
+for (size_t i = 0; i < 120; ++i) {
+    double t = (double)i * 0.1;
+    double r = 1.0 + 0.5 * exp(-0.25 * t);
+    xs[i] = r * cos(t);
+    ys[i] = r * sin(t);
+}
+
+plotato_add_trajectory(fig, 0, xs, ys, 120, "#e87d4b", 1.8, 4, "Orbit");
+PlotatoBuffer svg = plotato_render_svg(fig);
+plotato_free_buffer(svg);
+plotato_figure_free(fig);""",
+        "returns": "int32_t status code (0 on success, non-zero on error).",
     },
 }
 
@@ -895,7 +1686,7 @@ def resolve_delegated(name: str, member: Any) -> Any:
     try:
         sig = inspect.signature(member)
         pnames = [p for p in sig.parameters if p != "self"]
-        if set(pnames) <= {"args", "kwargs", "data", "x", "y", "u", "v", "matrix", "edges_or_adj", "tree", "dataset", "flows", "values", "labels"}:
+        if set(pnames) <= {"args", "kwargs", "data", "columns", "x", "y", "u", "v", "matrix", "edges_or_adj", "tree", "dataset", "flows", "values", "labels"}:
             for mod in (extra_plots, plot_types, plot3d):
                 fn = getattr(mod, name, None)
                 if callable(fn):
@@ -1025,6 +1816,8 @@ def default_example(symbol: str, name: str, params: list[dict[str, str]], lang: 
     if lang == "rust":
         if symbol.startswith("AxesHandle::"):
             return f"use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).{name}(/* ... */);\nfig.save(\"output.svg\")?;"
+        if symbol.startswith("AxesGroup::"):
+            return f"use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.all_axes().{name}(/* ... */);\nfig.save(\"output.svg\")?;"
         if symbol.startswith("Figure::"):
             return f"use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.{name}(/* ... */);"
         return "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;"
@@ -1071,6 +1864,7 @@ def classify_axes_method(name: str) -> str:
         "hist", "histh", "hist2d", "boxplot", "box", "boxh", "violinplot",
         "violin", "violinh", "raincloud", "ridgeline", "ridgelineh",
         "beeswarm", "swarmplot", "stripplot", "kde", "kdeplot", "ecdf", "rugplot",
+        "volcano", "forest", "qqplot", "bland_altman", "parallel_coords",
     }:
         return "Distributions & stats"
     if name in {
@@ -1084,6 +1878,8 @@ def classify_axes_method(name: str) -> str:
         "graph", "chord", "chord_diagram", "sankey", "treemap", "phylogeny", "radar",
     }:
         return "Vectors, networks & trees"
+    if name in {"fixed_points", "equilibria", "bifurcation", "trajectory"}:
+        return "Dynamical systems"
     if name in {
         "plot3d", "scatter3d", "plot_surface", "plot_wireframe", "bar3d",
         "quiver3d", "contour3d", "voxels", "view_init",
@@ -1129,6 +1925,9 @@ def build_entry(
         doc_resolved = inspect.getdoc(resolved) or ""
         raw_doc = doc_resolved if len(doc_resolved) > len(doc_primary) else doc_primary
         summary, full_desc, doc_params, ret_doc = parse_doc_sections(raw_doc)
+        curated_param_docs = curated.get("param_docs")
+        if isinstance(curated_param_docs, dict):
+            doc_params = {**doc_params, **curated_param_docs}
         params, ret_ann = extract_params(resolved, drop_first=drop_first, doc_params=doc_params)
         sig_short = format_sig(symbol, params, max_len=92) if callable(resolved) else symbol
         sig_full = format_sig(symbol, params, max_len=800) if callable(resolved) else symbol
@@ -1136,7 +1935,8 @@ def build_entry(
     else:
         summary = raw_desc
         full_desc = raw_desc
-        params = []
+        curated_params = curated.get("params")
+        params = [dict(p) for p in curated_params] if isinstance(curated_params, list) else []
         sig_short = raw_sig or symbol
         sig_full = raw_sig or symbol
         returns = curated.get("returns", "")
@@ -1172,7 +1972,11 @@ def extract_python_api() -> dict[str, list[dict[str, Any]]]:
         obj = getattr(plt, name, None)
         if obj is None:
             continue
-        kind = "class" if inspect.isclass(obj) else ("function" if callable(obj) else "object")
+        kind = (
+            "module"
+            if inspect.ismodule(obj)
+            else ("class" if inspect.isclass(obj) else ("function" if callable(obj) else "object"))
+        )
         top_entries.append(
             build_entry(
                 slug=make_slug("plt", name),
@@ -1257,43 +2061,60 @@ def extract_python_api() -> dict[str, list[dict[str, Any]]]:
 
 
 def extract_rust_api() -> list[dict[str, Any]]:
-    src = (REPO_ROOT / "crates" / "plotato" / "src" / "lib.rs").read_text(encoding="utf-8")
+    src_dir = REPO_ROOT / "crates" / "plotato" / "src"
+    preferred_order = ["lib.rs", "figure.rs", "axes.rs", "group.rs", "index.rs", "error.rs"]
+    files: list[Path] = []
+    for fname in preferred_order:
+        p = src_dir / fname
+        if p.exists():
+            files.append(p)
+    for p in sorted(src_dir.glob("*.rs")):
+        if p not in files:
+            files.append(p)
+
     entries: list[dict[str, Any]] = []
-    current_owner = "plotato"
-    lines = src.splitlines()
-    for i, line in enumerate(lines):
-        m_impl = re.match(r"^\s*impl(?:<[^>]+>)?\s+(\w+)", line)
-        if m_impl:
-            current_owner = m_impl.group(1)
-        m_fn = re.match(r"^\s*pub fn (\w+)\s*\((.*)", line)
-        if m_fn:
-            fn_name = m_fn.group(1)
-            sig_parts = [line.strip()]
-            j = i + 1
-            while "{" not in sig_parts[-1] and j < min(i + 10, len(lines)):
-                sig_parts.append(lines[j].strip())
-                j += 1
-            sig = re.sub(r"\s+", " ", " ".join(sig_parts).split("{")[0].strip())
-            docs: list[str] = []
-            k = i - 1
-            while k >= 0 and lines[k].strip().startswith("///"):
-                docs.insert(0, lines[k].strip().lstrip("/").strip())
-                k -= 1
-            desc = " ".join(docs).strip()
-            owner = "plotato" if fn_name == "subplots" else current_owner
-            entries.append(
-                build_entry(
-                    slug=make_slug(f"rust-{owner.lower()}", fn_name),
-                    symbol=f"{owner}::{fn_name}",
-                    name=fn_name,
-                    lang="rust",
-                    section="Rust crate",
-                    group=owner,
-                    kind="fn",
-                    raw_sig=sig,
-                    raw_desc=desc,
+    for path in files:
+        src = path.read_text(encoding="utf-8")
+        if "#[cfg(test)]" in src:
+            src = src.split("#[cfg(test)]", 1)[0]
+        current_owner = "plotato"
+        lines = src.splitlines()
+        for i, line in enumerate(lines):
+            # Ignore trait impls (`impl Trait for Type`); only inherent impl blocks hold `pub fn`.
+            if re.match(r"^\s*impl(?:<[^>]+>)?\s+.*\s+for\s+", line):
+                continue
+            m_impl = re.match(r"^\s*impl(?:<[^>]+>)?\s+(\w+)", line)
+            if m_impl:
+                current_owner = m_impl.group(1)
+            m_fn = re.match(r"^\s*pub fn (\w+)\b", line)
+            if m_fn:
+                fn_name = m_fn.group(1)
+                sig_parts = [line.strip()]
+                j = i + 1
+                while "{" not in sig_parts[-1] and j < min(i + 25, len(lines)):
+                    sig_parts.append(lines[j].strip())
+                    j += 1
+                sig = re.sub(r"\s+", " ", " ".join(sig_parts).split("{")[0].strip())
+                docs: list[str] = []
+                k = i - 1
+                while k >= 0 and lines[k].strip().startswith("///"):
+                    docs.insert(0, lines[k].strip().lstrip("/").strip())
+                    k -= 1
+                desc = " ".join(docs).strip()
+                owner = "plotato" if fn_name == "subplots" else current_owner
+                entries.append(
+                    build_entry(
+                        slug=make_slug(f"rust-{owner.lower()}", fn_name),
+                        symbol=f"{owner}::{fn_name}",
+                        name=fn_name,
+                        lang="rust",
+                        section="Rust crate",
+                        group=owner,
+                        kind="fn",
+                        raw_sig=sig,
+                        raw_desc=desc,
+                    )
                 )
-            )
     return entries
 
 
@@ -1323,7 +2144,7 @@ def extract_julia_api() -> list[dict[str, Any]]:
                         if s and not s.startswith(sym):
                             desc = s
                             break
-        group = "Export" if sym in ("to_svg", "to_png", "to_pdf", "to_html", "savefig") else (
+        group = "Export" if sym in ("to_svg", "to_png", "to_png_cpu", "to_pdf", "to_html", "to_embed_html", "savefig") else (
             "Plotting" if sym.endswith("!") and sym not in ("free!", "set_library!") else "Figure & runtime"
         )
         entries.append(

@@ -1,7 +1,7 @@
 use crate::LayoutError;
 use crate::bounds::{
-    ResolvedAxesBounds, cells_overlap_cols, cells_overlap_rows, hides_cartesian_ticks, is_pie_only,
-    resolve_all_bounds,
+    ResolvedAxesBounds, cells_overlap_cols, cells_overlap_rows, filter_ticks_to_spine_bounds,
+    hides_cartesian_ticks, is_pie_only, resolve_all_bounds,
 };
 use crate::guides::{
     MeasuredColorbar, MeasuredLegend, is_outer_legend, layout_colorbar, layout_legend,
@@ -784,7 +784,7 @@ fn compute_panel_gap_pt(
             let mut c = tick_mark.max(host_overhang + panel_overhang);
             if !panel.share
                 && host_m.ytick_space > 0.0
-                && host_ax.config.y_tick_loc != Some(Side::Right)
+                && resolve_wcs_tick_placement(host_ax).y_tick_loc != Some(Side::Right)
             {
                 c = c.max(host_m.ytick_space);
             }
@@ -805,7 +805,7 @@ fn compute_panel_gap_pt(
             let mut c = tick_mark.max(host_overhang + panel_overhang);
             if !panel.share
                 && host_m.xtick_space > 0.0
-                && host_ax.config.x_tick_loc != Some(Side::Top)
+                && resolve_wcs_tick_placement(host_ax).x_tick_loc != Some(Side::Top)
             {
                 c = c.max(host_m.xtick_space);
             }
@@ -836,7 +836,7 @@ fn panel_outer_extra_pt(panel: &PanelSpec, theme: &Theme) -> f64 {
             } else {
                 0.0
             };
-            let top_ticks_space = if ax.config.x_tick_loc == Some(Side::Top) {
+            let top_ticks_space = if resolve_wcs_tick_placement(ax).x_tick_loc == Some(Side::Top) {
                 let (_, tick_h) = estimate_text_size("0", theme.tick_label_size, false);
                 tick_mark_outward(theme) + theme.tick_major_pad + tick_h
             } else {
@@ -1135,12 +1135,109 @@ struct AxesMetrics {
     extra_pad: SideReservation,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct WcsTickPlacement {
+    x_tick_loc: Option<Side>,
+    y_tick_loc: Option<Side>,
+    show_x_ticklabels: bool,
+    show_y_ticklabels: bool,
+    x_use_top_ticks: bool,
+    y_use_right_ticks: bool,
+    x_extra_top_ticks: bool,
+    y_extra_right_ticks: bool,
+}
+
+fn resolve_wcs_tick_placement(ax: &AxesSpec) -> WcsTickPlacement {
+    let AxesProjection::Wcs(wcs) = &ax.projection else {
+        return WcsTickPlacement {
+            x_tick_loc: ax.config.x_tick_loc,
+            y_tick_loc: ax.config.y_tick_loc,
+            show_x_ticklabels: true,
+            show_y_ticklabels: true,
+            x_use_top_ticks: false,
+            y_use_right_ticks: false,
+            x_extra_top_ticks: false,
+            y_extra_right_ticks: false,
+        };
+    };
+
+    let (x_tick_loc, show_x_ticklabels, x_use_top_ticks, x_extra_top_ticks) =
+        match wcs.ticklabel_position_lon.as_deref() {
+            Some(pos) => {
+                let s = pos.trim().to_ascii_lowercase();
+                let has_b = s.contains('b');
+                let has_t = s.contains('t');
+                if !has_b && !has_t {
+                    (ax.config.x_tick_loc, false, false, false)
+                } else if has_t && !has_b {
+                    (Some(Side::Top), wcs.ticklabel_visible_lon, true, false)
+                } else if has_b && has_t {
+                    (
+                        Some(Side::Bottom),
+                        wcs.ticklabel_visible_lon,
+                        false,
+                        wcs.ticklabel_visible_lon,
+                    )
+                } else {
+                    (Some(Side::Bottom), wcs.ticklabel_visible_lon, false, false)
+                }
+            }
+            None => (
+                ax.config.x_tick_loc,
+                wcs.ticklabel_visible_lon,
+                ax.config.x_tick_loc == Some(Side::Top),
+                false,
+            ),
+        };
+
+    let (y_tick_loc, show_y_ticklabels, y_use_right_ticks, y_extra_right_ticks) =
+        match wcs.ticklabel_position_lat.as_deref() {
+            Some(pos) => {
+                let s = pos.trim().to_ascii_lowercase();
+                let has_l = s.contains('l');
+                let has_r = s.contains('r');
+                if !has_l && !has_r {
+                    (ax.config.y_tick_loc, false, false, false)
+                } else if has_r && !has_l {
+                    (Some(Side::Right), wcs.ticklabel_visible_lat, true, false)
+                } else if has_l && has_r {
+                    (
+                        Some(Side::Left),
+                        wcs.ticklabel_visible_lat,
+                        false,
+                        wcs.ticklabel_visible_lat,
+                    )
+                } else {
+                    (Some(Side::Left), wcs.ticklabel_visible_lat, false, false)
+                }
+            }
+            None => (
+                ax.config.y_tick_loc,
+                wcs.ticklabel_visible_lat,
+                ax.config.y_tick_loc == Some(Side::Right),
+                false,
+            ),
+        };
+
+    WcsTickPlacement {
+        x_tick_loc,
+        y_tick_loc,
+        show_x_ticklabels,
+        show_y_ticklabels,
+        x_use_top_ticks,
+        y_use_right_ticks,
+        x_extra_top_ticks,
+        y_extra_right_ticks,
+    }
+}
+
 impl AxesMetrics {
     /// Per-side chrome outside the main plot box (outward spines, tick marks/labels,
     /// projection extra_pad such as Geo/Taylor labels, and primary/twin axis labels).
     fn side_chrome(&self, ax: &AxesSpec) -> SideReservation {
-        let x_ticks_on_top = ax.config.x_tick_loc == Some(Side::Top);
-        let y_ticks_on_right = ax.config.y_tick_loc == Some(Side::Right);
+        let wp = resolve_wcs_tick_placement(ax);
+        let x_ticks_on_top = wp.x_tick_loc == Some(Side::Top);
+        let y_ticks_on_right = wp.y_tick_loc == Some(Side::Right);
         let xtick_bottom = if x_ticks_on_top {
             0.0
         } else {
@@ -1466,46 +1563,82 @@ fn compute_axes_metrics(
         m.sec_axis_metrics.push(sm);
     }
 
-    // Synthesize top/right secondary axes for native WCS secondary frame overlays (`get_coords_overlay`)
-    if let AxesProjection::Wcs(wcs) = &ax.projection
-        && !wcs.overlays.is_empty()
-    {
-        for overlay in &wcs.overlays {
-            let og = plotato_geo::compute_wcs_overlay_grid(
+    // Synthesize top/right secondary axes for WCS primary "bt"/"lr" ticklabel positions
+    // and native WCS secondary frame overlays (`get_coords_overlay`)
+    if let AxesProjection::Wcs(wcs) = &ax.projection {
+        let wp = resolve_wcs_tick_placement(ax);
+        let need_top = wp.x_extra_top_ticks && show_x_ticklabels;
+        let need_right = wp.y_extra_right_ticks && show_y_ticklabels;
+        if need_top || need_right {
+            let grid = plotato_geo::compute_wcs_grid(
                 wcs,
-                overlay,
                 x_bounds,
                 y_bounds,
                 ax.config.invert_x,
                 ax.config.invert_y,
-                4,
+                5,
             );
-            let (top_label, right_label) = if og.swapped_top_right {
-                (overlay.label_lat.clone(), overlay.label_lon.clone())
-            } else {
-                (overlay.label_lon.clone(), overlay.label_lat.clone())
-            };
-            if overlay.show_top_ticks && !og.top_ticks.is_empty() {
+            if need_top && !grid.top_ticks.is_empty() {
                 let sec = SecondaryAxisSpec {
                     side: Side::Top,
-                    tick_values: og.top_ticks.iter().map(|t| t.pixel_pos).collect(),
-                    tick_labels: og.top_ticks.iter().map(|t| t.label.clone()).collect(),
-                    label: top_label,
+                    tick_values: grid.top_ticks.iter().map(|t| t.pixel_pos).collect(),
+                    tick_labels: grid.top_ticks.iter().map(|t| t.label.clone()).collect(),
+                    label: None,
                 };
                 let sm = measure_secondary_axis(&sec, ax, tick_mark, theme, &mut m);
                 m.sec_axes.add(sm.side, sm.tick_space + sm.label_space);
                 m.sec_axis_metrics.push(sm);
             }
-            if overlay.show_right_ticks && !og.right_ticks.is_empty() {
+            if need_right && !grid.right_ticks.is_empty() {
                 let sec = SecondaryAxisSpec {
                     side: Side::Right,
-                    tick_values: og.right_ticks.iter().map(|t| t.pixel_pos).collect(),
-                    tick_labels: og.right_ticks.iter().map(|t| t.label.clone()).collect(),
-                    label: right_label,
+                    tick_values: grid.right_ticks.iter().map(|t| t.pixel_pos).collect(),
+                    tick_labels: grid.right_ticks.iter().map(|t| t.label.clone()).collect(),
+                    label: None,
                 };
                 let sm = measure_secondary_axis(&sec, ax, tick_mark, theme, &mut m);
                 m.sec_axes.add(sm.side, sm.tick_space + sm.label_space);
                 m.sec_axis_metrics.push(sm);
+            }
+        }
+        if !wcs.overlays.is_empty() {
+            for overlay in &wcs.overlays {
+                let og = plotato_geo::compute_wcs_overlay_grid(
+                    wcs,
+                    overlay,
+                    x_bounds,
+                    y_bounds,
+                    ax.config.invert_x,
+                    ax.config.invert_y,
+                    4,
+                );
+                let (top_label, right_label) = if og.swapped_top_right {
+                    (overlay.label_lat.clone(), overlay.label_lon.clone())
+                } else {
+                    (overlay.label_lon.clone(), overlay.label_lat.clone())
+                };
+                if overlay.show_top_ticks && !og.top_ticks.is_empty() {
+                    let sec = SecondaryAxisSpec {
+                        side: Side::Top,
+                        tick_values: og.top_ticks.iter().map(|t| t.pixel_pos).collect(),
+                        tick_labels: og.top_ticks.iter().map(|t| t.label.clone()).collect(),
+                        label: top_label,
+                    };
+                    let sm = measure_secondary_axis(&sec, ax, tick_mark, theme, &mut m);
+                    m.sec_axes.add(sm.side, sm.tick_space + sm.label_space);
+                    m.sec_axis_metrics.push(sm);
+                }
+                if overlay.show_right_ticks && !og.right_ticks.is_empty() {
+                    let sec = SecondaryAxisSpec {
+                        side: Side::Right,
+                        tick_values: og.right_ticks.iter().map(|t| t.pixel_pos).collect(),
+                        tick_labels: og.right_ticks.iter().map(|t| t.label.clone()).collect(),
+                        label: right_label,
+                    };
+                    let sm = measure_secondary_axis(&sec, ax, tick_mark, theme, &mut m);
+                    m.sec_axes.add(sm.side, sm.tick_space + sm.label_space);
+                    m.sec_axis_metrics.push(sm);
+                }
             }
         }
     }
@@ -1746,7 +1879,7 @@ fn build_inset_layout(
     let y_bar_cats = bar_category_ticks_for_axis(ax, true);
     let x_target = ((inset_box.width / 28.0).floor() as usize).clamp(3, 4);
     let y_target = ((inset_box.height / 24.0).floor() as usize).clamp(3, 4);
-    let x_ticks = build_ticks(
+    let mut x_ticks = build_ticks(
         inset_rb.x_bounds,
         &ax.config.xscale,
         ax.config.xticks.as_ref(),
@@ -1756,7 +1889,7 @@ fn build_inset_layout(
         ax.config.x_formatter.as_ref(),
         x_target,
     );
-    let y_ticks = build_ticks(
+    let mut y_ticks = build_ticks(
         inset_rb.y_bounds,
         &ax.config.yscale,
         ax.config.yticks.as_ref(),
@@ -1766,6 +1899,8 @@ fn build_inset_layout(
         ax.config.y_formatter.as_ref(),
         y_target,
     );
+    filter_ticks_to_spine_bounds(&mut x_ticks, ax.config.x_bounds);
+    filter_ticks_to_spine_bounds(&mut y_ticks, ax.config.y_bounds);
     let z_ticks = inset_rb
         .z_bounds
         .map(|zb| compute_ticks(zb.0, zb.1, &ax.config.zscale, 4));
@@ -2132,7 +2267,7 @@ fn build_panel_axes_layout(
         .unwrap_or(theme.tick_label_size);
     let x_target = auto_tick_target(panel_box.width, x_tick_fs, true);
     let y_target = auto_tick_target(panel_box.height, y_tick_fs, false);
-    let x_ticks = build_ticks(
+    let mut x_ticks = build_ticks(
         panel_rb.x_bounds,
         &ax.config.xscale,
         ax.config.xticks.as_ref(),
@@ -2142,7 +2277,7 @@ fn build_panel_axes_layout(
         ax.config.x_formatter.as_ref(),
         x_target,
     );
-    let y_ticks = build_ticks(
+    let mut y_ticks = build_ticks(
         panel_rb.y_bounds,
         &ax.config.yscale,
         ax.config.yticks.as_ref(),
@@ -2152,6 +2287,8 @@ fn build_panel_axes_layout(
         ax.config.y_formatter.as_ref(),
         y_target,
     );
+    filter_ticks_to_spine_bounds(&mut x_ticks, ax.config.x_bounds);
+    filter_ticks_to_spine_bounds(&mut y_ticks, ax.config.y_bounds);
     let z_ticks = panel_rb
         .z_bounds
         .map(|zb| compute_ticks(zb.0, zb.1, &ax.config.zscale, 5));
@@ -2530,6 +2667,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         let x_target = auto_tick_target(est_w, x_tick_fs, true);
         let y_target = auto_tick_target(est_h, y_tick_fs, false);
         let (xt, yt) = if let AxesProjection::Wcs(wcs) = &ax.projection {
+            let wp = resolve_wcs_tick_placement(ax);
             let grid = plotato_geo::compute_wcs_grid(
                 wcs,
                 rb.x_bounds,
@@ -2538,10 +2676,19 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 ax.config.invert_y,
                 5,
             );
+            let x_spine_ticks = if wp.x_use_top_ticks {
+                grid.top_ticks
+            } else {
+                grid.bottom_ticks
+            };
+            let y_spine_ticks = if wp.y_use_right_ticks {
+                grid.right_ticks
+            } else {
+                grid.left_ticks
+            };
             (
                 TickResult {
-                    major: grid
-                        .bottom_ticks
+                    major: x_spine_ticks
                         .into_iter()
                         .map(|t| Tick {
                             value: t.pixel_pos,
@@ -2553,8 +2700,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     step: 1.0,
                 },
                 TickResult {
-                    major: grid
-                        .left_ticks
+                    major: y_spine_ticks
                         .into_iter()
                         .map(|t| Tick {
                             value: t.pixel_pos,
@@ -2567,7 +2713,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 },
             )
         } else {
-            let xt = build_ticks(
+            let mut xt = build_ticks(
                 rb.x_bounds,
                 &ax.config.xscale,
                 ax.config.xticks.as_ref(),
@@ -2577,7 +2723,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 ax.config.x_formatter.as_ref(),
                 x_target,
             );
-            let yt = build_ticks(
+            let mut yt = build_ticks(
                 rb.y_bounds,
                 &ax.config.yscale,
                 ax.config.yticks.as_ref(),
@@ -2587,6 +2733,8 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 ax.config.y_formatter.as_ref(),
                 y_target,
             );
+            filter_ticks_to_spine_bounds(&mut xt, ax.config.x_bounds);
+            filter_ticks_to_spine_bounds(&mut yt, ax.config.y_bounds);
             (xt, yt)
         };
         let zt = rb
@@ -2710,15 +2858,9 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 twin_y_ticks_all[i].as_ref(),
                 &extra_twin_ticks_all[i],
                 resolved_bounds[i].show_x_ticklabels
-                    && match &spec.axes[i].projection {
-                        AxesProjection::Wcs(w) => w.ticklabel_visible_lon,
-                        _ => true,
-                    },
+                    && resolve_wcs_tick_placement(&spec.axes[i]).show_x_ticklabels,
                 resolved_bounds[i].show_y_ticklabels
-                    && match &spec.axes[i].projection {
-                        AxesProjection::Wcs(w) => w.ticklabel_visible_lat,
-                        _ => true,
-                    },
+                    && resolve_wcs_tick_placement(&spec.axes[i]).show_y_ticklabels,
                 keep_xlabel[i],
                 keep_ylabel[i],
                 abc_texts[i].as_deref(),
@@ -3036,7 +3178,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         let r_end = ax.cell.row + ax.cell.rowspan - 1;
         let ax_abc_loc = abc_locs[i];
 
-        let y_ticks_on_right = ax.config.y_tick_loc == Some(Side::Right);
+        let y_ticks_on_right = resolve_wcs_tick_placement(ax).y_tick_loc == Some(Side::Right);
         let ytick_left = if y_ticks_on_right { 0.0 } else { m.ytick_space };
         let ytick_right = if y_ticks_on_right { m.ytick_space } else { 0.0 };
 
@@ -3081,12 +3223,12 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         }
     }
 
-    let col_left_pad: Vec<f64> = (0..ncols)
+    let mut col_left_pad: Vec<f64> = (0..ncols)
         .map(|c| {
             col_left_axes_pad[c] + gridspan_col_left[c].iter().copied().fold(0.0_f64, f64::max)
         })
         .collect();
-    let col_right_pad: Vec<f64> = (0..ncols)
+    let mut col_right_pad: Vec<f64> = (0..ncols)
         .map(|c| {
             col_right_axes_pad[c]
                 + gridspan_col_right[c]
@@ -3095,10 +3237,10 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     .fold(0.0_f64, f64::max)
         })
         .collect();
-    let row_top_pad: Vec<f64> = (0..nrows)
+    let mut row_top_pad: Vec<f64> = (0..nrows)
         .map(|r| row_top_axes_pad[r] + gridspan_row_top[r].iter().copied().fold(0.0_f64, f64::max))
         .collect();
-    let row_bottom_pad: Vec<f64> = (0..nrows)
+    let mut row_bottom_pad: Vec<f64> = (0..nrows)
         .map(|r| {
             row_bottom_axes_pad[r]
                 + gridspan_row_bottom[r]
@@ -3110,38 +3252,38 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
 
     // 8. Outer figure margins (suptitle, span labels, grid super-labels, figure-level guides, outer_pad_pt)
     let outer_pad = spec.grid.outer_pad_pt.max(0.0);
-    let left_pad = spec
+    let mut left_pad = spec
         .grid
         .left_pad_pt
         .filter(|v| v.is_finite())
         .unwrap_or(outer_pad)
         .max(0.0);
-    let right_pad = spec
+    let mut right_pad = spec
         .grid
         .right_pad_pt
         .filter(|v| v.is_finite())
         .unwrap_or(outer_pad)
         .max(0.0);
-    let top_pad = spec
+    let mut top_pad = spec
         .grid
         .top_pad_pt
         .filter(|v| v.is_finite())
         .unwrap_or(outer_pad)
         .max(0.0);
-    let bottom_pad = spec
+    let mut bottom_pad = spec
         .grid
         .bottom_pad_pt
         .filter(|v| v.is_finite())
         .unwrap_or(outer_pad)
         .max(0.0);
     let inner_pad = spec.grid.inner_pad_pt.max(0.0);
-    let wspace = spec
+    let mut wspace = spec
         .grid
         .wspace_pt
         .filter(|v| v.is_finite())
         .unwrap_or(inner_pad)
         .max(0.0);
-    let hspace = spec
+    let mut hspace = spec
         .grid
         .hspace_pt
         .filter(|v| v.is_finite())
@@ -3162,7 +3304,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             )
         })
         .unwrap_or((0.0, 0.0));
-    let suptitle_band = if suptitle_clean.is_some() {
+    let mut suptitle_band = if suptitle_clean.is_some() {
         suptitle_h + theme.suptitle_pad
     } else {
         0.0
@@ -3172,7 +3314,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         .as_deref()
         .map(|s| estimate_text_size(s, theme.label_size, false).1)
         .unwrap_or(0.0);
-    let span_x_band = if span_x_text.is_some() {
+    let mut span_x_band = if span_x_text.is_some() {
         theme.label_pad + span_x_h
     } else {
         0.0
@@ -3182,7 +3324,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         .as_deref()
         .map(|s| estimate_text_size(s, theme.label_size, false).1)
         .unwrap_or(0.0);
-    let span_y_band = if span_y_text.is_some() {
+    let mut span_y_band = if span_y_text.is_some() {
         theme.label_pad + span_y_h
     } else {
         0.0
@@ -3206,22 +3348,22 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     let top_labels_h = grid_label_h(&spec.grid.top_labels);
     let bottom_labels_h = grid_label_h(&spec.grid.bottom_labels);
 
-    let left_labels_band = if left_labels_h > 0.0 {
+    let mut left_labels_band = if left_labels_h > 0.0 {
         theme.label_pad + left_labels_h
     } else {
         0.0
     };
-    let right_labels_band = if right_labels_h > 0.0 {
+    let mut right_labels_band = if right_labels_h > 0.0 {
         theme.label_pad + right_labels_h
     } else {
         0.0
     };
-    let top_labels_band = if top_labels_h > 0.0 {
+    let mut top_labels_band = if top_labels_h > 0.0 {
         theme.label_pad + top_labels_h
     } else {
         0.0
     };
-    let bottom_labels_band = if bottom_labels_h > 0.0 {
+    let mut bottom_labels_band = if bottom_labels_h > 0.0 {
         theme.label_pad + bottom_labels_h
     } else {
         0.0
@@ -3229,65 +3371,193 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
 
     let mut fig_left =
         left_pad + fig_guides_res.left + left_labels_band + span_y_band + col_left_pad[0];
-    let fig_right = col_right_pad[ncols - 1] + right_labels_band + fig_guides_res.right + right_pad;
+    let mut fig_right =
+        col_right_pad[ncols - 1] + right_labels_band + fig_guides_res.right + right_pad;
     let mut fig_top =
         top_pad + suptitle_band + fig_guides_res.top + top_labels_band + row_top_pad[0];
-    let fig_bottom = row_bottom_pad[nrows - 1]
+    let mut fig_bottom = row_bottom_pad[nrows - 1]
         + span_x_band
         + bottom_labels_band
         + fig_guides_res.bottom
         + bottom_pad;
 
-    let inter_col_gaps: f64 = (0..ncols.saturating_sub(1))
+    let mut inter_col_gaps: f64 = (0..ncols.saturating_sub(1))
         .map(|c| col_right_pad[c] + wspace + col_left_pad[c + 1])
         .sum();
-    let inter_row_gaps: f64 = (0..nrows.saturating_sub(1))
+    let mut inter_row_gaps: f64 = (0..nrows.saturating_sub(1))
         .map(|r| row_bottom_pad[r] + hspace + row_top_pad[r + 1])
         .sum();
 
-    // 9. Determine column widths, row heights, and figure size
-    let (col_w, row_h, mut figure_width_pt, mut figure_height_pt) =
-        if let Some((w_in, h_in)) = spec.size_in {
-            let fw = inches_to_pt(w_in);
-            let fh = inches_to_pt(h_in);
-            let avail_w = (fw - fig_left - inter_col_gaps - fig_right).max(10.0);
-            let avail_h = (fh - fig_top - inter_row_gaps - fig_bottom).max(10.0);
-            let sum_wr: f64 = width_ratios.iter().sum();
-            let sum_hr: f64 = height_ratios.iter().sum();
-            let cw: Vec<f64> = width_ratios
-                .iter()
-                .map(|r| avail_w * (r / sum_wr))
-                .collect();
-            let rh: Vec<f64> = height_ratios
-                .iter()
-                .map(|r| avail_h * (r / sum_hr))
-                .collect();
-            (cw, rh, fw, fh)
-        } else {
-            let ref_w = inches_to_pt(spec.grid.ref_width_in);
-            let ref_h = ref_w / spec.grid.ref_aspect;
-            let cw: Vec<f64> = width_ratios.iter().map(|r| ref_w * r).collect();
-            let rh: Vec<f64> = height_ratios.iter().map(|r| ref_h * r).collect();
-            let total_cells_w: f64 = cw.iter().sum();
-            let total_cells_h: f64 = rh.iter().sum();
-            let mut fw = fig_left + total_cells_w + inter_col_gaps + fig_right;
-            let mut fh = fig_top + total_cells_h + inter_row_gaps + fig_bottom;
+    let mut chrome_sx = 1.0_f64;
+    let mut chrome_sy = 1.0_f64;
 
-            // Ensure figure-level outer legends or suptitle don't clip horizontally/vertically
-            let min_fw = max_fig_outer_horiz_legend_w.max(suptitle_w) + left_pad + right_pad;
-            if fw < min_fw {
-                let extra = 0.5 * (min_fw - fw);
-                fig_left += extra;
-                fw = min_fw;
+    // 9. Determine column widths, row heights, and figure size
+    let (col_w, row_h, mut figure_width_pt, mut figure_height_pt) = if let Some((w_in, h_in)) =
+        spec.size_in
+    {
+        const MIN_CELL_PT: f64 = 10.0;
+        let fw = inches_to_pt(w_in).max(1.0);
+        let fh = inches_to_pt(h_in).max(1.0);
+        let min_avail_w = (MIN_CELL_PT * ncols as f64).min(0.5 * fw);
+        let min_avail_h = (MIN_CELL_PT * nrows as f64).min(0.5 * fh);
+
+        let overhead_w = fig_left + inter_col_gaps + fig_right;
+        let (pad_sx, c_sx) = if fw - overhead_w >= min_avail_w {
+            (1.0, 1.0)
+        } else {
+            let pad_w = left_pad + right_pad + (ncols.saturating_sub(1) as f64) * wspace;
+            let chrome_w = (overhead_w - pad_w).max(0.0);
+            let budget_w = (fw - min_avail_w).max(0.0);
+            if chrome_w <= budget_w {
+                let psx = if pad_w > 0.0 {
+                    ((budget_w - chrome_w) / pad_w).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                (psx, 1.0)
+            } else {
+                let csx = if chrome_w > 0.0 {
+                    (budget_w / chrome_w).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                (0.0, csx)
             }
-            let min_fh = max_fig_outer_vert_legend_h + top_pad + bottom_pad;
-            if fh < min_fh {
-                let extra = 0.5 * (min_fh - fh);
-                fig_top += extra;
-                fh = min_fh;
-            }
-            (cw, rh, fw, fh)
         };
+
+        let overhead_h = fig_top + inter_row_gaps + fig_bottom;
+        let (pad_sy, c_sy) = if fh - overhead_h >= min_avail_h {
+            (1.0, 1.0)
+        } else {
+            let pad_h = top_pad + bottom_pad + (nrows.saturating_sub(1) as f64) * hspace;
+            let chrome_h = (overhead_h - pad_h).max(0.0);
+            let budget_h = (fh - min_avail_h).max(0.0);
+            if chrome_h <= budget_h {
+                let psy = if pad_h > 0.0 {
+                    ((budget_h - chrome_h) / pad_h).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                (psy, 1.0)
+            } else {
+                let csy = if chrome_h > 0.0 {
+                    (budget_h / chrome_h).clamp(0.0, 1.0)
+                } else {
+                    0.0
+                };
+                (0.0, csy)
+            }
+        };
+
+        chrome_sx = c_sx;
+        chrome_sy = c_sy;
+
+        if pad_sx < 1.0 || chrome_sx < 1.0 {
+            left_pad *= pad_sx;
+            right_pad *= pad_sx;
+            wspace *= pad_sx;
+            if chrome_sx < 1.0 {
+                for v in &mut col_left_pad {
+                    *v *= chrome_sx;
+                }
+                for v in &mut col_right_pad {
+                    *v *= chrome_sx;
+                }
+                for v in &mut col_left_axes_pad {
+                    *v *= chrome_sx;
+                }
+                for v in &mut col_right_axes_pad {
+                    *v *= chrome_sx;
+                }
+                left_labels_band *= chrome_sx;
+                right_labels_band *= chrome_sx;
+                span_y_band *= chrome_sx;
+                fig_guides_res.left *= chrome_sx;
+                fig_guides_res.right *= chrome_sx;
+            }
+            fig_left =
+                left_pad + fig_guides_res.left + left_labels_band + span_y_band + col_left_pad[0];
+            fig_right =
+                col_right_pad[ncols - 1] + right_labels_band + fig_guides_res.right + right_pad;
+            inter_col_gaps = (0..ncols.saturating_sub(1))
+                .map(|c| col_right_pad[c] + wspace + col_left_pad[c + 1])
+                .sum();
+        }
+
+        if pad_sy < 1.0 || chrome_sy < 1.0 {
+            top_pad *= pad_sy;
+            bottom_pad *= pad_sy;
+            hspace *= pad_sy;
+            if chrome_sy < 1.0 {
+                for v in &mut row_top_pad {
+                    *v *= chrome_sy;
+                }
+                for v in &mut row_bottom_pad {
+                    *v *= chrome_sy;
+                }
+                for v in &mut row_top_axes_pad {
+                    *v *= chrome_sy;
+                }
+                for v in &mut row_bottom_axes_pad {
+                    *v *= chrome_sy;
+                }
+                suptitle_band *= chrome_sy;
+                top_labels_band *= chrome_sy;
+                bottom_labels_band *= chrome_sy;
+                span_x_band *= chrome_sy;
+                fig_guides_res.top *= chrome_sy;
+                fig_guides_res.bottom *= chrome_sy;
+            }
+            fig_top =
+                top_pad + suptitle_band + fig_guides_res.top + top_labels_band + row_top_pad[0];
+            fig_bottom = row_bottom_pad[nrows - 1]
+                + span_x_band
+                + bottom_labels_band
+                + fig_guides_res.bottom
+                + bottom_pad;
+            inter_row_gaps = (0..nrows.saturating_sub(1))
+                .map(|r| row_bottom_pad[r] + hspace + row_top_pad[r + 1])
+                .sum();
+        }
+
+        let avail_w = (fw - fig_left - inter_col_gaps - fig_right).max(0.0);
+        let avail_h = (fh - fig_top - inter_row_gaps - fig_bottom).max(0.0);
+        let sum_wr: f64 = width_ratios.iter().sum();
+        let sum_hr: f64 = height_ratios.iter().sum();
+        let cw: Vec<f64> = width_ratios
+            .iter()
+            .map(|r| avail_w * (r / sum_wr))
+            .collect();
+        let rh: Vec<f64> = height_ratios
+            .iter()
+            .map(|r| avail_h * (r / sum_hr))
+            .collect();
+        (cw, rh, fw, fh)
+    } else {
+        let ref_w = inches_to_pt(spec.grid.ref_width_in);
+        let ref_h = ref_w / spec.grid.ref_aspect;
+        let cw: Vec<f64> = width_ratios.iter().map(|r| ref_w * r).collect();
+        let rh: Vec<f64> = height_ratios.iter().map(|r| ref_h * r).collect();
+        let total_cells_w: f64 = cw.iter().sum();
+        let total_cells_h: f64 = rh.iter().sum();
+        let mut fw = fig_left + total_cells_w + inter_col_gaps + fig_right;
+        let mut fh = fig_top + total_cells_h + inter_row_gaps + fig_bottom;
+
+        // Ensure figure-level outer legends or suptitle don't clip horizontally/vertically
+        let min_fw = max_fig_outer_horiz_legend_w.max(suptitle_w) + left_pad + right_pad;
+        if fw < min_fw {
+            let extra = 0.5 * (min_fw - fw);
+            fig_left += extra;
+            fw = min_fw;
+        }
+        let min_fh = max_fig_outer_vert_legend_h + top_pad + bottom_pad;
+        if fh < min_fh {
+            let extra = 0.5 * (min_fh - fh);
+            fig_top += extra;
+            fh = min_fh;
+        }
+        (cw, rh, fw, fh)
+    };
 
     // 10. Compute exact col_x and row_y
     let mut col_x = Vec::with_capacity(ncols);
@@ -3315,10 +3585,15 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     figure_height_pt = figure_height_pt.max(1.0);
 
     let grid_x0 = col_x[0];
-    let grid_x1 = col_x[ncols - 1] + col_w[ncols - 1];
+    let grid_x1 = (col_x[ncols - 1] + col_w[ncols - 1]).min(figure_width_pt);
     let grid_y0 = row_y[0];
-    let grid_y1 = row_y[nrows - 1] + row_h[nrows - 1];
-    let grid_rect = Rect::new(grid_x0, grid_y0, grid_x1 - grid_x0, grid_y1 - grid_y0);
+    let grid_y1 = (row_y[nrows - 1] + row_h[nrows - 1]).min(figure_height_pt);
+    let grid_rect = Rect::new(
+        grid_x0,
+        grid_y0,
+        (grid_x1 - grid_x0).max(0.0),
+        (grid_y1 - grid_y0).max(0.0),
+    );
 
     // 11. Build AxesLayout for every axes
     let mut axes_layouts = Vec::with_capacity(n_axes);
@@ -3330,17 +3605,28 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
 
         let px = col_x[c_start];
         let py = row_y[r_start];
-        let pr = col_x[c_end] + col_w[c_end];
-        let pb = row_y[r_end] + row_h[r_end];
-        let cell_rect = Rect::new(px, py, (pr - px).max(1.0), (pb - py).max(1.0));
+        let pr = (col_x[c_end] + col_w[c_end]).min(figure_width_pt);
+        let pb = (row_y[r_end] + row_h[r_end]).min(figure_height_pt);
+        let cell_w = if pr - px >= 1.0 {
+            pr - px
+        } else {
+            (pr - px).max(1.0).min((figure_width_pt - px).max(0.0))
+        };
+        let cell_h = if pb - py >= 1.0 {
+            pb - py
+        } else {
+            (pb - py).max(1.0).min((figure_height_pt - py).max(0.0))
+        };
+        let cell_rect = Rect::new(px, py, cell_w, cell_h);
 
         let rb = &resolved_bounds[i];
         let plot_box = adjust_plot_box_for_axes(cell_rect, ax, rb.x_bounds, rb.y_bounds);
         let m = &metrics[i];
         let ax_abc_loc = abc_locs[i];
 
-        let x_ticks_on_top = ax.config.x_tick_loc == Some(Side::Top);
-        let y_ticks_on_right = ax.config.y_tick_loc == Some(Side::Right);
+        let wp = resolve_wcs_tick_placement(ax);
+        let x_ticks_on_top = wp.x_tick_loc == Some(Side::Top);
+        let y_ticks_on_right = wp.y_tick_loc == Some(Side::Right);
         let xtick_bottom = if x_ticks_on_top { 0.0 } else { m.xtick_space };
         let xtick_top = if x_ticks_on_top { m.xtick_space } else { 0.0 };
         let ytick_left = if y_ticks_on_right { 0.0 } else { m.ytick_space };
@@ -3745,12 +4031,14 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             xl.y = by + m.xtick_space + theme.label_pad + 0.5 * m.xlabel_h;
         }
         let eff_show_y_ticklabels = rb.show_y_ticklabels
+            && wp.show_y_ticklabels
             && !(if y_ticks_on_right {
                 has_shared_right_panels
             } else {
                 has_shared_left_panels
             });
         let eff_show_x_ticklabels = rb.show_x_ticklabels
+            && wp.show_x_ticklabels
             && !(if x_ticks_on_top {
                 has_shared_top_panels
             } else {
@@ -3903,8 +4191,8 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             spine_y_bounds: ax.config.y_bounds,
             x_spine_loc: ax.config.x_spine_loc.clone(),
             y_spine_loc: ax.config.y_spine_loc.clone(),
-            x_tick_loc: ax.config.x_tick_loc,
-            y_tick_loc: ax.config.y_tick_loc,
+            x_tick_loc: wp.x_tick_loc,
+            y_tick_loc: wp.y_tick_loc,
             tick_dir_x: ax.config.tick_dir_x,
             tick_dir_y: ax.config.tick_dir_y,
             tick_label_size_x: ax.config.tick_label_size_x,
@@ -3932,7 +4220,8 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 if ax.cell.row == r && !title_deflected_below {
                     row_indices.push(i);
                     let m = &metrics[i];
-                    let xtick_top = if ax.config.x_tick_loc == Some(Side::Top) {
+                    let xtick_top = if resolve_wcs_tick_placement(ax).x_tick_loc == Some(Side::Top)
+                    {
                         m.xtick_space
                     } else {
                         0.0
@@ -4031,6 +4320,13 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         }
     }
 
+    let scale_x = |v: f64| if chrome_sx < 1.0 { v * chrome_sx } else { v };
+    let scale_y = |v: f64| if chrome_sy < 1.0 { v * chrome_sy } else { v };
+    let scale_side = |side: Side, v: f64| match side {
+        Side::Left | Side::Right => scale_x(v),
+        Side::Top | Side::Bottom => scale_y(v),
+    };
+
     // 12. Suptitle, spanning labels & row/column super-labels
     let suptitle = suptitle_clean.map(|text| {
         let min_x = left_pad + 0.5 * suptitle_w;
@@ -4040,10 +4336,11 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         } else {
             0.5 * figure_width_pt
         };
+        let sy = (top_pad + scale_y(0.5 * suptitle_h)).clamp(0.0, figure_height_pt);
         PositionedText {
             text: text.to_string(),
-            x: sx,
-            y: top_pad + 0.5 * suptitle_h,
+            x: sx.clamp(0.0, figure_width_pt),
+            y: sy,
             font_size: theme.suptitle_size,
             weight: theme.suptitle_weight,
             color: theme.title_color,
@@ -4052,12 +4349,16 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         }
     });
 
+    let label_pad_x = scale_x(theme.label_pad);
+    let label_pad_y = scale_y(theme.label_pad);
+
     let mut span_labels = Vec::new();
     if let Some(sx) = span_x_text {
         span_labels.push(PositionedText {
             text: sx,
-            x: grid_rect.center_x(),
-            y: grid_y1 + row_bottom_pad[nrows - 1] + theme.label_pad + 0.5 * span_x_h,
+            x: grid_rect.center_x().clamp(0.0, figure_width_pt),
+            y: (grid_y1 + row_bottom_pad[nrows - 1] + label_pad_y + scale_y(0.5 * span_x_h))
+                .clamp(0.0, figure_height_pt),
             font_size: theme.label_size,
             weight: FontWeight::Normal,
             color: theme.label_color,
@@ -4068,8 +4369,9 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     if let Some(sy) = span_y_text {
         span_labels.push(PositionedText {
             text: sy,
-            x: grid_x0 - col_left_pad[0] - theme.label_pad - 0.5 * span_y_h,
-            y: grid_rect.center_y(),
+            x: (grid_x0 - col_left_pad[0] - label_pad_x - scale_x(0.5 * span_y_h))
+                .clamp(0.0, figure_width_pt),
+            y: grid_rect.center_y().clamp(0.0, figure_height_pt),
             font_size: theme.label_size,
             weight: FontWeight::Normal,
             color: theme.label_color,
@@ -4084,8 +4386,13 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         if !t.is_empty() {
             span_labels.push(PositionedText {
                 text: t.to_string(),
-                x: grid_x0 - col_left_pad[0] - span_y_band - theme.label_pad - 0.5 * left_labels_h,
-                y: row_y[r] + 0.5 * row_h[r],
+                x: (grid_x0
+                    - col_left_pad[0]
+                    - span_y_band
+                    - label_pad_x
+                    - scale_x(0.5 * left_labels_h))
+                .clamp(0.0, figure_width_pt),
+                y: (row_y[r] + 0.5 * row_h[r]).clamp(0.0, figure_height_pt),
                 font_size: theme.label_size,
                 weight: FontWeight::Bold,
                 color: theme.label_color,
@@ -4099,8 +4406,12 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         if !t.is_empty() {
             span_labels.push(PositionedText {
                 text: t.to_string(),
-                x: grid_x1 + col_right_pad[ncols - 1] + theme.label_pad + 0.5 * right_labels_h,
-                y: row_y[r] + 0.5 * row_h[r],
+                x: (grid_x1
+                    + col_right_pad[ncols - 1]
+                    + label_pad_x
+                    + scale_x(0.5 * right_labels_h))
+                .clamp(0.0, figure_width_pt),
+                y: (row_y[r] + 0.5 * row_h[r]).clamp(0.0, figure_height_pt),
                 font_size: theme.label_size,
                 weight: FontWeight::Bold,
                 color: theme.label_color,
@@ -4114,8 +4425,9 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         if !t.is_empty() {
             span_labels.push(PositionedText {
                 text: t.to_string(),
-                x: col_x[c] + 0.5 * col_w[c],
-                y: grid_y0 - row_top_pad[0] - theme.label_pad - 0.5 * top_labels_h,
+                x: (col_x[c] + 0.5 * col_w[c]).clamp(0.0, figure_width_pt),
+                y: (grid_y0 - row_top_pad[0] - label_pad_y - scale_y(0.5 * top_labels_h))
+                    .clamp(0.0, figure_height_pt),
                 font_size: theme.label_size,
                 weight: FontWeight::Bold,
                 color: theme.label_color,
@@ -4129,12 +4441,13 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         if !t.is_empty() {
             span_labels.push(PositionedText {
                 text: t.to_string(),
-                x: col_x[c] + 0.5 * col_w[c],
-                y: grid_y1
+                x: (col_x[c] + 0.5 * col_w[c]).clamp(0.0, figure_width_pt),
+                y: (grid_y1
                     + row_bottom_pad[nrows - 1]
                     + span_x_band
-                    + theme.label_pad
-                    + 0.5 * bottom_labels_h,
+                    + label_pad_y
+                    + scale_y(0.5 * bottom_labels_h))
+                .clamp(0.0, figure_height_pt),
                 font_size: theme.label_size,
                 weight: FontWeight::Bold,
                 color: theme.label_color,
@@ -4157,10 +4470,10 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     0.0
                 };
             SideReservation {
-                left: chrome.left + m.sec_axes.left + m.panels.left,
-                right: chrome.right + m.sec_axes.right + m.panels.right,
-                top: chrome.top + m.sec_axes.top + m.panels.top + deflected_top,
-                bottom: chrome.bottom + m.sec_axes.bottom + m.panels.bottom,
+                left: scale_x(chrome.left + m.sec_axes.left + m.panels.left),
+                right: scale_x(chrome.right + m.sec_axes.right + m.panels.right),
+                top: scale_y(chrome.top + m.sec_axes.top + m.panels.top + deflected_top),
+                bottom: scale_y(chrome.bottom + m.sec_axes.bottom + m.panels.bottom),
             }
         })
         .collect();
@@ -4192,7 +4505,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     for mg in &measured_guides {
         let track_idx = match mg {
             MeasuredGuide::Colorbar { target, measured } if measured.inset.is_none() => {
-                let amount = measured.pad_pt + measured.total_extent_pt;
+                let amount = scale_side(measured.side, measured.pad_pt + measured.total_extent_pt);
                 match *target {
                     ResolvedTarget::Axes(idx) => {
                         let pb = axes_layouts[idx].plot_box;
@@ -4230,7 +4543,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                         Side::Left | Side::Right => measured.box_width,
                         Side::Top | Side::Bottom => measured.box_height,
                     };
-                    let amount = measured.pad_pt + ext;
+                    let amount = scale_side(side, measured.pad_pt + ext);
                     match *target {
                         ResolvedTarget::Axes(idx) => {
                             let pb = axes_layouts[idx].plot_box;
@@ -4326,7 +4639,10 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                             let sr = col_x[col_end] + col_w[col_end];
                             let sy = row_y[row_start];
                             let sb = row_y[row_end] + row_h[row_end];
-                            let amount = measured.pad_pt + measured.total_extent_pt;
+                            let amount = scale_side(
+                                measured.side,
+                                measured.pad_pt + measured.total_extent_pt,
+                            );
 
                             match measured.side {
                                 Side::Left => {
@@ -4413,17 +4729,80 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                         }
                     }
                 };
-                colorbars.push(layout_colorbar(measured, anchor_rect, theme));
+                let mut cb = if measured.inset.is_none() {
+                    let side_scale = match measured.side {
+                        Side::Left | Side::Right => chrome_sx,
+                        Side::Top | Side::Bottom => chrome_sy,
+                    };
+                    if side_scale < 1.0 {
+                        let mut scaled = measured.clone();
+                        scaled.pad_pt *= side_scale;
+                        layout_colorbar(&scaled, anchor_rect, theme)
+                    } else {
+                        layout_colorbar(measured, anchor_rect, theme)
+                    }
+                } else {
+                    layout_colorbar(measured, anchor_rect, theme)
+                };
+
+                if measured.inset.is_none() {
+                    let clamped_w = cb.bar_rect.width.min(figure_width_pt).max(0.0);
+                    let clamped_h = cb.bar_rect.height.min(figure_height_pt).max(0.0);
+                    let clamped_x = cb
+                        .bar_rect
+                        .x
+                        .clamp(0.0, (figure_width_pt - clamped_w).max(0.0));
+                    let clamped_y = cb
+                        .bar_rect
+                        .y
+                        .clamp(0.0, (figure_height_pt - clamped_h).max(0.0));
+                    if (clamped_x - cb.bar_rect.x).abs() > 1e-6
+                        || (clamped_y - cb.bar_rect.y).abs() > 1e-6
+                        || (clamped_w - cb.bar_rect.width).abs() > 1e-6
+                        || (clamped_h - cb.bar_rect.height).abs() > 1e-6
+                    {
+                        let dx = clamped_x - cb.bar_rect.x;
+                        let dy = clamped_y - cb.bar_rect.y;
+                        cb.bar_rect = Rect::new(clamped_x, clamped_y, clamped_w, clamped_h);
+                        if let Some(lbl) = cb.label.as_mut() {
+                            lbl.x = (lbl.x + dx).clamp(0.0, figure_width_pt);
+                            lbl.y = (lbl.y + dy).clamp(0.0, figure_height_pt);
+                        }
+                    } else if (chrome_sx < 1.0 || chrome_sy < 1.0)
+                        && let Some(lbl) = cb.label.as_mut()
+                    {
+                        lbl.x = lbl.x.clamp(0.0, figure_width_pt);
+                        lbl.y = lbl.y.clamp(0.0, figure_height_pt);
+                    }
+                }
+                colorbars.push(cb);
             }
             MeasuredGuide::Legend { target, measured } => {
                 if measured.box_width <= 0.0 && measured.box_height <= 0.0 {
                     continue;
                 }
                 let outer_side = legend_outer_side(measured.loc);
+                let scaled_legend_owned;
+                let eff_legend = if let Some(side) = outer_side {
+                    let side_scale = match side {
+                        Side::Left | Side::Right => chrome_sx,
+                        Side::Top | Side::Bottom => chrome_sy,
+                    };
+                    if side_scale < 1.0 {
+                        let mut s = measured.clone();
+                        s.pad_pt *= side_scale;
+                        scaled_legend_owned = s;
+                        &scaled_legend_owned
+                    } else {
+                        measured
+                    }
+                } else {
+                    measured
+                };
                 let mut ll = match (*target, outer_side) {
                     // Inner legend
                     (ResolvedTarget::Axes(idx), None) => {
-                        layout_legend(measured, axes_layouts[idx].plot_box, theme)
+                        layout_legend(eff_legend, axes_layouts[idx].plot_box, theme)
                     }
                     (
                         ResolvedTarget::GridSpan {
@@ -4438,9 +4817,9 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                         let sr = col_x[col_end] + col_w[col_end];
                         let sy = row_y[row_start];
                         let sb = row_y[row_end] + row_h[row_end];
-                        layout_legend(measured, Rect::new(sx, sy, sr - sx, sb - sy), theme)
+                        layout_legend(eff_legend, Rect::new(sx, sy, sr - sx, sb - sy), theme)
                     }
-                    (ResolvedTarget::Figure, None) => layout_legend(measured, grid_rect, theme),
+                    (ResolvedTarget::Figure, None) => layout_legend(eff_legend, grid_rect, theme),
 
                     // Outer legend
                     (ResolvedTarget::Axes(idx), Some(side)) => {
@@ -4468,7 +4847,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                                 Rect::new(pb.x, pb.y, pb.width, pb.height + off)
                             }
                         };
-                        layout_legend(measured, anchor, theme)
+                        layout_legend(eff_legend, anchor, theme)
                     }
                     (
                         ResolvedTarget::GridSpan {
@@ -4487,7 +4866,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                             Side::Left | Side::Right => measured.box_width,
                             Side::Top | Side::Bottom => measured.box_height,
                         };
-                        let amount = measured.pad_pt + ext;
+                        let amount = scale_side(side, measured.pad_pt + ext);
                         let anchor = match side {
                             Side::Left => {
                                 let off = (row_start..=row_end)
@@ -4526,7 +4905,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                                 Rect::new(sx, sy, sr - sx, (sb - sy) + off)
                             }
                         };
-                        layout_legend(measured, anchor, theme)
+                        layout_legend(eff_legend, anchor, theme)
                     }
                     (ResolvedTarget::Figure, Some(side)) => {
                         let track_idx = guide_track_indices[mg_idx].unwrap_or(0);
@@ -4569,25 +4948,28 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                                 )
                             }
                         };
-                        layout_legend(measured, anchor, theme)
+                        layout_legend(eff_legend, anchor, theme)
                     }
                 };
 
-                // Clamp legend box inside figure canvas if outer legend slightly overflows
+                // Clamp legend box inside figure canvas if outer legend overflows
+                let clamped_w = ll.box_rect.width.min(figure_width_pt).max(0.0);
+                let clamped_h = ll.box_rect.height.min(figure_height_pt).max(0.0);
                 let clamped_x = ll
                     .box_rect
                     .x
-                    .clamp(0.0, (figure_width_pt - ll.box_rect.width).max(0.0));
+                    .clamp(0.0, (figure_width_pt - clamped_w).max(0.0));
                 let clamped_y = ll
                     .box_rect
                     .y
-                    .clamp(0.0, (figure_height_pt - ll.box_rect.height).max(0.0));
+                    .clamp(0.0, (figure_height_pt - clamped_h).max(0.0));
                 if (clamped_x - ll.box_rect.x).abs() > 1e-6
                     || (clamped_y - ll.box_rect.y).abs() > 1e-6
+                    || (clamped_w - ll.box_rect.width).abs() > 1e-6
+                    || (clamped_h - ll.box_rect.height).abs() > 1e-6
                 {
-                    let clamped_rect =
-                        Rect::new(clamped_x, clamped_y, ll.box_rect.width, ll.box_rect.height);
-                    ll = layout_legend_in_box(measured, clamped_rect, theme);
+                    let clamped_rect = Rect::new(clamped_x, clamped_y, clamped_w, clamped_h);
+                    ll = layout_legend_in_box(eff_legend, clamped_rect, theme);
                 }
                 legends.push(ll);
             }

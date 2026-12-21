@@ -1,7 +1,7 @@
 //! System font discovery via `fontdb`, OpenType advance metrics, and text positioning for `krilla`.
 
 use std::collections::HashMap;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
 use krilla::color::rgb;
 use krilla::geom::{PathBuilder, Point, Rect as KRect, Transform};
@@ -36,8 +36,13 @@ pub(crate) struct FontPack {
     pub bold: LoadedFont,
 }
 
+type CustomDefaultFontsCache = RwLock<Option<(u64, &'static FontPack)>>;
+type RegisteredFontDbCache = RwLock<Option<(u64, Arc<fontdb::Database>)>>;
+
 static FONT_DB: OnceLock<fontdb::Database> = OnceLock::new();
 static DEFAULT_FONTS: OnceLock<Result<FontPack, String>> = OnceLock::new();
+static CUSTOM_DEFAULT_FONTS: OnceLock<CustomDefaultFontsCache> = OnceLock::new();
+static REGISTERED_FONT_DB: OnceLock<RegisteredFontDbCache> = OnceLock::new();
 
 fn system_font_db() -> &'static fontdb::Database {
     FONT_DB.get_or_init(|| {
@@ -47,7 +52,34 @@ fn system_font_db() -> &'static fontdb::Database {
     })
 }
 
-pub(crate) fn load_default_fonts() -> Result<&'static FontPack, PdfError> {
+fn registered_font_db(generation: u64) -> Arc<fontdb::Database> {
+    let lock = REGISTERED_FONT_DB.get_or_init(|| RwLock::new(None));
+    if let Some((cached_gen, cached_db)) = lock.read().unwrap_or_else(|e| e.into_inner()).as_ref()
+        && *cached_gen == generation
+    {
+        return Arc::clone(cached_db);
+    }
+
+    let mut guard = lock.write().unwrap_or_else(|e| e.into_inner());
+    if let Some((cached_gen, cached_db)) = guard.as_ref()
+        && *cached_gen == generation
+    {
+        return Arc::clone(cached_db);
+    }
+
+    let mut db = fontdb::Database::new();
+    for path in plotato_style::registered_font_paths() {
+        let _ = db.load_font_file(&path);
+    }
+    for (_name, bytes) in plotato_style::registered_font_bytes() {
+        db.load_font_source(fontdb::Source::Binary(bytes));
+    }
+    let db = Arc::new(db);
+    *guard = Some((generation, Arc::clone(&db)));
+    db
+}
+
+fn load_system_default_fonts() -> Result<&'static FontPack, PdfError> {
     let res = DEFAULT_FONTS.get_or_init(|| {
         let db = system_font_db();
         let regular = load_best_font(db, fontdb::Weight::NORMAL).ok_or_else(|| {
@@ -60,6 +92,127 @@ pub(crate) fn load_default_fonts() -> Result<&'static FontPack, PdfError> {
         Ok(pack) => Ok(pack),
         Err(msg) => Err(PdfError::Generation(msg.clone())),
     }
+}
+
+fn load_best_font_with_user_priority(
+    user_db: &fontdb::Database,
+    sys_db: &fontdb::Database,
+    weight: fontdb::Weight,
+) -> Option<LoadedFont> {
+    for &family in SANS_CANDIDATES {
+        if let Some(loaded) = query_family_face(user_db, family, weight) {
+            return Some(loaded);
+        }
+        let query = fontdb::Query {
+            families: &[fontdb::Family::Name(family)],
+            weight,
+            stretch: fontdb::Stretch::Normal,
+            style: fontdb::Style::Normal,
+        };
+        if let Some(id) = sys_db.query(&query)
+            && let Some(loaded) = try_load_face(sys_db, id)
+        {
+            return Some(loaded);
+        }
+    }
+
+    if let Some(loaded) = load_best_font(user_db, weight) {
+        return Some(loaded);
+    }
+    load_best_font(sys_db, weight)
+}
+
+pub(crate) fn load_default_fonts() -> Result<&'static FontPack, PdfError> {
+    let generation = plotato_style::font_registry_generation();
+    if generation == 0 {
+        return load_system_default_fonts();
+    }
+
+    let lock = CUSTOM_DEFAULT_FONTS.get_or_init(|| RwLock::new(None));
+    if let Some((cached_gen, cached_pack)) = lock.read().unwrap_or_else(|e| e.into_inner()).as_ref()
+        && *cached_gen == generation
+    {
+        return Ok(*cached_pack);
+    }
+
+    let mut guard = lock.write().unwrap_or_else(|e| e.into_inner());
+    if let Some((cached_gen, cached_pack)) = guard.as_ref()
+        && *cached_gen == generation
+    {
+        return Ok(*cached_pack);
+    }
+
+    let user_db = registered_font_db(generation);
+    let pack: &'static FontPack = if user_db.is_empty() {
+        load_system_default_fonts()?
+    } else {
+        let sys_db = system_font_db();
+        let regular = load_best_font_with_user_priority(&user_db, sys_db, fontdb::Weight::NORMAL)
+            .ok_or_else(|| {
+            PdfError::Generation(
+                "no usable TrueType/OpenType font found in registered or system fonts".to_string(),
+            )
+        })?;
+        let bold = load_best_font_with_user_priority(&user_db, sys_db, fontdb::Weight::BOLD)
+            .unwrap_or_else(|| regular.clone());
+        Box::leak(Box::new(FontPack { regular, bold }))
+    };
+
+    *guard = Some((generation, pack));
+    Ok(pack)
+}
+
+fn query_family_face(
+    db: &fontdb::Database,
+    family: &str,
+    weight: fontdb::Weight,
+) -> Option<LoadedFont> {
+    let query = fontdb::Query {
+        families: &[fontdb::Family::Name(family)],
+        weight,
+        stretch: fontdb::Stretch::Normal,
+        style: fontdb::Style::Normal,
+    };
+    if let Some(id) = db.query(&query)
+        && let Some(loaded) = try_load_face(db, id)
+    {
+        return Some(loaded);
+    }
+
+    let mut fallback_normal: Option<fontdb::ID> = None;
+    let mut fallback_any: Option<fontdb::ID> = None;
+    for face in db.faces() {
+        let matches_family = face
+            .families
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case(family));
+        if !matches_family {
+            continue;
+        }
+        if face.style == fontdb::Style::Normal
+            && face.weight == weight
+            && let Some(loaded) = try_load_face(db, face.id)
+        {
+            return Some(loaded);
+        }
+        if fallback_normal.is_none() && face.style == fontdb::Style::Normal {
+            fallback_normal = Some(face.id);
+        }
+        if fallback_any.is_none() {
+            fallback_any = Some(face.id);
+        }
+    }
+    if let Some(id) = fallback_normal
+        && let Some(loaded) = try_load_face(db, id)
+    {
+        return Some(loaded);
+    }
+    if let Some(id) = fallback_any
+        && let Some(loaded) = try_load_face(db, id)
+    {
+        return Some(loaded);
+    }
+    None
 }
 
 fn try_load_face(db: &fontdb::Database, id: fontdb::ID) -> Option<LoadedFont> {
@@ -102,10 +255,11 @@ fn load_best_font(db: &fontdb::Database, weight: fontdb::Weight) -> Option<Loade
     // Fallback: prefer matching weight + normal style, then any usable face in the DB.
     let mut best_fallback: Option<fontdb::ID> = None;
     for face in db.faces() {
-        if face.style == fontdb::Style::Normal && face.weight == weight {
-            if let Some(loaded) = try_load_face(db, face.id) {
-                return Some(loaded);
-            }
+        if face.style == fontdb::Style::Normal
+            && face.weight == weight
+            && let Some(loaded) = try_load_face(db, face.id)
+        {
+            return Some(loaded);
         }
         if best_fallback.is_none() && face.style == fontdb::Style::Normal {
             best_fallback = Some(face.id);
@@ -683,4 +837,104 @@ fn read_u16(data: &[u8], offset: usize) -> Option<u16> {
 fn read_u32(data: &[u8], offset: usize) -> Option<u32> {
     let bytes = data.get(offset..offset + 4)?;
     Some(u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use std::sync::Mutex;
+
+    static PDF_FONT_TEST_MUTEX: Mutex<()> = Mutex::new(());
+
+    struct PdfFontRegistryGuard;
+
+    impl Drop for PdfFontRegistryGuard {
+        fn drop(&mut self) {
+            plotato_style::clear_registered_fonts();
+        }
+    }
+
+    fn find_system_ttf() -> Option<PathBuf> {
+        let candidates = [
+            "/usr/share/fonts/TTF/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+            "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+            "/System/Library/Fonts/Supplemental/Arial.ttf",
+            r"C:\Windows\Fonts\arial.ttf",
+        ];
+        candidates.iter().map(PathBuf::from).find(|p| p.is_file())
+    }
+
+    #[test]
+    fn pdf_font_loader_handles_runtime_registration_and_generation_invalidation() {
+        let _lock = PDF_FONT_TEST_MUTEX
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        plotato_style::clear_registered_fonts();
+        let _guard = PdfFontRegistryGuard;
+
+        // Invalid path fails; empty bytes are ignored; unparseable bytes fall back to system fonts.
+        assert!(plotato_style::register_font_file("/nonexistent/pdf_font.ttf").is_err());
+        assert_eq!(
+            plotato_style::register_font_bytes("EmptyPdf", Vec::new()),
+            0
+        );
+        assert_eq!(
+            plotato_style::register_font_bytes("CorruptPdfFont", b"not-a-valid-font".to_vec()),
+            1
+        );
+        if !system_font_db().is_empty() {
+            let fallback = load_default_fonts().unwrap();
+            assert!(fallback.measure_line_width("Test", 10.0, FontWeight::Normal) > 0.0);
+        }
+
+        plotato_style::clear_registered_fonts();
+
+        if let Some(sys_ttf) = find_system_ttf() {
+            // Register via file and verify cache + generation invalidation.
+            let gen_before = plotato_style::font_registry_generation();
+            assert_eq!(plotato_style::register_font_file(&sys_ttf).unwrap(), 1);
+            assert!(plotato_style::font_registry_generation() > gen_before);
+
+            let pack_file = load_default_fonts().expect("registered font file should load");
+            let pack_file_cached = load_default_fonts().expect("cached pack should load");
+            assert!(std::ptr::eq(pack_file, pack_file_cached));
+            assert!(pack_file.measure_line_width("Plotato", 12.0, FontWeight::Normal) > 0.0);
+
+            // Register via directory scan in an isolated temp dir.
+            let temp_dir =
+                std::env::temp_dir().join(format!("plotato_pdf_font_dir_{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&temp_dir);
+            std::fs::create_dir_all(&temp_dir).unwrap();
+            let raw_bytes = std::fs::read(&sys_ttf).unwrap();
+            std::fs::write(temp_dir.join("registered.ttf"), &raw_bytes).unwrap();
+
+            plotato_style::clear_registered_fonts();
+            assert_eq!(plotato_style::register_font_dir(&temp_dir).unwrap(), 1);
+            let pack_dir = load_default_fonts().expect("dir-registered font should load");
+            assert!(!std::ptr::eq(pack_file, pack_dir));
+            let _ = std::fs::remove_dir_all(&temp_dir);
+
+            // Register via raw bytes and verify cache invalidation + loading.
+            plotato_style::clear_registered_fonts();
+            assert_eq!(
+                plotato_style::register_font_bytes("PlotatoCustomPdfSans", raw_bytes),
+                1
+            );
+            let pack_bytes = load_default_fonts().expect("registered bytes should load");
+            assert!(!std::ptr::eq(pack_dir, pack_bytes));
+            assert!(pack_bytes.measure_line_width("Vector PDF", 10.0, FontWeight::Normal) > 0.0);
+
+            // End-to-end PDF export succeeds with registered custom font active.
+            let mut fig = plotato_core::FigureSpec::subplots(1, 1).with_suptitle("Custom Font PDF");
+            fig.add_line(0, vec![0.0, 1.0, 2.0], vec![0.5, 1.5, 1.0], Some("S"))
+                .unwrap();
+            let pdf = crate::render_pdf(&fig).expect("PDF render with registered font");
+            assert!(pdf.starts_with(b"%PDF-"));
+        }
+    }
 }

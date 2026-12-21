@@ -205,16 +205,19 @@ pub fn render_axes_with_clip(
                 TextAlign::Right => t.x - tw - pad_x,
             };
             let by = t.y - 0.5 * th - pad_y;
+            let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
             let _ = writeln!(
                 out,
-                "<rect x=\"{bx:.2}\" y=\"{by:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"1.5\" fill=\"rgb(255,255,255)\" fill-opacity=\"0.92\" stroke=\"{}\" stroke-width=\"0.5\"/>",
+                "<rect x=\"{bx:.2}\" y=\"{by:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"1.5\" fill=\"{}\" fill-opacity=\"0.92\" stroke=\"{}\" stroke-width=\"0.5\"/>",
                 tw + 2.0 * pad_x,
                 th + 2.0 * pad_y,
+                bg.to_svg_rgb(),
                 theme.axes_edgecolor.to_svg_rgb(),
             );
         }
         if border {
-            push_positioned_text_halo(out, t, Color::WHITE, 2.5);
+            let bg = ax.config.facecolor.unwrap_or(theme.axes_facecolor);
+            push_positioned_text_halo(out, t, bg, 2.5);
         } else {
             push_positioned_text(out, t);
         }
@@ -832,7 +835,9 @@ fn render_axes_2d(
                 .map(|s| s.top)
                 .unwrap_or(true));
 
-    let (sx0, sx1) = if let Some((bx0, bx1)) = al.spine_x_bounds {
+    let x_sb = al.spine_x_bounds.or(ax.config.x_bounds);
+    let y_sb = al.spine_y_bounds.or(ax.config.y_bounds);
+    let (sx0, sx1) = if let Some((bx0, bx1)) = x_sb {
         let mx0 = mapper.map_x(bx0);
         let mx1 = mapper.map_x(bx1);
         if mx0.is_finite() && mx1.is_finite() {
@@ -846,7 +851,7 @@ fn render_axes_2d(
     } else {
         (pb.x, pb.right())
     };
-    let (sy0, sy1) = if let Some((by0, by1)) = al.spine_y_bounds {
+    let (sy0, sy1) = if let Some((by0, by1)) = y_sb {
         let my0 = mapper.map_y(by0);
         let my1 = mapper.map_y(by1);
         if my0.is_finite() && my1.is_finite() {
@@ -947,32 +952,36 @@ fn render_axes_2d(
         let right_c = all_spines_col.unwrap_or(if y_on_right { y_edge_col } else { edge_col });
         let bottom_c = all_spines_col.unwrap_or(if x_on_top { edge_col } else { x_edge_col });
         let top_c = all_spines_col.unwrap_or(if x_on_top { x_edge_col } else { edge_col });
-        if y_spine_centered && !has_left_offset {
-            if spines.left && y_edge_col.a > 0.0 {
-                push_spine_line(out, y_spine_x, sy0, y_spine_x, sy1, y_edge_col, edge_lw);
+        if sy1 > sy0 {
+            if y_spine_centered && !has_left_offset {
+                if spines.left && y_edge_col.a > 0.0 {
+                    push_spine_line(out, y_spine_x, sy0, y_spine_x, sy1, y_edge_col, edge_lw);
+                }
+            } else if spines.left && left_c.a > 0.0 {
+                push_spine_line(out, left_spine_x, sy0, left_spine_x, sy1, left_c, edge_lw);
             }
-        } else if spines.left && left_c.a > 0.0 {
-            push_spine_line(out, left_spine_x, sy0, left_spine_x, sy1, left_c, edge_lw);
         }
-        if x_spine_centered && !has_bottom_offset {
-            if spines.bottom && x_edge_col.a > 0.0 {
-                push_spine_line(out, sx0, x_spine_y, sx1, x_spine_y, x_edge_col, edge_lw);
+        if sx1 > sx0 {
+            if x_spine_centered && !has_bottom_offset {
+                if spines.bottom && x_edge_col.a > 0.0 {
+                    push_spine_line(out, sx0, x_spine_y, sx1, x_spine_y, x_edge_col, edge_lw);
+                }
+            } else if spines.bottom && bottom_c.a > 0.0 {
+                push_spine_line(
+                    out,
+                    sx0,
+                    bottom_spine_y,
+                    sx1,
+                    bottom_spine_y,
+                    bottom_c,
+                    edge_lw,
+                );
             }
-        } else if spines.bottom && bottom_c.a > 0.0 {
-            push_spine_line(
-                out,
-                sx0,
-                bottom_spine_y,
-                sx1,
-                bottom_spine_y,
-                bottom_c,
-                edge_lw,
-            );
+            if draw_top && top_c.a > 0.0 {
+                push_spine_line(out, sx0, top_spine_y, sx1, top_spine_y, top_c, edge_lw);
+            }
         }
-        if draw_top && top_c.a > 0.0 {
-            push_spine_line(out, sx0, top_spine_y, sx1, top_spine_y, top_c, edge_lw);
-        }
-        if draw_right && right_c.a > 0.0 {
+        if sy1 > sy0 && draw_right && right_c.a > 0.0 {
             push_spine_line(
                 out,
                 right_spine_x,
@@ -1009,14 +1018,14 @@ fn render_axes_2d(
         .major
         .iter()
         .map(|t| mapper.map_x(t.value))
-        .filter(|px| px.is_finite() && *px >= pb.x - 0.5 && *px <= pb.right() + 0.5)
+        .filter(|px| px.is_finite() && *px >= sx0 - 0.5 && *px <= sx1 + 0.5)
         .collect();
     let y_major_py: Vec<f64> = al
         .y_ticks
         .major
         .iter()
         .map(|t| mapper.map_y(t.value))
-        .filter(|py| py.is_finite() && *py >= pb.y - 0.5 && *py <= pb.bottom() + 0.5)
+        .filter(|py| py.is_finite() && *py >= sy0 - 0.5 && *py <= sy1 + 0.5)
         .collect();
     let major_w_x = clamp_tick_width_pt(raw_major_w_x, &x_major_px, pb.width);
     let major_w_y = clamp_tick_width_pt(raw_major_w_y, &y_major_py, pb.height);
@@ -1053,14 +1062,14 @@ fn render_axes_2d(
         .minor
         .iter()
         .map(|&v| mapper.map_x(v))
-        .filter(|px| px.is_finite() && *px >= pb.x - 0.5 && *px <= pb.right() + 0.5)
+        .filter(|px| px.is_finite() && *px >= sx0 - 0.5 && *px <= sx1 + 0.5)
         .collect();
     let y_minor_py: Vec<f64> = al
         .y_ticks
         .minor
         .iter()
         .map(|&v| mapper.map_y(v))
-        .filter(|py| py.is_finite() && *py >= pb.y - 0.5 && *py <= pb.bottom() + 0.5)
+        .filter(|py| py.is_finite() && *py >= sy0 - 0.5 && *py <= sy1 + 0.5)
         .collect();
     let minor_w_x = clamp_tick_width_pt(raw_minor_w_x, &x_minor_px, pb.width);
     let minor_w_y = clamp_tick_width_pt(raw_minor_w_y, &y_minor_py, pb.height);
@@ -1101,7 +1110,7 @@ fn render_axes_2d(
     // X major ticks
     for t in &al.x_ticks.major {
         let px = mapper.map_x(t.value);
-        if !px.is_finite() || px < pb.x - 0.5 || px > pb.right() + 0.5 {
+        if !px.is_finite() || px < sx0 - 0.5 || px > sx1 + 0.5 {
             continue;
         }
         if major_len_x > 0.0 && major_w_x > 0.0 {
@@ -1155,7 +1164,7 @@ fn render_axes_2d(
     {
         for &mv in &al.x_ticks.minor {
             let px = mapper.map_x(mv);
-            if !px.is_finite() || px < pb.x - 0.5 || px > pb.right() + 0.5 {
+            if !px.is_finite() || px < sx0 - 0.5 || px > sx1 + 0.5 {
                 continue;
             }
             let (y1, y2) = tick_endpoints(x_tick_y, minor_len_x, dir_x, x_tick_pos_outward);
@@ -1175,7 +1184,7 @@ fn render_axes_2d(
     // Y major ticks
     for t in &al.y_ticks.major {
         let py = mapper.map_y(t.value);
-        if !py.is_finite() || py < pb.y - 0.5 || py > pb.bottom() + 0.5 {
+        if !py.is_finite() || py < sy0 - 0.5 || py > sy1 + 0.5 {
             continue;
         }
         if major_len_y > 0.0 && major_w_y > 0.0 {
@@ -1216,7 +1225,7 @@ fn render_axes_2d(
     {
         for &mv in &al.y_ticks.minor {
             let py = mapper.map_y(mv);
-            if !py.is_finite() || py < pb.y - 0.5 || py > pb.bottom() + 0.5 {
+            if !py.is_finite() || py < sy0 - 0.5 || py > sy1 + 0.5 {
                 continue;
             }
             let (x1, x2) = tick_endpoints(y_tick_x, minor_len_y, dir_y, y_tick_pos_outward);
@@ -2249,18 +2258,23 @@ fn render_shape_patches(
                     let dx = tx - sx;
                     let dy = ty - sy;
                     let len = dx.hypot(dy);
+                    let has_shaft = *linewidth > 0.0;
                     let lw = linewidth.max(0.6);
                     if len > 1e-3 && len.is_finite() && color.a > 0.0 {
                         let ux = dx / len;
                         let uy = dy / len;
                         let perp_x = -uy;
                         let perp_y = ux;
-                        let hl = head_length.max(2.0).min(len * 0.7);
+                        let hl = if has_shaft {
+                            head_length.max(2.0).min(len * 0.7)
+                        } else {
+                            head_length.max(2.0)
+                        };
                         let hw = 0.5 * head_width.max(1.5);
                         let shaft_x = tx - ux * hl;
                         let shaft_y = ty - uy * hl;
 
-                        if len > hl {
+                        if has_shaft && len > hl {
                             let _ = write!(
                                 out,
                                 "<line x1=\"{sx:.2}\" y1=\"{sy:.2}\" x2=\"{shaft_x:.2}\" y2=\"{shaft_y:.2}\" stroke=\"{}\" stroke-width=\"{lw:.2}\" stroke-linecap=\"round\"",

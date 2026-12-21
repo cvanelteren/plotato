@@ -14,20 +14,35 @@ use crate::parse::{
 };
 use numpy::{PyArray1, PyArray3, PyArrayMethods, PyReadonlyArray1};
 use plotato_core::{
-    AbcConfig, AbcLocation, AnnotationSpec, AxesProjection, AxesSpec, BackendKind, BoxGroupData,
-    Camera3D, CardSpec, CelestialFrame, ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc,
-    FigureSpec, GeoProjection, GridCell, GridSpec, GuideAlign, GuideSpec, GuideTarget, InsetSpec,
-    PanelSpec, PatchSpec, RenderOptions, SecondaryAxisSpec, SeriesSpec, ShareMode, Side,
-    SpineOffset, StepMode, TernaryConfig, TwinKind, ViolinGroupData, WcsBeamSpec, WcsOverlaySpec,
-    WcsScalebarSpec, WcsSip, WcsSpec, WcsTickFormat, add_curved_arrow, add_rounded_rect,
-    apply_card, apply_ternary_frame, barycentric_to_cartesian as core_barycentric_to_cartesian,
+    AbcConfig, AbcLocation, AnnotationSpec, AxesProjection, AxesSpec, BackendKind, BeeswarmConfig,
+    BifurcationConfig, BlandAltmanConfig, BoxGroupData, Camera3D, CardSpec, CelestialFrame,
+    ChordConfig, ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc, CurvedQuiverConfig,
+    FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry, GeoProjection, GridCell,
+    GridSpec, GroupedBoxConfig, GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, InsetSpec,
+    IntegratorKind, PanelSpec, ParallelCoordsConfig, PatchSpec, QqPlotConfig, RadarConfig,
+    RaincloudConfig, RenderOptions, RidgelineConfig, SankeyAlign, SankeyConfig, SankeyFlow,
+    SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpineOffset, StabilityKind, StepMode,
+    TernaryConfig, TrajectoryConfig, TreemapConfig, TwinKind, ViolinGroupData, VolcanoConfig,
+    WcsBeamSpec, WcsOverlaySpec, WcsScalebarSpec, WcsSip, WcsSpec, WcsTickFormat, add_curved_arrow,
+    add_rounded_rect, apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card,
+    apply_chord, apply_curved_quiver, apply_fixed_points, apply_forest, apply_grouped_boxplot,
+    apply_grouped_violin, apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud,
+    apply_ridgeline, apply_sankey, apply_ternary_frame, apply_trajectory, apply_treemap,
+    apply_volcano, barycentric_to_cartesian as core_barycentric_to_cartesian,
     barycentric_to_cartesian_slice, cartesian_to_barycentric as core_cartesian_to_barycentric,
-    cartesian_to_barycentric_slice, compute_hexbin, is_dark_theme,
+    cartesian_to_barycentric_slice, compute_beeswarm_offsets as core_compute_beeswarm_offsets,
+    compute_beeswarm_offsets_elliptical as core_compute_beeswarm_offsets_elliptical,
+    compute_curved_quiver as core_compute_curved_quiver,
+    compute_dodged_offsets as core_compute_dodged_offsets,
+    compute_dodged_positions as core_compute_dodged_positions, compute_hexbin,
+    compute_sankey_layout as core_compute_sankey_layout, is_dark_theme,
+    squarify_treemap as core_squarify_treemap,
 };
 use plotato_style::{Color, ColorCycle, HatchPattern, LineStyle, MarkerShape, Theme, inches_to_pt};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
-use pyo3::types::{PyBool, PyBytes, PySequence};
+use pyo3::types::{PyBool, PyBytes, PyDict, PyList, PySequence};
+use std::collections::HashMap;
 
 #[pyclass(name = "FigureHandle")]
 #[derive(Debug, Clone)]
@@ -98,6 +113,57 @@ impl FigureHandle {
             }
         }
         None
+    }
+
+    fn remove_axes_recursive(ax: &mut AxesSpec, target_id: usize) -> bool {
+        let mut removed = false;
+        if let Some(tx) = &mut ax.twin_x {
+            if tx.id == target_id {
+                ax.twin_x = None;
+                removed = true;
+            } else if Self::remove_axes_recursive(tx, target_id) {
+                removed = true;
+            }
+        }
+        if let Some(ty) = &mut ax.twin_y {
+            if ty.id == target_id {
+                ax.twin_y = None;
+                removed = true;
+            } else if Self::remove_axes_recursive(ty, target_id) {
+                removed = true;
+            }
+        }
+        let prev_twins = ax.extra_twins.len();
+        ax.extra_twins.retain(|t| t.id != target_id);
+        if ax.extra_twins.len() != prev_twins {
+            removed = true;
+        }
+        for twin in &mut ax.extra_twins {
+            if Self::remove_axes_recursive(twin, target_id) {
+                removed = true;
+            }
+        }
+        let prev_panels = ax.panels.len();
+        ax.panels.retain(|p| p.axes.id != target_id);
+        if ax.panels.len() != prev_panels {
+            removed = true;
+        }
+        for panel in &mut ax.panels {
+            if Self::remove_axes_recursive(&mut panel.axes, target_id) {
+                removed = true;
+            }
+        }
+        let prev_insets = ax.insets.len();
+        ax.insets.retain(|ins| ins.axes.id != target_id);
+        if ax.insets.len() != prev_insets {
+            removed = true;
+        }
+        for inset in &mut ax.insets {
+            if Self::remove_axes_recursive(&mut inset.axes, target_id) {
+                removed = true;
+            }
+        }
+        removed
     }
 
     fn has_labeled_mappable_or_panel_recursive(ax: &AxesSpec, in_panel: bool) -> bool {
@@ -468,6 +534,19 @@ fn extract_grouped_1d(groups_obj: &Bound<'_, PyAny>) -> PyResult<Vec<Vec<f64>>> 
     for i in 0..len {
         let item = seq.get_item(i)?;
         out.push(extract_1d_f64(&item)?);
+    }
+    Ok(out)
+}
+
+fn extract_grouped_2d(hue_groups_obj: &Bound<'_, PyAny>) -> PyResult<Vec<Vec<Vec<f64>>>> {
+    let seq = hue_groups_obj.cast::<PySequence>().map_err(|_| {
+        PyValueError::new_err("hue_groups must be a sequence of per-hue category sample lists")
+    })?;
+    let len = seq.len()?;
+    let mut out = Vec::with_capacity(len);
+    for i in 0..len {
+        let item = seq.get_item(i)?;
+        out.push(extract_grouped_1d(&item)?);
     }
     Ok(out)
 }
@@ -1892,7 +1971,11 @@ impl FigureHandle {
         formatter_lon = None,
         formatter_lat = None,
         ticklabel_visible_lon = None,
-        ticklabel_visible_lat = None
+        ticklabel_visible_lat = None,
+        tick_values_lon_deg = None,
+        tick_values_lat_deg = None,
+        ticklabel_position_lon = None,
+        ticklabel_position_lat = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn configure_wcs(
@@ -1909,6 +1992,10 @@ impl FigureHandle {
         formatter_lat: Option<&str>,
         ticklabel_visible_lon: Option<bool>,
         ticklabel_visible_lat: Option<bool>,
+        tick_values_lon_deg: Option<Vec<f64>>,
+        tick_values_lat_deg: Option<Vec<f64>>,
+        ticklabel_position_lon: Option<String>,
+        ticklabel_position_lat: Option<String>,
     ) -> PyResult<()> {
         if let Some(a) = grid_alpha
             && !a.is_finite()
@@ -1923,6 +2010,20 @@ impl FigureHandle {
         }
         if let Some(slat) = spacing_lat_deg {
             ensure_positive_finite(slat, "spacing_lat_deg")?;
+        }
+        if let Some(ref vals) = tick_values_lon_deg
+            && vals.iter().any(|v| !v.is_finite())
+        {
+            return Err(PyValueError::new_err(
+                "tick_values_lon_deg values must be finite",
+            ));
+        }
+        if let Some(ref vals) = tick_values_lat_deg
+            && vals.iter().any(|v| !v.is_finite())
+        {
+            return Err(PyValueError::new_err(
+                "tick_values_lat_deg values must be finite",
+            ));
         }
         let parsed_color = self.resolve_axes_color_hex(axes_id, grid_color)?;
         let wcs = self.wcs_mut(axes_id)?;
@@ -1943,9 +2044,15 @@ impl FigureHandle {
         }
         if let Some(slon) = spacing_lon_deg {
             wcs.spacing_lon_deg = Some(slon);
+            if tick_values_lon_deg.is_none() {
+                wcs.tick_values_lon_deg = None;
+            }
         }
         if let Some(slat) = spacing_lat_deg {
             wcs.spacing_lat_deg = Some(slat);
+            if tick_values_lat_deg.is_none() {
+                wcs.tick_values_lat_deg = None;
+            }
         }
         if let Some(flon) = formatter_lon {
             wcs.formatter_lon = WcsTickFormat::from_spec(flon);
@@ -1958,6 +2065,26 @@ impl FigureHandle {
         }
         if let Some(vlat) = ticklabel_visible_lat {
             wcs.ticklabel_visible_lat = vlat;
+        }
+        if let Some(tv_lon) = tick_values_lon_deg {
+            wcs.tick_values_lon_deg = if tv_lon.is_empty() {
+                None
+            } else {
+                Some(tv_lon)
+            };
+        }
+        if let Some(tv_lat) = tick_values_lat_deg {
+            wcs.tick_values_lat_deg = if tv_lat.is_empty() {
+                None
+            } else {
+                Some(tv_lat)
+            };
+        }
+        if let Some(pos_lon) = ticklabel_position_lon {
+            wcs.ticklabel_position_lon = Some(pos_lon.trim().to_ascii_lowercase());
+        }
+        if let Some(pos_lat) = ticklabel_position_lat {
+            wcs.ticklabel_position_lat = Some(pos_lat.trim().to_ascii_lowercase());
         }
         Ok(())
     }
@@ -2695,7 +2822,10 @@ impl FigureHandle {
         title_border = None,
         title_bbox = None,
         abc_border = None,
-        abc_bbox = None
+        abc_bbox = None,
+        x_spine_bounds = None,
+        y_spine_bounds = None,
+        inbounds = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn format_axes(
@@ -2766,6 +2896,9 @@ impl FigureHandle {
         title_bbox: Option<bool>,
         abc_border: Option<bool>,
         abc_bbox: Option<bool>,
+        x_spine_bounds: Option<(f64, f64)>,
+        y_spine_bounds: Option<(f64, f64)>,
+        inbounds: Option<bool>,
     ) -> PyResult<()> {
         let default_spines = self.spec.theme.axes_spines;
         let theme_cycle = self.spec.theme.cycle.clone();
@@ -2811,6 +2944,20 @@ impl FigureHandle {
             && (!a.is_finite() || !b.is_finite())
         {
             return Err(PyValueError::new_err("y_bounds values must be finite"));
+        }
+        if let Some((a, b)) = x_spine_bounds
+            && (!a.is_finite() || !b.is_finite())
+        {
+            return Err(PyValueError::new_err(
+                "x_spine_bounds values must be finite",
+            ));
+        }
+        if let Some((a, b)) = y_spine_bounds
+            && (!a.is_finite() || !b.is_finite())
+        {
+            return Err(PyValueError::new_err(
+                "y_spine_bounds values must be finite",
+            ));
         }
 
         let ax = self.axes_mut(axes_id)?;
@@ -2911,6 +3058,10 @@ impl FigureHandle {
         if let Some(sp) = parsed_spines {
             ax.config.spines = Some(sp);
         }
+        let has_explicit_xticks = parsed_xticks.is_some();
+        let has_explicit_yticks = parsed_yticks.is_some();
+        let has_explicit_xticklabels = xticklabels.is_some();
+        let has_explicit_yticklabels = yticklabels.is_some();
         if let Some(xt) = parsed_xticks {
             ax.config.xticks = Some(xt);
         }
@@ -2965,10 +3116,10 @@ impl FigureHandle {
         if let Some(tdy) = parsed_tick_dir_y {
             ax.config.tick_dir_y = Some(tdy);
         }
-        if let Some(xb) = x_bounds {
+        if let Some(xb) = x_spine_bounds.or(x_bounds) {
             ax.config.x_bounds = Some(xb);
         }
-        if let Some(yb) = y_bounds {
+        if let Some(yb) = y_spine_bounds.or(y_bounds) {
             ax.config.y_bounds = Some(yb);
         }
         if let Some(xsl) = x_spine_loc {
@@ -3013,15 +3164,33 @@ impl FigureHandle {
         }
         if let Some(xl) = parsed_x_locator {
             ax.config.x_locator = Some(xl);
+            if !has_explicit_xticks {
+                ax.config.xticks = None;
+                if !has_explicit_xticklabels {
+                    ax.config.xticklabels = None;
+                }
+            }
         }
         if let Some(yl) = parsed_y_locator {
             ax.config.y_locator = Some(yl);
+            if !has_explicit_yticks {
+                ax.config.yticks = None;
+                if !has_explicit_yticklabels {
+                    ax.config.yticklabels = None;
+                }
+            }
         }
         if let Some(xf) = parsed_x_formatter {
             ax.config.x_formatter = Some(xf);
+            if !has_explicit_xticklabels {
+                ax.config.xticklabels = None;
+            }
         }
         if let Some(yf) = parsed_y_formatter {
             ax.config.y_formatter = Some(yf);
+            if !has_explicit_yticklabels {
+                ax.config.yticklabels = None;
+            }
         }
         if let Some(v) = xtick_len_pt {
             ensure_non_negative_finite(v, "xtick_len_pt")?;
@@ -3057,6 +3226,9 @@ impl FigureHandle {
         }
         if let Some(v) = abc_bbox {
             ax.config.abc_bbox = v;
+        }
+        if let Some(ib) = inbounds {
+            ax.config.inbounds = ib;
         }
         Ok(())
     }
@@ -3516,7 +3688,8 @@ impl FigureHandle {
         alpha = 0.75,
         label = None,
         labels = None,
-        zorder = None
+        zorder = None,
+        side = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_violinplot(
@@ -3534,6 +3707,7 @@ impl FigureHandle {
         label: Option<String>,
         labels: Option<Vec<Option<String>>>,
         zorder: Option<i32>,
+        side: Option<&str>,
     ) -> PyResult<()> {
         let raw_groups = extract_grouped_1d(groups)?;
         let n = raw_groups.len();
@@ -3567,6 +3741,11 @@ impl FigureHandle {
             })
             .collect();
 
+        let parsed_side = match side {
+            Some(s) => plotato_core::ViolinSide::from_name(s)
+                .map_err(|e| PyValueError::new_err(e.to_string()))?,
+            None => plotato_core::ViolinSide::Both,
+        };
         let ax = self.axes_mut(axes_id)?;
         let z = zorder.unwrap_or(ax.series.len() as i32);
         ax.series.push(SeriesSpec::ViolinPlot {
@@ -3574,6 +3753,7 @@ impl FigureHandle {
             positions: pos,
             width,
             horizontal,
+            side: parsed_side,
             show_box,
             show_median,
             color: col,
@@ -3582,6 +3762,593 @@ impl FigureHandle {
             label,
             zorder: z,
         });
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        groups,
+        labels = None,
+        positions = None,
+        max_width = 0.72,
+        marker_size = 22.0,
+        alpha = 0.85,
+        horizontal = false,
+        seed = 0,
+        colors = None,
+        edgecolor = None,
+        edgewidth = 0.0,
+        point_radius = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_beeswarm(
+        &mut self,
+        axes_id: usize,
+        groups: &Bound<'_, PyAny>,
+        labels: Option<Vec<String>>,
+        positions: Option<&Bound<'_, PyAny>>,
+        max_width: f64,
+        marker_size: f64,
+        alpha: f32,
+        horizontal: bool,
+        seed: u64,
+        colors: Option<Vec<String>>,
+        edgecolor: Option<&str>,
+        edgewidth: f64,
+        point_radius: Option<f64>,
+    ) -> PyResult<()> {
+        let raw_groups = extract_grouped_1d(groups)?;
+        let n = raw_groups.len();
+        let pos = match positions {
+            Some(p) => {
+                let v = extract_1d_f64(p)?;
+                if v.len() != n {
+                    return Err(PyValueError::new_err(format!(
+                        "Beeswarm: positions length ({}) != groups count ({n})",
+                        v.len()
+                    )));
+                }
+                Some(v)
+            }
+            None => None,
+        };
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let parsed_colors = match colors {
+            Some(cols) => {
+                let mut out = Vec::with_capacity(cols.len());
+                for c in &cols {
+                    out.push(parse_color_spec(c, Some(&cycle))?);
+                }
+                Some(out)
+            }
+            None => None,
+        };
+        let ec = edgecolor
+            .map(|c| parse_color_spec(c, Some(&cycle)))
+            .transpose()?;
+        let owned_labels: Vec<String> = match labels {
+            Some(ls) => ls,
+            None => vec![String::new(); n],
+        };
+        let group_refs: Vec<(&str, &[f64])> = raw_groups
+            .iter()
+            .enumerate()
+            .map(|(i, vals)| {
+                let lbl = owned_labels.get(i).map(String::as_str).unwrap_or("");
+                (lbl, vals.as_slice())
+            })
+            .collect();
+
+        let cfg = BeeswarmConfig {
+            max_width,
+            marker_size,
+            alpha,
+            point_radius,
+            horizontal,
+            seed,
+            positions: pos,
+            colors: parsed_colors,
+            edgecolor: ec,
+            edgewidth,
+            ..BeeswarmConfig::default()
+        };
+
+        let ax = self.axes_mut(axes_id)?;
+        apply_beeswarm_with_theme(ax, &group_refs, &cfg, &theme);
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        groups,
+        labels = None,
+        horizontal = true,
+        width = 0.38,
+        box_width = 0.10,
+        cloud_offset = 0.07,
+        rain_offset = 0.24,
+        jitter = 0.10,
+        cloud_alpha = 0.68,
+        rain_alpha = 0.72,
+        box_alpha = 0.92,
+        marker_size = 14.0,
+        show_cloud = true,
+        show_box = true,
+        show_rain = true,
+        show_means = false,
+        kde_points = 128,
+        seed = 0,
+        positions = None,
+        colors = None,
+        edgecolor = None,
+        edgewidth = 1.0
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_raincloud(
+        &mut self,
+        axes_id: usize,
+        groups: &Bound<'_, PyAny>,
+        labels: Option<Vec<String>>,
+        horizontal: bool,
+        width: f64,
+        box_width: f64,
+        cloud_offset: f64,
+        rain_offset: f64,
+        jitter: f64,
+        cloud_alpha: f32,
+        rain_alpha: f32,
+        box_alpha: f32,
+        marker_size: f64,
+        show_cloud: bool,
+        show_box: bool,
+        show_rain: bool,
+        show_means: bool,
+        kde_points: usize,
+        seed: u64,
+        positions: Option<&Bound<'_, PyAny>>,
+        colors: Option<Vec<String>>,
+        edgecolor: Option<&str>,
+        edgewidth: f64,
+    ) -> PyResult<()> {
+        let raw_groups = extract_grouped_1d(groups)?;
+        let n = raw_groups.len();
+        let pos = match positions {
+            Some(p) => {
+                let v = extract_1d_f64(p)?;
+                if v.len() != n {
+                    return Err(PyValueError::new_err(format!(
+                        "positions length ({}) != number of groups ({n})",
+                        v.len()
+                    )));
+                }
+                Some(v)
+            }
+            None => None,
+        };
+        if let Some(ref ls) = labels
+            && ls.len() != n
+        {
+            return Err(PyValueError::new_err(format!(
+                "labels length ({}) != number of groups ({n})",
+                ls.len()
+            )));
+        }
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let parsed_colors = match colors {
+            Some(cols) => {
+                let mut out = Vec::with_capacity(cols.len());
+                for c in &cols {
+                    out.push(parse_color_spec(c, Some(&cycle))?);
+                }
+                Some(out)
+            }
+            None => None,
+        };
+        let ec = match edgecolor {
+            Some(c) if !c.eq_ignore_ascii_case("none") => Some(parse_color_spec(c, Some(&cycle))?),
+            _ => None,
+        };
+        let owned_labels: Vec<String> = labels.unwrap_or_else(|| vec![String::new(); n]);
+        let group_refs: Vec<(&str, &[f64])> = raw_groups
+            .iter()
+            .enumerate()
+            .map(|(i, vals)| {
+                let lbl = owned_labels.get(i).map(String::as_str).unwrap_or("");
+                (lbl, vals.as_slice())
+            })
+            .collect();
+
+        let cfg = RaincloudConfig {
+            horizontal,
+            width,
+            box_width,
+            cloud_offset,
+            rain_offset,
+            jitter,
+            cloud_alpha,
+            rain_alpha,
+            box_alpha,
+            marker_size,
+            show_cloud,
+            show_box,
+            show_rain,
+            show_means,
+            kde_points,
+            seed,
+            positions: pos,
+            colors: parsed_colors,
+            edgecolor: ec,
+            edgewidth,
+        };
+
+        let ax = self.axes_mut(axes_id)?;
+        apply_raincloud(ax, &group_refs, &cfg, &theme);
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        groups,
+        labels = None,
+        overlap = 1.5,
+        bandwidth = None,
+        show_medians = false,
+        cmap = None,
+        colors = None,
+        alpha = 0.85,
+        edgecolor = None,
+        linewidth = 1.1,
+        kde_points = 160,
+        normalize_each = true,
+        baseline_step = 1.0,
+        positions = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_ridgeline(
+        &mut self,
+        axes_id: usize,
+        groups: &Bound<'_, PyAny>,
+        labels: Option<Vec<String>>,
+        overlap: f64,
+        bandwidth: Option<f64>,
+        show_medians: bool,
+        cmap: Option<&str>,
+        colors: Option<Vec<String>>,
+        alpha: f32,
+        edgecolor: Option<&str>,
+        linewidth: f64,
+        kde_points: usize,
+        normalize_each: bool,
+        baseline_step: f64,
+        positions: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<()> {
+        let raw_groups = extract_grouped_1d(groups)?;
+        let n = raw_groups.len();
+        let has_any_finite = raw_groups.iter().any(|g| g.iter().any(|v| v.is_finite()));
+        if n == 0 || !has_any_finite {
+            return Err(PyValueError::new_err("No valid distributions to plot"));
+        }
+        if let Some(ref ls) = labels
+            && ls.len() != n
+        {
+            return Err(PyValueError::new_err(format!(
+                "Number of labels ({}) must match number of distributions ({n})",
+                ls.len()
+            )));
+        }
+        let pos = match positions {
+            Some(p) => {
+                let v = extract_1d_f64(p)?;
+                if v.len() != n {
+                    return Err(PyValueError::new_err(format!(
+                        "Number of positions ({}) must match number of distributions ({n})",
+                        v.len()
+                    )));
+                }
+                Some(v)
+            }
+            None => None,
+        };
+        if let Some(bw) = bandwidth
+            && (!bw.is_finite() || bw <= 0.0)
+        {
+            return Err(PyValueError::new_err(format!(
+                "bandwidth must be a positive finite number, got {bw}"
+            )));
+        }
+        if !overlap.is_finite() || overlap <= 0.0 {
+            return Err(PyValueError::new_err(format!(
+                "overlap must be a positive finite number, got {overlap}"
+            )));
+        }
+
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let mut parsed_colors = match colors {
+            Some(cols) => {
+                let mut out = Vec::with_capacity(cols.len());
+                for c in &cols {
+                    out.push(parse_color_spec(c, Some(&cycle))?);
+                }
+                Some(out)
+            }
+            None => None,
+        };
+        let cmap_owned = cmap
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+        if parsed_colors.is_none()
+            && let Some(ref cm_name) = cmap_owned
+        {
+            let cm = self
+                .spec
+                .resolve_colormap(cm_name)
+                .map_err(|e| PyValueError::new_err(e.to_string()))?;
+            let cols = (0..n)
+                .map(|i| {
+                    let t = if n == 1 {
+                        0.5
+                    } else {
+                        0.08 + 0.84 * (i as f64 / (n - 1) as f64)
+                    };
+                    cm.sample(t)
+                })
+                .collect();
+            parsed_colors = Some(cols);
+        }
+        let ec = match edgecolor {
+            Some(c) if !c.eq_ignore_ascii_case("none") => Some(parse_color_spec(c, Some(&cycle))?),
+            _ => None,
+        };
+        let owned_labels: Vec<String> = labels.unwrap_or_else(|| vec![String::new(); n]);
+        let group_refs: Vec<(&str, &[f64])> = raw_groups
+            .iter()
+            .enumerate()
+            .map(|(i, vals)| {
+                let lbl = owned_labels.get(i).map(String::as_str).unwrap_or("");
+                (lbl, vals.as_slice())
+            })
+            .collect();
+
+        let cfg = RidgelineConfig {
+            overlap,
+            bandwidth,
+            show_medians,
+            colormap: cmap_owned,
+            colors: parsed_colors,
+            alpha,
+            edgecolor: ec,
+            linewidth,
+            kde_points,
+            normalize_each,
+            baseline_step,
+            positions: pos,
+        };
+
+        let ax = self.axes_mut(axes_id)?;
+        apply_ridgeline(ax, &group_refs, &cfg, &theme);
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        categories,
+        hue_labels,
+        hue_groups,
+        group_width = 0.78,
+        horizontal = false,
+        show_fliers = true,
+        show_means = false,
+        alpha = 0.8,
+        category_centers = None,
+        colors = None,
+        edgecolor = None,
+        hatch = None,
+        zorder = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_grouped_boxplot(
+        &mut self,
+        axes_id: usize,
+        categories: Vec<String>,
+        hue_labels: Vec<String>,
+        hue_groups: &Bound<'_, PyAny>,
+        group_width: f64,
+        horizontal: bool,
+        show_fliers: bool,
+        show_means: bool,
+        alpha: f32,
+        category_centers: Option<&Bound<'_, PyAny>>,
+        colors: Option<Vec<String>>,
+        edgecolor: Option<&str>,
+        hatch: Option<&str>,
+        zorder: Option<i32>,
+    ) -> PyResult<()> {
+        let raw_hues = extract_grouped_2d(hue_groups)?;
+        if raw_hues.len() != hue_labels.len() {
+            return Err(PyValueError::new_err(format!(
+                "GroupedBoxPlot: hue_labels length ({}) != hue_groups count ({})",
+                hue_labels.len(),
+                raw_hues.len()
+            )));
+        }
+        let centers = match category_centers {
+            Some(c) => Some(extract_1d_f64(c)?),
+            None => None,
+        };
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let parsed_colors = match colors {
+            Some(cols) => {
+                let mut out = Vec::with_capacity(cols.len());
+                for c in &cols {
+                    out.push(parse_color_spec(c, Some(&cycle))?);
+                }
+                Some(out)
+            }
+            None => None,
+        };
+        let ec = edgecolor
+            .map(|c| parse_color_spec(c, Some(&cycle)))
+            .transpose()?;
+        let ht = hatch
+            .map(parse_hatch)
+            .transpose()?
+            .unwrap_or(HatchPattern::None);
+
+        let cat_refs: Vec<&str> = categories.iter().map(String::as_str).collect();
+        let per_hue_slices: Vec<Vec<&[f64]>> = raw_hues
+            .iter()
+            .map(|cat_list| cat_list.iter().map(Vec::as_slice).collect())
+            .collect();
+        let hue_refs: Vec<(&str, &[&[f64]])> = hue_labels
+            .iter()
+            .zip(per_hue_slices.iter())
+            .map(|(lbl, slices)| (lbl.as_str(), slices.as_slice()))
+            .collect();
+
+        let cfg = GroupedBoxConfig {
+            group_width,
+            horizontal,
+            show_fliers,
+            show_means,
+            alpha,
+            category_centers: centers,
+            colors: parsed_colors,
+            edgecolor: ec,
+            hatch: ht,
+            zorder,
+        };
+
+        let ax = self.axes_mut(axes_id)?;
+        apply_grouped_boxplot(ax, &cat_refs, &hue_refs, &cfg, &theme);
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        categories,
+        hue_labels,
+        hue_groups,
+        group_width = 0.80,
+        horizontal = false,
+        show_box = true,
+        show_median = true,
+        alpha = 0.75,
+        category_centers = None,
+        colors = None,
+        edgecolor = None,
+        zorder = None,
+        side = None,
+        split = false
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_grouped_violin(
+        &mut self,
+        axes_id: usize,
+        categories: Vec<String>,
+        hue_labels: Vec<String>,
+        hue_groups: &Bound<'_, PyAny>,
+        group_width: f64,
+        horizontal: bool,
+        show_box: bool,
+        show_median: bool,
+        alpha: f32,
+        category_centers: Option<&Bound<'_, PyAny>>,
+        colors: Option<Vec<String>>,
+        edgecolor: Option<&str>,
+        zorder: Option<i32>,
+        side: Option<&str>,
+        split: bool,
+    ) -> PyResult<()> {
+        let raw_hues = extract_grouped_2d(hue_groups)?;
+        if raw_hues.len() != hue_labels.len() {
+            return Err(PyValueError::new_err(format!(
+                "GroupedViolinPlot: hue_labels length ({}) != hue_groups count ({})",
+                hue_labels.len(),
+                raw_hues.len()
+            )));
+        }
+        let centers = match category_centers {
+            Some(c) => Some(extract_1d_f64(c)?),
+            None => None,
+        };
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let parsed_colors = match colors {
+            Some(cols) => {
+                let mut out = Vec::with_capacity(cols.len());
+                for c in &cols {
+                    out.push(parse_color_spec(c, Some(&cycle))?);
+                }
+                Some(out)
+            }
+            None => None,
+        };
+        let ec = edgecolor
+            .map(|c| parse_color_spec(c, Some(&cycle)))
+            .transpose()?;
+
+        let cat_refs: Vec<&str> = categories.iter().map(String::as_str).collect();
+        let per_hue_slices: Vec<Vec<&[f64]>> = raw_hues
+            .iter()
+            .map(|cat_list| cat_list.iter().map(Vec::as_slice).collect())
+            .collect();
+        let hue_refs: Vec<(&str, &[&[f64]])> = hue_labels
+            .iter()
+            .zip(per_hue_slices.iter())
+            .map(|(lbl, slices)| (lbl.as_str(), slices.as_slice()))
+            .collect();
+
+        let parsed_side = match side {
+            Some(s) => plotato_core::ViolinSide::from_name(s)
+                .map_err(|e| PyValueError::new_err(e.to_string()))?,
+            None => plotato_core::ViolinSide::Both,
+        };
+        let cfg = GroupedViolinConfig {
+            group_width,
+            horizontal,
+            side: parsed_side,
+            split,
+            show_box,
+            show_median,
+            alpha,
+            category_centers: centers,
+            colors: parsed_colors,
+            edgecolor: ec,
+            zorder,
+        };
+
+        let ax = self.axes_mut(axes_id)?;
+        apply_grouped_violin(ax, &cat_refs, &hue_refs, &cfg, &theme);
         Ok(())
     }
 
@@ -3879,7 +4646,8 @@ impl FigureHandle {
         linewidth = 1.0,
         alpha = 1.0,
         label = None,
-        zorder = None
+        zorder = None,
+        extend = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_contour(
@@ -3897,6 +4665,7 @@ impl FigureHandle {
         alpha: f32,
         label: Option<String>,
         zorder: Option<i32>,
+        extend: Option<&str>,
     ) -> PyResult<()> {
         let xv = extract_1d_or_2d_flat_f64(x)?;
         let yv = extract_1d_or_2d_flat_f64(y)?;
@@ -3924,6 +4693,9 @@ impl FigureHandle {
         };
         let cmap = colormap.unwrap_or_else(|| self.spec.theme.cmap_sequential.clone());
         self.validate_colormap(&cmap)?;
+        let parsed_extend = extend
+            .map(ColorbarExtend::from_name)
+            .unwrap_or(ColorbarExtend::Neither);
 
         let ax = self.axes_mut(axes_id)?;
         let zo = zorder.unwrap_or(ax.series.len() as i32);
@@ -3935,6 +4707,7 @@ impl FigureHandle {
             ncols,
             levels: levels_vec,
             filled,
+            extend: parsed_extend,
             colormap: cmap,
             vmin,
             vmax,
@@ -5926,6 +6699,1122 @@ impl FigureHandle {
         Ok(())
     }
 
+    #[pyo3(signature = (
+        axes_id,
+        labels,
+        values,
+        pad = 0.015,
+        alpha = 0.9,
+        edgecolor = Some("#ffffff"),
+        edgewidth = 1.2,
+        fontsize = 8.0,
+        show_values = false,
+        colors = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_treemap(
+        &mut self,
+        axes_id: usize,
+        labels: Vec<String>,
+        values: &Bound<'_, PyAny>,
+        pad: f64,
+        alpha: f32,
+        edgecolor: Option<&str>,
+        edgewidth: f64,
+        fontsize: f64,
+        show_values: bool,
+        colors: Option<Vec<String>>,
+    ) -> PyResult<()> {
+        let vals = extract_1d_f64(values)?;
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let ec = match edgecolor {
+            Some(c) if !c.eq_ignore_ascii_case("none") => Some(parse_color_spec(c, Some(&cycle))?),
+            _ => None,
+        };
+        let parsed_colors = match colors {
+            Some(list) => Some(
+                list.iter()
+                    .map(|c| parse_color_spec(c, Some(&cycle)))
+                    .collect::<PyResult<Vec<_>>>()?,
+            ),
+            None => None,
+        };
+        let cfg = TreemapConfig {
+            pad,
+            alpha,
+            edgecolor: ec,
+            edgewidth,
+            fontsize,
+            show_values,
+            colors: parsed_colors,
+            ..TreemapConfig::default()
+        };
+        let lbl_refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+        let ax = self.axes_mut(axes_id)?;
+        apply_treemap(ax, &lbl_refs, &vals, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        sources,
+        targets,
+        values,
+        node_width = 0.035,
+        node_pad = 0.04,
+        margin = 0.06,
+        align = "center",
+        flow_alpha = 0.72,
+        flow_curvature = 0.5,
+        smooth_steps = 32,
+        show_node_labels = true,
+        show_flow_labels = false,
+        show_values = false,
+        fontsize = 8.0
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_sankey(
+        &mut self,
+        axes_id: usize,
+        sources: Vec<String>,
+        targets: Vec<String>,
+        values: &Bound<'_, PyAny>,
+        node_width: f64,
+        node_pad: f64,
+        margin: f64,
+        align: &str,
+        flow_alpha: f32,
+        flow_curvature: f64,
+        smooth_steps: usize,
+        show_node_labels: bool,
+        show_flow_labels: bool,
+        show_values: bool,
+        fontsize: f64,
+    ) -> PyResult<()> {
+        let vals = extract_1d_f64(values)?;
+        if sources.len() != targets.len() || sources.len() != vals.len() {
+            return Err(PyValueError::new_err(format!(
+                "sankey length mismatch: sources={}, targets={}, values={}",
+                sources.len(),
+                targets.len(),
+                vals.len()
+            )));
+        }
+        let flows: Vec<SankeyFlow> = sources
+            .into_iter()
+            .zip(targets)
+            .zip(vals)
+            .map(|((s, t), v)| SankeyFlow::new(s, t, v))
+            .collect();
+        let cfg = SankeyConfig {
+            node_width,
+            node_pad,
+            margin,
+            align: parse_sankey_align(align)?,
+            flow_alpha,
+            flow_curvature,
+            smooth_steps,
+            show_node_labels,
+            show_flow_labels,
+            show_values,
+            fontsize,
+            ..SankeyConfig::default()
+        };
+        let theme = self.spec.effective_theme();
+        let ax = self.axes_mut(axes_id)?;
+        apply_sankey(ax, &flows, &cfg, &theme).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        xg,
+        yg,
+        u,
+        v,
+        density = 1.2,
+        grains = None,
+        scale = 1.0,
+        uniform_length = false,
+        n_steps = 16,
+        integrator = "rk4",
+        arrow_at_end = true,
+        arrow_size = 6.5,
+        linewidth = 1.6,
+        alpha = 1.0,
+        color = None,
+        cmap = None,
+        label = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_curved_quiver(
+        &mut self,
+        axes_id: usize,
+        xg: &Bound<'_, PyAny>,
+        yg: &Bound<'_, PyAny>,
+        u: &Bound<'_, PyAny>,
+        v: &Bound<'_, PyAny>,
+        density: f64,
+        grains: Option<(usize, usize)>,
+        scale: f64,
+        uniform_length: bool,
+        n_steps: usize,
+        integrator: &str,
+        arrow_at_end: bool,
+        arrow_size: f64,
+        linewidth: f64,
+        alpha: f32,
+        color: Option<&str>,
+        cmap: Option<String>,
+        label: Option<String>,
+    ) -> PyResult<()> {
+        let x_vec = extract_1d_f64(xg)?;
+        let y_vec = extract_1d_f64(yg)?;
+        let (u_vec, u_rows, u_cols) = extract_2d_f64(u)?;
+        let (v_vec, v_rows, v_cols) = extract_2d_f64(v)?;
+        if (u_rows, u_cols) != (v_rows, v_cols) || u_rows != y_vec.len() || u_cols != x_vec.len() {
+            return Err(PyValueError::new_err(format!(
+                "curved_quiver shape mismatch: xg={}, yg={}, u=({u_rows},{u_cols}), v=({v_rows},{v_cols})",
+                x_vec.len(),
+                y_vec.len()
+            )));
+        }
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let parsed_color = color
+            .map(|c| parse_color_spec(c, Some(&cycle)))
+            .transpose()?;
+        let cfg = CurvedQuiverConfig {
+            density,
+            grains,
+            scale,
+            uniform_length,
+            n_steps,
+            integrator: parse_integrator_kind(integrator)?,
+            arrow_at_end,
+            arrow_size,
+            linewidth,
+            alpha,
+            color: parsed_color,
+            colormap: cmap,
+            label,
+            ..CurvedQuiverConfig::default()
+        };
+        let ax = self.axes_mut(axes_id)?;
+        apply_curved_quiver(ax, &x_vec, &y_vec, &u_vec, &v_vec, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        log2fc,
+        pvalues,
+        labels = None,
+        fc_thresh = 1.0,
+        p_thresh = 0.05,
+        top_n_labels = 10,
+        up_color = None,
+        down_color = None,
+        ns_color = None,
+        marker_size = 22.0,
+        ns_marker_size = 14.0,
+        alpha = 0.88,
+        ns_alpha = 0.50,
+        show_thresholds = true,
+        label_fontsize = 7.5,
+        up_label = "Up",
+        down_label = "Down",
+        ns_label = "NS"
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_volcano(
+        &mut self,
+        axes_id: usize,
+        log2fc: &Bound<'_, PyAny>,
+        pvalues: &Bound<'_, PyAny>,
+        labels: Option<Vec<String>>,
+        fc_thresh: f64,
+        p_thresh: f64,
+        top_n_labels: usize,
+        up_color: Option<&str>,
+        down_color: Option<&str>,
+        ns_color: Option<&str>,
+        marker_size: f64,
+        ns_marker_size: f64,
+        alpha: f32,
+        ns_alpha: f32,
+        show_thresholds: bool,
+        label_fontsize: f64,
+        up_label: &str,
+        down_label: &str,
+        ns_label: &str,
+    ) -> PyResult<()> {
+        let fcs = extract_1d_f64(log2fc)?;
+        let pvals = extract_1d_f64(pvalues)?;
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let cfg = VolcanoConfig {
+            fc_thresh,
+            p_thresh,
+            top_n_labels,
+            up_color: up_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            down_color: down_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            ns_color: ns_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            marker_size,
+            ns_marker_size,
+            alpha,
+            ns_alpha,
+            show_thresholds,
+            label_fontsize,
+            up_label: up_label.to_string(),
+            down_label: down_label.to_string(),
+            ns_label: ns_label.to_string(),
+        };
+        let lbl_refs: Option<Vec<&str>> = labels
+            .as_ref()
+            .map(|v| v.iter().map(String::as_str).collect());
+        let ax = self.axes_mut(axes_id)?;
+        apply_volcano(ax, &fcs, &pvals, lbl_refs.as_deref(), &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        labels,
+        estimates,
+        ci_low,
+        ci_high,
+        weights = None,
+        is_summary = None,
+        null_value = 0.0,
+        show_null_line = true,
+        show_ci_text = true,
+        decimals = 2,
+        show_pooled = false,
+        pooled_label = "Overall",
+        pooled_override = None,
+        color = None,
+        summary_color = None,
+        min_marker_size = 24.0,
+        max_marker_size = 120.0,
+        whisker_linewidth = 1.3,
+        capsize = 3.0,
+        fontsize = 8.0,
+        xlabel = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_forest(
+        &mut self,
+        axes_id: usize,
+        labels: Vec<String>,
+        estimates: &Bound<'_, PyAny>,
+        ci_low: &Bound<'_, PyAny>,
+        ci_high: &Bound<'_, PyAny>,
+        weights: Option<&Bound<'_, PyAny>>,
+        is_summary: Option<Vec<bool>>,
+        null_value: f64,
+        show_null_line: bool,
+        show_ci_text: bool,
+        decimals: usize,
+        show_pooled: bool,
+        pooled_label: &str,
+        pooled_override: Option<(f64, f64, f64)>,
+        color: Option<&str>,
+        summary_color: Option<&str>,
+        min_marker_size: f64,
+        max_marker_size: f64,
+        whisker_linewidth: f64,
+        capsize: f64,
+        fontsize: f64,
+        xlabel: Option<String>,
+    ) -> PyResult<()> {
+        let ests = extract_1d_f64(estimates)?;
+        let lows = extract_1d_f64(ci_low)?;
+        let highs = extract_1d_f64(ci_high)?;
+        let n = ests.len();
+        if labels.len() != n || lows.len() != n || highs.len() != n {
+            return Err(PyValueError::new_err(format!(
+                "forest length mismatch: labels={}, estimates={}, ci_low={}, ci_high={}",
+                labels.len(),
+                n,
+                lows.len(),
+                highs.len()
+            )));
+        }
+        let wts = match weights {
+            Some(obj) => {
+                let v = extract_1d_f64(obj)?;
+                if v.len() != n {
+                    return Err(PyValueError::new_err(format!(
+                        "forest weights length ({}) != estimates length ({n})",
+                        v.len()
+                    )));
+                }
+                Some(v)
+            }
+            None => None,
+        };
+        if let Some(ref flags) = is_summary
+            && flags.len() != n
+        {
+            return Err(PyValueError::new_err(format!(
+                "forest is_summary length ({}) != estimates length ({n})",
+                flags.len()
+            )));
+        }
+
+        let entries: Vec<ForestEntry> = (0..n)
+            .map(|i| ForestEntry {
+                label: labels[i].clone(),
+                estimate: ests[i],
+                ci_low: lows[i],
+                ci_high: highs[i],
+                weight: wts.as_ref().and_then(|v| {
+                    let w = v[i];
+                    (w.is_finite() && w > 0.0).then_some(w)
+                }),
+                is_summary: is_summary.as_ref().is_some_and(|f| f[i]),
+            })
+            .collect();
+
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let cfg = ForestConfig {
+            null_value,
+            show_null_line,
+            show_ci_text,
+            decimals,
+            show_pooled,
+            pooled_label: pooled_label.to_string(),
+            pooled_override,
+            color: color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            summary_color: summary_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            min_marker_size,
+            max_marker_size,
+            whisker_linewidth,
+            capsize,
+            fontsize,
+            xlabel,
+        };
+        let ax = self.axes_mut(axes_id)?;
+        apply_forest(ax, &entries, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        samples,
+        quartile_line = true,
+        show_ci = true,
+        ci_level = 0.95,
+        point_color = None,
+        line_color = None,
+        band_color = None,
+        marker_size = 20.0,
+        linewidth = 1.4,
+        alpha = 0.82,
+        band_alpha = 0.18
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_qqplot(
+        &mut self,
+        axes_id: usize,
+        samples: &Bound<'_, PyAny>,
+        quartile_line: bool,
+        show_ci: bool,
+        ci_level: f64,
+        point_color: Option<&str>,
+        line_color: Option<&str>,
+        band_color: Option<&str>,
+        marker_size: f64,
+        linewidth: f64,
+        alpha: f32,
+        band_alpha: f32,
+    ) -> PyResult<()> {
+        let vals = extract_1d_f64(samples)?;
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let cfg = QqPlotConfig {
+            quartile_line,
+            show_ci,
+            ci_level,
+            point_color: point_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            line_color: line_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            band_color: band_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            marker_size,
+            linewidth,
+            alpha,
+            band_alpha,
+        };
+        let ax = self.axes_mut(axes_id)?;
+        apply_qqplot(ax, &vals, &cfg, &theme).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        m1,
+        m2,
+        loa_sd = 1.96,
+        show_band = true,
+        show_annotations = true,
+        decimals = 2,
+        point_color = None,
+        mean_color = None,
+        loa_color = None,
+        band_color = None,
+        marker_size = 24.0,
+        alpha = 0.80,
+        band_alpha = 0.10,
+        fontsize = 7.8
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_bland_altman(
+        &mut self,
+        axes_id: usize,
+        m1: &Bound<'_, PyAny>,
+        m2: &Bound<'_, PyAny>,
+        loa_sd: f64,
+        show_band: bool,
+        show_annotations: bool,
+        decimals: usize,
+        point_color: Option<&str>,
+        mean_color: Option<&str>,
+        loa_color: Option<&str>,
+        band_color: Option<&str>,
+        marker_size: f64,
+        alpha: f32,
+        band_alpha: f32,
+        fontsize: f64,
+    ) -> PyResult<()> {
+        let v1 = extract_1d_f64(m1)?;
+        let v2 = extract_1d_f64(m2)?;
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let cfg = BlandAltmanConfig {
+            loa_sd,
+            show_band,
+            show_annotations,
+            decimals,
+            point_color: point_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            mean_color: mean_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            loa_color: loa_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            band_color: band_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            marker_size,
+            alpha,
+            band_alpha,
+            fontsize,
+        };
+        let ax = self.axes_mut(axes_id)?;
+        apply_bland_altman(ax, &v1, &v2, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        matrix,
+        labels = None,
+        colors = None,
+        gap_deg = 1.2,
+        alpha = 0.52,
+        radius = 1.0,
+        inner_radius = 0.94,
+        fontsize = 8.2,
+        show_labels = true,
+        rotate_labels = false,
+        start_angle_deg = 90.0
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_chord(
+        &mut self,
+        axes_id: usize,
+        matrix: &Bound<'_, PyAny>,
+        labels: Option<Vec<String>>,
+        colors: Option<Vec<String>>,
+        gap_deg: f64,
+        alpha: f32,
+        radius: f64,
+        inner_radius: f64,
+        fontsize: f64,
+        show_labels: bool,
+        rotate_labels: bool,
+        start_angle_deg: f64,
+    ) -> PyResult<()> {
+        let (flat, nrows, ncols) = extract_2d_f64(matrix)?;
+        if nrows != ncols {
+            return Err(PyValueError::new_err(format!(
+                "chord expects a square 2D matrix, got ({nrows}, {ncols})"
+            )));
+        }
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let parsed_colors = match colors {
+            Some(list) => Some(
+                list.iter()
+                    .map(|c| parse_color_spec(c, Some(&cycle)))
+                    .collect::<PyResult<Vec<_>>>()?,
+            ),
+            None => None,
+        };
+        let cfg = ChordConfig {
+            gap_deg,
+            radius,
+            inner_radius,
+            alpha,
+            fontsize,
+            show_labels,
+            rotate_labels,
+            start_angle_deg,
+            colors: parsed_colors,
+            ..ChordConfig::default()
+        };
+        let lbl_owned = labels.unwrap_or_default();
+        let lbl_refs: Vec<&str> = lbl_owned.iter().map(String::as_str).collect();
+        let ax = self.axes_mut(axes_id)?;
+        apply_chord(ax, &flat, nrows, &lbl_refs, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        columns,
+        rows,
+        group_ids = None,
+        group_labels = None,
+        normalize = true,
+        curved = false,
+        curve_steps = 16,
+        linewidth = 1.25,
+        alpha = 0.65,
+        show_bounds = true,
+        colors = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_parallel_coords(
+        &mut self,
+        axes_id: usize,
+        columns: Vec<String>,
+        rows: &Bound<'_, PyAny>,
+        group_ids: Option<Vec<usize>>,
+        group_labels: Option<Vec<String>>,
+        normalize: bool,
+        curved: bool,
+        curve_steps: usize,
+        linewidth: f64,
+        alpha: f32,
+        show_bounds: bool,
+        colors: Option<Vec<String>>,
+    ) -> PyResult<()> {
+        let (flat, nrows, ncols) = extract_2d_f64(rows)?;
+        if ncols != columns.len() {
+            return Err(PyValueError::new_err(format!(
+                "parallel_coords columns length ({}) != rows width ({ncols})",
+                columns.len()
+            )));
+        }
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let parsed_colors = match colors {
+            Some(list) => Some(
+                list.iter()
+                    .map(|c| parse_color_spec(c, Some(&cycle)))
+                    .collect::<PyResult<Vec<_>>>()?,
+            ),
+            None => None,
+        };
+        let cfg = ParallelCoordsConfig {
+            normalize,
+            curved,
+            curve_steps,
+            linewidth,
+            alpha,
+            show_bounds,
+            colors: parsed_colors,
+            ..ParallelCoordsConfig::default()
+        };
+        let col_refs: Vec<&str> = columns.iter().map(String::as_str).collect();
+        let row_slices: Vec<&[f64]> = (0..nrows)
+            .map(|r| &flat[r * ncols..(r + 1) * ncols])
+            .collect();
+        let gids = group_ids.unwrap_or_default();
+        let glbl_owned = group_labels.unwrap_or_default();
+        let glbl_refs: Vec<&str> = glbl_owned.iter().map(String::as_str).collect();
+        let ax = self.axes_mut(axes_id)?;
+        apply_parallel_coords(ax, &col_refs, &row_slices, &gids, &glbl_refs, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        axes_labels,
+        series_values,
+        series_labels = None,
+        n_rings = 4,
+        circular = false,
+        r_lim = None,
+        fill = true,
+        fill_alpha = 0.24,
+        linewidth = 1.8,
+        marker = "o",
+        markersize = 3.8,
+        start_angle_deg = 90.0,
+        show_labels = true,
+        show_ring_labels = true,
+        fontsize = 8.2,
+        bg_color = None,
+        colors = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_radar(
+        &mut self,
+        axes_id: usize,
+        axes_labels: Vec<String>,
+        series_values: &Bound<'_, PyAny>,
+        series_labels: Option<Vec<String>>,
+        n_rings: usize,
+        circular: bool,
+        r_lim: Option<(f64, f64)>,
+        fill: bool,
+        fill_alpha: f32,
+        linewidth: f64,
+        marker: &str,
+        markersize: f64,
+        start_angle_deg: f64,
+        show_labels: bool,
+        show_ring_labels: bool,
+        fontsize: f64,
+        bg_color: Option<&str>,
+        colors: Option<Vec<String>>,
+    ) -> PyResult<()> {
+        let (flat, n_series, n_axes) = extract_2d_f64(series_values)?;
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let parsed_bg = match bg_color {
+            Some(c) if !c.eq_ignore_ascii_case("none") => Some(parse_color_spec(c, Some(&cycle))?),
+            _ => None,
+        };
+        let parsed_colors = match colors {
+            Some(list) => Some(
+                list.iter()
+                    .map(|c| parse_color_spec(c, Some(&cycle)))
+                    .collect::<PyResult<Vec<_>>>()?,
+            ),
+            None => None,
+        };
+        let parsed_marker = parse_marker(marker)?;
+        let cfg = RadarConfig {
+            n_rings,
+            circular,
+            r_lim,
+            fill,
+            fill_alpha,
+            linewidth,
+            marker: parsed_marker,
+            markersize,
+            start_angle_deg,
+            show_labels,
+            show_ring_labels,
+            fontsize,
+            bg_color: parsed_bg,
+            colors: parsed_colors,
+            ..RadarConfig::default()
+        };
+        let ax_lbl_refs: Vec<&str> = axes_labels.iter().map(String::as_str).collect();
+        let ser_lbl_owned = series_labels.unwrap_or_else(|| vec![String::new(); n_series]);
+        let series_vec: Vec<(&str, &[f64])> = (0..n_series)
+            .map(|s| {
+                let lbl = ser_lbl_owned.get(s).map(String::as_str).unwrap_or("");
+                (lbl, &flat[s * n_axes..(s + 1) * n_axes])
+            })
+            .collect();
+        let ax = self.axes_mut(axes_id)?;
+        apply_radar(ax, &ax_lbl_refs, &series_vec, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        stability,
+        labels = None,
+        color = None,
+        bifurcation_color = None,
+        marker_size = 48.0,
+        edge_width = 1.6,
+        label_fontsize = 8.5,
+        show_legend = false,
+        stable_label = "Stable",
+        unstable_label = "Unstable",
+        saddle_label = "Saddle / half-stable",
+        bifurcation_label = "Bifurcation",
+        zorder = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_fixed_points(
+        &mut self,
+        axes_id: usize,
+        x: &Bound<'_, PyAny>,
+        y: &Bound<'_, PyAny>,
+        stability: &Bound<'_, PyAny>,
+        labels: Option<Vec<Option<String>>>,
+        color: Option<&str>,
+        bifurcation_color: Option<&str>,
+        marker_size: f64,
+        edge_width: f64,
+        label_fontsize: f64,
+        show_legend: bool,
+        stable_label: &str,
+        unstable_label: &str,
+        saddle_label: &str,
+        bifurcation_label: &str,
+        zorder: Option<i32>,
+    ) -> PyResult<()> {
+        let xs = extract_1d_f64(x)?;
+        let ys = extract_1d_f64(y)?;
+        let n = xs.len();
+        if ys.len() != n {
+            return Err(PyValueError::new_err(format!(
+                "fixed_points length mismatch: x={n}, y={}",
+                ys.len()
+            )));
+        }
+
+        // Parse stability from a single broadcast value or a 1D sequence of str / bool / int.
+        let parse_one_stability = |obj: &Bound<'_, PyAny>| -> PyResult<StabilityKind> {
+            if obj.is_instance_of::<PyBool>() {
+                let b: bool = obj.extract()?;
+                return Ok(if b {
+                    StabilityKind::Stable
+                } else {
+                    StabilityKind::Unstable
+                });
+            }
+            if let Ok(s) = obj.extract::<String>() {
+                return StabilityKind::from_name(&s)
+                    .map_err(|e| PyValueError::new_err(e.to_string()));
+            }
+            if let Ok(code) = obj.extract::<i32>() {
+                return StabilityKind::from_code(code)
+                    .map_err(|e| PyValueError::new_err(e.to_string()));
+            }
+            // Handle numpy scalar bool / int / str via .item()
+            if let Ok(item) = obj.call_method0("item") {
+                if item.is_instance_of::<PyBool>() {
+                    let b: bool = item.extract()?;
+                    return Ok(if b {
+                        StabilityKind::Stable
+                    } else {
+                        StabilityKind::Unstable
+                    });
+                }
+                if let Ok(s) = item.extract::<String>() {
+                    return StabilityKind::from_name(&s)
+                        .map_err(|e| PyValueError::new_err(e.to_string()));
+                }
+                if let Ok(code) = item.extract::<i32>() {
+                    return StabilityKind::from_code(code)
+                        .map_err(|e| PyValueError::new_err(e.to_string()));
+                }
+            }
+            Err(PyValueError::new_err(format!(
+                "invalid stability entry {obj:?}; expected str, bool, or int code (1, -1, 0, 2)"
+            )))
+        };
+
+        let stabilities: Vec<StabilityKind> = if stability.is_instance_of::<PyBool>()
+            || stability.extract::<String>().is_ok()
+            || stability.extract::<i32>().is_ok()
+        {
+            vec![parse_one_stability(stability)?; n]
+        } else {
+            let mut out = Vec::with_capacity(n);
+            for item in stability.try_iter()? {
+                out.push(parse_one_stability(&item?)?);
+            }
+            if out.len() != n {
+                return Err(PyValueError::new_err(format!(
+                    "fixed_points length mismatch: x={n}, stability={}",
+                    out.len()
+                )));
+            }
+            out
+        };
+
+        if let Some(ref lbls) = labels
+            && lbls.len() != n
+        {
+            return Err(PyValueError::new_err(format!(
+                "fixed_points length mismatch: x={n}, labels={}",
+                lbls.len()
+            )));
+        }
+
+        let mut points = Vec::with_capacity(n);
+        for i in 0..n {
+            let mut pt = FixedPoint::new(xs[i], ys[i], stabilities[i]);
+            if let Some(ref lbls) = labels
+                && let Some(ref s) = lbls[i]
+                && !s.trim().is_empty()
+            {
+                pt.label = Some(s.clone());
+            }
+            points.push(pt);
+        }
+
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let cfg = FixedPointsConfig {
+            color: color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            bifurcation_color: bifurcation_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            marker_size,
+            edge_width,
+            label_fontsize,
+            show_legend,
+            stable_label: stable_label.to_string(),
+            unstable_label: unstable_label.to_string(),
+            saddle_label: saddle_label.to_string(),
+            bifurcation_label: bifurcation_label.to_string(),
+            zorder,
+        };
+        let ax = self.axes_mut(axes_id)?;
+        apply_fixed_points(ax, &points, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        stable,
+        color = None,
+        unstable_color = None,
+        linewidth = 2.0,
+        unstable_linestyle = "--",
+        mark_bifurcations = true,
+        bifurcation_color = None,
+        bifurcation_size = 48.0,
+        stable_label = Some("Stable".to_string()),
+        unstable_label = Some("Unstable".to_string()),
+        alpha = 1.0,
+        zorder = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_bifurcation(
+        &mut self,
+        axes_id: usize,
+        x: &Bound<'_, PyAny>,
+        y: &Bound<'_, PyAny>,
+        stable: &Bound<'_, PyAny>,
+        color: Option<&str>,
+        unstable_color: Option<&str>,
+        linewidth: f64,
+        unstable_linestyle: &str,
+        mark_bifurcations: bool,
+        bifurcation_color: Option<&str>,
+        bifurcation_size: f64,
+        stable_label: Option<String>,
+        unstable_label: Option<String>,
+        alpha: f32,
+        zorder: Option<i32>,
+    ) -> PyResult<()> {
+        let xs = extract_1d_f64(x)?;
+        let ys = extract_1d_f64(y)?;
+        let mut stab_vec = Vec::with_capacity(xs.len());
+        for item in stable.try_iter()? {
+            let obj = item?;
+            stab_vec.push(obj.is_truthy()?);
+        }
+
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let cfg = BifurcationConfig {
+            color: color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            unstable_color: unstable_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            linewidth,
+            unstable_linestyle: parse_linestyle(unstable_linestyle)?,
+            mark_bifurcations,
+            bifurcation_color: bifurcation_color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            bifurcation_size,
+            stable_label,
+            unstable_label,
+            alpha,
+            zorder,
+        };
+        let ax = self.axes_mut(axes_id)?;
+        apply_bifurcation(ax, &xs, &ys, &stab_vec, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        x,
+        y,
+        color = None,
+        linewidth = 1.6,
+        linestyle = "-",
+        alpha = 0.9,
+        n_arrows = 3,
+        arrow_positions = None,
+        arrow_size = 7.0,
+        start_marker = false,
+        end_marker = false,
+        label = None,
+        zorder = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_trajectory(
+        &mut self,
+        axes_id: usize,
+        x: &Bound<'_, PyAny>,
+        y: &Bound<'_, PyAny>,
+        color: Option<&str>,
+        linewidth: f64,
+        linestyle: &str,
+        alpha: f32,
+        n_arrows: usize,
+        arrow_positions: Option<&Bound<'_, PyAny>>,
+        arrow_size: f64,
+        start_marker: bool,
+        end_marker: bool,
+        label: Option<String>,
+        zorder: Option<i32>,
+    ) -> PyResult<()> {
+        let xs = extract_1d_f64(x)?;
+        let ys = extract_1d_f64(y)?;
+        let pos_vec = match arrow_positions {
+            Some(obj) => Some(extract_1d_f64(obj)?),
+            None => None,
+        };
+
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let cfg = TrajectoryConfig {
+            color: color
+                .map(|c| parse_color_spec(c, Some(&cycle)))
+                .transpose()?,
+            linewidth,
+            linestyle: parse_linestyle(linestyle)?,
+            alpha,
+            n_arrows,
+            arrow_positions: pos_vec,
+            arrow_size,
+            start_marker,
+            end_marker,
+            label,
+            zorder,
+        };
+        let ax = self.axes_mut(axes_id)?;
+        apply_trajectory(ax, &xs, &ys, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(())
+    }
+
     pub fn to_svg(&self, py: Python<'_>) -> PyResult<String> {
         let spec = &self.spec;
         py.detach(|| plotato_export_svg::render_svg(spec).map_err(|e| e.to_string()))
@@ -6010,21 +7899,28 @@ impl FigureHandle {
         if !eff_dpi.is_finite() || eff_dpi <= 0.0 {
             return Err(PyValueError::new_err("dpi must be positive and finite"));
         }
-        if let Some(b) = backend
-            && matches!(parse_backend_kind(b)?, BackendKind::Typst)
-        {
-            let spec = &self.spec;
-            let bytes = py
-                .detach(|| {
-                    plotato_export_typst::compile_typst_png(spec, eff_dpi)
-                        .map_err(|e| e.to_string())
-                })
-                .map_err(PyRuntimeError::new_err)?;
-            return Ok(PyBytes::new(py, &bytes).unbind());
-        }
+        let spec = &self.spec;
         let opts = match backend {
             None => RenderOptions::quality(eff_dpi),
             Some(b) => match parse_backend_kind(b)? {
+                BackendKind::Typst => {
+                    let bytes = py
+                        .detach(|| {
+                            plotato_export_typst::compile_typst_png(spec, eff_dpi)
+                                .map_err(|e| e.to_string())
+                        })
+                        .map_err(PyRuntimeError::new_err)?;
+                    return Ok(PyBytes::new(py, &bytes).unbind());
+                }
+                BackendKind::Cpu => {
+                    let bytes = py
+                        .detach(|| {
+                            plotato_render_wgpu::render_png_cpu(spec, eff_dpi)
+                                .map_err(|e| e.to_string())
+                        })
+                        .map_err(PyRuntimeError::new_err)?;
+                    return Ok(PyBytes::new(py, &bytes).unbind());
+                }
                 BackendKind::WgpuFast => RenderOptions::fast(eff_dpi),
                 BackendKind::WgpuQuality | BackendKind::Auto => RenderOptions::quality(eff_dpi),
                 other => {
@@ -6034,7 +7930,6 @@ impl FigureHandle {
                 }
             },
         };
-        let spec = &self.spec;
         let bytes = py
             .detach(|| {
                 plotato_render_wgpu::render_png_with_options(spec, &opts).map_err(|e| e.to_string())
@@ -6043,29 +7938,40 @@ impl FigureHandle {
         Ok(PyBytes::new(py, &bytes).unbind())
     }
 
-    #[pyo3(signature = (dpi = None, fast = None))]
+    #[pyo3(signature = (dpi = None, fast = None, backend = None))]
     pub fn to_rgba<'py>(
         &self,
         py: Python<'py>,
         dpi: Option<f64>,
         fast: Option<bool>,
+        backend: Option<&str>,
     ) -> PyResult<Bound<'py, PyArray3<u8>>> {
         let eff_dpi = dpi.unwrap_or(self.spec.dpi);
         if !eff_dpi.is_finite() || eff_dpi <= 0.0 {
             return Err(PyValueError::new_err("dpi must be positive and finite"));
         }
-        let opts = if fast.unwrap_or(true) {
-            RenderOptions::fast(eff_dpi)
-        } else {
-            RenderOptions::quality(eff_dpi)
-        };
         let spec = &self.spec;
-        let img = py
-            .detach(|| {
+        let use_cpu = match backend {
+            Some(b) => matches!(parse_backend_kind(b)?, BackendKind::Cpu),
+            None => false,
+        };
+        let img = if use_cpu {
+            py.detach(|| {
+                plotato_render_wgpu::render_rgba_cpu(spec, eff_dpi).map_err(|e| e.to_string())
+            })
+            .map_err(PyRuntimeError::new_err)?
+        } else {
+            let opts = if fast.unwrap_or(true) {
+                RenderOptions::fast(eff_dpi)
+            } else {
+                RenderOptions::quality(eff_dpi)
+            };
+            py.detach(|| {
                 plotato_render_wgpu::render_rgba_with_options(spec, &opts)
                     .map_err(|e| e.to_string())
             })
-            .map_err(PyRuntimeError::new_err)?;
+            .map_err(PyRuntimeError::new_err)?
+        };
         let arr1 = PyArray1::from_vec(py, img.pixels);
         arr1.reshape([img.height as usize, img.width as usize, 4])
             .map_err(|e| PyRuntimeError::new_err(e.to_string()))
@@ -6074,6 +7980,12 @@ impl FigureHandle {
     pub fn to_html(&self, py: Python<'_>) -> PyResult<String> {
         let spec = &self.spec;
         py.detach(|| plotato_wasm::render_interactive_html(spec).map_err(|e| e.to_string()))
+            .map_err(PyRuntimeError::new_err)
+    }
+
+    pub fn to_embed_html(&self, py: Python<'_>) -> PyResult<String> {
+        let spec = &self.spec;
+        py.detach(|| plotato_wasm::render_embed_html(spec).map_err(|e| e.to_string()))
             .map_err(PyRuntimeError::new_err)
     }
 
@@ -6299,6 +8211,501 @@ impl FigureHandle {
             ))
         }
     }
+
+    pub fn set_series_color(
+        &mut self,
+        axes_id: usize,
+        series_indices: Vec<usize>,
+        r: f32,
+        g: f32,
+        b: f32,
+        a: f32,
+    ) -> PyResult<bool> {
+        if !r.is_finite() || !g.is_finite() || !b.is_finite() || !a.is_finite() {
+            return Err(PyValueError::new_err(
+                "RGBA color components must be finite",
+            ));
+        }
+        let col = Color::rgba(
+            r.clamp(0.0, 1.0),
+            g.clamp(0.0, 1.0),
+            b.clamp(0.0, 1.0),
+            a.clamp(0.0, 1.0),
+        );
+        let ax = self.axes_mut(axes_id)?;
+        let mut changed = false;
+        for s_idx in series_indices {
+            if let Some(ser) = ax.series.get_mut(s_idx) {
+                match ser {
+                    SeriesSpec::Line { color, .. }
+                    | SeriesSpec::Scatter { color, .. }
+                    | SeriesSpec::Bar { color, .. }
+                    | SeriesSpec::Histogram { color, .. }
+                    | SeriesSpec::BoxPlot { color, .. }
+                    | SeriesSpec::ViolinPlot { color, .. }
+                    | SeriesSpec::FillBetween { color, .. }
+                    | SeriesSpec::ErrorBar { color, .. }
+                    | SeriesSpec::Quiver { color, .. }
+                    | SeriesSpec::Scatter3D { color, .. }
+                    | SeriesSpec::Line3D { color, .. }
+                    | SeriesSpec::Barbs { color, .. } => {
+                        *color = col;
+                        changed = true;
+                    }
+                    SeriesSpec::StreamPlot { color, .. } => {
+                        *color = Some(col);
+                        changed = true;
+                    }
+                    SeriesSpec::Stem {
+                        line_color,
+                        marker_color,
+                        ..
+                    } => {
+                        *line_color = col;
+                        *marker_color = col;
+                        changed = true;
+                    }
+                    SeriesSpec::Mesh3D { face_color, .. } => {
+                        *face_color = col;
+                        changed = true;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(changed)
+    }
+
+    pub fn set_scatter_facecolors(
+        &mut self,
+        axes_id: usize,
+        series_idx: usize,
+        rgba: Vec<(f32, f32, f32, f32)>,
+    ) -> PyResult<Option<(Vec<usize>, Option<Vec<Vec<usize>>>)>> {
+        if rgba.is_empty() {
+            return Ok(None);
+        }
+        for &(r, g, b, a) in &rgba {
+            if !r.is_finite() || !g.is_finite() || !b.is_finite() || !a.is_finite() {
+                return Err(PyValueError::new_err(
+                    "RGBA color components must be finite",
+                ));
+            }
+        }
+        let quantize = |r: f32, g: f32, b: f32, a: f32| -> (u8, u8, u8, u8) {
+            (
+                (r.clamp(0.0, 1.0) * 255.0).round() as u8,
+                (g.clamp(0.0, 1.0) * 255.0).round() as u8,
+                (b.clamp(0.0, 1.0) * 255.0).round() as u8,
+                (a.clamp(0.0, 1.0) * 255.0).round() as u8,
+            )
+        };
+        let to_color = |(r, g, b, a): (f32, f32, f32, f32)| -> Color {
+            Color::rgba(
+                r.clamp(0.0, 1.0),
+                g.clamp(0.0, 1.0),
+                b.clamp(0.0, 1.0),
+                a.clamp(0.0, 1.0),
+            )
+        };
+
+        let ax = self.axes_mut(axes_id)?;
+        let Some(entry) = ax.series.get(series_idx) else {
+            return Ok(None);
+        };
+        if !matches!(entry, SeriesSpec::Scatter { .. }) {
+            return Ok(None);
+        }
+
+        let first_key = quantize(rgba[0].0, rgba[0].1, rgba[0].2, rgba[0].3);
+        let all_same = rgba
+            .iter()
+            .all(|&(r, g, b, a)| quantize(r, g, b, a) == first_key);
+        if rgba.len() == 1 || all_same {
+            if let SeriesSpec::Scatter { color, .. } = &mut ax.series[series_idx] {
+                *color = to_color(rgba[0]);
+            }
+            return Ok(Some((vec![series_idx], None)));
+        }
+
+        let (
+            xs,
+            ys,
+            sizes,
+            c_values,
+            colormap,
+            vmin,
+            vmax,
+            marker,
+            edgecolor,
+            edgewidth,
+            alpha,
+            label,
+            zorder,
+        ) = match &ax.series[series_idx] {
+            SeriesSpec::Scatter {
+                x,
+                y,
+                sizes,
+                c_values,
+                colormap,
+                vmin,
+                vmax,
+                marker,
+                edgecolor,
+                edgewidth,
+                alpha,
+                label,
+                zorder,
+                ..
+            } => (
+                x.clone(),
+                y.clone(),
+                sizes.clone(),
+                c_values.clone(),
+                colormap.clone(),
+                *vmin,
+                *vmax,
+                *marker,
+                *edgecolor,
+                *edgewidth,
+                *alpha,
+                label.clone(),
+                *zorder,
+            ),
+            _ => unreachable!(),
+        };
+
+        let n_pts = xs.len();
+        if rgba.len() != n_pts || n_pts == 0 {
+            return Ok(None);
+        }
+
+        let mut groups: Vec<((u8, u8, u8, u8), Color, Vec<usize>)> = Vec::new();
+        let mut group_pos: HashMap<(u8, u8, u8, u8), usize> = HashMap::new();
+        for (i, &tup) in rgba.iter().enumerate() {
+            let k = quantize(tup.0, tup.1, tup.2, tup.3);
+            if let Some(&pos) = group_pos.get(&k) {
+                groups[pos].2.push(i);
+            } else {
+                let pos = groups.len();
+                group_pos.insert(k, pos);
+                groups.push((k, to_color(tup), vec![i]));
+            }
+        }
+
+        let mut new_entries = Vec::with_capacity(groups.len());
+        let mut split_masks = Vec::with_capacity(groups.len());
+        for (_, col, pt_idxs) in groups {
+            let sub_x: Vec<f64> = pt_idxs.iter().map(|&i| xs[i]).collect();
+            let sub_y: Vec<f64> = pt_idxs.iter().map(|&i| ys[i]).collect();
+            let sub_sizes: Vec<f64> = if sizes.len() == n_pts {
+                pt_idxs.iter().map(|&i| sizes[i]).collect()
+            } else {
+                sizes.clone()
+            };
+            let sub_c = c_values.as_ref().map(|cv| {
+                if cv.len() == n_pts {
+                    pt_idxs.iter().map(|&i| cv[i]).collect()
+                } else {
+                    cv.clone()
+                }
+            });
+            let entry_label = if new_entries.is_empty() {
+                label.clone()
+            } else {
+                None
+            };
+            new_entries.push(SeriesSpec::Scatter {
+                x: sub_x,
+                y: sub_y,
+                sizes: sub_sizes,
+                color: col,
+                c_values: sub_c,
+                colormap: colormap.clone(),
+                vmin,
+                vmax,
+                marker,
+                edgecolor,
+                edgewidth,
+                alpha,
+                label: entry_label,
+                zorder,
+            });
+            split_masks.push(pt_idxs);
+        }
+
+        // Replace `series_idx` in place with group 0 and append groups 1.. so sibling
+        // artist series indices on this axes never shift.
+        let mut iter = new_entries.into_iter();
+        let mut new_indices: Vec<usize> = Vec::new();
+        if let Some(first) = iter.next() {
+            ax.series[series_idx] = first;
+            new_indices.push(series_idx);
+            for extra in iter {
+                new_indices.push(ax.series.len());
+                ax.series.push(extra);
+            }
+        }
+        Ok(Some((new_indices, Some(split_masks))))
+    }
+
+    #[pyo3(signature = (axes_id, series_indices, sizes, split_masks = None))]
+    pub fn set_scatter_sizes(
+        &mut self,
+        axes_id: usize,
+        series_indices: Vec<usize>,
+        sizes: &Bound<'_, PyAny>,
+        split_masks: Option<Vec<Vec<usize>>>,
+    ) -> PyResult<bool> {
+        let sz_vec = if let Ok(scalar) = sizes.extract::<f64>() {
+            vec![scalar]
+        } else {
+            extract_1d_f64(sizes)?
+        };
+        if sz_vec.is_empty() {
+            return Ok(false);
+        }
+        let ax = self.axes_mut(axes_id)?;
+        let mut changed = false;
+        for (grp_i, s_idx) in series_indices.into_iter().enumerate() {
+            if let Some(SeriesSpec::Scatter {
+                x, sizes: sc_sizes, ..
+            }) = ax.series.get_mut(s_idx)
+            {
+                if let Some(ref masks) = split_masks
+                    && grp_i < masks.len()
+                    && sz_vec.len() > 1
+                {
+                    let pt_idxs = &masks[grp_i];
+                    *sc_sizes = pt_idxs
+                        .iter()
+                        .map(|&i| sz_vec.get(i).copied().unwrap_or(sz_vec[0]))
+                        .collect();
+                    changed = true;
+                } else if sz_vec.len() == 1 {
+                    *sc_sizes = vec![sz_vec[0]];
+                    changed = true;
+                } else if sz_vec.len() == x.len() {
+                    *sc_sizes = sz_vec.clone();
+                    changed = true;
+                }
+            }
+        }
+        Ok(changed)
+    }
+
+    #[pyo3(signature = (axes_id, series_indices, offsets, split_masks = None))]
+    pub fn set_scatter_offsets(
+        &mut self,
+        axes_id: usize,
+        series_indices: Vec<usize>,
+        offsets: &Bound<'_, PyAny>,
+        split_masks: Option<Vec<Vec<usize>>>,
+    ) -> PyResult<bool> {
+        let (flat, nrows, ncols) = extract_2d_f64(offsets)?;
+        if nrows > 0 && ncols < 2 {
+            return Err(PyValueError::new_err(format!(
+                "offsets must have at least 2 columns, got {ncols}"
+            )));
+        }
+        let ax = self.axes_mut(axes_id)?;
+        let mut changed = false;
+        for (grp_i, s_idx) in series_indices.into_iter().enumerate() {
+            if let Some(SeriesSpec::Scatter { x, y, .. }) = ax.series.get_mut(s_idx) {
+                if let Some(ref masks) = split_masks
+                    && grp_i < masks.len()
+                {
+                    let pt_idxs = &masks[grp_i];
+                    let mut nx = Vec::with_capacity(pt_idxs.len());
+                    let mut ny = Vec::with_capacity(pt_idxs.len());
+                    for &i in pt_idxs {
+                        if i < nrows {
+                            nx.push(flat[i * ncols]);
+                            ny.push(flat[i * ncols + 1]);
+                        }
+                    }
+                    *x = nx;
+                    *y = ny;
+                    changed = true;
+                } else if nrows == x.len() {
+                    let mut nx = Vec::with_capacity(nrows);
+                    let mut ny = Vec::with_capacity(nrows);
+                    for i in 0..nrows {
+                        nx.push(flat[i * ncols]);
+                        ny.push(flat[i * ncols + 1]);
+                    }
+                    *x = nx;
+                    *y = ny;
+                    changed = true;
+                }
+            }
+        }
+        Ok(changed)
+    }
+
+    pub fn set_inset_bounds(
+        &mut self,
+        host_axes_id: usize,
+        inset_axes_id: usize,
+        bounds: [f64; 4],
+    ) -> PyResult<bool> {
+        if bounds.iter().any(|v| !v.is_finite()) || bounds[2] <= 0.0 || bounds[3] <= 0.0 {
+            return Err(PyValueError::new_err(
+                "inset bounds [x, y, width, height] must be finite with positive width and height",
+            ));
+        }
+        let host = self.axes_mut(host_axes_id)?;
+        for inset in &mut host.insets {
+            if inset.axes.id == inset_axes_id {
+                inset.bounds_frac = bounds;
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
+    pub fn inherit_geo_projection(
+        &mut self,
+        host_axes_id: usize,
+        target_axes_id: usize,
+    ) -> PyResult<bool> {
+        let host_proj = self.axes_ref(host_axes_id)?.projection.clone();
+        let mut cloned_geo = match host_proj {
+            AxesProjection::Geo { .. } => host_proj,
+            _ => return Ok(false),
+        };
+        if let AxesProjection::Geo {
+            show_labels,
+            show_lon_labels,
+            show_lat_labels,
+            show_minor_graticules,
+            ..
+        } = &mut cloned_geo
+        {
+            *show_labels = false;
+            *show_lon_labels = Some(false);
+            *show_lat_labels = Some(false);
+            *show_minor_graticules = Some(false);
+        }
+        let target = self.axes_mut(target_axes_id)?;
+        target.projection = cloned_geo;
+        Ok(true)
+    }
+
+    pub fn axes_1d_series_colors_labels(
+        &self,
+        axes_id: usize,
+    ) -> PyResult<Vec<(String, Option<String>)>> {
+        let ax = self.axes_ref(axes_id)?;
+        let mut out = Vec::new();
+        for ser in &ax.series {
+            let (color, label) = match ser {
+                SeriesSpec::Line { color, label, .. }
+                | SeriesSpec::Scatter { color, label, .. }
+                | SeriesSpec::Bar { color, label, .. }
+                | SeriesSpec::FillBetween { color, label, .. }
+                | SeriesSpec::Histogram { color, label, .. }
+                | SeriesSpec::ErrorBar { color, label, .. } => (*color, label.as_deref()),
+                SeriesSpec::Stem {
+                    line_color, label, ..
+                } => (*line_color, label.as_deref()),
+                _ => continue,
+            };
+            let clean_label = label
+                .filter(|s| !s.is_empty() && !s.starts_with('_'))
+                .map(str::to_string);
+            out.push((color.to_hex(), clean_label));
+        }
+        Ok(out)
+    }
+
+    #[pyo3(signature = (share_x = None, share_y = None))]
+    pub fn set_share_modes(
+        &mut self,
+        share_x: Option<&Bound<'_, PyAny>>,
+        share_y: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<()> {
+        if let Some(sx) = share_x {
+            self.spec.grid.share_x = parse_share_mode(sx)?;
+        }
+        if let Some(sy) = share_y {
+            self.spec.grid.share_y = parse_share_mode(sy)?;
+        }
+        Ok(())
+    }
+
+    pub fn remove_axes(&mut self, axes_id: usize) -> bool {
+        fn collect_subtree_ids(ax: &AxesSpec, out: &mut std::collections::HashSet<usize>) {
+            out.insert(ax.id);
+            if let Some(tw) = &ax.twin_x {
+                collect_subtree_ids(tw, out);
+            }
+            if let Some(tw) = &ax.twin_y {
+                collect_subtree_ids(tw, out);
+            }
+            for tw in &ax.extra_twins {
+                collect_subtree_ids(tw, out);
+            }
+            for p in &ax.panels {
+                collect_subtree_ids(&p.axes, out);
+            }
+            for ins in &ax.insets {
+                collect_subtree_ids(&ins.axes, out);
+            }
+        }
+        let mut removed_ids = std::collections::HashSet::new();
+        if let Ok(target_ax) = self.axes_ref(axes_id) {
+            collect_subtree_ids(target_ax, &mut removed_ids);
+        } else {
+            removed_ids.insert(axes_id);
+        }
+        let mut removed = false;
+        let prev_len = self.spec.axes.len();
+        self.spec.axes.retain(|ax| ax.id != axes_id);
+        if self.spec.axes.len() != prev_len {
+            removed = true;
+        }
+        for ax in &mut self.spec.axes {
+            if Self::remove_axes_recursive(ax, axes_id) {
+                removed = true;
+            }
+        }
+        self.spec.guides.retain(|g| {
+            let target = match g {
+                GuideSpec::Colorbar { target, .. } | GuideSpec::Legend { target, .. } => target,
+            };
+            !matches!(target, GuideTarget::Axes(id) if removed_ids.contains(id))
+        });
+        removed
+    }
+
+    pub fn set_axes_cell(
+        &mut self,
+        axes_id: usize,
+        row: usize,
+        col: usize,
+        rowspan: usize,
+        colspan: usize,
+    ) -> PyResult<bool> {
+        if rowspan == 0 || colspan == 0 {
+            return Err(PyValueError::new_err("rowspan and colspan must be >= 1"));
+        }
+        if row + rowspan > self.spec.grid.nrows || col + colspan > self.spec.grid.ncols {
+            return Err(PyValueError::new_err(format!(
+                "cell ({row}, {col}, {rowspan}, {colspan}) exceeds {}x{} grid",
+                self.spec.grid.nrows, self.spec.grid.ncols
+            )));
+        }
+        let ax = self.axes_mut(axes_id)?;
+        ax.cell = GridCell {
+            row,
+            col,
+            rowspan,
+            colspan,
+        };
+        Ok(true)
+    }
 }
 
 /// Convert Python scalar or 1D array-like barycentric `(t, l, r)` to Cartesian `(x, y)` via `plotato-core`.
@@ -6403,4 +8810,500 @@ pub fn py_cartesian_to_barycentric(
         PyArray1::from_vec(py, ls).into_any().unbind(),
         PyArray1::from_vec(py, rs).into_any().unbind(),
     ))
+}
+
+/// Compute deterministic beeswarm offsets via `plotato-core` and return a 1D NumPy `float64` array.
+pub fn py_compute_beeswarm_offsets(
+    py: Python<'_>,
+    values: &Bound<'_, PyAny>,
+    max_width: f64,
+    point_radius: f64,
+) -> PyResult<Py<PyAny>> {
+    let vals = extract_1d_f64(values)?;
+    let offsets = core_compute_beeswarm_offsets(&vals, max_width, point_radius);
+    Ok(PyArray1::from_vec(py, offsets).into_any().unbind())
+}
+
+/// Compute deterministic elliptical beeswarm offsets via `plotato-core` and return a 1D NumPy `float64` array.
+pub fn py_compute_beeswarm_offsets_elliptical(
+    py: Python<'_>,
+    values: &Bound<'_, PyAny>,
+    half_width: f64,
+    rx: f64,
+    ry: f64,
+    seed: u64,
+) -> PyResult<Py<PyAny>> {
+    let vals = extract_1d_f64(values)?;
+    let offsets = core_compute_beeswarm_offsets_elliptical(&vals, half_width, rx, ry, seed);
+    Ok(PyArray1::from_vec(py, offsets).into_any().unbind())
+}
+
+/// Compute dodged center offsets and per-group width via `plotato-core`.
+pub fn py_compute_dodged_offsets(n_groups: usize, total_width: f64) -> (Vec<f64>, f64) {
+    core_compute_dodged_offsets(n_groups, total_width)
+}
+
+/// Compute dodged `[hue_idx][cat_idx]` positions via `plotato-core`.
+pub fn py_compute_dodged_positions(
+    n_categories: usize,
+    n_hues: usize,
+    group_width: f64,
+) -> Vec<Vec<f64>> {
+    core_compute_dodged_positions(n_categories, n_hues, group_width)
+}
+
+fn parse_sankey_align(s: &str) -> PyResult<SankeyAlign> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "center" | "middle" => Ok(SankeyAlign::Center),
+        "top" => Ok(SankeyAlign::Top),
+        "bottom" => Ok(SankeyAlign::Bottom),
+        other => Err(PyValueError::new_err(format!(
+            "unknown sankey align `{other}`; expected 'center', 'top', or 'bottom'"
+        ))),
+    }
+}
+
+fn parse_integrator_kind(s: &str) -> PyResult<IntegratorKind> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "rk2" | "midpoint" => Ok(IntegratorKind::Rk2),
+        "rk4" => Ok(IntegratorKind::Rk4),
+        other => Err(PyValueError::new_err(format!(
+            "unknown curved_quiver integrator `{other}`; expected 'rk2' or 'rk4'"
+        ))),
+    }
+}
+
+/// Compute squarified treemap rectangles `(index, x, y, width, height)` via `plotato-core`.
+pub fn py_squarify_treemap(
+    values: &Bound<'_, PyAny>,
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+) -> PyResult<Vec<(usize, f64, f64, f64, f64)>> {
+    let vals = extract_1d_f64(values)?;
+    let rects = core_squarify_treemap(&vals, x, y, w, h);
+    Ok(rects
+        .into_iter()
+        .map(|r| (r.index, r.x, r.y, r.width, r.height))
+        .collect())
+}
+
+/// Compute layered Sankey layout (node boxes and cubic-Bezier ribbon polygons) via `plotato-core`.
+#[allow(clippy::too_many_arguments)]
+pub fn py_compute_sankey_layout(
+    py: Python<'_>,
+    sources: Vec<String>,
+    targets: Vec<String>,
+    values: &Bound<'_, PyAny>,
+    node_width: f64,
+    node_pad: f64,
+    margin: f64,
+    align: &str,
+    flow_curvature: f64,
+    smooth_steps: usize,
+    explicit_nodes: Option<Vec<String>>,
+    explicit_layers: Option<HashMap<String, usize>>,
+) -> PyResult<Py<PyAny>> {
+    let vals = extract_1d_f64(values)?;
+    if sources.len() != targets.len() || sources.len() != vals.len() {
+        return Err(PyValueError::new_err(format!(
+            "compute_sankey_layout length mismatch: sources={}, targets={}, values={}",
+            sources.len(),
+            targets.len(),
+            vals.len()
+        )));
+    }
+    let flows: Vec<SankeyFlow> = sources
+        .into_iter()
+        .zip(targets)
+        .zip(vals)
+        .map(|((s, t), v)| SankeyFlow::new(s, t, v))
+        .collect();
+    let cfg = SankeyConfig {
+        node_width,
+        node_pad,
+        margin,
+        align: parse_sankey_align(align)?,
+        flow_curvature,
+        smooth_steps,
+        ..SankeyConfig::default()
+    };
+    let explicit_node_refs: Option<Vec<&str>> = explicit_nodes
+        .as_ref()
+        .map(|v| v.iter().map(String::as_str).collect());
+    let layout = core_compute_sankey_layout(
+        &flows,
+        &cfg,
+        explicit_node_refs.as_deref(),
+        explicit_layers.as_ref(),
+    )
+    .map_err(|e| PyValueError::new_err(e.to_string()))?;
+
+    let out = PyDict::new(py);
+    let py_nodes = PyList::empty(py);
+    for n in layout.nodes {
+        py_nodes.append((n.id, n.layer, n.x, n.y, n.width, n.height, n.value))?;
+    }
+    let py_ribbons = PyList::empty(py);
+    for r in layout.ribbons {
+        py_ribbons.append((
+            r.flow_index,
+            r.source,
+            r.target,
+            r.value,
+            r.polygon,
+            (r.label_pos[0], r.label_pos[1]),
+        ))?;
+    }
+    out.set_item("nodes", py_nodes)?;
+    out.set_item("ribbons", py_ribbons)?;
+    out.set_item("scale", layout.scale)?;
+    out.set_item("num_layers", layout.num_layers)?;
+    Ok(out.into_any().unbind())
+}
+
+/// Integrate curved quiver streamlines and arrowheads via `plotato-core`.
+#[allow(clippy::too_many_arguments)]
+pub fn py_compute_curved_quiver(
+    py: Python<'_>,
+    xg: &Bound<'_, PyAny>,
+    yg: &Bound<'_, PyAny>,
+    u: &Bound<'_, PyAny>,
+    v: &Bound<'_, PyAny>,
+    density: f64,
+    grains: Option<(usize, usize)>,
+    start_points: Option<&Bound<'_, PyAny>>,
+    scale: f64,
+    uniform_length: bool,
+    n_steps: usize,
+    integrator: &str,
+    arrow_size: f64,
+) -> PyResult<Py<PyAny>> {
+    let x_vec = extract_1d_f64(xg)?;
+    let y_vec = extract_1d_f64(yg)?;
+    let (u_vec, u_rows, u_cols) = extract_2d_f64(u)?;
+    let (v_vec, v_rows, v_cols) = extract_2d_f64(v)?;
+    if (u_rows, u_cols) != (v_rows, v_cols) || u_rows != y_vec.len() || u_cols != x_vec.len() {
+        return Err(PyValueError::new_err(format!(
+            "compute_curved_quiver shape mismatch: xg={}, yg={}, u=({u_rows},{u_cols}), v=({v_rows},{v_cols})",
+            x_vec.len(),
+            y_vec.len()
+        )));
+    }
+    let seeds = match start_points {
+        Some(obj) => Some(extract_points_2d(obj)?),
+        None => None,
+    };
+    let cfg = CurvedQuiverConfig {
+        density,
+        grains,
+        start_points: seeds,
+        scale,
+        uniform_length,
+        n_steps,
+        integrator: parse_integrator_kind(integrator)?,
+        arrow_size,
+        ..CurvedQuiverConfig::default()
+    };
+    let result = core_compute_curved_quiver(&x_vec, &y_vec, &u_vec, &v_vec, &cfg)
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+
+    let out = PyDict::new(py);
+    let py_trajs = PyList::empty(py);
+    for traj in result.trajectories {
+        let x_arr = PyArray1::from_vec(py, traj.x).into_any().unbind();
+        let y_arr = PyArray1::from_vec(py, traj.y).into_any().unbind();
+        let head = vec![traj.arrowhead[0], traj.arrowhead[1], traj.arrowhead[2]];
+        py_trajs.append((
+            x_arr,
+            y_arr,
+            (traj.end_tangent[0], traj.end_tangent[1]),
+            traj.seed_speed,
+            head,
+        ))?;
+    }
+    out.set_item("trajectories", py_trajs)?;
+    out.set_item("cell_len", result.cell_len)?;
+    out.set_item("xmin", result.xmin)?;
+    out.set_item("xmax", result.xmax)?;
+    out.set_item("ymin", result.ymin)?;
+    out.set_item("ymax", result.ymax)?;
+    Ok(out.into_any().unbind())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pyo3::types::{PyDict, PyList, PyString};
+
+    #[test]
+    fn wave4b_inplace_mutators_and_specs() {
+        Python::initialize();
+        Python::attach(|py| {
+            let mut h = FigureHandle {
+                spec: FigureSpec::subplots(2, 2),
+            };
+
+            // Add 1D Line and Scatter on axes 0
+            let xs = PyList::new(py, [0.0f64, 1.0, 2.0, 3.0]).unwrap();
+            let ys = PyList::new(py, [1.0f64, 2.0, 3.0, 4.0]).unwrap();
+            h.add_line(
+                0,
+                xs.as_any(),
+                ys.as_any(),
+                Some("L1".to_string()),
+                Some("#112233"),
+                None,
+                None,
+                None,
+                None,
+                1.0,
+                None,
+                None,
+            )
+            .unwrap();
+            h.add_scatter(
+                0,
+                xs.as_any(),
+                ys.as_any(),
+                None,
+                Some("#445566"),
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                1.0,
+                Some("_hidden".to_string()),
+                None,
+            )
+            .unwrap();
+
+            // 1. axes_1d_series_colors_labels
+            let extracted = h.axes_1d_series_colors_labels(0).unwrap();
+            assert_eq!(extracted.len(), 2);
+            assert_eq!(
+                extracted[0],
+                ("#112233".to_string(), Some("L1".to_string()))
+            );
+            assert_eq!(extracted[1], ("#445566".to_string(), None));
+
+            // 2. set_series_color
+            assert!(h.set_series_color(0, vec![0], 1.0, 0.0, 0.0, 1.0).unwrap());
+            let extracted2 = h.axes_1d_series_colors_labels(0).unwrap();
+            assert_eq!(extracted2[0].0, "#ff0000");
+
+            // 3. set_scatter_facecolors splitting into 2 groups
+            let split = h
+                .set_scatter_facecolors(
+                    0,
+                    1,
+                    vec![
+                        (1.0, 0.0, 0.0, 1.0),
+                        (0.0, 0.0, 1.0, 1.0),
+                        (1.0, 0.0, 0.0, 1.0),
+                        (0.0, 0.0, 1.0, 1.0),
+                    ],
+                )
+                .unwrap()
+                .unwrap();
+            assert_eq!(split.0, vec![1, 2]);
+            let masks = split.1.unwrap();
+            assert_eq!(masks, vec![vec![0, 2], vec![1, 3]]);
+            assert_eq!(h.spec.axes[0].series.len(), 3);
+
+            // 4. set_scatter_sizes with split_masks
+            let sizes_obj = PyList::new(py, [10.0f64, 20.0, 30.0, 40.0]).unwrap();
+            assert!(
+                h.set_scatter_sizes(0, vec![1, 2], sizes_obj.as_any(), Some(masks.clone()))
+                    .unwrap()
+            );
+            if let SeriesSpec::Scatter { sizes, .. } = &h.spec.axes[0].series[1] {
+                assert_eq!(sizes, &vec![10.0, 30.0]);
+            } else {
+                panic!("expected Scatter at index 1");
+            }
+            if let SeriesSpec::Scatter { sizes, .. } = &h.spec.axes[0].series[2] {
+                assert_eq!(sizes, &vec![20.0, 40.0]);
+            } else {
+                panic!("expected Scatter at index 2");
+            }
+
+            // 5. set_scatter_offsets with split_masks
+            let offsets_obj = PyList::new(
+                py,
+                [
+                    vec![10.0f64, 100.0],
+                    vec![20.0, 200.0],
+                    vec![30.0, 300.0],
+                    vec![40.0, 400.0],
+                ],
+            )
+            .unwrap();
+            assert!(
+                h.set_scatter_offsets(0, vec![1, 2], offsets_obj.as_any(), Some(masks))
+                    .unwrap()
+            );
+            if let SeriesSpec::Scatter { x, y, .. } = &h.spec.axes[0].series[1] {
+                assert_eq!(x, &vec![10.0, 30.0]);
+                assert_eq!(y, &vec![100.0, 300.0]);
+            } else {
+                panic!("expected Scatter at index 1");
+            }
+
+            // 6. set_inset_bounds
+            let ins_id = h
+                .create_inset(0, [0.1, 0.1, 0.3, 0.3], false, None, None, None, false)
+                .unwrap();
+            assert!(h.set_inset_bounds(0, ins_id, [0.2, 0.3, 0.4, 0.5]).unwrap());
+            assert_eq!(h.spec.axes[0].insets[0].bounds_frac, [0.2, 0.3, 0.4, 0.5]);
+
+            // 7. inherit_geo_projection
+            h.spec.axes[1].projection = AxesProjection::Geo {
+                projection: GeoProjection::Robinson,
+                show_coastlines: true,
+                show_graticules: true,
+                ocean_color: None,
+                land_color: None,
+                show_borders: false,
+                show_rivers: false,
+                center_lon: 0.0,
+                lonlim: None,
+                latlim: None,
+                boundinglat: None,
+                lon_step: None,
+                lat_step: None,
+                show_labels: true,
+                show_lon_labels: Some(true),
+                show_lat_labels: Some(true),
+                dms: false,
+                show_lakes: false,
+                round_boundary: true,
+                show_minor_graticules: Some(true),
+                coast_color: None,
+                border_color: None,
+                river_color: None,
+                lake_color: None,
+                show_innerborders: false,
+                innerborders_color: None,
+            };
+            let geo_ins_id = h
+                .create_inset(1, [0.1, 0.1, 0.3, 0.3], false, None, None, None, false)
+                .unwrap();
+            assert!(h.inherit_geo_projection(1, geo_ins_id).unwrap());
+            assert!(matches!(
+                h.axes_ref(geo_ins_id).unwrap().projection,
+                AxesProjection::Geo {
+                    show_labels: false,
+                    show_lon_labels: Some(false),
+                    show_lat_labels: Some(false),
+                    show_minor_graticules: Some(false),
+                    ..
+                }
+            ));
+
+            // 8. set_share_modes
+            h.set_share_modes(
+                Some(PyString::new(py, "row").as_any()),
+                Some(PyString::new(py, "all").as_any()),
+            )
+            .unwrap();
+            assert_eq!(h.spec.grid.share_x, ShareMode::Row);
+            assert_eq!(h.spec.grid.share_y, ShareMode::All);
+
+            // 9. add_contour with extend
+            let cx = PyList::new(py, [0.0f64, 1.0, 2.0]).unwrap();
+            let cy = PyList::new(py, [0.0f64, 1.0, 2.0]).unwrap();
+            let cz = PyList::new(
+                py,
+                [
+                    vec![0.0f64, 1.0, 2.0],
+                    vec![1.0, 2.0, 3.0],
+                    vec![2.0, 3.0, 4.0],
+                ],
+            )
+            .unwrap();
+            h.add_contour(
+                2,
+                cx.as_any(),
+                cy.as_any(),
+                cz.as_any(),
+                None,
+                true,
+                None,
+                None,
+                None,
+                1.0,
+                1.0,
+                None,
+                None,
+                Some("both"),
+            )
+            .unwrap();
+            if let SeriesSpec::Contour { extend, .. } = &h.spec.axes[2].series[0] {
+                assert_eq!(*extend, ColorbarExtend::Both);
+            } else {
+                panic!("expected Contour series");
+            }
+
+            // 10. configure_wcs with explicit tick values & ticklabel positions
+            h.spec.axes[3].projection = AxesProjection::Wcs(WcsSpec::default());
+            h.configure_wcs(
+                3,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(vec![179.5, 180.0, 180.5]),
+                Some(vec![29.5, 30.0, 30.5]),
+                Some("t".to_string()),
+                Some("r".to_string()),
+            )
+            .unwrap();
+            let wcs = h.wcs_ref(3).unwrap();
+            assert_eq!(wcs.tick_values_lon_deg, Some(vec![179.5, 180.0, 180.5]));
+            assert_eq!(wcs.tick_values_lat_deg, Some(vec![29.5, 30.0, 30.5]));
+            assert_eq!(wcs.ticklabel_position_lon.as_deref(), Some("t"));
+            assert_eq!(wcs.ticklabel_position_lat.as_deref(), Some("r"));
+
+            // 11. set_axes_cell + remove_axes (nested inset and top-level + guides)
+            assert!(h.remove_axes(ins_id));
+            assert!(h.spec.axes[0].insets.is_empty());
+            assert!(h.remove_axes(3));
+            assert!(!h.remove_axes(999));
+            assert!(h.set_axes_cell(2, 1, 0, 1, 2).unwrap());
+            assert_eq!(h.axes_ref(2).unwrap().cell.colspan, 2);
+
+            // 12. format_axes with DateTime locator & formatter
+            let dt_loc = PyDict::new(py);
+            dt_loc.set_item("kind", "datetime").unwrap();
+            dt_loc.set_item("interval", "month").unwrap();
+            let dt_fmt = PyDict::new(py);
+            dt_fmt.set_item("kind", "datetime").unwrap();
+            dt_fmt.set_item("format", "%b %Y").unwrap();
+            dt_fmt.set_item("tz_offset_secs", 3600i32).unwrap();
+            h.axes_mut(0).unwrap().config.xticklabels = Some(vec!["stale".to_string()]);
+            h.axes_mut(0).unwrap().config.x_locator =
+                Some(parse_locator_spec(dt_loc.as_any()).unwrap());
+            h.axes_mut(0).unwrap().config.x_formatter =
+                Some(parse_formatter_spec(dt_fmt.as_any()).unwrap());
+            assert_eq!(
+                h.axes_ref(0).unwrap().config.x_formatter,
+                Some(plotato_core::FormatterSpec::DateTime {
+                    format: Some("%b %Y".to_string()),
+                    tz_offset_secs: 3600,
+                })
+            );
+        });
+    }
 }

@@ -657,6 +657,24 @@ impl MeshBuilder2D {
                     self.push_solid_polyline(&pts, edgewidth, sc);
                 }
             }
+            MarkerShape::HalfCircleLeft => {
+                let segs = if r >= 3.0 { 18 } else { 12 };
+                if has_fill {
+                    let half_segs = (segs / 2).max(6);
+                    let center = self.push_vert(cx, cy, fill_col);
+                    let first = self.verts.len() as u32;
+                    for s in 0..=half_segs {
+                        let ang = FRAC_PI_2 + (s as f64 / half_segs as f64) * PI;
+                        self.push_vert(cx + r * ang.cos(), cy + r * ang.sin(), fill_col);
+                    }
+                    for s in 0..half_segs {
+                        self.push_tri(center, first + s as u32, first + (s + 1) as u32);
+                    }
+                }
+                if let Some(sc) = stroke_col {
+                    self.push_ring(cx, cy, r, edgewidth, segs, sc);
+                }
+            }
         }
     }
 
@@ -1873,8 +1891,10 @@ fn tessellate_axes_2d(
     sb.begin_2d(None);
     if !is_pie_only {
         let spines = ax.config.spines.unwrap_or(theme.axes_spines);
-        let (sx0, sx1, x_bounded) = resolve_spine_x_span(pb, al.spine_x_bounds, &mapper);
-        let (sy0, sy1, y_bounded) = resolve_spine_y_span(pb, al.spine_y_bounds, &mapper);
+        let x_sb = al.spine_x_bounds.or(ax.config.x_bounds);
+        let y_sb = al.spine_y_bounds.or(ax.config.y_bounds);
+        let (sx0, sx1, x_bounded) = resolve_spine_x_span(pb, x_sb, &mapper);
+        let (sy0, sy1, y_bounded) = resolve_spine_y_span(pb, y_sb, &mapper);
         let has_left_offset = al.spine_offsets.iter().any(|o| o.side == Side::Left);
         let has_bottom_offset = al.spine_offsets.iter().any(|o| o.side == Side::Bottom);
         let x_spine_y = if has_bottom_offset {
@@ -2739,6 +2759,7 @@ fn tessellate_series_2d(
             positions,
             width,
             horizontal,
+            side,
             show_box,
             show_median,
             color,
@@ -2752,6 +2773,7 @@ fn tessellate_series_2d(
                 positions,
                 *width,
                 *horizontal,
+                *side,
                 *show_box,
                 *show_median,
                 *color,
@@ -2868,6 +2890,7 @@ fn tessellate_series_2d(
             ncols,
             levels,
             filled,
+            extend,
             colormap,
             vmin,
             vmax,
@@ -2877,8 +2900,8 @@ fn tessellate_series_2d(
         } => {
             let fast_lod = !sb.options.msaa;
             tessellate_contour(
-                &mut sb.b2, sb.spec, x, y, z, *nrows, *ncols, levels, *filled, colormap, *vmin,
-                *vmax, color_norm, *linewidth, *alpha, fast_lod, mapper,
+                &mut sb.b2, sb.spec, x, y, z, *nrows, *ncols, levels, *filled, *extend, colormap,
+                *vmin, *vmax, color_norm, *linewidth, *alpha, fast_lod, mapper,
             )?;
         }
         SeriesSpec::Quiver {
@@ -3808,6 +3831,7 @@ fn tessellate_violinplot(
     positions: &[f64],
     width: f64,
     horizontal: bool,
+    side: plotato_core::ViolinSide,
     show_box: bool,
     show_median: bool,
     color: Color,
@@ -3852,8 +3876,15 @@ fn tessellate_violinplot(
         let mut left_pts = Vec::with_capacity(stats.grid.len());
         let mut right_pts = Vec::with_capacity(stats.grid.len());
         for (&g, &d) in stats.grid.iter().zip(stats.density.iter()) {
-            let off = (d / max_d) * hw;
-            if let (Some(lp), Some(rp)) = (map_pv(pos - off, g), map_pv(pos + off, g)) {
+            let off_lo = match side {
+                plotato_core::ViolinSide::High => 0.0,
+                plotato_core::ViolinSide::Both | plotato_core::ViolinSide::Low => (d / max_d) * hw,
+            };
+            let off_hi = match side {
+                plotato_core::ViolinSide::Low => 0.0,
+                plotato_core::ViolinSide::Both | plotato_core::ViolinSide::High => (d / max_d) * hw,
+            };
+            if let (Some(lp), Some(rp)) = (map_pv(pos - off_lo, g), map_pv(pos + off_hi, g)) {
                 left_pts.push(lp);
                 right_pts.push(rp);
             }
@@ -3878,15 +3909,20 @@ fn tessellate_violinplot(
         }
 
         let bs = &stats.box_stats;
+        let inner_hw = hw * 0.14;
+        let (box_lo, box_hi, center_pos) = match side {
+            plotato_core::ViolinSide::Both => (pos - inner_hw, pos + inner_hw, pos),
+            plotato_core::ViolinSide::Low => (pos - inner_hw, pos, pos - 0.5 * inner_hw),
+            plotato_core::ViolinSide::High => (pos, pos + inner_hw, pos + 0.5 * inner_hw),
+        };
         if show_box {
-            if let (Some((x0, y0)), Some((x1, y1))) =
-                (map_pv(pos, bs.min_whisker), map_pv(pos, bs.max_whisker))
-            {
+            if let (Some((x0, y0)), Some((x1, y1))) = (
+                map_pv(center_pos, bs.min_whisker),
+                map_pv(center_pos, bs.max_whisker),
+            ) {
                 b2.push_line_segment(x0, y0, x1, y1, stroke_w, edge_col);
             }
-            let inner_hw = hw * 0.14;
-            if let (Some((x0, y0)), Some((x1, y1))) =
-                (map_pv(pos - inner_hw, bs.q1), map_pv(pos + inner_hw, bs.q3))
+            if let (Some((x0, y0)), Some((x1, y1))) = (map_pv(box_lo, bs.q1), map_pv(box_hi, bs.q3))
             {
                 let (rx, ry, mut rw, mut rh) =
                     (x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs());
@@ -3905,7 +3941,7 @@ fn tessellate_violinplot(
                 b2.push_rect(adj_rx, adj_ry, rw, rh, edge_col);
             }
         }
-        if show_median && let Some((mx, my)) = map_pv(pos, bs.median) {
+        if show_median && let Some((mx, my)) = map_pv(center_pos, bs.median) {
             b2.push_marker(
                 MarkerShape::Circle,
                 mx,
@@ -4586,6 +4622,7 @@ fn tessellate_contour(
     ncols: usize,
     levels: &[f64],
     filled: bool,
+    extend: ColorbarExtend,
     colormap: &str,
     vmin: Option<f64>,
     vmax: Option<f64>,
@@ -4664,12 +4701,14 @@ fn tessellate_contour(
             .max(1.0)
             * 1e3
             + 1e6;
+        let extend_min = matches!(extend, ColorbarExtend::Min | ColorbarExtend::Both);
+        let extend_max = matches!(extend, ColorbarExtend::Max | ColorbarExtend::Both);
         let lo_sentinel = zmin.min(first_level) - span_pad;
         let hi_sentinel = zmax.max(last_level) + span_pad;
         let under_col = color_to_arr(cmap.sample(0.0), alpha);
         let over_col = color_to_arr(cmap.sample(1.0), alpha);
-        let has_under = zmin < first_level && under_col[3] > 0.0;
-        let has_over = zmax > last_level && over_col[3] > 0.0;
+        let has_under = extend_min && zmin < first_level && under_col[3] > 0.0;
+        let has_over = extend_max && zmax > last_level && over_col[3] > 0.0;
 
         let band_colors: Vec<[f32; 4]> = (0..n_bands)
             .map(|b| {

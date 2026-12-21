@@ -44,11 +44,7 @@ fn colorbar_value_to_frac(v: f64, vmin: f64, vmax: f64, norm: &ColorNorm) -> Opt
         return None;
     }
     match norm {
-        ColorNorm::Boundary(edges)
-        | ColorNorm::Discrete {
-            boundaries: edges, ..
-        }
-        | ColorNorm::Segmented(edges) => {
+        ColorNorm::Boundary(edges) | ColorNorm::Segmented(edges) => {
             if let Some(clean) = clean_sorted_boundaries(edges) {
                 let n_bins = clean.len() - 1;
                 let lo = clean[0];
@@ -81,6 +77,41 @@ fn colorbar_value_to_frac(v: f64, vmin: f64, vmax: f64, norm: &ColorNorm) -> Opt
                 return Some(((idx as f64 + local) / n_bins as f64).clamp(0.0, 1.0));
             }
         }
+        ColorNorm::Discrete { boundaries, inner } => {
+            if let Some(clean) = clean_sorted_boundaries(boundaries) {
+                let n_bins = clean.len() - 1;
+                let lo = clean[0];
+                let hi = clean[n_bins];
+                let span = (hi - lo).abs();
+                if span < 1e-30 {
+                    return None;
+                }
+                let tol = 1e-6 * span;
+                if v < lo - tol || v > hi + tol {
+                    return None;
+                }
+                if v <= lo {
+                    return Some(0.0);
+                }
+                if v >= hi {
+                    return Some(1.0);
+                }
+                let idx = clean
+                    .partition_point(|&b| b <= v)
+                    .saturating_sub(1)
+                    .min(n_bins - 1);
+                let e0 = clean[idx];
+                let e1 = clean[idx + 1];
+                let local = if (e1 - e0).abs() < 1e-30 {
+                    0.0
+                } else {
+                    ((v - e0) / (e1 - e0)).clamp(0.0, 1.0)
+                };
+                return Some(((idx as f64 + local) / n_bins as f64).clamp(0.0, 1.0));
+            }
+            // Degenerate boundaries fall back to the inner norm, matching write_colorbar_gradient_def.
+            return colorbar_value_to_frac(v, vmin, vmax, inner);
+        }
         _ => {}
     }
 
@@ -100,9 +131,19 @@ fn colorbar_value_to_frac(v: f64, vmin: f64, vmax: f64, norm: &ColorNorm) -> Opt
     if !(-1e-6..=1.0 + 1e-6).contains(&raw_u) {
         return None;
     }
+    // Keep tick positions strictly synced with `write_colorbar_gradient_def`:
+    // - TwoSlope / Diverging (finite vcenter) and Power warp the gradient stops over
+    //   linear bar coordinates `t = (v - lo) / span`, so tick `v` aligns with `raw_u`.
+    // - All other norms (Linear, Log, SymLog, Segmented, etc.) use uniform gradient stops
+    //   and place ticks at `norm.normalize(v, lo, hi)`.
     let u = match norm {
-        ColorNorm::Log | ColorNorm::SymLog { .. } => norm.normalize(v, lo, hi),
-        _ => raw_u,
+        ColorNorm::TwoSlope { vcenter } | ColorNorm::Diverging { vcenter, .. }
+            if vcenter.is_finite() =>
+        {
+            raw_u
+        }
+        ColorNorm::Power { .. } => raw_u,
+        _ => norm.normalize(v, lo, hi),
     };
     Some(u.clamp(0.0, 1.0))
 }
@@ -190,6 +231,89 @@ fn emit_uniform_gradient_stops(out: &mut String, cmap: &Colormap, reverse: bool)
     }
 }
 
+fn emit_norm_gradient_stops(
+    out: &mut String,
+    cmap: &Colormap,
+    reverse: bool,
+    norm: &ColorNorm,
+    lo: f64,
+    hi: f64,
+) {
+    let span = hi - lo;
+    let valid_span = lo.is_finite() && hi.is_finite() && span.abs() >= 1e-30;
+
+    match norm {
+        ColorNorm::Boundary(boundaries) if boundaries.len() >= 2 => {
+            if let Some(clean) = clean_sorted_boundaries(boundaries) {
+                let n_bins = clean.len() - 1;
+                for i in 0..n_bins {
+                    let lo_t = i as f64 / n_bins as f64;
+                    let hi_t = (i + 1) as f64 / n_bins as f64;
+                    let col = sample_cmap(cmap, (i as f64 + 0.5) / n_bins as f64, reverse);
+                    emit_gradient_stop(out, lo_t, col);
+                    emit_gradient_stop(out, hi_t, col);
+                }
+            } else {
+                emit_uniform_gradient_stops(out, cmap, reverse);
+            }
+        }
+        ColorNorm::Discrete { boundaries, inner } => {
+            if let Some(clean) = clean_sorted_boundaries(boundaries) {
+                let n_bins = clean.len() - 1;
+                let lo_b = clean[0];
+                let hi_b = clean[n_bins];
+                for i in 0..n_bins {
+                    let lo_t = i as f64 / n_bins as f64;
+                    let hi_t = (i + 1) as f64 / n_bins as f64;
+                    let center = 0.5 * (clean[i] + clean[i + 1]);
+                    let raw_t = if (hi_b - lo_b).abs() < 1e-30 {
+                        inner.normalize(center, lo, hi)
+                    } else {
+                        inner.normalize(center, lo_b, hi_b)
+                    };
+                    let col = sample_cmap(cmap, raw_t, reverse);
+                    emit_gradient_stop(out, lo_t, col);
+                    emit_gradient_stop(out, hi_t, col);
+                }
+            } else {
+                emit_norm_gradient_stops(out, cmap, reverse, inner, lo, hi);
+            }
+        }
+        ColorNorm::TwoSlope { vcenter } | ColorNorm::Diverging { vcenter, .. }
+            if valid_span && vcenter.is_finite() =>
+        {
+            let mut ts: Vec<f64> = (0..COLORBAR_STOPS)
+                .map(|s| s as f64 / (COLORBAR_STOPS - 1) as f64)
+                .collect();
+            let tc = ((vcenter - lo) / span).clamp(0.0, 1.0);
+            if tc > 0.0 && tc < 1.0 {
+                ts.push(tc);
+                ts.sort_by(f64::total_cmp);
+                ts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+            }
+            for t in ts {
+                let val = lo + t * span;
+                let norm_t = norm.normalize(val, lo, hi);
+                emit_gradient_stop(out, t, sample_cmap(cmap, norm_t, reverse));
+            }
+        }
+        ColorNorm::Power { .. } if valid_span => {
+            for s in 0..COLORBAR_STOPS {
+                let t = s as f64 / (COLORBAR_STOPS - 1) as f64;
+                let val = lo + t * span;
+                let norm_t = norm.normalize(val, lo, hi);
+                emit_gradient_stop(out, t, sample_cmap(cmap, norm_t, reverse));
+            }
+        }
+        ColorNorm::Linear | ColorNorm::Log | ColorNorm::SymLog { .. } | ColorNorm::Segmented(_) => {
+            emit_uniform_gradient_stops(out, cmap, reverse);
+        }
+        _ => {
+            emit_uniform_gradient_stops(out, cmap, reverse);
+        }
+    }
+}
+
 pub fn write_colorbar_gradient_def(
     out: &mut String,
     idx: usize,
@@ -212,79 +336,7 @@ pub fn write_colorbar_gradient_def(
     } else {
         (cb.vmax, cb.vmin)
     };
-    let span = hi - lo;
-    let valid_span = lo.is_finite() && hi.is_finite() && span.abs() >= 1e-30;
-
-    match &cb.norm {
-        ColorNorm::Boundary(boundaries) if boundaries.len() >= 2 => {
-            if let Some(clean) = clean_sorted_boundaries(boundaries) {
-                let n_bins = clean.len() - 1;
-                for i in 0..n_bins {
-                    let lo_t = i as f64 / n_bins as f64;
-                    let hi_t = (i + 1) as f64 / n_bins as f64;
-                    let col = sample_cmap(&cmap, (i as f64 + 0.5) / n_bins as f64, cb.reverse);
-                    emit_gradient_stop(out, lo_t, col);
-                    emit_gradient_stop(out, hi_t, col);
-                }
-            } else {
-                emit_uniform_gradient_stops(out, &cmap, cb.reverse);
-            }
-        }
-        ColorNorm::Discrete { boundaries, inner } if boundaries.len() >= 2 => {
-            if let Some(clean) = clean_sorted_boundaries(boundaries) {
-                let n_bins = clean.len() - 1;
-                let lo_b = clean[0];
-                let hi_b = clean[n_bins];
-                for i in 0..n_bins {
-                    let lo_t = i as f64 / n_bins as f64;
-                    let hi_t = (i + 1) as f64 / n_bins as f64;
-                    let center = 0.5 * (clean[i] + clean[i + 1]);
-                    let raw_t = if (hi_b - lo_b).abs() < 1e-30 {
-                        inner.normalize(center, lo, hi)
-                    } else {
-                        inner.normalize(center, lo_b, hi_b)
-                    };
-                    let col = sample_cmap(&cmap, raw_t, cb.reverse);
-                    emit_gradient_stop(out, lo_t, col);
-                    emit_gradient_stop(out, hi_t, col);
-                }
-            } else {
-                emit_uniform_gradient_stops(out, &cmap, cb.reverse);
-            }
-        }
-        ColorNorm::TwoSlope { vcenter } | ColorNorm::Diverging { vcenter, .. }
-            if valid_span && vcenter.is_finite() =>
-        {
-            let mut ts: Vec<f64> = (0..COLORBAR_STOPS)
-                .map(|s| s as f64 / (COLORBAR_STOPS - 1) as f64)
-                .collect();
-            let tc = ((vcenter - lo) / span).clamp(0.0, 1.0);
-            if tc > 0.0 && tc < 1.0 {
-                ts.push(tc);
-                ts.sort_by(f64::total_cmp);
-                ts.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
-            }
-            for t in ts {
-                let val = lo + t * span;
-                let norm_t = cb.norm.normalize(val, lo, hi);
-                emit_gradient_stop(out, t, sample_cmap(&cmap, norm_t, cb.reverse));
-            }
-        }
-        ColorNorm::Power { .. } if valid_span => {
-            for s in 0..COLORBAR_STOPS {
-                let t = s as f64 / (COLORBAR_STOPS - 1) as f64;
-                let val = lo + t * span;
-                let norm_t = cb.norm.normalize(val, lo, hi);
-                emit_gradient_stop(out, t, sample_cmap(&cmap, norm_t, cb.reverse));
-            }
-        }
-        ColorNorm::Linear | ColorNorm::Log | ColorNorm::SymLog { .. } | ColorNorm::Segmented(_) => {
-            emit_uniform_gradient_stops(out, &cmap, cb.reverse);
-        }
-        _ => {
-            emit_uniform_gradient_stops(out, &cmap, cb.reverse);
-        }
-    }
+    emit_norm_gradient_stops(out, &cmap, cb.reverse, &cb.norm, lo, hi);
 
     out.push_str("</linearGradient>\n");
     Ok(())
@@ -1095,5 +1147,82 @@ pub fn render_legend(
         let formatted_label = format_mathtext(&item.entry.label);
         write_svg_text_body(out, &formatted_label, item.label_x);
         out.push_str("</text>\n");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn colorbar_value_to_frac_matches_gradient_for_all_norms() {
+        // Linear
+        assert!(
+            (colorbar_value_to_frac(5.0, 0.0, 10.0, &ColorNorm::Linear).unwrap() - 0.5).abs()
+                < 1e-12
+        );
+
+        // Log
+        assert!(
+            (colorbar_value_to_frac(10.0, 1.0, 100.0, &ColorNorm::Log).unwrap() - 0.5).abs()
+                < 1e-12
+        );
+
+        // SymLog
+        let symlog = ColorNorm::SymLog {
+            linthresh: 1.0,
+            linscale: 1.0,
+            base: 10.0,
+        };
+        assert!((colorbar_value_to_frac(0.0, -100.0, 100.0, &symlog).unwrap() - 0.5).abs() < 1e-12);
+        assert!(
+            (colorbar_value_to_frac(10.0, -100.0, 100.0, &symlog).unwrap()
+                - symlog.normalize(10.0, -100.0, 100.0))
+            .abs()
+                < 1e-12
+        );
+
+        // Segmented
+        let seg = ColorNorm::Segmented(vec![0.0, 10.0, 100.0]);
+        assert!((colorbar_value_to_frac(10.0, 0.0, 100.0, &seg).unwrap() - 0.5).abs() < 1e-12);
+
+        // Boundary & Discrete (valid boundaries)
+        let bnd = ColorNorm::Boundary(vec![0.0, 5.0, 10.0, 20.0]);
+        assert!(
+            (colorbar_value_to_frac(5.0, 0.0, 20.0, &bnd).unwrap() - (1.0 / 3.0)).abs() < 1e-12
+        );
+
+        // Discrete with degenerate boundaries delegates to inner norm (both ticks & gradient)
+        let deg_log = ColorNorm::Discrete {
+            boundaries: vec![],
+            inner: Box::new(ColorNorm::Log),
+        };
+        assert!((colorbar_value_to_frac(10.0, 1.0, 100.0, &deg_log).unwrap() - 0.5).abs() < 1e-12);
+
+        let deg_twoslope = ColorNorm::Discrete {
+            boundaries: vec![],
+            inner: Box::new(ColorNorm::TwoSlope { vcenter: 0.0 }),
+        };
+        let cmap = Colormap::by_name("BuRd").unwrap();
+        let mut grad_out = String::new();
+        emit_norm_gradient_stops(&mut grad_out, &cmap, false, &deg_twoslope, -2.0, 10.0);
+        assert!(grad_out.contains("offset=\"16.67%\""));
+        assert!(
+            (colorbar_value_to_frac(0.0, -2.0, 10.0, &deg_twoslope).unwrap() - (1.0 / 6.0)).abs()
+                < 1e-12
+        );
+
+        // Power / TwoSlope / Diverging keep ticks synced with warped gradient stops
+        let pow = ColorNorm::Power { gamma: 2.0 };
+        assert!((colorbar_value_to_frac(5.0, 0.0, 10.0, &pow).unwrap() - 0.5).abs() < 1e-12);
+
+        let div = ColorNorm::Diverging {
+            vcenter: 0.0,
+            fair: true,
+        };
+        assert!((colorbar_value_to_frac(-2.0, -2.0, 10.0, &div).unwrap() - 0.0).abs() < 1e-12);
+        assert!(
+            (colorbar_value_to_frac(0.0, -2.0, 10.0, &div).unwrap() - (1.0 / 6.0)).abs() < 1e-12
+        );
     }
 }

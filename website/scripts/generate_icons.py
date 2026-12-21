@@ -1,26 +1,31 @@
 #!/usr/bin/env python3
-"""Generate 32 dark-stage SVG plot icons rendered natively by Plotato.
+"""Generate dark-stage SVG plot icons rendered natively by Plotato.
 
 Outputs:
   - website/public/generated/plot_types/<name>.svg
-  - website/src/data/plot_types.json
+  - website/src/data/plot_types.json (when not run with --svg-only / --only)
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
 
-# Ensure workspace python/ is importable if run from repo root or website/
+# Prefer an already-installed plotato (e.g. compiled extension in active env),
+# falling back to workspace python/ if not importable.
 REPO_ROOT = Path(__file__).resolve().parents[2]
-if str(REPO_ROOT / "python") not in sys.path:
-    sys.path.insert(0, str(REPO_ROOT / "python"))
-
-import plotato as pt  # noqa: E402
+try:
+    import plotato as pt  # noqa: E402
+except ImportError:
+    if str(REPO_ROOT / "python") not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT / "python"))
+    import plotato as pt  # noqa: E402
 
 WEBSITE_DIR = REPO_ROOT / "website"
 OUT_SVG_DIR = WEBSITE_DIR / "public" / "generated" / "plot_types"
@@ -194,7 +199,7 @@ def make_ridgeline():
         rng.normal(1.8, 0.9, 120),
         rng.normal(2.5, 0.65, 120),
     ]
-    ax.ridgeline(data, overlap=0.65, colors=[COPPER, AMBER, TEAL, BLUE])
+    ax.ridgeline(data, overlap=1.65, colors=[COPPER, AMBER, TEAL, BLUE])
     ax.format(xticks=[], yticks=[], grid=False)
     return fig
 
@@ -231,11 +236,11 @@ def make_beeswarm():
     rng = np.random.default_rng(23)
     fig, ax = new_fig()
     data = [
-        rng.normal(1.8, 0.5, 28),
-        rng.normal(3.1, 0.65, 28),
-        rng.normal(2.5, 0.45, 28),
+        rng.normal(1.8, 0.55, 36),
+        rng.normal(3.1, 0.65, 36),
+        rng.normal(2.5, 0.5, 36),
     ]
-    ax.beeswarm(data, colors=[COPPER, TEAL, AMBER])
+    ax.beeswarm(data, colors=[COPPER, TEAL, AMBER], orientation="v")
     ax.format(xticks=[], yticks=[], grid=False)
     return fig
 
@@ -383,7 +388,7 @@ def make_chord_diagram():
         ],
         dtype=float,
     )
-    ax.chord_diagram(mat, colors=PALETTE)
+    ax.chord_diagram(mat, colors=PALETTE, show_labels=False)
     ax.format(xticks=[], yticks=[], grid=False)
     return fig
 
@@ -398,10 +403,13 @@ def make_sankey():
         ("C", "Y", 3.0),
         ("C", "Z", 1.8),
     ]
-    try:
-        ax.sankey(flows, colors=PALETTE)
-    except Exception:
-        ax.sankey([4.5, 2.0, -2.5, -3.0, -1.0])
+    ax.sankey(
+        flows,
+        flow_cycle=[COPPER, TEAL, AMBER, BLUE, ROSE],
+        node_facecolor="#b5a8a0",
+        node_labels=False,
+        flow_alpha=0.76,
+    )
     ax.format(xticks=[], yticks=[], grid=False)
     return fig
 
@@ -414,6 +422,178 @@ def make_treemap():
     return fig
 
 
+# ---------------------------------------------------------------------------
+# Statistical & Multivariate (6)
+# ---------------------------------------------------------------------------
+def make_volcano():
+    rng = np.random.default_rng(42)
+    fig, ax = new_fig()
+    n = 160
+    fc = np.concatenate([
+        rng.normal(0.0, 0.95, 110),
+        rng.normal(2.1, 0.65, 26),
+        rng.normal(-2.05, 0.65, 24),
+    ])
+    neg_log10_p = np.clip(
+        0.52 * fc**2 + rng.exponential(0.55, size=n) + rng.uniform(0.05, 0.55, size=n),
+        0.05,
+        5.8,
+    )
+    pvalues = 10.0 ** (-neg_log10_p)
+    ax.volcano(
+        fc,
+        pvalues,
+        fc_thresh=1.0,
+        p_thresh=0.05,
+        top_n_labels=0,
+        up_color=COPPER,
+        down_color=TEAL,
+        ns_color="#7a6d66",
+        marker_size=20.0,
+        ns_marker_size=11.0,
+        alpha=0.92,
+        ns_alpha=0.56,
+        show_thresholds=True,
+    )
+    ax.format(xlabel="", ylabel="", title="", xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_forest():
+    fig, ax = new_fig()
+    labels = ["S1", "S2", "S3", "S4", "S5"]
+    est = np.array([0.42, 0.18, 0.65, -0.08, 0.51])
+    lo = est - np.array([0.24, 0.28, 0.22, 0.26, 0.19])
+    hi = est + np.array([0.24, 0.28, 0.22, 0.26, 0.19])
+    weights = np.array([1.2, 0.8, 1.8, 0.9, 1.5])
+    ax.forest(
+        labels,
+        est,
+        lo,
+        hi,
+        weights=weights,
+        null_value=0.0,
+        show_null_line=True,
+        show_ci_text=False,
+        show_pooled=True,
+        pooled_label="All",
+        color=TEAL,
+        summary_color=COPPER,
+        min_marker_size=28.0,
+        max_marker_size=75.0,
+        whisker_linewidth=1.5,
+        capsize=3.0,
+        fontsize=6.5,
+        xlabel="",
+    )
+    ax.format(xlabel="", ylabel="", title="", xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_qqplot():
+    rng = np.random.default_rng(77)
+    fig, ax = new_fig()
+    samples = np.concatenate([rng.normal(0.0, 1.0, 50), np.array([-2.7, 2.8, 3.1])])
+    ax.qqplot(
+        samples,
+        quartile_line=True,
+        show_ci=True,
+        point_color=COPPER,
+        line_color=AMBER,
+        band_color=TEAL,
+        marker_size=20.0,
+        linewidth=1.8,
+        alpha=0.9,
+        band_alpha=0.22,
+    )
+    ax.format(xlabel="", ylabel="", title="", xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_bland_altman():
+    rng = np.random.default_rng(55)
+    fig, ax = new_fig()
+    true = rng.uniform(10.0, 40.0, 52)
+    m1 = true + rng.normal(0.0, 1.2, 52)
+    m2 = true + rng.normal(-0.6, 1.4, 52)
+    ax.bland_altman(
+        m1,
+        m2,
+        loa_sd=1.96,
+        show_band=True,
+        show_annotations=False,
+        point_color=TEAL,
+        mean_color=COPPER,
+        loa_color=AMBER,
+        band_color=AMBER,
+        marker_size=22.0,
+        alpha=0.88,
+        band_alpha=0.14,
+    )
+    ax.format(xlabel="", ylabel="", title="", xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_parallel_coords():
+    rng = np.random.default_rng(91)
+    fig, ax = new_fig()
+    g0 = np.column_stack([
+        rng.normal(0.2, 0.12, 9),
+        rng.normal(0.8, 0.12, 9),
+        rng.normal(0.3, 0.12, 9),
+        rng.normal(0.85, 0.10, 9),
+    ])
+    g1 = np.column_stack([
+        rng.normal(0.55, 0.12, 9),
+        rng.normal(0.35, 0.12, 9),
+        rng.normal(0.75, 0.12, 9),
+        rng.normal(0.45, 0.12, 9),
+    ])
+    g2 = np.column_stack([
+        rng.normal(0.85, 0.10, 9),
+        rng.normal(0.65, 0.12, 9),
+        rng.normal(0.25, 0.12, 9),
+        rng.normal(0.2, 0.10, 9),
+    ])
+    data = np.vstack([g0, g1, g2])
+    groups = [0] * 9 + [1] * 9 + [2] * 9
+    ax.parallel_coords(
+        data,
+        columns=["", "", "", ""],
+        groups=groups,
+        curved=True,
+        linewidth=1.5,
+        alpha=0.78,
+        show_bounds=False,
+        colors=[COPPER, TEAL, AMBER],
+    )
+    ax.format(xlabel="", ylabel="", title="", xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_radar():
+    fig, ax = new_fig()
+    vals = [
+        [0.92, 0.80, 0.94, 0.72, 0.86, 0.90],
+        [0.54, 0.88, 0.62, 0.90, 0.66, 0.58],
+    ]
+    ax.radar(
+        vals,
+        labels=["", "", "", "", "", ""],
+        colors=[COPPER, TEAL],
+        fill=True,
+        fill_alpha=0.28,
+        linewidth=2.0,
+        markersize=3.6,
+        vmax=1.08,
+        circular=True,
+        show_labels=False,
+        show_ring_labels=False,
+    )
+    ax.format(xlabel="", ylabel="", title="", xticks=[], yticks=[], grid=False)
+    return fig
+
+
 def make_phylogeny():
     fig, ax = new_fig()
     newick = "(((A:1.2,B:1.0):0.8,(C:0.9,D:1.1):0.7):0.9,((E:1.3,F:0.8):0.6,G:1.5):0.8);"
@@ -422,6 +602,96 @@ def make_phylogeny():
     except Exception:
         ax.phylogeny(newick)
     ax.format(xticks=[], yticks=[], grid=False)
+    return fig
+
+
+# ---------------------------------------------------------------------------
+# Dynamical Systems (3)
+# ---------------------------------------------------------------------------
+def make_bifurcation():
+    fig, ax = new_fig()
+    mu = np.linspace(-1.2, 1.4, 140)
+    mu_pos = np.linspace(0.0, 1.4, 100)
+    ax.bifurcation(
+        mu,
+        np.zeros_like(mu),
+        mu < 0.0,
+        color=TEAL,
+        unstable_color=SLATE,
+        lw=2.1,
+        mark_bifurcations=True,
+        bifurcation_color=COPPER,
+        bifurcation_size=44.0,
+        stable_label=None,
+        unstable_label=None,
+    )
+    ax.bifurcation(
+        mu_pos,
+        np.sqrt(mu_pos),
+        np.ones_like(mu_pos, dtype=bool),
+        color=TEAL,
+        lw=2.1,
+        mark_bifurcations=False,
+        stable_label=None,
+        unstable_label=None,
+    )
+    ax.bifurcation(
+        mu_pos,
+        -np.sqrt(mu_pos),
+        np.ones_like(mu_pos, dtype=bool),
+        color=TEAL,
+        lw=2.1,
+        mark_bifurcations=False,
+        stable_label=None,
+        unstable_label=None,
+    )
+    ax.format(xlim=(-1.25, 1.45), ylim=(-1.4, 1.4), xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_fixed_points():
+    fig, ax = new_fig()
+    x = np.linspace(-1.6, 1.75, 160)
+    y = -0.45 * (x + 1.35) * (x + 0.05) * (x - 1.15) ** 2
+    ax.axhline(0.0, color=SLATE, lw=1.0, ls="--", alpha=0.55)
+    ax.plot(x, y, color=TEAL, lw=2.0)
+    ax.fixed_points(
+        [-1.35, -0.05, 1.15],
+        [0.0, 0.0, 0.0],
+        ["unstable", "stable", "saddle"],
+        color=INK,
+        bifurcation_color=COPPER,
+        s=60.0,
+        edgewidth=1.7,
+    )
+    ax.format(xlim=(-1.65, 1.75), ylim=(-1.15, 0.95), xticks=[], yticks=[], grid=False)
+    return fig
+
+
+def make_trajectory():
+    fig, ax = new_fig()
+    t = np.linspace(0.0, 3.6 * np.pi, 220)
+    r_in = 1.0 - 0.78 * np.exp(-0.26 * t)
+    r_out = 1.0 + 0.55 * np.exp(-0.30 * t)
+    ax.trajectory(
+        r_in * np.cos(t),
+        r_in * np.sin(t),
+        color=TEAL,
+        lw=1.9,
+        arrows=4,
+        arrow_size=6.5,
+        start_marker=True,
+    )
+    ax.trajectory(
+        r_out * np.cos(t + 1.2),
+        r_out * np.sin(t + 1.2),
+        color=COPPER,
+        lw=2.0,
+        arrows=4,
+        arrow_size=6.5,
+        start_marker=True,
+    )
+    ax.format(xlim=(-1.65, 1.65), ylim=(-1.45, 1.45), xticks=[], yticks=[], grid=False)
     return fig
 
 
@@ -503,6 +773,19 @@ GROUPS = [
         ],
     },
     {
+        "id": "statistical",
+        "title": "Statistical and multivariate",
+        "description": "Volcano, forest, Q-Q, Bland-Altman, parallel coordinates, and radar charts rendered natively in Rust.",
+        "items": [
+            ("volcano", "ax.volcano()", "ax.volcano(log2fc, pvalues, labels=genes)", make_volcano),
+            ("forest", "ax.forest()", "ax.forest(studies, est, ci_low, ci_high, show_pooled=True)", make_forest),
+            ("qqplot", "ax.qqplot()", "ax.qqplot(samples, show_ci=True)", make_qqplot),
+            ("bland_altman", "ax.bland_altman()", "ax.bland_altman(m1, m2)", make_bland_altman),
+            ("parallel_coords", "ax.parallel_coords()", "ax.parallel_coords(data, columns=cols, groups=g)", make_parallel_coords),
+            ("radar", "ax.radar()", "ax.radar(values, labels=axes_labels)", make_radar),
+        ],
+    },
+    {
         "id": "field",
         "title": "2D & Fields",
         "description": "Filled contours, meshes, correlation matrices, hexbinning, and unstructured grids.",
@@ -530,6 +813,16 @@ GROUPS = [
         ],
     },
     {
+        "id": "dynamical",
+        "title": "Dynamical systems",
+        "description": "Strogatz-style bifurcation branches, fixed-point stability markers, and arc-length arrowed phase trajectories rendered natively in Rust.",
+        "items": [
+            ("bifurcation", "ax.bifurcation()", "ax.bifurcation(mu, x_star, stable)", make_bifurcation),
+            ("fixed_points", "ax.fixed_points()", "ax.fixed_points(x, y, stability)", make_fixed_points),
+            ("trajectory", "ax.trajectory()", "ax.trajectory(x, y, arrows=4)", make_trajectory),
+        ],
+    },
+    {
         "id": "maps",
         "title": "Maps & Projections",
         "description": "Pure-Rust map projections, bundled Natural Earth coastlines, polar, and Taylor diagrams.",
@@ -543,7 +836,41 @@ GROUPS = [
 ]
 
 
+_API_SLUG_OVERRIDES: dict[str, str] = {
+    "violin": "ax-violinplot",
+    "box": "ax-boxplot",
+    "chord_diagram": "ax-chord",
+    "proj_robin": "proj-robin",
+    "proj_ortho": "proj-ortho",
+    "polar": "proj-polar",
+    "taylor": "proj-taylor",
+}
+
+
+def validate_svg(name: str, svg: str) -> None:
+    ET.fromstring(svg)
+    if "<image" in svg and name not in {"heatmap", "imshow"}:
+        raise ValueError(f"{name}.svg contains an <image> tag")
+    for m in re.finditer(r"<[^>]+>", svg):
+        if m.group(0).count("stroke-opacity=") > 1:
+            raise ValueError(f"{name}.svg has duplicate stroke-opacity")
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Generate dark-stage Plotato SVG icons.")
+    parser.add_argument(
+        "--only",
+        nargs="+",
+        help="Regenerate only the named plot SVGs (do not overwrite plot_types.json).",
+    )
+    parser.add_argument(
+        "--svg-only",
+        action="store_true",
+        help="Write SVG files only without overwriting plot_types.json.",
+    )
+    args = parser.parse_args()
+    only_set = set(args.only) if args.only else None
+
     OUT_SVG_DIR.mkdir(parents=True, exist_ok=True)
     OUT_JSON.parent.mkdir(parents=True, exist_ok=True)
 
@@ -554,9 +881,12 @@ def main() -> int:
     for group in GROUPS:
         out_items = []
         for name, display, snippet, fn in group["items"]:
+            if only_set is not None and name not in only_set:
+                continue
             try:
                 fig = fn()
                 svg = clean_dark_stage_svg(fig.to_svg())
+                validate_svg(name, svg)
                 out_path = OUT_SVG_DIR / f"{name}.svg"
                 out_path.write_text(svg, encoding="utf-8")
                 total += 1
@@ -564,6 +894,7 @@ def main() -> int:
                     {
                         "name": name,
                         "display": display,
+                        "api_slug": _API_SLUG_OVERRIDES.get(name, f"ax-{name}"),
                         "snippet": snippet,
                         "icon": f"/generated/plot_types/{name}.svg",
                     }
@@ -582,8 +913,9 @@ def main() -> int:
             }
         )
 
-    payload = {"total": total, "groups": catalog_groups}
-    OUT_JSON.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    if only_set is None and not args.svg_only:
+        payload = {"total": total, "groups": catalog_groups}
+        OUT_JSON.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     print(f"\nGenerated {total} Plotato SVG icons -> {OUT_SVG_DIR}")
     if failures:
         print(f"Failures ({len(failures)}):", failures, file=sys.stderr)

@@ -568,14 +568,21 @@ pub fn apply_card(axes: &mut AxesSpec, card: &CardSpec, dark: bool) {
         let approx_chars = ((w / h.max(1e-9)) * 22.0).clamp(24.0, 56.0) as usize;
         let lines = wrap_card_text(body, approx_chars);
         let bottom_guard = y0 + if has_footer { 0.19 * h } else { 0.09 * h };
-        let avail_h = (cursor_y - bottom_guard).max(0.08 * h);
-        let line_step = (avail_h / (lines.len().max(1) as f64))
-            .min(0.14 * h)
-            .max(0.08 * h);
+        cursor_y = cursor_y.max(bottom_guard);
+        let avail_h = (cursor_y - bottom_guard).max(0.0);
+        let n_lines = lines.len().max(1) as f64;
+        let line_step = (avail_h / n_lines).min(0.14 * h);
+        let ref_step = 0.08 * h;
+        let eff_body_size = if line_step < ref_step && ref_step > 0.0 {
+            let scale = (line_step / ref_step).clamp(0.0, 1.0);
+            (body_size * scale).max(body_size.min(4.0))
+        } else {
+            body_size
+        };
 
         for line in lines {
             if !line.is_empty() {
-                push_card_annotation(axes, line, text_x, cursor_y, body_col, body_size);
+                push_card_annotation(axes, line, text_x, cursor_y, body_col, eff_body_size);
             }
             cursor_y -= line_step;
         }
@@ -684,5 +691,62 @@ mod tests {
         assert!(ax.annotations.iter().any(|a| a.text == "Peak Signal"));
         assert!(ax.annotations.iter().any(|a| a.text == "Run #42"));
         assert!(ax.annotations.iter().any(|a| a.text == "n = 1,024 samples"));
+    }
+
+    #[test]
+    fn apply_card_many_wrapped_lines_stay_above_footer_and_y0() {
+        let mut ax = AxesSpec::new(
+            0,
+            GridCell {
+                row: 0,
+                col: 0,
+                rowspan: 1,
+                colspan: 1,
+            },
+        );
+        let y0 = 1.0;
+        let h = 2.0;
+        let mut card = CardSpec::new(0.0, y0, 2.0, h);
+        card.title = Some("Long Card".to_string());
+        card.subtitle = Some("Dense Diagnostics".to_string());
+        card.body = Some(
+            (1..=10)
+                .map(|i| format!("Line {i}: diagnostic telemetry value"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        );
+        card.footer = Some("Footer Caption".to_string());
+
+        apply_card(&mut ax, &card, false);
+
+        let footer = ax
+            .annotations
+            .iter()
+            .find(|a| a.text == "Footer Caption")
+            .expect("footer annotation present");
+        let body_lines: Vec<_> = ax
+            .annotations
+            .iter()
+            .filter(|a| a.text.starts_with("Line "))
+            .collect();
+        assert_eq!(body_lines.len(), 10);
+        for line in &body_lines {
+            assert!(
+                line.y > footer.y + 0.05 * h,
+                "body line {:?} at y={} collided with footer at y={}",
+                line.text,
+                line.y,
+                footer.y
+            );
+            assert!(
+                line.y > y0,
+                "body line {:?} spilled below y0={y0}",
+                line.text
+            );
+            assert!(
+                line.font_size.unwrap() < card.body_size as f64,
+                "dense body text should scale font size down smoothly"
+            );
+        }
     }
 }

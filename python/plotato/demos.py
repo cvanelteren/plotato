@@ -5,15 +5,18 @@ from __future__ import annotations
 import base64
 import io
 import math
+import os
 import re
 import shutil
 import subprocess
 from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 from PIL import Image
 
+from . import _plotato as _native
 from . import hsluv as _hsluv
 from ._plotato import available_colormaps, available_cycles
 from .axes import Axes
@@ -671,42 +674,6 @@ def _hcl_to_srgb_clamped(h: float, c: float, lum: float) -> tuple[float, float, 
     )
 
 
-def _hcl_to_srgb_checked(
-    h: float, c: float, lum: float
-) -> tuple[float, float, float] | None:
-    """Convert CIELUV `(H, C, L)` to sRGB `[0, 1]^3`, returning `None` when out of gamut."""
-    lum_f = float(lum)
-    if lum_f < 0.0 or lum_f > 100.0:
-        return None
-    if lum_f <= 1e-8:
-        return (0.0, 0.0, 0.0) if c <= 1e-4 else None
-    c_f = float(c)
-    if c_f < 0.0:
-        return None
-
-    h_rad = math.radians(float(h) % 360.0)
-    u = math.cos(h_rad) * c_f
-    v = math.sin(h_rad) * c_f
-    var_y = ((lum_f + 16.0) / 116.0) ** 3 if lum_f > 8.0 else lum_f / _LAB_KAPPA
-    var_u = u / (13.0 * lum_f) + _D65_REF_U
-    var_v = v / (13.0 * lum_f) + _D65_REF_V
-    if abs(var_v) < 1e-12:
-        return None
-
-    y = var_y
-    x = 9.0 * y * var_u / (4.0 * var_v)
-    z = y * (12.0 - 3.0 * var_u - 20.0 * var_v) / (4.0 * var_v)
-
-    rl = 3.2409699419045213 * x - 1.5373831775700935 * y - 0.4986107602930033 * z
-    gl = -0.9692436362808798 * x + 1.8759675015077206 * y + 0.04155505740717561 * z
-    bl = 0.05563007969699361 * x - 0.20397695888897657 * y + 1.0569715142428786 * z
-
-    eps = 1e-4
-    if min(rl, gl, bl) < -eps or max(rl, gl, bl) > 1.0 + eps:
-        return None
-    return (_linear_to_srgb(rl), _linear_to_srgb(gl), _linear_to_srgb(bl))
-
-
 # ---------------------------------------------------------------------------
 # Public diagnostic demo functions
 # ---------------------------------------------------------------------------
@@ -997,24 +964,6 @@ def show_cycles(
         )
 
     return fig, axs
-
-
-def _filter_colors(
-    hcl: tuple[float, float, float] | Sequence[float],
-    ihue: int,
-    nhues: int,
-    minsat: float,
-) -> bool:
-    """Return True if an `(hue, sat, lum)` color belongs to hue bucket `ihue`."""
-    hue, sat, _ = float(hcl[0]), float(hcl[1]), float(hcl[2])
-    if int(ihue) == 0:
-        return sat <= float(minsat)
-    if sat <= float(minsat):
-        return False
-    breakpoints = np.linspace(0.0, 360.0, max(2, int(nhues)))
-    low = float(breakpoints[int(ihue) - 1])
-    high = float(breakpoints[int(ihue)])
-    return low <= hue < high
 
 
 def _sort_colors_by_hcl(
@@ -1666,7 +1615,57 @@ def show_fonts(
     return fig, _ensure_grid(ax)
 
 
+def register_fonts(
+    *paths: str | os.PathLike[str] | Sequence[str | os.PathLike[str]],
+    default: bool = False,
+) -> int:
+    """Register `.ttf`/`.otf`/`.ttc` font files or directories with Plotato's native Rust font registry.
+
+    Parameters
+    ----------
+    *paths : path-like or sequence of path-like
+        Font files or directories to scan recursively and register.
+    default : bool, optional
+        If ``True`` (or if no ``paths`` are supplied), also scan standard user font
+        directories (``~/.plotato/fonts`` and ``~/.ultraplot/fonts``) when present.
+
+    Returns
+    -------
+    int
+        Total number of newly registered font files.
+    """
+    explicit: list[Path] = []
+    for item in paths:
+        if isinstance(item, (str, os.PathLike)):
+            explicit.append(Path(os.path.expanduser(os.fspath(item))))
+        elif isinstance(item, Sequence):
+            for sub in item:
+                explicit.append(Path(os.path.expanduser(os.fspath(sub))))
+        else:
+            raise TypeError(
+                f"register_fonts expects path-like arguments, got {type(item).__name__}"
+            )
+
+    total = 0
+    for p in explicit:
+        if p.is_dir():
+            total += int(_native.register_font_dir(str(p)))
+        else:
+            total += int(_native.register_font_file(str(p)))
+
+    if default or not explicit:
+        for default_dir in (
+            Path.home() / ".plotato" / "fonts",
+            Path.home() / ".ultraplot" / "fonts",
+        ):
+            if default_dir.is_dir():
+                total += int(_native.register_font_dir(str(default_dir)))
+
+    return total
+
+
 __all__ = [
+    "register_fonts",
     "show_cmaps",
     "show_cycles",
     "show_colors",

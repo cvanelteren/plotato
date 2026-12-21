@@ -17,13 +17,13 @@ use plotato_style::Color;
 use smallvec::SmallVec;
 
 use crate::WindowError;
-use crate::state::ViewerState;
+use crate::state::{ExportFormat, ViewerState};
 
 const TOP_HUD_HEIGHT_PX: f32 = 32.0;
 const BOTTOM_HUD_HEIGHT_PX: f32 = 28.0;
 const VIEWPORT_PAD_PX: f32 = 8.0;
 const INTERACTIVE_DPI: f64 = 110.0;
-const IDLE_CURSOR_HINT: &str = "Drag to pan · Scroll to zoom · Double-click to reset";
+const IDLE_CURSOR_HINT: &str = "Drag to pan · Scroll to zoom · [ / ] history · R to reset";
 
 #[derive(Clone, Copy)]
 struct HudPalette {
@@ -36,10 +36,14 @@ struct HudPalette {
     btn_hover: u32,
     btn_active: u32,
     btn_border: u32,
+    btn_disabled_text: u32,
     btn_toggled_bg: u32,
     btn_toggled_hover: u32,
     btn_toggled_border: u32,
     btn_toggled_text: u32,
+    snap_badge_bg: u32,
+    snap_badge_border: u32,
+    snap_badge_text: u32,
     badge_quality_bg: u32,
     badge_quality_text: u32,
     badge_fast_bg: u32,
@@ -71,10 +75,14 @@ fn hud_palette_for_spec(spec: &FigureSpec) -> HudPalette {
             btn_hover: 0x334155,
             btn_active: 0x475569,
             btn_border: 0x334155,
+            btn_disabled_text: 0x475569,
             btn_toggled_bg: 0x0C4A6E,
             btn_toggled_hover: 0x075985,
             btn_toggled_border: 0x38BDF8,
             btn_toggled_text: 0xBAE6FD,
+            snap_badge_bg: 0x1E293B,
+            snap_badge_border: 0x38BDF8,
+            snap_badge_text: 0x7DD3FC,
             badge_quality_bg: 0x064E3B,
             badge_quality_text: 0x6EE7B7,
             badge_fast_bg: 0x78350F,
@@ -94,10 +102,14 @@ fn hud_palette_for_spec(spec: &FigureSpec) -> HudPalette {
             btn_hover: 0xF1F5F9,
             btn_active: 0xE2E8F0,
             btn_border: 0xCBD5E1,
+            btn_disabled_text: 0x94A3B8,
             btn_toggled_bg: 0xE0F2FE,
             btn_toggled_hover: 0xBAE6FD,
             btn_toggled_border: 0x38BDF8,
             btn_toggled_text: 0x0369A1,
+            snap_badge_bg: 0xEFF6FF,
+            snap_badge_border: 0x60A5FA,
+            snap_badge_text: 0x1D4ED8,
             badge_quality_bg: 0xDCFCE7,
             badge_quality_text: 0x166534,
             badge_fast_bg: 0xFEF3C7,
@@ -397,11 +409,13 @@ pub struct FigureView {
     focus_handle: FocusHandle,
     render_image: Option<Arc<RenderImage>>,
     drag_target: Option<(usize, plotato_layout::Rect)>,
+    drag_snapshot_pushed: bool,
     last_mouse_pt: Option<(f64, f64)>,
     dirty_hq: bool,
     view_gen: u64,
     last_hover_notify: Instant,
     scroll_settle_gen: u64,
+    scroll_gesture_active: bool,
 }
 
 impl FigureView {
@@ -461,11 +475,13 @@ impl FigureView {
             focus_handle,
             render_image: Some(initial_image),
             drag_target: None,
+            drag_snapshot_pushed: false,
             last_mouse_pt: None,
             dirty_hq: false,
             view_gen: 0,
             last_hover_notify: past,
             scroll_settle_gen: 0,
+            scroll_gesture_active: false,
         }
     }
 
@@ -518,7 +534,24 @@ impl FigureView {
         });
     }
 
+    fn request_undo(&mut self, cx: &mut Context<Self>) {
+        self.scroll_gesture_active = false;
+        if self.state.undo_view() {
+            self.request_hq_settle();
+            cx.notify();
+        }
+    }
+
+    fn request_redo(&mut self, cx: &mut Context<Self>) {
+        self.scroll_gesture_active = false;
+        if self.state.redo_view() {
+            self.request_hq_settle();
+            cx.notify();
+        }
+    }
+
     fn request_reset(&mut self, cx: &mut Context<Self>) {
+        self.scroll_gesture_active = false;
         self.state.reset_view();
         self.view_gen = self.view_gen.wrapping_add(1);
         self.dirty_hq = false;
@@ -542,19 +575,24 @@ impl FigureView {
         cx.notify();
     }
 
-    fn export_png(&mut self, cx: &mut Context<Self>) {
-        let _ = self.state.export_default_png();
+    fn export_format(&mut self, format: ExportFormat, cx: &mut Context<Self>) {
+        let dir = self.state.export_dir.clone().unwrap_or_else(|| {
+            std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("."))
+        });
+        let _ = self.state.export_current_view(format, &dir);
         cx.notify();
+    }
+
+    fn export_png(&mut self, cx: &mut Context<Self>) {
+        self.export_format(ExportFormat::Png, cx);
     }
 
     fn export_svg(&mut self, cx: &mut Context<Self>) {
-        let _ = self.state.export_default_svg();
-        cx.notify();
+        self.export_format(ExportFormat::Svg, cx);
     }
 
     fn export_pdf(&mut self, cx: &mut Context<Self>) {
-        let _ = self.state.export_default_pdf();
-        cx.notify();
+        self.export_format(ExportFormat::Pdf, cx);
     }
 
     fn handle_key_down(
@@ -564,30 +602,55 @@ impl FigureView {
         cx: &mut Context<Self>,
     ) {
         let mods = &event.keystroke.modifiers;
+        let key = event.keystroke.key.to_ascii_lowercase();
+        let primary_mod = mods.platform || mods.control;
+
+        if primary_mod && !mods.alt && !mods.function {
+            match key.as_str() {
+                "z" if mods.shift => self.request_redo(cx),
+                "z" => self.request_undo(cx),
+                "s" if !mods.shift => self.export_svg(cx),
+                _ => {}
+            }
+            return;
+        }
+
         if mods.control || mods.alt || mods.platform || mods.function {
             return;
         }
-        match event.keystroke.key.to_ascii_lowercase().as_str() {
-            "r" => self.request_reset(cx),
+
+        match key.as_str() {
+            "backspace" | "[" => self.request_undo(cx),
+            "]" => self.request_redo(cx),
+            "r" | "home" => self.request_reset(cx),
             "q" => self.toggle_quality(cx),
             "g" => self.toggle_grid(cx),
-            "p" => self.export_png(cx),
             "s" => self.export_svg(cx),
-            "d" => self.export_pdf(cx),
+            "d" | "e" => self.export_pdf(cx),
+            "p" => self.export_png(cx),
             _ => {}
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn hud_button(
         &self,
         id: &'static str,
         label: impl Into<String>,
         toggled: bool,
+        disabled: bool,
         palette: HudPalette,
         on_click: impl Fn(&mut Self, &gpui::ClickEvent, &mut Window, &mut Context<Self>) + 'static,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let (bg, hover_bg, border, text) = if toggled {
+        let (bg, hover_bg, border, text) = if disabled {
+            (
+                palette.btn_bg,
+                palette.btn_bg,
+                palette.btn_border,
+                palette.btn_disabled_text,
+            )
+        } else if toggled {
             (
                 palette.btn_toggled_bg,
                 palette.btn_toggled_hover,
@@ -602,21 +665,25 @@ impl FigureView {
                 palette.text_primary,
             )
         };
-        div()
+        let mut el = div()
             .id(id)
             .px_2()
             .py(px(2.0))
             .bg(rgb(bg))
-            .hover(move |style| style.bg(rgb(hover_bg)))
-            .active(move |style| style.bg(rgb(palette.btn_active)))
             .border_1()
             .border_color(rgb(border))
             .rounded_sm()
             .text_xs()
             .text_color(rgb(text))
-            .cursor_pointer()
-            .child(label.into())
-            .on_click(cx.listener(on_click))
+            .child(label.into());
+        if !disabled {
+            el = el
+                .hover(move |style| style.bg(rgb(hover_bg)))
+                .active(move |style| style.bg(rgb(palette.btn_active)))
+                .cursor_pointer()
+                .on_click(cx.listener(on_click));
+        }
+        el
     }
 }
 
@@ -634,6 +701,8 @@ impl Render for FigureView {
             )
         };
 
+        let can_undo = self.state.can_undo();
+        let can_redo = self.state.can_redo();
         let top_hud = div()
             .h(px(TOP_HUD_HEIGHT_PX))
             .w_full()
@@ -652,17 +721,38 @@ impl Render for FigureView {
                     .items_center()
                     .gap_1()
                     .child(self.hud_button(
+                        "btn-undo",
+                        "◀",
+                        false,
+                        !can_undo,
+                        palette,
+                        |this, _, _, cx| this.request_undo(cx),
+                        cx,
+                    ))
+                    .child(self.hud_button(
+                        "btn-redo",
+                        "▶",
+                        false,
+                        !can_redo,
+                        palette,
+                        |this, _, _, cx| this.request_redo(cx),
+                        cx,
+                    ))
+                    .child(self.hud_button(
                         "btn-reset",
                         "Reset (R)",
+                        false,
                         false,
                         palette,
                         |this, _, _, cx| this.request_reset(cx),
                         cx,
                     ))
+                    .child(div().mx_1().w(px(1.0)).h(px(16.0)).bg(rgb(palette.divider)))
                     .child(self.hud_button(
                         "btn-quality",
                         "Quality (Q)",
                         !self.state.fast_mode,
+                        false,
                         palette,
                         |this, _, _, cx| this.toggle_quality(cx),
                         cx,
@@ -671,22 +761,16 @@ impl Render for FigureView {
                         "btn-grid",
                         "Grid (G)",
                         grid_on,
+                        false,
                         palette,
                         |this, _, _, cx| this.toggle_grid(cx),
                         cx,
                     ))
                     .child(div().mx_1().w(px(1.0)).h(px(16.0)).bg(rgb(palette.divider)))
                     .child(self.hud_button(
-                        "btn-png",
-                        "PNG (P)",
-                        false,
-                        palette,
-                        |this, _, _, cx| this.export_png(cx),
-                        cx,
-                    ))
-                    .child(self.hud_button(
                         "btn-svg",
                         "SVG (S)",
+                        false,
                         false,
                         palette,
                         |this, _, _, cx| this.export_svg(cx),
@@ -694,10 +778,20 @@ impl Render for FigureView {
                     ))
                     .child(self.hud_button(
                         "btn-pdf",
-                        "PDF (D)",
+                        "PDF (E)",
+                        false,
                         false,
                         palette,
                         |this, _, _, cx| this.export_pdf(cx),
+                        cx,
+                    ))
+                    .child(self.hud_button(
+                        "btn-png",
+                        "PNG (P)",
+                        false,
+                        false,
+                        palette,
+                        |this, _, _, cx| this.export_png(cx),
                         cx,
                     )),
             )
@@ -739,9 +833,11 @@ impl Render for FigureView {
                 MouseButton::Left,
                 cx.listener(|this, event: &MouseDownEvent, window, cx| {
                     this.focus_handle.focus(window, cx);
+                    this.scroll_gesture_active = false;
                     let pt = this.window_pos_to_canvas_pt(event.position, window);
                     if event.click_count >= 2 {
                         this.drag_target = None;
+                        this.drag_snapshot_pushed = false;
                         this.last_mouse_pt = None;
                         this.request_reset(cx);
                     } else {
@@ -753,6 +849,7 @@ impl Render for FigureView {
                                 .find(|a| a.axes_id == id)
                                 .map(|a| (id, a.plot_box))
                         });
+                        this.drag_snapshot_pushed = false;
                         this.last_mouse_pt = Some(pt);
                         this.state.update_cursor(pt.0, pt.1);
                         cx.notify();
@@ -761,11 +858,13 @@ impl Render for FigureView {
             )
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _event: &MouseUpEvent, _window, _cx| {
+                cx.listener(|this, _event: &MouseUpEvent, _window, cx| {
                     this.drag_target = None;
+                    this.drag_snapshot_pushed = false;
                     this.last_mouse_pt = None;
                     if this.dirty_hq {
                         this.request_hq_settle();
+                        cx.notify();
                     }
                 }),
             )
@@ -777,7 +876,22 @@ impl Render for FigureView {
                     {
                         let dx = pt.0 - prev.0;
                         let dy = pt.1 - prev.1;
+                        let pre_drag_snap = if !this.drag_snapshot_pushed {
+                            Some(this.state.capture_view_snapshot())
+                        } else {
+                            None
+                        };
                         if this.state.drag_locked(axes_id, pb, dx, dy) {
+                            if pre_drag_snap.is_some() {
+                                // Push pre-drag view once per continuous drag gesture.
+                                let after = this.state.capture_view_snapshot();
+                                if let Some(before) = pre_drag_snap
+                                    && before != after
+                                {
+                                    this.state.push_snapshot_before_mutation(before);
+                                    this.drag_snapshot_pushed = true;
+                                }
+                            }
                             this.last_mouse_pt = Some(pt);
                             this.request_interactive();
                             return;
@@ -788,6 +902,7 @@ impl Render for FigureView {
                         this.request_hq_settle();
                     }
                     this.drag_target = None;
+                    this.drag_snapshot_pushed = false;
                     this.last_mouse_pt = None;
                 }
                 if this.last_hover_notify.elapsed() >= Duration::from_millis(33) {
@@ -809,7 +924,16 @@ impl Render for FigureView {
                 }
                 let factor = (-dy * 0.12).exp().clamp(0.5, 2.0);
                 let pt = this.window_pos_to_canvas_pt(event.position, window);
+                let pre_scroll_snap = if !this.scroll_gesture_active {
+                    Some(this.state.capture_view_snapshot())
+                } else {
+                    None
+                };
                 if this.state.zoom_at_fast(pt.0, pt.1, factor) {
+                    if let Some(before) = pre_scroll_snap {
+                        this.state.push_snapshot_before_mutation(before);
+                        this.scroll_gesture_active = true;
+                    }
                     this.request_interactive();
                     this.scroll_settle_gen = this.scroll_settle_gen.wrapping_add(1);
                     let my_gen = this.scroll_settle_gen;
@@ -817,9 +941,13 @@ impl Render for FigureView {
                         cx.background_executor()
                             .timer(Duration::from_millis(120))
                             .await;
-                        let _ = weak.update_in(cx, |this, _window, _cx| {
-                            if this.scroll_settle_gen == my_gen && this.dirty_hq {
-                                this.request_hq_settle();
+                        let _ = weak.update_in(cx, |this, _window, cx| {
+                            if this.scroll_settle_gen == my_gen {
+                                this.scroll_gesture_active = false;
+                                if this.dirty_hq {
+                                    this.request_hq_settle();
+                                }
+                                cx.notify();
                             }
                         });
                     })
@@ -849,6 +977,26 @@ impl Render for FigureView {
             palette.toast_ok
         };
 
+        let mut cursor_group = div()
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_2()
+            .child(div().text_color(rgb(cursor_color)).child(cursor_text));
+        if let Some(hovered) = self.state.hovered_point() {
+            cursor_group = cursor_group.child(
+                div()
+                    .px_2()
+                    .py(px(1.0))
+                    .rounded_sm()
+                    .bg(rgb(palette.snap_badge_bg))
+                    .border_1()
+                    .border_color(rgb(palette.snap_badge_border))
+                    .text_color(rgb(palette.snap_badge_text))
+                    .child(format!("● {}", hovered.format_readout())),
+            );
+        }
+
         let bottom_hud = div()
             .h(px(BOTTOM_HUD_HEIGHT_PX))
             .w_full()
@@ -861,7 +1009,7 @@ impl Render for FigureView {
             .border_t_1()
             .border_color(rgb(palette.bar_border))
             .text_xs()
-            .child(div().text_color(rgb(cursor_color)).child(cursor_text))
+            .child(cursor_group)
             .child(
                 div()
                     .text_color(rgb(toast_color))

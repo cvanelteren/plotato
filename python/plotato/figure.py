@@ -40,7 +40,6 @@ from .legends import (
     LegendEntry,
     _build_legend_entries,
     _extract_mappable_color,
-    _find_axes_spec_by_id,
     _handle_to_entry_dict,
     _resolve_country_geometry as _legend_resolve_country_geometry,
     _rgba_dict_to_hex,
@@ -593,6 +592,7 @@ def _roundtrip_spec_doc(spec_doc: dict[str, Any]) -> FigureHandle:
                 alpha=float(body.get("alpha", 1.0)),
                 label=body.get("label"),
                 zorder=body.get("zorder"),
+                extend=body.get("extend"),
             )
         elif variant == "Surface3D":
             nrows, ncols = int(body["nrows"]), int(body["ncols"])
@@ -1007,6 +1007,13 @@ _BACKEND_ALIASES: dict[str, str] = {
     "quality": "wgpu-quality",
     "gpu": "wgpu-quality",
     "wgpu": "wgpu-quality",
+    "cpu": "cpu",
+    "cpu-raster": "cpu",
+    "cpu_raster": "cpu",
+    "tiny-skia": "cpu",
+    "tiny_skia": "cpu",
+    "skia": "cpu",
+    "resvg": "cpu",
     "svg": "svg",
     "pdf": "pdf",
     "html": "html",
@@ -1853,22 +1860,17 @@ class Figure:
             lvl if w in ("both", "x") else None,
             lvl if w in ("both", "y") else None,
         )
-        mode_enum = {
-            "none": "None",
-            "auto": "Auto",
-            "all": "All",
-            "row": "Row",
-            "col": "Col",
-        }.get(str(mode).lower())
-        if mode_enum is not None:
-            spec_doc = json.loads(self._handle.to_json())
-            grid = spec_doc.setdefault("grid", {})
-            if w in ("both", "x"):
-                grid["share_x"] = mode_enum
-            if w in ("both", "y"):
-                grid["share_y"] = mode_enum
-            new_handle = _roundtrip_spec_doc(spec_doc)
-            self._rebind_handle(new_handle)
+        if mode is not None and str(mode).lower() in (
+            "none",
+            "auto",
+            "all",
+            "row",
+            "col",
+        ):
+            self._handle.set_share_modes(
+                share_x=str(mode).lower() if w in ("both", "x") else None,
+                share_y=str(mode).lower() if w in ("both", "y") else None,
+            )
         return self
 
     def _rebind_handle(self, new_handle: FigureHandle) -> None:
@@ -1897,43 +1899,7 @@ class Figure:
         """Remove `ax` cleanly from the figure, its grid, and the underlying Rust `FigureSpec`."""
         ax_id = ax._id if isinstance(ax, Axes) else int(ax)
         self._axes = [a for a in self._axes if a._id != ax_id]
-
-        spec_doc = json.loads(self._handle.to_json())
-
-        def _strip_nested(ax_dict: dict[str, Any]) -> None:
-            for twin_k in ("twin_x", "twin_y"):
-                tw = ax_dict.get(twin_k)
-                if isinstance(tw, dict) and int(tw.get("id", -1)) == ax_id:
-                    ax_dict[twin_k] = None
-            if isinstance(ax_dict.get("panels"), list):
-                ax_dict["panels"] = [
-                    p
-                    for p in ax_dict["panels"]
-                    if int((p.get("axes") or {}).get("id", -1)) != ax_id
-                ]
-            if isinstance(ax_dict.get("insets"), list):
-                ax_dict["insets"] = [
-                    ins
-                    for ins in ax_dict["insets"]
-                    if int((ins.get("axes") or {}).get("id", -1)) != ax_id
-                ]
-
-        kept_axes = []
-        for item in spec_doc.get("axes", []):
-            if int(item.get("id", -1)) == ax_id:
-                continue
-            _strip_nested(item)
-            kept_axes.append(item)
-        spec_doc["axes"] = kept_axes
-
-        kept_guides = []
-        for g in spec_doc.get("guides", []):
-            if isinstance(g, dict) and len(g) == 1:
-                inner = next(iter(g.values()))
-                if isinstance(inner, dict) and inner.get("target") == {"Axes": ax_id}:
-                    continue
-            kept_guides.append(g)
-        spec_doc["guides"] = kept_guides
+        self._handle.remove_axes(ax_id)
 
         for qkey in list(self._guide_queue.keys()):
             _, tkey, _ = qkey
@@ -1944,11 +1910,16 @@ class Figure:
             if tkey[0] == "axes" and tkey[1] == ax_id:
                 del self._pending_1d_colorbars[pkey]
 
-        new_handle = _roundtrip_spec_doc(spec_doc)
-        self._rebind_handle(new_handle)
-
         if self._grid is not None:
-            self._grid._axes = [a for a in self._grid._axes if a._id != ax_id]
+            old_axes = self._grid._axes
+            keep_mask = [a._id != ax_id for a in old_axes]
+            self._grid._axes = [a for a, keep in zip(old_axes, keep_mask) if keep]
+            if self._grid._cells is not None and len(self._grid._cells) == len(
+                old_axes
+            ):
+                self._grid._cells = [
+                    c for c, keep in zip(self._grid._cells, keep_mask) if keep
+                ]
             if not self._grid._axes:
                 self._grid = None
             else:
@@ -2763,46 +2734,9 @@ class Figure:
     ) -> list[tuple[str, str | None]]:
         """Return `[(hex_color, label_or_None), ...]` for 1D artist series on `axes_id`."""
         try:
-            spec_doc = json.loads(self._handle.to_json())
+            return list(self._handle.axes_1d_series_colors_labels(int(axes_id)))
         except Exception:
             return []
-        ax_spec = _find_axes_spec_by_id(spec_doc, int(axes_id))
-        if not isinstance(ax_spec, dict):
-            return []
-        out: list[tuple[str, str | None]] = []
-        for ser in ax_spec.get("series", ()):
-            if not isinstance(ser, dict) or len(ser) != 1:
-                continue
-            variant, inner = next(iter(ser.items()))
-            if not isinstance(inner, dict):
-                continue
-            vlow = str(variant).lower()
-            if vlow not in (
-                "line",
-                "scatter",
-                "bar",
-                "fillbetween",
-                "histogram",
-                "step",
-                "stem",
-                "errorbar",
-            ):
-                continue
-            col_hex = _rgba_dict_to_hex(inner.get("color"))
-            if col_hex is None:
-                continue
-            lbl_raw = inner.get("label")
-            lbl = (
-                str(lbl_raw)
-                if (
-                    lbl_raw is not None
-                    and str(lbl_raw)
-                    and not str(lbl_raw).startswith("_")
-                )
-                else None
-            )
-            out.append((col_hex, lbl))
-        return out
 
     def _register_discrete_colors_cmap(self, colors: Sequence[str]) -> str:
         """Register a crisp 256-entry step LUT colormap for discrete artist colors and return its name."""
@@ -2842,17 +2776,12 @@ class Figure:
         # on the same `(target_key, norm_loc)` so we build a single discrete colorbar from the real
         # 1D series colors and labels at flush time.
         target_kind, axes_id = target_key[0], target_key[1]
-        if (
-            not queue
-            and not explicit_cmap
-            and target_kind == "axes"
-            and axes_id is not None
-        ):
+        pkey = (target_key, norm_loc)
+        if not explicit_cmap and target_kind == "axes" and axes_id is not None:
             ax_obj = self._find_axes_obj(int(axes_id))
             if ax_obj is not None and getattr(ax_obj, "_last_mappable", None) is None:
                 series_1d = self._extract_1d_series_for_colorbar(int(axes_id))
                 if series_1d:
-                    pkey = (target_key, norm_loc)
                     slot = self._pending_1d_colorbars.get(pkey)
                     if slot is None:
                         self._pending_1d_colorbars[pkey] = {
@@ -2878,6 +2807,26 @@ class Figure:
                             slot["explicit_norm"] = True
                     return
 
+        # Pop and merge any pending 1D colorbar on the same slot so a subsequent 2D mappable
+        # (or explicit cmap colorbar) replaces/merges it cleanly instead of emitting duplicates.
+        pending_1d = self._pending_1d_colorbars.pop(pkey, None)
+        merged_cb_kw = dict(cb_kw)
+        if pending_1d is not None:
+            for k, v in pending_1d["kw"].items():
+                if k in (
+                    "colormap",
+                    "vmin",
+                    "vmax",
+                    "norm",
+                    "extend",
+                    "ticks",
+                    "locator",
+                    "formatter",
+                ):
+                    continue
+                if merged_cb_kw.get(k) is None and v is not None:
+                    merged_cb_kw[k] = v
+
         qkey = ("colorbar", target_key, norm_loc)
         if queue:
             slot = self._guide_queue.get(qkey)
@@ -2886,7 +2835,7 @@ class Figure:
                 self._guide_queue[qkey] = slot
             self._merge_colorbar_slot(
                 slot,
-                cb_kw,
+                merged_cb_kw,
                 explicit_cmap=explicit_cmap,
                 explicit_vmin=explicit_vmin,
                 explicit_vmax=explicit_vmax,
@@ -2897,14 +2846,14 @@ class Figure:
         if slot is not None:
             self._merge_colorbar_slot(
                 slot,
-                cb_kw,
+                merged_cb_kw,
                 explicit_cmap=explicit_cmap,
                 explicit_vmin=explicit_vmin,
                 explicit_vmax=explicit_vmax,
             )
             self._emit_colorbar_from_kw(target_key, slot["kw"])
         else:
-            self._emit_colorbar_from_kw(target_key, cb_kw)
+            self._emit_colorbar_from_kw(target_key, merged_cb_kw)
 
     def _flush_1d_colorbar_slot(
         self,
@@ -4134,16 +4083,30 @@ class Figure:
         if cb_formatter is not None:
             cb_extra_kw["formatter"] = cb_formatter
 
+        eff_extend = (
+            extend
+            if extend is not None
+            else (getattr(mappable, "extend", None) if mappable is not None else None)
+        )
+        eff_label = (
+            label
+            if label is not None
+            else (
+                getattr(mappable, "cbar_label", None) if mappable is not None else None
+            )
+        )
         cb_kw: dict[str, Any] = {
             "side": eff_side,
             "colormap": resolved_cmap,
             "vmin": resolved_vmin,
             "vmax": resolved_vmax,
-            "label": label,
+            "label": eff_label,
             "ticks": eff_ticks,
             "width_pt": _coerce_unit_pt(width),
             "pad_pt": _coerce_unit_pt(pad),
-            "extend": str(extend).strip().lower() if extend is not None else None,
+            "extend": str(eff_extend).strip().lower()
+            if eff_extend is not None
+            else None,
             "length": eff_length,
             "frameon": bool(eff_frame) if eff_frame is not None else None,
             "framealpha": float(framealpha) if framealpha is not None else None,
@@ -4394,17 +4357,87 @@ class Figure:
         if len(args) == 1 and isinstance(args[0], SubplotSpec):
             ss = args[0]
             gs = ss.get_gridspec()
-            r0, _r1, c0, _c1 = ss.to_grid_span()
-            if not self._axes or self._is_fresh_figure:
-                self.subplots(gs)
-            if (
-                self._grid is not None
-                and 0 <= r0 < self._nrows
-                and 0 <= c0 < self._ncols
-            ):
-                ax = self._grid[r0, c0]
+
+            def _get_or_span_grid_axes(root_ss: SubplotSpec) -> Axes:
+                root_gs_inner = root_ss.get_gridspec()
+                r0, r1, c0, c1 = root_ss.to_grid_span()
+                rowspan = r1 - r0
+                colspan = c1 - c0
+                if not self._axes or self._is_fresh_figure:
+                    self.subplots(root_gs_inner)
+                if (
+                    self._grid is not None
+                    and 0 <= r0 < self._nrows
+                    and r1 <= self._nrows
+                    and 0 <= c0 < self._ncols
+                    and c1 <= self._ncols
+                ):
+                    anchor = self._grid[r0, c0]
+                    if rowspan > 1 or colspan > 1:
+                        covered_others: list[Axes] = []
+                        seen_ids: set[int] = {anchor._id}
+                        for rr in range(r0, min(r1, self._nrows)):
+                            for cc in range(c0, min(c1, self._ncols)):
+                                cell_ax = self._grid._cell_map[rr][cc]
+                                if cell_ax is not None and cell_ax._id not in seen_ids:
+                                    seen_ids.add(cell_ax._id)
+                                    covered_others.append(cell_ax)
+                        for other_ax in covered_others:
+                            self.delaxes(other_ax)
+                        self._handle.set_axes_cell(anchor._id, r0, c0, rowspan, colspan)
+                        if self._grid is not None:
+                            for rr in range(r0, min(r1, self._nrows)):
+                                for cc in range(c0, min(c1, self._ncols)):
+                                    self._grid._cell_map[rr][cc] = anchor
+                            if self._grid._cells is not None:
+                                for i, a_item in enumerate(self._grid._axes):
+                                    if a_item._id == anchor._id and i < len(
+                                        self._grid._cells
+                                    ):
+                                        self._grid._cells[i] = (
+                                            r0,
+                                            c0,
+                                            rowspan,
+                                            colspan,
+                                        )
+                            self._grid._grid = []
+                            self._grid._is_mosaic = True
+                    return anchor
+                return self._axes[0]
+
+            parent_ss = getattr(gs, "_parent_subplotspec", None)
+            if parent_ss is not None:
+                topmost = ss.get_topmost_subplotspec()
+                root_gs = topmost.get_gridspec()
+                f_l, f_b, f_w, f_h = ss.resolve_nested_fraction()
+                if not self._axes or self._is_fresh_figure:
+                    self.subplots(root_gs)
+                if (
+                    self._grid is not None
+                    and self._nrows == root_gs.nrows
+                    and self._ncols == root_gs.ncols
+                ):
+                    host_ax = _get_or_span_grid_axes(topmost)
+                    if (
+                        not getattr(host_ax, "_nested_container_hidden", False)
+                        and host_ax._current_series_count() == 0
+                    ):
+                        host_ax.format(spines="none", xticks=[], yticks=[], grid=False)
+                        host_ax._nested_container_hidden = True
+                    p_l, p_b, p_w, p_h = topmost.resolve_nested_fraction()
+                    rel_l = (f_l - p_l) / p_w if p_w > 0.0 else 0.0
+                    rel_b = (f_b - p_b) / p_h if p_h > 0.0 else 0.0
+                    rel_w = f_w / p_w if p_w > 0.0 else 1.0
+                    rel_h = f_h / p_h if p_h > 0.0 else 1.0
+                    ax = host_ax.inset_axes(
+                        [rel_l, rel_b, rel_w, rel_h], indicate_zoom=False
+                    )
+                else:
+                    ax = self.add_axes([f_l, f_b, f_w, f_h])
+                ax._subplotspec = ss
             else:
-                ax = self._axes[0]
+                ax = _get_or_span_grid_axes(ss)
+                ax._subplotspec = ss
         else:
             if not args:
                 nrows, ncols, index = 1, 1, 1
@@ -4534,17 +4567,25 @@ class Figure:
             return self._handle.to_pdf_with_backend(backend=eff_b)
         return self._handle.to_pdf()
 
-    def to_rgba(self, dpi: float | None = None, fast: bool | None = None) -> np.ndarray:
+    def to_rgba(
+        self,
+        dpi: float | None = None,
+        fast: bool | None = None,
+        backend: str | None = None,
+    ) -> np.ndarray:
         """Render the figure directly to an `(H, W, 4)` `uint8` NumPy RGBA array (bypassing PNG encoding)."""
         self._flush_guide_queue()
+        eff_b = self._effective_backend(backend)
         eff_fast = fast
         if eff_fast is None:
-            eff_b = self._effective_backend(None)
             if eff_b == "wgpu-quality":
                 eff_fast = False
             elif eff_b == "wgpu-fast":
                 eff_fast = True
-        rgba = self._handle.to_rgba(dpi=dpi, fast=eff_fast)
+        if eff_b == "cpu":
+            rgba = self._handle.to_rgba(dpi=dpi, fast=eff_fast, backend="cpu")
+        else:
+            rgba = self._handle.to_rgba(dpi=dpi, fast=eff_fast)
         if self._external_slots:
             from .external import composite_rgba
 
@@ -4567,7 +4608,9 @@ class Figure:
             from .external import encode_rgba_to_png
 
             fast_flag = eff_b == "wgpu-fast"
-            return encode_rgba_to_png(self.to_rgba(dpi=dpi, fast=fast_flag))
+            return encode_rgba_to_png(
+                self.to_rgba(dpi=dpi, fast=fast_flag, backend=eff_b)
+            )
         return self._handle.to_png_with_backend(dpi=dpi, backend=eff_b)
 
     def render(
@@ -4589,6 +4632,18 @@ class Figure:
         """Render the figure to a standalone interactive HTML document."""
         self._flush_guide_queue()
         html = self._handle.to_html()
+        if self._external_slots:
+            from .external import composite_html
+
+            return composite_html(
+                html, self._external_slots, self._handle.layout_json()
+            )
+        return html
+
+    def to_embed_html(self) -> str:
+        """Render the figure to a self-contained, collision-free embeddable HTML fragment."""
+        self._flush_guide_queue()
+        html = self._handle.to_embed_html()
         if self._external_slots:
             from .external import composite_html
 
@@ -4718,8 +4773,8 @@ class Figure:
         return self.to_svg()
 
     def _repr_html_(self) -> str:
-        """Render a standalone interactive HTML document for notebook frontends."""
-        return self.to_html()
+        """Render a self-contained, collision-free interactive HTML fragment for notebook frontends."""
+        return self.to_embed_html()
 
     def _repr_mimebundle_(
         self,

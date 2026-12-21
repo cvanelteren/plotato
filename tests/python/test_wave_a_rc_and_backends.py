@@ -380,13 +380,31 @@ def test_to_theme_override_maps_all_supported_styling_keys() -> None:
 
 
 def test_builtin_backends_specs_and_switching() -> None:
-    expected = ["wgpu", "svg", "pdf", "typst", "html", "wasm", "gpui", "matplotlib"]
+    expected = [
+        "wgpu",
+        "cpu",
+        "svg",
+        "pdf",
+        "typst",
+        "html",
+        "wasm",
+        "gpui",
+        "matplotlib",
+    ]
     registered = backends.list_backends()
     for name in expected:
         assert name in registered
 
     assert backends.get_backend() == "wgpu"
     assert rc["backend"] == "wgpu"
+
+    cpu_spec = backends.get_backend_spec("cpu")
+    assert cpu_spec.name == "cpu"
+    assert cpu_spec.mime_type == "image/png"
+    assert cpu_spec.file_ext == ".png"
+    assert cpu_spec.interactive is False
+    for alias in ("cpu-raster", "tiny-skia", "skia"):
+        assert backends.get_backend_spec(alias).name == "cpu"
 
     wgpu_spec = backends.get_backend_spec()
     assert isinstance(wgpu_spec, backends.BackendSpec)
@@ -464,6 +482,10 @@ def test_render_figure_across_all_builtin_backends() -> None:
     png_bytes = backends.render_figure(fig, backend="wgpu")
     assert isinstance(png_bytes, bytes)
     assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n"
+
+    cpu_png_bytes = backends.render_figure(fig, backend="cpu")
+    assert isinstance(cpu_png_bytes, bytes)
+    assert cpu_png_bytes[:8] == b"\x89PNG\r\n\x1a\n"
 
     svg_str = backends.render_figure(fig, backend="svg")
     assert isinstance(svg_str, str)

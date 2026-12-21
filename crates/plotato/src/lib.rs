@@ -20,835 +20,57 @@
 //! fig.save("output.svg").unwrap();
 //! ```
 
-use std::ops::{Bound, Index, IndexMut, RangeBounds};
-use std::path::Path;
-use thiserror::Error;
+mod axes;
+mod error;
+mod figure;
+mod group;
+mod index;
 
+pub use axes::AxesHandle;
+pub use error::PlotatoError;
+pub use figure::{Figure, subplots};
+pub use group::AxesGroup;
+pub use index::AxesIndex;
+
+pub use chrono;
 pub use plotato_core::{
     AbcConfig, AbcLocation, AnnotationSpec, AxesConfig, AxesProjection, AxesSpec, BackendKind,
-    BoxGroupData, Camera3D, CardSpec, CelestialFrame, ColorNorm, ColorbarExtend, ColorbarInset,
-    ColorbarInsetLoc, CoreError, FigureSpec, FormatterSpec, GeoProjection, GridCell, GridSpec,
-    GuideSpec, GuideTarget, InsetSpec, Interpolation, LegendEntry, LegendLocation,
-    LegendSwatchKind, LocatorSpec, PanelSpec, PatchSpec, PolarConfig, RenderBackend, RenderOptions,
-    RenderOutput, SQRT3_OVER_2, ScaleKind, SecondaryAxisSpec, SeriesSpec, ShareMode, Side,
-    StepMode, TernaryConfig, ThemeOverride, ViolinGroupData, WcsSpec, add_curved_arrow,
-    add_rounded_rect, apply_card, apply_ternary_frame, barycentric_to_cartesian,
-    barycentric_to_cartesian_slice, cartesian_to_barycentric, cartesian_to_barycentric_slice,
-    is_dark_theme, rounded_rect_points,
+    BeeswarmConfig, BifurcationConfig, BlandAltmanConfig, BoxGroupData, Camera3D, CardSpec,
+    CelestialFrame, ChordConfig, ChordLayout, ChordSector, ColorNorm, ColorbarExtend,
+    ColorbarInset, ColorbarInsetLoc, CoreError, CurvedQuiverConfig, CurvedQuiverResult,
+    CurvedQuiverTrajectory, FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry,
+    FormatterSpec, GeoProjection, GridCell, GridSpec, GroupedBoxConfig, GroupedSeriesLayout,
+    GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, InsetSpec, IntegratorKind,
+    Interpolation, LegendEntry, LegendLocation, LegendSwatchKind, LocatorSpec, PanelSpec,
+    ParallelCoordsConfig, ParallelCoordsLayout, PatchSpec, PolarConfig, QqPlotConfig, RadarConfig,
+    RadarLayout, RaincloudConfig, RenderBackend, RenderOptions, RenderOutput, RidgelineConfig,
+    SQRT3_OVER_2, SankeyAlign, SankeyConfig, SankeyFlow, SankeyLayout, SankeyNodeLayout,
+    SankeyRibbonLayout, ScaleKind, SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpineOffset,
+    StabilityKind, StepMode, TernaryConfig, ThemeOverride, TrajectoryConfig, TreemapConfig,
+    TreemapRect, TwinKind, ViolinGroupData, ViolinSide, VolcanoConfig, WcsSpec, add_curved_arrow,
+    add_rounded_rect, apply_beeswarm, apply_beeswarm_with_theme, apply_bifurcation,
+    apply_bland_altman, apply_card, apply_chord, apply_curved_quiver, apply_fixed_points,
+    apply_forest, apply_grouped_boxplot, apply_grouped_violin, apply_parallel_coords, apply_qqplot,
+    apply_radar, apply_raincloud, apply_ridgeline, apply_sankey, apply_ternary_frame,
+    apply_trajectory, apply_treemap, apply_volcano, barycentric_to_cartesian,
+    barycentric_to_cartesian_slice, bilinear_sample, cartesian_to_barycentric,
+    cartesian_to_barycentric_slice, compute_beeswarm_offsets, compute_beeswarm_offsets_elliptical,
+    compute_curved_quiver, compute_dodged_positions, compute_sankey_layout, is_dark_theme,
+    norm_pdf, norm_ppf, rounded_rect_points, squarify_treemap,
 };
 pub use plotato_export_pdf::{PdfBackend, PdfError};
 pub use plotato_export_svg::{SvgBackend, SvgError};
 pub use plotato_export_typst::{TypstBackend, TypstError};
 pub use plotato_layout::{LayoutError, LayoutResult, Rect, solve_layout};
-pub use plotato_render_wgpu::{RgbaImage, WgpuError, WgpuFastBackend, WgpuQualityBackend};
+pub use plotato_render_wgpu::{
+    CpuRasterBackend, RgbaImage, WgpuError, WgpuFastBackend, WgpuQualityBackend,
+};
 pub use plotato_style::{
     Color, ColorCycle, Colormap, FontWeight, HatchPattern, LineStyle, MarkerShape, SpineVisibility,
     StyleError, TextAlign, Theme, TickDirection, parse_color, parse_color_with_cycle,
+    register_font_bytes, register_font_dir, register_font_file, registered_font_paths,
 };
 pub use plotato_wasm::{HtmlBackend, WasmError};
-
-/// Unified error type returned by the [`plotato`](crate) facade.
-#[derive(Debug, Error)]
-pub enum PlotatoError {
-    #[error("core error: {0}")]
-    Core(#[from] CoreError),
-    #[error("style error: {0}")]
-    Style(#[from] StyleError),
-    #[error("layout error: {0}")]
-    Layout(#[from] LayoutError),
-    #[error("svg export error: {0}")]
-    Svg(#[from] SvgError),
-    #[error("pdf export error: {0}")]
-    Pdf(#[from] PdfError),
-    #[error("typst export error: {0}")]
-    Typst(#[from] TypstError),
-    #[error("gpu render error: {0}")]
-    Wgpu(#[from] WgpuError),
-    #[error("html export error: {0}")]
-    Html(#[from] WasmError),
-    #[error("I/O error: {0}")]
-    Io(#[from] std::io::Error),
-    #[error("unknown axes index {0}")]
-    InvalidAxes(usize),
-    #[error("unknown axes cell ({row}, {col})")]
-    InvalidAxesCell { row: usize, col: usize },
-    #[error("unsupported output format: {0}")]
-    UnsupportedFormat(String),
-}
-
-/// Subplot selector accepted by [`Figure::axes`] and [`Figure::try_axes`].
-///
-/// Supports both 0-based flat row-major indexing (`usize`) and 0-based 2D
-/// `(row, col)` indexing (`(usize, usize)`), including spanning mosaic cells,
-/// mirroring Plotato's Python `axs[i]` / `axs[row, col]` interface.
-pub trait AxesIndex: Copy + std::fmt::Debug {
-    /// Resolve this selector to a concrete axes id within `spec`.
-    fn resolve(self, spec: &FigureSpec) -> Result<usize, PlotatoError>;
-}
-
-impl AxesIndex for usize {
-    fn resolve(self, spec: &FigureSpec) -> Result<usize, PlotatoError> {
-        if spec.axes_ref(self).is_some() {
-            Ok(self)
-        } else {
-            Err(PlotatoError::InvalidAxes(self))
-        }
-    }
-}
-
-impl AxesIndex for (usize, usize) {
-    fn resolve(self, spec: &FigureSpec) -> Result<usize, PlotatoError> {
-        let (row, col) = self;
-        if row >= spec.grid.nrows || col >= spec.grid.ncols {
-            return Err(PlotatoError::InvalidAxesCell { row, col });
-        }
-        if let Some(ax) = spec.axes.iter().find(|ax| {
-            row >= ax.cell.row
-                && row < ax.cell.row.saturating_add(ax.cell.rowspan)
-                && col >= ax.cell.col
-                && col < ax.cell.col.saturating_add(ax.cell.colspan)
-        }) {
-            return Ok(ax.id);
-        }
-        Err(PlotatoError::InvalidAxesCell { row, col })
-    }
-}
-
-/// High-level ergonomic Plotato figure builder and exporter.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Figure {
-    spec: FigureSpec,
-}
-
-impl Default for Figure {
-    fn default() -> Self {
-        subplots(1, 1)
-    }
-}
-
-impl From<FigureSpec> for Figure {
-    fn from(spec: FigureSpec) -> Self {
-        Self { spec }
-    }
-}
-
-impl From<Figure> for FigureSpec {
-    fn from(fig: Figure) -> Self {
-        fig.spec
-    }
-}
-
-/// Construct a new `nrows x ncols` [`Figure`] with UltraPlot defaults.
-pub fn subplots(nrows: usize, ncols: usize) -> Figure {
-    Figure {
-        spec: FigureSpec::subplots(nrows, ncols),
-    }
-}
-
-impl Figure {
-    /// Construct a new `nrows x ncols` figure (alias for [`subplots`]).
-    pub fn new(nrows: usize, ncols: usize) -> Self {
-        subplots(nrows, ncols)
-    }
-
-    /// Wrap an existing [`FigureSpec`].
-    pub fn from_spec(spec: FigureSpec) -> Self {
-        Self { spec }
-    }
-
-    /// Deserialize a figure from a JSON [`FigureSpec`].
-    pub fn from_json(json: &str) -> Result<Self, PlotatoError> {
-        let spec = FigureSpec::from_json(json).map_err(CoreError::from)?;
-        spec.validate()?;
-        Ok(Self { spec })
-    }
-
-    /// Serialize this figure to pretty-printed JSON.
-    pub fn to_json(&self) -> Result<String, PlotatoError> {
-        self.spec
-            .to_json()
-            .map_err(|e| PlotatoError::Core(CoreError::from(e)))
-    }
-
-    /// Borrow the underlying [`FigureSpec`].
-    pub fn spec(&self) -> &FigureSpec {
-        &self.spec
-    }
-
-    /// Mutably borrow the underlying [`FigureSpec`].
-    pub fn spec_mut(&mut self) -> &mut FigureSpec {
-        &mut self.spec
-    }
-
-    /// Consume this wrapper and return the underlying [`FigureSpec`].
-    pub fn into_spec(self) -> FigureSpec {
-        self.spec
-    }
-
-    /// Set the figure theme.
-    pub fn theme(&mut self, theme: Theme) -> &mut Self {
-        self.spec.theme = theme;
-        self
-    }
-
-    /// Set an explicit figure size `(width_in, height_in)` in inches.
-    pub fn size_in(&mut self, width_in: f64, height_in: f64) -> &mut Self {
-        self.spec.size_in = Some((width_in, height_in));
-        self
-    }
-
-    /// Set the default rasterization DPI used by [`Figure::save`] for `.png` files.
-    pub fn dpi(&mut self, dpi: f64) -> &mut Self {
-        self.spec.dpi = dpi;
-        self
-    }
-
-    /// Set the figure suptitle.
-    pub fn suptitle(&mut self, s: impl Into<String>) -> &mut Self {
-        self.spec.suptitle = Some(s.into());
-        self
-    }
-
-    /// Enable automatic panel lettering (e.g. `"a"`, `"(a)"`, `"A."`).
-    pub fn abc(&mut self, style: impl Into<String>) -> &mut Self {
-        self.spec.abc = Some(AbcConfig {
-            style: style.into(),
-            ..AbcConfig::default()
-        });
-        self
-    }
-
-    /// Obtain a chainable [`AxesHandle`] for subplot `idx` (0-based flat `usize` or 2D `(row, col)`).
-    ///
-    /// # Example
-    /// ```no_run
-    /// let mut fig = plotato::subplots(2, 2);
-    /// fig.axes(0).title("Top-left");
-    /// fig.axes((1, 1)).title("Bottom-right");
-    /// ```
-    ///
-    /// # Panics
-    /// Panics if `idx` does not match an axes id or grid cell in this figure.
-    /// Use [`Figure::try_axes`] for fallible access.
-    pub fn axes<I: AxesIndex>(&mut self, idx: I) -> AxesHandle<'_> {
-        let axes_id = idx.resolve(&self.spec).unwrap_or_else(|err| {
-            panic!(
-                "{err} (figure grid is {}x{} with {} axes)",
-                self.spec.grid.nrows,
-                self.spec.grid.ncols,
-                self.spec.axes.len()
-            )
-        });
-        AxesHandle {
-            spec: &mut self.spec,
-            axes_id,
-        }
-    }
-
-    /// Fallibly obtain a chainable [`AxesHandle`] for subplot `idx` (`usize` or `(row, col)`).
-    pub fn try_axes<I: AxesIndex>(&mut self, idx: I) -> Result<AxesHandle<'_>, PlotatoError> {
-        let axes_id = idx.resolve(&self.spec)?;
-        Ok(AxesHandle {
-            spec: &mut self.spec,
-            axes_id,
-        })
-    }
-
-    /// Broadcast formatting or plotting operations across every subplot in the figure.
-    pub fn all_axes(&mut self) -> AxesGroup<'_> {
-        let ids = self.spec.axes.iter().map(|ax| ax.id).collect();
-        AxesGroup {
-            spec: &mut self.spec,
-            axes_ids: ids,
-        }
-    }
-
-    /// Broadcast operations across all unique subplots intersecting `row` (0-based),
-    /// matching Python's `axs[row, :]`.
-    pub fn row(&mut self, row: usize) -> AxesGroup<'_> {
-        let mut ids = Vec::new();
-        for ax in &self.spec.axes {
-            if row >= ax.cell.row
-                && row < ax.cell.row.saturating_add(ax.cell.rowspan)
-                && !ids.contains(&ax.id)
-            {
-                ids.push(ax.id);
-            }
-        }
-        AxesGroup {
-            spec: &mut self.spec,
-            axes_ids: ids,
-        }
-    }
-
-    /// Broadcast operations across all unique subplots intersecting `col` (0-based),
-    /// matching Python's `axs[:, col]`.
-    pub fn col(&mut self, col: usize) -> AxesGroup<'_> {
-        let mut ids = Vec::new();
-        for ax in &self.spec.axes {
-            if col >= ax.cell.col
-                && col < ax.cell.col.saturating_add(ax.cell.colspan)
-                && !ids.contains(&ax.id)
-            {
-                ids.push(ax.id);
-            }
-        }
-        AxesGroup {
-            spec: &mut self.spec,
-            axes_ids: ids,
-        }
-    }
-
-    /// Broadcast operations across a 0-based flat slice of subplots (e.g. `fig.axes_slice(0..2)`),
-    /// matching Python's `axs[start:stop]`.
-    pub fn axes_slice<R: RangeBounds<usize>>(&mut self, range: R) -> AxesGroup<'_> {
-        let len = self.spec.axes.len();
-        let start = match range.start_bound() {
-            Bound::Included(&s) => s.min(len),
-            Bound::Excluded(&s) => s.saturating_add(1).min(len),
-            Bound::Unbounded => 0,
-        };
-        let end = match range.end_bound() {
-            Bound::Included(&e) => e.saturating_add(1).min(len),
-            Bound::Excluded(&e) => e.min(len),
-            Bound::Unbounded => len,
-        };
-        let ids = if start < end {
-            self.spec.axes[start..end].iter().map(|ax| ax.id).collect()
-        } else {
-            Vec::new()
-        };
-        AxesGroup {
-            spec: &mut self.spec,
-            axes_ids: ids,
-        }
-    }
-
-    /// Render this figure to publication vector SVG.
-    pub fn to_svg(&self) -> Result<String, PlotatoError> {
-        Ok(plotato_export_svg::render_svg(&self.spec)?)
-    }
-
-    /// Render this figure to RGBA8 PNG bytes at `dpi` via the `wgpu` GPU pipeline.
-    pub fn to_png(&self, dpi: f64) -> Result<Vec<u8>, PlotatoError> {
-        Ok(plotato_render_wgpu::render_png(&self.spec, dpi)?)
-    }
-
-    /// Render this figure to publication vector PDF bytes via `krilla`.
-    pub fn to_pdf(&self) -> Result<Vec<u8>, PlotatoError> {
-        Ok(plotato_export_pdf::render_pdf(&self.spec)?)
-    }
-
-    /// Render this figure to a standalone interactive HTML5 document.
-    pub fn to_html(&self) -> Result<String, PlotatoError> {
-        Ok(plotato_wasm::render_interactive_html(&self.spec)?)
-    }
-
-    /// Render this figure to a self-contained Typst document with native math typesetting.
-    pub fn to_typst(&self) -> Result<String, PlotatoError> {
-        Ok(plotato_export_typst::render_typst(&self.spec)?)
-    }
-
-    /// Save this figure to `path`, auto-dispatching on file extension:
-    /// `.png`, `.svg`, `.pdf`, `.html`/`.htm`, `.typ`, or `.json`.
-    pub fn save(&self, path: impl AsRef<Path>) -> Result<(), PlotatoError> {
-        let path = path.as_ref();
-        let ext = path
-            .extension()
-            .and_then(|e| e.to_str())
-            .map(|e| e.to_ascii_lowercase())
-            .unwrap_or_default();
-
-        match ext.as_str() {
-            "svg" => {
-                let svg = self.to_svg()?;
-                std::fs::write(path, svg)?;
-            }
-            "png" => {
-                let png = self.to_png(self.spec.dpi)?;
-                std::fs::write(path, png)?;
-            }
-            "pdf" => {
-                let pdf = self.to_pdf()?;
-                std::fs::write(path, pdf)?;
-            }
-            "html" | "htm" => {
-                let html = self.to_html()?;
-                std::fs::write(path, html)?;
-            }
-            "typ" => {
-                let typ = self.to_typst()?;
-                std::fs::write(path, typ)?;
-            }
-            "json" => {
-                let json = self.to_json()?;
-                std::fs::write(path, json)?;
-            }
-            other => {
-                return Err(PlotatoError::UnsupportedFormat(format!(
-                    "`.{other}` for `{}` (expected .png, .svg, .pdf, .html, .typ, or .json)",
-                    path.display()
-                )));
-            }
-        }
-        Ok(())
-    }
-}
-
-/// Chainable mutable handle to a single subplot within a [`Figure`].
-pub struct AxesHandle<'a> {
-    spec: &'a mut FigureSpec,
-    axes_id: usize,
-}
-
-impl<'a> AxesHandle<'a> {
-    /// Borrow the underlying [`AxesSpec`].
-    pub fn spec(&self) -> &AxesSpec {
-        self.spec
-            .axes_ref(self.axes_id)
-            .expect("AxesHandle references valid axes_id")
-    }
-
-    /// Mutably borrow the underlying [`AxesSpec`].
-    pub fn spec_mut(&mut self) -> &mut AxesSpec {
-        self.spec
-            .axes_mut(self.axes_id)
-            .expect("AxesHandle references valid axes_id")
-    }
-
-    /// Add a 2D line series using the next color in the active cycle.
-    pub fn plot(
-        &mut self,
-        x: impl AsRef<[f64]>,
-        y: impl AsRef<[f64]>,
-        label: Option<&str>,
-    ) -> &mut Self {
-        let theme = self.spec.effective_theme();
-        self.spec_mut()
-            .add_line(x.as_ref().to_vec(), y.as_ref().to_vec(), label, &theme);
-        self
-    }
-
-    /// Add a 2D scatter series using the next color in the active cycle.
-    pub fn scatter(
-        &mut self,
-        x: impl AsRef<[f64]>,
-        y: impl AsRef<[f64]>,
-        label: Option<&str>,
-    ) -> &mut Self {
-        let theme = self.spec.effective_theme();
-        self.spec_mut()
-            .add_scatter(x.as_ref().to_vec(), y.as_ref().to_vec(), label, &theme);
-        self
-    }
-
-    /// Add a vertical bar series with default bar width (`0.8`).
-    pub fn bar(
-        &mut self,
-        x: impl AsRef<[f64]>,
-        h: impl AsRef<[f64]>,
-        label: Option<&str>,
-    ) -> &mut Self {
-        self.bar_with_width(x, h, 0.8, label)
-    }
-
-    /// Add a vertical bar series with an explicit bar `width`.
-    pub fn bar_with_width(
-        &mut self,
-        x: impl AsRef<[f64]>,
-        h: impl AsRef<[f64]>,
-        width: f64,
-        label: Option<&str>,
-    ) -> &mut Self {
-        let theme = self.spec.effective_theme();
-        self.spec_mut().add_bar(
-            x.as_ref().to_vec(),
-            h.as_ref().to_vec(),
-            width,
-            label,
-            &theme,
-        );
-        self
-    }
-
-    /// Add a 2D heatmap (`nrows * ncols` row-major values) rendered with colormap `cmap`.
-    pub fn heatmap(
-        &mut self,
-        z: impl AsRef<[f64]>,
-        nrows: usize,
-        ncols: usize,
-        cmap: impl Into<String>,
-    ) -> &mut Self {
-        let ax = self.spec_mut();
-        let zorder = ax.series.len() as i32;
-        ax.series.push(SeriesSpec::Image {
-            data: z.as_ref().to_vec(),
-            nrows,
-            ncols,
-            extent: None,
-            colormap: cmap.into(),
-            vmin: None,
-            vmax: None,
-            origin_lower: false,
-            interpolation: Interpolation::Nearest,
-            alpha: 1.0,
-            label: None,
-            zorder,
-        });
-        self
-    }
-
-    /// Add a histogram series with `bins` bins.
-    pub fn histogram(
-        &mut self,
-        values: impl AsRef<[f64]>,
-        bins: usize,
-        label: Option<&str>,
-    ) -> &mut Self {
-        let theme = self.spec.effective_theme();
-        self.spec_mut()
-            .add_histogram(values.as_ref().to_vec(), bins, label, &theme);
-        self
-    }
-
-    /// Add a shaded region between `y1` and `y2`.
-    pub fn fill_between(
-        &mut self,
-        x: impl AsRef<[f64]>,
-        y1: impl AsRef<[f64]>,
-        y2: impl AsRef<[f64]>,
-        label: Option<&str>,
-    ) -> &mut Self {
-        let theme = self.spec.effective_theme();
-        self.spec_mut().add_fill_between(
-            x.as_ref().to_vec(),
-            y1.as_ref().to_vec(),
-            y2.as_ref().to_vec(),
-            label,
-            &theme,
-        );
-        self
-    }
-
-    /// Append a fully customized [`SeriesSpec`] directly to this axes.
-    pub fn add_series(&mut self, series: SeriesSpec) -> &mut Self {
-        self.spec_mut().add_series(series);
-        self
-    }
-
-    /// Set the subplot title.
-    pub fn title(&mut self, title: impl Into<String>) -> &mut Self {
-        self.spec_mut().set_title(title);
-        self
-    }
-
-    /// Set the x-axis label.
-    pub fn xlabel(&mut self, xlabel: impl Into<String>) -> &mut Self {
-        self.spec_mut().set_xlabel(xlabel);
-        self
-    }
-
-    /// Set the y-axis label.
-    pub fn ylabel(&mut self, ylabel: impl Into<String>) -> &mut Self {
-        self.spec_mut().set_ylabel(ylabel);
-        self
-    }
-
-    /// Set explicit x-axis limits `(lo, hi)`.
-    pub fn xlim(&mut self, lo: f64, hi: f64) -> &mut Self {
-        self.spec_mut().set_xlim(lo, hi);
-        self
-    }
-
-    /// Set explicit y-axis limits `(lo, hi)`.
-    pub fn ylim(&mut self, lo: f64, hi: f64) -> &mut Self {
-        self.spec_mut().set_ylim(lo, hi);
-        self
-    }
-
-    /// Set the x-axis scale (e.g. `ScaleKind::Linear`, `ScaleKind::Log { base: 10.0 }`).
-    pub fn xscale(&mut self, scale: ScaleKind) -> &mut Self {
-        self.spec_mut().config.xscale = scale;
-        self
-    }
-
-    /// Set the y-axis scale.
-    pub fn yscale(&mut self, scale: ScaleKind) -> &mut Self {
-        self.spec_mut().config.yscale = scale;
-        self
-    }
-
-    /// Toggle major grid lines on both x and y axes.
-    pub fn grid(&mut self, visible: bool) -> &mut Self {
-        let ax = self.spec_mut();
-        ax.config.grid_x = Some(visible);
-        ax.config.grid_y = Some(visible);
-        self
-    }
-
-    /// Attach an automatic legend for this subplot at `loc`.
-    pub fn legend(&mut self, loc: LegendLocation) -> &mut Self {
-        let id = self.axes_id;
-        self.spec.add_legend(GuideTarget::Axes(id), loc, None, None);
-        self
-    }
-
-    /// Attach a colorbar to this subplot on `side`.
-    pub fn colorbar(
-        &mut self,
-        side: Side,
-        cmap: impl Into<String>,
-        vmin: f64,
-        vmax: f64,
-        label: Option<&str>,
-    ) -> &mut Self {
-        let id = self.axes_id;
-        self.spec
-            .add_colorbar(GuideTarget::Axes(id), side, cmap, vmin, vmax, label);
-        self
-    }
-
-    /// Configure this subplot as a native ternary simplex diagram using `cfg`.
-    pub fn ternary(&mut self, cfg: TernaryConfig) -> &mut Self {
-        let dark = is_dark_theme(&self.spec.effective_theme());
-        apply_ternary_frame(self.spec_mut(), &cfg, dark);
-        self
-    }
-
-    /// Project barycentric `(t, l, r)` samples onto the equilateral simplex and plot as scatter points.
-    pub fn ternary_scatter(
-        &mut self,
-        t: impl AsRef<[f64]>,
-        l: impl AsRef<[f64]>,
-        r: impl AsRef<[f64]>,
-    ) -> &mut Self {
-        let (x, y) = barycentric_to_cartesian_slice(t.as_ref(), l.as_ref(), r.as_ref(), None);
-        self.scatter(&x, &y, None)
-    }
-
-    /// Project barycentric `(t, l, r)` coordinates onto the equilateral simplex and plot as a line.
-    pub fn ternary_plot(
-        &mut self,
-        t: impl AsRef<[f64]>,
-        l: impl AsRef<[f64]>,
-        r: impl AsRef<[f64]>,
-    ) -> &mut Self {
-        let (x, y) = barycentric_to_cartesian_slice(t.as_ref(), l.as_ref(), r.as_ref(), None);
-        self.plot(&x, &y, None)
-    }
-
-    /// Draw a structured rounded callout card with `title` and `body` at `(x, y, w, h)`.
-    pub fn card(
-        &mut self,
-        x: f64,
-        y: f64,
-        w: f64,
-        h: f64,
-        title: impl Into<String>,
-        body: impl Into<String>,
-    ) -> &mut Self {
-        let mut spec = CardSpec::new(x, y, w, h);
-        let t = title.into();
-        let b = body.into();
-        if !t.is_empty() {
-            spec.title = Some(t);
-        }
-        if !b.is_empty() {
-            spec.body = Some(b);
-        }
-        self.card_spec(spec)
-    }
-
-    /// Draw a fully customized [`CardSpec`] callout card natively on this subplot.
-    pub fn card_spec(&mut self, card: CardSpec) -> &mut Self {
-        let dark = is_dark_theme(&self.spec.effective_theme());
-        apply_card(self.spec_mut(), &card, dark);
-        self
-    }
-
-    /// Draw a rounded rectangle polygon patch using the next color in the active cycle.
-    pub fn rounded_rect(&mut self, x: f64, y: f64, w: f64, h: f64, radius: f64) -> &mut Self {
-        let theme = self.spec.effective_theme();
-        let ax = self.spec_mut();
-        let fc = ax.next_cycle_color(&theme);
-        add_rounded_rect(
-            ax,
-            x,
-            y,
-            w,
-            h,
-            radius,
-            fc,
-            Some(theme.patch_edgecolor),
-            theme.patch_linewidth,
-            0.9,
-            12,
-        );
-        self
-    }
-
-    /// Draw a quadratic-Bezier curved arrow from `start` to `end` with curvature `rad`.
-    pub fn curved_arrow(&mut self, start: (f64, f64), end: (f64, f64), rad: f64) -> &mut Self {
-        let theme = self.spec.effective_theme();
-        let ax = self.spec_mut();
-        let color = ax.next_cycle_color(&theme);
-        add_curved_arrow(
-            ax,
-            start,
-            end,
-            rad,
-            color,
-            theme.line_width,
-            0.0,
-            0.0,
-            0.95,
-            24,
-        );
-        self
-    }
-}
-
-impl Index<usize> for Figure {
-    type Output = AxesSpec;
-
-    fn index(&self, idx: usize) -> &Self::Output {
-        let id = idx
-            .resolve(&self.spec)
-            .unwrap_or_else(|err| panic!("{err} (figure has {} axes)", self.spec.axes.len()));
-        self.spec.axes_ref(id).expect("resolved axes id exists")
-    }
-}
-
-impl IndexMut<usize> for Figure {
-    fn index_mut(&mut self, idx: usize) -> &mut Self::Output {
-        let id = idx
-            .resolve(&self.spec)
-            .unwrap_or_else(|err| panic!("{err} (figure has {} axes)", self.spec.axes.len()));
-        self.spec.axes_mut(id).expect("resolved axes id exists")
-    }
-}
-
-impl Index<(usize, usize)> for Figure {
-    type Output = AxesSpec;
-
-    fn index(&self, idx: (usize, usize)) -> &Self::Output {
-        let id = idx.resolve(&self.spec).unwrap_or_else(|err| {
-            panic!(
-                "{err} (figure grid is {}x{})",
-                self.spec.grid.nrows, self.spec.grid.ncols
-            )
-        });
-        self.spec.axes_ref(id).expect("resolved axes id exists")
-    }
-}
-
-impl IndexMut<(usize, usize)> for Figure {
-    fn index_mut(&mut self, idx: (usize, usize)) -> &mut Self::Output {
-        let id = idx.resolve(&self.spec).unwrap_or_else(|err| {
-            panic!(
-                "{err} (figure grid is {}x{})",
-                self.spec.grid.nrows, self.spec.grid.ncols
-            )
-        });
-        self.spec.axes_mut(id).expect("resolved axes id exists")
-    }
-}
-
-/// Chainable broadcasting handle across a group of subplots (all axes, a row, a column, or a slice).
-pub struct AxesGroup<'a> {
-    spec: &'a mut FigureSpec,
-    axes_ids: Vec<usize>,
-}
-
-impl<'a> AxesGroup<'a> {
-    /// Number of subplots targeted by this group.
-    pub fn len(&self) -> usize {
-        self.axes_ids.len()
-    }
-
-    /// Returns `true` if no subplots matched the selector.
-    pub fn is_empty(&self) -> bool {
-        self.axes_ids.is_empty()
-    }
-
-    /// Apply a custom closure to each subplot handle in this group.
-    pub fn each(&mut self, mut f: impl FnMut(&mut AxesHandle<'_>)) -> &mut Self {
-        for &axes_id in &self.axes_ids {
-            let mut handle = AxesHandle {
-                spec: self.spec,
-                axes_id,
-            };
-            f(&mut handle);
-        }
-        self
-    }
-
-    /// Broadcast a subplot title across all subplots in this group.
-    pub fn title(&mut self, title: impl Into<String>) -> &mut Self {
-        let title = title.into();
-        self.each(|ax| {
-            ax.title(title.clone());
-        })
-    }
-
-    /// Broadcast an x-axis label across all subplots in this group.
-    pub fn xlabel(&mut self, xlabel: impl Into<String>) -> &mut Self {
-        let xlabel = xlabel.into();
-        self.each(|ax| {
-            ax.xlabel(xlabel.clone());
-        })
-    }
-
-    /// Broadcast a y-axis label across all subplots in this group.
-    pub fn ylabel(&mut self, ylabel: impl Into<String>) -> &mut Self {
-        let ylabel = ylabel.into();
-        self.each(|ax| {
-            ax.ylabel(ylabel.clone());
-        })
-    }
-
-    /// Broadcast explicit x-axis limits across all subplots in this group.
-    pub fn xlim(&mut self, lo: f64, hi: f64) -> &mut Self {
-        self.each(|ax| {
-            ax.xlim(lo, hi);
-        })
-    }
-
-    /// Broadcast explicit y-axis limits across all subplots in this group.
-    pub fn ylim(&mut self, lo: f64, hi: f64) -> &mut Self {
-        self.each(|ax| {
-            ax.ylim(lo, hi);
-        })
-    }
-
-    /// Broadcast an x-axis scale across all subplots in this group.
-    pub fn xscale(&mut self, scale: ScaleKind) -> &mut Self {
-        self.each(|ax| {
-            ax.xscale(scale.clone());
-        })
-    }
-
-    /// Broadcast a y-axis scale across all subplots in this group.
-    pub fn yscale(&mut self, scale: ScaleKind) -> &mut Self {
-        self.each(|ax| {
-            ax.yscale(scale.clone());
-        })
-    }
-
-    /// Broadcast major grid visibility across all subplots in this group.
-    pub fn grid(&mut self, visible: bool) -> &mut Self {
-        self.each(|ax| {
-            ax.grid(visible);
-        })
-    }
-
-    /// Broadcast an automatic legend across all subplots in this group.
-    pub fn legend(&mut self, loc: LegendLocation) -> &mut Self {
-        self.each(|ax| {
-            ax.legend(loc);
-        })
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -925,10 +147,21 @@ mod tests {
         assert!(svg.contains("Multi-Subplot Facade Verification"));
         assert!(svg.contains("(a)"));
 
-        // PNG
+        // PNG (GPU + CPU)
         let png = fig.to_png(100.0).expect("to_png should succeed");
         assert!(png.len() > 200);
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+
+        let png_cpu = fig.to_png_cpu(100.0).expect("to_png_cpu should succeed");
+        assert!(png_cpu.len() > 200);
+        assert_eq!(&png_cpu[..8], b"\x89PNG\r\n\x1a\n");
+
+        let rgba_cpu = fig.to_rgba_cpu(100.0).expect("to_rgba_cpu should succeed");
+        assert!(rgba_cpu.width > 0 && rgba_cpu.height > 0);
+        assert_eq!(
+            rgba_cpu.pixels.len(),
+            (rgba_cpu.width * rgba_cpu.height * 4) as usize
+        );
 
         // PDF
         let pdf = fig.to_pdf().expect("to_pdf should succeed");
@@ -1134,7 +367,7 @@ mod tests {
             assert_eq!(fig[i].config.grid_y, Some(true));
         }
 
-        // Spanning mosaic cell resolves from every covered (row, col)
+        // Spanning mosaic cell resolves from every covered (row, col) and positional usize
         let mut mosaic_spec = FigureSpec::subplots(2, 2);
         mosaic_spec.axes.remove(1);
         mosaic_spec.axes[0].cell.colspan = 2;
@@ -1143,5 +376,1136 @@ mod tests {
         assert_eq!(mosaic[(0, 0)].config.title.as_deref(), Some("Top Span"));
         assert_eq!(mosaic[(0, 1)].config.title.as_deref(), Some("Top Span"));
         assert_eq!(mosaic.row(0).len(), 1);
+
+        // Positional usize indexing works cleanly on mosaic figures with removed cells
+        mosaic.axes(1).title("Bottom Left Mosaic");
+        mosaic.axes(2).title("Bottom Right Mosaic");
+        assert_eq!(mosaic[1].id, 2);
+        assert_eq!(
+            mosaic[1].config.title.as_deref(),
+            Some("Bottom Left Mosaic")
+        );
+        assert_eq!(mosaic[2].id, 3);
+        assert_eq!(
+            mosaic[2].config.title.as_deref(),
+            Some("Bottom Right Mosaic")
+        );
+        assert!(matches!(
+            mosaic.try_axes(3),
+            Err(PlotatoError::InvalidAxes(3))
+        ));
+
+        // Explicit ID lookup resolves by axes id (and rejects removed id 1)
+        assert!(matches!(
+            mosaic.try_axes_by_id(1),
+            Err(PlotatoError::InvalidAxes(1))
+        ));
+        mosaic.axes_by_id(2).xlabel("By ID");
+        assert_eq!(mosaic[1].config.xlabel.as_deref(), Some("By ID"));
+    }
+
+    #[test]
+    fn categorical_beeswarm_grouped_box_and_grouped_violin_export() {
+        let mut fig = subplots(1, 3);
+        fig.size_in(10.5, 3.6);
+
+        let g0 = [1.0, 1.05, 1.1, 1.12, 1.4, 1.9, 2.1];
+        let g1 = [2.0, 2.02, 2.04, 2.1, 2.5, 2.7];
+        fig.axes(0)
+            .beeswarm(&[("Ctrl", &g0), ("Drug", &g1)], &BeeswarmConfig::default())
+            .title("Beeswarm");
+
+        let cats = ["Q1", "Q2", "Q3"];
+        let b_a0 = [1.0, 1.5, 2.0, 2.5, 3.0];
+        let b_a1 = [1.8, 2.2, 2.7, 3.1, 3.6];
+        let b_a2 = [2.4, 2.9, 3.3, 3.8, 4.2];
+        let b_b0 = [1.4, 1.9, 2.3, 2.8, 3.4];
+        let b_b1 = [2.1, 2.6, 3.0, 3.5, 4.0];
+        let b_b2 = [2.7, 3.1, 3.6, 4.1, 4.6];
+        let h_a: [&[f64]; 3] = [&b_a0, &b_a1, &b_a2];
+        let h_b: [&[f64]; 3] = [&b_b0, &b_b1, &b_b2];
+
+        fig.axes(1)
+            .grouped_boxplot(
+                &cats,
+                &[("Run A", &h_a), ("Run B", &h_b)],
+                &GroupedBoxConfig::default(),
+            )
+            .title("Grouped Box")
+            .legend(LegendLocation::UpperLeft);
+
+        fig.axes(2)
+            .grouped_violin(
+                &cats,
+                &[("Run A", &h_a), ("Run B", &h_b)],
+                &GroupedViolinConfig::default(),
+            )
+            .title("Grouped Violin")
+            .legend(LegendLocation::UpperLeft);
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.contains("Beeswarm"));
+        assert!(svg.contains("Grouped Box"));
+        assert!(svg.contains("Grouped Violin"));
+        assert!(svg.contains("Run A"));
+        assert!(svg.contains("Ctrl"));
+
+        let pdf = fig.to_pdf().expect("to_pdf");
+        assert!(pdf.starts_with(b"%PDF-"));
+    }
+
+    #[test]
+    fn flow_and_vector_plots_export_svg_pdf_typst_html() {
+        let mut fig = subplots(1, 3);
+        fig.size_in(12.0, 4.0);
+
+        // 0: Squarified treemap
+        fig.axes(0)
+            .treemap_config(
+                &["Compute", "Storage", "Network", "Cache"],
+                [48.0, 26.0, 16.0, 10.0],
+                TreemapConfig {
+                    show_values: true,
+                    ..TreemapConfig::default()
+                },
+            )
+            .title("Treemap");
+
+        // 1: Layered Sankey
+        let flows = vec![
+            SankeyFlow::new("Budget", "Engineering", 6.0),
+            SankeyFlow::new("Budget", "Research", 4.0),
+            SankeyFlow::new("Engineering", "Core", 4.0),
+            SankeyFlow::new("Engineering", "Tooling", 2.0),
+            SankeyFlow::new("Research", "Core", 2.5),
+            SankeyFlow::new("Research", "Lab", 1.5),
+        ];
+        fig.axes(1)
+            .sankey_config(
+                &flows,
+                SankeyConfig {
+                    show_flow_labels: true,
+                    show_values: true,
+                    ..SankeyConfig::default()
+                },
+            )
+            .title("Sankey");
+
+        // 2: Curved quiver vortex
+        let n = 10usize;
+        let xg: Vec<f64> = (0..n)
+            .map(|i| -2.0 + 4.0 * (i as f64) / ((n - 1) as f64))
+            .collect();
+        let yg = xg.clone();
+        let mut u = vec![0.0; n * n];
+        let mut v = vec![0.0; n * n];
+        for r in 0..n {
+            for c in 0..n {
+                u[r * n + c] = -yg[r];
+                v[r * n + c] = xg[c];
+            }
+        }
+        fig.axes(2)
+            .curved_quiver_config(
+                &xg,
+                &yg,
+                &u,
+                &v,
+                CurvedQuiverConfig {
+                    grains: Some((6, 6)),
+                    colormap: Some("Viridis".to_string()),
+                    ..CurvedQuiverConfig::default()
+                },
+            )
+            .title("Curved Quiver");
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.contains("Compute"));
+        assert!(svg.contains("Budget"));
+        assert!(svg.contains("Curved Quiver"));
+
+        let pdf = fig.to_pdf().expect("to_pdf");
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        let typst = fig.to_typst().expect("to_typst");
+        assert!(typst.contains("#set page("));
+        assert!(typst.contains("Compute"));
+        assert!(typst.contains("Budget"));
+
+        let html = fig.to_html().expect("to_html");
+        assert!(html.starts_with("<!doctype html>"));
+        assert!(html.contains("Compute"));
+        assert!(html.contains("Budget"));
+    }
+
+    #[test]
+    fn figure_to_embed_html_and_to_html_roundtrip() {
+        let mut fig = subplots(1, 1);
+        fig.suptitle("Embed Facade Check");
+        fig.axes(0)
+            .plot(&[0.0, 1.0, 2.0], &[1.0, 3.0, 2.0], Some("Signal"))
+            .legend(LegendLocation::UpperLeft);
+
+        let full = fig.to_html().expect("to_html");
+        assert!(full.starts_with("<!doctype html>"));
+        assert!(full.contains("class=\"plotato-embed\""));
+
+        let embed = fig.to_embed_html().expect("to_embed_html");
+        assert!(
+            embed
+                .trim_start()
+                .starts_with("<div class=\"plotato-embed\"")
+        );
+        assert!(!embed.to_ascii_lowercase().contains("<!doctype"));
+        assert!(!embed.to_ascii_lowercase().contains("<html"));
+        assert!(embed.contains("data-mp-action=\"download-png\""));
+    }
+
+    #[test]
+    fn raincloud_and_ridgeline_export_svg_pdf_typst_html_and_cpu_png() {
+        let mut fig = subplots(1, 2);
+        fig.size_in(10.0, 4.2);
+
+        let g0: Vec<f64> = (0..48)
+            .map(|i| -1.2 + 2.4 * (i as f64 / 47.0) + ((i * 5) % 4) as f64 * 0.08)
+            .collect();
+        let g1: Vec<f64> = (0..48)
+            .map(|i| 0.4 + 2.8 * (i as f64 / 47.0) + ((i * 7) % 5) as f64 * 0.07)
+            .collect();
+        let g2: Vec<f64> = (0..48)
+            .map(|i| 1.8 + 2.2 * (i as f64 / 47.0) - ((i * 3) % 4) as f64 * 0.09)
+            .collect();
+        let groups: [(&str, &[f64]); 3] = [("Baseline", &g0), ("Dose A", &g1), ("Dose B", &g2)];
+
+        fig.axes(0)
+            .raincloud(
+                &groups,
+                &RaincloudConfig {
+                    horizontal: true,
+                    show_means: true,
+                    ..RaincloudConfig::default()
+                },
+            )
+            .title("Raincloud Distribution")
+            .xlabel("Response");
+
+        fig.axes(1)
+            .ridgeline(
+                &groups,
+                &RidgelineConfig {
+                    overlap: 1.5,
+                    show_medians: true,
+                    colormap: Some("Viridis".to_string()),
+                    ..RidgelineConfig::default()
+                },
+            )
+            .title("Ridgeline Density")
+            .xlabel("Response");
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.contains("Raincloud Distribution"));
+        assert!(svg.contains("Ridgeline Density"));
+        assert!(svg.contains("Baseline"));
+        assert!(svg.contains("Dose B"));
+
+        let pdf = fig.to_pdf().expect("to_pdf");
+        assert!(pdf.starts_with(b"%PDF-"));
+        assert!(pdf.len() > 500);
+
+        let typst = fig.to_typst().expect("to_typst");
+        assert!(typst.contains("#set page("));
+        assert!(typst.contains("Raincloud Distribution"));
+        assert!(typst.contains("Ridgeline Density"));
+
+        let html = fig.to_html().expect("to_html");
+        assert!(html.starts_with("<!doctype html>"));
+        assert!(html.contains("Raincloud Distribution"));
+
+        let png = fig.to_png_cpu(110.0).expect("to_png_cpu");
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+        assert!(png.len() > 500);
+    }
+
+    #[test]
+    fn stat_pub_plots_export_svg_pdf_typst_html_and_png_cpu() {
+        let mut fig = subplots(2, 2);
+        fig.size_in(10.0, 8.0)
+            .suptitle("Statistical Publication Suite")
+            .share(ShareMode::None);
+
+        // 0: Volcano
+        let fc = [-2.5, -1.6, -0.4, 0.1, 0.7, 1.8, 3.2];
+        let pv = [1e-6, 0.008, 0.02, 0.7, 0.2, 0.003, 1e-8];
+        let genes = ["TP53", "BRCA1", "ACTB", "GAPDH", "MYC", "EGFR", "HER2"];
+        fig.axes(0)
+            .volcano(&fc, &pv, Some(&genes), &VolcanoConfig::default())
+            .title("Volcano Plot")
+            .legend(LegendLocation::UpperLeft);
+
+        // 1: Forest
+        let entries = vec![
+            ForestEntry::new("Alpha 2021", 1.35, 1.05, 1.72).with_weight(14.0),
+            ForestEntry::new("Beta 2022", 1.18, 0.94, 1.48).with_weight(25.0),
+            ForestEntry::new("Gamma 2023", 1.56, 1.15, 2.10).with_weight(10.0),
+        ];
+        fig.axes(1)
+            .forest(
+                &entries,
+                &ForestConfig {
+                    null_value: 1.0,
+                    show_pooled: true,
+                    ..ForestConfig::default()
+                },
+            )
+            .title("Meta-Analysis Forest");
+
+        // 2: Q-Q Plot
+        let samples: Vec<f64> = (0..32)
+            .map(|i| {
+                let p = (i as f64 + 0.5) / 32.0;
+                1.5 * norm_ppf(p) + 0.4
+            })
+            .collect();
+        fig.axes(2)
+            .qqplot(&samples, &QqPlotConfig::default())
+            .title("Normal Q-Q");
+
+        // 3: Bland-Altman
+        let m1 = [10.1, 12.4, 14.8, 17.2, 19.5, 21.8, 24.0, 26.3];
+        let m2 = [9.7, 12.1, 14.3, 16.5, 19.0, 21.4, 23.2, 25.7];
+        fig.axes(3)
+            .bland_altman(&m1, &m2, &BlandAltmanConfig::default())
+            .title("Bland-Altman");
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.contains("HER2"));
+        assert!(svg.contains("Alpha 2021"));
+        assert!(svg.contains("Theoretical Quantiles"));
+        assert!(svg.contains("Mean:"));
+
+        let pdf = fig.to_pdf().expect("to_pdf");
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        let typst = fig.to_typst().expect("to_typst");
+        assert!(typst.contains("#set page("));
+        assert!(typst.contains("Volcano Plot"));
+
+        let html = fig.to_html().expect("to_html");
+        assert!(html.starts_with("<!doctype html>"));
+        assert!(html.contains("Meta-Analysis Forest"));
+
+        let png_cpu = fig.to_png_cpu(100.0).expect("to_png_cpu");
+        assert_eq!(&png_cpu[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn circular_and_multidim_plots_export_svg_pdf_typst_html_png_cpu() {
+        let mut fig = subplots(1, 3);
+        fig.size_in(12.5, 4.2);
+
+        // 0: Native Chord Diagram
+        let chord_mat = [
+            0.0, 5.0, 2.0, 1.0, //
+            3.0, 0.0, 4.0, 2.0, //
+            1.0, 6.0, 0.0, 3.0, //
+            2.0, 1.0, 3.0, 0.0, //
+        ];
+        fig.axes(0)
+            .chord(
+                &chord_mat,
+                4,
+                &["North", "East", "South", "West"],
+                &ChordConfig::default(),
+            )
+            .title("Trade Flows");
+
+        // 1: Parallel Coordinates (curved)
+        let cols = ["Sepal L", "Sepal W", "Petal L", "Petal W"];
+        let r0 = [5.1, 3.5, 1.4, 0.2];
+        let r1 = [4.9, 3.0, 1.4, 0.2];
+        let r2 = [7.0, 3.2, 4.7, 1.4];
+        let r3 = [6.3, 3.3, 6.0, 2.5];
+        let rows: [&[f64]; 4] = [&r0, &r1, &r2, &r3];
+        fig.axes(1)
+            .parallel_coords(
+                &cols,
+                &rows,
+                &[0, 0, 1, 2],
+                &["Setosa", "Versicolor", "Virginica"],
+                &ParallelCoordsConfig {
+                    curved: true,
+                    ..ParallelCoordsConfig::default()
+                },
+            )
+            .title("Iris Parallel")
+            .legend(LegendLocation::UpperRight);
+
+        // 2: Radar / Spider Chart
+        let s_a = [0.9, 0.75, 0.85, 0.65, 0.8];
+        let s_b = [0.65, 0.92, 0.7, 0.9, 0.72];
+        fig.axes(2)
+            .radar(
+                &["Acc", "Speed", "Mem", "Robust", "Scale"],
+                &[("Model A", &s_a), ("Model B", &s_b)],
+                &RadarConfig::default(),
+            )
+            .title("Model Profile")
+            .legend(LegendLocation::UpperRight);
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.contains("North"));
+        assert!(svg.contains("Sepal L"));
+        assert!(svg.contains("Setosa"));
+        assert!(svg.contains("Speed"));
+        assert!(svg.contains("Model A"));
+
+        let pdf = fig.to_pdf().expect("to_pdf");
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        let typst = fig.to_typst().expect("to_typst");
+        assert!(typst.contains("#set page("));
+        assert!(typst.contains("North"));
+        assert!(typst.contains("Model A"));
+
+        let html = fig.to_html().expect("to_html");
+        assert!(html.starts_with("<!doctype html>"));
+        assert!(html.contains("Trade Flows"));
+
+        let png_cpu = fig.to_png_cpu(96.0).expect("to_png_cpu");
+        assert!(png_cpu.len() > 200);
+        assert_eq!(&png_cpu[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn dynamical_systems_primitives_export_all_backends() {
+        let mut fig = subplots(1, 3);
+        fig.size_in(12.0, 4.0)
+            .suptitle("Dynamical Systems Suite")
+            .share(ShareMode::None);
+
+        // 0: Fixed points (all 4 stability kinds + labels + legend)
+        let pts = vec![
+            FixedPoint::new(-1.0, 0.0, StabilityKind::Stable).with_label("Sink"),
+            FixedPoint::new(0.0, 0.0, StabilityKind::Unstable).with_label("Source"),
+            FixedPoint::new(1.0, 0.0, StabilityKind::Saddle).with_label("Saddle"),
+            FixedPoint::new(2.0, 0.5, StabilityKind::Bifurcation).with_label("Fold"),
+        ];
+        fig.axes(0)
+            .fixed_points(
+                &pts,
+                &FixedPointsConfig {
+                    show_legend: true,
+                    ..FixedPointsConfig::default()
+                },
+            )
+            .title("Equilibria")
+            .legend(LegendLocation::UpperLeft);
+
+        // 1: Pitchfork / transcritical bifurcation diagram
+        let r: Vec<f64> = (-20..=20).map(|i| i as f64 * 0.1).collect();
+        let y0 = vec![0.0; r.len()];
+        let st0: Vec<bool> = r.iter().map(|&rv| rv < 0.0).collect();
+        let r_pos: Vec<f64> = (0..=20).map(|i| i as f64 * 0.1).collect();
+        let y_pos: Vec<f64> = r_pos.iter().map(|&rv| rv.sqrt()).collect();
+        let y_neg: Vec<f64> = r_pos.iter().map(|&rv| -rv.sqrt()).collect();
+        let st_pos = vec![true; r_pos.len()];
+
+        fig.axes(1)
+            .bifurcation(&r, &y0, &st0, &BifurcationConfig::default())
+            .bifurcation(
+                &r_pos,
+                &y_pos,
+                &st_pos,
+                &BifurcationConfig {
+                    stable_label: None,
+                    unstable_label: None,
+                    ..BifurcationConfig::default()
+                },
+            )
+            .bifurcation(
+                &r_pos,
+                &y_neg,
+                &st_pos,
+                &BifurcationConfig {
+                    stable_label: None,
+                    unstable_label: None,
+                    ..BifurcationConfig::default()
+                },
+            )
+            .title("Pitchfork Bifurcation")
+            .legend(LegendLocation::UpperLeft);
+
+        // 2: Phase-space spiral trajectory with directional arrowheads & endpoints
+        let t: Vec<f64> = (0..120).map(|i| i as f64 * 0.08).collect();
+        let tx: Vec<f64> = t.iter().map(|&tv| (-0.15 * tv).exp() * tv.cos()).collect();
+        let ty: Vec<f64> = t.iter().map(|&tv| (-0.15 * tv).exp() * tv.sin()).collect();
+        fig.axes(2)
+            .trajectory(
+                &tx,
+                &ty,
+                &TrajectoryConfig {
+                    n_arrows: 4,
+                    start_marker: true,
+                    end_marker: true,
+                    label: Some("Spiral".to_string()),
+                    ..TrajectoryConfig::default()
+                },
+            )
+            .title("Phase Trajectory")
+            .legend(LegendLocation::UpperRight);
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.contains("Sink"));
+        assert!(svg.contains("Saddle"));
+        assert!(svg.contains("Fold"));
+        assert!(svg.contains("Pitchfork Bifurcation"));
+        assert!(svg.contains("Spiral"));
+
+        let pdf = fig.to_pdf().expect("to_pdf");
+        assert!(pdf.starts_with(b"%PDF-"));
+
+        let typst = fig.to_typst().expect("to_typst");
+        assert!(typst.contains("#set page("));
+        assert!(typst.contains("Equilibria"));
+        assert!(typst.contains("Pitchfork Bifurcation"));
+
+        let html = fig.to_html().expect("to_html");
+        assert!(html.starts_with("<!doctype html>"));
+        assert!(html.contains("Phase Trajectory"));
+
+        let png_cpu = fig.to_png_cpu(96.0).expect("to_png_cpu");
+        assert!(png_cpu.len() > 200);
+        assert_eq!(&png_cpu[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    // ── Wave 4B UltraPlot Ergonomics & Chrono Tests ──────────────────────────
+
+    #[test]
+    fn subaxes_twinx_twiny_panel_and_inset_render_cleanly() {
+        let mut fig = subplots(1, 2);
+        fig.size_in(9.5, 4.2).share(ShareMode::None);
+
+        // Subplot 0: host + twinx + twiny + extra twinx
+        {
+            let mut ax0 = fig.axes(0);
+            ax0.plot(
+                &[0.0, 1.0, 2.0, 3.0],
+                &[1.0, 2.5, 2.0, 3.2],
+                Some("Primary"),
+            )
+            .xlabel("X")
+            .ylabel("Primary Y")
+            .title("Twins & Inset");
+
+            let tx_id = {
+                let mut tx = ax0.twinx();
+                tx.plot(
+                    &[0.0, 1.0, 2.0, 3.0],
+                    &[100.0, 220.0, 180.0, 310.0],
+                    Some("Right Y"),
+                )
+                .ylabel("Secondary Y");
+                tx.id()
+            };
+            let ty_id = {
+                let mut ty = ax0.twiny();
+                ty.plot(
+                    &[10.0, 20.0, 30.0, 40.0],
+                    &[1.2, 2.1, 2.8, 3.0],
+                    Some("Top X"),
+                )
+                .xlabel("Secondary X");
+                ty.id()
+            };
+            let extra_tx_id = {
+                let mut tx2 = ax0.twinx();
+                tx2.plot(
+                    &[0.0, 1.0, 2.0, 3.0],
+                    &[0.1, 0.4, 0.3, 0.9],
+                    Some("Extra Twin"),
+                );
+                tx2.id()
+            };
+            let inset_id = {
+                let mut ins = ax0.inset([0.55, 0.55, 0.38, 0.35], true);
+                ins.plot(&[1.0, 1.5, 2.0], &[2.5, 2.25, 2.0], None)
+                    .xlim(1.0, 2.0)
+                    .ylim(1.8, 2.7);
+                ins.id()
+            };
+
+            assert_ne!(tx_id, ty_id);
+            assert_ne!(tx_id, extra_tx_id);
+            assert_ne!(inset_id, extra_tx_id);
+        }
+
+        // Subplot 1: host + top and right marginal panels
+        {
+            let mut ax1 = fig.axes(1);
+            ax1.scatter(
+                &[0.2, 0.8, 1.4, 2.1, 2.7],
+                &[1.1, 2.0, 1.7, 2.9, 2.4],
+                Some("Obs"),
+            )
+            .title("Marginal Panels");
+
+            let top_panel_id = {
+                let mut p_top = ax1.panel(Side::Top, 0.55);
+                p_top.histogram(&[0.2, 0.8, 1.4, 2.1, 2.7], 4, None);
+                p_top.id()
+            };
+            let right_panel_id = {
+                let mut p_right = ax1.panel(Side::Right, 0.55);
+                p_right.barh(&[1.0, 2.0, 3.0], &[2.0, 5.0, 3.0], None);
+                p_right.id()
+            };
+            assert_ne!(top_panel_id, right_panel_id);
+        }
+
+        assert!(fig.spec().axes[0].twin_x.is_some());
+        assert!(fig.spec().axes[0].twin_y.is_some());
+        assert_eq!(fig.spec().axes[0].extra_twins.len(), 1);
+        assert_eq!(fig.spec().axes[0].insets.len(), 1);
+        assert!(fig.spec().axes[0].insets[0].indicate_zoom);
+        assert_eq!(fig.spec().axes[1].panels.len(), 2);
+        fig.spec().validate().expect("figure spec must validate");
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.contains("Secondary Y"));
+        assert!(svg.contains("Secondary X"));
+
+        let png = fig.to_png_cpu(96.0).expect("to_png_cpu");
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn figure_layout_controls_labels_theme_override_and_spanning_guides() {
+        let mut fig = subplots(2, 2);
+        fig.size_in(8.0, 6.0)
+            .share_x(ShareMode::Col)
+            .share_y(ShareMode::Row)
+            .wspace(14.0)
+            .hspace(12.0)
+            .width_ratios([2.0, 1.0])
+            .height_ratios([1.0, 1.5])
+            .left_labels(["Row A", "Row B"])
+            .right_labels(["R1", "R2"])
+            .top_labels(["Col 1", "Col 2"])
+            .bottom_labels(["B1", "B2"])
+            .theme_override(ThemeOverride {
+                font_size: Some(9.5),
+                axes_grid: Some(true),
+                ..ThemeOverride::default()
+            });
+
+        assert_eq!(fig.spec().grid.share_x, ShareMode::Col);
+        assert_eq!(fig.spec().grid.share_y, ShareMode::Row);
+        assert_eq!(fig.spec().grid.wspace_pt, Some(14.0));
+        assert_eq!(fig.spec().grid.hspace_pt, Some(12.0));
+        assert_eq!(fig.spec().grid.width_ratios, vec![2.0, 1.0]);
+        assert_eq!(fig.spec().grid.height_ratios, vec![1.0, 1.5]);
+        assert_eq!(fig.spec().grid.left_labels, vec!["Row A", "Row B"]);
+        assert_eq!(fig.spec().grid.right_labels, vec!["R1", "R2"]);
+        assert_eq!(fig.spec().grid.top_labels, vec!["Col 1", "Col 2"]);
+        assert_eq!(fig.spec().grid.bottom_labels, vec!["B1", "B2"]);
+        assert_eq!(
+            fig.spec()
+                .theme_override
+                .as_ref()
+                .and_then(|ov| ov.font_size),
+            Some(9.5)
+        );
+
+        // Verify `space` sets both wspace and hspace together
+        fig.space(16.0);
+        assert_eq!(fig.spec().grid.wspace_pt, Some(16.0));
+        assert_eq!(fig.spec().grid.hspace_pt, Some(16.0));
+
+        for i in 0..4 {
+            fig.axes(i).plot(
+                &[0.0, 1.0, 2.0],
+                &[i as f64, i as f64 + 1.0, i as f64 + 0.5],
+                Some("Curve"),
+            );
+        }
+
+        fig.legend(Side::Bottom)
+            .legend_span(0, 0, 0, 1, Side::Top)
+            .colorbar(Side::Right, "Viridis", 0.0, 10.0, Some("Global"))
+            .colorbar_span(
+                1,
+                1,
+                0,
+                1,
+                Side::Right,
+                "Plasma",
+                -1.0,
+                1.0,
+                Some("Bottom Row"),
+            );
+
+        assert_eq!(fig.spec().guides.len(), 4);
+        fig.spec()
+            .validate()
+            .expect("spanning guides must validate");
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.contains("Row A"));
+        assert!(svg.contains("Col 1"));
+        assert!(svg.contains("Global"));
+        assert!(svg.contains("Bottom Row"));
+
+        let png = fig.to_png_cpu(96.0).expect("to_png_cpu");
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn core_ultraplot_series_errorbar_contour_step_barh_box_violin() {
+        let mut fig = subplots(2, 3);
+        fig.size_in(11.0, 7.0).share(ShareMode::None);
+
+        // 0: errorbar
+        fig.axes(0)
+            .errorbar(
+                &[1.0, 2.0, 3.0, 4.0],
+                &[2.0, 3.1, 2.8, 4.2],
+                &[0.2, 0.35, 0.25, 0.4],
+                Some("Measurements"),
+            )
+            .title("Errorbar")
+            .legend(LegendLocation::UpperLeft);
+
+        // 1: contour + contourf with ColorbarExtend::Both
+        let xs: [f64; 4] = [0.0, 1.0, 2.0, 3.0];
+        let ys: [f64; 4] = [0.0, 1.0, 2.0, 3.0];
+        let mut zs = Vec::with_capacity(16);
+        for &y in &ys {
+            for &x in &xs {
+                zs.push((x - 1.5).powi(2) + (y - 1.5).powi(2));
+            }
+        }
+        fig.axes(1)
+            .contourf(
+                &xs,
+                &ys,
+                &zs,
+                4,
+                4,
+                &[0.5, 1.5, 2.5, 3.5],
+                "Viridis",
+                ColorbarExtend::Both,
+            )
+            .contour(&xs, &ys, &zs, 4, 4, &[1.0, 2.0, 3.0], "Inferno")
+            .title("Contours");
+
+        // 2: step
+        fig.axes(2)
+            .step(
+                &[0.0, 1.0, 2.0, 3.0, 4.0],
+                &[1.0, 3.0, 2.0, 4.0, 3.5],
+                StepMode::Post,
+                Some("Step Post"),
+            )
+            .step(
+                &[0.0, 1.0, 2.0, 3.0, 4.0],
+                &[0.5, 2.0, 1.5, 3.0, 2.5],
+                StepMode::Mid,
+                Some("Step Mid"),
+            )
+            .title("Step")
+            .legend(LegendLocation::UpperLeft);
+
+        // 3: barh
+        fig.axes(3)
+            .barh(&[1.0, 2.0, 3.0], &[4.2, 2.8, 5.5], Some("Horizontal"))
+            .yticks([1.0, 2.0, 3.0])
+            .yticklabels(["Alpha", "Beta", "Gamma"])
+            .title("Barh");
+
+        // 4: boxplot_values
+        let g1 = [1.0, 1.5, 2.0, 2.2, 2.5, 3.1, 4.5];
+        let g2 = [2.0, 2.4, 2.9, 3.2, 3.8, 4.1];
+        fig.axes(4)
+            .boxplot_values(&[&g1, &g2], &["Ctrl", "Treat"])
+            .title("Boxplot");
+
+        // 5: violin_values
+        fig.axes(5)
+            .violin_values(&[&g1, &g2], &["Ctrl", "Treat"])
+            .title("Violin");
+
+        fig.spec().validate().expect("all series must validate");
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.contains("Errorbar"));
+        assert!(svg.contains("Contours"));
+        assert!(svg.contains("Alpha"));
+
+        let png = fig.to_png_cpu(96.0).expect("to_png_cpu");
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn formatting_ticks_spines_annotations_and_group_broadcasting() {
+        let mut fig = subplots(1, 2);
+        fig.size_in(9.0, 4.0).share(ShareMode::None);
+
+        fig.axes(0)
+            .plot(
+                &[0.0, 1.0, 2.0, 3.0, 4.0],
+                &[0.0, 2.0, 1.5, 3.5, 2.5],
+                Some("Curve"),
+            )
+            .xticks([0.0, 2.0, 4.0])
+            .xticklabels(["Zero", "Two", "Four"])
+            .yticks([0.0, 2.0, 4.0])
+            .yticklabels(["Low", "Mid", "High"])
+            .text(1.5, 2.8, "Peak Region")
+            .annotate("Local Max", (3.0, 3.5), (1.8, 3.8))
+            .title("Annotated");
+
+        fig.axes(1)
+            .plot(&[0.0, 1.0, 2.0, 3.0], &[1.0, 2.0, 3.0, 4.0], None)
+            .title("Broadcast Target");
+
+        fig.all_axes()
+            .xlocator(LocatorSpec::MaxN { nbins: 5 })
+            .ylocator(LocatorSpec::Multiple {
+                base: 1.0,
+                offset: 0.0,
+            })
+            .xformatter(FormatterSpec::Simple {
+                precision: Some(1),
+                zerotrim: true,
+                prefix: String::new(),
+                suffix: String::new(),
+            })
+            .yformatter(FormatterSpec::Percent {
+                xmax: 10.0,
+                decimals: Some(0),
+                symbol: "%".to_string(),
+            })
+            .invert_x()
+            .invert_y()
+            .spines(false, false, true, true)
+            .aspect(1.0)
+            .axhline(2.0, Some("#cc3311"), 1.2)
+            .axvline(1.5, Some("C0"), 1.0);
+
+        for i in 0..2 {
+            let cfg = &fig[i].config;
+            assert!(cfg.invert_x);
+            assert!(cfg.invert_y);
+            assert_eq!(cfg.aspect, Some(1.0));
+            assert_eq!(
+                cfg.spines,
+                Some(SpineVisibility {
+                    top: false,
+                    right: false,
+                    bottom: true,
+                    left: true,
+                })
+            );
+            assert!(cfg.x_locator.is_some());
+            assert!(cfg.y_locator.is_some());
+            assert!(cfg.x_formatter.is_some());
+            assert!(cfg.y_formatter.is_some());
+            assert!(
+                fig[i]
+                    .patches
+                    .iter()
+                    .any(|p| matches!(p, PatchSpec::HLine { y, .. } if (*y - 2.0).abs() < 1e-9))
+            );
+            assert!(
+                fig[i]
+                    .patches
+                    .iter()
+                    .any(|p| matches!(p, PatchSpec::VLine { x, .. } if (*x - 1.5).abs() < 1e-9))
+            );
+        }
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.contains("Peak Region"));
+        assert!(svg.contains("Local Max"));
+        assert!(svg.contains("Four"));
+
+        let png = fig.to_png_cpu(96.0).expect("to_png_cpu");
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn polar_geo_and_3d_projections_render_cleanly() {
+        let mut fig = subplots(1, 3);
+        fig.size_in(12.0, 4.0).share(ShareMode::None);
+
+        // 0: Polar
+        let theta: Vec<f64> = (0..36)
+            .map(|i| i as f64 * std::f64::consts::TAU / 35.0)
+            .collect();
+        let r: Vec<f64> = theta.iter().map(|&t| 1.0 + 0.5 * (3.0 * t).cos()).collect();
+        fig.axes(0)
+            .polar(PolarConfig {
+                theta0_deg: 90.0,
+                theta_dir: -1.0,
+                ..PolarConfig::default()
+            })
+            .plot(&theta, &r, Some("Rose"))
+            .title("Polar");
+
+        // 1: Geo
+        fig.axes(1)
+            .geo(GeoProjection::Robinson)
+            .scatter(&[-74.0, 0.0, 139.7], &[40.7, 51.5, 35.7], Some("Cities"))
+            .title("Robinson Geo");
+
+        // 2: 3D surface + plot3d + scatter3d (auto-enabling 3D projection)
+        let gx: [f64; 3] = [-1.0, 0.0, 1.0];
+        let gy: [f64; 3] = [-1.0, 0.0, 1.0];
+        let mut gz = Vec::with_capacity(9);
+        for &y in &gy {
+            for &x in &gx {
+                gz.push((x * x + y * y).cos());
+            }
+        }
+        fig.axes(2)
+            .surface3d(&gx, &gy, &gz, 3, 3, "Viridis")
+            .plot3d(
+                &[-1.0, 0.0, 1.0],
+                &[0.0, 0.0, 0.0],
+                &[0.5, 1.0, 0.5],
+                Some("Ridge"),
+            )
+            .scatter3d(&[0.0], &[0.0], &[1.0], Some("Peak"))
+            .title("3D Surface");
+
+        assert!(matches!(fig[0].projection, AxesProjection::Polar));
+        assert!(matches!(fig[1].projection, AxesProjection::Geo { .. }));
+        assert!(matches!(fig[2].projection, AxesProjection::ThreeD(_)));
+
+        // Explicit camera override via projection_3d
+        let cam = Camera3D {
+            azim_deg: 45.0,
+            elev_deg: 30.0,
+            ..Camera3D::default()
+        };
+        fig.axes(2).projection_3d(cam.clone());
+        assert_eq!(fig[2].projection, AxesProjection::ThreeD(cam));
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.contains("Polar"));
+        assert!(svg.contains("Robinson Geo"));
+        assert!(svg.contains("3D Surface"));
+
+        let png = fig.to_png_cpu(96.0).expect("to_png_cpu");
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn heatmap_with_validates_dimensions_and_renders() {
+        let mut fig = subplots(1, 1);
+
+        // Length mismatch returns CoreError::DataLengthMismatch
+        {
+            let mut ax = fig.axes(0);
+            let err = ax.heatmap_with(
+                &[1.0, 2.0, 3.0],
+                2,
+                2,
+                "Viridis",
+                Some(0.0),
+                Some(4.0),
+                Some([0.0, 2.0, 0.0, 2.0]),
+                true,
+                Interpolation::Bilinear,
+            );
+            assert!(matches!(
+                err,
+                Err(PlotatoError::Core(CoreError::DataLengthMismatch(_)))
+            ));
+        }
+
+        // Valid data succeeds and preserves all options
+        fig.axes(0)
+            .heatmap_with(
+                &[0.0, 1.0, 2.0, 3.0, 4.0, 5.0],
+                2,
+                3,
+                "Plasma",
+                Some(0.0),
+                Some(5.0),
+                Some([-1.0, 2.0, 0.0, 2.0]),
+                true,
+                Interpolation::Bilinear,
+            )
+            .expect("valid heatmap_with should succeed")
+            .title("Bilinear Heatmap")
+            .colorbar(Side::Right, "Plasma", 0.0, 5.0, Some("Z"));
+
+        match &fig[0].series[0] {
+            SeriesSpec::Image {
+                nrows,
+                ncols,
+                vmin,
+                vmax,
+                extent,
+                origin_lower,
+                interpolation,
+                colormap,
+                ..
+            } => {
+                assert_eq!((*nrows, *ncols), (2, 3));
+                assert_eq!((*vmin, *vmax), (Some(0.0), Some(5.0)));
+                assert_eq!(*extent, Some([-1.0, 2.0, 0.0, 2.0]));
+                assert!(*origin_lower);
+                assert_eq!(*interpolation, Interpolation::Bilinear);
+                assert_eq!(colormap, "Plasma");
+            }
+            other => panic!("expected Image series, got {other:?}"),
+        }
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.contains("Bilinear Heatmap"));
+        let png = fig.to_png_cpu(96.0).expect("to_png_cpu");
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn chrono_dates_and_datetimes_export_svg_and_cpu_png() {
+        use chrono::{FixedOffset, NaiveDate, TimeZone, Utc};
+
+        let mut fig = subplots(1, 2);
+        fig.size_in(10.0, 4.0).share(ShareMode::None);
+
+        // 0: NaiveDate series + xlim_dates + xdate_format
+        let dates = [
+            NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+            NaiveDate::from_ymd_opt(2026, 1, 15).unwrap(),
+            NaiveDate::from_ymd_opt(2026, 2, 1).unwrap(),
+            NaiveDate::from_ymd_opt(2026, 2, 15).unwrap(),
+        ];
+        fig.axes(0)
+            .plot_dates(&dates, &[12.0, 15.5, 14.2, 18.0], Some("Daily Avg"))
+            .xlim_dates(
+                NaiveDate::from_ymd_opt(2026, 1, 1).unwrap(),
+                NaiveDate::from_ymd_opt(2026, 2, 20).unwrap(),
+            )
+            .xdate_format("%Y-%m-%d", 0)
+            .title("NaiveDate Series")
+            .ylabel("Temp (C)")
+            .legend(LegendLocation::UpperLeft);
+
+        // 1: DateTime<FixedOffset> + DateTime<Utc> + group xdate_format
+        let cet = FixedOffset::east_opt(3600).unwrap();
+        let times = [
+            cet.with_ymd_and_hms(2026, 6, 1, 8, 0, 0).unwrap(),
+            cet.with_ymd_and_hms(2026, 6, 1, 12, 0, 0).unwrap(),
+            cet.with_ymd_and_hms(2026, 6, 1, 16, 0, 0).unwrap(),
+            cet.with_ymd_and_hms(2026, 6, 1, 20, 0, 0).unwrap(),
+        ];
+        let utc_times = [
+            Utc.with_ymd_and_hms(2026, 6, 1, 9, 0, 0).unwrap(),
+            Utc.with_ymd_and_hms(2026, 6, 1, 15, 0, 0).unwrap(),
+        ];
+        fig.axes(1)
+            .plot_datetimes(&times, &[20.0, 26.5, 24.0, 19.5], Some("CET"))
+            .plot_datetimes(&utc_times, &[22.0, 25.0], Some("UTC"))
+            .title("DateTime Series")
+            .legend(LegendLocation::UpperRight);
+
+        fig.col(1).xdate_format("%H:%M", 3600);
+
+        assert_eq!(fig[0].config.xscale, ScaleKind::DateTime);
+        assert_eq!(fig[1].config.xscale, ScaleKind::DateTime);
+        assert_eq!(
+            fig[0].config.x_formatter,
+            Some(FormatterSpec::DateTime {
+                format: Some("%Y-%m-%d".to_string()),
+                tz_offset_secs: 0,
+            })
+        );
+        assert_eq!(
+            fig[1].config.x_formatter,
+            Some(FormatterSpec::DateTime {
+                format: Some("%H:%M".to_string()),
+                tz_offset_secs: 3600,
+            })
+        );
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.starts_with("<svg "));
+        assert!(svg.contains("2026-"));
+        assert!(svg.contains(":00"));
+
+        let png = fig.to_png_cpu(96.0).expect("to_png_cpu");
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn facade_xbounds_ybounds_inbounds_and_font_registration() {
+        let mut fig = subplots(1, 2);
+        fig.size_in(8.0, 3.6).share(ShareMode::None);
+
+        // Subplot 0: Tufte spine clipping with xbounds/ybounds preserving xlim/ylim
+        fig.axes(0)
+            .plot(&[0.0, 5.0, 10.0], &[0.0, 50.0, 100.0], Some("Full"))
+            .xlim(0.0, 10.0)
+            .ylim(0.0, 100.0)
+            .xticks(vec![0.0, 2.0, 5.0, 8.0, 10.0])
+            .yticks(vec![0.0, 20.0, 50.0, 80.0, 100.0])
+            .xbounds(2.0, 8.0)
+            .ybounds(20.0, 80.0)
+            .title("Tufte Spines");
+
+        // Subplot 1: 1D inbounds auto-scaling
+        fig.axes(1)
+            .plot(
+                &[0.0, 2.0, 3.0, 4.0, 10.0],
+                &[-500.0, 10.0, 15.0, 20.0, 500.0],
+                Some("Slice"),
+            )
+            .xlim(2.0, 4.0)
+            .inbounds(true)
+            .title("Inbounds");
+
+        assert_eq!(fig[0].config.x_bounds, Some((2.0, 8.0)));
+        assert_eq!(fig[0].config.y_bounds, Some((20.0, 80.0)));
+        assert!(fig[1].config.inbounds);
+
+        let layout = solve_layout(fig.spec()).expect("solve_layout");
+        assert_eq!(layout.axes[0].x_bounds, (0.0, 10.0));
+        assert_eq!(layout.axes[0].y_bounds, (0.0, 100.0));
+        assert_eq!(layout.axes[0].spine_x_bounds, Some((2.0, 8.0)));
+        assert_eq!(layout.axes[0].spine_y_bounds, Some((20.0, 80.0)));
+        assert_eq!(layout.axes[0].x_ticks.major.len(), 3);
+        assert_eq!(layout.axes[0].y_ticks.major.len(), 3);
+
+        // Inbounds subplot auto-scales Y strictly to visible [10, 20] (+ 5% margin -> [9.5, 20.5])
+        assert!((layout.axes[1].y_bounds.0 - 9.5).abs() < 1e-9);
+        assert!((layout.axes[1].y_bounds.1 - 20.5).abs() < 1e-9);
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.contains("<svg"));
+        let pdf = fig.to_pdf().expect("to_pdf");
+        assert!(pdf.starts_with(b"%PDF-"));
+        let png = fig.to_png_cpu(96.0).expect("to_png_cpu");
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+
+        // Re-exported font registration APIs
+        assert!(register_font_file("/nonexistent/plotato_missing_font.ttf").is_err());
+        assert_eq!(register_font_bytes("", Vec::new()), 0);
+        let empty_dir =
+            std::env::temp_dir().join(format!("plotato_facade_empty_fonts_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&empty_dir);
+        assert_eq!(register_font_dir(&empty_dir).expect("empty font dir"), 0);
+        let _ = std::fs::remove_dir_all(&empty_dir);
+        let _paths = registered_font_paths();
     }
 }

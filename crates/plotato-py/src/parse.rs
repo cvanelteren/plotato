@@ -1395,6 +1395,10 @@ fn parse_locator_spec_inner(obj: &Bound<'_, PyAny>, allow_method: bool) -> PyRes
             "auto" => Ok(LocatorSpec::Auto),
             "null" | "none" => Ok(LocatorSpec::Null),
             "log" => Ok(LocatorSpec::Log { base: 10.0 }),
+            "datetime" | "date" => Ok(LocatorSpec::DateTime {
+                interval: None,
+                count: None,
+            }),
             _ => Err(PyValueError::new_err(format!(
                 "unknown locator spec string: {s}"
             ))),
@@ -1536,6 +1540,26 @@ fn parse_locator_spec_inner(obj: &Bound<'_, PyAny>, allow_method: bool) -> PyRes
                 }
                 Ok(LocatorSpec::Log { base })
             }
+            "datetime" | "date" => {
+                let interval = dict
+                    .get_item("interval")?
+                    .map(|v| v.extract::<Option<String>>())
+                    .transpose()?
+                    .flatten()
+                    .map(|s| s.trim().to_string())
+                    .filter(|s| !s.is_empty());
+                let count = dict
+                    .get_item("count")?
+                    .map(|v| v.extract::<Option<usize>>())
+                    .transpose()?
+                    .flatten();
+                if let Some(n) = count
+                    && n == 0
+                {
+                    return Err(PyValueError::new_err("datetime locator count must be >= 1"));
+                }
+                Ok(LocatorSpec::DateTime { interval, count })
+            }
             other => Err(PyValueError::new_err(format!(
                 "unknown locator kind: {other}"
             ))),
@@ -1543,7 +1567,7 @@ fn parse_locator_spec_inner(obj: &Bound<'_, PyAny>, allow_method: bool) -> PyRes
     }
 
     Err(PyValueError::new_err(
-        "locator must be a string ('auto', 'null', 'none', 'log'), dict, or object with .to_plotato_spec()",
+        "locator must be a string ('auto', 'null', 'none', 'log', 'datetime'), dict, or object with .to_plotato_spec()",
     ))
 }
 
@@ -1612,6 +1636,10 @@ fn parse_formatter_spec_inner(
             "dmslat" => Ok(FormatterSpec::Degree {
                 dms: true,
                 is_lon: Some(false),
+            }),
+            "datetime" | "date" => Ok(FormatterSpec::DateTime {
+                format: None,
+                tz_offset_secs: 0,
             }),
             _ => Err(PyValueError::new_err(format!(
                 "unknown formatter spec string: {s}"
@@ -1878,6 +1906,32 @@ fn parse_formatter_spec_inner(
                 let labels: Vec<String> = labels_obj.extract()?;
                 Ok(FormatterSpec::Fixed(labels))
             }
+            "datetime" | "date" => {
+                let format = match dict
+                    .get_item("format")?
+                    .map(|v| v.extract::<Option<String>>())
+                    .transpose()?
+                    .flatten()
+                {
+                    Some(s) => Some(s),
+                    None => dict
+                        .get_item("fmt")?
+                        .map(|v| v.extract::<Option<String>>())
+                        .transpose()?
+                        .flatten(),
+                }
+                .filter(|s| !s.is_empty());
+                let tz_offset_secs = dict
+                    .get_item("tz_offset_secs")?
+                    .map(|v| v.extract::<Option<i32>>())
+                    .transpose()?
+                    .flatten()
+                    .unwrap_or(0);
+                Ok(FormatterSpec::DateTime {
+                    format,
+                    tz_offset_secs,
+                })
+            }
             other => Err(PyValueError::new_err(format!(
                 "unknown formatter kind: {other}"
             ))),
@@ -1885,7 +1939,7 @@ fn parse_formatter_spec_inner(
     }
 
     Err(PyValueError::new_err(
-        "formatter must be a string ('auto', 'null', 'none', 'simple', 'sci', 'sigfig', 'percent', 'deg', 'lon', 'lat', 'dms', 'dmslon', 'dmslat'), dict, or object with .to_plotato_spec()",
+        "formatter must be a string ('auto', 'null', 'none', 'simple', 'sci', 'sigfig', 'percent', 'deg', 'lon', 'lat', 'dms', 'dmslon', 'dmslat', 'datetime'), dict, or object with .to_plotato_spec()",
     ))
 }
 
@@ -2126,4 +2180,99 @@ pub fn parse_legend_entries(
         )?);
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_datetime_locator_and_formatter_specs() {
+        Python::initialize();
+        Python::attach(|py| {
+            // String forms
+            let loc_s = parse_locator_spec(PyString::new(py, "datetime").as_any()).unwrap();
+            assert_eq!(
+                loc_s,
+                LocatorSpec::DateTime {
+                    interval: None,
+                    count: None
+                }
+            );
+            let loc_d = parse_locator_spec(PyString::new(py, "date").as_any()).unwrap();
+            assert_eq!(
+                loc_d,
+                LocatorSpec::DateTime {
+                    interval: None,
+                    count: None
+                }
+            );
+
+            // Dict form matching DateLocator.to_plotato_spec()
+            let d_loc = PyDict::new(py);
+            d_loc.set_item("kind", "datetime").unwrap();
+            d_loc.set_item("interval", "month").unwrap();
+            d_loc.set_item("count", 6usize).unwrap();
+            let parsed_loc = parse_locator_spec(d_loc.as_any()).unwrap();
+            assert_eq!(
+                parsed_loc,
+                LocatorSpec::DateTime {
+                    interval: Some("month".to_string()),
+                    count: Some(6),
+                }
+            );
+
+            // Invalid count = 0 rejected
+            let bad_loc = PyDict::new(py);
+            bad_loc.set_item("kind", "datetime").unwrap();
+            bad_loc.set_item("count", 0usize).unwrap();
+            assert!(parse_locator_spec(bad_loc.as_any()).is_err());
+
+            // Formatter string forms
+            let fmt_s = parse_formatter_spec(PyString::new(py, "datetime").as_any()).unwrap();
+            assert_eq!(
+                fmt_s,
+                FormatterSpec::DateTime {
+                    format: None,
+                    tz_offset_secs: 0,
+                }
+            );
+            let fmt_d = parse_formatter_spec(PyString::new(py, "date").as_any()).unwrap();
+            assert_eq!(
+                fmt_d,
+                FormatterSpec::DateTime {
+                    format: None,
+                    tz_offset_secs: 0,
+                }
+            );
+
+            // Dict form matching DateFormatter.to_plotato_spec()
+            let d_fmt = PyDict::new(py);
+            d_fmt.set_item("kind", "datetime").unwrap();
+            d_fmt.set_item("format", "%b %Y").unwrap();
+            d_fmt.set_item("tz_offset_secs", 3600i32).unwrap();
+            let parsed_fmt = parse_formatter_spec(d_fmt.as_any()).unwrap();
+            assert_eq!(
+                parsed_fmt,
+                FormatterSpec::DateTime {
+                    format: Some("%b %Y".to_string()),
+                    tz_offset_secs: 3600,
+                }
+            );
+
+            // Dict form matching ConciseDateFormatter.to_plotato_spec() (format=None)
+            let d_concise = PyDict::new(py);
+            d_concise.set_item("kind", "datetime").unwrap();
+            d_concise.set_item("format", py.None()).unwrap();
+            d_concise.set_item("tz_offset_secs", -18000i32).unwrap();
+            let parsed_concise = parse_formatter_spec(d_concise.as_any()).unwrap();
+            assert_eq!(
+                parsed_concise,
+                FormatterSpec::DateTime {
+                    format: None,
+                    tz_offset_secs: -18000,
+                }
+            );
+        });
+    }
 }

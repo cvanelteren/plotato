@@ -8,6 +8,7 @@ const headings = [
   { slug: "all-backends", text: "Plotato backends and the 100 ms threshold" },
   { slug: "speedup-overview", text: "Speedup over UltraPlot" },
   { slug: "full-matrix", text: "Timing table" },
+  { slug: "cold-start-cpu", text: "Cold-start CPU rasterizer" },
   { slug: "gpu-modes", text: "GPU modes" },
 ];
 
@@ -148,7 +149,7 @@ function ratio(base: number, pt: number): string {
 
 <DocsLayout
   title="Benchmarks"
-  description="Render times for the five Plotato backends, compared with UltraPlot 2.7 and Matplotlib 3.11. Plotato draws every chart on this page with its own SVG backend."
+  description="Render times for the six Plotato backends—including the 14 ms cold-start pure-Rust CPU rasterizer—compared with UltraPlot 2.7 and Matplotlib 3.11."
   section="Performance"
   tone="advanced"
   headings={headings}
@@ -183,6 +184,14 @@ function ratio(base: number, pt: number): string {
         <td>
           2×2 subplots, PNG export. Plotato takes 6.8 ms and UltraPlot takes 386.9 ms. For SVG the
           ratio is 136× (2.5 ms against 339.1 ms).
+        </td>
+      </tr>
+      <tr>
+        <th scope="row">14.0 ms</th>
+        <td>
+          Cold-start pure-Rust CPU 1×1 PNG (<code>backend="cpu"</code>, <code>tiny-skia</code> +{" "}
+          <code>resvg</code>). Cold 2×2 PNG finishes in 47.1 ms; cold Python subprocess 1×1 PNG
+          finishes in 42.3 ms (10× to 33× faster than cold GPU init).
         </td>
       </tr>
       <tr>
@@ -327,6 +336,61 @@ function ratio(base: number, pt: number): string {
     </table>
   </div>
 
+  <h2 id="cold-start-cpu">Cold-start CPU rasterizer</h2>
+  <p>
+    GPU rasterization with <code>wgpu</code> shines once a process stays warm (6.7 to 19.1 ms per
+    PNG), but creating a Vulkan, Metal, or DX12 device takes about 470 ms on the first frame. For
+    short-lived CLI scripts, CI jobs, serverless workers, and headless containers without a GPU
+    driver, Plotato ships a pure-Rust CPU rasterizer (<code>backend="cpu"</code>) powered by{" "}
+    <code>tiny-skia</code> and <code>resvg</code>.
+  </p>
+
+  <div class="plt-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Scenario</th>
+          <th>Backend</th>
+          <th>Measured time</th>
+          <th>Best fit</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Cold 1×1 PNG (in-process Rust/Python)</td>
+          <td><code>backend="cpu"</code></td>
+          <td class="font-mono">14.0 ms</td>
+          <td>Short-lived scripts, serverless workers, headless CI</td>
+        </tr>
+        <tr>
+          <td>Cold 1×1 PNG (fresh Python subprocess)</td>
+          <td><code>backend="cpu"</code></td>
+          <td class="font-mono">42.3 ms</td>
+          <td>End-to-end CLI invocation including <code>import plotato</code></td>
+        </tr>
+        <tr>
+          <td>Cold 2×2 multi-panel PNG</td>
+          <td><code>backend="cpu"</code></td>
+          <td class="font-mono">47.1 ms</td>
+          <td>10× to 33× faster than cold GPU init (~470 ms)</td>
+        </tr>
+        <tr>
+          <td>Warm 2×2 multi-panel PNG</td>
+          <td><code>backend="wgpu-quality"</code></td>
+          <td class="font-mono">6.8 ms</td>
+          <td>Notebooks, batch exports, interactive loops</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>
+    Pass <code>backend="cpu"</code> to <code>fig.save("plot.png", backend="cpu")</code> or{" "}
+    <code>fig.to_png(backend="cpu")</code> in Python, or call <code>fig.to_png_cpu(150.0)</code> in
+    Rust. Call <code>plt.set_backend("cpu")</code> to make CPU rasterization the default for an
+    entire script.
+  </p>
+
   <h2 id="gpu-modes">GPU modes</h2>
   <p>
     <code>plotato-render-wgpu</code> has two raster modes. Both use the same compiled scene geometry.
@@ -345,11 +409,11 @@ function ratio(base: number, pt: number): string {
     </li>
   </ul>
   <p>
-    To change the default backend, call <code>plt.set_backend("wgpu-fast")</code>,
-    <code>plt.set_backend("wgpu-quality")</code> or <code>plt.set_backend("typst")</code>. You can
-    also export one figure to a given format with <code>fig.to_png()</code>, <code>fig.to_svg()</code>,
-    <code>fig.to_pdf()</code>, <code>fig.to_typst()</code> or <code>fig.to_html()</code>. The figure
-    does not need to be rebuilt.
+    To change the default backend, call <code>plt.set_backend("cpu")</code>,{" "}
+    <code>plt.set_backend("wgpu-fast")</code>, <code>plt.set_backend("wgpu-quality")</code>, or{" "}
+    <code>plt.set_backend("typst")</code>. You can also export one figure to any format with{" "}
+    <code>fig.to_png(backend="cpu")</code>, <code>fig.to_svg()</code>, <code>fig.to_pdf()</code>,{" "}
+    <code>fig.to_typst()</code>, or <code>fig.to_embed_html()</code> without rebuilding the figure.
   </p>
 </DocsLayout>
 

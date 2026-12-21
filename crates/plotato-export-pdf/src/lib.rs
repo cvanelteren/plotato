@@ -270,6 +270,7 @@ mod tests {
                 positions: vec![0.0],
                 width: 0.6,
                 horizontal: false,
+                side: plotato_core::ViolinSide::Both,
                 show_box: true,
                 show_median: true,
                 color: Color::from_hex("#2a7b76").unwrap(),
@@ -367,6 +368,7 @@ mod tests {
                 ncols: 4,
                 levels: vec![0.5, 1.5, 2.5, 3.5],
                 filled: true,
+                extend: plotato_core::ColorbarExtend::Neither,
                 colormap: "Ice".to_string(),
                 vmin: Some(0.0),
                 vmax: Some(4.5),
@@ -383,6 +385,7 @@ mod tests {
                 ncols: 4,
                 levels: vec![1.0, 2.0, 3.0],
                 filled: false,
+                extend: plotato_core::ColorbarExtend::Neither,
                 colormap: "Greys".to_string(),
                 vmin: Some(0.0),
                 vmax: Some(4.5),
@@ -2324,6 +2327,7 @@ mod tests {
                 ncols: nx,
                 levels: Vec::new(),
                 filled: true,
+                extend: plotato_core::ColorbarExtend::Neither,
                 colormap: "Fire".to_string(),
                 vmin: Some(0.0),
                 vmax: Some(1.0),
@@ -2340,6 +2344,7 @@ mod tests {
                 ncols: nx,
                 levels: vec![0.25, 0.5, 0.75],
                 filled: false,
+                extend: plotato_core::ColorbarExtend::Neither,
                 colormap: "Viridis".to_string(),
                 vmin: Some(0.0),
                 vmax: Some(1.0),
@@ -2791,6 +2796,7 @@ mod tests {
                 ncols: 4,
                 levels: vec![0.25, 0.5, 0.75],
                 filled: true,
+                extend: plotato_core::ColorbarExtend::Both,
                 colormap: "Viridis".into(),
                 vmin: Some(0.25),
                 vmax: Some(0.75),
@@ -2895,5 +2901,641 @@ mod tests {
         });
         let pdf = render_pdf(&fig).expect("rotated annotation PDF should render");
         assert_valid_pdf(&pdf);
+    }
+
+    #[test]
+    fn contourf_extend_modes_cartesian_and_geo_pdf() {
+        use plotato_core::ColorbarExtend;
+        use plotato_geo::GeoProjection;
+
+        let make_fig = |geo: bool, z: Vec<f64>, extend: ColorbarExtend| -> FigureSpec {
+            let mut fig = FigureSpec::subplots(1, 1);
+            let (x, y) = if geo {
+                fig.axes[0].projection = AxesProjection::Geo {
+                    projection: GeoProjection::PlateCarree,
+                    show_coastlines: false,
+                    show_graticules: false,
+                    ocean_color: None,
+                    land_color: None,
+                    show_borders: false,
+                    show_rivers: false,
+                    center_lon: 0.0,
+                    lonlim: None,
+                    latlim: None,
+                    boundinglat: None,
+                    lon_step: None,
+                    lat_step: None,
+                    show_labels: false,
+                    show_lon_labels: None,
+                    show_lat_labels: None,
+                    dms: false,
+                    show_lakes: false,
+                    round_boundary: false,
+                    show_minor_graticules: Some(false),
+                    coast_color: None,
+                    border_color: None,
+                    river_color: None,
+                    lake_color: None,
+                    show_innerborders: false,
+                    innerborders_color: None,
+                };
+                (
+                    vec![-90.0, -30.0, 30.0, 90.0],
+                    vec![-45.0, -15.0, 15.0, 45.0],
+                )
+            } else {
+                (vec![0.0, 1.0, 2.0, 3.0], vec![0.0, 1.0, 2.0, 3.0])
+            };
+            fig.axes[0].add_series(SeriesSpec::Contour {
+                x,
+                y,
+                z,
+                nrows: 4,
+                ncols: 4,
+                levels: vec![0.25, 0.5, 0.75],
+                filled: true,
+                extend,
+                colormap: "Viridis".into(),
+                vmin: Some(0.25),
+                vmax: Some(0.75),
+                linewidth: 0.8,
+                alpha: 1.0,
+                label: None,
+                zorder: 1,
+            });
+            fig
+        };
+
+        let mixed_z: Vec<f64> = (0..16).map(|i| -1.0 + i as f64 * (3.0 / 15.0)).collect();
+        let all_under_z = vec![-2.0; 16];
+        let all_over_z = vec![2.0; 16];
+
+        for geo in [false, true] {
+            let tag = if geo { "geo" } else { "cartesian" };
+
+            // Mixed data spanning below, inside, and above levels: all 4 modes render distinct PDFs
+            let p_neither =
+                render_pdf(&make_fig(geo, mixed_z.clone(), ColorbarExtend::Neither)).unwrap();
+            let p_min = render_pdf(&make_fig(geo, mixed_z.clone(), ColorbarExtend::Min)).unwrap();
+            let p_max = render_pdf(&make_fig(geo, mixed_z.clone(), ColorbarExtend::Max)).unwrap();
+            let p_both = render_pdf(&make_fig(geo, mixed_z.clone(), ColorbarExtend::Both)).unwrap();
+            for p in [&p_neither, &p_min, &p_max, &p_both] {
+                assert_valid_pdf(p);
+            }
+            assert_ne!(p_neither, p_min, "{tag}: Min must differ from Neither");
+            assert_ne!(p_neither, p_max, "{tag}: Max must differ from Neither");
+            assert_ne!(p_min, p_both, "{tag}: Both must differ from Min");
+            assert_ne!(p_max, p_both, "{tag}: Both must differ from Max");
+
+            // All values strictly under levels[0]: Neither == Max (unfilled), Min == Both (filled)
+            let u_neither =
+                render_pdf(&make_fig(geo, all_under_z.clone(), ColorbarExtend::Neither)).unwrap();
+            let u_min =
+                render_pdf(&make_fig(geo, all_under_z.clone(), ColorbarExtend::Min)).unwrap();
+            let u_max =
+                render_pdf(&make_fig(geo, all_under_z.clone(), ColorbarExtend::Max)).unwrap();
+            let u_both =
+                render_pdf(&make_fig(geo, all_under_z.clone(), ColorbarExtend::Both)).unwrap();
+            assert_eq!(
+                u_neither, u_max,
+                "{tag}: under-only Neither and Max must both leave region unfilled"
+            );
+            assert_eq!(u_min, u_both, "{tag}: under-only Min and Both must match");
+            assert_ne!(
+                u_neither, u_min,
+                "{tag}: under-only Min must paint under-range region"
+            );
+
+            // All values strictly over levels[last]: Neither == Min (unfilled), Max == Both (filled)
+            let o_neither =
+                render_pdf(&make_fig(geo, all_over_z.clone(), ColorbarExtend::Neither)).unwrap();
+            let o_min =
+                render_pdf(&make_fig(geo, all_over_z.clone(), ColorbarExtend::Min)).unwrap();
+            let o_max =
+                render_pdf(&make_fig(geo, all_over_z.clone(), ColorbarExtend::Max)).unwrap();
+            let o_both =
+                render_pdf(&make_fig(geo, all_over_z.clone(), ColorbarExtend::Both)).unwrap();
+            assert_eq!(
+                o_neither, o_min,
+                "{tag}: over-only Neither and Min must both leave region unfilled"
+            );
+            assert_eq!(o_max, o_both, "{tag}: over-only Max and Both must match");
+            assert_ne!(
+                o_neither, o_max,
+                "{tag}: over-only Max must paint over-range region"
+            );
+        }
+    }
+
+    fn assert_valid_pdf_17(pdf: &[u8]) {
+        assert!(
+            pdf.starts_with(b"%PDF-1.7"),
+            "expected %PDF-1.7 header, got {:?}",
+            String::from_utf8_lossy(&pdf[..pdf.len().min(16)])
+        );
+        assert!(
+            pdf.len() > 250,
+            "PDF output unexpectedly small: {} bytes",
+            pdf.len()
+        );
+        let tail = String::from_utf8_lossy(&pdf[pdf.len().saturating_sub(64)..]);
+        assert!(tail.contains("%%EOF"), "missing %%EOF trailer in: {tail:?}");
+    }
+
+    fn make_geo_fig(projection: plotato_geo::GeoProjection, land: bool) -> FigureSpec {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.axes[0].projection = AxesProjection::Geo {
+            projection,
+            show_coastlines: true,
+            show_graticules: true,
+            ocean_color: Some(Color::from_hex("#dcebf7").unwrap()),
+            land_color: land.then(|| Color::from_hex("#e8e2d5").unwrap()),
+            show_borders: false,
+            show_rivers: false,
+            center_lon: 0.0,
+            lonlim: None,
+            latlim: None,
+            boundinglat: None,
+            lon_step: None,
+            lat_step: None,
+            show_labels: false,
+            show_lon_labels: None,
+            show_lat_labels: None,
+            dms: false,
+            show_lakes: false,
+            round_boundary: true,
+            show_minor_graticules: Some(false),
+            coast_color: None,
+            border_color: None,
+            river_color: None,
+            lake_color: None,
+            show_innerborders: false,
+            innerborders_color: None,
+        };
+        fig
+    }
+
+    #[test]
+    fn geo_barbs_renders_valid_pdf() {
+        use plotato_geo::GeoProjection;
+        let base = render_pdf(&make_geo_fig(GeoProjection::Robinson, true)).unwrap();
+        let mut fig = make_geo_fig(GeoProjection::Robinson, true);
+        fig.axes[0].add_series(SeriesSpec::Barbs {
+            x: vec![-120.0, -60.0, 0.0, 60.0, 120.0, 30.0],
+            y: vec![40.0, 20.0, 0.0, -25.0, 50.0, -10.0],
+            // Calm, 5 kt half, 10 kt full, 65 kt pennant+full+half, extreme capped (units <= 200), NaN
+            u: vec![0.0, 5.0, 0.0, 50.0, 1.0e9, f64::NAN],
+            v: vec![0.0, 0.0, 10.0, 40.0, 0.0, 15.0],
+            color: Color::from_hex("#1e293b").unwrap(),
+            length_pt: 14.0,
+            linewidth: 0.9,
+            alpha: 0.95,
+            label: Some("Wind Barbs".into()),
+            zorder: 2,
+        });
+        let pdf = render_pdf(&fig).expect("geo Barbs PDF should render");
+        assert_valid_pdf_17(&pdf);
+        assert_ne!(pdf, base, "geo Barbs must emit visible PDF content");
+    }
+
+    #[test]
+    fn geo_streamplot_renders_valid_pdf() {
+        use plotato_geo::GeoProjection;
+        let nx = 10usize;
+        let ny = 6usize;
+        let xs: Vec<f64> = (0..nx)
+            .map(|c| -150.0 + 300.0 * c as f64 / (nx - 1) as f64)
+            .collect();
+        let ys: Vec<f64> = (0..ny)
+            .map(|r| -60.0 + 120.0 * r as f64 / (ny - 1) as f64)
+            .collect();
+        let mut u = Vec::with_capacity(nx * ny);
+        let mut v = Vec::with_capacity(nx * ny);
+        for &lat in &ys {
+            for &lon in &xs {
+                u.push(10.0 + 5.0 * (lat.to_radians()).cos());
+                v.push(4.0 * (lon.to_radians()).sin());
+            }
+        }
+
+        // Uniform color on Robinson
+        let base_rob = render_pdf(&make_geo_fig(GeoProjection::Robinson, true)).unwrap();
+        let mut fig_u = make_geo_fig(GeoProjection::Robinson, true);
+        fig_u.axes[0].add_series(SeriesSpec::StreamPlot {
+            x: xs.clone(),
+            y: ys.clone(),
+            u: u.clone(),
+            v: v.clone(),
+            nrows: ny,
+            ncols: nx,
+            density: 1.0,
+            color: Some(Color::from_hex("#1d4ed8").unwrap()),
+            colormap: None,
+            linewidth: 1.0,
+            arrow_size: 4.5,
+            alpha: 0.9,
+            label: Some("Uniform Flow".into()),
+            zorder: 2,
+        });
+        let pdf_u = render_pdf(&fig_u).expect("geo uniform StreamPlot PDF should render");
+        assert_valid_pdf_17(&pdf_u);
+        assert_ne!(pdf_u, base_rob);
+
+        // Speed-colormapped on Orthographic
+        let ortho = GeoProjection::Orthographic {
+            center_lon: -20.0,
+            center_lat: 25.0,
+        };
+        let base_ortho = render_pdf(&make_geo_fig(ortho, true)).unwrap();
+        let mut fig_c = make_geo_fig(ortho, true);
+        fig_c.axes[0].add_series(SeriesSpec::StreamPlot {
+            x: xs,
+            y: ys,
+            u,
+            v,
+            nrows: ny,
+            ncols: nx,
+            density: 1.0,
+            color: None,
+            colormap: Some("Viridis".into()),
+            linewidth: 1.1,
+            arrow_size: 4.5,
+            alpha: 0.9,
+            label: Some("Colormapped Flow".into()),
+            zorder: 2,
+        });
+        let pdf_c = render_pdf(&fig_c).expect("geo colormapped StreamPlot PDF should render");
+        assert_valid_pdf_17(&pdf_c);
+        assert_ne!(pdf_c, base_ortho);
+    }
+
+    #[test]
+    fn geo_fill_between_renders_valid_pdf() {
+        use plotato_geo::GeoProjection;
+        let base = render_pdf(&make_geo_fig(GeoProjection::Robinson, true)).unwrap();
+        let mut fig = make_geo_fig(GeoProjection::Robinson, true);
+        // Band spanning across the dateline jump (+170 -> -170) to test dateline splitting
+        fig.axes[0].add_series(SeriesSpec::FillBetween {
+            x: vec![-120.0, -60.0, 0.0, 60.0, 120.0, 170.0, -170.0, -140.0],
+            y1: vec![15.0, 20.0, 18.0, 22.0, 16.0, 14.0, 14.0, 15.0],
+            y2: vec![-15.0, -10.0, -12.0, -8.0, -14.0, -16.0, -16.0, -15.0],
+            color: Color::from_hex("#2563eb").unwrap(),
+            alpha: 0.4,
+            edgecolor: Some(Color::from_hex("#1e3a8a").unwrap()),
+            edgewidth: 0.8,
+            label: Some("ITCZ Band".into()),
+            hatch: HatchPattern::Slash,
+            zorder: 2,
+        });
+        let pdf = render_pdf(&fig).expect("geo FillBetween PDF should render");
+        assert_valid_pdf_17(&pdf);
+        assert_ne!(pdf, base, "geo FillBetween must emit visible PDF content");
+    }
+
+    #[test]
+    fn geo_tricontour_filled_and_unfilled_render_valid_pdf() {
+        use plotato_geo::GeoProjection;
+        let base = render_pdf(&make_geo_fig(GeoProjection::Robinson, true)).unwrap();
+        // Scattered lon/lat points plus a pair near dateline
+        let lon: Vec<f64> = vec![
+            -165.0, -110.0, -50.0, 10.0, 70.0, 130.0, 165.0, -140.0, -80.0, -20.0, 40.0, 100.0,
+            150.0, -100.0, 0.0, 100.0,
+        ];
+        let lat: Vec<f64> = vec![
+            -40.0, -35.0, -45.0, -30.0, -40.0, -35.0, -42.0, 10.0, 15.0, 5.0, 12.0, 8.0, 18.0,
+            55.0, 60.0, 50.0,
+        ];
+        let z: Vec<f64> = lon
+            .iter()
+            .zip(&lat)
+            .map(|(&lo, &la)| (lo.to_radians()).cos() * (la.to_radians()).cos())
+            .collect();
+
+        // Filled TriContour (auto-Delaunay fallback, drawn beneath land)
+        let mut fig_f = make_geo_fig(GeoProjection::Robinson, true);
+        fig_f.axes[0].add_series(SeriesSpec::TriContour {
+            x: lon.clone(),
+            y: lat.clone(),
+            z: z.clone(),
+            triangles: None,
+            levels: vec![-0.6, -0.2, 0.2, 0.6],
+            filled: true,
+            colormap: "Viridis".into(),
+            vmin: Some(-1.0),
+            vmax: Some(1.0),
+            linewidth: 0.8,
+            alpha: 0.85,
+            label: Some("TriContour Filled".into()),
+            zorder: 1,
+        });
+        let pdf_f = render_pdf(&fig_f).expect("geo filled TriContour PDF should render");
+        assert_valid_pdf_17(&pdf_f);
+        assert_ne!(pdf_f, base);
+
+        // Unfilled TriContour lines with explicit dateline-spanning triangle skipped
+        let mut fig_l = make_geo_fig(GeoProjection::Robinson, true);
+        fig_l.axes[0].add_series(SeriesSpec::TriContour {
+            x: lon,
+            y: lat,
+            z,
+            triangles: None,
+            levels: vec![-0.5, 0.0, 0.5],
+            filled: false,
+            colormap: "Fire".into(),
+            vmin: Some(-1.0),
+            vmax: Some(1.0),
+            linewidth: 1.0,
+            alpha: 1.0,
+            label: Some("TriContour Lines".into()),
+            zorder: 2,
+        });
+        let pdf_l = render_pdf(&fig_l).expect("geo unfilled TriContour PDF should render");
+        assert_valid_pdf_17(&pdf_l);
+        assert_ne!(pdf_l, base);
+        assert_ne!(pdf_f, pdf_l);
+    }
+
+    #[test]
+    fn geo_tricolor_renders_valid_pdf() {
+        use plotato_geo::GeoProjection;
+        let base = render_pdf(&make_geo_fig(GeoProjection::Robinson, true)).unwrap();
+        let lon = vec![-170.0, -90.0, -10.0, 70.0, 170.0, -130.0, 0.0, 130.0];
+        let lat = vec![-30.0, -25.0, -35.0, -20.0, -30.0, 35.0, 45.0, 30.0];
+        let z = vec![0.1, 0.3, 0.5, 0.8, 0.2, 0.6, 0.9, 0.4];
+
+        let mut fig = make_geo_fig(GeoProjection::Robinson, true);
+        fig.axes[0].add_series(SeriesSpec::TriColor {
+            x: lon,
+            y: lat,
+            z,
+            triangles: None,
+            colormap: "Plasma".into(),
+            vmin: Some(0.0),
+            vmax: Some(1.0),
+            edgecolor: Some(Color::from_hex("#334155").unwrap()),
+            edgewidth: 0.4,
+            alpha: 0.9,
+            label: Some("TriColor".into()),
+            zorder: 1,
+        });
+        let pdf = render_pdf(&fig).expect("geo TriColor PDF should render");
+        assert_valid_pdf_17(&pdf);
+        assert_ne!(pdf, base, "geo TriColor must emit visible PDF content");
+    }
+
+    #[test]
+    fn geo_hexbin_renders_valid_pdf() {
+        use plotato_geo::GeoProjection;
+        let base = render_pdf(&make_geo_fig(GeoProjection::Robinson, true)).unwrap();
+        let mut lon = Vec::with_capacity(120);
+        let mut lat = Vec::with_capacity(120);
+        for i in 0..120usize {
+            let t = i as f64;
+            lon.push(-140.0 + ((t * 37.0) % 280.0));
+            lat.push(-55.0 + ((t * 23.0) % 110.0));
+        }
+
+        let mut fig = make_geo_fig(GeoProjection::Robinson, true);
+        fig.axes[0].add_series(SeriesSpec::HexBin {
+            x: lon,
+            y: lat,
+            gridsize: 12,
+            colormap: "Inferno".into(),
+            vmin: None,
+            vmax: None,
+            norm: plotato_core::ColorNorm::Linear,
+            alpha: 0.85,
+            label: Some("Geo HexBin".into()),
+            zorder: 1,
+        });
+        let pdf = render_pdf(&fig).expect("geo HexBin PDF should render");
+        assert_valid_pdf_17(&pdf);
+        assert_ne!(pdf, base, "geo HexBin must emit visible PDF content");
+    }
+
+    fn make_polar_fig() -> FigureSpec {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.axes[0].projection = AxesProjection::Polar;
+        fig
+    }
+
+    #[test]
+    fn polar_errorbar_renders_valid_pdf() {
+        use std::f64::consts::{PI, TAU};
+        let base = render_pdf(&make_polar_fig()).unwrap();
+        let mut fig = make_polar_fig();
+        fig.axes[0].add_series(SeriesSpec::ErrorBar {
+            x: vec![0.0, 0.25 * TAU, 0.5 * TAU, 0.75 * TAU],
+            y: vec![1.2, 1.8, 1.5, 2.1],
+            xerr: Some(vec![0.18, 0.25, PI, 0.12]),
+            yerr: Some(vec![0.25, 0.35, 0.20, 0.30]),
+            color: Color::from_hex("#b91c1c").unwrap(),
+            linewidth: 1.2,
+            capsize: 3.0,
+            marker: MarkerShape::Circle,
+            markersize: 4.5,
+            alpha: 0.95,
+            label: Some("Polar ErrorBar".into()),
+            zorder: 2,
+        });
+        let pdf = render_pdf(&fig).expect("polar ErrorBar PDF should render");
+        assert_valid_pdf_17(&pdf);
+        assert_ne!(pdf, base, "polar ErrorBar must emit visible PDF content");
+    }
+
+    #[test]
+    fn polar_stem_renders_valid_pdf() {
+        use plotato_core::PolarConfig;
+        use std::f64::consts::TAU;
+        let base = render_pdf(&make_polar_fig()).unwrap();
+        let mut fig = make_polar_fig();
+        fig.axes[0].add_series(SeriesSpec::Stem {
+            x: (0..8).map(|i| TAU * i as f64 / 8.0).collect(),
+            y: vec![0.9, 1.4, 1.1, 1.9, 0.7, 1.6, 1.3, 1.8],
+            baseline: 0.4,
+            line_color: Color::from_hex("#1d4ed8").unwrap(),
+            marker_color: Color::from_hex("#dc2626").unwrap(),
+            linewidth: 1.2,
+            markersize: 4.5,
+            alpha: 0.95,
+            label: Some("Polar Stem".into()),
+            zorder: 2,
+        });
+        let pdf_full = render_pdf(&fig).expect("polar full-circle Stem PDF should render");
+        assert_valid_pdf_17(&pdf_full);
+        assert_ne!(pdf_full, base);
+
+        // Partial sector stem baseline arc
+        let mut fig_sec = make_polar_fig();
+        fig_sec.axes[0].config.polar = PolarConfig {
+            thetalim: Some((0.0, 180.0)),
+            ..PolarConfig::default()
+        };
+        fig_sec.axes[0].add_series(SeriesSpec::Stem {
+            x: vec![0.2, 0.8, 1.5, 2.2, 2.9],
+            y: vec![1.0, 1.5, 1.2, 1.8, 1.1],
+            baseline: 0.35,
+            line_color: Color::from_hex("#0f766e").unwrap(),
+            marker_color: Color::from_hex("#0f766e").unwrap(),
+            linewidth: 1.0,
+            markersize: 4.0,
+            alpha: 1.0,
+            label: None,
+            zorder: 2,
+        });
+        let pdf_sec = render_pdf(&fig_sec).expect("polar sector Stem PDF should render");
+        assert_valid_pdf_17(&pdf_sec);
+    }
+
+    #[test]
+    fn polar_contour_extend_and_lines_render_valid_pdf() {
+        use plotato_core::ColorbarExtend;
+        use std::f64::consts::TAU;
+
+        let n_th = 16usize;
+        let n_r = 6usize;
+        let thetas: Vec<f64> = (0..n_th)
+            .map(|c| TAU * c as f64 / (n_th - 1) as f64)
+            .collect();
+        let rs: Vec<f64> = (0..n_r)
+            .map(|r| 0.2 + 1.8 * r as f64 / (n_r - 1) as f64)
+            .collect();
+        let mut z = Vec::with_capacity(n_th * n_r);
+        for &rv in &rs {
+            for &th in &thetas {
+                z.push(rv * (2.0 * th).cos());
+            }
+        }
+
+        let make_polar_contour = |filled: bool, extend: ColorbarExtend| -> FigureSpec {
+            let mut fig = make_polar_fig();
+            fig.axes[0].add_series(SeriesSpec::Contour {
+                x: thetas.clone(),
+                y: rs.clone(),
+                z: z.clone(),
+                nrows: n_r,
+                ncols: n_th,
+                levels: vec![-1.0, -0.4, 0.0, 0.4, 1.0],
+                filled,
+                extend,
+                colormap: "Viridis".into(),
+                vmin: Some(-1.0),
+                vmax: Some(1.0),
+                linewidth: 0.9,
+                alpha: 0.9,
+                label: None,
+                zorder: 1,
+            });
+            fig
+        };
+
+        let p_neither = render_pdf(&make_polar_contour(true, ColorbarExtend::Neither)).unwrap();
+        let p_min = render_pdf(&make_polar_contour(true, ColorbarExtend::Min)).unwrap();
+        let p_max = render_pdf(&make_polar_contour(true, ColorbarExtend::Max)).unwrap();
+        let p_both = render_pdf(&make_polar_contour(true, ColorbarExtend::Both)).unwrap();
+        for p in [&p_neither, &p_min, &p_max, &p_both] {
+            assert_valid_pdf_17(p);
+        }
+        assert_ne!(
+            p_neither, p_min,
+            "polar contourf Min must differ from Neither"
+        );
+        assert_ne!(
+            p_neither, p_max,
+            "polar contourf Max must differ from Neither"
+        );
+        assert_ne!(p_min, p_both, "polar contourf Both must differ from Min");
+        assert_ne!(p_max, p_both, "polar contourf Both must differ from Max");
+
+        let p_lines = render_pdf(&make_polar_contour(false, ColorbarExtend::Neither)).unwrap();
+        assert_valid_pdf_17(&p_lines);
+        assert_ne!(p_lines, p_neither);
+    }
+
+    #[test]
+    fn polar_quiver_renders_valid_pdf() {
+        use plotato_core::PolarConfig;
+        use std::f64::consts::TAU;
+        let base = render_pdf(&make_polar_fig()).unwrap();
+
+        // Auto-scaled polar tangent basis (e_theta, e_r)
+        let mut fig = make_polar_fig();
+        let thetas: Vec<f64> = (0..8).map(|i| TAU * i as f64 / 8.0).collect();
+        fig.axes[0].add_series(SeriesSpec::Quiver {
+            x: thetas.clone(),
+            y: vec![1.0; 8],
+            u: vec![0.5, 0.4, 0.6, 0.3, 0.5, 0.4, 0.6, 0.3],
+            v: vec![0.2, -0.1, 0.3, 0.1, -0.2, 0.2, 0.1, -0.1],
+            color: Color::from_hex("#0f172a").unwrap(),
+            scale: None,
+            linewidth: 1.0,
+            head_length: 4.5,
+            head_width: 3.0,
+            alpha: 0.95,
+            label: Some("Polar Quiver".into()),
+            zorder: 2,
+        });
+        let pdf_auto = render_pdf(&fig).expect("polar auto-scaled Quiver PDF should render");
+        assert_valid_pdf_17(&pdf_auto);
+        assert_ne!(pdf_auto, base);
+
+        // Explicit scale + clockwise theta_dir
+        let mut fig_cw = make_polar_fig();
+        fig_cw.axes[0].config.polar = PolarConfig {
+            theta0_deg: 90.0,
+            theta_dir: -1.0,
+            ..PolarConfig::default()
+        };
+        fig_cw.axes[0].add_series(SeriesSpec::Quiver {
+            x: thetas,
+            y: vec![1.2; 8],
+            u: vec![0.4; 8],
+            v: vec![0.3; 8],
+            color: Color::from_hex("#2563eb").unwrap(),
+            scale: Some(0.2),
+            linewidth: 0.9,
+            head_length: 4.0,
+            head_width: 2.8,
+            alpha: 1.0,
+            label: None,
+            zorder: 2,
+        });
+        let pdf_cw = render_pdf(&fig_cw).expect("polar CW scaled Quiver PDF should render");
+        assert_valid_pdf_17(&pdf_cw);
+    }
+
+    #[test]
+    fn tufte_spine_bounds_clip_pdf_spines_and_ticks_preserving_limits() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.add_line(0, vec![0.0, 5.0, 10.0], vec![0.0, 50.0, 100.0], None)
+            .unwrap();
+        let ax = fig.axes_mut(0).unwrap();
+        ax.config.xlim = Some((0.0, 10.0));
+        ax.config.ylim = Some((0.0, 100.0));
+        ax.config.xticks = Some(vec![0.0, 2.0, 5.0, 8.0, 10.0]);
+        ax.config.yticks = Some(vec![0.0, 20.0, 50.0, 80.0, 100.0]);
+
+        let pdf_full = render_pdf(&fig).expect("unclipped PDF should render");
+        assert_valid_pdf_17(&pdf_full);
+
+        let ax = fig.axes_mut(0).unwrap();
+        ax.config.x_bounds = Some((2.0, 8.0));
+        ax.config.y_bounds = Some((20.0, 80.0));
+
+        let layout = plotato_layout::solve_layout(&fig).unwrap();
+        let al = &layout.axes[0];
+        assert_eq!(al.x_bounds, (0.0, 10.0));
+        assert_eq!(al.y_bounds, (0.0, 100.0));
+        assert_eq!(al.spine_x_bounds, Some((2.0, 8.0)));
+        assert_eq!(al.spine_y_bounds, Some((20.0, 80.0)));
+        assert_eq!(al.x_ticks.major.len(), 3);
+        assert_eq!(al.y_ticks.major.len(), 3);
+
+        let pdf_clipped = render_pdf(&fig).expect("Tufte spine-clipped PDF should render");
+        assert_valid_pdf_17(&pdf_clipped);
+        assert_ne!(
+            pdf_clipped, pdf_full,
+            "spine-clipped PDF must differ from unclipped PDF"
+        );
     }
 }

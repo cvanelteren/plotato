@@ -1,7 +1,7 @@
 //! Crisp TrueType text rasterizer using `fontdb` and `fontdue`.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use fontdue::{Font, FontSettings, Metrics};
 use plotato_style::{Color, FontWeight, TextAlign, estimate_text_size, format_mathtext};
@@ -60,14 +60,14 @@ pub(crate) fn measure_text_box_pt(text: &str, font_size_pt: f64, weight: FontWei
     let mut max_w = 0.0_f64;
     for line in lines {
         if !line.is_empty() {
-            max_w = max_w.max(measure_line_width_px(fonts, weight, line, px_size) as f64);
+            max_w = max_w.max(measure_line_width_px(fonts.as_ref(), weight, line, px_size) as f64);
         }
     }
     let h = font_size_pt * (1.0 + 1.22 * (n_lines.saturating_sub(1) as f64));
     (max_w, h)
 }
 
-struct FontPack {
+pub(crate) struct FontPack {
     regular: Font,
     bold: Font,
     fallback: Option<Font>,
@@ -109,24 +109,180 @@ impl FontPack {
     }
 }
 
-static FONT_PACK: OnceLock<Option<FontPack>> = OnceLock::new();
+type CustomFontPackCache = RwLock<Option<(u64, Option<Arc<FontPack>>)>>;
+type RegisteredFontDbCache = RwLock<Option<(u64, Arc<fontdb::Database>)>>;
 
-fn load_fonts() -> Option<&'static FontPack> {
-    FONT_PACK
+static SYSTEM_FONT_DB: OnceLock<fontdb::Database> = OnceLock::new();
+static DEFAULT_FONT_PACK: OnceLock<Option<Arc<FontPack>>> = OnceLock::new();
+static CUSTOM_FONT_PACK: OnceLock<CustomFontPackCache> = OnceLock::new();
+static REGISTERED_FONT_DB: OnceLock<RegisteredFontDbCache> = OnceLock::new();
+
+fn system_font_db() -> &'static fontdb::Database {
+    SYSTEM_FONT_DB.get_or_init(|| {
+        let mut db = fontdb::Database::new();
+        db.load_system_fonts();
+        db
+    })
+}
+
+fn registered_font_db(generation: u64) -> Arc<fontdb::Database> {
+    let lock = REGISTERED_FONT_DB.get_or_init(|| RwLock::new(None));
+    if let Some((cached_gen, cached_db)) = lock.read().unwrap_or_else(|e| e.into_inner()).as_ref()
+        && *cached_gen == generation
+    {
+        return Arc::clone(cached_db);
+    }
+
+    let mut guard = lock.write().unwrap_or_else(|e| e.into_inner());
+    if let Some((cached_gen, cached_db)) = guard.as_ref()
+        && *cached_gen == generation
+    {
+        return Arc::clone(cached_db);
+    }
+
+    let mut db = fontdb::Database::new();
+    for path in plotato_style::registered_font_paths() {
+        let _ = db.load_font_file(&path);
+    }
+    for (_name, bytes) in plotato_style::registered_font_bytes() {
+        db.load_font_source(fontdb::Source::Binary(bytes));
+    }
+    let db = Arc::new(db);
+    *guard = Some((generation, Arc::clone(&db)));
+    db
+}
+
+fn default_font_pack() -> Option<Arc<FontPack>> {
+    DEFAULT_FONT_PACK
         .get_or_init(|| {
-            let mut db = fontdb::Database::new();
-            db.load_system_fonts();
-
-            let regular = load_best_font(&db, fontdb::Weight::NORMAL)?;
-            let bold = load_best_font(&db, fontdb::Weight::BOLD).unwrap_or_else(|| regular.clone());
-            let fallback = load_fallback_font(&db);
-            Some(FontPack {
+            let db = system_font_db();
+            let regular = load_best_font(db, fontdb::Weight::NORMAL)?;
+            let bold = load_best_font(db, fontdb::Weight::BOLD).unwrap_or_else(|| regular.clone());
+            let fallback = load_fallback_font(db);
+            Some(Arc::new(FontPack {
                 regular,
                 bold,
                 fallback,
-            })
+            }))
         })
-        .as_ref()
+        .clone()
+}
+
+fn load_best_font_with_user_priority(
+    user_db: &fontdb::Database,
+    sys_db: &fontdb::Database,
+    weight: fontdb::Weight,
+) -> Option<Font> {
+    for &family in SANS_CANDIDATES {
+        if let Some(font) = query_family_font(user_db, family, weight) {
+            return Some(font);
+        }
+        let query = fontdb::Query {
+            families: &[fontdb::Family::Name(family)],
+            weight,
+            stretch: fontdb::Stretch::Normal,
+            style: fontdb::Style::Normal,
+        };
+        if let Some(id) = sys_db.query(&query)
+            && let Some(font) = try_load_font(sys_db, id)
+        {
+            return Some(font);
+        }
+    }
+
+    if let Some(font) = load_best_font(user_db, weight) {
+        return Some(font);
+    }
+    load_best_font(sys_db, weight)
+}
+
+fn load_fonts() -> Option<Arc<FontPack>> {
+    let generation = plotato_style::font_registry_generation();
+    if generation == 0 {
+        return default_font_pack();
+    }
+
+    let lock = CUSTOM_FONT_PACK.get_or_init(|| RwLock::new(None));
+    if let Some((cached_gen, cached_pack)) = lock.read().unwrap_or_else(|e| e.into_inner()).as_ref()
+        && *cached_gen == generation
+    {
+        return cached_pack.clone();
+    }
+
+    let mut guard = lock.write().unwrap_or_else(|e| e.into_inner());
+    if let Some((cached_gen, cached_pack)) = guard.as_ref()
+        && *cached_gen == generation
+    {
+        return cached_pack.clone();
+    }
+
+    let user_db = registered_font_db(generation);
+    let built = if user_db.is_empty() {
+        default_font_pack()
+    } else {
+        let sys_db = system_font_db();
+        let regular = load_best_font_with_user_priority(&user_db, sys_db, fontdb::Weight::NORMAL)?;
+        let bold = load_best_font_with_user_priority(&user_db, sys_db, fontdb::Weight::BOLD)
+            .unwrap_or_else(|| regular.clone());
+        let fallback = load_fallback_font(&user_db).or_else(|| load_fallback_font(sys_db));
+        Some(Arc::new(FontPack {
+            regular,
+            bold,
+            fallback,
+        }))
+    };
+
+    *guard = Some((generation, built.clone()));
+    built
+}
+
+fn query_family_font(db: &fontdb::Database, family: &str, weight: fontdb::Weight) -> Option<Font> {
+    let query = fontdb::Query {
+        families: &[fontdb::Family::Name(family)],
+        weight,
+        stretch: fontdb::Stretch::Normal,
+        style: fontdb::Style::Normal,
+    };
+    if let Some(id) = db.query(&query)
+        && let Some(font) = try_load_font(db, id)
+    {
+        return Some(font);
+    }
+
+    let mut fallback_normal: Option<fontdb::ID> = None;
+    let mut fallback_any: Option<fontdb::ID> = None;
+    for face in db.faces() {
+        let matches_family = face
+            .families
+            .iter()
+            .any(|(name, _)| name.eq_ignore_ascii_case(family));
+        if !matches_family {
+            continue;
+        }
+        if face.style == fontdb::Style::Normal
+            && face.weight == weight
+            && let Some(font) = try_load_font(db, face.id)
+        {
+            return Some(font);
+        }
+        if fallback_normal.is_none() && face.style == fontdb::Style::Normal {
+            fallback_normal = Some(face.id);
+        }
+        if fallback_any.is_none() {
+            fallback_any = Some(face.id);
+        }
+    }
+    if let Some(id) = fallback_normal
+        && let Some(font) = try_load_font(db, id)
+    {
+        return Some(font);
+    }
+    if let Some(id) = fallback_any
+        && let Some(font) = try_load_font(db, id)
+    {
+        return Some(font);
+    }
+    None
 }
 
 fn load_fallback_font(db: &fontdb::Database) -> Option<Font> {
@@ -187,10 +343,11 @@ fn load_best_font(db: &fontdb::Database, weight: fontdb::Weight) -> Option<Font>
 
     let mut fallback: Option<fontdb::ID> = None;
     for face in db.faces() {
-        if face.style == fontdb::Style::Normal && face.weight == weight {
-            if let Some(font) = try_load_font(db, face.id) {
-                return Some(font);
-            }
+        if face.style == fontdb::Style::Normal
+            && face.weight == weight
+            && let Some(font) = try_load_font(db, face.id)
+        {
+            return Some(font);
         }
         if fallback.is_none() && face.style == fontdb::Style::Normal {
             fallback = Some(face.id);
@@ -213,10 +370,10 @@ type GlyphKey = (u8, char, u32);
 type GlyphEntry = (Metrics, Vec<u8>);
 
 const MAX_GLYPH_CACHE_ENTRIES: usize = 4096;
-static GLOBAL_GLYPH_CACHE: OnceLock<Mutex<HashMap<GlyphKey, GlyphEntry>>> = OnceLock::new();
+static GLOBAL_GLYPH_CACHE: OnceLock<Mutex<(u64, HashMap<GlyphKey, GlyphEntry>)>> = OnceLock::new();
 
-fn global_glyph_cache() -> &'static Mutex<HashMap<GlyphKey, GlyphEntry>> {
-    GLOBAL_GLYPH_CACHE.get_or_init(|| Mutex::new(HashMap::with_capacity(512)))
+fn global_glyph_cache() -> &'static Mutex<(u64, HashMap<GlyphKey, GlyphEntry>)> {
+    GLOBAL_GLYPH_CACHE.get_or_init(|| Mutex::new((0, HashMap::with_capacity(512))))
 }
 
 struct PlacedGlyph {
@@ -260,6 +417,7 @@ fn composite_labels_with_order(
     if labels.is_empty() || width == 0 || height == 0 || !dpi.is_finite() || dpi <= 0.0 {
         return Ok(());
     }
+    let font_gen = plotato_style::font_registry_generation();
     let Some(fonts) = load_fonts() else {
         // Graceful fallback in completely fontless environments: preserve rendered graphics without panicking.
         return Ok(());
@@ -267,12 +425,14 @@ fn composite_labels_with_order(
     let scale = (dpi / 72.0) as f32;
     let max_coord_x = (width as f32) * 2.0 + 4096.0;
     let max_coord_y = (height as f32) * 2.0 + 4096.0;
-    let mut glyph_cache = global_glyph_cache()
+    let mut glyph_cache_guard = global_glyph_cache()
         .lock()
         .unwrap_or_else(|e| e.into_inner());
-    if glyph_cache.len() > MAX_GLYPH_CACHE_ENTRIES {
-        glyph_cache.clear();
+    if glyph_cache_guard.0 != font_gen || glyph_cache_guard.1.len() > MAX_GLYPH_CACHE_ENTRIES {
+        glyph_cache_guard.1.clear();
+        glyph_cache_guard.0 = font_gen;
     }
+    let glyph_cache = &mut glyph_cache_guard.1;
 
     for label in labels {
         if label.text.is_empty()
@@ -320,7 +480,7 @@ fn composite_labels_with_order(
             if line.is_empty() {
                 continue;
             }
-            let line_w = measure_line_width_px(fonts, label.weight, line, px_size);
+            let line_w = measure_line_width_px(fonts.as_ref(), label.weight, line, px_size);
             let start_x = match label.align {
                 TextAlign::Left => 0.0,
                 TextAlign::Center => -0.5 * line_w,
@@ -921,4 +1081,91 @@ fn blend_pixel(pixels: &mut [u8], buf_w: u32, px: u32, py: u32, sr: u8, sg: u8, 
     pixels[idx + 1] = out_g.round().clamp(0.0, 255.0) as u8;
     pixels[idx + 2] = out_b.round().clamp(0.0, 255.0) as u8;
     pixels[idx + 3] = (out_a * 255.0).round().clamp(0.0, 255.0) as u8;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct TextFontRegistryGuard;
+
+    impl Drop for TextFontRegistryGuard {
+        fn drop(&mut self) {
+            plotato_style::clear_registered_fonts();
+        }
+    }
+
+    fn find_system_ttf() -> Option<std::path::PathBuf> {
+        let candidates = [
+            "/usr/share/fonts/TTF/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+            "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+            "/System/Library/Fonts/Supplemental/Arial.ttf",
+            r"C:\Windows\Fonts\arial.ttf",
+        ];
+        candidates
+            .iter()
+            .map(std::path::PathBuf::from)
+            .find(|p| p.is_file())
+    }
+
+    #[test]
+    fn text_rasterizer_prioritizes_registered_fonts_and_invalidates_cache() {
+        let _lock = crate::cpu::TEST_FONT_MUTEX
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        plotato_style::clear_registered_fonts();
+        let _guard = TextFontRegistryGuard;
+
+        // Invalid bytes fall back cleanly to system fonts.
+        assert_eq!(
+            plotato_style::register_font_bytes("InvalidWgpuFont", b"not-a-font".to_vec()),
+            1
+        );
+        let fallback_pack = load_fonts();
+        if !system_font_db().is_empty() {
+            assert!(fallback_pack.is_some());
+        }
+
+        plotato_style::clear_registered_fonts();
+
+        if let Some(sys_ttf) = find_system_ttf() {
+            let raw_bytes = std::fs::read(&sys_ttf).unwrap();
+            assert_eq!(
+                plotato_style::register_font_bytes("CustomWgpuAlias", raw_bytes),
+                1
+            );
+
+            let pack1 = load_fonts().expect("registered font should load");
+            let pack2 = load_fonts().expect("cached font pack should load");
+            assert!(Arc::ptr_eq(&pack1, &pack2));
+
+            // Composite a label and confirm glyph cache tracks current generation.
+            let mut pixels = vec![255u8; 160 * 60 * 4];
+            let label = TextLabel {
+                text: "Hello 42".into(),
+                x_pt: 40.0,
+                y_pt: 20.0,
+                font_size_pt: 12.0,
+                weight: FontWeight::Normal,
+                color: Color::BLACK,
+                align: TextAlign::Center,
+                rotation_deg: 0.0,
+                border_color: None,
+                border_width_pt: 0.0,
+                bbox: None,
+            };
+            composite_labels(&mut pixels, 160, 60, &[label], 72.0).unwrap();
+            let drawn = pixels.chunks_exact(4).filter(|p| p[0] < 240).count();
+            assert!(drawn > 20, "expected rasterized text pixels, got {drawn}");
+
+            plotato_style::clear_registered_fonts();
+            assert_eq!(plotato_style::register_font_file(&sys_ttf).unwrap(), 1);
+            let pack3 = load_fonts().expect("file-registered font should load");
+            assert!(!Arc::ptr_eq(&pack1, &pack3));
+        }
+    }
 }

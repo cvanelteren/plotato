@@ -31,12 +31,12 @@ for (const group of plotTypes.groups) {
   }
 }
 
-// 4 vertical lanes spanning all 39 Plotato-rendered icons (including WCS astronomy, ternary, and callout cards)
+// 4 vertical lanes spanning all 44 Plotato-rendered icons
 const LANE_SPECS: string[][] = [
-  ["wcs", "raincloud", "contourf", "curved_quiver", "proj_robin", "plot", "hexbin", "violin", "treemap", "radar"],
-  ["ridgeline", "ternary", "graph", "chord_diagram", "pcolormesh", "polar", "scatter", "beeswarm", "streamplot", "bar"],
-  ["proj_ortho", "card", "sankey", "tricontourf", "parametric", "box", "quiver", "area", "ecdf", "pie"],
-  ["taylor", "phylogeny", "heatmap", "lollipop", "imshow", "hist", "hist2d", "step", "errorbar"],
+  ["volcano", "wcs", "raincloud", "contourf", "curved_quiver", "proj_robin", "plot", "hexbin", "violin", "treemap", "radar"],
+  ["forest", "ridgeline", "ternary", "graph", "chord_diagram", "pcolormesh", "polar", "scatter", "beeswarm", "streamplot", "bar"],
+  ["parallel_coords", "proj_ortho", "card", "sankey", "tricontourf", "parametric", "box", "quiver", "area", "ecdf", "pie"],
+  ["qqplot", "bland_altman", "taylor", "phylogeny", "heatmap", "lollipop", "imshow", "hist", "hist2d", "step", "errorbar"],
 ];
 
 const lanes: StageTile[][] = LANE_SPECS.map((names) =>
@@ -44,28 +44,29 @@ const lanes: StageTile[][] = LANE_SPECS.map((names) =>
 );
 
 const mobilePreview: StageTile[] = [
-  "wcs",
-  "contourf",
-  "graph",
+  "volcano",
+  "forest",
+  "parallel_coords",
+  "radar",
   "raincloud",
+  "ridgeline",
+  "contourf",
+  "wcs",
   "proj_robin",
   "curved_quiver",
-  "ridgeline",
   "chord_diagram",
-  "streamplot",
-  "proj_ortho",
   "sankey",
-  "radar",
 ]
   .map((n) => byName.get(n))
   .filter((t): t is StageTile => Boolean(t));
 
-const initialTile = byName.get("contourf") || lanes[0]?.[0] || allTiles[0];
+const initialTile = byName.get("volcano") || lanes[0]?.[0] || allTiles[0];
 
 const categories = [
   { id: "all", label: "All" },
   { id: "relational", label: "1D" },
   { id: "distribution", label: "Distributions" },
+  { id: "statistical", label: "Stats" },
   { id: "field", label: "Fields" },
   { id: "vector", label: "Vectors & networks" },
   { id: "maps", label: "Maps" },

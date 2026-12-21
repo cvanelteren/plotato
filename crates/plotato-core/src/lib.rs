@@ -3,9 +3,15 @@
 pub mod backend;
 pub mod camera;
 pub mod card;
+pub mod categorical;
+pub mod circular;
+pub mod distributions;
+pub mod dynamical;
+pub mod flow;
 pub mod norm;
 pub mod scale;
 pub mod spec;
+pub mod stat_plots;
 pub mod stats;
 pub mod ternary;
 pub mod ticks;
@@ -13,9 +19,33 @@ pub mod ticks;
 pub use backend::{BackendKind, RenderBackend, RenderOptions, RenderOutput};
 pub use camera::Camera3D;
 pub use card::{CardSpec, add_curved_arrow, add_rounded_rect, apply_card, rounded_rect_points};
+pub use categorical::{
+    BeeswarmConfig, GroupedBoxConfig, GroupedSeriesLayout, GroupedViolinConfig, apply_beeswarm,
+    apply_beeswarm_with_theme, apply_grouped_boxplot, apply_grouped_violin,
+    compute_beeswarm_offsets, compute_beeswarm_offsets_elliptical, compute_dodged_positions,
+};
+pub use circular::{
+    ChordConfig, ChordLayout, ChordSector, ParallelCoordsConfig, ParallelCoordsLayout, RadarConfig,
+    RadarLayout, apply_chord, apply_parallel_coords, apply_radar,
+};
+pub use distributions::{RaincloudConfig, RidgelineConfig, apply_raincloud, apply_ridgeline};
+pub use dynamical::{
+    BifurcationConfig, FixedPoint, FixedPointsConfig, StabilityKind, TrajectoryConfig,
+    apply_bifurcation, apply_fixed_points, apply_trajectory,
+};
+pub use flow::{
+    CurvedQuiverConfig, CurvedQuiverResult, CurvedQuiverTrajectory, IntegratorKind, SankeyAlign,
+    SankeyConfig, SankeyFlow, SankeyLayout, SankeyNodeLayout, SankeyRibbonLayout, TreemapConfig,
+    TreemapRect, apply_curved_quiver, apply_sankey, apply_treemap, bilinear_sample,
+    compute_curved_quiver, compute_sankey_layout, squarify_treemap,
+};
 pub use norm::ColorNorm;
 pub use scale::{ScaleKind, scale_forward, scale_inverse, scale_normalize};
 pub use spec::*;
+pub use stat_plots::{
+    BlandAltmanConfig, ForestConfig, ForestEntry, QqPlotConfig, VolcanoConfig, apply_bland_altman,
+    apply_forest, apply_qqplot, apply_volcano, norm_pdf, norm_ppf,
+};
 pub use stats::{
     BoxStats, ContourLevel, HexCell, HistogramResult, Streamline, ViolinStats, compute_box_stats,
     compute_contours, compute_dodged_offsets, compute_hexbin, compute_histogram, compute_kde,

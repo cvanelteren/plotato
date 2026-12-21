@@ -3844,6 +3844,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 name = "plotato"
 version = "0.3.1"
 dependencies = [
+ "chrono",
  "plotato-core",
  "plotato-export-pdf",
  "plotato-export-svg",
@@ -3968,11 +3969,13 @@ dependencies = [
  "fontdue",
  "glam",
  "plotato-core",
+ "plotato-export-svg",
  "plotato-geo",
  "plotato-layout",
  "plotato-style",
  "png",
  "pollster 1.0.3",
+ "resvg",
  "thiserror 2.0.21",
  "wgpu",
 ]

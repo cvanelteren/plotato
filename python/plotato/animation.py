@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import tempfile
 import uuid
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -92,18 +92,20 @@ def _coerce_rgba_frame(frame: Any, dpi: float, fast: bool) -> np.ndarray:
 
 
 def _write_gif_from_rgba(
-    rgba_frames: Sequence[np.ndarray],
+    rgba_frames: Iterable[np.ndarray],
     path: str | os.PathLike[str],
     fps: float = 20,
     loop: int = 0,
 ) -> Path:
-    if not rgba_frames:
-        raise ValueError("Cannot save GIF with 0 frames")
     if fps <= 0:
         raise ValueError(f"fps must be positive, got {fps}")
+    pil_frames: list[Image.Image] = []
+    for frame in rgba_frames:
+        pil_frames.append(_rgba_to_gif_frame(frame))
+    if not pil_frames:
+        raise ValueError("Cannot save GIF with 0 frames")
     out = Path(path)
     out.parent.mkdir(parents=True, exist_ok=True)
-    pil_frames = [_rgba_to_gif_frame(frame) for frame in rgba_frames]
     duration_ms = max(1, round(1000.0 / float(fps)))
     pil_frames[0].save(
         out,
@@ -144,21 +146,35 @@ class _BaseAnimation:
             raise ValueError(f"fps must be positive and finite, got {val}")
         return val
 
+    def _iter_rgba_frames(
+        self,
+        dpi: float,
+        fast: bool,
+        progress_callback: Callable[[int, int], Any] | None = None,
+    ) -> Iterator[np.ndarray]:
+        total = self._frame_count()
+        self._on_render_start()
+        eff_dpi = float(dpi)
+        eff_fast = bool(fast)
+        for idx in range(total):
+            rgba = self._render_frame_at(idx, eff_dpi, eff_fast)
+            if progress_callback is not None:
+                progress_callback(idx, total)
+            yield rgba
+
     def _render_rgba_frames(
         self,
         dpi: float,
         fast: bool,
         progress_callback: Callable[[int, int], Any] | None = None,
     ) -> list[np.ndarray]:
-        total = self._frame_count()
-        self._on_render_start()
-        rendered: list[np.ndarray] = []
-        for idx in range(total):
-            rgba = self._render_frame_at(idx, float(dpi), bool(fast))
-            rendered.append(rgba)
-            if progress_callback is not None:
-                progress_callback(idx, total)
-        return rendered
+        return list(
+            self._iter_rgba_frames(
+                dpi=dpi,
+                fast=fast,
+                progress_callback=progress_callback,
+            )
+        )
 
     def save_gif(
         self,
@@ -170,7 +186,7 @@ class _BaseAnimation:
         loop: int = 0,
     ) -> Path:
         """Render all frames with `to_rgba(dpi=dpi, fast=fast)` and write an animated GIF."""
-        rgba_frames = self._render_rgba_frames(dpi=float(dpi), fast=bool(fast))
+        rgba_frames = self._iter_rgba_frames(dpi=float(dpi), fast=bool(fast))
         return _write_gif_from_rgba(rgba_frames, path, fps=float(fps), loop=int(loop))
 
     def to_html(
@@ -186,7 +202,7 @@ class _BaseAnimation:
             if dpi is not None
             else float(getattr(self, "_default_html_dpi", 120.0))
         )
-        rgba_frames = self._render_rgba_frames(dpi=eff_dpi, fast=bool(fast))
+        rgba_frames = self._iter_rgba_frames(dpi=eff_dpi, fast=bool(fast))
         return self._html_from_rgba(rgba_frames, fps=eff_fps)
 
     def _repr_html_(self) -> str:
@@ -228,7 +244,7 @@ class _BaseAnimation:
 
         if ext in (".html", ".htm") or writer_norm == "html":
             out.parent.mkdir(parents=True, exist_ok=True)
-            rgba_frames = self._render_rgba_frames(
+            rgba_frames = self._iter_rgba_frames(
                 dpi=eff_dpi, fast=bool(fast), progress_callback=progress_callback
             )
             html = self._html_from_rgba(rgba_frames, fps=eff_fps)
@@ -236,7 +252,7 @@ class _BaseAnimation:
             return out
 
         if ext == ".gif" and writer_norm != "ffmpeg":
-            rgba_frames = self._render_rgba_frames(
+            rgba_frames = self._iter_rgba_frames(
                 dpi=eff_dpi, fast=bool(fast), progress_callback=progress_callback
             )
             loop = 0 if bool(getattr(self, "repeat", True)) else 1
@@ -354,13 +370,15 @@ class _BaseAnimation:
                 )
         return out
 
-    def _html_from_rgba(self, rgba_frames: Sequence[np.ndarray], fps: float) -> str:
-        if not rgba_frames:
+    def _html_from_rgba(self, rgba_frames: Iterable[np.ndarray], fps: float) -> str:
+        h = w = 0
+        data_urls: list[str] = []
+        for frame in rgba_frames:
+            if not data_urls:
+                h, w = frame.shape[:2]
+            data_urls.append(f"data:image/png;base64,{_rgba_to_png_b64(frame)}")
+        if not data_urls:
             raise ValueError("Cannot generate HTML animation with 0 frames")
-        h, w = rgba_frames[0].shape[:2]
-        data_urls = [
-            f"data:image/png;base64,{_rgba_to_png_b64(f)}" for f in rgba_frames
-        ]
         uid = uuid.uuid4().hex[:10]
         interval_ms = max(1, round(1000.0 / float(fps)))
         frames_json = json.dumps(data_urls)
@@ -576,9 +594,9 @@ def save_gif(
     if isinstance(source, _BaseAnimation):
         return source.save_gif(path, fps=fps, dpi=dpi, fast=fast, loop=loop)
 
-    rgba_frames = [
+    rgba_frames = (
         _coerce_rgba_frame(item, dpi=float(dpi), fast=bool(fast)) for item in source
-    ]
+    )
     return _write_gif_from_rgba(rgba_frames, path, fps=float(fps), loop=int(loop))
 
 
