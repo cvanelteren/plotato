@@ -5581,4 +5581,120 @@ fmt_obj = CustomFmt()
             assert!(register_font_dir("/nonexistent/path/to/missing_dir").is_err());
         });
     }
+
+    #[test]
+    fn pyo3_dynamical_systems_fixed_points_bifurcation_trajectory() {
+        Python::initialize();
+        Python::attach(|py| {
+            let mut h = FigureHandle {
+                spec: plotato_core::FigureSpec::subplots(1, 3)
+                    .with_size_in(11.0, 3.8)
+                    .with_dpi(110.0),
+            };
+
+            // 0: Fixed points (mix of str, bool, int codes)
+            let fx = PyList::new(py, [-1.0_f64, 0.0, 1.0, 2.0]).unwrap();
+            let fy = PyList::new(py, [0.0_f64, 0.0, 0.0, 0.5]).unwrap();
+            let stab_items: Vec<Py<PyAny>> = vec![
+                true.into_pyobject(py)
+                    .unwrap()
+                    .to_owned()
+                    .into_any()
+                    .unbind(),
+                false
+                    .into_pyobject(py)
+                    .unwrap()
+                    .to_owned()
+                    .into_any()
+                    .unbind(),
+                "saddle".into_pyobject(py).unwrap().into_any().unbind(),
+                2_i32.into_pyobject(py).unwrap().into_any().unbind(),
+            ];
+            let stab_list = PyList::new(py, stab_items).unwrap();
+            h.add_fixed_points(
+                0,
+                fx.as_any(),
+                fy.as_any(),
+                stab_list.as_any(),
+                Some(vec![
+                    Some("Sink".into()),
+                    Some("Source".into()),
+                    Some("Saddle".into()),
+                    Some("Fold".into()),
+                ]),
+                None,
+                None,
+                48.0,
+                1.6,
+                8.5,
+                true,
+                "Stable",
+                "Unstable",
+                "Saddle / half-stable",
+                "Bifurcation",
+                None,
+            )
+            .unwrap();
+            assert_eq!(h.spec.axes[0].series.len(), 5);
+            assert_eq!(h.spec.axes[0].annotations.len(), 4);
+
+            // 1: Bifurcation branch
+            let bx = PyList::new(py, [-2.0_f64, -1.0, 0.0, 1.0, 2.0]).unwrap();
+            let by = PyList::new(py, [0.0_f64, 0.0, 0.0, 0.0, 0.0]).unwrap();
+            let bstab = PyList::new(py, [true, true, false, false, false]).unwrap();
+            h.add_bifurcation(
+                1,
+                bx.as_any(),
+                by.as_any(),
+                bstab.as_any(),
+                Some("#1e293b"),
+                None,
+                2.0,
+                "--",
+                true,
+                None,
+                48.0,
+                Some("Stable".into()),
+                Some("Unstable".into()),
+                1.0,
+                None,
+            )
+            .unwrap();
+            // 2 line runs + 1 bifurcation marker scatter
+            assert_eq!(h.spec.axes[1].series.len(), 3);
+
+            // 2: Trajectory with arrows & endpoints
+            let tx = PyList::new(py, [0.0_f64, 0.5, 1.0, 1.5, 2.0]).unwrap();
+            let ty = PyList::new(py, [0.0_f64, 0.8, 1.0, 0.6, 0.1]).unwrap();
+            let pos = PyList::new(py, [0.25_f64, 0.75]).unwrap();
+            h.add_trajectory(
+                2,
+                tx.as_any(),
+                ty.as_any(),
+                Some("#2b5b84"),
+                1.6,
+                "-",
+                0.9,
+                3,
+                Some(pos.as_any()),
+                7.0,
+                true,
+                true,
+                Some("Orbit".into()),
+                None,
+            )
+            .unwrap();
+            assert_eq!(h.spec.axes[2].patches.len(), 2);
+            assert_eq!(h.spec.axes[2].series.len(), 3);
+
+            let svg = h.to_svg(py).unwrap();
+            assert!(svg.contains("<svg"));
+            assert!(svg.contains("Sink"));
+            assert!(svg.contains("Saddle"));
+            assert!(svg.contains("Fold"));
+
+            let pdf = h.to_pdf(py).unwrap();
+            assert!(pdf.as_bytes().starts_with(b"%PDF-"));
+        });
+    }
 }

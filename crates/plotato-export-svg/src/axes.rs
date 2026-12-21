@@ -2258,18 +2258,23 @@ fn render_shape_patches(
                     let dx = tx - sx;
                     let dy = ty - sy;
                     let len = dx.hypot(dy);
+                    let has_shaft = *linewidth > 0.0;
                     let lw = linewidth.max(0.6);
                     if len > 1e-3 && len.is_finite() && color.a > 0.0 {
                         let ux = dx / len;
                         let uy = dy / len;
                         let perp_x = -uy;
                         let perp_y = ux;
-                        let hl = head_length.max(2.0).min(len * 0.7);
+                        let hl = if has_shaft {
+                            head_length.max(2.0).min(len * 0.7)
+                        } else {
+                            head_length.max(2.0)
+                        };
                         let hw = 0.5 * head_width.max(1.5);
                         let shaft_x = tx - ux * hl;
                         let shaft_y = ty - uy * hl;
 
-                        if len > hl {
+                        if has_shaft && len > hl {
                             let _ = write!(
                                 out,
                                 "<line x1=\"{sx:.2}\" y1=\"{sy:.2}\" x2=\"{shaft_x:.2}\" y2=\"{shaft_y:.2}\" stroke=\"{}\" stroke-width=\"{lw:.2}\" stroke-linecap=\"round\"",

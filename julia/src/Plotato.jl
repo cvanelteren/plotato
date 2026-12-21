@@ -75,6 +75,9 @@ export Figure,
     chord!,
     parallel_coords!,
     radar!,
+    fixed_points!,
+    bifurcation!,
+    trajectory!,
     to_svg,
     to_png,
     to_png_cpu,
@@ -2977,6 +2980,226 @@ function radar!(
         circular = circular,
         fill_alpha = fill_alpha,
     )
+end
+
+function _stability_to_code(v)::Int32
+    if v isa Bool
+        return v ? Int32(1) : Int32(-1)
+    elseif v isa Integer
+        c = Int32(v)
+        (c == 1 || c == -1 || c == 0 || c == 2) || throw(
+            ArgumentError(
+                "invalid stability code $v; expected 1 (stable), -1 (unstable), 0 (saddle), or 2 (bifurcation)",
+            ),
+        )
+        return c
+    elseif v isa AbstractString || v isa Symbol
+        s = lowercase(strip(String(v)))
+        if s in ("stable", "sink", "attractor", "node", "1", "true")
+            return Int32(1)
+        elseif s in ("unstable", "source", "repeller", "-1", "false")
+            return Int32(-1)
+        elseif s in ("saddle", "half", "half-stable", "half_stable", "semi-stable", "semistable", "0")
+            return Int32(0)
+        elseif s in (
+            "bifurcation",
+            "fold",
+            "saddle-node",
+            "saddle_node",
+            "sn",
+            "pitchfork",
+            "pf",
+            "hopf",
+            "transcritical",
+            "tc",
+            "2",
+        )
+            return Int32(2)
+        else
+            throw(
+                ArgumentError(
+                    "invalid stability kind $(repr(v)); expected :stable, :unstable, :saddle, or :bifurcation",
+                ),
+            )
+        end
+    else
+        throw(
+            ArgumentError(
+                "unsupported stability element $(repr(v)); expected String, Symbol, Bool, or Integer",
+            ),
+        )
+    end
+end
+
+"""
+    fixed_points!(ax::Axes, x, y, stability; labels=nothing, color=nothing, marker_size=48.0) -> Axes
+
+Plot Strogatz-style equilibrium and bifurcation markers on `ax`.
+Each element of `stability` may be a `String`/`Symbol` (`"stable"`, `"unstable"`,
+`"saddle"`, `"bifurcation"` and common aliases), a `Bool` (`true` = stable,
+`false` = unstable), or an `Integer` code (`1`, `-1`, `0`, `2`).
+"""
+function fixed_points!(
+    ax::Axes,
+    x::AbstractVector{<:Real},
+    y::AbstractVector{<:Real},
+    stability::AbstractVector;
+    labels::Union{Nothing, AbstractVector} = nothing,
+    color::Union{Nothing, AbstractString} = nothing,
+    marker_size::Real = 48.0,
+)::Axes
+    n = length(x)
+    length(y) == n || throw(DimensionMismatch("x length ($n) != y length ($(length(y)))"))
+    length(stability) == n ||
+        throw(DimensionMismatch("x length ($n) != stability length ($(length(stability)))"))
+    if labels !== nothing && length(labels) != n
+        throw(DimensionMismatch("x length ($n) != labels length ($(length(labels)))"))
+    end
+
+    xv = Float64.(x)
+    yv = Float64.(y)
+    codes = Int32[_stability_to_code(s) for s in stability]
+    lbl_vec = if labels === nothing
+        String[]
+    else
+        String[lbl === nothing ? "" : String(lbl) for lbl in labels]
+    end
+
+    fig = ax.fig
+    rc = GC.@preserve fig xv yv codes lbl_vec begin
+        lbl_ptrs = Cstring[Base.unsafe_convert(Cstring, s) for s in lbl_vec]
+        GC.@preserve lbl_ptrs ccall(
+            _sym(:plotato_add_fixed_points),
+            Int32,
+            (
+                Ptr{Cvoid},
+                UInt32,
+                Ptr{Cdouble},
+                Ptr{Cdouble},
+                Ptr{Int32},
+                Ptr{Cstring},
+                Csize_t,
+                Cstring,
+                Cdouble,
+            ),
+            fig,
+            ax.index,
+            isempty(xv) ? C_NULL : xv,
+            isempty(yv) ? C_NULL : yv,
+            isempty(codes) ? C_NULL : codes,
+            isempty(lbl_ptrs) ? Ptr{Cstring}(C_NULL) : lbl_ptrs,
+            Csize_t(n),
+            _opt_cstr(color),
+            Float64(marker_size),
+        )
+    end
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    bifurcation!(ax::Axes, x, y, stable; color=nothing, linewidth=2.0, mark_bifurcations=true) -> Axes
+
+Plot a bifurcation branch `(x, y)` split into solid (stable) and dashed (unstable)
+segments according to boolean/integer `stable` flags, with shared transition midpoints
+and optional bifurcation diamond markers.
+"""
+function bifurcation!(
+    ax::Axes,
+    x::AbstractVector{<:Real},
+    y::AbstractVector{<:Real},
+    stable::AbstractVector;
+    color::Union{Nothing, AbstractString} = nothing,
+    linewidth::Real = 2.0,
+    mark_bifurcations::Bool = true,
+)::Axes
+    n = length(x)
+    length(y) == n || throw(DimensionMismatch("x length ($n) != y length ($(length(y)))"))
+    length(stable) == n ||
+        throw(DimensionMismatch("x length ($n) != stable length ($(length(stable)))"))
+
+    xv = Float64.(x)
+    yv = Float64.(y)
+    flags = Int32[Bool(s) ? Int32(1) : Int32(0) for s in stable]
+
+    fig = ax.fig
+    rc = GC.@preserve fig xv yv flags ccall(
+        _sym(:plotato_add_bifurcation),
+        Int32,
+        (
+            Ptr{Cvoid},
+            UInt32,
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Ptr{Int32},
+            Csize_t,
+            Cstring,
+            Cdouble,
+            Int32,
+        ),
+        fig,
+        ax.index,
+        isempty(xv) ? C_NULL : xv,
+        isempty(yv) ? C_NULL : yv,
+        isempty(flags) ? C_NULL : flags,
+        Csize_t(n),
+        _opt_cstr(color),
+        Float64(linewidth),
+        Int32(mark_bifurcations ? 1 : 0),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    trajectory!(ax::Axes, x, y; color=nothing, linewidth=1.6, n_arrows=3, label=nothing) -> Axes
+
+Plot a NaN-safe phase-space trajectory `(x, y)` with `n_arrows` normalized arc-length
+directional arrowheads on `ax`.
+"""
+function trajectory!(
+    ax::Axes,
+    x::AbstractVector{<:Real},
+    y::AbstractVector{<:Real};
+    color::Union{Nothing, AbstractString} = nothing,
+    linewidth::Real = 1.6,
+    n_arrows::Integer = 3,
+    label::Union{Nothing, AbstractString} = nothing,
+)::Axes
+    n = length(x)
+    length(y) == n || throw(DimensionMismatch("x length ($n) != y length ($(length(y)))"))
+    n_arrows >= 0 || throw(ArgumentError("n_arrows must be >= 0, got $n_arrows"))
+
+    xv = Float64.(x)
+    yv = Float64.(y)
+
+    fig = ax.fig
+    rc = GC.@preserve fig xv yv ccall(
+        _sym(:plotato_add_trajectory),
+        Int32,
+        (
+            Ptr{Cvoid},
+            UInt32,
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Csize_t,
+            Cstring,
+            Cdouble,
+            Csize_t,
+            Cstring,
+        ),
+        fig,
+        ax.index,
+        isempty(xv) ? C_NULL : xv,
+        isempty(yv) ? C_NULL : yv,
+        Csize_t(n),
+        _opt_cstr(color),
+        Float64(linewidth),
+        Csize_t(n_arrows),
+        _opt_cstr(label),
+    )
+    _check_rc(rc)
+    return ax
 end
 
 """

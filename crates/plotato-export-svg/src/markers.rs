@@ -157,6 +157,34 @@ pub fn push_marker(
             push_fill_and_stroke(out, fill, fill_alpha, edgecolor, edgewidth, alpha);
             out.push_str("/>\n");
         }
+        MarkerShape::HalfCircleLeft => {
+            // Left filled semicircle + optional full circular outline (Strogatz half-stable marker)
+            if fill_alpha > 0.0 {
+                let _ = write!(
+                    out,
+                    "<path d=\"M {cx:.2} {:.2} A {r:.2} {r:.2} 0 0 0 {cx:.2} {:.2} Z\" fill=\"{}\"",
+                    cy - r,
+                    cy + r,
+                    fill.to_svg_rgb()
+                );
+                push_opacity_attr(out, "fill-opacity", fill_alpha);
+                out.push_str("/>\n");
+            }
+            if let Some(ec) = edgecolor
+                && edgewidth > 0.0
+            {
+                let stroke_alpha = (ec.a * alpha).clamp(0.0, 1.0);
+                if stroke_alpha > 0.0 {
+                    let _ = write!(
+                        out,
+                        "<circle cx=\"{cx:.2}\" cy=\"{cy:.2}\" r=\"{r:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
+                        ec.to_svg_rgb()
+                    );
+                    push_opacity_attr(out, "stroke-opacity", stroke_alpha);
+                    out.push_str("/>\n");
+                }
+            }
+        }
     }
 }
 

@@ -627,3 +627,56 @@ end
 
     free!(fig)
 end
+
+@testset "Plotato.jl dynamical systems primitives (fixed_points!, bifurcation!, trajectory!)" begin
+    fig, axs = subplots(1, 3; figsize=(11.5, 3.8), dpi=110.0)
+
+    # Subplot 1: fixed points across all 4 stability kinds
+    fixed_points!(
+        axs[1],
+        [-1.0, 0.0, 1.0, 2.0],
+        [0.0, 0.0, 0.0, 0.5],
+        [:stable, "unstable", "half-stable", :fold];
+        labels=["Sink", "Source", "Saddle", "SN"],
+        marker_size=50.0,
+    )
+    format!(axs[1]; title="Equilibria", xlabel="x", ylabel="y")
+
+    # Subplot 2: bifurcation diagram with stability transition
+    r = collect(range(-2.0, 2.0; length=41))
+    bifurcation!(axs[2], r, zeros(length(r)), r .< 0.0; color="#1e293b", linewidth=2.0)
+    r_pos = collect(range(0.0, 2.0; length=21))
+    bifurcation!(axs[2], r_pos, sqrt.(r_pos), fill(true, length(r_pos)); color="#2b5b84")
+    format!(axs[2]; title="Pitchfork", xlabel="r", ylabel="x*")
+    legend!(axs[2]; loc="upper left")
+
+    # Subplot 3: phase-space trajectory with directional arrows
+    t = collect(range(0.0, 3π; length=120))
+    tx = exp.(-0.15 .* t) .* cos.(t)
+    ty = exp.(-0.15 .* t) .* sin.(t)
+    trajectory!(axs[3], tx, ty; color="#2b5b84", linewidth=1.6, n_arrows=4, label="Spiral")
+    format!(axs[3]; title="Phase Portrait", xlabel="x", ylabel="v")
+    legend!(axs[3]; loc="upper right")
+
+    svg = to_svg(fig)
+    @test occursin("<svg", svg)
+    @test occursin("Sink", svg)
+    @test occursin("Saddle", svg)
+    @test occursin("SN", svg)
+    @test occursin("Pitchfork", svg)
+    @test occursin("Spiral", svg)
+
+    pdf = to_pdf(fig)
+    @test pdf[1:5] == UInt8['%', 'P', 'D', 'F', '-']
+
+    png = to_png_cpu(fig; dpi=96.0)
+    @test length(png) > 500
+    @test png[1:4] == UInt8[0x89, 0x50, 0x4e, 0x47]
+
+    @test_throws ArgumentError fixed_points!(axs[1], [0.0], [0.0], [:bogus])
+    @test_throws DimensionMismatch bifurcation!(axs[2], [0.0, 1.0], [0.0], [true, false])
+    @test_throws DimensionMismatch trajectory!(axs[3], [0.0, 1.0], [0.0])
+    @test isempty(Test.detect_ambiguities(Plotato))
+
+    free!(fig)
+end

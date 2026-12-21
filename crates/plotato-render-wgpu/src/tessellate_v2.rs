@@ -272,9 +272,12 @@ fn push_arrow_2d(
     let py = ux;
 
     let eff_hl = if head_length.is_finite() {
-        head_length.max(1.5).min(len * 0.7)
-    } else {
+        let base = head_length.max(1.5);
+        if lw > 0.0 { base.min(len * 0.7) } else { base }
+    } else if lw > 0.0 {
         4.5_f64.min(len * 0.7)
+    } else {
+        4.5
     };
     let eff_hw = if head_width.is_finite() {
         head_width.max(1.0)

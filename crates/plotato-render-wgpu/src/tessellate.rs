@@ -657,6 +657,24 @@ impl MeshBuilder2D {
                     self.push_solid_polyline(&pts, edgewidth, sc);
                 }
             }
+            MarkerShape::HalfCircleLeft => {
+                let segs = if r >= 3.0 { 18 } else { 12 };
+                if has_fill {
+                    let half_segs = (segs / 2).max(6);
+                    let center = self.push_vert(cx, cy, fill_col);
+                    let first = self.verts.len() as u32;
+                    for s in 0..=half_segs {
+                        let ang = FRAC_PI_2 + (s as f64 / half_segs as f64) * PI;
+                        self.push_vert(cx + r * ang.cos(), cy + r * ang.sin(), fill_col);
+                    }
+                    for s in 0..half_segs {
+                        self.push_tri(center, first + s as u32, first + (s + 1) as u32);
+                    }
+                }
+                if let Some(sc) = stroke_col {
+                    self.push_ring(cx, cy, r, edgewidth, segs, sc);
+                }
+            }
         }
     }
 
