@@ -79,6 +79,36 @@ fn parse_asinh_scale(linear_width: f64) -> PyResult<ScaleKind> {
     Ok(ScaleKind::Asinh { linear_width })
 }
 
+fn parse_logicle_scale(t: f64, w: f64, m: f64, a: f64) -> PyResult<ScaleKind> {
+    if !t.is_finite() || t <= 0.0 {
+        return Err(PyValueError::new_err(format!(
+            "logicle scale t must be finite and > 0, got {t}"
+        )));
+    }
+    if !m.is_finite() || m <= 0.0 {
+        return Err(PyValueError::new_err(format!(
+            "logicle scale m must be finite and > 0, got {m}"
+        )));
+    }
+    if !w.is_finite() || w < 0.0 {
+        return Err(PyValueError::new_err(format!(
+            "logicle scale w must be finite and >= 0, got {w}"
+        )));
+    }
+    if !a.is_finite() {
+        return Err(PyValueError::new_err(format!(
+            "logicle scale a must be finite, got {a}"
+        )));
+    }
+    let m_plus_a = m + a;
+    if m_plus_a <= 0.0 || a < -w || w >= m || (2.0 * w) >= m_plus_a {
+        return Err(PyValueError::new_err(format!(
+            "invalid logicle scale parameters (t={t}, w={w}, m={m}, a={a}): require m+a > 0, a >= -w, w < m, and 2*w < m+a"
+        )));
+    }
+    Ok(ScaleKind::Logicle { t, w, m, a })
+}
+
 fn parse_simple_scale_name(name: &str) -> Option<ScaleKind> {
     match name.trim().to_ascii_lowercase().as_str() {
         "linear" => Some(ScaleKind::Linear),
@@ -106,6 +136,7 @@ fn parse_simple_scale_name(name: &str) -> Option<ScaleKind> {
             inverse: false,
         }),
         "asinh" => Some(ScaleKind::Asinh { linear_width: 1.0 }),
+        "logicle" | "biexponential" | "biexp" => Some(ScaleKind::logicle_default()),
         _ => None,
     }
 }
@@ -245,6 +276,26 @@ pub fn parse_scale_kind(obj: &Bound<'_, PyAny>) -> PyResult<ScaleKind> {
                     .unwrap_or(1.0);
                 parse_asinh_scale(linear_width)
             }
+            "logicle" | "biexponential" | "biexp" => {
+                let get_opt = |lo: &str, hi: &str| -> PyResult<Option<f64>> {
+                    if let Some(v) = dict.get_item(lo)?
+                        && !v.is_none()
+                    {
+                        return Ok(Some(v.extract::<f64>()?));
+                    }
+                    if let Some(v) = dict.get_item(hi)?
+                        && !v.is_none()
+                    {
+                        return Ok(Some(v.extract::<f64>()?));
+                    }
+                    Ok(None)
+                };
+                let t = get_opt("t", "T")?.unwrap_or(262_144.0);
+                let w = get_opt("w", "W")?.unwrap_or(0.5);
+                let m = get_opt("m", "M")?.unwrap_or(4.5);
+                let a = get_opt("a", "A")?.unwrap_or(0.0);
+                parse_logicle_scale(t, w, m, a)
+            }
             "categorical" => {
                 let cats = dict
                     .get_item("categories")?
@@ -366,6 +417,29 @@ pub fn parse_scale_kind(obj: &Bound<'_, PyAny>) -> PyResult<ScaleKind> {
                 };
                 parse_asinh_scale(linear_width)
             }
+            "logicle" | "biexponential" | "biexp" => {
+                let t = if tup.len() >= 2 {
+                    tup.get_item(1)?.extract::<f64>()?
+                } else {
+                    262_144.0
+                };
+                let w = if tup.len() >= 3 {
+                    tup.get_item(2)?.extract::<f64>()?
+                } else {
+                    0.5
+                };
+                let m = if tup.len() >= 4 {
+                    tup.get_item(3)?.extract::<f64>()?
+                } else {
+                    4.5
+                };
+                let a = if tup.len() >= 5 {
+                    tup.get_item(4)?.extract::<f64>()?
+                } else {
+                    0.0
+                };
+                parse_logicle_scale(t, w, m, a)
+            }
             "categorical" => {
                 let cats = if tup.len() >= 2 {
                     tup.get_item(1)?.extract::<Vec<String>>()?
@@ -379,7 +453,7 @@ pub fn parse_scale_kind(obj: &Bound<'_, PyAny>) -> PyResult<ScaleKind> {
         };
     }
     Err(PyValueError::new_err(
-        "scale must be a string ('linear', 'log', 'symlog', 'logit', 'power', 'inverse', 'sine', 'mercator', 'exp', 'cutoff', 'asinh', 'datetime'), tuple, or dict",
+        "scale must be a string ('linear', 'log', 'symlog', 'logit', 'power', 'inverse', 'sine', 'mercator', 'exp', 'cutoff', 'asinh', 'logicle', 'biexponential', 'datetime'), tuple, or dict",
     ))
 }
 
@@ -1349,6 +1423,11 @@ pub struct GeoProjectionExtra {
     pub zone: Option<u8>,
     pub southern: Option<bool>,
     pub std_parallel: Option<f64>,
+    pub azimuth_deg: Option<f64>,
+    pub lon1: Option<f64>,
+    pub lat1: Option<f64>,
+    pub lon2: Option<f64>,
+    pub lat2: Option<f64>,
 }
 
 pub fn parse_geo_projection(
@@ -1421,11 +1500,36 @@ pub fn parse_geo_projection_with_extra(
         return Err(PyValueError::new_err("UTM zone must be in 1..=60"));
     }
     if let Some(sp) = extra.std_parallel
-        && (!sp.is_finite() || sp <= -90.0 || sp >= 90.0)
+        && (!sp.is_finite() || !(-90.0..=90.0).contains(&sp))
     {
         return Err(PyValueError::new_err(
-            "std_parallel must be finite in (-90, 90)",
+            "std_parallel must be finite in [-90, 90]",
         ));
+    }
+    if let Some(az) = extra.azimuth_deg
+        && !az.is_finite()
+    {
+        return Err(PyValueError::new_err("azimuth_deg must be finite"));
+    }
+    if let Some(v) = extra.lon1
+        && !v.is_finite()
+    {
+        return Err(PyValueError::new_err("lon1 must be finite"));
+    }
+    if let Some(v) = extra.lon2
+        && !v.is_finite()
+    {
+        return Err(PyValueError::new_err("lon2 must be finite"));
+    }
+    if let Some(v) = extra.lat1
+        && (!v.is_finite() || !(-90.0..=90.0).contains(&v))
+    {
+        return Err(PyValueError::new_err("lat1 must be finite in [-90, 90]"));
+    }
+    if let Some(v) = extra.lat2
+        && (!v.is_finite() || !(-90.0..=90.0).contains(&v))
+    {
+        return Err(PyValueError::new_err("lat2 must be finite in [-90, 90]"));
     }
 
     let mut proj = GeoProjection::from_name(name, center_lon, center_lat)
@@ -1482,7 +1586,41 @@ pub fn parse_geo_projection_with_extra(
         }
         GeoProjection::CylindricalEqualArea { std_parallel, .. } => {
             if let Some(v) = extra.std_parallel {
+                if v <= -90.0 || v >= 90.0 {
+                    return Err(PyValueError::new_err(
+                        "std_parallel for cylindrical_equal_area must be in (-90, 90)",
+                    ));
+                }
                 *std_parallel = v;
+            }
+        }
+        GeoProjection::ObliqueMercator { azimuth_deg, .. } => {
+            if let Some(v) = extra.azimuth_deg {
+                *azimuth_deg = v;
+            }
+        }
+        GeoProjection::Bonne { std_parallel, .. } => {
+            if let Some(v) = extra.std_parallel {
+                *std_parallel = v;
+            }
+        }
+        GeoProjection::TwoPointEquidistant {
+            lon1,
+            lat1,
+            lon2,
+            lat2,
+        } => {
+            if let Some(v) = extra.lon1 {
+                *lon1 = v;
+            }
+            if let Some(v) = extra.lat1 {
+                *lat1 = v;
+            }
+            if let Some(v) = extra.lon2 {
+                *lon2 = v;
+            }
+            if let Some(v) = extra.lat2 {
+                *lat2 = v;
             }
         }
         _ => {}

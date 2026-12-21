@@ -41,7 +41,9 @@ if TYPE_CHECKING:
     from . import annotate_helpers as annotate_helpers
     from . import axes as axes
     from . import backends as backends
+    from . import bio as bio
     from . import card as card
+    from . import chem as chem
     from . import colors as colors
     from . import data as data
     from . import demos as demos
@@ -58,6 +60,7 @@ if TYPE_CHECKING:
     from . import plot_types as plot_types
     from . import rosti as rosti
     from . import scales as scales
+    from . import sci_proj as sci_proj
     from . import ternary as ternary
     from . import tickers as tickers
     from . import viewer as viewer
@@ -243,6 +246,7 @@ if TYPE_CHECKING:
         InverseScale as InverseScale,
         LinearNorm as LinearNorm,
         LinearScale as LinearScale,
+        LogicleScale as LogicleScale,
         LogitScale as LogitScale,
         LogNorm as LogNorm,
         LogScale as LogScale,
@@ -308,6 +312,12 @@ if TYPE_CHECKING:
         register_xarray_accessor as register_xarray_accessor,
         xarray_plot as xarray_plot,
     )
+    from .bio.clustermap import clustermap as clustermap
+    from .bio.genomics import upset as upset
+    from .bio.survival_dose import kaplan_meier as kaplan_meier
+    from .chem.electrochem import bode as bode
+    from .chem.formula import ce as ce
+    from .sci_proj.broken_axis import broken_axes as broken_axes
 
 # Auto-load user/project plotatorc (and ultraplotrc fallback) unless PLOTATO_NO_RC=1
 load_user_rc()
@@ -559,6 +569,7 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "InverseScale": (".scales", "InverseScale"),
     "LinearNorm": (".scales", "LinearNorm"),
     "LinearScale": (".scales", "LinearScale"),
+    "LogicleScale": (".scales", "LogicleScale"),
     "LogitScale": (".scales", "LogitScale"),
     "LogNorm": (".scales", "LogNorm"),
     "LogScale": (".scales", "LogScale"),
@@ -631,6 +642,13 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "available_basemaps": ("._plotato", "available_basemaps"),
     "builtin_countries": ("._plotato", "builtin_countries"),
     "haversine_km": ("._plotato", "haversine_km"),
+    # Multi-axes domain figures & scientific utilities
+    "broken_axes": (".sci_proj.broken_axis", "broken_axes"),
+    "clustermap": (".bio.clustermap", "clustermap"),
+    "upset": (".bio.genomics", "upset"),
+    "bode": (".chem.electrochem", "bode"),
+    "ce": (".chem.formula", "ce"),
+    "kaplan_meier": (".bio.survival_dose", "kaplan_meier"),
 }
 
 # Submodules accessible lazily as `plotato.<submodule>` (excluding names shadowed by top-level exports).
@@ -640,7 +658,9 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "annotate_helpers",
         "axes",
         "backends",
+        "bio",
         "card",
+        "chem",
         "colors",
         "data",
         "demos",
@@ -657,6 +677,7 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "plot_types",
         "rosti",
         "scales",
+        "sci_proj",
         "ternary",
         "tickers",
         "viewer",
@@ -854,6 +875,7 @@ __all__ = [
     "MercatorLatitudeScale",
     "SineLatitudeScale",
     "DatetimeScale",
+    "LogicleScale",
     "Scale",
     "LinearNorm",
     "DiscreteNorm",
@@ -952,5 +974,15 @@ __all__ = [
     "available_themes",
     "builtin_countries",
     "haversine_km",
+    # Scientific projections, chemistry & biology subpackages & top-level helpers
+    "sci_proj",
+    "chem",
+    "bio",
+    "broken_axes",
+    "clustermap",
+    "upset",
+    "bode",
+    "ce",
+    "kaplan_meier",
     "__version__",
 ]

@@ -14162,11 +14162,35 @@ class Axes:
 
         return _extra_plots.phylogeny(self, tree, **kwargs)
 
-    def circos(self, sectors: Any, **kwargs: Any) -> Axes:
-        """Draw a multi-track circular Circos visualization."""
-        from . import extra_plots as _extra_plots
+    def circos(self, chromosomes: Any, **kwargs: Any) -> Any:
+        """Render a circular genomic Circos ideogram with concentric tracks and synteny ribbons."""
+        use_legacy = any(k in kwargs for k in ("links", "colors", "fontsize"))
+        if not use_legacy and "tracks" in kwargs and kwargs["tracks"] is not None:
+            for trk in kwargs["tracks"]:
+                if not isinstance(trk, Mapping):
+                    continue
+                tkind = str(trk.get("kind", trk.get("type", ""))).strip().lower()
+                if tkind in ("bed", "heatmap", "chord"):
+                    use_legacy = True
+                    break
+                raw_data = trk.get("data")
+                if isinstance(raw_data, (list, tuple)) and raw_data:
+                    first = raw_data[0]
+                    if (
+                        isinstance(first, (list, tuple))
+                        and len(first) >= 4
+                        and isinstance(first[3], (int, float, np.number))
+                        and not isinstance(first[3], bool)
+                    ):
+                        use_legacy = True
+                        break
+        if use_legacy:
+            from . import extra_plots as _extra_plots
 
-        return _extra_plots.circos(self, sectors, **kwargs)
+            return _extra_plots.circos(self, chromosomes, **kwargs)
+        from .bio import cytometry_circos as _cytometry_circos
+
+        return _cytometry_circos.circos(self, chromosomes, **kwargs)
 
     def circos_bed(self, sectors: Any, bed_records: Any, **kwargs: Any) -> Axes:
         """Draw a Circos plot with genomic BED interval tracks."""
@@ -18373,3 +18397,315 @@ class Axes:
     ) -> tuple[float, float] | None:
         """Convert sky `(ra_deg, dec_deg)` to 0-indexed pixel `(px, py)` on a native WCS axes."""
         return self._handle.wcs_world_to_pixel(self._id, float(ra_deg), float(dec_deg))
+
+    # ------------------------------------------------------------------
+    # Scientific Projections (plotato.sci_proj)
+    # ------------------------------------------------------------------
+
+    def stereonet(self, kind: str = "schmidt", **kwargs: Any) -> Axes:
+        """Configure this axes as a lower-hemisphere Wulff or Schmidt stereonet."""
+        from .sci_proj import stereonet as _stereonet
+
+        return _stereonet.stereonet_grid(self, kind=kind, **kwargs)
+
+    def stereonet_planes(self, strikes: Any, dips: Any = None, **kwargs: Any) -> Any:
+        """Plot planar features as lower-hemisphere stereonet great-circle traces."""
+        from .sci_proj import stereonet as _stereonet
+
+        return _stereonet.stereonet_planes(self, strikes, dips, **kwargs)
+
+    def stereonet_poles(
+        self,
+        trends_or_strikes: Any,
+        plunges_or_dips: Any = None,
+        from_planes: bool = False,
+        **kwargs: Any,
+    ) -> Any:
+        """Plot lower-hemisphere lineations or plane normal poles on a stereonet."""
+        from .sci_proj import stereonet as _stereonet
+
+        return _stereonet.stereonet_poles(
+            self,
+            trends_or_strikes,
+            plunges_or_dips,
+            from_planes=from_planes,
+            **kwargs,
+        )
+
+    def stereonet_small_circle(
+        self, trend: float, plunge: float, half_angle: float, **kwargs: Any
+    ) -> Any:
+        """Plot a conical small circle around ``(trend, plunge)`` on a stereonet."""
+        from .sci_proj import stereonet as _stereonet
+
+        return _stereonet.stereonet_small_circle(
+            self, trend, plunge, half_angle, **kwargs
+        )
+
+    def ipf_triangle(self, orientations: Any = None, **kwargs: Any) -> Any:
+        """Configure a cubic ``[001]-[101]-[111]`` inverse pole figure (IPF) triangle."""
+        from .sci_proj import stereonet as _stereonet
+
+        return _stereonet.ipf_triangle(self, orientations, **kwargs)
+
+    def smith(self, admittance: bool = False, vswr: Any = None, **kwargs: Any) -> Axes:
+        """Configure this axes as a Smith chart and render its impedance grid."""
+        from .sci_proj import smith as _smith
+
+        return _smith.smith_grid(self, admittance=admittance, vswr=vswr, **kwargs)
+
+    def smith_impedance(
+        self,
+        z: Any,
+        z0: float = 50.0,
+        freqs: Any = None,
+        **kwargs: Any,
+    ) -> np.ndarray:
+        """Plot a complex impedance sweep ``z`` normalized by ``z0`` on a Smith chart."""
+        from .sci_proj import smith as _smith
+
+        return _smith.smith_impedance(self, z, z0=z0, freqs=freqs, **kwargs)
+
+    def skewt(self, p_min: float = 100.0, p_max: float = 1050.0, **kwargs: Any) -> Axes:
+        """Configure this axes as a Skew-T log-P atmospheric thermodynamic diagram."""
+        from .sci_proj import skewt as _skewt
+
+        return _skewt.skewt_grid(self, p_min=p_min, p_max=p_max, **kwargs)
+
+    def skewt_sounding(
+        self,
+        pressure: Any,
+        temperature: Any,
+        dewpoint: Any = None,
+        parcel: bool = False,
+        shade_cape: bool = False,
+        **kwargs: Any,
+    ) -> Any:
+        """Plot an atmospheric sounding profile on a Skew-T log-P diagram."""
+        from .sci_proj import skewt as _skewt
+
+        return _skewt.skewt_sounding(
+            self,
+            pressure,
+            temperature,
+            dewpoint=dewpoint,
+            parcel=parcel,
+            shade_cape=shade_cape,
+            **kwargs,
+        )
+
+    def poincare(self, distance_rings: Any = None, **kwargs: Any) -> Axes:
+        """Configure this axes as a Poincare disk and draw its hyperbolic grid."""
+        from .sci_proj import poincare as _poincare
+
+        return _poincare.poincare_grid(self, distance_rings=distance_rings, **kwargs)
+
+    def poincare_geodesics(self, edges: Any, **kwargs: Any) -> Axes:
+        """Plot hyperbolic geodesic arcs between point pairs in the Poincare disk."""
+        from .sci_proj import poincare as _poincare
+
+        return _poincare.poincare_geodesics(self, edges, **kwargs)
+
+    def poincare_nodes(self, points: Any, labels: Any = None, **kwargs: Any) -> Axes:
+        """Plot hyperbolic nodes and optional annotations in the Poincare disk."""
+        from .sci_proj import poincare as _poincare
+
+        return _poincare.poincare_nodes(self, points, labels=labels, **kwargs)
+
+    def quaternary(
+        self,
+        labels: Sequence[str] | None = ("A", "B", "C", "D"),
+        azim: float = 35.0,
+        elev: float = 22.0,
+        **kwargs: Any,
+    ) -> Axes:
+        """Configure this axes as a 4-component quaternary tetrahedral diagram."""
+        from .sci_proj import quaternary as _quaternary
+
+        return _quaternary.quaternary_frame(
+            self, labels=labels, azim=azim, elev=elev, **kwargs
+        )
+
+    def quaternary_scatter(self, a: Any, b: Any, c: Any, d: Any, **kwargs: Any) -> Any:
+        """Plot 4-component quaternary compositions as depth-sorted scatter points."""
+        from .sci_proj import quaternary as _quaternary
+
+        return _quaternary.quaternary_scatter(self, a, b, c, d, **kwargs)
+
+    def quaternary_line(self, a: Any, b: Any, c: Any, d: Any, **kwargs: Any) -> Any:
+        """Plot a 4-component quaternary composition path inside the tetrahedron."""
+        from .sci_proj import quaternary as _quaternary
+
+        return _quaternary.quaternary_line(self, a, b, c, d, **kwargs)
+
+    # ------------------------------------------------------------------
+    # Chemistry, Spectroscopy & Electrochemistry (plotato.chem)
+    # ------------------------------------------------------------------
+
+    def energy_diagram(self, states_or_pathways: Any, **kwargs: Any) -> Axes:
+        """Draw a reaction coordinate energy-level diagram."""
+        from .chem import energy as _energy
+
+        return _energy.energy_diagram(self, states_or_pathways, **kwargs)
+
+    def spectrum(self, x: Any, y: Any, kind: str = "nmr", **kwargs: Any) -> Any:
+        """Plot a chemical spectrum dispatched by ``kind`` (NMR, IR, MS, or generic)."""
+        from .chem import spectroscopy as _spectroscopy
+
+        return _spectroscopy.spectrum(self, x, y, kind=kind, **kwargs)
+
+    def nmr_spectrum(self, ppm: Any, intensity: Any, **kwargs: Any) -> Any:
+        """Plot an NMR spectrum with chemical-shift axis, peaks, and integrals."""
+        from .chem import spectroscopy as _spectroscopy
+
+        return _spectroscopy.nmr_spectrum(self, ppm, intensity, **kwargs)
+
+    def ir_spectrum(self, wavenumber: Any, signal: Any, **kwargs: Any) -> Any:
+        """Plot an IR spectrum with diagnostic functional-group bands."""
+        from .chem import spectroscopy as _spectroscopy
+
+        return _spectroscopy.ir_spectrum(self, wavenumber, signal, **kwargs)
+
+    def ms_mirror(
+        self,
+        mz_top: Any,
+        int_top: Any,
+        mz_bot: Any,
+        int_bot: Any,
+        **kwargs: Any,
+    ) -> Any:
+        """Plot a head-to-tail mass spectrum mirror comparison with cosine similarity."""
+        from .chem import spectroscopy as _spectroscopy
+
+        return _spectroscopy.ms_mirror(self, mz_top, int_top, mz_bot, int_bot, **kwargs)
+
+    def cyclic_voltammetry(self, potential: Any, current: Any, **kwargs: Any) -> Any:
+        """Plot a cyclic voltammogram with sweep arrows and peak annotations."""
+        from .chem import electrochem as _electrochem
+
+        return _electrochem.cyclic_voltammetry(self, potential, current, **kwargs)
+
+    def nyquist(self, z_real: Any, z_imag: Any = None, **kwargs: Any) -> Any:
+        """Plot an electrochemical impedance spectroscopy (EIS) Nyquist plot."""
+        from .chem import electrochem as _electrochem
+
+        return _electrochem.nyquist(self, z_real, z_imag=z_imag, **kwargs)
+
+    def arrhenius(self, temp_k: Any, rate_k: Any, **kwargs: Any) -> Any:
+        """Plot an Arrhenius or Eyring kinetics fit with activation-energy badge."""
+        from .chem import electrochem as _electrochem
+
+        return _electrochem.arrhenius(self, temp_k, rate_k, **kwargs)
+
+    def tie_line(
+        self, p1: Any, p2: Any, x0: Any = None, **kwargs: Any
+    ) -> dict[str, Any]:
+        """Draw a binary or ternary phase-diagram tie line with lever-rule fractions."""
+        from .chem import phase_mol as _phase_mol
+
+        return _phase_mol.tie_line(self, p1, p2, x0=x0, **kwargs)
+
+    def molecule2d(self, atoms_or_preset: Any, bonds: Any = None, **kwargs: Any) -> Any:
+        """Render a 2D skeletal chemical structure on this axes or as an inset."""
+        from .chem import phase_mol as _phase_mol
+
+        return _phase_mol.molecule2d(self, atoms_or_preset, bonds=bonds, **kwargs)
+
+    # ------------------------------------------------------------------
+    # Biology, Genomics, Biostatistics & Clinical (plotato.bio)
+    # ------------------------------------------------------------------
+
+    def stat_annotate(self, pairs: Any, **kwargs: Any) -> list[Any]:
+        """Add publication-grade statistical significance brackets to this axes."""
+        from .bio import stat_brackets as _stat_brackets
+
+        return _stat_brackets.stat_annotate(self, pairs, **kwargs)
+
+    def kaplan_meier(self, *args: Any, **kwargs: Any) -> Any:
+        """Plot Kaplan-Meier survival curves with Greenwood CI bands and log-rank test."""
+        from .bio import survival_dose as _survival_dose
+
+        return _survival_dose.kaplan_meier(self, *args, **kwargs)
+
+    def dose_response(
+        self, doses: Any = None, responses: Any = None, **kwargs: Any
+    ) -> Any:
+        """Plot 4-parameter logistic (Hill) dose-response curves on a log10 dose axis."""
+        from .bio import survival_dose as _survival_dose
+
+        return _survival_dose.dose_response(self, doses, responses, **kwargs)
+
+    def manhattan(
+        self, chroms: Any, positions: Any, pvalues: Any, **kwargs: Any
+    ) -> Axes:
+        """Plot a GWAS Manhattan plot across chromosomes."""
+        from .bio import genomics as _genomics
+
+        return _genomics.manhattan(self, chroms, positions, pvalues, **kwargs)
+
+    def miami(
+        self,
+        chroms: Any,
+        positions: Any,
+        p_top: Any,
+        p_bottom: Any,
+        **kwargs: Any,
+    ) -> Axes:
+        """Plot a mirrored GWAS Miami plot comparing two traits across chromosomes."""
+        from .bio import genomics as _genomics
+
+        return _genomics.miami(self, chroms, positions, p_top, p_bottom, **kwargs)
+
+    def dotplot(self, pct_expressed: Any, mean_expr: Any, **kwargs: Any) -> Mappable:
+        """Plot a single-cell gene expression dot plot."""
+        from .bio import genomics as _genomics
+
+        return _genomics.dotplot(self, pct_expressed, mean_expr, **kwargs)
+
+    def gene_track(self, exons: Any, **kwargs: Any) -> Axes:
+        """Plot a genomic exon/intron gene model with optional splice junctions and coverage."""
+        from .bio import genomics as _genomics
+
+        return _genomics.gene_track(self, exons, **kwargs)
+
+    def seqlogo(self, matrix: Any, **kwargs: Any) -> Axes:
+        """Plot a DNA, RNA, or protein information-content sequence logo."""
+        from .bio import genomics as _genomics
+
+        return _genomics.seqlogo(self, matrix, **kwargs)
+
+    def phylo_tree(self, newick: Any, **kwargs: Any) -> dict[str, tuple[float, float]]:
+        """Render a phylogenetic tree from a Newick string or file."""
+        from .bio import phylogeny as _phylogeny
+
+        return _phylogeny.phylo_tree(self, newick, **kwargs)
+
+    def waterfall(self, changes: Any, **kwargs: Any) -> Any:
+        """Plot an oncology RECIST tumor-response waterfall chart."""
+        from .bio import clinical as _clinical
+
+        return _clinical.waterfall(self, changes, **kwargs)
+
+    def swimmer(self, durations: Any, **kwargs: Any) -> Any:
+        """Plot a clinical patient-trajectory swimmer plot."""
+        from .bio import clinical as _clinical
+
+        return _clinical.swimmer(self, durations, **kwargs)
+
+    def oncoprint(self, alterations: Any, **kwargs: Any) -> Any:
+        """Plot a multi-layer genomic alteration OncoPrint matrix."""
+        from .bio import clinical as _clinical
+
+        return _clinical.oncoprint(self, alterations, **kwargs)
+
+    def ramachandran(self, phi: Any, psi: Any = None, **kwargs: Any) -> Any:
+        """Plot protein backbone torsion angles on a Ramachandran plot."""
+        from .bio import clinical as _clinical
+
+        return _clinical.ramachandran(self, phi, psi=psi, **kwargs)
+
+    def cytometry_gate(self, x: Any, y: Any, polygon: Any, **kwargs: Any) -> Any:
+        """Plot flow cytometry events with a polygon gate and inside/outside statistics."""
+        from .bio import cytometry_circos as _cytometry_circos
+
+        return _cytometry_circos.cytometry_gate(self, x, y, polygon, **kwargs)

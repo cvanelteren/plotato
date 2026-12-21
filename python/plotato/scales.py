@@ -639,6 +639,219 @@ class DatetimeScale(BaseScale):
         return "datetime"
 
 
+def _solve_logicle_d(b: float, w_norm: float) -> float:
+    """Solve Moore & Parks' equation `2*(ln(d)-ln(b)) + w*(b+d) = 0` on `(0, b]`."""
+    if w_norm <= 0.0:
+        return b
+    lo = 0.0
+    hi = b
+    d = 0.5 * b
+    ln_b = math.log(b)
+    for _ in range(80):
+        f = 2.0 * (math.log(d) - ln_b) + w_norm * (b + d)
+        if abs(f) <= 1e-15:
+            break
+        if f < 0.0:
+            lo = d
+        else:
+            hi = d
+        df = 2.0 / d + w_norm
+        cand = d - f / df
+        if lo < cand < hi and math.isfinite(cand):
+            d = cand
+        else:
+            d = 0.5 * (lo + hi)
+        if (hi - lo) <= 1e-15 * b:
+            break
+    return d
+
+
+class LogicleScale(BaseScale):
+    """Parks / Moore / Roederer Logicle biexponential axis scale for flow cytometry."""
+
+    kind = "logicle"
+    name = "logicle"
+
+    def __init__(
+        self,
+        t: float = 262_144.0,
+        w: float = 0.5,
+        m: float = 4.5,
+        a: float = 0.0,
+    ) -> None:
+        ft = float(t)
+        fw = float(w)
+        fm = float(m)
+        fa = float(a)
+        if not math.isfinite(ft) or ft <= 0.0:
+            raise ValueError(f"LogicleScale t must be finite and > 0, got {t!r}")
+        if not math.isfinite(fm) or fm <= 0.0:
+            raise ValueError(f"LogicleScale m must be finite and > 0, got {m!r}")
+        if not math.isfinite(fw) or fw < 0.0:
+            raise ValueError(f"LogicleScale w must be finite and >= 0, got {w!r}")
+        if not math.isfinite(fa):
+            raise ValueError(f"LogicleScale a must be finite, got {a!r}")
+        m_plus_a = fm + fa
+        if m_plus_a <= 0.0 or fa < -fw or fw >= fm or (2.0 * fw) >= m_plus_a:
+            raise ValueError(
+                f"Invalid LogicleScale parameters (t={t!r}, w={w!r}, m={m!r}, a={a!r}): "
+                "require m+a > 0, a >= -w, w < m, and 2*w < m+a"
+            )
+
+        w_norm = fw / m_plus_a
+        x1 = (fw + fa) / m_plus_a
+        b = m_plus_a * math.log(10.0)
+        d = _solve_logicle_d(b, w_norm)
+        ratio = math.exp(w_norm * (b + d))
+        u_top = 1.0 - x1
+        denom = math.expm1(b * u_top) - ratio * math.expm1(-d * u_top)
+        if not math.isfinite(denom) or denom <= 0.0:
+            raise ValueError("LogicleScale parameter overflow computing scale factor")
+        a0 = ft / denom
+        c0 = a0 * ratio
+        if not math.isfinite(a0) or not math.isfinite(c0) or a0 <= 0.0 or c0 <= 0.0:
+            raise ValueError("LogicleScale parameter overflow computing coefficients")
+
+        self.t = ft
+        self.w = fw
+        self.m = fm
+        self.a = fa
+        self._x1 = x1
+        self._b = b
+        self._d = d
+        self._a0 = a0
+        self._c0 = c0
+
+    def _eval_u(self, u: float) -> tuple[float, float]:
+        bu = self._b * u
+        neg_du = -self._d * u
+        if bu > 709.0:
+            return (math.inf, math.inf)
+        if neg_du > 709.0:
+            return (-math.inf, math.inf)
+        val = self._a0 * math.expm1(bu) - self._c0 * math.expm1(neg_du)
+        deriv = self._a0 * self._b * math.exp(bu) + self._c0 * self._d * math.exp(
+            neg_du
+        )
+        return (val, deriv)
+
+    def _forward_scalar(self, x: float) -> float:
+        if not math.isfinite(x):
+            return math.nan
+        if x == 0.0:
+            return self._x1
+        slope0 = self._a0 * self._b + self._c0 * self._d
+        if x > 0.0:
+            ratio = x / self._a0
+            u_asym = (
+                math.log1p(ratio) / self._b
+                if math.isfinite(ratio)
+                else (math.log(x) - math.log(self._a0)) / self._b
+            )
+            if self._b * u_asym > 690.0:
+                return self._x1 + (math.log(x) - math.log(self._a0)) / self._b
+            u_lin = x / slope0
+            upper = max(min(u_lin, u_asym), 1e-15)
+            while self._eval_u(upper)[0] < x and upper < 700.0 / self._b:
+                upper *= 2.0
+            lo, hi, u = 0.0, upper, min(upper, u_asym)
+        else:
+            neg_x = -x
+            ratio = neg_x / self._c0
+            u_asym = (
+                -math.log1p(ratio) / self._d
+                if math.isfinite(ratio)
+                else -(math.log(neg_x) - math.log(self._c0)) / self._d
+            )
+            if -self._d * u_asym > 690.0:
+                return self._x1 - (math.log(neg_x) - math.log(self._c0)) / self._d
+            u_lin = -neg_x / slope0
+            lower = min(max(u_lin, u_asym), -1e-15)
+            while self._eval_u(lower)[0] > x and (-lower) < 700.0 / self._d:
+                lower *= 2.0
+            lo, hi, u = lower, 0.0, max(lower, u_asym)
+
+        tol_x = 1e-13 * (1.0 + abs(x))
+        for _ in range(80):
+            val, deriv = self._eval_u(u)
+            err = val - x
+            if abs(err) <= tol_x:
+                break
+            if err < 0.0:
+                lo = u
+            else:
+                hi = u
+            if math.isfinite(deriv) and deriv > 0.0:
+                cand = u - err / deriv
+                nxt = (
+                    cand
+                    if (lo < cand < hi and math.isfinite(cand))
+                    else 0.5 * (lo + hi)
+                )
+            else:
+                nxt = 0.5 * (lo + hi)
+            if abs(nxt - u) <= 1e-14 * (1.0 + abs(u)):
+                u = nxt
+                break
+            u = nxt
+        return self._x1 + u
+
+    def forward(self, x: Any) -> Any:
+        def _fwd(arr: np.ndarray) -> np.ndarray:
+            out = np.full(arr.shape, np.nan, dtype=np.float64)
+            finite = np.isfinite(arr)
+            if np.any(finite):
+                out[finite] = np.fromiter(
+                    (self._forward_scalar(float(v)) for v in arr[finite]),
+                    dtype=np.float64,
+                    count=int(np.count_nonzero(finite)),
+                )
+            return out
+
+        return _apply_array_or_scalar(x, _fwd)
+
+    def inverse(self, y: Any) -> Any:
+        x1 = self._x1
+        b = self._b
+        d = self._d
+        a0 = self._a0
+        c0 = self._c0
+
+        def _inv(arr: np.ndarray) -> np.ndarray:
+            out = np.full(arr.shape, np.nan, dtype=np.float64)
+            finite = np.isfinite(arr)
+            if np.any(finite):
+                u = arr[finite] - x1
+                bu = b * u
+                neg_du = -d * u
+                vals = np.empty_like(u, dtype=np.float64)
+                hi_mask = bu > 709.0
+                lo_mask = (~hi_mask) & (neg_du > 709.0)
+                mid_mask = ~(hi_mask | lo_mask)
+                vals[hi_mask] = np.inf
+                vals[lo_mask] = -np.inf
+                if np.any(mid_mask):
+                    vals[mid_mask] = a0 * np.expm1(bu[mid_mask]) - c0 * np.expm1(
+                        neg_du[mid_mask]
+                    )
+                out[finite] = vals
+            return out
+
+        return _apply_array_or_scalar(y, _inv)
+
+    def to_plotato_spec(self) -> dict[str, Any]:
+        return {
+            "kind": "logicle",
+            "t": self.t,
+            "w": self.w,
+            "m": self.m,
+            "a": self.a,
+        }
+
+    def __repr__(self) -> str:
+        return f"LogicleScale(t={self.t!r}, w={self.w!r}, m={self.m!r}, a={self.a!r})"
+
+
 _SCALE_REGISTRY: dict[str, type[BaseScale]] = {
     "linear": LinearScale,
     "log": LogScale,
@@ -658,6 +871,9 @@ _SCALE_REGISTRY: dict[str, type[BaseScale]] = {
     "sine": SineLatitudeScale,
     "datetime": DatetimeScale,
     "date": DatetimeScale,
+    "logicle": LogicleScale,
+    "biexponential": LogicleScale,
+    "biexp": LogicleScale,
 }
 
 SCALES_PRESETS: dict[str, tuple[Any, ...]] = {
@@ -1141,6 +1357,7 @@ __all__ = [
     "MercatorLatitudeScale",
     "SineLatitudeScale",
     "DatetimeScale",
+    "LogicleScale",
     "SCALES_PRESETS",
     "Scale",
     "LinearNorm",

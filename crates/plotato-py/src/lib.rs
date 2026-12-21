@@ -3,6 +3,7 @@
 pub mod figure;
 pub mod numpy_extract;
 pub mod parse;
+pub mod sci_bindings;
 
 pub use figure::FigureHandle;
 
@@ -70,6 +71,11 @@ fn available_geo_projections() -> Vec<String> {
         .map(|s| (*s).to_string())
         .collect();
     names.push("globe".to_string());
+    for preset in plotato_geo::extra_proj::historic_and_presets::PRESET_PROJECTION_NAMES {
+        if !names.iter().any(|n| n == preset) {
+            names.push((*preset).to_string());
+        }
+    }
     names
 }
 
@@ -332,6 +338,7 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(squarify_treemap, m)?)?;
     m.add_function(wrap_pyfunction!(compute_sankey_layout, m)?)?;
     m.add_function(wrap_pyfunction!(compute_curved_quiver, m)?)?;
+    sci_bindings::register_sci_functions(m)?;
     Ok(())
 }
 
@@ -369,7 +376,12 @@ mod tests {
             .map(|s| (*s).to_string())
             .collect();
         expected_projs.push("globe".to_string());
-        assert_eq!(expected_projs.len(), 43);
+        for preset in plotato_geo::extra_proj::historic_and_presets::PRESET_PROJECTION_NAMES {
+            if !expected_projs.iter().any(|n| n == preset) {
+                expected_projs.push((*preset).to_string());
+            }
+        }
+        assert_eq!(expected_projs.len(), 58);
         assert_eq!(available_geo_projections(), expected_projs);
     }
 
@@ -1067,6 +1079,11 @@ mod tests {
                 Some("#d5dec8"),
                 Some(true),
                 Some(false),
+                None,
+                None,
+                None,
+                None,
+                None,
                 None,
                 None,
                 None,
@@ -2109,6 +2126,11 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
+                None,
+                None,
+                None,
+                None,
             )
             .unwrap();
 
@@ -2755,6 +2777,11 @@ mod tests {
             None,
             Some(true),
             Some(true),
+            None,
+            None,
+            None,
+            None,
+            None,
             None,
             None,
             None,
@@ -3702,6 +3729,11 @@ mod tests {
             Some("#99ccff"),
             Some(true),
             Some("#777777"),
+            None,
+            None,
+            None,
+            None,
+            None,
             None,
             None,
             None,
@@ -5775,7 +5807,7 @@ fmt_obj = CustomFmt()
             h.set_axes_projection_geo(
                 id, "robinson", None, None, None, None, None, None, None, None, None, None, None,
                 None, None, None, None, None, None, None, None, None, None, None, None, None, None,
-                None, None, None, None, None, None, None, None, None,
+                None, None, None, None, None, None, None, None, None, None, None, None, None, None,
             )
             .unwrap();
         }
@@ -6218,5 +6250,178 @@ fmt_obj = CustomFmt()
             let pdf = h.to_pdf(py).unwrap();
             assert!(pdf.as_bytes().starts_with(b"%PDF-"));
         });
+    }
+
+    #[test]
+    fn parse_logicle_scale_and_new_geo_projections() {
+        use crate::parse::{GeoProjectionExtra, parse_geo_projection_with_extra, parse_scale_kind};
+        use plotato_core::GeoProjection;
+
+        Python::initialize();
+        Python::attach(|py| {
+            // 1. Logicle / biexponential scale parsing
+            let s1 = "logicle".into_pyobject(py).unwrap().into_any();
+            assert_eq!(parse_scale_kind(&s1).unwrap(), ScaleKind::logicle_default());
+            let s2 = "biexponential".into_pyobject(py).unwrap().into_any();
+            assert_eq!(parse_scale_kind(&s2).unwrap(), ScaleKind::logicle_default());
+
+            let d = PyDict::new(py);
+            d.set_item("kind", "logicle").unwrap();
+            d.set_item("t", 100_000.0).unwrap();
+            d.set_item("w", 0.6).unwrap();
+            d.set_item("m", 5.0).unwrap();
+            d.set_item("a", 0.2).unwrap();
+            assert_eq!(
+                parse_scale_kind(d.as_any()).unwrap(),
+                ScaleKind::Logicle {
+                    t: 100_000.0,
+                    w: 0.6,
+                    m: 5.0,
+                    a: 0.2,
+                }
+            );
+
+            let tup = ("biexponential", 50_000.0, 0.4, 4.0, 0.0)
+                .into_pyobject(py)
+                .unwrap()
+                .into_any();
+            assert_eq!(
+                parse_scale_kind(&tup).unwrap(),
+                ScaleKind::Logicle {
+                    t: 50_000.0,
+                    w: 0.4,
+                    m: 4.0,
+                    a: 0.0,
+                }
+            );
+
+            // Invalid logicle parameter rejection
+            let bad = PyDict::new(py);
+            bad.set_item("kind", "logicle").unwrap();
+            bad.set_item("t", -10.0).unwrap();
+            assert!(parse_scale_kind(bad.as_any()).is_err());
+        });
+
+        // 2. All 15 new geo projections & presets with optional parameters
+        let avail = available_geo_projections();
+        for expected in [
+            "healpix",
+            "spilhaus",
+            "oblique_mercator",
+            "natural_earth",
+            "natural_earth2",
+            "wagner4",
+            "wagner7",
+            "bonne",
+            "two_point_equidistant",
+            "gall_peters",
+            "behrmann",
+            "lambert_cylindrical",
+            "hobo_dyer",
+            "europp",
+            "osgb",
+        ] {
+            assert!(
+                avail.contains(&expected.to_string()),
+                "missing '{expected}' in available_geo_projections()"
+            );
+        }
+
+        assert_eq!(
+            parse_geo_projection_with_extra(
+                "omerc",
+                Some(12.0),
+                Some(46.0),
+                None,
+                None,
+                GeoProjectionExtra {
+                    azimuth_deg: Some(30.0),
+                    ..Default::default()
+                },
+            )
+            .unwrap(),
+            GeoProjection::ObliqueMercator {
+                center_lon: 12.0,
+                center_lat: 46.0,
+                azimuth_deg: 30.0,
+            }
+        );
+
+        assert_eq!(
+            parse_geo_projection_with_extra(
+                "bonne",
+                Some(10.0),
+                None,
+                None,
+                None,
+                GeoProjectionExtra {
+                    std_parallel: Some(50.0),
+                    ..Default::default()
+                },
+            )
+            .unwrap(),
+            GeoProjection::Bonne {
+                center_lon: 10.0,
+                std_parallel: 50.0,
+            }
+        );
+
+        assert_eq!(
+            parse_geo_projection_with_extra(
+                "tpeqd",
+                None,
+                None,
+                None,
+                None,
+                GeoProjectionExtra {
+                    lon1: Some(-74.0),
+                    lat1: Some(40.7),
+                    lon2: Some(139.7),
+                    lat2: Some(35.7),
+                    ..Default::default()
+                },
+            )
+            .unwrap(),
+            GeoProjection::TwoPointEquidistant {
+                lon1: -74.0,
+                lat1: 40.7,
+                lon2: 139.7,
+                lat2: 35.7,
+            }
+        );
+
+        for alias in [
+            "healpix",
+            "spilhaus",
+            "oblique_mercator",
+            "omerc",
+            "natural_earth",
+            "ne1",
+            "natural_earth2",
+            "ne2",
+            "wagner4",
+            "wagner7",
+            "bonne",
+            "tpeqd",
+            "gall_peters",
+            "behrmann",
+            "lambert_cylindrical",
+            "hobo_dyer",
+            "europp",
+            "osgb",
+        ] {
+            assert!(
+                parse_geo_projection_with_extra(
+                    alias,
+                    None,
+                    None,
+                    None,
+                    None,
+                    GeoProjectionExtra::default(),
+                )
+                .is_ok(),
+                "failed to parse geo projection alias '{alias}'"
+            );
+        }
     }
 }

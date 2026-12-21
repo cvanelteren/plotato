@@ -5599,6 +5599,67 @@ _GEO_PROJECTION_ALIASES: dict[str, str] = {
     "gall_peters": "peters",
     "gall-peters": "peters",
     "gallpeters": "peters",
+    "hobo_dyer": "hobo_dyer",
+    "hobo-dyer": "hobo_dyer",
+    "hobodyer": "hobo_dyer",
+    "europp": "europp",
+    "euro_pp": "europp",
+    "euro-pp": "europp",
+    "osgb": "osgb",
+    "osgb36": "osgb",
+    "osgb_1936": "osgb",
+    "osgb-1936": "osgb",
+    "british_national_grid": "osgb",
+    "bng": "osgb",
+    "healpix": "healpix",
+    "hpx": "healpix",
+    "spilhaus": "spilhaus",
+    "oblique_mercator": "oblique_mercator",
+    "obliquemercator": "oblique_mercator",
+    "oblique-mercator": "oblique_mercator",
+    "omerc": "oblique_mercator",
+    "hotine": "oblique_mercator",
+    "hotine_oblique_mercator": "oblique_mercator",
+    "hotine-oblique-mercator": "oblique_mercator",
+    "natural_earth": "natural_earth",
+    "naturalearth": "natural_earth",
+    "natural-earth": "natural_earth",
+    "natearth": "natural_earth",
+    "ne1": "natural_earth",
+    "natural_earth1": "natural_earth",
+    "natural-earth1": "natural_earth",
+    "natural_earth_i": "natural_earth",
+    "natural-earth-i": "natural_earth",
+    "natural_earth2": "natural_earth2",
+    "naturalearth2": "natural_earth2",
+    "natural-earth2": "natural_earth2",
+    "natural_earth_2": "natural_earth2",
+    "natural-earth-2": "natural_earth2",
+    "natural_earth_ii": "natural_earth2",
+    "natural-earth-ii": "natural_earth2",
+    "natearth2": "natural_earth2",
+    "ne2": "natural_earth2",
+    "wagner4": "wagner4",
+    "wag4": "wagner4",
+    "wagner_iv": "wagner4",
+    "wagner-iv": "wagner4",
+    "wagneriv": "wagner4",
+    "wagner_4": "wagner4",
+    "wagner-4": "wagner4",
+    "putp2p": "wagner4",
+    "wagner7": "wagner7",
+    "wag7": "wagner7",
+    "wagner_vii": "wagner7",
+    "wagner-vii": "wagner7",
+    "wagnervii": "wagner7",
+    "wagner_7": "wagner7",
+    "wagner-7": "wagner7",
+    "bonne": "bonne",
+    "werner": "werner",
+    "two_point_equidistant": "two_point_equidistant",
+    "twopointequidistant": "two_point_equidistant",
+    "two-point-equidistant": "two_point_equidistant",
+    "tpeqd": "two_point_equidistant",
 }
 
 
@@ -6253,6 +6314,16 @@ def _apply_axes_projection(
             geo_extra["southern"] = bool(kw["southern"])
         if kw.get("std_parallel") is not None:
             geo_extra["std_parallel"] = float(kw["std_parallel"])
+        if kw.get("azimuth_deg") is not None:
+            geo_extra["azimuth_deg"] = float(kw["azimuth_deg"])
+        if kw.get("lon1") is not None:
+            geo_extra["lon1"] = float(kw["lon1"])
+        if kw.get("lat1") is not None:
+            geo_extra["lat1"] = float(kw["lat1"])
+        if kw.get("lon2") is not None:
+            geo_extra["lon2"] = float(kw["lon2"])
+        if kw.get("lat2") is not None:
+            geo_extra["lat2"] = float(kw["lat2"])
 
         center_lon_val = kw.get(
             "center_lon", kw.get("lon_0", kw.get("central_longitude"))
