@@ -146,7 +146,7 @@ const topGroups = groupBy(apiRef.python.top_level as ApiEntry[], [
   "Utilities & interop",
 ]);
 
-const rustGroups = groupBy(apiRef.rust as ApiEntry[], ["plotato", "Figure", "AxesHandle"]);
+const rustGroups = groupBy(apiRef.rust as ApiEntry[], ["plotato", "Figure", "AxesHandle", "AxesGroup"]);
 const juliaGroups = groupBy(apiRef.julia as ApiEntry[], ["Figure & runtime", "Plotting", "Export"]);
 const cAbiGroups = groupBy(apiRef.c_abi as ApiEntry[], ["Figure & series", "Rendering", "Memory & errors"]);
 
