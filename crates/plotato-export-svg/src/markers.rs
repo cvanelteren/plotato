@@ -185,6 +185,44 @@ pub fn push_marker(
                 }
             }
         }
+        MarkerShape::HLine => {
+            let stroke_w = (r * 0.45).max(edgewidth).max(0.8);
+            let (stroke_col, stroke_alpha) = if fill_alpha > 0.0 {
+                (fill, fill_alpha)
+            } else if let Some(ec) = edgecolor {
+                (ec, (ec.a * alpha).clamp(0.0, 1.0))
+            } else {
+                (fill, fill_alpha)
+            };
+            let _ = write!(
+                out,
+                "<path d=\"M {:.2} {cy:.2} L {:.2} {cy:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{stroke_w:.2}\" stroke-linecap=\"butt\"",
+                cx - r,
+                cx + r,
+                stroke_col.to_svg_rgb()
+            );
+            push_opacity_attr(out, "stroke-opacity", stroke_alpha);
+            out.push_str("/>\n");
+        }
+        MarkerShape::VLine => {
+            let stroke_w = (r * 0.45).max(edgewidth).max(0.8);
+            let (stroke_col, stroke_alpha) = if fill_alpha > 0.0 {
+                (fill, fill_alpha)
+            } else if let Some(ec) = edgecolor {
+                (ec, (ec.a * alpha).clamp(0.0, 1.0))
+            } else {
+                (fill, fill_alpha)
+            };
+            let _ = write!(
+                out,
+                "<path d=\"M {cx:.2} {:.2} L {cx:.2} {:.2}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{stroke_w:.2}\" stroke-linecap=\"butt\"",
+                cy - r,
+                cy + r,
+                stroke_col.to_svg_rgb()
+            );
+            push_opacity_attr(out, "stroke-opacity", stroke_alpha);
+            out.push_str("/>\n");
+        }
     }
 }
 

@@ -2475,6 +2475,8 @@ pub struct AnnotationSpec {
     pub valign: plotato_style::TextVAlign,
     #[serde(default)]
     pub font_weight: FontWeight,
+    #[serde(default)]
+    pub linespacing: Option<f64>,
     pub in_axes_fraction: bool,
     #[serde(default)]
     pub rotation_deg: f64,

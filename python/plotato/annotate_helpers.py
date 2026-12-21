@@ -574,6 +574,7 @@ def draw_styled_arrow(
     ha: str | None = None,
     va: str | None = None,
     font_weight: str | None = None,
+    linespacing: float | None = None,
     bbox_kw: Mapping[str, Any] | None = None,
 ) -> Any:
     """Draw a Matplotlib-compatible styled arrow (straight, curved, or bar) and optional text.
@@ -724,6 +725,7 @@ def draw_styled_arrow(
             or ha is not None
             or va is not None
             or font_weight is not None
+            or linespacing is not None
             or (
                 explicit_text_color is not None
                 and shaft_color is not None
@@ -753,6 +755,7 @@ def draw_styled_arrow(
                 align=ha,
                 valign=va,
                 font_weight=font_weight,
+                linespacing=linespacing,
                 in_axes_fraction=False,
                 **norm_bbox,
             )
@@ -900,6 +903,7 @@ def draw_styled_arrow(
             align=eff_align,
             valign=va,
             font_weight=font_weight,
+            linespacing=linespacing,
             in_axes_fraction=False,
             **norm_bbox,
         )

@@ -5368,6 +5368,7 @@ impl FigureHandle {
         align = None,
         valign = None,
         font_weight = None,
+        linespacing = None,
         in_axes_fraction = false,
         rotation_deg = None,
         border_color = None,
@@ -5388,6 +5389,7 @@ impl FigureHandle {
         align: Option<&str>,
         valign: Option<&str>,
         font_weight: Option<&str>,
+        linespacing: Option<f64>,
         in_axes_fraction: bool,
         rotation_deg: Option<f64>,
         border_color: Option<&str>,
@@ -5427,6 +5429,9 @@ impl FigureHandle {
             .transpose()?
             .unwrap_or(plotato_style::FontWeight::Normal);
 
+        if let Some(ls) = linespacing {
+            ensure_positive_finite(ls, "linespacing")?;
+        }
         if let Some(bw) = border_width {
             ensure_non_negative_finite(bw, "border_width")?;
         }
@@ -5444,6 +5449,7 @@ impl FigureHandle {
             align: ta,
             valign: tva,
             font_weight: fw,
+            linespacing,
             in_axes_fraction,
             rotation_deg: rotation_deg.unwrap_or(0.0),
             border_color: parsed_border_color,

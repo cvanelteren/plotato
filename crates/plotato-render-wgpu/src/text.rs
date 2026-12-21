@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use fontdue::{Font, FontSettings, Metrics};
 use plotato_style::{
-    Color, FontWeight, MathRun, MathRunStyle, TextAlign, estimate_text_size, is_combining_mark,
-    parse_mathtext_lines,
+    Color, DEFAULT_LINESPACING, FontWeight, MathRun, MathRunStyle, TextAlign,
+    estimate_text_size_with_linespacing, is_combining_mark, parse_mathtext_lines,
 };
 
 use crate::WgpuError;
@@ -46,16 +46,32 @@ pub struct TextLabel {
     pub border_color: Option<Color>,
     pub border_width_pt: f64,
     pub bbox: Option<TextBbox>,
+    pub linespacing: Option<f64>,
 }
 
 /// Measure formatted text width and height in typographic points (`pt`).
-pub(crate) fn measure_text_box_pt(text: &str, font_size_pt: f64, weight: FontWeight) -> (f64, f64) {
+pub(crate) fn measure_text_box_pt_with_linespacing(
+    text: &str,
+    font_size_pt: f64,
+    weight: FontWeight,
+    linespacing: f64,
+) -> (f64, f64) {
     let lines = parse_mathtext_lines(text);
     if lines.is_empty() || !font_size_pt.is_finite() || font_size_pt <= 0.0 {
         return (0.0, 0.0);
     }
+    let ls = if linespacing.is_finite() && linespacing > 0.0 {
+        linespacing
+    } else {
+        DEFAULT_LINESPACING
+    };
     let Some(fonts) = load_fonts() else {
-        return estimate_text_size(text, font_size_pt, matches!(weight, FontWeight::Bold));
+        return estimate_text_size_with_linespacing(
+            text,
+            font_size_pt,
+            matches!(weight, FontWeight::Bold),
+            ls,
+        );
     };
     let px_size = font_size_pt.clamp(1.0, 512.0) as f32;
     let n_lines = lines.len().max(1);
@@ -65,7 +81,7 @@ pub(crate) fn measure_text_box_pt(text: &str, font_size_pt: f64, weight: FontWei
             max_w = max_w.max(measure_runs_width_px(fonts.as_ref(), weight, line, px_size) as f64);
         }
     }
-    let h = font_size_pt * 1.22 * (n_lines as f64);
+    let h = font_size_pt * ls * (n_lines as f64);
     (max_w, h)
 }
 
@@ -467,7 +483,11 @@ fn composite_labels_with_order(
         }
 
         let n_lines = lines.len().max(1);
-        let line_height = px_size * 1.22;
+        let ls = label
+            .linespacing
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .unwrap_or(DEFAULT_LINESPACING) as f32;
+        let line_height = px_size * ls;
         let total_offset = (n_lines.saturating_sub(1) as f32) * 0.5 * line_height;
 
         let mut placed = Vec::with_capacity(label.text.len());
@@ -1227,6 +1247,7 @@ mod tests {
                 border_color: None,
                 border_width_pt: 0.0,
                 bbox: None,
+                linespacing: None,
             };
             composite_labels(&mut pixels, 160, 60, &[label], 72.0).unwrap();
             let drawn = pixels.chunks_exact(4).filter(|p| p[0] < 240).count();

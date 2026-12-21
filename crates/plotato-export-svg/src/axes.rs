@@ -6,7 +6,7 @@ use crate::scene3d::render_axes_3d;
 use crate::series2d::render_series_2d;
 use crate::util::{
     DataMapper2D, push_dash_attr, push_opacity_attr, push_positioned_text,
-    push_positioned_text_halo, push_text, text_anchor_str, write_svg_text_body,
+    push_positioned_text_halo, push_text, text_anchor_str, write_svg_text_body_with_linespacing,
 };
 use plotato_core::{
     AxesProjection, AxesSpec, FigureSpec, PatchSpec, ScaleKind, SeriesSpec, Side, TwinKind,
@@ -479,11 +479,20 @@ fn render_axes_annotations_with_bounds(
                 0.0
             };
             let n_lines = ann.text.split('\n').count().max(1);
-            let cy = plotato_style::valign_center_y(py, ann.valign, fs, n_lines);
+            let ls = ann
+                .linespacing
+                .filter(|v| v.is_finite() && *v > 0.0)
+                .unwrap_or(plotato_style::DEFAULT_LINESPACING);
+            let cy =
+                plotato_style::valign_center_y_with_linespacing(py, ann.valign, fs, n_lines, ls);
 
             if ann.bbox_facecolor.is_some() || ann.bbox_edgecolor.is_some() {
-                let (tw, th) =
-                    estimate_text_size(&ann.text, fs, matches!(ann.font_weight, FontWeight::Bold));
+                let (tw, th) = plotato_style::estimate_text_size_with_linespacing(
+                    &ann.text,
+                    fs,
+                    matches!(ann.font_weight, FontWeight::Bold),
+                    ls,
+                );
                 let pad = if ann.bbox_pad.is_finite() && ann.bbox_pad >= 0.0 {
                     ann.bbox_pad
                 } else {
@@ -549,9 +558,9 @@ fn render_axes_annotations_with_bounds(
                     let _ = write!(out, " transform=\"rotate({rot:.2}, {px:.2}, {py:.2})\"");
                 }
                 out.push('>');
-                write_svg_text_body(out, &ann.text, px, fs);
+                write_svg_text_body_with_linespacing(out, &ann.text, px, fs, ann.linespacing);
                 out.push_str("</text>\n");
-            } else if rot != 0.0 && (cy - py).abs() > 1e-6 {
+            } else if ann.linespacing.is_some() || (rot != 0.0 && (cy - py).abs() > 1e-6) {
                 let anchor = text_anchor_str(ann.align);
                 let _ = write!(
                     out,
@@ -564,9 +573,13 @@ fn render_axes_annotations_with_bounds(
                 push_opacity_attr(out, "fill-opacity", col.a);
                 let _ = write!(
                     out,
-                    " text-anchor=\"{anchor}\" dominant-baseline=\"central\" transform=\"rotate({rot:.2}, {px:.2}, {py:.2})\">"
+                    " text-anchor=\"{anchor}\" dominant-baseline=\"central\""
                 );
-                write_svg_text_body(out, &ann.text, px, fs);
+                if rot != 0.0 {
+                    let _ = write!(out, " transform=\"rotate({rot:.2}, {px:.2}, {py:.2})\"");
+                }
+                out.push('>');
+                write_svg_text_body_with_linespacing(out, &ann.text, px, fs, ann.linespacing);
                 out.push_str("</text>\n");
             } else {
                 push_text(

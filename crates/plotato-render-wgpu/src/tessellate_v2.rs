@@ -599,6 +599,7 @@ pub(crate) fn tessellate_patches_2d(
                             border_color: None,
                             border_width_pt: 0.0,
                             bbox: None,
+                            linespacing: None,
                         });
                     }
                 }
@@ -702,6 +703,7 @@ pub(crate) fn tessellate_twin_x_chrome(
                 border_color: None,
                 border_width_pt: 0.0,
                 bbox: None,
+                linespacing: None,
             });
         }
     }
@@ -821,6 +823,7 @@ pub(crate) fn tessellate_twin_y_chrome(
                 border_color: None,
                 border_width_pt: 0.0,
                 bbox: None,
+                linespacing: None,
             });
         }
     }
@@ -1084,6 +1087,7 @@ pub(crate) fn tessellate_pie(
                 border_color: None,
                 border_width_pt: 0.0,
                 bbox: None,
+                linespacing: None,
             });
         }
 
@@ -1108,6 +1112,7 @@ pub(crate) fn tessellate_pie(
                 border_color: None,
                 border_width_pt: 0.0,
                 bbox: None,
+                linespacing: None,
             });
         }
 
@@ -2228,6 +2233,7 @@ pub(crate) fn tessellate_axes_polar(
             border_color: None,
             border_width_pt: 0.0,
             bbox: None,
+            linespacing: None,
         });
     }
 
@@ -2302,6 +2308,7 @@ pub(crate) fn tessellate_axes_polar(
             border_color: None,
             border_width_pt: 0.0,
             bbox: None,
+            linespacing: None,
         });
     }
 
@@ -2325,6 +2332,7 @@ pub(crate) fn tessellate_axes_polar(
             border_color: None,
             border_width_pt: 0.0,
             bbox: None,
+            linespacing: None,
         });
     }
     if let Some(rl) = polar
@@ -2352,6 +2360,7 @@ pub(crate) fn tessellate_axes_polar(
             border_color: None,
             border_width_pt: 0.0,
             bbox: None,
+            linespacing: None,
         });
     }
     sb.flush_2d();
@@ -4055,6 +4064,7 @@ pub(crate) fn tessellate_axes_geo(
                 border_color: None,
                 border_width_pt: 0.0,
                 bbox: None,
+                linespacing: None,
             });
         }
     }
