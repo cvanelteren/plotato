@@ -5,10 +5,10 @@
     "python_axes": 231,
     "projections": 6,
     "python_total": 506,
-    "rust": 166,
-    "julia": 56,
-    "c_abi": 54,
-    "all": 782
+    "rust": 169,
+    "julia": 61,
+    "c_abi": 58,
+    "all": 794
   },
   "python": {
     "top_level": [
@@ -8210,19 +8210,25 @@
         "section": "Python top-level",
         "group": "Colors & colormaps",
         "kind": "function",
-        "signature": "plt.register_fonts(path=None)",
-        "full_signature": "plt.register_fonts(path=None)",
-        "desc": "Discover `.ttf`/`.otf` font files in `path` (or `~/.ultraplot/fonts/`) and register them.",
+        "signature": "plt.register_fonts(*paths, default=False)",
+        "full_signature": "plt.register_fonts(*paths, default=False)",
+        "desc": "Register `.ttf`/`.otf`/`.ttc` font files or directories with Plotato's native Rust font registry.",
         "full_desc": "Discover `.ttf`/`.otf` font files in `path` (or `~/.ultraplot/fonts/`) and register them.\n\nScans the given directory or the default user font directory for TrueType and OpenType font files and registers them with the renderer. Call this before creating figures that use local custom typefaces.",
         "params": [
           {
-            "name": "path",
+            "name": "*paths",
             "type": "str | os.PathLike[str] | Sequence[str | os.Pa...",
-            "default": "None",
-            "desc": "Destination file path; extension (.png, .svg, .pdf, .typ, .html, .json) selects the backend."
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "default",
+            "type": "bool",
+            "default": "False",
+            "desc": "If ``True`` (or if no ``paths`` are supplied), also scan standard user font directories (``~/.plotato/fonts`` and ``~/.ultraplot/fonts``) when present."
           }
         ],
-        "returns": "list[str]",
+        "returns": "int Total number of newly registered font files.",
         "example": "import plotato as plt\n\nplt.register_fonts(\"/usr/share/fonts/truetype/dejavu\")\nfig, ax = plt.subplots()\nax.plot([1, 2, 3], [2, 3, 5])\nax.set_title(\"Custom Fonts\")\nfig.save(\"fonts.png\")",
         "icon": ""
       },
@@ -18982,7 +18988,7 @@
         "group": "Formatting & axes state",
         "kind": "method",
         "signature": "ax.format(title=None, centertitle=None, title_align=None, titleloc=None, titleabove=None, ltitle=No, ...)",
-        "full_signature": "ax.format(title=None, centertitle=None, title_align=None, titleloc=None, titleabove=None, ltitle=None, lefttitle=None, rtitle=None, righttitle=None, ultitle=None, upperlefttitle=None, uctitle=None, uppercentertitle=None, urtitle=None, upperrighttitle=None, lltitle=None, lowerlefttitle=None, lctitle=None, lowercentertitle=None, lrtitle=None, lowerrighttitle=None, xlabel=None, ylabel=None, zlabel=None, xlim=None, ylim=None, zlim=None, xmin=None, xmax=None, ymin=None, ymax=None, xbounds=None, ybounds=None, xscale=None, yscale=None, zscale=None, grid=None, xgrid=None, ygrid=None, minor=None, xminor=None, yminor=None, gridminor=None, xgridminor=None, ygridminor=None, xtickminor=None, ytickminor=None, spines=None, xrotation=None, yrotation=None, tick_rotation_x=None, tick_rotation_y=None, xloc=None, yl, ...)",
+        "full_signature": "ax.format(title=None, centertitle=None, title_align=None, titleloc=None, titleabove=None, ltitle=None, lefttitle=None, rtitle=None, righttitle=None, ultitle=None, upperlefttitle=None, uctitle=None, uppercentertitle=None, urtitle=None, upperrighttitle=None, lltitle=None, lowerlefttitle=None, lctitle=None, lowercentertitle=None, lrtitle=None, lowerrighttitle=None, xlabel=None, ylabel=None, zlabel=None, xlim=None, ylim=None, zlim=None, xmin=None, xmax=None, ymin=None, ymax=None, xbounds=None, ybounds=None, inbounds=None, xscale=None, yscale=None, zscale=None, grid=None, xgrid=None, ygrid=None, minor=None, xminor=None, yminor=None, gridminor=None, xgridminor=None, ygridminor=None, xtickminor=None, ytickminor=None, spines=None, xrotation=None, yrotation=None, tick_rotation_x=None, tick_rotation_y=None, ...)",
         "desc": "Configure axes formatting using UltraPlot-style keyword arguments.",
         "full_desc": "Configure axes formatting using UltraPlot-style keyword arguments.\n\nUltraPlot-style single-call axes formatter. Sets limits, major/minor tick locators, scales, labels, titles, gridlines, spines, and geographic overlays (coast, borders, land, ocean, lonlines, latlines).",
         "params": [
@@ -19181,6 +19187,12 @@
           {
             "name": "ybounds",
             "type": "tuple[float, float] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "inbounds",
+            "type": "bool | None",
             "default": "None",
             "desc": ""
           },
@@ -21598,7 +21610,7 @@
         "group": "2D & scalar fields",
         "kind": "method",
         "signature": "ax.imshow(X=None, z=None, data=None, cmap=None, colormap=None, colors=None, cmap_kw=None, sequentia, ...)",
-        "full_signature": "ax.imshow(X=None, z=None, data=None, cmap=None, colormap=None, colors=None, cmap_kw=None, sequential=False, cyclic=False, diverging=None, qualitative=False, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, extent=None, origin='upper', origin_lower=None, interpolation='nearest', slices=None, transform=None, inbounds=None, autoformat=True, alpha=1.0, label=None, labels=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
+        "full_signature": "ax.imshow(X=None, z=None, data=None, cmap=None, colormap=None, colors=None, cmap_kw=None, sequential=False, cyclic=False, diverging=None, qualitative=False, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, extent=None, origin='upper', origin_lower=None, interpolation='nearest', slices=None, transform=None, inbounds=None, autoformat=True, alpha=1.0, label=None, labels=None, labels_kw=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
         "desc": "Display a 2D raster image (or sliced ND cube) and return a `Mappable`.",
         "full_desc": "Display a 2D raster image (or sliced ND cube) and return a `Mappable`.\n\nDisplays a 2D scalar array or RGBA image with configurable origin ('upper'/'lower'), interpolation, and colormap normalization.\n\nDisplays a 2D array or sliced higher-dimensional cube as a color-mapped raster image. Supports automatic colormap selection, percentile-based robust limits, custom norms, and inline colorbars.",
         "params": [
@@ -21817,6 +21829,12 @@
             "type": "Any",
             "default": "None",
             "desc": "Sequence of tick, group, or node labels."
+          },
+          {
+            "name": "labels_kw",
+            "type": "Mapping[str, Any] | None",
+            "default": "None",
+            "desc": ""
           },
           {
             "name": "zorder",
@@ -22549,7 +22567,7 @@
         "group": "Formatting & axes state",
         "kind": "method",
         "signature": "ax.line(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, ...)",
-        "full_signature": "ax.line(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=True, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
+        "full_signature": "ax.line(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=True, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
         "desc": "Plot lines and/or markers (`plot(y)`, `plot(x, y)`, `plot(x, y, fmt)`, multi-group `(x1, y1, fmt1, ...)`, or `data=df, x=..., y=..., hue=...`).",
         "full_desc": "Plot lines and/or markers (`plot(y)`, `plot(x, y)`, `plot(x, y, fmt)`, multi-group `(x1, y1, fmt1, ...)`, or `data=df, x=..., y=..., hue=...`).\n\nDraws 1D lines, markers, or aggregated summary curves with optional shaded error bands. Accepts positional arrays, Matplotlib-style format strings, or tidy mappings with `data`, `x`, `y`, and `hue`.",
         "params": [
@@ -22828,6 +22846,12 @@
             "type": "dict[str, Any] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when constructing the property cycle."
+          },
+          {
+            "name": "inbounds",
+            "type": "bool | None",
+            "default": "None",
+            "desc": ""
           },
           {
             "name": "colorbar",
@@ -23909,7 +23933,7 @@
         "group": "2D & scalar fields",
         "kind": "method",
         "signature": "ax.pcolor(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colo, ...)",
-        "full_signature": "ax.pcolor(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colors=None, cmap_kw=None, sequential=False, cyclic=False, diverging=None, qualitative=False, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, globe=False, slices=None, transform=None, inbounds=None, autoformat=True, alpha=1.0, label=None, labels=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
+        "full_signature": "ax.pcolor(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colors=None, cmap_kw=None, sequential=False, cyclic=False, diverging=None, qualitative=False, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, globe=False, slices=None, transform=None, inbounds=None, autoformat=True, alpha=1.0, label=None, labels=None, labels_kw=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
         "desc": "Plot a 2D pseudocolor grid (`pcolormesh(Z)`, `pcolormesh(X, Y, Z)`, or `pcolormesh(z='z', data=ds)`) and return a `Mappable`.",
         "full_desc": "Plot a 2D pseudocolor grid (`pcolormesh(Z)`, `pcolormesh(X, Y, Z)`, or `pcolormesh(z='z', data=ds)`) and return a `Mappable`.\n\nDraws a 2D pseudocolor mesh from grid cell boundaries and scalar values, returning a Mappable for colorbar attachment. Supports irregular coordinate grids, discrete level binning, and diverging or robust color limits.",
         "params": [
@@ -24130,6 +24154,12 @@
             "desc": "Sequence of tick, group, or node labels."
           },
           {
+            "name": "labels_kw",
+            "type": "Mapping[str, Any] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
             "name": "zorder",
             "type": "int | None",
             "default": "None",
@@ -24179,7 +24209,7 @@
         "group": "2D & scalar fields",
         "kind": "method",
         "signature": "ax.pcolorfast(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colo, ...)",
-        "full_signature": "ax.pcolorfast(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colors=None, cmap_kw=None, sequential=False, cyclic=False, diverging=None, qualitative=False, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, globe=False, slices=None, transform=None, inbounds=None, autoformat=True, alpha=1.0, label=None, labels=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
+        "full_signature": "ax.pcolorfast(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colors=None, cmap_kw=None, sequential=False, cyclic=False, diverging=None, qualitative=False, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, globe=False, slices=None, transform=None, inbounds=None, autoformat=True, alpha=1.0, label=None, labels=None, labels_kw=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
         "desc": "Plot a 2D pseudocolor grid (`pcolormesh(Z)`, `pcolormesh(X, Y, Z)`, or `pcolormesh(z='z', data=ds)`) and return a `Mappable`.",
         "full_desc": "Plot a 2D pseudocolor grid (`pcolormesh(Z)`, `pcolormesh(X, Y, Z)`, or `pcolormesh(z='z', data=ds)`) and return a `Mappable`.\n\nRenders a 2D scalar field on a regular or rectilinear grid with automatic colormap and normalization inference. Supports ProPlot-style options such as diverging, robust, levels, and inline colorbar placement.",
         "params": [
@@ -24400,6 +24430,12 @@
             "desc": "Sequence of tick, group, or node labels."
           },
           {
+            "name": "labels_kw",
+            "type": "Mapping[str, Any] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
             "name": "zorder",
             "type": "int | None",
             "default": "None",
@@ -24449,7 +24485,7 @@
         "group": "2D & scalar fields",
         "kind": "method",
         "signature": "ax.pcolormesh(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colo, ...)",
-        "full_signature": "ax.pcolormesh(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colors=None, cmap_kw=None, sequential=False, cyclic=False, diverging=None, qualitative=False, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, globe=False, slices=None, transform=None, inbounds=None, autoformat=True, alpha=1.0, label=None, labels=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
+        "full_signature": "ax.pcolormesh(*args, x=None, y=None, z=None, data=None, transpose=False, cmap=None, colormap=None, colors=None, cmap_kw=None, sequential=False, cyclic=False, diverging=None, qualitative=False, vmin=None, vmax=None, vcenter=None, norm=None, norm_kw=None, levels=None, values=None, discrete=None, robust=None, symmetric=False, positive=False, negative=False, nozero=False, extend=None, globe=False, slices=None, transform=None, inbounds=None, autoformat=True, alpha=1.0, label=None, labels=None, labels_kw=None, zorder=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
         "desc": "Plot a 2D pseudocolor grid (`pcolormesh(Z)`, `pcolormesh(X, Y, Z)`, or `pcolormesh(z='z', data=ds)`) and return a `Mappable`.",
         "full_desc": "Plot a 2D pseudocolor grid (`pcolormesh(Z)`, `pcolormesh(X, Y, Z)`, or `pcolormesh(z='z', data=ds)`) and return a `Mappable`.\n\nRenders regular or curvilinear quadrilateral meshes directly into Rust vector/GPU primitives.\n\nThis method renders a 2D scalar field over regular or curvilinear grid coordinates. Use levels or diverging=True with colorbar='r' for discrete or zero-centered color scales.",
         "params": [
@@ -24668,6 +24704,12 @@
             "type": "Any",
             "default": "None",
             "desc": "Sequence of tick, group, or node labels."
+          },
+          {
+            "name": "labels_kw",
+            "type": "Mapping[str, Any] | None",
+            "default": "None",
+            "desc": ""
           },
           {
             "name": "zorder",
@@ -25127,7 +25169,7 @@
         "group": "1D & relational",
         "kind": "method",
         "signature": "ax.plot(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, ...)",
-        "full_signature": "ax.plot(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=True, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
+        "full_signature": "ax.plot(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=True, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
         "desc": "Plot lines and/or markers (`plot(y)`, `plot(x, y)`, `plot(x, y, fmt)`, multi-group `(x1, y1, fmt1, ...)`, or `data=df, x=..., y=..., hue=...`).",
         "full_desc": "Plot lines and/or markers (`plot(y)`, `plot(x, y)`, `plot(x, y, fmt)`, multi-group `(x1, y1, fmt1, ...)`, or `data=df, x=..., y=..., hue=...`).\n\nPasses contiguous NumPy arrays directly across PyO3 into Rust without Python per-point loops. Accepts (y), (x, y), format strings ('o--'), or DataFrame column names via data=.",
         "params": [
@@ -25406,6 +25448,12 @@
             "type": "dict[str, Any] | None",
             "default": "None",
             "desc": "Keyword arguments forwarded when constructing the property cycle."
+          },
+          {
+            "name": "inbounds",
+            "type": "bool | None",
+            "default": "None",
+            "desc": ""
           },
           {
             "name": "colorbar",
@@ -34459,6 +34507,57 @@
       "icon": ""
     },
     {
+      "slug": "rust-axeshandle-xbounds",
+      "symbol": "AxesHandle::xbounds",
+      "name": "xbounds",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn xbounds(&mut self, lo: f64, hi: f64) -> &mut Self",
+      "full_signature": "pub fn xbounds(&mut self, lo: f64, hi: f64) -> &mut Self",
+      "desc": "Set Tufte-style X spine clipping bounds `(lo, hi)` without altering data `xlim`.",
+      "full_desc": "Set Tufte-style X spine clipping bounds `(lo, hi)` without altering data `xlim`.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).xbounds(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-ybounds",
+      "symbol": "AxesHandle::ybounds",
+      "name": "ybounds",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn ybounds(&mut self, lo: f64, hi: f64) -> &mut Self",
+      "full_signature": "pub fn ybounds(&mut self, lo: f64, hi: f64) -> &mut Self",
+      "desc": "Set Tufte-style Y spine clipping bounds `(lo, hi)` without altering data `ylim`.",
+      "full_desc": "Set Tufte-style Y spine clipping bounds `(lo, hi)` without altering data `ylim`.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).ybounds(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-inbounds",
+      "symbol": "AxesHandle::inbounds",
+      "name": "inbounds",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn inbounds(&mut self, enabled: bool) -> &mut Self",
+      "full_signature": "pub fn inbounds(&mut self, enabled: bool) -> &mut Self",
+      "desc": "Enable or disable 1D in-bounds auto-scaling when one axis has explicit limits.",
+      "full_desc": "Enable or disable 1D in-bounds auto-scaling when one axis has explicit limits.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).inbounds(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
       "slug": "rust-axeshandle-xscale",
       "symbol": "AxesHandle::xscale",
       "name": "xscale",
@@ -36151,6 +36250,57 @@
       "icon": ""
     },
     {
+      "slug": "julia-xbounds_bang",
+      "symbol": "Plotato.xbounds!",
+      "name": "xbounds!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "xbounds!(ax::Axes, lo::Union{Nothing, Real, Dates.TimeType}, hi::Union{Nothing, Real, Dates.TimeType},)",
+      "full_signature": "xbounds!(ax::Axes, lo::Union{Nothing, Real, Dates.TimeType}, hi::Union{Nothing, Real, Dates.TimeType},)",
+      "desc": "Set Tufte-style X spine clipping bounds on `ax` without altering data `xlim`.",
+      "full_desc": "Set Tufte-style X spine clipping bounds on `ax` without altering data `xlim`.",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\nxbounds!(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-ybounds_bang",
+      "symbol": "Plotato.ybounds!",
+      "name": "ybounds!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "ybounds!(ax::Axes, lo::Union{Nothing, Real, Dates.TimeType}, hi::Union{Nothing, Real, Dates.TimeType},)",
+      "full_signature": "ybounds!(ax::Axes, lo::Union{Nothing, Real, Dates.TimeType}, hi::Union{Nothing, Real, Dates.TimeType},)",
+      "desc": "Set Tufte-style Y spine clipping bounds on `ax` without altering data `ylim`.",
+      "full_desc": "Set Tufte-style Y spine clipping bounds on `ax` without altering data `ylim`.",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\nybounds!(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-inbounds_bang",
+      "symbol": "Plotato.inbounds!",
+      "name": "inbounds!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "inbounds!(ax::Axes, enabled::Bool = true)",
+      "full_signature": "inbounds!(ax::Axes, enabled::Bool = true)",
+      "desc": "Enable or disable 1D in-bounds auto-scaling on `ax` when one axis has explicit limits.",
+      "full_desc": "Enable or disable 1D in-bounds auto-scaling on `ax` when one axis has explicit limits.",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\ninbounds!(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
       "slug": "julia-xscale_bang",
       "symbol": "Plotato.xscale!",
       "name": "xscale!",
@@ -36216,6 +36366,40 @@
       "params": [],
       "returns": "",
       "example": "using Plotato\n\nfig, ax = subplots(1, 1)\ndate_format!(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-register_font_file_bang",
+      "symbol": "Plotato.register_font_file!",
+      "name": "register_font_file!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "register_font_file!(path::AbstractString)",
+      "full_signature": "register_font_file!(path::AbstractString)",
+      "desc": "Register a single font file (`.ttf`, `.otf`, `.ttc`) at runtime for all rendering backends.",
+      "full_desc": "Register a single font file (`.ttf`, `.otf`, `.ttc`) at runtime for all rendering backends.",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\nregister_font_file!(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-register_font_dir_bang",
+      "symbol": "Plotato.register_font_dir!",
+      "name": "register_font_dir!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "register_font_dir!(dir::AbstractString)",
+      "full_signature": "register_font_dir!(dir::AbstractString)",
+      "desc": "Recursively scan `dir` and register all `.ttf`, `.otf`, and `.ttc` font files at runtime",
+      "full_desc": "Recursively scan `dir` and register all `.ttf`, `.otf`, and `.ttc` font files at runtime",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\nregister_font_dir!(ax, ...)\nsavefig(fig, \"output.svg\")",
       "icon": ""
     },
     {
@@ -37385,6 +37569,74 @@
       "params": [],
       "returns": "",
       "example": "#include \"plotato.h\"\n\n/* Call plotato_set_axes_limits(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_set_axes_spine_bounds",
+      "symbol": "plotato_set_axes_spine_bounds",
+      "name": "plotato_set_axes_spine_bounds",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_set_axes_spine_bounds(PlotatoFigure *fig, uint32_t ax_idx, double xlo, double xhi, double ylo, double yhi)",
+      "full_signature": "int32_t plotato_set_axes_spine_bounds(PlotatoFigure *fig, uint32_t ax_idx, double xlo, double xhi, double ylo, double yhi)",
+      "desc": "Set Tufte-style x and/or y spine clipping bounds on subplot `ax_idx`",
+      "full_desc": "Set Tufte-style x and/or y spine clipping bounds on subplot `ax_idx`",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_set_axes_spine_bounds(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_set_axes_inbounds",
+      "symbol": "plotato_set_axes_inbounds",
+      "name": "plotato_set_axes_inbounds",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_set_axes_inbounds(PlotatoFigure *fig, uint32_t ax_idx, int32_t inbounds)",
+      "full_signature": "int32_t plotato_set_axes_inbounds(PlotatoFigure *fig, uint32_t ax_idx, int32_t inbounds)",
+      "desc": "Enable (`inbounds != 0`) or disable (`inbounds == 0`) 1D in-bounds",
+      "full_desc": "Enable (`inbounds != 0`) or disable (`inbounds == 0`) 1D in-bounds",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_set_axes_inbounds(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_register_font_file",
+      "symbol": "plotato_register_font_file",
+      "name": "plotato_register_font_file",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_register_font_file(const char *path)",
+      "full_signature": "int32_t plotato_register_font_file(const char *path)",
+      "desc": "Register a single font file (`.ttf`, `.otf`, `.ttc`) at runtime for all",
+      "full_desc": "Register a single font file (`.ttf`, `.otf`, `.ttc`) at runtime for all",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_register_font_file(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_register_font_dir",
+      "symbol": "plotato_register_font_dir",
+      "name": "plotato_register_font_dir",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_register_font_dir(const char *dir)",
+      "full_signature": "int32_t plotato_register_font_dir(const char *dir)",
+      "desc": "Recursively scan `dir` and register all `.ttf`, `.otf`, and `.ttc` font",
+      "full_desc": "Recursively scan `dir` and register all `.ttf`, `.otf`, and `.ttc` font",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_register_font_dir(...) against libplotato_ffi */\n",
       "icon": ""
     },
     {
