@@ -38,7 +38,7 @@ cargo build --release -p plotato-ffi
 julia --project=julia -e 'using Pkg; Pkg.test()'
 ```
 
-You can point `Plotato.jl` to a locally built `libplotato_ffi` library via `PLOTATO_LIB=/path/to/libplotato_ffi.so` (or via `Preferences.jl` once `plotato_ffi_jll` is registered through Yggdrasil).
+You can point `Plotato.jl` to a locally built `libplotato_ffi` library via `PLOTATO_LIB=/path/to/libplotato_ffi.so` (or via `Preferences.jl` through `plotato_ffi_jll`). Prebuilt native libraries are shipped automatically via [`plotato_ffi_jll`](https://github.com/JuliaBinaryWrappers/plotato_ffi_jll.jl).
 
 ## Documentation
 
