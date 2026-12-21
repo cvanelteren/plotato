@@ -6,6 +6,7 @@ pub mod colormap;
 pub mod cycle;
 pub mod fonts;
 pub mod mathtext;
+pub mod mhchem;
 pub mod theme;
 
 pub use color::{Color, StyleError, parse_color, parse_color_with_cycle};
@@ -19,6 +20,7 @@ pub use mathtext::{
     MathRun, MathRunStyle, format_mathtext, is_combining_mark, parse_mathtext_lines,
     parse_mathtext_runs,
 };
+pub use mhchem::{expand_mhchem_in_text, format_chem_formula};
 pub use theme::{
     DEFAULT_LINESPACING, FontWeight, HatchPattern, LineStyle, MarkerShape, SpineVisibility,
     TextAlign, TextVAlign, Theme, TickDirection, valign_center_y, valign_center_y_with_linespacing,

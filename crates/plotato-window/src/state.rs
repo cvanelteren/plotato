@@ -1,7 +1,6 @@
 //! Pure-Rust, display-independent interactive state engine for the Plotato desktop viewer.
 
 use std::collections::VecDeque;
-use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, SQRT_2};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -9,7 +8,7 @@ use plotato_core::{
     AxesProjection, AxesSpec, Camera3D, FigureSpec, GeoProjection, RenderOptions, ScaleKind,
     SeriesSpec, scale_forward, scale_inverse,
 };
-use plotato_geo::{project_lonlat_shifted, projection_bounds};
+use plotato_geo::inverse_project_lonlat;
 use plotato_layout::{AxesLayout, LayoutResult, solve_layout};
 use plotato_render_wgpu::RgbaImage;
 
@@ -1210,7 +1209,8 @@ fn transformed_domain_bounds(scale: &ScaleKind) -> Option<(Option<f64>, Option<f
         | ScaleKind::Power { .. }
         | ScaleKind::Exp { inverse: true, .. }
         | ScaleKind::Cutoff { .. }
-        | ScaleKind::Asinh { .. } => None,
+        | ScaleKind::Asinh { .. }
+        | ScaleKind::Logicle { .. } => None,
     }
 }
 
@@ -1242,7 +1242,8 @@ fn finalize_scaled_bounds(v0: f64, v1: f64, scale: &ScaleKind) -> Option<(f64, f
         | ScaleKind::Power { .. }
         | ScaleKind::Exp { inverse: false, .. }
         | ScaleKind::Cutoff { .. }
-        | ScaleKind::Asinh { .. } => (v0, v1),
+        | ScaleKind::Asinh { .. }
+        | ScaleKind::Logicle { .. } => (v0, v1),
     };
     if !v0.is_finite() || !v1.is_finite() || v1 <= v0 {
         None
@@ -1345,365 +1346,34 @@ fn wrap_lon_180(lon_deg: f64) -> f64 {
 
 /// Invert projected map coordinates `(mx, my)` back to `(lon_deg, lat_deg)` for any [`GeoProjection`].
 ///
-/// Uses exact analytical inverses for standard cylindrical, azimuthal, pseudocylindrical, and polar
-/// projections, and a fast damped 2D Newton-Raphson solver backed by `project_lonlat_shifted` for
-/// the remaining projections. Returns `None` if `(mx, my)` lies outside the projection's valid domain.
+/// Delegates directly to [`plotato_geo::inverse_project_lonlat`] for all native projections
+/// (including `Healpix`, `Spilhaus`, `ObliqueMercator`, `NaturalEarth`, `NaturalEarthII`,
+/// `WagnerIV`, `WagnerVII`, `Bonne`, and `TwoPointEquidistant`) and applies the `center_lon`
+/// shift when the projection variant does not carry its own central meridian.
+/// Returns `None` if `(mx, my)` lies outside the projection's valid domain.
 pub fn inverse_project_geo(
     mx: f64,
     my: f64,
     proj: GeoProjection,
     center_lon: f64,
-    lonlim: Option<(f64, f64)>,
-    latlim: Option<(f64, f64)>,
-    boundinglat: Option<f64>,
+    _lonlim: Option<(f64, f64)>,
+    _latlim: Option<(f64, f64)>,
+    _boundinglat: Option<f64>,
 ) -> Option<(f64, f64)> {
     if !mx.is_finite() || !my.is_finite() || !center_lon.is_finite() {
         return None;
     }
 
-    match proj {
-        GeoProjection::PlateCarree => {
-            if mx.abs() <= 180.0 + 1e-6 && my.abs() <= 90.0 + 1e-6 {
-                Some((wrap_lon_180(mx + center_lon), my.clamp(-90.0, 90.0)))
-            } else {
-                None
-            }
-        }
-        GeoProjection::Mercator => {
-            if mx.abs() > PI + 1e-6 {
-                return None;
-            }
-            let lat = (2.0 * my.exp().atan() - FRAC_PI_2).to_degrees();
-            if lat.abs() <= 85.0 + 1e-4 {
-                Some((
-                    wrap_lon_180(mx.to_degrees() + center_lon),
-                    lat.clamp(-85.0, 85.0),
-                ))
-            } else {
-                None
-            }
-        }
-        GeoProjection::Orthographic {
-            center_lon: clon,
-            center_lat: clat,
-        } => {
-            let rho = mx.hypot(my);
-            if rho > 1.0 + 1e-6 {
-                return None;
-            }
-            let clat_c = clat.clamp(-90.0, 90.0);
-            if rho < 1e-12 {
-                return Some((wrap_lon_180(clon), clat_c));
-            }
-            let c = rho.min(1.0).asin();
-            let (sc, cc) = c.sin_cos();
-            let (s0, c0) = clat_c.to_radians().sin_cos();
-            let lat = (cc * s0 + (my * sc * c0) / rho)
-                .clamp(-1.0, 1.0)
-                .asin()
-                .to_degrees();
-            let dlon = (mx * sc).atan2(rho * c0 * cc - my * s0 * sc).to_degrees();
-            Some((wrap_lon_180(clon + dlon), lat))
-        }
-        GeoProjection::Mollweide => {
-            if my.abs() > SQRT_2 + 1e-6 {
-                return None;
-            }
-            let theta = (my / SQRT_2).clamp(-1.0, 1.0).asin();
-            let cos_theta = theta.cos();
-            let lat = ((2.0 * theta + (2.0 * theta).sin()) / PI)
-                .clamp(-1.0, 1.0)
-                .asin()
-                .to_degrees();
-            let lon_rad = if cos_theta.abs() < 1e-10 {
-                if mx.abs() > 1e-4 {
-                    return None;
-                }
-                0.0
-            } else {
-                mx * PI / (2.0 * SQRT_2 * cos_theta)
-            };
-            if lon_rad.abs() <= PI + 1e-6 {
-                Some((wrap_lon_180(lon_rad.to_degrees() + center_lon), lat))
-            } else {
-                None
-            }
-        }
-        GeoProjection::Sinusoidal => {
-            if my.abs() > FRAC_PI_2 + 1e-6 {
-                return None;
-            }
-            let lat_rad = my.clamp(-FRAC_PI_2, FRAC_PI_2);
-            let cos_lat = lat_rad.cos();
-            let lon_rad = if cos_lat.abs() < 1e-10 {
-                if mx.abs() > 1e-4 {
-                    return None;
-                }
-                0.0
-            } else {
-                mx / cos_lat
-            };
-            if lon_rad.abs() <= PI + 1e-6 {
-                Some((
-                    wrap_lon_180(lon_rad.to_degrees() + center_lon),
-                    lat_rad.to_degrees(),
-                ))
-            } else {
-                None
-            }
-        }
-        GeoProjection::Miller { center_lon: clon } => {
-            if mx.abs() > PI + 1e-6 {
-                return None;
-            }
-            let lat = (2.5 * ((0.8 * my).exp().atan() - FRAC_PI_4)).to_degrees();
-            if lat.abs() <= 90.0 + 1e-4 {
-                Some((wrap_lon_180(mx.to_degrees() + clon), lat.clamp(-90.0, 90.0)))
-            } else {
-                None
-            }
-        }
-        GeoProjection::NorthPolarStereo { center_lon: clon } => {
-            let r = mx.hypot(my);
-            let lat = 90.0 - 2.0 * r.atan().to_degrees();
-            if lat >= -1e-6 {
-                let dlon = if r < 1e-12 {
-                    0.0
-                } else {
-                    mx.atan2(-my).to_degrees()
-                };
-                Some((wrap_lon_180(clon + dlon), lat.clamp(0.0, 90.0)))
-            } else {
-                None
-            }
-        }
-        GeoProjection::SouthPolarStereo { center_lon: clon } => {
-            let r = mx.hypot(my);
-            let lat = -90.0 + 2.0 * r.atan().to_degrees();
-            if lat <= 1e-6 {
-                let dlon = if r < 1e-12 {
-                    0.0
-                } else {
-                    mx.atan2(my).to_degrees()
-                };
-                Some((wrap_lon_180(clon + dlon), lat.clamp(-90.0, 0.0)))
-            } else {
-                None
-            }
-        }
-        GeoProjection::NorthPolarAeqd { center_lon: clon } => {
-            let r = mx.hypot(my);
-            let lat = 90.0 - r.to_degrees();
-            if lat >= -1e-6 {
-                let dlon = if r < 1e-12 {
-                    0.0
-                } else {
-                    mx.atan2(-my).to_degrees()
-                };
-                Some((wrap_lon_180(clon + dlon), lat.clamp(0.0, 90.0)))
-            } else {
-                None
-            }
-        }
-        GeoProjection::SouthPolarAeqd { center_lon: clon } => {
-            let r = mx.hypot(my);
-            let lat = -90.0 + r.to_degrees();
-            if lat <= 1e-6 {
-                let dlon = if r < 1e-12 {
-                    0.0
-                } else {
-                    mx.atan2(my).to_degrees()
-                };
-                Some((wrap_lon_180(clon + dlon), lat.clamp(-90.0, 0.0)))
-            } else {
-                None
-            }
-        }
-        GeoProjection::NorthPolarLaea { center_lon: clon } => {
-            let r = mx.hypot(my);
-            if r > SQRT_2 + 1e-6 {
-                return None;
-            }
-            let lat = 90.0 - 2.0 * (0.5 * r).min(1.0).asin().to_degrees();
-            let dlon = if r < 1e-12 {
-                0.0
-            } else {
-                mx.atan2(-my).to_degrees()
-            };
-            Some((wrap_lon_180(clon + dlon), lat.clamp(0.0, 90.0)))
-        }
-        GeoProjection::SouthPolarLaea { center_lon: clon } => {
-            let r = mx.hypot(my);
-            if r > SQRT_2 + 1e-6 {
-                return None;
-            }
-            let lat = -90.0 + 2.0 * (0.5 * r).min(1.0).asin().to_degrees();
-            let dlon = if r < 1e-12 {
-                0.0
-            } else {
-                mx.atan2(my).to_degrees()
-            };
-            Some((wrap_lon_180(clon + dlon), lat.clamp(-90.0, 0.0)))
-        }
-        GeoProjection::NorthPolarGnomonic { center_lon: clon } => {
-            let r = mx.hypot(my);
-            let lat = 90.0 - r.atan().to_degrees();
-            if lat >= 30.0 - 1e-6 {
-                let dlon = if r < 1e-12 {
-                    0.0
-                } else {
-                    mx.atan2(-my).to_degrees()
-                };
-                Some((wrap_lon_180(clon + dlon), lat.clamp(30.0, 90.0)))
-            } else {
-                None
-            }
-        }
-        GeoProjection::SouthPolarGnomonic { center_lon: clon } => {
-            let r = mx.hypot(my);
-            let lat = -90.0 + r.atan().to_degrees();
-            if lat <= -30.0 + 1e-6 {
-                let dlon = if r < 1e-12 {
-                    0.0
-                } else {
-                    mx.atan2(my).to_degrees()
-                };
-                Some((wrap_lon_180(clon + dlon), lat.clamp(-90.0, -30.0)))
-            } else {
-                None
-            }
-        }
-        _ => inverse_project_geo_numeric(mx, my, proj, center_lon, lonlim, latlim, boundinglat),
-    }
-}
-
-fn inverse_project_geo_numeric(
-    mx: f64,
-    my: f64,
-    proj: GeoProjection,
-    center_lon: f64,
-    lonlim: Option<(f64, f64)>,
-    latlim: Option<(f64, f64)>,
-    boundinglat: Option<f64>,
-) -> Option<(f64, f64)> {
-    let eff_clon = proj.effective_center_lon(center_lon);
-    let (lon0, lon1) = match lonlim {
-        Some((a, b)) if a.is_finite() && b.is_finite() => (a.min(b), a.max(b)),
-        _ => (eff_clon - 179.0, eff_clon + 179.0),
-    };
-    let (mut lat0, mut lat1) = match latlim {
-        Some((a, b)) if a.is_finite() && b.is_finite() => {
-            (a.min(b).clamp(-89.5, 89.5), a.max(b).clamp(-89.5, 89.5))
-        }
-        _ => (-89.0, 89.0),
-    };
-    if let Some(blat) = boundinglat
-        && blat.is_finite()
-    {
-        if blat > 0.0 {
-            lat0 = lat0.max(blat.clamp(-89.5, 89.5));
-        } else {
-            lat1 = lat1.min(blat.clamp(-89.5, 89.5));
-        }
-    }
-    if lat0 > lat1 {
-        std::mem::swap(&mut lat0, &mut lat1);
-    }
-
-    // Coarse grid seed search
-    let mut best_lon = 0.5 * (lon0 + lon1);
-    let mut best_lat = 0.5 * (lat0 + lat1);
-    let mut best_err2 = f64::INFINITY;
-    let n_lon = 13;
-    let n_lat = 9;
-    for i in 0..n_lon {
-        let u = i as f64 / (n_lon - 1) as f64;
-        let lon = lon0 + u * (lon1 - lon0);
-        for j in 0..n_lat {
-            let v = j as f64 / (n_lat - 1) as f64;
-            let lat = lat0 + v * (lat1 - lat0);
-            if let Some([fx, fy]) = project_lonlat_shifted(lon, lat, proj, center_lon) {
-                let err2 = (fx - mx).powi(2) + (fy - my).powi(2);
-                if err2 < best_err2 {
-                    best_err2 = err2;
-                    best_lon = lon;
-                    best_lat = lat;
-                }
-            }
-        }
-    }
-    if !best_err2.is_finite() {
+    let (lon, lat) = inverse_project_lonlat(mx, my, proj)?;
+    if !lon.is_finite() || !lat.is_finite() {
         return None;
     }
-
-    // Damped 2D Newton-Raphson refinement
-    let (bx0, bx1, by0, by1) = projection_bounds(proj);
-    let scale = (bx1 - bx0).abs().max((by1 - by0).abs()).max(1e-6);
-    let tol = 1e-3 * scale;
-    let mut lon = best_lon;
-    let mut lat = best_lat;
-    let h = 1e-3;
-
-    for _ in 0..14 {
-        let Some([fx, fy]) = project_lonlat_shifted(lon, lat, proj, center_lon) else {
-            break;
-        };
-        let rx = fx - mx;
-        let ry = fy - my;
-        let err = rx.hypot(ry);
-        if err <= 1e-7 * scale {
-            return Some((wrap_lon_180(lon), lat.clamp(-90.0, 90.0)));
-        }
-
-        let Some([fx_dlon, fy_dlon]) = project_lonlat_shifted(lon + h, lat, proj, center_lon)
-        else {
-            break;
-        };
-        let dlat_step = if lat + h <= 89.99 { h } else { -h };
-        let Some([fx_dlat, fy_dlat]) =
-            project_lonlat_shifted(lon, lat + dlat_step, proj, center_lon)
-        else {
-            break;
-        };
-
-        let j00 = (fx_dlon - fx) / h;
-        let j10 = (fy_dlon - fy) / h;
-        let j01 = (fx_dlat - fx) / dlat_step;
-        let j11 = (fy_dlat - fy) / dlat_step;
-        let det = j00 * j11 - j01 * j10;
-        if !det.is_finite() || det.abs() < 1e-18 {
-            break;
-        }
-
-        let step_lon = ((j11 * rx - j01 * ry) / det).clamp(-30.0, 30.0);
-        let step_lat = ((-j10 * rx + j00 * ry) / det).clamp(-20.0, 20.0);
-
-        let mut alpha = 1.0;
-        let mut accepted = false;
-        for _ in 0..5 {
-            let cand_lon = lon - alpha * step_lon;
-            let cand_lat = (lat - alpha * step_lat).clamp(-89.999, 89.999);
-            if let Some([cx, cy]) = project_lonlat_shifted(cand_lon, cand_lat, proj, center_lon)
-                && (cx - mx).hypot(cy - my) < err
-            {
-                lon = cand_lon;
-                lat = cand_lat;
-                accepted = true;
-                break;
-            }
-            alpha *= 0.5;
-        }
-        if !accepted {
-            break;
-        }
-    }
-
-    let [fx, fy] = project_lonlat_shifted(lon, lat, proj, center_lon)?;
-    if (fx - mx).hypot(fy - my) <= tol {
-        Some((wrap_lon_180(lon), lat.clamp(-90.0, 90.0)))
+    let out_lon = if proj.has_own_center_lon() || center_lon == 0.0 {
+        wrap_lon_180(lon)
     } else {
-        None
-    }
+        wrap_lon_180(lon + center_lon)
+    };
+    Some((out_lon, lat.clamp(-90.0, 90.0)))
 }
 
 #[cfg(test)]

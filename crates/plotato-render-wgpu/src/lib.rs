@@ -3288,6 +3288,27 @@ mod tests {
             GeoProjection::SouthPolarLaea { center_lon: 0.0 },
             GeoProjection::NorthPolarGnomonic { center_lon: 0.0 },
             GeoProjection::SouthPolarGnomonic { center_lon: 0.0 },
+            GeoProjection::Healpix { center_lon: 0.0 },
+            GeoProjection::Spilhaus,
+            GeoProjection::ObliqueMercator {
+                center_lon: 0.0,
+                center_lat: 0.0,
+                azimuth_deg: 45.0,
+            },
+            GeoProjection::NaturalEarth { center_lon: 0.0 },
+            GeoProjection::NaturalEarthII { center_lon: 0.0 },
+            GeoProjection::WagnerIV { center_lon: 0.0 },
+            GeoProjection::WagnerVII { center_lon: 0.0 },
+            GeoProjection::Bonne {
+                center_lon: 0.0,
+                std_parallel: 40.0,
+            },
+            GeoProjection::TwoPointEquidistant {
+                lon1: -60.0,
+                lat1: 30.0,
+                lon2: 60.0,
+                lat2: 30.0,
+            },
         ] {
             let mut gfig = FigureSpec::subplots(1, 1);
             gfig.axes[0].projection = AxesProjection::Geo {
@@ -3295,7 +3316,7 @@ mod tests {
                 show_coastlines: true,
                 show_graticules: true,
                 ocean_color: None,
-                land_color: None,
+                land_color: Some(Color::from_hex("#d9e3d8").unwrap()),
                 show_borders: false,
                 show_rivers: false,
                 center_lon: 0.0,
@@ -3304,7 +3325,7 @@ mod tests {
                 boundinglat: None,
                 lon_step: None,
                 lat_step: None,
-                show_labels: false,
+                show_labels: true,
                 show_lon_labels: None,
                 show_lat_labels: None,
                 dms: false,
@@ -3322,6 +3343,21 @@ mod tests {
                 .expect("wgpu render with new GeoProjection should succeed");
             assert!(gimg.width > 0 && gimg.height > 0);
         }
+
+        // 3. Logicle biexponential scale WGPU/CPU rendering
+        let mut lfig = FigureSpec::subplots(1, 1);
+        lfig.add_line(
+            0,
+            vec![-300.0, 0.0, 100.0, 10_000.0, 200_000.0],
+            vec![-100.0, 0.0, 500.0, 25_000.0, 150_000.0],
+            Some("Logicle"),
+        )
+        .unwrap();
+        lfig.axes[0].config.xscale = ScaleKind::logicle_default();
+        lfig.axes[0].config.yscale = ScaleKind::logicle_default();
+        let limg = render_rgba_with_options(&lfig, &RenderOptions::fast(72.0))
+            .expect("wgpu render with Logicle scale should succeed");
+        assert!(limg.width > 0 && limg.height > 0);
     }
 
     #[test]
