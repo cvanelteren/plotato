@@ -6,7 +6,7 @@ pub mod state;
 use plotato_core::FigureSpec;
 use thiserror::Error;
 
-pub use app::FigureView;
+pub use app::{FigureView, show_figure_watching};
 pub use state::{
     AxesViewSnapshot, DEFAULT_HOVER_SNAP_TOLERANCE, DEFAULT_VIEW_HISTORY_CAP, ExportFormat,
     HoveredPoint, ViewSnapshot, ViewerState,
@@ -659,5 +659,77 @@ mod tests {
             after_zoom.contains("x=2.5000") && after_zoom.contains("y=7.5000"),
             "expected live readout after fast zoom, got: {after_zoom}"
         );
+    }
+
+    #[test]
+    fn hud_palette_uses_agg_off_white_for_light_and_dark_slate_for_dark_figures() {
+        let light_fig = sample_2d_figure();
+        let light_pal = crate::app::hud_palette_for_spec(&light_fig);
+        assert_ne!(
+            light_pal.canvas_bg, 0xFFFFFF,
+            "light viewer surround should use soft off-white, not harsh pure white"
+        );
+        assert!(
+            light_pal.canvas_bg == 0xF0F0F0 || light_pal.canvas_bg == 0xF2F2F2,
+            "expected Agg off-white surround, got {:#08X}",
+            light_pal.canvas_bg
+        );
+        assert_eq!(light_pal.bar_bg, 0xF5F5F5);
+        assert_eq!(light_pal.bar_border, 0xDCDCDC);
+        assert_eq!(light_pal.btn_bg, 0xFAFAFA);
+        assert_eq!(light_pal.btn_hover, 0xEAEAEA);
+        assert_eq!(light_pal.btn_active, 0xDFDFDF);
+        assert_eq!(light_pal.btn_border, 0xCCCCCC);
+        assert_eq!(light_pal.frame_border, 0xD4D8DF);
+
+        let mut dark_fig = sample_2d_figure();
+        dark_fig.theme.figure_facecolor = Color::from_hex("#0F172A").unwrap();
+        let dark_pal = crate::app::hud_palette_for_spec(&dark_fig);
+        assert_eq!(dark_pal.canvas_bg, 0x0F172A);
+        assert_eq!(dark_pal.bar_bg, 0x111827);
+        assert_eq!(dark_pal.frame_border, 0x2D3748);
+    }
+
+    #[test]
+    fn viewer_state_replace_spec_updates_series_layout_and_clears_stale_state() {
+        let fig1 = sample_2d_figure();
+        let mut state = ViewerState::new(fig1).unwrap();
+        assert_eq!(state.current_spec.axes[0].series.len(), 1);
+
+        // Build up zoom history and hover/cursor state before hot-reload
+        let pb = state.layout.axes[0].plot_box;
+        assert!(state.zoom_at(pb.center_x(), pb.center_y(), 0.5));
+        state.update_cursor(pb.center_x(), pb.center_y());
+        assert!(state.can_undo());
+        assert!(state.cursor_readout().is_some());
+
+        // Construct updated spec with an additional series and new bounds
+        let mut fig2 = sample_2d_figure();
+        fig2.add_line(
+            0,
+            vec![0.0, 5.0, 10.0, 20.0],
+            vec![0.0, 10.0, 5.0, 25.0],
+            Some("Updated Signal"),
+        )
+        .unwrap();
+        fig2.axes_mut(0)
+            .unwrap()
+            .set_xlim(0.0, 20.0)
+            .set_ylim(0.0, 25.0);
+
+        state
+            .replace_spec(fig2.clone())
+            .expect("replace_spec should succeed");
+
+        assert_eq!(state.current_spec.axes[0].series.len(), 2);
+        assert_eq!(state.original_spec.axes[0].series.len(), 2);
+        assert_eq!(state.current_spec, fig2);
+        assert_eq!(state.layout.axes[0].x_bounds, (0.0, 20.0));
+        assert_eq!(state.layout.axes[0].y_bounds, (0.0, 25.0));
+        assert_eq!(state.cursor_readout(), None);
+        assert_eq!(state.hovered_point(), None);
+        assert!(!state.can_undo());
+        assert!(!state.can_redo());
+        assert_eq!(state.status_message(), Some("Live updated"));
     }
 }

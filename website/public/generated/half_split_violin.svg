@@ -409,6 +409,6 @@
 <text x="462.48" y="55.12" font-size="8.60" fill="#d0d5dd" text-anchor="start" dominant-baseline="central">Placebo</text>
 <rect x="443.48" y="64.46" width="14.00" height="7.31" fill="#5ec2b0" stroke="#d0d5dd" stroke-width="0.60"/>
 <text x="462.48" y="68.11" font-size="8.60" fill="#d0d5dd" text-anchor="start" dominant-baseline="central">Active</text>
-<text x="407.73" y="11.09" font-size="10.80" font-weight="bold" fill="#f2f4f7" text-anchor="middle" dominant-baseline="central">Native Rust Half &amp; Paired Split Violins (side=&apos;low&apos;|&apos;high&apos; · split=True)</text>
+<text x="407.73" y="11.09" font-size="10.80" font-weight="bold" fill="#f2f4f7" text-anchor="middle" dominant-baseline="central">Native Rust Half &amp; Paired Split Violins (side=&apos;low&apos;|&apos;high&apos;, split=True)</text>
 </g>
 </svg>
