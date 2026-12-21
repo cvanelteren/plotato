@@ -66,6 +66,7 @@ pub use plotato_render_wgpu::{
 pub use plotato_style::{
     Color, ColorCycle, Colormap, FontWeight, HatchPattern, LineStyle, MarkerShape, SpineVisibility,
     StyleError, TextAlign, Theme, TickDirection, parse_color, parse_color_with_cycle,
+    register_font_bytes, register_font_dir, register_font_file, registered_font_paths,
 };
 pub use plotato_wasm::{HtmlBackend, WasmError};
 
@@ -1340,5 +1341,66 @@ mod tests {
 
         let png = fig.to_png_cpu(96.0).expect("to_png_cpu");
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn facade_xbounds_ybounds_inbounds_and_font_registration() {
+        let mut fig = subplots(1, 2);
+        fig.size_in(8.0, 3.6).share(ShareMode::None);
+
+        // Subplot 0: Tufte spine clipping with xbounds/ybounds preserving xlim/ylim
+        fig.axes(0)
+            .plot(&[0.0, 5.0, 10.0], &[0.0, 50.0, 100.0], Some("Full"))
+            .xlim(0.0, 10.0)
+            .ylim(0.0, 100.0)
+            .xticks(vec![0.0, 2.0, 5.0, 8.0, 10.0])
+            .yticks(vec![0.0, 20.0, 50.0, 80.0, 100.0])
+            .xbounds(2.0, 8.0)
+            .ybounds(20.0, 80.0)
+            .title("Tufte Spines");
+
+        // Subplot 1: 1D inbounds auto-scaling
+        fig.axes(1)
+            .plot(
+                &[0.0, 2.0, 3.0, 4.0, 10.0],
+                &[-500.0, 10.0, 15.0, 20.0, 500.0],
+                Some("Slice"),
+            )
+            .xlim(2.0, 4.0)
+            .inbounds(true)
+            .title("Inbounds");
+
+        assert_eq!(fig[0].config.x_spine_bounds, Some((2.0, 8.0)));
+        assert_eq!(fig[0].config.y_spine_bounds, Some((20.0, 80.0)));
+        assert!(fig[1].config.inbounds);
+
+        let layout = solve_layout(fig.spec()).expect("solve_layout");
+        assert_eq!(layout.axes[0].x_bounds, (0.0, 10.0));
+        assert_eq!(layout.axes[0].y_bounds, (0.0, 100.0));
+        assert_eq!(layout.axes[0].spine_x_bounds, Some((2.0, 8.0)));
+        assert_eq!(layout.axes[0].spine_y_bounds, Some((20.0, 80.0)));
+        assert_eq!(layout.axes[0].x_ticks.major.len(), 3);
+        assert_eq!(layout.axes[0].y_ticks.major.len(), 3);
+
+        // Inbounds subplot auto-scales Y strictly to visible [10, 20] (+ 5% margin -> [9.5, 20.5])
+        assert!((layout.axes[1].y_bounds.0 - 9.5).abs() < 1e-9);
+        assert!((layout.axes[1].y_bounds.1 - 20.5).abs() < 1e-9);
+
+        let svg = fig.to_svg().expect("to_svg");
+        assert!(svg.contains("<svg"));
+        let pdf = fig.to_pdf().expect("to_pdf");
+        assert!(pdf.starts_with(b"%PDF-"));
+        let png = fig.to_png_cpu(96.0).expect("to_png_cpu");
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+
+        // Re-exported font registration APIs
+        assert!(register_font_file("/nonexistent/plotato_missing_font.ttf").is_err());
+        assert_eq!(register_font_bytes("", Vec::new()), 0);
+        let empty_dir =
+            std::env::temp_dir().join(format!("plotato_facade_empty_fonts_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&empty_dir);
+        assert_eq!(register_font_dir(&empty_dir).expect("empty font dir"), 0);
+        let _ = std::fs::remove_dir_all(&empty_dir);
+        let _paths = registered_font_paths();
     }
 }

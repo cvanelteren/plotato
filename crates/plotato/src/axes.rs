@@ -768,6 +768,24 @@ impl<'a> AxesHandle<'a> {
         self
     }
 
+    /// Set Tufte-style X spine clipping bounds `(lo, hi)` without altering data `xlim`.
+    pub fn xbounds(&mut self, lo: f64, hi: f64) -> &mut Self {
+        self.spec_mut().config.x_spine_bounds = Some((lo, hi));
+        self
+    }
+
+    /// Set Tufte-style Y spine clipping bounds `(lo, hi)` without altering data `ylim`.
+    pub fn ybounds(&mut self, lo: f64, hi: f64) -> &mut Self {
+        self.spec_mut().config.y_spine_bounds = Some((lo, hi));
+        self
+    }
+
+    /// Enable or disable 1D in-bounds auto-scaling when one axis has explicit limits.
+    pub fn inbounds(&mut self, enabled: bool) -> &mut Self {
+        self.spec_mut().config.inbounds = enabled;
+        self
+    }
+
     /// Set the x-axis scale (e.g. `ScaleKind::Linear`, `ScaleKind::Log { base: 10.0 }`).
     pub fn xscale(&mut self, scale: ScaleKind) -> &mut Self {
         self.spec_mut().config.xscale = scale;
