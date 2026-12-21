@@ -4,8 +4,9 @@
 use std::collections::HashSet;
 
 use plotato_core::{
-    AxesProjection, AxesSpec, CoreError, GeoProjection, LabelPlacementConfig, LabelPlacementInput,
-    PlacedLabel, ScaleKind, apply_adjust_text, apply_adjust_text_with_bounds,
+    AxesProjection, AxesSpec, CoreError, GeoProjection, GeoRasterConfig, GeoRasterExtent,
+    LabelPlacementConfig, LabelPlacementInput, PlacedLabel, ScaleKind, apply_adjust_text,
+    apply_adjust_text_with_bounds, apply_geo_raster,
 };
 use plotato_layout::{AxesLayout, Rect, solve_layout};
 use plotato_style::{Color, JournalPreset, parse_color_with_cycle};
@@ -353,6 +354,31 @@ impl<'a> AxesHandle<'a> {
             *cl = clon;
         }
         Ok(self)
+    }
+
+    /// Reproject a 2D geographic scalar raster (`nrows * ncols`, row-major) onto this
+    /// axes' map projection (all 51 projections) via inverse-projection scanlines with
+    /// transparent outside-limb/nodata masking.
+    ///
+    /// Returns the resolved `(vmin, vmax)` normalization bounds for colorbar binding.
+    pub fn geo_raster(
+        &mut self,
+        values: impl AsRef<[f64]>,
+        nrows: usize,
+        ncols: usize,
+        extent: GeoRasterExtent,
+        cfg: &GeoRasterConfig,
+    ) -> Result<(f64, f64), PlotatoError> {
+        let theme = self.spec.effective_theme();
+        Ok(apply_geo_raster(
+            self.spec_mut(),
+            values.as_ref(),
+            nrows,
+            ncols,
+            extent,
+            cfg,
+            &theme,
+        )?)
     }
 
     /// Set the x-axis to the default Parks-Moore-Roederer Logicle biexponential scale.
@@ -1471,5 +1497,59 @@ mod tests {
         assert!(svg.contains("G0"));
         let pdf = fig.to_pdf().expect("pdf");
         assert!(pdf.starts_with(b"%PDF-"));
+    }
+
+    #[test]
+    fn sci_geo_raster_reprojection_renders_transparent_across_backends() {
+        let rows = 36;
+        let cols = 72;
+        let mut field = vec![0.0; rows * cols];
+        for r in 0..rows {
+            let lat = 90.0 - ((r as f64 + 0.5) / rows as f64) * 180.0;
+            for c in 0..cols {
+                let lon = -180.0 + ((c as f64 + 0.5) / cols as f64) * 360.0;
+                field[r * cols + c] = lat.to_radians().cos() * lon.to_radians().cos();
+            }
+        }
+        field[5 * cols + 10] = -9999.0;
+
+        let mut fig = subplots(1, 2);
+        fig.size_in(10.0, 4.5);
+        let cfg = GeoRasterConfig {
+            colormap: "Viridis".to_string(),
+            interp: plotato_core::RasterInterp::Bilinear,
+            nodata: Some(-9999.0),
+            out_rows: 64,
+            out_cols: 128,
+            ..GeoRasterConfig::default()
+        };
+
+        let (lo, hi) = fig
+            .axes(0)
+            .geo_named("robinson", None, None)
+            .expect("robinson")
+            .geo_raster(&field, rows, cols, GeoRasterExtent::global(), &cfg)
+            .expect("robinson geo_raster");
+        assert!(lo < hi);
+        fig.axes(0)
+            .colorbar(plotato_core::Side::Bottom, "Viridis", lo, hi, Some("Field"));
+
+        fig.axes(1)
+            .geo_named("orthographic", Some(0.0), Some(20.0))
+            .expect("ortho")
+            .geo_raster(&field, rows, cols, GeoRasterExtent::global(), &cfg)
+            .expect("ortho geo_raster");
+
+        let svg = fig.to_svg().expect("svg");
+        assert!(svg.contains("<image href=\"data:image/png;base64,"));
+        let pdf = fig.to_pdf().expect("pdf");
+        assert!(pdf.starts_with(b"%PDF-"));
+        let png = fig.to_png_cpu(96.0).expect("cpu png");
+        assert!(png.starts_with(&[0x89, 0x50, 0x4E, 0x47]));
+
+        // Verify WGPU scene cache builds cleanly with BatchImage quads
+        let layout = plotato_layout::solve_layout(fig.spec()).expect("layout");
+        let scene = plotato_render_wgpu::SceneCache::build(fig.spec(), &layout).expect("scene");
+        assert!(!scene.items.is_empty());
     }
 }

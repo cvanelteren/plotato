@@ -1864,6 +1864,50 @@ fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
                 )));
             }
         }
+        SeriesSpec::GeoRaster {
+            values,
+            rgba,
+            nrows,
+            ncols,
+            x_bounds,
+            y_bounds,
+            ..
+        } => {
+            let expected = nrows.checked_mul(*ncols).ok_or_else(|| {
+                CoreError::InvalidSpec(format!(
+                    "GeoRaster: nrows*ncols ({nrows}x{ncols}) overflows"
+                ))
+            })?;
+            if let Some(buf) = rgba {
+                let expected_bytes = expected.checked_mul(4).ok_or_else(|| {
+                    CoreError::InvalidSpec(format!(
+                        "GeoRaster: rgba buffer size ({nrows}x{ncols}x4) overflows"
+                    ))
+                })?;
+                if buf.len() != expected_bytes {
+                    return Err(CoreError::DataLengthMismatch(format!(
+                        "GeoRaster: rgba.len() ({}) != nrows*ncols*4 ({expected_bytes})",
+                        buf.len()
+                    )));
+                }
+            } else if values.len() != expected {
+                return Err(CoreError::DataLengthMismatch(format!(
+                    "GeoRaster: values.len() ({}) != nrows*ncols ({expected})",
+                    values.len()
+                )));
+            }
+            if !x_bounds.0.is_finite()
+                || !x_bounds.1.is_finite()
+                || !y_bounds.0.is_finite()
+                || !y_bounds.1.is_finite()
+                || x_bounds.0 == x_bounds.1
+                || y_bounds.0 == y_bounds.1
+            {
+                return Err(CoreError::InvalidSpec(format!(
+                    "GeoRaster: bounds x={x_bounds:?}, y={y_bounds:?} must be finite and non-degenerate"
+                )));
+            }
+        }
         SeriesSpec::QuadMesh {
             x_edges,
             y_edges,
@@ -2874,6 +2918,28 @@ pub enum SeriesSpec {
         label: Option<String>,
         zorder: i32,
     },
+    /// Pre-reprojected geospatial raster in target map-projection coordinates.
+    ///
+    /// Row `0` corresponds to `y_bounds.1` (top / north). Non-finite (`NaN`) scalar
+    /// pixels or zero-alpha RGBA pixels composite 100% transparently across SVG, PDF,
+    /// CPU PNG, and WGPU renderers with zero opaque corner artifacts.
+    GeoRaster {
+        #[serde(default, deserialize_with = "deserialize_vec_f64_null_as_nan")]
+        values: Vec<f64>,
+        #[serde(default)]
+        rgba: Option<Vec<u8>>,
+        nrows: usize,
+        ncols: usize,
+        x_bounds: (f64, f64),
+        y_bounds: (f64, f64),
+        colormap: String,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        interpolation: Interpolation,
+        alpha: f32,
+        label: Option<String>,
+        zorder: i32,
+    },
     QuadMesh {
         /// Length `ncols + 1`
         #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
@@ -3111,6 +3177,7 @@ impl SeriesSpec {
             | Self::FillBetween { label, .. }
             | Self::ErrorBar { label, .. }
             | Self::Image { label, .. }
+            | Self::GeoRaster { label, .. }
             | Self::QuadMesh { label, .. }
             | Self::Contour { label, .. }
             | Self::Quiver { label, .. }
@@ -3349,6 +3416,7 @@ impl SeriesSpec {
                 markeredgewidth: None,
             }),
             Self::Image { .. }
+            | Self::GeoRaster { .. }
             | Self::QuadMesh { .. }
             | Self::Contour { .. }
             | Self::Surface3D { .. }

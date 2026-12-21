@@ -947,6 +947,10 @@ fn estimate_data_y_bounds(ax: &AxesSpec, yscale: &ScaleKind) -> (Option<(f64, f6
                 bounds.push(*ey0);
                 bounds.push(*ey1);
             }
+            SeriesSpec::GeoRaster { y_bounds, .. } => {
+                bounds.push(y_bounds.0);
+                bounds.push(y_bounds.1);
+            }
             _ => {}
         }
     }

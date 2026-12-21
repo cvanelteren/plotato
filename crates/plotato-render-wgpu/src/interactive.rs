@@ -288,10 +288,14 @@ impl RetainedGpuScene {
 
             let grid_start = dyn_b2.idx_pos();
             let (x_ticks, y_ticks) = if let AxesProjection::Wcs(wcs) = &ax.projection {
-                let has_img = ax
-                    .series
-                    .iter()
-                    .any(|s| matches!(s, SeriesSpec::Image { .. } | SeriesSpec::QuadMesh { .. }));
+                let has_img = ax.series.iter().any(|s| {
+                    matches!(
+                        s,
+                        SeriesSpec::Image { .. }
+                            | SeriesSpec::GeoRaster { .. }
+                            | SeriesSpec::QuadMesh { .. }
+                    )
+                });
                 let wcs_grid = tessellate_wcs_graticules(
                     &mut dyn_b2,
                     wcs,

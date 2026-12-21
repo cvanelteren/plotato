@@ -7,8 +7,12 @@
 //! SVG, PDF, and WGPU backends project and render them identically.
 
 use crate::CoreError;
-use crate::spec::{AxesSpec, PatchSpec};
+use crate::spec::{AxesProjection, AxesSpec, Interpolation, PatchSpec, SeriesSpec};
 use crate::ternary::is_dark_theme;
+use plotato_geo::{
+    GeoProjection, GeoRasterExtent, RasterInterp, reproject_rgba_raster_shifted,
+    reproject_scalar_raster_shifted,
+};
 use plotato_style::{Color, Colormap, HatchPattern, Theme};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -386,6 +390,309 @@ pub fn apply_geojson_choropleth(
         values.push(val);
     }
     apply_choropleth(ax, &rings_per_feature, &values, cfg, theme)
+}
+
+/// Configuration for native pure-Rust reprojected geospatial rasters.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GeoRasterConfig {
+    /// Built-in colormap name (e.g. `"Viridis"`, `"Plasma"`, `"RdBu_r"`).
+    /// Empty string falls back to `theme.cmap_sequential`.
+    pub colormap: String,
+    /// Optional explicit lower bound for colormap normalization.
+    pub vmin: Option<f64>,
+    /// Optional explicit upper bound for colormap normalization.
+    pub vmax: Option<f64>,
+    /// Resampling kernel (`RasterInterp::Bilinear` or `RasterInterp::Nearest`).
+    pub interp: RasterInterp,
+    /// Optional sentinel nodata value to mask out alongside `NaN`/`±Inf`.
+    pub nodata: Option<f64>,
+    /// Reprojected output height in pixels (default `256`).
+    pub out_rows: usize,
+    /// Reprojected output width in pixels (default `512`).
+    pub out_cols: usize,
+    /// Global raster opacity `[0.0, 1.0]` (default `1.0`).
+    pub alpha: f32,
+    /// Optional series label.
+    pub label: Option<String>,
+    /// Layering hint (default `1`).
+    pub zorder: i32,
+}
+
+impl Default for GeoRasterConfig {
+    fn default() -> Self {
+        Self {
+            colormap: "Viridis".to_string(),
+            vmin: None,
+            vmax: None,
+            interp: RasterInterp::Bilinear,
+            nodata: None,
+            out_rows: 256,
+            out_cols: 512,
+            alpha: 1.0,
+            label: None,
+            zorder: 1,
+        }
+    }
+}
+
+/// Reproject a 2D geographic scalar raster onto `ax`'s map projection (all 51 built-in
+/// projections) via inverse-projection scanlines and append a transparent-masked
+/// [`SeriesSpec::GeoRaster`] series.
+///
+/// Outside-projection, outside-limb, out-of-extent, and nodata pixels are stored as `NaN`
+/// so SVG, PDF, CPU PNG, and WGPU renderers composite them 100% transparently with zero
+/// opaque corner artifacts.
+///
+/// Returns the resolved `(vmin, vmax)` normalization bounds for colorbar binding.
+pub fn apply_geo_raster(
+    ax: &mut AxesSpec,
+    src: &[f64],
+    src_rows: usize,
+    src_cols: usize,
+    extent: GeoRasterExtent,
+    cfg: &GeoRasterConfig,
+    theme: &Theme,
+) -> Result<(f64, f64), CoreError> {
+    if src_rows == 0 || src_cols == 0 {
+        return Err(CoreError::InvalidSpec(format!(
+            "geo_raster requires non-zero source shape, got {src_rows}x{src_cols}"
+        )));
+    }
+    let expected = src_rows.checked_mul(src_cols).ok_or_else(|| {
+        CoreError::InvalidSpec(format!(
+            "geo_raster source shape {src_rows}x{src_cols} overflows"
+        ))
+    })?;
+    if src.len() != expected {
+        return Err(CoreError::DataLengthMismatch(format!(
+            "geo_raster data length ({}) != nrows*ncols ({expected})",
+            src.len()
+        )));
+    }
+    if !extent.is_valid() {
+        return Err(CoreError::InvalidSpec(format!(
+            "geo_raster extent must be finite with non-zero span, got {extent:?}"
+        )));
+    }
+    if cfg.out_rows == 0 || cfg.out_cols == 0 {
+        return Err(CoreError::InvalidSpec(format!(
+            "geo_raster out_shape must be non-zero, got {}x{}",
+            cfg.out_rows, cfg.out_cols
+        )));
+    }
+    if let Some(v) = cfg.vmin
+        && !v.is_finite()
+    {
+        return Err(CoreError::InvalidSpec(format!(
+            "geo_raster vmin must be finite, got {v}"
+        )));
+    }
+    if let Some(v) = cfg.vmax
+        && !v.is_finite()
+    {
+        return Err(CoreError::InvalidSpec(format!(
+            "geo_raster vmax must be finite, got {v}"
+        )));
+    }
+
+    let cmap_name = if cfg.colormap.trim().is_empty() {
+        theme.cmap_sequential.clone()
+    } else {
+        cfg.colormap.clone()
+    };
+
+    let (proj, center_lon, lonlim, latlim, boundinglat) = match ax.projection {
+        AxesProjection::Geo {
+            projection,
+            center_lon,
+            lonlim,
+            latlim,
+            boundinglat,
+            ..
+        } => (projection, center_lon, lonlim, latlim, boundinglat),
+        _ => (
+            GeoProjection::PlateCarree,
+            0.0,
+            Some((
+                extent.lon_min.min(extent.lon_max),
+                extent.lon_min.max(extent.lon_max),
+            )),
+            Some((
+                extent.lat_min.min(extent.lat_max),
+                extent.lat_min.max(extent.lat_max),
+            )),
+            None,
+        ),
+    };
+
+    let reproj = reproject_scalar_raster_shifted(
+        src,
+        src_rows,
+        src_cols,
+        extent,
+        &proj,
+        cfg.out_cols,
+        cfg.out_rows,
+        lonlim,
+        latlim,
+        center_lon,
+        boundinglat,
+        cfg.interp,
+        cfg.nodata,
+    );
+
+    let mut data_min = f64::INFINITY;
+    let mut data_max = f64::NEG_INFINITY;
+    for &v in &reproj.values {
+        if v.is_finite() {
+            data_min = data_min.min(v);
+            data_max = data_max.max(v);
+        }
+    }
+    if !data_min.is_finite() || !data_max.is_finite() {
+        for &v in src {
+            let is_nd = cfg
+                .nodata
+                .is_some_and(|nd| !nd.is_nan() && (v - nd).abs() <= 1e-12 * nd.abs().max(1.0));
+            if v.is_finite() && !is_nd {
+                data_min = data_min.min(v);
+                data_max = data_max.max(v);
+            }
+        }
+    }
+    let vmin = cfg
+        .vmin
+        .unwrap_or(if data_min.is_finite() { data_min } else { 0.0 });
+    let vmax = cfg
+        .vmax
+        .unwrap_or(if data_max.is_finite() { data_max } else { 1.0 });
+
+    let interpolation = match cfg.interp {
+        RasterInterp::Nearest => Interpolation::Nearest,
+        RasterInterp::Bilinear => Interpolation::Bilinear,
+    };
+
+    ax.add_series(SeriesSpec::GeoRaster {
+        values: reproj.values,
+        rgba: None,
+        nrows: reproj.height,
+        ncols: reproj.width,
+        x_bounds: reproj.x_bounds,
+        y_bounds: reproj.y_bounds,
+        colormap: cmap_name,
+        vmin: Some(vmin),
+        vmax: Some(vmax),
+        interpolation,
+        alpha: cfg.alpha.clamp(0.0, 1.0),
+        label: cfg.label.clone(),
+        zorder: cfg.zorder,
+    });
+
+    Ok((vmin, vmax))
+}
+
+/// Reproject a straight RGBA8 geographic raster (`src_rows * src_cols * 4` bytes) onto
+/// `ax`'s map projection and append a [`SeriesSpec::GeoRaster`] series.
+pub fn apply_geo_rgba_raster(
+    ax: &mut AxesSpec,
+    src_rgba: &[u8],
+    src_rows: usize,
+    src_cols: usize,
+    extent: GeoRasterExtent,
+    cfg: &GeoRasterConfig,
+) -> Result<(), CoreError> {
+    if src_rows == 0 || src_cols == 0 {
+        return Err(CoreError::InvalidSpec(format!(
+            "geo_rgba_raster requires non-zero source shape, got {src_rows}x{src_cols}"
+        )));
+    }
+    let expected = src_rows
+        .checked_mul(src_cols)
+        .and_then(|n| n.checked_mul(4))
+        .ok_or_else(|| {
+            CoreError::InvalidSpec(format!(
+                "geo_rgba_raster source shape {src_rows}x{src_cols}x4 overflows"
+            ))
+        })?;
+    if src_rgba.len() != expected {
+        return Err(CoreError::DataLengthMismatch(format!(
+            "geo_rgba_raster buffer length ({}) != nrows*ncols*4 ({expected})",
+            src_rgba.len()
+        )));
+    }
+    if !extent.is_valid() {
+        return Err(CoreError::InvalidSpec(format!(
+            "geo_rgba_raster extent must be finite with non-zero span, got {extent:?}"
+        )));
+    }
+    if cfg.out_rows == 0 || cfg.out_cols == 0 {
+        return Err(CoreError::InvalidSpec(format!(
+            "geo_rgba_raster out_shape must be non-zero, got {}x{}",
+            cfg.out_rows, cfg.out_cols
+        )));
+    }
+
+    let (proj, center_lon, lonlim, latlim, boundinglat) = match ax.projection {
+        AxesProjection::Geo {
+            projection,
+            center_lon,
+            lonlim,
+            latlim,
+            boundinglat,
+            ..
+        } => (projection, center_lon, lonlim, latlim, boundinglat),
+        _ => (
+            GeoProjection::PlateCarree,
+            0.0,
+            Some((
+                extent.lon_min.min(extent.lon_max),
+                extent.lon_min.max(extent.lon_max),
+            )),
+            Some((
+                extent.lat_min.min(extent.lat_max),
+                extent.lat_min.max(extent.lat_max),
+            )),
+            None,
+        ),
+    };
+
+    let reproj = reproject_rgba_raster_shifted(
+        src_rgba,
+        src_rows,
+        src_cols,
+        extent,
+        &proj,
+        cfg.out_cols,
+        cfg.out_rows,
+        lonlim,
+        latlim,
+        center_lon,
+        boundinglat,
+        cfg.interp,
+    );
+
+    let interpolation = match cfg.interp {
+        RasterInterp::Nearest => Interpolation::Nearest,
+        RasterInterp::Bilinear => Interpolation::Bilinear,
+    };
+
+    ax.add_series(SeriesSpec::GeoRaster {
+        values: Vec::new(),
+        rgba: Some(reproj.rgba),
+        nrows: reproj.height,
+        ncols: reproj.width,
+        x_bounds: reproj.x_bounds,
+        y_bounds: reproj.y_bounds,
+        colormap: String::new(),
+        vmin: None,
+        vmax: None,
+        interpolation,
+        alpha: cfg.alpha.clamp(0.0, 1.0),
+        label: cfg.label.clone(),
+        zorder: cfg.zorder,
+    });
+
+    Ok(())
 }
 
 #[cfg(test)]

@@ -81,6 +81,7 @@ export Figure,
     basemap!,
     choropleth!,
     choropleth_geojson!,
+    geo_raster!,
     great_circle!,
     tissot!,
     north_arrow!,
@@ -3391,6 +3392,98 @@ function choropleth_geojson!(
         Float64(vmin),
         Float64(vmax),
         _opt_cstr(missing_color),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    geo_raster!(
+        ax::Axes,
+        data::AbstractMatrix{<:Real};
+        extent=(-180.0, 180.0, -90.0, 90.0),
+        colormap="Viridis",
+        vmin=NaN,
+        vmax=NaN,
+        interp="bilinear",
+        nodata=NaN,
+        out_shape=(256, 512),
+        alpha=1.0,
+    ) -> Axes
+
+Reproject a 2D geographic scalar raster (`nrows × ncols`, row 1 = `lat_max` north-up)
+onto `ax`'s map projection (all 51 built-in projections) via native pure-Rust
+inverse-projection scanlines with transparent outside-limb and nodata masking.
+"""
+function geo_raster!(
+    ax::Axes,
+    data::AbstractMatrix{<:Real};
+    extent::NTuple{4, Real} = (-180.0, 180.0, -90.0, 90.0),
+    colormap::Union{Nothing, AbstractString} = "Viridis",
+    vmin::Real = NaN,
+    vmax::Real = NaN,
+    interp::AbstractString = "bilinear",
+    nodata::Real = NaN,
+    out_shape::NTuple{2, Integer} = (256, 512),
+    alpha::Real = 1.0,
+)::Axes
+    nrows, ncols = size(data)
+    nrows > 0 && ncols > 0 || throw(ArgumentError("geo_raster! data must be non-empty"))
+    out_rows, out_cols = Int(out_shape[1]), Int(out_shape[2])
+    out_rows >= 0 && out_cols >= 0 ||
+        throw(ArgumentError("out_shape entries must be >= 0, got $out_shape"))
+
+    # Convert Julia column-major matrix to row-major Vector{Float64} expected by Rust.
+    row_major = Vector{Float64}(undef, nrows * ncols)
+    k = 1
+    @inbounds for r in 1:nrows
+        for c in 1:ncols
+            row_major[k] = Float64(data[r, c])
+            k += 1
+        end
+    end
+
+    lon_min, lon_max, lat_min, lat_max = Float64.(extent)
+    fig = ax.fig
+    rc = GC.@preserve fig row_major ccall(
+        _sym(:plotato_add_geo_raster),
+        Int32,
+        (
+            Ptr{Cvoid},
+            UInt32,
+            Ptr{Cdouble},
+            Csize_t,
+            Csize_t,
+            Cdouble,
+            Cdouble,
+            Cdouble,
+            Cdouble,
+            Cstring,
+            Cdouble,
+            Cdouble,
+            Cstring,
+            Cdouble,
+            Csize_t,
+            Csize_t,
+            Cdouble,
+        ),
+        fig,
+        ax.index,
+        row_major,
+        Csize_t(nrows),
+        Csize_t(ncols),
+        lon_min,
+        lon_max,
+        lat_min,
+        lat_max,
+        _opt_cstr(colormap),
+        Float64(vmin),
+        Float64(vmax),
+        String(interp),
+        Float64(nodata),
+        Csize_t(out_rows),
+        Csize_t(out_cols),
+        Float64(alpha),
     )
     _check_rc(rc)
     return ax
