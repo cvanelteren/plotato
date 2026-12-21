@@ -445,14 +445,18 @@ class CutoffScale(BaseScale):
 
         threshs = np.asarray(self.thresholds, dtype=np.float64)
         scales = np.asarray(self.scales, dtype=np.float64)
-        dists = self._dists
+        cum_dists = np.cumsum(self._dists)
 
         def _fwd(arr: np.ndarray) -> np.ndarray:
             out = arr.copy()
-            for idx, val in np.ndenumerate(arr):
-                j = int(np.searchsorted(threshs, val))
-                if j > 0:
-                    out[idx] = dists[:j].sum() + (val - threshs[j - 1]) / scales[j - 1]
+            j = np.asarray(np.searchsorted(threshs, arr))
+            mask = j > 0
+            if np.any(mask):
+                idx = j[mask] - 1
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    out[mask] = (
+                        cum_dists[idx] + (arr[mask] - threshs[idx]) / scales[idx]
+                    )
             return out
 
         return _apply_array_or_scalar(x, _fwd)
@@ -508,15 +512,18 @@ class CutoffScale(BaseScale):
         inv_dists = np.concatenate(
             (np.asarray([y_thresh[0]], dtype=np.float64), inv_diffs)
         )
+        cum_inv_dists = np.cumsum(inv_dists)
 
         def _inv(arr: np.ndarray) -> np.ndarray:
             out = arr.copy()
-            for idx, val in np.ndenumerate(arr):
-                j = int(np.searchsorted(y_thresh, val))
-                if j > 0:
-                    out[idx] = (
-                        inv_dists[:j].sum()
-                        + (val - y_thresh[j - 1]) / inv_scales[j - 1]
+            j = np.asarray(np.searchsorted(y_thresh, arr))
+            mask = j > 0
+            if np.any(mask):
+                idx = j[mask] - 1
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    out[mask] = (
+                        cum_inv_dists[idx]
+                        + (arr[mask] - y_thresh[idx]) / inv_scales[idx]
                     )
             return out
 

@@ -9,6 +9,7 @@ const headings = [
   { slug: "notebook-magic", text: "Notebook commands" },
   { slug: "native-rust", text: "Rust" },
   { slug: "julia-ffi", text: "Julia" },
+  { slug: "c99-abi", text: "C99" },
 ];
 
 const pyQuickstart = `import numpy as np
@@ -26,17 +27,19 @@ axs[0].plot(x, np.sin(x) * np.exp(-0.1 * x), color="#e87d4b", label="damped wave
 axs[0].legend(loc="ur")
 axs[0].format(xlabel="time (s)", ylabel="amplitude", title="Signal")
 
-m = axs[1].contourf(X, Y, Z, levels=11, cmap="IceFire")
+m = axs[1].contourf(X, Y, Z, levels=11, cmap="IceFire", extend="both")
 axs[1].colorbar(m, loc="r", label="potential")
 axs[1].format(xlabel="x", ylabel="y", title="Scalar field")
 
 fig.format(abc="A.", suptitle="Damped wave and potential")
 
-fig.save("figure.png")   # wgpu with 4x MSAA
-fig.save("figure.svg")   # Vector graphics in points
-fig.save("figure.pdf")   # PDF with krilla
-fig.save("figure.typ")   # Typst with LaTeX math
-fig.save("figure.html")  # Self-contained interactive HTML`;
+fig.save("figure.png")                  # wgpu GPU with 4x MSAA
+fig.save("figure_cpu.png", backend="cpu") # 14 ms cold-start pure-Rust CPU PNG
+fig.save("figure.svg")                  # Vector graphics in points
+fig.save("figure.pdf")                  # PDF with krilla
+fig.save("figure.typ")                  # Typst with LaTeX math
+fig.save("figure.html")                 # Standalone interactive HTML
+fragment = fig.to_embed_html()          # Collision-free embeddable HTML <div>`;
 
 const plotatorcExample = `backend: wgpu-quality
 rosti_messages: true
@@ -82,42 +85,110 @@ const magicExample = `import plotato as plt
 %plotato status`;
 
 const rustExample = `use plotato::{
-    subplots, LegendLocation, PlotatoError, Side,
+    chrono::NaiveDate, subplots, ColorbarExtend, LegendLocation, PlotatoError, ShareMode, Side,
 };
 
 fn main() -> Result<(), PlotatoError> {
+    let dates = [
+        NaiveDate::from_ymd_opt(2025, 1, 1).unwrap(),
+        NaiveDate::from_ymd_opt(2025, 2, 1).unwrap(),
+        NaiveDate::from_ymd_opt(2025, 3, 1).unwrap(),
+        NaiveDate::from_ymd_opt(2025, 4, 1).unwrap(),
+    ];
+
     let mut fig = subplots(1, 2);
-    fig.suptitle("Signal and intensity");
+    fig.suptitle("Time-series and filled contours")
+        .share_x(ShareMode::None)
+        .wspace(24.0);
 
-    fig.axes(0)
-        .plot(&[0.0, 1.0, 2.0, 3.0], &[0.5, 1.8, 1.2, 2.9], Some("Signal"))
-        .scatter(&[0.5, 1.5, 2.5], &[1.1, 1.5, 2.1], Some("Samples"))
-        .title("Wave")
-        .xlabel("Time (s)")
-        .ylabel("Amplitude")
-        .legend(LegendLocation::UpperLeft);
+    // Left panel: chrono dates, secondary right axis (twinx), and zoom inset
+    {
+        let mut ax = fig.axes(0);
+        ax.plot_dates(&dates, &[0.5, 1.8, 1.2, 2.9], Some("Signal"))
+            .xdate_format("%b %Y", 0)
+            .title("Wave")
+            .ylabel("Amplitude")
+            .legend(LegendLocation::UpperLeft);
+        ax.twinx()
+            .plot(&[0.0, 1.0, 2.0, 3.0], &[62.0, 58.0, 65.0, 54.0], Some("Humidity"))
+            .ylabel("Humidity (%)");
+        ax.inset([0.58, 0.56, 0.36, 0.34], true)
+            .plot(&[0.0, 1.0, 2.0], &[1.2, 1.8, 1.5], None);
+    }
 
-    fig.axes(1)
-        .heatmap(&[0.0, 1.0, 2.0, 3.0], 2, 2, "Fire")
-        .title("Field")
-        .colorbar(Side::Right, "Fire", 0.0, 3.0, Some("Intensity"));
+    // Right panel: filled contours with extend="both" and a side panel
+    {
+        let mut ax = fig.axes(1);
+        let x = [0.0, 1.0, 2.0];
+        let y = [0.0, 1.0, 2.0];
+        let z = [0.1, 0.8, 1.6, 0.7, 2.1, 2.8, 1.4, 2.5, 3.2];
+        ax.contourf(&x, &y, &z, 3, 3, &[0.5, 1.5, 2.5], "IceFire", ColorbarExtend::Both)
+            .title("Field")
+            .colorbar(Side::Right, "IceFire", 0.5, 2.5, Some("Intensity"));
+        ax.panel(Side::Top, 0.55)
+            .bar(&[0.0, 1.0, 2.0], &[0.7, 1.8, 2.5], None);
+    }
 
     fig.save("output.pdf")?;
+    let png_cpu = fig.to_png_cpu(150.0)?;      // 14 ms cold-start CPU rasterizer
+    let embed = fig.to_embed_html()?;          // Scoped offline HTML fragment
+    std::fs::write("output_cpu.png", png_cpu)?;
+    std::fs::write("embed.html", embed)?;
     Ok(())
 }`;
 
-const juliaExample = `using Plotato
+const juliaExample = `using Dates, Plotato
 
-fig, ax = subplots(1, 1; figsize=(5.0, 3.5), dpi=150.0)
-x = range(0, 2π, length=100)
+fig, axs = subplots(1, 2; figsize=(7.6, 3.3), dpi=150.0)
 
-plot!(ax, x, sin.(x); label="sin(x)", color="#e87d4b", linewidth=1.8)
-scatter!(ax, x[1:10:end], cos.(x[1:10:end]); size=24.0, label="cos(x)")
-format!(ax; title="Trigonometric Signals", xlabel="x (rad)", ylabel="Amplitude")
-legend!(ax; loc="upper right")
+# Duck-typed Tables.jl / DataFrames.jl input with Dates.Date axis
+df = (
+    time = [Date(2025, 1, 1), Date(2025, 2, 1), Date(2025, 3, 1), Date(2025, 4, 1)],
+    val = [12.4, 15.1, 14.3, 17.0],
+)
+plot!(axs[1], df, :time, :val; label="Sensor A", color="#e87d4b", linewidth=1.8)
+date_format!(axs[1], "%b %Y")
+format!(axs[1]; title="Time-series", ylabel="Value")
+legend!(axs[1]; loc="upper left")
+
+# Filled contours with extend="both" and mappable-synced series_colorbar!
+xs = range(-2.0, 2.0, length=24)
+ys = range(-2.0, 2.0, length=24)
+Z = [exp(-(x^2 + y^2)) - 0.5 * exp(-((x - 1)^2 + (y + 1)^2)) for y in ys, x in xs]
+contourf!(axs[2], xs, ys, Z; levels=9, extend="both", cmap="IceFire")
+series_colorbar!(axs[2]; side="right", label="Potential")
+format!(axs[2]; title="Scalar field", xlabel="x", ylabel="y")
 
 savefig(fig, "signals.svg")
-savefig(fig, "signals.pdf")`;
+savefig(fig, "signals.pdf")
+embed = to_embed_html(fig) # Also auto-rendered via MIME"text/html" in Pluto.jl and IJulia`;
+
+const c99Example = `#include <math.h>
+#include <stdio.h>
+#include "plotato.h"
+
+int main(void) {
+    PlotatoFigure *fig = plotato_figure_new(1, 2, 7.6, 3.3, 150.0);
+
+    double x[4] = {0.0, 1.0, 2.0, 3.0};
+    double y[4] = {0.5, 1.8, 1.2, 2.9};
+    PlotatoLineOpts line_opts = { .linestyle = "--", .marker = "o", .alpha = 0.9, .step = NULL };
+    plotato_add_line_styled(fig, 0, x, y, 4, "Signal", "#e87d4b", 1.8, &line_opts);
+    plotato_format_axes(fig, 0, "Styled line", "x", "y");
+
+    double z[4] = {0.1, 1.2, 1.8, 2.9};
+    PlotatoHeatmapOpts hm_opts = { .vmin = 0.0, .vmax = 3.0, .has_extent = 0, .origin_lower = 1 };
+    plotato_add_heatmap_styled(fig, 1, z, 2, 2, "IceFire", &hm_opts);
+    plotato_add_series_colorbar(fig, 1, -1, "right", "Intensity");
+
+    PlotatoBuffer svg = plotato_render_svg(fig);
+    if (svg.ptr != NULL) {
+        fwrite(svg.ptr, 1, svg.len, stdout);
+        plotato_free_buffer(svg);
+    }
+    plotato_figure_free(fig);
+    return 0;
+}`;
 ---
 
 <DocsLayout
@@ -147,9 +218,15 @@ savefig(fig, "signals.pdf")`;
     Here, <code>loc="r"</code> puts the colorbar to the right of the contour map.
   </p>
   <p>
-    You can pass NumPy arrays directly to <code>plot()</code>, <code>scatter()</code>,
-    <code>contourf()</code> and <code>imshow()</code>. PyO3 lets Rust read the arrays without
-    copying the data into Python lists or looping over points in Python.
+    You can pass NumPy arrays, Python <code>datetime</code> values, or DataFrame columns directly to{" "}
+    <code>plot()</code>, <code>scatter()</code>, <code>contourf()</code>, and <code>imshow()</code>.
+    PyO3 lets Rust read numeric arrays without copying data into Python lists. For pandas workflows,
+    set <code>pd.options.plotting.backend = "plotato"</code> and call <code>df.plot()</code>.
+  </p>
+  <p>
+    Geo axes also support <code>barbs()</code>, <code>streamplot()</code>, <code>fill_between()</code>,{" "}
+    <code>tricontour()</code>, <code>tripcolor()</code>, and <code>hexbin()</code>. Polar axes support{" "}
+    <code>errorbar()</code>, <code>stem()</code>, <code>contour()</code>, and <code>quiver()</code>.
   </p>
 
   <h2 id="plotatorc">Defaults in plotatorc</h2>
@@ -163,6 +240,9 @@ savefig(fig, "signals.pdf")`;
 
   <p>
     To save your current settings, call <code>plt.rc.save("~/.plotatorc")</code>.
+    To load custom house or journal fonts at runtime across SVG, CPU PNG, WGPU, and PDF, call{" "}
+    <code>plt.register_fonts("./fonts")</code> (or <code>plotato::register_font_dir</code> in Rust
+    and <code>register_font_dir!</code> in Julia).
     To use the built-in defaults in CI, set <code>PLOTATO_NO_RC=1</code> before you import Plotato.
   </p>
   <details>
@@ -209,9 +289,10 @@ savefig(fig, "signals.pdf")`;
   <p>
     Run <code>cargo add plotato</code> to add the
     <a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer">Rust crate</a>
-    to your project. The crate works without Python. Its builder creates the same
-    <code>FigureSpec</code> as the Python API. Use <code>fig.save()</code> to write SVG, PDF,
-    PNG, Typst or HTML files.
+    to your project. The crate works without Python and builds the same <code>FigureSpec</code> as
+    the Python API. It includes UltraPlot helpers such as <code>twinx()</code>, <code>panel()</code>,{" "}
+    <code>inset()</code>, <code>contourf()</code>, <code>share_x()</code>, <code>wspace()</code>,{" "}
+    <code>legend_span()</code>, <code>colorbar_span()</code>, and <code>chrono</code> date axes.
   </p>
 
   <Code code={rustExample} lang="rust" theme="github-dark-dimmed" />
@@ -220,7 +301,9 @@ savefig(fig, "signals.pdf")`;
   <p>
     Install <code>Plotato.jl</code> with <code>Pkg.add("Plotato")</code>.
     The package calls <code>libplotato_ffi</code> through its C interface and runs without
-    Plots.jl or GR. Use <code>savefig</code> to write SVG, PDF, PNG or interactive HTML files.
+    Plots.jl or GR. Plotting calls accept <code>Dates.Date</code> and <code>Dates.DateTime</code>{" "}
+    vectors, duck-typed <code>Tables.jl</code> and <code>DataFrames.jl</code> tables,{" "}
+    <code>contourf!()</code>, and <code>series_colorbar!()</code>.
   </p>
 
   <Code code={juliaExample} lang="julia" theme="github-dark-dimmed" />
@@ -230,6 +313,17 @@ savefig(fig, "signals.pdf")`;
     repository root. In Julia, run <code>include("julia/Plotato.jl")</code> and
     <code>using .Plotato</code> to load the local module.
   </p>
+
+  <h2 id="c99-abi">C99</h2>
+  <p>
+    Link against <code>libplotato_ffi</code> and include <code>include/plotato.h</code> to build
+    figures from C, C++, or any FFI-capable language. Styled options structs
+    (<code>PlotatoLineOpts</code>, <code>PlotatoScatterOpts</code>, <code>PlotatoBarOpts</code>,{" "}
+    <code>PlotatoHeatmapOpts</code>) control line styles, markers, color mapping, and extents,
+    while <code>plotato_add_series_colorbar()</code> syncs colorbars to a plotted series.
+  </p>
+
+  <Code code={c99Example} lang="c" theme="github-dark-dimmed" />
 </DocsLayout>
 
 <style>

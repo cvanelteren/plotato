@@ -3,113 +3,63 @@
 <clipPath id="clip-ax-0"><rect x="26.10" y="4.50" width="120.60" height="120.60"/></clipPath>
 </defs>
 <g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
-<rect x="0.00" y="0.00" width="172.80" height="129.60" fill="#000000" fill-opacity="0.000"/>
-<rect x="26.10" y="4.50" width="120.60" height="120.60" fill="#000000" fill-opacity="0.000"/>
+
+<rect x="26.10" y="4.50" width="120.60" height="120.60" fill="#cfc0b8" fill-opacity="0.000"/>
 <g clip-path="url(#clip-ax-0)">
-<g shape-rendering="crispEdges">
-<rect x="26.10" y="107.87" width="17.23" height="17.23" fill="#ffd4ac"/>
-<rect x="43.33" y="107.87" width="17.23" height="17.23" fill="#3d3b6d"/>
-<rect x="60.56" y="107.87" width="17.23" height="17.23" fill="#832d42"/>
-<rect x="77.79" y="107.87" width="17.23" height="17.23" fill="#49252d"/>
-<rect x="95.01" y="107.87" width="17.23" height="17.23" fill="#c33a3c"/>
-<rect x="112.24" y="107.87" width="17.23" height="17.23" fill="#231e1e"/>
-<rect x="129.47" y="107.87" width="17.23" height="17.23" fill="#261e1f"/>
-<rect x="26.10" y="90.64" width="17.23" height="17.23" fill="#3d3b6d"/>
-<rect x="43.33" y="90.64" width="17.23" height="17.23" fill="#ffd4ac"/>
-<rect x="60.56" y="90.64" width="17.23" height="17.23" fill="#6a2b3a"/>
-<rect x="77.79" y="90.64" width="17.23" height="17.23" fill="#342024"/>
-<rect x="95.01" y="90.64" width="17.23" height="17.23" fill="#2d2c45"/>
-<rect x="112.24" y="90.64" width="17.23" height="17.23" fill="#69b0cd"/>
-<rect x="129.47" y="90.64" width="17.23" height="17.23" fill="#465ebe"/>
-<rect x="26.10" y="73.41" width="17.23" height="17.23" fill="#832d42"/>
-<rect x="43.33" y="73.41" width="17.23" height="17.23" fill="#6a2b3a"/>
-<rect x="60.56" y="73.41" width="17.23" height="17.23" fill="#ffd4ac"/>
-<rect x="77.79" y="73.41" width="17.23" height="17.23" fill="#22222b"/>
-<rect x="95.01" y="73.41" width="17.23" height="17.23" fill="#48242c"/>
-<rect x="112.24" y="73.41" width="17.23" height="17.23" fill="#4956b3"/>
-<rect x="129.47" y="73.41" width="17.23" height="17.23" fill="#4a4fa5"/>
-<rect x="26.10" y="56.19" width="17.23" height="17.23" fill="#49252d"/>
-<rect x="43.33" y="56.19" width="17.23" height="17.23" fill="#342024"/>
-<rect x="60.56" y="56.19" width="17.23" height="17.23" fill="#22222b"/>
-<rect x="77.79" y="56.19" width="17.23" height="17.23" fill="#ffd4ac"/>
-<rect x="95.01" y="56.19" width="17.23" height="17.23" fill="#252533"/>
-<rect x="112.24" y="56.19" width="17.23" height="17.23" fill="#212026"/>
-<rect x="129.47" y="56.19" width="17.23" height="17.23" fill="#212026"/>
-<rect x="26.10" y="38.96" width="17.23" height="17.23" fill="#c33a3c"/>
-<rect x="43.33" y="38.96" width="17.23" height="17.23" fill="#2d2c45"/>
-<rect x="60.56" y="38.96" width="17.23" height="17.23" fill="#48242c"/>
-<rect x="77.79" y="38.96" width="17.23" height="17.23" fill="#252533"/>
-<rect x="95.01" y="38.96" width="17.23" height="17.23" fill="#ffd4ac"/>
-<rect x="112.24" y="38.96" width="17.23" height="17.23" fill="#4a50a8"/>
-<rect x="129.47" y="38.96" width="17.23" height="17.23" fill="#3987cf"/>
-<rect x="26.10" y="21.73" width="17.23" height="17.23" fill="#231e1e"/>
-<rect x="43.33" y="21.73" width="17.23" height="17.23" fill="#69b0cd"/>
-<rect x="60.56" y="21.73" width="17.23" height="17.23" fill="#4956b3"/>
-<rect x="77.79" y="21.73" width="17.23" height="17.23" fill="#212026"/>
-<rect x="95.01" y="21.73" width="17.23" height="17.23" fill="#4a50a8"/>
-<rect x="112.24" y="21.73" width="17.23" height="17.23" fill="#ffd4ac"/>
-<rect x="129.47" y="21.73" width="17.23" height="17.23" fill="#f39b60"/>
-<rect x="26.10" y="4.50" width="17.23" height="17.23" fill="#261e1f"/>
-<rect x="43.33" y="4.50" width="17.23" height="17.23" fill="#465ebe"/>
-<rect x="60.56" y="4.50" width="17.23" height="17.23" fill="#4a4fa5"/>
-<rect x="77.79" y="4.50" width="17.23" height="17.23" fill="#212026"/>
-<rect x="95.01" y="4.50" width="17.23" height="17.23" fill="#3987cf"/>
-<rect x="112.24" y="4.50" width="17.23" height="17.23" fill="#f39b60"/>
-<rect x="129.47" y="4.50" width="17.23" height="17.23" fill="#ffd4ac"/>
+<image href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAcAAAAHCAYAAADEUlfTAAAA1klEQVR4nAHLADT/AikoO/9Pn83/mS5E/yEeHv9CIyr/S5vN///UrP8CQwMAAEGPdwCqNX8AAQAAAFILGgC0Od8ATMchAAEpKDv/HPzwAB0FDAAVAwgAiKhtAJVamACu9eYAAho6iADf+vMA7f35AIiobQB4WJMAjvDaAN/79AADBO2+gP4AAADHsoUAUFKEAP8AAAABQJkAZ+7UAAE+PHD/wZg8ACNKcgACAAAAIQYNAEsKGQC/cYkAAsGYPAA/aMQAAwABAB9EpQDkBBAA3P33ANqJbgCBpEjLmLT6WQAAAABJRU5ErkJggg==" x="26.10" y="4.50" width="120.60" height="120.60" preserveAspectRatio="none" image-rendering="pixelated"/>
 </g>
-</g>
-<line x1="26.10" y1="4.50" x2="26.10" y2="125.10" stroke="#7a6860" stroke-width="0.60" stroke-linecap="square"/>
-<line x1="26.10" y1="125.10" x2="146.70" y2="125.10" stroke="#7a6860" stroke-width="0.60" stroke-linecap="square"/>
-<line x1="26.10" y1="4.50" x2="146.70" y2="4.50" stroke="#7a6860" stroke-width="0.60" stroke-linecap="square"/>
-<line x1="146.70" y1="4.50" x2="146.70" y2="125.10" stroke="#7a6860" stroke-width="0.60" stroke-linecap="square"/>
-<text x="34.71" y="116.49" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">1.0</text>
-<text x="51.94" y="116.49" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">-0.3</text>
-<text x="69.17" y="116.49" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">0.4</text>
-<text x="86.40" y="116.49" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">0.2</text>
-<text x="103.63" y="116.49" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">0.5</text>
-<text x="120.86" y="116.49" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">0.0</text>
-<text x="138.09" y="116.49" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">0.1</text>
-<text x="34.71" y="99.26" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">-0.3</text>
-<text x="51.94" y="99.26" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">1.0</text>
-<text x="69.17" y="99.26" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">0.3</text>
-<text x="86.40" y="99.26" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">0.1</text>
-<text x="103.63" y="99.26" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">-0.2</text>
-<text x="120.86" y="99.26" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">-0.8</text>
-<text x="138.09" y="99.26" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">-0.5</text>
-<text x="34.71" y="82.03" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">0.4</text>
-<text x="51.94" y="82.03" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">0.3</text>
-<text x="69.17" y="82.03" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">1.0</text>
-<text x="86.40" y="82.03" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">-0.1</text>
-<text x="103.63" y="82.03" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">0.2</text>
-<text x="120.86" y="82.03" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">-0.4</text>
-<text x="138.09" y="82.03" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">-0.4</text>
-<text x="34.71" y="64.80" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">0.2</text>
-<text x="51.94" y="64.80" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">0.1</text>
-<text x="69.17" y="64.80" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">-0.1</text>
-<text x="86.40" y="64.80" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">1.0</text>
-<text x="103.63" y="64.80" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">-0.1</text>
-<text x="120.86" y="64.80" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">-0.1</text>
-<text x="138.09" y="64.80" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">-0.1</text>
-<text x="34.71" y="47.57" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">0.5</text>
-<text x="51.94" y="47.57" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">-0.2</text>
-<text x="69.17" y="47.57" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">0.2</text>
-<text x="86.40" y="47.57" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">-0.1</text>
-<text x="103.63" y="47.57" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">1.0</text>
-<text x="120.86" y="47.57" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">-0.4</text>
-<text x="138.09" y="47.57" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">-0.6</text>
-<text x="34.71" y="30.34" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">0.0</text>
-<text x="51.94" y="30.34" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">-0.8</text>
-<text x="69.17" y="30.34" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">-0.4</text>
-<text x="86.40" y="30.34" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">-0.1</text>
-<text x="103.63" y="30.34" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">-0.4</text>
-<text x="120.86" y="30.34" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">1.0</text>
-<text x="138.09" y="30.34" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">0.8</text>
-<text x="34.71" y="13.11" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">0.1</text>
-<text x="51.94" y="13.11" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">-0.5</text>
-<text x="69.17" y="13.11" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">-0.4</text>
-<text x="86.40" y="13.11" font-size="6.50" fill="#14100d" text-anchor="middle" dominant-baseline="central">-0.1</text>
-<text x="103.63" y="13.11" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">-0.6</text>
-<text x="120.86" y="13.11" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">0.8</text>
-<text x="138.09" y="13.11" font-size="6.50" fill="#faf4ec" text-anchor="middle" dominant-baseline="central">1.0</text>
+<line x1="26.10" y1="4.50" x2="26.10" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="26.10" y1="125.10" x2="146.70" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="26.10" y1="4.50" x2="146.70" y2="4.50" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<line x1="146.70" y1="4.50" x2="146.70" y2="125.10" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.60" stroke-linecap="square"/>
+<text x="34.71" y="116.49" font-size="7.50" fill="#111827" text-anchor="middle" dominant-baseline="central">1</text>
+<text x="51.94" y="116.49" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">-0.3</text>
+<text x="69.17" y="116.49" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.04</text>
+<text x="86.40" y="116.49" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">-0.48</text>
+<text x="103.63" y="116.49" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">-0.15</text>
+<text x="120.86" y="116.49" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.3</text>
+<text x="138.09" y="116.49" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">-0.15</text>
+<text x="34.71" y="99.26" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">-0.3</text>
+<text x="51.94" y="99.26" font-size="7.50" fill="#111827" text-anchor="middle" dominant-baseline="central">1</text>
+<text x="69.17" y="99.26" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.03</text>
+<text x="86.40" y="99.26" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.04</text>
+<text x="103.63" y="99.26" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.18</text>
+<text x="120.86" y="99.26" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.4</text>
+<text x="138.09" y="99.26" font-size="7.50" fill="#111827" text-anchor="middle" dominant-baseline="central">-0.7</text>
+<text x="34.71" y="82.03" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.04</text>
+<text x="51.94" y="82.03" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.03</text>
+<text x="69.17" y="82.03" font-size="7.50" fill="#111827" text-anchor="middle" dominant-baseline="central">1</text>
+<text x="86.40" y="82.03" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.21</text>
+<text x="103.63" y="82.03" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.27</text>
+<text x="120.86" y="82.03" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">-0.48</text>
+<text x="138.09" y="82.03" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.42</text>
+<text x="34.71" y="64.80" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">-0.48</text>
+<text x="51.94" y="64.80" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.04</text>
+<text x="69.17" y="64.80" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.21</text>
+<text x="86.40" y="64.80" font-size="7.50" fill="#111827" text-anchor="middle" dominant-baseline="central">1</text>
+<text x="103.63" y="64.80" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.33</text>
+<text x="120.86" y="64.80" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.02</text>
+<text x="138.09" y="64.80" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.02</text>
+<text x="34.71" y="47.57" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">-0.15</text>
+<text x="51.94" y="47.57" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.18</text>
+<text x="69.17" y="47.57" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.27</text>
+<text x="86.40" y="47.57" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.33</text>
+<text x="103.63" y="47.57" font-size="7.50" fill="#111827" text-anchor="middle" dominant-baseline="central">1</text>
+<text x="120.86" y="47.57" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.41</text>
+<text x="138.09" y="47.57" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.17</text>
+<text x="34.71" y="30.34" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.3</text>
+<text x="51.94" y="30.34" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.4</text>
+<text x="69.17" y="30.34" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">-0.48</text>
+<text x="86.40" y="30.34" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.02</text>
+<text x="103.63" y="30.34" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.41</text>
+<text x="120.86" y="30.34" font-size="7.50" fill="#111827" text-anchor="middle" dominant-baseline="central">1</text>
+<text x="138.09" y="30.34" font-size="7.50" fill="#111827" text-anchor="middle" dominant-baseline="central">-0.68</text>
+<text x="34.71" y="13.11" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">-0.15</text>
+<text x="51.94" y="13.11" font-size="7.50" fill="#111827" text-anchor="middle" dominant-baseline="central">-0.7</text>
+<text x="69.17" y="13.11" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.42</text>
+<text x="86.40" y="13.11" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.02</text>
+<text x="103.63" y="13.11" font-size="7.50" fill="#ffffff" text-anchor="middle" dominant-baseline="central">0.17</text>
+<text x="120.86" y="13.11" font-size="7.50" fill="#111827" text-anchor="middle" dominant-baseline="central">-0.68</text>
+<text x="138.09" y="13.11" font-size="7.50" fill="#111827" text-anchor="middle" dominant-baseline="central">1</text>
 </g>
 </svg>

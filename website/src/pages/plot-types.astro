@@ -3,10 +3,13 @@ import DocsLayout from "../layouts/DocsLayout.astro";
 import plotTypes from "../data/plot_types.json";
 import { withBase } from "../lib/url";
 
-const headings = plotTypes.groups.map((g) => ({
-  slug: g.id,
-  text: g.title,
-}));
+const headings = [
+  ...plotTypes.groups.map((g) => ({
+    slug: g.id,
+    text: g.title,
+  })),
+  { slug: "editorial-showcase", text: "Editorial & classic gallery" },
+];
 ---
 
 <DocsLayout
@@ -75,6 +78,65 @@ const headings = plotTypes.groups.map((g) => ({
       </section>
     ))
   }
+
+  <section class="plt-editorial plt-wide" id="editorial-showcase">
+    <h2>Editorial &amp; classic gallery</h2>
+    <p>
+      Full publication-scale compositions built exclusively with Plotato's native Rust SVG backend — zero
+      post-processing. See also the dedicated <a href={withBase("/dynamical-systems")}>Dynamical systems</a>
+      guide for bifurcation diagrams, fixed-point stability markers, and arrowed phase trajectories.
+    </p>
+
+    <div class="plt-editorial-grid">
+      <figure class="plt-editorial-card plt-editorial-full">
+        <a href={withBase("/generated/tufte_minard_1812.svg")} target="_blank" rel="noopener">
+          <img
+            src={withBase("/generated/tufte_minard_1812.svg")}
+            alt="Charles Joseph Minard's 1869 Carte Figurative recreated in Plotato"
+            loading="lazy"
+            decoding="async"
+          />
+        </a>
+        <figcaption>
+          <strong>Minard's 1869 <em>Carte Figurative</em></strong> — Six data variables (troop strength, longitude,
+          latitude, march direction, winter temperature in °Réaumur, and dates) composed with proportional polygon
+          ribbons, shared-x multi-panel layout, and native Tufte spine clipping (<code>xbounds</code> / <code>ybounds</code>).
+        </figcaption>
+      </figure>
+
+      <figure class="plt-editorial-card plt-editorial-full">
+        <a href={withBase("/generated/tufte_classics_trio.svg")} target="_blank" rel="noopener">
+          <img
+            src={withBase("/generated/tufte_classics_trio.svg")}
+            alt="Edward Tufte classics recreated in Plotato: range-frame scatter, slopegraph, and clinical sparklines"
+            loading="lazy"
+            decoding="async"
+          />
+        </a>
+        <figcaption>
+          <strong>Edward Tufte classics trio</strong> — Range-frame scatter with marginal rug (native
+          <code>xbounds</code> / <code>ybounds</code>), cancer survival slopegraph, and clinical sparklines with IQR
+          reference bands and extrema markers.
+        </figcaption>
+      </figure>
+
+      <figure class="plt-editorial-card plt-editorial-full">
+        <a href={withBase("/generated/half_split_violin.svg")} target="_blank" rel="noopener">
+          <img
+            src={withBase("/generated/half_split_violin.svg")}
+            alt="Native Rust half violins and paired split violins rendered in Plotato"
+            loading="lazy"
+            decoding="async"
+          />
+        </a>
+        <figcaption>
+          <strong>Native half &amp; paired split violins</strong> — Single-sided KDE densities
+          (<code>side="low" | "high"</code>) paired with jittered observations, and back-to-back paired comparisons
+          (<code>hue=..., split=True</code>) across SVG, PDF, and WGPU backends.
+        </figcaption>
+      </figure>
+    </div>
+  </section>
 </DocsLayout>
 
 <script is:inline>
@@ -316,5 +378,45 @@ const headings = plotTypes.groups.map((g) => ({
     .plt-pt-toolbar input {
       grid-column: 1 / -1;
     }
+  }
+
+  .plt-editorial {
+    margin-top: 3.5rem;
+    padding-top: 2rem;
+    border-top: 1px solid var(--border-subtle);
+  }
+
+  .plt-editorial > p {
+    max-width: var(--measure);
+    color: var(--ink-muted);
+    margin-bottom: 1.75rem;
+  }
+
+  .plt-editorial-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 2rem;
+  }
+
+  .plt-editorial-card {
+    margin: 0;
+    padding: 1rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background: var(--surface, transparent);
+  }
+
+  .plt-editorial-card img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 4px;
+  }
+
+  .plt-editorial-card figcaption {
+    margin-top: 0.75rem;
+    color: var(--ink-secondary);
+    font-size: var(--text-sm);
+    line-height: 1.55;
   }
 </style>

@@ -1,0 +1,843 @@
+---
+import DocsLayout from "../layouts/DocsLayout.astro";
+import { Code } from "astro:components";
+import { withBase } from "../lib/url";
+import volcanoEmbed from "../data/embeds/volcano_embed.html?raw";
+import signalEmbed from "../data/embeds/signal_embed.html?raw";
+
+const headings = [
+  { slug: "live-embeds", text: "Live portable web embeds" },
+  { slug: "smart-defaults", text: "Smart publication defaults" },
+  { slug: "typst-papers", text: "Typst scientific papers" },
+  { slug: "dataframes-pandas", text: "DataFrames, xarray and pandas" },
+  { slug: "datetime-timeseries", text: "DateTime time-series" },
+  { slug: "jupyter", text: "Jupyter notebooks" },
+  { slug: "marimo", text: "Marimo reactive notebooks" },
+  { slug: "batch-reports", text: "Cold-start CPU and batch reports" },
+  { slug: "citation", text: "Citation and reproducibility" },
+];
+
+const embedTabs = [
+  {
+    id: "python",
+    label: "Python",
+    lang: "python" as const,
+    code: `import plotato as plt
+
+fig, ax = plt.subplots(figsize=(5.4, 3.7), theme="dark")
+ax.volcano(log2fc, pvalues, labels=genes, fc_thresh=1.0, p_thresh=0.05, legend="uc")
+ax.format(title="Differential expression (volcano)", xlabel="log2 fold change", ylabel="-log10(p-value)")
+
+# Collision-free <div> fragment with scoped CSS, SVG IDs, and inline controls
+fragment = fig.to_embed_html()
+with open("volcano_embed.html", "w", encoding="utf-8") as f:
+    f.write(fragment)
+
+# Jupyter and Marimo call _repr_html_() automatically using to_embed_html()`,
+  },
+  {
+    id: "rust",
+    label: "Rust",
+    lang: "rust" as const,
+    code: `use plotato::{PlotatoError, subplots};
+
+fn main() -> Result<(), PlotatoError> {
+    let mut fig = subplots(1, 1);
+    fig.axes(0)
+        .plot(&t, &signal, Some("Sensor A"))
+        .title("Multi-channel response")
+        .xlabel("Time (s)")
+        .ylabel("Amplitude (mV)");
+
+    // Collision-free HTML fragment for static sites, docs, or web servers
+    let fragment = fig.to_embed_html()?;
+    std::fs::write("signal_embed.html", fragment)?;
+    Ok(())
+}`,
+  },
+  {
+    id: "julia",
+    label: "Julia",
+    lang: "julia" as const,
+    code: `using Plotato
+
+fig, ax = subplots(1, 1; figsize=(5.4, 3.7))
+plot!(ax, t, signal; label="Sensor A", color="#e87d4b")
+format!(ax; title="Multi-channel response", xlabel="Time (s)", ylabel="Amplitude (mV)")
+
+# Explicit fragment string for HTML templates
+fragment = to_embed_html(fig)
+
+# Pluto.jl and IJulia invoke MIME"text/html" -> to_embed_html(fig) automatically
+fig`,
+  },
+  {
+    id: "c",
+    label: "C99",
+    lang: "c" as const,
+    code: `#include <stdio.h>
+#include "plotato.h"
+
+PlotatoFigure *fig = plotato_figure_new(1, 1, 5.4, 3.7, 150.0);
+PlotatoBuffer html = plotato_render_embed_html(fig);
+if (html.ptr != NULL) {
+    fwrite(html.ptr, 1, html.len, stdout);
+    plotato_free_buffer(html);
+}
+plotato_figure_free(fig);`,
+  },
+];
+
+const typstPyCode = `import numpy as np
+import plotato as plt
+
+x = np.linspace(0.0, 5.0, 300)
+y = 0.5 * np.exp(-x)
+
+fig, ax = plt.subplots(refwidth=3.6)
+ax.plot(x, y, color="#e87d4b", label=r"$\\frac{1}{2} e^{-x}$")
+ax.fill_between(x, 0.0, y, color="#5ec2b0", alpha=0.22)
+ax.format(
+    xlabel=r"Decay coordinate $x$",
+    ylabel=r"Density $f(x)$",
+    title=r"$\\alpha = \\frac{1}{2}\\int_0^\\infty e^{-x} dx$",
+)
+ax.legend(loc="ur")
+
+# Save editable Typst source with native Typst math markup
+fig.save("fig1.typ")
+
+# Or compile straight to vector PDF through the system typst CLI
+fig.save("fig1.pdf", backend="typst")`;
+
+const typstRustCode = `use plotato::{LegendLocation, PlotatoError, subplots};
+
+fn main() -> Result<(), PlotatoError> {
+    let x: Vec<f64> = (0..200).map(|i| i as f64 * 0.025).collect();
+    let y: Vec<f64> = x.iter().map(|v| 0.5 * (-v).exp()).collect();
+
+    let mut fig = subplots(1, 1);
+    fig.axes(0)
+        .plot(&x, &y, Some(r"$\\frac{1}{2} e^{-x}$"))
+        .title(r"$\\alpha = \\frac{1}{2}\\int_0^\\infty e^{-x} dx$")
+        .xlabel("Decay coordinate $x$")
+        .ylabel("Density $f(x)$")
+        .legend(LegendLocation::UpperRight);
+
+    fig.save("fig1.typ")?;
+    Ok(())
+}`;
+
+const typstDocCode = `#set text(font: "Libertinus Serif", size: 10pt)
+
+= Exponential decay model
+
+#figure(
+  image("fig1.pdf", width: 85%),
+  caption: [Decay curve and integral generated with Plotato.],
+) <fig-decay>
+
+See @fig-decay for the normalized exponential density.`;
+
+const pandasBackendCode = `import pandas as pd
+import plotato as plt
+
+pd.options.plotting.backend = "plotato"
+
+df = pd.DataFrame(
+    {"sensor_a": [1.2, 1.8, 1.5, 2.3], "sensor_b": [0.9, 1.1, 1.6, 1.9]},
+    index=pd.date_range("2025-01-01", periods=4, freq="ME"),
+)
+ax = df.plot(kind="line", title="Monthly sensor readings")
+ax.figure.save("pandas_lines.svg")`;
+
+const tabularDataCode = `import plotato as plt
+
+# Works with pandas, Polars, PyArrow, DuckDB relations, xarray, and plain dicts
+table = {
+    "time": [0, 1, 2, 0, 1, 2],
+    "val": [1.1, 1.8, 2.4, 0.9, 1.3, 1.7],
+    "group": ["A", "A", "A", "B", "B", "B"],
+}
+
+fig, ax = plt.subplots(refwidth=3.8)
+ax.plot("time", "val", data=table, hue="group")
+ax.legend(loc="ul")
+ax.format(xlabel="time", ylabel="val", title="Grouped tabular series")
+fig.save("tabular_hue.svg")`;
+
+const juliaTablesCode = `using Dates, Plotato
+
+# Accepts any Tables.jl / DataFrames.jl table, NamedTuple, Dict, or row vector
+df = (
+    time = [Date(2025, 1, 1), Date(2025, 2, 1), Date(2025, 3, 1)],
+    val = [12.4, 15.1, 14.3],
+)
+
+fig, ax = subplots(1, 1; figsize=(4.4, 3.0))
+plot!(ax, df, :time, :val; label="Sensor A", color="#e87d4b", linewidth=1.8)
+date_format!(ax, "%b %Y")
+format!(ax; title="Duck-typed table plot", ylabel="Value")
+savefig(fig, "julia_table.svg")`;
+
+const datetimePyCode = `from datetime import date, datetime
+import numpy as np
+import plotato as plt
+
+# Accepts datetime.date, datetime.datetime, np.datetime64, and pd.Timestamp
+dates = np.array(["2025-01-01", "2025-02-01", "2025-03-01", "2025-04-01", "2025-05-01"], dtype="datetime64[D]")
+vals = [10.4, 13.2, 12.1, 16.5, 15.8]
+
+fig, axs = plt.subplots(ncols=2, refwidth=3.4, share=False)
+
+axs[0].plot(dates, vals, color="#e87d4b", lw=1.8)
+axs[0].axvline(date(2025, 3, 1), color="#28b7b4", ls="--")
+axs[0].format(
+    xlim=(date(2025, 1, 1), date(2025, 5, 1)),
+    xlocator=plt.DateLocator("month"),
+    xformatter="%b %Y",
+    title="Monthly series",
+    ylabel="Signal",
+)
+
+times = [datetime(2025, 6, 1, h, 0) for h in range(0, 18, 3)]
+axs[1].plot(times, [2.1, 2.8, 3.4, 3.1, 2.6, 2.9], color="#5ec2b0", lw=1.8)
+axs[1].format(
+    xformatter=plt.DateFormatter("%H:%M", tz_offset_secs=3600),
+    title="UTC+1 clock labels",
+)
+fig.save("datetime_series.svg")`;
+
+const datetimeRustCode = `use plotato::{chrono::NaiveDate, PlotatoError, subplots};
+
+fn main() -> Result<(), PlotatoError> {
+    let dates = [
+        NaiveDate::from_ymd_opt(2025, 1, 1).unwrap(),
+        NaiveDate::from_ymd_opt(2025, 2, 1).unwrap(),
+        NaiveDate::from_ymd_opt(2025, 3, 1).unwrap(),
+        NaiveDate::from_ymd_opt(2025, 4, 1).unwrap(),
+    ];
+
+    let mut fig = subplots(1, 1);
+    fig.axes(0)
+        .plot_dates(&dates, &[10.4, 13.2, 12.1, 16.5], Some("Station A"))
+        .xlim_dates(dates[0], dates[3])
+        .xdate_format("%b %Y", 0)
+        .title("Rust chrono time-series")
+        .ylabel("Signal");
+
+    fig.save("rust_dates.svg")
+}`;
+
+const smartDefaultsCode = `import numpy as np
+import plotato as plt
+
+# Register custom journal .ttf/.otf fonts across SVG, CPU PNG, WGPU, and PDF
+# plt.register_fonts("./fonts")
+
+fig, axs = plt.subplots(ncols=3, figsize=(10.5, 3.2), share=False)
+
+# 1. Auto-contrast 2D cell labels (white on dark cells, dark ink on light cells)
+axs[0].heatmap(corr_matrix, cmap="viridis", vmin=0, vmax=1, labels=True)
+
+# 2. Tufte range frames: clip only spines & ticks, leave outer points visible
+axs[1].plot(x, y, color="#8a7f76")
+axs[1].scatter(x, y, color="#5ec2b0")
+axs[1].format(xbounds=(2, 8), ybounds=(2, 8), spines=("bottom", "left"))
+
+# 3. 1D inbounds autoscaling + cyclic _s / _r_s colormap shift
+axs[2].plot(t, signal_with_spike, inbounds=True, color="#e87d4b")
+axs[2].format(xlim=(4, 10), title="Tight-fit visible slice")
+
+fig.save("smart_defaults.pdf")`;
+
+const xarrayCode = `import xarray as xr
+import plotato as plt
+
+# 1. Auto-inverted decreasing coordinates (e.g. pressure [1000..100 hPa])
+#    and auto colorbar label from DataArray attrs (long_name + units)
+fig, ax = plt.subplots()
+ax.contourf(da_temp, colorbar="r")  # auto ylabel="Pressure [hPa]", colorbar="Temperature [K]"
+
+# 2. Optional lazy accessor (da.plotato / ds.plotato) + ND FacetGrids
+plt.register_xarray_accessor()
+fig, axs = da_seasonal.plotato.contourf(col="season", col_wrap=2)
+# Or call plt.xarray_plot(da_seasonal, col="season", col_wrap=2, kind="contourf")`;
+
+const datetimeJuliaCode = `using Dates, Plotato
+
+dates = [Date(2025, 1, 1), Date(2025, 2, 1), Date(2025, 3, 1), Date(2025, 4, 1)]
+vals = [10.4, 13.2, 12.1, 16.5]
+
+fig, ax = subplots(1, 1; figsize=(4.6, 3.0))
+plot!(ax, dates, vals; label="Station A", color="#e87d4b", linewidth=1.8)
+xlim!(ax, Date(2025, 1, 1), Date(2025, 4, 1))
+date_format!(ax, "%b %Y"; tz_offset_secs=0)
+format!(ax; title="Julia Dates time-series", ylabel="Signal")
+savefig(fig, "julia_dates.svg")`;
+
+const jupyterCode = `import numpy as np
+import plotato as plt
+
+# Set inline DPI for PNG and retina notebook previews
+plt.rc["dpi"] = 180
+
+# Switch the global backend if you want Typst, SVG, or fast GPU mode
+plt.set_backend("wgpu-quality")
+
+x = np.linspace(0, 4 * np.pi, 400)
+fig, ax = plt.subplots(refwidth=4.2)
+ax.plot(x, np.sin(x) * np.exp(-0.1 * x), label="signal")
+ax.format(title="Damped wave", xlabel="t (s)", ylabel="amplitude")
+ax.legend(loc="ur")
+
+# Returning fig invokes _repr_mimebundle_(), _repr_svg_(), _repr_png_(), or _repr_html_()
+fig`;
+
+const jupyterMagicCode = `# Show crisp vector SVGs inline
+%plotato svg
+
+# Show 2x PNG previews at double the configured DPI
+%plotato retina
+
+# Embed a self-contained HTML/WASM canvas with pan, zoom, and tooltips
+%plotato html
+
+# Print the active backend, show mode, and inline format
+%plotato status`;
+
+const marimoCode = `import marimo as mo
+
+@app.cell
+def _(mo):
+    freq = mo.ui.slider(1.0, 12.0, step=0.5, value=4.0, label="Frequency (Hz)")
+    damping = mo.ui.slider(0.05, 0.8, step=0.05, value=0.15, label="Damping")
+    mo.hstack([freq, damping])
+    return damping, freq
+
+@app.cell
+def _(damping, freq):
+    import numpy as np
+    import plotato as plt
+
+    t = np.linspace(0.0, 4.0, 600)
+    y = np.sin(2.0 * np.pi * freq.value * t) * np.exp(-damping.value * t)
+
+    fig, ax = plt.subplots(refwidth=4.4)
+    ax.plot(t, y, color="#ebb04d", linewidth=1.8)
+    ax.format(
+        xlim=(0.0, 4.0),
+        ylim=(-1.0, 1.0),
+        xlabel="time (s)",
+        ylabel="amplitude",
+        title=f"f = {freq.value:.1f} Hz, damping = {damping.value:.2f}",
+    )
+    # Warm cache hit renders in 6 to 19 ms (PNG) or 2 to 22 ms (SVG)
+    return (fig,)`;
+
+const batchCode = `from pathlib import Path
+import numpy as np
+import plotato as plt
+
+out_dir = Path("report_figures")
+out_dir.mkdir(exist_ok=True)
+
+x = np.linspace(0.0, 10.0, 400)
+
+# Option A: Pure-Rust CPU rasterizer (backend="cpu", tiny-skia + resvg)
+# 14.0 ms cold 1x1 PNG / 47.1 ms cold 2x2 PNG with zero GPU setup.
+# Best for short-lived CLI scripts, CI jobs, and headless containers.
+fig, ax = plt.subplots(refwidth=3.6)
+ax.plot(x, np.sin(x) * np.exp(-0.08 * x), color="#e87d4b")
+ax.format(title="Single-shot CLI figure", xlabel="t", ylabel="response")
+fig.save(out_dir / "single.png", backend="cpu")
+
+# Option B: Vector SVG or PDF needs no GPU initialization (3 to 10 ms per figure)
+plt.set_backend("svg")
+for idx in range(500):
+    phase = 0.05 * idx
+    fig, ax = plt.subplots(refwidth=3.2)
+    ax.plot(x, np.sin(x + phase) * np.exp(-0.08 * x), color="#28b7b4")
+    ax.format(title=f"Run {idx + 1:03d}", xlabel="t", ylabel="response")
+    fig.save(out_dir / f"run_{idx + 1:03d}.svg")
+
+# Option C: Large PNG batches initialize wgpu once (~470 ms), then render #2-#500 in 7 to 19 ms
+# plt.set_backend("wgpu-quality")`;
+
+const bibtexCode = `@software{van_elteren_plotato,
+  author  = {van Elteren, Casper},
+  title   = {Plotato: High-speed pure-Rust scientific plotting engine with Matplotlib and UltraPlot compatibility},
+  year    = {2026},
+  version = {0.3.1},
+  doi     = {10.5281/zenodo.25457745},
+  url     = {https://doi.org/10.5281/zenodo.25457745}
+}`;
+
+const pinCode = `# Python (requirements.txt or pyproject.toml)
+plotato==0.3.1
+
+# Rust (Cargo.toml)
+plotato = "=0.3.1"
+
+# Julia (REPL or Project.toml [compat])
+Pkg.add(name="Plotato", version="0.3.1")
+Pkg.pin("Plotato")
+
+# CI environment: ignore ~/.plotatorc and ./plotatorc overrides
+PLOTATO_NO_RC=1 python build_figures.py`;
+---
+
+<DocsLayout
+  title="Cookbook"
+  description="Live portable web embeds, cold-start CPU rasterization, Typst papers, Jupyter and Marimo notebooks, batch reports, and citations."
+  section="Guide"
+  tone="guide"
+  headings={headings}
+  wide={true}
+>
+  <h2 id="live-embeds">Live portable web embeds</h2>
+  <p>
+    Call <code>fig.to_embed_html()</code> to write a self-contained HTML <code>&lt;div&gt;</code>
+    fragment. Every embed scopes its CSS, DOM IDs, and SVG clip paths to a unique figure ID and
+    makes zero external CDN requests. You can place multiple interactive figures on the same page
+    without ID collisions or shared state.
+  </p>
+  <p>
+    Both charts below run live from static fragments generated by{" "}
+    <code>website/scripts/generate_embeds.py</code>. On desktop, hover over points to inspect
+    values, drag to pan, and scroll or box-select to zoom. On touch screens, tap to inspect, drag
+    to pan, pinch to zoom, double-tap to reset, or use the touch-sized <code>+</code>/<code>−</code>{" "}
+    zoom buttons. Linear, log, and DateTime axes update ticks, calendar labels, and gridlines as
+    you zoom. Reset restores the original Rust ticks.
+  </p>
+
+  <div class="plt-embed-grid plt-wide">
+    <figure class="plt-embed-card">
+      <div class="plt-embed-stage" set:html={volcanoEmbed} />
+      <figcaption class="plt-cb-caption">
+        <strong>Volcano plot (<code>ax.volcano</code>):</strong> hover or tap genes to read
+        fold-change and p-value tooltips. Tap or click <em>Up</em>, <em>Down</em>, or <em>NS</em>{" "}
+        in the legend to toggle groups, or export SVG and PNG.
+      </figcaption>
+    </figure>
+
+    <figure class="plt-embed-card">
+      <div class="plt-embed-stage" set:html={signalEmbed} />
+      <figcaption class="plt-cb-caption">
+        <strong>DateTime telemetry (<code>ax.plot</code>):</strong> scroll, pinch, or use the{" "}
+        <code>+</code>/<code>−</code> buttons to zoom into any week or month, and double-tap to
+        reset. Calendar ticks and gridlines update live with no shared DOM or SVG IDs beside the
+        volcano plot.
+      </figcaption>
+    </figure>
+  </div>
+
+  <p>
+    Every frontend exposes the same collision-free embed generator. Jupyter and Marimo use it through{" "}
+    <code>_repr_html_()</code>, and Pluto.jl and IJulia use it through <code>MIME"text/html"</code>.
+  </p>
+
+  <div class="plt-embed-code plt-wide" data-embed-tabs>
+    <div class="plt-embed-tabbar" role="tablist" aria-label="Embed code language">
+      {
+        embedTabs.map((tab, idx) => (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={idx === 0 ? "true" : "false"}
+            class:list={["plt-embed-tab", { "is-active": idx === 0 }]}
+            data-et-tab={tab.id}
+          >
+            {tab.label}
+          </button>
+        ))
+      }
+    </div>
+    {
+      embedTabs.map((tab, idx) => (
+        <div class="plt-embed-panel" data-et-panel={tab.id} hidden={idx !== 0}>
+          <Code code={tab.code} lang={tab.lang} theme="github-dark-dimmed" />
+        </div>
+      ))
+    }
+  </div>
+
+  <h2 id="smart-defaults">Smart publication defaults</h2>
+  <p>
+    Plotato applies publication-ready defaults in Rust without extra boilerplate: 2D cell labels
+    (<code>labels=True</code> on <code>heatmap</code>, <code>pcolormesh</code>, and{" "}
+    <code>imshow</code>) measure cell luminance for white/dark text contrast;{" "}
+    <code>xbounds</code> and <code>ybounds</code> clip only the drawn spine segment and ticks
+    (Tufte range frames) while leaving outer data visible; <code>inbounds=True</code> autoscales 1D
+    axes to only points inside an explicit window; cyclic colormaps accept <code>_s</code> and{" "}
+    <code>_r_s</code> 180° shift suffixes (such as <code>twilight_s</code> or{" "}
+    <code>hsv_r_s</code>); and <code>register_fonts()</code> loads custom <code>.ttf</code>/<code>.otf</code>{" "}
+    fonts across SVG, CPU PNG, WGPU, and PDF.
+  </p>
+
+  <figure class="plt-cb-plate plt-wide">
+    <img
+      src={withBase("/generated/smart_defaults_plate.svg")}
+      alt="Three-panel Plotato SVG showing auto-contrast heatmap labels, Tufte clipped spine bounds, and twilight vs twilight_s cyclic colormap shift"
+      width="920"
+      height="280"
+      loading="lazy"
+      class="plt-cb-svg"
+    />
+    <figcaption class="plt-cb-caption">
+      Real vector SVG rendered by Plotato: per-cell luminance contrast, Tufte range frames
+      (<code>xbounds</code>/<code>ybounds</code>), and 180° cyclic <code>_s</code> shift.
+    </figcaption>
+  </figure>
+
+  <Code code={smartDefaultsCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    For bifurcation diagrams, equilibrium stability markers, and arrowed phase trajectories, see the{" "}
+    <a href={withBase("/dynamical-systems")}>Dynamical systems</a> guide.
+  </p>
+
+  <h2 id="typst-papers">Typst scientific papers</h2>
+  <p>
+    Plotato exports native Typst 0.15 documents with <code>fig.save("fig1.typ")</code>.
+    The <code>plotato-export-typst</code> crate strips <code>&lt;text&gt;</code> elements from
+    the SVG geometry and writes every title, tick label, legend, and equation as Typst markup
+    through <code>#mp_label(...)</code>.
+  </p>
+  <p>
+    The translator converts <code>$...$</code> and <code>$$...$$</code> LaTeX expressions into
+    Typst math syntax. Because labels remain live Typst content rather than outlined glyph paths,
+    Typst typesets the equations and follows your document's <code>#set text(...)</code> rules when
+    you adjust or compile the <code>.typ</code> source.
+  </p>
+
+  <Code code={typstPyCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    The Rust crate exposes the same <code>fig.save("fig1.typ")</code> and
+    <code>fig.to_typst()</code> methods without Python.
+  </p>
+
+  <Code code={typstRustCode} lang="rust" theme="github-dark-dimmed" />
+
+  <p>
+    Compile <code>fig1.typ</code> directly with <code>fig.save("fig1.pdf", backend="typst")</code>
+    and place the PDF inside your paper's <code>#figure(...)</code> block.
+  </p>
+
+  <Code code={typstDocCode} lang="typst" theme="github-dark-dimmed" />
+
+  <figure class="plt-cb-plate">
+    <img
+      src={withBase("/generated/plot_types/colorbar.svg")}
+      alt="Plotato-rendered scalar field with an outer right colorbar exported as vector SVG"
+      width="460"
+      height="345"
+      loading="lazy"
+      class="plt-cb-svg"
+    />
+    <figcaption class="plt-cb-caption">
+      Real vector SVG preview rendered by Plotato's Rust layout and export pipeline.
+      Browse all <a href={withBase("/plot-types")}>plot types</a> or inspect the{" "}
+      <a href={withBase("/api#backends")}>export backends</a>.
+    </figcaption>
+  </figure>
+
+  <h2 id="dataframes-pandas">DataFrames, xarray and pandas</h2>
+  <p>
+    Set <code>pd.options.plotting.backend = "plotato"</code> to route pandas{" "}
+    <code>df.plot()</code> calls through Plotato. The backend supports <code>line</code>,{" "}
+    <code>bar</code>, <code>barh</code>, <code>hist</code>, <code>box</code>, <code>kde</code>,{" "}
+    <code>area</code>, <code>pie</code>, <code>scatter</code>, and <code>hexbin</code>.
+  </p>
+
+  <Code code={pandasBackendCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    Pass <code>xarray.DataArray</code> objects directly to 1D and 2D plotting calls to auto-populate
+    axis labels and colorbar labels from <code>attrs</code> (<code>long_name</code>,{" "}
+    <code>standard_name</code>, <code>units</code>) and automatically invert strictly decreasing
+    coordinates such as atmospheric pressure levels. Call{" "}
+    <code>plt.register_xarray_accessor()</code> (or <code>plt.xarray_plot()</code>) for{" "}
+    <code>da.plotato</code> plotting and multi-panel FacetGrids with shared colorbars.
+  </p>
+
+  <Code code={xarrayCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    You can also pass column names directly with <code>data=</code> and split series by group with{" "}
+    <code>hue=</code>. Plotato reads pandas, Polars, PyArrow, DuckDB relations, xarray datasets,
+    and plain dictionaries without converting tables to row loops.
+  </p>
+
+  <Code code={tabularDataCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    In Julia, <code>plot!</code>, <code>scatter!</code>, <code>bar!</code>, <code>hist!</code>,{" "}
+    <code>errorbar!</code>, and <code>fill_between!</code> accept duck-typed tables from{" "}
+    <code>DataFrames.jl</code>, <code>Tables.jl</code>, <code>NamedTuple</code>, and{" "}
+    <code>Dict</code> without adding extra package dependencies.
+  </p>
+
+  <Code code={juliaTablesCode} lang="julia" theme="github-dark-dimmed" />
+
+  <h2 id="datetime-timeseries">DateTime time-series</h2>
+  <p>
+    Pass Python <code>datetime.date</code>, <code>datetime.datetime</code>,{" "}
+    <code>np.datetime64</code>, or <code>pd.Timestamp</code> arrays directly to{" "}
+    <code>ax.plot()</code>. Plotato sets the axis scale to <code>datetime</code> automatically and
+    coerces date scalars in <code>xlim</code>, <code>axvline()</code>, <code>axvspan()</code>,{" "}
+    <code>text()</code>, and <code>annotate()</code>.
+  </p>
+  <p>
+    Format ticks in Rust by passing a strftime string such as <code>xformatter="%b %Y"</code>, or
+    use <code>DateFormatter(..., tz_offset_secs=...)</code> and <code>ConciseDateFormatter()</code>{" "}
+    with <code>DateLocator()</code>.
+  </p>
+
+  <Code code={datetimePyCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    The Rust crate provides <code>plot_dates()</code>, <code>plot_datetimes()</code>,{" "}
+    <code>xlim_dates()</code>, and <code>xdate_format()</code> using <code>chrono</code> types.
+  </p>
+
+  <Code code={datetimeRustCode} lang="rust" theme="github-dark-dimmed" />
+
+  <p>
+    In Julia, pass <code>Dates.Date</code> or <code>Dates.DateTime</code> vectors directly to{" "}
+    <code>plot!</code> and set tick labels with <code>date_format!</code>.
+  </p>
+
+  <Code code={datetimeJuliaCode} lang="julia" theme="github-dark-dimmed" />
+
+  <h2 id="jupyter">Jupyter notebooks</h2>
+  <p>
+    Every <code>Figure</code> implements Jupyter's display protocol: <code>_repr_svg_()</code>,
+    <code>_repr_png_()</code>, <code>_repr_html_()</code>, and <code>_repr_mimebundle_()</code>.
+    Set <code>plt.rc["dpi"]</code> to control raster resolution and call
+    <code>plt.set_backend(...)</code> to choose the default renderer.
+  </p>
+
+  <Code code={jupyterCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    Interactive zooming works inside the notebook without an external JavaScript server.
+    When you run <code>%plotato html</code> or call <code>fig.to_embed_html()</code>,
+    <code>_repr_html_()</code> embeds a self-contained, collision-free interactive fragment with
+    pan, zoom, data tooltips, legend toggles, and 1-click SVG/PNG export.
+  </p>
+
+  <Code code={jupyterMagicCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="marimo">Marimo reactive notebooks</h2>
+  <p>
+    Marimo re-executes downstream cells every time a user drags a slider.
+    Plotato keeps warm re-renders at 6 to 19 ms for <code>wgpu</code> PNGs and 2 to 22 ms for SVGs
+    on typical workloads. A human blink takes about 150 ms, so the plot updates without visible lag.
+  </p>
+
+  <Code code={marimoCode} lang="python" theme="github-dark-dimmed" />
+
+  <p>
+    You can also switch the Marimo cell to interactive HTML output by returning
+    <code>mo.Html(fig.to_embed_html())</code> when you want browser-side pan, zoom, and legend
+    toggles alongside sliders.
+  </p>
+
+  <h2 id="batch-reports">Cold-start CPU and batch reports</h2>
+  <p>
+    For short-lived CLI scripts, CI jobs, serverless workers, or headless containers without Vulkan
+    or Metal, pass <code>backend="cpu"</code> (or call <code>fig.to_png_cpu(dpi)</code> in Rust).
+    Plotato's pure-Rust CPU rasterizer (<code>tiny-skia</code> + <code>resvg</code>) skips GPU
+    device setup completely and writes a cold 1×1 PNG in <code>14.0 ms</code> (<code>42.3 ms</code>
+    including Python subprocess startup) and a cold 2×2 PNG in <code>47.1 ms</code>—10× to 33×
+    faster than cold GPU initialization.
+  </p>
+  <p>
+    For long-running batch processes that export hundreds of dense PNGs, the first{" "}
+    <code>wgpu</code> PNG initializes <code>GpuContext::shared()</code> once in about 470 ms.
+    Figures #2 through #500 reuse that cached GPU context, font pack, and glyph cache, finishing in
+    about 7 to 19 ms per PNG. Vector SVG and PDF export skips GPU setup completely and writes
+    typical multi-panel figures in 2.5 to 10 ms each.
+  </p>
+
+  <Code code={batchCode} lang="python" theme="github-dark-dimmed" />
+
+  <div class="plt-callout">
+    <p class="plt-callout-title">Choosing between CPU and GPU PNG export</p>
+    <p>
+      Use <code>backend="cpu"</code> for single-figure CLI runs, CI pipelines, and headless machines
+      without a GPU driver (14.0 ms cold 1×1 PNG). Use <code>wgpu-quality</code> or{" "}
+      <code>wgpu-fast</code> when one process renders many frames or dense 50k-point scatter clouds.
+      See the <a href={withBase("/benchmarks#cold-start-cpu")}>cold-start CPU timings</a> for the
+      full breakdown.
+    </p>
+  </div>
+
+  <h2 id="citation">Citation and reproducibility</h2>
+  <p>
+    The repository ships a <a href="https://github.com/cvanelteren/plotato/blob/main/CITATION.cff" target="_blank" rel="noopener noreferrer"><code>CITATION.cff</code></a>
+    file kept in sync with <code>README.md</code>. Use the Zenodo Concept DOI
+    <code>10.5281/zenodo.25457745</code> to cite Plotato across releases, or use the BibTeX entry
+    below.
+  </p>
+
+  <Code code={bibtexCode} lang="bibtex" theme="github-dark-dimmed" />
+
+  <p>
+    Pin exact package versions across Python, Rust, and Julia, and set <code>PLOTATO_NO_RC=1</code>
+    in CI so local <code>~/.plotatorc</code> files cannot alter figure styles.
+  </p>
+
+  <Code code={pinCode} lang="bash" theme="github-dark-dimmed" />
+</DocsLayout>
+
+<script is:inline>
+  (() => {
+    const root = document.querySelector("[data-embed-tabs]");
+    if (!root) return;
+    const tabs = Array.from(root.querySelectorAll("[data-et-tab]"));
+    const panels = Array.from(root.querySelectorAll("[data-et-panel]"));
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const id = tab.dataset.etTab;
+        tabs.forEach((t) => {
+          const on = t === tab;
+          t.classList.toggle("is-active", on);
+          t.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        panels.forEach((p) => {
+          p.hidden = p.dataset.etPanel !== id;
+        });
+      });
+    });
+  })();
+</script>
+
+<style>
+  .plt-embed-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1.25rem;
+    margin: 1.5rem 0 2rem;
+  }
+
+  .plt-embed-card {
+    margin: 0;
+    border: 1px solid var(--border);
+    background: #121418;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: clip;
+    overflow-y: visible;
+  }
+
+  .plt-embed-stage {
+    padding: 0.75rem;
+    flex: 1;
+    min-width: 0;
+    max-width: 100%;
+    overflow: visible;
+  }
+
+  .plt-embed-stage :global(.plotato-embed) {
+    max-width: 100% !important;
+    width: 100%;
+  }
+
+  .plt-embed-code {
+    margin: 1.25rem 0 2.25rem;
+    border: 1px solid var(--border);
+  }
+
+  .plt-embed-tabbar {
+    display: flex;
+    gap: 1.25rem;
+    padding: 0 1rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-elevated);
+  }
+
+  .plt-embed-tab {
+    padding: 0.6rem 0 0.5rem;
+    border: none;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    background: transparent;
+    color: var(--ink-muted);
+    font-size: 0.88rem;
+    cursor: pointer;
+  }
+
+  .plt-embed-tab:hover {
+    color: var(--ink);
+  }
+
+  .plt-embed-tab.is-active {
+    border-bottom-color: var(--accent);
+    color: var(--ink);
+  }
+
+  .plt-embed-panel[hidden] {
+    display: none;
+  }
+
+  .plt-embed-panel :global(pre) {
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+  }
+
+  @media (max-width: 960px) {
+    .plt-embed-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .plt-cb-plate {
+    margin: 1.5rem 0 2rem;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+  }
+
+  .plt-cb-svg {
+    display: block;
+    width: 100%;
+    max-width: 30rem;
+    height: auto;
+    margin: 0 auto;
+    padding: 1.25rem;
+  }
+
+  .plt-cb-caption {
+    padding: 0.7rem 1rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.86rem;
+    line-height: 1.55;
+    color: var(--ink-muted);
+  }
+
+  @media (max-width: 640px) {
+    .plt-embed-grid {
+      gap: 1rem;
+    }
+
+    .plt-embed-card {
+      max-width: 100%;
+      overflow-x: clip;
+      overflow-y: visible;
+    }
+
+    .plt-embed-stage {
+      padding: 0.45rem;
+      overflow: visible;
+    }
+
+    .plt-cb-caption {
+      padding: 0.6rem 0.75rem;
+    }
+  }
+</style>

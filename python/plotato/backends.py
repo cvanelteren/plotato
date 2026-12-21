@@ -32,6 +32,12 @@ _BACKEND_ALIASES: dict[str, str] = {
     "wgpu-fast": "wgpu",
     "wgpu_fast": "wgpu",
     "fast": "wgpu",
+    "cpu-raster": "cpu",
+    "cpu_raster": "cpu",
+    "tiny-skia": "cpu",
+    "tiny_skia": "cpu",
+    "skia": "cpu",
+    "resvg": "cpu",
     "typ": "typst",
     "latex": "typst",
     "htm": "html",
@@ -45,6 +51,13 @@ _BACKEND_ALIASES: dict[str, str] = {
 def _render_wgpu(fig: Any, **kwargs: Any) -> bytes:
     """Render a figure to PNG bytes using the hardware GPU ``wgpu`` rasterizer."""
     return fig.to_png(**kwargs)
+
+
+def _render_cpu(fig: Any, **kwargs: Any) -> bytes:
+    """Render a figure to PNG bytes using the pure-Rust CPU rasterizer."""
+    kw = dict(kwargs)
+    kw["backend"] = "cpu"
+    return fig.to_png(**kw)
 
 
 def _render_svg(fig: Any, **kwargs: Any) -> str:
@@ -199,17 +212,24 @@ def unregister_backend(name: str) -> None:
             f"Unknown backend {name!r}; registered backends: {list_backends()}"
         )
     del _REGISTRY[key]
-    if _ACTIVE_BACKEND == key or rc.get("backend") == key:
-        fallback = "wgpu" if "wgpu" in _REGISTRY else (next(iter(_REGISTRY), "wgpu"))
-        _ACTIVE_BACKEND = fallback
-        rc["backend"] = fallback
-        import sys as _sys
+    rc_backend = rc.get("backend")
+    rc_matches = False
+    if isinstance(rc_backend, str) and rc_backend.strip():
+        rc_key = _normalize_key(rc_backend)
+        rc_canonical = _BACKEND_ALIASES.get(rc_key, rc_key)
+        rc_matches = rc_key == key or rc_canonical == key
+    if _ACTIVE_BACKEND == key or rc_matches:
+        fallback = "wgpu" if "wgpu" in _REGISTRY else next(iter(_REGISTRY), None)
+        if fallback is not None:
+            set_backend(fallback)
+        else:
+            _ACTIVE_BACKEND = "wgpu"
+            rc["backend"] = "wgpu"
+            import sys as _sys
 
-        _fig_mod = _sys.modules.get("plotato.figure")
-        if _fig_mod is not None:
-            _fig_mod._CURRENT_BACKEND = (
-                "wgpu-quality" if fallback == "wgpu" else fallback
-            )
+            _fig_mod = _sys.modules.get("plotato.figure")
+            if _fig_mod is not None:
+                _fig_mod._CURRENT_BACKEND = "wgpu"
 
 
 def list_backends() -> list[str]:
@@ -287,6 +307,14 @@ def _register_builtin_backends() -> None:
         file_ext=".png",
         interactive=False,
         description="Hardware GPU 2D/3D raster renderer via wgpu (PNG/RGBA)",
+    )
+    register_backend(
+        "cpu",
+        _render_cpu,
+        mime_type="image/png",
+        file_ext=".png",
+        interactive=False,
+        description="Pure-Rust CPU raster renderer via tiny-skia/resvg (PNG/RGBA)",
     )
     register_backend(
         "svg",

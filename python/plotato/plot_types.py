@@ -282,21 +282,6 @@ def _cubic_bezier(
     )
 
 
-def _worst_aspect_ratio(row_areas: list[float], short_side: float) -> float:
-    if not row_areas or short_side <= 0.0:
-        return float("inf")
-    s = sum(row_areas)
-    if s <= 0.0:
-        return float("inf")
-    s2 = s * s
-    w2 = short_side * short_side
-    max_a = max(row_areas)
-    min_a = min(row_areas)
-    if min_a <= 0.0:
-        return float("inf")
-    return max((w2 * max_a) / s2, s2 / (w2 * min_a))
-
-
 def _collect_nested_leaves(node: Mapping[str, Any]) -> list[float]:
     leaves: list[float] = []
     for val in node.values():
@@ -1891,157 +1876,12 @@ def radar(
     ax: Any,
     values: Sequence[float] | np.ndarray | Mapping[str, Sequence[float]],
     labels: Sequence[str] | None = None,
-    *,
-    colors: Any = None,
-    fill: bool = True,
-    alpha: float = 0.25,
-    linewidth: float = 1.8,
-    series_labels: Sequence[str] | None = None,
-    vmax: float | None = None,
-    grid_rings: int | None = None,
-    show_labels: bool = True,
-    r_lim: tuple[float, float] | None = None,
-    circular: bool = True,
-    bg_color: str | None = None,
-    show_grid_label: bool = True,
-    grid_interval_ratio: float = 0.25,
+    **kwargs: Any,
 ) -> Any:
-    """Draw a multi-variable radar (spider) chart using crisp circular or polygonal grids."""
-    if isinstance(values, Mapping):
-        if series_labels is None:
-            series_labels = [str(k) for k in values.keys()]
-        mat = np.asarray([list(v) for v in values.values()], dtype=np.float64)
-    else:
-        arr = np.asarray(values, dtype=np.float64)
-        mat = arr[None, :] if arr.ndim == 1 else arr
-    if mat.ndim != 2:
-        raise ValueError(f"radar() expects 1D/2D values or dict, got {mat.ndim}D")
-    n_series, n_vars = mat.shape
-    if n_vars < 3:
-        raise ValueError("radar() requires at least 3 variables")
+    """Draw a multi-variable radar (spider) chart using Plotato's native Rust engine."""
+    from . import extra_plots as _extra_plots
 
-    angles = np.linspace(np.pi * 0.5, np.pi * 0.5 - 2.0 * np.pi, n_vars, endpoint=False)
-    cos_a = np.cos(angles)
-    sin_a = np.sin(angles)
-
-    if r_lim is not None:
-        r_min, r_max = float(r_lim[0]), float(r_lim[1])
-        if r_max <= r_min:
-            r_max = r_min + 1.0
-    else:
-        r_min = 0.0
-        r_max = float(vmax) if vmax is not None else float(np.nanmax(mat))
-        if not np.isfinite(r_max) or r_max <= 0.0:
-            r_max = 1.0
-    r_span = r_max - r_min
-
-    circle_th = np.linspace(0.0, 2.0 * np.pi, 97)
-    circle_cos = np.cos(circle_th)
-    circle_sin = np.sin(circle_th)
-
-    if bg_color is not None:
-        if circular:
-            bg_poly = np.column_stack([circle_cos[:-1], circle_sin[:-1]])
-        else:
-            bg_poly = np.column_stack([cos_a, sin_a])
-        ax.add_polygon(
-            bg_poly, facecolor=bg_color, edgecolor="none", edgewidth=0.0, alpha=1.0
-        )
-
-    if grid_rings is not None:
-        n_rings = max(1, int(grid_rings))
-        ring_fracs = [ring / float(n_rings) for ring in range(1, n_rings + 1)]
-    else:
-        ratio = max(0.05, min(1.0, float(grid_interval_ratio)))
-        ring_fracs = []
-        cur = ratio
-        while cur < 1.0 - 1e-6:
-            ring_fracs.append(cur)
-            cur += ratio
-        ring_fracs.append(1.0)
-
-    for r in ring_fracs:
-        if circular:
-            ax.plot(
-                r * circle_cos,
-                r * circle_sin,
-                color="#D0D4D9",
-                linewidth=0.7,
-                alpha=0.9,
-            )
-        else:
-            rx = np.append(r * cos_a, r * cos_a[0])
-            ry = np.append(r * sin_a, r * sin_a[0])
-            ax.plot(rx, ry, color="#D0D4D9", linewidth=0.7, alpha=0.9)
-        if show_grid_label:
-            val_lbl = r_min + r * r_span
-            lbl_ang = np.deg2rad(82.0)
-            ax.text(
-                r * float(np.cos(lbl_ang)),
-                r * float(np.sin(lbl_ang)),
-                f"{val_lbl:.3g}",
-                fontsize=6.5,
-                ha="left",
-                color="#6B7280",
-            )
-
-    # Radial spokes & variable labels
-    for j in range(n_vars):
-        ax.plot(
-            [0.0, float(cos_a[j])],
-            [0.0, float(sin_a[j])],
-            color="#D0D4D9",
-            linewidth=0.7,
-        )
-        if show_labels and labels is not None and j < len(labels):
-            lx = 1.15 * float(cos_a[j])
-            ly = 1.15 * float(sin_a[j])
-            ha = (
-                "center"
-                if abs(cos_a[j]) < 0.25
-                else ("left" if cos_a[j] > 0 else "right")
-            )
-            ax.text(lx, ly, str(labels[j]), fontsize=8.0, ha=ha, color="#22252A")
-
-    palette = _pick_colors(n_series, colors=colors)
-    for i in range(n_series):
-        r_vals = np.clip((mat[i] - r_min) / r_span, 0.0, 1.0)
-        xs = r_vals * cos_a
-        ys = r_vals * sin_a
-        col = palette[i]
-        s_lbl = (
-            str(series_labels[i])
-            if series_labels is not None and i < len(series_labels)
-            else None
-        )
-        if fill:
-            ax.add_polygon(
-                np.column_stack([xs, ys]),
-                facecolor=col,
-                edgecolor=col,
-                edgewidth=0.0,
-                alpha=float(alpha),
-            )
-        ax.plot(
-            np.append(xs, xs[0]),
-            np.append(ys, ys[0]),
-            color=col,
-            linewidth=float(linewidth),
-            marker="o",
-            markersize=3.5,
-            label=s_lbl,
-        )
-
-    ax.format(
-        xlim=(-1.35, 1.35),
-        ylim=(-1.3, 1.3),
-        aspect="equal",
-        grid=False,
-        spines=False,
-        xticks=[],
-        yticks=[],
-    )
-    return ax
+    return _extra_plots.radar(ax, values, labels=labels, **kwargs)
 
 
 def _taylor_xy(correlation: Any, stddev: Any) -> tuple[np.ndarray, np.ndarray]:

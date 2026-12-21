@@ -635,6 +635,7 @@ mod tests {
             positions: vec![0.0],
             width: 0.6,
             horizontal: true,
+            side: plotato_core::ViolinSide::Both,
             show_box: true,
             show_median: true,
             color: Color::rgb(0.2, 0.7, 0.3),
@@ -732,6 +733,7 @@ mod tests {
             ncols: 2,
             levels: vec![0.5],
             filled: true,
+            extend: plotato_core::ColorbarExtend::Neither,
             colormap: "BuRd".into(),
             vmin: None,
             vmax: None,
@@ -749,6 +751,7 @@ mod tests {
             ncols: 2,
             levels: vec![0.5],
             filled: false,
+            extend: plotato_core::ColorbarExtend::Neither,
             colormap: "BuRd".into(),
             vmin: None,
             vmax: None,
@@ -3123,6 +3126,710 @@ mod tests {
             "taylor colorbar x={} overlapped label gutter right of {}",
             t_cb.bar_rect.x,
             t_pb.right() + 16.0
+        );
+    }
+
+    fn make_outer_legend(target: GuideTarget, loc: LegendLocation, labels: &[&str]) -> GuideSpec {
+        GuideSpec::Legend {
+            target,
+            loc,
+            entries: labels
+                .iter()
+                .map(|lbl| LegendEntry {
+                    label: (*lbl).to_string(),
+                    color: Color::rgb(0.2, 0.4, 0.8),
+                    kind: LegendSwatchKind::Patch,
+                    markersize: None,
+                    edgecolor: None,
+                    hatch: None,
+                })
+                .collect(),
+            title: Some("Legend".to_string()),
+            ncols: None,
+            frameon: Some(true),
+            fontsize: None,
+            order: None,
+            center: false,
+            alphabetize: false,
+            reverse: false,
+            facecolor: None,
+            edgecolor: None,
+            frame_alpha: None,
+            align: plotato_core::GuideAlign::Center,
+            fancybox: None,
+            shadow: false,
+        }
+    }
+
+    fn assert_layout_strictly_inside_canvas(layout: &LayoutResult) {
+        let fw = layout.figure_width_pt;
+        let fh = layout.figure_height_pt;
+        assert!(fw.is_finite() && fw > 0.0, "invalid figure_width_pt={fw}");
+        assert!(fh.is_finite() && fh > 0.0, "invalid figure_height_pt={fh}");
+        let fig_rect = Rect::new(0.0, 0.0, fw, fh);
+
+        for ax in &layout.axes {
+            let pb = ax.plot_box;
+            assert!(
+                pb.x.is_finite()
+                    && pb.y.is_finite()
+                    && pb.width.is_finite()
+                    && pb.height.is_finite(),
+                "non-finite plot_box for axes {}: {pb:?}",
+                ax.axes_id
+            );
+            assert!(
+                pb.width > 0.0 && pb.height > 0.0,
+                "non-positive plot_box for axes {}: {pb:?}",
+                ax.axes_id
+            );
+            assert!(
+                pb.x >= -1e-9
+                    && pb.y >= -1e-9
+                    && pb.right() <= fw + 1e-9
+                    && pb.bottom() <= fh + 1e-9,
+                "plot_box overflows canvas [0, {fw}] x [0, {fh}] for axes {}: {pb:?}",
+                ax.axes_id
+            );
+            assert!(
+                rect_contains(fig_rect, ax.outer_box),
+                "outer_box overflows canvas [0, {fw}] x [0, {fh}] for axes {}: {:?}",
+                ax.axes_id,
+                ax.outer_box
+            );
+        }
+
+        if let Some(st) = &layout.suptitle {
+            assert!(
+                st.x.is_finite() && st.y.is_finite(),
+                "non-finite suptitle: {st:?}"
+            );
+            assert!(
+                st.x >= 0.0 && st.x <= fw && st.y >= 0.0 && st.y <= fh,
+                "suptitle outside canvas [0, {fw}] x [0, {fh}]: ({}, {})",
+                st.x,
+                st.y
+            );
+        }
+
+        for sl in &layout.span_labels {
+            assert!(
+                sl.x.is_finite() && sl.y.is_finite(),
+                "non-finite span_label {}: {sl:?}",
+                sl.text
+            );
+            assert!(
+                sl.x >= 0.0 && sl.x <= fw && sl.y >= 0.0 && sl.y <= fh,
+                "span_label '{}' outside canvas [0, {fw}] x [0, {fh}]: ({}, {})",
+                sl.text,
+                sl.x,
+                sl.y
+            );
+        }
+
+        for (i, cb) in layout.colorbars.iter().enumerate() {
+            let br = cb.bar_rect;
+            assert!(
+                br.x.is_finite()
+                    && br.y.is_finite()
+                    && br.width.is_finite()
+                    && br.height.is_finite(),
+                "non-finite colorbar {i} bar_rect: {br:?}"
+            );
+            assert!(
+                br.width > 0.0 && br.height > 0.0,
+                "non-positive colorbar {i} bar_rect: {br:?}"
+            );
+            assert!(
+                rect_contains(fig_rect, br),
+                "colorbar {i} bar_rect overflows canvas [0, {fw}] x [0, {fh}]: {br:?}"
+            );
+            if let Some(lbl) = &cb.label {
+                assert!(
+                    lbl.x.is_finite() && lbl.y.is_finite(),
+                    "non-finite colorbar {i} label: {lbl:?}"
+                );
+                assert!(
+                    lbl.x >= 0.0 && lbl.x <= fw && lbl.y >= 0.0 && lbl.y <= fh,
+                    "colorbar {i} label outside canvas [0, {fw}] x [0, {fh}]: ({}, {})",
+                    lbl.x,
+                    lbl.y
+                );
+            }
+        }
+
+        for (i, leg) in layout.legends.iter().enumerate() {
+            let lr = leg.box_rect;
+            assert!(
+                lr.x.is_finite()
+                    && lr.y.is_finite()
+                    && lr.width.is_finite()
+                    && lr.height.is_finite(),
+                "non-finite legend {i} box_rect: {lr:?}"
+            );
+            assert!(
+                lr.width > 0.0 && lr.height > 0.0,
+                "non-positive legend {i} box_rect: {lr:?}"
+            );
+            assert!(
+                rect_contains(fig_rect, lr),
+                "legend {i} box_rect overflows canvas [0, {fw}] x [0, {fh}]: {lr:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn fixed_size_uncongested_preserves_exact_margins_and_ratios() {
+        let mut fig = FigureSpec::subplots(2, 2);
+        fig.size_in = Some((9.0, 6.0));
+        fig.suptitle = Some("Uncongested Fixed Size".to_string());
+        fig.grid.width_ratios = vec![2.0, 1.0];
+        fig.grid.height_ratios = vec![1.0, 1.5];
+        fig.grid.outer_pad_pt = 12.0;
+        fig.grid.inner_pad_pt = 14.0;
+        for (idx, ax) in fig.axes.iter_mut().enumerate() {
+            ax.config.title = Some(format!("Panel {idx}"));
+            ax.config.xlabel = Some("Time (s)".to_string());
+            ax.config.ylabel = Some("Signal".to_string());
+            ax.series
+                .push(line_series(vec![0.0, 10.0], vec![0.0, 5.0], None));
+        }
+        fig.add_colorbar(
+            GuideTarget::Figure,
+            Side::Right,
+            "Viridis",
+            0.0,
+            1.0,
+            Some("Intensity"),
+        );
+        fig.guides.push(make_outer_legend(
+            GuideTarget::Figure,
+            LegendLocation::OuterBottom,
+            &["Series A", "Series B"],
+        ));
+
+        let layout = solve_layout(&fig).unwrap();
+        assert!((layout.figure_width_pt - 648.0).abs() < 1e-9);
+        assert!((layout.figure_height_pt - 432.0).abs() < 1e-9);
+        assert_layout_strictly_inside_canvas(&layout);
+
+        // Exact width/height ratios preserved on fast path
+        assert!((layout.axes[0].plot_box.width / layout.axes[1].plot_box.width - 2.0).abs() < 1e-6);
+        assert!(
+            (layout.axes[2].plot_box.height / layout.axes[0].plot_box.height - 1.5).abs() < 1e-6
+        );
+
+        // Outer margins and inter-column padding remain uncompressed (>= 12pt outer, >= 14pt inner)
+        assert!(layout.axes[0].plot_box.x > 12.0);
+        let col_gap = layout.axes[1].plot_box.x - layout.axes[0].plot_box.right();
+        assert!(
+            col_gap >= 14.0,
+            "expected uncompressed col_gap >= 14, got {col_gap}"
+        );
+        for i in 0..layout.axes.len() {
+            for j in (i + 1)..layout.axes.len() {
+                assert!(!rects_overlap(
+                    layout.axes[i].outer_box,
+                    layout.axes[j].outer_box
+                ));
+            }
+        }
+        assert!(!rects_overlap(
+            layout.colorbars[0].bar_rect,
+            layout.legends[0].box_rect
+        ));
+    }
+
+    #[test]
+    fn fixed_size_stage1_shrinks_whitespace_before_chrome() {
+        // Construct a 1x2 figure with large whitespace padding where shrinking pads alone suffices
+        let mut fig_base = FigureSpec::subplots(1, 2);
+        fig_base.size_in = Some((3.0, 2.5));
+        fig_base.grid.outer_pad_pt = 40.0;
+        fig_base.grid.wspace_pt = Some(60.0);
+        for ax in &mut fig_base.axes {
+            ax.config.ylabel = Some("Y".to_string());
+            ax.series
+                .push(line_series(vec![0.0, 10.0], vec![0.0, 10.0], None));
+        }
+
+        let layout = solve_layout(&fig_base).unwrap();
+        assert!((layout.figure_width_pt - 216.0).abs() < 1e-9);
+        assert!((layout.figure_height_pt - 180.0).abs() < 1e-9);
+        assert_layout_strictly_inside_canvas(&layout);
+
+        // Both columns should still have >= 10pt readable width
+        for ax in &layout.axes {
+            assert!(
+                ax.plot_box.width >= 10.0 - 1e-6,
+                "expected width >= 10pt, got {}",
+                ax.plot_box.width
+            );
+        }
+        assert!(layout.axes[0].plot_box.right() <= layout.axes[1].plot_box.x + 1e-9);
+    }
+
+    #[test]
+    fn fixed_size_tight_3x3_with_guides_and_labels_no_overflow() {
+        let mut fig = FigureSpec::subplots(3, 3);
+        fig.size_in = Some((2.5, 2.5)); // 180pt x 180pt — heavily congested for 3x3 + guides
+        fig.suptitle = Some("Tight 3x3 Multi-Subplot Grid".to_string());
+        fig.grid.left_labels = vec!["R0".into(), "R1".into(), "R2".into()];
+        fig.grid.right_labels = vec!["E0".into(), "E1".into(), "E2".into()];
+        fig.grid.top_labels = vec!["C0".into(), "C1".into(), "C2".into()];
+        fig.grid.bottom_labels = vec!["B0".into(), "B1".into(), "B2".into()];
+
+        for (i, ax) in fig.axes.iter_mut().enumerate() {
+            ax.config.title = Some(format!("Ax {i}"));
+            ax.config.xlabel = Some("X Value".to_string());
+            ax.config.ylabel = Some("Y Value".to_string());
+            ax.series
+                .push(line_series(vec![0.0, 100.0], vec![-10.0, 10.0], None));
+        }
+
+        // Figure-level outer colorbars and legends plus a per-axes outer colorbar
+        fig.add_colorbar(
+            GuideTarget::Figure,
+            Side::Right,
+            "Viridis",
+            0.0,
+            1.0,
+            Some("Flux"),
+        );
+        fig.add_colorbar(
+            GuideTarget::Axes(0),
+            Side::Left,
+            "Fire",
+            -1.0,
+            1.0,
+            Some("Bias"),
+        );
+        fig.guides.push(make_outer_legend(
+            GuideTarget::Figure,
+            LegendLocation::OuterBottom,
+            &["Run 1", "Run 2", "Run 3"],
+        ));
+        fig.guides.push(make_outer_legend(
+            GuideTarget::Figure,
+            LegendLocation::OuterTop,
+            &["Obs"],
+        ));
+
+        let layout = solve_layout(&fig).unwrap();
+        assert!((layout.figure_width_pt - 180.0).abs() < 1e-9);
+        assert!((layout.figure_height_pt - 180.0).abs() < 1e-9);
+        assert_eq!(layout.axes.len(), 9);
+        assert_eq!(layout.colorbars.len(), 2);
+        assert_eq!(layout.legends.len(), 2);
+
+        assert_layout_strictly_inside_canvas(&layout);
+
+        // Plot boxes must be strictly ordered in X across columns and Y across rows (zero overlap)
+        for r in 0..3 {
+            for c in 0..2 {
+                let left_ax = &layout.axes[r * 3 + c];
+                let right_ax = &layout.axes[r * 3 + c + 1];
+                assert!(
+                    left_ax.plot_box.right() <= right_ax.plot_box.x + 1e-9,
+                    "row {r} col {c} overlaps col {}: {:?} vs {:?}",
+                    c + 1,
+                    left_ax.plot_box,
+                    right_ax.plot_box
+                );
+            }
+        }
+        for c in 0..3 {
+            for r in 0..2 {
+                let top_ax = &layout.axes[r * 3 + c];
+                let bot_ax = &layout.axes[(r + 1) * 3 + c];
+                assert!(
+                    top_ax.plot_box.bottom() <= bot_ax.plot_box.y + 1e-9,
+                    "col {c} row {r} overlaps row {}: {:?} vs {:?}",
+                    r + 1,
+                    top_ax.plot_box,
+                    bot_ax.plot_box
+                );
+            }
+        }
+
+        // Minimum cell budget of 10pt per column/row should be achieved (3 * 10 = 30 <= 0.5 * 180)
+        for ax in &layout.axes {
+            assert!(
+                ax.plot_box.width >= 10.0 - 1e-6,
+                "expected width >= 10pt, got {}",
+                ax.plot_box.width
+            );
+            assert!(
+                ax.plot_box.height >= 10.0 - 1e-6,
+                "expected height >= 10pt, got {}",
+                ax.plot_box.height
+            );
+        }
+    }
+
+    #[test]
+    fn fixed_size_independent_x_and_y_compression() {
+        // 1x4 wide-congested, tall-uncongested: X compresses, Y stays uncompressed
+        let mut fig = FigureSpec::subplots(1, 4);
+        fig.size_in = Some((1.5, 6.0)); // 108pt x 432pt
+        fig.suptitle = Some("Independent Axes".to_string());
+        for (i, ax) in fig.axes.iter_mut().enumerate() {
+            ax.config.title = Some(format!("Col {i}"));
+            ax.config.xlabel = Some("X".to_string());
+            ax.config.ylabel = Some("Y".to_string());
+            ax.series
+                .push(line_series(vec![0.0, 10.0], vec![0.0, 10.0], None));
+        }
+        fig.add_colorbar(
+            GuideTarget::Figure,
+            Side::Right,
+            "Viridis",
+            0.0,
+            1.0,
+            Some("Z"),
+        );
+
+        let layout = solve_layout(&fig).unwrap();
+        assert_layout_strictly_inside_canvas(&layout);
+
+        // Y is uncongested so plot_box.height should be generous (> 300pt out of 432pt)
+        for ax in &layout.axes {
+            assert!(
+                ax.plot_box.height > 300.0,
+                "expected uncompressed height > 300pt, got {}",
+                ax.plot_box.height
+            );
+            assert!(
+                ax.plot_box.width >= 10.0 - 1e-6,
+                "expected compressed width >= 10pt, got {}",
+                ax.plot_box.width
+            );
+        }
+    }
+
+    #[test]
+    fn fixed_size_extreme_tiny_canvas_finite_and_non_overflowing() {
+        for &(nrows, ncols) in &[(1usize, 1usize), (3, 3)] {
+            let mut fig = FigureSpec::subplots(nrows, ncols);
+            fig.size_in = Some((0.5, 0.5)); // 36pt x 36pt
+            fig.suptitle = Some("Tiny".to_string());
+            fig.grid.left_labels = (0..nrows).map(|r| format!("L{r}")).collect();
+            fig.grid.top_labels = (0..ncols).map(|c| format!("T{c}")).collect();
+            for (i, ax) in fig.axes.iter_mut().enumerate() {
+                ax.config.title = Some(format!("t{i}"));
+                ax.config.xlabel = Some("x".to_string());
+                ax.config.ylabel = Some("y".to_string());
+                ax.series
+                    .push(line_series(vec![0.0, 1.0], vec![0.0, 1.0], None));
+            }
+            fig.add_colorbar(
+                GuideTarget::Figure,
+                Side::Right,
+                "Viridis",
+                0.0,
+                1.0,
+                Some("R"),
+            );
+            fig.add_colorbar(
+                GuideTarget::Figure,
+                Side::Bottom,
+                "Fire",
+                0.0,
+                1.0,
+                Some("B"),
+            );
+            fig.guides.push(make_outer_legend(
+                GuideTarget::Figure,
+                LegendLocation::OuterLeft,
+                &["Long Legend Label A", "Long Legend Label B"],
+            ));
+            fig.guides.push(make_outer_legend(
+                GuideTarget::Figure,
+                LegendLocation::OuterTop,
+                &["Top Entry"],
+            ));
+
+            let layout = solve_layout(&fig).unwrap();
+            assert!((layout.figure_width_pt - 36.0).abs() < 1e-9);
+            assert!((layout.figure_height_pt - 36.0).abs() < 1e-9);
+            assert_layout_strictly_inside_canvas(&layout);
+        }
+    }
+
+    #[test]
+    fn wcs_primary_ticklabel_position_and_explicit_tick_values() {
+        use plotato_geo::{WcsProjection, WcsSpec, WcsTickFormat, compute_wcs_grid};
+
+        // Slightly rotated TAN WCS so top != bottom and right != left spine intersections
+        let angle = 15.0_f64.to_radians();
+        let scale = 0.02;
+        let base_wcs = WcsSpec {
+            projection: WcsProjection::Tan,
+            crpix: [50.5, 50.5],
+            crval: [180.0, 0.0],
+            cd: [
+                [-scale * angle.cos(), scale * angle.sin()],
+                [scale * angle.sin(), scale * angle.cos()],
+            ],
+            ..WcsSpec::default()
+        };
+
+        let make_wcs_fig = |wcs: WcsSpec| -> FigureSpec {
+            let mut fig = FigureSpec::subplots(1, 1);
+            fig.axes[0].projection = AxesProjection::Wcs(wcs);
+            fig.axes[0].config.xlim = Some((0.0, 100.0));
+            fig.axes[0].config.ylim = Some((0.0, 100.0));
+            fig
+        };
+
+        let expected_grid =
+            compute_wcs_grid(&base_wcs, (0.0, 100.0), (0.0, 100.0), false, false, 5);
+        assert!(!expected_grid.top_ticks.is_empty());
+        assert!(!expected_grid.bottom_ticks.is_empty());
+        assert!(!expected_grid.left_ticks.is_empty());
+        assert!(!expected_grid.right_ticks.is_empty());
+
+        // 1. Top + Right primary ticklabel positions
+        let mut wcs_tr = base_wcs.clone();
+        wcs_tr.ticklabel_position_lon = Some("t".to_string());
+        wcs_tr.ticklabel_position_lat = Some("r".to_string());
+        let l_tr = solve_layout(&make_wcs_fig(wcs_tr)).unwrap();
+        let al_tr = &l_tr.axes[0];
+        assert_eq!(al_tr.x_tick_loc, Some(Side::Top));
+        assert_eq!(al_tr.y_tick_loc, Some(Side::Right));
+        assert!(al_tr.show_x_ticklabels);
+        assert!(al_tr.show_y_ticklabels);
+        let tr_x_vals: Vec<f64> = al_tr.x_ticks.major.iter().map(|t| t.value).collect();
+        let exp_top_vals: Vec<f64> = expected_grid
+            .top_ticks
+            .iter()
+            .map(|t| t.pixel_pos)
+            .collect();
+        assert_eq!(tr_x_vals, exp_top_vals);
+        let tr_y_vals: Vec<f64> = al_tr.y_ticks.major.iter().map(|t| t.value).collect();
+        let exp_right_vals: Vec<f64> = expected_grid
+            .right_ticks
+            .iter()
+            .map(|t| t.pixel_pos)
+            .collect();
+        assert_eq!(tr_y_vals, exp_right_vals);
+
+        // 2. Both ("bt" / "lr"): primary on bottom/left + top/right secondary axes
+        let mut wcs_both = base_wcs.clone();
+        wcs_both.ticklabel_position_lon = Some("bt".to_string());
+        wcs_both.ticklabel_position_lat = Some("lr".to_string());
+        let l_both = solve_layout(&make_wcs_fig(wcs_both)).unwrap();
+        let al_both = &l_both.axes[0];
+        assert_eq!(al_both.x_tick_loc, Some(Side::Bottom));
+        assert_eq!(al_both.y_tick_loc, Some(Side::Left));
+        assert!(al_both.show_x_ticklabels);
+        assert!(al_both.show_y_ticklabels);
+        let both_x_vals: Vec<f64> = al_both.x_ticks.major.iter().map(|t| t.value).collect();
+        let exp_bot_vals: Vec<f64> = expected_grid
+            .bottom_ticks
+            .iter()
+            .map(|t| t.pixel_pos)
+            .collect();
+        assert_eq!(both_x_vals, exp_bot_vals);
+        assert!(
+            al_both
+                .secondary_axes
+                .iter()
+                .any(|s| s.side == Side::Top && s.ticks.len() == expected_grid.top_ticks.len()),
+            "bt must synthesize top secondary ticks"
+        );
+        assert!(
+            al_both
+                .secondary_axes
+                .iter()
+                .any(|s| s.side == Side::Right && s.ticks.len() == expected_grid.right_ticks.len()),
+            "lr must synthesize right secondary ticks"
+        );
+
+        // 3. Empty string hides tick labels
+        let mut wcs_hidden = base_wcs.clone();
+        wcs_hidden.ticklabel_position_lon = Some(String::new());
+        wcs_hidden.ticklabel_position_lat = Some(String::new());
+        let l_hidden = solve_layout(&make_wcs_fig(wcs_hidden)).unwrap();
+        assert!(!l_hidden.axes[0].show_x_ticklabels);
+        assert!(!l_hidden.axes[0].show_y_ticklabels);
+
+        // 4. Explicit tick_values_lon_deg / tick_values_lat_deg flow through solve() into AxesLayout
+        let wcs_explicit = WcsSpec {
+            projection: WcsProjection::Tan,
+            crpix: [50.5, 50.5],
+            crval: [180.0, 0.0],
+            cd: [[-0.02, 0.0], [0.0, 0.02]],
+            formatter_lon: WcsTickFormat::DecimalDeg,
+            formatter_lat: WcsTickFormat::DecimalDeg,
+            tick_values_lon_deg: Some(vec![179.5, 180.0, 180.5]),
+            tick_values_lat_deg: Some(vec![-0.5, 0.0, 0.5]),
+            ..WcsSpec::default()
+        };
+        let l_exp = solve_layout(&make_wcs_fig(wcs_explicit)).unwrap();
+        let al_exp = &l_exp.axes[0];
+        assert_eq!(
+            al_exp.x_ticks.major.len(),
+            3,
+            "expected 3 explicit lon ticks, got {:?}",
+            al_exp.x_ticks.major
+        );
+        assert_eq!(
+            al_exp.y_ticks.major.len(),
+            3,
+            "expected 3 explicit lat ticks, got {:?}",
+            al_exp.y_ticks.major
+        );
+        let x_labels: Vec<&str> = al_exp
+            .x_ticks
+            .major
+            .iter()
+            .map(|t| t.label.as_str())
+            .collect();
+        assert!(
+            x_labels.iter().any(|l| l.contains("180")),
+            "expected 180° label in {x_labels:?}"
+        );
+    }
+
+    #[test]
+    fn inbounds_1d_clips_line_and_scatter_and_falls_back_when_empty() {
+        // 1. Line series: inbounds=true clips Y tightly to visible X slice
+        let mut fig_line = FigureSpec::subplots(1, 1);
+        fig_line.axes[0].series.push(line_series(
+            vec![0.0, 2.0, 3.0, 4.0, 10.0],
+            vec![-250.0, 10.0, 15.0, 20.0, 400.0],
+            None,
+        ));
+        fig_line.axes[0].config.xlim = Some((2.0, 4.0));
+        fig_line.axes[0].config.inbounds = false;
+        let layout_full = solve_layout(&fig_line).unwrap();
+        assert!(layout_full.axes[0].y_bounds.0 < -250.0);
+        assert!(layout_full.axes[0].y_bounds.1 > 400.0);
+
+        fig_line.axes[0].config.inbounds = true;
+        let layout_in = solve_layout(&fig_line).unwrap();
+        // Visible Y is [10.0, 20.0] -> 5% margin => [9.5, 20.5]
+        assert!((layout_in.axes[0].y_bounds.0 - 9.5).abs() < 1e-9);
+        assert!((layout_in.axes[0].y_bounds.1 - 20.5).abs() < 1e-9);
+
+        // 2. Scatter series: inbounds=true clips Y tightly to visible X slice
+        let mut fig_scatter = FigureSpec::subplots(1, 1);
+        fig_scatter.axes[0].series.push(SeriesSpec::Scatter {
+            x: vec![-10.0, 1.0, 2.0, 3.0, 50.0],
+            y: vec![1000.0, 4.0, 6.0, 8.0, -1000.0],
+            sizes: vec![12.0],
+            color: Color::BLACK,
+            c_values: None,
+            colormap: None,
+            vmin: None,
+            vmax: None,
+            marker: MarkerShape::Circle,
+            edgecolor: None,
+            edgewidth: 0.5,
+            alpha: 1.0,
+            label: None,
+            zorder: 1,
+        });
+        fig_scatter.axes[0].config.xlim = Some((1.0, 3.0));
+        fig_scatter.axes[0].config.inbounds = true;
+        let layout_sc = solve_layout(&fig_scatter).unwrap();
+        // Visible Y is [4.0, 8.0] -> 5% margin => [3.8, 8.2]
+        assert!((layout_sc.axes[0].y_bounds.0 - 3.8).abs() < 1e-9);
+        assert!((layout_sc.axes[0].y_bounds.1 - 8.2).abs() < 1e-9);
+
+        // 3. Empty X slice falls back safely to full Y bounds
+        fig_scatter.axes[0].config.xlim = Some((10.0, 20.0));
+        let layout_empty_slice = solve_layout(&fig_scatter).unwrap();
+        assert!(layout_empty_slice.axes[0].y_bounds.0 < -1000.0);
+        assert!(layout_empty_slice.axes[0].y_bounds.1 > 1000.0);
+
+        // 4. Symmetric: explicit ylim + auto xlim with inbounds=true clips X tightly
+        let mut fig_sym = FigureSpec::subplots(1, 1);
+        fig_sym.axes[0].series.push(line_series(
+            vec![-500.0, 2.0, 6.0, 500.0],
+            vec![-100.0, 1.0, 2.0, 100.0],
+            None,
+        ));
+        fig_sym.axes[0].config.ylim = Some((0.0, 5.0));
+        fig_sym.axes[0].config.inbounds = true;
+        let layout_sym = solve_layout(&fig_sym).unwrap();
+        // Visible X is [2.0, 6.0] -> 5% margin => [1.8, 6.2]
+        assert!((layout_sym.axes[0].x_bounds.0 - 1.8).abs() < 1e-9);
+        assert!((layout_sym.axes[0].x_bounds.1 - 6.2).abs() < 1e-9);
+    }
+
+    #[test]
+    fn tufte_spine_bounds_clip_ticks_and_preserve_data_limits() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.axes[0].series.push(line_series(
+            vec![0.0, 2.0, 5.0, 8.0, 10.0],
+            vec![-10.0, -2.0, 4.0, 8.0, 20.0],
+            None,
+        ));
+        fig.axes[0].config.xlim = Some((0.0, 10.0));
+        fig.axes[0].config.ylim = Some((-10.0, 20.0));
+        fig.axes[0].config.minor_ticks_x = Some(true);
+        fig.axes[0].config.minor_ticks_y = Some(true);
+
+        let unclipped = solve_layout(&fig).unwrap();
+        assert_eq!(unclipped.axes[0].x_bounds, (0.0, 10.0));
+        assert_eq!(unclipped.axes[0].y_bounds, (-10.0, 20.0));
+        assert_eq!(unclipped.axes[0].spine_x_bounds, None);
+        assert_eq!(unclipped.axes[0].spine_y_bounds, None);
+        assert!(
+            unclipped.axes[0]
+                .x_ticks
+                .major
+                .iter()
+                .any(|t| t.value < 2.0 || t.value > 8.0)
+        );
+        assert!(
+            unclipped.axes[0]
+                .y_ticks
+                .major
+                .iter()
+                .any(|t| t.value < 0.0 || t.value > 10.0)
+        );
+
+        // Apply Tufte spine bounds (including reversed order for Y to test normalization)
+        fig.axes[0].config.x_bounds = Some((2.0, 8.0));
+        fig.axes[0].config.y_bounds = Some((10.0, 0.0));
+
+        let clipped = solve_layout(&fig).unwrap();
+        let al = &clipped.axes[0];
+        // Full data limits remain completely untouched
+        assert_eq!(al.x_bounds, (0.0, 10.0));
+        assert_eq!(al.y_bounds, (-10.0, 20.0));
+        // Spine bounds propagate to AxesLayout
+        assert_eq!(al.spine_x_bounds, Some((2.0, 8.0)));
+        assert_eq!(al.spine_y_bounds, Some((10.0, 0.0)));
+        // Major and minor ticks are strictly filtered to spine bounds
+        assert!(!al.x_ticks.major.is_empty());
+        assert!(
+            al.x_ticks
+                .major
+                .iter()
+                .all(|t| t.value >= 2.0 - 1e-9 && t.value <= 8.0 + 1e-9)
+        );
+        assert!(
+            al.x_ticks
+                .minor
+                .iter()
+                .all(|&v| v >= 2.0 - 1e-9 && v <= 8.0 + 1e-9)
+        );
+        assert!(!al.y_ticks.major.is_empty());
+        assert!(
+            al.y_ticks
+                .major
+                .iter()
+                .all(|t| t.value >= 0.0 - 1e-9 && t.value <= 10.0 + 1e-9)
+        );
+        assert!(
+            al.y_ticks
+                .minor
+                .iter()
+                .all(|&v| v >= 0.0 - 1e-9 && v <= 10.0 + 1e-9)
         );
     }
 }

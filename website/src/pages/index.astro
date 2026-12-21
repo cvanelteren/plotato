@@ -27,8 +27,8 @@ const capabilities = [
     icon: getCapIcon("bar"),
   },
   {
-    title: "Five backends",
-    desc: "One FigureSpec renders through wgpu (4× MSAA), vector SVG, krilla PDF, Typst with LaTeX math, or interactive HTML/WASM without JavaScript.",
+    title: "Six native backends",
+    desc: "One FigureSpec renders to wgpu GPU (4× MSAA), a 14 ms cold-start pure-Rust CPU PNG rasterizer (tiny-skia + resvg), vector SVG, krilla PDF, Typst math, or collision-free offline HTML embeds.",
     href: "/benchmarks",
     icon: getCapIcon("contourf"),
   },
@@ -39,10 +39,10 @@ const capabilities = [
     icon: getCapIcon("plot"),
   },
   {
-    title: "36+ plot types",
-    desc: "Network graphs, rainclouds, ridgelines, beeswarms, violins, curved quivers, chord diagrams, Sankey flows, treemaps and phylogenies are built in.",
+    title: "45+ plot types",
+    desc: "Volcano, forest, Q-Q, Bland-Altman, parallel coordinates, radar, rainclouds, ridgelines, beeswarms, curved quivers, chord diagrams, Sankey flows, treemaps, and phylogenies render natively in Rust.",
     href: "/plot-types",
-    icon: getCapIcon("graph"),
+    icon: getCapIcon("volcano"),
   },
   {
     title: "Map projections in Rust",
@@ -257,6 +257,16 @@ const references = [
     href: "/getting-started",
   },
   {
+    title: "Cookbook & live embeds",
+    desc: "Try two live collision-free interactive embeds (fig.to_embed_html()), plus recipes for backend=\"cpu\", Typst papers, Jupyter, Marimo, and citations.",
+    href: "/cookbook#live-embeds",
+  },
+  {
+    title: "UltraPlot and Matplotlib migration",
+    desc: "Side-by-side code comparisons, parity notes, the embed_matplotlib escape hatch, and cross-language indexing.",
+    href: "/migration",
+  },
+  {
     title: "Plot-type catalog",
     desc: `All ${plotTypes.total} plotting methods and map projections, each rendered by Plotato as an SVG. Filter by category and copy the code for each one.`,
     href: "/plot-types",
@@ -268,7 +278,7 @@ const references = [
   },
   {
     title: "API reference",
-    desc: "The Python, Rust, Julia and C99 APIs and the eight export backends on one searchable page.",
+    desc: "The Python, Rust, Julia, and C99 APIs and all nine export backends and viewers on one searchable page.",
     href: "/api",
   },
   {
@@ -332,7 +342,13 @@ const references = [
         <a href="https://ultraplot.readthedocs.io" target="_blank" rel="noopener noreferrer">UltraPlot</a>
       </p>
       <div class="plt-hero-lockup">
-        <div class="plt-hero-mascot-wrap" data-rosti-sync>
+        <div
+          class="plt-hero-mascot-wrap"
+          data-rosti-sync
+          data-sheet0={withBase("/images/plotato_jump_sheet_0.webp")}
+          data-sheet1={withBase("/images/plotato_jump_sheet_1.webp")}
+          data-fallback-gif={withBase("/images/plotato_jump.gif")}
+        >
           <svg
             class="plt-wind-swoosh"
             viewBox="0 0 416 416"
@@ -401,14 +417,32 @@ const references = [
               />
             </g>
           </svg>
+          <canvas
+            class="plt-hero-mascot plt-mascot-animated plt-mascot-canvas"
+            width="416"
+            height="416"
+            role="img"
+            aria-label="Rösti, the plotato mascot, sprinting and leaping over a teal data curve"
+            title="Meet Rösti"
+          ></canvas>
           <img
-            src={withBase("/images/plotato_jump.gif")}
+            src={withBase("/images/plotato_jump_poster.webp")}
             alt="Rösti, the plotato mascot, sprinting and leaping over a teal data curve"
             title="Meet Rösti"
             width="280"
             height="280"
-            class="plt-hero-mascot plt-mascot-animated"
+            class="plt-hero-mascot plt-mascot-animated plt-mascot-poster"
           />
+          <noscript>
+            <img
+              src={withBase("/images/plotato_jump.gif")}
+              alt="Rösti, the plotato mascot, sprinting and leaping over a teal data curve"
+              title="Meet Rösti"
+              width="280"
+              height="280"
+              class="plt-hero-mascot plt-mascot-noscript"
+            />
+          </noscript>
           <img
             src={withBase("/images/plotato_logo.png")}
             alt="Rösti, the plotato mascot, sprinting with a teal data curve trail"
@@ -579,20 +613,25 @@ const references = [
           <p class="plt-lead-serif">
             Most Python plotting libraries spend their time in Python artist loops and
             single-threaded Agg rasterization. Plotato moves UltraPlot's layout model into pure
-            Rust and runs 10 to 68× faster across five native backends.
+            Rust and runs 10 to 68× faster across six native backends.
           </p>
           <p>
             Plotato compiles every call into a typed <code>FigureSpec</code> scene graph. A single
             deterministic pass then solves margins, outer colorbars, and shared ticks in
-            typographic points. From that layout, Plotato writes directly to <code>wgpu</code>,
-            vector <code>SVG</code>, <code>krilla</code> PDF, <code>Typst</code> LaTeX math, or
-            interactive <code>HTML/WASM</code> with no JavaScript.
+            typographic points. From that layout, Plotato writes directly to <code>wgpu</code> GPU,
+            the 14 ms pure-Rust <code>cpu</code> rasterizer (<code>tiny-skia</code> +{" "}
+            <code>resvg</code>), vector <code>SVG</code>, <code>krilla</code> PDF,{" "}
+            <code>Typst</code> math, or collision-free interactive HTML embeds via{" "}
+            <code>fig.to_embed_html()</code>.
           </p>
           <p>
             Existing Python scripts switch with one line: <code>import plotato as plt</code>. Rust
             and Julia pipelines call the same
             <a href="https://crates.io/crates/plotato" target="_blank" rel="noopener noreferrer"><code>plotato</code></a>
-            crate and C ABI without a Python runtime.
+            crate and C ABI without a Python runtime. Try two{" "}
+            <a href={withBase("/cookbook#live-embeds")}>live offline interactive embeds</a> side by
+            side in the cookbook, or check the{" "}
+            <a href={withBase("/benchmarks#cold-start-cpu")}>14 ms cold-start CPU timings</a>.
           </p>
         </div>
       </div>
@@ -639,7 +678,13 @@ const references = [
             </p>
             <a href={withBase("/benchmarks")} class="plt-inline-link">All benchmarks →</a>
           </div>
-          <div class="plt-bench-mascot-wrap" data-rosti-sync>
+          <div
+            class="plt-bench-mascot-wrap"
+            data-rosti-sync
+            data-sheet0={withBase("/images/plotato_jump_sheet_0.webp")}
+            data-sheet1={withBase("/images/plotato_jump_sheet_1.webp")}
+            data-fallback-gif={withBase("/images/plotato_jump.gif")}
+          >
             <svg
               class="plt-wind-swoosh is-compact"
               viewBox="0 0 416 416"
@@ -672,15 +717,34 @@ const references = [
                 />
               </g>
             </svg>
+            <canvas
+              class="plt-bench-mascot plt-mascot-animated plt-mascot-canvas"
+              width="416"
+              height="416"
+              role="img"
+              aria-label="Rösti, the plotato mascot, leaping over a data peak"
+              title="Rösti"
+            ></canvas>
             <img
-              src={withBase("/images/plotato_jump.gif")}
+              src={withBase("/images/plotato_jump_poster.webp")}
               alt="Rösti, the plotato mascot, leaping over a data peak"
               title="Rösti"
               width="180"
               height="180"
               loading="lazy"
-              class="plt-bench-mascot"
+              class="plt-bench-mascot plt-mascot-poster"
             />
+            <noscript>
+              <img
+                src={withBase("/images/plotato_jump.gif")}
+                alt="Rösti, the plotato mascot, leaping over a data peak"
+                title="Rösti"
+                width="180"
+                height="180"
+                loading="lazy"
+                class="plt-bench-mascot plt-mascot-noscript"
+              />
+            </noscript>
           </div>
         </div>
 
@@ -802,7 +866,7 @@ const references = [
         <div class="plt-arch-frame">
           <ol class="plt-arch-layers">
             <li><span>L4</span>Python, Rust and Julia bindings</li>
-            <li><span>L3</span>Backends: wgpu, SVG, PDF, Typst, WASM, GPUI</li>
+            <li><span>L3</span>Backends: wgpu, CPU (tiny-skia), SVG, PDF, Typst, WASM/Embed, GPUI</li>
             <li><span>L2</span>Layout in points</li>
             <li><span>L1</span>Core and geo</li>
             <li><span>L0</span>Style and font metrics</li>
@@ -861,6 +925,8 @@ const references = [
         </p>
         <div class="plt-closing-links">
           <a href={withBase("/getting-started")}>Getting started</a>
+          <a href={withBase("/cookbook")}>Cookbook</a>
+          <a href={withBase("/migration")}>Migration</a>
           <a href={withBase("/plot-types")}>Plot catalog</a>
           <a href={withBase("/api")}>API</a>
           <a href={withBase("/benchmarks")}>Benchmarks</a>
@@ -932,37 +998,304 @@ const references = [
       });
     }
 
-    // Lock the 3.000s SVG wind-swoosh animations to frame 0 of plotato_jump.gif
-    if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    // Single-clock driver for Rösti sprite canvas (108 frames = 3000ms, 36fps)
+    // and SVG wind-swoosh elements so both stay mathematically locked forever.
+    (() => {
       const wraps = Array.from(document.querySelectorAll("[data-rosti-sync]"));
-      const firstImg = wraps[0]?.querySelector("img.plt-mascot-animated, img.plt-bench-mascot");
-      const gifUrl = firstImg?.getAttribute("src");
-      if (gifUrl && wraps.length) {
-        fetch(gifUrl)
-          .then((res) => (res.ok ? res.blob() : null))
-          .then((blob) => {
-            if (!blob) return;
-            wraps.forEach((wrap) => {
-              const img = wrap.querySelector("img.plt-mascot-animated, img.plt-bench-mascot");
-              const svg = wrap.querySelector(".plt-wind-swoosh");
-              if (!img || !svg) return;
-              const objUrl = URL.createObjectURL(blob);
-              img.addEventListener(
-                "load",
-                () => {
-                  svg.getAnimations({ subtree: true }).forEach((anim) => {
-                    anim.currentTime = 0;
-                    anim.play();
-                  });
-                },
-                { once: true }
-              );
-              img.src = objUrl;
-            });
+      if (!wraps.length) return;
+
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+      const LOOP_MS = 3000;
+      const FRAME_COUNT = 108;
+      const FRAMES_PER_SHEET = 54;
+      const SHEET_COLS = 9;
+      const FRAME_W = 416;
+      const FRAME_H = 374;
+      const FRAME_OFFSET_Y = 19;
+      const CANVAS_SIZE = 416;
+
+      // Exact motion phases measured from plotato_jump.gif:
+      // crouch: #26-#30 (0.240-0.287), takeoff: #31 (0.287),
+      // apex over peak: #48-#60 (0.443-0.563), touchdown: #77 (0.713).
+      const WIND_ACTIVE_START = 0.265;
+      const WIND_ACTIVE_END = 0.76;
+
+      // [t, strokeDashoffset, opacity]
+      const GUST_KEYS = [
+        [0.27, 225, 0],
+        [0.32, 75, 0.92],
+        [0.5, -175, 0.95],
+        [0.65, -410, 0.34],
+        [0.72, -520, 0],
+      ];
+
+      // [t, tx, ty, scale, opacity]
+      const CLOUD_KEYS = {
+        a: [
+          [0.27, -14, 14, 0.45, 0],
+          [0.32, 18, -14, 0.95, 0.96],
+          [0.48, 118, -96, 1.12, 0.92],
+          [0.62, 212, -172, 1.02, 0.42],
+          [0.71, 252, -206, 0.72, 0],
+        ],
+        b: [
+          [0.29, -10, 12, 0.4, 0],
+          [0.36, 28, -22, 0.92, 0.9],
+          [0.52, 148, -120, 1.06, 0.84],
+          [0.66, 224, -182, 0.88, 0.28],
+          [0.74, 256, -208, 0.65, 0],
+        ],
+        c: [
+          [0.28, -8, 10, 0.38, 0],
+          [0.35, 42, -34, 0.9, 0.88],
+          [0.51, 168, -138, 1.04, 0.82],
+          [0.65, 244, -198, 0.76, 0.24],
+          [0.73, 274, -222, 0.55, 0],
+        ],
+      };
+
+      const sampleTrack = (keys, t) => {
+        if (t <= keys[0][0]) return keys[0];
+        const last = keys[keys.length - 1];
+        if (t >= last[0]) return last;
+        for (let i = 0; i < keys.length - 1; i++) {
+          const k0 = keys[i];
+          const k1 = keys[i + 1];
+          if (t >= k0[0] && t <= k1[0]) {
+            const u = (t - k0[0]) / (k1[0] - k0[0]);
+            const out = [t];
+            for (let j = 1; j < k0.length; j++) {
+              out.push(k0[j] + (k1[j] - k0[j]) * u);
+            }
+            return out;
+          }
+        }
+        return last;
+      };
+
+      const instances = wraps
+        .map((wrap) => {
+          const canvas = wrap.querySelector("canvas.plt-mascot-canvas");
+          const ctx = canvas?.getContext("2d");
+          const svg = wrap.querySelector(".plt-wind-swoosh");
+          if (!canvas || !ctx || !svg) return null;
+
+          const gusts = [];
+          const gMain = svg.querySelector(".is-gust-main");
+          const gLower = svg.querySelector(".is-gust-lower");
+          const gUpper = svg.querySelector(".is-gust-upper");
+          if (gMain) gusts.push({ el: gMain, delay: 0 });
+          if (gLower) gusts.push({ el: gLower, delay: 0.02 });
+          if (gUpper) gusts.push({ el: gUpper, delay: 1 / 30 });
+
+          const clouds = [];
+          const cA = svg.querySelector(".is-cloud-a");
+          const cB = svg.querySelector(".is-cloud-b");
+          const cC = svg.querySelector(".is-cloud-c");
+          if (cA) clouds.push({ el: cA, keys: CLOUD_KEYS.a });
+          if (cB) clouds.push({ el: cB, keys: CLOUD_KEYS.b });
+          if (cC) clouds.push({ el: cC, keys: CLOUD_KEYS.c });
+
+          return {
+            wrap,
+            ctx,
+            gusts,
+            clouds,
+            visible: false,
+            lastFrame: -1,
+            windVisible: true,
+          };
+        })
+        .filter(Boolean);
+
+      if (!instances.length) return;
+
+      let sheets = null;
+      let loadPromise = null;
+      let phaseMs = 0;
+      let lastTs = null;
+      let rafId = null;
+
+      const hideWind = (inst) => {
+        if (!inst.windVisible) return;
+        for (const g of inst.gusts) {
+          g.el.style.opacity = "0";
+          g.el.style.strokeDashoffset = "225";
+        }
+        for (const c of inst.clouds) {
+          c.el.style.opacity = "0";
+        }
+        inst.windVisible = false;
+      };
+
+      const renderInstance = (inst, frameIdx, p) => {
+        if (sheets && inst.lastFrame !== frameIdx) {
+          const sheetIdx = frameIdx < FRAMES_PER_SHEET ? 0 : 1;
+          const localIdx = frameIdx % FRAMES_PER_SHEET;
+          const col = localIdx % SHEET_COLS;
+          const row = Math.floor(localIdx / SHEET_COLS);
+          inst.ctx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+          inst.ctx.drawImage(
+            sheets[sheetIdx],
+            col * FRAME_W,
+            row * FRAME_H,
+            FRAME_W,
+            FRAME_H,
+            0,
+            FRAME_OFFSET_Y,
+            FRAME_W,
+            FRAME_H
+          );
+          inst.lastFrame = frameIdx;
+        }
+
+        if (p < WIND_ACTIVE_START || p >= WIND_ACTIVE_END) {
+          hideWind(inst);
+          return;
+        }
+
+        inst.windVisible = true;
+        for (const g of inst.gusts) {
+          const [, offset, opacity] = sampleTrack(GUST_KEYS, p - g.delay);
+          g.el.style.strokeDashoffset = offset.toFixed(1);
+          g.el.style.opacity = opacity.toFixed(3);
+        }
+        for (const c of inst.clouds) {
+          const [, tx, ty, sc, opacity] = sampleTrack(c.keys, p);
+          c.el.style.transform = `translate(${tx.toFixed(1)}px, ${ty.toFixed(1)}px) scale(${sc.toFixed(3)})`;
+          c.el.style.opacity = opacity.toFixed(3);
+        }
+      };
+
+      const stopLoop = () => {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        lastTs = null;
+      };
+
+      const hasVisibleInstance = () => instances.some((inst) => inst.visible);
+
+      const tick = (ts) => {
+        rafId = null;
+        if (document.hidden || reducedMotion.matches || !sheets || !hasVisibleInstance()) {
+          lastTs = null;
+          return;
+        }
+        if (lastTs !== null) {
+          const dt = Math.min(Math.max(ts - lastTs, 0), 100);
+          phaseMs = (phaseMs + dt) % LOOP_MS;
+        }
+        lastTs = ts;
+
+        const p = phaseMs / LOOP_MS;
+        const frameIdx = Math.floor(p * FRAME_COUNT) % FRAME_COUNT;
+        for (const inst of instances) {
+          if (inst.visible) {
+            renderInstance(inst, frameIdx, p);
+          }
+        }
+        rafId = requestAnimationFrame(tick);
+      };
+
+      const syncPlayState = () => {
+        if (document.hidden || reducedMotion.matches || !sheets || !hasVisibleInstance()) {
+          stopLoop();
+          return;
+        }
+        if (rafId === null) {
+          lastTs = null;
+          rafId = requestAnimationFrame(tick);
+        }
+      };
+
+      const loadImage = (url) =>
+        new Promise((resolve, reject) => {
+          const img = new Image();
+          img.decoding = "async";
+          img.onload = () => {
+            if (typeof img.decode === "function") {
+              img.decode().then(() => resolve(img), () => resolve(img));
+            } else {
+              resolve(img);
+            }
+          };
+          img.onerror = reject;
+          img.src = url;
+        });
+
+      const ensureLoaded = () => {
+        if (sheets || loadPromise || reducedMotion.matches) return;
+        const sheet0 = wraps[0]?.dataset.sheet0;
+        const sheet1 = wraps[0]?.dataset.sheet1;
+        if (!sheet0 || !sheet1) return;
+
+        loadPromise = Promise.all([loadImage(sheet0), loadImage(sheet1)])
+          .then((loaded) => {
+            sheets = loaded;
+            const p = phaseMs / LOOP_MS;
+            const frameIdx = Math.floor(p * FRAME_COUNT) % FRAME_COUNT;
+            for (const inst of instances) {
+              renderInstance(inst, frameIdx, p);
+              inst.wrap.classList.add("is-canvas-ready");
+            }
+            syncPlayState();
           })
-          .catch(() => {});
+          .catch(() => {
+            for (const inst of instances) {
+              hideWind(inst);
+              const poster = inst.wrap.querySelector("img.plt-mascot-poster");
+              const fallback = inst.wrap.dataset.fallbackGif;
+              if (poster && fallback) poster.src = fallback;
+            }
+          });
+      };
+
+      if ("IntersectionObserver" in window) {
+        const io = new IntersectionObserver(
+          (entries) => {
+            for (const entry of entries) {
+              const inst = instances.find((item) => item.wrap === entry.target);
+              if (!inst) continue;
+              inst.visible = entry.isIntersecting;
+              if (inst.visible && sheets && !reducedMotion.matches) {
+                const p = phaseMs / LOOP_MS;
+                const frameIdx = Math.floor(p * FRAME_COUNT) % FRAME_COUNT;
+                renderInstance(inst, frameIdx, p);
+              }
+            }
+            syncPlayState();
+          },
+          { rootMargin: "80px 0px" }
+        );
+        for (const inst of instances) {
+          io.observe(inst.wrap);
+        }
+      } else {
+        for (const inst of instances) {
+          inst.visible = true;
+        }
       }
-    }
+
+      document.addEventListener("visibilitychange", syncPlayState);
+      if (typeof reducedMotion.addEventListener === "function") {
+        reducedMotion.addEventListener("change", () => {
+          if (reducedMotion.matches) {
+            stopLoop();
+            for (const inst of instances) hideWind(inst);
+          } else {
+            ensureLoaded();
+            syncPlayState();
+          }
+        });
+      }
+
+      if (!reducedMotion.matches) {
+        ensureLoaded();
+      }
+    })();
   })();
 </script>
 
@@ -1023,7 +1356,7 @@ const references = [
   .plt-topnav-links {
     display: flex;
     align-items: center;
-    gap: 26px;
+    gap: clamp(14px, 1.4vw, 22px);
   }
 
   .plt-topnav-links a {
@@ -1137,7 +1470,7 @@ const references = [
   }
 
   /* Animated white cartoony clouds & gusts sweeping bottom-left -> top-right,
-     locked 1:1 to Plotato-Jump.gif (108 frames = 3000ms exact). */
+     driven from the same rAF phaseMs clock as the Rösti sprite canvas. */
   .plt-wind-swoosh {
     position: absolute;
     inset: -10% -14% -6% -12%;
@@ -1158,50 +1491,21 @@ const references = [
   /* White cartoon gust swirls shooting diagonally from bottom-left -> top-right */
   .plt-gust-line {
     stroke-dasharray: 185 560;
-    stroke-dashoffset: 220;
+    stroke-dashoffset: 225;
     opacity: 0;
-    animation: plt-gust-diag 3s linear infinite;
     will-change: stroke-dashoffset, opacity;
   }
 
   .plt-gust-line.is-gust-main {
     stroke-dasharray: 210 600;
-    animation-delay: 0s;
   }
 
   .plt-gust-line.is-gust-lower {
     stroke-dasharray: 175 560;
-    animation-delay: 0.06s;
   }
 
   .plt-gust-line.is-gust-upper {
     stroke-dasharray: 145 520;
-    animation-delay: 0.1s;
-  }
-
-  @keyframes plt-gust-diag {
-    0%,
-    25% {
-      stroke-dashoffset: 225;
-      opacity: 0;
-    }
-    31% {
-      stroke-dashoffset: 75;
-      opacity: 0.92;
-    }
-    48% {
-      stroke-dashoffset: -175;
-      opacity: 0.95;
-    }
-    64% {
-      stroke-dashoffset: -410;
-      opacity: 0.34;
-    }
-    72%,
-    100% {
-      stroke-dashoffset: -520;
-      opacity: 0;
-    }
   }
 
   /* Puffy white cartoony clouds billowing from bottom-left up toward top-right */
@@ -1212,91 +1516,22 @@ const references = [
     will-change: transform, opacity;
   }
 
-  .plt-cloud-puff.is-cloud-a {
-    animation: plt-cloud-drift-a 3s linear infinite;
+  .plt-mascot-canvas {
+    display: none;
   }
 
-  .plt-cloud-puff.is-cloud-b {
-    animation: plt-cloud-drift-b 3s linear infinite;
+  [data-rosti-sync].is-canvas-ready .plt-mascot-canvas {
+    display: block;
   }
 
-  .plt-cloud-puff.is-cloud-c {
-    animation: plt-cloud-drift-c 3s linear infinite;
+  [data-rosti-sync].is-canvas-ready .plt-mascot-poster {
+    display: none;
   }
 
-  @keyframes plt-cloud-drift-a {
-    0%,
-    25% {
-      transform: translate(-14px, 14px) scale(0.45);
-      opacity: 0;
-    }
-    31% {
-      transform: translate(18px, -14px) scale(0.95);
-      opacity: 0.96;
-    }
-    46% {
-      transform: translate(118px, -96px) scale(1.12);
-      opacity: 0.92;
-    }
-    61% {
-      transform: translate(212px, -172px) scale(1.02);
-      opacity: 0.42;
-    }
-    70%,
-    100% {
-      transform: translate(252px, -206px) scale(0.72);
-      opacity: 0;
-    }
-  }
-
-  @keyframes plt-cloud-drift-b {
-    0%,
-    28% {
-      transform: translate(-10px, 12px) scale(0.4);
-      opacity: 0;
-    }
-    35% {
-      transform: translate(28px, -22px) scale(0.92);
-      opacity: 0.9;
-    }
-    52% {
-      transform: translate(148px, -120px) scale(1.06);
-      opacity: 0.84;
-    }
-    66% {
-      transform: translate(224px, -182px) scale(0.88);
-      opacity: 0.28;
-    }
-    74%,
-    100% {
-      transform: translate(256px, -208px) scale(0.65);
-      opacity: 0;
-    }
-  }
-
-  @keyframes plt-cloud-drift-c {
-    0%,
-    27% {
-      transform: translate(-8px, 10px) scale(0.38);
-      opacity: 0;
-    }
-    34% {
-      transform: translate(42px, -34px) scale(0.9);
-      opacity: 0.88;
-    }
-    51% {
-      transform: translate(168px, -138px) scale(1.04);
-      opacity: 0.82;
-    }
-    65% {
-      transform: translate(244px, -198px) scale(0.76);
-      opacity: 0.24;
-    }
-    73%,
-    100% {
-      transform: translate(274px, -222px) scale(0.55);
-      opacity: 0;
-    }
+  .plt-mascot-noscript {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
   }
 
   .plt-mascot-static {
@@ -1306,7 +1541,10 @@ const references = [
   @media (prefers-reduced-motion: reduce) {
     .plt-mascot-animated,
     .plt-wind-swoosh {
-      display: none;
+      display: none !important;
+    }
+    [data-rosti-sync].is-canvas-ready .plt-bench-mascot.plt-mascot-poster {
+      display: block;
     }
     .plt-mascot-static {
       display: block;

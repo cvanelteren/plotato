@@ -1,12 +1,13 @@
 //! Pure-Rust, display-independent interactive state engine for the Plotato desktop viewer.
 
+use std::collections::VecDeque;
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, SQRT_2};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use plotato_core::{
-    AxesProjection, AxesSpec, FigureSpec, GeoProjection, RenderOptions, ScaleKind, scale_forward,
-    scale_inverse,
+    AxesProjection, AxesSpec, Camera3D, FigureSpec, GeoProjection, RenderOptions, ScaleKind,
+    SeriesSpec, scale_forward, scale_inverse,
 };
 use plotato_geo::{project_lonlat_shifted, projection_bounds};
 use plotato_layout::{AxesLayout, LayoutResult, solve_layout};
@@ -17,11 +18,83 @@ use crate::WindowError;
 /// Default interactive rendering DPI (200 DPI for crisp HiDPI publication text & lines).
 pub const DEFAULT_VIEWER_DPI: f64 = 200.0;
 
+/// Default maximum number of view snapshots retained in the undo/redo history stacks.
+pub const DEFAULT_VIEW_HISTORY_CAP: usize = 64;
+
+/// Default normalized screen tolerance (3% of axis span) for snapping hover tooltips to data points.
+pub const DEFAULT_HOVER_SNAP_TOLERANCE: f64 = 0.03;
+
+/// Per-axes view snapshot stored in the navigation history stack.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AxesViewSnapshot {
+    pub axes_id: usize,
+    pub xlim: Option<(f64, f64)>,
+    pub ylim: Option<(f64, f64)>,
+    pub camera: Option<Camera3D>,
+}
+
+/// Complete figure view snapshot (all subplot limits and 3D cameras) for undo/redo navigation.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ViewSnapshot {
+    pub axes: Vec<AxesViewSnapshot>,
+}
+
+/// Nearest data point snapped to the cursor on a 2D subplot.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HoveredPoint {
+    pub axes_id: usize,
+    pub series_index: usize,
+    pub series_label: Option<String>,
+    pub point_index: usize,
+    pub x: f64,
+    pub y: f64,
+    /// Normalized Euclidean distance in axis-span units.
+    pub normalized_distance: f64,
+}
+
+impl HoveredPoint {
+    /// Format a compact HUD readout such as `Signal[2]: (2.0000, 1.8000)`.
+    pub fn format_readout(&self) -> String {
+        let label = self
+            .series_label
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string())
+            .unwrap_or_else(|| format!("series {}", self.series_index));
+        format!(
+            "{label}[{}]: ({}, {})",
+            self.point_index,
+            format_coord(self.x),
+            format_coord(self.y)
+        )
+    }
+}
+
+/// Supported one-click export formats for [`ViewerState::export_current_view`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExportFormat {
+    Svg,
+    Pdf,
+    Png,
+}
+
+impl ExportFormat {
+    /// File extension (without leading dot) for this format.
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Svg => "svg",
+            Self::Pdf => "pdf",
+            Self::Png => "png",
+        }
+    }
+}
+
 /// Pure-Rust interactive viewer state engine.
 ///
 /// Manages the original and modified [`FigureSpec`], cached [`LayoutResult`],
-/// fast/quality GPU rendering mode, cursor readout, 2D pan/zoom, 3D/Globe camera
-/// orbit/zoom, and multi-format export without requiring a windowing display.
+/// fast/quality GPU rendering mode, cursor readout, nearest-point hover snapping,
+/// zoom/pan navigation history, 2D pan/zoom, 3D/Globe camera orbit/zoom, and
+/// multi-format export without requiring a windowing display.
 #[derive(Debug, Clone)]
 pub struct ViewerState {
     pub original_spec: FigureSpec,
@@ -32,7 +105,11 @@ pub struct ViewerState {
     pub last_render_ms: f64,
     pub status_message: Option<String>,
     pub cursor_readout: Option<String>,
+    pub hovered_point: Option<HoveredPoint>,
     pub export_dir: Option<PathBuf>,
+    undo_stack: VecDeque<ViewSnapshot>,
+    redo_stack: VecDeque<ViewSnapshot>,
+    history_cap: usize,
 }
 
 impl ViewerState {
@@ -48,7 +125,11 @@ impl ViewerState {
             last_render_ms: 0.0,
             status_message: None,
             cursor_readout: None,
+            hovered_point: None,
             export_dir: None,
+            undo_stack: VecDeque::new(),
+            redo_stack: VecDeque::new(),
+            history_cap: DEFAULT_VIEW_HISTORY_CAP,
         })
     }
 
@@ -58,9 +139,267 @@ impl ViewerState {
         self
     }
 
+    /// Configure the maximum number of snapshots retained in the undo/redo stacks.
+    pub fn with_history_cap(mut self, cap: usize) -> Self {
+        self.set_history_cap(cap);
+        self
+    }
+
+    /// Update the maximum number of snapshots retained in the undo/redo stacks, trimming
+    /// oldest entries if the existing stacks exceed `cap`.
+    pub fn set_history_cap(&mut self, cap: usize) {
+        self.history_cap = cap;
+        while self.undo_stack.len() > cap {
+            self.undo_stack.pop_front();
+        }
+        while self.redo_stack.len() > cap {
+            self.redo_stack.pop_front();
+        }
+    }
+
+    /// Return the configured maximum history stack size.
+    pub fn history_cap(&self) -> usize {
+        self.history_cap
+    }
+
+    /// Return the number of snapshots currently available for undo.
+    pub fn undo_len(&self) -> usize {
+        self.undo_stack.len()
+    }
+
+    /// Return the number of snapshots currently available for redo.
+    pub fn redo_len(&self) -> usize {
+        self.redo_stack.len()
+    }
+
+    /// Return `true` when at least one prior view can be restored with [`Self::undo_view`].
+    pub fn can_undo(&self) -> bool {
+        !self.undo_stack.is_empty()
+    }
+
+    /// Return `true` when at least one undone view can be restored with [`Self::redo_view`].
+    pub fn can_redo(&self) -> bool {
+        !self.redo_stack.is_empty()
+    }
+
+    /// Capture a snapshot of all subplot view limits and 3D cameras in `current_spec`.
+    pub fn capture_view_snapshot(&self) -> ViewSnapshot {
+        capture_spec_snapshot(&self.current_spec)
+    }
+
+    /// Push the current view state onto the undo stack and clear the redo stack.
+    ///
+    /// Consecutive identical snapshots are deduplicated. When the stack reaches
+    /// `history_cap`, the oldest entry is evicted.
+    pub fn push_view_snapshot(&mut self) {
+        let snapshot = self.capture_view_snapshot();
+        self.push_snapshot_internal(snapshot);
+    }
+
+    pub(crate) fn push_snapshot_before_mutation(&mut self, snapshot: ViewSnapshot) {
+        self.push_snapshot_internal(snapshot);
+    }
+
+    fn push_snapshot_internal(&mut self, snapshot: ViewSnapshot) {
+        if self.history_cap == 0 {
+            return;
+        }
+        if self.undo_stack.back() == Some(&snapshot) {
+            return;
+        }
+        while self.undo_stack.len() >= self.history_cap {
+            self.undo_stack.pop_front();
+        }
+        self.undo_stack.push_back(snapshot);
+        self.redo_stack.clear();
+    }
+
+    fn apply_view_snapshot(&mut self, snapshot: &ViewSnapshot) {
+        for entry in &snapshot.axes {
+            let Some(ax) = self.current_spec.axes_mut(entry.axes_id) else {
+                continue;
+            };
+            ax.config.xlim = entry.xlim;
+            ax.config.ylim = entry.ylim;
+            if let Some(ref cam) = entry.camera {
+                match &mut ax.projection {
+                    AxesProjection::ThreeD(existing)
+                    | AxesProjection::Globe3D {
+                        camera: existing, ..
+                    } => {
+                        *existing = cam.clone();
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if let Ok(layout) = solve_layout(&self.current_spec) {
+            self.layout = layout;
+        }
+    }
+
+    /// Restore the most recent prior view from the undo stack, pushing the current
+    /// view onto the redo stack. Returns `false` if the undo stack is empty.
+    pub fn undo_view(&mut self) -> bool {
+        let Some(prev) = self.undo_stack.pop_back() else {
+            return false;
+        };
+        let current = self.capture_view_snapshot();
+        if self.history_cap > 0 {
+            while self.redo_stack.len() >= self.history_cap {
+                self.redo_stack.pop_front();
+            }
+            self.redo_stack.push_back(current);
+        }
+        self.apply_view_snapshot(&prev);
+        self.hovered_point = None;
+        self.status_message = Some("View: Back".to_string());
+        true
+    }
+
+    /// Re-apply the most recently undone view from the redo stack, pushing the current
+    /// view back onto the undo stack. Returns `false` if the redo stack is empty.
+    pub fn redo_view(&mut self) -> bool {
+        let Some(next) = self.redo_stack.pop_back() else {
+            return false;
+        };
+        let current = self.capture_view_snapshot();
+        if self.history_cap > 0 {
+            while self.undo_stack.len() >= self.history_cap {
+                self.undo_stack.pop_front();
+            }
+            self.undo_stack.push_back(current);
+        }
+        self.apply_view_snapshot(&next);
+        self.hovered_point = None;
+        self.status_message = Some("View: Forward".to_string());
+        true
+    }
+
     /// Return the live cursor readout string, if the pointer is over an axes.
     pub fn cursor_readout(&self) -> Option<&str> {
         self.cursor_readout.as_deref()
+    }
+
+    /// Return the nearest snapped data point under the cursor, if any.
+    pub fn hovered_point(&self) -> Option<&HoveredPoint> {
+        self.hovered_point.as_ref()
+    }
+
+    /// Find the nearest data point on subplot `axes_id` within
+    /// [`DEFAULT_HOVER_SNAP_TOLERANCE`] (3% of axis span) in normalized screen distance.
+    ///
+    /// Scans `Line`, `Scatter`, `Bar`, `ErrorBar`, and `Stem` series on the hovered subplot.
+    pub fn nearest_data_point(
+        &self,
+        axes_id: usize,
+        data_x: f64,
+        data_y: f64,
+        x_span: f64,
+        y_span: f64,
+    ) -> Option<HoveredPoint> {
+        self.nearest_data_point_within(
+            axes_id,
+            data_x,
+            data_y,
+            x_span,
+            y_span,
+            DEFAULT_HOVER_SNAP_TOLERANCE,
+        )
+    }
+
+    /// Find the nearest data point on subplot `axes_id` within `tolerance`
+    /// (measured in normalized axis-span units).
+    pub fn nearest_data_point_within(
+        &self,
+        axes_id: usize,
+        data_x: f64,
+        data_y: f64,
+        x_span: f64,
+        y_span: f64,
+        tolerance: f64,
+    ) -> Option<HoveredPoint> {
+        if !data_x.is_finite()
+            || !data_y.is_finite()
+            || !x_span.is_finite()
+            || !y_span.is_finite()
+            || !tolerance.is_finite()
+            || x_span <= 0.0
+            || y_span <= 0.0
+            || tolerance < 0.0
+        {
+            return None;
+        }
+        let ax = self.current_spec.axes_ref(axes_id)?;
+        let mut best: Option<HoveredPoint> = None;
+
+        let mut consider = |series_index: usize,
+                            series_label: Option<&str>,
+                            point_index: usize,
+                            px: f64,
+                            py: f64| {
+            if !px.is_finite() || !py.is_finite() {
+                return;
+            }
+            let nx = (px - data_x) / x_span;
+            let ny = (py - data_y) / y_span;
+            let dist = nx.hypot(ny);
+            if dist <= tolerance
+                && best
+                    .as_ref()
+                    .is_none_or(|curr| dist < curr.normalized_distance)
+            {
+                best = Some(HoveredPoint {
+                    axes_id,
+                    series_index,
+                    series_label: series_label.map(|s| s.to_string()),
+                    point_index,
+                    x: px,
+                    y: py,
+                    normalized_distance: dist,
+                });
+            }
+        };
+
+        for (series_index, series) in ax.series.iter().enumerate() {
+            match series {
+                SeriesSpec::Line { x, y, label, .. }
+                | SeriesSpec::Scatter { x, y, label, .. }
+                | SeriesSpec::ErrorBar { x, y, label, .. }
+                | SeriesSpec::Stem { x, y, label, .. } => {
+                    let n = x.len().min(y.len());
+                    for i in 0..n {
+                        consider(series_index, label.as_deref(), i, x[i], y[i]);
+                    }
+                }
+                SeriesSpec::Bar {
+                    positions,
+                    heights,
+                    bottoms,
+                    horizontal,
+                    label,
+                    ..
+                } => {
+                    let n = positions.len().min(heights.len());
+                    for i in 0..n {
+                        let base = bottoms
+                            .as_ref()
+                            .and_then(|b| b.get(i).copied())
+                            .unwrap_or(0.0);
+                        let tip = base + heights[i];
+                        let (px, py) = if *horizontal {
+                            (tip, positions[i])
+                        } else {
+                            (positions[i], tip)
+                        };
+                        consider(series_index, label.as_deref(), i, px, py);
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        best
     }
 
     /// Return the latest human-readable status message, if any.
@@ -210,21 +549,25 @@ impl ViewerState {
         })
     }
 
-    /// Update `cursor_readout` for canvas point `(x_pt, y_pt)`.
+    /// Update `cursor_readout` and `hovered_point` for canvas point `(x_pt, y_pt)`.
     pub fn update_cursor(&mut self, x_pt: f64, y_pt: f64) {
         let Some(axes_id) = self.hit_test_axes(x_pt, y_pt) else {
             self.cursor_readout = None;
+            self.hovered_point = None;
             return;
         };
         let Some(al) = self.layout.axes.iter().find(|a| a.axes_id == axes_id) else {
             self.cursor_readout = None;
+            self.hovered_point = None;
             return;
         };
         let Some(ax) = self.current_spec.axes_ref(axes_id) else {
             self.cursor_readout = None;
+            self.hovered_point = None;
             return;
         };
 
+        let mut next_hovered: Option<HoveredPoint> = None;
         self.cursor_readout = match &ax.projection {
             AxesProjection::ThreeD(cam) | AxesProjection::Globe3D { camera: cam, .. } => {
                 Some(format!(
@@ -232,8 +575,14 @@ impl ViewerState {
                     cam.elev_deg, cam.azim_deg, cam.distance
                 ))
             }
-            AxesProjection::Cartesian2D => canvas_to_data_2d(al, ax, x_pt, y_pt)
-                .map(|(x, y)| format!("x={}, y={}", format_coord(x), format_coord(y))),
+            AxesProjection::Cartesian2D => canvas_to_data_2d(al, ax, x_pt, y_pt).map(|(x, y)| {
+                let x_bounds = ax.config.xlim.unwrap_or(al.x_bounds);
+                let y_bounds = ax.config.ylim.unwrap_or(al.y_bounds);
+                let x_span = (x_bounds.1 - x_bounds.0).abs();
+                let y_span = (y_bounds.1 - y_bounds.0).abs();
+                next_hovered = self.nearest_data_point(axes_id, x, y, x_span, y_span);
+                format!("x={}, y={}", format_coord(x), format_coord(y))
+            }),
             AxesProjection::Wcs(wcs) => canvas_to_data_2d(al, ax, x_pt, y_pt).map(|(px, py)| {
                 if let Some((ra, dec)) = wcs.pixel_to_world(px, py) {
                     if wcs.is_equatorial() {
@@ -343,6 +692,7 @@ impl ViewerState {
                 }
             }
         };
+        self.hovered_point = next_hovered;
     }
 
     /// Zoom the subplot under `(x_pt, y_pt)` by `factor` without running `solve_layout`
@@ -429,6 +779,7 @@ impl ViewerState {
             return false;
         };
 
+        let before = self.capture_view_snapshot();
         let changed = {
             let Some(ax) = self.current_spec.axes_mut(axes_id) else {
                 return false;
@@ -475,6 +826,7 @@ impl ViewerState {
         };
 
         if changed {
+            self.push_snapshot_internal(before);
             if let Ok(layout) = solve_layout(&self.current_spec) {
                 self.layout = layout;
             }
@@ -504,6 +856,7 @@ impl ViewerState {
             return false;
         };
 
+        let before = self.capture_view_snapshot();
         let changed = {
             let Some(ax) = self.current_spec.axes_mut(axes_id) else {
                 return false;
@@ -553,6 +906,7 @@ impl ViewerState {
         };
 
         if changed {
+            self.push_snapshot_internal(before);
             if let Ok(layout) = solve_layout(&self.current_spec) {
                 self.layout = layout;
             }
@@ -562,11 +916,20 @@ impl ViewerState {
     }
 
     /// Restore `current_spec` back to `original_spec`.
+    ///
+    /// Pushes the current view onto the undo stack first (when it differs from the original view)
+    /// so an accidental reset can be undone with [`Self::undo_view`].
     pub fn reset_view(&mut self) {
+        let before = self.capture_view_snapshot();
+        let original_snap = capture_spec_snapshot(&self.original_spec);
+        if before != original_snap {
+            self.push_snapshot_internal(before);
+        }
         self.current_spec = self.original_spec.clone();
         if let Ok(layout) = solve_layout(&self.current_spec) {
             self.layout = layout;
         }
+        self.hovered_point = None;
         self.status_message = Some("View reset".to_string());
     }
 
@@ -600,30 +963,21 @@ impl ViewerState {
         self.status_message = Some(if next { "Grid: ON" } else { "Grid: OFF" }.to_string());
     }
 
-    /// Export the current figure to `plotato_export.png` in `export_dir` (or CWD),
-    /// recording a human-readable confirmation in `status_message`.
-    pub fn export_default_png(&mut self) -> Result<PathBuf, String> {
-        self.export_default_format("png")
-    }
-
-    /// Export the current figure to `plotato_export.svg` in `export_dir` (or CWD),
-    /// recording a human-readable confirmation in `status_message`.
-    pub fn export_default_svg(&mut self) -> Result<PathBuf, String> {
-        self.export_default_format("svg")
-    }
-
-    /// Export the current figure to `plotato_export.pdf` in `export_dir` (or CWD),
-    /// recording a human-readable confirmation in `status_message`.
-    pub fn export_default_pdf(&mut self) -> Result<PathBuf, String> {
-        self.export_default_format("pdf")
-    }
-
-    fn export_default_format(&mut self, ext: &str) -> Result<PathBuf, String> {
-        let file_name = format!("plotato_export.{ext}");
-        let path = match &self.export_dir {
-            Some(dir) => dir.join(&file_name),
-            None => PathBuf::from(&file_name),
-        };
+    /// Export the current (zoomed/panned) figure view in `format` into `dir`, picking a
+    /// non-clobbering filename (`plotato_export.<ext>`, `plotato_export_1.<ext>`, ...).
+    ///
+    /// Records a human-readable confirmation or error toast in `status_message`.
+    pub fn export_current_view(
+        &mut self,
+        format: ExportFormat,
+        dir: &Path,
+    ) -> Result<PathBuf, String> {
+        let path = next_available_export_path(dir, "plotato_export", format.extension());
+        let file_name = path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .unwrap_or("plotato_export")
+            .to_string();
         match self.export_to_path_bytes(&path) {
             Ok(bytes) => {
                 self.status_message =
@@ -636,6 +990,33 @@ impl ViewerState {
                 Err(msg)
             }
         }
+    }
+
+    fn default_export_dir(&self) -> PathBuf {
+        self.export_dir
+            .clone()
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
+    }
+
+    /// Export the current figure to a non-clobbering `.png` file in `export_dir` (or CWD),
+    /// recording a human-readable confirmation in `status_message`.
+    pub fn export_default_png(&mut self) -> Result<PathBuf, String> {
+        let dir = self.default_export_dir();
+        self.export_current_view(ExportFormat::Png, &dir)
+    }
+
+    /// Export the current figure to a non-clobbering `.svg` file in `export_dir` (or CWD),
+    /// recording a human-readable confirmation in `status_message`.
+    pub fn export_default_svg(&mut self) -> Result<PathBuf, String> {
+        let dir = self.default_export_dir();
+        self.export_current_view(ExportFormat::Svg, &dir)
+    }
+
+    /// Export the current figure to a non-clobbering `.pdf` file in `export_dir` (or CWD),
+    /// recording a human-readable confirmation in `status_message`.
+    pub fn export_default_pdf(&mut self) -> Result<PathBuf, String> {
+        let dir = self.default_export_dir();
+        self.export_current_view(ExportFormat::Pdf, &dir)
     }
 
     /// Export the current figure to `.svg`, `.pdf`, `.typ`, `.html`, `.png`, or `.json`.
@@ -702,6 +1083,45 @@ impl ViewerState {
         };
 
         Ok(bytes_written)
+    }
+}
+
+fn capture_spec_snapshot(spec: &FigureSpec) -> ViewSnapshot {
+    let axes = spec
+        .axes
+        .iter()
+        .map(|ax| {
+            let camera = match &ax.projection {
+                AxesProjection::ThreeD(cam) | AxesProjection::Globe3D { camera: cam, .. } => {
+                    Some(cam.clone())
+                }
+                _ => None,
+            };
+            AxesViewSnapshot {
+                axes_id: ax.id,
+                xlim: ax.config.xlim,
+                ylim: ax.config.ylim,
+                camera,
+            }
+        })
+        .collect();
+    ViewSnapshot { axes }
+}
+
+/// Pick the next non-colliding export filename in `dir`:
+/// `<stem>.<ext>`, then `<stem>_1.<ext>`, `<stem>_2.<ext>`, ...
+pub fn next_available_export_path(dir: &Path, stem: &str, ext: &str) -> PathBuf {
+    let first = dir.join(format!("{stem}.{ext}"));
+    if !first.exists() {
+        return first;
+    }
+    let mut index = 1usize;
+    loop {
+        let candidate = dir.join(format!("{stem}_{index}.{ext}"));
+        if !candidate.exists() {
+            return candidate;
+        }
+        index += 1;
     }
 }
 
@@ -1260,5 +1680,504 @@ fn inverse_project_geo_numeric(
         Some((wrap_lon_180(lon), lat.clamp(-90.0, 90.0)))
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use plotato_style::{Color, MarkerShape};
+
+    fn make_2d_state() -> ViewerState {
+        let mut fig = FigureSpec::subplots(1, 1).with_suptitle("History & Hover Test");
+        fig.add_line(
+            0,
+            vec![0.0, 2.0, 4.0, 6.0, 8.0, 10.0],
+            vec![1.0, 3.0, 2.0, 5.0, 4.0, 7.0],
+            Some("Signal"),
+        )
+        .unwrap();
+        let ax = fig.axes_mut(0).unwrap();
+        ax.set_xlim(0.0, 10.0).set_ylim(0.0, 10.0);
+        ViewerState::new(fig).unwrap()
+    }
+
+    #[test]
+    fn view_history_2d_undo_redo_and_branch_clear() {
+        let mut state = make_2d_state();
+        assert!(!state.can_undo());
+        assert!(!state.can_redo());
+        assert!(!state.undo_view());
+        assert!(!state.redo_view());
+        assert_eq!(state.history_cap(), DEFAULT_VIEW_HISTORY_CAP);
+
+        let pb = state.layout.axes[0].plot_box;
+        let cx = pb.center_x();
+        let cy = pb.center_y();
+
+        // Step 1: zoom in 0.5x -> [2.5, 7.5] x [2.5, 7.5]
+        assert!(state.zoom_at(cx, cy, 0.5));
+        assert!(state.can_undo());
+        assert!(!state.can_redo());
+        assert_eq!(state.undo_len(), 1);
+        let z1_xlim = state.current_spec.axes[0].config.xlim.unwrap();
+
+        // Step 2: pan right by 20% -> [1.5, 6.5]
+        assert!(state.drag(cx, cy, pb.width * 0.2, 0.0));
+        assert_eq!(state.undo_len(), 2);
+        let p1_xlim = state.current_spec.axes[0].config.xlim.unwrap();
+        assert!((p1_xlim.0 - 1.5).abs() < 1e-6 && (p1_xlim.1 - 6.5).abs() < 1e-6);
+
+        // Undo pan -> back to zoom 1
+        assert!(state.undo_view());
+        assert_eq!(state.current_spec.axes[0].config.xlim, Some(z1_xlim));
+        assert!(state.can_undo());
+        assert!(state.can_redo());
+        assert_eq!(state.undo_len(), 1);
+        assert_eq!(state.redo_len(), 1);
+        assert_eq!(state.status_message(), Some("View: Back"));
+
+        // Undo zoom -> back to original [0, 10]
+        assert!(state.undo_view());
+        assert_eq!(state.current_spec.axes[0].config.xlim, Some((0.0, 10.0)));
+        assert_eq!(state.current_spec.axes[0].config.ylim, Some((0.0, 10.0)));
+        assert!(!state.can_undo());
+        assert!(state.can_redo());
+        assert_eq!(state.redo_len(), 2);
+
+        // Redo zoom -> back to z1
+        assert!(state.redo_view());
+        assert_eq!(state.current_spec.axes[0].config.xlim, Some(z1_xlim));
+        assert_eq!(state.status_message(), Some("View: Forward"));
+
+        // New interaction clears redo branch
+        assert!(state.zoom_at(cx, cy, 0.5));
+        assert!(!state.can_redo());
+        assert_eq!(state.redo_len(), 0);
+        assert_eq!(state.undo_len(), 2);
+    }
+
+    #[test]
+    fn view_history_reset_is_undoable() {
+        let mut state = make_2d_state();
+        let pb = state.layout.axes[0].plot_box;
+
+        // Reset on unmodified view does not push a spurious entry
+        state.reset_view();
+        assert!(!state.can_undo());
+
+        // Zoom in, then accidentally reset
+        assert!(state.zoom_at(pb.center_x(), pb.center_y(), 0.5));
+        let zoomed_x = state.current_spec.axes[0].config.xlim;
+        let zoomed_y = state.current_spec.axes[0].config.ylim;
+        assert_eq!(state.undo_len(), 1);
+
+        state.reset_view();
+        assert_eq!(state.current_spec.axes[0].config.xlim, Some((0.0, 10.0)));
+        assert_eq!(state.current_spec.axes[0].config.ylim, Some((0.0, 10.0)));
+        assert_eq!(state.status_message(), Some("View reset"));
+        assert!(state.can_undo());
+        assert_eq!(state.undo_len(), 2);
+
+        // Undo recovers the zoomed view before accidental reset
+        assert!(state.undo_view());
+        assert_eq!(state.current_spec.axes[0].config.xlim, zoomed_x);
+        assert_eq!(state.current_spec.axes[0].config.ylim, zoomed_y);
+
+        // Redo re-applies the reset view
+        assert!(state.redo_view());
+        assert_eq!(state.current_spec.axes[0].config.xlim, Some((0.0, 10.0)));
+        assert_eq!(state.current_spec.axes[0].config.ylim, Some((0.0, 10.0)));
+    }
+
+    #[test]
+    fn view_history_3d_and_globe_camera_undo_redo() {
+        let mut fig = FigureSpec::subplots(1, 2);
+        fig.axes[0].projection = AxesProjection::ThreeD(Camera3D {
+            elev_deg: 25.0,
+            azim_deg: -45.0,
+            distance: 2.5,
+            ..Camera3D::default()
+        });
+        fig.axes[1].projection = AxesProjection::Globe3D {
+            camera: Camera3D {
+                elev_deg: 15.0,
+                azim_deg: 10.0,
+                distance: 3.0,
+                ..Camera3D::default()
+            },
+            show_coastlines: true,
+            show_graticules: true,
+            ocean_color: Color::from_hex("#2b5b84").unwrap(),
+            land_color: Color::from_hex("#7ea870").unwrap(),
+            show_borders: false,
+            show_rivers: false,
+        };
+
+        let mut state = ViewerState::new(fig).unwrap();
+        let pb0 = state.layout.axes[0].plot_box;
+        let pb1 = state.layout.axes[1].plot_box;
+
+        assert!(state.drag(pb0.center_x(), pb0.center_y(), 20.0, 10.0));
+        assert!(state.zoom_at(pb0.center_x(), pb0.center_y(), 0.8));
+        assert!(state.drag(pb1.center_x(), pb1.center_y(), -10.0, 5.0));
+        assert_eq!(state.undo_len(), 3);
+
+        // Undo Globe3D drag
+        assert!(state.undo_view());
+        if let AxesProjection::Globe3D { camera, .. } = &state.current_spec.axes[1].projection {
+            assert!((camera.azim_deg - 10.0).abs() < 1e-6);
+            assert!((camera.elev_deg - 15.0).abs() < 1e-6);
+        } else {
+            panic!("expected Globe3D");
+        }
+
+        // Undo ThreeD distance zoom
+        assert!(state.undo_view());
+        if let AxesProjection::ThreeD(cam) = &state.current_spec.axes[0].projection {
+            assert!((cam.distance - 2.5).abs() < 1e-6);
+            assert!((cam.azim_deg - (-57.0)).abs() < 1e-6);
+        } else {
+            panic!("expected ThreeD");
+        }
+
+        // Undo ThreeD orbit -> back to initial camera
+        assert!(state.undo_view());
+        if let AxesProjection::ThreeD(cam) = &state.current_spec.axes[0].projection {
+            assert!((cam.azim_deg - (-45.0)).abs() < 1e-6);
+            assert!((cam.elev_deg - 25.0).abs() < 1e-6);
+        } else {
+            panic!("expected ThreeD");
+        }
+
+        // Redo restores orbit
+        assert!(state.redo_view());
+        if let AxesProjection::ThreeD(cam) = &state.current_spec.axes[0].projection {
+            assert!((cam.azim_deg - (-57.0)).abs() < 1e-6);
+            assert!((cam.elev_deg - 31.0).abs() < 1e-6);
+        } else {
+            panic!("expected ThreeD");
+        }
+    }
+
+    #[test]
+    fn view_history_cap_eviction_and_deduplication() {
+        let mut state = make_2d_state().with_history_cap(3);
+        assert_eq!(state.history_cap(), 3);
+
+        // Duplicate consecutive push_view_snapshot calls collapse to 1
+        state.push_view_snapshot();
+        state.push_view_snapshot();
+        assert_eq!(state.undo_len(), 1);
+
+        // Push 5 distinct views -> only the 3 most recent remain
+        for i in 1..=5 {
+            state.current_spec.axes[0].config.xlim = Some((i as f64, i as f64 + 10.0));
+            state.push_view_snapshot();
+        }
+        assert_eq!(state.undo_len(), 3);
+
+        // Undo pops 5, then 4, then 3 (earliest entries were evicted)
+        state.current_spec.axes[0].config.xlim = Some((99.0, 109.0));
+        assert!(state.undo_view());
+        assert_eq!(state.current_spec.axes[0].config.xlim, Some((5.0, 15.0)));
+        assert!(state.undo_view());
+        assert_eq!(state.current_spec.axes[0].config.xlim, Some((4.0, 14.0)));
+        assert!(state.undo_view());
+        assert_eq!(state.current_spec.axes[0].config.xlim, Some((3.0, 13.0)));
+        assert!(!state.undo_view());
+
+        // Reducing cap trims existing redo stack
+        assert_eq!(state.redo_len(), 3);
+        state.set_history_cap(1);
+        assert_eq!(state.redo_len(), 1);
+
+        // Cap of 0 disables recording
+        state.set_history_cap(0);
+        assert_eq!(state.undo_len(), 0);
+        assert_eq!(state.redo_len(), 0);
+        state.push_view_snapshot();
+        assert!(!state.can_undo());
+    }
+
+    #[test]
+    fn nearest_data_point_scans_all_five_series_kinds() {
+        let mut fig = FigureSpec::subplots(1, 2);
+        let c = Color::from_hex("#2b5b84").unwrap();
+
+        // Subplot 0: Line, Scatter, vertical Bar (with bottom), horizontal Bar, ErrorBar, Stem
+        fig.add_line(0, vec![1.0, 2.0], vec![1.0, 2.0], Some("LineA"))
+            .unwrap();
+        fig.axes[0].add_series(SeriesSpec::Scatter {
+            x: vec![4.0],
+            y: vec![4.0],
+            sizes: vec![20.0],
+            color: c,
+            c_values: None,
+            colormap: None,
+            vmin: None,
+            vmax: None,
+            marker: MarkerShape::Circle,
+            edgecolor: None,
+            edgewidth: 0.0,
+            alpha: 1.0,
+            label: None,
+            zorder: 2,
+        });
+        fig.axes[0].add_series(SeriesSpec::Bar {
+            positions: vec![6.0],
+            heights: vec![3.0],
+            bottoms: Some(vec![1.5]),
+            width: 0.8,
+            horizontal: false,
+            color: c,
+            edgecolor: None,
+            edgewidth: 0.0,
+            alpha: 1.0,
+            label: Some("VertBar".to_string()),
+            category_labels: None,
+            hatch: Default::default(),
+            zorder: 2,
+        });
+        fig.axes[0].add_series(SeriesSpec::Bar {
+            positions: vec![8.0],
+            heights: vec![2.5],
+            bottoms: Some(vec![5.0]),
+            width: 0.8,
+            horizontal: true,
+            color: c,
+            edgecolor: None,
+            edgewidth: 0.0,
+            alpha: 1.0,
+            label: Some("HorizBar".to_string()),
+            category_labels: None,
+            hatch: Default::default(),
+            zorder: 2,
+        });
+        fig.axes[0].add_series(SeriesSpec::ErrorBar {
+            x: vec![2.5],
+            y: vec![7.5],
+            xerr: None,
+            yerr: Some(vec![0.4]),
+            color: c,
+            linewidth: 1.5,
+            capsize: 3.0,
+            marker: MarkerShape::Circle,
+            markersize: 4.0,
+            alpha: 1.0,
+            label: Some("ErrSeries".to_string()),
+            zorder: 2,
+        });
+        fig.axes[0].add_series(SeriesSpec::Stem {
+            x: vec![9.0],
+            y: vec![2.0],
+            baseline: 0.0,
+            line_color: c,
+            marker_color: c,
+            linewidth: 1.2,
+            markersize: 5.0,
+            alpha: 1.0,
+            label: Some("StemSeries".to_string()),
+            zorder: 2,
+        });
+        fig.axes[0].set_xlim(0.0, 10.0).set_ylim(0.0, 10.0);
+
+        // Subplot 1 has its own distinct point so cross-axes leakage is tested
+        fig.add_line(1, vec![5.0], vec![5.0], Some("OtherSubplot"))
+            .unwrap();
+        fig.axes[1].set_xlim(0.0, 10.0).set_ylim(0.0, 10.0);
+
+        let state = ViewerState::new(fig).unwrap();
+
+        // 1. Line point
+        let hit = state
+            .nearest_data_point(0, 2.05, 1.98, 10.0, 10.0)
+            .expect("should hit LineA[1]");
+        assert_eq!(hit.series_label.as_deref(), Some("LineA"));
+        assert_eq!(hit.point_index, 1);
+        assert_eq!((hit.x, hit.y), (2.0, 2.0));
+        assert!(
+            hit.format_readout()
+                .starts_with("LineA[1]: (2.0000, 2.0000)")
+        );
+
+        // 2. Unlabeled Scatter point uses fallback series label
+        let hit = state
+            .nearest_data_point(0, 4.1, 4.0, 10.0, 10.0)
+            .expect("should hit Scatter[0]");
+        assert_eq!(hit.series_index, 1);
+        assert_eq!(hit.series_label, None);
+        assert_eq!(hit.point_index, 0);
+        assert_eq!(hit.format_readout(), "series 1[0]: (4.0000, 4.0000)");
+
+        // 3. Vertical Bar top (position=6.0, bottom+height=4.5)
+        let hit = state
+            .nearest_data_point(0, 6.0, 4.55, 10.0, 10.0)
+            .expect("should hit VertBar[0]");
+        assert_eq!(hit.series_label.as_deref(), Some("VertBar"));
+        assert_eq!((hit.x, hit.y), (6.0, 4.5));
+
+        // 4. Horizontal Bar tip (x=bottom+height=7.5, y=position=8.0)
+        let hit = state
+            .nearest_data_point(0, 7.55, 8.0, 10.0, 10.0)
+            .expect("should hit HorizBar[0]");
+        assert_eq!(hit.series_label.as_deref(), Some("HorizBar"));
+        assert_eq!((hit.x, hit.y), (7.5, 8.0));
+
+        // 5. ErrorBar point
+        let hit = state
+            .nearest_data_point(0, 2.5, 7.45, 10.0, 10.0)
+            .expect("should hit ErrSeries[0]");
+        assert_eq!(hit.series_label.as_deref(), Some("ErrSeries"));
+        assert_eq!((hit.x, hit.y), (2.5, 7.5));
+
+        // 6. Stem point
+        let hit = state
+            .nearest_data_point(0, 9.02, 2.02, 10.0, 10.0)
+            .expect("should hit StemSeries[0]");
+        assert_eq!(hit.series_label.as_deref(), Some("StemSeries"));
+        assert_eq!((hit.x, hit.y), (9.0, 2.0));
+
+        // Outside 3% tolerance returns None (point (5, 5) is on subplot 1, not subplot 0)
+        assert!(state.nearest_data_point(0, 5.0, 5.0, 10.0, 10.0).is_none());
+        let hit1 = state
+            .nearest_data_point(1, 5.0, 5.0, 10.0, 10.0)
+            .expect("subplot 1 should hit OtherSubplot[0]");
+        assert_eq!(hit1.series_label.as_deref(), Some("OtherSubplot"));
+
+        // Invalid spans or NaN coordinates return None
+        assert!(state.nearest_data_point(0, 2.0, 2.0, 0.0, 10.0).is_none());
+        assert!(
+            state
+                .nearest_data_point(0, f64::NAN, 2.0, 10.0, 10.0)
+                .is_none()
+        );
+        assert!(state.nearest_data_point(99, 2.0, 2.0, 10.0, 10.0).is_none());
+    }
+
+    #[test]
+    fn update_cursor_populates_and_clears_hovered_point() {
+        let mut state = make_2d_state();
+        let pb = state.layout.axes[0].plot_box;
+
+        // Data point (4.0, 2.0) in [0, 10] x [0, 10] maps to (0.4, 0.2 from bottom)
+        let px = pb.x + 0.4 * pb.width;
+        let py = pb.y + (1.0 - 0.2) * pb.height;
+        state.update_cursor(px, py);
+        let hovered = state
+            .hovered_point()
+            .expect("cursor over (4, 2) should snap");
+        assert_eq!(hovered.series_label.as_deref(), Some("Signal"));
+        assert_eq!(hovered.point_index, 2);
+        assert_eq!((hovered.x, hovered.y), (4.0, 2.0));
+
+        // Far from any point -> hovered_point clears, cursor_readout stays populated
+        let far_x = pb.x + 0.5 * pb.width;
+        let far_y = pb.y + 0.1 * pb.height; // y = 9.0
+        state.update_cursor(far_x, far_y);
+        assert!(state.cursor_readout().is_some());
+        assert!(state.hovered_point().is_none());
+
+        // Outside plot box -> both clear
+        state.update_cursor(-5.0, -5.0);
+        assert!(state.cursor_readout().is_none());
+        assert!(state.hovered_point().is_none());
+    }
+
+    #[test]
+    fn export_current_view_uses_zoomed_spec_and_increments_filenames() {
+        let mut state = make_2d_state();
+        state.dpi = 96.0;
+        let pb = state.layout.axes[0].plot_box;
+
+        // Zoom in so exported SVG reflects zoomed view bounds (not original bounds)
+        assert!(state.zoom_at(pb.center_x(), pb.center_y(), 0.5));
+        let (x0, x1) = state.current_spec.axes[0].config.xlim.unwrap();
+        assert!((x0 - 2.5).abs() < 1e-6 && (x1 - 7.5).abs() < 1e-6);
+
+        let tmp = std::env::temp_dir().join(format!(
+            "plotato_window_export_current_view_{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        // First SVG -> plotato_export.svg
+        let svg1 = state
+            .export_current_view(ExportFormat::Svg, &tmp)
+            .expect("first SVG export");
+        assert_eq!(svg1, tmp.join("plotato_export.svg"));
+        let svg1_text = std::fs::read_to_string(&svg1).unwrap();
+        assert!(svg1_text.starts_with("<svg"));
+        assert!(
+            state
+                .status_message()
+                .unwrap()
+                .starts_with("Saved plotato_export.svg (")
+        );
+
+        // Second SVG in same directory -> plotato_export_1.svg (does not clobber first)
+        let svg2 = state
+            .export_current_view(ExportFormat::Svg, &tmp)
+            .expect("second SVG export");
+        assert_eq!(svg2, tmp.join("plotato_export_1.svg"));
+        assert!(
+            state
+                .status_message()
+                .unwrap()
+                .starts_with("Saved plotato_export_1.svg (")
+        );
+
+        // Reset view and export SVG again -> differs from zoomed SVG
+        state.reset_view();
+        let svg_reset = state
+            .export_current_view(ExportFormat::Svg, &tmp)
+            .expect("third SVG export");
+        assert_eq!(svg_reset, tmp.join("plotato_export_2.svg"));
+        let svg_reset_text = std::fs::read_to_string(&svg_reset).unwrap();
+        assert_ne!(
+            svg1_text, svg_reset_text,
+            "zoomed SVG export should differ from reset SVG export"
+        );
+
+        // PDF export
+        let pdf1 = state
+            .export_current_view(ExportFormat::Pdf, &tmp)
+            .expect("PDF export");
+        assert_eq!(pdf1, tmp.join("plotato_export.pdf"));
+        assert!(std::fs::read(&pdf1).unwrap().starts_with(b"%PDF-"));
+        assert!(
+            state
+                .status_message()
+                .unwrap()
+                .starts_with("Saved plotato_export.pdf (")
+        );
+
+        // PNG export
+        let png1 = state
+            .export_current_view(ExportFormat::Png, &tmp)
+            .expect("PNG export");
+        assert_eq!(png1, tmp.join("plotato_export.png"));
+        assert!(
+            std::fs::read(&png1)
+                .unwrap()
+                .starts_with(b"\x89PNG\r\n\x1a\n")
+        );
+        assert!(
+            state
+                .status_message()
+                .unwrap()
+                .starts_with("Saved plotato_export.png (")
+        );
+
+        // Non-existent target directory surfaces clean error toast
+        let missing = tmp.join("does_not_exist_subdir");
+        let err = state
+            .export_current_view(ExportFormat::Svg, &missing)
+            .unwrap_err();
+        assert!(!err.is_empty());
+        assert!(state.status_message().unwrap().starts_with("Export error:"));
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }

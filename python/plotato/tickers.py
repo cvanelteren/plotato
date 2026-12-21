@@ -104,6 +104,8 @@ class AutoLocator(MaxNLocator):
         super().__init__(nbins=nbins)
 
     def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        if self.nbins != 7:
+            return {"kind": "maxn", "nbins": int(self.nbins)}
         return {"kind": "auto"}
 
 
@@ -409,6 +411,208 @@ class LatitudeLocator(DegreeLocator):
     _max_bound = 90.0
 
 
+class DateLocator(BaseLocator):
+    """Calendar-aware Unix-seconds datetime tick locator."""
+
+    def __init__(
+        self,
+        interval: str | None = None,
+        *,
+        count: int | None = None,
+    ) -> None:
+        self.interval: str | None = str(interval) if interval is not None else None
+        if count is not None:
+            cnt = int(count)
+            if cnt < 1:
+                raise ValueError(f"DateLocator count must be >= 1, got {count!r}")
+            self.count: int | None = cnt
+        else:
+            self.count = None
+
+    def tick_values(self, vmin: float, vmax: float) -> list[float]:
+        lo, hi = _normalize_bounds(vmin, vmax)
+        if lo == hi:
+            return [_clean_float(lo)]
+        target = self.count if self.count is not None else 6
+        utc = _dt.timezone.utc
+        try:
+            t_start = _dt.datetime.fromtimestamp(lo, tz=utc)
+            t_end = _dt.datetime.fromtimestamp(hi, tz=utc)
+        except (OverflowError, OSError, ValueError):
+            return MaxNLocator(nbins=max(1, target)).tick_values(lo, hi)
+
+        span = hi - lo
+        unit = self.interval.strip().lower() if self.interval is not None else None
+
+        if unit is None:
+            if span >= 360.0 * 86400.0 * 3.0:
+                unit = "year"
+            elif span >= 45.0 * 86400.0:
+                unit = "month"
+            elif span >= 2.0 * 86400.0:
+                unit = "day"
+            elif span >= 3.0 * 3600.0:
+                unit = "hour"
+            elif span >= 120.0:
+                unit = "minute"
+            else:
+                unit = "second"
+
+        def _collect_years(step: int) -> list[float]:
+            y0 = (t_start.year // step) * step
+            out: list[float] = []
+            y = y0
+            iters = 0
+            while y <= t_end.year + step and iters < 5000:
+                iters += 1
+                try:
+                    dt_c = _dt.datetime(y, 1, 1, tzinfo=utc)
+                except ValueError:
+                    y += step
+                    continue
+                ts = dt_c.timestamp()
+                if ts > hi + 1e-6:
+                    break
+                if ts >= lo - 1e-6:
+                    out.append(_clean_float(ts))
+                y += step
+            return out
+
+        def _collect_months(step: int) -> list[float]:
+            aligned_m = ((t_start.month - 1) // step) * step + 1
+            y, m = t_start.year, aligned_m
+            out: list[float] = []
+            iters = 0
+            while iters < 5000:
+                iters += 1
+                try:
+                    dt_c = _dt.datetime(y, m, 1, tzinfo=utc)
+                except ValueError:
+                    y, m = _add_months(y, m, step)
+                    continue
+                ts = dt_c.timestamp()
+                if ts > hi + 1e-6:
+                    break
+                if ts >= lo - 1e-6:
+                    out.append(_clean_float(ts))
+                y, m = _add_months(y, m, step)
+                if y > t_end.year + 2:
+                    break
+            return out
+
+        def _collect_fixed_delta(
+            base_dt: _dt.datetime, delta_secs: float
+        ) -> list[float]:
+            out: list[float] = []
+            cur = base_dt.timestamp()
+            if cur < lo - 1e-6:
+                k = math.ceil((lo - cur - 1e-6) / delta_secs)
+                cur += k * delta_secs
+            iters = 0
+            while cur <= hi + 1e-6 and iters < 5000:
+                iters += 1
+                out.append(_clean_float(cur))
+                cur += delta_secs
+            return out
+
+        candidates: list[list[float]] = []
+        explicit = self.interval is not None
+        explicit_step = self.count if (explicit and self.count is not None) else None
+
+        if unit in ("year", "years", "y"):
+            steps = (
+                [explicit_step]
+                if explicit_step is not None
+                else _generate_year_steps(max(1.0, float(t_end.year - t_start.year)))
+            )
+            for s in steps:
+                cand = _collect_years(s)
+                if cand:
+                    candidates.append(cand)
+        elif unit in ("month", "months", "m", "mo"):
+            steps = (
+                [explicit_step] if explicit_step is not None else [1, 2, 3, 4, 6, 12]
+            )
+            for s in steps:
+                cand = _collect_months(s)
+                if cand:
+                    candidates.append(cand)
+        elif unit in ("week", "weeks", "w"):
+            base = _dt.datetime(t_start.year, t_start.month, t_start.day, tzinfo=utc)
+            base -= _dt.timedelta(days=base.weekday())
+            steps = [explicit_step] if explicit_step is not None else [1, 2, 4]
+            for s in steps:
+                cand = _collect_fixed_delta(base, s * 7.0 * 86400.0)
+                if cand:
+                    candidates.append(cand)
+        elif unit in ("day", "days", "d"):
+            base = _dt.datetime(t_start.year, t_start.month, t_start.day, tzinfo=utc)
+            steps = (
+                [explicit_step]
+                if explicit_step is not None
+                else [1, 2, 3, 4, 5, 7, 10, 14]
+            )
+            for s in steps:
+                cand = _collect_fixed_delta(base, s * 86400.0)
+                if cand:
+                    candidates.append(cand)
+        elif unit in ("hour", "hours", "h"):
+            base = _dt.datetime(t_start.year, t_start.month, t_start.day, tzinfo=utc)
+            steps = (
+                [explicit_step] if explicit_step is not None else [1, 2, 3, 4, 6, 8, 12]
+            )
+            for s in steps:
+                cand = _collect_fixed_delta(base, s * 3600.0)
+                if cand:
+                    candidates.append(cand)
+        elif unit in ("minute", "minutes", "min"):
+            base = _dt.datetime(
+                t_start.year, t_start.month, t_start.day, t_start.hour, tzinfo=utc
+            )
+            steps = (
+                [explicit_step]
+                if explicit_step is not None
+                else [1, 2, 5, 10, 15, 20, 30]
+            )
+            for s in steps:
+                cand = _collect_fixed_delta(base, s * 60.0)
+                if cand:
+                    candidates.append(cand)
+        else:
+            base = _dt.datetime(
+                t_start.year,
+                t_start.month,
+                t_start.day,
+                t_start.hour,
+                t_start.minute,
+                tzinfo=utc,
+            )
+            steps = (
+                [explicit_step]
+                if explicit_step is not None
+                else [1, 2, 5, 10, 15, 20, 30]
+            )
+            for s in steps:
+                cand = _collect_fixed_delta(base, float(s))
+                if cand:
+                    candidates.append(cand)
+
+        chosen = _pick_best_tick_candidates(candidates, max(2, target))
+        if chosen:
+            return chosen
+        return MaxNLocator(nbins=max(1, target)).tick_values(lo, hi)
+
+    def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        return {
+            "kind": "datetime",
+            "interval": self.interval,
+            "count": self.count,
+        }
+
+    def __repr__(self) -> str:
+        return f"DateLocator(interval={self.interval!r}, count={self.count!r})"
+
+
 class CFDatetimeLocator(MaxNLocator):
     """CF-convention datetime tick locator compatible with numeric time coordinates."""
 
@@ -696,31 +900,101 @@ class LogFormatter(SciFormatter):
         self.base = b
         self.labelOnlyBase = bool(labelOnlyBase)
         self.minor_thresholds = minor_thresholds
-        self.linthresh = linthresh
+        self.linthresh = float(linthresh) if linthresh is not None else None
         self.tickrange = tickrange
+        self._numdec: float | None = None
+        self._linear_fmt = AutoFormatter()
+
+    def format_ticks(self, values: Sequence[float]) -> list[str]:
+        prev_numdec = self._numdec
+        try:
+            if self.minor_thresholds is not None:
+                pos_vals = [
+                    abs(float(v))
+                    for v in values
+                    if math.isfinite(float(v)) and abs(float(v)) > 0.0
+                ]
+                if len(pos_vals) >= 2:
+                    lo = min(pos_vals)
+                    hi = max(pos_vals)
+                    self._numdec = (
+                        math.log(hi, self.base) - math.log(lo, self.base)
+                        if hi > lo
+                        else 0.0
+                    )
+                else:
+                    self._numdec = 0.0
+            return [self.format_data(float(v), pos=i) for i, v in enumerate(values)]
+        finally:
+            self._numdec = prev_numdec
 
     def format_data(self, val: float, pos: int | None = None) -> str:
         v = float(val)
         if not math.isfinite(v):
             return ""
-        if self.base == 10.0:
-            return super().format_data(v, pos=pos)
+        if self.tickrange is not None:
+            r0, r1 = float(self.tickrange[0]), float(self.tickrange[1])
+            lo, hi = (r0, r1) if r0 <= r1 else (r1, r0)
+            if v < lo - 1e-12 or v > hi + 1e-12:
+                return ""
+        if self.linthresh is not None and abs(v) < self.linthresh - 1e-12:
+            return self._linear_fmt.format_data(v, pos=pos)
         if abs(v) < 1e-15:
-            return "0"
+            return "" if (self.labelOnlyBase and self.linthresh is None) else "0"
         sign = "-" if v < 0.0 else ""
         av = abs(v)
         exp = math.log(av, self.base)
         nearest = round(exp)
-        if abs(exp - nearest) < 1e-6:
+        is_decade = abs(exp - nearest) < 1e-6
+        if is_decade:
             if nearest == 0:
                 return f"{sign}1"
             base_str = _trim_decimal_str(f"{self.base:g}")
             exp_sup = str(int(nearest)).translate(_SUPERSCRIPTS)
             return f"{sign}{base_str}{exp_sup}"
-        return super().format_data(v, pos=pos)
+        if self.labelOnlyBase:
+            return ""
+        if self.minor_thresholds is not None:
+            t_all, t_few = (
+                float(self.minor_thresholds[0]),
+                float(self.minor_thresholds[1]),
+            )
+            if t_all <= 0.0 and t_few <= 0.0:
+                return ""
+            if self._numdec is not None:
+                if self._numdec > t_all:
+                    return ""
+                if self._numdec > t_few:
+                    floor_exp = math.floor(exp + 1e-9)
+                    mant = av / (self.base**floor_exp)
+                    nearest_m = round(mant)
+                    if abs(mant - nearest_m) > 1e-6:
+                        return ""
+                    allowed = (2, 5) if self.base == 10.0 else (2,)
+                    if nearest_m not in allowed:
+                        return ""
+            elif t_all <= 0.0:
+                return ""
+        if self.base == 10.0:
+            return super().format_data(v, pos=pos)
+        return self._linear_fmt.format_data(v, pos=pos)
+
+    def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        if (
+            self.base != 10.0
+            or self.labelOnlyBase
+            or self.minor_thresholds is not None
+            or self.linthresh is not None
+            or self.tickrange is not None
+        ):
+            return None
+        return super().to_plotato_spec()
 
     def __repr__(self) -> str:
-        return f"LogFormatter(base={self.base!r}, precision={self.precision!r})"
+        return (
+            f"LogFormatter(base={self.base!r}, labelOnlyBase={self.labelOnlyBase!r}, "
+            f"precision={self.precision!r})"
+        )
 
 
 class SigFigFormatter(BaseFormatter):
@@ -985,6 +1259,194 @@ def _is_cftime_obj(obj: Any) -> bool:
         and hasattr(obj, "day")
         and hasattr(obj, "strftime")
     )
+
+
+_UNAMBIGUOUS_STRFTIME_RE = re.compile(r"%(?:[-#])?[YymbBHIMSpAjJZzFT]")
+_ALL_STRFTIME_RE = re.compile(r"%(?:[-#])?[YymbBdHIMSpAaJjZzFTcXx]")
+
+
+def _is_strftime_format(spec: str) -> bool:
+    """Return True if `spec` looks like a strftime date/time format string.
+
+    Bare numeric printf directives (`%d`, `%x`, `%X`, `%c`, `%a`) stay on
+    `_TemplateFormatter` so `Formatter("%d")(42)` formats `'42'` rather than
+    treating `42` as a Unix timestamp.
+    """
+    cleaned = spec.replace("%%", "")
+    if _UNAMBIGUOUS_STRFTIME_RE.search(cleaned) is not None:
+        return True
+    # Allow ambiguous directives like %d/%a/%x only when paired with another date/time directive.
+    return len(_ALL_STRFTIME_RE.findall(cleaned)) >= 2
+
+
+class DateFormatter(BaseFormatter):
+    """Unix-seconds datetime tick formatter with optional `strftime` format and timezone offset."""
+
+    def __init__(
+        self,
+        fmt: str | None = None,
+        *,
+        tz_offset_secs: int = 0,
+    ) -> None:
+        self.fmt: str | None = str(fmt) if fmt is not None else None
+        self.tz_offset_secs: int = int(tz_offset_secs)
+        self._tz = _dt.timezone(_dt.timedelta(seconds=self.tz_offset_secs))
+
+    def _to_datetime(self, val: Any) -> _dt.datetime | None:
+        try:
+            v = float(val)
+        except (TypeError, ValueError):
+            return None
+        if not math.isfinite(v):
+            return None
+        try:
+            return _dt.datetime.fromtimestamp(v, tz=self._tz)
+        except (OverflowError, OSError, ValueError):
+            return None
+
+    def _adaptive_single_fmt(self, dt_obj: _dt.datetime) -> str:
+        if dt_obj.hour == 0 and dt_obj.minute == 0 and dt_obj.second == 0:
+            return "%Y-%m-%d"
+        if dt_obj.second == 0:
+            return "%Y-%m-%d %H:%M"
+        return "%Y-%m-%d %H:%M:%S"
+
+    def format_data(self, val: float, pos: int | None = None) -> str:
+        dt_obj = self._to_datetime(val)
+        if dt_obj is None:
+            return ""
+        eff_fmt = (
+            self.fmt if self.fmt is not None else self._adaptive_single_fmt(dt_obj)
+        )
+        return dt_obj.strftime(eff_fmt)
+
+    def format_ticks(self, values: Sequence[float]) -> list[str]:
+        if self.fmt is not None:
+            return [self.format_data(float(v), pos=i) for i, v in enumerate(values)]
+        dts = [self._to_datetime(v) for v in values]
+        valid = [d for d in dts if d is not None]
+        if len(valid) < 2:
+            return [
+                d.strftime(self._adaptive_single_fmt(d)) if d is not None else ""
+                for d in dts
+            ]
+        lo_ts = min(d.timestamp() for d in valid)
+        hi_ts = max(d.timestamp() for d in valid)
+        span = hi_ts - lo_ts
+        if span >= 360.0 * 86400.0 * 3.0:
+            all_jan1 = all(
+                d.month == 1 and d.day == 1 and d.hour == 0 and d.minute == 0
+                for d in valid
+            )
+            eff_fmt = "%Y" if all_jan1 else "%Y-%m"
+        elif span >= 45.0 * 86400.0:
+            eff_fmt = "%Y-%m"
+        elif span >= 2.0 * 86400.0:
+            eff_fmt = "%Y-%m-%d"
+        elif span >= 120.0:
+            same_day = len({(d.year, d.month, d.day) for d in valid}) == 1
+            eff_fmt = "%H:%M" if same_day else "%m-%d %H:%M"
+        else:
+            eff_fmt = "%H:%M:%S"
+        return [d.strftime(eff_fmt) if d is not None else "" for d in dts]
+
+    def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        return {
+            "kind": "datetime",
+            "format": self.fmt,
+            "tz_offset_secs": int(self.tz_offset_secs),
+        }
+
+    def __repr__(self) -> str:
+        return (
+            f"DateFormatter(fmt={self.fmt!r}, tz_offset_secs={self.tz_offset_secs!r})"
+        )
+
+
+class ConciseDateFormatter(DateFormatter):
+    """Concise calendar-aware Unix-seconds datetime tick formatter."""
+
+    def __init__(self, *, tz_offset_secs: int = 0) -> None:
+        super().__init__(fmt=None, tz_offset_secs=tz_offset_secs)
+
+    def format_data(self, val: float, pos: int | None = None) -> str:
+        dt_obj = self._to_datetime(val)
+        if dt_obj is None:
+            return ""
+        if (
+            dt_obj.month == 1
+            and dt_obj.day == 1
+            and dt_obj.hour == 0
+            and dt_obj.minute == 0
+            and dt_obj.second == 0
+        ):
+            return dt_obj.strftime("%Y")
+        if (
+            dt_obj.day == 1
+            and dt_obj.hour == 0
+            and dt_obj.minute == 0
+            and dt_obj.second == 0
+        ):
+            return dt_obj.strftime("%b")
+        if dt_obj.hour == 0 and dt_obj.minute == 0 and dt_obj.second == 0:
+            return dt_obj.strftime("%b %d")
+        if dt_obj.second == 0:
+            return dt_obj.strftime("%H:%M")
+        return dt_obj.strftime("%H:%M:%S")
+
+    def format_ticks(self, values: Sequence[float]) -> list[str]:
+        dts = [self._to_datetime(v) for v in values]
+        valid = [d for d in dts if d is not None]
+        if len(valid) < 2:
+            return [self.format_data(v, pos=i) for i, v in enumerate(values)]
+        lo_ts = min(d.timestamp() for d in valid)
+        hi_ts = max(d.timestamp() for d in valid)
+        span = hi_ts - lo_ts
+        labels: list[str] = []
+        prev: _dt.datetime | None = None
+        for dt_obj in dts:
+            if dt_obj is None:
+                labels.append("")
+                continue
+            if span >= 360.0 * 86400.0 * 3.0:
+                lbl = dt_obj.strftime("%Y")
+            elif span >= 45.0 * 86400.0:
+                if prev is None or dt_obj.year != prev.year:
+                    lbl = dt_obj.strftime("%b %Y")
+                else:
+                    lbl = dt_obj.strftime("%b")
+            elif span >= 2.0 * 86400.0:
+                if prev is None or (dt_obj.year, dt_obj.month) != (
+                    prev.year,
+                    prev.month,
+                ):
+                    lbl = dt_obj.strftime("%b %d")
+                else:
+                    lbl = dt_obj.strftime("%d").lstrip("0") or "0"
+            elif span >= 120.0:
+                if prev is None or (dt_obj.year, dt_obj.month, dt_obj.day) != (
+                    prev.year,
+                    prev.month,
+                    prev.day,
+                ):
+                    lbl = dt_obj.strftime("%b %d %H:%M")
+                else:
+                    lbl = dt_obj.strftime("%H:%M")
+            else:
+                lbl = dt_obj.strftime("%H:%M:%S")
+            labels.append(lbl)
+            prev = dt_obj
+        return labels
+
+    def to_plotato_spec(self) -> dict[str, Any] | str | None:
+        return {
+            "kind": "datetime",
+            "format": None,
+            "tz_offset_secs": int(self.tz_offset_secs),
+        }
+
+    def __repr__(self) -> str:
+        return f"ConciseDateFormatter(tz_offset_secs={self.tz_offset_secs!r})"
 
 
 class CFDatetimeFormatter(BaseFormatter):
@@ -1604,6 +2066,8 @@ _FORMATTER_KEYS = frozenset(
         "index",
         "date",
         "datetime",
+        "concise",
+        "concisedate",
         "cf",
         "cfdatetime",
         "%",
@@ -1695,10 +2159,14 @@ def Formatter(spec: Any, *args: Any, **kwargs: Any) -> BaseFormatter:
             return _construct_formatter(AutoFormatter, *args, **kwargs)
         if key == "index":
             return _construct_formatter(IndexFormatter, *args, **kwargs)
+        if key in ("concise", "concisedate"):
+            return _construct_formatter(ConciseDateFormatter, *args, **kwargs)
         if key in ("date", "datetime", "cf", "cfdatetime"):
             return _construct_formatter(CFDatetimeFormatter, *args, **kwargs)
         if key in ("%", "percent", "pct"):
             return _construct_formatter(PercentFormatter, *args, **kwargs)
+        if _is_strftime_format(spec):
+            return _construct_formatter(DateFormatter, spec, *args, **kwargs)
         if "%" in spec or "{" in spec:
             return _TemplateFormatter(spec)
         raise ValueError(f"Unknown formatter specification: {spec!r}")
@@ -1719,6 +2187,7 @@ __all__ = [
     "DegreeLocator",
     "LongitudeLocator",
     "LatitudeLocator",
+    "DateLocator",
     "CFDatetimeLocator",
     "AutoCFDatetimeLocator",
     "Locator",
@@ -1733,6 +2202,8 @@ __all__ = [
     "LongitudeFormatter",
     "LatitudeFormatter",
     "IndexFormatter",
+    "DateFormatter",
+    "ConciseDateFormatter",
     "CFDatetimeFormatter",
     "compute_datetime_axis_ticks",
     "NullFormatter",

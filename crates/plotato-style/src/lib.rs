@@ -4,12 +4,17 @@ pub(crate) mod catalog;
 pub mod color;
 pub mod colormap;
 pub mod cycle;
+pub mod fonts;
 pub mod mathtext;
 pub mod theme;
 
 pub use color::{Color, StyleError, parse_color, parse_color_with_cycle};
 pub use colormap::Colormap;
 pub use cycle::ColorCycle;
+pub use fonts::{
+    clear_registered_fonts, font_registry_generation, register_font_bytes, register_font_dir,
+    register_font_file, registered_font_bytes, registered_font_paths,
+};
 pub use mathtext::format_mathtext;
 pub use theme::{
     FontWeight, HatchPattern, LineStyle, MarkerShape, SpineVisibility, TextAlign, Theme,

@@ -551,7 +551,10 @@ def test_interactive_html_2d_3d_and_xss_safety() -> None:
     axs[1].set_title("3D Orbit Panel")
 
     html = fig.to_html()
-    assert fig._repr_html_().startswith("<!doctype html>")
+    assert html.startswith("<!doctype html>")
+    repr_html = fig._repr_html_()
+    assert repr_html.lstrip().startswith('<div class="plotato-embed"')
+    assert "<!doctype" not in repr_html.lower()
     payload = _assert_valid_html(html)
 
     # XSS check: only the 2 structural </script> closing tags may exist
@@ -582,6 +585,7 @@ def test_v02_swappable_backends_and_to_rgba() -> None:
     backends = mp.available_backends()
     assert "wgpu-fast" in backends
     assert "wgpu-quality" in backends
+    assert "cpu" in backends
     assert "svg" in backends
     assert "pdf" in backends
     assert "html" in backends
@@ -623,6 +627,21 @@ def test_v02_swappable_backends_and_to_rgba() -> None:
         png_qual = fig.to_png(dpi=100.0)
         decoded_qual = _decode_png_rgba(png_qual)
         assert decoded_qual.shape == rgba_qual.shape
+
+        for alias in ("cpu", "cpu-raster", "tiny-skia", "skia"):
+            assert mp.set_backend(alias) == "cpu"
+            assert mp.get_backend() == "cpu"
+        rgba_cpu = fig.to_rgba(dpi=100.0, backend="cpu")
+        assert isinstance(rgba_cpu, np.ndarray)
+        assert rgba_cpu.dtype == np.uint8
+        assert rgba_cpu.shape == rgba_qual.shape
+        non_white_cpu = int(np.sum(np.any(rgba_cpu[:, :, :3] < 245, axis=2)))
+        assert non_white_cpu > 1000, f"cpu RGBA appears blank ({non_white_cpu} px)"
+
+        png_cpu = fig.to_png(dpi=100.0, backend="cpu")
+        assert png_cpu[:8] == b"\x89PNG\r\n\x1a\n"
+        decoded_cpu = _decode_png_rgba(png_cpu)
+        assert decoded_cpu.shape == rgba_cpu.shape
     finally:
         mp.set_backend(prev)
 
@@ -1428,7 +1447,8 @@ def test_v03_zed_repl_and_jupyter_notebook_display(
         assert mp.set_notebook_format("html") == "html"
         b_html = fig._repr_mimebundle_()
         assert set(b_html.keys()) == {"text/html", "image/png"}
-        assert b_html["text/html"].startswith("<!doctype html>")
+        assert b_html["text/html"].lstrip().startswith('<div class="plotato-embed"')
+        assert "<!doctype" not in b_html["text/html"].lower()
         assert b_html["image/png"][:8] == b"\x89PNG\r\n\x1a\n"
 
         # "auto" mode (always includes image/png + image/svg+xml, honors include/exclude)

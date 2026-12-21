@@ -385,6 +385,18 @@ pub struct WcsSpec {
     /// Visibility of primary axis 1 (left) tick labels.
     #[serde(default = "default_true")]
     pub ticklabel_visible_lat: bool,
+    /// Optional explicit world-coordinate tick/gridline values in degrees for axis 0 (RA/lon).
+    #[serde(default)]
+    pub tick_values_lon_deg: Option<Vec<f64>>,
+    /// Optional explicit world-coordinate tick/gridline values in degrees for axis 1 (Dec/lat).
+    #[serde(default)]
+    pub tick_values_lat_deg: Option<Vec<f64>>,
+    /// Optional primary ticklabel spine position for axis 0 (e.g. `"b"`, `"t"`, `"bt"`, `"l"`, `"r"`).
+    #[serde(default)]
+    pub ticklabel_position_lon: Option<String>,
+    /// Optional primary ticklabel spine position for axis 1 (e.g. `"l"`, `"r"`, `"lr"`, `"b"`, `"t"`).
+    #[serde(default)]
+    pub ticklabel_position_lat: Option<String>,
     /// Secondary coordinate frame overlays (`ax.get_coords_overlay(...)`).
     #[serde(default)]
     pub overlays: Vec<WcsOverlaySpec>,
@@ -460,6 +472,10 @@ impl Default for WcsSpec {
             formatter_lat: WcsTickFormat::Auto,
             ticklabel_visible_lon: true,
             ticklabel_visible_lat: true,
+            tick_values_lon_deg: None,
+            tick_values_lat_deg: None,
+            ticklabel_position_lon: None,
+            ticklabel_position_lat: None,
             overlays: Vec::new(),
             beam: None,
             scalebar: None,
@@ -1279,6 +1295,8 @@ pub fn compute_wcs_grid(
         target_lines,
         wcs.spacing_lon_deg,
         wcs.spacing_lat_deg,
+        wcs.tick_values_lon_deg.as_deref(),
+        wcs.tick_values_lat_deg.as_deref(),
         wcs.formatter_lon,
         wcs.formatter_lat,
     )
@@ -1304,9 +1322,25 @@ pub fn compute_wcs_overlay_grid(
         target_lines,
         overlay.spacing_lon_deg,
         overlay.spacing_lat_deg,
+        None,
+        None,
         overlay.formatter_lon,
         overlay.formatter_lat,
     )
+}
+
+fn explicit_min_step(vals: &[f64]) -> Option<f64> {
+    if vals.len() < 2 {
+        return None;
+    }
+    let mut sorted = vals.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    let min_diff = sorted
+        .windows(2)
+        .map(|w| (w[1] - w[0]).abs())
+        .filter(|&d| d > 1e-6)
+        .fold(f64::INFINITY, f64::min);
+    (min_diff.is_finite() && min_diff > 1e-6).then_some(min_diff)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1320,6 +1354,8 @@ fn compute_wcs_grid_for_frame(
     target_lines: usize,
     spacing_lon_deg: Option<f64>,
     spacing_lat_deg: Option<f64>,
+    tick_values_lon_deg: Option<&[f64]>,
+    tick_values_lat_deg: Option<&[f64]>,
     formatter_lon: WcsTickFormat,
     formatter_lat: WcsTickFormat,
 ) -> WcsGridOverlay {
@@ -1380,19 +1416,64 @@ fn compute_wcs_grid_for_frame(
     let is_eq = target_frame.is_equatorial();
     let use_ra_steps = matches!(formatter_lon, WcsTickFormat::Hms)
         || (matches!(formatter_lon, WcsTickFormat::Auto) && is_eq);
-    let lon_step = spacing_lon_deg
-        .filter(|s| s.is_finite() && *s > 1e-6)
-        .unwrap_or_else(|| choose_astro_step_deg(lon_span, use_ra_steps, target_lines));
-    let lat_step = spacing_lat_deg
-        .filter(|s| s.is_finite() && *s > 1e-6)
-        .unwrap_or_else(|| choose_astro_step_deg(lat_span, false, target_lines));
+    let explicit_lons: Vec<f64> = tick_values_lon_deg
+        .map(|vals| vals.iter().copied().filter(|v| v.is_finite()).collect())
+        .unwrap_or_default();
+    let explicit_lats: Vec<f64> = tick_values_lat_deg
+        .map(|vals| {
+            vals.iter()
+                .copied()
+                .filter(|v| v.is_finite() && v.abs() < 89.99)
+                .collect()
+        })
+        .unwrap_or_default();
+    let has_explicit_lon = !explicit_lons.is_empty();
+    let has_explicit_lat = !explicit_lats.is_empty();
+
+    let lon_step = if has_explicit_lon {
+        explicit_min_step(&explicit_lons).unwrap_or_else(|| {
+            spacing_lon_deg
+                .filter(|s| s.is_finite() && *s > 1e-6)
+                .unwrap_or_else(|| choose_astro_step_deg(lon_span, use_ra_steps, target_lines))
+        })
+    } else {
+        spacing_lon_deg
+            .filter(|s| s.is_finite() && *s > 1e-6)
+            .unwrap_or_else(|| choose_astro_step_deg(lon_span, use_ra_steps, target_lines))
+    };
+    let lat_step = if has_explicit_lat {
+        explicit_min_step(&explicit_lats).unwrap_or_else(|| {
+            spacing_lat_deg
+                .filter(|s| s.is_finite() && *s > 1e-6)
+                .unwrap_or_else(|| choose_astro_step_deg(lat_span, false, target_lines))
+        })
+    } else {
+        spacing_lat_deg
+            .filter(|s| s.is_finite() && *s > 1e-6)
+            .unwrap_or_else(|| choose_astro_step_deg(lat_span, false, target_lines))
+    };
 
     let pad_lon = lon_step * 0.5;
     let pad_lat = lat_step * 0.5;
-    let lon_start = ((lon_min - pad_lon) / lon_step).floor() as i64;
-    let lon_end = ((lon_max + pad_lon) / lon_step).ceil() as i64;
-    let lat_start = (((lat_min - pad_lat).max(-89.99)) / lat_step).floor() as i64;
-    let lat_end = (((lat_max + pad_lat).min(89.99)) / lat_step).ceil() as i64;
+    let lon_values: Vec<f64> = if has_explicit_lon {
+        explicit_lons
+    } else {
+        let lon_start = ((lon_min - pad_lon) / lon_step).floor() as i64;
+        let lon_end = ((lon_max + pad_lon) / lon_step).ceil() as i64;
+        (lon_start..=lon_end.min(lon_start + 32))
+            .map(|k| (k as f64) * lon_step)
+            .collect()
+    };
+    let lat_values: Vec<f64> = if has_explicit_lat {
+        explicit_lats
+    } else {
+        let lat_start = (((lat_min - pad_lat).max(-89.99)) / lat_step).floor() as i64;
+        let lat_end = (((lat_max + pad_lat).min(89.99)) / lat_step).ceil() as i64;
+        (lat_start..=lat_end.min(lat_start + 32))
+            .map(|k| (k as f64) * lat_step)
+            .filter(|v| v.abs() < 89.99)
+            .collect()
+    };
 
     let bottom_y = if invert_y { y1 } else { y0 };
     let top_y = if invert_y { y0 } else { y1 };
@@ -1436,8 +1517,7 @@ fn compute_wcs_grid_for_frame(
     // 1. Constant-lon meridians -> check crossings on all 4 spines (handles arbitrary PA rotations)
     let lat_trace_lo = (lat_min - lat_span * 0.15).max(-89.95);
     let lat_trace_hi = (lat_max + lat_span * 0.15).min(89.95);
-    for k in lon_start..=lon_end.min(lon_start + 32) {
-        let lon_val = (k as f64) * lon_step;
+    for lon_val in lon_values {
         let label = format_wcs_axis_tick(lon_val, lon_step, formatter_lon, true, is_eq);
         let mut pts: Vec<(f64, f64)> = Vec::with_capacity(n_samples + 1);
         let mut prev_phi: Option<f64> = None;
@@ -1506,11 +1586,7 @@ fn compute_wcs_grid_for_frame(
     // 2. Constant-lat parallels -> check crossings on all 4 spines
     let lon_trace_lo = lon_min - lon_span * 0.15;
     let lon_trace_hi = lon_max + lon_span * 0.15;
-    for k in lat_start..=lat_end.min(lat_start + 32) {
-        let lat_val = (k as f64) * lat_step;
-        if lat_val.abs() >= 89.99 {
-            continue;
-        }
+    for lat_val in lat_values {
         let label = format_wcs_axis_tick(lat_val, lat_step, formatter_lat, false, is_eq);
         let mut pts: Vec<(f64, f64)> = Vec::with_capacity(n_samples + 1);
         let mut prev_phi: Option<f64> = None;
@@ -1576,14 +1652,16 @@ fn compute_wcs_grid_for_frame(
         }
     }
 
-    if lon_bottom.len() + lat_left.len() >= lat_bottom.len() + lon_left.len() {
+    let bottom_is_lon = lon_bottom.len() + lat_left.len() >= lat_bottom.len() + lon_left.len();
+    if bottom_is_lon {
         out.bottom_ticks = lon_bottom;
         out.left_ticks = lat_left;
     } else {
         out.bottom_ticks = lat_bottom;
         out.left_ticks = lon_left;
     }
-    if lon_top.len() + lat_right.len() >= lat_top.len() + lon_right.len() {
+    let top_is_lon = lon_top.len() + lat_right.len() >= lat_top.len() + lon_right.len();
+    if top_is_lon {
         out.top_ticks = lon_top;
         out.right_ticks = lat_right;
         out.swapped_top_right = false;
@@ -1601,10 +1679,31 @@ fn compute_wcs_grid_for_frame(
         .sort_by(|a, b| a.pixel_pos.total_cmp(&b.pixel_pos));
     out.right_ticks
         .sort_by(|a, b| a.pixel_pos.total_cmp(&b.pixel_pos));
-    dedup_ticks(&mut out.bottom_ticks, (x1 - x0) * 0.11);
-    dedup_ticks(&mut out.top_ticks, (x1 - x0) * 0.11);
-    dedup_ticks(&mut out.left_ticks, (y1 - y0) * 0.09);
-    dedup_ticks(&mut out.right_ticks, (y1 - y0) * 0.09);
+    let bottom_gap = if (bottom_is_lon && has_explicit_lon) || (!bottom_is_lon && has_explicit_lat)
+    {
+        (x1 - x0) * 1e-3
+    } else {
+        (x1 - x0) * 0.11
+    };
+    let top_gap = if (top_is_lon && has_explicit_lon) || (!top_is_lon && has_explicit_lat) {
+        (x1 - x0) * 1e-3
+    } else {
+        (x1 - x0) * 0.11
+    };
+    let left_gap = if (!bottom_is_lon && has_explicit_lon) || (bottom_is_lon && has_explicit_lat) {
+        (y1 - y0) * 1e-3
+    } else {
+        (y1 - y0) * 0.09
+    };
+    let right_gap = if (!top_is_lon && has_explicit_lon) || (top_is_lon && has_explicit_lat) {
+        (y1 - y0) * 1e-3
+    } else {
+        (y1 - y0) * 0.09
+    };
+    dedup_ticks(&mut out.bottom_ticks, bottom_gap);
+    dedup_ticks(&mut out.top_ticks, top_gap);
+    dedup_ticks(&mut out.left_ticks, left_gap);
+    dedup_ticks(&mut out.right_ticks, right_gap);
 
     out
 }
@@ -1872,6 +1971,402 @@ mod tests {
                         seg[1]
                     );
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn explicit_tick_values_and_ticklabel_position_roundtrip() {
+        let wcs = WcsSpec {
+            projection: WcsProjection::Tan,
+            crpix: [128.0, 128.0],
+            crval: [180.0, 30.0],
+            cd: [[-0.01, 0.0], [0.0, 0.01]],
+            tick_values_lon_deg: Some(vec![179.5, 180.0, 180.5]),
+            tick_values_lat_deg: Some(vec![29.5, 30.0, 30.5]),
+            ticklabel_position_lon: Some("bt".to_string()),
+            ticklabel_position_lat: Some("lr".to_string()),
+            ..WcsSpec::default()
+        };
+
+        let grid = compute_wcs_grid(&wcs, (-0.5, 255.5), (-0.5, 255.5), false, false, 6);
+        assert_eq!(grid.bottom_ticks.len(), 3);
+        assert_eq!(grid.left_ticks.len(), 3);
+
+        // Verify each bottom tick crosses the bottom spine (y = -0.5) at the requested RA
+        let mut expected_lons = vec![179.5, 180.0, 180.5];
+        expected_lons.sort_by(f64::total_cmp);
+        let mut got_lons: Vec<f64> = grid
+            .bottom_ticks
+            .iter()
+            .map(|t| wcs.pixel_to_world(t.pixel_pos, -0.5).unwrap().0)
+            .collect();
+        got_lons.sort_by(f64::total_cmp);
+        for (got, exp) in got_lons.iter().zip(&expected_lons) {
+            assert!(
+                (got - exp).abs() < 1e-3,
+                "expected lon crossing {exp}, got {got}"
+            );
+        }
+
+        // Verify each left tick crosses the left spine (x = -0.5) at the requested Dec
+        let mut expected_lats = vec![29.5, 30.0, 30.5];
+        expected_lats.sort_by(f64::total_cmp);
+        let mut got_lats: Vec<f64> = grid
+            .left_ticks
+            .iter()
+            .map(|t| wcs.pixel_to_world(-0.5, t.pixel_pos).unwrap().1)
+            .collect();
+        got_lats.sort_by(f64::total_cmp);
+        for (got, exp) in got_lats.iter().zip(&expected_lats) {
+            assert!(
+                (got - exp).abs() < 1e-3,
+                "expected lat crossing {exp}, got {got}"
+            );
+        }
+
+        // Serde roundtrip with explicit fields + backwards-compatible defaults when omitted
+        let val = test_serde::to_val(&wcs);
+        let parsed: WcsSpec = test_serde::from_val(val.clone());
+        assert_eq!(parsed, wcs);
+
+        // Simulate older serialized payload missing the 4 new fields
+        let compat_val = match val {
+            test_serde::Val::Map(entries) => test_serde::Val::Map(
+                entries
+                    .into_iter()
+                    .filter(|(k, _)| {
+                        !matches!(
+                            k.as_str(),
+                            "tick_values_lon_deg"
+                                | "tick_values_lat_deg"
+                                | "ticklabel_position_lon"
+                                | "ticklabel_position_lat"
+                        )
+                    })
+                    .collect(),
+            ),
+            other => other,
+        };
+        let compat: WcsSpec = test_serde::from_val(compat_val);
+        assert_eq!(compat.tick_values_lon_deg, None);
+        assert_eq!(compat.tick_values_lat_deg, None);
+        assert_eq!(compat.ticklabel_position_lon, None);
+        assert_eq!(compat.ticklabel_position_lat, None);
+        assert_eq!(compat.crpix, wcs.crpix);
+        assert_eq!(compat.crval, wcs.crval);
+        assert_eq!(compat.cd, wcs.cd);
+    }
+
+    mod test_serde {
+        use serde::de::value::{Error as DeError, MapDeserializer, SeqDeserializer};
+        use serde::de::{DeserializeOwned, IntoDeserializer};
+        use serde::ser::{self, Serialize};
+
+        #[derive(Debug, Clone)]
+        pub enum Val {
+            Bool(bool),
+            F32(f32),
+            F64(f64),
+            Str(String),
+            None,
+            Some(Box<Val>),
+            Seq(Vec<Val>),
+            Map(Vec<(String, Val)>),
+        }
+
+        pub fn to_val<T: Serialize>(v: &T) -> Val {
+            v.serialize(ValSer).expect("serialize to test Val")
+        }
+
+        pub fn from_val<T: DeserializeOwned>(v: Val) -> T {
+            T::deserialize(v).expect("deserialize from test Val")
+        }
+
+        struct ValSer;
+
+        struct SeqSer(Vec<Val>);
+        impl ser::SerializeSeq for SeqSer {
+            type Ok = Val;
+            type Error = DeError;
+            fn serialize_element<T: ?Sized + Serialize>(&mut self, v: &T) -> Result<(), DeError> {
+                self.0.push(v.serialize(ValSer)?);
+                Ok(())
+            }
+            fn end(self) -> Result<Val, DeError> {
+                Ok(Val::Seq(self.0))
+            }
+        }
+        impl ser::SerializeTuple for SeqSer {
+            type Ok = Val;
+            type Error = DeError;
+            fn serialize_element<T: ?Sized + Serialize>(&mut self, v: &T) -> Result<(), DeError> {
+                self.0.push(v.serialize(ValSer)?);
+                Ok(())
+            }
+            fn end(self) -> Result<Val, DeError> {
+                Ok(Val::Seq(self.0))
+            }
+        }
+        impl ser::SerializeTupleStruct for SeqSer {
+            type Ok = Val;
+            type Error = DeError;
+            fn serialize_field<T: ?Sized + Serialize>(&mut self, v: &T) -> Result<(), DeError> {
+                self.0.push(v.serialize(ValSer)?);
+                Ok(())
+            }
+            fn end(self) -> Result<Val, DeError> {
+                Ok(Val::Seq(self.0))
+            }
+        }
+        impl ser::SerializeTupleVariant for SeqSer {
+            type Ok = Val;
+            type Error = DeError;
+            fn serialize_field<T: ?Sized + Serialize>(&mut self, v: &T) -> Result<(), DeError> {
+                self.0.push(v.serialize(ValSer)?);
+                Ok(())
+            }
+            fn end(self) -> Result<Val, DeError> {
+                Ok(Val::Seq(self.0))
+            }
+        }
+
+        struct StructSer(Vec<(String, Val)>);
+        impl ser::SerializeStruct for StructSer {
+            type Ok = Val;
+            type Error = DeError;
+            fn serialize_field<T: ?Sized + Serialize>(
+                &mut self,
+                key: &'static str,
+                v: &T,
+            ) -> Result<(), DeError> {
+                self.0.push((key.to_string(), v.serialize(ValSer)?));
+                Ok(())
+            }
+            fn end(self) -> Result<Val, DeError> {
+                Ok(Val::Map(self.0))
+            }
+        }
+        impl ser::SerializeMap for StructSer {
+            type Ok = Val;
+            type Error = DeError;
+            fn serialize_key<T: ?Sized + Serialize>(&mut self, key: &T) -> Result<(), DeError> {
+                if let Val::Str(s) = key.serialize(ValSer)? {
+                    self.0.push((s, Val::None));
+                }
+                Ok(())
+            }
+            fn serialize_value<T: ?Sized + Serialize>(&mut self, v: &T) -> Result<(), DeError> {
+                if let Some(last) = self.0.last_mut() {
+                    last.1 = v.serialize(ValSer)?;
+                }
+                Ok(())
+            }
+            fn end(self) -> Result<Val, DeError> {
+                Ok(Val::Map(self.0))
+            }
+        }
+        impl ser::SerializeStructVariant for StructSer {
+            type Ok = Val;
+            type Error = DeError;
+            fn serialize_field<T: ?Sized + Serialize>(
+                &mut self,
+                key: &'static str,
+                v: &T,
+            ) -> Result<(), DeError> {
+                self.0.push((key.to_string(), v.serialize(ValSer)?));
+                Ok(())
+            }
+            fn end(self) -> Result<Val, DeError> {
+                Ok(Val::Map(self.0))
+            }
+        }
+
+        impl serde::Serializer for ValSer {
+            type Ok = Val;
+            type Error = DeError;
+            type SerializeSeq = SeqSer;
+            type SerializeTuple = SeqSer;
+            type SerializeTupleStruct = SeqSer;
+            type SerializeTupleVariant = SeqSer;
+            type SerializeMap = StructSer;
+            type SerializeStruct = StructSer;
+            type SerializeStructVariant = StructSer;
+
+            fn serialize_bool(self, v: bool) -> Result<Val, DeError> {
+                Ok(Val::Bool(v))
+            }
+            fn serialize_i8(self, v: i8) -> Result<Val, DeError> {
+                Ok(Val::F64(v as f64))
+            }
+            fn serialize_i16(self, v: i16) -> Result<Val, DeError> {
+                Ok(Val::F64(v as f64))
+            }
+            fn serialize_i32(self, v: i32) -> Result<Val, DeError> {
+                Ok(Val::F64(v as f64))
+            }
+            fn serialize_i64(self, v: i64) -> Result<Val, DeError> {
+                Ok(Val::F64(v as f64))
+            }
+            fn serialize_u8(self, v: u8) -> Result<Val, DeError> {
+                Ok(Val::F64(v as f64))
+            }
+            fn serialize_u16(self, v: u16) -> Result<Val, DeError> {
+                Ok(Val::F64(v as f64))
+            }
+            fn serialize_u32(self, v: u32) -> Result<Val, DeError> {
+                Ok(Val::F64(v as f64))
+            }
+            fn serialize_u64(self, v: u64) -> Result<Val, DeError> {
+                Ok(Val::F64(v as f64))
+            }
+            fn serialize_f32(self, v: f32) -> Result<Val, DeError> {
+                Ok(Val::F32(v))
+            }
+            fn serialize_f64(self, v: f64) -> Result<Val, DeError> {
+                Ok(Val::F64(v))
+            }
+            fn serialize_char(self, v: char) -> Result<Val, DeError> {
+                Ok(Val::Str(v.to_string()))
+            }
+            fn serialize_str(self, v: &str) -> Result<Val, DeError> {
+                Ok(Val::Str(v.to_string()))
+            }
+            fn serialize_bytes(self, _v: &[u8]) -> Result<Val, DeError> {
+                Ok(Val::None)
+            }
+            fn serialize_none(self) -> Result<Val, DeError> {
+                Ok(Val::None)
+            }
+            fn serialize_some<T: ?Sized + Serialize>(self, v: &T) -> Result<Val, DeError> {
+                Ok(Val::Some(Box::new(v.serialize(ValSer)?)))
+            }
+            fn serialize_unit(self) -> Result<Val, DeError> {
+                Ok(Val::None)
+            }
+            fn serialize_unit_struct(self, _name: &'static str) -> Result<Val, DeError> {
+                Ok(Val::None)
+            }
+            fn serialize_unit_variant(
+                self,
+                _name: &'static str,
+                _idx: u32,
+                variant: &'static str,
+            ) -> Result<Val, DeError> {
+                Ok(Val::Str(variant.to_string()))
+            }
+            fn serialize_newtype_struct<T: ?Sized + Serialize>(
+                self,
+                _name: &'static str,
+                v: &T,
+            ) -> Result<Val, DeError> {
+                v.serialize(ValSer)
+            }
+            fn serialize_newtype_variant<T: ?Sized + Serialize>(
+                self,
+                _name: &'static str,
+                _idx: u32,
+                _variant: &'static str,
+                v: &T,
+            ) -> Result<Val, DeError> {
+                v.serialize(ValSer)
+            }
+            fn serialize_seq(self, len: Option<usize>) -> Result<SeqSer, DeError> {
+                Ok(SeqSer(Vec::with_capacity(len.unwrap_or(0))))
+            }
+            fn serialize_tuple(self, len: usize) -> Result<SeqSer, DeError> {
+                Ok(SeqSer(Vec::with_capacity(len)))
+            }
+            fn serialize_tuple_struct(
+                self,
+                _name: &'static str,
+                len: usize,
+            ) -> Result<SeqSer, DeError> {
+                Ok(SeqSer(Vec::with_capacity(len)))
+            }
+            fn serialize_tuple_variant(
+                self,
+                _name: &'static str,
+                _idx: u32,
+                _variant: &'static str,
+                len: usize,
+            ) -> Result<SeqSer, DeError> {
+                Ok(SeqSer(Vec::with_capacity(len)))
+            }
+            fn serialize_map(self, len: Option<usize>) -> Result<StructSer, DeError> {
+                Ok(StructSer(Vec::with_capacity(len.unwrap_or(0))))
+            }
+            fn serialize_struct(
+                self,
+                _name: &'static str,
+                len: usize,
+            ) -> Result<StructSer, DeError> {
+                Ok(StructSer(Vec::with_capacity(len)))
+            }
+            fn serialize_struct_variant(
+                self,
+                _name: &'static str,
+                _idx: u32,
+                _variant: &'static str,
+                len: usize,
+            ) -> Result<StructSer, DeError> {
+                Ok(StructSer(Vec::with_capacity(len)))
+            }
+        }
+
+        impl<'de> IntoDeserializer<'de, DeError> for Val {
+            type Deserializer = Self;
+            fn into_deserializer(self) -> Self {
+                self
+            }
+        }
+
+        impl<'de> serde::Deserializer<'de> for Val {
+            type Error = DeError;
+
+            fn deserialize_any<V: serde::de::Visitor<'de>>(
+                self,
+                v: V,
+            ) -> Result<V::Value, DeError> {
+                match self {
+                    Val::Bool(b) => v.visit_bool(b),
+                    Val::F32(x) => v.visit_f32(x),
+                    Val::F64(x) => v.visit_f64(x),
+                    Val::Str(s) => v.visit_string(s),
+                    Val::None => v.visit_none(),
+                    Val::Some(inner) => v.visit_some(*inner),
+                    Val::Seq(seq) => v.visit_seq(SeqDeserializer::new(seq.into_iter())),
+                    Val::Map(entries) => v.visit_map(MapDeserializer::new(entries.into_iter())),
+                }
+            }
+
+            fn deserialize_option<V: serde::de::Visitor<'de>>(
+                self,
+                v: V,
+            ) -> Result<V::Value, DeError> {
+                match self {
+                    Val::None => v.visit_none(),
+                    Val::Some(inner) => v.visit_some(*inner),
+                    other => v.visit_some(other),
+                }
+            }
+
+            fn deserialize_enum<V: serde::de::Visitor<'de>>(
+                self,
+                _name: &'static str,
+                _variants: &'static [&'static str],
+                v: V,
+            ) -> Result<V::Value, DeError> {
+                match self {
+                    Val::Str(s) => v.visit_enum(s.into_deserializer()),
+                    other => other.deserialize_any(v),
+                }
+            }
+
+            serde::forward_to_deserialize_any! {
+                bool i8 i16 i32 i64 u8 u16 u32 u64 f32 f64 char str string bytes byte_buf
+                unit unit_struct newtype_struct seq tuple tuple_struct map struct identifier
+                ignored_any
             }
         }
     }

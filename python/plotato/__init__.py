@@ -163,7 +163,7 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "register_cmaps": (".colors", "register_cmaps"),
     "register_colors": (".colors", "register_colors"),
     "register_cycles": (".colors", "register_cycles"),
-    "register_fonts": (".colors", "register_fonts"),
+    "register_fonts": (".demos", "register_fonts"),
     "relative_luminance": (".colors", "relative_luminance"),
     "resolve_cmap_name": (".colors", "resolve_cmap_name"),
     "resolve_cycle_spec": (".colors", "resolve_cycle_spec"),
@@ -265,7 +265,9 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "geolegend": (".legends", "geolegend"),
     "numlegend": (".legends", "numlegend"),
     "sizelegend": (".legends", "sizelegend"),
-    # IPython magic
+    # Runtime / backend / metadata
+    "register_xarray_accessor": (".xarray_accessor", "register_xarray_accessor"),
+    "xarray_plot": (".xarray_accessor", "xarray_plot"),
     "load_ipython_extension": (".magic", "load_ipython_extension"),
     "try_auto_register_magic": (".magic", "try_auto_register_magic"),
     # Scales & norms
@@ -304,6 +306,9 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "BaseFormatter": (".tickers", "BaseFormatter"),
     "BaseLocator": (".tickers", "BaseLocator"),
     "CFDatetimeFormatter": (".tickers", "CFDatetimeFormatter"),
+    "ConciseDateFormatter": (".tickers", "ConciseDateFormatter"),
+    "DateFormatter": (".tickers", "DateFormatter"),
+    "DateLocator": (".tickers", "DateLocator"),
     "DegreeFormatter": (".tickers", "DegreeFormatter"),
     "DegreeLocator": (".tickers", "DegreeLocator"),
     "DiscreteLocator": (".tickers", "DiscreteLocator"),
@@ -367,6 +372,7 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "legends",
         "magic",
         "norms",
+        "pandas_backend",
         "patches",
         "plot3d",
         "plot_types",
@@ -376,6 +382,7 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "tickers",
         "viewer",
         "wcs",
+        "xarray_accessor",
     }
 )
 
@@ -594,6 +601,7 @@ __all__ = [
     "DegreeLocator",
     "LongitudeLocator",
     "LatitudeLocator",
+    "DateLocator",
     "Locator",
     "BaseFormatter",
     "AutoFormatter",
@@ -605,6 +613,8 @@ __all__ = [
     "LongitudeFormatter",
     "LatitudeFormatter",
     "IndexFormatter",
+    "DateFormatter",
+    "ConciseDateFormatter",
     "CFDatetimeFormatter",
     "LogFormatter",
     "NullFormatter",
@@ -642,6 +652,10 @@ __all__ = [
     "show_colorspaces",
     "show_fonts",
     # Runtime / backend / metadata
+    "pandas_backend",
+    "xarray_accessor",
+    "xarray_plot",
+    "register_xarray_accessor",
     "set_backend",
     "get_backend",
     "set_notebook_format",

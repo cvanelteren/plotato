@@ -1623,9 +1623,33 @@ def _canonical_key(key: str) -> str:
     return _RC_ALIASES.get(stripped.lower(), stripped)
 
 
+def _strip_inline_comment(text: str) -> str:
+    """Strip an unquoted trailing `# ...` comment while preserving hex colors like `#FFFFFF`."""
+    in_quote: str | None = None
+    escaped = False
+    for i, ch in enumerate(text):
+        if escaped:
+            escaped = False
+            continue
+        if in_quote is not None:
+            if ch == "\\":
+                escaped = True
+            elif ch == in_quote:
+                in_quote = None
+            continue
+        if ch in ("'", '"'):
+            in_quote = ch
+        elif ch == "#":
+            if (i > 0 and text[i - 1].isspace()) or (
+                i == 0 and (len(text) == 1 or text[1].isspace())
+            ):
+                return text[:i].rstrip()
+    return text
+
+
 def _parse_rc_scalar(raw: str) -> Any:
     """Safely parse a YAML-like scalar or inline list value from an `ultraplotrc` file."""
-    text = raw.strip()
+    text = _strip_inline_comment(raw.strip())
     if text == "" or text.lower() in ("null", "none", "~"):
         return None
     low = text.lower()
@@ -1633,10 +1657,6 @@ def _parse_rc_scalar(raw: str) -> Any:
         return True
     if low == "false":
         return False
-    # Strip inline trailing comments outside quotes
-    if not (text.startswith(("'", '"', "[")) and text.endswith(("'", '"', "]"))):
-        if " #" in text:
-            text = text.split(" #", 1)[0].strip()
     try:
         return ast.literal_eval(text)
     except Exception:
@@ -1685,23 +1705,30 @@ class _RcContext:
         self._saved_explicit: set[str] = set()
         self._ctx_dict: dict[str, Any] = {}
 
-    def __enter__(self) -> RcConfigurator:
-        self._saved_values = dict.copy(self._rc)
-        self._saved_explicit = set(self._rc._explicit)
-        self._ctx_dict = {}
-        self._rc._context_stack.append(self._ctx_dict)
-        for key, value in self._updates.items():
-            self._rc[key] = value
-            self._ctx_dict[_canonical_key(key)] = value
-        return self._rc
-
-    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+    def _restore(self) -> None:
         if self._rc._context_stack and self._rc._context_stack[-1] is self._ctx_dict:
             self._rc._context_stack.pop()
         dict.clear(self._rc)
         dict.update(self._rc, self._saved_values)
         self._rc._explicit = self._saved_explicit
         object.__setattr__(self._rc, "_theme_override_cache", None)
+
+    def __enter__(self) -> RcConfigurator:
+        self._saved_values = dict.copy(self._rc)
+        self._saved_explicit = set(self._rc._explicit)
+        self._ctx_dict = {}
+        self._rc._context_stack.append(self._ctx_dict)
+        try:
+            for key, value in self._updates.items():
+                self._rc[key] = value
+                self._ctx_dict[_canonical_key(key)] = value
+        except BaseException:
+            self._restore()
+            raise
+        return self._rc
+
+    def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        self._restore()
 
 
 class _RcSubView(MutableMapping[str, Any]):

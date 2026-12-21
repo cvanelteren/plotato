@@ -1,6 +1,6 @@
 use plotato_core::{
     AxesConfig, AxesProjection, AxesSpec, FigureSpec, PatchSpec, ScaleKind, SeriesSpec, ShareMode,
-    Side, TwinKind, compute_box_stats, compute_histogram, scale_forward, scale_inverse,
+    Side, TickResult, TwinKind, compute_box_stats, compute_histogram, scale_forward, scale_inverse,
 };
 use plotato_style::Theme;
 use std::f64::consts::TAU;
@@ -130,6 +130,264 @@ struct RawAxesData {
     anchor_y_max_zero: bool,
 }
 
+/// Filter major and minor ticks in-place to those falling within `spine_bounds` `(lo, hi)`.
+///
+/// No-op when `spine_bounds` is `None` or contains non-finite values.
+pub fn filter_ticks_to_spine_bounds(ticks: &mut TickResult, spine_bounds: Option<(f64, f64)>) {
+    let Some((a, b)) = spine_bounds else {
+        return;
+    };
+    if !a.is_finite() || !b.is_finite() {
+        return;
+    }
+    let (lo, hi) = (a.min(b), a.max(b));
+    let eps = ((hi - lo).abs() * 1e-9).max(1e-12);
+    ticks
+        .major
+        .retain(|t| t.value >= lo - eps && t.value <= hi + eps);
+    ticks.minor.retain(|&v| v >= lo - eps && v <= hi + eps);
+}
+
+fn collect_inbounds_y_acc(ax: &AxesSpec, x_window: (f64, f64)) -> AxisAccumulator {
+    let (x_min, x_max) = (x_window.0.min(x_window.1), x_window.0.max(x_window.1));
+    let mut y_acc = AxisAccumulator::new(&ax.config.yscale);
+
+    for s in &ax.series {
+        match s {
+            SeriesSpec::Line { x, y, .. }
+            | SeriesSpec::Scatter { x, y, .. }
+            | SeriesSpec::Quiver { x, y, .. }
+            | SeriesSpec::HexBin { x, y, .. }
+            | SeriesSpec::Barbs { x, y, .. } => {
+                let n = x.len().min(y.len());
+                for i in 0..n {
+                    let xv = x[i];
+                    if xv.is_finite() && xv >= x_min && xv <= x_max {
+                        y_acc.push_non_bar(y[i]);
+                    }
+                }
+            }
+            SeriesSpec::Bar {
+                positions,
+                heights,
+                bottoms,
+                width,
+                horizontal,
+                ..
+            } => {
+                let n = positions.len().min(heights.len());
+                let half_w = 0.5 * width.abs();
+                if *horizontal {
+                    for i in 0..n {
+                        let b = bottoms
+                            .as_ref()
+                            .and_then(|bs| bs.get(i).copied())
+                            .unwrap_or(0.0);
+                        let h = heights[i];
+                        if b.is_finite() && h.is_finite() {
+                            let x0 = b.min(b + h);
+                            let x1 = b.max(b + h);
+                            if x1 >= x_min && x0 <= x_max {
+                                let pos = positions[i];
+                                if pos.is_finite() {
+                                    y_acc.push_non_bar(pos - half_w);
+                                    y_acc.push_non_bar(pos + half_w);
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    let mut any_in = false;
+                    for i in 0..n {
+                        let pos = positions[i];
+                        if pos.is_finite() && pos >= x_min && pos <= x_max {
+                            let b = bottoms
+                                .as_ref()
+                                .and_then(|bs| bs.get(i).copied())
+                                .unwrap_or(0.0);
+                            let h = heights[i];
+                            if b.is_finite() && h.is_finite() {
+                                y_acc.push(b);
+                                y_acc.push(b + h);
+                                any_in = true;
+                            }
+                        }
+                    }
+                    if any_in && bottoms.is_none() {
+                        y_acc.has_zero_anchored_bar = true;
+                    }
+                }
+            }
+            SeriesSpec::ErrorBar { x, y, yerr, .. } => {
+                let n = x.len().min(y.len());
+                for i in 0..n {
+                    let xv = x[i];
+                    if xv.is_finite() && xv >= x_min && xv <= x_max {
+                        let yv = y[i];
+                        if yv.is_finite() {
+                            if let Some(ye) = yerr
+                                .as_ref()
+                                .and_then(|v| v.get(i).copied())
+                                .filter(|v| v.is_finite())
+                            {
+                                y_acc.push_non_bar(yv - ye.abs());
+                                y_acc.push_non_bar(yv + ye.abs());
+                            } else {
+                                y_acc.push_non_bar(yv);
+                            }
+                        }
+                    }
+                }
+            }
+            SeriesSpec::FillBetween { x, y1, y2, .. } => {
+                for (i, &xv) in x.iter().enumerate() {
+                    if xv.is_finite() && xv >= x_min && xv <= x_max {
+                        if let Some(&v1) = y1.get(i) {
+                            y_acc.push_non_bar(v1);
+                        }
+                        if let Some(&v2) = y2.get(i) {
+                            y_acc.push_non_bar(v2);
+                        }
+                    }
+                }
+            }
+            SeriesSpec::Stem { x, y, baseline, .. } => {
+                let n = x.len().min(y.len());
+                let mut any_in = false;
+                for i in 0..n {
+                    let xv = x[i];
+                    if xv.is_finite() && xv >= x_min && xv <= x_max {
+                        y_acc.push_non_bar(y[i]);
+                        any_in = true;
+                    }
+                }
+                if any_in {
+                    y_acc.push_non_bar(*baseline);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    y_acc
+}
+
+fn collect_inbounds_x_acc(ax: &AxesSpec, y_window: (f64, f64)) -> AxisAccumulator {
+    let (y_min, y_max) = (y_window.0.min(y_window.1), y_window.0.max(y_window.1));
+    let mut x_acc = AxisAccumulator::new(&ax.config.xscale);
+
+    for s in &ax.series {
+        match s {
+            SeriesSpec::Line { x, y, .. }
+            | SeriesSpec::Scatter { x, y, .. }
+            | SeriesSpec::Quiver { x, y, .. }
+            | SeriesSpec::HexBin { x, y, .. }
+            | SeriesSpec::Barbs { x, y, .. }
+            | SeriesSpec::Stem { x, y, .. } => {
+                let n = x.len().min(y.len());
+                for i in 0..n {
+                    let yv = y[i];
+                    if yv.is_finite() && yv >= y_min && yv <= y_max {
+                        x_acc.push_non_bar(x[i]);
+                    }
+                }
+            }
+            SeriesSpec::Bar {
+                positions,
+                heights,
+                bottoms,
+                width,
+                horizontal,
+                ..
+            } => {
+                let n = positions.len().min(heights.len());
+                let half_w = 0.5 * width.abs();
+                if *horizontal {
+                    let mut any_in = false;
+                    for i in 0..n {
+                        let pos = positions[i];
+                        if pos.is_finite() && pos >= y_min && pos <= y_max {
+                            let b = bottoms
+                                .as_ref()
+                                .and_then(|bs| bs.get(i).copied())
+                                .unwrap_or(0.0);
+                            let h = heights[i];
+                            if b.is_finite() && h.is_finite() {
+                                x_acc.push(b);
+                                x_acc.push(b + h);
+                                any_in = true;
+                            }
+                        }
+                    }
+                    if any_in && bottoms.is_none() {
+                        x_acc.has_zero_anchored_bar = true;
+                    }
+                } else {
+                    for i in 0..n {
+                        let b = bottoms
+                            .as_ref()
+                            .and_then(|bs| bs.get(i).copied())
+                            .unwrap_or(0.0);
+                        let h = heights[i];
+                        if b.is_finite() && h.is_finite() {
+                            let y0 = b.min(b + h);
+                            let y1 = b.max(b + h);
+                            if y1 >= y_min && y0 <= y_max {
+                                let pos = positions[i];
+                                if pos.is_finite() {
+                                    x_acc.push_non_bar(pos - half_w);
+                                    x_acc.push_non_bar(pos + half_w);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            SeriesSpec::ErrorBar { x, y, xerr, .. } => {
+                let n = x.len().min(y.len());
+                for i in 0..n {
+                    let yv = y[i];
+                    if yv.is_finite() && yv >= y_min && yv <= y_max {
+                        let xv = x[i];
+                        if xv.is_finite() {
+                            if let Some(xe) = xerr
+                                .as_ref()
+                                .and_then(|v| v.get(i).copied())
+                                .filter(|v| v.is_finite())
+                            {
+                                x_acc.push_non_bar(xv - xe.abs());
+                                x_acc.push_non_bar(xv + xe.abs());
+                            } else {
+                                x_acc.push_non_bar(xv);
+                            }
+                        }
+                    }
+                }
+            }
+            SeriesSpec::FillBetween { x, y1, y2, .. } => {
+                for (i, &xv) in x.iter().enumerate() {
+                    if !xv.is_finite() {
+                        continue;
+                    }
+                    let v1 = y1.get(i).copied().filter(|v| v.is_finite());
+                    let v2 = y2.get(i).copied().filter(|v| v.is_finite());
+                    let in_y = match (v1, v2) {
+                        (Some(a), Some(b)) => a.min(b) <= y_max && a.max(b) >= y_min,
+                        (Some(a), None) | (None, Some(a)) => a >= y_min && a <= y_max,
+                        (None, None) => false,
+                    };
+                    if in_y {
+                        x_acc.push_non_bar(xv);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    x_acc
+}
+
 fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
     let mut x_acc = AxisAccumulator::new(&ax.config.xscale);
     let mut y_acc = AxisAccumulator::new(&ax.config.yscale);
@@ -238,9 +496,15 @@ fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
                 positions,
                 width,
                 horizontal,
+                side,
                 ..
             } => {
                 let half_w = 0.5 * width.abs();
+                let (lo_w, hi_w) = match side {
+                    plotato_core::ViolinSide::Both => (half_w, half_w),
+                    plotato_core::ViolinSide::Low => (half_w, 0.05 * half_w),
+                    plotato_core::ViolinSide::High => (0.05 * half_w, half_w),
+                };
                 let (cat_acc, val_acc) = if *horizontal {
                     (&mut y_acc, &mut x_acc)
                 } else {
@@ -249,8 +513,8 @@ fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
                 for (i, g) in groups.iter().enumerate() {
                     let pos = positions.get(i).copied().unwrap_or(i as f64);
                     if pos.is_finite() {
-                        cat_acc.push_non_bar(pos - half_w);
-                        cat_acc.push_non_bar(pos + half_w);
+                        cat_acc.push_non_bar(pos - lo_w);
+                        cat_acc.push_non_bar(pos + hi_w);
                     }
                     val_acc.push_slice_non_bar(&g.values);
                 }
@@ -450,6 +714,30 @@ fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
                     y_acc.push_non_bar(lo);
                     y_acc.push_non_bar(hi);
                 }
+            }
+        }
+    }
+
+    // 1D inbounds auto-bounds: when one axis has explicit limits and the other is auto,
+    // recompute the auto axis strictly from in-bounds points (falling back to full data if empty).
+    if ax.config.inbounds {
+        if let Some((xlo, xhi)) = ax.config.xlim
+            && ax.config.ylim.is_none()
+            && xlo.is_finite()
+            && xhi.is_finite()
+        {
+            let y_in = collect_inbounds_y_acc(ax, (xlo, xhi));
+            if y_in.raw_bounds().is_some() {
+                y_acc = y_in;
+            }
+        } else if let Some((ylo, yhi)) = ax.config.ylim
+            && ax.config.xlim.is_none()
+            && ylo.is_finite()
+            && yhi.is_finite()
+        {
+            let x_in = collect_inbounds_x_acc(ax, (ylo, yhi));
+            if x_in.raw_bounds().is_some() {
+                x_acc = x_in;
             }
         }
     }
@@ -1088,7 +1376,23 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
         if share_x_lvl >= 3 && group.len() > 1 {
             for &idx in group {
                 let ax = &spec.axes[idx];
-                if ax.config.x_tick_loc == Some(Side::Top) {
+                let eff_x_loc = match &ax.projection {
+                    plotato_core::AxesProjection::Wcs(wcs) => {
+                        match wcs.ticklabel_position_lon.as_deref() {
+                            Some(pos) => {
+                                let s = pos.trim().to_ascii_lowercase();
+                                if s.contains('t') && !s.contains('b') {
+                                    Some(Side::Top)
+                                } else {
+                                    Some(Side::Bottom)
+                                }
+                            }
+                            None => ax.config.x_tick_loc,
+                        }
+                    }
+                    _ => ax.config.x_tick_loc,
+                };
+                if eff_x_loc == Some(Side::Top) {
                     let has_above_in_group = group.iter().any(|&other_idx| {
                         if other_idx == idx {
                             return false;
@@ -1192,7 +1496,23 @@ pub fn resolve_all_bounds(spec: &FigureSpec) -> Vec<ResolvedAxesBounds> {
         if share_y_lvl >= 3 && group.len() > 1 {
             for &idx in group {
                 let ax = &spec.axes[idx];
-                if ax.config.y_tick_loc == Some(Side::Right) {
+                let eff_y_loc = match &ax.projection {
+                    plotato_core::AxesProjection::Wcs(wcs) => {
+                        match wcs.ticklabel_position_lat.as_deref() {
+                            Some(pos) => {
+                                let s = pos.trim().to_ascii_lowercase();
+                                if s.contains('r') && !s.contains('l') {
+                                    Some(Side::Right)
+                                } else {
+                                    Some(Side::Left)
+                                }
+                            }
+                            None => ax.config.y_tick_loc,
+                        }
+                    }
+                    _ => ax.config.y_tick_loc,
+                };
+                if eff_y_loc == Some(Side::Right) {
                     let has_right_in_group = group.iter().any(|&other_idx| {
                         if other_idx == idx {
                             return false;
@@ -1473,5 +1793,200 @@ mod tests {
         );
         let b_empty = resolve_single_axes_bounds(&ax_only_boundary, &theme);
         assert_eq!(b_empty.x_bounds, (0.01, 0.99));
+    }
+
+    #[test]
+    fn inbounds_clips_auto_axis_for_all_1d_series_and_falls_back() {
+        let theme = Theme::ultraplot();
+
+        // 1. Line: xlim explicit -> Y auto clipped to visible X slice
+        let mut ax = make_line_axes(
+            ScaleKind::Linear,
+            ScaleKind::Linear,
+            vec![0.0, 2.0, 3.0, 4.0, 10.0],
+            vec![-100.0, 10.0, 12.0, 14.0, 500.0],
+        );
+        ax.config.xlim = Some((2.0, 4.0));
+        ax.config.inbounds = false;
+        let b_full = resolve_single_axes_bounds(&ax, &theme);
+        assert!(b_full.y_bounds.0 < -100.0 && b_full.y_bounds.1 > 500.0);
+
+        ax.config.inbounds = true;
+        let b_in = resolve_single_axes_bounds(&ax, &theme);
+        // Visible Y is [10, 14] with 5% margin => [9.8, 14.2]
+        assert!((b_in.y_bounds.0 - 9.8).abs() < 1e-9);
+        assert!((b_in.y_bounds.1 - 14.2).abs() < 1e-9);
+
+        // Reversed xlim (4.0, 2.0) behaves identically
+        ax.config.xlim = Some((4.0, 2.0));
+        let b_rev = resolve_single_axes_bounds(&ax, &theme);
+        assert!((b_rev.y_bounds.0 - 9.8).abs() < 1e-9);
+        assert!((b_rev.y_bounds.1 - 14.2).abs() < 1e-9);
+
+        // Empty X slice falls back safely to full Y range
+        ax.config.xlim = Some((5.0, 9.0));
+        let b_fallback = resolve_single_axes_bounds(&ax, &theme);
+        assert_eq!(b_fallback.y_bounds, b_full.y_bounds);
+
+        // 2. Symmetric: ylim explicit -> X auto clipped to visible Y slice
+        let mut ax_sym = make_line_axes(
+            ScaleKind::Linear,
+            ScaleKind::Linear,
+            vec![-50.0, 1.0, 3.0, 5.0, 200.0],
+            vec![0.0, 10.0, 15.0, 20.0, 100.0],
+        );
+        ax_sym.config.ylim = Some((10.0, 20.0));
+        ax_sym.config.inbounds = true;
+        let b_sym = resolve_single_axes_bounds(&ax_sym, &theme);
+        // Visible X is [1, 5] with 5% margin => [0.8, 5.2]
+        assert!((b_sym.x_bounds.0 - 0.8).abs() < 1e-9);
+        assert!((b_sym.x_bounds.1 - 5.2).abs() < 1e-9);
+
+        // 3. ErrorBar, FillBetween, Stem, Bar
+        let mut ax_eb = AxesSpec::new(
+            1,
+            GridCell {
+                row: 0,
+                col: 0,
+                rowspan: 1,
+                colspan: 1,
+            },
+        );
+        ax_eb.config.xlim = Some((1.5, 2.5));
+        ax_eb.config.inbounds = true;
+        ax_eb.series.push(SeriesSpec::ErrorBar {
+            x: vec![0.0, 2.0, 5.0],
+            y: vec![100.0, 10.0, -100.0],
+            xerr: None,
+            yerr: Some(vec![1.0, 2.0, 1.0]),
+            color: Color::BLACK,
+            linewidth: 1.0,
+            capsize: 3.0,
+            marker: MarkerShape::Circle,
+            markersize: 4.0,
+            alpha: 1.0,
+            label: None,
+            zorder: 1,
+        });
+        let b_eb = resolve_single_axes_bounds(&ax_eb, &theme);
+        // Visible Y is 10 +/- 2 => [8, 12] with 5% margin => [7.8, 12.2]
+        assert!((b_eb.y_bounds.0 - 7.8).abs() < 1e-9);
+        assert!((b_eb.y_bounds.1 - 12.2).abs() < 1e-9);
+
+        let mut ax_fb = AxesSpec::new(
+            2,
+            GridCell {
+                row: 0,
+                col: 0,
+                rowspan: 1,
+                colspan: 1,
+            },
+        );
+        ax_fb.config.xlim = Some((1.0, 2.0));
+        ax_fb.config.inbounds = true;
+        ax_fb.series.push(SeriesSpec::FillBetween {
+            x: vec![0.0, 1.0, 2.0, 5.0],
+            y1: vec![-50.0, 2.0, 4.0, -50.0],
+            y2: vec![50.0, 6.0, 8.0, 50.0],
+            color: Color::BLACK,
+            alpha: 0.3,
+            edgecolor: None,
+            edgewidth: 0.0,
+            label: None,
+            hatch: plotato_style::HatchPattern::None,
+            zorder: 1,
+        });
+        let b_fb = resolve_single_axes_bounds(&ax_fb, &theme);
+        // Visible Y is [2, 8] with 5% margin => [1.7, 8.3]
+        assert!((b_fb.y_bounds.0 - 1.7).abs() < 1e-9);
+        assert!((b_fb.y_bounds.1 - 8.3).abs() < 1e-9);
+
+        let mut ax_stem = AxesSpec::new(
+            3,
+            GridCell {
+                row: 0,
+                col: 0,
+                rowspan: 1,
+                colspan: 1,
+            },
+        );
+        ax_stem.config.xlim = Some((1.0, 2.0));
+        ax_stem.config.inbounds = true;
+        ax_stem.series.push(SeriesSpec::Stem {
+            x: vec![0.0, 1.5, 4.0],
+            y: vec![99.0, 4.0, -99.0],
+            baseline: 0.0,
+            line_color: Color::BLACK,
+            marker_color: Color::BLACK,
+            linewidth: 1.0,
+            markersize: 4.0,
+            alpha: 1.0,
+            label: None,
+            zorder: 1,
+        });
+        let b_stem = resolve_single_axes_bounds(&ax_stem, &theme);
+        // Visible Y is [0, 4] with 5% margin => [-0.2, 4.2]
+        assert!((b_stem.y_bounds.0 - (-0.2)).abs() < 1e-9);
+        assert!((b_stem.y_bounds.1 - 4.2).abs() < 1e-9);
+
+        let mut ax_bar = AxesSpec::new(
+            4,
+            GridCell {
+                row: 0,
+                col: 0,
+                rowspan: 1,
+                colspan: 1,
+            },
+        );
+        ax_bar.config.xlim = Some((0.5, 2.5));
+        ax_bar.config.inbounds = true;
+        ax_bar.series.push(SeriesSpec::Bar {
+            positions: vec![0.0, 1.0, 2.0, 3.0],
+            heights: vec![100.0, 4.0, 8.0, 200.0],
+            bottoms: None,
+            width: 0.8,
+            horizontal: false,
+            color: Color::BLACK,
+            edgecolor: None,
+            edgewidth: 0.5,
+            alpha: 1.0,
+            label: None,
+            category_labels: None,
+            hatch: plotato_style::HatchPattern::None,
+            zorder: 1,
+        });
+        let b_bar = resolve_single_axes_bounds(&ax_bar, &theme);
+        // Zero-anchored bar on [0, 8] with 5% top margin => [0.0, 8.4]
+        assert!((b_bar.y_bounds.0 - 0.0).abs() < 1e-9);
+        assert!((b_bar.y_bounds.1 - 8.4).abs() < 1e-9);
+    }
+
+    #[test]
+    fn filter_ticks_to_spine_bounds_clips_major_and_minor() {
+        use plotato_core::Tick;
+
+        let mut ticks = TickResult {
+            major: [0.0, 1.0, 2.0, 3.0, 4.0]
+                .into_iter()
+                .map(|v| Tick {
+                    value: v,
+                    label: format!("{v}"),
+                    is_major: true,
+                })
+                .collect(),
+            minor: vec![0.5, 1.5, 2.5, 3.5],
+            step: 1.0,
+        };
+
+        // None is a no-op
+        filter_ticks_to_spine_bounds(&mut ticks, None);
+        assert_eq!(ticks.major.len(), 5);
+        assert_eq!(ticks.minor.len(), 4);
+
+        // Clip to reversed (3.0, 1.0) -> keeps [1.0, 3.0]
+        filter_ticks_to_spine_bounds(&mut ticks, Some((3.0, 1.0)));
+        let major_vals: Vec<f64> = ticks.major.iter().map(|t| t.value).collect();
+        assert_eq!(major_vals, vec![1.0, 2.0, 3.0]);
+        assert_eq!(ticks.minor, vec![1.5, 2.5]);
     }
 }

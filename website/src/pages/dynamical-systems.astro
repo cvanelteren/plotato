@@ -1,0 +1,741 @@
+---
+import DocsLayout from "../layouts/DocsLayout.astro";
+import { Code } from "astro:components";
+import { withBase } from "../lib/url";
+import pitchforkEmbed from "../data/embeds/pitchfork_embed.html?raw";
+
+const headings = [
+  { slug: "conventions", text: "Strogatz-style conventions in Rust" },
+  { slug: "pitchfork", text: "Supercritical and subcritical pitchfork bifurcations" },
+  { slug: "fold-phase", text: "Saddle-node bifurcation and 2D phase portraits" },
+  { slug: "interactive", text: "Live interactive bifurcation embed" },
+  { slug: "languages", text: "Python, Rust, Julia, and C99 API" },
+  { slug: "reference", text: "Parameter and stability alias reference" },
+];
+
+const pitchforkCode = `import numpy as np
+import plotato as plt
+
+fig, axs = plt.subplots(ncols=2, figsize=(10.2, 4.0), share=False)
+
+# Panel 1: supercritical pitchfork (dx/dt = r*x - x^3)
+ax = axs[0]
+r = np.linspace(-1.5, 1.5, 301)
+r_pos = np.linspace(0.0, 1.5, 180)
+ax.bifurcation(r, np.zeros_like(r), r < 0.0, color="#28b7b4", lw=2.0)
+ax.bifurcation(
+    r_pos, np.sqrt(r_pos), np.ones_like(r_pos, dtype=bool),
+    color="#28b7b4", lw=2.0, mark_bifurcations=False,
+    stable_label=None, unstable_label=None,
+)
+ax.bifurcation(
+    r_pos, -np.sqrt(r_pos), np.ones_like(r_pos, dtype=bool),
+    color="#28b7b4", lw=2.0, mark_bifurcations=False,
+    stable_label=None, unstable_label=None,
+)
+ax.fixed_points([0.0], [0.0], ["pitchfork"], labels=["PF"])
+ax.legend(loc="ul")
+ax.format(title="Supercritical pitchfork", xlabel="r", ylabel="x*", grid=True)
+
+# Panel 2: subcritical pitchfork (dx/dt = r*x + x^3 - x^5)
+ax = axs[1]
+r_sub = np.linspace(-0.6, 0.6, 241)
+r_outer = np.linspace(-0.25, 0.6, 220)
+r_inner = np.linspace(-0.25, 0.0, 140)
+x_outer = np.sqrt(0.5 * (1.0 + np.sqrt(np.maximum(0.0, 1.0 + 4.0 * r_outer))))
+x_inner = np.sqrt(0.5 * (1.0 - np.sqrt(np.maximum(0.0, 1.0 + 4.0 * r_inner))))
+
+ax.bifurcation(r_sub, np.zeros_like(r_sub), r_sub < 0.0, color="#28b7b4", lw=2.0)
+for sign in (1.0, -1.0):
+    ax.bifurcation(
+        r_outer, sign * x_outer, np.ones_like(r_outer, dtype=bool),
+        color="#28b7b4", lw=2.0, mark_bifurcations=False,
+        stable_label=None, unstable_label=None,
+    )
+    ax.bifurcation(
+        r_inner, sign * x_inner, np.zeros_like(r_inner, dtype=bool),
+        color="#28b7b4", lw=2.0, mark_bifurcations=False,
+        stable_label=None, unstable_label=None,
+    )
+
+fold_x = np.sqrt(0.5)
+ax.fixed_points(
+    [-0.25, -0.25, 0.0],
+    [fold_x, -fold_x, 0.0],
+    ["fold", "fold", "pitchfork"],
+    labels=["SN", "SN", "PF"],
+)
+ax.legend(loc="ul")
+ax.format(title="Subcritical pitchfork (hysteresis)", xlabel="r", ylabel="x*", grid=True)
+
+fig.save("dynamical_pitchfork.svg")`;
+
+const foldPhaseCode = `import numpy as np
+import plotato as plt
+
+fig, axs = plt.subplots(ncols=2, figsize=(10.2, 4.0), share=False)
+
+# Panel 1: saddle-node (fold) bifurcation (dx/dt = r - x^2)
+ax = axs[0]
+r = np.linspace(0.0, 2.0, 220)
+ax.bifurcation(r, np.sqrt(r), np.ones_like(r, dtype=bool), color="#28b7b4", lw=2.0, mark_bifurcations=False)
+ax.bifurcation(
+    r, -np.sqrt(r), np.zeros_like(r, dtype=bool),
+    color="#28b7b4", lw=2.0, mark_bifurcations=False, stable_label=None,
+)
+
+# Vertical 1D phase-flow arrows at fixed r slices
+for r0, y0, y1 in [(-0.8, 1.2, -1.2), (0.9, 1.5, 1.05), (0.9, -0.7, 0.7), (0.9, -1.05, -1.5)]:
+    ax.trajectory([r0, r0], [y0, y1], color="#8a7f76", lw=1.1, n_arrows=1, arrow_size=6.5)
+
+ax.fixed_points([0.0], [0.0], ["fold"], labels=["SN"])
+ax.legend(loc="ul")
+ax.format(title="Saddle-node (fold)", xlabel="r", ylabel="x*", xlim=(-1.4, 2.0), ylim=(-1.6, 1.6), grid=True)
+
+# Panel 2: 2D phase portrait (dx/dt = x - x^3, dy/dt = y^3 - y)
+ax = axs[1]
+
+def integrate_orbit(x0, y0, dt=0.02, steps=180):
+    xs, ys = [x0], [y0]
+    x, y = x0, y0
+    for _ in range(steps):
+        dx = x * (1.0 - x * x)
+        dy = y * (y * y - 1.0)
+        x, y = x + dt * dx, y + dt * dy
+        if abs(x) > 1.7 or abs(y) > 1.3:
+            break
+        xs.append(x)
+        ys.append(y)
+    return xs, ys
+
+for x0, y0 in [
+    (0.08, 0.85), (-0.08, 0.85), (0.08, -0.85), (-0.08, -0.85),
+    (1.45, 0.72), (-1.45, 0.72), (1.45, -0.72), (-1.45, -0.72),
+]:
+    tx, ty = integrate_orbit(x0, y0)
+    ax.trajectory(tx, ty, color="#5ec2b0", lw=1.4, n_arrows=2, arrow_size=6.5)
+
+ax.fixed_points(
+    [-1.0, 1.0, 0.0, 0.0, 0.0],
+    [0.0, 0.0, 0.0, 1.0, -1.0],
+    ["stable", "stable", "saddle", "unstable", "unstable"],
+    labels=["Sink", "Sink", "Saddle", "Source", "Source"],
+    show_legend=True,
+    legend="ur",
+)
+ax.format(title="2D phase portrait", xlabel="x", ylabel="y", xlim=(-1.6, 1.6), ylim=(-1.25, 1.25), grid=True)
+
+fig.save("dynamical_fold_phase.svg")`;
+
+const languageTabs = [
+  {
+    id: "python",
+    label: "Python",
+    lang: "python" as const,
+    code: `import numpy as np
+import plotato as plt
+
+r = np.linspace(-1.5, 1.5, 241)
+t = np.linspace(0.0, 10.0, 160)
+tx = np.exp(-0.15 * t) * np.cos(t)
+ty = np.exp(-0.15 * t) * np.sin(t)
+
+fig, axs = plt.subplots(ncols=2, figsize=(8.8, 3.6), share=False)
+
+# Bifurcation branch + equilibrium markers (ax.equilibria is an alias for ax.fixed_points)
+axs[0].bifurcation(r, np.zeros_like(r), r < 0.0, color="#28b7b4", lw=2.0)
+axs[0].fixed_points(
+    [-1.0, 0.0, 1.0],
+    [0.0, 0.0, 0.0],
+    ["stable", "bifurcation", "unstable"],
+    labels=["Sink", "PF", "Source"],
+    show_legend=True,
+)
+axs[0].legend(loc="ul")
+axs[0].format(title="Bifurcation branch", xlabel="r", ylabel="x*")
+
+# Phase trajectory with normalized arc-length arrowheads
+axs[1].trajectory(tx, ty, color="#e87d4b", lw=1.6, n_arrows=4, start_marker=True, end_marker=True, label="Spiral")
+axs[1].equilibria([0.0], [0.0], ["sink"], labels=["Focus"])
+axs[1].legend(loc="ur")
+axs[1].format(title="Phase trajectory", xlabel="x", ylabel="y")
+
+fig.save("dynamical.svg")`,
+  },
+  {
+    id: "rust",
+    label: "Rust",
+    lang: "rust" as const,
+    code: `use plotato::{
+    BifurcationConfig, FixedPoint, FixedPointsConfig, LegendLocation,
+    PlotatoError, StabilityKind, TrajectoryConfig, subplots,
+};
+
+fn main() -> Result<(), PlotatoError> {
+    let mut fig = subplots(1, 2);
+    fig.size_in(8.8, 3.6);
+
+    let r: Vec<f64> = (-15..=15).map(|i| i as f64 * 0.1).collect();
+    let y0 = vec![0.0; r.len()];
+    let stable: Vec<bool> = r.iter().map(|&rv| rv < 0.0).collect();
+
+    let pts = vec![
+        FixedPoint::new(-1.0, 0.0, StabilityKind::Stable).with_label("Sink"),
+        FixedPoint::new(0.0, 0.0, StabilityKind::Bifurcation).with_label("PF"),
+        FixedPoint::new(1.0, 0.0, StabilityKind::Unstable).with_label("Source"),
+    ];
+    fig.axes(0)
+        .bifurcation(&r, &y0, &stable, &BifurcationConfig::default())
+        .fixed_points(
+            &pts,
+            &FixedPointsConfig {
+                show_legend: true,
+                ..FixedPointsConfig::default()
+            },
+        )
+        .title("Bifurcation branch")
+        .legend(LegendLocation::UpperLeft);
+
+    let t: Vec<f64> = (0..160).map(|i| i as f64 * 0.06).collect();
+    let tx: Vec<f64> = t.iter().map(|&tv| (-0.15 * tv).exp() * tv.cos()).collect();
+    let ty: Vec<f64> = t.iter().map(|&tv| (-0.15 * tv).exp() * tv.sin()).collect();
+    fig.axes(1)
+        .trajectory(
+            &tx,
+            &ty,
+            &TrajectoryConfig {
+                n_arrows: 4,
+                start_marker: true,
+                end_marker: true,
+                label: Some("Spiral".to_string()),
+                ..TrajectoryConfig::default()
+            },
+        )
+        .title("Phase trajectory")
+        .legend(LegendLocation::UpperRight);
+
+    fig.save("dynamical.svg")
+}`,
+  },
+  {
+    id: "julia",
+    label: "Julia",
+    lang: "julia" as const,
+    code: `using Plotato
+
+r = collect(range(-1.5, 1.5; length=241))
+y0 = zeros(length(r))
+
+t = collect(range(0.0, 10.0; length=160))
+tx = exp.(-0.15 .* t) .* cos.(t)
+ty = exp.(-0.15 .* t) .* sin.(t)
+
+fig, axs = subplots(1, 2; figsize=(8.8, 3.6))
+
+bifurcation!(axs[1], r, y0, r .< 0.0; color="#28b7b4", linewidth=2.0, mark_bifurcations=true)
+fixed_points!(
+    axs[1],
+    [-1.0, 0.0, 1.0],
+    [0.0, 0.0, 0.0],
+    [:stable, :bifurcation, :unstable];
+    labels=["Sink", "PF", "Source"],
+    marker_size=48.0,
+)
+format!(axs[1]; title="Bifurcation branch", xlabel="r", ylabel="x*")
+
+trajectory!(axs[2], tx, ty; color="#e87d4b", linewidth=1.6, n_arrows=4, label="Spiral")
+fixed_points!(axs[2], [0.0], [0.0], [:sink]; labels=["Focus"])
+format!(axs[2]; title="Phase trajectory", xlabel="x", ylabel="y")
+
+savefig(fig, "dynamical.svg")`,
+  },
+  {
+    id: "c",
+    label: "C99",
+    lang: "c" as const,
+    code: `#include <math.h>
+#include <stdio.h>
+#include "plotato.h"
+
+int main(void) {
+    PlotatoFigure *fig = plotato_figure_new(1, 2, 8.8, 3.6, 150.0);
+
+    double r[41], y0[41];
+    int32_t stable[41];
+    for (size_t i = 0; i < 41; ++i) {
+        r[i] = -2.0 + 0.1 * (double)i;
+        y0[i] = 0.0;
+        stable[i] = (r[i] < 0.0) ? 1 : 0;
+    }
+    plotato_add_bifurcation(fig, 0, r, y0, stable, 41, "#28b7b4", 2.0, 1);
+
+    const double px[3] = {-1.0, 0.0, 1.0};
+    const double py[3] = {0.0, 0.0, 0.0};
+    const int32_t codes[3] = {1, 2, -1}; /* 1=Stable, 2=Bifurcation, -1=Unstable */
+    const char *labels[3] = {"Sink", "PF", "Source"};
+    plotato_add_fixed_points(fig, 0, px, py, codes, labels, 3, NULL, 48.0);
+
+    double tx[120], ty[120];
+    for (size_t i = 0; i < 120; ++i) {
+        double tv = 0.08 * (double)i;
+        tx[i] = exp(-0.15 * tv) * cos(tv);
+        ty[i] = exp(-0.15 * tv) * sin(tv);
+    }
+    plotato_add_trajectory(fig, 1, tx, ty, 120, "#e87d4b", 1.6, 4, "Spiral");
+
+    PlotatoBuffer svg = plotato_render_svg(fig);
+    if (svg.ptr != NULL) {
+        fwrite(svg.ptr, 1, svg.len, stdout);
+        plotato_free_buffer(svg);
+    }
+    plotato_figure_free(fig);
+    return 0;
+}`,
+  },
+];
+---
+
+<DocsLayout
+  title="Dynamical systems"
+  description="Strogatz-style bifurcation diagrams, equilibrium markers, and arrowed phase trajectories across Python, Rust, Julia, and C99."
+  section="Guide"
+  tone="guide"
+  headings={headings}
+  wide={true}
+>
+  <h2 id="conventions">Strogatz-style conventions in Rust</h2>
+  <p>
+    Plotato implements <code>bifurcation</code>, <code>fixed_points</code> (aliased as{" "}
+    <code>equilibria</code> in Python), and <code>trajectory</code> directly in{" "}
+    <code>plotato-core</code>. Each primitive compiles into standard <code>SeriesSpec</code>,{" "}
+    <code>PatchSpec</code>, and <code>AnnotationSpec</code> nodes. Because the geometry stays in
+    the shared spec layer, SVG, PDF, WGPU, CPU PNG, Typst, and interactive HTML embeds render
+    identically.
+  </p>
+  <p>
+    <code>bifurcation</code> splits a curve at every stability change and inserts a shared midpoint
+    so solid and dashed segments meet with no gap. <code>trajectory</code> splits on{" "}
+    <code>NaN</code> breaks and spaces shaftless arrowheads by normalized arc length instead of
+    point index.
+  </p>
+
+  <div class="plt-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Symbol</th>
+          <th>Visual encoding</th>
+          <th>Dynamical meaning</th>
+          <th>Primitive</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>
+            <svg class="plt-ds-swatch" viewBox="0 0 64 20" width="64" height="20" aria-hidden="true">
+              <line x1="4" y1="10" x2="36" y2="10" stroke="#28b7b4" stroke-width="2.4" />
+              <circle cx="50" cy="10" r="5.5" fill="currentColor" stroke="currentColor" stroke-width="1.6" />
+            </svg>
+          </td>
+          <td>Solid curve and filled circle</td>
+          <td>Stable branch or attracting equilibrium (sink, node)</td>
+          <td><code>bifurcation</code>, <code>fixed_points</code></td>
+        </tr>
+        <tr>
+          <td>
+            <svg class="plt-ds-swatch" viewBox="0 0 64 20" width="64" height="20" aria-hidden="true">
+              <line x1="4" y1="10" x2="36" y2="10" stroke="#28b7b4" stroke-width="2.4" stroke-dasharray="5 3.5" />
+              <circle cx="50" cy="10" r="5.5" fill="var(--bg)" stroke="currentColor" stroke-width="1.8" />
+            </svg>
+          </td>
+          <td>Dashed curve and open circle</td>
+          <td>Unstable branch or repelling equilibrium (source)</td>
+          <td><code>bifurcation</code>, <code>fixed_points</code></td>
+        </tr>
+        <tr>
+          <td>
+            <svg class="plt-ds-swatch" viewBox="0 0 64 20" width="64" height="20" aria-hidden="true">
+              <circle cx="32" cy="10" r="5.5" fill="var(--bg)" stroke="currentColor" stroke-width="1.8" />
+              <path d="M 32 4.5 A 5.5 5.5 0 0 0 32 15.5 Z" fill="currentColor" />
+            </svg>
+          </td>
+          <td>Left-half-filled circle</td>
+          <td>Saddle or half-stable equilibrium</td>
+          <td><code>fixed_points</code></td>
+        </tr>
+        <tr>
+          <td>
+            <svg class="plt-ds-swatch" viewBox="0 0 64 20" width="64" height="20" aria-hidden="true">
+              <polygon points="32,3.5 38.5,10 32,16.5 25.5,10" fill="#d95f2b" stroke="var(--bg)" stroke-width="1.2" />
+            </svg>
+          </td>
+          <td>Warm-copper diamond (<code>#d95f2b</code>)</td>
+          <td>Bifurcation point (fold, pitchfork, transcritical, Hopf)</td>
+          <td><code>bifurcation</code>, <code>fixed_points</code></td>
+        </tr>
+        <tr>
+          <td>
+            <svg class="plt-ds-swatch" viewBox="0 0 64 20" width="64" height="20" aria-hidden="true">
+              <path d="M 6 14 Q 32 4 58 12" fill="none" stroke="#5ec2b0" stroke-width="2" />
+              <polygon points="37,8.4 28.5,5.6 30.2,11.8" fill="#5ec2b0" />
+            </svg>
+          </td>
+          <td>Curve with shaftless arc-length arrowheads</td>
+          <td>Phase-space flow direction along an orbit</td>
+          <td><code>trajectory</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="pitchfork">Supercritical and subcritical pitchfork bifurcations</h2>
+  <p>
+    In the supercritical pitchfork normal form <em>ẋ</em> = <em>r</em><em>x</em> − <em>x</em><sup>3</sup>,
+    the origin <em>x</em>* = 0 is stable for <em>r</em> &lt; 0. At <em>r</em> = 0, the origin
+    becomes unstable and two symmetric stable branches <em>x</em>* = ±√<em>r</em> emerge.
+  </p>
+  <p>
+    In the subcritical pitchfork normal form <em>ẋ</em> = <em>r</em><em>x</em> + <em>x</em><sup>3</sup> − <em>x</em><sup>5</sup>,
+    two unstable branches bend backward from the origin and turn around at fold points located at{" "}
+    <em>r</em> = −1/4. Two outer stable branches coexist with the stable origin on{" "}
+    −1/4 &lt; <em>r</em> &lt; 0. This overlap creates hysteresis.
+  </p>
+
+  <figure class="plt-ds-plate plt-wide">
+    <img
+      src={withBase("/generated/dynamical_pitchfork.svg")}
+      alt="Side-by-side supercritical and subcritical pitchfork bifurcation diagrams rendered by Plotato"
+      loading="lazy"
+      decoding="async"
+      class="plt-ds-svg"
+    />
+    <figcaption class="plt-ds-caption">
+      <strong>Pitchfork normal forms:</strong> supercritical <em>ẋ</em> = <em>r</em><em>x</em> − <em>x</em><sup>3</sup>{" "}
+      (left) and subcritical <em>ẋ</em> = <em>r</em><em>x</em> + <em>x</em><sup>3</sup> − <em>x</em><sup>5</sup>{" "}
+      (right) with hysteresis and saddle-node fold points at <em>r</em> = −1/4.
+    </figcaption>
+  </figure>
+
+  <Code code={pitchforkCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="fold-phase">Saddle-node bifurcation and 2D phase portraits</h2>
+  <p>
+    The saddle-node (fold) normal form <em>ẋ</em> = <em>r</em> − <em>x</em><sup>2</sup> has no
+    equilibria for <em>r</em> &lt; 0. A fold point <code>SN</code> appears at (0, 0) and splits
+    into a stable upper branch and an unstable lower branch for <em>r</em> &gt; 0. Vertical{" "}
+    <code>ax.trajectory(..., n_arrows=1)</code> segments draw the 1D flow direction across slices
+    of constant <em>r</em>.
+  </p>
+  <p>
+    In two dimensions, <code>ax.trajectory</code> places directional arrowheads at equal arc-length
+    intervals along each orbit, while <code>ax.fixed_points</code> draws filled sinks, open
+    sources, and half-filled saddles above the curves.
+  </p>
+
+  <figure class="plt-ds-plate plt-wide">
+    <img
+      src={withBase("/generated/dynamical_fold_phase.svg")}
+      alt="Saddle-node fold bifurcation diagram next to a 2D phase portrait with directional trajectories and equilibrium markers"
+      loading="lazy"
+      decoding="async"
+      class="plt-ds-svg"
+    />
+    <figcaption class="plt-ds-caption">
+      <strong>Fold bifurcation and 2D phase portrait:</strong> <em>ẋ</em> = <em>r</em> − <em>x</em><sup>2</sup>{" "}
+      with vertical 1D flow arrows and fold point <code>SN</code> at (0, 0) (left), paired with a
+      2D phase portrait built from <code>ax.trajectory(..., n_arrows=...)</code> and{" "}
+      <code>ax.fixed_points(...)</code> showing sinks, sources, and half-filled saddles (right).
+    </figcaption>
+  </figure>
+
+  <Code code={foldPhaseCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="interactive">Live interactive bifurcation embed</h2>
+  <p>
+    Call <code>fig.to_embed_html()</code> to export any bifurcation diagram or phase portrait as a
+    self-contained HTML fragment with scoped CSS and unique SVG IDs. On desktop, hover over
+    branches or equilibria to read coordinates, drag to pan, and scroll or box-select to zoom. On
+    touch screens, tap to inspect, drag to pan, pinch to zoom, double-tap to reset, or use the
+    touch-sized <code>+</code>/<code>−</code> zoom buttons. You can also tap or click legend entries
+    to toggle series and export SVG or PNG files directly.
+  </p>
+
+  <figure class="plt-embed-card plt-wide">
+    <div class="plt-embed-stage" set:html={pitchforkEmbed} />
+    <figcaption class="plt-ds-caption">
+      <strong>Live pitchfork embed:</strong> Rust generates this fragment with{" "}
+      <code>fig.to_embed_html()</code> and zero external script requests. Pinch, scroll, or tap{" "}
+      <code>+</code>/<code>−</code> to inspect the zero-gap transition midpoint, drag to pan, and
+      double-tap to reset.
+    </figcaption>
+  </figure>
+
+  <h2 id="languages">Python, Rust, Julia, and C99 API</h2>
+  <p>
+    Every Plotato frontend calls the same Rust core implementation in <code>plotato-core</code>.
+    Select a language tab to compare the call signatures.
+  </p>
+
+  <div class="plt-embed-code plt-wide" data-embed-tabs>
+    <div class="plt-embed-tabbar" role="tablist" aria-label="Dynamical systems API language">
+      {
+        languageTabs.map((tab, idx) => (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={idx === 0 ? "true" : "false"}
+            class:list={["plt-embed-tab", { "is-active": idx === 0 }]}
+            data-et-tab={tab.id}
+          >
+            {tab.label}
+          </button>
+        ))
+      }
+    </div>
+    {
+      languageTabs.map((tab, idx) => (
+        <div class="plt-embed-panel" data-et-panel={tab.id} hidden={idx !== 0}>
+          <Code code={tab.code} lang={tab.lang} theme="github-dark-dimmed" />
+        </div>
+      ))
+    }
+  </div>
+
+  <h2 id="reference">Parameter and stability alias reference</h2>
+  <p>
+    All three primitives return the <code>Axes</code> handle for method chaining. In Python,{" "}
+    <code>ax.equilibria</code> is a direct alias for <code>ax.fixed_points</code>.
+  </p>
+
+  <div class="plt-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Primitive</th>
+          <th>Positional args</th>
+          <th>Key options and defaults</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>fixed_points</code> / <code>equilibria</code></td>
+          <td><code>x, y, stability</code></td>
+          <td>
+            <code>labels=None</code>, <code>color=None</code>, <code>bifurcation_color="#d95f2b"</code>,{" "}
+            <code>s=48.0</code> (or <code>size</code>), <code>edgewidth=1.6</code>,{" "}
+            <code>fontsize=8.5</code>, <code>show_legend=False</code>,{" "}
+            <code>stable_label</code>, <code>unstable_label</code>, <code>saddle_label</code>,{" "}
+            <code>bifurcation_label</code>, <code>zorder=12</code>, <code>legend=None</code>
+          </td>
+        </tr>
+        <tr>
+          <td><code>bifurcation</code></td>
+          <td><code>x, y, stable</code></td>
+          <td>
+            <code>color=None</code>, <code>unstable_color=None</code>,{" "}
+            <code>lw=2.0</code> (or <code>linewidth</code>),{" "}
+            <code>unstable_ls="--"</code> (or <code>unstable_linestyle</code>),{" "}
+            <code>mark_bifurcations=True</code>, <code>bifurcation_color="#d95f2b"</code>,{" "}
+            <code>bifurcation_size=48.0</code>, <code>label=None</code>,{" "}
+            <code>stable_label="Stable"</code>, <code>unstable_label="Unstable"</code>,{" "}
+            <code>alpha=1.0</code>, <code>zorder=None</code>, <code>legend=None</code>
+          </td>
+        </tr>
+        <tr>
+          <td><code>trajectory</code></td>
+          <td><code>x, y</code></td>
+          <td>
+            <code>color=None</code>, <code>lw=1.6</code> (or <code>linewidth</code>),{" "}
+            <code>ls="-"</code> (or <code>linestyle</code>), <code>alpha=0.9</code>,{" "}
+            <code>arrows=3</code> (or <code>n_arrows</code>), <code>arrow_positions=None</code>,{" "}
+            <code>arrow_size=7.0</code>, <code>start_marker=False</code>,{" "}
+            <code>end_marker=False</code>, <code>label=None</code>, <code>zorder=None</code>,{" "}
+            <code>legend=None</code>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Accepted stability aliases</h3>
+  <p>
+    Python and Julia accept case-insensitive strings, symbols (Julia), booleans, or integer codes.
+    The C99 ABI uses the integer codes directly, and Rust uses the <code>StabilityKind</code> enum.
+  </p>
+
+  <div class="plt-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Rust enum</th>
+          <th>FFI code</th>
+          <th>Boolean</th>
+          <th>Accepted string / symbol aliases</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>StabilityKind::Stable</code></td>
+          <td><code>1</code></td>
+          <td><code>true</code></td>
+          <td><code>"stable"</code>, <code>"sink"</code>, <code>"attractor"</code>, <code>"node"</code>, <code>"1"</code>, <code>"true"</code></td>
+        </tr>
+        <tr>
+          <td><code>StabilityKind::Unstable</code></td>
+          <td><code>-1</code></td>
+          <td><code>false</code></td>
+          <td><code>"unstable"</code>, <code>"source"</code>, <code>"repeller"</code>, <code>"-1"</code>, <code>"false"</code></td>
+        </tr>
+        <tr>
+          <td><code>StabilityKind::Saddle</code></td>
+          <td><code>0</code></td>
+          <td>None</td>
+          <td><code>"saddle"</code>, <code>"half"</code>, <code>"half-stable"</code>, <code>"half_stable"</code>, <code>"semi-stable"</code>, <code>"semistable"</code>, <code>"0"</code></td>
+        </tr>
+        <tr>
+          <td><code>StabilityKind::Bifurcation</code></td>
+          <td><code>2</code></td>
+          <td>None</td>
+          <td><code>"bifurcation"</code>, <code>"fold"</code>, <code>"saddle-node"</code>, <code>"saddle_node"</code>, <code>"sn"</code>, <code>"pitchfork"</code>, <code>"pf"</code>, <code>"hopf"</code>, <code>"transcritical"</code>, <code>"tc"</code>, <code>"2"</code></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</DocsLayout>
+
+<script is:inline>
+  (() => {
+    const root = document.querySelector("[data-embed-tabs]");
+    if (!root) return;
+    const tabs = Array.from(root.querySelectorAll("[data-et-tab]"));
+    const panels = Array.from(root.querySelectorAll("[data-et-panel]"));
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const id = tab.dataset.etTab;
+        tabs.forEach((t) => {
+          const on = t === tab;
+          t.classList.toggle("is-active", on);
+          t.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        panels.forEach((p) => {
+          p.hidden = p.dataset.etPanel !== id;
+        });
+      });
+    });
+  })();
+</script>
+
+<style>
+  .plt-ds-swatch {
+    display: inline-block;
+    vertical-align: middle;
+    color: var(--ink);
+  }
+
+  .plt-ds-plate {
+    margin: 1.5rem 0 2rem;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+  }
+
+  .plt-ds-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0 auto;
+    padding: 1rem;
+  }
+
+  .plt-ds-caption {
+    padding: 0.7rem 1rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.86rem;
+    line-height: 1.55;
+    color: var(--ink-muted);
+  }
+
+  .plt-embed-card {
+    margin: 1.5rem 0 2rem;
+    border: 1px solid var(--border);
+    background: #121418;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: clip;
+    overflow-y: visible;
+  }
+
+  .plt-embed-stage {
+    padding: 0.75rem;
+    flex: 1;
+    min-width: 0;
+    max-width: 100%;
+    overflow: visible;
+  }
+
+  .plt-embed-stage :global(.plotato-embed) {
+    max-width: 100% !important;
+    width: 100%;
+  }
+
+  .plt-embed-code {
+    margin: 1.25rem 0 2.25rem;
+    border: 1px solid var(--border);
+  }
+
+  .plt-embed-tabbar {
+    display: flex;
+    gap: 1.25rem;
+    padding: 0 1rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-elevated);
+  }
+
+  .plt-embed-tab {
+    padding: 0.6rem 0 0.5rem;
+    border: none;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    background: transparent;
+    color: var(--ink-muted);
+    font-size: 0.88rem;
+    cursor: pointer;
+  }
+
+  .plt-embed-tab:hover {
+    color: var(--ink);
+  }
+
+  .plt-embed-tab.is-active {
+    border-bottom-color: var(--accent);
+    color: var(--ink);
+  }
+
+  .plt-embed-panel[hidden] {
+    display: none;
+  }
+
+  .plt-embed-panel :global(pre) {
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+  }
+
+  @media (max-width: 640px) {
+    .plt-embed-card {
+      max-width: 100%;
+      overflow-x: clip;
+      overflow-y: visible;
+    }
+
+    .plt-embed-stage {
+      padding: 0.45rem;
+      overflow: visible;
+    }
+
+    .plt-ds-caption {
+      padding: 0.6rem 0.75rem;
+    }
+  }
+</style>

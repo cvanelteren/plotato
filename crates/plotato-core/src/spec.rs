@@ -8,6 +8,7 @@ use plotato_style::{
     TextAlign, Theme, TickDirection,
 };
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 
 pub use plotato_geo::{
@@ -106,6 +107,146 @@ impl Default for FigureSpec {
     }
 }
 
+fn effective_theme_from<'a>(
+    theme: &'a Theme,
+    theme_override: Option<&ThemeOverride>,
+) -> Cow<'a, Theme> {
+    let Some(ov) = theme_override else {
+        return Cow::Borrowed(theme);
+    };
+    let mut t = theme.clone();
+    if let Some(v) = ov.font_size {
+        t.font_size = v;
+    }
+    if let Some(v) = ov.title_size {
+        t.title_size = v;
+    }
+    if let Some(v) = ov.label_size {
+        t.label_size = v;
+    }
+    if let Some(v) = ov.tick_label_size {
+        t.tick_label_size = v;
+    }
+    if let Some(v) = ov.axes_linewidth {
+        t.axes_linewidth = v;
+    }
+    if let Some(v) = ov.axes_edgecolor {
+        t.axes_edgecolor = v;
+    }
+    if let Some(v) = ov.axes_facecolor {
+        t.axes_facecolor = v;
+    }
+    if let Some(v) = ov.figure_facecolor {
+        t.figure_facecolor = v;
+    }
+    if let Some(v) = ov.grid_color {
+        t.grid_color = v;
+    }
+    if let Some(v) = ov.grid_alpha {
+        t.grid_alpha = v;
+    }
+    if let Some(v) = ov.grid_minor_alpha {
+        t.grid_minor_alpha = v;
+    }
+    if let Some(v) = ov.grid_linewidth {
+        t.grid_linewidth = v;
+    }
+    if let Some(v) = ov.line_width {
+        t.line_width = v;
+    }
+    if let Some(v) = ov.tick_major_size {
+        t.tick_major_size = v;
+    }
+    if let Some(v) = ov.tick_minor_visible {
+        t.tick_minor_visible = v;
+    }
+    if let Some(v) = ov.tick_direction {
+        t.tick_direction = v;
+    }
+    if let Some(v) = ov.legend_frameon {
+        t.legend_frameon = v;
+    }
+    if let Some(v) = ov.legend_font_size {
+        t.legend_fontsize = v;
+    }
+    if let Some(v) = ov.colorbar_width_pt {
+        t.colorbar_width_in = v / 72.0;
+    }
+    if let Some(v) = ov.colorbar_pad_em {
+        t.colorbar_pad_em = v;
+    }
+    if let Some(ref fam) = ov.font_family
+        && !fam.trim().is_empty()
+    {
+        t.font_families.insert(0, fam.trim().to_string());
+    }
+    if let Some(v) = ov.spines_top {
+        t.axes_spines.top = v;
+    }
+    if let Some(v) = ov.spines_right {
+        t.axes_spines.right = v;
+    }
+    if let Some(v) = ov.spines_bottom {
+        t.axes_spines.bottom = v;
+    }
+    if let Some(v) = ov.spines_left {
+        t.axes_spines.left = v;
+    }
+    if let Some(v) = ov.axes_grid {
+        t.axes_grid = v;
+    }
+    if let Some(v) = ov.axes_grid_minor {
+        t.axes_grid_minor = v;
+    }
+    if let Some(ref cyc_name) = ov.cycle
+        && let Ok(cyc) = ColorCycle::by_name(cyc_name)
+    {
+        t.cycle = cyc;
+    }
+    if let Some(ref cm) = ov.cmap_sequential {
+        t.cmap_sequential = cm.clone();
+    }
+    if let Some(ref cm) = ov.cmap_diverging {
+        t.cmap_diverging = cm.clone();
+    }
+    Cow::Owned(t)
+}
+
+fn find_axes_mut(axes: &mut [AxesSpec], id: usize) -> Option<&mut AxesSpec> {
+    fn find_mut(ax: &mut AxesSpec, id: usize) -> Option<&mut AxesSpec> {
+        if ax.id == id {
+            return Some(ax);
+        }
+        if let Some(tx) = &mut ax.twin_x
+            && let Some(found) = find_mut(tx, id)
+        {
+            return Some(found);
+        }
+        if let Some(ty) = &mut ax.twin_y
+            && let Some(found) = find_mut(ty, id)
+        {
+            return Some(found);
+        }
+        for twin in &mut ax.extra_twins {
+            if let Some(found) = find_mut(twin, id) {
+                return Some(found);
+            }
+        }
+        for panel in &mut ax.panels {
+            if let Some(found) = find_mut(&mut panel.axes, id) {
+                return Some(found);
+            }
+        }
+        for inset in &mut ax.insets {
+            if let Some(found) = find_mut(&mut inset.axes, id) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    axes.iter_mut().find_map(|ax| find_mut(ax, id))
+}
+
 impl FigureSpec {
     /// Construct a `nrows x ncols` grid of 2D axes with UltraPlot defaults.
     pub fn subplots(nrows: usize, ncols: usize) -> Self {
@@ -143,110 +284,19 @@ impl FigureSpec {
         }
     }
 
-    /// Return the effective theme with all `Some(...)` fields from `theme_override` applied.
-    pub fn effective_theme(&self) -> Theme {
-        let mut t = self.theme.clone();
-        if let Some(ov) = &self.theme_override {
-            if let Some(v) = ov.font_size {
-                t.font_size = v;
-            }
-            if let Some(v) = ov.title_size {
-                t.title_size = v;
-            }
-            if let Some(v) = ov.label_size {
-                t.label_size = v;
-            }
-            if let Some(v) = ov.tick_label_size {
-                t.tick_label_size = v;
-            }
-            if let Some(v) = ov.axes_linewidth {
-                t.axes_linewidth = v;
-            }
-            if let Some(v) = ov.axes_edgecolor {
-                t.axes_edgecolor = v;
-            }
-            if let Some(v) = ov.axes_facecolor {
-                t.axes_facecolor = v;
-            }
-            if let Some(v) = ov.figure_facecolor {
-                t.figure_facecolor = v;
-            }
-            if let Some(v) = ov.grid_color {
-                t.grid_color = v;
-            }
-            if let Some(v) = ov.grid_alpha {
-                t.grid_alpha = v;
-            }
-            if let Some(v) = ov.grid_minor_alpha {
-                t.grid_minor_alpha = v;
-            }
-            if let Some(v) = ov.grid_linewidth {
-                t.grid_linewidth = v;
-            }
-            if let Some(v) = ov.line_width {
-                t.line_width = v;
-            }
-            if let Some(v) = ov.tick_major_size {
-                t.tick_major_size = v;
-            }
-            if let Some(v) = ov.tick_minor_visible {
-                t.tick_minor_visible = v;
-            }
-            if let Some(v) = ov.tick_direction {
-                t.tick_direction = v;
-            }
-            if let Some(v) = ov.legend_frameon {
-                t.legend_frameon = v;
-            }
-            if let Some(v) = ov.legend_font_size {
-                t.legend_fontsize = v;
-            }
-            if let Some(v) = ov.colorbar_width_pt {
-                t.colorbar_width_in = v / 72.0;
-            }
-            if let Some(v) = ov.colorbar_pad_em {
-                t.colorbar_pad_em = v;
-            }
-            if let Some(ref fam) = ov.font_family
-                && !fam.trim().is_empty()
-            {
-                t.font_families.insert(0, fam.trim().to_string());
-            }
-            if let Some(v) = ov.spines_top {
-                t.axes_spines.top = v;
-            }
-            if let Some(v) = ov.spines_right {
-                t.axes_spines.right = v;
-            }
-            if let Some(v) = ov.spines_bottom {
-                t.axes_spines.bottom = v;
-            }
-            if let Some(v) = ov.spines_left {
-                t.axes_spines.left = v;
-            }
-            if let Some(v) = ov.axes_grid {
-                t.axes_grid = v;
-            }
-            if let Some(v) = ov.axes_grid_minor {
-                t.axes_grid_minor = v;
-            }
-            if let Some(ref cyc_name) = ov.cycle
-                && let Ok(cyc) = ColorCycle::by_name(cyc_name)
-            {
-                t.cycle = cyc;
-            }
-            if let Some(ref cm) = ov.cmap_sequential {
-                t.cmap_sequential = cm.clone();
-            }
-            if let Some(ref cm) = ov.cmap_diverging {
-                t.cmap_diverging = cm.clone();
-            }
-        }
-        t
+    /// Borrow or construct the effective theme with all `Some(...)` fields from
+    /// `theme_override` applied (zero clones when `theme_override` is `None`).
+    pub fn effective_theme_cow(&self) -> Cow<'_, Theme> {
+        effective_theme_from(&self.theme, self.theme_override.as_ref())
     }
 
-    /// Resolve a colormap by name: checks `self.custom_colormaps` first (supporting `_r` reversal),
-    /// then falls back to `Colormap::by_name(name)`.
+    /// Return the effective theme with all `Some(...)` fields from `theme_override` applied.
+    pub fn effective_theme(&self) -> Theme {
+        self.effective_theme_cow().into_owned()
+    }
+
+    /// Resolve a colormap by name: checks `self.custom_colormaps` first (supporting `_r` reversal,
+    /// `_s` 180° cyclic shift, and combinations thereof), then falls back to `Colormap::by_name(name)`.
     pub fn resolve_colormap(&self, name: &str) -> Result<Colormap, CoreError> {
         let trimmed = name.trim();
         let lookup_custom = |key: &str| -> Option<&Vec<[u8; 4]>> {
@@ -264,16 +314,34 @@ impl FigureSpec {
                 lut: lut.clone(),
             });
         }
-        if let Some(base) = trimmed
-            .strip_suffix("_r")
-            .or_else(|| trimmed.strip_suffix("_R"))
+        let mut base = trimmed;
+        let mut rev = false;
+        let mut shift = false;
+        loop {
+            if let Some(b) = base.strip_suffix("_r").or_else(|| base.strip_suffix("_R")) {
+                rev = !rev;
+                base = b;
+            } else if let Some(b) = base.strip_suffix("_s").or_else(|| base.strip_suffix("_S")) {
+                shift = !shift;
+                base = b;
+            } else {
+                break;
+            }
+        }
+        if (rev || shift)
             && let Some(lut) = lookup_custom(base)
         {
-            return Ok(Colormap {
+            let mut cm = Colormap {
                 name: base.to_string(),
                 lut: lut.clone(),
+            };
+            if rev {
+                cm = cm.reversed();
             }
-            .reversed());
+            if shift {
+                cm = cm.shifted(180.0);
+            }
+            return Ok(cm);
         }
         Colormap::by_name(trimmed).map_err(CoreError::from)
     }
@@ -292,38 +360,7 @@ impl FigureSpec {
     }
 
     pub fn axes_mut(&mut self, id: usize) -> Option<&mut AxesSpec> {
-        fn find_mut(ax: &mut AxesSpec, id: usize) -> Option<&mut AxesSpec> {
-            if ax.id == id {
-                return Some(ax);
-            }
-            if let Some(tx) = &mut ax.twin_x
-                && let Some(found) = find_mut(tx, id)
-            {
-                return Some(found);
-            }
-            if let Some(ty) = &mut ax.twin_y
-                && let Some(found) = find_mut(ty, id)
-            {
-                return Some(found);
-            }
-            for twin in &mut ax.extra_twins {
-                if let Some(found) = find_mut(twin, id) {
-                    return Some(found);
-                }
-            }
-            for panel in &mut ax.panels {
-                if let Some(found) = find_mut(&mut panel.axes, id) {
-                    return Some(found);
-                }
-            }
-            for inset in &mut ax.insets {
-                if let Some(found) = find_mut(&mut inset.axes, id) {
-                    return Some(found);
-                }
-            }
-            None
-        }
-        self.axes.iter_mut().find_map(|ax| find_mut(ax, id))
+        find_axes_mut(&mut self.axes, id)
     }
 
     pub fn axes_ref(&self, id: usize) -> Option<&AxesSpec> {
@@ -430,9 +467,8 @@ impl FigureSpec {
         y: Vec<f64>,
         label: Option<&str>,
     ) -> Result<&mut Self, CoreError> {
-        let theme = self.theme.clone();
-        let ax = self
-            .axes_mut(axes_id)
+        let theme = effective_theme_from(&self.theme, self.theme_override.as_ref());
+        let ax = find_axes_mut(&mut self.axes, axes_id)
             .ok_or_else(|| CoreError::InvalidSpec(format!("unknown axes id {axes_id}")))?;
         ax.add_line(x, y, label, &theme);
         Ok(self)
@@ -445,9 +481,8 @@ impl FigureSpec {
         y: Vec<f64>,
         label: Option<&str>,
     ) -> Result<&mut Self, CoreError> {
-        let theme = self.theme.clone();
-        let ax = self
-            .axes_mut(axes_id)
+        let theme = effective_theme_from(&self.theme, self.theme_override.as_ref());
+        let ax = find_axes_mut(&mut self.axes, axes_id)
             .ok_or_else(|| CoreError::InvalidSpec(format!("unknown axes id {axes_id}")))?;
         ax.add_scatter(x, y, label, &theme);
         Ok(self)
@@ -461,9 +496,8 @@ impl FigureSpec {
         width: f64,
         label: Option<&str>,
     ) -> Result<&mut Self, CoreError> {
-        let theme = self.theme.clone();
-        let ax = self
-            .axes_mut(axes_id)
+        let theme = effective_theme_from(&self.theme, self.theme_override.as_ref());
+        let ax = find_axes_mut(&mut self.axes, axes_id)
             .ok_or_else(|| CoreError::InvalidSpec(format!("unknown axes id {axes_id}")))?;
         ax.add_bar(positions, heights, width, label, &theme);
         Ok(self)
@@ -620,12 +654,40 @@ impl FigureSpec {
                 "grid nrows and ncols must be >= 1".to_string(),
             ));
         }
+        if self.grid.nrows.checked_mul(self.grid.ncols).is_none() {
+            return Err(CoreError::InvalidSpec(format!(
+                "grid dimensions {}x{} overflow",
+                self.grid.nrows, self.grid.ncols
+            )));
+        }
+        if !self.grid.ref_width_in.is_finite() || self.grid.ref_width_in <= 0.0 {
+            return Err(CoreError::InvalidSpec(format!(
+                "invalid grid.ref_width_in: {}",
+                self.grid.ref_width_in
+            )));
+        }
+        if !self.grid.ref_aspect.is_finite() || self.grid.ref_aspect <= 0.0 {
+            return Err(CoreError::InvalidSpec(format!(
+                "invalid grid.ref_aspect: {}",
+                self.grid.ref_aspect
+            )));
+        }
         if self.grid.width_ratios.len() != self.grid.ncols {
             return Err(CoreError::DataLengthMismatch(format!(
                 "grid.width_ratios length {} != grid.ncols {}",
                 self.grid.width_ratios.len(),
                 self.grid.ncols
             )));
+        }
+        if self
+            .grid
+            .width_ratios
+            .iter()
+            .any(|r| !r.is_finite() || *r <= 0.0)
+        {
+            return Err(CoreError::InvalidSpec(
+                "grid.width_ratios must contain only finite positive values".to_string(),
+            ));
         }
         if self.grid.height_ratios.len() != self.grid.nrows {
             return Err(CoreError::DataLengthMismatch(format!(
@@ -634,38 +696,49 @@ impl FigureSpec {
                 self.grid.nrows
             )));
         }
-
-        fn collect_nested_ids(ax: &AxesSpec, ids: &mut HashSet<usize>) {
-            ids.insert(ax.id);
-            if let Some(tx) = &ax.twin_x {
-                collect_nested_ids(tx, ids);
-            }
-            if let Some(ty) = &ax.twin_y {
-                collect_nested_ids(ty, ids);
-            }
-            for twin in &ax.extra_twins {
-                collect_nested_ids(twin, ids);
-            }
-            for panel in &ax.panels {
-                collect_nested_ids(&panel.axes, ids);
-            }
-            for inset in &ax.insets {
-                collect_nested_ids(&inset.axes, ids);
-            }
+        if self
+            .grid
+            .height_ratios
+            .iter()
+            .any(|r| !r.is_finite() || *r <= 0.0)
+        {
+            return Err(CoreError::InvalidSpec(
+                "grid.height_ratios must contain only finite positive values".to_string(),
+            ));
         }
 
-        let mut seen_top_ids = HashSet::with_capacity(self.axes.len());
-        let mut valid_axes_ids = HashSet::with_capacity(self.axes.len());
-        for ax in &self.axes {
-            if !seen_top_ids.insert(ax.id) {
+        fn collect_unique_ids(ax: &AxesSpec, ids: &mut HashSet<usize>) -> Result<(), CoreError> {
+            if !ids.insert(ax.id) {
                 return Err(CoreError::InvalidSpec(format!(
                     "duplicate axes id {}",
                     ax.id
                 )));
             }
-            collect_nested_ids(ax, &mut valid_axes_ids);
-            if ax.cell.row + ax.cell.rowspan > self.grid.nrows
-                || ax.cell.col + ax.cell.colspan > self.grid.ncols
+            if let Some(tx) = &ax.twin_x {
+                collect_unique_ids(tx, ids)?;
+            }
+            if let Some(ty) = &ax.twin_y {
+                collect_unique_ids(ty, ids)?;
+            }
+            for twin in &ax.extra_twins {
+                collect_unique_ids(twin, ids)?;
+            }
+            for panel in &ax.panels {
+                collect_unique_ids(&panel.axes, ids)?;
+            }
+            for inset in &ax.insets {
+                collect_unique_ids(&inset.axes, ids)?;
+            }
+            Ok(())
+        }
+
+        let mut valid_axes_ids = HashSet::with_capacity(self.axes.len());
+        for ax in &self.axes {
+            collect_unique_ids(ax, &mut valid_axes_ids)?;
+            let row_end = ax.cell.row.checked_add(ax.cell.rowspan);
+            let col_end = ax.cell.col.checked_add(ax.cell.colspan);
+            if row_end.is_none_or(|r| r > self.grid.nrows)
+                || col_end.is_none_or(|c| c > self.grid.ncols)
             {
                 return Err(CoreError::InvalidSpec(format!(
                     "axes {} cell {:?} exceeds {}x{} grid",
@@ -694,12 +767,32 @@ impl FigureSpec {
                 }
                 GuideSpec::Legend { target, .. } => target,
             };
-            if let GuideTarget::Axes(id) = target
-                && !valid_axes_ids.contains(id)
-            {
-                return Err(CoreError::InvalidSpec(format!(
-                    "guide references unknown axes id {id}"
-                )));
+            match target {
+                GuideTarget::Axes(id) => {
+                    if !valid_axes_ids.contains(id) {
+                        return Err(CoreError::InvalidSpec(format!(
+                            "guide references unknown axes id {id}"
+                        )));
+                    }
+                }
+                GuideTarget::GridSpan {
+                    row_start,
+                    row_end,
+                    col_start,
+                    col_end,
+                } => {
+                    if row_start > row_end
+                        || *row_end >= self.grid.nrows
+                        || col_start > col_end
+                        || *col_end >= self.grid.ncols
+                    {
+                        return Err(CoreError::InvalidSpec(format!(
+                            "guide GridSpan ({row_start}..={row_end}, {col_start}..={col_end}) is out of bounds for {}x{} grid",
+                            self.grid.nrows, self.grid.ncols
+                        )));
+                    }
+                }
+                GuideTarget::Figure => {}
             }
         }
 
@@ -1292,6 +1385,8 @@ impl AxesSpec {
             ("xlim", self.config.xlim),
             ("ylim", self.config.ylim),
             ("zlim", self.config.zlim),
+            ("x_bounds", self.config.x_bounds),
+            ("y_bounds", self.config.y_bounds),
         ] {
             if let Some((a, b)) = lim
                 && (!a.is_finite() || !b.is_finite())
@@ -1468,11 +1563,13 @@ fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
         SeriesSpec::Image {
             data, nrows, ncols, ..
         } => {
-            if data.len() != nrows * ncols {
+            let expected = nrows.checked_mul(*ncols).ok_or_else(|| {
+                CoreError::InvalidSpec(format!("Image: nrows*ncols ({nrows}x{ncols}) overflows"))
+            })?;
+            if data.len() != expected {
                 return Err(CoreError::DataLengthMismatch(format!(
-                    "Image: data.len() ({}) != nrows*ncols ({})",
-                    data.len(),
-                    nrows * ncols
+                    "Image: data.len() ({}) != nrows*ncols ({expected})",
+                    data.len()
                 )));
             }
         }
@@ -1484,13 +1581,18 @@ fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
             ncols,
             ..
         } => {
-            if x_edges.len() != ncols + 1 || y_edges.len() != nrows + 1 || z.len() != nrows * ncols
-            {
+            let expected_z = nrows.checked_mul(*ncols).ok_or_else(|| {
+                CoreError::InvalidSpec(format!("QuadMesh: nrows*ncols ({nrows}x{ncols}) overflows"))
+            })?;
+            let expected_x = ncols.checked_add(1).ok_or_else(|| {
+                CoreError::InvalidSpec(format!("QuadMesh: ncols+1 ({ncols}) overflows"))
+            })?;
+            let expected_y = nrows.checked_add(1).ok_or_else(|| {
+                CoreError::InvalidSpec(format!("QuadMesh: nrows+1 ({nrows}) overflows"))
+            })?;
+            if x_edges.len() != expected_x || y_edges.len() != expected_y || z.len() != expected_z {
                 return Err(CoreError::DataLengthMismatch(format!(
-                    "QuadMesh: expected x_edges={}, y_edges={}, z={}",
-                    ncols + 1,
-                    nrows + 1,
-                    nrows * ncols
+                    "QuadMesh: expected x_edges={expected_x}, y_edges={expected_y}, z={expected_z}"
                 )));
             }
         }
@@ -1510,9 +1612,14 @@ fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
             ncols,
             ..
         } => {
+            let expected = nrows.checked_mul(*ncols).ok_or_else(|| {
+                CoreError::InvalidSpec(format!(
+                    "Grid series: nrows*ncols ({nrows}x{ncols}) overflows"
+                ))
+            })?;
             let ok_1d = x.len() == *ncols && y.len() == *nrows;
-            let ok_2d = x.len() == nrows * ncols && y.len() == nrows * ncols;
-            if z.len() != nrows * ncols || (!ok_1d && !ok_2d) {
+            let ok_2d = x.len() == expected && y.len() == expected;
+            if z.len() != expected || (!ok_1d && !ok_2d) {
                 return Err(CoreError::DataLengthMismatch(format!(
                     "Grid series: incompatible x={}, y={}, z={} for {}x{}",
                     x.len(),
@@ -1641,9 +1748,14 @@ fn validate_series(series: &SeriesSpec) -> Result<(), CoreError> {
             ncols,
             ..
         } => {
+            let expected = nrows.checked_mul(*ncols).ok_or_else(|| {
+                CoreError::InvalidSpec(format!(
+                    "StreamPlot: nrows*ncols ({nrows}x{ncols}) overflows"
+                ))
+            })?;
             let ok_1d = x.len() == *ncols && y.len() == *nrows;
-            let ok_2d = x.len() == nrows * ncols && y.len() == nrows * ncols;
-            if u.len() != nrows * ncols || v.len() != nrows * ncols || (!ok_1d && !ok_2d) {
+            let ok_2d = x.len() == expected && y.len() == expected;
+            if u.len() != expected || v.len() != expected || (!ok_1d && !ok_2d) {
                 return Err(CoreError::DataLengthMismatch(format!(
                     "StreamPlot: incompatible x={}, y={}, u={}, v={} for {}x{}",
                     x.len(),
@@ -1766,9 +1878,13 @@ pub struct AxesConfig {
     pub tick_dir_x: Option<TickDirection>,
     #[serde(default)]
     pub tick_dir_y: Option<TickDirection>,
-    #[serde(default)]
+    /// Optional Tufte-style spine bounds `(lo, hi)` clipping only the drawn X spine line & X ticks
+    /// without altering data `xlim`.
+    #[serde(default, alias = "x_spine_bounds")]
     pub x_bounds: Option<(f64, f64)>,
-    #[serde(default)]
+    /// Optional Tufte-style spine bounds `(lo, hi)` clipping only the drawn Y spine line & Y ticks
+    /// without altering data `ylim`.
+    #[serde(default, alias = "y_spine_bounds")]
     pub y_bounds: Option<(f64, f64)>,
     #[serde(default)]
     pub x_spine_loc: Option<String>,
@@ -1826,6 +1942,10 @@ pub struct AxesConfig {
     pub abc_bbox: bool,
     #[serde(default)]
     pub spine_offsets: Vec<SpineOffset>,
+    /// When `true` and one axis has explicit limits while the other is auto, compute auto bounds
+    /// strictly from in-bounds data points.
+    #[serde(default)]
+    pub inbounds: bool,
 }
 
 impl Default for AxesConfig {
@@ -1907,6 +2027,7 @@ impl Default for AxesConfig {
             abc_border: false,
             abc_bbox: false,
             spine_offsets: Vec::new(),
+            inbounds: false,
         }
     }
 }
@@ -2112,6 +2233,30 @@ pub struct BoxGroupData {
     pub values: Vec<f64>,
 }
 
+/// Which side(s) of a violin KDE body to draw (`"both"`, `"low"`, or `"high"`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ViolinSide {
+    #[default]
+    Both,
+    Low,
+    High,
+}
+
+impl ViolinSide {
+    /// Parse a side string (`"both"|"full"`, `"low"|"left"|"bottom"`, `"high"|"right"|"top"`).
+    pub fn from_name(name: &str) -> Result<Self, CoreError> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "both" | "full" => Ok(Self::Both),
+            "low" | "left" | "bottom" | "neg" | "negative" => Ok(Self::Low),
+            "high" | "right" | "top" | "pos" | "positive" => Ok(Self::High),
+            other => Err(CoreError::InvalidSpec(format!(
+                "invalid violin side {other:?}; expected 'both', 'low', or 'high'"
+            ))),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ViolinGroupData {
     pub label: Option<String>,
@@ -2207,6 +2352,8 @@ pub enum SeriesSpec {
         positions: Vec<f64>,
         width: f64,
         horizontal: bool,
+        #[serde(default)]
+        side: ViolinSide,
         show_box: bool,
         show_median: bool,
         color: Color,
@@ -2281,6 +2428,8 @@ pub enum SeriesSpec {
         ncols: usize,
         levels: Vec<f64>,
         filled: bool,
+        #[serde(default)]
+        extend: ColorbarExtend,
         colormap: String,
         vmin: Option<f64>,
         vmax: Option<f64>,
@@ -3834,5 +3983,281 @@ mod tests {
         assert!((decoded_compat.axes[0].config.polar.theta_dir - 1.0).abs() < 1e-12);
         assert!((decoded_compat.axes[0].config.polar.r_label_pos_deg - 22.5).abs() < 1e-12);
         assert!(decoded_compat.axes[0].config.polar.show_r_border);
+    }
+
+    #[test]
+    fn validate_enforces_global_ids_grid_geometry_span_bounds_and_overflow() {
+        // 1. Nested duplicate IDs (twin_x, twin_y, extra_twins, panels, insets) are rejected
+        let mut fig = FigureSpec::subplots(1, 2);
+        fig.axes[0].twin_x = Some(Box::new(AxesSpec::new(
+            1, // collides with top-level axes[1].id
+            GridCell {
+                row: 0,
+                col: 0,
+                rowspan: 1,
+                colspan: 1,
+            },
+        )));
+        assert!(matches!(fig.validate(), Err(CoreError::InvalidSpec(_))));
+
+        fig.axes[0].twin_x = None;
+        fig.axes[0].panels.push(PanelSpec {
+            side: Side::Right,
+            width_pt: 28.0,
+            pad_pt: 4.0,
+            axes: Box::new(AxesSpec::new(
+                0, // collides with host axes[0].id
+                GridCell {
+                    row: 0,
+                    col: 0,
+                    rowspan: 1,
+                    colspan: 1,
+                },
+            )),
+            share: true,
+        });
+        assert!(matches!(fig.validate(), Err(CoreError::InvalidSpec(_))));
+
+        fig.axes[0].panels.clear();
+        fig.axes[0].insets.push(InsetSpec {
+            bounds_frac: [0.5, 0.5, 0.4, 0.4],
+            indicate_zoom: false,
+            indicator_color: Color::BLACK,
+            indicator_linewidth: None,
+            indicator_facecolor: None,
+            indicator_dashed: false,
+            axes: Box::new(AxesSpec::new(
+                10,
+                GridCell {
+                    row: 0,
+                    col: 0,
+                    rowspan: 1,
+                    colspan: 1,
+                },
+            )),
+        });
+        fig.axes[1].extra_twins.push(AxesSpec::new(
+            10, // collides with axes[0].insets[0].axes.id
+            GridCell {
+                row: 0,
+                col: 1,
+                rowspan: 1,
+                colspan: 1,
+            },
+        ));
+        assert!(matches!(fig.validate(), Err(CoreError::InvalidSpec(_))));
+
+        // Unique nested IDs validate cleanly
+        fig.axes[1].extra_twins[0].id = 11;
+        assert!(fig.validate().is_ok());
+
+        // 2. Finite positive grid ref_width_in, ref_aspect, width_ratios, height_ratios
+        for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+            let mut f = FigureSpec::subplots(1, 2);
+            f.grid.ref_width_in = bad;
+            assert!(matches!(f.validate(), Err(CoreError::InvalidSpec(_))));
+
+            let mut f = FigureSpec::subplots(1, 2);
+            f.grid.ref_aspect = bad;
+            assert!(matches!(f.validate(), Err(CoreError::InvalidSpec(_))));
+
+            let mut f = FigureSpec::subplots(1, 2);
+            f.grid.width_ratios[1] = bad;
+            assert!(matches!(f.validate(), Err(CoreError::InvalidSpec(_))));
+
+            let mut f = FigureSpec::subplots(2, 1);
+            f.grid.height_ratios[0] = bad;
+            assert!(matches!(f.validate(), Err(CoreError::InvalidSpec(_))));
+        }
+
+        // 3. GuideTarget::GridSpan bounds validation
+        for bad_target in [
+            GuideTarget::GridSpan {
+                row_start: 1,
+                row_end: 0, // inverted
+                col_start: 0,
+                col_end: 0,
+            },
+            GuideTarget::GridSpan {
+                row_start: 0,
+                row_end: 2, // >= nrows (2)
+                col_start: 0,
+                col_end: 1,
+            },
+            GuideTarget::GridSpan {
+                row_start: 0,
+                row_end: 1,
+                col_start: 1,
+                col_end: 0, // inverted
+            },
+            GuideTarget::GridSpan {
+                row_start: 0,
+                row_end: 0,
+                col_start: 0,
+                col_end: 2, // >= ncols (2)
+            },
+        ] {
+            let mut f = FigureSpec::subplots(2, 2);
+            f.add_legend(bad_target, LegendLocation::UpperRight, None, None);
+            assert!(matches!(f.validate(), Err(CoreError::InvalidSpec(_))));
+        }
+        let mut ok_span = FigureSpec::subplots(2, 2);
+        ok_span.add_legend(
+            GuideTarget::GridSpan {
+                row_start: 0,
+                row_end: 1,
+                col_start: 0,
+                col_end: 1,
+            },
+            LegendLocation::UpperRight,
+            None,
+            None,
+        );
+        assert!(ok_span.validate().is_ok());
+
+        // 4. Overflow-safe cell spans and nrows*ncols checks
+        let mut cell_overflow = FigureSpec::subplots(1, 1);
+        cell_overflow.axes[0].cell.row = usize::MAX;
+        cell_overflow.axes[0].cell.rowspan = 1;
+        assert!(matches!(
+            cell_overflow.validate(),
+            Err(CoreError::InvalidSpec(_))
+        ));
+
+        let mut img_overflow = FigureSpec::subplots(1, 1);
+        img_overflow.axes[0].add_series(SeriesSpec::Image {
+            data: Vec::new(),
+            nrows: usize::MAX,
+            ncols: 2,
+            extent: None,
+            colormap: "Viridis".to_string(),
+            vmin: None,
+            vmax: None,
+            origin_lower: false,
+            interpolation: Interpolation::Nearest,
+            alpha: 1.0,
+            label: None,
+            zorder: 0,
+        });
+        assert!(matches!(
+            img_overflow.validate(),
+            Err(CoreError::InvalidSpec(_))
+        ));
+    }
+
+    #[test]
+    fn figure_spec_add_series_honors_effective_theme_and_zero_clone_cow() {
+        let fig_plain = FigureSpec::subplots(1, 1);
+        assert!(matches!(fig_plain.effective_theme_cow(), Cow::Borrowed(_)));
+
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.theme_override = Some(ThemeOverride {
+            line_width: Some(3.25),
+            cycle: Some("ggplot".to_string()),
+            ..Default::default()
+        });
+        assert!(matches!(fig.effective_theme_cow(), Cow::Owned(_)));
+        let expected_c0 = ColorCycle::by_name("ggplot").unwrap().color_at(0);
+        let expected_c1 = ColorCycle::by_name("ggplot").unwrap().color_at(1);
+        let expected_c2 = ColorCycle::by_name("ggplot").unwrap().color_at(2);
+
+        fig.add_line(0, vec![0.0, 1.0], vec![1.0, 2.0], Some("L"))
+            .unwrap();
+        fig.add_scatter(0, vec![0.0, 1.0], vec![1.0, 2.0], Some("S"))
+            .unwrap();
+        fig.add_bar(0, vec![0.0, 1.0], vec![1.0, 2.0], 0.8, Some("B"))
+            .unwrap();
+
+        match &fig.axes[0].series[0] {
+            SeriesSpec::Line {
+                color, linewidth, ..
+            } => {
+                assert_eq!(*color, expected_c0);
+                assert!((*linewidth - 3.25).abs() < 1e-12);
+            }
+            other => panic!("expected Line, got {other:?}"),
+        }
+        match &fig.axes[0].series[1] {
+            SeriesSpec::Scatter { color, .. } => assert_eq!(*color, expected_c1),
+            other => panic!("expected Scatter, got {other:?}"),
+        }
+        match &fig.axes[0].series[2] {
+            SeriesSpec::Bar { color, .. } => assert_eq!(*color, expected_c2),
+            other => panic!("expected Bar, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn spine_bounds_and_inbounds_serde_and_validation() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        assert_eq!(fig.axes[0].config.x_bounds, None);
+        assert_eq!(fig.axes[0].config.y_bounds, None);
+        assert!(!fig.axes[0].config.inbounds);
+
+        fig.axes[0].config.x_bounds = Some((1.0, 5.0));
+        fig.axes[0].config.y_bounds = Some((-2.5, 4.5));
+        fig.axes[0].config.inbounds = true;
+        assert!(fig.validate().is_ok());
+
+        // Serde round-trip preserves all three fields
+        let json = fig.to_json().unwrap();
+        let decoded = FigureSpec::from_json(&json).unwrap();
+        assert_eq!(decoded.axes[0].config.x_bounds, Some((1.0, 5.0)));
+        assert_eq!(decoded.axes[0].config.y_bounds, Some((-2.5, 4.5)));
+        assert!(decoded.axes[0].config.inbounds);
+
+        // Backward-compatible deserialization when the 3 fields are absent
+        let mut val = serde_json::to_value(&fig).unwrap();
+        let cfg = val["axes"][0]["config"].as_object_mut().unwrap();
+        cfg.remove("x_bounds");
+        cfg.remove("y_bounds");
+        cfg.remove("inbounds");
+        let legacy = FigureSpec::from_json(&serde_json::to_string(&val).unwrap()).unwrap();
+        assert_eq!(legacy.axes[0].config.x_bounds, None);
+        assert_eq!(legacy.axes[0].config.y_bounds, None);
+        assert!(!legacy.axes[0].config.inbounds);
+
+        // Serde alias: legacy "x_spine_bounds" / "y_spine_bounds" JSON still deserializes into x_bounds / y_bounds
+        let mut alias_val = serde_json::to_value(&fig).unwrap();
+        let alias_cfg = alias_val["axes"][0]["config"].as_object_mut().unwrap();
+        let xb = alias_cfg.remove("x_bounds").unwrap();
+        let yb = alias_cfg.remove("y_bounds").unwrap();
+        alias_cfg.insert("x_spine_bounds".to_string(), xb);
+        alias_cfg.insert("y_spine_bounds".to_string(), yb);
+        let from_alias =
+            FigureSpec::from_json(&serde_json::to_string(&alias_val).unwrap()).unwrap();
+        assert_eq!(from_alias.axes[0].config.x_bounds, Some((1.0, 5.0)));
+        assert_eq!(from_alias.axes[0].config.y_bounds, Some((-2.5, 4.5)));
+
+        // Non-finite x_bounds / y_bounds fail validation
+        for bad in [
+            (f64::NAN, 1.0),
+            (0.0, f64::NAN),
+            (f64::NEG_INFINITY, 1.0),
+            (0.0, f64::INFINITY),
+        ] {
+            let mut f = FigureSpec::subplots(1, 1);
+            f.axes[0].config.x_bounds = Some(bad);
+            assert!(matches!(f.validate(), Err(CoreError::InvalidSpec(_))));
+
+            let mut f = FigureSpec::subplots(1, 1);
+            f.axes[0].config.y_bounds = Some(bad);
+            assert!(matches!(f.validate(), Err(CoreError::InvalidSpec(_))));
+        }
+
+        // Cyclic _s and _r_s colormaps validate cleanly on FigureSpec
+        let mut cmap_fig = FigureSpec::subplots(1, 1);
+        assert!(cmap_fig.validate_colormap("twilight_s").is_ok());
+        assert!(cmap_fig.validate_colormap("hsv_r_s").is_ok());
+        cmap_fig.custom_colormaps.insert(
+            "MyCyclic".to_string(),
+            vec![
+                [10, 20, 30, 255],
+                [100, 120, 140, 255],
+                [200, 210, 220, 255],
+            ],
+        );
+        assert!(cmap_fig.validate_colormap("MyCyclic_s").is_ok());
+        assert!(cmap_fig.validate_colormap("MyCyclic_r_s").is_ok());
     }
 }
