@@ -1,14 +1,14 @@
 {
   "counts": {
-    "python_top": 223,
+    "python_top": 226,
     "python_figure": 43,
     "python_axes": 231,
     "projections": 6,
-    "python_total": 503,
+    "python_total": 506,
     "rust": 166,
     "julia": 56,
     "c_abi": 54,
-    "all": 779
+    "all": 782
   },
   "python": {
     "top_level": [
@@ -2785,8 +2785,8 @@
         "section": "Python top-level",
         "group": "Figure & layout",
         "kind": "class",
-        "signature": "plt.Mappable(colormap, vmin, vmax, axes_id, levels=None, norm=None, extend=None, array=None, edgecolor, ...)",
-        "full_signature": "plt.Mappable(colormap, vmin, vmax, axes_id, levels=None, norm=None, extend=None, array=None, edgecolors=None, sizes=None)",
+        "signature": "plt.Mappable(colormap, vmin, vmax, axes_id, levels=None, norm=None, extend=None, cbar_label=None, arra, ...)",
+        "full_signature": "plt.Mappable(colormap, vmin, vmax, axes_id, levels=None, norm=None, extend=None, cbar_label=None, array=None, edgecolors=None, sizes=None)",
         "desc": "Color-mapped artist handle returned by `imshow`, `pcolormesh`, `contour`, `contourf`, `scatter`, and `plot_surface`.",
         "full_desc": "Color-mapped artist handle returned by `imshow`, `pcolormesh`, `contour`, `contourf`, `scatter`, and `plot_surface`.\n\nRepresents a scalar-to-color mapping returned by methods such as `imshow`, `pcolormesh`, `contour`, `contourf`, `scatter`, and `plot_surface`. Pass a Mappable to `colorbar` to draw a matching scale bar.",
         "params": [
@@ -2831,6 +2831,12 @@
             "type": "str | None",
             "default": "None",
             "desc": "Out-of-range colorbar extension mode ('neither', 'both', 'min', or 'max')."
+          },
+          {
+            "name": "cbar_label",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
           },
           {
             "name": "array",
@@ -8221,6 +8227,30 @@
         "icon": ""
       },
       {
+        "slug": "plt-register_xarray_accessor",
+        "symbol": "plt.register_xarray_accessor",
+        "name": "register_xarray_accessor",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.register_xarray_accessor(name='plotato')",
+        "full_signature": "plt.register_xarray_accessor(name='plotato')",
+        "desc": "Register `da.<name>` and `ds.<name>` accessors on `xarray` if installed.",
+        "full_desc": "Register `da.<name>` and `ds.<name>` accessors on `xarray` if installed.\n\nReturns `True` when registered (or already registered), `False` if `xarray`\nis not installed in the active environment.",
+        "params": [
+          {
+            "name": "name",
+            "type": "str",
+            "default": "'plotato'",
+            "desc": ""
+          }
+        ],
+        "returns": "bool",
+        "example": "import plotato as plt\n\nresult = plt.register_xarray_accessor()",
+        "icon": ""
+      },
+      {
         "slug": "plt-relative_luminance",
         "symbol": "plt.relative_luminance",
         "name": "relative_luminance",
@@ -10533,6 +10563,137 @@
         "params": [],
         "returns": "Module-like warnings wrapper exposing UltraPlotWarning.",
         "example": "import plotato as plt\n\nplt.warnings.simplefilter(\"ignore\", plt.warnings.UltraPlotWarning)\nfig, ax = plt.subplots(figsize=(5, 3.5))\nax.plot([1, 2, 3], [2, 4, 3])\nax.format(title=\"Filtered Warnings\")\nfig.savefig(\"warnings.png\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-xarray_accessor",
+        "symbol": "plt.xarray_accessor",
+        "name": "xarray_accessor",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "module",
+        "signature": "plt.xarray_accessor",
+        "full_signature": "plt.xarray_accessor",
+        "desc": "Optional xarray plotting accessor and FacetGrid helper powered by Plotato.",
+        "full_desc": "Optional xarray plotting accessor and FacetGrid helper powered by Plotato.\n\nZero hard runtime dependency on `xarray`: works both via explicit\n`plotato.xarray_plot(da, ...)` and via `da.plotato(...)` / `ds.plotato(...)`\nafter calling `plotato.register_xarray_accessor()`.",
+        "params": [],
+        "returns": "",
+        "example": "import plotato as plt\n\nresult = plt.xarray_accessor()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-xarray_plot",
+        "symbol": "plt.xarray_plot",
+        "name": "xarray_plot",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.xarray_plot(obj, kind=None, x=None, y=None, hue=None, col=None, row=None, col_wrap=None, ax=None, fig, ...)",
+        "full_signature": "plt.xarray_plot(obj, kind=None, x=None, y=None, hue=None, col=None, row=None, col_wrap=None, ax=None, figsize=None, proj=None, share=True, colorbar=None, colorbar_kw=None, autoformat=True, **kwargs)",
+        "desc": "Plot an xarray `DataArray` or `Dataset` with Plotato (including FacetGrids).",
+        "full_desc": "Plot an xarray `DataArray` or `Dataset` with Plotato (including FacetGrids).\n\n- Single-panel plots return the rendered artist / `Mappable` (creating a new\n  figure/axes when `ax` is omitted).\n- Faceted plots (`col=` and/or `row=`) return `(fig, axs)`.",
+        "params": [
+          {
+            "name": "obj",
+            "type": "Any",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "kind",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "x",
+            "type": "str | None",
+            "default": "None",
+            "desc": "X-axis coordinates or 1D data sequence (NumPy array, list, or column name when data is set)."
+          },
+          {
+            "name": "y",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Y-axis coordinates or 1D/2D data array."
+          },
+          {
+            "name": "hue",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "col",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "row",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "col_wrap",
+            "type": "int | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "ax",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "figsize",
+            "type": "tuple[float, float] | None",
+            "default": "None",
+            "desc": "Figure dimensions (width, height) in inches."
+          },
+          {
+            "name": "proj",
+            "type": "Any",
+            "default": "None",
+            "desc": "Projection name ('robin', 'ortho', 'moll', 'polar', 'taylor') or Astropy WCS."
+          },
+          {
+            "name": "share",
+            "type": "bool | int",
+            "default": "True",
+            "desc": "Axis sharing level across subplots (0/False to 4/True)."
+          },
+          {
+            "name": "colorbar",
+            "type": "Any",
+            "default": "None",
+            "desc": "Attach an automatic colorbar on the given side ('r', 'l', 't', 'b') or True."
+          },
+          {
+            "name": "colorbar_kw",
+            "type": "dict[str, Any] | None",
+            "default": "None",
+            "desc": "Extra keyword arguments forwarded to ax.colorbar()."
+          },
+          {
+            "name": "autoformat",
+            "type": "bool",
+            "default": "True",
+            "desc": ""
+          },
+          {
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Additional formatting, styling, or backend keyword arguments."
+          }
+        ],
+        "returns": "Any",
+        "example": "import plotato as plt\n\nresult = plt.xarray_plot(obj)",
         "icon": ""
       },
       {

@@ -4088,12 +4088,19 @@ class Figure:
             if extend is not None
             else (getattr(mappable, "extend", None) if mappable is not None else None)
         )
+        eff_label = (
+            label
+            if label is not None
+            else (
+                getattr(mappable, "cbar_label", None) if mappable is not None else None
+            )
+        )
         cb_kw: dict[str, Any] = {
             "side": eff_side,
             "colormap": resolved_cmap,
             "vmin": resolved_vmin,
             "vmax": resolved_vmax,
-            "label": label,
+            "label": eff_label,
             "ticks": eff_ticks,
             "width_pt": _coerce_unit_pt(width),
             "pad_pt": _coerce_unit_pt(pad),
