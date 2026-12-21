@@ -1370,8 +1370,8 @@ mod tests {
             .inbounds(true)
             .title("Inbounds");
 
-        assert_eq!(fig[0].config.x_spine_bounds, Some((2.0, 8.0)));
-        assert_eq!(fig[0].config.y_spine_bounds, Some((20.0, 80.0)));
+        assert_eq!(fig[0].config.x_bounds, Some((2.0, 8.0)));
+        assert_eq!(fig[0].config.y_bounds, Some((20.0, 80.0)));
         assert!(fig[1].config.inbounds);
 
         let layout = solve_layout(fig.spec()).expect("solve_layout");

@@ -58,10 +58,6 @@ def _is_dataframe(obj: Any) -> bool:
     return hasattr(obj, "columns") and hasattr(obj, "iloc")
 
 
-def _is_series(obj: Any) -> bool:
-    return hasattr(obj, "index") and not hasattr(obj, "columns")
-
-
 def _resolve_layout(
     n_items: int,
     layout: tuple[int, int] | None,

@@ -80,12 +80,6 @@ def _resolve_coord_index(key: int | str) -> int:
     raise TypeError(f"WCS coordinate key must be int or str, got {type(key).__name__}")
 
 
-def _normalize_frame_token(frame: str | WcsTransform) -> str:
-    if isinstance(frame, WcsTransform):
-        return frame.frame
-    return str(frame).strip()
-
-
 def _is_wcs_transform(transform: Any) -> bool:
     if isinstance(transform, WcsTransform):
         return True
