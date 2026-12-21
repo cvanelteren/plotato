@@ -54,6 +54,43 @@ _FIGURE_FORMAT_KEYS: frozenset[str] = frozenset(
     "wspace hspace space left right top bottom outerpad innerpad panelpad "
     "includepanels align_row_titles theme dpi size_in figsize".split()
 )
+_HOST_ABC_KEYS: frozenset[str] = frozenset(
+    {
+        "abc",
+        "abcloc",
+        "abc_loc",
+        "abcstyle",
+        "abcborder",
+        "abcbbox",
+        "abcsize",
+        "abcweight",
+        "abccolor",
+        "abcpad",
+    }
+)
+_EMBEDDED_FORBIDDEN_FIGURE_KEYS: frozenset[str] = (
+    _FIGURE_FORMAT_KEYS - _HOST_ABC_KEYS
+) | frozenset(
+    {
+        "span",
+        "spanx",
+        "spany",
+        "share",
+        "sharex",
+        "sharey",
+        "refaspect",
+        "refwidth",
+        "refheight",
+        "pad",
+        "abc_title_pad",
+        "axs",
+    }
+)
+_CARTESIAN_PROJECTIONS: frozenset[str] = frozenset(
+    {"cartesian2d", "cartesian", "2d", "twod", "rectilinear"}
+)
+_PHYSICAL_GAP_UNITS: tuple[str, ...] = ("pt", "in", "cm", "mm", "em", "px", "pc")
+_MISSING = object()
 _OUTER_LEGEND_LOCS: frozenset[str] = frozenset(
     {
         "b",
@@ -75,6 +112,25 @@ _Y_INTERIOR_TICK_KEYS = frozenset(
 )
 _X_INTERIOR_TICK_KEYS = frozenset(
     {"xformatter", "xticklabels", "xticklen", "xtick_len_pt"}
+)
+_HOST_TITLE_KEYS = frozenset(
+    {
+        "title",
+        "ltitle",
+        "rtitle",
+        "ultitle",
+        "uctitle",
+        "urtitle",
+        "lltitle",
+        "lctitle",
+        "lrtitle",
+        "titleloc",
+        "titlepad",
+        "titlesize",
+        "titleweight",
+        "titlecolor",
+        "title_align",
+    }
 )
 _CMAP_OPT_KEYS = (
     "cmap_kw",
@@ -350,6 +406,254 @@ def _hue_group_masks(hue_arr: np.ndarray) -> list[tuple[Any, np.ndarray]]:
     return out
 
 
+def _resolve_slash_size(d: float | None, diag_size: float | None) -> float:
+    raw = diag_size if diag_size is not None else d
+    if raw is None:
+        return 0.0
+    if isinstance(raw, bool):
+        raise TypeError("d/diag_size must be a float or None, not bool")
+    val = float(raw)
+    if not math.isfinite(val) or val < 0.0:
+        raise ValueError(f"d/diag_size must be finite and >= 0, got {raw!r}")
+    return val
+
+
+def _resolve_slash_font_size(diagonal_slash_size: float) -> float | None:
+    if not math.isfinite(diagonal_slash_size) or diagonal_slash_size <= 0.0:
+        return None
+    if diagonal_slash_size <= 1.0:
+        return max(5.0, min(24.0, diagonal_slash_size * 450.0))
+    return max(4.0, min(36.0, diagonal_slash_size))
+
+
+def _parse_gap_fraction(val: float | str | None, *, name: str, n_segs: int) -> float:
+    if val is None:
+        return 0.0 if n_segs <= 1 else 0.05
+    if isinstance(val, bool):
+        raise TypeError(
+            f"{name} must be a non-negative float or percentage string, not bool"
+        )
+    if isinstance(val, (int, float, np.number)):
+        gap = float(val)
+    elif isinstance(val, str):
+        s = val.strip().lower()
+        try:
+            gap = float(s)
+        except ValueError:
+            if s.endswith("%"):
+                try:
+                    gap = float(s[:-1].strip()) * 0.01
+                except ValueError as exc:
+                    raise ValueError(
+                        f"Could not parse {name}={val!r} as a percentage gap fraction"
+                    ) from exc
+            elif any(s.endswith(unit) for unit in _PHYSICAL_GAP_UNITS):
+                raise ValueError(
+                    f"Embedded ax.broken_axis() does not support physical spacing unit "
+                    f"{val!r} for {name!r}; inset slots use dimensionless fractions in "
+                    f"[0, 1) (e.g. 0.06) or percentage strings (e.g. '6%')."
+                )
+            else:
+                raise ValueError(
+                    f"Could not parse {name}={val!r} as a gap fraction; pass a finite "
+                    f"float in [0, 1) or a percentage string like '6%'."
+                )
+    else:
+        raise TypeError(
+            f"{name} must be a non-negative float or percentage string, got {type(val).__name__}"
+        )
+    if not math.isfinite(gap) or gap < 0.0 or gap >= 1.0:
+        raise ValueError(f"{name} must be finite and in [0, 1), got {val!r}")
+    return 0.0 if n_segs <= 1 else gap
+
+
+def _normalize_ratios(
+    raw: Sequence[float] | np.ndarray, n: int, *, name: str
+) -> list[float]:
+    if isinstance(raw, (str, bytes)):
+        raise TypeError(f"{name} must be a sequence of {n} positive numbers")
+    vals = list(raw)
+    if len(vals) != n:
+        raise ValueError(f"{name} length ({len(vals)}) must match segment count ({n})")
+    out: list[float] = []
+    for item in vals:
+        if isinstance(item, bool):
+            raise TypeError(f"{name} entries must be positive floats, not bool")
+        fv = float(item)
+        if not math.isfinite(fv) or fv <= 0.0:
+            raise ValueError(f"{name} entries must be finite and > 0, got {item!r}")
+        out.append(fv)
+    total = sum(out)
+    return [v / total for v in out]
+
+
+def _compute_inset_rects(
+    x_ratios: Sequence[float],
+    y_ratios: Sequence[float],
+    *,
+    gap_x: float,
+    gap_y: float,
+) -> tuple[list[list[list[float]]], list[float], list[float]]:
+    """Compute local [x0, y0, w, h] inset rectangles in host [0..1, 0..1] coords."""
+    ncols = len(x_ratios)
+    nrows = len(y_ratios)
+    eff_gx = min(gap_x, 0.6 / (ncols - 1)) if ncols > 1 else 0.0
+    eff_gy = min(gap_y, 0.6 / (nrows - 1)) if nrows > 1 else 0.0
+    avail_w = 1.0 - eff_gx * max(0, ncols - 1)
+    avail_h = 1.0 - eff_gy * max(0, nrows - 1)
+
+    x_sum = sum(x_ratios)
+    y_sum = sum(y_ratios)
+    col_widths = [avail_w * (float(r) / x_sum) for r in x_ratios]
+    row_heights = [avail_h * (float(r) / y_sum) for r in y_ratios]
+
+    col_x0s: list[float] = []
+    cur_x = 0.0
+    for w in col_widths:
+        col_x0s.append(cur_x)
+        cur_x += w + eff_gx
+
+    row_y0s: list[float] = []
+    cur_top = 1.0
+    for h in row_heights:
+        y0 = max(0.0, cur_top - h)
+        row_y0s.append(y0)
+        cur_top = y0 - eff_gy
+
+    rects = [
+        [[col_x0s[c], row_y0s[r], col_widths[c], row_heights[r]] for c in range(ncols)]
+        for r in range(nrows)
+    ]
+    return rects, col_widths, row_heights
+
+
+def _find_ax_spec_by_id(
+    spec_doc: Mapping[str, Any], ax_id: int
+) -> dict[str, Any] | None:
+    def _walk(node: Any) -> dict[str, Any] | None:
+        if not isinstance(node, dict):
+            return None
+        if node.get("id") == ax_id:
+            return node
+        for key in ("twin_x", "twin_y"):
+            if node.get(key) is not None:
+                found = _walk(node[key])
+                if found is not None:
+                    return found
+        for twin in node.get("extra_twins") or ():
+            found = _walk(twin)
+            if found is not None:
+                return found
+        for panel in node.get("panels") or ():
+            if isinstance(panel, dict):
+                found = _walk(panel.get("axes"))
+                if found is not None:
+                    return found
+        for inset in node.get("insets") or ():
+            if isinstance(inset, dict):
+                found = _walk(inset.get("axes"))
+                if found is not None:
+                    return found
+        return None
+
+    for ax_d in spec_doc.get("axes") or ():
+        found = _walk(ax_d)
+        if found is not None:
+            return found
+    return None
+
+
+def _apply_despine_to_grid(axs: AxesGrid, despine: bool | None) -> None:
+    if despine is True:
+        for ax in axs.flat:
+            ax.format(spines={"top": False, "right": False})
+    elif despine is False:
+        for ax in axs.flat:
+            ax.format(spines=True)
+
+
+def _apply_custom_tilt_slashes(
+    handle: Any,
+    axs: AxesGrid,
+    x_tuples: list[tuple[float, float] | tuple[float, float, float]] | None,
+    y_tuples: list[tuple[float, float] | tuple[float, float, float]] | None,
+    *,
+    slash_d: float,
+    tilt: float,
+) -> None:
+    fs = _resolve_slash_font_size(slash_d)
+    if fs is None:
+        return
+    spec_doc = json.loads(handle.to_json())
+    theme_doc = spec_doc.get("theme") or {}
+    default_spines = theme_doc.get("axes_spines") or {
+        "left": True,
+        "right": True,
+        "top": True,
+        "bottom": True,
+    }
+    raw_ec = theme_doc.get("axes_edgecolor")
+    if isinstance(raw_ec, Mapping):
+        rgba = tuple(float(raw_ec.get(k, d)) for k, d in zip("rgba", (0, 0, 0, 1)))
+        ec_hex = rgba_to_hex(rgba, include_alpha=(rgba[3] < 0.999))
+    elif isinstance(raw_ec, str):
+        ec_hex = raw_ec
+    else:
+        ec_hex = "#000000"
+
+    nrows, ncols = axs.shape
+    rot_x = 45.0 - float(tilt)
+    rot_y = 75.0 - float(tilt)
+
+    for r in range(nrows):
+        for c in range(ncols):
+            ax = axs[r, c]
+            ax_doc = _find_ax_spec_by_id(spec_doc, ax._id) or {}
+            spines = (ax_doc.get("config") or {}).get("spines") or default_spines
+            if x_tuples is not None and ncols > 1:
+                for has_gap, along in ((c + 1 < ncols, 1.0), (c > 0, 0.0)):
+                    if not has_gap:
+                        continue
+                    for visible, across in (
+                        (bool(spines.get("bottom", True)), 0.0),
+                        (bool(spines.get("top", True)), 1.0),
+                    ):
+                        if visible:
+                            handle.add_annotation(
+                                ax._id,
+                                "/",
+                                along,
+                                across,
+                                color=ec_hex,
+                                font_size=fs,
+                                align="center",
+                                valign="center",
+                                in_axes_fraction=True,
+                                rotation_deg=rot_x,
+                            )
+            if y_tuples is not None and nrows > 1:
+                for has_gap, along in ((r + 1 < nrows, 0.0), (r > 0, 1.0)):
+                    if not has_gap:
+                        continue
+                    for visible, across in (
+                        (bool(spines.get("left", True)), 0.0),
+                        (bool(spines.get("right", True)), 1.0),
+                    ):
+                        if visible:
+                            handle.add_annotation(
+                                ax._id,
+                                "/",
+                                across,
+                                along,
+                                color=ec_hex,
+                                font_size=fs,
+                                align="center",
+                                valign="center",
+                                in_axes_fraction=True,
+                                rotation_deg=rot_y,
+                            )
+
+
 def _configure_grid_broken_axes(
     handle: Any,
     axs: AxesGrid,
@@ -386,6 +690,64 @@ def _configure_grid_broken_axes(
         _cfg("x", diagonal_slash_size, apply_ratios)
     elif y_tuples is not None:
         _cfg("y", diagonal_slash_size, apply_ratios)
+
+
+def _snapshot_axes_annotations(
+    handle: Any, axs: AxesGrid
+) -> dict[int, list[dict[str, Any]]]:
+    spec_doc = json.loads(handle.to_json())
+    out: dict[int, list[dict[str, Any]]] = {}
+    for ax in axs.flat:
+        ax_doc = _find_ax_spec_by_id(spec_doc, ax._id)
+        anns = ax_doc.get("annotations") if isinstance(ax_doc, dict) else None
+        out[ax._id] = list(anns) if isinstance(anns, list) else []
+    return out
+
+
+def _configure_broken_grid_with_options(
+    handle: Any,
+    axs: AxesGrid,
+    x_tuples: list[tuple[float, float] | tuple[float, float, float]] | None,
+    y_tuples: list[tuple[float, float] | tuple[float, float, float]] | None,
+    *,
+    slash_d: float,
+    tilt: float | None,
+    despine: bool | None,
+    apply_ratios: bool,
+) -> dict[int, list[dict[str, Any]]]:
+    _apply_despine_to_grid(axs, despine)
+    pre_counts: dict[int, int] | None = None
+    if slash_d > 0.0:
+        pre_anns = _snapshot_axes_annotations(handle, axs)
+        pre_counts = {aid: len(anns) for aid, anns in pre_anns.items()}
+    if tilt is not None:
+        _configure_grid_broken_axes(
+            handle,
+            axs,
+            x_tuples,
+            y_tuples,
+            diagonal_slash_size=0.0,
+            apply_ratios=apply_ratios,
+        )
+        _apply_custom_tilt_slashes(
+            handle, axs, x_tuples, y_tuples, slash_d=slash_d, tilt=tilt
+        )
+    else:
+        _configure_grid_broken_axes(
+            handle,
+            axs,
+            x_tuples,
+            y_tuples,
+            diagonal_slash_size=slash_d,
+            apply_ratios=apply_ratios,
+        )
+    if pre_counts is None:
+        return {ax._id: [] for ax in axs.flat}
+    post_anns = _snapshot_axes_annotations(handle, axs)
+    return {
+        ax._id: list(post_anns.get(ax._id, ())[pre_counts.get(ax._id, 0) :])
+        for ax in axs.flat
+    }
 
 
 def _is_tabular_data_obj(obj: Any) -> bool:
@@ -486,32 +848,189 @@ class BrokenAxes:
         xlims: Sequence[AxisSegment] | None = None,
         ylims: Sequence[AxisSegment] | None = None,
         diagonal_slash_size: float = 0.015,
+        tilt: float | None = None,
+        owned_slashes: Mapping[int, Sequence[dict[str, Any]]] | None = None,
+        host_ax: Axes | None = None,
+        x_ratios: Sequence[float] | None = None,
+        y_ratios: Sequence[float] | None = None,
+        col_widths: Sequence[float] | None = None,
+        row_heights: Sequence[float] | None = None,
     ) -> None:
         self.fig = fig
         self.axs = axs
+        self._host_ax = host_ax
         self.xlims = tuple(xlims) if xlims is not None else None
         self.ylims = tuple(ylims) if ylims is not None else None
         self._diagonal_slash_size = float(diagonal_slash_size)
+        self._tilt: float | None = float(tilt) if tilt is not None else None
+        self._owned_slashes: dict[int, list[dict[str, Any]]] = (
+            {int(aid): list(anns) for aid, anns in owned_slashes.items()}
+            if owned_slashes is not None
+            else {ax._id: [] for ax in axs.flat}
+        )
         self._nrows, self._ncols = axs.shape
         self._x_tuples = [s.to_rust_tuple() for s in self.xlims] if self.xlims else None
         self._y_tuples = [s.to_rust_tuple() for s in self.ylims] if self.ylims else None
         self._x_ratios = (
-            list(compute_segment_ratios_py(self._x_tuples))
-            if self._x_tuples
-            else [1.0] * self._ncols
+            [float(r) for r in x_ratios]
+            if x_ratios is not None
+            else (
+                list(compute_segment_ratios_py(self._x_tuples))
+                if self._x_tuples
+                else [1.0] * self._ncols
+            )
         )
         self._y_ratios = (
-            list(compute_segment_ratios_py(self._y_tuples))
-            if self._y_tuples
-            else [1.0] * self._nrows
+            [float(r) for r in y_ratios]
+            if y_ratios is not None
+            else (
+                list(compute_segment_ratios_py(self._y_tuples))
+                if self._y_tuples
+                else [1.0] * self._nrows
+            )
+        )
+        self._col_widths = (
+            [float(w) for w in col_widths]
+            if col_widths is not None
+            else list(self._x_ratios)
+        )
+        self._row_heights = (
+            [float(h) for h in row_heights]
+            if row_heights is not None
+            else list(self._y_ratios)
         )
         self._cycle_colors = _resolve_figure_cycle_colors(fig)
         self._cycle_idx = 0
         self._last_mappable: Mappable | None = None
+        self._user_unbroken_xmin: float | None = None
+        self._user_unbroken_xmax: float | None = None
+        self._user_unbroken_ymin: float | None = None
+        self._user_unbroken_ymax: float | None = None
+        self._unbroken_x_bounds: list[float] | None = None
+        self._unbroken_y_bounds: list[float] | None = None
+        self._unbroken_x_pos_bounds: list[float] | None = None
+        self._unbroken_y_pos_bounds: list[float] | None = None
+        self._unbroken_xscale: str = "linear"
+        self._unbroken_yscale: str = "linear"
+
+    @property
+    def host_ax(self) -> Axes | None:
+        return self._host_ax
 
     @property
     def shape(self) -> tuple[int, int]:
         return (self._nrows, self._ncols)
+
+    def _record_unbroken_values(
+        self,
+        x_vals: np.ndarray | Sequence[float] | None = None,
+        y_vals: np.ndarray | Sequence[float] | None = None,
+    ) -> None:
+        if self.xlims is None and x_vals is not None:
+            arr = np.asarray(x_vals, dtype=np.float64).ravel()
+            fin = arr[np.isfinite(arr)]
+            if fin.size:
+                lo, hi = float(np.min(fin)), float(np.max(fin))
+                if self._unbroken_x_bounds is None:
+                    self._unbroken_x_bounds = [lo, hi]
+                else:
+                    self._unbroken_x_bounds[0] = min(self._unbroken_x_bounds[0], lo)
+                    self._unbroken_x_bounds[1] = max(self._unbroken_x_bounds[1], hi)
+                pos = fin[fin > 0.0]
+                if pos.size:
+                    plo, phi = float(np.min(pos)), float(np.max(pos))
+                    if self._unbroken_x_pos_bounds is None:
+                        self._unbroken_x_pos_bounds = [plo, phi]
+                    else:
+                        self._unbroken_x_pos_bounds[0] = min(
+                            self._unbroken_x_pos_bounds[0], plo
+                        )
+                        self._unbroken_x_pos_bounds[1] = max(
+                            self._unbroken_x_pos_bounds[1], phi
+                        )
+        if self.ylims is None and y_vals is not None:
+            arr = np.asarray(y_vals, dtype=np.float64).ravel()
+            fin = arr[np.isfinite(arr)]
+            if fin.size:
+                lo, hi = float(np.min(fin)), float(np.max(fin))
+                if self._unbroken_y_bounds is None:
+                    self._unbroken_y_bounds = [lo, hi]
+                else:
+                    self._unbroken_y_bounds[0] = min(self._unbroken_y_bounds[0], lo)
+                    self._unbroken_y_bounds[1] = max(self._unbroken_y_bounds[1], hi)
+                pos = fin[fin > 0.0]
+                if pos.size:
+                    plo, phi = float(np.min(pos)), float(np.max(pos))
+                    if self._unbroken_y_pos_bounds is None:
+                        self._unbroken_y_pos_bounds = [plo, phi]
+                    else:
+                        self._unbroken_y_pos_bounds[0] = min(
+                            self._unbroken_y_pos_bounds[0], plo
+                        )
+                        self._unbroken_y_pos_bounds[1] = max(
+                            self._unbroken_y_pos_bounds[1], phi
+                        )
+
+    def _sync_unbroken_limits(self) -> None:
+        specs = (
+            (
+                "x",
+                self.xlims,
+                self._user_unbroken_xmin,
+                self._user_unbroken_xmax,
+                self._unbroken_x_bounds,
+                self._unbroken_x_pos_bounds,
+                self._unbroken_xscale,
+            ),
+            (
+                "y",
+                self.ylims,
+                self._user_unbroken_ymin,
+                self._user_unbroken_ymax,
+                self._unbroken_y_bounds,
+                self._unbroken_y_pos_bounds,
+                self._unbroken_yscale,
+            ),
+        )
+        for axis, segs, user_min, user_max, bounds, pos_bounds, scale in specs:
+            if segs is not None:
+                continue
+            if user_min is not None and user_max is not None:
+                continue
+            is_partial = (user_min is not None) ^ (user_max is not None)
+            if self._host_ax is None and not is_partial:
+                continue
+            if scale == "log":
+                if pos_bounds is None:
+                    continue
+                b_lo, b_hi = pos_bounds
+                if b_lo == b_hi:
+                    auto_lo, auto_hi = b_lo / 2.0, b_hi * 2.0
+                else:
+                    l0, l1 = math.log10(b_lo), math.log10(b_hi)
+                    pad = 0.05 * (l1 - l0)
+                    auto_lo, auto_hi = 10.0 ** (l0 - pad), 10.0 ** (l1 + pad)
+            else:
+                if bounds is None:
+                    continue
+                b_lo, b_hi = bounds
+                if b_lo == b_hi:
+                    auto_lo, auto_hi = b_lo - 0.5, b_hi + 0.5
+                else:
+                    pad = 0.05 * (b_hi - b_lo)
+                    auto_lo, auto_hi = b_lo - pad, b_hi + pad
+            lo = user_min if user_min is not None else auto_lo
+            hi = user_max if user_max is not None else auto_hi
+            if lo == hi:
+                if user_min is not None:
+                    hi = lo + (abs(lo) * 0.5 if lo != 0.0 else 1.0)
+                else:
+                    lo = hi - (abs(hi) * 0.5 if hi != 0.0 else 1.0)
+            lim = (lo, hi)
+            lim_key = f"{axis}lim"
+            for ax in self.axs.flat:
+                ax._handle.format_axes(ax._id, **{lim_key: lim})
+                ax._format_meta[lim_key] = lim
 
     def __len__(self) -> int:
         return len(self.axs)
@@ -833,12 +1352,14 @@ class BrokenAxes:
                                 **mk_kw,
                                 **base_kw,
                             )
+                            self._record_unbroken_values(x_f[pt_mask], y_f[pt_mask])
                             labeled = emitted = True
                     elif sep_mk:
                         if has_line:
                             ax._emit_line_or_negpos(
                                 sx, sy, label=None, linestyle=g_ls, **no_mk, **base_kw
                             )
+                            self._record_unbroken_values(sx, sy)
                             emitted = True
                         if has_pts and pt_mask is not None:
                             ax._emit_line_or_negpos(
@@ -849,6 +1370,7 @@ class BrokenAxes:
                                 **mk_kw,
                                 **base_kw,
                             )
+                            self._record_unbroken_values(x_f[pt_mask], y_f[pt_mask])
                             emitted = True
                     elif has_line:
                         ax._emit_line_or_negpos(
@@ -859,8 +1381,10 @@ class BrokenAxes:
                             **no_mk,
                             **base_kw,
                         )
+                        self._record_unbroken_values(sx, sy)
                         labeled = emitted = True
 
+            self._sync_unbroken_limits()
             fin_y = y_f[np.isfinite(y_f)]
             swatch_col = (
                 (
@@ -1290,8 +1814,10 @@ class BrokenAxes:
                         extra_cmap = {}
                     kw_sc.update({k: v for k, v in extra_cmap.items() if v is not None})
                     ax.scatter(x_arr[mask], y_arr[mask], **kw_sc)
+                    self._record_unbroken_values(x_arr[mask], y_arr[mask])
                     labeled = emitted = True
 
+            self._sync_unbroken_limits()
             if grp_label is not None and not emitted:
                 empty = np.empty(0, dtype=np.float64)
                 ref_ax._handle.add_scatter(
@@ -1509,7 +2035,10 @@ class BrokenAxes:
                             band_color,
                             band_label if not labeled else None,
                         )
+                        self._record_unbroken_values(rx, ry1)
+                        self._record_unbroken_values(None, ry2)
                         labeled = True
+            self._sync_unbroken_limits()
             if band_label is not None and not labeled:
                 _emit_fill(self.axs[0, 0], empty, empty, empty, band_color, band_label)
 
@@ -1727,7 +2256,12 @@ class BrokenAxes:
                     label=label if not labeled else None,
                     **kw,
                 )
+                if is_h:
+                    self._record_unbroken_values(None, call_coords)
+                else:
+                    self._record_unbroken_values(call_coords, None)
                 labeled = True
+        self._sync_unbroken_limits()
         return self
 
     def axhline(
@@ -1804,13 +2338,44 @@ class BrokenAxes:
     # Formatting, Guides, and Output
     # ------------------------------------------------------------------
 
+    def _clear_owned_slashes(self) -> None:
+        if not any(self._owned_slashes.values()):
+            return
+        spec_doc = json.loads(self.fig._handle.to_json())
+        for ax in self.axs.flat:
+            owned = self._owned_slashes.get(ax._id)
+            if not owned:
+                continue
+            ax_doc = _find_ax_spec_by_id(spec_doc, ax._id)
+            if not isinstance(ax_doc, dict):
+                continue
+            anns = ax_doc.get("annotations")
+            if not isinstance(anns, list) or not anns:
+                continue
+            remaining = list(owned)
+            remove_indices: list[int] = []
+            for idx, ann in enumerate(anns):
+                matched_idx = next(
+                    (i for i, target in enumerate(remaining) if ann == target),
+                    None,
+                )
+                if matched_idx is not None:
+                    remaining.pop(matched_idx)
+                    remove_indices.append(idx)
+            if remove_indices:
+                self.fig._handle.remove_axes_annotations_at(ax._id, remove_indices)
+        self._owned_slashes = {ax._id: [] for ax in self.axs.flat}
+
     def _reapply_broken_spines_and_ticks(self) -> None:
-        _configure_grid_broken_axes(
+        self._clear_owned_slashes()
+        self._owned_slashes = _configure_broken_grid_with_options(
             self.fig._handle,
             self.axs,
             self._x_tuples,
             self._y_tuples,
-            diagonal_slash_size=0.0,
+            slash_d=self._diagonal_slash_size,
+            tilt=self._tilt,
+            despine=None,
             apply_ratios=False,
         )
 
@@ -1890,22 +2455,132 @@ class BrokenAxes:
     def format(self, **kwargs: Unpack[FigureFormatKwargs]) -> BrokenAxes:
         """Format the broken-axis figure and broadcast options cleanly across panels."""
         kw: dict[str, Any] = dict(kwargs)
+        legend_arg = kw.pop("legend", None)
+        legend_kw = kw.pop("legend_kw", None)
+
         for sup_k, lbl_k in (("supxlabel", "xlabel"), ("supylabel", "ylabel")):
             if sup_k in kw:
                 val = kw.pop(sup_k)
                 if val is not None and lbl_k not in kw:
                     kw[lbl_k] = val
 
-        fig_kw = {fk: kw.pop(fk) for fk in _FIGURE_FORMAT_KEYS if fk in kw}
-        if (
-            "title" in kw
-            and "suptitle" not in fig_kw
-            and "figtitle" not in fig_kw
-            and isinstance(kw["title"], str)
-        ):
-            fig_kw["suptitle"] = kw.pop("title")
-        if fig_kw:
-            self.fig.format(**fig_kw)
+        if self._host_ax is not None:
+            forbidden = sorted(k for k in kw if k in _EMBEDDED_FORBIDDEN_FIGURE_KEYS)
+            if forbidden:
+                keys_str = ", ".join(repr(k) for k in forbidden)
+                raise ValueError(
+                    f"Global figure layout option(s) {keys_str} cannot be set on an embedded "
+                    f"BrokenAxes; call fig.format(...) on the parent figure instead, or pass "
+                    f"'wspace'/'hspace' to ax.broken_axis()."
+                )
+            mapping_abc = sorted(
+                ak for ak in kw if ak in _HOST_ABC_KEYS and isinstance(kw[ak], Mapping)
+            )
+            if mapping_abc:
+                keys_str = ", ".join(repr(k) for k in mapping_abc)
+                raise ValueError(
+                    f"Mapping-valued ABC option(s) {keys_str} cannot be set on an embedded "
+                    f"BrokenAxes; pass a scalar value to label this slot."
+                )
+            host_kw: dict[str, Any] = {
+                tk: kw.pop(tk)
+                for tk in list(kw)
+                if tk in _HOST_TITLE_KEYS and not isinstance(kw[tk], Mapping)
+            }
+            host_abc_kw = {ak: kw.pop(ak) for ak in list(kw) if ak in _HOST_ABC_KEYS}
+            if "abc_loc" in host_abc_kw:
+                abc_loc_val = host_abc_kw.pop("abc_loc")
+                if "abcloc" not in host_abc_kw and abc_loc_val is not None:
+                    host_abc_kw["abcloc"] = abc_loc_val
+            if (
+                "abcstyle" in host_abc_kw
+                and host_abc_kw["abcstyle"] is not None
+                and host_abc_kw.get("abc") in (None, True)
+            ):
+                host_abc_kw["abc"] = host_abc_kw["abcstyle"]
+            host_kw.update(host_abc_kw)
+            if host_kw:
+                self._host_ax.format(**host_kw)
+        else:
+            fig_kw = {fk: kw.pop(fk) for fk in _FIGURE_FORMAT_KEYS if fk in kw}
+            if (
+                "title" in kw
+                and "suptitle" not in fig_kw
+                and "figtitle" not in fig_kw
+                and isinstance(kw["title"], str)
+            ):
+                fig_kw["suptitle"] = kw.pop("title")
+            if fig_kw:
+                self.fig.format(**fig_kw)
+
+        embedded_xlabel: str | None = None
+        embedded_xlabel_pos: float | None = None
+        embedded_ylabel: str | None = None
+        embedded_ylabel_pos: float | None = None
+        if self._host_ax is not None:
+            if "xlabel" in kw and not isinstance(kw["xlabel"], dict):
+                raw_xl = kw.pop("xlabel")
+                if raw_xl is not None:
+                    embedded_xlabel = str(raw_xl)
+                    raw_xp = kw.pop("xlabel_pos", None)
+                    w0 = self._col_widths[0] if self._col_widths else 1.0
+                    embedded_xlabel_pos = (
+                        float(raw_xp)
+                        if raw_xp is not None
+                        else (0.5 / w0 if w0 > 0.0 else 0.5)
+                    )
+            if "ylabel" in kw and not isinstance(kw["ylabel"], dict):
+                raw_yl = kw.pop("ylabel")
+                if raw_yl is not None:
+                    embedded_ylabel = str(raw_yl)
+                    raw_yp = kw.pop("ylabel_pos", None)
+                    h0 = self._row_heights[0] if self._row_heights else 1.0
+                    embedded_ylabel_pos = (
+                        float(raw_yp)
+                        if raw_yp is not None
+                        else (1.0 - 0.5 / h0 if h0 > 0.0 else 0.5)
+                    )
+
+        scale_changed = False
+        unbroken_partial_changed = False
+        for axis, segs in (("x", self.xlims), ("y", self.ylims)):
+            if segs is not None:
+                continue
+            lim_val = kw.get(f"{axis}lim")
+            if lim_val is not None and not isinstance(lim_val, dict):
+                lo_r, hi_r = lim_val[0], lim_val[1]
+                if lo_r is not None:
+                    setattr(
+                        self, f"_user_unbroken_{axis}min", coerce_coord_scalar(lo_r)
+                    )
+                if hi_r is not None:
+                    setattr(
+                        self, f"_user_unbroken_{axis}max", coerce_coord_scalar(hi_r)
+                    )
+                if lo_r is None or hi_r is None:
+                    kw.pop(f"{axis}lim")
+                    if lo_r is not None:
+                        kw.setdefault(f"{axis}min", lo_r)
+                    if hi_r is not None:
+                        kw.setdefault(f"{axis}max", hi_r)
+                    unbroken_partial_changed = True
+            min_val = kw.get(f"{axis}min")
+            if min_val is not None and not isinstance(min_val, dict):
+                setattr(self, f"_user_unbroken_{axis}min", coerce_coord_scalar(min_val))
+                unbroken_partial_changed = True
+            max_val = kw.get(f"{axis}max")
+            if max_val is not None and not isinstance(max_val, dict):
+                setattr(self, f"_user_unbroken_{axis}max", coerce_coord_scalar(max_val))
+                unbroken_partial_changed = True
+
+        if isinstance(kw.get("xscale"), str):
+            new_xs = kw["xscale"].strip().lower()
+            scale_changed = scale_changed or (new_xs != self._unbroken_xscale)
+            self._unbroken_xscale = new_xs
+        if isinstance(kw.get("yscale"), str):
+            new_ys = kw["yscale"].strip().lower()
+            scale_changed = scale_changed or (new_ys != self._unbroken_yscale)
+            self._unbroken_yscale = new_ys
 
         per_panel_kw: list[list[dict[str, Any]]] = [
             [{} for _ in range(self._ncols)] for _ in range(self._nrows)
@@ -1913,7 +2588,9 @@ class BrokenAxes:
         y_outer_kw = self._apply_axis_format_guards(kw, "x", per_panel_kw)
         x_outer_kw = self._apply_axis_format_guards(kw, "y", per_panel_kw)
 
-        reapply_spines = "spines" in kw
+        reapply_spines = any(
+            k in kw for k in ("spines", "xspineloc", "yspineloc", "xloc", "yloc")
+        )
         if kw:
             self.axs.format(**kw)
 
@@ -1927,8 +2604,29 @@ class BrokenAxes:
                 if cell_kw:
                     self.axs[r, c_idx].format(**cell_kw)
 
+        if embedded_xlabel is not None:
+            bl_ax = self.axs[self._nrows - 1, 0]
+            bl_ax.format(xlabel=embedded_xlabel)
+            if embedded_xlabel_pos is not None:
+                bl_ax._handle.format_axes(bl_ax._id, xlabel_pos=embedded_xlabel_pos)
+        if embedded_ylabel is not None:
+            tl_ax = self.axs[0, 0]
+            tl_ax.format(ylabel=embedded_ylabel)
+            if embedded_ylabel_pos is not None:
+                tl_ax._handle.format_axes(tl_ax._id, ylabel_pos=embedded_ylabel_pos)
+
         if reapply_spines:
             self._reapply_broken_spines_and_ticks()
+        if scale_changed or unbroken_partial_changed:
+            self._sync_unbroken_limits()
+        if legend_arg:
+            eff_lkw = dict(legend_kw) if isinstance(legend_kw, Mapping) else {}
+            if isinstance(legend_arg, str):
+                self.legend(loc=legend_arg, **eff_lkw)
+            elif isinstance(legend_arg, Mapping):
+                self.legend(**{**dict(legend_arg), **eff_lkw})
+            else:
+                self.legend(**eff_lkw)
         return self
 
     def set_xlabel(self, xlabel: str, **kwargs: Any) -> BrokenAxes:
@@ -1978,6 +2676,15 @@ class BrokenAxes:
         all_ids = [ax._id for ax in self.axs.flat]
 
         if norm_loc in _OUTER_LEGEND_LOCS:
+            if self._host_ax is not None and "ax" not in kwargs:
+                return self.fig.legend(
+                    loc=eff_loc,
+                    ax=self._host_ax,
+                    handles=handles,
+                    labels=labels,
+                    axes_ids=all_ids,
+                    **kwargs,
+                )
             return self.fig.legend(
                 loc=eff_loc, handles=handles, labels=labels, axes_ids=all_ids, **kwargs
             )
@@ -2017,6 +2724,8 @@ class BrokenAxes:
     def colorbar(
         self, mappable: Any = None, *, loc: LegendLoc | str = "r", **kwargs: Any
     ) -> Any:
+        if self._host_ax is not None and "ax" not in kwargs:
+            kwargs = {**kwargs, "ax": self._host_ax}
         return self.fig.colorbar(
             first_not_none(mappable, self._last_mappable), loc=loc, **kwargs
         )
@@ -2085,6 +2794,11 @@ def broken_axes(
     wspace: float | str = 0.05,
     hspace: float | str = 0.05,
     d: float | None = 0.015,
+    diag_size: float | None = None,
+    tilt: float | None = None,
+    width_ratios: Sequence[float] | None = None,
+    height_ratios: Sequence[float] | None = None,
+    despine: bool | None = None,
     figsize: tuple[float | str, float | str] | None = None,
     size_in: tuple[float | str, float | str] | None = None,
     refwidth: float | str | None = None,
@@ -2112,10 +2826,35 @@ def broken_axes(
     if x_segs is None and y_segs is None:
         raise ValueError("broken_axes() requires at least one of 'xlims' or 'ylims'")
 
+    slash_d = _resolve_slash_size(d, diag_size)
+    if tilt is not None:
+        if isinstance(tilt, bool) or not math.isfinite(float(tilt)):
+            raise ValueError(f"tilt must be a finite float in degrees, got {tilt!r}")
+        tilt = float(tilt)
+
     nrows = len(y_segs) if y_segs is not None else 1
     ncols = len(x_segs) if x_segs is not None else 1
     x_tuples = [s.to_rust_tuple() for s in x_segs] if x_segs is not None else None
     y_tuples = [s.to_rust_tuple() for s in y_segs] if y_segs is not None else None
+
+    eff_x_ratios = (
+        _normalize_ratios(width_ratios, ncols, name="width_ratios")
+        if width_ratios is not None
+        else (
+            list(compute_segment_ratios_py(x_tuples))
+            if (apply_ratios and x_tuples is not None)
+            else None
+        )
+    )
+    eff_y_ratios = (
+        _normalize_ratios(height_ratios, nrows, name="height_ratios")
+        if height_ratios is not None
+        else (
+            list(compute_segment_ratios_py(y_tuples))
+            if (apply_ratios and y_tuples is not None)
+            else None
+        )
+    )
 
     both = x_segs is not None and y_segs is not None
     sp_kwargs = {
@@ -2124,16 +2863,8 @@ def broken_axes(
             "squeeze": False,
             "wspace": wspace,
             "hspace": hspace,
-            "width_ratios": (
-                list(compute_segment_ratios_py(x_tuples))
-                if (apply_ratios and x_tuples is not None)
-                else None
-            ),
-            "height_ratios": (
-                list(compute_segment_ratios_py(y_tuples))
-                if (apply_ratios and y_tuples is not None)
-                else None
-            ),
+            "width_ratios": eff_x_ratios,
+            "height_ratios": eff_y_ratios,
             "sharex": subplot_kw.pop("sharex", "col" if both else True),
             "sharey": subplot_kw.pop("sharey", "row" if both else True),
             "spanx": subplot_kw.pop("spanx", True),
@@ -2157,19 +2888,29 @@ def broken_axes(
     else:
         target_fig, axs = subplots(nrows, ncols, **sp_kwargs)
 
-    slash_d = 0.0 if d is None else float(d)
-    _configure_grid_broken_axes(
+    rust_apply_ratios = apply_ratios and width_ratios is None and height_ratios is None
+    owned_slashes = _configure_broken_grid_with_options(
         target_fig._handle,
         axs,
         x_tuples,
         y_tuples,
-        diagonal_slash_size=slash_d,
-        apply_ratios=apply_ratios,
+        slash_d=slash_d,
+        tilt=tilt,
+        despine=despine,
+        apply_ratios=rust_apply_ratios,
     )
     _sync_python_axes_limits(axs, x_segs, y_segs, x_dt=x_dt, y_dt=y_dt)
 
     bax = BrokenAxes(
-        target_fig, axs, xlims=x_segs, ylims=y_segs, diagonal_slash_size=slash_d
+        target_fig,
+        axs,
+        xlims=x_segs,
+        ylims=y_segs,
+        diagonal_slash_size=slash_d,
+        tilt=tilt,
+        owned_slashes=owned_slashes,
+        x_ratios=eff_x_ratios,
+        y_ratios=eff_y_ratios,
     )
     init_fmt = {
         k: v
@@ -2189,8 +2930,379 @@ def broken_axes(
     return bax
 
 
+def _validate_embedded_host(host_ax: Axes) -> str:
+    """Validate that ``host_ax`` is an empty, unconverted Cartesian 2D host.
+
+    Returns the serialized ``FigureSpec`` JSON snapshot for transactional rollback.
+    """
+    spec_json = host_ax._handle.to_json()
+    spec_doc = json.loads(spec_json)
+    ax_doc = _find_ax_spec_by_id(spec_doc, host_ax._id)
+
+    # 1. Projection check FIRST (only Cartesian 2D hosts are supported).
+    proj_spec = ax_doc.get("projection") if isinstance(ax_doc, dict) else None
+    if getattr(host_ax, "_is_ternary", False):
+        raise ValueError(
+            "ax.broken_axis() only supports Cartesian 2D axes, got projection 'ternary'."
+        )
+    if getattr(host_ax, "_is_3d", False):
+        raise ValueError(
+            "ax.broken_axis() only supports Cartesian 2D axes, got projection '3d'."
+        )
+    if getattr(host_ax, "_wcs_frame", None) is not None:
+        raise ValueError(
+            "ax.broken_axis() only supports Cartesian 2D axes, got projection 'wcs'."
+        )
+    if proj_spec is not None:
+        if isinstance(proj_spec, str):
+            if proj_spec.strip().lower() not in _CARTESIAN_PROJECTIONS:
+                raise ValueError(
+                    f"ax.broken_axis() only supports Cartesian 2D axes, got projection {proj_spec!r}."
+                )
+        else:
+            proj_name = (
+                next(iter(proj_spec.keys()))
+                if isinstance(proj_spec, Mapping) and proj_spec
+                else repr(proj_spec)
+            )
+            raise ValueError(
+                f"ax.broken_axis() only supports Cartesian 2D axes, got projection {proj_name!r}."
+            )
+    ax_proj = getattr(host_ax, "projection", None)
+    if (
+        isinstance(ax_proj, str)
+        and ax_proj.strip()
+        and ax_proj.strip().lower() not in _CARTESIAN_PROJECTIONS
+    ):
+        raise ValueError(
+            f"ax.broken_axis() only supports Cartesian 2D axes, got projection {ax_proj!r}."
+        )
+
+    # 2. Already-converted check.
+    if getattr(host_ax, "_broken_axis_converted", False) or getattr(
+        host_ax, "_nested_container_hidden", False
+    ):
+        raise ValueError(
+            "This axes has already been converted into a broken axis (or hidden container)."
+        )
+
+    if ax_doc is None:
+        raise ValueError(
+            f"Host axes id={host_ax._id} was not found in the parent figure specification."
+        )
+
+    # 3. Occupied checks (series, insets, patches, annotations, twins, panels, guides).
+    if host_ax._current_series_count() > 0 or bool(ax_doc.get("series")):
+        raise ValueError(
+            "Cannot convert an axes that already contains plotted series into a broken axis; "
+            "call ax.broken_axis() on an empty axes before plotting."
+        )
+    if (
+        bool(ax_doc.get("insets"))
+        or bool(getattr(host_ax, "_insets", None))
+        or bool(getattr(host_ax, "_data_insets", None))
+    ):
+        raise ValueError(
+            "Cannot convert an axes that already has insets attached into a broken axis."
+        )
+    if bool(ax_doc.get("patches")) or bool(getattr(host_ax, "patches", None)):
+        raise ValueError(
+            "Cannot convert an axes that already contains patches into a broken axis."
+        )
+    if bool(ax_doc.get("annotations")) or bool(getattr(host_ax, "texts", None)):
+        raise ValueError(
+            "Cannot convert an axes that already contains annotations or text into a broken axis."
+        )
+    if ax_doc.get("external_image") is not None:
+        raise ValueError(
+            "Cannot convert an axes with an external image overlay into a broken axis."
+        )
+    if (
+        ax_doc.get("twin_x") is not None
+        or ax_doc.get("twin_y") is not None
+        or bool(ax_doc.get("extra_twins"))
+        or bool(getattr(host_ax, "_is_twin_x", False))
+        or bool(getattr(host_ax, "_is_twin_y", False))
+    ):
+        raise ValueError(
+            "Cannot convert an axes with twin axes attached into a broken axis."
+        )
+    if bool(ax_doc.get("panels")) or any(
+        bool(v) for v in (getattr(host_ax, "_panel_dict", None) or {}).values()
+    ):
+        raise ValueError(
+            "Cannot convert an axes with marginal panels attached into a broken axis."
+        )
+
+    for guide in spec_doc.get("guides") or ():
+        if isinstance(guide, Mapping):
+            for payload in guide.values():
+                if isinstance(payload, Mapping) and payload.get("target") == {
+                    "Axes": host_ax._id
+                }:
+                    raise ValueError(
+                        "Cannot convert an axes that already has a legend or colorbar attached into a broken axis."
+                    )
+    fig = getattr(host_ax, "_figure", None)
+    if bool(getattr(host_ax, "_external", False)) or (
+        fig is not None and host_ax._id in (getattr(fig, "_external_slots", None) or {})
+    ):
+        raise ValueError(
+            "Cannot convert an axes with external Matplotlib/Seaborn content or external mode into a broken axis."
+        )
+    if fig is not None:
+        for qkey in getattr(fig, "_guide_queue", ()):
+            if (
+                isinstance(qkey, tuple)
+                and len(qkey) >= 2
+                and isinstance(qkey[1], tuple)
+                and len(qkey[1]) >= 2
+                and qkey[1][0] == "axes"
+                and qkey[1][1] == host_ax._id
+            ):
+                raise ValueError(
+                    "Cannot convert an axes that already has a queued legend or colorbar attached into a broken axis."
+                )
+        for pkey in getattr(fig, "_pending_1d_colorbars", ()):
+            if (
+                isinstance(pkey, tuple)
+                and len(pkey) >= 1
+                and isinstance(pkey[0], tuple)
+                and len(pkey[0]) >= 2
+                and pkey[0][0] == "axes"
+                and pkey[0][1] == host_ax._id
+            ):
+                raise ValueError(
+                    "Cannot convert an axes that already has a pending colorbar attached into a broken axis."
+                )
+
+    return spec_json
+
+
+def _prevalidate_embedded_init_fmt(
+    init_fmt: Mapping[str, Any],
+    x_segs: Sequence[AxisSegment] | None,
+    y_segs: Sequence[AxisSegment] | None,
+) -> None:
+    forbidden = sorted(k for k in init_fmt if k in _EMBEDDED_FORBIDDEN_FIGURE_KEYS)
+    if forbidden:
+        keys_str = ", ".join(repr(k) for k in forbidden)
+        raise ValueError(
+            f"Global figure layout option(s) {keys_str} cannot be set on an embedded "
+            f"BrokenAxes; call fig.format(...) on the parent figure instead, or pass "
+            f"'wspace'/'hspace' to ax.broken_axis()."
+        )
+    mapping_abc = sorted(
+        ak
+        for ak in init_fmt
+        if ak in _HOST_ABC_KEYS and isinstance(init_fmt[ak], Mapping)
+    )
+    if mapping_abc:
+        keys_str = ", ".join(repr(k) for k in mapping_abc)
+        raise ValueError(
+            f"Mapping-valued ABC option(s) {keys_str} cannot be set on an embedded "
+            f"BrokenAxes; pass a scalar value to label this slot."
+        )
+    for axis, segs in (("x", x_segs), ("y", y_segs)):
+        if segs is None:
+            continue
+        for lim_key in (f"{axis}lim", f"{axis}min", f"{axis}max", f"{axis}bounds"):
+            if init_fmt.get(lim_key) is not None and not isinstance(
+                init_fmt[lim_key], dict
+            ):
+                raise ValueError(
+                    f"Cannot pass a single {lim_key!r} to BrokenAxes with broken {axis.upper()} segments; "
+                    f"pass a per-axes dict or configure {axis}lims at creation."
+                )
+
+
+def broken_axes_in_axes(
+    host_ax: Axes,
+    xlims: Sequence[SegmentInput] | np.ndarray | None = None,
+    ylims: Sequence[SegmentInput] | np.ndarray | None = None,
+    *,
+    wspace: float | str = 0.05,
+    hspace: float | str = 0.05,
+    d: float | None = 0.015,
+    diag_size: float | None = None,
+    tilt: float | None = None,
+    width_ratios: Sequence[float] | None = None,
+    height_ratios: Sequence[float] | None = None,
+    despine: bool | None = None,
+    xlabel: str | None = None,
+    ylabel: str | None = None,
+    title: str | None = None,
+    grid: bool | None = None,
+    xscale: Any = None,
+    yscale: Any = None,
+    apply_ratios: bool = True,
+    **format_kw: Any,
+) -> BrokenAxes:
+    """Embed a slot-local :class:`BrokenAxes` inside an empty ``host_ax``.
+
+    Creates isolated child sub-axes strictly inside ``host_ax``'s ``[0..1, 0..1]``
+    local rectangle using :meth:`Axes.inset_axes`, leaving the parent figure
+    handle, sibling subplots, parent grid ``width_ratios``/``height_ratios``,
+    and existing guide queues completely untouched.
+    """
+    spec_snapshot_json = _validate_embedded_host(host_ax)
+
+    x_segs, x_dt = _parse_segments(xlims, name="xlims")
+    raw_y_segs, y_dt = _parse_segments(ylims, name="ylims")
+    y_segs = _normalize_y_segments_top_to_bottom(raw_y_segs)
+    if x_segs is None and y_segs is None:
+        raise ValueError("broken_axis() requires at least one of 'xlims' or 'ylims'")
+
+    slash_d = _resolve_slash_size(d, diag_size)
+    if tilt is not None:
+        if isinstance(tilt, bool) or not math.isfinite(float(tilt)):
+            raise ValueError(f"tilt must be a finite float in degrees, got {tilt!r}")
+        tilt = float(tilt)
+
+    nrows = len(y_segs) if y_segs is not None else 1
+    ncols = len(x_segs) if x_segs is not None else 1
+    x_tuples = [s.to_rust_tuple() for s in x_segs] if x_segs is not None else None
+    y_tuples = [s.to_rust_tuple() for s in y_segs] if y_segs is not None else None
+
+    gap_x = _parse_gap_fraction(wspace, name="wspace", n_segs=ncols)
+    gap_y = _parse_gap_fraction(hspace, name="hspace", n_segs=nrows)
+
+    eff_x_ratios = (
+        _normalize_ratios(width_ratios, ncols, name="width_ratios")
+        if width_ratios is not None
+        else (
+            list(compute_segment_ratios_py(x_tuples))
+            if (apply_ratios and x_tuples is not None)
+            else [1.0 / ncols] * ncols
+        )
+    )
+    eff_y_ratios = (
+        _normalize_ratios(height_ratios, nrows, name="height_ratios")
+        if height_ratios is not None
+        else (
+            list(compute_segment_ratios_py(y_tuples))
+            if (apply_ratios and y_tuples is not None)
+            else [1.0 / nrows] * nrows
+        )
+    )
+
+    rects, col_widths, row_heights = _compute_inset_rects(
+        eff_x_ratios, eff_y_ratios, gap_x=gap_x, gap_y=gap_y
+    )
+
+    init_fmt: dict[str, Any] = {
+        k: v
+        for k, v in (
+            ("xlabel", xlabel),
+            ("ylabel", ylabel),
+            ("title", title),
+            ("grid", grid),
+            ("xscale", xscale),
+            ("yscale", yscale),
+        )
+        if v is not None
+    }
+    if format_kw:
+        init_fmt.update(format_kw)
+    _prevalidate_embedded_init_fmt(init_fmt, x_segs, y_segs)
+
+    # Snapshot Python-side state for transactional rollback if mutation or init_fmt fails.
+    fig = host_ax._figure
+    orig_format_meta = dict(host_ax._format_meta)
+    orig_insets = list(host_ax._insets)
+    orig_data_insets = list(host_ax._data_insets)
+    orig_nested_hidden = getattr(host_ax, "_nested_container_hidden", _MISSING)
+    orig_converted = getattr(host_ax, "_broken_axis_converted", _MISSING)
+    orig_spines_vis = {k: v._visible for k, v in (host_ax._spines_proxy or {}).items()}
+    orig_guide_queue = (
+        {k: dict(v) for k, v in fig._guide_queue.items()}
+        if hasattr(fig, "_guide_queue")
+        else None
+    )
+    orig_pending_cb = (
+        {k: dict(v) for k, v in fig._pending_1d_colorbars.items()}
+        if hasattr(fig, "_pending_1d_colorbars")
+        else None
+    )
+
+    try:
+        # Hide host container frame without disturbing parent figure grid or siblings.
+        host_ax.format(spines="none", xticks=[], yticks=[], grid=False)
+        host_ax._nested_container_hidden = True
+
+        children: list[Axes] = []
+        for r in range(nrows):
+            for c in range(ncols):
+                children.append(host_ax.inset_axes(rects[r][c], indicate_zoom=False))
+
+        axs = AxesGrid(children, nrows, ncols, figure=fig)
+
+        # Configure child sub-axes locally with apply_ratios=False so parent figure grid
+        # width_ratios / height_ratios are never mutated.
+        owned_slashes = _configure_broken_grid_with_options(
+            host_ax._handle,
+            axs,
+            x_tuples,
+            y_tuples,
+            slash_d=slash_d,
+            tilt=tilt,
+            despine=despine,
+            apply_ratios=False,
+        )
+        _sync_python_axes_limits(axs, x_segs, y_segs, x_dt=x_dt, y_dt=y_dt)
+
+        bax = BrokenAxes(
+            fig,
+            axs,
+            xlims=x_segs,
+            ylims=y_segs,
+            diagonal_slash_size=slash_d,
+            tilt=tilt,
+            owned_slashes=owned_slashes,
+            host_ax=host_ax,
+            x_ratios=eff_x_ratios,
+            y_ratios=eff_y_ratios,
+            col_widths=col_widths,
+            row_heights=row_heights,
+        )
+
+        if init_fmt:
+            bax.format(**init_fmt)
+
+        host_ax._broken_axis_converted = True
+        return bax
+    except Exception:
+        fig._handle.restore_from_json(spec_snapshot_json)
+        host_ax._format_meta.clear()
+        host_ax._format_meta.update(orig_format_meta)
+        host_ax._insets[:] = orig_insets
+        host_ax._data_insets[:] = orig_data_insets
+        if orig_nested_hidden is _MISSING:
+            if hasattr(host_ax, "_nested_container_hidden"):
+                delattr(host_ax, "_nested_container_hidden")
+        else:
+            host_ax._nested_container_hidden = orig_nested_hidden
+        if orig_converted is _MISSING:
+            if hasattr(host_ax, "_broken_axis_converted"):
+                delattr(host_ax, "_broken_axis_converted")
+        else:
+            host_ax._broken_axis_converted = orig_converted
+        if host_ax._spines_proxy:
+            for side, vis in orig_spines_vis.items():
+                if side in host_ax._spines_proxy:
+                    host_ax._spines_proxy[side]._visible = vis
+        if orig_guide_queue is not None and hasattr(fig, "_guide_queue"):
+            fig._guide_queue.clear()
+            fig._guide_queue.update(orig_guide_queue)
+        if orig_pending_cb is not None and hasattr(fig, "_pending_1d_colorbars"):
+            fig._pending_1d_colorbars.clear()
+            fig._pending_1d_colorbars.update(orig_pending_cb)
+        raise
+
+
 __all__ = [
     "AxisSegment",
     "BrokenAxes",
     "broken_axes",
+    "broken_axes_in_axes",
 ]

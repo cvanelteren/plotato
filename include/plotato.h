@@ -1051,6 +1051,743 @@ int32_t plotato_add_geo_scalebar(
     const char *units
 );
 
+/**
+ * Format an mhchem-like chemical formula or equation string (e.g. `"H2SO4"`,
+ * `"Fe^3+"`, `"2 H2 + O2 -> 2 H2O"`) into Unicode typography.
+ *
+ * Always release the returned buffer with `plotato_free_buffer()`.
+ */
+PlotatoBuffer plotato_format_chem_formula(const char *expr);
+
+/**
+ * Return all 51 canonical built-in geographic projection names separated by `"\n"`.
+ *
+ * Always release the returned buffer with `plotato_free_buffer()`.
+ */
+PlotatoBuffer plotato_geo_projection_names(void);
+
+/**
+ * Switch subplot `ax_idx` to a built-in geographic projection by name (all 51 projections,
+ * including `"spilhaus"`, `"healpix"`, `"natural_earth"`, `"wagner4"`, `"bonne"`, etc.).
+ *
+ * Pass `NaN` for `center_lon` and/or `center_lat` to use projection defaults.
+ */
+int32_t plotato_set_axes_geo(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *projection,
+    double center_lon,
+    double center_lat
+);
+
+/**
+ * Configure an equal-area (`"schmidt"`) or equal-angle (`"wulff"`) stereonet grid on `ax_idx`.
+ *
+ * Pass `grid_spacing_deg <= 0.0` or `NaN` for default (`10.0`).
+ */
+int32_t plotato_add_stereonet_grid(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *kind,
+    double grid_spacing_deg,
+    int32_t show_cardinals
+);
+
+/** Project geological planes `(strikes_deg, dips_deg)` onto a stereonet on `ax_idx`. */
+int32_t plotato_add_stereonet_planes(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *strikes_deg,
+    const double *dips_deg,
+    size_t n,
+    const char *kind,
+    const char *color,
+    double linewidth
+);
+
+/** Project linear poles `(trends_deg, plunges_deg)` onto a stereonet on `ax_idx`. */
+int32_t plotato_add_stereonet_poles(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *trends_deg,
+    const double *plunges_deg,
+    size_t n,
+    const char *kind,
+    const char *color,
+    double marker_size
+);
+
+/**
+ * Project a stereonet small circle around `(trend_deg, plunge_deg)` with half-angle
+ * `half_angle_deg` onto `ax_idx`.
+ */
+int32_t plotato_add_stereonet_small_circle(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    double trend_deg,
+    double plunge_deg,
+    double half_angle_deg,
+    const char *kind,
+    const char *color,
+    double linewidth
+);
+
+/**
+ * Draw a cubic EBSD Inverse Pole Figure (IPF) standard triangle `[001]-[101]-[111]` on `ax_idx`.
+ *
+ * `dirs_xyz` is a flat array of length `3 * n` (`[x0, y0, z0, ...]`). `labels` may be `NULL`.
+ */
+int32_t plotato_add_ipf_triangle(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *dirs_xyz,
+    size_t n,
+    const char *kind,
+    int32_t show_grid,
+    int32_t color_by_ipf,
+    const char *color,
+    double marker_size,
+    const char *const *labels
+);
+
+/** Configure an RF/microwave Smith Chart grid on `ax_idx`. */
+int32_t plotato_add_smith_grid(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    int32_t show_admittance,
+    int32_t show_vswr_circles
+);
+
+/** Plot complex impedance `(z_real, z_imag)` normalized by `z0` onto a Smith Chart on `ax_idx`. */
+int32_t plotato_add_smith_impedance(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *z_real,
+    const double *z_imag,
+    size_t n,
+    double z0,
+    const char *color,
+    double linewidth,
+    const char *label
+);
+
+/**
+ * Configure a Skew-T Log-P atmospheric sounding grid on `ax_idx`.
+ *
+ * Pass `NaN` or `<= 0.0` for `p_top`/`p_bottom` or `NaN` for `tmin`/`tmax` for defaults.
+ */
+int32_t plotato_add_skewt_grid(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    double p_top,
+    double p_bottom,
+    double tmin,
+    double tmax
+);
+
+/**
+ * Plot an atmospheric Skew-T Log-P sounding `(pressure_hpa, temp_c, dewpoint_c)` on `ax_idx`.
+ *
+ * `dewpoint_c` may be `NULL` to omit the dewpoint profile.
+ */
+int32_t plotato_add_skewt_sounding(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *pressure_hpa,
+    const double *temp_c,
+    const double *dewpoint_c,
+    size_t n,
+    int32_t show_parcel,
+    int32_t shade_cape_cin
+);
+
+/**
+ * Configure a Poincare hyperbolic disk grid on `ax_idx`.
+ *
+ * Pass `tiling_p == 0 || tiling_q == 0` to omit hyperbolic `{p, q}` tessellation edges.
+ */
+int32_t plotato_add_poincare_grid(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    int32_t show_rings,
+    uint32_t tiling_p,
+    uint32_t tiling_q
+);
+
+/**
+ * Plot hyperbolic geodesic arcs between point pairs in the Poincare unit disk on `ax_idx`.
+ *
+ * `edges_xy` is a flat array of length `4 * n_edges` (`[x0, y0, x1, y1, ...]`).
+ */
+int32_t plotato_add_poincare_geodesics(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *edges_xy,
+    size_t n_edges,
+    const char *color,
+    double linewidth,
+    double alpha,
+    const char *label
+);
+
+/** Plot nodes `(x, y)` and optional labels in the Poincare unit disk on `ax_idx`. */
+int32_t plotato_add_poincare_nodes(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *x,
+    const double *y,
+    size_t n,
+    const char *const *labels,
+    const char *color,
+    double marker_size,
+    int32_t scale_by_conformal,
+    const char *label
+);
+
+/** Configure a 3D projected quaternary tetrahedron composition frame on `ax_idx`. */
+int32_t plotato_add_quaternary_frame(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    double azim_deg,
+    double elev_deg,
+    const char *label_a,
+    const char *label_b,
+    const char *label_c,
+    const char *label_d
+);
+
+/** Add depth-sorted 3D scatter points `(a, b, c, d)` inside a quaternary tetrahedron on `ax_idx`. */
+int32_t plotato_add_quaternary_scatter(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *a,
+    const double *b,
+    const double *c,
+    const double *d,
+    size_t n,
+    double azim_deg,
+    double elev_deg,
+    const char *color,
+    double marker_size,
+    const char *label
+);
+
+/** Plot a projected 3D path `(a, b, c, d)` inside a quaternary tetrahedron on `ax_idx`. */
+int32_t plotato_add_quaternary_line(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *a,
+    const double *b,
+    const double *c,
+    const double *d,
+    size_t n,
+    double azim_deg,
+    double elev_deg,
+    const char *color,
+    double linewidth,
+    const char *label
+);
+
+/**
+ * Configure `n` subplots (`axes_ids`) as a broken/split-scale X (`is_y == 0`) or Y (`is_y != 0`)
+ * axis over segments `[seg_lo[i], seg_hi[i]]`.
+ */
+int32_t plotato_configure_broken_axes(
+    PlotatoFigure *fig,
+    const uint32_t *axes_ids,
+    const double *seg_lo,
+    const double *seg_hi,
+    size_t n,
+    int32_t is_y,
+    double diagonal_slash_size,
+    int32_t apply_ratios
+);
+
+/** Plot a reaction coordinate / Jablonski energy-level diagram from a JSON specification on `ax_idx`. */
+int32_t plotato_add_energy_diagram(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *spec_json
+);
+
+/** Plot a 1D NMR spectrum `(ppm, intensity)` on `ax_idx`. */
+int32_t plotato_add_nmr_spectrum(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *ppm,
+    const double *intensity,
+    size_t n,
+    int32_t invert_x,
+    int32_t auto_pick_peaks,
+    const char *color,
+    double linewidth,
+    const char *label
+);
+
+/** Plot an infrared spectrum `(wavenumber_cm1, response)` on `ax_idx`. */
+int32_t plotato_add_ir_spectrum(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *wavenumber_cm1,
+    const double *response,
+    size_t n,
+    int32_t transmittance,
+    int32_t show_bands,
+    const char *color,
+    double linewidth,
+    const char *label
+);
+
+/** Plot a head-to-tail mass-spectrometry mirror plot on `ax_idx`. */
+int32_t plotato_add_ms_mirror(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *query_mz,
+    const double *query_int,
+    size_t n_query,
+    const double *ref_mz,
+    const double *ref_int,
+    size_t n_ref,
+    double mz_tolerance,
+    int32_t show_cosine_badge,
+    int32_t show_peak_labels,
+    const char *query_label,
+    const char *ref_label
+);
+
+/** Plot a cyclic voltammogram `(potential, current)` on `ax_idx`. */
+int32_t plotato_add_cyclic_voltammetry(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *potential,
+    const double *current,
+    size_t n,
+    int32_t iupac,
+    int32_t detect_peaks,
+    const char *color,
+    double linewidth,
+    const char *label
+);
+
+/** Plot an EIS Nyquist impedance curve `(z_real, z_imag)` on `ax_idx`. */
+int32_t plotato_add_nyquist(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *z_real,
+    const double *z_imag,
+    size_t n,
+    int32_t fit_randles,
+    const char *color,
+    double marker_size,
+    const char *label
+);
+
+/** Plot EIS Bode magnitude (`|Z|` vs frequency) on `ax_idx`. */
+int32_t plotato_add_bode_magnitude(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *frequencies,
+    const double *z_real,
+    const double *z_imag,
+    size_t n,
+    const char *color,
+    double linewidth,
+    const char *label
+);
+
+/** Plot EIS Bode phase angle (`phase` vs frequency) on `ax_idx`. */
+int32_t plotato_add_bode_phase(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *frequencies,
+    const double *z_real,
+    const double *z_imag,
+    size_t n,
+    int32_t negate_phase,
+    int32_t show_45deg_line,
+    const char *color,
+    double linewidth,
+    const char *label
+);
+
+/** Plot an Arrhenius kinetics regression `(temperatures_k, rate_constants)` on `ax_idx`. */
+int32_t plotato_add_arrhenius(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *temperatures_k,
+    const double *rate_constants,
+    size_t n,
+    int32_t log10_mode,
+    int32_t show_confidence_band,
+    int32_t show_celsius_top,
+    const char *color,
+    const char *label
+);
+
+/** Plot a binary isothermal tie-line with lever-rule phase brackets on `ax_idx`. */
+int32_t plotato_add_tie_line(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    double x_alpha,
+    double x_beta,
+    double temperature,
+    double x0,
+    const char *alpha_name,
+    const char *beta_name,
+    int32_t show_brackets
+);
+
+/**
+ * Render a built-in 2D skeletal chemical structure (`"water"`, `"benzene"`, `"caffeine"`,
+ * or `"aspirin"`) onto `ax_idx`.
+ *
+ * Pass `width <= 0.0` or `NaN` for direct full-axes layout.
+ */
+int32_t plotato_add_molecule2d_preset(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *name,
+    double x,
+    double y,
+    double width,
+    double height
+);
+
+/** Compute two-sample Welch's t-test two-sided p-value (returns `NaN` if invalid/insufficient). */
+double plotato_welch_ttest_pvalue(
+    const double *a,
+    size_t na,
+    const double *b,
+    size_t nb
+);
+
+/** Compute two-sided Mann-Whitney U (Wilcoxon rank-sum) p-value (returns `NaN` if invalid/insufficient). */
+double plotato_mann_whitney_u_pvalue(
+    const double *a,
+    size_t na,
+    const double *b,
+    size_t nb
+);
+
+/**
+ * Add a statistical significance bracket spanning `[x1, x2]` on `ax_idx`.
+ *
+ * Pass `NaN` for `y` to auto-stack above plotted data; pass `NaN` for `pvalue` to use `label`.
+ */
+int32_t plotato_add_stat_bracket(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    double x1,
+    double x2,
+    double y,
+    const char *label,
+    double pvalue
+);
+
+/**
+ * Compute hierarchical clustering leaf order (0-based indices of length `n_rows`)
+ * for a row-major `(n_rows x n_cols)` matrix `data`.
+ */
+int32_t plotato_hierarchical_cluster_order(
+    const double *data,
+    size_t n_rows,
+    size_t n_cols,
+    const char *metric,
+    const char *method,
+    size_t *leaf_order_out
+);
+
+/**
+ * Cluster rows of a row-major `(n_rows x n_cols)` matrix and render a dendrogram on `ax_idx`.
+ *
+ * If `leaf_order_out` is non-NULL, writes the `n_rows` 0-based leaf indices into it.
+ */
+int32_t plotato_add_dendrogram(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *data,
+    size_t n_rows,
+    size_t n_cols,
+    const char *metric,
+    const char *method,
+    const char *orientation,
+    const char *color,
+    double linewidth,
+    size_t *leaf_order_out
+);
+
+/** Plot Kaplan-Meier survival curves for `n_groups` concatenated in `(times, events)` on `ax_idx`. */
+int32_t plotato_add_kaplan_meier(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *times,
+    const int32_t *events,
+    const size_t *group_lens,
+    const char *const *group_labels,
+    size_t n_groups,
+    int32_t show_ci,
+    int32_t show_censors,
+    int32_t show_median,
+    int32_t show_pvalue
+);
+
+/**
+ * Populate a number-at-risk table aligned to `eval_times` on `ax_idx`.
+ *
+ * `counts` is a row-major `(n_groups x n_times)` array. `colors` may be `NULL`.
+ */
+int32_t plotato_add_risk_table(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *const *group_names,
+    size_t n_groups,
+    const double *eval_times,
+    size_t n_times,
+    const size_t *counts,
+    const char *const *colors
+);
+
+/** Fit and plot 4-parameter logistic (4PL) Hill dose-response curves for `n_groups` on `ax_idx`. */
+int32_t plotato_add_dose_response(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *doses,
+    const double *responses,
+    const size_t *group_lens,
+    const char *const *group_labels,
+    size_t n_groups,
+    int32_t show_ic50,
+    int32_t show_replicates
+);
+
+/**
+ * Plot a GWAS Manhattan plot (`chroms`, `positions`, `pvalues`) on `ax_idx`.
+ *
+ * Pass `NaN` or `<= 0.0` for thresholds to use defaults (`5e-8`, `1e-5`).
+ */
+int32_t plotato_add_manhattan(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *const *chroms,
+    const double *positions,
+    const double *pvalues,
+    size_t n,
+    double genome_wide_p,
+    double suggestive_p
+);
+
+/** Plot a mirrored two-trait GWAS Miami plot on `ax_idx`. */
+int32_t plotato_add_miami(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *const *chroms_top,
+    const double *pos_top,
+    const double *p_top,
+    const char *const *labels_top,
+    size_t n_top,
+    const char *const *chroms_bottom,
+    const double *pos_bottom,
+    const double *p_bottom,
+    const char *const *labels_bottom,
+    size_t n_bottom,
+    double genome_wide_p,
+    double suggestive_p,
+    const char *top_label,
+    const char *bottom_label
+);
+
+/**
+ * Plot an scRNA-seq marker dot plot on `ax_idx`.
+ *
+ * `pct_expressed` and `mean_expr` are row-major `(n_groups x n_genes)` arrays.
+ */
+int32_t plotato_add_scrna_dotplot(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *const *groups,
+    size_t n_groups,
+    const char *const *genes,
+    size_t n_genes,
+    const double *pct_expressed,
+    const double *mean_expr,
+    const char *cmap,
+    double vmin,
+    double vmax,
+    double min_dot_size,
+    double max_dot_size,
+    int32_t show_grid,
+    double gene_label_rotation
+);
+
+/** Plot the intersection-size bar panel of an UpSet diagram on `ax_idx`. */
+int32_t plotato_add_upset_bars(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *const *set_names,
+    size_t n_sets,
+    const uint64_t *masks,
+    size_t n_items,
+    const char *sort_by,
+    size_t min_count,
+    size_t max_intersections,
+    int32_t show_counts
+);
+
+/** Plot the membership dot-matrix panel of an UpSet diagram on `ax_idx`. */
+int32_t plotato_add_upset_matrix(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *const *set_names,
+    size_t n_sets,
+    const uint64_t *masks,
+    size_t n_items,
+    const char *sort_by,
+    size_t min_count,
+    size_t max_intersections,
+    int32_t show_counts
+);
+
+/** Plot the horizontal per-set totals panel of an UpSet diagram on `ax_idx`. */
+int32_t plotato_add_upset_set_sizes(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *const *set_names,
+    size_t n_sets,
+    const uint64_t *masks,
+    size_t n_items,
+    const char *sort_by,
+    size_t min_count,
+    size_t max_intersections,
+    int32_t show_counts
+);
+
+/** Populate all three UpSet panels across `(ax_bars, ax_matrix, ax_set_sizes)` in one call. */
+int32_t plotato_add_upset(
+    PlotatoFigure *fig,
+    uint32_t ax_bars,
+    uint32_t ax_matrix,
+    uint32_t ax_set_sizes,
+    const char *const *set_names,
+    size_t n_sets,
+    const uint64_t *masks,
+    size_t n_items,
+    const char *sort_by,
+    size_t min_count,
+    size_t max_intersections,
+    int32_t show_counts
+);
+
+/** Plot a gene structure / Sashimi exon-intron track from a JSON specification on `ax_idx`. */
+int32_t plotato_add_gene_track(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *spec_json
+);
+
+/**
+ * Parse a Newick string and render a phylogenetic tree (`"rectangular"`, `"slanted"`,
+ * or `"circular"`) onto `ax_idx`.
+ */
+int32_t plotato_add_phylo_tree(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *newick,
+    const char *layout,
+    int32_t use_branch_lengths,
+    int32_t show_support
+);
+
+/**
+ * Plot a Shannon sequence logo from a row-major `(n_positions x K)` PWM onto `ax_idx`.
+ *
+ * `alphabet` may be `"dna"`, `"rna"`, or `"protein"` (defaults to `"dna"`).
+ */
+int32_t plotato_add_seqlogo(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *pwm,
+    size_t n_positions,
+    const char *alphabet,
+    size_t sample_size
+);
+
+/**
+ * Plot an oncology RECIST waterfall chart of best tumor-size change on `ax_idx`.
+ *
+ * `responses` may be `NULL` (auto-inferred from `change_pct`) or an array of `n` strings.
+ */
+int32_t plotato_add_waterfall(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *const *patient_ids,
+    const double *change_pct,
+    const char *const *responses,
+    size_t n,
+    int32_t sort_descending,
+    double pd_threshold,
+    double pr_threshold,
+    int32_t show_thresholds,
+    int32_t show_legend
+);
+
+/** Plot a clinical swimmer lane timeline from a JSON specification on `ax_idx`. */
+int32_t plotato_add_swimmer(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *spec_json
+);
+
+/** Plot a genomic OncoPrint alteration matrix from a JSON specification on `ax_idx`. */
+int32_t plotato_add_oncoprint(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *spec_json
+);
+
+/** Plot a protein backbone Ramachandran `(phi, psi)` torsion-angle diagram on `ax_idx`. */
+int32_t plotato_add_ramachandran(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *phi,
+    const double *psi,
+    const char *const *labels,
+    size_t n,
+    int32_t show_crosshairs,
+    int32_t show_region_labels,
+    int32_t label_outliers,
+    int32_t show_legend
+);
+
+/**
+ * Plot a circular Circos chromosome ideogram with tracks and synteny ribbons
+ * from a JSON specification on `ax_idx`.
+ */
+int32_t plotato_add_circos_ideogram(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const char *spec_json
+);
+
+/** Plot flow cytometry events `(x, y)` with a polygon gate `(gate_x, gate_y)` on `ax_idx`. */
+int32_t plotato_add_cytometry_gate(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *x,
+    const double *y,
+    size_t n,
+    const double *gate_x,
+    const double *gate_y,
+    size_t n_gate,
+    const char *gate_name,
+    const char *plot_mode,
+    int32_t x_logicle,
+    int32_t y_logicle,
+    int32_t transform_gate_vertices,
+    int32_t show_counts,
+    int32_t show_legend,
+    const char *gate_color
+);
+
 /** Render `fig` to publication vector SVG (UTF-8). */
 PlotatoBuffer plotato_render_svg(const PlotatoFigure *fig);
 

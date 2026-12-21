@@ -7,8 +7,12 @@ import math
 
 import numpy as np
 import pandas as pd
-import pyarrow as pa
 import pytest
+
+try:
+    import pyarrow as pa
+except ImportError:
+    pa = None
 
 import plotato as plt
 from plotato.colors import Colormap
@@ -280,23 +284,26 @@ def test_poincare_geodesics_orthogonality_diameter_and_inputs() -> None:
         }
     )
     arr_3d = np.array([[[0.0, 0.0], [0.4, 0.4]]])
-    pa_edges = {
-        "x0": pa.array([-0.6]),
-        "y0": pa.array([0.1]),
-        "x1": pa.array([0.3]),
-        "y1": pa.array([0.5]),
-    }
     cmap = Colormap(["#0284c7", "#059669", "#d97706"])
 
     poincare_geodesics(axs[1], df_edges, colors=cmap)
     axs[1].poincare_geodesics(arr_3d, color="#7c3aed")
-    axs[1].poincare_geodesics(pa_edges, color="#be123c")
+    expected_geo = 3
+    if pa is not None:
+        pa_edges = {
+            "x0": pa.array([-0.6]),
+            "y0": pa.array([0.1]),
+            "x1": pa.array([0.3]),
+            "y1": pa.array([0.5]),
+        }
+        axs[1].poincare_geodesics(pa_edges, color="#be123c")
+        expected_geo = 4
 
     spec1 = json.loads(fig.to_json())["axes"][1]
     geo_lines1 = [
         s["Line"] for s in spec1["series"] if "Line" in s and s["Line"]["zorder"] == 10
     ]
-    assert len(geo_lines1) == 4
+    assert len(geo_lines1) == expected_geo
 
 
 def test_poincare_nodes_conformal_scaling_labels_and_inputs() -> None:
@@ -376,11 +383,14 @@ def test_poincare_nodes_conformal_scaling_labels_and_inputs() -> None:
         colors=df_nodes["hue"],
         label="Cluster",
     )
-    axs[1].poincare_nodes(
-        {"x": pa.array([-0.1, 0.3]), "y": pa.array([-0.2, -0.1])},
-        labels=["Hidden1", "Hidden2"],
-        show_labels=False,
-    )
+    expected_scatters = 3
+    if pa is not None:
+        axs[1].poincare_nodes(
+            {"x": pa.array([-0.1, 0.3]), "y": pa.array([-0.2, -0.1])},
+            labels=["Hidden1", "Hidden2"],
+            show_labels=False,
+        )
+        expected_scatters = 4
 
     spec1 = json.loads(fig.to_json())["axes"][1]
     scatters1 = [
@@ -388,8 +398,8 @@ def test_poincare_nodes_conformal_scaling_labels_and_inputs() -> None:
         for s in spec1["series"]
         if "Scatter" in s and s["Scatter"]["zorder"] == 15
     ]
-    # 3 per-color scatters from df_nodes + 1 uniform scatter from PyArrow dict
-    assert len(scatters1) == 4
+    # 3 per-color scatters from df_nodes + 1 uniform scatter from PyArrow dict (when installed)
+    assert len(scatters1) == expected_scatters
     assert [a["text"] for a in spec1["annotations"]] == ["N1", "N2"]
 
 
