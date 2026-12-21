@@ -18,10 +18,42 @@ env:
 
 jobs:
   # ---------------------------------------------------------------------------
+  # 0. Preflight gate: block all builds & publishes if tag != repo manifests
+  # ---------------------------------------------------------------------------
+  preflight:
+    name: Verify release tag & version manifests
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Resolve release tag
+        id: resolve
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [ -n "${{ inputs.tag }}" ]; then TAG="${{ inputs.tag }}"; fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+      - name: Verify all manifests, citation and Cargo.lock match release tag
+        env:
+          RELEASE_TAG: ${{ steps.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          python3 scripts/version.py check --tag "$RELEASE_TAG" --check-lock
+
+  # ---------------------------------------------------------------------------
   # 1. Python wheels & sdist -> PyPI (Trusted Publishing via OIDC)
   # ---------------------------------------------------------------------------
   python-wheels:
     name: Build Python wheel (${{ matrix.target }})
+    needs: [preflight]
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -61,6 +93,7 @@ jobs:
 
   python-sdist:
     name: Build Python sdist
+    needs: [preflight]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -95,6 +128,7 @@ jobs:
   # ---------------------------------------------------------------------------
   crates-io-publish:
     name: Publish Rust crates to crates.io
+    needs: [preflight]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -125,6 +159,11 @@ jobs:
             exit 0
           fi
           VERSION=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "plotato") | .version')
+          EXPECTED_VERSION="${{ needs.preflight.outputs.version }}"
+          if [ "$VERSION" != "$EXPECTED_VERSION" ]; then
+            echo "ERROR: Cargo workspace version ($VERSION) != release version ($EXPECTED_VERSION)" >&2
+            exit 1
+          fi
           CRATES=(
             plotato-style
             plotato-geo
@@ -165,6 +204,7 @@ jobs:
   # ---------------------------------------------------------------------------
   julia-ffi-build:
     name: Build libplotato_ffi (${{ matrix.triplet }})
+    needs: [preflight]
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -295,6 +335,7 @@ jobs:
   # ---------------------------------------------------------------------------
   zenodo-and-citation:
     name: Validate citation metadata & sync Zenodo
+    needs: [preflight]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -364,11 +405,10 @@ jobs:
 
           if rel_version and cff_version != rel_version:
               msg = (
-                  f"CITATION.cff version ({cff_version}) does not match release tag "
-                  f"{rel_tag} ({rel_version}). Please bump CITATION.cff version."
+                  f"ERROR: CITATION.cff version ({cff_version}) does not match release tag "
+                  f"{rel_tag} ({rel_version}). Run: python3 scripts/version.py bump {rel_version}"
               )
-              print(f"::warning::{msg}")
-              summary_lines.append(f"- Warning: {msg}")
+              sys.exit(msg)
           else:
               summary_lines.append(f"- Version matches release tag `{rel_tag}`.")
 
