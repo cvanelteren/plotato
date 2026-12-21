@@ -6,6 +6,7 @@ import io
 import json
 import os
 import sys
+import weakref
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal, overload
@@ -28,6 +29,7 @@ from . import axes as _axes_mod
 
 if TYPE_CHECKING:
     from .gridspec import GridSpec
+    from .viewer import LiveViewerSession
 
 _MultiPanelCount = Literal[
     2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20
@@ -673,7 +675,7 @@ def _roundtrip_spec_doc(spec_doc: dict[str, Any]) -> FigureHandle:
     return new_handle
 
 
-_INTERACTIVE: bool = False
+_INTERACTIVE_MODE: bool = False
 _CURRENT_FIGURE: Figure | None = None
 
 _VALID_EXTEND = frozenset({"neither", "min", "max", "both"})
@@ -1090,6 +1092,11 @@ def set_notebook_format(fmt: str) -> str:
 def get_notebook_format() -> str:
     """Return the active inline display format for Zed REPL / Jupytext / Jupyter notebooks."""
     return _CURRENT_NOTEBOOK_FORMAT
+
+
+def _is_interactive_terminal() -> bool:
+    """Return True when running inside an interactive Python terminal / REPL."""
+    return bool(getattr(sys, "ps1", None)) or bool(sys.flags.interactive)
 
 
 def _is_zmq_notebook_kernel() -> bool:
@@ -1662,6 +1669,48 @@ class _FigureRenderer:
         self.figure = figure
 
 
+_LIVE_MUTATING_PREFIXES: tuple[str, ...] = (
+    "add_",
+    "set_",
+    "format_",
+    "configure_",
+    "clear_",
+    "remove_",
+    "update_",
+    "create_",
+    "apply_",
+    "register_",
+    "inherit_",
+)
+
+
+class _LiveSyncHandle:
+    """Zero-overhead transparent proxy over `FigureHandle` active only while a live window is open."""
+
+    __slots__ = ("_raw", "_fig_ref")
+
+    def __init__(self, raw_handle: FigureHandle, figure: Figure) -> None:
+        if isinstance(raw_handle, _LiveSyncHandle):
+            raw_handle = raw_handle._raw
+        self._raw: FigureHandle = raw_handle
+        self._fig_ref = weakref.ref(figure)
+
+    def __getattr__(self, name: str) -> Any:
+        attr = getattr(self._raw, name)
+        if not name.startswith(_LIVE_MUTATING_PREFIXES) or not callable(attr):
+            return attr
+        fig_ref = self._fig_ref
+
+        def _sync_call(*args: Any, **kwargs: Any) -> Any:
+            result = attr(*args, **kwargs)
+            fig = fig_ref()
+            if fig is not None:
+                fig._notify_live_viewer()
+            return result
+
+        return _sync_call
+
+
 class _FigureCanvas:
     """Lightweight canvas proxy (`fig.canvas`) for Matplotlib/UltraPlot compatibility."""
 
@@ -1672,6 +1721,7 @@ class _FigureCanvas:
     def draw(self) -> None:
         self.figure._flush_guide_queue()
         self.figure._handle.layout_json()
+        self.figure._notify_live_viewer()
 
     def draw_idle(self) -> None:
         self.draw()
@@ -1727,6 +1777,8 @@ class Figure:
         self._dpi: float = float(rc["dpi"])
         self.stale: bool = False
         self._last_legend_entries: list[dict[str, Any]] | None = None
+        self._live_viewer: LiveViewerSession | None = None
+        self._syncing_live_viewer: bool = False
         self._canvas = _FigureCanvas(self)
         _CURRENT_FIGURE = self
 
@@ -1851,6 +1903,8 @@ class Figure:
 
     @property
     def handle(self) -> FigureHandle:
+        if isinstance(self._handle, _LiveSyncHandle):
+            return self._handle._raw
         return self._handle
 
     @property
@@ -1935,8 +1989,8 @@ class Figure:
             )
         return self
 
-    def _rebind_handle(self, new_handle: FigureHandle) -> None:
-        self._handle = new_handle
+    def _bind_handle_all_axes(self, target_handle: Any) -> None:
+        self._handle = target_handle
         seen: set[int] = set()
 
         def _rebind_ax(ax_obj: Any) -> None:
@@ -1944,18 +1998,103 @@ class Figure:
                 return
             seen.add(id(ax_obj))
             if hasattr(ax_obj, "_handle"):
-                ax_obj._handle = new_handle
+                ax_obj._handle = target_handle
             pdict = getattr(ax_obj, "_panel_dict", None)
             if isinstance(pdict, dict):
                 for plist in pdict.values():
                     for pax in plist:
                         _rebind_ax(pax)
+            insets = getattr(ax_obj, "_insets", None)
+            if isinstance(insets, list):
+                for iax in insets:
+                    _rebind_ax(iax)
 
         for a in self._axes:
             _rebind_ax(a)
         if self._grid is not None:
             for a in self._grid._axes:
                 _rebind_ax(a)
+
+    def _rebind_handle(self, new_handle: FigureHandle) -> None:
+        target: Any = new_handle
+        if (
+            self._live_viewer is not None
+            and self._live_viewer.is_alive()
+            and not isinstance(new_handle, _LiveSyncHandle)
+        ):
+            target = _LiveSyncHandle(new_handle, self)
+        self._bind_handle_all_axes(target)
+
+    def _attach_live_sync(self) -> None:
+        """Wrap the underlying `FigureHandle` with `_LiveSyncHandle` across this figure and all axes."""
+        raw = self._handle
+        proxy: Any = (
+            raw if isinstance(raw, _LiveSyncHandle) else _LiveSyncHandle(raw, self)
+        )
+        self._bind_handle_all_axes(proxy)
+
+    def _detach_live_sync(self) -> None:
+        """Unwrap `_LiveSyncHandle` back to the raw `FigureHandle` once the live viewer closes."""
+        self._live_viewer = None
+        if isinstance(self._handle, _LiveSyncHandle):
+            self._bind_handle_all_axes(self._handle._raw)
+
+    def _serialize_live_spec(self) -> str:
+        self._flush_guide_queue()
+        spec_json = self._handle.to_json()
+        if self._external_slots:
+            from .external import inject_external_overlays_into_json
+
+            spec_json = inject_external_overlays_into_json(
+                spec_json, self._external_slots
+            )
+        return spec_json
+
+    def _notify_live_viewer(self) -> None:
+        """Push the current figure spec to the open live viewer window (no-op if none)."""
+        if self._syncing_live_viewer:
+            return
+        viewer = self._live_viewer
+        if viewer is None:
+            return
+        if not viewer.is_alive():
+            self._detach_live_sync()
+            return
+        self._syncing_live_viewer = True
+        try:
+            spec_json = self._serialize_live_spec()
+            if not viewer.update(spec_json):
+                self._detach_live_sync()
+        finally:
+            self._syncing_live_viewer = False
+
+    def refresh(self) -> Figure:
+        """Explicitly push the latest figure specification to an open live viewer window.
+
+        Returns
+        -------
+        Figure
+            This figure for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> fig.show(block=False)
+        >>> ax.plot([0, 1], [0, 1])
+        >>> fig.refresh()
+        """
+        self._notify_live_viewer()
+        return self
+
+    def close(self) -> None:
+        """Close any open live viewer window associated with this figure and release it."""
+        global _CURRENT_FIGURE
+        viewer = self._live_viewer
+        self._detach_live_sync()
+        if viewer is not None:
+            viewer.close()
+        if _CURRENT_FIGURE is self:
+            _CURRENT_FIGURE = None
 
     def delaxes(self, ax: Axes) -> None:
         """Remove `ax` cleanly from the figure, its grid, and the underlying Rust `FigureSpec`."""
@@ -2071,6 +2210,9 @@ class Figure:
             a._figure = self
         if self._grid is not None:
             self._grid._figure = self
+        if self._live_viewer is not None and self._live_viewer.is_alive():
+            self._attach_live_sync()
+            self._notify_live_viewer()
 
         return self.subplotgrid
 
@@ -2095,9 +2237,11 @@ class Figure:
               ``%plotato inline``); in ``"auto"`` mode, displays inline inside a Jupyter /
               Zed REPL ZMQ kernel and opens a native `gpui` window in regular scripts.
         block : bool, optional
-            When opening a `gpui` window, ``False`` spawns a detached viewer subprocess so
-            Zed REPL / Jupyter kernels remain non-blocking (default ``False`` inside ZMQ
-            kernels, ``True`` in standalone Python scripts).
+            When opening a `gpui` window, ``False`` spawns a live-updating detached viewer
+            subprocess so interactive terminals, ``plt.ion()`` sessions, and Zed REPL /
+            Jupyter kernels remain non-blocking and automatically reflect subsequent
+            mutations (default ``False`` inside ZMQ kernels, interactive terminals, or when
+            ``plt.ion()`` is enabled; ``True`` in non-interactive standalone scripts).
 
         Returns
         -------
@@ -2129,20 +2273,23 @@ class Figure:
                 if window is False or mode == "inline":
                     return self
 
-        should_block = (not in_zmq) if block is None else bool(block)
-        from .viewer import launch_detached_window
+        should_block = (
+            (not (in_zmq or _is_interactive_terminal() or isinteractive()))
+            if block is None
+            else bool(block)
+        )
+        from . import viewer as _viewer_mod
 
-        self._flush_guide_queue()
-        spec_json = self.to_json()
-        if self._external_slots:
-            from .external import inject_external_overlays_into_json
-
-            spec_json = inject_external_overlays_into_json(
-                spec_json, self._external_slots
-            )
+        self._syncing_live_viewer = True
+        try:
+            spec_json = self._serialize_live_spec()
+        finally:
+            self._syncing_live_viewer = False
 
         if should_block:
-            proc = launch_detached_window(spec_json, title=title, detached=False)
+            proc = _viewer_mod.launch_detached_window(
+                spec_json, title=title, detached=False
+            )
             try:
                 proc.wait()
             except KeyboardInterrupt:
@@ -2153,7 +2300,27 @@ class Figure:
                     proc.kill()
                 raise
         else:
-            launch_detached_window(spec_json, title=title, detached=True)
+            if (
+                self._live_viewer is not None
+                and self._live_viewer.is_alive()
+                and self._live_viewer.update(spec_json)
+            ):
+                self._attach_live_sync()
+                return self
+            if (
+                _viewer_mod.launch_detached_window
+                is not _viewer_mod._ORIG_LAUNCH_DETACHED_WINDOW
+                and _viewer_mod.launch_live_window
+                is _viewer_mod._ORIG_LAUNCH_LIVE_WINDOW
+            ):
+                _viewer_mod.launch_detached_window(
+                    spec_json, title=title, detached=True
+                )
+            else:
+                self._live_viewer = _viewer_mod.launch_live_window(
+                    spec_json, title=title, detached=True
+                )
+                self._attach_live_sync()
         return self
 
     def suptitle(
@@ -4645,6 +4812,12 @@ class Figure:
                 pass
         if kwargs:
             ax.format(**kwargs)
+        if (
+            self._live_viewer is not None
+            and self._live_viewer.is_alive()
+            and not isinstance(ax._handle, _LiveSyncHandle)
+        ):
+            self._attach_live_sync()
         return ax
 
     def add_axes(self, rect: Sequence[float], **kwargs: Any) -> Axes:
@@ -4663,6 +4836,12 @@ class Figure:
             )
         if kwargs:
             ax.format(**kwargs)
+        if (
+            self._live_viewer is not None
+            and self._live_viewer.is_alive()
+            and not isinstance(ax._handle, _LiveSyncHandle)
+        ):
+            self._attach_live_sync()
         return ax
 
     def tight_layout(self, *args: Any, **kwargs: Any) -> Figure:
@@ -7660,9 +7839,18 @@ def subplot(*args: Any, **kwargs: Any) -> Axes | tuple[Figure, Axes]:
 
 
 def close(fig: Any = None) -> None:
-    """Close/release figure handle compatibility helper (no-op for pure in-memory specs)."""
+    """Close a figure (and any open live viewer window) and release the current-figure reference."""
     global _CURRENT_FIGURE
-    if fig is None or fig is _CURRENT_FIGURE:
+    if fig is None or fig == "all":
+        target = _CURRENT_FIGURE
+        _CURRENT_FIGURE = None
+        if target is not None:
+            target.close()
+        return None
+    if isinstance(fig, Figure):
+        fig.close()
+        return None
+    if fig is _CURRENT_FIGURE:
         _CURRENT_FIGURE = None
     return None
 
@@ -7739,20 +7927,20 @@ def use_style(style: str) -> str:
 
 
 def ion() -> None:
-    """Enable interactive-mode flag compatibility helper."""
-    global _INTERACTIVE
-    _INTERACTIVE = True
+    """Enable interactive mode so ``fig.show()`` defaults to non-blocking live-updating windows."""
+    global _INTERACTIVE_MODE
+    _INTERACTIVE_MODE = True
 
 
 def ioff() -> None:
-    """Disable interactive-mode flag compatibility helper."""
-    global _INTERACTIVE
-    _INTERACTIVE = False
+    """Disable interactive mode so standalone scripts block on ``fig.show()`` by default."""
+    global _INTERACTIVE_MODE
+    _INTERACTIVE_MODE = False
 
 
 def isinteractive() -> bool:
-    """Return the current interactive-mode flag."""
-    return _INTERACTIVE
+    """Return ``True`` when interactive mode (``plt.ion()``) is currently enabled."""
+    return _INTERACTIVE_MODE
 
 
 switch_backend = set_backend
