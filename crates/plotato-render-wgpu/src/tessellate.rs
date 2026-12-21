@@ -1873,8 +1873,16 @@ fn tessellate_axes_2d(
     sb.begin_2d(None);
     if !is_pie_only {
         let spines = ax.config.spines.unwrap_or(theme.axes_spines);
-        let (sx0, sx1, x_bounded) = resolve_spine_x_span(pb, al.spine_x_bounds, &mapper);
-        let (sy0, sy1, y_bounded) = resolve_spine_y_span(pb, al.spine_y_bounds, &mapper);
+        let x_sb = al
+            .spine_x_bounds
+            .or(ax.config.x_spine_bounds)
+            .or(ax.config.x_bounds);
+        let y_sb = al
+            .spine_y_bounds
+            .or(ax.config.y_spine_bounds)
+            .or(ax.config.y_bounds);
+        let (sx0, sx1, x_bounded) = resolve_spine_x_span(pb, x_sb, &mapper);
+        let (sy0, sy1, y_bounded) = resolve_spine_y_span(pb, y_sb, &mapper);
         let has_left_offset = al.spine_offsets.iter().any(|o| o.side == Side::Left);
         let has_bottom_offset = al.spine_offsets.iter().any(|o| o.side == Side::Bottom);
         let x_spine_y = if has_bottom_offset {
