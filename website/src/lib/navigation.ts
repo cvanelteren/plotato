@@ -37,6 +37,7 @@ export const SIDEBAR_SECTIONS: SidebarSection[] = [
     items: [
       { label: "Cookbook", href: "/cookbook" },
       { label: "Dynamical systems", href: "/dynamical-systems" },
+      { label: "Maps & geospatial", href: "/maps" },
       { label: "UltraPlot & Matplotlib migration", href: "/migration" },
       { label: "Plot catalog (41)", href: "/plot-types" },
       { label: "Integrations (Seaborn, Cartopy, Astropy)", href: "/how-about" },
@@ -63,6 +64,7 @@ export const PAGE_ORDER: NavItem[] = [
   { label: "Getting started", href: "/getting-started" },
   { label: "Cookbook", href: "/cookbook" },
   { label: "Dynamical systems", href: "/dynamical-systems" },
+  { label: "Maps & geospatial", href: "/maps" },
   { label: "UltraPlot & Matplotlib migration", href: "/migration" },
   { label: "Plot catalog", href: "/plot-types" },
   { label: "Integrations", href: "/how-about" },
@@ -75,6 +77,7 @@ export function getSectionTone(currentPath: string): SectionTone {
   if (
     currentPath.startsWith("/cookbook") ||
     currentPath.startsWith("/dynamical-systems") ||
+    currentPath.startsWith("/maps") ||
     currentPath.startsWith("/migration") ||
     currentPath.startsWith("/plot-types") ||
     currentPath.startsWith("/how-about")

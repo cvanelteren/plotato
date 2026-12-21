@@ -1,0 +1,700 @@
+---
+import DocsLayout from "../layouts/DocsLayout.astro";
+import { Code } from "astro:components";
+import { withBase } from "../lib/url";
+
+const headings = [
+  { slug: "overview", text: "Pure-Rust cartography without Cartopy" },
+  { slug: "choropleth-routes", text: "Country choropleths, GeoJSON, and great-circle routes" },
+  { slug: "basemaps-tissot", text: "Basemap presets, Tissot indicatrices, and map overlays" },
+  { slug: "languages", text: "Python, Rust, Julia, and C99 API" },
+  { slug: "reference", text: "Basemap presets and cartographic reference" },
+];
+
+const choroplethRoutesCode = `import plotato as plt
+
+fig, axs = plt.subplots(ncols=2, proj="robin", figsize=(11.2, 4.2), share=False)
+
+# Panel 1: zero-Cartopy country choropleth + antimeridian-safe routes
+ax = axs[0]
+ax.basemap("minimal")
+
+scores = {
+    "USA": 82.0, "CAN": 74.0, "BRA": 58.0, "GBR": 85.0,
+    "FRA": 79.0, "DEU": 88.0, "NOR": 93.0, "ZAF": 49.0,
+    "IND": 64.0, "CHN": 77.0, "JPN": 91.0, "AUS": 84.0,
+}
+m = ax.choropleth(scores, country=True, cmap="Viridis", vmin=40.0, vmax=95.0)
+ax.colorbar(m, loc="b", label="Index score")
+
+# Trans-Pacific route splits cleanly across +/-180 deg with no horizontal streak
+dist_km = ax.great_circle(
+    139.69, 35.69, -122.42, 37.77,
+    color="#d95f2b", linewidth=2.0, n_arrows=2, label="Tokyo to San Francisco",
+)
+ax.great_circle(
+    -74.01, 40.71, -0.13, 51.51,
+    color="#28b7b4", linewidth=2.0, n_arrows=1, label="New York to London",
+)
+ax.legend(loc="ll")
+ax.format(title=f"Country choropleth & routes ({dist_km:.0f} km)")
+
+# Panel 2: pure-Rust GeoJSON FeatureCollection choropleth
+ax = axs[1]
+ax.basemap("voyager")
+
+geojson = """{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {"score": 25.0},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[-110, 20], [-60, 20], [-60, 50], [-110, 50], [-110, 20]]]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {"score": 80.0},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[-10, 35], [40, 35], [40, 62], [-10, 62], [-10, 35]]]
+      }
+    }
+  ]
+}"""
+m2 = ax.choropleth(geojson, "score", cmap="Plasma", vmin=0.0, vmax=100.0)
+ax.colorbar(m2, loc="b", label="Regional metric")
+ax.format(title="Pure-Rust GeoJSON choropleth")
+
+fig.save("geo_choropleth_routes.svg")`;
+
+const basemapsTissotCode = `import plotato as plt
+
+presets = ["physical", "dark", "minimal", "voyager", "ocean", "blueprint"]
+fig, axs = plt.subplots(nrows=2, ncols=3, proj="robin", figsize=(11.4, 5.8), share=False)
+
+lons = [-120.0, -60.0, 0.0, 60.0, 120.0] * 3
+lats = [-45.0] * 5 + [0.0] * 5 + [45.0] * 5
+
+for ax, preset in zip(axs, presets):
+    ax.basemap(preset)
+    if preset in ("physical", "blueprint"):
+        ax.tissot(lons, lats, radius_km=600.0, color="#d95f2b", alpha=0.35)
+    ax.geo_scalebar(x=0.06, y=0.07, units="km")
+    ax.north_arrow(x=0.92, y=0.84, size=0.11, label="N")
+    ax.format(title=preset)
+
+fig.save("geo_basemaps_tissot.svg")`;
+
+const languageTabs = [
+  {
+    id: "python",
+    label: "Python",
+    lang: "python" as const,
+    code: `import plotato as plt
+
+# Inspect bundled metadata and compute geodesic distance
+print(plt.available_basemaps())
+print(len(plt.builtin_countries()), "bundled countries")
+km = plt.haversine_km(-74.006, 40.7128, 139.6917, 35.6895)
+
+fig, axs = plt.subplots(ncols=2, proj="robin", figsize=(10.4, 4.0), share=False)
+
+axs[0].basemap("physical")
+m = axs[0].choropleth(
+    {"USA": 42.0, "FRA": 68.0, "DEU": 74.0, "JPN": 91.0, "BRA": 35.0, "AUS": 58.0},
+    country=True,
+    cmap="Viridis",
+)
+axs[0].great_circle(-74.006, 40.7128, 139.6917, 35.6895, color="#d95f2b", n_arrows=2, label="NYC -> Tokyo")
+axs[0].north_arrow()
+axs[0].geo_scalebar(units="km")
+axs[0].colorbar(m, loc="b", label="Index")
+axs[0].format(title=f"Country choropleth ({km:.0f} km)")
+
+axs[1].basemap("voyager")
+axs[1].tissot([-120.0, 0.0, 120.0], [-30.0, 0.0, 45.0], radius_km=600.0, color="#28b7b4", alpha=0.35)
+axs[1].geo_scalebar(units="mi")
+axs[1].north_arrow()
+axs[1].format(title="Voyager basemap & Tissot indicatrices")
+
+fig.save("maps.svg")`,
+  },
+  {
+    id: "rust",
+    label: "Rust",
+    lang: "rust" as const,
+    code: `use plotato::{
+    BasemapPreset, ChoroplethConfig, GeoProjection, GeoScalebarConfig,
+    GreatCircleConfig, NorthArrowConfig, PlotatoError, ScalebarUnit,
+    Side, TissotConfig, subplots,
+};
+
+fn main() -> Result<(), PlotatoError> {
+    let mut fig = subplots(1, 2);
+    fig.size_in(10.4, 4.0);
+
+    {
+        let mut ax0 = fig.axes(0);
+        ax0.geo(GeoProjection::Robinson)
+            .basemap(BasemapPreset::Physical);
+        let (vmin, vmax) = ax0.choropleth_countries(
+            &[("USA", 42.0), ("FRA", 68.0), ("DEU", 74.0), ("JPN", 91.0), ("BRA", 35.0)],
+            &ChoroplethConfig {
+                colormap: "Viridis".to_string(),
+                ..ChoroplethConfig::default()
+            },
+        )?;
+        ax0.great_circle(
+            -74.006, 40.7128, 139.6917, 35.6895,
+            &GreatCircleConfig {
+                arrows: 2,
+                label: Some("NYC -> Tokyo".to_string()),
+                ..GreatCircleConfig::default()
+            },
+        )?;
+        ax0.north_arrow(&NorthArrowConfig::default())?;
+        ax0.geo_scalebar(&GeoScalebarConfig::default())?;
+        ax0.title("Country choropleth & route")
+            .colorbar(Side::Bottom, "Viridis", vmin, vmax, Some("Index"));
+    }
+
+    {
+        let mut ax1 = fig.axes(1);
+        ax1.geo(GeoProjection::Mollweide)
+            .basemap_named("voyager")?;
+        ax1.tissot(
+            &[-120.0, 0.0, 120.0],
+            &[-30.0, 0.0, 45.0],
+            600.0,
+            &TissotConfig::default(),
+        )?;
+        ax1.geo_scalebar(&GeoScalebarConfig {
+            unit: ScalebarUnit::Miles,
+            ..GeoScalebarConfig::default()
+        })?;
+        ax1.north_arrow(&NorthArrowConfig::default())?;
+        ax1.title("Voyager basemap & Tissot indicatrices");
+    }
+
+    fig.save("maps.svg")
+}`,
+  },
+  {
+    id: "julia",
+    label: "Julia",
+    lang: "julia" as const,
+    code: `using Plotato
+
+fig, axs = subplots(1, 2; figsize=(10.4, 4.0))
+
+basemap!(axs[1], "physical")
+choropleth!(
+    axs[1],
+    Dict("USA" => 42.0, "FRA" => 68.0, "DEU" => 74.0, "JPN" => 91.0, "BRA" => 35.0);
+    colormap="Viridis",
+)
+great_circle!(
+    axs[1],
+    -74.006, 40.7128, 139.6917, 35.6895;
+    color="#d95f2b",
+    linewidth=1.8,
+    n_arrows=2,
+    label="NYC -> Tokyo",
+)
+north_arrow!(axs[1]; x=0.92, y=0.86, size=0.10, label="N")
+geo_scalebar!(axs[1]; x=0.08, y=0.08, length_km=0.0, units="km")
+format!(axs[1]; title="Country choropleth & route")
+
+basemap!(axs[2], :voyager)
+tissot!(axs[2], [-120.0, 0.0, 120.0], [-30.0, 0.0, 45.0]; radius_km=600.0, color="#28b7b4", alpha=0.35)
+geo_scalebar!(axs[2]; x=0.08, y=0.08, length_km=0.0, units="mi")
+north_arrow!(axs[2]; x=0.92, y=0.86, size=0.10, label="N")
+format!(axs[2]; title="Voyager basemap & Tissot indicatrices")
+
+savefig(fig, "maps.svg")`,
+  },
+  {
+    id: "c",
+    label: "C99",
+    lang: "c" as const,
+    code: `#include <math.h>
+#include <stdio.h>
+#include "plotato.h"
+
+int main(void) {
+    PlotatoFigure *fig = plotato_figure_new(1, 2, 10.4, 4.0, 150.0);
+
+    plotato_set_basemap(fig, 0, "physical");
+    const char *codes[5] = {"USA", "FRA", "DEU", "JPN", "BRA"};
+    const double vals[5] = {42.0, 68.0, 74.0, 91.0, 35.0};
+    plotato_add_country_choropleth(fig, 0, codes, vals, 5, "Viridis", NAN, NAN, NULL);
+    plotato_add_great_circle(
+        fig, 0, -74.006, 40.7128, 139.6917, 35.6895, "#d95f2b", 1.8, 2, "NYC -> Tokyo"
+    );
+    plotato_add_north_arrow(fig, 0, 0.92, 0.86, 0.10, "N");
+    plotato_add_geo_scalebar(fig, 0, 0.08, 0.08, 0.0, "km");
+
+    plotato_set_basemap(fig, 1, "voyager");
+    const double lons[3] = {-120.0, 0.0, 120.0};
+    const double lats[3] = {-30.0, 0.0, 45.0};
+    plotato_add_tissot(fig, 1, lons, lats, 3, 600.0, "#28b7b4", 0.35);
+    plotato_add_geo_scalebar(fig, 1, 0.08, 0.08, 0.0, "mi");
+    plotato_add_north_arrow(fig, 1, 0.92, 0.86, 0.10, "N");
+
+    PlotatoBuffer svg = plotato_render_svg(fig);
+    if (svg.ptr != NULL) {
+        fwrite(svg.ptr, 1, svg.len, stdout);
+        plotato_free_buffer(svg);
+    }
+    plotato_figure_free(fig);
+    return 0;
+}`,
+  },
+];
+---
+
+<DocsLayout
+  title="Maps & geospatial"
+  description="Zero-Cartopy pure-Rust cartography with 42 map projections, 177 bundled Natural Earth countries, GeoJSON choropleths, great-circle routes, basemap presets, and Tissot indicatrices."
+  section="Guide"
+  tone="guide"
+  headings={headings}
+  wide={true}
+>
+  <h2 id="overview">Pure-Rust cartography without Cartopy</h2>
+  <p>
+    Plotato builds geographic maps directly in <code>plotato-geo</code> and{" "}
+    <code>plotato-core</code>. You do not need Cartopy, GEOS, PROJ, or external shapefile
+    downloads. The crate includes 42 map projections, 177 bundled Natural Earth 110m country
+    polygons in a 44 KiB compressed payload, upgraded international borders, rivers, lakes,
+    pure-Rust GeoJSON parsing, and spherical geodesic math.
+  </p>
+  <p>
+    Every cartographic primitive compiles into shared <code>PatchSpec</code>,{" "}
+    <code>SeriesSpec</code>, and <code>InsetSpec</code> nodes. Because the geometry stays in the
+    shared spec layer, SVG, PDF, WGPU, CPU PNG, Typst, and interactive HTML render identically.
+  </p>
+
+  <div class="plt-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Capability</th>
+          <th>Implementation</th>
+          <th>Included data or behavior</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Map projections</td>
+          <td><code>plotato-geo</code></td>
+          <td>42 pure-Rust projections (Robinson, Equal Earth, Mollweide, Orthographic, Polar, Conic, and 3D Globe)</td>
+        </tr>
+        <tr>
+          <td>Country choropleths</td>
+          <td><code>choropleth</code></td>
+          <td>177 Natural Earth 110m countries (44 KiB), ISO-A3/ISO-A2/name/alias lookup, antimeridian ring splitting</td>
+        </tr>
+        <tr>
+          <td>GeoJSON choropleths</td>
+          <td><code>parse_geojson_features</code></td>
+          <td>Pure-Rust parser for <code>FeatureCollection</code>, <code>Feature</code>, <code>Polygon</code>, <code>MultiPolygon</code>, and <code>GeometryCollection</code></td>
+        </tr>
+        <tr>
+          <td>Geodesics &amp; Tissot</td>
+          <td><code>great_circle</code>, <code>tissot</code></td>
+          <td>Spherical slerp routes with directional arrows, <code>haversine_km</code> distances, and true-radius distortion ellipses</td>
+        </tr>
+        <tr>
+          <td>Basemaps &amp; overlays</td>
+          <td><code>basemap</code>, <code>north_arrow</code>, <code>geo_scalebar</code></td>
+          <td>6 coordinated color presets, 1:1 two-tone compass arrows, and latitude-aware alternating geodesic scalebars</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="choropleth-routes">Country choropleths, GeoJSON, and great-circle routes</h2>
+  <p>
+    Pass a dictionary of country codes or names to <code>ax.choropleth(..., country=True)</code> to
+    color all 177 bundled Natural Earth countries with no external GIS packages. The matcher accepts
+    ISO-A3 codes, ISO-A2 codes, canonical country names, and common aliases such as{" "}
+    <code>"UK"</code>, <code>"USA"</code>, and <code>"Holland"</code>. Countries without values
+    receive a theme-aware neutral fill.
+  </p>
+  <p>
+    You can also pass a raw GeoJSON string or mapping with a property key to plot custom regions.
+    Add trans-oceanic paths with <code>ax.great_circle(lon0, lat0, lon1, lat1)</code>. Plotato
+    samples each route along the sphere, splits lines cleanly at the <code>±180°</code>{" "}
+    antimeridian, and returns the exact <code>haversine_km</code> distance.
+  </p>
+
+  <figure class="plt-geo-plate plt-wide">
+    <img
+      src={withBase("/generated/geo_choropleth_routes.svg")}
+      alt="Global Robinson country choropleth with antimeridian-safe trans-oceanic great-circle routes alongside a pure-Rust GeoJSON choropleth"
+      loading="lazy"
+      decoding="async"
+      class="plt-geo-svg"
+    />
+    <figcaption class="plt-geo-caption">
+      <strong>Choropleths and spherical routes:</strong> bundled 177-country Natural Earth
+      choropleth with antimeridian-safe <code>ax.great_circle(...)</code> arcs (left) paired with a
+      pure-Rust GeoJSON choropleth (right).
+    </figcaption>
+  </figure>
+
+  <Code code={choroplethRoutesCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="basemaps-tissot">Basemap presets, Tissot indicatrices, and map overlays</h2>
+  <p>
+    Call <code>ax.basemap(preset)</code> or pass <code>basemap="..."</code> in{" "}
+    <code>ax.format()</code> to coordinate land, ocean, coastlines, borders, lakes, rivers,
+    graticules, and frame colors in one step. Six built-in presets cover print atlases, dark
+    dashboards, clean publications, editorial themes, oceanography, and blueprint plates.
+  </p>
+  <p>
+    To inspect projection distortion, call <code>ax.tissot(lons, lats, radius_km=...)</code>. Each
+    circle uses true geodesic radii, splits across the map cut meridian, and skips back-hemisphere
+    points on orthographic globes. Finish maps with <code>ax.geo_scalebar()</code> and{" "}
+    <code>ax.north_arrow()</code>. Both overlays adapt contrast automatically to light or dark
+    basemaps and keep a fixed 1:1 aspect ratio under any projection.
+  </p>
+
+  <figure class="plt-geo-plate plt-wide">
+    <img
+      src={withBase("/generated/geo_basemaps_tissot.svg")}
+      alt="Six built-in Plotato cartographic basemap presets with Tissot indicatrices, latitude-aware geodesic scalebars, and two-tone north arrows"
+      loading="lazy"
+      decoding="async"
+      class="plt-geo-svg"
+    />
+    <figcaption class="plt-geo-caption">
+      <strong>Six basemap presets and overlays:</strong> <code>physical</code>, <code>dark</code>,{" "}
+      <code>minimal</code>, <code>voyager</code>, <code>ocean</code>, and <code>blueprint</code>{" "}
+      with <code>ax.tissot(...)</code> ellipses, <code>ax.geo_scalebar()</code>, and{" "}
+      <code>ax.north_arrow()</code>.
+    </figcaption>
+  </figure>
+
+  <Code code={basemapsTissotCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="languages">Python, Rust, Julia, and C99 API</h2>
+  <p>
+    All four Plotato frontends call the same Rust cartography engine in <code>plotato-core</code>{" "}
+    and <code>plotato-geo</code>. Select a tab to compare call signatures.
+  </p>
+
+  <div class="plt-embed-code plt-wide" data-embed-tabs>
+    <div class="plt-embed-tabbar" role="tablist" aria-label="Maps API language">
+      {
+        languageTabs.map((tab, idx) => (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={idx === 0 ? "true" : "false"}
+            class:list={["plt-embed-tab", { "is-active": idx === 0 }]}
+            data-et-tab={tab.id}
+          >
+            {tab.label}
+          </button>
+        ))
+      }
+    </div>
+    {
+      languageTabs.map((tab, idx) => (
+        <div class="plt-embed-panel" data-et-panel={tab.id} hidden={idx !== 0}>
+          <Code code={tab.code} lang={tab.lang} theme="github-dark-dimmed" />
+        </div>
+      ))
+    }
+  </div>
+
+  <h2 id="reference">Basemap presets and cartographic reference</h2>
+  <p>
+    Preset matching is case-insensitive and accepts common cartographic aliases across Python,
+    Rust, Julia, and C99.
+  </p>
+
+  <div class="plt-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Swatch</th>
+          <th>Preset</th>
+          <th>Accepted aliases</th>
+          <th>Enabled layers</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>
+            <svg class="plt-geo-swatch" viewBox="0 0 64 20" width="64" height="20" aria-hidden="true">
+              <rect x="2" y="2" width="60" height="16" rx="2" fill="rgb(203,227,244)" stroke="rgb(55,65,81)" stroke-width="1" />
+              <rect x="10" y="5" width="26" height="10" rx="1.5" fill="rgb(236,232,221)" stroke="rgb(79,98,114)" stroke-width="1.2" />
+              <line x1="42" y1="6" x2="54" y2="14" stroke="rgb(108,163,204)" stroke-width="1.3" />
+            </svg>
+          </td>
+          <td><code>physical</code></td>
+          <td><code>natural</code>, <code>atlas</code>, <code>terrain</code>, <code>earth</code></td>
+          <td>Land, ocean, coastlines, borders, lakes, rivers, gridlines</td>
+        </tr>
+        <tr>
+          <td>
+            <svg class="plt-geo-swatch" viewBox="0 0 64 20" width="64" height="20" aria-hidden="true">
+              <rect x="2" y="2" width="60" height="16" rx="2" fill="rgb(17,24,39)" stroke="rgb(148,163,184)" stroke-width="1" />
+              <rect x="10" y="5" width="26" height="10" rx="1.5" fill="rgb(31,41,55)" stroke="rgb(75,94,116)" stroke-width="1.2" />
+              <line x1="42" y1="6" x2="54" y2="14" stroke="rgb(100,116,139)" stroke-width="1.1" />
+            </svg>
+          </td>
+          <td><code>dark</code></td>
+          <td><code>darkmatter</code>, <code>dark_matter</code>, <code>dark-matter</code>, <code>night</code></td>
+          <td>Land, ocean, coastlines, borders, lakes, gridlines</td>
+        </tr>
+        <tr>
+          <td>
+            <svg class="plt-geo-swatch" viewBox="0 0 64 20" width="64" height="20" aria-hidden="true">
+              <rect x="2" y="2" width="60" height="16" rx="2" fill="rgb(248,250,252)" stroke="rgb(100,116,139)" stroke-width="1" />
+              <rect x="10" y="5" width="26" height="10" rx="1.5" fill="rgb(233,237,242)" stroke="rgb(148,163,184)" stroke-width="1.2" />
+            </svg>
+          </td>
+          <td><code>minimal</code></td>
+          <td><code>light</code>, <code>positron</code>, <code>clean</code>, <code>grayscale</code>, <code>greyscale</code></td>
+          <td>Land, ocean, coastlines, borders, lakes</td>
+        </tr>
+        <tr>
+          <td>
+            <svg class="plt-geo-swatch" viewBox="0 0 64 20" width="64" height="20" aria-hidden="true">
+              <rect x="2" y="2" width="60" height="16" rx="2" fill="rgb(212,233,247)" stroke="rgb(71,85,105)" stroke-width="1" />
+              <rect x="10" y="5" width="26" height="10" rx="1.5" fill="rgb(244,241,234)" stroke="rgb(118,147,168)" stroke-width="1.2" />
+              <line x1="42" y1="6" x2="54" y2="14" stroke="rgb(126,182,220)" stroke-width="1.3" />
+            </svg>
+          </td>
+          <td><code>voyager</code></td>
+          <td><code>editorial</code>, <code>carto</code>, <code>streets</code></td>
+          <td>Land, ocean, coastlines, borders, lakes, rivers, gridlines</td>
+        </tr>
+        <tr>
+          <td>
+            <svg class="plt-geo-swatch" viewBox="0 0 64 20" width="64" height="20" aria-hidden="true">
+              <rect x="2" y="2" width="60" height="16" rx="2" fill="rgb(184,216,238)" stroke="rgb(43,69,91)" stroke-width="1" />
+              <rect x="10" y="5" width="26" height="10" rx="1.5" fill="rgb(220,218,211)" stroke="rgb(56,85,110)" stroke-width="1.2" />
+              <line x1="42" y1="6" x2="54" y2="14" stroke="rgb(91,148,190)" stroke-width="1.3" />
+            </svg>
+          </td>
+          <td><code>ocean</code></td>
+          <td><code>marine</code>, <code>bathymetry</code>, <code>sea</code>, <code>nautical</code></td>
+          <td>Land, ocean, coastlines, lakes, rivers, major and minor gridlines</td>
+        </tr>
+        <tr>
+          <td>
+            <svg class="plt-geo-swatch" viewBox="0 0 64 20" width="64" height="20" aria-hidden="true">
+              <rect x="2" y="2" width="60" height="16" rx="2" fill="rgb(12,36,66)" stroke="rgb(219,234,254)" stroke-width="1" />
+              <rect x="10" y="5" width="26" height="10" rx="1.5" fill="rgb(22,58,102)" stroke="rgb(216,240,255)" stroke-width="1.2" />
+              <line x1="42" y1="6" x2="54" y2="14" stroke="rgb(137,196,238)" stroke-width="1.3" />
+            </svg>
+          </td>
+          <td><code>blueprint</code></td>
+          <td><code>cyanotype</code>, <code>technical</code>, <code>drafting</code></td>
+          <td>Land, ocean, coastlines, borders, lakes, rivers, major and minor gridlines</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Cartographic methods across languages</h3>
+  <p>
+    Every method compiles into native Rust vector and GPU primitives. Return values give you the
+    <code>Mappable</code>, geodesic distance in kilometers, or the <code>Axes</code> handle for
+    method chaining.
+  </p>
+
+  <div class="plt-table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Python</th>
+          <th>Rust</th>
+          <th>Julia</th>
+          <th>C99</th>
+          <th>Key options</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>ax.basemap(preset)</code></td>
+          <td><code>basemap</code> / <code>basemap_named</code></td>
+          <td><code>basemap!</code></td>
+          <td><code>plotato_set_basemap</code></td>
+          <td><code>preset</code> (<code>"physical"</code>, <code>"dark"</code>, <code>"minimal"</code>, <code>"voyager"</code>, <code>"ocean"</code>, <code>"blueprint"</code>)</td>
+        </tr>
+        <tr>
+          <td><code>ax.choropleth(data, country=True)</code></td>
+          <td><code>choropleth_countries</code></td>
+          <td><code>choropleth!</code></td>
+          <td><code>plotato_add_country_choropleth</code></td>
+          <td><code>cmap="Viridis"</code>, <code>vmin</code>, <code>vmax</code>, <code>edgecolor</code>, <code>edgewidth=0.45</code>, <code>alpha=0.95</code>, <code>missing_color</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.choropleth(geojson, prop)</code></td>
+          <td><code>choropleth_geojson</code></td>
+          <td><code>choropleth_geojson!</code></td>
+          <td><code>plotato_add_geojson_choropleth</code></td>
+          <td><code>value_property</code>, <code>cmap="Viridis"</code>, <code>vmin</code>, <code>vmax</code>, <code>missing_color</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.great_circle(lon0, lat0, lon1, lat1)</code></td>
+          <td><code>great_circle</code></td>
+          <td><code>great_circle!</code></td>
+          <td><code>plotato_add_great_circle</code></td>
+          <td><code>color</code>, <code>linewidth=1.8</code>, <code>linestyle="-"</code>, <code>n_points=128</code>, <code>n_arrows=1</code>, <code>endpoint_markers=True</code>, <code>label</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.tissot(lons, lats, radius_km=500.0)</code></td>
+          <td><code>tissot</code></td>
+          <td><code>tissot!</code></td>
+          <td><code>plotato_add_tissot</code></td>
+          <td><code>radius_km</code>, <code>color</code>, <code>edgecolor</code>, <code>edgewidth=0.9</code>, <code>alpha=0.38</code>, <code>n_points=64</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.north_arrow()</code></td>
+          <td><code>north_arrow</code></td>
+          <td><code>north_arrow!</code></td>
+          <td><code>plotato_add_north_arrow</code></td>
+          <td><code>x=0.92</code>, <code>y=0.86</code>, <code>size=0.11</code>, <code>label="N"</code>, <code>color</code>, <code>accent_color</code></td>
+        </tr>
+        <tr>
+          <td><code>ax.geo_scalebar()</code></td>
+          <td><code>geo_scalebar</code></td>
+          <td><code>geo_scalebar!</code></td>
+          <td><code>plotato_add_geo_scalebar</code></td>
+          <td><code>x=0.06</code>, <code>y=0.06</code>, <code>length=None</code>, <code>units="km"</code> (or <code>"mi"</code>), <code>segments=4</code></td>
+        </tr>
+        <tr>
+          <td><code>plt.haversine_km(...)</code></td>
+          <td><code>plotato_geo::haversine_km</code></td>
+          <td>None</td>
+          <td>None</td>
+          <td><code>lon0, lat0, lon1, lat1</code> (great-circle distance in km)</td>
+        </tr>
+        <tr>
+          <td><code>plt.builtin_countries()</code></td>
+          <td><code>plotato_geo::world_countries</code></td>
+          <td>None</td>
+          <td>None</td>
+          <td>Returns list of <code>(iso_a3, iso_a2, name)</code> for all 177 bundled countries</td>
+        </tr>
+        <tr>
+          <td><code>plt.available_basemaps()</code></td>
+          <td><code>BasemapPreset::all</code></td>
+          <td>None</td>
+          <td>None</td>
+          <td>Returns canonical names for all 6 basemap presets</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</DocsLayout>
+
+<script is:inline>
+  (() => {
+    const root = document.querySelector("[data-embed-tabs]");
+    if (!root) return;
+    const tabs = Array.from(root.querySelectorAll("[data-et-tab]"));
+    const panels = Array.from(root.querySelectorAll("[data-et-panel]"));
+    tabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        const id = tab.dataset.etTab;
+        tabs.forEach((t) => {
+          const on = t === tab;
+          t.classList.toggle("is-active", on);
+          t.setAttribute("aria-selected", on ? "true" : "false");
+        });
+        panels.forEach((p) => {
+          p.hidden = p.dataset.etPanel !== id;
+        });
+      });
+    });
+  })();
+</script>
+
+<style>
+  .plt-geo-swatch {
+    display: inline-block;
+    vertical-align: middle;
+  }
+
+  .plt-geo-plate {
+    margin: 1.5rem 0 2rem;
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+  }
+
+  .plt-geo-svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 0 auto;
+    padding: 1rem;
+  }
+
+  .plt-geo-caption {
+    padding: 0.7rem 1rem;
+    border-top: 1px solid var(--border);
+    font-size: 0.86rem;
+    line-height: 1.55;
+    color: var(--ink-muted);
+  }
+
+  .plt-embed-code {
+    margin: 1.25rem 0 2.25rem;
+    border: 1px solid var(--border);
+  }
+
+  .plt-embed-tabbar {
+    display: flex;
+    gap: 1.25rem;
+    padding: 0 1rem;
+    border-bottom: 1px solid var(--border);
+    background: var(--bg-elevated);
+  }
+
+  .plt-embed-tab {
+    padding: 0.6rem 0 0.5rem;
+    border: none;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    background: transparent;
+    color: var(--ink-muted);
+    font-size: 0.88rem;
+    cursor: pointer;
+  }
+
+  .plt-embed-tab:hover {
+    color: var(--ink);
+  }
+
+  .plt-embed-tab.is-active {
+    border-bottom-color: var(--accent);
+    color: var(--ink);
+  }
+
+  .plt-embed-panel[hidden] {
+    display: none;
+  }
+
+  .plt-embed-panel :global(pre) {
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+  }
+
+  @media (max-width: 640px) {
+    .plt-geo-caption {
+      padding: 0.6rem 0.75rem;
+    }
+  }
+</style>

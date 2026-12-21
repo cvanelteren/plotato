@@ -32,6 +32,11 @@ from .rc import (
 )
 
 if TYPE_CHECKING:
+    from ._plotato import (
+        available_basemaps as available_basemaps,
+        builtin_countries as builtin_countries,
+        haversine_km as haversine_km,
+    )
     from . import animation as animation
     from . import annotate_helpers as annotate_helpers
     from . import axes as axes
@@ -622,6 +627,10 @@ _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     "RegularPolygon": (".patches", "RegularPolygon"),
     "Wedge": (".patches", "Wedge"),
     "draw_card": (".card", "draw_card"),
+    # Geographic & cartographic helpers
+    "available_basemaps": ("._plotato", "available_basemaps"),
+    "builtin_countries": ("._plotato", "builtin_countries"),
+    "haversine_km": ("._plotato", "haversine_km"),
 }
 
 # Submodules accessible lazily as `plotato.<submodule>` (excluding names shadowed by top-level exports).
@@ -936,9 +945,12 @@ __all__ = [
     "get_show_mode",
     "load_ipython_extension",
     "available_backends",
+    "available_basemaps",
     "available_geo_projections",
     "available_colormaps",
     "available_cycles",
     "available_themes",
+    "builtin_countries",
+    "haversine_km",
     "__version__",
 ]
