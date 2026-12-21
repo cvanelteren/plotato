@@ -842,6 +842,7 @@ impl FigureHandle {
             guides: Vec::new(),
             suptitle: None,
             abc: None,
+            annotations: Vec::new(),
             custom_colormaps: Default::default(),
             theme_override: None,
         };
@@ -5426,6 +5427,144 @@ impl FigureHandle {
             face_color: fc,
             alpha,
             label,
+        });
+        Ok(())
+    }
+
+    pub fn get_figure_facecolor_override(&self) -> Option<String> {
+        self.spec
+            .theme_override
+            .as_ref()
+            .and_then(|ov| ov.figure_facecolor)
+            .map(|c| {
+                if c.a <= 0.0 {
+                    "none".to_string()
+                } else {
+                    let r = (c.r.clamp(0.0, 1.0) * 255.0).round() as u8;
+                    let g = (c.g.clamp(0.0, 1.0) * 255.0).round() as u8;
+                    let b = (c.b.clamp(0.0, 1.0) * 255.0).round() as u8;
+                    if c.a < 0.999 {
+                        let a = (c.a.clamp(0.0, 1.0) * 255.0).round() as u8;
+                        format!("#{r:02x}{g:02x}{b:02x}{a:02x}")
+                    } else {
+                        format!("#{r:02x}{g:02x}{b:02x}")
+                    }
+                }
+            })
+    }
+
+    pub fn set_figure_facecolor_override(&mut self, color: Option<&str>) -> PyResult<()> {
+        let parsed = match color {
+            None => None,
+            Some(raw) => {
+                let low = raw.trim().to_ascii_lowercase();
+                if low == "none" || low == "transparent" {
+                    Some(Color::TRANSPARENT)
+                } else {
+                    Some(parse_color_spec(raw, None)?)
+                }
+            }
+        };
+        if let Some(existing) = &mut self.spec.theme_override {
+            existing.figure_facecolor = parsed;
+        } else if let Some(col) = parsed {
+            self.spec.theme_override = Some(plotato_core::ThemeOverride {
+                figure_facecolor: Some(col),
+                ..Default::default()
+            });
+        }
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        text,
+        x,
+        y,
+        color = None,
+        font_size = None,
+        align = None,
+        valign = None,
+        font_weight = None,
+        linespacing = None,
+        rotation_deg = None,
+        border_color = None,
+        border_width = None,
+        bbox_facecolor = None,
+        bbox_edgecolor = None,
+        bbox_pad = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_figure_annotation(
+        &mut self,
+        text: String,
+        x: f64,
+        y: f64,
+        color: Option<&str>,
+        font_size: Option<f64>,
+        align: Option<&str>,
+        valign: Option<&str>,
+        font_weight: Option<&str>,
+        linespacing: Option<f64>,
+        rotation_deg: Option<f64>,
+        border_color: Option<&str>,
+        border_width: Option<f64>,
+        bbox_facecolor: Option<&str>,
+        bbox_edgecolor: Option<&str>,
+        bbox_pad: Option<f64>,
+    ) -> PyResult<()> {
+        let cycle = &self.spec.theme.cycle;
+        let col = color
+            .map(|c| parse_color_spec(c, Some(cycle)))
+            .transpose()?;
+        let parsed_border_color = border_color
+            .map(|c| parse_color_spec(c, Some(cycle)))
+            .transpose()?;
+        let parsed_bbox_facecolor = bbox_facecolor
+            .map(|c| parse_color_spec(c, Some(cycle)))
+            .transpose()?;
+        let parsed_bbox_edgecolor = bbox_edgecolor
+            .map(|c| parse_color_spec(c, Some(cycle)))
+            .transpose()?;
+        let ta = align
+            .map(parse_text_align)
+            .transpose()?
+            .unwrap_or(plotato_style::TextAlign::Left);
+        let tva = valign
+            .map(parse_text_valign)
+            .transpose()?
+            .unwrap_or(plotato_style::TextVAlign::Baseline);
+        let fw = font_weight
+            .map(parse_font_weight)
+            .transpose()?
+            .unwrap_or(plotato_style::FontWeight::Normal);
+
+        if let Some(ls) = linespacing {
+            ensure_positive_finite(ls, "linespacing")?;
+        }
+        if let Some(bw) = border_width {
+            ensure_non_negative_finite(bw, "border_width")?;
+        }
+        if let Some(bp) = bbox_pad {
+            ensure_non_negative_finite(bp, "bbox_pad")?;
+        }
+
+        self.spec.annotations.push(AnnotationSpec {
+            text,
+            x,
+            y,
+            color: col,
+            font_size,
+            align: ta,
+            valign: tva,
+            font_weight: fw,
+            linespacing,
+            in_axes_fraction: true,
+            rotation_deg: rotation_deg.unwrap_or(0.0),
+            border_color: parsed_border_color,
+            border_width: border_width.unwrap_or(0.0),
+            bbox_facecolor: parsed_bbox_facecolor,
+            bbox_edgecolor: parsed_bbox_edgecolor,
+            bbox_pad: bbox_pad.unwrap_or(0.0),
         });
         Ok(())
     }

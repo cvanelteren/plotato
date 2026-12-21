@@ -79,6 +79,13 @@ pub(crate) fn render_page(
         render_legend(surface, leg, theme, fonts);
     }
 
+    // 6. Figure-level annotations (`fig.text`)
+    for ann in &spec.annotations {
+        let px = ann.x * layout.figure_width_pt;
+        let py = (1.0 - ann.y) * layout.figure_height_pt;
+        draw_annotation(surface, fonts, ann, px, py, theme);
+    }
+
     Ok(())
 }
 

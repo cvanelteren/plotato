@@ -1227,6 +1227,11 @@ pub fn build_scene(
     if let Some(sup) = &layout.suptitle {
         push_positioned_label(&mut sb.labels, sup);
     }
+    for ann in &spec.annotations {
+        let px = ann.x * layout.figure_width_pt;
+        let py = (1.0 - ann.y) * layout.figure_height_pt;
+        tessellate_single_annotation(&mut sb, ann, px, py, None);
+    }
 
     Ok(SceneCache {
         fig_width_pt: layout.figure_width_pt,
@@ -1527,7 +1532,6 @@ pub(crate) fn push_positioned_label(labels: &mut Vec<TextLabel>, pt: &Positioned
 }
 
 fn collect_annotations(sb: &mut SceneBuilder<'_>, ax: &AxesSpec, al: &AxesLayout) {
-    let theme = sb.theme;
     let mut collect_for_axes = |target_ax: &AxesSpec,
                                 x_bounds: (f64, f64),
                                 y_bounds: (f64, f64)| {
@@ -1592,87 +1596,12 @@ fn collect_annotations(sb: &mut SceneBuilder<'_>, ax: &AxesSpec, al: &AxesLayout
                 }
             };
             if let Some((px, py)) = pos {
-                let fs = ann.font_size.unwrap_or(theme.font_size);
-                let rot = if ann.rotation_deg.is_finite() {
-                    ann.rotation_deg
+                let clip = if ann.in_axes_fraction {
+                    None
                 } else {
-                    0.0
+                    Some(al.plot_box)
                 };
-                let n_lines = ann.text.split('\n').count().max(1);
-                let ls = ann
-                    .linespacing
-                    .filter(|v| v.is_finite() && *v > 0.0)
-                    .unwrap_or(plotato_style::DEFAULT_LINESPACING);
-                let cy_offset = plotato_style::valign_center_y_with_linespacing(
-                    0.0, ann.valign, fs, n_lines, ls,
-                );
-                let (sin_t, cos_t) = rot.to_radians().sin_cos();
-                let rotate_pt = |lx: f64, ly: f64| -> (f64, f64) {
-                    (px + lx * cos_t - ly * sin_t, py + lx * sin_t + ly * cos_t)
-                };
-                if ann.bbox_facecolor.is_some() || ann.bbox_edgecolor.is_some() {
-                    let (tw, th) = crate::text::measure_text_box_pt_with_linespacing(
-                        &ann.text,
-                        fs,
-                        ann.font_weight,
-                        ls,
-                    );
-                    let pad = if ann.bbox_pad.is_finite() && ann.bbox_pad > 0.0 {
-                        ann.bbox_pad
-                    } else {
-                        0.0
-                    };
-                    let (lx0, lx1) = match ann.align {
-                        TextAlign::Left => (-pad, tw + pad),
-                        TextAlign::Center => (-0.5 * tw - pad, 0.5 * tw + pad),
-                        TextAlign::Right => (-tw - pad, pad),
-                    };
-                    let ly0 = cy_offset - 0.5 * th - pad;
-                    let ly1 = cy_offset + 0.5 * th + pad;
-                    let c0 = rotate_pt(lx0, ly0);
-                    let c1 = rotate_pt(lx1, ly0);
-                    let c2 = rotate_pt(lx1, ly1);
-                    let c3 = rotate_pt(lx0, ly1);
-                    let clip = if ann.in_axes_fraction {
-                        None
-                    } else {
-                        Some(al.plot_box)
-                    };
-                    sb.begin_2d(clip);
-                    if let Some(fc) = ann.bbox_facecolor {
-                        let fc_arr = color_to_arr(fc, 1.0);
-                        if fc_arr[3] > 0.0 {
-                            sb.b2.push_quad(c0, c1, c2, c3, fc_arr);
-                        }
-                    }
-                    if let Some(ec) = ann.bbox_edgecolor {
-                        let ec_arr = color_to_arr(ec, 1.0);
-                        if ec_arr[3] > 0.0 {
-                            sb.b2
-                                .push_solid_polyline(&[c0, c1, c2, c3, c0], 0.75, ec_arr);
-                        }
-                    }
-                    sb.flush_2d();
-                }
-                let (label_x, label_y) = rotate_pt(0.0, cy_offset);
-                sb.labels.push(TextLabel {
-                    text: ann.text.clone(),
-                    x_pt: label_x,
-                    y_pt: label_y,
-                    font_size_pt: fs,
-                    weight: ann.font_weight,
-                    color: ann.color.unwrap_or(theme.label_color),
-                    align: ann.align,
-                    rotation_deg: rot,
-                    border_color: ann.border_color,
-                    border_width_pt: if ann.border_width.is_finite() && ann.border_width > 0.0 {
-                        ann.border_width
-                    } else {
-                        0.0
-                    },
-                    bbox: None,
-                    linespacing: ann.linespacing,
-                });
+                tessellate_single_annotation(sb, ann, px, py, clip);
             }
         }
     };
@@ -1691,6 +1620,90 @@ fn collect_annotations(sb: &mut SceneBuilder<'_>, ax: &AxesSpec, al: &AxesLayout
             TwinKind::TwinY => collect_for_axes(twin, tl.bounds, al.y_bounds),
         }
     }
+}
+
+fn tessellate_single_annotation(
+    sb: &mut SceneBuilder<'_>,
+    ann: &plotato_core::AnnotationSpec,
+    px: f64,
+    py: f64,
+    clip: Option<Rect>,
+) {
+    if ann.text.is_empty() || !px.is_finite() || !py.is_finite() {
+        return;
+    }
+    let theme = sb.theme;
+    let fs = ann.font_size.unwrap_or(theme.font_size);
+    let rot = if ann.rotation_deg.is_finite() {
+        ann.rotation_deg
+    } else {
+        0.0
+    };
+    let n_lines = ann.text.split('\n').count().max(1);
+    let ls = ann
+        .linespacing
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(plotato_style::DEFAULT_LINESPACING);
+    let cy_offset =
+        plotato_style::valign_center_y_with_linespacing(0.0, ann.valign, fs, n_lines, ls);
+    let (sin_t, cos_t) = rot.to_radians().sin_cos();
+    let rotate_pt = |lx: f64, ly: f64| -> (f64, f64) {
+        (px + lx * cos_t - ly * sin_t, py + lx * sin_t + ly * cos_t)
+    };
+    if ann.bbox_facecolor.is_some() || ann.bbox_edgecolor.is_some() {
+        let (tw, th) =
+            crate::text::measure_text_box_pt_with_linespacing(&ann.text, fs, ann.font_weight, ls);
+        let pad = if ann.bbox_pad.is_finite() && ann.bbox_pad > 0.0 {
+            ann.bbox_pad
+        } else {
+            0.0
+        };
+        let (lx0, lx1) = match ann.align {
+            TextAlign::Left => (-pad, tw + pad),
+            TextAlign::Center => (-0.5 * tw - pad, 0.5 * tw + pad),
+            TextAlign::Right => (-tw - pad, pad),
+        };
+        let ly0 = cy_offset - 0.5 * th - pad;
+        let ly1 = cy_offset + 0.5 * th + pad;
+        let c0 = rotate_pt(lx0, ly0);
+        let c1 = rotate_pt(lx1, ly0);
+        let c2 = rotate_pt(lx1, ly1);
+        let c3 = rotate_pt(lx0, ly1);
+        sb.begin_2d(clip);
+        if let Some(fc) = ann.bbox_facecolor {
+            let fc_arr = color_to_arr(fc, 1.0);
+            if fc_arr[3] > 0.0 {
+                sb.b2.push_quad(c0, c1, c2, c3, fc_arr);
+            }
+        }
+        if let Some(ec) = ann.bbox_edgecolor {
+            let ec_arr = color_to_arr(ec, 1.0);
+            if ec_arr[3] > 0.0 {
+                sb.b2
+                    .push_solid_polyline(&[c0, c1, c2, c3, c0], 0.75, ec_arr);
+            }
+        }
+        sb.flush_2d();
+    }
+    let (label_x, label_y) = rotate_pt(0.0, cy_offset);
+    sb.labels.push(TextLabel {
+        text: ann.text.clone(),
+        x_pt: label_x,
+        y_pt: label_y,
+        font_size_pt: fs,
+        weight: ann.font_weight,
+        color: ann.color.unwrap_or(theme.label_color),
+        align: ann.align,
+        rotation_deg: rot,
+        border_color: ann.border_color,
+        border_width_pt: if ann.border_width.is_finite() && ann.border_width > 0.0 {
+            ann.border_width
+        } else {
+            0.0
+        },
+        bbox: None,
+        linespacing: ann.linespacing,
+    });
 }
 
 fn tessellate_axes_2d(

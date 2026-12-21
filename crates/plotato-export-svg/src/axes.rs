@@ -468,133 +468,142 @@ fn render_axes_annotations_with_bounds(
             }
         };
         if let Some((px, py)) = pos {
-            if ann.text.is_empty() || !px.is_finite() || !py.is_finite() {
-                continue;
-            }
-            let fs = ann.font_size.unwrap_or(theme.font_size);
-            let col = ann.color.unwrap_or(theme.label_color);
-            let rot = if ann.rotation_deg.abs() > 1e-6 && ann.rotation_deg.is_finite() {
-                ann.rotation_deg
-            } else {
-                0.0
-            };
-            let n_lines = ann.text.split('\n').count().max(1);
-            let ls = ann
-                .linespacing
-                .filter(|v| v.is_finite() && *v > 0.0)
-                .unwrap_or(plotato_style::DEFAULT_LINESPACING);
-            let cy =
-                plotato_style::valign_center_y_with_linespacing(py, ann.valign, fs, n_lines, ls);
-
-            if ann.bbox_facecolor.is_some() || ann.bbox_edgecolor.is_some() {
-                let (tw, th) = plotato_style::estimate_text_size_with_linespacing(
-                    &ann.text,
-                    fs,
-                    matches!(ann.font_weight, FontWeight::Bold),
-                    ls,
-                );
-                let pad = if ann.bbox_pad.is_finite() && ann.bbox_pad >= 0.0 {
-                    ann.bbox_pad
-                } else {
-                    0.0
-                };
-                let rx = match ann.align {
-                    TextAlign::Left => px - pad,
-                    TextAlign::Center => px - 0.5 * tw - pad,
-                    TextAlign::Right => px - tw - pad,
-                };
-                let ry = cy - 0.5 * th - pad;
-                let rw = tw + 2.0 * pad;
-                let rh = th + 2.0 * pad;
-                let _ = write!(
-                    out,
-                    "<rect x=\"{rx:.2}\" y=\"{ry:.2}\" width=\"{rw:.2}\" height=\"{rh:.2}\" rx=\"1.5\""
-                );
-                if let Some(fc) = ann.bbox_facecolor {
-                    let _ = write!(out, " fill=\"{}\"", fc.to_svg_rgb());
-                    push_opacity_attr(out, "fill-opacity", fc.a);
-                } else {
-                    out.push_str(" fill=\"none\"");
-                }
-                if let Some(ec) = ann.bbox_edgecolor {
-                    let _ = write!(
-                        out,
-                        " stroke=\"{}\" stroke-width=\"{:.2}\"",
-                        ec.to_svg_rgb(),
-                        theme.axes_linewidth.max(0.6)
-                    );
-                    push_opacity_attr(out, "stroke-opacity", ec.a);
-                } else {
-                    out.push_str(" stroke=\"none\"");
-                }
-                if rot != 0.0 {
-                    let _ = write!(out, " transform=\"rotate({rot:.2}, {px:.2}, {py:.2})\"");
-                }
-                out.push_str("/>\n");
-            }
-
-            if let Some(bc) = ann.border_color
-                && ann.border_width > 0.0
-                && bc.a > 0.0
-            {
-                let anchor = text_anchor_str(ann.align);
-                let _ = write!(
-                    out,
-                    "<text x=\"{px:.2}\" y=\"{cy:.2}\" font-size=\"{fs:.2}\""
-                );
-                if let Some(w) = crate::util::font_weight_str(ann.font_weight) {
-                    let _ = write!(out, " font-weight=\"{w}\"");
-                }
-                let _ = write!(out, " fill=\"{}\"", col.to_svg_rgb());
-                push_opacity_attr(out, "fill-opacity", col.a);
-                let _ = write!(
-                    out,
-                    " text-anchor=\"{anchor}\" dominant-baseline=\"central\" paint-order=\"stroke\" stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linejoin=\"round\"",
-                    bc.to_svg_rgb(),
-                    ann.border_width
-                );
-                push_opacity_attr(out, "stroke-opacity", bc.a);
-                if rot != 0.0 {
-                    let _ = write!(out, " transform=\"rotate({rot:.2}, {px:.2}, {py:.2})\"");
-                }
-                out.push('>');
-                write_svg_text_body_with_linespacing(out, &ann.text, px, fs, ann.linespacing);
-                out.push_str("</text>\n");
-            } else if ann.linespacing.is_some() || (rot != 0.0 && (cy - py).abs() > 1e-6) {
-                let anchor = text_anchor_str(ann.align);
-                let _ = write!(
-                    out,
-                    "<text x=\"{px:.2}\" y=\"{cy:.2}\" font-size=\"{fs:.2}\""
-                );
-                if let Some(w) = crate::util::font_weight_str(ann.font_weight) {
-                    let _ = write!(out, " font-weight=\"{w}\"");
-                }
-                let _ = write!(out, " fill=\"{}\"", col.to_svg_rgb());
-                push_opacity_attr(out, "fill-opacity", col.a);
-                let _ = write!(
-                    out,
-                    " text-anchor=\"{anchor}\" dominant-baseline=\"central\""
-                );
-                if rot != 0.0 {
-                    let _ = write!(out, " transform=\"rotate({rot:.2}, {px:.2}, {py:.2})\"");
-                }
-                out.push('>');
-                write_svg_text_body_with_linespacing(out, &ann.text, px, fs, ann.linespacing);
-                out.push_str("</text>\n");
-            } else {
-                push_text(
-                    out,
-                    &ann.text,
-                    px,
-                    cy,
-                    fs,
-                    ann.font_weight,
-                    col,
-                    ann.align,
-                    rot,
-                );
-            }
+            render_single_annotation(out, ann, px, py, theme);
         }
+    }
+}
+
+pub(crate) fn render_single_annotation(
+    out: &mut String,
+    ann: &plotato_core::AnnotationSpec,
+    px: f64,
+    py: f64,
+    theme: &Theme,
+) {
+    if ann.text.is_empty() || !px.is_finite() || !py.is_finite() {
+        return;
+    }
+    let fs = ann.font_size.unwrap_or(theme.font_size);
+    let col = ann.color.unwrap_or(theme.label_color);
+    let rot = if ann.rotation_deg.abs() > 1e-6 && ann.rotation_deg.is_finite() {
+        ann.rotation_deg
+    } else {
+        0.0
+    };
+    let n_lines = ann.text.split('\n').count().max(1);
+    let ls = ann
+        .linespacing
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(plotato_style::DEFAULT_LINESPACING);
+    let cy = plotato_style::valign_center_y_with_linespacing(py, ann.valign, fs, n_lines, ls);
+
+    if ann.bbox_facecolor.is_some() || ann.bbox_edgecolor.is_some() {
+        let (tw, th) = plotato_style::estimate_text_size_with_linespacing(
+            &ann.text,
+            fs,
+            matches!(ann.font_weight, FontWeight::Bold),
+            ls,
+        );
+        let pad = if ann.bbox_pad.is_finite() && ann.bbox_pad >= 0.0 {
+            ann.bbox_pad
+        } else {
+            0.0
+        };
+        let rx = match ann.align {
+            TextAlign::Left => px - pad,
+            TextAlign::Center => px - 0.5 * tw - pad,
+            TextAlign::Right => px - tw - pad,
+        };
+        let ry = cy - 0.5 * th - pad;
+        let rw = tw + 2.0 * pad;
+        let rh = th + 2.0 * pad;
+        let _ = write!(
+            out,
+            "<rect x=\"{rx:.2}\" y=\"{ry:.2}\" width=\"{rw:.2}\" height=\"{rh:.2}\" rx=\"1.5\""
+        );
+        if let Some(fc) = ann.bbox_facecolor {
+            let _ = write!(out, " fill=\"{}\"", fc.to_svg_rgb());
+            push_opacity_attr(out, "fill-opacity", fc.a);
+        } else {
+            out.push_str(" fill=\"none\"");
+        }
+        if let Some(ec) = ann.bbox_edgecolor {
+            let _ = write!(
+                out,
+                " stroke=\"{}\" stroke-width=\"{:.2}\"",
+                ec.to_svg_rgb(),
+                theme.axes_linewidth.max(0.6)
+            );
+            push_opacity_attr(out, "stroke-opacity", ec.a);
+        } else {
+            out.push_str(" stroke=\"none\"");
+        }
+        if rot != 0.0 {
+            let _ = write!(out, " transform=\"rotate({rot:.2}, {px:.2}, {py:.2})\"");
+        }
+        out.push_str("/>\n");
+    }
+
+    if let Some(bc) = ann.border_color
+        && ann.border_width > 0.0
+        && bc.a > 0.0
+    {
+        let anchor = text_anchor_str(ann.align);
+        let _ = write!(
+            out,
+            "<text x=\"{px:.2}\" y=\"{cy:.2}\" font-size=\"{fs:.2}\""
+        );
+        if let Some(w) = crate::util::font_weight_str(ann.font_weight) {
+            let _ = write!(out, " font-weight=\"{w}\"");
+        }
+        let _ = write!(out, " fill=\"{}\"", col.to_svg_rgb());
+        push_opacity_attr(out, "fill-opacity", col.a);
+        let _ = write!(
+            out,
+            " text-anchor=\"{anchor}\" dominant-baseline=\"central\" paint-order=\"stroke\" stroke=\"{}\" stroke-width=\"{:.2}\" stroke-linejoin=\"round\"",
+            bc.to_svg_rgb(),
+            ann.border_width
+        );
+        push_opacity_attr(out, "stroke-opacity", bc.a);
+        if rot != 0.0 {
+            let _ = write!(out, " transform=\"rotate({rot:.2}, {px:.2}, {py:.2})\"");
+        }
+        out.push('>');
+        write_svg_text_body_with_linespacing(out, &ann.text, px, fs, ann.linespacing);
+        out.push_str("</text>\n");
+    } else if ann.linespacing.is_some() || (rot != 0.0 && (cy - py).abs() > 1e-6) {
+        let anchor = text_anchor_str(ann.align);
+        let _ = write!(
+            out,
+            "<text x=\"{px:.2}\" y=\"{cy:.2}\" font-size=\"{fs:.2}\""
+        );
+        if let Some(w) = crate::util::font_weight_str(ann.font_weight) {
+            let _ = write!(out, " font-weight=\"{w}\"");
+        }
+        let _ = write!(out, " fill=\"{}\"", col.to_svg_rgb());
+        push_opacity_attr(out, "fill-opacity", col.a);
+        let _ = write!(
+            out,
+            " text-anchor=\"{anchor}\" dominant-baseline=\"central\""
+        );
+        if rot != 0.0 {
+            let _ = write!(out, " transform=\"rotate({rot:.2}, {px:.2}, {py:.2})\"");
+        }
+        out.push('>');
+        write_svg_text_body_with_linespacing(out, &ann.text, px, fs, ann.linespacing);
+        out.push_str("</text>\n");
+    } else {
+        push_text(
+            out,
+            &ann.text,
+            px,
+            cy,
+            fs,
+            ann.font_weight,
+            col,
+            ann.align,
+            rot,
+        );
     }
 }
 

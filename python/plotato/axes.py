@@ -11968,20 +11968,34 @@ class Axes:
             bboxalpha=bboxalpha,
             bboxpad=bboxpad,
         )
-        self._handle.add_annotation(
-            self._id,
-            str(s),
-            tx,
-            ty,
-            color=color,
-            font_size=eff_fs,
-            align=eff_align,
-            valign=eff_valign,
-            font_weight=str(eff_weight) if eff_weight is not None else None,
-            linespacing=float(linespacing) if linespacing is not None else None,
-            in_axes_fraction=frac,
-            **style_kw,
-        )
+        if isinstance(transform, str) and transform.strip().lower() == "figure":
+            self._handle.add_figure_annotation(
+                str(s),
+                float(x),
+                float(y),
+                color=color,
+                font_size=eff_fs,
+                align=eff_align,
+                valign=eff_valign,
+                font_weight=str(eff_weight) if eff_weight is not None else None,
+                linespacing=float(linespacing) if linespacing is not None else None,
+                **style_kw,
+            )
+        else:
+            self._handle.add_annotation(
+                self._id,
+                str(s),
+                tx,
+                ty,
+                color=color,
+                font_size=eff_fs,
+                align=eff_align,
+                valign=eff_valign,
+                font_weight=str(eff_weight) if eff_weight is not None else None,
+                linespacing=float(linespacing) if linespacing is not None else None,
+                in_axes_fraction=frac,
+                **style_kw,
+            )
         txt_proxy = _TextProxy(
             str(s),
             position=(tx, ty),
