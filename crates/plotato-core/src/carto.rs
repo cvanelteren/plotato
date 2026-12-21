@@ -133,6 +133,9 @@ pub fn apply_great_circle(
             alpha,
             step: StepMode::None,
             zorder: base_zorder,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
         });
     }
 

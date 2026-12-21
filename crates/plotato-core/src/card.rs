@@ -280,6 +280,9 @@ pub fn add_curved_arrow(
         alpha: clamped_alpha,
         step: StepMode::None,
         zorder: 15,
+        markerfacecolor: None,
+        markeredgecolor: None,
+        markeredgewidth: None,
     });
 
     // Tangent-aligned arrowhead triangle polygon (rendered above series in all backends)

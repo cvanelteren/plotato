@@ -1709,6 +1709,9 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 2,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
         }
         ax

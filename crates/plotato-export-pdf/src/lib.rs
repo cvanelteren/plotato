@@ -63,7 +63,8 @@ pub fn render_pdf_with_layout(
         ))
     })?;
 
-    let fonts = font::load_default_fonts()?;
+    let family_spec = layout.theme.font_families.join(", ");
+    let fonts = font::load_fonts_for_family(&family_spec)?;
 
     let mut document = Document::new();
     {
@@ -139,6 +140,9 @@ mod tests {
                 alpha: 0.9,
                 step: StepMode::Post,
                 zorder: 2,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
             ax.add_series(SeriesSpec::Scatter {
                 x: vec![0.5, 1.5, 2.5, 3.5],
@@ -489,6 +493,9 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::Mid,
                 zorder: 3,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
         }
 
@@ -616,6 +623,9 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 2,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
             ax.add_series(SeriesSpec::Bar {
                 positions: vec![0.4, 1.8, 3.5],
@@ -698,6 +708,9 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 2,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
             ax.add_series(SeriesSpec::Scatter {
                 x: vec![-74.0, -0.1, 139.7, 151.2],
@@ -743,6 +756,9 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 1,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
         }
 
@@ -868,6 +884,9 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 1,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
             ax.twin_x = Some(Box::new(tx));
 
@@ -893,6 +912,9 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 1,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
             ax.twin_y = Some(Box::new(ty));
 
@@ -1034,6 +1056,8 @@ mod tests {
                 edgecolor: None,
                 label: None,
                 hatch: HatchPattern::None,
+                linewidth: None,
+                zorder: None,
             });
             ax.add_patch(PatchSpec::VSpan {
                 xmin: 0.5,
@@ -1045,6 +1069,8 @@ mod tests {
                 edgecolor: Some(Color::from_hex("#7e5a82").unwrap()),
                 label: None,
                 hatch: HatchPattern::None,
+                linewidth: None,
+                zorder: None,
             });
             ax.add_patch(PatchSpec::Rect {
                 x: 2.6,
@@ -1307,6 +1333,8 @@ mod tests {
                 edgecolor: Some(Color::BLACK),
                 label: None,
                 hatch: HatchPattern::Horizontal,
+                linewidth: None,
+                zorder: None,
             });
             ax.add_patch(PatchSpec::VSpan {
                 xmin: 0.2,
@@ -1318,6 +1346,8 @@ mod tests {
                 edgecolor: Some(Color::BLACK),
                 label: None,
                 hatch: HatchPattern::Vertical,
+                linewidth: None,
+                zorder: None,
             });
             ax.add_patch(PatchSpec::Rect {
                 x: 1.2,
@@ -1744,6 +1774,9 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 1,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
             });
         }
 
@@ -2087,6 +2120,8 @@ mod tests {
                     markersize: Some(6.0),
                     edgecolor: Some(Color::BLACK),
                     hatch: None,
+                    markerfacecolor: None,
+                    markeredgewidth: None,
                 },
                 LegendEntry {
                     label: "Hatched".to_string(),
@@ -2095,6 +2130,8 @@ mod tests {
                     markersize: None,
                     edgecolor: Some(Color::from_hex("#065F46").unwrap()),
                     hatch: Some(HatchPattern::Slash),
+                    markerfacecolor: None,
+                    markeredgewidth: None,
                 },
             ],
             title: Some("Custom".to_string()),
@@ -2494,6 +2531,9 @@ mod tests {
                 linestyle: LineStyle::Solid,
                 marker: MarkerShape::None,
                 markersize: 0.0,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 2,
@@ -2526,6 +2566,9 @@ mod tests {
                 linestyle: LineStyle::Solid,
                 marker: MarkerShape::Circle,
                 markersize: 3.0,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 2,

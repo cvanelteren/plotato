@@ -3321,6 +3321,9 @@ impl FigureHandle {
         linestyle = None,
         marker = None,
         markersize = None,
+        markerfacecolor = None,
+        markeredgecolor = None,
+        markeredgewidth = None,
         alpha = 1.0,
         step = None,
         zorder = None
@@ -3337,10 +3340,13 @@ impl FigureHandle {
         linestyle: Option<&str>,
         marker: Option<&str>,
         markersize: Option<f64>,
+        markerfacecolor: Option<&str>,
+        markeredgecolor: Option<&str>,
+        markeredgewidth: Option<f64>,
         alpha: f32,
         step: Option<&str>,
         zorder: Option<i32>,
-    ) -> PyResult<()> {
+    ) -> PyResult<usize> {
         let xv = extract_1d_f64(x)?;
         let yv = extract_1d_f64(y)?;
         if xv.len() != yv.len() {
@@ -3351,6 +3357,32 @@ impl FigureHandle {
             )));
         }
         let col = self.resolve_axes_color(axes_id, color)?;
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .as_ref()
+            .unwrap_or(&self.spec.theme.cycle)
+            .clone();
+        let parse_opt_col = |raw: Option<&str>| -> PyResult<Option<Color>> {
+            match raw {
+                None => Ok(None),
+                Some(s) => {
+                    let t = s.trim();
+                    if t.eq_ignore_ascii_case("none") || t.eq_ignore_ascii_case("transparent") {
+                        Ok(Some(Color::TRANSPARENT))
+                    } else {
+                        Ok(Some(parse_color_spec(t, Some(&cycle))?))
+                    }
+                }
+            }
+        };
+        let mfc = parse_opt_col(markerfacecolor)?;
+        let mec = match parse_opt_col(markeredgecolor)? {
+            Some(c) => Some(c),
+            None if mfc.is_some() => Some(col),
+            None => None,
+        };
         let ls = linestyle
             .map(parse_linestyle)
             .transpose()?
@@ -3367,7 +3399,8 @@ impl FigureHandle {
         let ms = markersize.unwrap_or(self.spec.theme.marker_size);
 
         let ax = self.axes_mut(axes_id)?;
-        let z = zorder.unwrap_or(ax.series.len() as i32);
+        let idx = ax.series.len();
+        let z = zorder.unwrap_or(idx as i32);
         ax.series.push(SeriesSpec::Line {
             x: xv,
             y: yv,
@@ -3377,10 +3410,35 @@ impl FigureHandle {
             linestyle: ls,
             marker: mk,
             markersize: ms,
+            markerfacecolor: mfc,
+            markeredgecolor: mec,
+            markeredgewidth,
             alpha,
             step: st,
             zorder: z,
         });
+        Ok(idx)
+    }
+
+    pub fn set_series_step(
+        &mut self,
+        axes_id: usize,
+        series_idx: usize,
+        step: Option<&str>,
+    ) -> PyResult<()> {
+        let st = step
+            .map(parse_step_mode)
+            .transpose()?
+            .unwrap_or(StepMode::None);
+        let ax = self.axes_mut(axes_id)?;
+        let Some(series) = ax.series.get_mut(series_idx) else {
+            return Err(PyValueError::new_err(format!(
+                "series index {series_idx} out of range"
+            )));
+        };
+        if let SeriesSpec::Line { step: s, .. } = series {
+            *s = st;
+        }
         Ok(())
     }
 
@@ -6210,8 +6268,10 @@ impl FigureHandle {
         color = None,
         alpha = 0.25,
         edgecolor = None,
+        linewidth = None,
         label = None,
-        hatch = None
+        hatch = None,
+        zorder = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_hspan(
@@ -6224,8 +6284,10 @@ impl FigureHandle {
         color: Option<&str>,
         alpha: f32,
         edgecolor: Option<&str>,
+        linewidth: Option<f64>,
         label: Option<String>,
         hatch: Option<&str>,
+        zorder: Option<i32>,
     ) -> PyResult<()> {
         let col = self.resolve_axes_color(axes_id, color)?;
         let cycle = self
@@ -6234,9 +6296,16 @@ impl FigureHandle {
             .cycle
             .as_ref()
             .unwrap_or(&self.spec.theme.cycle);
-        let ec = edgecolor
-            .map(|c| parse_color_spec(c, Some(cycle)))
-            .transpose()?;
+        let ec = match edgecolor {
+            None => None,
+            Some(c)
+                if c.trim().eq_ignore_ascii_case("none")
+                    || c.trim().eq_ignore_ascii_case("transparent") =>
+            {
+                Some(Color::TRANSPARENT)
+            }
+            Some(c) => Some(parse_color_spec(c, Some(cycle))?),
+        };
         let ht = hatch
             .map(parse_hatch)
             .transpose()?
@@ -6250,8 +6319,10 @@ impl FigureHandle {
             color: col,
             alpha,
             edgecolor: ec,
+            linewidth,
             label,
             hatch: ht,
+            zorder,
         });
         Ok(())
     }
@@ -6265,8 +6336,10 @@ impl FigureHandle {
         color = None,
         alpha = 0.25,
         edgecolor = None,
+        linewidth = None,
         label = None,
-        hatch = None
+        hatch = None,
+        zorder = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_vspan(
@@ -6279,8 +6352,10 @@ impl FigureHandle {
         color: Option<&str>,
         alpha: f32,
         edgecolor: Option<&str>,
+        linewidth: Option<f64>,
         label: Option<String>,
         hatch: Option<&str>,
+        zorder: Option<i32>,
     ) -> PyResult<()> {
         let col = self.resolve_axes_color(axes_id, color)?;
         let cycle = self
@@ -6289,9 +6364,16 @@ impl FigureHandle {
             .cycle
             .as_ref()
             .unwrap_or(&self.spec.theme.cycle);
-        let ec = edgecolor
-            .map(|c| parse_color_spec(c, Some(cycle)))
-            .transpose()?;
+        let ec = match edgecolor {
+            None => None,
+            Some(c)
+                if c.trim().eq_ignore_ascii_case("none")
+                    || c.trim().eq_ignore_ascii_case("transparent") =>
+            {
+                Some(Color::TRANSPARENT)
+            }
+            Some(c) => Some(parse_color_spec(c, Some(cycle))?),
+        };
         let ht = hatch
             .map(parse_hatch)
             .transpose()?
@@ -6305,8 +6387,10 @@ impl FigureHandle {
             color: col,
             alpha,
             edgecolor: ec,
+            linewidth,
             label,
             hatch: ht,
+            zorder,
         });
         Ok(())
     }

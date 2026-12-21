@@ -1531,8 +1531,15 @@ def _series_variant_to_entry(
     if inner.get("markersize") is not None:
         entry["markersize"] = float(inner["markersize"])
     ec = _rgba_dict_to_hex(inner.get("edgecolor"))
+    if ec is None:
+        ec = _rgba_dict_to_hex(inner.get("markeredgecolor"))
     if ec is not None:
         entry["edgecolor"] = ec
+    mfc = _rgba_dict_to_hex(inner.get("markerfacecolor"))
+    if mfc is not None:
+        entry["markerfacecolor"] = mfc
+    if inner.get("markeredgewidth") is not None:
+        entry["markeredgewidth"] = float(inner["markeredgewidth"])
     ht = inner.get("hatch")
     if isinstance(ht, str) and ht and ht.strip().lower() != "none":
         entry["hatch"] = ht
@@ -1848,8 +1855,42 @@ def _handle_to_entry_dict(
         ec = spec_fallback["edgecolor"]
     if ec is None and hasattr(h, "get_edgecolor") and callable(h.get_edgecolor):
         ec = _coerce_handle_color(h.get_edgecolor())
+    if ec is None:
+        ec = _coerce_handle_color(getattr(h, "markeredgecolor", None))
+    if (
+        ec is None
+        and hasattr(h, "get_markeredgecolor")
+        and callable(h.get_markeredgecolor)
+    ):
+        ec = _coerce_handle_color(h.get_markeredgecolor())
     if ec is not None:
         d["edgecolor"] = ec
+
+    mfc = _coerce_handle_color(getattr(h, "markerfacecolor", None))
+    if mfc is None and "markerfacecolor" in spec_fallback:
+        mfc = spec_fallback["markerfacecolor"]
+    if (
+        mfc is None
+        and hasattr(h, "get_markerfacecolor")
+        and callable(h.get_markerfacecolor)
+    ):
+        mfc = _coerce_handle_color(h.get_markerfacecolor())
+    if mfc is not None:
+        d["markerfacecolor"] = mfc
+        if "edgecolor" not in d and "color" in d:
+            d["edgecolor"] = d["color"]
+
+    mew = getattr(h, "markeredgewidth", None)
+    if mew is None and "markeredgewidth" in spec_fallback:
+        mew = spec_fallback["markeredgewidth"]
+    if (
+        mew is None
+        and hasattr(h, "get_markeredgewidth")
+        and callable(h.get_markeredgewidth)
+    ):
+        mew = h.get_markeredgewidth()
+    if isinstance(mew, (int, float, np.number)):
+        d["markeredgewidth"] = float(mew)
 
     ls = getattr(h, "linestyle", None)
     if ls is None and "linestyle" in spec_fallback:

@@ -2214,11 +2214,57 @@ class RcConfigurator(dict[str, Any]):
             )
 
         mod_ff, val_ff = self._is_modified("font.family")
-        if mod_ff and val_ff is not None:
-            if isinstance(val_ff, Sequence) and not isinstance(val_ff, (str, bytes)):
-                out["font_family"] = str(val_ff[0]) if len(val_ff) > 0 else "sans-serif"
+        mod_serif, _ = self._is_modified("font.serif")
+        mod_sans, _ = self._is_modified("font.sans-serif")
+        mod_mono, _ = self._is_modified("font.monospace")
+        if (mod_ff or mod_serif or mod_sans or mod_mono) and self.get(
+            "font.family"
+        ) is not None:
+            raw_ff = (
+                val_ff if (mod_ff and val_ff is not None) else self.get("font.family")
+            )
+            if isinstance(raw_ff, Sequence) and not isinstance(raw_ff, (str, bytes)):
+                tokens = [str(x).strip() for x in raw_ff if str(x).strip()]
             else:
-                out["font_family"] = str(val_ff)
+                tokens = [t.strip() for t in str(raw_ff).split(",") if t.strip()]
+            generic_map = {
+                "serif": "font.serif",
+                "sans-serif": "font.sans-serif",
+                "sans": "font.sans-serif",
+                "monospace": "font.monospace",
+                "mono": "font.monospace",
+            }
+            expanded: list[str] = []
+            seen: set[str] = set()
+
+            def _push(name: str) -> None:
+                n = name.strip().strip("'\"")
+                if n and n.lower() not in seen:
+                    seen.add(n.lower())
+                    expanded.append(n)
+
+            if tokens:
+                first_rc_key = generic_map.get(tokens[0].lower())
+                if first_rc_key is not None:
+                    for tok in tokens:
+                        rc_list_key = generic_map.get(tok.lower())
+                        if rc_list_key is not None:
+                            fam_list = self.get(rc_list_key)
+                            if isinstance(fam_list, Sequence) and not isinstance(
+                                fam_list, (str, bytes)
+                            ):
+                                for item in fam_list:
+                                    _push(str(item))
+                            elif isinstance(fam_list, str):
+                                for item in fam_list.split(","):
+                                    _push(item)
+                            _push(tok)
+                        else:
+                            _push(tok)
+                    if expanded:
+                        out["font_family"] = ", ".join(expanded)
+                elif mod_ff:
+                    out["font_family"] = tokens[0]
 
         mod_cyc, val_cyc = self._is_modified("cycle")
         if mod_cyc and val_cyc is not None:

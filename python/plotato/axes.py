@@ -1185,13 +1185,15 @@ def _normalize_guide_loc(loc: str | None, default: str = "ur") -> str:
     return aliases.get(key, key)
 
 
-def _coerce_handle_color(val: Any) -> str | None:
+def _coerce_handle_color(val: Any, *, allow_none: bool = False) -> str | None:
     if val is None:
         return None
     if isinstance(val, str):
         s = val.strip()
-        if not s or s.lower() == "none":
+        if not s:
             return None
+        if s.lower() in ("none", "transparent"):
+            return "none" if allow_none else None
         try:
             g = float(s)
         except ValueError:
@@ -1318,11 +1320,39 @@ def _handle_to_entry_dict(
         d.setdefault("kind", "patch")
     if col is not None:
         d["color"] = col
-    ec = _coerce_handle_color(getattr(h, "edgecolor", None))
+    ec = _coerce_handle_color(getattr(h, "edgecolor", None), allow_none=True)
     if ec is None and hasattr(h, "get_edgecolor") and callable(h.get_edgecolor):
-        ec = _coerce_handle_color(h.get_edgecolor())
+        ec = _coerce_handle_color(h.get_edgecolor(), allow_none=True)
+    if ec is None:
+        ec = _coerce_handle_color(getattr(h, "markeredgecolor", None), allow_none=True)
+    if (
+        ec is None
+        and hasattr(h, "get_markeredgecolor")
+        and callable(h.get_markeredgecolor)
+    ):
+        ec = _coerce_handle_color(h.get_markeredgecolor(), allow_none=True)
     if ec is not None:
         d["edgecolor"] = ec
+    mfc = _coerce_handle_color(getattr(h, "markerfacecolor", None), allow_none=True)
+    if (
+        mfc is None
+        and hasattr(h, "get_markerfacecolor")
+        and callable(h.get_markerfacecolor)
+    ):
+        mfc = _coerce_handle_color(h.get_markerfacecolor(), allow_none=True)
+    if mfc is not None:
+        d["markerfacecolor"] = mfc
+        if "edgecolor" not in d and "color" in d:
+            d["edgecolor"] = d["color"]
+    mew = getattr(h, "markeredgewidth", None)
+    if (
+        mew is None
+        and hasattr(h, "get_markeredgewidth")
+        and callable(h.get_markeredgewidth)
+    ):
+        mew = h.get_markeredgewidth()
+    if isinstance(mew, (int, float, np.number)):
+        d["markeredgewidth"] = float(mew)
     ls = getattr(h, "linestyle", None)
     if ls is None and hasattr(h, "get_linestyle") and callable(h.get_linestyle):
         ls = h.get_linestyle()
@@ -1551,6 +1581,10 @@ class _ArtistHandle(_ArtistBase):
         linestyle: str | None = None,
         marker: str | None = None,
         markersize: float | None = None,
+        markerfacecolor: Any = None,
+        markeredgecolor: Any = None,
+        markeredgewidth: float | None = None,
+        drawstyle: str | None = None,
         alpha: float | None = None,
         hatch: str | None = None,
         sizes: Any = None,
@@ -1572,6 +1606,10 @@ class _ArtistHandle(_ArtistBase):
         self.linestyle = linestyle
         self.marker = marker
         self.markersize = markersize
+        self.markerfacecolor = markerfacecolor
+        self.markeredgecolor = markeredgecolor
+        self.markeredgewidth = markeredgewidth
+        self.drawstyle = drawstyle
         self.alpha = alpha
         self.hatch = hatch
         self._sizes = sizes
@@ -1702,6 +1740,48 @@ class _ArtistHandle(_ArtistBase):
 
     def set_linestyle(self, ls: Any) -> None:
         self.linestyle = None if ls is None else str(ls)
+
+    def get_markerfacecolor(self) -> Any:
+        return self.markerfacecolor
+
+    def set_markerfacecolor(self, c: Any) -> None:
+        self.markerfacecolor = c
+
+    get_mfc = get_markerfacecolor
+    set_mfc = set_markerfacecolor
+
+    def get_markeredgecolor(self) -> Any:
+        return self.markeredgecolor
+
+    def set_markeredgecolor(self, c: Any) -> None:
+        self.markeredgecolor = c
+
+    get_mec = get_markeredgecolor
+    set_mec = set_markeredgecolor
+
+    def get_markeredgewidth(self) -> float | None:
+        return self.markeredgewidth
+
+    def set_markeredgewidth(self, ew: float | None) -> None:
+        self.markeredgewidth = None if ew is None else float(ew)
+
+    get_mew = get_markeredgewidth
+    set_mew = set_markeredgewidth
+
+    def get_drawstyle(self) -> str | None:
+        return self.drawstyle
+
+    def set_drawstyle(self, drawstyle: str | None) -> None:
+        self.drawstyle = drawstyle
+        if self._ax is not None and self._series_idx is not None:
+            self._ax._handle.set_series_step(
+                self._ax._id,
+                int(self._series_idx),
+                None if drawstyle is None else str(drawstyle),
+            )
+
+    get_ds = get_drawstyle
+    set_ds = set_drawstyle
 
     def set_sizes(self, s: Any) -> None:
         self._sizes = s
@@ -4742,6 +4822,9 @@ class Axes:
         linestyle: str | None,
         marker: str | None,
         markersize: float | None,
+        markerfacecolor: str | None = None,
+        markeredgecolor: str | None = None,
+        markeredgewidth: float | None = None,
         alpha: float,
         step: str | None,
         zorder: int | None,
@@ -4766,6 +4849,9 @@ class Axes:
                         linestyle=linestyle,
                         marker=marker,
                         markersize=markersize,
+                        markerfacecolor=markerfacecolor,
+                        markeredgecolor=markeredgecolor,
+                        markeredgewidth=markeredgewidth,
                         alpha=alpha,
                         step=step,
                         zorder=zorder,
@@ -4787,6 +4873,9 @@ class Axes:
                         linestyle=linestyle,
                         marker=marker,
                         markersize=markersize,
+                        markerfacecolor=markerfacecolor,
+                        markeredgecolor=markeredgecolor,
+                        markeredgewidth=markeredgewidth,
                         alpha=alpha,
                         step=step,
                         zorder=zorder,
@@ -4802,6 +4891,9 @@ class Axes:
                 linestyle=linestyle,
                 marker=marker,
                 markersize=markersize,
+                markerfacecolor=markerfacecolor,
+                markeredgecolor=markeredgecolor,
+                markeredgewidth=markeredgewidth,
                 alpha=alpha,
                 step=step,
                 zorder=zorder,
@@ -4824,6 +4916,9 @@ class Axes:
                     linestyle=linestyle,
                     marker=marker,
                     markersize=markersize,
+                    markerfacecolor=markerfacecolor,
+                    markeredgecolor=markeredgecolor,
+                    markeredgewidth=markeredgewidth,
                     alpha=alpha,
                     step=step,
                     zorder=zorder,
@@ -4846,6 +4941,9 @@ class Axes:
                     linestyle=linestyle,
                     marker=marker,
                     markersize=markersize,
+                    markerfacecolor=markerfacecolor,
+                    markeredgecolor=markeredgecolor,
+                    markeredgewidth=markeredgewidth,
                     alpha=alpha,
                     step=step,
                     zorder=zorder,
@@ -4862,6 +4960,9 @@ class Axes:
                     linestyle=linestyle,
                     marker=marker,
                     markersize=markersize,
+                    markerfacecolor=markerfacecolor,
+                    markeredgecolor=markeredgecolor,
+                    markeredgewidth=markeredgewidth,
                     alpha=alpha,
                     step=step,
                     zorder=zorder,
@@ -4922,7 +5023,7 @@ class Axes:
         negpos: bool = False,
         negcolor: str | None = None,
         poscolor: str | None = None,
-        autoformat: bool = True,
+        autoformat: bool | None = None,
         means: bool = False,
         medians: bool = False,
         mean: bool = False,
@@ -4969,6 +5070,9 @@ class Axes:
         """
         if inbounds:
             self._handle.format_axes(self._id, inbounds=True)
+        autoformat = (
+            bool(rc.get("autoformat", True)) if autoformat is None else bool(autoformat)
+        )
         eff_label = labels if labels is not None else label
         eff_means = bool(means or mean)
         eff_medians = bool(medians or median)
@@ -5229,6 +5333,17 @@ class Axes:
         )
         resolved_mk = marker if marker is not None else fmt_mk
         resolved_ms = markersize if markersize is not None else ms
+        resolved_mfc = _coerce_single_color(
+            markerfacecolor if markerfacecolor is not None else mfc
+        )
+        resolved_mec = _coerce_single_color(
+            markeredgecolor if markeredgecolor is not None else mec
+        )
+        resolved_mew = (
+            float(markeredgewidth)
+            if markeredgewidth is not None
+            else (float(mew) if mew is not None else None)
+        )
         resolved_step = step if step is not None else drawstyle
         created_handles: list[_ArtistHandle] = []
 
@@ -5257,7 +5372,7 @@ class Axes:
                 if isinstance(eff_label, str) or eff_label is None
                 else str(eff_label)
             )
-            self._handle.add_line(
+            s_idx = self._handle.add_line(
                 self._id,
                 gx_pix,
                 gy_pix,
@@ -5267,6 +5382,9 @@ class Axes:
                 linestyle=resolved_ls,
                 marker=resolved_mk,
                 markersize=resolved_ms,
+                markerfacecolor=resolved_mfc,
+                markeredgecolor=resolved_mec,
+                markeredgewidth=resolved_mew,
                 alpha=float(alpha),
                 step=resolved_step,
                 zorder=zorder,
@@ -5281,7 +5399,12 @@ class Axes:
                     linestyle=resolved_ls,
                     marker=resolved_mk,
                     markersize=resolved_ms,
+                    markerfacecolor=resolved_mfc,
+                    markeredgecolor=resolved_mec,
+                    markeredgewidth=resolved_mew,
+                    drawstyle=resolved_step,
                     alpha=float(alpha),
+                    series_idx=s_idx,
                 )
             )
             self._maybe_add_guides(
@@ -5327,7 +5450,7 @@ class Axes:
                         x_cats, x_dt = None, False
                     else:
                         x_num, x_cats, x_dt = to_numeric_or_categorical(x)
-                        if x_cats is None and not x_dt:
+                        if autoformat and x_cats is None and not x_dt:
                             self._maybe_auto_reverse(x_arr=x_num)
                 self._apply_auto_axis_types(x_cats, None, x_dt, False)
                 if raw_x_temporal is not None and x_2d is None:
@@ -5365,7 +5488,7 @@ class Axes:
                         if isinstance(eff_label, str) or eff_label is None
                         else str(eff_label)
                     )
-                    self._handle.add_line(
+                    s_idx = self._handle.add_line(
                         self._id,
                         x_num,
                         center,
@@ -5375,6 +5498,9 @@ class Axes:
                         linestyle=resolved_ls,
                         marker=resolved_mk,
                         markersize=resolved_ms,
+                        markerfacecolor=resolved_mfc,
+                        markeredgecolor=resolved_mec,
+                        markeredgewidth=resolved_mew,
                         alpha=float(alpha),
                         step=resolved_step,
                         zorder=zorder,
@@ -5389,7 +5515,12 @@ class Axes:
                             linestyle=resolved_ls,
                             marker=resolved_mk,
                             markersize=resolved_ms,
+                            markerfacecolor=resolved_mfc,
+                            markeredgecolor=resolved_mec,
+                            markeredgewidth=resolved_mew,
+                            drawstyle=resolved_step,
                             alpha=float(alpha),
+                            series_idx=s_idx,
                         )
                     )
                 else:
@@ -5430,6 +5561,9 @@ class Axes:
                             linestyle=col_ls,
                             marker=col_mk,
                             markersize=col_ms,
+                            markerfacecolor=resolved_mfc,
+                            markeredgecolor=resolved_mec,
+                            markeredgewidth=resolved_mew,
                             alpha=col_alpha,
                             step=resolved_step,
                             zorder=zorder,
@@ -5447,6 +5581,10 @@ class Axes:
                                 linestyle=col_ls,
                                 marker=col_mk,
                                 markersize=col_ms,
+                                markerfacecolor=resolved_mfc,
+                                markeredgecolor=resolved_mec,
+                                markeredgewidth=resolved_mew,
+                                drawstyle=resolved_step,
                                 alpha=col_alpha,
                                 series_idx=s_idx,
                             )
@@ -5481,9 +5619,15 @@ class Axes:
                 self._apply_temporal_x_ticks(raw_x_temporal, x_num, x_dt)
             elif gx is not None:
                 self._apply_temporal_x_ticks(gx, x_num, x_dt)
-            if _auto_rev_axis == "x" and _x_explicit and x_cats is None and not x_dt:
+            if (
+                autoformat
+                and _auto_rev_axis == "x"
+                and _x_explicit
+                and x_cats is None
+                and not x_dt
+            ):
                 self._maybe_auto_reverse(x_arr=x_num)
-            elif _auto_rev_axis == "y" and y_cats is None and not y_dt:
+            elif autoformat and _auto_rev_axis == "y" and y_cats is None and not y_dt:
                 self._maybe_auto_reverse(y_arr=y_num)
 
             grp_label = (
@@ -5511,6 +5655,9 @@ class Axes:
                 linestyle=grp_ls,
                 marker=grp_mk,
                 markersize=grp_ms,
+                markerfacecolor=resolved_mfc,
+                markeredgecolor=resolved_mec,
+                markeredgewidth=resolved_mew,
                 alpha=grp_alpha,
                 step=resolved_step,
                 zorder=zorder,
@@ -5528,6 +5675,10 @@ class Axes:
                     linestyle=grp_ls,
                     marker=grp_mk,
                     markersize=grp_ms,
+                    markerfacecolor=resolved_mfc,
+                    markeredgecolor=resolved_mec,
+                    markeredgewidth=resolved_mew,
+                    drawstyle=resolved_step,
                     alpha=grp_alpha,
                     series_idx=s_idx,
                 )
@@ -8780,6 +8931,8 @@ class Axes:
         edgecolor: str | None = None,
         edgewidth: float | None = None,
         linewidth: float | None = None,
+        lw: float | None = None,
+        step: str | None = None,
         label: Any = None,
         labels: Sequence[str] | None = None,
         cycle: Any = None,
@@ -9024,6 +9177,61 @@ class Axes:
 
         single_col = color if isinstance(color, str) or color is None else str(color)
         single_lbl = str(eff_label) if eff_label is not None else None
+        if ew is None and lw is not None:
+            ew = float(lw)
+
+        def _apply_step_fill(
+            xa: np.ndarray, y1a: np.ndarray, y2a: np.ndarray
+        ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+            if step is None or xa.size < 2:
+                return xa, y1a, y2a
+            mode = str(step).strip().lower()
+            if mode in ("steps-pre", "pre"):
+                mode = "pre"
+            elif mode in ("steps-post", "post", "steps"):
+                mode = "post"
+            elif mode in ("steps-mid", "mid"):
+                mode = "mid"
+            elif mode in ("", "none", "default"):
+                return xa, y1a, y2a
+            else:
+                raise ValueError(
+                    f"step must be 'pre', 'post', 'mid', or None; got {step!r}"
+                )
+            n = xa.size
+            if mode == "pre":
+                xn = np.empty(2 * n - 1, dtype=np.float64)
+                xn[0::2] = xa
+                xn[1::2] = xa[:-1]
+                y1n = np.empty(2 * n - 1, dtype=np.float64)
+                y1n[0] = y1a[0]
+                y1n[1::2] = y1a[1:]
+                y1n[2::2] = y1a[1:]
+                y2n = np.empty(2 * n - 1, dtype=np.float64)
+                y2n[0] = y2a[0]
+                y2n[1::2] = y2a[1:]
+                y2n[2::2] = y2a[1:]
+                return xn, y1n, y2n
+            if mode == "post":
+                xn = np.empty(2 * n - 1, dtype=np.float64)
+                xn[0::2] = xa
+                xn[1::2] = xa[1:]
+                y1n = np.empty(2 * n - 1, dtype=np.float64)
+                y1n[:-1:2] = y1a[:-1]
+                y1n[1::2] = y1a[:-1]
+                y1n[-1] = y1a[-1]
+                y2n = np.empty(2 * n - 1, dtype=np.float64)
+                y2n[:-1:2] = y2a[:-1]
+                y2n[1::2] = y2a[:-1]
+                y2n[-1] = y2a[-1]
+                return xn, y1n, y2n
+            xm = 0.5 * (xa[:-1] + xa[1:])
+            xn = np.empty(2 * n, dtype=np.float64)
+            xn[0] = xa[0]
+            xn[1:-1:2] = xm
+            xn[2:-1:2] = xm
+            xn[-1] = xa[-1]
+            return xn, np.repeat(y1a, 2), np.repeat(y2a, 2)
 
         if where is not None or negpos:
             x_arr = np.asarray(x_num, dtype=np.float64)
@@ -9050,11 +9258,14 @@ class Axes:
                 for s, e in runs:
                     if e - s < 2:
                         continue
+                    xs, y1s, y2s = _apply_step_fill(
+                        x_arr[s:e], y1_arr[s:e], y2_arr[s:e]
+                    )
                     self._handle.add_fill_between(
                         self._id,
-                        x_arr[s:e],
-                        y1_arr[s:e],
-                        y2=y2_arr[s:e],
+                        xs,
+                        y1s,
+                        y2=y2s,
                         color=seg_color,
                         alpha=float(alpha),
                         edgecolor=edgecolor,
@@ -9073,18 +9284,31 @@ class Axes:
             else:
                 _emit_masked(base_mask, single_col, single_lbl)
         else:
-            y1_fin = np.isfinite(np.asarray(y1_num, dtype=np.float64))
+            x_arr = np.asarray(x_num, dtype=np.float64)
+            y1_arr = np.asarray(y1_num, dtype=np.float64)
+            y1_fin = np.isfinite(y1_arr)
             y2_fin = (
                 np.isfinite(np.asarray(gy2, dtype=np.float64))
                 if gy2 is not None
                 else np.ones_like(y1_fin, dtype=bool)
             )
             if np.any(y1_fin & y2_fin):
+                if step is not None:
+                    if np.isscalar(gy2):
+                        y2_arr = np.full_like(y1_arr, float(gy2))
+                    else:
+                        y2_num, _, _ = to_numeric_or_categorical(gy2)
+                        y2_arr = np.broadcast_to(
+                            np.asarray(y2_num, dtype=np.float64), y1_arr.shape
+                        ).copy()
+                    x_out, y1_out, y2_out = _apply_step_fill(x_arr, y1_arr, y2_arr)
+                else:
+                    x_out, y1_out, y2_out = x_num, y1_num, gy2
                 self._handle.add_fill_between(
                     self._id,
-                    x_num,
-                    y1_num,
-                    y2=gy2,
+                    x_out,
+                    y1_out,
+                    y2=y2_out,
                     color=single_col,
                     alpha=float(alpha),
                     edgecolor=edgecolor,
@@ -9727,7 +9951,8 @@ class Axes:
                 x_edges = _centers_to_edges(px_1d)
                 y_edges = _centers_to_edges(py_1d)
             else:
-                self._maybe_auto_reverse(x_arr=x_1d, y_arr=y_1d)
+                if autoformat:
+                    self._maybe_auto_reverse(x_arr=x_1d, y_arr=y_1d)
                 if globe:
                     x_1d, y_1d, z = _wrap_globe_grid(x_1d, y_1d, z)
                     nrows, ncols = z.shape
@@ -11438,25 +11663,41 @@ class Axes:
         *,
         color: str | None = None,
         facecolor: str | None = None,
+        fc: str | None = None,
         alpha: float = 0.25,
         edgecolor: str | None = None,
+        ec: str | None = None,
+        linewidth: float | None = None,
+        lw: float | None = None,
         label: str | None = None,
         hatch: str | None = None,
+        zorder: int | None = None,
+        clip_on: bool | None = None,
+        **extra_kwargs: Any,
     ) -> Axes:
         """Add a horizontal shaded rectangle across the axes."""
         if _mp_data.is_datetime_scalar(ymin) or _mp_data.is_datetime_scalar(ymax):
             self._is_datetime_y = True
+        eff_col = (
+            color if color is not None else (facecolor if facecolor is not None else fc)
+        )
+        eff_ec = edgecolor if edgecolor is not None else ec
+        eff_lw = linewidth if linewidth is not None else lw
+        if eff_lw is not None and float(eff_lw) <= 0.0:
+            eff_ec = "none"
         self._handle.add_hspan(
             self._id,
             _mp_data.coerce_coord_scalar(ymin),
             _mp_data.coerce_coord_scalar(ymax),
             xmin_frac=float(xmin),
             xmax_frac=float(xmax),
-            color=color if color is not None else facecolor,
+            color=_coerce_single_color(eff_col),
             alpha=float(alpha),
-            edgecolor=edgecolor,
+            edgecolor=_coerce_single_color(eff_ec),
+            linewidth=None if eff_lw is None else float(eff_lw),
             label=label,
             hatch=hatch,
+            zorder=None if zorder is None else int(round(float(zorder))),
         )
         return self
 
@@ -11469,25 +11710,41 @@ class Axes:
         *,
         color: str | None = None,
         facecolor: str | None = None,
+        fc: str | None = None,
         alpha: float = 0.25,
         edgecolor: str | None = None,
+        ec: str | None = None,
+        linewidth: float | None = None,
+        lw: float | None = None,
         label: str | None = None,
         hatch: str | None = None,
+        zorder: int | None = None,
+        clip_on: bool | None = None,
+        **extra_kwargs: Any,
     ) -> Axes:
         """Add a vertical shaded rectangle across the axes."""
         if _mp_data.is_datetime_scalar(xmin) or _mp_data.is_datetime_scalar(xmax):
             self._is_datetime_x = True
+        eff_col = (
+            color if color is not None else (facecolor if facecolor is not None else fc)
+        )
+        eff_ec = edgecolor if edgecolor is not None else ec
+        eff_lw = linewidth if linewidth is not None else lw
+        if eff_lw is not None and float(eff_lw) <= 0.0:
+            eff_ec = "none"
         self._handle.add_vspan(
             self._id,
             _mp_data.coerce_coord_scalar(xmin),
             _mp_data.coerce_coord_scalar(xmax),
             ymin_frac=float(ymin),
             ymax_frac=float(ymax),
-            color=color if color is not None else facecolor,
+            color=_coerce_single_color(eff_col),
             alpha=float(alpha),
-            edgecolor=edgecolor,
+            edgecolor=_coerce_single_color(eff_ec),
+            linewidth=None if eff_lw is None else float(eff_lw),
             label=label,
             hatch=hatch,
+            zorder=None if zorder is None else int(round(float(zorder))),
         )
         return self
 
@@ -17034,8 +17291,72 @@ class Axes:
         anchor: str | None = None,
         share: bool = False,
     ) -> Axes:
+        if anchor is not None:
+            self.set_anchor(anchor, share=share)
         self._handle.format_axes(self._id, aspect=aspect)
         return self
+
+    def set_box_aspect(self, aspect: float | None = None) -> Axes:
+        """Set the physical box aspect ratio (height / width) of the axes."""
+        self._box_aspect = None if aspect is None else float(aspect)
+        self._handle.format_axes(
+            self._id,
+            aspect="auto" if aspect is None else float(aspect),
+        )
+        return self
+
+    def set_anchor(
+        self, anchor: str | tuple[float, float], share: bool = False
+    ) -> Axes:
+        """Set the Matplotlib-compatible anchor position for an axes box."""
+        self._anchor = anchor
+        return self
+
+    def get_anchor(self) -> str | tuple[float, float]:
+        """Return the configured anchor position (defaults to ``'C'``)."""
+        return getattr(self, "_anchor", "C")
+
+    def set_axis_off(self) -> Axes:
+        """Turn off axis spines, ticks, tick labels, and grid."""
+        self._axis_on = False
+        self.format(
+            spines="none",
+            xticks=[],
+            yticks=[],
+            grid=False,
+            gridminor=False,
+        )
+        return self
+
+    def set_axis_on(self) -> Axes:
+        """Turn axis spines back on."""
+        self._axis_on = True
+        self.format(spines=["top", "right", "bottom", "left"])
+        return self
+
+    def axis(self, arg: Any = None, **kwargs: Any) -> Any:
+        """Matplotlib-compatible ``ax.axis('off'|'on'|'equal'|'scaled'|'auto'|[xmin, xmax, ymin, ymax])``."""
+        if isinstance(arg, str):
+            low = arg.strip().lower()
+            if low == "off":
+                self.set_axis_off()
+                return self.get_xlim() + self.get_ylim()
+            if low == "on":
+                self.set_axis_on()
+                return self.get_xlim() + self.get_ylim()
+            if low in ("equal", "scaled"):
+                self.set_aspect("equal")
+                return self.get_xlim() + self.get_ylim()
+            if low in ("auto", "normal"):
+                self.set_aspect("auto")
+                return self.get_xlim() + self.get_ylim()
+            if low == "tight":
+                self.margins(0.0)
+                return self.get_xlim() + self.get_ylim()
+        elif isinstance(arg, (list, tuple)) and len(arg) == 4:
+            self.set_xlim(float(arg[0]), float(arg[1]))
+            self.set_ylim(float(arg[2]), float(arg[3]))
+        return self.get_xlim() + self.get_ylim()
 
     def set_xticks(self, ticks: Any, labels: Sequence[str] | None = None) -> Axes:
         self._handle.format_axes(
@@ -17448,11 +17769,19 @@ class Axes:
                     else:
                         ent_d.pop("color", None)
                 if "edgecolor" in ent_d:
-                    ec_norm = _coerce_handle_color(ent_d["edgecolor"])
+                    ec_norm = _coerce_handle_color(ent_d["edgecolor"], allow_none=True)
                     if ec_norm is not None:
                         ent_d["edgecolor"] = ec_norm
                     else:
                         ent_d.pop("edgecolor", None)
+                if "markerfacecolor" in ent_d:
+                    mfc_norm = _coerce_handle_color(
+                        ent_d["markerfacecolor"], allow_none=True
+                    )
+                    if mfc_norm is not None:
+                        ent_d["markerfacecolor"] = mfc_norm
+                    else:
+                        ent_d.pop("markerfacecolor", None)
             self._last_legend_entries = entries
 
         leg_kw: dict[str, Any] = {

@@ -361,6 +361,9 @@ pub fn apply_raincloud(
                     alpha: 1.0,
                     step: StepMode::None,
                     zorder: z,
+                    markerfacecolor: None,
+                    markeredgecolor: None,
+                    markeredgewidth: None,
                 });
             };
 
@@ -771,6 +774,9 @@ pub fn apply_ridgeline(
             alpha: 1.0,
             step: StepMode::None,
             zorder: line_z,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
         });
 
         // 3. Optional vertical median tick (both as `SeriesSpec::Line` and crisp `PatchSpec::Rect`
@@ -792,6 +798,9 @@ pub fn apply_ridgeline(
                     alpha: 0.95,
                     step: StepMode::None,
                     zorder: line_z + 1,
+                    markerfacecolor: None,
+                    markeredgecolor: None,
+                    markeredgewidth: None,
                 });
                 ax.patches.push(PatchSpec::Rect {
                     x: med - 0.5 * med_tick_w,

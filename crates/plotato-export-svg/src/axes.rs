@@ -765,6 +765,12 @@ fn render_axes_2d(
                 } | PatchSpec::VLine {
                     zorder: Some(_),
                     ..
+                } | PatchSpec::HSpan {
+                    zorder: Some(_),
+                    ..
+                } | PatchSpec::VSpan {
+                    zorder: Some(_),
+                    ..
                 }
             )
         });
@@ -779,6 +785,12 @@ fn render_axes_2d(
                     zorder: Some(z), ..
                 }
                 | PatchSpec::VLine {
+                    zorder: Some(z), ..
+                }
+                | PatchSpec::HSpan {
+                    zorder: Some(z), ..
+                }
+                | PatchSpec::VSpan {
                     zorder: Some(z), ..
                 } = patch
                 {
@@ -798,7 +810,14 @@ fn render_axes_2d(
                         hatches,
                     )?;
                 } else {
-                    render_single_ref_line(out, &ax.patches[idx], &mapper);
+                    render_single_ref_patch(
+                        out,
+                        &ax.patches[idx],
+                        &mapper,
+                        theme,
+                        ax.config.hatch,
+                        hatches,
+                    );
                 }
             }
         } else {
@@ -1981,78 +2000,103 @@ fn render_reference_patches(
     ax_hatch: HatchPattern,
     hatches: &mut HatchRegistry,
 ) {
-    let pb = mapper.plot_box;
     for patch in patches {
         match patch {
-            PatchSpec::HSpan {
-                ymin,
-                ymax,
-                xmin_frac,
-                xmax_frac,
-                color,
-                alpha,
-                edgecolor,
-                hatch,
-                ..
-            } => {
-                let y0 = mapper.map_y(*ymin);
-                let y1 = mapper.map_y(*ymax);
-                let x0 = pb.x + xmin_frac * pb.width;
-                let x1 = pb.x + xmax_frac * pb.width;
-                if y0.is_finite() && y1.is_finite() && x0.is_finite() && x1.is_finite() {
-                    emit_patch_rect(
-                        out,
-                        x0.min(x1),
-                        y0.min(y1),
-                        (x1 - x0).abs(),
-                        (y1 - y0).abs(),
-                        *color,
-                        *edgecolor,
-                        theme.patch_linewidth,
-                        *alpha,
-                        resolve_hatch(*hatch, ax_hatch),
-                        theme,
-                        hatches,
-                    );
-                }
-            }
-            PatchSpec::VSpan {
-                xmin,
-                xmax,
-                ymin_frac,
-                ymax_frac,
-                color,
-                alpha,
-                edgecolor,
-                hatch,
-                ..
-            } => {
-                let x0 = mapper.map_x(*xmin);
-                let x1 = mapper.map_x(*xmax);
-                let y0 = pb.y + (1.0 - ymin_frac) * pb.height;
-                let y1 = pb.y + (1.0 - ymax_frac) * pb.height;
-                if x0.is_finite() && x1.is_finite() && y0.is_finite() && y1.is_finite() {
-                    emit_patch_rect(
-                        out,
-                        x0.min(x1),
-                        y0.min(y1),
-                        (x1 - x0).abs(),
-                        (y1 - y0).abs(),
-                        *color,
-                        *edgecolor,
-                        theme.patch_linewidth,
-                        *alpha,
-                        resolve_hatch(*hatch, ax_hatch),
-                        theme,
-                        hatches,
-                    );
-                }
-            }
-            PatchSpec::HLine { zorder: None, .. } | PatchSpec::VLine { zorder: None, .. } => {
-                render_single_ref_line(out, patch, mapper);
+            PatchSpec::HSpan { zorder: None, .. }
+            | PatchSpec::VSpan { zorder: None, .. }
+            | PatchSpec::HLine { zorder: None, .. }
+            | PatchSpec::VLine { zorder: None, .. } => {
+                render_single_ref_patch(out, patch, mapper, theme, ax_hatch, hatches);
             }
             _ => {}
         }
+    }
+}
+
+fn render_single_ref_patch(
+    out: &mut String,
+    patch: &PatchSpec,
+    mapper: &DataMapper2D<'_>,
+    theme: &Theme,
+    ax_hatch: HatchPattern,
+    hatches: &mut HatchRegistry,
+) {
+    let pb = mapper.plot_box;
+    match patch {
+        PatchSpec::HSpan {
+            ymin,
+            ymax,
+            xmin_frac,
+            xmax_frac,
+            color,
+            alpha,
+            edgecolor,
+            linewidth,
+            hatch,
+            ..
+        } => {
+            let y0 = mapper.map_y(*ymin);
+            let y1 = mapper.map_y(*ymax);
+            let x0 = pb.x + xmin_frac * pb.width;
+            let x1 = pb.x + xmax_frac * pb.width;
+            if y0.is_finite() && y1.is_finite() && x0.is_finite() && x1.is_finite() {
+                let lw = linewidth.unwrap_or(theme.patch_linewidth);
+                let eff_ec = if lw > 0.0 { *edgecolor } else { None };
+                emit_patch_rect(
+                    out,
+                    x0.min(x1),
+                    y0.min(y1),
+                    (x1 - x0).abs(),
+                    (y1 - y0).abs(),
+                    *color,
+                    eff_ec,
+                    lw,
+                    *alpha,
+                    resolve_hatch(*hatch, ax_hatch),
+                    theme,
+                    hatches,
+                );
+            }
+        }
+        PatchSpec::VSpan {
+            xmin,
+            xmax,
+            ymin_frac,
+            ymax_frac,
+            color,
+            alpha,
+            edgecolor,
+            linewidth,
+            hatch,
+            ..
+        } => {
+            let x0 = mapper.map_x(*xmin);
+            let x1 = mapper.map_x(*xmax);
+            let y0 = pb.y + (1.0 - ymin_frac) * pb.height;
+            let y1 = pb.y + (1.0 - ymax_frac) * pb.height;
+            if x0.is_finite() && x1.is_finite() && y0.is_finite() && y1.is_finite() {
+                let lw = linewidth.unwrap_or(theme.patch_linewidth);
+                let eff_ec = if lw > 0.0 { *edgecolor } else { None };
+                emit_patch_rect(
+                    out,
+                    x0.min(x1),
+                    y0.min(y1),
+                    (x1 - x0).abs(),
+                    (y1 - y0).abs(),
+                    *color,
+                    eff_ec,
+                    lw,
+                    *alpha,
+                    resolve_hatch(*hatch, ax_hatch),
+                    theme,
+                    hatches,
+                );
+            }
+        }
+        PatchSpec::HLine { .. } | PatchSpec::VLine { .. } => {
+            render_single_ref_line(out, patch, mapper);
+        }
+        _ => {}
     }
 }
 
