@@ -3307,6 +3307,89 @@ pub(crate) fn tessellate_axes_geo(
         }
     }
 
+    // 3f. Projected polygon patches (e.g. choropleths) above land/graticules and below point/line overlays
+    let tessellate_geo_polygon_ring =
+        |sb: &mut SceneBuilder<'_>,
+         lonlat: &[(f64, f64)],
+         fill_col: [f32; 4],
+         edge_col: Option<([f32; 4], f64)>| {
+            if lonlat.len() < 3 {
+                return;
+            }
+            match projection {
+                GeoProjection::Orthographic {
+                    center_lon: ortho_clon,
+                    center_lat: ortho_clat,
+                } => {
+                    let clipped = orthographic_clip_polygon(lonlat, ortho_clon, ortho_clat);
+                    for ring in clipped.fills {
+                        let mut pts: Vec<(f64, f64)> = ring
+                            .iter()
+                            .filter_map(|&[mx, my]| mapper.map_point(mx, my))
+                            .collect();
+                        if pts.len() >= 3 {
+                            if fill_col[3] > 0.0 {
+                                push_polygon_ear_clip(&mut sb.b2, &pts, fill_col);
+                            }
+                            if let Some((ec, ew)) = edge_col {
+                                pts.push(pts[0]);
+                                sb.b2.push_solid_polyline(&pts, ew, ec);
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    for ring in prepare_geo_polygons(
+                        lonlat,
+                        projection,
+                        center_lon,
+                        params.lonlim,
+                        params.latlim,
+                        params.boundinglat,
+                        params.round_boundary,
+                    ) {
+                        let mut pts = Vec::with_capacity(ring.len() + 1);
+                        for &(lon, lat) in &ring {
+                            if let Some([mx, my]) =
+                                project_lonlat_shifted(lon, lat, projection, center_lon)
+                                && let Some(p) = mapper.map_point(mx, my)
+                            {
+                                pts.push(p);
+                            }
+                        }
+                        if pts.len() >= 3 {
+                            if fill_col[3] > 0.0 {
+                                push_polygon_ear_clip(&mut sb.b2, &pts, fill_col);
+                            }
+                            if let Some((ec, ew)) = edge_col {
+                                pts.push(pts[0]);
+                                sb.b2.push_solid_polyline(&pts, ew, ec);
+                            }
+                        }
+                    }
+                }
+            }
+        };
+
+    for patch in &ax.patches {
+        if let PatchSpec::Polygon {
+            points,
+            facecolor,
+            edgecolor,
+            edgewidth,
+            alpha,
+            ..
+        } = patch
+        {
+            let lonlat: Vec<(f64, f64)> = points.iter().map(|&[lon, lat]| (lon, lat)).collect();
+            let fill_col = color_to_arr(*facecolor, *alpha);
+            let edge_col = edgecolor
+                .filter(|c| c.a > 0.0 && *edgewidth > 0.0)
+                .map(|c| (color_to_arr(c, *alpha), *edgewidth));
+            tessellate_geo_polygon_ring(sb, &lonlat, fill_col, edge_col);
+        }
+    }
+
     // 4. Projected non-filled data series (Line, Scatter, line Contour, Quiver) sorted by zorder
     for idx in order {
         if is_filled_geo_grid(&ax.series[idx]) {
@@ -3772,6 +3855,89 @@ pub(crate) fn tessellate_axes_geo(
                     center_lon,
                     &mapper,
                 );
+            }
+            _ => {}
+        }
+    }
+
+    // 4b. Non-polygon lon/lat patches (HLine, VLine, Circle) on top of overlays
+    for patch in &ax.patches {
+        match patch {
+            PatchSpec::Circle {
+                cx,
+                cy,
+                radius,
+                facecolor,
+                edgecolor,
+                edgewidth,
+                alpha,
+                ..
+            } => {
+                if cx.is_finite() && cy.is_finite() && radius.is_finite() && *radius > 0.0 {
+                    let n_seg = 48usize;
+                    let lonlat: Vec<(f64, f64)> = (0..n_seg)
+                        .map(|k| {
+                            let a = TAU * k as f64 / n_seg as f64;
+                            (
+                                cx + radius * a.cos(),
+                                (cy + radius * a.sin()).clamp(-89.9, 89.9),
+                            )
+                        })
+                        .collect();
+                    let fill_col = color_to_arr(*facecolor, *alpha);
+                    let edge_col = edgecolor
+                        .filter(|c| c.a > 0.0 && *edgewidth > 0.0)
+                        .map(|c| (color_to_arr(c, *alpha), *edgewidth));
+                    tessellate_geo_polygon_ring(sb, &lonlat, fill_col, edge_col);
+                }
+            }
+            PatchSpec::HLine {
+                y,
+                color,
+                linewidth,
+                linestyle,
+                alpha,
+                ..
+            } => {
+                let col = color_to_arr(*color, *alpha);
+                if *linewidth > 0.0 && col[3] > 0.0 && *linestyle != LineStyle::None {
+                    let pts: Vec<(f64, f64)> = (-180..=180)
+                        .step_by(4)
+                        .map(|lon| (lon as f64, *y))
+                        .collect();
+                    for seg in project_polyline_lonlat_shifted(&pts, projection, center_lon) {
+                        let mapped: Vec<(f64, f64)> = seg
+                            .iter()
+                            .filter_map(|&[mx, my]| mapper.map_point(mx, my))
+                            .collect();
+                        if mapped.len() >= 2 {
+                            sb.b2.push_polyline(&mapped, *linewidth, *linestyle, col);
+                        }
+                    }
+                }
+            }
+            PatchSpec::VLine {
+                x,
+                color,
+                linewidth,
+                linestyle,
+                alpha,
+                ..
+            } => {
+                let col = color_to_arr(*color, *alpha);
+                if *linewidth > 0.0 && col[3] > 0.0 && *linestyle != LineStyle::None {
+                    let pts: Vec<(f64, f64)> =
+                        (-85..=85).step_by(3).map(|lat| (*x, lat as f64)).collect();
+                    for seg in project_polyline_lonlat_shifted(&pts, projection, center_lon) {
+                        let mapped: Vec<(f64, f64)> = seg
+                            .iter()
+                            .filter_map(|&[mx, my]| mapper.map_point(mx, my))
+                            .collect();
+                        if mapped.len() >= 2 {
+                            sb.b2.push_polyline(&mapped, *linewidth, *linestyle, col);
+                        }
+                    }
+                }
             }
             _ => {}
         }
