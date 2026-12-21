@@ -1788,6 +1788,52 @@ int32_t plotato_add_cytometry_gate(
     const char *gate_color
 );
 
+/**
+ * Apply a curated publication journal layout preset (`"nature"`, `"science"`, `"pnas"`,
+ * `"ieee"`, `"aps"`, `"cell"`, `"lancet"`, `"nejm"`) to `fig`.
+ *
+ * Sets exact physical width (from `columns`, e.g. `1.0`, `1.5`, `2.0`), height,
+ * print DPI (`300.0`), and journal typography/stroke theme.
+ * Pass `aspect == 0.0` or `NaN` to use the preset's default aspect scaled to the grid.
+ */
+int32_t plotato_apply_journal_preset(
+    PlotatoFigure *fig,
+    const char *name,
+    double columns,
+    double aspect
+);
+
+/**
+ * Place non-overlapping point labels `(x, y, labels)` on subplot `ax_idx` using
+ * Plotato's deterministic bounding-box collision-avoidance solver.
+ *
+ * Pass `obstacle_x = NULL, obstacle_y = NULL, n_obstacles = 0` to automatically
+ * collect obstacle points from existing series on `ax_idx`.
+ * Pass negative or `NaN` numeric options (or `max_iter == 0`) to use defaults.
+ */
+int32_t plotato_add_adjusted_labels(
+    PlotatoFigure *fig,
+    uint32_t ax_idx,
+    const double *x,
+    const double *y,
+    const char *const *labels,
+    size_t n,
+    const double *obstacle_x,
+    const double *obstacle_y,
+    size_t n_obstacles,
+    double pad_pt,
+    double point_pad_pt,
+    size_t max_iter,
+    int32_t draw_arrows,
+    const char *arrow_color,
+    double arrow_width,
+    double min_arrow_len_pt,
+    double font_size,
+    const char *text_color,
+    int32_t bold,
+    int32_t clamp_to_box
+);
+
 /** Render `fig` to publication vector SVG (UTF-8). */
 PlotatoBuffer plotato_render_svg(const PlotatoFigure *fig);
 

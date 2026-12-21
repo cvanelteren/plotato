@@ -949,4 +949,44 @@ end
     @test isempty(Test.detect_ambiguities(Plotato))
 
     free!(fig3)
+
+    # 4. Smart label placement (`adjust_text!`) & publication journal presets (`journal_preset!`)
+    @testset "Journal Presets & Smart Label Placement" begin
+        for j in ("nature", "science", "pnas", "ieee", "aps", "cell", "lancet", "nejm")
+            fj, aj = subplots(1, 1)
+            journal_preset!(fj, j; columns = 2.0, aspect = 1.6)
+            plot!(aj, [0.0, 1.0, 2.0], [0.2, 1.4, 0.9]; label = j)
+            svg_j = to_svg(fj)
+            @test occursin("<svg", svg_j)
+            free!(fj)
+        end
+
+        f_lbl, a_lbl = subplots(1, 1)
+        journal_preset!(f_lbl, "nature"; columns = 1.5)
+        xs = [0.45 + 0.015 * (i % 5) for i in 0:14]
+        ys = [0.45 + 0.015 * div(i, 5) for i in 0:14]
+        lbls = ["G$(i)" for i in 1:15]
+        scatter!(a_lbl, xs, ys; size = 18.0)
+        xlim!(a_lbl, 0.0, 1.0)
+        ylim!(a_lbl, 0.0, 1.0)
+        adjust_text!(a_lbl, xs, ys, lbls; pad_pt = 2.5, draw_arrows = true, bold = false)
+        svg_lbl = to_svg(f_lbl)
+        @test occursin("<svg", svg_lbl)
+        @test occursin("G1", svg_lbl)
+        @test occursin("G15", svg_lbl)
+        pdf_lbl = to_pdf(f_lbl)
+        @test length(pdf_lbl) > 400
+        @test String(pdf_lbl[1:5]) == "%PDF-"
+
+        @test_throws ErrorException journal_preset!(f_lbl, "not_a_real_journal")
+        @test_throws ErrorException journal_preset!(f_lbl, "nature"; columns = 0.0)
+        @test_throws ErrorException journal_preset!(f_lbl, "nature"; columns = -1.0)
+        @test_throws ErrorException journal_preset!(f_lbl, "nature"; columns = NaN)
+        @test_throws ErrorException journal_preset!(f_lbl, "nature"; columns = 1e308)
+        @test_throws ErrorException journal_preset!(f_lbl, "nature"; columns = 1.0, aspect = 1e308)
+        @test_throws ErrorException journal_preset!(f_lbl, "nature"; columns = 1.0, aspect = -1.0)
+        json_after = to_json(f_lbl)
+        @test !occursin("null", match(r"\"size_in\"\s*:\s*\[[^\]]*\]", json_after).match)
+        free!(f_lbl)
+    end
 end

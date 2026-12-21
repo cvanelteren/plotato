@@ -4028,6 +4028,7 @@ dependencies = [
  "plotato-core",
  "plotato-export-pdf",
  "plotato-export-svg",
+ "plotato-layout",
  "plotato-render-wgpu",
  "plotato-style",
  "plotato-wasm",
