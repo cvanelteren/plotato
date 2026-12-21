@@ -347,6 +347,7 @@ fn push_card_annotation(
         align: TextAlign::Left,
         valign: Default::default(),
         font_weight: Default::default(),
+        linespacing: None,
         in_axes_fraction: false,
         rotation_deg: 0.0,
         border_color: None,

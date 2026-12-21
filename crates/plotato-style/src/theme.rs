@@ -47,6 +47,8 @@ pub enum MarkerShape {
     Star,
     Hexagon,
     HalfCircleLeft,
+    HLine,
+    VLine,
 }
 
 impl MarkerShape {
@@ -65,6 +67,8 @@ impl MarkerShape {
             "half" | "half_circle" | "half_circle_left" | "half-circle" | "half-circle-left" => {
                 Some(Self::HalfCircleLeft)
             }
+            "_" | "hline" | "h_line" | "h-line" => Some(Self::HLine),
+            "|" | "vline" | "v_line" | "v-line" => Some(Self::VLine),
             _ => None,
         }
     }
@@ -153,11 +157,32 @@ impl TextVAlign {
     }
 }
 
+/// Default multi-line text line-height multiplier (relative to font size).
+pub const DEFAULT_LINESPACING: f64 = 1.22;
+
 /// Shift an anchor `y` (top-down points) to the vertical center of an `n_lines` text block.
 #[inline]
 pub fn valign_center_y(y: f64, valign: TextVAlign, font_size: f64, n_lines: usize) -> f64 {
+    valign_center_y_with_linespacing(y, valign, font_size, n_lines, DEFAULT_LINESPACING)
+}
+
+/// Shift an anchor `y` (top-down points) to the vertical center of an `n_lines` text block
+/// using an explicit `linespacing` multiplier.
+#[inline]
+pub fn valign_center_y_with_linespacing(
+    y: f64,
+    valign: TextVAlign,
+    font_size: f64,
+    n_lines: usize,
+    linespacing: f64,
+) -> f64 {
     let n = n_lines.max(1);
-    let line_height = font_size * 1.22;
+    let ls = if linespacing.is_finite() && linespacing > 0.0 {
+        linespacing
+    } else {
+        DEFAULT_LINESPACING
+    };
+    let line_height = font_size * ls;
     let total_h = (n as f64) * line_height;
     match valign {
         TextVAlign::Center => y,

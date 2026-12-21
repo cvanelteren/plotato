@@ -2294,7 +2294,12 @@ fn collect_annotations_with_bounds<'a>(
         if let Some((px, py)) = pos {
             let fs = ann.font_size.unwrap_or(theme.font_size);
             let n_lines = ann.text.split('\n').count().max(1);
-            let cy = plotato_style::valign_center_y(py, ann.valign, fs, n_lines);
+            let ls = ann
+                .linespacing
+                .filter(|v| v.is_finite() && *v > 0.0)
+                .unwrap_or(plotato_style::DEFAULT_LINESPACING);
+            let cy =
+                plotato_style::valign_center_y_with_linespacing(py, ann.valign, fs, n_lines, ls);
             out.push(TypstLabel {
                 text: Cow::Borrowed(&ann.text),
                 x: px,
@@ -2482,6 +2487,7 @@ mod tests {
             align: TextAlign::Center,
             valign: Default::default(),
             font_weight: Default::default(),
+            linespacing: None,
             rotation_deg: 0.0,
             border_color: None,
             border_width: 0.0,
@@ -2944,6 +2950,7 @@ mod tests {
                 align: TextAlign::Center,
                 valign: Default::default(),
                 font_weight: Default::default(),
+                linespacing: None,
                 rotation_deg: 0.0,
                 border_color: None,
                 border_width: 0.0,
@@ -3121,6 +3128,7 @@ mod tests {
             align: TextAlign::Center,
             valign: Default::default(),
             font_weight: Default::default(),
+            linespacing: None,
             in_axes_fraction: true,
             rotation_deg: 25.0,
             border_color: Some(Color::WHITE),
@@ -3206,6 +3214,7 @@ mod tests {
             align: TextAlign::Center,
             valign: Default::default(),
             font_weight: Default::default(),
+            linespacing: None,
             in_axes_fraction: true,
             rotation_deg: 0.0,
             border_color: None,

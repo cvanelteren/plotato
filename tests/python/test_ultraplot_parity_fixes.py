@@ -252,3 +252,89 @@ class TestAnnotateKwargsAndMultilineBbox:
         # Verify PDF and PNG render cleanly too
         fig.save(tmp_path / "bbox.pdf")
         fig.save(tmp_path / "bbox.png", dpi=150)
+
+
+class TestDashMarkersAndLinespacing:
+    @pytest.mark.parametrize("marker", ["_", "|", "hline", "vline"])
+    def test_hline_and_vline_markers_render_across_backends(
+        self, marker: str, tmp_path: Path
+    ) -> None:
+        fig, ax = plt.subplots()
+        ax.scatter(
+            [0.0, 1.0, 2.0],
+            [0.2, 0.8, 0.5],
+            marker=marker,
+            s=64,
+            color="#0072B2",
+            label=f"mk {marker}",
+        )
+        ax.plot(
+            [0.0, 1.0, 2.0],
+            [0.1, 0.4, 0.7],
+            marker=marker,
+            ms=7,
+            lw=1.0,
+            color="#D55E00",
+        )
+        ax.legend(loc="ul")
+
+        svg = fig.to_svg()
+        assert "<path" in svg
+        pdf_p = tmp_path / f"mk_{marker.replace('|', 'v')}.pdf"
+        wgpu_p = tmp_path / f"mk_{marker.replace('|', 'v')}_wgpu.png"
+        cpu_p = tmp_path / f"mk_{marker.replace('|', 'v')}_cpu.png"
+        fig.save(pdf_p)
+        fig.save(wgpu_p, dpi=150, backend="wgpu")
+        fig.save(cpu_p, dpi=150, backend="cpu")
+        assert pdf_p.stat().st_size > 1000
+        assert wgpu_p.stat().st_size > 1000
+        assert cpu_p.stat().st_size > 1000
+
+    def test_text_and_annotate_linespacing_controls_bbox_and_svg_dy(
+        self, tmp_path: Path
+    ) -> None:
+        fig, ax = plt.subplots()
+        ax.plot([0, 1], [0, 1])
+        ax.text(
+            0.1,
+            0.9,
+            "Line A\nLine B\nLine C",
+            transform="axes",
+            va="top",
+            ha="left",
+            fontsize=9.0,
+            linespacing=1.6,
+            bbox=dict(fc="#EEF2FF", ec="#333333", pad=2.0),
+        )
+        ax.text(
+            0.6,
+            0.9,
+            "Line A\nLine B\nLine C",
+            transform="axes",
+            va="top",
+            ha="left",
+            fontsize=9.0,
+            linespacing=0.95,
+            bbox=dict(fc="#FEF3C7", ec="#333333", pad=2.0),
+        )
+        ax.annotate(
+            "Note 1\nNote 2",
+            xy=(0.5, 0.5),
+            xytext=(0.3, 0.3),
+            linespacing=1.5,
+            arrowprops={"arrowstyle": "->", "color": "#222222"},
+        )
+
+        svg = fig.to_svg()
+        assert 'dy="1.60em"' in svg
+        assert 'dy="0.95em"' in svg
+        assert 'dy="1.50em"' in svg
+
+        m_wide = re.search(r'<rect[^>]*height="([0-9.]+)"[^>]*fill="#eef2ff"', svg)
+        m_tight = re.search(r'<rect[^>]*height="([0-9.]+)"[^>]*fill="#fef3c7"', svg)
+        assert m_wide is not None and m_tight is not None
+        assert float(m_wide.group(1)) > float(m_tight.group(1)) + 10.0
+
+        fig.save(tmp_path / "ls.pdf")
+        fig.save(tmp_path / "ls_wgpu.png", dpi=150, backend="wgpu")
+        fig.save(tmp_path / "ls_cpu.png", dpi=150, backend="cpu")

@@ -760,6 +760,28 @@ fn rasterize_dense_scatter_to_pdf<I>(
                     }
                 }
             }
+            MarkerShape::HLine | MarkerShape::VLine => {
+                let half_t = edge_rgba
+                    .map(|e| 0.5 * e.4)
+                    .unwrap_or((0.55 * s_avg) as f32)
+                    .max(0.6);
+                for iy in y0..=y1 {
+                    let dy = (iy as f32 + 0.5) - py;
+                    let row = iy * w;
+                    for ix in x0..=x1 {
+                        let dx = (ix as f32 + 0.5) - px;
+                        let hit = if shape == MarkerShape::HLine {
+                            dx.abs() <= rp && dy.abs() <= half_t
+                        } else {
+                            dy.abs() <= rp && dx.abs() <= half_t
+                        };
+                        if hit {
+                            let idx = (row + ix) * 4;
+                            blend_premul_pixel(&mut buf, idx, fr, fg, fb, fa, 255);
+                        }
+                    }
+                }
+            }
             MarkerShape::HalfCircleLeft => {
                 let r_in = (rp - 0.5).max(0.0);
                 let r_out = rp + 0.5;
@@ -898,6 +920,18 @@ fn push_marker_to_builder(pb: &mut PathBuilder, x: f32, y: f32, r: f32, shape: M
             pb.close();
         }
         MarkerShape::HalfCircleLeft => push_half_circle_left_path(pb, x, y, r),
+        MarkerShape::HLine => {
+            let hh = (r * 0.22).max(0.4);
+            if let Some(kr) = KRect::from_xywh(x - r, y - hh, 2.0 * r, 2.0 * hh) {
+                pb.push_rect(kr);
+            }
+        }
+        MarkerShape::VLine => {
+            let hw = (r * 0.22).max(0.4);
+            if let Some(kr) = KRect::from_xywh(x - hw, y - r, 2.0 * hw, 2.0 * r) {
+                pb.push_rect(kr);
+            }
+        }
     }
 }
 
@@ -1061,6 +1095,50 @@ fn draw_marker(
                 LineCap::Round,
             );
         }
+        MarkerShape::HLine => {
+            let sw = edge
+                .map(|(_, w)| w)
+                .unwrap_or((radius * 0.45).max(1.1))
+                .max(0.8);
+            let col = if fill.a > 0.0 {
+                fill
+            } else {
+                edge.map(|(ec, _)| ec).unwrap_or(fill)
+            };
+            stroke_line(
+                surface,
+                cx - radius,
+                cy,
+                cx + radius,
+                cy,
+                col,
+                sw,
+                &[],
+                LineCap::Butt,
+            );
+        }
+        MarkerShape::VLine => {
+            let sw = edge
+                .map(|(_, w)| w)
+                .unwrap_or((radius * 0.45).max(1.1))
+                .max(0.8);
+            let col = if fill.a > 0.0 {
+                fill
+            } else {
+                edge.map(|(ec, _)| ec).unwrap_or(fill)
+            };
+            stroke_line(
+                surface,
+                cx,
+                cy - radius,
+                cx,
+                cy + radius,
+                col,
+                sw,
+                &[],
+                LineCap::Butt,
+            );
+        }
         MarkerShape::HalfCircleLeft => {
             if fill.a > 0.0 {
                 let mut pb = PathBuilder::new();
@@ -1148,6 +1226,8 @@ fn draw_marker(
                 MarkerShape::None
                 | MarkerShape::Plus
                 | MarkerShape::Cross
+                | MarkerShape::HLine
+                | MarkerShape::VLine
                 | MarkerShape::HalfCircleLeft => unreachable!(),
             }
             if let Some(path) = pb.finish() {
@@ -1451,6 +1531,7 @@ fn draw_annotation(
         ann.color.unwrap_or(theme.label_color),
         ann.align,
         ann.valign,
+        ann.linespacing,
         ann.rotation_deg,
         ann.border_color,
         ann.border_width,

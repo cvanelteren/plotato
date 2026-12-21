@@ -167,6 +167,16 @@ fn write_svg_math_runs_inline(
 /// codepoints emit positioned `<tspan>` elements at 70% font size, and multi-line text
 /// splits on `\n` into stacked `<tspan>` chunks vertically centered around `y`.
 pub fn write_svg_text_body(out: &mut String, raw_text: &str, x: f64, font_size: f64) {
+    write_svg_text_body_with_linespacing(out, raw_text, x, font_size, None);
+}
+
+pub fn write_svg_text_body_with_linespacing(
+    out: &mut String,
+    raw_text: &str,
+    x: f64,
+    font_size: f64,
+    linespacing: Option<f64>,
+) {
     let lines = parse_mathtext_lines(raw_text);
     if lines.is_empty() {
         return;
@@ -186,9 +196,11 @@ pub fn write_svg_text_body(out: &mut String, raw_text: &str, x: f64, font_size: 
         .iter()
         .any(|line| line.iter().any(|r| r.style != MathRunStyle::Normal));
 
+    let custom_ls = linespacing.filter(|v| v.is_finite() && *v > 0.0);
+    let ls_em = custom_ls.unwrap_or(1.2);
     let n = lines.len();
     if !has_positioned_scripts {
-        let first_dy = -0.6 * (n.saturating_sub(1) as f64);
+        let first_dy = -0.5 * ls_em * (n.saturating_sub(1) as f64);
         for (idx, line) in lines.iter().enumerate() {
             if idx == 0 {
                 if first_dy.abs() > 1e-6 {
@@ -196,8 +208,10 @@ pub fn write_svg_text_body(out: &mut String, raw_text: &str, x: f64, font_size: 
                 } else {
                     let _ = write!(out, "<tspan x=\"{x:.2}\">");
                 }
-            } else {
+            } else if custom_ls.is_none() {
                 let _ = write!(out, "<tspan x=\"{x:.2}\" dy=\"1.2em\">");
+            } else {
+                let _ = write!(out, "<tspan x=\"{x:.2}\" dy=\"{ls_em:.2}em\">");
             }
             for run in line {
                 write_svg_escaped_text(out, &run.text);
@@ -207,7 +221,7 @@ pub fn write_svg_text_body(out: &mut String, raw_text: &str, x: f64, font_size: 
         return;
     }
 
-    let line_step_pt = 1.2 * font_size;
+    let line_step_pt = ls_em * font_size;
     let first_dy_pt = -0.5 * (n.saturating_sub(1) as f64) * line_step_pt;
     let sub_fs = (font_size * 0.70).max(1.0);
     let mut cur_offset = 0.0_f64;

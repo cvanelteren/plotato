@@ -98,7 +98,7 @@ impl MarkerInstance {
     };
 }
 
-/// Map a [`MarkerShape`] to its WGSL SDF shape identifier (`0..=9`).
+/// Map a [`MarkerShape`] to its WGSL SDF shape identifier (`0..=11`).
 #[inline]
 pub fn marker_shape_id(shape: MarkerShape) -> Option<u32> {
     match shape {
@@ -113,6 +113,8 @@ pub fn marker_shape_id(shape: MarkerShape) -> Option<u32> {
         MarkerShape::Star => Some(7),
         MarkerShape::Hexagon => Some(8),
         MarkerShape::HalfCircleLeft => Some(9),
+        MarkerShape::HLine => Some(10),
+        MarkerShape::VLine => Some(11),
     }
 }
 
@@ -457,6 +459,18 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
             sd = max(sd_circle, p.x);
             sd_ring = sd_circle;
             use_custom_ring = true;
+        }
+        case 10u: {
+            // HLine ("_")
+            let sw_half = 0.5 * max(max(r * 0.45, in.edge_width), 0.8);
+            sd = sd_box(p, vec2<f32>(r, sw_half));
+            stroke_only = true;
+        }
+        case 11u: {
+            // VLine ("|")
+            let sw_half = 0.5 * max(max(r * 0.45, in.edge_width), 0.8);
+            sd = sd_box(p, vec2<f32>(sw_half, r));
+            stroke_only = true;
         }
         default: {
             sd = length(p) - r;

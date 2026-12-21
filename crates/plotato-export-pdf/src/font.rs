@@ -11,8 +11,8 @@ use krilla::surface::Surface;
 use krilla::text::{Font, TextDirection};
 use plotato_layout::PositionedText;
 use plotato_style::{
-    Color, FontWeight, MathRun, MathRunStyle, TextAlign, TextVAlign, estimate_text_size,
-    parse_mathtext_lines, valign_center_y,
+    Color, DEFAULT_LINESPACING, FontWeight, MathRun, MathRunStyle, TextAlign, TextVAlign,
+    estimate_text_size, parse_mathtext_lines, valign_center_y_with_linespacing,
 };
 
 use crate::PdfError;
@@ -554,6 +554,7 @@ pub(crate) fn draw_annotation_styled(
     color: Color,
     align: TextAlign,
     valign: TextVAlign,
+    linespacing: Option<f64>,
     rotation_deg: f64,
     border_color: Option<Color>,
     border_width: f64,
@@ -573,9 +574,12 @@ pub(crate) fn draw_annotation_styled(
     }
 
     let n_lines = lines.len().max(1);
-    let line_height = font_size * 1.22;
+    let ls = linespacing
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(DEFAULT_LINESPACING);
+    let line_height = font_size * ls;
     let total_offset = (n_lines.saturating_sub(1) as f64) * 0.5 * line_height;
-    let cy = valign_center_y(y, valign, font_size, n_lines);
+    let cy = valign_center_y_with_linespacing(y, valign, font_size, n_lines, ls);
     let max_w = lines
         .iter()
         .map(|line| fonts.measure_runs_width(line, font_size, weight))

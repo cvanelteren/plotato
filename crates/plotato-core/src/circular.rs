@@ -107,6 +107,7 @@ fn push_annotation(
         align,
         valign: Default::default(),
         font_weight: Default::default(),
+        linespacing: None,
         in_axes_fraction: false,
         rotation_deg,
         border_color: None,

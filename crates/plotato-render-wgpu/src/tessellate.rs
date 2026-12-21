@@ -675,6 +675,24 @@ impl MeshBuilder2D {
                     self.push_ring(cx, cy, r, edgewidth, segs, sc);
                 }
             }
+            MarkerShape::HLine => {
+                let sw = (r * 0.45).max(edgewidth).max(0.8);
+                let col = if has_fill {
+                    fill_col
+                } else {
+                    stroke_col.unwrap_or(fill_col)
+                };
+                self.push_line_segment(cx - r, cy, cx + r, cy, sw, col);
+            }
+            MarkerShape::VLine => {
+                let sw = (r * 0.45).max(edgewidth).max(0.8);
+                let col = if has_fill {
+                    fill_col
+                } else {
+                    stroke_col.unwrap_or(fill_col)
+                };
+                self.push_line_segment(cx, cy - r, cx, cy + r, sw, col);
+            }
         }
     }
 
@@ -1383,6 +1401,7 @@ fn tessellate_axes_recursive(
                 border_color: if border { Some(Color::WHITE) } else { None },
                 border_width_pt: if border { border_w } else { 0.0 },
                 bbox: text_bbox,
+                linespacing: None,
             });
         };
     if let Some(xl) = &al.xlabel {
@@ -1502,6 +1521,7 @@ pub(crate) fn push_positioned_label(labels: &mut Vec<TextLabel>, pt: &Positioned
         border_color: None,
         border_width_pt: 0.0,
         bbox: None,
+        linespacing: None,
     });
 }
 
@@ -1578,13 +1598,24 @@ fn collect_annotations(sb: &mut SceneBuilder<'_>, ax: &AxesSpec, al: &AxesLayout
                     0.0
                 };
                 let n_lines = ann.text.split('\n').count().max(1);
-                let cy_offset = plotato_style::valign_center_y(0.0, ann.valign, fs, n_lines);
+                let ls = ann
+                    .linespacing
+                    .filter(|v| v.is_finite() && *v > 0.0)
+                    .unwrap_or(plotato_style::DEFAULT_LINESPACING);
+                let cy_offset = plotato_style::valign_center_y_with_linespacing(
+                    0.0, ann.valign, fs, n_lines, ls,
+                );
                 let (sin_t, cos_t) = rot.to_radians().sin_cos();
                 let rotate_pt = |lx: f64, ly: f64| -> (f64, f64) {
                     (px + lx * cos_t - ly * sin_t, py + lx * sin_t + ly * cos_t)
                 };
                 if ann.bbox_facecolor.is_some() || ann.bbox_edgecolor.is_some() {
-                    let (tw, th) = crate::text::measure_text_box_pt(&ann.text, fs, ann.font_weight);
+                    let (tw, th) = crate::text::measure_text_box_pt_with_linespacing(
+                        &ann.text,
+                        fs,
+                        ann.font_weight,
+                        ls,
+                    );
                     let pad = if ann.bbox_pad.is_finite() && ann.bbox_pad > 0.0 {
                         ann.bbox_pad
                     } else {
@@ -1639,6 +1670,7 @@ fn collect_annotations(sb: &mut SceneBuilder<'_>, ax: &AxesSpec, al: &AxesLayout
                         0.0
                     },
                     bbox: None,
+                    linespacing: ann.linespacing,
                 });
             }
         }
@@ -2437,6 +2469,7 @@ pub(crate) fn tessellate_cartesian_ticks(
                 border_color: None,
                 border_width_pt: 0.0,
                 bbox: None,
+                linespacing: None,
             });
         }
     }
@@ -2516,6 +2549,7 @@ pub(crate) fn tessellate_cartesian_ticks(
                 border_color: None,
                 border_width_pt: 0.0,
                 bbox: None,
+                linespacing: None,
             });
         }
     }
@@ -5350,6 +5384,7 @@ fn tessellate_axes_3d(
                     border_color: None,
                     border_width_pt: 0.0,
                     bbox: None,
+                    linespacing: None,
                 });
             }
         }
@@ -5385,6 +5420,7 @@ fn tessellate_axes_3d(
                     border_color: None,
                     border_width_pt: 0.0,
                     bbox: None,
+                    linespacing: None,
                 });
             }
         }
@@ -5425,6 +5461,7 @@ fn tessellate_axes_3d(
                     border_color: None,
                     border_width_pt: 0.0,
                     bbox: None,
+                    linespacing: None,
                 });
             }
         }
@@ -5449,6 +5486,7 @@ fn tessellate_axes_3d(
                 border_color: None,
                 border_width_pt: 0.0,
                 bbox: None,
+                linespacing: None,
             });
         }
     }
@@ -6288,6 +6326,7 @@ fn tessellate_colorbar(
                         border_color: None,
                         border_width_pt: 0.0,
                         bbox: None,
+                        linespacing: None,
                     });
                 }
             }
@@ -6311,6 +6350,7 @@ fn tessellate_colorbar(
                         border_color: None,
                         border_width_pt: 0.0,
                         bbox: None,
+                        linespacing: None,
                     });
                 }
             }
@@ -6334,6 +6374,7 @@ fn tessellate_colorbar(
                         border_color: None,
                         border_width_pt: 0.0,
                         bbox: None,
+                        linespacing: None,
                     });
                 }
             }
@@ -6357,6 +6398,7 @@ fn tessellate_colorbar(
                         border_color: None,
                         border_width_pt: 0.0,
                         bbox: None,
+                        linespacing: None,
                     });
                 }
             }
@@ -6604,6 +6646,7 @@ fn tessellate_legend(
                 border_color: None,
                 border_width_pt: 0.0,
                 bbox: None,
+                linespacing: None,
             });
         }
     }
@@ -6963,5 +7006,6 @@ fn tessellate_wcs_scalebar(
         border_color: None,
         border_width_pt: 0.0,
         bbox: None,
+        linespacing: None,
     });
 }

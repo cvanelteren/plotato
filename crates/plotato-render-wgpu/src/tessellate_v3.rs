@@ -998,6 +998,7 @@ pub(crate) fn tessellate_secondary_axes(sb: &mut SceneBuilder<'_>, ax: &AxesSpec
                             border_color: None,
                             border_width_pt: 0.0,
                             bbox: None,
+                            linespacing: None,
                         });
                     }
                 }
@@ -1022,6 +1023,7 @@ pub(crate) fn tessellate_secondary_axes(sb: &mut SceneBuilder<'_>, ax: &AxesSpec
                             border_color: None,
                             border_width_pt: 0.0,
                             bbox: None,
+                            linespacing: None,
                         });
                     }
                 }
@@ -1046,6 +1048,7 @@ pub(crate) fn tessellate_secondary_axes(sb: &mut SceneBuilder<'_>, ax: &AxesSpec
                             border_color: None,
                             border_width_pt: 0.0,
                             bbox: None,
+                            linespacing: None,
                         });
                     }
                 }
@@ -1070,6 +1073,7 @@ pub(crate) fn tessellate_secondary_axes(sb: &mut SceneBuilder<'_>, ax: &AxesSpec
                             border_color: None,
                             border_width_pt: 0.0,
                             bbox: None,
+                            linespacing: None,
                         });
                     }
                 }
@@ -2039,6 +2043,7 @@ pub(crate) fn tessellate_axes_taylor(
                 border_color: None,
                 border_width_pt: 0.0,
                 bbox: None,
+                linespacing: None,
             });
         }
     }
@@ -2060,6 +2065,7 @@ pub(crate) fn tessellate_axes_taylor(
             border_color: None,
             border_width_pt: 0.0,
             bbox: None,
+            linespacing: None,
         });
     }
 
@@ -2143,6 +2149,7 @@ pub(crate) fn tessellate_axes_taylor(
                     border_color: None,
                     border_width_pt: 0.0,
                     bbox: None,
+                    linespacing: None,
                 });
             }
         }
@@ -2539,6 +2546,7 @@ pub(crate) fn tessellate_axes_taylor(
             border_color: None,
             border_width_pt: 0.0,
             bbox: None,
+            linespacing: None,
         });
 
         if has_neg_x && t.value > 1e-12 {
@@ -2564,6 +2572,7 @@ pub(crate) fn tessellate_axes_taylor(
                 border_color: None,
                 border_width_pt: 0.0,
                 bbox: None,
+                linespacing: None,
             });
         } else if quadrant == 1 && t.value > 1e-12 {
             // Left vertical spine tick for quadrant == 1
@@ -2588,6 +2597,7 @@ pub(crate) fn tessellate_axes_taylor(
                 border_color: None,
                 border_width_pt: 0.0,
                 bbox: None,
+                linespacing: None,
             });
         }
     }

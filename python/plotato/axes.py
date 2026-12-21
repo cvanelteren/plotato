@@ -11603,6 +11603,7 @@ class Axes:
         verticalalignment: str | None = None,
         weight: str | None = None,
         fontweight: str | None = None,
+        linespacing: float | None = None,
         align: str | None = None,
         transform: Any = None,
         in_axes_fraction: bool | None = None,
@@ -11713,6 +11714,7 @@ class Axes:
             align=eff_align,
             valign=eff_valign,
             font_weight=str(eff_weight) if eff_weight is not None else None,
+            linespacing=float(linespacing) if linespacing is not None else None,
             in_axes_fraction=frac,
             **style_kw,
         )
@@ -11809,6 +11811,7 @@ class Axes:
         verticalalignment: str | None = None,
         weight: str | None = None,
         fontweight: str | None = None,
+        linespacing: float | None = None,
         align: str | None = None,
         transform: Any = None,
         in_axes_fraction: bool = False,
@@ -11950,6 +11953,7 @@ class Axes:
                 ha=eff_ha,
                 va=eff_va,
                 font_weight=eff_weight,
+                linespacing=float(linespacing) if linespacing is not None else None,
                 bbox_kw=style_kw if style_kw else None,
             )
             return self
@@ -11964,6 +11968,7 @@ class Axes:
             align=eff_ha,
             valign=eff_va,
             font_weight=eff_weight,
+            linespacing=float(linespacing) if linespacing is not None else None,
             in_axes_fraction=eff_in_axes_frac,
             **style_kw,
         )

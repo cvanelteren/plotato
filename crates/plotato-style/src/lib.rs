@@ -20,8 +20,8 @@ pub use mathtext::{
     parse_mathtext_runs,
 };
 pub use theme::{
-    FontWeight, HatchPattern, LineStyle, MarkerShape, SpineVisibility, TextAlign, TextVAlign,
-    Theme, TickDirection, valign_center_y,
+    DEFAULT_LINESPACING, FontWeight, HatchPattern, LineStyle, MarkerShape, SpineVisibility,
+    TextAlign, TextVAlign, Theme, TickDirection, valign_center_y, valign_center_y_with_linespacing,
 };
 
 /// Convert inches to typographic points (`1 in = 72 pt`).
@@ -54,10 +54,24 @@ pub fn pt_to_px(pt: f64, dpi: f64) -> f64 {
 /// Strings containing `$` are measured after [`format_mathtext`] conversion so layout
 /// reserves the exact rendered width rather than raw LaTeX command length.
 pub fn estimate_text_size(text: &str, font_size_pt: f64, bold: bool) -> (f64, f64) {
+    estimate_text_size_with_linespacing(text, font_size_pt, bold, DEFAULT_LINESPACING)
+}
+
+pub fn estimate_text_size_with_linespacing(
+    text: &str,
+    font_size_pt: f64,
+    bold: bool,
+    linespacing: f64,
+) -> (f64, f64) {
     if text.is_empty() {
         return (0.0, font_size_pt);
     }
     let bold_factor = if bold { 1.06 } else { 1.0 };
+    let ls = if linespacing.is_finite() && linespacing > 0.0 {
+        linespacing
+    } else {
+        DEFAULT_LINESPACING
+    };
     let lines = mathtext::parse_mathtext_lines(text);
     if lines.is_empty() {
         return (0.0, font_size_pt);
@@ -91,7 +105,7 @@ pub fn estimate_text_size(text: &str, font_size_pt: f64, bold: bool) -> (f64, f6
             max_line_w = w;
         }
     }
-    let height = (lines.len().max(1) as f64) * font_size_pt * 1.22;
+    let height = (lines.len().max(1) as f64) * font_size_pt * ls;
     (max_line_w, height)
 }
 
