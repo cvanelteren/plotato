@@ -1,5 +1,6 @@
 //! Standalone CLI viewer for Plotato `.json` `FigureSpec` files.
 
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use plotato_core::FigureSpec;
@@ -9,6 +10,8 @@ fn main() -> ExitCode {
     let mut path: Option<String> = None;
     let mut title: Option<String> = None;
     let mut delete_after_read = false;
+    let mut watch = false;
+    let mut cleanup_on_exit = false;
 
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -18,6 +21,12 @@ fn main() -> ExitCode {
             "--delete" => {
                 delete_after_read = true;
             }
+            "--watch" => {
+                watch = true;
+            }
+            "--cleanup-on-exit" => {
+                cleanup_on_exit = true;
+            }
             other if path.is_none() => {
                 path = Some(other.to_string());
             }
@@ -26,7 +35,9 @@ fn main() -> ExitCode {
     }
 
     let Some(path) = path else {
-        eprintln!("Usage: plotato-view <figure_spec.json> [--title <title>] [--delete]");
+        eprintln!(
+            "Usage: plotato-view <figure_spec.json> [--title <title>] [--delete] [--watch] [--cleanup-on-exit]"
+        );
         return ExitCode::FAILURE;
     };
 
@@ -38,7 +49,7 @@ fn main() -> ExitCode {
         }
     };
 
-    if delete_after_read {
+    if delete_after_read && !watch {
         let _ = std::fs::remove_file(&path);
     }
 
@@ -51,7 +62,20 @@ fn main() -> ExitCode {
     };
 
     let window_title = title.as_deref().unwrap_or("Plotato Viewer");
-    if let Err(err) = plotato_window::show_figure(spec, Some(window_title)) {
+    let watch_path = watch.then(|| PathBuf::from(&path));
+    let effective_cleanup = cleanup_on_exit || (watch && delete_after_read);
+    let result = plotato_window::show_figure_watching(
+        spec,
+        Some(window_title),
+        watch_path,
+        effective_cleanup,
+    );
+
+    if !watch && cleanup_on_exit {
+        let _ = std::fs::remove_file(&path);
+    }
+
+    if let Err(err) = result {
         eprintln!("Failed to display figure: {err}");
         return ExitCode::FAILURE;
     }
