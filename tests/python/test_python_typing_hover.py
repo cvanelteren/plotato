@@ -96,7 +96,6 @@ def test_import_stays_lazy_and_fast() -> None:
     )
     env = os.environ.copy()
     env["PLOTATO_NO_RC"] = "1"
-    env["PYTHONPATH"] = str(REPO_ROOT / "python")
     proc = subprocess.run(
         [sys.executable, "-c", code],
         capture_output=True,
