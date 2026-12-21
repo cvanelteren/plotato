@@ -7,9 +7,29 @@ const headings = [
   { slug: "overview", text: "Pure-Rust cartography without Cartopy" },
   { slug: "choropleth-routes", text: "Country choropleths, GeoJSON, and great-circle routes" },
   { slug: "basemaps-tissot", text: "Basemap presets, Tissot indicatrices, and map overlays" },
+  { slug: "hawkeye", text: "Regional hawkeye locator insets" },
   { slug: "languages", text: "Python, Rust, Julia, and C99 API" },
   { slug: "reference", text: "Basemap presets and cartographic reference" },
 ];
+
+const hawkeyeCode = `import plotato as plt
+
+fig, ax = plt.subplots(proj="merc", figsize=(7.4, 6.0))
+ax.format(
+    basemap="physical",
+    lonlim=(-12.0, 30.0),
+    latlim=(35.0, 64.0),
+    lonlabels="b",
+    latlabels="l",
+    title="European Rail & Clean Grid Corridor with Hawkeye Locator Globe",
+)
+ax.choropleth(eu_scores, country=True, cmap="Viridis", vmin=45.0, vmax=100.0, colorbar="r")
+ax.great_circle(4.90, 52.37, 13.40, 52.52, color="#e11d48", n_arrows=0)
+
+# Add an orthographic locator globe highlighting the regional map extent
+ax.hawkeye((-12.0, 30.0, 35.0, 64.0), proj="ortho", bounds=[0.02, 0.58, 0.27, 0.39], box_color="#e11d48")
+ax.geo_scalebar(x=0.05, y=0.06, length=1000.0, units="km")
+ax.north_arrow(x=0.94, y=0.87)`;
 
 const choroplethRoutesCode = `import plotato as plt
 
@@ -381,6 +401,30 @@ int main(void) {
   </figure>
 
   <Code code={basemapsTissotCode} lang="python" theme="github-dark-dimmed" />
+
+  <h2 id="hawkeye">Regional hawkeye locator insets</h2>
+  <p>
+    Call <code>ax.hawkeye(extent, proj="ortho")</code> to place a geographic locator globe or overview
+    inset inside a regional map. Pass a 4-tuple <code>(lon0, lon1, lat0, lat1)</code> to outline the
+    study region, or a 2-tuple <code>(lon, lat)</code> to mark a site with optional leader lines.
+  </p>
+
+  <figure class="plt-geo-plate plt-wide">
+    <img
+      src={withBase("/generated/geo_hawkeye_europe.svg")}
+      alt="Regional European map with an orthographic hawkeye locator globe in the upper-left corner"
+      loading="lazy"
+      decoding="async"
+      class="plt-geo-svg"
+    />
+    <figcaption class="plt-geo-caption">
+      <strong>Regional map with hawkeye locator globe:</strong> Mercator country choropleth, great-circle
+      corridors, geodesic scalebar, north arrow, and an orthographic <code>ax.hawkeye(...)</code> globe
+      framing the European extent.
+    </figcaption>
+  </figure>
+
+  <Code code={hawkeyeCode} lang="python" theme="github-dark-dimmed" />
 
   <h2 id="languages">Python, Rust, Julia, and C99 API</h2>
   <p>
