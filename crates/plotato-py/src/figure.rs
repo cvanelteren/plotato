@@ -3687,7 +3687,8 @@ impl FigureHandle {
         alpha = 0.75,
         label = None,
         labels = None,
-        zorder = None
+        zorder = None,
+        side = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_violinplot(
@@ -3705,6 +3706,7 @@ impl FigureHandle {
         label: Option<String>,
         labels: Option<Vec<Option<String>>>,
         zorder: Option<i32>,
+        side: Option<&str>,
     ) -> PyResult<()> {
         let raw_groups = extract_grouped_1d(groups)?;
         let n = raw_groups.len();
@@ -3738,6 +3740,11 @@ impl FigureHandle {
             })
             .collect();
 
+        let parsed_side = match side {
+            Some(s) => plotato_core::ViolinSide::from_name(s)
+                .map_err(|e| PyValueError::new_err(e.to_string()))?,
+            None => plotato_core::ViolinSide::Both,
+        };
         let ax = self.axes_mut(axes_id)?;
         let z = zorder.unwrap_or(ax.series.len() as i32);
         ax.series.push(SeriesSpec::ViolinPlot {
@@ -3745,6 +3752,7 @@ impl FigureHandle {
             positions: pos,
             width,
             horizontal,
+            side: parsed_side,
             show_box,
             show_median,
             color: col,
@@ -4252,7 +4260,9 @@ impl FigureHandle {
         category_centers = None,
         colors = None,
         edgecolor = None,
-        zorder = None
+        zorder = None,
+        side = None,
+        split = false
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_grouped_violin(
@@ -4270,6 +4280,8 @@ impl FigureHandle {
         colors: Option<Vec<String>>,
         edgecolor: Option<&str>,
         zorder: Option<i32>,
+        side: Option<&str>,
+        split: bool,
     ) -> PyResult<()> {
         let raw_hues = extract_grouped_2d(hue_groups)?;
         if raw_hues.len() != hue_labels.len() {
@@ -4315,9 +4327,16 @@ impl FigureHandle {
             .map(|(lbl, slices)| (lbl.as_str(), slices.as_slice()))
             .collect();
 
+        let parsed_side = match side {
+            Some(s) => plotato_core::ViolinSide::from_name(s)
+                .map_err(|e| PyValueError::new_err(e.to_string()))?,
+            None => plotato_core::ViolinSide::Both,
+        };
         let cfg = GroupedViolinConfig {
             group_width,
             horizontal,
+            side: parsed_side,
+            split,
             show_box,
             show_median,
             alpha,

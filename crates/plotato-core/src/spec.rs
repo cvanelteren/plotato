@@ -2233,6 +2233,30 @@ pub struct BoxGroupData {
     pub values: Vec<f64>,
 }
 
+/// Which side(s) of a violin KDE body to draw (`"both"`, `"low"`, or `"high"`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ViolinSide {
+    #[default]
+    Both,
+    Low,
+    High,
+}
+
+impl ViolinSide {
+    /// Parse a side string (`"both"|"full"`, `"low"|"left"|"bottom"`, `"high"|"right"|"top"`).
+    pub fn from_name(name: &str) -> Result<Self, CoreError> {
+        match name.trim().to_ascii_lowercase().as_str() {
+            "both" | "full" => Ok(Self::Both),
+            "low" | "left" | "bottom" | "neg" | "negative" => Ok(Self::Low),
+            "high" | "right" | "top" | "pos" | "positive" => Ok(Self::High),
+            other => Err(CoreError::InvalidSpec(format!(
+                "invalid violin side {other:?}; expected 'both', 'low', or 'high'"
+            ))),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ViolinGroupData {
     pub label: Option<String>,
@@ -2328,6 +2352,8 @@ pub enum SeriesSpec {
         positions: Vec<f64>,
         width: f64,
         horizontal: bool,
+        #[serde(default)]
+        side: ViolinSide,
         show_box: bool,
         show_median: bool,
         color: Color,

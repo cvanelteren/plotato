@@ -391,6 +391,16 @@ impl<'a> AxesHandle<'a> {
 
     /// Add a violin distribution series from pre-built [`ViolinGroupData`] groups.
     pub fn violin(&mut self, groups: Vec<ViolinGroupData>, label: Option<&str>) -> &mut Self {
+        self.violin_with_side(groups, plotato_core::ViolinSide::Both, label)
+    }
+
+    /// Add a violin distribution series drawing either both halves or a single half (`Low` / `High`).
+    pub fn violin_with_side(
+        &mut self,
+        groups: Vec<ViolinGroupData>,
+        side: plotato_core::ViolinSide,
+        label: Option<&str>,
+    ) -> &mut Self {
         let theme = self.spec.effective_theme();
         let ax = self.spec_mut();
         let color = ax.next_cycle_color(&theme);
@@ -401,6 +411,7 @@ impl<'a> AxesHandle<'a> {
             positions,
             width: 0.7,
             horizontal: false,
+            side,
             show_box: true,
             show_median: true,
             color,

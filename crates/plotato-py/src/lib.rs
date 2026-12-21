@@ -750,6 +750,7 @@ mod tests {
                 Some("Vio".into()),
                 None,
                 None,
+                None,
             )
             .unwrap();
 
@@ -5208,6 +5209,8 @@ fmt_obj = CustomFmt()
                 None,
                 None,
                 None,
+                None,
+                false,
             )
             .unwrap();
 

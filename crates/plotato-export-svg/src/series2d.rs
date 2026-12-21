@@ -177,6 +177,7 @@ pub fn render_series_2d(
             positions,
             width,
             horizontal,
+            side,
             show_box,
             show_median,
             color,
@@ -190,6 +191,7 @@ pub fn render_series_2d(
                 positions,
                 *width,
                 *horizontal,
+                *side,
                 *show_box,
                 *show_median,
                 *color,
@@ -1080,6 +1082,7 @@ fn render_violinplot(
     positions: &[f64],
     width: f64,
     horizontal: bool,
+    side: plotato_core::ViolinSide,
     show_box: bool,
     show_median: bool,
     color: Color,
@@ -1120,14 +1123,20 @@ fn render_violinplot(
 
         let mut pts = Vec::with_capacity(stats.grid.len() * 2);
         for (&g, &d) in stats.grid.iter().zip(stats.density.iter()) {
-            let off = (d / max_d) * hw;
-            if let Some(pt) = map_pv(pos + off, g) {
+            let off_hi = match side {
+                plotato_core::ViolinSide::Low => 0.0,
+                plotato_core::ViolinSide::Both | plotato_core::ViolinSide::High => (d / max_d) * hw,
+            };
+            if let Some(pt) = map_pv(pos + off_hi, g) {
                 pts.push(pt);
             }
         }
         for (&g, &d) in stats.grid.iter().zip(stats.density.iter()).rev() {
-            let off = (d / max_d) * hw;
-            if let Some(pt) = map_pv(pos - off, g) {
+            let off_lo = match side {
+                plotato_core::ViolinSide::High => 0.0,
+                plotato_core::ViolinSide::Both | plotato_core::ViolinSide::Low => (d / max_d) * hw,
+            };
+            if let Some(pt) = map_pv(pos - off_lo, g) {
                 pts.push(pt);
             }
         }
@@ -1159,15 +1168,20 @@ fn render_violinplot(
         }
 
         let bs = &stats.box_stats;
+        let inner_hw = hw * 0.14;
+        let (box_lo, box_hi, center_pos) = match side {
+            plotato_core::ViolinSide::Both => (pos - inner_hw, pos + inner_hw, pos),
+            plotato_core::ViolinSide::Low => (pos - inner_hw, pos, pos - 0.5 * inner_hw),
+            plotato_core::ViolinSide::High => (pos, pos + inner_hw, pos + 0.5 * inner_hw),
+        };
         if show_box {
-            if let (Some((x0, y0)), Some((x1, y1))) =
-                (map_pv(pos, bs.min_whisker), map_pv(pos, bs.max_whisker))
-            {
+            if let (Some((x0, y0)), Some((x1, y1))) = (
+                map_pv(center_pos, bs.min_whisker),
+                map_pv(center_pos, bs.max_whisker),
+            ) {
                 push_simple_line(out, x0, y0, x1, y1, edgecolor, stroke_w, edge_alpha);
             }
-            let inner_hw = hw * 0.14;
-            if let (Some((x0, y0)), Some((x1, y1))) =
-                (map_pv(pos - inner_hw, bs.q1), map_pv(pos + inner_hw, bs.q3))
+            if let (Some((x0, y0)), Some((x1, y1))) = (map_pv(box_lo, bs.q1), map_pv(box_hi, bs.q3))
             {
                 let (rx, ry, mut rw, mut rh) =
                     (x0.min(x1), y0.min(y1), (x1 - x0).abs(), (y1 - y0).abs());
@@ -1190,7 +1204,7 @@ fn render_violinplot(
             }
         }
 
-        if show_median && let Some((mx, my)) = map_pv(pos, bs.median) {
+        if show_median && let Some((mx, my)) = map_pv(center_pos, bs.median) {
             push_marker(
                 out,
                 MarkerShape::Circle,
