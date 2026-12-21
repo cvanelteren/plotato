@@ -19,9 +19,9 @@ savefig(fig, "signals.svg")
 """
 module Plotato
 
-using Artifacts
 using Dates
 using Libdl
+using plotato_ffi_jll
 
 export Figure,
     Axes,
@@ -163,18 +163,16 @@ const _RETIRED_LIB_HANDLES = Ptr{Cvoid}[]
 const _HANDLES_CREATED = Ref{Bool}(false)
 const _SYM_CACHE = Dict{Symbol, Ptr{Cvoid}}()
 
-function _artifact_lib_path(libname::String)::Union{String, Nothing}
-    toml = normpath(joinpath(@__DIR__, "..", "Artifacts.toml"))
-    isfile(toml) || return nothing
+function _jll_lib_path()::Union{String, Nothing}
     try
-        hash = artifact_hash("plotato_ffi", toml)
-        hash === nothing && return nothing
-        dir = artifact_path(hash)
-        cand = joinpath(dir, "lib", libname)
-        return isfile(cand) ? cand : nothing
+        if plotato_ffi_jll.is_available()
+            cand = plotato_ffi_jll.get_libplotato_ffi_path()
+            return (!isempty(cand) && isfile(cand)) ? cand : nothing
+        end
     catch
         return nothing
     end
+    return nothing
 end
 
 function _default_lib_candidates()::Vector{String}
@@ -193,9 +191,9 @@ function _default_lib_candidates()::Vector{String}
     end
     push!(candidates, joinpath(repo_root, "target", "release", libname))
     push!(candidates, joinpath(repo_root, "target", "debug", libname))
-    art = _artifact_lib_path(libname)
-    if art !== nothing
-        push!(candidates, art)
+    jll = _jll_lib_path()
+    if jll !== nothing
+        push!(candidates, jll)
     end
     push!(candidates, libname)
     return candidates
