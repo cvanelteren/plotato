@@ -61,18 +61,60 @@ ax.set_title("Sensor response")`,
   },
   {
     id: "colorbar",
-    title: "Outer fig.colorbar(m, loc=\"r\")",
-    note: "Plotato reserves outer guide space during layout so colorbars never collide with adjacent panels or tick labels.",
+    title: "Outer fig.colorbar(m, loc=\"r\") and contourf(extend=...)",
+    note: "Plotato reserves outer guide space during layout so colorbars do not collide with adjacent panels. Filled contours honor extend=\"min\", \"max\", and \"both\" across SVG, PDF, and wgpu.",
     leftTitle: "Matplotlib",
     leftCode: `from mpl_toolkits.axes_grid1 import make_axes_locatable
 
-m = ax.contourf(X, Y, Z, levels=11, cmap="coolwarm")
+m = ax.contourf(X, Y, Z, levels=11, cmap="coolwarm", extend="both")
 divider = make_axes_locatable(ax)
 cax = divider.append_axes("right", size="5%", pad=0.08)
 fig.colorbar(m, cax=cax, label="potential")`,
     rightTitle: "Plotato",
-    rightCode: `m = ax.contourf(X, Y, Z, levels=11, cmap="IceFire")
+    rightCode: `m = ax.contourf(X, Y, Z, levels=11, cmap="IceFire", extend="both")
 fig.colorbar(m, loc="r", label="potential")`,
+  },
+  {
+    id: "pandas-backend",
+    title: "Pandas plotting backend and data= + hue=",
+    note: "Switch pandas to Plotato with one option, or pass Polars, PyArrow, DuckDB, and xarray tables directly with data= and hue=.",
+    leftTitle: "Matplotlib + pandas",
+    leftCode: `import pandas as pd
+import matplotlib.pyplot as plt
+
+ax = df.plot(kind="line", title="Station readings")
+ax.figure.savefig("station.svg")`,
+    rightTitle: "Plotato",
+    rightCode: `import pandas as pd
+import plotato as plt
+
+pd.options.plotting.backend = "plotato"
+ax = df.plot(kind="line", title="Station readings")
+ax.figure.save("station.svg")`,
+  },
+  {
+    id: "datetime",
+    title: "DateTime axes and formatters",
+    note: "Plotato converts datetime, np.datetime64, and pd.Timestamp arrays and scalars automatically, and formats date ticks in Rust with strftime patterns and timezone offsets.",
+    leftTitle: "Matplotlib",
+    leftCode: `import matplotlib.dates as mdates
+import matplotlib.pyplot as plt
+
+fig, ax = plt.subplots()
+ax.plot(dates, vals)
+ax.xaxis.set_major_locator(mdates.MonthLocator())
+ax.xaxis.set_major_formatter(mdates.DateFormatter("%b %Y"))
+ax.axvline(dt.date(2025, 3, 1), color="red")`,
+    rightTitle: "Plotato",
+    rightCode: `import plotato as plt
+
+fig, ax = plt.subplots()
+ax.plot(dates, vals)
+ax.format(
+    xlocator=plt.DateLocator("month"),
+    xformatter="%b %Y",
+)
+ax.axvline(dt.date(2025, 3, 1), color="red")`,
   },
   {
     id: "geo",
@@ -230,9 +272,24 @@ const parityRows = [
     notes: "volcano, forest, qqplot, bland_altman, parallel_coords, radar, raincloud, ridgeline, beeswarm, violin, box, graph, chord_diagram, sankey, treemap, and phylogeny are built in.",
   },
   {
+    area: "DataFrames and pandas backend",
+    status: "Works identically",
+    notes: "Set pd.options.plotting.backend = \"plotato\" for df.plot(), or pass pandas, Polars, PyArrow, DuckDB, and xarray tables via data= and hue=. Julia accepts duck-typed Tables.jl and DataFrames.jl tables.",
+  },
+  {
+    area: "DateTime axes and ticks",
+    status: "Works identically",
+    notes: "Python datetime, np.datetime64, and pd.Timestamp work in plot(), xlim, axvline(), and annotations with DateLocator, DateFormatter, and ConciseDateFormatter. Rust supports chrono plot_dates() and xdate_format(). Julia supports Dates.Date and Dates.DateTime.",
+  },
+  {
     area: "Geo, polar, 3D, Taylor, ternary, WCS",
     status: "Works identically",
-    notes: "42 map projections in plotato-geo, polar, 3D surfaces, Taylor diagrams, ternary simplexes, and Astropy WCS.",
+    notes: "42 map projections in plotato-geo (including Barbs, StreamPlot, FillBetween, TriContour, TriColor, and HexBin), polar (including ErrorBar, Stem, Contour, and Quiver), contourf(extend=...), 3D surfaces, Taylor diagrams, ternary simplexes, and Astropy WCS.",
+  },
+  {
+    area: "Rust, Julia, and C99 ergonomics",
+    status: "Works identically",
+    notes: "Rust adds twinx(), twiny(), panel(), inset(), contourf(), share_x(), wspace(), and spanning legends/colorbars. Julia adds Dates, duck-typed tables, contourf!(), and series_colorbar!(). C99 adds styled options structs and plotato_add_series_colorbar().",
   },
   {
     area: "Rendering backends",

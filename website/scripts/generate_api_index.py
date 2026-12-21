@@ -1084,6 +1084,89 @@ if (html.ptr != NULL) {
 plotato_figure_free(fig);""",
         "returns": "PlotatoBuffer holding UTF-8 HTML fragment bytes.",
     },
+    "plt.pandas_backend": {
+        "notes": "Registers Plotato as a native pandas plotting backend via pd.options.plotting.backend = 'plotato'. Supports line, bar, barh, hist, box, kde, density, area, pie, scatter, and hexbin.",
+        "example": """import pandas as pd
+import plotato as plt
+
+pd.options.plotting.backend = "plotato"
+
+df = pd.DataFrame({
+    "temp": [18.2, 19.5, 21.0, 20.4],
+    "humid": [55.0, 52.0, 48.0, 51.0],
+})
+ax = df.plot(kind="line", title="Station readings")
+ax.figure.save("pandas_backend.svg")""",
+        "returns": "Module implementing pandas plotting backend hooks.",
+    },
+    "plt.DateFormatter": {
+        "notes": "Formats Unix-seconds datetime ticks natively in Rust using strftime patterns and an optional UTC timezone offset in seconds.",
+        "example": """import datetime as dt
+import plotato as plt
+
+dates = [dt.datetime(2025, 1, 1, h) for h in range(0, 18, 3)]
+fig, ax = plt.subplots(refwidth=3.8)
+ax.plot(dates, [1.2, 1.8, 2.5, 2.1, 1.9, 2.6])
+ax.format(xformatter=plt.DateFormatter("%H:%M", tz_offset_secs=3600))
+fig.save("date_formatter.svg")""",
+        "returns": "DateFormatter instance.",
+    },
+    "plt.ConciseDateFormatter": {
+        "notes": "Adaptive calendar-aware datetime formatter that switches precision across years, months, days, and hours with optional timezone offset.",
+        "example": """import datetime as dt
+import plotato as plt
+
+dates = [dt.date(2025, m, 1) for m in range(1, 7)]
+fig, ax = plt.subplots(refwidth=3.8)
+ax.plot(dates, [10.0, 12.5, 11.8, 15.2, 16.0, 14.4])
+ax.format(xformatter=plt.ConciseDateFormatter())
+fig.save("concise_dates.svg")""",
+        "returns": "ConciseDateFormatter instance.",
+    },
+    "plt.DateLocator": {
+        "notes": "Calendar-aware tick locator for Unix-seconds datetime axes (supports 'year', 'month', 'day', 'hour', 'minute', and 'second' intervals).",
+        "example": """import datetime as dt
+import plotato as plt
+
+dates = [dt.date(2025, m, 1) for m in range(1, 7)]
+fig, ax = plt.subplots(refwidth=3.8)
+ax.plot(dates, [10.0, 12.5, 11.8, 15.2, 16.0, 14.4])
+ax.format(xlocator=plt.DateLocator("month"), xformatter="%b %Y")
+fig.save("date_locator.svg")""",
+        "returns": "DateLocator instance.",
+    },
+    "AxesHandle::plot_dates": {
+        "notes": "Plots a time-series line against chrono::NaiveDate values and sets the x-axis scale to ScaleKind::DateTime automatically.",
+        "example": """use plotato::{chrono::NaiveDate, subplots, PlotatoError};
+
+fn main() -> Result<(), PlotatoError> {
+    let dates = [
+        NaiveDate::from_ymd_opt(2025, 1, 1).unwrap(),
+        NaiveDate::from_ymd_opt(2025, 2, 1).unwrap(),
+        NaiveDate::from_ymd_opt(2025, 3, 1).unwrap(),
+    ];
+    let mut fig = subplots(1, 1);
+    fig.axes(0)
+        .plot_dates(&dates, &[12.4, 15.1, 14.3], Some("Series A"))
+        .xdate_format("%b %Y", 0)
+        .title("Monthly trend");
+    fig.save("dates.svg")
+}""",
+        "returns": "&mut Self for method chaining.",
+    },
+    "AxesHandle::twinx": {
+        "notes": "Creates a secondary axes sharing the x-axis with an independent right y-axis, matching UltraPlot's twinx() workflow.",
+        "example": """use plotato::subplots;
+
+let mut fig = subplots(1, 1);
+let mut ax = fig.axes(0);
+ax.plot(&[0.0, 1.0, 2.0], &[1.0, 2.5, 2.0], Some("Temp (C)"));
+ax.twinx()
+    .plot(&[0.0, 1.0, 2.0], &[60.0, 52.0, 58.0], Some("Humidity (%)"))
+    .ylabel("Humidity (%)");
+fig.save("twinx.svg")?;""",
+        "returns": "AxesHandle<'_> targeting the new twin axes.",
+    },
 }
 
 
@@ -1227,6 +1310,8 @@ def default_example(symbol: str, name: str, params: list[dict[str, str]], lang: 
     if lang == "rust":
         if symbol.startswith("AxesHandle::"):
             return f"use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).{name}(/* ... */);\nfig.save(\"output.svg\")?;"
+        if symbol.startswith("AxesGroup::"):
+            return f"use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.all_axes().{name}(/* ... */);\nfig.save(\"output.svg\")?;"
         if symbol.startswith("Figure::"):
             return f"use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.{name}(/* ... */);"
         return "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;"
@@ -1375,7 +1460,11 @@ def extract_python_api() -> dict[str, list[dict[str, Any]]]:
         obj = getattr(plt, name, None)
         if obj is None:
             continue
-        kind = "class" if inspect.isclass(obj) else ("function" if callable(obj) else "object")
+        kind = (
+            "module"
+            if inspect.ismodule(obj)
+            else ("class" if inspect.isclass(obj) else ("function" if callable(obj) else "object"))
+        )
         top_entries.append(
             build_entry(
                 slug=make_slug("plt", name),
@@ -1460,43 +1549,60 @@ def extract_python_api() -> dict[str, list[dict[str, Any]]]:
 
 
 def extract_rust_api() -> list[dict[str, Any]]:
-    src = (REPO_ROOT / "crates" / "plotato" / "src" / "lib.rs").read_text(encoding="utf-8")
+    src_dir = REPO_ROOT / "crates" / "plotato" / "src"
+    preferred_order = ["lib.rs", "figure.rs", "axes.rs", "group.rs", "index.rs", "error.rs"]
+    files: list[Path] = []
+    for fname in preferred_order:
+        p = src_dir / fname
+        if p.exists():
+            files.append(p)
+    for p in sorted(src_dir.glob("*.rs")):
+        if p not in files:
+            files.append(p)
+
     entries: list[dict[str, Any]] = []
-    current_owner = "plotato"
-    lines = src.splitlines()
-    for i, line in enumerate(lines):
-        m_impl = re.match(r"^\s*impl(?:<[^>]+>)?\s+(\w+)", line)
-        if m_impl:
-            current_owner = m_impl.group(1)
-        m_fn = re.match(r"^\s*pub fn (\w+)\s*\((.*)", line)
-        if m_fn:
-            fn_name = m_fn.group(1)
-            sig_parts = [line.strip()]
-            j = i + 1
-            while "{" not in sig_parts[-1] and j < min(i + 10, len(lines)):
-                sig_parts.append(lines[j].strip())
-                j += 1
-            sig = re.sub(r"\s+", " ", " ".join(sig_parts).split("{")[0].strip())
-            docs: list[str] = []
-            k = i - 1
-            while k >= 0 and lines[k].strip().startswith("///"):
-                docs.insert(0, lines[k].strip().lstrip("/").strip())
-                k -= 1
-            desc = " ".join(docs).strip()
-            owner = "plotato" if fn_name == "subplots" else current_owner
-            entries.append(
-                build_entry(
-                    slug=make_slug(f"rust-{owner.lower()}", fn_name),
-                    symbol=f"{owner}::{fn_name}",
-                    name=fn_name,
-                    lang="rust",
-                    section="Rust crate",
-                    group=owner,
-                    kind="fn",
-                    raw_sig=sig,
-                    raw_desc=desc,
+    for path in files:
+        src = path.read_text(encoding="utf-8")
+        if "#[cfg(test)]" in src:
+            src = src.split("#[cfg(test)]", 1)[0]
+        current_owner = "plotato"
+        lines = src.splitlines()
+        for i, line in enumerate(lines):
+            # Ignore trait impls (`impl Trait for Type`); only inherent impl blocks hold `pub fn`.
+            if re.match(r"^\s*impl(?:<[^>]+>)?\s+.*\s+for\s+", line):
+                continue
+            m_impl = re.match(r"^\s*impl(?:<[^>]+>)?\s+(\w+)", line)
+            if m_impl:
+                current_owner = m_impl.group(1)
+            m_fn = re.match(r"^\s*pub fn (\w+)\b", line)
+            if m_fn:
+                fn_name = m_fn.group(1)
+                sig_parts = [line.strip()]
+                j = i + 1
+                while "{" not in sig_parts[-1] and j < min(i + 25, len(lines)):
+                    sig_parts.append(lines[j].strip())
+                    j += 1
+                sig = re.sub(r"\s+", " ", " ".join(sig_parts).split("{")[0].strip())
+                docs: list[str] = []
+                k = i - 1
+                while k >= 0 and lines[k].strip().startswith("///"):
+                    docs.insert(0, lines[k].strip().lstrip("/").strip())
+                    k -= 1
+                desc = " ".join(docs).strip()
+                owner = "plotato" if fn_name == "subplots" else current_owner
+                entries.append(
+                    build_entry(
+                        slug=make_slug(f"rust-{owner.lower()}", fn_name),
+                        symbol=f"{owner}::{fn_name}",
+                        name=fn_name,
+                        lang="rust",
+                        section="Rust crate",
+                        group=owner,
+                        kind="fn",
+                        raw_sig=sig,
+                        raw_desc=desc,
+                    )
                 )
-            )
     return entries
 
 
@@ -1526,7 +1632,7 @@ def extract_julia_api() -> list[dict[str, Any]]:
                         if s and not s.startswith(sym):
                             desc = s
                             break
-        group = "Export" if sym in ("to_svg", "to_png", "to_pdf", "to_html", "to_embed_html", "savefig") else (
+        group = "Export" if sym in ("to_svg", "to_png", "to_png_cpu", "to_pdf", "to_html", "to_embed_html", "savefig") else (
             "Plotting" if sym.endswith("!") and sym not in ("free!", "set_library!") else "Figure & runtime"
         )
         entries.append(
