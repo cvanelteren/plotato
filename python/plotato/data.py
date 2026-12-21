@@ -26,6 +26,28 @@ def _is_polars_dataframe(obj: Any) -> bool:
     )
 
 
+def _is_polars_series(obj: Any) -> bool:
+    mod = getattr(type(obj), "__module__", "")
+    return (
+        mod.startswith("polars")
+        and hasattr(obj, "dtype")
+        and hasattr(obj, "to_numpy")
+        and not hasattr(obj, "columns")
+    )
+
+
+def _is_polars_temporal_dtype(dtype: Any) -> bool:
+    if dtype is None:
+        return False
+    cls_name = type(dtype).__name__
+    if cls_name in ("Date", "Datetime"):
+        return True
+    if isinstance(dtype, type) and dtype.__name__ in ("Date", "Datetime"):
+        return True
+    dtype_str = str(dtype)
+    return dtype_str == "Date" or dtype_str.startswith("Datetime")
+
+
 def _is_xarray_dataset(obj: Any) -> bool:
     mod = getattr(type(obj), "__module__", "")
     return mod.startswith("xarray") and hasattr(obj, "data_vars")
@@ -88,7 +110,13 @@ def _to_numpy_1d(val: Any) -> np.ndarray:
         try:
             arr = val.to_numpy()
         except Exception:
-            arr = val.to_numpy(zero_copy_only=False)
+            try:
+                arr = val.to_numpy(zero_copy_only=False)
+            except Exception:
+                if hasattr(val, "to_list") and callable(val.to_list):
+                    arr = np.asarray(val.to_list())
+                else:
+                    raise
         if not isinstance(arr, np.ndarray):
             arr = np.asarray(arr)
         return arr if arr.ndim == 1 else np.ravel(arr)
@@ -255,6 +283,10 @@ def is_cftime_array(arr: Any) -> bool:
     """
     if arr is None or isinstance(arr, (str, bytes, Mapping)):
         return False
+    if _is_narwhals_object(arr):
+        native = arr.to_native()
+        if native is not arr:
+            return is_cftime_array(native)
     cls_name = type(arr).__name__
     mod = getattr(type(arr), "__module__", "")
     if cls_name == "CFTimeIndex":
@@ -274,7 +306,10 @@ def is_cftime_array(arr: Any) -> bool:
         try:
             np_arr = np.asarray(arr.to_numpy())
         except Exception:
-            return False
+            try:
+                np_arr = np.asarray(arr.to_numpy(zero_copy_only=False))
+            except Exception:
+                return False
         return is_cftime_array(np_arr)
     if hasattr(arr, "values") and not isinstance(arr, Mapping):
         try:
@@ -294,9 +329,17 @@ def is_cftime_array(arr: Any) -> bool:
 
 
 def is_datetime_array(arr: Any) -> bool:
-    """Return True if `arr` holds `datetime64`, `pandas.DatetimeIndex`, or Python `datetime`/`date` values."""
+    """Return True if `arr` holds `datetime64`, `pandas.DatetimeIndex`, Polars temporal Series, or Python `datetime`/`date` values."""
     if arr is None or isinstance(arr, (str, bytes, Mapping)):
         return False
+    if _is_narwhals_object(arr):
+        native = arr.to_native()
+        if native is not arr:
+            return is_datetime_array(native)
+    if _is_polars_series(arr) and _is_polars_temporal_dtype(
+        getattr(arr, "dtype", None)
+    ):
+        return True
     cls_name = type(arr).__name__
     mod = getattr(type(arr), "__module__", "")
     if cls_name == "CFTimeIndex":
@@ -314,9 +357,19 @@ def is_datetime_array(arr: Any) -> bool:
         return is_datetime_array(np.asarray(arr.values))
     if hasattr(arr, "to_numpy") and callable(arr.to_numpy):
         try:
-            return is_datetime_array(np.asarray(arr.to_numpy()))
+            np_arr = np.asarray(arr.to_numpy())
         except Exception:
-            return False
+            try:
+                np_arr = np.asarray(arr.to_numpy(zero_copy_only=False))
+            except Exception:
+                if hasattr(arr, "to_list") and callable(arr.to_list):
+                    try:
+                        np_arr = np.asarray(arr.to_list())
+                    except Exception:
+                        return False
+                else:
+                    return False
+        return is_datetime_array(np_arr)
     if hasattr(arr, "values") and not isinstance(arr, Mapping):
         try:
             return is_datetime_array(np.asarray(arr.values))
@@ -361,18 +414,26 @@ def _datetime_array_to_unix_seconds(arr: np.ndarray) -> np.ndarray:
     epoch = _dt.datetime(1970, 1, 1)
     out = np.empty(arr.size, dtype=np.float64)
     for i, item in enumerate(arr.ravel()):
-        if item is None or item is np.ma.masked:
+        if (
+            item is None
+            or item is np.ma.masked
+            or type(item).__name__ == "NaTType"
+            or (isinstance(item, (float, np.floating)) and math.isnan(item))
+        ):
             out[i] = np.nan
         elif isinstance(item, np.datetime64):
             if np.isnat(item):
                 out[i] = np.nan
+            elif item.dtype == np.dtype("datetime64[ns]"):
+                out[i] = float(item.astype(np.int64)) / 1e9
             else:
                 out[i] = float(item.astype("datetime64[us]").astype(np.int64)) / 1e6
         elif isinstance(item, _dt.datetime):
             if item.tzinfo is not None:
                 out[i] = float(item.timestamp())
             else:
-                out[i] = (item - epoch).total_seconds()
+                py_dt = item.to_pydatetime() if hasattr(item, "to_pydatetime") else item
+                out[i] = (py_dt - epoch).total_seconds()
         elif isinstance(item, _dt.date):
             out[i] = (
                 _dt.datetime(item.year, item.month, item.day) - epoch
@@ -405,10 +466,17 @@ def to_numeric_or_categorical(
 
     Preserves zero-copy `float64`, `float32`, `int64`, `int32` NumPy arrays when possible.
     """
+    if _is_narwhals_object(val):
+        native = val.to_native()
+        if native is not val:
+            return to_numeric_or_categorical(native)
+    val_is_polars_dt = _is_polars_series(val) and _is_polars_temporal_dtype(
+        getattr(val, "dtype", None)
+    )
     arr = _to_numpy_1d(val)
     if is_cftime_array(arr):
         return _cftime_array_to_day_offsets(arr), None, False
-    if is_datetime_array(arr):
+    if val_is_polars_dt or is_datetime_array(arr):
         return _datetime_array_to_unix_seconds(arr), None, True
     if is_categorical_array(arr):
         labels = list(dict.fromkeys(str(v) for v in arr))
@@ -675,7 +743,13 @@ def is_sequence_of_sequences(obj: Any) -> bool:
         return False
     if isinstance(obj, Sequence) and len(obj) > 0:
         first = obj[0]
-        return isinstance(first, (Sequence, np.ndarray)) and not isinstance(
-            first, (str, bytes)
-        )
+        if isinstance(first, (str, bytes, Mapping)):
+            return False
+        if isinstance(first, (Sequence, np.ndarray)):
+            return True
+        if not hasattr(first, "columns") and (
+            (hasattr(first, "to_numpy") and callable(first.to_numpy))
+            or _is_narwhals_object(first)
+        ):
+            return True
     return False

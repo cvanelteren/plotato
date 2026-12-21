@@ -25,12 +25,16 @@ mod error;
 mod figure;
 mod group;
 mod index;
+#[cfg(feature = "polars")]
+mod polars_ext;
 
 pub use axes::AxesHandle;
 pub use error::PlotatoError;
 pub use figure::{Figure, subplots};
 pub use group::AxesGroup;
 pub use index::AxesIndex;
+#[cfg(feature = "polars")]
+pub use polars_ext::series_to_f64;
 
 pub use chrono;
 pub use plotato_core::{
@@ -71,6 +75,8 @@ pub use plotato_style::{
     register_font_bytes, register_font_dir, register_font_file, registered_font_paths,
 };
 pub use plotato_wasm::{HtmlBackend, WasmError};
+#[cfg(feature = "polars")]
+pub use polars_core;
 
 #[cfg(test)]
 mod tests {
