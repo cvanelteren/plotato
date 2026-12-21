@@ -82,12 +82,12 @@ def test_innerborders_format_bool_and_string_color_across_backends():
 # ---------------------------------------------------------------------------
 
 
-def test_available_geo_projections_lists_all_43_and_all_42_render_svg():
+def test_available_geo_projections_lists_all_58_and_all_57_render_svg():
     names = mp.available_geo_projections()
-    assert len(names) == 43
+    assert len(names) == 58
     assert "globe" in names
     two_d = [n for n in names if n != "globe"]
-    assert len(two_d) == 42
+    assert len(two_d) == 57
 
     for name in two_d:
         fig, ax = mp.subplots(proj=name, figsize=(3.2, 2.2))
