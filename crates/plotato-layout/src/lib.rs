@@ -3863,4 +3863,79 @@ mod tests {
                 .all(|&v| v >= 0.0 - 1e-9 && v <= 10.0 + 1e-9)
         );
     }
+
+    #[test]
+    fn inset_target_right_colorbar_aligns_to_inset_plot_box() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.size_in = Some((6.0, 5.0));
+
+        let host_cell = fig.axes[0].cell;
+        let inset_id = 42;
+        let mut inset_ax = AxesSpec::new(inset_id, host_cell);
+        inset_ax.series.push(SeriesSpec::Image {
+            data: vec![0.0, 1.0, 2.0, 3.0],
+            nrows: 2,
+            ncols: 2,
+            extent: None,
+            colormap: "Viridis".to_string(),
+            vmin: Some(0.0),
+            vmax: Some(3.0),
+            origin_lower: false,
+            interpolation: Interpolation::Nearest,
+            alpha: 1.0,
+            label: None,
+            zorder: 1,
+        });
+
+        // Lower 70% of host (mimicking a clustermap heatmap beneath a column dendrogram)
+        fig.axes[0].insets.push(InsetSpec {
+            bounds_frac: [0.2, 0.0, 0.8, 0.7],
+            indicate_zoom: false,
+            indicator_color: Color::BLACK,
+            indicator_linewidth: None,
+            indicator_facecolor: None,
+            indicator_dashed: false,
+            axes: Box::new(inset_ax),
+        });
+
+        fig.add_colorbar(
+            GuideTarget::Axes(inset_id),
+            Side::Right,
+            "Viridis",
+            0.0,
+            3.0,
+            Some("Expression"),
+        );
+
+        let layout = solve_layout(&fig).unwrap();
+        let host = &layout.axes[0];
+        assert_eq!(host.insets.len(), 1);
+        let inset_box = host.insets[0].axes.plot_box;
+
+        assert_eq!(layout.colorbars.len(), 1);
+        let cb = &layout.colorbars[0];
+        assert!(!cb.horizontal);
+
+        // Colorbar must align with the inset's vertical span (lower 70%), not the host's full height
+        assert!(
+            (cb.bar_rect.y - inset_box.y).abs() <= 1.0,
+            "colorbar y ({}) should match inset plot_box.y ({}) within 1pt (host y = {})",
+            cb.bar_rect.y,
+            inset_box.y,
+            host.plot_box.y
+        );
+        assert!(
+            (cb.bar_rect.height - inset_box.height).abs() <= 1.0,
+            "colorbar height ({}) should match inset plot_box.height ({}) within 1pt (host height = {})",
+            cb.bar_rect.height,
+            inset_box.height,
+            host.plot_box.height
+        );
+        assert!(
+            (cb.bar_rect.height - host.plot_box.height).abs() > 20.0,
+            "colorbar height ({}) unexpectedly matched host height ({})",
+            cb.bar_rect.height,
+            host.plot_box.height
+        );
+    }
 }

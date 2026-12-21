@@ -2286,13 +2286,54 @@ mod tests {
             GeoProjection::SouthPolarLaea { center_lon: 0.0 },
             GeoProjection::NorthPolarGnomonic { center_lon: 0.0 },
             GeoProjection::SouthPolarGnomonic { center_lon: 0.0 },
+            GeoProjection::Healpix { center_lon: 0.0 },
+            GeoProjection::Spilhaus,
+            GeoProjection::ObliqueMercator {
+                center_lon: 0.0,
+                center_lat: 0.0,
+                azimuth_deg: 45.0,
+            },
+            GeoProjection::NaturalEarth { center_lon: 0.0 },
+            GeoProjection::NaturalEarthII { center_lon: 0.0 },
+            GeoProjection::WagnerIV { center_lon: 0.0 },
+            GeoProjection::WagnerVII { center_lon: 0.0 },
+            GeoProjection::Bonne {
+                center_lon: 0.0,
+                std_parallel: 40.0,
+            },
+            GeoProjection::TwoPointEquidistant {
+                lon1: -60.0,
+                lat1: 30.0,
+                lon2: 60.0,
+                lat2: 30.0,
+            },
         ] {
             let mut gfig = FigureSpec::subplots(1, 1);
             gfig.axes_mut(0).unwrap().projection =
                 geo_proj_default(proj, true, true, None, None, false, false);
+            if let AxesProjection::Geo { show_labels, .. } =
+                &mut gfig.axes_mut(0).unwrap().projection
+            {
+                *show_labels = true;
+            }
             let gsvg = render_svg(&gfig).expect("new GeoProjection SVG should render");
             assert_valid_svg_xml(&gsvg);
         }
+
+        // 3. Logicle biexponential scale SVG rendering
+        let mut lfig = FigureSpec::subplots(1, 1);
+        lfig.add_line(
+            0,
+            vec![-300.0, 0.0, 100.0, 1_000.0, 10_000.0, 200_000.0],
+            vec![-150.0, 0.0, 200.0, 5_000.0, 50_000.0, 180_000.0],
+            Some("Logicle"),
+        )
+        .unwrap();
+        lfig.axes_mut(0).unwrap().config.xscale = ScaleKind::logicle_default();
+        lfig.axes_mut(0).unwrap().config.yscale = ScaleKind::logicle_default();
+        let lsvg = render_svg(&lfig).expect("Logicle SVG should render");
+        assert_valid_svg_xml(&lsvg);
+        assert!(lsvg.contains(">0<"), "Logicle SVG should render zero tick");
     }
 
     #[test]

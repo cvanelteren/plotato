@@ -107,6 +107,12 @@ enum ScaleMeta {
     Asinh {
         linear_width: f64,
     },
+    Logicle {
+        t: f64,
+        w: f64,
+        m: f64,
+        a: f64,
+    },
 }
 
 fn build_cutoff_meta(thresholds: &[f64], scales: &[f64]) -> ScaleMeta {
@@ -205,6 +211,12 @@ impl From<&ScaleKind> for ScaleMeta {
             ScaleKind::Cutoff { thresholds, scales } => build_cutoff_meta(thresholds, scales),
             ScaleKind::Asinh { linear_width } => Self::Asinh {
                 linear_width: *linear_width,
+            },
+            ScaleKind::Logicle { t, w, m, a } => Self::Logicle {
+                t: *t,
+                w: *w,
+                m: *m,
+                a: *a,
             },
         }
     }
@@ -4157,6 +4169,93 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
     const u = (Math.log(t) / Math.log(a)) / b;
     return u === 0 ? 0 : Math.sign(u) * Math.pow(Math.abs(u), 1 / c);
   }
+  function logicleCoeffs(s) {
+    const t = (Number.isFinite(s.t) && s.t > 0) ? s.t : 262144;
+    const m = (Number.isFinite(s.m) && s.m > 0) ? s.m : 4.5;
+    const w = (Number.isFinite(s.w) && s.w >= 0) ? s.w : 0.5;
+    const a = Number.isFinite(s.a) ? s.a : 0;
+    const mPlusA = m + a;
+    if (mPlusA <= 0 || a < -w || w >= m || (2 * w) >= mPlusA) return null;
+    const wNorm = w / mPlusA;
+    const x1 = (w + a) / mPlusA;
+    const b = mPlusA * Math.LN10;
+    let d = b;
+    if (wNorm > 0) {
+      let lo = 0, hi = b;
+      d = 0.5 * b;
+      const lnB = Math.log(b);
+      for (let i = 0; i < 80; i++) {
+        const f = 2 * (Math.log(d) - lnB) + wNorm * (b + d);
+        if (Math.abs(f) <= 1e-15) break;
+        if (f < 0) lo = d; else hi = d;
+        const cand = d - f / (2 / d + wNorm);
+        d = (cand > lo && cand < hi && Number.isFinite(cand)) ? cand : 0.5 * (lo + hi);
+        if ((hi - lo) <= 1e-15 * b) break;
+      }
+    }
+    const ratio = Math.exp(wNorm * (b + d));
+    const uTop = 1 - x1;
+    const denom = Math.expm1(b * uTop) - ratio * Math.expm1(-d * uTop);
+    if (!Number.isFinite(denom) || denom <= 0) return null;
+    const a0 = t / denom;
+    const c0 = a0 * ratio;
+    if (!Number.isFinite(a0) || !Number.isFinite(c0) || a0 <= 0 || c0 <= 0) return null;
+    return { x1, b, d, a0, c0, w, m, a, t };
+  }
+  function logicleEvalU(c, u) {
+    const bu = c.b * u;
+    const negDu = -c.d * u;
+    if (bu > 709) return [Infinity, Infinity];
+    if (negDu > 709) return [-Infinity, Infinity];
+    const val = c.a0 * Math.expm1(bu) - c.c0 * Math.expm1(negDu);
+    const deriv = c.a0 * c.b * Math.exp(bu) + c.c0 * c.d * Math.exp(negDu);
+    return [val, deriv];
+  }
+  function logicleFwd(x, s) {
+    if (!Number.isFinite(x)) return NaN;
+    const c = logicleCoeffs(s);
+    if (!c) return x;
+    if (x === 0) return c.x1;
+    const slope0 = c.a0 * c.b + c.c0 * c.d;
+    let lo, hi, u;
+    if (x > 0) {
+      const ratio = x / c.a0;
+      const uAsym = Number.isFinite(ratio) ? Math.log1p(ratio) / c.b : (Math.log(x) - Math.log(c.a0)) / c.b;
+      if (c.b * uAsym > 690) return c.x1 + (Math.log(x) - Math.log(c.a0)) / c.b;
+      let upper = Math.max(1e-15, Math.min(x / slope0, uAsym));
+      while (logicleEvalU(c, upper)[0] < x && upper < 700 / c.b) upper *= 2;
+      lo = 0; hi = upper; u = Math.min(upper, uAsym);
+    } else {
+      const nx = -x;
+      const ratio = nx / c.c0;
+      const uAsym = Number.isFinite(ratio) ? -Math.log1p(ratio) / c.d : -(Math.log(nx) - Math.log(c.c0)) / c.d;
+      if (-c.d * uAsym > 690) return c.x1 - (Math.log(nx) - Math.log(c.c0)) / c.d;
+      let lower = Math.min(-1e-15, Math.max(-nx / slope0, uAsym));
+      while (logicleEvalU(c, lower)[0] > x && -lower < 700 / c.d) lower *= 2;
+      lo = lower; hi = 0; u = Math.max(lower, uAsym);
+    }
+    const tolX = 1e-13 * (1 + Math.abs(x));
+    for (let i = 0; i < 80; i++) {
+      const [val, deriv] = logicleEvalU(c, u);
+      const err = val - x;
+      if (Math.abs(err) <= tolX) break;
+      if (err < 0) lo = u; else hi = u;
+      let next = 0.5 * (lo + hi);
+      if (Number.isFinite(deriv) && deriv > 0) {
+        const cand = u - err / deriv;
+        if (cand > lo && cand < hi && Number.isFinite(cand)) next = cand;
+      }
+      if (Math.abs(next - u) <= 1e-14 * (1 + Math.abs(u))) { u = next; break; }
+      u = next;
+    }
+    return c.x1 + u;
+  }
+  function logicleInv(y, s) {
+    if (!Number.isFinite(y)) return NaN;
+    const c = logicleCoeffs(s);
+    if (!c) return y;
+    return logicleEvalU(c, y - c.x1)[0];
+  }
 
   function scaleFwd(v, s) {
     if (!s || s.kind === "linear" || s.kind === "categorical" || s.kind === "datetime") return v;
@@ -4213,6 +4312,9 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
       if (!Number.isFinite(v)) return NaN;
       const w = (Number.isFinite(s.linear_width) && s.linear_width > 0) ? s.linear_width : 1;
       return Math.asinh(v / w);
+    }
+    if (s.kind === "logicle") {
+      return logicleFwd(v, s);
     }
     return v;
   }
@@ -4271,6 +4373,9 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
       if (!Number.isFinite(t)) return NaN;
       const w = (Number.isFinite(s.linear_width) && s.linear_width > 0) ? s.linear_width : 1;
       return w * Math.sinh(t);
+    }
+    if (s.kind === "logicle") {
+      return logicleInv(t, s);
     }
     return t;
   }
@@ -4616,6 +4721,68 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
       for (let k = kStart, cnt = 0; k <= kEnd && cnt < 40; k++, cnt++) {
         const val = k * step;
         if (val > 0) out.push({ value: val, label: fmtNum(val, step) });
+      }
+      return out;
+    }
+
+    if (kind === "logicle") {
+      const vMin = Math.min(lo, hi);
+      const vMax = Math.max(lo, hi);
+      if (!Number.isFinite(vMin) || !Number.isFinite(vMax) || vMax <= vMin) return [];
+      const c = logicleCoeffs(scale);
+      let rawLt = 100;
+      if (c) {
+        const yEdge = (2 * c.w + c.a) / (c.m + c.a);
+        const inv = Math.abs(logicleEvalU(c, yEdge - c.x1)[0]);
+        if (Number.isFinite(inv) && inv > 0) {
+          rawLt = inv;
+        } else {
+          const exp = -Math.max(-12, Math.min(12, c.m - 2 * c.w));
+          rawLt = Math.abs(c.t * Math.pow(10, exp));
+        }
+      }
+      const lt = (Number.isFinite(rawLt) && rawLt > 0)
+        ? Math.pow(10, Math.max(-12, Math.min(12, Math.round(Math.log10(rawLt)))))
+        : 100;
+      if (vMax - vMin <= 2.5 * lt) {
+        const step = niceStep(vMax - vMin, targetTicks);
+        const kStart = Math.ceil((vMin - 1e-9 * step) / step);
+        const kEnd = Math.floor((vMax + 1e-9 * step) / step);
+        const out = [];
+        for (let k = kStart, cnt = 0; k <= kEnd && cnt < 40; k++, cnt++) {
+          const val = Math.abs(k * step) < 1e-12 * step ? 0 : (k * step);
+          out.push({ value: val, label: fmtNum(val, step) });
+        }
+        return out;
+      }
+      const ltExp = Math.round(Math.log10(lt));
+      const vals = [];
+      if (vMin < -lt) {
+        const maxNegExp = Math.floor(Math.log10(-vMin) + 1e-9);
+        for (let k = maxNegExp; k >= ltExp; k--) {
+          const v = -Math.pow(10, k);
+          if (v >= vMin - 1e-9 * Math.abs(v) && v <= vMax + 1e-9 * Math.abs(v)) vals.push(v);
+        }
+      }
+      if (vMin <= 0 && vMax >= 0) vals.push(0);
+      if (vMax > lt) {
+        const maxPosExp = Math.floor(Math.log10(vMax) + 1e-9);
+        for (let k = ltExp; k <= maxPosExp; k++) {
+          const v = Math.pow(10, k);
+          if (v >= vMin - 1e-9 * v && v <= vMax + 1e-9 * v) vals.push(v);
+        }
+      }
+      const maxN = Math.max(4, (targetTicks || 6) + 2);
+      const stride = vals.length > maxN ? Math.ceil(vals.length / maxN) : 1;
+      const out = [];
+      for (let i = 0; i < vals.length; i += stride) {
+        const v = vals[i];
+        const stepHint = Math.abs(v) <= lt ? lt : Math.abs(v);
+        out.push({ value: v, label: fmtNum(v, stepHint) });
+      }
+      if (vMin <= 0 && vMax >= 0 && !out.some(function(t) { return t.value === 0; })) {
+        out.push({ value: 0, label: "0" });
+        out.sort(function(a, b) { return a.value - b.value; });
       }
       return out;
     }

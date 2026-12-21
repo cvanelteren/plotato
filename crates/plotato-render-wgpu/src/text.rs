@@ -551,6 +551,7 @@ struct PlacedGlyph {
 }
 
 /// Composite all positioned TrueType labels onto an RGBA8 pixel buffer.
+#[allow(dead_code)]
 pub fn composite_labels(
     pixels: &mut [u8],
     width: u32,
@@ -574,6 +575,7 @@ pub fn composite_labels_with_family(
 }
 
 /// Composite all positioned TrueType labels onto a BGRA8 pixel buffer (zero-swap GPUI fast path).
+#[allow(dead_code)]
 pub fn composite_labels_bgra(
     pixels: &mut [u8],
     width: u32,

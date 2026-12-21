@@ -815,6 +815,7 @@ fn default_empty_bounds(scale: &ScaleKind) -> (f64, f64) {
         | ScaleKind::Exp { inverse: false, .. }
         | ScaleKind::Cutoff { .. }
         | ScaleKind::Asinh { .. }
+        | ScaleKind::Logicle { .. }
         | ScaleKind::Categorical(_)
         | ScaleKind::DateTime => (0.0, 1.0),
     }
@@ -841,7 +842,8 @@ fn clamp_scale_bounds(lo: f64, hi: f64, scale: &ScaleKind) -> (f64, f64) {
         | ScaleKind::Inverse
         | ScaleKind::Exp { .. }
         | ScaleKind::Cutoff { .. }
-        | ScaleKind::Asinh { .. } => (lo, hi),
+        | ScaleKind::Asinh { .. }
+        | ScaleKind::Logicle { .. } => (lo, hi),
     }
 }
 
@@ -1763,6 +1765,29 @@ mod tests {
         let b4 = resolve_single_axes_bounds(&ax_pow_lat, &theme);
         assert!(b4.x_bounds.0 < -16.0 && b4.x_bounds.1 > 16.0);
         assert!(b4.y_bounds.0 >= -85.0 && b4.y_bounds.1 <= 85.0);
+
+        // Logicle: empty bounds and biexponential negative/zero/positive bounds
+        let empty_logicle = make_line_axes(
+            ScaleKind::logicle_default(),
+            ScaleKind::logicle_default(),
+            vec![],
+            vec![],
+        );
+        let b5 = resolve_single_axes_bounds(&empty_logicle, &theme);
+        assert_eq!(b5.x_bounds, (0.0, 1.0));
+        assert_eq!(b5.y_bounds, (0.0, 1.0));
+
+        let ax_logicle = make_line_axes(
+            ScaleKind::logicle_default(),
+            ScaleKind::logicle_default(),
+            vec![-250.0, 0.0, 100.0, 10_000.0, 200_000.0],
+            vec![-100.0, 0.0, 500.0, 50_000.0, 150_000.0],
+        );
+        let b6 = resolve_single_axes_bounds(&ax_logicle, &theme);
+        assert!(b6.x_bounds.0.is_finite() && b6.x_bounds.0 < -250.0);
+        assert!(b6.x_bounds.1.is_finite() && b6.x_bounds.1 > 200_000.0);
+        assert!(b6.y_bounds.0.is_finite() && b6.y_bounds.0 < -100.0);
+        assert!(b6.y_bounds.1.is_finite() && b6.y_bounds.1 > 150_000.0);
     }
 
     #[test]

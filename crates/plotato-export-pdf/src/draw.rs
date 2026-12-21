@@ -8794,6 +8794,17 @@ fn render_axes_geo(
             .map_point(0.5 * (bxmin + bxmax), 0.5 * (bymin + bymax))
             .unwrap_or([ax_layout.plot_box.center_x(), ax_layout.plot_box.center_y()]);
         let polar_rim = projection.is_polar() && cfg.lonlim.is_none() && cfg.latlim.is_none();
+        let collapses_poles = matches!(
+            projection,
+            GeoProjection::Mollweide
+                | GeoProjection::Hammer
+                | GeoProjection::Aitoff
+                | GeoProjection::Sinusoidal
+                | GeoProjection::InterruptedGoodeHomolosine { .. }
+                | GeoProjection::Polyconic { .. }
+                | GeoProjection::Bonne { .. }
+        ) && cfg.lonlim.is_none()
+            && cfg.latlim.is_none();
         let fs = (theme.tick_label_size * 0.88).max(5.5);
         let pad = theme.tick_major_pad.max(3.0);
         let mut placed_boxes: Vec<(f64, f64, f64, f64)> = Vec::new();
@@ -8833,6 +8844,8 @@ fn render_axes_geo(
                     py + (pad + 1.5) * uy + 0.35 * th * uy,
                     align,
                 )
+            } else if collapses_poles && tick.is_lon {
+                (px, py + 0.5 * th + 2.0, TextAlign::Center)
             } else {
                 match tick.side {
                     0 => (px, py + pad + 0.5 * th, TextAlign::Center),
@@ -8942,6 +8955,54 @@ fn render_axes_geo(
     Ok(())
 }
 
+fn has_non_meridian_seam(proj: GeoProjection) -> bool {
+    matches!(
+        proj,
+        GeoProjection::InterruptedGoodeHomolosine { .. }
+            | GeoProjection::Healpix { .. }
+            | GeoProjection::Spilhaus
+            | GeoProjection::ObliqueMercator { .. }
+            | GeoProjection::TwoPointEquidistant { .. }
+    )
+}
+
+fn project_seam_safe_polygon_rings(
+    poly: &[(f64, f64)],
+    projection: GeoProjection,
+    center_lon: f64,
+) -> Vec<Vec<[f64; 2]>> {
+    let mut segs = project_polyline_lonlat_shifted(poly, projection, center_lon);
+    if segs.is_empty() {
+        return Vec::new();
+    }
+    let (xmin, xmax, ymin, ymax) = projection_bounds(projection);
+    let jump_x = 0.45 * (xmax - xmin).abs().max(1e-6);
+    let jump_y = 0.45 * (ymax - ymin).abs().max(1e-6);
+    let is_jump =
+        |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() > jump_x || (a[1] - b[1]).abs() > jump_y;
+    if segs.len() >= 2
+        && let (Some(&first_pt), Some(&last_pt)) = (
+            segs.first().and_then(|s| s.first()),
+            segs.last().and_then(|s| s.last()),
+        )
+        && !is_jump(last_pt, first_pt)
+        && let Some(mut tail) = segs.pop()
+    {
+        let head = segs.remove(0);
+        tail.extend(head);
+        segs.insert(0, tail);
+    }
+    segs.into_iter()
+        .filter(|seg| {
+            seg.len() >= 3
+                && seg
+                    .first()
+                    .zip(seg.last())
+                    .is_some_and(|(&a, &b)| !is_jump(a, b))
+        })
+        .collect()
+}
+
 fn render_geo_land_fill(
     surface: &mut Surface<'_>,
     projection: GeoProjection,
@@ -8957,6 +9018,17 @@ fn render_geo_land_fill(
             for poly in world_coastlines() {
                 let clipped = orthographic_clip_polygon(poly, ortho_lon, ortho_lat);
                 for ring in &clipped.fills {
+                    let mapped: Vec<[f64; 2]> = ring
+                        .iter()
+                        .filter_map(|p| mapper.map_point(p[0], p[1]))
+                        .collect();
+                    fill_stroke_polygon(surface, &mapped, Some(land_color), None);
+                }
+            }
+        }
+        _ if has_non_meridian_seam(projection) => {
+            for poly in world_coastlines() {
+                for ring in project_seam_safe_polygon_rings(poly, projection, center_lon) {
                     let mapped: Vec<[f64; 2]> = ring
                         .iter()
                         .filter_map(|p| mapper.map_point(p[0], p[1]))
@@ -11103,6 +11175,17 @@ fn render_geo_patch(
                 } => {
                     let clipped = orthographic_clip_polygon(&lonlat, ortho_lon, ortho_lat);
                     for ring in &clipped.fills {
+                        let mapped: Vec<[f64; 2]> = ring
+                            .iter()
+                            .filter_map(|p| mapper.map_point(p[0], p[1]))
+                            .collect();
+                        if mapped.len() >= 3 {
+                            fill_stroke_polygon(surface, &mapped, fill, stroke);
+                        }
+                    }
+                }
+                _ if has_non_meridian_seam(projection) => {
+                    for ring in project_seam_safe_polygon_rings(&lonlat, projection, center_lon) {
                         let mapped: Vec<[f64; 2]> = ring
                             .iter()
                             .filter_map(|p| mapper.map_point(p[0], p[1]))

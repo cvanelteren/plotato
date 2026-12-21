@@ -168,6 +168,7 @@ pub fn compute_ticks(min: f64, max: f64, scale: &ScaleKind, target_count: usize)
             compute_cutoff_ticks(min, max, thresholds, scales, n, scale)
         }
         ScaleKind::Asinh { linear_width } => compute_asinh_ticks(min, max, *linear_width, n),
+        ScaleKind::Logicle { t, w, m, a } => compute_logicle_ticks(min, max, *t, *w, *m, *a, n),
     }
 }
 
@@ -1365,6 +1366,69 @@ fn compute_asinh_ticks(min: f64, max: f64, linear_width: f64, target_count: usiz
     res
 }
 
+fn compute_logicle_ticks(
+    min: f64,
+    max: f64,
+    t: f64,
+    w: f64,
+    m: f64,
+    a: f64,
+    target_count: usize,
+) -> TickResult {
+    let t_val = if t.is_finite() && t > 0.0 {
+        t
+    } else {
+        262_144.0
+    };
+    let w_val = if w.is_finite() && w >= 0.0 { w } else { 0.5 };
+    let m_val = if m.is_finite() && m > 0.0 { m } else { 4.5 };
+    let a_val = if a.is_finite() { a } else { 0.0 };
+    let scale = ScaleKind::Logicle {
+        t: t_val,
+        w: w_val,
+        m: m_val,
+        a: a_val,
+    };
+
+    // Approximate linear-to-log transition value, snapped to a clean power of 10
+    // so symlog-style decade ticks land on clean powers of 10 (e.g. -100, 0, 100, 1e3, 1e4, 1e5).
+    let raw_lt = {
+        let m_plus_a = m_val + a_val;
+        let y_edge = if m_plus_a > 0.0 {
+            (2.0 * w_val + a_val) / m_plus_a
+        } else {
+            f64::NAN
+        };
+        let inv = if y_edge.is_finite() {
+            crate::scale::scale_inverse(y_edge, &scale).abs()
+        } else {
+            f64::NAN
+        };
+        if inv.is_finite() && inv > 0.0 {
+            inv
+        } else {
+            let exp = -(m_val - 2.0 * w_val).clamp(-12.0, 12.0);
+            (t_val * 10_f64.powf(exp)).abs()
+        }
+    };
+    let lt = if raw_lt.is_finite() && raw_lt > 0.0 {
+        10_f64.powi(raw_lt.log10().round().clamp(-12.0, 12.0) as i32)
+    } else {
+        100.0
+    };
+
+    let mut res = compute_symlog_ticks(min, max, lt, 1.0, 10.0, target_count);
+    for tick in &mut res.major {
+        let step_hint = if tick.value.abs() <= lt {
+            lt
+        } else {
+            tick.value.abs()
+        };
+        tick.label = format_tick(tick.value, &scale, step_hint);
+    }
+    res
+}
+
 /// Format a tick value cleanly according to its scale and step size.
 pub fn format_tick(val: f64, scale: &ScaleKind, step: f64) -> String {
     if !val.is_finite() {
@@ -1400,7 +1464,8 @@ pub fn format_tick(val: f64, scale: &ScaleKind, step: f64) -> String {
         | ScaleKind::Inverse
         | ScaleKind::Exp { .. }
         | ScaleKind::Cutoff { .. }
-        | ScaleKind::Asinh { .. } => format_numeric_tick(val, step),
+        | ScaleKind::Asinh { .. }
+        | ScaleKind::Logicle { .. } => format_numeric_tick(val, step),
     }
 }
 
@@ -2479,6 +2544,12 @@ mod tests {
         let asinh_ticks = compute_ticks(-100.0, 100.0, &ScaleKind::Asinh { linear_width: 1.0 }, 7);
         assert!(asinh_ticks.major.len() >= 5);
         assert!(asinh_ticks.major.iter().any(|t| t.value == 0.0));
+
+        let logicle_ticks = compute_ticks(-500.0, 262_144.0, &ScaleKind::logicle_default(), 7);
+        assert!(logicle_ticks.major.len() >= 4);
+        assert!(logicle_ticks.major.iter().any(|t| t.value == 0.0));
+        assert!(logicle_ticks.major.iter().any(|t| t.value < 0.0));
+        assert!(logicle_ticks.major.iter().any(|t| t.value >= 10_000.0));
     }
 
     #[test]

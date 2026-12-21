@@ -2,6 +2,7 @@
 
 pub mod coastlines;
 pub mod countries;
+pub mod extra_proj;
 pub mod features;
 pub mod geodesic;
 pub mod geojson;
@@ -28,7 +29,7 @@ pub use projections::{
     GeoProjection, GeoTickLabel, format_geo_tick_label, geo_tick_labels, graticule_lines,
     graticule_lines_shifted, inverse_project_lonlat, project_lonlat, project_lonlat_shifted,
     project_polyline_lonlat, project_polyline_lonlat_shifted, projection_boundary,
-    projection_bounds, projection_extent_boundary, projection_extent_bounds,
+    projection_bounds, projection_extent_boundary, projection_extent_bounds, unproject_xy,
 };
 pub use wcs::{
     CelestialFrame, WcsBeamSpec, WcsGridOverlay, WcsOverlaySpec, WcsProjection, WcsScalebarSpec,

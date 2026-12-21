@@ -37,6 +37,30 @@ fn default_nsper_height() -> f64 {
     35_785_831.0
 }
 
+fn default_40() -> f64 {
+    40.0
+}
+
+fn default_45() -> f64 {
+    45.0
+}
+
+fn default_tpeqd_lon1() -> f64 {
+    -60.0
+}
+
+fn default_tpeqd_lat1() -> f64 {
+    30.0
+}
+
+fn default_tpeqd_lon2() -> f64 {
+    60.0
+}
+
+fn default_tpeqd_lat2() -> f64 {
+    30.0
+}
+
 // Arthur H. Robinson (1974) lookup table for |lat| = 0, 5, ..., 90 deg.
 const ROBINSON_X: [f64; 19] = [
     1.0000, 0.9986, 0.9954, 0.9900, 0.9822, 0.9730, 0.9600, 0.9427, 0.9216, 0.8962, 0.8679, 0.8350,
@@ -57,7 +81,7 @@ const EQUAL_EARTH_A2: f64 = -0.081106;
 const EQUAL_EARTH_A3: f64 = 0.000893;
 const EQUAL_EARTH_A4: f64 = 0.003796;
 
-/// Supported geographic map projections (42 native Rust projections).
+/// Supported geographic map projections (51 native Rust projections).
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
 pub enum GeoProjection {
     PlateCarree,
@@ -232,6 +256,51 @@ pub enum GeoProjection {
         #[serde(default)]
         std_parallel: f64,
     },
+    Healpix {
+        #[serde(default)]
+        center_lon: f64,
+    },
+    Spilhaus,
+    ObliqueMercator {
+        #[serde(default)]
+        center_lon: f64,
+        #[serde(default)]
+        center_lat: f64,
+        #[serde(default = "default_45")]
+        azimuth_deg: f64,
+    },
+    NaturalEarth {
+        #[serde(default)]
+        center_lon: f64,
+    },
+    NaturalEarthII {
+        #[serde(default)]
+        center_lon: f64,
+    },
+    WagnerIV {
+        #[serde(default)]
+        center_lon: f64,
+    },
+    WagnerVII {
+        #[serde(default)]
+        center_lon: f64,
+    },
+    Bonne {
+        #[serde(default)]
+        center_lon: f64,
+        #[serde(default = "default_40")]
+        std_parallel: f64,
+    },
+    TwoPointEquidistant {
+        #[serde(default = "default_tpeqd_lon1")]
+        lon1: f64,
+        #[serde(default = "default_tpeqd_lat1")]
+        lat1: f64,
+        #[serde(default = "default_tpeqd_lon2")]
+        lon2: f64,
+        #[serde(default = "default_tpeqd_lat2")]
+        lat2: f64,
+    },
 }
 
 const BUILTIN_PROJECTION_NAMES: &[&str] = &[
@@ -277,10 +346,19 @@ const BUILTIN_PROJECTION_NAMES: &[&str] = &[
     "cassini",
     "polyconic",
     "cylindrical_equal_area",
+    "healpix",
+    "spilhaus",
+    "oblique_mercator",
+    "natural_earth",
+    "natural_earth2",
+    "wagner4",
+    "wagner7",
+    "bonne",
+    "two_point_equidistant",
 ];
 
 impl GeoProjection {
-    /// Returns all 42 canonical built-in geographic projection names.
+    /// Returns all 51 canonical built-in geographic projection names.
     pub fn builtin_names() -> &'static [&'static str] {
         BUILTIN_PROJECTION_NAMES
     }
@@ -467,18 +545,91 @@ impl GeoProjection {
             | "lambertcylindrical"
             | "lambert_cylindrical"
             | "lambert-cylindrical"
-            | "lambert_cylindrical_equal_area" => Some(Self::CylindricalEqualArea {
+            | "lambert_cylindrical_equal_area"
+            | "lambert-cylindrical-equal-area"
+            | "lambertcylindricalequalarea" => Some(Self::CylindricalEqualArea {
                 center_lon: clon,
-                std_parallel: 0.0,
+                std_parallel:
+                    crate::extra_proj::historic_and_presets::LAMBERT_CYLINDRICAL_STD_PARALLEL_DEG,
             }),
             "behrmann" => Some(Self::CylindricalEqualArea {
                 center_lon: clon,
-                std_parallel: 30.0,
+                std_parallel: crate::extra_proj::historic_and_presets::BEHRMANN_STD_PARALLEL_DEG,
             }),
             "gall" | "peters" | "gall_peters" | "gall-peters" | "gallpeters" => {
                 Some(Self::CylindricalEqualArea {
                     center_lon: clon,
-                    std_parallel: 45.0,
+                    std_parallel:
+                        crate::extra_proj::historic_and_presets::GALL_PETERS_STD_PARALLEL_DEG,
+                })
+            }
+            "hobo_dyer" | "hobo-dyer" | "hobodyer" => Some(Self::CylindricalEqualArea {
+                center_lon: clon,
+                std_parallel: crate::extra_proj::historic_and_presets::HOBO_DYER_STD_PARALLEL_DEG,
+            }),
+            "europp" | "euro_pp" | "euro-pp" => Some(Self::UTM {
+                zone: crate::extra_proj::historic_and_presets::EUROPP_UTM_ZONE,
+                southern: crate::extra_proj::historic_and_presets::EUROPP_UTM_SOUTHERN,
+            }),
+            "osgb" | "osgb36" | "osgb_1936" | "osgb-1936" | "british_national_grid" | "bng" => {
+                Some(Self::TransverseMercator {
+                    center_lon: center_lon
+                        .unwrap_or(crate::extra_proj::historic_and_presets::OSGB_CENTER_LON_DEG),
+                    center_lat: center_lat
+                        .unwrap_or(crate::extra_proj::historic_and_presets::OSGB_CENTER_LAT_DEG),
+                })
+            }
+            "healpix" | "hpx" => Some(Self::Healpix { center_lon: clon }),
+            "spilhaus" => Some(Self::Spilhaus),
+            "oblique_mercator"
+            | "obliquemercator"
+            | "oblique-mercator"
+            | "omerc"
+            | "hotine"
+            | "hotine_oblique_mercator"
+            | "hotine-oblique-mercator" => Some(Self::ObliqueMercator {
+                center_lon: clon,
+                center_lat: clat,
+                azimuth_deg: default_45(),
+            }),
+            "natural_earth" | "naturalearth" | "natural-earth" | "natearth" | "ne1"
+            | "natural_earth1" | "natural-earth1" | "natural_earth_i" | "natural-earth-i" => {
+                Some(Self::NaturalEarth { center_lon: clon })
+            }
+            "natural_earth2" | "naturalearth2" | "natural-earth2" | "natural_earth_2"
+            | "natural-earth-2" | "natural_earth_ii" | "natural-earth-ii" | "natearth2" | "ne2" => {
+                Some(Self::NaturalEarthII { center_lon: clon })
+            }
+            "wagner4" | "wag4" | "wagner_iv" | "wagner-iv" | "wagneriv" | "wagner_4"
+            | "wagner-4" | "putp2p" => Some(Self::WagnerIV { center_lon: clon }),
+            "wagner7" | "wag7" | "wagner_vii" | "wagner-vii" | "wagnervii" | "wagner_7"
+            | "wagner-7" => Some(Self::WagnerVII { center_lon: clon }),
+            "bonne" => Some(Self::Bonne {
+                center_lon: clon,
+                std_parallel: center_lat.unwrap_or_else(default_40),
+            }),
+            "werner" => Some(Self::Bonne {
+                center_lon: clon,
+                std_parallel: 90.0,
+            }),
+            "two_point_equidistant" | "twopointequidistant" | "two-point-equidistant" | "tpeqd" => {
+                Some(Self::TwoPointEquidistant {
+                    lon1: match center_lon {
+                        Some(c) if c.is_finite() => normalize_lon_keep_180(c - 60.0),
+                        _ => default_tpeqd_lon1(),
+                    },
+                    lat1: match center_lat {
+                        Some(c) if c.is_finite() => c.clamp(-80.0, 80.0),
+                        _ => default_tpeqd_lat1(),
+                    },
+                    lon2: match center_lon {
+                        Some(c) if c.is_finite() => normalize_lon_keep_180(c + 60.0),
+                        _ => default_tpeqd_lon2(),
+                    },
+                    lat2: match center_lat {
+                        Some(c) if c.is_finite() => c.clamp(-80.0, 80.0),
+                        _ => default_tpeqd_lat2(),
+                    },
                 })
             }
             _ => None,
@@ -530,7 +681,21 @@ impl GeoProjection {
             Self::Cassini { .. } => "cassini",
             Self::Polyconic { .. } => "polyconic",
             Self::CylindricalEqualArea { .. } => "cylindrical_equal_area",
+            Self::Healpix { .. } => "healpix",
+            Self::Spilhaus => "spilhaus",
+            Self::ObliqueMercator { .. } => "oblique_mercator",
+            Self::NaturalEarth { .. } => "natural_earth",
+            Self::NaturalEarthII { .. } => "natural_earth2",
+            Self::WagnerIV { .. } => "wagner4",
+            Self::WagnerVII { .. } => "wagner7",
+            Self::Bonne { .. } => "bonne",
+            Self::TwoPointEquidistant { .. } => "two_point_equidistant",
         }
+    }
+
+    /// Alias for [`Self::canonical_name`].
+    pub fn name(&self) -> &'static str {
+        self.canonical_name()
     }
 
     /// Returns `true` if this is one of the 8 polar-aspect projections.
@@ -574,6 +739,14 @@ impl GeoProjection {
                 | Self::Cassini { .. }
                 | Self::Polyconic { .. }
                 | Self::CylindricalEqualArea { .. }
+                | Self::Healpix { .. }
+                | Self::Spilhaus
+                | Self::NaturalEarth { .. }
+                | Self::NaturalEarthII { .. }
+                | Self::WagnerIV { .. }
+                | Self::WagnerVII { .. }
+                | Self::Bonne { .. }
+                | Self::TwoPointEquidistant { .. }
         )
     }
 
@@ -626,7 +799,23 @@ impl GeoProjection {
             | Self::EckertVI { center_lon }
             | Self::Cassini { center_lon, .. }
             | Self::Polyconic { center_lon, .. }
-            | Self::CylindricalEqualArea { center_lon, .. } => center_lon,
+            | Self::CylindricalEqualArea { center_lon, .. }
+            | Self::Healpix { center_lon }
+            | Self::ObliqueMercator { center_lon, .. }
+            | Self::NaturalEarth { center_lon }
+            | Self::NaturalEarthII { center_lon }
+            | Self::WagnerIV { center_lon }
+            | Self::WagnerVII { center_lon }
+            | Self::Bonne { center_lon, .. } => center_lon,
+            Self::Spilhaus => crate::extra_proj::spilhaus::SPILHAUS_CENTER_LON_DEG,
+            Self::TwoPointEquidistant {
+                lon1,
+                lat1,
+                lon2,
+                lat2,
+            } => tpeqd_half_sep_and_mid_lon(lon1, lat1, lon2, lat2)
+                .map(|(_, mid_lon)| mid_lon)
+                .unwrap_or(fallback_center_lon),
             Self::UTM { zone, .. } => utm_central_meridian(zone),
             Self::RotatedPole {
                 central_rotated_lon,
@@ -1037,6 +1226,155 @@ fn conic_sector_bounds(rho0: f64, rho_a: f64, rho_b: f64, n: f64) -> (f64, f64, 
         }
     }
     (xmin, xmax, ymin, ymax)
+}
+
+#[inline]
+fn oblique_mercator_v_max() -> f64 {
+    85.0_f64.to_radians().sin().atanh()
+}
+
+#[inline]
+fn oblique_mercator_bounds(azimuth_deg: f64) -> (f64, f64, f64, f64) {
+    let vmax = oblique_mercator_v_max();
+    if !azimuth_deg.is_finite() {
+        return (-PI, PI, -vmax, vmax);
+    }
+    let (sa, ca) = azimuth_deg.rem_euclid(360.0).to_radians().sin_cos();
+    let xmax = PI * sa.abs() + vmax * ca.abs();
+    let ymax = PI * ca.abs() + vmax * sa.abs();
+    (-xmax, xmax, -ymax, ymax)
+}
+
+fn oblique_mercator_boundary(azimuth_deg: f64) -> Vec<[f64; 2]> {
+    let vmax = oblique_mercator_v_max();
+    if !azimuth_deg.is_finite() {
+        return rect_boundary(-PI, PI, -vmax, vmax);
+    }
+    let (sa, ca) = azimuth_deg.rem_euclid(360.0).to_radians().sin_cos();
+    let corners = [
+        [-PI, -vmax],
+        [PI, -vmax],
+        [PI, vmax],
+        [-PI, vmax],
+        [-PI, -vmax],
+    ];
+    corners
+        .into_iter()
+        .map(|[u, v]| [u * sa - v * ca, u * ca + v * sa])
+        .collect()
+}
+
+#[inline]
+fn tpeqd_half_sep_and_mid_lon(
+    lon1_deg: f64,
+    lat1_deg: f64,
+    lon2_deg: f64,
+    lat2_deg: f64,
+) -> Option<(f64, f64)> {
+    if !lon1_deg.is_finite()
+        || !lat1_deg.is_finite()
+        || !lon2_deg.is_finite()
+        || !lat2_deg.is_finite()
+    {
+        return None;
+    }
+    let (s1, c1) = lat1_deg.clamp(-90.0, 90.0).to_radians().sin_cos();
+    let (sl1, cl1) = lon1_deg.to_radians().sin_cos();
+    let p1 = [c1 * cl1, c1 * sl1, s1];
+
+    let (s2, c2) = lat2_deg.clamp(-90.0, 90.0).to_radians().sin_cos();
+    let (sl2, cl2) = lon2_deg.to_radians().sin_cos();
+    let p2 = [c2 * cl2, c2 * sl2, s2];
+
+    let sum = [p1[0] + p2[0], p1[1] + p2[1], p1[2] + p2[2]];
+    let diff = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]];
+    let sum_norm = (sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]).sqrt();
+    let diff_norm = (diff[0] * diff[0] + diff[1] * diff[1] + diff[2] * diff[2]).sqrt();
+    if sum_norm < 1e-9 || diff_norm < 1e-9 {
+        return None;
+    }
+    let d = diff_norm.atan2(sum_norm);
+    if d <= 1e-9 || (FRAC_PI_2 - d) <= 1e-9 {
+        return None;
+    }
+    let mid_lon = normalize_lon_keep_180(sum[1].atan2(sum[0]).to_degrees());
+    Some((d, mid_lon))
+}
+
+fn bonne_bounds(std_parallel: f64) -> (f64, f64, f64, f64) {
+    if !std_parallel.is_finite() {
+        return (-PI, PI, -FRAC_PI_2, FRAC_PI_2);
+    }
+    let std_lat = std_parallel.clamp(-90.0, 90.0);
+    if std_lat.abs() < 1e-6 {
+        return (-PI, PI, -FRAC_PI_2, FRAC_PI_2);
+    }
+    let phi1 = std_lat.to_radians();
+    let cot_phi1 = if (phi1.abs() - FRAC_PI_2).abs() < 1e-12 {
+        0.0
+    } else {
+        phi1.cos() / phi1.sin()
+    };
+    let mut xmax = 0.0_f64;
+    let mut ymin = f64::INFINITY;
+    let mut ymax = f64::NEG_INFINITY;
+    const STEPS: usize = 360;
+    for i in 0..=STEPS {
+        let lat = -90.0 + 180.0 * (i as f64) / (STEPS as f64);
+        if let Some([_, y0]) =
+            crate::extra_proj::historic_and_presets::bonne_forward(0.0, lat, 0.0, std_lat)
+        {
+            ymin = ymin.min(y0);
+            ymax = ymax.max(y0);
+        }
+        if let Some([x_limb, y_limb]) =
+            crate::extra_proj::historic_and_presets::bonne_forward(180.0, lat, 0.0, std_lat)
+        {
+            xmax = xmax.max(x_limb.abs());
+            ymin = ymin.min(y_limb);
+            ymax = ymax.max(y_limb);
+        }
+        let phi = lat.to_radians();
+        let rho = cot_phi1 + phi1 - phi;
+        if rho.abs() > 1e-12 {
+            let e_max = (PI * phi.cos() / rho).abs();
+            if e_max > FRAC_PI_2 {
+                xmax = xmax.max(rho.abs());
+                ymin = ymin.min(cot_phi1);
+                ymax = ymax.max(cot_phi1);
+            }
+        }
+    }
+    if xmax > 0.0 && ymin.is_finite() && ymax.is_finite() && ymin < ymax {
+        (-xmax, xmax, ymin, ymax)
+    } else {
+        (-PI, PI, -FRAC_PI_2, FRAC_PI_2)
+    }
+}
+
+#[inline]
+fn healpix_polar_lobe(lon_deg: f64, lat_deg: f64, center_lon: f64) -> Option<(bool, isize)> {
+    let sin_lat = lat_deg.clamp(-90.0, 90.0).to_radians().sin();
+    if sin_lat.abs() <= 2.0 / 3.0 {
+        return None;
+    }
+    let dlon = normalize_lon_keep_180(lon_deg - center_lon).to_radians();
+    let lobe = (((dlon + PI) * std::f64::consts::FRAC_2_PI).floor() as isize).clamp(0, 3);
+    Some((lat_deg >= 0.0, lobe))
+}
+
+fn ellipse_boundary(a: f64, b: f64) -> Vec<[f64; 2]> {
+    const N: usize = 128;
+    let mut pts = Vec::with_capacity(N + 1);
+    for i in 0..=N {
+        if i == 0 || i == N {
+            pts.push([a, 0.0]);
+        } else {
+            let angle = (2.0 * PI * (i as f64)) / (N as f64);
+            pts.push([a * angle.cos(), b * angle.sin()]);
+        }
+    }
+    pts
 }
 
 /// Projects `(lon_deg, lat_deg)` into map coordinates `[x, y]`, or `None` if hidden/invalid.
@@ -1648,6 +1986,74 @@ pub fn project_lonlat(lon_deg: f64, lat_deg: f64, proj: GeoProjection) -> Option
             let k0 = std_parallel.clamp(-89.0, 89.0).to_radians().cos();
             Some([dlon * k0, lat.sin() / k0])
         }
+        GeoProjection::Healpix { center_lon } => {
+            crate::extra_proj::healpix::forward(lon_deg, lat_deg, center_lon)
+        }
+        GeoProjection::Spilhaus => crate::extra_proj::spilhaus::forward(lon_deg, lat_deg),
+        GeoProjection::ObliqueMercator {
+            center_lon,
+            center_lat,
+            azimuth_deg,
+        } => {
+            let [x, y] = crate::extra_proj::oblique_mercator::forward(
+                lon_deg,
+                lat_deg,
+                center_lon,
+                center_lat,
+                azimuth_deg,
+            )?;
+            let (sa, ca) = azimuth_deg.rem_euclid(360.0).to_radians().sin_cos();
+            let v = -x * ca + y * sa;
+            if v.abs() > oblique_mercator_v_max() + 1e-12 {
+                return None;
+            }
+            Some([x, y])
+        }
+        GeoProjection::NaturalEarth { center_lon } => {
+            if !center_lon.is_finite() {
+                return None;
+            }
+            let dlon = normalize_lon_keep_180(lon_deg - center_lon);
+            crate::extra_proj::pseudocylindrical::natural_earth_forward(dlon, lat_deg)
+        }
+        GeoProjection::NaturalEarthII { center_lon } => {
+            if !center_lon.is_finite() {
+                return None;
+            }
+            let dlon = normalize_lon_keep_180(lon_deg - center_lon);
+            crate::extra_proj::pseudocylindrical::natural_earth2_forward(dlon, lat_deg)
+        }
+        GeoProjection::WagnerIV { center_lon } => {
+            if !center_lon.is_finite() {
+                return None;
+            }
+            let dlon = normalize_lon_keep_180(lon_deg - center_lon);
+            crate::extra_proj::pseudocylindrical::wagner4_forward(dlon, lat_deg)
+        }
+        GeoProjection::WagnerVII { center_lon } => {
+            if !center_lon.is_finite() {
+                return None;
+            }
+            let dlon = normalize_lon_keep_180(lon_deg - center_lon);
+            crate::extra_proj::pseudocylindrical::wagner7_forward(dlon, lat_deg)
+        }
+        GeoProjection::Bonne {
+            center_lon,
+            std_parallel,
+        } => crate::extra_proj::historic_and_presets::bonne_forward(
+            lon_deg,
+            lat_deg,
+            center_lon,
+            std_parallel,
+        ),
+        GeoProjection::TwoPointEquidistant {
+            lon1,
+            lat1,
+            lon2,
+            lat2,
+        } => crate::extra_proj::historic_and_presets::tpeqd_forward(
+            lon_deg, lat_deg, lon1, lat1, lon2, lat2,
+        ),
     }
 }
 
@@ -2590,7 +2996,73 @@ pub fn inverse_project_lonlat(x: f64, y: f64, proj: GeoProjection) -> Option<(f6
                 sin_lat.clamp(-1.0, 1.0).asin().to_degrees(),
             ))
         }
+        GeoProjection::Healpix { center_lon } => {
+            crate::extra_proj::healpix::inverse(x, y, center_lon).map(|[lon, lat]| (lon, lat))
+        }
+        GeoProjection::Spilhaus => {
+            crate::extra_proj::spilhaus::inverse(x, y).map(|[lon, lat]| (lon, lat))
+        }
+        GeoProjection::ObliqueMercator {
+            center_lon,
+            center_lat,
+            azimuth_deg,
+        } => {
+            if !azimuth_deg.is_finite() {
+                return None;
+            }
+            let (sa, ca) = azimuth_deg.rem_euclid(360.0).to_radians().sin_cos();
+            let u = x * sa + y * ca;
+            let v = -x * ca + y * sa;
+            if u.abs() > PI + 1e-6 || v.abs() > oblique_mercator_v_max() + 1e-6 {
+                return None;
+            }
+            crate::extra_proj::oblique_mercator::inverse(x, y, center_lon, center_lat, azimuth_deg)
+                .map(|[lon, lat]| (lon, lat))
+        }
+        GeoProjection::NaturalEarth { center_lon } => {
+            if !center_lon.is_finite() {
+                return None;
+            }
+            crate::extra_proj::pseudocylindrical::natural_earth_inverse(x, y)
+                .map(|(lon, lat)| (normalize_lon_keep_180(lon + center_lon), lat))
+        }
+        GeoProjection::NaturalEarthII { center_lon } => {
+            if !center_lon.is_finite() {
+                return None;
+            }
+            crate::extra_proj::pseudocylindrical::natural_earth2_inverse(x, y)
+                .map(|(lon, lat)| (normalize_lon_keep_180(lon + center_lon), lat))
+        }
+        GeoProjection::WagnerIV { center_lon } => {
+            if !center_lon.is_finite() {
+                return None;
+            }
+            crate::extra_proj::pseudocylindrical::wagner4_inverse(x, y)
+                .map(|(lon, lat)| (normalize_lon_keep_180(lon + center_lon), lat))
+        }
+        GeoProjection::WagnerVII { center_lon } => {
+            if !center_lon.is_finite() {
+                return None;
+            }
+            crate::extra_proj::pseudocylindrical::wagner7_inverse(x, y)
+                .map(|(lon, lat)| (normalize_lon_keep_180(lon + center_lon), lat))
+        }
+        GeoProjection::Bonne {
+            center_lon,
+            std_parallel,
+        } => crate::extra_proj::historic_and_presets::bonne_inverse(x, y, center_lon, std_parallel),
+        GeoProjection::TwoPointEquidistant {
+            lon1,
+            lat1,
+            lon2,
+            lat2,
+        } => crate::extra_proj::historic_and_presets::tpeqd_inverse(x, y, lon1, lat1, lon2, lat2),
     }
+}
+
+/// Alias for [`inverse_project_lonlat`], mapping projected `(x, y)` back to `(lon_deg, lat_deg)`.
+pub fn unproject_xy(x: f64, y: f64, proj: GeoProjection) -> Option<(f64, f64)> {
+    inverse_project_lonlat(x, y, proj)
 }
 
 /// Projects `(lon_deg, lat_deg)` into map coordinates `[x, y]`, shifting longitude by `center_lon`
@@ -2818,6 +3290,31 @@ pub fn projection_bounds(proj: GeoProjection) -> (f64, f64, f64, f64) {
             let ymax = 1.0 / k0;
             (-xmax, xmax, -ymax, ymax)
         }
+        GeoProjection::Healpix { .. } => (-PI, PI, -FRAC_PI_2, FRAC_PI_2),
+        GeoProjection::Spilhaus => (-1.0, 1.0, -1.0, 1.0),
+        GeoProjection::ObliqueMercator { azimuth_deg, .. } => oblique_mercator_bounds(azimuth_deg),
+        GeoProjection::NaturalEarth { .. } => {
+            crate::extra_proj::pseudocylindrical::natural_earth_bounds()
+        }
+        GeoProjection::NaturalEarthII { .. } => {
+            crate::extra_proj::pseudocylindrical::natural_earth2_bounds()
+        }
+        GeoProjection::WagnerIV { .. } => crate::extra_proj::pseudocylindrical::wagner4_bounds(),
+        GeoProjection::WagnerVII { .. } => crate::extra_proj::pseudocylindrical::wagner7_bounds(),
+        GeoProjection::Bonne { std_parallel, .. } => bonne_bounds(std_parallel),
+        GeoProjection::TwoPointEquidistant {
+            lon1,
+            lat1,
+            lon2,
+            lat2,
+        } => match tpeqd_half_sep_and_mid_lon(lon1, lat1, lon2, lat2) {
+            Some((d, _)) => {
+                let a = PI - d;
+                let b = (PI * (PI - 2.0 * d)).max(0.0).sqrt();
+                (-a, a, -b, b)
+            }
+            None => (-PI, PI, -PI, PI),
+        },
     }
 }
 
@@ -3016,6 +3513,32 @@ pub fn projection_boundary(proj: GeoProjection) -> Vec<[f64; 2]> {
             rect_boundary(xmin, xmax, ymin, ymax)
         }
         GeoProjection::InterruptedGoodeHomolosine { .. } => goode_boundary(),
+        GeoProjection::Healpix { .. } => crate::extra_proj::healpix::boundary_points(8),
+        GeoProjection::Spilhaus => crate::extra_proj::spilhaus::boundary_points(16),
+        GeoProjection::ObliqueMercator { azimuth_deg, .. } => {
+            oblique_mercator_boundary(azimuth_deg)
+        }
+        GeoProjection::NaturalEarth { .. } => {
+            crate::extra_proj::pseudocylindrical::natural_earth_boundary()
+        }
+        GeoProjection::NaturalEarthII { .. } => {
+            crate::extra_proj::pseudocylindrical::natural_earth2_boundary()
+        }
+        GeoProjection::WagnerIV { .. } => crate::extra_proj::pseudocylindrical::wagner4_boundary(),
+        GeoProjection::WagnerVII { .. } => crate::extra_proj::pseudocylindrical::wagner7_boundary(),
+        GeoProjection::TwoPointEquidistant {
+            lon1,
+            lat1,
+            lon2,
+            lat2,
+        } => match tpeqd_half_sep_and_mid_lon(lon1, lat1, lon2, lat2) {
+            Some((d, _)) => {
+                let a = PI - d;
+                let b = (PI * (PI - 2.0 * d)).max(0.0).sqrt();
+                ellipse_boundary(a, b)
+            }
+            None => circle_boundary(PI),
+        },
         GeoProjection::Orthographic { .. }
         | GeoProjection::NorthPolarStereo { .. }
         | GeoProjection::SouthPolarStereo { .. } => circle_boundary(1.0),
@@ -3094,7 +3617,8 @@ pub fn projection_boundary(proj: GeoProjection) -> Vec<[f64; 2]> {
         | GeoProjection::EckertIII { .. }
         | GeoProjection::EckertV { .. }
         | GeoProjection::EckertVI { .. }
-        | GeoProjection::Polyconic { .. } => {
+        | GeoProjection::Polyconic { .. }
+        | GeoProjection::Bonne { .. } => {
             // Center at 0 deg so +/-180 deg always traces the exact outer limb.
             let eval_proj = match proj {
                 GeoProjection::KavrayskiyVII { .. } => {
@@ -3111,6 +3635,10 @@ pub fn projection_boundary(proj: GeoProjection) -> Vec<[f64; 2]> {
                 GeoProjection::Polyconic { center_lat, .. } => GeoProjection::Polyconic {
                     center_lon: 0.0,
                     center_lat,
+                },
+                GeoProjection::Bonne { std_parallel, .. } => GeoProjection::Bonne {
+                    center_lon: 0.0,
+                    std_parallel,
                 },
                 other => other,
             };
@@ -3319,6 +3847,10 @@ pub fn project_polyline_lonlat_shifted(
     proj: GeoProjection,
     center_lon: f64,
 ) -> Vec<Vec<[f64; 2]>> {
+    if matches!(proj, GeoProjection::Spilhaus) {
+        return crate::extra_proj::spilhaus::project_polyline(pts);
+    }
+
     let (xmin, xmax, ymin, ymax) = projection_bounds(proj);
     let jump_threshold_x = 0.45 * (xmax - xmin);
     let jump_threshold_y = 0.45 * (ymax - ymin);
@@ -3326,6 +3858,7 @@ pub fn project_polyline_lonlat_shifted(
     let mut segments: Vec<Vec<[f64; 2]>> = Vec::new();
     let mut current: Vec<[f64; 2]> = Vec::new();
     let mut prev_goode: Option<(bool, f64, f64)> = None;
+    let mut prev_healpix: Option<(bool, isize)> = None;
 
     for &(lon, lat) in pts {
         match project_lonlat_shifted(lon, lat, proj, center_lon) {
@@ -3353,8 +3886,24 @@ pub fn project_polyline_lonlat_shifted(
                     false
                 };
 
+                let healpix_lobe_jump = if let GeoProjection::Healpix {
+                    center_lon: proj_clon,
+                } = proj
+                {
+                    let curr = healpix_polar_lobe(lon, lat, proj_clon);
+                    let crossed = match (prev_healpix, curr) {
+                        (Some((pn, pl)), Some((cn, cl))) => pn != cn || pl != cl,
+                        _ => false,
+                    };
+                    prev_healpix = curr;
+                    crossed
+                } else {
+                    false
+                };
+
                 if let Some(&prev) = current.last()
                     && (goode_lobe_jump
+                        || healpix_lobe_jump
                         || (p[0] - prev[0]).abs() > jump_threshold_x
                         || (p[1] - prev[1]).abs() > jump_threshold_y)
                 {
@@ -3368,6 +3917,7 @@ pub fn project_polyline_lonlat_shifted(
             }
             None => {
                 prev_goode = None;
+                prev_healpix = None;
                 if current.len() >= 2 {
                     segments.push(std::mem::take(&mut current));
                 } else {
@@ -3559,7 +4109,7 @@ pub fn format_geo_tick_label(value_deg: f64, is_lon: bool, dms: bool) -> String 
 }
 
 /// Computes meridian (bottom/top edges) and parallel (left/right edges) boundary tick labels
-/// for any of the 42 native projections, supporting `center_lon`, regional `lonlim`/`latlim`,
+/// for any of the 51 native projections, supporting `center_lon`, regional `lonlim`/`latlim`,
 /// polar `boundinglat`, and degree or DMS formatting.
 #[allow(clippy::too_many_arguments)]
 pub fn geo_tick_labels(
@@ -3660,6 +4210,7 @@ pub fn geo_tick_labels(
             | GeoProjection::Sinusoidal
             | GeoProjection::InterruptedGoodeHomolosine { .. }
             | GeoProjection::Polyconic { .. }
+            | GeoProjection::Bonne { .. }
     );
     let limb_culled = matches!(
         proj,
@@ -3669,6 +4220,7 @@ pub fn geo_tick_labels(
             | GeoProjection::Gnomonic { .. }
             | GeoProjection::Stereographic { .. }
             | GeoProjection::TransverseMercator { .. }
+            | GeoProjection::ObliqueMercator { .. }
             | GeoProjection::UTM { .. }
     );
 
@@ -4315,7 +4867,7 @@ mod tests {
 
     #[test]
     fn all_30_projections_builtin_names_aliases_and_round_trip() {
-        assert_eq!(GeoProjection::builtin_names().len(), 42);
+        assert_eq!(GeoProjection::builtin_names().len(), 51);
         for &name in GeoProjection::builtin_names() {
             let proj = GeoProjection::from_name(name, None, None)
                 .unwrap_or_else(|| panic!("builtin name {name} failed to parse"));
@@ -5192,5 +5744,338 @@ mod tests {
         let mer: Vec<(f64, f64)> = (-84..=84).step_by(3).map(|b| (100.0, b as f64)).collect();
         let mer_segs = project_polyline_lonlat(&mer, igh);
         assert_eq!(mer_segs.len(), 1, "meridian should cross equator cleanly");
+    }
+
+    fn all_51_projections() -> Vec<GeoProjection> {
+        let mut v = all_42_projections();
+        v.extend([
+            GeoProjection::Healpix { center_lon: 0.0 },
+            GeoProjection::Spilhaus,
+            GeoProjection::ObliqueMercator {
+                center_lon: 10.0,
+                center_lat: 45.0,
+                azimuth_deg: 45.0,
+            },
+            GeoProjection::NaturalEarth { center_lon: 0.0 },
+            GeoProjection::NaturalEarthII { center_lon: 0.0 },
+            GeoProjection::WagnerIV { center_lon: 0.0 },
+            GeoProjection::WagnerVII { center_lon: 0.0 },
+            GeoProjection::Bonne {
+                center_lon: 0.0,
+                std_parallel: 40.0,
+            },
+            GeoProjection::TwoPointEquidistant {
+                lon1: -60.0,
+                lat1: 30.0,
+                lon2: 60.0,
+                lat2: 30.0,
+            },
+        ]);
+        v
+    }
+
+    #[test]
+    fn new_9_projections_and_presets_aliases_and_names() {
+        assert_eq!(GeoProjection::builtin_names().len(), 51);
+        for &name in GeoProjection::builtin_names() {
+            let proj = GeoProjection::from_name(name, None, None)
+                .unwrap_or_else(|| panic!("builtin name {name} failed to parse"));
+            assert_eq!(proj.canonical_name(), name);
+            assert_eq!(proj.name(), name);
+        }
+
+        // HEALPix
+        for alias in ["healpix", "hpx"] {
+            assert_eq!(
+                GeoProjection::from_name(alias, Some(15.0), None),
+                Some(GeoProjection::Healpix { center_lon: 15.0 })
+            );
+        }
+        // Spilhaus
+        assert_eq!(
+            GeoProjection::from_name("spilhaus", None, None),
+            Some(GeoProjection::Spilhaus)
+        );
+        // Oblique Mercator
+        for alias in ["oblique_mercator", "omerc", "oblique-mercator"] {
+            assert_eq!(
+                GeoProjection::from_name(alias, Some(10.0), Some(45.0)),
+                Some(GeoProjection::ObliqueMercator {
+                    center_lon: 10.0,
+                    center_lat: 45.0,
+                    azimuth_deg: 45.0,
+                })
+            );
+        }
+        // Natural Earth & Natural Earth II
+        for alias in ["natural_earth", "ne1", "natearth"] {
+            assert_eq!(
+                GeoProjection::from_name(alias, Some(-20.0), None),
+                Some(GeoProjection::NaturalEarth { center_lon: -20.0 })
+            );
+        }
+        for alias in ["natural_earth2", "ne2", "natural_earth_ii", "natearth2"] {
+            assert_eq!(
+                GeoProjection::from_name(alias, Some(30.0), None),
+                Some(GeoProjection::NaturalEarthII { center_lon: 30.0 })
+            );
+        }
+        // Wagner IV & VII
+        for alias in ["wagner4", "wag4", "wagner_iv"] {
+            assert_eq!(
+                GeoProjection::from_name(alias, Some(12.0), None),
+                Some(GeoProjection::WagnerIV { center_lon: 12.0 })
+            );
+        }
+        for alias in ["wagner7", "wag7", "wagner_vii"] {
+            assert_eq!(
+                GeoProjection::from_name(alias, Some(-12.0), None),
+                Some(GeoProjection::WagnerVII { center_lon: -12.0 })
+            );
+        }
+        // Bonne
+        assert_eq!(
+            GeoProjection::from_name("bonne", Some(5.0), None),
+            Some(GeoProjection::Bonne {
+                center_lon: 5.0,
+                std_parallel: 40.0,
+            })
+        );
+        assert_eq!(
+            GeoProjection::from_name("bonne", Some(5.0), Some(45.0)),
+            Some(GeoProjection::Bonne {
+                center_lon: 5.0,
+                std_parallel: 45.0,
+            })
+        );
+        // Two-Point Equidistant
+        for alias in ["tpeqd", "two_point_equidistant", "two-point-equidistant"] {
+            assert_eq!(
+                GeoProjection::from_name(alias, None, None),
+                Some(GeoProjection::TwoPointEquidistant {
+                    lon1: -60.0,
+                    lat1: 30.0,
+                    lon2: 60.0,
+                    lat2: 30.0,
+                })
+            );
+        }
+        // Presets
+        for alias in ["gall_peters", "peters", "gall-peters"] {
+            assert_eq!(
+                GeoProjection::from_name(alias, Some(0.0), None),
+                Some(GeoProjection::CylindricalEqualArea {
+                    center_lon: 0.0,
+                    std_parallel: 45.0,
+                })
+            );
+        }
+        assert_eq!(
+            GeoProjection::from_name("behrmann", Some(0.0), None),
+            Some(GeoProjection::CylindricalEqualArea {
+                center_lon: 0.0,
+                std_parallel: 30.0,
+            })
+        );
+        for alias in ["lambert_cylindrical", "cea"] {
+            assert_eq!(
+                GeoProjection::from_name(alias, Some(0.0), None),
+                Some(GeoProjection::CylindricalEqualArea {
+                    center_lon: 0.0,
+                    std_parallel: 0.0,
+                })
+            );
+        }
+        for alias in ["hobo_dyer", "hobo-dyer", "hobodyer"] {
+            assert_eq!(
+                GeoProjection::from_name(alias, Some(10.0), None),
+                Some(GeoProjection::CylindricalEqualArea {
+                    center_lon: 10.0,
+                    std_parallel: 37.5,
+                })
+            );
+        }
+        for alias in ["europp", "euro_pp", "euro-pp"] {
+            assert_eq!(
+                GeoProjection::from_name(alias, None, None),
+                Some(GeoProjection::UTM {
+                    zone: 32,
+                    southern: false,
+                })
+            );
+        }
+        for alias in ["osgb", "osgb36", "british_national_grid", "bng"] {
+            assert_eq!(
+                GeoProjection::from_name(alias, None, None),
+                Some(GeoProjection::TransverseMercator {
+                    center_lon: -2.0,
+                    center_lat: 49.0,
+                })
+            );
+        }
+    }
+
+    #[test]
+    fn all_51_projections_bounds_boundaries_graticules_and_roundtrip() {
+        let projs = all_51_projections();
+        assert_eq!(projs.len(), 51);
+        for proj in &projs[42..] {
+            let proj = *proj;
+            assert_eq!(proj.bounds(), projection_bounds(proj));
+            let b = projection_boundary(proj);
+            assert!(b.len() >= 5, "boundary too short for {proj:?}");
+            assert_eq!(b.first(), b.last(), "boundary not closed for {proj:?}");
+            let (xmin, xmax, ymin, ymax) = proj.bounds();
+            assert!(xmin < xmax && ymin < ymax, "invalid bounds for {proj:?}");
+            for p in &b {
+                assert!(p[0].is_finite() && p[1].is_finite());
+                assert!(
+                    p[0] >= xmin - 1e-6
+                        && p[0] <= xmax + 1e-6
+                        && p[1] >= ymin - 1e-6
+                        && p[1] <= ymax + 1e-6,
+                    "boundary point out of bounds for {proj:?}: {p:?} vs ({xmin}, {xmax}, {ymin}, {ymax})"
+                );
+            }
+
+            let lines = graticule_lines(proj, 30.0, 30.0);
+            assert!(!lines.is_empty(), "empty graticules for {proj:?}");
+            for line in &lines {
+                assert!(line.len() >= 2);
+                for p in line {
+                    assert!(
+                        p[0] >= xmin - 1e-6
+                            && p[0] <= xmax + 1e-6
+                            && p[1] >= ymin - 1e-6
+                            && p[1] <= ymax + 1e-6,
+                        "graticule out of bounds for {proj:?}: {p:?} vs ({xmin}, {xmax}, {ymin}, {ymax})"
+                    );
+                }
+            }
+
+            // Roundtrip via project_lonlat and unproject_xy
+            let pts: &[(f64, f64)] = match proj {
+                GeoProjection::ObliqueMercator {
+                    center_lon,
+                    center_lat,
+                    ..
+                } => &[
+                    (center_lon, center_lat),
+                    (center_lon + 15.0, center_lat + 10.0),
+                    (center_lon - 20.0, center_lat - 12.0),
+                ],
+                _ => &[
+                    (-120.0, 35.0),
+                    (-60.0, -20.0),
+                    (0.0, 0.0),
+                    (25.0, 52.0),
+                    (135.0, -30.0),
+                    (100.0, 65.0),
+                ],
+            };
+            for &(lon, lat) in pts {
+                let [x, y] = project_lonlat(lon, lat, proj)
+                    .unwrap_or_else(|| panic!("project failed for {proj:?} at ({lon}, {lat})"));
+                let (rlon, rlat) = unproject_xy(x, y, proj).unwrap_or_else(|| {
+                    panic!("unproject_xy failed for {proj:?} at ({x}, {y}) from ({lon}, {lat})")
+                });
+                let dlon = normalize_lon_keep_180(rlon - lon).abs();
+                let dlat = (rlat - lat).abs();
+                assert!(
+                    dlon < 1e-6 && dlat < 1e-6,
+                    "roundtrip mismatch for {proj:?}: ({lon}, {lat}) -> ({x}, {y}) -> ({rlon}, {rlat})"
+                );
+            }
+
+            // Non-finite inputs return None gracefully
+            assert!(project_lonlat(f64::NAN, 0.0, proj).is_none());
+            assert!(project_lonlat(0.0, f64::INFINITY, proj).is_none());
+            assert!(unproject_xy(f64::NAN, 0.0, proj).is_none());
+            assert!(unproject_xy(0.0, f64::NEG_INFINITY, proj).is_none());
+        }
+
+        // Verify shifted center_lon roundtrip on pseudocylindrical variants
+        for proj in [
+            GeoProjection::NaturalEarth { center_lon: 30.0 },
+            GeoProjection::NaturalEarthII { center_lon: -45.0 },
+            GeoProjection::WagnerIV { center_lon: 120.0 },
+            GeoProjection::WagnerVII { center_lon: -150.0 },
+            GeoProjection::Healpix { center_lon: 60.0 },
+            GeoProjection::Bonne {
+                center_lon: -20.0,
+                std_parallel: 40.0,
+            },
+        ] {
+            let clon = proj.center_lon();
+            let [x, y] = project_lonlat(clon, 0.0, proj).unwrap();
+            assert!(
+                x.abs() < 1e-12,
+                "center_lon did not map to x=0 for {proj:?}"
+            );
+            let (rlon, rlat) = unproject_xy(x, y, proj).unwrap();
+            assert!(normalize_lon_keep_180(rlon - clon).abs() < 1e-9);
+            assert!(rlat.abs() < 1e-9);
+        }
+
+        // HEALPix splits high-latitude parallel cleanly into 4 polar lobes
+        let hpx = GeoProjection::Healpix { center_lon: 0.0 };
+        let par60: Vec<(f64, f64)> = (-180..=180).step_by(3).map(|l| (l as f64, 60.0)).collect();
+        let segs = project_polyline_lonlat(&par60, hpx);
+        assert_eq!(
+            segs.len(),
+            4,
+            "HEALPix 60N parallel should split into 4 polar lobes"
+        );
+
+        // Spilhaus graticules split cleanly across the oblique antimeridian with no wrap chords
+        let spil_grat = graticule_lines(GeoProjection::Spilhaus, 15.0, 15.0);
+        assert!(!spil_grat.is_empty());
+        for seg in &spil_grat {
+            for w in seg.windows(2) {
+                let dx = (w[1][0] - w[0][0]).abs();
+                let dy = (w[1][1] - w[0][1]).abs();
+                assert!(
+                    dx < 0.4 && dy < 0.4,
+                    "Spilhaus graticule seam chord detected: {:?} -> {:?}",
+                    w[0],
+                    w[1]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn new_9_projections_serde_defaults() {
+        let omerc: GeoProjection = serde_json::from_str(r#"{"ObliqueMercator":{}}"#).unwrap();
+        assert_eq!(
+            omerc,
+            GeoProjection::ObliqueMercator {
+                center_lon: 0.0,
+                center_lat: 0.0,
+                azimuth_deg: 45.0,
+            }
+        );
+        let bonne: GeoProjection = serde_json::from_str(r#"{"Bonne":{}}"#).unwrap();
+        assert_eq!(
+            bonne,
+            GeoProjection::Bonne {
+                center_lon: 0.0,
+                std_parallel: 40.0,
+            }
+        );
+        let tpeqd: GeoProjection = serde_json::from_str(r#"{"TwoPointEquidistant":{}}"#).unwrap();
+        assert_eq!(
+            tpeqd,
+            GeoProjection::TwoPointEquidistant {
+                lon1: -60.0,
+                lat1: 30.0,
+                lon2: 60.0,
+                lat2: 30.0,
+            }
+        );
+        let hpx: GeoProjection = serde_json::from_str(r#"{"Healpix":{}}"#).unwrap();
+        assert_eq!(hpx, GeoProjection::Healpix { center_lon: 0.0 });
+        let spil: GeoProjection = serde_json::from_str(r#""Spilhaus""#).unwrap();
+        assert_eq!(spil, GeoProjection::Spilhaus);
     }
 }

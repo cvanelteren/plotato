@@ -1,10 +1,12 @@
 //! Plotato core: typed scene graph (`FigureSpec`), scales, ticks, statistical transforms, and 3D camera.
 
 pub mod backend;
+pub mod bio;
 pub mod camera;
 pub mod card;
 pub mod carto;
 pub mod categorical;
+pub mod chem;
 pub mod circular;
 pub mod distributions;
 pub mod dynamical;
@@ -12,6 +14,7 @@ pub mod flow;
 pub mod geo_plots;
 pub mod norm;
 pub mod scale;
+pub mod sci_proj;
 pub mod spec;
 pub mod stat_plots;
 pub mod stats;

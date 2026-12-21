@@ -1,9 +1,10 @@
 //! Native scientific TeX/mathtext formatting to Unicode and positioned spans.
 //!
 //! Converts `$...$` math spans (Greek letters, accents, operators, relations,
-//! superscripts, subscripts, and text wrappers) into crisp Unicode runs and
-//! positioned sub/superscript spans that render identically across SVG, PDF,
-//! and GPU backends without requiring a TeX engine.
+//! superscripts, subscripts, and text wrappers) and `\ce{...}` `mhchem` chemical
+//! formulas/reactions into crisp Unicode runs and positioned sub/superscript
+//! spans that render identically across SVG, PDF, and GPU backends without
+//! requiring a TeX engine.
 
 /// Visual run style produced by [`parse_mathtext_runs`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,9 +61,11 @@ fn runs_end_with_space(runs: &[MathRun]) -> bool {
     runs.last().is_some_and(|r| r.text.ends_with(' '))
 }
 
-/// Parse scientific TeX `$...$` math expressions into positioned runs.
+/// Parse scientific TeX `$...$` math expressions and `\ce{...}` chemical formulas into positioned runs.
 ///
 /// - Plain text without `$` or `\` takes a zero-inspection fast path.
+/// - `\ce{...}` blocks are parsed natively via [`crate::mhchem`] both outside and inside
+///   `$...$` math spans (zero overhead when `\ce` is absent).
 /// - Subscripts/superscripts representable purely in Unicode (`x^2`, `t_0`, `10^{-3}`)
 ///   remain in [`MathRunStyle::Normal`] for byte-identical SVG/PDF simplicity.
 /// - Subscripts/superscripts containing characters without Unicode sub/sup codepoints
@@ -87,8 +90,17 @@ pub fn parse_mathtext_runs(input: &str) -> Vec<MathRun> {
 
     while i < len {
         if bytes[i] == b'\\' {
+            if let Some((inner, next_idx)) = crate::mhchem::try_consume_ce(input, i) {
+                let formatted = crate::mhchem::format_chem_formula(inner);
+                push_run(&mut runs, MathRunStyle::Normal, &formatted);
+                i = next_idx;
+                continue;
+            }
             if i + 1 < len && bytes[i + 1] == b'$' {
                 push_run_char(&mut runs, MathRunStyle::Normal, '$');
+                i += 2;
+            } else if i + 1 < len && bytes[i + 1] == b'\\' {
+                push_run(&mut runs, MathRunStyle::Normal, "\\\\");
                 i += 2;
             } else {
                 push_run_char(&mut runs, MathRunStyle::Normal, '\\');
@@ -161,9 +173,12 @@ pub fn parse_mathtext_lines(input: &str) -> Vec<Vec<MathRun>> {
     lines
 }
 
-/// Convert scientific TeX `$...$` math expressions in `input` to Unicode text.
+/// Convert scientific TeX `$...$` math expressions and `\ce{...}` chemical formulas
+/// in `input` to Unicode text.
 ///
 /// - Plain text without `$` or `\` takes a zero-inspection fast path and returns unchanged.
+/// - `\ce{...}` blocks are parsed natively via [`crate::mhchem`] both outside and inside
+///   `$...$` math spans (zero overhead when `\ce` is absent).
 /// - Text outside `$...$` spans is preserved verbatim (except `\$`, which becomes literal `$`).
 /// - Inside `$...$`, common Greek letters, math operators/relations, `\text{...}` /
 ///   `\mathrm{...}` / `\mathbf{...}`, superscripts (`^x`, `^{...}`), and subscripts
@@ -181,8 +196,16 @@ pub fn format_mathtext(input: &str) -> String {
 
     while i < len {
         if bytes[i] == b'\\' {
+            if let Some((inner, next_idx)) = crate::mhchem::try_consume_ce(input, i) {
+                out.push_str(&crate::mhchem::format_chem_formula(inner));
+                i = next_idx;
+                continue;
+            }
             if i + 1 < len && bytes[i + 1] == b'$' {
                 out.push('$');
+                i += 2;
+            } else if i + 1 < len && bytes[i + 1] == b'\\' {
+                out.push_str("\\\\");
                 i += 2;
             } else {
                 out.push('\\');
@@ -271,7 +294,7 @@ fn find_closing_double_dollar(s: &str) -> Option<usize> {
     None
 }
 
-fn format_math_span(math: &str) -> String {
+pub(crate) fn format_math_span(math: &str) -> String {
     let mut parser = MathParser { src: math, pos: 0 };
     parser.parse_group(false)
 }
@@ -507,6 +530,28 @@ impl<'a> MathParser<'a> {
             }
 
             if ch == '\\' {
+                if let Some((inner, next_pos)) = crate::mhchem::try_consume_ce(self.src, self.pos) {
+                    self.pos = next_pos;
+                    let chem = crate::mhchem::format_chem_for_math(inner);
+                    let mut inner_runs = Vec::new();
+                    parse_math_span_runs(&chem, &mut inner_runs);
+                    if !inner_runs.is_empty() {
+                        let starts_space =
+                            inner_runs.first().is_some_and(|r| r.text.starts_with(' '));
+                        if pending_space
+                            && !starts_space
+                            && !runs_end_with_space(runs)
+                            && !runs.is_empty()
+                        {
+                            push_run_char(runs, MathRunStyle::Normal, ' ');
+                        }
+                        pending_space = false;
+                        for r in inner_runs {
+                            push_run(runs, r.style, &r.text);
+                        }
+                    }
+                    continue;
+                }
                 let had_prior = !runs.is_empty() && !runs_end_with_space(runs);
                 let mut tmp = String::new();
                 if had_prior {
@@ -582,21 +627,30 @@ impl<'a> MathParser<'a> {
                     }
                     out.push('}');
                 }
-                '\\' => match self.peek_char() {
-                    Some(esc @ ('$' | '%' | '_' | '{' | '}' | '&' | '#')) => {
-                        self.next_char();
-                        out.push(esc);
+                '\\' => {
+                    if let Some((inner, next_pos)) =
+                        crate::mhchem::try_consume_ce(self.src, self.pos - 1)
+                    {
+                        self.pos = next_pos;
+                        out.push_str(&crate::mhchem::format_chem_formula(inner));
+                        continue;
                     }
-                    Some('\\') => {
-                        self.next_char();
-                        out.push(' ');
+                    match self.peek_char() {
+                        Some(esc @ ('$' | '%' | '_' | '{' | '}' | '&' | '#')) => {
+                            self.next_char();
+                            out.push(esc);
+                        }
+                        Some('\\') => {
+                            self.next_char();
+                            out.push(' ');
+                        }
+                        Some(' ') | Some(',') | Some(';') | Some(':') => {
+                            self.next_char();
+                            out.push(' ');
+                        }
+                        _ => out.push('\\'),
                     }
-                    Some(' ') | Some(',') | Some(';') | Some(':') => {
-                        self.next_char();
-                        out.push(' ');
-                    }
-                    _ => out.push('\\'),
-                },
+                }
                 _ => out.push(ch),
             }
         }
@@ -663,6 +717,23 @@ impl<'a> MathParser<'a> {
             }
         }
         let cmd = &self.src[start..self.pos];
+
+        // mhchem chemical formula `\ce{...}` inside math mode
+        if cmd == "ce"
+            && let Some((inner, next_pos)) = crate::mhchem::try_consume_ce(self.src, start - 1)
+        {
+            self.pos = next_pos;
+            let chem = crate::mhchem::format_chem_for_math(inner);
+            let formatted = format_math_span(&chem);
+            if !formatted.is_empty() {
+                if *pending_space && !formatted.starts_with(' ') && !out.ends_with(' ') {
+                    out.push(' ');
+                }
+                *pending_space = false;
+                out.push_str(&formatted);
+            }
+            return;
+        }
 
         // Text wrappers (preserve internal spaces cleanly)
         if matches!(cmd, "text" | "textrm" | "textbf" | "textit") {
@@ -1308,6 +1379,196 @@ mod tests {
             vec![MathRun {
                 text: "x² + t₀".into(),
                 style: MathRunStyle::Normal
+            }]
+        );
+    }
+
+    #[test]
+    fn mhchem_ce_integration_in_format_and_runs() {
+        // Standalone `\ce{...}` outside math
+        assert_eq!(format_mathtext(r"\ce{H2O}"), "H₂O");
+        assert_eq!(
+            format_mathtext(r"\ce{2 H2 + O2 -> 2 H2O}"),
+            "2 H₂ + O₂ → 2 H₂O"
+        );
+        assert_eq!(
+            format_mathtext(r"Rate of \ce{CaCO3(s) ->[\Delta] CaO(s) + CO2(g)}"),
+            "Rate of CaCO₃(s) →[Δ] CaO(s) + CO₂(g)"
+        );
+
+        // `\ce{...}` inside `$...$` combined with TeX math
+        assert_eq!(format_mathtext(r"pH = $-\log[\ce{H+}]$"), "pH = -log[H⁺]");
+        assert_eq!(
+            format_mathtext(r"Concentration ($[\ce{Fe^3+}]$, mmol L$^{-1}$)"),
+            "Concentration ([Fe³⁺], mmol L⁻¹)"
+        );
+        assert_eq!(
+            format_mathtext(r"$K_a = \frac{[\ce{H+}][\ce{CH3COO-}]}{[\ce{CH3COOH}]}$"),
+            "Kₐ = [H⁺][CH₃COO⁻]/[CH₃COOH]"
+        );
+
+        // Positioned runs for `\ce{...}` (both normal Unicode and fallback superscripts inside math)
+        assert_eq!(
+            parse_mathtext_runs(r"\ce{SO4^2-}"),
+            vec![MathRun {
+                text: "SO₄²⁻".into(),
+                style: MathRunStyle::Normal,
+            }]
+        );
+        assert_eq!(
+            parse_mathtext_runs(r"$\ce{Fe^{III}}$"),
+            vec![
+                MathRun {
+                    text: "Fe".into(),
+                    style: MathRunStyle::Normal,
+                },
+                MathRun {
+                    text: "III".into(),
+                    style: MathRunStyle::Superscript,
+                },
+            ]
+        );
+
+        // Empty and escaped cases never panic
+        assert_eq!(format_mathtext(r"\ce{}"), "");
+        assert_eq!(parse_mathtext_runs(r"\ce{}"), Vec::<MathRun>::new());
+        assert_eq!(
+            format_mathtext(r"Cost \$5 for \ce{CuSO4 * 5 H2O}"),
+            "Cost $5 for CuSO₄ ⋅ 5 H₂O"
+        );
+    }
+
+    #[test]
+    fn mhchem_audit_metacharacters_nested_scripts_and_boundary_integration() {
+        // HIGH 1: literal TeX metacharacters emitted from `\ce{...}` inside `$...$`
+        // must not corrupt surrounding mathtext parsing (both direct and via expand_mhchem_in_text).
+        let cases = [
+            (r"$a + \ce{\$5} + x^2$", "a + $5 + x²"),
+            (r"$\frac{\ce{A\}B}}{2}$", "A}B/2"),
+            (r"$\ce{A\{B\}}$", "A{B}"),
+            (r"$\ce{A\_2}$", "A_2"),
+            (r"$\ce{A\^2}$", "A^2"),
+            (r"$\ce{A ->[\text{k_1}] B}$", "A →[k_1] B"),
+            (r"$\ce{A ->[\text{a^b}] B}$", "A →[a^b] B"),
+            (r"$\ce{A ->[\text{a {b} c}] B}$", "A →[a {b} c] B"),
+            (r"$\ce{A ->[\text{cost \$5}] B}$", "A →[cost $5] B"),
+            (r"\ce{\$5} + \ce{\$10}", "$5 + $10"),
+            (r"\ce{\$5} + $x^2$", "$5 + x²"),
+        ];
+        for (input, expected) in cases {
+            assert_eq!(
+                format_mathtext(input),
+                expected,
+                "format_mathtext failed for {input:?}"
+            );
+            assert_eq!(
+                parse_mathtext_runs(input),
+                vec![MathRun {
+                    text: expected.into(),
+                    style: MathRunStyle::Normal,
+                }],
+                "parse_mathtext_runs failed for {input:?}"
+            );
+            // Also verify expand_mhchem_in_text -> format_mathtext round-trip for `$...$` inputs
+            if input.starts_with('$') {
+                let expanded = crate::mhchem::expand_mhchem_in_text(input);
+                assert_eq!(
+                    format_mathtext(&expanded),
+                    expected,
+                    "expanded round-trip failed for {input:?} -> {expanded:?}"
+                );
+            }
+        }
+
+        // HIGH 2: nested braced scripts inside `$...$` preserve full inner scripts
+        assert_eq!(
+            format_mathtext(r"$\ce{E_{Fe^{3+}/Fe^{2+}}}$"),
+            "E_(Fe³⁺/Fe²⁺)"
+        );
+        assert_eq!(
+            parse_mathtext_runs(r"$\ce{E_{Fe^{3+}/Fe^{2+}}}$"),
+            vec![
+                MathRun {
+                    text: "E".into(),
+                    style: MathRunStyle::Normal,
+                },
+                MathRun {
+                    text: "Fe³⁺/Fe²⁺".into(),
+                    style: MathRunStyle::Subscript,
+                },
+            ]
+        );
+        assert_eq!(
+            format_mathtext(r"$\ce{A_{C_{12}H_{22}O_{11}}}$"),
+            "A_(C₁₂H₂₂O₁₁)"
+        );
+        assert_eq!(
+            parse_mathtext_runs(r"$\ce{A_{C_{12}H_{22}O_{11}}}$"),
+            vec![
+                MathRun {
+                    text: "A".into(),
+                    style: MathRunStyle::Normal,
+                },
+                MathRun {
+                    text: "C₁₂H₂₂O₁₁".into(),
+                    style: MathRunStyle::Subscript,
+                },
+            ]
+        );
+
+        // MEDIUM 5(1): `\ce{...}` inside `\text{...}` within `$...$` does not leak `^{...}`
+        assert_eq!(
+            format_mathtext(r"$\text{Ion: \ce{Fe^{III}}}$"),
+            "Ion: Fe^(III)"
+        );
+        assert_eq!(
+            parse_mathtext_runs(r"$\text{Ion: \ce{Fe^{III}}}$"),
+            vec![MathRun {
+                text: "Ion: Fe^(III)".into(),
+                style: MathRunStyle::Normal,
+            }]
+        );
+        assert_eq!(
+            format_mathtext(&crate::mhchem::expand_mhchem_in_text(
+                r"$\text{Ion: \ce{Fe^{III}}}$"
+            )),
+            "Ion: Fe^(III)"
+        );
+        assert_eq!(
+            format_mathtext(r"$\text{Cost \ce{\$5} and \ce{A\}B}}$"),
+            "Cost $5 and A}B"
+        );
+
+        // MEDIUM 5(2): `\\$` outside math enters math mode consistently with `mhchem.rs`
+        assert_eq!(format_mathtext(r"\\$\ce{Fe^{III}}$"), r"\\Fe^(III)");
+        assert_eq!(
+            parse_mathtext_runs(r"\\$\ce{Fe^{III}}$"),
+            vec![
+                MathRun {
+                    text: r"\\Fe".into(),
+                    style: MathRunStyle::Normal,
+                },
+                MathRun {
+                    text: "III".into(),
+                    style: MathRunStyle::Superscript,
+                },
+            ]
+        );
+        assert_eq!(
+            format_mathtext(&crate::mhchem::expand_mhchem_in_text(r"\\$\ce{Fe^{III}}$")),
+            r"\\Fe^(III)"
+        );
+        assert_eq!(format_mathtext(r"\\\$5"), r"\\$5");
+        assert_eq!(format_mathtext(r"\\\ce{H2O}"), r"\\H₂O");
+        assert_eq!(format_mathtext(r"\\ce{H2O}"), r"\\ce{H2O}");
+
+        // MEDIUM 5(5): whitespace after `^`/`_` inside `\ce{...}` does not emit Superscript(" ")
+        assert_eq!(format_mathtext(r"$\ce{H^ 2}$"), "H²");
+        assert_eq!(
+            parse_mathtext_runs(r"$\ce{H^ 2}$"),
+            vec![MathRun {
+                text: "H²".into(),
+                style: MathRunStyle::Normal,
             }]
         );
     }

@@ -25,6 +25,7 @@ use plotato_style::{
 enum MeasuredGuide {
     Colorbar {
         target: ResolvedTarget,
+        target_axes_id: Option<usize>,
         measured: MeasuredColorbar,
     },
     Legend {
@@ -526,6 +527,23 @@ fn axes_contains_id(ax: &AxesSpec, id: usize) -> bool {
     ax.extra_twins.iter().any(|t| axes_contains_id(t, id))
         || ax.panels.iter().any(|p| axes_contains_id(&p.axes, id))
         || ax.insets.iter().any(|ins| axes_contains_id(&ins.axes, id))
+}
+
+fn find_subaxes_plot_box(layout: &AxesLayout, target_id: usize) -> Option<Rect> {
+    if layout.axes_id == target_id {
+        return Some(layout.plot_box);
+    }
+    for p in &layout.panels {
+        if let Some(r) = find_subaxes_plot_box(&p.axes, target_id) {
+            return Some(r);
+        }
+    }
+    for ins in &layout.insets {
+        if let Some(r) = find_subaxes_plot_box(&ins.axes, target_id) {
+            return Some(r);
+        }
+    }
+    None
 }
 
 fn resolve_guide_target(
@@ -3038,8 +3056,13 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                         }
                     }
                 }
+                let target_axes_id = match target {
+                    GuideTarget::Axes(id) => Some(*id),
+                    _ => None,
+                };
                 measured_guides.push(MeasuredGuide::Colorbar {
                     target: rt,
+                    target_axes_id,
                     measured: mc,
                 });
             }
@@ -4534,11 +4557,17 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     let mut guide_track_indices: Vec<Option<usize>> = Vec::with_capacity(measured_guides.len());
     for mg in &measured_guides {
         let track_idx = match mg {
-            MeasuredGuide::Colorbar { target, measured } if measured.inset.is_none() => {
+            MeasuredGuide::Colorbar {
+                target,
+                target_axes_id,
+                measured,
+            } if measured.inset.is_none() => {
                 let amount = scale_side(measured.side, measured.pad_pt + measured.total_extent_pt);
                 match *target {
                     ResolvedTarget::Axes(idx) => {
-                        let pb = axes_layouts[idx].plot_box;
+                        let pb = target_axes_id
+                            .and_then(|id| find_subaxes_plot_box(&axes_layouts[idx], id))
+                            .unwrap_or(axes_layouts[idx].plot_box);
                         let par_len = match measured.side {
                             Side::Top | Side::Bottom => pb.width,
                             Side::Left | Side::Right => pb.height,
@@ -4613,10 +4642,16 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     // Pass 13b: Place guides at each track's resolved outward offset
     for (mg_idx, mg) in measured_guides.iter().enumerate() {
         match mg {
-            MeasuredGuide::Colorbar { target, measured } => {
+            MeasuredGuide::Colorbar {
+                target,
+                target_axes_id,
+                measured,
+            } => {
                 let anchor_rect = if measured.inset.is_some() {
                     match *target {
-                        ResolvedTarget::Axes(idx) => axes_layouts[idx].plot_box,
+                        ResolvedTarget::Axes(idx) => target_axes_id
+                            .and_then(|id| find_subaxes_plot_box(&axes_layouts[idx], id))
+                            .unwrap_or(axes_layouts[idx].plot_box),
                         ResolvedTarget::GridSpan {
                             row_start,
                             row_end,
@@ -4634,7 +4669,11 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 } else {
                     match *target {
                         ResolvedTarget::Axes(idx) => {
-                            let pb = axes_layouts[idx].plot_box;
+                            let is_subaxes =
+                                target_axes_id.is_some_and(|id| id != axes_layouts[idx].axes_id);
+                            let pb = target_axes_id
+                                .and_then(|id| find_subaxes_plot_box(&axes_layouts[idx], id))
+                                .unwrap_or(axes_layouts[idx].plot_box);
                             let base = &axes_base_cursors[idx];
                             let track_idx = guide_track_indices[mg_idx].unwrap_or(0);
                             let track_off = place_axes_packers[idx]
@@ -4642,19 +4681,20 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                                 .track_offset(track_idx);
                             match measured.side {
                                 Side::Left => {
-                                    let off = base.left + track_off;
+                                    let off = if is_subaxes { 0.0 } else { base.left } + track_off;
                                     Rect::new(pb.x - off, pb.y, pb.width + off, pb.height)
                                 }
                                 Side::Right => {
-                                    let off = base.right + track_off;
+                                    let off = if is_subaxes { 0.0 } else { base.right } + track_off;
                                     Rect::new(pb.x, pb.y, pb.width + off, pb.height)
                                 }
                                 Side::Top => {
-                                    let off = base.top + track_off;
+                                    let off = if is_subaxes { 0.0 } else { base.top } + track_off;
                                     Rect::new(pb.x, pb.y - off, pb.width, pb.height + off)
                                 }
                                 Side::Bottom => {
-                                    let off = base.bottom + track_off;
+                                    let off =
+                                        if is_subaxes { 0.0 } else { base.bottom } + track_off;
                                     Rect::new(pb.x, pb.y, pb.width, pb.height + off)
                                 }
                             }

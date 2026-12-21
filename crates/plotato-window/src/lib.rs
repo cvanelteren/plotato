@@ -403,6 +403,7 @@ mod tests {
                 scales: vec![1.0, 0.2, 1.0],
             },
             ScaleKind::Asinh { linear_width: 1.0 },
+            ScaleKind::logicle_default(),
         ] {
             let mut fig = FigureSpec::subplots(1, 1);
             fig.add_line(0, vec![0.1, 2.0, 8.0], vec![0.1, 2.0, 8.0], None)
@@ -615,6 +616,43 @@ mod tests {
                 GeoProjection::NorthPolarStereo { center_lon: 0.0 },
                 30.0,
                 72.0,
+            ),
+            (GeoProjection::Healpix { center_lon: 0.0 }, 25.0, 20.0),
+            (GeoProjection::Spilhaus, -140.0, -25.0),
+            (
+                GeoProjection::ObliqueMercator {
+                    center_lon: 0.0,
+                    center_lat: 0.0,
+                    azimuth_deg: 45.0,
+                },
+                15.0,
+                10.0,
+            ),
+            (GeoProjection::NaturalEarth { center_lon: 0.0 }, 12.5, 41.9),
+            (
+                GeoProjection::NaturalEarthII { center_lon: 0.0 },
+                -43.2,
+                -22.9,
+            ),
+            (GeoProjection::WagnerIV { center_lon: 0.0 }, 103.8, 1.35),
+            (GeoProjection::WagnerVII { center_lon: 0.0 }, -99.1, 19.4),
+            (
+                GeoProjection::Bonne {
+                    center_lon: 0.0,
+                    std_parallel: 40.0,
+                },
+                10.0,
+                45.0,
+            ),
+            (
+                GeoProjection::TwoPointEquidistant {
+                    lon1: -60.0,
+                    lat1: 30.0,
+                    lon2: 60.0,
+                    lat2: 30.0,
+                },
+                5.0,
+                25.0,
             ),
         ] {
             let [mx, my] = plotato_geo::project_lonlat_shifted(test_lon, test_lat, proj, 0.0)
