@@ -3690,4 +3690,71 @@ mod tests {
             "expected 180° label in {x_labels:?}"
         );
     }
+
+    #[test]
+    fn inbounds_1d_clips_line_and_scatter_and_falls_back_when_empty() {
+        // 1. Line series: inbounds=true clips Y tightly to visible X slice
+        let mut fig_line = FigureSpec::subplots(1, 1);
+        fig_line.axes[0].series.push(line_series(
+            vec![0.0, 2.0, 3.0, 4.0, 10.0],
+            vec![-250.0, 10.0, 15.0, 20.0, 400.0],
+            None,
+        ));
+        fig_line.axes[0].config.xlim = Some((2.0, 4.0));
+        fig_line.axes[0].config.inbounds = false;
+        let layout_full = solve_layout(&fig_line).unwrap();
+        assert!(layout_full.axes[0].y_bounds.0 < -250.0);
+        assert!(layout_full.axes[0].y_bounds.1 > 400.0);
+
+        fig_line.axes[0].config.inbounds = true;
+        let layout_in = solve_layout(&fig_line).unwrap();
+        // Visible Y is [10.0, 20.0] -> 5% margin => [9.5, 20.5]
+        assert!((layout_in.axes[0].y_bounds.0 - 9.5).abs() < 1e-9);
+        assert!((layout_in.axes[0].y_bounds.1 - 20.5).abs() < 1e-9);
+
+        // 2. Scatter series: inbounds=true clips Y tightly to visible X slice
+        let mut fig_scatter = FigureSpec::subplots(1, 1);
+        fig_scatter.axes[0].series.push(SeriesSpec::Scatter {
+            x: vec![-10.0, 1.0, 2.0, 3.0, 50.0],
+            y: vec![1000.0, 4.0, 6.0, 8.0, -1000.0],
+            sizes: vec![12.0],
+            color: Color::BLACK,
+            c_values: None,
+            colormap: None,
+            vmin: None,
+            vmax: None,
+            marker: MarkerShape::Circle,
+            edgecolor: None,
+            edgewidth: 0.5,
+            alpha: 1.0,
+            label: None,
+            zorder: 1,
+        });
+        fig_scatter.axes[0].config.xlim = Some((1.0, 3.0));
+        fig_scatter.axes[0].config.inbounds = true;
+        let layout_sc = solve_layout(&fig_scatter).unwrap();
+        // Visible Y is [4.0, 8.0] -> 5% margin => [3.8, 8.2]
+        assert!((layout_sc.axes[0].y_bounds.0 - 3.8).abs() < 1e-9);
+        assert!((layout_sc.axes[0].y_bounds.1 - 8.2).abs() < 1e-9);
+
+        // 3. Empty X slice falls back safely to full Y bounds
+        fig_scatter.axes[0].config.xlim = Some((10.0, 20.0));
+        let layout_empty_slice = solve_layout(&fig_scatter).unwrap();
+        assert!(layout_empty_slice.axes[0].y_bounds.0 < -1000.0);
+        assert!(layout_empty_slice.axes[0].y_bounds.1 > 1000.0);
+
+        // 4. Symmetric: explicit ylim + auto xlim with inbounds=true clips X tightly
+        let mut fig_sym = FigureSpec::subplots(1, 1);
+        fig_sym.axes[0].series.push(line_series(
+            vec![-500.0, 2.0, 6.0, 500.0],
+            vec![-100.0, 1.0, 2.0, 100.0],
+            None,
+        ));
+        fig_sym.axes[0].config.ylim = Some((0.0, 5.0));
+        fig_sym.axes[0].config.inbounds = true;
+        let layout_sym = solve_layout(&fig_sym).unwrap();
+        // Visible X is [2.0, 6.0] -> 5% margin => [1.8, 6.2]
+        assert!((layout_sym.axes[0].x_bounds.0 - 1.8).abs() < 1e-9);
+        assert!((layout_sym.axes[0].x_bounds.1 - 6.2).abs() < 1e-9);
+    }
 }
