@@ -623,21 +623,90 @@ pub fn parse_spines(obj: &Bound<'_, PyAny>, current: SpineVisibility) -> PyResul
         });
     }
     if let Ok(s) = obj.extract::<String>() {
-        return match s.trim().to_ascii_lowercase().as_str() {
+        let low = s.trim().to_ascii_lowercase();
+        return match low.as_str() {
             "all" | "box" | "on" => Ok(SpineVisibility {
                 left: true,
                 right: true,
                 top: true,
                 bottom: true,
             }),
-            "none" | "off" => Ok(SpineVisibility {
+            "none" | "off" | "neither" => Ok(SpineVisibility {
                 left: false,
                 right: false,
                 top: false,
                 bottom: false,
             }),
             "default" | "ultraplot" => Ok(SpineVisibility::default()),
-            _ => Err(PyValueError::new_err(format!("unknown spines spec: {s}"))),
+            "left" | "l" => Ok(SpineVisibility {
+                left: true,
+                right: false,
+                top: false,
+                bottom: false,
+            }),
+            "right" | "r" => Ok(SpineVisibility {
+                left: false,
+                right: true,
+                top: false,
+                bottom: false,
+            }),
+            "top" | "t" => Ok(SpineVisibility {
+                left: false,
+                right: false,
+                top: true,
+                bottom: false,
+            }),
+            "bottom" | "b" => Ok(SpineVisibility {
+                left: false,
+                right: false,
+                top: false,
+                bottom: true,
+            }),
+            _ => {
+                // Support shorthand combinations like "lb", "bl", "tb", "lr", "lrtb"
+                // and comma/whitespace-separated names like "bottom, left".
+                let mut vis = SpineVisibility {
+                    left: false,
+                    right: false,
+                    top: false,
+                    bottom: false,
+                };
+                if !low.is_empty() && low.chars().all(|c| matches!(c, 'l' | 'r' | 't' | 'b')) {
+                    for c in low.chars() {
+                        match c {
+                            'l' => vis.left = true,
+                            'r' => vis.right = true,
+                            't' => vis.top = true,
+                            'b' => vis.bottom = true,
+                            _ => {}
+                        }
+                    }
+                    return Ok(vis);
+                }
+                let tokens: Vec<&str> = low
+                    .split(|c: char| c == ',' || c.is_whitespace())
+                    .filter(|t| !t.is_empty())
+                    .collect();
+                if !tokens.is_empty() {
+                    let mut ok = true;
+                    for tok in tokens {
+                        match tok {
+                            "left" | "l" => vis.left = true,
+                            "right" | "r" => vis.right = true,
+                            "top" | "t" => vis.top = true,
+                            "bottom" | "b" => vis.bottom = true,
+                            _ => {
+                                ok = false;
+                                break;
+                            }
+                        }
+                    }
+                    if ok {
+                        return Ok(vis);
+                    }
+                }
+                Err(PyValueError::new_err(format!("unknown spines spec: {s}")))
+            }
         };
     }
     if let Ok(dict) = obj.cast::<PyDict>() {

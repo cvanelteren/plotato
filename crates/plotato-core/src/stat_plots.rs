@@ -400,6 +400,7 @@ pub fn apply_volcano(
             linestyle: LineStyle::Dashed,
             alpha: 0.72,
             label: None,
+            zorder: None,
         });
         if cfg.fc_thresh > 0.0 {
             ax.patches.push(PatchSpec::VLine {
@@ -411,6 +412,7 @@ pub fn apply_volcano(
                 linestyle: LineStyle::Dashed,
                 alpha: 0.72,
                 label: None,
+                zorder: None,
             });
             ax.patches.push(PatchSpec::VLine {
                 x: cfg.fc_thresh,
@@ -421,6 +423,7 @@ pub fn apply_volcano(
                 linestyle: LineStyle::Dashed,
                 alpha: 0.72,
                 label: None,
+                zorder: None,
             });
         }
     }
@@ -778,6 +781,7 @@ pub fn apply_forest(
             linestyle: LineStyle::Dashed,
             alpha: 0.78,
             label: None,
+            zorder: None,
         });
     }
 
@@ -793,6 +797,7 @@ pub fn apply_forest(
             linestyle: LineStyle::Solid,
             alpha: 0.55,
             label: None,
+            zorder: None,
         });
     }
 
@@ -1312,6 +1317,7 @@ pub fn apply_bland_altman(
         linestyle: LineStyle::Solid,
         alpha: 0.92,
         label: Some("Mean bias".to_string()),
+        zorder: None,
     });
     ax.patches.push(PatchSpec::HLine {
         y: upper_loa,
@@ -1322,6 +1328,7 @@ pub fn apply_bland_altman(
         linestyle: LineStyle::Dashed,
         alpha: 0.85,
         label: Some(format!("±{:.2} SD", cfg.loa_sd)),
+        zorder: None,
     });
     ax.patches.push(PatchSpec::HLine {
         y: lower_loa,
@@ -1332,6 +1339,7 @@ pub fn apply_bland_altman(
         linestyle: LineStyle::Dashed,
         alpha: 0.85,
         label: None,
+        zorder: None,
     });
 
     let x_min = means.iter().copied().fold(f64::INFINITY, f64::min);

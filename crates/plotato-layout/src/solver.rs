@@ -1959,7 +1959,12 @@ fn build_inset_layout(
             let (_, lh) = estimate_text_size(text, theme.label_size, false);
             PositionedText {
                 text: text.to_string(),
-                x: inset_box.center_x(),
+                x: ax
+                    .config
+                    .xlabel_pos
+                    .filter(|v| v.is_finite())
+                    .map(|f| inset_box.x + f * inset_box.width)
+                    .unwrap_or_else(|| inset_box.center_x()),
                 y: inset_box.bottom() + xtick_space + theme.label_pad + 0.5 * lh,
                 font_size: theme.label_size,
                 weight: FontWeight::Normal,
@@ -1980,7 +1985,12 @@ fn build_inset_layout(
             PositionedText {
                 text: text.to_string(),
                 x: inset_box.x - ytick_space - theme.label_pad - 0.5 * lh,
-                y: inset_box.center_y(),
+                y: ax
+                    .config
+                    .ylabel_pos
+                    .filter(|v| v.is_finite())
+                    .map(|f| inset_box.y + (1.0 - f) * inset_box.height)
+                    .unwrap_or_else(|| inset_box.center_y()),
                 font_size: theme.label_size,
                 weight: FontWeight::Normal,
                 color: theme.label_color,
@@ -2476,7 +2486,12 @@ fn build_panel_axes_layout(
             let (_, lh) = estimate_text_size(text, theme.label_size, false);
             PositionedText {
                 text: text.to_string(),
-                x: panel_box.center_x(),
+                x: ax
+                    .config
+                    .xlabel_pos
+                    .filter(|v| v.is_finite())
+                    .map(|f| panel_box.x + f * panel_box.width)
+                    .unwrap_or_else(|| panel_box.center_x()),
                 y: panel_box.bottom() + xtick_bottom + theme.label_pad + 0.5 * lh,
                 font_size: theme.label_size,
                 weight: FontWeight::Normal,
@@ -2497,7 +2512,12 @@ fn build_panel_axes_layout(
             PositionedText {
                 text: text.to_string(),
                 x: panel_box.x - ytick_space - theme.label_pad - 0.5 * lh,
-                y: panel_box.center_y(),
+                y: ax
+                    .config
+                    .ylabel_pos
+                    .filter(|v| v.is_finite())
+                    .map(|f| panel_box.y + (1.0 - f) * panel_box.height)
+                    .unwrap_or_else(|| panel_box.center_y()),
                 font_size: theme.label_size,
                 weight: FontWeight::Normal,
                 color: theme.label_color,
@@ -3783,7 +3803,12 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 .filter(|s| !s.is_empty())
                 .map(|text| PositionedText {
                     text: text.to_string(),
-                    x: plot_box.center_x(),
+                    x: ax
+                        .config
+                        .xlabel_pos
+                        .filter(|v| v.is_finite())
+                        .map(|f| plot_box.x + f * plot_box.width)
+                        .unwrap_or_else(|| plot_box.center_x()),
                     y: bottom_spine_y
                         + xtick_bottom
                         + m.extra_pad.bottom
@@ -3820,7 +3845,12 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                         - m.extra_pad.left
                         - theme.label_pad
                         - 0.5 * m.ylabel_h,
-                    y: plot_box.center_y(),
+                    y: ax
+                        .config
+                        .ylabel_pos
+                        .filter(|v| v.is_finite())
+                        .map(|f| plot_box.y + (1.0 - f) * plot_box.height)
+                        .unwrap_or_else(|| plot_box.center_y()),
                     font_size: ax
                         .config
                         .ylabel_size

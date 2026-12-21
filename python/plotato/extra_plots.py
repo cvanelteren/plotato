@@ -568,6 +568,9 @@ def hlines(
     linewidth: float | None = None,
     linestyle: str | Sequence[str] | None = None,
     ls: str | Sequence[str] | None = None,
+    zorder: float | None = None,
+    clip_on: bool | None = None,
+    **extra_kwargs: Any,
 ) -> Any:
     """Plot horizontal line segments at each `y` from `xmin` to `xmax`."""
     yb, x0b, x1b = np.broadcast_arrays(
@@ -623,15 +626,18 @@ def hlines(
         yi, x0, x1 = float(y_arr[i]), float(x0_arr[i]), float(x1_arr[i])
         if not (math.isfinite(yi) and math.isfinite(x0) and math.isfinite(x1)):
             continue
-        ax.plot(
-            [x0, x1],
-            [yi, yi],
-            color=col_list[i],
-            linestyle=ls_list[i],
-            linewidth=eff_lw,
-            alpha=float(alpha),
-            label=label if first else None,
-        )
+        plot_kw: dict[str, Any] = {
+            "color": col_list[i],
+            "linestyle": ls_list[i],
+            "linewidth": eff_lw,
+            "alpha": float(alpha),
+            "label": label if first else None,
+        }
+        if zorder is not None:
+            plot_kw["zorder"] = zorder
+        if clip_on is not None:
+            plot_kw["clip_on"] = clip_on
+        ax.plot([x0, x1], [yi, yi], **plot_kw)
         first = False
     return ax
 
@@ -655,6 +661,9 @@ def vlines(
     linewidth: float | None = None,
     linestyle: str | Sequence[str] | None = None,
     ls: str | Sequence[str] | None = None,
+    zorder: float | None = None,
+    clip_on: bool | None = None,
+    **extra_kwargs: Any,
 ) -> Any:
     """Plot vertical line segments at each `x` from `ymin` to `ymax`."""
     xb, y0b, y1b = np.broadcast_arrays(
@@ -710,15 +719,18 @@ def vlines(
         xi, y0, y1 = float(x_arr[i]), float(y0_arr[i]), float(y1_arr[i])
         if not (math.isfinite(xi) and math.isfinite(y0) and math.isfinite(y1)):
             continue
-        ax.plot(
-            [xi, xi],
-            [y0, y1],
-            color=col_list[i],
-            linestyle=ls_list[i],
-            linewidth=eff_lw,
-            alpha=float(alpha),
-            label=label if first else None,
-        )
+        plot_kw: dict[str, Any] = {
+            "color": col_list[i],
+            "linestyle": ls_list[i],
+            "linewidth": eff_lw,
+            "alpha": float(alpha),
+            "label": label if first else None,
+        }
+        if zorder is not None:
+            plot_kw["zorder"] = zorder
+        if clip_on is not None:
+            plot_kw["clip_on"] = clip_on
+        ax.plot([xi, xi], [y0, y1], **plot_kw)
         first = False
     return ax
 

@@ -1748,21 +1748,56 @@ fn tessellate_axes_2d(
     }
 
     sb.set_active_data_axes(Some(ax.id), Some(pb));
-    if !ax.series.is_empty() {
-        let mut order: Vec<usize> = (0..ax.series.len()).collect();
-        order.sort_by_key(|&i| series_zorder(&ax.series[i]));
-        for idx in order {
-            tessellate_series_2d(
-                sb,
-                &ax.series[idx],
-                &mapper,
-                &ax.config.color_norm,
-                ax.config.hatch,
-            )?;
+    if !ax.patches.is_empty() {
+        tessellate_v2::tessellate_reference_patches_2d(sb, &ax.patches, &mapper, ax.config.hatch);
+    }
+    if !ax.series.is_empty()
+        || ax.patches.iter().any(|p| {
+            matches!(
+                p,
+                plotato_core::PatchSpec::HLine {
+                    zorder: Some(_),
+                    ..
+                } | plotato_core::PatchSpec::VLine {
+                    zorder: Some(_),
+                    ..
+                }
+            )
+        })
+    {
+        let mut items: Vec<(i32, u8, usize)> =
+            Vec::with_capacity(ax.series.len() + ax.patches.len());
+        for (i, s) in ax.series.iter().enumerate() {
+            items.push((series_zorder(s), 1, i));
+        }
+        for (j, p) in ax.patches.iter().enumerate() {
+            if let plotato_core::PatchSpec::HLine {
+                zorder: Some(z), ..
+            }
+            | plotato_core::PatchSpec::VLine {
+                zorder: Some(z), ..
+            } = p
+            {
+                items.push((*z, 0, j));
+            }
+        }
+        items.sort_by_key(|&(z, kind, _)| (z, kind));
+        for (_, kind, idx) in items {
+            if kind == 1 {
+                tessellate_series_2d(
+                    sb,
+                    &ax.series[idx],
+                    &mapper,
+                    &ax.config.color_norm,
+                    ax.config.hatch,
+                )?;
+            } else {
+                tessellate_v2::tessellate_single_ref_line_2d(sb, &ax.patches[idx], &mapper);
+            }
         }
     }
     if !ax.patches.is_empty() {
-        tessellate_v2::tessellate_patches_2d(sb, &ax.patches, &mapper, ax.config.hatch);
+        tessellate_v2::tessellate_shape_patches_2d(sb, &ax.patches, &mapper, ax.config.hatch);
     }
     sb.set_active_data_axes(None, Some(pb));
 

@@ -2162,6 +2162,10 @@ pub struct AxesConfig {
     #[serde(default)]
     pub ylabel_color: Option<Color>,
     #[serde(default)]
+    pub xlabel_pos: Option<f64>,
+    #[serde(default)]
+    pub ylabel_pos: Option<f64>,
+    #[serde(default)]
     pub x_color: Option<Color>,
     #[serde(default)]
     pub y_color: Option<Color>,
@@ -2271,6 +2275,8 @@ impl Default for AxesConfig {
             ylabel_size: None,
             xlabel_color: None,
             ylabel_color: None,
+            xlabel_pos: None,
+            ylabel_pos: None,
             x_color: None,
             y_color: None,
             tick_label_size_x: None,
@@ -2311,6 +2317,8 @@ pub enum PatchSpec {
         linestyle: LineStyle,
         alpha: f32,
         label: Option<String>,
+        #[serde(default)]
+        zorder: Option<i32>,
     },
     VLine {
         x: f64,
@@ -2321,6 +2329,8 @@ pub enum PatchSpec {
         linestyle: LineStyle,
         alpha: f32,
         label: Option<String>,
+        #[serde(default)]
+        zorder: Option<i32>,
     },
     HSpan {
         ymin: f64,
@@ -3459,6 +3469,7 @@ mod tests {
             linestyle: LineStyle::Dashed,
             alpha: 0.8,
             label: Some("Threshold".to_string()),
+            zorder: None,
         });
         fig.axes[0].add_patch(PatchSpec::VLine {
             x: 0.5,
@@ -3469,6 +3480,7 @@ mod tests {
             linestyle: LineStyle::Dotted,
             alpha: 0.8,
             label: None,
+            zorder: None,
         });
         fig.axes[0].add_patch(PatchSpec::HSpan {
             ymin: 0.2,
