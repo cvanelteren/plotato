@@ -1,10 +1,10 @@
 {
-  "total": 44,
+  "total": 41,
   "groups": [
     {
       "id": "relational",
-      "title": "Lines, points and bars",
-      "description": "Use lines to follow a series or bars to compare categories. Error bars show uncertainty.",
+      "title": "1D & Relational",
+      "description": "High-speed lines, scatters, stacked bars, areas, parametric spirals, and error bars.",
       "items": [
         {
           "name": "plot",
@@ -61,27 +61,13 @@
           "api_slug": "ax-errorbar",
           "snippet": "ax.errorbar(x, y, yerr=sigma)",
           "icon": "/generated/plot_types/errorbar.svg"
-        },
-        {
-          "name": "pie",
-          "display": "ax.pie()",
-          "api_slug": "ax-pie",
-          "snippet": "ax.pie(values, labels=labels)",
-          "icon": "/generated/plot_types/pie.svg"
-        },
-        {
-          "name": "card",
-          "display": "ax.card()",
-          "api_slug": "ax-card",
-          "snippet": "ax.card(0.55, 0.52, 0.4, 0.36, title=\"14 ms\", body=\"6 native backends\", coords=\"axes\")",
-          "icon": "/generated/plot_types/card.svg"
         }
       ]
     },
     {
       "id": "distribution",
       "title": "Distributions",
-      "description": "A violin plot shows the shape of a distribution. A beeswarm shows each observation.",
+      "description": "Statistical summaries computed natively in Rust with deterministic KDE and jitter.",
       "items": [
         {
           "name": "raincloud",
@@ -137,7 +123,7 @@
     {
       "id": "statistical",
       "title": "Statistical and multivariate",
-      "description": "Diagnostic, meta-analysis, differential expression, and multivariate plots rendered natively in Rust.",
+      "description": "Volcano, forest, Q-Q, Bland-Altman, parallel coordinates, and radar charts rendered natively in Rust.",
       "items": [
         {
           "name": "volcano",
@@ -171,7 +157,7 @@
           "name": "parallel_coords",
           "display": "ax.parallel_coords()",
           "api_slug": "ax-parallel_coords",
-          "snippet": "ax.parallel_coords(data, columns=cols, groups=g, curved=True)",
+          "snippet": "ax.parallel_coords(data, columns=cols, groups=g)",
           "icon": "/generated/plot_types/parallel_coords.svg"
         },
         {
@@ -185,8 +171,8 @@
     },
     {
       "id": "field",
-      "title": "Grids and fields",
-      "description": "Use a heatmap for a correlation matrix or filled contours for a field on an irregular grid.",
+      "title": "2D & Fields",
+      "description": "Filled contours, meshes, correlation matrices, hexbinning, and unstructured grids.",
       "items": [
         {
           "name": "contourf",
@@ -229,28 +215,14 @@
           "api_slug": "ax-tricontourf",
           "snippet": "ax.tricontourf(x, y, z, levels=9, cmap=\"Viridis\")",
           "icon": "/generated/plot_types/tricontourf.svg"
-        },
-        {
-          "name": "hist2d",
-          "display": "ax.hist2d()",
-          "api_slug": "ax-hist2d",
-          "snippet": "ax.hist2d(x, y, bins=16, cmap=\"Magma\")",
-          "icon": "/generated/plot_types/hist2d.svg"
         }
       ]
     },
     {
       "id": "vector",
-      "title": "Vectors and networks",
-      "description": "Arrows and streamlines show the direction of a flow. A Sankey diagram shows how much flows between nodes.",
+      "title": "Vectors & Networks",
+      "description": "Flow fields, curved streamlines, relational chords, Sankey flows, treemaps, and trees.",
       "items": [
-        {
-          "name": "graph",
-          "display": "ax.graph()",
-          "api_slug": "ax-graph",
-          "snippet": "ax.graph(edges, layout=\"spring\")",
-          "icon": "/generated/plot_types/graph.svg"
-        },
         {
           "name": "curved_quiver",
           "display": "ax.curved_quiver()",
@@ -303,51 +275,65 @@
       ]
     },
     {
+      "id": "dynamical",
+      "title": "Dynamical systems",
+      "description": "Strogatz-style bifurcation branches, fixed-point stability markers, and arc-length arrowed phase trajectories rendered natively in Rust.",
+      "items": [
+        {
+          "name": "bifurcation",
+          "display": "ax.bifurcation()",
+          "api_slug": "ax-bifurcation",
+          "snippet": "ax.bifurcation(mu, x_star, stable)",
+          "icon": "/generated/plot_types/bifurcation.svg"
+        },
+        {
+          "name": "fixed_points",
+          "display": "ax.fixed_points()",
+          "api_slug": "ax-fixed_points",
+          "snippet": "ax.fixed_points(x, y, stability)",
+          "icon": "/generated/plot_types/fixed_points.svg"
+        },
+        {
+          "name": "trajectory",
+          "display": "ax.trajectory()",
+          "api_slug": "ax-trajectory",
+          "snippet": "ax.trajectory(x, y, arrows=4)",
+          "icon": "/generated/plot_types/trajectory.svg"
+        }
+      ]
+    },
+    {
       "id": "maps",
-      "title": "Maps and projections",
-      "description": "Choose a projection when you create the axes. Plotato includes coastlines from Natural Earth.",
+      "title": "Maps & Projections",
+      "description": "Pure-Rust map projections, bundled Natural Earth coastlines, polar, and Taylor diagrams.",
       "items": [
         {
           "name": "proj_robin",
           "display": "proj=\"robin\"",
           "api_slug": "proj-robin",
-          "snippet": "fig, ax = plt.subplots(proj=\"robin\")",
+          "snippet": "fig, ax = uplt.subplots(proj=\"robin\")",
           "icon": "/generated/plot_types/proj_robin.svg"
         },
         {
           "name": "proj_ortho",
           "display": "proj=\"ortho\"",
           "api_slug": "proj-ortho",
-          "snippet": "fig, ax = plt.subplots(proj=\"ortho\")",
+          "snippet": "fig, ax = uplt.subplots(proj=\"ortho\")",
           "icon": "/generated/plot_types/proj_ortho.svg"
         },
         {
           "name": "polar",
           "display": "proj=\"polar\"",
           "api_slug": "proj-polar",
-          "snippet": "fig, ax = plt.subplots(proj=\"polar\")",
+          "snippet": "fig, ax = uplt.subplots(proj=\"polar\")",
           "icon": "/generated/plot_types/polar.svg"
         },
         {
           "name": "taylor",
           "display": "proj=\"taylor\"",
           "api_slug": "proj-taylor",
-          "snippet": "fig, ax = plt.subplots(proj=\"taylor\")",
+          "snippet": "fig, ax = uplt.subplots(proj=\"taylor\")",
           "icon": "/generated/plot_types/taylor.svg"
-        },
-        {
-          "name": "wcs",
-          "display": "projection=wcs",
-          "api_slug": "proj-wcs",
-          "snippet": "fig, ax = plt.subplots(projection=wcs)",
-          "icon": "/generated/plot_types/wcs.svg"
-        },
-        {
-          "name": "ternary",
-          "display": "proj=\"ternary\"",
-          "api_slug": "proj-ternary",
-          "snippet": "fig, ax = plt.subplots(proj=\"ternary\")",
-          "icon": "/generated/plot_types/ternary.svg"
         }
       ]
     }

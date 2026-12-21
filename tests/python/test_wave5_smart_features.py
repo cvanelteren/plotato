@@ -1,8 +1,9 @@
-"""Wave 5B tests: auto-contrast 2D labels, spine bounds, inbounds, _s cmaps, fonts."""
+"""Wave 5B tests: auto-contrast 2D labels, spine bounds, inbounds, _s cmaps, fonts, half & split violins."""
 
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -306,3 +307,144 @@ def test_register_fonts_wired_to_rust_registry(tmp_path: Path) -> None:
     finally:
         _native.clear_registered_fonts()
         assert _native.registered_font_paths() == []
+
+
+# ---------------------------------------------------------------------------
+# 5. Half & Split Violin Plots (side="low"|"high"|"both", split=True)
+# ---------------------------------------------------------------------------
+
+
+def _svg_violin_polygons(svg: str) -> list[str]:
+    return re.findall(r'<polygon[^>]*\spoints="([^"]+)"', svg)
+
+
+def _polygon_x_bounds(points_attr: str) -> tuple[float, float]:
+    xs = [float(pair.split(",")[0]) for pair in points_attr.strip().split()]
+    return min(xs), max(xs)
+
+
+def test_half_violin_sides_distinct_svg_and_valid_pdf_cpu_png() -> None:
+    rng = np.random.default_rng(42)
+    data = [
+        rng.normal(0.0, 0.8, size=120),
+        rng.normal(1.5, 1.1, size=120),
+    ]
+
+    polys_by_side: dict[str, list[str]] = {}
+    for side in ("low", "high", "both"):
+        fig, ax = pt.subplots()
+        ax.violinplot(data, side=side)
+        ax.format(xlim=(-0.6, 1.6))
+
+        spec = json.loads(fig.to_json())
+        violin_series = [s for s in spec["axes"][0]["series"] if "ViolinPlot" in s]
+        assert len(violin_series) == 2
+        for s in violin_series:
+            assert s["ViolinPlot"]["side"] == side
+
+        svg = fig.to_svg()
+        assert "<svg" in svg
+        polys = _svg_violin_polygons(svg)
+        assert len(polys) == 2
+        polys_by_side[side] = polys
+
+        pdf_bytes = fig.to_pdf()
+        assert pdf_bytes.startswith(b"%PDF")
+        assert len(pdf_bytes) > 500
+
+        png_bytes = fig.to_png(dpi=96, backend="cpu")
+        assert png_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+        assert len(png_bytes) > 500
+        pt.close(fig)
+
+    # Low, high, and both violin KDE polygons must all be distinct
+    assert polys_by_side["low"] != polys_by_side["high"]
+    assert polys_by_side["low"] != polys_by_side["both"]
+    assert polys_by_side["high"] != polys_by_side["both"]
+
+    # Geometric check: for each violin, low half extends left of center and high half right
+    for idx in range(2):
+        lo_min, lo_max = _polygon_x_bounds(polys_by_side["low"][idx])
+        hi_min, hi_max = _polygon_x_bounds(polys_by_side["high"][idx])
+        both_min, both_max = _polygon_x_bounds(polys_by_side["both"][idx])
+        assert lo_max == pytest.approx(hi_min, abs=0.25)
+        assert lo_min < lo_max
+        assert hi_min < hi_max
+        assert both_min == pytest.approx(lo_min, abs=0.25)
+        assert both_max == pytest.approx(hi_max, abs=0.25)
+
+
+def test_split_violin_paired_two_hues_svg_pdf_cpu_png() -> None:
+    rng = np.random.default_rng(7)
+    cats: list[str] = []
+    vals: list[float] = []
+    hues: list[str] = []
+    for cat_idx, cat in enumerate(("Control", "Treated", "Recovery")):
+        for hue_idx, hue in enumerate(("Pre", "Post")):
+            samples = rng.normal(loc=cat_idx * 1.2 + hue_idx * 0.6, scale=0.75, size=60)
+            cats.extend([cat] * len(samples))
+            vals.extend(samples.tolist())
+            hues.extend([hue] * len(samples))
+
+    fig, ax = pt.subplots()
+    ax.violinplot(x=cats, y=vals, hue=hues, split=True)
+
+    spec = json.loads(fig.to_json())
+    violin_series = [
+        s["ViolinPlot"] for s in spec["axes"][0]["series"] if "ViolinPlot" in s
+    ]
+    assert len(violin_series) == 2
+    assert violin_series[0]["label"] == "Pre"
+    assert violin_series[1]["label"] == "Post"
+    assert violin_series[0]["side"] == "low"
+    assert violin_series[1]["side"] == "high"
+    # Paired split halves must share the exact same category center positions
+    assert violin_series[0]["positions"] == violin_series[1]["positions"]
+    assert len(violin_series[0]["positions"]) == 3
+
+    svg_split = fig.to_svg()
+    assert "<svg" in svg_split
+    assert len(_svg_violin_polygons(svg_split)) == 6
+
+    pdf_bytes = fig.to_pdf()
+    assert pdf_bytes.startswith(b"%PDF")
+    assert len(pdf_bytes) > 500
+
+    png_bytes = fig.to_png(dpi=96, backend="cpu")
+    assert png_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+    assert len(png_bytes) > 500
+    pt.close(fig)
+
+    # Compare against dodged (split=False) to verify split=True alters layout/geometry
+    fig_dodged, ax_dodged = pt.subplots()
+    ax_dodged.violinplot(x=cats, y=vals, hue=hues, split=False)
+    dodged_series = [
+        s["ViolinPlot"]
+        for s in json.loads(fig_dodged.to_json())["axes"][0]["series"]
+        if "ViolinPlot" in s
+    ]
+    assert len(dodged_series) == 2
+    assert dodged_series[0]["positions"] != dodged_series[1]["positions"]
+    assert dodged_series[0]["side"] == "both"
+    assert dodged_series[1]["side"] == "both"
+    assert _svg_violin_polygons(fig_dodged.to_svg()) != _svg_violin_polygons(svg_split)
+    pt.close(fig_dodged)
+
+
+def test_violinplot_invalid_side_raises_value_error() -> None:
+    rng = np.random.default_rng(123)
+    data = rng.normal(0.0, 1.0, size=40)
+
+    fig, ax = pt.subplots()
+    with pytest.raises(ValueError, match="invalid violin side"):
+        ax.violinplot(data, side="invalid")
+    pt.close(fig)
+
+    # Also verify invalid side is rejected on the grouped/hue code path
+    fig2, ax2 = pt.subplots()
+    cats = ["A"] * 20 + ["B"] * 20
+    vals = rng.normal(0.0, 1.0, size=40)
+    hues = ["H1", "H2"] * 20
+    with pytest.raises(ValueError, match="invalid violin side"):
+        ax2.violinplot(x=cats, y=vals, hue=hues, side="invalid")
+    pt.close(fig2)

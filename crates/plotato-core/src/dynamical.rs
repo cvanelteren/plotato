@@ -14,6 +14,7 @@
 //!   optional start/end state markers.
 
 use crate::CoreError;
+use crate::scale::{scale_forward, scale_inverse};
 use crate::spec::{AnnotationSpec, AxesSpec, PatchSpec, SeriesSpec, StepMode};
 use plotato_style::{Color, LineStyle, MarkerShape, TextAlign, Theme};
 use serde::{Deserialize, Serialize};
@@ -474,6 +475,12 @@ pub fn apply_bifurcation(
             cfg.linewidth
         )));
     }
+    if cfg.mark_bifurcations && (!cfg.bifurcation_size.is_finite() || cfg.bifurcation_size <= 0.0) {
+        return Err(CoreError::InvalidSpec(format!(
+            "bifurcation marker size must be finite and > 0, got {}",
+            cfg.bifurcation_size
+        )));
+    }
     if x.is_empty() {
         return Ok(Vec::new());
     }
@@ -598,7 +605,7 @@ pub fn apply_bifurcation(
             bifurcation_color: cfg.bifurcation_color,
             marker_size: cfg.bifurcation_size,
             show_legend: false,
-            zorder: Some(cfg.zorder.map_or(12, |z| z + 2)),
+            zorder: Some(base_z.max(10) + 2),
             ..FixedPointsConfig::default()
         };
         apply_fixed_points(ax, &bif_pts, &fp_cfg, theme)?;
@@ -714,10 +721,15 @@ pub fn apply_trajectory(
         return Ok(0);
     }
 
+    let xscale = ax.config.xscale.clone();
+    let yscale = ax.config.yscale.clone();
+
     // Split on NaN / non-finite points into contiguous finite segments.
-    let mut segments: Vec<(Vec<f64>, Vec<f64>)> = Vec::new();
+    let mut segments: Vec<(Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>)> = Vec::new();
     let mut cur_x = Vec::new();
     let mut cur_y = Vec::new();
+    let mut cur_tx = Vec::new();
+    let mut cur_ty = Vec::new();
     let mut first_pt: Option<(f64, f64)> = None;
     let mut last_pt: Option<(f64, f64)> = None;
     let mut xmin = f64::INFINITY;
@@ -726,23 +738,32 @@ pub fn apply_trajectory(
     let mut ymax = f64::NEG_INFINITY;
 
     for (&xv, &yv) in x.iter().zip(y.iter()) {
-        if xv.is_finite() && yv.is_finite() {
+        let tx = scale_forward(xv, &xscale);
+        let ty = scale_forward(yv, &yscale);
+        if xv.is_finite() && yv.is_finite() && tx.is_finite() && ty.is_finite() {
             if first_pt.is_none() {
                 first_pt = Some((xv, yv));
             }
             last_pt = Some((xv, yv));
-            xmin = xmin.min(xv);
-            xmax = xmax.max(xv);
-            ymin = ymin.min(yv);
-            ymax = ymax.max(yv);
+            xmin = xmin.min(tx);
+            xmax = xmax.max(tx);
+            ymin = ymin.min(ty);
+            ymax = ymax.max(ty);
             cur_x.push(xv);
             cur_y.push(yv);
+            cur_tx.push(tx);
+            cur_ty.push(ty);
         } else if !cur_x.is_empty() {
-            segments.push((std::mem::take(&mut cur_x), std::mem::take(&mut cur_y)));
+            segments.push((
+                std::mem::take(&mut cur_x),
+                std::mem::take(&mut cur_y),
+                std::mem::take(&mut cur_tx),
+                std::mem::take(&mut cur_ty),
+            ));
         }
     }
     if !cur_x.is_empty() {
-        segments.push((cur_x, cur_y));
+        segments.push((cur_x, cur_y, cur_tx, cur_ty));
     }
 
     if first_pt.is_none() {
@@ -765,10 +786,10 @@ pub fn apply_trajectory(
         1.0
     };
 
-    // Emit line segments and build normalized cumulative arc lengths.
+    // Emit line segments and build normalized cumulative arc lengths in scale-transformed space.
     struct SegArc {
-        x: Vec<f64>,
-        y: Vec<f64>,
+        tx: Vec<f64>,
+        ty: Vec<f64>,
         cum: Vec<f64>,
         start_arc: f64,
         len: f64,
@@ -778,15 +799,15 @@ pub fn apply_trajectory(
     let mut total_arc = 0.0;
     let mut emitted_label = false;
 
-    for (sx, sy) in segments {
+    for (sx, sy, stx, sty) in segments {
         if sx.len() < 2 {
             continue;
         }
-        let mut cum = Vec::with_capacity(sx.len());
+        let mut cum = Vec::with_capacity(stx.len());
         cum.push(0.0);
         let mut seg_len = 0.0;
-        for i in 1..sx.len() {
-            let d = ((sx[i] - sx[i - 1]) / x_span).hypot((sy[i] - sy[i - 1]) / y_span);
+        for i in 1..stx.len() {
+            let d = ((stx[i] - stx[i - 1]) / x_span).hypot((sty[i] - sty[i - 1]) / y_span);
             seg_len += d;
             cum.push(seg_len);
         }
@@ -798,8 +819,8 @@ pub fn apply_trajectory(
             None
         };
         ax.series.push(SeriesSpec::Line {
-            x: sx.clone(),
-            y: sy.clone(),
+            x: sx,
+            y: sy,
             label,
             color: col,
             linewidth: cfg.linewidth,
@@ -813,8 +834,8 @@ pub fn apply_trajectory(
 
         if seg_len > 1e-12 {
             seg_arcs.push(SegArc {
-                x: sx,
-                y: sy,
+                tx: stx,
+                ty: sty,
                 cum,
                 start_arc: total_arc,
                 len: seg_len,
@@ -861,9 +882,22 @@ pub fn apply_trajectory(
             if s_plus <= s_minus + 1e-15 {
                 continue;
             }
-            let tail = interp_polyline(&seg.x, &seg.y, &seg.cum, s_minus);
-            let tip = interp_polyline(&seg.x, &seg.y, &seg.cum, s_plus);
-            if (tip.0 - tail.0).hypot(tip.1 - tail.1) <= 1e-15 {
+            let t_tail = interp_polyline(&seg.tx, &seg.ty, &seg.cum, s_minus);
+            let t_tip = interp_polyline(&seg.tx, &seg.ty, &seg.cum, s_plus);
+            let tail = (
+                scale_inverse(t_tail.0, &xscale),
+                scale_inverse(t_tail.1, &yscale),
+            );
+            let tip = (
+                scale_inverse(t_tip.0, &xscale),
+                scale_inverse(t_tip.1, &yscale),
+            );
+            if !tail.0.is_finite()
+                || !tail.1.is_finite()
+                || !tip.0.is_finite()
+                || !tip.1.is_finite()
+                || (tip.0 - tail.0).hypot(tip.1 - tail.1) <= 1e-15
+            {
                 continue;
             }
 
