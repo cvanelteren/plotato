@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172.80pt" height="129.60pt" viewBox="0 0 172.80 129.60">
+<rect x="1" y="1" width="170.8" height="127.6" rx="12" fill="#181310" stroke="#382e27" stroke-width="1.2"/>
+<g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
+
+<path d="M 20 84 C 44 84, 52 24, 72 24 C 92 24, 102 66, 118 66 C 130 66, 136 96, 154 96" fill="none" stroke="#e87d4b" stroke-width="2.0" stroke-dasharray="4 2.5"/>
+<path d="M 20 84 C 42 84, 50 48, 72 48 C 94 48, 102 74, 118 74 C 130 74, 136 96, 154 96" fill="none" stroke="#5ec2b0" stroke-width="2.4"/>
+<line x1="12" y1="84" x2="32" y2="84" stroke="#faf4ec" stroke-width="2.8" stroke-linecap="round"/>
+<line x1="62" y1="24" x2="82" y2="24" stroke="#e87d4b" stroke-width="2.8" stroke-linecap="round"/>
+<line x1="62" y1="48" x2="82" y2="48" stroke="#5ec2b0" stroke-width="2.8" stroke-linecap="round"/>
+<line x1="142" y1="96" x2="162" y2="96" stroke="#faf4ec" stroke-width="2.8" stroke-linecap="round"/>
+<line x1="88" y1="26" x2="88" y2="46" stroke="#ebb35a" stroke-width="1.6"/>
+
+<rect x="4.50" y="4.50" width="163.80" height="120.60" fill="none" stroke="#7a6860" stroke-opacity="0.52" stroke-width="0.65"/>
+</g>
+</svg>
