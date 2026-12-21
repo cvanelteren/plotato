@@ -1838,31 +1838,20 @@ class _SpineProxy:
                 val = None
             if val is not None:
                 if kind == "axes":
-                    if hasattr(self._ax._handle, "set_spine_offset"):
-                        self._ax._handle.set_spine_offset(
-                            self._ax._id,
-                            self._side,
-                            axes_frac=val,
-                            outward_pt=None,
-                        )
-                    elif abs(val - 0.5) < 1e-6:
-                        if self._side in ("bottom", "top"):
-                            self._ax._handle.format_axes(
-                                self._ax._id, x_spine_loc="center"
-                            )
-                        else:
-                            self._ax._handle.format_axes(
-                                self._ax._id, y_spine_loc="center"
-                            )
+                    self._ax._handle.set_spine_offset(
+                        self._ax._id,
+                        self._side,
+                        axes_frac=val,
+                        outward_pt=None,
+                    )
                     return
                 if kind == "outward":
-                    if hasattr(self._ax._handle, "set_spine_offset"):
-                        self._ax._handle.set_spine_offset(
-                            self._ax._id,
-                            self._side,
-                            axes_frac=None,
-                            outward_pt=val,
-                        )
+                    self._ax._handle.set_spine_offset(
+                        self._ax._id,
+                        self._side,
+                        axes_frac=None,
+                        outward_pt=val,
+                    )
                     return
         if self._side in ("bottom", "top"):
             loc_str = _normalize_spine_loc_for_rust(position)
@@ -1887,13 +1876,9 @@ class _SpineProxy:
             lo, hi = float(low), float(high)
         self._bounds = (lo, hi)
         if self._side in ("bottom", "top"):
-            self._ax._handle.format_axes(
-                self._ax._id, x_bounds=(lo, hi), x_spine_bounds=(lo, hi)
-            )
+            self._ax._handle.format_axes(self._ax._id, x_bounds=(lo, hi))
         else:
-            self._ax._handle.format_axes(
-                self._ax._id, y_bounds=(lo, hi), y_spine_bounds=(lo, hi)
-            )
+            self._ax._handle.format_axes(self._ax._id, y_bounds=(lo, hi))
 
     def get_bounds(self) -> tuple[float, float] | None:
         return self._bounds
@@ -3032,33 +3017,6 @@ class Axes:
         except Exception:
             pass
 
-    def _toggle_spines(
-        self,
-        visible: bool | None = None,
-        spines: Any = None,
-    ) -> Axes:
-        sp = self.spines
-        if spines is not None:
-            if isinstance(spines, str):
-                targets = [spines.strip().lower()]
-            elif isinstance(spines, (list, tuple, set)):
-                targets = [str(s).strip().lower() for s in spines]
-            else:
-                raise ValueError(
-                    f"spines must be a string or sequence of spine names, got {spines!r}"
-                )
-            for side in ("top", "bottom", "left", "right"):
-                sp[side]._visible = (
-                    (side in targets)
-                    if visible is None
-                    else (bool(visible) if side in targets else sp[side]._visible)
-                )
-        elif visible is not None:
-            for side in ("top", "bottom", "left", "right"):
-                sp[side]._visible = bool(visible)
-        self._sync_spines_from_proxies()
-        return self
-
     @property
     def xaxis(self) -> _AxisProxy:
         if self._xaxis_proxy is None:
@@ -3622,19 +3580,6 @@ class Axes:
             self._registered_cmaps[unique_name] = cm
             return unique_name
         return resolve_cmap_name(cm) or self._default_cmap()
-
-    def _rebind_figure_handle(self, new_handle: Any) -> None:
-        self._handle = new_handle
-        if self._figure is not None and hasattr(self._figure, "_rebind_handle"):
-            self._figure._rebind_handle(new_handle)
-            for ax_item in getattr(self._figure, "_axes", ()):
-                for ins in getattr(ax_item, "_insets", ()):
-                    ins._handle = new_handle
-                for side_panels in getattr(ax_item, "_panel_dict", {}).values():
-                    for p in side_panels:
-                        p._handle = new_handle
-        for ins in getattr(self, "_insets", ()):
-            ins._handle = new_handle
 
     @staticmethod
     def _find_ax_spec_in_doc(
@@ -11991,52 +11936,32 @@ class Axes:
         )
         color_list = self._normalize_color_list(colors)
 
-        native_fn = getattr(self._handle, "add_raincloud", None)
-        if native_fn is not None:
-            native_fn(
-                self._id,
-                groups,
-                labels=eff_labels,
-                horizontal=eff_horizontal,
-                width=float(width),
-                box_width=float(box_width),
-                cloud_offset=float(cloud_offset),
-                rain_offset=float(rain_offset),
-                jitter=float(jitter),
-                cloud_alpha=eff_cloud_alpha,
-                rain_alpha=float(rain_alpha),
-                box_alpha=float(box_alpha),
-                marker_size=eff_marker_size,
-                show_cloud=bool(show_cloud),
-                show_box=bool(show_box),
-                show_rain=eff_show_rain,
-                show_means=bool(show_means),
-                kde_points=eff_kde_points,
-                seed=int(seed),
-                positions=pos_arr,
-                colors=color_list,
-                edgecolor=str(edgecolor) if edgecolor is not None else None,
-                edgewidth=float(edgewidth),
-            )
-            return self
-
-        return _plot_types.raincloud(
-            self,
-            data,
-            positions=positions,
+        self._handle.add_raincloud(
+            self._id,
+            groups,
             labels=eff_labels,
-            colors=colors,
-            orientation="h" if eff_horizontal else "v",
-            jitter=jitter,
-            width=width,
-            alpha=eff_cloud_alpha,
-            seed=seed,
-            show_box=show_box,
-            show_points=eff_show_rain,
-            point_size=eff_marker_size,
-            edgecolor=edgecolor or "#22252A",
-            gridsize=eff_kde_points,
+            horizontal=eff_horizontal,
+            width=float(width),
+            box_width=float(box_width),
+            cloud_offset=float(cloud_offset),
+            rain_offset=float(rain_offset),
+            jitter=float(jitter),
+            cloud_alpha=eff_cloud_alpha,
+            rain_alpha=float(rain_alpha),
+            box_alpha=float(box_alpha),
+            marker_size=eff_marker_size,
+            show_cloud=bool(show_cloud),
+            show_box=bool(show_box),
+            show_rain=eff_show_rain,
+            show_means=bool(show_means),
+            kde_points=eff_kde_points,
+            seed=int(seed),
+            positions=pos_arr,
+            colors=color_list,
+            edgecolor=str(edgecolor) if edgecolor is not None else None,
+            edgewidth=float(edgewidth),
         )
+        return self
 
     def sankey(self, flows: Any = None, **kwargs: Any) -> Any:
         """Draw a Sankey diagram with cubic-Bezier ribbons and labeled node bars."""
@@ -12722,50 +12647,31 @@ class Axes:
             else:
                 cmap_name = resolve_cmap_name(str(cmap))
 
-        native_fn = getattr(self._handle, "add_ridgeline", None)
-        if native_fn is not None:
-            native_fn(
-                self._id,
-                groups,
-                labels=eff_labels,
-                overlap=float(overlap),
-                bandwidth=float(eff_bw) if eff_bw is not None else None,
-                show_medians=bool(show_medians),
-                cmap=cmap_name,
-                colors=color_list,
-                alpha=float(alpha),
-                edgecolor=str(eff_ec) if eff_ec is not None else None,
-                linewidth=eff_lw,
-                kde_points=eff_pts,
-                normalize_each=bool(normalize_each),
-                baseline_step=float(baseline_step),
-                positions=pos_arr,
-            )
-            return [
-                {
-                    "axes": self,
-                    "index": i,
-                    "label": eff_labels[i] if eff_labels is not None else "",
-                }
-                for i in range(n_groups)
-            ]
-
-        from . import extra_plots as _extra_plots
-
-        return _extra_plots.ridgeline(
-            self,
-            data,
+        self._handle.add_ridgeline(
+            self._id,
+            groups,
             labels=eff_labels,
-            overlap=overlap,
+            overlap=float(overlap),
+            bandwidth=float(eff_bw) if eff_bw is not None else None,
+            show_medians=bool(show_medians),
+            cmap=cmap_name,
             colors=color_list,
-            alpha=alpha,
-            edgecolor=eff_ec if eff_ec is not None else "#22252A",
+            alpha=float(alpha),
+            edgecolor=str(eff_ec) if eff_ec is not None else None,
             linewidth=eff_lw,
-            bw=eff_bw,
-            cmap=cmap,
-            positions=positions,
-            points=eff_pts,
+            kde_points=eff_pts,
+            normalize_each=bool(normalize_each),
+            baseline_step=float(baseline_step),
+            positions=pos_arr,
         )
+        return [
+            {
+                "axes": self,
+                "index": i,
+                "label": eff_labels[i] if eff_labels is not None else "",
+            }
+            for i in range(n_groups)
+        ]
 
     joyplot = ridgeline
 
@@ -15120,8 +15026,6 @@ class Axes:
             tick_dir_y=eff_ytickdir,
             x_bounds=eff_xbounds,
             y_bounds=eff_ybounds,
-            x_spine_bounds=eff_xbounds,
-            y_spine_bounds=eff_ybounds,
             inbounds=bool(inbounds) if inbounds is not None else None,
             x_spine_loc=rust_x_spine_loc,
             y_spine_loc=rust_y_spine_loc,
@@ -15160,7 +15064,7 @@ class Axes:
         )
         self._handle.format_axes(self._id, **_fmt_call_kw)
 
-        if pending_spine_offsets and hasattr(self._handle, "set_spine_offset"):
+        if pending_spine_offsets:
             for _oside, _afrac, _opt in pending_spine_offsets:
                 self._handle.set_spine_offset(
                     self._id,

@@ -594,8 +594,8 @@ end
     format!(axs[2]; title="Julia Inbounds")
 
     json = to_json(fig)
-    @test occursin("\"x_spine_bounds\"", json)
-    @test occursin("\"y_spine_bounds\"", json)
+    @test occursin("\"x_bounds\"", json)
+    @test occursin("\"y_bounds\"", json)
     @test occursin("\"inbounds\": true", json)
 
     svg = to_svg(fig)

@@ -1385,8 +1385,8 @@ impl AxesSpec {
             ("xlim", self.config.xlim),
             ("ylim", self.config.ylim),
             ("zlim", self.config.zlim),
-            ("x_spine_bounds", self.config.x_spine_bounds),
-            ("y_spine_bounds", self.config.y_spine_bounds),
+            ("x_bounds", self.config.x_bounds),
+            ("y_bounds", self.config.y_bounds),
         ] {
             if let Some((a, b)) = lim
                 && (!a.is_finite() || !b.is_finite())
@@ -1878,9 +1878,13 @@ pub struct AxesConfig {
     pub tick_dir_x: Option<TickDirection>,
     #[serde(default)]
     pub tick_dir_y: Option<TickDirection>,
-    #[serde(default)]
+    /// Optional Tufte-style spine bounds `(lo, hi)` clipping only the drawn X spine line & X ticks
+    /// without altering data `xlim`.
+    #[serde(default, alias = "x_spine_bounds")]
     pub x_bounds: Option<(f64, f64)>,
-    #[serde(default)]
+    /// Optional Tufte-style spine bounds `(lo, hi)` clipping only the drawn Y spine line & Y ticks
+    /// without altering data `ylim`.
+    #[serde(default, alias = "y_spine_bounds")]
     pub y_bounds: Option<(f64, f64)>,
     #[serde(default)]
     pub x_spine_loc: Option<String>,
@@ -1938,14 +1942,6 @@ pub struct AxesConfig {
     pub abc_bbox: bool,
     #[serde(default)]
     pub spine_offsets: Vec<SpineOffset>,
-    /// Optional Tufte-style spine bounds `(lo, hi)` clipping only the drawn X spine line & X ticks
-    /// without altering data `xlim`.
-    #[serde(default)]
-    pub x_spine_bounds: Option<(f64, f64)>,
-    /// Optional Tufte-style spine bounds `(lo, hi)` clipping only the drawn Y spine line & Y ticks
-    /// without altering data `ylim`.
-    #[serde(default)]
-    pub y_spine_bounds: Option<(f64, f64)>,
     /// When `true` and one axis has explicit limits while the other is auto, compute auto bounds
     /// strictly from in-bounds data points.
     #[serde(default)]
@@ -2031,8 +2027,6 @@ impl Default for AxesConfig {
             abc_border: false,
             abc_bbox: false,
             spine_offsets: Vec::new(),
-            x_spine_bounds: None,
-            y_spine_bounds: None,
             inbounds: false,
         }
     }
@@ -4170,34 +4164,46 @@ mod tests {
     #[test]
     fn spine_bounds_and_inbounds_serde_and_validation() {
         let mut fig = FigureSpec::subplots(1, 1);
-        assert_eq!(fig.axes[0].config.x_spine_bounds, None);
-        assert_eq!(fig.axes[0].config.y_spine_bounds, None);
+        assert_eq!(fig.axes[0].config.x_bounds, None);
+        assert_eq!(fig.axes[0].config.y_bounds, None);
         assert!(!fig.axes[0].config.inbounds);
 
-        fig.axes[0].config.x_spine_bounds = Some((1.0, 5.0));
-        fig.axes[0].config.y_spine_bounds = Some((-2.5, 4.5));
+        fig.axes[0].config.x_bounds = Some((1.0, 5.0));
+        fig.axes[0].config.y_bounds = Some((-2.5, 4.5));
         fig.axes[0].config.inbounds = true;
         assert!(fig.validate().is_ok());
 
         // Serde round-trip preserves all three fields
         let json = fig.to_json().unwrap();
         let decoded = FigureSpec::from_json(&json).unwrap();
-        assert_eq!(decoded.axes[0].config.x_spine_bounds, Some((1.0, 5.0)));
-        assert_eq!(decoded.axes[0].config.y_spine_bounds, Some((-2.5, 4.5)));
+        assert_eq!(decoded.axes[0].config.x_bounds, Some((1.0, 5.0)));
+        assert_eq!(decoded.axes[0].config.y_bounds, Some((-2.5, 4.5)));
         assert!(decoded.axes[0].config.inbounds);
 
         // Backward-compatible deserialization when the 3 fields are absent
         let mut val = serde_json::to_value(&fig).unwrap();
         let cfg = val["axes"][0]["config"].as_object_mut().unwrap();
-        cfg.remove("x_spine_bounds");
-        cfg.remove("y_spine_bounds");
+        cfg.remove("x_bounds");
+        cfg.remove("y_bounds");
         cfg.remove("inbounds");
         let legacy = FigureSpec::from_json(&serde_json::to_string(&val).unwrap()).unwrap();
-        assert_eq!(legacy.axes[0].config.x_spine_bounds, None);
-        assert_eq!(legacy.axes[0].config.y_spine_bounds, None);
+        assert_eq!(legacy.axes[0].config.x_bounds, None);
+        assert_eq!(legacy.axes[0].config.y_bounds, None);
         assert!(!legacy.axes[0].config.inbounds);
 
-        // Non-finite x_spine_bounds / y_spine_bounds fail validation
+        // Serde alias: legacy "x_spine_bounds" / "y_spine_bounds" JSON still deserializes into x_bounds / y_bounds
+        let mut alias_val = serde_json::to_value(&fig).unwrap();
+        let alias_cfg = alias_val["axes"][0]["config"].as_object_mut().unwrap();
+        let xb = alias_cfg.remove("x_bounds").unwrap();
+        let yb = alias_cfg.remove("y_bounds").unwrap();
+        alias_cfg.insert("x_spine_bounds".to_string(), xb);
+        alias_cfg.insert("y_spine_bounds".to_string(), yb);
+        let from_alias =
+            FigureSpec::from_json(&serde_json::to_string(&alias_val).unwrap()).unwrap();
+        assert_eq!(from_alias.axes[0].config.x_bounds, Some((1.0, 5.0)));
+        assert_eq!(from_alias.axes[0].config.y_bounds, Some((-2.5, 4.5)));
+
+        // Non-finite x_bounds / y_bounds fail validation
         for bad in [
             (f64::NAN, 1.0),
             (0.0, f64::NAN),
@@ -4205,11 +4211,11 @@ mod tests {
             (0.0, f64::INFINITY),
         ] {
             let mut f = FigureSpec::subplots(1, 1);
-            f.axes[0].config.x_spine_bounds = Some(bad);
+            f.axes[0].config.x_bounds = Some(bad);
             assert!(matches!(f.validate(), Err(CoreError::InvalidSpec(_))));
 
             let mut f = FigureSpec::subplots(1, 1);
-            f.axes[0].config.y_spine_bounds = Some(bad);
+            f.axes[0].config.y_bounds = Some(bad);
             assert!(matches!(f.validate(), Err(CoreError::InvalidSpec(_))));
         }
 

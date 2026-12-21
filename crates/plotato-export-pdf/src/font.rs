@@ -162,12 +162,6 @@ pub(crate) fn load_default_fonts() -> Result<&'static FontPack, PdfError> {
     Ok(pack)
 }
 
-fn try_load_bytes(bytes: Arc<Vec<u8>>, index: u32) -> Option<LoadedFont> {
-    let font = Font::new(bytes.clone().into(), index)?;
-    let metrics = OpenTypeAdvance::parse(&bytes, index).map(Arc::new);
-    Some(LoadedFont { font, metrics })
-}
-
 fn query_family_face(
     db: &fontdb::Database,
     family: &str,
@@ -219,55 +213,6 @@ fn query_family_face(
         return Some(loaded);
     }
     None
-}
-
-/// Resolve a `FontPack` for `requested_families`, checking user-registered font files and bytes
-/// FIRST before falling back to the system font database and default font pack.
-#[allow(dead_code)]
-pub(crate) fn load_fonts_for_families(requested_families: &[String]) -> Result<FontPack, PdfError> {
-    let generation = plotato_style::font_registry_generation();
-    if generation > 0 && !requested_families.is_empty() {
-        let user_db = registered_font_db(generation);
-        for raw_family in requested_families {
-            let family = raw_family.trim();
-            if family.is_empty() {
-                continue;
-            }
-            if !user_db.is_empty()
-                && let Some(regular) = query_family_face(&user_db, family, fontdb::Weight::NORMAL)
-            {
-                let bold = query_family_face(&user_db, family, fontdb::Weight::BOLD)
-                    .unwrap_or_else(|| regular.clone());
-                return Ok(FontPack { regular, bold });
-            }
-            for (reg_name, bytes) in plotato_style::registered_font_bytes() {
-                if !reg_name.is_empty()
-                    && reg_name.eq_ignore_ascii_case(family)
-                    && let Some(regular) = try_load_bytes(bytes, 0)
-                {
-                    let bold = regular.clone();
-                    return Ok(FontPack { regular, bold });
-                }
-            }
-        }
-    }
-
-    if !requested_families.is_empty() {
-        let sys_db = system_font_db();
-        for raw_family in requested_families {
-            let family = raw_family.trim();
-            if family.is_empty() {
-                continue;
-            }
-            if let Some(regular) = query_family_face(sys_db, family, fontdb::Weight::NORMAL) {
-                let bold = query_family_face(sys_db, family, fontdb::Weight::BOLD)
-                    .unwrap_or_else(|| regular.clone());
-                return Ok(FontPack { regular, bold });
-            }
-        }
-    }
-
-    load_default_fonts().cloned()
 }
 
 fn try_load_face(db: &fontdb::Database, id: fontdb::ID) -> Option<LoadedFont> {
@@ -943,7 +888,7 @@ mod tests {
             1
         );
         if !system_font_db().is_empty() {
-            let fallback = load_fonts_for_families(&["CorruptPdfFont".to_string()]).unwrap();
+            let fallback = load_default_fonts().unwrap();
             assert!(fallback.measure_line_width("Test", 10.0, FontWeight::Normal) > 0.0);
         }
 
@@ -974,15 +919,15 @@ mod tests {
             assert!(!std::ptr::eq(pack_file, pack_dir));
             let _ = std::fs::remove_dir_all(&temp_dir);
 
-            // Register via raw bytes under a custom family alias and resolve by that alias.
+            // Register via raw bytes and verify cache invalidation + loading.
             plotato_style::clear_registered_fonts();
             assert_eq!(
                 plotato_style::register_font_bytes("PlotatoCustomPdfSans", raw_bytes),
                 1
             );
-            let by_alias = load_fonts_for_families(&["PlotatoCustomPdfSans".to_string()])
-                .expect("alias-registered bytes should resolve");
-            assert!(by_alias.measure_line_width("Vector PDF", 10.0, FontWeight::Normal) > 0.0);
+            let pack_bytes = load_default_fonts().expect("registered bytes should load");
+            assert!(!std::ptr::eq(pack_dir, pack_bytes));
+            assert!(pack_bytes.measure_line_width("Vector PDF", 10.0, FontWeight::Normal) > 0.0);
 
             // End-to-end PDF export succeeds with registered custom font active.
             let mut fig = plotato_core::FigureSpec::subplots(1, 1).with_suptitle("Custom Font PDF");

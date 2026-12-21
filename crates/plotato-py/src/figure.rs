@@ -3115,10 +3115,10 @@ impl FigureHandle {
         if let Some(tdy) = parsed_tick_dir_y {
             ax.config.tick_dir_y = Some(tdy);
         }
-        if let Some(xb) = x_bounds {
+        if let Some(xb) = x_spine_bounds.or(x_bounds) {
             ax.config.x_bounds = Some(xb);
         }
-        if let Some(yb) = y_bounds {
+        if let Some(yb) = y_spine_bounds.or(y_bounds) {
             ax.config.y_bounds = Some(yb);
         }
         if let Some(xsl) = x_spine_loc {
@@ -3225,12 +3225,6 @@ impl FigureHandle {
         }
         if let Some(v) = abc_bbox {
             ax.config.abc_bbox = v;
-        }
-        if let Some(xsb) = x_spine_bounds {
-            ax.config.x_spine_bounds = Some(xsb);
-        }
-        if let Some(ysb) = y_spine_bounds {
-            ax.config.y_spine_bounds = Some(ysb);
         }
         if let Some(ib) = inbounds {
             ax.config.inbounds = ib;
