@@ -13,17 +13,18 @@
 
 use crate::WasmError;
 use plotato_core::{
-    AxesProjection, AxesSpec, Camera3D, FigureSpec, GuideSpec, GuideTarget, ScaleKind, SeriesSpec,
-    Side, compute_box_stats, compute_hexbin, compute_histogram, compute_streamlines,
-    compute_violin_stats, delaunay_triangulate, is_dark_theme, scale_normalize,
+    AxesProjection, AxesSpec, Camera3D, FigureSpec, FormatterSpec, GuideSpec, GuideTarget,
+    ScaleKind, SeriesSpec, Side, compute_box_stats, compute_hexbin, compute_histogram,
+    compute_streamlines, compute_violin_stats, delaunay_triangulate, is_dark_theme,
+    scale_normalize,
 };
 use plotato_export_svg::render_svg_with_layout;
 use plotato_geo::{
     GeoProjection, build_globe_mesh, lonlat_to_sphere3d, point_in_land, project_lonlat_shifted,
     world_borders, world_coastlines, world_rivers,
 };
-use plotato_layout::{AxesLayout, LayoutResult, Rect, solve_layout};
-use plotato_style::{Color, LineStyle, Theme};
+use plotato_layout::{AxesLayout, LayoutResult, Rect, resolve_spine_coord, solve_layout};
+use plotato_style::{Color, LineStyle, Theme, TickDirection};
 use serde::Serialize;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -78,6 +79,7 @@ enum ScaleMeta {
     Categorical {
         labels: Vec<String>,
     },
+    #[serde(rename = "datetime")]
     DateTime,
     Logit,
     Power {
@@ -341,6 +343,28 @@ struct Series3DMeta {
 }
 
 #[derive(Debug, Serialize)]
+struct TickGeomMeta {
+    x_tick_y: f64,
+    y_tick_x: f64,
+    x_tick_len: f64,
+    y_tick_len: f64,
+    x_tick_width: f64,
+    y_tick_width: f64,
+    x_tick_dir: &'static str,
+    y_tick_dir: &'static str,
+    tick_pad: f64,
+    tick_rotation_x: f64,
+    tick_rotation_y: f64,
+    grid_x: bool,
+    grid_y: bool,
+    grid_color: String,
+    grid_alpha: f32,
+    grid_linewidth: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    grid_dasharray: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
 struct AxesMeta {
     axes_id: usize,
     projection: ProjectionKindMeta,
@@ -350,6 +374,25 @@ struct AxesMeta {
     z_bounds: Option<[f64; 2]>,
     xscale: ScaleMeta,
     yscale: ScaleMeta,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    x_date_fmt: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    y_date_fmt: Option<String>,
+    x_tz_offset: i32,
+    y_tz_offset: i32,
+    x_tick_color: String,
+    y_tick_color: String,
+    x_tick_font_size: f64,
+    y_tick_font_size: f64,
+    x_tick_font_family: String,
+    x_tick_side: &'static str,
+    y_tick_side: &'static str,
+    show_x_ticklabels: bool,
+    show_y_ticklabels: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    dynamic_ticks: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tick_geom: Option<TickGeomMeta>,
     invert_x: bool,
     invert_y: bool,
     is_3d: bool,
@@ -542,12 +585,235 @@ fn extract_metadata(
     })
 }
 
+fn is_pie_only_axes(ax: &AxesSpec) -> bool {
+    !ax.series.is_empty()
+        && ax
+            .series
+            .iter()
+            .all(|s| matches!(s, SeriesSpec::Pie { .. }))
+}
+
+fn extract_datetime_fmt(fmt: Option<&FormatterSpec>) -> (Option<String>, i32) {
+    match fmt {
+        Some(FormatterSpec::DateTime {
+            format,
+            tz_offset_secs,
+        }) => (format.clone(), *tz_offset_secs),
+        _ => (None, 0),
+    }
+}
+
+fn tick_dir_str(dir: TickDirection) -> &'static str {
+    match dir {
+        TickDirection::In => "in",
+        TickDirection::Out => "out",
+        TickDirection::InOut => "inout",
+    }
+}
+
+fn map_x_pt(x: f64, pb: Rect, bounds: (f64, f64), scale: &ScaleKind, invert: bool) -> f64 {
+    let mut tx = scale_normalize(x, bounds.0, bounds.1, scale);
+    if invert {
+        tx = 1.0 - tx;
+    }
+    pb.x + tx * pb.width
+}
+
+fn map_y_pt(y: f64, pb: Rect, bounds: (f64, f64), scale: &ScaleKind, invert: bool) -> f64 {
+    let mut ty = scale_normalize(y, bounds.0, bounds.1, scale);
+    if invert {
+        ty = 1.0 - ty;
+    }
+    pb.y + (1.0 - ty) * pb.height
+}
+
+fn resolve_font_family(theme: &Theme) -> String {
+    if theme.font_families.is_empty() {
+        "TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif".to_string()
+    } else {
+        theme.font_families.join(", ")
+    }
+}
+
+fn extract_tick_geom(ax: &AxesSpec, al: &AxesLayout, theme: &Theme) -> TickGeomMeta {
+    let pb = al.plot_box;
+    let x_on_top = al.x_tick_loc == Some(Side::Top);
+    let y_on_right = al.y_tick_loc == Some(Side::Right);
+    let has_left_offset = al.spine_offsets.iter().any(|o| o.side == Side::Left);
+    let has_bottom_offset = al.spine_offsets.iter().any(|o| o.side == Side::Bottom);
+    let x_spine_centered = al.x_spine_loc.as_deref().is_some_and(|l| {
+        matches!(
+            l.trim().to_ascii_lowercase().as_str(),
+            "zero" | "center" | "centre"
+        )
+    });
+    let y_spine_centered = al.y_spine_loc.as_deref().is_some_and(|l| {
+        matches!(
+            l.trim().to_ascii_lowercase().as_str(),
+            "zero" | "center" | "centre"
+        )
+    });
+    let x_spine_y = match al.x_spine_loc.as_deref().map(str::trim) {
+        Some(l) if l.eq_ignore_ascii_case("zero") => {
+            let py = map_y_pt(0.0, pb, al.y_bounds, &ax.config.yscale, ax.config.invert_y);
+            if py.is_finite() {
+                py.clamp(pb.y, pb.bottom())
+            } else {
+                pb.bottom()
+            }
+        }
+        Some(l) if l.eq_ignore_ascii_case("center") || l.eq_ignore_ascii_case("centre") => {
+            pb.center_y()
+        }
+        Some(l) if l.eq_ignore_ascii_case("top") => pb.y,
+        _ => pb.bottom(),
+    };
+    let y_spine_x = match al.y_spine_loc.as_deref().map(str::trim) {
+        Some(l) if l.eq_ignore_ascii_case("zero") => {
+            let px = map_x_pt(0.0, pb, al.x_bounds, &ax.config.xscale, ax.config.invert_x);
+            if px.is_finite() {
+                px.clamp(pb.x, pb.right())
+            } else {
+                pb.x
+            }
+        }
+        Some(l) if l.eq_ignore_ascii_case("center") || l.eq_ignore_ascii_case("centre") => {
+            pb.center_x()
+        }
+        Some(l) if l.eq_ignore_ascii_case("right") => pb.right(),
+        _ => pb.x,
+    };
+    let left_spine_x = if has_left_offset {
+        resolve_spine_coord(pb, Side::Left, &al.spine_offsets)
+    } else if y_spine_centered {
+        y_spine_x
+    } else {
+        pb.x
+    };
+    let right_spine_x = resolve_spine_coord(pb, Side::Right, &al.spine_offsets);
+    let bottom_spine_y = if has_bottom_offset {
+        resolve_spine_coord(pb, Side::Bottom, &al.spine_offsets)
+    } else if x_spine_centered {
+        x_spine_y
+    } else {
+        pb.bottom()
+    };
+    let top_spine_y = resolve_spine_coord(pb, Side::Top, &al.spine_offsets);
+
+    let x_tick_y = if al.x_tick_loc.is_none() && x_spine_centered && !has_bottom_offset {
+        x_spine_y
+    } else if x_on_top {
+        top_spine_y
+    } else {
+        bottom_spine_y
+    };
+    let y_tick_x = if al.y_tick_loc.is_none() && y_spine_centered && !has_left_offset {
+        y_spine_x
+    } else if y_on_right {
+        right_spine_x
+    } else {
+        left_spine_x
+    };
+
+    let x_tick_col = ax.config.x_color.unwrap_or(theme.tick_color);
+    let y_tick_col = ax.config.y_color.unwrap_or(theme.tick_color);
+    let x_tick_len = al
+        .xtick_len_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.tick_major_size);
+    let y_tick_len = al
+        .ytick_len_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.tick_major_size);
+    let x_tick_width = if x_tick_col.a > 0.0 {
+        al.xtick_width_pt
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(theme.tick_major_width)
+            .min(8.0)
+    } else {
+        0.0
+    };
+    let y_tick_width = if y_tick_col.a > 0.0 {
+        al.ytick_width_pt
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(theme.tick_major_width)
+            .min(8.0)
+    } else {
+        0.0
+    };
+
+    let grid_visible = theme.grid_linestyle != LineStyle::None
+        && theme.grid_alpha > 0.0
+        && theme.grid_linewidth > 0.0;
+    let grid_x = grid_visible && ax.config.grid_x.unwrap_or(theme.axes_grid);
+    let grid_y = grid_visible && ax.config.grid_y.unwrap_or(theme.axes_grid);
+    let grid_alpha = (theme.grid_color.a * theme.grid_alpha).clamp(0.0, 1.0);
+    let dashes = theme.grid_linestyle.dash_array(theme.grid_linewidth);
+    let grid_dasharray = if dashes.is_empty() {
+        None
+    } else {
+        let mut s = String::new();
+        for (i, d) in dashes.iter().enumerate() {
+            if i > 0 {
+                s.push(',');
+            }
+            let _ = write!(s, "{d:.2}");
+        }
+        Some(s)
+    };
+
+    TickGeomMeta {
+        x_tick_y,
+        y_tick_x,
+        x_tick_len,
+        y_tick_len,
+        x_tick_width,
+        y_tick_width,
+        x_tick_dir: tick_dir_str(al.tick_dir_x.unwrap_or(theme.tick_direction)),
+        y_tick_dir: tick_dir_str(al.tick_dir_y.unwrap_or(theme.tick_direction)),
+        tick_pad: theme.tick_major_pad,
+        tick_rotation_x: al.tick_rotation_x,
+        tick_rotation_y: al.tick_rotation_y,
+        grid_x,
+        grid_y,
+        grid_color: theme.grid_color.to_svg_rgb(),
+        grid_alpha,
+        grid_linewidth: theme.grid_linewidth,
+        grid_dasharray,
+    }
+}
+
 fn extract_axes_meta(
     spec: &FigureSpec,
     ax: &AxesSpec,
     al: &AxesLayout,
     theme: &Theme,
 ) -> Result<AxesMeta, WasmError> {
+    let (x_date_fmt, x_tz_offset) = extract_datetime_fmt(ax.config.x_formatter.as_ref());
+    let (y_date_fmt, y_tz_offset) = extract_datetime_fmt(ax.config.y_formatter.as_ref());
+    let x_tick_color = ax.config.x_color.unwrap_or(theme.tick_color).to_svg_rgb();
+    let y_tick_color = ax.config.y_color.unwrap_or(theme.tick_color).to_svg_rgb();
+    let x_tick_font_size = al
+        .tick_label_size_x
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .unwrap_or(theme.tick_label_size);
+    let y_tick_font_size = al
+        .tick_label_size_y
+        .filter(|s| s.is_finite() && *s > 0.0)
+        .unwrap_or(theme.tick_label_size);
+    let x_tick_font_family = resolve_font_family(theme);
+    let x_tick_side = if al.x_tick_loc == Some(Side::Top) {
+        "top"
+    } else {
+        "bottom"
+    };
+    let y_tick_side = if al.y_tick_loc == Some(Side::Right) {
+        "right"
+    } else {
+        "left"
+    };
+    let show_x_ticklabels = al.show_x_ticklabels;
+    let show_y_ticklabels = al.show_y_ticklabels;
     let twin_x = match (ax.twin_x.as_deref(), al.twin_x.as_deref()) {
         (Some(tx), Some(tx_l)) => {
             let mut s2d = Vec::new();
@@ -616,6 +882,9 @@ fn extract_axes_meta(
                     series_2d.push(meta);
                 }
             }
+            let dynamic_ticks =
+                matches!(ax.projection, AxesProjection::Cartesian2D) && !is_pie_only_axes(ax);
+            let tick_geom = dynamic_ticks.then(|| extract_tick_geom(ax, al, theme));
             Ok(AxesMeta {
                 axes_id: al.axes_id,
                 projection: ProjectionKindMeta::Cartesian,
@@ -625,6 +894,21 @@ fn extract_axes_meta(
                 z_bounds: None,
                 xscale: ScaleMeta::from(&ax.config.xscale),
                 yscale: ScaleMeta::from(&ax.config.yscale),
+                x_date_fmt,
+                y_date_fmt,
+                x_tz_offset,
+                y_tz_offset,
+                x_tick_color,
+                y_tick_color,
+                x_tick_font_size,
+                y_tick_font_size,
+                x_tick_font_family,
+                x_tick_side,
+                y_tick_side,
+                show_x_ticklabels,
+                show_y_ticklabels,
+                dynamic_ticks,
+                tick_geom,
                 invert_x: ax.config.invert_x,
                 invert_y: ax.config.invert_y,
                 is_3d: false,
@@ -656,6 +940,21 @@ fn extract_axes_meta(
                 z_bounds: None,
                 xscale: ScaleMeta::Linear,
                 yscale: ScaleMeta::from(&ax.config.yscale),
+                x_date_fmt,
+                y_date_fmt,
+                x_tz_offset,
+                y_tz_offset,
+                x_tick_color,
+                y_tick_color,
+                x_tick_font_size,
+                y_tick_font_size,
+                x_tick_font_family,
+                x_tick_side,
+                y_tick_side,
+                show_x_ticklabels,
+                show_y_ticklabels,
+                dynamic_ticks: false,
+                tick_geom: None,
                 invert_x: ax.config.invert_x,
                 invert_y: ax.config.invert_y,
                 is_3d: false,
@@ -699,6 +998,21 @@ fn extract_axes_meta(
                 z_bounds: None,
                 xscale: ScaleMeta::Linear,
                 yscale: ScaleMeta::Linear,
+                x_date_fmt,
+                y_date_fmt,
+                x_tz_offset,
+                y_tz_offset,
+                x_tick_color,
+                y_tick_color,
+                x_tick_font_size,
+                y_tick_font_size,
+                x_tick_font_family,
+                x_tick_side,
+                y_tick_side,
+                show_x_ticklabels,
+                show_y_ticklabels,
+                dynamic_ticks: false,
+                tick_geom: None,
                 invert_x: false,
                 invert_y: false,
                 is_3d: false,
@@ -735,6 +1049,21 @@ fn extract_axes_meta(
                 z_bounds: None,
                 xscale: ScaleMeta::Linear,
                 yscale: ScaleMeta::Linear,
+                x_date_fmt,
+                y_date_fmt,
+                x_tz_offset,
+                y_tz_offset,
+                x_tick_color,
+                y_tick_color,
+                x_tick_font_size,
+                y_tick_font_size,
+                x_tick_font_family,
+                x_tick_side,
+                y_tick_side,
+                show_x_ticklabels,
+                show_y_ticklabels,
+                dynamic_ticks: false,
+                tick_geom: None,
                 invert_x: ax.config.invert_x,
                 invert_y: ax.config.invert_y,
                 is_3d: false,
@@ -769,6 +1098,21 @@ fn extract_axes_meta(
                 z_bounds: Some([z_bounds.0, z_bounds.1]),
                 xscale: ScaleMeta::from(&ax.config.xscale),
                 yscale: ScaleMeta::from(&ax.config.yscale),
+                x_date_fmt,
+                y_date_fmt,
+                x_tz_offset,
+                y_tz_offset,
+                x_tick_color,
+                y_tick_color,
+                x_tick_font_size,
+                y_tick_font_size,
+                x_tick_font_family,
+                x_tick_side,
+                y_tick_side,
+                show_x_ticklabels,
+                show_y_ticklabels,
+                dynamic_ticks: false,
+                tick_geom: None,
                 invert_x: ax.config.invert_x,
                 invert_y: ax.config.invert_y,
                 is_3d: true,
@@ -829,6 +1173,21 @@ fn extract_axes_meta(
                 z_bounds: Some([z_bounds.0, z_bounds.1]),
                 xscale: ScaleMeta::Linear,
                 yscale: ScaleMeta::Linear,
+                x_date_fmt,
+                y_date_fmt,
+                x_tz_offset,
+                y_tz_offset,
+                x_tick_color,
+                y_tick_color,
+                x_tick_font_size,
+                y_tick_font_size,
+                x_tick_font_family,
+                x_tick_side,
+                y_tick_side,
+                show_x_ticklabels,
+                show_y_ticklabels,
+                dynamic_ticks: false,
+                tick_geom: None,
                 invert_x: ax.config.invert_x,
                 invert_y: ax.config.invert_y,
                 is_3d: true,
@@ -2530,6 +2889,212 @@ fn find_clip_open_in(
     None
 }
 
+fn consume_tick_line(svg: &str, pos: usize, limit: usize) -> Option<usize> {
+    if pos >= limit || !svg[pos..limit].starts_with("<line ") {
+        return None;
+    }
+    let rel = svg[pos..limit].find("/>\n")?;
+    let end = pos + rel + "/>\n".len();
+    if svg[pos..end].contains("stroke-linecap=\"square\"") {
+        return None;
+    }
+    Some(end)
+}
+
+fn consume_tick_text(svg: &str, pos: usize, limit: usize) -> Option<usize> {
+    if pos >= limit || !svg[pos..limit].starts_with("<text ") {
+        return None;
+    }
+    let rel = svg[pos..limit].find("</text>\n")?;
+    Some(pos + rel + "</text>\n".len())
+}
+
+fn skip_spine_lines(svg: &str, mut pos: usize, limit: usize) -> usize {
+    while pos < limit && svg[pos..limit].starts_with("<line ") {
+        let Some(rel) = svg[pos..limit].find("/>\n") else {
+            break;
+        };
+        let end = pos + rel + "/>\n".len();
+        if svg[pos..end].contains("stroke-linecap=\"square\"") {
+            pos = end;
+        } else {
+            break;
+        }
+    }
+    pos
+}
+
+#[allow(clippy::too_many_arguments)]
+fn annotate_cartesian_static_ticks(
+    raw_svg: &str,
+    cursor: &mut usize,
+    limit: usize,
+    edits: &mut Vec<SvgEdit>,
+    layout: &LayoutResult,
+    ax: &AxesSpec,
+    al: &AxesLayout,
+) {
+    let pb = al.plot_box;
+    let theme = &layout.theme;
+    let x_tick_col = ax.config.x_color.unwrap_or(theme.tick_color);
+    let y_tick_col = ax.config.y_color.unwrap_or(theme.tick_color);
+    let major_len_x = al
+        .xtick_len_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.tick_major_size);
+    let major_len_y = al
+        .ytick_len_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.tick_major_size);
+    let raw_major_w_x = al
+        .xtick_width_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.tick_major_width);
+    let raw_major_w_y = al
+        .ytick_width_pt
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.tick_major_width);
+    let has_x_major_line = major_len_x > 0.0 && raw_major_w_x > 0.0 && x_tick_col.a > 0.0;
+    let has_y_major_line = major_len_y > 0.0 && raw_major_w_y > 0.0 && y_tick_col.a > 0.0;
+
+    let minor_len_x = if raw_major_w_x <= 0.0 {
+        0.0
+    } else if al.xtick_len_pt.is_some() {
+        major_len_x * 0.6
+    } else {
+        theme.tick_minor_size
+    };
+    let minor_len_y = if raw_major_w_y <= 0.0 {
+        0.0
+    } else if al.ytick_len_pt.is_some() {
+        major_len_y * 0.6
+    } else {
+        theme.tick_minor_size
+    };
+    let raw_minor_w_x = if raw_major_w_x <= 0.0 {
+        0.0
+    } else if al.xtick_width_pt.is_some() {
+        (raw_major_w_x * 0.75).max(0.25)
+    } else {
+        theme.tick_minor_width
+    };
+    let raw_minor_w_y = if raw_major_w_y <= 0.0 {
+        0.0
+    } else if al.ytick_width_pt.is_some() {
+        (raw_major_w_y * 0.75).max(0.25)
+    } else {
+        theme.tick_minor_width
+    };
+    let has_x_minor_line = ax.config.minor_ticks_x.unwrap_or(theme.tick_minor_visible)
+        && minor_len_x > 0.0
+        && raw_minor_w_x > 0.0
+        && x_tick_col.a > 0.0;
+    let has_y_minor_line = ax.config.minor_ticks_y.unwrap_or(theme.tick_minor_visible)
+        && minor_len_y > 0.0
+        && raw_minor_w_y > 0.0
+        && y_tick_col.a > 0.0;
+
+    let x_ticks_start = skip_spine_lines(raw_svg, *cursor, limit);
+    let mut pos = x_ticks_start;
+
+    for t in &al.x_ticks.major {
+        let px = map_x_pt(
+            t.value,
+            pb,
+            al.x_bounds,
+            &ax.config.xscale,
+            ax.config.invert_x,
+        );
+        if !px.is_finite() || px < pb.x - 0.5 || px > pb.right() + 0.5 {
+            continue;
+        }
+        if has_x_major_line && let Some(next) = consume_tick_line(raw_svg, pos, limit) {
+            pos = next;
+        }
+        if al.show_x_ticklabels
+            && !t.label.is_empty()
+            && let Some(next) = consume_tick_text(raw_svg, pos, limit)
+        {
+            pos = next;
+        }
+    }
+    if has_x_minor_line {
+        for &mv in &al.x_ticks.minor {
+            let px = map_x_pt(mv, pb, al.x_bounds, &ax.config.xscale, ax.config.invert_x);
+            if !px.is_finite() || px < pb.x - 0.5 || px > pb.right() + 0.5 {
+                continue;
+            }
+            if let Some(next) = consume_tick_line(raw_svg, pos, limit) {
+                pos = next;
+            }
+        }
+    }
+    let x_ticks_end = pos;
+
+    for t in &al.y_ticks.major {
+        let py = map_y_pt(
+            t.value,
+            pb,
+            al.y_bounds,
+            &ax.config.yscale,
+            ax.config.invert_y,
+        );
+        if !py.is_finite() || py < pb.y - 0.5 || py > pb.bottom() + 0.5 {
+            continue;
+        }
+        if has_y_major_line && let Some(next) = consume_tick_line(raw_svg, pos, limit) {
+            pos = next;
+        }
+        if al.show_y_ticklabels
+            && !t.label.is_empty()
+            && let Some(next) = consume_tick_text(raw_svg, pos, limit)
+        {
+            pos = next;
+        }
+    }
+    if has_y_minor_line {
+        for &mv in &al.y_ticks.minor {
+            let py = map_y_pt(mv, pb, al.y_bounds, &ax.config.yscale, ax.config.invert_y);
+            if !py.is_finite() || py < pb.y - 0.5 || py > pb.bottom() + 0.5 {
+                continue;
+            }
+            if let Some(next) = consume_tick_line(raw_svg, pos, limit) {
+                pos = next;
+            }
+        }
+    }
+    let y_ticks_end = pos;
+
+    if x_ticks_end > x_ticks_start {
+        push_edit(
+            edits,
+            x_ticks_start,
+            x_ticks_start,
+            format!("<g data-mp-static-ticks-x=\"{}\">\n", ax.id),
+        );
+        push_edit(edits, x_ticks_end, x_ticks_end, "</g>\n".to_string());
+    }
+    if y_ticks_end > x_ticks_end {
+        push_edit(
+            edits,
+            x_ticks_end,
+            x_ticks_end,
+            format!("<g data-mp-static-ticks-y=\"{}\">\n", ax.id),
+        );
+        push_edit(edits, y_ticks_end, y_ticks_end, "</g>\n".to_string());
+    }
+    push_edit(
+        edits,
+        y_ticks_end,
+        y_ticks_end,
+        format!(
+            "<g class=\"mp-dyn-ticks\" data-mp-dyn-ax=\"{}\"></g>\n",
+            ax.id
+        ),
+    );
+    *cursor = y_ticks_end;
+}
+
 #[allow(clippy::too_many_arguments)]
 fn annotate_single_axes_svg(
     raw_svg: &str,
@@ -2567,16 +3132,15 @@ fn annotate_single_axes_svg(
 
     match &ax.projection {
         AxesProjection::Cartesian2D | AxesProjection::Wcs(_) => {
-            let pie_only = !ax.series.is_empty()
-                && ax
-                    .series
-                    .iter()
-                    .all(|s| matches!(s, SeriesSpec::Pie { .. }));
-            if pie_only {
+            if is_pie_only_axes(ax) {
                 return Ok(());
             }
 
             let limit = compute_axes_limit(raw_svg, limit_from, al, next_al);
+            let bg_end = raw_svg[ax_start..limit]
+                .find("/>\n")
+                .map(|r| ax_start + r + "/>\n".len())
+                .unwrap_or(limit_from);
 
             let is_wcs = matches!(ax.projection, AxesProjection::Wcs(_));
             let show_grid_x = !is_wcs && ax.config.grid_x.unwrap_or(layout.theme.axes_grid);
@@ -2588,12 +3152,33 @@ fn annotate_single_axes_svg(
                     && layout.theme.grid_linewidth > 0.0;
 
             if has_grid
-                && let Some((_, g_body)) =
+                && let Some((g_open_start, g_body)) =
                     find_clip_open_in(raw_svg, *cursor, limit, clip_id, ax.id)
                 && let Some(g_end) = find_matching_g_end(raw_svg, g_body)
                 && g_end <= limit
             {
-                *cursor = g_end + "</g>\n".len();
+                let g_close_end = g_end + "</g>\n".len();
+                if !is_wcs {
+                    let open_tag = &raw_svg[g_open_start..g_body];
+                    let attrs = open_tag.strip_prefix("<g").unwrap_or(">\n");
+                    let dyn_open = attrs.strip_suffix(">\n").unwrap_or(attrs);
+                    push_edit(
+                        edits,
+                        g_open_start,
+                        g_body,
+                        format!("<g data-mp-static-grid=\"{}\"{attrs}", ax.id),
+                    );
+                    push_edit(
+                        edits,
+                        g_close_end,
+                        g_close_end,
+                        format!(
+                            "<g class=\"mp-dyn-grid\" data-mp-dyn-grid=\"{}\"{dyn_open}></g>\n",
+                            ax.id
+                        ),
+                    );
+                }
+                *cursor = g_close_end;
             }
 
             let has_twin_x = ax.twin_x.is_some() && al.twin_x.is_some();
@@ -2643,6 +3228,13 @@ fn annotate_single_axes_svg(
                     push_edit(edits, s_body_start, s_body_end, replacement);
                 }
                 *cursor = s_body_end + "</g>\n".len();
+            }
+
+            if !is_wcs {
+                if *cursor < bg_end {
+                    *cursor = bg_end;
+                }
+                annotate_cartesian_static_ticks(raw_svg, cursor, limit, edits, layout, ax, al);
             }
         }
         AxesProjection::Polar | AxesProjection::Geo { .. } | AxesProjection::Taylor { .. } => {
@@ -3366,6 +3958,10 @@ fn build_embed_fragment(
 #{embed_id} [data-mp-zoom-layer] line {{
   vector-effect: non-scaling-stroke;
 }}
+#{embed_id} .mp-dyn-ticks,
+#{embed_id} .mp-dyn-grid {{
+  pointer-events: none;
+}}
 </style>
 "#
     );
@@ -3458,8 +4054,10 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
 
   // Per-2D-axes zoom/pan state: svg' = t + z * svg0
   const view2d = new Map();
+  const axes2dById = new Map();
   for (const ax of all2dAxes) {
     view2d.set(ax.axes_id, { zx: 1, zy: 1, tx: 0, ty: 0 });
+    axes2dById.set(ax.axes_id, ax);
   }
 
   function clientToSvg(clientX, clientY) {
@@ -3688,7 +4286,478 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
     return dataToSvg0(twinAx, dx, dy);
   }
 
-  function fmtVal(v, s) {
+  const SVG_NS = svg.namespaceURI;
+  const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const MONTHS_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const DAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const SUP_MAP = { "0": "\u2070", "1": "\u00b9", "2": "\u00b2", "3": "\u00b3", "4": "\u2074", "5": "\u2075", "6": "\u2076", "7": "\u2077", "8": "\u2078", "9": "\u2079", "-": "\u207b" };
+
+  function toSuperscript(n) {
+    return String(n).replace(/[0-9-]/g, function(ch) { return SUP_MAP[ch] || ch; });
+  }
+
+  function pad2(n) {
+    return n < 10 ? ("0" + n) : String(n);
+  }
+
+  function pad3(n) {
+    return n < 10 ? ("00" + n) : (n < 100 ? ("0" + n) : String(n));
+  }
+
+  function niceStep(span, targetTicks) {
+    if (!Number.isFinite(span) || span <= 0) return 1;
+    const n = Math.max(2, targetTicks || 5);
+    const raw = span / n;
+    const exp = Math.floor(Math.log10(raw));
+    const mag = Math.pow(10, exp);
+    const frac = raw / mag;
+    let mult;
+    if (frac <= 1.4) mult = 1;
+    else if (frac <= 3.0) mult = 2;
+    else if (frac <= 7.0) mult = 5;
+    else mult = 10;
+    return mult * mag;
+  }
+
+  function fmtNum(v, step) {
+    if (!Number.isFinite(v)) return "";
+    const tol = 1e-12 * Math.max(1, Math.abs(step || 1));
+    if (Math.abs(v) < tol) return "0";
+    const av = Math.abs(v);
+    if (av >= 1e5 || (av > 0 && av < 1e-3)) {
+      const expStr = v.toExponential(2);
+      const parts = expStr.split("e");
+      let mant = parts[0];
+      if (mant.indexOf(".") !== -1) mant = mant.replace(/0+$/, "").replace(/\.$/, "");
+      const expNum = parseInt(parts[1], 10);
+      return mant + "e" + expNum;
+    }
+    const dec = (Number.isFinite(step) && step > 0 && step < 1)
+      ? Math.min(10, Math.max(0, Math.ceil(-Math.log10(step) - 1e-9)))
+      : 0;
+    let out = v.toFixed(dec);
+    if (out.indexOf(".") !== -1) out = out.replace(/0+$/, "").replace(/\.$/, "");
+    if (out === "-0") out = "0";
+    return out;
+  }
+
+  function formatStrftime(dateObj, fmt) {
+    if (!dateObj || isNaN(dateObj.getTime())) return "";
+    const y = dateObj.getUTCFullYear();
+    const m = dateObj.getUTCMonth();
+    const d = dateObj.getUTCDate();
+    const H = dateObj.getUTCHours();
+    const M = dateObj.getUTCMinutes();
+    const S = dateObj.getUTCSeconds();
+    const w = dateObj.getUTCDay();
+    return String(fmt).replace(/%([YymbBdeHMSaFT%])/g, function(_, code) {
+      if (code === "Y") return String(y);
+      if (code === "y") return pad2(((y % 100) + 100) % 100);
+      if (code === "m") return pad2(m + 1);
+      if (code === "b") return MONTHS_SHORT[m] || "";
+      if (code === "B") return MONTHS_FULL[m] || "";
+      if (code === "d") return pad2(d);
+      if (code === "e") return String(d);
+      if (code === "H") return pad2(H);
+      if (code === "M") return pad2(M);
+      if (code === "S") return pad2(S);
+      if (code === "a") return DAYS_SHORT[w] || "";
+      if (code === "F") return String(y) + "-" + pad2(m + 1) + "-" + pad2(d);
+      if (code === "T") return pad2(H) + ":" + pad2(M) + ":" + pad2(S);
+      if (code === "%") return "%";
+      return "%" + code;
+    });
+  }
+
+  function computeDateTicks(lo, hi, targetTicks, tzOffset, fmt) {
+    const tMin = Math.min(lo, hi);
+    const tMax = Math.max(lo, hi);
+    const span = tMax - tMin;
+    if (!Number.isFinite(span) || span <= 0) return [];
+    const n = Math.max(2, targetTicks || 5);
+    const tz = Number.isFinite(tzOffset) ? tzOffset : 0;
+    const sMin = tMin + tz;
+    const sMax = tMax + tz;
+    const approx = span / n;
+    const out = [];
+    const maxTicks = 40;
+
+    if (approx >= 180 * 86400) {
+      const yStep = Math.max(1, Math.round(niceStep(span / (365.2425 * 86400), n)));
+      const d0 = new Date(sMin * 1000);
+      if (isNaN(d0.getTime())) return [];
+      const y0 = Math.floor(d0.getUTCFullYear() / yStep) * yStep;
+      for (let i = 0; i < maxTicks; i++) {
+        const yr = y0 + i * yStep;
+        const sec = Date.UTC(yr, 0, 1) / 1000;
+        if (sec > sMax + 1) break;
+        if (sec >= sMin - 1) {
+          const dt = new Date(sec * 1000);
+          out.push({ value: sec - tz, label: fmt ? formatStrftime(dt, fmt) : String(yr) });
+        }
+      }
+      return out;
+    }
+
+    if (approx >= 20 * 86400) {
+      const mSpan = span / (30.4375 * 86400);
+      const mSteps = [1, 2, 3, 4, 6];
+      let mStep = 6;
+      for (let i = 0; i < mSteps.length; i++) {
+        if (mSpan / mSteps[i] <= n * 1.45) { mStep = mSteps[i]; break; }
+      }
+      const d0 = new Date(sMin * 1000);
+      if (isNaN(d0.getTime())) return [];
+      let yr = d0.getUTCFullYear();
+      let mo = Math.floor(d0.getUTCMonth() / mStep) * mStep;
+      for (let i = 0; i < maxTicks; i++) {
+        const sec = Date.UTC(yr, mo, 1) / 1000;
+        if (sec > sMax + 1) break;
+        if (sec >= sMin - 1) {
+          const dt = new Date(sec * 1000);
+          out.push({ value: sec - tz, label: fmt ? formatStrftime(dt, fmt) : formatStrftime(dt, "%b %Y") });
+        }
+        mo += mStep;
+        while (mo >= 12) { mo -= 12; yr += 1; }
+      }
+      return out;
+    }
+
+    if (approx >= 12 * 3600) {
+      const dSpan = span / 86400;
+      const dSteps = [1, 2, 5, 7, 10, 14];
+      let dStep = 14;
+      for (let i = 0; i < dSteps.length; i++) {
+        if (dSpan / dSteps[i] <= n * 1.45) { dStep = dSteps[i]; break; }
+      }
+      const stepSec = dStep * 86400;
+      const startDay = Math.floor(sMin / 86400);
+      let sec = Math.floor(startDay / dStep) * stepSec;
+      for (let i = 0; i < maxTicks; i++) {
+        if (sec > sMax + 1) break;
+        if (sec >= sMin - 1) {
+          const dt = new Date(sec * 1000);
+          out.push({ value: sec - tz, label: fmt ? formatStrftime(dt, fmt) : formatStrftime(dt, "%b %e") });
+        }
+        sec += stepSec;
+      }
+      return out;
+    }
+
+    let stepSec;
+    let autoFmt;
+    let subSec = false;
+    if (approx >= 1800) {
+      const hSteps = [1, 2, 3, 4, 6, 12];
+      let hStep = 12;
+      for (let i = 0; i < hSteps.length; i++) {
+        if ((span / 3600) / hSteps[i] <= n * 1.45) { hStep = hSteps[i]; break; }
+      }
+      stepSec = hStep * 3600;
+      autoFmt = "%H:%M";
+    } else if (approx >= 30) {
+      const minSteps = [1, 2, 5, 10, 15, 30];
+      let minStep = 30;
+      for (let i = 0; i < minSteps.length; i++) {
+        if ((span / 60) / minSteps[i] <= n * 1.45) { minStep = minSteps[i]; break; }
+      }
+      stepSec = minStep * 60;
+      autoFmt = "%H:%M";
+    } else if (approx >= 0.5) {
+      const secSteps = [1, 2, 5, 10, 15, 30];
+      let sStep = 30;
+      for (let i = 0; i < secSteps.length; i++) {
+        if (span / secSteps[i] <= n * 1.45) { sStep = secSteps[i]; break; }
+      }
+      stepSec = sStep;
+      autoFmt = "%H:%M:%S";
+    } else {
+      stepSec = niceStep(span, n);
+      autoFmt = "%H:%M:%S";
+      subSec = true;
+    }
+
+    let sec = Math.ceil((sMin - 1e-6 * stepSec) / stepSec) * stepSec;
+    for (let i = 0; i < maxTicks; i++) {
+      if (sec > sMax + 1e-6 * stepSec) break;
+      if (sec >= sMin - 1e-6 * stepSec) {
+        const dt = new Date(sec * 1000);
+        let lbl;
+        if (fmt) {
+          lbl = formatStrftime(dt, fmt);
+        } else if (subSec) {
+          lbl = formatStrftime(dt, autoFmt) + "." + pad3(dt.getUTCMilliseconds());
+        } else {
+          lbl = formatStrftime(dt, autoFmt);
+        }
+        out.push({ value: sec - tz, label: lbl });
+      }
+      sec += stepSec;
+    }
+    return out;
+  }
+
+  function computeNiceTicks(lo, hi, scale, targetTicks, tzOffset, dateFmt) {
+    const kind = (scale && scale.kind) ? scale.kind : "linear";
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) return [];
+
+    if (kind === "datetime") {
+      return computeDateTicks(lo, hi, targetTicks, tzOffset, dateFmt);
+    }
+
+    if (kind === "categorical" && scale && Array.isArray(scale.labels)) {
+      const iMin = Math.max(0, Math.ceil(Math.min(lo, hi) - 1e-6));
+      const iMax = Math.min(scale.labels.length - 1, Math.floor(Math.max(lo, hi) + 1e-6));
+      if (iMin > iMax) return [];
+      const stride = Math.max(1, Math.ceil((iMax - iMin + 1) / Math.max(2, targetTicks || 6)));
+      const out = [];
+      for (let i = iMin; i <= iMax; i += stride) {
+        out.push({ value: i, label: String(scale.labels[i]) });
+      }
+      return out;
+    }
+
+    if (kind === "log") {
+      const base = (scale && Number.isFinite(scale.base) && scale.base > 1) ? scale.base : 10;
+      let vMin = Math.min(lo, hi);
+      let vMax = Math.max(lo, hi);
+      if (vMax <= 0) return [];
+      if (vMin <= 0) vMin = vMax / Math.pow(base, 6);
+      const eMin = Math.log(vMin) / Math.log(base);
+      const eMax = Math.log(vMax) / Math.log(base);
+      const decades = eMax - eMin;
+      if (decades >= 1.5) {
+        const eStep = Math.max(1, Math.ceil(decades / Math.max(2, targetTicks || 5)));
+        const kStart = Math.ceil((eMin - 1e-9) / eStep) * eStep;
+        const kEnd = Math.floor(eMax + 1e-9);
+        const out = [];
+        for (let k = kStart, cnt = 0; k <= kEnd && cnt < 40; k += eStep, cnt++) {
+          const val = Math.pow(base, k);
+          let lbl;
+          if (Math.abs(base - 10) < 1e-9) {
+            lbl = (k >= -2 && k <= 3) ? fmtNum(val, val) : ("10" + toSuperscript(k));
+          } else {
+            lbl = fmtNum(base, 1) + toSuperscript(k);
+          }
+          out.push({ value: val, label: lbl });
+        }
+        return out;
+      }
+      // Narrow log range (< 1.5 decades): 1-2-5 nice ticks
+      const step = niceStep(vMax - vMin, targetTicks);
+      const kStart = Math.ceil((vMin - 1e-9 * step) / step);
+      const kEnd = Math.floor((vMax + 1e-9 * step) / step);
+      const out = [];
+      for (let k = kStart, cnt = 0; k <= kEnd && cnt < 40; k++, cnt++) {
+        const val = k * step;
+        if (val > 0) out.push({ value: val, label: fmtNum(val, step) });
+      }
+      return out;
+    }
+
+    const vMin = Math.min(lo, hi);
+    const vMax = Math.max(lo, hi);
+    const span = vMax - vMin;
+    if (!Number.isFinite(span) || span <= 0) return [];
+    const step = niceStep(span, targetTicks);
+    const kStart = Math.ceil((vMin - 1e-9 * step) / step);
+    const kEnd = Math.floor((vMax + 1e-9 * step) / step);
+    const isLat = (kind === "sine_lat" || kind === "mercator_lat");
+    const out = [];
+    for (let k = kStart, cnt = 0; k <= kEnd && cnt < 40; k++, cnt++) {
+      const val = Math.abs(k * step) < 1e-12 * step ? 0 : (k * step);
+      let lbl = fmtNum(val, step);
+      if (isLat) lbl += "\u00b0";
+      out.push({ value: val, label: lbl });
+    }
+    return out;
+  }
+
+  function svgEl(tag, attrs, text) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const k in attrs) {
+      if (attrs[k] !== null && attrs[k] !== undefined && attrs[k] !== "") {
+        el.setAttribute(k, String(attrs[k]));
+      }
+    }
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function tickEndpointsJs(pos, size, dir, posOut) {
+    const sign = posOut ? 1 : -1;
+    if (dir === "in") return [pos - sign * size, pos];
+    if (dir === "inout") return [pos - 0.5 * sign * size, pos + 0.5 * sign * size];
+    return [pos, pos + sign * size];
+  }
+
+  function updateDynamicTicks(ax) {
+    if (!ax || !ax.dynamic_ticks || ax.is_3d || !ax.tick_geom) return;
+    const v = view2d.get(ax.axes_id);
+    if (!v) return;
+    const isTransformed = Math.abs(v.zx - 1) > 1e-5 || Math.abs(v.zy - 1) > 1e-5 || Math.abs(v.tx) > 0.05 || Math.abs(v.ty) > 0.05;
+    const staticTicksX = svg.querySelector('[data-mp-static-ticks-x="' + ax.axes_id + '"]');
+    const staticTicksY = svg.querySelector('[data-mp-static-ticks-y="' + ax.axes_id + '"]');
+    const staticGrid = svg.querySelector('[data-mp-static-grid="' + ax.axes_id + '"]');
+    const dynTicks = svg.querySelector('[data-mp-dyn-ax="' + ax.axes_id + '"]');
+    const dynGrid = svg.querySelector('[data-mp-dyn-grid="' + ax.axes_id + '"]');
+
+    if (!isTransformed) {
+      if (staticTicksX) staticTicksX.style.display = "";
+      if (staticTicksY) staticTicksY.style.display = "";
+      if (staticGrid) staticGrid.style.display = "";
+      if (dynTicks) while (dynTicks.firstChild) dynTicks.removeChild(dynTicks.firstChild);
+      if (dynGrid) while (dynGrid.firstChild) dynGrid.removeChild(dynGrid.firstChild);
+      return;
+    }
+
+    if (staticTicksX) staticTicksX.style.display = "none";
+    if (staticTicksY) staticTicksY.style.display = "none";
+    if (staticGrid) staticGrid.style.display = "none";
+    if (dynTicks) while (dynTicks.firstChild) dynTicks.removeChild(dynTicks.firstChild);
+    if (dynGrid) while (dynGrid.firstChild) dynGrid.removeChild(dynGrid.firstChild);
+
+    const pb = ax.plot_box;
+    const g = ax.tick_geom;
+    const pBL = svg0ToData(ax, (pb.x - v.tx) / v.zx, (pb.y + pb.height - v.ty) / v.zy);
+    const pTR = svg0ToData(ax, (pb.x + pb.width - v.tx) / v.zx, (pb.y - v.ty) / v.zy);
+    const targetX = Math.max(2, Math.min(8, Math.round(pb.width / ((ax.xscale && ax.xscale.kind === "datetime") ? 58 : 44))));
+    const targetY = Math.max(2, Math.min(8, Math.round(pb.height / 32)));
+
+    const xTicks = computeNiceTicks(pBL.x, pTR.x, ax.xscale, targetX, ax.x_tz_offset, ax.x_date_fmt);
+    const yTicks = computeNiceTicks(pBL.y, pTR.y, ax.yscale, targetY, ax.y_tz_offset, ax.y_date_fmt);
+
+    const tickFrag = dynTicks ? document.createDocumentFragment() : null;
+    const gridFrag = dynGrid ? document.createDocumentFragment() : null;
+    const refY = 0.5 * (ax.y_bounds[0] + ax.y_bounds[1]);
+    const refX = 0.5 * (ax.x_bounds[0] + ax.x_bounds[1]);
+
+    // X dynamic ticks & gridlines
+    const xPosList = [];
+    for (let i = 0; i < xTicks.length; i++) {
+      const sp0 = dataToSvg0(ax, xTicks[i].value, refY);
+      const px = v.tx + v.zx * sp0.x;
+      if (Number.isFinite(px) && px >= pb.x - 0.5 && px <= pb.x + pb.width + 0.5) {
+        xPosList.push({ px: px, label: xTicks[i].label });
+      }
+    }
+    xPosList.sort(function(a, b) { return a.px - b.px; });
+
+    const xOnTop = ax.x_tick_side === "top";
+    const xTickOut = (g.x_tick_width > 0 && g.x_tick_dir !== "in") ? g.x_tick_len : 0;
+    const fsX = ax.x_tick_font_size || 8;
+    const rotX = g.tick_rotation_x || 0;
+    const cosX = Math.abs(Math.cos(rotX * Math.PI / 180));
+    const anchorY = xOnTop
+      ? (g.x_tick_y - xTickOut - g.tick_pad - 0.5 * fsX * cosX)
+      : (g.x_tick_y + xTickOut + g.tick_pad + 0.5 * fsX * cosX);
+    let xAnchor = "middle";
+    if (rotX > 1e-6) xAnchor = xOnTop ? "end" : "start";
+    else if (rotX < -1e-6) xAnchor = xOnTop ? "start" : "end";
+
+    let lastXLabelRight = -Infinity;
+    for (let i = 0; i < xPosList.length; i++) {
+      const item = xPosList[i];
+      if (gridFrag && g.grid_x) {
+        gridFrag.appendChild(svgEl("line", {
+          x1: item.px.toFixed(2), y1: pb.y.toFixed(2),
+          x2: item.px.toFixed(2), y2: (pb.y + pb.height).toFixed(2),
+          stroke: g.grid_color, "stroke-width": g.grid_linewidth.toFixed(2),
+          "stroke-opacity": g.grid_alpha < 0.999 ? g.grid_alpha.toFixed(3) : null,
+          "stroke-dasharray": g.grid_dasharray || null
+        }));
+      }
+      if (tickFrag) {
+        if (g.x_tick_len > 0 && g.x_tick_width > 0) {
+          const ends = tickEndpointsJs(g.x_tick_y, g.x_tick_len, g.x_tick_dir, !xOnTop);
+          tickFrag.appendChild(svgEl("line", {
+            x1: item.px.toFixed(2), y1: ends[0].toFixed(2),
+            x2: item.px.toFixed(2), y2: ends[1].toFixed(2),
+            stroke: ax.x_tick_color, "stroke-width": g.x_tick_width.toFixed(2)
+          }));
+        }
+        if (ax.show_x_ticklabels && item.label) {
+          const estW = item.label.length * fsX * 0.56 + 4;
+          const canDraw = Math.abs(rotX) > 1e-6 || (item.px - 0.5 * estW >= lastXLabelRight);
+          if (canDraw) {
+            const attrs = {
+              x: item.px.toFixed(2), y: anchorY.toFixed(2),
+              "font-size": fsX.toFixed(2), "font-family": ax.x_tick_font_family,
+              fill: ax.x_tick_color, "text-anchor": xAnchor, "dominant-baseline": "central"
+            };
+            if (Math.abs(rotX) > 1e-6) {
+              attrs.transform = "rotate(" + rotX.toFixed(2) + ", " + item.px.toFixed(2) + ", " + anchorY.toFixed(2) + ")";
+            }
+            tickFrag.appendChild(svgEl("text", attrs, item.label));
+            lastXLabelRight = item.px + 0.5 * estW;
+          }
+        }
+      }
+    }
+
+    // Y dynamic ticks & gridlines
+    const yPosList = [];
+    for (let i = 0; i < yTicks.length; i++) {
+      const sp0 = dataToSvg0(ax, refX, yTicks[i].value);
+      const py = v.ty + v.zy * sp0.y;
+      if (Number.isFinite(py) && py >= pb.y - 0.5 && py <= pb.y + pb.height + 0.5) {
+        yPosList.push({ py: py, label: yTicks[i].label });
+      }
+    }
+    yPosList.sort(function(a, b) { return a.py - b.py; });
+
+    const yOnRight = ax.y_tick_side === "right";
+    const yTickOut = (g.y_tick_width > 0 && g.y_tick_dir !== "in") ? g.y_tick_len : 0;
+    const fsY = ax.y_tick_font_size || ax.x_tick_font_size || 8;
+    const rotY = g.tick_rotation_y || 0;
+    const yColor = ax.y_tick_color || ax.x_tick_color;
+    const labelX = yOnRight ? (g.y_tick_x + yTickOut + g.tick_pad) : (g.y_tick_x - yTickOut - g.tick_pad);
+    const yAnchor = yOnRight ? "start" : "end";
+
+    let lastYLabelBottom = -Infinity;
+    for (let i = 0; i < yPosList.length; i++) {
+      const item = yPosList[i];
+      if (gridFrag && g.grid_y) {
+        gridFrag.appendChild(svgEl("line", {
+          x1: pb.x.toFixed(2), y1: item.py.toFixed(2),
+          x2: (pb.x + pb.width).toFixed(2), y2: item.py.toFixed(2),
+          stroke: g.grid_color, "stroke-width": g.grid_linewidth.toFixed(2),
+          "stroke-opacity": g.grid_alpha < 0.999 ? g.grid_alpha.toFixed(3) : null,
+          "stroke-dasharray": g.grid_dasharray || null
+        }));
+      }
+      if (tickFrag) {
+        if (g.y_tick_len > 0 && g.y_tick_width > 0) {
+          const ends = tickEndpointsJs(g.y_tick_x, g.y_tick_len, g.y_tick_dir, yOnRight);
+          tickFrag.appendChild(svgEl("line", {
+            x1: ends[0].toFixed(2), y1: item.py.toFixed(2),
+            x2: ends[1].toFixed(2), y2: item.py.toFixed(2),
+            stroke: yColor, "stroke-width": g.y_tick_width.toFixed(2)
+          }));
+        }
+        if (ax.show_y_ticklabels && item.label) {
+          const canDraw = (item.py - 0.55 * fsY >= lastYLabelBottom);
+          if (canDraw) {
+            const attrs = {
+              x: labelX.toFixed(2), y: item.py.toFixed(2),
+              "font-size": fsY.toFixed(2), "font-family": ax.x_tick_font_family,
+              fill: yColor, "text-anchor": yAnchor, "dominant-baseline": "central"
+            };
+            if (Math.abs(rotY) > 1e-6) {
+              attrs.transform = "rotate(" + rotY.toFixed(2) + ", " + labelX.toFixed(2) + ", " + item.py.toFixed(2) + ")";
+            }
+            tickFrag.appendChild(svgEl("text", attrs, item.label));
+            lastYLabelBottom = item.py + 0.55 * fsY;
+          }
+        }
+      }
+    }
+
+    if (dynGrid && gridFrag) dynGrid.appendChild(gridFrag);
+    if (dynTicks && tickFrag) dynTicks.appendChild(tickFrag);
+  }
+
+  function fmtVal(v, s, dateFmt, tzOffset) {
     if (!Number.isFinite(v)) return "NaN";
     if (s && s.kind === "categorical" && Array.isArray(s.labels)) {
       const idx = Math.round(v);
@@ -3698,7 +4767,10 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
     }
     if (s && s.kind === "datetime") {
       try {
-        return new Date(v * 1000).toISOString().slice(0, 19).replace("T", " ");
+        const tz = Number.isFinite(tzOffset) ? tzOffset : 0;
+        const d = new Date((v + tz) * 1000);
+        if (dateFmt) return formatStrftime(d, dateFmt);
+        return d.toISOString().slice(0, 19).replace("T", " ");
       } catch (_) {}
     }
     const av = Math.abs(v);
@@ -3724,13 +4796,17 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
 
   function apply2dTransform(axesId) {
     const v = view2d.get(axesId);
+    if (!v) return;
     const layer = svg.querySelector('[data-mp-zoom-layer="' + axesId + '"]');
-    if (!v || !layer) return;
-    if (Math.abs(v.zx - 1) < 1e-6 && Math.abs(v.zy - 1) < 1e-6 && Math.abs(v.tx) < 1e-4 && Math.abs(v.ty) < 1e-4) {
-      layer.removeAttribute("transform");
-    } else {
-      layer.setAttribute("transform", "translate(" + v.tx.toFixed(3) + "," + v.ty.toFixed(3) + ") scale(" + v.zx.toFixed(5) + "," + v.zy.toFixed(5) + ")");
+    if (layer) {
+      if (Math.abs(v.zx - 1) < 1e-6 && Math.abs(v.zy - 1) < 1e-6 && Math.abs(v.tx) < 1e-4 && Math.abs(v.ty) < 1e-4) {
+        layer.removeAttribute("transform");
+      } else {
+        layer.setAttribute("transform", "translate(" + v.tx.toFixed(3) + "," + v.ty.toFixed(3) + ") scale(" + v.zx.toFixed(5) + "," + v.zy.toFixed(5) + ")");
+      }
     }
+    const ax = axes2dById.get(axesId);
+    if (ax) updateDynamicTicks(ax);
   }
 
   function update2dStatus(ax) {
@@ -3741,7 +4817,7 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
     const p1 = svg0ToData(ax, (pb.x + pb.width - v.tx) / v.zx, (pb.y - v.ty) / v.zy);
     const isZoomed = Math.abs(v.zx - 1) > 1e-3 || Math.abs(v.zy - 1) > 1e-3 || Math.abs(v.tx) > 0.1 || Math.abs(v.ty) > 0.1;
     if (isZoomed) {
-      statusEl.textContent = "x: [" + fmtVal(p0.x, ax.xscale) + ", " + fmtVal(p1.x, ax.xscale) + "]  y: [" + fmtVal(p0.y, ax.yscale) + ", " + fmtVal(p1.y, ax.yscale) + "] (" + v.zx.toFixed(1) + "x)";
+      statusEl.textContent = "x: [" + fmtVal(p0.x, ax.xscale, ax.x_date_fmt, ax.x_tz_offset) + ", " + fmtVal(p1.x, ax.xscale, ax.x_date_fmt, ax.x_tz_offset) + "]  y: [" + fmtVal(p0.y, ax.yscale, ax.y_date_fmt, ax.y_tz_offset) + ", " + fmtVal(p1.y, ax.yscale, ax.y_date_fmt, ax.y_tz_offset) + "] (" + v.zx.toFixed(1) + "x)";
     } else {
       statusEl.textContent = defaultHint;
     }
@@ -3900,13 +4976,13 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
       if (best) {
         const lbl = best.series.label ? best.series.label : ("Series " + (best.series.series_idx + 1));
         html += "<div><span class=\"mp-swatch-dot\" style=\"background:" + escapeHtml(best.series.color) + "\"></span><b>" +
-          escapeHtml(lbl) + "</b>: (" + escapeHtml(fmtVal(best.x, best.sx)) + ", " + escapeHtml(fmtVal(best.y, best.sy)) + ")</div>";
+          escapeHtml(lbl) + "</b>: (" + escapeHtml(fmtVal(best.x, best.sx, ax.x_date_fmt, ax.x_tz_offset)) + ", " + escapeHtml(fmtVal(best.y, best.sy, ax.y_date_fmt, ax.y_tz_offset)) + ")</div>";
       }
       if (ax.projection === "polar") {
         const deg = (dataPt.x * 180 / Math.PI).toFixed(1);
         html += "<div><b>\u03b8:</b> " + escapeHtml(fmtVal(dataPt.x, ax.xscale)) + " rad (" + deg + "\u00b0) &nbsp;<b>r:</b> " + escapeHtml(fmtVal(dataPt.y, ax.yscale)) + "</div>";
       } else {
-        html += "<div><b>x:</b> " + escapeHtml(fmtVal(dataPt.x, ax.xscale)) + " &nbsp;<b>y:</b> " + escapeHtml(fmtVal(dataPt.y, ax.yscale)) + "</div>";
+        html += "<div><b>x:</b> " + escapeHtml(fmtVal(dataPt.x, ax.xscale, ax.x_date_fmt, ax.x_tz_offset)) + " &nbsp;<b>y:</b> " + escapeHtml(fmtVal(dataPt.y, ax.yscale, ax.y_date_fmt, ax.y_tz_offset)) + "</div>";
       }
       if (ax.twin_x) {
         const y2 = twinValueAt(ax, ax.twin_x, sx0, sy0, true);
@@ -3930,11 +5006,11 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
     if (statusEl) {
       if (best) {
         const lbl = best.series.label ? best.series.label : ("Series " + (best.series.series_idx + 1));
-        statusEl.textContent = lbl + " (" + fmtVal(best.x, best.sx) + ", " + fmtVal(best.y, best.sy) + ")";
+        statusEl.textContent = lbl + " (" + fmtVal(best.x, best.sx, ax.x_date_fmt, ax.x_tz_offset) + ", " + fmtVal(best.y, best.sy, ax.y_date_fmt, ax.y_tz_offset) + ")";
       } else if (ax.projection === "polar") {
         statusEl.textContent = "\u03b8=" + (dataPt.x * 180 / Math.PI).toFixed(1) + "\u00b0, r=" + fmtVal(dataPt.y, ax.yscale);
       } else {
-        statusEl.textContent = "x=" + fmtVal(dataPt.x, ax.xscale) + ", y=" + fmtVal(dataPt.y, ax.yscale);
+        statusEl.textContent = "x=" + fmtVal(dataPt.x, ax.xscale, ax.x_date_fmt, ax.x_tz_offset) + ", y=" + fmtVal(dataPt.y, ax.yscale, ax.y_date_fmt, ax.y_tz_offset);
       }
     }
   });
@@ -4520,6 +5596,12 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
     clone.removeAttribute("data-mp-svg");
     const zoomLayers = clone.querySelectorAll("[data-mp-zoom-layer]");
     for (let i = 0; i < zoomLayers.length; i++) zoomLayers[i].removeAttribute("transform");
+    const dynGroups = clone.querySelectorAll("[data-mp-dyn-ax],[data-mp-dyn-grid]");
+    for (let i = 0; i < dynGroups.length; i++) {
+      while (dynGroups[i].firstChild) dynGroups[i].removeChild(dynGroups[i].firstChild);
+    }
+    const staticGroups = clone.querySelectorAll("[data-mp-static-ticks-x],[data-mp-static-ticks-y],[data-mp-static-grid]");
+    for (let i = 0; i < staticGroups.length; i++) staticGroups[i].style.display = "";
     const hidden3d = clone.querySelectorAll("[data-mp-3d-svg]");
     for (let i = 0; i < hidden3d.length; i++) {
       hidden3d[i].style.display = include3dStatic ? "" : "none";
@@ -4665,5 +5747,209 @@ mod unit_tests {
         assert!(find_clip_open_in(synthetic, 0, synthetic.len(), "clip-ax-0", 0).is_none());
         // Searching axes 1 finds clip-ax-1 cleanly
         assert!(find_clip_open_in(synthetic, ax1_pos, synthetic.len(), "clip-ax-1", 1).is_some());
+    }
+
+    fn extract_embedded_json(html: &str) -> serde_json::Value {
+        let marker = "<script type=\"application/json\"";
+        let start = html.find(marker).expect("missing application/json script");
+        let gt = html[start..].find('>').expect("unclosed script tag") + start + 1;
+        let end = html[gt..]
+            .find("</script>")
+            .expect("missing closing </script>")
+            + gt;
+        serde_json::from_str(&html[gt..end]).expect("valid embedded interaction JSON")
+    }
+
+    fn collect_dom_and_svg_ids(html: &str) -> Vec<String> {
+        let mut ids = Vec::new();
+        let bytes = html.as_bytes();
+        let mut i = 0usize;
+        while i < bytes.len() {
+            if bytes[i] == b'<' {
+                if html[i..].starts_with("<style")
+                    && let Some(end) = html[i..].find("</style>")
+                {
+                    i += end + "</style>".len();
+                    continue;
+                }
+                if html[i..].starts_with("<script")
+                    && let Some(gt) = html[i..].find('>')
+                {
+                    let tag = &html[i..i + gt];
+                    if let Some(id_pos) = tag.find(" id=\"") {
+                        let rest = &tag[id_pos + 5..];
+                        if let Some(q) = rest.find('"') {
+                            ids.push(rest[..q].to_string());
+                        }
+                    }
+                    if let Some(end) = html[i + gt..].find("</script>") {
+                        i += gt + end + "</script>".len();
+                        continue;
+                    }
+                }
+                if let Some(gt) = html[i..].find('>') {
+                    let tag = &html[i..i + gt];
+                    let mut search = tag;
+                    while let Some(id_pos) = search.find(" id=\"") {
+                        let rest = &search[id_pos + 5..];
+                        if let Some(q) = rest.find('"') {
+                            ids.push(rest[..q].to_string());
+                            search = &rest[q + 1..];
+                        } else {
+                            break;
+                        }
+                    }
+                    i += gt + 1;
+                    continue;
+                }
+            }
+            i += 1;
+        }
+        ids
+    }
+
+    #[test]
+    fn live_tick_js_helpers_emitted_in_interactive_and_embed_html() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.add_line(
+            0,
+            vec![0.0, 1.0, 2.0, 3.0],
+            vec![1.0, 4.0, 2.0, 5.0],
+            Some("Series A"),
+        )
+        .unwrap();
+        fig.axes[0].config.grid_x = Some(true);
+        fig.axes[0].config.grid_y = Some(true);
+
+        let interactive = render_interactive_html_impl(&fig).expect("interactive html");
+        let embed = render_embed_html_impl(&fig).expect("embed html");
+
+        for (label, html) in [("interactive", &interactive), ("embed", &embed)] {
+            for helper in [
+                "function niceStep(",
+                "function fmtNum(",
+                "function computeNiceTicks(",
+                "function computeDateTicks(",
+                "function formatStrftime(",
+                "function updateDynamicTicks(",
+            ] {
+                assert!(
+                    html.contains(helper),
+                    "{label} HTML missing live tick JS helper `{helper}`"
+                );
+            }
+            assert!(
+                html.contains("data-mp-static-ticks-x=\"0\""),
+                "{label} HTML missing static X ticks wrapper"
+            );
+            assert!(
+                html.contains("data-mp-static-ticks-y=\"0\""),
+                "{label} HTML missing static Y ticks wrapper"
+            );
+            assert!(
+                html.contains("class=\"mp-dyn-ticks\" data-mp-dyn-ax=\"0\""),
+                "{label} HTML missing dynamic ticks SVG overlay group"
+            );
+            assert!(
+                html.contains("data-mp-static-grid=\"0\""),
+                "{label} HTML missing static grid wrapper"
+            );
+            assert!(
+                html.contains("class=\"mp-dyn-grid\" data-mp-dyn-grid=\"0\""),
+                "{label} HTML missing dynamic grid SVG overlay group"
+            );
+        }
+    }
+
+    #[test]
+    fn datetime_axis_metadata_serialized_in_embed_json() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        let t0 = 1_704_067_200.0; // 2024-01-01 00:00:00 UTC
+        fig.add_line(
+            0,
+            vec![t0, t0 + 86400.0, t0 + 2.0 * 86400.0, t0 + 3.0 * 86400.0],
+            vec![10.0, 12.5, 11.0, 14.0],
+            Some("Temperature"),
+        )
+        .unwrap();
+        let ax = fig.axes_mut(0).unwrap();
+        ax.config.xscale = ScaleKind::DateTime;
+        ax.config.x_formatter = Some(FormatterSpec::DateTime {
+            format: Some("%b %d %H:%M".to_string()),
+            tz_offset_secs: 3600,
+        });
+        ax.config.x_tick_loc = Some(Side::Top);
+        ax.config.y_tick_loc = Some(Side::Right);
+        ax.config.x_color = Some(Color::from_hex("#1F4E79").unwrap());
+        ax.config.tick_label_size_x = Some(9.5);
+
+        let embed = render_embed_html_impl(&fig).expect("datetime embed html");
+        let payload = extract_embedded_json(&embed);
+        let ax0 = &payload["axes"][0];
+
+        assert_eq!(ax0["xscale"]["kind"], "datetime");
+        assert_eq!(ax0["yscale"]["kind"], "linear");
+        assert_eq!(ax0["x_date_fmt"], "%b %d %H:%M");
+        assert_eq!(ax0["x_tz_offset"], 3600);
+        assert_eq!(ax0["y_tz_offset"], 0);
+        assert!(ax0["y_date_fmt"].is_null());
+        assert_eq!(ax0["x_tick_color"], "#1f4e79");
+        assert_eq!(ax0["x_tick_font_size"], 9.5);
+        assert!(
+            !ax0["x_tick_font_family"]
+                .as_str()
+                .unwrap_or_default()
+                .is_empty()
+        );
+        assert_eq!(ax0["x_tick_side"], "top");
+        assert_eq!(ax0["y_tick_side"], "right");
+        assert_eq!(ax0["show_x_ticklabels"], true);
+        assert_eq!(ax0["show_y_ticklabels"], true);
+        assert_eq!(ax0["dynamic_ticks"], true);
+        assert!(ax0["tick_geom"].is_object());
+    }
+
+    #[test]
+    fn dual_render_embed_html_has_zero_duplicate_ids_with_dynamic_ticks() {
+        use std::collections::HashSet;
+
+        let mut fig1 = FigureSpec::subplots(1, 1);
+        let t0 = 1_704_067_200.0;
+        fig1.add_line(
+            0,
+            vec![t0, t0 + 3600.0, t0 + 7200.0],
+            vec![1.0, 10.0, 100.0],
+            Some("LogDate"),
+        )
+        .unwrap();
+        fig1.axes[0].config.xscale = ScaleKind::DateTime;
+        fig1.axes[0].config.yscale = ScaleKind::Log { base: 10.0 };
+        fig1.axes[0].config.grid_x = Some(true);
+        fig1.axes[0].config.grid_y = Some(true);
+
+        let mut fig2 = FigureSpec::subplots(1, 2);
+        fig2.add_line(0, vec![0.0, 5.0, 10.0], vec![2.0, 4.0, 3.0], Some("A"))
+            .unwrap();
+        fig2.add_line(1, vec![0.0, 5.0, 10.0], vec![1.0, 3.0, 5.0], Some("B"))
+            .unwrap();
+        fig2.axes[0].config.grid_x = Some(true);
+        fig2.axes[1].config.grid_y = Some(true);
+
+        let embed1 = render_embed_html_impl(&fig1).expect("first embed");
+        let embed2 = render_embed_html_impl(&fig2).expect("second embed");
+        let combined = format!("{embed1}\n{embed2}");
+
+        assert!(!combined.contains("id=\"clip-ax-"));
+        assert!(!combined.contains("url(#clip-ax-"));
+
+        let ids = collect_dom_and_svg_ids(&combined);
+        assert!(ids.len() >= 6, "expected multiple scoped IDs, got {ids:?}");
+        let mut seen = HashSet::new();
+        for id in &ids {
+            assert!(
+                seen.insert(id.as_str()),
+                "duplicate DOM/SVG id `{id}` collided across dual render_embed_html() embeds"
+            );
+        }
     }
 }
