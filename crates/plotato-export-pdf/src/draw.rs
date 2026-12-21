@@ -1771,25 +1771,35 @@ fn render_axes_2d(
         let ec = theme.axes_edgecolor;
 
         // Spine clipping bounds in canvas points
-        let (sx0, sx1) = if let Some((lo, hi)) = ax_layout.spine_x_bounds
+        let x_sb = ax_layout
+            .spine_x_bounds
+            .or(ax.config.x_spine_bounds)
+            .or(ax.config.x_bounds);
+        let y_sb = ax_layout
+            .spine_y_bounds
+            .or(ax.config.y_spine_bounds)
+            .or(ax.config.y_bounds);
+        let (sx0, sx1, x_clipped) = if let Some((lo, hi)) = x_sb
             && let (Some(p0), Some(p1)) = (mapper.map_x(lo), mapper.map_x(hi))
         {
             (
                 p0.min(p1).clamp(pb.x, pb.right()),
                 p0.max(p1).clamp(pb.x, pb.right()),
+                true,
             )
         } else {
-            (pb.x, pb.right())
+            (pb.x, pb.right(), false)
         };
-        let (sy0, sy1) = if let Some((lo, hi)) = ax_layout.spine_y_bounds
+        let (sy0, sy1, y_clipped) = if let Some((lo, hi)) = y_sb
             && let (Some(p0), Some(p1)) = (mapper.map_y(lo), mapper.map_y(hi))
         {
             (
                 p0.min(p1).clamp(pb.y, pb.bottom()),
                 p0.max(p1).clamp(pb.y, pb.bottom()),
+                true,
             )
         } else {
-            (pb.y, pb.bottom())
+            (pb.y, pb.bottom(), false)
         };
 
         let x_loc = ax_layout
@@ -1850,19 +1860,20 @@ fn render_axes_2d(
             _ => matches!(y_loc.as_deref(), Some("right")),
         };
 
+        let x_cap = if x_clipped {
+            LineCap::Butt
+        } else {
+            LineCap::Square
+        };
+        let y_cap = if y_clipped {
+            LineCap::Butt
+        } else {
+            LineCap::Square
+        };
+
         if draw_y_left && sy1 > sy0 {
             let lc = all_spines_col.unwrap_or(if y_tick_on_right { ec } else { y_ec });
-            stroke_line(
-                surface,
-                x_yspine,
-                sy0,
-                x_yspine,
-                sy1,
-                lc,
-                lw,
-                &[],
-                LineCap::Square,
-            );
+            stroke_line(surface, x_yspine, sy0, x_yspine, sy1, lc, lw, &[], y_cap);
         }
         if draw_y_right && sy1 > sy0 {
             let rc = all_spines_col.unwrap_or(if y_tick_on_right { y_ec } else { ec });
@@ -1875,26 +1886,16 @@ fn render_axes_2d(
                 rc,
                 lw,
                 &[],
-                LineCap::Square,
+                y_cap,
             );
         }
         if draw_x_bottom && sx1 > sx0 {
             let bc = all_spines_col.unwrap_or(if x_tick_on_top { ec } else { x_ec });
-            stroke_line(
-                surface,
-                sx0,
-                y_xspine,
-                sx1,
-                y_xspine,
-                bc,
-                lw,
-                &[],
-                LineCap::Square,
-            );
+            stroke_line(surface, sx0, y_xspine, sx1, y_xspine, bc, lw, &[], x_cap);
         }
         if draw_x_top && sx1 > sx0 {
             let tc = all_spines_col.unwrap_or(if x_tick_on_top { x_ec } else { ec });
-            stroke_line(surface, sx0, pb.y, sx1, pb.y, tc, lw, &[], LineCap::Square);
+            stroke_line(surface, sx0, pb.y, sx1, pb.y, tc, lw, &[], x_cap);
         }
 
         let dir_x = ax_layout.tick_dir_x.unwrap_or(theme.tick_direction);

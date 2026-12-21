@@ -3757,4 +3757,78 @@ mod tests {
         assert!((layout_sym.axes[0].x_bounds.0 - 1.8).abs() < 1e-9);
         assert!((layout_sym.axes[0].x_bounds.1 - 6.2).abs() < 1e-9);
     }
+
+    #[test]
+    fn tufte_spine_bounds_clip_ticks_and_preserve_data_limits() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.axes[0].series.push(line_series(
+            vec![0.0, 2.0, 5.0, 8.0, 10.0],
+            vec![-10.0, -2.0, 4.0, 8.0, 20.0],
+            None,
+        ));
+        fig.axes[0].config.xlim = Some((0.0, 10.0));
+        fig.axes[0].config.ylim = Some((-10.0, 20.0));
+        fig.axes[0].config.minor_ticks_x = Some(true);
+        fig.axes[0].config.minor_ticks_y = Some(true);
+
+        let unclipped = solve_layout(&fig).unwrap();
+        assert_eq!(unclipped.axes[0].x_bounds, (0.0, 10.0));
+        assert_eq!(unclipped.axes[0].y_bounds, (-10.0, 20.0));
+        assert_eq!(unclipped.axes[0].spine_x_bounds, None);
+        assert_eq!(unclipped.axes[0].spine_y_bounds, None);
+        assert!(
+            unclipped.axes[0]
+                .x_ticks
+                .major
+                .iter()
+                .any(|t| t.value < 2.0 || t.value > 8.0)
+        );
+        assert!(
+            unclipped.axes[0]
+                .y_ticks
+                .major
+                .iter()
+                .any(|t| t.value < 0.0 || t.value > 10.0)
+        );
+
+        // Apply Tufte spine bounds (including reversed order for Y to test normalization)
+        fig.axes[0].config.x_spine_bounds = Some((2.0, 8.0));
+        fig.axes[0].config.y_spine_bounds = Some((10.0, 0.0));
+
+        let clipped = solve_layout(&fig).unwrap();
+        let al = &clipped.axes[0];
+        // Full data limits remain completely untouched
+        assert_eq!(al.x_bounds, (0.0, 10.0));
+        assert_eq!(al.y_bounds, (-10.0, 20.0));
+        // Spine bounds propagate to AxesLayout
+        assert_eq!(al.spine_x_bounds, Some((2.0, 8.0)));
+        assert_eq!(al.spine_y_bounds, Some((10.0, 0.0)));
+        // Major and minor ticks are strictly filtered to spine bounds
+        assert!(!al.x_ticks.major.is_empty());
+        assert!(
+            al.x_ticks
+                .major
+                .iter()
+                .all(|t| t.value >= 2.0 - 1e-9 && t.value <= 8.0 + 1e-9)
+        );
+        assert!(
+            al.x_ticks
+                .minor
+                .iter()
+                .all(|&v| v >= 2.0 - 1e-9 && v <= 8.0 + 1e-9)
+        );
+        assert!(!al.y_ticks.major.is_empty());
+        assert!(
+            al.y_ticks
+                .major
+                .iter()
+                .all(|t| t.value >= 0.0 - 1e-9 && t.value <= 10.0 + 1e-9)
+        );
+        assert!(
+            al.y_ticks
+                .minor
+                .iter()
+                .all(|&v| v >= 0.0 - 1e-9 && v <= 10.0 + 1e-9)
+        );
+    }
 }

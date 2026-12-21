@@ -729,6 +729,21 @@ fn run_status<F: FnOnce() -> Result<(), String>>(f: F) -> i32 {
     }
 }
 
+fn run_count<F: FnOnce() -> Result<i32, String>>(f: F) -> i32 {
+    clear_last_error();
+    match catch_unwind(AssertUnwindSafe(f)) {
+        Ok(Ok(count)) => count,
+        Ok(Err(err)) => {
+            set_last_error(err);
+            -1
+        }
+        Err(payload) => {
+            set_last_error(panic_payload_to_string(payload));
+            -1
+        }
+    }
+}
+
 fn run_ptr<T, F: FnOnce() -> Result<*mut T, String>>(f: F) -> *mut T {
     clear_last_error();
     match catch_unwind(AssertUnwindSafe(f)) {
@@ -997,6 +1012,122 @@ pub unsafe extern "C" fn plotato_set_axes_limits(
             ax.config.ylim = Some(lim);
         }
         Ok(())
+    })
+}
+
+/// Set Tufte-style x and/or y spine clipping bounds on subplot `ax_idx` without
+/// altering data limits. Passing `NaN` for any bound leaves that bound unchanged.
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_set_axes_spine_bounds(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    xlo: f64,
+    xhi: f64,
+    ylo: f64,
+    yhi: f64,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if xlo.is_infinite() || xhi.is_infinite() || ylo.is_infinite() || yhi.is_infinite() {
+            return Err("axes spine bounds must be finite or NaN".to_string());
+        }
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+
+        let resolve_pair = |lo: f64,
+                            hi: f64,
+                            existing: Option<(f64, f64)>,
+                            lim_fallback: Option<(f64, f64)>,
+                            data_fallback: Option<(f64, f64)>,
+                            axis_name: &str|
+         -> Result<Option<(f64, f64)>, String> {
+            match (lo.is_nan(), hi.is_nan()) {
+                (true, true) => Ok(None),
+                (false, false) => Ok(Some((lo, hi))),
+                _ => {
+                    let (base_lo, base_hi) = existing
+                        .or(lim_fallback)
+                        .or(data_fallback)
+                        .ok_or_else(|| {
+                            format!(
+                                "cannot set single {axis_name} spine bound without existing spine bounds, {axis_name}lim, or plotted data"
+                            )
+                        })?;
+                    Ok(Some((
+                        if lo.is_nan() { base_lo } else { lo },
+                        if hi.is_nan() { base_hi } else { hi },
+                    )))
+                }
+            }
+        };
+
+        let existing_x = ax.config.x_spine_bounds.or(ax.config.x_bounds);
+        let existing_y = ax.config.y_spine_bounds.or(ax.config.y_bounds);
+        let need_data = (xlo.is_nan() != xhi.is_nan()
+            && existing_x.is_none()
+            && ax.config.xlim.is_none())
+            || (ylo.is_nan() != yhi.is_nan() && existing_y.is_none() && ax.config.ylim.is_none());
+        let (dx, dy) = if need_data {
+            axes_data_bounds(ax)
+        } else {
+            (None, None)
+        };
+
+        let new_x = resolve_pair(xlo, xhi, existing_x, ax.config.xlim, dx, "x")?;
+        let new_y = resolve_pair(ylo, yhi, existing_y, ax.config.ylim, dy, "y")?;
+        if let Some(sb) = new_x {
+            ax.config.x_spine_bounds = Some(sb);
+        }
+        if let Some(sb) = new_y {
+            ax.config.y_spine_bounds = Some(sb);
+        }
+        Ok(())
+    })
+}
+
+/// Enable (`inbounds != 0`) or disable (`inbounds == 0`) 1D in-bounds auto-scaling
+/// on subplot `ax_idx`. Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_set_axes_inbounds(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    inbounds: i32,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let ax = fig
+            .spec
+            .axes_mut(ax_idx as usize)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        ax.config.inbounds = inbounds != 0;
+        Ok(())
+    })
+}
+
+/// Register a single font file (`.ttf`, `.otf`, `.ttc`) at runtime across all backends.
+/// Returns the number of newly registered fonts (`>= 0`) or `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_register_font_file(path: *const c_char) -> i32 {
+    run_count(|| {
+        let path_str = unsafe { cstr_nonempty(path, "path") }?
+            .ok_or_else(|| "font path must not be null or empty".to_string())?;
+        let count = plotato_style::register_font_file(&path_str).map_err(|e| e.to_string())?;
+        Ok(i32::try_from(count).unwrap_or(i32::MAX))
+    })
+}
+
+/// Recursively scan `dir` and register all `.ttf`, `.otf`, and `.ttc` font files at runtime.
+/// Returns the number of newly registered font files (`>= 0`) or `-1` on error.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_register_font_dir(dir: *const c_char) -> i32 {
+    run_count(|| {
+        let dir_str = unsafe { cstr_nonempty(dir, "dir") }?
+            .ok_or_else(|| "font directory must not be null or empty".to_string())?;
+        let count = plotato_style::register_font_dir(&dir_str).map_err(|e| e.to_string())?;
+        Ok(i32::try_from(count).unwrap_or(i32::MAX))
     })
 }
 
@@ -4953,6 +5084,116 @@ mod tests {
 
         let png = take_buffer_bytes(unsafe { plotato_render_png_cpu(fig, 96.0) });
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+
+        unsafe { plotato_figure_free(fig) };
+    }
+
+    #[test]
+    fn ffi_spine_bounds_inbounds_and_font_registration() {
+        let fig = plotato_figure_new(1, 2, 8.0, 3.6, 120.0);
+        assert!(!fig.is_null());
+
+        // Subplot 0: Tufte spine bounds + partial NaN update
+        let x = [0.0, 5.0, 10.0];
+        let y = [0.0, 50.0, 100.0];
+        assert_eq!(
+            unsafe {
+                plotato_add_line(
+                    fig,
+                    0,
+                    x.as_ptr(),
+                    y.as_ptr(),
+                    x.len(),
+                    ptr::null(),
+                    ptr::null(),
+                    0.0,
+                )
+            },
+            0
+        );
+        assert_eq!(
+            unsafe { plotato_set_axes_limits(fig, 0, 0.0, 10.0, 0.0, 100.0) },
+            0
+        );
+        assert_eq!(
+            unsafe { plotato_set_axes_spine_bounds(fig, 0, 2.0, 8.0, f64::NAN, f64::NAN) },
+            0
+        );
+        assert_eq!(
+            unsafe { plotato_set_axes_spine_bounds(fig, 0, f64::NAN, f64::NAN, 20.0, 80.0) },
+            0
+        );
+        assert_eq!(
+            unsafe { plotato_set_axes_spine_bounds(fig, 0, 1.0, f64::NAN, f64::NAN, 90.0) },
+            0
+        );
+        let ax0 = unsafe { &(*fig).spec().axes[0] };
+        assert_eq!(ax0.config.x_spine_bounds, Some((1.0, 8.0)));
+        assert_eq!(ax0.config.y_spine_bounds, Some((20.0, 90.0)));
+        assert_eq!(ax0.config.xlim, Some((0.0, 10.0)));
+        assert_eq!(ax0.config.ylim, Some((0.0, 100.0)));
+
+        // Non-finite spine bounds rejected
+        assert_eq!(
+            unsafe {
+                plotato_set_axes_spine_bounds(fig, 0, f64::INFINITY, 8.0, f64::NAN, f64::NAN)
+            },
+            -1
+        );
+        assert!(last_error_string().unwrap().contains("finite"));
+
+        // Subplot 1: 1D inbounds toggle
+        let xs = [0.0, 2.0, 3.0, 4.0, 10.0];
+        let ys = [-500.0, 10.0, 15.0, 20.0, 500.0];
+        assert_eq!(
+            unsafe {
+                plotato_add_line(
+                    fig,
+                    1,
+                    xs.as_ptr(),
+                    ys.as_ptr(),
+                    xs.len(),
+                    ptr::null(),
+                    ptr::null(),
+                    0.0,
+                )
+            },
+            0
+        );
+        assert_eq!(
+            unsafe { plotato_set_axes_limits(fig, 1, 2.0, 4.0, f64::NAN, f64::NAN) },
+            0
+        );
+        assert_eq!(unsafe { plotato_set_axes_inbounds(fig, 1, 1) }, 0);
+        assert!(unsafe { (*fig).spec().axes[1].config.inbounds });
+
+        let svg_inbounds = take_buffer_string(unsafe { plotato_render_svg(fig) });
+        assert!(svg_inbounds.contains("<svg"));
+        assert!(!svg_inbounds.contains(">500</text>"));
+        assert!(!svg_inbounds.contains(">-500</text>"));
+
+        assert_eq!(unsafe { plotato_set_axes_inbounds(fig, 1, 0) }, 0);
+        assert!(!unsafe { (*fig).spec().axes[1].config.inbounds });
+
+        // Font registration FFI: null/empty/missing fail with -1, empty dir returns 0
+        assert_eq!(unsafe { plotato_register_font_file(ptr::null()) }, -1);
+        assert_eq!(unsafe { plotato_register_font_dir(ptr::null()) }, -1);
+        let missing = cstr("/nonexistent/plotato_ffi_missing.ttf");
+        assert_eq!(unsafe { plotato_register_font_file(missing.as_ptr()) }, -1);
+        assert!(last_error_string().is_some());
+
+        let empty_dir =
+            std::env::temp_dir().join(format!("plotato_ffi_empty_fonts_{}", std::process::id()));
+        let _ = std::fs::create_dir_all(&empty_dir);
+        let empty_dir_c = cstr(empty_dir.to_str().unwrap());
+        assert_eq!(
+            unsafe { plotato_register_font_dir(empty_dir_c.as_ptr()) },
+            0
+        );
+        let _ = std::fs::remove_dir_all(&empty_dir);
+
+        let svg = take_buffer_string(unsafe { plotato_render_svg(fig) });
+        assert!(svg.contains("<svg"));
 
         unsafe { plotato_figure_free(fig) };
     }

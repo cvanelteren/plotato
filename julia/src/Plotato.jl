@@ -34,10 +34,15 @@ export Figure,
     spacing!,
     xlim!,
     ylim!,
+    xbounds!,
+    ybounds!,
+    inbounds!,
     xscale!,
     yscale!,
     grid!,
     date_format!,
+    register_font_file!,
+    register_font_dir!,
     plot!,
     scatter!,
     bar!,
@@ -769,6 +774,123 @@ function ylim!(
 end
 
 ylim!(ax::Axes, lims::Tuple{Any, Any})::Axes = ylim!(ax, lims[1], lims[2])
+
+"""
+    xbounds!(ax::Axes, lo, hi) -> Axes
+    xbounds!(ax::Axes, bounds::Tuple{Any, Any}) -> Axes
+
+Set Tufte-style X spine clipping bounds on `ax` without altering data `xlim`.
+Accepts `Real`, `Dates.Date`/`Dates.DateTime`, or `nothing`/`NaN` to leave a bound unchanged.
+"""
+function xbounds!(
+    ax::Axes,
+    lo::Union{Nothing, Real, Dates.TimeType},
+    hi::Union{Nothing, Real, Dates.TimeType},
+)::Axes
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_set_axes_spine_bounds),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cdouble, Cdouble, Cdouble, Cdouble),
+        fig,
+        ax.index,
+        _limit_to_f64(lo),
+        _limit_to_f64(hi),
+        NaN,
+        NaN,
+    )
+    _check_rc(rc)
+    return ax
+end
+
+xbounds!(ax::Axes, bounds::Tuple{Any, Any})::Axes = xbounds!(ax, bounds[1], bounds[2])
+
+"""
+    ybounds!(ax::Axes, lo, hi) -> Axes
+    ybounds!(ax::Axes, bounds::Tuple{Any, Any}) -> Axes
+
+Set Tufte-style Y spine clipping bounds on `ax` without altering data `ylim`.
+Accepts `Real`, `Dates.Date`/`Dates.DateTime`, or `nothing`/`NaN` to leave a bound unchanged.
+"""
+function ybounds!(
+    ax::Axes,
+    lo::Union{Nothing, Real, Dates.TimeType},
+    hi::Union{Nothing, Real, Dates.TimeType},
+)::Axes
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_set_axes_spine_bounds),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Cdouble, Cdouble, Cdouble, Cdouble),
+        fig,
+        ax.index,
+        NaN,
+        NaN,
+        _limit_to_f64(lo),
+        _limit_to_f64(hi),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+ybounds!(ax::Axes, bounds::Tuple{Any, Any})::Axes = ybounds!(ax, bounds[1], bounds[2])
+
+"""
+    inbounds!(ax::Axes, enabled::Bool=true) -> Axes
+
+Enable or disable 1D in-bounds auto-scaling on `ax` when one axis has explicit limits.
+"""
+function inbounds!(ax::Axes, enabled::Bool = true)::Axes
+    fig = ax.fig
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_set_axes_inbounds),
+        Int32,
+        (Ptr{Cvoid}, UInt32, Int32),
+        fig,
+        ax.index,
+        enabled ? Int32(1) : Int32(0),
+    )
+    _check_rc(rc)
+    return ax
+end
+
+"""
+    register_font_file!(path::AbstractString) -> Int
+
+Register a single font file (`.ttf`, `.otf`, `.ttc`) at runtime for all rendering backends.
+Returns the number of newly registered fonts (`1` if added, `0` if already registered).
+"""
+function register_font_file!(path::AbstractString)::Int
+    rc = ccall(
+        _sym(:plotato_register_font_file),
+        Int32,
+        (Cstring,),
+        String(path),
+    )
+    if rc < 0
+        error("Plotato error: $(_last_error())")
+    end
+    return Int(rc)
+end
+
+"""
+    register_font_dir!(dir::AbstractString) -> Int
+
+Recursively scan `dir` and register all `.ttf`, `.otf`, and `.ttc` font files at runtime
+for all rendering backends. Returns the number of newly registered font files.
+"""
+function register_font_dir!(dir::AbstractString)::Int
+    rc = ccall(
+        _sym(:plotato_register_font_dir),
+        Int32,
+        (Cstring,),
+        String(dir),
+    )
+    if rc < 0
+        error("Plotato error: $(_last_error())")
+    end
+    return Int(rc)
+end
 
 """
     xscale!(ax::Axes, scale) -> Axes

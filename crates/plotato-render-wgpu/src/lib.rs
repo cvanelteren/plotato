@@ -4909,4 +4909,86 @@ mod tests {
         let q_img = render_rgba(&q_fig, 72.0).unwrap();
         assert!(count_non_bg_pixels(&q_img, [255, 255, 255, 255]) > 200);
     }
+
+    #[test]
+    fn tufte_spine_bounds_clip_wgpu_spines_and_ticks_preserving_limits() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.add_line(0, vec![0.0, 5.0, 10.0], vec![25.0, 50.0, 75.0], None)
+            .unwrap();
+        let ax = fig.axes_mut(0).unwrap();
+        ax.config.xlim = Some((0.0, 10.0));
+        ax.config.ylim = Some((0.0, 100.0));
+        ax.config.xticks = Some(vec![0.0, 2.0, 5.0, 8.0, 10.0]);
+        ax.config.yticks = Some(vec![0.0, 20.0, 50.0, 80.0, 100.0]);
+        ax.config.grid_x = Some(false);
+        ax.config.grid_y = Some(false);
+
+        let img_full = render_rgba_cpu(&fig, 72.0).unwrap();
+
+        let ax = fig.axes_mut(0).unwrap();
+        ax.config.x_spine_bounds = Some((2.0, 8.0));
+        ax.config.y_spine_bounds = Some((20.0, 80.0));
+
+        let layout = solve_layout(&fig).unwrap();
+        let al = &layout.axes[0];
+        assert_eq!(al.x_bounds, (0.0, 10.0));
+        assert_eq!(al.y_bounds, (0.0, 100.0));
+        assert_eq!(al.spine_x_bounds, Some((2.0, 8.0)));
+        assert_eq!(al.spine_y_bounds, Some((20.0, 80.0)));
+
+        let scene = SceneCache::build(&fig, &layout).unwrap();
+        let label_texts: Vec<&str> = scene.labels.iter().map(|l| l.text.as_str()).collect();
+        assert!(label_texts.contains(&"2"));
+        assert!(label_texts.contains(&"5"));
+        assert!(label_texts.contains(&"8"));
+        assert!(label_texts.contains(&"20"));
+        assert!(label_texts.contains(&"80"));
+        assert!(!label_texts.contains(&"0"));
+        assert!(!label_texts.contains(&"10"));
+        assert!(!label_texts.contains(&"100"));
+
+        // Verify clipped bottom spine vertices (dark spine color, excluding white background rect)
+        // span strictly [expected_sx0, expected_sx1]
+        let pb = al.plot_box;
+        let expected_sx0 = (pb.x + 0.2 * pb.width) as f32;
+        let expected_sx1 = (pb.x + 0.8 * pb.width) as f32;
+        let bottom_y = pb.bottom() as f32;
+        let bottom_spine_xs: Vec<f32> = scene
+            .vertices_2d
+            .iter()
+            .filter(|v| {
+                let is_non_white = v.color[0] < 0.9 || v.color[1] < 0.9 || v.color[2] < 0.9;
+                is_non_white
+                    && (v.pos[1] - bottom_y).abs() < 1.5
+                    && v.pos[0] >= pb.x as f32 - 0.5
+                    && v.pos[0] <= pb.right() as f32 + 0.5
+            })
+            .map(|v| v.pos[0])
+            .collect();
+        assert!(!bottom_spine_xs.is_empty());
+        let min_x = bottom_spine_xs
+            .iter()
+            .copied()
+            .fold(f32::INFINITY, f32::min);
+        let max_x = bottom_spine_xs
+            .iter()
+            .copied()
+            .fold(f32::NEG_INFINITY, f32::max);
+        assert!(
+            (min_x - expected_sx0).abs() < 1.5,
+            "bottom spine min_x={min_x} expected ~{expected_sx0} (pb.x={})",
+            pb.x
+        );
+        assert!(
+            (max_x - expected_sx1).abs() < 1.5,
+            "bottom spine max_x={max_x} expected ~{expected_sx1} (pb.right={})",
+            pb.right()
+        );
+
+        let img_clipped = render_rgba_cpu(&fig, 72.0).unwrap();
+        assert_ne!(
+            img_clipped.pixels, img_full.pixels,
+            "spine-clipped CPU raster must differ from unclipped render"
+        );
+    }
 }
