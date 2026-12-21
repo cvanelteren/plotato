@@ -2,6 +2,7 @@
 
 pub mod coastlines;
 pub mod features;
+pub mod geodesic;
 pub mod globe;
 pub mod innerborders;
 pub mod lakes;
@@ -10,6 +11,10 @@ pub mod wcs;
 
 pub use coastlines::world_coastlines;
 pub use features::{world_borders, world_rivers};
+pub use geodesic::{
+    EARTH_MEAN_RADIUS_KM, destination_point, geodesic_arc, haversine_km, initial_bearing_deg,
+    tissot_circle,
+};
 pub use globe::{
     GlobeMesh, build_globe_mesh, land_mask_equirectangular, lonlat_to_sphere3d, point_in_land,
 };
