@@ -6,7 +6,7 @@
 //! Cards, Patches, Hatches, Gradients, and Text.
 
 use std::path::Path;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, OnceLock, RwLock};
 
 use plotato_core::{BackendKind, FigureSpec, RenderBackend, RenderOptions, RenderOutput};
 use plotato_layout::{LayoutResult, solve_layout};
@@ -108,11 +108,31 @@ struct CachedFontDb {
     default_family: String,
 }
 
-static FAST_FONT_DB: OnceLock<CachedFontDb> = OnceLock::new();
-static FULL_FONT_DB: OnceLock<CachedFontDb> = OnceLock::new();
+type CustomFontDbCache = RwLock<Option<(u64, Arc<CachedFontDb>)>>;
 
-fn build_fast_font_db() -> CachedFontDb {
-    let mut db = usvg::fontdb::Database::new();
+static FAST_FONT_DB: OnceLock<Arc<CachedFontDb>> = OnceLock::new();
+static FULL_FONT_DB: OnceLock<Arc<CachedFontDb>> = OnceLock::new();
+static CUSTOM_FAST_FONT_DB: OnceLock<CustomFontDbCache> = OnceLock::new();
+static CUSTOM_FULL_FONT_DB: OnceLock<CustomFontDbCache> = OnceLock::new();
+
+fn load_registered_fonts_into_db(db: &mut usvg::fontdb::Database) -> usize {
+    let mut loaded = 0usize;
+    for path in plotato_style::registered_font_paths() {
+        if db.load_font_file(&path).is_ok() {
+            loaded += 1;
+        }
+    }
+    for (_name, bytes) in plotato_style::registered_font_bytes() {
+        let before = db.len();
+        db.load_font_source(usvg::fontdb::Source::Binary(bytes));
+        if db.len() > before {
+            loaded += 1;
+        }
+    }
+    loaded
+}
+
+fn load_fast_system_groups(db: &mut usvg::fontdb::Database) {
     let mut loaded_groups = 0usize;
 
     for group in FAST_FONT_GROUPS {
@@ -135,29 +155,104 @@ fn build_fast_font_db() -> CachedFontDb {
     if db.is_empty() {
         db.load_system_fonts();
     }
+}
+
+fn build_fast_font_db() -> Arc<CachedFontDb> {
+    let mut db = usvg::fontdb::Database::new();
+    load_fast_system_groups(&mut db);
 
     let default_family = pick_default_family(&db);
     db.set_sans_serif_family(default_family.clone());
     db.set_serif_family(default_family.clone());
     db.set_monospace_family(default_family.clone());
 
-    CachedFontDb {
+    Arc::new(CachedFontDb {
         db: Arc::new(db),
         default_family,
-    }
+    })
 }
 
-fn build_full_font_db() -> CachedFontDb {
+fn build_full_font_db() -> Arc<CachedFontDb> {
     let mut db = usvg::fontdb::Database::new();
     db.load_system_fonts();
     let default_family = pick_default_family(&db);
     if !default_family.is_empty() {
         db.set_sans_serif_family(default_family.clone());
     }
-    CachedFontDb {
+    Arc::new(CachedFontDb {
         db: Arc::new(db),
         default_family,
+    })
+}
+
+fn get_or_build_custom_fast_db(generation: u64) -> Arc<CachedFontDb> {
+    let lock = CUSTOM_FAST_FONT_DB.get_or_init(|| RwLock::new(None));
+    if let Some((cached_gen, cached_db)) = lock.read().unwrap_or_else(|e| e.into_inner()).as_ref()
+        && *cached_gen == generation
+    {
+        return Arc::clone(cached_db);
     }
+
+    let mut guard = lock.write().unwrap_or_else(|e| e.into_inner());
+    if let Some((cached_gen, cached_db)) = guard.as_ref()
+        && *cached_gen == generation
+    {
+        return Arc::clone(cached_db);
+    }
+
+    let mut db = usvg::fontdb::Database::new();
+    let user_loaded = load_registered_fonts_into_db(&mut db);
+    let built = if user_loaded == 0 {
+        Arc::clone(FAST_FONT_DB.get_or_init(build_fast_font_db))
+    } else {
+        load_fast_system_groups(&mut db);
+        let default_family = pick_default_family(&db);
+        db.set_sans_serif_family(default_family.clone());
+        db.set_serif_family(default_family.clone());
+        db.set_monospace_family(default_family.clone());
+        Arc::new(CachedFontDb {
+            db: Arc::new(db),
+            default_family,
+        })
+    };
+
+    *guard = Some((generation, Arc::clone(&built)));
+    built
+}
+
+fn get_or_build_custom_full_db(generation: u64) -> Arc<CachedFontDb> {
+    let lock = CUSTOM_FULL_FONT_DB.get_or_init(|| RwLock::new(None));
+    if let Some((cached_gen, cached_db)) = lock.read().unwrap_or_else(|e| e.into_inner()).as_ref()
+        && *cached_gen == generation
+    {
+        return Arc::clone(cached_db);
+    }
+
+    let mut guard = lock.write().unwrap_or_else(|e| e.into_inner());
+    if let Some((cached_gen, cached_db)) = guard.as_ref()
+        && *cached_gen == generation
+    {
+        return Arc::clone(cached_db);
+    }
+
+    let mut db = usvg::fontdb::Database::new();
+    let user_loaded = load_registered_fonts_into_db(&mut db);
+    let built = if user_loaded == 0 {
+        Arc::clone(FULL_FONT_DB.get_or_init(build_full_font_db))
+    } else {
+        db.load_system_fonts();
+        let default_family = pick_default_family(&db);
+        if !default_family.is_empty() {
+            db.set_sans_serif_family(default_family.clone());
+        }
+        Arc::new(CachedFontDb {
+            db: Arc::new(db),
+            default_family,
+        })
+    };
+
+    *guard = Some((generation, Arc::clone(&built)));
+    built
 }
 
 fn pick_default_family(db: &usvg::fontdb::Database) -> String {
@@ -185,22 +280,51 @@ fn pick_default_family(db: &usvg::fontdb::Database) -> String {
         .unwrap_or_else(|| "sans-serif".to_string())
 }
 
-fn select_font_db(requested_families: &[String]) -> &'static CachedFontDb {
-    let fast = FAST_FONT_DB.get_or_init(build_fast_font_db);
+fn select_font_db(requested_families: &[String]) -> Arc<CachedFontDb> {
+    let generation = plotato_style::font_registry_generation();
+    if generation == 0 {
+        let fast = FAST_FONT_DB.get_or_init(build_fast_font_db);
 
-    if requested_families.is_empty() {
-        return fast;
+        if requested_families.is_empty() {
+            return Arc::clone(fast);
+        }
+
+        // Use the fast DB whenever the requested stack uses Plotato's default sans-serif families
+        // or the primary requested family is already loaded in the fast DB.
+        let first = requested_families[0].trim();
+        if first.is_empty()
+            || DEFAULT_SANS_NAMES
+                .iter()
+                .any(|&name| first.eq_ignore_ascii_case(name))
+        {
+            return Arc::clone(fast);
+        }
+
+        let query = usvg::fontdb::Query {
+            families: &[usvg::fontdb::Family::Name(first)],
+            weight: usvg::fontdb::Weight::NORMAL,
+            stretch: usvg::fontdb::Stretch::Normal,
+            style: usvg::fontdb::Style::Normal,
+        };
+        if fast.db.query(&query).is_some() {
+            return Arc::clone(fast);
+        }
+
+        return Arc::clone(FULL_FONT_DB.get_or_init(build_full_font_db));
     }
 
-    // Use the fast DB whenever the requested stack uses Plotato's default sans-serif families
-    // or the primary requested family is already loaded in the fast DB.
+    let custom_fast = get_or_build_custom_fast_db(generation);
+    if requested_families.is_empty() {
+        return custom_fast;
+    }
+
     let first = requested_families[0].trim();
     if first.is_empty()
         || DEFAULT_SANS_NAMES
             .iter()
             .any(|&name| first.eq_ignore_ascii_case(name))
     {
-        return fast;
+        return custom_fast;
     }
 
     let query = usvg::fontdb::Query {
@@ -209,11 +333,11 @@ fn select_font_db(requested_families: &[String]) -> &'static CachedFontDb {
         stretch: usvg::fontdb::Stretch::Normal,
         style: usvg::fontdb::Style::Normal,
     };
-    if fast.db.query(&query).is_some() {
-        return fast;
+    if custom_fast.db.query(&query).is_some() {
+        return custom_fast;
     }
 
-    FULL_FONT_DB.get_or_init(build_full_font_db)
+    get_or_build_custom_full_db(generation)
 }
 
 #[inline]
@@ -350,6 +474,9 @@ impl RenderBackend for CpuRasterBackend {
             .map_err(|e| e.to_string())
     }
 }
+
+#[cfg(test)]
+pub(crate) static TEST_FONT_MUTEX: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 #[cfg(test)]
 mod tests {
@@ -631,5 +758,88 @@ mod tests {
         assert!(render_rgba_cpu(&fig, 0.0).is_err());
         assert!(render_rgba_cpu(&fig, -72.0).is_err());
         assert!(render_rgba_cpu(&fig, f64::NAN).is_err());
+    }
+
+    struct CpuFontRegistryGuard;
+
+    impl Drop for CpuFontRegistryGuard {
+        fn drop(&mut self) {
+            plotato_style::clear_registered_fonts();
+        }
+    }
+
+    fn find_system_ttf_for_test() -> Option<std::path::PathBuf> {
+        let candidates = [
+            "/usr/share/fonts/TTF/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/liberation/LiberationSans-Regular.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+            "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+            "/System/Library/Fonts/Supplemental/Arial.ttf",
+            r"C:\Windows\Fonts\arial.ttf",
+        ];
+        candidates
+            .iter()
+            .map(std::path::PathBuf::from)
+            .find(|p| p.is_file())
+    }
+
+    #[test]
+    fn cpu_select_font_db_tracks_runtime_font_registration_and_invalidation() {
+        let _lock = TEST_FONT_MUTEX.lock().unwrap_or_else(|e| e.into_inner());
+        plotato_style::clear_registered_fonts();
+        let _guard = CpuFontRegistryGuard;
+
+        // Invalid path and empty bytes are handled cleanly without breaking CPU rendering.
+        assert!(plotato_style::register_font_file("/nonexistent/plotato_font.ttf").is_err());
+        assert_eq!(plotato_style::register_font_bytes("Empty", Vec::new()), 0);
+
+        // Registering unparseable bytes bumps generation but safely falls back to fast system fonts.
+        let gen_before = plotato_style::font_registry_generation();
+        assert_eq!(
+            plotato_style::register_font_bytes("BogusFont", b"not-a-valid-sfnt".to_vec()),
+            1
+        );
+        let gen_bogus = plotato_style::font_registry_generation();
+        assert!(gen_bogus > gen_before);
+        let db_bogus = select_font_db(&[]);
+        assert!(!db_bogus.db.is_empty());
+
+        // Clear and test with a real system font file + temp dir + bytes if available on host.
+        plotato_style::clear_registered_fonts();
+        let gen_cleared = plotato_style::font_registry_generation();
+        assert!(gen_cleared > gen_bogus);
+
+        if let Some(sys_ttf) = find_system_ttf_for_test() {
+            let db_before = select_font_db(&[]);
+            assert_eq!(plotato_style::register_font_file(&sys_ttf).unwrap(), 1);
+            let gen_file = plotato_style::font_registry_generation();
+            assert!(gen_file > gen_cleared);
+
+            let db_after_file = select_font_db(&[]);
+            assert!(!Arc::ptr_eq(&db_before, &db_after_file));
+            assert!(!db_after_file.db.is_empty());
+
+            // Cache hit at the same generation returns the exact same Arc<CachedFontDb>.
+            let db_cached = select_font_db(&[]);
+            assert!(Arc::ptr_eq(&db_after_file, &db_cached));
+
+            // Also verify register_font_bytes with real font bytes triggers invalidation and renders cleanly.
+            let raw_bytes = std::fs::read(&sys_ttf).unwrap();
+            plotato_style::clear_registered_fonts();
+            assert_eq!(
+                plotato_style::register_font_bytes("RuntimeTestSans", raw_bytes),
+                1
+            );
+            let db_after_bytes = select_font_db(&[]);
+            assert!(!Arc::ptr_eq(&db_after_file, &db_after_bytes));
+
+            let mut fig = FigureSpec::subplots(1, 1).with_suptitle("Runtime Registered Font");
+            fig.add_line(0, vec![0.0, 1.0, 2.0], vec![1.0, 2.0, 1.5], Some("A"))
+                .unwrap();
+            let png = render_png_cpu(&fig, 100.0).unwrap();
+            assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+        }
     }
 }
