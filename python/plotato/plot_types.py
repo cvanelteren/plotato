@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -281,21 +280,6 @@ def _cubic_bezier(
         + 3.0 * omt * t * t * p2
         + t * t * t * p3
     )
-
-
-def _worst_aspect_ratio(row_areas: list[float], short_side: float) -> float:
-    if not row_areas or short_side <= 0.0:
-        return float("inf")
-    s = sum(row_areas)
-    if s <= 0.0:
-        return float("inf")
-    s2 = s * s
-    w2 = short_side * short_side
-    max_a = max(row_areas)
-    min_a = min(row_areas)
-    if min_a <= 0.0:
-        return float("inf")
-    return max((w2 * max_a) / s2, s2 / (w2 * min_a))
 
 
 def _collect_nested_leaves(node: Mapping[str, Any]) -> list[float]:
@@ -1885,147 +1869,6 @@ def kde(
             ax.scatter(
                 vals, np.full_like(vals, rug_y * 0.5), s=6.0, color=col, alpha=0.6
             )
-    return ax
-
-
-def _radar_fallback(
-    ax: Any,
-    mat: np.ndarray,
-    *,
-    labels: Sequence[str] | None = None,
-    colors: Any = None,
-    fill: bool = True,
-    alpha: float = 0.24,
-    linewidth: float = 1.8,
-    series_labels: Sequence[str] | None = None,
-    r_lim: tuple[float, float] | None = None,
-    n_rings: int = 4,
-    show_labels: bool = True,
-    circular: bool = False,
-    bg_color: str | None = None,
-    show_ring_labels: bool = True,
-    start_angle_deg: float = 90.0,
-    marker: str = "o",
-    markersize: float = 3.8,
-    fontsize: float = 8.2,
-) -> Any:
-    """Pure-Python fallback renderer for radar / spider charts."""
-    n_series, n_vars = mat.shape
-    start_rad = math.radians(float(start_angle_deg))
-    angles = np.linspace(start_rad, start_rad - 2.0 * np.pi, n_vars, endpoint=False)
-    cos_a = np.cos(angles)
-    sin_a = np.sin(angles)
-
-    if r_lim is not None:
-        r_min, r_max = float(r_lim[0]), float(r_lim[1])
-        if r_max <= r_min:
-            r_max = r_min + 1.0
-    else:
-        r_min = 0.0
-        r_max = float(np.nanmax(mat)) if mat.size > 0 else 1.0
-        if not np.isfinite(r_max) or r_max <= 0.0:
-            r_max = 1.0
-    r_span = r_max - r_min
-
-    circle_th = np.linspace(0.0, 2.0 * np.pi, 97)
-    circle_cos = np.cos(circle_th)
-    circle_sin = np.sin(circle_th)
-
-    if bg_color is not None:
-        bg_poly = (
-            np.column_stack([circle_cos[:-1], circle_sin[:-1]])
-            if circular
-            else np.column_stack([cos_a, sin_a])
-        )
-        ax.add_polygon(
-            bg_poly, facecolor=bg_color, edgecolor="none", edgewidth=0.0, alpha=0.25
-        )
-
-    rings = max(1, int(n_rings))
-    for ring in range(1, rings + 1):
-        r = ring / float(rings)
-        if circular:
-            ax.plot(
-                r * circle_cos,
-                r * circle_sin,
-                color="#D0D4D9",
-                linewidth=0.7,
-                alpha=0.9,
-            )
-        else:
-            rx = np.append(r * cos_a, r * cos_a[0])
-            ry = np.append(r * sin_a, r * sin_a[0])
-            ax.plot(rx, ry, color="#D0D4D9", linewidth=0.7, alpha=0.9)
-        if show_ring_labels:
-            val_lbl = r_min + r * r_span
-            lbl_ang = start_rad - math.radians(8.0)
-            ax.text(
-                r * math.cos(lbl_ang),
-                r * math.sin(lbl_ang),
-                f"{val_lbl:.3g}",
-                fontsize=6.5,
-                ha="left",
-                color="#6B7280",
-            )
-
-    for j in range(n_vars):
-        ax.plot(
-            [0.0, float(cos_a[j])],
-            [0.0, float(sin_a[j])],
-            color="#D0D4D9",
-            linewidth=0.7,
-        )
-        if show_labels and labels is not None and j < len(labels):
-            lx = 1.16 * float(cos_a[j])
-            ly = 1.16 * float(sin_a[j])
-            ha = (
-                "center"
-                if abs(cos_a[j]) < 0.22
-                else ("left" if cos_a[j] > 0 else "right")
-            )
-            ax.text(
-                lx, ly, str(labels[j]), fontsize=float(fontsize), ha=ha, color="#22252A"
-            )
-
-    palette = _pick_colors(n_series, colors=colors)
-    for i in range(n_series):
-        r_vals = np.clip((mat[i] - r_min) / r_span, 0.0, 1.0)
-        xs = r_vals * cos_a
-        ys = r_vals * sin_a
-        col = palette[i]
-        s_lbl = (
-            str(series_labels[i])
-            if series_labels is not None and i < len(series_labels)
-            else None
-        )
-        if fill and alpha > 0.0:
-            ax.add_polygon(
-                np.column_stack([xs, ys]),
-                facecolor=col,
-                edgecolor=col,
-                edgewidth=0.0,
-                alpha=float(alpha),
-            )
-        ax.plot(
-            np.append(xs, xs[0]),
-            np.append(ys, ys[0]),
-            color=col,
-            linewidth=float(linewidth),
-            marker=marker,
-            markersize=float(markersize),
-            label=s_lbl,
-        )
-
-    pad = 1.38 if show_labels else 1.12
-    ax.format(
-        xlim=(-pad, pad),
-        ylim=(-pad, pad),
-        aspect="equal",
-        grid=False,
-        spines=False,
-        xticks=[],
-        yticks=[],
-    )
     return ax
 
 

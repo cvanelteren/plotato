@@ -9,10 +9,7 @@ from typing import Any
 
 import numpy as np
 
-try:
-    from . import _plotato as _native
-except Exception:  # pragma: no cover - fallback when native extension is unavailable
-    _native = None
+from . import _plotato as _native
 
 
 def _is_pandas_dataframe(obj: Any) -> bool:
@@ -572,17 +569,12 @@ def compute_dodged_offsets(
 ) -> tuple[list[float], float]:
     """Compute center offsets and per-group width for `n_groups` dodged bars/boxes/violins.
 
-    Delegates to `plotato_core::compute_dodged_offsets` when the native extension is loaded.
+    Delegates to `plotato_core::compute_dodged_offsets`.
     """
     n = max(1, int(n_groups))
     w_tot = float(total_width)
-    native_fn = getattr(_native, "compute_dodged_offsets", None)
-    if native_fn is not None:
-        offsets, item_w = native_fn(n, w_tot)
-        return [float(v) for v in offsets], float(item_w)
-    w = w_tot / n
-    offsets = [-0.5 * w_tot + (i + 0.5) * w for i in range(n)]
-    return offsets, w * 0.9
+    offsets, item_w = _native.compute_dodged_offsets(n, w_tot)
+    return [float(v) for v in offsets], float(item_w)
 
 
 def extract_1d_values(data: Any = None, key_or_values: Any = None) -> np.ndarray:

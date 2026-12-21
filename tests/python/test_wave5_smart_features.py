@@ -139,8 +139,8 @@ def test_xbounds_ybounds_set_spine_bounds_without_modifying_xlim_ylim() -> None:
 
     spec = json.loads(fig.to_json())
     cfg = spec["axes"][0]["config"]
-    assert cfg["x_spine_bounds"] == [1.0, 3.0]
-    assert cfg["y_spine_bounds"] == [0.2, 0.8]
+    assert cfg["x_bounds"] == [1.0, 3.0]
+    assert cfg["y_bounds"] == [0.2, 0.8]
     assert cfg["xlim"] is None
     assert cfg["ylim"] is None
 
@@ -151,8 +151,8 @@ def test_xbounds_ybounds_set_spine_bounds_without_modifying_xlim_ylim() -> None:
     cfg2 = spec2["axes"][0]["config"]
     assert cfg2["xlim"] == [-1.0, 5.0]
     assert cfg2["ylim"] == [-0.5, 1.5]
-    assert cfg2["x_spine_bounds"] == [0.5, 3.5]
-    assert cfg2["y_spine_bounds"] == [0.1, 0.9]
+    assert cfg2["x_bounds"] == [0.5, 3.5]
+    assert cfg2["y_bounds"] == [0.1, 0.9]
     pt.close(fig)
 
 

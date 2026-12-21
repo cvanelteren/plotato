@@ -1771,14 +1771,8 @@ fn render_axes_2d(
         let ec = theme.axes_edgecolor;
 
         // Spine clipping bounds in canvas points
-        let x_sb = ax_layout
-            .spine_x_bounds
-            .or(ax.config.x_spine_bounds)
-            .or(ax.config.x_bounds);
-        let y_sb = ax_layout
-            .spine_y_bounds
-            .or(ax.config.y_spine_bounds)
-            .or(ax.config.y_bounds);
+        let x_sb = ax_layout.spine_x_bounds.or(ax.config.x_bounds);
+        let y_sb = ax_layout.spine_y_bounds.or(ax.config.y_bounds);
         let (sx0, sx1, x_clipped) = if let Some((lo, hi)) = x_sb
             && let (Some(p0), Some(p1)) = (mapper.map_x(lo), mapper.map_x(hi))
         {

@@ -835,14 +835,8 @@ fn render_axes_2d(
                 .map(|s| s.top)
                 .unwrap_or(true));
 
-    let x_sb = al
-        .spine_x_bounds
-        .or(ax.config.x_spine_bounds)
-        .or(ax.config.x_bounds);
-    let y_sb = al
-        .spine_y_bounds
-        .or(ax.config.y_spine_bounds)
-        .or(ax.config.y_bounds);
+    let x_sb = al.spine_x_bounds.or(ax.config.x_bounds);
+    let y_sb = al.spine_y_bounds.or(ax.config.y_bounds);
     let (sx0, sx1) = if let Some((bx0, bx1)) = x_sb {
         let mx0 = mapper.map_x(bx0);
         let mx1 = mapper.map_x(bx1);
