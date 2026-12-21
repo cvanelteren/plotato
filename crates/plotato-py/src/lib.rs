@@ -95,6 +95,31 @@ fn named_color_rgba8(name: &str) -> PyResult<[u8; 4]> {
 }
 
 #[pyfunction]
+fn register_font_file(path: &str) -> PyResult<usize> {
+    plotato_style::register_font_file(path)
+        .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+fn register_font_dir(dir: &str) -> PyResult<usize> {
+    plotato_style::register_font_dir(dir)
+        .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
+}
+
+#[pyfunction]
+fn registered_font_paths() -> Vec<String> {
+    plotato_style::registered_font_paths()
+        .into_iter()
+        .map(|p| p.to_string_lossy().into_owned())
+        .collect()
+}
+
+#[pyfunction]
+fn clear_registered_fonts() {
+    plotato_style::clear_registered_fonts();
+}
+
+#[pyfunction]
 #[pyo3(signature = (t, l, r, scale = None))]
 fn barycentric_to_cartesian(
     py: Python<'_>,
@@ -270,6 +295,10 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(colormap_lut, m)?)?;
     m.add_function(wrap_pyfunction!(cycle_colors, m)?)?;
     m.add_function(wrap_pyfunction!(named_color_rgba8, m)?)?;
+    m.add_function(wrap_pyfunction!(register_font_file, m)?)?;
+    m.add_function(wrap_pyfunction!(register_font_dir, m)?)?;
+    m.add_function(wrap_pyfunction!(registered_font_paths, m)?)?;
+    m.add_function(wrap_pyfunction!(clear_registered_fonts, m)?)?;
     m.add_function(wrap_pyfunction!(barycentric_to_cartesian, m)?)?;
     m.add_function(wrap_pyfunction!(cartesian_to_barycentric, m)?)?;
     m.add_function(wrap_pyfunction!(compute_beeswarm_offsets, m)?)?;
@@ -506,6 +535,9 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
+                None,
+                None,
             )
             .unwrap();
 
@@ -550,6 +582,9 @@ mod tests {
                 None,
                 None,
                 Some(&sp_tup),
+                None,
+                None,
+                None,
                 None,
                 None,
                 None,
@@ -1199,6 +1234,9 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             assert_eq!(h.spec.axes[3].twin_x.as_ref().unwrap().series.len(), 1);
@@ -1257,6 +1295,9 @@ mod tests {
                 None,
                 None,
                 Some(&log_norm),
+                None,
+                None,
+                None,
                 None,
                 None,
                 None,
@@ -1373,6 +1414,9 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             assert_eq!(
@@ -1415,6 +1459,9 @@ mod tests {
                 None,
                 None,
                 Some(&b_norm),
+                None,
+                None,
+                None,
                 None,
                 None,
                 None,
@@ -1742,6 +1789,9 @@ mod tests {
                 None,
                 None,
                 Some("/"),
+                None,
+                None,
+                None,
                 None,
                 None,
                 None,
@@ -3370,6 +3420,9 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             let cfg = &h.spec.axes[0].config;
@@ -4182,6 +4235,9 @@ fmt_obj = CustomFmt()
                 None,
                 None,
                 None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             assert_eq!(
@@ -4365,6 +4421,9 @@ fmt_obj = CustomFmt()
                 Some(true), // title_bbox
                 Some(true), // abc_border
                 Some(true), // abc_bbox
+                None,       // x_spine_bounds
+                None,       // y_spine_bounds
+                None,       // inbounds
             )
             .unwrap();
             let cfg = &h.spec.axes[0].config;
@@ -4816,6 +4875,9 @@ fmt_obj = CustomFmt()
                 None,
                 None,
                 Some(false), // title_above
+                None,
+                None,
+                None,
                 None,
                 None,
                 None,
@@ -5346,6 +5408,174 @@ fmt_obj = CustomFmt()
             assert!(svg.contains("North"));
             assert!(svg.contains("SL"));
             assert!(svg.contains("Speed"));
+        });
+    }
+
+    #[test]
+    fn pyo3_wave5_spine_bounds_inbounds_and_font_registry() {
+        Python::initialize();
+        Python::attach(|_py| {
+            let mut h = FigureHandle {
+                spec: plotato_core::FigureSpec::subplots(1, 1),
+            };
+            h.format_axes(
+                0,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some((1.0, 3.0)),
+                Some((0.2, 0.8)),
+                Some(true),
+            )
+            .unwrap();
+            let cfg = &h.spec.axes[0].config;
+            assert_eq!(cfg.xlim, None);
+            assert_eq!(cfg.ylim, None);
+            assert_eq!(cfg.x_spine_bounds, Some((1.0, 3.0)));
+            assert_eq!(cfg.y_spine_bounds, Some((0.2, 0.8)));
+            assert!(cfg.inbounds);
+
+            // Non-finite x_spine_bounds rejected
+            let err = h.format_axes(
+                0,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some((f64::NAN, 1.0)),
+                None,
+                None,
+            );
+            assert!(err.is_err());
+
+            // Font registry wrappers
+            clear_registered_fonts();
+            assert!(registered_font_paths().is_empty());
+            assert!(register_font_file("/nonexistent/path/to/missing.ttf").is_err());
+            assert!(register_font_dir("/nonexistent/path/to/missing_dir").is_err());
         });
     }
 }
