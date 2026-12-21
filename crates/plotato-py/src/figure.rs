@@ -8915,6 +8915,40 @@ impl FigureHandle {
         Ok(Self { spec })
     }
 
+    /// Replace this handle's `FigureSpec` in place from JSON, preserving Python handle
+    /// identity across all axes, twins, panels, and insets attached to the figure.
+    pub fn restore_from_json(&mut self, py: Python<'_>, json: &str) -> PyResult<()> {
+        let spec = py
+            .detach(|| {
+                let spec = FigureSpec::from_json(json).map_err(|e| e.to_string())?;
+                spec.validate().map_err(|e| e.to_string())?;
+                Ok::<FigureSpec, String>(spec)
+            })
+            .map_err(PyValueError::new_err)?;
+        self.spec = spec;
+        Ok(())
+    }
+
+    /// Remove annotations at the given 0-based indices on `axes_id` in place.
+    pub fn remove_axes_annotations_at(
+        &mut self,
+        axes_id: usize,
+        indices: Vec<usize>,
+    ) -> PyResult<usize> {
+        let ax = self.axes_mut(axes_id)?;
+        let mut sorted = indices;
+        sorted.sort_unstable();
+        sorted.dedup();
+        let mut removed = 0usize;
+        for idx in sorted.into_iter().rev() {
+            if idx < ax.annotations.len() {
+                ax.annotations.remove(idx);
+                removed += 1;
+            }
+        }
+        Ok(removed)
+    }
+
     pub fn layout_json(&self, py: Python<'_>) -> PyResult<String> {
         let spec = &self.spec;
         py.detach(|| {
@@ -12930,6 +12964,9 @@ mod tests {
                 ys.as_any(),
                 Some("L1".to_string()),
                 Some("#112233"),
+                None,
+                None,
+                None,
                 None,
                 None,
                 None,

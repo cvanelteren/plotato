@@ -266,6 +266,7 @@ ICON_MAP: dict[str, str] = {
     "quaternary_scatter": "/generated/plot_types/quaternary.svg",
     "quaternary_line": "/generated/plot_types/quaternary.svg",
     "broken_axes": "/generated/plot_types/broken_axes.svg",
+    "broken_axis": "/generated/plot_types/broken_axes.svg",
     # Chemistry & spectroscopy
     "energy_diagram": "/generated/plot_types/energy_diagram.svg",
     "nmr_spectrum": "/generated/plot_types/nmr_spectrum.svg",
@@ -2332,6 +2333,78 @@ plotato_free_buffer(svg);
 plotato_figure_free(fig);""",
         "returns": "int32_t status code (0 on success, non-zero on error).",
     },
+    "ax.broken_axis": {
+        "notes": "Converts an empty Cartesian subplot slot into an embedded BrokenAxes without disturbing sibling subplots, parent grid ratios, or figure guides. Pass dimensionless slot fractions (e.g. wspace=0.06) or percentages (e.g. '6%') for the break gap.",
+        "example": """import numpy as np
+import plotato as plt
+
+fig, ax = plt.subplots(figsize=(7.2, 3.4))
+bax = ax.broken_axis(xlims=[(0, 10), (90, 100)], wspace=0.06)
+x = np.array([0.0, 4.0, 10.0, 90.0, 96.0, 100.0])
+y = np.array([0.5, 2.2, 1.4, 3.8, 5.1, 4.4])
+bax.plot(x, y, marker="o", label="Signal")
+bax.format(xlabel="Time ($t$)", ylabel="Response ($y$)", title="Embedded broken X-axis")
+bax.legend(loc="ul")
+fig.save("broken_axis.svg")""",
+        "returns": "BrokenAxes wrapper owning the slot-local broken sub-axes.",
+    },
+    "ax.broken_axes": {
+        "notes": "Alias for ax.broken_axis(). Embeds a slot-local broken or split-scale axes grid inside an empty Cartesian subplot.",
+        "example": """import numpy as np
+import plotato as plt
+
+fig, ax = plt.subplots(figsize=(7.2, 3.4))
+bax = ax.broken_axes(xlims=[(0, 10), (90, 100)], wspace=0.06)
+x = np.array([0.0, 4.0, 10.0, 90.0, 96.0, 100.0])
+y = np.array([0.5, 2.2, 1.4, 3.8, 5.1, 4.4])
+bax.plot(x, y, marker="o", label="Signal")
+bax.format(xlabel="Time ($t$)", ylabel="Response ($y$)", title="Embedded broken X-axis")
+bax.legend(loc="ul")
+fig.save("broken_axes.svg")""",
+        "returns": "BrokenAxes wrapper owning the slot-local broken sub-axes.",
+    },
+    "plt.broken_axes": {
+        "notes": "Creates a standalone figure with broken or split-scale X and/or Y segments, automatic boundary interpolation, diagonal break slashes, and deduplicated legends.",
+        "example": """import numpy as np
+import plotato as plt
+
+bax = plt.broken_axes(xlims=[(0, 10), (90, 100)], figsize=(7.6, 3.4))
+x = np.array([0.0, 4.0, 10.0, 90.0, 96.0, 100.0])
+y = np.array([0.5, 2.2, 1.4, 3.8, 5.1, 4.4])
+bax.plot(x, y, marker="o", label="Signal")
+bax.format(xlabel="Time ($t$)", ylabel="Response ($y$)", title="Broken X-axis")
+bax.legend(loc="ul")
+bax.save("broken_axes.svg")""",
+        "returns": "BrokenAxes figure-level wrapper.",
+    },
+    "plotato.sci_proj.broken_axes": {
+        "notes": "Creates a standalone figure with broken or split-scale X and/or Y segments, automatic boundary interpolation, diagonal break slashes, and deduplicated legends.",
+        "example": """import numpy as np
+import plotato as plt
+
+bax = plt.broken_axes(xlims=[(0, 10), (90, 100)], figsize=(7.6, 3.4))
+x = np.array([0.0, 4.0, 10.0, 90.0, 96.0, 100.0])
+y = np.array([0.5, 2.2, 1.4, 3.8, 5.1, 4.4])
+bax.plot(x, y, marker="o", label="Signal")
+bax.format(xlabel="Time ($t$)", ylabel="Response ($y$)", title="Broken X-axis")
+bax.legend(loc="ul")
+bax.save("broken_axes.svg")""",
+        "returns": "BrokenAxes figure-level wrapper.",
+    },
+    "broken_axes": {
+        "notes": "Creates a standalone figure with broken or split-scale X and/or Y segments, automatic boundary interpolation, diagonal break slashes, and deduplicated legends.",
+        "example": """import numpy as np
+import plotato as plt
+
+bax = plt.broken_axes(xlims=[(0, 10), (90, 100)], figsize=(7.6, 3.4))
+x = np.array([0.0, 4.0, 10.0, 90.0, 96.0, 100.0])
+y = np.array([0.5, 2.2, 1.4, 3.8, 5.1, 4.4])
+bax.plot(x, y, marker="o", label="Signal")
+bax.format(xlabel="Time ($t$)", ylabel="Response ($y$)", title="Broken X-axis")
+bax.legend(loc="ul")
+bax.save("broken_axes.svg")""",
+        "returns": "BrokenAxes figure-level wrapper.",
+    },
 }
 
 
@@ -2876,14 +2949,12 @@ def extract_julia_api() -> list[dict[str, Any]]:
 def extract_c_abi() -> list[dict[str, Any]]:
     src = (REPO_ROOT / "include" / "plotato.h").read_text(encoding="utf-8")
     entries: list[dict[str, Any]] = []
-    seen_names: set[str] = set()
     pattern = re.compile(
         r"(/\*\*(?:(?!\*/).)*\*/)?\s*([A-Za-z_][A-Za-z0-9_*\s]+?)\s*(plotato_[a-z0-9_]+)\s*\(([^;]*)\);",
         re.DOTALL,
     )
     for m in pattern.finditer(src):
         raw_doc, ret, name, args = m.group(1) or "", m.group(2).strip(), m.group(3), m.group(4)
-        seen_names.add(name)
         sig = re.sub(r"\s+", " ", f"{ret} {name}({args.strip()})")
         desc = ""
         if raw_doc:
@@ -2906,50 +2977,6 @@ def extract_c_abi() -> list[dict[str, Any]]:
                 raw_desc=desc,
             )
         )
-
-    # Also autodoc any newer `extern "C"` FFI exports in crates/plotato-ffi/src/lib.rs
-    ffi_rs = REPO_ROOT / "crates" / "plotato-ffi" / "src" / "lib.rs"
-    if ffi_rs.exists():
-        rs_src = ffi_rs.read_text(encoding="utf-8")
-        if "#[cfg(test)]" in rs_src:
-            rs_src = rs_src.split("#[cfg(test)]", 1)[0]
-        lines = rs_src.splitlines()
-        for i, line in enumerate(lines):
-            m_fn = re.match(r"^\s*pub\s+(?:unsafe\s+)?extern\s+\"C\"\s+fn\s+(plotato_[a-z0-9_]+)\b", line)
-            if not m_fn:
-                continue
-            name = m_fn.group(1)
-            if name in seen_names:
-                continue
-            seen_names.add(name)
-            sig_parts = [line.strip()]
-            j = i + 1
-            while "{" not in sig_parts[-1] and j < min(i + 30, len(lines)):
-                sig_parts.append(lines[j].strip())
-                j += 1
-            sig = re.sub(r"\s+", " ", " ".join(sig_parts).split("{")[0].strip())
-            docs: list[str] = []
-            k = i - 1
-            while k >= 0 and (lines[k].strip().startswith("///") or lines[k].strip().startswith("#[")):
-                s = lines[k].strip()
-                if s.startswith("///"):
-                    docs.insert(0, s.lstrip("/").strip())
-                k -= 1
-            desc = " ".join(docs).strip()
-            group = "Rendering" if "render" in name else ("Memory & errors" if ("free" in name or "error" in name) else "Figure & series")
-            entries.append(
-                build_entry(
-                    slug=make_slug("c", name),
-                    symbol=name,
-                    name=name,
-                    lang="c-abi",
-                    section="C99 ABI",
-                    group=group,
-                    kind="c-fn",
-                    raw_sig=sig,
-                    raw_desc=desc,
-                )
-            )
     return entries
 
 
