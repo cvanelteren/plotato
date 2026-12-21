@@ -1238,11 +1238,35 @@ def _interpolate_stops(
     )
 
 
+def _split_cmap_suffixes(name: str) -> tuple[str, bool, bool]:
+    """Strip repeated `_r`/`_R` (reverse) and `_s`/`_S` (180° cyclic shift) suffixes."""
+    base = name.strip()
+    rev = False
+    shifted = False
+    while True:
+        if base.endswith("_r") or base.endswith("_R"):
+            rev = not rev
+            base = base[:-2]
+        elif base.endswith("_s") or base.endswith("_S"):
+            shifted = not shifted
+            base = base[:-2]
+        else:
+            break
+    return base, rev, shifted
+
+
 def _split_cmap_suffix(name: str) -> tuple[str, bool]:
-    trimmed = name.strip()
-    if trimmed.endswith("_r") or trimmed.endswith("_R"):
-        return trimmed[:-2], True
-    return trimmed, False
+    base, rev, _ = _split_cmap_suffixes(name)
+    return base, rev
+
+
+def _format_cmap_suffixes(base: str, reverse: bool, shift_deg: float = 0.0) -> str:
+    out = base
+    if reverse:
+        out = f"{out}_r"
+    if math.isclose(float(shift_deg) % 360.0, 180.0, abs_tol=1e-9):
+        out = f"{out}_s"
+    return out
 
 
 def _lookup_custom_cmap(name: str) -> Colormap | None:
@@ -1252,16 +1276,24 @@ def _lookup_custom_cmap(name: str) -> Colormap | None:
     for key, cmap in _CUSTOM_CMAPS.items():
         if key.lower() == low:
             return cmap
-    raw_base, rev = _split_cmap_suffix(name)
-    if rev:
+    raw_base, rev, shifted = _split_cmap_suffixes(name)
+    if not raw_base:
+        return None
+    if rev or shifted:
         base_low = raw_base.lower()
         for key, cmap in _CUSTOM_CMAPS.items():
             if key.lower() == base_low:
-                return cmap.reversed()
+                out = cmap.reversed() if rev else cmap.copy()
+                if shifted:
+                    out = out.shifted(180.0)
+                return out
     if _lookup_builtin_stops(raw_base) is None:
         if (resolved_cyc := _resolve_cycle_colors(raw_base)) is not None:
             canon, hexes = resolved_cyc
-            return DiscreteColormap(hexes, name=canon, reverse=rev)
+            out_cyc: Colormap = DiscreteColormap(hexes, name=canon, reverse=rev)
+            if shifted:
+                out_cyc = out_cyc.shifted(180.0)
+            return out_cyc
         try:
             from matplotlib import colormaps as mpl_cmaps
 
@@ -1270,16 +1302,22 @@ def _lookup_custom_cmap(name: str) -> Colormap | None:
                 tuple(float(v) for v in mpl_cm(u))  # type: ignore[misc]
                 for u in np.linspace(0.0, 1.0, 256)
             ]
-            return _make_colormap_from_stops(
+            out_mpl = _make_colormap_from_stops(
                 stops, raw_base, reverse=rev, is_builtin=False
             )
+            if shifted:
+                out_mpl = out_mpl.shifted(180.0)
+            return out_mpl
         except Exception:
             pass
         if raw_base.strip().lower() not in ("none", "transparent"):
             try:
                 mono_rgba = parse_color_rgba(raw_base)
                 mono = PerceptualColormap.from_color(raw_base, mono_rgba)
-                return mono.reversed() if rev else mono
+                out_mono = mono.reversed() if rev else mono
+                if shifted:
+                    out_mono = out_mono.shifted(180.0)
+                return out_mono
             except (ValueError, TypeError):
                 pass
     return None
@@ -1351,6 +1389,7 @@ def _make_colormap_from_stops(
     discrete: int | None = None,
     gamma: float = 1.0,
     shift: float = 0.0,
+    shifted_180: bool = False,
     cut_val: float | None = None,
     alpha: float | Sequence[float] | None = None,
     cyclic: bool = False,
@@ -1367,6 +1406,7 @@ def _make_colormap_from_stops(
     cm.discrete = int(discrete) if discrete is not None else None
     cm.gamma = float(gamma)
     cm.shift = float(shift) % 360.0
+    cm._shifted_180 = bool(shifted_180)
     cm.cut_val = float(cut_val) if cut_val is not None else None
     cm._alpha = alpha
     cm._under = None
@@ -1374,7 +1414,9 @@ def _make_colormap_from_stops(
     cm._bad = None
     cm.cyclic = bool(cyclic)
     cm._cyclic = cm.cyclic
-    cm.name = f"{cm.base_name}_r" if cm.reverse else cm.base_name
+    cm.name = _format_cmap_suffixes(
+        cm.base_name, cm.reverse, 180.0 if cm._shifted_180 else 0.0
+    )
     return cm
 
 
@@ -1394,6 +1436,8 @@ def _scalar_cmap_opt(val: Any, default: Any) -> Any:
 
 class Colormap:
     """UltraPlot-style colormap helper with composition, slicing, cut, shift, alpha, and discretization."""
+
+    _shifted_180: bool = False
 
     def __init__(
         self,
@@ -1448,6 +1492,7 @@ class Colormap:
 
         self.gamma = 1.0
         self.shift = 0.0
+        self._shifted_180 = False
         self.cut_val: float | None = None
         self._alpha: float | Sequence[float] | None = None
         self._under: tuple[float, float, float, float] | None = None
@@ -1564,6 +1609,7 @@ class Colormap:
                 self.listmode = getattr(src, "listmode", None)
             self.gamma = src.gamma * gamma_f
             self.shift = src.shift
+            self._shifted_180 = bool(getattr(src, "_shifted_180", False))
             self.cut_val = src.cut_val
             self._alpha = src._alpha
             self._under = getattr(src, "_under", None)
@@ -1572,9 +1618,20 @@ class Colormap:
             self.cyclic = src.cyclic or bool(cyclic)
             self._cyclic = self.cyclic
         elif isinstance(src, str):
-            raw_base, suffix_rev = _split_cmap_suffix(src)
+            raw_base, suffix_rev, suffix_shift = _split_cmap_suffixes(src)
+            if not raw_base:
+                from ._plotato import available_colormaps as _avail_cmaps
+                from .rosti import rosti_error as _rosti_error
+
+                raise ValueError(
+                    _rosti_error(
+                        "colormap",
+                        f"Unknown colormap: {src!r}",
+                        value=src,
+                        candidates=_avail_cmaps(),
+                    )
+                )
             custom = _lookup_custom_cmap(raw_base)
-            key = raw_base.lower()
             if custom is not None:
                 self.base_name = custom.base_name
                 self._stops = list(custom._stops)
@@ -1586,13 +1643,16 @@ class Colormap:
                 if isinstance(custom, DiscreteColormap) and self.listmode is None:
                     self.listmode = "discrete"
                 self.gamma = custom.gamma * gamma_f
-                self.shift = custom.shift
+                self._shifted_180 = (
+                    bool(getattr(custom, "_shifted_180", False)) ^ suffix_shift
+                )
+                self.shift = (custom.shift + (180.0 if suffix_shift else 0.0)) % 360.0
                 self.cut_val = custom.cut_val
                 self._alpha = custom._alpha
                 self._under = getattr(custom, "_under", None)
                 self._over = getattr(custom, "_over", None)
                 self._bad = getattr(custom, "_bad", None)
-                self.cyclic = custom.cyclic or bool(cyclic)
+                self.cyclic = custom.cyclic or bool(cyclic) or suffix_shift
                 self._cyclic = self.cyclic
             elif (builtin := _lookup_builtin_stops(raw_base)) is not None:
                 canon, rgba_stops, is_cyclic = builtin
@@ -1602,9 +1662,11 @@ class Colormap:
                 self.left = left_f
                 self.right = right_f
                 self.reverse = suffix_rev ^ rev
+                self._shifted_180 = suffix_shift
+                self.shift = 180.0 if suffix_shift else 0.0
                 self.discrete = disc_n
                 self.gamma = gamma_f
-                if is_cyclic:
+                if is_cyclic or suffix_shift:
                     self.cyclic = True
                     self._cyclic = True
             else:
@@ -1646,6 +1708,11 @@ class Colormap:
                 self.left = left_f
                 self.right = right_f
                 self.reverse = suffix_rev ^ rev
+                self._shifted_180 = suffix_shift
+                self.shift = 180.0 if suffix_shift else 0.0
+                if suffix_shift:
+                    self.cyclic = True
+                    self._cyclic = True
                 self.discrete = disc_n
                 self.gamma = gamma_f
         elif isinstance(src, Mapping):
@@ -1723,6 +1790,7 @@ class Colormap:
                 self.left = 0.0
                 self.right = 1.0
                 self.reverse = False
+                self._shifted_180 = False
                 self.discrete = len(self._stops)
                 self.listmode = "discrete"
 
@@ -1733,6 +1801,7 @@ class Colormap:
             self.left = 0.0
             self.right = 1.0
             self.reverse = False
+            self._shifted_180 = False
             self.cut_val = cut_f
 
         if shift_f != 0.0:
@@ -1742,6 +1811,7 @@ class Colormap:
             self.left = 0.0
             self.right = 1.0
             self.reverse = False
+            self._shifted_180 = False
             self.shift = (self.shift + shift_f) % 360.0
 
         if alpha is not None:
@@ -1751,7 +1821,9 @@ class Colormap:
             self.base_name = str(name)
             self.name = str(name)
         else:
-            self.name = f"{self.base_name}_r" if self.reverse else self.base_name
+            self.name = _format_cmap_suffixes(
+                self.base_name, self.reverse, 180.0 if self._shifted_180 else 0.0
+            )
 
     def _map_t(self, t: float) -> float:
         u = 0.0 if not np.isfinite(t) else min(1.0, max(0.0, float(t)))
@@ -1765,7 +1837,10 @@ class Colormap:
             u = u**self.gamma
         if self.reverse:
             u = 1.0 - u
-        return self.left + (self.right - self.left) * u
+        u = self.left + (self.right - self.left) * u
+        if self._shifted_180:
+            u = (u + 0.5) % 1.0
+        return u
 
     def sample_rgba(self, t: float) -> tuple[float, float, float, float]:
         """Sample an `[0, 1]` RGBA tuple at normalized position `t`."""
@@ -1780,6 +1855,8 @@ class Colormap:
             if self.reverse:
                 u = 1.0 - u
             u = self.left + (self.right - self.left) * u
+            if self._shifted_180:
+                u = (u + 0.5) % 1.0
             idx = min(len(self._stops) - 1, int(u * len(self._stops)))
             return self._stops[idx]
         return _interpolate_stops(self._stops, self._map_t(t))
@@ -1885,6 +1962,10 @@ class Colormap:
 
     def is_custom_or_sliced(self) -> bool:
         """Return True if this colormap requires transferring a custom RGBA LUT to Rust."""
+        shift_mod = self.shift % 360.0
+        has_custom_shift = shift_mod != 0.0 and not (
+            self._shifted_180 and math.isclose(shift_mod, 180.0, abs_tol=1e-9)
+        )
         return (
             (not self._is_builtin)
             or self.listmode == "discrete"
@@ -1893,7 +1974,7 @@ class Colormap:
             or self.discrete is not None
             or self.gamma != 1.0
             or self._alpha is not None
-            or (self.shift % 360.0) != 0.0
+            or has_custom_shift
             or (self.cut_val is not None and self.cut_val != 0.0)
         )
 
@@ -1909,6 +1990,7 @@ class Colormap:
             discrete=self.discrete,
             gamma=self.gamma,
             shift=self.shift,
+            shifted_180=self._shifted_180,
             cut_val=self.cut_val,
             alpha=self._alpha,
             cyclic=self.cyclic,
@@ -2134,9 +2216,13 @@ class Colormap:
         return Colormap(self, reverse=True)
 
     def to_plotato_name(self) -> str:
-        """Return the canonical Plotato built-in colormap name (with `_r` if reversed)."""
+        """Return the canonical Plotato built-in colormap name (with `_r` / `_s` suffixes)."""
         if self._is_builtin:
-            return f"{self.base_name}_r" if self.reverse else self.base_name
+            return _format_cmap_suffixes(
+                self.base_name,
+                self.reverse,
+                180.0 if self._shifted_180 else 0.0,
+            )
         return self.name
 
     def __call__(self, t: float | Sequence[float] | np.ndarray) -> str | list[str]:
@@ -2728,16 +2814,21 @@ def resolve_cmap_name(cmap: str | Colormap | None) -> str | None:
         and isinstance(getattr(cmap, "name", None), str)
     ):
         return resolve_cmap_name(cmap.name)
-    raw_base, rev = _split_cmap_suffix(str(cmap))
+    raw_base, rev, shifted = _split_cmap_suffixes(str(cmap))
+    if not raw_base:
+        return str(cmap)
     custom = _lookup_custom_cmap(raw_base)
     if custom is not None:
         base = custom.base_name
         eff_rev = custom.reverse ^ rev
-        return f"{base}_r" if eff_rev else base
+        eff_shift = (custom.shift + (180.0 if shifted else 0.0)) % 360.0
+        return _format_cmap_suffixes(base, eff_rev, eff_shift)
     key = raw_base.lower()
     if key in _BUILTIN_COLORMAPS:
         canon, _ = _BUILTIN_COLORMAPS[key]
-        return f"{canon}_r" if rev else canon
+        return _format_cmap_suffixes(canon, rev, 180.0 if shifted else 0.0)
+    if _lookup_builtin_stops(raw_base) is not None:
+        return _format_cmap_suffixes(raw_base, rev, 180.0 if shifted else 0.0)
     return str(cmap)
 
 
