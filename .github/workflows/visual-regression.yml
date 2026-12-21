@@ -1,0 +1,187 @@
+name: Visual Regression
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "scripts/visual_regression.py"
+      - ".github/workflows/visual-regression.yml"
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+    paths:
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "scripts/visual_regression.py"
+      - ".github/workflows/visual-regression.yml"
+  workflow_dispatch:
+    inputs:
+      publish_baselines:
+        description: "Publish fresh visual baselines to the visual-baselines orphan branch"
+        type: boolean
+        default: true
+
+concurrency:
+  group: visual-regression-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  PLOTATO_NO_RC: "1"
+
+jobs:
+  publish-main-baselines:
+    name: Publish main visual baselines
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_baselines)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux graphics, font & PDF rasterizer dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libvulkan1 \
+            mesa-vulkan-drivers \
+            fonts-dejavu-core \
+            poppler-utils
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install Python visual regression dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy pillow scipy pypdfium2
+      - name: Generate main visual baselines (96 DPI)
+        run: |
+          python scripts/visual_regression.py generate \
+            --out-dir /tmp/visual-baselines \
+            --dpi 96
+      - name: Publish single orphan commit to origin/visual-baselines
+        run: |
+          set -euo pipefail
+          SRC_SHA="$(git rev-parse --short HEAD)"
+          STAGE_DIR="$(mktemp -d)"
+          INDEX_FILE="$(mktemp -u)"
+          trap 'rm -rf "${STAGE_DIR}" "${INDEX_FILE}"' EXIT
+          cp -a /tmp/visual-baselines/. "${STAGE_DIR}/"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Create a single parentless orphan commit from STAGE_DIR without mutating
+          # the checked-out working tree or target/ (preserving Swatinem/rust-cache).
+          GIT_INDEX_FILE="${INDEX_FILE}" git --work-tree="${STAGE_DIR}" add -A -f
+          TREE_SHA="$(GIT_INDEX_FILE="${INDEX_FILE}" git write-tree)"
+          COMMIT_SHA="$(git commit-tree "${TREE_SHA}" -m "chore(visual): update baselines for ${SRC_SHA}")"
+
+          git push --force origin "${COMMIT_SHA}:refs/heads/visual-baselines"
+
+  compare-pr-visuals:
+    name: Compare PR visuals vs main
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Linux graphics, font & PDF rasterizer dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libvulkan1 \
+            mesa-vulkan-drivers \
+            fonts-dejavu-core \
+            poppler-utils
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install Python visual regression dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install numpy pillow scipy pypdfium2
+      - name: Compare PR snapshots against main baselines
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          VISUAL_APPROVED: ${{ contains(github.event.pull_request.labels.*.name, 'visual-change-approved') }}
+        run: |
+          set -euo pipefail
+          FAIL_ARGS=(--fail-on-regression)
+          if [ "${VISUAL_APPROVED}" = "true" ]; then
+            echo "PR carries label 'visual-change-approved'; waiving visual diffs while still failing on structural errors."
+            FAIL_ARGS+=(--allow-visual-diffs)
+          fi
+
+          USE_PREBUILT="false"
+          REMOTE_BASELINES="$(git ls-remote --heads origin refs/heads/visual-baselines)"
+          if [ -n "${REMOTE_BASELINES}" ]; then
+            git fetch --no-tags --depth=1 origin visual-baselines:refs/remotes/origin/visual-baselines
+            if git cat-file -e origin/visual-baselines:manifest.json 2>/dev/null; then
+              PREBUILT_SHA="$(git show origin/visual-baselines:manifest.json | python -c 'import json, sys; print(json.load(sys.stdin).get("git_sha", ""))')"
+              if [ "${PREBUILT_SHA}" = "${BASE_SHA}" ]; then
+                USE_PREBUILT="true"
+              else
+                echo "Prebuilt origin/visual-baselines git_sha (${PREBUILT_SHA:-unknown}) != BASE_SHA (${BASE_SHA}); falling back to source comparison."
+              fi
+            else
+              echo "origin/visual-baselines is missing manifest.json; falling back to source comparison."
+            fi
+          fi
+
+          if [ "${USE_PREBUILT}" = "true" ]; then
+            echo "Found matching prebuilt origin/visual-baselines (${BASE_SHA}); extracting baseline PNGs..."
+            mkdir -p /tmp/baseline /tmp/candidate
+            git archive origin/visual-baselines | tar -x -C /tmp/baseline
+            python scripts/visual_regression.py generate \
+              --out-dir /tmp/candidate \
+              --dpi 96
+            python scripts/visual_regression.py compare \
+              --baseline /tmp/baseline \
+              --candidate /tmp/candidate \
+              --report /tmp/visual-report \
+              --cross-backend \
+              --github-summary "${GITHUB_STEP_SUMMARY}" \
+              ${FAIL_ARGS[@]+"${FAIL_ARGS[@]}"}
+          else
+            git fetch --no-tags --depth=1 origin "${BASE_SHA}"
+            if git cat-file -e "${BASE_SHA}:crates/plotato/examples/visual_snapshot.rs" 2>/dev/null; then
+              echo "Comparing PR against ${BASE_SHA} via compare-git..."
+              python scripts/visual_regression.py compare-git \
+                --base "${BASE_SHA}" \
+                --report /tmp/visual-report \
+                --dpi 96 \
+                --cross-backend \
+                --github-summary "${GITHUB_STEP_SUMMARY}" \
+                ${FAIL_ARGS[@]+"${FAIL_ARGS[@]}"}
+            else
+              echo "Bootstrap PR: visual_snapshot.rs is not present on ${BASE_SHA}; verifying candidate generation and cross-backend parity."
+              mkdir -p /tmp/baseline /tmp/candidate
+              python scripts/visual_regression.py generate \
+                --out-dir /tmp/candidate \
+                --dpi 96
+              python scripts/visual_regression.py compare \
+                --baseline /tmp/baseline \
+                --candidate /tmp/candidate \
+                --report /tmp/visual-report \
+                --cross-backend \
+                --allow-empty-baseline \
+                --github-summary "${GITHUB_STEP_SUMMARY}" \
+                ${FAIL_ARGS[@]+"${FAIL_ARGS[@]}"}
+            fi
+          fi
+      - name: Upload visual diff report artifact
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: visual-diff-report
+          path: /tmp/visual-report
+          retention-days: 14
+          if-no-files-found: warn
