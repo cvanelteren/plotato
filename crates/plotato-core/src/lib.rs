@@ -8,6 +8,7 @@ pub mod circular;
 pub mod distributions;
 pub mod dynamical;
 pub mod flow;
+pub mod geo_plots;
 pub mod norm;
 pub mod scale;
 pub mod spec;
@@ -38,6 +39,9 @@ pub use flow::{
     SankeyConfig, SankeyFlow, SankeyLayout, SankeyNodeLayout, SankeyRibbonLayout, TreemapConfig,
     TreemapRect, apply_curved_quiver, apply_sankey, apply_treemap, bilinear_sample,
     compute_curved_quiver, compute_sankey_layout, squarify_treemap,
+};
+pub use geo_plots::{
+    ChoroplethConfig, apply_choropleth, apply_country_choropleth, apply_geojson_choropleth,
 };
 pub use norm::ColorNorm;
 pub use scale::{ScaleKind, scale_forward, scale_inverse, scale_normalize};

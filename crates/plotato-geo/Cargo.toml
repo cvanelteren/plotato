@@ -9,3 +9,4 @@ description = "Cartographic and celestial map projections for Plotato"
 
 [dependencies]
 serde.workspace = true
+serde_json.workspace = true
