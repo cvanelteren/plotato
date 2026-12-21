@@ -5,15 +5,18 @@ from __future__ import annotations
 import base64
 import io
 import math
+import os
 import re
 import shutil
 import subprocess
 from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 import numpy as np
 from PIL import Image
 
+from . import _plotato as _native
 from . import hsluv as _hsluv
 from ._plotato import available_colormaps, available_cycles
 from .axes import Axes
@@ -1666,7 +1669,57 @@ def show_fonts(
     return fig, _ensure_grid(ax)
 
 
+def register_fonts(
+    *paths: str | os.PathLike[str] | Sequence[str | os.PathLike[str]],
+    default: bool = False,
+) -> int:
+    """Register `.ttf`/`.otf`/`.ttc` font files or directories with Plotato's native Rust font registry.
+
+    Parameters
+    ----------
+    *paths : path-like or sequence of path-like
+        Font files or directories to scan recursively and register.
+    default : bool, optional
+        If ``True`` (or if no ``paths`` are supplied), also scan standard user font
+        directories (``~/.plotato/fonts`` and ``~/.ultraplot/fonts``) when present.
+
+    Returns
+    -------
+    int
+        Total number of newly registered font files.
+    """
+    explicit: list[Path] = []
+    for item in paths:
+        if isinstance(item, (str, os.PathLike)):
+            explicit.append(Path(os.path.expanduser(os.fspath(item))))
+        elif isinstance(item, Sequence):
+            for sub in item:
+                explicit.append(Path(os.path.expanduser(os.fspath(sub))))
+        else:
+            raise TypeError(
+                f"register_fonts expects path-like arguments, got {type(item).__name__}"
+            )
+
+    total = 0
+    for p in explicit:
+        if p.is_dir():
+            total += int(_native.register_font_dir(str(p)))
+        else:
+            total += int(_native.register_font_file(str(p)))
+
+    if default or not explicit:
+        for default_dir in (
+            Path.home() / ".plotato" / "fonts",
+            Path.home() / ".ultraplot" / "fonts",
+        ):
+            if default_dir.is_dir():
+                total += int(_native.register_font_dir(str(default_dir)))
+
+    return total
+
+
 __all__ = [
+    "register_fonts",
     "show_cmaps",
     "show_cycles",
     "show_colors",

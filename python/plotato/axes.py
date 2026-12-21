@@ -1887,9 +1887,13 @@ class _SpineProxy:
             lo, hi = float(low), float(high)
         self._bounds = (lo, hi)
         if self._side in ("bottom", "top"):
-            self._ax._handle.format_axes(self._ax._id, x_bounds=(lo, hi))
+            self._ax._handle.format_axes(
+                self._ax._id, x_bounds=(lo, hi), x_spine_bounds=(lo, hi)
+            )
         else:
-            self._ax._handle.format_axes(self._ax._id, y_bounds=(lo, hi))
+            self._ax._handle.format_axes(
+                self._ax._id, y_bounds=(lo, hi), y_spine_bounds=(lo, hi)
+            )
 
     def get_bounds(self) -> tuple[float, float] | None:
         return self._bounds
@@ -2814,6 +2818,8 @@ class Axes:
         self._last_pie_data: dict[str, Any] | None = None
         self._last_legend_entries: list[dict[str, Any]] | None = None
         self._cmap_counter: int = 0
+        self._registered_cmaps: dict[str, Colormap] = {}
+        self._facecolor: str | None = None
         self._spines_proxy: dict[str, _SpineProxy] | None = None
         self._xaxis_proxy: _AxisProxy | None = None
         self._yaxis_proxy: _AxisProxy | None = None
@@ -3560,8 +3566,10 @@ class Axes:
                 if resolved is not None and resolved.lower() == s_cmap.lower():
                     try:
                         from .colors import _RUST_NAMED_CMAPS as _NAMED
+                        from .colors import _split_cmap_suffixes
 
-                        is_known = s_cmap.lower() in _NAMED
+                        base_s, _, _ = _split_cmap_suffixes(s_cmap)
+                        is_known = s_cmap.lower() in _NAMED or base_s.lower() in _NAMED
                     except Exception:
                         is_known = False
                     if not is_known:
@@ -3594,6 +3602,12 @@ class Axes:
                 self._cmap_counter += 1
                 unique_name = f"__mp_cmap_{self._id}_{self._cmap_counter}"
                 self._handle.register_colormap(unique_name, lut)
+                self._registered_cmaps[unique_name] = Colormap(
+                    [
+                        (r / 255.0, g / 255.0, b / 255.0, a / 255.0)
+                        for r, g, b, a in lut.tolist()
+                    ]
+                )
                 return unique_name
             return (
                 resolve_cmap_name(getattr(cmap, "name", None)) or self._default_cmap()
@@ -3605,6 +3619,7 @@ class Axes:
             self._cmap_counter += 1
             unique_name = f"__mp_cmap_{self._id}_{self._cmap_counter}"
             self._handle.register_colormap(unique_name, cm.to_lut(256))
+            self._registered_cmaps[unique_name] = cm
             return unique_name
         return resolve_cmap_name(cm) or self._default_cmap()
 
@@ -4264,8 +4279,13 @@ class Axes:
                 n_bins = max(1, len(resolved_levels) - 1)
                 self._cmap_counter += 1
                 unique_disc = f"__mp_disc_{self._id}_{self._cmap_counter}"
-                self._handle.register_colormap(
-                    unique_disc, raw_cmap.to_discrete_cyclic_lut(n_bins, 256)
+                disc_lut = raw_cmap.to_discrete_cyclic_lut(n_bins, 256)
+                self._handle.register_colormap(unique_disc, disc_lut)
+                self._registered_cmaps[unique_disc] = Colormap(
+                    [
+                        (r / 255.0, g / 255.0, b / 255.0, a / 255.0)
+                        for r, g, b, a in disc_lut
+                    ]
                 )
                 resolved_cmap = unique_disc
             if discrete is not False and (
@@ -4293,6 +4313,97 @@ class Axes:
         )
         self._last_mappable = mappable
         return mappable
+
+    def _annotate_2d_cells(
+        self,
+        arr: np.ndarray,
+        x_centers: np.ndarray,
+        y_centers: np.ndarray,
+        mappable: Mappable,
+        *,
+        alpha: float = 1.0,
+        fmt: Any = None,
+        default_fontsize: float = 7.5,
+        labels: Any = True,
+        labels_kw: Mapping[str, Any] | None = None,
+    ) -> None:
+        """Emit per-cell numeric labels on 2D plots with automatic dark/light contrast."""
+        from .tickers import SimpleFormatter
+
+        kw = dict(labels_kw) if labels_kw is not None else {}
+        explicit_color = kw.pop("color", kw.pop("c", None))
+        eff_fmt = kw.pop("fmt", fmt)
+        if eff_fmt is None and isinstance(labels, str):
+            eff_fmt = labels
+        elif eff_fmt is None and callable(labels):
+            eff_fmt = labels
+        default_formatter = (
+            SimpleFormatter(precision=2, zerotrim=True) if eff_fmt is None else None
+        )
+        eff_fs = kw.pop("fontsize", kw.pop("size", default_fontsize))
+        eff_ha = kw.pop("ha", kw.pop("horizontalalignment", "center"))
+        eff_va = kw.pop("va", kw.pop("verticalalignment", "center"))
+
+        cm: Colormap | None = None
+        u_arr: np.ndarray | None = None
+        bg_rgb = (1.0, 1.0, 1.0)
+        if explicit_color is None:
+            cm = self._registered_cmaps.get(mappable.colormap)
+            if cm is None:
+                cm = Colormap(mappable.colormap)
+            u_arr = _plot_types._eval_norm_array(
+                arr, mappable.vmin, mappable.vmax, mappable.norm
+            )
+            if self._facecolor is not None:
+                try:
+                    fr, fg, fb, _ = parse_color_rgba(self._facecolor)
+                    bg_rgb = (fr, fg, fb)
+                except Exception:
+                    bg_rgb = (1.0, 1.0, 1.0)
+            elif self._figure is not None:
+                theme_name = str(getattr(self._figure, "_theme", "")).strip().lower()
+                if theme_name == "dark":
+                    bg_rgb = (0.11, 0.12, 0.14)
+
+        eff_alpha = max(0.0, min(1.0, float(alpha)))
+        nrows, ncols = arr.shape
+        for r in range(nrows):
+            yc = float(y_centers[r])
+            for c in range(ncols):
+                val = float(arr[r, c])
+                if not np.isfinite(val):
+                    continue
+                if explicit_color is not None:
+                    txt_col = explicit_color
+                else:
+                    assert cm is not None and u_arr is not None
+                    rgba = cm.sample_rgba(float(u_arr[r, c]))
+                    a_blend = max(0.0, min(1.0, float(rgba[3]) * eff_alpha))
+                    rr = rgba[0] * a_blend + bg_rgb[0] * (1.0 - a_blend)
+                    gg = rgba[1] * a_blend + bg_rgb[1] * (1.0 - a_blend)
+                    bb = rgba[2] * a_blend + bg_rgb[2] * (1.0 - a_blend)
+                    luma = 0.2126 * rr + 0.7152 * gg + 0.0722 * bb
+                    txt_col = "#ffffff" if luma < 0.45 else "#111827"
+
+                if default_formatter is not None:
+                    txt = default_formatter(val)
+                elif callable(eff_fmt):
+                    txt = str(eff_fmt(val))
+                elif "%" in str(eff_fmt):
+                    txt = str(eff_fmt) % val
+                else:
+                    txt = format(val, str(eff_fmt))
+
+                self.text(
+                    float(x_centers[c]),
+                    yc,
+                    txt,
+                    color=txt_col,
+                    fontsize=eff_fs,
+                    ha=eff_ha,
+                    va=eff_va,
+                    **kw,
+                )
 
     def _draw_2d_stat_reduction(
         self,
@@ -4804,6 +4915,7 @@ class Axes:
         fadepctiles: Any = None,
         cycle: Any = None,
         cycle_kw: dict[str, Any] | None = None,
+        inbounds: bool | None = None,
         colorbar: Any = None,
         colorbar_kw: dict[str, Any] | None = None,
         legend: Any = None,
@@ -4811,6 +4923,8 @@ class Axes:
         **extra_kwargs: Any,
     ) -> _ArtistList:
         """Plot lines and/or markers (`plot(y)`, `plot(x, y)`, `plot(x, y, fmt)`, multi-group `(x1, y1, fmt1, ...)`, or `data=df, x=..., y=..., hue=...`)."""
+        if inbounds:
+            self._handle.format_axes(self._id, inbounds=True)
         eff_label = labels if labels is not None else label
         eff_means = bool(means or mean)
         eff_medians = bool(medians or median)
@@ -5500,6 +5614,8 @@ class Axes:
         **extra_kwargs: Any,
     ) -> Mappable | _ArtistHandle:
         """Plot a 2D (or ternary barycentric) scatter plot, returning a `Mappable` if `c` maps numeric values to a colormap."""
+        if inbounds:
+            self._handle.format_axes(self._id, inbounds=True)
         if args:
             if (
                 self._is_ternary
@@ -8871,6 +8987,7 @@ class Axes:
         alpha: float = 1.0,
         label: str | None = None,
         labels: Any = None,
+        labels_kw: Mapping[str, Any] | None = None,
         zorder: int | None = None,
         colorbar: Any = None,
         colorbar_kw: dict[str, Any] | None = None,
@@ -9087,6 +9204,33 @@ class Axes:
             label=label,
             zorder=zorder,
         )
+        if labels:
+            eff_ext = (
+                ext
+                if (ext is not None and len(ext) == 4)
+                else [-0.5, float(ncols_im) - 0.5, -0.5, float(nrows_im) - 0.5]
+            )
+            ex0, ex1, ey0, ey1 = eff_ext
+            x_centers = ex0 + (np.arange(ncols_im, dtype=np.float64) + 0.5) * (
+                ex1 - ex0
+            ) / float(max(1, ncols_im))
+            if orig_low:
+                y_centers = ey0 + (np.arange(nrows_im, dtype=np.float64) + 0.5) * (
+                    ey1 - ey0
+                ) / float(max(1, nrows_im))
+            else:
+                y_centers = ey1 + (np.arange(nrows_im, dtype=np.float64) + 0.5) * (
+                    ey0 - ey1
+                ) / float(max(1, nrows_im))
+            self._annotate_2d_cells(
+                arr,
+                x_centers,
+                y_centers,
+                mappable,
+                alpha=float(alpha),
+                labels=labels,
+                labels_kw=labels_kw,
+            )
         self._maybe_add_guides(
             mappable,
             colorbar=colorbar,
@@ -9134,6 +9278,7 @@ class Axes:
         alpha: float | None = 1.0,
         label: str | None = None,
         labels: Any = None,
+        labels_kw: Mapping[str, Any] | None = None,
         zorder: int | None = None,
         colorbar: Any = None,
         colorbar_kw: dict[str, Any] | None = None,
@@ -9347,6 +9492,18 @@ class Axes:
             label=label,
             zorder=zorder,
         )
+        if labels:
+            x_centers = 0.5 * (x_edges[:-1] + x_edges[1:])
+            y_centers = 0.5 * (y_edges[:-1] + y_edges[1:])
+            self._annotate_2d_cells(
+                z,
+                x_centers,
+                y_centers,
+                mappable,
+                alpha=1.0 if alpha is None else float(alpha),
+                labels=labels,
+                labels_kw=labels_kw,
+            )
         self._maybe_add_guides(
             mappable,
             colorbar=colorbar,
@@ -11956,7 +12113,41 @@ class Axes:
 
     def heatmap(self, data: Any, **kwargs: Any) -> Mappable:
         """Draw an annotated 2D matrix heatmap."""
-        return _plot_types.heatmap(self, data, **kwargs)
+        labels_kw = kwargs.pop("labels_kw", None)
+        labels_arg = kwargs.get("labels", None)
+        annot_arg = kwargs.get("annot", True)
+        want_labels = bool(labels_arg) if labels_arg is not None else bool(annot_arg)
+        fmt_arg = kwargs.get("fmt", None)
+        annot_fs = float(kwargs.get("annot_fontsize", 7.5))
+        eff_alpha = float(kwargs.get("alpha", 1.0))
+        origin_arg = str(kwargs.get("origin", "lower")).strip().lower()
+
+        call_kw = dict(kwargs)
+        if want_labels:
+            call_kw["annot"] = False
+            call_kw["labels"] = False
+        mappable = _plot_types.heatmap(self, data, **call_kw)
+        if want_labels:
+            arr = np.asarray(data, dtype=np.float64)
+            nrows, ncols = arr.shape
+            x_centers = np.arange(ncols, dtype=np.float64)
+            y_centers = (
+                np.arange(nrows, dtype=np.float64)
+                if origin_arg == "lower"
+                else np.arange(nrows - 1, -1, -1, dtype=np.float64)
+            )
+            self._annotate_2d_cells(
+                arr,
+                x_centers,
+                y_centers,
+                mappable,
+                alpha=eff_alpha,
+                fmt=fmt_arg,
+                default_fontsize=annot_fs,
+                labels=labels_arg if labels_arg is not None else True,
+                labels_kw=labels_kw,
+            )
+        return mappable
 
     def curved_quiver(self, x: Any, y: Any, u: Any, v: Any, **kwargs: Any) -> Any:
         """Draw curved streamline vector arrows."""
@@ -13683,6 +13874,7 @@ class Axes:
         ymax: float | None = None,
         xbounds: tuple[float, float] | None = None,
         ybounds: tuple[float, float] | None = None,
+        inbounds: bool | None = None,
         xscale: Any = None,
         yscale: Any = None,
         zscale: Any = None,
@@ -14882,6 +15074,12 @@ class Axes:
             eff_yticklen = 0.0
             eff_ytickwidth = None
 
+        eff_facecolor = _coerce_single_color(
+            facecolor if facecolor is not None else extra_format_kwargs.get("fc")
+        )
+        if eff_facecolor is not None:
+            self._facecolor = str(eff_facecolor)
+
         _fmt_call_kw: dict[str, Any] = dict(
             title=eff_title,
             title_align=eff_title_align,
@@ -14907,9 +15105,7 @@ class Axes:
             xticklabels=eff_xticklabels,
             yticklabels=eff_yticklabels,
             tick_rotation_x=float(rot_x) if rot_x is not None else None,
-            facecolor=_coerce_single_color(
-                facecolor if facecolor is not None else extra_format_kwargs.get("fc")
-            ),
+            facecolor=eff_facecolor,
             margin_x=float(marg_x) if marg_x is not None else None,
             margin_y=float(marg_y) if marg_y is not None else None,
             cycle=resolved_cycle,
@@ -14924,6 +15120,9 @@ class Axes:
             tick_dir_y=eff_ytickdir,
             x_bounds=eff_xbounds,
             y_bounds=eff_ybounds,
+            x_spine_bounds=eff_xbounds,
+            y_spine_bounds=eff_ybounds,
+            inbounds=bool(inbounds) if inbounds is not None else None,
             x_spine_loc=rust_x_spine_loc,
             y_spine_loc=rust_y_spine_loc,
             xlabel_size=_coerce_unit_pt(
