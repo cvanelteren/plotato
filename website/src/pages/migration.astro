@@ -272,19 +272,29 @@ const parityRows = [
     notes: "volcano, forest, qqplot, bland_altman, parallel_coords, radar, raincloud, ridgeline, beeswarm, violin, box, graph, chord_diagram, sankey, treemap, and phylogeny are built in.",
   },
   {
-    area: "DataFrames and pandas backend",
+    area: "DataFrames, xarray and pandas",
     status: "Works identically",
-    notes: "Set pd.options.plotting.backend = \"plotato\" for df.plot(), or pass pandas, Polars, PyArrow, DuckDB, and xarray tables via data= and hue=. Julia accepts duck-typed Tables.jl and DataFrames.jl tables.",
+    notes: "Set pd.options.plotting.backend = \"plotato\" for df.plot(), pass pandas, Polars, PyArrow, DuckDB, and xarray via data= and hue=, or use da.plotato / xarray_plot() for FacetGrids, auto colorbar labels, and descending coordinate auto-inversion. Julia accepts duck-typed Tables.jl and DataFrames.jl tables.",
   },
   {
-    area: "DateTime axes and ticks",
+    area: "Auto-contrast, Tufte bounds & 1D inbounds",
     status: "Works identically",
-    notes: "Python datetime, np.datetime64, and pd.Timestamp work in plot(), xlim, axvline(), and annotations with DateLocator, DateFormatter, and ConciseDateFormatter. Rust supports chrono plot_dates() and xdate_format(). Julia supports Dates.Date and Dates.DateTime.",
+    notes: "2D labels=True computes per-cell luminance contrast automatically; xbounds/ybounds clip only spines and ticks (range frames); inbounds=True tight-fits 1D auto-limits to the visible window across Python, Rust, C99, and Julia.",
+  },
+  {
+    area: "Cyclic _s colormaps & register_fonts()",
+    status: "Works identically",
+    notes: "Append _s or _r_s (e.g. twilight_s, hsv_r_s) to rotate cyclic colormaps by 180°. register_fonts() loads custom .ttf/.otf fonts at runtime across SVG, CPU PNG, WGPU, and PDF.",
+  },
+  {
+    area: "DateTime axes and live zoom ticks",
+    status: "Works identically",
+    notes: "Python datetime, np.datetime64, and pd.Timestamp work in plot(), xlim, axvline(), and annotations with DateLocator, DateFormatter, and ConciseDateFormatter. Interactive HTML embeds recalculate linear, log, and DateTime ticks dynamically on zoom/pan. Rust supports chrono plot_dates(); Julia supports Dates.Date and Dates.DateTime.",
   },
   {
     area: "Geo, polar, 3D, Taylor, ternary, WCS",
     status: "Works identically",
-    notes: "42 map projections in plotato-geo (including Barbs, StreamPlot, FillBetween, TriContour, TriColor, and HexBin), polar (including ErrorBar, Stem, Contour, and Quiver), contourf(extend=...), 3D surfaces, Taylor diagrams, ternary simplexes, and Astropy WCS.",
+    notes: "42 map projections in plotato-geo (including Barbs, StreamPlot, FillBetween, TriContour, TriColor, and HexBin across SVG, PDF, and WGPU), polar (including ErrorBar, Stem, Contour, and Quiver across SVG, PDF, and WGPU), contourf(extend=...), 3D surfaces, Taylor diagrams, ternary simplexes, and Astropy WCS.",
   },
   {
     area: "Rust, Julia, and C99 ergonomics",

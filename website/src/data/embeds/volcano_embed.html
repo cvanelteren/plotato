@@ -151,6 +151,10 @@
 #plotato-embed-mp-fig-1-1162f519 [data-mp-zoom-layer] line {
   vector-effect: non-scaling-stroke;
 }
+#plotato-embed-mp-fig-1-1162f519 .mp-dyn-ticks,
+#plotato-embed-mp-fig-1-1162f519 .mp-dyn-grid {
+  pointer-events: none;
+}
 </style>
 <div class="mp-toolbar"><span class="mp-status" data-mp-status="1">Drag: pan · Scroll/Shift+drag: zoom · Click legend: toggle · R: reset</span><div class="mp-actions"><button type="button" class="mp-btn" data-mp-action="box-zoom" aria-pressed="false" title="Box zoom (or Shift+drag)">Box Zoom</button><button type="button" class="mp-btn" data-mp-action="crosshair" aria-pressed="true" title="Toggle hover crosshair">Crosshair</button><button type="button" class="mp-btn" data-mp-action="reset" title="Reset view (R)">Reset</button><button type="button" class="mp-btn" data-mp-action="download-svg" title="Download vector SVG">SVG</button><button type="button" class="mp-btn" data-mp-action="download-png" title="Download PNG image">PNG</button></div></div>
 <div class="mp-stage" data-mp-stage="1">
@@ -161,7 +165,7 @@
 <g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
 <rect x="0.00" y="0.00" width="388.80" height="266.40" fill="#121418"/>
 <rect x="30.30" y="21.70" width="351.60" height="208.73" fill="#181b20"/>
-<g clip-path="url(#mp-fig-1-1162f519-clip-ax-0)">
+<g data-mp-static-grid="0" clip-path="url(#mp-fig-1-1162f519-clip-ax-0)">
 <line x1="55.41" y1="21.70" x2="55.41" y2="230.43" stroke="#ffffff" stroke-width="0.60" stroke-opacity="0.120"/>
 <line x1="105.64" y1="21.70" x2="105.64" y2="230.43" stroke="#ffffff" stroke-width="0.60" stroke-opacity="0.120"/>
 <line x1="155.87" y1="21.70" x2="155.87" y2="230.43" stroke="#ffffff" stroke-width="0.60" stroke-opacity="0.120"/>
@@ -177,6 +181,7 @@
 <line x1="30.30" y1="70.81" x2="381.89" y2="70.81" stroke="#ffffff" stroke-width="0.60" stroke-opacity="0.120"/>
 <line x1="30.30" y1="40.12" x2="381.89" y2="40.12" stroke="#ffffff" stroke-width="0.60" stroke-opacity="0.120"/>
 </g>
+<g class="mp-dyn-grid" data-mp-dyn-grid="0" clip-path="url(#mp-fig-1-1162f519-clip-ax-0)"></g>
 <g clip-path="url(#mp-fig-1-1162f519-clip-ax-0)">
 <g data-mp-zoom-layer="0">
 <line x1="30.30" y1="184.35" x2="381.89" y2="184.35" stroke="#a8b0bc" stroke-width="0.90" stroke-opacity="0.720" stroke-dasharray="3.60,1.98"/>
@@ -360,6 +365,7 @@
 <line x1="30.30" y1="230.43" x2="381.89" y2="230.43" stroke="#d0d5dd" stroke-width="0.60" stroke-linecap="square"/>
 <line x1="30.30" y1="21.70" x2="381.89" y2="21.70" stroke="#d0d5dd" stroke-width="0.60" stroke-linecap="square"/>
 <line x1="381.89" y1="21.70" x2="381.89" y2="230.43" stroke="#d0d5dd" stroke-width="0.60" stroke-linecap="square"/>
+<g data-mp-static-ticks-x="0">
 <line x1="55.41" y1="230.43" x2="55.41" y2="234.43" stroke="#d0d5dd" stroke-width="0.60"/>
 <text x="55.41" y="241.67" font-size="8.60" fill="#d0d5dd" text-anchor="middle" dominant-baseline="central">-3</text>
 <line x1="105.64" y1="230.43" x2="105.64" y2="234.43" stroke="#d0d5dd" stroke-width="0.60"/>
@@ -402,6 +408,8 @@
 <line x1="346.73" y1="230.43" x2="346.73" y2="232.43" stroke="#d0d5dd" stroke-width="0.48"/>
 <line x1="366.82" y1="230.43" x2="366.82" y2="232.43" stroke="#d0d5dd" stroke-width="0.48"/>
 <line x1="376.87" y1="230.43" x2="376.87" y2="232.43" stroke="#d0d5dd" stroke-width="0.48"/>
+</g>
+<g data-mp-static-ticks-y="0">
 <line x1="30.30" y1="224.29" x2="26.30" y2="224.29" stroke="#d0d5dd" stroke-width="0.60"/>
 <text x="24.30" y="224.29" font-size="8.60" fill="#d0d5dd" text-anchor="end" dominant-baseline="central">0</text>
 <line x1="30.30" y1="193.59" x2="26.30" y2="193.59" stroke="#d0d5dd" stroke-width="0.60"/>
@@ -444,6 +452,8 @@
 <line x1="30.30" y1="33.98" x2="28.30" y2="33.98" stroke="#d0d5dd" stroke-width="0.48"/>
 <line x1="30.30" y1="27.84" x2="28.30" y2="27.84" stroke="#d0d5dd" stroke-width="0.48"/>
 <line x1="30.30" y1="21.70" x2="28.30" y2="21.70" stroke="#d0d5dd" stroke-width="0.48"/>
+</g>
+<g class="mp-dyn-ticks" data-mp-dyn-ax="0"></g>
 <text x="344.05" y="47.48" font-size="7.20" fill="#d0d5dd" text-anchor="start" dominant-baseline="central">MYC</text>
 <text x="64.62" y="52.88" font-size="7.20" fill="#d0d5dd" text-anchor="end" dominant-baseline="central">TP53</text>
 <text x="325.47" y="65.82" font-size="7.20" fill="#d0d5dd" text-anchor="start" dominant-baseline="central">CCND1</text>
@@ -469,7 +479,7 @@
 </g>
 </svg>
 <div class="mp-crosshair-v" data-mp-xhair-v="1"></div><div class="mp-crosshair-h" data-mp-xhair-h="1"></div><div class="mp-snap-dot" data-mp-snap-dot="1"></div><div class="mp-zoom-box" data-mp-zoom-box="1"></div><div class="mp-tooltip" data-mp-tooltip="1"></div></div>
-<script type="application/json" id="plotato-embed-mp-fig-1-1162f519-data">{"container_id":"mp-fig-1-1162f519","figure_width_pt":388.8,"figure_height_pt":266.40000000000003,"figure_facecolor":"#121418","axes":[{"axes_id":0,"projection":"cartesian","plot_box":{"x":30.296,"y":21.7,"width":351.596,"height":208.72800000000007},"x_bounds":[-3.5,3.5],"y_bounds":[-0.2,6.6],"z_bounds":null,"xscale":{"kind":"linear"},"yscale":{"kind":"linear"},"invert_x":false,"invert_y":false,"is_3d":false,"camera":null,"series_2d":[{"series_idx":0,"label":"NS","color":"#7a6d66","points":[[-0.5710481821136874,1.28],[0.1732113241475579,0.34762894477137385],[-1.3653549717113271,1.28],[1.0049556312782597,0.9402079931535406],[0.45957221346831495,0.8661211981200425],[-0.21027418935794168,0.06806402917320183],[-0.22460351629692651,0.16650005755238867],[0.2187614648007449,0.2415617575725174],[-0.19271541758712452,0.39413335983976566],[-0.16265438003751378,0.0527825589795471],[0.5184488304065614,0.1479702612996814],[0.3705877481571143,0.10809418596044848],[-0.04617211365661179,0.1909588578016284],[-0.0615431254938206,0.1296341494157312],[0.11585975231926408,0.04999999999999998],[-0.442093244053612,0.9340451826860322],[-0.29070019055251933,0.10438069903694998],[0.39474732974862103,0.6081156549290062],[-0.09394761106142185,1.2358111116318438],[-0.9895868464872409,0.3602047101658371],[-0.34364067813590893,1.28],[0.47276755581134716,1.2777662607960933],[-0.16724359589996013,0.3599340617392702],[-0.10708762337015282,0.45645304290827815],[0.46212237228329167,0.5685736989009744],[1.3137194195391135,1.28],[-0.5134958437451671,0.1179024627071592],[0.9707089056725503,0.712661994360142],[-0.8856091982446995,0.27741440557618813],[0.12598388837306923,0.18565091778191314],[-0.8420612540489181,0.28712631783372455],[0.9730498928430147,0.5058410261509012],[0.6004245576371412,1.28],[0.819156084951649,0.4078009589606396],[-0.6375838712799572,0.8484743954917225],[0.4928796183490093,0.22390605953870754],[-0.3736895974772379,0.06846514590456035],[-0.3293174240293987,1.158240167486499],[0.36470669716708604,0.11478959495786163],[0.6312370841774687,1.1143833526274969],[0.1471825550918709,0.3141017951206881],[-0.45215071272763097,0.6446577764759968],[-0.594587895035767,1.28],[1.039908258594168,0.916309289512282],[0.4276410557128537,0.2352533849761655],[0.5182041142284424,0.38462106352299613],[1.5721114627532387,1.28],[-0.5874213230176757,0.14935812567313198],[1.84280961485221,1.28],[2.268653856148692,1.28],[1.1652574465872951,0.6111721994464675],[0.5955167027197783,0.22200575078432047],[-0.47795180752103256,0.4404130240434654],[0.7160296520305603,0.8719217730896723],[-0.31873834735452583,1.2201994206195836],[-0.01558856864872164,1.28],[-0.20911188772061248,0.17728973068345952],[0.20435756867354193,0.08514388687560916],[0.9274159551192417,0.44463202452090256],[-0.40002052166387553,0.21251377643228947],[-0.7094907602138074,0.8379957831257201],[-0.7221287172596237,0.9092626542953604],[-0.6971596755968731,0.20816905833221055],[-1.030394148333376,0.3826784157258494],[-0.6573125339563058,0.2635409631256576],[0.9311512438904085,0.3714398493350499],[-0.42718461713207895,0.08790121431947841],[0.1851175136781942,0.15103840271842842],[-0.8761636555841621,1.005892922497985],[0.12214841752831963,0.746061423648341],[-1.2533626429412768,1.25360734445206],[-0.5031042461853708,1.0543904861354043],[1.6232680275323472,0.8874645078063985],[-0.41973817750328707,0.24114096947388963],[0.806382997481793,0.21643737901449545],[0.3276389700872661,0.23952282188283797],[-0.11014975960181134,0.04999999999999998],[-0.4695169113395635,0.4454930574136525],[0.9265747668576836,0.7255389424890957],[-0.1277160907700735,0.058200624368828405],[1.0997456243556585,0.5980385292561974],[-0.5177369015959467,0.4368042571958688],[0.041284070921667165,0.7627590139966743],[0.3351593712891331,0.5878388635215495],[0.26867532458029214,0.5223821167598335],[-0.888337088531182,0.6694166983158338],[-0.4781251673589443,0.44127153107862305],[-0.14110575362361946,0.2503501631140584],[-0.6146635027134558,0.4667167788299361],[0.4876740783936295,0.11516139461084501],[0.42337381057833456,0.17455599714699066],[-1.4091008070083464,1.1140067433138483],[-1.299782931316803,1.28],[-0.9227255593102532,1.1087643146796688],[0.08442686170540972,0.23291721661562423],[1.4638842216279397,0.873310421644257],[-0.27529664433689927,1.2052688885421667],[0.1804683959157412,0.33719197279144913],[-0.7654404275421277,0.3669898754706937],[-0.7537220754650479,0.8912621654873867],[-1.4092040265763843,1.28],[-0.020407858361475743,0.5547544525410576],[0.6819960116323177,0.23798385781832762],[-0.2568343107089676,0.04999999999999998],[1.0054462223852954,0.5608877202823831],[0.14245549399697147,0.04999999999999998],[-0.026216991045517328,0.15241350472582788],[0.3724228027393358,0.16673176636740591],[0.350911850243221,0.6308061294548556],[0.8264205867944333,0.22618877469960957],[-0.5774070703968509,1.2699446946654085],[-1.6473953943626332,1.28],[0.08261762305085603,0.17971027219201097],[-0.44040611183189693,0.2179173667282871],[-0.019567589303185747,1.1757250538385575],[1.198296015868141,0.7645335965120807],[-0.7940460996665031,0.41452406715961543],[0.5506540823914304,0.8050308149885049],[0.6810246319741337,0.6570417762111881],[0.3317300920163144,1.2317120325550248],[0.8053258746031045,0.6349172658430998],[-0.3300208405656545,0.1794573409293624],[-0.49068698741052785,0.2353604020470467],[0.7480676149640306,0.3204749952898859],[0.5186160157376543,0.12286640382886098],[1.001072262349868,1.28],[0.15284849602427847,0.04999999999999998],[1.168965446090858,0.8873172453751188],[-0.20309778740486223,0.22411112409050105],[-0.7634369924392821,0.574025438639434]]},{"series_idx":1,"label":"Down","color":"#5ec2b0","points":[[-2.72,5.443697499232713],[-2.25,4.920818753952375],[-2.48,4.2839966563652006],[-1.91,3.8239087409443187],[-1.68,3.309803919971486],[-1.49,2.853871964321762],[-1.32,2.3872161432802645],[-1.19,1.958607314841775],[-1.78,4.055517327849832],[-2.14,3.5686362358410126],[-1.56,3.0222763947111524],[-1.38,2.537602002101044],[-2.36,4.721246399047171],[-1.86,3.42021640338319],[-1.44,2.657577319177794],[-1.24,1.6777807052660807],[-1.98,3.161150909262745],[-1.61,2.283996656365201]]},{"series_idx":2,"label":"Up","color":"#e87d4b","points":[[2.65,5.619788758288394],[2.28,5.022276394711152],[2.52,4.42021640338319],[1.96,3.9208187539523753],[1.72,3.3872161432802645],[1.54,2.958607314841775],[1.36,2.494850021680094],[1.22,2.008773924307505],[1.88,4.207608310501746],[2.12,3.677780705266081],[1.62,3.1079053973095196],[1.41,2.619788758288394],[2.4,4.853871964321762],[1.82,3.5086383061657274],[1.48,2.721246399047171],[1.18,1.744727494896694],[2.04,3.2676062401770314],[1.68,2.3467874862246565]]}],"ticks_3d":null,"series_3d":[]}],"legends":[{"legend_idx":0,"items":[{"item_idx":0,"label":"NS","color":"#7a6d66","targets":[{"axes_id":0,"series_idx":0}]},{"item_idx":1,"label":"Down","color":"#5ec2b0","targets":[{"axes_id":0,"series_idx":1}]},{"item_idx":2,"label":"Up","color":"#e87d4b","targets":[{"axes_id":0,"series_idx":2}]}]}]}</script>
+<script type="application/json" id="plotato-embed-mp-fig-1-1162f519-data">{"container_id":"mp-fig-1-1162f519","figure_width_pt":388.8,"figure_height_pt":266.40000000000003,"figure_facecolor":"#121418","axes":[{"axes_id":0,"projection":"cartesian","plot_box":{"x":30.296,"y":21.7,"width":351.596,"height":208.72800000000007},"x_bounds":[-3.5,3.5],"y_bounds":[-0.2,6.6],"z_bounds":null,"xscale":{"kind":"linear"},"yscale":{"kind":"linear"},"x_tz_offset":0,"y_tz_offset":0,"x_tick_color":"#d0d5dd","y_tick_color":"#d0d5dd","x_tick_font_size":8.6,"y_tick_font_size":8.6,"x_tick_font_family":"TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif","x_tick_side":"bottom","y_tick_side":"left","show_x_ticklabels":true,"show_y_ticklabels":true,"dynamic_ticks":true,"tick_geom":{"x_tick_y":230.42800000000005,"y_tick_x":30.296,"x_tick_len":4.0,"y_tick_len":4.0,"x_tick_width":0.6,"y_tick_width":0.6,"x_tick_dir":"out","y_tick_dir":"out","tick_pad":2.0,"tick_rotation_x":0.0,"tick_rotation_y":0.0,"grid_x":true,"grid_y":true,"grid_color":"#ffffff","grid_alpha":0.12,"grid_linewidth":0.6},"invert_x":false,"invert_y":false,"is_3d":false,"camera":null,"series_2d":[{"series_idx":0,"label":"NS","color":"#7a6d66","points":[[-0.5710481821136874,1.28],[0.1732113241475579,0.34762894477137385],[-1.3653549717113271,1.28],[1.0049556312782597,0.9402079931535406],[0.45957221346831495,0.8661211981200425],[-0.21027418935794168,0.06806402917320183],[-0.22460351629692651,0.16650005755238867],[0.2187614648007449,0.2415617575725174],[-0.19271541758712452,0.39413335983976566],[-0.16265438003751378,0.0527825589795471],[0.5184488304065614,0.1479702612996814],[0.3705877481571143,0.10809418596044848],[-0.04617211365661179,0.1909588578016284],[-0.0615431254938206,0.1296341494157312],[0.11585975231926408,0.04999999999999998],[-0.442093244053612,0.9340451826860322],[-0.29070019055251933,0.10438069903694998],[0.39474732974862103,0.6081156549290062],[-0.09394761106142185,1.2358111116318438],[-0.9895868464872409,0.3602047101658371],[-0.34364067813590893,1.28],[0.47276755581134716,1.2777662607960933],[-0.16724359589996013,0.3599340617392702],[-0.10708762337015282,0.45645304290827815],[0.46212237228329167,0.5685736989009744],[1.3137194195391135,1.28],[-0.5134958437451671,0.1179024627071592],[0.9707089056725503,0.712661994360142],[-0.8856091982446995,0.27741440557618813],[0.12598388837306923,0.18565091778191314],[-0.8420612540489181,0.28712631783372455],[0.9730498928430147,0.5058410261509012],[0.6004245576371412,1.28],[0.819156084951649,0.4078009589606396],[-0.6375838712799572,0.8484743954917225],[0.4928796183490093,0.22390605953870754],[-0.3736895974772379,0.06846514590456035],[-0.3293174240293987,1.158240167486499],[0.36470669716708604,0.11478959495786163],[0.6312370841774687,1.1143833526274969],[0.1471825550918709,0.3141017951206881],[-0.45215071272763097,0.6446577764759968],[-0.594587895035767,1.28],[1.039908258594168,0.916309289512282],[0.4276410557128537,0.2352533849761655],[0.5182041142284424,0.38462106352299613],[1.5721114627532387,1.28],[-0.5874213230176757,0.14935812567313198],[1.84280961485221,1.28],[2.268653856148692,1.28],[1.1652574465872951,0.6111721994464675],[0.5955167027197783,0.22200575078432047],[-0.47795180752103256,0.4404130240434654],[0.7160296520305603,0.8719217730896723],[-0.31873834735452583,1.2201994206195836],[-0.01558856864872164,1.28],[-0.20911188772061248,0.17728973068345952],[0.20435756867354193,0.08514388687560916],[0.9274159551192417,0.44463202452090256],[-0.40002052166387553,0.21251377643228947],[-0.7094907602138074,0.8379957831257201],[-0.7221287172596237,0.9092626542953604],[-0.6971596755968731,0.20816905833221055],[-1.030394148333376,0.3826784157258494],[-0.6573125339563058,0.2635409631256576],[0.9311512438904085,0.3714398493350499],[-0.42718461713207895,0.08790121431947841],[0.1851175136781942,0.15103840271842842],[-0.8761636555841621,1.005892922497985],[0.12214841752831963,0.746061423648341],[-1.2533626429412768,1.25360734445206],[-0.5031042461853708,1.0543904861354043],[1.6232680275323472,0.8874645078063985],[-0.41973817750328707,0.24114096947388963],[0.806382997481793,0.21643737901449545],[0.3276389700872661,0.23952282188283797],[-0.11014975960181134,0.04999999999999998],[-0.4695169113395635,0.4454930574136525],[0.9265747668576836,0.7255389424890957],[-0.1277160907700735,0.058200624368828405],[1.0997456243556585,0.5980385292561974],[-0.5177369015959467,0.4368042571958688],[0.041284070921667165,0.7627590139966743],[0.3351593712891331,0.5878388635215495],[0.26867532458029214,0.5223821167598335],[-0.888337088531182,0.6694166983158338],[-0.4781251673589443,0.44127153107862305],[-0.14110575362361946,0.2503501631140584],[-0.6146635027134558,0.4667167788299361],[0.4876740783936295,0.11516139461084501],[0.42337381057833456,0.17455599714699066],[-1.4091008070083464,1.1140067433138483],[-1.299782931316803,1.28],[-0.9227255593102532,1.1087643146796688],[0.08442686170540972,0.23291721661562423],[1.4638842216279397,0.873310421644257],[-0.27529664433689927,1.2052688885421667],[0.1804683959157412,0.33719197279144913],[-0.7654404275421277,0.3669898754706937],[-0.7537220754650479,0.8912621654873867],[-1.4092040265763843,1.28],[-0.020407858361475743,0.5547544525410576],[0.6819960116323177,0.23798385781832762],[-0.2568343107089676,0.04999999999999998],[1.0054462223852954,0.5608877202823831],[0.14245549399697147,0.04999999999999998],[-0.026216991045517328,0.15241350472582788],[0.3724228027393358,0.16673176636740591],[0.350911850243221,0.6308061294548556],[0.8264205867944333,0.22618877469960957],[-0.5774070703968509,1.2699446946654085],[-1.6473953943626332,1.28],[0.08261762305085603,0.17971027219201097],[-0.44040611183189693,0.2179173667282871],[-0.019567589303185747,1.1757250538385575],[1.198296015868141,0.7645335965120807],[-0.7940460996665031,0.41452406715961543],[0.5506540823914304,0.8050308149885049],[0.6810246319741337,0.6570417762111881],[0.3317300920163144,1.2317120325550248],[0.8053258746031045,0.6349172658430998],[-0.3300208405656545,0.1794573409293624],[-0.49068698741052785,0.2353604020470467],[0.7480676149640306,0.3204749952898859],[0.5186160157376543,0.12286640382886098],[1.001072262349868,1.28],[0.15284849602427847,0.04999999999999998],[1.168965446090858,0.8873172453751188],[-0.20309778740486223,0.22411112409050105],[-0.7634369924392821,0.574025438639434]]},{"series_idx":1,"label":"Down","color":"#5ec2b0","points":[[-2.72,5.443697499232713],[-2.25,4.920818753952375],[-2.48,4.2839966563652006],[-1.91,3.8239087409443187],[-1.68,3.309803919971486],[-1.49,2.853871964321762],[-1.32,2.3872161432802645],[-1.19,1.958607314841775],[-1.78,4.055517327849832],[-2.14,3.5686362358410126],[-1.56,3.0222763947111524],[-1.38,2.537602002101044],[-2.36,4.721246399047171],[-1.86,3.42021640338319],[-1.44,2.657577319177794],[-1.24,1.6777807052660807],[-1.98,3.161150909262745],[-1.61,2.283996656365201]]},{"series_idx":2,"label":"Up","color":"#e87d4b","points":[[2.65,5.619788758288394],[2.28,5.022276394711152],[2.52,4.42021640338319],[1.96,3.9208187539523753],[1.72,3.3872161432802645],[1.54,2.958607314841775],[1.36,2.494850021680094],[1.22,2.008773924307505],[1.88,4.207608310501746],[2.12,3.677780705266081],[1.62,3.1079053973095196],[1.41,2.619788758288394],[2.4,4.853871964321762],[1.82,3.5086383061657274],[1.48,2.721246399047171],[1.18,1.744727494896694],[2.04,3.2676062401770314],[1.68,2.3467874862246565]]}],"ticks_3d":null,"series_3d":[]}],"legends":[{"legend_idx":0,"items":[{"item_idx":0,"label":"NS","color":"#7a6d66","targets":[{"axes_id":0,"series_idx":0}]},{"item_idx":1,"label":"Down","color":"#5ec2b0","targets":[{"axes_id":0,"series_idx":1}]},{"item_idx":2,"label":"Up","color":"#e87d4b","targets":[{"axes_id":0,"series_idx":2}]}]}]}</script>
 <script>
 (function() {
   const rootId = "plotato-embed-mp-fig-1-1162f519";
@@ -510,8 +520,10 @@
 
   // Per-2D-axes zoom/pan state: svg' = t + z * svg0
   const view2d = new Map();
+  const axes2dById = new Map();
   for (const ax of all2dAxes) {
     view2d.set(ax.axes_id, { zx: 1, zy: 1, tx: 0, ty: 0 });
+    axes2dById.set(ax.axes_id, ax);
   }
 
   function clientToSvg(clientX, clientY) {
@@ -740,7 +752,478 @@
     return dataToSvg0(twinAx, dx, dy);
   }
 
-  function fmtVal(v, s) {
+  const SVG_NS = svg.namespaceURI;
+  const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const MONTHS_FULL = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const DAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const SUP_MAP = { "0": "\u2070", "1": "\u00b9", "2": "\u00b2", "3": "\u00b3", "4": "\u2074", "5": "\u2075", "6": "\u2076", "7": "\u2077", "8": "\u2078", "9": "\u2079", "-": "\u207b" };
+
+  function toSuperscript(n) {
+    return String(n).replace(/[0-9-]/g, function(ch) { return SUP_MAP[ch] || ch; });
+  }
+
+  function pad2(n) {
+    return n < 10 ? ("0" + n) : String(n);
+  }
+
+  function pad3(n) {
+    return n < 10 ? ("00" + n) : (n < 100 ? ("0" + n) : String(n));
+  }
+
+  function niceStep(span, targetTicks) {
+    if (!Number.isFinite(span) || span <= 0) return 1;
+    const n = Math.max(2, targetTicks || 5);
+    const raw = span / n;
+    const exp = Math.floor(Math.log10(raw));
+    const mag = Math.pow(10, exp);
+    const frac = raw / mag;
+    let mult;
+    if (frac <= 1.4) mult = 1;
+    else if (frac <= 3.0) mult = 2;
+    else if (frac <= 7.0) mult = 5;
+    else mult = 10;
+    return mult * mag;
+  }
+
+  function fmtNum(v, step) {
+    if (!Number.isFinite(v)) return "";
+    const tol = 1e-12 * Math.max(1, Math.abs(step || 1));
+    if (Math.abs(v) < tol) return "0";
+    const av = Math.abs(v);
+    if (av >= 1e5 || (av > 0 && av < 1e-3)) {
+      const expStr = v.toExponential(2);
+      const parts = expStr.split("e");
+      let mant = parts[0];
+      if (mant.indexOf(".") !== -1) mant = mant.replace(/0+$/, "").replace(/\.$/, "");
+      const expNum = parseInt(parts[1], 10);
+      return mant + "e" + expNum;
+    }
+    const dec = (Number.isFinite(step) && step > 0 && step < 1)
+      ? Math.min(10, Math.max(0, Math.ceil(-Math.log10(step) - 1e-9)))
+      : 0;
+    let out = v.toFixed(dec);
+    if (out.indexOf(".") !== -1) out = out.replace(/0+$/, "").replace(/\.$/, "");
+    if (out === "-0") out = "0";
+    return out;
+  }
+
+  function formatStrftime(dateObj, fmt) {
+    if (!dateObj || isNaN(dateObj.getTime())) return "";
+    const y = dateObj.getUTCFullYear();
+    const m = dateObj.getUTCMonth();
+    const d = dateObj.getUTCDate();
+    const H = dateObj.getUTCHours();
+    const M = dateObj.getUTCMinutes();
+    const S = dateObj.getUTCSeconds();
+    const w = dateObj.getUTCDay();
+    return String(fmt).replace(/%([YymbBdeHMSaFT%])/g, function(_, code) {
+      if (code === "Y") return String(y);
+      if (code === "y") return pad2(((y % 100) + 100) % 100);
+      if (code === "m") return pad2(m + 1);
+      if (code === "b") return MONTHS_SHORT[m] || "";
+      if (code === "B") return MONTHS_FULL[m] || "";
+      if (code === "d") return pad2(d);
+      if (code === "e") return String(d);
+      if (code === "H") return pad2(H);
+      if (code === "M") return pad2(M);
+      if (code === "S") return pad2(S);
+      if (code === "a") return DAYS_SHORT[w] || "";
+      if (code === "F") return String(y) + "-" + pad2(m + 1) + "-" + pad2(d);
+      if (code === "T") return pad2(H) + ":" + pad2(M) + ":" + pad2(S);
+      if (code === "%") return "%";
+      return "%" + code;
+    });
+  }
+
+  function computeDateTicks(lo, hi, targetTicks, tzOffset, fmt) {
+    const tMin = Math.min(lo, hi);
+    const tMax = Math.max(lo, hi);
+    const span = tMax - tMin;
+    if (!Number.isFinite(span) || span <= 0) return [];
+    const n = Math.max(2, targetTicks || 5);
+    const tz = Number.isFinite(tzOffset) ? tzOffset : 0;
+    const sMin = tMin + tz;
+    const sMax = tMax + tz;
+    const approx = span / n;
+    const out = [];
+    const maxTicks = 40;
+
+    if (approx >= 180 * 86400) {
+      const yStep = Math.max(1, Math.round(niceStep(span / (365.2425 * 86400), n)));
+      const d0 = new Date(sMin * 1000);
+      if (isNaN(d0.getTime())) return [];
+      const y0 = Math.floor(d0.getUTCFullYear() / yStep) * yStep;
+      for (let i = 0; i < maxTicks; i++) {
+        const yr = y0 + i * yStep;
+        const sec = Date.UTC(yr, 0, 1) / 1000;
+        if (sec > sMax + 1) break;
+        if (sec >= sMin - 1) {
+          const dt = new Date(sec * 1000);
+          out.push({ value: sec - tz, label: fmt ? formatStrftime(dt, fmt) : String(yr) });
+        }
+      }
+      return out;
+    }
+
+    if (approx >= 20 * 86400) {
+      const mSpan = span / (30.4375 * 86400);
+      const mSteps = [1, 2, 3, 4, 6];
+      let mStep = 6;
+      for (let i = 0; i < mSteps.length; i++) {
+        if (mSpan / mSteps[i] <= n * 1.45) { mStep = mSteps[i]; break; }
+      }
+      const d0 = new Date(sMin * 1000);
+      if (isNaN(d0.getTime())) return [];
+      let yr = d0.getUTCFullYear();
+      let mo = Math.floor(d0.getUTCMonth() / mStep) * mStep;
+      for (let i = 0; i < maxTicks; i++) {
+        const sec = Date.UTC(yr, mo, 1) / 1000;
+        if (sec > sMax + 1) break;
+        if (sec >= sMin - 1) {
+          const dt = new Date(sec * 1000);
+          out.push({ value: sec - tz, label: fmt ? formatStrftime(dt, fmt) : formatStrftime(dt, "%b %Y") });
+        }
+        mo += mStep;
+        while (mo >= 12) { mo -= 12; yr += 1; }
+      }
+      return out;
+    }
+
+    if (approx >= 12 * 3600) {
+      const dSpan = span / 86400;
+      const dSteps = [1, 2, 5, 7, 10, 14];
+      let dStep = 14;
+      for (let i = 0; i < dSteps.length; i++) {
+        if (dSpan / dSteps[i] <= n * 1.45) { dStep = dSteps[i]; break; }
+      }
+      const stepSec = dStep * 86400;
+      const startDay = Math.floor(sMin / 86400);
+      let sec = Math.floor(startDay / dStep) * stepSec;
+      for (let i = 0; i < maxTicks; i++) {
+        if (sec > sMax + 1) break;
+        if (sec >= sMin - 1) {
+          const dt = new Date(sec * 1000);
+          out.push({ value: sec - tz, label: fmt ? formatStrftime(dt, fmt) : formatStrftime(dt, "%b %e") });
+        }
+        sec += stepSec;
+      }
+      return out;
+    }
+
+    let stepSec;
+    let autoFmt;
+    let subSec = false;
+    if (approx >= 1800) {
+      const hSteps = [1, 2, 3, 4, 6, 12];
+      let hStep = 12;
+      for (let i = 0; i < hSteps.length; i++) {
+        if ((span / 3600) / hSteps[i] <= n * 1.45) { hStep = hSteps[i]; break; }
+      }
+      stepSec = hStep * 3600;
+      autoFmt = "%H:%M";
+    } else if (approx >= 30) {
+      const minSteps = [1, 2, 5, 10, 15, 30];
+      let minStep = 30;
+      for (let i = 0; i < minSteps.length; i++) {
+        if ((span / 60) / minSteps[i] <= n * 1.45) { minStep = minSteps[i]; break; }
+      }
+      stepSec = minStep * 60;
+      autoFmt = "%H:%M";
+    } else if (approx >= 0.5) {
+      const secSteps = [1, 2, 5, 10, 15, 30];
+      let sStep = 30;
+      for (let i = 0; i < secSteps.length; i++) {
+        if (span / secSteps[i] <= n * 1.45) { sStep = secSteps[i]; break; }
+      }
+      stepSec = sStep;
+      autoFmt = "%H:%M:%S";
+    } else {
+      stepSec = niceStep(span, n);
+      autoFmt = "%H:%M:%S";
+      subSec = true;
+    }
+
+    let sec = Math.ceil((sMin - 1e-6 * stepSec) / stepSec) * stepSec;
+    for (let i = 0; i < maxTicks; i++) {
+      if (sec > sMax + 1e-6 * stepSec) break;
+      if (sec >= sMin - 1e-6 * stepSec) {
+        const dt = new Date(sec * 1000);
+        let lbl;
+        if (fmt) {
+          lbl = formatStrftime(dt, fmt);
+        } else if (subSec) {
+          lbl = formatStrftime(dt, autoFmt) + "." + pad3(dt.getUTCMilliseconds());
+        } else {
+          lbl = formatStrftime(dt, autoFmt);
+        }
+        out.push({ value: sec - tz, label: lbl });
+      }
+      sec += stepSec;
+    }
+    return out;
+  }
+
+  function computeNiceTicks(lo, hi, scale, targetTicks, tzOffset, dateFmt) {
+    const kind = (scale && scale.kind) ? scale.kind : "linear";
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) return [];
+
+    if (kind === "datetime") {
+      return computeDateTicks(lo, hi, targetTicks, tzOffset, dateFmt);
+    }
+
+    if (kind === "categorical" && scale && Array.isArray(scale.labels)) {
+      const iMin = Math.max(0, Math.ceil(Math.min(lo, hi) - 1e-6));
+      const iMax = Math.min(scale.labels.length - 1, Math.floor(Math.max(lo, hi) + 1e-6));
+      if (iMin > iMax) return [];
+      const stride = Math.max(1, Math.ceil((iMax - iMin + 1) / Math.max(2, targetTicks || 6)));
+      const out = [];
+      for (let i = iMin; i <= iMax; i += stride) {
+        out.push({ value: i, label: String(scale.labels[i]) });
+      }
+      return out;
+    }
+
+    if (kind === "log") {
+      const base = (scale && Number.isFinite(scale.base) && scale.base > 1) ? scale.base : 10;
+      let vMin = Math.min(lo, hi);
+      let vMax = Math.max(lo, hi);
+      if (vMax <= 0) return [];
+      if (vMin <= 0) vMin = vMax / Math.pow(base, 6);
+      const eMin = Math.log(vMin) / Math.log(base);
+      const eMax = Math.log(vMax) / Math.log(base);
+      const decades = eMax - eMin;
+      if (decades >= 1.5) {
+        const eStep = Math.max(1, Math.ceil(decades / Math.max(2, targetTicks || 5)));
+        const kStart = Math.ceil((eMin - 1e-9) / eStep) * eStep;
+        const kEnd = Math.floor(eMax + 1e-9);
+        const out = [];
+        for (let k = kStart, cnt = 0; k <= kEnd && cnt < 40; k += eStep, cnt++) {
+          const val = Math.pow(base, k);
+          let lbl;
+          if (Math.abs(base - 10) < 1e-9) {
+            lbl = (k >= -2 && k <= 3) ? fmtNum(val, val) : ("10" + toSuperscript(k));
+          } else {
+            lbl = fmtNum(base, 1) + toSuperscript(k);
+          }
+          out.push({ value: val, label: lbl });
+        }
+        return out;
+      }
+      // Narrow log range (< 1.5 decades): 1-2-5 nice ticks
+      const step = niceStep(vMax - vMin, targetTicks);
+      const kStart = Math.ceil((vMin - 1e-9 * step) / step);
+      const kEnd = Math.floor((vMax + 1e-9 * step) / step);
+      const out = [];
+      for (let k = kStart, cnt = 0; k <= kEnd && cnt < 40; k++, cnt++) {
+        const val = k * step;
+        if (val > 0) out.push({ value: val, label: fmtNum(val, step) });
+      }
+      return out;
+    }
+
+    const vMin = Math.min(lo, hi);
+    const vMax = Math.max(lo, hi);
+    const span = vMax - vMin;
+    if (!Number.isFinite(span) || span <= 0) return [];
+    const step = niceStep(span, targetTicks);
+    const kStart = Math.ceil((vMin - 1e-9 * step) / step);
+    const kEnd = Math.floor((vMax + 1e-9 * step) / step);
+    const isLat = (kind === "sine_lat" || kind === "mercator_lat");
+    const out = [];
+    for (let k = kStart, cnt = 0; k <= kEnd && cnt < 40; k++, cnt++) {
+      const val = Math.abs(k * step) < 1e-12 * step ? 0 : (k * step);
+      let lbl = fmtNum(val, step);
+      if (isLat) lbl += "\u00b0";
+      out.push({ value: val, label: lbl });
+    }
+    return out;
+  }
+
+  function svgEl(tag, attrs, text) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const k in attrs) {
+      if (attrs[k] !== null && attrs[k] !== undefined && attrs[k] !== "") {
+        el.setAttribute(k, String(attrs[k]));
+      }
+    }
+    if (text !== undefined) el.textContent = text;
+    return el;
+  }
+
+  function tickEndpointsJs(pos, size, dir, posOut) {
+    const sign = posOut ? 1 : -1;
+    if (dir === "in") return [pos - sign * size, pos];
+    if (dir === "inout") return [pos - 0.5 * sign * size, pos + 0.5 * sign * size];
+    return [pos, pos + sign * size];
+  }
+
+  function updateDynamicTicks(ax) {
+    if (!ax || !ax.dynamic_ticks || ax.is_3d || !ax.tick_geom) return;
+    const v = view2d.get(ax.axes_id);
+    if (!v) return;
+    const isTransformed = Math.abs(v.zx - 1) > 1e-5 || Math.abs(v.zy - 1) > 1e-5 || Math.abs(v.tx) > 0.05 || Math.abs(v.ty) > 0.05;
+    const staticTicksX = svg.querySelector('[data-mp-static-ticks-x="' + ax.axes_id + '"]');
+    const staticTicksY = svg.querySelector('[data-mp-static-ticks-y="' + ax.axes_id + '"]');
+    const staticGrid = svg.querySelector('[data-mp-static-grid="' + ax.axes_id + '"]');
+    const dynTicks = svg.querySelector('[data-mp-dyn-ax="' + ax.axes_id + '"]');
+    const dynGrid = svg.querySelector('[data-mp-dyn-grid="' + ax.axes_id + '"]');
+
+    if (!isTransformed) {
+      if (staticTicksX) staticTicksX.style.display = "";
+      if (staticTicksY) staticTicksY.style.display = "";
+      if (staticGrid) staticGrid.style.display = "";
+      if (dynTicks) while (dynTicks.firstChild) dynTicks.removeChild(dynTicks.firstChild);
+      if (dynGrid) while (dynGrid.firstChild) dynGrid.removeChild(dynGrid.firstChild);
+      return;
+    }
+
+    if (staticTicksX) staticTicksX.style.display = "none";
+    if (staticTicksY) staticTicksY.style.display = "none";
+    if (staticGrid) staticGrid.style.display = "none";
+    if (dynTicks) while (dynTicks.firstChild) dynTicks.removeChild(dynTicks.firstChild);
+    if (dynGrid) while (dynGrid.firstChild) dynGrid.removeChild(dynGrid.firstChild);
+
+    const pb = ax.plot_box;
+    const g = ax.tick_geom;
+    const pBL = svg0ToData(ax, (pb.x - v.tx) / v.zx, (pb.y + pb.height - v.ty) / v.zy);
+    const pTR = svg0ToData(ax, (pb.x + pb.width - v.tx) / v.zx, (pb.y - v.ty) / v.zy);
+    const targetX = Math.max(2, Math.min(8, Math.round(pb.width / ((ax.xscale && ax.xscale.kind === "datetime") ? 58 : 44))));
+    const targetY = Math.max(2, Math.min(8, Math.round(pb.height / 32)));
+
+    const xTicks = computeNiceTicks(pBL.x, pTR.x, ax.xscale, targetX, ax.x_tz_offset, ax.x_date_fmt);
+    const yTicks = computeNiceTicks(pBL.y, pTR.y, ax.yscale, targetY, ax.y_tz_offset, ax.y_date_fmt);
+
+    const tickFrag = dynTicks ? document.createDocumentFragment() : null;
+    const gridFrag = dynGrid ? document.createDocumentFragment() : null;
+    const refY = 0.5 * (ax.y_bounds[0] + ax.y_bounds[1]);
+    const refX = 0.5 * (ax.x_bounds[0] + ax.x_bounds[1]);
+
+    // X dynamic ticks & gridlines
+    const xPosList = [];
+    for (let i = 0; i < xTicks.length; i++) {
+      const sp0 = dataToSvg0(ax, xTicks[i].value, refY);
+      const px = v.tx + v.zx * sp0.x;
+      if (Number.isFinite(px) && px >= pb.x - 0.5 && px <= pb.x + pb.width + 0.5) {
+        xPosList.push({ px: px, label: xTicks[i].label });
+      }
+    }
+    xPosList.sort(function(a, b) { return a.px - b.px; });
+
+    const xOnTop = ax.x_tick_side === "top";
+    const xTickOut = (g.x_tick_width > 0 && g.x_tick_dir !== "in") ? g.x_tick_len : 0;
+    const fsX = ax.x_tick_font_size || 8;
+    const rotX = g.tick_rotation_x || 0;
+    const cosX = Math.abs(Math.cos(rotX * Math.PI / 180));
+    const anchorY = xOnTop
+      ? (g.x_tick_y - xTickOut - g.tick_pad - 0.5 * fsX * cosX)
+      : (g.x_tick_y + xTickOut + g.tick_pad + 0.5 * fsX * cosX);
+    let xAnchor = "middle";
+    if (rotX > 1e-6) xAnchor = xOnTop ? "end" : "start";
+    else if (rotX < -1e-6) xAnchor = xOnTop ? "start" : "end";
+
+    let lastXLabelRight = -Infinity;
+    for (let i = 0; i < xPosList.length; i++) {
+      const item = xPosList[i];
+      if (gridFrag && g.grid_x) {
+        gridFrag.appendChild(svgEl("line", {
+          x1: item.px.toFixed(2), y1: pb.y.toFixed(2),
+          x2: item.px.toFixed(2), y2: (pb.y + pb.height).toFixed(2),
+          stroke: g.grid_color, "stroke-width": g.grid_linewidth.toFixed(2),
+          "stroke-opacity": g.grid_alpha < 0.999 ? g.grid_alpha.toFixed(3) : null,
+          "stroke-dasharray": g.grid_dasharray || null
+        }));
+      }
+      if (tickFrag) {
+        if (g.x_tick_len > 0 && g.x_tick_width > 0) {
+          const ends = tickEndpointsJs(g.x_tick_y, g.x_tick_len, g.x_tick_dir, !xOnTop);
+          tickFrag.appendChild(svgEl("line", {
+            x1: item.px.toFixed(2), y1: ends[0].toFixed(2),
+            x2: item.px.toFixed(2), y2: ends[1].toFixed(2),
+            stroke: ax.x_tick_color, "stroke-width": g.x_tick_width.toFixed(2)
+          }));
+        }
+        if (ax.show_x_ticklabels && item.label) {
+          const estW = item.label.length * fsX * 0.56 + 4;
+          const canDraw = Math.abs(rotX) > 1e-6 || (item.px - 0.5 * estW >= lastXLabelRight);
+          if (canDraw) {
+            const attrs = {
+              x: item.px.toFixed(2), y: anchorY.toFixed(2),
+              "font-size": fsX.toFixed(2), "font-family": ax.x_tick_font_family,
+              fill: ax.x_tick_color, "text-anchor": xAnchor, "dominant-baseline": "central"
+            };
+            if (Math.abs(rotX) > 1e-6) {
+              attrs.transform = "rotate(" + rotX.toFixed(2) + ", " + item.px.toFixed(2) + ", " + anchorY.toFixed(2) + ")";
+            }
+            tickFrag.appendChild(svgEl("text", attrs, item.label));
+            lastXLabelRight = item.px + 0.5 * estW;
+          }
+        }
+      }
+    }
+
+    // Y dynamic ticks & gridlines
+    const yPosList = [];
+    for (let i = 0; i < yTicks.length; i++) {
+      const sp0 = dataToSvg0(ax, refX, yTicks[i].value);
+      const py = v.ty + v.zy * sp0.y;
+      if (Number.isFinite(py) && py >= pb.y - 0.5 && py <= pb.y + pb.height + 0.5) {
+        yPosList.push({ py: py, label: yTicks[i].label });
+      }
+    }
+    yPosList.sort(function(a, b) { return a.py - b.py; });
+
+    const yOnRight = ax.y_tick_side === "right";
+    const yTickOut = (g.y_tick_width > 0 && g.y_tick_dir !== "in") ? g.y_tick_len : 0;
+    const fsY = ax.y_tick_font_size || ax.x_tick_font_size || 8;
+    const rotY = g.tick_rotation_y || 0;
+    const yColor = ax.y_tick_color || ax.x_tick_color;
+    const labelX = yOnRight ? (g.y_tick_x + yTickOut + g.tick_pad) : (g.y_tick_x - yTickOut - g.tick_pad);
+    const yAnchor = yOnRight ? "start" : "end";
+
+    let lastYLabelBottom = -Infinity;
+    for (let i = 0; i < yPosList.length; i++) {
+      const item = yPosList[i];
+      if (gridFrag && g.grid_y) {
+        gridFrag.appendChild(svgEl("line", {
+          x1: pb.x.toFixed(2), y1: item.py.toFixed(2),
+          x2: (pb.x + pb.width).toFixed(2), y2: item.py.toFixed(2),
+          stroke: g.grid_color, "stroke-width": g.grid_linewidth.toFixed(2),
+          "stroke-opacity": g.grid_alpha < 0.999 ? g.grid_alpha.toFixed(3) : null,
+          "stroke-dasharray": g.grid_dasharray || null
+        }));
+      }
+      if (tickFrag) {
+        if (g.y_tick_len > 0 && g.y_tick_width > 0) {
+          const ends = tickEndpointsJs(g.y_tick_x, g.y_tick_len, g.y_tick_dir, yOnRight);
+          tickFrag.appendChild(svgEl("line", {
+            x1: ends[0].toFixed(2), y1: item.py.toFixed(2),
+            x2: ends[1].toFixed(2), y2: item.py.toFixed(2),
+            stroke: yColor, "stroke-width": g.y_tick_width.toFixed(2)
+          }));
+        }
+        if (ax.show_y_ticklabels && item.label) {
+          const canDraw = (item.py - 0.55 * fsY >= lastYLabelBottom);
+          if (canDraw) {
+            const attrs = {
+              x: labelX.toFixed(2), y: item.py.toFixed(2),
+              "font-size": fsY.toFixed(2), "font-family": ax.x_tick_font_family,
+              fill: yColor, "text-anchor": yAnchor, "dominant-baseline": "central"
+            };
+            if (Math.abs(rotY) > 1e-6) {
+              attrs.transform = "rotate(" + rotY.toFixed(2) + ", " + labelX.toFixed(2) + ", " + item.py.toFixed(2) + ")";
+            }
+            tickFrag.appendChild(svgEl("text", attrs, item.label));
+            lastYLabelBottom = item.py + 0.55 * fsY;
+          }
+        }
+      }
+    }
+
+    if (dynGrid && gridFrag) dynGrid.appendChild(gridFrag);
+    if (dynTicks && tickFrag) dynTicks.appendChild(tickFrag);
+  }
+
+  function fmtVal(v, s, dateFmt, tzOffset) {
     if (!Number.isFinite(v)) return "NaN";
     if (s && s.kind === "categorical" && Array.isArray(s.labels)) {
       const idx = Math.round(v);
@@ -750,7 +1233,10 @@
     }
     if (s && s.kind === "datetime") {
       try {
-        return new Date(v * 1000).toISOString().slice(0, 19).replace("T", " ");
+        const tz = Number.isFinite(tzOffset) ? tzOffset : 0;
+        const d = new Date((v + tz) * 1000);
+        if (dateFmt) return formatStrftime(d, dateFmt);
+        return d.toISOString().slice(0, 19).replace("T", " ");
       } catch (_) {}
     }
     const av = Math.abs(v);
@@ -776,13 +1262,17 @@
 
   function apply2dTransform(axesId) {
     const v = view2d.get(axesId);
+    if (!v) return;
     const layer = svg.querySelector('[data-mp-zoom-layer="' + axesId + '"]');
-    if (!v || !layer) return;
-    if (Math.abs(v.zx - 1) < 1e-6 && Math.abs(v.zy - 1) < 1e-6 && Math.abs(v.tx) < 1e-4 && Math.abs(v.ty) < 1e-4) {
-      layer.removeAttribute("transform");
-    } else {
-      layer.setAttribute("transform", "translate(" + v.tx.toFixed(3) + "," + v.ty.toFixed(3) + ") scale(" + v.zx.toFixed(5) + "," + v.zy.toFixed(5) + ")");
+    if (layer) {
+      if (Math.abs(v.zx - 1) < 1e-6 && Math.abs(v.zy - 1) < 1e-6 && Math.abs(v.tx) < 1e-4 && Math.abs(v.ty) < 1e-4) {
+        layer.removeAttribute("transform");
+      } else {
+        layer.setAttribute("transform", "translate(" + v.tx.toFixed(3) + "," + v.ty.toFixed(3) + ") scale(" + v.zx.toFixed(5) + "," + v.zy.toFixed(5) + ")");
+      }
     }
+    const ax = axes2dById.get(axesId);
+    if (ax) updateDynamicTicks(ax);
   }
 
   function update2dStatus(ax) {
@@ -793,7 +1283,7 @@
     const p1 = svg0ToData(ax, (pb.x + pb.width - v.tx) / v.zx, (pb.y - v.ty) / v.zy);
     const isZoomed = Math.abs(v.zx - 1) > 1e-3 || Math.abs(v.zy - 1) > 1e-3 || Math.abs(v.tx) > 0.1 || Math.abs(v.ty) > 0.1;
     if (isZoomed) {
-      statusEl.textContent = "x: [" + fmtVal(p0.x, ax.xscale) + ", " + fmtVal(p1.x, ax.xscale) + "]  y: [" + fmtVal(p0.y, ax.yscale) + ", " + fmtVal(p1.y, ax.yscale) + "] (" + v.zx.toFixed(1) + "x)";
+      statusEl.textContent = "x: [" + fmtVal(p0.x, ax.xscale, ax.x_date_fmt, ax.x_tz_offset) + ", " + fmtVal(p1.x, ax.xscale, ax.x_date_fmt, ax.x_tz_offset) + "]  y: [" + fmtVal(p0.y, ax.yscale, ax.y_date_fmt, ax.y_tz_offset) + ", " + fmtVal(p1.y, ax.yscale, ax.y_date_fmt, ax.y_tz_offset) + "] (" + v.zx.toFixed(1) + "x)";
     } else {
       statusEl.textContent = defaultHint;
     }
@@ -952,13 +1442,13 @@
       if (best) {
         const lbl = best.series.label ? best.series.label : ("Series " + (best.series.series_idx + 1));
         html += "<div><span class=\"mp-swatch-dot\" style=\"background:" + escapeHtml(best.series.color) + "\"></span><b>" +
-          escapeHtml(lbl) + "</b>: (" + escapeHtml(fmtVal(best.x, best.sx)) + ", " + escapeHtml(fmtVal(best.y, best.sy)) + ")</div>";
+          escapeHtml(lbl) + "</b>: (" + escapeHtml(fmtVal(best.x, best.sx, ax.x_date_fmt, ax.x_tz_offset)) + ", " + escapeHtml(fmtVal(best.y, best.sy, ax.y_date_fmt, ax.y_tz_offset)) + ")</div>";
       }
       if (ax.projection === "polar") {
         const deg = (dataPt.x * 180 / Math.PI).toFixed(1);
         html += "<div><b>\u03b8:</b> " + escapeHtml(fmtVal(dataPt.x, ax.xscale)) + " rad (" + deg + "\u00b0) &nbsp;<b>r:</b> " + escapeHtml(fmtVal(dataPt.y, ax.yscale)) + "</div>";
       } else {
-        html += "<div><b>x:</b> " + escapeHtml(fmtVal(dataPt.x, ax.xscale)) + " &nbsp;<b>y:</b> " + escapeHtml(fmtVal(dataPt.y, ax.yscale)) + "</div>";
+        html += "<div><b>x:</b> " + escapeHtml(fmtVal(dataPt.x, ax.xscale, ax.x_date_fmt, ax.x_tz_offset)) + " &nbsp;<b>y:</b> " + escapeHtml(fmtVal(dataPt.y, ax.yscale, ax.y_date_fmt, ax.y_tz_offset)) + "</div>";
       }
       if (ax.twin_x) {
         const y2 = twinValueAt(ax, ax.twin_x, sx0, sy0, true);
@@ -982,11 +1472,11 @@
     if (statusEl) {
       if (best) {
         const lbl = best.series.label ? best.series.label : ("Series " + (best.series.series_idx + 1));
-        statusEl.textContent = lbl + " (" + fmtVal(best.x, best.sx) + ", " + fmtVal(best.y, best.sy) + ")";
+        statusEl.textContent = lbl + " (" + fmtVal(best.x, best.sx, ax.x_date_fmt, ax.x_tz_offset) + ", " + fmtVal(best.y, best.sy, ax.y_date_fmt, ax.y_tz_offset) + ")";
       } else if (ax.projection === "polar") {
         statusEl.textContent = "\u03b8=" + (dataPt.x * 180 / Math.PI).toFixed(1) + "\u00b0, r=" + fmtVal(dataPt.y, ax.yscale);
       } else {
-        statusEl.textContent = "x=" + fmtVal(dataPt.x, ax.xscale) + ", y=" + fmtVal(dataPt.y, ax.yscale);
+        statusEl.textContent = "x=" + fmtVal(dataPt.x, ax.xscale, ax.x_date_fmt, ax.x_tz_offset) + ", y=" + fmtVal(dataPt.y, ax.yscale, ax.y_date_fmt, ax.y_tz_offset);
       }
     }
   });
@@ -1572,6 +2062,12 @@
     clone.removeAttribute("data-mp-svg");
     const zoomLayers = clone.querySelectorAll("[data-mp-zoom-layer]");
     for (let i = 0; i < zoomLayers.length; i++) zoomLayers[i].removeAttribute("transform");
+    const dynGroups = clone.querySelectorAll("[data-mp-dyn-ax],[data-mp-dyn-grid]");
+    for (let i = 0; i < dynGroups.length; i++) {
+      while (dynGroups[i].firstChild) dynGroups[i].removeChild(dynGroups[i].firstChild);
+    }
+    const staticGroups = clone.querySelectorAll("[data-mp-static-ticks-x],[data-mp-static-ticks-y],[data-mp-static-grid]");
+    for (let i = 0; i < staticGroups.length; i++) staticGroups[i].style.display = "";
     const hidden3d = clone.querySelectorAll("[data-mp-3d-svg]");
     for (let i = 0; i < hidden3d.length; i++) {
       hidden3d[i].style.display = include3dStatic ? "" : "none";

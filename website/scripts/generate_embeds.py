@@ -13,8 +13,10 @@ Verifies:
 
 from __future__ import annotations
 
+import datetime as dt
 import re
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
@@ -96,25 +98,102 @@ def build_volcano_embed() -> str:
 
 
 def build_signal_embed() -> str:
+    start = dt.date(2024, 1, 1)
+    dates = [start + dt.timedelta(days=2 * i) for i in range(180)]
     t = np.linspace(0.0, 12.0, 180)
     s_core = 1.05 * np.sin(1.25 * t) * np.exp(-0.11 * t) + 0.12 * np.cos(3.4 * t)
     s_aux = 0.82 * np.cos(1.10 * t - 0.55) * np.exp(-0.08 * t) - 0.08 * np.sin(2.8 * t)
     s_ref = 0.52 * np.sin(0.85 * t + 0.9) * np.exp(-0.04 * t)
 
     fig, ax = pt.subplots(figsize=(5.4, 3.7), theme="dark")
-    ax.plot(t, s_core, color=COPPER, lw=2.1, label="Sensor A (core)")
-    ax.plot(t, s_aux, color=TEAL, lw=2.0, label="Sensor B (aux)")
-    ax.plot(t, s_ref, color=AMBER, lw=1.8, ls="--", label="Reference model")
+    ax.plot(dates, s_core, color=COPPER, lw=2.1, label="Sensor A (core)")
+    ax.plot(dates, s_aux, color=TEAL, lw=2.0, label="Sensor B (aux)")
+    ax.plot(dates, s_ref, color=AMBER, lw=1.8, ls="--", label="Reference model")
     ax.legend(loc="ur", frameon=True)
     ax.format(
-        title="Multi-channel damped response",
-        xlabel="Time (s)",
+        title="DateTime telemetry (zoom for live ticks)",
+        xlabel="Date (2024)",
         ylabel="Amplitude (mV)",
-        xlim=(0.0, 12.0),
+        xlocator=pt.DateLocator(count=4),
+        xformatter="%b %Y",
         ylim=(-1.15, 1.35),
         grid=True,
     )
     return fig.to_embed_html()
+
+
+def build_smart_defaults_svg() -> str:
+    fig, axs = pt.subplots(
+        nrows=1,
+        ncols=3,
+        figsize=(10.2, 3.1),
+        theme="dark",
+        share=False,
+        wspace=0.45,
+    )
+
+    # (a) Auto-contrast cell labels on viridis
+    mat = np.array(
+        [
+            [0.95, 0.78, 0.42, 0.16],
+            [0.78, 0.91, 0.61, 0.24],
+            [0.42, 0.61, 0.88, 0.53],
+            [0.16, 0.24, 0.53, 0.08],
+        ]
+    )
+    axs[0].heatmap(
+        mat,
+        cmap="viridis",
+        vmin=0.0,
+        vmax=1.0,
+        labels=True,
+        labels_kw={"fmt": ".2f", "fontsize": 8.0},
+    )
+    axs[0].format(
+        title="Auto-contrast labels",
+        xticks=[0, 1, 2, 3],
+        xticklabels=["T2m", "RH", "Wind", "SLP"],
+        yticks=[0, 1, 2, 3],
+        yticklabels=["T2m", "RH", "Wind", "SLP"],
+        grid=False,
+    )
+
+    # (b) Tufte range frame (xbounds / ybounds)
+    xs = np.linspace(0.6, 9.4, 18)
+    ys = 0.85 * xs + 0.55 * np.sin(xs) + 0.6
+    inside = (xs >= 2.0) & (xs <= 8.0) & (ys >= 1.8) & (ys <= 8.2)
+    axs[1].plot(xs, ys, color="#9e9289", lw=1.4)
+    axs[1].scatter(xs[inside], ys[inside], color=TEAL, s=26, label="In bounds")
+    axs[1].scatter(xs[~inside], ys[~inside], color=COPPER, s=30, marker="D", label="Visible outside")
+    axs[1].format(
+        title="Tufte xbounds / ybounds",
+        xlabel="x [spine: 2..8]",
+        ylabel="y [spine: 2..8]",
+        xbounds=(2.0, 8.0),
+        ybounds=(2.0, 8.0),
+        spines=("bottom", "left"),
+        grid=False,
+    )
+
+    # (c) Cyclic _s colormap shift (twilight vs twilight_s)
+    phi = np.linspace(-np.pi, np.pi, 96)
+    yy = np.linspace(0.0, 1.0, 12)
+    pp, _ = np.meshgrid(phi, yy)
+    axs[2].pcolormesh(phi, np.linspace(0.55, 1.0, 12), pp, cmap="twilight", vmin=-np.pi, vmax=np.pi)
+    axs[2].pcolormesh(phi, np.linspace(0.0, 0.45, 12), pp, cmap="twilight_s", vmin=-np.pi, vmax=np.pi)
+    axs[2].format(
+        title="Cyclic twilight vs twilight_s",
+        xlabel="Phase (rad)",
+        xticks=[-np.pi, 0.0, np.pi],
+        xticklabels=["-π", "0", "+π"],
+        yticks=[0.225, 0.775],
+        yticklabels=["twilight_s", "twilight"],
+        grid=False,
+    )
+
+    svg = fig.to_svg()
+    ET.fromstring(svg)
+    return svg
 
 
 def verify_embeds(embeds: dict[str, str]) -> None:
@@ -152,6 +231,11 @@ def main() -> int:
     verify_embeds(embeds)
     for fname, html in embeds.items():
         (OUT_DIR / fname).write_text(html, encoding="utf-8")
+
+    plate_path = REPO_ROOT / "website" / "public" / "generated" / "smart_defaults_plate.svg"
+    plate_svg = build_smart_defaults_svg()
+    plate_path.write_text(plate_svg, encoding="utf-8")
+    print(f"  [ok] {plate_path.name}: {len(plate_svg):,} bytes")
     return 0
 
 

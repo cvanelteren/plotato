@@ -240,6 +240,9 @@ int main(void) {
 
   <p>
     To save your current settings, call <code>plt.rc.save("~/.plotatorc")</code>.
+    To load custom house or journal fonts at runtime across SVG, CPU PNG, WGPU, and PDF, call{" "}
+    <code>plt.register_fonts("./fonts")</code> (or <code>plotato::register_font_dir</code> in Rust
+    and <code>register_font_dir!</code> in Julia).
     To use the built-in defaults in CI, set <code>PLOTATO_NO_RC=1</code> before you import Plotato.
   </p>
   <details>
