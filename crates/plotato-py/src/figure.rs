@@ -14,21 +14,24 @@ use crate::parse::{
 };
 use numpy::{PyArray1, PyArray3, PyArrayMethods, PyReadonlyArray1};
 use plotato_core::{
-    AbcConfig, AbcLocation, AnnotationSpec, AxesProjection, AxesSpec, BackendKind, BeeswarmConfig,
-    BifurcationConfig, BlandAltmanConfig, BoxGroupData, Camera3D, CardSpec, CelestialFrame,
-    ChordConfig, ColorNorm, ColorbarExtend, ColorbarInset, ColorbarInsetLoc, CurvedQuiverConfig,
-    FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry, GeoProjection, GridCell,
-    GridSpec, GroupedBoxConfig, GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, InsetSpec,
-    IntegratorKind, PanelSpec, ParallelCoordsConfig, PatchSpec, QqPlotConfig, RadarConfig,
-    RaincloudConfig, RenderOptions, RidgelineConfig, SankeyAlign, SankeyConfig, SankeyFlow,
-    SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpineOffset, StabilityKind, StepMode,
-    TernaryConfig, TrajectoryConfig, TreemapConfig, TwinKind, ViolinGroupData, VolcanoConfig,
-    WcsBeamSpec, WcsOverlaySpec, WcsScalebarSpec, WcsSip, WcsSpec, WcsTickFormat, add_curved_arrow,
-    add_rounded_rect, apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card,
-    apply_chord, apply_curved_quiver, apply_fixed_points, apply_forest, apply_grouped_boxplot,
-    apply_grouped_violin, apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud,
-    apply_ridgeline, apply_sankey, apply_ternary_frame, apply_trajectory, apply_treemap,
-    apply_volcano, barycentric_to_cartesian as core_barycentric_to_cartesian,
+    AbcConfig, AbcLocation, AnnotationSpec, AxesProjection, AxesSpec, BackendKind, BasemapPreset,
+    BeeswarmConfig, BifurcationConfig, BlandAltmanConfig, BoxGroupData, Camera3D, CardSpec,
+    CelestialFrame, ChordConfig, ChoroplethConfig, ColorNorm, ColorbarExtend, ColorbarInset,
+    ColorbarInsetLoc, CurvedQuiverConfig, FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig,
+    ForestEntry, GeoProjection, GeoScalebarConfig, GreatCircleConfig, GridCell, GridSpec,
+    GroupedBoxConfig, GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, InsetSpec,
+    IntegratorKind, NorthArrowConfig, PanelSpec, ParallelCoordsConfig, PatchSpec, QqPlotConfig,
+    RadarConfig, RaincloudConfig, RenderOptions, RidgelineConfig, SankeyAlign, SankeyConfig,
+    SankeyFlow, ScalebarUnit, SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpineOffset,
+    StabilityKind, StepMode, TernaryConfig, TissotConfig, TrajectoryConfig, TreemapConfig,
+    TwinKind, ViolinGroupData, VolcanoConfig, WcsBeamSpec, WcsOverlaySpec, WcsScalebarSpec, WcsSip,
+    WcsSpec, WcsTickFormat, add_curved_arrow, add_rounded_rect, apply_beeswarm_with_theme,
+    apply_bifurcation, apply_bland_altman, apply_card, apply_chord, apply_country_choropleth,
+    apply_curved_quiver, apply_fixed_points, apply_forest, apply_geo_scalebar,
+    apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot, apply_grouped_violin,
+    apply_north_arrow, apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud,
+    apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot, apply_trajectory,
+    apply_treemap, apply_volcano, barycentric_to_cartesian as core_barycentric_to_cartesian,
     barycentric_to_cartesian_slice, cartesian_to_barycentric as core_cartesian_to_barycentric,
     cartesian_to_barycentric_slice, compute_beeswarm_offsets as core_compute_beeswarm_offsets,
     compute_beeswarm_offsets_elliptical as core_compute_beeswarm_offsets_elliptical,
@@ -326,6 +329,53 @@ fn ensure_non_negative_finite(val: f64, name: &str) -> PyResult<()> {
         )));
     }
     Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_choropleth_config(
+    colormap: Option<&str>,
+    vmin: Option<f64>,
+    vmax: Option<f64>,
+    edgecolor: Option<&str>,
+    edgewidth: Option<f64>,
+    alpha: Option<f64>,
+    missing_color: Option<&str>,
+    missing_alpha: Option<f64>,
+    zorder: Option<i32>,
+    cycle: &ColorCycle,
+) -> PyResult<ChoroplethConfig> {
+    let mut cfg = ChoroplethConfig::default();
+    if let Some(cm) = colormap {
+        cfg.colormap = cm.to_string();
+    }
+    cfg.vmin = vmin;
+    cfg.vmax = vmax;
+    if let Some(ec) = edgecolor {
+        cfg.edgecolor = Some(parse_color_spec(ec, Some(cycle))?);
+    }
+    if let Some(ew) = edgewidth {
+        ensure_non_negative_finite(ew, "edgewidth")?;
+        cfg.edgewidth = ew;
+    }
+    if let Some(a) = alpha {
+        if !a.is_finite() {
+            return Err(PyValueError::new_err("alpha must be finite"));
+        }
+        cfg.alpha = a as f32;
+    }
+    if let Some(mc) = missing_color {
+        cfg.missing_color = Some(parse_color_spec(mc, Some(cycle))?);
+    }
+    if let Some(ma) = missing_alpha {
+        if !ma.is_finite() {
+            return Err(PyValueError::new_err("missing_alpha must be finite"));
+        }
+        cfg.missing_alpha = ma as f32;
+    }
+    if let Some(z) = zorder {
+        cfg.zorder = z;
+    }
+    Ok(cfg)
 }
 
 fn set_projection_center_lon(proj: &mut GeoProjection, clon: f64) {
@@ -1463,7 +1513,8 @@ impl FigureHandle {
         lake_color = None,
         innerborders = None,
         show_innerborders = None,
-        innerborders_color = None
+        innerborders_color = None,
+        basemap = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn configure_geo(
@@ -1495,6 +1546,7 @@ impl FigureHandle {
         innerborders: Option<bool>,
         show_innerborders: Option<bool>,
         innerborders_color: Option<&str>,
+        basemap: Option<&str>,
     ) -> PyResult<()> {
         if let Some(clon) = center_lon
             && !clon.is_finite()
@@ -1522,31 +1574,45 @@ impl FigureHandle {
         if let Some(step) = lat_step {
             ensure_positive_finite(step, "lat_step")?;
         }
+        let parsed_basemap = basemap
+            .map(|name| {
+                BasemapPreset::from_name(name).map_err(|e| PyValueError::new_err(e.to_string()))
+            })
+            .transpose()?;
 
         let theme_cycle = self.spec.theme.cycle.clone();
         let ax = self.axes_mut(axes_id)?;
-        let active_cycle = ax.config.cycle.as_ref().unwrap_or(&theme_cycle);
+        if !matches!(ax.projection, AxesProjection::Geo { .. }) {
+            return Err(PyValueError::new_err(format!(
+                "axes {axes_id} does not use a Geo projection"
+            )));
+        }
+        let active_cycle = ax.config.cycle.clone().unwrap_or(theme_cycle);
         let parsed_ocean = ocean_color
-            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .map(|c| parse_color_spec(c, Some(&active_cycle)))
             .transpose()?;
         let parsed_land = land_color
-            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .map(|c| parse_color_spec(c, Some(&active_cycle)))
             .transpose()?;
         let parsed_coast = coast_color
-            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .map(|c| parse_color_spec(c, Some(&active_cycle)))
             .transpose()?;
         let parsed_border = border_color
-            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .map(|c| parse_color_spec(c, Some(&active_cycle)))
             .transpose()?;
         let parsed_river = river_color
-            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .map(|c| parse_color_spec(c, Some(&active_cycle)))
             .transpose()?;
         let parsed_lake = lake_color
-            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .map(|c| parse_color_spec(c, Some(&active_cycle)))
             .transpose()?;
         let parsed_innerborders = innerborders_color
-            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .map(|c| parse_color_spec(c, Some(&active_cycle)))
             .transpose()?;
+
+        if let Some(preset) = parsed_basemap {
+            ax.apply_basemap(preset);
+        }
 
         let AxesProjection::Geo {
             projection,
@@ -1577,9 +1643,7 @@ impl FigureHandle {
             innerborders_color: ibc_field,
         } = &mut ax.projection
         else {
-            return Err(PyValueError::new_err(format!(
-                "axes {axes_id} does not use a Geo projection"
-            )));
+            unreachable!("checked Geo projection above");
         };
 
         if let Some(clon) = center_lon {
@@ -7813,6 +7877,385 @@ impl FigureHandle {
         apply_trajectory(ax, &xs, &ys, &cfg, &theme)
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
         Ok(())
+    }
+
+    pub fn set_basemap(&mut self, axes_id: usize, preset: &str) -> PyResult<()> {
+        let parsed =
+            BasemapPreset::from_name(preset).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let ax = self.axes_mut(axes_id)?;
+        ax.apply_basemap(parsed);
+        Ok(())
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        codes,
+        values,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        edgecolor = None,
+        edgewidth = None,
+        alpha = None,
+        missing_color = None,
+        missing_alpha = None,
+        zorder = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_country_choropleth(
+        &mut self,
+        axes_id: usize,
+        codes: Vec<String>,
+        values: Vec<f64>,
+        colormap: Option<&str>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        edgecolor: Option<&str>,
+        edgewidth: Option<f64>,
+        alpha: Option<f64>,
+        missing_color: Option<&str>,
+        missing_alpha: Option<f64>,
+        zorder: Option<i32>,
+    ) -> PyResult<(f64, f64)> {
+        if codes.len() != values.len() {
+            return Err(PyValueError::new_err(format!(
+                "country_choropleth codes ({}) and values ({}) must have equal length",
+                codes.len(),
+                values.len()
+            )));
+        }
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let cfg = build_choropleth_config(
+            colormap,
+            vmin,
+            vmax,
+            edgecolor,
+            edgewidth,
+            alpha,
+            missing_color,
+            missing_alpha,
+            zorder,
+            &cycle,
+        )?;
+        let pairs: Vec<(&str, f64)> = codes
+            .iter()
+            .map(String::as_str)
+            .zip(values.iter().copied())
+            .collect();
+        let ax = self.axes_mut(axes_id)?;
+        apply_country_choropleth(ax, &pairs, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        geojson,
+        value_property,
+        colormap = None,
+        vmin = None,
+        vmax = None,
+        edgecolor = None,
+        edgewidth = None,
+        alpha = None,
+        missing_color = None,
+        missing_alpha = None,
+        zorder = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_geojson_choropleth(
+        &mut self,
+        axes_id: usize,
+        geojson: &str,
+        value_property: &str,
+        colormap: Option<&str>,
+        vmin: Option<f64>,
+        vmax: Option<f64>,
+        edgecolor: Option<&str>,
+        edgewidth: Option<f64>,
+        alpha: Option<f64>,
+        missing_color: Option<&str>,
+        missing_alpha: Option<f64>,
+        zorder: Option<i32>,
+    ) -> PyResult<(f64, f64)> {
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let cfg = build_choropleth_config(
+            colormap,
+            vmin,
+            vmax,
+            edgecolor,
+            edgewidth,
+            alpha,
+            missing_color,
+            missing_alpha,
+            zorder,
+            &cycle,
+        )?;
+        let ax = self.axes_mut(axes_id)?;
+        apply_geojson_choropleth(ax, geojson, value_property, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        lon0,
+        lat0,
+        lon1,
+        lat1,
+        color = None,
+        linewidth = None,
+        linestyle = None,
+        alpha = None,
+        n_points = None,
+        n_arrows = None,
+        arrow_size = None,
+        endpoint_markers = None,
+        marker_size = None,
+        label = None,
+        zorder = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_great_circle(
+        &mut self,
+        axes_id: usize,
+        lon0: f64,
+        lat0: f64,
+        lon1: f64,
+        lat1: f64,
+        color: Option<&str>,
+        linewidth: Option<f64>,
+        linestyle: Option<&str>,
+        alpha: Option<f64>,
+        n_points: Option<usize>,
+        n_arrows: Option<usize>,
+        arrow_size: Option<f64>,
+        endpoint_markers: Option<bool>,
+        marker_size: Option<f64>,
+        label: Option<String>,
+        zorder: Option<i32>,
+    ) -> PyResult<f64> {
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let mut cfg = GreatCircleConfig::default();
+        if let Some(c) = color {
+            cfg.color = Some(parse_color_spec(c, Some(&cycle))?);
+        }
+        if let Some(lw) = linewidth {
+            ensure_positive_finite(lw, "linewidth")?;
+            cfg.linewidth = lw;
+        }
+        if let Some(ls) = linestyle {
+            cfg.linestyle = parse_linestyle(ls)?;
+        }
+        if let Some(a) = alpha {
+            if !a.is_finite() {
+                return Err(PyValueError::new_err("alpha must be finite"));
+            }
+            cfg.alpha = a as f32;
+        }
+        if let Some(n) = n_points {
+            cfg.n_points = n;
+        }
+        if let Some(n) = n_arrows {
+            cfg.arrows = n;
+        }
+        if let Some(sz) = arrow_size {
+            ensure_positive_finite(sz, "arrow_size")?;
+            cfg.arrow_head_length = sz;
+            cfg.arrow_head_width = sz * (5.5 / 7.5);
+        }
+        if let Some(show) = endpoint_markers {
+            cfg.show_endpoints = show;
+        }
+        if let Some(ms) = marker_size {
+            ensure_positive_finite(ms, "marker_size")?;
+            cfg.endpoint_size = ms;
+        }
+        cfg.label = label;
+        cfg.zorder = zorder;
+
+        let ax = self.axes_mut(axes_id)?;
+        apply_great_circle(ax, lon0, lat0, lon1, lat1, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        lons,
+        lats,
+        radius_km,
+        color = None,
+        edgecolor = None,
+        edgewidth = None,
+        alpha = None,
+        n_points = None,
+        zorder = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_tissot(
+        &mut self,
+        axes_id: usize,
+        lons: Vec<f64>,
+        lats: Vec<f64>,
+        radius_km: f64,
+        color: Option<&str>,
+        edgecolor: Option<&str>,
+        edgewidth: Option<f64>,
+        alpha: Option<f64>,
+        n_points: Option<usize>,
+        zorder: Option<i32>,
+    ) -> PyResult<usize> {
+        let _ = zorder;
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let mut cfg = TissotConfig::default();
+        if let Some(c) = color {
+            cfg.facecolor = Some(parse_color_spec(c, Some(&cycle))?);
+        }
+        if let Some(ec) = edgecolor {
+            cfg.edgecolor = Some(parse_color_spec(ec, Some(&cycle))?);
+        }
+        if let Some(ew) = edgewidth {
+            ensure_non_negative_finite(ew, "edgewidth")?;
+            cfg.edgewidth = ew;
+        }
+        if let Some(a) = alpha {
+            if !a.is_finite() {
+                return Err(PyValueError::new_err("alpha must be finite"));
+            }
+            cfg.alpha = a as f32;
+        }
+        if let Some(n) = n_points {
+            cfg.n_points = n;
+        }
+        let ax = self.axes_mut(axes_id)?;
+        apply_tissot(ax, &lons, &lats, radius_km, &cfg, &theme)
+            .map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        x_frac = None,
+        y_frac = None,
+        size_frac = None,
+        label = None,
+        color = None,
+        accent_color = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_north_arrow(
+        &mut self,
+        axes_id: usize,
+        x_frac: Option<f64>,
+        y_frac: Option<f64>,
+        size_frac: Option<f64>,
+        label: Option<String>,
+        color: Option<&str>,
+        accent_color: Option<&str>,
+    ) -> PyResult<()> {
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let mut cfg = NorthArrowConfig::default();
+        if let Some(x) = x_frac {
+            cfg.x = x;
+        }
+        if let Some(y) = y_frac {
+            cfg.y = y;
+        }
+        if let Some(sz) = size_frac {
+            cfg.size = sz;
+        }
+        if let Some(lbl) = label {
+            cfg.label = lbl;
+        }
+        if let Some(c) = color {
+            cfg.primary_color = Some(parse_color_spec(c, Some(&cycle))?);
+        }
+        if let Some(ac) = accent_color {
+            cfg.secondary_color = Some(parse_color_spec(ac, Some(&cycle))?);
+        }
+        let ax = self.axes_mut(axes_id)?;
+        apply_north_arrow(ax, &cfg, &theme).map_err(|e| PyValueError::new_err(e.to_string()))
+    }
+
+    #[pyo3(signature = (
+        axes_id,
+        x_frac = None,
+        y_frac = None,
+        length = None,
+        units = None,
+        color = None,
+        bg_color = None,
+        segments = None
+    ))]
+    #[allow(clippy::too_many_arguments)]
+    pub fn add_geo_scalebar(
+        &mut self,
+        axes_id: usize,
+        x_frac: Option<f64>,
+        y_frac: Option<f64>,
+        length: Option<f64>,
+        units: Option<&str>,
+        color: Option<&str>,
+        bg_color: Option<&str>,
+        segments: Option<usize>,
+    ) -> PyResult<f64> {
+        let theme = self.spec.effective_theme();
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .clone()
+            .unwrap_or_else(|| theme.cycle.clone());
+        let mut cfg = GeoScalebarConfig::default();
+        if let Some(x) = x_frac {
+            cfg.x = x;
+        }
+        if let Some(y) = y_frac {
+            cfg.y = y;
+        }
+        cfg.length = length;
+        if let Some(u) = units {
+            cfg.unit =
+                ScalebarUnit::from_name(u).map_err(|e| PyValueError::new_err(e.to_string()))?;
+        }
+        if let Some(c) = color {
+            cfg.primary_color = Some(parse_color_spec(c, Some(&cycle))?);
+        }
+        if let Some(bg) = bg_color {
+            cfg.secondary_color = Some(parse_color_spec(bg, Some(&cycle))?);
+        }
+        if let Some(s) = segments {
+            cfg.segments = s;
+        }
+        let ax = self.axes_mut(axes_id)?;
+        apply_geo_scalebar(ax, &cfg, &theme).map_err(|e| PyValueError::new_err(e.to_string()))
     }
 
     pub fn to_svg(&self, py: Python<'_>) -> PyResult<String> {
