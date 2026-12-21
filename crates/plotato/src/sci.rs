@@ -3,8 +3,12 @@
 
 use std::collections::HashSet;
 
-use plotato_core::{AxesProjection, AxesSpec, CoreError, GeoProjection, ScaleKind};
-use plotato_style::{Color, parse_color_with_cycle};
+use plotato_core::{
+    AxesProjection, AxesSpec, CoreError, GeoProjection, LabelPlacementConfig, LabelPlacementInput,
+    PlacedLabel, ScaleKind, apply_adjust_text, apply_adjust_text_with_bounds,
+};
+use plotato_layout::{AxesLayout, Rect, solve_layout};
+use plotato_style::{Color, JournalPreset, parse_color_with_cycle};
 
 use crate::{AxesHandle, Figure, PlotatoError};
 
@@ -54,6 +58,56 @@ pub use plotato_style::{expand_mhchem_in_text, format_chem_formula};
 /// [`GeoProjection::from_name`] and [`AxesHandle::geo_named`].
 pub fn builtin_geo_projections() -> &'static [&'static str] {
     GeoProjection::builtin_names()
+}
+
+/// Return all 8 canonical publication journal preset names supported by
+/// [`JournalPreset::from_name`] and [`Figure::journal_preset`].
+pub fn available_journals() -> &'static [&'static str] {
+    JournalPreset::available_names()
+}
+
+fn find_axes_layout_geometry(
+    axes: &[AxesLayout],
+    target_id: usize,
+) -> Option<(Rect, (f64, f64), (f64, f64))> {
+    for al in axes {
+        if al.axes_id == target_id {
+            return Some((al.plot_box, al.x_bounds, al.y_bounds));
+        }
+        if let Some(tx) = al.twin_x.as_deref()
+            && tx.axes_id == target_id
+        {
+            return Some((al.plot_box, al.x_bounds, tx.bounds));
+        }
+        if let Some(ty) = al.twin_y.as_deref()
+            && ty.axes_id == target_id
+        {
+            return Some((al.plot_box, ty.bounds, al.y_bounds));
+        }
+        for twin in &al.extra_twins {
+            if twin.axes_id == target_id {
+                return match twin.kind.unwrap_or(plotato_core::TwinKind::TwinX) {
+                    plotato_core::TwinKind::TwinX => Some((al.plot_box, al.x_bounds, twin.bounds)),
+                    plotato_core::TwinKind::TwinY => Some((al.plot_box, twin.bounds, al.y_bounds)),
+                };
+            }
+        }
+        for panel in &al.panels {
+            if let Some(found) =
+                find_axes_layout_geometry(std::slice::from_ref(panel.axes.as_ref()), target_id)
+            {
+                return Some(found);
+            }
+        }
+        for inset in &al.insets {
+            if let Some(found) =
+                find_axes_layout_geometry(std::slice::from_ref(inset.axes.as_ref()), target_id)
+            {
+                return Some(found);
+            }
+        }
+    }
+    None
 }
 
 fn configure_broken_axes_impl(
@@ -201,6 +255,61 @@ impl Figure {
         col_axes.sort_by_key(|&(row, _)| row);
         let ids: Vec<usize> = col_axes.into_iter().map(|(_, id)| id).collect();
         self.broken_y(&ids, segments, diagonal_slash_size, true)
+    }
+
+    /// Apply a curated publication journal layout preset (`"nature"`, `"science"`, `"pnas"`,
+    /// `"ieee"`, `"aps"`, `"cell"`, `"lancet"`, `"nejm"`) setting exact physical width
+    /// (from `columns`, e.g. `1.0`, `1.5`, `2.0`), height (from `aspect` or grid ratio),
+    /// print DPI (`300.0`), and journal typography/stroke theme in one call.
+    pub fn journal_preset(
+        &mut self,
+        name: &str,
+        columns: f64,
+        aspect: Option<f64>,
+    ) -> Result<&mut Self, PlotatoError> {
+        let preset = JournalPreset::from_name(name).ok_or_else(|| {
+            CoreError::InvalidSpec(format!(
+                "unknown journal preset `{name}`; available: {}",
+                JournalPreset::available_names().join(", ")
+            ))
+        })?;
+
+        let sum_wr: f64 = if self.spec().grid.width_ratios.is_empty() {
+            self.spec().grid.ncols.max(1) as f64
+        } else {
+            self.spec()
+                .grid
+                .width_ratios
+                .iter()
+                .copied()
+                .filter(|v| v.is_finite() && *v > 0.0)
+                .sum::<f64>()
+                .max(1.0)
+        };
+        let sum_hr: f64 = if self.spec().grid.height_ratios.is_empty() {
+            self.spec().grid.nrows.max(1) as f64
+        } else {
+            self.spec()
+                .grid
+                .height_ratios
+                .iter()
+                .copied()
+                .filter(|v| v.is_finite() && *v > 0.0)
+                .sum::<f64>()
+                .max(1.0)
+        };
+
+        let (_, width_in, height_in) = preset
+            .validate_dimensions(columns, aspect, sum_hr / sum_wr)
+            .map_err(CoreError::InvalidSpec)?;
+
+        let theme = preset.to_theme();
+        self.spec_mut().grid.inner_pad_pt = theme.inner_pad_em * theme.font_size;
+        self.spec_mut().grid.outer_pad_pt = theme.outer_pad_em * theme.font_size;
+        self.spec_mut().theme = theme;
+        self.spec_mut().dpi = preset.dpi;
+        self.spec_mut().size_in = Some((width_in, height_in));
+        Ok(self)
     }
 }
 
@@ -1016,6 +1125,53 @@ impl<'a> AxesHandle<'a> {
             &theme,
         )?)
     }
+    /// Place non-overlapping point labels on this axes using Plotato's deterministic
+    /// bounding-box collision-avoidance solver, emitting positioned annotations and
+    /// optional leader/callout arrows.
+    ///
+    /// When `obstacles` is `None` or empty, obstacle points are automatically collected
+    /// from the scatter/line series attached to this axes.
+    pub fn adjust_text(
+        &mut self,
+        labels: &[LabelPlacementInput],
+        obstacles: Option<&[(f64, f64)]>,
+        cfg: &LabelPlacementConfig,
+    ) -> Result<Vec<PlacedLabel>, PlotatoError> {
+        if labels.is_empty() {
+            return Ok(Vec::new());
+        }
+        let obs_slice = obstacles.unwrap_or(&[]);
+        let ax_id = self.axes_id;
+
+        if let Ok(layout) = solve_layout(self.spec)
+            && let Some((plot_box, x_bounds, y_bounds)) =
+                find_axes_layout_geometry(&layout.axes, ax_id)
+            && plot_box.width > 1.0
+            && plot_box.height > 1.0
+        {
+            let ax = self.spec_mut();
+            return Ok(apply_adjust_text_with_bounds(
+                ax,
+                labels,
+                obs_slice,
+                x_bounds,
+                y_bounds,
+                plot_box.width,
+                plot_box.height,
+                cfg,
+            ));
+        }
+
+        let (fallback_w, fallback_h) = self
+            .spec
+            .size_in
+            .map(|(w, h)| ((w * 72.0 * 0.78).max(72.0), (h * 72.0 * 0.75).max(72.0)))
+            .unwrap_or((240.0, 180.0));
+        let ax = self.spec_mut();
+        Ok(apply_adjust_text(
+            ax, labels, obs_slice, fallback_w, fallback_h, cfg,
+        ))
+    }
 }
 
 fn validate_logicle_params(t: f64, w: f64, m: f64, a: f64) -> Result<(), PlotatoError> {
@@ -1212,5 +1368,108 @@ mod tests {
 
         let svg = fig.to_svg().expect("svg");
         assert!(svg.contains("<svg"));
+    }
+
+    #[test]
+    fn sci_adjust_text_and_journal_preset_smoke() {
+        assert_eq!(available_journals().len(), 8);
+
+        let mut fig = subplots(1, 2);
+        fig.journal_preset("nature", 2.0, Some(2.2))
+            .expect("nature 2-col");
+        let (w_in, h_in) = fig.spec().size_in.expect("size_in set");
+        assert!((w_in - 183.0 / 25.4).abs() < 1e-12);
+        assert!((h_in - w_in / 2.2).abs() < 1e-12);
+        assert!((fig.spec().dpi - 300.0).abs() < 1e-12);
+
+        let xs: Vec<f64> = (0..12).map(|i| 0.4 + 0.02 * (i as f64)).collect();
+        let ys: Vec<f64> = (0..12).map(|i| 0.5 + 0.015 * ((i % 4) as f64)).collect();
+        let inputs: Vec<LabelPlacementInput> = xs
+            .iter()
+            .zip(ys.iter())
+            .enumerate()
+            .map(|(i, (&x, &y))| LabelPlacementInput::new(x, y, format!("G{i}")))
+            .collect();
+
+        let placed = fig
+            .axes(0)
+            .scatter(&xs, &ys, Some("Hits"))
+            .xlim(0.0, 1.0)
+            .ylim(0.0, 1.0)
+            .adjust_text(&inputs, None, &LabelPlacementConfig::default())
+            .expect("adjust_text");
+        assert_eq!(placed.len(), 12);
+
+        assert!(fig.journal_preset("nonexistent", 1.0, None).is_err());
+        assert!(fig.journal_preset("nature", 0.0, None).is_err());
+        let before_size = fig.spec().size_in;
+        assert!(fig.journal_preset("nature", 1e308, None).is_err());
+        assert!(fig.journal_preset("nature", 1.0, Some(1e308)).is_err());
+        assert_eq!(
+            fig.spec().size_in,
+            before_size,
+            "failed journal_preset must not mutate FigureSpec"
+        );
+
+        // Bare 5x3 axes: 6 coincident labels at (0.5, 0.5) separate cleanly across [0, 1],
+        // and out-of-frame (10, 20) label clamps strictly inside [0, 1].
+        let mut bare = subplots(1, 1);
+        bare.size_in(5.0, 3.0);
+        let bare_inputs: Vec<LabelPlacementInput> = (0..6)
+            .map(|i| LabelPlacementInput::new(0.5, 0.5, format!("B{i}")))
+            .collect();
+        let bare_placed = bare
+            .axes(0)
+            .adjust_text(&bare_inputs, None, &LabelPlacementConfig::default())
+            .expect("bare coincident");
+        assert_eq!(bare_placed.len(), 6);
+        let spread_x = bare_placed
+            .iter()
+            .map(|p| p.label_x)
+            .fold(f64::NEG_INFINITY, f64::max)
+            - bare_placed
+                .iter()
+                .map(|p| p.label_x)
+                .fold(f64::INFINITY, f64::min);
+        let spread_y = bare_placed
+            .iter()
+            .map(|p| p.label_y)
+            .fold(f64::NEG_INFINITY, f64::max)
+            - bare_placed
+                .iter()
+                .map(|p| p.label_y)
+                .fold(f64::INFINITY, f64::min);
+        assert!(
+            spread_x.hypot(spread_y) > 0.05,
+            "bare axes coincident labels must separate across solved [0, 1] bounds"
+        );
+        for p in &bare_placed {
+            assert!((0.0..=1.0).contains(&p.label_x) && (0.0..=1.0).contains(&p.label_y));
+        }
+
+        let mut bare_oob = subplots(1, 1);
+        bare_oob.size_in(5.0, 3.0);
+        let oob_placed = bare_oob
+            .axes(0)
+            .adjust_text(
+                &[LabelPlacementInput::new(10.0, 20.0, "Out")],
+                None,
+                &LabelPlacementConfig::default(),
+            )
+            .expect("bare oob");
+        assert_eq!(oob_placed.len(), 1);
+        assert!(
+            (0.0..=1.0).contains(&oob_placed[0].label_x)
+                && (0.0..=1.0).contains(&oob_placed[0].label_y),
+            "bare axes out-of-frame label must clamp inside [0, 1], got ({}, {})",
+            oob_placed[0].label_x,
+            oob_placed[0].label_y
+        );
+
+        let svg = fig.to_svg().expect("svg");
+        assert!(svg.contains("<svg"));
+        assert!(svg.contains("G0"));
+        let pdf = fig.to_pdf().expect("pdf");
+        assert!(pdf.starts_with(b"%PDF-"));
     }
 }

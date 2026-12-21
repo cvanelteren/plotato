@@ -17,6 +17,8 @@ from ._plotato import (
     FigureHandle,
     available_backends,
     available_geo_projections,
+    available_journals,
+    journal_preset_info as _journal_preset_info,
 )
 from ._typing import (
     BackendName,
@@ -4642,6 +4644,50 @@ class Figure:
         self._refheight_target = None
         return self
 
+    def apply_journal(
+        self,
+        name: str,
+        *,
+        columns: float = 1.0,
+        aspect: float | None = None,
+    ) -> Figure:
+        """Apply a curated publication journal layout preset to this figure in one call.
+
+        Sets the exact physical width (from ``columns``), figure height (from
+        ``aspect`` or grid ratio), print resolution (``300`` DPI), and journal
+        typography/stroke theme (font family, label/tick/panel sizes, linewidths).
+
+        Parameters
+        ----------
+        name : str
+            Journal preset name (``"nature"``, ``"science"``, ``"pnas"``, ``"ieee"``,
+            ``"aps"``, ``"cell"``, ``"lancet"``, ``"nejm"``) or alias (e.g. ``"prl"``).
+        columns : float, default 1.0
+            Column span (typically ``1``, ``1.5``, or ``2``).
+        aspect : float, optional
+            Explicit figure width-to-height ratio (``width / height``).
+
+        Returns
+        -------
+        Figure
+            This figure for chaining.
+
+        Example
+        -------
+        >>> fig, ax = plt.subplots()
+        >>> fig.apply_journal("nature", columns=2)
+        """
+        _w_in, _h_in, eff_dpi = self._handle.apply_journal_preset(
+            str(name),
+            columns=float(columns),
+            aspect=float(aspect) if aspect is not None else None,
+        )
+        self._dpi = float(eff_dpi)
+        self._refwidth_target = None
+        self._refheight_target = None
+        self._notify_live_viewer()
+        return self
+
     def clear(self) -> Figure:
         """Clear all axes contents, external overlays, guide queues, and suptitle on this figure."""
         for ax in self._axes:
@@ -6388,6 +6434,7 @@ def subplots(
     refnum: int | None = None,
     ref: int | None = None,
     journal: str | None = None,
+    columns: float = 1.0,
     figwidth: float | str | None = None,
     figheight: float | str | None = None,
     wspace: Any = None,
@@ -6481,6 +6528,7 @@ def subplots(
     refnum: int | None = None,
     ref: int | None = None,
     journal: str | None = None,
+    columns: float = 1.0,
     figwidth: float | str | None = None,
     figheight: float | str | None = None,
     wspace: Any = None,
@@ -6574,6 +6622,7 @@ def subplots(
     refnum: int | None = None,
     ref: int | None = None,
     journal: str | None = None,
+    columns: float = 1.0,
     figwidth: float | str | None = None,
     figheight: float | str | None = None,
     wspace: Any = None,
@@ -6667,6 +6716,7 @@ def subplots(
     refnum: int | None = None,
     ref: int | None = None,
     journal: str | None = None,
+    columns: float = 1.0,
     figwidth: float | str | None = None,
     figheight: float | str | None = None,
     wspace: Any = None,
@@ -6760,6 +6810,7 @@ def subplots(
     refnum: int | None = None,
     ref: int | None = None,
     journal: str | None = None,
+    columns: float = 1.0,
     figwidth: float | str | None = None,
     figheight: float | str | None = None,
     wspace: Any = None,
@@ -6853,6 +6904,7 @@ def subplots(
     refnum: int | None = None,
     ref: int | None = None,
     journal: str | None = None,
+    columns: float = 1.0,
     figwidth: float | str | None = None,
     figheight: float | str | None = None,
     wspace: Any = None,
@@ -6946,6 +6998,7 @@ def subplots(
     refnum: int | None = None,
     ref: int | None = None,
     journal: str | None = None,
+    columns: float = 1.0,
     figwidth: float | str | None = None,
     figheight: float | str | None = None,
     wspace: Any = None,
@@ -7039,6 +7092,7 @@ def subplots(
     refnum: int | None = None,
     ref: int | None = None,
     journal: str | None = None,
+    columns: float = 1.0,
     figwidth: float | str | None = None,
     figheight: float | str | None = None,
     wspace: Any = None,
@@ -7131,6 +7185,7 @@ def subplots(
     refnum: int | None = None,
     ref: int | None = None,
     journal: str | None = None,
+    columns: float = 1.0,
     figwidth: float | str | None = None,
     figheight: float | str | None = None,
     wspace: Any = None,
@@ -7432,14 +7487,32 @@ def subplots(
     sz_raw = size_in if size_in is not None else figsize
     sz_w = _coerce_unit_in(sz_raw[0]) if sz_raw is not None else None
     sz_h = _coerce_unit_in(sz_raw[1]) if sz_raw is not None else None
+    rust_journal_preset: tuple[str, float, float | None] | None = None
     if journal is not None:
         jkey = str(journal).strip().lower()
-        if jkey not in JOURNAL_SIZES:
-            raise ValueError(
-                f"Unknown journal {journal!r}; expected one of {sorted(JOURNAL_SIZES)}"
+        try:
+            jp_info = _journal_preset_info(
+                str(journal),
+                columns=float(columns),
+                aspect=ra_val,
             )
-        if figwidth is None and sz_w is None:
-            sz_w = JOURNAL_SIZES[jkey]
+            rust_journal_preset = (str(journal), float(columns), ra_val)
+            if figwidth is None and sz_w is None:
+                sz_w = float(jp_info["width_in"])
+            if dpi is None:
+                eff_dpi = float(jp_info["dpi"])
+        except ValueError as jp_err:
+            if "unknown journal preset" in str(jp_err).lower():
+                if jkey in JOURNAL_SIZES:
+                    if figwidth is None and sz_w is None:
+                        sz_w = JOURNAL_SIZES[jkey]
+                else:
+                    raise ValueError(
+                        f"Unknown journal {journal!r}; expected one of {available_journals()} "
+                        f"(or UltraPlot width presets {sorted(JOURNAL_SIZES)})"
+                    ) from jp_err
+            else:
+                raise
     if figwidth is not None:
         sz_w = _coerce_unit_in(figwidth)
     if figheight is not None:
@@ -7520,6 +7593,21 @@ def subplots(
             align_row_titles=eff_align_row_titles,
         )
         fig = Figure(handle, nrows=grid_rows, ncols=grid_cols, backend=backend)
+
+    if rust_journal_preset is not None:
+        j_name, j_cols, j_aspect = rust_journal_preset
+        handle.apply_journal_preset(j_name, columns=j_cols, aspect=j_aspect)
+        if final_size_in is not None and (
+            size_in is not None
+            or figsize is not None
+            or figwidth is not None
+            or figheight is not None
+        ):
+            handle.set_size_in(final_size_in[0], final_size_in[1])
+        if dpi is not None:
+            handle.set_dpi(eff_dpi)
+        if theme is not None:
+            handle.set_theme(eff_theme)
 
     fig._refnum = ref_num_val
     fig._dpi = float(eff_dpi)
@@ -7785,6 +7873,7 @@ def figure(
     figtitle: str | None = None,
     suptitlesize: Any = None,
     journal: str | None = None,
+    columns: float = 1.0,
     figwidth: float | str | None = None,
     figheight: float | str | None = None,
     refwidth: float | str | None = None,
@@ -7883,6 +7972,7 @@ def figure(
         "suptitle": eff_suptitle,
         "suptitlesize": suptitlesize,
         "journal": journal,
+        "columns": columns if journal is not None else None,
         "figwidth": figwidth,
         "figheight": figheight,
         "refwidth": eff_refwidth,
@@ -7948,6 +8038,7 @@ def figure(
         suptitle=eff_suptitle,
         suptitlesize=suptitlesize,
         journal=journal,
+        columns=columns,
         figwidth=figwidth,
         figheight=figheight,
         refwidth=eff_refwidth,
@@ -8143,6 +8234,87 @@ def ioff() -> None:
 def isinteractive() -> bool:
     """Return ``True`` when interactive mode (``plt.ion()``) is currently enabled."""
     return _INTERACTIVE_MODE
+
+
+def journal_preset(
+    name: str,
+    *,
+    columns: float = 1.0,
+    aspect: float | None = None,
+) -> dict[str, Any]:
+    """Return exact physical layout and typography metadata for a publication journal preset.
+
+    Parameters
+    ----------
+    name : str
+        Canonical journal name (``"nature"``, ``"science"``, ``"pnas"``, ``"ieee"``,
+        ``"aps"``, ``"cell"``, ``"lancet"``, ``"nejm"``) or alias (e.g. ``"prl"``).
+    columns : float, default 1.0
+        Column span (typically ``1``, ``1.5``, or ``2``).
+    aspect : float, optional
+        Optional figure width-to-height ratio (``width / height``).
+
+    Returns
+    -------
+    dict[str, Any]
+        Dictionary containing ``name``, ``display_name``, ``columns``, ``width_mm``,
+        ``width_in``, ``height_in``, ``aspect``, ``dpi``, ``font_family``,
+        ``font_families``, ``font_size``, ``label_size``, ``title_size``,
+        ``suptitle_size``, ``tick_label_size``, ``legend_fontsize``, ``abc_size``,
+        ``abc_bold``, ``linewidth``, ``axes_linewidth``, ``tick_major_size``,
+        ``tick_minor_size``, and ``marker_size``.
+
+    Example
+    -------
+    >>> spec = plt.journal_preset("nature", columns=2)
+    >>> spec["width_mm"], spec["dpi"]
+    (183.0, 300.0)
+    """
+    return dict(
+        _journal_preset_info(
+            str(name),
+            columns=float(columns),
+            aspect=float(aspect) if aspect is not None else None,
+        )
+    )
+
+
+def adjust_text(
+    ax: Axes,
+    x: Any,
+    y: Any,
+    labels: Sequence[str],
+    **kwargs: Any,
+) -> list[dict[str, Any]]:
+    """Top-level convenience wrapper for ``ax.adjust_text(x, y, labels, **kwargs)``.
+
+    Parameters
+    ----------
+    ax : Axes
+        Target subplot axes.
+    x, y : array-like of float
+        Anchor coordinates in data space.
+    labels : sequence of str
+        Label strings corresponding to each ``(x, y)`` point.
+    **kwargs : Any
+        Additional keyword arguments forwarded to :meth:`Axes.adjust_text`.
+
+    Returns
+    -------
+    list[dict[str, Any]]
+        Placed label metadata dictionaries returned by :meth:`Axes.adjust_text`.
+
+    Example
+    -------
+    >>> fig, ax = plt.subplots()
+    >>> ax.scatter(x, y)
+    >>> plt.adjust_text(ax, x, y, [f"P{i}" for i in range(len(x))])
+    """
+    if not isinstance(ax, Axes):
+        raise TypeError(
+            f"adjust_text() expects an Axes instance, got {type(ax).__name__}"
+        )
+    return ax.adjust_text(x, y, labels, **kwargs)
 
 
 switch_backend = set_backend

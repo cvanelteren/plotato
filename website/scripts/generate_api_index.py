@@ -197,6 +197,7 @@ ICON_MAP: dict[str, str] = {
     "card": "/generated/plot_types/card.svg",
     # Text & patches
     "annotate": "/generated/plot_types/annotate.svg",
+    "adjust_text": "/generated/plot_types/annotate.svg",
     "arrow": "/generated/plot_types/annotate.svg",
     "text": "/generated/plot_types/annotate.svg",
     "curvedtext": "/generated/plot_types/annotate.svg",
@@ -476,6 +477,64 @@ COMMON_PARAM_DOCS: dict[str, str] = {
 
 # Curated runnable examples for flagship symbols (NetworkX-style copyable tutorials)
 CURATED_EXAMPLES: dict[str, dict[str, Any]] = {
+    "ax.adjust_text": {
+        "notes": "Runs Plotato's pure-Rust deterministic bounding-box separation and force-directed solver directly in plot-box typographic points (respecting linear, log, and symlog scales). Automatically collects scatter/line points as obstacles when `obstacles=None`, clamps labels strictly inside the axes frame, and draws leader arrows for displaced labels.",
+        "example": """import numpy as np
+import plotato as plt
+
+x = np.linspace(0.42, 0.58, 12)
+y = 0.50 + 0.04 * np.sin(np.linspace(0, 3.0, 12))
+labels = [f"Gene{i + 1}" for i in range(len(x))]
+
+fig, ax = plt.subplots(journal="nature", columns=1.5)
+ax.scatter(x, y, s=18, color="#2b5b84")
+ax.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), title="Collision-free labels")
+ax.adjust_text(x, y, labels, pad_pt=2.5, draw_arrows=True)
+fig.save("adjust_text.svg")""",
+        "returns": "List of placed label dicts containing anchor_x, anchor_y, label_x, label_y, text, displaced_pt, and needs_arrow.",
+    },
+    "plt.adjust_text": {
+        "notes": "Top-level convenience helper forwarding to `ax.adjust_text(x, y, labels, **kwargs)`.",
+        "example": """import plotato as plt
+
+x = [0.48, 0.50, 0.52, 0.51]
+y = [0.50, 0.51, 0.49, 0.52]
+fig, ax = plt.subplots()
+ax.scatter(x, y)
+plt.adjust_text(ax, x, y, ["TP53", "BRCA1", "EGFR", "MYC"])
+fig.save("adjust_text_top.svg")""",
+        "returns": "List of placed label dicts.",
+    },
+    "plt.journal_preset": {
+        "notes": "Returns exact physical column dimensions (mm and inches), print DPI (300), font family stack, label/tick/panel font sizes, and stroke weights for Nature, Science, PNAS, IEEE, APS, Cell, The Lancet, and NEJM.",
+        "example": """import plotato as plt
+
+spec = plt.journal_preset("nature", columns=2)
+print(spec["width_mm"], spec["width_in"], spec["dpi"], spec["font_family"])
+
+fig, ax = plt.subplots(journal="nature", columns=2)
+ax.plot([0, 1, 2, 3], [0.2, 1.4, 1.1, 2.3])
+fig.save("nature_2col.pdf")""",
+        "returns": "Dictionary of exact physical dimensions and typography parameters.",
+    },
+    "plt.available_journals": {
+        "notes": "Lists the 8 canonical built-in publication journal presets supported by `plt.journal_preset`, `plt.subplots(..., journal=...)`, and `fig.apply_journal(...)`.",
+        "example": """import plotato as plt
+
+print(plt.available_journals())""",
+        "returns": "List of canonical journal preset names.",
+    },
+    "fig.apply_journal": {
+        "notes": "Applies a curated publication journal layout preset (`nature`, `science`, `pnas`, `ieee`, `aps`, `cell`, `lancet`, `nejm`) to an existing figure, updating its physical size, 300 DPI print target, and typography/stroke theme.",
+        "example": """import plotato as plt
+
+fig, ax = plt.subplots(1, 2)
+fig.apply_journal("ieee", columns=2, aspect=2.1)
+ax[0].plot([0, 1, 2], [0, 1, 0.5])
+ax[1].plot([0, 1, 2], [1, 0.4, 1.2])
+fig.save("ieee_2col.pdf")""",
+        "returns": "The updated Figure for chaining.",
+    },
     "ax.curved_quiver": {
         "notes": "Integrates streamlines with 4th-order Runge-Kutta (RK4) so each arrow bends smoothly along the local velocity field. Useful for atmospheric circulation, ocean currents, and phase-space flows.",
         "example": """import numpy as np
@@ -2654,7 +2713,7 @@ def classify_axes_method(name: str) -> str:
     }:
         return "Guides, panels & twins"
     if name in {
-        "text", "annotate", "arrow", "curvedtext", "add_patch", "add_artist",
+        "text", "annotate", "adjust_text", "arrow", "curvedtext", "add_patch", "add_artist",
         "add_collection", "add_line",
     }:
         return "Text & patches"

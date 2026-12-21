@@ -142,6 +142,8 @@ export Figure,
     circos!,
     circos_ideogram!,
     cytometry_gate!,
+    journal_preset!,
+    adjust_text!,
     to_svg,
     to_png,
     to_png_cpu,
@@ -6273,6 +6275,147 @@ function cytometry_gate!(
         show_legend = show_legend,
         gate_color = gate_color,
     )
+end
+
+"""
+    journal_preset!(fig::Figure, name; columns=1.0, aspect=nothing) -> Figure
+    journal_preset!(ax::Axes, name; columns=1.0, aspect=nothing) -> Axes
+
+Apply a curated publication journal layout preset (`"nature"`, `"science"`,
+`"pnas"`, `"ieee"`, `"aps"`, `"cell"`, `"lancet"`, `"nejm"`) setting exact
+physical width (from `columns`), height, print DPI (`300.0`), and journal
+typography/stroke theme.
+"""
+function journal_preset!(
+    fig::Figure,
+    name::Union{AbstractString, Symbol};
+    columns::Real = 1.0,
+    aspect::Union{Nothing, Real} = nothing,
+)::Figure
+    asp = isnothing(aspect) ? NaN : Float64(aspect)
+    rc = GC.@preserve fig ccall(
+        _sym(:plotato_apply_journal_preset),
+        Int32,
+        (Ptr{Cvoid}, Cstring, Cdouble, Cdouble),
+        fig,
+        String(name),
+        Float64(columns),
+        asp,
+    )
+    _check_rc(rc)
+    return fig
+end
+
+function journal_preset!(
+    ax::Axes,
+    name::Union{AbstractString, Symbol};
+    columns::Real = 1.0,
+    aspect::Union{Nothing, Real} = nothing,
+)::Axes
+    journal_preset!(ax.fig, name; columns = columns, aspect = aspect)
+    return ax
+end
+
+"""
+    adjust_text!(ax::Axes, x, y, labels; obstacles=nothing, pad_pt=2.5, point_pad_pt=4.0, max_iter=150, draw_arrows=true, arrow_color=nothing, arrow_lw=0.7, min_arrow_len_pt=6.0, fontsize=nothing, color=nothing, bold=false, clamp_to_box=true) -> Axes
+
+Place non-overlapping point labels `(x, y, labels)` on `ax` using Plotato's
+deterministic pure-Rust bounding-box collision-avoidance solver, emitting
+positioned annotations and optional leader/callout arrows.
+"""
+function adjust_text!(
+    ax::Axes,
+    x::AbstractVector{<:Real},
+    y::AbstractVector{<:Real},
+    labels::AbstractVector{<:AbstractString};
+    obstacle_x::Union{Nothing, AbstractVector{<:Real}} = nothing,
+    obstacle_y::Union{Nothing, AbstractVector{<:Real}} = nothing,
+    pad_pt::Real = 2.5,
+    point_pad_pt::Real = 4.0,
+    max_iter::Integer = 150,
+    draw_arrows::Bool = true,
+    arrow_color::Union{Nothing, AbstractString} = nothing,
+    arrow_lw::Real = 0.7,
+    min_arrow_len_pt::Real = 6.0,
+    fontsize::Union{Nothing, Real} = nothing,
+    color::Union{Nothing, AbstractString} = nothing,
+    bold::Bool = false,
+    clamp_to_box::Bool = true,
+)::Axes
+    n = length(x)
+    length(y) == n || throw(DimensionMismatch("x length ($n) != y length ($(length(y)))"))
+    length(labels) == n ||
+        throw(DimensionMismatch("x length ($n) != labels length ($(length(labels)))"))
+    vx = Float64.(x)
+    vy = Float64.(y)
+    lbl_strs = String[String(s) for s in labels]
+    lbl_ptrs = Ptr{Cchar}[Base.unsafe_convert(Ptr{Cchar}, Base.cconvert(Cstring, s)) for s in lbl_strs]
+
+    if !isnothing(obstacle_x) || !isnothing(obstacle_y)
+        (!isnothing(obstacle_x) && !isnothing(obstacle_y)) ||
+            throw(ArgumentError("obstacle_x and obstacle_y must both be provided"))
+        length(obstacle_x) == length(obstacle_y) || throw(
+            DimensionMismatch(
+                "obstacle_x length ($(length(obstacle_x))) != obstacle_y length ($(length(obstacle_y)))",
+            ),
+        )
+        ox = Float64.(obstacle_x)
+        oy = Float64.(obstacle_y)
+    else
+        ox = Float64[]
+        oy = Float64[]
+    end
+    n_obs = length(ox)
+    fs_val = isnothing(fontsize) ? NaN : Float64(fontsize)
+    fig = ax.fig
+    rc = GC.@preserve fig vx vy lbl_strs lbl_ptrs ox oy ccall(
+        _sym(:plotato_add_adjusted_labels),
+        Int32,
+        (
+            Ptr{Cvoid},
+            UInt32,
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Ptr{Ptr{Cchar}},
+            Csize_t,
+            Ptr{Cdouble},
+            Ptr{Cdouble},
+            Csize_t,
+            Cdouble,
+            Cdouble,
+            Csize_t,
+            Int32,
+            Cstring,
+            Cdouble,
+            Cdouble,
+            Cdouble,
+            Cstring,
+            Int32,
+            Int32,
+        ),
+        fig,
+        ax.index,
+        isempty(vx) ? C_NULL : vx,
+        isempty(vy) ? C_NULL : vy,
+        isempty(lbl_ptrs) ? C_NULL : lbl_ptrs,
+        Csize_t(n),
+        isempty(ox) ? C_NULL : ox,
+        isempty(oy) ? C_NULL : oy,
+        Csize_t(n_obs),
+        Float64(pad_pt),
+        Float64(point_pad_pt),
+        Csize_t(max_iter),
+        Int32(draw_arrows ? 1 : 0),
+        _opt_cstr(arrow_color),
+        Float64(arrow_lw),
+        Float64(min_arrow_len_pt),
+        fs_val,
+        _opt_cstr(color),
+        Int32(bold ? 1 : 0),
+        Int32(clamp_to_box ? 1 : 0),
+    )
+    _check_rc(rc)
+    return ax
 end
 
 """

@@ -1,14 +1,14 @@
 {
   "counts": {
-    "python_top": 369,
-    "python_figure": 46,
-    "python_axes": 289,
+    "python_top": 372,
+    "python_figure": 47,
+    "python_axes": 290,
     "projections": 10,
-    "python_total": 714,
-    "rust": 262,
-    "julia": 128,
-    "c_abi": 122,
-    "all": 1226
+    "python_total": 719,
+    "rust": 265,
+    "julia": 130,
+    "c_abi": 124,
+    "all": 1238
   },
   "python": {
     "top_level": [
@@ -4622,6 +4622,54 @@
         "icon": "/generated/plot_types/acorr.svg"
       },
       {
+        "slug": "plt-adjust_text",
+        "symbol": "plt.adjust_text",
+        "name": "adjust_text",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.adjust_text(ax, x, y, labels, **kwargs)",
+        "full_signature": "plt.adjust_text(ax, x, y, labels, **kwargs)",
+        "desc": "Top-level convenience wrapper for `ax.adjust_text(x, y, labels, **kwargs)`.",
+        "full_desc": "Top-level convenience wrapper for `ax.adjust_text(x, y, labels, **kwargs)`.\n\nTop-level convenience helper forwarding to `ax.adjust_text(x, y, labels, **kwargs)`.",
+        "params": [
+          {
+            "name": "ax",
+            "type": "Axes",
+            "default": "",
+            "desc": "Target subplot axes."
+          },
+          {
+            "name": "x",
+            "type": "Any",
+            "default": "",
+            "desc": "X-axis coordinates or 1D data sequence (NumPy array, list, or column name when data is set)."
+          },
+          {
+            "name": "y",
+            "type": "Any",
+            "default": "",
+            "desc": "Y-axis coordinates or 1D/2D data array."
+          },
+          {
+            "name": "labels",
+            "type": "Sequence[str]",
+            "default": "",
+            "desc": "Label strings corresponding to each ``(x, y)`` point."
+          },
+          {
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Additional formatting, styling, or backend keyword arguments."
+          }
+        ],
+        "returns": "List of placed label dicts.",
+        "example": "import plotato as plt\n\nx = [0.48, 0.50, 0.52, 0.51]\ny = [0.50, 0.51, 0.49, 0.52]\nfig, ax = plt.subplots()\nax.scatter(x, y)\nplt.adjust_text(ax, x, y, [\"TP53\", \"BRCA1\", \"EGFR\", \"MYC\"])\nfig.save(\"adjust_text_top.svg\")",
+        "icon": "/generated/plot_types/annotate.svg"
+      },
+      {
         "slug": "plt-align_text",
         "symbol": "plt.align_text",
         "name": "align_text",
@@ -4980,6 +5028,23 @@
         "params": [],
         "returns": "Sequence of registered geographic projection names.",
         "example": "import plotato as plt\n\nprojs = plt.available_geo_projections()\nprint(\"Supported projections:\", len(projs))\nfirst_proj = projs[0]\nfig, ax = plt.subplots(proj=first_proj)\nax.set_title(first_proj)\nfig.savefig(\"geo_proj.png\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-available_journals",
+        "symbol": "plt.available_journals",
+        "name": "available_journals",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.available_journals()",
+        "full_signature": "plt.available_journals()",
+        "desc": "",
+        "full_desc": "Lists the 8 canonical built-in publication journal presets supported by `plt.journal_preset`, `plt.subplots(..., journal=...)`, and `fig.apply_journal(...)`.",
+        "params": [],
+        "returns": "List of canonical journal preset names.",
+        "example": "import plotato as plt\n\nprint(plt.available_journals())",
         "icon": ""
       },
       {
@@ -7361,7 +7426,7 @@
         "group": "Figure & layout",
         "kind": "function",
         "signature": "plt.figure(figsize=None, size_in=None, dpi=None, theme=None, backend=None, suptitle=None, figtitle=N, ...)",
-        "full_signature": "plt.figure(figsize=None, size_in=None, dpi=None, theme=None, backend=None, suptitle=None, figtitle=None, suptitlesize=None, journal=None, figwidth=None, figheight=None, refwidth=None, ref_width_in=None, axwidth=None, refheight=None, axheight=None, refaspect=None, ref_aspect=None, aspect=None, ref=None, refnum=None, wratios=None, hratios=None, width_ratios=None, height_ratios=None, wspace=None, hspace=None, space=None, left=None, right=None, top=None, bottom=None, leftlabels=None, rightlabels=None, toplabels=None, bottomlabels=None, collabels=None, rowlabels=None, share=None, sharex=None, sharey=None, share_x=None, share_y=None, span=None, spanx=None, spany=None, span_x=None, span_y=None, align=None, alignx=None, aligny=None, includepanels=None, tight=None, outerpad=None, innerpad=None, panelpad=No, ...)",
+        "full_signature": "plt.figure(figsize=None, size_in=None, dpi=None, theme=None, backend=None, suptitle=None, figtitle=None, suptitlesize=None, journal=None, columns=1.0, figwidth=None, figheight=None, refwidth=None, ref_width_in=None, axwidth=None, refheight=None, axheight=None, refaspect=None, ref_aspect=None, aspect=None, ref=None, refnum=None, wratios=None, hratios=None, width_ratios=None, height_ratios=None, wspace=None, hspace=None, space=None, left=None, right=None, top=None, bottom=None, leftlabels=None, rightlabels=None, toplabels=None, bottomlabels=None, collabels=None, rowlabels=None, share=None, sharex=None, sharey=None, share_x=None, share_y=None, span=None, spanx=None, spany=None, span_x=None, span_y=None, align=None, alignx=None, aligny=None, includepanels=None, tight=None, outerpad=None, innerpad=None, ...)",
         "desc": "Create a standalone `Figure` storing UltraPlot layout defaults for later subplots.",
         "full_desc": "Create a standalone `Figure` storing UltraPlot layout defaults for subsequent `fig.subplots(...)` calls.\n\nCreate a Figure container with UltraPlot sizing, theme, and spacing defaults before adding subplots via fig.subplots(). Journal presets and reference panel dimensions keep aspect ratios consistent across outputs.",
         "params": [
@@ -7418,6 +7483,12 @@
             "type": "str | None",
             "default": "None",
             "desc": "Publication preset name configuring figure width and typography."
+          },
+          {
+            "name": "columns",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Ordered axis labels for each column in a parallel coordinates plot."
           },
           {
             "name": "figwidth",
@@ -8178,6 +8249,42 @@
         "params": [],
         "returns": "bool",
         "example": "import plotato as plt\n\nwas_interactive = plt.isinteractive()\nfig, ax = plt.subplots()\nax.plot([1, 2, 3], [3, 1, 4])\nax.set_title(f\"Interactive: {was_interactive}\")\nfig.savefig(\"check.png\")",
+        "icon": ""
+      },
+      {
+        "slug": "plt-journal_preset",
+        "symbol": "plt.journal_preset",
+        "name": "journal_preset",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "function",
+        "signature": "plt.journal_preset(name, columns=1.0, aspect=None)",
+        "full_signature": "plt.journal_preset(name, columns=1.0, aspect=None)",
+        "desc": "Return exact physical layout and typography metadata for a publication journal preset.",
+        "full_desc": "Return exact physical layout and typography metadata for a publication journal preset.\n\nReturns exact physical column dimensions (mm and inches), print DPI (300), font family stack, label/tick/panel font sizes, and stroke weights for Nature, Science, PNAS, IEEE, APS, Cell, The Lancet, and NEJM.",
+        "params": [
+          {
+            "name": "name",
+            "type": "str",
+            "default": "",
+            "desc": "Canonical journal name (``\"nature\"``, ``\"science\"``, ``\"pnas\"``, ``\"ieee\"``, ``\"aps\"``, ``\"cell\"``, ``\"lancet\"``, ``\"nejm\"``) or alias (e.g. ``\"prl\"``)."
+          },
+          {
+            "name": "columns",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Column span (typically ``1``, ``1.5``, or ``2``)."
+          },
+          {
+            "name": "aspect",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Optional figure width-to-height ratio (``width / height``)."
+          }
+        ],
+        "returns": "Dictionary of exact physical dimensions and typography parameters.",
+        "example": "import plotato as plt\n\nspec = plt.journal_preset(\"nature\", columns=2)\nprint(spec[\"width_mm\"], spec[\"width_in\"], spec[\"dpi\"], spec[\"font_family\"])\n\nfig, ax = plt.subplots(journal=\"nature\", columns=2)\nax.plot([0, 1, 2, 3], [0.2, 1.4, 1.1, 2.3])\nfig.save(\"nature_2col.pdf\")",
         "icon": ""
       },
       {
@@ -10660,7 +10767,7 @@
         "group": "Figure & layout",
         "kind": "function",
         "signature": "plt.subplots(nrows=1, ncols=1, array=None, squeeze=True, width_ratios=None, wratios=None, height_ratio, ...)",
-        "full_signature": "plt.subplots(nrows=1, ncols=1, array=None, squeeze=True, width_ratios=None, wratios=None, height_ratios=None, hratios=None, refwidth=None, ref_width_in=None, axwidth=None, refheight=None, axheight=None, refaspect=None, ref_aspect=None, aspect=None, refnum=None, ref=None, journal=None, figwidth=None, figheight=None, wspace=None, hspace=None, space=None, left=None, right=None, top=None, bottom=None, leftlabels=None, rightlabels=None, toplabels=None, bottomlabels=None, collabels=None, rowlabels=None, share=None, sharex=None, sharey=None, share_x=None, share_y=None, sharexlimits=None, sharexlabels=None, sharexticklabels=None, shareylimits=None, shareylabels=None, shareyticklabels=None, span=None, spanx=True, spany=True, span_x=None, span_y=None, figsize=None, size_in=None, dpi=None, theme=None, backend=, ...)",
+        "full_signature": "plt.subplots(nrows=1, ncols=1, array=None, squeeze=True, width_ratios=None, wratios=None, height_ratios=None, hratios=None, refwidth=None, ref_width_in=None, axwidth=None, refheight=None, axheight=None, refaspect=None, ref_aspect=None, aspect=None, refnum=None, ref=None, journal=None, columns=1.0, figwidth=None, figheight=None, wspace=None, hspace=None, space=None, left=None, right=None, top=None, bottom=None, leftlabels=None, rightlabels=None, toplabels=None, bottomlabels=None, collabels=None, rowlabels=None, share=None, sharex=None, sharey=None, share_x=None, share_y=None, sharexlimits=None, sharexlabels=None, sharexticklabels=None, shareylimits=None, shareylabels=None, shareyticklabels=None, span=None, spanx=True, spany=True, span_x=None, span_y=None, figsize=None, size_in=None, dpi=None, theme=N, ...)",
         "desc": "Create a figure and a grid (or mosaic array) of subplots with UltraPlot defaults.",
         "full_desc": "Create a figure and a grid (or integer/string mosaic array) of subplots with UltraPlot defaults.\n\nReturns `(fig, ax)` for a single subplot, or `(fig, axs)` (`AxesGrid`) otherwise.\n\nCreates a Figure and grid (or irregular mosaic array) sized in physical inches via refwidth/refheight. Supports 42 pure-Rust geo projections ('robin', 'ortho', 'moll', ...) and Astropy WCS objects directly via proj= / projection=.",
         "params": [
@@ -10777,6 +10884,12 @@
             "type": "str | None",
             "default": "None",
             "desc": ""
+          },
+          {
+            "name": "columns",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Ordered axis labels for each column in a parallel coordinates plot."
           },
           {
             "name": "figwidth",
@@ -22746,6 +22859,42 @@
         "icon": ""
       },
       {
+        "slug": "fig-apply_journal",
+        "symbol": "fig.apply_journal",
+        "name": "apply_journal",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Figure method",
+        "kind": "method",
+        "signature": "fig.apply_journal(name, columns=1.0, aspect=None)",
+        "full_signature": "fig.apply_journal(name, columns=1.0, aspect=None)",
+        "desc": "Apply a curated publication journal layout preset to this figure in one call.",
+        "full_desc": "Apply a curated publication journal layout preset to this figure in one call.\n\nSets the exact physical width (from `columns`), figure height (from\n`aspect` or grid ratio), print resolution (`300` DPI), and journal\ntypography/stroke theme (font family, label/tick/panel sizes, linewidths).\n\nApplies a curated publication journal layout preset (`nature`, `science`, `pnas`, `ieee`, `aps`, `cell`, `lancet`, `nejm`) to an existing figure, updating its physical size, 300 DPI print target, and typography/stroke theme.",
+        "params": [
+          {
+            "name": "name",
+            "type": "str",
+            "default": "",
+            "desc": "Journal preset name (``\"nature\"``, ``\"science\"``, ``\"pnas\"``, ``\"ieee\"``, ``\"aps\"``, ``\"cell\"``, ``\"lancet\"``, ``\"nejm\"``) or alias (e.g. ``\"prl\"``)."
+          },
+          {
+            "name": "columns",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Column span (typically ``1``, ``1.5``, or ``2``)."
+          },
+          {
+            "name": "aspect",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Explicit figure width-to-height ratio (``width / height``)."
+          }
+        ],
+        "returns": "The updated Figure for chaining.",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots(1, 2)\nfig.apply_journal(\"ieee\", columns=2, aspect=2.1)\nax[0].plot([0, 1, 2], [0, 1, 0.5])\nax[1].plot([0, 1, 2], [1, 0.4, 1.2])\nfig.save(\"ieee_2col.pdf\")",
+        "icon": ""
+      },
+      {
         "slug": "fig-auto_layout",
         "symbol": "fig.auto_layout",
         "name": "auto_layout",
@@ -25591,6 +25740,132 @@
         "returns": "Axes",
         "example": "import numpy as np\nimport plotato as plt\n\nimg = np.random.default_rng(0).normal(size=(64, 64))\nfig, ax = plt.subplots()\nax.imshow(img, cmap=\"Magma\")\nax.add_scalebar(0.25, label=\"15 arcmin\", corner=\"bottom right\", color=\"white\")\nfig.savefig(\"scalebar.svg\")",
         "icon": "/generated/plot_types/wcs.svg"
+      },
+      {
+        "slug": "ax-adjust_text",
+        "symbol": "ax.adjust_text",
+        "name": "adjust_text",
+        "lang": "python",
+        "section": "Python Axes",
+        "group": "Text & patches",
+        "kind": "method",
+        "signature": "ax.adjust_text(x, y, labels, obstacles=None, pad_pt=2.5, point_pad_pt=4.0, max_iter=150, repel_force=1.0, ...)",
+        "full_signature": "ax.adjust_text(x, y, labels, obstacles=None, pad_pt=2.5, point_pad_pt=4.0, max_iter=150, repel_force=1.0, pull_force=0.08, draw_arrows=True, arrow_color=None, arrow_lw=0.7, min_arrow_len_pt=6.0, fontsize=None, color=None, bold=False, clamp_to_box=True, **kwargs)",
+        "desc": "Place non-overlapping point labels with deterministic collision avoidance.",
+        "full_desc": "Place non-overlapping point labels with deterministic collision avoidance.\n\nUses Plotato's pure-Rust iterative AABB separation and force-directed\nsolver (`adjust_text` / `ggrepel`-style) in plot-box point coordinates,\nrespecting axis scales (linear, log, symlog, etc.), clamping labels inside\nthe axes frame, and drawing optional leader/callout arrows for displaced\nlabels.\n\nRuns Plotato's pure-Rust deterministic bounding-box separation and force-directed solver directly in plot-box typographic points (respecting linear, log, and symlog scales). Automatically collects scatter/line points as obstacles when `obstacles=None`, clamps labels strictly inside the axes frame, and draws leader arrows for displaced labels.",
+        "params": [
+          {
+            "name": "x",
+            "type": "Any",
+            "default": "",
+            "desc": "X-axis coordinates or 1D data sequence (NumPy array, list, or column name when data is set)."
+          },
+          {
+            "name": "y",
+            "type": "Any",
+            "default": "",
+            "desc": "Y-axis coordinates or 1D/2D data array."
+          },
+          {
+            "name": "labels",
+            "type": "Sequence[str]",
+            "default": "",
+            "desc": "Label text for each ``(x, y)`` anchor point."
+          },
+          {
+            "name": "obstacles",
+            "type": "Any",
+            "default": "None",
+            "desc": "Optional obstacle points as ``(N, 2)`` pairs or a ``(ox, oy)`` tuple. When ``None``, obstacle points are automatically collected from the scatter and line series already drawn on this axes."
+          },
+          {
+            "name": "pad_pt",
+            "type": "float",
+            "default": "2.5",
+            "desc": "Extra whitespace margin around each label bounding box in points."
+          },
+          {
+            "name": "point_pad_pt",
+            "type": "float",
+            "default": "4.0",
+            "desc": "Exclusion radius around anchor and obstacle points in points."
+          },
+          {
+            "name": "max_iter",
+            "type": "int",
+            "default": "150",
+            "desc": "Maximum number of solver iterations."
+          },
+          {
+            "name": "repel_force",
+            "type": "float",
+            "default": "1.0",
+            "desc": "Repulsion step multiplier."
+          },
+          {
+            "name": "pull_force",
+            "type": "float",
+            "default": "0.08",
+            "desc": "Gentle spring pull toward each label's anchor point."
+          },
+          {
+            "name": "draw_arrows",
+            "type": "bool",
+            "default": "True",
+            "desc": "Draw leader/callout arrows from the label box edge to the anchor when displaced by at least ``min_arrow_len_pt``."
+          },
+          {
+            "name": "arrow_color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Leader arrow color (defaults to a subtle slate neutral)."
+          },
+          {
+            "name": "arrow_lw",
+            "type": "float",
+            "default": "0.7",
+            "desc": "Leader arrow shaft linewidth in points."
+          },
+          {
+            "name": "min_arrow_len_pt",
+            "type": "float",
+            "default": "6.0",
+            "desc": "Minimum label displacement in points before a leader arrow is emitted."
+          },
+          {
+            "name": "fontsize",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": "Label font size in points (defaults to the active theme font size)."
+          },
+          {
+            "name": "color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Label text color."
+          },
+          {
+            "name": "bold",
+            "type": "bool",
+            "default": "False",
+            "desc": "Render labels in bold weight."
+          },
+          {
+            "name": "clamp_to_box",
+            "type": "bool",
+            "default": "True",
+            "desc": "Clamp every label's full bounding box strictly inside the plot frame."
+          },
+          {
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Additional formatting, styling, or backend keyword arguments."
+          }
+        ],
+        "returns": "List of placed label dicts containing anchor_x, anchor_y, label_x, label_y, text, displaced_pt, and needs_arrow.",
+        "example": "import numpy as np\nimport plotato as plt\n\nx = np.linspace(0.42, 0.58, 12)\ny = 0.50 + 0.04 * np.sin(np.linspace(0, 3.0, 12))\nlabels = [f\"Gene{i + 1}\" for i in range(len(x))]\n\nfig, ax = plt.subplots(journal=\"nature\", columns=1.5)\nax.scatter(x, y, s=18, color=\"#2b5b84\")\nax.format(xlim=(0.0, 1.0), ylim=(0.0, 1.0), title=\"Collision-free labels\")\nax.adjust_text(x, y, labels, pad_pt=2.5, draw_arrows=True)\nfig.save(\"adjust_text.svg\")",
+        "icon": "/generated/plot_types/annotate.svg"
       },
       {
         "slug": "ax-altx",
@@ -52395,6 +52670,23 @@
       "icon": ""
     },
     {
+      "slug": "rust-plotato-available_journals",
+      "symbol": "plotato::available_journals",
+      "name": "available_journals",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "plotato",
+      "kind": "fn",
+      "signature": "pub fn available_journals() -> &'static [&'static str]",
+      "full_signature": "pub fn available_journals() -> &'static [&'static str]",
+      "desc": "Return all 8 canonical publication journal preset names supported by [`JournalPreset::from_name`] and [`Figure::journal_preset`].",
+      "full_desc": "Return all 8 canonical publication journal preset names supported by [`JournalPreset::from_name`] and [`Figure::journal_preset`].",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
       "slug": "rust-figure-broken_x",
       "symbol": "Figure::broken_x",
       "name": "broken_x",
@@ -52460,6 +52752,23 @@
       "params": [],
       "returns": "",
       "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.broken_y_col(/* ... */);",
+      "icon": ""
+    },
+    {
+      "slug": "rust-figure-journal_preset",
+      "symbol": "Figure::journal_preset",
+      "name": "journal_preset",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "Figure",
+      "kind": "fn",
+      "signature": "pub fn journal_preset( &mut self, name: &str, columns: f64, aspect: Option<f64>, ) -> Result<&mut Self, PlotatoError>",
+      "full_signature": "pub fn journal_preset( &mut self, name: &str, columns: f64, aspect: Option<f64>, ) -> Result<&mut Self, PlotatoError>",
+      "desc": "Apply a curated publication journal layout preset (`\"nature\"`, `\"science\"`, `\"pnas\"`, `\"ieee\"`, `\"aps\"`, `\"cell\"`, `\"lancet\"`, `\"nejm\"`) setting exact physical width (from `columns`, e.g. `1.0`, `1.5`, `2.0`), height (from `aspect` or grid ratio), print DPI (`300.0`), and journal typography/stroke theme in one call.",
+      "full_desc": "Apply a curated publication journal layout preset (`\"nature\"`, `\"science\"`, `\"pnas\"`, `\"ieee\"`, `\"aps\"`, `\"cell\"`, `\"lancet\"`, `\"nejm\"`) setting exact physical width (from `columns`, e.g. `1.0`, `1.5`, `2.0`), height (from `aspect` or grid ratio), print DPI (`300.0`), and journal typography/stroke theme in one call.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.journal_preset(/* ... */);",
       "icon": ""
     },
     {
@@ -53361,6 +53670,23 @@
       "params": [],
       "returns": "",
       "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).cytometry_gate(/* ... */);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-axeshandle-adjust_text",
+      "symbol": "AxesHandle::adjust_text",
+      "name": "adjust_text",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AxesHandle",
+      "kind": "fn",
+      "signature": "pub fn adjust_text( &mut self, labels: &[LabelPlacementInput], obstacles: Option<&[(f64, f64)]>, cfg: &LabelPlacementConfig, ) -> Result<Vec<PlacedLabel>, PlotatoError>",
+      "full_signature": "pub fn adjust_text( &mut self, labels: &[LabelPlacementInput], obstacles: Option<&[(f64, f64)]>, cfg: &LabelPlacementConfig, ) -> Result<Vec<PlacedLabel>, PlotatoError>",
+      "desc": "Place non-overlapping point labels on this axes using Plotato's deterministic bounding-box collision-avoidance solver, emitting positioned annotations and optional leader/callout arrows.  When `obstacles` is `None` or empty, obstacle points are automatically collected from the scatter/line series attached to this axes.",
+      "full_desc": "Place non-overlapping point labels on this axes using Plotato's deterministic bounding-box collision-avoidance solver, emitting positioned annotations and optional leader/callout arrows.  When `obstacles` is `None` or empty, obstacle points are automatically collected from the scatter/line series attached to this axes.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 1);\nfig.axes(0).adjust_text(/* ... */);\nfig.save(\"output.svg\")?;",
       "icon": ""
     }
   ],
@@ -56074,6 +56400,40 @@
       "params": [],
       "returns": "",
       "example": "using Plotato\n\nfig, ax = subplots(1, 1)\ncytometry_gate!(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-journal_preset_bang",
+      "symbol": "Plotato.journal_preset!",
+      "name": "journal_preset!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "journal_preset!(fig::Figure, name::Union{AbstractString, Symbol}; columns::Real = 1.0, aspect::Union{Nothing, Real} = nothing,)",
+      "full_signature": "journal_preset!(fig::Figure, name::Union{AbstractString, Symbol}; columns::Real = 1.0, aspect::Union{Nothing, Real} = nothing,)",
+      "desc": "Apply a curated publication journal layout preset (`\"nature\"`, `\"science\"`,",
+      "full_desc": "Apply a curated publication journal layout preset (`\"nature\"`, `\"science\"`,",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\njournal_preset!(ax, ...)\nsavefig(fig, \"output.svg\")",
+      "icon": ""
+    },
+    {
+      "slug": "julia-adjust_text_bang",
+      "symbol": "Plotato.adjust_text!",
+      "name": "adjust_text!",
+      "lang": "julia",
+      "section": "Julia (Plotato.jl)",
+      "group": "Plotting",
+      "kind": "function",
+      "signature": "adjust_text!(ax::Axes, x::AbstractVector{<:Real}, y::AbstractVector{<:Real}, labels::AbstractVector{<:AbstractString}; obstacle_x::Union{Nothing, AbstractVector{<:Real}} = nothing, obstacle_y::Union{Nothing, AbstractVector{<:Real}} = nothing, pad_pt::Real = 2.5, point_pad_pt::Real = 4.0, max_iter::Integer = 150, draw_arrows::Bool = true, arrow_color::Union{Nothing, AbstractString} = nothing, arrow_lw::Real = 0.7, min_arrow_len_pt::Real = 6.0, fontsize::Union{Nothing, Real} = nothing, color::Union{Nothing, AbstractString} = nothing, bold::Bool = false, clamp_to_box::Bool = true,)",
+      "full_signature": "adjust_text!(ax::Axes, x::AbstractVector{<:Real}, y::AbstractVector{<:Real}, labels::AbstractVector{<:AbstractString}; obstacle_x::Union{Nothing, AbstractVector{<:Real}} = nothing, obstacle_y::Union{Nothing, AbstractVector{<:Real}} = nothing, pad_pt::Real = 2.5, point_pad_pt::Real = 4.0, max_iter::Integer = 150, draw_arrows::Bool = true, arrow_color::Union{Nothing, AbstractString} = nothing, arrow_lw::Real = 0.7, min_arrow_len_pt::Real = 6.0, fontsize::Union{Nothing, Real} = nothing, color::Union{Nothing, AbstractString} = nothing, bold::Bool = false, clamp_to_box::Bool = true,)",
+      "desc": "Place non-overlapping point labels `(x, y, labels)` on `ax` using Plotato's",
+      "full_desc": "Place non-overlapping point labels `(x, y, labels)` on `ax` using Plotato's",
+      "params": [],
+      "returns": "",
+      "example": "using Plotato\n\nfig, ax = subplots(1, 1)\nadjust_text!(ax, ...)\nsavefig(fig, \"output.svg\")",
       "icon": ""
     },
     {
@@ -59045,6 +59405,40 @@
       "params": [],
       "returns": "",
       "example": "#include \"plotato.h\"\n\n/* Call plotato_add_cytometry_gate(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_apply_journal_preset",
+      "symbol": "plotato_apply_journal_preset",
+      "name": "plotato_apply_journal_preset",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_apply_journal_preset(PlotatoFigure *fig, const char *name, double columns, double aspect)",
+      "full_signature": "int32_t plotato_apply_journal_preset(PlotatoFigure *fig, const char *name, double columns, double aspect)",
+      "desc": "Apply a curated publication journal layout preset (`\"nature\"`, `\"science\"`, `\"pnas\"`,",
+      "full_desc": "Apply a curated publication journal layout preset (`\"nature\"`, `\"science\"`, `\"pnas\"`,",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_apply_journal_preset(...) against libplotato_ffi */\n",
+      "icon": ""
+    },
+    {
+      "slug": "c-plotato_add_adjusted_labels",
+      "symbol": "plotato_add_adjusted_labels",
+      "name": "plotato_add_adjusted_labels",
+      "lang": "c-abi",
+      "section": "C99 ABI",
+      "group": "Figure & series",
+      "kind": "c-fn",
+      "signature": "int32_t plotato_add_adjusted_labels(PlotatoFigure *fig, uint32_t ax_idx, const double *x, const double *y, const char *const *labels, size_t n, const double *obstacle_x, const double *obstacle_y, size_t n_obstacles, double pad_pt, double point_pad_pt, size_t max_iter, int32_t draw_arrows, const char *arrow_color, double arrow_width, double min_arrow_len_pt, double font_size, const char *text_color, int32_t bold, int32_t clamp_to_box)",
+      "full_signature": "int32_t plotato_add_adjusted_labels(PlotatoFigure *fig, uint32_t ax_idx, const double *x, const double *y, const char *const *labels, size_t n, const double *obstacle_x, const double *obstacle_y, size_t n_obstacles, double pad_pt, double point_pad_pt, size_t max_iter, int32_t draw_arrows, const char *arrow_color, double arrow_width, double min_arrow_len_pt, double font_size, const char *text_color, int32_t bold, int32_t clamp_to_box)",
+      "desc": "Place non-overlapping point labels `(x, y, labels)` on subplot `ax_idx` using",
+      "full_desc": "Place non-overlapping point labels `(x, y, labels)` on subplot `ax_idx` using",
+      "params": [],
+      "returns": "",
+      "example": "#include \"plotato.h\"\n\n/* Call plotato_add_adjusted_labels(...) against libplotato_ffi */\n",
       "icon": ""
     },
     {

@@ -8,16 +8,17 @@ use plotato_core::{
     BlandAltmanConfig, CardSpec, ChordConfig, ChoroplethConfig, ColorbarExtend, CurvedQuiverConfig,
     FigureSpec, FixedPoint, FixedPointsConfig, ForestConfig, ForestEntry, FormatterSpec,
     GeoProjection, GeoScalebarConfig, GreatCircleConfig, GroupedBoxConfig, GroupedViolinConfig,
-    GuideSpec, GuideTarget, Interpolation, LegendLocation, NorthArrowConfig, ParallelCoordsConfig,
-    QqPlotConfig, RadarConfig, RaincloudConfig, RidgelineConfig, SankeyConfig, SankeyFlow,
-    ScaleKind, ScalebarUnit, SeriesSpec, Side, StabilityKind, StepMode, TernaryConfig,
-    TissotConfig, TrajectoryConfig, TreemapConfig, VolcanoConfig, apply_beeswarm_with_theme,
-    apply_bifurcation, apply_bland_altman, apply_card, apply_chord, apply_country_choropleth,
-    apply_curved_quiver, apply_fixed_points, apply_forest, apply_geo_scalebar,
-    apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot, apply_grouped_violin,
-    apply_north_arrow, apply_parallel_coords, apply_qqplot, apply_radar, apply_raincloud,
-    apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot, apply_trajectory,
-    apply_treemap, apply_volcano, barycentric_to_cartesian_slice,
+    GuideSpec, GuideTarget, Interpolation, LabelPlacementConfig, LabelPlacementInput,
+    LegendLocation, NorthArrowConfig, ParallelCoordsConfig, QqPlotConfig, RadarConfig,
+    RaincloudConfig, RidgelineConfig, SankeyConfig, SankeyFlow, ScaleKind, ScalebarUnit,
+    SeriesSpec, Side, StabilityKind, StepMode, TernaryConfig, TissotConfig, TrajectoryConfig,
+    TreemapConfig, VolcanoConfig, apply_adjust_text, apply_adjust_text_with_bounds,
+    apply_beeswarm_with_theme, apply_bifurcation, apply_bland_altman, apply_card, apply_chord,
+    apply_country_choropleth, apply_curved_quiver, apply_fixed_points, apply_forest,
+    apply_geo_scalebar, apply_geojson_choropleth, apply_great_circle, apply_grouped_boxplot,
+    apply_grouped_violin, apply_north_arrow, apply_parallel_coords, apply_qqplot, apply_radar,
+    apply_raincloud, apply_ridgeline, apply_sankey, apply_ternary_frame, apply_tissot,
+    apply_trajectory, apply_treemap, apply_volcano, barycentric_to_cartesian_slice,
     bio::{
         AlterationKind, ChromosomeSpec, CircosConfig, CircosTrackKind, CircosTrackPoint,
         CircosTrackSpec, CoverageTrack, Cytoband, CytometryGateConfig, CytometryPlotMode,
@@ -57,9 +58,10 @@ use plotato_core::{
         configure_broken_y_axes,
     },
 };
+use plotato_layout::{AxesLayout, Rect, solve_layout};
 use plotato_style::{
-    Color, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme, format_chem_formula,
-    parse_color_with_cycle,
+    Color, HatchPattern, JournalPreset, LineStyle, MarkerShape, TextAlign, Theme,
+    format_chem_formula, parse_color_with_cycle,
 };
 use std::cell::RefCell;
 use std::ffi::{CStr, CString, c_char};
@@ -7540,6 +7542,263 @@ pub unsafe extern "C" fn plotato_add_cytometry_gate(
     })
 }
 
+fn find_axes_layout_geom_ffi(
+    axes: &[AxesLayout],
+    target_id: usize,
+) -> Option<(Rect, (f64, f64), (f64, f64))> {
+    for al in axes {
+        if al.axes_id == target_id {
+            return Some((al.plot_box, al.x_bounds, al.y_bounds));
+        }
+        if let Some(tx) = al.twin_x.as_deref()
+            && tx.axes_id == target_id
+        {
+            return Some((al.plot_box, al.x_bounds, tx.bounds));
+        }
+        if let Some(ty) = al.twin_y.as_deref()
+            && ty.axes_id == target_id
+        {
+            return Some((al.plot_box, ty.bounds, al.y_bounds));
+        }
+        for twin in &al.extra_twins {
+            if twin.axes_id == target_id {
+                return match twin.kind.unwrap_or(plotato_core::TwinKind::TwinX) {
+                    plotato_core::TwinKind::TwinX => Some((al.plot_box, al.x_bounds, twin.bounds)),
+                    plotato_core::TwinKind::TwinY => Some((al.plot_box, twin.bounds, al.y_bounds)),
+                };
+            }
+        }
+        for panel in &al.panels {
+            if let Some(found) =
+                find_axes_layout_geom_ffi(std::slice::from_ref(panel.axes.as_ref()), target_id)
+            {
+                return Some(found);
+            }
+        }
+        for inset in &al.insets {
+            if let Some(found) =
+                find_axes_layout_geom_ffi(std::slice::from_ref(inset.axes.as_ref()), target_id)
+            {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+/// Apply a curated publication journal layout preset (`"nature"`, `"science"`, `"pnas"`,
+/// `"ieee"`, `"aps"`, `"cell"`, `"lancet"`, `"nejm"`) to `fig`.
+///
+/// Pass `aspect == 0.0` or `NaN` to use the preset's default aspect scaled to the grid.
+/// Returns `0` on success, `-1` on error (leaving `fig` unmodified on error).
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn plotato_apply_journal_preset(
+    fig: *mut PlotatoFigure,
+    name: *const c_char,
+    columns: f64,
+    aspect: f64,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        let name_str = unsafe { cstr_nonempty(name, "name") }?
+            .ok_or_else(|| "journal preset name must be non-empty".to_string())?;
+        let preset = JournalPreset::from_name(&name_str).ok_or_else(|| {
+            format!(
+                "unknown journal preset `{name_str}`; available: {}",
+                JournalPreset::available_names().join(", ")
+            )
+        })?;
+        let opt_aspect = if aspect.is_nan() || aspect == 0.0 {
+            None
+        } else {
+            Some(aspect)
+        };
+        let sum_wr: f64 = if fig.spec.grid.width_ratios.is_empty() {
+            fig.spec.grid.ncols.max(1) as f64
+        } else {
+            fig.spec
+                .grid
+                .width_ratios
+                .iter()
+                .copied()
+                .filter(|v| v.is_finite() && *v > 0.0)
+                .sum::<f64>()
+                .max(1.0)
+        };
+        let sum_hr: f64 = if fig.spec.grid.height_ratios.is_empty() {
+            fig.spec.grid.nrows.max(1) as f64
+        } else {
+            fig.spec
+                .grid
+                .height_ratios
+                .iter()
+                .copied()
+                .filter(|v| v.is_finite() && *v > 0.0)
+                .sum::<f64>()
+                .max(1.0)
+        };
+        let (_, width_in, height_in) =
+            preset.validate_dimensions(columns, opt_aspect, sum_hr / sum_wr)?;
+        let theme = preset.to_theme();
+        fig.spec.grid.inner_pad_pt = theme.inner_pad_em * theme.font_size;
+        fig.spec.grid.outer_pad_pt = theme.outer_pad_em * theme.font_size;
+        fig.spec.theme = theme;
+        fig.spec.dpi = preset.dpi;
+        fig.spec.size_in = Some((width_in, height_in));
+        Ok(())
+    })
+}
+
+/// Place non-overlapping point labels on subplot `ax_idx` with deterministic AABB
+/// collision avoidance and optional leader/callout arrows.
+///
+/// Pass `obstacle_x = NULL, obstacle_y = NULL, n_obstacles = 0` to automatically
+/// collect obstacle points from existing series on `ax_idx`.
+/// Pass negative or `NaN` numeric options (or `max_iter == 0`) to use defaults.
+/// Returns `0` on success, `-1` on error.
+#[unsafe(no_mangle)]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn plotato_add_adjusted_labels(
+    fig: *mut PlotatoFigure,
+    ax_idx: u32,
+    x: *const f64,
+    y: *const f64,
+    labels: *const *const c_char,
+    n: usize,
+    obstacle_x: *const f64,
+    obstacle_y: *const f64,
+    n_obstacles: usize,
+    pad_pt: f64,
+    point_pad_pt: f64,
+    max_iter: usize,
+    draw_arrows: i32,
+    arrow_color: *const c_char,
+    arrow_width: f64,
+    min_arrow_len_pt: f64,
+    font_size: f64,
+    text_color: *const c_char,
+    bold: i32,
+    clamp_to_box: i32,
+) -> i32 {
+    run_status(|| {
+        let fig = unsafe { fig.as_mut() }.ok_or_else(|| "fig pointer is null".to_string())?;
+        if n == 0 {
+            return Ok(());
+        }
+        if labels.is_null() {
+            return Err("labels pointer is null with non-zero length".to_string());
+        }
+        let vx = unsafe { copy_f64_slice(x, n, "x") }?;
+        let vy = unsafe { copy_f64_slice(y, n, "y") }?;
+        let lbls = unsafe { copy_cstr_array(labels, n, "labels") }?;
+
+        let obstacles: Vec<(f64, f64)> = if n_obstacles > 0 {
+            let ox = unsafe { copy_f64_slice(obstacle_x, n_obstacles, "obstacle_x") }?;
+            let oy = unsafe { copy_f64_slice(obstacle_y, n_obstacles, "obstacle_y") }?;
+            ox.into_iter().zip(oy).collect()
+        } else {
+            Vec::new()
+        };
+
+        let arrow_col_str = unsafe { cstr_nonempty(arrow_color, "arrow_color") }?;
+        let text_col_str = unsafe { cstr_nonempty(text_color, "text_color") }?;
+
+        let theme = fig.spec.effective_theme();
+        let axes_id = ax_idx as usize;
+        if fig.spec.axes_ref(axes_id).is_none() {
+            return Err(format!("unknown axes index {ax_idx}"));
+        }
+
+        let layout_geom = solve_layout(&fig.spec)
+            .ok()
+            .and_then(|layout| find_axes_layout_geom_ffi(&layout.axes, axes_id));
+        let fallback_size = fig
+            .spec
+            .size_in
+            .map(|(w, h)| ((w * 72.0 * 0.78).max(72.0), (h * 72.0 * 0.75).max(72.0)))
+            .unwrap_or((240.0, 180.0));
+
+        let ax = fig
+            .spec
+            .axes_mut(axes_id)
+            .ok_or_else(|| format!("unknown axes index {ax_idx}"))?;
+        let parsed_arrow_col = parse_opt_cycle_color(arrow_col_str, ax, &theme)?;
+        let parsed_text_col = parse_opt_cycle_color(text_col_str, ax, &theme)?;
+
+        let eff_fs = if font_size.is_finite() && font_size > 0.0 {
+            font_size
+        } else {
+            theme.font_size
+        };
+        let defaults = LabelPlacementConfig::default();
+        let cfg = LabelPlacementConfig {
+            pad_pt: if pad_pt.is_finite() && pad_pt >= 0.0 {
+                pad_pt
+            } else {
+                defaults.pad_pt
+            },
+            point_pad_pt: if point_pad_pt.is_finite() && point_pad_pt >= 0.0 {
+                point_pad_pt
+            } else {
+                defaults.point_pad_pt
+            },
+            max_iter: if max_iter > 0 {
+                max_iter
+            } else {
+                defaults.max_iter
+            },
+            min_arrow_len_pt: if min_arrow_len_pt.is_finite() && min_arrow_len_pt >= 0.0 {
+                min_arrow_len_pt
+            } else {
+                defaults.min_arrow_len_pt
+            },
+            draw_arrows: draw_arrows != 0,
+            arrow_color: parsed_arrow_col,
+            arrow_width: if arrow_width.is_finite() && arrow_width > 0.0 {
+                arrow_width
+            } else {
+                defaults.arrow_width
+            },
+            text_color: parsed_text_col,
+            font_size: eff_fs,
+            bold: bold != 0,
+            clamp_to_box: clamp_to_box != 0,
+            ..defaults
+        };
+
+        let inputs: Vec<LabelPlacementInput> = vx
+            .into_iter()
+            .zip(vy)
+            .zip(lbls)
+            .map(|((xv, yv), txt)| LabelPlacementInput {
+                x: xv,
+                y: yv,
+                text: txt,
+                font_size: Some(eff_fs),
+            })
+            .collect();
+
+        if let Some((pb, xb, yb)) = layout_geom
+            && pb.width > 1.0
+            && pb.height > 1.0
+        {
+            apply_adjust_text_with_bounds(
+                ax, &inputs, &obstacles, xb, yb, pb.width, pb.height, &cfg,
+            );
+        } else {
+            apply_adjust_text(
+                ax,
+                &inputs,
+                &obstacles,
+                fallback_size.0,
+                fallback_size.1,
+                &cfg,
+            );
+        }
+        Ok(())
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -10546,6 +10805,112 @@ mod tests {
             plotato_figure_free(fig1);
             plotato_figure_free(fig2);
             plotato_figure_free(fig3);
+        }
+    }
+
+    #[test]
+    fn journal_preset_and_adjusted_labels_c_abi() {
+        let fig = plotato_figure_new(1, 1, 0.0, 0.0, 0.0);
+        assert!(!fig.is_null());
+
+        let jname = cstr("nature");
+        assert_eq!(
+            unsafe { plotato_apply_journal_preset(fig, jname.as_ptr(), 2.0, 1.8) },
+            0
+        );
+        // Invalid journal, non-positive columns, overflow columns/aspect must return -1
+        // without mutating the figure's size_in
+        let saved_json = take_buffer_string(unsafe { plotato_figure_to_json(fig) });
+        let bad_j = cstr("nonexistent_journal");
+        assert_eq!(
+            unsafe { plotato_apply_journal_preset(fig, bad_j.as_ptr(), 1.0, 0.0) },
+            -1
+        );
+        assert_eq!(
+            unsafe { plotato_apply_journal_preset(fig, jname.as_ptr(), 0.0, 0.0) },
+            -1
+        );
+        assert_eq!(
+            unsafe { plotato_apply_journal_preset(fig, jname.as_ptr(), -1.0, 0.0) },
+            -1
+        );
+        assert_eq!(
+            unsafe { plotato_apply_journal_preset(fig, jname.as_ptr(), f64::NAN, 0.0) },
+            -1
+        );
+        assert_eq!(
+            unsafe { plotato_apply_journal_preset(fig, jname.as_ptr(), 1e308, 0.0) },
+            -1
+        );
+        assert_eq!(
+            unsafe { plotato_apply_journal_preset(fig, jname.as_ptr(), 1.0, 1e308) },
+            -1
+        );
+        assert_eq!(
+            unsafe { plotato_apply_journal_preset(fig, jname.as_ptr(), 1.0, -1.0) },
+            -1
+        );
+        let after_err_json = take_buffer_string(unsafe { plotato_figure_to_json(fig) });
+        assert_eq!(
+            saved_json, after_err_json,
+            "failed plotato_apply_journal_preset must leave FigureSpec unchanged"
+        );
+
+        let xs = [0.45, 0.48, 0.50, 0.52, 0.54, 0.56];
+        let ys = [0.48, 0.50, 0.51, 0.52, 0.49, 0.53];
+        assert_eq!(
+            unsafe {
+                plotato_add_scatter(
+                    fig,
+                    0,
+                    xs.as_ptr(),
+                    ys.as_ptr(),
+                    xs.len(),
+                    20.0,
+                    ptr::null(),
+                    ptr::null(),
+                )
+            },
+            0
+        );
+
+        let lbls: Vec<CString> = (0..xs.len()).map(|i| cstr(&format!("G{i}"))).collect();
+        let lbl_ptrs: Vec<*const c_char> = lbls.iter().map(|s| s.as_ptr()).collect();
+        assert_eq!(
+            unsafe {
+                plotato_add_adjusted_labels(
+                    fig,
+                    0,
+                    xs.as_ptr(),
+                    ys.as_ptr(),
+                    lbl_ptrs.as_ptr(),
+                    xs.len(),
+                    ptr::null(),
+                    ptr::null(),
+                    0,
+                    2.5,
+                    4.0,
+                    150,
+                    1,
+                    ptr::null(),
+                    0.7,
+                    6.0,
+                    7.0,
+                    ptr::null(),
+                    0,
+                    1,
+                )
+            },
+            0
+        );
+
+        let svg = take_buffer_string(unsafe { plotato_render_svg(fig) });
+        assert!(svg.contains("<svg"));
+        assert!(svg.contains("G0"));
+        assert!(svg.contains("G5"));
+
+        unsafe {
+            plotato_figure_free(fig);
         }
     }
 }
