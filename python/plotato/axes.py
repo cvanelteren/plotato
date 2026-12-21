@@ -14485,8 +14485,12 @@ class Axes:
         show_geo_labels, show_lon_labels, show_lat_labels = _parse_geo_labels(
             labels, lonlabels, latlabels
         )
-        eff_geo_ocean = _resolve_geo_color_arg(ocean, oceancolor, "#ffffff")
-        eff_geo_land = _resolve_geo_color_arg(land, landcolor, "#000000")
+        eff_geo_ocean = _resolve_geo_color_arg(
+            ocean, oceancolor, str(rc.get("ocean.color", "#cfe5f5") or "#cfe5f5")
+        )
+        eff_geo_land = _resolve_geo_color_arg(
+            land, landcolor, str(rc.get("land.color", "#eae4d8") or "#eae4d8")
+        )
         eff_innerborders: bool | None
         eff_innerborders_color: str | None
         if isinstance(innerborders, str):
