@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172.80pt" height="129.60pt" viewBox="0 0 172.80 129.60">
+<rect x="1" y="1" width="170.8" height="127.6" rx="12" fill="#181310" stroke="#382e27" stroke-width="1.2"/>
+<g font-family="TeX Gyre Heros, DejaVu Sans, Helvetica, Arial, sans-serif">
+<polygon points="14,64.8 32,22 50,64.8 32,107.6" fill="#5ec2b0" fill-opacity="0.28" stroke="#d8c8b8" stroke-width="1.5"/>
+<polygon points="50,64.8 68,22 86,64.8 68,107.6" fill="#ebb35a" fill-opacity="0.28" stroke="#d8c8b8" stroke-width="1.5"/>
+<polygon points="86,64.8 104,22 122,64.8 104,107.6" fill="#e87d4b" fill-opacity="0.28" stroke="#d8c8b8" stroke-width="1.5"/>
+<polygon points="122,64.8 140,22 158,64.8 140,107.6" fill="#8ab4f8" fill-opacity="0.28" stroke="#d8c8b8" stroke-width="1.5"/>
+<line x1="14" y1="64.8" x2="158" y2="64.8" stroke="#faf4ec" stroke-width="1.2" stroke-dasharray="3.5 2.5"/>
+
+</g>
+</svg>
