@@ -3830,6 +3830,12 @@ fn build_embed_fragment(
   border-radius: 5px;
   font-size: 11px;
   line-height: 1.3;
+  @media (pointer: coarse), (max-width: 640px) {{
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+    padding: 6px 8px;
+  }}
 }}
 #{embed_id} .mp-status {{
   color: {ui_text};
@@ -3838,6 +3844,9 @@ fn build_embed_fragment(
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  @media (pointer: coarse), (max-width: 640px) {{
+    font-size: 12px;
+  }}
 }}
 #{embed_id} .mp-actions {{
   display: flex;
@@ -3845,6 +3854,10 @@ fn build_embed_fragment(
   gap: 4px;
   flex-shrink: 0;
   flex-wrap: wrap;
+  @media (pointer: coarse), (max-width: 640px) {{
+    gap: 6px;
+    justify-content: flex-start;
+  }}
 }}
 #{embed_id} .mp-btn {{
   appearance: none;
@@ -3857,16 +3870,37 @@ fn build_embed_fragment(
   font-weight: 500;
   line-height: 1.4;
   cursor: pointer;
-  transition: border-color 0.12s, background-color 0.12s, color 0.12s;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 0.12s, background-color 0.12s, color 0.12s, transform 0.08s;
+  @media (pointer: coarse), (max-width: 640px) {{
+    min-height: 36px;
+    min-width: 36px;
+    padding: 6px 10px;
+    font-size: 13px;
+  }}
 }}
 #{embed_id} .mp-btn:hover {{
   background: {ui_btn_hover};
   border-color: {ui_accent};
 }}
+#{embed_id} .mp-btn:active {{
+  transform: scale(0.96);
+}}
 #{embed_id} .mp-btn[aria-pressed="true"] {{
   background: {ui_accent};
   color: {ui_accent_text};
   border-color: {ui_accent};
+}}
+#{embed_id} .mp-btn-icon {{
+  min-width: 24px;
+  padding: 2px 6px;
+  font-weight: 600;
+  text-align: center;
+  @media (pointer: coarse), (max-width: 640px) {{
+    min-width: 38px;
+    font-size: 16px;
+    font-weight: 600;
+  }}
 }}
 #{embed_id} .mp-stage {{
   position: relative;
@@ -3875,6 +3909,10 @@ fn build_embed_fragment(
   background: {bg_hex};
   overflow: hidden;
   border-radius: 3px;
+  touch-action: none;
+}}
+#{embed_id} svg[data-mp-svg="1"] {{
+  touch-action: none;
 }}
 #{embed_id} svg .mp-leg-item {{
   cursor: pointer;
@@ -3936,6 +3974,10 @@ fn build_embed_fragment(
   font-variant-numeric: tabular-nums;
   box-shadow: {tooltip_shadow};
   white-space: nowrap;
+  @media (pointer: coarse), (max-width: 640px) {{
+    font-size: 12px;
+    padding: 6px 10px;
+  }}
 }}
 #{embed_id} .mp-swatch-dot {{
   display: inline-block;
@@ -3972,6 +4014,12 @@ fn build_embed_fragment(
         (false, true) => "Drag: orbit 3D · Scroll: zoom · R / Double-click: reset",
         _ => "Drag: pan · Scroll/Shift+drag: zoom · Click legend: toggle · R: reset",
     };
+    let zoom_step_btns = if has_2d || has_3d {
+        "<button type=\"button\" class=\"mp-btn mp-btn-icon\" data-mp-action=\"zoom-in\" aria-label=\"Zoom in\" title=\"Zoom in (+)\">+</button>\
+         <button type=\"button\" class=\"mp-btn mp-btn-icon\" data-mp-action=\"zoom-out\" aria-label=\"Zoom out\" title=\"Zoom out (−)\">−</button>"
+    } else {
+        ""
+    };
     let zoom_btn = if has_2d {
         "<button type=\"button\" class=\"mp-btn\" data-mp-action=\"box-zoom\" aria-pressed=\"false\" title=\"Box zoom (or Shift+drag)\">Box Zoom</button>"
     } else {
@@ -3982,6 +4030,7 @@ fn build_embed_fragment(
         "<div class=\"mp-toolbar\">\
          <span class=\"mp-status\" data-mp-status=\"1\">{hint}</span>\
          <div class=\"mp-actions\">\
+           {zoom_step_btns}\
            {zoom_btn}\
            <button type=\"button\" class=\"mp-btn\" data-mp-action=\"crosshair\" aria-pressed=\"true\" title=\"Toggle hover crosshair\">Crosshair</button>\
            <button type=\"button\" class=\"mp-btn\" data-mp-action=\"reset\" title=\"Reset view (R)\">Reset</button>\
@@ -4035,11 +4084,12 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
 
   const figW = meta.figure_width_pt || 1;
   const figH = meta.figure_height_pt || 1;
-  const defaultHint = statusEl ? statusEl.textContent : "";
+  const isCoarsePointer = typeof window !== "undefined" && window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
 
   let crosshairEnabled = true;
   let boxZoomMode = false;
   let pointerInside = false;
+  let lastActive2dId = null;
   const hiddenSeries = new Set(); // "axId:seriesIdx"
 
   // Collect all 2D/3D axes (main axes + attached panels + nested insets)
@@ -4051,6 +4101,20 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
     for (const ins of (ax.insets || [])) collectAxes(ins);
   }
   for (const ax of (meta.axes || [])) collectAxes(ax);
+
+  let defaultHint = statusEl ? statusEl.textContent : "";
+  if (isCoarsePointer) {
+    const has2d = all2dAxes.length > 0;
+    const has3d = all3dAxes.length > 0;
+    if (has2d && has3d) {
+      defaultHint = "Pinch: zoom · Drag: pan/orbit · Tap: inspect · Double-tap: reset";
+    } else if (has3d) {
+      defaultHint = "Drag: orbit 3D · Pinch: zoom · Double-tap: reset";
+    } else if (has2d) {
+      defaultHint = "Pinch: zoom · Drag: pan · Tap: inspect · Double-tap: reset";
+    }
+    if (statusEl && defaultHint) statusEl.textContent = defaultHint;
+  }
 
   // Per-2D-axes zoom/pan state: svg' = t + z * svg0
   const view2d = new Map();
@@ -4834,60 +4898,22 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
     if (zoomBox) zoomBox.style.display = "none";
   }
 
-  // 2D Hover, Pan, Box-Zoom, Wheel-Zoom, Double-Click Reset
+  // 2D Hover, Tap-to-Inspect, Pan, Pinch-Zoom, Box-Zoom, Wheel-Zoom, Double-Click/Double-Tap Reset
+  const active2dPointers = new Map();
   let panState = null;
   let boxState = null;
+  let pinch2d = null;
+  let wasPinch2d = false;
+  let touchDown2d = null;
+  let lastTapTime2d = 0;
+  let lastTapX2d = 0;
+  let lastTapY2d = 0;
 
-  svg.addEventListener("pointerdown", function(e) {
-    if (e.button !== 0) return;
-    if (e.target && e.target.closest && e.target.closest("[data-mp-legend-item]")) return;
-    const p = clientToSvg(e.clientX, e.clientY);
+  function inspect2dAt(clientX, clientY) {
+    const p = clientToSvg(clientX, clientY);
     const ax = findAxes2dAt(p.x, p.y);
-    if (!ax) return;
-    if (boxZoomMode || e.shiftKey) {
-      boxState = { axesId: ax.axes_id, ax: ax, x0: p.x, y0: p.y, x1: p.x, y1: p.y };
-      hideHover();
-      if (svg.setPointerCapture) { try { svg.setPointerCapture(e.pointerId); } catch (_) {} }
-      return;
-    }
-    const v = view2d.get(ax.axes_id);
-    panState = { axesId: ax.axes_id, startX: p.x, startY: p.y, origTx: v.tx, origTy: v.ty, ax: ax };
-    if (svg.setPointerCapture) { try { svg.setPointerCapture(e.pointerId); } catch (_) {} }
-  });
-
-  svg.addEventListener("pointermove", function(e) {
-    const p = clientToSvg(e.clientX, e.clientY);
-    if (boxState) {
-      const pb = boxState.ax.plot_box;
-      boxState.x1 = Math.min(pb.x + pb.width, Math.max(pb.x, p.x));
-      boxState.y1 = Math.min(pb.y + pb.height, Math.max(pb.y, p.y));
-      if (zoomBox) {
-        const sr = stage.getBoundingClientRect();
-        const xMin = Math.min(boxState.x0, boxState.x1);
-        const xMax = Math.max(boxState.x0, boxState.x1);
-        const yMin = Math.min(boxState.y0, boxState.y1);
-        const yMax = Math.max(boxState.y0, boxState.y1);
-        zoomBox.style.display = "block";
-        zoomBox.style.left = ((xMin / figW) * sr.width).toFixed(1) + "px";
-        zoomBox.style.top = ((yMin / figH) * sr.height).toFixed(1) + "px";
-        zoomBox.style.width = Math.max(1, ((xMax - xMin) / figW) * sr.width).toFixed(1) + "px";
-        zoomBox.style.height = Math.max(1, ((yMax - yMin) / figH) * sr.height).toFixed(1) + "px";
-      }
-      hideHover();
-      return;
-    }
-    if (panState) {
-      const v = view2d.get(panState.axesId);
-      v.tx = panState.origTx + (p.x - panState.startX);
-      v.ty = panState.origTy + (p.y - panState.startY);
-      apply2dTransform(panState.axesId);
-      update2dStatus(panState.ax);
-      hideHover();
-      return;
-    }
-
-    const ax = findAxes2dAt(p.x, p.y);
-    if (!ax) { hideHover(); return; }
+    if (!ax) { hideHover(); return false; }
+    lastActive2dId = ax.axes_id;
 
     const v = view2d.get(ax.axes_id) || { zx: 1, zy: 1, tx: 0, ty: 0 };
     const sx0 = (p.x - v.tx) / v.zx;
@@ -4896,8 +4922,8 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
 
     // Crosshair positioned in stage CSS coordinates
     const stageRect = stage.getBoundingClientRect();
-    const pxLeft = e.clientX - stageRect.left;
-    const pxTop = e.clientY - stageRect.top;
+    const pxLeft = clientX - stageRect.left;
+    const pxTop = clientY - stageRect.top;
     if (crosshairEnabled && xhairV && xhairH) {
       xhairV.style.display = "block";
       xhairH.style.display = "block";
@@ -5013,13 +5039,182 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
         statusEl.textContent = "x=" + fmtVal(dataPt.x, ax.xscale, ax.x_date_fmt, ax.x_tz_offset) + ", y=" + fmtVal(dataPt.y, ax.yscale, ax.y_date_fmt, ax.y_tz_offset);
       }
     }
+    return true;
+  }
+
+  svg.addEventListener("pointerdown", function(e) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if (e.target && e.target.closest && e.target.closest("[data-mp-legend-item]")) return;
+    const p = clientToSvg(e.clientX, e.clientY);
+    active2dPointers.set(e.pointerId, {
+      clientX: e.clientX,
+      clientY: e.clientY,
+      sx: p.x,
+      sy: p.y,
+      pointerType: e.pointerType
+    });
+
+    if (active2dPointers.size === 2) {
+      panState = null;
+      boxState = null;
+      touchDown2d = null;
+      wasPinch2d = true;
+      hideZoomBox();
+      hideHover();
+      const entries = Array.from(active2dPointers.entries());
+      const id1 = entries[0][0], p1 = entries[0][1];
+      const id2 = entries[1][0], p2 = entries[1][1];
+      const midX = 0.5 * (p1.sx + p2.sx);
+      const midY = 0.5 * (p1.sy + p2.sy);
+      const ax = findAxes2dAt(midX, midY) || findAxes2dAt(p1.sx, p1.sy) || findAxes2dAt(p2.sx, p2.sy);
+      if (ax) {
+        lastActive2dId = ax.axes_id;
+        const v = view2d.get(ax.axes_id);
+        const startDist = Math.max(1e-3, Math.hypot(p2.sx - p1.sx, p2.sy - p1.sy));
+        pinch2d = {
+          id1: id1,
+          id2: id2,
+          axesId: ax.axes_id,
+          ax: ax,
+          startDist: startDist,
+          startMidX: midX,
+          startMidY: midY,
+          origZx: v.zx,
+          origZy: v.zy,
+          origTx: v.tx,
+          origTy: v.ty
+        };
+      }
+      if (svg.setPointerCapture) { try { svg.setPointerCapture(e.pointerId); } catch (_) {} }
+      return;
+    }
+
+    if (active2dPointers.size > 2) {
+      if (svg.setPointerCapture) { try { svg.setPointerCapture(e.pointerId); } catch (_) {} }
+      return;
+    }
+
+    wasPinch2d = false;
+    if (e.pointerType === "touch") {
+      touchDown2d = { pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY };
+    } else {
+      touchDown2d = null;
+    }
+
+    const ax = findAxes2dAt(p.x, p.y);
+    if (!ax) {
+      if (e.pointerType !== "touch") active2dPointers.delete(e.pointerId);
+      return;
+    }
+    lastActive2dId = ax.axes_id;
+    if (boxZoomMode || e.shiftKey) {
+      boxState = { axesId: ax.axes_id, ax: ax, x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+      hideHover();
+      if (svg.setPointerCapture) { try { svg.setPointerCapture(e.pointerId); } catch (_) {} }
+      return;
+    }
+    const v = view2d.get(ax.axes_id);
+    panState = {
+      axesId: ax.axes_id,
+      pointerId: e.pointerId,
+      pointerType: e.pointerType,
+      startX: p.x,
+      startY: p.y,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      origTx: v.tx,
+      origTy: v.ty,
+      ax: ax,
+      moved: false,
+      maxMovePx: 0
+    };
+    if (svg.setPointerCapture) { try { svg.setPointerCapture(e.pointerId); } catch (_) {} }
+  });
+
+  svg.addEventListener("pointermove", function(e) {
+    const p = clientToSvg(e.clientX, e.clientY);
+    if (active2dPointers.has(e.pointerId)) {
+      active2dPointers.set(e.pointerId, {
+        clientX: e.clientX,
+        clientY: e.clientY,
+        sx: p.x,
+        sy: p.y,
+        pointerType: e.pointerType
+      });
+    }
+
+    if (pinch2d && active2dPointers.size >= 2) {
+      const p1 = active2dPointers.get(pinch2d.id1);
+      const p2 = active2dPointers.get(pinch2d.id2);
+      if (p1 && p2) {
+        const midX = 0.5 * (p1.sx + p2.sx);
+        const midY = 0.5 * (p1.sy + p2.sy);
+        const curDist = Math.max(1e-3, Math.hypot(p2.sx - p1.sx, p2.sy - p1.sy));
+        const scale = curDist / Math.max(1e-3, pinch2d.startDist);
+        const nextZx = Math.min(80, Math.max(0.2, pinch2d.origZx * scale));
+        const nextZy = Math.min(80, Math.max(0.2, pinch2d.origZy * scale));
+        const v = view2d.get(pinch2d.axesId);
+        v.zx = nextZx;
+        v.zy = nextZy;
+        v.tx = midX - (pinch2d.startMidX - pinch2d.origTx) * (nextZx / pinch2d.origZx);
+        v.ty = midY - (pinch2d.startMidY - pinch2d.origTy) * (nextZy / pinch2d.origZy);
+        apply2dTransform(pinch2d.axesId);
+        update2dStatus(pinch2d.ax);
+        hideHover();
+      }
+      return;
+    }
+
+    if (boxState) {
+      const pb = boxState.ax.plot_box;
+      boxState.x1 = Math.min(pb.x + pb.width, Math.max(pb.x, p.x));
+      boxState.y1 = Math.min(pb.y + pb.height, Math.max(pb.y, p.y));
+      if (zoomBox) {
+        const sr = stage.getBoundingClientRect();
+        const xMin = Math.min(boxState.x0, boxState.x1);
+        const xMax = Math.max(boxState.x0, boxState.x1);
+        const yMin = Math.min(boxState.y0, boxState.y1);
+        const yMax = Math.max(boxState.y0, boxState.y1);
+        zoomBox.style.display = "block";
+        zoomBox.style.left = ((xMin / figW) * sr.width).toFixed(1) + "px";
+        zoomBox.style.top = ((yMin / figH) * sr.height).toFixed(1) + "px";
+        zoomBox.style.width = Math.max(1, ((xMax - xMin) / figW) * sr.width).toFixed(1) + "px";
+        zoomBox.style.height = Math.max(1, ((yMax - yMin) / figH) * sr.height).toFixed(1) + "px";
+      }
+      hideHover();
+      return;
+    }
+    if (panState && panState.pointerId === e.pointerId) {
+      const movePx = Math.hypot(e.clientX - panState.startClientX, e.clientY - panState.startClientY);
+      if (movePx > panState.maxMovePx) panState.maxMovePx = movePx;
+      if (panState.pointerType === "touch" && !panState.moved) {
+        if (movePx <= 6) return;
+        panState.moved = true;
+      }
+      const v = view2d.get(panState.axesId);
+      v.tx = panState.origTx + (p.x - panState.startX);
+      v.ty = panState.origTy + (p.y - panState.startY);
+      apply2dTransform(panState.axesId);
+      update2dStatus(panState.ax);
+      hideHover();
+      return;
+    }
+
+    if (e.pointerType === "touch") return;
+    inspect2dAt(e.clientX, e.clientY);
   });
 
   svg.addEventListener("pointerup", function(e) {
+    active2dPointers.delete(e.pointerId);
+    if (svg.releasePointerCapture) {
+      try { svg.releasePointerCapture(e.pointerId); } catch (_) {}
+    }
+    if (pinch2d) {
+      if (active2dPointers.size < 2) pinch2d = null;
+      if (active2dPointers.size === 0) wasPinch2d = false;
+      return;
+    }
     if (boxState) {
-      if (svg.releasePointerCapture) {
-        try { svg.releasePointerCapture(e.pointerId); } catch (_) {}
-      }
       hideZoomBox();
       const pb = boxState.ax.plot_box;
       const xMin = Math.min(boxState.x0, boxState.x1);
@@ -5042,16 +5237,58 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
         update2dStatus(boxState.ax);
       }
       boxState = null;
+      if (active2dPointers.size === 0) wasPinch2d = false;
       return;
     }
-    if (panState && svg.releasePointerCapture) {
-      try { svg.releasePointerCapture(e.pointerId); } catch (_) {}
+    const endedPan = (panState && panState.pointerId === e.pointerId) ? panState : null;
+    if (endedPan) panState = null;
+
+    if (e.pointerType === "touch" && !wasPinch2d) {
+      const refX = endedPan ? endedPan.startClientX : (touchDown2d ? touchDown2d.clientX : e.clientX);
+      const refY = endedPan ? endedPan.startClientY : (touchDown2d ? touchDown2d.clientY : e.clientY);
+      const totalMove = Math.max(endedPan ? endedPan.maxMovePx : 0, Math.hypot(e.clientX - refX, e.clientY - refY));
+      if (totalMove < 8) {
+        const now = Date.now();
+        const isDoubleTap = (now - lastTapTime2d) < 320 && Math.hypot(e.clientX - lastTapX2d, e.clientY - lastTapY2d) < 28;
+        const p = clientToSvg(e.clientX, e.clientY);
+        const ax = findAxes2dAt(p.x, p.y);
+        if (isDoubleTap && ax) {
+          const v = view2d.get(ax.axes_id);
+          v.zx = 1; v.zy = 1; v.tx = 0; v.ty = 0;
+          apply2dTransform(ax.axes_id);
+          update2dStatus(ax);
+          hideHover();
+          lastTapTime2d = 0;
+        } else {
+          lastTapTime2d = now;
+          lastTapX2d = e.clientX;
+          lastTapY2d = e.clientY;
+          if (!inspect2dAt(e.clientX, e.clientY)) {
+            if (statusEl) statusEl.textContent = defaultHint;
+          }
+        }
+      }
     }
-    panState = null;
+    if (touchDown2d && touchDown2d.pointerId === e.pointerId) touchDown2d = null;
+    if (active2dPointers.size === 0) wasPinch2d = false;
   });
 
-  svg.addEventListener("pointerleave", function() {
-    if (!panState && !boxState) {
+  svg.addEventListener("pointercancel", function(e) {
+    active2dPointers.delete(e.pointerId);
+    if (svg.releasePointerCapture) {
+      try { svg.releasePointerCapture(e.pointerId); } catch (_) {}
+    }
+    pinch2d = null;
+    panState = null;
+    boxState = null;
+    touchDown2d = null;
+    if (active2dPointers.size === 0) wasPinch2d = false;
+    hideZoomBox();
+  });
+
+  svg.addEventListener("pointerleave", function(e) {
+    if (e.pointerType === "touch") return;
+    if (!panState && !boxState && !pinch2d) {
       hideHover();
       if (statusEl) statusEl.textContent = defaultHint;
     }
@@ -5062,6 +5299,7 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
     const ax = findAxes2dAt(p.x, p.y);
     if (!ax) return;
     e.preventDefault();
+    lastActive2dId = ax.axes_id;
     const v = view2d.get(ax.axes_id);
     const factor = e.deltaY < 0 ? 1.15 : (1 / 1.15);
     const nextZx = Math.min(80, Math.max(0.2, v.zx * factor));
@@ -5080,6 +5318,7 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
     const p = clientToSvg(e.clientX, e.clientY);
     const ax = findAxes2dAt(p.x, p.y);
     if (!ax) return;
+    lastActive2dId = ax.axes_id;
     const v = view2d.get(ax.axes_id);
     v.zx = 1; v.zy = 1; v.tx = 0; v.ty = 0;
     apply2dTransform(ax.axes_id);
@@ -5462,16 +5701,62 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
       }
     }
 
+    const active3dPointers = new Map();
     let drag3d = null;
+    let pinch3d = null;
+    let wasPinch3d = false;
+    let touchDown3d = null;
+    let lastTapTime3d = 0;
+    let lastTapX3d = 0;
+    let lastTapY3d = 0;
+
     canvas.addEventListener("pointerdown", function(e) {
-      if (e.button !== 0) return;
-      drag3d = { x: e.clientX, y: e.clientY, elev: state.elev, azim: state.azim };
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      active3dPointers.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType });
       if (canvas.setPointerCapture) { try { canvas.setPointerCapture(e.pointerId); } catch (_) {} }
+      if (active3dPointers.size === 2) {
+        drag3d = null;
+        touchDown3d = null;
+        wasPinch3d = true;
+        const entries = Array.from(active3dPointers.entries());
+        const id1 = entries[0][0], p1 = entries[0][1];
+        const id2 = entries[1][0], p2 = entries[1][1];
+        const startDist = Math.max(1e-3, Math.hypot(p2.clientX - p1.clientX, p2.clientY - p1.clientY));
+        pinch3d = { id1: id1, id2: id2, startDist: startDist, origDist: state.dist };
+        return;
+      }
+      if (active3dPointers.size > 2) return;
+      wasPinch3d = false;
+      drag3d = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, elev: state.elev, azim: state.azim, maxMovePx: 0 };
+      if (e.pointerType === "touch") {
+        touchDown3d = { pointerId: e.pointerId, x: e.clientX, y: e.clientY };
+      } else {
+        touchDown3d = null;
+      }
     });
     canvas.addEventListener("pointermove", function(e) {
-      if (!drag3d) return;
+      if (active3dPointers.has(e.pointerId)) {
+        active3dPointers.set(e.pointerId, { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType });
+      }
+      if (pinch3d && active3dPointers.size >= 2) {
+        const p1 = active3dPointers.get(pinch3d.id1);
+        const p2 = active3dPointers.get(pinch3d.id2);
+        if (p1 && p2) {
+          const curDist = Math.max(1e-3, Math.hypot(p2.clientX - p1.clientX, p2.clientY - p1.clientY));
+          state.dist = Math.max(1.0, Math.min(8.0, pinch3d.origDist * (pinch3d.startDist / curDist)));
+          scheduleRender3d();
+          if (statusEl) {
+            statusEl.textContent = (ax.is_globe ? "Globe Zoom" : "3D Zoom") + " · elev: " + state.elev.toFixed(1) + "° · azim: " + state.azim.toFixed(1) + "° · dist: " + state.dist.toFixed(2);
+          }
+        }
+        return;
+      }
+      if (!drag3d || drag3d.pointerId !== e.pointerId) return;
       const dx = e.clientX - drag3d.x;
       const dy = e.clientY - drag3d.y;
+      const movePx = Math.hypot(dx, dy);
+      if (movePx > drag3d.maxMovePx) drag3d.maxMovePx = movePx;
+      if (e.pointerType === "touch" && drag3d.maxMovePx <= 4) return;
       state.azim = drag3d.azim - dx * 0.45;
       state.elev = Math.max(-89.9, Math.min(89.9, drag3d.elev + dy * 0.45));
       scheduleRender3d();
@@ -5480,8 +5765,43 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
       }
     });
     canvas.addEventListener("pointerup", function(e) {
-      if (drag3d && canvas.releasePointerCapture) { try { canvas.releasePointerCapture(e.pointerId); } catch (_) {} }
+      active3dPointers.delete(e.pointerId);
+      if (canvas.releasePointerCapture) { try { canvas.releasePointerCapture(e.pointerId); } catch (_) {} }
+      if (pinch3d) {
+        if (active3dPointers.size < 2) pinch3d = null;
+        if (active3dPointers.size === 0) wasPinch3d = false;
+        return;
+      }
+      const endedDrag = (drag3d && drag3d.pointerId === e.pointerId) ? drag3d : null;
+      if (endedDrag) drag3d = null;
+      if (e.pointerType === "touch" && !wasPinch3d && touchDown3d && touchDown3d.pointerId === e.pointerId) {
+        const movePx = Math.max(endedDrag ? endedDrag.maxMovePx : 0, Math.hypot(e.clientX - touchDown3d.x, e.clientY - touchDown3d.y));
+        if (movePx < 8) {
+          const now = Date.now();
+          if ((now - lastTapTime3d) < 320 && Math.hypot(e.clientX - lastTapX3d, e.clientY - lastTapY3d) < 28) {
+            state.elev = initCam.elev_deg;
+            state.azim = initCam.azim_deg;
+            state.dist = initCam.distance;
+            render3d();
+            if (statusEl) statusEl.textContent = defaultHint;
+            lastTapTime3d = 0;
+          } else {
+            lastTapTime3d = now;
+            lastTapX3d = e.clientX;
+            lastTapY3d = e.clientY;
+          }
+        }
+      }
+      if (touchDown3d && touchDown3d.pointerId === e.pointerId) touchDown3d = null;
+      if (active3dPointers.size === 0) wasPinch3d = false;
+    });
+    canvas.addEventListener("pointercancel", function(e) {
+      active3dPointers.delete(e.pointerId);
+      if (canvas.releasePointerCapture) { try { canvas.releasePointerCapture(e.pointerId); } catch (_) {} }
+      pinch3d = null;
       drag3d = null;
+      touchDown3d = null;
+      if (active3dPointers.size === 0) wasPinch3d = false;
     });
     canvas.addEventListener("wheel", function(e) {
       e.preventDefault();
@@ -5510,6 +5830,13 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
         state.azim = initCam.azim_deg;
         state.dist = initCam.distance;
         render3d();
+      },
+      zoom: function(factor) {
+        state.dist = Math.max(1.0, Math.min(8.0, state.dist / factor));
+        scheduleRender3d();
+        if (statusEl && all2dAxes.length === 0) {
+          statusEl.textContent = (ax.is_globe ? "Globe Zoom" : "3D Zoom") + " · elev: " + state.elev.toFixed(1) + "° · azim: " + state.azim.toFixed(1) + "° · dist: " + state.dist.toFixed(2);
+        }
       },
       render: render3d
     });
@@ -5542,13 +5869,42 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
     });
   }
 
-  // Toolbar Actions & Keyboard Shortcut (R = Reset)
+  // Toolbar Actions & Keyboard Shortcuts (R = Reset, +/- = Zoom)
+  function zoomByFactor(factor) {
+    const targets2d = (lastActive2dId != null && axes2dById.has(lastActive2dId))
+      ? [axes2dById.get(lastActive2dId)]
+      : all2dAxes;
+    for (let i = 0; i < targets2d.length; i++) {
+      const ax = targets2d[i];
+      const v = view2d.get(ax.axes_id);
+      if (!v) continue;
+      const pb = ax.plot_box;
+      const cx = pb.x + 0.5 * pb.width;
+      const cy = pb.y + 0.5 * pb.height;
+      const nextZx = Math.min(80, Math.max(0.2, v.zx * factor));
+      const nextZy = Math.min(80, Math.max(0.2, v.zy * factor));
+      const rx = nextZx / v.zx;
+      const ry = nextZy / v.zy;
+      v.tx = cx - (cx - v.tx) * rx;
+      v.ty = cy - (cy - v.ty) * ry;
+      v.zx = nextZx;
+      v.zy = nextZy;
+      apply2dTransform(ax.axes_id);
+      if (i === targets2d.length - 1) update2dStatus(ax);
+    }
+    for (let i = 0; i < controllers3d.length; i++) {
+      controllers3d[i].zoom(factor);
+    }
+    hideHover();
+  }
+
   function resetAllViews() {
     for (const [id, v] of view2d.entries()) {
       v.zx = 1; v.zy = 1; v.tx = 0; v.ty = 0;
       apply2dTransform(id);
     }
     for (const c3 of controllers3d) c3.reset();
+    hideHover();
     hideZoomBox();
     if (statusEl) statusEl.textContent = defaultHint;
   }
@@ -5562,10 +5918,28 @@ const INTERACTIVE_JS: &str = r###"  const root = document.getElementById(rootId)
     if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT" || active.isContentEditable)) {
       return;
     }
-    if ((e.key === "r" || e.key === "R") && (pointerInside || root.contains(active))) {
-      resetAllViews();
+    if (pointerInside || root.contains(active)) {
+      if (e.key === "r" || e.key === "R") {
+        resetAllViews();
+      } else if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        zoomByFactor(1.35);
+      } else if (e.key === "-") {
+        e.preventDefault();
+        zoomByFactor(1 / 1.35);
+      }
     }
   });
+
+  const zoomInBtn = root.querySelector('[data-mp-action="zoom-in"]');
+  if (zoomInBtn) {
+    zoomInBtn.addEventListener("click", function() { zoomByFactor(1.35); });
+  }
+
+  const zoomOutBtn = root.querySelector('[data-mp-action="zoom-out"]');
+  if (zoomOutBtn) {
+    zoomOutBtn.addEventListener("click", function() { zoomByFactor(1 / 1.35); });
+  }
 
   const boxZoomBtn = root.querySelector('[data-mp-action="box-zoom"]');
   if (boxZoomBtn) {
@@ -5951,5 +6325,153 @@ mod unit_tests {
                 "duplicate DOM/SVG id `{id}` collided across dual render_embed_html() embeds"
             );
         }
+    }
+
+    fn assert_js_delimiters_balanced(js: &str) {
+        let mut stack: Vec<char> = Vec::new();
+        let bytes = js.as_bytes();
+        let mut i = 0usize;
+        let mut in_single = false;
+        let mut in_double = false;
+        let mut in_line_comment = false;
+        let mut in_block_comment = false;
+        let mut prev_non_ws = '\0';
+
+        while i < bytes.len() {
+            let ch = bytes[i] as char;
+            if in_line_comment {
+                if ch == '\n' {
+                    in_line_comment = false;
+                }
+                i += 1;
+                continue;
+            }
+            if in_block_comment {
+                if ch == '*' && i + 1 < bytes.len() && bytes[i + 1] == b'/' {
+                    in_block_comment = false;
+                    i += 2;
+                    continue;
+                }
+                i += 1;
+                continue;
+            }
+            if in_single {
+                if ch == '\\' {
+                    i += 2;
+                    continue;
+                }
+                if ch == '\'' {
+                    in_single = false;
+                    prev_non_ws = '\'';
+                }
+                i += 1;
+                continue;
+            }
+            if in_double {
+                if ch == '\\' {
+                    i += 2;
+                    continue;
+                }
+                if ch == '"' {
+                    in_double = false;
+                    prev_non_ws = '"';
+                }
+                i += 1;
+                continue;
+            }
+            if ch == '/' && i + 1 < bytes.len() {
+                let next = bytes[i + 1] as char;
+                if next == '/' {
+                    in_line_comment = true;
+                    i += 2;
+                    continue;
+                }
+                if next == '*' {
+                    in_block_comment = true;
+                    i += 2;
+                    continue;
+                }
+                // Regex literal after operator/delimiter/keyword separator
+                if matches!(
+                    prev_non_ws,
+                    '\0' | '(' | '[' | '{' | ',' | ';' | ':' | '=' | '?' | '!' | '&' | '|' | '~'
+                ) {
+                    i += 1;
+                    let mut in_class = false;
+                    while i < bytes.len() {
+                        let rc = bytes[i] as char;
+                        if rc == '\\' {
+                            i += 2;
+                            continue;
+                        }
+                        if rc == '[' {
+                            in_class = true;
+                        } else if rc == ']' {
+                            in_class = false;
+                        } else if rc == '/' && !in_class {
+                            i += 1;
+                            break;
+                        }
+                        i += 1;
+                    }
+                    prev_non_ws = '/';
+                    continue;
+                }
+            }
+            match ch {
+                '\'' => in_single = true,
+                '"' => in_double = true,
+                '{' | '(' | '[' => stack.push(ch),
+                '}' => assert_eq!(stack.pop(), Some('{'), "unmatched `}}` in JS"),
+                ')' => assert_eq!(stack.pop(), Some('('), "unmatched `)` in JS"),
+                ']' => assert_eq!(stack.pop(), Some('['), "unmatched `]` in JS"),
+                _ => {}
+            }
+            if !ch.is_ascii_whitespace() {
+                prev_non_ws = ch;
+            }
+            i += 1;
+        }
+        assert!(!in_single, "unterminated single-quoted string in JS");
+        assert!(!in_double, "unterminated double-quoted string in JS");
+        assert!(!in_block_comment, "unterminated block comment in JS");
+        assert!(stack.is_empty(), "unclosed delimiters in JS: {stack:?}");
+    }
+
+    #[test]
+    fn embed_html_includes_touch_controls_multitouch_pinch_and_balanced_js() {
+        let mut fig2d = FigureSpec::subplots(1, 1);
+        fig2d
+            .add_line(0, vec![0.0, 1.0, 2.0], vec![1.0, 3.0, 2.0], Some("Wave"))
+            .unwrap();
+        let embed2d = render_embed_html_impl(&fig2d).expect("2D embed html");
+
+        let mut fig3d = FigureSpec::subplots(1, 1);
+        fig3d.axes[0].projection = AxesProjection::ThreeD(Camera3D::default());
+        let embed3d = render_embed_html_impl(&fig3d).expect("3D embed html");
+
+        for (label, html) in [("2D", &embed2d), ("3D", &embed3d)] {
+            for needle in [
+                "data-mp-action=\"zoom-in\"",
+                "data-mp-action=\"zoom-out\"",
+                "pointer: coarse",
+                "touch-action: none",
+                "pointercancel",
+                "active2dPointers",
+                "pinch2d",
+                "active3dPointers",
+                "pinch3d",
+                "function inspect2dAt(",
+                "function zoomByFactor(",
+                "isCoarsePointer",
+            ] {
+                assert!(
+                    html.contains(needle),
+                    "{label} embed HTML missing touch feature `{needle}`"
+                );
+            }
+        }
+
+        assert_js_delimiters_balanced(INTERACTIVE_JS);
     }
 }

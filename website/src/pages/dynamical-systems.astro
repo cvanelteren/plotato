@@ -452,18 +452,21 @@ int main(void) {
 
   <h2 id="interactive">Live interactive bifurcation embed</h2>
   <p>
-    Calling <code>fig.to_embed_html()</code> turns any bifurcation diagram or phase portrait into a
-    self-contained HTML fragment with scoped CSS and unique SVG IDs. Hover over branches or
-    equilibria to read coordinates, drag to pan, scroll or box-select to zoom, click legend entries
-    to toggle visibility, or download SVG and PNG directly.
+    Call <code>fig.to_embed_html()</code> to export any bifurcation diagram or phase portrait as a
+    self-contained HTML fragment with scoped CSS and unique SVG IDs. On desktop, hover over
+    branches or equilibria to read coordinates, drag to pan, and scroll or box-select to zoom. On
+    touch screens, tap to inspect, drag to pan, pinch to zoom, double-tap to reset, or use the
+    touch-sized <code>+</code>/<code>−</code> zoom buttons. You can also tap or click legend entries
+    to toggle series and export SVG or PNG files directly.
   </p>
 
   <figure class="plt-embed-card plt-wide">
     <div class="plt-embed-stage" set:html={pitchforkEmbed} />
     <figcaption class="plt-ds-caption">
-      <strong>Live pitchfork embed:</strong> generated directly from Rust with{" "}
-      <code>fig.to_embed_html()</code> and zero external script requests. Zoom into the bifurcation
-      point to inspect the zero-gap transition midpoint.
+      <strong>Live pitchfork embed:</strong> Rust generates this fragment with{" "}
+      <code>fig.to_embed_html()</code> and zero external script requests. Pinch, scroll, or tap{" "}
+      <code>+</code>/<code>−</code> to inspect the zero-gap transition midpoint, drag to pan, and
+      double-tap to reset.
     </figcaption>
   </figure>
 
@@ -657,12 +660,18 @@ int main(void) {
     background: #121418;
     display: flex;
     flex-direction: column;
-    overflow: hidden;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: clip;
+    overflow-y: visible;
   }
 
   .plt-embed-stage {
     padding: 0.75rem;
     flex: 1;
+    min-width: 0;
+    max-width: 100%;
+    overflow: visible;
   }
 
   .plt-embed-stage :global(.plotato-embed) {
@@ -711,5 +720,22 @@ int main(void) {
     margin: 0 !important;
     border: 0 !important;
     border-radius: 0 !important;
+  }
+
+  @media (max-width: 640px) {
+    .plt-embed-card {
+      max-width: 100%;
+      overflow-x: clip;
+      overflow-y: visible;
+    }
+
+    .plt-embed-stage {
+      padding: 0.45rem;
+      overflow: visible;
+    }
+
+    .plt-ds-caption {
+      padding: 0.6rem 0.75rem;
+    }
   }
 </style>
