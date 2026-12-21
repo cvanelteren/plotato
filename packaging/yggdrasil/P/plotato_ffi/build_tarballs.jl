@@ -3,7 +3,7 @@
 using BinaryBuilder
 
 name = "plotato_ffi"
-version = v"0.4.0"
+version = v"0.5.0"
 
 # Collection of sources required to complete build
 sources = [

@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "plotato"
-version = "0.4.0"
+version = "0.5.0"
 description = "Serious plots. Silly name. Runs on a potato. Pure-Rust scientific plotting engine with drop-in UltraPlot API."
 readme = "README.md"
 license = "Apache-2.0"
