@@ -103,13 +103,15 @@ pub fn render_svg_with_layout(
 
     // Figure background
     let fig_bg = theme.figure_facecolor;
-    let _ = write!(
-        body,
-        "<rect x=\"0.00\" y=\"0.00\" width=\"{w:.2}\" height=\"{h:.2}\" fill=\"{}\"",
-        fig_bg.to_svg_rgb()
-    );
-    push_opacity_attr(&mut body, "fill-opacity", fig_bg.a);
-    body.push_str("/>\n");
+    if fig_bg.a > 0.0 {
+        let _ = write!(
+            body,
+            "<rect x=\"0.00\" y=\"0.00\" width=\"{w:.2}\" height=\"{h:.2}\" fill=\"{}\"",
+            fig_bg.to_svg_rgb()
+        );
+        push_opacity_attr(&mut body, "fill-opacity", fig_bg.a);
+        body.push_str("/>\n");
+    }
 
     // Axes
     for al in &layout.axes {
@@ -140,6 +142,9 @@ pub fn render_svg_with_layout(
     }
     if let Some(suptitle) = &layout.suptitle {
         push_positioned_text(&mut body, suptitle);
+    }
+    for ann in &spec.annotations {
+        axes::render_single_annotation(&mut body, ann, ann.x * w, (1.0 - ann.y) * h, theme);
     }
 
     body.push_str("</g>\n</svg>\n");

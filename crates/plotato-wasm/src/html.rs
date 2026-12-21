@@ -2651,6 +2651,7 @@ fn render_per_series_groups(
                 guides: Vec::new(),
                 suptitle: None,
                 abc: None,
+                annotations: Vec::new(),
                 custom_colormaps: spec.custom_colormaps.clone(),
                 theme_override: spec.theme_override.clone(),
             };

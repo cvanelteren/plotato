@@ -527,11 +527,21 @@ pub fn parse_theme_override(obj: &Bound<'_, PyAny>) -> PyResult<ThemeOverride> {
             }
             "axes_facecolor" => {
                 let s: String = v.extract()?;
-                ov.axes_facecolor = Some(parse_color_spec(&s, None)?);
+                let low = s.trim().to_ascii_lowercase();
+                ov.axes_facecolor = Some(if low == "none" || low == "transparent" {
+                    Color::TRANSPARENT
+                } else {
+                    parse_color_spec(&s, None)?
+                });
             }
             "figure_facecolor" => {
                 let s: String = v.extract()?;
-                ov.figure_facecolor = Some(parse_color_spec(&s, None)?);
+                let low = s.trim().to_ascii_lowercase();
+                ov.figure_facecolor = Some(if low == "none" || low == "transparent" {
+                    Color::TRANSPARENT
+                } else {
+                    parse_color_spec(&s, None)?
+                });
             }
             "grid_color" => {
                 let s: String = v.extract()?;

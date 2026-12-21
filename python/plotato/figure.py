@@ -5075,12 +5075,109 @@ class Figure:
             ax._figure = fig
         return fig
 
+    def text(
+        self,
+        x: float,
+        y: float,
+        s: str,
+        *,
+        color: Any = None,
+        c: Any = None,
+        fontsize: float | str | None = None,
+        font_size: float | str | None = None,
+        size: float | str | None = None,
+        ha: str | None = None,
+        horizontalalignment: str | None = None,
+        va: str | None = None,
+        verticalalignment: str | None = None,
+        weight: str | None = None,
+        fontweight: str | None = None,
+        linespacing: float | None = None,
+        align: str | None = None,
+        rotation: float | None = None,
+        rotation_deg: float | None = None,
+        alpha: float | None = None,
+        border: bool | None = None,
+        bordercolor: str | None = None,
+        borderwidth: float | None = None,
+        bbox: bool | dict[str, Any] | None = None,
+        bboxcolor: str | None = None,
+        bboxalpha: float | None = None,
+        bboxpad: float | None = None,
+        transform: Any = None,
+        zorder: float | None = None,
+        **extra_kwargs: Any,
+    ) -> Any:
+        """Add styled text at figure-fraction coordinates ``(x, y)`` in ``[0, 1] x [0, 1]``."""
+        eff_col = _axes_mod._coerce_single_color(color if color is not None else c)
+        if eff_col is not None and alpha is not None and float(alpha) < 0.999:
+            from .colors import rgba_to_hex, to_rgba
+
+            r, g, b, base_a = to_rgba(eff_col)
+            eff_col = rgba_to_hex(
+                (r, g, b, max(0.0, min(1.0, base_a * float(alpha)))),
+                include_alpha=True,
+            )
+        eff_fs_raw = (
+            font_size
+            if font_size is not None
+            else (fontsize if fontsize is not None else size)
+        )
+        eff_fs = _axes_mod._coerce_fontsize_pt(eff_fs_raw)
+        eff_align = (
+            align
+            if align is not None
+            else (ha if ha is not None else horizontalalignment)
+        )
+        eff_valign = va if va is not None else verticalalignment
+        eff_weight = fontweight if fontweight is not None else weight
+        style_kw = _axes_mod._resolve_text_style(
+            rotation=rotation,
+            rotation_deg=rotation_deg,
+            border=border,
+            bordercolor=bordercolor,
+            borderwidth=borderwidth,
+            bbox=bbox,
+            bboxcolor=bboxcolor,
+            bboxalpha=bboxalpha,
+            bboxpad=bboxpad,
+        )
+        self._handle.add_figure_annotation(
+            str(s),
+            float(x),
+            float(y),
+            color=eff_col,
+            font_size=eff_fs,
+            align=eff_align,
+            valign=eff_valign,
+            font_weight=str(eff_weight) if eff_weight is not None else None,
+            linespacing=float(linespacing) if linespacing is not None else None,
+            **style_kw,
+        )
+        txt_proxy = _axes_mod._TextProxy(
+            str(s),
+            position=(float(x), float(y)),
+            fontfamily=extra_kwargs.get("fontfamily", extra_kwargs.get("family")),
+            fontname=extra_kwargs.get("fontname", extra_kwargs.get("name")),
+        )
+        if not hasattr(self, "texts"):
+            self.texts: list[Any] = []
+        self.texts.append(txt_proxy)
+        return txt_proxy
+
     def save(
         self,
         path: str | os.PathLike[str] | Any,
         dpi: float | None = None,
         backend: BackendName | str | None = None,
         format: str | None = None,
+        *,
+        facecolor: Any = None,
+        edgecolor: Any = None,
+        transparent: bool | None = None,
+        bbox_inches: Any = None,
+        pad_inches: float | None = None,
+        **extra_kwargs: Any,
     ) -> Path | None:
         """Save the figure to a file path or writable buffer (``BytesIO`` / ``StringIO``).
 
@@ -5095,6 +5192,10 @@ class Figure:
             Override rendering backend (``"wgpu"``, ``"cpu"``, ``"svg"``, ``"pdf"``, ``"typst"``, ``"html"``).
         format : str, optional
             Explicit output format when saving to a buffer or non-standard filename.
+        facecolor : color or ``"auto"`` or ``"none"``, optional
+            Temporary figure background color override for this export.
+        transparent : bool, optional
+            When ``True``, export with a transparent figure background.
 
         Returns
         -------
@@ -5128,27 +5229,48 @@ class Figure:
             if fmt is None:
                 fmt = out.suffix.lower().lstrip(".")
 
-        if fmt == "svg":
-            payload: str | bytes = self.to_svg(backend=backend)
-        elif fmt == "pdf":
-            payload = self.to_pdf(backend=backend)
-        elif fmt == "png":
-            payload = self.to_png(dpi=dpi, backend=backend)
-        elif fmt in ("html", "htm"):
-            payload = self.to_html()
-        elif fmt in ("typ", "typst"):
-            payload = self.to_typst()
-        elif fmt == "json":
-            payload = self.to_json()
-        else:
-            label = (
-                f"format {format!r}"
-                if format is not None
-                else f"extension {Path(path).suffix!r}"
-            )
-            raise ValueError(
-                f"Unsupported export {label}; expected .svg, .pdf, .png, .html, .typ, or .json"
-            )
+        # Apply optional per-export facecolor / transparent override and restore afterwards.
+        override_fc: str | None = None
+        has_fc_override = False
+        if transparent is True:
+            override_fc = "none"
+            has_fc_override = True
+        elif facecolor is not None:
+            if not (isinstance(facecolor, str) and facecolor.strip().lower() == "auto"):
+                coerced_fc = _axes_mod._coerce_single_color(facecolor)
+                if coerced_fc is not None:
+                    override_fc = str(coerced_fc)
+                    has_fc_override = True
+
+        prev_fc_override: str | None = None
+        if has_fc_override:
+            prev_fc_override = self._handle.get_figure_facecolor_override()
+            self._handle.set_figure_facecolor_override(override_fc)
+        try:
+            if fmt == "svg":
+                payload: str | bytes = self.to_svg(backend=backend)
+            elif fmt == "pdf":
+                payload = self.to_pdf(backend=backend)
+            elif fmt == "png":
+                payload = self.to_png(dpi=dpi, backend=backend)
+            elif fmt in ("html", "htm"):
+                payload = self.to_html()
+            elif fmt in ("typ", "typst"):
+                payload = self.to_typst()
+            elif fmt == "json":
+                payload = self.to_json()
+            else:
+                label = (
+                    f"format {format!r}"
+                    if format is not None
+                    else f"extension {Path(path).suffix!r}"
+                )
+                raise ValueError(
+                    f"Unsupported export {label}; expected .svg, .pdf, .png, .html, .typ, or .json"
+                )
+        finally:
+            if has_fc_override:
+                self._handle.set_figure_facecolor_override(prev_fc_override)
 
         if is_file_like:
             if isinstance(payload, str):

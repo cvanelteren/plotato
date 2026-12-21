@@ -363,6 +363,37 @@ fn collect_figure_labels<'a>(
     if let Some(suptitle) = &layout.suptitle {
         push_positioned(out, suptitle);
     }
+    for ann in &spec.annotations {
+        if ann.text.is_empty() {
+            continue;
+        }
+        let px = ann.x * layout.figure_width_pt;
+        let py = (1.0 - ann.y) * layout.figure_height_pt;
+        if px.is_finite() && py.is_finite() {
+            let fs = ann.font_size.unwrap_or(theme.font_size);
+            let n_lines = ann.text.split('\n').count().max(1);
+            let ls = ann
+                .linespacing
+                .filter(|v| v.is_finite() && *v > 0.0)
+                .unwrap_or(plotato_style::DEFAULT_LINESPACING);
+            let cy =
+                plotato_style::valign_center_y_with_linespacing(py, ann.valign, fs, n_lines, ls);
+            out.push(TypstLabel {
+                text: Cow::Borrowed(&ann.text),
+                x: px,
+                y: cy,
+                font_size: fs,
+                weight: ann.font_weight,
+                color: ann.color.unwrap_or(theme.label_color),
+                align: ann.align,
+                rotation_deg: if ann.rotation_deg.is_finite() {
+                    ann.rotation_deg
+                } else {
+                    0.0
+                },
+            });
+        }
+    }
 }
 
 fn collect_axes_labels<'a>(

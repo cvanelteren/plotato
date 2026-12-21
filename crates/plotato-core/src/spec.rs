@@ -96,6 +96,8 @@ pub struct FigureSpec {
     pub suptitle: Option<String>,
     pub abc: Option<AbcConfig>,
     #[serde(default)]
+    pub annotations: Vec<AnnotationSpec>,
+    #[serde(default)]
     pub custom_colormaps: HashMap<String, Vec<[u8; 4]>>,
     #[serde(default)]
     pub theme_override: Option<ThemeOverride>,
@@ -301,6 +303,7 @@ impl FigureSpec {
             guides: Vec::new(),
             suptitle: None,
             abc: None,
+            annotations: Vec::new(),
             custom_colormaps: HashMap::new(),
             theme_override: None,
         }

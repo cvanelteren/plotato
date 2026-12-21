@@ -694,3 +694,91 @@ class TestAtsLineageParityFixes:
             "top": True,
             "bottom": True,
         }
+
+
+class TestPerturbParityFixes:
+    def test_figure_text_and_savefig_facecolor_and_transparent(
+        self, tmp_path: Path
+    ) -> None:
+        from PIL import Image
+
+        fig, ax = plt.subplots(figsize=(4.0, 2.8))
+        ax.plot([0, 1, 2], [0, 1, 0.5], color="#1D4E89", lw=1.8)
+        ax.format(spines="bottom left", xlabel="Time ($t$)", ylabel="Signal ($y$)")
+        # Verify #25 space-separated shorthand "bottom left"
+        sp = json.loads(fig._handle.to_json())["axes"][0]["config"]["spines"]
+        assert sp == {"left": True, "right": False, "top": False, "bottom": True}
+
+        # Verify #24 Figure.text with rich styling
+        fig.text(
+            0.5,
+            0.96,
+            "Figure Banner Title",
+            ha="center",
+            va="top",
+            fontsize=11,
+            fontweight="bold",
+            color="#111827",
+        )
+        fig.text(
+            0.02,
+            0.02,
+            "Source: synthetic plate",
+            ha="left",
+            va="bottom",
+            fontsize=8,
+            color="#555555",
+            bbox={"fc": "#F3F4F6", "ec": "#D1D5DB", "pad": 2.0},
+        )
+        spec = json.loads(fig._handle.to_json())
+        assert len(spec["annotations"]) == 2
+        assert spec["annotations"][0]["text"] == "Figure Banner Title"
+
+        # Verify SVG, PDF, Typst, and PNG export with facecolor= override and restore
+        tinted_svg = tmp_path / "tinted.svg"
+        fig.savefig(
+            tinted_svg, facecolor="#F5F0E6", edgecolor="none", bbox_inches="tight"
+        )
+        svg_txt = tinted_svg.read_text(encoding="utf-8")
+        assert "Figure Banner Title" in svg_txt
+        assert "Source: synthetic plate" in svg_txt
+        assert 'fill="#f5f0e6"' in svg_txt
+
+        # Subsequent export without facecolor must NOT retain #F5F0E6
+        plain_svg = fig.to_svg()
+        assert 'fill="#f5f0e6"' not in plain_svg
+
+        # PNG with facecolor= paints corner pixel with requested color
+        tinted_png = tmp_path / "tinted_wgpu.png"
+        fig.savefig(tinted_png, dpi=120, backend="wgpu", facecolor="#F5F0E6")
+        arr = np.asarray(Image.open(tinted_png))
+        assert abs(int(arr[0, 0, 0]) - 0xF5) <= 3
+        assert abs(int(arr[0, 0, 1]) - 0xF0) <= 3
+        assert abs(int(arr[0, 0, 2]) - 0xE6) <= 3
+
+        # Transparent PNG/SVG export
+        trans_png = tmp_path / "trans_cpu.png"
+        fig.savefig(trans_png, dpi=100, backend="cpu", transparent=True)
+        arr_t = np.asarray(Image.open(trans_png))
+        assert int(arr_t[0, 0, 3]) == 0
+
+        # PDF and Typst export succeed with figure text and facecolor
+        pdf_p = tmp_path / "banner.pdf"
+        fig.savefig(pdf_p, facecolor="#F5F0E6")
+        assert pdf_p.stat().st_size > 1500
+        typ_src = fig.to_typst()
+        assert "Figure Banner Title" in typ_src
+
+    def test_axvspan_paints_behind_plot_and_scatter_by_default(self) -> None:
+        fig, ax = plt.subplots()
+        ax.axvspan(0.2, 0.6, color="#E2E8F0", alpha=0.6)
+        ax.plot([0, 1], [0, 1], color="#1D4E89", lw=2.0)
+        ax.scatter([0.4], [0.4], color="#D95F02", s=40)
+        ax.axhline(0.5, color="#94A3B8", zorder=1)
+        ax.axvline(0.5, color="#94A3B8", zorder=1)
+        ax.text(0.5, 0.85, "Above", va="top", fontweight="bold")
+        ax.annotate(
+            "Pt", xy=(0.4, 0.4), xytext=(0.7, 0.7), va="center", fontweight="bold"
+        )
+        svg = fig.to_svg()
+        assert 0 < svg.find("#e2e8f0") < svg.find("#1d4e89") < svg.find("#d95f02")
