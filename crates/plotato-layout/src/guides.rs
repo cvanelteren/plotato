@@ -202,6 +202,7 @@ pub fn measure_colorbar(
         .filter(|v| v.is_finite() && *v > 0.0)
         .unwrap_or(theme.label_size);
 
+    let font_stack = theme.font_family_stack();
     let mut tick_max_w = 0.0_f64;
     let mut tick_max_h = 0.0_f64;
     for t in &ticks.major {
@@ -209,7 +210,7 @@ pub fn measure_colorbar(
             &t.label,
             eff_tick_label_size,
             false,
-            theme.primary_font_family(),
+            font_stack.as_ref(),
         );
         tick_max_w = tick_max_w.max(tw);
         tick_max_h = tick_max_h.max(th);
@@ -223,12 +224,7 @@ pub fn measure_colorbar(
     let (label_w, label_h) = clean_label
         .as_deref()
         .map(|s| {
-            estimate_text_size_for_family(
-                s,
-                eff_label_size,
-                label_is_bold,
-                theme.primary_font_family(),
-            )
+            estimate_text_size_for_family(s, eff_label_size, label_is_bold, font_stack.as_ref())
         })
         .unwrap_or((0.0, 0.0));
 
@@ -710,14 +706,14 @@ pub fn measure_legend(
     let mut item_widths = Vec::with_capacity(n);
     let mut max_label_h = fs * 1.22;
 
+    let font_stack = theme.font_family_stack();
     for (i, entry) in ordered_entries.iter().enumerate() {
         let c = if col_major && nrows > 0 {
             (i / nrows).min(cols.saturating_sub(1))
         } else {
             i % cols.max(1)
         };
-        let (lw, lh) =
-            estimate_text_size_for_family(&entry.label, fs, false, theme.primary_font_family());
+        let (lw, lh) = estimate_text_size_for_family(&entry.label, fs, false, font_stack.as_ref());
         col_label_widths[c] = col_label_widths[c].max(lw);
         item_widths.push(LEGEND_SWATCH_WIDTH_PT + LEGEND_SWATCH_GAP_PT + lw);
         max_label_h = max_label_h.max(lh);
@@ -750,7 +746,7 @@ pub fn measure_legend(
         .map(ToOwned::to_owned);
     let (title_w, title_h) = clean_title
         .as_deref()
-        .map(|t| estimate_text_size_for_family(t, fs, true, theme.primary_font_family()))
+        .map(|t| estimate_text_size_for_family(t, fs, true, font_stack.as_ref()))
         .unwrap_or((0.0, 0.0));
     let title_total_h = if clean_title.is_some() {
         title_h + if nrows > 0 { LEGEND_TITLE_GAP_PT } else { 0.0 }

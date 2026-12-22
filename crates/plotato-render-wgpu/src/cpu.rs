@@ -110,7 +110,19 @@ struct CachedFontDb {
 
 type CustomFontDbCache = RwLock<Option<(u64, Arc<CachedFontDb>)>>;
 
+const FAST_EXTRA_MATH_MONO_PATHS: &[&str] = &[
+    "/usr/share/fonts/TTF/DejaVuMathTeXGyre.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuMathTeXGyre.ttf",
+    "/usr/share/fonts/tex-gyre-math/texgyretermes-math.otf",
+    "/usr/share/fonts/opentype/tex-gyre-math/texgyretermes-math.otf",
+    "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
+    "/usr/share/fonts/liberation/LiberationMono-Regular.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf",
+];
+
 static FAST_FONT_DB: OnceLock<Arc<CachedFontDb>> = OnceLock::new();
+static FAST_MATH_FONT_DB: OnceLock<Arc<CachedFontDb>> = OnceLock::new();
 static FULL_FONT_DB: OnceLock<Arc<CachedFontDb>> = OnceLock::new();
 static CUSTOM_FAST_FONT_DB: OnceLock<CustomFontDbCache> = OnceLock::new();
 static CUSTOM_FULL_FONT_DB: OnceLock<CustomFontDbCache> = OnceLock::new();
@@ -166,6 +178,25 @@ fn build_fast_font_db() -> Arc<CachedFontDb> {
     db.set_serif_family(default_family.clone());
     db.set_monospace_family(default_family.clone());
 
+    Arc::new(CachedFontDb {
+        db: Arc::new(db),
+        default_family,
+    })
+}
+
+fn build_fast_math_font_db() -> Arc<CachedFontDb> {
+    let mut db = usvg::fontdb::Database::new();
+    load_fast_system_groups(&mut db);
+    for &path_str in FAST_EXTRA_MATH_MONO_PATHS {
+        let path = Path::new(path_str);
+        if path.is_file() {
+            let _ = db.load_font_file(path);
+        }
+    }
+    let default_family = pick_default_family(&db);
+    db.set_sans_serif_family(default_family.clone());
+    db.set_serif_family(default_family.clone());
+    db.set_monospace_family("DejaVu Sans Mono".to_string());
     Arc::new(CachedFontDb {
         db: Arc::new(db),
         default_family,
@@ -280,33 +311,36 @@ fn pick_default_family(db: &usvg::fontdb::Database) -> String {
         .unwrap_or_else(|| "sans-serif".to_string())
 }
 
+fn is_all_default_sans(requested_families: &[String]) -> bool {
+    requested_families.iter().all(|f| {
+        let t = f.trim();
+        t.is_empty()
+            || DEFAULT_SANS_NAMES
+                .iter()
+                .any(|&name| t.eq_ignore_ascii_case(name))
+    })
+}
+
 fn select_font_db(requested_families: &[String]) -> Arc<CachedFontDb> {
     let generation = plotato_style::font_registry_generation();
     if generation == 0 {
         let fast = FAST_FONT_DB.get_or_init(build_fast_font_db);
 
-        if requested_families.is_empty() {
+        if requested_families.is_empty() || is_all_default_sans(requested_families) {
             return Arc::clone(fast);
         }
 
-        // Use the fast DB whenever the requested stack uses Plotato's default sans-serif families
-        // or the primary requested family is already loaded in the fast DB.
+        // Only stay on fast DB when the primary requested family is actually loaded in fast DB
+        // (so stacks like "Arial, DejaVu Sans Mono" or "TeX Gyre Heros, DejaVu Sans Mono"
+        // when the first font is absent load the full DB to resolve the backup family).
         let first = requested_families[0].trim();
-        if first.is_empty()
-            || DEFAULT_SANS_NAMES
-                .iter()
-                .any(|&name| first.eq_ignore_ascii_case(name))
-        {
-            return Arc::clone(fast);
-        }
-
         let query = usvg::fontdb::Query {
             families: &[usvg::fontdb::Family::Name(first)],
             weight: usvg::fontdb::Weight::NORMAL,
             stretch: usvg::fontdb::Stretch::Normal,
             style: usvg::fontdb::Style::Normal,
         };
-        if fast.db.query(&query).is_some() {
+        if !first.is_empty() && fast.db.query(&query).is_some() {
             return Arc::clone(fast);
         }
 
@@ -314,26 +348,18 @@ fn select_font_db(requested_families: &[String]) -> Arc<CachedFontDb> {
     }
 
     let custom_fast = get_or_build_custom_fast_db(generation);
-    if requested_families.is_empty() {
+    if requested_families.is_empty() || is_all_default_sans(requested_families) {
         return custom_fast;
     }
 
     let first = requested_families[0].trim();
-    if first.is_empty()
-        || DEFAULT_SANS_NAMES
-            .iter()
-            .any(|&name| first.eq_ignore_ascii_case(name))
-    {
-        return custom_fast;
-    }
-
     let query = usvg::fontdb::Query {
         families: &[usvg::fontdb::Family::Name(first)],
         weight: usvg::fontdb::Weight::NORMAL,
         stretch: usvg::fontdb::Stretch::Normal,
         style: usvg::fontdb::Style::Normal,
     };
-    if custom_fast.db.query(&query).is_some() {
+    if !first.is_empty() && custom_fast.db.query(&query).is_some() {
         return custom_fast;
     }
 
@@ -412,7 +438,17 @@ pub fn render_rgba_cpu_svg_fallback(
     let height = height_f as u32;
 
     let svg = plotato_export_svg::render_svg_with_layout(spec, layout)?;
-    let cached_fonts = select_font_db(&layout.theme.font_families);
+    let needs_math_or_mono = svg.contains("DejaVu Math TeX Gyre")
+        || svg.contains("DejaVu Sans Mono")
+        || svg.contains("TeX Gyre Termes Math");
+    let cached_fonts = if needs_math_or_mono
+        && plotato_style::font_registry_generation() == 0
+        && is_all_default_sans(&layout.theme.font_families)
+    {
+        Arc::clone(FAST_MATH_FONT_DB.get_or_init(build_fast_math_font_db))
+    } else {
+        select_font_db(&layout.theme.font_families)
+    };
 
     let opts = usvg::Options {
         dpi: dpi as f32,

@@ -333,7 +333,7 @@ def test_to_theme_override_maps_all_supported_styling_keys() -> None:
     ):
         ov = rc.to_theme_override()
         assert ov["font_size"] == pytest.approx(11.0)
-        assert ov["font_family"] == "DejaVu Sans"
+        assert ov["font_family"] == "DejaVu Sans, sans-serif"
         assert ov["title_size"] == pytest.approx(13.0)
         assert ov["label_size"] == pytest.approx(10.5)
         assert ov["tick_label_size"] == pytest.approx(9.5)

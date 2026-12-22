@@ -2277,7 +2277,10 @@ class RcConfigurator(dict[str, Any]):
                     if expanded:
                         out["font_family"] = ", ".join(expanded)
                 elif mod_ff:
-                    out["font_family"] = tokens[0]
+                    for tok in tokens:
+                        _push(tok)
+                    if expanded:
+                        out["font_family"] = ", ".join(expanded)
 
         mod_cyc, val_cyc = self._is_modified("cycle")
         if mod_cyc and val_cyc is not None:

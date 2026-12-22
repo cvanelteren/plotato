@@ -1931,8 +1931,14 @@ fn tessellate_single_annotation(
         (px + lx * cos_t - ly * sin_t, py + lx * sin_t + ly * cos_t)
     };
     if ann.bbox_facecolor.is_some() || ann.bbox_edgecolor.is_some() {
-        let (tw, th) =
-            crate::text::measure_text_box_pt_with_linespacing(&ann.text, fs, ann.font_weight, ls);
+        let fam_stack = theme.font_family_stack();
+        let (tw, th) = crate::text::measure_text_box_pt_with_linespacing(
+            &ann.text,
+            fs,
+            ann.font_weight,
+            ls,
+            fam_stack.as_ref(),
+        );
         let pad = if ann.bbox_pad.is_finite() && ann.bbox_pad > 0.0 {
             ann.bbox_pad
         } else {

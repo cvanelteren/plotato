@@ -29,6 +29,78 @@ pub fn is_combining_mark(ch: char) -> bool {
     matches!(ch, '\u{0300}'..='\u{036F}' | '\u{20D0}'..='\u{20FF}')
 }
 
+/// Returns `true` for Unicode Mathematical Alphanumeric Symbols (`U+1D400..=U+1D7FF`)
+/// and letterlike Blackboard Bold / Script codepoints (`ℂℍℕℙℚℝℤℬℰℱℋℐℒℳℛ`) that require
+/// a math-capable fallback font when the primary sans-serif font lacks coverage.
+#[inline]
+pub fn is_math_alphanumeric_char(ch: char) -> bool {
+    matches!(
+        ch,
+        '\u{1D400}'
+            ..='\u{1D7FF}'
+                | 'ℂ'
+                | 'ℍ'
+                | 'ℕ'
+                | 'ℙ'
+                | 'ℚ'
+                | 'ℝ'
+                | 'ℤ'
+                | 'ℬ'
+                | 'ℰ'
+                | 'ℱ'
+                | 'ℋ'
+                | 'ℐ'
+                | 'ℒ'
+                | 'ℳ'
+                | 'ℛ'
+    )
+}
+
+/// Map ASCII alphanumerics to Unicode Blackboard Bold (`\mathbb{...}`):
+/// `A-Z` -> `𝔸..ℤ`, `a-z` -> `𝕒..𝕫`, `0-9` -> `𝟘..𝟡`.
+pub(crate) fn to_blackboard_bold(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() * 4);
+    for ch in input.chars() {
+        let mapped = match ch {
+            'C' => 'ℂ',
+            'H' => 'ℍ',
+            'N' => 'ℕ',
+            'P' => 'ℙ',
+            'Q' => 'ℚ',
+            'R' => 'ℝ',
+            'Z' => 'ℤ',
+            'A'..='Z' => char::from_u32(0x1D538 + (ch as u32 - 'A' as u32)).unwrap_or(ch),
+            'a'..='z' => char::from_u32(0x1D552 + (ch as u32 - 'a' as u32)).unwrap_or(ch),
+            '0'..='9' => char::from_u32(0x1D7D8 + (ch as u32 - '0' as u32)).unwrap_or(ch),
+            _ => ch,
+        };
+        out.push(mapped);
+    }
+    out
+}
+
+/// Map uppercase ASCII letters to Unicode Mathematical Script/Calligraphic (`\mathcal{...}`):
+/// `A-Z` -> `𝒜..𝒵`.
+pub(crate) fn to_calligraphic(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() * 4);
+    for ch in input.chars() {
+        let mapped = match ch {
+            'B' => 'ℬ',
+            'E' => 'ℰ',
+            'F' => 'ℱ',
+            'H' => 'ℋ',
+            'I' => 'ℐ',
+            'L' => 'ℒ',
+            'M' => 'ℳ',
+            'R' => 'ℛ',
+            'A'..='Z' => char::from_u32(0x1D49C + (ch as u32 - 'A' as u32)).unwrap_or(ch),
+            _ => ch,
+        };
+        out.push(mapped);
+    }
+    out
+}
+
 fn push_run(runs: &mut Vec<MathRun>, style: MathRunStyle, text: &str) {
     if text.is_empty() {
         return;
@@ -248,7 +320,7 @@ pub fn format_mathtext(input: &str) -> String {
 }
 
 /// Find the byte offset of the next unescaped `$` in `s`.
-fn find_closing_dollar(s: &str) -> Option<usize> {
+pub(crate) fn find_closing_dollar(s: &str) -> Option<usize> {
     let bytes = s.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
@@ -272,7 +344,7 @@ fn find_closing_dollar(s: &str) -> Option<usize> {
 }
 
 /// Find the byte offset of the next unescaped `$$` in `s`.
-fn find_closing_double_dollar(s: &str) -> Option<usize> {
+pub(crate) fn find_closing_double_dollar(s: &str) -> Option<usize> {
     let bytes = s.as_bytes();
     let mut i = 0;
     while i < bytes.len() {
@@ -304,7 +376,7 @@ fn parse_math_span_runs(math: &str, out: &mut Vec<MathRun>) {
     parser.parse_group_runs(false, out);
 }
 
-fn apply_combining_accent(base: &str, combining: char) -> String {
+pub(crate) fn apply_combining_accent(base: &str, combining: char) -> String {
     if base.is_empty() {
         return String::new();
     }
@@ -319,7 +391,7 @@ fn apply_combining_accent(base: &str, combining: char) -> String {
     out
 }
 
-fn lookup_accent_mark(cmd: &str) -> Option<char> {
+pub(crate) fn lookup_accent_mark(cmd: &str) -> Option<char> {
     Some(match cmd {
         "hat" | "widehat" => '\u{0302}',     // combining circumflex accent
         "tilde" | "widetilde" => '\u{0303}', // combining tilde
@@ -758,10 +830,43 @@ impl<'a> MathParser<'a> {
             return;
         }
 
-        // Math font wrappers (strip wrapper, parse inner math cleanly)
+        // Blackboard bold (`\mathbb{...}`) and Calligraphic (`\mathcal{...}`) Unicode alphabets
+        if cmd == "mathbb" {
+            let inner = self.parse_braced_or_single_math();
+            if !inner.is_empty() {
+                let mapped = to_blackboard_bold(&inner);
+                if *pending_space && !mapped.starts_with(' ') && !out.ends_with(' ') {
+                    out.push(' ');
+                }
+                *pending_space = false;
+                out.push_str(&mapped);
+            }
+            return;
+        }
+        if cmd == "mathcal" {
+            let inner = self.parse_braced_or_single_math();
+            if !inner.is_empty() {
+                let mapped = to_calligraphic(&inner);
+                if *pending_space && !mapped.starts_with(' ') && !out.ends_with(' ') {
+                    out.push(' ');
+                }
+                *pending_space = false;
+                out.push_str(&mapped);
+            }
+            return;
+        }
+
+        // Math font wrappers and `\underline` (strip wrapper, parse inner math cleanly)
         if matches!(
             cmd,
-            "mathrm" | "mathbf" | "mathit" | "mathsf" | "mathtt" | "mathcal" | "operatorname"
+            "mathrm"
+                | "mathbf"
+                | "boldsymbol"
+                | "mathit"
+                | "mathsf"
+                | "mathtt"
+                | "operatorname"
+                | "underline"
         ) {
             let inner = self.parse_braced_or_single_math();
             if !inner.is_empty() {
@@ -772,6 +877,55 @@ impl<'a> MathParser<'a> {
                 out.push_str(&inner);
             }
             return;
+        }
+
+        // Inline matrix environments `\begin{pmatrix|bmatrix|vmatrix|Bmatrix|Vmatrix|matrix}`
+        if cmd == "begin" {
+            let env = self.parse_braced_or_single_raw();
+            let trimmed_env = env.trim();
+            let delims = match trimmed_env {
+                "pmatrix" => Some(("(", ")")),
+                "bmatrix" => Some(("[", "]")),
+                "vmatrix" => Some(("|", "|")),
+                "Bmatrix" => Some(("{", "}")),
+                "Vmatrix" => Some(("‖", "‖")),
+                "matrix" | "smallmatrix" => Some(("", "")),
+                _ => None,
+            };
+            if let Some((ld, rd)) = delims {
+                let end_marker = format!("\\end{{{trimmed_env}}}");
+                let body = if let Some(rel) = self.rest().find(&end_marker) {
+                    let s = &self.src[self.pos..self.pos + rel];
+                    self.pos += rel + end_marker.len();
+                    s
+                } else {
+                    let s = self.rest();
+                    self.pos = self.src.len();
+                    s
+                };
+                flush_space(out, pending_space);
+                out.push_str(ld);
+                let mut first_row = true;
+                for raw_row in body.split(r"\\") {
+                    if raw_row.trim().is_empty() {
+                        continue;
+                    }
+                    if !first_row {
+                        out.push_str("; ");
+                    }
+                    first_row = false;
+                    let mut first_col = true;
+                    for raw_col in raw_row.split('&') {
+                        if !first_col {
+                            out.push_str(", ");
+                        }
+                        first_col = false;
+                        out.push_str(format_math_span(raw_col.trim()).trim());
+                    }
+                }
+                out.push_str(rd);
+                return;
+            }
         }
 
         // \frac{num}{den}
@@ -1020,7 +1174,7 @@ fn to_subscript_char(ch: char) -> Option<char> {
     })
 }
 
-fn lookup_latex_symbol(cmd: &str) -> Option<&'static str> {
+pub(crate) fn lookup_latex_symbol(cmd: &str) -> Option<&'static str> {
     Some(match cmd {
         // Lowercase Greek
         "alpha" => "α",
@@ -1589,5 +1743,185 @@ mod tests {
         assert_eq!(format_mathtext(r"$\lfloor{x}\rfloor$"), "⌊x⌋");
         assert_eq!(format_mathtext(r"$\lceil{x}\rceil$"), "⌈x⌉");
         assert_eq!(format_mathtext(r"$\lvert{z}\rvert$"), "|z|");
+    }
+
+    #[test]
+    fn math_alphabets_blackboard_bold_and_calligraphic() {
+        assert_eq!(
+            format_mathtext(r"$\mathbb{ABCDEFGHIJKLMNOPQRSTUVWXYZ}$"),
+            "𝔸𝔹ℂ𝔻𝔼𝔽𝔾ℍ𝕀𝕁𝕂𝕃𝕄ℕ𝕆ℙℚℝ𝕊𝕋𝕌𝕍𝕎𝕏𝕐ℤ"
+        );
+        assert_eq!(format_mathtext(r"$\mathbb{0123456789}$"), "𝟘𝟙𝟚𝟛𝟜𝟝𝟞𝟟𝟠𝟡");
+        assert_eq!(
+            format_mathtext(r"$\mathbb{abcdefghijklmnopqrstuvwxyz}$"),
+            "𝕒𝕓𝕔𝕕𝕖𝕗𝕘𝕙𝕚𝕛𝕜𝕝𝕞𝕟𝕠𝕡𝕢𝕣𝕤𝕥𝕦𝕧𝕨𝕩𝕪𝕫"
+        );
+        assert_eq!(
+            format_mathtext(r"$\mathcal{ABCDEFGHIJKLMNOPQRSTUVWXYZ}$"),
+            "𝒜ℬ𝒞𝒟ℰℱ𝒢ℋℐ𝒥𝒦ℒℳ𝒩𝒪𝒫𝒬ℛ𝒮𝒯𝒰𝒱𝒲𝒳𝒴𝒵"
+        );
+        assert_eq!(
+            format_mathtext(r"$\mathbb{E}[X] \in \mathbb{R}, \mathcal{L}(\theta)$"),
+            "𝔼[X] ∈ ℝ, ℒ(θ)"
+        );
+    }
+
+    #[test]
+    fn rich_mathtext_layout_radicals_fractions_accents_matrices_delims_spacing() {
+        use crate::{MathFontStyle, MathPrimitive, has_rich_mathtext, layout_mathtext};
+
+        // Fast-path negatives
+        assert!(!has_rich_mathtext("Plain Label (s)"));
+        assert!(!has_rich_mathtext(r"$\alpha + \beta = x^2$"));
+        assert!(!has_rich_mathtext(r"$\hat{D}, x_{\mathrm{crit}}$"));
+
+        // Rich-path positives
+        assert!(has_rich_mathtext(r"$\frac{a}{b}$"));
+        assert!(has_rich_mathtext(r"$\sqrt[3]{x^2+y^2}$"));
+        assert!(has_rich_mathtext(r"$\overline{x+y} + \underline{z}$"));
+        assert!(has_rich_mathtext(r"$\widehat{xy} + \widetilde{ab}$"));
+        assert!(has_rich_mathtext(
+            r"$\begin{pmatrix} a & b \\ c & d \end{pmatrix}$"
+        ));
+        assert!(has_rich_mathtext(r"$\left(\frac{a}{b}\right)$"));
+        assert!(has_rich_mathtext(
+            r"$\mathbf{F} + \mathit{x} + \mathsf{S} + \mathtt{code}$"
+        ));
+        assert!(has_rich_mathtext(r"$a\,b\:c\;d\!e\quad f\qquad g$"));
+
+        // Radical with root index emits hook polyline + horizontal vinculum rule + index span
+        let rad = layout_mathtext(r"$\sqrt[3]{x^2 + y^2}$", 12.0, false, "");
+        assert_eq!(rad.lines.len(), 1);
+        assert!(rad.width_pt > 20.0);
+        assert!(
+            rad.lines[0]
+                .primitives
+                .iter()
+                .any(|p| matches!(p, MathPrimitive::Rule { .. }))
+        );
+        assert!(
+            rad.lines[0]
+                .primitives
+                .iter()
+                .any(|p| matches!(p, MathPrimitive::Polyline { .. }))
+        );
+        assert!(rad.lines[0].spans.iter().any(|s| s.text == "3"));
+
+        // Overline & underline emit horizontal rules above and below baseline
+        let bars = layout_mathtext(r"$\overline{AB} + \underline{CD}$", 12.0, false, "");
+        let rules: Vec<f64> = bars.lines[0]
+            .primitives
+            .iter()
+            .filter_map(|p| match p {
+                MathPrimitive::Rule { y, .. } => Some(*y),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(rules.len(), 2);
+        assert!(rules[0] < 0.0, "overline rule must sit above baseline");
+        assert!(rules[1] > 0.0, "underline rule must sit below baseline");
+
+        // Matrices align columns & draw scaled delimiters taller than single line
+        for env in ["pmatrix", "bmatrix", "vmatrix", "Bmatrix"] {
+            let expr = format!(r"$\begin{{{env}}} a & b \\ c & d \end{{{env}}}$");
+            let mat = layout_mathtext(&expr, 12.0, false, "");
+            assert!(
+                mat.height_pt > 18.0,
+                "{env} height ({}) should exceed single-line height",
+                mat.height_pt
+            );
+            assert!(
+                mat.lines[0].primitives.len() >= 2,
+                "{env} must emit left and right delimiters"
+            );
+            assert!(mat.lines[0].spans.len() >= 4);
+        }
+
+        // Font styles preserved on spans
+        let styled = layout_mathtext(
+            r"$\mathbf{B} \mathit{I} \mathsf{S} \mathtt{M}$",
+            12.0,
+            false,
+            "",
+        );
+        let styles: Vec<MathFontStyle> =
+            styled.lines[0].spans.iter().map(|s| s.font_style).collect();
+        assert!(styles.contains(&MathFontStyle::Bold));
+        assert!(styles.contains(&MathFontStyle::Italic));
+        assert!(styles.contains(&MathFontStyle::Sans));
+        assert!(styles.contains(&MathFontStyle::Mono));
+
+        // Spacing ordering: \! < base < \, < \: < \; < \quad < \qquad
+        let w_neg = layout_mathtext(r"$a\!b$", 10.0, false, "").width_pt;
+        let w_base = layout_mathtext(r"$ab$", 10.0, false, "").width_pt;
+        let w_thin = layout_mathtext(r"$a\,b$", 10.0, false, "").width_pt;
+        let w_med = layout_mathtext(r"$a\:b$", 10.0, false, "").width_pt;
+        let w_thick = layout_mathtext(r"$a\;b$", 10.0, false, "").width_pt;
+        let w_quad = layout_mathtext(r"$a\quad b$", 10.0, false, "").width_pt;
+        let w_qquad = layout_mathtext(r"$a\qquad b$", 10.0, false, "").width_pt;
+        assert!(w_neg < w_base);
+        assert!(w_base < w_thin);
+        assert!(w_thin < w_med);
+        assert!(w_med < w_thick);
+        assert!(w_thick < w_quad);
+        assert!(w_quad < w_qquad);
+        assert!((w_quad - w_base - 10.0).abs() < 1e-6);
+        assert!((w_qquad - w_base - 20.0).abs() < 1e-6);
+
+        // Extensible delimiters scale around fractions, and \left. / \right. emit invisible delimiters
+        let delim = layout_mathtext(r"$\left(\frac{a}{b}\right)$", 12.0, false, "");
+        assert!(delim.lines[0].primitives.len() >= 3); // left paren + frac rule + right paren
+        let half = layout_mathtext(r"$\left.\frac{a}{b}\right|$", 12.0, false, "");
+        assert_eq!(half.lines[0].primitives.len(), 2); // frac rule + right bar only
+
+        // Floor / ceiling delimiters and scaled \middle delimiters
+        let floor_lay =
+            layout_mathtext(r"$\left\lfloor \frac{a}{b} \right\rfloor$", 12.0, false, "");
+        assert_eq!(
+            floor_lay.lines[0].primitives.len(),
+            3,
+            "expected lfloor + frac rule + rfloor"
+        );
+        let ceil_lay = layout_mathtext(r"$\left\lceil x \right\rceil$", 12.0, false, "");
+        assert_eq!(
+            ceil_lay.lines[0].primitives.len(),
+            2,
+            "expected lceil + rceil"
+        );
+        let mid_lay = layout_mathtext(
+            r"$\left( \frac{a}{b} \middle| \frac{c}{d} \right)$",
+            12.0,
+            false,
+            "",
+        );
+        // left paren + frac1 rule + scaled middle bar + frac2 rule + right paren = 5 primitives
+        assert_eq!(mid_lay.lines[0].primitives.len(), 5);
+        // Verify middle bar spans the full height of the enclosing left/right parentheses
+        let y_spans: Vec<f64> = mid_lay.lines[0]
+            .primitives
+            .iter()
+            .filter_map(|p| match p {
+                MathPrimitive::Polyline { points, .. } => {
+                    let min_y = points.iter().map(|(_, y)| *y).fold(f64::INFINITY, f64::min);
+                    let max_y = points
+                        .iter()
+                        .map(|(_, y)| *y)
+                        .fold(f64::NEG_INFINITY, f64::max);
+                    Some(max_y - min_y)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(y_spans.len(), 3, "left paren + middle bar + right paren");
+        assert!(
+            (y_spans[1] - y_spans[0]).abs() < 1e-6 && (y_spans[2] - y_spans[0]).abs() < 1e-6,
+            "middle bar height ({}) must match enclosing paren height ({})",
+            y_spans[1],
+            y_spans[0]
+        );
+        assert!(
+            y_spans[1] > 18.0,
+            "scaled delimiters must exceed single-line height"
+        );
     }
 }

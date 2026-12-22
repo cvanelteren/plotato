@@ -19,7 +19,7 @@ use plotato_layout::{
 };
 use plotato_style::{
     Color, FontWeight, HatchPattern, LineStyle, SpineVisibility, TextAlign, TextVAlign, Theme,
-    TickDirection, clip_arrow_tail_to_text_bbox, estimate_text_size,
+    TickDirection, clip_arrow_tail_to_text_bbox_for_family, estimate_text_size,
 };
 use std::f64::consts::{FRAC_PI_4, TAU};
 use std::fmt::Write as _;
@@ -500,12 +500,14 @@ pub(crate) fn render_single_annotation(
         .unwrap_or(plotato_style::DEFAULT_LINESPACING);
     let cy = plotato_style::valign_center_y_with_linespacing(py, ann.valign, fs, n_lines, ls);
 
+    let font_stack = theme.font_family_stack();
     if ann.bbox_facecolor.is_some() || ann.bbox_edgecolor.is_some() {
-        let (tw, th) = plotato_style::estimate_text_size_with_linespacing(
+        let (tw, th) = plotato_style::measure_text_size_for_family_with_linespacing(
             &ann.text,
             fs,
             matches!(ann.font_weight, FontWeight::Bold),
             ls,
+            font_stack.as_ref(),
         );
         let pad = if ann.bbox_pad.is_finite() && ann.bbox_pad >= 0.0 {
             ann.bbox_pad
@@ -561,7 +563,26 @@ pub(crate) fn render_single_annotation(
         out.push_str("/>\n");
     }
 
-    if let Some(bc) = ann.border_color
+    if plotato_style::has_rich_mathtext(&ann.text) {
+        let halo = ann
+            .border_color
+            .filter(|bc| bc.a > 0.0 && ann.border_width > 0.0)
+            .map(|bc| (bc, ann.border_width));
+        crate::util::push_rich_mathtext_svg(
+            out,
+            &ann.text,
+            px,
+            cy,
+            fs,
+            ann.font_weight,
+            col,
+            ann.align,
+            rot,
+            ann.linespacing,
+            halo,
+            font_stack.as_ref(),
+        );
+    } else if let Some(bc) = ann.border_color
         && ann.border_width > 0.0
         && bc.a > 0.0
     {
@@ -2717,7 +2738,8 @@ fn render_shape_patches(
                             });
                             let eff_va = clip_va.unwrap_or(TextVAlign::Center);
                             let eff_pad = clip_pad_pt.map(|p| p + 1.5).unwrap_or(2.5);
-                            let (nx, ny) = clip_arrow_tail_to_text_bbox(
+                            let font_stack = theme.font_family_stack();
+                            let (nx, ny) = clip_arrow_tail_to_text_bbox_for_family(
                                 sx,
                                 sy,
                                 tx,
@@ -2727,6 +2749,7 @@ fn render_shape_patches(
                                 eff_ha,
                                 eff_va,
                                 eff_pad,
+                                font_stack.as_ref(),
                             );
                             let max_move = (len - hl).max(0.0);
                             if (nx - sx).hypot(ny - sy) < max_move {

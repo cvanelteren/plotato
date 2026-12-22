@@ -25,7 +25,8 @@ use plotato_style::{
 
 #[inline]
 fn measure_text(text: &str, font_size_pt: f64, bold: bool, theme: &Theme) -> (f64, f64) {
-    estimate_text_size_for_family(text, font_size_pt, bold, theme.primary_font_family())
+    let stack = theme.font_family_stack();
+    estimate_text_size_for_family(text, font_size_pt, bold, stack.as_ref())
 }
 
 #[inline]

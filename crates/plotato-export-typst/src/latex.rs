@@ -474,8 +474,9 @@ impl<'a> MathParser<'a> {
             self.next_char();
             match first {
                 ',' => push_token(out, "thin", pending_space, true),
-                ';' | ':' => push_token(out, "med", pending_space, true),
-                '!' => {}
+                ':' => push_token(out, "med", pending_space, true),
+                ';' => push_token(out, "thick", pending_space, true),
+                '!' => push_token(out, "#h(-0.167em)", pending_space, false),
                 ' ' => push_token(out, "space", pending_space, true),
                 '\\' => {
                     *pending_space = false;
@@ -512,7 +513,7 @@ impl<'a> MathParser<'a> {
                 let num = self.parse_braced_arg_translated();
                 let den = self.parse_braced_arg_translated();
                 let call = format!("frac({num}, {den})");
-                push_token(out, &call, pending_space, false);
+                push_token(out, &call, pending_space, true);
             }
             "sqrt" => {
                 let opt = self.parse_optional_bracket_translated();
@@ -522,84 +523,126 @@ impl<'a> MathParser<'a> {
                 } else {
                     format!("sqrt({arg})")
                 };
-                push_token(out, &call, pending_space, false);
+                push_token(out, &call, pending_space, true);
             }
             "text" | "mathrm" | "textrm" | "mbox" => {
                 let raw = self.parse_braced_raw();
                 let quoted = typst_quoted_text(&raw);
                 push_token(out, &quoted, pending_space, false);
             }
+            "operatorname" => {
+                let raw = self.parse_braced_raw();
+                let call = format!("op({})", typst_quoted_text(&raw));
+                push_token(out, &call, pending_space, true);
+            }
+            "begin" => {
+                let env_raw = self.parse_braced_raw();
+                let env = env_raw.trim();
+                let delim_opt = match env {
+                    "pmatrix" => Some(Some("(")),
+                    "bmatrix" => Some(Some("[")),
+                    "vmatrix" => Some(Some("|")),
+                    "Bmatrix" => Some(Some("{")),
+                    "Vmatrix" => Some(Some("‖")),
+                    "matrix" | "smallmatrix" => Some(None),
+                    _ => None,
+                };
+                if let Some(delim) = delim_opt {
+                    let body = self.consume_environment_body(env);
+                    let mut row_strs: Vec<String> = Vec::new();
+                    for raw_row in split_top_level_rows(&body) {
+                        if raw_row.trim().is_empty() {
+                            continue;
+                        }
+                        let cols: Vec<String> = split_top_level_cols(raw_row)
+                            .into_iter()
+                            .map(|cell| translate_math_span(cell.trim()).trim().to_string())
+                            .collect();
+                        row_strs.push(cols.join(", "));
+                    }
+                    let rows_joined = row_strs.join("; ");
+                    let call = match delim {
+                        Some("(") => format!("mat({rows_joined})"),
+                        Some(d) => format!("mat(delim: \"{d}\", {rows_joined})"),
+                        None => format!("mat(delim: #none, {rows_joined})"),
+                    };
+                    push_token(out, &call, pending_space, true);
+                } else {
+                    let quoted = typst_quoted_text(env);
+                    push_token(out, &quoted, pending_space, false);
+                }
+            }
             "mathbf" | "boldsymbol" | "textbf" => {
                 let arg = self.parse_braced_arg_translated();
                 let call = format!("bold({arg})");
-                push_token(out, &call, pending_space, false);
+                push_token(out, &call, pending_space, true);
             }
             "mathit" | "textit" => {
                 let arg = self.parse_braced_arg_translated();
                 let call = format!("italic({arg})");
-                push_token(out, &call, pending_space, false);
+                push_token(out, &call, pending_space, true);
             }
             "mathsf" => {
                 let arg = self.parse_braced_arg_translated();
                 let call = format!("sans({arg})");
-                push_token(out, &call, pending_space, false);
+                push_token(out, &call, pending_space, true);
             }
             "mathtt" => {
                 let arg = self.parse_braced_arg_translated();
                 let call = format!("mono({arg})");
-                push_token(out, &call, pending_space, false);
+                push_token(out, &call, pending_space, true);
             }
             "mathbb" => {
                 let arg = self.parse_braced_arg_translated();
                 let call = format!("bb({arg})");
-                push_token(out, &call, pending_space, false);
+                push_token(out, &call, pending_space, true);
             }
             "mathcal" => {
                 let arg = self.parse_braced_arg_translated();
                 let call = format!("cal({arg})");
-                push_token(out, &call, pending_space, false);
+                push_token(out, &call, pending_space, true);
             }
             "hat" | "widehat" => {
                 let arg = self.parse_braced_arg_translated();
                 let call = format!("hat({arg})");
-                push_token(out, &call, pending_space, false);
+                push_token(out, &call, pending_space, true);
             }
             "bar" => {
                 let arg = self.parse_braced_arg_translated();
                 let call = format!("macron({arg})");
-                push_token(out, &call, pending_space, false);
+                push_token(out, &call, pending_space, true);
             }
             "vec" => {
                 let arg = self.parse_braced_arg_translated();
                 let call = format!("arrow({arg})");
-                push_token(out, &call, pending_space, false);
+                push_token(out, &call, pending_space, true);
             }
             "dot" => {
                 let arg = self.parse_braced_arg_translated();
                 let call = format!("dot({arg})");
-                push_token(out, &call, pending_space, false);
+                push_token(out, &call, pending_space, true);
             }
             "ddot" => {
                 let arg = self.parse_braced_arg_translated();
                 let call = format!("dot.double({arg})");
-                push_token(out, &call, pending_space, false);
+                push_token(out, &call, pending_space, true);
             }
             "tilde" | "widetilde" => {
                 let arg = self.parse_braced_arg_translated();
                 let call = format!("tilde({arg})");
-                push_token(out, &call, pending_space, false);
+                push_token(out, &call, pending_space, true);
             }
             "overline" => {
                 let arg = self.parse_braced_arg_translated();
                 let call = format!("overline({arg})");
-                push_token(out, &call, pending_space, false);
+                push_token(out, &call, pending_space, true);
             }
             "underline" => {
                 let arg = self.parse_braced_arg_translated();
                 let call = format!("underline({arg})");
-                push_token(out, &call, pending_space, false);
+                push_token(out, &call, pending_space, true);
             }
-            "left" | "right" => {
+            "left" | "right" | "middle" => {
                 self.parse_delimiter(out, pending_space);
             }
             _ => {
@@ -615,6 +658,58 @@ impl<'a> MathParser<'a> {
                 }
             }
         }
+    }
+
+    /// Consume a `\begin{env} ... \end{env}` body with proper nesting depth tracking so nested
+    /// matrix environments (e.g. `\begin{pmatrix} a & \begin{bmatrix} 1 & 2 \\ 3 & 4 \end{bmatrix} \\ c & d \end{pmatrix}`)
+    /// stay intact for recursive translation.
+    fn consume_environment_body(&mut self, expected_env: &str) -> &'a str {
+        let start = self.pos;
+        let mut depth: usize = 1;
+        while self.pos < self.src.len() {
+            let rest = self.rest();
+            if let Some(after_begin) = rest.strip_prefix(r"\begin")
+                && !after_begin
+                    .chars()
+                    .next()
+                    .is_some_and(|c| c.is_ascii_alphabetic())
+            {
+                let trimmed = after_begin.trim_start();
+                if let Some(after_brace) = trimmed.strip_prefix('{')
+                    && let Some(close_idx) = after_brace.find('}')
+                {
+                    depth += 1;
+                    let consumed = rest.len() - after_brace[close_idx + 1..].len();
+                    self.pos += consumed;
+                    continue;
+                }
+            }
+            if let Some(after_end) = rest.strip_prefix(r"\end")
+                && !after_end
+                    .chars()
+                    .next()
+                    .is_some_and(|c| c.is_ascii_alphabetic())
+            {
+                let trimmed = after_end.trim_start();
+                if let Some(after_brace) = trimmed.strip_prefix('{')
+                    && let Some(close_idx) = after_brace.find('}')
+                {
+                    let name = after_brace[..close_idx].trim();
+                    let consumed = rest.len() - after_brace[close_idx + 1..].len();
+                    if depth == 1 && name == expected_env {
+                        let body = &self.src[start..self.pos];
+                        self.pos += consumed;
+                        return body;
+                    }
+                    depth = depth.saturating_sub(1);
+                    self.pos += consumed;
+                    continue;
+                }
+            }
+            let ch = rest.chars().next().unwrap();
+            self.pos += ch.len_utf8();
+        }
+        &self.src[start..self.pos]
     }
 
     fn parse_delimiter(&mut self, out: &mut String, pending_space: &mut bool) {
@@ -677,6 +772,117 @@ impl<'a> MathParser<'a> {
             _ => {}
         }
     }
+}
+
+fn split_top_level_rows(body: &str) -> Vec<&str> {
+    let mut rows = Vec::new();
+    let mut start = 0usize;
+    let mut env_depth = 0usize;
+    let mut brace_depth = 0usize;
+    let bytes = body.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let rest = &body[i..];
+        if let Some(after) = rest.strip_prefix(r"\begin")
+            && !after
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphabetic())
+            && let Some(ab) = after.trim_start().strip_prefix('{')
+            && let Some(ci) = ab.find('}')
+        {
+            env_depth += 1;
+            i += rest.len() - ab[ci + 1..].len();
+            continue;
+        }
+        if let Some(after) = rest.strip_prefix(r"\end")
+            && !after
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphabetic())
+            && let Some(ab) = after.trim_start().strip_prefix('{')
+            && let Some(ci) = ab.find('}')
+        {
+            env_depth = env_depth.saturating_sub(1);
+            i += rest.len() - ab[ci + 1..].len();
+            continue;
+        }
+        if bytes[i] == b'\\' && i + 1 < bytes.len() {
+            if bytes[i + 1] == b'\\' && env_depth == 0 && brace_depth == 0 {
+                rows.push(&body[start..i]);
+                i += 2;
+                start = i;
+                continue;
+            }
+            let next_ch = body[i + 1..].chars().next().unwrap();
+            i += 1 + next_ch.len_utf8();
+            continue;
+        }
+        if bytes[i] == b'{' {
+            brace_depth += 1;
+        } else if bytes[i] == b'}' {
+            brace_depth = brace_depth.saturating_sub(1);
+        }
+        let ch = rest.chars().next().unwrap();
+        i += ch.len_utf8();
+    }
+    rows.push(&body[start..]);
+    rows
+}
+
+fn split_top_level_cols(row: &str) -> Vec<&str> {
+    let mut cols = Vec::new();
+    let mut start = 0usize;
+    let mut env_depth = 0usize;
+    let mut brace_depth = 0usize;
+    let bytes = row.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let rest = &row[i..];
+        if let Some(after) = rest.strip_prefix(r"\begin")
+            && !after
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphabetic())
+            && let Some(ab) = after.trim_start().strip_prefix('{')
+            && let Some(ci) = ab.find('}')
+        {
+            env_depth += 1;
+            i += rest.len() - ab[ci + 1..].len();
+            continue;
+        }
+        if let Some(after) = rest.strip_prefix(r"\end")
+            && !after
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphabetic())
+            && let Some(ab) = after.trim_start().strip_prefix('{')
+            && let Some(ci) = ab.find('}')
+        {
+            env_depth = env_depth.saturating_sub(1);
+            i += rest.len() - ab[ci + 1..].len();
+            continue;
+        }
+        if bytes[i] == b'\\' && i + 1 < bytes.len() {
+            let next_ch = row[i + 1..].chars().next().unwrap();
+            i += 1 + next_ch.len_utf8();
+            continue;
+        }
+        if bytes[i] == b'{' {
+            brace_depth += 1;
+        } else if bytes[i] == b'}' {
+            brace_depth = brace_depth.saturating_sub(1);
+        } else if bytes[i] == b'&' && env_depth == 0 && brace_depth == 0 {
+            cols.push(&row[start..i]);
+            i += 1;
+            start = i;
+            continue;
+        }
+        let ch = rest.chars().next().unwrap();
+        i += ch.len_utf8();
+    }
+    cols.push(&row[start..]);
+    cols
 }
 
 fn push_token(out: &mut String, tok: &str, pending_space: &mut bool, is_word_like: bool) {
@@ -813,6 +1019,12 @@ fn lookup_latex_symbol(cmd: &str) -> Option<&'static str> {
         "ddots" => "dots.down",
         "langle" => "chevron.l",
         "rangle" => "chevron.r",
+        "lfloor" => "floor.l",
+        "rfloor" => "floor.r",
+        "lceil" => "ceil.l",
+        "rceil" => "ceil.r",
+        "lvert" | "rvert" | "vert" => "|",
+        "lVert" | "rVert" | "Vert" => "‖",
         "star" => "star.op",
         "dagger" => "dagger",
         "ddagger" => "dagger.double",
@@ -978,5 +1190,56 @@ mod tests {
         // Double quotes inside math spans must be escaped so Typst does not open an unclosed string
         assert_eq!(latex_to_typst_content(r#"$5"$"#), r#"$5\"$"#);
         assert_eq!(latex_to_typst_content(r#"$x^" + 5"$"#), r#"$x^\" + 5\"$"#);
+    }
+
+    #[test]
+    fn translates_matrices_alphabets_overline_underline_spacing_and_operatorname() {
+        assert_eq!(
+            latex_to_typst_content(r"$\begin{pmatrix} a & b \\ c & d \end{pmatrix}$"),
+            r"$mat(a, b; c, d)$"
+        );
+        assert_eq!(
+            latex_to_typst_content(r"$\begin{bmatrix} 1 & 0 \\ 0 & 1 \end{bmatrix}$"),
+            r#"$mat(delim: "[", 1, 0; 0, 1)$"#
+        );
+        assert_eq!(
+            latex_to_typst_content(r"$\begin{vmatrix} a & b \\ c & d \end{vmatrix}$"),
+            r#"$mat(delim: "|", a, b; c, d)$"#
+        );
+        assert_eq!(
+            latex_to_typst_content(r"$\begin{Bmatrix} x \\ y \end{Bmatrix}$"),
+            r#"$mat(delim: "{", x; y)$"#
+        );
+        assert_eq!(
+            latex_to_typst_content(
+                r"$\mathbb{E}[\sqrt[3]{x}] + \mathcal{L} + \overline{a} + \underline{b} + \operatorname{Var}(X)$"
+            ),
+            r#"$bb(E)[root(3, x)] + cal(L) + overline(a) + underline(b) + op("Var")(X)$"#
+        );
+        assert_eq!(
+            latex_to_typst_content(r"$a\,b\:c\;d\quad e\qquad f$"),
+            r"$a thin b med c thick d quad e wide f$"
+        );
+        // Token separation before Typst function calls (`m\mathbf{a}` -> `m bold(a)`, NOT `mbold(a)`)
+        assert_eq!(
+            latex_to_typst_content(r"$\mathbf{F} = m\mathbf{a}$"),
+            r"$bold(F) = m bold(a)$"
+        );
+        assert_eq!(
+            latex_to_typst_content(r"$2\sqrt{x} + c\frac{a}{b}$"),
+            r"$2 sqrt(x) + c frac(a, b)$"
+        );
+        // Vmatrix uses Unicode double-bar delimiter `‖` (valid in Typst 0.15.1)
+        assert_eq!(
+            latex_to_typst_content(r"$\begin{Vmatrix} a & b \\ c & d \end{Vmatrix}$"),
+            "$mat(delim: \"‖\", a, b; c, d)$"
+        );
+        // Depth-aware nested matrix translation
+        assert_eq!(
+            latex_to_typst_content(
+                r"$\begin{pmatrix} a & \begin{bmatrix} 1 & 2 \\ 3 & 4 \end{bmatrix} \\ c & d \end{pmatrix}$"
+            ),
+            r#"$mat(a, mat(delim: "[", 1, 2; 3, 4); c, d)$"#
+        );
     }
 }
