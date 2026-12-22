@@ -2,6 +2,7 @@
 
 pub mod coastlines;
 pub mod countries;
+pub mod crs;
 pub mod extra_proj;
 pub mod features;
 pub mod geodesic;
@@ -15,6 +16,7 @@ pub mod wcs;
 
 pub use coastlines::world_coastlines;
 pub use countries::{CountryRecord, find_country, world_countries};
+pub use crs::InputCrs;
 pub use features::{world_borders, world_rivers};
 pub use geodesic::{
     EARTH_MEAN_RADIUS_KM, destination_point, geodesic_arc, haversine_km, initial_bearing_deg,
@@ -35,7 +37,8 @@ pub use projections::{
 };
 pub use raster::{
     GeoRasterExtent, RasterInterp, ReprojectedRaster, ReprojectedRgbaRaster, reproject_rgba_raster,
-    reproject_rgba_raster_shifted, reproject_scalar_raster, reproject_scalar_raster_shifted,
+    reproject_rgba_raster_crs, reproject_rgba_raster_shifted, reproject_scalar_raster,
+    reproject_scalar_raster_crs, reproject_scalar_raster_shifted, source_raster_wgs84_bounds,
 };
 pub use wcs::{
     CelestialFrame, WcsBeamSpec, WcsGridOverlay, WcsOverlaySpec, WcsProjection, WcsScalebarSpec,

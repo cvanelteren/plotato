@@ -10,8 +10,8 @@ use crate::CoreError;
 use crate::spec::{AxesProjection, AxesSpec, Interpolation, PatchSpec, SeriesSpec};
 use crate::ternary::is_dark_theme;
 use plotato_geo::{
-    GeoProjection, GeoRasterExtent, RasterInterp, reproject_rgba_raster_shifted,
-    reproject_scalar_raster_shifted,
+    GeoProjection, GeoRasterExtent, InputCrs, RasterInterp, reproject_rgba_raster_crs,
+    reproject_scalar_raster_crs, source_raster_wgs84_bounds,
 };
 use plotato_style::{Color, Colormap, HatchPattern, Theme};
 use serde::{Deserialize, Serialize};
@@ -416,6 +416,13 @@ pub struct GeoRasterConfig {
     pub label: Option<String>,
     /// Layering hint (default `1`).
     pub zorder: i32,
+    /// Input CRS of the source raster (default [`InputCrs::Geographic`]).
+    #[serde(default)]
+    pub source_crs: InputCrs,
+    /// Optional 6-element GDAL/GeoTIFF affine geotransform
+    /// `[origin_x, px_x, rot_x, origin_y, rot_y, px_y]`.
+    #[serde(default)]
+    pub affine: Option<[f64; 6]>,
 }
 
 impl Default for GeoRasterConfig {
@@ -431,8 +438,41 @@ impl Default for GeoRasterConfig {
             alpha: 1.0,
             label: None,
             zorder: 1,
+            source_crs: InputCrs::Geographic,
+            affine: None,
         }
     }
+}
+
+fn validate_geo_raster_geometry(
+    kind: &str,
+    extent: GeoRasterExtent,
+    cfg: &GeoRasterConfig,
+) -> Result<(), CoreError> {
+    if !cfg.source_crs.is_valid() {
+        return Err(CoreError::InvalidSpec(format!(
+            "{kind} source_crs parameters are invalid: {:?}",
+            cfg.source_crs
+        )));
+    }
+    if let Some(gt) = cfg.affine {
+        if gt.iter().any(|v| !v.is_finite()) {
+            return Err(CoreError::InvalidSpec(format!(
+                "{kind} affine geotransform must be finite, got {gt:?}"
+            )));
+        }
+        let det = gt[1] * gt[5] - gt[2] * gt[4];
+        if !det.is_finite() || det.abs() <= 1e-24 {
+            return Err(CoreError::InvalidSpec(format!(
+                "{kind} affine geotransform is singular (det={det}): {gt:?}"
+            )));
+        }
+    } else if !extent.is_valid() {
+        return Err(CoreError::InvalidSpec(format!(
+            "{kind} extent must be finite with non-zero span, got {extent:?}"
+        )));
+    }
+    Ok(())
 }
 
 /// Reproject a 2D geographic scalar raster onto `ax`'s map projection (all 51 built-in
@@ -469,11 +509,7 @@ pub fn apply_geo_raster(
             src.len()
         )));
     }
-    if !extent.is_valid() {
-        return Err(CoreError::InvalidSpec(format!(
-            "geo_raster extent must be finite with non-zero span, got {extent:?}"
-        )));
-    }
+    validate_geo_raster_geometry("geo_raster", extent, cfg)?;
     if cfg.out_rows == 0 || cfg.out_cols == 0 {
         return Err(CoreError::InvalidSpec(format!(
             "geo_raster out_shape must be non-zero, got {}x{}",
@@ -510,26 +546,33 @@ pub fn apply_geo_raster(
             boundinglat,
             ..
         } => (projection, center_lon, lonlim, latlim, boundinglat),
-        _ => (
-            GeoProjection::PlateCarree,
-            0.0,
-            Some((
-                extent.lon_min.min(extent.lon_max),
-                extent.lon_min.max(extent.lon_max),
-            )),
-            Some((
-                extent.lat_min.min(extent.lat_max),
-                extent.lat_min.max(extent.lat_max),
-            )),
-            None,
-        ),
+        _ => {
+            let wgs_ext =
+                source_raster_wgs84_bounds(src_rows, src_cols, extent, cfg.source_crs, cfg.affine)
+                    .unwrap_or(GeoRasterExtent::global());
+            (
+                GeoProjection::PlateCarree,
+                0.0,
+                Some((
+                    wgs_ext.lon_min.min(wgs_ext.lon_max),
+                    wgs_ext.lon_min.max(wgs_ext.lon_max),
+                )),
+                Some((
+                    wgs_ext.lat_min.min(wgs_ext.lat_max),
+                    wgs_ext.lat_min.max(wgs_ext.lat_max),
+                )),
+                None,
+            )
+        }
     };
 
-    let reproj = reproject_scalar_raster_shifted(
+    let reproj = reproject_scalar_raster_crs(
         src,
         src_rows,
         src_cols,
         extent,
+        cfg.source_crs,
+        cfg.affine,
         &proj,
         cfg.out_cols,
         cfg.out_rows,
@@ -586,6 +629,8 @@ pub fn apply_geo_raster(
         alpha: cfg.alpha.clamp(0.0, 1.0),
         label: cfg.label.clone(),
         zorder: cfg.zorder,
+        source_crs: (!cfg.source_crs.is_geographic()).then_some(cfg.source_crs),
+        affine: cfg.affine,
     });
 
     Ok((vmin, vmax))
@@ -620,11 +665,7 @@ pub fn apply_geo_rgba_raster(
             src_rgba.len()
         )));
     }
-    if !extent.is_valid() {
-        return Err(CoreError::InvalidSpec(format!(
-            "geo_rgba_raster extent must be finite with non-zero span, got {extent:?}"
-        )));
-    }
+    validate_geo_raster_geometry("geo_rgba_raster", extent, cfg)?;
     if cfg.out_rows == 0 || cfg.out_cols == 0 {
         return Err(CoreError::InvalidSpec(format!(
             "geo_rgba_raster out_shape must be non-zero, got {}x{}",
@@ -641,26 +682,33 @@ pub fn apply_geo_rgba_raster(
             boundinglat,
             ..
         } => (projection, center_lon, lonlim, latlim, boundinglat),
-        _ => (
-            GeoProjection::PlateCarree,
-            0.0,
-            Some((
-                extent.lon_min.min(extent.lon_max),
-                extent.lon_min.max(extent.lon_max),
-            )),
-            Some((
-                extent.lat_min.min(extent.lat_max),
-                extent.lat_min.max(extent.lat_max),
-            )),
-            None,
-        ),
+        _ => {
+            let wgs_ext =
+                source_raster_wgs84_bounds(src_rows, src_cols, extent, cfg.source_crs, cfg.affine)
+                    .unwrap_or(GeoRasterExtent::global());
+            (
+                GeoProjection::PlateCarree,
+                0.0,
+                Some((
+                    wgs_ext.lon_min.min(wgs_ext.lon_max),
+                    wgs_ext.lon_min.max(wgs_ext.lon_max),
+                )),
+                Some((
+                    wgs_ext.lat_min.min(wgs_ext.lat_max),
+                    wgs_ext.lat_min.max(wgs_ext.lat_max),
+                )),
+                None,
+            )
+        }
     };
 
-    let reproj = reproject_rgba_raster_shifted(
+    let reproj = reproject_rgba_raster_crs(
         src_rgba,
         src_rows,
         src_cols,
         extent,
+        cfg.source_crs,
+        cfg.affine,
         &proj,
         cfg.out_cols,
         cfg.out_rows,
@@ -690,6 +738,8 @@ pub fn apply_geo_rgba_raster(
         alpha: cfg.alpha.clamp(0.0, 1.0),
         label: cfg.label.clone(),
         zorder: cfg.zorder,
+        source_crs: (!cfg.source_crs.is_geographic()).then_some(cfg.source_crs),
+        affine: cfg.affine,
     });
 
     Ok(())

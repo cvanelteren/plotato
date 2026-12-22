@@ -21,7 +21,7 @@ use plotato_core::{
     ColorbarInset, ColorbarInsetLoc, CurvedQuiverConfig, FigureSpec, FixedPoint, FixedPointsConfig,
     ForestConfig, ForestEntry, FormatterSpec, GeoProjection, GeoRasterConfig, GeoRasterExtent,
     GeoScalebarConfig, GreatCircleConfig, GridCell, GridSpec, GroupedBoxConfig,
-    GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, InsetSpec, IntegratorKind,
+    GroupedViolinConfig, GuideAlign, GuideSpec, GuideTarget, InputCrs, InsetSpec, IntegratorKind,
     NorthArrowConfig, PanelSpec, ParallelCoordsConfig, PatchSpec, QqPlotConfig, RadarConfig,
     RaincloudConfig, RasterInterp, RenderOptions, RidgelineConfig, SankeyAlign, SankeyConfig,
     SankeyFlow, ScalebarUnit, SecondaryAxisSpec, SeriesSpec, ShareMode, Side, SpineOffset,
@@ -8936,7 +8936,9 @@ impl FigureHandle {
         out_cols = 512,
         alpha = 1.0,
         label = None,
-        zorder = None
+        zorder = None,
+        source_crs = None,
+        affine = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_geo_raster(
@@ -8957,6 +8959,8 @@ impl FigureHandle {
         alpha: f64,
         label: Option<String>,
         zorder: Option<i32>,
+        source_crs: Option<&str>,
+        affine: Option<[f64; 6]>,
     ) -> PyResult<(f64, f64)> {
         let (values, nrows, ncols) = extract_2d_f64(data)?;
         let parsed_interp = RasterInterp::from_name(interp)
@@ -8966,6 +8970,14 @@ impl FigureHandle {
                 "alpha must be finite, got {alpha}"
             )));
         }
+        let parsed_crs = match source_crs {
+            None => InputCrs::Geographic,
+            Some(s) => InputCrs::parse(s).ok_or_else(|| {
+                PyValueError::new_err(format!(
+                    "unsupported built-in source_crs {s:?}; install `pyproj` for exotic projected CRSs"
+                ))
+            })?,
+        };
         let mut cfg = GeoRasterConfig {
             vmin,
             vmax,
@@ -8976,6 +8988,8 @@ impl FigureHandle {
             alpha: alpha.clamp(0.0, 1.0) as f32,
             label,
             zorder: zorder.unwrap_or(1),
+            source_crs: parsed_crs,
+            affine,
             ..GeoRasterConfig::default()
         };
         if let Some(cm) = colormap {
@@ -9002,7 +9016,9 @@ impl FigureHandle {
         out_cols = 512,
         alpha = 1.0,
         label = None,
-        zorder = None
+        zorder = None,
+        source_crs = None,
+        affine = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_geo_rgba_raster(
@@ -9021,6 +9037,8 @@ impl FigureHandle {
         alpha: f64,
         label: Option<String>,
         zorder: Option<i32>,
+        source_crs: Option<&str>,
+        affine: Option<[f64; 6]>,
     ) -> PyResult<()> {
         let parsed_interp = RasterInterp::from_name(interp)
             .ok_or_else(|| PyValueError::new_err(format!("unknown interp `{interp}`")))?;
@@ -9029,6 +9047,14 @@ impl FigureHandle {
                 "alpha must be finite, got {alpha}"
             )));
         }
+        let parsed_crs = match source_crs {
+            None => InputCrs::Geographic,
+            Some(s) => InputCrs::parse(s).ok_or_else(|| {
+                PyValueError::new_err(format!(
+                    "unsupported built-in source_crs {s:?}; install `pyproj` for exotic projected CRSs"
+                ))
+            })?,
+        };
         let cfg = GeoRasterConfig {
             interp: parsed_interp,
             out_rows,
@@ -9036,6 +9062,8 @@ impl FigureHandle {
             alpha: alpha.clamp(0.0, 1.0) as f32,
             label,
             zorder: zorder.unwrap_or(1),
+            source_crs: parsed_crs,
+            affine,
             ..GeoRasterConfig::default()
         };
         let extent = GeoRasterExtent::new(lon_min, lon_max, lat_min, lat_max);

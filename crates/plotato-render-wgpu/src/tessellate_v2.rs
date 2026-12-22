@@ -3184,6 +3184,8 @@ pub(crate) fn tessellate_axes_geo(
                 vmax,
                 interpolation,
                 alpha,
+                source_crs,
+                affine,
                 ..
             } => {
                 tessellate_geo_raster(
@@ -3200,6 +3202,8 @@ pub(crate) fn tessellate_axes_geo(
                     norm,
                     *interpolation,
                     *alpha,
+                    *source_crs,
+                    *affine,
                     &mapper,
                 )?;
             }

@@ -34306,8 +34306,8 @@
         "section": "Python Axes",
         "group": "Geo & astronomy (WCS)",
         "kind": "method",
-        "signature": "ax.geo_raster(data, extent=None, lon=None, lat=None, cmap='Viridis', vmin=None, vmax=None, interp='bili, ...)",
-        "full_signature": "ax.geo_raster(data, extent=None, lon=None, lat=None, cmap='Viridis', vmin=None, vmax=None, interp='bilinear', nodata=None, out_shape=(256, 512), alpha=1.0, colorbar=False, colorbar_kw=None, label=None, zorder=None, **kwargs)",
+        "signature": "ax.geo_raster(data, extent=None, lon=None, lat=None, crs=None, affine=None, cmap='Viridis', vmin=None, ...)",
+        "full_signature": "ax.geo_raster(data, extent=None, lon=None, lat=None, crs=None, affine=None, cmap='Viridis', vmin=None, vmax=None, interp='bilinear', nodata=None, out_shape=(256, 512), alpha=1.0, colorbar=False, colorbar_kw=None, label=None, zorder=None, **kwargs)",
         "desc": "Reproject and display a geospatial raster across all 51 built-in projections.",
         "full_desc": "Reproject and display a geospatial raster across all 51 built-in projections.\n\nAccepts a 2D scalar NumPy array, 3D RGB/RGBA NumPy array, `xarray.DataArray`\n(with automatic lon/lat coordinate, CRS/CF `grid_mapping`, and nodata detection),\nor a path to a `.tif`/`.tiff` GeoTIFF file. Outside-projection, outside-limb,\nand nodata pixels render 100% transparently across SVG, PDF, CPU PNG, and WGPU.\n\nReprojects and renders 2D scalar or 3D RGB/RGBA geospatial rasters across all 51 built-in projections using native pure-Rust inverse-projection scanlines. Accepts 2D/3D NumPy arrays (with extent or 1D lon/lat), xarray.DataArray (auto-detecting coordinates, rioxarray or CF spatial_ref/grid_mapping CRS, and nodata with zero mandatory rioxarray/rasterio dependency), or a GeoTIFF path (.tif/.tiff with pure-Python TIFF/GeoTIFF tag fallback). Outside-projection, outside-limb, and nodata pixels composite 100% transparently across SVG, PDF, CPU PNG, and WGPU. Cross-language equivalents: Rust AxesHandle::geo_raster, Julia geo_raster!, C99 plotato_add_geo_raster.",
         "params": [
@@ -34334,6 +34334,18 @@
             "type": "Any",
             "default": "None",
             "desc": "Optional 1D latitude coordinate array used when extent is omitted."
+          },
+          {
+            "name": "crs",
+            "type": "Any",
+            "default": "None",
+            "desc": "Source Coordinate Reference System (e.g. ``\"EPSG:4326\"``, ``\"EPSG:32631\"``, ``\"EPSG:3857\"``, ``\"EPSG:3413\"``, ``\"EPSG:3031\"``, WKT, PROJ4, CF dict, or ``pyproj.CRS``). Overrides any CRS embedded in a GeoTIFF or ``xarray.DataArray``. Built-in CRSs run single-pass in pure Rust; exotic CRSs use ``pyproj`` when installed."
+          },
+          {
+            "name": "affine",
+            "type": "Sequence[float] | None",
+            "default": "None",
+            "desc": "6-element GDAL/GeoTIFF affine geotransform ``[origin_x, px_x, rot_x, origin_y, rot_y, px_y]`` in source CRS units (mapping pixel corner ``(col, row)`` via ``x = origin_x + col*px_x + row*rot_x``, ``y = origin_y + col*rot_y + row*px_y``). Handles north-up, south-up, westward, and rotated/sheared rasters directly."
           },
           {
             "name": "cmap",
@@ -34480,8 +34492,8 @@
         "section": "Python Axes",
         "group": "Geo & astronomy (WCS)",
         "kind": "method",
-        "signature": "ax.geo_vector(source, facecolor=None, edgecolor=None, linewidth=0.8, alpha=None, color=None, size=24.0, ...)",
-        "full_signature": "ax.geo_vector(source, facecolor=None, edgecolor=None, linewidth=0.8, alpha=None, color=None, size=24.0, marker='o', column=None, cmap='Viridis', vmin=None, vmax=None, missing_color=None, colorbar=False, colorbar_kw=None, label=None, zorder=None, **kwargs)",
+        "signature": "ax.geo_vector(source, crs=None, facecolor=None, edgecolor=None, linewidth=0.8, alpha=None, color=None, ...)",
+        "full_signature": "ax.geo_vector(source, crs=None, facecolor=None, edgecolor=None, linewidth=0.8, alpha=None, color=None, size=24.0, marker='o', column=None, cmap='Viridis', vmin=None, vmax=None, missing_color=None, colorbar=False, colorbar_kw=None, label=None, zorder=None, **kwargs)",
         "desc": "Plot geographic vector overlays (GeoJSON, Shapefile, GeoParquet, or `__geo_interface__`).",
         "full_desc": "Plot geographic vector overlays (GeoJSON, Shapefile, GeoParquet, or `__geo_interface__`).\n\nProjects Polygons, MultiPolygons, LineStrings, MultiLineStrings, Points, and\nMultiPoints cleanly across all 51 built-in geographic projections with antimeridian\nseam handling and zero mandatory `geopandas`/`shapely`/`fiona` dependency.\n\nOverlays geographic vector geometries (Polygons, MultiPolygons, LineStrings, MultiLineStrings, Points, and MultiPoints) cleanly across all 51 built-in projections with antimeridian seam handling. Accepts GeoJSON files/strings/dicts, binary ESRI Shapefiles (.shp + optional .dbf via pure-Python reader), GeoParquet (.parquet/.geoparquet via pyarrow + pure-Python WKB decoder), or any object implementing __geo_interface__ (including GeoDataFrame and shapely geometries). Pass column= for automatic choropleth coloring and colorbar support.",
         "params": [
@@ -34490,6 +34502,12 @@
             "type": "Any",
             "default": "",
             "desc": "Path (.geojson/.json/.shp/.parquet/.geoparquet), GeoJSON dict/string, or __geo_interface__ object."
+          },
+          {
+            "name": "crs",
+            "type": "Any",
+            "default": "None",
+            "desc": "Explicit source CRS overriding any CRS embedded in a Shapefile ``.prj``, GeoParquet metadata, or ``__geo_interface__`` object. Coordinates are reprojected exactly once from ``crs`` to WGS84 (built-in CRSs in pure Rust; exotic CRSs via ``pyproj`` when installed)."
           },
           {
             "name": "facecolor",
