@@ -1,11 +1,21 @@
 window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
-  const root = document.getElementById(rootId);
-  const dataEl = document.getElementById(rootId + "-data");
-  if (!root || !dataEl) return;
-  if (root.dataset && root.dataset.plotatoEmbedInit === "1") return;
+  let root = null;
+  let dataEl = null;
+  if (typeof rootId === "string") {
+    root = document.getElementById(rootId);
+    dataEl = document.getElementById(rootId + "-data") || (root && root.querySelector ? root.querySelector('script[type="application/json"]') : null);
+  } else if (rootId && typeof rootId === "object") {
+    root = rootId;
+    dataEl = root.querySelector ? root.querySelector('script[type="application/json"]') : null;
+  }
+  if (!root || !dataEl) return null;
+  if (root.dataset && root.dataset.plotatoEmbedInit === "1") {
+    return typeof root.__plotatoDispose === "function" ? root.__plotatoDispose : null;
+  }
   if (root.dataset) root.dataset.plotatoEmbedInit = "1";
+  const disposers = [];
   let meta;
-  try { meta = JSON.parse(dataEl.textContent || "{}"); } catch (e) { return; }
+  try { meta = JSON.parse(dataEl.textContent || "{}"); } catch (e) { return null; }
 
   const stage = root.querySelector('[data-mp-stage="1"]');
   const svg = stage ? stage.querySelector('svg[data-mp-svg="1"]') : null;
@@ -57,6 +67,142 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
   for (const ax of all2dAxes) {
     view2d.set(ax.axes_id, { zx: 1, zy: 1, tx: 0, ty: 0 });
     axes2dById.set(ax.axes_id, ax);
+  }
+
+  function dispatchPlotatoEvent(name, detail) {
+    if (typeof CustomEvent !== "function" || !root || !root.dispatchEvent) return;
+    try {
+      root.dispatchEvent(new CustomEvent(name, { detail: detail, bubbles: true, composed: true }));
+    } catch (_) {}
+  }
+
+  function current2dDataBounds(ax) {
+    const v = view2d.get(ax.axes_id) || { zx: 1, zy: 1, tx: 0, ty: 0 };
+    const pb = ax.plot_box;
+    const p0 = svg0ToData(ax, (pb.x - v.tx) / v.zx, (pb.y + pb.height - v.ty) / v.zy);
+    const p1 = svg0ToData(ax, (pb.x + pb.width - v.tx) / v.zx, (pb.y - v.ty) / v.zy);
+    return { xlim: [p0.x, p1.x], ylim: [p0.y, p1.y], zx: v.zx, zy: v.zy };
+  }
+
+  function emit2dZoom(ax, isReset) {
+    if (!ax) return;
+    const b = current2dDataBounds(ax);
+    dispatchPlotatoEvent("plotato:zoom", {
+      container_id: meta.container_id,
+      axes_id: ax.axes_id,
+      xlim: b.xlim,
+      ylim: b.ylim,
+      zx: b.zx,
+      zy: b.zy,
+      reset: !!isReset
+    });
+  }
+
+  function sourcePointIdx(ser, i) {
+    return (ser && Array.isArray(ser.point_indices) && ser.point_indices[i] != null)
+      ? ser.point_indices[i]
+      : i;
+  }
+
+  function findNearest2dPoint(ax, svgX, svgY, maxDist) {
+    const v = view2d.get(ax.axes_id) || { zx: 1, zy: 1, tx: 0, ty: 0 };
+    let best = null;
+    let bestDist = maxDist == null ? 26 : maxDist;
+    for (const ser of (ax.series_2d || [])) {
+      if (hiddenSeries.has(ax.axes_id + ":" + ser.series_idx)) continue;
+      const pts = ser.points || [];
+      for (let i = 0; i < pts.length; i++) {
+        const sp0 = dataToSvg0(ax, pts[i][0], pts[i][1]);
+        const spx = v.tx + v.zx * sp0.x;
+        const spy = v.ty + v.zy * sp0.y;
+        const d = Math.hypot(spx - svgX, spy - svgY);
+        if (d < bestDist) {
+          bestDist = d;
+          best = {
+            series: ser,
+            pointIdx: sourcePointIdx(ser, i),
+            x: pts[i][0],
+            y: pts[i][1],
+            sx: ax.xscale,
+            sy: ax.yscale,
+            spx: spx,
+            spy: spy
+          };
+        }
+      }
+    }
+    return best;
+  }
+
+  function emit2dClick(ax, clientX, clientY) {
+    if (!ax) return;
+    const p = clientToSvg(clientX, clientY);
+    const v = view2d.get(ax.axes_id) || { zx: 1, zy: 1, tx: 0, ty: 0 };
+    const sx0 = (p.x - v.tx) / v.zx;
+    const sy0 = (p.y - v.ty) / v.zy;
+    const dataPt = svg0ToData(ax, sx0, sy0);
+    const best = findNearest2dPoint(ax, p.x, p.y, 26);
+    dispatchPlotatoEvent("plotato:click", {
+      container_id: meta.container_id,
+      axes_id: ax.axes_id,
+      x: best ? best.x : dataPt.x,
+      y: best ? best.y : dataPt.y,
+      data_x: dataPt.x,
+      data_y: dataPt.y,
+      snapped: !!best,
+      series_idx: best ? best.series.series_idx : null,
+      point_idx: best ? best.pointIdx : null,
+      label: best ? (best.series.label || null) : null
+    });
+  }
+
+  function emit2dSelectBox(ax, xMinSvg, xMaxSvg, yMinSvg, yMaxSvg) {
+    if (!ax) return;
+    const v = view2d.get(ax.axes_id) || { zx: 1, zy: 1, tx: 0, ty: 0 };
+    const pBL = svg0ToData(ax, (xMinSvg - v.tx) / v.zx, (yMaxSvg - v.ty) / v.zy);
+    const pTR = svg0ToData(ax, (xMaxSvg - v.tx) / v.zx, (yMinSvg - v.ty) / v.zy);
+    const selected = [];
+    let anySampled = false;
+    let totalPoints = 0;
+    let sampledPoints = 0;
+    for (const ser of (ax.series_2d || [])) {
+      if (hiddenSeries.has(ax.axes_id + ":" + ser.series_idx)) continue;
+      const pts = ser.points || [];
+      const serTotal = (ser.total_points != null) ? ser.total_points : pts.length;
+      totalPoints += serTotal;
+      sampledPoints += pts.length;
+      if (serTotal > pts.length) anySampled = true;
+      for (let i = 0; i < pts.length; i++) {
+        const sp0 = dataToSvg0(ax, pts[i][0], pts[i][1]);
+        const spx = v.tx + v.zx * sp0.x;
+        const spy = v.ty + v.zy * sp0.y;
+        if (spx >= xMinSvg && spx <= xMaxSvg && spy >= yMinSvg && spy <= yMaxSvg) {
+          selected.push({
+            axes_id: ax.axes_id,
+            series_idx: ser.series_idx,
+            point_idx: sourcePointIdx(ser, i),
+            label: ser.label || null,
+            x: pts[i][0],
+            y: pts[i][1]
+          });
+        }
+      }
+    }
+    dispatchPlotatoEvent("plotato:select", {
+      container_id: meta.container_id,
+      axes_id: ax.axes_id,
+      points: selected,
+      sampled: anySampled,
+      complete: !anySampled,
+      total_points: totalPoints,
+      sampled_points: sampledPoints,
+      bounds: {
+        xmin: Math.min(pBL.x, pTR.x),
+        xmax: Math.max(pBL.x, pTR.x),
+        ymin: Math.min(pBL.y, pTR.y),
+        ymax: Math.max(pBL.y, pTR.y)
+      }
+    });
   }
 
   function clientToSvg(clientX, clientY) {
@@ -1312,6 +1458,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       const yMin = Math.min(boxState.y0, boxState.y1);
       const yMax = Math.max(boxState.y0, boxState.y1);
       if ((xMax - xMin) >= 4 && (yMax - yMin) >= 4) {
+        emit2dSelectBox(boxState.ax, xMin, xMax, yMin, yMax);
         const v = view2d.get(boxState.axesId);
         const u0 = (xMin - v.tx) / v.zx;
         const u1 = (xMax - v.tx) / v.zx;
@@ -1325,6 +1472,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
         v.ty = pb.y - nextZy * w0;
         apply2dTransform(boxState.axesId);
         update2dStatus(boxState.ax);
+        emit2dZoom(boxState.ax, false);
       }
       boxState = null;
       if (active2dPointers.size === 0) wasPinch2d = false;
@@ -1332,6 +1480,12 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     }
     const endedPan = (panState && panState.pointerId === e.pointerId) ? panState : null;
     if (endedPan) panState = null;
+
+    if (endedPan && endedPan.maxMovePx >= 6) {
+      emit2dZoom(endedPan.ax, false);
+    } else if (endedPan && e.pointerType !== "touch" && endedPan.maxMovePx < 6) {
+      emit2dClick(endedPan.ax, e.clientX, e.clientY);
+    }
 
     if (e.pointerType === "touch" && !wasPinch2d) {
       const refX = endedPan ? endedPan.startClientX : (touchDown2d ? touchDown2d.clientX : e.clientX);
@@ -1347,12 +1501,14 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
           v.zx = 1; v.zy = 1; v.tx = 0; v.ty = 0;
           apply2dTransform(ax.axes_id);
           update2dStatus(ax);
+          emit2dZoom(ax, true);
           hideHover();
           lastTapTime2d = 0;
         } else {
           lastTapTime2d = now;
           lastTapX2d = e.clientX;
           lastTapY2d = e.clientY;
+          if (ax) emit2dClick(ax, e.clientX, e.clientY);
           if (!inspect2dAt(e.clientX, e.clientY)) {
             if (statusEl) statusEl.textContent = defaultHint;
           }
@@ -1402,6 +1558,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     v.zy = nextZy;
     apply2dTransform(ax.axes_id);
     update2dStatus(ax);
+    emit2dZoom(ax, false);
   }, { passive: false });
 
   svg.addEventListener("dblclick", function(e) {
@@ -1413,6 +1570,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     v.zx = 1; v.zy = 1; v.tx = 0; v.ty = 0;
     apply2dTransform(ax.axes_id);
     update2dStatus(ax);
+    emit2dZoom(ax, true);
   });
 
   function escapeHtml(str) {
@@ -1421,7 +1579,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     });
   }
 
-  // Interactive 3D Orbit & Zoom Canvas
+  // Interactive 3D Orbit & Zoom Canvas (static SVG kept crisp until first interaction)
   const controllers3d = [];
   for (const ax of all3dAxes) {
     if (!ax.is_3d || !ax.camera) continue;
@@ -1433,19 +1591,15 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       fov: initCam.fov_deg,
       ortho: !!initCam.orthographic
     };
+    let active3d = false;
     let rafPending = false;
-    function scheduleRender3d() {
-      if (rafPending) return;
-      rafPending = true;
-      requestAnimationFrame(function() {
-        rafPending = false;
-        render3d();
-      });
-    }
+    let rafId = null;
+    const rgbCache = new Map();
 
     const canvas = document.createElement("canvas");
     canvas.className = "mp-3d-canvas";
     canvas.setAttribute("data-mp-3d-canvas", String(ax.axes_id));
+    if (canvas.dataset) canvas.dataset.mp3dActive = "0";
     const pb = ax.plot_box;
     canvas.style.left = (pb.x / figW * 100).toFixed(4) + "%";
     canvas.style.top = (pb.y / figH * 100).toFixed(4) + "%";
@@ -1453,9 +1607,119 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     canvas.style.height = (pb.height / figH * 100).toFixed(4) + "%";
     stage.appendChild(canvas);
 
-    // Hide static 3D SVG layer while HiDPI interactive canvas is active
+    // Subtle HUD pill displaying azim / elev and Reset button
+    const hud = document.createElement("div");
+    hud.className = "mp-3d-hud";
+    hud.setAttribute("data-mp-3d-hud", String(ax.axes_id));
+    hud.style.left = (Math.min(96, ((pb.x + pb.width) / figW) * 100) - 0.5).toFixed(4) + "%";
+    hud.style.top = (Math.max(0.5, (pb.y / figH) * 100) + 0.5).toFixed(4) + "%";
+    hud.style.transform = "translateX(-100%)";
+    const hudReadout = document.createElement("span");
+    hudReadout.className = "mp-3d-hud-readout";
+    hudReadout.setAttribute("data-mp-3d-readout", String(ax.axes_id));
+    const hudResetBtn = document.createElement("button");
+    hudResetBtn.type = "button";
+    hudResetBtn.className = "mp-3d-hud-reset";
+    hudResetBtn.setAttribute("data-mp-3d-reset", String(ax.axes_id));
+    hudResetBtn.title = "Reset 3D camera";
+    hudResetBtn.textContent = "Reset";
+    hud.appendChild(hudReadout);
+    hud.appendChild(hudResetBtn);
+    stage.appendChild(hud);
+
     const svg3dGroup = svg.querySelector('[data-mp-3d-svg="' + ax.axes_id + '"]');
-    if (svg3dGroup) svg3dGroup.style.display = "none";
+
+    function updateHud3d() {
+      hudReadout.textContent = "azim " + state.azim.toFixed(0) + "\u00b0 / elev " + state.elev.toFixed(0) + "\u00b0";
+    }
+    updateHud3d();
+
+    function emitCamera3d(isReset) {
+      const baseDist = Math.max(0.1, initCam.distance || 2.6);
+      dispatchPlotatoEvent("plotato:camera3d", {
+        container_id: meta.container_id,
+        axes_id: ax.axes_id,
+        elev: Number(state.elev.toFixed(2)),
+        azim: Number(state.azim.toFixed(2)),
+        dist: Number(state.dist.toFixed(3)),
+        zoom: Number((baseDist / Math.max(0.1, state.dist)).toFixed(3)),
+        reset: !!isReset
+      });
+    }
+
+    function hasHiddenSeriesInAxes() {
+      for (const s3 of (ax.series_3d || [])) {
+        if (!s3.basemap && hiddenSeries.has(ax.axes_id + ":" + s3.series_idx)) return true;
+      }
+      return false;
+    }
+
+    function activate3d() {
+      if (!active3d) {
+        active3d = true;
+        if (canvas.dataset) canvas.dataset.mp3dActive = "1";
+        if (svg3dGroup) svg3dGroup.style.display = "none";
+      }
+    }
+
+    function deactivateToSvg3d() {
+      if (svg3dGroup && !hasHiddenSeriesInAxes()) {
+        active3d = false;
+        if (canvas.dataset) canvas.dataset.mp3dActive = "0";
+        const ctx = canvas.getContext && canvas.getContext("2d");
+        if (ctx && canvas.width > 0 && canvas.height > 0) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+        svg3dGroup.style.display = "";
+        return true;
+      }
+      return false;
+    }
+
+    function cancelPendingRaf3d() {
+      if (rafId !== null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(rafId);
+      }
+      rafId = null;
+      rafPending = false;
+    }
+
+    function scheduleRender3d() {
+      activate3d();
+      updateHud3d();
+      if (rafPending) return;
+      rafPending = true;
+      if (typeof requestAnimationFrame === "function") {
+        rafId = requestAnimationFrame(function() {
+          rafPending = false;
+          rafId = null;
+          if (!active3d) return;
+          render3d();
+        });
+      } else {
+        rafPending = false;
+        if (active3d) render3d();
+      }
+    }
+
+    function reset3d() {
+      cancelPendingRaf3d();
+      state.elev = initCam.elev_deg;
+      state.azim = initCam.azim_deg;
+      state.dist = initCam.distance;
+      updateHud3d();
+      if (!deactivateToSvg3d()) {
+        activate3d();
+        render3d();
+      }
+      if (statusEl) statusEl.textContent = defaultHint;
+      emitCamera3d(true);
+    }
+
+    hudResetBtn.addEventListener("click", function(e) {
+      e.stopPropagation();
+      reset3d();
+    });
 
     function render3d() {
       const rect = canvas.getBoundingClientRect();
@@ -1587,8 +1851,12 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       const lx = ldx / lLen, ly = ldy / lLen, lz = ldz / lLen;
 
       function hexToRgb(hex) {
+        let rgb = rgbCache.get(hex);
+        if (rgb) return rgb;
         const h = hex.startsWith("#") ? hex.slice(1) : hex;
-        return [parseInt(h.slice(0, 2), 16) || 0, parseInt(h.slice(2, 4), 16) || 0, parseInt(h.slice(4, 6), 16) || 0];
+        rgb = [parseInt(h.slice(0, 2), 16) || 0, parseInt(h.slice(2, 4), 16) || 0, parseInt(h.slice(4, 6), 16) || 0];
+        rgbCache.set(hex, rgb);
+        return rgb;
       }
       function lambertRgba(hex, nx, ny, nz, alpha, signedSphere) {
         const len = Math.hypot(nx, ny, nz);
@@ -1773,6 +2041,21 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
         }
         drawTicks(t3d.x, function(n) { return [n, fyC, bz]; }, [0, by, bz], [0, fyC, bz]);
         drawTicks(t3d.y, function(n) { return [fxC, n, bz]; }, [bx, 0, bz], [fxC, 0, bz]);
+        function drawAxisTitle(text, midPt, outFrom, outTo) {
+          if (!text) return;
+          const pA = project(outFrom), pB = project(outTo), pM = project(midPt);
+          let ox = pB[0] - pA[0], oy = pB[1] - pA[1];
+          const oLen = Math.hypot(ox, oy) || 1;
+          ox /= oLen; oy /= oLen;
+          ctx.font = "600 10px Helvetica, Arial, sans-serif";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          const tx = Math.min(cssW - 18, Math.max(18, pM[0] + ox * 24));
+          const ty = Math.min(cssH - 10, Math.max(10, pM[1] + oy * 24));
+          ctx.fillText(text, tx, ty);
+        }
+        drawAxisTitle(t3d.xlabel, [0, fyC, bz], [0, by, bz], [0, fyC, bz]);
+        drawAxisTitle(t3d.ylabel, [fxC, 0, bz], [bx, 0, bz], [fxC, 0, bz]);
         if (t3d.z && t3d.z.length) {
           const cA = project([fxC, by, 0]);
           const cB = project([bx, fyC, 0]);
@@ -1780,12 +2063,25 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
           const zEdge = Math.abs(cA[0] - ctr[0]) >= Math.abs(cB[0] - ctr[0]) ? [fxC, by] : [bx, fyC];
           const edgeMid = project([zEdge[0], zEdge[1], 0]);
           const zDir = edgeMid[0] >= ctr[0] ? 1 : -1;
+          ctx.font = "9px Helvetica, Arial, sans-serif";
           ctx.textAlign = zDir > 0 ? "left" : "right";
           for (const tk of t3d.z) {
             const p = project([zEdge[0], zEdge[1], tk.norm]);
             const lx = Math.min(cssW - 6, Math.max(6, p[0] + zDir * 8));
             const ly = Math.min(cssH - 8, Math.max(8, p[1]));
             ctx.fillText(tk.label, lx, ly);
+          }
+          if (t3d.zlabel) {
+            ctx.save();
+            ctx.font = "600 10px Helvetica, Arial, sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            const zx = Math.min(cssW - 10, Math.max(10, edgeMid[0] + zDir * 30));
+            const zy = Math.min(cssH - 14, Math.max(14, edgeMid[1]));
+            ctx.translate(zx, zy);
+            ctx.rotate(-Math.PI / 2);
+            ctx.fillText(t3d.zlabel, 0, 0);
+            ctx.restore();
           }
         }
       }
@@ -1835,6 +2131,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
           const curDist = Math.max(1e-3, Math.hypot(p2.clientX - p1.clientX, p2.clientY - p1.clientY));
           state.dist = Math.max(1.0, Math.min(8.0, pinch3d.origDist * (pinch3d.startDist / curDist)));
           scheduleRender3d();
+          emitCamera3d(false);
           if (statusEl) {
             statusEl.textContent = (ax.is_globe ? "Globe Zoom" : "3D Zoom") + " · elev: " + state.elev.toFixed(1) + "° · azim: " + state.azim.toFixed(1) + "° · dist: " + state.dist.toFixed(2);
           }
@@ -1850,6 +2147,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       state.azim = drag3d.azim - dx * 0.45;
       state.elev = Math.max(-89.9, Math.min(89.9, drag3d.elev + dy * 0.45));
       scheduleRender3d();
+      emitCamera3d(false);
       if (statusEl) {
         statusEl.textContent = (ax.is_globe ? "Globe Orbit" : "3D Orbit") + " · elev: " + state.elev.toFixed(1) + "° · azim: " + state.azim.toFixed(1) + "° · dist: " + state.dist.toFixed(2);
       }
@@ -1864,16 +2162,21 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       }
       const endedDrag = (drag3d && drag3d.pointerId === e.pointerId) ? drag3d : null;
       if (endedDrag) drag3d = null;
+      if (endedDrag && e.pointerType !== "touch" && endedDrag.maxMovePx < 5) {
+        dispatchPlotatoEvent("plotato:click", {
+          container_id: meta.container_id,
+          axes_id: ax.axes_id,
+          elev: Number(state.elev.toFixed(2)),
+          azim: Number(state.azim.toFixed(2)),
+          is_3d: true
+        });
+      }
       if (e.pointerType === "touch" && !wasPinch3d && touchDown3d && touchDown3d.pointerId === e.pointerId) {
         const movePx = Math.max(endedDrag ? endedDrag.maxMovePx : 0, Math.hypot(e.clientX - touchDown3d.x, e.clientY - touchDown3d.y));
         if (movePx < 8) {
           const now = Date.now();
           if ((now - lastTapTime3d) < 320 && Math.hypot(e.clientX - lastTapX3d, e.clientY - lastTapY3d) < 28) {
-            state.elev = initCam.elev_deg;
-            state.azim = initCam.azim_deg;
-            state.dist = initCam.distance;
-            render3d();
-            if (statusEl) statusEl.textContent = defaultHint;
+            reset3d();
             lastTapTime3d = 0;
           } else {
             lastTapTime3d = now;
@@ -1898,37 +2201,40 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       const factor = e.deltaY < 0 ? 0.9 : 1.1;
       state.dist = Math.max(1.0, Math.min(8.0, state.dist * factor));
       scheduleRender3d();
+      emitCamera3d(false);
       if (statusEl) {
         statusEl.textContent = (ax.is_globe ? "Globe Zoom" : "3D Zoom") + " · elev: " + state.elev.toFixed(1) + "° · azim: " + state.azim.toFixed(1) + "° · dist: " + state.dist.toFixed(2);
       }
     }, { passive: false });
     canvas.addEventListener("dblclick", function() {
-      state.elev = initCam.elev_deg;
-      state.azim = initCam.azim_deg;
-      state.dist = initCam.distance;
-      render3d();
-      if (statusEl) statusEl.textContent = defaultHint;
+      reset3d();
     });
 
     if (typeof ResizeObserver !== "undefined") {
-      new ResizeObserver(function() { render3d(); }).observe(canvas);
+      const ro3d = new ResizeObserver(function() { if (active3d) render3d(); });
+      ro3d.observe(canvas);
+      disposers.push(function() { ro3d.disconnect(); });
     }
-    render3d();
+    disposers.push(function() {
+      cancelPendingRaf3d();
+      active3d = false;
+    });
     controllers3d.push({
-      reset: function() {
-        state.elev = initCam.elev_deg;
-        state.azim = initCam.azim_deg;
-        state.dist = initCam.distance;
-        render3d();
-      },
+      axesId: ax.axes_id,
+      reset: reset3d,
       zoom: function(factor) {
         state.dist = Math.max(1.0, Math.min(8.0, state.dist / factor));
         scheduleRender3d();
+        emitCamera3d(false);
         if (statusEl && all2dAxes.length === 0) {
           statusEl.textContent = (ax.is_globe ? "Globe Zoom" : "3D Zoom") + " · elev: " + state.elev.toFixed(1) + "° · azim: " + state.azim.toFixed(1) + "° · dist: " + state.dist.toFixed(2);
         }
       },
-      render: render3d
+      render: function() {
+        activate3d();
+        render3d();
+      },
+      isActive: function() { return active3d; }
     });
   }
 
@@ -1981,6 +2287,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       v.zy = nextZy;
       apply2dTransform(ax.axes_id);
       if (i === targets2d.length - 1) update2dStatus(ax);
+      emit2dZoom(ax, false);
     }
     for (let i = 0; i < controllers3d.length; i++) {
       controllers3d[i].zoom(factor);
@@ -1992,6 +2299,8 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     for (const [id, v] of view2d.entries()) {
       v.zx = 1; v.zy = 1; v.tx = 0; v.ty = 0;
       apply2dTransform(id);
+      const ax2 = axes2dById.get(id);
+      if (ax2) emit2dZoom(ax2, true);
     }
     for (const c3 of controllers3d) c3.reset();
     hideHover();
@@ -2002,7 +2311,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
   root.addEventListener("pointerenter", function() { pointerInside = true; });
   root.addEventListener("pointerleave", function() { pointerInside = false; });
 
-  document.addEventListener("keydown", function(e) {
+  function onDocumentKeyDown(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const active = document.activeElement;
     if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT" || active.isContentEditable)) {
@@ -2018,6 +2327,12 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
         e.preventDefault();
         zoomByFactor(1 / 1.35);
       }
+    }
+  }
+  document.addEventListener("keydown", onDocumentKeyDown);
+  disposers.push(function() {
+    if (document.removeEventListener) {
+      document.removeEventListener("keydown", onDocumentKeyDown);
     }
   });
 
@@ -2068,7 +2383,14 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
     for (let i = 0; i < staticGroups.length; i++) staticGroups[i].style.display = "";
     const hidden3d = clone.querySelectorAll("[data-mp-3d-svg]");
     for (let i = 0; i < hidden3d.length; i++) {
-      hidden3d[i].style.display = include3dStatic ? "" : "none";
+      if (include3dStatic) {
+        hidden3d[i].style.display = "";
+      } else {
+        const axId = hidden3d[i].getAttribute("data-mp-3d-svg");
+        const c3 = stage.querySelector('canvas[data-mp-3d-canvas="' + axId + '"]');
+        const isLive = !!(c3 && c3.dataset && c3.dataset.mp3dActive === "1");
+        hidden3d[i].style.display = isLive ? "none" : "";
+      }
     }
     const serializer = new XMLSerializer();
     return serializer.serializeToString(clone);
@@ -2100,7 +2422,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       const scale = Math.max(2, Math.min(3, window.devicePixelRatio || 2));
       const pxW = Math.max(1, Math.round((figW * 96 / 72) * scale));
       const pxH = Math.max(1, Math.round((figH * 96 / 72) * scale));
-      const hasLive3d = controllers3d.length > 0;
+      const hasLive3d = controllers3d.some(function(c) { return c.isActive && c.isActive(); });
       const svgText = buildExportSvgString(!hasLive3d);
       const svgBlob = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
       const svgUrl = URL.createObjectURL(svgBlob);
@@ -2119,6 +2441,7 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
             const canvases3d = stage.querySelectorAll("canvas[data-mp-3d-canvas]");
             for (let i = 0; i < canvases3d.length; i++) {
               const c3 = canvases3d[i];
+              if (!c3.dataset || c3.dataset.mp3dActive !== "1") continue;
               const axId = Number(c3.getAttribute("data-mp-3d-canvas"));
               const ax3 = all3dAxes.find(function(a) { return a.axes_id === axId; });
               if (ax3 && ax3.plot_box) {
@@ -2153,6 +2476,19 @@ window.__plotatoInitEmbed = window.__plotatoInitEmbed || function (rootId) {
       img.src = svgUrl;
     });
   }
+
+  let disposed = false;
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    for (let i = 0; i < disposers.length; i++) {
+      try { disposers[i](); } catch (_) {}
+    }
+    disposers.length = 0;
+    if (root.dataset) root.dataset.plotatoEmbedInit = "0";
+  }
+  root.__plotatoDispose = dispose;
+  return dispose;
 };
 if (Array.isArray(window.__plotatoEmbedQueue)) {
   var q = window.__plotatoEmbedQueue.splice(0);
