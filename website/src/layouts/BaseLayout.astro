@@ -48,7 +48,7 @@ const fullTitle =
       ? rawTitle
       : `${rawTitle} | Plotato`;
 
-const siteUrl = Astro.site ?? new URL("https://plotato.dev");
+const siteUrl = Astro.site ?? new URL("https://plotato.readthedocs.io/en/latest/");
 const baseClean = (import.meta.env.BASE_URL || "/").replace(/\/+$/, "");
 const rawPathname = Astro.url.pathname || "/";
 const normalizedPath =
