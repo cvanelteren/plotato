@@ -1,14 +1,14 @@
 {
   "counts": {
-    "python_top": 375,
-    "python_figure": 47,
+    "python_top": 378,
+    "python_figure": 48,
     "python_axes": 292,
     "projections": 10,
-    "python_total": 724,
-    "rust": 269,
+    "python_total": 728,
+    "rust": 279,
     "julia": 131,
     "c_abi": 125,
-    "all": 1249
+    "all": 1263
   },
   "python": {
     "top_level": [
@@ -41,6 +41,60 @@
         "returns": "Proj",
         "example": "import plotato as plt\n\nproj = plt.AlbersEqualArea(central_longitude=-96.0, central_latitude=37.5)\nfig, ax = plt.subplots(proj=proj)\nax.format(coast=True, lonlim=(-130, -65), latlim=(24, 52))",
         "icon": "/generated/plot_types/proj_robin.svg"
+      },
+      {
+        "slug": "plt-animation",
+        "symbol": "plt.Animation",
+        "name": "Animation",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Animation",
+        "kind": "class",
+        "signature": "plt.Animation(frames, fps=30.0, dpi=144.0, backend='cpu', loops=None, repeat=True)",
+        "full_signature": "plt.Animation(frames, fps=30.0, dpi=144.0, backend='cpu', loops=None, repeat=True)",
+        "desc": "High-level native Rust animation container built from a sequence of `Figure`s or RGBA frames.",
+        "full_desc": "High-level native Rust animation container built from a sequence of `Figure`s or RGBA frames.\n\n`loops` specifies total plays (`0` = infinite, `1` = play once, `k >= 2` = play `k` times).\nWhen `loops` is `None`, `repeat=True` defaults to `0` (infinite) and `repeat=False` defaults to `1` (play once).",
+        "params": [
+          {
+            "name": "frames",
+            "type": "Iterable[Any]",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "fps",
+            "type": "float",
+            "default": "30.0",
+            "desc": ""
+          },
+          {
+            "name": "dpi",
+            "type": "float",
+            "default": "144.0",
+            "desc": "Raster output resolution in dots per inch (default 150)."
+          },
+          {
+            "name": "backend",
+            "type": "str",
+            "default": "'cpu'",
+            "desc": "Target render backend ('auto', 'wgpu-quality', 'wgpu-fast', 'cpu', 'svg', 'pdf', 'typst', 'html')."
+          },
+          {
+            "name": "loops",
+            "type": "int | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "repeat",
+            "type": "bool",
+            "default": "True",
+            "desc": ""
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\n\nresult = plt.Animation(frames)",
+        "icon": ""
       },
       {
         "slug": "plt-arc",
@@ -110,8 +164,8 @@
         "section": "Python top-level",
         "group": "Animation",
         "kind": "class",
-        "signature": "plt.ArtistAnimation(fig, frames_or_figs, interval=50, repeat=True, dpi=120)",
-        "full_signature": "plt.ArtistAnimation(fig, frames_or_figs, interval=50, repeat=True, dpi=120)",
+        "signature": "plt.ArtistAnimation(fig, frames_or_figs, interval=50, fps=None, repeat=True, dpi=120, backend='cpu', loops=None)",
+        "full_signature": "plt.ArtistAnimation(fig, frames_or_figs, interval=50, fps=None, repeat=True, dpi=120, backend='cpu', loops=None)",
         "desc": "Animation driver built from a pre-populated sequence of Figures, RGBA arrays, or callables.",
         "full_desc": "Animation driver built from a pre-populated sequence of Figures, RGBA arrays, or callables.\n\nBuilds an animation from a pre-populated sequence of `Figure` instances, RGBA arrays, or zero-argument frame callables. Use `FuncAnimation` when frames should be generated lazily by frame index.",
         "params": [
@@ -134,6 +188,12 @@
             "desc": "Delay between consecutive frames in milliseconds."
           },
           {
+            "name": "fps",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
             "name": "repeat",
             "type": "bool",
             "default": "True",
@@ -144,6 +204,18 @@
             "type": "float",
             "default": "120",
             "desc": "Raster output resolution in dots per inch (default 150)."
+          },
+          {
+            "name": "backend",
+            "type": "str",
+            "default": "'cpu'",
+            "desc": "Target render backend ('auto', 'wgpu-quality', 'wgpu-fast', 'cpu', 'svg', 'pdf', 'typst', 'html')."
+          },
+          {
+            "name": "loops",
+            "type": "int | None",
+            "default": "None",
+            "desc": ""
           }
         ],
         "returns": "None",
@@ -1804,9 +1876,9 @@
         "section": "Python top-level",
         "group": "Animation",
         "kind": "class",
-        "signature": "plt.FuncAnimation(fig, func, frames, interval=50, init_func=None, fargs=(), repeat=True, dpi=150)",
-        "full_signature": "plt.FuncAnimation(fig, func, frames, interval=50, init_func=None, fargs=(), repeat=True, dpi=150)",
-        "desc": "Frame-based animation driver rendering at GPU speed via `fig.to_rgba(...)`.",
+        "signature": "plt.FuncAnimation(fig, func, frames, interval=50, fps=None, init_func=None, fargs=(), repeat=True, dpi=150, ...)",
+        "full_signature": "plt.FuncAnimation(fig, func, frames, interval=50, fps=None, init_func=None, fargs=(), repeat=True, dpi=150, backend='cpu', loops=None)",
+        "desc": "Frame-based animation driver rendering natively in Rust (parallel CPU `cpu_direct` or `wgpu`).",
         "full_desc": "Frame-based animation driver rendering at GPU speed via `fig.to_rgba(...)`.\n\nDrives frame-by-frame figure animations by calling an update callback and rasterizing frames via fig.to_rgba. Call save on the returned animation object to export video or animated images.",
         "params": [
           {
@@ -1834,6 +1906,12 @@
             "desc": "Delay between consecutive frames in milliseconds."
           },
           {
+            "name": "fps",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
             "name": "init_func",
             "type": "Callable[[], Any] | None",
             "default": "None",
@@ -1856,6 +1934,18 @@
             "type": "float",
             "default": "150",
             "desc": "Raster output resolution in dots per inch (default 150)."
+          },
+          {
+            "name": "backend",
+            "type": "str",
+            "default": "'cpu'",
+            "desc": "Target render backend ('auto', 'wgpu-quality', 'wgpu-fast', 'cpu', 'svg', 'pdf', 'typst', 'html')."
+          },
+          {
+            "name": "loops",
+            "type": "int | None",
+            "default": "None",
+            "desc": ""
           }
         ],
         "returns": "None",
@@ -3660,6 +3750,60 @@
         "params": [],
         "returns": "",
         "example": "import plotato as plt\n\nresult = plt.PlotatoDeprecationWarning()",
+        "icon": ""
+      },
+      {
+        "slug": "plt-plotatowidget",
+        "symbol": "plt.PlotatoWidget",
+        "name": "PlotatoWidget",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Top-level plotting",
+        "kind": "class",
+        "signature": "plt.PlotatoWidget(fig=None, width=None, height=None, dpi=144, interactive=True, **kwargs)",
+        "full_signature": "plt.PlotatoWidget(fig=None, width=None, height=None, dpi=144, interactive=True, **kwargs)",
+        "desc": "Bidirectional Jupyter `anywidget` for Plotato (requires `anywidget` and `traitlets`).",
+        "full_desc": "Bidirectional Jupyter `anywidget` for Plotato (requires `anywidget` and `traitlets`).",
+        "params": [
+          {
+            "name": "fig",
+            "type": "Any | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "width",
+            "type": "int | float | str | None",
+            "default": "None",
+            "desc": "Bar, box, or violin width in data units."
+          },
+          {
+            "name": "height",
+            "type": "int | float | str | None",
+            "default": "None",
+            "desc": "Horizontal bar height in data units."
+          },
+          {
+            "name": "dpi",
+            "type": "float",
+            "default": "144",
+            "desc": "Raster output resolution in dots per inch (default 150)."
+          },
+          {
+            "name": "interactive",
+            "type": "bool",
+            "default": "True",
+            "desc": ""
+          },
+          {
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Additional formatting, styling, or backend keyword arguments."
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\n\nresult = plt.PlotatoWidget()",
         "icon": ""
       },
       {
@@ -9762,6 +9906,78 @@
         "icon": ""
       },
       {
+        "slug": "plt-save_animation",
+        "symbol": "plt.save_animation",
+        "name": "save_animation",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Animation",
+        "kind": "function",
+        "signature": "plt.save_animation(frames_or_callback, path, fps=None, dpi=None, backend=None, loops=None, fig=None, frames=, ...)",
+        "full_signature": "plt.save_animation(frames_or_callback, path, fps=None, dpi=None, backend=None, loops=None, fig=None, frames=None, **kwargs)",
+        "desc": "Save a sequence of `Figure`s, an `Animation`/`FuncAnimation`, or a frame callback to `.apng`, `.gif`, `.mp4`, or `.webm`.",
+        "full_desc": "Save a sequence of `Figure`s, an `Animation`/`FuncAnimation`, or a frame callback to `.apng`, `.gif`, `.mp4`, or `.webm`.\n\nWhen `frames_or_callback` is already an `Animation`/`FuncAnimation`/`ArtistAnimation`,\nomitted (`None`) keyword arguments preserve the animation's configured `fps`, `dpi`,\n`backend`, `loops`, and `repeat` settings.",
+        "params": [
+          {
+            "name": "frames_or_callback",
+            "type": "_BaseAnimation | Iterable[Any] | Callable[......",
+            "default": "",
+            "desc": ""
+          },
+          {
+            "name": "path",
+            "type": "str | os.PathLike[str]",
+            "default": "",
+            "desc": "Destination file path; extension (.png, .svg, .pdf, .typ, .html, .json) selects the backend."
+          },
+          {
+            "name": "fps",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "dpi",
+            "type": "float | None",
+            "default": "None",
+            "desc": "Raster output resolution in dots per inch (default 150)."
+          },
+          {
+            "name": "backend",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Target render backend ('auto', 'wgpu-quality', 'wgpu-fast', 'cpu', 'svg', 'pdf', 'typst', 'html')."
+          },
+          {
+            "name": "loops",
+            "type": "int | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "fig",
+            "type": "Any | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "frames",
+            "type": "int | Iterable[Any] | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Additional formatting, styling, or backend keyword arguments."
+          }
+        ],
+        "returns": "Path",
+        "example": "import plotato as plt\n\nresult = plt.save_animation(frames_or_callback, path)",
+        "icon": ""
+      },
+      {
         "slug": "plt-save_gif",
         "symbol": "plt.save_gif",
         "name": "save_gif",
@@ -9769,8 +9985,8 @@
         "section": "Python top-level",
         "group": "Animation",
         "kind": "function",
-        "signature": "plt.save_gif(source, path, fps=20, dpi=150, fast=True, loop=0)",
-        "full_signature": "plt.save_gif(source, path, fps=20, dpi=150, fast=True, loop=0)",
+        "signature": "plt.save_gif(source, path, fps=20, dpi=150, fast=True, loop=None, backend=None)",
+        "full_signature": "plt.save_gif(source, path, fps=20, dpi=150, fast=True, loop=None, backend=None)",
         "desc": "Save a `FuncAnimation`, `ArtistAnimation`, sequence of `Figure`s, or RGBA frames as an animated GIF.",
         "full_desc": "Save a `FuncAnimation`, `ArtistAnimation`, sequence of `Figure`s, or RGBA frames as an animated GIF.\n\nEncode a FuncAnimation, ArtistAnimation, sequence of figures, or RGBA frames into an animated GIF. Adjust fps and dpi to balance playback smoothness against file size.",
         "params": [
@@ -9788,7 +10004,7 @@
           },
           {
             "name": "fps",
-            "type": "float",
+            "type": "float | None",
             "default": "20",
             "desc": "Animation playback rate in frames per second."
           },
@@ -9806,9 +10022,15 @@
           },
           {
             "name": "loop",
-            "type": "int",
-            "default": "0",
+            "type": "int | None",
+            "default": "None",
             "desc": "Number of animation repetitions (0 loops indefinitely)."
+          },
+          {
+            "name": "backend",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Target render backend ('auto', 'wgpu-quality', 'wgpu-fast', 'cpu', 'svg', 'pdf', 'typst', 'html')."
           }
         ],
         "returns": "Path",
@@ -25148,6 +25370,48 @@
         "params": [],
         "returns": "str",
         "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2, 3], [1, 3, 2, 4], label=\"Trend\")\nax.legend()\ntypst_src = fig.to_typst()\nprint(len(typst_src))",
+        "icon": ""
+      },
+      {
+        "slug": "fig-to_widget",
+        "symbol": "fig.to_widget",
+        "name": "to_widget",
+        "lang": "python",
+        "section": "Python Figure",
+        "group": "Export & viewer",
+        "kind": "method",
+        "signature": "fig.to_widget(width=None, height=None, dpi=144, interactive=True)",
+        "full_signature": "fig.to_widget(width=None, height=None, dpi=144, interactive=True)",
+        "desc": "Wrap this figure in a bidirectional Jupyter `PlotatoWidget` (`anywidget`).",
+        "full_desc": "Wrap this figure in a bidirectional Jupyter `PlotatoWidget` (`anywidget`).\n\nRequires `anywidget` and `traitlets` (`pip install anywidget`). Supports\nlive callbacks (`on_select`, `on_zoom`, `on_click`, `on_camera_change`)\nand in-place re-rendering via `widget.update(fig)`.",
+        "params": [
+          {
+            "name": "width",
+            "type": "int | float | str | None",
+            "default": "None",
+            "desc": "Bar, box, or violin width in data units."
+          },
+          {
+            "name": "height",
+            "type": "int | float | str | None",
+            "default": "None",
+            "desc": "Horizontal bar height in data units."
+          },
+          {
+            "name": "dpi",
+            "type": "float",
+            "default": "144",
+            "desc": "Raster output resolution in dots per inch (default 150)."
+          },
+          {
+            "name": "interactive",
+            "type": "bool",
+            "default": "True",
+            "desc": ""
+          }
+        ],
+        "returns": "Any",
+        "example": "import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nfig.to_widget()",
         "icon": ""
       }
     ],
@@ -53094,6 +53358,176 @@
       "full_signature": "pub fn legend(&mut self, loc: LegendLocation) -> &mut Self",
       "desc": "Broadcast an automatic legend across all subplots in this group.",
       "full_desc": "Broadcast an automatic legend across all subplots in this group.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-animationformat-from_path",
+      "symbol": "AnimationFormat::from_path",
+      "name": "from_path",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AnimationFormat",
+      "kind": "fn",
+      "signature": "pub fn from_path(path: impl AsRef<Path>) -> Result<Self, PlotatoError>",
+      "full_signature": "pub fn from_path(path: impl AsRef<Path>) -> Result<Self, PlotatoError>",
+      "desc": "Infer an [`AnimationFormat`] from a file path extension.",
+      "full_desc": "Infer an [`AnimationFormat`] from a file path extension.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-animationformat-from_extension",
+      "symbol": "AnimationFormat::from_extension",
+      "name": "from_extension",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AnimationFormat",
+      "kind": "fn",
+      "signature": "pub fn from_extension(ext: &str) -> Result<Self, PlotatoError>",
+      "full_signature": "pub fn from_extension(ext: &str) -> Result<Self, PlotatoError>",
+      "desc": "Parse an [`AnimationFormat`] from an extension string (with or without leading `.`).",
+      "full_desc": "Parse an [`AnimationFormat`] from an extension string (with or without leading `.`).",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-animationbackend-parse",
+      "symbol": "AnimationBackend::parse",
+      "name": "parse",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AnimationBackend",
+      "kind": "fn",
+      "signature": "pub fn parse(name: &str) -> Result<Self, PlotatoError>",
+      "full_signature": "pub fn parse(name: &str) -> Result<Self, PlotatoError>",
+      "desc": "Parse a backend name string (`\"cpu\"`, `\"wgpu\"`, `\"wgpu-fast\"`, `\"wgpu-quality\"`, `\"auto\"`).",
+      "full_desc": "Parse a backend name string (`\"cpu\"`, `\"wgpu\"`, `\"wgpu-fast\"`, `\"wgpu-quality\"`, `\"auto\"`).",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-animationbackend-encode_apng",
+      "symbol": "AnimationBackend::encode_apng",
+      "name": "encode_apng",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AnimationBackend",
+      "kind": "fn",
+      "signature": "pub fn encode_apng(frames: &[RgbaImage], fps: f64, loops: u32) -> Result<Vec<u8>, PlotatoError>",
+      "full_signature": "pub fn encode_apng(frames: &[RgbaImage], fps: f64, loops: u32) -> Result<Vec<u8>, PlotatoError>",
+      "desc": "Encode a sequence of identically sized `RgbaImage` frames into APNG bytes using `png` 0.18.  `loops` specifies total plays: `0` = infinite loop, `1` = play once (no repeat), `k >= 2` = play `k` times total.",
+      "full_desc": "Encode a sequence of identically sized `RgbaImage` frames into APNG bytes using `png` 0.18.  `loops` specifies total plays: `0` = infinite loop, `1` = play once (no repeat), `k >= 2` = play `k` times total.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-animationbackend-encode_gif",
+      "symbol": "AnimationBackend::encode_gif",
+      "name": "encode_gif",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AnimationBackend",
+      "kind": "fn",
+      "signature": "pub fn encode_gif(frames: &[RgbaImage], fps: f64, loops: u32) -> Result<Vec<u8>, PlotatoError>",
+      "full_signature": "pub fn encode_gif(frames: &[RgbaImage], fps: f64, loops: u32) -> Result<Vec<u8>, PlotatoError>",
+      "desc": "Encode a sequence of identically sized `RgbaImage` frames into standard GIF89a bytes.  `loops` specifies total plays (matching APNG `num_plays`): - `0`: infinite loop (`NETSCAPE2.0` repeat = infinite) - `1`: play once / no repeat (no `NETSCAPE2.0` loop extension emitted) - `k >= 2`: play `k` times total (`NETSCAPE2.0` repeat = `k - 1` additional repeats)",
+      "full_desc": "Encode a sequence of identically sized `RgbaImage` frames into standard GIF89a bytes.  `loops` specifies total plays (matching APNG `num_plays`): - `0`: infinite loop (`NETSCAPE2.0` repeat = infinite) - `1`: play once / no repeat (no `NETSCAPE2.0` loop extension emitted) - `k >= 2`: play `k` times total (`NETSCAPE2.0` repeat = `k - 1` additional repeats)",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-animationbackend-render_animation_frames",
+      "symbol": "AnimationBackend::render_animation_frames",
+      "name": "render_animation_frames",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AnimationBackend",
+      "kind": "fn",
+      "signature": "pub fn render_animation_frames( specs: &[FigureSpec], dpi: f64, backend: &str, ) -> Result<Vec<RgbaImage>, PlotatoError>",
+      "full_signature": "pub fn render_animation_frames( specs: &[FigureSpec], dpi: f64, backend: &str, ) -> Result<Vec<RgbaImage>, PlotatoError>",
+      "desc": "Render a slice of [`FigureSpec`] frames natively in Rust using either the multi-core CPU fast path (`cpu_direct` + `rayon`) or `wgpu`.",
+      "full_desc": "Render a slice of [`FigureSpec`] frames natively in Rust using either the multi-core CPU fast path (`cpu_direct` + `rayon`) or `wgpu`.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-animationbackend-export_rgba_frames_ffmpeg_with_bin",
+      "symbol": "AnimationBackend::export_rgba_frames_ffmpeg_with_bin",
+      "name": "export_rgba_frames_ffmpeg_with_bin",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AnimationBackend",
+      "kind": "fn",
+      "signature": "pub fn export_rgba_frames_ffmpeg_with_bin( frames: &[RgbaImage], path: impl AsRef<Path>, format: AnimationFormat, fps: f64, ffmpeg_bin: &str, codec: Option<&str>, bitrate: Option<&str>, extra_args: &[String], ) -> Result<(), PlotatoError>",
+      "full_signature": "pub fn export_rgba_frames_ffmpeg_with_bin( frames: &[RgbaImage], path: impl AsRef<Path>, format: AnimationFormat, fps: f64, ffmpeg_bin: &str, codec: Option<&str>, bitrate: Option<&str>, extra_args: &[String], ) -> Result<(), PlotatoError>",
+      "desc": "",
+      "full_desc": "",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-animationbackend-export_animation_ffmpeg",
+      "symbol": "AnimationBackend::export_animation_ffmpeg",
+      "name": "export_animation_ffmpeg",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AnimationBackend",
+      "kind": "fn",
+      "signature": "pub fn export_animation_ffmpeg( specs: &[FigureSpec], path: impl AsRef<Path>, format: AnimationFormat, fps: f64, dpi: f64, backend: &str, ) -> Result<(), PlotatoError>",
+      "full_signature": "pub fn export_animation_ffmpeg( specs: &[FigureSpec], path: impl AsRef<Path>, format: AnimationFormat, fps: f64, dpi: f64, backend: &str, ) -> Result<(), PlotatoError>",
+      "desc": "Render `FigureSpec` frames and stream raw RGBA bytes directly into `ffmpeg` (`pipe:0`) with zero temporary PNG files on disk.",
+      "full_desc": "Render `FigureSpec` frames and stream raw RGBA bytes directly into `ffmpeg` (`pipe:0`) with zero temporary PNG files on disk.",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-animationbackend-export_animation_ffmpeg_with_bin",
+      "symbol": "AnimationBackend::export_animation_ffmpeg_with_bin",
+      "name": "export_animation_ffmpeg_with_bin",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AnimationBackend",
+      "kind": "fn",
+      "signature": "pub fn export_animation_ffmpeg_with_bin( specs: &[FigureSpec], path: impl AsRef<Path>, format: AnimationFormat, fps: f64, dpi: f64, backend: &str, ffmpeg_bin: &str, codec: Option<&str>, bitrate: Option<&str>, extra_args: &[String], ) -> Result<(), PlotatoError>",
+      "full_signature": "pub fn export_animation_ffmpeg_with_bin( specs: &[FigureSpec], path: impl AsRef<Path>, format: AnimationFormat, fps: f64, dpi: f64, backend: &str, ffmpeg_bin: &str, codec: Option<&str>, bitrate: Option<&str>, extra_args: &[String], ) -> Result<(), PlotatoError>",
+      "desc": "",
+      "full_desc": "",
+      "params": [],
+      "returns": "",
+      "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",
+      "icon": ""
+    },
+    {
+      "slug": "rust-animationbackend-save_animation",
+      "symbol": "AnimationBackend::save_animation",
+      "name": "save_animation",
+      "lang": "rust",
+      "section": "Rust crate",
+      "group": "AnimationBackend",
+      "kind": "fn",
+      "signature": "pub fn save_animation( specs: &[FigureSpec], path: impl AsRef<Path>, config: &AnimationConfig, ) -> Result<(), PlotatoError>",
+      "full_signature": "pub fn save_animation( specs: &[FigureSpec], path: impl AsRef<Path>, config: &AnimationConfig, ) -> Result<(), PlotatoError>",
+      "desc": "Render `specs` and save an animation to `path`, dispatching by file extension (`.apng`, `.gif`, `.mp4`, `.webm`).",
+      "full_desc": "Render `specs` and save an animation to `path`, dispatching by file extension (`.apng`, `.gif`, `.mp4`, `.webm`).",
       "params": [],
       "returns": "",
       "example": "use plotato::subplots;\n\nlet mut fig = subplots(1, 2);\nfig.save(\"output.svg\")?;",

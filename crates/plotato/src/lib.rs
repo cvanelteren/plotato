@@ -20,6 +20,7 @@
 //! fig.save("output.svg").unwrap();
 //! ```
 
+pub mod animation;
 mod axes;
 mod error;
 mod figure;
@@ -29,6 +30,11 @@ mod index;
 mod polars_ext;
 pub mod sci;
 
+pub use animation::{
+    AnimationBackend, AnimationConfig, AnimationFormat, encode_apng, encode_gif,
+    export_animation_ffmpeg, export_animation_ffmpeg_with_bin, export_rgba_frames_ffmpeg_with_bin,
+    render_animation_frames, save_animation,
+};
 pub use axes::AxesHandle;
 pub use error::PlotatoError;
 pub use figure::{Figure, embed_html_runtime_js, subplots};

@@ -67,11 +67,17 @@ if TYPE_CHECKING:
     from . import tickers as tickers
     from . import viewer as viewer
     from . import wcs as wcs
+    from . import widget as widget
     from . import xarray_accessor as xarray_accessor
     from .animation import (
+        Animation as Animation,
         ArtistAnimation as ArtistAnimation,
         FuncAnimation as FuncAnimation,
+        save_animation as save_animation,
         save_gif as save_gif,
+    )
+    from .widget import (
+        PlotatoWidget as PlotatoWidget,
     )
     from .axes import (
         Axes as Axes,
@@ -422,9 +428,13 @@ if "IPython" in sys.modules:
 # Map top-level symbol names to (relative_module, attribute_name) for PEP 562 lazy loading.
 _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
     # Animation
+    "Animation": (".animation", "Animation"),
     "ArtistAnimation": (".animation", "ArtistAnimation"),
     "FuncAnimation": (".animation", "FuncAnimation"),
+    "save_animation": (".animation", "save_animation"),
     "save_gif": (".animation", "save_gif"),
+    # Interactive Jupyter widget
+    "PlotatoWidget": (".widget", "PlotatoWidget"),
     # Axes
     "Axes": (".axes", "Axes"),
     "Mappable": (".axes", "Mappable"),
@@ -695,6 +705,7 @@ _LAZY_SUBMODULES: frozenset[str] = frozenset(
         "tickers",
         "viewer",
         "wcs",
+        "widget",
         "xarray_accessor",
     }
 )
@@ -792,9 +803,12 @@ __all__ = [
     "GridSpec",
     "SubplotSpec",
     "Mappable",
+    "Animation",
     "FuncAnimation",
     "ArtistAnimation",
+    "save_animation",
     "save_gif",
+    "PlotatoWidget",
     "rc",
     "rc_matplotlib",
     "rc_ultraplot",

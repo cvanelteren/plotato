@@ -26,6 +26,7 @@ plotato-export-pdf.workspace = true
 plotato-export-typst.workspace = true
 plotato-render-wgpu.workspace = true
 plotato-wasm.workspace = true
+plotato.workspace = true
 plotato-window = { workspace = true, optional = true }
 pyo3 = { workspace = true, features = ["abi3-py310"] }
 numpy.workspace = true

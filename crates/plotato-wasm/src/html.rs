@@ -73,7 +73,9 @@ fn color_to_css(c: Color) -> String {
 
 const MAX_HOVER_POINTS: usize = 2000;
 const MAX_SURFACE_CELLS: usize = 10_000;
-const MAX_SCATTER_3D_POINTS: usize = 4000;
+const MAX_SCATTER_3D_POINTS: usize = 5000;
+const MAX_MESH_3D_TRIS: usize = 12_000;
+const MAX_LINE_3D_POINTS: usize = 10_000;
 
 static INSTANCE_COUNTER: AtomicU64 = AtomicU64::new(1);
 
@@ -291,6 +293,10 @@ struct SeriesHoverMeta {
     label: Option<String>,
     color: String,
     points: Vec<[f64; 2]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    point_indices: Option<Vec<usize>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    total_points: Option<usize>,
 }
 
 #[derive(Debug, Serialize)]
@@ -425,6 +431,7 @@ struct AxesMeta {
     plot_box: RectMeta,
     x_bounds: [f64; 2],
     y_bounds: [f64; 2],
+    #[serde(skip_serializing_if = "Option::is_none")]
     z_bounds: Option<[f64; 2]>,
     xscale: ScaleMeta,
     yscale: ScaleMeta,
@@ -452,9 +459,12 @@ struct AxesMeta {
     is_3d: bool,
     #[serde(skip_serializing_if = "is_false")]
     is_globe: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     camera: Option<CameraMeta>,
     series_2d: Vec<SeriesHoverMeta>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     ticks_3d: Option<Ticks3DMeta>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     series_3d: Vec<Series3DMeta>,
     #[serde(skip_serializing_if = "Option::is_none")]
     twin_x: Option<TwinAxisMeta>,
@@ -1115,7 +1125,7 @@ fn extract_axes_meta(
             let mut series_2d = Vec::new();
             for (series_idx, s) in ax.series.iter().enumerate() {
                 if let Some(mut meta) = extract_2d_hover_series(spec, series_idx, s, theme)? {
-                    meta.points = project_geo_hover_points(&meta.points, *projection, *center_lon);
+                    project_geo_hover_meta(&mut meta, *projection, *center_lon);
                     series_2d.push(meta);
                 }
             }
@@ -1285,37 +1295,88 @@ fn extract_axes_meta(
     }
 }
 
-fn project_geo_hover_points(
-    points: &[[f64; 2]],
-    proj: GeoProjection,
-    center_lon: f64,
-) -> Vec<[f64; 2]> {
-    points
-        .iter()
-        .filter_map(|&[lon, lat]| project_lonlat_shifted(lon, lat, proj, center_lon))
-        .collect()
+fn project_geo_hover_meta(meta: &mut SeriesHoverMeta, proj: GeoProjection, center_lon: f64) {
+    let mut new_pts = Vec::with_capacity(meta.points.len());
+    let mut new_idx = Vec::with_capacity(meta.points.len());
+    let mut any_dropped = false;
+    for (pos, &[lon, lat]) in meta.points.iter().enumerate() {
+        let orig_i = meta
+            .point_indices
+            .as_ref()
+            .and_then(|v| v.get(pos).copied())
+            .unwrap_or(pos);
+        if let Some(p) = project_lonlat_shifted(lon, lat, proj, center_lon) {
+            new_pts.push(p);
+            new_idx.push(orig_i);
+        } else {
+            any_dropped = true;
+        }
+    }
+    if any_dropped || meta.point_indices.is_some() {
+        meta.point_indices = Some(new_idx);
+    }
+    meta.points = new_pts;
 }
 
-fn sample_xy_pairs(x: &[f64], y: &[f64], max_pts: usize) -> Vec<[f64; 2]> {
+fn sample_xy_pairs_with_indices(
+    x: &[f64],
+    y: &[f64],
+    max_pts: usize,
+) -> (Vec<[f64; 2]>, Option<Vec<usize>>, Option<usize>) {
     let n = x.len().min(y.len());
     if n == 0 || max_pts == 0 {
-        return Vec::new();
+        return (Vec::new(), None, None);
     }
-    let mut finite = Vec::with_capacity(n.min(max_pts));
     if n <= max_pts {
+        let mut pts = Vec::with_capacity(n);
+        let mut idxs = Vec::with_capacity(n);
+        let mut skipped = false;
         for i in 0..n {
             if x[i].is_finite() && y[i].is_finite() {
-                finite.push([x[i], y[i]]);
+                pts.push([x[i], y[i]]);
+                idxs.push(i);
+            } else {
+                skipped = true;
             }
         }
-        return finite;
+        if skipped {
+            let total = pts.len();
+            return (pts, Some(idxs), Some(total));
+        }
+        return (pts, None, None);
     }
+
+    let total_finite = (0..n)
+        .filter(|&i| x[i].is_finite() && y[i].is_finite())
+        .count();
+    let mut pts = Vec::with_capacity(max_pts);
+    let mut idxs = Vec::with_capacity(max_pts);
     for idx in sampled_indices(n, max_pts) {
         if x[idx].is_finite() && y[idx].is_finite() {
-            finite.push([x[idx], y[idx]]);
+            pts.push([x[idx], y[idx]]);
+            idxs.push(idx);
         }
     }
-    finite
+    (pts, Some(idxs), Some(total_finite))
+}
+
+fn make_hover_meta_xy(
+    series_idx: usize,
+    label: &Option<String>,
+    color: String,
+    x: &[f64],
+    y: &[f64],
+) -> SeriesHoverMeta {
+    let (points, point_indices, total_points) =
+        sample_xy_pairs_with_indices(x, y, MAX_HOVER_POINTS);
+    SeriesHoverMeta {
+        series_idx,
+        label: label.clone(),
+        color,
+        points,
+        point_indices,
+        total_points,
+    }
 }
 
 fn extract_2d_hover_series(
@@ -1327,20 +1388,22 @@ fn extract_2d_hover_series(
     let meta = match series {
         SeriesSpec::Line {
             x, y, label, color, ..
-        } => Some(SeriesHoverMeta {
+        } => Some(make_hover_meta_xy(
             series_idx,
-            label: label.clone(),
-            color: color.to_svg_rgb(),
-            points: sample_xy_pairs(x, y, MAX_HOVER_POINTS),
-        }),
+            label,
+            color.to_svg_rgb(),
+            x,
+            y,
+        )),
         SeriesSpec::Scatter {
             x, y, label, color, ..
-        } => Some(SeriesHoverMeta {
+        } => Some(make_hover_meta_xy(
             series_idx,
-            label: label.clone(),
-            color: color.to_svg_rgb(),
-            points: sample_xy_pairs(x, y, MAX_HOVER_POINTS),
-        }),
+            label,
+            color.to_svg_rgb(),
+            x,
+            y,
+        )),
         SeriesSpec::Bar {
             positions,
             heights,
@@ -1352,8 +1415,10 @@ fn extract_2d_hover_series(
         } => {
             let n = positions.len().min(heights.len());
             let mut pts = Vec::with_capacity(n.min(MAX_HOVER_POINTS));
-            let step = (n / MAX_HOVER_POINTS).max(1);
-            for i in (0..n).step_by(step) {
+            let mut idxs = Vec::with_capacity(n.min(MAX_HOVER_POINTS));
+            let ids = sampled_indices(n, MAX_HOVER_POINTS);
+            let mut skipped = n > MAX_HOVER_POINTS;
+            for i in ids {
                 let b = bottoms
                     .as_ref()
                     .and_then(|bs| bs.get(i).copied())
@@ -1362,6 +1427,9 @@ fn extract_2d_hover_series(
                 let p = positions[i];
                 if p.is_finite() && top.is_finite() {
                     pts.push(if *horizontal { [top, p] } else { [p, top] });
+                    idxs.push(i);
+                } else {
+                    skipped = true;
                 }
             }
             Some(SeriesHoverMeta {
@@ -1369,6 +1437,8 @@ fn extract_2d_hover_series(
                 label: label.clone(),
                 color: color.to_svg_rgb(),
                 points: pts,
+                point_indices: skipped.then_some(idxs),
+                total_points: skipped.then_some(n),
             })
         }
         SeriesSpec::Histogram {
@@ -1395,6 +1465,8 @@ fn extract_2d_hover_series(
                 label: label.clone(),
                 color: color.to_svg_rgb(),
                 points: pts,
+                point_indices: None,
+                total_points: None,
             })
         }
         SeriesSpec::BoxPlot {
@@ -1425,6 +1497,8 @@ fn extract_2d_hover_series(
                 label: label.clone(),
                 color: color.to_svg_rgb(),
                 points: pts,
+                point_indices: None,
+                total_points: None,
             })
         }
         SeriesSpec::ViolinPlot {
@@ -1455,6 +1529,8 @@ fn extract_2d_hover_series(
                 label: label.clone(),
                 color: color.to_svg_rgb(),
                 points: pts,
+                point_indices: None,
+                total_points: None,
             })
         }
         SeriesSpec::FillBetween {
@@ -1470,12 +1546,13 @@ fn extract_2d_hover_series(
             for i in 0..n {
                 ym.push(0.5 * (y1[i] + y2[i]));
             }
-            Some(SeriesHoverMeta {
+            Some(make_hover_meta_xy(
                 series_idx,
-                label: label.clone(),
-                color: color.to_svg_rgb(),
-                points: sample_xy_pairs(x, &ym, MAX_HOVER_POINTS),
-            })
+                label,
+                color.to_svg_rgb(),
+                x,
+                &ym,
+            ))
         }
         SeriesSpec::ErrorBar {
             x, y, color, label, ..
@@ -1485,12 +1562,13 @@ fn extract_2d_hover_series(
         }
         | SeriesSpec::Barbs {
             x, y, color, label, ..
-        } => Some(SeriesHoverMeta {
+        } => Some(make_hover_meta_xy(
             series_idx,
-            label: label.clone(),
-            color: color.to_svg_rgb(),
-            points: sample_xy_pairs(x, y, MAX_HOVER_POINTS),
-        }),
+            label,
+            color.to_svg_rgb(),
+            x,
+            y,
+        )),
         SeriesSpec::TriColor {
             x,
             y,
@@ -1506,12 +1584,13 @@ fn extract_2d_hover_series(
             ..
         } => {
             let col = spec.resolve_colormap(colormap)?.sample(0.6);
-            Some(SeriesHoverMeta {
+            Some(make_hover_meta_xy(
                 series_idx,
-                label: label.clone(),
-                color: col.to_svg_rgb(),
-                points: sample_xy_pairs(x, y, MAX_HOVER_POINTS),
-            })
+                label,
+                col.to_svg_rgb(),
+                x,
+                y,
+            ))
         }
         SeriesSpec::HexBin {
             x,
@@ -1522,20 +1601,28 @@ fn extract_2d_hover_series(
             ..
         } => {
             let cells = compute_hexbin(x, y, *gridsize);
-            let ids = sampled_indices(cells.len(), MAX_HOVER_POINTS);
-            let pts = ids
-                .into_iter()
-                .filter_map(|i| {
-                    let c = &cells[i];
-                    (c.cx.is_finite() && c.cy.is_finite()).then_some([c.cx, c.cy])
-                })
-                .collect();
+            let total_cells = cells.len();
+            let ids = sampled_indices(total_cells, MAX_HOVER_POINTS);
+            let mut pts = Vec::with_capacity(ids.len());
+            let mut idxs = Vec::with_capacity(ids.len());
+            let mut skipped = total_cells > MAX_HOVER_POINTS;
+            for i in ids {
+                let c = &cells[i];
+                if c.cx.is_finite() && c.cy.is_finite() {
+                    pts.push([c.cx, c.cy]);
+                    idxs.push(i);
+                } else {
+                    skipped = true;
+                }
+            }
             let col = spec.resolve_colormap(colormap)?.sample(0.6);
             Some(SeriesHoverMeta {
                 series_idx,
                 label: label.clone(),
                 color: col.to_svg_rgb(),
                 points: pts,
+                point_indices: skipped.then_some(idxs),
+                total_points: skipped.then_some(total_cells),
             })
         }
         SeriesSpec::Stem {
@@ -1551,12 +1638,13 @@ fn extract_2d_hover_series(
             } else {
                 *line_color
             };
-            Some(SeriesHoverMeta {
+            Some(make_hover_meta_xy(
                 series_idx,
-                label: label.clone(),
-                color: col.to_svg_rgb(),
-                points: sample_xy_pairs(x, y, MAX_HOVER_POINTS),
-            })
+                label,
+                col.to_svg_rgb(),
+                x,
+                y,
+            ))
         }
         SeriesSpec::StreamPlot {
             x,
@@ -1574,7 +1662,9 @@ fn extract_2d_hover_series(
             let streamlines = compute_streamlines(x, y, u, v, *nrows, *ncols, *density);
             let total_pts: usize = streamlines.iter().map(|s| s.points.len()).sum();
             let mut all_pts = Vec::with_capacity(total_pts.min(MAX_HOVER_POINTS));
-            if total_pts <= MAX_HOVER_POINTS {
+            let mut idxs = Vec::with_capacity(total_pts.min(MAX_HOVER_POINTS));
+            let sampled = total_pts > MAX_HOVER_POINTS;
+            if !sampled {
                 for sl in &streamlines {
                     for &[px, py] in &sl.points {
                         if px.is_finite() && py.is_finite() {
@@ -1591,6 +1681,7 @@ fn extract_2d_hover_series(
                     let [px, py] = flat[idx];
                     if px.is_finite() && py.is_finite() {
                         all_pts.push([px, py]);
+                        idxs.push(idx);
                     }
                 }
             }
@@ -1606,6 +1697,8 @@ fn extract_2d_hover_series(
                 label: label.clone(),
                 color: resolved_color.to_svg_rgb(),
                 points: all_pts,
+                point_indices: sampled.then_some(idxs),
+                total_points: sampled.then_some(total_pts),
             })
         }
         SeriesSpec::Pie { .. }
@@ -1759,6 +1852,182 @@ fn sampled_indices(len: usize, max_count: usize) -> Vec<usize> {
     out
 }
 
+fn detect_regular_tri_grid(n_verts: usize, indices: &[[u32; 3]]) -> Option<(usize, usize)> {
+    if n_verts < 4 || indices.is_empty() || !indices.len().is_multiple_of(2) {
+        return None;
+    }
+    let cells = indices.len() / 2;
+    let sum = (n_verts + 1).checked_sub(cells)?;
+    let disc = (sum as u128)
+        .checked_mul(sum as u128)?
+        .checked_sub(4u128 * (n_verts as u128))?;
+    let root = (disc as f64).sqrt().round() as u128;
+    if root * root != disc {
+        return None;
+    }
+    let root_u = usize::try_from(root).ok()?;
+    if sum < root_u || !(sum - root_u).is_multiple_of(2) {
+        return None;
+    }
+    let a = (sum - root_u) / 2;
+    let b = (sum + root_u) / 2;
+    if a < 2 || b < 2 || a.checked_mul(b) != Some(n_verts) {
+        return None;
+    }
+    for (nr, nc) in [(a, b), (b, a)] {
+        let cell_cols = nc - 1;
+        let mut ok = true;
+        for r in 0..(nr - 1) {
+            for c in 0..cell_cols {
+                let v00 = (r * nc + c) as u32;
+                let v01 = (r * nc + c + 1) as u32;
+                let v10 = ((r + 1) * nc + c) as u32;
+                let v11 = ((r + 1) * nc + c + 1) as u32;
+                let base = 2 * (r * cell_cols + c);
+                for tri in [indices[base], indices[base + 1]] {
+                    if !tri
+                        .iter()
+                        .all(|&v| v == v00 || v == v01 || v == v10 || v == v11)
+                    {
+                        ok = false;
+                        break;
+                    }
+                }
+                if !ok {
+                    break;
+                }
+            }
+            if !ok {
+                break;
+            }
+        }
+        if ok {
+            return Some((nr, nc));
+        }
+    }
+    None
+}
+
+fn decimate_mesh_vertex_cluster(
+    src_verts: &[[f32; 3]],
+    idx_map: &[u32],
+    indices: &[[u32; 3]],
+    vertex_colors: Option<&[Color]>,
+    face_color: Color,
+    max_tris: usize,
+) -> (Vec<[f32; 3]>, Vec<Tri3DMeta>) {
+    use std::collections::HashMap;
+    let mut k: u32 = ((max_tris as f64 / 2.0).sqrt().floor() as u32).clamp(4, 96);
+
+    loop {
+        let kf = (k - 1) as f32;
+        let mut cell_to_new: HashMap<(u32, u32, u32), usize> = HashMap::new();
+        let mut sum_pos: Vec<[f64; 3]> = Vec::new();
+        let mut sum_col: Vec<[f64; 4]> = Vec::new();
+        let mut counts: Vec<u32> = Vec::new();
+        let mut old_to_new = vec![u32::MAX; src_verts.len()];
+
+        for (old_vi, &mapped) in idx_map.iter().enumerate() {
+            if mapped == u32::MAX {
+                continue;
+            }
+            let p = src_verts[mapped as usize];
+            let ix = ((p[0] + 0.5).clamp(0.0, 1.0) * kf).round() as u32;
+            let iy = ((p[1] + 0.5).clamp(0.0, 1.0) * kf).round() as u32;
+            let iz = ((p[2] + 0.5).clamp(0.0, 1.0) * kf).round() as u32;
+            let cid = *cell_to_new.entry((ix, iy, iz)).or_insert_with(|| {
+                let id = sum_pos.len();
+                sum_pos.push([0.0; 3]);
+                sum_col.push([0.0; 4]);
+                counts.push(0);
+                id
+            });
+            sum_pos[cid][0] += f64::from(p[0]);
+            sum_pos[cid][1] += f64::from(p[1]);
+            sum_pos[cid][2] += f64::from(p[2]);
+            let c = vertex_colors
+                .and_then(|vc| vc.get(old_vi).copied())
+                .unwrap_or(face_color);
+            sum_col[cid][0] += f64::from(c.r);
+            sum_col[cid][1] += f64::from(c.g);
+            sum_col[cid][2] += f64::from(c.b);
+            sum_col[cid][3] += f64::from(c.a);
+            counts[cid] += 1;
+            old_to_new[mapped as usize] = cid as u32;
+        }
+
+        let new_verts: Vec<[f32; 3]> = sum_pos
+            .iter()
+            .zip(counts.iter())
+            .map(|(s, &n)| {
+                let inv = 1.0 / f64::from(n.max(1));
+                [
+                    (s[0] * inv) as f32,
+                    (s[1] * inv) as f32,
+                    (s[2] * inv) as f32,
+                ]
+            })
+            .collect();
+        let new_cols: Vec<Color> = sum_col
+            .iter()
+            .zip(counts.iter())
+            .map(|(s, &n)| {
+                let inv = 1.0 / f64::from(n.max(1));
+                Color::rgba(
+                    (s[0] * inv) as f32,
+                    (s[1] * inv) as f32,
+                    (s[2] * inv) as f32,
+                    (s[3] * inv) as f32,
+                )
+            })
+            .collect();
+
+        let mut tris = Vec::with_capacity(indices.len().min(max_tris));
+        for &[a, b, c] in indices {
+            let (Some(&ma), Some(&mb), Some(&mc)) = (
+                idx_map.get(a as usize),
+                idx_map.get(b as usize),
+                idx_map.get(c as usize),
+            ) else {
+                continue;
+            };
+            if ma == u32::MAX || mb == u32::MAX || mc == u32::MAX {
+                continue;
+            }
+            let na = old_to_new[ma as usize];
+            let nb = old_to_new[mb as usize];
+            let nc = old_to_new[mc as usize];
+            if na == u32::MAX
+                || nb == u32::MAX
+                || nc == u32::MAX
+                || na == nb
+                || nb == nc
+                || nc == na
+            {
+                continue;
+            }
+            let c0 = new_cols[na as usize];
+            let c1 = new_cols[nb as usize];
+            let c2 = new_cols[nc as usize];
+            let avg = Color::rgba(
+                (c0.r + c1.r + c2.r) / 3.0,
+                (c0.g + c1.g + c2.g) / 3.0,
+                (c0.b + c1.b + c2.b) / 3.0,
+                (c0.a + c1.a + c2.a) / 3.0,
+            );
+            tris.push(Tri3DMeta {
+                i: [na, nb, nc],
+                c: avg.to_svg_rgb(),
+            });
+        }
+
+        if tris.len() <= max_tris || k <= 4 {
+            return (new_verts, tris);
+        }
+        k = ((k as f64) * 0.75).floor().max(4.0) as u32;
+    }
+}
+
 fn extract_3d_series(
     spec: &FigureSpec,
     series_idx: usize,
@@ -1877,6 +2146,87 @@ fn extract_3d_series(
             alpha,
             ..
         } => {
+            if indices.len() > MAX_MESH_3D_TRIS
+                && let Some((nr, nc)) = detect_regular_tri_grid(src_verts.len(), indices)
+            {
+                // Preserve full connected regular-grid topology & exact boundaries while keeping <= MAX_MESH_3D_TRIS
+                let max_cells = (MAX_MESH_3D_TRIS / 2).max(1) as f64;
+                let aspect = ((nc - 1) as f64) / ((nr - 1) as f64);
+                let target_r = ((max_cells / aspect).sqrt().floor() as usize + 1).clamp(2, nr);
+                let target_c =
+                    ((max_cells / ((target_r - 1) as f64)).floor() as usize + 1).clamp(2, nc);
+                let row_ids = sampled_indices(nr, target_r);
+                let col_ids = sampled_indices(nc, target_c);
+                let sr = row_ids.len();
+                let sc = col_ids.len();
+
+                let mut vertices = Vec::with_capacity(sr * sc);
+                let mut v_idx_grid = vec![u32::MAX; sr * sc];
+                let mut col_grid = vec![*face_color; sr * sc];
+
+                for (ri, &r) in row_ids.iter().enumerate() {
+                    for (ci, &c) in col_ids.iter().enumerate() {
+                        let src_i = r * nc + c;
+                        let v = src_verts[src_i];
+                        if let Some(p) = to_norm(v[0], v[1], v[2]) {
+                            let vi = vertices.len() as u32;
+                            vertices.push(p);
+                            v_idx_grid[ri * sc + ci] = vi;
+                            if let Some(vc) = vertex_colors
+                                && let Some(&cc) = vc.get(src_i)
+                            {
+                                col_grid[ri * sc + ci] = cc;
+                            }
+                        }
+                    }
+                }
+
+                let mut tris = Vec::with_capacity(2 * (sr - 1) * (sc - 1));
+                for ri in 0..(sr - 1) {
+                    for ci in 0..(sc - 1) {
+                        let g00 = ri * sc + ci;
+                        let g01 = ri * sc + (ci + 1);
+                        let g10 = (ri + 1) * sc + ci;
+                        let g11 = (ri + 1) * sc + (ci + 1);
+                        let (i00, i01, i10, i11) = (
+                            v_idx_grid[g00],
+                            v_idx_grid[g01],
+                            v_idx_grid[g10],
+                            v_idx_grid[g11],
+                        );
+                        if i00 == u32::MAX || i01 == u32::MAX || i10 == u32::MAX || i11 == u32::MAX
+                        {
+                            continue;
+                        }
+                        let avg3 = |a: Color, b: Color, c: Color| {
+                            Color::rgba(
+                                (a.r + b.r + c.r) / 3.0,
+                                (a.g + b.g + c.g) / 3.0,
+                                (a.b + b.b + c.b) / 3.0,
+                                (a.a + b.a + c.a) / 3.0,
+                            )
+                            .to_svg_rgb()
+                        };
+                        tris.push(Tri3DMeta {
+                            i: [i00, i01, i11],
+                            c: avg3(col_grid[g00], col_grid[g01], col_grid[g11]),
+                        });
+                        tris.push(Tri3DMeta {
+                            i: [i00, i11, i10],
+                            c: avg3(col_grid[g00], col_grid[g11], col_grid[g10]),
+                        });
+                    }
+                }
+                return Ok(Some(Series3DMeta {
+                    series_idx,
+                    alpha: *alpha,
+                    basemap: false,
+                    cull_backface: false,
+                    hemisphere_cull: false,
+                    data: Series3DKind::Mesh { vertices, tris },
+                }));
+            }
+
             let mut vertices = Vec::with_capacity(src_verts.len());
             let mut idx_map = vec![u32::MAX; src_verts.len()];
             for (k, v) in src_verts.iter().enumerate() {
@@ -1885,6 +2235,28 @@ fn extract_3d_series(
                     vertices.push(p);
                 }
             }
+            if indices.len() > MAX_MESH_3D_TRIS {
+                let (dec_verts, dec_tris) = decimate_mesh_vertex_cluster(
+                    &vertices,
+                    &idx_map,
+                    indices,
+                    vertex_colors.as_deref(),
+                    *face_color,
+                    MAX_MESH_3D_TRIS,
+                );
+                return Ok(Some(Series3DMeta {
+                    series_idx,
+                    alpha: *alpha,
+                    basemap: false,
+                    cull_backface: false,
+                    hemisphere_cull: false,
+                    data: Series3DKind::Mesh {
+                        vertices: dec_verts,
+                        tris: dec_tris,
+                    },
+                }));
+            }
+
             let mut tris = Vec::with_capacity(indices.len());
             for &[a, b, c] in indices {
                 let Some(&ia) = idx_map.get(a as usize) else {
@@ -2010,19 +2382,47 @@ fn extract_3d_series(
             if n < 2 || *linewidth <= 0.0 {
                 return Ok(None);
             }
-            let mut points = Vec::with_capacity(n);
-            let mut segments = Vec::new();
-            let mut prev_idx: Option<u32> = None;
+            // Split into contiguous finite runs BEFORE downsampling so NaN breaks are never bridged.
+            let mut runs: Vec<(usize, usize)> = Vec::new();
+            let mut run_start: Option<usize> = None;
             for i in 0..n {
-                if let Some(p) = to_norm(x[i], y[i], z[i]) {
-                    let cur_idx = points.len() as u32;
-                    points.push(p);
-                    if let Some(p_idx) = prev_idx {
-                        segments.push([p_idx, cur_idx]);
+                if to_norm(x[i], y[i], z[i]).is_some() {
+                    if run_start.is_none() {
+                        run_start = Some(i);
                     }
-                    prev_idx = Some(cur_idx);
+                } else if let Some(s) = run_start.take() {
+                    runs.push((s, i));
+                }
+            }
+            if let Some(s) = run_start {
+                runs.push((s, n));
+            }
+            let total_finite: usize = runs.iter().map(|&(a, b)| b - a).sum();
+            let mut points = Vec::with_capacity(total_finite.min(MAX_LINE_3D_POINTS));
+            let mut segments = Vec::new();
+
+            for &(start, end) in &runs {
+                let run_len = end - start;
+                let budget = if total_finite <= MAX_LINE_3D_POINTS {
+                    run_len
                 } else {
-                    prev_idx = None;
+                    let min_pts = run_len.min(2);
+                    let prop = (((run_len as f64) / (total_finite as f64))
+                        * (MAX_LINE_3D_POINTS as f64))
+                        .floor() as usize;
+                    prop.max(min_pts).min(run_len)
+                };
+                let mut prev_idx: Option<u32> = None;
+                for rel in sampled_indices(run_len, budget) {
+                    let i = start + rel;
+                    if let Some(p) = to_norm(x[i], y[i], z[i]) {
+                        let cur_idx = points.len() as u32;
+                        points.push(p);
+                        if let Some(p_idx) = prev_idx {
+                            segments.push([p_idx, cur_idx]);
+                        }
+                        prev_idx = Some(cur_idx);
+                    }
                 }
             }
             Ok(Some(Series3DMeta {
@@ -3896,6 +4296,60 @@ fn build_embed_fragment(
     } else {
         "rgba(43, 91, 132, 0.14)"
     };
+    let hud_bg = if dark {
+        "rgba(22, 27, 34, 0.82)"
+    } else {
+        "rgba(255, 255, 255, 0.86)"
+    };
+    let css_3d = if has_3d {
+        format!(
+            r#"#{embed_id} .mp-3d-canvas {{
+  position: absolute;
+  z-index: 4;
+  cursor: grab;
+  touch-action: none;
+}}
+#{embed_id} .mp-3d-canvas:active {{
+  cursor: grabbing;
+}}
+#{embed_id} .mp-3d-hud {{
+  position: absolute;
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 7px;
+  background: {hud_bg};
+  color: {ui_text};
+  border: 1px solid {ui_border};
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  box-shadow: {tooltip_shadow};
+  pointer-events: auto;
+  backdrop-filter: blur(4px);
+}}
+#{embed_id} .mp-3d-hud-reset {{
+  appearance: none;
+  border: 1px solid {ui_border};
+  background: {ui_btn_bg};
+  color: {ui_text};
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 500;
+  cursor: pointer;
+}}
+#{embed_id} .mp-3d-hud-reset:hover {{
+  background: {ui_btn_hover};
+  border-color: {ui_accent};
+}}
+"#
+        )
+    } else {
+        String::new()
+    };
 
     let mut out = String::with_capacity(annotated_svg.len() + safe_json.len() + 28_672);
 
@@ -4089,15 +4543,6 @@ fn build_embed_fragment(
   margin-right: 5px;
   vertical-align: middle;
 }}
-#{embed_id} .mp-3d-canvas {{
-  position: absolute;
-  z-index: 4;
-  cursor: grab;
-  touch-action: none;
-}}
-#{embed_id} .mp-3d-canvas:active {{
-  cursor: grabbing;
-}}
 #{embed_id} [data-mp-zoom-layer] path,
 #{embed_id} [data-mp-zoom-layer] line {{
   vector-effect: non-scaling-stroke;
@@ -4106,7 +4551,7 @@ fn build_embed_fragment(
 #{embed_id} .mp-dyn-grid {{
   pointer-events: none;
 }}
-</style>
+{css_3d}</style>
 "#
     );
 
@@ -4576,5 +5021,261 @@ mod unit_tests {
         )
         .expect("custom facecolor embed html");
         assert!(custom.contains("background: #123456;"));
+    }
+
+    #[test]
+    fn embed_html_3d_scene_payload_hud_events_and_zero_2d_overhead() {
+        // 2D-only figure must have zero 3D payload keys or 3D CSS rules
+        let mut fig2d = FigureSpec::subplots(1, 1);
+        fig2d
+            .add_line(0, vec![0.0, 1.0, 2.0], vec![1.0, 2.0, 1.5], Some("2D"))
+            .unwrap();
+        let html2d = render_embed_html_with_options_impl(
+            &fig2d,
+            &EmbedHtmlOptions {
+                include_js: false,
+                facecolor: None,
+            },
+        )
+        .expect("2d embed");
+        let payload2d = extract_embedded_json(&html2d);
+        let ax2d = payload2d["axes"][0].as_object().expect("axes object");
+        assert!(!ax2d.contains_key("z_bounds"));
+        assert!(!ax2d.contains_key("camera"));
+        assert!(!ax2d.contains_key("ticks_3d"));
+        assert!(!ax2d.contains_key("series_3d"));
+        assert!(!html2d.contains(".mp-3d-hud"));
+        assert!(!html2d.contains(".mp-3d-canvas"));
+
+        // 3D figure emits compact 3D scene payload, HUD CSS, static SVG fallback, and CustomEvents
+        let mut fig3d = FigureSpec::subplots(1, 1);
+        fig3d.axes[0].projection = AxesProjection::ThreeD(Camera3D {
+            elev_deg: 28.0,
+            azim_deg: -50.0,
+            distance: 2.6,
+            fov_deg: 35.0,
+            orthographic: false,
+        });
+        fig3d.axes[0].config.xlabel = Some("X Axis".to_string());
+        fig3d.axes[0].config.ylabel = Some("Y Axis".to_string());
+        fig3d.axes[0].config.zlabel = Some("Z Axis".to_string());
+        fig3d.axes[0].add_series(SeriesSpec::Surface3D {
+            x: vec![0.0, 1.0, 2.0],
+            y: vec![0.0, 1.0, 2.0],
+            z: vec![0.0, 0.5, 1.0, 0.5, 1.0, 0.5, 1.0, 0.5, 0.0],
+            nrows: 3,
+            ncols: 3,
+            colormap: "Viridis".to_string(),
+            vmin: None,
+            vmax: None,
+            wireframe: true,
+            alpha: 0.9,
+            label: Some("Surf".to_string()),
+        });
+        fig3d.axes[0].add_series(SeriesSpec::Scatter3D {
+            x: vec![0.2, 1.0, 1.8],
+            y: vec![0.3, 1.1, 1.7],
+            z: vec![0.4, 0.9, 0.2],
+            sizes: vec![24.0],
+            color: Color::from_hex("#d62728").unwrap(),
+            c_values: None,
+            colormap: None,
+            vmin: None,
+            vmax: None,
+            alpha: 1.0,
+            label: Some("Pts".to_string()),
+        });
+        fig3d.axes[0].add_series(SeriesSpec::Line3D {
+            x: vec![0.0, 1.0, 2.0],
+            y: vec![0.0, 1.0, 2.0],
+            z: vec![0.1, 0.8, 0.3],
+            color: Color::from_hex("#1f77b4").unwrap(),
+            linewidth: 1.5,
+            alpha: 1.0,
+            label: Some("Curve".to_string()),
+        });
+
+        let html3d = render_embed_html_impl(&fig3d).expect("3d embed");
+        let payload3d = extract_embedded_json(&html3d);
+        let ax3d = &payload3d["axes"][0];
+        assert_eq!(ax3d["is_3d"], true);
+        assert_eq!(ax3d["camera"]["elev_deg"], 28.0);
+        assert_eq!(ax3d["camera"]["azim_deg"], -50.0);
+        assert_eq!(ax3d["ticks_3d"]["xlabel"], "X Axis");
+        assert_eq!(ax3d["ticks_3d"]["ylabel"], "Y Axis");
+        assert_eq!(ax3d["ticks_3d"]["zlabel"], "Z Axis");
+        let s3d = ax3d["series_3d"].as_array().expect("series_3d array");
+        assert_eq!(s3d.len(), 3);
+        assert_eq!(s3d[0]["kind"], "surface");
+        assert_eq!(s3d[1]["kind"], "scatter");
+        assert_eq!(s3d[2]["kind"], "line");
+        assert!(html3d.contains(".mp-3d-hud"));
+        assert!(html3d.contains("data-mp-3d-svg=\"0\""));
+        for ev in [
+            "plotato:camera3d",
+            "plotato:zoom",
+            "plotato:click",
+            "plotato:select",
+        ] {
+            assert!(html3d.contains(ev), "missing CustomEvent {ev} in embed JS");
+        }
+    }
+
+    #[test]
+    fn dense_mesh3d_preserves_area_line3d_preserves_nan_break_and_2d_preserves_source_indices() {
+        // 1. Planar 111x111 grid split into 24,200 equal-area triangles
+        let nr = 111usize;
+        let nc = 111usize;
+        let mut verts = Vec::with_capacity(nr * nc);
+        for r in 0..nr {
+            for c in 0..nc {
+                verts.push([
+                    (c as f64) / ((nc - 1) as f64),
+                    (r as f64) / ((nr - 1) as f64),
+                    0.5,
+                ]);
+            }
+        }
+        let mut indices = Vec::with_capacity(2 * (nr - 1) * (nc - 1));
+        for r in 0..(nr - 1) {
+            for c in 0..(nc - 1) {
+                let v00 = (r * nc + c) as u32;
+                let v01 = (r * nc + c + 1) as u32;
+                let v10 = ((r + 1) * nc + c) as u32;
+                let v11 = ((r + 1) * nc + c + 1) as u32;
+                indices.push([v00, v01, v11]);
+                indices.push([v00, v11, v10]);
+            }
+        }
+        let mut fig_mesh = FigureSpec::subplots(1, 1);
+        fig_mesh.axes[0].projection = AxesProjection::ThreeD(Camera3D::default());
+        fig_mesh.axes[0].add_series(SeriesSpec::Mesh3D {
+            vertices: verts,
+            indices,
+            vertex_colors: None,
+            face_color: Color::from_hex("#2b5b84").unwrap(),
+            alpha: 1.0,
+            label: None,
+        });
+        let html_mesh = render_embed_html_with_options_impl(
+            &fig_mesh,
+            &EmbedHtmlOptions {
+                include_js: false,
+                facecolor: None,
+            },
+        )
+        .expect("dense mesh3d embed");
+        let p_mesh = extract_embedded_json(&html_mesh);
+        let s_mesh = &p_mesh["axes"][0]["series_3d"][0];
+        let out_verts = s_mesh["vertices"].as_array().unwrap();
+        let out_tris = s_mesh["tris"].as_array().unwrap();
+        assert!(out_tris.len() <= MAX_MESH_3D_TRIS);
+        assert!(out_tris.len() >= 8000);
+        // Sum projected XY area across all emitted triangles: must cover full [min_x..max_x] x [min_y..max_y] with zero holes
+        let mut min_x = f64::INFINITY;
+        let mut max_x = f64::NEG_INFINITY;
+        let mut min_y = f64::INFINITY;
+        let mut max_y = f64::NEG_INFINITY;
+        for v in out_verts {
+            let x = v[0].as_f64().unwrap();
+            let y = v[1].as_f64().unwrap();
+            min_x = min_x.min(x);
+            max_x = max_x.max(x);
+            min_y = min_y.min(y);
+            max_y = max_y.max(y);
+        }
+        let mut total_area = 0.0;
+        for tr in out_tris {
+            let i0 = tr["i"][0].as_u64().unwrap() as usize;
+            let i1 = tr["i"][1].as_u64().unwrap() as usize;
+            let i2 = tr["i"][2].as_u64().unwrap() as usize;
+            let (x0, y0) = (
+                out_verts[i0][0].as_f64().unwrap(),
+                out_verts[i0][1].as_f64().unwrap(),
+            );
+            let (x1, y1) = (
+                out_verts[i1][0].as_f64().unwrap(),
+                out_verts[i1][1].as_f64().unwrap(),
+            );
+            let (x2, y2) = (
+                out_verts[i2][0].as_f64().unwrap(),
+                out_verts[i2][1].as_f64().unwrap(),
+            );
+            total_area += 0.5 * ((x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)).abs();
+        }
+        let bbox_area = (max_x - min_x) * (max_y - min_y);
+        assert!(
+            (total_area - bbox_area).abs() < 1e-3 * bbox_area,
+            "dense mesh lost coverage: area={total_area} vs bbox={bbox_area}"
+        );
+
+        // 2. 19,999-point Line3D with y[9999] = NaN must NEVER bridge across the NaN break
+        let n_line = 19_999usize;
+        let lx: Vec<f64> = (0..n_line)
+            .map(|i| (i as f64) / ((n_line - 1) as f64))
+            .collect();
+        let mut ly: Vec<f64> = (0..n_line)
+            .map(|i| if i < 9999 { 0.0 } else { 1.0 })
+            .collect();
+        ly[9999] = f64::NAN;
+        let lz = vec![0.5; n_line];
+        let mut fig_line = FigureSpec::subplots(1, 1);
+        fig_line.axes[0].projection = AxesProjection::ThreeD(Camera3D::default());
+        fig_line.axes[0].add_series(SeriesSpec::Line3D {
+            x: lx,
+            y: ly,
+            z: lz,
+            color: Color::from_hex("#d62728").unwrap(),
+            linewidth: 1.5,
+            alpha: 1.0,
+            label: None,
+        });
+        let html_line = render_embed_html_with_options_impl(
+            &fig_line,
+            &EmbedHtmlOptions {
+                include_js: false,
+                facecolor: None,
+            },
+        )
+        .expect("dense line3d embed");
+        let p_line = extract_embedded_json(&html_line);
+        let s_line = &p_line["axes"][0]["series_3d"][0];
+        let l_pts = s_line["points"].as_array().unwrap();
+        let l_segs = s_line["segments"].as_array().unwrap();
+        assert!(l_pts.len() <= MAX_LINE_3D_POINTS);
+        // No segment may jump from y ~ -0.5 (first half) to y ~ +0.5 (second half)
+        for seg in l_segs {
+            let a = seg[0].as_u64().unwrap() as usize;
+            let b = seg[1].as_u64().unwrap() as usize;
+            let ya = l_pts[a][1].as_f64().unwrap();
+            let yb = l_pts[b][1].as_f64().unwrap();
+            assert!(
+                (ya - yb).abs() < 0.1,
+                "Line3D bridged across NaN break: seg [{a}, {b}] jumped y={ya} -> y={yb}"
+            );
+        }
+
+        // 3. 20,000-point 2D diagonal preserves exact source point_indices (ending at 19999)
+        let n2d = 20_000usize;
+        let x2d: Vec<f64> = (0..n2d).map(|i| (i as f64) / ((n2d - 1) as f64)).collect();
+        let y2d = x2d.clone();
+        let mut fig2d = FigureSpec::subplots(1, 1);
+        fig2d.add_line(0, x2d, y2d, Some("Diag")).unwrap();
+        let html2d = render_embed_html_with_options_impl(
+            &fig2d,
+            &EmbedHtmlOptions {
+                include_js: false,
+                facecolor: None,
+            },
+        )
+        .expect("20k 2d embed");
+        let p2d = extract_embedded_json(&html2d);
+        let s2d = &p2d["axes"][0]["series_2d"][0];
+        let p_idxs = s2d["point_indices"]
+            .as_array()
+            .expect("point_indices present");
+        assert_eq!(p_idxs.first().unwrap().as_u64().unwrap(), 0);
+        assert_eq!(p_idxs.last().unwrap().as_u64().unwrap(), 19_999);
+        assert_eq!(s2d["total_points"].as_u64().unwrap(), 20_000);
     }
 }

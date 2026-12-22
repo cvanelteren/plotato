@@ -1,0 +1,709 @@
+"""Optional bidirectional Jupyter `anywidget` integration for Plotato.
+
+Requires `anywidget` and `traitlets` only when instantiating `PlotatoWidget` in
+a live Jupyter kernel (`pip install anywidget`). Importing this module has zero
+external dependencies.
+"""
+
+from __future__ import annotations
+
+import base64
+import html as _html
+import logging
+import math
+import re
+import warnings
+from collections.abc import Callable
+from typing import Any
+
+from ._plotato import embed_html_runtime_js as _embed_html_runtime_js
+
+_logger = logging.getLogger(__name__)
+
+try:
+    import anywidget as _anywidget
+    import traitlets as _traitlets
+
+    HAS_ANYWIDGET: bool = True
+except ImportError:  # pragma: no cover - depends on optional environment packages
+    _anywidget = None  # type: ignore[assignment]
+    _traitlets = None  # type: ignore[assignment]
+    HAS_ANYWIDGET = False
+
+
+_SAFE_CSS_DIM_RE = re.compile(
+    r"^(?:auto|inherit|initial|fit-content|max-content|min-content|"
+    r"\d+(?:\.\d+)?(?:px|%|em|rem|vw|vh|vmin|vmax|pt|pc|cm|mm|in|ch|ex))$",
+    re.IGNORECASE,
+)
+
+_NON_JSON_SCRIPT_RE = re.compile(
+    r"<script(?![^>]*\btype\s*=\s*[\"']application/json[\"'])[^>]*>.*?</script>",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _build_esm() -> str:
+    runtime_js = _embed_html_runtime_js().strip()
+    return f"""\
+// Trusted Plotato embed runtime bundled directly in ESM (zero arbitrary script replay).
+if (typeof window !== "undefined" && !window.__plotatoInitEmbed) {{
+{runtime_js}
+}}
+
+let __plotatoWidgetViewSeq = 0;
+let __plotatoWidgetEventSeq = 0;
+
+function scopeFragmentIds(container, viewPrefix) {{
+  const idMap = new Map();
+  const idEls = container.querySelectorAll("[id]");
+  for (const node of idEls) {{
+    const oldId = node.getAttribute("id");
+    if (!oldId || oldId.startsWith(viewPrefix)) continue;
+    const newId = viewPrefix + oldId;
+    idMap.set(oldId, newId);
+    node.setAttribute("id", newId);
+  }}
+  if (idMap.size === 0) return;
+
+  const urlAttrs = ["clip-path", "fill", "stroke", "mask", "filter", "marker-start", "marker-mid", "marker-end"];
+  const allEls = container.querySelectorAll("*");
+  for (const node of allEls) {{
+    for (const attr of urlAttrs) {{
+      const val = node.getAttribute(attr);
+      if (val && val.startsWith("url(#") && val.endsWith(")")) {{
+        const inner = val.slice(5, -1);
+        if (idMap.has(inner)) {{
+          node.setAttribute(attr, "url(#" + idMap.get(inner) + ")");
+        }}
+      }}
+    }}
+    for (const hrefAttr of ["href", "xlink:href"]) {{
+      const hv = node.getAttribute(hrefAttr);
+      if (hv && hv.startsWith("#")) {{
+        const inner = hv.slice(1);
+        if (idMap.has(inner)) {{
+          node.setAttribute(hrefAttr, "#" + idMap.get(inner));
+        }}
+      }}
+    }}
+  }}
+
+  const styles = container.querySelectorAll("style");
+  for (const st of styles) {{
+    let css = st.textContent || "";
+    for (const [oldId, newId] of idMap.entries()) {{
+      if (css.indexOf("#" + oldId) !== -1) {{
+        css = css.split("#" + oldId).join("#" + newId);
+      }}
+    }}
+    st.textContent = css;
+  }}
+}}
+
+export function render({{ model, el }}) {{
+  const viewId = "pv" + (++__plotatoWidgetViewSeq);
+  const viewPrefix = viewId + "-";
+  const container = document.createElement("div");
+  container.className = "plotato-anywidget-root";
+  el.appendChild(container);
+
+  let activeDisposers = [];
+
+  const disposeCurrent = () => {{
+    for (let i = 0; i < activeDisposers.length; i++) {{
+      try {{ activeDisposers[i](); }} catch (_) {{}}
+    }}
+    activeDisposers = [];
+  }};
+
+  const applyHtml = () => {{
+    disposeCurrent();
+    container.innerHTML = model.get("html") || "";
+    // Defense-in-depth: strip any executable <script> tags (only application/json data blocks stay).
+    const scripts = Array.from(container.querySelectorAll("script"));
+    for (const sc of scripts) {{
+      const t = (sc.getAttribute("type") || "").trim().toLowerCase();
+      if (t !== "application/json" && sc.parentNode) {{
+        sc.parentNode.removeChild(sc);
+      }}
+    }}
+    scopeFragmentIds(container, viewPrefix);
+    if (typeof window !== "undefined" && typeof window.__plotatoInitEmbed === "function") {{
+      const roots = container.querySelectorAll(".plotato-embed");
+      for (const rootEl of roots) {{
+        const disposeFn = window.__plotatoInitEmbed(rootEl);
+        if (typeof disposeFn === "function") {{
+          activeDisposers.push(disposeFn);
+        }} else if (typeof rootEl.__plotatoDispose === "function") {{
+          activeDisposers.push(rootEl.__plotatoDispose);
+        }}
+      }}
+    }}
+  }};
+
+  const onSelect = (ev) => {{
+    const detail = (ev && ev.detail) || {{}};
+    const pts = Array.isArray(detail.points) ? detail.points : [];
+    model.set("selected_points", pts);
+    model.set("_event", {{ view: viewId, seq: ++__plotatoWidgetEventSeq, type: "select", detail }});
+    model.save_changes();
+  }};
+
+  const onZoom = (ev) => {{
+    const detail = (ev && ev.detail) || {{}};
+    const axKey = String(detail.axes_id != null ? detail.axes_id : 0);
+    const nextXlim = Object.assign({{}}, model.get("xlim") || {{}});
+    const nextYlim = Object.assign({{}}, model.get("ylim") || {{}});
+    if (Array.isArray(detail.xlim)) nextXlim[axKey] = detail.xlim;
+    if (Array.isArray(detail.ylim)) nextYlim[axKey] = detail.ylim;
+    model.set("xlim", nextXlim);
+    model.set("ylim", nextYlim);
+    model.set("_event", {{
+      view: viewId,
+      seq: ++__plotatoWidgetEventSeq,
+      type: "zoom",
+      detail: Object.assign({{}}, detail, {{ xlim: nextXlim, ylim: nextYlim }}),
+    }});
+    model.save_changes();
+  }};
+
+  const onClick = (ev) => {{
+    const detail = (ev && ev.detail) || {{}};
+    model.set("click_event", detail);
+    model.set("_event", {{ view: viewId, seq: ++__plotatoWidgetEventSeq, type: "click", detail }});
+    model.save_changes();
+  }};
+
+  const onCamera3d = (ev) => {{
+    const detail = (ev && ev.detail) || {{}};
+    const axKey = String(detail.axes_id != null ? detail.axes_id : 0);
+    const nextCam = Object.assign({{}}, model.get("camera_3d") || {{}});
+    nextCam[axKey] = {{
+      elev: detail.elev,
+      azim: detail.azim,
+      dist: detail.dist,
+      zoom: detail.zoom,
+    }};
+    model.set("camera_3d", nextCam);
+    model.set("_event", {{ view: viewId, seq: ++__plotatoWidgetEventSeq, type: "camera3d", detail: nextCam }});
+    model.save_changes();
+  }};
+
+  container.addEventListener("plotato:select", onSelect);
+  container.addEventListener("plotato:zoom", onZoom);
+  container.addEventListener("plotato:click", onClick);
+  container.addEventListener("plotato:camera3d", onCamera3d);
+  model.on("change:html", applyHtml);
+
+  applyHtml();
+
+  return () => {{
+    disposeCurrent();
+    container.removeEventListener("plotato:select", onSelect);
+    container.removeEventListener("plotato:zoom", onZoom);
+    container.removeEventListener("plotato:click", onClick);
+    container.removeEventListener("plotato:camera3d", onCamera3d);
+    if (typeof model.off === "function") {{
+      model.off("change:html", applyHtml);
+    }}
+    container.innerHTML = "";
+  }};
+}}
+
+export default {{ render }};
+"""
+
+
+_ESM: str = _build_esm()
+
+_CSS: str = """\
+.plotato-anywidget-root {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
+.plotato-anywidget-root .plotato-widget-static img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+"""
+
+
+def _format_css_dim(
+    value: int | float | str | None, *, name: str = "dimension"
+) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        raise ValueError(f"Invalid CSS {name}: boolean values are not allowed")
+    if isinstance(value, (int, float)):
+        fval = float(value)
+        if not math.isfinite(fval) or fval <= 0:
+            raise ValueError(
+                f"Invalid CSS {name}: must be positive and finite, got {value!r}"
+            )
+        return f"{fval:g}px"
+    s = str(value).strip()
+    if not s:
+        return None
+    if not _SAFE_CSS_DIM_RE.match(s):
+        raise ValueError(
+            f"Invalid CSS {name} {value!r}; expected a positive number or safe CSS length "
+            "(e.g. '600px', '100%', '40rem', 'auto')"
+        )
+    return s
+
+
+def render_widget_html(
+    fig: Any,
+    *,
+    width: int | float | str | None = None,
+    height: int | float | str | None = None,
+    dpi: float = 144,
+    interactive: bool = True,
+) -> str:
+    """Render a Plotato `Figure` into trusted HTML suitable for `PlotatoWidget`."""
+    style_parts: list[str] = []
+    w_css = _format_css_dim(width, name="width")
+    h_css = _format_css_dim(height, name="height")
+    if w_css is not None:
+        style_parts.append(f"width:{w_css};max-width:100%")
+    if h_css is not None:
+        style_parts.append(f"height:{h_css};overflow:auto")
+
+    if interactive:
+        # Omit inline JS runtime and strip bootstrap <script>; the widget ESM runs the trusted runtime.
+        raw_embed = fig.to_embed_html(include_js=False)
+        inner = _NON_JSON_SCRIPT_RE.sub("", raw_embed)
+    else:
+        png_bytes = fig.to_png(dpi=float(dpi))
+        b64 = base64.b64encode(png_bytes).decode("ascii")
+        img_style = []
+        if w_css is not None:
+            img_style.append(f"width:{w_css}")
+        if h_css is not None:
+            img_style.append(f"height:{h_css}")
+        style_attr = (
+            f' style="{_html.escape(";".join(img_style), quote=True)}"'
+            if img_style
+            else ""
+        )
+        inner = (
+            '<div class="plotato-widget-static">'
+            f'<img src="data:image/png;base64,{b64}" alt="Plotato figure"{style_attr} />'
+            "</div>"
+        )
+
+    if style_parts:
+        escaped_style = _html.escape(";".join(style_parts), quote=True)
+        return (
+            f'<div class="plotato-widget-frame" style="{escaped_style}">{inner}</div>'
+        )
+    return inner
+
+
+class _PlotatoWidgetMixin:
+    """Shared Python callback, state-dispatch, and in-place update protocol for Plotato widgets."""
+
+    _esm: str = _ESM
+    _css: str = _CSS
+
+    def _init_widget_state(
+        self,
+        *,
+        width: int | float | str | None = None,
+        height: int | float | str | None = None,
+        dpi: float = 144,
+        interactive: bool = True,
+    ) -> None:
+        self._width = _format_css_dim(width, name="width")
+        self._height = _format_css_dim(height, name="height")
+        self._dpi = float(dpi)
+        self._interactive = bool(interactive)
+        self._select_callbacks: list[Callable[..., Any]] = []
+        self._zoom_callbacks: list[Callable[..., Any]] = []
+        self._click_callbacks: list[Callable[..., Any]] = []
+        self._camera_callbacks: list[Callable[..., Any]] = []
+        self._resetting_state: bool = False
+        self._in_sync_batch: bool = False
+        self._last_event_key: tuple[str, int] | None = None
+
+    def _register_callback(
+        self,
+        bucket: list[Callable[..., Any]],
+        callback: Callable[..., Any],
+        remove: bool = False,
+    ) -> Callable[..., Any]:
+        if not callable(callback):
+            raise TypeError(f"callback must be callable, got {type(callback).__name__}")
+        if remove:
+            if callback in bucket:
+                bucket.remove(callback)
+        elif callback not in bucket:
+            bucket.append(callback)
+        return callback
+
+    def on_select(
+        self, callback: Callable[..., Any], *, remove: bool = False
+    ) -> Callable[..., Any]:
+        """Register a callback invoked with `selected_points` whenever brush/box selection updates.
+
+        Exceptions raised by an individual callback are logged and warned without
+        preventing subsequent registered callbacks from running.
+        """
+        return self._register_callback(self._select_callbacks, callback, remove=remove)
+
+    def on_zoom(
+        self, callback: Callable[..., Any], *, remove: bool = False
+    ) -> Callable[..., Any]:
+        """Register a callback invoked with `{'xlim': ..., 'ylim': ...}` once per 2D zoom/pan gesture.
+
+        Exceptions raised by an individual callback are logged and warned without
+        preventing subsequent registered callbacks from running.
+        """
+        return self._register_callback(self._zoom_callbacks, callback, remove=remove)
+
+    def on_click(
+        self, callback: Callable[..., Any], *, remove: bool = False
+    ) -> Callable[..., Any]:
+        """Register a callback invoked with `click_event` on every click inside an axes (including repeated identical clicks).
+
+        Exceptions raised by an individual callback are logged and warned without
+        preventing subsequent registered callbacks from running.
+        """
+        return self._register_callback(self._click_callbacks, callback, remove=remove)
+
+    def on_camera_change(
+        self, callback: Callable[..., Any], *, remove: bool = False
+    ) -> Callable[..., Any]:
+        """Register a callback invoked with `camera_3d` whenever 3D orbit/zoom camera state updates.
+
+        Exceptions raised by an individual callback are logged and warned without
+        preventing subsequent registered callbacks from running.
+        """
+        return self._register_callback(self._camera_callbacks, callback, remove=remove)
+
+    def _invoke_callbacks(
+        self,
+        bucket: list[Callable[..., Any]],
+        payload: Any,
+        event_label: str,
+    ) -> None:
+        for cb in list(bucket):
+            try:
+                cb(payload)
+            except Exception as exc:
+                _logger.exception("PlotatoWidget %s callback failed", event_label)
+                warnings.warn(
+                    f"PlotatoWidget {event_label} callback raised {type(exc).__name__}: {exc}",
+                    RuntimeWarning,
+                    stacklevel=3,
+                )
+
+    def _fire_select(self, points: list[dict[str, Any]]) -> None:
+        self._invoke_callbacks(self._select_callbacks, list(points), "on_select")
+
+    def _fire_zoom(self, xlim: dict[str, Any], ylim: dict[str, Any]) -> None:
+        payload = {"xlim": dict(xlim), "ylim": dict(ylim)}
+        self._invoke_callbacks(self._zoom_callbacks, payload, "on_zoom")
+
+    def _fire_click(self, event: dict[str, Any]) -> None:
+        self._invoke_callbacks(self._click_callbacks, dict(event), "on_click")
+
+    def _fire_camera(self, camera_3d: dict[str, Any]) -> None:
+        self._invoke_callbacks(
+            self._camera_callbacks, dict(camera_3d), "on_camera_change"
+        )
+
+    def _dispatch_sequenced_event(self, ev: dict[str, Any]) -> None:
+        if not isinstance(ev, dict) or not ev:
+            return
+        seq = ev.get("seq")
+        if isinstance(seq, int):
+            view_id = str(ev.get("view", ""))
+            event_key = (view_id, seq)
+            if event_key == self._last_event_key:
+                return
+            self._last_event_key = event_key
+        ev_type = str(ev.get("type", "")).strip().lower()
+        detail = ev.get("detail")
+        if ev_type == "select":
+            pts = (
+                detail.get("points", self.selected_points)
+                if isinstance(detail, dict)
+                else self.selected_points
+            )
+            self._fire_select(list(pts))
+        elif ev_type == "zoom":
+            self._fire_zoom(self.xlim, self.ylim)
+        elif ev_type == "click":
+            payload = (
+                dict(detail) if isinstance(detail, dict) else dict(self.click_event)
+            )
+            self._fire_click(payload)
+        elif ev_type in ("camera3d", "camera"):
+            payload = dict(detail) if isinstance(detail, dict) else dict(self.camera_3d)
+            self._fire_camera(payload)
+
+    def _reset_interaction_state(self) -> None:
+        self.selected_points = []
+        self.xlim = {}
+        self.ylim = {}
+        self.camera_3d = {}
+        self.click_event = {}
+        if hasattr(self, "_event"):
+            self._event = {}
+        self._last_event_key = None
+
+    def update(
+        self,
+        fig: Any,
+        *,
+        width: int | float | str | None = None,
+        height: int | float | str | None = None,
+        dpi: float | None = None,
+        interactive: bool | None = None,
+    ) -> None:
+        """Re-render `fig`, reset stale interaction state, and push updated HTML in place."""
+        if width is not None:
+            self._width = _format_css_dim(width, name="width")
+        if height is not None:
+            self._height = _format_css_dim(height, name="height")
+        if dpi is not None:
+            self._dpi = float(dpi)
+        if interactive is not None:
+            self._interactive = bool(interactive)
+        new_html = render_widget_html(
+            fig,
+            width=self._width,
+            height=self._height,
+            dpi=self._dpi,
+            interactive=self._interactive,
+        )
+        self._resetting_state = True
+        try:
+            self._reset_interaction_state()
+            self.html = new_html
+        finally:
+            self._resetting_state = False
+
+    def dispatch_event(self, event_name: str, detail: dict[str, Any]) -> None:
+        """Apply a Plotato frontend CustomEvent payload (`plotato:select`, `plotato:zoom`,
+        `plotato:click`, `plotato:camera3d`) to synced state and invoke registered callbacks once."""
+        ev = str(event_name).strip().lower()
+        prev_batch = self._in_sync_batch
+        self._in_sync_batch = True
+        try:
+            if ev in ("plotato:select", "select"):
+                pts = list(detail.get("points", []))
+                self.selected_points = pts
+                self._fire_select(pts)
+            elif ev in ("plotato:zoom", "zoom"):
+                ax_key = str(detail.get("axes_id", 0))
+                next_x = dict(self.xlim)
+                next_y = dict(self.ylim)
+                if "xlim" in detail and detail["xlim"] is not None:
+                    next_x[ax_key] = list(detail["xlim"])
+                if "ylim" in detail and detail["ylim"] is not None:
+                    next_y[ax_key] = list(detail["ylim"])
+                self.xlim = next_x
+                self.ylim = next_y
+                self._fire_zoom(self.xlim, self.ylim)
+            elif ev in ("plotato:click", "click"):
+                ev_dict = dict(detail)
+                self.click_event = ev_dict
+                self._fire_click(ev_dict)
+            elif ev in ("plotato:camera3d", "camera3d", "camera"):
+                ax_key = str(detail.get("axes_id", 0))
+                next_cam = dict(self.camera_3d)
+                next_cam[ax_key] = {
+                    "elev": detail.get("elev"),
+                    "azim": detail.get("azim"),
+                    "dist": detail.get("dist"),
+                    "zoom": detail.get("zoom"),
+                }
+                self.camera_3d = next_cam
+                self._fire_camera(next_cam)
+            else:
+                raise ValueError(
+                    f"Unknown widget event {event_name!r}; expected 'plotato:select', "
+                    "'plotato:zoom', 'plotato:click', or 'plotato:camera3d'"
+                )
+        finally:
+            self._in_sync_batch = prev_batch
+
+
+class HeadlessPlotatoWidget(_PlotatoWidgetMixin):
+    """Lightweight dependency-free widget model implementing the exact `PlotatoWidget`
+    Python callback & event-dispatch protocol when `anywidget` is not installed."""
+
+    HAS_ANYWIDGET: bool = HAS_ANYWIDGET
+
+    def __init__(
+        self,
+        fig: Any | None = None,
+        *,
+        width: int | float | str | None = None,
+        height: int | float | str | None = None,
+        dpi: float = 144,
+        interactive: bool = True,
+    ) -> None:
+        self._init_widget_state(
+            width=width, height=height, dpi=dpi, interactive=interactive
+        )
+        self.html: str = ""
+        self.selected_points: list[dict[str, Any]] = []
+        self.xlim: dict[str, list[float]] = {}
+        self.ylim: dict[str, list[float]] = {}
+        self.camera_3d: dict[str, dict[str, Any]] = {}
+        self.click_event: dict[str, Any] = {}
+        self._event: dict[str, Any] = {}
+        if fig is not None:
+            self.update(fig)
+
+    def _repr_html_(self) -> str:
+        return self.html
+
+
+def _build_anywidget_class(anywidget_mod: Any, traitlets_mod: Any) -> type:
+    class _LivePlotatoWidget(_PlotatoWidgetMixin, anywidget_mod.AnyWidget):
+        """Bidirectional Jupyter `anywidget` wrapping an interactive Plotato figure."""
+
+        HAS_ANYWIDGET: bool = True
+        _esm = _ESM
+        _css = _CSS
+
+        html = traitlets_mod.Unicode("").tag(sync=True)
+        selected_points = traitlets_mod.List(default_value=[]).tag(sync=True)
+        xlim = traitlets_mod.Dict(default_value={}).tag(sync=True)
+        ylim = traitlets_mod.Dict(default_value={}).tag(sync=True)
+        camera_3d = traitlets_mod.Dict(default_value={}).tag(sync=True)
+        click_event = traitlets_mod.Dict(default_value={}).tag(sync=True)
+        _event = traitlets_mod.Dict(default_value={}).tag(sync=True)
+
+        def __init__(
+            self,
+            fig: Any | None = None,
+            *,
+            width: int | float | str | None = None,
+            height: int | float | str | None = None,
+            dpi: float = 144,
+            interactive: bool = True,
+            **kwargs: Any,
+        ) -> None:
+            self._init_widget_state(
+                width=width, height=height, dpi=dpi, interactive=interactive
+            )
+            if fig is not None and "html" not in kwargs:
+                kwargs["html"] = render_widget_html(
+                    fig,
+                    width=self._width,
+                    height=self._height,
+                    dpi=self._dpi,
+                    interactive=self._interactive,
+                )
+            super().__init__(**kwargs)
+            self.observe(self._on_event_change, names=["_event"])
+            self.observe(self._on_selected_points_change, names=["selected_points"])
+            self.observe(self._on_lim_change, names=["xlim", "ylim"])
+            self.observe(self._on_click_event_change, names=["click_event"])
+            self.observe(self._on_camera_3d_change, names=["camera_3d"])
+
+        def set_state(self, sync_data: dict[str, Any]) -> None:
+            """Coalesce a frontend state sync batch so each gesture fires exactly once
+            and repeated identical clicks (carried via `_event.seq`) are never dropped."""
+            self._in_sync_batch = True
+            try:
+                if hasattr(super(), "set_state"):
+                    super().set_state(sync_data)
+                else:
+                    for key, val in sync_data.items():
+                        if hasattr(self, key):
+                            setattr(self, key, val)
+            finally:
+                self._in_sync_batch = False
+
+            if self._resetting_state:
+                return
+
+            if "_event" in sync_data and sync_data["_event"]:
+                self._dispatch_sequenced_event(sync_data["_event"])
+                return
+
+            if "selected_points" in sync_data:
+                self._fire_select(list(self.selected_points))
+            if "xlim" in sync_data or "ylim" in sync_data:
+                self._fire_zoom(self.xlim, self.ylim)
+            if "click_event" in sync_data and sync_data["click_event"]:
+                self._fire_click(self.click_event)
+            if "camera_3d" in sync_data and sync_data["camera_3d"]:
+                self._fire_camera(self.camera_3d)
+
+        def _on_event_change(self, change: Any) -> None:
+            if self._resetting_state or self._in_sync_batch:
+                return
+            self._dispatch_sequenced_event(change.get("new") or {})
+
+        def _on_selected_points_change(self, change: Any) -> None:
+            if self._resetting_state or self._in_sync_batch:
+                return
+            self._fire_select(list(change.get("new", [])))
+
+        def _on_lim_change(self, _change: Any) -> None:
+            if self._resetting_state or self._in_sync_batch:
+                return
+            self._fire_zoom(self.xlim, self.ylim)
+
+        def _on_click_event_change(self, change: Any) -> None:
+            if self._resetting_state or self._in_sync_batch:
+                return
+            new_val = change.get("new") or {}
+            if new_val:
+                self._fire_click(new_val)
+
+        def _on_camera_3d_change(self, change: Any) -> None:
+            if self._resetting_state or self._in_sync_batch:
+                return
+            new_val = change.get("new") or {}
+            if new_val:
+                self._fire_camera(new_val)
+
+    _LivePlotatoWidget.__name__ = "PlotatoWidget"
+    _LivePlotatoWidget.__qualname__ = "PlotatoWidget"
+    return _LivePlotatoWidget
+
+
+if HAS_ANYWIDGET:  # pragma: no cover
+    PlotatoWidget: type = _build_anywidget_class(_anywidget, _traitlets)
+else:
+
+    class PlotatoWidget(_PlotatoWidgetMixin):  # type: ignore[no-redef]
+        """Bidirectional Jupyter `anywidget` for Plotato (requires `anywidget` and `traitlets`)."""
+
+        HAS_ANYWIDGET: bool = False
+        _esm: str = _ESM
+        _css: str = _CSS
+
+        def __init__(
+            self,
+            fig: Any | None = None,
+            *,
+            width: int | float | str | None = None,
+            height: int | float | str | None = None,
+            dpi: float = 144,
+            interactive: bool = True,
+            **kwargs: Any,
+        ) -> None:
+            raise ImportError(
+                "PlotatoWidget requires 'anywidget' and 'traitlets' (pip install anywidget)"
+            )
+
+
+__all__ = [
+    "HAS_ANYWIDGET",
+    "HeadlessPlotatoWidget",
+    "PlotatoWidget",
+    "render_widget_html",
+]

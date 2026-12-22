@@ -3954,6 +3954,7 @@ name = "plotato"
 version = "0.5.0"
 dependencies = [
  "chrono",
+ "gif",
  "plotato-core",
  "plotato-export-pdf",
  "plotato-export-svg",
@@ -3962,7 +3963,9 @@ dependencies = [
  "plotato-render-wgpu",
  "plotato-style",
  "plotato-wasm",
+ "png",
  "polars-core",
+ "rayon",
  "thiserror 2.0.21",
 ]
 
@@ -4058,6 +4061,7 @@ name = "plotato-py"
 version = "0.5.0"
 dependencies = [
  "numpy",
+ "plotato",
  "plotato-core",
  "plotato-export-pdf",
  "plotato-export-svg",
