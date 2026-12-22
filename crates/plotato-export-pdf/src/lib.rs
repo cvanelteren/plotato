@@ -212,6 +212,43 @@ mod tests {
     }
 
     #[test]
+    #[ignore]
+    fn bench_wave2_100k_pdf_deflate() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        let n = 100_000usize;
+        let xs: Vec<f64> = (0..n).map(|i| i as f64 * 0.0001).collect();
+        let ys: Vec<f64> = xs
+            .iter()
+            .map(|&x| (x * 4.0).sin() + 0.25 * (x * 23.0).cos())
+            .collect();
+        fig.add_line(0, xs, ys, None).unwrap();
+        fig.axes_mut(0).unwrap().set_title("100k PDF");
+
+        // Warmup
+        let _ = render_pdf_with_compression(&fig, true).unwrap();
+
+        let runs = 7usize;
+        let mut t_comp = Vec::with_capacity(runs);
+        let mut last_bytes = Vec::new();
+        for _ in 0..runs {
+            let t0 = std::time::Instant::now();
+            let b = render_pdf_with_compression(&fig, true).unwrap();
+            t_comp.push(t0.elapsed().as_secs_f64() * 1000.0);
+            last_bytes = b;
+        }
+        t_comp.sort_by(f64::total_cmp);
+        if let Ok(out_path) = std::env::var("PLOTATO_BENCH_PDF_OUT") {
+            std::fs::write(&out_path, &last_bytes).unwrap();
+        }
+        eprintln!(
+            "[BENCH pdf_100k compress=true] median={:.2}ms | min={:.2}ms | bytes={}",
+            t_comp[runs / 2],
+            t_comp[0],
+            last_bytes.len()
+        );
+    }
+
+    #[test]
     fn multi_subplot_scientific_figure_with_3d_renders_cleanly() {
         let mut fig = FigureSpec::subplots(2, 3)
             .with_suptitle("Multi-Modal Scientific Benchmark")
