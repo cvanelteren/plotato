@@ -2658,6 +2658,8 @@ pub enum PatchSpec {
         alpha: f32,
         #[serde(default)]
         hatch: HatchPattern,
+        #[serde(default)]
+        zorder: Option<i32>,
     },
     Circle {
         cx: f64,
@@ -2669,6 +2671,8 @@ pub enum PatchSpec {
         alpha: f32,
         #[serde(default)]
         hatch: HatchPattern,
+        #[serde(default)]
+        zorder: Option<i32>,
     },
     Polygon {
         points: Vec<[f64; 2]>,
@@ -2678,6 +2682,8 @@ pub enum PatchSpec {
         alpha: f32,
         #[serde(default)]
         hatch: HatchPattern,
+        #[serde(default)]
+        zorder: Option<i32>,
     },
     Arrow {
         x: f64,
@@ -2697,10 +2703,44 @@ pub enum PatchSpec {
         clip_va: Option<TextVAlign>,
         #[serde(default)]
         clip_pad_pt: Option<f64>,
+        #[serde(default)]
+        clip_rotation_deg: Option<f64>,
+        #[serde(default)]
+        clip_bold: bool,
+        #[serde(default)]
+        clip_italic: bool,
+        #[serde(default)]
+        clip_linespacing: Option<f64>,
+        #[serde(default)]
+        zorder: Option<i32>,
     },
 }
 
 impl PatchSpec {
+    /// Return the explicit `zorder` of this patch, if specified.
+    #[inline]
+    pub fn zorder(&self) -> Option<i32> {
+        match self {
+            Self::HLine { zorder, .. }
+            | Self::VLine { zorder, .. }
+            | Self::HSpan { zorder, .. }
+            | Self::VSpan { zorder, .. }
+            | Self::Rect { zorder, .. }
+            | Self::Circle { zorder, .. }
+            | Self::Polygon { zorder, .. }
+            | Self::Arrow { zorder, .. } => *zorder,
+        }
+    }
+
+    /// Return `true` for reference-line/span patches (`HLine`, `VLine`, `HSpan`, `VSpan`).
+    #[inline]
+    pub fn is_reference(&self) -> bool {
+        matches!(
+            self,
+            Self::HLine { .. } | Self::VLine { .. } | Self::HSpan { .. } | Self::VSpan { .. }
+        )
+    }
+
     pub fn legend_entry(&self) -> Option<LegendEntry> {
         match self {
             Self::HLine {
@@ -2788,6 +2828,8 @@ pub struct AnnotationSpec {
     pub valign: plotato_style::TextVAlign,
     #[serde(default)]
     pub font_weight: FontWeight,
+    #[serde(default)]
+    pub italic: bool,
     #[serde(default)]
     pub linespacing: Option<f64>,
     pub in_axes_fraction: bool,
@@ -4102,6 +4144,7 @@ mod tests {
             edgewidth: 0.6,
             alpha: 1.0,
             hatch: HatchPattern::None,
+            zorder: None,
         });
         fig.axes[0].add_patch(PatchSpec::Circle {
             cx: 0.5,
@@ -4112,6 +4155,7 @@ mod tests {
             edgewidth: 0.0,
             alpha: 0.5,
             hatch: HatchPattern::None,
+            zorder: None,
         });
         fig.axes[0].add_patch(PatchSpec::Polygon {
             points: vec![[0.0, 0.0], [1.0, 0.0], [0.5, 1.0]],
@@ -4120,6 +4164,7 @@ mod tests {
             edgewidth: 0.0,
             alpha: 0.5,
             hatch: HatchPattern::None,
+            zorder: None,
         });
         fig.axes[0].add_patch(PatchSpec::Arrow {
             x: 1.0,
@@ -4135,6 +4180,11 @@ mod tests {
             clip_ha: None,
             clip_va: None,
             clip_pad_pt: None,
+            zorder: None,
+            clip_rotation_deg: None,
+            clip_bold: false,
+            clip_italic: false,
+            clip_linespacing: None,
         });
         fig.axes[0].add_series(SeriesSpec::Stem {
             x: vec![0.0, 1.0, 2.0],
@@ -4431,6 +4481,7 @@ mod tests {
             edgewidth: 0.6,
             alpha: 0.5,
             hatch: HatchPattern::Dots,
+            zorder: None,
         });
 
         // Barbs, TriColor, TriContour
@@ -4633,6 +4684,7 @@ mod tests {
             edgewidth: 0.5,
             alpha: 1.0,
             hatch: HatchPattern::None,
+            zorder: None,
         });
 
         let mut val = serde_json::to_value(&fig_compat).unwrap();

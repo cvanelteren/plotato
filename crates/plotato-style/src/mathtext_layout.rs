@@ -14,8 +14,9 @@
 //! - Exact horizontal spacing (`\,`, `\:`, `\;`, `\!`, `\quad`, `\qquad`, `\ `)
 
 use crate::mathtext::{
-    apply_combining_accent, find_closing_dollar, find_closing_double_dollar, lookup_accent_mark,
-    lookup_latex_symbol, to_blackboard_bold, to_calligraphic,
+    apply_combining_accent, find_closing_dollar, find_closing_double_dollar, is_math_italic_char,
+    is_upright_math_function, lookup_accent_mark, lookup_latex_symbol, to_blackboard_bold,
+    to_calligraphic,
 };
 use crate::theme::DEFAULT_LINESPACING;
 
@@ -351,6 +352,7 @@ impl<'a> RichParser<'a> {
         &mut self,
         stop: StopCond,
         style: MathFontStyle,
+        auto_italic: bool,
         env_end_name: Option<&str>,
     ) -> (Vec<MathNode>, StopReason) {
         let mut nodes: Vec<MathNode> = Vec::new();
@@ -384,14 +386,14 @@ impl<'a> RichParser<'a> {
                 self.next_char();
                 pending_space = false;
                 self.skip_whitespace();
-                let arg = self.parse_script_arg_node(style);
+                let arg = self.parse_script_arg_node(style, auto_italic);
                 attach_script(&mut nodes, is_sup, arg);
                 continue;
             }
 
             if ch == '{' {
                 self.next_char();
-                let (inner, _) = self.parse_seq(StopCond::Brace, style, None);
+                let (inner, _) = self.parse_seq(StopCond::Brace, style, auto_italic, None);
                 if !inner.is_empty() {
                     maybe_push_space(&mut nodes, &mut pending_space, style);
                     nodes.push(if inner.len() == 1 {
@@ -428,12 +430,12 @@ impl<'a> RichParser<'a> {
                     }
                 }
 
-                // Check `\ce{...}` inside math
+                // Check `\ce{...}` inside math (chemical formulas stay upright)
                 if let Some((inner, next_pos)) = crate::mhchem::try_consume_ce(self.src, self.pos) {
                     self.pos = next_pos;
                     let chem = crate::mhchem::format_chem_for_math(inner);
                     let mut sub_parser = RichParser::new(&chem);
-                    let (chem_nodes, _) = sub_parser.parse_seq(StopCond::End, style, None);
+                    let (chem_nodes, _) = sub_parser.parse_seq(StopCond::End, style, false, None);
                     if !chem_nodes.is_empty() {
                         maybe_push_space(&mut nodes, &mut pending_space, style);
                         nodes.extend(chem_nodes);
@@ -441,13 +443,18 @@ impl<'a> RichParser<'a> {
                     continue;
                 }
 
-                self.parse_command_node(&mut nodes, &mut pending_space, style);
+                self.parse_command_node(&mut nodes, &mut pending_space, style, auto_italic);
                 continue;
             }
 
             self.next_char();
             maybe_push_space(&mut nodes, &mut pending_space, style);
-            push_text_char(&mut nodes, ch, style);
+            let char_style = if auto_italic && is_math_italic_char(ch) {
+                style.with_italic()
+            } else {
+                style
+            };
+            push_text_char(&mut nodes, ch, char_style);
         }
 
         (nodes, StopReason::End)
@@ -546,38 +553,43 @@ impl<'a> RichParser<'a> {
         }
     }
 
-    fn parse_script_arg_node(&mut self, style: MathFontStyle) -> MathNode {
+    fn parse_script_arg_node(&mut self, style: MathFontStyle, auto_italic: bool) -> MathNode {
         match self.peek_char() {
             Some('{') => {
                 self.next_char();
-                let (inner, _) = self.parse_seq(StopCond::Brace, style, None);
+                let (inner, _) = self.parse_seq(StopCond::Brace, style, auto_italic, None);
                 collapse_nodes(inner)
             }
             Some('\\') => {
                 let mut tmp = Vec::new();
                 let mut dummy = false;
-                self.parse_command_node(&mut tmp, &mut dummy, style);
+                self.parse_command_node(&mut tmp, &mut dummy, style, auto_italic);
                 collapse_nodes(tmp)
             }
             Some('}') | None => MathNode::Row(Vec::new()),
             Some(c) => {
                 self.next_char();
+                let char_style = if auto_italic && is_math_italic_char(c) {
+                    style.with_italic()
+                } else {
+                    style
+                };
                 MathNode::Text {
                     text: c.to_string(),
-                    style,
+                    style: char_style,
                 }
             }
         }
     }
 
-    fn parse_braced_or_single_node(&mut self, style: MathFontStyle) -> MathNode {
+    fn parse_braced_or_single_node(&mut self, style: MathFontStyle, auto_italic: bool) -> MathNode {
         self.skip_whitespace();
         if self.peek_char() == Some('{') {
             self.next_char();
-            let (inner, _) = self.parse_seq(StopCond::Brace, style, None);
+            let (inner, _) = self.parse_seq(StopCond::Brace, style, auto_italic, None);
             collapse_nodes(inner)
         } else {
-            self.parse_script_arg_node(style)
+            self.parse_script_arg_node(style, auto_italic)
         }
     }
 
@@ -637,6 +649,7 @@ impl<'a> RichParser<'a> {
         nodes: &mut Vec<MathNode>,
         pending_space: &mut bool,
         style: MathFontStyle,
+        auto_italic: bool,
     ) {
         self.next_char(); // consume `\`
         let Some(first) = self.peek_char() else {
@@ -711,8 +724,8 @@ impl<'a> RichParser<'a> {
                     "tfrac" => 0.70,
                     _ => 0.78,
                 };
-                let num = self.parse_braced_or_single_node(style);
-                let den = self.parse_braced_or_single_node(style);
+                let num = self.parse_braced_or_single_node(style, auto_italic);
+                let den = self.parse_braced_or_single_node(style, auto_italic);
                 maybe_push_space(nodes, pending_space, style);
                 nodes.push(MathNode::Frac {
                     num: Box::new(num),
@@ -744,11 +757,11 @@ impl<'a> RichParser<'a> {
                     }
                     if !deg.trim().is_empty() {
                         let mut p = RichParser::new(deg.trim());
-                        let (idx_nodes, _) = p.parse_seq(StopCond::End, style, None);
+                        let (idx_nodes, _) = p.parse_seq(StopCond::End, style, auto_italic, None);
                         index = Some(Box::new(collapse_nodes(idx_nodes)));
                     }
                 }
-                let radicand = self.parse_braced_or_single_node(style);
+                let radicand = self.parse_braced_or_single_node(style, auto_italic);
                 maybe_push_space(nodes, pending_space, style);
                 nodes.push(MathNode::Sqrt {
                     index,
@@ -757,13 +770,13 @@ impl<'a> RichParser<'a> {
                 return;
             }
             "overline" => {
-                let inner = self.parse_braced_or_single_node(style);
+                let inner = self.parse_braced_or_single_node(style, auto_italic);
                 maybe_push_space(nodes, pending_space, style);
                 nodes.push(MathNode::Overline(Box::new(inner)));
                 return;
             }
             "underline" => {
-                let inner = self.parse_braced_or_single_node(style);
+                let inner = self.parse_braced_or_single_node(style, auto_italic);
                 maybe_push_space(nodes, pending_space, style);
                 nodes.push(MathNode::Underline(Box::new(inner)));
                 return;
@@ -779,7 +792,7 @@ impl<'a> RichParser<'a> {
                     "dot" => AccentKind::Dot,
                     _ => AccentKind::Ddot,
                 };
-                let base = self.parse_braced_or_single_node(style);
+                let base = self.parse_braced_or_single_node(style, auto_italic);
                 maybe_push_space(nodes, pending_space, style);
                 nodes.push(MathNode::Accent {
                     kind,
@@ -812,43 +825,49 @@ impl<'a> RichParser<'a> {
                 return;
             }
             "mathrm" | "operatorname" => {
-                let inner = self.parse_braced_or_single_node(MathFontStyle::Normal);
+                let inner = self.parse_braced_or_single_node(MathFontStyle::Normal, false);
                 maybe_push_space(nodes, pending_space, style);
                 nodes.push(inner);
                 return;
             }
-            "mathbf" | "boldsymbol" => {
-                let inner = self.parse_braced_or_single_node(style.with_bold());
+            "mathbf" => {
+                let inner = self.parse_braced_or_single_node(MathFontStyle::Bold, false);
+                maybe_push_space(nodes, pending_space, style);
+                nodes.push(inner);
+                return;
+            }
+            "boldsymbol" => {
+                let inner = self.parse_braced_or_single_node(style.with_bold(), auto_italic);
                 maybe_push_space(nodes, pending_space, style);
                 nodes.push(inner);
                 return;
             }
             "mathit" => {
-                let inner = self.parse_braced_or_single_node(style.with_italic());
+                let inner = self.parse_braced_or_single_node(style.with_italic(), false);
                 maybe_push_space(nodes, pending_space, style);
                 nodes.push(inner);
                 return;
             }
             "mathsf" => {
-                let inner = self.parse_braced_or_single_node(MathFontStyle::Sans);
+                let inner = self.parse_braced_or_single_node(MathFontStyle::Sans, false);
                 maybe_push_space(nodes, pending_space, style);
                 nodes.push(inner);
                 return;
             }
             "mathtt" => {
-                let inner = self.parse_braced_or_single_node(MathFontStyle::Mono);
+                let inner = self.parse_braced_or_single_node(MathFontStyle::Mono, false);
                 maybe_push_space(nodes, pending_space, style);
                 nodes.push(inner);
                 return;
             }
             "mathbb" => {
-                let inner = self.parse_braced_or_single_node(MathFontStyle::Normal);
+                let inner = self.parse_braced_or_single_node(MathFontStyle::Normal, false);
                 maybe_push_space(nodes, pending_space, style);
                 nodes.push(map_node_text(inner, to_blackboard_bold));
                 return;
             }
             "mathcal" => {
-                let inner = self.parse_braced_or_single_node(MathFontStyle::Normal);
+                let inner = self.parse_braced_or_single_node(MathFontStyle::Normal, false);
                 maybe_push_space(nodes, pending_space, style);
                 nodes.push(map_node_text(inner, to_calligraphic));
                 return;
@@ -858,7 +877,8 @@ impl<'a> RichParser<'a> {
                 let mut segments = Vec::new();
                 let mut middles = Vec::new();
                 let right = loop {
-                    let (seg_nodes, reason) = self.parse_seq(StopCond::RightDelim, style, None);
+                    let (seg_nodes, reason) =
+                        self.parse_seq(StopCond::RightDelim, style, auto_italic, None);
                     segments.push(collapse_nodes(seg_nodes));
                     match reason {
                         StopReason::MiddleDelim(md) => {
@@ -920,7 +940,7 @@ impl<'a> RichParser<'a> {
                     let mut current_row: Vec<MathNode> = Vec::new();
                     loop {
                         let (cell_nodes, reason) =
-                            self.parse_seq(StopCond::MatrixCell, style, Some(env));
+                            self.parse_seq(StopCond::MatrixCell, style, auto_italic, Some(env));
                         match reason {
                             StopReason::Ampersand => {
                                 current_row.push(collapse_nodes(cell_nodes));
@@ -949,7 +969,7 @@ impl<'a> RichParser<'a> {
 
         // Other accents (check, breve, acute, grave, mathring)
         if let Some(combining) = lookup_accent_mark(cmd) {
-            let base = self.parse_braced_or_single_node(style);
+            let base = self.parse_braced_or_single_node(style, auto_italic);
             maybe_push_space(nodes, pending_space, style);
             nodes.push(map_node_text(base, |s| {
                 apply_combining_accent(s, combining)
@@ -959,7 +979,18 @@ impl<'a> RichParser<'a> {
 
         maybe_push_space(nodes, pending_space, style);
         if let Some(sym) = lookup_latex_symbol(cmd) {
-            push_text_str(nodes, sym, style);
+            if is_upright_math_function(cmd) {
+                push_text_str(nodes, sym, style);
+            } else {
+                for ch in sym.chars() {
+                    let cs = if auto_italic && is_math_italic_char(ch) {
+                        style.with_italic()
+                    } else {
+                        style
+                    };
+                    push_text_char(nodes, ch, cs);
+                }
+            }
         } else {
             push_text_str(nodes, &format!("\\{cmd}"), style);
         }
@@ -1087,11 +1118,17 @@ fn parse_line_nodes(line: &str, base_style: MathFontStyle) -> Vec<MathNode> {
     let len = bytes.len();
     let mut i = 0;
 
+    let math_base_style = if base_style.is_bold() {
+        MathFontStyle::Bold
+    } else {
+        MathFontStyle::Normal
+    };
+
     while i < len {
         if bytes[i] == b'\\' {
             if let Some((inner, next_idx)) = crate::mhchem::try_consume_ce(line, i) {
                 let formatted = crate::mhchem::format_chem_formula(inner);
-                push_text_str(&mut nodes, &formatted, base_style);
+                push_text_str(&mut nodes, &formatted, math_base_style);
                 i = next_idx;
                 continue;
             }
@@ -1115,7 +1152,7 @@ fn parse_line_nodes(line: &str, base_style: MathFontStyle) -> Vec<MathNode> {
             {
                 let inner = &line[i + 2..i + 2 + end_off];
                 let mut parser = RichParser::new(inner);
-                let (math_nodes, _) = parser.parse_seq(StopCond::End, base_style, None);
+                let (math_nodes, _) = parser.parse_seq(StopCond::End, math_base_style, true, None);
                 nodes.extend(math_nodes);
                 i = i + 2 + end_off + 2;
                 continue;
@@ -1123,7 +1160,7 @@ fn parse_line_nodes(line: &str, base_style: MathFontStyle) -> Vec<MathNode> {
             if let Some(end_off) = find_closing_dollar(&line[i + 1..]) {
                 let inner = &line[i + 1..i + 1 + end_off];
                 let mut parser = RichParser::new(inner);
-                let (math_nodes, _) = parser.parse_seq(StopCond::End, base_style, None);
+                let (math_nodes, _) = parser.parse_seq(StopCond::End, math_base_style, true, None);
                 nodes.extend(math_nodes);
                 i = i + 1 + end_off + 1;
                 continue;
@@ -1816,6 +1853,25 @@ pub fn layout_mathtext_with_linespacing(
     linespacing: f64,
     font_family: &str,
 ) -> MathLayout {
+    layout_mathtext_with_linespacing_styled(
+        input,
+        font_size_pt,
+        bold,
+        false,
+        linespacing,
+        font_family,
+    )
+}
+
+/// Lay out `input` with explicit `bold`, `italic`, and `linespacing` (in multiples of `font_size_pt`).
+pub fn layout_mathtext_with_linespacing_styled(
+    input: &str,
+    font_size_pt: f64,
+    bold: bool,
+    italic: bool,
+    linespacing: f64,
+    font_family: &str,
+) -> MathLayout {
     if input.is_empty() || !font_size_pt.is_finite() || font_size_pt <= 0.0 {
         return MathLayout {
             lines: Vec::new(),
@@ -1831,10 +1887,11 @@ pub fn layout_mathtext_with_linespacing(
         DEFAULT_LINESPACING
     };
     let min_line_h = font_size_pt * ls;
-    let base_style = if bold {
-        MathFontStyle::Bold
-    } else {
-        MathFontStyle::Normal
+    let base_style = match (bold, italic) {
+        (false, false) => MathFontStyle::Normal,
+        (true, false) => MathFontStyle::Bold,
+        (false, true) => MathFontStyle::Italic,
+        (true, true) => MathFontStyle::BoldItalic,
     };
     let ctx = LayoutCtx {
         base_fs: font_size_pt,

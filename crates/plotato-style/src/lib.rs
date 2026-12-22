@@ -30,7 +30,7 @@ pub use mathtext::{
 };
 pub use mathtext_layout::{
     MathFontStyle, MathLayout, MathLineLayout, MathPrimitive, MathSpan, has_rich_mathtext,
-    layout_mathtext, layout_mathtext_with_linespacing,
+    layout_mathtext, layout_mathtext_with_linespacing, layout_mathtext_with_linespacing_styled,
 };
 pub use mhchem::{expand_mhchem_in_text, format_chem_formula};
 pub use theme::{
@@ -179,6 +179,19 @@ pub fn measure_text_size_for_family_with_linespacing(
     linespacing: f64,
     font_family: &str,
 ) -> (f64, f64) {
+    measure_text_size_for_family_styled(text, font_size_pt, bold, false, linespacing, font_family)
+}
+
+/// Measure text bounding box `(width_pt, height_pt)` with explicit `bold`, `italic`, and
+/// `linespacing` using real glyph metrics and 2D mathtext layout.
+pub fn measure_text_size_for_family_styled(
+    text: &str,
+    font_size_pt: f64,
+    bold: bool,
+    italic: bool,
+    linespacing: f64,
+    font_family: &str,
+) -> (f64, f64) {
     if text.is_empty() {
         return (0.0, font_size_pt);
     }
@@ -188,10 +201,11 @@ pub fn measure_text_size_for_family_with_linespacing(
         DEFAULT_LINESPACING
     };
     if mathtext_layout::has_rich_mathtext(text) {
-        let layout = mathtext_layout::layout_mathtext_with_linespacing(
+        let layout = mathtext_layout::layout_mathtext_with_linespacing_styled(
             text,
             font_size_pt,
             bold,
+            italic,
             ls,
             font_family,
         );
@@ -212,7 +226,13 @@ pub fn measure_text_size_for_family_with_linespacing(
                     (font_size_pt * 0.70).max(1.0)
                 }
             };
-            w += measure_plain_run_width(&run.text, run_fs, bold, false, font_family);
+            w += measure_plain_run_width(
+                &run.text,
+                run_fs,
+                bold,
+                run.effective_italic(italic),
+                font_family,
+            );
         }
         if w > max_line_w {
             max_line_w = w;
@@ -340,6 +360,47 @@ pub fn clip_arrow_tail_to_text_bbox_for_family(
     pad_pt: f64,
     font_family: &str,
 ) -> (f64, f64) {
+    clip_arrow_tail_to_text_bbox_styled(
+        sx,
+        sy,
+        tx,
+        ty,
+        text,
+        font_size,
+        false,
+        false,
+        None,
+        0.0,
+        ha,
+        va,
+        pad_pt,
+        font_family,
+    )
+}
+
+/// Full styled + rotation-aware variant of [`clip_arrow_tail_to_text_bbox`].
+///
+/// Transforms the arrow ray `(sx, sy) -> (tx, ty)` into the text box's local coordinate frame
+/// rotated by `-rotation_deg` around `(sx, sy)` (screen Y-down CW-positive convention, matching
+/// SVG `rotate(deg, x, y)`), clips against the padded axis-aligned box measured with `bold`,
+/// `italic`, `linespacing`, and `font_family`, and maps the exit point back to canvas space.
+#[allow(clippy::too_many_arguments)]
+pub fn clip_arrow_tail_to_text_bbox_styled(
+    sx: f64,
+    sy: f64,
+    tx: f64,
+    ty: f64,
+    text: &str,
+    font_size: f64,
+    bold: bool,
+    italic: bool,
+    linespacing: Option<f64>,
+    rotation_deg: f64,
+    ha: TextAlign,
+    va: TextVAlign,
+    pad_pt: f64,
+    font_family: &str,
+) -> (f64, f64) {
     if text.trim().is_empty()
         || !sx.is_finite()
         || !sy.is_finite()
@@ -360,42 +421,58 @@ pub fn clip_arrow_tail_to_text_bbox_for_family(
     } else {
         9.0
     };
+    let ls = linespacing
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(DEFAULT_LINESPACING);
     let pad = if pad_pt.is_finite() && pad_pt >= 0.0 {
         pad_pt
     } else {
         2.5
     };
-    let (tw, th) = measure_text_size_for_family(text, fs, false, font_family);
+    let (tw, th) = measure_text_size_for_family_styled(text, fs, bold, italic, ls, font_family);
     let n_lines = text.split('\n').count().max(1);
     let (x0, x1) = match ha {
-        TextAlign::Left => (sx, sx + tw),
-        TextAlign::Center => (sx - 0.5 * tw, sx + 0.5 * tw),
-        TextAlign::Right => (sx - tw, sx),
+        TextAlign::Left => (0.0, tw),
+        TextAlign::Center => (-0.5 * tw, 0.5 * tw),
+        TextAlign::Right => (-tw, 0.0),
     };
-    let cy = valign_center_y(sy, va, fs, n_lines);
-    let y0 = cy - 0.5 * th;
-    let y1 = cy + 0.5 * th;
+    let cy_off = valign_center_y_with_linespacing(0.0, va, fs, n_lines, ls);
+    let y0 = cy_off - 0.5 * th;
+    let y1 = cy_off + 0.5 * th;
 
     let min_x = x0 - pad;
     let max_x = x1 + pad;
     let min_y = y0 - pad;
     let max_y = y1 + pad;
 
-    let (t_enter_x, t_exit_x) = if dx.abs() > 1e-12 {
-        let a = (min_x - sx) / dx;
-        let b = (max_x - sx) / dx;
+    // Rotate ray direction (dx, dy) into the text box's unrotated local frame around (sx, sy).
+    let rot = if rotation_deg.is_finite() && rotation_deg.abs() > 1e-6 {
+        rotation_deg
+    } else {
+        0.0
+    };
+    let (ldx, ldy) = if rot != 0.0 {
+        let (sin_r, cos_r) = rot.to_radians().sin_cos();
+        (dx * cos_r + dy * sin_r, -dx * sin_r + dy * cos_r)
+    } else {
+        (dx, dy)
+    };
+
+    let (t_enter_x, t_exit_x) = if ldx.abs() > 1e-12 {
+        let a = min_x / ldx;
+        let b = max_x / ldx;
         (a.min(b), a.max(b))
-    } else if sx < min_x || sx > max_x {
+    } else if 0.0 < min_x || 0.0 > max_x {
         return (sx, sy);
     } else {
         (f64::NEG_INFINITY, f64::INFINITY)
     };
 
-    let (t_enter_y, t_exit_y) = if dy.abs() > 1e-12 {
-        let a = (min_y - sy) / dy;
-        let b = (max_y - sy) / dy;
+    let (t_enter_y, t_exit_y) = if ldy.abs() > 1e-12 {
+        let a = min_y / ldy;
+        let b = max_y / ldy;
         (a.min(b), a.max(b))
-    } else if sy < min_y || sy > max_y {
+    } else if 0.0 < min_y || 0.0 > max_y {
         return (sx, sy);
     } else {
         (f64::NEG_INFINITY, f64::INFINITY)
@@ -414,6 +491,92 @@ pub fn clip_arrow_tail_to_text_bbox_for_family(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clip_arrow_tail_respects_rotation_and_style() {
+        let (tw, th) = measure_text_size_for_family_styled(
+            "WWWWWW",
+            16.0,
+            false,
+            false,
+            DEFAULT_LINESPACING,
+            "",
+        );
+        assert!(tw > th * 2.5, "expected wide string: tw={tw}, th={th}");
+
+        // Arrow pointing straight up in screen Y-down (sx=100, sy=200 -> tx=100, ty=50)
+        let (x0, y0) = clip_arrow_tail_to_text_bbox_styled(
+            100.0,
+            200.0,
+            100.0,
+            50.0,
+            "WWWWWW",
+            16.0,
+            false,
+            false,
+            None,
+            0.0,
+            TextAlign::Center,
+            TextVAlign::Center,
+            3.5,
+            "",
+        );
+        // Unrotated: exits top edge at y = sy - (0.5 * th + pad)
+        assert!((x0 - 100.0).abs() < 1e-6);
+        assert!((y0 - (200.0 - (0.5 * th + 3.5))).abs() < 1e-4);
+
+        // Rotated -90 deg (Matplotlib rotation=+90 CCW): exits top edge at y = sy - (0.5 * tw + pad)
+        let (x90, y90) = clip_arrow_tail_to_text_bbox_styled(
+            100.0,
+            200.0,
+            100.0,
+            50.0,
+            "WWWWWW",
+            16.0,
+            false,
+            false,
+            None,
+            -90.0,
+            TextAlign::Center,
+            TextVAlign::Center,
+            3.5,
+            "",
+        );
+        assert!((x90 - 100.0).abs() < 1e-6);
+        assert!(
+            (y90 - (200.0 - (0.5 * tw + 3.5))).abs() < 1e-4,
+            "expected y90={}, got {y90}",
+            200.0 - (0.5 * tw + 3.5)
+        );
+        assert!(
+            y90 < y0 - 20.0,
+            "rotated clip should sit well above unrotated clip"
+        );
+
+        // Diagonal 45 deg rotated box: ray pointing along rotated text long axis (-45 deg -> up-right)
+        let (x45, y45) = clip_arrow_tail_to_text_bbox_styled(
+            100.0,
+            200.0,
+            200.0,
+            100.0,
+            "WWWWWW",
+            16.0,
+            false,
+            false,
+            None,
+            -45.0,
+            TextAlign::Center,
+            TextVAlign::Center,
+            3.5,
+            "",
+        );
+        let dist45 = (x45 - 100.0).hypot(y45 - 200.0);
+        assert!(
+            (dist45 - (0.5 * tw + 3.5)).abs() < 1e-4,
+            "expected diagonal exit dist {}, got {dist45}",
+            0.5 * tw + 3.5
+        );
+    }
 
     #[test]
     fn unit_conversions_match_contract() {

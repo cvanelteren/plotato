@@ -408,6 +408,19 @@ def _parse_style_spec(spec: Any, default_name: str) -> tuple[str, dict[str, floa
     return name, params
 
 
+_BBOX_VISUAL_KEYS = (
+    "bbox_facecolor",
+    "bbox_edgecolor",
+    "bbox_pad",
+    "bbox_radius_pt",
+    "bbox_linewidth",
+)
+
+
+def _has_visual_bbox(norm_bbox: Mapping[str, Any]) -> bool:
+    return any(norm_bbox.get(k) is not None for k in _BBOX_VISUAL_KEYS)
+
+
 def _normalize_bbox_kw(
     bbox_kw: Mapping[str, Any] | None, *, fontsize: float | None = None
 ) -> dict[str, Any]:
@@ -418,6 +431,7 @@ def _normalize_bbox_kw(
 
     for direct_key in (
         "rotation_deg",
+        "italic",
         "border_color",
         "border_width",
         "bbox_facecolor",
@@ -428,7 +442,10 @@ def _normalize_bbox_kw(
     ):
         if direct_key in bbox_kw and bbox_kw[direct_key] is not None:
             val = bbox_kw[direct_key]
-            if direct_key in (
+            if direct_key == "italic":
+                if bool(val):
+                    out[direct_key] = True
+            elif direct_key in (
                 "rotation_deg",
                 "border_width",
                 "bbox_pad",
@@ -620,10 +637,11 @@ def _estimate_rust_text_size_pt(
     fs_pt: float,
     *,
     bold: bool = False,
+    italic: bool = False,
     linespacing: float | None = None,
     font_family: str = "",
 ) -> tuple[float, float]:
-    """Match `crates/plotato-style/src/lib.rs` `measure_text_size_for_family_with_linespacing`."""
+    """Match `crates/plotato-style/src/lib.rs` `measure_text_size_for_family_styled`."""
     try:
         from ._plotato import measure_text_size_pt
 
@@ -633,7 +651,12 @@ def _estimate_rust_text_size_pt(
             else None
         )
         w, h = measure_text_size_pt(
-            text_str, float(fs_pt), bool(bold), ls_arg, str(font_family)
+            text_str,
+            float(fs_pt),
+            bool(bold),
+            ls_arg,
+            str(font_family),
+            bool(italic),
         )
         return (float(w), float(h))
     except Exception:
@@ -645,7 +668,7 @@ def _estimate_rust_text_size_pt(
     ls = (
         float(linespacing)
         if (linespacing is not None and float(linespacing) > 0.0)
-        else 1.25
+        else 1.22
     )
     narrow = frozenset("ilI!|.,:;' ")
     med_narrow = frozenset("fjrt()[]-")
@@ -717,7 +740,10 @@ def _clip_polyline_start_to_text_bbox(
     ha: str,
     va: str,
     sy_sign: float,
+    sx_sign: float = 1.0,
     bold: bool = False,
+    italic: bool = False,
+    rotation_deg: float = 0.0,
     linespacing: float | None = None,
     pad_pt: float = 2.5,
     font_family: str = "",
@@ -729,6 +755,7 @@ def _clip_polyline_start_to_text_bbox(
         text_str,
         fs_pt,
         bold=bold,
+        italic=italic,
         linespacing=linespacing,
         font_family=font_family,
     )
@@ -738,31 +765,58 @@ def _clip_polyline_start_to_text_bbox(
     p0 = pts_pt[0]
     ha_k = ha.strip().lower()
     if ha_k in ("center", "c"):
-        bx0 = float(p0[0]) - 0.5 * text_w - pad_pt
-        bx1 = float(p0[0]) + 0.5 * text_w + pad_pt
+        min_x = -0.5 * text_w - pad_pt
+        max_x = 0.5 * text_w + pad_pt
     elif ha_k in ("right", "r"):
-        bx0 = float(p0[0]) - text_w - pad_pt
-        bx1 = float(p0[0]) + pad_pt
+        min_x = -text_w - pad_pt
+        max_x = pad_pt
     else:  # left
-        bx0 = float(p0[0]) - pad_pt
-        bx1 = float(p0[0]) + text_w + pad_pt
+        min_x = -pad_pt
+        max_x = text_w + pad_pt
 
-    up = 1.0 if sy_sign >= 0.0 else -1.0
+    # Match Rust `valign_center_y_with_linespacing(0.0, va, fs_pt, n_lines, ls)` in screen Y-down
+    n_lines = max(1, len(text_str.split("\n")))
+    ls = (
+        float(linespacing)
+        if (linespacing is not None and float(linespacing) > 0.0)
+        else 1.22
+    )
+    line_height = float(fs_pt) * ls
+    total_h = float(n_lines) * line_height
     va_k = va.strip().lower()
     if va_k in ("center", "c", "center_baseline"):
-        by0 = float(p0[1]) - 0.5 * text_h - pad_pt
-        by1 = float(p0[1]) + 0.5 * text_h + pad_pt
+        cy_off = 0.0
     elif va_k in ("top", "t"):
-        y_a = float(p0[1]) + up * pad_pt
-        y_b = float(p0[1]) - up * (text_h + pad_pt)
-        by0, by1 = (min(y_a, y_b), max(y_a, y_b))
-    else:  # bottom / baseline
-        y_a = float(p0[1]) - up * pad_pt
-        y_b = float(p0[1]) + up * (text_h + pad_pt)
-        by0, by1 = (min(y_a, y_b), max(y_a, y_b))
+        cy_off = 0.5 * total_h
+    elif va_k == "baseline":
+        cy_off = -0.34 * float(fs_pt) - 0.5 * float(max(0, n_lines - 1)) * line_height
+    else:  # bottom
+        cy_off = -0.5 * total_h
+    min_y = cy_off - 0.5 * text_h - pad_pt
+    max_y = cy_off + 0.5 * text_h + pad_pt
+
+    x_dir = 1.0 if sx_sign >= 0.0 else -1.0
+    y_down_dir = -1.0 if sy_sign >= 0.0 else 1.0
+    rot = float(rotation_deg) if math.isfinite(float(rotation_deg)) else 0.0
+    use_rot = abs(rot) > 1e-6
+    if use_rot:
+        rad_r = math.radians(rot)
+        sin_r = math.sin(rad_r)
+        cos_r = math.cos(rad_r)
+    else:
+        sin_r = 0.0
+        cos_r = 1.0
 
     def _inside(pt: np.ndarray) -> bool:
-        return bx0 <= float(pt[0]) <= bx1 and by0 <= float(pt[1]) <= by1
+        dx_scr = (float(pt[0]) - float(p0[0])) * x_dir
+        dy_scr = (float(pt[1]) - float(p0[1])) * y_down_dir
+        if use_rot:
+            lx = dx_scr * cos_r + dy_scr * sin_r
+            ly = -dx_scr * sin_r + dy_scr * cos_r
+        else:
+            lx = dx_scr
+            ly = dy_scr
+        return min_x <= lx <= max_x and min_y <= ly <= max_y
 
     if not _inside(pts_pt[0]):
         return 0.0
@@ -843,7 +897,15 @@ def _compute_custom_arrow_geometry(
     eff_custom_va = va if va is not None else "bottom"
     eff_custom_fs = eff_fs if eff_fs is not None else 9.0
     eff_custom_bold = _is_bold_font_weight(font_weight)
-    eff_custom_pad = float(norm_bbox.get("bbox_pad", 3.0)) + 1.5 if norm_bbox else 2.5
+    eff_custom_italic = bool(norm_bbox.get("italic", False))
+    eff_custom_rot_deg = float(norm_bbox.get("rotation_deg", 0.0) or 0.0)
+    if _has_visual_bbox(norm_bbox):
+        bbox_lw = float(norm_bbox.get("bbox_linewidth") or 0.0)
+        eff_custom_pad = float(norm_bbox.get("bbox_pad", 3.0)) + max(
+            1.5, 0.5 * bbox_lw + 1.0
+        )
+    else:
+        eff_custom_pad = 2.5
 
     shaft_data: np.ndarray | None = None
     end_head_data: np.ndarray | None = None
@@ -861,7 +923,10 @@ def _compute_custom_arrow_geometry(
                     ha=eff_custom_align,
                     va=eff_custom_va,
                     sy_sign=sy,
+                    sx_sign=sx,
                     bold=eff_custom_bold,
+                    italic=eff_custom_italic,
+                    rotation_deg=eff_custom_rot_deg,
                     linespacing=linespacing,
                     pad_pt=eff_custom_pad,
                     font_family=font_family,
@@ -907,7 +972,10 @@ def _compute_custom_arrow_geometry(
                     ha=eff_custom_align,
                     va=eff_custom_va,
                     sy_sign=sy,
+                    sx_sign=sx,
                     bold=eff_custom_bold,
+                    italic=eff_custom_italic,
+                    rotation_deg=eff_custom_rot_deg,
                     linespacing=linespacing,
                     pad_pt=eff_custom_pad,
                     font_family=font_family,
@@ -1286,8 +1354,11 @@ def draw_styled_arrow(
         if needs_separate_text and text_str is not None:
             eff_clip_ha = ha if ha is not None else "left"
             eff_clip_va = va if va is not None else "bottom"
-            if norm_bbox:
-                clip_pad: float | None = float(norm_bbox.get("bbox_pad", 3.0)) + 1.5
+            if _has_visual_bbox(norm_bbox):
+                bbox_lw = float(norm_bbox.get("bbox_linewidth") or 0.0)
+                clip_pad: float | None = float(norm_bbox.get("bbox_pad", 3.0)) + max(
+                    1.5, 0.5 * bbox_lw + 1.0
+                )
             else:
                 clip_pad = None
             ax._handle.add_arrow(
@@ -1305,6 +1376,10 @@ def draw_styled_arrow(
                 clip_ha=eff_clip_ha,
                 clip_va=eff_clip_va,
                 clip_pad_pt=clip_pad,
+                clip_rotation_deg=norm_bbox.get("rotation_deg"),
+                clip_bold=_is_bold_font_weight(font_weight),
+                clip_italic=bool(norm_bbox.get("italic", False)),
+                clip_linespacing=linespacing,
             )
             ax._handle.add_annotation(
                 ax._id,

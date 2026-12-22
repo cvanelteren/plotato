@@ -117,6 +117,7 @@ fn push_annotation(
         bbox_pad: 0.0,
         bbox_radius_pt: None,
         bbox_linewidth: None,
+        italic: false,
     });
 }
 
@@ -469,6 +470,7 @@ pub fn apply_chord(
             edgewidth: ribbon_ew,
             alpha: ribbon_alpha,
             hatch: HatchPattern::None,
+            zorder: None,
         });
         chord_count += 1;
     };
@@ -552,6 +554,7 @@ pub fn apply_chord(
                 edgewidth: arc_ew,
                 alpha: arc_alpha,
                 hatch: HatchPattern::None,
+                zorder: None,
             });
         }
     }
@@ -1161,6 +1164,7 @@ pub fn apply_radar(
             edgewidth: 0.0,
             alpha: bg_alpha,
             hatch: HatchPattern::None,
+            zorder: None,
         });
     }
 
@@ -1316,6 +1320,7 @@ pub fn apply_radar(
                 edgewidth: 0.0,
                 alpha: fill_alpha,
                 hatch: HatchPattern::None,
+                zorder: None,
             });
         }
 

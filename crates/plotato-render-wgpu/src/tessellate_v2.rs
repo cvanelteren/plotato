@@ -19,7 +19,7 @@ use plotato_geo::{
 use plotato_layout::{AxesLayout, Rect, TwinAxisLayout, resolve_spine_coord};
 use plotato_style::{
     Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, TextVAlign, Theme,
-    TickDirection, clip_arrow_tail_to_text_bbox_for_family, estimate_text_size,
+    TickDirection, clip_arrow_tail_to_text_bbox_styled, estimate_text_size,
 };
 
 use crate::WgpuError;
@@ -434,15 +434,7 @@ pub(crate) fn tessellate_shape_patches_2d(
 ) {
     let shapes: Vec<PatchSpec> = patches
         .iter()
-        .filter(|p| {
-            !matches!(
-                p,
-                PatchSpec::HSpan { .. }
-                    | PatchSpec::VSpan { .. }
-                    | PatchSpec::HLine { .. }
-                    | PatchSpec::VLine { .. }
-            )
-        })
+        .filter(|p| p.zorder().is_none() && !p.is_reference())
         .cloned()
         .collect();
     if !shapes.is_empty() {
@@ -590,6 +582,7 @@ pub(crate) fn tessellate_patches_2d(
                 edgewidth,
                 alpha,
                 hatch,
+                ..
             } => {
                 if let (Some((x0, y0)), Some((x1, y1))) = (
                     mapper.map_point(*x, *y),
@@ -629,6 +622,7 @@ pub(crate) fn tessellate_patches_2d(
                 edgewidth,
                 alpha,
                 hatch,
+                ..
             } => {
                 if !cx.is_finite() || !cy.is_finite() || !radius.is_finite() || *radius <= 0.0 {
                     continue;
@@ -669,6 +663,7 @@ pub(crate) fn tessellate_patches_2d(
                 edgewidth,
                 alpha,
                 hatch,
+                ..
             } => {
                 let mut pts = Vec::with_capacity(points.len() + 1);
                 let mut ok = true;
@@ -710,6 +705,11 @@ pub(crate) fn tessellate_patches_2d(
                 clip_ha,
                 clip_va,
                 clip_pad_pt,
+                clip_rotation_deg,
+                clip_bold,
+                clip_italic,
+                clip_linespacing,
+                ..
             } => {
                 if let (Some((tx, ty)), Some((sx, sy))) = (
                     mapper.map_point(*x, *y),
@@ -740,13 +740,17 @@ pub(crate) fn tessellate_patches_2d(
                         let eff_va = clip_va.unwrap_or(TextVAlign::Center);
                         let eff_pad = clip_pad_pt.map(|p| p + 1.5).unwrap_or(2.5);
                         let font_stack = theme.font_family_stack();
-                        (csx, csy) = clip_arrow_tail_to_text_bbox_for_family(
+                        (csx, csy) = clip_arrow_tail_to_text_bbox_styled(
                             sx,
                             sy,
                             tx,
                             ty,
                             ctext,
                             font_size.unwrap_or(theme.font_size),
+                            *clip_bold,
+                            *clip_italic,
+                            *clip_linespacing,
+                            clip_rotation_deg.unwrap_or(0.0),
                             eff_ha,
                             eff_va,
                             eff_pad,
@@ -793,6 +797,7 @@ pub(crate) fn tessellate_patches_2d(
                             border_width_pt: 0.0,
                             bbox: None,
                             linespacing: None,
+                            italic: false,
                         });
                     }
                 }
@@ -899,6 +904,7 @@ pub(crate) fn tessellate_twin_x_chrome(
                 border_width_pt: 0.0,
                 bbox: None,
                 linespacing: None,
+                italic: false,
             });
         }
     }
@@ -1021,6 +1027,7 @@ pub(crate) fn tessellate_twin_y_chrome(
                 border_width_pt: 0.0,
                 bbox: None,
                 linespacing: None,
+                italic: false,
             });
         }
     }
@@ -1285,6 +1292,7 @@ pub(crate) fn tessellate_pie(
                 border_width_pt: 0.0,
                 bbox: None,
                 linespacing: None,
+                italic: false,
             });
         }
 
@@ -1310,6 +1318,7 @@ pub(crate) fn tessellate_pie(
                 border_width_pt: 0.0,
                 bbox: None,
                 linespacing: None,
+                italic: false,
             });
         }
 
@@ -2431,6 +2440,7 @@ pub(crate) fn tessellate_axes_polar(
             border_width_pt: 0.0,
             bbox: None,
             linespacing: None,
+            italic: false,
         });
     }
 
@@ -2506,6 +2516,7 @@ pub(crate) fn tessellate_axes_polar(
             border_width_pt: 0.0,
             bbox: None,
             linespacing: None,
+            italic: false,
         });
     }
 
@@ -2530,6 +2541,7 @@ pub(crate) fn tessellate_axes_polar(
             border_width_pt: 0.0,
             bbox: None,
             linespacing: None,
+            italic: false,
         });
     }
     if let Some(rl) = polar
@@ -2558,6 +2570,7 @@ pub(crate) fn tessellate_axes_polar(
             border_width_pt: 0.0,
             bbox: None,
             linespacing: None,
+            italic: false,
         });
     }
     sb.flush_2d();
@@ -4387,6 +4400,7 @@ pub(crate) fn tessellate_axes_geo(
                 border_width_pt: 0.0,
                 bbox: None,
                 linespacing: None,
+                italic: false,
             });
         }
     }

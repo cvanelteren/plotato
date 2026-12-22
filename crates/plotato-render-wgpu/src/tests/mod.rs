@@ -146,6 +146,7 @@ fn multi_subplot_all_12_2d_series_and_guides() {
             bbox_pad: 0.0,
             bbox_radius_pt: None,
             bbox_linewidth: None,
+            italic: false,
         });
     }
 
@@ -1632,6 +1633,7 @@ fn twin_axes_panels_hexbin_stem_pie_streamplot_patches_and_mathtext() {
             edgewidth: 0.6,
             alpha: 0.5,
             hatch: HatchPattern::None,
+            zorder: None,
         });
         ax.add_patch(PatchSpec::Circle {
             cx: 1.0,
@@ -1642,6 +1644,7 @@ fn twin_axes_panels_hexbin_stem_pie_streamplot_patches_and_mathtext() {
             edgewidth: 0.6,
             alpha: 0.6,
             hatch: HatchPattern::None,
+            zorder: None,
         });
         ax.add_patch(PatchSpec::Polygon {
             points: vec![[3.8, 2.8], [4.6, 3.6], [4.2, 3.9], [3.5, 3.4]],
@@ -1650,6 +1653,7 @@ fn twin_axes_panels_hexbin_stem_pie_streamplot_patches_and_mathtext() {
             edgewidth: 0.6,
             alpha: 0.5,
             hatch: HatchPattern::None,
+            zorder: None,
         });
         ax.add_patch(PatchSpec::Arrow {
             x: 3.5,
@@ -1665,6 +1669,11 @@ fn twin_axes_panels_hexbin_stem_pie_streamplot_patches_and_mathtext() {
             clip_ha: None,
             clip_va: None,
             clip_pad_pt: None,
+            zorder: None,
+            clip_rotation_deg: None,
+            clip_bold: false,
+            clip_italic: false,
+            clip_linespacing: None,
         });
     }
 
@@ -2295,6 +2304,7 @@ fn hatch_patterns_all_7_variants_rect_and_polygon_strict_clipping() {
             edgewidth: 0.6,
             alpha: 1.0,
             hatch: HatchPattern::Plus,
+            zorder: None,
         });
         ax.add_patch(PatchSpec::Circle {
             cx: 1.7,
@@ -2305,6 +2315,7 @@ fn hatch_patterns_all_7_variants_rect_and_polygon_strict_clipping() {
             edgewidth: 0.6,
             alpha: 1.0,
             hatch: HatchPattern::Dots,
+            zorder: None,
         });
         ax.add_patch(PatchSpec::Polygon {
             points: vec![[3.1, 2.0], [3.9, 2.2], [3.7, 3.2], [3.0, 2.9]],
@@ -2313,6 +2324,7 @@ fn hatch_patterns_all_7_variants_rect_and_polygon_strict_clipping() {
             edgewidth: 0.6,
             alpha: 1.0,
             hatch: HatchPattern::Slash,
+            zorder: None,
         });
     }
 
@@ -3294,6 +3306,7 @@ fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_grid
             bbox_pad: 3.0,
             bbox_radius_pt: None,
             bbox_linewidth: None,
+            italic: false,
         });
     }
 
@@ -4192,6 +4205,7 @@ fn alignment_wave1_renderer_fixes_wgpu() {
         bbox_pad: 0.0,
         bbox_radius_pt: None,
         bbox_linewidth: None,
+        italic: false,
     });
     let title_layout = solve_layout(&title_fig).unwrap();
     let title_scene = SceneCache::build(&title_fig, &title_layout).unwrap();
@@ -5374,6 +5388,7 @@ fn custom_dash_capstyle_contour_linestyles_rounded_bbox_and_hline_over_quadmesh_
         bbox_pad: 3.0,
         bbox_radius_pt: Some(4.0),
         bbox_linewidth: Some(1.2),
+        italic: false,
     });
     fig_mesh.axes[0].series.push(SeriesSpec::Contour {
         x: vec![0.0, 1.0, 2.0],

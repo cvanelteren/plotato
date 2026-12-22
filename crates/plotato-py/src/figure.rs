@@ -5897,7 +5897,8 @@ impl FigureHandle {
         bbox_edgecolor = None,
         bbox_pad = None,
         bbox_radius_pt = None,
-        bbox_linewidth = None
+        bbox_linewidth = None,
+        italic = false
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_figure_annotation(
@@ -5919,6 +5920,7 @@ impl FigureHandle {
         bbox_pad: Option<f64>,
         bbox_radius_pt: Option<f64>,
         bbox_linewidth: Option<f64>,
+        italic: bool,
     ) -> PyResult<()> {
         let cycle = &self.spec.theme.cycle;
         let col = color
@@ -5981,6 +5983,7 @@ impl FigureHandle {
             bbox_pad: bbox_pad.unwrap_or(0.0),
             bbox_radius_pt,
             bbox_linewidth,
+            italic,
         });
         Ok(())
     }
@@ -6004,7 +6007,8 @@ impl FigureHandle {
         bbox_edgecolor = None,
         bbox_pad = None,
         bbox_radius_pt = None,
-        bbox_linewidth = None
+        bbox_linewidth = None,
+        italic = false
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_annotation(
@@ -6028,6 +6032,7 @@ impl FigureHandle {
         bbox_pad: Option<f64>,
         bbox_radius_pt: Option<f64>,
         bbox_linewidth: Option<f64>,
+        italic: bool,
     ) -> PyResult<()> {
         let cycle = self
             .axes_ref(axes_id)?
@@ -6096,6 +6101,7 @@ impl FigureHandle {
             bbox_pad: bbox_pad.unwrap_or(0.0),
             bbox_radius_pt,
             bbox_linewidth,
+            italic,
         });
         Ok(())
     }
@@ -7177,7 +7183,8 @@ impl FigureHandle {
         edgecolor = None,
         edgewidth = None,
         alpha = 1.0,
-        hatch = None
+        hatch = None,
+        zorder = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_rect(
@@ -7192,6 +7199,7 @@ impl FigureHandle {
         edgewidth: Option<f64>,
         alpha: f32,
         hatch: Option<&str>,
+        zorder: Option<i32>,
     ) -> PyResult<()> {
         let fc = self.resolve_axes_color(axes_id, facecolor)?;
         let cycle = self
@@ -7220,6 +7228,7 @@ impl FigureHandle {
             edgewidth: ew,
             alpha,
             hatch: ht,
+            zorder,
         });
         Ok(())
     }
@@ -7233,7 +7242,8 @@ impl FigureHandle {
         edgecolor = None,
         edgewidth = None,
         alpha = 1.0,
-        hatch = None
+        hatch = None,
+        zorder = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_circle(
@@ -7247,6 +7257,7 @@ impl FigureHandle {
         edgewidth: Option<f64>,
         alpha: f32,
         hatch: Option<&str>,
+        zorder: Option<i32>,
     ) -> PyResult<()> {
         let fc = self.resolve_axes_color(axes_id, facecolor)?;
         let cycle = self
@@ -7274,6 +7285,7 @@ impl FigureHandle {
             edgewidth: ew,
             alpha,
             hatch: ht,
+            zorder,
         });
         Ok(())
     }
@@ -7285,7 +7297,8 @@ impl FigureHandle {
         edgecolor = None,
         edgewidth = None,
         alpha = 1.0,
-        hatch = None
+        hatch = None,
+        zorder = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_polygon(
@@ -7297,6 +7310,7 @@ impl FigureHandle {
         edgewidth: Option<f64>,
         alpha: f32,
         hatch: Option<&str>,
+        zorder: Option<i32>,
     ) -> PyResult<()> {
         let pts = extract_points_2d(points)?;
         let fc = self.resolve_axes_color(axes_id, facecolor)?;
@@ -7323,6 +7337,7 @@ impl FigureHandle {
             edgewidth: ew,
             alpha,
             hatch: ht,
+            zorder,
         });
         Ok(())
     }
@@ -7341,7 +7356,12 @@ impl FigureHandle {
         clip_text = None,
         clip_ha = None,
         clip_va = None,
-        clip_pad_pt = None
+        clip_pad_pt = None,
+        zorder = None,
+        clip_rotation_deg = None,
+        clip_bold = false,
+        clip_italic = false,
+        clip_linespacing = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_arrow(
@@ -7360,11 +7380,19 @@ impl FigureHandle {
         clip_ha: Option<&str>,
         clip_va: Option<&str>,
         clip_pad_pt: Option<f64>,
+        zorder: Option<i32>,
+        clip_rotation_deg: Option<f64>,
+        clip_bold: bool,
+        clip_italic: bool,
+        clip_linespacing: Option<f64>,
     ) -> PyResult<()> {
         let parsed_clip_ha = clip_ha.map(parse_text_align).transpose()?;
         let parsed_clip_va = clip_va.map(parse_text_valign).transpose()?;
         if let Some(pad) = clip_pad_pt {
             ensure_non_negative_finite(pad, "clip_pad_pt")?;
+        }
+        if let Some(ls) = clip_linespacing {
+            ensure_positive_finite(ls, "clip_linespacing")?;
         }
         let cycle = self
             .axes_ref(axes_id)?
@@ -7392,6 +7420,11 @@ impl FigureHandle {
             clip_ha: parsed_clip_ha,
             clip_va: parsed_clip_va,
             clip_pad_pt,
+            zorder,
+            clip_rotation_deg,
+            clip_bold,
+            clip_italic,
+            clip_linespacing,
         });
         Ok(())
     }

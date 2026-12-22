@@ -1335,6 +1335,7 @@ mod tests {
                 bbox_pad: 0.0,
                 bbox_radius_pt: None,
                 bbox_linewidth: None,
+                italic: false,
             });
             // Rounded bbox + arrow pair (matching ax.annotate(..., bbox=..., arrowprops=...))
             ax.add_patch(PatchSpec::Arrow {
@@ -1351,6 +1352,11 @@ mod tests {
                 clip_ha: Some(TextAlign::Left),
                 clip_va: Some(TextVAlign::Center),
                 clip_pad_pt: Some(3.0),
+                clip_rotation_deg: None,
+                clip_bold: false,
+                clip_italic: false,
+                clip_linespacing: None,
+                zorder: None,
             });
             ax.add_annotation(AnnotationSpec {
                 text: "Resonance\n$\\omega_0 = 1.5$".into(),
@@ -1371,6 +1377,7 @@ mod tests {
                 bbox_pad: 3.0,
                 bbox_radius_pt: Some(4.0),
                 bbox_linewidth: Some(0.9),
+                italic: false,
             });
             // Axes-fraction rotated bbox annotation
             ax.add_annotation(AnnotationSpec {
@@ -1392,6 +1399,7 @@ mod tests {
                 bbox_pad: 2.5,
                 bbox_radius_pt: Some(0.0),
                 bbox_linewidth: Some(0.8),
+                italic: false,
             });
         }
         // Figure-fraction annotation
@@ -1414,6 +1422,7 @@ mod tests {
             bbox_pad: 2.0,
             bbox_radius_pt: Some(2.0),
             bbox_linewidth: Some(0.6),
+            italic: false,
         });
         assert_direct_matches_svg_fallback("annotations_bbox_arrows", &fig_ann, dpi, 0.95);
 
@@ -1496,6 +1505,7 @@ mod tests {
                 edgewidth: 1.2,
                 alpha: 0.75,
                 hatch: HatchPattern::None,
+                zorder: None,
             });
             ax.add_patch(PatchSpec::Circle {
                 cx: 4.0,
@@ -1506,6 +1516,7 @@ mod tests {
                 edgewidth: 1.1,
                 alpha: 0.75,
                 hatch: HatchPattern::None,
+                zorder: None,
             });
             ax.add_patch(PatchSpec::Polygon {
                 points: vec![[6.0, 2.8], [7.2, 4.4], [8.4, 3.1]],
@@ -1514,6 +1525,7 @@ mod tests {
                 edgewidth: 1.0,
                 alpha: 0.8,
                 hatch: HatchPattern::None,
+                zorder: None,
             });
             ax.add_patch(PatchSpec::Arrow {
                 x: 4.0,
@@ -1529,6 +1541,11 @@ mod tests {
                 clip_ha: None,
                 clip_va: None,
                 clip_pad_pt: None,
+                clip_rotation_deg: None,
+                clip_bold: false,
+                clip_italic: false,
+                clip_linespacing: None,
+                zorder: None,
             });
         }
         assert_direct_matches_svg_fallback("patches_and_quadmesh_zorder", &fig_patches, dpi, 0.95);
@@ -1583,6 +1600,7 @@ mod tests {
                 bbox_pad: 0.0,
                 bbox_radius_pt: None,
                 bbox_linewidth: None,
+                italic: false,
             });
             ax.twin_x = Some(Box::new(tx));
 
@@ -1659,6 +1677,11 @@ mod tests {
                 clip_ha: None,
                 clip_va: None,
                 clip_pad_pt: None,
+                clip_rotation_deg: None,
+                clip_bold: false,
+                clip_italic: false,
+                clip_linespacing: None,
+                zorder: None,
             });
             ax.add_annotation(AnnotationSpec {
                 text: "Margin".into(),
@@ -1679,6 +1702,7 @@ mod tests {
                 bbox_pad: 0.0,
                 bbox_radius_pt: None,
                 bbox_linewidth: None,
+                italic: false,
             });
             // NaN patch coordinates must be silently skipped without panicking
             ax.add_patch(PatchSpec::HLine {
@@ -1726,6 +1750,7 @@ mod tests {
                 edgewidth: 0.0,
                 alpha: 1.0,
                 hatch: HatchPattern::None,
+                zorder: None,
             });
             ax.add_patch(PatchSpec::Polygon {
                 points: vec![[f64::NAN, 1.0], [1.0, 2.0]],
@@ -1734,6 +1759,7 @@ mod tests {
                 edgewidth: 0.0,
                 alpha: 1.0,
                 hatch: HatchPattern::None,
+                zorder: None,
             });
             ax.add_patch(PatchSpec::Arrow {
                 x: f64::NAN,
@@ -1749,6 +1775,11 @@ mod tests {
                 clip_ha: None,
                 clip_va: None,
                 clip_pad_pt: None,
+                clip_rotation_deg: None,
+                clip_bold: false,
+                clip_italic: false,
+                clip_linespacing: None,
+                zorder: None,
             });
         }
         assert_direct_matches_svg_fallback("font_stack_clipped_nan_patches", &fig_edge, dpi, 0.95);
@@ -1846,6 +1877,11 @@ mod tests {
                     clip_ha: None,
                     clip_va: None,
                     clip_pad_pt: None,
+                    clip_rotation_deg: None,
+                    clip_bold: false,
+                    clip_italic: false,
+                    clip_linespacing: None,
+                    zorder: None,
                 });
             }
             let layout = solve_layout(&fig).unwrap();
@@ -1899,6 +1935,7 @@ mod tests {
                     bbox_pad: 0.0,
                     bbox_radius_pt: None,
                     bbox_linewidth: None,
+                    italic: false,
                 });
             }
             let lm = solve_layout(&fig_margin).unwrap();
@@ -1936,6 +1973,7 @@ mod tests {
                     bbox_pad: 0.0,
                     bbox_radius_pt: None,
                     bbox_linewidth: None,
+                    italic: false,
                 });
                 ax.add_annotation(AnnotationSpec {
                     text: "BBBBBB".into(),
@@ -1956,6 +1994,7 @@ mod tests {
                     bbox_pad: 5.0,
                     bbox_radius_pt: None,
                     bbox_linewidth: Some(1.0),
+                    italic: false,
                 });
             }
             let layout = solve_layout(&fig).unwrap();
@@ -2215,6 +2254,7 @@ mod tests {
                 bbox_pad: 0.0,
                 bbox_radius_pt: None,
                 bbox_linewidth: None,
+                italic: false,
             });
             if is_twin_y {
                 fig.axes_mut(0).unwrap().twin_y = Some(Box::new(twin));
@@ -2275,6 +2315,7 @@ mod tests {
                 bbox_pad: 2.0,
                 bbox_radius_pt: Some(0.0),
                 bbox_linewidth: Some(1.5),
+                italic: false,
             });
             let layout = solve_layout(&fig).unwrap();
             assert!(crate::cpu_direct::can_render_direct_cpu(&fig, &layout));
@@ -2411,6 +2452,11 @@ mod tests {
                 clip_ha: Some(TextAlign::Left),
                 clip_va: Some(TextVAlign::Center),
                 clip_pad_pt: Some(3.0),
+                clip_rotation_deg: None,
+                clip_bold: false,
+                clip_italic: false,
+                clip_linespacing: None,
+                zorder: None,
             });
             ax.add_annotation(AnnotationSpec {
                 text: "Peak response\n$\\omega_0 = 1.2$".into(),
@@ -2431,6 +2477,7 @@ mod tests {
                 bbox_pad: 3.0,
                 bbox_radius_pt: Some(4.0),
                 bbox_linewidth: Some(0.85),
+                italic: false,
             });
 
             let mut tx = AxesSpec::new(

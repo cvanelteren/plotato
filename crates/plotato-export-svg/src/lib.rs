@@ -261,6 +261,7 @@ mod tests {
             bbox_pad: 0.0,
             bbox_radius_pt: None,
             bbox_linewidth: None,
+            italic: false,
         });
         fig.add_legend(
             GuideTarget::Axes(0),
@@ -1367,6 +1368,7 @@ mod tests {
                 edgewidth: 0.7,
                 alpha: 0.5,
                 hatch: HatchPattern::None,
+                zorder: None,
             });
             ax4.add_patch(PatchSpec::Circle {
                 cx: 1.5,
@@ -1377,6 +1379,7 @@ mod tests {
                 edgewidth: 0.6,
                 alpha: 0.7,
                 hatch: HatchPattern::None,
+                zorder: None,
             });
             ax4.add_patch(PatchSpec::Polygon {
                 points: vec![[3.5, 0.5], [4.5, 0.5], [4.0, 1.5]],
@@ -1385,6 +1388,7 @@ mod tests {
                 edgewidth: 0.6,
                 alpha: 0.7,
                 hatch: HatchPattern::None,
+                zorder: None,
             });
             ax4.add_patch(PatchSpec::Arrow {
                 x: 4.0,
@@ -1400,6 +1404,11 @@ mod tests {
                 clip_ha: None,
                 clip_va: None,
                 clip_pad_pt: None,
+                zorder: None,
+                clip_rotation_deg: None,
+                clip_bold: false,
+                clip_italic: false,
+                clip_linespacing: None,
             });
         }
 
@@ -1407,9 +1416,9 @@ mod tests {
         assert_valid_svg_xml(&svg);
         assert!(svg.contains("30.0%"));
         assert!(svg.contains("45.0%"));
-        assert!(svg.contains(">α</text>"));
-        assert!(svg.contains(">γ</text>"));
-        assert!(svg.contains("Peak Δ E"));
+        assert!(svg.contains("><tspan font-style=\"italic\">α</tspan></text>"));
+        assert!(svg.contains("><tspan font-style=\"italic\">γ</tspan></text>"));
+        assert!(svg.contains("Peak Δ <tspan font-style=\"italic\">E</tspan>"));
     }
 
     #[test]
@@ -1555,6 +1564,7 @@ mod tests {
             bbox_pad: 0.0,
             bbox_radius_pt: None,
             bbox_linewidth: None,
+            italic: false,
         });
         let ax1 = fig.axes_mut(1).unwrap();
         ax1.config.xticks = Some(vec![0.0, 1.0]);
@@ -1576,16 +1586,20 @@ mod tests {
 
         let svg = render_svg(&fig).unwrap();
         assert_valid_svg_xml(&svg);
-        assert!(svg.contains("Energy Δ E = hν &amp; x &lt; 2"));
-        assert!(svg.contains(">α</text>"));
-        assert!(svg.contains("Spectrum λ ≥ 500 nm"));
-        assert!(svg.contains("Time τ₀ (s)"));
+        assert!(svg.contains(
+            "Energy Δ <tspan font-style=\"italic\">E</tspan> = <tspan font-style=\"italic\">hν</tspan> &amp; <tspan font-style=\"italic\">x</tspan> &lt; 2"
+        ));
+        assert!(svg.contains("><tspan font-style=\"italic\">α</tspan></text>"));
+        assert!(svg.contains("Spectrum <tspan font-style=\"italic\">λ</tspan> ≥ 500 nm"));
+        assert!(svg.contains("Time <tspan font-style=\"italic\">τ</tspan>₀ (s)"));
         assert!(svg.contains("Flux Φ (W/m²)"));
-        assert!(svg.contains("Signal σ_(max)") || svg.contains("Signal σ"));
-        assert!(svg.contains(">t₀</text>"));
-        assert!(svg.contains(">t₁</text>"));
-        assert!(svg.contains(">μ ± σ</text>"));
-        assert!(svg.contains("ρ (kg/m³)"));
+        assert!(svg.contains("Signal <tspan font-style=\"italic\">σₘₐₓ</tspan>"));
+        assert!(svg.contains("><tspan font-style=\"italic\">t</tspan>₀</text>"));
+        assert!(svg.contains("><tspan font-style=\"italic\">t</tspan>₁</text>"));
+        assert!(svg.contains(
+            "><tspan font-style=\"italic\">μ</tspan> ± <tspan font-style=\"italic\">σ</tspan></text>"
+        ));
+        assert!(svg.contains("<tspan font-style=\"italic\">ρ</tspan> (kg/m³)"));
         assert!(svg.contains("Legend Ω"));
     }
 
@@ -1721,6 +1735,7 @@ mod tests {
                 edgewidth: 0.7,
                 alpha: 0.8,
                 hatch: HatchPattern::Vertical,
+                zorder: None,
             });
             ax3.add_patch(PatchSpec::Circle {
                 cx: 3.0,
@@ -1731,6 +1746,7 @@ mod tests {
                 edgewidth: 0.7,
                 alpha: 0.8,
                 hatch: HatchPattern::Dots,
+                zorder: None,
             });
             ax3.add_patch(PatchSpec::Polygon {
                 points: vec![[2.5, 0.5], [3.5, 0.5], [3.0, 1.5]],
@@ -1739,6 +1755,7 @@ mod tests {
                 edgewidth: 0.7,
                 alpha: 0.8,
                 hatch: HatchPattern::Slash,
+                zorder: None,
             });
         }
 
@@ -2443,6 +2460,7 @@ mod tests {
                 bbox_pad: 3.0,
                 bbox_radius_pt: None,
                 bbox_linewidth: None,
+                italic: false,
             });
         }
 
@@ -3223,6 +3241,7 @@ mod tests {
             bbox_pad: 0.0,
             bbox_radius_pt: None,
             bbox_linewidth: None,
+            italic: false,
         });
         let title_svg = render_svg(&title_fig).unwrap();
         let ann_pos = title_svg.find("UNDER_TEXT").expect("annotation rendered");
@@ -3316,6 +3335,7 @@ mod tests {
             bbox_pad: 0.0,
             bbox_radius_pt: None,
             bbox_linewidth: None,
+            italic: false,
         });
 
         let svg = render_svg(&fig).expect("multiline SVG should render");
@@ -4137,6 +4157,11 @@ mod tests {
             clip_ha: None,
             clip_va: None,
             clip_pad_pt: None,
+            zorder: None,
+            clip_rotation_deg: None,
+            clip_bold: false,
+            clip_italic: false,
+            clip_linespacing: None,
         });
 
         let mut clipped = unclipped.clone();
@@ -4199,6 +4224,7 @@ mod tests {
             bbox_pad: 3.0,
             bbox_radius_pt: None,
             bbox_linewidth: None,
+            italic: false,
         });
         fig.axes[0].add_patch(plotato_core::PatchSpec::Arrow {
             x: 9.0,
@@ -4214,6 +4240,11 @@ mod tests {
             clip_ha: None, // defaults to Left matching AnnotationSpec
             clip_va: None,
             clip_pad_pt: Some(3.0),
+            zorder: None,
+            clip_rotation_deg: None,
+            clip_bold: false,
+            clip_italic: false,
+            clip_linespacing: None,
         });
 
         let svg = render_svg(&fig).unwrap();
@@ -4453,6 +4484,7 @@ mod tests {
             bbox_pad: 3.0,
             bbox_radius_pt: Some(4.5),
             bbox_linewidth: Some(1.25),
+            italic: false,
         });
 
         // Axes 1: QuadMesh + default-zorder HLine (must draw AFTER QuadMesh!) + Contour with per-level linestyles
@@ -4793,5 +4825,106 @@ mod tests {
             svg.contains("DejaVu Sans Mono"),
             "expected \\mathtt monospace span"
         );
+    }
+
+    #[test]
+    fn tipping_parity_patch_zorder_interleaving_inline_math_italics_and_annotation_italic() {
+        use plotato_core::{AnnotationSpec, PatchSpec, SeriesSpec, StepMode};
+        use plotato_style::{LineStyle, MarkerShape};
+
+        let mut fig = FigureSpec::subplots(1, 1);
+        let ax = fig.axes_mut(0).unwrap();
+        ax.set_xlabel("Driving force ($x$)")
+            .set_ylabel("System state ($y$)");
+
+        // Patch at zorder=1 must draw BEFORE line at zorder=4
+        ax.add_patch(PatchSpec::Polygon {
+            points: vec![[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]],
+            facecolor: Color::from_hex("#ffffff").unwrap(),
+            edgecolor: Some(Color::BLACK),
+            edgewidth: 1.0,
+            alpha: 1.0,
+            hatch: HatchPattern::None,
+            zorder: Some(1),
+        });
+        ax.add_series(SeriesSpec::Line {
+            x: vec![0.2, 0.8],
+            y: vec![0.5, 0.5],
+            color: Color::from_hex("#ee1111").unwrap(),
+            linewidth: 3.0,
+            linestyle: LineStyle::Solid,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
+            marker: MarkerShape::None,
+            markersize: 0.0,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
+            alpha: 1.0,
+            step: StepMode::None,
+            label: None,
+            zorder: 4,
+        });
+        // Patch at zorder=6 must draw AFTER line at zorder=4
+        ax.add_patch(PatchSpec::Rect {
+            x: 0.3,
+            y: 0.3,
+            width: 0.4,
+            height: 0.4,
+            facecolor: Color::from_hex("#11aa22").unwrap(),
+            edgecolor: None,
+            edgewidth: 0.0,
+            alpha: 1.0,
+            hatch: HatchPattern::None,
+            zorder: Some(6),
+        });
+        // Italic annotation
+        ax.add_annotation(AnnotationSpec {
+            text: "Italic note".into(),
+            x: 0.5,
+            y: 0.8,
+            color: Some(Color::BLACK),
+            font_size: Some(10.0),
+            align: TextAlign::Center,
+            valign: Default::default(),
+            font_weight: Default::default(),
+            italic: true,
+            linespacing: None,
+            in_axes_fraction: true,
+            rotation_deg: -90.0,
+            border_color: None,
+            border_width: 0.0,
+            bbox_facecolor: None,
+            bbox_edgecolor: None,
+            bbox_pad: 0.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
+        });
+
+        let svg = render_svg(&fig).unwrap();
+        assert_valid_svg_xml(&svg);
+
+        // 1. Patch/series zorder interleaving: white polygon (z=1) < red line (z=4) < green rect (z=6)
+        let poly_pos = svg.find("<polygon points=\"").expect("white polygon");
+        let line_pos = svg.find("stroke=\"#ee1111\"").expect("red line");
+        let rect_pos = svg.find("fill=\"#11aa22\"").expect("green rect");
+        assert!(
+            poly_pos < line_pos,
+            "zorder=1 polygon must precede zorder=4 line"
+        );
+        assert!(
+            line_pos < rect_pos,
+            "zorder=4 line must precede zorder=6 rect"
+        );
+
+        // 2. Inline math italics in xlabel/ylabel
+        assert!(svg.contains("Driving force (<tspan font-style=\"italic\">x</tspan>)"));
+        assert!(svg.contains("System state (<tspan font-style=\"italic\">y</tspan>)"));
+
+        // 3. Annotation italic + CCW-90 SVG transform
+        assert!(svg.contains("font-style=\"italic\""));
+        assert!(svg.contains("transform=\"rotate(-90.00,"));
+        assert!(svg.contains(">Italic note</text>"));
     }
 }

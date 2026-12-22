@@ -800,6 +800,7 @@ pub fn apply_stereonet_grid(ax: &mut AxesSpec, cfg: &StereonetConfig, theme: &Th
             edgewidth: 0.0,
             alpha: sanitize_alpha(bg.a, 1.0),
             hatch: HatchPattern::None,
+            zorder: None,
         });
     }
 
@@ -1195,6 +1196,7 @@ pub fn apply_ipf_triangle(
             edgewidth: 0.0,
             alpha: sanitize_alpha(bg.a, 1.0),
             hatch: HatchPattern::None,
+            zorder: None,
         });
     }
 

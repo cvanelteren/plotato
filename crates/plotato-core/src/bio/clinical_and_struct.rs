@@ -166,6 +166,7 @@ pub(super) fn bio_push_text(
         bbox_pad: 0.0,
         bbox_radius_pt: None,
         bbox_linewidth: None,
+        italic: false,
     });
 }
 
@@ -184,6 +185,7 @@ fn push_polygon(
         edgewidth,
         alpha,
         hatch: HatchPattern::None,
+        zorder: None,
     });
 }
 
@@ -198,6 +200,7 @@ fn push_rect(ax: &mut AxesSpec, x: f64, y: f64, width: f64, height: f64, facecol
         edgewidth: 0.0,
         alpha: 1.0,
         hatch: HatchPattern::None,
+        zorder: None,
     });
 }
 
@@ -1207,6 +1210,11 @@ pub fn apply_swimmer(
                 clip_ha: None,
                 clip_va: None,
                 clip_pad_pt: None,
+                zorder: None,
+                clip_rotation_deg: None,
+                clip_bold: false,
+                clip_italic: false,
+                clip_linespacing: None,
             });
         }
 
@@ -3551,6 +3559,7 @@ pub fn apply_cytometry_gate(
         bbox_pad: 3.0,
         bbox_radius_pt: None,
         bbox_linewidth: None,
+        italic: false,
     });
 
     // 4. Optional Logicle decade ticks when Logicle transforms are active.

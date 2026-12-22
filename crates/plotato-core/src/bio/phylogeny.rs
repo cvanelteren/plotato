@@ -838,6 +838,7 @@ impl<'a> PhyloPainter<'a> {
             bbox_pad: 0.0,
             bbox_radius_pt: None,
             bbox_linewidth: None,
+            italic: false,
         });
         self.ax.annotations.last_mut().unwrap()
     }
@@ -1281,6 +1282,7 @@ pub fn apply_phylo_tree(
                     edgewidth: 0.7,
                     alpha: p.hl_alpha,
                     hatch: HatchPattern::None,
+                    zorder: None,
                 });
 
                 if let Some(ref lbl) = hl.label
@@ -1485,6 +1487,7 @@ pub fn apply_phylo_tree(
                     edgewidth: 0.7,
                     alpha: p.hl_alpha,
                     hatch: HatchPattern::None,
+                    zorder: None,
                 });
 
                 if let Some(ref lbl) = hl.label

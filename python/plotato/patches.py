@@ -1454,6 +1454,7 @@ class Line2D:
 
 
 def _coerce_zorder(raw_z: Any) -> int | None:
+    """Normalize a patch zorder to an integer layer (matching `SeriesSpec.zorder: i32`)."""
     if raw_z is None:
         return None
     try:
@@ -1549,6 +1550,7 @@ def _emit_closed_polygon(
             edgewidth=lw,
             alpha=alpha,
             hatch=hatch,
+            zorder=style["zorder"],
         )
         return
 
@@ -1562,6 +1564,7 @@ def _emit_closed_polygon(
             edgewidth=0.0,
             alpha=alpha,
             hatch=hatch,
+            zorder=style["zorder"],
         )
     closed_x = np.append(arr[:, 0], arr[0, 0])
     closed_y = np.append(arr[:, 1], arr[0, 1])
@@ -1660,6 +1663,7 @@ def _draw_rectangle(ax: Any, patch: Any) -> None:
             edgewidth=lw,
             alpha=style["alpha"],
             hatch=style["hatch"],
+            zorder=style["zorder"],
         )
         return
 
@@ -1717,6 +1721,7 @@ def _draw_circle(ax: Any, patch: Any) -> None:
             edgewidth=lw,
             alpha=style["alpha"],
             hatch=style["hatch"],
+            zorder=style["zorder"],
         )
         return
 
@@ -1804,6 +1809,7 @@ def _draw_polygon(ax: Any, patch: Any) -> None:
             edgewidth=0.0,
             alpha=alpha,
             hatch=style["hatch"],
+            zorder=style["zorder"],
         )
     if not _is_none_color(ec) and ls != "none" and (lw is None or lw > 0.0):
         xs = [p[0] for p in pts]
@@ -2034,6 +2040,7 @@ def _emit_curved_arrowhead(
             edgecolor=color,
             edgewidth=0.5,
             alpha=alpha,
+            zorder=zorder,
         )
     else:
         ax._handle.add_line(
@@ -2140,6 +2147,7 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
                 linewidth=lw,
                 head_length=hl_pt,
                 head_width=hw_pt,
+                zorder=style["zorder"],
             )
             return
         if head_a and not head_b:
@@ -2152,6 +2160,7 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
                 linewidth=lw,
                 head_length=hl_pt,
                 head_width=hw_pt,
+                zorder=style["zorder"],
             )
             return
         # Double-headed straight arrow `<->` / `<|-|>`: meet cleanly at midpoint.
@@ -2166,6 +2175,7 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
             linewidth=lw,
             head_length=hl_pt,
             head_width=hw_pt,
+            zorder=style["zorder"],
         )
         ax._handle.add_arrow(
             ax._id,
@@ -2176,6 +2186,7 @@ def _draw_fancy_arrow(ax: Any, patch: Any) -> None:
             linewidth=lw,
             head_length=hl_pt,
             head_width=hw_pt,
+            zorder=style["zorder"],
         )
         return
 

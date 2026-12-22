@@ -19,6 +19,95 @@ pub enum MathRunStyle {
 pub struct MathRun {
     pub text: String,
     pub style: MathRunStyle,
+    pub italic: bool,
+    /// `true` when this run originated inside a `$...$` / `$$...$$` math span or `\ce{...}`
+    /// chemical formula (so its `italic` flag is explicit and must NOT be overridden by an outer
+    /// prose `fontstyle="italic"`).
+    pub in_math: bool,
+}
+
+impl MathRun {
+    /// Resolve whether this run renders italic given the outer text element's `base_italic`.
+    #[inline]
+    pub fn effective_italic(&self, base_italic: bool) -> bool {
+        if self.in_math {
+            self.italic
+        } else {
+            base_italic || self.italic
+        }
+    }
+}
+
+/// Returns `true` if `ch` should render italic by default in TeX/Matplotlib math mode:
+/// ASCII Latin letters (`a-z`, `A-Z`) and lowercase Greek letters (`α..ω` + variants).
+/// Digits, punctuation, operators, and uppercase Greek stay upright.
+#[inline]
+pub(crate) fn is_math_italic_char(ch: char) -> bool {
+    ch.is_ascii_alphabetic()
+        || matches!(
+            ch,
+            'α'..='ω' | 'ϵ' | 'ϑ' | 'ϰ' | 'ϕ' | 'ϱ' | 'ϖ' | 'ı' | 'ȷ'
+        )
+}
+
+/// Returns `true` for standard upright TeX math operator/function names (`\sin`, `\cos`, ...).
+#[inline]
+pub(crate) fn is_upright_math_function(cmd: &str) -> bool {
+    matches!(
+        cmd,
+        "sin"
+            | "cos"
+            | "tan"
+            | "cot"
+            | "sec"
+            | "csc"
+            | "arcsin"
+            | "arccos"
+            | "arctan"
+            | "sinh"
+            | "cosh"
+            | "tanh"
+            | "log"
+            | "ln"
+            | "lg"
+            | "exp"
+            | "lim"
+            | "limsup"
+            | "liminf"
+            | "max"
+            | "min"
+            | "sup"
+            | "inf"
+            | "arg"
+            | "det"
+            | "dim"
+            | "deg"
+            | "gcd"
+            | "hom"
+            | "ker"
+            | "Pr"
+            | "mod"
+            | "bmod"
+            | "pmod"
+    )
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum MathItalicMode {
+    MathAuto,
+    Upright,
+    ForceItalic,
+}
+
+impl MathItalicMode {
+    #[inline]
+    fn char_is_italic(self, ch: char) -> bool {
+        match self {
+            Self::MathAuto => is_math_italic_char(ch),
+            Self::Upright => false,
+            Self::ForceItalic => true,
+        }
+    }
 }
 
 /// Returns `true` for Unicode combining diacritical marks (e.g. U+0302 circumflex
@@ -101,12 +190,14 @@ pub(crate) fn to_calligraphic(input: &str) -> String {
     out
 }
 
-fn push_run(runs: &mut Vec<MathRun>, style: MathRunStyle, text: &str) {
+fn push_run(runs: &mut Vec<MathRun>, style: MathRunStyle, italic: bool, in_math: bool, text: &str) {
     if text.is_empty() {
         return;
     }
     if let Some(last) = runs.last_mut()
         && last.style == style
+        && last.italic == italic
+        && last.in_math == in_math
     {
         last.text.push_str(text);
         return;
@@ -114,19 +205,45 @@ fn push_run(runs: &mut Vec<MathRun>, style: MathRunStyle, text: &str) {
     runs.push(MathRun {
         text: text.to_string(),
         style,
+        italic,
+        in_math,
     });
 }
 
-fn push_run_char(runs: &mut Vec<MathRun>, style: MathRunStyle, ch: char) {
+fn push_run_char(
+    runs: &mut Vec<MathRun>,
+    style: MathRunStyle,
+    italic: bool,
+    in_math: bool,
+    ch: char,
+) {
     if let Some(last) = runs.last_mut()
         && last.style == style
+        && last.italic == italic
+        && last.in_math == in_math
     {
         last.text.push(ch);
         return;
     }
     let mut s = String::with_capacity(ch.len_utf8());
     s.push(ch);
-    runs.push(MathRun { text: s, style });
+    runs.push(MathRun {
+        text: s,
+        style,
+        italic,
+        in_math,
+    });
+}
+
+fn push_run_str_with_mode(
+    runs: &mut Vec<MathRun>,
+    style: MathRunStyle,
+    mode: MathItalicMode,
+    text: &str,
+) {
+    for ch in text.chars() {
+        push_run_char(runs, style, mode.char_is_italic(ch), true, ch);
+    }
 }
 
 fn runs_end_with_space(runs: &[MathRun]) -> bool {
@@ -138,8 +255,12 @@ fn runs_end_with_space(runs: &[MathRun]) -> bool {
 /// - Plain text without `$` or `\` takes a zero-inspection fast path.
 /// - `\ce{...}` blocks are parsed natively via [`crate::mhchem`] both outside and inside
 ///   `$...$` math spans (zero overhead when `\ce` is absent).
+/// - Inside `$...$` / `$$...$$`, ASCII Latin letters and lowercase Greek letters render italic
+///   by default (matching TeX/Matplotlib), while digits, operators, uppercase Greek, standard
+///   upright math functions (`\sin`, `\cos`, ...), `\mathrm`/`\text`/`\mathbf`/`\mathsf`/
+///   `\mathtt`/`\mathbb`/`\mathcal`, and `\ce{...}` remain upright.
 /// - Subscripts/superscripts representable purely in Unicode (`x^2`, `t_0`, `10^{-3}`)
-///   remain in [`MathRunStyle::Normal`] for byte-identical SVG/PDF simplicity.
+///   remain in [`MathRunStyle::Normal`] for clean SVG/PDF output.
 /// - Subscripts/superscripts containing characters without Unicode sub/sup codepoints
 ///   (`x_{\mathrm{crit}}`, `r_{\mathrm{switch}}`, `x^*`, `h_\pm`, `t_{2.4}`) are emitted
 ///   as [`MathRunStyle::Subscript`] / [`MathRunStyle::Superscript`] spans so renderers
@@ -152,6 +273,8 @@ pub fn parse_mathtext_runs(input: &str) -> Vec<MathRun> {
         return vec![MathRun {
             text: input.to_string(),
             style: MathRunStyle::Normal,
+            italic: false,
+            in_math: false,
         }];
     }
 
@@ -164,18 +287,18 @@ pub fn parse_mathtext_runs(input: &str) -> Vec<MathRun> {
         if bytes[i] == b'\\' {
             if let Some((inner, next_idx)) = crate::mhchem::try_consume_ce(input, i) {
                 let formatted = crate::mhchem::format_chem_formula(inner);
-                push_run(&mut runs, MathRunStyle::Normal, &formatted);
+                push_run(&mut runs, MathRunStyle::Normal, false, true, &formatted);
                 i = next_idx;
                 continue;
             }
             if i + 1 < len && bytes[i + 1] == b'$' {
-                push_run_char(&mut runs, MathRunStyle::Normal, '$');
+                push_run_char(&mut runs, MathRunStyle::Normal, false, false, '$');
                 i += 2;
             } else if i + 1 < len && bytes[i + 1] == b'\\' {
-                push_run(&mut runs, MathRunStyle::Normal, "\\\\");
+                push_run(&mut runs, MathRunStyle::Normal, false, false, "\\\\");
                 i += 2;
             } else {
-                push_run_char(&mut runs, MathRunStyle::Normal, '\\');
+                push_run_char(&mut runs, MathRunStyle::Normal, false, false, '\\');
                 i += 1;
             }
             continue;
@@ -199,13 +322,13 @@ pub fn parse_mathtext_runs(input: &str) -> Vec<MathRun> {
                 continue;
             }
 
-            push_run_char(&mut runs, MathRunStyle::Normal, '$');
+            push_run_char(&mut runs, MathRunStyle::Normal, false, false, '$');
             i += 1;
             continue;
         }
 
         let ch = input[i..].chars().next().unwrap();
-        push_run_char(&mut runs, MathRunStyle::Normal, ch);
+        push_run_char(&mut runs, MathRunStyle::Normal, false, false, ch);
         i += ch.len_utf8();
     }
 
@@ -223,7 +346,13 @@ pub fn parse_mathtext_lines(input: &str) -> Vec<Vec<MathRun>> {
         if !run.text.contains('\n') {
             let trimmed = run.text.trim_end_matches('\r');
             if !trimmed.is_empty() {
-                push_run(lines.last_mut().unwrap(), run.style, trimmed);
+                push_run(
+                    lines.last_mut().unwrap(),
+                    run.style,
+                    run.italic,
+                    run.in_math,
+                    trimmed,
+                );
             }
             continue;
         }
@@ -231,14 +360,26 @@ pub fn parse_mathtext_lines(input: &str) -> Vec<Vec<MathRun>> {
         if let Some(first) = parts.next() {
             let clean = first.trim_end_matches('\r');
             if !clean.is_empty() {
-                push_run(lines.last_mut().unwrap(), run.style, clean);
+                push_run(
+                    lines.last_mut().unwrap(),
+                    run.style,
+                    run.italic,
+                    run.in_math,
+                    clean,
+                );
             }
         }
         for part in parts {
             lines.push(Vec::new());
             let clean = part.trim_end_matches('\r');
             if !clean.is_empty() {
-                push_run(lines.last_mut().unwrap(), run.style, clean);
+                push_run(
+                    lines.last_mut().unwrap(),
+                    run.style,
+                    run.italic,
+                    run.in_math,
+                    clean,
+                );
             }
         }
     }
@@ -373,7 +514,12 @@ pub(crate) fn format_math_span(math: &str) -> String {
 
 fn parse_math_span_runs(math: &str, out: &mut Vec<MathRun>) {
     let mut parser = MathParser { src: math, pos: 0 };
-    parser.parse_group_runs(false, out);
+    parser.parse_group_runs(false, MathItalicMode::MathAuto, out);
+}
+
+fn parse_math_span_runs_with_mode(math: &str, mode: MathItalicMode, out: &mut Vec<MathRun>) {
+    let mut parser = MathParser { src: math, pos: 0 };
+    parser.parse_group_runs(false, mode, out);
 }
 
 pub(crate) fn apply_combining_accent(base: &str, combining: char) -> String {
@@ -533,8 +679,13 @@ impl<'a> MathParser<'a> {
         out
     }
 
-    /// Parse math tokens into styled [`MathRun`]s (positioned sub/superscript spans).
-    fn parse_group_runs(&mut self, stop_at_brace: bool, runs: &mut Vec<MathRun>) {
+    /// Parse math tokens into styled [`MathRun`]s (positioned sub/superscript spans + math italics).
+    fn parse_group_runs(
+        &mut self,
+        stop_at_brace: bool,
+        italic_mode: MathItalicMode,
+        runs: &mut Vec<MathRun>,
+    ) {
         let mut pending_space = false;
 
         while let Some(ch) = self.peek_char() {
@@ -560,21 +711,39 @@ impl<'a> MathParser<'a> {
                 self.next_char();
                 pending_space = false;
                 self.skip_whitespace();
-                let arg = self.parse_script_arg();
-                if arg.is_empty() {
+                let script_runs = self.parse_script_arg_runs(italic_mode);
+                if script_runs.is_empty() {
                     if self.pos == self.src.len() {
-                        push_run_char(runs, MathRunStyle::Normal, ch);
+                        push_run_char(runs, MathRunStyle::Normal, false, true, ch);
                     }
-                } else if is_sup {
-                    if let Some(uni) = try_unicode_superscript(&arg) {
-                        push_run(runs, MathRunStyle::Normal, &uni);
-                    } else {
-                        push_run(runs, MathRunStyle::Superscript, &arg);
-                    }
-                } else if let Some(uni) = try_unicode_subscript(&arg) {
-                    push_run(runs, MathRunStyle::Normal, &uni);
                 } else {
-                    push_run(runs, MathRunStyle::Subscript, &arg);
+                    let all_normal = script_runs.iter().all(|r| r.style == MathRunStyle::Normal);
+                    let flat_text: String = script_runs.iter().map(|r| r.text.as_str()).collect();
+                    if is_sup {
+                        if all_normal && flat_text == "∘" {
+                            push_run(runs, MathRunStyle::Normal, false, true, "°");
+                        } else if all_normal && try_unicode_superscript(&flat_text).is_some() {
+                            for r in &script_runs {
+                                if let Some(uni) = try_unicode_superscript(&r.text) {
+                                    push_run(runs, MathRunStyle::Normal, r.italic, true, &uni);
+                                }
+                            }
+                        } else {
+                            for r in script_runs {
+                                push_run(runs, MathRunStyle::Superscript, r.italic, true, &r.text);
+                            }
+                        }
+                    } else if all_normal && try_unicode_subscript(&flat_text).is_some() {
+                        for r in &script_runs {
+                            if let Some(uni) = try_unicode_subscript(&r.text) {
+                                push_run(runs, MathRunStyle::Normal, r.italic, true, &uni);
+                            }
+                        }
+                    } else {
+                        for r in script_runs {
+                            push_run(runs, MathRunStyle::Subscript, r.italic, true, &r.text);
+                        }
+                    }
                 }
                 continue;
             }
@@ -583,7 +752,7 @@ impl<'a> MathParser<'a> {
                 self.next_char();
                 let before_len = runs.len();
                 let mut inner_runs = Vec::new();
-                self.parse_group_runs(true, &mut inner_runs);
+                self.parse_group_runs(true, italic_mode, &mut inner_runs);
                 if !inner_runs.is_empty() {
                     let starts_space = inner_runs.first().is_some_and(|r| r.text.starts_with(' '));
                     if pending_space
@@ -591,60 +760,427 @@ impl<'a> MathParser<'a> {
                         && !runs_end_with_space(runs)
                         && before_len > 0
                     {
-                        push_run_char(runs, MathRunStyle::Normal, ' ');
+                        push_run_char(runs, MathRunStyle::Normal, false, true, ' ');
                     }
                     pending_space = false;
                     for r in inner_runs {
-                        push_run(runs, r.style, &r.text);
+                        push_run(runs, r.style, r.italic, true, &r.text);
                     }
                 }
                 continue;
             }
 
             if ch == '\\' {
-                if let Some((inner, next_pos)) = crate::mhchem::try_consume_ce(self.src, self.pos) {
-                    self.pos = next_pos;
-                    let chem = crate::mhchem::format_chem_for_math(inner);
-                    let mut inner_runs = Vec::new();
-                    parse_math_span_runs(&chem, &mut inner_runs);
-                    if !inner_runs.is_empty() {
-                        let starts_space =
-                            inner_runs.first().is_some_and(|r| r.text.starts_with(' '));
-                        if pending_space
-                            && !starts_space
-                            && !runs_end_with_space(runs)
-                            && !runs.is_empty()
-                        {
-                            push_run_char(runs, MathRunStyle::Normal, ' ');
-                        }
-                        pending_space = false;
-                        for r in inner_runs {
-                            push_run(runs, r.style, &r.text);
-                        }
-                    }
-                    continue;
-                }
-                let had_prior = !runs.is_empty() && !runs_end_with_space(runs);
-                let mut tmp = String::new();
-                if had_prior {
-                    tmp.push('\x01');
-                }
-                let mut cmd_space = pending_space && had_prior;
-                self.parse_command(&mut tmp, &mut cmd_space);
-                let emitted = tmp.strip_prefix('\x01').unwrap_or(&tmp);
-                if !emitted.is_empty() {
-                    push_run(runs, MathRunStyle::Normal, emitted);
-                }
-                pending_space = cmd_space;
+                self.parse_command_runs(runs, &mut pending_space, italic_mode);
                 continue;
             }
 
             self.next_char();
             if pending_space && !runs_end_with_space(runs) {
-                push_run_char(runs, MathRunStyle::Normal, ' ');
+                push_run_char(runs, MathRunStyle::Normal, false, true, ' ');
             }
             pending_space = false;
-            push_run_char(runs, MathRunStyle::Normal, ch);
+            push_run_char(
+                runs,
+                MathRunStyle::Normal,
+                italic_mode.char_is_italic(ch),
+                true,
+                ch,
+            );
+        }
+    }
+
+    fn parse_script_arg_runs(&mut self, italic_mode: MathItalicMode) -> Vec<MathRun> {
+        let mut out = Vec::new();
+        match self.peek_char() {
+            Some('{') => {
+                self.next_char();
+                self.parse_group_runs(true, italic_mode, &mut out);
+            }
+            Some('\\') => {
+                let mut dummy_space = false;
+                self.parse_command_runs(&mut out, &mut dummy_space, italic_mode);
+            }
+            Some('}') | None => {}
+            Some(c) => {
+                self.next_char();
+                push_run_char(
+                    &mut out,
+                    MathRunStyle::Normal,
+                    italic_mode.char_is_italic(c),
+                    true,
+                    c,
+                );
+            }
+        }
+        out
+    }
+
+    fn parse_braced_or_single_math_runs(&mut self, italic_mode: MathItalicMode) -> Vec<MathRun> {
+        self.skip_whitespace();
+        if self.peek_char() == Some('{') {
+            self.next_char();
+            let mut out = Vec::new();
+            self.parse_group_runs(true, italic_mode, &mut out);
+            out
+        } else {
+            self.parse_script_arg_runs(italic_mode)
+        }
+    }
+
+    fn flush_runs_space(runs: &mut Vec<MathRun>, pending_space: &mut bool) {
+        if *pending_space && !runs.is_empty() && !runs_end_with_space(runs) {
+            push_run_char(runs, MathRunStyle::Normal, false, true, ' ');
+        }
+        *pending_space = false;
+    }
+
+    fn append_runs_with_space(
+        runs: &mut Vec<MathRun>,
+        inner: Vec<MathRun>,
+        pending_space: &mut bool,
+    ) {
+        if inner.is_empty() {
+            return;
+        }
+        let starts_space = inner.first().is_some_and(|r| r.text.starts_with(' '));
+        if *pending_space && !starts_space && !runs.is_empty() && !runs_end_with_space(runs) {
+            push_run_char(runs, MathRunStyle::Normal, false, true, ' ');
+        }
+        *pending_space = false;
+        for r in inner {
+            push_run(runs, r.style, r.italic, true, &r.text);
+        }
+    }
+
+    fn parse_command_runs(
+        &mut self,
+        runs: &mut Vec<MathRun>,
+        pending_space: &mut bool,
+        italic_mode: MathItalicMode,
+    ) {
+        if let Some((inner, next_pos)) = crate::mhchem::try_consume_ce(self.src, self.pos) {
+            self.pos = next_pos;
+            let chem = crate::mhchem::format_chem_for_math(inner);
+            let mut inner_runs = Vec::new();
+            parse_math_span_runs_with_mode(&chem, MathItalicMode::Upright, &mut inner_runs);
+            Self::append_runs_with_space(runs, inner_runs, pending_space);
+            return;
+        }
+
+        // Consume `\`
+        self.next_char();
+
+        let Some(first) = self.peek_char() else {
+            Self::flush_runs_space(runs, pending_space);
+            push_run_char(runs, MathRunStyle::Normal, false, true, '\\');
+            return;
+        };
+
+        if !first.is_ascii_alphabetic() {
+            self.next_char();
+            match first {
+                '$' | '%' | '_' | '{' | '}' | '&' | '#' | '|' => {
+                    Self::flush_runs_space(runs, pending_space);
+                    push_run_char(runs, MathRunStyle::Normal, false, true, first);
+                }
+                '\\' | ',' | ';' | ':' | ' ' => {
+                    if !runs.is_empty() && !runs_end_with_space(runs) {
+                        push_run_char(runs, MathRunStyle::Normal, false, true, ' ');
+                    }
+                    *pending_space = false;
+                }
+                '!' => {
+                    *pending_space = false;
+                }
+                '^' => {
+                    Self::flush_runs_space(runs, pending_space);
+                    push_run_char(runs, MathRunStyle::Normal, false, true, '^');
+                }
+                _ => {
+                    Self::flush_runs_space(runs, pending_space);
+                    push_run(
+                        runs,
+                        MathRunStyle::Normal,
+                        false,
+                        true,
+                        &format!("\\{first}"),
+                    );
+                }
+            }
+            return;
+        }
+
+        let start = self.pos;
+        while let Some(c) = self.peek_char() {
+            if c.is_ascii_alphabetic() {
+                self.pos += c.len_utf8();
+            } else {
+                break;
+            }
+        }
+        let cmd = &self.src[start..self.pos];
+
+        // Text wrappers (preserve internal spaces cleanly)
+        if matches!(cmd, "text" | "textrm" | "textbf" | "mbox") {
+            let inner = self.parse_braced_or_single_raw();
+            if !inner.is_empty() {
+                if *pending_space
+                    && !inner.starts_with(' ')
+                    && !runs.is_empty()
+                    && !runs_end_with_space(runs)
+                {
+                    push_run_char(runs, MathRunStyle::Normal, false, true, ' ');
+                }
+                *pending_space = false;
+                push_run(runs, MathRunStyle::Normal, false, true, &inner);
+            }
+            return;
+        }
+        if cmd == "textit" {
+            let inner = self.parse_braced_or_single_raw();
+            if !inner.is_empty() {
+                if *pending_space
+                    && !inner.starts_with(' ')
+                    && !runs.is_empty()
+                    && !runs_end_with_space(runs)
+                {
+                    push_run_char(runs, MathRunStyle::Normal, false, true, ' ');
+                }
+                *pending_space = false;
+                push_run(runs, MathRunStyle::Normal, true, true, &inner);
+            }
+            return;
+        }
+
+        // Math accents (\hat{D}, \hat{\lambda}, \hat{\alpha}, \tilde{x}, \bar{y}, \vec{v}, \dot{z}, ...)
+        if let Some(combining) = lookup_accent_mark(cmd) {
+            let mut inner_runs = self.parse_braced_or_single_math_runs(italic_mode);
+            if let Some(first_run) = inner_runs.first_mut() {
+                first_run.text = apply_combining_accent(&first_run.text, combining);
+            }
+            Self::append_runs_with_space(runs, inner_runs, pending_space);
+            return;
+        }
+
+        // Blackboard bold (`\mathbb{...}`) and Calligraphic (`\mathcal{...}`) Unicode alphabets (upright)
+        if cmd == "mathbb" {
+            let inner = self.parse_braced_or_single_math();
+            if !inner.is_empty() {
+                let mapped = to_blackboard_bold(&inner);
+                if *pending_space
+                    && !mapped.starts_with(' ')
+                    && !runs.is_empty()
+                    && !runs_end_with_space(runs)
+                {
+                    push_run_char(runs, MathRunStyle::Normal, false, true, ' ');
+                }
+                *pending_space = false;
+                push_run(runs, MathRunStyle::Normal, false, true, &mapped);
+            }
+            return;
+        }
+        if cmd == "mathcal" {
+            let inner = self.parse_braced_or_single_math();
+            if !inner.is_empty() {
+                let mapped = to_calligraphic(&inner);
+                if *pending_space
+                    && !mapped.starts_with(' ')
+                    && !runs.is_empty()
+                    && !runs_end_with_space(runs)
+                {
+                    push_run_char(runs, MathRunStyle::Normal, false, true, ' ');
+                }
+                *pending_space = false;
+                push_run(runs, MathRunStyle::Normal, false, true, &mapped);
+            }
+            return;
+        }
+
+        // Upright math font wrappers
+        if matches!(
+            cmd,
+            "mathrm" | "mathbf" | "mathsf" | "mathtt" | "operatorname"
+        ) {
+            let inner_runs = self.parse_braced_or_single_math_runs(MathItalicMode::Upright);
+            Self::append_runs_with_space(runs, inner_runs, pending_space);
+            return;
+        }
+        if cmd == "mathit" {
+            let inner_runs = self.parse_braced_or_single_math_runs(MathItalicMode::ForceItalic);
+            Self::append_runs_with_space(runs, inner_runs, pending_space);
+            return;
+        }
+        if matches!(cmd, "boldsymbol" | "underline") {
+            let inner_runs = self.parse_braced_or_single_math_runs(italic_mode);
+            Self::append_runs_with_space(runs, inner_runs, pending_space);
+            return;
+        }
+
+        // Inline matrix environments `\begin{pmatrix|bmatrix|vmatrix|Bmatrix|Vmatrix|matrix}`
+        if cmd == "begin" {
+            let env = self.parse_braced_or_single_raw();
+            let trimmed_env = env.trim();
+            let delims = match trimmed_env {
+                "pmatrix" => Some(("(", ")")),
+                "bmatrix" => Some(("[", "]")),
+                "vmatrix" => Some(("|", "|")),
+                "Bmatrix" => Some(("{", "}")),
+                "Vmatrix" => Some(("‖", "‖")),
+                "matrix" | "smallmatrix" => Some(("", "")),
+                _ => None,
+            };
+            if let Some((ld, rd)) = delims {
+                let end_marker = format!("\\end{{{trimmed_env}}}");
+                let body = if let Some(rel) = self.rest().find(&end_marker) {
+                    let s = &self.src[self.pos..self.pos + rel];
+                    self.pos += rel + end_marker.len();
+                    s
+                } else {
+                    let s = self.rest();
+                    self.pos = self.src.len();
+                    s
+                };
+                Self::flush_runs_space(runs, pending_space);
+                push_run(runs, MathRunStyle::Normal, false, true, ld);
+                let mut first_row = true;
+                for raw_row in body.split(r"\\") {
+                    if raw_row.trim().is_empty() {
+                        continue;
+                    }
+                    if !first_row {
+                        push_run(runs, MathRunStyle::Normal, false, true, "; ");
+                    }
+                    first_row = false;
+                    let mut first_col = true;
+                    for raw_col in raw_row.split('&') {
+                        if !first_col {
+                            push_run(runs, MathRunStyle::Normal, false, true, ", ");
+                        }
+                        first_col = false;
+                        parse_math_span_runs_with_mode(raw_col.trim(), italic_mode, runs);
+                    }
+                }
+                push_run(runs, MathRunStyle::Normal, false, true, rd);
+                return;
+            }
+        }
+
+        // \frac{num}{den}
+        if matches!(cmd, "frac" | "dfrac" | "tfrac") {
+            let num_runs = self.parse_braced_or_single_math_runs(italic_mode);
+            let den_runs = self.parse_braced_or_single_math_runs(italic_mode);
+            Self::flush_runs_space(runs, pending_space);
+            let num_needs = num_runs
+                .iter()
+                .any(|r| r.text.contains([' ', '+', '-', '*', '/']));
+            if num_needs {
+                push_run_char(runs, MathRunStyle::Normal, false, true, '(');
+            }
+            for r in num_runs {
+                push_run(runs, r.style, r.italic, true, &r.text);
+            }
+            if num_needs {
+                push_run_char(runs, MathRunStyle::Normal, false, true, ')');
+            }
+            push_run_char(runs, MathRunStyle::Normal, false, true, '/');
+            let den_needs = den_runs
+                .iter()
+                .any(|r| r.text.contains([' ', '+', '-', '*', '/']));
+            if den_needs {
+                push_run_char(runs, MathRunStyle::Normal, false, true, '(');
+            }
+            for r in den_runs {
+                push_run(runs, r.style, r.italic, true, &r.text);
+            }
+            if den_needs {
+                push_run_char(runs, MathRunStyle::Normal, false, true, ')');
+            }
+            return;
+        }
+
+        // \sqrt{...} or \sqrt[n]{...}
+        if cmd == "sqrt" {
+            self.skip_whitespace();
+            let mut root_deg = None;
+            if self.peek_char() == Some('[') {
+                self.next_char();
+                let mut deg = String::new();
+                while let Some(c) = self.next_char() {
+                    if c == ']' {
+                        break;
+                    }
+                    deg.push(c);
+                }
+                if !deg.is_empty() {
+                    root_deg = Some(deg);
+                }
+            }
+            let inner_runs = self.parse_braced_or_single_math_runs(italic_mode);
+            Self::flush_runs_space(runs, pending_space);
+            if let Some(deg) = root_deg {
+                if let Some(uni) = try_unicode_superscript(&deg) {
+                    push_run(runs, MathRunStyle::Normal, false, true, &uni);
+                } else {
+                    push_run(runs, MathRunStyle::Superscript, false, true, &deg);
+                }
+            }
+            push_run_char(runs, MathRunStyle::Normal, false, true, '√');
+            let needs_parens = inner_runs
+                .iter()
+                .any(|r| r.text.contains(['+', '-', '*', '/', '=', ' ']));
+            if needs_parens {
+                push_run_char(runs, MathRunStyle::Normal, false, true, '(');
+            }
+            for r in inner_runs {
+                push_run(runs, r.style, r.italic, true, &r.text);
+            }
+            if needs_parens {
+                push_run_char(runs, MathRunStyle::Normal, false, true, ')');
+            }
+            return;
+        }
+
+        // \left and \right delimiters
+        if matches!(cmd, "left" | "right") {
+            self.skip_whitespace();
+            if self.peek_char() == Some('.') {
+                self.next_char();
+            }
+            return;
+        }
+
+        // Explicit spacing commands
+        if cmd == "quad" {
+            if !runs.is_empty() {
+                if runs.last().is_some_and(|r| r.text.ends_with("  ")) {
+                    // already has double space
+                } else if runs_end_with_space(runs) {
+                    push_run_char(runs, MathRunStyle::Normal, false, true, ' ');
+                } else {
+                    push_run(runs, MathRunStyle::Normal, false, true, "  ");
+                }
+            }
+            *pending_space = false;
+            return;
+        }
+        if cmd == "qquad" {
+            if !runs.is_empty() {
+                push_run(runs, MathRunStyle::Normal, false, true, "    ");
+            }
+            *pending_space = false;
+            return;
+        }
+
+        Self::flush_runs_space(runs, pending_space);
+        if let Some(sym) = lookup_latex_symbol(cmd) {
+            if is_upright_math_function(cmd) {
+                push_run(runs, MathRunStyle::Normal, false, true, sym);
+            } else {
+                push_run_str_with_mode(runs, MathRunStyle::Normal, italic_mode, sym);
+            }
+        } else {
+            push_run(runs, MathRunStyle::Normal, false, true, &format!("\\{cmd}"));
         }
     }
 
@@ -1335,9 +1871,10 @@ pub(crate) fn lookup_latex_symbol(cmd: &str) -> Option<&'static str> {
         "dim" => "dim",
         "deg" => "deg",
         "gcd" => "gcd",
+        "hom" => "hom",
         "ker" => "ker",
         "Pr" => "Pr",
-        "mod" => "mod",
+        "mod" | "bmod" | "pmod" => "mod",
 
         _ => return None,
     })
@@ -1476,11 +2013,15 @@ mod tests {
             vec![
                 MathRun {
                     text: "x".into(),
-                    style: MathRunStyle::Normal
+                    style: MathRunStyle::Normal,
+                    italic: true,
+                    in_math: true,
                 },
                 MathRun {
                     text: "crit".into(),
-                    style: MathRunStyle::Subscript
+                    style: MathRunStyle::Subscript,
+                    italic: false,
+                    in_math: true,
                 },
             ]
         );
@@ -1489,11 +2030,15 @@ mod tests {
             vec![
                 MathRun {
                     text: "r".into(),
-                    style: MathRunStyle::Normal
+                    style: MathRunStyle::Normal,
+                    italic: true,
+                    in_math: true,
                 },
                 MathRun {
                     text: "switch".into(),
-                    style: MathRunStyle::Subscript
+                    style: MathRunStyle::Subscript,
+                    italic: false,
+                    in_math: true,
                 },
             ]
         );
@@ -1502,11 +2047,15 @@ mod tests {
             vec![
                 MathRun {
                     text: "x".into(),
-                    style: MathRunStyle::Normal
+                    style: MathRunStyle::Normal,
+                    italic: true,
+                    in_math: true,
                 },
                 MathRun {
                     text: "*".into(),
-                    style: MathRunStyle::Superscript
+                    style: MathRunStyle::Superscript,
+                    italic: false,
+                    in_math: true,
                 },
             ]
         );
@@ -1515,11 +2064,15 @@ mod tests {
             vec![
                 MathRun {
                     text: "h".into(),
-                    style: MathRunStyle::Normal
+                    style: MathRunStyle::Normal,
+                    italic: true,
+                    in_math: true,
                 },
                 MathRun {
                     text: "±".into(),
-                    style: MathRunStyle::Subscript
+                    style: MathRunStyle::Subscript,
+                    italic: false,
+                    in_math: true,
                 },
             ]
         );
@@ -1528,20 +2081,246 @@ mod tests {
             vec![
                 MathRun {
                     text: "t".into(),
-                    style: MathRunStyle::Normal
+                    style: MathRunStyle::Normal,
+                    italic: true,
+                    in_math: true,
                 },
                 MathRun {
                     text: "2.4".into(),
-                    style: MathRunStyle::Subscript
+                    style: MathRunStyle::Subscript,
+                    italic: false,
+                    in_math: true,
                 },
             ]
         );
         assert_eq!(
             parse_mathtext_runs(r"$x^2 + t_0$"),
+            vec![
+                MathRun {
+                    text: "x".into(),
+                    style: MathRunStyle::Normal,
+                    italic: true,
+                    in_math: true,
+                },
+                MathRun {
+                    text: "² + ".into(),
+                    style: MathRunStyle::Normal,
+                    italic: false,
+                    in_math: true,
+                },
+                MathRun {
+                    text: "t".into(),
+                    style: MathRunStyle::Normal,
+                    italic: true,
+                    in_math: true,
+                },
+                MathRun {
+                    text: "₀".into(),
+                    style: MathRunStyle::Normal,
+                    italic: false,
+                    in_math: true,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn inline_mathtext_variable_italics_rules() {
+        // Inline variables inside prose: only math variables are italic
+        assert_eq!(
+            parse_mathtext_runs("Driving force ($x$)"),
+            vec![
+                MathRun {
+                    text: "Driving force (".into(),
+                    style: MathRunStyle::Normal,
+                    italic: false,
+                    in_math: false,
+                },
+                MathRun {
+                    text: "x".into(),
+                    style: MathRunStyle::Normal,
+                    italic: true,
+                    in_math: true,
+                },
+                MathRun {
+                    text: ")".into(),
+                    style: MathRunStyle::Normal,
+                    italic: false,
+                    in_math: false,
+                },
+            ]
+        );
+
+        // Lowercase Greek is italic; uppercase Greek, digits, operators stay upright
+        assert_eq!(
+            parse_mathtext_runs(r"$\alpha + \Gamma = 2\beta$"),
+            vec![
+                MathRun {
+                    text: "α".into(),
+                    style: MathRunStyle::Normal,
+                    italic: true,
+                    in_math: true,
+                },
+                MathRun {
+                    text: " + Γ = 2".into(),
+                    style: MathRunStyle::Normal,
+                    italic: false,
+                    in_math: true,
+                },
+                MathRun {
+                    text: "β".into(),
+                    style: MathRunStyle::Normal,
+                    italic: true,
+                    in_math: true,
+                },
+            ]
+        );
+
+        // Upright overrides: \mathrm, \text, \sin, digits
+        assert_eq!(
+            parse_mathtext_runs(r"$\mathrm{x}$"),
             vec![MathRun {
-                text: "x² + t₀".into(),
-                style: MathRunStyle::Normal
+                text: "x".into(),
+                style: MathRunStyle::Normal,
+                italic: false,
+                in_math: true,
             }]
+        );
+        assert_eq!(
+            parse_mathtext_runs(r"$\sin(x) + 2$"),
+            vec![
+                MathRun {
+                    text: "sin(".into(),
+                    style: MathRunStyle::Normal,
+                    italic: false,
+                    in_math: true,
+                },
+                MathRun {
+                    text: "x".into(),
+                    style: MathRunStyle::Normal,
+                    italic: true,
+                    in_math: true,
+                },
+                MathRun {
+                    text: ") + 2".into(),
+                    style: MathRunStyle::Normal,
+                    italic: false,
+                    in_math: true,
+                },
+            ]
+        );
+        assert_eq!(
+            parse_mathtext_runs(r"$2 + 3$"),
+            vec![MathRun {
+                text: "2 + 3".into(),
+                style: MathRunStyle::Normal,
+                italic: false,
+                in_math: true,
+            }]
+        );
+
+        // Accents preserve italicness of base variable
+        assert_eq!(
+            parse_mathtext_runs(r"$\hat{x} + \hat{\mathrm{x}}$"),
+            vec![
+                MathRun {
+                    text: "x\u{0302}".into(),
+                    style: MathRunStyle::Normal,
+                    italic: true,
+                    in_math: true,
+                },
+                MathRun {
+                    text: " + x\u{0302}".into(),
+                    style: MathRunStyle::Normal,
+                    italic: false,
+                    in_math: true,
+                },
+            ]
+        );
+
+        // Rich layout also italicizes variables in fractions while keeping \mathrm & \sin upright
+        let frac = crate::layout_mathtext(
+            r"$\frac{\mathrm{d}x}{\mathrm{d}t} + \sin(x)$",
+            12.0,
+            false,
+            "",
+        );
+        let spans = &frac.lines[0].spans;
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text == "x" && s.font_style.is_italic())
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text == "t" && s.font_style.is_italic())
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text == "d" && !s.font_style.is_italic())
+        );
+        assert!(
+            spans
+                .iter()
+                .any(|s| s.text.contains("sin") && !s.font_style.is_italic())
+        );
+
+        // Outer italic prose keeps explicit upright math (\mathrm, \sin, digits, uppercase Greek) upright
+        let mixed = parse_mathtext_runs(r"Note: $\mathrm{III} + \sin(x) + 2\Omega$");
+        let eff: Vec<(&str, bool)> = mixed
+            .iter()
+            .map(|r| (r.text.as_str(), r.effective_italic(true)))
+            .collect();
+        assert_eq!(
+            eff,
+            vec![
+                ("Note: ", true),
+                ("III + sin(", false),
+                ("x", true),
+                (") + 2Ω", false),
+            ]
+        );
+        // Same rule in rich layout when outer style is italic
+        let rich_mixed = crate::layout_mathtext_with_linespacing_styled(
+            r"Note: $\frac{\mathrm{III}}{2} + \sin(x) + \Omega$",
+            12.0,
+            false,
+            true,
+            1.25,
+            "",
+        );
+        let rspans = &rich_mixed.lines[0].spans;
+        assert!(
+            rspans
+                .iter()
+                .any(|s| s.text.contains("Note:") && s.font_style.is_italic())
+        );
+        assert!(
+            rspans
+                .iter()
+                .any(|s| s.text == "III" && !s.font_style.is_italic())
+        );
+        assert!(
+            rspans
+                .iter()
+                .any(|s| s.text == "2" && !s.font_style.is_italic())
+        );
+        assert!(
+            rspans
+                .iter()
+                .any(|s| s.text.contains("sin") && !s.font_style.is_italic())
+        );
+        assert!(
+            rspans
+                .iter()
+                .any(|s| s.text == "x" && s.font_style.is_italic())
+        );
+        assert!(
+            rspans
+                .iter()
+                .any(|s| s.text.contains('Ω') && !s.font_style.is_italic())
         );
     }
 
@@ -1575,6 +2354,8 @@ mod tests {
             vec![MathRun {
                 text: "SO₄²⁻".into(),
                 style: MathRunStyle::Normal,
+                italic: false,
+                in_math: true,
             }]
         );
         assert_eq!(
@@ -1583,10 +2364,14 @@ mod tests {
                 MathRun {
                     text: "Fe".into(),
                     style: MathRunStyle::Normal,
+                    italic: false,
+                    in_math: true,
                 },
                 MathRun {
                     text: "III".into(),
                     style: MathRunStyle::Superscript,
+                    italic: false,
+                    in_math: true,
                 },
             ]
         );
@@ -1623,13 +2408,15 @@ mod tests {
                 expected,
                 "format_mathtext failed for {input:?}"
             );
+            let runs = parse_mathtext_runs(input);
+            let joined: String = runs.iter().map(|r| r.text.as_str()).collect();
             assert_eq!(
-                parse_mathtext_runs(input),
-                vec![MathRun {
-                    text: expected.into(),
-                    style: MathRunStyle::Normal,
-                }],
-                "parse_mathtext_runs failed for {input:?}"
+                joined, expected,
+                "parse_mathtext_runs text failed for {input:?}"
+            );
+            assert!(
+                runs.iter().all(|r| r.style == MathRunStyle::Normal),
+                "parse_mathtext_runs style failed for {input:?}: {runs:?}"
             );
             // Also verify expand_mhchem_in_text -> format_mathtext round-trip for `$...$` inputs
             if input.starts_with('$') {
@@ -1653,10 +2440,14 @@ mod tests {
                 MathRun {
                     text: "E".into(),
                     style: MathRunStyle::Normal,
+                    italic: false,
+                    in_math: true,
                 },
                 MathRun {
                     text: "Fe³⁺/Fe²⁺".into(),
                     style: MathRunStyle::Subscript,
+                    italic: false,
+                    in_math: true,
                 },
             ]
         );
@@ -1670,10 +2461,14 @@ mod tests {
                 MathRun {
                     text: "A".into(),
                     style: MathRunStyle::Normal,
+                    italic: false,
+                    in_math: true,
                 },
                 MathRun {
                     text: "C₁₂H₂₂O₁₁".into(),
                     style: MathRunStyle::Subscript,
+                    italic: false,
+                    in_math: true,
                 },
             ]
         );
@@ -1688,6 +2483,8 @@ mod tests {
             vec![MathRun {
                 text: "Ion: Fe^(III)".into(),
                 style: MathRunStyle::Normal,
+                italic: false,
+                in_math: true,
             }]
         );
         assert_eq!(
@@ -1707,12 +2504,22 @@ mod tests {
             parse_mathtext_runs(r"\\$\ce{Fe^{III}}$"),
             vec![
                 MathRun {
-                    text: r"\\Fe".into(),
+                    text: r"\\".into(),
                     style: MathRunStyle::Normal,
+                    italic: false,
+                    in_math: false,
+                },
+                MathRun {
+                    text: "Fe".into(),
+                    style: MathRunStyle::Normal,
+                    italic: false,
+                    in_math: true,
                 },
                 MathRun {
                     text: "III".into(),
                     style: MathRunStyle::Superscript,
+                    italic: false,
+                    in_math: true,
                 },
             ]
         );
@@ -1731,6 +2538,8 @@ mod tests {
             vec![MathRun {
                 text: "H²".into(),
                 style: MathRunStyle::Normal,
+                italic: false,
+                in_math: true,
             }]
         );
     }

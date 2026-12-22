@@ -792,6 +792,7 @@ pub fn apply_poincare_grid(ax: &mut AxesSpec, cfg: &PoincareConfig, theme: &Them
             edgewidth: 0.0,
             alpha: sanitize_alpha(cfg.disk_face_alpha, 1.0),
             hatch: HatchPattern::None,
+            zorder: None,
         });
     }
 

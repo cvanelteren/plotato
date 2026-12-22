@@ -1955,6 +1955,7 @@ pub fn apply_molecule2d(
                     edgewidth: box_edgewidth,
                     alpha,
                     hatch: HatchPattern::None,
+                    zorder: None,
                 });
             }
 
@@ -2758,6 +2759,7 @@ mod tests {
             edgewidth: 0.0,
             alpha: 1.0,
             hatch: HatchPattern::None,
+            zorder: None,
         });
         let (x_sp, y_sp) = estimate_axes_span(&ax_span, &[]);
         assert!((x_sp - 2.0).abs() < 1e-12);

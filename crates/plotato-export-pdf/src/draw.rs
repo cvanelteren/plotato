@@ -30,7 +30,7 @@ use plotato_layout::{
 };
 use plotato_style::{
     Color, Colormap, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, TextVAlign,
-    Theme, TickDirection, clip_arrow_tail_to_text_bbox_for_family, estimate_text_size,
+    Theme, TickDirection, clip_arrow_tail_to_text_bbox_styled, estimate_text_size,
 };
 
 use crate::PdfError;
@@ -1844,6 +1844,7 @@ fn draw_annotation(
         y,
         ann.font_size.unwrap_or(theme.font_size),
         ann.font_weight,
+        ann.italic,
         ann.color.unwrap_or(theme.label_color),
         ann.align,
         ann.valign,
@@ -2185,113 +2186,14 @@ fn render_axes_2d(
 
     // 3. Series, patches, annotations & twin series clipped to plot_box
     with_rect_clip(surface, pb, |surface| {
-        let max_bg_raster_z = ax
-            .series
-            .iter()
-            .filter(|s| {
-                matches!(
-                    s,
-                    SeriesSpec::Image { .. }
-                        | SeriesSpec::QuadMesh { .. }
-                        | SeriesSpec::GeoRaster { .. }
-                        | SeriesSpec::Contour { filled: true, .. }
-                ) && series_zorder(s) <= 1
-            })
-            .map(series_zorder)
-            .max();
-        if max_bg_raster_z.is_some() {
-            // Draw only HSpan/VSpan (zorder: None) beneath background rasters; default-zorder
-            // HLine/VLine will interleave immediately above background rasters.
-            let span_refs: Vec<PatchSpec> = ax
-                .patches
-                .iter()
-                .filter(|p| {
-                    matches!(
-                        p,
-                        PatchSpec::HSpan { zorder: None, .. }
-                            | PatchSpec::VSpan { zorder: None, .. }
-                    )
-                })
-                .cloned()
-                .collect();
-            if !span_refs.is_empty() {
-                render_patches_2d(surface, &span_refs, &mapper, ax.config.hatch, theme, fonts)?;
-            }
-        } else {
-            // Underlay reference patches (HSpan/VSpan and default-zorder HLine/VLine)
-            render_reference_patches_2d(
-                surface,
-                &ax.patches,
-                &mapper,
-                ax.config.hatch,
-                theme,
-                fonts,
-            )?;
-        }
-
-        // Interleave data series and explicit-zorder (plus post-raster default) ref patches
-        let mut items: Vec<(i32, u8, usize)> =
-            Vec::with_capacity(ax.series.len() + ax.patches.len());
-        for (i, s) in ax.series.iter().enumerate() {
-            items.push((series_zorder(s), 1, i));
-        }
-        for (j, p) in ax.patches.iter().enumerate() {
-            match p {
-                PatchSpec::HLine {
-                    zorder: Some(z), ..
-                }
-                | PatchSpec::VLine {
-                    zorder: Some(z), ..
-                }
-                | PatchSpec::HSpan {
-                    zorder: Some(z), ..
-                }
-                | PatchSpec::VSpan {
-                    zorder: Some(z), ..
-                } => {
-                    items.push((*z, 0, j));
-                }
-                PatchSpec::HLine { zorder: None, .. } | PatchSpec::VLine { zorder: None, .. }
-                    if max_bg_raster_z.is_some() =>
-                {
-                    items.push((max_bg_raster_z.unwrap(), 2, j));
-                }
-                _ => {}
-            }
-        }
-        items.sort_by_key(|&(z, kind, _)| (z, kind));
-        for (_, kind, idx) in items {
-            if kind == 1 {
-                render_series_2d(
-                    surface,
-                    spec,
-                    &ax.series[idx],
-                    &mapper,
-                    &ax.config.color_norm,
-                    ax.config.hatch,
-                    theme,
-                    fonts,
-                )?;
-            } else {
-                render_patches_2d(
-                    surface,
-                    std::slice::from_ref(&ax.patches[idx]),
-                    &mapper,
-                    ax.config.hatch,
-                    theme,
-                    fonts,
-                )?;
-            }
-        }
-
-        // Overlay shape patches (Rect/Circle/Ellipse/Polygon/Arrow)
-        render_shape_patches_2d(surface, &ax.patches, &mapper, ax.config.hatch, theme, fonts)?;
+        // Host series + patches interleaved by zorder
+        render_interleaved_series_and_patches_2d(surface, spec, ax, &mapper, theme, fonts)?;
         render_annotations_2d(surface, &ax.annotations, &mapper, pb, theme, fonts);
         if let AxesProjection::Wcs(wcs) = &ax.projection {
             render_wcs_overlays(surface, ax, ax_layout, wcs, &mapper, theme, fonts);
         }
 
-        // Twin X (right Y-axis) series
+        // Twin X (right Y-axis) series & patches
         if let (Some(tx), Some(tx_layout)) = (ax.twin_x.as_deref(), ax_layout.twin_x.as_deref()) {
             let twin_mapper = DataMapper2D {
                 plot_box: pb,
@@ -2302,32 +2204,18 @@ fn render_axes_2d(
                 invert_x: ax.config.invert_x,
                 invert_y: tx.config.invert_y,
             };
-            let mut t_order: Vec<usize> = (0..tx.series.len()).collect();
-            t_order.sort_by_key(|&i| series_zorder(&tx.series[i]));
-            for idx in t_order {
-                render_series_2d(
-                    surface,
-                    spec,
-                    &tx.series[idx],
-                    &twin_mapper,
-                    &tx.config.color_norm,
-                    tx.config.hatch,
-                    theme,
-                    fonts,
-                )?;
-            }
-            render_patches_2d(
+            render_interleaved_series_and_patches_2d(
                 surface,
-                &tx.patches,
+                spec,
+                tx,
                 &twin_mapper,
-                tx.config.hatch,
                 theme,
                 fonts,
             )?;
             render_annotations_2d(surface, &tx.annotations, &twin_mapper, pb, theme, fonts);
         }
 
-        // Twin Y (top X-axis) series
+        // Twin Y (top X-axis) series & patches
         if let (Some(ty), Some(ty_layout)) = (ax.twin_y.as_deref(), ax_layout.twin_y.as_deref()) {
             let twin_mapper = DataMapper2D {
                 plot_box: pb,
@@ -2338,29 +2226,52 @@ fn render_axes_2d(
                 invert_x: ty.config.invert_x,
                 invert_y: ax.config.invert_y,
             };
-            let mut t_order: Vec<usize> = (0..ty.series.len()).collect();
-            t_order.sort_by_key(|&i| series_zorder(&ty.series[i]));
-            for idx in t_order {
-                render_series_2d(
-                    surface,
-                    spec,
-                    &ty.series[idx],
-                    &twin_mapper,
-                    &ty.config.color_norm,
-                    ty.config.hatch,
-                    theme,
-                    fonts,
-                )?;
-            }
-            render_patches_2d(
+            render_interleaved_series_and_patches_2d(
                 surface,
-                &ty.patches,
+                spec,
+                ty,
                 &twin_mapper,
-                ty.config.hatch,
                 theme,
                 fonts,
             )?;
             render_annotations_2d(surface, &ty.annotations, &twin_mapper, pb, theme, fonts);
+        }
+
+        // Extra twins series & patches
+        for (twin, tl) in ax.extra_twins.iter().zip(ax_layout.extra_twins.iter()) {
+            let kind = tl
+                .kind
+                .or(twin.twin_kind)
+                .unwrap_or(plotato_core::TwinKind::TwinX);
+            let twin_mapper = match kind {
+                plotato_core::TwinKind::TwinX => DataMapper2D {
+                    plot_box: pb,
+                    x_bounds: ax_layout.x_bounds,
+                    y_bounds: tl.bounds,
+                    xscale: &ax.config.xscale,
+                    yscale: &twin.config.yscale,
+                    invert_x: ax.config.invert_x,
+                    invert_y: twin.config.invert_y,
+                },
+                plotato_core::TwinKind::TwinY => DataMapper2D {
+                    plot_box: pb,
+                    x_bounds: tl.bounds,
+                    y_bounds: ax_layout.y_bounds,
+                    xscale: &twin.config.xscale,
+                    yscale: &ax.config.yscale,
+                    invert_x: twin.config.invert_x,
+                    invert_y: ax.config.invert_y,
+                },
+            };
+            render_interleaved_series_and_patches_2d(
+                surface,
+                spec,
+                twin,
+                &twin_mapper,
+                theme,
+                fonts,
+            )?;
+            render_annotations_2d(surface, &twin.annotations, &twin_mapper, pb, theme, fonts);
         }
 
         Ok(())
@@ -3703,6 +3614,91 @@ fn render_single_ref_line_2d(
     }
 }
 
+fn render_interleaved_series_and_patches_2d(
+    surface: &mut Surface<'_>,
+    spec: &FigureSpec,
+    ax: &AxesSpec,
+    mapper: &DataMapper2D<'_>,
+    theme: &Theme,
+    fonts: &FontPack,
+) -> Result<(), PdfError> {
+    let max_bg_raster_z = ax
+        .series
+        .iter()
+        .filter(|s| {
+            matches!(
+                s,
+                SeriesSpec::Image { .. }
+                    | SeriesSpec::QuadMesh { .. }
+                    | SeriesSpec::GeoRaster { .. }
+                    | SeriesSpec::Contour { filled: true, .. }
+            ) && series_zorder(s) <= 1
+        })
+        .map(series_zorder)
+        .max();
+
+    if max_bg_raster_z.is_some() {
+        let span_refs: Vec<PatchSpec> = ax
+            .patches
+            .iter()
+            .filter(|p| {
+                matches!(
+                    p,
+                    PatchSpec::HSpan { zorder: None, .. } | PatchSpec::VSpan { zorder: None, .. }
+                )
+            })
+            .cloned()
+            .collect();
+        if !span_refs.is_empty() {
+            render_patches_2d(surface, &span_refs, mapper, ax.config.hatch, theme, fonts)?;
+        }
+    } else {
+        render_reference_patches_2d(surface, &ax.patches, mapper, ax.config.hatch, theme, fonts)?;
+    }
+
+    let mut items: Vec<(i32, u8, usize)> = Vec::with_capacity(ax.series.len() + ax.patches.len());
+    for (i, s) in ax.series.iter().enumerate() {
+        items.push((series_zorder(s), 1, i));
+    }
+    for (j, p) in ax.patches.iter().enumerate() {
+        if let Some(z) = p.zorder() {
+            let kind = if p.is_reference() { 0 } else { 3 };
+            items.push((z, kind, j));
+        } else if let Some(bg_z) = max_bg_raster_z
+            && matches!(p, PatchSpec::HLine { .. } | PatchSpec::VLine { .. })
+        {
+            items.push((bg_z, 2, j));
+        }
+    }
+    items.sort_by_key(|&(z, kind, _)| (z, kind));
+    for (_, kind, idx) in items {
+        if kind == 1 {
+            render_series_2d(
+                surface,
+                spec,
+                &ax.series[idx],
+                mapper,
+                &ax.config.color_norm,
+                ax.config.hatch,
+                theme,
+                fonts,
+            )?;
+        } else {
+            render_patches_2d(
+                surface,
+                std::slice::from_ref(&ax.patches[idx]),
+                mapper,
+                ax.config.hatch,
+                theme,
+                fonts,
+            )?;
+        }
+    }
+
+    render_shape_patches_2d(surface, &ax.patches, mapper, ax.config.hatch, theme, fonts)?;
+    Ok(())
+}
+
 fn render_reference_patches_2d(
     surface: &mut Surface<'_>,
     patches: &[PatchSpec],
@@ -3740,15 +3736,7 @@ fn render_shape_patches_2d(
 ) -> Result<(), PdfError> {
     let shape_only: Vec<&PatchSpec> = patches
         .iter()
-        .filter(|p| {
-            !matches!(
-                p,
-                PatchSpec::HLine { .. }
-                    | PatchSpec::VLine { .. }
-                    | PatchSpec::HSpan { .. }
-                    | PatchSpec::VSpan { .. }
-            )
-        })
+        .filter(|p| p.zorder().is_none() && !p.is_reference())
         .collect();
     if shape_only.is_empty() {
         return Ok(());
@@ -3912,6 +3900,7 @@ fn render_patches_2d(
                 edgewidth,
                 alpha,
                 hatch,
+                ..
             } => {
                 if let (Some(p0), Some(p1)) = (
                     mapper.map_point(*x, *y),
@@ -3952,6 +3941,7 @@ fn render_patches_2d(
                 edgewidth,
                 alpha,
                 hatch,
+                ..
             } => {
                 if let (Some(pc), Some(px), Some(py)) = (
                     mapper.map_point(*cx, *cy),
@@ -3998,6 +3988,7 @@ fn render_patches_2d(
                 edgewidth,
                 alpha,
                 hatch,
+                ..
             } => {
                 let mut mapped = Vec::with_capacity(points.len());
                 for p in points {
@@ -4042,6 +4033,11 @@ fn render_patches_2d(
                 clip_ha,
                 clip_va,
                 clip_pad_pt,
+                clip_rotation_deg,
+                clip_bold,
+                clip_italic,
+                clip_linespacing,
+                ..
             } => {
                 if let (Some(p_tail), Some(p_tip)) = (
                     mapper.map_point(xytext[0], xytext[1]),
@@ -4085,13 +4081,17 @@ fn render_patches_2d(
                                 let eff_va = clip_va.unwrap_or(TextVAlign::Center);
                                 let eff_pad = clip_pad_pt.map(|p| p + 1.5).unwrap_or(2.5);
                                 let font_stack = theme.font_family_stack();
-                                let (nx, ny) = clip_arrow_tail_to_text_bbox_for_family(
+                                let (nx, ny) = clip_arrow_tail_to_text_bbox_styled(
                                     p_tail[0],
                                     p_tail[1],
                                     p_tip[0],
                                     p_tip[1],
                                     ctext,
                                     font_size.unwrap_or(theme.font_size),
+                                    *clip_bold,
+                                    *clip_italic,
+                                    *clip_linespacing,
+                                    clip_rotation_deg.unwrap_or(0.0),
                                     eff_ha,
                                     eff_va,
                                     eff_pad,
@@ -7061,28 +7061,7 @@ fn render_axes_taylor(
         invert_y: false,
     };
     with_rect_clip(surface, pb, |surface| {
-        let mut order: Vec<usize> = (0..ax.series.len()).collect();
-        order.sort_by_key(|&i| series_zorder(&ax.series[i]));
-        for idx in order {
-            render_series_2d(
-                surface,
-                spec,
-                &ax.series[idx],
-                &taylor_mapper,
-                &ax.config.color_norm,
-                ax.config.hatch,
-                theme,
-                fonts,
-            )?;
-        }
-        render_patches_2d(
-            surface,
-            &ax.patches,
-            &taylor_mapper,
-            ax.config.hatch,
-            theme,
-            fonts,
-        )?;
+        render_interleaved_series_and_patches_2d(surface, spec, ax, &taylor_mapper, theme, fonts)?;
         render_annotations_2d(surface, &ax.annotations, &taylor_mapper, pb, theme, fonts);
         Ok(())
     })?;

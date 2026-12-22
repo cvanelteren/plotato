@@ -3,7 +3,7 @@ use plotato_layout::{PositionedText, Rect};
 use plotato_style::{
     Color, FontWeight, LineStyle, MathFontStyle, MathPrimitive, MathRun, MathRunStyle, TextAlign,
     has_rich_mathtext, is_combining_mark, is_math_alphanumeric_char,
-    layout_mathtext_with_linespacing, parse_mathtext_lines,
+    layout_mathtext_with_linespacing_styled, parse_mathtext_lines,
 };
 use std::cell::RefCell;
 use std::fmt::Write as _;
@@ -208,7 +208,7 @@ pub fn push_rich_mathtext_svg(
     halo: Option<(Color, f64)>,
     font_family: &str,
 ) {
-    push_rich_mathtext_svg_with_pivot(
+    push_rich_mathtext_svg_with_pivot_styled(
         out,
         text,
         x,
@@ -217,6 +217,43 @@ pub fn push_rich_mathtext_svg(
         y,
         font_size,
         weight,
+        false,
+        color,
+        align,
+        rotation_deg,
+        linespacing,
+        halo,
+        font_family,
+    );
+}
+
+/// Render rich 2D mathtext with explicit base `italic` style around `(x, y)`.
+#[allow(clippy::too_many_arguments)]
+pub fn push_rich_mathtext_svg_styled(
+    out: &mut String,
+    text: &str,
+    x: f64,
+    y: f64,
+    font_size: f64,
+    weight: FontWeight,
+    italic: bool,
+    color: Color,
+    align: TextAlign,
+    rotation_deg: f64,
+    linespacing: Option<f64>,
+    halo: Option<(Color, f64)>,
+    font_family: &str,
+) {
+    push_rich_mathtext_svg_with_pivot_styled(
+        out,
+        text,
+        x,
+        y,
+        x,
+        y,
+        font_size,
+        weight,
+        italic,
         color,
         align,
         rotation_deg,
@@ -227,9 +264,10 @@ pub fn push_rich_mathtext_svg(
 }
 
 /// Same as [`push_rich_mathtext_svg`], rotating around an explicit pivot `(pivot_x, pivot_y)`
-/// (used by annotations with non-center vertical alignment so glyphs and bbox share one pivot).
+/// with explicit base `italic` style (used by annotations with non-center vertical alignment so
+/// glyphs and bbox share one pivot).
 #[allow(clippy::too_many_arguments)]
-pub fn push_rich_mathtext_svg_with_pivot(
+pub fn push_rich_mathtext_svg_with_pivot_styled(
     out: &mut String,
     text: &str,
     x: f64,
@@ -238,6 +276,7 @@ pub fn push_rich_mathtext_svg_with_pivot(
     pivot_y: f64,
     font_size: f64,
     weight: FontWeight,
+    italic: bool,
     color: Color,
     align: TextAlign,
     rotation_deg: f64,
@@ -250,7 +289,7 @@ pub fn push_rich_mathtext_svg_with_pivot(
         .unwrap_or(plotato_style::DEFAULT_LINESPACING);
     let bold = matches!(weight, FontWeight::Bold);
     let layout = with_active_svg_font_family(font_family, |fam| {
-        layout_mathtext_with_linespacing(text, font_size, bold, ls, fam)
+        layout_mathtext_with_linespacing_styled(text, font_size, bold, italic, ls, fam)
     });
     if layout.lines.is_empty() {
         return;
@@ -391,6 +430,7 @@ fn write_svg_math_runs_inline(
     out: &mut String,
     runs: &[MathRun],
     font_size: f64,
+    base_italic: bool,
     cur_offset_pt: &mut f64,
 ) {
     let sub_fs = (font_size * 0.70).max(1.0);
@@ -398,22 +438,38 @@ fn write_svg_math_runs_inline(
         let target = svg_math_run_offset_pt(run.style, font_size);
         let delta = target - *cur_offset_pt;
         *cur_offset_pt = target;
+        let eff_italic = run.effective_italic(base_italic);
+        let style_override = if eff_italic != base_italic {
+            Some(if eff_italic { "italic" } else { "normal" })
+        } else {
+            None
+        };
         match run.style {
             MathRunStyle::Normal => {
-                if delta.abs() < 1e-4 {
+                if delta.abs() < 1e-4 && style_override.is_none() {
                     write_svg_escaped_text(out, &run.text);
                 } else {
-                    let _ = write!(out, "<tspan dy=\"{delta:.2}\">");
+                    out.push_str("<tspan");
+                    if let Some(st) = style_override {
+                        let _ = write!(out, " font-style=\"{st}\"");
+                    }
+                    if delta.abs() >= 1e-4 {
+                        let _ = write!(out, " dy=\"{delta:.2}\"");
+                    }
+                    out.push('>');
                     write_svg_escaped_text(out, &run.text);
                     out.push_str("</tspan>");
                 }
             }
             MathRunStyle::Superscript | MathRunStyle::Subscript => {
-                if delta.abs() < 1e-4 {
-                    let _ = write!(out, "<tspan font-size=\"{sub_fs:.2}\">");
-                } else {
-                    let _ = write!(out, "<tspan font-size=\"{sub_fs:.2}\" dy=\"{delta:.2}\">");
+                let _ = write!(out, "<tspan font-size=\"{sub_fs:.2}\"");
+                if let Some(st) = style_override {
+                    let _ = write!(out, " font-style=\"{st}\"");
                 }
+                if delta.abs() >= 1e-4 {
+                    let _ = write!(out, " dy=\"{delta:.2}\"");
+                }
+                out.push('>');
                 write_svg_escaped_text(out, &run.text);
                 out.push_str("</tspan>");
             }
@@ -423,14 +479,16 @@ fn write_svg_math_runs_inline(
 
 /// Emit text content inside an open `<text ...>` element.
 ///
-/// Single-line text without positioned script spans is written verbatim (XML-escaped) so
+/// Single-line text without positioned script or italic spans is written verbatim (XML-escaped) so
 /// simple SVG output remains byte-identical. Subscript/superscript spans lacking Unicode
-/// codepoints emit positioned `<tspan>` elements at 70% font size, and multi-line text
-/// splits on `\n` into stacked `<tspan>` chunks vertically centered around `y`.
+/// codepoints emit positioned `<tspan>` elements at 70% font size, math-mode variables emit
+/// `<tspan font-style="italic">`, and multi-line text splits on `\n` into stacked `<tspan>`
+/// chunks vertically centered around `y`.
 pub fn write_svg_text_body(out: &mut String, raw_text: &str, x: f64, font_size: f64) {
-    write_svg_text_body_with_linespacing(out, raw_text, x, font_size, None);
+    write_svg_text_body_with_linespacing_styled(out, raw_text, x, font_size, None, false);
 }
 
+#[allow(dead_code)]
 pub fn write_svg_text_body_with_linespacing(
     out: &mut String,
     raw_text: &str,
@@ -438,29 +496,45 @@ pub fn write_svg_text_body_with_linespacing(
     font_size: f64,
     linespacing: Option<f64>,
 ) {
+    write_svg_text_body_with_linespacing_styled(out, raw_text, x, font_size, linespacing, false);
+}
+
+pub fn write_svg_text_body_with_linespacing_styled(
+    out: &mut String,
+    raw_text: &str,
+    x: f64,
+    font_size: f64,
+    linespacing: Option<f64>,
+    base_italic: bool,
+) {
     let lines = parse_mathtext_lines(raw_text);
     if lines.is_empty() {
         return;
     }
     if lines.len() == 1 {
         let line = &lines[0];
-        if line.len() == 1 && line[0].style == MathRunStyle::Normal {
+        if line.len() == 1
+            && line[0].style == MathRunStyle::Normal
+            && line[0].effective_italic(base_italic) == base_italic
+        {
             write_svg_escaped_text(out, &line[0].text);
             return;
         }
         let mut cur_offset = 0.0_f64;
-        write_svg_math_runs_inline(out, line, font_size, &mut cur_offset);
+        write_svg_math_runs_inline(out, line, font_size, base_italic, &mut cur_offset);
         return;
     }
 
-    let has_positioned_scripts = lines
-        .iter()
-        .any(|line| line.iter().any(|r| r.style != MathRunStyle::Normal));
+    let has_styled_runs = lines.iter().any(|line| {
+        line.iter().any(|r| {
+            r.style != MathRunStyle::Normal || r.effective_italic(base_italic) != base_italic
+        })
+    });
 
     let custom_ls = linespacing.filter(|v| v.is_finite() && *v > 0.0);
     let ls_em = custom_ls.unwrap_or(1.2);
     let n = lines.len();
-    if !has_positioned_scripts {
+    if !has_styled_runs {
         let first_dy = -0.5 * ls_em * (n.saturating_sub(1) as f64);
         for (idx, line) in lines.iter().enumerate() {
             if idx == 0 {
@@ -515,6 +589,11 @@ pub fn write_svg_text_body_with_linespacing(
         ) {
             let _ = write!(out, " font-size=\"{sub_fs:.2}\"");
         }
+        let first_eff_italic = first.effective_italic(base_italic);
+        if first_eff_italic != base_italic {
+            let st = if first_eff_italic { "italic" } else { "normal" };
+            let _ = write!(out, " font-style=\"{st}\"");
+        }
         if idx > 0 || dy0.abs() > 1e-4 {
             let _ = write!(out, " dy=\"{dy0:.2}\"");
         }
@@ -523,7 +602,7 @@ pub fn write_svg_text_body_with_linespacing(
         out.push_str("</tspan>");
 
         if line.len() > 1 {
-            write_svg_math_runs_inline(out, &line[1..], font_size, &mut cur_offset);
+            write_svg_math_runs_inline(out, &line[1..], font_size, base_italic, &mut cur_offset);
         }
     }
 }
@@ -601,17 +680,45 @@ pub fn push_text(
     align: TextAlign,
     rotation_deg: f64,
 ) {
+    push_text_styled(
+        out,
+        text,
+        x,
+        y,
+        font_size,
+        weight,
+        false,
+        color,
+        align,
+        rotation_deg,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn push_text_styled(
+    out: &mut String,
+    text: &str,
+    x: f64,
+    y: f64,
+    font_size: f64,
+    weight: FontWeight,
+    italic: bool,
+    color: Color,
+    align: TextAlign,
+    rotation_deg: f64,
+) {
     if text.is_empty() || !x.is_finite() || !y.is_finite() {
         return;
     }
     if has_rich_mathtext(text) {
-        push_rich_mathtext_svg(
+        push_rich_mathtext_svg_styled(
             out,
             text,
             x,
             y,
             font_size,
             weight,
+            italic,
             color,
             align,
             rotation_deg,
@@ -629,6 +736,9 @@ pub fn push_text(
     if let Some(w) = font_weight_str(weight) {
         let _ = write!(out, " font-weight=\"{w}\"");
     }
+    if italic {
+        out.push_str(" font-style=\"italic\"");
+    }
     let _ = write!(out, " fill=\"{}\"", color.to_svg_rgb());
     push_opacity_attr(out, "fill-opacity", color.a);
     let _ = write!(
@@ -642,7 +752,7 @@ pub fn push_text(
         );
     }
     out.push('>');
-    write_svg_text_body(out, text, x, font_size);
+    write_svg_text_body_with_linespacing_styled(out, text, x, font_size, None, italic);
     out.push_str("</text>\n");
 }
 

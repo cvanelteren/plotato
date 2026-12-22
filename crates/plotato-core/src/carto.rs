@@ -178,6 +178,11 @@ pub fn apply_great_circle(
                         clip_ha: None,
                         clip_va: None,
                         clip_pad_pt: None,
+                        zorder: None,
+                        clip_rotation_deg: None,
+                        clip_bold: false,
+                        clip_italic: false,
+                        clip_linespacing: None,
                     });
                 }
             }
@@ -360,6 +365,7 @@ pub fn apply_tissot(
                     edgewidth,
                     alpha,
                     hatch: cfg.hatch,
+                    zorder: None,
                 });
                 emitted += 1;
             }
@@ -377,6 +383,7 @@ pub fn apply_tissot(
                     edgewidth,
                     alpha,
                     hatch: cfg.hatch,
+                    zorder: None,
                 });
                 emitted += 1;
             }
@@ -563,6 +570,7 @@ pub fn apply_north_arrow(
         edgewidth,
         alpha: 1.0,
         hatch: HatchPattern::None,
+        zorder: None,
     });
     overlay.patches.push(PatchSpec::Polygon {
         points: vec![tip, notch, right_wing],
@@ -571,6 +579,7 @@ pub fn apply_north_arrow(
         edgewidth,
         alpha: 1.0,
         hatch: HatchPattern::None,
+        zorder: None,
     });
 
     if !cfg.label.trim().is_empty() {
@@ -593,6 +602,7 @@ pub fn apply_north_arrow(
             bbox_pad: 0.0,
             bbox_radius_pt: None,
             bbox_linewidth: None,
+            italic: false,
         });
     }
 
@@ -781,6 +791,7 @@ pub fn apply_geo_scalebar(
             edgewidth: 0.75,
             alpha: 1.0,
             hatch: HatchPattern::None,
+            zorder: None,
         });
     }
 
@@ -811,6 +822,7 @@ pub fn apply_geo_scalebar(
             bbox_pad: 0.0,
             bbox_radius_pt: None,
             bbox_linewidth: None,
+            italic: false,
         });
         if n_seg.is_multiple_of(2) {
             overlay.annotations.push(AnnotationSpec {
@@ -832,6 +844,7 @@ pub fn apply_geo_scalebar(
                 bbox_pad: 0.0,
                 bbox_radius_pt: None,
                 bbox_linewidth: None,
+                italic: false,
             });
         }
         overlay.annotations.push(AnnotationSpec {
@@ -853,6 +866,7 @@ pub fn apply_geo_scalebar(
             bbox_pad: 0.0,
             bbox_radius_pt: None,
             bbox_linewidth: None,
+            italic: false,
         });
     } else {
         overlay.annotations.push(AnnotationSpec {
@@ -874,6 +888,7 @@ pub fn apply_geo_scalebar(
             bbox_pad: 0.0,
             bbox_radius_pt: None,
             bbox_linewidth: None,
+            italic: false,
         });
     }
 

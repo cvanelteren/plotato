@@ -1680,6 +1680,7 @@ mod tests {
             edgewidth: 0.6,
             alpha: 0.5,
             hatch: HatchPattern::None,
+            zorder: None,
         });
         fig.axes[3].patches.push(plotato_core::PatchSpec::HLine {
             y: 0.0,

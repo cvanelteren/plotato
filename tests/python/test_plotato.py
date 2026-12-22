@@ -957,16 +957,16 @@ def test_v02_color_norms_and_mathtext() -> None:
 
     svg = fig.to_svg()
     _assert_valid_svg(svg)
-    # Verify TeX mathtext was cleanly formatted to Unicode symbols (no raw \alpha or \Delta left)
-    assert "α²" in svg
-    assert "β₀" in svg
+    # Verify TeX mathtext was cleanly formatted to Unicode symbols with math variable italics
+    assert '<tspan font-style="italic">α</tspan>²' in svg
+    assert '<tspan font-style="italic">β</tspan>₀' in svg
     assert "≤" in svg
     assert "∞" in svg
-    assert "Δ T" in svg
+    assert 'Δ <tspan font-style="italic">T</tspan>' in svg
     assert "±" in svg
     assert "°C" in svg
-    assert "σᵢ" in svg
-    assert "μm" in svg
+    assert '<tspan font-style="italic">σᵢ</tspan>' in svg
+    assert '<tspan font-style="italic">μ</tspan>m' in svg
     assert "\\alpha" not in svg
     assert "\\Delta" not in svg
 

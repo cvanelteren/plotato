@@ -701,6 +701,7 @@ fn pyo3_all_series_format_axes_and_guides() {
             None,
             None,
             None,
+            false,
         )
         .unwrap();
 
@@ -1578,15 +1579,27 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
             Some(0.6),
             0.8,
             None,
+            None,
         )
         .unwrap();
-        h.add_circle(3, 1.0, 1.0, 0.4, Some("#2a7b76"), None, None, 0.7, None)
-            .unwrap();
+        h.add_circle(
+            3,
+            1.0,
+            1.0,
+            0.4,
+            Some("#2a7b76"),
+            None,
+            None,
+            0.7,
+            None,
+            None,
+        )
+        .unwrap();
         let p0 = PyList::new(py, [0.0_f64, 0.0]).unwrap();
         let p1 = PyList::new(py, [1.0_f64, 0.0]).unwrap();
         let p2 = PyList::new(py, [0.5_f64, 1.0]).unwrap();
         let poly_pts = PyList::new(py, [&p0, &p1, &p2]).unwrap().into_any();
-        h.add_polygon(3, &poly_pts, Some("#d4a03c"), None, None, 0.6, None)
+        h.add_polygon(3, &poly_pts, Some("#d4a03c"), None, None, 0.6, None, None)
             .unwrap();
         h.add_arrow(
             3,
@@ -1602,6 +1615,11 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
             None,
             None,
             None,
+            None,
+            None,
+            None,
+            false,
+            false,
             None,
         )
         .unwrap();
@@ -1935,15 +1953,27 @@ fn pyo3_v03_insets_hatch_barbs_tri_secondary_borders_abc() {
             None,
         )
         .unwrap();
-        h.add_rect(1, 0.0, 0.0, 1.0, 1.0, None, None, None, 0.5, Some("\\"))
-            .unwrap();
-        h.add_circle(1, 0.5, 0.5, 0.3, None, None, None, 0.5, Some("o"))
+        h.add_rect(
+            1,
+            0.0,
+            0.0,
+            1.0,
+            1.0,
+            None,
+            None,
+            None,
+            0.5,
+            Some("\\"),
+            None,
+        )
+        .unwrap();
+        h.add_circle(1, 0.5, 0.5, 0.3, None, None, None, 0.5, Some("o"), None)
             .unwrap();
         let p0 = PyList::new(py, [0.0_f64, 0.0]).unwrap();
         let p1 = PyList::new(py, [1.0_f64, 0.0]).unwrap();
         let p2 = PyList::new(py, [0.5_f64, 1.0]).unwrap();
         let pts = PyList::new(py, [&p0, &p1, &p2]).unwrap().into_any();
-        h.add_polygon(1, &pts, None, None, None, 0.5, Some("X"))
+        h.add_polygon(1, &pts, None, None, None, 0.5, Some("X"), None)
             .unwrap();
 
         assert!(matches!(
@@ -3595,6 +3625,7 @@ fn pyo3_v05_custom_cmap_theme_override_scales_norms_abc_grid_and_kwargs() {
             Some(3.0),
             None,
             None,
+            false,
         )
         .unwrap();
         let ann = h.spec.axes[0].annotations.last().unwrap();
@@ -7224,6 +7255,7 @@ fn pyo3_perturb_parity_quirks_kwargs_and_theme_overrides() {
             Some(3.0),
             Some(4.0),
             Some(1.25),
+            false,
         )
         .unwrap();
         let ann = h.spec.axes[0].annotations.last().unwrap();

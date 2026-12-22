@@ -6,7 +6,7 @@ use crate::scene3d::render_axes_3d;
 use crate::series2d::render_series_2d;
 use crate::util::{
     DataMapper2D, push_dash_attr, push_opacity_attr, push_positioned_text,
-    push_positioned_text_halo, push_text, text_anchor_str, write_svg_text_body_with_linespacing,
+    push_positioned_text_halo, push_text, text_anchor_str,
 };
 use plotato_core::{
     AxesProjection, AxesSpec, FigureSpec, PatchSpec, ScaleKind, SeriesSpec, Side, TickLoc,
@@ -19,7 +19,7 @@ use plotato_layout::{
 };
 use plotato_style::{
     Color, FontWeight, HatchPattern, LineStyle, SpineVisibility, TextAlign, TextVAlign, Theme,
-    TickDirection, clip_arrow_tail_to_text_bbox_for_family, estimate_text_size,
+    TickDirection, clip_arrow_tail_to_text_bbox_styled, estimate_text_size,
 };
 use std::f64::consts::{FRAC_PI_4, TAU};
 use std::fmt::Write as _;
@@ -569,10 +569,11 @@ pub(crate) fn render_single_annotation(
 
     let font_stack = theme.font_family_stack();
     if ann.bbox_facecolor.is_some() || ann.bbox_edgecolor.is_some() {
-        let (tw, th) = plotato_style::measure_text_size_for_family_with_linespacing(
+        let (tw, th) = plotato_style::measure_text_size_for_family_styled(
             &ann.text,
             fs,
             matches!(ann.font_weight, FontWeight::Bold),
+            ann.italic,
             ls,
             font_stack.as_ref(),
         );
@@ -635,7 +636,7 @@ pub(crate) fn render_single_annotation(
             .border_color
             .filter(|bc| bc.a > 0.0 && ann.border_width > 0.0)
             .map(|bc| (bc, ann.border_width));
-        crate::util::push_rich_mathtext_svg_with_pivot(
+        crate::util::push_rich_mathtext_svg_with_pivot_styled(
             out,
             &ann.text,
             px,
@@ -644,6 +645,7 @@ pub(crate) fn render_single_annotation(
             py,
             fs,
             ann.font_weight,
+            ann.italic,
             col,
             ann.align,
             rot,
@@ -663,6 +665,9 @@ pub(crate) fn render_single_annotation(
         if let Some(w) = crate::util::font_weight_str(ann.font_weight) {
             let _ = write!(out, " font-weight=\"{w}\"");
         }
+        if ann.italic {
+            out.push_str(" font-style=\"italic\"");
+        }
         let _ = write!(out, " fill=\"{}\"", col.to_svg_rgb());
         push_opacity_attr(out, "fill-opacity", col.a);
         let _ = write!(
@@ -676,7 +681,14 @@ pub(crate) fn render_single_annotation(
             let _ = write!(out, " transform=\"rotate({rot:.2}, {px:.2}, {py:.2})\"");
         }
         out.push('>');
-        write_svg_text_body_with_linespacing(out, &ann.text, px, fs, ann.linespacing);
+        crate::util::write_svg_text_body_with_linespacing_styled(
+            out,
+            &ann.text,
+            px,
+            fs,
+            ann.linespacing,
+            ann.italic,
+        );
         out.push_str("</text>\n");
     } else if ann.linespacing.is_some() || (rot != 0.0 && (cy - py).abs() > 1e-6) {
         let anchor = text_anchor_str(ann.align);
@@ -686,6 +698,9 @@ pub(crate) fn render_single_annotation(
         );
         if let Some(w) = crate::util::font_weight_str(ann.font_weight) {
             let _ = write!(out, " font-weight=\"{w}\"");
+        }
+        if ann.italic {
+            out.push_str(" font-style=\"italic\"");
         }
         let _ = write!(out, " fill=\"{}\"", col.to_svg_rgb());
         push_opacity_attr(out, "fill-opacity", col.a);
@@ -697,16 +712,24 @@ pub(crate) fn render_single_annotation(
             let _ = write!(out, " transform=\"rotate({rot:.2}, {px:.2}, {py:.2})\"");
         }
         out.push('>');
-        write_svg_text_body_with_linespacing(out, &ann.text, px, fs, ann.linespacing);
+        crate::util::write_svg_text_body_with_linespacing_styled(
+            out,
+            &ann.text,
+            px,
+            fs,
+            ann.linespacing,
+            ann.italic,
+        );
         out.push_str("</text>\n");
     } else {
-        push_text(
+        crate::util::push_text_styled(
             out,
             &ann.text,
             px,
             cy,
             fs,
             ann.font_weight,
+            ann.italic,
             col,
             ann.align,
             rot,
@@ -937,7 +960,7 @@ fn render_axes_2d(
         || has_extra_twins
     {
         let _ = writeln!(out, "<g clip-path=\"url(#{clip_id})\">");
-        render_axes_series_and_patches_ordered(
+        render_interleaved_series_and_patches(
             out,
             spec,
             ax,
@@ -2169,21 +2192,7 @@ fn render_secondary_axes(
     }
 }
 
-fn render_axes_series_and_patches(
-    out: &mut String,
-    spec: &FigureSpec,
-    ax: &AxesSpec,
-    mapper: &DataMapper2D<'_>,
-    theme: &Theme,
-    hatches: &mut HatchRegistry,
-) -> Result<(), SvgError> {
-    let mut order: Vec<usize> = (0..ax.series.len()).collect();
-    order.sort_by_key(|&i| series_zorder(&ax.series[i]));
-    render_axes_series_and_patches_ordered(out, spec, ax, &order, mapper, theme, hatches)
-}
-
-#[allow(clippy::too_many_arguments)]
-fn render_axes_series_and_patches_ordered(
+fn render_interleaved_series_and_patches(
     out: &mut String,
     spec: &FigureSpec,
     ax: &AxesSpec,
@@ -2198,104 +2207,33 @@ fn render_axes_series_and_patches_ordered(
         .filter(|s| is_bg_raster_series(s) && series_zorder(s) <= 1)
         .map(series_zorder)
         .max();
-    if let Some(bg_z) = max_bg_raster_z {
+    if max_bg_raster_z.is_some() {
         render_span_reference_patches(out, &ax.patches, mapper, theme, ax.config.hatch, hatches);
+    } else {
+        render_reference_patches(out, &ax.patches, mapper, theme, ax.config.hatch, hatches);
+    }
+
+    let has_explicit_z_patch = ax.patches.iter().any(|p| p.zorder().is_some());
+    if max_bg_raster_z.is_some() || has_explicit_z_patch {
         let mut items: Vec<(i32, u8, usize)> =
             Vec::with_capacity(series_order.len() + ax.patches.len());
         for &idx in series_order {
             items.push((series_zorder(&ax.series[idx]), 1, idx));
         }
         for (pidx, patch) in ax.patches.iter().enumerate() {
-            match patch {
-                PatchSpec::HLine {
-                    zorder: Some(z), ..
-                }
-                | PatchSpec::VLine {
-                    zorder: Some(z), ..
-                }
-                | PatchSpec::HSpan {
-                    zorder: Some(z), ..
-                }
-                | PatchSpec::VSpan {
-                    zorder: Some(z), ..
-                } => {
-                    items.push((*z, 0, pidx));
-                }
-                PatchSpec::HLine { zorder: None, .. } | PatchSpec::VLine { zorder: None, .. } => {
-                    items.push((bg_z, 2, pidx));
-                }
-                _ => {}
+            if let Some(z) = patch.zorder() {
+                let kind = if patch.is_reference() { 0 } else { 3 };
+                items.push((z, kind, pidx));
+            } else if let Some(bg_z) = max_bg_raster_z
+                && matches!(patch, PatchSpec::HLine { .. } | PatchSpec::VLine { .. })
+            {
+                items.push((bg_z, 2, pidx));
             }
         }
         items.sort_by_key(|&(z, kind, _)| (z, kind));
         for (_, kind, idx) in items {
-            if kind == 1 {
-                render_series_2d(
-                    out,
-                    spec,
-                    &ax.series[idx],
-                    mapper,
-                    theme,
-                    ax.config.hatch,
-                    hatches,
-                )?;
-            } else {
-                render_single_ref_patch(
-                    out,
-                    &ax.patches[idx],
-                    mapper,
-                    theme,
-                    ax.config.hatch,
-                    hatches,
-                );
-            }
-        }
-    } else {
-        render_reference_patches(out, &ax.patches, mapper, theme, ax.config.hatch, hatches);
-        let has_z_reflines = ax.patches.iter().any(|p| {
-            matches!(
-                p,
-                PatchSpec::HLine {
-                    zorder: Some(_),
-                    ..
-                } | PatchSpec::VLine {
-                    zorder: Some(_),
-                    ..
-                } | PatchSpec::HSpan {
-                    zorder: Some(_),
-                    ..
-                } | PatchSpec::VSpan {
-                    zorder: Some(_),
-                    ..
-                }
-            )
-        });
-        if has_z_reflines {
-            let mut items: Vec<(i32, u8, usize)> =
-                Vec::with_capacity(series_order.len() + ax.patches.len());
-            for &idx in series_order {
-                items.push((series_zorder(&ax.series[idx]), 1, idx));
-            }
-            for (pidx, patch) in ax.patches.iter().enumerate() {
-                if let PatchSpec::HLine {
-                    zorder: Some(z), ..
-                }
-                | PatchSpec::VLine {
-                    zorder: Some(z), ..
-                }
-                | PatchSpec::HSpan {
-                    zorder: Some(z), ..
-                }
-                | PatchSpec::VSpan {
-                    zorder: Some(z), ..
-                } = patch
-                {
-                    items.push((*z, 0, pidx));
-                }
-            }
-            items.sort_by_key(|&(z, kind, _)| (z, kind));
-            for (_, kind, idx) in items {
-                if kind == 1 {
+            match kind {
+                1 => {
                     render_series_2d(
                         out,
                         spec,
@@ -2305,7 +2243,8 @@ fn render_axes_series_and_patches_ordered(
                         ax.config.hatch,
                         hatches,
                     )?;
-                } else {
+                }
+                0 | 2 => {
                     render_single_ref_patch(
                         out,
                         &ax.patches[idx],
@@ -2315,23 +2254,47 @@ fn render_axes_series_and_patches_ordered(
                         hatches,
                     );
                 }
-            }
-        } else {
-            for &idx in series_order {
-                render_series_2d(
-                    out,
-                    spec,
-                    &ax.series[idx],
-                    mapper,
-                    theme,
-                    ax.config.hatch,
-                    hatches,
-                )?;
+                _ => {
+                    render_single_shape_patch(
+                        out,
+                        &ax.patches[idx],
+                        mapper,
+                        theme,
+                        ax.config.hatch,
+                        hatches,
+                    );
+                }
             }
         }
+    } else {
+        for &idx in series_order {
+            render_series_2d(
+                out,
+                spec,
+                &ax.series[idx],
+                mapper,
+                theme,
+                ax.config.hatch,
+                hatches,
+            )?;
+        }
     }
+
     render_shape_patches(out, &ax.patches, mapper, theme, ax.config.hatch, hatches);
     Ok(())
+}
+
+fn render_axes_series_and_patches(
+    out: &mut String,
+    spec: &FigureSpec,
+    ax: &AxesSpec,
+    mapper: &DataMapper2D<'_>,
+    theme: &Theme,
+    hatches: &mut HatchRegistry,
+) -> Result<(), SvgError> {
+    let mut order: Vec<usize> = (0..ax.series.len()).collect();
+    order.sort_by_key(|&i| series_zorder(&ax.series[i]));
+    render_interleaved_series_and_patches(out, spec, ax, &order, mapper, theme, hatches)
 }
 
 #[inline]
@@ -2549,165 +2512,99 @@ fn render_shape_patches(
     hatches: &mut HatchRegistry,
 ) {
     for patch in patches {
-        match patch {
-            PatchSpec::Rect {
-                x,
-                y,
-                width,
-                height,
-                facecolor,
-                edgecolor,
-                edgewidth,
-                alpha,
-                hatch,
-            } => {
-                if let (Some((x0, y0)), Some((x1, y1))) = (
-                    mapper.map_point(*x, *y),
-                    mapper.map_point(*x + *width, *y + *height),
-                ) {
-                    emit_patch_rect(
-                        out,
-                        x0.min(x1),
-                        y0.min(y1),
-                        (x1 - x0).abs(),
-                        (y1 - y0).abs(),
-                        *facecolor,
-                        *edgecolor,
-                        *edgewidth,
-                        *alpha,
-                        resolve_hatch(*hatch, ax_hatch),
-                        theme,
-                        hatches,
-                    );
-                }
-            }
-            PatchSpec::Circle {
-                cx,
-                cy,
-                radius,
-                facecolor,
-                edgecolor,
-                edgewidth,
-                alpha,
-                hatch,
-            } => {
-                if let (Some((px, py)), Some((rx_pt, _)), Some((_, ry_pt))) = (
-                    mapper.map_point(*cx, *cy),
-                    mapper.map_point(*cx + *radius, *cy),
-                    mapper.map_point(*cx, *cy + *radius),
-                ) {
-                    let rx = (rx_pt - px).abs();
-                    let ry = (ry_pt - py).abs();
-                    if rx > 0.0 && ry > 0.0 {
-                        let fill_alpha = (facecolor.a * alpha).clamp(0.0, 1.0);
-                        let eff_hatch = resolve_hatch(*hatch, ax_hatch);
-                        let hatch_col =
-                            resolve_hatch_color(*facecolor, fill_alpha, *edgecolor, theme);
-                        let hatch_id = hatches.register(eff_hatch, hatch_col, *alpha);
-                        let is_circle = (rx - ry).abs() < 0.05;
+        if patch.zorder().is_none() && !patch.is_reference() {
+            render_single_shape_patch(out, patch, mapper, theme, ax_hatch, hatches);
+        }
+    }
+}
 
-                        let write_shape_tag = |buf: &mut String| {
-                            if is_circle {
-                                let _ = write!(
-                                    buf,
-                                    "<circle cx=\"{px:.2}\" cy=\"{py:.2}\" r=\"{rx:.2}\""
-                                );
-                            } else {
-                                let _ = write!(
-                                    buf,
-                                    "<ellipse cx=\"{px:.2}\" cy=\"{py:.2}\" rx=\"{rx:.2}\" ry=\"{ry:.2}\""
-                                );
-                            }
-                        };
-
-                        if let Some(pat_id) = hatch_id.as_deref() {
-                            if fill_alpha > 0.0 {
-                                write_shape_tag(out);
-                                let _ = write!(out, " fill=\"{}\"", facecolor.to_svg_rgb());
-                                push_opacity_attr(out, "fill-opacity", fill_alpha);
-                                out.push_str(" stroke=\"none\"/>\n");
-                            }
-                            write_shape_tag(out);
-                            let _ = write!(out, " fill=\"url(#{pat_id})\"");
-                            if let Some(ec) = edgecolor
-                                && *edgewidth > 0.0
-                            {
-                                let sa = (ec.a * alpha).clamp(0.0, 1.0);
-                                if sa > 0.0 {
-                                    let _ = write!(
-                                        out,
-                                        " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
-                                        ec.to_svg_rgb()
-                                    );
-                                    push_opacity_attr(out, "stroke-opacity", sa);
-                                }
-                            }
-                            out.push_str("/>\n");
-                        } else {
-                            write_shape_tag(out);
-                            if fill_alpha > 0.0 {
-                                let _ = write!(out, " fill=\"{}\"", facecolor.to_svg_rgb());
-                                push_opacity_attr(out, "fill-opacity", fill_alpha);
-                            } else {
-                                out.push_str(" fill=\"none\"");
-                            }
-                            if let Some(ec) = edgecolor
-                                && *edgewidth > 0.0
-                            {
-                                let sa = (ec.a * alpha).clamp(0.0, 1.0);
-                                if sa > 0.0 {
-                                    let _ = write!(
-                                        out,
-                                        " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
-                                        ec.to_svg_rgb()
-                                    );
-                                    push_opacity_attr(out, "stroke-opacity", sa);
-                                }
-                            }
-                            out.push_str("/>\n");
-                        }
-                    }
-                }
+fn render_single_shape_patch(
+    out: &mut String,
+    patch: &PatchSpec,
+    mapper: &DataMapper2D<'_>,
+    theme: &Theme,
+    ax_hatch: HatchPattern,
+    hatches: &mut HatchRegistry,
+) {
+    match patch {
+        PatchSpec::Rect {
+            x,
+            y,
+            width,
+            height,
+            facecolor,
+            edgecolor,
+            edgewidth,
+            alpha,
+            hatch,
+            ..
+        } => {
+            if let (Some((x0, y0)), Some((x1, y1))) = (
+                mapper.map_point(*x, *y),
+                mapper.map_point(*x + *width, *y + *height),
+            ) {
+                emit_patch_rect(
+                    out,
+                    x0.min(x1),
+                    y0.min(y1),
+                    (x1 - x0).abs(),
+                    (y1 - y0).abs(),
+                    *facecolor,
+                    *edgecolor,
+                    *edgewidth,
+                    *alpha,
+                    resolve_hatch(*hatch, ax_hatch),
+                    theme,
+                    hatches,
+                );
             }
-            PatchSpec::Polygon {
-                points,
-                facecolor,
-                edgecolor,
-                edgewidth,
-                alpha,
-                hatch,
-            } => {
-                let mapped: Vec<(f64, f64)> = points
-                    .iter()
-                    .filter_map(|&[px, py]| mapper.map_point(px, py))
-                    .collect();
-                if mapped.len() >= 3 {
-                    let mut pts_attr = String::new();
-                    for (idx, &(mx, my)) in mapped.iter().enumerate() {
-                        if idx > 0 {
-                            pts_attr.push(' ');
-                        }
-                        let _ = write!(pts_attr, "{mx:.2},{my:.2}");
-                    }
+        }
+        PatchSpec::Circle {
+            cx,
+            cy,
+            radius,
+            facecolor,
+            edgecolor,
+            edgewidth,
+            alpha,
+            hatch,
+            ..
+        } => {
+            if let (Some((px, py)), Some((rx_pt, _)), Some((_, ry_pt))) = (
+                mapper.map_point(*cx, *cy),
+                mapper.map_point(*cx + *radius, *cy),
+                mapper.map_point(*cx, *cy + *radius),
+            ) {
+                let rx = (rx_pt - px).abs();
+                let ry = (ry_pt - py).abs();
+                if rx > 0.0 && ry > 0.0 {
                     let fill_alpha = (facecolor.a * alpha).clamp(0.0, 1.0);
                     let eff_hatch = resolve_hatch(*hatch, ax_hatch);
                     let hatch_col = resolve_hatch_color(*facecolor, fill_alpha, *edgecolor, theme);
                     let hatch_id = hatches.register(eff_hatch, hatch_col, *alpha);
+                    let is_circle = (rx - ry).abs() < 0.05;
+
+                    let write_shape_tag = |buf: &mut String| {
+                        if is_circle {
+                            let _ =
+                                write!(buf, "<circle cx=\"{px:.2}\" cy=\"{py:.2}\" r=\"{rx:.2}\"");
+                        } else {
+                            let _ = write!(
+                                buf,
+                                "<ellipse cx=\"{px:.2}\" cy=\"{py:.2}\" rx=\"{rx:.2}\" ry=\"{ry:.2}\""
+                            );
+                        }
+                    };
 
                     if let Some(pat_id) = hatch_id.as_deref() {
                         if fill_alpha > 0.0 {
-                            let _ = write!(
-                                out,
-                                "<polygon points=\"{pts_attr}\" fill=\"{}\"",
-                                facecolor.to_svg_rgb()
-                            );
+                            write_shape_tag(out);
+                            let _ = write!(out, " fill=\"{}\"", facecolor.to_svg_rgb());
                             push_opacity_attr(out, "fill-opacity", fill_alpha);
                             out.push_str(" stroke=\"none\"/>\n");
                         }
-                        let _ = write!(
-                            out,
-                            "<polygon points=\"{pts_attr}\" fill=\"url(#{pat_id})\""
-                        );
+                        write_shape_tag(out);
+                        let _ = write!(out, " fill=\"url(#{pat_id})\"");
                         if let Some(ec) = edgecolor
                             && *edgewidth > 0.0
                         {
@@ -2715,7 +2612,7 @@ fn render_shape_patches(
                             if sa > 0.0 {
                                 let _ = write!(
                                     out,
-                                    " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\" stroke-linejoin=\"round\"",
+                                    " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
                                     ec.to_svg_rgb()
                                 );
                                 push_opacity_attr(out, "stroke-opacity", sa);
@@ -2723,7 +2620,7 @@ fn render_shape_patches(
                         }
                         out.push_str("/>\n");
                     } else {
-                        let _ = write!(out, "<polygon points=\"{pts_attr}\"");
+                        write_shape_tag(out);
                         if fill_alpha > 0.0 {
                             let _ = write!(out, " fill=\"{}\"", facecolor.to_svg_rgb());
                             push_opacity_attr(out, "fill-opacity", fill_alpha);
@@ -2737,7 +2634,7 @@ fn render_shape_patches(
                             if sa > 0.0 {
                                 let _ = write!(
                                     out,
-                                    " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\" stroke-linejoin=\"round\"",
+                                    " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\"",
                                     ec.to_svg_rgb()
                                 );
                                 push_opacity_attr(out, "stroke-opacity", sa);
@@ -2747,142 +2644,230 @@ fn render_shape_patches(
                     }
                 }
             }
-            PatchSpec::Arrow {
-                x,
-                y,
-                xytext,
-                text,
-                color,
-                linewidth,
-                head_length,
-                head_width,
-                font_size,
-                clip_text,
-                clip_ha,
-                clip_va,
-                clip_pad_pt,
-            } => {
-                if let (Some((tx, ty)), Some((sx, sy))) = (
-                    mapper.map_point(*x, *y),
-                    mapper.map_point(xytext[0], xytext[1]),
-                ) {
-                    let dx = tx - sx;
-                    let dy = ty - sy;
-                    let len = dx.hypot(dy);
-                    let has_shaft = *linewidth > 0.0;
-                    let lw = linewidth.max(0.6);
-                    if len > 1e-3 && len.is_finite() && color.a > 0.0 {
-                        let ux = dx / len;
-                        let uy = dy / len;
-                        let perp_x = -uy;
-                        let perp_y = ux;
-                        let hl = if has_shaft {
-                            head_length.max(2.0).min(len * 0.7)
-                        } else {
-                            head_length.max(2.0)
-                        };
-                        let hw = 0.5 * head_width.max(1.5);
-                        let shaft_x = tx - ux * hl;
-                        let shaft_y = ty - uy * hl;
+        }
+        PatchSpec::Polygon {
+            points,
+            facecolor,
+            edgecolor,
+            edgewidth,
+            alpha,
+            hatch,
+            ..
+        } => {
+            let mapped: Vec<(f64, f64)> = points
+                .iter()
+                .filter_map(|&[px, py]| mapper.map_point(px, py))
+                .collect();
+            if mapped.len() >= 3 {
+                let mut pts_attr = String::new();
+                for (idx, &(mx, my)) in mapped.iter().enumerate() {
+                    if idx > 0 {
+                        pts_attr.push(' ');
+                    }
+                    let _ = write!(pts_attr, "{mx:.2},{my:.2}");
+                }
+                let fill_alpha = (facecolor.a * alpha).clamp(0.0, 1.0);
+                let eff_hatch = resolve_hatch(*hatch, ax_hatch);
+                let hatch_col = resolve_hatch_color(*facecolor, fill_alpha, *edgecolor, theme);
+                let hatch_id = hatches.register(eff_hatch, hatch_col, *alpha);
 
-                        let (mut csx, mut csy) = (sx, sy);
-                        if has_shaft
-                            && let Some(ctext) = clip_text
-                                .as_deref()
-                                .or(text.as_deref())
-                                .map(str::trim)
-                                .filter(|s| !s.is_empty())
-                        {
-                            let eff_ha = clip_ha.unwrap_or_else(|| {
-                                if clip_text.is_none() {
-                                    if dx > 2.0 {
-                                        TextAlign::Right
-                                    } else if dx < -2.0 {
-                                        TextAlign::Left
-                                    } else {
-                                        TextAlign::Center
-                                    }
-                                } else {
-                                    TextAlign::Left
-                                }
-                            });
-                            let eff_va = clip_va.unwrap_or(TextVAlign::Center);
-                            let eff_pad = clip_pad_pt.map(|p| p + 1.5).unwrap_or(2.5);
-                            let font_stack = theme.font_family_stack();
-                            let (nx, ny) = clip_arrow_tail_to_text_bbox_for_family(
-                                sx,
-                                sy,
-                                tx,
-                                ty,
-                                ctext,
-                                font_size.unwrap_or(theme.font_size),
-                                eff_ha,
-                                eff_va,
-                                eff_pad,
-                                font_stack.as_ref(),
-                            );
-                            let max_move = (len - hl).max(0.0);
-                            if (nx - sx).hypot(ny - sy) < max_move {
-                                csx = nx;
-                                csy = ny;
-                            } else {
-                                csx = shaft_x;
-                                csy = shaft_y;
-                            }
-                        }
-
-                        if has_shaft && (shaft_x - csx).hypot(shaft_y - csy) > 0.25 {
-                            let _ = write!(
-                                out,
-                                "<line x1=\"{csx:.2}\" y1=\"{csy:.2}\" x2=\"{shaft_x:.2}\" y2=\"{shaft_y:.2}\" stroke=\"{}\" stroke-width=\"{lw:.2}\" stroke-linecap=\"round\"",
-                                color.to_svg_rgb()
-                            );
-                            push_opacity_attr(out, "stroke-opacity", color.a);
-                            out.push_str("/>\n");
-                        }
-
-                        let bx1 = shaft_x + perp_x * hw;
-                        let by1 = shaft_y + perp_y * hw;
-                        let bx2 = shaft_x - perp_x * hw;
-                        let by2 = shaft_y - perp_y * hw;
+                if let Some(pat_id) = hatch_id.as_deref() {
+                    if fill_alpha > 0.0 {
                         let _ = write!(
                             out,
-                            "<polygon points=\"{tx:.2},{ty:.2} {bx1:.2},{by1:.2} {bx2:.2},{by2:.2}\" fill=\"{}\"",
+                            "<polygon points=\"{pts_attr}\" fill=\"{}\"",
+                            facecolor.to_svg_rgb()
+                        );
+                        push_opacity_attr(out, "fill-opacity", fill_alpha);
+                        out.push_str(" stroke=\"none\"/>\n");
+                    }
+                    let _ = write!(
+                        out,
+                        "<polygon points=\"{pts_attr}\" fill=\"url(#{pat_id})\""
+                    );
+                    if let Some(ec) = edgecolor
+                        && *edgewidth > 0.0
+                    {
+                        let sa = (ec.a * alpha).clamp(0.0, 1.0);
+                        if sa > 0.0 {
+                            let _ = write!(
+                                out,
+                                " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\" stroke-linejoin=\"round\"",
+                                ec.to_svg_rgb()
+                            );
+                            push_opacity_attr(out, "stroke-opacity", sa);
+                        }
+                    }
+                    out.push_str("/>\n");
+                } else {
+                    let _ = write!(out, "<polygon points=\"{pts_attr}\"");
+                    if fill_alpha > 0.0 {
+                        let _ = write!(out, " fill=\"{}\"", facecolor.to_svg_rgb());
+                        push_opacity_attr(out, "fill-opacity", fill_alpha);
+                    } else {
+                        out.push_str(" fill=\"none\"");
+                    }
+                    if let Some(ec) = edgecolor
+                        && *edgewidth > 0.0
+                    {
+                        let sa = (ec.a * alpha).clamp(0.0, 1.0);
+                        if sa > 0.0 {
+                            let _ = write!(
+                                out,
+                                " stroke=\"{}\" stroke-width=\"{edgewidth:.2}\" stroke-linejoin=\"round\"",
+                                ec.to_svg_rgb()
+                            );
+                            push_opacity_attr(out, "stroke-opacity", sa);
+                        }
+                    }
+                    out.push_str("/>\n");
+                }
+            }
+        }
+        PatchSpec::Arrow {
+            x,
+            y,
+            xytext,
+            text,
+            color,
+            linewidth,
+            head_length,
+            head_width,
+            font_size,
+            clip_text,
+            clip_ha,
+            clip_va,
+            clip_pad_pt,
+            clip_rotation_deg,
+            clip_bold,
+            clip_italic,
+            clip_linespacing,
+            ..
+        } => {
+            if let (Some((tx, ty)), Some((sx, sy))) = (
+                mapper.map_point(*x, *y),
+                mapper.map_point(xytext[0], xytext[1]),
+            ) {
+                let dx = tx - sx;
+                let dy = ty - sy;
+                let len = dx.hypot(dy);
+                let has_shaft = *linewidth > 0.0;
+                let lw = linewidth.max(0.6);
+                if len > 1e-3 && len.is_finite() && color.a > 0.0 {
+                    let ux = dx / len;
+                    let uy = dy / len;
+                    let perp_x = -uy;
+                    let perp_y = ux;
+                    let hl = if has_shaft {
+                        head_length.max(2.0).min(len * 0.7)
+                    } else {
+                        head_length.max(2.0)
+                    };
+                    let hw = 0.5 * head_width.max(1.5);
+                    let shaft_x = tx - ux * hl;
+                    let shaft_y = ty - uy * hl;
+
+                    let (mut csx, mut csy) = (sx, sy);
+                    if has_shaft
+                        && let Some(ctext) = clip_text
+                            .as_deref()
+                            .or(text.as_deref())
+                            .map(str::trim)
+                            .filter(|s| !s.is_empty())
+                    {
+                        let eff_ha = clip_ha.unwrap_or_else(|| {
+                            if clip_text.is_none() {
+                                if dx > 2.0 {
+                                    TextAlign::Right
+                                } else if dx < -2.0 {
+                                    TextAlign::Left
+                                } else {
+                                    TextAlign::Center
+                                }
+                            } else {
+                                TextAlign::Left
+                            }
+                        });
+                        let eff_va = clip_va.unwrap_or(TextVAlign::Center);
+                        let eff_pad = clip_pad_pt.map(|p| p + 1.5).unwrap_or(2.5);
+                        let font_stack = theme.font_family_stack();
+                        let (nx, ny) = clip_arrow_tail_to_text_bbox_styled(
+                            sx,
+                            sy,
+                            tx,
+                            ty,
+                            ctext,
+                            font_size.unwrap_or(theme.font_size),
+                            *clip_bold,
+                            *clip_italic,
+                            *clip_linespacing,
+                            clip_rotation_deg.unwrap_or(0.0),
+                            eff_ha,
+                            eff_va,
+                            eff_pad,
+                            font_stack.as_ref(),
+                        );
+                        let max_move = (len - hl).max(0.0);
+                        if (nx - sx).hypot(ny - sy) < max_move {
+                            csx = nx;
+                            csy = ny;
+                        } else {
+                            csx = shaft_x;
+                            csy = shaft_y;
+                        }
+                    }
+
+                    if has_shaft && (shaft_x - csx).hypot(shaft_y - csy) > 0.25 {
+                        let _ = write!(
+                            out,
+                            "<line x1=\"{csx:.2}\" y1=\"{csy:.2}\" x2=\"{shaft_x:.2}\" y2=\"{shaft_y:.2}\" stroke=\"{}\" stroke-width=\"{lw:.2}\" stroke-linecap=\"round\"",
                             color.to_svg_rgb()
                         );
-                        push_opacity_attr(out, "fill-opacity", color.a);
+                        push_opacity_attr(out, "stroke-opacity", color.a);
                         out.push_str("/>\n");
                     }
 
-                    if let Some(lbl) = text.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-                        let align = if dx > 2.0 {
-                            TextAlign::Right
-                        } else if dx < -2.0 {
-                            TextAlign::Left
-                        } else {
-                            TextAlign::Center
-                        };
-                        let (ox, oy) = if len > 1e-3 {
-                            (-2.5 * dx / len, -2.5 * dy / len)
-                        } else {
-                            (0.0, 0.0)
-                        };
-                        push_text(
-                            out,
-                            lbl,
-                            sx + ox,
-                            sy + oy,
-                            font_size.unwrap_or(theme.font_size),
-                            FontWeight::Normal,
-                            *color,
-                            align,
-                            0.0,
-                        );
-                    }
+                    let bx1 = shaft_x + perp_x * hw;
+                    let by1 = shaft_y + perp_y * hw;
+                    let bx2 = shaft_x - perp_x * hw;
+                    let by2 = shaft_y - perp_y * hw;
+                    let _ = write!(
+                        out,
+                        "<polygon points=\"{tx:.2},{ty:.2} {bx1:.2},{by1:.2} {bx2:.2},{by2:.2}\" fill=\"{}\"",
+                        color.to_svg_rgb()
+                    );
+                    push_opacity_attr(out, "fill-opacity", color.a);
+                    out.push_str("/>\n");
+                }
+
+                if let Some(lbl) = text.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+                    let align = if dx > 2.0 {
+                        TextAlign::Right
+                    } else if dx < -2.0 {
+                        TextAlign::Left
+                    } else {
+                        TextAlign::Center
+                    };
+                    let (ox, oy) = if len > 1e-3 {
+                        (-2.5 * dx / len, -2.5 * dy / len)
+                    } else {
+                        (0.0, 0.0)
+                    };
+                    push_text(
+                        out,
+                        lbl,
+                        sx + ox,
+                        sy + oy,
+                        font_size.unwrap_or(theme.font_size),
+                        FontWeight::Normal,
+                        *color,
+                        align,
+                        0.0,
+                    );
                 }
             }
-            _ => {}
         }
+        _ => {}
     }
 }
 
@@ -3378,19 +3363,15 @@ fn render_axes_taylor(
     // 3. Series & patches in Cartesian (x, y) space clipped to the arc
     if !ax.series.is_empty() || !ax.patches.is_empty() {
         let _ = writeln!(out, "<g clip-path=\"url(#{taylor_clip_id})\">");
-        render_reference_patches(out, &ax.patches, &mapper, theme, ax.config.hatch, hatches);
-        for &idx in series_order {
-            render_series_2d(
-                out,
-                spec,
-                &ax.series[idx],
-                &mapper,
-                theme,
-                ax.config.hatch,
-                hatches,
-            )?;
-        }
-        render_shape_patches(out, &ax.patches, &mapper, theme, ax.config.hatch, hatches);
+        render_interleaved_series_and_patches(
+            out,
+            spec,
+            ax,
+            series_order,
+            &mapper,
+            theme,
+            hatches,
+        )?;
         out.push_str("</g>\n");
     }
 

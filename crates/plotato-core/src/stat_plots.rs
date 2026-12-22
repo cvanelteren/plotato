@@ -151,6 +151,7 @@ fn make_annotation(
         bbox_pad: 0.0,
         bbox_radius_pt: None,
         bbox_linewidth: None,
+        italic: false,
     }
 }
 
@@ -893,6 +894,7 @@ pub fn apply_forest(
             edgewidth: 0.7,
             alpha: 0.92,
             hatch: HatchPattern::None,
+            zorder: None,
         });
     }
 

@@ -24958,7 +24958,7 @@
         "group": "Figure method",
         "kind": "method",
         "signature": "fig.text(x, y, s, color=None, c=None, fontsize=None, font_size=None, size=None, ha=None, horizonta, ...)",
-        "full_signature": "fig.text(x, y, s, color=None, c=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, linespacing=None, align=None, rotation=None, rotation_deg=None, alpha=None, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, transform=None, zorder=None, **extra_kwargs)",
+        "full_signature": "fig.text(x, y, s, color=None, c=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, fontstyle=None, style=None, linespacing=None, align=None, rotation=None, rotation_deg=None, alpha=None, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, transform=None, zorder=None, **extra_kwargs)",
         "desc": "Add styled text at figure-fraction coordinates `(x, y)` in `[0, 1] x [0, 1]`.",
         "full_desc": "Add styled text at figure-fraction coordinates `(x, y)` in `[0, 1] x [0, 1]`.",
         "params": [
@@ -25047,6 +25047,18 @@
             "desc": ""
           },
           {
+            "name": "fontstyle",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "style",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
             "name": "linespacing",
             "type": "float | None",
             "default": "None",
@@ -25060,7 +25072,7 @@
           },
           {
             "name": "rotation",
-            "type": "float | None",
+            "type": "float | str | None",
             "default": "None",
             "desc": ""
           },
@@ -25581,7 +25593,7 @@
         "group": "Formatting & axes state",
         "kind": "method",
         "signature": "ax.add_circle(cx_or_xy, cy_or_radius, radius=None, facecolor=None, color=None, edgecolor=None, edgewidt, ...)",
-        "full_signature": "ax.add_circle(cx_or_xy, cy_or_radius, radius=None, facecolor=None, color=None, edgecolor=None, edgewidth=None, linewidth=None, alpha=1.0, hatch=None)",
+        "full_signature": "ax.add_circle(cx_or_xy, cy_or_radius, radius=None, facecolor=None, color=None, edgecolor=None, edgewidth=None, linewidth=None, alpha=1.0, hatch=None, zorder=None)",
         "desc": "Add a circle patch (`add_circle((cx, cy), radius)` or `add_circle(cx, cy, radius)`).",
         "full_desc": "Add a circle patch (`add_circle((cx, cy), radius)` or `add_circle(cx, cy, radius)`).\n\nAdds a circular patch to the axes using either a center tuple and radius or three numeric arguments. Supports standard fill, stroke, opacity, and hatch styling options.",
         "params": [
@@ -25644,6 +25656,12 @@
             "type": "str | None",
             "default": "None",
             "desc": "Hatch pattern string applied to the circle interior."
+          },
+          {
+            "name": "zorder",
+            "type": "int | float | None",
+            "default": "None",
+            "desc": "Drawing layer order (higher values draw on top)."
           }
         ],
         "returns": "Axes",
@@ -25959,7 +25977,7 @@
         "group": "Formatting & axes state",
         "kind": "method",
         "signature": "ax.add_polygon(points, facecolor=None, color=None, edgecolor=None, edgewidth=None, linewidth=None, alpha, ...)",
-        "full_signature": "ax.add_polygon(points, facecolor=None, color=None, edgecolor=None, edgewidth=None, linewidth=None, alpha=1.0, hatch=None)",
+        "full_signature": "ax.add_polygon(points, facecolor=None, color=None, edgecolor=None, edgewidth=None, linewidth=None, alpha=1.0, hatch=None, zorder=None)",
         "desc": "Add a closed polygon patch from `(N, 2)` coordinates.",
         "full_desc": "Add a closed polygon patch from `(N, 2)` coordinates.\n\nAdds a closed polygon patch defined by an (N, 2) sequence of vertices. Use facecolor, edgecolor, and hatch to style the interior and outline independently.",
         "params": [
@@ -26010,6 +26028,12 @@
             "type": "str | None",
             "default": "None",
             "desc": "Hatch pattern string applied across the polygon interior."
+          },
+          {
+            "name": "zorder",
+            "type": "int | float | None",
+            "default": "None",
+            "desc": "Drawing layer order (higher values draw on top)."
           }
         ],
         "returns": "Axes",
@@ -26025,7 +26049,7 @@
         "group": "Formatting & axes state",
         "kind": "method",
         "signature": "ax.add_rect(x_or_xy, y_or_width, width_or_height, height=None, facecolor=None, color=None, edgecolor=, ...)",
-        "full_signature": "ax.add_rect(x_or_xy, y_or_width, width_or_height, height=None, facecolor=None, color=None, edgecolor=None, edgewidth=None, linewidth=None, alpha=1.0, hatch=None)",
+        "full_signature": "ax.add_rect(x_or_xy, y_or_width, width_or_height, height=None, facecolor=None, color=None, edgecolor=None, edgewidth=None, linewidth=None, alpha=1.0, hatch=None, zorder=None)",
         "desc": "Add a rectangle patch (`add_rect((x, y), width, height)` or `add_rect(x, y, width, height)`).",
         "full_desc": "Add a rectangle patch (`add_rect((x, y), width, height)` or `add_rect(x, y, width, height)`).\n\nAdds an axis-aligned rectangle patch specified by its bottom-left corner, width, and height in data coordinates. Accepts either (x, y), width, height or four separate positional numbers.",
         "params": [
@@ -26094,6 +26118,12 @@
             "type": "str | None",
             "default": "None",
             "desc": "Hatch pattern string applied to the interior fill."
+          },
+          {
+            "name": "zorder",
+            "type": "int | float | None",
+            "default": "None",
+            "desc": "Drawing layer order (higher values draw on top)."
           }
         ],
         "returns": "Axes",
@@ -26415,7 +26445,7 @@
         "group": "Text & patches",
         "kind": "method",
         "signature": "ax.annotate(text, xy, xytext=None, arrowprops=None, xycoords='data', textcoords=None, color=None, fon, ...)",
-        "full_signature": "ax.annotate(text, xy, xytext=None, arrowprops=None, xycoords='data', textcoords=None, color=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, linespacing=None, align=None, transform=None, in_axes_fraction=False, linewidth=None, lw=None, head_length=6.0, head_width=4.0, rotation=None, rotation_deg=None, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, **extra_kwargs)",
+        "full_signature": "ax.annotate(text, xy, xytext=None, arrowprops=None, xycoords='data', textcoords=None, color=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, fontstyle=None, style=None, linespacing=None, align=None, transform=None, in_axes_fraction=False, linewidth=None, lw=None, head_length=6.0, head_width=4.0, rotation=None, rotation_deg=None, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, **extra_kwargs)",
         "desc": "Annotate a data or axes point `xy` with text and an optional styled arrow.",
         "full_desc": "Annotate a point `xy` with `text`, emitting an arrow patch if `xytext` or `arrowprops` is provided.\n\nPlaces a text label at xy or xytext and draws an arrow when xytext or arrowprops is given. Supports data coordinates, axes-fraction coordinates, text rotation, and optional background boxes.",
         "params": [
@@ -26516,6 +26546,18 @@
             "desc": ""
           },
           {
+            "name": "fontstyle",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "style",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
             "name": "linespacing",
             "type": "float | None",
             "default": "None",
@@ -26565,7 +26607,7 @@
           },
           {
             "name": "rotation",
-            "type": "float | None",
+            "type": "float | str | None",
             "default": "None",
             "desc": "Text rotation angle in degrees."
           },
@@ -46434,7 +46476,7 @@
         "group": "Text & patches",
         "kind": "method",
         "signature": "ax.text(*args, x=None, y=None, s=None, color=None, fontsize=None, font_size=None, size=None, ha=N, ...)",
-        "full_signature": "ax.text(*args, x=None, y=None, s=None, color=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, linespacing=None, align=None, transform=None, in_axes_fraction=None, rotation=None, rotation_deg=None, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, **extra_kwargs)",
+        "full_signature": "ax.text(*args, x=None, y=None, s=None, color=None, fontsize=None, font_size=None, size=None, ha=None, horizontalalignment=None, va=None, verticalalignment=None, weight=None, fontweight=None, fontstyle=None, style=None, linespacing=None, align=None, transform=None, in_axes_fraction=None, rotation=None, rotation_deg=None, border=None, bordercolor=None, borderwidth=None, bbox=None, bboxcolor=None, bboxalpha=None, bboxpad=None, **extra_kwargs)",
         "desc": "Add styled text at `(x, y)` in data, axes-fraction, or WCS world coordinates.",
         "full_desc": "Add text annotation at `(x, y)` in data, axes-fraction (`'axes'`), or WCS world coordinates.\n\nPlaces a text string at `(x, y)` using data, axes-fraction, or WCS world coordinates. Supports alignment, rotation, font weight, text borders, and background bounding boxes.",
         "params": [
@@ -46523,6 +46565,18 @@
             "desc": "Full-name alias for weight."
           },
           {
+            "name": "fontstyle",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "style",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
             "name": "linespacing",
             "type": "float | None",
             "default": "None",
@@ -46548,7 +46602,7 @@
           },
           {
             "name": "rotation",
-            "type": "float | None",
+            "type": "float | str | None",
             "default": "None",
             "desc": "Counterclockwise text rotation angle in degrees."
           },

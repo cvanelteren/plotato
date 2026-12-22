@@ -312,6 +312,7 @@ pub fn apply_treemap(
             edgewidth,
             alpha,
             hatch: HatchPattern::None,
+            zorder: None,
         });
 
         let lbl_part = labels.get(rect.index).copied().unwrap_or("");
@@ -342,6 +343,7 @@ pub fn apply_treemap(
                 bbox_pad: 0.0,
                 bbox_radius_pt: None,
                 bbox_linewidth: None,
+                italic: false,
             });
         }
     }
@@ -861,6 +863,7 @@ pub fn apply_sankey(
             edgewidth: 0.0,
             alpha: flow_alpha,
             hatch: HatchPattern::None,
+            zorder: None,
         });
 
         if cfg.show_flow_labels {
@@ -887,6 +890,7 @@ pub fn apply_sankey(
                 bbox_pad: 0.0,
                 bbox_radius_pt: None,
                 bbox_linewidth: None,
+                italic: false,
             });
         }
     }
@@ -919,6 +923,7 @@ pub fn apply_sankey(
             edgewidth: node_ew,
             alpha: 1.0,
             hatch: HatchPattern::None,
+            zorder: None,
         });
 
         if cfg.show_node_labels {
@@ -952,6 +957,7 @@ pub fn apply_sankey(
                 bbox_pad: 0.0,
                 bbox_radius_pt: None,
                 bbox_linewidth: None,
+                italic: false,
             });
         }
     }
@@ -1505,6 +1511,7 @@ pub fn apply_curved_quiver(
                 edgewidth: 0.0,
                 alpha,
                 hatch: HatchPattern::None,
+                zorder: None,
             });
         }
     }
