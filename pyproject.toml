@@ -17,6 +17,9 @@ dependencies = [
 ]
 keywords = ["plotting", "visualization", "charts", "graphics", "statistics", "rust", "ultraplot"]
 
+[project.scripts]
+plotato-mcp = "plotato.codemode:main"
+
 [project.entry-points."pandas_plotting_backends"]
 plotato = "plotato.pandas_backend"
 
