@@ -164,9 +164,49 @@ impl std::str::FromStr for TextMode {
     }
 }
 
+/// Current serialized `FigureSpec` JSON schema version.
+pub const FIGURE_SPEC_SCHEMA_VERSION: u32 = 1;
+
+fn default_schema_version() -> u32 {
+    FIGURE_SPEC_SCHEMA_VERSION
+}
+
+fn serialize_schema_version<S>(v: &u32, serializer: S) -> Result<S::Ok, S::Error>
+where
+    S: serde::Serializer,
+{
+    if *v == 0 || *v > FIGURE_SPEC_SCHEMA_VERSION {
+        return Err(serde::ser::Error::custom(format!(
+            "unsupported FigureSpec schema_version {v} (supported: 1..={FIGURE_SPEC_SCHEMA_VERSION})"
+        )));
+    }
+    serializer.serialize_u32(*v)
+}
+
+fn deserialize_schema_version<'de, D>(deserializer: D) -> Result<u32, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let v = u32::deserialize(deserializer)?;
+    if v == 0 || v > FIGURE_SPEC_SCHEMA_VERSION {
+        return Err(serde::de::Error::custom(format!(
+            "unsupported FigureSpec schema_version {v} (supported: 1..={FIGURE_SPEC_SCHEMA_VERSION})"
+        )));
+    }
+    Ok(v)
+}
+
 /// Top-level serializable figure specification.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FigureSpec {
+    /// Explicit JSON schema version (defaults to `FIGURE_SPEC_SCHEMA_VERSION` when omitted
+    /// in legacy v0.5.0 payloads).
+    #[serde(
+        default = "default_schema_version",
+        serialize_with = "serialize_schema_version",
+        deserialize_with = "deserialize_schema_version"
+    )]
+    pub schema_version: u32,
     pub theme: Theme,
     /// Optional explicit figure size `(width_in, height_in)` in inches.
     /// When `None`, computed deterministically from `grid.ref_width_in` and ratios.
@@ -421,6 +461,7 @@ impl FigureSpec {
             }
         }
         Self {
+            schema_version: FIGURE_SPEC_SCHEMA_VERSION,
             theme,
             size_in: None,
             dpi: 150.0,
@@ -813,6 +854,12 @@ impl FigureSpec {
     }
 
     pub fn validate(&self) -> Result<(), CoreError> {
+        if self.schema_version == 0 || self.schema_version > FIGURE_SPEC_SCHEMA_VERSION {
+            return Err(CoreError::InvalidSpec(format!(
+                "unsupported FigureSpec schema_version {} (supported: 1..={FIGURE_SPEC_SCHEMA_VERSION})",
+                self.schema_version
+            )));
+        }
         if !self.dpi.is_finite() || self.dpi <= 0.0 {
             return Err(CoreError::InvalidSpec(format!("invalid dpi: {}", self.dpi)));
         }
@@ -5708,5 +5755,51 @@ mod tests {
         let mut bad_opt_vec = base;
         bad_opt_vec["axes"][0]["series"][1]["Scatter"]["c_values"] = serde_json::json!(42);
         assert!(FigureSpec::from_json(&serde_json::to_string(&bad_opt_vec).unwrap()).is_err());
+    }
+
+    #[test]
+    fn figure_spec_schema_version_roundtrip_legacy_and_validation() {
+        let fig = FigureSpec::subplots(1, 1);
+        assert_eq!(fig.schema_version, FIGURE_SPEC_SCHEMA_VERSION);
+        let json_str = fig.to_json().unwrap();
+        let mut doc: serde_json::Value = serde_json::from_str(&json_str).unwrap();
+        assert_eq!(
+            doc["schema_version"],
+            serde_json::json!(FIGURE_SPEC_SCHEMA_VERSION)
+        );
+
+        // Legacy JSON payload omitting `schema_version` defaults to current schema version
+        doc.as_object_mut().unwrap().remove("schema_version");
+        let legacy_fig = FigureSpec::from_json(&serde_json::to_string(&doc).unwrap()).unwrap();
+        assert_eq!(legacy_fig.schema_version, FIGURE_SPEC_SCHEMA_VERSION);
+        assert!(legacy_fig.validate().is_ok());
+
+        // Unsupported / malformed schema versions are rejected cleanly
+        for bad in [
+            serde_json::json!(0),
+            serde_json::json!(FIGURE_SPEC_SCHEMA_VERSION + 1),
+            serde_json::json!(999),
+            serde_json::json!(-1),
+            serde_json::json!(1.5),
+            serde_json::json!("1"),
+            serde_json::Value::Null,
+            serde_json::json!(true),
+        ] {
+            let mut bad_doc = doc.clone();
+            bad_doc["schema_version"] = bad;
+            assert!(
+                FigureSpec::from_json(&serde_json::to_string(&bad_doc).unwrap()).is_err(),
+                "expected invalid schema_version to fail deserialization"
+            );
+        }
+
+        // Direct in-memory mutation is rejected by both validate() and to_json()/Serde serialization
+        let mut mutated = fig;
+        for bad_v in [0, FIGURE_SPEC_SCHEMA_VERSION + 1, 999] {
+            mutated.schema_version = bad_v;
+            assert!(mutated.validate().is_err());
+            assert!(mutated.to_json().is_err());
+            assert!(serde_json::to_string(&mutated).is_err());
+        }
     }
 }

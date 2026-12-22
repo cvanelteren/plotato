@@ -3124,6 +3124,7 @@ fn render_per_series_groups(
     let render_single =
         |single_ax: AxesSpec, single_al: AxesLayout| -> Result<Option<String>, WasmError> {
             let temp_spec = FigureSpec {
+                schema_version: spec.schema_version,
                 theme: spec.theme.clone(),
                 size_in: spec.size_in,
                 dpi: spec.dpi,

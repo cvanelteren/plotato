@@ -2731,10 +2731,22 @@ def format_sig(symbol: str, params: list[dict[str, str]], max_len: int = 96) -> 
     return f"{symbol}({joined})"
 
 
-def default_example(symbol: str, name: str, params: list[dict[str, str]], lang: str) -> str:
+def default_example(
+    symbol: str,
+    name: str,
+    params: list[dict[str, str]],
+    lang: str,
+    kind: str = "method",
+) -> str:
     if symbol in CURATED_EXAMPLES:
         return CURATED_EXAMPLES[symbol]["example"]
     if lang == "python":
+        if kind == "property":
+            if symbol.startswith("ax."):
+                return f"import plotato as plt\n\nfig, ax = plt.subplots(refwidth=3.4)\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nvalue = ax.{name}"
+            if symbol.startswith("fig."):
+                return f"import plotato as plt\n\nfig, ax = plt.subplots()\nax.plot([0, 1, 2], [0.4, 1.2, 0.9])\nvalue = fig.{name}"
+            return f"import plotato as plt\n\nvalue = plt.{name}"
         if symbol.startswith("ax."):
             req = [p["name"] for p in params if not p["default"] and not p["name"].startswith("*")]
             call_args = ", ".join(req[:3])
@@ -2887,9 +2899,13 @@ def build_entry(
         if isinstance(curated_param_docs, dict):
             doc_params = {**doc_params, **curated_param_docs}
         params, ret_ann = extract_params(resolved, drop_first=drop_first, doc_params=doc_params)
-        sig_short = format_sig(symbol, params, max_len=92) if callable(resolved) else symbol
-        sig_full = format_sig(symbol, params, max_len=800) if callable(resolved) else symbol
         returns = curated.get("returns") or ret_doc or ret_ann
+        if kind == "property":
+            sig_short = symbol
+            sig_full = f"{symbol} -> {returns}" if returns else symbol
+        else:
+            sig_short = format_sig(symbol, params, max_len=92) if callable(resolved) else symbol
+            sig_full = format_sig(symbol, params, max_len=800) if callable(resolved) else symbol
     else:
         summary = raw_desc
         full_desc = raw_desc
@@ -2917,7 +2933,7 @@ def build_entry(
         "full_desc": full_desc,
         "params": params,
         "returns": returns,
-        "example": default_example(symbol, name, params, lang),
+        "example": default_example(symbol, name, params, lang, kind=kind),
         "icon": ICON_MAP.get(name, "") if lang == "python" else "",
     }
 

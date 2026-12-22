@@ -877,6 +877,7 @@ impl FigureHandle {
             ));
         }
         let base_spec = FigureSpec {
+            schema_version: plotato_core::FIGURE_SPEC_SCHEMA_VERSION,
             theme,
             size_in: None,
             dpi,
@@ -9896,6 +9897,11 @@ impl FigureHandle {
         }
 
         needs_json || all_x_top || all_y_right
+    }
+
+    #[getter]
+    pub fn schema_version(&self) -> u32 {
+        self.spec.schema_version
     }
 
     #[staticmethod]
