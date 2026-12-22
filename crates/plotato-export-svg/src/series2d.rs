@@ -1,7 +1,10 @@
 use crate::SvgError;
 use crate::hatch::{HatchRegistry, resolve_hatch, resolve_hatch_color};
 use crate::markers::push_marker;
-use crate::util::{DataMapper2D, push_dash_attr, push_opacity_attr, push_text, resolve_vmin_vmax};
+use crate::util::{
+    DataMapper2D, push_custom_dash_attr, push_dash_attr, push_opacity_attr, push_text,
+    resolve_vmin_vmax,
+};
 use base64::Engine as _;
 use plotato_core::{
     ColorNorm, ColorbarExtend, FigureSpec, Interpolation, SeriesSpec, StepMode, compute_box_stats,
@@ -9,7 +12,9 @@ use plotato_core::{
     compute_tricontour_filled_bands, compute_tricontours, compute_violin_stats,
     delaunay_triangulate,
 };
-use plotato_style::{Color, FontWeight, HatchPattern, LineStyle, MarkerShape, TextAlign, Theme};
+use plotato_style::{
+    Color, FontWeight, HatchPattern, LineCap, LineStyle, MarkerShape, TextAlign, Theme,
+};
 use std::fmt::Write as _;
 
 pub fn render_series_2d(
@@ -28,6 +33,9 @@ pub fn render_series_2d(
             color,
             linewidth,
             linestyle,
+            dash_pattern,
+            dash_offset,
+            capstyle,
             marker,
             markersize,
             markerfacecolor,
@@ -44,6 +52,9 @@ pub fn render_series_2d(
                 *color,
                 *linewidth,
                 *linestyle,
+                dash_pattern.as_deref(),
+                *dash_offset,
+                *capstyle,
                 *marker,
                 *markersize,
                 *markerfacecolor,
@@ -238,9 +249,14 @@ pub fn render_series_2d(
             y,
             xerr,
             yerr,
+            xerr_low,
+            yerr_low,
             color,
+            ecolor,
             linewidth,
+            elinewidth,
             capsize,
+            capthick,
             marker,
             markersize,
             alpha,
@@ -252,9 +268,14 @@ pub fn render_series_2d(
                 y,
                 xerr.as_deref(),
                 yerr.as_deref(),
+                xerr_low.as_deref(),
+                yerr_low.as_deref(),
                 *color,
+                *ecolor,
                 *linewidth,
+                *elinewidth,
                 *capsize,
+                *capthick,
                 *marker,
                 *markersize,
                 *alpha,
@@ -351,12 +372,28 @@ pub fn render_series_2d(
             vmin,
             vmax,
             linewidth,
+            linestyles,
             alpha,
             ..
         } => {
             render_contour(
-                out, spec, x, y, z, *nrows, *ncols, levels, *filled, *extend, colormap, *vmin,
-                *vmax, *linewidth, *alpha, mapper,
+                out,
+                spec,
+                x,
+                y,
+                z,
+                *nrows,
+                *ncols,
+                levels,
+                *filled,
+                *extend,
+                colormap,
+                *vmin,
+                *vmax,
+                *linewidth,
+                linestyles.as_deref(),
+                *alpha,
+                mapper,
             )?;
         }
         SeriesSpec::Quiver {
@@ -636,6 +673,9 @@ fn render_line(
     color: Color,
     linewidth: f64,
     linestyle: LineStyle,
+    dash_pattern: Option<&[f64]>,
+    dash_offset: Option<f64>,
+    capstyle: Option<LineCap>,
     marker: MarkerShape,
     markersize: f64,
     markerfacecolor: Option<Color>,
@@ -651,7 +691,8 @@ fn render_line(
     }
     let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
 
-    if linestyle != LineStyle::None && linewidth > 0.0 && eff_alpha > 0.0 {
+    let has_custom_dash = dash_pattern.is_some_and(|p| p.iter().any(|v| v.is_finite() && *v > 0.0));
+    if (linestyle != LineStyle::None || has_custom_dash) && linewidth > 0.0 && eff_alpha > 0.0 {
         let use_dense_fixed4 = n >= DENSE_LINE_POINT_THRESHOLD;
         let cap = if use_dense_fixed4 {
             let per_pt = match step {
@@ -756,13 +797,17 @@ fn render_line(
         }
 
         if !path_d.is_empty() {
+            let linecap = capstyle.map_or(
+                if has_custom_dash { "butt" } else { "round" },
+                LineCap::as_svg_str,
+            );
             let _ = write!(
                 out,
-                "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{linewidth:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
+                "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{linewidth:.2}\" stroke-linecap=\"{linecap}\" stroke-linejoin=\"round\"",
                 color.to_svg_rgb()
             );
             push_opacity_attr(out, "stroke-opacity", eff_alpha);
-            push_dash_attr(out, linestyle, linewidth);
+            push_custom_dash_attr(out, linestyle, linewidth, dash_pattern, dash_offset);
             out.push_str("/>\n");
         }
     }
@@ -1488,9 +1533,14 @@ fn render_errorbar(
     y: &[f64],
     xerr: Option<&[f64]>,
     yerr: Option<&[f64]>,
+    xerr_low: Option<&[f64]>,
+    yerr_low: Option<&[f64]>,
     color: Color,
+    ecolor: Option<Color>,
     linewidth: f64,
+    elinewidth: Option<f64>,
     capsize: f64,
+    capthick: Option<f64>,
     marker: MarkerShape,
     markersize: f64,
     alpha: f32,
@@ -1501,7 +1551,14 @@ fn render_errorbar(
         return;
     }
     let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
-    let lw = linewidth.max(0.8);
+    let err_col = ecolor.unwrap_or(color);
+    let err_alpha = (err_col.a * alpha).clamp(0.0, 1.0);
+    let stem_lw = elinewidth
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or_else(|| linewidth.max(0.8));
+    let cap_lw = capthick
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(stem_lw);
 
     // Connecting data line (split on NaN/Inf)
     if linewidth > 0.0 && eff_alpha > 0.0 {
@@ -1512,6 +1569,9 @@ fn render_errorbar(
             color,
             linewidth,
             LineStyle::Solid,
+            None,
+            None,
+            None,
             MarkerShape::None,
             0.0,
             None,
@@ -1524,76 +1584,98 @@ fn render_errorbar(
     }
 
     // Error bars + perpendicular end caps
-    for i in 0..n {
-        let Some((px, py)) = mapper.map_point(x[i], y[i]) else {
-            continue;
-        };
+    if err_alpha > 0.0 {
+        for i in 0..n {
+            let Some((px, py)) = mapper.map_point(x[i], y[i]) else {
+                continue;
+            };
 
-        if let Some(xe) = xerr
-            && let Some(&err) = xe.get(i)
-            && err.is_finite()
-            && err >= 0.0
-            && let (Some((x_lo, _)), Some((x_hi, _))) = (
-                mapper.map_point(x[i] - err, y[i]),
-                mapper.map_point(x[i] + err, y[i]),
-            )
-        {
-            push_simple_line(out, x_lo, py, x_hi, py, color, lw, eff_alpha);
-            if capsize > 0.0 {
-                push_simple_line(
-                    out,
-                    x_lo,
-                    py - capsize,
-                    x_lo,
-                    py + capsize,
-                    color,
-                    lw,
-                    eff_alpha,
-                );
-                push_simple_line(
-                    out,
-                    x_hi,
-                    py - capsize,
-                    x_hi,
-                    py + capsize,
-                    color,
-                    lw,
-                    eff_alpha,
-                );
+            let x_up = xerr
+                .and_then(|v| v.get(i).copied())
+                .filter(|v| v.is_finite() && *v >= 0.0);
+            let x_dn = match xerr_low {
+                Some(v) => v.get(i).copied().filter(|d| d.is_finite() && *d >= 0.0),
+                None => x_up,
+            };
+            if (x_up.is_some() || x_dn.is_some())
+                && let (Some((x_lo, _)), Some((x_hi, _))) = (
+                    mapper.map_point(x[i] - x_dn.unwrap_or(0.0), y[i]),
+                    mapper.map_point(x[i] + x_up.unwrap_or(0.0), y[i]),
+                )
+            {
+                if stem_lw > 0.0 {
+                    push_simple_line(out, x_lo, py, x_hi, py, err_col, stem_lw, err_alpha);
+                }
+                if capsize > 0.0 && cap_lw > 0.0 {
+                    if x_dn.is_some() {
+                        push_simple_line(
+                            out,
+                            x_lo,
+                            py - capsize,
+                            x_lo,
+                            py + capsize,
+                            err_col,
+                            cap_lw,
+                            err_alpha,
+                        );
+                    }
+                    if x_up.is_some() {
+                        push_simple_line(
+                            out,
+                            x_hi,
+                            py - capsize,
+                            x_hi,
+                            py + capsize,
+                            err_col,
+                            cap_lw,
+                            err_alpha,
+                        );
+                    }
+                }
             }
-        }
 
-        if let Some(ye) = yerr
-            && let Some(&err) = ye.get(i)
-            && err.is_finite()
-            && err >= 0.0
-            && let (Some((_, y_lo)), Some((_, y_hi))) = (
-                mapper.map_point(x[i], y[i] - err),
-                mapper.map_point(x[i], y[i] + err),
-            )
-        {
-            push_simple_line(out, px, y_lo, px, y_hi, color, lw, eff_alpha);
-            if capsize > 0.0 {
-                push_simple_line(
-                    out,
-                    px - capsize,
-                    y_lo,
-                    px + capsize,
-                    y_lo,
-                    color,
-                    lw,
-                    eff_alpha,
-                );
-                push_simple_line(
-                    out,
-                    px - capsize,
-                    y_hi,
-                    px + capsize,
-                    y_hi,
-                    color,
-                    lw,
-                    eff_alpha,
-                );
+            let y_up = yerr
+                .and_then(|v| v.get(i).copied())
+                .filter(|v| v.is_finite() && *v >= 0.0);
+            let y_dn = match yerr_low {
+                Some(v) => v.get(i).copied().filter(|d| d.is_finite() && *d >= 0.0),
+                None => y_up,
+            };
+            if (y_up.is_some() || y_dn.is_some())
+                && let (Some((_, y_lo)), Some((_, y_hi))) = (
+                    mapper.map_point(x[i], y[i] - y_dn.unwrap_or(0.0)),
+                    mapper.map_point(x[i], y[i] + y_up.unwrap_or(0.0)),
+                )
+            {
+                if stem_lw > 0.0 {
+                    push_simple_line(out, px, y_lo, px, y_hi, err_col, stem_lw, err_alpha);
+                }
+                if capsize > 0.0 && cap_lw > 0.0 {
+                    if y_dn.is_some() {
+                        push_simple_line(
+                            out,
+                            px - capsize,
+                            y_lo,
+                            px + capsize,
+                            y_lo,
+                            err_col,
+                            cap_lw,
+                            err_alpha,
+                        );
+                    }
+                    if y_up.is_some() {
+                        push_simple_line(
+                            out,
+                            px - capsize,
+                            y_hi,
+                            px + capsize,
+                            y_hi,
+                            err_col,
+                            cap_lw,
+                            err_alpha,
+                        );
+                    }
+                }
             }
         }
     }
@@ -1870,6 +1952,7 @@ fn render_contour(
     vmin: Option<f64>,
     vmax: Option<f64>,
     linewidth: f64,
+    linestyles: Option<&[LineStyle]>,
     alpha: f32,
     mapper: &DataMapper2D<'_>,
 ) -> Result<(), SvgError> {
@@ -2050,7 +2133,12 @@ fn render_contour(
         let contour_levels = compute_contours(x, y, z, nrows, ncols, &resolved_levels);
         let lw = linewidth.max(0.5);
         let neg_dashed = colormap.starts_with("__mono_dash_");
-        for cl in contour_levels {
+        let custom_ls = linestyles.filter(|v| !v.is_empty());
+        for (level_idx, cl) in contour_levels.into_iter().enumerate() {
+            let level_ls = custom_ls.map(|v| v[level_idx % v.len()]);
+            if level_ls == Some(LineStyle::None) {
+                continue;
+            }
             let col = cmap.sample(mapper.color_norm.normalize(cl.level, lo, hi));
             let stroke_alpha = (col.a * alpha).clamp(0.0, 1.0);
             if stroke_alpha <= 0.0 {
@@ -2081,7 +2169,9 @@ fn render_contour(
                     "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{lw:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
                     col.to_svg_rgb()
                 );
-                if neg_dashed && cl.level < 0.0 {
+                if let Some(ls) = level_ls {
+                    push_dash_attr(out, ls, lw);
+                } else if neg_dashed && cl.level < 0.0 {
                     out.push_str(" stroke-dasharray=\"4.5,3\"");
                 }
                 push_opacity_attr(out, "stroke-opacity", stroke_alpha);
@@ -3127,6 +3217,9 @@ mod tests {
             Color::BLACK,
             1.2,
             LineStyle::Solid,
+            None,
+            None,
+            None,
             MarkerShape::None,
             0.0,
             None,
@@ -3156,6 +3249,9 @@ mod tests {
             Color::BLACK,
             1.2,
             LineStyle::Solid,
+            None,
+            None,
+            None,
             MarkerShape::None,
             0.0,
             None,

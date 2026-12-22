@@ -110,6 +110,7 @@ fn main() {
             vmin: None,
             vmax: None,
             linewidth: 1.0,
+            linestyles: None,
             alpha: 1.0,
             label: None,
             zorder: 1,
@@ -185,6 +186,9 @@ fn main() {
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
         bench_case("3-col line(100k) random", fig, |f, i| {
             let s = 0.01 * i as f64;

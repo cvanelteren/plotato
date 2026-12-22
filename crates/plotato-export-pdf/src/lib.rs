@@ -237,6 +237,9 @@ mod tests {
                 markerfacecolor: None,
                 markeredgecolor: None,
                 markeredgewidth: None,
+                dash_pattern: None,
+                dash_offset: None,
+                capstyle: None,
             });
             ax.add_series(SeriesSpec::Scatter {
                 x: vec![0.5, 1.5, 2.5, 3.5],
@@ -271,6 +274,8 @@ mod tests {
                 bbox_facecolor: None,
                 bbox_edgecolor: None,
                 bbox_pad: 0.0,
+                bbox_radius_pt: None,
+                bbox_linewidth: None,
             });
         }
         fig.add_legend(
@@ -299,6 +304,11 @@ mod tests {
                 color: Color::BLACK,
                 linewidth: 1.0,
                 capsize: 3.0,
+                xerr_low: None,
+                yerr_low: None,
+                ecolor: None,
+                elinewidth: None,
+                capthick: None,
                 marker: MarkerShape::Diamond,
                 markersize: 3.5,
                 alpha: 1.0,
@@ -474,6 +484,7 @@ mod tests {
                 vmin: Some(0.0),
                 vmax: Some(4.5),
                 linewidth: 0.8,
+                linestyles: None,
                 alpha: 0.85,
                 label: None,
                 zorder: 1,
@@ -491,6 +502,7 @@ mod tests {
                 vmin: Some(0.0),
                 vmax: Some(4.5),
                 linewidth: 0.8,
+                linestyles: None,
                 alpha: 1.0,
                 label: None,
                 zorder: 2,
@@ -590,6 +602,9 @@ mod tests {
                 markerfacecolor: None,
                 markeredgecolor: None,
                 markeredgewidth: None,
+                dash_pattern: None,
+                dash_offset: None,
+                capstyle: None,
             });
         }
 
@@ -720,6 +735,9 @@ mod tests {
                 markerfacecolor: None,
                 markeredgecolor: None,
                 markeredgewidth: None,
+                dash_pattern: None,
+                dash_offset: None,
+                capstyle: None,
             });
             ax.add_series(SeriesSpec::Bar {
                 positions: vec![0.4, 1.8, 3.5],
@@ -805,6 +823,9 @@ mod tests {
                 markerfacecolor: None,
                 markeredgecolor: None,
                 markeredgewidth: None,
+                dash_pattern: None,
+                dash_offset: None,
+                capstyle: None,
             });
             ax.add_series(SeriesSpec::Scatter {
                 x: vec![-74.0, -0.1, 139.7, 151.2],
@@ -853,6 +874,9 @@ mod tests {
                 markerfacecolor: None,
                 markeredgecolor: None,
                 markeredgewidth: None,
+                dash_pattern: None,
+                dash_offset: None,
+                capstyle: None,
             });
         }
 
@@ -981,6 +1005,9 @@ mod tests {
                 markerfacecolor: None,
                 markeredgecolor: None,
                 markeredgewidth: None,
+                dash_pattern: None,
+                dash_offset: None,
+                capstyle: None,
             });
             ax.twin_x = Some(Box::new(tx));
 
@@ -1009,6 +1036,9 @@ mod tests {
                 markerfacecolor: None,
                 markeredgecolor: None,
                 markeredgewidth: None,
+                dash_pattern: None,
+                dash_offset: None,
+                capstyle: None,
             });
             ax.twin_y = Some(Box::new(ty));
 
@@ -1853,6 +1883,8 @@ mod tests {
                 bbox_facecolor: None,
                 bbox_edgecolor: None,
                 bbox_pad: 0.0,
+                bbox_radius_pt: None,
+                bbox_linewidth: None,
             });
         }
         if let Some(ax2) = fig.axes_mut(2) {
@@ -1881,6 +1913,9 @@ mod tests {
                 markerfacecolor: None,
                 markeredgecolor: None,
                 markeredgewidth: None,
+                dash_pattern: None,
+                dash_offset: None,
+                capstyle: None,
             });
         }
 
@@ -2224,6 +2259,8 @@ mod tests {
                 bbox_facecolor: Some(Color::from_hex("#FEF3C7").unwrap()),
                 bbox_edgecolor: Some(Color::from_hex("#D97706").unwrap()),
                 bbox_pad: 2.5,
+                bbox_radius_pt: None,
+                bbox_linewidth: None,
             });
         }
 
@@ -2290,6 +2327,10 @@ mod tests {
             align: plotato_core::GuideAlign::Center,
             fancybox: None,
             shadow: false,
+            columnspacing_pt: None,
+            pad_pt: None,
+            bbox_to_anchor: None,
+            bbox_to_anchor_size: None,
         });
 
         // 2: ColorNorm::Discrete + custom colormap + reversed colorbar with draw_edges & tick_loc
@@ -2528,6 +2569,7 @@ mod tests {
                 vmin: Some(0.0),
                 vmax: Some(1.0),
                 linewidth: 0.8,
+                linestyles: None,
                 alpha: 0.65,
                 label: None,
                 zorder: 1,
@@ -2545,6 +2587,7 @@ mod tests {
                 vmin: Some(0.0),
                 vmax: Some(1.0),
                 linewidth: 0.9,
+                linestyles: None,
                 alpha: 1.0,
                 label: None,
                 zorder: 2,
@@ -2682,6 +2725,9 @@ mod tests {
                 markerfacecolor: None,
                 markeredgecolor: None,
                 markeredgewidth: None,
+                dash_pattern: None,
+                dash_offset: None,
+                capstyle: None,
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 2,
@@ -2717,6 +2763,9 @@ mod tests {
                 markerfacecolor: None,
                 markeredgecolor: None,
                 markeredgewidth: None,
+                dash_pattern: None,
+                dash_offset: None,
+                capstyle: None,
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 2,
@@ -3006,6 +3055,7 @@ mod tests {
                 vmin: Some(0.25),
                 vmax: Some(0.75),
                 linewidth: 0.8,
+                linestyles: None,
                 alpha: 1.0,
                 label: None,
                 zorder: 0,
@@ -3106,6 +3156,8 @@ mod tests {
             bbox_facecolor: None,
             bbox_edgecolor: None,
             bbox_pad: 0.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
         });
         let pdf = render_pdf(&fig).expect("rotated annotation PDF should render");
         assert_valid_pdf(&pdf);
@@ -3167,6 +3219,7 @@ mod tests {
                 vmin: Some(0.25),
                 vmax: Some(0.75),
                 linewidth: 0.8,
+                linestyles: None,
                 alpha: 1.0,
                 label: None,
                 zorder: 1,
@@ -3540,6 +3593,11 @@ mod tests {
             color: Color::from_hex("#b91c1c").unwrap(),
             linewidth: 1.2,
             capsize: 3.0,
+            xerr_low: None,
+            yerr_low: None,
+            ecolor: None,
+            elinewidth: None,
+            capthick: None,
             marker: MarkerShape::Circle,
             markersize: 4.5,
             alpha: 0.95,
@@ -3630,6 +3688,7 @@ mod tests {
                 vmin: Some(-1.0),
                 vmax: Some(1.0),
                 linewidth: 0.9,
+                linestyles: None,
                 alpha: 0.9,
                 label: None,
                 zorder: 1,
@@ -3745,5 +3804,224 @@ mod tests {
             pdf_clipped, pdf_full,
             "spine-clipped PDF must differ from unclipped PDF"
         );
+    }
+
+    #[test]
+    fn custom_dash_capstyle_contour_linestyles_and_rounded_bbox_render_valid_pdf() {
+        use plotato_core::ColorbarExtend;
+        use plotato_style::{FontWeight, LineCap, LineStyle};
+
+        let mut fig = FigureSpec::subplots(1, 2);
+        fig.axes[0].series.push(SeriesSpec::Line {
+            x: vec![0.0, 1.0, 2.0],
+            y: vec![0.0, 1.0, 0.5],
+            label: None,
+            color: Color::from_hex("#1d4e89").unwrap(),
+            linewidth: 2.0,
+            linestyle: LineStyle::Solid,
+            dash_pattern: Some(vec![5.0, 2.5]),
+            dash_offset: Some(1.5),
+            capstyle: Some(LineCap::Square),
+            marker: MarkerShape::None,
+            markersize: 0.0,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
+            alpha: 1.0,
+            step: StepMode::None,
+            zorder: 1,
+        });
+        fig.axes[0].config.grid_linestyle = Some(LineStyle::Dotted);
+        fig.axes[0].config.spine_linewidth = Some(1.4);
+        fig.axes[0].add_annotation(AnnotationSpec {
+            text: "Rounded PDF".into(),
+            x: 1.0,
+            y: 0.5,
+            color: Some(Color::BLACK),
+            font_size: Some(9.0),
+            align: TextAlign::Center,
+            valign: plotato_style::TextVAlign::Center,
+            font_weight: FontWeight::Normal,
+            linespacing: None,
+            in_axes_fraction: false,
+            rotation_deg: 0.0,
+            border_color: None,
+            border_width: 0.0,
+            bbox_facecolor: Some(Color::from_hex("#fff4d6").unwrap()),
+            bbox_edgecolor: Some(Color::BLACK),
+            bbox_pad: 3.0,
+            bbox_radius_pt: Some(4.0),
+            bbox_linewidth: Some(1.2),
+        });
+        fig.axes[1].series.push(SeriesSpec::Contour {
+            x: vec![0.0, 1.0, 2.0],
+            y: vec![0.0, 1.0, 2.0],
+            z: vec![0.0, 0.5, 1.0, 0.5, 1.0, 1.5, 1.0, 1.5, 2.0],
+            nrows: 3,
+            ncols: 3,
+            levels: vec![0.5, 1.0],
+            filled: false,
+            extend: ColorbarExtend::Neither,
+            colormap: "Viridis".into(),
+            vmin: Some(0.0),
+            vmax: Some(2.0),
+            linewidth: 1.0,
+            linestyles: Some(vec![LineStyle::Solid, LineStyle::Dashed]),
+            alpha: 1.0,
+            label: None,
+            zorder: 1,
+        });
+
+        let pdf_rounded = render_pdf(&fig).expect("custom dash + rounded bbox PDF should render");
+        assert_valid_pdf_17(&pdf_rounded);
+
+        // Removing bbox_radius_pt must change PDF output (proving rounded curve path was emitted)
+        fig.axes[0].annotations[0].bbox_radius_pt = None;
+        let pdf_sharp = render_pdf(&fig).expect("sharp bbox PDF should render");
+        assert_valid_pdf_17(&pdf_sharp);
+        assert_ne!(pdf_rounded, pdf_sharp);
+    }
+
+    #[test]
+    fn asymmetric_errorbar_distinct_capthick_odd_dash_and_per_spine_pdf() {
+        use plotato_style::LineStyle;
+
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.axes[0].series.push(SeriesSpec::ErrorBar {
+            x: vec![1.0, 2.0],
+            y: vec![5.0, 6.0],
+            xerr: None,
+            yerr: Some(vec![0.8, 1.2]),
+            xerr_low: None,
+            yerr_low: Some(vec![3.0, 2.5]),
+            color: Color::BLACK,
+            ecolor: Some(Color::from_hex("#cc3300").unwrap()),
+            linewidth: 1.5,
+            elinewidth: Some(0.2),
+            capsize: 4.0,
+            capthick: Some(3.0),
+            marker: MarkerShape::Circle,
+            markersize: 4.0,
+            alpha: 1.0,
+            label: None,
+            zorder: 1,
+        });
+        fig.axes[0].config.spine_lw_left = Some(2.5);
+        fig.axes[0].config.grid_linestyle_x = Some(LineStyle::Dashed);
+        fig.axes[0].config.grid_linestyle_y = Some(LineStyle::Solid);
+
+        let pdf_asym = render_pdf(&fig).expect("asymmetric errorbar PDF should render");
+        assert_valid_pdf_17(&pdf_asym);
+
+        if let SeriesSpec::ErrorBar {
+            yerr_low, capthick, ..
+        } = &mut fig.axes[0].series[0]
+        {
+            *yerr_low = None;
+            *capthick = Some(0.2);
+        }
+        let pdf_sym = render_pdf(&fig).expect("symmetric errorbar PDF should render");
+        assert_valid_pdf_17(&pdf_sym);
+        assert_ne!(pdf_asym, pdf_sym);
+    }
+
+    #[test]
+    fn errorbar_pdf_connector_line_and_nan_one_sided_arm() {
+        // 1. Connecting polyline between (0.3, 0.5) and (0.7, 0.5) when linewidth > 0
+        let make_conn_fig = |lw: f64| {
+            let mut fig = FigureSpec::subplots(1, 1);
+            fig.axes[0].config.xlim = Some((0.0, 1.0));
+            fig.axes[0].config.ylim = Some((0.0, 1.0));
+            fig.axes[0].series.push(SeriesSpec::ErrorBar {
+                x: vec![0.3, 0.7],
+                y: vec![0.5, 0.5],
+                xerr: None,
+                yerr: Some(vec![0.1, 0.1]),
+                xerr_low: None,
+                yerr_low: None,
+                color: Color::from_hex("#1d4e89").unwrap(),
+                ecolor: Some(Color::from_hex("#cc3300").unwrap()),
+                linewidth: lw,
+                elinewidth: Some(1.0),
+                capsize: 3.0,
+                capthick: Some(1.0),
+                marker: MarkerShape::None,
+                markersize: 0.0,
+                alpha: 1.0,
+                label: None,
+                zorder: 1,
+            });
+            fig
+        };
+        let pdf_with_line = render_pdf(&make_conn_fig(2.0)).unwrap();
+        let pdf_no_line = render_pdf(&make_conn_fig(0.0)).unwrap();
+        assert_valid_pdf_17(&pdf_with_line);
+        assert_valid_pdf_17(&pdf_no_line);
+        assert_ne!(
+            pdf_with_line, pdf_no_line,
+            "PDF ErrorBar with linewidth > 0 must emit connecting polyline"
+        );
+
+        // NaN-splitting connector line
+        let mut fig_nan_conn = FigureSpec::subplots(1, 1);
+        fig_nan_conn.axes[0].series.push(SeriesSpec::ErrorBar {
+            x: vec![0.1, 0.3, f64::NAN, 0.7, 0.9],
+            y: vec![0.5, 0.5, f64::NAN, 0.5, 0.5],
+            xerr: None,
+            yerr: Some(vec![0.1, 0.1, f64::NAN, 0.1, 0.1]),
+            xerr_low: None,
+            yerr_low: None,
+            color: Color::BLACK,
+            ecolor: None,
+            linewidth: 1.5,
+            elinewidth: None,
+            capsize: 3.0,
+            capthick: None,
+            marker: MarkerShape::Circle,
+            markersize: 3.0,
+            alpha: 1.0,
+            label: None,
+            zorder: 1,
+        });
+        assert_valid_pdf_17(&render_pdf(&fig_nan_conn).unwrap());
+
+        // 2. One-sided NaN yerr_low=[NaN] vs symmetric yerr_low=None vs lower-only yerr=[NaN]
+        let make_one_sided = |yerr: Option<Vec<f64>>, yerr_low: Option<Vec<f64>>| {
+            let mut fig = FigureSpec::subplots(1, 1);
+            fig.axes[0].config.xlim = Some((0.0, 1.0));
+            fig.axes[0].config.ylim = Some((0.0, 1.0));
+            fig.axes[0].series.push(SeriesSpec::ErrorBar {
+                x: vec![0.5],
+                y: vec![0.5],
+                xerr: None,
+                yerr,
+                xerr_low: None,
+                yerr_low,
+                color: Color::BLACK,
+                ecolor: Some(Color::from_hex("#cc3300").unwrap()),
+                linewidth: 0.0,
+                elinewidth: Some(1.0),
+                capsize: 4.0,
+                capthick: Some(1.0),
+                marker: MarkerShape::None,
+                markersize: 0.0,
+                alpha: 1.0,
+                label: None,
+                zorder: 1,
+            });
+            fig
+        };
+        let pdf_sym = render_pdf(&make_one_sided(Some(vec![0.4]), None)).unwrap();
+        let pdf_up = render_pdf(&make_one_sided(Some(vec![0.4]), Some(vec![f64::NAN]))).unwrap();
+        let pdf_dn = render_pdf(&make_one_sided(Some(vec![f64::NAN]), Some(vec![0.2]))).unwrap();
+        assert_valid_pdf_17(&pdf_sym);
+        assert_valid_pdf_17(&pdf_up);
+        assert_valid_pdf_17(&pdf_dn);
+        assert_ne!(
+            pdf_up, pdf_sym,
+            "yerr_low=Some([NaN]) must not mirror yerr in PDF"
+        );
+        assert_ne!(pdf_dn, pdf_sym);
+        assert_ne!(pdf_dn, pdf_up);
     }
 }

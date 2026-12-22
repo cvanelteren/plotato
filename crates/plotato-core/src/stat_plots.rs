@@ -149,6 +149,8 @@ fn make_annotation(
         bbox_facecolor: None,
         bbox_edgecolor: None,
         bbox_pad: 0.0,
+        bbox_radius_pt: None,
+        bbox_linewidth: None,
     }
 }
 
@@ -822,9 +824,14 @@ pub fn apply_forest(
             y: vec![study_ys[idx]],
             xerr: Some(vec![half]),
             yerr: None,
+            xerr_low: None,
+            yerr_low: None,
             color: study_color,
+            ecolor: None,
             linewidth: whisker_lw,
+            elinewidth: None,
             capsize,
+            capthick: None,
             marker: MarkerShape::None,
             markersize: 0.0,
             alpha: 0.92,
@@ -1130,6 +1137,9 @@ pub fn apply_qqplot(
         markerfacecolor: None,
         markeredgecolor: None,
         markeredgewidth: None,
+        dash_pattern: None,
+        dash_offset: None,
+        capstyle: None,
     });
 
     // 3. Empirical vs theoretical quantile scatter points.

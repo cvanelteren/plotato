@@ -318,6 +318,8 @@ fn make_badge_annotation(
         bbox_facecolor: Some(bg),
         bbox_edgecolor: Some(theme.axes_edgecolor.with_alpha(0.35)),
         bbox_pad: 3.5,
+        bbox_radius_pt: None,
+        bbox_linewidth: None,
     }
 }
 
@@ -1692,9 +1694,14 @@ pub fn apply_dose_response(
                 y: my,
                 xerr: None,
                 yerr: Some(yerr),
+                xerr_low: None,
+                yerr_low: None,
                 color,
+                ecolor: None,
                 linewidth: 1.2,
+                elinewidth: None,
                 capsize,
+                capthick: None,
                 marker,
                 markersize: mean_ms,
                 alpha: 0.95,

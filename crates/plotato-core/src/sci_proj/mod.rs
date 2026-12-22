@@ -200,6 +200,9 @@ fn push_marked_line(
         markerfacecolor: None,
         markeredgecolor: None,
         markeredgewidth: None,
+        dash_pattern: None,
+        dash_offset: None,
+        capstyle: None,
         alpha: sanitize_alpha(stroke.alpha, 1.0),
         step: StepMode::None,
         zorder: stroke.zorder,
@@ -290,6 +293,8 @@ fn make_annotation(
         bbox_facecolor: None,
         bbox_edgecolor: None,
         bbox_pad: 0.0,
+        bbox_radius_pt: None,
+        bbox_linewidth: None,
     }
 }
 

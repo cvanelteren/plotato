@@ -400,6 +400,8 @@ pub fn apply_fixed_points(
                 bbox_facecolor: None,
                 bbox_edgecolor: None,
                 bbox_pad: 0.0,
+                bbox_radius_pt: None,
+                bbox_linewidth: None,
             });
         }
     }
@@ -599,6 +601,9 @@ pub fn apply_bifurcation(
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
     }
 
@@ -839,6 +844,9 @@ pub fn apply_trajectory(
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
 
         if seg_len > 1e-12 {

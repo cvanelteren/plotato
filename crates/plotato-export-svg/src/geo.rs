@@ -1423,6 +1423,9 @@ fn render_geo_series(
             color,
             linewidth,
             linestyle,
+            dash_pattern,
+            dash_offset,
+            capstyle,
             marker,
             markersize,
             alpha,
@@ -1433,7 +1436,13 @@ fn render_geo_series(
                 return Ok(());
             }
             let eff_alpha = (color.a * alpha).clamp(0.0, 1.0);
-            if *linestyle != LineStyle::None && *linewidth > 0.0 && eff_alpha > 0.0 {
+            let has_custom_dash = dash_pattern
+                .as_ref()
+                .is_some_and(|p| p.iter().any(|v| v.is_finite() && *v > 0.0));
+            if (*linestyle != LineStyle::None || has_custom_dash)
+                && *linewidth > 0.0
+                && eff_alpha > 0.0
+            {
                 let pts: Vec<(f64, f64)> =
                     x[..n].iter().copied().zip(y[..n].iter().copied()).collect();
                 let segs = if let GeoProjection::Orthographic {
@@ -1450,13 +1459,23 @@ fn render_geo_series(
                     append_mapped_polyline(&mut path_d, seg, mapper);
                 }
                 if !path_d.is_empty() {
+                    let linecap = capstyle.map_or(
+                        if has_custom_dash { "butt" } else { "round" },
+                        plotato_style::LineCap::as_svg_str,
+                    );
                     let _ = write!(
                         out,
-                        "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{linewidth:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"",
+                        "<path d=\"{path_d}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{linewidth:.2}\" stroke-linecap=\"{linecap}\" stroke-linejoin=\"round\"",
                         color.to_svg_rgb()
                     );
                     push_opacity_attr(out, "stroke-opacity", eff_alpha);
-                    push_dash_attr(out, *linestyle, *linewidth);
+                    crate::util::push_custom_dash_attr(
+                        out,
+                        *linestyle,
+                        *linewidth,
+                        dash_pattern.as_deref(),
+                        *dash_offset,
+                    );
                     out.push_str("/>\n");
                 }
             }

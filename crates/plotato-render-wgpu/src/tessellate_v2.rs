@@ -381,6 +381,27 @@ pub(crate) fn tessellate_single_ref_line_2d(
     }
 }
 
+pub(crate) fn tessellate_span_reference_patches_2d(
+    sb: &mut SceneBuilder<'_>,
+    patches: &[PatchSpec],
+    mapper: &DataMapper2D<'_>,
+    default_hatch: HatchPattern,
+) {
+    let refs: Vec<PatchSpec> = patches
+        .iter()
+        .filter(|p| {
+            matches!(
+                p,
+                PatchSpec::HSpan { zorder: None, .. } | PatchSpec::VSpan { zorder: None, .. }
+            )
+        })
+        .cloned()
+        .collect();
+    if !refs.is_empty() {
+        tessellate_patches_2d(sb, &refs, mapper, default_hatch);
+    }
+}
+
 pub(crate) fn tessellate_reference_patches_2d(
     sb: &mut SceneBuilder<'_>,
     patches: &[PatchSpec],
