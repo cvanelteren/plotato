@@ -308,6 +308,8 @@ pub struct ColorbarLayout {
     pub label_size: Option<f64>,
     #[serde(default)]
     pub tick_label_size: Option<f64>,
+    #[serde(default)]
+    pub explicit_ticks: bool,
     pub ticks: TickResult,
     pub label: Option<PositionedText>,
 }

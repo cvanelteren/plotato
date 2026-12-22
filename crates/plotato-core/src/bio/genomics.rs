@@ -187,6 +187,8 @@ fn push_solid_line(
         alpha,
         step: StepMode::None,
         zorder,
+        bounds_override: None,
+        exclude_from_bounds: false,
     });
 }
 
@@ -2844,6 +2846,7 @@ pub fn apply_seqlogo(
                         alpha,
                         hatch: HatchPattern::None,
                         zorder: None,
+                        exclude_from_bounds: false,
                     });
                 }
             } else {

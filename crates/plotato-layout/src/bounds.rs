@@ -154,8 +154,33 @@ fn collect_inbounds_y_acc(ax: &AxesSpec, x_window: (f64, f64)) -> AxisAccumulato
 
     for s in &ax.series {
         match s {
-            SeriesSpec::Line { x, y, .. }
-            | SeriesSpec::Scatter { x, y, .. }
+            SeriesSpec::Line {
+                x,
+                y,
+                bounds_override,
+                exclude_from_bounds,
+                ..
+            } => {
+                if !*exclude_from_bounds {
+                    if let Some((xb, yb)) = bounds_override {
+                        let bx0 = xb[0].min(xb[1]);
+                        let bx1 = xb[0].max(xb[1]);
+                        if bx0.is_finite() && bx1.is_finite() && bx1 >= x_min && bx0 <= x_max {
+                            y_acc.push_non_bar(yb[0]);
+                            y_acc.push_non_bar(yb[1]);
+                        }
+                    } else {
+                        let n = x.len().min(y.len());
+                        for i in 0..n {
+                            let xv = x[i];
+                            if xv.is_finite() && xv >= x_min && xv <= x_max {
+                                y_acc.push_non_bar(y[i]);
+                            }
+                        }
+                    }
+                }
+            }
+            SeriesSpec::Scatter { x, y, .. }
             | SeriesSpec::Quiver { x, y, .. }
             | SeriesSpec::HexBin { x, y, .. }
             | SeriesSpec::Barbs { x, y, .. } => {
@@ -289,8 +314,33 @@ fn collect_inbounds_x_acc(ax: &AxesSpec, y_window: (f64, f64)) -> AxisAccumulato
 
     for s in &ax.series {
         match s {
-            SeriesSpec::Line { x, y, .. }
-            | SeriesSpec::Scatter { x, y, .. }
+            SeriesSpec::Line {
+                x,
+                y,
+                bounds_override,
+                exclude_from_bounds,
+                ..
+            } => {
+                if !*exclude_from_bounds {
+                    if let Some((xb, yb)) = bounds_override {
+                        let by0 = yb[0].min(yb[1]);
+                        let by1 = yb[0].max(yb[1]);
+                        if by0.is_finite() && by1.is_finite() && by1 >= y_min && by0 <= y_max {
+                            x_acc.push_non_bar(xb[0]);
+                            x_acc.push_non_bar(xb[1]);
+                        }
+                    } else {
+                        let n = x.len().min(y.len());
+                        for i in 0..n {
+                            let yv = y[i];
+                            if yv.is_finite() && yv >= y_min && yv <= y_max {
+                                x_acc.push_non_bar(x[i]);
+                            }
+                        }
+                    }
+                }
+            }
+            SeriesSpec::Scatter { x, y, .. }
             | SeriesSpec::Quiver { x, y, .. }
             | SeriesSpec::HexBin { x, y, .. }
             | SeriesSpec::Barbs { x, y, .. }
@@ -419,7 +469,26 @@ fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
 
     for s in &ax.series {
         match s {
-            SeriesSpec::Line { x, y, .. } | SeriesSpec::Scatter { x, y, .. } => {
+            SeriesSpec::Line {
+                x,
+                y,
+                bounds_override,
+                exclude_from_bounds,
+                ..
+            } => {
+                if !*exclude_from_bounds {
+                    if let Some((xb, yb)) = bounds_override {
+                        x_acc.push_non_bar(xb[0]);
+                        x_acc.push_non_bar(xb[1]);
+                        y_acc.push_non_bar(yb[0]);
+                        y_acc.push_non_bar(yb[1]);
+                    } else {
+                        x_acc.push_slice_non_bar(x);
+                        y_acc.push_slice_non_bar(y);
+                    }
+                }
+            }
+            SeriesSpec::Scatter { x, y, .. } => {
                 x_acc.push_slice_non_bar(x);
                 y_acc.push_slice_non_bar(y);
             }
@@ -719,10 +788,16 @@ fn collect_axes_raw(ax: &AxesSpec) -> RawAxesData {
                     y_acc.push_non_bar(*cy + r);
                 }
             }
-            PatchSpec::Polygon { points, .. } => {
-                for &[px, py] in points {
-                    x_acc.push_non_bar(px);
-                    y_acc.push_non_bar(py);
+            PatchSpec::Polygon {
+                points,
+                exclude_from_bounds,
+                ..
+            } => {
+                if !*exclude_from_bounds {
+                    for &[px, py] in points {
+                        x_acc.push_non_bar(px);
+                        y_acc.push_non_bar(py);
+                    }
                 }
             }
             PatchSpec::HLine { .. }
@@ -1764,6 +1839,8 @@ mod tests {
                 dash_pattern: None,
                 dash_offset: None,
                 capstyle: None,
+                bounds_override: None,
+                exclude_from_bounds: false,
             });
         }
         ax

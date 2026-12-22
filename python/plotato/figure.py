@@ -2557,6 +2557,19 @@ class Figure:
         new_fig, _ = subplots(*args, **sp_kw)
         if clear_preamble_after:
             new_fig.set_typst_preamble(None)
+        # Clear any live arrow tracking belonging to the old replaced grid so stale
+        # records can never overwrite series/patches on the replacement axes.
+        for old_a in getattr(self, "_axes", ()) or ():
+            if hasattr(old_a, "_fancy_arrows"):
+                old_a._fancy_arrows.clear()
+            if hasattr(old_a, "_custom_arrows"):
+                old_a._custom_arrows.clear()
+        for old_a in getattr(self, "_fancy_arrow_axes", None) or ():
+            if hasattr(old_a, "_fancy_arrows"):
+                old_a._fancy_arrows.clear()
+        self._fancy_arrow_axes = []
+        if hasattr(self, "_custom_arrow_axes"):
+            self._custom_arrow_axes = []
         self._handle = new_fig._handle
         self._nrows = new_fig._nrows
         self._ncols = new_fig._ncols
@@ -3652,9 +3665,11 @@ class Figure:
 
         # Fast path: apply cheap in-place Rust fixups and check whether any Python-side
         # metadata or complex layout rule actually requires a full JSON spec roundtrip.
-        py_needs_json = False
+        py_needs_json = bool(getattr(self, "_fancy_arrow_axes", None))
         has_suptitle = bool(self._handle.has_suptitle())
         for a in self._axes:
+            if py_needs_json:
+                break
             meta = getattr(a, "_format_meta", None)
             if isinstance(meta, dict):
                 if not has_suptitle:
@@ -3671,7 +3686,7 @@ class Figure:
                 ):
                     py_needs_json = True
                     break
-            if getattr(a, "_custom_arrows", None):
+            if getattr(a, "_custom_arrows", None) or getattr(a, "_fancy_arrows", None):
                 py_needs_json = True
                 break
             gl = getattr(a, "_gridlines_major", None)
@@ -4379,6 +4394,17 @@ class Figure:
             arrow_spec_doc = json.loads(self._handle.to_json())
             if sync_custom_arrows_in_spec(self, arrow_spec_doc):
                 self._handle.restore_from_json(json.dumps(arrow_spec_doc))
+
+        # 8. Refresh live FancyArrowPatch geometry in place (handles resize, late limits,
+        # log/symlog scales, inverted axes, and exact arc-length shrinkA/shrinkB)
+        if getattr(self, "_fancy_arrow_axes", None) or any(
+            getattr(a, "_fancy_arrows", None) for a in self._axes
+        ):
+            from .patches import sync_fancy_arrows_in_spec
+
+            fa_spec_doc = json.loads(self._handle.to_json())
+            if sync_fancy_arrows_in_spec(self, fa_spec_doc):
+                self._handle.restore_from_json(json.dumps(fa_spec_doc))
 
     def _flush_guide_queue(self) -> None:
         if self._guide_queue:

@@ -289,6 +289,8 @@ mod tests {
                 dash_pattern: None,
                 dash_offset: None,
                 capstyle: None,
+                bounds_override: None,
+                exclude_from_bounds: false,
             });
             ax.add_series(SeriesSpec::Scatter {
                 x: vec![0.5, 1.5, 2.5, 3.5],
@@ -586,6 +588,8 @@ mod tests {
                 vmin: Some(0.0),
                 vmax: Some(1.0),
                 alpha: 1.0,
+                edgecolor: None,
+                linewidth: None,
                 label: None,
                 zorder: 1,
             });
@@ -655,6 +659,8 @@ mod tests {
                 dash_pattern: None,
                 dash_offset: None,
                 capstyle: None,
+                bounds_override: None,
+                exclude_from_bounds: false,
             });
         }
 
@@ -788,6 +794,8 @@ mod tests {
                 dash_pattern: None,
                 dash_offset: None,
                 capstyle: None,
+                bounds_override: None,
+                exclude_from_bounds: false,
             });
             ax.add_series(SeriesSpec::Bar {
                 positions: vec![0.4, 1.8, 3.5],
@@ -876,6 +884,8 @@ mod tests {
                 dash_pattern: None,
                 dash_offset: None,
                 capstyle: None,
+                bounds_override: None,
+                exclude_from_bounds: false,
             });
             ax.add_series(SeriesSpec::Scatter {
                 x: vec![-74.0, -0.1, 139.7, 151.2],
@@ -927,6 +937,8 @@ mod tests {
                 dash_pattern: None,
                 dash_offset: None,
                 capstyle: None,
+                bounds_override: None,
+                exclude_from_bounds: false,
             });
         }
 
@@ -1058,6 +1070,8 @@ mod tests {
                 dash_pattern: None,
                 dash_offset: None,
                 capstyle: None,
+                bounds_override: None,
+                exclude_from_bounds: false,
             });
             ax.twin_x = Some(Box::new(tx));
 
@@ -1089,6 +1103,8 @@ mod tests {
                 dash_pattern: None,
                 dash_offset: None,
                 capstyle: None,
+                bounds_override: None,
+                exclude_from_bounds: false,
             });
             ax.twin_y = Some(Box::new(ty));
 
@@ -1277,6 +1293,7 @@ mod tests {
                 alpha: 0.4,
                 hatch: HatchPattern::None,
                 zorder: None,
+                exclude_from_bounds: false,
             });
             ax.add_patch(PatchSpec::Arrow {
                 x: 2.0,
@@ -1566,6 +1583,7 @@ mod tests {
                 alpha: 0.45,
                 hatch: HatchPattern::Cross,
                 zorder: None,
+                exclude_from_bounds: false,
             });
         }
 
@@ -1978,6 +1996,8 @@ mod tests {
                 dash_pattern: None,
                 dash_offset: None,
                 capstyle: None,
+                bounds_override: None,
+                exclude_from_bounds: false,
             });
         }
 
@@ -2566,6 +2586,8 @@ mod tests {
                 vmin: Some(0.0),
                 vmax: Some(1.0),
                 alpha: 0.5,
+                edgecolor: None,
+                linewidth: None,
                 label: None,
                 zorder: 2,
             });
@@ -2794,6 +2816,8 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 2,
+                bounds_override: None,
+                exclude_from_bounds: false,
             });
         }
 
@@ -2832,6 +2856,8 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 2,
+                bounds_override: None,
+                exclude_from_bounds: false,
             });
         }
 
@@ -3174,6 +3200,7 @@ mod tests {
             alpha: 0.4,
             hatch: HatchPattern::Cross,
             zorder: None,
+            exclude_from_bounds: false,
         });
 
         let t0 = std::time::Instant::now();
@@ -3897,6 +3924,8 @@ mod tests {
             alpha: 1.0,
             step: StepMode::None,
             zorder: 1,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
         fig.axes[0].config.grid_linestyle = Some(LineStyle::Dotted);
         fig.axes[0].config.spine_linewidth = Some(1.4);

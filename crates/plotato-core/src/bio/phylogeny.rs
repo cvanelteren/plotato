@@ -770,6 +770,8 @@ impl<'a> PhyloPainter<'a> {
             alpha,
             step: StepMode::None,
             zorder,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
     }
 
@@ -1488,6 +1490,7 @@ pub fn apply_phylo_tree(
                     alpha: p.hl_alpha,
                     hatch: HatchPattern::None,
                     zorder: None,
+                    exclude_from_bounds: false,
                 });
 
                 if let Some(ref lbl) = hl.label

@@ -139,6 +139,8 @@ pub fn apply_great_circle(
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
     }
 
@@ -366,6 +368,7 @@ pub fn apply_tissot(
                     alpha,
                     hatch: cfg.hatch,
                     zorder: None,
+                    exclude_from_bounds: false,
                 });
                 emitted += 1;
             }
@@ -384,6 +387,7 @@ pub fn apply_tissot(
                     alpha,
                     hatch: cfg.hatch,
                     zorder: None,
+                    exclude_from_bounds: false,
                 });
                 emitted += 1;
             }
@@ -571,6 +575,7 @@ pub fn apply_north_arrow(
         alpha: 1.0,
         hatch: HatchPattern::None,
         zorder: None,
+        exclude_from_bounds: false,
     });
     overlay.patches.push(PatchSpec::Polygon {
         points: vec![tip, notch, right_wing],
@@ -580,6 +585,7 @@ pub fn apply_north_arrow(
         alpha: 1.0,
         hatch: HatchPattern::None,
         zorder: None,
+        exclude_from_bounds: false,
     });
 
     if !cfg.label.trim().is_empty() {

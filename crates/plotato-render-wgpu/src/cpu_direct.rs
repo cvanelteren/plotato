@@ -2321,6 +2321,9 @@ fn render_quadmesh_direct(
     vmin: Option<f64>,
     vmax: Option<f64>,
     alpha: f32,
+    edgecolor: Option<Color>,
+    linewidth: Option<f64>,
+    scale: f32,
     mapper: &DirectMapper<'_>,
     clip_mask: &Mask,
 ) -> Result<(), WgpuError> {
@@ -2337,6 +2340,8 @@ fn render_quadmesh_direct(
         .map_err(|e| WgpuError::CpuRaster(e.to_string()))?;
     let (lo, hi) = resolve_vmin_vmax(z, vmin, vmax);
     let eff_alpha = alpha.clamp(0.0, 1.0);
+    let eff_lw = linewidth.filter(|v| v.is_finite()).unwrap_or(0.5);
+    let active_ec = edgecolor.filter(|c| c.a > 0.0 && eff_lw > 0.0);
 
     let x_px: Vec<f32> = x_edges.iter().map(|&v| mapper.map_x_px(v)).collect();
     let y_px: Vec<f32> = y_edges.iter().map(|&v| mapper.map_y_px(v)).collect();
@@ -2382,6 +2387,59 @@ fn render_quadmesh_direct(
                     0.0,
                     eff_alpha,
                     false,
+                    Some(clip_mask),
+                );
+            }
+        }
+    }
+
+    if let Some(ec) = active_ec {
+        let stroke_a = (ec.a * eff_alpha).clamp(0.0, 1.0);
+        let lw_px = (eff_lw as f32) * scale;
+        if stroke_a > 0.0 && lw_px > 0.0 {
+            let paint = solid_paint(ec, eff_alpha, true);
+            let stroke = Stroke {
+                width: lw_px,
+                ..Stroke::default()
+            };
+            let mut pb = PathBuilder::new();
+            for r in 0..nrows {
+                let cy0 = y_px[r];
+                let cy1 = y_px[r + 1];
+                if !cy0.is_finite() || !cy1.is_finite() {
+                    continue;
+                }
+                let ry = cy0.min(cy1);
+                let rh = (cy1 - cy0).abs();
+                if rh <= 0.0 {
+                    continue;
+                }
+                for c in 0..ncols {
+                    let val = z[r * ncols + c];
+                    if !val.is_finite() {
+                        continue;
+                    }
+                    let cx0 = x_px[c];
+                    let cx1 = x_px[c + 1];
+                    if !cx0.is_finite() || !cx1.is_finite() {
+                        continue;
+                    }
+                    let rx = cx0.min(cx1);
+                    let rw = (cx1 - cx0).abs();
+                    if rw <= 0.0 {
+                        continue;
+                    }
+                    if let Some(rect) = SkiaRect::from_xywh(rx, ry, rw, rh) {
+                        pb.push_rect(rect);
+                    }
+                }
+            }
+            if let Some(path) = pb.finish() {
+                pixmap.stroke_path(
+                    &path,
+                    &paint,
+                    &stroke,
+                    Transform::identity(),
                     Some(clip_mask),
                 );
             }
@@ -2680,11 +2738,13 @@ fn render_single_series_direct(
             vmin,
             vmax,
             alpha,
+            edgecolor,
+            linewidth,
             ..
         } => {
             render_quadmesh_direct(
                 pixmap, spec, x_edges, y_edges, z, *nrows, *ncols, colormap, *vmin, *vmax, *alpha,
-                mapper, clip_mask,
+                *edgecolor, *linewidth, scale, mapper, clip_mask,
             )?;
         }
         _ => {}
@@ -6067,7 +6127,9 @@ fn render_colorbar_direct(
                         None,
                     );
                 }
-                if !lbl_text.is_empty() && ty + 0.5 * th <= last_vert_top - 1.0 {
+                if !lbl_text.is_empty()
+                    && (cb.explicit_ticks || ty + 0.5 * th <= last_vert_top - 1.0)
+                {
                     last_vert_top = ty - 0.5 * th;
                     labels.push(TextLabel {
                         text: lbl_text.to_string(),
@@ -6102,7 +6164,9 @@ fn render_colorbar_direct(
                         None,
                     );
                 }
-                if !lbl_text.is_empty() && ty + 0.5 * th <= last_vert_top - 1.0 {
+                if !lbl_text.is_empty()
+                    && (cb.explicit_ticks || ty + 0.5 * th <= last_vert_top - 1.0)
+                {
                     last_vert_top = ty - 0.5 * th;
                     labels.push(TextLabel {
                         text: lbl_text.to_string(),
@@ -6137,7 +6201,9 @@ fn render_colorbar_direct(
                         None,
                     );
                 }
-                if !lbl_text.is_empty() && tx - 0.5 * tw >= last_horiz_right + 1.5 {
+                if !lbl_text.is_empty()
+                    && (cb.explicit_ticks || tx - 0.5 * tw >= last_horiz_right + 1.5)
+                {
                     last_horiz_right = tx + 0.5 * tw;
                     labels.push(TextLabel {
                         text: lbl_text.to_string(),
@@ -6172,7 +6238,9 @@ fn render_colorbar_direct(
                         None,
                     );
                 }
-                if !lbl_text.is_empty() && tx - 0.5 * tw >= last_horiz_right + 1.5 {
+                if !lbl_text.is_empty()
+                    && (cb.explicit_ticks || tx - 0.5 * tw >= last_horiz_right + 1.5)
+                {
                     last_horiz_right = tx + 0.5 * tw;
                     labels.push(TextLabel {
                         text: lbl_text.to_string(),

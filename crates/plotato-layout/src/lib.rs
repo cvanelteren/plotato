@@ -137,6 +137,8 @@ mod tests {
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         }
     }
 
@@ -823,6 +825,8 @@ mod tests {
             vmin: None,
             vmax: None,
             alpha: 1.0,
+            edgecolor: None,
+            linewidth: None,
             label: None,
             zorder: 0,
         });
@@ -5186,5 +5190,176 @@ mod tests {
             lt.legends[0].box_rect.width,
             lp.legends[0].box_rect.width
         );
+    }
+
+    #[test]
+    fn rotated_ylabel_and_xlabel_reserve_rotated_extents_and_stay_in_bounds() {
+        let mut fig_vert = FigureSpec::subplots(1, 1);
+        fig_vert.size_in = Some((4.8, 3.0));
+        fig_vert.axes[0].config.ylabel = Some("HorizontalState".to_string());
+        fig_vert.axes[0].config.xlabel = Some("BottomAxisLabel".to_string());
+        fig_vert.axes[0]
+            .series
+            .push(line_series(vec![0.0, 1.0], vec![0.0, 100.0], None));
+
+        let mut fig_rot = fig_vert.clone();
+        fig_rot.axes[0].config.ylabel_rotation = Some(0.0);
+        fig_rot.axes[0].config.xlabel_rotation = Some(-45.0);
+
+        let lv = solve_layout(&fig_vert).unwrap();
+        let lr = solve_layout(&fig_rot).unwrap();
+
+        let ylv = lv.axes[0].ylabel.as_ref().unwrap();
+        let ylr = lr.axes[0].ylabel.as_ref().unwrap();
+        assert!((ylv.rotation_deg - (-90.0)).abs() < 1e-6);
+        assert!(ylr.rotation_deg.abs() < 1e-6);
+
+        // Horizontal ylabel must reserve much wider left gutter than vertical ylabel
+        assert!(
+            lr.axes[0].plot_box.x > lv.axes[0].plot_box.x + 25.0,
+            "horizontal ylabel should push plot_box.x right: vert={:.1}, horiz={:.1}",
+            lv.axes[0].plot_box.x,
+            lr.axes[0].plot_box.x
+        );
+        // Horizontal ylabel center must keep its left edge inside canvas (>= 0)
+        let (lw, _) = measure_text_for_mode(
+            &ylr.text,
+            ylr.font_size,
+            false,
+            lr.theme.font_family_stack().as_ref(),
+            fig_rot.text_mode,
+        );
+        assert!(
+            ylr.x - 0.5 * lw >= 0.0,
+            "horizontal ylabel left edge clipped: x={:.1}, lw={:.1}",
+            ylr.x,
+            lw
+        );
+
+        // Rotated xlabel must reserve taller bottom gutter than horizontal xlabel
+        let xlr = lr.axes[0].xlabel.as_ref().unwrap();
+        assert!((xlr.rotation_deg - (-45.0)).abs() < 1e-6);
+        assert!(
+            lr.axes[0].plot_box.bottom() < lv.axes[0].plot_box.bottom() - 10.0,
+            "rotated xlabel should raise plot_box.bottom(): vert={:.1}, rot={:.1}",
+            lv.axes[0].plot_box.bottom(),
+            lr.axes[0].plot_box.bottom()
+        );
+    }
+
+    #[test]
+    fn explicit_colorbar_ticks_flag_set_when_custom_ticks_provided() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.axes[0]
+            .series
+            .push(line_series(vec![0.0, 4.0], vec![0.0, 1.0], None));
+        fig.guides.push(GuideSpec::Colorbar {
+            target: GuideTarget::Figure,
+            side: Side::Right,
+            colormap: "Viridis".to_string(),
+            vmin: -0.5,
+            vmax: 4.5,
+            label: None,
+            ticks: Some(vec![0.0, 1.0, 2.0, 3.0, 4.0]),
+            width_pt: None,
+            pad_pt: None,
+            extend: ColorbarExtend::Neither,
+            inset: None,
+            norm: Some(plotato_core::ColorNorm::Boundary(vec![
+                -0.5, 0.5, 1.5, 2.5, 3.5, 4.5,
+            ])),
+            length_frac: None,
+            draw_edges: false,
+            reverse: false,
+            tick_loc: None,
+            locator: None,
+            formatter: None,
+            align: plotato_core::GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
+            label_size: None,
+            tick_label_size: None,
+            id: Some(1),
+        });
+        let layout = solve_layout(&fig).unwrap();
+        assert!(layout.colorbars[0].explicit_ticks);
+        assert_eq!(layout.colorbars[0].ticks.major.len(), 5);
+    }
+
+    #[test]
+    fn span_labels_preserve_uniform_rotations_and_keep_mismatched_rotations_separate() {
+        // Uniform rotated labels on a 2x2 grid collapse cleanly with preserved rotation and gutter
+        let mut fig = FigureSpec::subplots(2, 2);
+        fig.size_in = Some((6.0, 4.5));
+        for ax in &mut fig.axes {
+            ax.config.xlabel = Some("SharedXLabel".to_string());
+            ax.config.xlabel_rotation = Some(-30.0);
+            ax.config.ylabel = Some("SharedYLabel".to_string());
+            ax.config.ylabel_rotation = Some(0.0);
+            ax.series
+                .push(line_series(vec![0.0, 1.0], vec![0.0, 10.0], None));
+        }
+
+        let mut fig_default_rot = fig.clone();
+        for ax in &mut fig_default_rot.axes {
+            ax.config.xlabel_rotation = None;
+            ax.config.ylabel_rotation = None;
+        }
+
+        let l_rot = solve_layout(&fig).unwrap();
+        let l_def = solve_layout(&fig_default_rot).unwrap();
+
+        let sx = l_rot
+            .span_labels
+            .iter()
+            .find(|l| l.text == "SharedXLabel")
+            .expect("expected collapsed spanning xlabel");
+        let sy = l_rot
+            .span_labels
+            .iter()
+            .find(|l| l.text == "SharedYLabel")
+            .expect("expected collapsed spanning ylabel");
+        assert!((sx.rotation_deg - (-30.0)).abs() < 1e-6);
+        assert!(sy.rotation_deg.abs() < 1e-6);
+        // Horizontal spanning ylabel must reserve wider left gutter than vertical spanning ylabel
+        assert!(
+            l_rot.axes[0].plot_box.x > l_def.axes[0].plot_box.x + 20.0,
+            "horizontal spanning ylabel should widen left gutter: rot={:.1}, def={:.1}",
+            l_rot.axes[0].plot_box.x,
+            l_def.axes[0].plot_box.x
+        );
+        // Tilted spanning xlabel must reserve taller bottom gutter
+        assert!(
+            l_rot.axes[2].plot_box.bottom() < l_def.axes[2].plot_box.bottom() - 8.0,
+            "tilted spanning xlabel should raise bottom edge: rot={:.1}, def={:.1}",
+            l_rot.axes[2].plot_box.bottom(),
+            l_def.axes[2].plot_box.bottom()
+        );
+
+        // Mismatched per-axis rotations must NOT collapse into a single span label
+        let mut fig_mismatch = fig.clone();
+        fig_mismatch.axes[2].config.xlabel_rotation = Some(0.0);
+        fig_mismatch.axes[3].config.xlabel_rotation = Some(-30.0);
+        fig_mismatch.axes[0].config.ylabel_rotation = Some(0.0);
+        fig_mismatch.axes[2].config.ylabel_rotation = Some(-90.0);
+        let l_mis = solve_layout(&fig_mismatch).unwrap();
+        assert!(
+            !l_mis.span_labels.iter().any(|l| l.text == "SharedXLabel"),
+            "mismatched xlabel rotations must not collapse"
+        );
+        assert!(
+            !l_mis.span_labels.iter().any(|l| l.text == "SharedYLabel"),
+            "mismatched ylabel rotations must not collapse"
+        );
+        assert!(l_mis.axes[2].xlabel.as_ref().unwrap().rotation_deg.abs() < 1e-6);
+        assert!((l_mis.axes[3].xlabel.as_ref().unwrap().rotation_deg - (-30.0)).abs() < 1e-6);
+        assert!(l_mis.axes[0].ylabel.as_ref().unwrap().rotation_deg.abs() < 1e-6);
+        assert!((l_mis.axes[2].ylabel.as_ref().unwrap().rotation_deg - (-90.0)).abs() < 1e-6);
     }
 }

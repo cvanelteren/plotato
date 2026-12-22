@@ -895,6 +895,7 @@ pub fn apply_forest(
             alpha: 0.92,
             hatch: HatchPattern::None,
             zorder: None,
+            exclude_from_bounds: false,
         });
     }
 
@@ -1142,6 +1143,8 @@ pub fn apply_qqplot(
         dash_pattern: None,
         dash_offset: None,
         capstyle: None,
+        bounds_override: None,
+        exclude_from_bounds: false,
     });
 
     // 3. Empirical vs theoretical quantile scatter points.

@@ -308,6 +308,39 @@ fn max_outward_fracs_for_axes(ax: &AxesSpec) -> (f64, f64, f64, f64) {
     (left, right, top, bottom)
 }
 
+fn effective_xlabel_rotation(ax: &AxesSpec) -> f64 {
+    ax.config
+        .xlabel_rotation
+        .filter(|v| v.is_finite())
+        .unwrap_or(0.0)
+}
+
+fn effective_ylabel_rotation(ax: &AxesSpec) -> f64 {
+    ax.config
+        .ylabel_rotation
+        .filter(|v| v.is_finite())
+        .unwrap_or(-90.0)
+}
+
+/// Horizontal and vertical bounding-box extents `(rot_w, rot_h)` of a `(w, h)` text label
+/// rotated by `rotation_deg` in screen space.
+///
+/// Exact identities:
+/// - `rotation_deg = 0.0` (default xlabel) -> `(w, h)` (vertical extent `h`)
+/// - `rotation_deg = -90.0` (default ylabel) -> `(h, w)` (horizontal extent `h`)
+fn rotated_label_extents(w: f64, h: f64, rotation_deg: f64) -> (f64, f64) {
+    if rotation_deg.abs() <= 1e-9 {
+        return (w, h);
+    }
+    if (rotation_deg.abs() - 90.0).abs() <= 1e-9 {
+        return (h, w);
+    }
+    let (sin_r, cos_r) = rotation_deg.to_radians().sin_cos();
+    let rot_w = w * cos_r.abs() + h * sin_r.abs();
+    let rot_h = w * sin_r.abs() + h * cos_r.abs();
+    (rot_w, rot_h)
+}
+
 fn measure_twin_chrome(
     twin: &AxesSpec,
     kind: TwinKind,
@@ -375,8 +408,18 @@ fn measure_twin_chrome(
         0.0
     };
     let (label_space, label_h) = if let Some(lbl) = label_opt {
-        let (_, h) = measure_text(lbl, label_fs, false, theme);
-        (theme.label_pad + h, h)
+        let (w, h) = measure_text(lbl, label_fs, false, theme);
+        let extent = match kind {
+            TwinKind::TwinX => {
+                let (rot_w, _) = rotated_label_extents(w, h, effective_ylabel_rotation(twin));
+                rot_w
+            }
+            TwinKind::TwinY => {
+                let (_, rot_h) = rotated_label_extents(w, h, effective_xlabel_rotation(twin));
+                rot_h
+            }
+        };
+        (theme.label_pad + extent, extent)
     } else {
         (0.0, 0.0)
     };
@@ -422,7 +465,7 @@ fn build_twin_axis_layout(
                         .or(twin.config.y_color)
                         .unwrap_or(theme.label_color),
                     align: TextAlign::Center,
-                    rotation_deg: -90.0,
+                    rotation_deg: effective_ylabel_rotation(twin),
                 }
             }),
         TwinKind::TwinY => twin
@@ -452,7 +495,7 @@ fn build_twin_axis_layout(
                         .or(twin.config.x_color)
                         .unwrap_or(theme.label_color),
                     align: TextAlign::Center,
-                    rotation_deg: 0.0,
+                    rotation_deg: effective_xlabel_rotation(twin),
                 }
             }),
     };
@@ -955,15 +998,21 @@ fn panel_outer_extra_pt(panel: &PanelSpec, theme: &Theme) -> f64 {
     }
 }
 
+#[allow(clippy::type_complexity)]
 fn detect_span_labels(
     spec: &FigureSpec,
     _bounds: &[ResolvedAxesBounds],
-) -> (Option<String>, Option<String>, Vec<bool>, Vec<bool>) {
+) -> (
+    Option<(String, f64)>,
+    Option<(String, f64)>,
+    Vec<bool>,
+    Vec<bool>,
+) {
     let n = spec.axes.len();
     let mut keep_xlabel = vec![true; n];
     let mut keep_ylabel = vec![true; n];
-    let mut span_x_text: Option<String> = None;
-    let mut span_y_text: Option<String> = None;
+    let mut span_x_text: Option<(String, f64)> = None;
+    let mut span_y_text: Option<(String, f64)> = None;
 
     let share_x_lvl = spec.grid.share_x_level.map(|l| l.min(4)).unwrap_or(
         if spec.grid.share_x == ShareMode::None {
@@ -1075,11 +1124,12 @@ fn detect_span_labels(
             .collect();
 
         if bottom_indices.len() >= 2 {
-            let mut candidate: Option<&str> = None;
+            let mut candidate: Option<(&str, f64)> = None;
             let mut valid = true;
             let mut match_count = 0usize;
             for &idx in &bottom_indices {
-                match spec.axes[idx]
+                let ax_i = &spec.axes[idx];
+                match ax_i
                     .config
                     .xlabel
                     .as_deref()
@@ -1087,13 +1137,14 @@ fn detect_span_labels(
                     .filter(|s| !s.is_empty())
                 {
                     Some(lbl) => {
-                        if let Some(prev) = candidate {
-                            if prev != lbl {
+                        let rot = effective_xlabel_rotation(ax_i);
+                        if let Some((prev_lbl, prev_rot)) = candidate {
+                            if prev_lbl != lbl || (prev_rot - rot).abs() > 1e-6 {
                                 valid = false;
                                 break;
                             }
                         } else {
-                            candidate = Some(lbl);
+                            candidate = Some((lbl, rot));
                         }
                         match_count += 1;
                     }
@@ -1105,15 +1156,17 @@ fn detect_span_labels(
             }
             if valid
                 && match_count >= 2
-                && let Some(lbl) = candidate
+                && let Some((lbl, rot)) = candidate
             {
-                span_x_text = Some(lbl.to_string());
+                span_x_text = Some((lbl.to_string(), rot));
                 for &idx in &bottom_indices {
                     keep_xlabel[idx] = false;
                 }
                 // Suppress identical redundant xlabels on all other axes too (e.g. unshared span=True)
                 for (idx, ax) in spec.axes.iter().enumerate() {
-                    if ax.config.xlabel.as_deref().map(str::trim) == Some(lbl) {
+                    if ax.config.xlabel.as_deref().map(str::trim) == Some(lbl)
+                        && (effective_xlabel_rotation(ax) - rot).abs() <= 1e-6
+                    {
                         keep_xlabel[idx] = false;
                     }
                 }
@@ -1131,11 +1184,12 @@ fn detect_span_labels(
             .collect();
 
         if left_indices.len() >= 2 {
-            let mut candidate: Option<&str> = None;
+            let mut candidate: Option<(&str, f64)> = None;
             let mut valid = true;
             let mut match_count = 0usize;
             for &idx in &left_indices {
-                match spec.axes[idx]
+                let ax_i = &spec.axes[idx];
+                match ax_i
                     .config
                     .ylabel
                     .as_deref()
@@ -1143,13 +1197,14 @@ fn detect_span_labels(
                     .filter(|s| !s.is_empty())
                 {
                     Some(lbl) => {
-                        if let Some(prev) = candidate {
-                            if prev != lbl {
+                        let rot = effective_ylabel_rotation(ax_i);
+                        if let Some((prev_lbl, prev_rot)) = candidate {
+                            if prev_lbl != lbl || (prev_rot - rot).abs() > 1e-6 {
                                 valid = false;
                                 break;
                             }
                         } else {
-                            candidate = Some(lbl);
+                            candidate = Some((lbl, rot));
                         }
                         match_count += 1;
                     }
@@ -1161,15 +1216,17 @@ fn detect_span_labels(
             }
             if valid
                 && match_count >= 2
-                && let Some(lbl) = candidate
+                && let Some((lbl, rot)) = candidate
             {
-                span_y_text = Some(lbl.to_string());
+                span_y_text = Some((lbl.to_string(), rot));
                 for &idx in &left_indices {
                     keep_ylabel[idx] = false;
                 }
                 // Suppress identical redundant ylabels on all other axes too (e.g. unshared span=True)
                 for (idx, ax) in spec.axes.iter().enumerate() {
-                    if ax.config.ylabel.as_deref().map(str::trim) == Some(lbl) {
+                    if ax.config.ylabel.as_deref().map(str::trim) == Some(lbl)
+                        && (effective_ylabel_rotation(ax) - rot).abs() <= 1e-6
+                    {
                         keep_ylabel[idx] = false;
                     }
                 }
@@ -1621,9 +1678,10 @@ fn compute_axes_metrics(
             .xlabel_size
             .filter(|s| s.is_finite() && *s > 0.0)
             .unwrap_or(theme.label_size);
-        let (_, h) = measure_text(lbl, fs, false, theme);
-        m.xlabel_h = h;
-        m.xlabel_space = effective_label_pad_x(ax, theme) + h;
+        let (w, h) = measure_text(lbl, fs, false, theme);
+        let (_, rot_h) = rotated_label_extents(w, h, effective_xlabel_rotation(ax));
+        m.xlabel_h = rot_h;
+        m.xlabel_space = effective_label_pad_x(ax, theme) + rot_h;
     }
 
     if keep_ylabel
@@ -1639,9 +1697,10 @@ fn compute_axes_metrics(
             .ylabel_size
             .filter(|s| s.is_finite() && *s > 0.0)
             .unwrap_or(theme.label_size);
-        let (_, h) = measure_text(lbl, fs, false, theme);
-        m.ylabel_h = h;
-        m.ylabel_space = effective_label_pad_y(ax, theme) + h;
+        let (w, h) = measure_text(lbl, fs, false, theme);
+        let (rot_w, _) = rotated_label_extents(w, h, effective_ylabel_rotation(ax));
+        m.ylabel_h = rot_w;
+        m.ylabel_space = effective_label_pad_y(ax, theme) + rot_w;
     }
 
     let is_bold_title = effective_title_weight(ax, theme) == FontWeight::Bold;
@@ -2059,8 +2118,14 @@ fn measure_insets_overhang(
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(|text| {
-                    let (_, lh) = measure_text(text, theme.label_size, false, theme);
-                    theme.label_pad + lh
+                    let fs = ax
+                        .config
+                        .xlabel_size
+                        .filter(|s| s.is_finite() && *s > 0.0)
+                        .unwrap_or(theme.label_size);
+                    let (lw, lh) = measure_text(text, fs, false, theme);
+                    let (_, rot_h) = rotated_label_extents(lw, lh, effective_xlabel_rotation(ax));
+                    effective_label_pad_x(ax, theme) + rot_h
                 })
                 .unwrap_or(0.0);
 
@@ -2071,8 +2136,14 @@ fn measure_insets_overhang(
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(|text| {
-                    let (_, lh) = measure_text(text, theme.label_size, false, theme);
-                    theme.label_pad + lh
+                    let fs = ax
+                        .config
+                        .ylabel_size
+                        .filter(|s| s.is_finite() && *s > 0.0)
+                        .unwrap_or(theme.label_size);
+                    let (lw, lh) = measure_text(text, fs, false, theme);
+                    let (rot_w, _) = rotated_label_extents(lw, lh, effective_ylabel_rotation(ax));
+                    effective_label_pad_y(ax, theme) + rot_w
                 })
                 .unwrap_or(0.0);
 
@@ -2459,7 +2530,14 @@ fn build_inset_layout(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|text| {
-            let (_, lh) = measure_text(text, theme.label_size, false, theme);
+            let fs = ax
+                .config
+                .xlabel_size
+                .filter(|s| s.is_finite() && *s > 0.0)
+                .unwrap_or(theme.label_size);
+            let rot = effective_xlabel_rotation(ax);
+            let (lw, lh) = measure_text(text, fs, false, theme);
+            let (_, rot_h) = rotated_label_extents(lw, lh, rot);
             PositionedText {
                 text: text.to_string(),
                 x: ax
@@ -2468,12 +2546,19 @@ fn build_inset_layout(
                     .filter(|v| v.is_finite())
                     .map(|f| inset_box.x + f * inset_box.width)
                     .unwrap_or_else(|| inset_box.center_x()),
-                y: inset_box.bottom() + xtick_space + effective_label_pad_x(ax, theme) + 0.5 * lh,
-                font_size: theme.label_size,
+                y: inset_box.bottom()
+                    + xtick_space
+                    + effective_label_pad_x(ax, theme)
+                    + 0.5 * rot_h,
+                font_size: fs,
                 weight: FontWeight::Normal,
-                color: theme.label_color,
+                color: ax
+                    .config
+                    .xlabel_color
+                    .or(ax.config.x_color)
+                    .unwrap_or(theme.label_color),
                 align: TextAlign::Center,
-                rotation_deg: 0.0,
+                rotation_deg: rot,
             }
         });
 
@@ -2484,21 +2569,32 @@ fn build_inset_layout(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|text| {
-            let (_, lh) = measure_text(text, theme.label_size, false, theme);
+            let fs = ax
+                .config
+                .ylabel_size
+                .filter(|s| s.is_finite() && *s > 0.0)
+                .unwrap_or(theme.label_size);
+            let rot = effective_ylabel_rotation(ax);
+            let (lw, lh) = measure_text(text, fs, false, theme);
+            let (rot_w, _) = rotated_label_extents(lw, lh, rot);
             PositionedText {
                 text: text.to_string(),
-                x: inset_box.x - ytick_space - effective_label_pad_y(ax, theme) - 0.5 * lh,
+                x: inset_box.x - ytick_space - effective_label_pad_y(ax, theme) - 0.5 * rot_w,
                 y: ax
                     .config
                     .ylabel_pos
                     .filter(|v| v.is_finite())
                     .map(|f| inset_box.y + (1.0 - f) * inset_box.height)
                     .unwrap_or_else(|| inset_box.center_y()),
-                font_size: theme.label_size,
+                font_size: fs,
                 weight: FontWeight::Normal,
-                color: theme.label_color,
+                color: ax
+                    .config
+                    .ylabel_color
+                    .or(ax.config.y_color)
+                    .unwrap_or(theme.label_color),
                 align: TextAlign::Center,
-                rotation_deg: -90.0,
+                rotation_deg: rot,
             }
         });
 
@@ -3022,7 +3118,14 @@ fn build_panel_axes_layout(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|text| {
-            let (_, lh) = measure_text(text, theme.label_size, false, theme);
+            let fs = ax
+                .config
+                .xlabel_size
+                .filter(|s| s.is_finite() && *s > 0.0)
+                .unwrap_or(theme.label_size);
+            let rot = effective_xlabel_rotation(ax);
+            let (lw, lh) = measure_text(text, fs, false, theme);
+            let (_, rot_h) = rotated_label_extents(lw, lh, rot);
             PositionedText {
                 text: text.to_string(),
                 x: ax
@@ -3031,12 +3134,19 @@ fn build_panel_axes_layout(
                     .filter(|v| v.is_finite())
                     .map(|f| panel_box.x + f * panel_box.width)
                     .unwrap_or_else(|| panel_box.center_x()),
-                y: panel_box.bottom() + xtick_bottom + effective_label_pad_x(ax, theme) + 0.5 * lh,
-                font_size: theme.label_size,
+                y: panel_box.bottom()
+                    + xtick_bottom
+                    + effective_label_pad_x(ax, theme)
+                    + 0.5 * rot_h,
+                font_size: fs,
                 weight: FontWeight::Normal,
-                color: theme.label_color,
+                color: ax
+                    .config
+                    .xlabel_color
+                    .or(ax.config.x_color)
+                    .unwrap_or(theme.label_color),
                 align: TextAlign::Center,
-                rotation_deg: 0.0,
+                rotation_deg: rot,
             }
         });
 
@@ -3047,21 +3157,32 @@ fn build_panel_axes_layout(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|text| {
-            let (_, lh) = measure_text(text, theme.label_size, false, theme);
+            let fs = ax
+                .config
+                .ylabel_size
+                .filter(|s| s.is_finite() && *s > 0.0)
+                .unwrap_or(theme.label_size);
+            let rot = effective_ylabel_rotation(ax);
+            let (lw, lh) = measure_text(text, fs, false, theme);
+            let (rot_w, _) = rotated_label_extents(lw, lh, rot);
             PositionedText {
                 text: text.to_string(),
-                x: panel_box.x - ytick_space - effective_label_pad_y(ax, theme) - 0.5 * lh,
+                x: panel_box.x - ytick_space - effective_label_pad_y(ax, theme) - 0.5 * rot_w,
                 y: ax
                     .config
                     .ylabel_pos
                     .filter(|v| v.is_finite())
                     .map(|f| panel_box.y + (1.0 - f) * panel_box.height)
                     .unwrap_or_else(|| panel_box.center_y()),
-                font_size: theme.label_size,
+                font_size: fs,
                 weight: FontWeight::Normal,
-                color: theme.label_color,
+                color: ax
+                    .config
+                    .ylabel_color
+                    .or(ax.config.y_color)
+                    .unwrap_or(theme.label_color),
                 align: TextAlign::Center,
-                rotation_deg: -90.0,
+                rotation_deg: rot,
             }
         });
 
@@ -4004,8 +4125,11 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     };
 
     let span_x_h = span_x_text
-        .as_deref()
-        .map(|s| measure_text(s, theme.label_size, false, theme).1)
+        .as_ref()
+        .map(|(s, rot)| {
+            let (w, h) = measure_text(s, theme.label_size, false, theme);
+            rotated_label_extents(w, h, *rot).1
+        })
         .unwrap_or(0.0);
     let mut span_x_band = if span_x_text.is_some() {
         theme.label_pad + span_x_h
@@ -4014,8 +4138,11 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     };
 
     let span_y_h = span_y_text
-        .as_deref()
-        .map(|s| measure_text(s, theme.label_size, false, theme).1)
+        .as_ref()
+        .map(|(s, rot)| {
+            let (w, h) = measure_text(s, theme.label_size, false, theme);
+            rotated_label_extents(w, h, *rot).0
+        })
         .unwrap_or(0.0);
     let mut span_y_band = if span_y_text.is_some() {
         theme.label_pad + span_y_h
@@ -4558,7 +4685,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                         .or(ax.config.x_color)
                         .unwrap_or(theme.label_color),
                     align: TextAlign::Center,
-                    rotation_deg: 0.0,
+                    rotation_deg: effective_xlabel_rotation(ax),
                 })
         } else {
             None
@@ -4595,7 +4722,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                         .or(ax.config.y_color)
                         .unwrap_or(theme.label_color),
                     align: TextAlign::Center,
-                    rotation_deg: -90.0,
+                    rotation_deg: effective_ylabel_rotation(ax),
                 })
         } else {
             None
@@ -5144,7 +5271,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     let label_pad_y = scale_y(theme.label_pad);
 
     let mut span_labels = Vec::new();
-    if let Some(sx) = span_x_text {
+    if let Some((sx, sx_rot)) = span_x_text {
         span_labels.push(PositionedText {
             text: sx,
             x: grid_rect.center_x().clamp(0.0, figure_width_pt),
@@ -5154,10 +5281,10 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             weight: FontWeight::Normal,
             color: theme.label_color,
             align: TextAlign::Center,
-            rotation_deg: 0.0,
+            rotation_deg: sx_rot,
         });
     }
-    if let Some(sy) = span_y_text {
+    if let Some((sy, sy_rot)) = span_y_text {
         span_labels.push(PositionedText {
             text: sy,
             x: (grid_x0 - col_left_pad[0] - label_pad_x - scale_x(0.5 * span_y_h))
@@ -5167,7 +5294,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             weight: FontWeight::Normal,
             color: theme.label_color,
             align: TextAlign::Center,
-            rotation_deg: -90.0,
+            rotation_deg: sy_rot,
         });
     }
 

@@ -336,6 +336,7 @@ pub fn apply_raincloud(
                     alpha: cloud_alpha,
                     hatch: HatchPattern::None,
                     zorder: None,
+                    exclude_from_bounds: false,
                 });
             }
         }
@@ -368,6 +369,8 @@ pub fn apply_raincloud(
                     dash_pattern: None,
                     dash_offset: None,
                     capstyle: None,
+                    bounds_override: None,
+                    exclude_from_bounds: false,
                 });
             };
 
@@ -461,6 +464,7 @@ pub fn apply_raincloud(
                     alpha: 1.0,
                     hatch: HatchPattern::None,
                     zorder: None,
+                    exclude_from_bounds: false,
                 });
             }
         }
@@ -765,6 +769,7 @@ pub fn apply_ridgeline(
             alpha,
             hatch: HatchPattern::None,
             zorder: None,
+            exclude_from_bounds: false,
         });
 
         // 2. Top ridge contour (`SeriesSpec::Line`) with monotonically increasing `zorder`
@@ -788,6 +793,8 @@ pub fn apply_ridgeline(
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
 
         // 3. Optional vertical median tick (both as `SeriesSpec::Line` and crisp `PatchSpec::Rect`
@@ -815,6 +822,8 @@ pub fn apply_ridgeline(
                     dash_pattern: None,
                     dash_offset: None,
                     capstyle: None,
+                    bounds_override: None,
+                    exclude_from_bounds: false,
                 });
                 ax.patches.push(PatchSpec::Rect {
                     x: med - 0.5 * med_tick_w,

@@ -1197,6 +1197,7 @@ pub fn apply_ipf_triangle(
             alpha: sanitize_alpha(bg.a, 1.0),
             hatch: HatchPattern::None,
             zorder: None,
+            exclude_from_bounds: false,
         });
     }
 

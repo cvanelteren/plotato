@@ -339,6 +339,8 @@ mod tests {
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
         ax.add_series(SeriesSpec::Line {
             x: vec![0.0, 1.0, 2.0],
@@ -358,6 +360,8 @@ mod tests {
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
 
         let svg = render_svg(&fig).unwrap();
@@ -563,6 +567,8 @@ mod tests {
             vmin: None,
             vmax: None,
             alpha: 1.0,
+            edgecolor: None,
+            linewidth: None,
             label: None,
             zorder: 1,
         });
@@ -932,6 +938,8 @@ mod tests {
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
         ax.add_series(SeriesSpec::Scatter {
             x: vec![0.4, 2.2],
@@ -1024,6 +1032,8 @@ mod tests {
                 dash_pattern: None,
                 dash_offset: None,
                 capstyle: None,
+                bounds_override: None,
+                exclude_from_bounds: false,
             });
             ax0.add_series(SeriesSpec::Scatter {
                 x: vec![-122.4, 2.35, 151.2],
@@ -1091,6 +1101,8 @@ mod tests {
                 dash_pattern: None,
                 dash_offset: None,
                 capstyle: None,
+                bounds_override: None,
+                exclude_from_bounds: false,
             });
         }
 
@@ -1138,6 +1150,8 @@ mod tests {
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
         ax.add_series(SeriesSpec::Scatter {
             x: vec![0.0, 25.0],
@@ -1418,6 +1432,7 @@ mod tests {
                 alpha: 0.7,
                 hatch: HatchPattern::None,
                 zorder: None,
+                exclude_from_bounds: false,
             });
             ax4.add_patch(PatchSpec::Arrow {
                 x: 4.0,
@@ -1530,6 +1545,8 @@ mod tests {
                 vmin: Some(0.0),
                 vmax: Some(20.0),
                 alpha: 1.0,
+                edgecolor: None,
+                linewidth: None,
                 label: None,
                 zorder: 1,
             });
@@ -1785,6 +1802,7 @@ mod tests {
                 alpha: 0.8,
                 hatch: HatchPattern::Slash,
                 zorder: None,
+                exclude_from_bounds: false,
             });
         }
 
@@ -2451,6 +2469,8 @@ mod tests {
                 vmin: Some(0.0),
                 vmax: Some(10.0),
                 alpha: 1.0,
+                edgecolor: None,
+                linewidth: None,
                 label: None,
                 zorder: 1,
             });
@@ -2659,6 +2679,8 @@ mod tests {
             vmin: Some(-3.0),
             vmax: Some(3.0),
             alpha: 0.85,
+            edgecolor: None,
+            linewidth: None,
             label: None,
             zorder: 2,
         });
@@ -4489,6 +4511,8 @@ mod tests {
             alpha: 1.0,
             step: StepMode::None,
             zorder: 2,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
         fig.axes[0].config.grid_linestyle = Some(LineStyle::Dashed);
         fig.axes[0].config.grid_linewidth = Some(1.1);
@@ -4527,6 +4551,8 @@ mod tests {
             vmin: Some(0.0),
             vmax: Some(1.0),
             alpha: 1.0,
+            edgecolor: None,
+            linewidth: None,
             label: None,
             zorder: 0,
         });
@@ -4630,6 +4656,8 @@ mod tests {
             alpha: 1.0,
             step: StepMode::None,
             zorder: 2,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
         // Per-spine lw & per-axis grid styles (must NOT leak to other sides/axis)
         fig.axes[0].config.spine_lw_left = Some(2.75);
@@ -4649,6 +4677,8 @@ mod tests {
             vmin: Some(0.0),
             vmax: Some(1.0),
             alpha: 1.0,
+            edgecolor: None,
+            linewidth: None,
             label: None,
             zorder: 3,
         });
@@ -4733,6 +4763,8 @@ mod tests {
                 alpha: 1.0,
                 step: StepMode::None,
                 zorder: 0,
+                bounds_override: None,
+                exclude_from_bounds: false,
             });
         }
         let svg_span = render_svg(&fig_span).unwrap();
@@ -4875,6 +4907,7 @@ mod tests {
             alpha: 1.0,
             hatch: HatchPattern::None,
             zorder: Some(1),
+            exclude_from_bounds: false,
         });
         ax.add_series(SeriesSpec::Line {
             x: vec![0.2, 0.8],
@@ -4894,6 +4927,8 @@ mod tests {
             step: StepMode::None,
             label: None,
             zorder: 4,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
         // Patch at zorder=6 must draw AFTER line at zorder=4
         ax.add_patch(PatchSpec::Rect {
@@ -4979,5 +5014,90 @@ mod tests {
         assert!(svg.contains(">Cost: $5 to $10</text>"));
         assert!(svg.contains(">Price $1 - $2</text>"));
         assert!(svg.contains(r">Literal $\frac{a}{b}$</text>"));
+    }
+
+    #[test]
+    fn quadmesh_edgecolor_and_horizontal_ylabel_and_explicit_colorbar_ticks_svg() {
+        let mut fig = FigureSpec::subplots(1, 1);
+        fig.size_in = Some((4.8, 1.15));
+        let ax = fig.axes_mut(0).unwrap();
+        ax.set_ylabel("State");
+        ax.config.ylabel_rotation = Some(0.0);
+        ax.config.color_norm =
+            plotato_core::ColorNorm::Boundary(vec![-0.5, 0.5, 1.5, 2.5, 3.5, 4.5]);
+        ax.add_series(SeriesSpec::QuadMesh {
+            x_edges: vec![-0.5, 0.5, 1.5, 2.5, 3.5, 4.5],
+            y_edges: vec![-0.5, 0.5],
+            z: vec![0.0, 1.0, 2.0, 3.0, 4.0],
+            nrows: 1,
+            ncols: 5,
+            colormap: "Viridis".into(),
+            vmin: Some(-0.5),
+            vmax: Some(4.5),
+            alpha: 1.0,
+            edgecolor: Some(plotato_style::Color::WHITE),
+            linewidth: Some(1.5),
+            label: None,
+            zorder: 0,
+        });
+        fig.guides.push(plotato_core::GuideSpec::Colorbar {
+            target: plotato_core::GuideTarget::Figure,
+            side: plotato_core::Side::Right,
+            colormap: "Viridis".into(),
+            vmin: -0.5,
+            vmax: 4.5,
+            label: None,
+            ticks: Some(vec![0.0, 1.0, 2.0, 3.0, 4.0]),
+            width_pt: None,
+            pad_pt: None,
+            extend: plotato_core::ColorbarExtend::Neither,
+            inset: None,
+            norm: Some(plotato_core::ColorNorm::Boundary(vec![
+                -0.5, 0.5, 1.5, 2.5, 3.5, 4.5,
+            ])),
+            length_frac: None,
+            draw_edges: false,
+            reverse: false,
+            tick_loc: None,
+            locator: None,
+            formatter: None,
+            align: plotato_core::GuideAlign::Center,
+            tick_len_pt: None,
+            tick_dir: None,
+            minor_ticks: false,
+            label_loc: None,
+            label_weight: None,
+            label_rotation: None,
+            extend_size_pt: None,
+            extend_rect: false,
+            label_size: None,
+            tick_label_size: None,
+            id: Some(1),
+        });
+
+        let svg = render_svg(&fig).unwrap();
+        assert_valid_svg_xml(&svg);
+        // Horizontal ylabel has zero rotate()
+        let state_line = svg
+            .lines()
+            .find(|l| l.contains(">State</text>"))
+            .expect("expected State ylabel");
+        assert!(
+            !state_line.contains("rotate("),
+            "expected horizontal ylabel without rotate(): {state_line}"
+        );
+        // QuadMesh white stroke rendered
+        assert!(svg.contains("fill=\"none\" stroke=\"#ffffff\" stroke-width=\"1.50\""));
+        // Compact colorbar must still retain ALL 5 explicit ticks 0..4
+        let cb_start = svg
+            .find("fill=\"url(#cb-grad-0)\"")
+            .expect("expected colorbar");
+        let cb_part = &svg[cb_start..];
+        for tick_lbl in ["0", "1", "2", "3", "4"] {
+            assert!(
+                cb_part.contains(&format!(">{tick_lbl}</text>")),
+                "missing explicit colorbar tick {tick_lbl} on compact bar"
+            );
+        }
     }
 }

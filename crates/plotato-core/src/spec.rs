@@ -1627,6 +1627,8 @@ impl AxesSpec {
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
         self
     }
@@ -2446,6 +2448,10 @@ pub struct AxesConfig {
     pub xlabel_pos: Option<f64>,
     #[serde(default)]
     pub ylabel_pos: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub xlabel_rotation: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ylabel_rotation: Option<f64>,
     #[serde(default)]
     pub x_color: Option<Color>,
     #[serde(default)]
@@ -2614,6 +2620,8 @@ impl Default for AxesConfig {
             ylabel_color: None,
             xlabel_pos: None,
             ylabel_pos: None,
+            xlabel_rotation: None,
+            ylabel_rotation: None,
             x_color: None,
             y_color: None,
             tick_label_size_x: None,
@@ -2669,6 +2677,10 @@ impl Default for AxesConfig {
 }
 
 /// Geometric patch, reference line/span, or arrow annotation on an axes.
+fn is_false(v: &bool) -> bool {
+    !*v
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum PatchSpec {
     HLine {
@@ -2764,6 +2776,8 @@ pub enum PatchSpec {
         hatch: HatchPattern,
         #[serde(default)]
         zorder: Option<i32>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        exclude_from_bounds: bool,
     },
     Arrow {
         x: f64,
@@ -3131,6 +3145,10 @@ pub enum SeriesSpec {
         alpha: f32,
         step: StepMode,
         zorder: i32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        bounds_override: Option<([f64; 2], [f64; 2])>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        exclude_from_bounds: bool,
     },
     Scatter {
         #[serde(deserialize_with = "deserialize_vec_f64_null_as_nan")]
@@ -3321,6 +3339,10 @@ pub enum SeriesSpec {
         vmin: Option<f64>,
         vmax: Option<f64>,
         alpha: f32,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        edgecolor: Option<Color>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        linewidth: Option<f64>,
         label: Option<String>,
         zorder: i32,
     },
@@ -4245,6 +4267,7 @@ mod tests {
             alpha: 0.5,
             hatch: HatchPattern::None,
             zorder: None,
+            exclude_from_bounds: false,
         });
         fig.axes[0].add_patch(PatchSpec::Arrow {
             x: 1.0,

@@ -1987,8 +1987,10 @@ fn render_secondary_axes(
     };
 
     let mut left_off = if let Some(lbl) = &al.ylabel {
-        let (_, lh) = estimate_text_size(&lbl.text, lbl.font_size, false);
-        (pb.x - (lbl.x - 0.5 * lh)).max(0.0)
+        let (lw, lh) = estimate_text_size(&lbl.text, lbl.font_size, false);
+        let (sr, cr) = lbl.rotation_deg.to_radians().sin_cos();
+        let ext_x = lw * cr.abs() + lh * sr.abs();
+        (pb.x - (lbl.x - 0.5 * ext_x)).max(0.0)
     } else if al.show_y_ticklabels && !al.y_ticks.major.is_empty() {
         let max_w = al
             .y_ticks

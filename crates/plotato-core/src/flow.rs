@@ -864,6 +864,7 @@ pub fn apply_sankey(
             alpha: flow_alpha,
             hatch: HatchPattern::None,
             zorder: None,
+            exclude_from_bounds: false,
         });
 
         if cfg.show_flow_labels {
@@ -1501,6 +1502,8 @@ pub fn apply_curved_quiver(
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
 
         if cfg.arrow_at_end {
@@ -1512,6 +1515,7 @@ pub fn apply_curved_quiver(
                 alpha,
                 hatch: HatchPattern::None,
                 zorder: None,
+                exclude_from_bounds: false,
             });
         }
     }

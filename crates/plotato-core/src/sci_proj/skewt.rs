@@ -1343,6 +1343,7 @@ fn compute_and_shade_cape_cin(
                 alpha,
                 hatch: HatchPattern::None,
                 zorder: None,
+                exclude_from_bounds: false,
             });
         }
     };

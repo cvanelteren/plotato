@@ -317,6 +317,7 @@ pub fn apply_choropleth(
                     alpha,
                     hatch: HatchPattern::None,
                     zorder: None,
+                    exclude_from_bounds: false,
                 });
             }
         }

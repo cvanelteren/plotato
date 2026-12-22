@@ -2815,6 +2815,122 @@ fn collect_annotations_with_bounds<'a>(
     }
 }
 
+fn typst_clean_sorted_boundaries(boundaries: &[f64]) -> Option<Vec<f64>> {
+    let mut clean: Vec<f64> = boundaries
+        .iter()
+        .copied()
+        .filter(|b| b.is_finite())
+        .collect();
+    if clean.len() < 2 {
+        return None;
+    }
+    if !clean.windows(2).all(|w| w[0] <= w[1]) {
+        clean.sort_by(|a, b| a.total_cmp(b));
+    }
+    clean.dedup_by(|a, b| (*a - *b).abs() <= 1e-12 * a.abs().max(b.abs()).max(1.0));
+    if clean.len() < 2 {
+        return None;
+    }
+    Some(clean)
+}
+
+fn typst_colorbar_value_to_frac(v: f64, vmin: f64, vmax: f64, norm: &ColorNorm) -> Option<f64> {
+    if !v.is_finite() {
+        return None;
+    }
+    match norm {
+        ColorNorm::Boundary(edges) | ColorNorm::Segmented(edges) => {
+            if let Some(clean) = typst_clean_sorted_boundaries(edges) {
+                let n_bins = clean.len() - 1;
+                let lo = clean[0];
+                let hi = clean[n_bins];
+                let span = (hi - lo).abs();
+                if span < 1e-30 {
+                    return None;
+                }
+                let tol = 1e-6 * span;
+                if v < lo - tol || v > hi + tol {
+                    return None;
+                }
+                if v <= lo {
+                    return Some(0.0);
+                }
+                if v >= hi {
+                    return Some(1.0);
+                }
+                let idx = clean
+                    .partition_point(|&b| b <= v)
+                    .saturating_sub(1)
+                    .min(n_bins - 1);
+                let e0 = clean[idx];
+                let e1 = clean[idx + 1];
+                let local = if (e1 - e0).abs() < 1e-30 {
+                    0.0
+                } else {
+                    ((v - e0) / (e1 - e0)).clamp(0.0, 1.0)
+                };
+                return Some(((idx as f64 + local) / n_bins as f64).clamp(0.0, 1.0));
+            }
+        }
+        ColorNorm::Discrete { boundaries, inner } => {
+            if let Some(clean) = typst_clean_sorted_boundaries(boundaries) {
+                let n_bins = clean.len() - 1;
+                let lo = clean[0];
+                let hi = clean[n_bins];
+                let span = (hi - lo).abs();
+                if span < 1e-30 {
+                    return None;
+                }
+                let tol = 1e-6 * span;
+                if v < lo - tol || v > hi + tol {
+                    return None;
+                }
+                if v <= lo {
+                    return Some(0.0);
+                }
+                if v >= hi {
+                    return Some(1.0);
+                }
+                let idx = clean
+                    .partition_point(|&b| b <= v)
+                    .saturating_sub(1)
+                    .min(n_bins - 1);
+                let e0 = clean[idx];
+                let e1 = clean[idx + 1];
+                let local = if (e1 - e0).abs() < 1e-30 {
+                    0.0
+                } else {
+                    ((v - e0) / (e1 - e0)).clamp(0.0, 1.0)
+                };
+                return Some(((idx as f64 + local) / n_bins as f64).clamp(0.0, 1.0));
+            }
+            return typst_colorbar_value_to_frac(v, vmin, vmax, inner);
+        }
+        _ => {}
+    }
+    if !vmin.is_finite() || !vmax.is_finite() {
+        return None;
+    }
+    let (lo, hi) = if vmin <= vmax {
+        (vmin, vmax)
+    } else {
+        (vmax, vmin)
+    };
+    let span = hi - lo;
+    if span.abs() < 1e-30 {
+        return None;
+    }
+    let raw_u = (v - lo) / span;
+    if !(-1e-6..=1.0 + 1e-6).contains(&raw_u) {
+        return None;
+    }
+    let u = match norm {
+        ColorNorm::Log | ColorNorm::SymLog { .. } => norm.normalize(v, lo, hi),
+        _ => raw_u,
+    };
+    Some(u.clamp(0.0, 1.0))
+}
+
 fn collect_colorbar_labels<'a>(
     cb: &'a ColorbarLayout,
     theme: &Theme,
@@ -2868,7 +2984,6 @@ fn collect_colorbar_labels<'a>(
         .tick_label_size
         .filter(|v| v.is_finite() && *v > 0.0)
         .unwrap_or(theme.tick_label_size);
-    let span = cb.vmax - cb.vmin;
     let tick_side = match (cb.horizontal, cb.tick_loc) {
         (true, Some(s @ (Side::Top | Side::Bottom))) => s,
         (false, Some(s @ (Side::Left | Side::Right))) => s,
@@ -2876,18 +2991,11 @@ fn collect_colorbar_labels<'a>(
     };
 
     for t in &cb.ticks.major {
-        if !t.value.is_finite() || !span.is_finite() || span.abs() < 1e-30 || t.label.is_empty() {
+        if !t.value.is_finite() || t.label.is_empty() {
             continue;
         }
-        let raw_u = (t.value - cb.vmin) / span;
-        if !(-1e-6..=1.0 + 1e-6).contains(&raw_u) {
+        let Some(u) = typst_colorbar_value_to_frac(t.value, cb.vmin, cb.vmax, &cb.norm) else {
             continue;
-        }
-        let u = match &cb.norm {
-            ColorNorm::Log | ColorNorm::SymLog { .. } => {
-                cb.norm.normalize(t.value, cb.vmin, cb.vmax)
-            }
-            _ => raw_u.clamp(0.0, 1.0),
         };
         let (_, th) = estimate_text_size(&t.label, tick_fs, false);
         let (x, y, align) = match tick_side {
@@ -3019,6 +3127,8 @@ mod tests {
             vmin: Some(0.0),
             vmax: Some(1.0),
             alpha: 1.0,
+            edgecolor: None,
+            linewidth: None,
             label: None,
             zorder: 1,
         });
@@ -3214,6 +3324,8 @@ mod tests {
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
         twin.set_ylabel(r"Twin $\sigma$");
         let ax0 = fig.axes_mut(0).unwrap();
@@ -3261,6 +3373,8 @@ mod tests {
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
 
         // Panel 2: Pie
@@ -3378,6 +3492,8 @@ mod tests {
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
         ax0.insets.push(InsetSpec {
             bounds_frac: [0.55, 0.55, 0.38, 0.35],
@@ -3465,6 +3581,8 @@ mod tests {
                 dash_pattern: None,
                 dash_offset: None,
                 capstyle: None,
+                bounds_override: None,
+                exclude_from_bounds: false,
             });
         }
         {
@@ -3744,6 +3862,8 @@ mod tests {
             vmin: Some(0.0),
             vmax: Some(5.0),
             alpha: 1.0,
+            edgecolor: None,
+            linewidth: None,
             label: None,
             zorder: 1,
         });

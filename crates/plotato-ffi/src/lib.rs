@@ -1385,6 +1385,8 @@ pub unsafe extern "C" fn plotato_add_line(
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
         Ok(())
     })
@@ -1473,6 +1475,8 @@ pub unsafe extern "C" fn plotato_add_line_styled(
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
         Ok(())
     })

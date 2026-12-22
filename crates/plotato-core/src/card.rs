@@ -178,6 +178,7 @@ pub fn add_rounded_rect(
         alpha: alpha.clamp(0.0, 1.0),
         hatch: HatchPattern::None,
         zorder: None,
+        exclude_from_bounds: false,
     });
 }
 
@@ -287,6 +288,8 @@ pub fn add_curved_arrow(
         dash_pattern: None,
         dash_offset: None,
         capstyle: None,
+        bounds_override: None,
+        exclude_from_bounds: false,
     });
 
     // Tangent-aligned arrowhead triangle polygon (rendered above series in all backends)
@@ -307,6 +310,7 @@ pub fn add_curved_arrow(
         alpha: clamped_alpha,
         hatch: HatchPattern::None,
         zorder: None,
+        exclude_from_bounds: false,
     });
 }
 
@@ -571,6 +575,7 @@ pub fn apply_card(axes: &mut AxesSpec, card: &CardSpec, dark: bool) {
                 alpha: 0.85,
                 hatch: HatchPattern::None,
                 zorder: None,
+                exclude_from_bounds: false,
             });
         }
         cursor_y -= 0.06 * h;

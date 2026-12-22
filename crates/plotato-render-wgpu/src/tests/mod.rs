@@ -108,6 +108,8 @@ fn multi_subplot_all_12_2d_series_and_guides() {
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
         ax.add_series(SeriesSpec::ErrorBar {
             x: vec![0.5, 1.5, 2.5],
@@ -299,6 +301,8 @@ fn multi_subplot_all_12_2d_series_and_guides() {
             vmin: Some(0.0),
             vmax: Some(1.0),
             alpha: 0.7,
+            edgecolor: None,
+            linewidth: None,
             label: None,
             zorder: 0,
         });
@@ -579,6 +583,8 @@ fn scissor_clipping_and_text_labels_and_scene_cache_multi_dpi() {
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
     }
 
@@ -905,6 +911,8 @@ fn nan_inf_empty_and_extreme_dashed_line_safety() {
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
         // Scatter with mismatched shorter `sizes` slice and NaN entries
         ax.add_series(SeriesSpec::Scatter {
@@ -942,6 +950,8 @@ fn nan_inf_empty_and_extreme_dashed_line_safety() {
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
     }
     {
@@ -1246,6 +1256,8 @@ fn polar_geo_robinson_and_globe3d_render_cleanly() {
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
         ax.add_series(SeriesSpec::Bar {
             positions: vec![0.5, 2.0, 4.0],
@@ -1330,6 +1342,8 @@ fn polar_geo_robinson_and_globe3d_render_cleanly() {
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
         ax.add_series(SeriesSpec::Scatter {
             x: vec![-74.0, -0.1, 139.7, 151.2],
@@ -1416,6 +1430,8 @@ fn polar_geo_robinson_and_globe3d_render_cleanly() {
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
     }
 
@@ -1655,6 +1671,7 @@ fn twin_axes_panels_hexbin_stem_pie_streamplot_patches_and_mathtext() {
             alpha: 0.5,
             hatch: HatchPattern::None,
             zorder: None,
+            exclude_from_bounds: false,
         });
         ax.add_patch(PatchSpec::Arrow {
             x: 3.5,
@@ -1887,6 +1904,8 @@ fn globe3d_textured_shader_horizon_ring_and_multi_subplot_depth() {
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
         ax.add_series(SeriesSpec::Scatter {
             x: vec![0.0, -74.0],
@@ -2326,6 +2345,7 @@ fn hatch_patterns_all_7_variants_rect_and_polygon_strict_clipping() {
             alpha: 1.0,
             hatch: HatchPattern::Slash,
             zorder: None,
+            exclude_from_bounds: false,
         });
     }
 
@@ -2631,6 +2651,8 @@ fn geo_orthographic_and_globe3d_borders_rivers_limb_culling_and_diameter() {
                 dash_pattern: None,
                 dash_offset: None,
                 capstyle: None,
+                bounds_override: None,
+                exclude_from_bounds: false,
             });
         }
         f
@@ -2902,6 +2924,8 @@ fn taylor_diagram_quadrants_rmsd_and_clipping_render() {
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
         fig.axes[0].add_series(SeriesSpec::ErrorBar {
             x: vec![0.7, 2.0],
@@ -3266,6 +3290,8 @@ fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_grid
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
         ax.config.xscale = ScaleKind::Asinh { linear_width: 1.0 };
         ax.config.yscale = ScaleKind::Symlog {
@@ -3336,6 +3362,8 @@ fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_grid
             vmin: Some(0.0),
             vmax: Some(10.0),
             alpha: 1.0,
+            edgecolor: None,
+            linewidth: None,
             label: Some("Mesh".into()),
             zorder: 0,
         });
@@ -3477,6 +3505,8 @@ fn wave2_custom_cmap_theme_override_discrete_cb_per_axis_legend_ann_and_geo_grid
             vmin: Some(0.0),
             vmax: Some(14.0),
             alpha: 0.85,
+            edgecolor: None,
+            linewidth: None,
             label: None,
             zorder: 0,
         });
@@ -3705,6 +3735,8 @@ fn regional_geo_polar_config_taylor_units_and_interactive_locator_wgpu() {
         dash_pattern: None,
         dash_offset: None,
         capstyle: None,
+        bounds_override: None,
+        exclude_from_bounds: false,
     });
     let polar_layout = solve_layout(&polar_fig).unwrap();
     let polar_scene = SceneCache::build(&polar_fig, &polar_layout).unwrap();
@@ -5330,6 +5362,8 @@ fn custom_dash_capstyle_contour_linestyles_rounded_bbox_and_hline_over_quadmesh_
         alpha: 1.0,
         step: StepMode::None,
         zorder: 1,
+        bounds_override: None,
+        exclude_from_bounds: false,
     });
     fig_line.axes[0].config.grid_linestyle = Some(LineStyle::Dashed);
     fig_line.axes[0].config.grid_linewidth = Some(1.0);
@@ -5356,6 +5390,8 @@ fn custom_dash_capstyle_contour_linestyles_rounded_bbox_and_hline_over_quadmesh_
         vmin: Some(0.0),
         vmax: Some(1.0),
         alpha: 1.0,
+        edgecolor: None,
+        linewidth: None,
         label: None,
         zorder: 0,
     });
@@ -5441,6 +5477,8 @@ fn custom_dash_capstyle_contour_linestyles_rounded_bbox_and_hline_over_quadmesh_
         vmin: Some(0.0),
         vmax: Some(1.0),
         alpha: 1.0,
+        edgecolor: None,
+        linewidth: None,
         label: None,
         zorder: 3,
     });
@@ -5492,6 +5530,8 @@ fn custom_dash_capstyle_contour_linestyles_rounded_bbox_and_hline_over_quadmesh_
             alpha: 1.0,
             step: StepMode::None,
             zorder: 1,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
         f
     };
