@@ -8,9 +8,10 @@ use crate::parse::{
     GeoProjectionExtra, parse_abc_location, parse_aspect, parse_backend_kind, parse_color_norm,
     parse_color_spec, parse_cycle, parse_font_weight, parse_formatter_spec,
     parse_geo_projection_with_extra, parse_guide_target, parse_hatch, parse_interpolation,
-    parse_legend_entries, parse_legend_location, parse_linestyle, parse_locator_spec, parse_marker,
-    parse_scale_kind, parse_share_mode, parse_side, parse_spines, parse_step_mode,
-    parse_text_align, parse_text_valign, parse_theme_override, parse_tick_direction,
+    parse_legend_entries, parse_legend_location, parse_line_cap, parse_linestyle,
+    parse_locator_spec, parse_marker, parse_scale_kind, parse_share_mode, parse_side, parse_spines,
+    parse_step_mode, parse_text_align, parse_text_valign, parse_theme_override,
+    parse_tick_direction,
 };
 use numpy::{PyArray1, PyArray3, PyArrayMethods, PyReadonlyArray1};
 use plotato_core::{
@@ -997,6 +998,36 @@ impl FigureHandle {
             }
             if let Some(v) = ov.grid_minor_alpha {
                 existing.grid_minor_alpha = Some(v);
+            }
+            if let Some(v) = ov.grid_linestyle {
+                existing.grid_linestyle = Some(v);
+            }
+            if let Some(v) = ov.title_weight {
+                existing.title_weight = Some(v);
+            }
+            if let Some(v) = ov.title_color {
+                existing.title_color = Some(v);
+            }
+            if let Some(v) = ov.label_pad {
+                existing.label_pad = Some(v);
+            }
+            if let Some(v) = ov.suptitle_size {
+                existing.suptitle_size = Some(v);
+            }
+            if let Some(v) = ov.suptitle_weight {
+                existing.suptitle_weight = Some(v);
+            }
+            if let Some(v) = ov.suptitle_pad {
+                existing.suptitle_pad = Some(v);
+            }
+            if let Some(v) = ov.abc_size {
+                existing.abc_size = Some(v);
+            }
+            if let Some(v) = ov.abc_weight {
+                existing.abc_weight = Some(v);
+            }
+            if let Some(v) = ov.abc_color {
+                existing.abc_color = Some(v);
             }
             if let Some(v) = ov.line_width {
                 existing.line_width = Some(v);
@@ -2961,7 +2992,29 @@ impl FigureHandle {
         xtick_label_loc = None,
         ytick_label_loc = None,
         tick_label_weight_x = None,
-        tick_label_weight_y = None
+        tick_label_weight_y = None,
+        grid_linestyle = None,
+        grid_linewidth = None,
+        grid_alpha = None,
+        title_weight = None,
+        title_color = None,
+        label_pad_x = None,
+        label_pad_y = None,
+        abc_size = None,
+        abc_color = None,
+        spine_linewidth = None,
+        spine_lw_bottom = None,
+        spine_lw_top = None,
+        spine_lw_left = None,
+        spine_lw_right = None,
+        grid_linestyle_x = None,
+        grid_linestyle_y = None,
+        grid_linewidth_x = None,
+        grid_linewidth_y = None,
+        grid_alpha_x = None,
+        grid_alpha_y = None,
+        grid_color_x = None,
+        grid_color_y = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn format_axes(
@@ -3045,6 +3098,28 @@ impl FigureHandle {
         ytick_label_loc: Option<&str>,
         tick_label_weight_x: Option<&str>,
         tick_label_weight_y: Option<&str>,
+        grid_linestyle: Option<&str>,
+        grid_linewidth: Option<f64>,
+        grid_alpha: Option<f64>,
+        title_weight: Option<&str>,
+        title_color: Option<&str>,
+        label_pad_x: Option<f64>,
+        label_pad_y: Option<f64>,
+        abc_size: Option<f64>,
+        abc_color: Option<&str>,
+        spine_linewidth: Option<f64>,
+        spine_lw_bottom: Option<f64>,
+        spine_lw_top: Option<f64>,
+        spine_lw_left: Option<f64>,
+        spine_lw_right: Option<f64>,
+        grid_linestyle_x: Option<&str>,
+        grid_linestyle_y: Option<&str>,
+        grid_linewidth_x: Option<f64>,
+        grid_linewidth_y: Option<f64>,
+        grid_alpha_x: Option<f64>,
+        grid_alpha_y: Option<f64>,
+        grid_color_x: Option<&str>,
+        grid_color_y: Option<&str>,
     ) -> PyResult<()> {
         let default_spines = self.spec.effective_theme().axes_spines;
         let theme_cycle = self.spec.theme.cycle.clone();
@@ -3082,6 +3157,10 @@ impl FigureHandle {
             .transpose()?;
         let parsed_tick_label_weight_x = tick_label_weight_x.map(parse_font_weight).transpose()?;
         let parsed_tick_label_weight_y = tick_label_weight_y.map(parse_font_weight).transpose()?;
+        let parsed_grid_linestyle = grid_linestyle.map(parse_linestyle).transpose()?;
+        let parsed_grid_linestyle_x = grid_linestyle_x.map(parse_linestyle).transpose()?;
+        let parsed_grid_linestyle_y = grid_linestyle_y.map(parse_linestyle).transpose()?;
+        let parsed_title_weight = title_weight.map(parse_font_weight).transpose()?;
         let parsed_tick_dir_x = tick_dir_x.map(parse_tick_direction).transpose()?;
         let parsed_tick_dir_y = tick_dir_y.map(parse_tick_direction).transpose()?;
         let parsed_abcloc = abcloc.map(parse_abc_location).transpose()?;
@@ -3142,6 +3221,18 @@ impl FigureHandle {
             .map(|c| parse_color_spec(c, Some(active_cycle)))
             .transpose()?;
         let parsed_y_color = y_color
+            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .transpose()?;
+        let parsed_title_color = title_color
+            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .transpose()?;
+        let parsed_abc_color = abc_color
+            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .transpose()?;
+        let parsed_grid_color_x = grid_color_x
+            .map(|c| parse_color_spec(c, Some(active_cycle)))
+            .transpose()?;
+        let parsed_grid_color_y = grid_color_y
             .map(|c| parse_color_spec(c, Some(active_cycle)))
             .transpose()?;
         let parsed_spines = match spines {
@@ -3443,6 +3534,98 @@ impl FigureHandle {
         if let Some(ib) = inbounds {
             ax.config.inbounds = ib;
         }
+        if let Some(gls) = parsed_grid_linestyle {
+            ax.config.grid_linestyle = Some(gls);
+        }
+        if let Some(v) = grid_linewidth {
+            ensure_non_negative_finite(v, "grid_linewidth")?;
+            ax.config.grid_linewidth = Some(v);
+        }
+        if let Some(v) = grid_alpha {
+            if !v.is_finite() || !(0.0..=1.0).contains(&v) {
+                return Err(PyValueError::new_err(format!(
+                    "grid_alpha must be in [0.0, 1.0], got {v}"
+                )));
+            }
+            ax.config.grid_alpha = Some(v);
+        }
+        if let Some(tw) = parsed_title_weight {
+            ax.config.title_weight = Some(tw);
+        }
+        if let Some(tc) = parsed_title_color {
+            ax.config.title_color = Some(tc);
+        }
+        if let Some(v) = label_pad_x {
+            ensure_non_negative_finite(v, "label_pad_x")?;
+            ax.config.label_pad_x = Some(v);
+        }
+        if let Some(v) = label_pad_y {
+            ensure_non_negative_finite(v, "label_pad_y")?;
+            ax.config.label_pad_y = Some(v);
+        }
+        if let Some(v) = abc_size {
+            ensure_positive_finite(v, "abc_size")?;
+            ax.config.abc_size = Some(v);
+        }
+        if let Some(ac) = parsed_abc_color {
+            ax.config.abc_color = Some(ac);
+        }
+        if let Some(v) = spine_linewidth {
+            ensure_non_negative_finite(v, "spine_linewidth")?;
+            ax.config.spine_linewidth = Some(v);
+        }
+        if let Some(v) = spine_lw_bottom {
+            ensure_non_negative_finite(v, "spine_lw_bottom")?;
+            ax.config.spine_lw_bottom = Some(v);
+        }
+        if let Some(v) = spine_lw_top {
+            ensure_non_negative_finite(v, "spine_lw_top")?;
+            ax.config.spine_lw_top = Some(v);
+        }
+        if let Some(v) = spine_lw_left {
+            ensure_non_negative_finite(v, "spine_lw_left")?;
+            ax.config.spine_lw_left = Some(v);
+        }
+        if let Some(v) = spine_lw_right {
+            ensure_non_negative_finite(v, "spine_lw_right")?;
+            ax.config.spine_lw_right = Some(v);
+        }
+        if let Some(gls) = parsed_grid_linestyle_x {
+            ax.config.grid_linestyle_x = Some(gls);
+        }
+        if let Some(gls) = parsed_grid_linestyle_y {
+            ax.config.grid_linestyle_y = Some(gls);
+        }
+        if let Some(v) = grid_linewidth_x {
+            ensure_non_negative_finite(v, "grid_linewidth_x")?;
+            ax.config.grid_linewidth_x = Some(v);
+        }
+        if let Some(v) = grid_linewidth_y {
+            ensure_non_negative_finite(v, "grid_linewidth_y")?;
+            ax.config.grid_linewidth_y = Some(v);
+        }
+        if let Some(v) = grid_alpha_x {
+            if !v.is_finite() || !(0.0..=1.0).contains(&v) {
+                return Err(PyValueError::new_err(format!(
+                    "grid_alpha_x must be in [0.0, 1.0], got {v}"
+                )));
+            }
+            ax.config.grid_alpha_x = Some(v);
+        }
+        if let Some(v) = grid_alpha_y {
+            if !v.is_finite() || !(0.0..=1.0).contains(&v) {
+                return Err(PyValueError::new_err(format!(
+                    "grid_alpha_y must be in [0.0, 1.0], got {v}"
+                )));
+            }
+            ax.config.grid_alpha_y = Some(v);
+        }
+        if let Some(c) = parsed_grid_color_x {
+            ax.config.grid_color_x = Some(c);
+        }
+        if let Some(c) = parsed_grid_color_y {
+            ax.config.grid_color_y = Some(c);
+        }
         Ok(())
     }
 
@@ -3461,7 +3644,10 @@ impl FigureHandle {
         markeredgewidth = None,
         alpha = 1.0,
         step = None,
-        zorder = None
+        zorder = None,
+        dash_pattern = None,
+        dash_offset = None,
+        capstyle = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_line(
@@ -3481,6 +3667,9 @@ impl FigureHandle {
         alpha: f32,
         step: Option<&str>,
         zorder: Option<i32>,
+        dash_pattern: Option<Vec<f64>>,
+        dash_offset: Option<f64>,
+        capstyle: Option<&str>,
     ) -> PyResult<usize> {
         let xv = extract_1d_f64(x)?;
         let yv = extract_1d_f64(y)?;
@@ -3532,6 +3721,19 @@ impl FigureHandle {
             .unwrap_or(StepMode::None);
         let lw = linewidth.unwrap_or(self.spec.theme.line_width);
         let ms = markersize.unwrap_or(self.spec.theme.marker_size);
+        let parsed_capstyle = capstyle.map(parse_line_cap).transpose()?;
+        if let Some(ref pat) = dash_pattern
+            && pat.iter().any(|v| !v.is_finite() || *v <= 0.0)
+        {
+            return Err(PyValueError::new_err(
+                "dash_pattern must contain only finite positive values",
+            ));
+        }
+        if let Some(off) = dash_offset
+            && !off.is_finite()
+        {
+            return Err(PyValueError::new_err("dash_offset must be finite"));
+        }
 
         let ax = self.axes_mut(axes_id)?;
         let idx = ax.series.len();
@@ -3543,6 +3745,9 @@ impl FigureHandle {
             color: col,
             linewidth: lw,
             linestyle: ls,
+            dash_pattern,
+            dash_offset,
+            capstyle: parsed_capstyle,
             marker: mk,
             markersize: ms,
             markerfacecolor: mfc,
@@ -4711,7 +4916,12 @@ impl FigureHandle {
         markersize = None,
         alpha = 1.0,
         label = None,
-        zorder = None
+        zorder = None,
+        yerr_low = None,
+        xerr_low = None,
+        ecolor = None,
+        elinewidth = None,
+        capthick = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_errorbar(
@@ -4729,6 +4939,11 @@ impl FigureHandle {
         alpha: f32,
         label: Option<String>,
         zorder: Option<i32>,
+        yerr_low: Option<&Bound<'_, PyAny>>,
+        xerr_low: Option<&Bound<'_, PyAny>>,
+        ecolor: Option<&str>,
+        elinewidth: Option<f64>,
+        capthick: Option<f64>,
     ) -> PyResult<()> {
         let xv = extract_1d_f64(x)?;
         let yv = extract_1d_f64(y)?;
@@ -4763,7 +4978,47 @@ impl FigureHandle {
                 yv.len()
             )));
         }
+        let xel = xerr_low
+            .map(|o| extract_scalar_or_1d_f64(o, xv.len()))
+            .transpose()?;
+        if let Some(ref xev) = xel
+            && xev.len() != xv.len()
+        {
+            return Err(PyValueError::new_err(format!(
+                "ErrorBar: xerr_low length ({}) != x length ({})",
+                xev.len(),
+                xv.len()
+            )));
+        }
+        let yel = yerr_low
+            .map(|o| extract_scalar_or_1d_f64(o, yv.len()))
+            .transpose()?;
+        if let Some(ref yev) = yel
+            && yev.len() != yv.len()
+        {
+            return Err(PyValueError::new_err(format!(
+                "ErrorBar: yerr_low length ({}) != y length ({})",
+                yev.len(),
+                yv.len()
+            )));
+        }
+        if let Some(ew) = elinewidth {
+            ensure_non_negative_finite(ew, "elinewidth")?;
+        }
+        if let Some(ct) = capthick {
+            ensure_non_negative_finite(ct, "capthick")?;
+        }
         let col = self.resolve_axes_color(axes_id, color)?;
+        let cycle = self
+            .axes_ref(axes_id)?
+            .config
+            .cycle
+            .as_ref()
+            .unwrap_or(&self.spec.theme.cycle)
+            .clone();
+        let parsed_ecolor = ecolor
+            .map(|c| parse_color_spec(c, Some(&cycle)))
+            .transpose()?;
         let lw = linewidth.unwrap_or(self.spec.theme.line_width);
         let mk = marker
             .map(parse_marker)
@@ -4778,9 +5033,14 @@ impl FigureHandle {
             y: yv,
             xerr: xe,
             yerr: ye,
+            xerr_low: xel,
+            yerr_low: yel,
             color: col,
+            ecolor: parsed_ecolor,
             linewidth: lw,
+            elinewidth,
             capsize,
+            capthick,
             marker: mk,
             markersize: ms,
             alpha,
@@ -4827,7 +5087,7 @@ impl FigureHandle {
             .unwrap_or(plotato_core::Interpolation::Nearest);
 
         let ax = self.axes_mut(axes_id)?;
-        let z = zorder.unwrap_or(ax.series.len() as i32);
+        let z = zorder.unwrap_or(0);
         ax.series.push(SeriesSpec::Image {
             data: flat,
             nrows,
@@ -4887,7 +5147,7 @@ impl FigureHandle {
         self.validate_colormap(&cmap)?;
 
         let ax = self.axes_mut(axes_id)?;
-        let zo = zorder.unwrap_or(ax.series.len() as i32);
+        let zo = zorder.unwrap_or(0);
         ax.series.push(SeriesSpec::QuadMesh {
             x_edges: xe,
             y_edges: ye,
@@ -4918,7 +5178,8 @@ impl FigureHandle {
         alpha = 1.0,
         label = None,
         zorder = None,
-        extend = None
+        extend = None,
+        linestyles = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_contour(
@@ -4937,6 +5198,7 @@ impl FigureHandle {
         label: Option<String>,
         zorder: Option<i32>,
         extend: Option<&str>,
+        linestyles: Option<Vec<String>>,
     ) -> PyResult<()> {
         let xv = extract_1d_or_2d_flat_f64(x)?;
         let yv = extract_1d_or_2d_flat_f64(y)?;
@@ -4967,9 +5229,16 @@ impl FigureHandle {
         let parsed_extend = extend
             .map(ColorbarExtend::from_name)
             .unwrap_or(ColorbarExtend::Neither);
+        let parsed_linestyles = linestyles
+            .map(|lss| {
+                lss.iter()
+                    .map(|s| parse_linestyle(s))
+                    .collect::<PyResult<Vec<_>>>()
+            })
+            .transpose()?;
 
         let ax = self.axes_mut(axes_id)?;
-        let zo = zorder.unwrap_or(ax.series.len() as i32);
+        let zo = zorder.unwrap_or(if filled { 0 } else { ax.series.len() as i32 });
         ax.series.push(SeriesSpec::Contour {
             x: xv,
             y: yv,
@@ -4983,6 +5252,7 @@ impl FigureHandle {
             vmin,
             vmax,
             linewidth,
+            linestyles: parsed_linestyles,
             alpha,
             label,
             zorder: zo,
@@ -5625,7 +5895,9 @@ impl FigureHandle {
         border_width = None,
         bbox_facecolor = None,
         bbox_edgecolor = None,
-        bbox_pad = None
+        bbox_pad = None,
+        bbox_radius_pt = None,
+        bbox_linewidth = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_figure_annotation(
@@ -5645,6 +5917,8 @@ impl FigureHandle {
         bbox_facecolor: Option<&str>,
         bbox_edgecolor: Option<&str>,
         bbox_pad: Option<f64>,
+        bbox_radius_pt: Option<f64>,
+        bbox_linewidth: Option<f64>,
     ) -> PyResult<()> {
         let cycle = &self.spec.theme.cycle;
         let col = color
@@ -5681,6 +5955,12 @@ impl FigureHandle {
         if let Some(bp) = bbox_pad {
             ensure_non_negative_finite(bp, "bbox_pad")?;
         }
+        if let Some(br) = bbox_radius_pt {
+            ensure_non_negative_finite(br, "bbox_radius_pt")?;
+        }
+        if let Some(blw) = bbox_linewidth {
+            ensure_non_negative_finite(blw, "bbox_linewidth")?;
+        }
 
         self.spec.annotations.push(AnnotationSpec {
             text,
@@ -5699,6 +5979,8 @@ impl FigureHandle {
             bbox_facecolor: parsed_bbox_facecolor,
             bbox_edgecolor: parsed_bbox_edgecolor,
             bbox_pad: bbox_pad.unwrap_or(0.0),
+            bbox_radius_pt,
+            bbox_linewidth,
         });
         Ok(())
     }
@@ -5720,7 +6002,9 @@ impl FigureHandle {
         border_width = None,
         bbox_facecolor = None,
         bbox_edgecolor = None,
-        bbox_pad = None
+        bbox_pad = None,
+        bbox_radius_pt = None,
+        bbox_linewidth = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_annotation(
@@ -5742,6 +6026,8 @@ impl FigureHandle {
         bbox_facecolor: Option<&str>,
         bbox_edgecolor: Option<&str>,
         bbox_pad: Option<f64>,
+        bbox_radius_pt: Option<f64>,
+        bbox_linewidth: Option<f64>,
     ) -> PyResult<()> {
         let cycle = self
             .axes_ref(axes_id)?
@@ -5783,6 +6069,12 @@ impl FigureHandle {
         if let Some(bp) = bbox_pad {
             ensure_non_negative_finite(bp, "bbox_pad")?;
         }
+        if let Some(br) = bbox_radius_pt {
+            ensure_non_negative_finite(br, "bbox_radius_pt")?;
+        }
+        if let Some(blw) = bbox_linewidth {
+            ensure_non_negative_finite(blw, "bbox_linewidth")?;
+        }
 
         let ax = self.axes_mut(axes_id)?;
         ax.annotations.push(AnnotationSpec {
@@ -5802,6 +6094,8 @@ impl FigureHandle {
             bbox_facecolor: parsed_bbox_facecolor,
             bbox_edgecolor: parsed_bbox_edgecolor,
             bbox_pad: bbox_pad.unwrap_or(0.0),
+            bbox_radius_pt,
+            bbox_linewidth,
         });
         Ok(())
     }
@@ -6158,7 +6452,11 @@ impl FigureHandle {
         frame_alpha = None,
         align = None,
         fancybox = None,
-        shadow = None
+        shadow = None,
+        columnspacing = None,
+        pad = None,
+        bbox_to_anchor = None,
+        bbox_to_anchor_size = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_legend(
@@ -6186,7 +6484,31 @@ impl FigureHandle {
         align: Option<&str>,
         fancybox: Option<bool>,
         shadow: Option<bool>,
+        columnspacing: Option<f64>,
+        pad: Option<f64>,
+        bbox_to_anchor: Option<(f64, f64)>,
+        bbox_to_anchor_size: Option<(f64, f64)>,
     ) -> PyResult<()> {
+        if let Some(cs) = columnspacing {
+            ensure_non_negative_finite(cs, "columnspacing")?;
+        }
+        if let Some(p) = pad {
+            ensure_non_negative_finite(p, "pad")?;
+        }
+        if let Some((ax_x, ax_y)) = bbox_to_anchor
+            && (!ax_x.is_finite() || !ax_y.is_finite())
+        {
+            return Err(PyValueError::new_err(
+                "bbox_to_anchor coordinates must be finite",
+            ));
+        }
+        if let Some((aw, ah)) = bbox_to_anchor_size
+            && (!aw.is_finite() || !ah.is_finite())
+        {
+            return Err(PyValueError::new_err(
+                "bbox_to_anchor_size dimensions must be finite",
+            ));
+        }
         if let Some(fa) = frame_alpha
             && (!fa.is_finite() || !(0.0..=1.0).contains(&fa))
         {
@@ -6271,6 +6593,10 @@ impl FigureHandle {
             align: parsed_align,
             fancybox,
             shadow: shadow.unwrap_or(false),
+            columnspacing_pt: columnspacing,
+            pad_pt: pad,
+            bbox_to_anchor: bbox_to_anchor.map(|(x, y)| [x, y]),
+            bbox_to_anchor_size: bbox_to_anchor_size.map(|(w, h)| [w, h]),
         });
         Ok(())
     }
@@ -13507,6 +13833,9 @@ mod tests {
                 1.0,
                 None,
                 None,
+                None,
+                None,
+                None,
             )
             .unwrap();
             h.add_scatter(
@@ -13687,6 +14016,7 @@ mod tests {
                 None,
                 None,
                 Some("both"),
+                None,
             )
             .unwrap();
             if let SeriesSpec::Contour { extend, .. } = &h.spec.axes[2].series[0] {

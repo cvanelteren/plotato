@@ -20,8 +20,55 @@ use plotato_core::{
     compute_ticks_with_spec, format_tick, format_tick_with_spec, scale_forward,
 };
 use plotato_style::{
-    FontWeight, TextAlign, Theme, TickDirection, estimate_text_size, inches_to_pt,
+    FontWeight, TextAlign, Theme, TickDirection, estimate_text_size_for_family, inches_to_pt,
 };
+
+#[inline]
+fn measure_text(text: &str, font_size_pt: f64, bold: bool, theme: &Theme) -> (f64, f64) {
+    estimate_text_size_for_family(text, font_size_pt, bold, theme.primary_font_family())
+}
+
+#[inline]
+fn effective_label_pad_x(ax: &AxesSpec, theme: &Theme) -> f64 {
+    ax.config
+        .label_pad_x
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.label_pad)
+}
+
+#[inline]
+fn effective_label_pad_y(ax: &AxesSpec, theme: &Theme) -> f64 {
+    ax.config
+        .label_pad_y
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.label_pad)
+}
+
+#[inline]
+fn effective_abc_size(ax: &AxesSpec, theme: &Theme) -> f64 {
+    ax.config
+        .abc_size
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(theme.abc_size)
+}
+
+#[inline]
+fn effective_abc_color(ax: &AxesSpec, theme: &Theme) -> plotato_style::Color {
+    ax.config
+        .abc_color
+        .or(theme.abc_color)
+        .unwrap_or(theme.title_color)
+}
+
+#[inline]
+fn effective_title_weight(ax: &AxesSpec, theme: &Theme) -> FontWeight {
+    ax.config.title_weight.unwrap_or(theme.title_weight)
+}
+
+#[inline]
+fn effective_title_color(ax: &AxesSpec, theme: &Theme) -> plotato_style::Color {
+    ax.config.title_color.unwrap_or(theme.title_color)
+}
 
 #[derive(Debug, Clone)]
 enum MeasuredGuide {
@@ -310,12 +357,12 @@ fn measure_twin_chrome(
             TwinKind::TwinX => ticks
                 .major
                 .iter()
-                .map(|t| estimate_text_size(&t.label, tick_fs, false).0)
+                .map(|t| measure_text(&t.label, tick_fs, false, theme).0)
                 .fold(0.0_f64, f64::max),
             TwinKind::TwinY => ticks
                 .major
                 .iter()
-                .map(|t| estimate_text_size(&t.label, tick_fs, false).1)
+                .map(|t| measure_text(&t.label, tick_fs, false, theme).1)
                 .fold(0.0_f64, f64::max),
         };
         tick_mark + theme.tick_major_pad + max_dim
@@ -323,7 +370,7 @@ fn measure_twin_chrome(
         0.0
     };
     let (label_space, label_h) = if let Some(lbl) = label_opt {
-        let (_, h) = estimate_text_size(lbl, label_fs, false);
+        let (_, h) = measure_text(lbl, label_fs, false, theme);
         (theme.label_pad + h, h)
     } else {
         (0.0, 0.0)
@@ -806,7 +853,7 @@ fn compute_panel_gap_pt(
     }
     let default_pad = theme.panel_pad_em * theme.font_size;
     let tick_mark = tick_mark_outward(theme);
-    let (digit_w, tick_h) = estimate_text_size("0", theme.tick_label_size, false);
+    let (digit_w, tick_h) = measure_text("0", theme.tick_label_size, false, theme);
     let hide_panel_ticks = hides_cartesian_ticks(&panel.axes);
     let facing_clearance = match panel.side {
         Side::Right => {
@@ -867,7 +914,7 @@ fn panel_outer_extra_pt(panel: &PanelSpec, theme: &Theme) -> f64 {
                 ax.config.rtitle.as_deref(),
             ] {
                 if let Some(t) = opt_t.map(str::trim).filter(|s| !s.is_empty()) {
-                    let (_, h) = estimate_text_size(t, theme.title_size, is_bold_title);
+                    let (_, h) = measure_text(t, theme.title_size, is_bold_title, theme);
                     title_h = title_h.max(h);
                 }
             }
@@ -877,7 +924,7 @@ fn panel_outer_extra_pt(panel: &PanelSpec, theme: &Theme) -> f64 {
                 0.0
             };
             let top_ticks_space = if resolve_wcs_tick_placement(ax).x_tick_loc == Some(Side::Top) {
-                let (_, tick_h) = estimate_text_size("0", theme.tick_label_size, false);
+                let (_, tick_h) = measure_text("0", theme.tick_label_size, false, theme);
                 tick_mark_outward(theme) + theme.tick_major_pad + tick_h
             } else {
                 0.0
@@ -890,7 +937,7 @@ fn panel_outer_extra_pt(panel: &PanelSpec, theme: &Theme) -> f64 {
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .map(|t| theme.label_pad + estimate_text_size(t, theme.label_size, false).1)
+            .map(|t| theme.label_pad + measure_text(t, theme.label_size, false, theme).1)
             .unwrap_or(0.0),
         Side::Left | Side::Right => ax
             .config
@@ -898,14 +945,14 @@ fn panel_outer_extra_pt(panel: &PanelSpec, theme: &Theme) -> f64 {
             .as_deref()
             .map(str::trim)
             .filter(|s| !s.is_empty())
-            .map(|t| theme.label_pad + estimate_text_size(t, theme.label_size, false).1)
+            .map(|t| theme.label_pad + measure_text(t, theme.label_size, false, theme).1)
             .unwrap_or(0.0),
     }
 }
 
 fn detect_span_labels(
     spec: &FigureSpec,
-    bounds: &[ResolvedAxesBounds],
+    _bounds: &[ResolvedAxesBounds],
 ) -> (Option<String>, Option<String>, Vec<bool>, Vec<bool>) {
     let n = spec.axes.len();
     let mut keep_xlabel = vec![true; n];
@@ -1059,11 +1106,9 @@ fn detect_span_labels(
                 for &idx in &bottom_indices {
                     keep_xlabel[idx] = false;
                 }
-                // Also suppress identical redundant xlabels on interior hidden-tick axes
+                // Suppress identical redundant xlabels on all other axes too (e.g. unshared span=True)
                 for (idx, ax) in spec.axes.iter().enumerate() {
-                    if !bounds[idx].show_x_ticklabels
-                        && ax.config.xlabel.as_deref().map(str::trim) == Some(lbl)
-                    {
+                    if ax.config.xlabel.as_deref().map(str::trim) == Some(lbl) {
                         keep_xlabel[idx] = false;
                     }
                 }
@@ -1117,10 +1162,9 @@ fn detect_span_labels(
                 for &idx in &left_indices {
                     keep_ylabel[idx] = false;
                 }
+                // Suppress identical redundant ylabels on all other axes too (e.g. unshared span=True)
                 for (idx, ax) in spec.axes.iter().enumerate() {
-                    if !bounds[idx].show_y_ticklabels
-                        && ax.config.ylabel.as_deref().map(str::trim) == Some(lbl)
-                    {
+                    if ax.config.ylabel.as_deref().map(str::trim) == Some(lbl) {
                         keep_ylabel[idx] = false;
                     }
                 }
@@ -1436,7 +1480,7 @@ fn compute_axes_metrics(
         let cos_t = theta.cos();
         let mut max_h = 0.0_f64;
         for (i, t) in x_ticks.major.iter().enumerate() {
-            let (tw, th) = estimate_text_size(&t.label, tick_fs_x, tick_bold_x);
+            let (tw, th) = measure_text(&t.label, tick_fs_x, tick_bold_x, theme);
             let proj_h = tw * sin_t + th * cos_t;
             let proj_w = tw * cos_t + th * sin_t;
             max_h = max_h.max(proj_h);
@@ -1458,7 +1502,7 @@ fn compute_axes_metrics(
         let cos_t = theta.cos();
         let mut max_w = 0.0_f64;
         for (i, t) in y_ticks.major.iter().enumerate() {
-            let (tw, th) = estimate_text_size(&t.label, tick_fs_y, tick_bold_y);
+            let (tw, th) = measure_text(&t.label, tick_fs_y, tick_bold_y, theme);
             let proj_w = tw * cos_t + th * sin_t;
             let proj_h = tw * sin_t + th * cos_t;
             max_w = max_w.max(proj_w);
@@ -1507,21 +1551,23 @@ fn compute_axes_metrics(
         if !ticks.major.is_empty() {
             match kind {
                 TwinKind::TwinX => {
-                    let (_, th0) = estimate_text_size(&ticks.major[0].label, tick_fs, false);
-                    let (_, th1) = estimate_text_size(
+                    let (_, th0) = measure_text(&ticks.major[0].label, tick_fs, false, theme);
+                    let (_, th1) = measure_text(
                         &ticks.major[ticks.major.len() - 1].label,
                         tick_fs,
                         false,
+                        theme,
                     );
                     m.bot_ytick_half_h = m.bot_ytick_half_h.max(0.5 * th0);
                     m.top_ytick_half_h = m.top_ytick_half_h.max(0.5 * th1);
                 }
                 TwinKind::TwinY => {
-                    let (tw0, _) = estimate_text_size(&ticks.major[0].label, tick_fs, false);
-                    let (tw1, _) = estimate_text_size(
+                    let (tw0, _) = measure_text(&ticks.major[0].label, tick_fs, false, theme);
+                    let (tw1, _) = measure_text(
                         &ticks.major[ticks.major.len() - 1].label,
                         tick_fs,
                         false,
+                        theme,
                     );
                     m.first_xtick_half_w = m.first_xtick_half_w.max(0.5 * tw0);
                     m.last_xtick_half_w = m.last_xtick_half_w.max(0.5 * tw1);
@@ -1570,9 +1616,9 @@ fn compute_axes_metrics(
             .xlabel_size
             .filter(|s| s.is_finite() && *s > 0.0)
             .unwrap_or(theme.label_size);
-        let (_, h) = estimate_text_size(lbl, fs, false);
+        let (_, h) = measure_text(lbl, fs, false, theme);
         m.xlabel_h = h;
-        m.xlabel_space = theme.label_pad + h;
+        m.xlabel_space = effective_label_pad_x(ax, theme) + h;
     }
 
     if keep_ylabel
@@ -1588,26 +1634,26 @@ fn compute_axes_metrics(
             .ylabel_size
             .filter(|s| s.is_finite() && *s > 0.0)
             .unwrap_or(theme.label_size);
-        let (_, h) = estimate_text_size(lbl, fs, false);
+        let (_, h) = measure_text(lbl, fs, false, theme);
         m.ylabel_h = h;
-        m.ylabel_space = theme.label_pad + h;
+        m.ylabel_space = effective_label_pad_y(ax, theme) + h;
     }
 
-    let is_bold_title = theme.title_weight == FontWeight::Bold;
+    let is_bold_title = effective_title_weight(ax, theme) == FontWeight::Bold;
     for opt_t in [
         ax.config.title.as_deref(),
         ax.config.ltitle.as_deref(),
         ax.config.rtitle.as_deref(),
     ] {
         if let Some(t) = opt_t.map(str::trim).filter(|s| !s.is_empty()) {
-            let (_, h) = estimate_text_size(t, theme.title_size, is_bold_title);
+            let (_, h) = measure_text(t, theme.title_size, is_bold_title, theme);
             m.title_h = m.title_h.max(h);
         }
     }
 
     if let Some(abc) = abc_text {
         let is_bold = theme.abc_weight == FontWeight::Bold;
-        let (w, h) = estimate_text_size(abc, theme.abc_size, is_bold);
+        let (w, h) = measure_text(abc, effective_abc_size(ax, theme), is_bold, theme);
         m.abc_w = w;
         m.abc_h = h;
     }
@@ -1880,14 +1926,14 @@ fn measure_insets_overhang(
                     let max_layout_h = x_ticks
                         .major
                         .iter()
-                        .map(|t| estimate_text_size(&t.label, theme.tick_label_size, false).1)
+                        .map(|t| measure_text(&t.label, theme.tick_label_size, false, theme).1)
                         .fold(0.0_f64, f64::max);
                     layout_xtick_space = layout_xtick_space
                         .max(base_tick_mark + theme.tick_major_pad + max_layout_h);
 
                     let mut max_render_h = 0.0_f64;
                     for t in &x_ticks.major {
-                        let (tw, th) = estimate_text_size(&t.label, tick_fs_x, false);
+                        let (tw, th) = measure_text(&t.label, tick_fs_x, false, theme);
                         let proj_h = tw * sin_x + th * cos_x;
                         max_render_h = max_render_h.max(proj_h);
                     }
@@ -1902,7 +1948,7 @@ fn measure_insets_overhang(
                     if let Some(t) = leftmost
                         && !t.label.is_empty()
                     {
-                        let (tw, th) = estimate_text_size(&t.label, tick_fs_x, false);
+                        let (tw, th) = measure_text(&t.label, tick_fs_x, false, theme);
                         let proj_w = tw * cos_x + th * sin_x;
                         let half_left = if rot_x.abs() <= 1e-6 {
                             0.5 * proj_w
@@ -1921,7 +1967,7 @@ fn measure_insets_overhang(
                     if let Some(t) = rightmost
                         && !t.label.is_empty()
                     {
-                        let (tw, th) = estimate_text_size(&t.label, tick_fs_x, false);
+                        let (tw, th) = measure_text(&t.label, tick_fs_x, false, theme);
                         let proj_w = tw * cos_x + th * sin_x;
                         let half_right = if rot_x.abs() <= 1e-6 {
                             0.5 * proj_w
@@ -1958,14 +2004,14 @@ fn measure_insets_overhang(
                     let max_layout_w = y_ticks
                         .major
                         .iter()
-                        .map(|t| estimate_text_size(&t.label, theme.tick_label_size, false).0)
+                        .map(|t| measure_text(&t.label, theme.tick_label_size, false, theme).0)
                         .fold(0.0_f64, f64::max);
                     layout_ytick_space = layout_ytick_space
                         .max(base_tick_mark + theme.tick_major_pad + max_layout_w);
 
                     let mut max_render_w = 0.0_f64;
                     for t in &y_ticks.major {
-                        let (tw, th) = estimate_text_size(&t.label, tick_fs_y, false);
+                        let (tw, th) = measure_text(&t.label, tick_fs_y, false, theme);
                         let proj_w = tw * cos_y + th * sin_y;
                         max_render_w = max_render_w.max(proj_w);
                     }
@@ -1980,7 +2026,7 @@ fn measure_insets_overhang(
                     if let Some(t) = bottommost
                         && !t.label.is_empty()
                     {
-                        let (tw, th) = estimate_text_size(&t.label, tick_fs_y, false);
+                        let (tw, th) = measure_text(&t.label, tick_fs_y, false, theme);
                         let proj_h = tw * sin_y + th * cos_y;
                         bot_ytick_over = bot_ytick_over.max(0.5 * proj_h);
                     }
@@ -1992,7 +2038,7 @@ fn measure_insets_overhang(
                     if let Some(t) = topmost
                         && !t.label.is_empty()
                     {
-                        let (tw, th) = estimate_text_size(&t.label, tick_fs_y, false);
+                        let (tw, th) = measure_text(&t.label, tick_fs_y, false, theme);
                         let proj_h = tw * sin_y + th * cos_y;
                         top_ytick_over = top_ytick_over.max(0.5 * proj_h);
                     }
@@ -2008,7 +2054,7 @@ fn measure_insets_overhang(
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(|text| {
-                    let (_, lh) = estimate_text_size(text, theme.label_size, false);
+                    let (_, lh) = measure_text(text, theme.label_size, false, theme);
                     theme.label_pad + lh
                 })
                 .unwrap_or(0.0);
@@ -2020,7 +2066,7 @@ fn measure_insets_overhang(
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(|text| {
-                    let (_, lh) = estimate_text_size(text, theme.label_size, false);
+                    let (_, lh) = measure_text(text, theme.label_size, false, theme);
                     theme.label_pad + lh
                 })
                 .unwrap_or(0.0);
@@ -2032,7 +2078,7 @@ fn measure_insets_overhang(
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
                 .map(|text| {
-                    let (_, th) = estimate_text_size(text, theme.title_size, is_bold_title);
+                    let (_, th) = measure_text(text, theme.title_size, is_bold_title, theme);
                     effective_title_pad(ax, theme) + th
                 })
                 .unwrap_or(0.0);
@@ -2173,7 +2219,7 @@ fn measure_secondary_axis(
         if horizontal {
             let mut max_h = 0.0_f64;
             for (i, (_, lbl)) in ticks.iter().enumerate() {
-                let (tw, th) = estimate_text_size(lbl, theme.tick_label_size, false);
+                let (tw, th) = measure_text(lbl, theme.tick_label_size, false, theme);
                 max_h = max_h.max(th);
                 if i == 0 {
                     m.first_xtick_half_w = m.first_xtick_half_w.max(0.5 * tw);
@@ -2186,7 +2232,7 @@ fn measure_secondary_axis(
         } else {
             let mut max_w = 0.0_f64;
             for (i, (_, lbl)) in ticks.iter().enumerate() {
-                let (tw, th) = estimate_text_size(lbl, theme.tick_label_size, false);
+                let (tw, th) = measure_text(lbl, theme.tick_label_size, false, theme);
                 max_w = max_w.max(tw);
                 if i == 0 {
                     m.bot_ytick_half_h = m.bot_ytick_half_h.max(0.5 * th);
@@ -2208,7 +2254,7 @@ fn measure_secondary_axis(
         .filter(|s| !s.is_empty())
         .map(ToOwned::to_owned);
     let (label_h, label_space) = if let Some(lbl) = label.as_deref() {
-        let (_, h) = estimate_text_size(lbl, theme.label_size, false);
+        let (_, h) = measure_text(lbl, theme.label_size, false, theme);
         (h, theme.label_pad + h)
     } else {
         (0.0, 0.0)
@@ -2361,7 +2407,7 @@ fn build_inset_layout(
         let max_h = x_ticks
             .major
             .iter()
-            .map(|t| estimate_text_size(&t.label, theme.tick_label_size, false).1)
+            .map(|t| measure_text(&t.label, theme.tick_label_size, false, theme).1)
             .fold(0.0_f64, f64::max);
         tick_mark + theme.tick_major_pad + max_h
     } else {
@@ -2371,7 +2417,7 @@ fn build_inset_layout(
         let max_w = y_ticks
             .major
             .iter()
-            .map(|t| estimate_text_size(&t.label, theme.tick_label_size, false).0)
+            .map(|t| measure_text(&t.label, theme.tick_label_size, false, theme).0)
             .fold(0.0_f64, f64::max);
         tick_mark + theme.tick_major_pad + max_w
     } else {
@@ -2385,16 +2431,17 @@ fn build_inset_layout(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|text| {
-            let is_bold = theme.title_weight == FontWeight::Bold;
-            let (_, th) = estimate_text_size(text, theme.title_size, is_bold);
+            let tw = effective_title_weight(ax, theme);
+            let is_bold = tw == FontWeight::Bold;
+            let (_, th) = measure_text(text, theme.title_size, is_bold, theme);
             let title_pad = effective_title_pad(ax, theme);
             PositionedText {
                 text: text.to_string(),
                 x: inset_box.center_x(),
                 y: inset_box.y - title_pad - 0.5 * th,
                 font_size: theme.title_size,
-                weight: theme.title_weight,
-                color: theme.title_color,
+                weight: tw,
+                color: effective_title_color(ax, theme),
                 align: ax.config.title_align,
                 rotation_deg: 0.0,
             }
@@ -2407,7 +2454,7 @@ fn build_inset_layout(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|text| {
-            let (_, lh) = estimate_text_size(text, theme.label_size, false);
+            let (_, lh) = measure_text(text, theme.label_size, false, theme);
             PositionedText {
                 text: text.to_string(),
                 x: ax
@@ -2416,7 +2463,7 @@ fn build_inset_layout(
                     .filter(|v| v.is_finite())
                     .map(|f| inset_box.x + f * inset_box.width)
                     .unwrap_or_else(|| inset_box.center_x()),
-                y: inset_box.bottom() + xtick_space + theme.label_pad + 0.5 * lh,
+                y: inset_box.bottom() + xtick_space + effective_label_pad_x(ax, theme) + 0.5 * lh,
                 font_size: theme.label_size,
                 weight: FontWeight::Normal,
                 color: theme.label_color,
@@ -2432,10 +2479,10 @@ fn build_inset_layout(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|text| {
-            let (_, lh) = estimate_text_size(text, theme.label_size, false);
+            let (_, lh) = measure_text(text, theme.label_size, false, theme);
             PositionedText {
                 text: text.to_string(),
-                x: inset_box.x - ytick_space - theme.label_pad - 0.5 * lh,
+                x: inset_box.x - ytick_space - effective_label_pad_y(ax, theme) - 0.5 * lh,
                 y: ax
                     .config
                     .ylabel_pos
@@ -2562,6 +2609,28 @@ fn build_inset_layout(
         title_bbox: ax.config.title_bbox,
         abc_border: ax.config.abc_border,
         abc_bbox: ax.config.abc_bbox,
+        grid_linestyle: ax.config.grid_linestyle,
+        grid_linewidth: ax.config.grid_linewidth,
+        grid_alpha: ax.config.grid_alpha,
+        title_weight: ax.config.title_weight,
+        title_color: ax.config.title_color,
+        label_pad_x: ax.config.label_pad_x,
+        label_pad_y: ax.config.label_pad_y,
+        abc_size: ax.config.abc_size,
+        abc_color: ax.config.abc_color,
+        spine_linewidth: ax.config.spine_linewidth,
+        spine_lw_bottom: ax.config.spine_lw_bottom,
+        spine_lw_top: ax.config.spine_lw_top,
+        spine_lw_left: ax.config.spine_lw_left,
+        spine_lw_right: ax.config.spine_lw_right,
+        grid_linestyle_x: ax.config.grid_linestyle_x,
+        grid_linestyle_y: ax.config.grid_linestyle_y,
+        grid_linewidth_x: ax.config.grid_linewidth_x,
+        grid_linewidth_y: ax.config.grid_linewidth_y,
+        grid_alpha_x: ax.config.grid_alpha_x,
+        grid_alpha_y: ax.config.grid_alpha_y,
+        grid_color_x: ax.config.grid_color_x,
+        grid_color_y: ax.config.grid_color_y,
     };
 
     InsetLayout {
@@ -2776,7 +2845,7 @@ fn build_panel_axes_layout(
         let max_h = x_ticks
             .major
             .iter()
-            .map(|t| estimate_text_size(&t.label, x_tick_fs, false).1)
+            .map(|t| measure_text(&t.label, x_tick_fs, false, theme).1)
             .fold(0.0_f64, f64::max);
         tick_mark + theme.tick_major_pad + max_h
     } else {
@@ -2786,7 +2855,7 @@ fn build_panel_axes_layout(
         let max_w = y_ticks
             .major
             .iter()
-            .map(|t| estimate_text_size(&t.label, y_tick_fs, false).0)
+            .map(|t| measure_text(&t.label, y_tick_fs, false, theme).0)
             .fold(0.0_f64, f64::max);
         tick_mark + theme.tick_major_pad + max_w
     } else {
@@ -2803,7 +2872,9 @@ fn build_panel_axes_layout(
         xtick_space
     };
 
-    let is_bold_title = theme.title_weight == FontWeight::Bold;
+    let eff_title_weight = effective_title_weight(ax, theme);
+    let eff_title_color = effective_title_color(ax, theme);
+    let is_bold_title = eff_title_weight == FontWeight::Bold;
     let title_pad = effective_title_pad(ax, theme);
     let mut panel_top_title_h = 0.0_f64;
     for opt_t in [
@@ -2812,7 +2883,7 @@ fn build_panel_axes_layout(
         ax.config.rtitle.as_deref(),
     ] {
         if let Some(t) = opt_t.map(str::trim).filter(|s| !s.is_empty()) {
-            let (_, th) = estimate_text_size(t, theme.title_size, is_bold_title);
+            let (_, th) = measure_text(t, theme.title_size, is_bold_title, theme);
             panel_top_title_h = panel_top_title_h.max(th);
         }
     }
@@ -2835,8 +2906,8 @@ fn build_panel_axes_layout(
                 x: tx,
                 y: outer_ty,
                 font_size: theme.title_size,
-                weight: theme.title_weight,
-                color: theme.title_color,
+                weight: eff_title_weight,
+                color: eff_title_color,
                 align: ax.config.title_align,
                 rotation_deg: 0.0,
             }
@@ -2855,8 +2926,8 @@ fn build_panel_axes_layout(
             x: panel_box.x,
             y: outer_ty,
             font_size: theme.title_size,
-            weight: theme.title_weight,
-            color: theme.title_color,
+            weight: eff_title_weight,
+            color: eff_title_color,
             align: TextAlign::Left,
             rotation_deg: 0.0,
         });
@@ -2873,8 +2944,8 @@ fn build_panel_axes_layout(
             x: panel_box.right(),
             y: outer_ty,
             font_size: theme.title_size,
-            weight: theme.title_weight,
-            color: theme.title_color,
+            weight: eff_title_weight,
+            color: eff_title_color,
             align: TextAlign::Right,
             rotation_deg: 0.0,
         });
@@ -2920,7 +2991,7 @@ fn build_panel_axes_layout(
     ];
     for (opt_s, tx, is_top, align) in inner_specs {
         if let Some(t) = opt_s.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-            let (_, th) = estimate_text_size(t, theme.title_size, is_bold_title);
+            let (_, th) = measure_text(t, theme.title_size, is_bold_title, theme);
             let ty = if is_top {
                 panel_box.y + in_pad + 0.5 * th
             } else {
@@ -2931,8 +3002,8 @@ fn build_panel_axes_layout(
                 x: tx,
                 y: ty,
                 font_size: theme.title_size,
-                weight: theme.title_weight,
-                color: theme.title_color,
+                weight: eff_title_weight,
+                color: eff_title_color,
                 align,
                 rotation_deg: 0.0,
             });
@@ -2946,7 +3017,7 @@ fn build_panel_axes_layout(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|text| {
-            let (_, lh) = estimate_text_size(text, theme.label_size, false);
+            let (_, lh) = measure_text(text, theme.label_size, false, theme);
             PositionedText {
                 text: text.to_string(),
                 x: ax
@@ -2955,7 +3026,7 @@ fn build_panel_axes_layout(
                     .filter(|v| v.is_finite())
                     .map(|f| panel_box.x + f * panel_box.width)
                     .unwrap_or_else(|| panel_box.center_x()),
-                y: panel_box.bottom() + xtick_bottom + theme.label_pad + 0.5 * lh,
+                y: panel_box.bottom() + xtick_bottom + effective_label_pad_x(ax, theme) + 0.5 * lh,
                 font_size: theme.label_size,
                 weight: FontWeight::Normal,
                 color: theme.label_color,
@@ -2971,10 +3042,10 @@ fn build_panel_axes_layout(
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|text| {
-            let (_, lh) = estimate_text_size(text, theme.label_size, false);
+            let (_, lh) = measure_text(text, theme.label_size, false, theme);
             PositionedText {
                 text: text.to_string(),
-                x: panel_box.x - ytick_space - theme.label_pad - 0.5 * lh,
+                x: panel_box.x - ytick_space - effective_label_pad_y(ax, theme) - 0.5 * lh,
                 y: ax
                     .config
                     .ylabel_pos
@@ -3043,6 +3114,28 @@ fn build_panel_axes_layout(
         title_bbox: ax.config.title_bbox,
         abc_border: ax.config.abc_border,
         abc_bbox: ax.config.abc_bbox,
+        grid_linestyle: ax.config.grid_linestyle,
+        grid_linewidth: ax.config.grid_linewidth,
+        grid_alpha: ax.config.grid_alpha,
+        title_weight: ax.config.title_weight,
+        title_color: ax.config.title_color,
+        label_pad_x: ax.config.label_pad_x,
+        label_pad_y: ax.config.label_pad_y,
+        abc_size: ax.config.abc_size,
+        abc_color: ax.config.abc_color,
+        spine_linewidth: ax.config.spine_linewidth,
+        spine_lw_bottom: ax.config.spine_lw_bottom,
+        spine_lw_top: ax.config.spine_lw_top,
+        spine_lw_left: ax.config.spine_lw_left,
+        spine_lw_right: ax.config.spine_lw_right,
+        grid_linestyle_x: ax.config.grid_linestyle_x,
+        grid_linestyle_y: ax.config.grid_linestyle_y,
+        grid_linewidth_x: ax.config.grid_linewidth_x,
+        grid_linewidth_y: ax.config.grid_linewidth_y,
+        grid_alpha_x: ax.config.grid_alpha_x,
+        grid_alpha_y: ax.config.grid_alpha_y,
+        grid_color_x: ax.config.grid_color_x,
+        grid_color_y: ax.config.grid_color_y,
     }
 }
 
@@ -3370,6 +3463,9 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
     let mut gridspan_row_bottom = vec![vec![0.0_f64; ncols]; nrows];
     let mut axes_guide_packers: Vec<SideTrackPackers> = vec![SideTrackPackers::default(); n_axes];
     let mut fig_guide_packers = SideTrackPackers::default();
+    let mut anchored_legend_overhang: Vec<SideReservation> =
+        vec![SideReservation::default(); n_axes];
+    let mut fig_anchored_overhang = SideReservation::default();
     let est_grid_w: f64 = est_col_w.iter().sum::<f64>()
         + (ncols.saturating_sub(1) as f64) * spec.grid.inner_pad_pt.max(0.0);
     let est_grid_h: f64 = est_row_h.iter().sum::<f64>()
@@ -3543,6 +3639,10 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 align,
                 fancybox,
                 shadow,
+                columnspacing_pt,
+                pad_pt,
+                bbox_to_anchor,
+                bbox_to_anchor_size,
             } => {
                 let Some(rt) = resolve_guide_target(target, spec)? else {
                     continue;
@@ -3564,9 +3664,74 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     *frame_alpha,
                     *fancybox,
                     *shadow,
+                    *columnspacing_pt,
+                    *pad_pt,
+                    *bbox_to_anchor,
+                    *bbox_to_anchor_size,
                     theme,
                 );
-                if is_outer_legend(*loc)
+                if ml.bbox_to_anchor.is_some() && (ml.box_width > 0.0 || ml.box_height > 0.0) {
+                    match rt {
+                        ResolvedTarget::Axes(idx) => {
+                            let est_pb =
+                                Rect::new(0.0, 0.0, est_axes_dims[idx].0, est_axes_dims[idx].1);
+                            let est_ll = layout_legend(&ml, est_pb, theme);
+                            let ov = &mut anchored_legend_overhang[idx];
+                            ov.left = ov.left.max((-est_ll.box_rect.x).max(0.0));
+                            ov.right = ov
+                                .right
+                                .max((est_ll.box_rect.right() - est_pb.width).max(0.0));
+                            ov.top = ov.top.max((-est_ll.box_rect.y).max(0.0));
+                            ov.bottom = ov
+                                .bottom
+                                .max((est_ll.box_rect.bottom() - est_pb.height).max(0.0));
+                        }
+                        ResolvedTarget::GridSpan {
+                            row_start,
+                            row_end,
+                            col_start,
+                            col_end,
+                        } => {
+                            let span_w: f64 = (col_start..=col_end).map(|c| est_col_w[c]).sum();
+                            let span_h: f64 = (row_start..=row_end).map(|r| est_row_h[r]).sum();
+                            let est_pb = Rect::new(0.0, 0.0, span_w, span_h);
+                            let est_ll = layout_legend(&ml, est_pb, theme);
+                            let ov_l = (-est_ll.box_rect.x).max(0.0);
+                            let ov_r = (est_ll.box_rect.right() - span_w).max(0.0);
+                            let ov_t = (-est_ll.box_rect.y).max(0.0);
+                            let ov_b = (est_ll.box_rect.bottom() - span_h).max(0.0);
+                            for r in row_start..=row_end {
+                                gridspan_col_left[col_start][r] =
+                                    gridspan_col_left[col_start][r].max(ov_l);
+                                gridspan_col_right[col_end][r] =
+                                    gridspan_col_right[col_end][r].max(ov_r);
+                            }
+                            for c in col_start..=col_end {
+                                gridspan_row_top[row_start][c] =
+                                    gridspan_row_top[row_start][c].max(ov_t);
+                                gridspan_row_bottom[row_end][c] =
+                                    gridspan_row_bottom[row_end][c].max(ov_b);
+                            }
+                        }
+                        ResolvedTarget::Figure => {
+                            let est_pb = Rect::new(0.0, 0.0, est_grid_w, est_grid_h);
+                            let est_ll = layout_legend(&ml, est_pb, theme);
+                            fig_anchored_overhang.left = fig_anchored_overhang
+                                .left
+                                .max((-est_ll.box_rect.x).max(0.0));
+                            fig_anchored_overhang.right = fig_anchored_overhang
+                                .right
+                                .max((est_ll.box_rect.right() - est_grid_w).max(0.0));
+                            fig_anchored_overhang.top =
+                                fig_anchored_overhang.top.max((-est_ll.box_rect.y).max(0.0));
+                            fig_anchored_overhang.bottom = fig_anchored_overhang
+                                .bottom
+                                .max((est_ll.box_rect.bottom() - est_grid_h).max(0.0));
+                        }
+                    }
+                }
+                if ml.bbox_to_anchor.is_none()
+                    && is_outer_legend(*loc)
                     && (ml.box_width > 0.0 || ml.box_height > 0.0)
                     && let Some(side) = legend_outer_side(*loc)
                 {
@@ -3659,10 +3824,22 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         metrics[idx].guides.top = axes_guide_packers[idx].top.total_depth();
         metrics[idx].guides.bottom = axes_guide_packers[idx].bottom.total_depth();
     }
-    fig_guides_res.left = fig_guide_packers.left.total_depth();
-    fig_guides_res.right = fig_guide_packers.right.total_depth();
-    fig_guides_res.top = fig_guide_packers.top.total_depth();
-    fig_guides_res.bottom = fig_guide_packers.bottom.total_depth();
+    fig_guides_res.left = fig_guide_packers
+        .left
+        .total_depth()
+        .max(fig_anchored_overhang.left);
+    fig_guides_res.right = fig_guide_packers
+        .right
+        .total_depth()
+        .max(fig_anchored_overhang.right);
+    fig_guides_res.top = fig_guide_packers
+        .top
+        .total_depth()
+        .max(fig_anchored_overhang.top);
+    fig_guides_res.bottom = fig_guide_packers
+        .bottom
+        .total_depth()
+        .max(fig_anchored_overhang.bottom);
 
     // 7. Compute per-column and per-row gutter reservations
     let mut col_left_axes_pad = vec![0.0_f64; ncols];
@@ -3699,16 +3876,22 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
 
         let chrome = m.side_chrome(ax);
 
+        let ov = &anchored_legend_overhang[i];
         let left_need = (chrome.left + m.sec_axes.left + m.panels.left + m.guides.left)
             .max(m.first_xtick_half_w)
-            .max(outer_left_abc_space);
+            .max(outer_left_abc_space)
+            .max(ov.left);
         let right_need = (chrome.right + m.sec_axes.right + m.panels.right + m.guides.right)
             .max(m.last_xtick_half_w)
-            .max(outer_right_abc_space);
+            .max(outer_right_abc_space)
+            .max(ov.right);
         let above_plot = chrome.top + m.sec_axes.top + m.panels.top + m.guides.top;
-        let top_need = (above_plot + m.top_text_space).max(m.top_ytick_half_h);
+        let top_need = (above_plot + m.top_text_space)
+            .max(m.top_ytick_half_h)
+            .max(ov.top);
         let bottom_need = (chrome.bottom + m.sec_axes.bottom + m.panels.bottom + m.guides.bottom)
-            .max(m.bot_ytick_half_h);
+            .max(m.bot_ytick_half_h)
+            .max(ov.bottom);
 
         col_left_axes_pad[c_start] = col_left_axes_pad[c_start].max(left_need);
         col_right_axes_pad[c_end] = col_right_axes_pad[c_end].max(right_need);
@@ -3779,18 +3962,20 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         .unwrap_or(outer_pad)
         .max(0.0);
     let inner_pad = spec.grid.inner_pad_pt.max(0.0);
-    let mut wspace = spec
+    let explicit_wspace = spec
         .grid
         .wspace_pt
         .filter(|v| v.is_finite())
-        .unwrap_or(inner_pad)
-        .max(0.0);
-    let mut hspace = spec
+        .map(|v| v.max(0.0));
+    let explicit_hspace = spec
         .grid
         .hspace_pt
         .filter(|v| v.is_finite())
-        .unwrap_or(inner_pad)
-        .max(0.0);
+        .map(|v| v.max(0.0));
+    let has_explicit_wspace = explicit_wspace.is_some();
+    let has_explicit_hspace = explicit_hspace.is_some();
+    let mut wspace = explicit_wspace.unwrap_or(inner_pad);
+    let mut hspace = explicit_hspace.unwrap_or(inner_pad);
 
     let suptitle_clean = spec
         .suptitle
@@ -3799,10 +3984,11 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         .filter(|s| !s.is_empty());
     let (suptitle_w, suptitle_h) = suptitle_clean
         .map(|s| {
-            estimate_text_size(
+            measure_text(
                 s,
                 theme.suptitle_size,
                 theme.suptitle_weight == FontWeight::Bold,
+                theme,
             )
         })
         .unwrap_or((0.0, 0.0));
@@ -3814,7 +4000,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
 
     let span_x_h = span_x_text
         .as_deref()
-        .map(|s| estimate_text_size(s, theme.label_size, false).1)
+        .map(|s| measure_text(s, theme.label_size, false, theme).1)
         .unwrap_or(0.0);
     let mut span_x_band = if span_x_text.is_some() {
         theme.label_pad + span_x_h
@@ -3824,7 +4010,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
 
     let span_y_h = span_y_text
         .as_deref()
-        .map(|s| estimate_text_size(s, theme.label_size, false).1)
+        .map(|s| measure_text(s, theme.label_size, false, theme).1)
         .unwrap_or(0.0);
     let mut span_y_band = if span_y_text.is_some() {
         theme.label_pad + span_y_h
@@ -3840,7 +4026,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 if t.is_empty() {
                     None
                 } else {
-                    Some(estimate_text_size(t, theme.label_size, true).1)
+                    Some(measure_text(t, theme.label_size, true, theme).1)
                 }
             })
             .fold(0.0_f64, f64::max)
@@ -3883,12 +4069,20 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         + fig_guides_res.bottom
         + bottom_pad;
 
-    let mut inter_col_gaps: f64 = (0..ncols.saturating_sub(1))
-        .map(|c| col_right_pad[c] + wspace + col_left_pad[c + 1])
-        .sum();
-    let mut inter_row_gaps: f64 = (0..nrows.saturating_sub(1))
-        .map(|r| row_bottom_pad[r] + hspace + row_top_pad[r + 1])
-        .sum();
+    let mut inter_col_gaps: f64 = if has_explicit_wspace {
+        (ncols.saturating_sub(1) as f64) * wspace
+    } else {
+        (0..ncols.saturating_sub(1))
+            .map(|c| col_right_pad[c] + wspace + col_left_pad[c + 1])
+            .sum()
+    };
+    let mut inter_row_gaps: f64 = if has_explicit_hspace {
+        (nrows.saturating_sub(1) as f64) * hspace
+    } else {
+        (0..nrows.saturating_sub(1))
+            .map(|r| row_bottom_pad[r] + hspace + row_top_pad[r + 1])
+            .sum()
+    };
 
     let mut chrome_sx = 1.0_f64;
     let mut chrome_sy = 1.0_f64;
@@ -3981,9 +4175,13 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 left_pad + fig_guides_res.left + left_labels_band + span_y_band + col_left_pad[0];
             fig_right =
                 col_right_pad[ncols - 1] + right_labels_band + fig_guides_res.right + right_pad;
-            inter_col_gaps = (0..ncols.saturating_sub(1))
-                .map(|c| col_right_pad[c] + wspace + col_left_pad[c + 1])
-                .sum();
+            inter_col_gaps = if has_explicit_wspace {
+                (ncols.saturating_sub(1) as f64) * wspace
+            } else {
+                (0..ncols.saturating_sub(1))
+                    .map(|c| col_right_pad[c] + wspace + col_left_pad[c + 1])
+                    .sum()
+            };
         }
 
         if pad_sy < 1.0 || chrome_sy < 1.0 {
@@ -4017,9 +4215,13 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 + bottom_labels_band
                 + fig_guides_res.bottom
                 + bottom_pad;
-            inter_row_gaps = (0..nrows.saturating_sub(1))
-                .map(|r| row_bottom_pad[r] + hspace + row_top_pad[r + 1])
-                .sum();
+            inter_row_gaps = if has_explicit_hspace {
+                (nrows.saturating_sub(1) as f64) * hspace
+            } else {
+                (0..nrows.saturating_sub(1))
+                    .map(|r| row_bottom_pad[r] + hspace + row_top_pad[r + 1])
+                    .sum()
+            };
         }
 
         let avail_w = (fw - fig_left - inter_col_gaps - fig_right).max(0.0);
@@ -4068,7 +4270,11 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         col_x.push(cur_x);
         cur_x += col_w[c];
         if c + 1 < ncols {
-            cur_x += col_right_pad[c] + wspace + col_left_pad[c + 1];
+            cur_x += if has_explicit_wspace {
+                wspace
+            } else {
+                col_right_pad[c] + wspace + col_left_pad[c + 1]
+            };
         }
     }
 
@@ -4078,7 +4284,11 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         row_y.push(cur_y);
         cur_y += row_h[r];
         if r + 1 < nrows {
-            cur_y += row_bottom_pad[r] + hspace + row_top_pad[r + 1];
+            cur_y += if has_explicit_hspace {
+                hspace
+            } else {
+                row_bottom_pad[r] + hspace + row_top_pad[r + 1]
+            };
         }
     }
 
@@ -4264,13 +4474,18 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 text: text.clone(),
                 x,
                 y,
-                font_size: theme.abc_size,
+                font_size: effective_abc_size(ax, theme),
                 weight: theme.abc_weight,
-                color: theme.title_color,
+                color: effective_abc_color(ax, theme),
                 align,
                 rotation_deg: 0.0,
             }
         });
+
+        let eff_title_weight = effective_title_weight(ax, theme);
+        let eff_title_color = effective_title_color(ax, theme);
+        let eff_label_pad_x = effective_label_pad_x(ax, theme);
+        let eff_label_pad_y = effective_label_pad_y(ax, theme);
 
         let title = ax
             .config
@@ -4297,8 +4512,8 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     x: tx,
                     y: ty,
                     font_size: theme.title_size,
-                    weight: theme.title_weight,
-                    color: theme.title_color,
+                    weight: eff_title_weight,
+                    color: eff_title_color,
                     align: ax.config.title_align,
                     rotation_deg: 0.0,
                 }
@@ -4324,7 +4539,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     y: bottom_spine_y
                         + xtick_bottom
                         + m.extra_pad.bottom
-                        + theme.label_pad
+                        + eff_label_pad_x
                         + 0.5 * m.xlabel_h,
                     font_size: ax
                         .config
@@ -4355,7 +4570,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     x: left_spine_x
                         - ytick_left
                         - m.extra_pad.left
-                        - theme.label_pad
+                        - eff_label_pad_y
                         - 0.5 * m.ylabel_h,
                     y: ax
                         .config
@@ -4566,11 +4781,11 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         }
         let mut ylabel = ylabel;
         if let (Some(lx), Some(yl)) = (outermost_left_x, ylabel.as_mut()) {
-            yl.x = lx - m.ytick_space - theme.label_pad - 0.5 * m.ylabel_h;
+            yl.x = lx - m.ytick_space - eff_label_pad_y - 0.5 * m.ylabel_h;
         }
         let mut xlabel = xlabel;
         if let (Some(by), Some(xl)) = (outermost_bottom_y, xlabel.as_mut()) {
-            xl.y = by + m.xtick_space + theme.label_pad + 0.5 * m.xlabel_h;
+            xl.y = by + m.xtick_space + eff_label_pad_x + 0.5 * m.xlabel_h;
         }
         let eff_show_y_ticklabels = rb.show_y_ticklabels
             && wp.show_y_ticklabels
@@ -4616,8 +4831,8 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 x: plot_box.x + outer_abc_offset,
                 y: outer_ty,
                 font_size: theme.title_size,
-                weight: theme.title_weight,
-                color: theme.title_color,
+                weight: eff_title_weight,
+                color: eff_title_color,
                 align: TextAlign::Left,
                 rotation_deg: 0.0,
             });
@@ -4634,14 +4849,14 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 x: plot_box.right(),
                 y: outer_ty,
                 font_size: theme.title_size,
-                weight: theme.title_weight,
-                color: theme.title_color,
+                weight: eff_title_weight,
+                color: eff_title_color,
                 align: TextAlign::Right,
                 rotation_deg: 0.0,
             });
         }
         let in_pad = 5.0;
-        let is_bold_t = theme.title_weight == FontWeight::Bold;
+        let is_bold_t = eff_title_weight == FontWeight::Bold;
         let inner_specs: [(&Option<String>, f64, bool, TextAlign); 6] = [
             (
                 &ax.config.ultitle,
@@ -4682,7 +4897,7 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
         ];
         for (opt_s, tx, is_top, align) in inner_specs {
             if let Some(t) = opt_s.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-                let (_, th) = estimate_text_size(t, theme.title_size, is_bold_t);
+                let (_, th) = measure_text(t, theme.title_size, is_bold_t, theme);
                 let ty = if is_top {
                     plot_box.y + in_pad + 0.5 * th
                 } else {
@@ -4693,8 +4908,8 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     x: tx,
                     y: ty,
                     font_size: theme.title_size,
-                    weight: theme.title_weight,
-                    color: theme.title_color,
+                    weight: eff_title_weight,
+                    color: eff_title_color,
                     align,
                     rotation_deg: 0.0,
                 });
@@ -4755,6 +4970,28 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
             title_bbox: ax.config.title_bbox,
             abc_border: ax.config.abc_border,
             abc_bbox: ax.config.abc_bbox,
+            grid_linestyle: ax.config.grid_linestyle,
+            grid_linewidth: ax.config.grid_linewidth,
+            grid_alpha: ax.config.grid_alpha,
+            title_weight: ax.config.title_weight,
+            title_color: ax.config.title_color,
+            label_pad_x: ax.config.label_pad_x,
+            label_pad_y: ax.config.label_pad_y,
+            abc_size: ax.config.abc_size,
+            abc_color: ax.config.abc_color,
+            spine_linewidth: ax.config.spine_linewidth,
+            spine_lw_bottom: ax.config.spine_lw_bottom,
+            spine_lw_top: ax.config.spine_lw_top,
+            spine_lw_left: ax.config.spine_lw_left,
+            spine_lw_right: ax.config.spine_lw_right,
+            grid_linestyle_x: ax.config.grid_linestyle_x,
+            grid_linestyle_y: ax.config.grid_linestyle_y,
+            grid_linewidth_x: ax.config.grid_linewidth_x,
+            grid_linewidth_y: ax.config.grid_linewidth_y,
+            grid_alpha_x: ax.config.grid_alpha_x,
+            grid_alpha_y: ax.config.grid_alpha_y,
+            grid_color_x: ax.config.grid_color_x,
+            grid_color_y: ax.config.grid_color_y,
         });
     }
 
@@ -5091,7 +5328,8 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 }
             }
             MeasuredGuide::Legend { target, measured }
-                if (measured.box_width > 0.0 || measured.box_height > 0.0) =>
+                if measured.bbox_to_anchor.is_none()
+                    && (measured.box_width > 0.0 || measured.box_height > 0.0) =>
             {
                 if let Some(side) = legend_outer_side(measured.loc) {
                     let ext = match side {
@@ -5347,7 +5585,11 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                 if measured.box_width <= 0.0 && measured.box_height <= 0.0 {
                     continue;
                 }
-                let outer_side = legend_outer_side(measured.loc);
+                let outer_side = if measured.bbox_to_anchor.is_some() {
+                    None
+                } else {
+                    legend_outer_side(measured.loc)
+                };
                 let scaled_legend_owned;
                 let eff_legend = if let Some(side) = outer_side {
                     let side_scale = match side {
@@ -5518,24 +5760,27 @@ pub fn solve(spec: &FigureSpec) -> Result<LayoutResult, LayoutError> {
                     }
                 };
 
-                // Clamp legend box inside figure canvas if outer legend overflows
-                let clamped_w = ll.box_rect.width.min(figure_width_pt).max(0.0);
-                let clamped_h = ll.box_rect.height.min(figure_height_pt).max(0.0);
-                let clamped_x = ll
-                    .box_rect
-                    .x
-                    .clamp(0.0, (figure_width_pt - clamped_w).max(0.0));
-                let clamped_y = ll
-                    .box_rect
-                    .y
-                    .clamp(0.0, (figure_height_pt - clamped_h).max(0.0));
-                if (clamped_x - ll.box_rect.x).abs() > 1e-6
-                    || (clamped_y - ll.box_rect.y).abs() > 1e-6
-                    || (clamped_w - ll.box_rect.width).abs() > 1e-6
-                    || (clamped_h - ll.box_rect.height).abs() > 1e-6
-                {
-                    let clamped_rect = Rect::new(clamped_x, clamped_y, clamped_w, clamped_h);
-                    ll = layout_legend_in_box(eff_legend, clamped_rect, theme);
+                // Clamp legend box inside figure canvas if outer/default legend overflows
+                // (preserve exact user-specified bbox_to_anchor placement when set).
+                if measured.bbox_to_anchor.is_none() {
+                    let clamped_w = ll.box_rect.width.min(figure_width_pt).max(0.0);
+                    let clamped_h = ll.box_rect.height.min(figure_height_pt).max(0.0);
+                    let clamped_x = ll
+                        .box_rect
+                        .x
+                        .clamp(0.0, (figure_width_pt - clamped_w).max(0.0));
+                    let clamped_y = ll
+                        .box_rect
+                        .y
+                        .clamp(0.0, (figure_height_pt - clamped_h).max(0.0));
+                    if (clamped_x - ll.box_rect.x).abs() > 1e-6
+                        || (clamped_y - ll.box_rect.y).abs() > 1e-6
+                        || (clamped_w - ll.box_rect.width).abs() > 1e-6
+                        || (clamped_h - ll.box_rect.height).abs() > 1e-6
+                    {
+                        let clamped_rect = Rect::new(clamped_x, clamped_y, clamped_w, clamped_h);
+                        ll = layout_legend_in_box(eff_legend, clamped_rect, theme);
+                    }
                 }
                 legends.push(ll);
             }

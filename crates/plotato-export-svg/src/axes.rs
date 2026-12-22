@@ -522,20 +522,34 @@ pub(crate) fn render_single_annotation(
         let rh = th + 2.0 * pad;
         let _ = write!(
             out,
-            "<rect x=\"{rx:.2}\" y=\"{ry:.2}\" width=\"{rw:.2}\" height=\"{rh:.2}\" rx=\"1.5\""
+            "<rect x=\"{rx:.2}\" y=\"{ry:.2}\" width=\"{rw:.2}\" height=\"{rh:.2}\""
         );
+        match ann.bbox_radius_pt.filter(|v| v.is_finite() && *v >= 0.0) {
+            None => out.push_str(" rx=\"1.5\""),
+            Some(r) => {
+                let rr = r.min(0.5 * rw.min(rh));
+                if rr > 0.0 {
+                    let _ = write!(out, " rx=\"{rr:.2}\" ry=\"{rr:.2}\"");
+                }
+            }
+        }
         if let Some(fc) = ann.bbox_facecolor {
             let _ = write!(out, " fill=\"{}\"", fc.to_svg_rgb());
             push_opacity_attr(out, "fill-opacity", fc.a);
         } else {
             out.push_str(" fill=\"none\"");
         }
-        if let Some(ec) = ann.bbox_edgecolor {
+        let bbox_lw = ann
+            .bbox_linewidth
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or_else(|| theme.axes_linewidth.max(0.6));
+        if let Some(ec) = ann.bbox_edgecolor
+            && bbox_lw > 0.0
+        {
             let _ = write!(
                 out,
-                " stroke=\"{}\" stroke-width=\"{:.2}\"",
-                ec.to_svg_rgb(),
-                theme.axes_linewidth.max(0.6)
+                " stroke=\"{}\" stroke-width=\"{bbox_lw:.2}\"",
+                ec.to_svg_rgb()
             );
             push_opacity_attr(out, "stroke-opacity", ec.a);
         } else {
@@ -678,77 +692,143 @@ fn render_axes_2d(
     let show_grid_y = !is_wcs && ax.config.grid_y.unwrap_or(theme.axes_grid);
     let show_minor_grid_x = !is_wcs && al.grid_minor_x;
     let show_minor_grid_y = !is_wcs && al.grid_minor_y;
-    if (show_grid_x || show_grid_y || show_minor_grid_x || show_minor_grid_y)
-        && theme.grid_linestyle != LineStyle::None
-        && theme.grid_alpha > 0.0
-        && theme.grid_linewidth > 0.0
-    {
-        let grid_alpha = (theme.grid_color.a * theme.grid_alpha).clamp(0.0, 1.0);
-        let grid_col = theme.grid_color.to_svg_rgb();
-        let grid_lw = theme.grid_linewidth;
-        let minor_alpha = (grid_alpha * 0.45).clamp(0.0, 1.0);
-        let minor_lw = (grid_lw * 0.75).max(0.25);
+    let eff_grid_ls_base = al
+        .grid_linestyle
+        .or(ax.config.grid_linestyle)
+        .unwrap_or(theme.grid_linestyle);
+    let eff_grid_lw_base = al
+        .grid_linewidth
+        .or(ax.config.grid_linewidth)
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.grid_linewidth);
+    let eff_grid_alpha_base = al
+        .grid_alpha
+        .or(ax.config.grid_alpha)
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .map(|v| v as f32)
+        .unwrap_or(theme.grid_alpha);
+    let eff_grid_color_base = ax.config.grid_color.unwrap_or(theme.grid_color);
+
+    let grid_ls_x = al
+        .grid_linestyle_x
+        .or(ax.config.grid_linestyle_x)
+        .unwrap_or(eff_grid_ls_base);
+    let grid_lw_x = al
+        .grid_linewidth_x
+        .or(ax.config.grid_linewidth_x)
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(eff_grid_lw_base);
+    let grid_alpha_x_val = al
+        .grid_alpha_x
+        .or(ax.config.grid_alpha_x)
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .map(|v| v as f32)
+        .unwrap_or(eff_grid_alpha_base);
+    let grid_color_x = al
+        .grid_color_x
+        .or(ax.config.grid_color_x)
+        .unwrap_or(eff_grid_color_base);
+
+    let grid_ls_y = al
+        .grid_linestyle_y
+        .or(ax.config.grid_linestyle_y)
+        .unwrap_or(eff_grid_ls_base);
+    let grid_lw_y = al
+        .grid_linewidth_y
+        .or(ax.config.grid_linewidth_y)
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(eff_grid_lw_base);
+    let grid_alpha_y_val = al
+        .grid_alpha_y
+        .or(ax.config.grid_alpha_y)
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .map(|v| v as f32)
+        .unwrap_or(eff_grid_alpha_base);
+    let grid_color_y = al
+        .grid_color_y
+        .or(ax.config.grid_color_y)
+        .unwrap_or(eff_grid_color_base);
+
+    let draw_any_x_grid = (show_grid_x || show_minor_grid_x)
+        && grid_ls_x != LineStyle::None
+        && grid_alpha_x_val > 0.0
+        && grid_lw_x > 0.0;
+    let draw_any_y_grid = (show_grid_y || show_minor_grid_y)
+        && grid_ls_y != LineStyle::None
+        && grid_alpha_y_val > 0.0
+        && grid_lw_y > 0.0;
+    if draw_any_x_grid || draw_any_y_grid {
+        let grid_alpha_x = (grid_color_x.a * grid_alpha_x_val).clamp(0.0, 1.0);
+        let grid_col_x = grid_color_x.to_svg_rgb();
+        let minor_alpha_x = (grid_alpha_x * 0.45).clamp(0.0, 1.0);
+        let minor_lw_x = (grid_lw_x * 0.75).max(0.25);
+
+        let grid_alpha_y = (grid_color_y.a * grid_alpha_y_val).clamp(0.0, 1.0);
+        let grid_col_y = grid_color_y.to_svg_rgb();
+        let minor_alpha_y = (grid_alpha_y * 0.45).clamp(0.0, 1.0);
+        let minor_lw_y = (grid_lw_y * 0.75).max(0.25);
+
         let _ = writeln!(out, "<g clip-path=\"url(#{clip_id})\">");
-        if show_minor_grid_x && minor_alpha > 0.0 {
+        if draw_any_x_grid && show_minor_grid_x && minor_alpha_x > 0.0 {
             for &mv in &al.x_ticks.minor {
                 let px = mapper.map_x(mv);
                 if px.is_finite() && px >= pb.x - 0.5 && px <= pb.right() + 0.5 {
                     let _ = write!(
                         out,
-                        "<line x1=\"{px:.2}\" y1=\"{:.2}\" x2=\"{px:.2}\" y2=\"{:.2}\" stroke=\"{grid_col}\" stroke-width=\"{minor_lw:.2}\"",
+                        "<line x1=\"{px:.2}\" y1=\"{:.2}\" x2=\"{px:.2}\" y2=\"{:.2}\" stroke=\"{grid_col_x}\" stroke-width=\"{minor_lw_x:.2}\"",
                         pb.y,
                         pb.bottom()
                     );
-                    push_opacity_attr(out, "stroke-opacity", minor_alpha);
-                    push_dash_attr(out, theme.grid_linestyle, minor_lw);
+                    push_opacity_attr(out, "stroke-opacity", minor_alpha_x);
+                    push_dash_attr(out, grid_ls_x, minor_lw_x);
                     out.push_str("/>\n");
                 }
             }
         }
-        if show_minor_grid_y && minor_alpha > 0.0 {
+        if draw_any_y_grid && show_minor_grid_y && minor_alpha_y > 0.0 {
             for &mv in &al.y_ticks.minor {
                 let py = mapper.map_y(mv);
                 if py.is_finite() && py >= pb.y - 0.5 && py <= pb.bottom() + 0.5 {
                     let _ = write!(
                         out,
-                        "<line x1=\"{:.2}\" y1=\"{py:.2}\" x2=\"{:.2}\" y2=\"{py:.2}\" stroke=\"{grid_col}\" stroke-width=\"{minor_lw:.2}\"",
+                        "<line x1=\"{:.2}\" y1=\"{py:.2}\" x2=\"{:.2}\" y2=\"{py:.2}\" stroke=\"{grid_col_y}\" stroke-width=\"{minor_lw_y:.2}\"",
                         pb.x,
                         pb.right()
                     );
-                    push_opacity_attr(out, "stroke-opacity", minor_alpha);
-                    push_dash_attr(out, theme.grid_linestyle, minor_lw);
+                    push_opacity_attr(out, "stroke-opacity", minor_alpha_y);
+                    push_dash_attr(out, grid_ls_y, minor_lw_y);
                     out.push_str("/>\n");
                 }
             }
         }
-        if show_grid_x {
+        if draw_any_x_grid && show_grid_x {
             for t in &al.x_ticks.major {
                 let px = mapper.map_x(t.value);
                 if px.is_finite() && px >= pb.x - 0.5 && px <= pb.right() + 0.5 {
                     let _ = write!(
                         out,
-                        "<line x1=\"{px:.2}\" y1=\"{:.2}\" x2=\"{px:.2}\" y2=\"{:.2}\" stroke=\"{grid_col}\" stroke-width=\"{grid_lw:.2}\"",
+                        "<line x1=\"{px:.2}\" y1=\"{:.2}\" x2=\"{px:.2}\" y2=\"{:.2}\" stroke=\"{grid_col_x}\" stroke-width=\"{grid_lw_x:.2}\"",
                         pb.y,
                         pb.bottom()
                     );
-                    push_opacity_attr(out, "stroke-opacity", grid_alpha);
-                    push_dash_attr(out, theme.grid_linestyle, grid_lw);
+                    push_opacity_attr(out, "stroke-opacity", grid_alpha_x);
+                    push_dash_attr(out, grid_ls_x, grid_lw_x);
                     out.push_str("/>\n");
                 }
             }
         }
-        if show_grid_y {
+        if draw_any_y_grid && show_grid_y {
             for t in &al.y_ticks.major {
                 let py = mapper.map_y(t.value);
                 if py.is_finite() && py >= pb.y - 0.5 && py <= pb.bottom() + 0.5 {
                     let _ = write!(
                         out,
-                        "<line x1=\"{:.2}\" y1=\"{py:.2}\" x2=\"{:.2}\" y2=\"{py:.2}\" stroke=\"{grid_col}\" stroke-width=\"{grid_lw:.2}\"",
+                        "<line x1=\"{:.2}\" y1=\"{py:.2}\" x2=\"{:.2}\" y2=\"{py:.2}\" stroke=\"{grid_col_y}\" stroke-width=\"{grid_lw_y:.2}\"",
                         pb.x,
                         pb.right()
                     );
-                    push_opacity_attr(out, "stroke-opacity", grid_alpha);
-                    push_dash_attr(out, theme.grid_linestyle, grid_lw);
+                    push_opacity_attr(out, "stroke-opacity", grid_alpha_y);
+                    push_dash_attr(out, grid_ls_y, grid_lw_y);
                     out.push_str("/>\n");
                 }
             }
@@ -767,46 +847,47 @@ fn render_axes_2d(
         || has_extra_twins
     {
         let _ = writeln!(out, "<g clip-path=\"url(#{clip_id})\">");
-        render_reference_patches(out, &ax.patches, &mapper, theme, ax.config.hatch, hatches);
-        let has_z_reflines = ax.patches.iter().any(|p| {
-            matches!(
-                p,
-                PatchSpec::HLine {
-                    zorder: Some(_),
-                    ..
-                } | PatchSpec::VLine {
-                    zorder: Some(_),
-                    ..
-                } | PatchSpec::HSpan {
-                    zorder: Some(_),
-                    ..
-                } | PatchSpec::VSpan {
-                    zorder: Some(_),
-                    ..
-                }
-            )
-        });
-        if has_z_reflines {
+        let max_bg_raster_z = ax
+            .series
+            .iter()
+            .filter(|s| is_bg_raster_series(s) && series_zorder(s) <= 1)
+            .map(series_zorder)
+            .max();
+        if let Some(bg_z) = max_bg_raster_z {
+            render_span_reference_patches(
+                out,
+                &ax.patches,
+                &mapper,
+                theme,
+                ax.config.hatch,
+                hatches,
+            );
             let mut items: Vec<(i32, u8, usize)> =
                 Vec::with_capacity(series_order.len() + ax.patches.len());
             for &idx in series_order {
                 items.push((series_zorder(&ax.series[idx]), 1, idx));
             }
             for (pidx, patch) in ax.patches.iter().enumerate() {
-                if let PatchSpec::HLine {
-                    zorder: Some(z), ..
-                }
-                | PatchSpec::VLine {
-                    zorder: Some(z), ..
-                }
-                | PatchSpec::HSpan {
-                    zorder: Some(z), ..
-                }
-                | PatchSpec::VSpan {
-                    zorder: Some(z), ..
-                } = patch
-                {
-                    items.push((*z, 0, pidx));
+                match patch {
+                    PatchSpec::HLine {
+                        zorder: Some(z), ..
+                    }
+                    | PatchSpec::VLine {
+                        zorder: Some(z), ..
+                    }
+                    | PatchSpec::HSpan {
+                        zorder: Some(z), ..
+                    }
+                    | PatchSpec::VSpan {
+                        zorder: Some(z), ..
+                    } => {
+                        items.push((*z, 0, pidx));
+                    }
+                    PatchSpec::HLine { zorder: None, .. }
+                    | PatchSpec::VLine { zorder: None, .. } => {
+                        items.push((bg_z, 2, pidx));
+                    }
+                    _ => {}
                 }
             }
             items.sort_by_key(|&(z, kind, _)| (z, kind));
@@ -833,16 +914,83 @@ fn render_axes_2d(
                 }
             }
         } else {
-            for &idx in series_order {
-                render_series_2d(
-                    out,
-                    spec,
-                    &ax.series[idx],
-                    &mapper,
-                    theme,
-                    ax.config.hatch,
-                    hatches,
-                )?;
+            render_reference_patches(out, &ax.patches, &mapper, theme, ax.config.hatch, hatches);
+            let has_z_reflines = ax.patches.iter().any(|p| {
+                matches!(
+                    p,
+                    PatchSpec::HLine {
+                        zorder: Some(_),
+                        ..
+                    } | PatchSpec::VLine {
+                        zorder: Some(_),
+                        ..
+                    } | PatchSpec::HSpan {
+                        zorder: Some(_),
+                        ..
+                    } | PatchSpec::VSpan {
+                        zorder: Some(_),
+                        ..
+                    }
+                )
+            });
+            if has_z_reflines {
+                let mut items: Vec<(i32, u8, usize)> =
+                    Vec::with_capacity(series_order.len() + ax.patches.len());
+                for &idx in series_order {
+                    items.push((series_zorder(&ax.series[idx]), 1, idx));
+                }
+                for (pidx, patch) in ax.patches.iter().enumerate() {
+                    if let PatchSpec::HLine {
+                        zorder: Some(z), ..
+                    }
+                    | PatchSpec::VLine {
+                        zorder: Some(z), ..
+                    }
+                    | PatchSpec::HSpan {
+                        zorder: Some(z), ..
+                    }
+                    | PatchSpec::VSpan {
+                        zorder: Some(z), ..
+                    } = patch
+                    {
+                        items.push((*z, 0, pidx));
+                    }
+                }
+                items.sort_by_key(|&(z, kind, _)| (z, kind));
+                for (_, kind, idx) in items {
+                    if kind == 1 {
+                        render_series_2d(
+                            out,
+                            spec,
+                            &ax.series[idx],
+                            &mapper,
+                            theme,
+                            ax.config.hatch,
+                            hatches,
+                        )?;
+                    } else {
+                        render_single_ref_patch(
+                            out,
+                            &ax.patches[idx],
+                            &mapper,
+                            theme,
+                            ax.config.hatch,
+                            hatches,
+                        );
+                    }
+                }
+            } else {
+                for &idx in series_order {
+                    render_series_2d(
+                        out,
+                        spec,
+                        &ax.series[idx],
+                        &mapper,
+                        theme,
+                        ax.config.hatch,
+                        hatches,
+                    )?;
+                }
             }
         }
         render_shape_patches(out, &ax.patches, &mapper, theme, ax.config.hatch, hatches);
@@ -1024,11 +1172,25 @@ fn render_axes_2d(
 
     let edge_col = theme.axes_edgecolor;
     let max_spine_lw = (pb.width.min(pb.height) * 0.2).max(1.0);
-    let edge_lw = if theme.axes_linewidth.is_finite() && theme.axes_linewidth > 0.0 {
-        theme.axes_linewidth.min(max_spine_lw)
-    } else {
-        0.0
+    let raw_spine_lw = al
+        .spine_linewidth
+        .or(ax.config.spine_linewidth)
+        .filter(|v| v.is_finite() && *v >= 0.0)
+        .unwrap_or(theme.axes_linewidth);
+    let resolve_side_lw = |side_ov: Option<f64>| -> f64 {
+        let raw = side_ov
+            .filter(|v| v.is_finite() && *v >= 0.0)
+            .unwrap_or(raw_spine_lw);
+        if raw.is_finite() && raw > 0.0 {
+            raw.min(max_spine_lw)
+        } else {
+            0.0
+        }
     };
+    let lw_left = resolve_side_lw(al.spine_lw_left.or(ax.config.spine_lw_left));
+    let lw_right = resolve_side_lw(al.spine_lw_right.or(ax.config.spine_lw_right));
+    let lw_bottom = resolve_side_lw(al.spine_lw_bottom.or(ax.config.spine_lw_bottom));
+    let lw_top = resolve_side_lw(al.spine_lw_top.or(ax.config.spine_lw_top));
     let all_spines_col = if ax.config.x_color.is_some() && ax.config.x_color == ax.config.y_color {
         ax.config.x_color
     } else {
@@ -1060,41 +1222,43 @@ fn render_axes_2d(
     };
     let top_spine_y = resolve_spine_coord(pb, Side::Top, &al.spine_offsets);
 
-    if edge_lw > 0.0 {
+    {
         let left_c = all_spines_col.unwrap_or(if y_on_right { edge_col } else { y_edge_col });
         let right_c = all_spines_col.unwrap_or(if y_on_right { y_edge_col } else { edge_col });
         let bottom_c = all_spines_col.unwrap_or(if x_on_top { edge_col } else { x_edge_col });
         let top_c = all_spines_col.unwrap_or(if x_on_top { x_edge_col } else { edge_col });
-        if sy1 > sy0 {
+        if sy1 > sy0 && lw_left > 0.0 {
             if y_spine_centered && !has_left_offset {
                 if spines.left && y_edge_col.a > 0.0 {
-                    push_spine_line(out, y_spine_x, sy0, y_spine_x, sy1, y_edge_col, edge_lw);
+                    push_spine_line(out, y_spine_x, sy0, y_spine_x, sy1, y_edge_col, lw_left);
                 }
             } else if spines.left && left_c.a > 0.0 {
-                push_spine_line(out, left_spine_x, sy0, left_spine_x, sy1, left_c, edge_lw);
+                push_spine_line(out, left_spine_x, sy0, left_spine_x, sy1, left_c, lw_left);
             }
         }
         if sx1 > sx0 {
-            if x_spine_centered && !has_bottom_offset {
-                if spines.bottom && x_edge_col.a > 0.0 {
-                    push_spine_line(out, sx0, x_spine_y, sx1, x_spine_y, x_edge_col, edge_lw);
+            if lw_bottom > 0.0 {
+                if x_spine_centered && !has_bottom_offset {
+                    if spines.bottom && x_edge_col.a > 0.0 {
+                        push_spine_line(out, sx0, x_spine_y, sx1, x_spine_y, x_edge_col, lw_bottom);
+                    }
+                } else if spines.bottom && bottom_c.a > 0.0 {
+                    push_spine_line(
+                        out,
+                        sx0,
+                        bottom_spine_y,
+                        sx1,
+                        bottom_spine_y,
+                        bottom_c,
+                        lw_bottom,
+                    );
                 }
-            } else if spines.bottom && bottom_c.a > 0.0 {
-                push_spine_line(
-                    out,
-                    sx0,
-                    bottom_spine_y,
-                    sx1,
-                    bottom_spine_y,
-                    bottom_c,
-                    edge_lw,
-                );
             }
-            if draw_top && top_c.a > 0.0 {
-                push_spine_line(out, sx0, top_spine_y, sx1, top_spine_y, top_c, edge_lw);
+            if draw_top && lw_top > 0.0 && top_c.a > 0.0 {
+                push_spine_line(out, sx0, top_spine_y, sx1, top_spine_y, top_c, lw_top);
             }
         }
-        if sy1 > sy0 && draw_right && right_c.a > 0.0 {
+        if sy1 > sy0 && draw_right && lw_right > 0.0 && right_c.a > 0.0 {
             push_spine_line(
                 out,
                 right_spine_x,
@@ -1102,7 +1266,7 @@ fn render_axes_2d(
                 right_spine_x,
                 sy1,
                 right_c,
-                edge_lw,
+                lw_right,
             );
         }
     }
@@ -2077,6 +2241,35 @@ fn render_axes_series_and_patches(
     }
     render_shape_patches(out, &ax.patches, mapper, theme, ax.config.hatch, hatches);
     Ok(())
+}
+
+#[inline]
+fn is_bg_raster_series(series: &SeriesSpec) -> bool {
+    matches!(
+        series,
+        SeriesSpec::Image { .. }
+            | SeriesSpec::QuadMesh { .. }
+            | SeriesSpec::GeoRaster { .. }
+            | SeriesSpec::Contour { filled: true, .. }
+    )
+}
+
+fn render_span_reference_patches(
+    out: &mut String,
+    patches: &[PatchSpec],
+    mapper: &DataMapper2D<'_>,
+    theme: &Theme,
+    ax_hatch: HatchPattern,
+    hatches: &mut HatchRegistry,
+) {
+    for patch in patches {
+        if matches!(
+            patch,
+            PatchSpec::HSpan { zorder: None, .. } | PatchSpec::VSpan { zorder: None, .. }
+        ) {
+            render_single_ref_patch(out, patch, mapper, theme, ax_hatch, hatches);
+        }
+    }
 }
 
 fn render_reference_patches(

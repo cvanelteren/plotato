@@ -164,6 +164,8 @@ pub(super) fn bio_push_text(
         bbox_facecolor: None,
         bbox_edgecolor: None,
         bbox_pad: 0.0,
+        bbox_radius_pt: None,
+        bbox_linewidth: None,
     });
 }
 
@@ -246,6 +248,9 @@ pub(super) fn bio_push_line(
         markerfacecolor: None,
         markeredgecolor: None,
         markeredgewidth: None,
+        dash_pattern: None,
+        dash_offset: None,
+        capstyle: None,
         alpha,
         step,
         zorder,
@@ -3544,6 +3549,8 @@ pub fn apply_cytometry_gate(
         bbox_facecolor: Some(pill_bg),
         bbox_edgecolor: Some(gate_edge.with_alpha(0.65)),
         bbox_pad: 3.0,
+        bbox_radius_pt: None,
+        bbox_linewidth: None,
     });
 
     // 4. Optional Logicle decade ticks when Logicle transforms are active.

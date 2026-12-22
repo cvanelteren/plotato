@@ -408,7 +408,9 @@ def _parse_style_spec(spec: Any, default_name: str) -> tuple[str, dict[str, floa
     return name, params
 
 
-def _normalize_bbox_kw(bbox_kw: Mapping[str, Any] | None) -> dict[str, Any]:
+def _normalize_bbox_kw(
+    bbox_kw: Mapping[str, Any] | None, *, fontsize: float | None = None
+) -> dict[str, Any]:
     """Normalize either Plotato ``add_annotation`` style kwargs or Matplotlib ``bbox`` dicts."""
     if not bbox_kw:
         return {}
@@ -421,10 +423,18 @@ def _normalize_bbox_kw(bbox_kw: Mapping[str, Any] | None) -> dict[str, Any]:
         "bbox_facecolor",
         "bbox_edgecolor",
         "bbox_pad",
+        "bbox_radius_pt",
+        "bbox_linewidth",
     ):
         if direct_key in bbox_kw and bbox_kw[direct_key] is not None:
             val = bbox_kw[direct_key]
-            if direct_key in ("rotation_deg", "border_width", "bbox_pad"):
+            if direct_key in (
+                "rotation_deg",
+                "border_width",
+                "bbox_pad",
+                "bbox_radius_pt",
+                "bbox_linewidth",
+            ):
                 out[direct_key] = float(val)
             else:
                 out[direct_key] = _coerce_color_str(val)
@@ -437,8 +447,39 @@ def _normalize_bbox_kw(bbox_kw: Mapping[str, Any] | None) -> dict[str, Any]:
         ec = bbox_kw.get("edgecolor", bbox_kw.get("ec"))
         if ec is not None:
             out["bbox_edgecolor"] = _coerce_color_str(ec)
-    if "bbox_pad" not in out and bbox_kw.get("pad") is not None:
-        out["bbox_pad"] = float(bbox_kw["pad"])
+
+    bs_name: str | None = None
+    bs_params: dict[str, float] = {}
+    if bbox_kw.get("boxstyle") is not None:
+        bs_name, bs_params = _parse_style_spec(bbox_kw.get("boxstyle"), "square")
+
+    eff_fs = (
+        float(fontsize) if (fontsize is not None and float(fontsize) > 0.0) else 9.0
+    )
+    if "bbox_pad" not in out:
+        if bbox_kw.get("pad") is not None:
+            out["bbox_pad"] = float(bbox_kw["pad"])
+        elif "pad" in bs_params:
+            out["bbox_pad"] = max(0.0, float(bs_params["pad"]) * eff_fs)
+
+    if "bbox_radius_pt" not in out:
+        if bbox_kw.get("radius") is not None:
+            out["bbox_radius_pt"] = max(0.0, float(bbox_kw["radius"]))
+        elif bs_name is not None:
+            if bs_name in ("square", "sawtooth", "none", ""):
+                out["bbox_radius_pt"] = 0.0
+            elif bs_name in ("round", "round4", "roundtooth", "circle"):
+                if "rounding_size" in bs_params:
+                    out["bbox_radius_pt"] = max(
+                        0.0, float(bs_params["rounding_size"]) * eff_fs
+                    )
+                else:
+                    out["bbox_radius_pt"] = 0.25 * eff_fs
+
+    if "bbox_linewidth" not in out:
+        raw_lw = bbox_kw.get("linewidth", bbox_kw.get("lw"))
+        if raw_lw is not None:
+            out["bbox_linewidth"] = float(raw_lw)
 
     alpha = bbox_kw.get("alpha")
     if alpha is not None and out.get("bbox_facecolor") is not None:
@@ -1103,7 +1144,7 @@ def draw_styled_arrow(
 
     eff_alpha = max(0.0, min(1.0, float(props.get("alpha", 1.0))))
     eff_fs = _coerce_fontsize_pt(fontsize)
-    norm_bbox = _normalize_bbox_kw(bbox_kw)
+    norm_bbox = _normalize_bbox_kw(bbox_kw, fontsize=eff_fs)
 
     # Resolve shrink parameters (points, plus optional fractional 'shrink')
     shrink_a = max(0.0, float(props.get("shrinkA", props.get("shrinka", 0.0))))

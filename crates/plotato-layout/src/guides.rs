@@ -5,7 +5,8 @@ use plotato_core::{
     compute_ticks_with_spec, format_tick, format_tick_with_spec,
 };
 use plotato_style::{
-    Color, FontWeight, TextAlign, Theme, TickDirection, em_to_pt, estimate_text_size, inches_to_pt,
+    Color, FontWeight, TextAlign, Theme, TickDirection, em_to_pt, estimate_text_size_for_family,
+    inches_to_pt,
 };
 
 pub const LEGEND_SWATCH_WIDTH_PT: f64 = 14.0;
@@ -204,7 +205,12 @@ pub fn measure_colorbar(
     let mut tick_max_w = 0.0_f64;
     let mut tick_max_h = 0.0_f64;
     for t in &ticks.major {
-        let (tw, th) = estimate_text_size(&t.label, eff_tick_label_size, false);
+        let (tw, th) = estimate_text_size_for_family(
+            &t.label,
+            eff_tick_label_size,
+            false,
+            theme.primary_font_family(),
+        );
         tick_max_w = tick_max_w.max(tw);
         tick_max_h = tick_max_h.max(th);
     }
@@ -216,7 +222,14 @@ pub fn measure_colorbar(
     let label_is_bold = label_weight == Some(FontWeight::Bold);
     let (label_w, label_h) = clean_label
         .as_deref()
-        .map(|s| estimate_text_size(s, eff_label_size, label_is_bold))
+        .map(|s| {
+            estimate_text_size_for_family(
+                s,
+                eff_label_size,
+                label_is_bold,
+                theme.primary_font_family(),
+            )
+        })
         .unwrap_or((0.0, 0.0));
 
     let eff_tick_len = tick_len_pt
@@ -622,6 +635,13 @@ pub struct MeasuredLegend {
     pub box_width: f64,
     pub box_height: f64,
     pub pad_pt: f64,
+    pub col_gap_pt: f64,
+    pub box_pad_x_pt: f64,
+    pub box_pad_y_pt: f64,
+    pub columnspacing_pt: Option<f64>,
+    pub custom_pad_pt: Option<f64>,
+    pub bbox_to_anchor: Option<[f64; 2]>,
+    pub bbox_to_anchor_size: Option<[f64; 2]>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -642,13 +662,24 @@ pub fn measure_legend(
     frame_alpha: Option<f32>,
     fancybox: Option<bool>,
     shadow: bool,
+    columnspacing_pt: Option<f64>,
+    custom_pad_pt: Option<f64>,
+    bbox_to_anchor: Option<[f64; 2]>,
+    bbox_to_anchor_size: Option<[f64; 2]>,
     theme: &Theme,
 ) -> MeasuredLegend {
     let fs = fontsize
         .filter(|s| s.is_finite() && *s > 0.0)
         .unwrap_or(theme.legend_fontsize);
     let frameon_val = frameon.unwrap_or(theme.legend_frameon);
-    let pad_pt = em_to_pt(theme.panel_pad_em, theme.font_size);
+    let valid_col_gap = columnspacing_pt.filter(|v| v.is_finite() && *v >= 0.0);
+    let valid_pad = custom_pad_pt.filter(|v| v.is_finite() && *v >= 0.0);
+    let col_gap_pt = valid_col_gap.unwrap_or(LEGEND_COL_GAP_PT);
+    let box_pad_x_pt = valid_pad.unwrap_or(LEGEND_PAD_X_PT);
+    let box_pad_y_pt = valid_pad.unwrap_or(LEGEND_PAD_Y_PT);
+    let pad_pt = valid_pad.unwrap_or_else(|| em_to_pt(theme.panel_pad_em, theme.font_size));
+    let valid_anchor = bbox_to_anchor.filter(|[ax, ay]| ax.is_finite() && ay.is_finite());
+    let valid_anchor_size = bbox_to_anchor_size.filter(|[aw, ah]| aw.is_finite() && ah.is_finite());
 
     let mut ordered_entries = entries.to_vec();
     if alphabetize {
@@ -685,7 +716,8 @@ pub fn measure_legend(
         } else {
             i % cols.max(1)
         };
-        let (lw, lh) = estimate_text_size(&entry.label, fs, false);
+        let (lw, lh) =
+            estimate_text_size_for_family(&entry.label, fs, false, theme.primary_font_family());
         col_label_widths[c] = col_label_widths[c].max(lw);
         item_widths.push(LEGEND_SWATCH_WIDTH_PT + LEGEND_SWATCH_GAP_PT + lw);
         max_label_h = max_label_h.max(lh);
@@ -704,8 +736,7 @@ pub fn measure_legend(
     let entries_w = if col_widths.is_empty() {
         0.0
     } else {
-        col_widths.iter().sum::<f64>()
-            + (col_widths.len().saturating_sub(1) as f64) * LEGEND_COL_GAP_PT
+        col_widths.iter().sum::<f64>() + (col_widths.len().saturating_sub(1) as f64) * col_gap_pt
     };
     let entries_h = if nrows == 0 {
         0.0
@@ -719,7 +750,7 @@ pub fn measure_legend(
         .map(ToOwned::to_owned);
     let (title_w, title_h) = clean_title
         .as_deref()
-        .map(|t| estimate_text_size(t, fs, true))
+        .map(|t| estimate_text_size_for_family(t, fs, true, theme.primary_font_family()))
         .unwrap_or((0.0, 0.0));
     let title_total_h = if clean_title.is_some() {
         title_h + if nrows > 0 { LEGEND_TITLE_GAP_PT } else { 0.0 }
@@ -733,8 +764,8 @@ pub fn measure_legend(
         (0.0, 0.0)
     } else {
         (
-            2.0 * LEGEND_PAD_X_PT + content_w,
-            2.0 * LEGEND_PAD_Y_PT + content_h,
+            2.0 * box_pad_x_pt + content_w,
+            2.0 * box_pad_y_pt + content_h,
         )
     };
 
@@ -765,6 +796,13 @@ pub fn measure_legend(
         box_width,
         box_height,
         pad_pt,
+        col_gap_pt,
+        box_pad_x_pt,
+        box_pad_y_pt,
+        columnspacing_pt: valid_col_gap,
+        custom_pad_pt: valid_pad,
+        bbox_to_anchor: valid_anchor,
+        bbox_to_anchor_size: valid_anchor_size,
     }
 }
 
@@ -773,59 +811,84 @@ pub fn layout_legend(measured: &MeasuredLegend, anchor_rect: Rect, theme: &Theme
     let h = measured.box_height;
     let inset = LEGEND_INNER_INSET_PT;
 
-    let (x, y) = match measured.loc {
-        LegendLocation::UpperRight => (anchor_rect.right() - inset - w, anchor_rect.y + inset),
-        LegendLocation::UpperLeft => (anchor_rect.x + inset, anchor_rect.y + inset),
-        LegendLocation::LowerLeft => (anchor_rect.x + inset, anchor_rect.bottom() - inset - h),
-        LegendLocation::LowerRight => (
-            anchor_rect.right() - inset - w,
-            anchor_rect.bottom() - inset - h,
-        ),
-        LegendLocation::UpperCenter => (anchor_rect.center_x() - 0.5 * w, anchor_rect.y + inset),
-        LegendLocation::LowerCenter => (
-            anchor_rect.center_x() - 0.5 * w,
-            anchor_rect.bottom() - inset - h,
-        ),
-        LegendLocation::CenterLeft => (anchor_rect.x + inset, anchor_rect.center_y() - 0.5 * h),
-        LegendLocation::CenterRight => (
-            anchor_rect.right() - inset - w,
-            anchor_rect.center_y() - 0.5 * h,
-        ),
-        LegendLocation::Center => (
-            anchor_rect.center_x() - 0.5 * w,
-            anchor_rect.center_y() - 0.5 * h,
-        ),
-        LegendLocation::OuterTop => {
-            let x = match measured.align {
-                GuideAlign::Start => anchor_rect.x,
-                GuideAlign::Center => anchor_rect.center_x() - 0.5 * w,
-                GuideAlign::End => anchor_rect.right() - w,
-            };
-            (x, anchor_rect.y - measured.pad_pt - h)
+    let (x, y) = if let Some([ax_x, ax_y]) = measured.bbox_to_anchor {
+        let [aw, ah] = measured.bbox_to_anchor_size.unwrap_or([0.0, 0.0]);
+        let tx = anchor_rect.x + ax_x * anchor_rect.width;
+        let tw = aw * anchor_rect.width;
+        let th = ah * anchor_rect.height;
+        let ty = anchor_rect.bottom() - (ax_y + ah) * anchor_rect.height;
+        match measured.loc {
+            LegendLocation::UpperLeft => (tx, ty),
+            LegendLocation::UpperCenter | LegendLocation::OuterBottom => (tx + 0.5 * (tw - w), ty),
+            LegendLocation::UpperRight => (tx + tw - w, ty),
+            LegendLocation::CenterLeft | LegendLocation::OuterRight => (tx, ty + 0.5 * (th - h)),
+            LegendLocation::Center => (tx + 0.5 * (tw - w), ty + 0.5 * (th - h)),
+            LegendLocation::CenterRight | LegendLocation::OuterLeft => {
+                (tx + tw - w, ty + 0.5 * (th - h))
+            }
+            LegendLocation::LowerLeft => (tx, ty + th - h),
+            LegendLocation::LowerCenter | LegendLocation::OuterTop => {
+                (tx + 0.5 * (tw - w), ty + th - h)
+            }
+            LegendLocation::LowerRight => (tx + tw - w, ty + th - h),
         }
-        LegendLocation::OuterBottom => {
-            let x = match measured.align {
-                GuideAlign::Start => anchor_rect.x,
-                GuideAlign::Center => anchor_rect.center_x() - 0.5 * w,
-                GuideAlign::End => anchor_rect.right() - w,
-            };
-            (x, anchor_rect.bottom() + measured.pad_pt)
-        }
-        LegendLocation::OuterLeft => {
-            let y = match measured.align {
-                GuideAlign::Start => anchor_rect.y,
-                GuideAlign::Center => anchor_rect.center_y() - 0.5 * h,
-                GuideAlign::End => anchor_rect.bottom() - h,
-            };
-            (anchor_rect.x - measured.pad_pt - w, y)
-        }
-        LegendLocation::OuterRight => {
-            let y = match measured.align {
-                GuideAlign::Start => anchor_rect.y,
-                GuideAlign::Center => anchor_rect.center_y() - 0.5 * h,
-                GuideAlign::End => anchor_rect.bottom() - h,
-            };
-            (anchor_rect.right() + measured.pad_pt, y)
+    } else {
+        match measured.loc {
+            LegendLocation::UpperRight => (anchor_rect.right() - inset - w, anchor_rect.y + inset),
+            LegendLocation::UpperLeft => (anchor_rect.x + inset, anchor_rect.y + inset),
+            LegendLocation::LowerLeft => (anchor_rect.x + inset, anchor_rect.bottom() - inset - h),
+            LegendLocation::LowerRight => (
+                anchor_rect.right() - inset - w,
+                anchor_rect.bottom() - inset - h,
+            ),
+            LegendLocation::UpperCenter => {
+                (anchor_rect.center_x() - 0.5 * w, anchor_rect.y + inset)
+            }
+            LegendLocation::LowerCenter => (
+                anchor_rect.center_x() - 0.5 * w,
+                anchor_rect.bottom() - inset - h,
+            ),
+            LegendLocation::CenterLeft => (anchor_rect.x + inset, anchor_rect.center_y() - 0.5 * h),
+            LegendLocation::CenterRight => (
+                anchor_rect.right() - inset - w,
+                anchor_rect.center_y() - 0.5 * h,
+            ),
+            LegendLocation::Center => (
+                anchor_rect.center_x() - 0.5 * w,
+                anchor_rect.center_y() - 0.5 * h,
+            ),
+            LegendLocation::OuterTop => {
+                let x = match measured.align {
+                    GuideAlign::Start => anchor_rect.x,
+                    GuideAlign::Center => anchor_rect.center_x() - 0.5 * w,
+                    GuideAlign::End => anchor_rect.right() - w,
+                };
+                (x, anchor_rect.y - measured.pad_pt - h)
+            }
+            LegendLocation::OuterBottom => {
+                let x = match measured.align {
+                    GuideAlign::Start => anchor_rect.x,
+                    GuideAlign::Center => anchor_rect.center_x() - 0.5 * w,
+                    GuideAlign::End => anchor_rect.right() - w,
+                };
+                (x, anchor_rect.bottom() + measured.pad_pt)
+            }
+            LegendLocation::OuterLeft => {
+                let y = match measured.align {
+                    GuideAlign::Start => anchor_rect.y,
+                    GuideAlign::Center => anchor_rect.center_y() - 0.5 * h,
+                    GuideAlign::End => anchor_rect.bottom() - h,
+                };
+                (anchor_rect.x - measured.pad_pt - w, y)
+            }
+            LegendLocation::OuterRight => {
+                let y = match measured.align {
+                    GuideAlign::Start => anchor_rect.y,
+                    GuideAlign::Center => anchor_rect.center_y() - 0.5 * h,
+                    GuideAlign::End => anchor_rect.bottom() - h,
+                };
+                (anchor_rect.right() + measured.pad_pt, y)
+            }
         }
     };
 
@@ -838,10 +901,14 @@ pub fn layout_legend_in_box(
     box_rect: Rect,
     theme: &Theme,
 ) -> LegendLayout {
+    let pad_x = measured.box_pad_x_pt;
+    let pad_y = measured.box_pad_y_pt;
+    let col_gap = measured.col_gap_pt;
+
     let title = measured.title.as_ref().map(|t| PositionedText {
         text: t.clone(),
         x: box_rect.center_x(),
-        y: box_rect.y + LEGEND_PAD_Y_PT + 0.5 * measured.title_h,
+        y: box_rect.y + pad_y + 0.5 * measured.title_h,
         font_size: measured.fontsize,
         weight: FontWeight::Bold,
         color: theme.label_color,
@@ -852,10 +919,10 @@ pub fn layout_legend_in_box(
     let cols = measured.ncols.max(1);
     let nrows = measured.nrows.max(1);
     let mut col_offsets = Vec::with_capacity(measured.col_widths.len());
-    let mut cur_x = box_rect.x + LEGEND_PAD_X_PT;
+    let mut cur_x = box_rect.x + pad_x;
     for &cw in &measured.col_widths {
         col_offsets.push(cur_x);
-        cur_x += cw + LEGEND_COL_GAP_PT;
+        cur_x += cw + col_gap;
     }
 
     // Group entry indices by row to support centered ragged rows
@@ -871,12 +938,12 @@ pub fn layout_legend_in_box(
         }
     }
 
-    let content_w = (box_rect.width - 2.0 * LEGEND_PAD_X_PT).max(0.0);
+    let content_w = (box_rect.width - 2.0 * pad_x).max(0.0);
     let mut items = Vec::with_capacity(measured.entries.len());
     for (r, row_list) in rows_entries.iter().enumerate() {
         let is_ragged = row_list.len() < cols;
         let item_y = box_rect.y
-            + LEGEND_PAD_Y_PT
+            + pad_y
             + measured.title_total_h
             + r as f64 * (measured.row_height + LEGEND_ROW_GAP_PT);
 
@@ -885,8 +952,8 @@ pub fn layout_legend_in_box(
                 .iter()
                 .map(|&(idx, _)| measured.item_widths.get(idx).copied().unwrap_or(0.0))
                 .sum::<f64>()
-                + (row_list.len().saturating_sub(1) as f64) * LEGEND_COL_GAP_PT;
-            let mut rx = box_rect.x + LEGEND_PAD_X_PT + 0.5 * (content_w - row_w).max(0.0);
+                + (row_list.len().saturating_sub(1) as f64) * col_gap;
+            let mut rx = box_rect.x + pad_x + 0.5 * (content_w - row_w).max(0.0);
             for &(idx, _) in row_list {
                 let entry = &measured.entries[idx];
                 let swatch_rect = Rect::new(
@@ -906,15 +973,12 @@ pub fn layout_legend_in_box(
                     edgecolor: entry.edgecolor,
                     hatch: entry.hatch,
                 });
-                rx += measured.item_widths.get(idx).copied().unwrap_or(0.0) + LEGEND_COL_GAP_PT;
+                rx += measured.item_widths.get(idx).copied().unwrap_or(0.0) + col_gap;
             }
         } else {
             for &(idx, c) in row_list {
                 let entry = &measured.entries[idx];
-                let item_x = col_offsets
-                    .get(c)
-                    .copied()
-                    .unwrap_or(box_rect.x + LEGEND_PAD_X_PT);
+                let item_x = col_offsets.get(c).copied().unwrap_or(box_rect.x + pad_x);
                 let swatch_rect = Rect::new(
                     item_x,
                     item_y + 0.5 * (measured.row_height - measured.swatch_height),
@@ -947,5 +1011,9 @@ pub fn layout_legend_in_box(
         fontsize: measured.fontsize,
         fancybox: measured.fancybox,
         shadow: measured.shadow,
+        columnspacing_pt: measured.columnspacing_pt,
+        pad_pt: measured.custom_pad_pt,
+        bbox_to_anchor: measured.bbox_to_anchor,
+        bbox_to_anchor_size: measured.bbox_to_anchor_size,
     }
 }

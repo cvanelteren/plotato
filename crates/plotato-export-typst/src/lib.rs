@@ -2533,6 +2533,8 @@ mod tests {
             bbox_facecolor: None,
             bbox_edgecolor: None,
             bbox_pad: 0.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
         });
 
         fig.axes_mut(1).unwrap().series.push(SeriesSpec::QuadMesh {
@@ -2618,6 +2620,10 @@ mod tests {
             align: plotato_core::GuideAlign::Center,
             fancybox: None,
             shadow: false,
+            columnspacing_pt: None,
+            pad_pt: None,
+            bbox_to_anchor: None,
+            bbox_to_anchor_size: None,
         });
 
         fig
@@ -2733,6 +2739,9 @@ mod tests {
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
         twin.set_ylabel(r"Twin $\sigma$");
         let ax0 = fig.axes_mut(0).unwrap();
@@ -2772,6 +2781,9 @@ mod tests {
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
 
         // Panel 2: Pie
@@ -2886,6 +2898,9 @@ mod tests {
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
         ax0.insets.push(InsetSpec {
             bounds_frac: [0.55, 0.55, 0.38, 0.35],
@@ -2970,6 +2985,9 @@ mod tests {
                 markerfacecolor: None,
                 markeredgecolor: None,
                 markeredgewidth: None,
+                dash_pattern: None,
+                dash_offset: None,
+                capstyle: None,
             });
         }
         {
@@ -3017,6 +3035,8 @@ mod tests {
                 bbox_facecolor: None,
                 bbox_edgecolor: None,
                 bbox_pad: 0.0,
+                bbox_radius_pt: None,
+                bbox_linewidth: None,
             });
         }
 
@@ -3231,6 +3251,8 @@ mod tests {
             bbox_facecolor: Some(Color::from_hex("#f0f0f0").unwrap()),
             bbox_edgecolor: None,
             bbox_pad: 2.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
         });
 
         fig.axes_mut(1).unwrap().add_series(SeriesSpec::QuadMesh {
@@ -3320,6 +3342,8 @@ mod tests {
             bbox_facecolor: None,
             bbox_edgecolor: None,
             bbox_pad: 0.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
         });
 
         let typst_src = render_typst(&fig).expect("Typst source should render");

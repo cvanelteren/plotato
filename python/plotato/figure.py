@@ -2626,6 +2626,21 @@ class Figure:
     ) -> Figure:
         """Set or clear the figure suptitle."""
         self._handle.set_suptitle(None if title is None else str(title))
+        st_ov: dict[str, Any] = {}
+        eff_fs = fontsize if fontsize is not None else size
+        if eff_fs is not None:
+            fs_pt = _axes_mod._coerce_fontsize_pt(eff_fs)
+            if fs_pt is not None:
+                st_ov["suptitle_size"] = fs_pt
+        eff_wt = fontweight if fontweight is not None else weight
+        if eff_wt is not None:
+            st_ov["suptitle_weight"] = str(eff_wt)
+        if pad is not None:
+            st_ov["suptitle_pad"] = float(
+                units(pad, numeric="pt", dest="pt", fontsize=float(rc["font.size"]))
+            )
+        if st_ov:
+            self._handle.set_theme_override(st_ov)
         return self
 
     def _get_border_axes(
@@ -2823,6 +2838,57 @@ class Figure:
         ):
             if _abc_v is not None and _abc_k not in axes_kwargs:
                 axes_kwargs[_abc_k] = _abc_v
+
+        theme_ov: dict[str, Any] = {}
+        if suptitlesize is not None:
+            st_fs = _axes_mod._coerce_fontsize_pt(suptitlesize)
+            if st_fs is not None:
+                theme_ov["suptitle_size"] = st_fs
+        if suptitleweight is not None:
+            theme_ov["suptitle_weight"] = str(suptitleweight)
+        if suptitlepad is not None:
+            theme_ov["suptitle_pad"] = float(
+                units(
+                    suptitlepad,
+                    numeric="pt",
+                    dest="pt",
+                    fontsize=float(rc["font.size"]),
+                )
+            )
+        if abcsize is not None:
+            abc_fs = _axes_mod._coerce_fontsize_pt(abcsize)
+            if abc_fs is not None:
+                theme_ov["abc_size"] = abc_fs
+        if abcweight is not None:
+            theme_ov["abc_weight"] = str(abcweight)
+        if abccolor is not None:
+            abc_col = _coerce_color_arg(abccolor)
+            if abc_col is not None:
+                theme_ov["abc_color"] = abc_col
+        if axs is None:
+            if axes_kwargs.get("titleweight") is not None:
+                theme_ov["title_weight"] = str(axes_kwargs["titleweight"])
+            if axes_kwargs.get("titlecolor") is not None:
+                t_col = _coerce_color_arg(axes_kwargs["titlecolor"])
+                if t_col is not None:
+                    theme_ov["title_color"] = t_col
+            if axes_kwargs.get("titlesize") is not None:
+                t_fs = _axes_mod._coerce_fontsize_pt(axes_kwargs["titlesize"])
+                if t_fs is not None:
+                    theme_ov["title_size"] = t_fs
+            if axes_kwargs.get("labelpad") is not None:
+                theme_ov["label_pad"] = float(
+                    units(
+                        axes_kwargs["labelpad"],
+                        numeric="pt",
+                        dest="pt",
+                        fontsize=float(rc["font.size"]),
+                    )
+                )
+            if axes_kwargs.get("gridlinestyle") is not None:
+                theme_ov["grid_linestyle"] = str(axes_kwargs["gridlinestyle"])
+        if theme_ov:
+            self._handle.set_theme_override(theme_ov)
 
         if align_row_titles is not None:
             self._handle.set_align_row_titles(bool(align_row_titles))
@@ -4831,7 +4897,13 @@ class Figure:
         fancybox: bool | None = None,
         shadow: bool | None = None,
         align: str | None = None,
+        columnspacing: float | str | None = None,
+        pad: float | str | None = None,
+        bbox_to_anchor: tuple[float, float]
+        | tuple[float, float, float, float]
+        | None = None,
         queue: bool = False,
+        **extra_kwargs: Any,
     ) -> Figure:
         """Add a figure-level or spanning legend across one or more subplots.
 
@@ -4895,6 +4967,36 @@ class Figure:
         if entries is not None:
             self._last_legend_entries = entries
 
+        eff_leg_fs = (
+            float(fontsize)
+            if fontsize is not None
+            else float(rc.get("legend.fontsize", rc["font.size"]))
+        )
+        eff_colspacing: float | None = None
+        if columnspacing is not None:
+            eff_colspacing = float(
+                units(columnspacing, numeric="em", dest="pt", fontsize=eff_leg_fs)
+            )
+        eff_pad = _coerce_spacing_pt(pad)
+        eff_bbox_anchor: tuple[float, float] | None = None
+        eff_bbox_anchor_size: tuple[float, float] | None = None
+        if bbox_to_anchor is not None:
+            if isinstance(bbox_to_anchor, (tuple, list, np.ndarray)):
+                arr_ba = list(bbox_to_anchor)
+                if len(arr_ba) == 2:
+                    eff_bbox_anchor = (float(arr_ba[0]), float(arr_ba[1]))
+                elif len(arr_ba) == 4:
+                    eff_bbox_anchor = (float(arr_ba[0]), float(arr_ba[1]))
+                    eff_bbox_anchor_size = (float(arr_ba[2]), float(arr_ba[3]))
+                else:
+                    raise ValueError(
+                        f"bbox_to_anchor must be a 2-tuple or 4-tuple, got length {len(arr_ba)}"
+                    )
+            else:
+                raise TypeError(
+                    f"bbox_to_anchor must be a 2-tuple or 4-tuple, got {type(bbox_to_anchor).__name__}"
+                )
+
         leg_kw: dict[str, Any] = {
             "loc": loc,
             "title": title,
@@ -4915,6 +5017,10 @@ class Figure:
             "fancybox": bool(fancybox) if fancybox is not None else None,
             "shadow": bool(shadow) if shadow is not None else None,
             "align": str(align) if align is not None else None,
+            "columnspacing": eff_colspacing,
+            "pad": eff_pad,
+            "bbox_to_anchor": eff_bbox_anchor,
+            "bbox_to_anchor_size": eff_bbox_anchor_size,
         }
         target_key = (target_kind, axes_id, r0, r1, c0, c1)
         self._handle_legend_queue(
@@ -5541,7 +5647,13 @@ class Figure:
             bboxcolor=bboxcolor,
             bboxalpha=bboxalpha,
             bboxpad=bboxpad,
+            fontsize=eff_fs,
         )
+        fig_style_kw = {
+            k: v
+            for k, v in style_kw.items()
+            if k not in ("bbox_radius_pt", "bbox_linewidth")
+        }
         self._handle.add_figure_annotation(
             str(s),
             float(x),
@@ -5552,7 +5664,7 @@ class Figure:
             valign=eff_valign,
             font_weight=str(eff_weight) if eff_weight is not None else None,
             linespacing=float(linespacing) if linespacing is not None else None,
-            **style_kw,
+            **fig_style_kw,
         )
         txt_proxy = _axes_mod._TextProxy(
             str(s),
@@ -5645,11 +5757,32 @@ class Figure:
                     override_fc = str(coerced_fc)
                     has_fc_override = True
 
+        is_tight_bbox = (
+            isinstance(bbox_inches, str) and bbox_inches.strip().lower() == "tight"
+        )
+        orig_spec_json: str | None = None
         prev_fc_override: str | None = None
+        if is_tight_bbox:
+            self._flush_guide_queue()
+            orig_spec_json = self._handle.to_json()
         if has_fc_override:
             prev_fc_override = self._handle.get_figure_facecolor_override()
-            self._handle.set_figure_facecolor_override(override_fc)
+
         try:
+            if is_tight_bbox:
+                pad_pt = max(
+                    0.0,
+                    (0.1 if pad_inches is None else float(pad_inches)) * 72.0,
+                )
+                self._handle.set_grid_spacing(
+                    left_pad_pt=pad_pt,
+                    right_pad_pt=pad_pt,
+                    top_pad_pt=pad_pt,
+                    bottom_pad_pt=pad_pt,
+                    outer_pad_pt=pad_pt,
+                )
+            if has_fc_override:
+                self._handle.set_figure_facecolor_override(override_fc)
             if fmt == "svg":
                 payload: str | bytes = self.to_svg(backend=backend)
             elif fmt == "pdf":
@@ -5672,6 +5805,8 @@ class Figure:
                     f"Unsupported export {label}; expected .svg, .pdf, .png, .html, .typ, or .json"
                 )
         finally:
+            if orig_spec_json is not None:
+                self._handle.restore_from_json(orig_spec_json)
             if has_fc_override:
                 self._handle.set_figure_facecolor_override(prev_fc_override)
 
@@ -8009,8 +8144,10 @@ def subplots(
     if custom_cycle_colors:
         for _ax in fig._axes:
             _ax.set_prop_cycle(custom_cycle_colors)
-    if sx_lvl is not None or sy_lvl is not None:
-        handle.set_share_levels(sx_lvl, sy_lvl)
+    eff_sx_lvl = None if (sx_lvl == 0 and spx) else sx_lvl
+    eff_sy_lvl = None if (sy_lvl == 0 and spy) else sy_lvl
+    if eff_sx_lvl is not None or eff_sy_lvl is not None:
+        handle.set_share_levels(eff_sx_lvl, eff_sy_lvl)
 
     eff_wspace = (
         wspace

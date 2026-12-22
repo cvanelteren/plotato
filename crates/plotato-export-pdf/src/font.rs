@@ -701,6 +701,8 @@ pub(crate) fn draw_annotation_styled(
     bbox_facecolor: Option<Color>,
     bbox_edgecolor: Option<Color>,
     bbox_pad: f64,
+    bbox_radius_pt: Option<f64>,
+    bbox_linewidth: Option<f64>,
     axes_linewidth: f64,
 ) {
     let lines = parse_mathtext_lines(text);
@@ -750,7 +752,30 @@ pub(crate) fn draw_annotation_styled(
         let bh = (total_h + 2.0 * pad).max(0.0);
         if let Some(kr) = KRect::from_xywh(bx as f32, by as f32, bw as f32, bh as f32) {
             let mut pb = PathBuilder::new();
-            pb.push_rect(kr);
+            let rad = bbox_radius_pt
+                .filter(|v| v.is_finite() && *v > 0.0)
+                .map(|v| v.min(0.5 * bw.min(bh)))
+                .unwrap_or(0.0);
+            if rad > 0.0 {
+                let x0 = bx as f32;
+                let y0 = by as f32;
+                let x1 = (bx + bw) as f32;
+                let y1 = (by + bh) as f32;
+                let r = rad as f32;
+                let c = r * 0.55228475_f32;
+                pb.move_to(x0 + r, y0);
+                pb.line_to(x1 - r, y0);
+                pb.cubic_to(x1 - r + c, y0, x1, y0 + r - c, x1, y0 + r);
+                pb.line_to(x1, y1 - r);
+                pb.cubic_to(x1, y1 - r + c, x1 - r + c, y1, x1 - r, y1);
+                pb.line_to(x0 + r, y1);
+                pb.cubic_to(x0 + r - c, y1, x0, y1 - r + c, x0, y1 - r);
+                pb.line_to(x0, y0 + r);
+                pb.cubic_to(x0, y0 + r - c, x0 + r - c, y0, x0 + r, y0);
+                pb.close();
+            } else {
+                pb.push_rect(kr);
+            }
             if let Some(path) = pb.finish() {
                 let fill = bbox_facecolor.filter(|c| c.a > 0.0).map(|c| {
                     let [r8, g8, b8, _] = c.to_rgba8();
@@ -761,19 +786,26 @@ pub(crate) fn draw_annotation_styled(
                         rule: FillRule::NonZero,
                     }
                 });
-                let stroke = bbox_edgecolor.filter(|c| c.a > 0.0).map(|c| {
-                    let [r8, g8, b8, _] = c.to_rgba8();
-                    Stroke {
-                        paint: rgb::Color::new(r8, g8, b8).into(),
-                        width: axes_linewidth.max(0.6) as f32,
-                        miter_limit: 10.0,
-                        line_cap: LineCap::Square,
-                        line_join: LineJoin::Miter,
-                        opacity: NormalizedF32::new(c.a.clamp(0.0, 1.0))
-                            .unwrap_or(NormalizedF32::ONE),
-                        dash: None,
-                    }
-                });
+                let eff_bbox_lw = bbox_linewidth
+                    .filter(|v| v.is_finite() && *v >= 0.0)
+                    .unwrap_or_else(|| axes_linewidth.max(0.6));
+                let stroke = if eff_bbox_lw > 0.0 {
+                    bbox_edgecolor.filter(|c| c.a > 0.0).map(|c| {
+                        let [r8, g8, b8, _] = c.to_rgba8();
+                        Stroke {
+                            paint: rgb::Color::new(r8, g8, b8).into(),
+                            width: eff_bbox_lw as f32,
+                            miter_limit: 10.0,
+                            line_cap: LineCap::Square,
+                            line_join: LineJoin::Miter,
+                            opacity: NormalizedF32::new(c.a.clamp(0.0, 1.0))
+                                .unwrap_or(NormalizedF32::ONE),
+                            dash: None,
+                        }
+                    })
+                } else {
+                    None
+                };
                 if fill.is_some() || stroke.is_some() {
                     surface.set_fill(fill);
                     surface.set_stroke(stroke);

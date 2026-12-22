@@ -1,14 +1,14 @@
 {
   "counts": {
-    "python_top": 374,
+    "python_top": 375,
     "python_figure": 47,
     "python_axes": 292,
     "projections": 10,
-    "python_total": 723,
+    "python_total": 724,
     "rust": 269,
     "julia": 131,
     "c_abi": 125,
-    "all": 1248
+    "all": 1249
   },
   "python": {
     "top_level": [
@@ -1863,6 +1863,30 @@
         "icon": ""
       },
       {
+        "slug": "plt-funcformatter",
+        "symbol": "plt.FuncFormatter",
+        "name": "FuncFormatter",
+        "lang": "python",
+        "section": "Python top-level",
+        "group": "Ticks & formatters",
+        "kind": "class",
+        "signature": "plt.FuncFormatter(func)",
+        "full_signature": "plt.FuncFormatter(func)",
+        "desc": "Matplotlib-compatible tick formatter wrapping a callable `func(x, pos)` or `func(x)`.",
+        "full_desc": "Matplotlib-compatible tick formatter wrapping a callable `func(x, pos)` or `func(x)`.",
+        "params": [
+          {
+            "name": "func",
+            "type": "Callable[..., str]",
+            "default": "",
+            "desc": ""
+          }
+        ],
+        "returns": "None",
+        "example": "import plotato as plt\n\nresult = plt.FuncFormatter(func)",
+        "icon": ""
+      },
+      {
         "slug": "plt-funcscale",
         "symbol": "plt.FuncScale",
         "name": "FuncScale",
@@ -2959,22 +2983,46 @@
         "section": "Python top-level",
         "group": "Ticks & formatters",
         "kind": "class",
-        "signature": "plt.MaxNLocator(nbins=7, steps=(1.0, 2.0, 2.5, 5.0, 10.0))",
-        "full_signature": "plt.MaxNLocator(nbins=7, steps=(1.0, 2.0, 2.5, 5.0, 10.0))",
+        "signature": "plt.MaxNLocator(nbins=7, steps=None, integer=False, symmetric=False, prune=None, min_n_ticks=2)",
+        "full_signature": "plt.MaxNLocator(nbins=7, steps=None, integer=False, symmetric=False, prune=None, min_n_ticks=2)",
         "desc": "Wilkinson-style nice-number tick locator targeting at most `nbins` intervals.",
         "full_desc": "Wilkinson-style nice-number tick locator targeting at most `nbins` intervals.\n\nChooses readable major tick locations targeting at most nbins intervals across the axis range. Pass an instance to ax.format via xlocator or ylocator.",
         "params": [
           {
             "name": "nbins",
-            "type": "int",
+            "type": "int | str",
             "default": "7",
             "desc": "Maximum number of intervals between major ticks."
           },
           {
             "name": "steps",
-            "type": "Sequence[float]",
-            "default": "(1.0, 2.0, 2.5, 5.0, 10.0)",
+            "type": "Sequence[float] | None",
+            "default": "None",
             "desc": "Allowed normalized step mantissas used to select clean tick intervals."
+          },
+          {
+            "name": "integer",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          },
+          {
+            "name": "symmetric",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
+          },
+          {
+            "name": "prune",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "min_n_ticks",
+            "type": "int",
+            "default": "2",
+            "desc": ""
           }
         ],
         "returns": "None",
@@ -23892,7 +23940,7 @@
         "group": "Figure method",
         "kind": "method",
         "signature": "fig.legend(*args, loc='b', handles=None, labels=None, span=None, row=None, col=None, rows=None, cols, ...)",
-        "full_signature": "fig.legend(*args, loc='b', handles=None, labels=None, span=None, row=None, col=None, rows=None, cols=None, ax=None, title=None, ncols=None, ncol=None, frame=None, frameon=None, fontsize=None, axes_ids=None, order=None, center=None, alphabetize=None, reverse=None, facecolor=None, edgecolor=None, frame_alpha=None, framealpha=None, fancybox=None, shadow=None, align=None, queue=False)",
+        "full_signature": "fig.legend(*args, loc='b', handles=None, labels=None, span=None, row=None, col=None, rows=None, cols=None, ax=None, title=None, ncols=None, ncol=None, frame=None, frameon=None, fontsize=None, axes_ids=None, order=None, center=None, alphabetize=None, reverse=None, facecolor=None, edgecolor=None, frame_alpha=None, framealpha=None, fancybox=None, shadow=None, align=None, columnspacing=None, pad=None, bbox_to_anchor=None, queue=False, **extra_kwargs)",
         "desc": "Add a figure-level or spanning legend across one or more subplots.",
         "full_desc": "Add a figure-level or spanning legend, supporting `handles`, tuple handles, and `queue=True`.\n\nPlaces a shared legend at the figure margin or spanning specific grid rows and columns. Collects labeled artists automatically from target subplots or uses explicit `handles` and `labels`.",
         "params": [
@@ -24065,10 +24113,34 @@
             "desc": "Horizontal alignment of the legend title and entries."
           },
           {
+            "name": "columnspacing",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "pad",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "bbox_to_anchor",
+            "type": "tuple[float, float] | tuple[float, float, flo...",
+            "default": "None",
+            "desc": ""
+          },
+          {
             "name": "queue",
             "type": "bool",
             "default": "False",
             "desc": "Queue legend entries across multiple calls before finalizing layout when `True`."
+          },
+          {
+            "name": "**extra_kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": ""
           }
         ],
         "returns": "Figure This figure for chaining. Example >>> fig, axs = plt.subplots(1, 2) >>> axs[0].plot(x, y, label=\"Model\"); fig.legend(loc=\"b\", ncols=2)",
@@ -25353,7 +25425,7 @@
         "group": "Formatting & axes state",
         "kind": "method",
         "signature": "ax.add_legend(*args, loc=None, handles=None, labels=None, title=None, ncols=None, ncol=None, frame=None, ...)",
-        "full_signature": "ax.add_legend(*args, loc=None, handles=None, labels=None, title=None, ncols=None, ncol=None, frame=None, frameon=None, fontsize=None, order=None, center=None, alphabetize=None, reverse=None, facecolor=None, edgecolor=None, framealpha=None, frame_alpha=None, fancybox=None, shadow=None, align=None, queue=False, lw=None, linewidth=None, columnspacing=None, handlelength=None, handleheight=None, handletextpad=None, borderpad=None, labelspacing=None, pad=None, handler_map=None, **extra_kwargs)",
+        "full_signature": "ax.add_legend(*args, loc=None, handles=None, labels=None, title=None, ncols=None, ncol=None, frame=None, frameon=None, fontsize=None, order=None, center=None, alphabetize=None, reverse=None, facecolor=None, edgecolor=None, framealpha=None, frame_alpha=None, fancybox=None, shadow=None, align=None, queue=False, lw=None, linewidth=None, columnspacing=None, handlelength=None, handleheight=None, handletextpad=None, borderpad=None, labelspacing=None, pad=None, bbox_to_anchor=None, handler_map=None, **extra_kwargs)",
         "desc": "Add an inset or outer axes-level legend.",
         "full_desc": "Add an axes-level legend, optionally accepting `(labels,)`, `(handles,)`, `(handles, labels)`, tuple handles, and `queue=True`.\n\nAdd a legend to the axes using explicit handles, labels, or labeled artists already on the axes. Set queue=True to accumulate entries across multiple plotting calls before rendering.",
         "params": [
@@ -25503,7 +25575,7 @@
           },
           {
             "name": "columnspacing",
-            "type": "float | None",
+            "type": "float | str | None",
             "default": "None",
             "desc": "Spacing between legend columns in font-size units."
           },
@@ -25542,6 +25614,12 @@
             "type": "float | str | None",
             "default": "None",
             "desc": "Outer margin separating the legend box from the axes edge."
+          },
+          {
+            "name": "bbox_to_anchor",
+            "type": "tuple[float, float] | tuple[float, float, flo...",
+            "default": "None",
+            "desc": ""
           },
           {
             "name": "handler_map",
@@ -27500,11 +27578,17 @@
         "section": "Python Axes",
         "group": "1D & relational",
         "kind": "method",
-        "signature": "ax.barh(y=None, width=None, height=0.8, left=None, x=None, xerr=None, ecolor='#22252A', elinewidt, ...)",
-        "full_signature": "ax.barh(y=None, width=None, height=0.8, left=None, x=None, xerr=None, ecolor='#22252A', elinewidth=1.25, data=None, hue=None, by=None, color=None, fc=None, facecolor=None, edgecolor=None, ec=None, edgewidth=None, linewidth=None, lw=None, alpha=1.0, label=None, labels=None, tick_label=None, zorder=None, hatch=None, hatches=None, stacked=False, stack=False, negpos=False, negcolor=None, poscolor=None, absolute_width=None, bar_labels=None, bar_labels_kw=None, autoformat=True, mean=False, median=False, means=False, medians=False, cycle=None, cycle_kw=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
+        "signature": "ax.barh(*args, y=None, width=None, height=None, left=None, x=None, xerr=None, ecolor='#22252A', e, ...)",
+        "full_signature": "ax.barh(*args, y=None, width=None, height=None, left=None, x=None, xerr=None, ecolor='#22252A', elinewidth=1.25, data=None, hue=None, by=None, color=None, fc=None, facecolor=None, edgecolor=None, ec=None, edgewidth=None, linewidth=None, lw=None, alpha=1.0, label=None, labels=None, tick_label=None, zorder=None, hatch=None, hatches=None, stacked=False, stack=False, negpos=False, negcolor=None, poscolor=None, absolute_width=None, bar_labels=None, bar_labels_kw=None, autoformat=True, mean=False, median=False, means=False, medians=False, cycle=None, cycle_kw=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
         "desc": "Draw horizontal bars with optional dodging, stacking, error bars, and value labels.",
         "full_desc": "Draw horizontal bars, optionally dodged/stacked by `hue`/`by` or 2D columns, with `negpos`, `absolute_width`, `bar_labels`, and `xerr`.\n\nDraws horizontal bars anchored at `left` with lengths given by `width` or `x`. Supports grouped or stacked layouts via `hue` or `by`, error bars with `xerr`, value labels, and positive/negative color splitting.",
         "params": [
+          {
+            "name": "*args",
+            "type": "Any",
+            "default": "",
+            "desc": "Positional data or format-string arguments."
+          },
           {
             "name": "y",
             "type": "Any",
@@ -27515,12 +27599,12 @@
             "name": "width",
             "type": "Any",
             "default": "None",
-            "desc": "Bar lengths along the x-axis."
+            "desc": "Bar lengths along the x-axis, or scalar bar thickness when ``(y, vals)`` are passed positionally (UltraPlot compatibility)."
           },
           {
             "name": "height",
             "type": "Any",
-            "default": "0.8",
+            "default": "None",
             "desc": "Bar thickness along the y-axis."
           },
           {
@@ -31763,8 +31847,8 @@
         "section": "Python Axes",
         "group": "1D & relational",
         "kind": "method",
-        "signature": "ax.errorbar(x, y, yerr=None, xerr=None, data=None, color=None, c=None, linewidth=None, lw=None, capsi, ...)",
-        "full_signature": "ax.errorbar(x, y, yerr=None, xerr=None, data=None, color=None, c=None, linewidth=None, lw=None, capsize=3.0, marker='o', markersize=None, ms=None, alpha=1.0, label=None, zorder=None)",
+        "signature": "ax.errorbar(x, y, yerr=None, xerr=None, fmt='', ecolor=None, elinewidth=None, capsize=3.0, capthick=N, ...)",
+        "full_signature": "ax.errorbar(x, y, yerr=None, xerr=None, fmt='', ecolor=None, elinewidth=None, capsize=3.0, capthick=None, linestyle=None, ls=None, data=None, color=None, c=None, linewidth=None, lw=None, marker=None, markersize=None, ms=None, mfc=None, markerfacecolor=None, mec=None, markeredgecolor=None, mew=None, markeredgewidth=None, alpha=1.0, label=None, zorder=None, **extra_kwargs)",
         "desc": "Plot data points with symmetric or asymmetric horizontal and/or vertical error bars.",
         "full_desc": "Plot data points with x and/or y error bars.\n\nPlots data points with symmetric or asymmetric vertical (yerr) and horizontal (xerr) uncertainty bars and caps.\n\nPlot paired x and y coordinates with symmetric or asymmetric error bars along either axis. Supply a (2, N) array to yerr or xerr for separate lower and upper bounds.",
         "params": [
@@ -31791,6 +31875,48 @@
             "type": "Any",
             "default": "None",
             "desc": "Horizontal error bar half-lengths."
+          },
+          {
+            "name": "fmt",
+            "type": "str",
+            "default": "''",
+            "desc": "Matplotlib format string for data points/line (e.g. ``\"o\"``, ``\"r--s\"``, ``\"none\"``)."
+          },
+          {
+            "name": "ecolor",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Stroke color for error bars (defaults to data color)."
+          },
+          {
+            "name": "elinewidth",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "capsize",
+            "type": "float",
+            "default": "3.0",
+            "desc": "Error bar cap half-length in points."
+          },
+          {
+            "name": "capthick",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "linestyle",
+            "type": "Any",
+            "default": "None",
+            "desc": "Dash pattern ('-', '--', ':', '-.', or custom dash tuple)."
+          },
+          {
+            "name": "ls",
+            "type": "Any",
+            "default": "None",
+            "desc": "Shorthand for linestyle."
           },
           {
             "name": "data",
@@ -31823,15 +31949,9 @@
             "desc": "Shorthand for linewidth in points."
           },
           {
-            "name": "capsize",
-            "type": "float",
-            "default": "3.0",
-            "desc": "Error bar cap half-length in points."
-          },
-          {
             "name": "marker",
             "type": "str | None",
-            "default": "'o'",
+            "default": "None",
             "desc": "Marker glyph ('o', 's', '^', 'D', '+', 'x', etc.)."
           },
           {
@@ -31845,6 +31965,42 @@
             "type": "float | None",
             "default": "None",
             "desc": "Shorthand for markersize in typographic points."
+          },
+          {
+            "name": "mfc",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "markerfacecolor",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "mec",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "markeredgecolor",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "mew",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "markeredgewidth",
+            "type": "float | None",
+            "default": "None",
+            "desc": ""
           },
           {
             "name": "alpha",
@@ -31863,6 +32019,12 @@
             "type": "int | None",
             "default": "None",
             "desc": "Drawing layer order (higher values draw on top)."
+          },
+          {
+            "name": "**extra_kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": ""
           }
         ],
         "returns": "ErrorbarContainer.",
@@ -32008,8 +32170,8 @@
         "section": "Python Axes",
         "group": "1D & relational",
         "kind": "method",
-        "signature": "ax.fill_between(x=None, y1=None, y2=0.0, where=None, negpos=False, negcolor=None, poscolor=None, stack=Fa, ...)",
-        "full_signature": "ax.fill_between(x=None, y1=None, y2=0.0, where=None, negpos=False, negcolor=None, poscolor=None, stack=False, stacked=False, data=None, hue=None, by=None, color=None, colors=None, facecolor=None, fc=None, alpha=0.35, edgecolor=None, edgewidth=None, linewidth=None, lw=None, step=None, label=None, labels=None, cycle=None, cycle_kw=None, zorder=None, hatch=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None)",
+        "signature": "ax.fill_between(x=None, y1=None, y2=0.0, where=None, interpolate=False, negpos=False, negcolor=None, posc, ...)",
+        "full_signature": "ax.fill_between(x=None, y1=None, y2=0.0, where=None, interpolate=False, negpos=False, negcolor=None, poscolor=None, stack=False, stacked=False, data=None, hue=None, by=None, color=None, colors=None, facecolor=None, fc=None, alpha=0.35, edgecolor=None, edgewidth=None, linewidth=None, lw=None, step=None, label=None, labels=None, cycle=None, cycle_kw=None, zorder=None, hatch=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None)",
         "desc": "Fill the shaded area between two curves `(x, y1)` and `(x, y2)`.",
         "full_desc": "Fill the area between curves `(x, y1)` and `(x, y2)`, supporting 2D `stack=True`, `where=`, `negpos=True`, `hue=`/`by=`, and guide kwargs.\n\nFills the region between two horizontal curves (x, y1) and (x, y2) with optional conditional masking via where. Supports stacked 2D arrays, positive/negative split coloring with negpos=True, and grouped datasets.",
         "params": [
@@ -32036,6 +32198,12 @@
             "type": "Any",
             "default": "None",
             "desc": "Boolean mask restricting which intervals are shaded."
+          },
+          {
+            "name": "interpolate",
+            "type": "bool",
+            "default": "False",
+            "desc": ""
           },
           {
             "name": "negpos",
@@ -34919,22 +35087,34 @@
         "section": "Python Axes",
         "group": "Formatting & axes state",
         "kind": "method",
-        "signature": "ax.grid(visible=True, axis='both')",
-        "full_signature": "ax.grid(visible=True, axis='both')",
+        "signature": "ax.grid(visible=None, which='major', axis='both', **kwargs)",
+        "full_signature": "ax.grid(visible=None, which='major', axis='both', **kwargs)",
         "desc": "Toggles major background gridlines on the axes.",
         "full_desc": "Toggles major background gridlines on the axes. Restricts grid visibility to both axes, only x, or only y.",
         "params": [
           {
             "name": "visible",
-            "type": "bool",
-            "default": "True",
+            "type": "bool | None",
+            "default": "None",
             "desc": "Whether major gridlines are shown on the axes."
+          },
+          {
+            "name": "which",
+            "type": "str",
+            "default": "'major'",
+            "desc": ""
           },
           {
             "name": "axis",
             "type": "str",
             "default": "'both'",
             "desc": "Target axis selection ('both', 'x', or 'y') for gridline display."
+          },
+          {
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Additional formatting, styling, or backend keyword arguments."
           }
         ],
         "returns": "Axes",
@@ -36788,7 +36968,7 @@
         "group": "Guides, panels & twins",
         "kind": "method",
         "signature": "ax.legend(*args, loc=None, handles=None, labels=None, title=None, ncols=None, ncol=None, frame=None, ...)",
-        "full_signature": "ax.legend(*args, loc=None, handles=None, labels=None, title=None, ncols=None, ncol=None, frame=None, frameon=None, fontsize=None, order=None, center=None, alphabetize=None, reverse=None, facecolor=None, edgecolor=None, framealpha=None, frame_alpha=None, fancybox=None, shadow=None, align=None, queue=False, lw=None, linewidth=None, columnspacing=None, handlelength=None, handleheight=None, handletextpad=None, borderpad=None, labelspacing=None, pad=None, handler_map=None, **extra_kwargs)",
+        "full_signature": "ax.legend(*args, loc=None, handles=None, labels=None, title=None, ncols=None, ncol=None, frame=None, frameon=None, fontsize=None, order=None, center=None, alphabetize=None, reverse=None, facecolor=None, edgecolor=None, framealpha=None, frame_alpha=None, fancybox=None, shadow=None, align=None, queue=False, lw=None, linewidth=None, columnspacing=None, handlelength=None, handleheight=None, handletextpad=None, borderpad=None, labelspacing=None, pad=None, bbox_to_anchor=None, handler_map=None, **extra_kwargs)",
         "desc": "Add an inset or outer axes-level legend.",
         "full_desc": "Add an axes-level legend, optionally accepting `(labels,)`, `(handles,)`, `(handles, labels)`, tuple handles, and `queue=True`.\n\nAdds a legend to the axes using labeled artists or explicit handles and labels. Set queue=True to collect entries incrementally across multiple plotting calls before layout.",
         "params": [
@@ -36938,7 +37118,7 @@
           },
           {
             "name": "columnspacing",
-            "type": "float | None",
+            "type": "float | str | None",
             "default": "None",
             "desc": "Horizontal spacing between legend columns in font-size units."
           },
@@ -36977,6 +37157,12 @@
             "type": "float | str | None",
             "default": "None",
             "desc": "Margin between the legend box and the axes border in points."
+          },
+          {
+            "name": "bbox_to_anchor",
+            "type": "tuple[float, float] | tuple[float, float, flo...",
+            "default": "None",
+            "desc": ""
           },
           {
             "name": "handler_map",
@@ -37021,7 +37207,7 @@
         "group": "Formatting & axes state",
         "kind": "method",
         "signature": "ax.line(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, ...)",
-        "full_signature": "ax.line(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
+        "full_signature": "ax.line(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
         "desc": "Plot 2D lines and/or markers with UltraPlot cycling, `data=`/`hue=`, and uncertainty bands.",
         "full_desc": "Plot lines and/or markers (`plot(y)`, `plot(x, y)`, `plot(x, y, fmt)`, multi-group `(x1, y1, fmt1, ...)`, or `data=df, x=..., y=..., hue=...`).\n\nDraws 1D lines, markers, or aggregated summary curves with optional shaded error bands. Accepts positional arrays, Matplotlib-style format strings, or tidy mappings with `data`, `x`, `y`, and `hue`.",
         "params": [
@@ -37099,15 +37285,33 @@
           },
           {
             "name": "linestyle",
-            "type": "str | None",
+            "type": "Any",
             "default": "None",
             "desc": "Dash pattern ('-', '--', ':', '-.', or custom dash tuple)."
           },
           {
             "name": "ls",
-            "type": "str | None",
+            "type": "Any",
             "default": "None",
             "desc": "Shorthand for linestyle."
+          },
+          {
+            "name": "dashes",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "solid_capstyle",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "dash_capstyle",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
           },
           {
             "name": "marker",
@@ -39983,7 +40187,7 @@
         "group": "1D & relational",
         "kind": "method",
         "signature": "ax.plot(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, ...)",
-        "full_signature": "ax.plot(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
+        "full_signature": "ax.plot(*args, data=None, x=None, y=None, hue=None, by=None, label=None, labels=None, color=None, c=None, linewidth=None, lw=None, linestyle=None, ls=None, dashes=None, solid_capstyle=None, dash_capstyle=None, marker=None, markersize=None, ms=None, mec=None, markeredgecolor=None, mfc=None, markerfacecolor=None, mew=None, markeredgewidth=None, alpha=1.0, step=None, drawstyle=None, transform=None, zorder=None, negpos=False, negcolor=None, poscolor=None, autoformat=None, means=False, medians=False, mean=False, median=False, barstds=None, boxstds=None, shadestds=None, fadestds=None, barpctiles=None, boxpctiles=None, shadepctiles=None, fadepctiles=None, cycle=None, cycle_kw=None, inbounds=None, colorbar=None, colorbar_kw=None, legend=None, legend_kw=None, **extra_kwargs)",
         "desc": "Plot 2D lines and/or markers with UltraPlot cycling, `data=`/`hue=`, and uncertainty bands.",
         "full_desc": "Plot lines and/or markers (`plot(y)`, `plot(x, y)`, `plot(x, y, fmt)`, multi-group `(x1, y1, fmt1, ...)`, or `data=df, x=..., y=..., hue=...`).\n\nPasses contiguous NumPy arrays directly across PyO3 into Rust without Python per-point loops. Accepts (y), (x, y), format strings ('o--'), or DataFrame column names via data=.",
         "params": [
@@ -40061,15 +40265,33 @@
           },
           {
             "name": "linestyle",
-            "type": "str | None",
+            "type": "Any",
             "default": "None",
             "desc": "Dash pattern ('-', '--', ':', '-.', or custom dash tuple)."
           },
           {
             "name": "ls",
-            "type": "str | None",
+            "type": "Any",
             "default": "None",
             "desc": "Shorthand for linestyle."
+          },
+          {
+            "name": "dashes",
+            "type": "Any",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "solid_capstyle",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "dash_capstyle",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
           },
           {
             "name": "marker",
@@ -43627,8 +43849,8 @@
         "section": "Python Axes",
         "group": "Formatting & axes state",
         "kind": "method",
-        "signature": "ax.set_title(label, loc=None, align=None)",
-        "full_signature": "ax.set_title(label, loc=None, align=None)",
+        "signature": "ax.set_title(label, loc=None, align=None, fontweight=None, weight=None, color=None, fontsize=None, siz, ...)",
+        "full_signature": "ax.set_title(label, loc=None, align=None, fontweight=None, weight=None, color=None, fontsize=None, size=None, pad=None, **kwargs)",
         "desc": "Sets the title text for the axes and optionally controls its horizontal position.",
         "full_desc": "Sets the title text for the axes and optionally controls its horizontal position. Supports inline LaTeX math wrapped in dollar signs.",
         "params": [
@@ -43649,6 +43871,48 @@
             "type": "str | None",
             "default": "None",
             "desc": "Text alignment override when positioning the title."
+          },
+          {
+            "name": "fontweight",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "weight",
+            "type": "str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "color",
+            "type": "str | None",
+            "default": "None",
+            "desc": "Stroke or fill color (hex string, named color, RGB/RGBA tuple, or cycle index)."
+          },
+          {
+            "name": "fontsize",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": "Text size in typographic points."
+          },
+          {
+            "name": "size",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "pad",
+            "type": "float | str | None",
+            "default": "None",
+            "desc": ""
+          },
+          {
+            "name": "**kwargs",
+            "type": "Any",
+            "default": "",
+            "desc": "Additional formatting, styling, or backend keyword arguments."
           }
         ],
         "returns": "Axes",

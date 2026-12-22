@@ -258,6 +258,8 @@ mod tests {
             bbox_facecolor: None,
             bbox_edgecolor: None,
             bbox_pad: 0.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
         });
         fig.add_legend(
             GuideTarget::Axes(0),
@@ -303,6 +305,9 @@ mod tests {
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
         ax.add_series(SeriesSpec::Line {
             x: vec![0.0, 1.0, 2.0],
@@ -319,6 +324,9 @@ mod tests {
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
 
         let svg = render_svg(&fig).unwrap();
@@ -484,6 +492,11 @@ mod tests {
                 color: Color::BLACK,
                 linewidth: 1.0,
                 capsize: 3.0,
+                xerr_low: None,
+                yerr_low: None,
+                ecolor: None,
+                elinewidth: None,
+                capthick: None,
                 marker: MarkerShape::Diamond,
                 markersize: 4.0,
                 alpha: 1.0,
@@ -542,6 +555,7 @@ mod tests {
                 vmin: Some(0.0),
                 vmax: Some(4.0),
                 linewidth: 1.0,
+                linestyles: None,
                 alpha: 0.9,
                 label: None,
                 zorder: 1,
@@ -559,6 +573,7 @@ mod tests {
                 vmin: Some(0.0),
                 vmax: Some(4.0),
                 linewidth: 0.8,
+                linestyles: None,
                 alpha: 1.0,
                 label: None,
                 zorder: 2,
@@ -883,6 +898,9 @@ mod tests {
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
         ax.add_series(SeriesSpec::Scatter {
             x: vec![0.4, 2.2],
@@ -972,6 +990,9 @@ mod tests {
                 markerfacecolor: None,
                 markeredgecolor: None,
                 markeredgewidth: None,
+                dash_pattern: None,
+                dash_offset: None,
+                capstyle: None,
             });
             ax0.add_series(SeriesSpec::Scatter {
                 x: vec![-122.4, 2.35, 151.2],
@@ -1036,6 +1057,9 @@ mod tests {
                 markerfacecolor: None,
                 markeredgecolor: None,
                 markeredgewidth: None,
+                dash_pattern: None,
+                dash_offset: None,
+                capstyle: None,
             });
         }
 
@@ -1080,6 +1104,9 @@ mod tests {
             markerfacecolor: None,
             markeredgecolor: None,
             markeredgewidth: None,
+            dash_pattern: None,
+            dash_offset: None,
+            capstyle: None,
         });
         ax.add_series(SeriesSpec::Scatter {
             x: vec![0.0, 25.0],
@@ -1525,6 +1552,8 @@ mod tests {
             bbox_facecolor: None,
             bbox_edgecolor: None,
             bbox_pad: 0.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
         });
         let ax1 = fig.axes_mut(1).unwrap();
         ax1.config.xticks = Some(vec![0.0, 1.0]);
@@ -2411,6 +2440,8 @@ mod tests {
                 bbox_facecolor: Some(Color::from_hex("#eeeeee").unwrap()),
                 bbox_edgecolor: Some(Color::BLACK),
                 bbox_pad: 3.0,
+                bbox_radius_pt: None,
+                bbox_linewidth: None,
             });
         }
 
@@ -2518,6 +2549,10 @@ mod tests {
             align: plotato_core::GuideAlign::Center,
             fancybox: None,
             shadow: false,
+            columnspacing_pt: None,
+            pad_pt: None,
+            bbox_to_anchor: None,
+            bbox_to_anchor_size: None,
         });
 
         let svg = render_svg(&fig).unwrap();
@@ -2640,6 +2675,7 @@ mod tests {
             vmin: None,
             vmax: None,
             linewidth: 1.0,
+            linestyles: None,
             alpha: 0.75,
             label: None,
             zorder: 2,
@@ -2657,6 +2693,7 @@ mod tests {
             vmin: None,
             vmax: None,
             linewidth: 1.2,
+            linestyles: None,
             alpha: 1.0,
             label: None,
             zorder: 3,
@@ -2963,6 +3000,7 @@ mod tests {
                 vmin: Some(0.25),
                 vmax: Some(0.75),
                 linewidth: 0.8,
+                linestyles: None,
                 alpha: 1.0,
                 label: None,
                 zorder: 0,
@@ -3182,6 +3220,8 @@ mod tests {
             bbox_facecolor: None,
             bbox_edgecolor: None,
             bbox_pad: 0.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
         });
         let title_svg = render_svg(&title_fig).unwrap();
         let ann_pos = title_svg.find("UNDER_TEXT").expect("annotation rendered");
@@ -3273,6 +3313,8 @@ mod tests {
             bbox_facecolor: None,
             bbox_edgecolor: None,
             bbox_pad: 0.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
         });
 
         let svg = render_svg(&fig).expect("multiline SVG should render");
@@ -3643,6 +3685,11 @@ mod tests {
             color: Color::from_hex("#c0392b").unwrap(),
             linewidth: 1.2,
             capsize: 3.0,
+            xerr_low: None,
+            yerr_low: None,
+            ecolor: None,
+            elinewidth: None,
+            capthick: None,
             marker: MarkerShape::Diamond,
             markersize: 4.5,
             alpha: 0.95,
@@ -3706,6 +3753,7 @@ mod tests {
             vmin: Some(-2.0),
             vmax: Some(3.0),
             linewidth: 1.0,
+            linestyles: None,
             alpha: 0.9,
             label: None,
             zorder: 1,
@@ -3724,6 +3772,7 @@ mod tests {
             vmin: Some(-2.0),
             vmax: Some(3.0),
             linewidth: 1.15,
+            linestyles: None,
             alpha: 1.0,
             label: None,
             zorder: 2,
@@ -3836,6 +3885,7 @@ mod tests {
                 vmin: Some(0.25),
                 vmax: Some(0.75),
                 linewidth: 0.8,
+                linestyles: None,
                 alpha: 1.0,
                 label: None,
                 zorder: 1,
@@ -3888,6 +3938,7 @@ mod tests {
                 vmin: Some(0.25),
                 vmax: Some(0.75),
                 linewidth: 0.8,
+                linestyles: None,
                 alpha: 1.0,
                 label: None,
                 zorder: 1,
@@ -3918,6 +3969,7 @@ mod tests {
                 vmin: Some(0.25),
                 vmax: Some(0.75),
                 linewidth: 0.8,
+                linestyles: None,
                 alpha: 1.0,
                 label: None,
                 zorder: 1,
@@ -4144,6 +4196,8 @@ mod tests {
             bbox_facecolor: Some(Color::from_hex("#ffeecc").unwrap()),
             bbox_edgecolor: Some(Color::BLACK),
             bbox_pad: 3.0,
+            bbox_radius_pt: None,
+            bbox_linewidth: None,
         });
         fig.axes[0].add_patch(plotato_core::PatchSpec::Arrow {
             x: 9.0,
@@ -4347,5 +4401,334 @@ mod tests {
         assert_eq!(y1_both.len(), 2, "expected Y1 on both left and right");
         assert!(y1_both.iter().any(|&x| x < pb_both.x));
         assert!(y1_both.iter().any(|&x| x > pb_both.right()));
+    }
+
+    #[test]
+    fn custom_line_dash_capstyle_contour_linestyles_rounded_bbox_and_hline_over_quadmesh() {
+        use plotato_core::{AnnotationSpec, ColorbarExtend, PatchSpec};
+        use plotato_style::{FontWeight, LineCap, LineStyle};
+
+        let mut fig = FigureSpec::subplots(1, 2);
+        // Axes 0: Line with custom dash_pattern, dash_offset, capstyle + rounded annotation bbox + grid/spine overrides
+        fig.axes[0].series.push(SeriesSpec::Line {
+            x: vec![0.0, 1.0, 2.0],
+            y: vec![0.0, 1.0, 0.5],
+            label: None,
+            color: Color::from_hex("#1d4e89").unwrap(),
+            linewidth: 2.0,
+            linestyle: LineStyle::Solid,
+            dash_pattern: Some(vec![6.0, 2.0, 1.5, 2.0]),
+            dash_offset: Some(3.0),
+            capstyle: Some(LineCap::Square),
+            marker: MarkerShape::None,
+            markersize: 0.0,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
+            alpha: 1.0,
+            step: StepMode::None,
+            zorder: 2,
+        });
+        fig.axes[0].config.grid_linestyle = Some(LineStyle::Dashed);
+        fig.axes[0].config.grid_linewidth = Some(1.1);
+        fig.axes[0].config.grid_alpha = Some(0.35);
+        fig.axes[0].config.spine_linewidth = Some(1.75);
+        fig.axes[0].annotations.push(AnnotationSpec {
+            text: "Rounded Note".into(),
+            x: 1.0,
+            y: 0.5,
+            color: Some(Color::BLACK),
+            font_size: Some(9.0),
+            align: TextAlign::Center,
+            valign: plotato_style::TextVAlign::Center,
+            font_weight: FontWeight::Normal,
+            linespacing: None,
+            in_axes_fraction: false,
+            rotation_deg: 0.0,
+            border_color: None,
+            border_width: 0.0,
+            bbox_facecolor: Some(Color::from_hex("#fff4d6").unwrap()),
+            bbox_edgecolor: Some(Color::from_hex("#aa5500").unwrap()),
+            bbox_pad: 3.0,
+            bbox_radius_pt: Some(4.5),
+            bbox_linewidth: Some(1.25),
+        });
+
+        // Axes 1: QuadMesh + default-zorder HLine (must draw AFTER QuadMesh!) + Contour with per-level linestyles
+        fig.axes[1].series.push(SeriesSpec::QuadMesh {
+            x_edges: vec![0.0, 1.0, 2.0],
+            y_edges: vec![0.0, 1.0, 2.0],
+            z: vec![0.1, 0.4, 0.7, 1.0],
+            nrows: 2,
+            ncols: 2,
+            colormap: "Viridis".into(),
+            vmin: Some(0.0),
+            vmax: Some(1.0),
+            alpha: 1.0,
+            label: None,
+            zorder: 0,
+        });
+        fig.axes[1].patches.push(PatchSpec::HLine {
+            y: 1.0,
+            xmin_frac: 0.0,
+            xmax_frac: 1.0,
+            color: Color::from_hex("#ff00aa").unwrap(),
+            linewidth: 1.5,
+            linestyle: LineStyle::Solid,
+            alpha: 1.0,
+            label: None,
+            zorder: None,
+        });
+        fig.axes[1].series.push(SeriesSpec::Contour {
+            x: vec![0.0, 1.0, 2.0],
+            y: vec![0.0, 1.0, 2.0],
+            z: vec![0.0, 0.5, 1.0, 0.5, 1.0, 1.5, 1.0, 1.5, 2.0],
+            nrows: 3,
+            ncols: 3,
+            levels: vec![0.5, 1.0],
+            filled: false,
+            extend: ColorbarExtend::Neither,
+            colormap: "Viridis".into(),
+            vmin: Some(0.0),
+            vmax: Some(2.0),
+            linewidth: 1.0,
+            linestyles: Some(vec![LineStyle::Solid, LineStyle::Dashed]),
+            alpha: 1.0,
+            label: None,
+            zorder: 2,
+        });
+
+        let svg = render_svg(&fig).unwrap();
+        assert!(svg.contains("stroke-dasharray=\"6.00,2.00,1.50,2.00\""));
+        assert!(svg.contains("stroke-dashoffset=\"3.00\""));
+        assert!(svg.contains("stroke-linecap=\"square\""));
+        assert!(svg.contains("stroke-width=\"1.75\""));
+        assert!(
+            svg.contains("fill=\"#fff4d6\"")
+                && svg.contains("rx=\"4.50\" ry=\"4.50\"")
+                && svg.contains("stroke=\"#aa5500\" stroke-width=\"1.25\"")
+        );
+        // Contour level 1 (Dashed at lw=1.0 -> 4.00,2.20)
+        assert!(svg.contains("stroke-dasharray=\"4.00,2.20\""));
+
+        // Default-zorder HLine (#ff00aa) must appear AFTER QuadMesh (<g shape-rendering="crispEdges">)
+        let pos_mesh = svg
+            .find("shape-rendering=\"crispEdges\"")
+            .expect("expected QuadMesh group");
+        let pos_hline = svg
+            .find("stroke=\"#ff00aa\"")
+            .expect("expected HLine stroke");
+        assert!(
+            pos_hline > pos_mesh,
+            "default HLine must render AFTER QuadMesh (pos_hline={pos_hline}, pos_mesh={pos_mesh})"
+        );
+    }
+
+    #[test]
+    fn audit_fixes_asymmetric_errorbar_odd_dash_zorder_cap_per_spine_grid_and_unshared_span() {
+        use plotato_core::{PatchSpec, ShareMode};
+        use plotato_style::LineStyle;
+
+        // 1. Asymmetric ErrorBar with distinct elinewidth=0.2, capthick=3.0, ecolor + odd dash [4,2,1]
+        let mut fig = FigureSpec::subplots(1, 2);
+        fig.axes[0].series.push(SeriesSpec::ErrorBar {
+            x: vec![1.0, 2.0],
+            y: vec![5.0, 6.0],
+            xerr: None,
+            yerr: Some(vec![1.0, 1.5]),
+            xerr_low: None,
+            yerr_low: Some(vec![3.5, 2.5]),
+            color: Color::from_hex("#112233").unwrap(),
+            ecolor: Some(Color::from_hex("#cc3300").unwrap()),
+            linewidth: 1.5,
+            elinewidth: Some(0.2),
+            capsize: 4.0,
+            capthick: Some(3.0),
+            marker: MarkerShape::Circle,
+            markersize: 5.0,
+            alpha: 1.0,
+            label: None,
+            zorder: 1,
+        });
+        fig.axes[0].series.push(SeriesSpec::Line {
+            x: vec![0.0, 3.0],
+            y: vec![4.0, 4.0],
+            label: None,
+            color: Color::from_hex("#0055aa").unwrap(),
+            linewidth: 1.5,
+            linestyle: LineStyle::Solid,
+            dash_pattern: Some(vec![4.0, 2.0, 1.0]),
+            dash_offset: None,
+            capstyle: None,
+            marker: MarkerShape::None,
+            markersize: 0.0,
+            markerfacecolor: None,
+            markeredgecolor: None,
+            markeredgewidth: None,
+            alpha: 1.0,
+            step: StepMode::None,
+            zorder: 2,
+        });
+        // Per-spine lw & per-axis grid styles (must NOT leak to other sides/axis)
+        fig.axes[0].config.spine_lw_left = Some(2.75);
+        fig.axes[0].config.grid_linestyle_x = Some(LineStyle::Dashed);
+        fig.axes[0].config.grid_color_x = Some(Color::from_hex("#aa0000").unwrap());
+        fig.axes[0].config.grid_linestyle_y = Some(LineStyle::Solid);
+        fig.axes[0].config.grid_color_y = Some(Color::from_hex("#0000aa").unwrap());
+
+        // Axes 1: explicit QuadMesh zorder=3 must draw AFTER default HLine (zorder: None)
+        fig.axes[1].series.push(SeriesSpec::QuadMesh {
+            x_edges: vec![0.0, 1.0, 2.0],
+            y_edges: vec![0.0, 1.0, 2.0],
+            z: vec![0.1, 0.4, 0.7, 1.0],
+            nrows: 2,
+            ncols: 2,
+            colormap: "Viridis".into(),
+            vmin: Some(0.0),
+            vmax: Some(1.0),
+            alpha: 1.0,
+            label: None,
+            zorder: 3,
+        });
+        fig.axes[1].patches.push(PatchSpec::HLine {
+            y: 1.0,
+            xmin_frac: 0.0,
+            xmax_frac: 1.0,
+            color: Color::from_hex("#ff00aa").unwrap(),
+            linewidth: 1.5,
+            linestyle: LineStyle::Solid,
+            alpha: 1.0,
+            label: None,
+            zorder: None,
+        });
+
+        let svg = render_svg(&fig).unwrap();
+        // Distinct errorbar elinewidth=0.20 and capthick=3.00 in ecolor #cc3300
+        assert!(svg.contains("stroke=\"#cc3300\" stroke-width=\"0.20\""));
+        assert!(svg.contains("stroke=\"#cc3300\" stroke-width=\"3.00\""));
+        // Odd dash duplicated [4,2,1] -> [4,2,1,4,2,1]
+        assert!(svg.contains("stroke-dasharray=\"4.00,2.00,1.00,4.00,2.00,1.00\""));
+        // Per-spine left lw=2.75 does not leak to default 0.60 bottom spine
+        let spine_275: Vec<_> = svg
+            .lines()
+            .filter(|l| {
+                l.contains("stroke-width=\"2.75\"") && l.contains("stroke-linecap=\"square\"")
+            })
+            .collect();
+        assert_eq!(spine_275.len(), 1, "only left spine should have lw=2.75");
+        // Per-axis grid: X lines (#aa0000) dashed, Y lines (#0000aa) solid (no dasharray)
+        let x_grid_lines: Vec<_> = svg
+            .lines()
+            .filter(|l| l.contains("stroke=\"#aa0000\""))
+            .collect();
+        let y_grid_lines: Vec<_> = svg
+            .lines()
+            .filter(|l| l.contains("stroke=\"#0000aa\""))
+            .collect();
+        assert!(!x_grid_lines.is_empty());
+        assert!(!y_grid_lines.is_empty());
+        assert!(x_grid_lines.iter().all(|l| l.contains("stroke-dasharray=")));
+        assert!(
+            y_grid_lines
+                .iter()
+                .all(|l| !l.contains("stroke-dasharray="))
+        );
+
+        // Default HLine (#ff00aa) must appear BEFORE explicit zorder=3 QuadMesh
+        let pos_mesh = svg
+            .find("shape-rendering=\"crispEdges\"")
+            .expect("expected QuadMesh");
+        let pos_hline = svg.find("stroke=\"#ff00aa\"").expect("expected HLine");
+        assert!(
+            pos_hline < pos_mesh,
+            "default HLine must render BEFORE explicit zorder=3 QuadMesh"
+        );
+
+        // 2. Unshared 2x2 span=True emits "X" and "Y" exactly once each
+        let mut fig_span = FigureSpec::subplots(2, 2);
+        fig_span.grid.share_x = ShareMode::None;
+        fig_span.grid.share_y = ShareMode::None;
+        fig_span.grid.span_x = true;
+        fig_span.grid.span_y = true;
+        for ax in &mut fig_span.axes {
+            ax.config.xlabel = Some("SharedX".into());
+            ax.config.ylabel = Some("SharedY".into());
+            ax.series.push(SeriesSpec::Line {
+                x: vec![0.0, 1.0],
+                y: vec![0.0, 1.0],
+                label: None,
+                color: Color::BLACK,
+                linewidth: 1.0,
+                linestyle: LineStyle::Solid,
+                dash_pattern: None,
+                dash_offset: None,
+                capstyle: None,
+                marker: MarkerShape::None,
+                markersize: 0.0,
+                markerfacecolor: None,
+                markeredgecolor: None,
+                markeredgewidth: None,
+                alpha: 1.0,
+                step: StepMode::None,
+                zorder: 0,
+            });
+        }
+        let svg_span = render_svg(&fig_span).unwrap();
+        assert_eq!(svg_span.matches(">SharedX</text>").count(), 1);
+        assert_eq!(svg_span.matches(">SharedY</text>").count(), 1);
+    }
+
+    #[test]
+    fn errorbar_nan_one_sided_arm_draws_only_finite_arm_and_cap() {
+        let make_fig = |yerr: Option<Vec<f64>>, yerr_low: Option<Vec<f64>>| {
+            let mut fig = FigureSpec::subplots(1, 1);
+            fig.axes[0].config.xlim = Some((0.0, 2.0));
+            fig.axes[0].config.ylim = Some((4.0, 6.0));
+            fig.axes[0].series.push(SeriesSpec::ErrorBar {
+                x: vec![1.0],
+                y: vec![5.0],
+                xerr: None,
+                yerr,
+                xerr_low: None,
+                yerr_low,
+                color: Color::BLACK,
+                ecolor: Some(Color::from_hex("#cc3300").unwrap()),
+                linewidth: 0.0,
+                elinewidth: Some(1.0),
+                capsize: 4.0,
+                capthick: Some(1.0),
+                marker: MarkerShape::None,
+                markersize: 0.0,
+                alpha: 1.0,
+                label: None,
+                zorder: 1,
+            });
+            fig
+        };
+        let count_red_lines = |svg: &str| -> usize {
+            svg.lines()
+                .filter(|l| l.contains("<line ") && l.contains("stroke=\"#cc3300\""))
+                .count()
+        };
+
+        // Symmetric (yerr_low=None): 1 stem + 2 caps = 3 lines
+        let svg_sym = render_svg(&make_fig(Some(vec![0.4]), None)).unwrap();
+        assert_eq!(count_red_lines(&svg_sym), 3);
+
+        // Upper-only (yerr=[0.4], yerr_low=[NaN]): 1 upper stem + 1 upper cap = 2 lines
+        let svg_up = render_svg(&make_fig(Some(vec![0.4]), Some(vec![f64::NAN]))).unwrap();
+        assert_eq!(
+            count_red_lines(&svg_up),
+            2,
+            "upper-only NaN errorbar must draw only 1 stem + 1 upper cap"
+        );
+
+        // Lower-only (yerr=[NaN], yerr_low=[0.2]): 1 lower stem + 1 lower cap = 2 lines
+        let svg_dn = render_svg(&make_fig(Some(vec![f64::NAN]), Some(vec![0.2]))).unwrap();
+        assert_eq!(
+            count_red_lines(&svg_dn),
+            2,
+            "lower-only NaN errorbar must draw only 1 stem + 1 lower cap"
+        );
     }
 }
