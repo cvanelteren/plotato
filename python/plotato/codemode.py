@@ -491,6 +491,15 @@ def _resolve_topic_entries(
 
 
 def _compact_signature(obj: Any, *, drop_self: bool = False, max_len: int = 180) -> str:
+    if isinstance(obj, property):
+        if obj.fget is not None:
+            try:
+                ret = inspect.signature(obj.fget).return_annotation
+                if ret is not inspect.Signature.empty:
+                    return f"property -> {ret}"
+            except (TypeError, ValueError):
+                pass
+        return "property"
     try:
         sig = inspect.signature(obj)
     except (TypeError, ValueError):
@@ -559,6 +568,7 @@ def _build_spec_schema_doc() -> dict[str, Any]:
         "topic": "spec",
         "description": _SPECIAL_TOPICS["spec"],
         "kind": "field_inventory",
+        "schema_version": int(sample_spec.get("schema_version", 1)),
         "top_level_keys": list(sample_spec.keys()),
         "axes_keys": list(sample_spec["axes"][0].keys())
         if sample_spec.get("axes")
@@ -1603,6 +1613,7 @@ def _inspect_from_docs(
     )
 
     figure_info: dict[str, Any] = {
+        "schema_version": int(spec_doc.get("schema_version", 1)),
         "size_in": size_in,
         "size_pt": [round(fig_w, 2), round(fig_h, 2)],
         "dpi": spec_dpi,

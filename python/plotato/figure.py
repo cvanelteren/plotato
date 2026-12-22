@@ -5792,6 +5792,11 @@ class Figure:
             interactive=interactive,
         )
 
+    @property
+    def schema_version(self) -> int:
+        """Return the ``FigureSpec`` JSON schema version for this figure."""
+        return int(self._handle.schema_version)
+
     def to_json(self) -> str:
         """Serialize the figure specification to JSON."""
         self._flush_guide_queue()
