@@ -210,6 +210,7 @@ fn push_text(
         bbox_pad: 0.0,
         bbox_radius_pt: None,
         bbox_linewidth: None,
+        italic: false,
     });
 }
 

@@ -21,7 +21,10 @@ use crate::tessellate::{
     DataMapper2D, MeshBuilder2D, SceneBuilder, color_to_arr, push_positioned_label, resolve_cmap,
     resolve_vmin_vmax, series_zorder,
 };
-use crate::tessellate_v2::push_circle_fill;
+use crate::tessellate_v2::{
+    push_circle_fill, tessellate_patches_2d, tessellate_reference_patches_2d,
+    tessellate_shape_patches_2d,
+};
 use crate::text::TextLabel;
 
 const HATCH_STEP_PT: f64 = 4.5;
@@ -999,6 +1002,7 @@ pub(crate) fn tessellate_secondary_axes(sb: &mut SceneBuilder<'_>, ax: &AxesSpec
                             border_width_pt: 0.0,
                             bbox: None,
                             linespacing: None,
+                            italic: false,
                         });
                     }
                 }
@@ -1024,6 +1028,7 @@ pub(crate) fn tessellate_secondary_axes(sb: &mut SceneBuilder<'_>, ax: &AxesSpec
                             border_width_pt: 0.0,
                             bbox: None,
                             linespacing: None,
+                            italic: false,
                         });
                     }
                 }
@@ -1049,6 +1054,7 @@ pub(crate) fn tessellate_secondary_axes(sb: &mut SceneBuilder<'_>, ax: &AxesSpec
                             border_width_pt: 0.0,
                             bbox: None,
                             linespacing: None,
+                            italic: false,
                         });
                     }
                 }
@@ -1074,6 +1080,7 @@ pub(crate) fn tessellate_secondary_axes(sb: &mut SceneBuilder<'_>, ax: &AxesSpec
                             border_width_pt: 0.0,
                             bbox: None,
                             linespacing: None,
+                            italic: false,
                         });
                     }
                 }
@@ -2044,6 +2051,7 @@ pub(crate) fn tessellate_axes_taylor(
                 border_width_pt: 0.0,
                 bbox: None,
                 linespacing: None,
+                italic: false,
             });
         }
     }
@@ -2066,6 +2074,7 @@ pub(crate) fn tessellate_axes_taylor(
             border_width_pt: 0.0,
             bbox: None,
             linespacing: None,
+            italic: false,
         });
     }
 
@@ -2150,17 +2159,54 @@ pub(crate) fn tessellate_axes_taylor(
                     border_width_pt: 0.0,
                     bbox: None,
                     linespacing: None,
+                    italic: false,
                 });
             }
         }
     }
 
-    // 4. Data series (Line / Scatter / ErrorBar) clipped strictly to the Taylor arc
-    let mut order: Vec<usize> = (0..ax.series.len()).collect();
-    order.sort_by_key(|&i| series_zorder(&ax.series[i]));
+    // 4. Data series (Line / Scatter / ErrorBar) clipped strictly to the Taylor arc,
+    // interleaved stably with explicit-zorder patches via a matching Cartesian DataMapper2D.
+    let taylor_mapper = DataMapper2D {
+        plot_box: Rect::new(
+            tm.cx - tm.outer_r,
+            tm.cy - tm.outer_r,
+            2.0 * tm.outer_r,
+            2.0 * tm.outer_r,
+        ),
+        x_bounds: (-tm.smax, tm.smax),
+        y_bounds: (-tm.smax, tm.smax),
+        xscale: &ScaleKind::Linear,
+        yscale: &ScaleKind::Linear,
+        invert_x: false,
+        invert_y: false,
+    };
+    if !ax.patches.is_empty() {
+        tessellate_reference_patches_2d(sb, &ax.patches, &taylor_mapper, ax.config.hatch);
+    }
+    let mut items: Vec<(i32, u8, usize)> = Vec::with_capacity(ax.series.len() + ax.patches.len());
+    for (i, s) in ax.series.iter().enumerate() {
+        items.push((series_zorder(s), 1, i));
+    }
+    for (j, p) in ax.patches.iter().enumerate() {
+        if let Some(z) = p.zorder() {
+            let kind = if p.is_reference() { 0 } else { 3 };
+            items.push((z, kind, j));
+        }
+    }
+    items.sort_by_key(|&(z, kind, _)| (z, kind));
     let norm = &ax.config.color_norm;
 
-    for idx in order {
+    for (_, kind, idx) in items {
+        if kind != 1 {
+            tessellate_patches_2d(
+                sb,
+                std::slice::from_ref(&ax.patches[idx]),
+                &taylor_mapper,
+                ax.config.hatch,
+            );
+            continue;
+        }
         match &ax.series[idx] {
             SeriesSpec::Line {
                 x,
@@ -2437,6 +2483,10 @@ pub(crate) fn tessellate_axes_taylor(
         }
     }
 
+    if !ax.patches.is_empty() {
+        tessellate_shape_patches_2d(sb, &ax.patches, &taylor_mapper, ax.config.hatch);
+    }
+
     // Reference standard deviation star/marker at (ref_std, 0.0)
     if let Some(r_ref) = ref_std
         && r_ref.is_finite()
@@ -2547,6 +2597,7 @@ pub(crate) fn tessellate_axes_taylor(
             border_width_pt: 0.0,
             bbox: None,
             linespacing: None,
+            italic: false,
         });
 
         if has_neg_x && t.value > 1e-12 {
@@ -2573,6 +2624,7 @@ pub(crate) fn tessellate_axes_taylor(
                 border_width_pt: 0.0,
                 bbox: None,
                 linespacing: None,
+                italic: false,
             });
         } else if quadrant == 1 && t.value > 1e-12 {
             // Left vertical spine tick for quadrant == 1
@@ -2598,6 +2650,7 @@ pub(crate) fn tessellate_axes_taylor(
                 border_width_pt: 0.0,
                 bbox: None,
                 linespacing: None,
+                italic: false,
             });
         }
     }

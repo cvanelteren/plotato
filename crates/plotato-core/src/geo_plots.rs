@@ -316,6 +316,7 @@ pub fn apply_choropleth(
                     edgewidth,
                     alpha,
                     hatch: HatchPattern::None,
+                    zorder: None,
                 });
             }
         }

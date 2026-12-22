@@ -1342,6 +1342,7 @@ fn compute_and_shade_cape_cin(
                 edgewidth: 0.0,
                 alpha,
                 hatch: HatchPattern::None,
+                zorder: None,
             });
         }
     };

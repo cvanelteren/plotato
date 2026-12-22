@@ -280,6 +280,7 @@ struct TypstLabel<'a> {
     y: f64,
     font_size: f64,
     weight: FontWeight,
+    italic: bool,
     color: Color,
     align: TextAlign,
     rotation_deg: f64,
@@ -298,6 +299,7 @@ fn push_positioned<'a>(out: &mut Vec<TypstLabel<'a>>, pt: &'a PositionedText) {
         color: pt.color,
         align: pt.align,
         rotation_deg: pt.rotation_deg,
+        italic: false,
     });
 }
 
@@ -327,7 +329,12 @@ fn emit_typst_label(out: &mut String, lbl: &TypstLabel<'_>) {
         0.0
     };
     let [r, g, b, a] = lbl.color.to_rgba8();
-    let content = latex_to_typst_content(&lbl.text);
+    let raw_content = latex_to_typst_content(&lbl.text);
+    let content = if lbl.italic {
+        format!("#emph[{raw_content}]")
+    } else {
+        raw_content
+    };
 
     let _ = write!(
         out,
@@ -384,6 +391,7 @@ fn collect_figure_labels<'a>(
                 y: cy,
                 font_size: fs,
                 weight: ann.font_weight,
+                italic: ann.italic,
                 color: ann.color.unwrap_or(theme.label_color),
                 align: ann.align,
                 rotation_deg: if ann.rotation_deg.is_finite() {
@@ -662,6 +670,7 @@ fn collect_pie_labels<'a>(
                     color: col.contrasting_text_color(),
                     align: TextAlign::Center,
                     rotation_deg: 0.0,
+                    italic: false,
                 });
             }
 
@@ -685,6 +694,7 @@ fn collect_pie_labels<'a>(
                     color: theme.label_color,
                     align,
                     rotation_deg: 0.0,
+                    italic: false,
                 });
             }
 
@@ -739,6 +749,7 @@ fn collect_arrow_patch_labels<'a>(
                 color: *color,
                 align,
                 rotation_deg: 0.0,
+                italic: false,
             });
         }
     }
@@ -888,6 +899,7 @@ fn collect_axes_2d_labels<'a>(
                 color: theme.tick_color,
                 align,
                 rotation_deg: rot,
+                italic: false,
             });
         }
     }
@@ -928,6 +940,7 @@ fn collect_axes_2d_labels<'a>(
                 color: theme.tick_color,
                 align,
                 rotation_deg: al.tick_rotation_y,
+                italic: false,
             });
         }
     }
@@ -963,6 +976,7 @@ fn collect_axes_2d_labels<'a>(
                 color: theme.tick_color,
                 align: TextAlign::Left,
                 rotation_deg: 0.0,
+                italic: false,
             });
         }
         if let Some(lbl) = &tx_layout.label {
@@ -997,6 +1011,7 @@ fn collect_axes_2d_labels<'a>(
                 color: theme.tick_color,
                 align: TextAlign::Center,
                 rotation_deg: 0.0,
+                italic: false,
             });
         }
         if let Some(lbl) = &ty_layout.label {
@@ -1189,6 +1204,7 @@ fn collect_secondary_axes_labels<'a>(
                         color: theme.tick_color,
                         align: TextAlign::Center,
                         rotation_deg: 0.0,
+                        italic: false,
                     });
                 }
                 Side::Bottom => {
@@ -1205,6 +1221,7 @@ fn collect_secondary_axes_labels<'a>(
                         color: theme.tick_color,
                         align: TextAlign::Center,
                         rotation_deg: 0.0,
+                        italic: false,
                     });
                 }
                 Side::Right => {
@@ -1221,6 +1238,7 @@ fn collect_secondary_axes_labels<'a>(
                         color: theme.tick_color,
                         align: TextAlign::Left,
                         rotation_deg: 0.0,
+                        italic: false,
                     });
                 }
                 Side::Left => {
@@ -1237,6 +1255,7 @@ fn collect_secondary_axes_labels<'a>(
                         color: theme.tick_color,
                         align: TextAlign::Right,
                         rotation_deg: 0.0,
+                        italic: false,
                     });
                 }
             }
@@ -1418,6 +1437,7 @@ fn collect_axes_geo_labels<'a>(
             color: theme.tick_color,
             align,
             rotation_deg: 0.0,
+            italic: false,
         });
     }
 }
@@ -1534,6 +1554,7 @@ fn collect_axes_polar_labels<'a>(
                 color: theme.tick_color,
                 align: TextAlign::Center,
                 rotation_deg: 0.0,
+                italic: false,
             });
         }
     }
@@ -1622,6 +1643,7 @@ fn collect_axes_polar_labels<'a>(
             color: theme.tick_color,
             align,
             rotation_deg: 0.0,
+            italic: false,
         });
     }
 
@@ -1642,6 +1664,7 @@ fn collect_axes_polar_labels<'a>(
             color: theme.label_color,
             align: TextAlign::Center,
             rotation_deg: 0.0,
+            italic: false,
         });
     }
 
@@ -1672,6 +1695,7 @@ fn collect_axes_polar_labels<'a>(
             color: theme.label_color,
             align: TextAlign::Center,
             rotation_deg: 0.0,
+            italic: false,
         });
     }
 }
@@ -1786,6 +1810,7 @@ fn collect_axes_taylor_labels<'a>(
             color: theme.tick_color,
             align: TextAlign::Center,
             rotation_deg: 0.0,
+            italic: false,
         });
     }
     if q == 1 || q == 3 {
@@ -1809,6 +1834,7 @@ fn collect_axes_taylor_labels<'a>(
                 color: theme.tick_color,
                 align: TextAlign::Right,
                 rotation_deg: 0.0,
+                italic: false,
             });
         }
     }
@@ -1845,6 +1871,7 @@ fn collect_axes_taylor_labels<'a>(
                         color: rmsd_col,
                         align: TextAlign::Center,
                         rotation_deg: 0.0,
+                        italic: false,
                     });
                     break;
                 }
@@ -1958,6 +1985,7 @@ fn collect_axes_taylor_labels<'a>(
             color: theme.tick_color,
             align,
             rotation_deg: 0.0,
+            italic: false,
         });
     }
 
@@ -1978,6 +2006,7 @@ fn collect_axes_taylor_labels<'a>(
                 color: theme.label_color,
                 align: TextAlign::Center,
                 rotation_deg: 45.0,
+                italic: false,
             });
         } else {
             out.push(TypstLabel {
@@ -1994,6 +2023,7 @@ fn collect_axes_taylor_labels<'a>(
                 color: theme.label_color,
                 align: TextAlign::Center,
                 rotation_deg: 0.0,
+                italic: false,
             });
         }
     }
@@ -2065,6 +2095,7 @@ fn collect_axes_3d_labels<'a>(
                     color: tick_col,
                     align,
                     rotation_deg: 0.0,
+                    italic: false,
                 });
             }
         }
@@ -2096,6 +2127,7 @@ fn collect_axes_3d_labels<'a>(
                     color: tick_col,
                     align,
                     rotation_deg: 0.0,
+                    italic: false,
                 });
             }
         }
@@ -2135,6 +2167,7 @@ fn collect_axes_3d_labels<'a>(
                     color: tick_col,
                     align,
                     rotation_deg: 0.0,
+                    italic: false,
                 });
             }
         }
@@ -2156,6 +2189,7 @@ fn collect_axes_3d_labels<'a>(
                 color: theme.label_color,
                 align: TextAlign::Center,
                 rotation_deg: -90.0,
+                italic: false,
             });
         }
     }
@@ -2341,6 +2375,7 @@ fn collect_annotations_with_bounds<'a>(
                 y: cy,
                 font_size: fs,
                 weight: ann.font_weight,
+                italic: ann.italic,
                 color: ann.color.unwrap_or(theme.label_color),
                 align: ann.align,
                 rotation_deg: ann.rotation_deg,
@@ -2454,6 +2489,7 @@ fn collect_colorbar_labels<'a>(
             color: tick_col,
             align,
             rotation_deg: 0.0,
+            italic: false,
         });
     }
 
@@ -2486,6 +2522,7 @@ fn collect_legend_labels<'a>(
             color: theme.label_color,
             align: TextAlign::Left,
             rotation_deg: 0.0,
+            italic: false,
         });
     }
 }
@@ -2535,6 +2572,7 @@ mod tests {
             bbox_pad: 0.0,
             bbox_radius_pt: None,
             bbox_linewidth: None,
+            italic: false,
         });
 
         fig.axes_mut(1).unwrap().series.push(SeriesSpec::QuadMesh {
@@ -2760,6 +2798,11 @@ mod tests {
             clip_ha: None,
             clip_va: None,
             clip_pad_pt: None,
+            zorder: None,
+            clip_rotation_deg: None,
+            clip_bold: false,
+            clip_italic: false,
+            clip_linespacing: None,
         });
 
         // Panel 1: Polar
@@ -3037,6 +3080,7 @@ mod tests {
                 bbox_pad: 0.0,
                 bbox_radius_pt: None,
                 bbox_linewidth: None,
+                italic: false,
             });
         }
 
@@ -3253,6 +3297,7 @@ mod tests {
             bbox_pad: 2.0,
             bbox_radius_pt: None,
             bbox_linewidth: None,
+            italic: false,
         });
 
         fig.axes_mut(1).unwrap().add_series(SeriesSpec::QuadMesh {
@@ -3344,6 +3389,7 @@ mod tests {
             bbox_pad: 0.0,
             bbox_radius_pt: None,
             bbox_linewidth: None,
+            italic: false,
         });
 
         let typst_src = render_typst(&fig).expect("Typst source should render");

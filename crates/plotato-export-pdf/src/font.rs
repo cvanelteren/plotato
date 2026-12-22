@@ -13,7 +13,8 @@ use plotato_layout::PositionedText;
 use plotato_style::{
     Color, DEFAULT_LINESPACING, FontWeight, MathFontStyle, MathPrimitive, MathRun, MathRunStyle,
     TextAlign, TextVAlign, estimate_text_size, has_rich_mathtext, layout_mathtext_with_linespacing,
-    parse_mathtext_lines, valign_center_y_with_linespacing,
+    layout_mathtext_with_linespacing_styled, parse_mathtext_lines,
+    valign_center_y_with_linespacing,
 };
 
 use crate::PdfError;
@@ -93,6 +94,7 @@ pub(crate) struct FontPack {
     bold_italic: OnceLock<Option<LoadedFont>>,
     mono: OnceLock<Option<LoadedFont>>,
     fallback_sans: OnceLock<Option<LoadedFont>>,
+    fallback_sans_italic: OnceLock<Option<LoadedFont>>,
     fallback_math: OnceLock<Option<LoadedFont>>,
 }
 
@@ -112,6 +114,7 @@ impl FontPack {
             bold_italic: OnceLock::new(),
             mono: OnceLock::new(),
             fallback_sans: OnceLock::new(),
+            fallback_sans_italic: OnceLock::new(),
             fallback_math: OnceLock::new(),
         }
     }
@@ -593,6 +596,30 @@ impl FontPack {
             .as_ref()
     }
 
+    fn fallback_sans_italic_font(&self) -> Option<&LoadedFont> {
+        self.fallback_sans_italic
+            .get_or_init(|| {
+                let sys_db = system_font_db();
+                for &cand in FALLBACK_SANS_CANDIDATES {
+                    for st in [fontdb::Style::Italic, fontdb::Style::Oblique] {
+                        let q = fontdb::Query {
+                            families: &[fontdb::Family::Name(cand)],
+                            weight: fontdb::Weight::NORMAL,
+                            stretch: fontdb::Stretch::Normal,
+                            style: st,
+                        };
+                        if let Some(id) = sys_db.query(&q)
+                            && let Some(f) = try_load_face(sys_db, id)
+                        {
+                            return Some(f);
+                        }
+                    }
+                }
+                None
+            })
+            .as_ref()
+    }
+
     fn fallback_math_font(&self) -> Option<&LoadedFont> {
         self.fallback_math
             .get_or_init(|| {
@@ -607,9 +634,20 @@ impl FontPack {
             .as_ref()
     }
 
-    fn pick_face_for_char<'a>(&'a self, primary: &'a LoadedFont, ch: char) -> &'a LoadedFont {
+    fn pick_face_for_char_styled<'a>(
+        &'a self,
+        primary: &'a LoadedFont,
+        ch: char,
+        italic: bool,
+    ) -> &'a LoadedFont {
         if primary.has_char(ch) {
             return primary;
+        }
+        if italic
+            && let Some(fb) = self.fallback_sans_italic_font()
+            && fb.has_char(ch)
+        {
+            return fb;
         }
         if let Some(fb) = self.fallback_sans_font()
             && fb.has_char(ch)
@@ -625,8 +663,26 @@ impl FontPack {
     }
 
     pub fn measure_line_width(&self, text: &str, font_size: f64, weight: FontWeight) -> f64 {
-        let primary = self.select(weight);
+        self.measure_line_width_styled(text, font_size, weight, false)
+    }
+
+    pub fn measure_line_width_styled(
+        &self,
+        text: &str,
+        font_size: f64,
+        weight: FontWeight,
+        italic: bool,
+    ) -> f64 {
         let bold = weight == FontWeight::Bold;
+        let primary = if italic {
+            self.select_math_style(if bold {
+                MathFontStyle::BoldItalic
+            } else {
+                MathFontStyle::Italic
+            })
+        } else {
+            self.select(weight)
+        };
         if text.chars().all(|c| primary.has_char(c)) {
             return primary.measure_width(text, font_size, bold);
         }
@@ -634,7 +690,7 @@ impl FontPack {
         let mut seg = String::new();
         let mut cur_face: Option<&LoadedFont> = None;
         for ch in text.chars() {
-            let face = self.pick_face_for_char(primary, ch);
+            let face = self.pick_face_for_char_styled(primary, ch, italic);
             if let Some(cf) = cur_face
                 && !std::ptr::eq(cf, face)
             {
@@ -653,18 +709,34 @@ impl FontPack {
     }
 
     pub fn measure_runs_width(&self, runs: &[MathRun], font_size: f64, weight: FontWeight) -> f64 {
+        self.measure_runs_width_styled(runs, font_size, weight, false)
+    }
+
+    pub fn measure_runs_width_styled(
+        &self,
+        runs: &[MathRun],
+        font_size: f64,
+        weight: FontWeight,
+        base_italic: bool,
+    ) -> f64 {
         let mut total = 0.0_f64;
         for run in runs {
             let run_fs = match run.style {
                 MathRunStyle::Normal => font_size,
                 MathRunStyle::Superscript | MathRunStyle::Subscript => (font_size * 0.70).max(1.0),
             };
-            total += self.measure_line_width(&run.text, run_fs, weight);
+            total += self.measure_line_width_styled(
+                &run.text,
+                run_fs,
+                weight,
+                run.effective_italic(base_italic),
+            );
         }
         total
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_text_with_fallback(
     surface: &mut Surface<'_>,
     fonts: &FontPack,
@@ -674,6 +746,7 @@ fn draw_text_with_fallback(
     baseline_y: f64,
     font_size: f64,
     bold: bool,
+    italic: bool,
 ) -> f64 {
     if text.is_empty() {
         return 0.0;
@@ -694,7 +767,7 @@ fn draw_text_with_fallback(
     let mut seg = String::new();
     let mut cur_face: Option<&LoadedFont> = None;
     for ch in text.chars() {
-        let face = fonts.pick_face_for_char(primary, ch);
+        let face = fonts.pick_face_for_char_styled(primary, ch, italic);
         if let Some(cf) = cur_face
             && !std::ptr::eq(cf, face)
         {
@@ -760,6 +833,7 @@ fn draw_rich_mathtext_pdf(
                     base_y + span.baseline_y_pt,
                     span.font_size_pt,
                     span.font_style.is_bold(),
+                    span.font_style.is_italic(),
                 );
             }
         }
@@ -887,6 +961,7 @@ fn draw_rich_mathtext_pdf(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn draw_math_runs_line(
     surface: &mut Surface<'_>,
     fonts: &FontPack,
@@ -895,14 +970,24 @@ fn draw_math_runs_line(
     baseline_y: f64,
     font_size: f64,
     weight: FontWeight,
+    base_italic: bool,
 ) {
-    let loaded = fonts.select(weight);
     let bold = weight == FontWeight::Bold;
     let mut pen_x = start_x;
     for run in runs {
         if run.text.is_empty() {
             continue;
         }
+        let eff_italic = run.effective_italic(base_italic);
+        let loaded = if eff_italic {
+            fonts.select_math_style(if bold {
+                MathFontStyle::BoldItalic
+            } else {
+                MathFontStyle::Italic
+            })
+        } else {
+            fonts.select(weight)
+        };
         let (run_fs, y_off) = match run.style {
             MathRunStyle::Normal => (font_size, 0.0),
             MathRunStyle::Superscript => ((font_size * 0.70).max(1.0), -0.32 * font_size),
@@ -917,6 +1002,7 @@ fn draw_math_runs_line(
             baseline_y + y_off,
             run_fs,
             bold,
+            eff_italic,
         );
     }
 }
@@ -1018,6 +1104,7 @@ pub(crate) fn draw_positioned_text_with_halo(
                 baseline_y,
                 pt.font_size,
                 pt.weight,
+                false,
             );
         }
     };
@@ -1129,7 +1216,9 @@ pub(crate) fn draw_text_anchored(
         let line_center_y = y - total_offset + idx as f64 * line_height;
         let baseline_y = line_center_y + 0.34 * font_size;
 
-        draw_math_runs_line(surface, fonts, line, start_x, baseline_y, font_size, weight);
+        draw_math_runs_line(
+            surface, fonts, line, start_x, baseline_y, font_size, weight, false,
+        );
     }
 
     if rotated {
@@ -1167,6 +1256,7 @@ pub(crate) fn draw_annotation_styled(
     y: f64,
     font_size: f64,
     weight: FontWeight,
+    italic: bool,
     color: Color,
     align: TextAlign,
     valign: TextVAlign,
@@ -1199,10 +1289,11 @@ pub(crate) fn draw_annotation_styled(
     let total_offset = (n_lines.saturating_sub(1) as f64) * 0.5 * line_height;
     let cy = valign_center_y_with_linespacing(y, valign, font_size, n_lines, ls);
     let rich_layout = if has_rich_mathtext(text) {
-        Some(layout_mathtext_with_linespacing(
+        Some(layout_mathtext_with_linespacing_styled(
             text,
             font_size,
             weight == FontWeight::Bold,
+            italic,
             ls,
             &fonts.family_spec,
         ))
@@ -1214,7 +1305,7 @@ pub(crate) fn draw_annotation_styled(
     } else {
         lines
             .iter()
-            .map(|line| fonts.measure_runs_width(line, font_size, weight))
+            .map(|line| fonts.measure_runs_width_styled(line, font_size, weight, italic))
             .fold(0.0_f64, f64::max)
     };
     let total_h_box = if let Some(rl) = &rich_layout {
@@ -1325,7 +1416,7 @@ pub(crate) fn draw_annotation_styled(
             if line.is_empty() {
                 continue;
             }
-            let w = fonts.measure_runs_width(line, font_size, weight);
+            let w = fonts.measure_runs_width_styled(line, font_size, weight, italic);
             let start_x = match align {
                 TextAlign::Left => x,
                 TextAlign::Center => x - 0.5 * w,
@@ -1333,7 +1424,9 @@ pub(crate) fn draw_annotation_styled(
             };
             let line_center_y = cy - total_offset + idx as f64 * line_height;
             let baseline_y = line_center_y + 0.34 * font_size;
-            draw_math_runs_line(surface, fonts, line, start_x, baseline_y, font_size, weight);
+            draw_math_runs_line(
+                surface, fonts, line, start_x, baseline_y, font_size, weight, italic,
+            );
         }
     };
 

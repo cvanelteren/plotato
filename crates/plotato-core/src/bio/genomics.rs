@@ -127,6 +127,7 @@ fn push_text(
         bbox_pad: 0.0,
         bbox_radius_pt: None,
         bbox_linewidth: None,
+        italic: false,
     });
     ax.annotations.last_mut().unwrap()
 }
@@ -2269,6 +2270,7 @@ pub fn apply_gene_track(
                     edgewidth: 0.7,
                     alpha: 1.0,
                     hatch: HatchPattern::None,
+                    zorder: None,
                 });
             }
         }
@@ -2841,6 +2843,7 @@ pub fn apply_seqlogo(
                         edgewidth: 0.0,
                         alpha,
                         hatch: HatchPattern::None,
+                        zorder: None,
                     });
                 }
             } else {

@@ -1688,6 +1688,7 @@ fn tessellate_axes_recursive(
                 border_width_pt: if border { border_w } else { 0.0 },
                 bbox: text_bbox,
                 linespacing: None,
+                italic: false,
             });
         };
     if let Some(xl) = &al.xlabel {
@@ -1808,6 +1809,7 @@ pub(crate) fn push_positioned_label(labels: &mut Vec<TextLabel>, pt: &Positioned
         border_width_pt: 0.0,
         bbox: None,
         linespacing: None,
+        italic: false,
     });
 }
 
@@ -1932,10 +1934,11 @@ fn tessellate_single_annotation(
     };
     if ann.bbox_facecolor.is_some() || ann.bbox_edgecolor.is_some() {
         let fam_stack = theme.font_family_stack();
-        let (tw, th) = crate::text::measure_text_box_pt_with_linespacing(
+        let (tw, th) = crate::text::measure_text_box_pt_styled(
             &ann.text,
             fs,
             ann.font_weight,
+            ann.italic,
             ls,
             fam_stack.as_ref(),
         );
@@ -2012,6 +2015,7 @@ fn tessellate_single_annotation(
         y_pt: label_y,
         font_size_pt: fs,
         weight: ann.font_weight,
+        italic: ann.italic,
         color: ann.color.unwrap_or(theme.label_color),
         align: ann.align,
         rotation_deg: rot,
@@ -2024,6 +2028,87 @@ fn tessellate_single_annotation(
         bbox: None,
         linespacing: ann.linespacing,
     });
+}
+
+fn tessellate_interleaved_series_and_patches_2d(
+    sb: &mut SceneBuilder<'_>,
+    ax: &AxesSpec,
+    mapper: &DataMapper2D<'_>,
+) -> Result<(), WgpuError> {
+    let max_bg_raster_z = ax
+        .series
+        .iter()
+        .filter(|s| {
+            matches!(
+                s,
+                SeriesSpec::Image { .. }
+                    | SeriesSpec::QuadMesh { .. }
+                    | SeriesSpec::GeoRaster { .. }
+                    | SeriesSpec::Contour { filled: true, .. }
+            ) && series_zorder(s) <= 1
+        })
+        .map(series_zorder)
+        .max();
+    if !ax.patches.is_empty() {
+        if max_bg_raster_z.is_some() {
+            tessellate_v2::tessellate_span_reference_patches_2d(
+                sb,
+                &ax.patches,
+                mapper,
+                ax.config.hatch,
+            );
+        } else {
+            tessellate_v2::tessellate_reference_patches_2d(
+                sb,
+                &ax.patches,
+                mapper,
+                ax.config.hatch,
+            );
+        }
+    }
+    if !ax.series.is_empty() || ax.patches.iter().any(|p| p.zorder().is_some()) {
+        let mut items: Vec<(i32, u8, usize)> =
+            Vec::with_capacity(ax.series.len() + ax.patches.len());
+        for (i, s) in ax.series.iter().enumerate() {
+            items.push((series_zorder(s), 1, i));
+        }
+        for (j, p) in ax.patches.iter().enumerate() {
+            if let Some(z) = p.zorder() {
+                let kind = if p.is_reference() { 0 } else { 3 };
+                items.push((z, kind, j));
+            } else if let Some(bg_z) = max_bg_raster_z
+                && matches!(
+                    p,
+                    plotato_core::PatchSpec::HLine { .. } | plotato_core::PatchSpec::VLine { .. }
+                )
+            {
+                items.push((bg_z, 2, j));
+            }
+        }
+        items.sort_by_key(|&(z, kind, _)| (z, kind));
+        for (_, kind, idx) in items {
+            if kind == 1 {
+                tessellate_series_2d(
+                    sb,
+                    &ax.series[idx],
+                    mapper,
+                    &ax.config.color_norm,
+                    ax.config.hatch,
+                )?;
+            } else {
+                tessellate_v2::tessellate_patches_2d(
+                    sb,
+                    std::slice::from_ref(&ax.patches[idx]),
+                    mapper,
+                    ax.config.hatch,
+                );
+            }
+        }
+    }
+    if !ax.patches.is_empty() {
+        tessellate_v2::tessellate_shape_patches_2d(sb, &ax.patches, mapper, ax.config.hatch);
+    }
+    Ok(())
 }
 
 fn tessellate_axes_2d(
@@ -2082,110 +2167,7 @@ fn tessellate_axes_2d(
     }
 
     sb.set_active_data_axes(Some(ax.id), Some(pb));
-    let max_bg_raster_z = ax
-        .series
-        .iter()
-        .filter(|s| {
-            matches!(
-                s,
-                SeriesSpec::Image { .. }
-                    | SeriesSpec::QuadMesh { .. }
-                    | SeriesSpec::GeoRaster { .. }
-                    | SeriesSpec::Contour { filled: true, .. }
-            ) && series_zorder(s) <= 1
-        })
-        .map(series_zorder)
-        .max();
-    if !ax.patches.is_empty() {
-        if max_bg_raster_z.is_some() {
-            tessellate_v2::tessellate_span_reference_patches_2d(
-                sb,
-                &ax.patches,
-                &mapper,
-                ax.config.hatch,
-            );
-        } else {
-            tessellate_v2::tessellate_reference_patches_2d(
-                sb,
-                &ax.patches,
-                &mapper,
-                ax.config.hatch,
-            );
-        }
-    }
-    if !ax.series.is_empty()
-        || ax.patches.iter().any(|p| {
-            matches!(
-                p,
-                plotato_core::PatchSpec::HLine {
-                    zorder: Some(_),
-                    ..
-                } | plotato_core::PatchSpec::VLine {
-                    zorder: Some(_),
-                    ..
-                } | plotato_core::PatchSpec::HSpan {
-                    zorder: Some(_),
-                    ..
-                } | plotato_core::PatchSpec::VSpan {
-                    zorder: Some(_),
-                    ..
-                }
-            )
-        })
-    {
-        let mut items: Vec<(i32, u8, usize)> =
-            Vec::with_capacity(ax.series.len() + ax.patches.len());
-        for (i, s) in ax.series.iter().enumerate() {
-            items.push((series_zorder(s), 1, i));
-        }
-        for (j, p) in ax.patches.iter().enumerate() {
-            match p {
-                plotato_core::PatchSpec::HLine {
-                    zorder: Some(z), ..
-                }
-                | plotato_core::PatchSpec::VLine {
-                    zorder: Some(z), ..
-                }
-                | plotato_core::PatchSpec::HSpan {
-                    zorder: Some(z), ..
-                }
-                | plotato_core::PatchSpec::VSpan {
-                    zorder: Some(z), ..
-                } => {
-                    items.push((*z, 0, j));
-                }
-                plotato_core::PatchSpec::HLine { zorder: None, .. }
-                | plotato_core::PatchSpec::VLine { zorder: None, .. }
-                    if max_bg_raster_z.is_some() =>
-                {
-                    items.push((max_bg_raster_z.unwrap(), 2, j));
-                }
-                _ => {}
-            }
-        }
-        items.sort_by_key(|&(z, kind, _)| (z, kind));
-        for (_, kind, idx) in items {
-            if kind == 1 {
-                tessellate_series_2d(
-                    sb,
-                    &ax.series[idx],
-                    &mapper,
-                    &ax.config.color_norm,
-                    ax.config.hatch,
-                )?;
-            } else {
-                tessellate_v2::tessellate_patches_2d(
-                    sb,
-                    std::slice::from_ref(&ax.patches[idx]),
-                    &mapper,
-                    ax.config.hatch,
-                );
-            }
-        }
-    }
-    if !ax.patches.is_empty() {
-        tessellate_v2::tessellate_shape_patches_2d(sb, &ax.patches, &mapper, ax.config.hatch);
-    }
+    tessellate_interleaved_series_and_patches_2d(sb, ax, &mapper)?;
     sb.set_active_data_axes(None, Some(pb));
 
     if let Some(ext) = &ax.external_image {
@@ -2251,22 +2233,7 @@ fn tessellate_axes_2d(
             invert_x: ax.config.invert_x,
             invert_y: tx.config.invert_y,
         };
-        if !tx.series.is_empty() {
-            let mut order: Vec<usize> = (0..tx.series.len()).collect();
-            order.sort_by_key(|&i| series_zorder(&tx.series[i]));
-            for idx in order {
-                tessellate_series_2d(
-                    sb,
-                    &tx.series[idx],
-                    &tm,
-                    &tx.config.color_norm,
-                    tx.config.hatch,
-                )?;
-            }
-        }
-        if !tx.patches.is_empty() {
-            tessellate_v2::tessellate_patches_2d(sb, &tx.patches, &tm, tx.config.hatch);
-        }
+        tessellate_interleaved_series_and_patches_2d(sb, tx, &tm)?;
         Some(tm.y_bounds)
     } else {
         None
@@ -2283,22 +2250,7 @@ fn tessellate_axes_2d(
             invert_x: ty.config.invert_x,
             invert_y: ax.config.invert_y,
         };
-        if !ty.series.is_empty() {
-            let mut order: Vec<usize> = (0..ty.series.len()).collect();
-            order.sort_by_key(|&i| series_zorder(&ty.series[i]));
-            for idx in order {
-                tessellate_series_2d(
-                    sb,
-                    &ty.series[idx],
-                    &tm,
-                    &ty.config.color_norm,
-                    ty.config.hatch,
-                )?;
-            }
-        }
-        if !ty.patches.is_empty() {
-            tessellate_v2::tessellate_patches_2d(sb, &ty.patches, &tm, ty.config.hatch);
-        }
+        tessellate_interleaved_series_and_patches_2d(sb, ty, &tm)?;
         Some(tm.x_bounds)
     } else {
         None
@@ -2327,22 +2279,7 @@ fn tessellate_axes_2d(
                 invert_y: ax.config.invert_y,
             },
         };
-        if !twin.series.is_empty() {
-            let mut order: Vec<usize> = (0..twin.series.len()).collect();
-            order.sort_by_key(|&i| series_zorder(&twin.series[i]));
-            for idx in order {
-                tessellate_series_2d(
-                    sb,
-                    &twin.series[idx],
-                    &tm,
-                    &twin.config.color_norm,
-                    twin.config.hatch,
-                )?;
-            }
-        }
-        if !twin.patches.is_empty() {
-            tessellate_v2::tessellate_patches_2d(sb, &twin.patches, &tm, twin.config.hatch);
-        }
+        tessellate_interleaved_series_and_patches_2d(sb, twin, &tm)?;
     }
 
     sb.flush_2d();
@@ -2977,6 +2914,7 @@ pub(crate) fn tessellate_cartesian_ticks(
                     border_width_pt: 0.0,
                     bbox: None,
                     linespacing: None,
+                    italic: false,
                 });
             }
             if x_lbls_top {
@@ -3002,6 +2940,7 @@ pub(crate) fn tessellate_cartesian_ticks(
                     border_width_pt: 0.0,
                     bbox: None,
                     linespacing: None,
+                    italic: false,
                 });
             }
         }
@@ -3088,6 +3027,7 @@ pub(crate) fn tessellate_cartesian_ticks(
                     border_width_pt: 0.0,
                     bbox: None,
                     linespacing: None,
+                    italic: false,
                 });
             }
             if y_lbls_right {
@@ -3116,6 +3056,7 @@ pub(crate) fn tessellate_cartesian_ticks(
                     border_width_pt: 0.0,
                     bbox: None,
                     linespacing: None,
+                    italic: false,
                 });
             }
         }
@@ -6328,6 +6269,7 @@ fn tessellate_axes_3d(
                     border_width_pt: 0.0,
                     bbox: None,
                     linespacing: None,
+                    italic: false,
                 });
             }
         }
@@ -6364,6 +6306,7 @@ fn tessellate_axes_3d(
                     border_width_pt: 0.0,
                     bbox: None,
                     linespacing: None,
+                    italic: false,
                 });
             }
         }
@@ -6405,6 +6348,7 @@ fn tessellate_axes_3d(
                     border_width_pt: 0.0,
                     bbox: None,
                     linespacing: None,
+                    italic: false,
                 });
             }
         }
@@ -6430,6 +6374,7 @@ fn tessellate_axes_3d(
                 border_width_pt: 0.0,
                 bbox: None,
                 linespacing: None,
+                italic: false,
             });
         }
     }
@@ -7274,6 +7219,7 @@ fn tessellate_colorbar(
                         border_width_pt: 0.0,
                         bbox: None,
                         linespacing: None,
+                        italic: false,
                     });
                 }
             }
@@ -7298,6 +7244,7 @@ fn tessellate_colorbar(
                         border_width_pt: 0.0,
                         bbox: None,
                         linespacing: None,
+                        italic: false,
                     });
                 }
             }
@@ -7322,6 +7269,7 @@ fn tessellate_colorbar(
                         border_width_pt: 0.0,
                         bbox: None,
                         linespacing: None,
+                        italic: false,
                     });
                 }
             }
@@ -7346,6 +7294,7 @@ fn tessellate_colorbar(
                         border_width_pt: 0.0,
                         bbox: None,
                         linespacing: None,
+                        italic: false,
                     });
                 }
             }
@@ -7602,6 +7551,7 @@ fn tessellate_legend(
                 border_width_pt: 0.0,
                 bbox: None,
                 linespacing: None,
+                italic: false,
             });
         }
     }
@@ -7962,5 +7912,6 @@ fn tessellate_wcs_scalebar(
         border_width_pt: 0.0,
         bbox: None,
         linespacing: None,
+        italic: false,
     });
 }
