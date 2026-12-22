@@ -244,7 +244,8 @@ def _wkb_point(x: float, y: float) -> bytes:
 
 
 def test_pure_rust_crs_matches_pyproj_authoritative_coordinates() -> None:
-    from pyproj import Transformer
+    pyproj = pytest.importorskip("pyproj")
+    Transformer = pyproj.Transformer
 
     test_cases = [
         ("EPSG:32631", 2.294481, 48.858370),  # Eiffel Tower (UTM 31N)
@@ -465,8 +466,8 @@ def test_projected_shapefile_and_geoparquet_auto_reproject_pure_rust(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _block_pyproj(monkeypatch)
-    import pyarrow as pa
-    import pyarrow.parquet as pq
+    pa = pytest.importorskip("pyarrow")
+    pq = pytest.importorskip("pyarrow.parquet")
 
     # Eiffel Tower in UTM 31N (EPSG:32631)
     utm_x, utm_y = 448_250.576_820, 5_411_951.588_030
@@ -601,7 +602,8 @@ def test_xarray_cf_grid_mapping_projected_crs_pure_rust(
 def test_exotic_crs_pyproj_fallback_works_and_errors_cleanly_without_pyproj(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from pyproj import CRS, Transformer
+    pyproj = pytest.importorskip("pyproj")
+    CRS, Transformer = pyproj.CRS, pyproj.Transformer
 
     # 1. With pyproj installed: EPSG:2154 (Lambert-93 France) raster & vector work accurately!
     t_fwd = Transformer.from_crs("EPSG:4326", "EPSG:2154", always_xy=True)
@@ -678,9 +680,10 @@ def test_exotic_crs_pyproj_fallback_works_and_errors_cleanly_without_pyproj(
 def test_blocker1_explicit_crs_override_transforms_vector_files_once(
     tmp_path: Path, epsg: str, lon: float, lat: float
 ) -> None:
-    import pyarrow as pa
-    import pyarrow.parquet as pq
-    from pyproj import CRS, Transformer
+    pa = pytest.importorskip("pyarrow")
+    pq = pytest.importorskip("pyarrow.parquet")
+    pyproj = pytest.importorskip("pyproj")
+    CRS, Transformer = pyproj.CRS, pyproj.Transformer
 
     t_fwd = Transformer.from_crs("EPSG:4326", epsg, always_xy=True)
     x, y = t_fwd.transform(lon, lat)
@@ -782,7 +785,8 @@ def test_blocker2_explicit_xarray_crs_prevents_meter_longitude_unwrap() -> None:
 
 
 def test_blocker3_strict_parser_ellipsoidal_merc_ups_scale_cf_and_nonfinite() -> None:
-    from pyproj import Transformer
+    pyproj = pytest.importorskip("pyproj")
+    Transformer = pyproj.Transformer
 
     # 1. Ellipsoidal Mercator `+proj=merc +datum=WGS84 +units=m` MUST NOT claim EPSG:3857!
     merc_ell = "+proj=merc +datum=WGS84 +units=m"
@@ -869,7 +873,8 @@ def test_blocker3_strict_parser_ellipsoidal_merc_ups_scale_cf_and_nonfinite() ->
 
 
 def test_blocker4_rotated_pole_wkt2_and_cf_not_geographic() -> None:
-    from pyproj import CRS
+    pyproj = pytest.importorskip("pyproj")
+    CRS = pyproj.CRS
     from plotato.geo_io import _is_geographic_crs
 
     cf_rot = dict(
@@ -949,8 +954,9 @@ def test_blocker6_pole_containing_epsg3413_ordinary_axes_includes_full_cap() -> 
 def test_blocker7_pure_tiff_user_defined_projected_crs_never_falls_back_to_4326(
     tmp_path: Path,
 ) -> None:
-    import rasterio
-    from pyproj import Transformer
+    rasterio = pytest.importorskip("rasterio")
+    pyproj = pytest.importorskip("pyproj")
+    Transformer = pyproj.Transformer
     from rasterio.transform import from_origin
 
     merc_proj = "+proj=merc +datum=WGS84 +units=m"
@@ -1012,7 +1018,8 @@ def test_blocker8_exotic_crs_float_rgb_nodata_masks_without_color_bleed(
     lonlim: tuple[float, float],
     latlim: tuple[float, float],
 ) -> None:
-    from pyproj import Transformer
+    pyproj = pytest.importorskip("pyproj")
+    Transformer = pyproj.Transformer
 
     cx, cy = Transformer.from_crs("EPSG:4326", epsg, always_xy=True).transform(
         center_lon, center_lat
