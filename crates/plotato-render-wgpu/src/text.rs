@@ -5,8 +5,9 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use fontdue::{Font, FontSettings, Metrics};
 use plotato_style::{
-    Color, DEFAULT_LINESPACING, FontWeight, MathRun, MathRunStyle, TextAlign,
-    estimate_text_size_with_linespacing, is_combining_mark, parse_mathtext_lines,
+    Color, DEFAULT_LINESPACING, FontWeight, MathFontStyle, MathPrimitive, MathRun, MathRunStyle,
+    TextAlign, has_rich_mathtext, is_combining_mark, layout_mathtext_with_linespacing,
+    parse_mathtext_lines,
 };
 
 use crate::WgpuError;
@@ -45,6 +46,14 @@ const MONO_CANDIDATES: &[&str] = &[
 
 const FALLBACK_CANDIDATES: &[&str] = &["DejaVu Sans", "Noto Sans", "FreeSans", "Liberation Sans"];
 
+const FALLBACK_MATH_CANDIDATES: &[&str] = &[
+    "DejaVu Math TeX Gyre",
+    "TeX Gyre Termes Math",
+    "STIX Two Math",
+    "STIXGeneral",
+    "Cambria Math",
+];
+
 #[derive(Debug, Clone, Copy)]
 pub struct TextBbox {
     pub facecolor: Color,
@@ -77,6 +86,7 @@ pub(crate) fn measure_text_box_pt_with_linespacing(
     font_size_pt: f64,
     weight: FontWeight,
     linespacing: f64,
+    font_family: &str,
 ) -> (f64, f64) {
     let lines = parse_mathtext_lines(text);
     if lines.is_empty() || !font_size_pt.is_finite() || font_size_pt <= 0.0 {
@@ -87,12 +97,23 @@ pub(crate) fn measure_text_box_pt_with_linespacing(
     } else {
         DEFAULT_LINESPACING
     };
-    let Some(fonts) = load_fonts() else {
-        return estimate_text_size_with_linespacing(
+    if has_rich_mathtext(text) {
+        let layout = layout_mathtext_with_linespacing(
             text,
             font_size_pt,
             matches!(weight, FontWeight::Bold),
             ls,
+            font_family,
+        );
+        return (layout.width_pt, layout.height_pt);
+    }
+    let Some(fonts) = load_fonts_for_family(font_family) else {
+        return plotato_style::estimate_text_size_for_family_with_linespacing(
+            text,
+            font_size_pt,
+            matches!(weight, FontWeight::Bold),
+            ls,
+            font_family,
         );
     };
     let px_size = font_size_pt.clamp(1.0, 512.0) as f32;
@@ -110,24 +131,138 @@ pub(crate) fn measure_text_box_pt_with_linespacing(
 pub(crate) struct FontPack {
     regular: Font,
     bold: Font,
+    family_spec: String,
+    italic: OnceLock<Option<Font>>,
+    bold_italic: OnceLock<Option<Font>>,
+    mono: OnceLock<Option<Font>>,
     fallback: OnceLock<Option<Font>>,
+    fallback_math: OnceLock<Option<Font>>,
     fallback_user_db: Option<Arc<fontdb::Database>>,
 }
 
 impl FontPack {
-    fn new(regular: Font, bold: Font, fallback_user_db: Option<Arc<fontdb::Database>>) -> Self {
+    fn new(
+        regular: Font,
+        bold: Font,
+        family_spec: String,
+        fallback_user_db: Option<Arc<fontdb::Database>>,
+    ) -> Self {
         Self {
             regular,
             bold,
+            family_spec,
+            italic: OnceLock::new(),
+            bold_italic: OnceLock::new(),
+            mono: OnceLock::new(),
             fallback: OnceLock::new(),
+            fallback_math: OnceLock::new(),
             fallback_user_db,
         }
     }
 
-    fn select(&self, weight: FontWeight) -> &Font {
-        match weight {
-            FontWeight::Bold => &self.bold,
-            FontWeight::Normal | FontWeight::Medium => &self.regular,
+    fn load_styled_font(&self, weight: fontdb::Weight, style: fontdb::Style) -> Option<Font> {
+        let try_in = |db: &fontdb::Database, fam: &str| -> Option<Font> {
+            for st in [style, fontdb::Style::Oblique] {
+                let q = fontdb::Query {
+                    families: &[fontdb::Family::Name(fam)],
+                    weight,
+                    stretch: fontdb::Stretch::Normal,
+                    style: st,
+                };
+                if let Some(id) = db.query(&q)
+                    && let Some(f) = try_load_font(db, id)
+                {
+                    return Some(f);
+                }
+                if style == fontdb::Style::Normal {
+                    break;
+                }
+            }
+            None
+        };
+        let fast_db = fast_system_font_db();
+        if !self.family_spec.is_empty() {
+            for raw in self.family_spec.split(',') {
+                let tok = raw.trim().trim_matches(|c| c == '\'' || c == '"');
+                if tok.is_empty() {
+                    continue;
+                }
+                if let Some(udb) = &self.fallback_user_db
+                    && let Some(f) = try_in(udb, tok)
+                {
+                    return Some(f);
+                }
+                if !fast_db.is_empty()
+                    && let Some(f) = try_in(fast_db, tok)
+                {
+                    return Some(f);
+                }
+                if let Some(f) = try_in(system_font_db(), tok) {
+                    return Some(f);
+                }
+            }
+        }
+        for &cand in SANS_CANDIDATES {
+            if !fast_db.is_empty()
+                && let Some(f) = try_in(fast_db, cand)
+            {
+                return Some(f);
+            }
+        }
+        None
+    }
+
+    fn select_math_style(&self, style: MathFontStyle) -> (u8, &Font) {
+        match style {
+            MathFontStyle::Normal | MathFontStyle::Sans => (0, &self.regular),
+            MathFontStyle::Bold => (1, &self.bold),
+            MathFontStyle::Italic => {
+                if let Some(f) = self
+                    .italic
+                    .get_or_init(|| {
+                        self.load_styled_font(fontdb::Weight::NORMAL, fontdb::Style::Italic)
+                    })
+                    .as_ref()
+                {
+                    (3, f)
+                } else {
+                    (0, &self.regular)
+                }
+            }
+            MathFontStyle::BoldItalic => {
+                if let Some(f) = self
+                    .bold_italic
+                    .get_or_init(|| {
+                        self.load_styled_font(fontdb::Weight::BOLD, fontdb::Style::Italic)
+                    })
+                    .as_ref()
+                {
+                    (4, f)
+                } else {
+                    (1, &self.bold)
+                }
+            }
+            MathFontStyle::Mono => {
+                if let Some(f) = self
+                    .mono
+                    .get_or_init(|| {
+                        let sys_db = system_font_db();
+                        for &cand in MONO_CANDIDATES {
+                            if let Some(font) =
+                                query_family_font(sys_db, cand, fontdb::Weight::NORMAL)
+                            {
+                                return Some(font);
+                            }
+                        }
+                        None
+                    })
+                    .as_ref()
+                {
+                    (5, f)
+                } else {
+                    (0, &self.regular)
+                }
+            }
         }
     }
 
@@ -150,31 +285,60 @@ impl FontPack {
             .as_ref()
     }
 
+    fn fallback_math_font(&self) -> Option<&Font> {
+        self.fallback_math
+            .get_or_init(|| {
+                for &path_str in plotato_style::font_metrics::FAST_MATH_FONT_PATHS {
+                    let path = std::path::Path::new(path_str);
+                    if path.is_file()
+                        && let Ok(bytes) = std::fs::read(path)
+                    {
+                        let settings = FontSettings {
+                            collection_index: 0,
+                            scale: 40.0,
+                            load_substitutions: true,
+                        };
+                        if let Ok(font) = Font::from_bytes(bytes, settings) {
+                            return Some(font);
+                        }
+                    }
+                }
+                let sys_db = system_font_db();
+                for &cand in FALLBACK_MATH_CANDIDATES {
+                    if let Some(font) = query_family_font(sys_db, cand, fontdb::Weight::NORMAL) {
+                        return Some(font);
+                    }
+                }
+                None
+            })
+            .as_ref()
+    }
+
     fn font_for_char(&self, weight: FontWeight, ch: char) -> (u8, &Font) {
-        let primary = self.select(weight);
+        let style = if matches!(weight, FontWeight::Bold) {
+            MathFontStyle::Bold
+        } else {
+            MathFontStyle::Normal
+        };
+        self.font_for_char_styled(style, ch)
+    }
+
+    fn font_for_char_styled(&self, style: MathFontStyle, ch: char) -> (u8, &Font) {
+        let (slot, primary) = self.select_math_style(style);
         if primary.lookup_glyph_index(ch) != 0 {
-            return (
-                if matches!(weight, FontWeight::Bold) {
-                    1
-                } else {
-                    0
-                },
-                primary,
-            );
+            return (slot, primary);
         }
         if let Some(fb) = self.fallback_font()
             && fb.lookup_glyph_index(ch) != 0
         {
             return (2, fb);
         }
-        (
-            if matches!(weight, FontWeight::Bold) {
-                1
-            } else {
-                0
-            },
-            primary,
-        )
+        if let Some(fbm) = self.fallback_math_font()
+            && fbm.lookup_glyph_index(ch) != 0
+        {
+            return (6, fbm);
+        }
+        (slot, primary)
     }
 }
 
@@ -258,7 +422,7 @@ fn default_font_pack() -> Option<Arc<FontPack>> {
             };
             let regular = load_best_font(db, fontdb::Weight::NORMAL)?;
             let bold = load_best_font(db, fontdb::Weight::BOLD).unwrap_or_else(|| regular.clone());
-            Some(Arc::new(FontPack::new(regular, bold, None)))
+            Some(Arc::new(FontPack::new(regular, bold, String::new(), None)))
         })
         .clone()
 }
@@ -319,7 +483,12 @@ fn load_fonts() -> Option<Arc<FontPack>> {
         let regular = load_best_font_with_user_priority(&user_db, sys_db, fontdb::Weight::NORMAL)?;
         let bold = load_best_font_with_user_priority(&user_db, sys_db, fontdb::Weight::BOLD)
             .unwrap_or_else(|| regular.clone());
-        Some(Arc::new(FontPack::new(regular, bold, Some(user_db))))
+        Some(Arc::new(FontPack::new(
+            regular,
+            bold,
+            String::new(),
+            Some(user_db),
+        )))
     };
 
     *guard = Some((generation, built.clone()));
@@ -393,19 +562,35 @@ fn load_font_for_family_spec_ordered(
     None
 }
 
+fn is_default_sans_stack(trimmed: &str) -> bool {
+    if trimmed.is_empty() {
+        return true;
+    }
+    let mut saw_any = false;
+    for (idx, raw) in trimmed.split(',').enumerate() {
+        let tok = raw.trim().trim_matches(|c| c == '\'' || c == '"');
+        if tok.is_empty() {
+            continue;
+        }
+        saw_any = true;
+        let is_primary_default = tok.eq_ignore_ascii_case("TeX Gyre Heros")
+            || tok.eq_ignore_ascii_case("sans-serif")
+            || tok.eq_ignore_ascii_case("Helvetica")
+            || tok.eq_ignore_ascii_case("Arial");
+        if idx == 0 {
+            if !is_primary_default {
+                return false;
+            }
+        } else if !is_primary_default && !tok.eq_ignore_ascii_case("DejaVu Sans") {
+            return false;
+        }
+    }
+    saw_any || trimmed.is_empty()
+}
+
 fn load_fonts_for_family(family_spec: &str) -> Option<Arc<FontPack>> {
     let trimmed = family_spec.trim();
-    let first_tok = trimmed
-        .split(',')
-        .next()
-        .unwrap_or("")
-        .trim()
-        .trim_matches(|c| c == '\'' || c == '"');
-    if trimmed.is_empty()
-        || first_tok.is_empty()
-        || first_tok.eq_ignore_ascii_case("TeX Gyre Heros")
-        || first_tok.eq_ignore_ascii_case("sans-serif")
-    {
+    if is_default_sans_stack(trimmed) {
         return load_fonts();
     }
 
@@ -438,6 +623,7 @@ fn load_fonts_for_family(family_spec: &str) -> Option<Arc<FontPack>> {
         Some(Arc::new(FontPack::new(
             regular,
             bold,
+            trimmed.to_string(),
             user_db_arc.filter(|db| !db.is_empty()),
         )))
     } else {
@@ -716,61 +902,94 @@ fn composite_labels_with_order(
         let total_offset = (n_lines.saturating_sub(1) as f32) * 0.5 * line_height;
 
         let mut placed = Vec::with_capacity(label.text.len());
+        let mut px_primitives: Vec<MathPrimitive> = Vec::new();
         let mut min_lx = i32::MAX;
         let mut min_ly = i32::MAX;
         let mut max_lx = i32::MIN;
         let mut max_ly = i32::MIN;
 
-        for (line_idx, line_runs) in lines.iter().enumerate() {
-            if line_runs.is_empty() {
-                continue;
-            }
-            let line_w = measure_runs_width_px(fonts.as_ref(), label.weight, line_runs, px_size);
-            let start_x = match label.align {
-                TextAlign::Left => 0.0,
-                TextAlign::Center => -0.5 * line_w,
-                TextAlign::Right => -line_w,
-            };
-            let line_center_y = -total_offset + (line_idx as f32) * line_height;
-            let base_baseline_y = line_center_y + 0.34 * px_size;
-
-            let mut pen_x = start_x;
-            for run in line_runs {
-                let (run_px, y_off_px) = match run.style {
-                    MathRunStyle::Normal => (px_size, 0.0_f32),
-                    MathRunStyle::Superscript => {
-                        ((px_size * 0.70).clamp(1.0, 512.0), -0.32 * px_size)
-                    }
-                    MathRunStyle::Subscript => ((px_size * 0.70).clamp(1.0, 512.0), 0.24 * px_size),
+        if has_rich_mathtext(&label.text) {
+            let layout = layout_mathtext_with_linespacing(
+                &label.text,
+                label.font_size_pt,
+                matches!(label.weight, FontWeight::Bold),
+                ls as f64,
+                font_family,
+            );
+            for (line_idx, line) in layout.lines.iter().enumerate() {
+                let base_y_px = (layout.line_baselines_pt[line_idx] as f32) * scale;
+                let line_w_px = (line.width_pt as f32) * scale;
+                let start_x = match label.align {
+                    TextAlign::Left => 0.0,
+                    TextAlign::Center => -0.5 * line_w_px,
+                    TextAlign::Right => -line_w_px,
                 };
-                let run_size_key = (run_px * 16.0).round() as u32;
-                let baseline_y = base_baseline_y + y_off_px;
-                let mut prev_ch: Option<(u8, char)> = None;
-                let mut last_base_box: Option<(f32, f32)> = None; // (center_x, top_y)
 
-                for ch in run.text.chars() {
-                    let (font_slot, font) = fonts.font_for_char(label.weight, ch);
-                    if is_combining_mark(ch) {
+                for span in &line.spans {
+                    if span.text.is_empty() {
+                        continue;
+                    }
+                    let run_px = (span.font_size_pt as f32 * scale).clamp(1.0, 512.0);
+                    let run_size_key = (run_px * 16.0).round() as u32;
+                    let mut pen_x = start_x + (span.x_pt as f32) * scale;
+                    let baseline_y = base_y_px + (span.baseline_y_pt as f32) * scale;
+                    let mut prev_ch: Option<(u8, char)> = None;
+                    let mut last_base_box: Option<(f32, f32)> = None;
+
+                    for ch in span.text.chars() {
+                        let (font_slot, font) = fonts.font_for_char_styled(span.font_style, ch);
+                        if is_combining_mark(ch) {
+                            let key = (font_slot, ch, run_size_key);
+                            let (metrics, _) = glyph_cache
+                                .entry(key)
+                                .or_insert_with(|| font.rasterize(ch, run_px));
+                            if metrics.width > 0 && metrics.height > 0 {
+                                let (gx, gy) = if let Some((bcx, btop)) = last_base_box {
+                                    let x = (bcx - 0.5 * metrics.width as f32).round() as i32;
+                                    let gap = (run_px * 0.08).clamp(1.0, 3.0);
+                                    let y = (btop - metrics.height as f32 - gap).round() as i32;
+                                    (x, y)
+                                } else {
+                                    let x = (pen_x + metrics.xmin as f32).round() as i32;
+                                    let y = (baseline_y
+                                        - (metrics.ymin + metrics.height as i32) as f32)
+                                        .round() as i32;
+                                    (x, y)
+                                };
+                                min_lx = min_lx.min(gx);
+                                min_ly = min_ly.min(gy);
+                                max_lx = max_lx.max(gx + metrics.width as i32);
+                                max_ly = max_ly.max(gy + metrics.height as i32);
+                                placed.push(PlacedGlyph {
+                                    lx: gx,
+                                    ly: gy,
+                                    width: metrics.width,
+                                    height: metrics.height,
+                                    key,
+                                });
+                            }
+                            continue;
+                        }
+                        if let Some((prev_slot, prev)) = prev_ch
+                            && prev_slot == font_slot
+                            && let Some(kern) = font.horizontal_kern(prev, ch, run_px)
+                        {
+                            pen_x += kern;
+                        }
                         let key = (font_slot, ch, run_size_key);
                         let (metrics, _) = glyph_cache
                             .entry(key)
                             .or_insert_with(|| font.rasterize(ch, run_px));
                         if metrics.width > 0 && metrics.height > 0 {
-                            let (gx, gy) = if let Some((bcx, btop)) = last_base_box {
-                                let x = (bcx - 0.5 * metrics.width as f32).round() as i32;
-                                let gap = (run_px * 0.08).clamp(1.0, 3.0);
-                                let y = (btop - metrics.height as f32 - gap).round() as i32;
-                                (x, y)
-                            } else {
-                                let x = (pen_x + metrics.xmin as f32).round() as i32;
-                                let y = (baseline_y - (metrics.ymin + metrics.height as i32) as f32)
-                                    .round() as i32;
-                                (x, y)
-                            };
+                            let gx = (pen_x + metrics.xmin as f32).round() as i32;
+                            let gy = (baseline_y - (metrics.ymin + metrics.height as i32) as f32)
+                                .round() as i32;
                             min_lx = min_lx.min(gx);
                             min_ly = min_ly.min(gy);
                             max_lx = max_lx.max(gx + metrics.width as i32);
                             max_ly = max_ly.max(gy + metrics.height as i32);
+                            last_base_box =
+                                Some((gx as f32 + 0.5 * metrics.width as f32, gy as f32));
                             placed.push(PlacedGlyph {
                                 lx: gx,
                                 ly: gy,
@@ -778,48 +997,185 @@ fn composite_labels_with_order(
                                 height: metrics.height,
                                 key,
                             });
+                        } else {
+                            last_base_box = None;
                         }
-                        continue;
+                        pen_x += metrics.advance_width;
+                        prev_ch = Some((font_slot, ch));
                     }
+                }
 
-                    if let Some((prev_slot, prev)) = prev_ch
-                        && prev_slot == font_slot
-                        && let Some(kern) = font.horizontal_kern(prev, ch, run_px)
-                    {
-                        pen_x += kern;
+                let sf = scale as f64;
+                let ox_f = start_x as f64;
+                let oy_f = base_y_px as f64;
+                for prim in &line.primitives {
+                    match prim {
+                        MathPrimitive::Rule {
+                            x0,
+                            y: py,
+                            x1,
+                            thickness,
+                        } => {
+                            let px0 = ox_f + x0 * sf;
+                            let px1 = ox_f + x1 * sf;
+                            let py0 = oy_f + py * sf;
+                            let t = (thickness * sf).max(1.0);
+                            min_lx = min_lx.min(px0.min(px1).floor() as i32 - 1);
+                            max_lx = max_lx.max(px0.max(px1).ceil() as i32 + 1);
+                            min_ly = min_ly.min((py0 - 0.5 * t).floor() as i32 - 1);
+                            max_ly = max_ly.max((py0 + 0.5 * t).ceil() as i32 + 1);
+                            px_primitives.push(MathPrimitive::Rule {
+                                x0: px0,
+                                y: py0,
+                                x1: px1,
+                                thickness: t,
+                            });
+                        }
+                        MathPrimitive::Polyline {
+                            points,
+                            stroke_width,
+                        } => {
+                            let sw = (stroke_width * sf).max(1.0);
+                            let r = (0.5 * sw).ceil() as i32 + 1;
+                            let mut pts = Vec::with_capacity(points.len());
+                            for &(px, py) in points {
+                                let sx = ox_f + px * sf;
+                                let sy = oy_f + py * sf;
+                                min_lx = min_lx.min(sx.floor() as i32 - r);
+                                max_lx = max_lx.max(sx.ceil() as i32 + r);
+                                min_ly = min_ly.min(sy.floor() as i32 - r);
+                                max_ly = max_ly.max(sy.ceil() as i32 + r);
+                                pts.push((sx, sy));
+                            }
+                            px_primitives.push(MathPrimitive::Polyline {
+                                points: pts,
+                                stroke_width: sw,
+                            });
+                        }
+                        MathPrimitive::Dot { cx, cy, radius } => {
+                            let sx = ox_f + cx * sf;
+                            let sy = oy_f + cy * sf;
+                            let rad = (radius * sf).max(0.8);
+                            let r = rad.ceil() as i32 + 1;
+                            min_lx = min_lx.min(sx.floor() as i32 - r);
+                            max_lx = max_lx.max(sx.ceil() as i32 + r);
+                            min_ly = min_ly.min(sy.floor() as i32 - r);
+                            max_ly = max_ly.max(sy.ceil() as i32 + r);
+                            px_primitives.push(MathPrimitive::Dot {
+                                cx: sx,
+                                cy: sy,
+                                radius: rad,
+                            });
+                        }
                     }
-                    let key = (font_slot, ch, run_size_key);
-                    let (metrics, _) = glyph_cache
-                        .entry(key)
-                        .or_insert_with(|| font.rasterize(ch, run_px));
+                }
+            }
+        } else {
+            for (line_idx, line_runs) in lines.iter().enumerate() {
+                if line_runs.is_empty() {
+                    continue;
+                }
+                let line_w =
+                    measure_runs_width_px(fonts.as_ref(), label.weight, line_runs, px_size);
+                let start_x = match label.align {
+                    TextAlign::Left => 0.0,
+                    TextAlign::Center => -0.5 * line_w,
+                    TextAlign::Right => -line_w,
+                };
+                let line_center_y = -total_offset + (line_idx as f32) * line_height;
+                let base_baseline_y = line_center_y + 0.34 * px_size;
 
-                    if metrics.width > 0 && metrics.height > 0 {
-                        let gx = (pen_x + metrics.xmin as f32).round() as i32;
-                        let gy = (baseline_y - (metrics.ymin + metrics.height as i32) as f32)
-                            .round() as i32;
-                        min_lx = min_lx.min(gx);
-                        min_ly = min_ly.min(gy);
-                        max_lx = max_lx.max(gx + metrics.width as i32);
-                        max_ly = max_ly.max(gy + metrics.height as i32);
-                        last_base_box = Some((gx as f32 + 0.5 * metrics.width as f32, gy as f32));
-                        placed.push(PlacedGlyph {
-                            lx: gx,
-                            ly: gy,
-                            width: metrics.width,
-                            height: metrics.height,
-                            key,
-                        });
-                    } else {
-                        last_base_box = None;
+                let mut pen_x = start_x;
+                for run in line_runs {
+                    let (run_px, y_off_px) = match run.style {
+                        MathRunStyle::Normal => (px_size, 0.0_f32),
+                        MathRunStyle::Superscript => {
+                            ((px_size * 0.70).clamp(1.0, 512.0), -0.32 * px_size)
+                        }
+                        MathRunStyle::Subscript => {
+                            ((px_size * 0.70).clamp(1.0, 512.0), 0.24 * px_size)
+                        }
+                    };
+                    let run_size_key = (run_px * 16.0).round() as u32;
+                    let baseline_y = base_baseline_y + y_off_px;
+                    let mut prev_ch: Option<(u8, char)> = None;
+                    let mut last_base_box: Option<(f32, f32)> = None; // (center_x, top_y)
+
+                    for ch in run.text.chars() {
+                        let (font_slot, font) = fonts.font_for_char(label.weight, ch);
+                        if is_combining_mark(ch) {
+                            let key = (font_slot, ch, run_size_key);
+                            let (metrics, _) = glyph_cache
+                                .entry(key)
+                                .or_insert_with(|| font.rasterize(ch, run_px));
+                            if metrics.width > 0 && metrics.height > 0 {
+                                let (gx, gy) = if let Some((bcx, btop)) = last_base_box {
+                                    let x = (bcx - 0.5 * metrics.width as f32).round() as i32;
+                                    let gap = (run_px * 0.08).clamp(1.0, 3.0);
+                                    let y = (btop - metrics.height as f32 - gap).round() as i32;
+                                    (x, y)
+                                } else {
+                                    let x = (pen_x + metrics.xmin as f32).round() as i32;
+                                    let y = (baseline_y
+                                        - (metrics.ymin + metrics.height as i32) as f32)
+                                        .round() as i32;
+                                    (x, y)
+                                };
+                                min_lx = min_lx.min(gx);
+                                min_ly = min_ly.min(gy);
+                                max_lx = max_lx.max(gx + metrics.width as i32);
+                                max_ly = max_ly.max(gy + metrics.height as i32);
+                                placed.push(PlacedGlyph {
+                                    lx: gx,
+                                    ly: gy,
+                                    width: metrics.width,
+                                    height: metrics.height,
+                                    key,
+                                });
+                            }
+                            continue;
+                        }
+
+                        if let Some((prev_slot, prev)) = prev_ch
+                            && prev_slot == font_slot
+                            && let Some(kern) = font.horizontal_kern(prev, ch, run_px)
+                        {
+                            pen_x += kern;
+                        }
+                        let key = (font_slot, ch, run_size_key);
+                        let (metrics, _) = glyph_cache
+                            .entry(key)
+                            .or_insert_with(|| font.rasterize(ch, run_px));
+
+                        if metrics.width > 0 && metrics.height > 0 {
+                            let gx = (pen_x + metrics.xmin as f32).round() as i32;
+                            let gy = (baseline_y - (metrics.ymin + metrics.height as i32) as f32)
+                                .round() as i32;
+                            min_lx = min_lx.min(gx);
+                            min_ly = min_ly.min(gy);
+                            max_lx = max_lx.max(gx + metrics.width as i32);
+                            max_ly = max_ly.max(gy + metrics.height as i32);
+                            last_base_box =
+                                Some((gx as f32 + 0.5 * metrics.width as f32, gy as f32));
+                            placed.push(PlacedGlyph {
+                                lx: gx,
+                                ly: gy,
+                                width: metrics.width,
+                                height: metrics.height,
+                                key,
+                            });
+                        } else {
+                            last_base_box = None;
+                        }
+
+                        pen_x += metrics.advance_width;
+                        prev_ch = Some((font_slot, ch));
                     }
-
-                    pen_x += metrics.advance_width;
-                    prev_ch = Some((font_slot, ch));
                 }
             }
         }
 
-        if placed.is_empty() || min_lx >= max_lx || min_ly >= max_ly {
+        if (placed.is_empty() && px_primitives.is_empty()) || min_lx >= max_lx || min_ly >= max_ly {
             continue;
         }
 
@@ -874,7 +1230,7 @@ fn composite_labels_with_order(
             }
         });
 
-        if halo_info.is_none() && rot.abs() < 1e-4 {
+        if halo_info.is_none() && rot.abs() < 1e-4 && px_primitives.is_empty() {
             let ax = anchor_x.round() as i32;
             let ay = anchor_y.round() as i32;
             for g in &placed {
@@ -929,6 +1285,10 @@ fn composite_labels_with_order(
                 }
             }
 
+            for prim in &px_primitives {
+                rasterize_math_primitive_into_mask(&mut mask, mask_w, mask_h, ox, oy, prim);
+            }
+
             let halo_mask =
                 halo_info.map(|(_, _, _, _, bw_px)| dilate_mask(&mask, mask_w, mask_h, bw_px));
 
@@ -951,22 +1311,39 @@ fn composite_labels_with_order(
                         ha,
                     );
                 }
-                for g in &placed {
-                    let (_, bitmap) = &glyph_cache[&g.key];
+                if !px_primitives.is_empty() {
                     blit_glyph_unrotated(
                         pixels,
                         width,
                         height,
-                        bitmap,
-                        g.width,
-                        g.height,
-                        ax + g.lx,
-                        ay + g.ly,
+                        &mask,
+                        mask_w,
+                        mask_h,
+                        ax + ox,
+                        ay + oy,
                         r8,
                         g8,
                         b8,
                         label_alpha,
                     );
+                } else {
+                    for g in &placed {
+                        let (_, bitmap) = &glyph_cache[&g.key];
+                        blit_glyph_unrotated(
+                            pixels,
+                            width,
+                            height,
+                            bitmap,
+                            g.width,
+                            g.height,
+                            ax + g.lx,
+                            ay + g.ly,
+                            r8,
+                            g8,
+                            b8,
+                            label_alpha,
+                        );
+                    }
                 }
             } else if (rot + 90.0).abs() < 1e-4 {
                 let ax = anchor_x.round() as i32;
@@ -1022,6 +1399,117 @@ fn composite_labels_with_order(
     }
 
     Ok(())
+}
+
+fn rasterize_math_primitive_into_mask(
+    mask: &mut [u8],
+    mask_w: usize,
+    mask_h: usize,
+    ox: i32,
+    oy: i32,
+    prim: &MathPrimitive,
+) {
+    let mut plot_cov = |mx: i32, my: i32, cov: f32| {
+        if mx < 0 || my < 0 || (mx as usize) >= mask_w || (my as usize) >= mask_h {
+            return;
+        }
+        let v = (cov.clamp(0.0, 1.0) * 255.0).round() as u8;
+        let idx = (my as usize) * mask_w + (mx as usize);
+        if v > mask[idx] {
+            mask[idx] = v;
+        }
+    };
+
+    match prim {
+        MathPrimitive::Rule {
+            x0,
+            y,
+            x1,
+            thickness,
+        } => {
+            let lx0 = x0.min(*x1) as f32 - ox as f32;
+            let lx1 = x0.max(*x1) as f32 - ox as f32;
+            let half_t = (*thickness as f32 * 0.5).max(0.5);
+            let ly0 = (*y as f32 - oy as f32) - half_t;
+            let ly1 = (*y as f32 - oy as f32) + half_t;
+            let ix0 = (lx0.floor() as i32).max(0);
+            let ix1 = (lx1.ceil() as i32).min(mask_w as i32 - 1);
+            let iy0 = (ly0.floor() as i32).max(0);
+            let iy1 = (ly1.ceil() as i32).min(mask_h as i32 - 1);
+            for my in iy0..=iy1 {
+                let cy0 = (my as f32).max(ly0);
+                let cy1 = (my as f32 + 1.0).min(ly1);
+                let cov_y = (cy1 - cy0).clamp(0.0, 1.0);
+                if cov_y <= 0.0 {
+                    continue;
+                }
+                for mx in ix0..=ix1 {
+                    let cx0 = (mx as f32).max(lx0);
+                    let cx1 = (mx as f32 + 1.0).min(lx1);
+                    let cov_x = (cx1 - cx0).clamp(0.0, 1.0);
+                    plot_cov(mx, my, cov_x * cov_y);
+                }
+            }
+        }
+        MathPrimitive::Polyline {
+            points,
+            stroke_width,
+        } => {
+            let half_w = (*stroke_width as f32 * 0.5).max(0.5);
+            let r_pad = half_w + 1.0;
+            for seg in points.windows(2) {
+                let ax = seg[0].0 as f32 - ox as f32;
+                let ay = seg[0].1 as f32 - oy as f32;
+                let bx = seg[1].0 as f32 - ox as f32;
+                let by = seg[1].1 as f32 - oy as f32;
+                let abx = bx - ax;
+                let aby = by - ay;
+                let ab_len2 = abx * abx + aby * aby;
+                let ix0 = (ax.min(bx) - r_pad).floor() as i32;
+                let ix1 = (ax.max(bx) + r_pad).ceil() as i32;
+                let iy0 = (ay.min(by) - r_pad).floor() as i32;
+                let iy1 = (ay.max(by) + r_pad).ceil() as i32;
+                for my in iy0.max(0)..=iy1.min(mask_h as i32 - 1) {
+                    let py = my as f32 + 0.5;
+                    for mx in ix0.max(0)..=ix1.min(mask_w as i32 - 1) {
+                        let px = mx as f32 + 0.5;
+                        let t = if ab_len2 > 1e-8 {
+                            (((px - ax) * abx + (py - ay) * aby) / ab_len2).clamp(0.0, 1.0)
+                        } else {
+                            0.0
+                        };
+                        let dx = px - (ax + t * abx);
+                        let dy = py - (ay + t * aby);
+                        let dist = (dx * dx + dy * dy).sqrt();
+                        let cov = (half_w + 0.5 - dist).clamp(0.0, 1.0);
+                        if cov > 0.0 {
+                            plot_cov(mx, my, cov);
+                        }
+                    }
+                }
+            }
+        }
+        MathPrimitive::Dot { cx, cy, radius } => {
+            let lcx = *cx as f32 - ox as f32;
+            let lcy = *cy as f32 - oy as f32;
+            let r = (*radius as f32).max(0.6);
+            let ix0 = (lcx - r - 1.0).floor() as i32;
+            let ix1 = (lcx + r + 1.0).ceil() as i32;
+            let iy0 = (lcy - r - 1.0).floor() as i32;
+            let iy1 = (lcy + r + 1.0).ceil() as i32;
+            for my in iy0.max(0)..=iy1.min(mask_h as i32 - 1) {
+                let py = my as f32 + 0.5;
+                for mx in ix0.max(0)..=ix1.min(mask_w as i32 - 1) {
+                    let px = mx as f32 + 0.5;
+                    let dist = ((px - lcx).powi(2) + (py - lcy).powi(2)).sqrt();
+                    let cov = (r + 0.5 - dist).clamp(0.0, 1.0);
+                    if cov > 0.0 {
+                        plot_cov(mx, my, cov);
+                    }
+                }
+            }
+        }
+    }
 }
 
 fn dilate_mask(src: &[u8], w: usize, h: usize, radius_px: f32) -> Vec<u8> {
@@ -1540,5 +2028,34 @@ mod tests {
                 "`{spec_named}` must resolve `{installed_serif}` rather than `sans-serif`"
             );
         }
+    }
+
+    #[test]
+    fn wgpu_text_compositor_renders_rich_mathtext_primitives_and_glyphs() {
+        let mut pixels = vec![255u8; 320 * 120 * 4];
+        let label = TextLabel {
+            text: r"$\mathbb{E}[\sqrt[3]{x^2+y^2}] = \begin{pmatrix} a & b \\ c & d \end{pmatrix} + \overline{z} + \frac{1}{2}$"
+                .to_string(),
+            x_pt: 160.0,
+            y_pt: 60.0,
+            font_size_pt: 12.0,
+            weight: FontWeight::Normal,
+            color: Color::BLACK,
+            align: TextAlign::Center,
+            rotation_deg: 0.0,
+            border_color: None,
+            border_width_pt: 0.0,
+            bbox: None,
+            linespacing: None,
+        };
+        composite_labels(&mut pixels, 320, 120, &[label], 72.0).unwrap();
+        let dark_pixels = pixels
+            .chunks_exact(4)
+            .filter(|px| px[0] < 200 && px[1] < 200 && px[2] < 200)
+            .count();
+        assert!(
+            dark_pixels > 150,
+            "expected rich mathtext glyphs & vector strokes to paint > 150 dark pixels, got {dark_pixels}"
+        );
     }
 }

@@ -4,9 +4,13 @@ pub(crate) mod catalog;
 pub mod color;
 pub mod colormap;
 pub mod cycle;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod font_metrics;
 pub mod fonts;
+pub(crate) mod heros_metrics;
 pub mod journal;
 pub mod mathtext;
+pub mod mathtext_layout;
 pub mod mhchem;
 pub mod theme;
 
@@ -17,10 +21,16 @@ pub use fonts::{
     clear_registered_fonts, font_registry_generation, register_font_bytes, register_font_dir,
     register_font_file, registered_font_bytes, registered_font_paths,
 };
+#[doc(hidden)]
+pub use heros_metrics::CanonicalFontMetricsGuard;
 pub use journal::{JOURNAL_PRESET_NAMES, JournalPreset, MM_PER_INCH};
 pub use mathtext::{
-    MathRun, MathRunStyle, format_mathtext, is_combining_mark, parse_mathtext_lines,
-    parse_mathtext_runs,
+    MathRun, MathRunStyle, format_mathtext, is_combining_mark, is_math_alphanumeric_char,
+    parse_mathtext_lines, parse_mathtext_runs,
+};
+pub use mathtext_layout::{
+    MathFontStyle, MathLayout, MathLineLayout, MathPrimitive, MathSpan, has_rich_mathtext,
+    layout_mathtext, layout_mathtext_with_linespacing,
 };
 pub use mhchem::{expand_mhchem_in_text, format_chem_formula};
 pub use theme::{
@@ -53,13 +63,33 @@ pub fn pt_to_px(pt: f64, dpi: f64) -> f64 {
     pt * dpi / 72.0
 }
 
-/// Deterministic text bounding box estimation `(width_pt, height_pt)` calibrated for
-/// Helvetica / Arial / TeX Gyre Heros so layout never depends on a GPU or renderer callback.
+/// Deterministic heuristic text bounding box estimation `(width_pt, height_pt)` calibrated for
+/// Helvetica / Arial / TeX Gyre Heros without reading any font files.
 ///
 /// Strings containing `$` are measured after [`format_mathtext`] conversion so layout
-/// reserves the exact rendered width rather than raw LaTeX command length.
+/// reserves the approximate rendered width rather than raw LaTeX command length.
 pub fn estimate_text_size(text: &str, font_size_pt: f64, bold: bool) -> (f64, f64) {
     estimate_text_size_with_linespacing(text, font_size_pt, bold, DEFAULT_LINESPACING)
+}
+
+/// Explicit alias for the pure heuristic text bounding box estimator (useful for benchmarking
+/// real glyph metrics vs heuristic error).
+#[inline]
+pub fn estimate_text_size_heuristic(text: &str, font_size_pt: f64, bold: bool) -> (f64, f64) {
+    estimate_text_size_with_linespacing(text, font_size_pt, bold, DEFAULT_LINESPACING)
+}
+
+/// Pure heuristic text bounding box estimator with explicit `linespacing` and family width scale.
+#[inline]
+pub fn estimate_text_size_heuristic_for_family(
+    text: &str,
+    font_size_pt: f64,
+    bold: bool,
+    font_family: &str,
+) -> (f64, f64) {
+    let (w, h) = estimate_text_size_with_linespacing(text, font_size_pt, bold, DEFAULT_LINESPACING);
+    let scale = font_family_width_scale(font_family);
+    if scale == 1.0 { (w, h) } else { (w * scale, h) }
 }
 
 /// Horizontal width scale factor for a requested primary font family relative to
@@ -83,24 +113,126 @@ pub fn font_family_width_scale(font_family: &str) -> f64 {
     }
 }
 
-/// Font-family-aware text bounding box estimation `(width_pt, height_pt)`.
+/// Measure the exact horizontal advance width (in points) of a plain text run using real
+/// `ttf-parser` glyph advances on native targets, falling back cleanly to heuristic advances on
+/// `wasm32` or completely fontless hosts.
+pub fn measure_plain_run_width(
+    text: &str,
+    font_size_pt: f64,
+    bold: bool,
+    italic: bool,
+    font_family: &str,
+) -> f64 {
+    if text.is_empty() || !font_size_pt.is_finite() || font_size_pt <= 0.0 {
+        return 0.0;
+    }
+    if heros_metrics::is_canonical_metrics_active() {
+        return heros_metrics::measure_canonical_width(
+            text,
+            font_size_pt,
+            bold,
+            italic,
+            font_family,
+        );
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        if let Some(real_w) = font_metrics::measure_plain_run_width_real(
+            text,
+            font_size_pt,
+            bold,
+            italic,
+            font_family,
+        ) {
+            return real_w;
+        }
+    }
+    heros_metrics::measure_canonical_width(text, font_size_pt, bold, italic, font_family)
+}
+
+/// Measure text bounding box `(width_pt, height_pt)` for `font_family` using real zero-copy
+/// OpenType/TrueType glyph metrics on native targets (and rich 2D mathtext layout when `text`
+/// contains fractions, radicals, matrices, over/under bars, or extensible delimiters).
 ///
-/// Returns identical dimensions to [`estimate_text_size`] for Helvetica / TeX Gyre Heros /
-/// Arial / sans-serif (`1.0×`), while scaling wider metrics such as `DejaVu Sans` (`1.10×`)
-/// and `DejaVu Serif` / `DejaVu Sans Mono` (`1.08×`).
-pub fn estimate_text_size_for_family(
+/// Falls back cleanly to [`estimate_text_size_heuristic_for_family`] on `wasm32` or fontless hosts.
+pub fn measure_text_size_for_family(
     text: &str,
     font_size_pt: f64,
     bold: bool,
     font_family: &str,
 ) -> (f64, f64) {
-    estimate_text_size_for_family_with_linespacing(
+    measure_text_size_for_family_with_linespacing(
         text,
         font_size_pt,
         bold,
         DEFAULT_LINESPACING,
         font_family,
     )
+}
+
+/// Measure text bounding box `(width_pt, height_pt)` with explicit `linespacing` using real glyph
+/// metrics and 2D mathtext layout.
+pub fn measure_text_size_for_family_with_linespacing(
+    text: &str,
+    font_size_pt: f64,
+    bold: bool,
+    linespacing: f64,
+    font_family: &str,
+) -> (f64, f64) {
+    if text.is_empty() {
+        return (0.0, font_size_pt);
+    }
+    let ls = if linespacing.is_finite() && linespacing > 0.0 {
+        linespacing
+    } else {
+        DEFAULT_LINESPACING
+    };
+    if mathtext_layout::has_rich_mathtext(text) {
+        let layout = mathtext_layout::layout_mathtext_with_linespacing(
+            text,
+            font_size_pt,
+            bold,
+            ls,
+            font_family,
+        );
+        return (layout.width_pt, layout.height_pt);
+    }
+
+    let lines = mathtext::parse_mathtext_lines(text);
+    if lines.is_empty() {
+        return (0.0, font_size_pt);
+    }
+    let mut max_line_w = 0.0_f64;
+    for line_runs in &lines {
+        let mut w = 0.0_f64;
+        for run in line_runs {
+            let run_fs = match run.style {
+                mathtext::MathRunStyle::Normal => font_size_pt,
+                mathtext::MathRunStyle::Superscript | mathtext::MathRunStyle::Subscript => {
+                    (font_size_pt * 0.70).max(1.0)
+                }
+            };
+            w += measure_plain_run_width(&run.text, run_fs, bold, false, font_family);
+        }
+        if w > max_line_w {
+            max_line_w = w;
+        }
+    }
+    let height = (lines.len().max(1) as f64) * font_size_pt * ls;
+    (max_line_w, height)
+}
+
+/// Font-family-aware text bounding box measurement `(width_pt, height_pt)`.
+///
+/// Uses real zero-copy OpenType/TrueType glyph metrics via [`measure_text_size_for_family`] on
+/// native targets and falls back cleanly to heuristic metrics on `wasm32` or fontless hosts.
+pub fn estimate_text_size_for_family(
+    text: &str,
+    font_size_pt: f64,
+    bold: bool,
+    font_family: &str,
+) -> (f64, f64) {
+    measure_text_size_for_family(text, font_size_pt, bold, font_family)
 }
 
 pub fn estimate_text_size_for_family_with_linespacing(
@@ -110,9 +242,27 @@ pub fn estimate_text_size_for_family_with_linespacing(
     linespacing: f64,
     font_family: &str,
 ) -> (f64, f64) {
-    let (w, h) = estimate_text_size_with_linespacing(text, font_size_pt, bold, linespacing);
-    let scale = font_family_width_scale(font_family);
-    if scale == 1.0 { (w, h) } else { (w * scale, h) }
+    measure_text_size_for_family_with_linespacing(
+        text,
+        font_size_pt,
+        bold,
+        linespacing,
+        font_family,
+    )
+}
+
+#[inline]
+pub(crate) fn heuristic_char_advance_em(ch: char) -> f64 {
+    match ch {
+        'i' | 'l' | 'I' | '!' | '|' | '.' | ',' | ':' | ';' | '\'' => 0.28,
+        'f' | 'j' | 'r' | 't' | '(' | ')' | '[' | ']' | '-' => 0.36,
+        ' ' => 0.28,
+        '°' | '¹' | '²' | '³' | '⁰'..='ⁿ' | '₀'..='ₜ' => 0.38,
+        'm' | 'w' | 'M' | 'W' => 0.84,
+        'A'..='Z' => 0.68,
+        '0'..='9' => 0.56,
+        _ => 0.55,
+    }
 }
 
 pub fn estimate_text_size_with_linespacing(
@@ -146,16 +296,7 @@ pub fn estimate_text_size_with_linespacing(
                 if mathtext::is_combining_mark(ch) {
                     continue;
                 }
-                let adv = match ch {
-                    'i' | 'l' | 'I' | '!' | '|' | '.' | ',' | ':' | ';' | '\'' => 0.28,
-                    'f' | 'j' | 'r' | 't' | '(' | ')' | '[' | ']' | '-' => 0.36,
-                    ' ' => 0.28,
-                    '°' | '¹' | '²' | '³' | '⁰'..='ⁿ' | '₀'..='ₜ' => 0.38,
-                    'm' | 'w' | 'M' | 'W' => 0.84,
-                    'A'..='Z' => 0.68,
-                    '0'..='9' => 0.56,
-                    _ => 0.55,
-                };
+                let adv = heuristic_char_advance_em(ch);
                 w += adv * font_size_pt * run_scale * bold_factor;
             }
         }
@@ -180,6 +321,24 @@ pub fn clip_arrow_tail_to_text_bbox(
     ha: TextAlign,
     va: TextVAlign,
     pad_pt: f64,
+) -> (f64, f64) {
+    clip_arrow_tail_to_text_bbox_for_family(sx, sy, tx, ty, text, font_size, ha, va, pad_pt, "")
+}
+
+/// Font-family-aware variant of [`clip_arrow_tail_to_text_bbox`] using real glyph metrics for
+/// `font_family` (e.g. `DejaVu Sans Mono`, `DejaVu Serif`, custom stacks).
+#[allow(clippy::too_many_arguments)]
+pub fn clip_arrow_tail_to_text_bbox_for_family(
+    sx: f64,
+    sy: f64,
+    tx: f64,
+    ty: f64,
+    text: &str,
+    font_size: f64,
+    ha: TextAlign,
+    va: TextVAlign,
+    pad_pt: f64,
+    font_family: &str,
 ) -> (f64, f64) {
     if text.trim().is_empty()
         || !sx.is_finite()
@@ -206,7 +365,7 @@ pub fn clip_arrow_tail_to_text_bbox(
     } else {
         2.5
     };
-    let (tw, th) = estimate_text_size(text, fs, false);
+    let (tw, th) = measure_text_size_for_family(text, fs, false, font_family);
     let n_lines = text.split('\n').count().max(1);
     let (x0, x1) = match ha {
         TextAlign::Left => (sx, sx + tw),
@@ -303,7 +462,7 @@ mod tests {
 
     #[test]
     fn clip_arrow_tail_exits_padded_text_bbox_along_ray() {
-        let (tw, th) = estimate_text_size("Peak Value", 10.0, false);
+        let (tw, th) = measure_text_size_for_family("Peak Value", 10.0, false, "");
         let pad = 3.0;
         // Horizontal arrow pointing right from centered text at (100, 100) to (200, 100)
         let (cx, cy) = clip_arrow_tail_to_text_bbox(
@@ -411,26 +570,136 @@ mod tests {
 
     #[test]
     fn font_family_aware_text_metrics_scales_dejavu_without_changing_default() {
-        let base = estimate_text_size("Perturbation Response", 10.0, false);
+        let base = estimate_text_size_heuristic("Perturbation Response", 10.0, false);
         assert_eq!(
-            estimate_text_size_for_family("Perturbation Response", 10.0, false, "TeX Gyre Heros"),
+            estimate_text_size_heuristic_for_family(
+                "Perturbation Response",
+                10.0,
+                false,
+                "TeX Gyre Heros"
+            ),
             base
         );
         assert_eq!(
-            estimate_text_size_for_family("Perturbation Response", 10.0, false, "Helvetica"),
+            estimate_text_size_heuristic_for_family(
+                "Perturbation Response",
+                10.0,
+                false,
+                "Helvetica"
+            ),
             base
         );
-        let dejavu_sans =
-            estimate_text_size_for_family("Perturbation Response", 10.0, false, "DejaVu Sans");
-        assert!((dejavu_sans.0 - base.0 * 1.10).abs() < 1e-9);
-        assert!((dejavu_sans.1 - base.1).abs() < 1e-9);
+        let dejavu_sans_h = estimate_text_size_heuristic_for_family(
+            "Perturbation Response",
+            10.0,
+            false,
+            "DejaVu Sans",
+        );
+        assert!((dejavu_sans_h.0 - base.0 * 1.10).abs() < 1e-9);
+        assert!((dejavu_sans_h.1 - base.1).abs() < 1e-9);
 
-        let dejavu_serif =
-            estimate_text_size_for_family("Perturbation Response", 10.0, false, "DejaVu Serif");
-        assert!((dejavu_serif.0 - base.0 * 1.08).abs() < 1e-9);
+        let dejavu_serif_h = estimate_text_size_heuristic_for_family(
+            "Perturbation Response",
+            10.0,
+            false,
+            "DejaVu Serif",
+        );
+        assert!((dejavu_serif_h.0 - base.0 * 1.08).abs() < 1e-9);
 
-        let dejavu_mono =
-            estimate_text_size_for_family("Perturbation Response", 10.0, false, "DejaVu Sans Mono");
-        assert!((dejavu_mono.0 - base.0 * 1.08).abs() < 1e-9);
+        let dejavu_mono_h = estimate_text_size_heuristic_for_family(
+            "Perturbation Response",
+            10.0,
+            false,
+            "DejaVu Sans Mono",
+        );
+        assert!((dejavu_mono_h.0 - base.0 * 1.08).abs() < 1e-9);
+
+        // Real glyph metrics: "WWWWWWWWWW" >> "iiiiiiiiii" on any proportional sans face,
+        // and monospace is wider than proportional sans on narrow strings on all OSes.
+        let sans = measure_text_size_for_family("Perturbation Response", 10.0, false, "sans-serif");
+        assert!(sans.0 > 50.0);
+        let w_wide = measure_text_size_for_family("WWWWWWWWWW", 10.0, false, "sans-serif").0;
+        let w_narrow = measure_text_size_for_family("iiiiiiiiii", 10.0, false, "sans-serif").0;
+        assert!(
+            w_wide > w_narrow * 2.5,
+            "got wide={w_wide}, narrow={w_narrow}"
+        );
+        let w_narrow_mono = measure_text_size_for_family("iiiiiiiiii", 10.0, false, "monospace").0;
+        assert!(
+            w_narrow_mono > w_narrow * 1.5,
+            "got mono={w_narrow_mono}, sans={w_narrow}"
+        );
+
+        // When both TeX Gyre Heros and DejaVu Sans are installed on the host, DejaVu Sans
+        // measures wider than TeX Gyre Heros.
+        let has_heros = std::path::Path::new("/usr/share/fonts/tex-gyre/texgyreheros-regular.otf")
+            .exists()
+            || std::path::Path::new("/usr/share/fonts/opentype/tex-gyre/texgyreheros-regular.otf")
+                .exists();
+        let has_dejavu = std::path::Path::new("/usr/share/fonts/TTF/DejaVuSans.ttf").exists()
+            || std::path::Path::new("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf").exists();
+        if has_heros && has_dejavu {
+            let heros = measure_text_size_for_family(
+                "Perturbation Response",
+                10.0,
+                false,
+                "TeX Gyre Heros",
+            );
+            let dejavu =
+                measure_text_size_for_family("Perturbation Response", 10.0, false, "DejaVu Sans");
+            assert!(
+                dejavu.0 > heros.0,
+                "got dejavu={}, heros={}",
+                dejavu.0,
+                heros.0
+            );
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn embedded_heros_metrics_match_exact_opentype_advances_without_disk_fonts() {
+        let w_resp = font_metrics::measure_embedded_heros_width(
+            "Perturbation Response (Hz)",
+            10.0,
+            false,
+            false,
+        );
+        let w_wide = font_metrics::measure_embedded_heros_width("WWWWWWWWWW", 10.0, false, false);
+        let w_narrow = font_metrics::measure_embedded_heros_width("iiiiiiiiii", 10.0, false, false);
+        assert!((w_resp - 123.93).abs() < 1e-6, "got {w_resp}");
+        assert!((w_wide - 94.40).abs() < 1e-6, "got {w_wide}");
+        assert!((w_narrow - 22.20).abs() < 1e-6, "got {w_narrow}");
+
+        // Under CanonicalFontMetricsGuard, measurement must match embedded Heros identically
+        // on every OS regardless of installed host fonts.
+        {
+            let _guard = CanonicalFontMetricsGuard::enter();
+            let canon_resp = measure_plain_run_width(
+                "Perturbation Response (Hz)",
+                10.0,
+                false,
+                false,
+                "TeX Gyre Heros",
+            );
+            assert!((canon_resp - w_resp).abs() < 1e-9);
+        }
+
+        // When TeX Gyre Heros is installed on disk, live ttf-parser advances must also match
+        // the embedded table identically.
+        let has_heros = std::path::Path::new("/usr/share/fonts/tex-gyre/texgyreheros-regular.otf")
+            .exists()
+            || std::path::Path::new("/usr/share/fonts/opentype/tex-gyre/texgyreheros-regular.otf")
+                .exists();
+        if has_heros {
+            let live_resp = measure_plain_run_width(
+                "Perturbation Response (Hz)",
+                10.0,
+                false,
+                false,
+                "TeX Gyre Heros",
+            );
+            assert!((live_resp - w_resp).abs() < 1e-9);
+        }
     }
 }

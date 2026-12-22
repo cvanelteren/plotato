@@ -11,5 +11,9 @@ description = "Themes, color cycles, colormaps, and styling primitives for Plota
 serde.workspace = true
 thiserror.workspace = true
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+fontdb.workspace = true
+ttf-parser = "0.25.1"
+
 [dev-dependencies]
 serde_json.workspace = true

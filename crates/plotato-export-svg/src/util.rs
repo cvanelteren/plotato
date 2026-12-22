@@ -1,10 +1,47 @@
 use plotato_core::{ColorNorm, ScaleKind, scale_normalize};
 use plotato_layout::{PositionedText, Rect};
 use plotato_style::{
-    Color, FontWeight, LineStyle, MathRun, MathRunStyle, TextAlign, is_combining_mark,
-    parse_mathtext_lines,
+    Color, FontWeight, LineStyle, MathFontStyle, MathPrimitive, MathRun, MathRunStyle, TextAlign,
+    has_rich_mathtext, is_combining_mark, is_math_alphanumeric_char,
+    layout_mathtext_with_linespacing, parse_mathtext_lines,
 };
+use std::cell::RefCell;
 use std::fmt::Write as _;
+
+thread_local! {
+    static ACTIVE_SVG_FONT_FAMILY: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+pub(crate) struct ActiveSvgFontGuard {
+    prev: String,
+}
+
+impl ActiveSvgFontGuard {
+    pub(crate) fn set(font_family: &str) -> Self {
+        let prev = ACTIVE_SVG_FONT_FAMILY.with(|cell| {
+            let mut slot = cell.borrow_mut();
+            std::mem::replace(&mut *slot, font_family.to_string())
+        });
+        Self { prev }
+    }
+}
+
+impl Drop for ActiveSvgFontGuard {
+    fn drop(&mut self) {
+        let prev = std::mem::take(&mut self.prev);
+        ACTIVE_SVG_FONT_FAMILY.with(|cell| {
+            *cell.borrow_mut() = prev;
+        });
+    }
+}
+
+#[inline]
+fn with_active_svg_font_family<R>(explicit: &str, f: impl FnOnce(&str) -> R) -> R {
+    if !explicit.is_empty() {
+        return f(explicit);
+    }
+    ACTIVE_SVG_FONT_FAMILY.with(|cell| f(&cell.borrow()))
+}
 
 /// Escape XML special characters (`&`, `<`, `>`, `"`, `'`) into `out`.
 pub fn write_escaped_xml(out: &mut String, s: &str) {
@@ -108,10 +145,14 @@ pub fn push_positioned_text(out: &mut String, pt: &PositionedText) {
 }
 
 /// Escape XML text, wrapping any `base + combining mark` cluster (e.g. `D̂`, `λ̂`, `α̂`)
-/// in a `DejaVu Sans` `<tspan>` so fonts without GPOS combining mark support (like
-/// TeX Gyre Heros in `resvg`) never drop the accent.
+/// in a `DejaVu Sans` `<tspan>` and any Unicode Mathematical Alphanumeric / Script / Blackboard
+/// Bold glyph (`𝔸..ℤ`, `𝒜..𝒵`, `ℝ`, `ℒ`) in a math-capable `<tspan>` so fonts without coverage
+/// (like TeX Gyre Heros in `resvg`) never drop accents or render tofu.
 fn write_svg_escaped_text(out: &mut String, s: &str) {
-    if !s.chars().any(is_combining_mark) {
+    if !s
+        .chars()
+        .any(|c| is_combining_mark(c) || is_math_alphanumeric_char(c))
+    {
         write_escaped_xml(out, s);
         return;
     }
@@ -123,12 +164,20 @@ fn write_svg_escaped_text(out: &mut String, s: &str) {
         while end < chars.len() && is_combining_mark(chars[end]) {
             end += 1;
         }
-        if end > i + 1 {
+        let has_comb = end > i + 1;
+        let is_math_alpha = is_math_alphanumeric_char(chars[i]);
+        if has_comb || is_math_alpha {
             if !plain.is_empty() {
                 write_escaped_xml(out, &plain);
                 plain.clear();
             }
-            out.push_str("<tspan font-family=\"DejaVu Sans, sans-serif\">");
+            if is_math_alpha {
+                out.push_str(
+                    "<tspan font-family=\"DejaVu Math TeX Gyre, TeX Gyre Termes Math, STIX Two Math, DejaVu Sans, sans-serif\">",
+                );
+            } else {
+                out.push_str("<tspan font-family=\"DejaVu Sans, sans-serif\">");
+            }
             let cluster: String = chars[i..end].iter().collect();
             write_escaped_xml(out, &cluster);
             out.push_str("</tspan>");
@@ -140,6 +189,156 @@ fn write_svg_escaped_text(out: &mut String, s: &str) {
     if !plain.is_empty() {
         write_escaped_xml(out, &plain);
     }
+}
+
+/// Render rich 2D mathtext (`\frac`, `\sqrt`, `\overline`, `\underline`, matrices, extensible
+/// delimiters, math alphabets, wide accents, explicit spacing) as a positioned SVG `<g>` group.
+#[allow(clippy::too_many_arguments)]
+pub fn push_rich_mathtext_svg(
+    out: &mut String,
+    text: &str,
+    x: f64,
+    y: f64,
+    font_size: f64,
+    weight: FontWeight,
+    color: Color,
+    align: TextAlign,
+    rotation_deg: f64,
+    linespacing: Option<f64>,
+    halo: Option<(Color, f64)>,
+    font_family: &str,
+) {
+    let ls = linespacing
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(plotato_style::DEFAULT_LINESPACING);
+    let bold = matches!(weight, FontWeight::Bold);
+    let layout = with_active_svg_font_family(font_family, |fam| {
+        layout_mathtext_with_linespacing(text, font_size, bold, ls, fam)
+    });
+    if layout.lines.is_empty() {
+        return;
+    }
+
+    let rotated = rotation_deg.is_finite() && rotation_deg.abs() > 1e-6;
+    if rotated {
+        let _ = write!(
+            out,
+            "<g transform=\"rotate({rotation_deg:.2}, {x:.2}, {y:.2})\">\n"
+        );
+    } else {
+        out.push_str("<g>\n");
+    }
+
+    let rgb = color.to_svg_rgb();
+    let halo_active = halo.filter(|(hc, hw)| hc.a > 0.0 && hw.is_finite() && *hw > 0.0);
+
+    for (line_idx, line) in layout.lines.iter().enumerate() {
+        let base_y = y + layout.line_baselines_pt[line_idx];
+        let start_x = match align {
+            TextAlign::Left => x,
+            TextAlign::Center => x - 0.5 * line.width_pt,
+            TextAlign::Right => x - line.width_pt,
+        };
+
+        for span in &line.spans {
+            if span.text.is_empty() {
+                continue;
+            }
+            let sx = start_x + span.x_pt;
+            let sy = base_y + span.baseline_y_pt;
+            let _ = write!(
+                out,
+                "<text x=\"{sx:.2}\" y=\"{sy:.2}\" font-size=\"{:.2}\"",
+                span.font_size_pt
+            );
+            if span.font_style.is_bold() {
+                out.push_str(" font-weight=\"bold\"");
+            } else if matches!(weight, FontWeight::Medium) {
+                out.push_str(" font-weight=\"500\"");
+            }
+            if span.font_style.is_italic() {
+                out.push_str(" font-style=\"italic\"");
+            }
+            match span.font_style {
+                MathFontStyle::Mono => {
+                    out.push_str(" font-family=\"DejaVu Sans Mono, Liberation Mono, monospace\"");
+                }
+                MathFontStyle::Sans => {
+                    out.push_str(" font-family=\"TeX Gyre Heros, DejaVu Sans, sans-serif\"");
+                }
+                _ => {}
+            }
+            let _ = write!(out, " fill=\"{rgb}\"");
+            push_opacity_attr(out, "fill-opacity", color.a);
+            if let Some((hc, hw)) = halo_active {
+                let _ = write!(
+                    out,
+                    " paint-order=\"stroke\" stroke=\"{}\" stroke-width=\"{hw:.2}\" stroke-linejoin=\"round\"",
+                    hc.to_svg_rgb()
+                );
+                push_opacity_attr(out, "stroke-opacity", hc.a);
+            }
+            out.push_str(" text-anchor=\"start\">");
+            write_svg_escaped_text(out, &span.text);
+            out.push_str("</text>\n");
+        }
+
+        for prim in &line.primitives {
+            match prim {
+                MathPrimitive::Rule {
+                    x0,
+                    y: py,
+                    x1,
+                    thickness,
+                } => {
+                    let _ = write!(
+                        out,
+                        "<line x1=\"{:.2}\" y1=\"{:.2}\" x2=\"{:.2}\" y2=\"{:.2}\" stroke=\"{rgb}\" stroke-width=\"{thickness:.2}\" stroke-linecap=\"butt\"",
+                        start_x + x0,
+                        base_y + py,
+                        start_x + x1,
+                        base_y + py
+                    );
+                    push_opacity_attr(out, "stroke-opacity", color.a);
+                    out.push_str("/>\n");
+                }
+                MathPrimitive::Polyline {
+                    points,
+                    stroke_width,
+                } => {
+                    if points.len() < 2 {
+                        continue;
+                    }
+                    out.push_str("<path d=\"");
+                    for (idx, (px, py)) in points.iter().enumerate() {
+                        if idx == 0 {
+                            let _ = write!(out, "M {:.2} {:.2}", start_x + px, base_y + py);
+                        } else {
+                            let _ = write!(out, " L {:.2} {:.2}", start_x + px, base_y + py);
+                        }
+                    }
+                    let _ = write!(
+                        out,
+                        "\" fill=\"none\" stroke=\"{rgb}\" stroke-width=\"{stroke_width:.2}\" stroke-linecap=\"round\" stroke-linejoin=\"round\""
+                    );
+                    push_opacity_attr(out, "stroke-opacity", color.a);
+                    out.push_str("/>\n");
+                }
+                MathPrimitive::Dot { cx, cy, radius } => {
+                    let _ = write!(
+                        out,
+                        "<circle cx=\"{:.2}\" cy=\"{:.2}\" r=\"{radius:.2}\" fill=\"{rgb}\"",
+                        start_x + cx,
+                        base_y + cy
+                    );
+                    push_opacity_attr(out, "fill-opacity", color.a);
+                    out.push_str("/>\n");
+                }
+            }
+        }
+    }
+
+    out.push_str("</g>\n");
 }
 
 #[inline]
@@ -301,6 +500,23 @@ pub fn push_positioned_text_halo(
     if pt.text.is_empty() || !pt.x.is_finite() || !pt.y.is_finite() {
         return;
     }
+    if has_rich_mathtext(&pt.text) {
+        push_rich_mathtext_svg(
+            out,
+            &pt.text,
+            pt.x,
+            pt.y,
+            pt.font_size,
+            pt.weight,
+            pt.color,
+            pt.align,
+            pt.rotation_deg,
+            None,
+            Some((halo_color, halo_width)),
+            "",
+        );
+        return;
+    }
     let anchor = text_anchor_str(pt.align);
     let _ = write!(
         out,
@@ -349,6 +565,23 @@ pub fn push_text(
     rotation_deg: f64,
 ) {
     if text.is_empty() || !x.is_finite() || !y.is_finite() {
+        return;
+    }
+    if has_rich_mathtext(text) {
+        push_rich_mathtext_svg(
+            out,
+            text,
+            x,
+            y,
+            font_size,
+            weight,
+            color,
+            align,
+            rotation_deg,
+            None,
+            None,
+            "",
+        );
         return;
     }
     let anchor = text_anchor_str(align);

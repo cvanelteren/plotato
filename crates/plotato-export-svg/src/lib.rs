@@ -97,6 +97,7 @@ pub fn render_svg_with_layout(
     } else {
         theme.font_families.join(", ")
     };
+    let _svg_font_guard = util::ActiveSvgFontGuard::set(&font_stack);
     body.push_str("<g font-family=\"");
     write_escaped_xml(&mut body, &font_stack);
     body.push_str("\">\n");
@@ -4729,6 +4730,68 @@ mod tests {
             count_red_lines(&svg_dn),
             2,
             "lower-only NaN errorbar must draw only 1 stem + 1 lower cap"
+        );
+    }
+
+    #[test]
+    fn svg_renders_rich_mathtext_radicals_matrices_alphabets_and_accents() {
+        let mut fig = FigureSpec::subplots(1, 1).with_suptitle(
+            r"$\mathbb{E}[\sqrt[3]{x^2+y^2}] = \begin{pmatrix} a & b \\ c & d \end{pmatrix}$",
+        );
+        fig.add_line(
+            0,
+            vec![0.0, 1.0],
+            vec![0.0, 1.0],
+            Some(r"$\mathbf{F} = \overline{x+y} + \underline{\mathcal{L}} + \left(\frac{1}{2}\right)$"),
+        )
+        .unwrap();
+        fig.axes[0].config.xlabel =
+            Some(r"$\widehat{xy} + \widetilde{ab} + \mathtt{buf} + \mathit{u}$".into());
+        fig.add_legend(
+            GuideTarget::Axes(0),
+            plotato_core::LegendLocation::UpperRight,
+            None,
+            None,
+        );
+
+        let svg = render_svg(&fig).unwrap();
+        assert!(svg.starts_with("<svg"));
+        assert!(svg.trim_end().ends_with("</svg>"));
+        // Unicode Blackboard Bold & Calligraphic present
+        assert!(svg.contains('𝔼'), "missing Blackboard Bold E in SVG");
+        assert!(svg.contains('ℒ'), "missing Calligraphic L in SVG");
+        // No raw LaTeX leaked
+        for raw in [
+            r"\mathbb",
+            r"\mathcal",
+            r"\sqrt",
+            r"\begin{pmatrix}",
+            r"\overline",
+            r"\underline",
+            r"\frac",
+        ] {
+            assert!(!svg.contains(raw), "raw LaTeX `{raw}` leaked into SVG");
+        }
+        // Rich primitives emitted (fraction/radical/overline rules + delimiter/radical paths)
+        assert!(
+            svg.contains("<line "),
+            "expected horizontal math rules in SVG"
+        );
+        assert!(
+            svg.contains("<path d=\"M "),
+            "expected radical/delimiter paths in SVG"
+        );
+        assert!(
+            svg.contains("font-weight=\"bold\""),
+            "expected \\mathbf bold span"
+        );
+        assert!(
+            svg.contains("font-style=\"italic\""),
+            "expected \\mathit italic span"
+        );
+        assert!(
+            svg.contains("DejaVu Sans Mono"),
+            "expected \\mathtt monospace span"
         );
     }
 }

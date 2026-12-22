@@ -1146,18 +1146,36 @@ pub fn render_legend(
             hatches,
         );
 
-        let _ = write!(
-            out,
-            "<text x=\"{:.2}\" y=\"{:.2}\" font-size=\"{:.2}\" fill=\"{}\"",
-            item.label_x,
-            item.label_y,
-            legend.fontsize,
-            theme.label_color.to_svg_rgb()
-        );
-        push_opacity_attr(out, "fill-opacity", theme.label_color.a);
-        out.push_str(" text-anchor=\"start\" dominant-baseline=\"central\">");
-        write_svg_text_body(out, &item.entry.label, item.label_x, legend.fontsize);
-        out.push_str("</text>\n");
+        if plotato_style::has_rich_mathtext(&item.entry.label) {
+            let font_stack = theme.font_family_stack();
+            crate::util::push_rich_mathtext_svg(
+                out,
+                &item.entry.label,
+                item.label_x,
+                item.label_y,
+                legend.fontsize,
+                FontWeight::Normal,
+                theme.label_color,
+                TextAlign::Left,
+                0.0,
+                None,
+                None,
+                font_stack.as_ref(),
+            );
+        } else {
+            let _ = write!(
+                out,
+                "<text x=\"{:.2}\" y=\"{:.2}\" font-size=\"{:.2}\" fill=\"{}\"",
+                item.label_x,
+                item.label_y,
+                legend.fontsize,
+                theme.label_color.to_svg_rgb()
+            );
+            push_opacity_attr(out, "fill-opacity", theme.label_color.a);
+            out.push_str(" text-anchor=\"start\" dominant-baseline=\"central\">");
+            write_svg_text_body(out, &item.entry.label, item.label_x, legend.fontsize);
+            out.push_str("</text>\n");
+        }
     }
 }
 

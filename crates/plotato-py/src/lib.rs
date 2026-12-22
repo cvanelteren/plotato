@@ -202,6 +202,38 @@ fn clear_registered_fonts() {
 }
 
 #[pyfunction]
+#[pyo3(signature = (text, font_size_pt, bold = false, linespacing = None, font_family = ""))]
+fn measure_text_size_pt(
+    text: &str,
+    font_size_pt: f64,
+    bold: bool,
+    linespacing: Option<f64>,
+    font_family: &str,
+) -> (f64, f64) {
+    let ls = linespacing
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(plotato_style::DEFAULT_LINESPACING);
+    plotato_style::measure_text_size_for_family_with_linespacing(
+        text,
+        font_size_pt,
+        bold,
+        ls,
+        font_family,
+    )
+}
+
+#[pyfunction]
+#[pyo3(signature = (text, font_size_pt, bold = false, font_family = ""))]
+fn estimate_text_size_heuristic_pt(
+    text: &str,
+    font_size_pt: f64,
+    bold: bool,
+    font_family: &str,
+) -> (f64, f64) {
+    plotato_style::estimate_text_size_heuristic_for_family(text, font_size_pt, bold, font_family)
+}
+
+#[pyfunction]
 #[pyo3(signature = (t, l, r, scale = None))]
 fn barycentric_to_cartesian(
     py: Python<'_>,
@@ -392,6 +424,8 @@ fn _plotato(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(register_font_dir, m)?)?;
     m.add_function(wrap_pyfunction!(registered_font_paths, m)?)?;
     m.add_function(wrap_pyfunction!(clear_registered_fonts, m)?)?;
+    m.add_function(wrap_pyfunction!(measure_text_size_pt, m)?)?;
+    m.add_function(wrap_pyfunction!(estimate_text_size_heuristic_pt, m)?)?;
     m.add_function(wrap_pyfunction!(barycentric_to_cartesian, m)?)?;
     m.add_function(wrap_pyfunction!(cartesian_to_barycentric, m)?)?;
     m.add_function(wrap_pyfunction!(compute_beeswarm_offsets, m)?)?;
