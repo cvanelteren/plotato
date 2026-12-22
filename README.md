@@ -69,5 +69,5 @@ If you use Plotato in your research, please cite it (kept in sync with [CITATION
 </p>
 
 <p align="center">
-  <a href="https://plotato.readthedocs.io">Docs</a> | <a href="./ARCHITECTURE.md">Architecture</a> | <a href="./AI_POLICY.md">AI Policy</a> | <a href="./CITATION.cff">Cite</a> | <a href="https://github.com/sponsors/cvanelteren">Support the dev ♥</a>
+  <a href="https://plotato.readthedocs.io">Docs</a> | <a href="./docs/CODEMODE.md">Code Mode (MCP)</a> | <a href="./ARCHITECTURE.md">Architecture</a> | <a href="./AI_POLICY.md">AI Policy</a> | <a href="./CITATION.cff">Cite</a> | <a href="https://github.com/sponsors/cvanelteren">Support the dev ♥</a>
 </p>
