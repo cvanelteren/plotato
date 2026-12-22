@@ -162,6 +162,8 @@ pub(crate) fn make_line_series(
         alpha: alpha.clamp(0.0, 1.0),
         step: StepMode::None,
         zorder,
+        bounds_override: None,
+        exclude_from_bounds: false,
     }
 }
 
@@ -198,6 +200,8 @@ pub(crate) fn make_marker_line_series(
         alpha: alpha.clamp(0.0, 1.0),
         step: StepMode::None,
         zorder,
+        bounds_override: None,
+        exclude_from_bounds: false,
     }
 }
 

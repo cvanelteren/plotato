@@ -40,6 +40,7 @@ pub struct MeasuredColorbar {
     pub extend_rect: bool,
     pub label_size: Option<f64>,
     pub tick_label_size: Option<f64>,
+    pub explicit_ticks: bool,
     pub ticks: TickResult,
     pub label: Option<String>,
     pub bar_thickness_pt: f64,
@@ -125,6 +126,8 @@ pub fn measure_colorbar(
     };
     let target_ticks = if inset.is_some() { 3 } else { 6 };
 
+    let explicit_ticks = custom_ticks.is_some_and(|t| !t.is_empty())
+        || matches!(locator, Some(LocatorSpec::Fixed(_)));
     let mut ticks = if let Some(vals) = custom_ticks.filter(|t| !t.is_empty()) {
         let mut sorted: Vec<f64> = vals.iter().copied().filter(|v| v.is_finite()).collect();
         if sorted.is_empty() {
@@ -318,6 +321,7 @@ pub fn measure_colorbar(
         extend_rect,
         label_size: label_size.filter(|v| v.is_finite() && *v > 0.0),
         tick_label_size: tick_label_size.filter(|v| v.is_finite() && *v > 0.0),
+        explicit_ticks,
         ticks,
         label: clean_label,
         bar_thickness_pt,
@@ -430,6 +434,7 @@ pub fn layout_colorbar(
             extend_rect: measured.extend_rect,
             label_size: measured.label_size,
             tick_label_size: measured.tick_label_size,
+            explicit_ticks: measured.explicit_ticks,
             ticks: measured.ticks.clone(),
             label,
         };
@@ -594,6 +599,7 @@ pub fn layout_colorbar(
         extend_rect: measured.extend_rect,
         label_size: measured.label_size,
         tick_label_size: measured.tick_label_size,
+        explicit_ticks: measured.explicit_ticks,
         ticks: measured.ticks.clone(),
         label,
     }

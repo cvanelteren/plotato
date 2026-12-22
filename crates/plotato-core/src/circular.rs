@@ -471,6 +471,7 @@ pub fn apply_chord(
             alpha: ribbon_alpha,
             hatch: HatchPattern::None,
             zorder: None,
+            exclude_from_bounds: false,
         });
         chord_count += 1;
     };
@@ -555,6 +556,7 @@ pub fn apply_chord(
                 alpha: arc_alpha,
                 hatch: HatchPattern::None,
                 zorder: None,
+                exclude_from_bounds: false,
             });
         }
     }
@@ -918,6 +920,8 @@ pub fn apply_parallel_coords(
                     dash_pattern: None,
                     dash_offset: None,
                     capstyle: None,
+                    bounds_override: None,
+                    exclude_from_bounds: false,
                 });
                 curve_count += 1;
             }
@@ -1165,6 +1169,7 @@ pub fn apply_radar(
             alpha: bg_alpha,
             hatch: HatchPattern::None,
             zorder: None,
+            exclude_from_bounds: false,
         });
     }
 
@@ -1214,6 +1219,8 @@ pub fn apply_radar(
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
 
         if cfg.show_ring_labels {
@@ -1251,6 +1258,8 @@ pub fn apply_radar(
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
 
         if cfg.show_labels {
@@ -1321,6 +1330,7 @@ pub fn apply_radar(
                 alpha: fill_alpha,
                 hatch: HatchPattern::None,
                 zorder: None,
+                exclude_from_bounds: false,
             });
         }
 
@@ -1342,6 +1352,8 @@ pub fn apply_radar(
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
     }
 

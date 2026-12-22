@@ -189,6 +189,8 @@ fn main() {
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
         bench_case("3-col line(100k) random", fig, |f, i| {
             let s = 0.01 * i as f64;

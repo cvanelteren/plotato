@@ -3485,11 +3485,13 @@ fn tessellate_series_2d(
             vmin,
             vmax,
             alpha,
+            edgecolor,
+            linewidth,
             ..
         } => {
             tessellate_quadmesh(
                 sb, x_edges, y_edges, z, *nrows, *ncols, colormap, *vmin, *vmax, color_norm,
-                *alpha, mapper,
+                *alpha, *edgecolor, *linewidth, mapper,
             )?;
         }
         SeriesSpec::Contour {
@@ -5402,6 +5404,8 @@ fn tessellate_quadmesh(
     vmax: Option<f64>,
     color_norm: &ColorNorm,
     alpha: f32,
+    edgecolor: Option<Color>,
+    linewidth: Option<f64>,
     mapper: &DataMapper2D<'_>,
 ) -> Result<(), WgpuError> {
     if nrows == 0
@@ -5416,9 +5420,14 @@ fn tessellate_quadmesh(
     if eff_alpha <= 0.0 {
         return Ok(());
     }
+    let eff_lw = linewidth.filter(|v| v.is_finite()).unwrap_or(0.5);
+    let active_ec = edgecolor.filter(|c| c.a > 0.0 && eff_lw > 0.0);
 
     // GPU textured-quad fast path for regular linear grids (99% of pcolormesh calls):
     // renders 1000x1000+ grids as 2 triangles with cached RGBA8 GPU texture (~1 ms/frame).
+    // `sb.push_image` flushes prior 2D geometry and preserves sequential batch order, so
+    // optional cell edges pushed to `sb.b2` right afterward always render strictly on top
+    // of the textured quad for ANY grid size (including > 10,000 cells).
     if matches!(mapper.xscale, ScaleKind::Linear)
         && matches!(mapper.yscale, ScaleKind::Linear)
         && is_uniform_monotonic_edges(x_edges)
@@ -5442,10 +5451,87 @@ fn tessellate_quadmesh(
         {
             let flip_x = cx0 > cx1;
             let flip_y = cy0 > cy1;
-            return emit_gpu_image_quad(
+            emit_gpu_image_quad(
                 sb, z, nrows, ncols, rx, ry, rw, rh, flip_x, flip_y, true, colormap, vmin, vmax,
                 color_norm, eff_alpha, 0, pb,
-            );
+            )?;
+            if let Some(ec) = active_ec {
+                let edge_col = color_to_arr(ec, eff_alpha);
+                let xs: Vec<f64> = x_edges.iter().map(|&x| mapper.map_x(x)).collect();
+                let ys: Vec<f64> = y_edges.iter().map(|&y| mapper.map_y(y)).collect();
+                let b2 = &mut sb.b2;
+                if z.iter().all(|v| v.is_finite()) {
+                    // O(nrows + ncols) crisp grid lines covering all cells cleanly.
+                    for &y in &ys {
+                        if y.is_finite() && y >= pb.y - eff_lw && y <= pb.bottom() + eff_lw {
+                            b2.push_line_segment(rx, y, rx + rw, y, eff_lw, edge_col);
+                        }
+                    }
+                    for &x in &xs {
+                        if x.is_finite() && x >= pb.x - eff_lw && x <= pb.right() + eff_lw {
+                            b2.push_line_segment(x, ry, x, ry + rh, eff_lw, edge_col);
+                        }
+                    }
+                } else {
+                    for r in 0..nrows {
+                        let (cy0, cy1) = (ys[r], ys[r + 1]);
+                        if !cy0.is_finite() || !cy1.is_finite() {
+                            continue;
+                        }
+                        let cell_y = cy0.min(cy1);
+                        let cell_h = (cy1 - cy0).abs();
+                        if cell_h <= 0.0 || cell_y + cell_h < pb.y || cell_y > pb.bottom() {
+                            continue;
+                        }
+                        for c in 0..ncols {
+                            if !z[r * ncols + c].is_finite() {
+                                continue;
+                            }
+                            let (cx0, cx1) = (xs[c], xs[c + 1]);
+                            if !cx0.is_finite() || !cx1.is_finite() {
+                                continue;
+                            }
+                            let cell_x = cx0.min(cx1);
+                            let cell_w = (cx1 - cx0).abs();
+                            if cell_w <= 0.0 || cell_x + cell_w < pb.x || cell_x > pb.right() {
+                                continue;
+                            }
+                            b2.push_line_segment(
+                                cell_x,
+                                cell_y,
+                                cell_x + cell_w,
+                                cell_y,
+                                eff_lw,
+                                edge_col,
+                            );
+                            b2.push_line_segment(
+                                cell_x + cell_w,
+                                cell_y,
+                                cell_x + cell_w,
+                                cell_y + cell_h,
+                                eff_lw,
+                                edge_col,
+                            );
+                            b2.push_line_segment(
+                                cell_x + cell_w,
+                                cell_y + cell_h,
+                                cell_x,
+                                cell_y + cell_h,
+                                eff_lw,
+                                edge_col,
+                            );
+                            b2.push_line_segment(
+                                cell_x,
+                                cell_y + cell_h,
+                                cell_x,
+                                cell_y,
+                                eff_lw,
+                                edge_col,
+                            );
+                        }
+                    }
+                }
+            }
         }
         return Ok(());
     }
@@ -5521,6 +5607,43 @@ fn tessellate_quadmesh(
             }
         }
         ri = ri_next;
+    }
+
+    if let Some(ec) = active_ec {
+        let edge_col = color_to_arr(ec, eff_alpha);
+        let mut ri = 0usize;
+        while ri < vis_rows.len() {
+            let ri_next = (ri + step_r).min(vis_rows.len());
+            let r0 = vis_rows[ri];
+            let r1 = vis_rows[ri_next - 1] + 1;
+            let r_mid = vis_rows[ri + (ri_next - ri) / 2];
+            let (cy0, cy1) = (ys[r0], ys[r1]);
+            if cy0.is_finite() && cy1.is_finite() {
+                let ry = cy0.min(cy1);
+                let rh = (cy1 - cy0).abs();
+                let mut ci = 0usize;
+                while ci < vis_cols.len() {
+                    let ci_next = (ci + step_c).min(vis_cols.len());
+                    let c0 = vis_cols[ci];
+                    let c1 = vis_cols[ci_next - 1] + 1;
+                    let c_mid = vis_cols[ci + (ci_next - ci) / 2];
+                    let (cx0, cx1) = (xs[c0], xs[c1]);
+                    if cx0.is_finite() && cx1.is_finite() {
+                        let rx = cx0.min(cx1);
+                        let rw = (cx1 - cx0).abs();
+                        let val = z[r_mid * ncols + c_mid];
+                        if val.is_finite() && rw > 0.0 && rh > 0.0 {
+                            b2.push_line_segment(rx, ry, rx + rw, ry, eff_lw, edge_col);
+                            b2.push_line_segment(rx + rw, ry, rx + rw, ry + rh, eff_lw, edge_col);
+                            b2.push_line_segment(rx + rw, ry + rh, rx, ry + rh, eff_lw, edge_col);
+                            b2.push_line_segment(rx, ry + rh, rx, ry, eff_lw, edge_col);
+                        }
+                    }
+                    ci = ci_next;
+                }
+            }
+            ri = ri_next;
+        }
     }
     Ok(())
 }
@@ -7205,7 +7328,9 @@ fn tessellate_colorbar(
                     let (x1, x2) = tick_endpoints(r.right(), tick_len, tick_dir, true);
                     b2.push_line_segment(x1, ty, x2, ty, tick_w, tick_col);
                 }
-                if !lbl_text.is_empty() && ty + 0.5 * th <= last_vert_top - 1.0 {
+                if !lbl_text.is_empty()
+                    && (cb.explicit_ticks || ty + 0.5 * th <= last_vert_top - 1.0)
+                {
                     last_vert_top = ty - 0.5 * th;
                     labels.push(TextLabel {
                         text: lbl_text.to_string(),
@@ -7230,7 +7355,9 @@ fn tessellate_colorbar(
                     let (x1, x2) = tick_endpoints(r.x, tick_len, tick_dir, false);
                     b2.push_line_segment(x1, ty, x2, ty, tick_w, tick_col);
                 }
-                if !lbl_text.is_empty() && ty + 0.5 * th <= last_vert_top - 1.0 {
+                if !lbl_text.is_empty()
+                    && (cb.explicit_ticks || ty + 0.5 * th <= last_vert_top - 1.0)
+                {
                     last_vert_top = ty - 0.5 * th;
                     labels.push(TextLabel {
                         text: lbl_text.to_string(),
@@ -7255,7 +7382,9 @@ fn tessellate_colorbar(
                     let (y1, y2) = tick_endpoints(r.bottom(), tick_len, tick_dir, true);
                     b2.push_line_segment(tx, y1, tx, y2, tick_w, tick_col);
                 }
-                if !lbl_text.is_empty() && tx - 0.5 * tw >= last_horiz_right + 1.5 {
+                if !lbl_text.is_empty()
+                    && (cb.explicit_ticks || tx - 0.5 * tw >= last_horiz_right + 1.5)
+                {
                     last_horiz_right = tx + 0.5 * tw;
                     labels.push(TextLabel {
                         text: lbl_text.to_string(),
@@ -7280,7 +7409,9 @@ fn tessellate_colorbar(
                     let (y1, y2) = tick_endpoints(r.y, tick_len, tick_dir, false);
                     b2.push_line_segment(tx, y1, tx, y2, tick_w, tick_col);
                 }
-                if !lbl_text.is_empty() && tx - 0.5 * tw >= last_horiz_right + 1.5 {
+                if !lbl_text.is_empty()
+                    && (cb.explicit_ticks || tx - 0.5 * tw >= last_horiz_right + 1.5)
+                {
                     last_horiz_right = tx + 0.5 * tw;
                     labels.push(TextLabel {
                         text: lbl_text.to_string(),

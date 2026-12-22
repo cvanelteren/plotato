@@ -605,6 +605,8 @@ pub fn apply_bifurcation(
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
     }
 
@@ -848,6 +850,8 @@ pub fn apply_trajectory(
             dash_pattern: None,
             dash_offset: None,
             capstyle: None,
+            bounds_override: None,
+            exclude_from_bounds: false,
         });
 
         if seg_len > 1e-12 {

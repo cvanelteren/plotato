@@ -3037,7 +3037,9 @@ impl FigureHandle {
         grid_alpha_x = None,
         grid_alpha_y = None,
         grid_color_x = None,
-        grid_color_y = None
+        grid_color_y = None,
+        xlabel_rotation = None,
+        ylabel_rotation = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn format_axes(
@@ -3143,6 +3145,8 @@ impl FigureHandle {
         grid_alpha_y: Option<f64>,
         grid_color_x: Option<&str>,
         grid_color_y: Option<&str>,
+        xlabel_rotation: Option<f64>,
+        ylabel_rotation: Option<f64>,
     ) -> PyResult<()> {
         let default_spines = self.spec.effective_theme().axes_spines;
         let theme_cycle = self.spec.theme.cycle.clone();
@@ -3459,6 +3463,16 @@ impl FigureHandle {
         {
             ax.config.ylabel_pos = Some(yp);
         }
+        if let Some(xr) = xlabel_rotation
+            && xr.is_finite()
+        {
+            ax.config.xlabel_rotation = Some(xr);
+        }
+        if let Some(yr) = ylabel_rotation
+            && yr.is_finite()
+        {
+            ax.config.ylabel_rotation = Some(yr);
+        }
         if let Some(xc) = parsed_x_color {
             ax.config.x_color = Some(xc);
         }
@@ -3670,7 +3684,9 @@ impl FigureHandle {
         zorder = None,
         dash_pattern = None,
         dash_offset = None,
-        capstyle = None
+        capstyle = None,
+        bounds_override = None,
+        exclude_from_bounds = false
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_line(
@@ -3693,6 +3709,8 @@ impl FigureHandle {
         dash_pattern: Option<Vec<f64>>,
         dash_offset: Option<f64>,
         capstyle: Option<&str>,
+        bounds_override: Option<([f64; 2], [f64; 2])>,
+        exclude_from_bounds: bool,
     ) -> PyResult<usize> {
         let xv = extract_1d_f64(x)?;
         let yv = extract_1d_f64(y)?;
@@ -3779,6 +3797,8 @@ impl FigureHandle {
             alpha,
             step: st,
             zorder: z,
+            bounds_override,
+            exclude_from_bounds,
         });
         Ok(idx)
     }
@@ -5138,7 +5158,9 @@ impl FigureHandle {
         vmax = None,
         alpha = 1.0,
         label = None,
-        zorder = None
+        zorder = None,
+        edgecolor = None,
+        linewidth = None
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_quadmesh(
@@ -5153,6 +5175,8 @@ impl FigureHandle {
         alpha: f32,
         label: Option<String>,
         zorder: Option<i32>,
+        edgecolor: Option<&str>,
+        linewidth: Option<f64>,
     ) -> PyResult<()> {
         let xe = extract_1d_f64(x_edges)?;
         let ye = extract_1d_f64(y_edges)?;
@@ -5168,6 +5192,20 @@ impl FigureHandle {
         }
         let cmap = colormap.unwrap_or_else(|| self.spec.theme.cmap_sequential.clone());
         self.validate_colormap(&cmap)?;
+        let parsed_ec = match edgecolor.map(str::trim) {
+            None | Some("") => None,
+            Some(s) if s.eq_ignore_ascii_case("none") || s.eq_ignore_ascii_case("transparent") => {
+                None
+            }
+            Some(s) => Some(parse_color_spec(s, None)?),
+        };
+        if let Some(lw) = linewidth
+            && (!lw.is_finite() || lw < 0.0)
+        {
+            return Err(PyValueError::new_err(format!(
+                "QuadMesh: linewidth must be finite and >= 0, got {lw}"
+            )));
+        }
 
         let ax = self.axes_mut(axes_id)?;
         let zo = zorder.unwrap_or(0);
@@ -5181,6 +5219,8 @@ impl FigureHandle {
             vmin,
             vmax,
             alpha,
+            edgecolor: parsed_ec,
+            linewidth,
             label,
             zorder: zo,
         });
@@ -7321,7 +7361,8 @@ impl FigureHandle {
         edgewidth = None,
         alpha = 1.0,
         hatch = None,
-        zorder = None
+        zorder = None,
+        exclude_from_bounds = false
     ))]
     #[allow(clippy::too_many_arguments)]
     pub fn add_polygon(
@@ -7334,6 +7375,7 @@ impl FigureHandle {
         alpha: f32,
         hatch: Option<&str>,
         zorder: Option<i32>,
+        exclude_from_bounds: bool,
     ) -> PyResult<()> {
         let pts = extract_points_2d(points)?;
         let fc = self.resolve_axes_color(axes_id, facecolor)?;
@@ -7361,6 +7403,7 @@ impl FigureHandle {
             alpha,
             hatch: ht,
             zorder,
+            exclude_from_bounds,
         });
         Ok(())
     }
@@ -13924,6 +13967,8 @@ mod tests {
                 None,
                 None,
                 None,
+                None,
+                false,
             )
             .unwrap();
             h.add_scatter(

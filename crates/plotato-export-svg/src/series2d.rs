@@ -352,11 +352,13 @@ pub fn render_series_2d(
             vmin,
             vmax,
             alpha,
+            edgecolor,
+            linewidth,
             ..
         } => {
             render_quadmesh(
                 out, spec, x_edges, y_edges, z, *nrows, *ncols, colormap, *vmin, *vmax, *alpha,
-                mapper,
+                *edgecolor, *linewidth, mapper,
             )?;
         }
         SeriesSpec::Contour {
@@ -1894,6 +1896,8 @@ fn render_quadmesh(
     vmin: Option<f64>,
     vmax: Option<f64>,
     alpha: f32,
+    edgecolor: Option<Color>,
+    linewidth: Option<f64>,
     mapper: &DataMapper2D<'_>,
 ) -> Result<(), SvgError> {
     if nrows == 0
@@ -1907,6 +1911,8 @@ fn render_quadmesh(
     let cmap = spec.resolve_colormap(colormap)?;
     let (lo, hi) = resolve_vmin_vmax(z, vmin, vmax);
     let eff_alpha = alpha.clamp(0.0, 1.0);
+    let eff_lw = linewidth.filter(|v| v.is_finite()).unwrap_or(0.5);
+    let active_ec = edgecolor.filter(|c| c.a > 0.0 && eff_lw > 0.0);
 
     out.push_str("<g shape-rendering=\"crispEdges\">\n");
     for r in 0..nrows {
@@ -1933,6 +1939,44 @@ fn render_quadmesh(
         }
     }
     out.push_str("</g>\n");
+
+    if let Some(ec) = active_ec {
+        let stroke_alpha = (ec.a * eff_alpha).clamp(0.0, 1.0);
+        if stroke_alpha > 0.0 {
+            let _ = write!(
+                out,
+                "<g fill=\"none\" stroke=\"{}\" stroke-width=\"{eff_lw:.2}\"",
+                ec.to_svg_rgb()
+            );
+            push_opacity_attr(out, "stroke-opacity", stroke_alpha);
+            out.push_str(">\n");
+            for r in 0..nrows {
+                for c in 0..ncols {
+                    let val = z[r * ncols + c];
+                    if !val.is_finite() {
+                        continue;
+                    }
+                    let Some((cx0, cy0)) = mapper.map_point(x_edges[c], y_edges[r]) else {
+                        continue;
+                    };
+                    let Some((cx1, cy1)) = mapper.map_point(x_edges[c + 1], y_edges[r + 1]) else {
+                        continue;
+                    };
+                    let rx = cx0.min(cx1);
+                    let ry = cy0.min(cy1);
+                    let rw = (cx1 - cx0).abs();
+                    let rh = (cy1 - cy0).abs();
+                    if rw > 0.0 && rh > 0.0 {
+                        let _ = writeln!(
+                            out,
+                            "<rect x=\"{rx:.2}\" y=\"{ry:.2}\" width=\"{rw:.2}\" height=\"{rh:.2}\"/>"
+                        );
+                    }
+                }
+            }
+            out.push_str("</g>\n");
+        }
+    }
     Ok(())
 }
 

@@ -258,6 +258,8 @@ fn pyo3_all_series_format_axes_and_guides() {
             None,
             None,
             None,
+            None,
+            None,
         )
         .unwrap();
 
@@ -383,6 +385,8 @@ fn pyo3_all_series_format_axes_and_guides() {
             None,
             None,
             None,
+            None,
+            None,
         )
         .unwrap();
         assert!(h.spec.axes[1].config.spines.unwrap().left);
@@ -410,6 +414,8 @@ fn pyo3_all_series_format_axes_and_guides() {
             None,
             None,
             None,
+            None,
+            false,
         )
         .unwrap();
 
@@ -579,6 +585,8 @@ fn pyo3_all_series_format_axes_and_guides() {
             None,
             None,
             1.0,
+            None,
+            None,
             None,
             None,
         )
@@ -925,6 +933,8 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
             None,
             None,
             None,
+            None,
+            false,
         )
         .unwrap();
         h.add_line(
@@ -946,6 +956,8 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
             None,
             None,
             None,
+            None,
+            false,
         )
         .unwrap();
         h.add_line(
@@ -967,6 +979,8 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
             None,
             None,
             None,
+            None,
+            false,
         )
         .unwrap();
         h.format_axes(
@@ -1071,6 +1085,8 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
             None,
             None,
             None,
+            None,
+            None,
         )
         .unwrap();
         assert_eq!(h.spec.axes[3].twin_x.as_ref().unwrap().series.len(), 1);
@@ -1129,6 +1145,8 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
             None,
             None,
             Some(&log_norm),
+            None,
+            None,
             None,
             None,
             None,
@@ -1315,6 +1333,8 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
             None,
             None,
             None,
+            None,
+            None,
         )
         .unwrap();
         assert_eq!(
@@ -1357,6 +1377,8 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
             None,
             None,
             Some(&b_norm),
+            None,
+            None,
             None,
             None,
             None,
@@ -1599,8 +1621,18 @@ fn pyo3_v02_projections_twins_panels_norms_series_patches_and_rgba() {
         let p1 = PyList::new(py, [1.0_f64, 0.0]).unwrap();
         let p2 = PyList::new(py, [0.5_f64, 1.0]).unwrap();
         let poly_pts = PyList::new(py, [&p0, &p1, &p2]).unwrap().into_any();
-        h.add_polygon(3, &poly_pts, Some("#d4a03c"), None, None, 0.6, None, None)
-            .unwrap();
+        h.add_polygon(
+            3,
+            &poly_pts,
+            Some("#d4a03c"),
+            None,
+            None,
+            0.6,
+            None,
+            None,
+            false,
+        )
+        .unwrap();
         h.add_arrow(
             3,
             1.0,
@@ -1728,6 +1760,8 @@ fn pyo3_v03_insets_hatch_barbs_tri_secondary_borders_abc() {
             None,
             None,
             None,
+            None,
+            false,
         )
         .unwrap();
         h.format_axes(
@@ -1762,6 +1796,8 @@ fn pyo3_v03_insets_hatch_barbs_tri_secondary_borders_abc() {
             None,
             None,
             Some("/"),
+            None,
+            None,
             None,
             None,
             None,
@@ -1973,7 +2009,7 @@ fn pyo3_v03_insets_hatch_barbs_tri_secondary_borders_abc() {
         let p1 = PyList::new(py, [1.0_f64, 0.0]).unwrap();
         let p2 = PyList::new(py, [0.5_f64, 1.0]).unwrap();
         let pts = PyList::new(py, [&p0, &p1, &p2]).unwrap().into_any();
-        h.add_polygon(1, &pts, None, None, None, 0.5, Some("X"), None)
+        h.add_polygon(1, &pts, None, None, None, 0.5, Some("X"), None, false)
             .unwrap();
 
         assert!(matches!(
@@ -2861,6 +2897,8 @@ fn add_legend_custom_entries_parses_schema_and_bypasses_auto() {
             None,
             None,
             None,
+            None,
+            false,
         )
         .unwrap();
 
@@ -3491,6 +3529,8 @@ fn pyo3_v05_custom_cmap_theme_override_scales_norms_abc_grid_and_kwargs() {
             None,
             Some("#aa1122"),
             Some("#2233bb"),
+            None,
+            None,
             None,
             None,
             None,
@@ -4394,6 +4434,8 @@ fmt_obj = CustomFmt()
             None,
             None,
             None,
+            None,
+            None,
         )
         .unwrap();
         assert_eq!(
@@ -4586,6 +4628,8 @@ fn pyo3_wave_a_guides_format_gridspec_and_panel_parity() {
             None,       // inbounds
             None,       // xtick_minor_len_pt
             None,       // ytick_minor_len_pt
+            None,
+            None,
             None,
             None,
             None,
@@ -4978,6 +5022,8 @@ fn pyo3_multi_twin_spine_offsets_and_title_above() {
             None,
             None,
             None,
+            None,
+            false,
         )
         .unwrap();
         h.add_line(
@@ -4999,6 +5045,8 @@ fn pyo3_multi_twin_spine_offsets_and_title_above() {
             None,
             None,
             None,
+            None,
+            false,
         )
         .unwrap();
         h.set_spine_offset(t2, "left", Some(-0.2), None).unwrap();
@@ -5085,6 +5133,8 @@ fn pyo3_multi_twin_spine_offsets_and_title_above() {
             None,
             None,
             Some(false), // title_above
+            None,
+            None,
             None,
             None,
             None,
@@ -5750,6 +5800,8 @@ fn pyo3_wave5_spine_bounds_inbounds_and_font_registry() {
             None,
             None,
             None,
+            None,
+            None,
         )
         .unwrap();
         let cfg = &h.spec.axes[0].config;
@@ -5830,6 +5882,8 @@ fn pyo3_wave5_spine_bounds_inbounds_and_font_registry() {
             None,
             None,
             Some((f64::NAN, 1.0)),
+            None,
+            None,
             None,
             None,
             None,
@@ -7016,6 +7070,8 @@ fn pyo3_perturb_parity_quirks_kwargs_and_theme_overrides() {
             Some(vec![6.0, 2.0]),
             Some(1.5),
             Some("square"),
+            None,
+            false,
         )
         .unwrap();
         match &h.spec.axes[0].series[0] {
@@ -7163,6 +7219,8 @@ fn pyo3_perturb_parity_quirks_kwargs_and_theme_overrides() {
             Some(11.5),
             Some("#00aa00"),
             Some(1.4),
+            None,
+            None,
             None,
             None,
             None,
@@ -7328,6 +7386,8 @@ fn pyo3_perturb_parity_quirks_kwargs_and_theme_overrides() {
             1.0,
             None,
             None,
+            None,
+            None,
         )
         .unwrap();
         match h.spec.axes[0].series.last().unwrap() {
@@ -7481,6 +7541,8 @@ fn pyo3_perturb_parity_quirks_kwargs_and_theme_overrides() {
             Some(0.45),
             Some("#aa0000"),
             Some("#0000aa"),
+            None,
+            None,
         )
         .unwrap();
         let c1 = &h.spec.axes[1].config;

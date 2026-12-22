@@ -3223,6 +3223,7 @@ class Axes:
         self._y_unit: Any = None
         self._data_insets: list[tuple[Axes, tuple[float, float, float, float]]] = []
         self._custom_arrows: list[dict[str, Any]] = []
+        self._fancy_arrows: list[dict[str, Any]] = []
         self._insets: list[Axes] = []
         self._is_inset: bool = False
         self._call_cycle_state: tuple[Any, int] | None = None
@@ -4556,8 +4557,35 @@ class Axes:
         eff_norm: Any = norm
         if eff_norm is not None and norm_kw:
             eff_norm = _resolve_norm(eff_norm, **norm_kw)
-        elif isinstance(eff_norm, str):
-            eff_norm = _resolve_norm(eff_norm)
+        elif eff_norm is not None and (
+            isinstance(eff_norm, str) or not hasattr(eff_norm, "to_plotato_spec")
+        ):
+            # Coerce Matplotlib norms (e.g. `matplotlib.colors.BoundaryNorm`) and string names
+            # early so explicit boundaries are preserved cleanly before level inference.
+            if not isinstance(eff_norm, dict):
+                eff_norm = _resolve_norm(eff_norm)
+
+        # Extract any explicit discrete boundaries already encoded on `eff_norm`
+        # (e.g. `BoundaryNorm`, `DiscreteNorm`, or `{"kind": "boundary", "boundaries": ...}`).
+        norm_explicit_boundaries: list[float] | None = None
+        if eff_norm is not None:
+            raw_b = None
+            if isinstance(eff_norm, dict) and str(eff_norm.get("kind", "")).lower() in (
+                "boundary",
+                "discrete",
+            ):
+                raw_b = eff_norm.get("boundaries")
+            elif getattr(eff_norm, "kind", None) in ("boundary", "discrete"):
+                raw_b = getattr(eff_norm, "boundaries", None)
+                if raw_b is None:
+                    raw_b = getattr(eff_norm, "levels", None)
+            elif hasattr(eff_norm, "boundaries"):
+                raw_b = getattr(eff_norm, "boundaries", None)
+            if raw_b is not None:
+                b_arr = np.asarray(raw_b, dtype=np.float64).ravel()
+                b_arr = b_arr[np.isfinite(b_arr)]
+                if b_arr.size >= 2:
+                    norm_explicit_boundaries = b_arr.tolist()
 
         lo: float | None = float(vmin) if vmin is not None else None
         hi: float | None = float(vmax) if vmax is not None else None
@@ -4644,6 +4672,8 @@ class Axes:
                 lvl_arr = lvl_arr[np.isfinite(lvl_arr)]
                 if lvl_arr.size >= 2:
                     resolved_levels = lvl_arr.tolist()
+        elif norm_explicit_boundaries is not None:
+            resolved_levels = list(norm_explicit_boundaries)
         elif discrete is True or (discrete is None and default_discrete):
             n_target = 10
             if isinstance(raw_cmap, Colormap):
@@ -10507,6 +10537,12 @@ class Axes:
         inbounds: bool | None = None,
         autoformat: bool = True,
         alpha: float | None = 1.0,
+        edgecolor: Any = None,
+        edgecolors: Any = None,
+        ec: Any = None,
+        linewidth: float | None = None,
+        linewidths: float | None = None,
+        lw: float | None = None,
         label: str | None = None,
         labels: Any = None,
         labels_kw: Mapping[str, Any] | None = None,
@@ -10737,6 +10773,37 @@ class Axes:
         x_edges = np.ascontiguousarray(x_edges, dtype=np.float64)
         y_edges = np.ascontiguousarray(y_edges, dtype=np.float64)
         z = np.ascontiguousarray(z, dtype=np.float64)
+        raw_ec = (
+            edgecolor
+            if edgecolor is not None
+            else (edgecolors if edgecolors is not None else ec)
+        )
+        resolved_ec: str | None = None
+        if raw_ec is not None:
+            if isinstance(raw_ec, str):
+                s_ec = raw_ec.strip()
+                if s_ec and s_ec.lower() not in ("none", "transparent", "face"):
+                    resolved_ec = _coerce_single_color(s_ec) or s_ec
+            else:
+                resolved_ec = _coerce_single_color(raw_ec)
+                if resolved_ec is not None and resolved_ec.strip().lower() in (
+                    "none",
+                    "transparent",
+                ):
+                    resolved_ec = None
+        raw_lw = (
+            linewidth
+            if linewidth is not None
+            else (linewidths if linewidths is not None else lw)
+        )
+        resolved_lw: float | None = None
+        if raw_lw is not None:
+            if isinstance(raw_lw, (list, tuple, np.ndarray)):
+                arr_lw = np.asarray(raw_lw, dtype=np.float64).ravel()
+                if arr_lw.size > 0 and np.isfinite(arr_lw[0]):
+                    resolved_lw = float(arr_lw[0])
+            else:
+                resolved_lw = float(raw_lw)
         self._handle.add_quadmesh(
             self._id,
             x_edges,
@@ -10746,6 +10813,8 @@ class Axes:
             vmin=mappable.vmin,
             vmax=mappable.vmax,
             alpha=1.0 if alpha is None else float(alpha),
+            edgecolor=resolved_ec,
+            linewidth=resolved_lw,
             label=label,
             zorder=zorder,
         )
@@ -16956,6 +17025,7 @@ class Axes:
         self._insets.clear()
         self._data_insets.clear()
         self._custom_arrows.clear()
+        self._fancy_arrows.clear()
         self.lines.clear()
         self.collections.clear()
         self.patches.clear()
@@ -17417,6 +17487,8 @@ class Axes:
         labelsize: float | str | None = None,
         xlabelsize: float | str | None = None,
         ylabelsize: float | str | None = None,
+        xlabelrotation: float | str | None = None,
+        ylabelrotation: float | str | None = None,
         labelweight: str | None = None,
         labelcolor: str | None = None,
         xlabelcolor: str | None = None,
@@ -18835,6 +18907,30 @@ class Axes:
             ),
             xlabel_color=xlabelcolor if xlabelcolor is not None else labelcolor,
             ylabel_color=ylabelcolor if ylabelcolor is not None else labelcolor,
+            xlabel_rotation=(
+                _coerce_mpl_rotation_to_svg_deg(
+                    xlabelrotation
+                    if xlabelrotation is not None
+                    else extra_format_kwargs.get("xlabel_rotation")
+                )
+                if (
+                    xlabelrotation is not None
+                    or extra_format_kwargs.get("xlabel_rotation") is not None
+                )
+                else None
+            ),
+            ylabel_rotation=(
+                _coerce_mpl_rotation_to_svg_deg(
+                    ylabelrotation
+                    if ylabelrotation is not None
+                    else extra_format_kwargs.get("ylabel_rotation")
+                )
+                if (
+                    ylabelrotation is not None
+                    or extra_format_kwargs.get("ylabel_rotation") is not None
+                )
+                else None
+            ),
             tick_label_size_x=_coerce_unit_pt(
                 xticklabelsize if xticklabelsize is not None else eff_ticklabelsize
             ),
@@ -18968,6 +19064,7 @@ class Axes:
         fontsize: float | str | None = None,
         size: float | str | None = None,
         color: str | None = None,
+        rotation: float | str | None = None,
         **kwargs: Any,
     ) -> Axes:
         self._format_meta["xlabel"] = str(xlabel)
@@ -18981,6 +19078,8 @@ class Axes:
             fmt_kw["xlabel_size"] = _coerce_fontsize_pt(eff_fs)
         if color is not None:
             fmt_kw["xlabel_color"] = str(color)
+        if rotation is not None:
+            fmt_kw["xlabel_rotation"] = _coerce_mpl_rotation_to_svg_deg(rotation)
         if kwargs.get("labelpad") is not None:
             fmt_kw["label_pad_x"] = _coerce_unit_pt(kwargs["labelpad"])
         self._handle.format_axes(self._id, **fmt_kw)
@@ -18998,6 +19097,7 @@ class Axes:
         fontsize: float | str | None = None,
         size: float | str | None = None,
         color: str | None = None,
+        rotation: float | str | None = None,
         **kwargs: Any,
     ) -> Axes:
         self._format_meta["ylabel"] = str(ylabel)
@@ -19011,6 +19111,8 @@ class Axes:
             fmt_kw["ylabel_size"] = _coerce_fontsize_pt(eff_fs)
         if color is not None:
             fmt_kw["ylabel_color"] = str(color)
+        if rotation is not None:
+            fmt_kw["ylabel_rotation"] = _coerce_mpl_rotation_to_svg_deg(rotation)
         if kwargs.get("labelpad") is not None:
             fmt_kw["label_pad_y"] = _coerce_unit_pt(kwargs["labelpad"])
         self._handle.format_axes(self._id, **fmt_kw)
